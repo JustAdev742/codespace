@@ -162,6 +162,69 @@ describe("rooms", () => {
   });
 });
 
+describe("robustness", () => {
+  it("survives random and hostile messages from every seat during a match", () => {
+    const s = setup(3);
+    start(s);
+    let seed = 12345;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
+    const sim = s.room.sim!;
+    const ids = [
+      ...sim.map.doors.map((d) => d.id),
+      ...sim.map.cameras.map((c) => c.id),
+      ...sim.map.lights.map((l) => l.id),
+      ...sim.actors.map((a) => a.id),
+      "v_vault", "nvr", "panel", "L0E", "B1S", "", "__proto__", "constructor",
+    ];
+    const values = () => pick<unknown>([rnd() * 60 - 5, Math.floor(rnd() * 3), -1, 1e9, NaN, null, true, "x", pick(ids), [], {}, "lockdown", "open", "run", "sneak"]);
+    const types = [
+      ...["view", "camMode", "pan", "reboot", "tag", "untag", "door", "shutter", "light", "flicker", "emergencyLights", "alarm", "robot", "power"],
+      ...["generator", "sensor", "vent", "elevator", "radio", "jam", "police", "policeTarget", "nvrReboot", "fireOverride", "badge", "vaultLock"],
+      ...["move", "act", "chat", "ping", "flashlight", "nv", "stop", "cancel", "leave", "mode", "bogus"],
+    ];
+    const keys = ["door", "mode", "light", "on", "zone", "cam", "yaw", "robot", "order", "f", "x", "y", "act", "ref", "arg", "text", "label", "cams", "focus", "feed", "actor", "down", "sensor", "armed", "vent", "open", "badge", "revoked", "halted", "locked"];
+    // plausible values for the field each key usually carries, mixed with junk
+    const plausible: Record<string, () => unknown> = {
+      door: () => pick(sim.map.doors).id,
+      cam: () => pick(sim.map.cameras).id,
+      feed: () => pick(sim.map.cameras).id,
+      light: () => pick(sim.map.lights).id,
+      robot: () => pick(sim.actors.filter((a) => a.kind === "robot")).id,
+      actor: () => pick(sim.actors).id,
+      mode: () => pick(["open", "badge", "lockdown", "normal", "nv", "thermal", "sneak", "walk", "run"]),
+      zone: () => pick(["L0W", "L0E", "B1N", "B1S", "lobby", "vault", "server", "offices"]),
+      order: () => pick(["goto", "block", "dock", "patrol", "horn"]),
+      act: () => pick(["hack", "breach", "badge", "crackVault", "grabLoot", "cutPower", "tap", "loopCam", "sprayCam", "noise", "hide", "pullFire"]),
+      ref: () => pick(ids),
+      f: () => pick([0, 1]),
+      x: () => rnd() * 52,
+      y: () => rnd() * 31,
+      yaw: () => rnd() * 360 - 180,
+      cams: () => [pick(sim.map.cameras).id, pick(sim.map.cameras).id],
+      focus: () => pick(sim.map.cameras).id,
+    };
+    for (let i = 0; i < 3000; i++) {
+      const cmd: Record<string, unknown> = { type: pick(types) };
+      for (const k of keys) if (rnd() < 0.35) cmd[k] = plausible[k] && rnd() < 0.8 ? plausible[k]() : rnd() < 0.5 ? values() : pick([true, false]);
+      const who = pick([s.op, s.crew]);
+      const t = rnd() < 0.85 ? (who === s.op ? "op" : "crew") : pick(["op", "crew", "seat", "settings", "ready", "start", "lobby", "bogus"]);
+      const raw = JSON.stringify({ t, id: i, cmd, seat: values(), settings: { crewSize: values(), duration: values() }, ready: values() });
+      const m = parseClientMsg(raw);
+      if (m && m.t !== "hello" && m.t !== "create" && m.t !== "join" && m.t !== "leave" && m.t !== "ping") s.room.handle(who, m);
+      if (i % 10 === 0) s.advance(100);
+    }
+    expect(s.room.phase === "playing" || s.room.phase === "ended").toBe(true);
+    // some of the noise was valid enough to reach the simulation, the rest was refused
+    const acks = [...s.opC.all("ack"), ...s.crewC.all("ack")];
+    expect(acks.filter((a) => a.result.ok).length).toBeGreaterThan(50);
+    expect(acks.filter((a) => !a.result.ok).length).toBeGreaterThan(100);
+    // the room still answers normally afterwards
+    s.room.handle(s.op, { t: "op", id: 99999, cmd: { type: "police" } });
+    expect(s.opC.last("ack")!.id).toBe(99999);
+  });
+});
+
 describe("protocol", () => {
   it("rejects malformed and hostile commands", () => {
     expect(sanitizeOp({ type: "pan", cam: "C03", yaw: NaN })).toBeNull();

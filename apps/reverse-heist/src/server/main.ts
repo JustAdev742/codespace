@@ -108,7 +108,16 @@ function onSocket(ws: WebSocket) {
     if (isBinary) return;
     const m = parseClientMsg(raw.toString());
     if (!m) return client.send({ t: "error", message: "Malformed message." });
+    try {
+      handle(m);
+    } catch (e) {
+      // one bad message must never take every other room down with it
+      log("message failed", room?.code ?? "-", m.t, (e as Error).stack);
+      client.send({ t: "error", message: "The server could not handle that." });
+    }
+  });
 
+  const handle = (m: NonNullable<ReturnType<typeof parseClientMsg>>) => {
     switch (m.t) {
       case "hello": {
         if (m.v !== PROTOCOL_VERSION) return client.send({ t: "error", message: "Your game is out of date. Reload the page." });
@@ -153,11 +162,15 @@ function onSocket(ws: WebSocket) {
         if (!room || !me) return client.send({ t: "error", message: "Join a room first." });
         room.handle(me, m);
     }
-  });
+  };
 
   ws.on("close", () => {
     clearInterval(heartbeat);
-    if (room && me && me.client === client) room.disconnect(me);
+    try {
+      if (room && me && me.client === client) room.disconnect(me);
+    } catch (e) {
+      log("disconnect failed", room?.code ?? "-", (e as Error).stack);
+    }
   });
   ws.on("error", () => ws.terminate());
 }
@@ -185,7 +198,13 @@ const SECURITY_HEADERS = {
 
 async function serveStatic(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://x");
-  let rel = decodeURIComponent(url.pathname);
+  let rel: string;
+  try {
+    rel = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain" }).end("Bad request.");
+    return;
+  }
   if (rel.endsWith("/")) rel += "index.html";
   const path = normalize(join(STATIC, rel));
   if (path !== STATIC && !path.startsWith(STATIC + sep)) {
@@ -234,7 +253,11 @@ const server = createServer((req, res) => {
     res.writeHead(405).end();
     return;
   }
-  void serveStatic(req, res);
+  serveStatic(req, res).catch((e) => {
+    log("request failed", req.url, (e as Error).message);
+    if (!res.headersSent) res.writeHead(500, { "Content-Type": "text/plain" });
+    res.end();
+  });
 });
 
 // Snapshots are repetitive JSON, so per-message compression with a shared
@@ -250,7 +273,12 @@ const wss = new WebSocketServer({
   },
 });
 server.on("upgrade", (req, socket, head) => {
-  const { pathname } = new URL(req.url ?? "/", "http://x");
+  let pathname = "";
+  try {
+    pathname = new URL(req.url ?? "/", "http://x").pathname;
+  } catch {
+    /* unparseable target: refused below */
+  }
   if (pathname !== "/ws") return socket.destroy();
   if (ORIGINS.length && !ORIGINS.includes(req.headers.origin ?? "")) return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) => onSocket(ws));
