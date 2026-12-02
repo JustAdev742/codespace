@@ -77,13 +77,16 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
         ))}
 
         <div className="stat-grid">
-          <Stat label="First detection" value={d.unseenSeconds === null ? "Never" : `${fmtSecs(d.unseenSeconds)} after entry`} tone={d.unseenSeconds !== null && d.unseenSeconds < 45 ? "t-green" : ""} />
+          <Stat label="Spotted after entry" value={d.unseenSeconds === null ? "Never" : fmtSecs(d.unseenSeconds)} tone={d.unseenSeconds !== null && d.unseenSeconds < 45 ? "t-green" : ""} />
           <Stat label="Avg response" value={fmtSecs(d.avgResponse)} />
           <Stat label="Intruders tagged" value={`${d.detections}`} />
           <Stat label="Detained" value={`${r.apprehended}/${r.crew.length}`} tone={r.apprehended ? "t-green" : ""} />
           <Stat label="Escaped" value={r.escaped} tone={r.escaped ? "t-red" : ""} />
           <Stat label="Loot extracted" value={r.crewOps.lootExtracted} tone={r.crewOps.lootExtracted ? "t-red" : "t-green"} />
-          <Stat label="Police called" value={r.security.policeCalledAt === null ? "No" : `${fmtTime(r.security.policeCalledAt)}${r.security.policeVerified ? " · verified" : ""}`} />
+          <Stat
+            label={r.security.policeCalledAt !== null && r.security.policeVerified ? "Police called (verified)" : "Police called"}
+            value={r.security.policeCalledAt === null ? "No" : fmtTime(r.security.policeCalledAt)}
+          />
           <Stat label="False IDs" value={d.falseIds} tone={d.falseIds ? "t-amber" : ""} />
           <Stat label="Doors locked" value={r.security.doorsLocked} />
           <Stat label="Overrides used" value={r.security.overridesUsed} />

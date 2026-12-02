@@ -113,6 +113,8 @@ export class CrewTeam {
   private lightSeen: number[];
   private jamWas = false;
   private sirensNoticed = false;
+  /** every camera exposure this night, for after-the-fact reasoning */
+  private exposureLog: { cam: string; t: number }[] = [];
   private riskAt = 0;
   private watchedRefreshAt = 0;
   private firstExposureAt = -1;
@@ -574,10 +576,10 @@ export class CrewTeam {
       }, []);
     // generator sabotage only makes sense alongside the power cut
     const finalPreps = chosen.filter((p) => p.op.kind !== "sabotageGen" || chosen.some((q) => q.op.kind === "cutPower"));
-    for (const p of preps)
-      reasons.push(
-        `${finalPreps.includes(p) ? "Chose" : "Skipped"} to ${p.op.why.split(":")[0]} (value ${p.value.toFixed(1)}).`,
-      );
+    for (const p of finalPreps) {
+      const [what, because] = p.op.why.split(":");
+      reasons.push(`Planned to ${what.trim()}${because ? ` (${because.trim()})` : ""}.`);
+    }
 
     // entry choice: softmax over route scores
     const scores = routes.map((r) => -(r.cin + r.cout * 0.5) / 6);
@@ -585,16 +587,19 @@ export class CrewTeam {
     const chosenRoute = routes[pick];
     const entryScores = routes.map((r, i) => ({ entry: r.e.name, score: Math.round(scores[i] * 10) / 10 }));
     const sorted = [...entryScores].sort((a, b) => b.score - a.score);
+    const others = sorted.filter((x) => x.entry !== chosenRoute.e.name);
     reasons.unshift(
-      `Entry: ${chosenRoute.e.name} (route score ${scores[pick].toFixed(1)}; alternatives ${sorted
-        .filter((s) => s.entry !== chosenRoute.e.name)
-        .map((s) => `${s.entry} ${s.score}`)
-        .join(", ")}).`,
+      others.length
+        ? `Picked the ${chosenRoute.e.name} as the least exposed way in${others[0].score > scores[pick] ? " (with some luck of the draw)" : ""}, over the ${others
+            .slice(0, 2)
+            .map((x) => x.entry)
+            .join(" and the ")}.`
+        : `The ${chosenRoute.e.name} was the only way in they would consider.`,
     );
     const watched = Object.entries(mem.camWatch)
       .filter(([, v]) => v > 0.6)
       .map(([k]) => k);
-    if (watched.length && adapt > 0.3) reasons.push(`Routing around cameras believed watched: ${watched.slice(0, 4).join(", ")}.`);
+    if (watched.length && adapt > 0.3) reasons.push(`Routed around cameras they believed you watch: ${watched.slice(0, 4).join(", ")}.`);
 
     // diversion
     let diversion: Diversion | null = null;
@@ -630,7 +635,7 @@ export class CrewTeam {
               dest: { f: watchedCam.cam.floor, x: mid % GRID_W, y: Math.floor(mid / GRID_W) },
               act: null,
               done: false,
-              why: `show himself on ${watchedCam.id}: they watch it (${Math.round(watchedCam.w * 100)}%)`,
+              why: `make a scene on ${watchedCam.id}: they watch it (${Math.round(watchedCam.w * 100)}%)`,
             },
           });
       }
@@ -965,6 +970,8 @@ export class CrewTeam {
         if ((m.exposedAt[camId] ?? -99) > t - 4) continue;
         m.exposedAt[camId] = t;
         k.exposures.push({ cam: camId, t, at: { f: a.f, x: a.x, y: a.y }, member: a.id });
+        this.exposureLog.push({ cam: camId, t });
+        if (this.exposureLog.length > 80) this.exposureLog.shift();
         if (this.firstExposureAt < 0) this.firstExposureAt = t;
         const w = this.mem.camWatch[camId] ?? 0.35;
         // exposure alone is a risk, not proof: it weighs by how responsive the
@@ -991,6 +998,13 @@ export class CrewTeam {
       if (this.firstExposureAt >= 0) {
         const callLatency = Math.max(3, sim.police.sirensAt + 14 - sim.police.eta - this.firstExposureAt);
         this.mem.policeLatency = ema(this.mem.policeLatency, callLatency, 0.4);
+        // work back from the sirens to roughly when the call went out: the
+        // cameras that had us on them just before then were being watched
+        const callAt = sim.police.sirensAt + 14 - sim.police.eta;
+        const credited = new Set<string>();
+        for (const e of this.exposureLog) if (e.t >= callAt - 25 && e.t <= callAt + 2) credited.add(e.cam);
+        const lr = 0.15 + 0.25 * sim.cfg.ai.adaptivity;
+        for (const cam of credited) bump(this.mem.camWatch, cam, 1, lr);
       }
       const leader = this.active().find((m) => m.role === "leader") ?? this.active()[0];
       this.say(leader, "Sirens. We have maybe fifteen seconds.");

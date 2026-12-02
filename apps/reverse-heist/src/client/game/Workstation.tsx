@@ -94,6 +94,7 @@ export function Workstation(p: WorkstationProps) {
   };
   const [unread, setUnread] = useState(0);
   const ended = useRef(false);
+  const movedSlot = useRef(false);
 
   const toast = useCallback((text: string, kind: Toast["kind"]) => {
     const id = toastSeq++;
@@ -432,6 +433,8 @@ export function Workstation(p: WorkstationProps) {
   if (!view) return <div className="ws" />;
   const v = view;
   const style = { ["--wall"]: `${split.wall * 100}%`, ["--deck"]: `${split.deck * 100}%` } as CSSProperties;
+  const showGuide = p.tutorial && settings.hints && !ending;
+  if (active !== 0) movedSlot.current = true;
   const policeText = v.police.arrived ? "On site" : v.police.called ? fmtTime(v.police.arrivesIn) : "Not called";
 
   return (
@@ -462,7 +465,7 @@ export function Workstation(p: WorkstationProps) {
               <i key={i} className={i < v.res.overrides ? "on" : ""} />
             ))}
           </span>
-          {v.res.overrides < v.res.overrideMax && v.res.overrideIn > 0 && <span className="tb-val dim">{Math.ceil(v.res.overrideIn)}s</span>}
+          {v.res.overrides < v.res.overrideMax && v.res.overrideIn > 0 && <span className="tb-val dim hide-sm">{Math.ceil(v.res.overrideIn)}s</span>}
         </div>
         <div className="tb-group hide-sm" title="Doors in lockdown / mag-lock capacity">
           <span className="label">Locks</span>
@@ -521,7 +524,7 @@ export function Workstation(p: WorkstationProps) {
             {paused ? "▶" : "❚❚"}
           </Key>
         )}
-        <Key size="sm" variant="ghost" onClick={() => setHelp(true)} aria-label="Controls help (?)" title="Controls (?)">
+        <Key size="sm" variant="ghost" className="hide-sm" onClick={() => setHelp(true)} aria-label="Controls help (?)" title="Controls (?)">
           ?
         </Key>
       </header>
@@ -580,6 +583,7 @@ export function Workstation(p: WorkstationProps) {
             onTarget={target}
             reducedMotion={settings.reducedMotion}
           />
+          {showGuide && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} />}
           <Inspector
             view={v}
             selected={selected}
@@ -616,7 +620,7 @@ export function Workstation(p: WorkstationProps) {
           <LogPanel events={source.log()} onFocus={focusEvent} />
           <ObjectivesPanel view={v} />
         </div>
-        {p.tutorial && settings.hints && !ending && <Guide view={v} slotsChanged={active !== 0} onHide={() => p.onSettings({ hints: false })} />}
+        {showGuide && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} floating />}
       </div>
 
       <nav className="mobile-nav" role="tablist" aria-label="Workstation sections">

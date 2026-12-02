@@ -42,12 +42,12 @@ const STEPS: Step[] = [
   },
 ];
 
-export function Guide({ view, slotsChanged, onHide }: { view: OpView; slotsChanged: boolean; onHide: () => void }) {
+export function Guide({ view, slotsChanged, onHide, floating }: { view: OpView; slotsChanged: boolean; onHide: () => void; floating?: boolean }) {
   const i = STEPS.findIndex((s) => !s.done(view, slotsChanged));
   if (i < 0) return null;
   const s = STEPS[i];
   return (
-    <aside className="guide" aria-live="polite" aria-label="Training">
+    <aside className={`guide ${floating ? "float" : "inline"}`} aria-live={floating ? undefined : "polite"} aria-label="Training">
       <div className="label" style={{ color: "#c9a66a" }}>
         Training · step {i + 1} of {STEPS.length}
       </div>

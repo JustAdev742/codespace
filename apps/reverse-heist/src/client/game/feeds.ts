@@ -162,6 +162,7 @@ export class FeedLoop {
 
   add(s: FeedSurface) {
     this.surfaces.add(s);
+    if (new URLSearchParams(window.location.search).has("debug")) (window as unknown as { __heistFeeds: Set<FeedSurface> }).__heistFeeds = this.surfaces;
     if (!this.running) {
       this.running = true;
       this.raf = requestAnimationFrame(this.frame);

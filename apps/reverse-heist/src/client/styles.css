@@ -936,7 +936,7 @@ h1.title {
   grid-column: 3;
   grid-row: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   gap: 8px;
   min-height: 0;
 }
@@ -1015,6 +1015,12 @@ h1.title {
 .deck > .panel {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.deck-panel {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 .tabs {
   display: flex;
@@ -1251,17 +1257,14 @@ h1.title {
   font-size: 13px;
 }
 .guide {
-  position: absolute;
-  right: 16px;
-  bottom: calc(var(--deck, 32%) + 18px);
-  width: min(320px, calc(100% - 32px));
-  z-index: 15;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border-radius: var(--r-lg);
-  background: rgba(28, 25, 18, 0.96);
+  background: rgba(28, 25, 18, 0.97);
   border: 1px solid #6b5427;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   font-size: 13px;
+}
+.guide.float {
+  display: none;
 }
 .guide strong {
   font-family: var(--font-label);
@@ -1470,11 +1473,12 @@ h1.title {
     gap: 10px;
     min-height: 44px;
   }
-  .topbar .hide-sm {
+  .topbar .hide-sm,
+  .topbar .tb-group > .label {
     display: none;
   }
   .clock {
-    font-size: 18px;
+    font-size: 16px;
   }
   .ws-body {
     display: block;
@@ -1510,7 +1514,7 @@ h1.title {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .right-col {
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto auto;
   }
   .deck {
     grid-template-columns: 1fr;
@@ -1580,11 +1584,22 @@ h1.title {
     font-family: var(--font-mono);
     line-height: 16px;
   }
-  .guide {
-    bottom: 70px;
+  .guide.inline {
+    display: none;
+  }
+  .guide.float {
+    display: block;
+    font-size: 12.5px;
+    padding: 8px 10px;
+    position: absolute;
+    z-index: 15;
+    bottom: 8px;
     right: 8px;
     left: 8px;
-    width: auto;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  }
+  .ws:not([data-tab="cams"]) .guide.float {
+    display: none;
   }
   .crew-main {
     grid-template-columns: 1fr;

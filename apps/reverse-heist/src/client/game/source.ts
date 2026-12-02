@@ -53,6 +53,8 @@ export class LocalMatch implements OpSource {
     this.publish();
     this.last = performance.now();
     this.timer = window.setInterval(() => this.pump(), 1000 / 30);
+    // automated tests read the simulation through this handle (?debug in the URL)
+    if (new URLSearchParams(window.location.search).has("debug")) (window as unknown as { __heist: unknown }).__heist = { sim: this.sim, match: this };
   }
 
   private pump() {

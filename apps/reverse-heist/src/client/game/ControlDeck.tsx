@@ -542,7 +542,7 @@ export function ControlDeck(p: DeckProps) {
           ))}
         </div>
       </div>
-      <div role="tabpanel" id={`deck-${p.tab}`} aria-labelledby={`tab-${p.tab}`} style={{ minHeight: 0, display: "grid" }}>
+      <div role="tabpanel" id={`deck-${p.tab}`} aria-labelledby={`tab-${p.tab}`} className="deck-panel">
         {p.tab === "doors" && <DoorsTab {...p} v={v} />}
         {p.tab === "power" && <PowerTab {...p} v={v} />}
         {p.tab === "alarms" && <AlarmsTab {...p} v={v} />}

@@ -159,7 +159,11 @@ export function FeedWall(p: FeedWallProps) {
             className="text-input"
             style={{ width: "auto", minHeight: 32, padding: "4px 8px", maxWidth: 230 }}
             value={feed ?? ""}
-            onChange={(e) => p.onAssign(e.target.value || null)}
+            onChange={(e) => {
+              p.onAssign(e.target.value || null);
+              // hand the keyboard back to the workstation shortcuts
+              e.target.blur();
+            }}
           >
             <option value="">Empty slot</option>
             {([0, 1] as const).map((f) => (
