@@ -7,6 +7,7 @@
 //   HEIST_DATA                directory for the match log (default data)
 //   ALLOWED_ORIGINS           comma-separated origins allowed to open sockets (default: any)
 //   SIM_LATENCY_MS            artificial one-way delay on outgoing messages (testing)
+//   HEIST_SIM_SPEED           run matches faster than real time, 1-50 (testing only)
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { appendFile, mkdir, readFile, stat } from "node:fs/promises";
@@ -21,6 +22,7 @@ const PORT = Number(process.env.PORT ?? process.env.HEIST_SERVER_PORT ?? 8787);
 const STATIC = resolve(process.env.HEIST_STATIC ?? "dist/client");
 const DATA = resolve(process.env.HEIST_DATA ?? "data");
 const LATENCY = Math.max(0, Number(process.env.SIM_LATENCY_MS ?? 0) || 0);
+const SPEED = Math.min(50, Math.max(1, Number(process.env.HEIST_SIM_SPEED ?? 1) || 1));
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
   .map((s) => s.trim())
@@ -60,7 +62,7 @@ async function recordMatch(room: Room, r: MatchResult) {
 function newRoom(): Room {
   const room = new Room(
     makeCode((c) => rooms.has(c)),
-    { onResult: (rm, r) => void recordMatch(rm, r) },
+    { onResult: (rm, r) => void recordMatch(rm, r), speed: SPEED },
   );
   rooms.set(room.code, room);
   return room;
@@ -272,7 +274,7 @@ setInterval(() => {
   }
 }, 10_000);
 
-server.listen(PORT, () => log(`REVERSE-HEIST server on :${PORT} (static ${STATIC})`));
+server.listen(PORT, () => log(`REVERSE-HEIST server on :${PORT} (static ${STATIC})${SPEED > 1 ? `, simulation at ${SPEED}x for testing` : ""}`));
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {

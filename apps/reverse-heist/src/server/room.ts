@@ -42,6 +42,8 @@ export interface RoomOptions {
   /** called once per finished match (the server appends it to the match log) */
   onResult?: (room: Room, result: MatchResult) => void;
   countdownMs?: number;
+  /** simulation speed multiplier; only for automated tests (HEIST_SIM_SPEED) */
+  speed?: number;
 }
 
 const BOT_SKILL: Record<Difficulty, number> = { recruit: 0.3, operator: 0.5, veteran: 0.68, elite: 0.85 };
@@ -354,7 +356,7 @@ export class Room {
     if (this.phase === "countdown" && now >= this.startsAt) this.begin();
     if (this.phase !== "playing" || !this.sim) return;
     const sim = this.sim;
-    this.acc += Math.min(1000, now - this.lastStep);
+    this.acc += Math.min(1000, now - this.lastStep) * (this.opts.speed ?? 1);
     this.lastStep = now;
     const stepMs = 1000 / TICK_HZ;
     let stepped = false;
