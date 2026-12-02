@@ -1,0 +1,84 @@
+import { ROLE_INFO } from "../../sim/missions";
+import { CREW_ROLES } from "../../sim/types";
+import { Key } from "../ui/common";
+
+const SECTIONS: { title: string; body: string[] }[] = [
+  {
+    title: "The job",
+    body: [
+      "A crew wants what is in the vault (or, some nights, the data core in the server room). They win if they carry it out of the building. You win if they never get it out: catch them, scare them off, or hold until the morning shift arrives at dawn.",
+      "Only the police can detain anyone. Your job is to see the crew, slow them down, and send the police to the right place.",
+    ],
+  },
+  {
+    title: "Seeing",
+    body: [
+      "The wall shows the cameras you choose. A person is only identified when a camera you are watching sees them long enough; the main monitor identifies fastest. More feeds means wider coverage but every picture is worse, and going over the bandwidth limit degrades them all.",
+      "Click a person on the main monitor to tag them. Tag staff by mistake and it counts against you. Tagged intruders are tracked on the schematic while any camera can see them.",
+      "Darkness hides people from normal cameras: use infrared (N) in dark rooms, or thermal (T) once unlocked. Strobing a light spoils infrared.",
+      "Feeds can lie. A technician can loop a camera so it replays an empty room; looped feeds look healthy. Rebooting a camera or the recorder clears loops.",
+    ],
+  },
+  {
+    title: "Slowing them down",
+    body: [
+      "Doors have three modes: Open, Badge (staff badges open it) and Lockdown (nothing opens it). Lockdowns draw on limited mag-lock capacity. A cut power zone releases its mag-locks, and a fire alarm releases all of them.",
+      "Crews can hack, drill and force doors, so a lock buys time rather than safety. Lock the door they are about to reach, not every door.",
+      "Shutters, the elevator stop, the vault time lock, the fire override and the radio jammer cost override charges, which recharge slowly.",
+      "Cleaning robots can be sent anywhere on their floor, parked in a doorway to block it, or used as a moving camera. Alarms make noise; crews take them seriously only if your alarms usually mean something.",
+    ],
+  },
+  {
+    title: "Police",
+    body: [
+      "Call the police once you are sure. A call made after tagging an intruder is verified and answered faster; an unverified call takes half as long again. Dispatch needs a phone line or the backup radio.",
+      "Direct the police to a tracked intruder or a spot on the map. Officers detain anyone in the crew they catch.",
+      "Crews listen for sirens. Some carry a police scanner. If they think they cannot finish before the police arrive, they run, with or without the money.",
+    ],
+  },
+  {
+    title: "Crews remember",
+    body: [
+      "Crews keep notes between shifts: which cameras you watch, how quickly you react, which tricks you rely on and whether your alarms are bluffs. Later crews plan around those notes. Change your habits.",
+    ],
+  },
+];
+
+export function HowTo({ onBack }: { onBack: () => void }) {
+  return (
+    <main className="screen">
+      <div className="screen-inner" style={{ maxWidth: 860 }}>
+        <Key className="back" variant="ghost" onClick={onBack}>
+          ← Menu
+        </Key>
+        <h1 className="title">Operator manual</h1>
+        <p className="lede">Exchange Street branch, night security. Read once; the building will teach you the rest.</p>
+        {SECTIONS.map((s) => (
+          <section key={s.title} style={{ marginBottom: 22 }}>
+            <h2 className="label" style={{ fontSize: 15, color: "var(--amber)" }}>
+              {s.title}
+            </h2>
+            {s.body.map((p, i) => (
+              <p key={i} style={{ maxWidth: "68ch", color: "var(--text-2)" }}>
+                {p}
+              </p>
+            ))}
+          </section>
+        ))}
+        <section>
+          <h2 className="label" style={{ fontSize: 15, color: "var(--amber)" }}>
+            Who you are up against
+          </h2>
+          <div className="stat-grid">
+            {CREW_ROLES.map((r) => (
+              <div key={r} className="stat">
+                <strong style={{ fontFamily: "var(--font-label)", fontSize: 17 }}>{ROLE_INFO[r].title}</strong>
+                <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-2)" }}>{ROLE_INFO[r].blurb}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
