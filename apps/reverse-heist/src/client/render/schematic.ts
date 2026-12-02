@@ -37,7 +37,7 @@ interface Seg {
 
 const wallCache = new Map<FloorId, Seg[]>();
 
-function wallSegments(map: GameMap, f: FloorId): Seg[] {
+export function wallSegments(map: GameMap, f: FloorId): Seg[] {
   const hit = wallCache.get(f);
   if (hit) return hit;
   const fl = map.floors[f];
