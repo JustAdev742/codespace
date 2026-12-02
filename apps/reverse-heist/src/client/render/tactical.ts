@@ -312,7 +312,7 @@ export class Tactical {
     for (const p of v.others) {
       if (p.f !== f) continue;
       const [sx, sy] = this.toScreen(p.x, p.y);
-      const a = Math.max(0.25, 1 - p.ago / 20);
+      const a = Math.max(0.25, 1 - (v.t - p.at) / 20);
       ctx.globalAlpha = a;
       const r = S * 0.36;
       if (p.kind === "robot") {
@@ -360,14 +360,15 @@ export class Tactical {
 
     // my route and destination
     const me = v.team.find((m) => m.id === v.me);
-    if (me && me.path.length && me.f === f) {
+    const route = v.route ? v.route.slice(v.routeAt) : [];
+    if (me && route.length && me.f === f) {
       ctx.strokeStyle = "rgba(255,181,71,0.75)";
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
       const [mx, my] = this.toScreen(me.x, me.y);
       ctx.moveTo(mx, my);
-      for (const s of me.path) {
+      for (const s of route) {
         if (s.f !== f) break;
         const [px, py] = this.toScreen(s.x + 0.5, s.y + 0.5);
         ctx.lineTo(px, py);

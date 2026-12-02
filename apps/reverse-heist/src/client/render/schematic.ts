@@ -443,7 +443,7 @@ export class Schematic {
     for (const c of v.contacts) {
       if (c.f !== f) continue;
       const [sx, sy] = this.toScreen(c.x, c.y);
-      const a = Math.max(0.15, 1 - c.ago / 30);
+      const a = Math.max(0.15, 1 - (v.t - c.at) / 30);
       ctx.strokeStyle = `rgba(255,181,71,${a})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -458,7 +458,7 @@ export class Schematic {
     for (const t of v.tracks) {
       if (t.f !== f) continue;
       const [sx, sy] = this.toScreen(t.x, t.y);
-      const fade = t.live ? 1 : Math.max(0.25, 1 - t.ago / 60);
+      const fade = t.live ? 1 : Math.max(0.25, 1 - (v.t - t.at) / 60);
       ctx.strokeStyle = `rgba(255,90,78,${fade})`;
       ctx.fillStyle = t.live ? "#ff5a4e" : "rgba(0,0,0,0)";
       ctx.lineWidth = 1.6;
@@ -468,7 +468,7 @@ export class Schematic {
       ctx.stroke();
       ctx.font = `500 ${Math.max(8, S * 0.58)}px "IBM Plex Mono", monospace`;
       ctx.fillStyle = `rgba(255,140,130,${fade})`;
-      ctx.fillText(t.live ? t.label : `${t.label} · ${Math.round(t.ago)}s`, sx + S * 0.6, sy - S * 0.5);
+      ctx.fillText(t.live ? t.label : `${t.label} · ${Math.round(v.t - t.at)}s`, sx + S * 0.6, sy - S * 0.5);
       if (this.isPick(o.selected, "track", t.id)) this.ring(ctx, sx, sy, S * 0.9, "#ffd27a");
     }
 

@@ -5,6 +5,7 @@
 //   npm run mp:bots                               one room, operator + 2 crew, default server
 //   npm run mp:bots -- --rooms 10 --crew 3         ten rooms at once
 //   npm run mp:bots -- --url ws://host:8787/ws --drop   also test reconnection
+//   npm run mp:bots -- --seconds 60                 measure for a minute instead of playing to the end
 //
 // The scripted crew players walk toward real places on the map (the vault,
 // the server room) using the same commands a person sends, radio the crew and
@@ -25,6 +26,7 @@ const ROOMS = Number(opt("rooms", "1"));
 const CREW = Math.max(1, Math.min(5, Number(opt("crew", "2"))));
 const DROP = args.includes("--drop");
 const TIMEOUT = Number(opt("timeout", "1200")) * 1000;
+const SECONDS = Number(opt("seconds", "0"));
 
 interface Stats {
   bytes: number;
@@ -147,7 +149,7 @@ class Bot {
     }
     if (me.action) return;
     const carrying = me.loot > 0 || me.drive;
-    if (!this.goal || (!me.moving && !me.path.length)) {
+    if (!this.goal || (!me.moving && v.routeAt >= v.route.length)) {
       let place: { f: 0 | 1; x: number; y: number } | null = null;
       if (carrying) {
         // back out the way the crew came in: the nearest entry point outside
@@ -214,18 +216,24 @@ async function runRoom(n: number) {
       console.log(`  room ${code}: ${crew[0].label} reconnected with a full snapshot: ${back}`);
     }, 8000);
   }
-  await Promise.all(all.map((b) => b.wait((m) => m.t === "result", TIMEOUT)));
+  if (SECONDS > 0) await new Promise((r) => setTimeout(r, SECONDS * 1000));
+  else await Promise.all(all.map((b) => b.wait((m) => m.t === "result", TIMEOUT)));
   all.forEach((b) => b.stop());
   const secs = (Date.now() - started) / 1000;
-  const r = host.result as Extract<ServerMsg, { t: "result" }>;
+  const r = host.result as Extract<ServerMsg, { t: "result" }> | null;
+  // bytes as JSON after decompression, and as they actually crossed the network
   const kb = (b: Bot) => (b.stats.bytes / 1024 / secs).toFixed(1);
+  const wire = (b: Bot) => (((b.ws as unknown as { _socket?: { bytesRead: number } })._socket?.bytesRead ?? 0) / 1024 / secs).toFixed(1);
+  const rate = (b: Bot) => (b.stats.snaps / secs).toFixed(1);
   const rtt = all.flatMap((b) => b.stats.rtt).sort((a, b) => a - b);
+  const outcome = r ? `${r.result.outcome.winner} (${r.result.outcome.reason}) in ${Math.round(r.result.duration)} game-s` : "measured";
   console.log(
-    `room ${code}: ${r.result.outcome.winner} (${r.result.outcome.reason}) in ${Math.round(r.result.duration)} game-s / ${secs.toFixed(0)} s real · ` +
-      `operator ${kb(host)} KB/s, crew ${crew.map(kb).join("/")} KB/s · rtt p50 ${rtt[Math.floor(rtt.length / 2)] ?? "-"} ms, p95 ${rtt[Math.floor(rtt.length * 0.95)] ?? "-"} ms`,
+    `room ${code}: ${outcome} / ${secs.toFixed(0)} s real · ` +
+      `operator ${kb(host)} KB/s JSON, ${wire(host)} KB/s on the wire (${rate(host)} snaps/s) · crew ${crew.map(kb).join("/")} KB/s JSON, ${crew.map(wire).join("/")} on the wire · ` +
+      `rtt p50 ${rtt[Math.floor(rtt.length / 2)] ?? "-"} ms, p95 ${rtt[Math.floor(rtt.length * 0.95)] ?? "-"} ms`,
   );
   all.forEach((b) => b.ws.close());
-  return r.result.outcome.winner;
+  return r ? r.result.outcome.winner : "measured";
 }
 
 (async () => {

@@ -495,9 +495,9 @@ function NetworkTab({ v, act }: DeckProps & { v: OpView }) {
             {v.badges.map((b) => (
               <Ctl
                 key={b.id}
-                led={b.revoked ? "red" : b.lastDoor && b.lastAgo < 60 ? "amber" : "green"}
+                led={b.revoked ? "red" : b.lastDoor && v.t - b.lastAt < 60 ? "amber" : "green"}
                 name={`${b.id} ${b.owner}`}
-                sub={b.revoked ? "Revoked" : b.lastDoor ? `${b.lastDoor} · ${fmtTime(b.lastAgo)} ago` : b.title}
+                sub={b.revoked ? "Revoked" : b.lastDoor ? `${b.lastDoor} · ${fmtTime(v.t - b.lastAt)} ago` : b.title}
               >
                 <Key size="sm" variant={b.revoked ? undefined : "danger"} onClick={() => act({ type: "badge", badge: b.id, revoked: !b.revoked })}>
                   {b.revoked ? "Restore" : "Revoke"}

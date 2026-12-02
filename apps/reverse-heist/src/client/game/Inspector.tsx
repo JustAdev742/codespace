@@ -200,7 +200,7 @@ export function Inspector(p: InspectorProps) {
       body = (
         <>
           <p className="hint">
-            <Led color={t.live ? "red" : "amber"} blink={t.live} /> {t.live ? "In view now" : `Last seen ${fmtTime(t.ago)} ago`} · {FLOOR_CODES[t.f]}
+            <Led color={t.live ? "red" : "amber"} blink={t.live} /> {t.live ? "In view now" : `Last seen ${fmtTime(v.t - t.at)} ago`} · {FLOOR_CODES[t.f]}
           </p>
           <div className="row">
             {v.systems.includes("police") && (

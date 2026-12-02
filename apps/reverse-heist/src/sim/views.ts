@@ -92,11 +92,12 @@ export interface OpView {
     bandwidthUse: number;
     maintenance: number;
   };
-  badges: { id: string; owner: string; title: string; revoked: boolean; lastDoor: string | null; lastAgo: number }[];
+  /** lastAt is sim time (compare with t): absolute times keep unchanged entries out of network deltas */
+  badges: { id: string; owner: string; title: string; revoked: boolean; lastDoor: string | null; lastAt: number }[];
   actors: SeenActor[];
   robots: { id: string; name: string; f: FloorId; x: number; y: number; facing: number; battery: number; order: string; status: string; moving: boolean }[];
-  tracks: { id: string; label: string; f: FloorId; x: number; y: number; ago: number; live: boolean }[];
-  contacts: { id: number; f: FloorId; x: number; y: number; ago: number; source: string }[];
+  tracks: { id: string; label: string; f: FloorId; x: number; y: number; at: number; live: boolean }[];
+  contacts: { id: number; f: FloorId; x: number; y: number; at: number; source: string }[];
   events: SimEvent[];
   op: { viewing: string[]; focus: string | null; modes: Record<string, CameraMode> };
   objectives: ObjectiveStatus[];
@@ -163,7 +164,7 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
       f: a.seen!.f,
       x: round(a.seen!.x),
       y: round(a.seen!.y),
-      ago: round(t - a.seenAt),
+      at: round(a.seenAt),
       live: t - a.seenAt < 0.25,
     }));
 
@@ -275,7 +276,7 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
       title: b.title,
       revoked: b.revoked,
       lastDoor: b.lastDoor ? map.doorById.get(b.lastDoor)!.def.name : null,
-      lastAgo: round(t - b.lastAt),
+      lastAt: round(b.lastAt),
     })),
     actors,
     robots: sim.actors
@@ -296,7 +297,7 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
         };
       }),
     tracks,
-    contacts: sim.contacts.map((c) => ({ id: c.id, f: c.at.f, x: round(c.at.x), y: round(c.at.y), ago: round(t - c.t), source: c.source })),
+    contacts: sim.contacts.map((c) => ({ id: c.id, f: c.at.f, x: round(c.at.x), y: round(c.at.y), at: round(c.t), source: c.source })),
     events: sim.events.filter((e) => e.id > eventsAfter),
     op: { viewing: sim.op.viewing, focus: sim.op.focus, modes: sim.op.modes },
     objectives: evaluateObjectives(sim, false),
@@ -331,7 +332,6 @@ export interface CrewMemberView {
   transit: string | null;
   equipment: Record<string, number>;
   badge: string | null;
-  path: { f: FloorId; x: number; y: number }[];
 }
 
 export interface CrewView {
@@ -344,7 +344,8 @@ export interface CrewView {
   outcome: Outcome | null;
   title: string;
   team: CrewMemberView[];
-  others: { id: string; kind: string; look: Appearance; f: FloorId; x: number; y: number; facing: number; moving: boolean; flashlight: boolean; ago: number }[];
+  /** `at` is when the crew last saw them (sim time) */
+  others: { id: string; kind: string; look: Appearance; f: FloorId; x: number; y: number; facing: number; moving: boolean; flashlight: boolean; at: number }[];
   cams: { id: string; f: FloorId; x: number; y: number; yaw: number; fov: number; range: number; status: string; watched: boolean | null }[];
   doors: { locked: boolean; mode: DoorMode; down: boolean; open: boolean; vaultOpen: boolean; known: boolean }[];
   lights: number[];
@@ -364,6 +365,9 @@ export interface CrewView {
   msgs: CrewMsg[];
   /** standing outside the building, so leaving the area is possible */
   canLeave: boolean;
+  /** my current route; sent whole and only when it changes, with my progress along it in routeAt */
+  route: { f: FloorId; x: number; y: number }[];
+  routeAt: number;
 }
 
 export function crewView(sim: Sim, me: string, msgsAfter = 0): CrewView {
@@ -411,16 +415,15 @@ export function crewView(sim: Sim, me: string, msgsAfter = 0): CrewView {
         transit: m.transit ? m.transit.kind : null,
         equipment: Object.fromEntries(Object.entries(m.equipment).map(([key, v]) => [key, v ?? 0])),
         badge: m.badge,
-        path: m === meA && m.path ? m.path.slice(m.pathI).map((s) => ({ f: s.f, x: s.x, y: s.y })) : [],
       })),
     others: [
-      ...[...k.robots].map(([id, s]) => ({ id, kind: "robot", look: "robot" as Appearance, f: s.f, x: round(s.x), y: round(s.y), facing: 0, moving: !s.stationary, flashlight: false, ago: round(t - s.t) })),
-      ...[...k.police].map(([id, s]) => ({ id, kind: "police", look: "police" as Appearance, f: s.f, x: round(s.x), y: round(s.y), facing: 0, moving: !s.stationary, flashlight: true, ago: round(t - s.t) })),
+      ...[...k.robots].map(([id, s]) => ({ id, kind: "robot", look: "robot" as Appearance, f: s.f, x: round(s.x), y: round(s.y), facing: 0, moving: !s.stationary, flashlight: false, at: round(s.t) })),
+      ...[...k.police].map(([id, s]) => ({ id, kind: "police", look: "police" as Appearance, f: s.f, x: round(s.x), y: round(s.y), facing: 0, moving: !s.stationary, flashlight: true, at: round(s.t) })),
       ...[...k.staff].map(([id, s]) => {
         const a = sim.actorById.get(id)!;
-        return { id, kind: "staff", look: a.look, f: s.f, x: round(s.x), y: round(s.y), facing: 0, moving: !s.stationary, flashlight: false, ago: round(t - s.t) };
+        return { id, kind: "staff", look: a.look, f: s.f, x: round(s.x), y: round(s.y), facing: 0, moving: !s.stationary, flashlight: false, at: round(s.t) };
       }),
-    ].filter((o) => o.ago < 20),
+    ].filter((o) => t - o.at < 20),
     cams: [...k.knownCams].map(([id, b]) => {
       const c = sim.map.cameraById.get(id)!;
       return {
@@ -469,6 +472,8 @@ export function crewView(sim: Sim, me: string, msgsAfter = 0): CrewView {
     vents: sim.map.vents.map((_, i) => !k.ventClosed.has(i)),
     msgs: sim.crewMsgs.filter((m) => m.id > msgsAfter && (!jammed || m.kind !== "radio" || m.from === meA.name)),
     canLeave: meA.status === "active" && team.outdoors(meA),
+    route: meA.path ? meA.path.map((s) => ({ f: s.f, x: s.x, y: s.y })) : [],
+    routeAt: meA.path ? meA.pathI : 0,
   };
 }
 

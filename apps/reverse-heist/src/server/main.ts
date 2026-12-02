@@ -237,7 +237,18 @@ const server = createServer((req, res) => {
   void serveStatic(req, res);
 });
 
-const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+// Snapshots are repetitive JSON, so per-message compression with a shared
+// window cuts the bytes on the wire several times over.
+const wss = new WebSocketServer({
+  noServer: true,
+  maxPayload: 16 * 1024,
+  perMessageDeflate: {
+    threshold: 256,
+    zlibDeflateOptions: { level: 4, memLevel: 7 },
+    serverMaxWindowBits: 13,
+    clientNoContextTakeover: true,
+  },
+});
 server.on("upgrade", (req, socket, head) => {
   const { pathname } = new URL(req.url ?? "/", "http://x");
   if (pathname !== "/ws") return socket.destroy();

@@ -1,0 +1,199 @@
+# Architecture
+
+REVERSE-HEIST is one TypeScript codebase with three parts that share a single simulation:
+
+```
+src/sim/      the game: building, systems, people, detection, crew AI, scoring   (no DOM, no Node APIs)
+src/net/      the multiplayer wire protocol and its validators                     (shared)
+src/server/   the match server: rooms, seats, snapshots, static hosting             (Node)
+src/client/   React UI, canvas renderers, audio, local saves, network client        (browser)
+```
+
+```
+            single-player                                    multiplayer
+ ┌──────────────── browser ───────────────┐      ┌──────── server ────────┐      ┌──── browser ────┐
+ │ Workstation ◄── OpView ── LocalMatch ──┤      │ Room ── Sim ── views ──┼─ws──► RemoteOpSource  │
+ │      │                      │  Sim     │      │   ▲          │          │      │ Workstation     │
+ │      └── OpCommand ─────────┘          │      │   └ commands ┘          │      ├─────────────────┤
+ │ CrewScreen ◄─ CrewView ── LocalCrewMatch (crew practice, AI desk)       │◄─ws──┤ RemoteCrewSource│
+ └────────────────────────────────────────┘      └────────────────────────┘      │ CrewScreen      │
+                                                                                  └─────────────────┘
+```
+
+The simulation never knows which mode it is in. Every mode builds a `MatchConfig`
+(`src/sim/config.ts`, `src/sim/missions.ts`), the `Sim` runs it, and players only ever receive a
+*role view* of it. The workstation and the crew screen are written against small source interfaces
+(`OpSource`, `CrewSource`), so the same UI runs a local match or a remote one.
+
+## The simulation (`src/sim`)
+
+**Tick.** Fixed 10 Hz step (`TICK_HZ`), all randomness from a seeded generator (`rng.ts`). Given a
+config and a seed, a match replays identically; `tests/sim.test.ts` checks this. Time only advances
+through `Sim.step()`, which is how the server, the browser and the tests drive it.
+
+**The building** (`map/defs.ts`, `map/build.ts`). A two-floor bank on a 52×31 tile grid: 26 rooms,
+38 doors (mag-locks, badge readers, exterior doors, roll-down shutters, the time-locked vault), 26
+cameras (fixed and pan-tilt), 34 light groups on four power zones, motion sensors, ventilation
+ducts, stairs and an elevator, and interactive objects (power panels, generator, NVR recorder, phone
+line, safe, data core, fire pull stations, loot). The map is data; geometry, room graph, light
+groups and access tiles are derived from it once.
+
+**Navigation** (`nav.ts`). Grid A* across both floors where doors, stairs, the elevator and vents
+are edges whose cost is supplied by the caller. The crew passes costs from what it *believes*
+(a door it saw locked, a camera it thinks is watched); police use master badges; robots avoid
+vents. One graph, many agents.
+
+**Building systems** (`sim.ts`, `operator.ts`). Doors have real modes (open, badge-only, lockdown)
+with a capacity limit on simultaneous lockdowns; mag-locks fail safe when their power zone goes
+down while the vault fails secure. Power zones can be cut or restored, the generator has fuel and
+start-up time and restores critical loads. Lights are per group and affect both what cameras can
+read and what people can see. Alarms, sirens and the fire panel (which releases mag-locks by fire
+code) have cooldowns. Robots patrol, block corridors, sound horns and carry cameras. The NVR
+recorder can be tapped and its feeds looped by the crew; a reboot reveals loops. The phone line can
+be cut; the police respond with an ETA that is shorter for a verified call. Overrides (shutters,
+elevator stop, radio jammer, vault seal) are a recharging resource.
+
+Every operator control is one `OpCommand` handled by `applyOp`, which checks the mission's enabled
+systems, resources, cooldowns and power before changing anything, and answers with a reason when
+it refuses. Crew players send `CrewCommand`s through `applyCrew`, validated against the same action
+rules (position, role, equipment) the AI uses (`actions.ts`).
+
+**People** (`npc.ts`). Night staff with schedules who react to alarms, cleaning robots, and police
+who arrive, sweep, detain and escort. Staff count against you if they are trapped behind your
+lockdowns or tagged as intruders.
+
+**Detection** (`detection.ts`). Cameras see actors through their real view cone, range and line of
+sight (walls, props, closed doors), and the light level decides how readable the picture is. Only
+feeds the operator is actually showing build up an identification; unwatched cameras at most raise
+motion alerts if analytics are unlocked. A looped feed shows the recorded frame, not the room.
+
+## The crew AI (`src/sim/crew`)
+
+Utility-based, team-level planning with per-member execution. No behaviour scripts, no random
+walks, no access to the operator's inputs.
+
+- **Knowledge** (`knowledge.ts`). Everything the crew knows is filled from perception: cameras a
+  member has laid eyes on (or the scout found with the lens detector), doors whose readers they
+  saw, robots, staff and police in line of sight, alarms they can hear, lights over their heads.
+  After the technician taps the recorder, which feeds are being watched. Beliefs go stale.
+- **Memory of the operator** (`memory.ts`). A bounded profile: per-camera "watched" scores,
+  per-door lock tendencies, robot blocking, response latency, responsiveness, lockdown vs. alarm
+  preference, generator use, police latency. Updated only from observable consequences (a door
+  locking soon after they crossed a camera, sirens soon after an exposure) as exponential moving
+  averages, capped at 64 keys per map, decayed between nights, sanitised on load. It is saved with
+  the player's profile, which is how crews in Endless Night and the later campaign nights know you.
+- **Planning** (`team.ts`). The leader scores each entry by believed route risk (camera coverage
+  weighted by how watched each camera is believed to be, light, sensors, robots, staff) plus time
+  lost at doors, and scores optional preparation (cut power, tap the network, loop specific
+  cameras, cut the phone, crack the manager's safe for a keycard, a diversion) by marginal value
+  against the operator profile. A softmax picks the plan, so a different operator gets a different
+  crew. The debrief prints the plan and the reasons in plain language.
+- **Execution.** Phases (staging, prep, objective, extract, abort) with tasks assigned by role:
+  leader drills the vault, technician hacks and loops, scout crawls vents and spots cameras,
+  infiltrator walks in on a badge, distractor makes noise. Members re-plan around doors they find
+  locked, hold rally points while others work, coordinate over the radio (which the operator can
+  jam), race the police when the scanner tells them the ETA, extract early once sirens start, and
+  abort on heat, police inside, half the crew lost or the clock. Difficulty sets reaction time,
+  caution, aggression, how fast the crew adapts, its abort threshold, how deterministic its plan
+  choice is (softmax temperature) and action speed. It never grants knowledge.
+
+The AI is measurable: `tests/sim.test.ts` checks it completes a heist unopposed, is deterministic,
+only knows what recon gave it, plays every campaign mission against the scripted operator without
+errors, carries habits between nights, and that a camera believed watched raises route cost.
+`npm run sim:headless` runs batches for balance.
+
+**The scripted operator** (`opbot.ts`) plays from the operator view only, at human command rates.
+It covers an empty operator seat in multiplayer, runs crew practice, and is the opponent in the AI
+tests.
+
+## Role views (`views.ts`)
+
+`operatorView` and `crewView` are the only things clients receive. The operator view contains feeds
+and what is visible on them, door and system state, tracks (tagged people), alarms, police, the
+event log and objectives. The crew view contains the crew, its beliefs about cameras, doors and
+lights, people it has seen recently, its radio, exposure (on camera, light level, noise), the
+actions in reach and the objective. Neither view carries the other side's hidden state, which is
+what makes the server authoritative and cheating structurally hard.
+
+## Scoring and progression (`scoring.ts`, `client/lib/store.ts`)
+
+Objectives are evaluated live and at the end. The result has a rating (A–F), score, XP, detection
+and response statistics, what the crew did and learned, the plan, a timeline and the most watched
+feeds. The client saves profile, settings, campaign records, unlocks, Endless Night state, match
+history and the crew's memory of you in `localStorage`, versioned and validated on load so a
+corrupted save cannot break the game. There is no account system and no database; the server keeps
+a JSON-lines log of finished online matches.
+
+## The client (`src/client`)
+
+React 19 for panels and screens; everything that moves is drawn on canvas outside React.
+
+- **CCTV** (`render/cctv.ts`, `game/feeds.ts`). Each feed is a perspective render of the simulated
+  building from that camera: walls, doors, props, lights and people come from the same state the
+  simulation uses. Night vision, thermal, interference, compression and scanlines are post effects.
+  One shared animation loop (`FeedLoop`) draws every visible feed, interpolates people between the
+  last two snapshots, caps resolution and frame rate for thumbnails, and enforces a bandwidth
+  budget (more or heavier feeds lower picture quality). Click hit-boxes come from the same
+  projection, so tagging is clicking the person you see.
+- **Schematic** (`render/schematic.ts`, `game/MapPanel.tsx`): floor plan with live door, light and
+  sensor state, camera cones and tracks; zoom, pan, pinch, select, robot targeting.
+- **Workstation** (`game/Workstation.tsx` and panels): CCTV wall, schematic, inspector, control
+  deck (doors, power, alarms, robots, police and comms, network and badges), event log, objectives.
+  Resizable split, three layouts, keyboard shortcuts. Under 860 px it becomes a tabbed phone layout
+  with a bottom bar and swipe between cameras.
+- **Crew screen** (`crew/CrewScreen.tsx`, `render/tactical.ts`): tactical map of what the crew
+  knows (fog for what it can't see, believed camera cones, door beliefs), team, kit, objective,
+  radio with quick phrases, context actions, pings. On phones the side panel is a bottom sheet.
+- **Audio** (`lib/audio.ts`): procedural WebAudio, no sample files: UI clicks, relays, static,
+  alerts, radio, sirens, police, ambience.
+
+## Multiplayer (`src/net`, `src/server`, `src/client/net`)
+
+**Server-authoritative.** The server runs the `Sim`. Clients send intents (`op`/`crew` commands)
+and receive role views; nothing the client says is trusted beyond "this player asks for X".
+
+**Protocol** (`net/protocol.ts`). JSON messages tagged `t`, versioned (`PROTOCOL_VERSION`), at most
+8 KB each. Every incoming message is parsed and rebuilt by a sanitiser with checked types and
+ranges before it reaches the room; names are cleaned, codes normalised, settings clamped.
+
+**Rooms** (`server/room.ts`). Five-character codes from an unambiguous alphabet. The first player
+is host; seats are the operator plus the crew roles for the chosen crew size; empty seats are
+filled by AI. The host sets the rules and starts once everyone is seated and ready; a five-second
+countdown cancels if anyone stands up or drops. When the match ends, everyone gets the result for
+their side and the host can reopen the lobby for a rematch.
+
+**Synchronisation.** The room steps the simulation in real time and sends each player their role
+view after every step. Only top-level keys whose content changed are sent (compared as JSON), and
+the event log / radio are sent incrementally from a per-player cursor; a full snapshot is sent on
+start and on reconnection. Clients merge deltas and interpolate positions between the last two
+snapshots, so movement stays smooth at any frame rate and under latency. Commands are
+acknowledged with the same result object single-player uses, and the acting player gets an
+immediate snapshot so the effect shows without waiting for the next tick.
+
+**Disconnects.** A crew player who drops is taken over by the crew AI at once and handed back on
+reconnection. A missing operator is covered by the scripted desk, and the crew hears that the
+console went to automated monitoring. Tokens issued on join let a reloaded page or a phone that
+changed networks reclaim its seat (`hello` with token → full resync). Lobby players gone for a
+minute are removed; rooms empty for two minutes are closed.
+
+**Abuse limits.** WebSocket upgrades only on `/ws`, optional origin allow-list, 16 KB frame cap, a
+token-bucket rate limit per socket (burst 60, 40 messages/s), heartbeat pings, 500 rooms and 6
+players per room.
+
+**Measured traffic.** Snapshots go out at the simulation rate (10 per second). Times in views are
+absolute (`at`, compared with the view's `t`) rather than "seconds ago", so entries that did not
+change are not resent, and the crew's route is sent whole only when it is re-planned. The server
+compresses messages (permessage-deflate with a shared window). `npm run mp:bots -- --seconds 45`
+against a local server: about 14 KB/s of JSON to the operator and 8 KB/s to each crew player before
+compression, under 1 KB/s each on the wire. The e2e multiplayer test also passes with
+`SIM_LATENCY_MS=150` (the server delays every outgoing message by 150 ms, so 300 ms round trip).
+
+## Testing
+
+| Layer | Where | What |
+|---|---|---|
+| Simulation and AI | `tests/sim.test.ts` | map integrity, pathfinding, line of sight, every building system, detection rules, crew AI behaviour, memory, determinism, every campaign mission, scoring |
+| Server and protocol | `tests/server.test.ts` | seating, start rules, settings, role separation, deltas, command authority, AI takeover and hand-back, bot operator to a result, rematch, hostile input |
+| Browser end to end | `e2e/` | production build behind the real server: menus and saves, a full operator night on desktop and phone, a two-device online match through results and rematch, crew practice |
+| Load and network | `scripts/mp-bots.ts` | many rooms of headless players, reconnection, bandwidth and latency |
+| Balance | `scripts/headless.ts` | batches of AI-vs-AI matches per mission and skill |

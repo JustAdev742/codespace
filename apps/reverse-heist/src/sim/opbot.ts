@@ -68,7 +68,7 @@ export class OperatorBot {
     const sim = this.sim;
     const slots = Math.max(2, Math.min(6, Math.floor(v.res.bandwidth)));
     const pinned = CHOKE.slice(0, Math.max(1, Math.round(1 + this.skill * 3)));
-    const tracked = v.tracks.filter((tr) => tr.ago < 20);
+    const tracked = v.tracks.filter((tr) => v.t - tr.at < 20);
     const want: string[] = [];
     // follow tracked intruders with the camera covering their last position
     for (const tr of tracked) {
@@ -126,7 +126,7 @@ export class OperatorBot {
 
   private respond(v: OpView) {
     const s = this.skill;
-    const live = v.tracks.filter((tr) => tr.ago < 30);
+    const live = v.tracks.filter((tr) => v.t - tr.at < 30);
     if (!live.length && !v.events.some((e) => e.sev === "alert" || e.sev === "critical")) return;
 
     // dispatch
@@ -138,7 +138,7 @@ export class OperatorBot {
     }
     if (v.events.some((e) => e.sev === "alert")) this.handled.add("alert");
     if (v.police.called && live.length) {
-      const tr = live.sort((a, b) => a.ago - b.ago)[0];
+      const tr = live.sort((a, b) => b.at - a.at)[0];
       const cur = v.police.target;
       if (!cur || Math.hypot(cur.x - tr.x, cur.y - tr.y) > 6 || cur.f !== tr.f) this.act({ type: "policeTarget", f: tr.f, x: tr.x, y: tr.y });
     }
