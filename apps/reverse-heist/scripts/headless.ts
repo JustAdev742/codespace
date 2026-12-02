@@ -64,6 +64,7 @@ function summarize(label: string, cfgFor: (seed: number) => ReturnType<typeof ca
       ms += res.ms;
       loot += r.crewOps.lootTaken;
       caught += r.apprehended;
+      if (flag("why")) console.log(`  ${label} #${i}: ${res.r.outcome.reason} ${res.sim.crew.log.filter((l) => l.startsWith("Aborted")).join(" ")}`);
       if (verbose) console.log(`${label} skill=${skill} seed#${i}: ${r.outcome.reason} at ${r.duration}s, rating ${r.rating}; plan ${r.plan.entry} -> ${r.plan.exit}`);
     }
     console.log(

@@ -391,7 +391,7 @@ export function applyOp(sim: Sim, cmd: OpCommand): OpResult {
       p.called = true;
       p.calledAt = t;
       p.verified = verified;
-      p.eta = Math.round(base * (verified ? 1 : 1.6));
+      p.eta = Math.round(base * (verified ? 1 : 1.5));
       sim.stats.policeCalledAt = t;
       sim.stats.policeVerified = verified;
       sim.noteOpAction("police", null, "police");

@@ -57,6 +57,8 @@ export interface Plan {
 }
 
 interface MemberMind {
+  robotTries?: number;
+  robotTriedAt?: number;
   taskKey: string;
   taskLabel: string;
   dest: TilePos | null;
@@ -97,6 +99,8 @@ export class CrewTeam {
   heat = 0;
   private exposureHeat = 0;
   abortReason = "";
+  private robotNoticedAt = new Map<string, number>();
+  private robotSpotAt = new Map<string, number>();
   doorRequest: { door: number; by: string; t: number; helper: string | null } | null = null;
   lootClaims = new Map<string, string>();
   signals = new Set<string>();
@@ -276,7 +280,12 @@ export class CrewTeam {
           if (d <= r) grid[y * GRID_W + x] += v * (1 - d / (r + 1));
         }
     };
-    for (const [, s] of k.robots) if (t - s.t < 25) addRadius(s, 2.8, 4 * caution);
+    for (const [, s] of k.robots)
+      if (t - s.t < 25) {
+        addRadius(s, 2.8, 4 * caution);
+        // a parked unit physically blocks its tile: plan around it if there is a way
+        if (s.stationary) addRadius(s, 1.1, 60);
+      }
     for (const [, s] of k.police) if (t - s.t < 12) addRadius(s, 7, 20);
     for (const [, s] of k.staff) if (t - s.t < 15) addRadius(s, 3.5, 2.5 * caution);
     for (const [zone, until] of Object.entries(k.alarmUntil)) {
@@ -792,11 +801,14 @@ export class CrewTeam {
     const target = sim.cfg.objective.lootTarget;
     const vaultOpen = sim.doors[sim.map.doorById.get("v_vault")!.index].vaultOpen;
     const lootLeft = Object.values(sim.loot).reduce((s, v) => s + v, 0);
-    const abortHeat = sim.cfg.ai.abortHeat * (this.leaderDown ? 0.85 : 1);
+    // bigger crews hold their nerve longer; losing the leader shakes them
+    const abortHeat = sim.cfg.ai.abortHeat * (1 + 0.08 * Math.max(0, crew.length - 3)) * (this.leaderDown ? 0.85 : 1);
+    const crackAct = live.find((m) => m.action?.type === "crackVault")?.action;
+    const crackingWell = !!crackAct && (t - crackAct.t0) / crackAct.dur > 0.25;
 
     if (this.phase === "prep") {
       const pending = plan.preps.filter((p) => p.status === "pending" || p.status === "active");
-      if (pending.length === 0 || t - this.phaseAt > 110) this.setPhase("objective");
+      if (pending.length === 0 || t - this.phaseAt > 65) this.setPhase("objective");
     }
     if (this.phase === "objective" || this.phase === "prep") {
       const enough = sim.cfg.objective.kind === "datacore" ? live.some((m) => m.drive) : carried >= target;
@@ -805,7 +817,22 @@ export class CrewTeam {
     }
     if (this.phase !== "abort" && this.phase !== "extract") {
       const reasonsToQuit: string[] = [];
-      if (this.heat >= abortHeat && carried === 0 && !vaultOpen) reasonsToQuit.push(`heat ${Math.round(this.heat)}`);
+      if (this.heat >= abortHeat && carried === 0 && !vaultOpen && !crackingWell) reasonsToQuit.push(`heat ${Math.round(this.heat)}`);
+      // race the police: push on while the job can still be done before they arrive
+      const policeIn = this.policeKnownIn();
+      if (policeIn !== null && carried < target) {
+        // what matters is whether at least one more bag can still get out
+        const need = this.timeToFinish(vaultOpen, carried, Math.min(target, carried + 1));
+        const budget = policeIn * (0.75 + 0.7 * sim.cfg.ai.aggression);
+        if (need > budget) {
+          if (carried === 0) reasonsToQuit.push(`police race ${Math.round(need)}>${Math.round(budget)}`);
+          else this.setPhase("extract");
+        } else if (!this.signals.has("race")) {
+          this.signals.add("race");
+          const leader = this.active().find((m) => m.role === "leader") ?? this.active()[0];
+          if (leader) this.say(leader, `Cops in ${Math.round(policeIn)}. We need ${Math.round(need)}. Move fast.`);
+        }
+      }
       if (this.k.policeOnSite && carried === 0 && !(vaultOpen && sim.cfg.ai.aggression > 0.55)) reasonsToQuit.push("police inside");
       if (this.lost >= Math.ceil(crew.length / 2) && carried === 0) reasonsToQuit.push("half the crew is down");
       if (sim.timeLeft() < 45 && carried === 0) reasonsToQuit.push("out of time");
@@ -887,7 +914,9 @@ export class CrewTeam {
         const prevD = m.robotDist[o.id] ?? 99;
         m.robotDist[o.id] = d;
         const order = (o.mind as { order?: string }).order;
-        if ((order === "goto" || order === "block") && d < 8 && d < prevD - 0.4) {
+        // a unit driving straight at us is a response; noticed once per approach
+        if ((order === "goto" || order === "block") && d < 8 && d < prevD - 0.4 && t - (this.robotNoticedAt.get(o.id) ?? -99) > 25) {
+          this.robotNoticedAt.set(o.id, t);
           this.noticeResponse("robot", { f: o.f, x: o.x, y: o.y }, o.id);
           const room = sim.roomOf(o);
           if (room) bump(this.mem.robotBlock, room.id, 1, 0.3);
@@ -942,7 +971,7 @@ export class CrewTeam {
         // operator has proved to be, and it can only build so much heat by itself
         const resp = 0.25 + 0.75 * this.mem.responsiveness;
         const add = 1.2 * (0.4 + 1.6 * w) * resp * (L > 0.3 ? 1 : 0.5);
-        const room = Math.max(0, 40 - this.exposureHeat);
+        const room = Math.max(0, 25 - this.exposureHeat);
         const used = Math.min(add, room);
         this.exposureHeat += used;
         this.heat += used;
@@ -957,7 +986,7 @@ export class CrewTeam {
     if (sim.police.sirensAt && !this.sirensNoticed) {
       this.sirensNoticed = true;
       k.sirens = true;
-      this.heat += 30;
+      this.heat += 15;
       this.noticeResponse("police", null, "sirens");
       if (this.firstExposureAt >= 0) {
         const callLatency = Math.max(3, sim.police.sirensAt + 14 - sim.police.eta - this.firstExposureAt);
@@ -969,7 +998,7 @@ export class CrewTeam {
     const scanner = this.active().some((m) => (m.equipment.scanner ?? 0) > 0);
     if (scanner && sim.police.called && !this.signals.has("scanner")) {
       this.signals.add("scanner");
-      this.heat += 20;
+      this.heat += 6;
       const leader = this.active().find((m) => (m.equipment.scanner ?? 0) > 0);
       this.say(leader, `Scanner: dispatch is sending units. ETA about ${Math.round(sim.police.eta)} s.`);
     }
@@ -1014,7 +1043,8 @@ export class CrewTeam {
       mem.responsiveness = ema(mem.responsiveness, 1, 0.15);
       mem.samples++;
     }
-    this.heat += kind === "police" ? 0 : 8;
+    const heatAdd = RESPONSE_HEAT[kind] ?? 4;
+    this.heat += kind === "alarm" ? heatAdd * (0.4 + 0.6 * alarmCredibility(mem)) : heatAdd;
     if (kind === "lock" || kind === "shutter") {
       mem.lockdownTendency = ema(mem.lockdownTendency, 1, 0.15);
       bump(mem.doorLock, ref, 1, 0.35);
@@ -1130,6 +1160,37 @@ export class CrewTeam {
       return { key: "rally", label: "Covering the vault", dest: this.rallySpot(a), hold: true };
     }
     return leave("Leaving");
+  }
+
+  /** Seconds until police arrive, as far as the crew can know it. */
+  private policeKnownIn(): number | null {
+    const sim = this.sim;
+    if (this.k.policeOnSite) return 0;
+    if (this.k.sirens) return Math.max(0, sim.police.calledAt + sim.police.eta - sim.t);
+    if (this.signals.has("scanner")) return Math.max(0, sim.police.calledAt + sim.police.eta - sim.t);
+    return null;
+  }
+
+  /** Rough estimate of the seconds needed to finish the job and get out. */
+  private timeToFinish(vaultOpen: boolean, carried: number, target: number): number {
+    const sim = this.sim;
+    const exitT = 30;
+    const sk = sim.cfg.ai.skill;
+    if (sim.cfg.objective.kind === "datacore") {
+      const dl = this.active().find((m) => m.action?.type === "download");
+      if (dl?.action) return (1 - Math.min(1, (sim.t - dl.action.t0) / dl.action.dur)) * dl.action.dur + exitT;
+      const tech = this.active().some((m) => m.role === "technician");
+      return (tech ? 22 : 45) * sk + 25 + exitT;
+    }
+    const lootT = Math.max(0, target - carried) * 7 + 10;
+    if (vaultOpen) return lootT + exitT;
+    const cr = this.active().find((m) => m.action?.type === "crackVault");
+    if (cr?.action) return (1 - Math.min(1, (sim.t - cr.action.t0) / cr.action.dur)) * cr.action.dur + lootT + exitT;
+    const c = this.cracker();
+    if (!c) return Infinity;
+    const crack = c.keycard ? 10 : c.role === "technician" ? 40 * sk : (c.equipment.drill ?? 0) > 0 ? 75 * (0.7 + 0.3 * sk) : Infinity;
+    const travel = c.f === 1 && c.x > 30 && c.y < 13 ? 3 : c.f === 1 ? 15 : 35;
+    return crack + travel + lootT + exitT;
   }
 
   private cracker(): Actor | undefined {
@@ -1267,6 +1328,16 @@ export class CrewTeam {
       }
       return;
     }
+    // on abort, drop work that no longer pays (a nearly open vault is worth finishing)
+    if (a.action && this.phase === "abort") {
+      const act = a.action;
+      const progress = (t - act.t0) / act.dur;
+      const keep = act.type === "hack" || act.type === "breach" || act.type === "forceHatch" || (act.type === "crackVault" && progress > 0.8);
+      if (!keep) {
+        a.action = null;
+        a.noise = 0;
+      }
+    }
     if (a.action) return;
 
     const task = this.taskFor(a);
@@ -1377,9 +1448,12 @@ export class CrewTeam {
       const room = robot ? sim.roomOf(robot) : null;
       if (room) bump(this.mem.robotBlock, room.id, 1, 0.3);
       if (robot) this.k.robots.set(robot.id, { f: robot.f, x: robot.x, y: robot.y, t, stationary: true });
-      this.k.markDirty();
-      const alt = this.reroute(a, task, -1);
-      if (alt && !urgent) return;
+      this.rebuildRisk();
+      // one detour attempt; if the unit is still in the way, tip it over
+      const tries = t - (m.robotTriedAt ?? -99) < 15 ? (m.robotTries ?? 0) + 1 : 1;
+      m.robotTries = tries;
+      m.robotTriedAt = t;
+      if (tries <= 1 && !urgent && this.reroute(a, task, -1)) return;
       if (robot) {
         startAction(sim, a, { type: "disableRobot", ref: robot.id });
         this.say(a, "Robot in the way. Tipping it.");
@@ -1487,7 +1561,9 @@ export class CrewTeam {
   }
 
   onSpottedByRobot(c: Actor, r: Actor) {
-    this.heat += 4;
+    // the first ping from a unit is news; standing next to it again is not
+    if (this.sim.t - (this.robotSpotAt.get(r.id) ?? -99) > 30) this.heat += 4;
+    this.robotSpotAt.set(r.id, this.sim.t);
     this.k.robots.set(r.id, { f: r.f, x: r.x, y: r.y, t: this.sim.t, stationary: r.speed < 0.05 });
     this.k.markDirty();
     void c;
@@ -1562,6 +1638,20 @@ export class CrewTeam {
     return this.sim.map.floors[a.f].tile[idx(Math.floor(a.x), Math.floor(a.y))] === T_OUTDOOR;
   }
 }
+
+const RESPONSE_HEAT: Record<string, number> = {
+  lock: 5,
+  shutter: 6,
+  alarm: 7,
+  lights: 3,
+  ptz: 2,
+  robot: 4,
+  vent: 3,
+  elevator: 4,
+  jam: 6,
+  police: 0,
+  generator: 2,
+};
 
 const ABORT_LINES: Record<string, string> = {
   heat: "They're all over us. Everyone out, any exit.",

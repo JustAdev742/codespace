@@ -32,7 +32,12 @@ export class OperatorBot {
     this.rng = new RngCtor(seed);
   }
 
+  private budget = 0;
+
   private act(cmd: OpCommand): boolean {
+    // a person can only do a couple of things per second at the desk
+    if (cmd.type !== "view" && this.budget <= 0) return false;
+    if (cmd.type !== "view") this.budget--;
     const r = applyOp(this.sim, cmd);
     this.log.push({ t: this.sim.t, cmd, ok: r.ok, error: r.ok ? undefined : r.error });
     if (this.log.length > 400) this.log.shift();
@@ -49,6 +54,7 @@ export class OperatorBot {
     if (sim.t < this.nextThink) return;
     const s = this.skill;
     this.nextThink = sim.t + (1.6 - 1.1 * s) * this.rng.range(0.8, 1.25);
+    this.budget = 1 + Math.floor(s * 2);
     const v = operatorView(sim, this.cursor);
     if (v.events.length) this.cursor = v.events[v.events.length - 1].id;
 
@@ -175,7 +181,7 @@ export class OperatorBot {
       const zone = room >= 0 ? this.sim.map.rooms[room].def.alarm : null;
       if (zone) {
         const al = v.alarms.find((a) => a.id === zone);
-        if (al && !al.active && al.readyIn === 0 && this.rng.chance(0.25)) this.act({ type: "alarm", zone });
+        if (al && !al.active && al.readyIn === 0 && this.rng.chance(0.12)) this.act({ type: "alarm", zone });
       }
     }
   }

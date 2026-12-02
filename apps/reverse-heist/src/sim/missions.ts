@@ -96,6 +96,8 @@ export interface MissionDef {
   reliability: number;
   crewDelay: number;
   intelFraction: number;
+  /** base police response time for this mission (default 150 s) */
+  policeEta?: number;
   ai?: Partial<Omit<AiParams, "intel">>;
   useMemory: boolean;
   objectives: ObjectiveDef[];
@@ -145,6 +147,7 @@ export const MISSIONS: MissionDef[] = [
     reliability: 0,
     crewDelay: 35,
     intelFraction: 0.4,
+    policeEta: 95,
     ai: { skill: 1.25, caution: 0.5 },
     useMemory: false,
     objectives: [
@@ -187,6 +190,7 @@ export const MISSIONS: MissionDef[] = [
     reliability: 0,
     crewDelay: 20,
     intelFraction: 0.85,
+    policeEta: 125,
     useMemory: false,
     objectives: [
       PROTECT,
@@ -447,9 +451,10 @@ export function missionById(id: string): MissionDef | undefined {
 }
 
 // -------------------------------------------------------------- loadout
-export function resolveLoadout(unlocks: Iterable<UnlockId>, difficulty: Difficulty): OperatorLoadout {
+export function resolveLoadout(unlocks: Iterable<UnlockId>, difficulty: Difficulty, basePoliceEta?: number): OperatorLoadout {
   const u = new Set(unlocks);
   const lo: OperatorLoadout = { ...DEFAULT_LOADOUT };
+  if (basePoliceEta) lo.policeEta = basePoliceEta;
   if (u.has("override")) {
     lo.overrides += 1;
     lo.overrideMax += 1;
@@ -508,7 +513,7 @@ export function campaignConfig(missionId: string, p: ProgressInput): MatchConfig
     objective: { ...m.objective },
     employees: m.employees,
     systems: m.systems,
-    operator: resolveLoadout(p.unlocks, p.difficulty),
+    operator: resolveLoadout(p.unlocks, p.difficulty, m.policeEta),
     ai: aiFor(p.difficulty, m.intelFraction, m.ai),
     events: m.events,
     reliability: m.reliability,
