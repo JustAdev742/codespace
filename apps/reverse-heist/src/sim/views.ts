@@ -362,6 +362,8 @@ export interface CrewView {
   objective: { kind: "vault" | "datacore"; lootTarget: number; extracted: number; carried: number; vaultOpen: boolean; lootLeft: number };
   vents: boolean[];
   msgs: CrewMsg[];
+  /** standing outside the building, so leaving the area is possible */
+  canLeave: boolean;
 }
 
 export function crewView(sim: Sim, me: string, msgsAfter = 0): CrewView {
@@ -466,6 +468,7 @@ export function crewView(sim: Sim, me: string, msgsAfter = 0): CrewView {
     },
     vents: sim.map.vents.map((_, i) => !k.ventClosed.has(i)),
     msgs: sim.crewMsgs.filter((m) => m.id > msgsAfter && (!jammed || m.kind !== "radio" || m.from === meA.name)),
+    canLeave: meA.status === "active" && team.outdoors(meA),
   };
 }
 

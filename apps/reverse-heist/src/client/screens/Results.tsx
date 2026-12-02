@@ -18,7 +18,12 @@ export interface ResultsProps {
   nextLabel?: string;
   onRetry?: () => void;
   onMenu: () => void;
+  menuLabel?: string;
   levelUp?: string | null;
+  /** whose side the debrief is written for (multiplayer crew players see the job from the other side) */
+  perspective?: "operator" | "crew";
+  /** shown under the buttons, e.g. "Waiting for the host" */
+  note?: string;
 }
 
 function Stat({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
@@ -30,20 +35,23 @@ function Stat({ label, value, tone }: { label: string; value: string | number; t
   );
 }
 
-export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu, levelUp }: ResultsProps) {
+export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu, menuLabel, levelUp, perspective = "operator", note }: ResultsProps) {
   const d = r.detection;
+  const crewSide = perspective === "crew";
+  const good = crewSide ? !r.won : r.won;
+  const headline = crewSide ? (r.won ? "JOB BLOWN" : "CLEAN GETAWAY") : r.won ? "BUILDING SECURE" : "BREACH";
   return (
     <main className="screen">
       <div className="screen-inner results">
-        <div className={`verdict ${r.won ? "win" : "loss"}`}>
+        <div className={`verdict ${good ? "win" : "loss"}`}>
           <span className="icon">
-            <Led color={r.won ? "green" : "red"} />
+            <Led color={good ? "green" : "red"} />
           </span>
           <div>
             <p className="label">
               {r.title} · {r.difficulty} · {fmtTime(r.duration)}
             </p>
-            <h1 className="big">{r.won ? "BUILDING SECURE" : "BREACH"}</h1>
+            <h1 className="big">{headline}</h1>
             <p style={{ margin: "4px 0 0" }}>
               <strong>{REASON[r.outcome.reason] ?? r.outcome.reason}.</strong> {r.outcome.summary}
             </p>
@@ -53,7 +61,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
               {r.rating}
             </div>
             <div className="readout" style={{ marginTop: 6 }}>
-              {r.score} pts · <span className="t-amber">+{r.xp} XP</span>
+              {crewSide ? "Operator rating" : <>{r.score} pts · <span className="t-amber">+{r.xp} XP</span></>}
             </div>
           </div>
         </div>
@@ -115,7 +123,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             <ul className="obj-list">
               {r.crew.map((c) => (
                 <li key={c.name}>
-                  <Led color={c.status === "apprehended" ? "green" : c.status === "escaped" ? "red" : "amber"} />
+                  <Led color={c.status === "apprehended" ? (crewSide ? "red" : "green") : c.status === "escaped" ? (crewSide ? "green" : "red") : "amber"} />
                   <span>
                     {c.name}, {ROLE_INFO[c.role].title}
                     {c.controller === "human" ? " (player)" : ""}
@@ -152,7 +160,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             </ul>
             {r.learned.length > 0 && (
               <>
-                <h3 style={{ marginTop: 12 }}>What they learned about you</h3>
+                <h3 style={{ marginTop: 12 }}>{crewSide ? "What the crew learned about the operator" : "What they learned about you"}</h3>
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }} className="t-amber">
                   {r.learned.map((x, i) => (
                     <li key={i}>{x}</li>
@@ -194,9 +202,10 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             </Key>
           )}
           <Key size="lg" variant="ghost" onClick={onMenu}>
-            Main menu
+            {menuLabel ?? "Main menu"}
           </Key>
         </div>
+        {note && <p className="dim">{note}</p>}
       </div>
     </main>
   );

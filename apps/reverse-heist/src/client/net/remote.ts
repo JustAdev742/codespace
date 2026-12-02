@@ -9,6 +9,7 @@ import type { CrewMsg, SimEvent } from "../../sim/state";
 import type { ServerMsg } from "../../net/protocol";
 import type { OpSource, Snapshot } from "../game/source";
 import type { Connection } from "./conn";
+import type { CrewSource } from "../crew/source";
 
 class Stream<V extends Record<string, unknown>, Item extends { id: number }> {
   cur: { view: V; at: number } | null = null;
@@ -97,7 +98,8 @@ export class RemoteOpSource extends Stream<OpView & Record<string, unknown>, Sim
   }
 }
 
-export class RemoteCrewSource extends Stream<CrewView & Record<string, unknown>, CrewMsg> {
+export class RemoteCrewSource extends Stream<CrewView & Record<string, unknown>, CrewMsg> implements CrewSource {
+  readonly local = false;
   constructor(conn: Connection) {
     super(conn, "msgs");
   }

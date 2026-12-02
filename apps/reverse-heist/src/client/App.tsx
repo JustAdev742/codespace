@@ -82,7 +82,8 @@ function GameScreen({
 
 export function App() {
   const save = useSave();
-  const [screen, setScreen] = useState<Screen>({ id: "menu" });
+  // an invite link (?room=CODE) opens straight into multiplayer
+  const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).has("room") ? { id: "multiplayer" } : { id: "menu" }));
 
   // sound follows the settings; the audio context needs a user gesture first
   useEffect(() => audio.configure(save.settings), [save.settings]);

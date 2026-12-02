@@ -397,7 +397,19 @@ export class Tactical {
     }
 
     // the crew
-    for (const m of v.team) {
+    // names stack upwards instead of overprinting when the crew bunches up
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    const labelAt = (text: string, x: number, y: number, h: number) => {
+      const w = ctx.measureText(text).width;
+      let ly = y;
+      while (placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 2 && Math.abs(p.y - ly) < h)) ly -= h;
+      placed.push({ x, y: ly, w, h });
+      ctx.fillText(text, x, ly);
+    };
+    // draw me last (on top), but label me first (closest to the dot)
+    const team = [...v.team].sort((a, b) => (a.id === v.me ? 1 : b.id === v.me ? -1 : 0));
+    const labels: { text: string; x: number; y: number; h: number; mine: boolean; loot: string | null; ly: number }[] = [];
+    for (const m of team) {
       if (m.f !== f || m.status === "escaped") continue;
       const [sx, sy] = this.toScreen(m.x, m.y);
       const r = S * 0.4;
@@ -439,12 +451,27 @@ export class Tactical {
         ctx.arc(sx, sy, r + 8, -Math.PI / 2, -Math.PI / 2 + m.action.progress * Math.PI * 2);
         ctx.stroke();
       }
-      ctx.fillStyle = "#f4efe2";
       ctx.font = `600 ${Math.max(10, S * 0.42)}px "Barlow Condensed", sans-serif`;
-      ctx.fillText(down ? `${m.name} (caught)` : m.name, sx, sy - r - S * 0.4);
-      if (m.loot || m.drive) {
+      const fs = Math.max(10, S * 0.42);
+      labels.push({
+        text: down ? `${m.name} (caught)` : m.name,
+        x: sx,
+        y: sy - r - S * 0.4,
+        h: fs + 2,
+        mine: m.id === v.me,
+        loot: m.loot || m.drive ? (m.drive ? "DRIVE" : `$×${m.loot}`) : null,
+        ly: sy + r + S * 0.4,
+      });
+    }
+    labels.sort((a, b) => Number(b.mine) - Number(a.mine));
+    ctx.font = `600 ${Math.max(10, S * 0.42)}px "Barlow Condensed", sans-serif`;
+    ctx.textAlign = "center";
+    for (const l of labels) {
+      ctx.fillStyle = l.mine ? "#ffffff" : "#f4efe2";
+      labelAt(l.text, l.x, l.y, l.h);
+      if (l.loot) {
         ctx.fillStyle = "#ffb547";
-        ctx.fillText(m.drive ? "DRIVE" : `$×${m.loot}`, sx, sy + r + S * 0.4);
+        ctx.fillText(l.loot, l.x, l.ly);
       }
     }
     ctx.restore();
