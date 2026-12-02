@@ -8,6 +8,7 @@
 //   ALLOWED_ORIGINS           comma-separated origins allowed to open sockets (default: any)
 //   SIM_LATENCY_MS            artificial one-way delay on outgoing messages (testing)
 //   HEIST_SIM_SPEED           run matches faster than real time, 1-50 (testing only)
+//   HEIST_MAX_ROOMS           concurrent rooms before new ones are refused (default 150)
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { appendFile, mkdir, readFile, stat } from "node:fs/promises";
@@ -27,7 +28,9 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-const MAX_ROOMS = 500;
+// a 4-player room costs about 0.4 ms of CPU per 100 ms tick, so one core runs
+// roughly 250 of them flat out; the default leaves room for compression and I/O
+const MAX_ROOMS = Math.max(1, Number(process.env.HEIST_MAX_ROOMS ?? 150) || 150);
 const MAX_PLAYERS = 6;
 const STARTED = Date.now();
 

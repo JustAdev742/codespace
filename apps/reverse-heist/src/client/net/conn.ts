@@ -6,7 +6,11 @@ import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from "../../net/prot
 import type { OpCommand, OpResult } from "../../sim/operator";
 import type { CrewCommand, CrewResult } from "../../sim/crewcmd";
 
-export type ConnStatus = "connecting" | "open" | "reconnecting" | "closed";
+/** "replaced": the same player connected from another tab or device, which now has the seat */
+export type ConnStatus = "connecting" | "open" | "reconnecting" | "replaced" | "closed";
+
+/** close code the server uses when a newer connection takes over this player's seat */
+const REPLACED = 4000;
 
 export function serverUrl(): string {
   const env = import.meta.env.VITE_HEIST_SERVER as string | undefined;
@@ -70,13 +74,15 @@ export class Connection {
       }
       this.listeners.forEach((l) => l(m));
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
       this.pingTimer = null;
       // commands in flight will never be acknowledged
       for (const done of this.pending.values()) done({ ok: false, error: "Connection lost." });
       this.pending.clear();
       if (this.closedByUs) this.setStatus("closed");
+      // reconnecting now would just take the seat back from the other tab, forever
+      else if (e.code === REPLACED) this.setStatus("replaced");
       else this.retry();
     };
   }
@@ -99,6 +105,13 @@ export class Connection {
 
   send(m: ClientMsg) {
     this.raw(m);
+  }
+
+  /** Take the seat back after another tab or device took it over. */
+  resume() {
+    if (this.status !== "replaced") return;
+    this.attempts = 0;
+    this.open();
   }
 
   command(kind: "op", cmd: OpCommand): Promise<OpResult>;

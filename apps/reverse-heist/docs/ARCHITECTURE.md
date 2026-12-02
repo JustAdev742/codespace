@@ -177,8 +177,8 @@ changed networks reclaim its seat (`hello` with token → full resync). Lobby pl
 minute are removed; rooms empty for two minutes are closed.
 
 **Abuse limits.** WebSocket upgrades only on `/ws`, optional origin allow-list, 16 KB frame cap, a
-token-bucket rate limit per socket (burst 60, 40 messages/s), heartbeat pings, 500 rooms and 6
-players per room.
+token-bucket rate limit per socket (burst 60, 40 messages/s), heartbeat pings, a room cap
+(`HEIST_MAX_ROOMS`, default 150) and 6 players per room.
 
 **Measured traffic.** Snapshots go out at the simulation rate (10 per second). Times in views are
 absolute (`at`, compared with the view's `t`) rather than "seconds ago", so entries that did not

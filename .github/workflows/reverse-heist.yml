@@ -1,0 +1,59 @@
+# Tests REVERSE-HEIST whenever the game changes: typecheck, unit and server
+# tests, production build, then the browser end-to-end suite against the build.
+
+name: REVERSE-HEIST
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "apps/reverse-heist/**"
+      - ".github/workflows/reverse-heist.yml"
+  pull_request:
+    paths:
+      - "apps/reverse-heist/**"
+      - ".github/workflows/reverse-heist.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: reverse-heist-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/reverse-heist
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/reverse-heist/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Install Playwright for the end-to-end suite
+        run: npm install --no-save playwright && npx playwright install --with-deps chromium
+
+      - name: End-to-end (production build behind the real server)
+        run: npm run e2e -- --no-build
+
+      - name: Multiplayer under 300 ms round trip
+        run: npm run e2e -- --no-build multiplayer
+        env:
+          SIM_LATENCY_MS: "150"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reverse-heist-dist
+          path: apps/reverse-heist/dist
+          retention-days: 7

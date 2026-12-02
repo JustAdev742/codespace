@@ -186,6 +186,29 @@ export function Multiplayer({ onBack }: { onBack: () => void }) {
     );
   }
 
+  // ------------------------------------------------------------ seat taken over elsewhere
+  if (status === "replaced" && conn) {
+    return (
+      <main className="screen">
+        <div className="screen-inner">
+          <Key className="back" variant="ghost" onClick={onBack}>
+            ← Menu
+          </Key>
+          <h1 className="title">Multiplayer</h1>
+          <section className="panel mp-card" style={{ maxWidth: 560 }}>
+            <h3>Playing somewhere else</h3>
+            <p style={{ margin: 0 }}>
+              Your seat{room ? ` in room ${room.code}` : ""} is now open in another tab or on another device. Only one place can hold it at a time.
+            </p>
+            <Key variant="primary" onClick={() => conn.resume()}>
+              Play here instead
+            </Key>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
   // ------------------------------------------------------------ in a match
   if (match && conn) {
     if (match.role === "operator")
@@ -273,7 +296,7 @@ function ConnLine({ status, everOpen, rtt }: { status: ConnStatus; everOpen: boo
         <Led color="green" /> Connected to the match server{rtt ? <span className="dim readout"> · {rtt} ms</span> : null}
       </p>
     );
-  if (status === "connecting")
+  if (status === "connecting" || status === "replaced")
     return (
       <p className="conn-line">
         <Led color="amber" blink /> Connecting to the match server…
