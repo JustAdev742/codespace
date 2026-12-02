@@ -534,10 +534,12 @@ export function ControlDeck(p: DeckProps) {
               aria-selected={p.tab === t.id}
               aria-controls={`deck-${t.id}`}
               onClick={() => p.onTab(t.id)}
-              style={{ opacity: avail(t) ? 1 : 0.55 }}
+              className={avail(t) ? undefined : "na"}
+              title={avail(t) ? undefined : "Not installed on this shift"}
             >
               {alerts[t.id] && <Led color="red" blink />}
               {t.label}
+              {!avail(t) && <span className="sr-only"> (not installed)</span>}
             </button>
           ))}
         </div>

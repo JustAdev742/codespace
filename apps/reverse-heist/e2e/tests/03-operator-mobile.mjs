@@ -1,12 +1,13 @@
 // The phone layout: bottom navigation between the CCTV, map, controls and log,
 // swipe to change camera, no horizontal overflow.
-export default async function ({ page: newPage, base, check, log }) {
+export default async function ({ page: newPage, base, check, log, outline }) {
   const page = await newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.goto(base + "/?debug");
   await page.locator(".menu-item", { hasText: "Campaign" }).click();
   await page.getByRole("button", { name: /Night 1: First Night/ }).click();
   await page.getByRole("button", { name: /Start shift/ }).click();
   await page.locator(".ws").waitFor();
+  await outline(page, "workstation (phone)");
   const nav = page.locator(".mobile-nav");
   check(await nav.isVisible(), "bottom navigation visible on a phone");
   for (const tab of ["Map", "Controls", "Log", "CCTV"]) {

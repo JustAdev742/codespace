@@ -133,7 +133,7 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
   const [unread, setUnread] = useState(0);
   const [ending, setEnding] = useState<MatchResult | null>(null);
   const chatRef = useRef<HTMLInputElement>(null);
-  const logRef = useRef<HTMLUListElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
   const toastId = useRef(0);
 
   const me = v?.team.find((m) => m.id === v.me);
@@ -486,6 +486,7 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
 
   return (
     <main className={`crew${settings.reducedMotion ? " reduced-motion" : ""}`} aria-label="Crew tactical view">
+      <h1 className="sr-only">{title}: crew tactical view</h1>
       <header className="crew-top">
         <Key size="sm" variant="ghost" onClick={() => setMenu(true)} aria-label="Menu">
           ☰
@@ -634,7 +635,7 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
             </button>
           )}
           <section aria-label="Objective">
-            <h3 className="side-h">Objective</h3>
+            <h2 className="side-h">Objective</h2>
             {obj.kind === "vault" ? (
               <>
                 <div className="obj-line">
@@ -666,7 +667,7 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
             )}
           </section>
           <section aria-label="Team">
-            <h3 className="side-h">Team</h3>
+            <h2 className="side-h">Team</h2>
             <ul className="team-list">
               {v.team.map((m) => (
                 <li key={m.id}>
@@ -701,7 +702,7 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
             {v.jammed && <p className="dim small">Jammed: you only hear teammates within shouting distance.</p>}
           </section>
           <section aria-label="Your kit">
-            <h3 className="side-h">Your kit</h3>
+            <h2 className="side-h">Your kit</h2>
             <ul className="kit">
               {Object.entries(me.equipment)
                 .filter(([, n]) => n > 0)
@@ -721,14 +722,17 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
             </ul>
           </section>
           <section className="chat" aria-label="Radio">
-            <ul ref={logRef} aria-live="polite">
-              {msgs.length === 0 && <li className="dim">Radio quiet.</li>}
-              {msgs.map((m) => (
-                <li key={m.id} className={`msg ${m.kind}`}>
-                  <span className="dim readout">{fmtTime(m.t)}</span> <b>{m.from}</b> {m.text}
-                </li>
-              ))}
-            </ul>
+            {/* Focusable so the log can be scrolled from the keyboard. */}
+            <div ref={logRef} className="chat-log" role="region" aria-label="Radio log" tabIndex={0}>
+              <ul aria-live="polite">
+                {msgs.length === 0 && <li className="dim">Radio quiet.</li>}
+                {msgs.map((m) => (
+                  <li key={m.id} className={`msg ${m.kind}`}>
+                    <span className="dim readout">{fmtTime(m.t)}</span> <b>{m.from}</b> {m.text}
+                  </li>
+                ))}
+              </ul>
+            </div>
             <div className="phrases">
               {PHRASES.map((p) => (
                 <button key={p} type="button" className="phrase" onClick={() => sendChat(p)}>

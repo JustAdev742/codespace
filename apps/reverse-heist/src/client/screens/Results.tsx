@@ -104,7 +104,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
 
         <div className="cols-2">
           <section className="panel">
-            <h3>Objectives</h3>
+            <h2>Objectives</h2>
             <ul className="obj-list">
               {r.objectives.map((o) => (
                 <li key={o.id}>
@@ -119,7 +119,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             </ul>
           </section>
           <section className="panel">
-            <h3>The crew</h3>
+            <h2>The crew</h2>
             <ul className="obj-list">
               {r.crew.map((c) => (
                 <li key={c.name}>
@@ -144,7 +144,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             </p>
           </section>
           <section className="panel">
-            <h3>What they did</h3>
+            <h2>What they did</h2>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
               <li>
                 Cameras exploited: {r.crewOps.camerasExploited.length ? r.crewOps.camerasExploited.join(", ") : "none"} ({r.crewOps.camerasLooped} looped,{" "}
@@ -160,7 +160,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             </ul>
             {r.learned.length > 0 && (
               <>
-                <h3 style={{ marginTop: 12 }}>{crewSide ? "What the crew learned about the operator" : "What they learned about you"}</h3>
+                <h2 style={{ marginTop: 12 }}>{crewSide ? "What the crew learned about the operator" : "What they learned about you"}</h2>
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }} className="t-amber">
                   {r.learned.map((x, i) => (
                     <li key={i}>{x}</li>
@@ -170,7 +170,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             )}
           </section>
           <section className="panel">
-            <h3>Timeline</h3>
+            <h2>Timeline</h2>
             <ul className="timeline">
               {r.timeline.slice(0, 14).map((e, i) => (
                 <li key={i}>

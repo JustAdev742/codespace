@@ -438,11 +438,12 @@ export function Workstation(p: WorkstationProps) {
   const policeText = v.police.arrived ? "On site" : v.police.called ? fmtTime(v.police.arrivesIn) : "Not called";
 
   return (
-    <div
+    <main
       className={`ws${fullscreen ? " fullscreen-feed" : ""}${settings.reducedMotion ? " reduced-motion" : ""}`}
       data-tab={mtab}
       style={style}
     >
+      <h1 className="sr-only">Security workstation: {p.title}</h1>
       <header className="topbar">
         <Key size="sm" variant="ghost" onClick={() => (setMenu(true), setPaused(true))} aria-label="Menu (Esc)" title="Menu (Esc)">
           ☰
@@ -583,7 +584,7 @@ export function Workstation(p: WorkstationProps) {
             onTarget={target}
             reducedMotion={settings.reducedMotion}
           />
-          {showGuide && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} />}
+          {showGuide && !mobile && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} />}
           <Inspector
             view={v}
             selected={selected}
@@ -620,7 +621,7 @@ export function Workstation(p: WorkstationProps) {
           <LogPanel events={source.log()} onFocus={focusEvent} />
           <ObjectivesPanel view={v} />
         </div>
-        {showGuide && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} floating />}
+        {showGuide && mobile && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} floating />}
       </div>
 
       <nav className="mobile-nav" role="tablist" aria-label="Workstation sections">
@@ -703,7 +704,7 @@ export function Workstation(p: WorkstationProps) {
         </Dialog>
       )}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
-    </div>
+    </main>
   );
 }
 

@@ -196,7 +196,7 @@ export function Multiplayer({ onBack }: { onBack: () => void }) {
           </Key>
           <h1 className="title">Multiplayer</h1>
           <section className="panel mp-card" style={{ maxWidth: 560 }}>
-            <h3>Playing somewhere else</h3>
+            <h2>Playing somewhere else</h2>
             <p style={{ margin: 0 }}>
               Your seat{room ? ` in room ${room.code}` : ""} is now open in another tab or on another device. Only one place can hold it at a time.
             </p>
@@ -347,7 +347,7 @@ function Entry({
   return (
     <div className="mp-entry">
       <section className="panel mp-card">
-        <h3>Your call sign</h3>
+        <h2>Your call sign</h2>
         <div className="field">
           <label htmlFor="mp-name">Name shown to other players</label>
           <input id="mp-name" type="text" maxLength={18} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
@@ -355,7 +355,7 @@ function Entry({
       </section>
 
       <form className="panel mp-card" onSubmit={join} aria-labelledby="mp-join-h">
-        <h3 id="mp-join-h">Join a room</h3>
+        <h2 id="mp-join-h">Join a room</h2>
         <div className="field">
           <label htmlFor="mp-code">Room code</label>
           <input
@@ -376,7 +376,7 @@ function Entry({
       </form>
 
       <form className="panel mp-card" onSubmit={create} aria-labelledby="mp-create-h">
-        <h3 id="mp-create-h">Host a room</h3>
+        <h2 id="mp-create-h">Host a room</h2>
         <RoomRules value={s} onChange={setS} editable />
         <Key variant="primary" type="submit" disabled={!online}>
           Create room
@@ -384,7 +384,7 @@ function Entry({
       </form>
 
       <section className="panel mp-card">
-        <h3>Crew practice</h3>
+        <h2>Crew practice</h2>
         <p className="dim" style={{ marginTop: 0 }}>
           Play one of the crew against the automated security desk, with AI teammates. Runs in your browser, no server needed. Uses the rules from Host a room.
         </p>
@@ -513,7 +513,7 @@ function Room({ room, you, conn }: { room: RoomInfo; you: string | null; conn: C
   return (
     <div className="lobby">
       <section className="panel mp-card">
-        <h3>Room</h3>
+        <h2>Room</h2>
         <div className="room-code" aria-label={`Room code ${room.code.split("").join(" ")}`}>
           {room.code}
         </div>
@@ -527,12 +527,12 @@ function Room({ room, you, conn }: { room: RoomInfo; you: string | null; conn: C
           </Key>
         </div>
 
-        <h3 style={{ marginTop: 18 }}>Rules {host ? "" : <span className="dim">(set by the host)</span>}</h3>
+        <h2 style={{ marginTop: 18 }}>Rules {host ? "" : <span className="dim">(set by the host)</span>}</h2>
         <RoomRules value={room.settings} onChange={(s) => conn.send({ t: "settings", settings: s })} editable={host && room.phase === "lobby"} />
       </section>
 
       <section className="panel mp-card">
-        <h3>Seats</h3>
+        <h2>Seats</h2>
         <ul className="seat-list">
           {seats.map((s) => {
             const p = holder(s);

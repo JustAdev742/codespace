@@ -1,11 +1,12 @@
 // The crew role offline: tactical map, keyboard, tap to move, pings, then the job to the end.
-export default async function ({ page: newPage, base, check, log }) {
+export default async function ({ page: newPage, base, check, log, outline }) {
   const page = await newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(base + "/?debug");
   await page.locator(".menu-item", { hasText: "Multiplayer" }).click();
   await page.selectOption("#mp-role", "technician");
   await page.getByRole("button", { name: "Start practice" }).click();
   await page.locator(".crew canvas").waitFor();
+  await outline(page, "crew screen");
   const me = () =>
     page.evaluate(() => {
       const { sim, match } = window.__heist;

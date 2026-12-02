@@ -117,7 +117,7 @@ what makes the server authoritative and cheating structurally hard.
 
 ## Scoring and progression (`scoring.ts`, `client/lib/store.ts`)
 
-Objectives are evaluated live and at the end. The result has a rating (A–F), score, XP, detection
+Objectives are evaluated live and at the end. The result has a rating (S, A, B, C or D), score, XP, detection
 and response statistics, what the crew did and learned, the plan, a timeline and the most watched
 feeds. The client saves profile, settings, campaign records, unlocks, Endless Night state, match
 history and the crew's memory of you in `localStorage`, versioned and validated on load so a
@@ -146,6 +146,11 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   radio with quick phrases, context actions, pings. On phones the side panel is a bottom sheet.
 - **Audio** (`lib/audio.ts`): procedural WebAudio, no sample files: UI clicks, relays, static,
   alerts, radio, sirens, police, ambience.
+- **Accessibility.** Every screen has one `main` and one `h1` (visually hidden on the two play
+  screens), text meets WCAG AA contrast (4.5:1) on every panel colour, scrollable logs are
+  focusable, controls are real buttons with names, the camera wall and schematic have text
+  equivalents (event log, inspector, door list, objectives), and reduced motion is a setting.
+  The canvases themselves are not described to screen readers beyond those panels.
 
 ## Multiplayer (`src/net`, `src/server`, `src/client/net`)
 
@@ -194,6 +199,6 @@ compression, under 1 KB/s each on the wire. The e2e multiplayer test also passes
 |---|---|---|
 | Simulation and AI | `tests/sim.test.ts` | map integrity, pathfinding, line of sight, every building system, detection rules, crew AI behaviour, memory, determinism, every campaign mission, scoring |
 | Server and protocol | `tests/server.test.ts` | seating, start rules, settings, role separation, deltas, command authority, AI takeover and hand-back, bot operator to a result, rematch, hostile input |
-| Browser end to end | `e2e/` | production build behind the real server: menus and saves, a full operator night on desktop and phone, a two-device online match through results and rematch, crew practice |
+| Browser end to end | `e2e/` | production build behind the real server: menus and saves, a full operator night on desktop and phone, a two-device online match through results and rematch, crew practice, two tabs of one player; fails on any console error; checks every screen has one `h1`, one `main` and no skipped heading levels |
 | Load and network | `scripts/mp-bots.ts` | many rooms of headless players, reconnection, bandwidth and latency |
 | Balance | `scripts/headless.ts` | batches of AI-vs-AI matches per mission and skill |

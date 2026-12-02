@@ -59,7 +59,7 @@ export function Campaign({ onBack, onPick }: { onBack: () => void; onPick: (id: 
                 <span className="idx">
                   NIGHT {String(m.index + 1).padStart(2, "0")} · {fmtTime(m.duration)} shift
                 </span>
-                <h3>{m.title}</h3>
+                <h2>{m.title}</h2>
                 <p>{open ? m.tagline : "Clear the previous night to unlock."}</p>
                 <span className="foot">
                   <Stars n={m.rating} />
@@ -116,7 +116,7 @@ export function Briefing({ id, onBack, onStart }: { id: string; onBack: () => vo
             <div className="meta">
               NIGHT {String(m.index + 1).padStart(2, "0")} · SHIFT {fmtTime(m.duration)} · THREAT <Stars n={m.rating} />
             </div>
-            <h2>{m.title}</h2>
+            <h1>{m.title}</h1>
             {m.briefing.map((para, i) => (
               <p key={i}>{para}</p>
             ))}
@@ -142,7 +142,7 @@ export function Briefing({ id, onBack, onStart }: { id: string; onBack: () => vo
           <div className="brief-side">
             {m.newSystems.length > 0 && (
               <section className="panel">
-                <h3>New tonight</h3>
+                <h2>New tonight</h2>
                 <ul className="sys-list">
                   {m.newSystems.map((s) => (
                     <li key={s.system}>
@@ -154,7 +154,7 @@ export function Briefing({ id, onBack, onStart }: { id: string; onBack: () => vo
               </section>
             )}
             <section className="panel">
-              <h3>Objectives</h3>
+              <h2>Objectives</h2>
               <ul className="obj-list">
                 {m.objectives.map((o) => (
                   <li key={o.id}>
@@ -174,12 +174,12 @@ export function Briefing({ id, onBack, onStart }: { id: string; onBack: () => vo
               )}
             </section>
             <section className="panel">
-              <h3>Systems online</h3>
+              <h2>Systems online</h2>
               <p style={{ margin: 0, fontSize: 13, color: "var(--text-2)" }}>{m.systems.map((s) => SYSTEM_LABEL[s]).join(" · ")}</p>
             </section>
             {m.tips.length > 0 && (
               <section className="panel">
-                <h3>Shift notes</h3>
+                <h2>Shift notes</h2>
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: "var(--text-2)" }}>
                   {m.tips.map((t, i) => (
                     <li key={i}>{t}</li>
@@ -188,7 +188,7 @@ export function Briefing({ id, onBack, onStart }: { id: string; onBack: () => vo
               </section>
             )}
             <section className="panel">
-              <h3>Difficulty</h3>
+              <h2>Difficulty</h2>
               <DifficultyPicker />
               {m.useMemory && (
                 <p style={{ margin: "10px 0 0", fontSize: 13 }} className="t-amber">

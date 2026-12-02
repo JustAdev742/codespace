@@ -47,7 +47,7 @@ export function Endless({ onBack, onStart }: { onBack: () => void; onStart: (nig
         </p>
         <div className="cols-2">
           <section className="panel">
-            <h3>{e.active ? `Run in progress: night ${night}` : "New run"}</h3>
+            <h2>{e.active ? `Run in progress: night ${night}` : "New run"}</h2>
             {preview ? (
               <ul className="obj-list">
                 <li>
@@ -91,7 +91,7 @@ export function Endless({ onBack, onStart }: { onBack: () => void; onStart: (nig
             </div>
           </section>
           <section className="panel">
-            <h3>What the crews know about you</h3>
+            <h2>What the crews know about you</h2>
             {habits.length ? (
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }} className="t-amber">
                 {habits.map((h, i) => (
@@ -103,7 +103,7 @@ export function Endless({ onBack, onStart }: { onBack: () => void; onStart: (nig
                 Nothing yet. Every shift you play teaches them something: which cameras you watch, how fast you react, whether your alarms mean anything.
               </p>
             )}
-            <h3 style={{ marginTop: 14 }}>Difficulty</h3>
+            <h2 style={{ marginTop: 14 }}>Difficulty</h2>
             <DifficultyPicker />
           </section>
         </div>

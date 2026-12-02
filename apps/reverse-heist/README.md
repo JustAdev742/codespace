@@ -36,7 +36,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to put it on the internet.
 
 | Mode | What it is |
 |---|---|
-| **Campaign** | Eight nights, each adding a building system and a smarter crew: First Night, Blind Spots, Power Failure, Inside Job, Silent Entry, False Signals, The Adaptive Crew, Maximum Security. Briefings, optional objectives, A–F ratings, XP, promotions and equipment unlocks. |
+| **Campaign** | Eight nights, each adding a building system and a smarter crew: First Night, Blind Spots, Power Failure, Inside Job, Silent Entry, False Signals, The Adaptive Crew, Maximum Security. Briefings, optional objectives, S–D ratings, XP, promotions and equipment unlocks. |
 | **Endless Night** | One night after another, each crew bigger and better informed, with what earlier crews learned about you. Ends when a crew gets away. |
 | **Multiplayer** | Host a room, share the five-letter code or invite link, take the operator's desk or a crew role. Empty seats are played by the AI. Works across desktop and phone. |
 | **Crew practice** | The crew side offline, in your browser, against the automated security desk. |

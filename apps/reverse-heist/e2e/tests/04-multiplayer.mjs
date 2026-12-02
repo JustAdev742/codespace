@@ -2,7 +2,7 @@
 // desk on a laptop, guest as the crew leader on a phone via the invite link.
 // Covers room codes, seats, ready/start, countdown, commands both ways, radio,
 // reconnection after a reload, the end of the match and the rematch lobby.
-export default async function ({ page: newPage, base, check, log, shots }) {
+export default async function ({ page: newPage, base, check, log, shots, outline }) {
   const host = await newPage({ viewport: { width: 1440, height: 900 } });
   const guest = await newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -28,6 +28,8 @@ export default async function ({ page: newPage, base, check, log, shots }) {
   await guest.getByRole("button", { name: "Join", exact: true }).click();
   await guest.locator(".seat.mine").waitFor();
   check((await guest.locator(".seat.mine").innerText()).includes("Leader"), "guest seated as the crew leader");
+  await outline(host, "lobby (host)");
+  await outline(guest, "lobby (guest)");
 
   // the host shrinks the crew: everyone sees it, ready flags reset
   await host.getByRole("group", { name: "Crew size" }).getByRole("button", { name: "2", exact: true }).click();
@@ -88,6 +90,8 @@ export default async function ({ page: newPage, base, check, log, shots }) {
   log("host debrief:", hh, "· guest debrief:", gh);
   check(["BUILDING SECURE", "BREACH"].includes(hh), "operator debrief");
   check(["CLEAN GETAWAY", "JOB BLOWN"].includes(gh), "crew debrief from the crew's side");
+  await outline(host, "results (operator)");
+  await outline(guest, "results (crew)");
   check((hh === "BUILDING SECURE") === (gh === "JOB BLOWN"), "both sides agree on the outcome");
 
   // rematch: the host reopens the lobby for both

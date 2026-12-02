@@ -14,7 +14,7 @@
   --line-soft: #262d31;
   --text: #e6e3d8;
   --text-2: #aeb2aa;
-  --text-3: #7b827d;
+  --text-3: #8c938d;
   --paper: #e8e2d0;
   --green: #8cf0a0;
   --green-d: #224530;
@@ -450,7 +450,7 @@ h1.title {
   font-size: 12px;
   color: var(--text-3);
 }
-.mission h3 {
+.mission h2 {
   margin: 0;
   font-family: var(--font-label);
   font-size: 24px;
@@ -525,7 +525,7 @@ h1.title {
   padding: 1px 8px;
   transform: rotate(4deg);
 }
-.dossier h2 {
+.dossier h1 {
   font-family: var(--font-label);
   font-size: 30px;
   margin: 0 0 4px;
@@ -552,7 +552,7 @@ h1.title {
 .brief-side .panel {
   padding: 12px 14px;
 }
-.brief-side h3 {
+.brief-side h2 {
   margin: 0 0 8px;
   font-family: var(--font-label);
   font-size: 14px;
@@ -662,7 +662,7 @@ h1.title {
 .cols-2 > .panel {
   padding: 12px 14px;
 }
-.cols-2 h3 {
+.cols-2 h2 {
   margin: 0 0 8px;
   font-family: var(--font-label);
   letter-spacing: 0.08em;
@@ -987,7 +987,7 @@ h1.title {
   padding: 10px 12px;
   min-height: 118px;
 }
-.inspector h4 {
+.inspector h3 {
   margin: 0;
   font-family: var(--font-label);
   font-size: 18px;
@@ -1051,6 +1051,13 @@ h1.title {
 }
 .tabs button:disabled {
   opacity: 0.4;
+}
+/* A system the building does not have tonight: still openable (it says so), but struck through
+   instead of faded so the label keeps its contrast. */
+.tabs button.na {
+  text-decoration: line-through;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 2px;
 }
 .scroll {
   overflow: auto;
@@ -1383,11 +1390,14 @@ h1.title {
   grid-template-rows: minmax(0, 1fr) auto auto;
   min-height: 0;
 }
+.chat-log {
+  overflow-y: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+}
 .chat ul {
   list-style: none;
   margin: 0;
-  overflow-y: auto;
-  min-height: 0;
   padding: 6px 10px;
   font-size: 12.5px;
   display: grid;
@@ -1745,7 +1755,7 @@ h1.title {
   gap: 10px;
   align-content: start;
 }
-.mp-card h3 {
+.mp-card h2 {
   margin: 0;
   font-family: var(--font-label);
   font-size: 18px;

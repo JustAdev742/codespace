@@ -88,7 +88,7 @@ export function Inspector(p: InspectorProps) {
   if (!sel || sel.kind === "tile") {
     return (
       <section className="panel inspector" aria-label="Inspector">
-        <h4>Nothing selected</h4>
+        <h3>Nothing selected</h3>
         <p className="hint">Select a door, camera, light, robot or tracked intruder on the schematic. Double-click a camera to put it on the main monitor.</p>
         {sel && sel.kind === "tile" && v.police.called && v.systems.includes("police") && (
           <div className="row">
@@ -254,7 +254,7 @@ export function Inspector(p: InspectorProps) {
   return (
     <section className="panel inspector" aria-label="Inspector">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <h4>{pickName(sel, v)}</h4>
+        <h3>{pickName(sel, v)}</h3>
         <Key size="sm" variant="ghost" onClick={p.onClear} aria-label="Clear selection" sfx="click">
           ✕
         </Key>

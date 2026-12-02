@@ -405,6 +405,11 @@ export class Tactical {
       let ly = y;
       while (placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 2 && Math.abs(p.y - ly) < h)) ly -= h;
       placed.push({ x, y: ly, w, h });
+      // a backing plate keeps names readable over room and exit labels
+      const fill = ctx.fillStyle;
+      ctx.fillStyle = "rgba(11,13,14,0.72)";
+      ctx.fillRect(x - w / 2 - 3, ly - h / 2, w + 6, h);
+      ctx.fillStyle = fill;
       ctx.fillText(text, x, ly);
     };
     // draw me last (on top), but label me first (closest to the dot)

@@ -87,6 +87,19 @@ try {
       check(cond, msg) {
         if (!cond) throw new Error(`check failed: ${msg}`);
       },
+      /** document outline: one h1, one main landmark, no skipped heading levels */
+      async outline(page, where) {
+        const o = await page.evaluate(() => {
+          const shown = (el) => (el.checkVisibility ? el.checkVisibility() : true);
+          const hs = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter(shown).map((h) => [+h.tagName[1], h.textContent.trim()]);
+          const skips = [];
+          for (let i = 1; i < hs.length; i++) if (hs[i][0] > hs[i - 1][0] + 1) skips.push(`${hs[i - 1][1]} (h${hs[i - 1][0]}) → ${hs[i][1]} (h${hs[i][0]})`);
+          return { h1: hs.filter((h) => h[0] === 1).length, main: document.querySelectorAll("main").length, skips };
+        });
+        if (o.h1 !== 1) throw new Error(`${where}: ${o.h1} level-one headings`);
+        if (o.main !== 1) throw new Error(`${where}: ${o.main} main landmarks`);
+        if (o.skips.length) throw new Error(`${where}: heading level skipped: ${o.skips.join("; ")}`);
+      },
       log: (...a) => console.log("   ", ...a),
     };
     process.stdout.write(`• ${f}\n`);
