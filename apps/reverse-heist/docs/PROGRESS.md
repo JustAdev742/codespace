@@ -131,7 +131,9 @@ No open functional bugs are known. Defects found during validation and fixed:
 
 ## Test results
 
-Run on the final build in the development container (Linux, Node 22, headless Chromium).
+Run on the final build in the development container (Linux, Node 22, headless Chromium). The
+GitHub workflow (`.github/workflows/reverse-heist.yml`) runs typecheck, tests, build, the e2e suite
+and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runner as well.
 
 | Suite | Command | Result |
 |---|---|---|
@@ -186,7 +188,5 @@ operator does.
   (touch, viewport, pixel ratio), not on physical iOS or Android devices, and only Chromium was
   available here. Safari and Firefox have not been run.
 - **The Docker image.** The Dockerfile was written but could not be built here (no Docker daemon).
-- **The GitHub workflow** has been written to run the same commands as above but has not yet run
-  on GitHub.
 - **Human playtesting.** Difficulty and pacing were tuned against the scripted operator and by
   playing individual nights during development, not with outside players.
