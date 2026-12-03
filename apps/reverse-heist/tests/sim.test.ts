@@ -385,7 +385,7 @@ describe("tension", () => {
     expect(hot).toBeGreaterThan(0.55);
     const loot = opTension({
       ...v,
-      actors: [{ id: "x", kind: "person", look: "crew", f: 0, x: 1, y: 1, facing: 0, moving: true, running: true, flashlight: false, tagged: true, label: "", feeds: [], busy: null, loot: 1, detect: 1 }],
+      actors: [{ id: "x", kind: "person", look: "crew", f: 0, x: 1, y: 1, facing: 0, moving: true, running: true, flashlight: false, tagged: true, label: "", feeds: [], busy: null, loot: 1, detect: 1, crouch: false }],
     });
     expect(loot).toBeGreaterThan(hot);
     const crew = crewTension(crewView(sim, sim.criminals()[0].id));

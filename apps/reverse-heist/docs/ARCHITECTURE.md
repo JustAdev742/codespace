@@ -137,14 +137,31 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   building from that camera: walls, doors, props, lights and people come from the same state the
   simulation uses. A painter's-algorithm renderer with a per-camera cached scene: floors with
   per-room materials, seams and painted lines, ceilings with light fixtures for each light group,
-  additive pools of light under lit fixtures, per-room wall colours, furniture with detail (desk
-  monitors and chairs, shelving, racks with blinking LEDs, cars in marked bays, plants), glowing
-  screens and exit signs, and people with contact shadows, arms and the bags they carry. Night
-  vision, thermal, interference, compression and scanlines are post effects.
+  additive pools of light under lit fixtures, soft contact shadows under props, per-room wall
+  colours, glowing screens and exit signs. Night vision, thermal, interference, compression and
+  scanlines are post effects.
+  - **Models** (`render/mesh.ts`, `render/props.ts`). Each prop is built once per scene as flat
+    faces in its own frame (across its front, into its depth, up), mapped onto its map footprint
+    and turned to face its room: a long side for oblong props, the back to a wall for square ones.
+    Primitives are boxes, profiles swept across the prop (car bodies, sloped desks, reclined
+    backrests) and prisms (pots, pipes, the tank); every face keeps an outward normal for culling
+    and a fixed key light. Details ride on a parent face as decals (screens, wheels, handles,
+    lamps), painted straight after it and culled with it. A model is sorted against walls and
+    people as one object, and inside it faces are painted by support level (what rests on a desk
+    after the desk, while the camera looks down) then far to near. Long runs (counters, shelving,
+    the deposit wall, racks) are cut into tile-sized modules, and shelving into the halves either
+    side of its spine, so a person sorts against the part beside them. Small parts are left out of
+    thumbnails, models wholly outside the view are skipped, and faces carry a warmth for thermal.
+  - **People and robots** (`render/figures.ts`). Jointed figures rebuilt each frame from an actor's
+    view state: gait from moving, running and keeping low; kneeling, reaching and overhead poses
+    from the action in progress; outfits by role; bags in the hands; a torch in the right hand. Faces
+    are culled and sorted per figure, shaded by a key light, and the hit box for tagging is the
+    projected figure.
   One shared animation loop (`FeedLoop`) draws every visible feed, interpolates people between the
-  last two snapshots, caps resolution and frame rate for thumbnails, and enforces a bandwidth
-  budget (more or heavier feeds lower picture quality). Click hit-boxes come from the same
-  projection, so tagging is clicking the person you see.
+  last two snapshots, caps resolution and frame rate for thumbnails, spreads the thumbnails over
+  the frames between their draws (oldest first) so no frame paints the whole wall, and enforces a
+  bandwidth budget (more or heavier feeds lower picture quality). Click hit-boxes come from the
+  same projection, so tagging is clicking the person you see.
 - **Schematic** (`render/schematic.ts`, `game/MapPanel.tsx`): floor plan with live door, light and
   sensor state, camera cones and tracks; zoom, pan, pinch, select, robot targeting.
 - **Workstation** (`game/Workstation.tsx` and panels): CCTV wall, schematic, inspector, control
@@ -220,6 +237,7 @@ compression, under 1 KB/s each on the wire. The e2e multiplayer test also passes
 | Layer | Where | What |
 |---|---|---|
 | Simulation and AI | `tests/sim.test.ts` | map integrity, pathfinding, line of sight, every building system, detection rules, crew AI behaviour, memory, determinism, every campaign mission, scoring |
+| CCTV models | `tests/models.test.ts` | every prop builds finite geometry with unit outward normals inside its footprint, faces its room, long runs split into modules, the counter has its glass; figures stand on the floor in every pose, torch only with free hands |
 | Server and protocol | `tests/server.test.ts` | seating, start rules, settings, role separation, deltas, command authority, AI takeover and hand-back, bot operator to a result, rematch, hostile input |
 | Browser end to end | `e2e/` | production build behind the real server: menus and saves, a full operator night on desktop and phone, a two-device online match through results and rematch, crew practice, two tabs of one player; fails on any console error; checks every screen has one `h1`, one `main` and no skipped heading levels |
 | Load and network | `scripts/mp-bots.ts` | many rooms of headless players, reconnection, bandwidth and latency |

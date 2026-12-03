@@ -1,9 +1,9 @@
 # Progress
 
-**Current milestone: 10, Post-release improvements.** Milestones 1 to 9 are complete. Validation
+**Current milestone: 11, CCTV models.** Milestones 1 to 10 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
-testing) was run after milestone 9 and again after milestone 10; every defect it found has been
-fixed and the results below are from the latest run. What has not been checked, and why, is
+testing) was run after milestone 9 and again after milestones 10 and 11; every defect it found has
+been fixed and the results below are from the latest run. What has not been checked, and why, is
 listed under [Not verified](#not-verified).
 
 ## Milestones
@@ -19,7 +19,8 @@ listed under [Not verified](#not-verified).
 | 7 | Multiplayer: authoritative server, rooms, seats, reconnection, crew client, lobby, results | Done |
 | 8 | Polish: procedural sound, animation, performance, accessibility, phone layouts | Done |
 | 9 | Final validation | Done |
-| 10 | Improvements: CCTV renderer, night replay, adaptive score, alert handling | Done (results below) |
+| 10 | Improvements: CCTV renderer, night replay, adaptive score, alert handling | Done |
+| 11 | CCTV models: jointed 3D people and robots, 3D furniture, machines and vehicles | Done (results below) |
 
 ## Completed features
 
@@ -46,13 +47,28 @@ operator's habits (watched cameras, favourite lockdowns, police timing, light us
 nights, is bounded and is sanitized on load. No access to the operator's view or hidden state.
 
 **Operator workstation.** CCTV wall of 4, 6 or 9 feeds rendered from simulation state (perspective
-rooms with per-room floors and wall colours, ceilings and light fixtures, pools of light, detailed
-furniture, glowing screens, people carrying bags), main monitor with pan, infrared, thermal, reboot, locate and full
+rooms with per-room floors and wall colours, ceilings and light fixtures, pools of light, glowing
+screens), main monitor with pan, infrared, thermal, reboot, locate and full
 screen; bandwidth budget; click-to-tag on the feed itself; schematic with live state, zoom, pan,
 pinch; alerts in the top bar that merge repeats ("×3") and put the camera that saw them on the
 monitor when clicked, never covering the monitor; inspector for the selected thing; control deck tabs (doors, lights and power, alarms and
 sensors, robots, police and comms, network and badges); event log with filters; objectives;
 training guide; keyboard shortcuts; resizable panels; pause and 1/2/3x speed in single player.
+
+**CCTV models.** People are jointed 3D figures: hips, knees, shoulders and elbows posed by what
+they are doing (a walk, run or sneak gait, kneeling at the vault or a safe, reaching for a reader or
+a camera, crouching to hide), with outfits for the crew (balaclavas, rucksacks, varied tops),
+cleaners, IT staff, the manager and hi-vis police, bags carried in the hands and a torch beam that
+lights the floor or glares into the lens. Robots are wheeled drums with a lidar turret, a lit eye
+and a status lamp. Furniture, machines and vehicles are 3D models built from the same map
+footprints the simulation uses: desks with drawer pedestals, monitors, keyboards and swivel chairs;
+the reception desk with a raised visitors' ledge; the security console's video wall; teller
+counters with glass screens; double-sided shelving stocked with boxes and files; lockers with a
+bench, filing cabinets, the safe-deposit wall, the safe; cash pallets in the vault; server racks
+with blinking LEDs and the glowing data core; switchgear, the generator set and the fuel tank;
+ATMs and kiosks with lit screens; sofas, benches, plants, pillars (hazard-banded in the car park);
+cars and vans with glass, wheels, lights and plates. Everything faces into its room, casts a soft
+contact shadow, reads in infrared, and machines that run show warm in thermal.
 
 **Debrief and night replay.** After every night (campaign, Endless, crew practice and online, for
 both sides) the debrief has the stats, objectives, the crew and its plan, and a replay of the whole
@@ -127,7 +143,9 @@ Nothing from the brief is left unimplemented. Things deliberately out of scope:
   on one computer.
 - On the crew map, area labels wider than their room (e.g. the basement emergency exit) can run
   over neighbouring labels; crew names sit on a backing plate so they stay readable.
-- The client bundle is 596 KB of JavaScript (191 KB gzipped), one chunk.
+- The client bundle is 629 KB of JavaScript (201 KB gzipped), one chunk.
+- People can walk through a desk chair: chairs stand in the open tile in front of a desk, which the
+  simulation treats as floor.
 
 No open functional bugs are known. Defects found during validation and fixed:
 
@@ -144,6 +162,9 @@ No open functional bugs are known. Defects found during validation and fixed:
 | Screenshots | CCTV feeds read as flat grey boxes: no ceilings, black door jambs and counters, floating chair slabs | Renderer rebuilt (ceilings, fixtures, light pools, materials, furniture); unlit tiles take a neighbour's light |
 | Screenshots | Alert toasts covered the main monitor and stacked repeats of the same alert | Alerts moved to the top bar, repeats merged with a count; one slim line on phones |
 | Screenshots | Mid-night, the replay caption read "Nothing on the wire yet" | Reworded to "Quiet for the moment" |
+| Screenshots | The manager's desk and a teller desk faced the room with a short end, putting the chair 1.7 m from its monitor | Oblong props face the room with a long side; square ones put their back to a wall (cash machines faced the wall) |
+| Screenshots | The locker-room bench broke into one piece per tile | Built as one run across the modules |
+| Frame timing | With the new models the workstation fell to 49 fps (p95 33 ms): every thumbnail redrew in the same frame | The feed loop spreads thumbnails over the frames between their draws; projection no longer allocates |
 | Accessibility scan | 123 contrast failures (muted text 4.1–4.5:1, faded tabs 2.2:1), skipped heading levels, missing `h1`/`main`, unfocusable radio log | Muted text raised to 4.6–6.2:1 on the panels it sits on, unavailable tabs struck through instead of faded, headings re-levelled, outline checked in e2e |
 
 ## Test results
@@ -157,6 +178,7 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 | Typecheck | `npm run typecheck` | clean (strict) |
 | Simulation, AI, replay, tension | `npm test` (`tests/sim.test.ts`) | 31 / 31 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
+| CCTV models | `npm test` (`tests/models.test.ts`) | 9 / 9 pass |
 | Browser e2e | `npm run e2e` | 6 / 6 pass, no console errors |
 | Multiplayer under 300 ms RTT | `SIM_LATENCY_MS=150 npm run e2e -- --no-build multiplayer` | pass |
 | Headless players | `npm run mp:bots -- --rooms 3 --drop` | every room plays to a result, dropped players reconnect |
@@ -189,15 +211,17 @@ An absent operator always loses, so nothing wins the night for you; the crew rea
 operator does.
 
 **Performance** (production build, headless Chromium with software rendering, so a real GPU does
-better; with the new CCTV renderer and the score playing):
+better; with the 3D models, the score playing and the crew inside):
 
 | Measure | Result |
 |---|---|
-| Workstation, desktop 1600×950, 6 feeds, crew inside | 59.6 fps, p95 frame 16.8 ms |
-| Workstation, phone 390×844 @3x | 58.5 fps, p95 frame 16.8 ms |
+| Workstation, desktop 1600×950, 6 feeds | 58.3 fps, p95 frame 16.8 ms |
+| Same, with the busiest scenes on the main monitor (car park, server room, teller line) | 59.8–60.3 fps, p95 16.7 ms |
+| Workstation, phone 390×844 @3x | 60.2 fps, p95 frame 16.7 ms |
 | Crew screen, desktop | 60 fps |
-| Simulation step, in the browser | 0.05–0.06 ms |
-| JS heap, desktop / phone | 16 MB / 14 MB |
+| One CCTV render, main monitor 960×540 / thumbnail 240×135 | 1.1–2.9 ms / 0.7–1.9 ms |
+| Simulation step, in the browser | 0.07 ms |
+| JS heap, desktop / phone | 28 MB / 20 MB |
 | Server, one 4-player room | 0.4 ms CPU per 100 ms tick (≈250 rooms per core) |
 | Network per player | ≈1 KB/s on the wire (8–14 KB/s JSON before compression) |
 

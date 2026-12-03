@@ -18,9 +18,9 @@ import { getMap, idx, T_COUNTER, T_DOOR, T_FLOOR, T_OUTDOOR, T_WALL, type GameMa
 import { GRID_W } from "../../sim/map/defs";
 import type { CameraMode, FloorId } from "../../sim/types";
 import type { DoorView } from "../../sim/views";
-
-type V3 = [number, number, number];
-type RGB = [number, number, number];
+import { buildFigure, type Figure, type FigurePart } from "./figures";
+import { centroid, hash, type Deco, type Face, type Model, type RGB, type V3 } from "./mesh";
+import { buildPropModel, counterModel, type PropOut } from "./props";
 
 export interface FeedActor {
   id: string;
@@ -38,6 +38,8 @@ export interface FeedActor {
   busy: string | null;
   /** bags carried (drawn on the person) */
   loot?: number;
+  /** keeping low: sneaking or hiding */
+  crouch?: boolean;
 }
 
 export interface FeedInput {
@@ -70,43 +72,6 @@ export interface HitBox {
   h: number;
 }
 
-interface Deco {
-  /** horizontal lines at these height fractions */
-  h?: number[];
-  /** vertical divisions */
-  v?: number;
-  /** rows of blinking status LEDs */
-  leds?: number;
-  /** a combination dial in the middle */
-  dial?: boolean;
-  /** line colour */
-  col?: string;
-}
-
-interface Face {
-  pts: V3[];
-  rgb: RGB;
-  light: number;
-  shade: number;
-  /** outward normal of a one-sided vertical face (walls, box sides) */
-  n?: [number, number];
-  /** horizontal top face at this height (culled when the camera is below it) */
-  top?: number;
-  /** dynamic door part */
-  door?: number;
-  part?: "panel" | "shutter" | "vault" | "led";
-  glass?: boolean;
-  /** self-lit (screens, LEDs, exit signs): ignores the room's light level */
-  emit?: RGB;
-  /** blinking emissive, phase 0..1 */
-  blink?: number;
-  /** additive halo around an emissive face, as a multiple of its size */
-  glow?: number;
-  deco?: Deco;
-  /** a round shape (foliage, lamp head): drawn as a shaded disc */
-  ball?: { c: V3; r: number };
-}
-
 interface Fixture {
   x: number;
   y: number;
@@ -126,6 +91,10 @@ interface Scene {
   /** painted lines (parking bays, stair nosings) */
   paint: number[];
   items: Face[];
+  /** furniture, machines and vehicles, each sorted as one object */
+  models: Model[];
+  /** soft contact shadows under props: x0, y0, x1, y1, darkness, light group */
+  shadows: number[];
 }
 
 const WALL_H = 3.0;
@@ -191,51 +160,6 @@ const FINISHED = new Set(["hall", "vestibule", "reception", "teller", "lift_lobb
 /** rooms whose floor shows joints */
 const JOINTED = new Set(["marble", "vinyl", "raised", "steel", "concrete"]);
 
-const PROP_RGB: Record<string, RGB> = {
-  desk: [104, 84, 66],
-  reception: [92, 70, 56],
-  shelf: [88, 92, 96],
-  rack: [40, 44, 50],
-  panel: [120, 124, 110],
-  car: [70, 86, 110],
-  pillar: [160, 156, 146],
-  plant: [56, 96, 62],
-  bench: [90, 70, 52],
-  atm: [70, 78, 86],
-  kiosk: [80, 84, 90],
-  console: [52, 56, 60],
-  generator: [150, 132, 48],
-  tank: [120, 112, 96],
-  safe: [70, 74, 78],
-  deposit: [150, 140, 110],
-  loot: [96, 120, 88],
-  cabinet: [96, 100, 104],
-  sofa: [96, 60, 56],
-  telecom: [60, 64, 72],
-  nvr: [44, 48, 56],
-  datacore: [44, 60, 72],
-  lockers: [92, 102, 110],
-  van: [210, 210, 204],
-  checkpoint: [90, 94, 98],
-};
-
-const CAR_PAINT: RGB[] = [
-  [70, 86, 110],
-  [120, 40, 38],
-  [180, 180, 176],
-  [40, 42, 46],
-  [86, 96, 80],
-];
-
-const LOOK_RGB: Record<string, { body: RGB; legs: RGB; head: RGB; accent?: RGB }> = {
-  crew: { body: [34, 36, 40], legs: [26, 27, 30], head: [30, 30, 33] },
-  staff_cleaner: { body: [52, 112, 128], legs: [44, 54, 70], head: [168, 128, 104], accent: [220, 220, 210] },
-  staff_it: { body: [140, 146, 150], legs: [52, 58, 74], head: [150, 112, 90], accent: [60, 120, 200] },
-  staff_manager: { body: [44, 52, 80], legs: [36, 40, 56], head: [176, 136, 112], accent: [220, 220, 220] },
-  police: { body: [30, 42, 78], legs: [26, 30, 46], head: [164, 124, 100], accent: [214, 226, 60] },
-};
-
-const SCREEN: RGB = [110, 160, 205];
 const NEIGHBOURS: [number, number][] = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, 1], [1, -1], [-1, 1]];
 const EXIT_GREEN: RGB = [70, 235, 125];
 
@@ -257,11 +181,6 @@ export function cameraRig(map: GameMap, id: string, yaw: number): FeedInput["cam
 export function robotRig(r: { f: FloorId; x: number; y: number; facing: number }): FeedInput["cam"] {
   return { f: r.f, x: r.x, y: r.y, yaw: r.facing, fov: (70 * Math.PI) / 180, range: 7, height: 0.5, pitch: 0.05 };
 }
-
-const hash = (x: number, y: number) => {
-  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
 
 // ------------------------------------------------------------------ geometry
 const fixtureCache: Fixture[][] = [];
@@ -347,6 +266,7 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
   const items: Face[] = [];
   const seams: number[] = [];
   const paint: number[] = [];
+  const out: PropOut = { models: [], shadows: [], paint };
   const open = (t: number) => t === T_FLOOR || t === T_DOOR || t === T_OUTDOOR || t === T_COUNTER;
   const inRange = (x: number, y: number) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= R * R;
   const roomAt = (i: number) => (fl.room[i] >= 0 ? map.rooms[fl.room[i]] : null);
@@ -499,14 +419,12 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
     for (let x = x0; x <= x1; x++) {
       const i = idx(x, y);
       if (fl.tile[i] !== T_COUNTER || !inRange(x, y)) continue;
-      const li = lightOf(i);
-      pushBox(items, x + 0.1, y + 0.05, 0.8, 0.9, 1.05, MATERIAL.counter, li);
-      // glass screen above the teller counter, along the counter's run
-      const alongY = fl.tile[idx(x, y - 1)] === T_COUNTER || fl.tile[idx(x, y + 1)] === T_COUNTER;
-      const g: V3[] = alongY
-        ? [[x + 0.5, y, 1.05], [x + 0.5, y + 1, 1.05], [x + 0.5, y + 1, 2.0], [x + 0.5, y, 2.0]]
-        : [[x, y + 0.5, 1.05], [x + 1, y + 0.5, 1.05], [x + 1, y + 0.5, 2.0], [x, y + 0.5, 2.0]];
-      items.push({ pts: g, rgb: [150, 190, 200], light: li, shade: 1, glass: true });
+      const counter = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < map.W && cy < map.H && fl.tile[idx(cx, cy)] === T_COUNTER;
+      // the glass screen runs along the counter
+      const alongY = counter(x, y - 1) || counter(x, y + 1);
+      const prev = alongY ? counter(x, y - 1) : counter(x - 1, y);
+      const next = alongY ? counter(x, y + 1) : counter(x + 1, y);
+      counterModel(x, y, alongY, prev, next, lightOf(i), out);
     }
 
   // props
@@ -515,7 +433,8 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
     const d = p.def;
     if ((d.x + d.w / 2 - cx) ** 2 + (d.y + d.h / 2 - cy) ** 2 > (R + 2) ** 2) continue;
     const li = lightOf(idx(Math.min(map.W - 1, Math.floor(d.x + d.w / 2)), Math.min(map.H - 1, Math.floor(d.y + d.h / 2))));
-    buildProp(map, f, p, li, items, paint);
+    if (d.type === "stairs" || d.type === "pull") fixtureProp(map, f, p, li, items, paint);
+    else buildPropModel(map, f, p, li, out);
   }
 
   // vent grilles in the ceiling
@@ -614,178 +533,38 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
       }
     }
   }
-  return { floor, ceil, fixtures: fixturesOn(map, f).filter((fx) => inRange(Math.floor(fx.x), Math.floor(fx.y))), seams, paint, items };
+  return {
+    floor,
+    ceil,
+    fixtures: fixturesOn(map, f).filter((fx) => inRange(Math.floor(fx.x), Math.floor(fx.y))),
+    seams,
+    paint,
+    items,
+    models: out.models,
+    shadows: out.shadows,
+  };
 }
 
-/** Which side of a prop faces into its room (for screens, chairs, fronts). */
-function frontOf(map: GameMap, p: MapProp): [number, number] {
+/** Props that are not objects of their own: stair nosings painted on the floor, fire pull stations on a wall. */
+function fixtureProp(map: GameMap, f: FloorId, p: MapProp, li: number, items: Face[], paint: number[]) {
   const d = p.def;
-  const room = p.room >= 0 ? map.rooms[p.room] : null;
-  const px = d.x + d.w / 2;
-  const py = d.y + d.h / 2;
-  const tx = room ? room.cx - px : 0;
-  const ty = room ? room.cy - py : 1;
-  return Math.abs(tx) > Math.abs(ty) ? [Math.sign(tx) || 1, 0] : [0, Math.sign(ty) || 1];
-}
-
-/**
- * A quad on the face of box (x, y, w, h) that looks along `dir`, just proud of it,
- * spanning [a0, a1] of the face's width and [z0, z1] in height.
- */
-function onFace(x: number, y: number, w: number, h: number, dir: [number, number], a0: number, a1: number, z0: number, z1: number, out = 0.012): V3[] {
-  if (dir[1] < 0) {
-    const yy = y - out;
-    return [[x + w * a0, yy, z0], [x + w * a1, yy, z0], [x + w * a1, yy, z1], [x + w * a0, yy, z1]];
+  if (d.type === "stairs") {
+    // nosings across the flight
+    const alongY = d.h >= d.w;
+    const len = alongY ? d.h : d.w;
+    for (let s = 0.35; s < len; s += 0.35)
+      if (alongY) paint.push(d.x + 0.1, d.y + s, d.x + d.w - 0.1, d.y + s);
+      else paint.push(d.x + s, d.y + 0.1, d.x + s, d.y + d.h - 0.1);
+    return;
   }
-  if (dir[1] > 0) {
-    const yy = y + h + out;
-    return [[x + w * (1 - a0), yy, z0], [x + w * (1 - a1), yy, z0], [x + w * (1 - a1), yy, z1], [x + w * (1 - a0), yy, z1]];
-  }
-  if (dir[0] < 0) {
-    const xx = x - out;
-    return [[xx, y + h * (1 - a0), z0], [xx, y + h * (1 - a1), z0], [xx, y + h * (1 - a1), z1], [xx, y + h * (1 - a0), z1]];
-  }
-  const xx = x + w + out;
-  return [[xx, y + h * a0, z0], [xx, y + h * a1, z0], [xx, y + h * a1, z1], [xx, y + h * a0, z1]];
-}
-
-function buildProp(map: GameMap, f: FloorId, p: MapProp, li: number, items: Face[], paint: number[]) {
-  const d = p.def;
-  const rgb = PROP_RGB[d.type] ?? [100, 100, 100];
-  const H = p.spec.height;
-  const fr = frontOf(map, p);
-  const panel = (pts: V3[], emit: RGB, glow = 0, blink?: number) => items.push({ pts, rgb: emit, emit, glow, blink, light: li, shade: 1, n: [fr[0], fr[1]] });
-  switch (d.type) {
-    case "stairs": {
-      // nosings across the flight
-      const alongY = d.h >= d.w;
-      const len = alongY ? d.h : d.w;
-      for (let s = 0.35; s < len; s += 0.35)
-        if (alongY) paint.push(d.x + 0.1, d.y + s, d.x + d.w - 0.1, d.y + s);
-        else paint.push(d.x + s, d.y + 0.1, d.x + s, d.y + d.h - 0.1);
-      return;
-    }
-    case "pull": {
-      // fire pull station on the nearest wall
-      const fl = map.floors[f];
-      for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
-        if (fl.tile[idx(d.x + dx, d.y + dy)] !== T_WALL) continue;
-        const wx = dx < 0 ? d.x + 0.02 : dx > 0 ? d.x + 0.86 : d.x + 0.4;
-        const wy = dy < 0 ? d.y + 0.02 : dy > 0 ? d.y + 0.86 : d.y + 0.4;
-        pushBox(items, wx, wy, dx ? 0.12 : 0.2, dy ? 0.12 : 0.2, 1.4, [200, 40, 36], li, 1.15);
-        break;
-      }
-      return;
-    }
-    case "desk":
-    case "reception":
-    case "console": {
-      pushBox(items, d.x + 0.06, d.y + 0.06, d.w - 0.12, d.h - 0.12, H, rgb, li);
-      // monitors at the back, facing the room; a chair in front
-      const n = d.type === "console" ? Math.max(2, Math.round(Math.max(d.w, d.h) * 0.9)) : Math.max(1, Math.round(Math.max(d.w, d.h) / 2));
-      const alongX = fr[1] !== 0;
-      for (let k = 0; k < n; k++) {
-        const t = (k + 0.5) / n;
-        const mx = alongX ? d.x + d.w * t - 0.28 : fr[0] > 0 ? d.x + 0.15 : d.x + d.w - 0.27;
-        const my = alongX ? (fr[1] > 0 ? d.y + 0.15 : d.y + d.h - 0.27) : d.y + d.h * t - 0.28;
-        const mw = alongX ? 0.56 : 0.12;
-        const mh = alongX ? 0.12 : 0.56;
-        pushBox(items, mx, my, mw, mh, H + 0.42, [30, 32, 36], li, H + 0.05);
-        const scr: RGB = d.type === "console" ? [130, 190, 150] : SCREEN;
-        panel(onFace(mx, my, mw, mh, fr, 0.08, 0.92, H + 0.1, H + 0.38), scr, 1.4);
-      }
-      const chairs = d.type === "console" ? 2 : 1;
-      for (let k = 0; k < chairs; k++) {
-        const t = (k + 0.5) / chairs;
-        const ox = fr[1] !== 0 ? d.x + d.w * t - 0.22 : fr[0] > 0 ? d.x + d.w + 0.1 : d.x - 0.55;
-        const oy = fr[1] !== 0 ? (fr[1] > 0 ? d.y + d.h + 0.1 : d.y - 0.55) : d.y + d.h * t - 0.22;
-        pushBox(items, ox + 0.18, oy + 0.18, 0.09, 0.09, 0.4, [24, 25, 28], li);
-        pushBox(items, ox, oy, 0.45, 0.45, 0.5, [40, 42, 50], li, 0.4);
-        // backrest on the side away from the desk
-        const bx = fr[0] > 0 ? ox + 0.37 : fr[0] < 0 ? ox : ox;
-        const by = fr[1] > 0 ? oy + 0.37 : fr[1] < 0 ? oy : oy;
-        pushBox(items, bx, by, fr[0] ? 0.08 : 0.45, fr[1] ? 0.08 : 0.45, 1.0, [40, 42, 50], li, 0.5);
-      }
-      return;
-    }
-    case "shelf":
-      pushBox(items, d.x + 0.06, d.y + 0.06, d.w - 0.12, d.h - 0.12, H, rgb, li, 0, { h: [0.25, 0.5, 0.75], v: Math.max(1, Math.round(Math.max(d.w, d.h))), col: "rgba(0,0,0,0.35)" });
-      return;
-    case "lockers":
-      pushBox(items, d.x + 0.06, d.y + 0.06, d.w - 0.12, d.h - 0.12, H, rgb, li, 0, { v: Math.max(2, Math.round(Math.max(d.w, d.h) / 0.4)), h: [0.55], col: "rgba(0,0,0,0.4)" });
-      return;
-    case "cabinet":
-      pushBox(items, d.x + 0.08, d.y + 0.08, d.w - 0.16, d.h - 0.16, H, rgb, li, 0, { h: [0.33, 0.66], v: Math.max(1, Math.round(Math.max(d.w, d.h))), col: "rgba(0,0,0,0.38)" });
-      return;
-    case "deposit":
-      pushBox(items, d.x + 0.04, d.y + 0.04, d.w - 0.08, d.h - 0.08, H, rgb, li, 0, { h: [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875], v: Math.max(3, Math.round(Math.max(d.w, d.h) * 3)), col: "rgba(40,30,10,0.45)" });
-      return;
-    case "rack":
-    case "nvr":
-    case "telecom":
-    case "datacore": {
-      const rows = d.type === "datacore" ? 4 : 7;
-      pushBox(items, d.x + 0.08, d.y + 0.08, d.w - 0.16, d.h - 0.16, H, rgb, li, 0, { h: [0.97], col: "rgba(255,255,255,0.08)" });
-      // status lights on both long faces
-      const sides: [number, number][] = d.w >= d.h ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]];
-      for (const s of sides)
-        items.push({ pts: onFace(d.x + 0.08, d.y + 0.08, d.w - 0.16, d.h - 0.16, s, 0.08, 0.92, 0.15, H - 0.15), rgb: [20, 22, 26], light: li, shade: 1, n: [s[0], s[1]], deco: { leds: rows } });
-      return;
-    }
-    case "atm":
-    case "kiosk": {
-      pushBox(items, d.x + 0.12, d.y + 0.12, d.w - 0.24, d.h - 0.24, H, rgb, li);
-      const z0 = d.type === "atm" ? 1.05 : 0.6;
-      const z1 = d.type === "atm" ? 1.4 : 0.92;
-      panel(onFace(d.x + 0.12, d.y + 0.12, d.w - 0.24, d.h - 0.24, fr, 0.2, 0.8, z0, z1), d.type === "atm" ? [90, 200, 170] : SCREEN, 1.6);
-      return;
-    }
-    case "plant":
-      pushBox(items, d.x + 0.3, d.y + 0.3, d.w - 0.6, d.h - 0.6, 0.45, [86, 70, 58], li);
-      items.push({ pts: [[d.x + d.w / 2, d.y + d.h / 2, 0.9]], ball: { c: [d.x + d.w / 2, d.y + d.h / 2, 0.92], r: 0.42 }, rgb, light: li, shade: 1 });
-      return;
-    case "bench":
-      pushBox(items, d.x + 0.08, d.y + 0.2, d.w - 0.16, d.h - 0.4, H, rgb, li, 0.3);
-      return;
-    case "sofa": {
-      pushBox(items, d.x + 0.06, d.y + 0.06, d.w - 0.12, d.h - 0.12, 0.42, rgb, li);
-      // backrest along the side away from the room
-      const back: [number, number] = [-fr[0], -fr[1]];
-      const bx = back[0] < 0 ? d.x + 0.06 : back[0] > 0 ? d.x + d.w - 0.3 : d.x + 0.06;
-      const by = back[1] < 0 ? d.y + 0.06 : back[1] > 0 ? d.y + d.h - 0.3 : d.y + 0.06;
-      pushBox(items, bx, by, back[0] ? 0.24 : d.w - 0.12, back[1] ? 0.24 : d.h - 0.12, H, [rgb[0] * 0.85, rgb[1] * 0.85, rgb[2] * 0.85], li);
-      return;
-    }
-    case "safe":
-      pushBox(items, d.x + 0.1, d.y + 0.1, d.w - 0.2, d.h - 0.2, H, rgb, li);
-      items.push({ pts: onFace(d.x + 0.1, d.y + 0.1, d.w - 0.2, d.h - 0.2, fr, 0.08, 0.92, 0.08, H - 0.08), rgb: [60, 64, 68], light: li, shade: 1, n: [fr[0], fr[1]], deco: { dial: true, col: "rgba(200,200,190,0.5)" } });
-      return;
-    case "loot":
-      // cash cages: wrapped bundles behind mesh
-      pushBox(items, d.x + 0.08, d.y + 0.08, d.w - 0.16, d.h - 0.16, H, rgb, li, 0, { h: [0.2, 0.4, 0.6, 0.8], v: 4, col: "rgba(20,30,20,0.4)" });
-      return;
-    case "generator":
-      pushBox(items, d.x + 0.1, d.y + 0.1, d.w - 0.2, d.h - 0.2, H, rgb, li, 0, { h: [0.12, 0.88], v: Math.max(2, Math.round(Math.max(d.w, d.h) * 1.5)), col: "rgba(0,0,0,0.4)" });
-      panel(onFace(d.x + 0.1, d.y + 0.1, d.w - 0.2, d.h - 0.2, fr, 0.4, 0.6, 1.2, 1.45), [255, 180, 60], 0.8, 0.5);
-      return;
-    case "panel":
-      pushBox(items, d.x + 0.1, d.y + 0.1, d.w - 0.2, d.h - 0.2, H, rgb, li, 0, { v: 2, h: [0.1, 0.9], col: "rgba(0,0,0,0.35)" });
-      return;
-    case "car":
-    case "van": {
-      const paintRgb = d.type === "van" ? rgb : CAR_PAINT[Math.floor(hash(d.x, d.y) * CAR_PAINT.length)];
-      pushBox(items, d.x + 0.1, d.y + 0.1, d.w - 0.2, d.h - 0.2, d.type === "van" ? 1.0 : 0.75, paintRgb, li, 0.18);
-      pushBox(items, d.x + 0.18, d.y + 0.35, d.w - 0.36, d.h - 0.7, H, [34, 40, 50], li, d.type === "van" ? 1.0 : 0.75, { h: [0.92], col: "rgba(255,255,255,0.12)" });
-      // bay lines either side
-      if (d.h >= d.w) paint.push(d.x - 0.15, d.y - 0.1, d.x - 0.15, d.y + d.h + 0.1, d.x + d.w + 0.15, d.y - 0.1, d.x + d.w + 0.15, d.y + d.h + 0.1);
-      else paint.push(d.x - 0.1, d.y - 0.15, d.x + d.w + 0.1, d.y - 0.15, d.x - 0.1, d.y + d.h + 0.15, d.x + d.w + 0.1, d.y + d.h + 0.15);
-      return;
-    }
-    default: {
-      if (H <= 0) return;
-      const inset = d.type === "pillar" ? 0.15 : 0.06;
-      pushBox(items, d.x + inset, d.y + inset, d.w - inset * 2, d.h - inset * 2, H, rgb, li, 0, d.type === "pillar" ? { h: [0.04, 0.96], col: "rgba(0,0,0,0.2)" } : undefined);
-    }
+  // fire pull station on the nearest wall
+  const fl = map.floors[f];
+  for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+    if (fl.tile[idx(d.x + dx, d.y + dy)] !== T_WALL) continue;
+    const wx = dx < 0 ? d.x + 0.02 : dx > 0 ? d.x + 0.86 : d.x + 0.4;
+    const wy = dy < 0 ? d.y + 0.02 : dy > 0 ? d.y + 0.86 : d.y + 0.4;
+    pushBox(items, wx, wy, dx ? 0.12 : 0.2, dy ? 0.12 : 0.2, 1.4, [200, 40, 36], li, 1.15);
+    break;
   }
 }
 
@@ -822,31 +601,50 @@ function toCam(p: Proj, x: number, y: number, z: number): [number, number, numbe
   return [rt, fw * p.sinP + dz * p.cosP, fw * p.cosP - dz * p.sinP];
 }
 
-/** Project a polygon: camera-space near clip, then perspective divide. */
+// scratch space for projection: camera-space vertices of the polygon being drawn
+const camX = new Float64Array(40);
+const camY = new Float64Array(40);
+const camZ = new Float64Array(40);
+
+/** Project a polygon: camera-space near clip, then perspective divide. No allocation: this runs for every face, every frame. */
 function projectPoly(p: Proj, pts: V3[], out: number[]): number {
-  const cam: [number, number, number][] = pts.map((q) => toCam(p, q[0], q[1], q[2]));
+  const n0 = Math.min(pts.length, 31);
   let anyFront = false;
-  for (const c of cam) if (c[2] > NEAR) anyFront = true;
-  if (!anyFront) return 0;
-  const clipped: [number, number, number][] = [];
-  for (let i = 0; i < cam.length; i++) {
-    const a = cam[i];
-    const b = cam[(i + 1) % cam.length];
-    const ina = a[2] > NEAR;
-    const inb = b[2] > NEAR;
-    if (ina) clipped.push(a);
-    if (ina !== inb) {
-      const t = (NEAR - a[2]) / (b[2] - a[2]);
-      clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]);
-    }
+  for (let i = 0; i < n0; i++) {
+    const q = pts[i];
+    const dx = q[0] - p.cx;
+    const dy = q[1] - p.cy;
+    const dz = q[2] - p.cz;
+    const fw = dx * p.cosY + dy * p.sinY;
+    camX[i] = -dx * p.sinY + dy * p.cosY;
+    camY[i] = fw * p.sinP + dz * p.cosP;
+    const z = fw * p.cosP - dz * p.sinP;
+    camZ[i] = z;
+    if (z > NEAR) anyFront = true;
   }
+  if (!anyFront) return 0;
+  const hw = p.W / 2;
+  const hh = p.H / 2;
   let n = 0;
   let depth = 0;
-  for (const c of clipped) {
-    out[n * 2] = p.W / 2 + (c[0] / c[2]) * p.F;
-    out[n * 2 + 1] = p.H / 2 - (c[1] / c[2]) * p.F;
-    depth += c[2];
-    n++;
+  for (let i = 0; i < n0; i++) {
+    const j = i + 1 === n0 ? 0 : i + 1;
+    const za = camZ[i];
+    const zb = camZ[j];
+    const ina = za > NEAR;
+    if (ina) {
+      out[n * 2] = hw + (camX[i] / za) * p.F;
+      out[n * 2 + 1] = hh - (camY[i] / za) * p.F;
+      depth += za;
+      n++;
+    }
+    if (ina !== zb > NEAR) {
+      const t = (NEAR - za) / (zb - za);
+      out[n * 2] = hw + ((camX[i] + (camX[j] - camX[i]) * t) / NEAR) * p.F;
+      out[n * 2 + 1] = hh - ((camY[i] + (camY[j] - camY[i]) * t) / NEAR) * p.F;
+      depth += NEAR;
+      n++;
+    }
   }
   out[64] = depth / Math.max(1, n);
   return n;
@@ -876,7 +674,7 @@ function faceDepth(p: Proj, f: Face): number {
   for (const q of f.pts) {
     const dx = q[0] - p.cx;
     const dy = q[1] - p.cy;
-    s += Math.hypot(dx, dy);
+    s += Math.sqrt(dx * dx + dy * dy);
   }
   return s / f.pts.length;
 }
@@ -1029,15 +827,18 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
     strokeSegs(ctx, p, scene.paint, 0.005, mode === "nv" ? "rgba(200,255,210,0.25)" : "rgba(225,220,200,0.32)", input.large ? 1.5 : 1);
   }
 
-  // pools of light under every fixture that is on
-  if (mode !== "thermal") drawLightPools(ctx, p, map, input, scene);
+  // pools of light under every fixture that is on, then the shade under the furniture
+  if (mode !== "thermal") {
+    drawLightPools(ctx, p, map, input, scene);
+    drawShadows(ctx, p, map, input, scene.shadows, fogOf, detail);
+  }
 
   // ceiling, then the fixtures in it (an outdoor camera mounted higher sees neither)
   if (p.cz < WALL_H) for (const f of scene.ceil) fillFace(ctx, p, map, f, input, fogOf(faceDepth(p, f)));
   drawFixtures(ctx, p, map, input, scene);
 
   // collect drawables
-  type Drawable = { d: number; face?: Face; actor?: FeedActor };
+  type Drawable = { d: number; face?: Face; actor?: FeedActor; model?: Model };
   const list: Drawable[] = [];
   for (const f of scene.items) {
     // back-face culling for one-sided faces
@@ -1056,6 +857,17 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
     }
     list.push({ d: faceDepth(p, f), face: f });
   }
+  // whole objects, skipping any wholly outside the view
+  const tanX = W / 2 / p.F;
+  const tanY = H / 2 / p.F;
+  for (const m of scene.models) {
+    const cc = toCam(p, m.x, m.y, m.zc);
+    if (cc[2] + m.r < NEAR) continue;
+    if (Math.abs(cc[0]) - m.r > (cc[2] + m.r) * tanX || Math.abs(cc[1]) - m.r > (cc[2] + m.r) * tanY) continue;
+    const mx = m.x - c.x;
+    const my = m.y - c.y;
+    list.push({ d: Math.sqrt(mx * mx + my * my), model: m });
+  }
   for (const a of input.actors) {
     if (a.f !== c.f) continue;
     const dd = Math.hypot(a.x - c.x, a.y - c.y);
@@ -1065,6 +877,7 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
 
   for (const it of list) {
     if (it.face) drawFace(ctx, p, map, it.face, input, fogOf(it.d), it.d, detail);
+    else if (it.model) drawModel(ctx, p, map, it.model, input, fogOf(it.d), it.d, detail);
     else if (it.actor) {
       const box = drawActor(ctx, p, map, it.actor, input, fogOf(it.d));
       if (box) hits.push(box);
@@ -1115,6 +928,76 @@ function strokeSegs(ctx: CanvasRenderingContext2D, p: Proj, segs: number[], z: n
   ctx.stroke();
 }
 
+const visFaces: { f: Face; g: number; d: number }[] = [];
+
+/**
+ * One object: its faces that look at the camera, painted by support level
+ * (what rests on a desk after the desk, while the camera looks down on it),
+ * then far to near; each face's decals straight after it.
+ */
+function drawModel(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, m: Model, input: FeedInput, fog: number, depth: number, detail: boolean) {
+  const vis = visFaces;
+  vis.length = 0;
+  for (const f of m.faces) {
+    if (f.fine && !detail) continue;
+    const c = f.c ?? (f.c = centroid(f.pts));
+    const vx = p.cx - c[0];
+    const vy = p.cy - c[1];
+    const vz = p.cz - c[2];
+    if (f.nrm && f.nrm[0] * vx + f.nrm[1] * vy + f.nrm[2] * vz <= 0) continue;
+    vis.push({ f, g: f.lay !== undefined && p.cz > f.lay ? f.lay : 0, d: vx * vx + vy * vy + vz * vz });
+  }
+  vis.sort((u, v) => u.g - v.g || v.d - u.d);
+  for (const { f } of vis) {
+    drawFace(ctx, p, map, f, input, fog, depth, detail);
+    if (f.decals)
+      for (const dc of f.decals) {
+        if (dc.fine && !detail) continue;
+        drawFace(ctx, p, map, dc, input, fog, depth, detail);
+      }
+  }
+}
+
+const SHADOW_SOFT = [
+  [0.12, 0.45],
+  [0, 0.6],
+];
+const SHADOW_HARD = [[0.05, 0.8]];
+
+/** Soft contact shadows: a darker core inside a fainter fringe, deeper in a lit room. */
+function drawShadows(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, input: FeedInput, s: number[], fogOf: (d: number) => number, detail: boolean) {
+  const pts: V3[] = [
+    [0, 0, 0.004],
+    [0, 0, 0.004],
+    [0, 0, 0.004],
+    [0, 0, 0.004],
+  ];
+  const range2 = (input.cam.range + 2) ** 2;
+  for (let i = 0; i < s.length; i += 6) {
+    const mx = (s[i] + s[i + 2]) / 2 - p.cx;
+    const my = (s[i + 1] + s[i + 3]) / 2 - p.cy;
+    if (mx * mx + my * my > range2) continue;
+    const L = Math.min(1, lightLevel(map, input.lights, s[i + 5]));
+    const a = s[i + 4] * (0.14 + 0.26 * L) * fogOf(Math.sqrt(mx * mx + my * my));
+    if (a < 0.02) continue;
+    for (const [grow, k] of detail ? SHADOW_SOFT : SHADOW_HARD) {
+      pts[0][0] = s[i] - grow;
+      pts[0][1] = s[i + 1] - grow;
+      pts[1][0] = s[i + 2] + grow;
+      pts[1][1] = s[i + 1] - grow;
+      pts[2][0] = s[i + 2] + grow;
+      pts[2][1] = s[i + 3] + grow;
+      pts[3][0] = s[i] - grow;
+      pts[3][1] = s[i + 3] + grow;
+      const n = projectPoly(p, pts, polyBuf);
+      if (n < 3) continue;
+      ctx.fillStyle = `rgba(0,0,0,${(a * k).toFixed(3)})`;
+      tracePoly(ctx, n);
+      ctx.fill();
+    }
+  }
+}
+
 function drawFace(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, f: Face, input: FeedInput, fog: number, depth: number, detail: boolean) {
   if (f.ball) {
     drawBall(ctx, p, map, f, input, fog);
@@ -1155,12 +1038,26 @@ function drawFace(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, f: Face,
     }
     if (dv?.forced) crack(ctx, n);
     return;
+  } else if (mode === "thermal" && f.heat) {
+    // running machines read warm against the cold building
+    const v = Math.min(1, f.heat * (0.82 + 0.18 * f.shade)) * Math.max(0.6, fog);
+    ctx.fillStyle = `rgb(${(255 * v) | 0},${(200 * v * v) | 0},${(90 * v * v * v) | 0})`;
   } else {
     if (f.part === "shutter") level *= 0.95;
     ctx.fillStyle = shadeColor(f.rgb, level, f.shade, fog, mode);
   }
   tracePoly(ctx, n);
   ctx.fill();
+  if (f.gloss && mode !== "thermal" && n >= 4 && (detail || depth < 8)) {
+    // a soft reflection across glass and polished panels
+    const lit = Math.min(1, AMBIENT + level);
+    ctx.strokeStyle = mode === "nv" ? `rgba(200,255,210,${0.06 + 0.1 * lit})` : `rgba(235,242,250,${0.06 + 0.14 * lit})`;
+    ctx.lineWidth = Math.max(1, Math.min(3, Math.hypot(polyBuf[2] - polyBuf[0], polyBuf[3] - polyBuf[1]) * 0.06));
+    ctx.beginPath();
+    ctx.moveTo(lerp(polyBuf[0], polyBuf[2], 0.3), lerp(polyBuf[1], polyBuf[3], 0.3));
+    ctx.lineTo(lerp(polyBuf[6], polyBuf[4], 0.55), lerp(polyBuf[7], polyBuf[5], 0.55));
+    ctx.stroke();
+  }
   if (f.deco && n === 4 && mode !== "thermal" && (detail || depth < 6)) drawDeco(ctx, f.deco, input, level);
   if (f.part === "shutter" && depth < 18) {
     // corrugation
@@ -1230,6 +1127,49 @@ function drawDeco(ctx: CanvasRenderingContext2D, d: Deco, input: FeedInput, leve
         ctx.lineTo(b[0], b[1]);
       }
     ctx.stroke();
+  }
+  if (d.knobs) {
+    // a handle in every cell of the grid
+    const rows = [0, ...(d.h ?? []), 1];
+    const cols = d.v ?? 1;
+    const s = Math.max(1, Math.min(2.5, width * 0.012));
+    ctx.fillStyle = mode === "nv" ? "rgba(200,255,210,0.55)" : d.knobs === "key" ? "rgba(40,30,10,0.75)" : "rgba(210,212,214,0.7)";
+    for (let r = 0; r + 1 < rows.length; r++)
+      for (let k = 0; k < cols; k++) {
+        const v0 = rows[r];
+        const v1 = rows[r + 1];
+        if (d.knobs === "bar") {
+          const a = quadPt((k + 0.82) / cols, v0 + (v1 - v0) * 0.42);
+          const b = quadPt((k + 0.82) / cols, v0 + (v1 - v0) * 0.6);
+          ctx.fillRect(a[0] - s / 2, Math.min(a[1], b[1]), s, Math.max(s, Math.abs(b[1] - a[1])));
+        } else if (d.knobs === "pull") {
+          const a = quadPt((k + 0.38) / cols, v0 + (v1 - v0) * 0.72);
+          const b = quadPt((k + 0.62) / cols, v0 + (v1 - v0) * 0.72);
+          ctx.fillRect(Math.min(a[0], b[0]), a[1] - s / 2, Math.max(s, Math.abs(b[0] - a[0])), s);
+        } else {
+          const a = quadPt((k + 0.5) / cols, v0 + (v1 - v0) * 0.5);
+          ctx.fillRect(a[0] - s / 2, a[1] - s / 2, s, s);
+        }
+      }
+  }
+  if (d.stripes) {
+    // hazard tape: diagonal bands across the quad
+    ctx.fillStyle = d.col ?? "rgba(0,0,0,0.8)";
+    const k = 6;
+    for (let i = -1; i < k; i++) {
+      const u0 = i / k;
+      const a = quadPt(Math.max(0, u0), 0);
+      const b = quadPt(Math.max(0, Math.min(1, u0 + 0.5 / k)), 0);
+      const c2 = quadPt(Math.max(0, Math.min(1, u0 + 1 / k)), 1);
+      const e = quadPt(Math.max(0, Math.min(1, u0 + 0.5 / k)), 1);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.lineTo(c2[0], c2[1]);
+      ctx.lineTo(e[0], e[1]);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   if (d.leds) {
     const s = Math.max(1, Math.min(3, width * 0.04));
@@ -1428,115 +1368,166 @@ function drawFixtures(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, inpu
   }
 }
 
+/** Key light for figures: mostly from above, a little from one side, so limbs read as solid. */
+const KEY: V3 = (() => {
+  const k: V3 = [0.42, 0.3, 0.86];
+  const l = Math.hypot(k[0], k[1], k[2]);
+  return [k[0] / l, k[1] / l, k[2] / l];
+})();
+
 function drawActor(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, a: FeedActor, input: FeedInput, fog: number): HitBox | null {
   const foot = toCam(p, a.x, a.y, 0);
   if (foot[2] < NEAR + 0.2) return null;
-  const isRobot = a.kind === "robot";
-  const crouch = !isRobot && a.look === "crew" && !a.running && a.moving === false ? 0.92 : 1;
-  const height = isRobot ? 0.6 : 1.74 * crouch;
-  const head = toCam(p, a.x, a.y, height);
-  const sx = p.W / 2 + (foot[0] / foot[2]) * p.F;
-  const sy = p.H / 2 - (foot[1] / foot[2]) * p.F;
-  const hy = p.H / 2 - (head[1] / head[2]) * p.F;
-  const hpx = sy - hy;
+  const head = toCam(p, a.x, a.y, a.kind === "robot" ? 0.5 : 1.75);
+  const hpx = p.H / 2 - (foot[1] / foot[2]) * p.F - (p.H / 2 - (head[1] / head[2]) * p.F);
   if (hpx < 2) return null;
-  const wpx = hpx * (isRobot ? 1.0 : 0.3);
-  const x = sx - wpx / 2;
   const mode = input.mode;
+  const fig = buildFigure(a, input.time, hpx > 34 ? 1 : 0);
   const tile = map.floors[a.f].light[idx(Math.floor(a.x), Math.floor(a.y))];
   const L = lightLevel(map, input.lights, tile);
-  const t = input.time * (a.running ? 14 : 8) + a.x * 3;
-  const bob = a.moving ? Math.sin(t) * hpx * 0.012 : 0;
-  const y = hy + bob;
 
   // contact shadow
   if (mode !== "thermal") {
-    const pts: V3[] = circle12.map(([cx, cy]) => [a.x + cx * (isRobot ? 0.4 : 0.3), a.y + cy * (isRobot ? 0.4 : 0.3), 0.01]);
+    const r = a.kind === "robot" ? 0.4 : 0.32;
+    const pts: V3[] = circle12.map(([cx, cy]) => [a.x + cx * r, a.y + cy * r, 0.01]);
     const n = projectPoly(p, pts, polyBuf);
     if (n >= 3) {
-      ctx.fillStyle = `rgba(0,0,0,${(0.22 + Math.min(1, L) * 0.25) * fog})`;
+      ctx.fillStyle = `rgba(0,0,0,${(0.24 + Math.min(1, L) * 0.26) * fog})`;
       tracePoly(ctx, n);
       ctx.fill();
     }
   }
 
-  const paint = (rgb: RGB, extra = 1) => {
-    if (mode === "thermal") {
-      const hot = isRobot ? 0.62 : 1;
-      const v = hot * extra;
-      return `rgb(${(255 * v) | 0},${(200 * v * v) | 0},${(90 * v * v * v) | 0})`;
-    }
-    if (mode === "nv") {
-      const lum = (0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]) / 255;
-      const v = Math.min(1, (0.25 + Math.min(1, L) * 0.85) * (lum * 1.6 + 0.12) * fog * extra);
-      return `rgb(${(v * 110) | 0},${(v * 255) | 0},${(v * 130) | 0})`;
-    }
-    const lit = Math.min(1.2, AMBIENT + L) * fog * extra;
-    return `rgb(${Math.min(255, rgb[0] * lit) | 0},${Math.min(255, rgb[1] * lit) | 0},${Math.min(255, rgb[2] * lit) | 0})`;
-  };
+  // a torch pointed away from the camera lights the floor beyond the figure
+  let towards = 0;
+  if (fig.torch && mode !== "thermal") {
+    const vx = p.cx - fig.torch.at[0];
+    const vy = p.cy - fig.torch.at[1];
+    const vl = Math.hypot(vx, vy) || 1;
+    towards = (fig.torch.dir[0] * vx + fig.torch.dir[1] * vy) / vl;
+    if (towards <= 0) drawBeam(ctx, p, fig.torch, mode);
+  }
 
-  if (isRobot) {
-    ctx.fillStyle = paint([210, 206, 190]);
-    roundRect(ctx, x, y + hpx * 0.25, wpx, hpx * 0.75, wpx * 0.18);
-    ctx.fill();
-    ctx.fillStyle = paint([60, 64, 70]);
-    ctx.fillRect(x + wpx * 0.12, y + hpx * 0.4, wpx * 0.76, hpx * 0.14);
-    ctx.fillStyle = mode === "thermal" ? paint([0, 0, 0], 0.8) : Math.floor(input.time * 2) % 2 ? "#ffb547" : "#7a5a20";
-    ctx.beginPath();
-    ctx.arc(sx, y + hpx * 0.22, Math.max(1, wpx * 0.08), 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    const look = LOOK_RGB[a.look] ?? LOOK_RGB.crew;
-    const swing = a.moving ? Math.sin(t) : 0;
-    // legs
-    const stride = swing * wpx * 0.12;
-    ctx.fillStyle = paint(look.legs);
-    ctx.fillRect(x + wpx * 0.18 + stride, y + hpx * 0.55, wpx * 0.26, hpx * 0.45);
-    ctx.fillRect(x + wpx * 0.56 - stride, y + hpx * 0.55, wpx * 0.26, hpx * 0.45);
-    // arms swing against the legs
-    ctx.fillStyle = paint(look.body, 0.85);
-    ctx.fillRect(x - wpx * 0.04 - stride * 0.6, y + hpx * 0.2, wpx * 0.16, hpx * 0.36);
-    ctx.fillRect(x + wpx * 0.88 + stride * 0.6, y + hpx * 0.2, wpx * 0.16, hpx * 0.36);
-    // torso
-    ctx.fillStyle = paint(look.body);
-    roundRect(ctx, x + wpx * 0.06, y + hpx * 0.17, wpx * 0.88, hpx * 0.42, wpx * 0.2);
-    ctx.fill();
-    if (look.accent && mode === "normal") {
-      ctx.fillStyle = paint(look.accent, 1.1);
-      if (a.look === "police") ctx.fillRect(x + wpx * 0.06, y + hpx * 0.34, wpx * 0.88, hpx * 0.06);
-      else ctx.fillRect(x + wpx * 0.44, y + hpx * 0.2, wpx * 0.12, hpx * 0.18);
+  // faces that look at the camera, far to near
+  const vis: { f: FigurePart; d: number }[] = [];
+  const depthOf = (f: FigurePart) => {
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    for (const q of f.pts) {
+      x += q[0];
+      y += q[1];
+      z += q[2];
     }
-    // facing: the lit shoulder turns with the body
-    const rel = Math.sin(a.facing - input.cam.yaw);
-    ctx.fillStyle = paint(look.body, 1.25);
-    ctx.fillRect(x + wpx * (0.5 + rel * 0.3) - wpx * 0.08, y + hpx * 0.2, wpx * 0.16, hpx * 0.3);
-    // head
-    ctx.fillStyle = paint(look.head);
-    ctx.beginPath();
-    ctx.arc(sx + rel * wpx * 0.08, y + hpx * 0.09, wpx * 0.26, 0, Math.PI * 2);
+    const k = 1 / f.pts.length;
+    return { x: x * k, y: y * k, z: z * k };
+  };
+  for (const f of fig.parts) {
+    const c = depthOf(f);
+    const vx = p.cx - c.x;
+    const vy = p.cy - c.y;
+    const vz = p.cz - c.z;
+    if (f.n[0] * vx + f.n[1] * vy + f.n[2] * vz <= 0) continue;
+    let d = Math.hypot(vx, vy, vz);
+    if (f.on) {
+      const pc = depthOf(f.on);
+      d = Math.hypot(p.cx - pc.x, p.cy - pc.y, p.cz - pc.z) - 1e-4;
+    }
+    vis.push({ f, d });
+  }
+  vis.sort((u, v) => v.d - u.d);
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const lit = Math.min(1.2, AMBIENT + L) * fog;
+  for (const { f } of vis) {
+    const n = projectPoly(p, f.pts, polyBuf);
+    if (n < 3) continue;
+    if (f.emit) {
+      const k = f.blink === undefined ? 1 : (input.time * 2 + f.blink) % 1 < 0.5 ? 1 : 0.3;
+      ctx.fillStyle = emitColor(f.emit, mode, k * Math.max(0.6, fog));
+    } else {
+      const nz = f.n[2];
+      const key = f.n[0] * KEY[0] + f.n[1] * KEY[1] + f.n[2] * KEY[2];
+      const shade = 0.5 + 0.34 * Math.max(0, nz) + 0.26 * Math.max(0, key) - 0.14 * Math.max(0, -nz);
+      ctx.fillStyle = figureColor(f.rgb, shade, lit, L, fog, f.heat, mode);
+    }
+    tracePoly(ctx, n);
     ctx.fill();
-    if (a.look === "police") {
-      ctx.fillStyle = paint([20, 26, 50]);
-      ctx.fillRect(sx - wpx * 0.28 + rel * wpx * 0.08, y - hpx * 0.02, wpx * 0.56, hpx * 0.06);
-    }
-    // bags: heavy duffels hanging at the hip
-    const bags = Math.min(2, a.loot ?? 0);
-    for (let k = 0; k < bags; k++) {
-      const side = k === 0 ? 1 : -1;
-      ctx.fillStyle = paint([58, 60, 52], 0.9);
-      roundRect(ctx, sx + side * wpx * 0.42 - wpx * 0.22, y + hpx * 0.42 + Math.abs(swing) * hpx * 0.02, wpx * 0.44, hpx * 0.2, wpx * 0.08);
-      ctx.fill();
-    }
-    if (a.flashlight && mode !== "thermal") {
-      const fx = sx + rel * wpx * 0.4;
-      const g = ctx.createRadialGradient(fx, y + hpx * 0.4, 0, fx, y + hpx * 0.4, wpx * 0.9);
-      g.addColorStop(0, "rgba(255,250,220,0.95)");
-      g.addColorStop(1, "rgba(255,250,220,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(fx - wpx, y, wpx * 2, hpx * 0.8);
+    for (let i = 0; i < n; i++) {
+      const x = polyBuf[i * 2];
+      const y = polyBuf[i * 2 + 1];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
     }
   }
-  return { id: a.id, x, y, w: wpx, h: hpx };
+  // a torch pointed at the camera glares
+  if (fig.torch && towards > 0) {
+    drawBeam(ctx, p, fig.torch, mode);
+    const n = projectPoly(p, [fig.torch.at], polyBuf);
+    if (n >= 1) {
+      const r = Math.max(3, hpx * 0.22 * towards);
+      const g = ctx.createRadialGradient(polyBuf[0], polyBuf[1], 0, polyBuf[0], polyBuf[1], r);
+      const col = mode === "nv" ? "220,255,225" : "255,250,226";
+      g.addColorStop(0, `rgba(${col},${0.9 * towards})`);
+      g.addColorStop(0.3, `rgba(${col},${0.35 * towards})`);
+      g.addColorStop(1, `rgba(${col},0)`);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = g;
+      ctx.fillRect(polyBuf[0] - r, polyBuf[1] - r, r * 2, r * 2);
+      ctx.restore();
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  return { id: a.id, x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+function figureColor(rgb: RGB, shade: number, lit: number, L: number, fog: number, heat: number, mode: CameraMode): string {
+  if (mode === "thermal") {
+    // bodies glow: skin hottest, clothing warm, kit and machines cooler; faces turned away read a touch cooler
+    const v = Math.min(1, heat * (0.82 + 0.18 * shade));
+    return `rgb(${(255 * v) | 0},${(200 * v * v) | 0},${(90 * v * v * v) | 0})`;
+  }
+  if (mode === "nv") {
+    const lum = (0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]) / 255;
+    const v = Math.min(1, (0.25 + Math.min(1, L) * 0.85) * (lum * 1.6 + 0.12) * fog * shade);
+    return `rgb(${(v * 110) | 0},${(v * 255) | 0},${(v * 130) | 0})`;
+  }
+  const k = lit * shade;
+  return `rgb(${Math.min(255, rgb[0] * k) | 0},${Math.min(255, rgb[1] * k) | 0},${Math.min(255, rgb[2] * k) | 0})`;
+}
+
+/** A torch beam: a soft cone from the lens to a spot on the floor ahead. */
+function drawBeam(ctx: CanvasRenderingContext2D, p: Proj, torch: NonNullable<Figure["torch"]>, mode: CameraMode) {
+  const [dx, dy] = torch.dir;
+  const o = torch.at;
+  const reach = 2.9;
+  const sx = o[0] + dx * reach;
+  const sy = o[1] + dy * reach;
+  const spread = 0.8;
+  const col = mode === "nv" ? "200,255,210" : "255,244,212";
+  floorGlow(ctx, p, sx, sy, 1.0, col, mode === "nv" ? 0.5 : 0.36);
+  const n = projectPoly(p, [o, [sx - dy * spread, sy + dx * spread, 0.02], [sx + dy * spread, sy - dx * spread, 0.02]], polyBuf);
+  if (n < 3) return;
+  const ax = polyBuf[0];
+  const ay = polyBuf[1];
+  const bx = (polyBuf[2] + polyBuf[4]) / 2;
+  const by = (polyBuf[3] + polyBuf[5]) / 2;
+  if (!Number.isFinite(ax + ay + bx + by)) return;
+  const g = ctx.createLinearGradient(ax, ay, bx, by);
+  g.addColorStop(0, `rgba(${col},0.3)`);
+  g.addColorStop(1, `rgba(${col},0.02)`);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillStyle = g;
+  tracePoly(ctx, n);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawTag(ctx: CanvasRenderingContext2D, h: HitBox, a: FeedActor, input: FeedInput) {
@@ -1722,16 +1713,6 @@ function drawDead(ctx: CanvasRenderingContext2D, W: number, H: number, input: Fe
   shadowText(ctx, input.title, input.large ? 10 : 5, input.large ? 10 : 5, "#f2f0e6");
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
-}
 
 /** Floor index lookups for the schematic and HUD share these. */
 export function lightAtTile(map: GameMap, lights: ArrayLike<number>, f: FloorId, x: number, y: number): number {

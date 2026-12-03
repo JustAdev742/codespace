@@ -54,6 +54,8 @@ export interface SeenActor {
   busy: ActType | null;
   loot: number;
   detect: number;
+  /** keeping low (sneaking or hiding), which a camera can see */
+  crouch: boolean;
 }
 
 export interface OpView {
@@ -152,6 +154,7 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
       busy: feeds.length && a.action ? a.action.type : null,
       loot: feeds.length ? a.loot : 0,
       detect: a.kind === "criminal" && feeds.length ? round(a.detect) : 0,
+      crouch: a.kind === "criminal" && (a.move === "sneak" || a.move === "crawl" || a.action?.type === "hide"),
     });
   }
 

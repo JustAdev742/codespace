@@ -129,6 +129,7 @@ export function buildInput(id: string, snap: Snapshot, prev: Snapshot | null, no
         label: a.label,
         busy: a.busy,
         loot: a.loot,
+        crouch: a.crouch,
       });
     }
   }
@@ -186,13 +187,31 @@ export class FeedLoop {
     if (!cur) return;
     const prev = this.source.previous();
     const o = this.opts();
+    if (this.lastFrame) this.frameMs += (Math.min(100, now - this.lastFrame) - this.frameMs) * 0.1;
+    this.lastFrame = now;
+    // the big monitor draws when due; the wall's thumbnails share the frames between their
+    // draws, oldest first, so no single frame has to paint the whole wall
+    const due: FeedSurface[] = [];
+    let small = 0;
     for (const s of this.surfaces) {
+      if (!s.large) small++;
       const fps = s.large ? Math.max(o.fps, 24) : o.fps;
       if (now - s.lastDraw < 1000 / fps - 2) continue;
-      s.lastDraw = now;
-      this.draw(s, cur, prev, now, o);
+      if (s.large) {
+        s.lastDraw = now;
+        this.draw(s, cur, prev, now, o);
+      } else due.push(s);
+    }
+    const framesPerDraw = Math.max(1, Math.floor(1000 / o.fps / Math.max(4, this.frameMs)));
+    const budget = Math.ceil(small / framesPerDraw);
+    due.sort((a, b) => a.lastDraw - b.lastDraw);
+    for (let i = 0; i < due.length && i < budget; i++) {
+      due[i].lastDraw = now;
+      this.draw(due[i], cur, prev, now, o);
     }
   };
+  private lastFrame = 0;
+  private frameMs = 16.7;
 
   draw(s: FeedSurface, cur: Snapshot, prev: Snapshot | null, now: number, o: FeedLoopOptions) {
     const c = s.canvas;
