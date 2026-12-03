@@ -20,6 +20,7 @@ import type { CameraMode, FloorId } from "../../sim/types";
 import type { DoorView } from "../../sim/views";
 import { buildFigure, type Figure, type FigurePart } from "./figures";
 import { centroid, hash, type Deco, type Face, type Model, type RGB, type V3 } from "./mesh";
+import { buildDoor, doorFixtures, shownOpen, type WallSide } from "./doors";
 import { buildPropModel, counterModel, type PropOut } from "./props";
 
 export interface FeedActor {
@@ -99,7 +100,6 @@ interface Scene {
 
 const WALL_H = 3.0;
 const FACADE_H = 6.5;
-const DOOR_H = 2.2;
 const NEAR = 0.18;
 
 const MATERIAL: Record<string, RGB> = {
@@ -161,7 +161,6 @@ const FINISHED = new Set(["hall", "vestibule", "reception", "teller", "lift_lobb
 const JOINTED = new Set(["marble", "vinyl", "raised", "steel", "concrete"]);
 
 const NEIGHBOURS: [number, number][] = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, 1], [1, -1], [-1, 1]];
-const EXIT_GREEN: RGB = [70, 235, 125];
 
 export function roomFloorMaterial(roomId: string | null, outdoor: boolean): string {
   if (outdoor) return "street";
@@ -350,7 +349,13 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
     }
   }
 
-  // walls: a face on every edge between a solid tile and an open one
+  // card readers and call buttons ride on the wall beside each door
+  const fixtures = new Map<string, Face[]>();
+  const nearDoors = map.doors.filter((d) => d.floor === f && (d.cx - cx) ** 2 + (d.cy - cy) ** 2 <= (R + 1) ** 2);
+  for (const d of nearDoors) doorFixtures(map, d, lightOf, fixtures);
+
+  // walls: a face on every edge between a solid tile and an open one (door
+  // openings line their own reveals)
   const dirs: [number, number, number][] = [
     [0, -1, 0.86],
     [0, 1, 1.0],
@@ -361,7 +366,7 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
     for (let x = x0; x <= x1; x++) {
       const i = idx(x, y);
       const t = fl.tile[i];
-      if (!open(t) || !inRange(x, y)) continue;
+      if (!open(t) || t === T_DOOR || !inRange(x, y)) continue;
       for (const [dx, dy, shade] of dirs) {
         const nx = x + dx;
         const ny = y + dy;
@@ -397,7 +402,10 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
         } else if (room && FINISHED.has(room.id)) deco = { h: [0.33, 0.95], col: "rgba(0,0,0,0.16)" };
         else if (room && (room.id === "parking" || room.id === "generator")) deco = { h: [0.18], col: "rgba(255,200,60,0.35)" };
         const li = lightOf(i);
-        items.push({ pts, rgb, light: li, shade, n: [-dx, -dy], deco });
+        const face: Face = { pts, rgb, light: li, shade, n: [-dx, -dy], deco };
+        const fx = fixtures.get(`${i}:${dx},${dy}`);
+        if (fx) face.decals = fx;
+        items.push(face);
         // a skirting line reads as depth on dark footage
         items.push({
           pts: [
@@ -458,81 +466,19 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
       });
     }
 
-  // doors: lintel above the opening is static, the panel is dynamic
-  for (const door of map.doors) {
-    if (door.floor !== f) continue;
-    if ((door.cx - cx) ** 2 + (door.cy - cy) ** 2 > (R + 1) ** 2) continue;
-    const xs = door.def.tiles.map((t) => t[0]);
-    const ys = door.def.tiles.map((t) => t[1]);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs) + 1;
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys) + 1;
-    const li = lightOf(idx(xs[0], ys[0]));
-    const kind = door.def.kind;
-    const lintelH = kind === "shutter" ? WALL_H - 0.35 : kind === "garage" ? 2.6 : DOOR_H;
-    const mid = door.horizontal ? (minY + maxY) / 2 : (minX + maxX) / 2;
-    const quad = (z0: number, z1: number, off = 0, a = 0, b = 1): V3[] => {
-      const lo = door.horizontal ? minX + (maxX - minX) * a : minY + (maxY - minY) * a;
-      const hi = door.horizontal ? minX + (maxX - minX) * b : minY + (maxY - minY) * b;
-      return door.horizontal
-        ? [
-            [lo, mid + off, z0],
-            [hi, mid + off, z0],
-            [hi, mid + off, z1],
-            [lo, mid + off, z1],
-          ]
-        : [
-            [mid + off, lo, z0],
-            [mid + off, hi, z0],
-            [mid + off, hi, z1],
-            [mid + off, lo, z1],
-          ];
+  // doors: each opening shut and open, and what stands out of it when open
+  const wallSide = (i: number, n: [number, number]): WallSide => {
+    const outdoorSide = fl.tile[i] === T_OUTDOOR;
+    const room = roomAt(i);
+    return {
+      rgb: outdoorSide ? MATERIAL.facade : (room && ROOM_WALL[room.id]) || MATERIAL.service,
+      h: outdoorSide ? FACADE_H : WALL_H,
+      // the walls' fixed shading by the way they face
+      shade: n[1] > 0 ? 0.86 : n[1] < 0 ? 1.0 : n[0] > 0 ? 0.78 : 0.92,
+      light: lightOf(i),
     };
-    const wallRgb = MATERIAL.service;
-    const h = kind === "exterior" || kind === "garage" ? FACADE_H : WALL_H;
-    items.push({ pts: quad(lintelH, h), rgb: wallRgb, light: li, shade: 0.9 });
-    if (kind === "shutter") items.push({ pts: quad(0, lintelH), rgb: [118, 122, 124], light: li, shade: 1, door: door.index, part: "shutter" });
-    else if (kind === "vault") items.push({ pts: quad(0, lintelH), rgb: [150, 154, 150], light: li, shade: 1, door: door.index, part: "vault" });
-    else {
-      const elevator = door.id.includes("elev");
-      items.push({
-        pts: quad(0, lintelH),
-        rgb: door.def.glass ? [150, 190, 200] : elevator ? [150, 154, 156] : kind === "garage" ? [104, 108, 110] : [92, 98, 104],
-        light: li,
-        shade: 1,
-        door: door.index,
-        part: "panel",
-        glass: !!door.def.glass,
-        deco: elevator ? { v: 2, col: "rgba(0,0,0,0.4)" } : kind === "garage" ? { h: [0.2, 0.4, 0.6, 0.8], col: "rgba(0,0,0,0.25)" } : undefined,
-      });
-      // reader LED beside the door (lock state at a glance)
-      if (kind !== "garage") {
-        const led: V3[] = door.horizontal
-          ? [
-              [maxX + 0.05, mid - 0.06, 1.25],
-              [maxX + 0.2, mid - 0.06, 1.25],
-              [maxX + 0.2, mid - 0.06, 1.4],
-              [maxX + 0.05, mid - 0.06, 1.4],
-            ]
-          : [
-              [mid - 0.06, maxY + 0.05, 1.25],
-              [mid - 0.06, maxY + 0.2, 1.25],
-              [mid - 0.06, maxY + 0.2, 1.4],
-              [mid - 0.06, maxY + 0.05, 1.4],
-            ];
-        items.push({ pts: led, rgb: [255, 80, 70], light: li, shade: 1, door: door.index, part: "led" });
-      }
-    }
-    // emergency exit signs over exits and stair doors stay lit on battery
-    if (kind === "exterior" || door.id.includes("stairs")) {
-      for (const side of [-1, 1]) {
-        const off = side * 0.06;
-        const n: [number, number] = door.horizontal ? [0, side] : [side, 0];
-        items.push({ pts: quad(2.28, 2.5, off, 0.22, 0.78), rgb: EXIT_GREEN, emit: EXIT_GREEN, glow: 1.6, light: li, shade: 1, n });
-      }
-    }
-  }
+  };
+  for (const d of nearDoors) buildDoor(map, d, wallSide, lightOf(d.tiles[0]), out.models);
   return {
     floor,
     ceil,
@@ -848,19 +794,17 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
       const my = (q[1] + f.pts[1][1]) / 2;
       if ((p.cx - mx) * f.n[0] + (p.cy - my) * f.n[1] <= 0) continue;
     } else if (f.top !== undefined && p.cz <= f.top) continue;
-    if (f.door !== undefined) {
-      const dv = input.doors[f.door];
-      if (!dv) continue;
-      if (f.part === "panel" && dv.open) continue;
-      if (f.part === "shutter" && !dv.down && !dv.moving) continue;
-      if (f.part === "vault" && dv.vaultOpen) continue;
-    }
     list.push({ d: faceDepth(p, f), face: f });
   }
   // whole objects, skipping any wholly outside the view
   const tanX = W / 2 / p.F;
   const tanY = H / 2 / p.F;
   for (const m of scene.models) {
+    if (m.door !== undefined) {
+      // a door draws its shut build or its open one
+      const dv = input.doors[m.door];
+      if (!dv || (m.when === 1) !== shownOpen(map, m.door, dv)) continue;
+    }
     const cc = toCam(p, m.x, m.y, m.zc);
     if (cc[2] + m.r < NEAR) continue;
     if (Math.abs(cc[0]) - m.r > (cc[2] + m.r) * tanX || Math.abs(cc[1]) - m.r > (cc[2] + m.r) * tanY) continue;
@@ -876,8 +820,12 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
   list.sort((a, b) => b.d - a.d);
 
   for (const it of list) {
-    if (it.face) drawFace(ctx, p, map, it.face, input, fogOf(it.d), it.d, detail);
-    else if (it.model) drawModel(ctx, p, map, it.model, input, fogOf(it.d), it.d, detail);
+    if (it.face) {
+      const fog = fogOf(it.d);
+      drawFace(ctx, p, map, it.face, input, fog, it.d, detail);
+      // fixtures on a wall (card readers) straight after it
+      if (it.face.decals) for (const dc of it.face.decals) drawFace(ctx, p, map, dc, input, fog, it.d, detail);
+    } else if (it.model) drawModel(ctx, p, map, it.model, input, fogOf(it.d), it.d, detail);
     else if (it.actor) {
       const box = drawActor(ctx, p, map, it.actor, input, fogOf(it.d));
       if (box) hits.push(box);
@@ -887,9 +835,10 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
   // camera artefacts
   post(ctx, W, H, input);
   // tags drawn above the noise so they stay legible
+  const taken: Rect[] = [];
   for (const h of hits) {
     const a = input.actors.find((x) => x.id === h.id)!;
-    if (a.tagged || input.hover === a.id) drawTag(ctx, h, a, input);
+    if (a.tagged || input.hover === a.id) drawTag(ctx, h, a, input, taken);
   }
   osd(ctx, W, H, input);
   ctx.restore();
@@ -1006,6 +955,7 @@ function drawFace(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, f: Face,
   const n = projectPoly(p, f.pts, polyBuf);
   if (n < 3) return;
   let level = lightLevel(map, input.lights, f.light);
+  if (f.light2 !== undefined) level = Math.max(level, lightLevel(map, input.lights, f.light2));
   const mode = input.mode;
   if (f.emit) {
     let k = 1;
@@ -1073,25 +1023,6 @@ function drawFace(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, f: Face,
       ctx.stroke();
     }
   }
-  if (f.part === "vault") {
-    const cxs = (polyBuf[0] + polyBuf[2] + polyBuf[4] + polyBuf[6]) / 4;
-    const cys = (polyBuf[1] + polyBuf[3] + polyBuf[5] + polyBuf[7]) / 4;
-    const r = Math.abs(polyBuf[2] - polyBuf[0]) * 0.22;
-    ctx.strokeStyle = mode === "normal" ? "rgba(40,40,40,0.6)" : "rgba(0,0,0,0.4)";
-    ctx.lineWidth = Math.max(1, r * 0.15);
-    ctx.beginPath();
-    ctx.arc(cxs, cys, r, 0, Math.PI * 2);
-    ctx.stroke();
-    // locking bolts
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cxs + Math.cos(a) * r * 0.35, cys + Math.sin(a) * r * 0.35);
-      ctx.lineTo(cxs + Math.cos(a) * r * 0.85, cys + Math.sin(a) * r * 0.85);
-      ctx.stroke();
-    }
-  }
-  if (f.part === "panel" && f.door !== undefined && input.doors[f.door]?.forced) crack(ctx, n);
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -1210,7 +1141,11 @@ function glowAt(ctx: CanvasRenderingContext2D, n: number, rgb: RGB, size: number
   }
   sx /= n;
   sy /= n;
-  const r = Math.max(3, (maxX - minX) * size);
+  // a fixture just behind the lens projects enormous: its halo must not wash the whole picture
+  const cw = ctx.canvas.width;
+  const ch = ctx.canvas.height;
+  const r = Math.min(Math.max(cw, ch) * 0.3, Math.max(3, (maxX - minX) * size));
+  if (sx + r < 0 || sx - r > cw || sy + r < 0 || sy - r > ch) return;
   const col = mode === "nv" ? "200,255,210" : `${rgb[0]},${rgb[1]},${rgb[2]}`;
   const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
   g.addColorStop(0, `rgba(${col},0.32)`);
@@ -1267,6 +1202,24 @@ function floorGlow(ctx: CanvasRenderingContext2D, p: Proj, x: number, y: number,
   const pts: V3[] = circle12.map(([cx, cy]) => [x + cx * r, y + cy * r, 0.01]);
   const n = projectPoly(p, pts, polyBuf);
   if (n < 3) return;
+  if (n !== 12) {
+    // the disc runs behind the lens, so its outline is no ellipse: lay it down
+    // as three nested discs, clipped like any floor polygon
+    ctx.fillStyle = `rgba(${color},${(alpha * 0.3).toFixed(3)})`;
+    tracePoly(ctx, n);
+    ctx.fill();
+    for (const k of [0.62, 0.32]) {
+      for (let i = 0; i < 12; i++) {
+        pts[i][0] = x + circle12[i][0] * r * k;
+        pts[i][1] = y + circle12[i][1] * r * k;
+      }
+      const m = projectPoly(p, pts, polyBuf);
+      if (m < 3) continue;
+      tracePoly(ctx, m);
+      ctx.fill();
+    }
+    return;
+  }
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -1530,7 +1483,15 @@ function drawBeam(ctx: CanvasRenderingContext2D, p: Proj, torch: NonNullable<Fig
   ctx.restore();
 }
 
-function drawTag(ctx: CanvasRenderingContext2D, h: HitBox, a: FeedActor, input: FeedInput) {
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** `taken` holds the labels already drawn this frame, so two people side by side don't print over each other. */
+function drawTag(ctx: CanvasRenderingContext2D, h: HitBox, a: FeedActor, input: FeedInput, taken: Rect[]) {
   const pad = Math.max(2, h.w * 0.25);
   const x = h.x - pad;
   const y = h.y - pad;
@@ -1557,17 +1518,34 @@ function drawTag(ctx: CanvasRenderingContext2D, h: HitBox, a: FeedActor, input: 
   const label = a.tagged ? a.label || "TARGET" : "TAG?";
   ctx.font = `${input.large ? 12 : 9}px "IBM Plex Mono", monospace`;
   const tw = ctx.measureText(label).width + 6;
+  const lh = input.large ? 15 : 11;
+  const base = input.large ? 11 : 9;
+  const lx = Math.max(0, x);
+  const free = (ry: number, rw: number) => !taken.some((r) => lx < r.x + r.w && r.x < lx + rw && ry < r.y + r.h && r.y < ry + lh);
+  // first free slot from `ry`, stepping a line at a time
+  const slot = (ry: number, rw: number, dir: number) => {
+    for (let k = 0; k < 6 && !free(ry, rw); k++) ry += dir * (lh + 2);
+    return ry;
+  };
+  // above the box, unless that is under the camera title: then below it
+  const osdBottom = input.large ? 28 : 16;
+  let ly = y - lh - 1 >= osdBottom ? slot(y - lh - 1, tw, -1) : -1;
+  const above = ly >= osdBottom;
+  if (!above) ly = slot(y + hh + 2, tw, 1);
+  taken.push({ x: lx, y: ly, w: tw, h: lh });
   ctx.fillStyle = "rgba(0,0,0,0.65)";
-  ctx.fillRect(x, y - (input.large ? 16 : 12), tw, input.large ? 15 : 11);
+  ctx.fillRect(lx, ly, tw, lh);
   ctx.fillStyle = col;
-  ctx.fillText(label, x + 3, y - (input.large ? 5 : 3));
+  ctx.fillText(label, lx + 3, ly + base);
   if (a.busy && a.tagged) {
     const t = a.busy.toUpperCase();
-    ctx.fillStyle = "rgba(0,0,0,0.65)";
     const bw = ctx.measureText(t).width + 6;
-    ctx.fillRect(x, y + hh + 2, bw, input.large ? 15 : 11);
+    const by = slot(above ? y + hh + 2 : ly + lh + 2, bw, 1);
+    taken.push({ x: lx, y: by, w: bw, h: lh });
+    ctx.fillStyle = "rgba(0,0,0,0.65)";
+    ctx.fillRect(lx, by, bw, lh);
     ctx.fillStyle = "#ffb547";
-    ctx.fillText(t, x + 3, y + hh + (input.large ? 13 : 10));
+    ctx.fillText(t, lx + 3, by + base);
   }
 }
 

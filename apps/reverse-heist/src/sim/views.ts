@@ -17,6 +17,7 @@ export interface DoorView {
   mode: DoorMode;
   locked: boolean;
   forced: boolean;
+  /** physically open (someone in the doorway, forced, a shutter up); glass can be shut and still see-through */
   open: boolean;
   down: boolean;
   moving: boolean;
@@ -194,7 +195,8 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
         mode: ds.mode,
         locked: sim.doorLocked(i),
         forced: ds.forced,
-        open: !sim.doorOpaque(i),
+        // physically open: glass is always see-through but only open while someone passes
+        open: d.def.glass ? t < ds.openUntil : !sim.doorOpaque(i),
         down: ds.down,
         moving: t < ds.movingUntil,
         vaultOpen: ds.vaultOpen,

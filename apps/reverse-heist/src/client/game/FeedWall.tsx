@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import { getMap } from "../../sim/map/build";
 import { FLOOR_CODES, type CameraMode } from "../../sim/types";
 import type { OpView } from "../../sim/views";
-import { Key, Seg } from "../ui/common";
+import { Key, Led, Seg } from "../ui/common";
 import { hitAt, feedStatus, type FeedLoop, type FeedSurface } from "./feeds";
 
 const STATUS_TEXT: Record<string, string> = {
@@ -117,6 +117,9 @@ export interface FeedWallProps {
   onFullscreen: () => void;
   onGrid: (g: 4 | 6 | 9) => void;
   onSelectCam: (id: string) => void;
+  /** the tagged intruder the main monitor is following */
+  following: { label: string; live: boolean } | null;
+  onStopFollow: () => void;
 }
 
 export function FeedWall(p: FeedWallProps) {
@@ -149,6 +152,16 @@ export function FeedWall(p: FeedWallProps) {
               p.onActivate((p.active + dir + n) % n);
             }}
           />
+          {p.following && (
+            <button type="button" className="follow-badge" onClick={p.onStopFollow} title="Stop following. The monitor stays where it is.">
+              <Led color={p.following.live ? "red" : "amber"} blink={p.following.live} />
+              {p.following.live ? "Following" : "Searching for"} {p.following.label}
+              <span aria-hidden="true" className="x">
+                ✕
+              </span>
+              <span className="sr-only">: stop following</span>
+            </button>
+          )}
         </div>
         <div className="monitor-bar">
           <label className="sr-only" htmlFor="feed-pick">

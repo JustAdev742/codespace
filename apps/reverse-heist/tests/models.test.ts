@@ -1,11 +1,12 @@
-// The CCTV models: props and people are built from flat faces with outward
-// normals, sit where the simulation says they are, and face the right way.
+// The CCTV models: props, doors and people are built from flat faces with
+// outward normals, sit where the simulation says they are, and face the right way.
 
 import { describe, expect, it } from "vitest";
-import { getMap, idx, T_COUNTER } from "../src/sim/map/build";
+import { getMap, idx, T_COUNTER, T_OUTDOOR, T_WALL } from "../src/sim/map/build";
 import { buildPropModel, counterModel, frontOf, type PropOut } from "../src/client/render/props";
 import { centroid, Frame, Mesh, type Face, type Model } from "../src/client/render/mesh";
 import { buildFigure, type FigureSpec } from "../src/client/render/figures";
+import { buildDoor, doorFixtures, doorLayout, shownOpen, type WallSide } from "../src/client/render/doors";
 
 const map = getMap();
 
@@ -206,5 +207,91 @@ describe("figures", () => {
     const hi = buildFigure(spec({}), 0, 1).parts.length;
     const lo = buildFigure(spec({}), 0, 0).parts.length;
     expect(lo).toBeLessThanOrEqual(hi);
+  });
+});
+
+describe("doors", () => {
+  const wall = (): WallSide => ({ rgb: [100, 100, 100], h: 3, shade: 1, light: 0 });
+
+  it("builds every door shut and open, in its opening, from sound faces", () => {
+    for (const d of map.doors) {
+      const out: Model[] = [];
+      buildDoor(map, d, wall, 0, out);
+      expect(out.filter((m) => m.when === 0).length, d.id).toBe(1);
+      expect(out.filter((m) => m.when === 1).length, d.id).toBeGreaterThanOrEqual(1);
+      for (const m of out) {
+        expect(m.door, d.id).toBe(d.index);
+        for (const f of allFaces(m)) {
+          if (f.nrm) expect(Math.hypot(...f.nrm), d.id).toBeCloseTo(1, 5);
+          for (const q of f.pts) {
+            expect(Number.isFinite(q[0] + q[1] + q[2]), d.id).toBe(true);
+            // nothing strays further than the garage door lifted under the ceiling
+            expect(Math.hypot(q[0] - d.cx, q[1] - d.cy), d.id).toBeLessThan(3.6);
+            expect(q[2]).toBeGreaterThanOrEqual(-1e-9);
+          }
+        }
+      }
+    }
+  });
+
+  it("opens exits to the street, lift doors to the landing and the vault door into its antechamber", () => {
+    for (const d of map.doors) {
+      const L = doorLayout(map, d);
+      const fl = map.floors[d.floor];
+      const room = (i: number) => (fl.room[i] >= 0 ? map.rooms[fl.room[i]].id : "outdoors");
+      expect(fl.tile[L.frontTile], d.id).not.toBe(T_WALL);
+      expect(fl.tile[L.backTile], d.id).not.toBe(T_WALL);
+      expect(L.frontTile, d.id).not.toBe(L.backTile);
+      if (d.def.kind === "exterior" || d.def.kind === "garage") expect(fl.tile[L.frontTile], d.id).toBe(T_OUTDOOR);
+      if (L.style === "lift") expect(room(L.frontTile).startsWith("elev"), d.id).toBe(false);
+      if (L.style === "vault") expect(room(L.frontTile), d.id).not.toBe("vault");
+    }
+  });
+
+  it("puts the pane of a glass door on screen while it is shut", () => {
+    const glass = map.doors.filter((d) => d.def.glass);
+    expect(glass.length).toBeGreaterThan(0);
+    for (const d of glass) {
+      const out: Model[] = [];
+      buildDoor(map, d, wall, 0, out);
+      const shut = out.find((m) => m.when === 0)!;
+      expect(shut.faces.some((f) => f.glass && f.door === d.index), d.id).toBe(true);
+      expect(out.filter((m) => m.when === 1).every((m) => !m.faces.some((f) => f.glass)), d.id).toBe(true);
+    }
+  });
+
+  it("mounts a card reader with a lock LED on the wall beside access-controlled doors", () => {
+    const fx = new Map<string, Face[]>();
+    for (const d of map.doors) doorFixtures(map, d, () => 0, fx);
+    const withLed = new Set<number>();
+    for (const [key, faces] of fx) {
+      const [tile, dir] = key.split(":");
+      const [dx, dy] = dir.split(",").map(Number);
+      const i = Number(tile);
+      const x = i % map.W;
+      const y = Math.floor(i / map.W);
+      for (const f of faces) if (f.part === "led") withLed.add(f.door!);
+      // the decal belongs on the face between an open tile and a wall
+      const fl = map.floors[map.doors[faces.find((f) => f.door !== undefined)?.door ?? 0].floor];
+      if (faces.some((f) => f.part === "led")) {
+        expect(fl.tile[i], key).not.toBe(T_WALL);
+        expect(fl.tile[idx(x + dx, y + dy)], key).toBe(T_WALL);
+      }
+    }
+    const access = map.doors.filter((d) => ["swing", "slide"].includes(doorLayout(map, d).style));
+    // every one has a wall beside it on one side or the other
+    for (const d of access) expect(withLed.has(d.index), d.id).toBe(true);
+  });
+
+  it("draws the open build of a door that is open, a shutter that is up and a vault door swung", () => {
+    const base = { mode: "secure", locked: true, forced: false, open: false, down: false, moving: false, vaultOpen: false, closing: false, powered: true, released: false } as const;
+    const by = (id: string) => map.doorById.get(id)!.index;
+    expect(shownOpen(map, by("d_main"), { ...base })).toBe(false);
+    expect(shownOpen(map, by("d_main"), { ...base, open: true })).toBe(true);
+    expect(shownOpen(map, by("v_vault"), { ...base, open: true })).toBe(false);
+    expect(shownOpen(map, by("v_vault"), { ...base, vaultOpen: true })).toBe(true);
+    expect(shownOpen(map, by("s_hall"), { ...base })).toBe(true);
+    expect(shownOpen(map, by("s_hall"), { ...base, down: true })).toBe(false);
+    expect(shownOpen(map, by("s_hall"), { ...base, moving: true })).toBe(false);
   });
 });

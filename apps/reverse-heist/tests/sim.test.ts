@@ -189,6 +189,15 @@ describe("detection", () => {
     expect(a.tagged).toBe(false);
   });
 
+  it("shows a glass door shut until someone is in the doorway, though it never blocks sight", () => {
+    const sim = new Sim(testConfig({ seed: 12, crewDelay: 9999 }));
+    const di = map.doorById.get("d_inner_lobby")!.index;
+    expect(operatorView(sim).doors[di].open).toBe(false);
+    expect(sim.doorOpaque(di)).toBe(false);
+    sim.doors[di].openUntil = sim.t + 1;
+    expect(operatorView(sim).doors[di].open).toBe(true);
+  });
+
   it("the operator view only shows people on open feeds", () => {
     const sim = new Sim(testConfig({ seed: 10, crewDelay: 9999 }));
     const a = sim.criminals()[0];

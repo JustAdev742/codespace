@@ -17,6 +17,9 @@ export interface InspectorProps {
   onAddToWall: (feed: string) => void;
   onTarget: (robot: string, order: "goto" | "block") => void;
   onClear: () => void;
+  /** the intruder the main monitor is following, if any */
+  following: string | null;
+  onFollow: (id: string | null) => void;
 }
 
 export function doorLed(d: OpView["doors"][number], kind: string): { color: LedColor; text: string } {
@@ -203,6 +206,15 @@ export function Inspector(p: InspectorProps) {
             <Led color={t.live ? "red" : "amber"} blink={t.live} /> {t.live ? "In view now" : `Last seen ${fmtTime(v.t - t.at)} ago`} · {FLOOR_CODES[t.f]}
           </p>
           <div className="row">
+            <Key
+              size="sm"
+              variant="primary"
+              pressed={p.following === t.id}
+              onClick={() => p.onFollow(p.following === t.id ? null : t.id)}
+              title="Keep them on the main monitor, cutting from camera to camera as they move"
+            >
+              {p.following === t.id ? "Following" : "Follow"}
+            </Key>
             {v.systems.includes("police") && (
               <Key size="sm" disabled={!v.police.called} onClick={() => p.act({ type: "policeTarget", f: t.f, x: t.x, y: t.y })}>
                 Direct police here

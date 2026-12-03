@@ -1,9 +1,9 @@
 # Progress
 
-**Current milestone: 11, CCTV models.** Milestones 1 to 10 are complete. Validation
+**Current milestone: 12, doors and following.** Milestones 1 to 11 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
-testing) was run after milestone 9 and again after milestones 10 and 11; every defect it found has
-been fixed and the results below are from the latest run. What has not been checked, and why, is
+testing) was run after milestone 9 and again after milestones 10, 11 and 12; every defect it found
+has been fixed and the results below are from the latest run. What has not been checked, and why, is
 listed under [Not verified](#not-verified).
 
 ## Milestones
@@ -20,7 +20,8 @@ listed under [Not verified](#not-verified).
 | 8 | Polish: procedural sound, animation, performance, accessibility, phone layouts | Done |
 | 9 | Final validation | Done |
 | 10 | Improvements: CCTV renderer, night replay, adaptive score, alert handling | Done |
-| 11 | CCTV models: jointed 3D people and robots, 3D furniture, machines and vehicles | Done (results below) |
+| 11 | CCTV models: jointed 3D people and robots, 3D furniture, machines and vehicles | Done |
+| 12 | 3D doors on the feeds, follow a tagged intruder, camera framing | Done (results below) |
 
 ## Completed features
 
@@ -69,6 +70,24 @@ with blinking LEDs and the glowing data core; switchgear, the generator set and 
 ATMs and kiosks with lit screens; sofas, benches, plants, pillars (hazard-banded in the car park);
 cars and vans with glass, wheels, lights and plates. Everything faces into its room, casts a soft
 contact shadow, reads in infrared, and machines that run show warm in thermal.
+
+**Doors on the feeds.** Every door is a 3D model in a real frame, with a lintel flush with the wall
+on both sides, and is drawn as the operator's systems report it: a swinging door stands open
+against the wall at 90°, sliding glass parts only while someone is in the doorway, a shutter rolls
+down its guide channels, the garage door rides up under the ceiling, the lift doors part, and the
+vault's round door swings out on its hinge to show the bore. Each kind has its own leaf: wood or
+steel with a kick plate, wired-glass vision panels on the basement and stair doors, a panic bar on
+the inside of exits, aluminium-framed glass, a lift floor indicator. Exits open towards the street
+and carry a lit exit sign inside. Card readers sit on the wall beside each badge door with an LED
+showing its mode, and the lift has call buttons on each landing. A door between a lit and a dark
+room is lit from whichever side the camera sees.
+
+**Follow.** Select a tagged intruder and press Follow: the main monitor cuts to whichever feed on
+the wall has them, and when they slip off every feed it tries the cameras that cover where the
+track puts them, or where they were heading once it goes stale, one camera at a time. A badge on
+the monitor says who is being followed and whether they are in view; taking the monitor yourself,
+or clicking the badge, ends it. It uses only what the operator has: the feeds, the track and
+the camera plan.
 
 **Debrief and night replay.** After every night (campaign, Endless, crew practice and online, for
 both sides) the debrief has the stats, objectives, the crew and its plan, and a replay of the whole
@@ -143,7 +162,7 @@ Nothing from the brief is left unimplemented. Things deliberately out of scope:
   on one computer.
 - On the crew map, area labels wider than their room (e.g. the basement emergency exit) can run
   over neighbouring labels; crew names sit on a backing plate so they stay readable.
-- The client bundle is 629 KB of JavaScript (201 KB gzipped), one chunk.
+- The client bundle is 639 KB of JavaScript (207 KB gzipped), one chunk.
 - People can walk through a desk chair: chairs stand in the open tile in front of a desk, which the
   simulation treats as floor.
 
@@ -165,6 +184,10 @@ No open functional bugs are known. Defects found during validation and fixed:
 | Screenshots | The manager's desk and a teller desk faced the room with a short end, putting the chair 1.7 m from its monitor | Oblong props face the room with a long side; square ones put their back to a wall (cash machines faced the wall) |
 | Screenshots | The locker-room bench broke into one piece per tile | Built as one run across the modules |
 | Frame timing | With the new models the workstation fell to 49 fps (p95 33 ms): every thumbnail redrew in the same frame | The feed loop spreads thumbnails over the frames between their draws; projection no longer allocates |
+| Screenshots | Glass doors were never drawn shut, and the inspector called the lobby doors open, because a glass door never blocks sight | The operator's view now reports a glass door open only while someone is in the doorway; sight through it is unchanged |
+| Screenshots | A door between a lit hall and a dark room rendered black from the lit side | Door faces take the light of the side the camera sees; edges take the brighter |
+| Screenshots | C01, the main entrance camera, opened on a blank corner; the C19 tunnel floor flared white | C01 moved to the north wall facing the doors (a plant moved out of its way); light halos behind the camera are capped and skipped off screen |
+| Screenshots | A tag label printed over the camera title when the person was at the top of the frame, and two tagged people standing together printed their labels over each other | Labels go below the box when the title is in the way and stack when they would overlap |
 | Accessibility scan | 123 contrast failures (muted text 4.1–4.5:1, faded tabs 2.2:1), skipped heading levels, missing `h1`/`main`, unfocusable radio log | Muted text raised to 4.6–6.2:1 on the panels it sits on, unavailable tabs struck through instead of faded, headings re-levelled, outline checked in e2e |
 
 ## Test results
@@ -176,13 +199,14 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 | Suite | Command | Result |
 |---|---|---|
 | Typecheck | `npm run typecheck` | clean (strict) |
-| Simulation, AI, replay, tension | `npm test` (`tests/sim.test.ts`) | 31 / 31 pass |
+| Simulation, AI, replay, tension | `npm test` (`tests/sim.test.ts`) | 32 / 32 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
-| CCTV models | `npm test` (`tests/models.test.ts`) | 9 / 9 pass |
+| CCTV models and doors | `npm test` (`tests/models.test.ts`) | 14 / 14 pass |
+| Follow | `npm test` (`tests/follow.test.ts`) | 4 / 4 pass |
 | Browser e2e | `npm run e2e` | 6 / 6 pass, no console errors |
 | Multiplayer under 300 ms RTT | `SIM_LATENCY_MS=150 npm run e2e -- --no-build multiplayer` | pass |
 | Headless players | `npm run mp:bots -- --rooms 3 --drop` | every room plays to a result, dropped players reconnect |
-| Accessibility scan | accesslint (WCAG 2.2 A/AA) on menu, briefing, workstation, lobby, crew screen, results at 1440×900 and 390×844; then the debrief with the replay (desktop and phone), settings, and the phone workstation with an alert showing | 0 violations on all 16 |
+| Accessibility scan | accesslint (WCAG 2.2 A/AA) on menu, briefing, workstation, lobby, crew screen, results at 1440×900 and 390×844; then the debrief with the replay (desktop and phone), settings, and the phone workstation with an alert showing; then the workstation with Follow running (desktop and phone) | 0 violations on all 18 |
 
 **e2e coverage.** 01 menus, manual, settings persistence, campaign locks, Endless start and
 abandon. 02 a desktop operator night: wall, focus, lockdown, tagging on the feed, police, results,
@@ -194,7 +218,7 @@ sides, rematch.
 fails on any console error and checks the document outline.
 
 **Balance** (`npm run sim:headless -- --all --runs 6`, scripted operator at three skill levels,
-security wins out of 6; re-run after milestone 10 with identical results):
+security wins out of 6; re-run after milestones 10 and 12 with identical results):
 
 | Night | Absent (0.0) | Average (0.5) | Strong (0.9) |
 |---|---|---|---|
@@ -211,17 +235,18 @@ An absent operator always loses, so nothing wins the night for you; the crew rea
 operator does.
 
 **Performance** (production build, headless Chromium with software rendering, so a real GPU does
-better; with the 3D models, the score playing and the crew inside):
+better; with the 3D models and doors, the score playing and the crew inside; re-run after
+milestone 12 against the previous build on the same machine):
 
 | Measure | Result |
 |---|---|
-| Workstation, desktop 1600×950, 6 feeds | 58.3 fps, p95 frame 16.8 ms |
-| Same, with the busiest scenes on the main monitor (car park, server room, teller line) | 59.8–60.3 fps, p95 16.7 ms |
-| Workstation, phone 390×844 @3x | 60.2 fps, p95 frame 16.7 ms |
+| Workstation, desktop 1600×950, 6 feeds | 58.9–60.2 fps, p95 frame 16.8 ms |
+| Same, with the busiest scenes on the main monitor (car park, server room, teller line, main entrance, vault entrance) | 59–60.4 fps, p95 16.8 ms; the car park dipped to 51–55 fps in some runs, of the previous build as well as this one |
+| Workstation, phone 390×844 @3x | 60.3 fps, p95 frame 16.7 ms, every scene |
 | Crew screen, desktop | 60 fps |
-| One CCTV render, main monitor 960×540 / thumbnail 240×135 | 1.1–2.9 ms / 0.7–1.9 ms |
-| Simulation step, in the browser | 0.07 ms |
-| JS heap, desktop / phone | 28 MB / 20 MB |
+| One CCTV render, main monitor 960×540 / thumbnail 240×135 | 0.8–2.5 ms / 0.6–1.5 ms, the same as the previous build within noise |
+| Simulation step, in the browser | 0.04–0.08 ms |
+| JS heap after a forced GC, desktop / phone | 20 MB / 19 MB |
 | Server, one 4-player room | 0.4 ms CPU per 100 ms tick (≈250 rooms per core) |
 | Network per player | ≈1 KB/s on the wire (8–14 KB/s JSON before compression) |
 

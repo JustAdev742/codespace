@@ -31,6 +31,8 @@ export interface Face {
   pts: V3[];
   rgb: RGB;
   light: number;
+  /** a door opening's edge faces: lit by whichever side is brighter */
+  light2?: number;
   shade: number;
   /** outward normal of a one-sided vertical face (walls, box sides) */
   n?: [number, number];
@@ -38,7 +40,7 @@ export interface Face {
   top?: number;
   /** dynamic door part */
   door?: number;
-  part?: "panel" | "shutter" | "vault" | "led";
+  part?: "shutter" | "led";
   glass?: boolean;
   /** self-lit (screens, LEDs, exit signs): ignores the room's light level */
   emit?: RGB;
@@ -73,6 +75,9 @@ export interface Model {
   zc: number;
   r: number;
   faces: Face[];
+  /** a door's state-dependent part: drawn only while that door is shut (0) or open (1) */
+  door?: number;
+  when?: 0 | 1;
 }
 
 export const hash = (x: number, y: number) => {
@@ -397,27 +402,32 @@ export class Mesh {
   }
 
   model(): Model {
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let z0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    let z1 = -Infinity;
-    for (const f of this.faces)
-      for (const q of f.ball ? [[f.ball.c[0] - f.ball.r, f.ball.c[1] - f.ball.r, f.ball.c[2] - f.ball.r] as V3, [f.ball.c[0] + f.ball.r, f.ball.c[1] + f.ball.r, f.ball.c[2] + f.ball.r] as V3] : f.pts) {
-        if (q[0] < x0) x0 = q[0];
-        if (q[0] > x1) x1 = q[0];
-        if (q[1] < y0) y0 = q[1];
-        if (q[1] > y1) y1 = q[1];
-        if (q[2] < z0) z0 = q[2];
-        if (q[2] > z1) z1 = q[2];
-      }
-    return {
-      x: (x0 + x1) / 2,
-      y: (y0 + y1) / 2,
-      zc: (z0 + z1) / 2,
-      r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 0.05,
-      faces: this.faces,
-    };
+    return modelOf(this.faces);
   }
+}
+
+/** Bounds of a set of faces, as a model sorted and culled as one object. */
+export function modelOf(faces: Face[]): Model {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let z0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  let z1 = -Infinity;
+  for (const f of faces)
+    for (const q of f.ball ? [[f.ball.c[0] - f.ball.r, f.ball.c[1] - f.ball.r, f.ball.c[2] - f.ball.r] as V3, [f.ball.c[0] + f.ball.r, f.ball.c[1] + f.ball.r, f.ball.c[2] + f.ball.r] as V3] : f.pts) {
+      if (q[0] < x0) x0 = q[0];
+      if (q[0] > x1) x1 = q[0];
+      if (q[1] < y0) y0 = q[1];
+      if (q[1] > y1) y1 = q[1];
+      if (q[2] < z0) z0 = q[2];
+      if (q[2] > z1) z1 = q[2];
+    }
+  return {
+    x: (x0 + x1) / 2,
+    y: (y0 + y1) / 2,
+    zc: (z0 + z1) / 2,
+    r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 0.05,
+    faces,
+  };
 }

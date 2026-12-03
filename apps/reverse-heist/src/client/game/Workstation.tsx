@@ -17,6 +17,7 @@ import { Dialog, Key, Led, Seg, fmtTime, useMedia } from "../ui/common";
 import { ControlDeck, type DeckTab } from "./ControlDeck";
 import { FeedLoop } from "./feeds";
 import { FeedWall } from "./FeedWall";
+import { followMemory, followStep } from "./follow";
 import { Guide } from "./Guide";
 import { Inspector } from "./Inspector";
 import { LogPanel, ObjectivesPanel } from "./LogPanel";
@@ -342,6 +343,43 @@ export function Workstation(p: WorkstationProps) {
     [select, show, view, mobile],
   );
 
+  // --- following a tagged intruder from camera to camera
+  const [follow, setFollow] = useState<string | null>(null);
+  const followMem = useRef(followMemory());
+  // the feed the follow last put on the main monitor: anything else means the operator took over
+  const followFocus = useRef<string | null>(null);
+  const followLabel = useRef("");
+  const startFollow = useCallback(
+    (id: string | null) => {
+      followMem.current = followMemory();
+      followFocus.current = focus;
+      followLabel.current = (id && view?.tracks.find((t) => t.id === id)?.label) || "";
+      setFollow(id);
+    },
+    [focus, view],
+  );
+  useEffect(() => {
+    if (!follow || !view) return;
+    if (focus !== followFocus.current) {
+      setFollow(null);
+      return;
+    }
+    if (!view.tracks.some((t) => t.id === follow)) {
+      setFollow(null);
+      toast(`Follow ended: ${followLabel.current || "the intruder"} is no longer tracked.`, "notice");
+      return;
+    }
+    const wall = visible.filter((x): x is string => !!x);
+    const to = followStep(view, follow, focus, wall, followMem.current);
+    if (!to) return;
+    followMem.current.cutAt = view.t;
+    followFocus.current = to;
+    const at = wall.indexOf(to);
+    if (at >= 0) setActive(visible.indexOf(to));
+    else assign(to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, follow]);
+
   // --- keyboard
   const keyState = useRef({ view, focus, selected, act, panFocused, setMode, grid, menu, help, targeting, fullscreen, paused });
   keyState.current = { view, focus, selected, act, panFocused, setMode, grid, menu, help, targeting, fullscreen, paused };
@@ -590,6 +628,8 @@ export function Workstation(p: WorkstationProps) {
             select({ kind: "cam", id });
             if (mobile) setMtab("map");
           }}
+          following={follow ? { label: v.tracks.find((t) => t.id === follow)?.label ?? followLabel.current, live: !!v.tracks.find((t) => t.id === follow)?.live } : null}
+          onStopFollow={() => setFollow(null)}
         />
         <button
           type="button"
@@ -624,6 +664,8 @@ export function Workstation(p: WorkstationProps) {
             onAddToWall={addToWall}
             onTarget={startTarget}
             onClear={() => setSelected(null)}
+            following={follow}
+            onFollow={startFollow}
           />
         </div>
         <button

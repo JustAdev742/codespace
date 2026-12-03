@@ -317,7 +317,7 @@ export const DOORS: DoorDef[] = [
 
 // ---------------------------------------------------------------- cameras
 export const CAMERAS: CameraDef[] = [
-  { id: "C01", name: "Main Entrance", floor: 0, x: 14, y: 23, yaw: 25, fov: 85, range: 12 },
+  { id: "C01", name: "Main Entrance", floor: 0, x: 23, y: 23, yaw: 165, fov: 85, range: 12 },
   { id: "C02", name: "Banking Hall West", floor: 0, x: 10, y: 21, yaw: -40, fov: 80, range: 15 },
   { id: "C03", name: "Banking Hall East", floor: 0, x: 29, y: 13, yaw: 140, fov: 75, range: 15, ptz: true },
   { id: "C04", name: "Reception", floor: 0, x: 8, y: 21, yaw: 240, fov: 80, range: 13 },
@@ -399,7 +399,7 @@ export const PROPS: PropDef[] = [
   // Vestibule
   P("atm", 0, 15, 23),
   P("atm", 0, 16, 23),
-  P("plant", 0, 25, 25),
+  P("plant", 0, 14, 25),
   // Street
   P("van", 0, 3, 29, 3, 2),
 

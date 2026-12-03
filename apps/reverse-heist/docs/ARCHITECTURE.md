@@ -157,6 +157,17 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
     from the action in progress; outfits by role; bags in the hands; a torch in the right hand. Faces
     are culled and sorted per figure, shaded by a key light, and the hit box for tagging is the
     projected figure.
+  - **Doors** (`render/doors.ts`). Every door is a 3D model built twice, shut and open, and the
+    renderer shows whichever matches what the operator's view says (a glass door is open only
+    while someone is in the doorway; a shutter is up only once it has stopped). Each has a frame,
+    a lintel flush with the wall on both sides, and its own leaf: swinging doors in wood or steel
+    with kick plates, vision panels, levers or a panic bar on the inside of exits; sliding glass
+    with aluminium rails; lift doors with a floor indicator; a roll-down shutter in guide
+    channels; a sectional garage door that rides up under the ceiling; and the vault's round
+    door, which swings out on its hinge when open. The side a door opens to (the street, the
+    landing, the vault antechamber) comes from the map. Card readers and lift call buttons sit on
+    the wall beside the latch, or the hinge where the latch side has no wall, and their LED shows
+    the door's mode. Door faces take the brighter light of the two rooms they join.
   One shared animation loop (`FeedLoop`) draws every visible feed, interpolates people between the
   last two snapshots, caps resolution and frame rate for thumbnails, spreads the thumbnails over
   the frames between their draws (oldest first) so no frame paints the whole wall, and enforces a
@@ -166,7 +177,11 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   sensor state, camera cones and tracks; zoom, pan, pinch, select, robot targeting.
 - **Workstation** (`game/Workstation.tsx` and panels): CCTV wall, schematic, inspector, control
   deck (doors, power, alarms, robots, police and comms, network and badges), event log, objectives.
-  Resizable split, three layouts, keyboard shortcuts. Alerts appear in the top bar, never over the
+  Resizable split, three layouts, keyboard shortcuts. **Follow** (`game/follow.ts`): with a tagged
+  intruder selected, the main monitor cuts to whichever feed on the wall has them; when none does,
+  it tries cameras off the wall that cover where the track puts them or, once the track goes stale,
+  where they were heading, one camera at a time. It uses only what the operator has (the feeds,
+  the track, the camera plan and the doors as the view shows them), and taking the monitor ends it. Alerts appear in the top bar, never over the
   monitor; repeats of the same alert merge into one line with a count, and clicking it puts the
   camera that saw it on the monitor. Under 860 px it becomes a tabbed phone layout with a bottom bar
   and swipe between cameras; there the newest alert is one tappable line over the monitor's title.
@@ -237,7 +252,8 @@ compression, under 1 KB/s each on the wire. The e2e multiplayer test also passes
 | Layer | Where | What |
 |---|---|---|
 | Simulation and AI | `tests/sim.test.ts` | map integrity, pathfinding, line of sight, every building system, detection rules, crew AI behaviour, memory, determinism, every campaign mission, scoring |
-| CCTV models | `tests/models.test.ts` | every prop builds finite geometry with unit outward normals inside its footprint, faces its room, long runs split into modules, the counter has its glass; figures stand on the floor in every pose, torch only with free hands |
+| CCTV models | `tests/models.test.ts` | every prop builds finite geometry with unit outward normals inside its footprint, faces its room, long runs split into modules, the counter has its glass; figures stand on the floor in every pose, torch only with free hands; every door builds shut and open, opens the right way (exits to the street, the lift to its landing, the vault into its antechamber), and every badge door has a reader on a real wall |
+| Follow | `tests/follow.test.ts` | cameras covering a spot (nearest first, not through walls or onto the other floor), cuts to the wall feed that has the intruder, hands off to off-wall cameras one at a time with a cooldown, lets go of an untracked intruder |
 | Server and protocol | `tests/server.test.ts` | seating, start rules, settings, role separation, deltas, command authority, AI takeover and hand-back, bot operator to a result, rematch, hostile input |
 | Browser end to end | `e2e/` | production build behind the real server: menus and saves, a full operator night on desktop and phone, a two-device online match through results and rematch, crew practice, two tabs of one player; fails on any console error; checks every screen has one `h1`, one `main` and no skipped heading levels |
 | Load and network | `scripts/mp-bots.ts` | many rooms of headless players, reconnection, bandwidth and latency |

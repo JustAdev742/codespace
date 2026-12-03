@@ -14,7 +14,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: "Seeing",
     body: [
       "The wall shows the cameras you choose. A person is only identified when a camera you are watching sees them long enough; the main monitor identifies fastest. More feeds means wider coverage but every picture is worse, and going over the bandwidth limit degrades them all.",
-      "Click a person on the main monitor to tag them. Tag staff by mistake and it counts against you. Tagged intruders are tracked on the schematic while any camera can see them.",
+      "Click a person on the main monitor to tag them. Tag staff by mistake and it counts against you. Tagged intruders are tracked on the schematic while any camera can see them. Select one and press Follow to keep them on the main monitor: it cuts to whichever feed has them and, when they slip out of view, tries the cameras ahead of them.",
       "Darkness hides people from normal cameras: use infrared (N) in dark rooms, or thermal (T) once unlocked. Strobing a light spoils infrared.",
       "Feeds can lie. A technician can loop a camera so it replays an empty room; looped feeds look healthy. Rebooting a camera or the recorder clears loops.",
     ],

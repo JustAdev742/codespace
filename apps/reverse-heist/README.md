@@ -50,7 +50,8 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to put it on the internet.
 Operator, desktop: click a camera or person on a feed to tag them, `1`–`9` put wall slots on the
 main monitor, `[` `]` step through the wall, `Q`/`E` pan, `N`/`T` infrared and thermal, `P` call the
 police, `O`/`B`/`L` open, badge-only or lock down the selected door, `Space` pause (single-player),
-`?` for the full list. Panels resize by dragging the dividers. Phones get a bottom bar (CCTV, map,
+`?` for the full list. Select a tagged intruder and press **Follow** to keep them on the main
+monitor as they move from camera to camera. Panels resize by dragging the dividers. Phones get a bottom bar (CCTV, map,
 controls, log) and swipe between cameras.
 
 Crew: tap or click to move, drag to pan, pinch or wheel to zoom, long-press or right-click to ping
@@ -63,7 +64,7 @@ the crew, `1`/`2`/`3` sneak, walk, run, `E` for the first action in reach, `Ente
 | `npm run dev` | Client with hot reload on :5173 plus the match server on :8787 |
 | `npm run build` | Production client (`dist/client`) and bundled server (`dist/server/main.js`) |
 | `npm start` | Serve the build: game and multiplayer on one port |
-| `npm test` | Unit and integration tests (simulation, AI, server, protocol, CCTV models) |
+| `npm test` | Unit and integration tests (simulation, AI, server, protocol, CCTV models and doors, follow) |
 | `npm run e2e` | Builds, starts the server, plays the game in a real browser (needs Playwright, see below) |
 | `npm run typecheck` | TypeScript, strict |
 | `npm run mp:bots -- --rooms 5 --drop` | Headless players fill rooms on a running server and play whole matches; reports bandwidth, latency, reconnection |
