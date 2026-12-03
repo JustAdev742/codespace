@@ -128,6 +128,7 @@ export function buildInput(id: string, snap: Snapshot, prev: Snapshot | null, no
         tagged: a.tagged,
         label: a.label,
         busy: a.busy,
+        loot: a.loot,
       });
     }
   }
