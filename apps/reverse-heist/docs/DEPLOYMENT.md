@@ -169,12 +169,40 @@ The server pings every socket every 15 s, so proxy idle timeouts of 60 s or more
 To put the static game on a CDN or static host and run the server elsewhere:
 
 ```bash
-VITE_HEIST_SERVER=https://heist-api.example.com npm run build
+VITE_HEIST_SERVER=https://heist-api.example.com npm run build:static
 ```
 
-Upload `dist/client` to the static host and run `dist/server/main.js` on the server host with
-`ALLOWED_ORIGINS=https://your-static-host`. The CSP the server sends only applies to pages it
-serves itself.
+`build:static` builds only the client, with relative asset paths so it works from a sub-path such
+as `https://user.github.io/repo/`. Upload `dist/client` to the static host and run
+`dist/server/main.js` on the server host with `ALLOWED_ORIGINS=https://your-static-host`. The CSP
+the server sends only applies to pages it serves itself. A page built this way that cannot reach
+its server at first says the server is starting (for up to 75 s) rather than unreachable, since
+free hosting tiers put idle servers to sleep.
+
+## The public deployment
+
+| What | Where | How it updates |
+|---|---|---|
+| Game and match server | https://reverse-heist.onrender.com (Render web service `reverse-heist`, free plan, Singapore) | Render auto-deploys every push to `claude/fervent-curie-jbsvnx` |
+| Game on GitHub Pages | https://justadev742.github.io/codespace/ (multiplayer through the Render server) | `.github/workflows/reverse-heist-pages.yml` builds it on every push that touches the game and force-pushes the result to the `gh-pages` branch |
+
+The Render service runs from the repository root, so its commands change directory first:
+
+| Setting | Value |
+|---|---|
+| Runtime | Node, `NODE_VERSION=22` |
+| Build command | `cd apps/reverse-heist && npm ci && npm run build` |
+| Start command | `cd apps/reverse-heist && npm start` |
+| `ALLOWED_ORIGINS` | `https://reverse-heist.onrender.com,https://justadev742.github.io` |
+
+One-time step for Pages, done by a repository admin in GitHub: **Settings → Pages → Build and
+deployment → Source: Deploy from a branch → `gh-pages` / `(root)` → Save.** The workflow creates the
+branch on its first run; GitHub then republishes on every push to it. To point the Pages build at
+another server, set the repository variable `HEIST_SERVER_URL` and add the Pages origin to that
+server's `ALLOWED_ORIGINS`.
+
+Render's free plan sleeps after about 15 minutes without traffic and takes up to a minute to wake;
+a restart or sleep ends matches in progress. A paid instance stays up.
 
 ## What was verified
 

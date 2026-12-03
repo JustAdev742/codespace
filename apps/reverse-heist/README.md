@@ -14,6 +14,12 @@ Every feed is rendered from the simulation, the music tightens as the crew gets 
 money, and after each night the debrief replays it on the floor plan: where they really went,
 what you saw, and what you missed.
 
+## Play it
+
+- https://reverse-heist.onrender.com (game and multiplayer server; on the free plan it can take up
+  to a minute to wake if nobody has played for a while)
+- https://justadev742.github.io/codespace/ (GitHub Pages; multiplayer goes through the server above)
+
 ## Quick start
 
 Needs Node.js 20 or newer. No accounts, keys or paid services.

@@ -4,7 +4,7 @@
 // crew screen. Crew practice runs the crew side offline against the AI desk.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Connection, serverUrl, type ConnStatus } from "./conn";
+import { Connection, SEPARATE_SERVER, serverUrl, type ConnStatus } from "./conn";
 import { RemoteCrewSource, RemoteOpSource } from "./remote";
 import type { RoomInfo, Seat } from "../../net/protocol";
 import { DEFAULT_ROOM, ROLE_INFO, crewRolesFor, type RoomSettings } from "../../sim/missions";
@@ -289,7 +289,28 @@ export function Multiplayer({ onBack }: { onBack: () => void }) {
   );
 }
 
+/** how long a hosted match server may take to wake from sleep before we call it unreachable */
+const WAKE_MS = 75000;
+
 function ConnLine({ status, everOpen, rtt }: { status: ConnStatus; everOpen: boolean; rtt: number }) {
+  const [since] = useState(() => Date.now());
+  const [, tick] = useState(0);
+  // only once the first attempt has failed, so a server that is up shows no flash
+  const waking = SEPARATE_SERVER && !everOpen && status === "reconnecting";
+  useEffect(() => {
+    if (!waking) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [waking]);
+  if (waking && Date.now() - since < WAKE_MS)
+    return (
+      <p className="conn-line">
+        <Led color="amber" blink /> Starting the match server…
+        <span className="dim" style={{ display: "block", fontSize: 13 }}>
+          It sleeps while nobody is playing and can take up to a minute to wake. Crew practice below works without it.
+        </span>
+      </p>
+    );
   if (status === "open")
     return (
       <p className="conn-line">
@@ -306,7 +327,9 @@ function ConnLine({ status, everOpen, rtt }: { status: ConnStatus; everOpen: boo
     <p className="conn-line">
       <Led color="red" blink /> {everOpen ? "Connection lost. Reconnecting…" : "Can't reach the match server. Retrying…"}
       <span className="dim" style={{ display: "block", fontSize: 13 }}>
-        Online rooms need the REVERSE-HEIST server (npm start, or npm run dev while developing). Crew practice below works without it.
+        {SEPARATE_SERVER
+          ? "The match server is not answering. Try again later; crew practice below works without it."
+          : "Online rooms need the REVERSE-HEIST server (npm start, or npm run dev while developing). Crew practice below works without it."}
       </span>
     </p>
   );

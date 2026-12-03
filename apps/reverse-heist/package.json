@@ -10,6 +10,7 @@
     "dev:server": "tsx watch src/server/main.ts",
     "build": "vite build && node scripts/build-server.mjs",
     "start": "node dist/server/main.js",
+    "build:static": "vite build --base=./",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",

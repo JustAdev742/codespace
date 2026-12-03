@@ -12,6 +12,9 @@ export type ConnStatus = "connecting" | "open" | "reconnecting" | "replaced" | "
 /** close code the server uses when a newer connection takes over this player's seat */
 const REPLACED = 4000;
 
+/** The match server is hosted apart from the page (e.g. the game on a static host). */
+export const SEPARATE_SERVER = !!import.meta.env.VITE_HEIST_SERVER;
+
 export function serverUrl(): string {
   const env = import.meta.env.VITE_HEIST_SERVER as string | undefined;
   if (env) return env.replace(/^http/, "ws").replace(/\/$/, "") + "/ws";
