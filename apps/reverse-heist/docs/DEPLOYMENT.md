@@ -184,7 +184,7 @@ free hosting tiers put idle servers to sleep.
 | What | Where | How it updates |
 |---|---|---|
 | Game and match server | https://reverse-heist.onrender.com (Render web service `reverse-heist`, free plan, Singapore) | Render auto-deploys every push to `claude/fervent-curie-jbsvnx` |
-| Game on GitHub Pages | https://justadev742.github.io/codespace/ (multiplayer through the Render server) | `.github/workflows/reverse-heist-pages.yml` builds it on every push that touches the game and force-pushes the result to the `gh-pages` branch |
+| Game on GitHub Pages | https://joviangame.me/codespace/ (the account's Pages domain; `justadev742.github.io/codespace/` redirects there). Multiplayer goes through the Render server | `.github/workflows/reverse-heist-pages.yml` builds it on every push that touches the game and force-pushes the result to the `gh-pages` branch |
 
 The Render service runs from the repository root, so its commands change directory first:
 
@@ -193,11 +193,12 @@ The Render service runs from the repository root, so its commands change directo
 | Runtime | Node, `NODE_VERSION=22` |
 | Build command | `cd apps/reverse-heist && npm ci && npm run build` |
 | Start command | `cd apps/reverse-heist && npm start` |
-| `ALLOWED_ORIGINS` | `https://reverse-heist.onrender.com,https://justadev742.github.io` |
+| `ALLOWED_ORIGINS` | `https://reverse-heist.onrender.com,https://joviangame.me,https://justadev742.github.io` |
 
 One-time step for Pages, done by a repository admin in GitHub: **Settings → Pages → Build and
 deployment → Source: Deploy from a branch → `gh-pages` / `(root)` → Save.** The workflow creates the
-branch on its first run; GitHub then republishes on every push to it. To point the Pages build at
+branch on its first run; GitHub then republishes on every push to it. If Pages is pointed at any
+other branch it shows that branch's README instead of the game. To point the Pages build at
 another server, set the repository variable `HEIST_SERVER_URL` and add the Pages origin to that
 server's `ALLOWED_ORIGINS`.
 
