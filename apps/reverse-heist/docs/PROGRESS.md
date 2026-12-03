@@ -1,9 +1,10 @@
 # Progress
 
-**Current milestone: 9, Final Validation.** Milestones 1 to 8 are complete. Validation (functional,
-gameplay, AI, multiplayer, responsive, performance, accessibility and regression testing) has been
-run and every defect it found has been fixed; the results are below. What has not been checked,
-and why, is listed under [Not verified](#not-verified).
+**Current milestone: 10, Post-release improvements.** Milestones 1 to 9 are complete. Validation
+(functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
+testing) was run after milestone 9 and again after milestone 10; every defect it found has been
+fixed and the results below are from the latest run. What has not been checked, and why, is
+listed under [Not verified](#not-verified).
 
 ## Milestones
 
@@ -17,7 +18,8 @@ and why, is listed under [Not verified](#not-verified).
 | 6 | Single-player campaign: 8 nights, briefings, objectives, ratings, XP, unlocks, Endless Night | Done |
 | 7 | Multiplayer: authoritative server, rooms, seats, reconnection, crew client, lobby, results | Done |
 | 8 | Polish: procedural sound, animation, performance, accessibility, phone layouts | Done |
-| 9 | Final validation | Run (results below) |
+| 9 | Final validation | Done |
+| 10 | Improvements: CCTV renderer, night replay, adaptive score, alert handling | Done (results below) |
 
 ## Completed features
 
@@ -44,11 +46,20 @@ operator's habits (watched cameras, favourite lockdowns, police timing, light us
 nights, is bounded and is sanitized on load. No access to the operator's view or hidden state.
 
 **Operator workstation.** CCTV wall of 4, 6 or 9 feeds rendered from simulation state (perspective
-rooms, people, light, props), main monitor with pan, infrared, thermal, reboot, locate and full
+rooms with per-room floors and wall colours, ceilings and light fixtures, pools of light, detailed
+furniture, glowing screens, people carrying bags), main monitor with pan, infrared, thermal, reboot, locate and full
 screen; bandwidth budget; click-to-tag on the feed itself; schematic with live state, zoom, pan,
-pinch; inspector for the selected thing; control deck tabs (doors, lights and power, alarms and
+pinch; alerts in the top bar that merge repeats ("×3") and put the camera that saw them on the
+monitor when clicked, never covering the monitor; inspector for the selected thing; control deck tabs (doors, lights and power, alarms and
 sensors, robots, police and comms, network and badges); event log with filters; objectives;
 training guide; keyboard shortcuts; resizable panels; pause and 1/2/3x speed in single player.
+
+**Debrief and night replay.** After every night (campaign, Endless, crew practice and online, for
+both sides) the debrief has the stats, objectives, the crew and its plan, and a replay of the whole
+night on the floor plan: where everyone really was, doors as they stood, crew trails, who carried
+the take, pings where alerts fired and where the operator acted. Play at 4, 8 or 16×, scrub, follow
+the crew between floors or pick a floor, jump to key moments. The simulation records it once a
+second (20–40 KB a night, 3–5 KB compressed); online matches send it with the result.
 
 **Campaign.** Eight nights (First Night, Blind Spots, Power Failure, Inside Job, Silent Entry,
 False Signals, The Adaptive Crew, Maximum Security), each introducing systems and a smarter crew.
@@ -75,7 +86,10 @@ quick phrases. Phone layout with a bottom sheet. Playable offline as **crew prac
 automated operator.
 
 **Polish.** Procedural WebAudio sound (UI, relays, static, alerts, radio, shutters, results, room
-ambience) with volume settings; CRT effect toggle; reduced-motion setting; feed frame-rate setting;
+ambience) and an adaptive score that builds with the night's tension: quiet bells and a pad while
+the building is empty, then a heartbeat pulse, ticking, an arpeggio and a faster tempo as intruders
+are seen, alarms go off, police come and the loot moves; separate volume settings for effects,
+ambience and music; CRT effect toggle; reduced-motion setting; feed frame-rate setting;
 dark diegetic UI; dedicated phone layouts for both roles (bottom navigation, swipe between cameras,
 bottom sheet for the crew); accessibility pass (see below).
 
@@ -113,7 +127,7 @@ Nothing from the brief is left unimplemented. Things deliberately out of scope:
   on one computer.
 - On the crew map, area labels wider than their room (e.g. the basement emergency exit) can run
   over neighbouring labels; crew names sit on a backing plate so they stay readable.
-- The client bundle is 560 KB of JavaScript (178 KB gzipped), one chunk.
+- The client bundle is 596 KB of JavaScript (191 KB gzipped), one chunk.
 
 No open functional bugs are known. Defects found during validation and fixed:
 
@@ -127,6 +141,9 @@ No open functional bugs are known. Defects found during validation and fixed:
 | Fuzzing | A malformed URL crashed the server | 400 response; handlers guarded; fuzz test added |
 | Load test | Room capacity was over-claimed | Measured, default cap set to 150 rooms |
 | Manual | Two tabs of one player fought over a seat | Replaced tab parks; e2e 06 |
+| Screenshots | CCTV feeds read as flat grey boxes: no ceilings, black door jambs and counters, floating chair slabs | Renderer rebuilt (ceilings, fixtures, light pools, materials, furniture); unlit tiles take a neighbour's light |
+| Screenshots | Alert toasts covered the main monitor and stacked repeats of the same alert | Alerts moved to the top bar, repeats merged with a count; one slim line on phones |
+| Screenshots | Mid-night, the replay caption read "Nothing on the wire yet" | Reworded to "Quiet for the moment" |
 | Accessibility scan | 123 contrast failures (muted text 4.1–4.5:1, faded tabs 2.2:1), skipped heading levels, missing `h1`/`main`, unfocusable radio log | Muted text raised to 4.6–6.2:1 on the panels it sits on, unavailable tabs struck through instead of faded, headings re-levelled, outline checked in e2e |
 
 ## Test results
@@ -138,23 +155,24 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 | Suite | Command | Result |
 |---|---|---|
 | Typecheck | `npm run typecheck` | clean (strict) |
-| Simulation and AI | `npm test` (`tests/sim.test.ts`) | 27 / 27 pass |
+| Simulation, AI, replay, tension | `npm test` (`tests/sim.test.ts`) | 31 / 31 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
 | Browser e2e | `npm run e2e` | 6 / 6 pass, no console errors |
 | Multiplayer under 300 ms RTT | `SIM_LATENCY_MS=150 npm run e2e -- --no-build multiplayer` | pass |
 | Headless players | `npm run mp:bots -- --rooms 3 --drop` | every room plays to a result, dropped players reconnect |
-| Accessibility scan | accesslint (WCAG 2.2 A/AA) on menu, briefing, workstation, lobby, crew screen, results at 1440×900 and 390×844 | 0 violations on all 12 |
+| Accessibility scan | accesslint (WCAG 2.2 A/AA) on menu, briefing, workstation, lobby, crew screen, results at 1440×900 and 390×844; then the debrief with the replay (desktop and phone), settings, and the phone workstation with an alert showing | 0 violations on all 16 |
 
 **e2e coverage.** 01 menus, manual, settings persistence, campaign locks, Endless start and
 abandon. 02 a desktop operator night: wall, focus, lockdown, tagging on the feed, police, results,
-saved progress. 03 the phone workstation: bottom navigation, no horizontal overflow, swipe between
+the replay (scrub, play, caption), saved progress. 03 the phone workstation: bottom navigation, no horizontal overflow, swipe between
 cameras. 04 two devices online (laptop host, phone guest by invite link): wrong code, rules, seats,
-ready, countdown, commands both ways, radio, reload and reconnect, results on both sides, rematch.
+ready, countdown, commands both ways, radio, reload and reconnect, results and the replay on both
+sides, rematch.
 05 crew practice: movement, keyboard, actions, to the end. 06 two tabs of one player. Every test
 fails on any console error and checks the document outline.
 
 **Balance** (`npm run sim:headless -- --all --runs 6`, scripted operator at three skill levels,
-security wins out of 6):
+security wins out of 6; re-run after milestone 10 with identical results):
 
 | Night | Absent (0.0) | Average (0.5) | Strong (0.9) |
 |---|---|---|---|
@@ -170,15 +188,16 @@ security wins out of 6):
 An absent operator always loses, so nothing wins the night for you; the crew reacts to what the
 operator does.
 
-**Performance** (headless Chromium, software rendering, so a real GPU does better):
+**Performance** (production build, headless Chromium with software rendering, so a real GPU does
+better; with the new CCTV renderer and the score playing):
 
 | Measure | Result |
 |---|---|
-| Workstation, desktop 1600×950, 6 feeds, crew inside | 56 fps |
-| Workstation, phone 390×844 @3x | 54.5 fps, p95 frame 33 ms |
+| Workstation, desktop 1600×950, 6 feeds, crew inside | 59.6 fps, p95 frame 16.8 ms |
+| Workstation, phone 390×844 @3x | 58.5 fps, p95 frame 16.8 ms |
 | Crew screen, desktop | 60 fps |
-| Simulation step, in the browser | 0.08–0.1 ms |
-| JS heap, desktop / phone | 43 MB / 28 MB |
+| Simulation step, in the browser | 0.05–0.06 ms |
+| JS heap, desktop / phone | 16 MB / 14 MB |
 | Server, one 4-player room | 0.4 ms CPU per 100 ms tick (≈250 rooms per core) |
 | Network per player | ≈1 KB/s on the wire (8–14 KB/s JSON before compression) |
 
@@ -188,5 +207,7 @@ operator does.
   (touch, viewport, pixel ratio), not on physical iOS or Android devices, and only Chromium was
   available here. Safari and Firefox have not been run.
 - **The Docker image.** The Dockerfile was written but could not be built here (no Docker daemon).
+- **The music and sound by ear.** The score and effects were checked by measurement in the browser
+  (levels at each tension step, peaks well below clipping, no errors), not listened to here.
 - **Human playtesting.** Difficulty and pacing were tuned against the scripted operator and by
   playing individual nights during development, not with outside players.

@@ -119,7 +119,12 @@ what makes the server authoritative and cheating structurally hard.
 
 Objectives are evaluated live and at the end. The result has a rating (S, A, B, C or D), score, XP, detection
 and response statistics, what the crew did and learned, the plan, a timeline and the most watched
-feeds. The client saves profile, settings, campaign records, unlocks, Endless Night state, match
+feeds, and the **night replay** (`sim/replay.ts`). The replay is recorded by the simulation itself,
+one frame a second: every person and robot (floor, position in tenths of a tile, flags for loot,
+tagged, detained, gone) and every door as one character, plus marks for each alert and each operator
+action as they happen (repeats folded together). It costs nothing at runtime, never touches the
+random number generator, and a whole night is 20–40 KB of JSON (3–5 KB compressed). Because it shows
+the truth for both sides it only leaves the simulation inside the final result. The client saves profile, settings, campaign records, unlocks, Endless Night state, match
 history and the crew's memory of you in `localStorage`, versioned and validated on load so a
 corrupted save cannot break the game. There is no account system and no database; the server keeps
 a JSON-lines log of finished online matches.
@@ -130,7 +135,12 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
 
 - **CCTV** (`render/cctv.ts`, `game/feeds.ts`). Each feed is a perspective render of the simulated
   building from that camera: walls, doors, props, lights and people come from the same state the
-  simulation uses. Night vision, thermal, interference, compression and scanlines are post effects.
+  simulation uses. A painter's-algorithm renderer with a per-camera cached scene: floors with
+  per-room materials, seams and painted lines, ceilings with light fixtures for each light group,
+  additive pools of light under lit fixtures, per-room wall colours, furniture with detail (desk
+  monitors and chairs, shelving, racks with blinking LEDs, cars in marked bays, plants), glowing
+  screens and exit signs, and people with contact shadows, arms and the bags they carry. Night
+  vision, thermal, interference, compression and scanlines are post effects.
   One shared animation loop (`FeedLoop`) draws every visible feed, interpolates people between the
   last two snapshots, caps resolution and frame rate for thumbnails, and enforces a bandwidth
   budget (more or heavier feeds lower picture quality). Click hit-boxes come from the same
@@ -139,13 +149,25 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   sensor state, camera cones and tracks; zoom, pan, pinch, select, robot targeting.
 - **Workstation** (`game/Workstation.tsx` and panels): CCTV wall, schematic, inspector, control
   deck (doors, power, alarms, robots, police and comms, network and badges), event log, objectives.
-  Resizable split, three layouts, keyboard shortcuts. Under 860 px it becomes a tabbed phone layout
-  with a bottom bar and swipe between cameras.
+  Resizable split, three layouts, keyboard shortcuts. Alerts appear in the top bar, never over the
+  monitor; repeats of the same alert merge into one line with a count, and clicking it puts the
+  camera that saw it on the monitor. Under 860 px it becomes a tabbed phone layout with a bottom bar
+  and swipe between cameras; there the newest alert is one tappable line over the monitor's title.
+- **Debrief** (`screens/Results.tsx`, `screens/ReplayPanel.tsx`, `render/replay.ts`): stats,
+  objectives, the crew and their plan, and the night replay on the floor plan: play at 4, 8 or 16×
+  or scrub, follow the crew between floors, crew trails, door states, pings where alerts fired and
+  where the operator acted, a timeline with every mark and buttons for the key moments.
 - **Crew screen** (`crew/CrewScreen.tsx`, `render/tactical.ts`): tactical map of what the crew
   knows (fog for what it can't see, believed camera cones, door beliefs), team, kit, objective,
   radio with quick phrases, context actions, pings. On phones the side panel is a bottom sheet.
 - **Audio** (`lib/audio.ts`): procedural WebAudio, no sample files: UI clicks, relays, static,
-  alerts, radio, sirens, police, ambience.
+  alerts, radio, sirens, police, ambience, and an adaptive score. The score is generative: a D minor
+  loop (pad and sub bass always on, notes scheduled a fraction of a second ahead of the audio clock)
+  whose layers come in as the night's tension rises: a heartbeat pulse, ticking hats, an arpeggio,
+  chord stabs, faster tempo, and a rising swell when things take a turn; stray bells when the
+  building is quiet. Tension (`lib/tension.ts`) is worked out from each side's own view: for the
+  operator, motion, sightings, tracks, alarms, police and someone on camera carrying loot; for the
+  crew, exposure, heat, alarms and police. Rises are quick, falls are slow.
 - **Accessibility.** Every screen has one `main` and one `h1` (visually hidden on the two play
   screens), text meets WCAG AA contrast (4.5:1) on every panel colour, scrollable logs are
   focusable, controls are real buttons with names, the camera wall and schematic have text
@@ -157,15 +179,15 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
 **Server-authoritative.** The server runs the `Sim`. Clients send intents (`op`/`crew` commands)
 and receive role views; nothing the client says is trusted beyond "this player asks for X".
 
-**Protocol** (`net/protocol.ts`). JSON messages tagged `t`, versioned (`PROTOCOL_VERSION`), at most
-8 KB each. Every incoming message is parsed and rebuilt by a sanitiser with checked types and
+**Protocol** (`net/protocol.ts`). JSON messages tagged `t`, versioned (`PROTOCOL_VERSION`). A
+client's message is at most 8 KB once parsed, and the socket refuses frames over 16 KB. Every incoming message is parsed and rebuilt by a sanitiser with checked types and
 ranges before it reaches the room; names are cleaned, codes normalised, settings clamped.
 
 **Rooms** (`server/room.ts`). Five-character codes from an unambiguous alphabet. The first player
 is host; seats are the operator plus the crew roles for the chosen crew size; empty seats are
 filled by AI. The host sets the rules and starts once everyone is seated and ready; a five-second
 countdown cancels if anyone stands up or drops. When the match ends, everyone gets the result for
-their side and the host can reopen the lobby for a rematch.
+their side, night replay included, and the host can reopen the lobby for a rematch.
 
 **Synchronisation.** The room steps the simulation in real time and sends each player their role
 view after every step. Only top-level keys whose content changed are sent (compared as JSON), and

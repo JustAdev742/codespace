@@ -10,6 +10,10 @@ found, which doors locked behind it, which feeds it believes you are watching. I
 habits from one night to the next and plans around them. In multiplayer, people can play the crew
 against a human operator.
 
+Every feed is rendered from the simulation, the music tightens as the crew gets closer to the
+money, and after each night the debrief replays it on the floor plan: where they really went,
+what you saw, and what you missed.
+
 ## Quick start
 
 Needs Node.js 20 or newer. No accounts, keys or paid services.

@@ -2,6 +2,7 @@ import type { MatchResult } from "../../sim/scoring";
 import { UNLOCKS, ROLE_INFO } from "../../sim/missions";
 import type { UnlockId } from "../../sim/types";
 import { Key, Led, fmtSecs, fmtTime } from "../ui/common";
+import { ReplayPanel } from "./ReplayPanel";
 
 const REASON: Record<string, string> = {
   intercepted: "Crew intercepted",
@@ -101,6 +102,8 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
           <Stat label="Recorder down" value={`${Math.round(r.security.recorderDownSeconds)} s`} />
           <Stat label="Loops found" value={`${r.security.loopsFound}/${r.crewOps.camerasLooped}`} />
         </div>
+
+        {r.replay && r.replay.frames.length > 1 && <ReplayPanel replay={r.replay} perspective={perspective} />}
 
         <div className="cols-2">
           <section className="panel">

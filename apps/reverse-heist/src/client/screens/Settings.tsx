@@ -14,7 +14,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
     update((d) => Object.assign(d.settings, patch));
     audio.configure({ ...s, ...patch });
   };
-  const slider = (key: "master" | "sfx" | "ambience", label: string) => (
+  const slider = (key: "master" | "sfx" | "ambience" | "music", label: string) => (
     <div className="field">
       <label htmlFor={`s-${key}`}>{label}</label>
       <input id={`s-${key}`} type="range" min={0} max={1} step={0.05} value={s[key]} onChange={(e) => set({ [key]: Number(e.target.value) } as Partial<S>)} />
@@ -47,6 +47,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
           {slider("master", "Master volume")}
           {slider("sfx", "Effects")}
           {slider("ambience", "Ambience")}
+          {slider("music", "Music")}
           <div className="field">
             <span />
             <label className="switch">

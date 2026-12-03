@@ -66,6 +66,18 @@ export default async function ({ page: newPage, base, check, log }) {
   const head = await page.locator(".results h1").innerText();
   log("debrief:", head);
   check(["BUILDING SECURE", "BREACH"].includes(head), "debrief verdict");
+  // the night replay: scrub to the middle, then play
+  const scrub = page.getByRole("slider", { name: "Replay time" });
+  const end = Number(await scrub.getAttribute("max"));
+  check(end > 30, `replay covers the night (${end} s)`);
+  await scrub.fill(String(Math.round(end / 2)));
+  const at = await page.locator(".replay-canvas").getAttribute("aria-label");
+  check(/^Replay at \d+:\d\d of /.test(at ?? ""), "replay describes the moment shown");
+  await page.getByRole("button", { name: "Play replay" }).click();
+  await page.waitForTimeout(600);
+  const later = Number(await scrub.inputValue());
+  check(later > Math.round(end / 2), `replay plays (${Math.round(end / 2)} → ${later} s)`);
+  log("replay:", (await page.locator(".replay-jump").count()) + " key moments");
   const save = await page.evaluate(() => JSON.parse(localStorage.getItem("reverse-heist/save/v1")));
   check(save.profile.matches === 1, "match recorded in the profile");
   check(save.campaign["first-night"]?.attempts === 1, "campaign attempt recorded");

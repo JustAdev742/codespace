@@ -13,6 +13,8 @@ export interface Settings {
   master: number;
   sfx: number;
   ambience: number;
+  /** the adaptive score */
+  music: number;
   muted: boolean;
   crt: boolean;
   reducedMotion: boolean;
@@ -59,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   master: 0.8,
   sfx: 0.8,
   ambience: 0.5,
+  music: 0.5,
   muted: false,
   crt: true,
   reducedMotion: false,
@@ -112,6 +115,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     master: num(s.master, DEFAULT_SETTINGS.master, 0, 1),
     sfx: num(s.sfx, DEFAULT_SETTINGS.sfx, 0, 1),
     ambience: num(s.ambience, DEFAULT_SETTINGS.ambience, 0, 1),
+    music: num(s.music, DEFAULT_SETTINGS.music, 0, 1),
     muted: bool(s.muted, false),
     crt: bool(s.crt, true),
     reducedMotion: bool(s.reducedMotion, false),

@@ -1,5 +1,6 @@
 // Objective evaluation, end-of-match rating, XP and the debrief report.
 
+import type { Replay } from "./replay";
 import { DIFFICULTY_TABLE, type ObjectiveCheck } from "./config";
 import { describeProfile } from "./crew/memory";
 import type { Sim } from "./sim";
@@ -172,6 +173,8 @@ export interface MatchResult {
   plan: { entry: string; exit: string; reasons: string[] };
   timeline: { t: number; text: string; sev: string }[];
   topFeeds: { id: string; seconds: number }[];
+  /** the whole night, for the debrief's replay */
+  replay?: Replay;
 }
 
 function systemLabel(key: string, sim: Sim): string {
@@ -287,6 +290,7 @@ export function computeResult(sim: Sim): MatchResult {
     learned: describeProfile(mem, camName),
     plan: { entry: summary.entry, exit: summary.exit, reasons: summary.reasons },
     timeline,
+    replay: sim.replay.build(sim),
     topFeeds,
   };
 }

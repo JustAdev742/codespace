@@ -1,6 +1,7 @@
 // The authoritative simulation. One instance per match: the browser runs it
 // for single-player, the server runs it for multiplayer rooms.
 
+import { ReplayRecorder } from "./replay";
 import { ALARM_ZONES, GRID_W, POWER_ZONES } from "./map/defs";
 import { getMap, idx, isOutdoor, placeName, roomAt, T_OUTDOOR, type GameMap, type MapRoom } from "./map/build";
 import { Navigator, type NavCosts, type PathStep } from "./nav";
@@ -121,6 +122,8 @@ export class Sim {
   memory: OperatorProfile;
   /** operator actions log for crew attribution: time + where */
   opActions: { t: number; kind: string; at: Pos | null; ref: string }[] = [];
+  /** truth, once a second, for the debrief */
+  replay = new ReplayRecorder();
 
   constructor(cfg: MatchConfig) {
     this.cfg = cfg;
@@ -324,6 +327,7 @@ export class Sim {
   emit(sev: Severity, cat: SimEvent["cat"], text: string, extra: Partial<SimEvent> = {}): SimEvent {
     const ev: SimEvent = { id: ++this.eventSeq, t: this.t, sev, cat, text, ...extra };
     this.events.push(ev);
+    this.replay.event(ev);
     if (this.events.length > 400) this.events.splice(0, this.events.length - 400);
     return ev;
   }
@@ -341,6 +345,7 @@ export class Sim {
   /** Record an operator action the crew might notice (adaptive AI input). */
   noteOpAction(kind: string, at: Pos | null, ref: string) {
     this.opActions.push({ t: this.t, kind, at, ref });
+    this.replay.op(this.t, kind, at);
     if (this.opActions.length > 120) this.opActions.shift();
     if (this.stats.firstResponseAt === null && this.stats.firstDetectionAt !== null) this.stats.firstResponseAt = this.t;
     // response time: from each identification to the operator's next action
@@ -693,6 +698,7 @@ export class Sim {
     this.updateCriminalStatus();
     updateDetection(this, dt);
     this.checkOutcome();
+    this.replay.sample(this);
   }
 
   private updateSystems(dt: number) {

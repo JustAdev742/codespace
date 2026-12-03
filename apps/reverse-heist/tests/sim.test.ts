@@ -11,6 +11,8 @@ import { crewView, operatorView } from "../src/sim/views";
 import { describeProfile, emptyProfile, sanitizeProfile } from "../src/sim/crew/memory";
 import { availableActions, startAction } from "../src/sim/actions";
 import type { FloorId } from "../src/sim/types";
+import { frameAt, replayPos } from "../src/sim/replay";
+import { crewTension, opTension } from "../src/client/lib/tension";
 
 const map = getMap();
 const openCosts = { door: () => 1, portal: () => 0, vent: () => Infinity };
@@ -314,5 +316,80 @@ describe("modes and scoring", () => {
     expect(o.find((x) => x.id === "verifiedCall")!.state).toBe("pending");
     applyOp(sim, { type: "police" });
     expect(evaluateObjectives(sim, false).find((x) => x.id === "verifiedCall")!.state).toBe("failed");
+  });
+});
+
+describe("night replay", () => {
+  const play = () => {
+    const sim = new Sim(campaignConfig("power-failure", { difficulty: "operator", unlocks: [], memory: null, seed: 31 }));
+    const bot = new OperatorBot(sim, 0.6, 5);
+    run(sim, 900, bot);
+    return { sim, r: computeResult(sim) };
+  };
+
+  it("records one frame a second of everyone, the doors and the night's marks", () => {
+    const { sim, r } = play();
+    const rp = r.replay!;
+    expect(rp).toBeDefined();
+    expect(rp.frames.length).toBeGreaterThan(sim.t / rp.step - 3);
+    expect(rp.frames.length).toBeLessThan(sim.t / rp.step + 3);
+    for (const fr of rp.frames) {
+      expect(fr.d.length).toBe(map.doors.length);
+      expect(fr.a.length % 4).toBe(0);
+      expect(fr.a.length / 4).toBeLessThanOrEqual(rp.actors.length);
+    }
+    // every crew member that went in is on the record
+    for (const c of sim.criminals()) if (c.status !== "staging") expect(rp.actors.some((a) => a.id === c.id && a.kind === "crew")).toBe(true);
+    // frames are in time order and the last one is the end of the night
+    for (let i = 1; i < rp.frames.length; i++) expect(rp.frames[i].t).toBeGreaterThan(rp.frames[i - 1].t);
+    expect(rp.frames[rp.frames.length - 1].t).toBeCloseTo(sim.t, 0);
+    // the bot acted and alerts fired, and both show up as marks
+    expect(rp.marks.some((m) => m.kind === "op")).toBe(true);
+    expect(rp.marks.some((m) => m.kind !== "op")).toBe(true);
+    // small enough to send to every player at the end of an online match
+    expect(JSON.stringify(rp).length).toBeLessThan(120_000);
+  });
+
+  it("puts people where the simulation had them, between frames too", () => {
+    const sim = new Sim(campaignConfig("first-night", { difficulty: "operator", unlocks: [], memory: null, seed: 8 }));
+    run(sim, 120);
+    const rp = computeResult(sim).replay!;
+    const last = rp.frames[rp.frames.length - 1];
+    rp.actors.forEach((a, i) => {
+      const actor = sim.actors.find((x) => x.id === a.id)!;
+      const p = replayPos(rp, i, last.t);
+      if (!p) return;
+      expect(p.f).toBe(actor.f);
+      expect(Math.abs(p.x - actor.x)).toBeLessThan(0.06);
+      expect(Math.abs(p.y - actor.y)).toBeLessThan(0.06);
+    });
+    // halfway between two frames lands between the two positions
+    const k = Math.floor(rp.frames.length / 2);
+    const mid = (rp.frames[k].t + rp.frames[k + 1].t) / 2;
+    expect(frameAt(rp, mid)).toBe(k);
+  });
+
+  it("is the same for the same seed", () => {
+    expect(JSON.stringify(play().r.replay)).toBe(JSON.stringify(play().r.replay));
+  });
+});
+
+describe("tension", () => {
+  it("rises from a quiet building to a crew on camera with the loot", () => {
+    const sim = new Sim(campaignConfig("first-night", { difficulty: "operator", unlocks: [], memory: null, seed: 4 }));
+    run(sim, 2);
+    const quiet = opTension(operatorView(sim));
+    expect(quiet).toBeLessThan(0.3);
+    const v = operatorView(sim);
+    const hot = opTension({ ...v, alarms: v.alarms.map((a, i) => (i === 0 ? { ...a, active: true } : a)) });
+    expect(hot).toBeGreaterThan(0.55);
+    const loot = opTension({
+      ...v,
+      actors: [{ id: "x", kind: "person", look: "crew", f: 0, x: 1, y: 1, facing: 0, moving: true, running: true, flashlight: false, tagged: true, label: "", feeds: [], busy: null, loot: 1, detect: 1 }],
+    });
+    expect(loot).toBeGreaterThan(hot);
+    const crew = crewTension(crewView(sim, sim.criminals()[0].id));
+    expect(crew).toBeGreaterThan(0);
+    expect(crew).toBeLessThan(0.6);
   });
 });

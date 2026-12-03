@@ -93,6 +93,10 @@ export default async function ({ page: newPage, base, check, log, shots, outline
   await outline(host, "results (operator)");
   await outline(guest, "results (crew)");
   check((hh === "BUILDING SECURE") === (gh === "JOB BLOWN"), "both sides agree on the outcome");
+  for (const [who, pg] of [["host", host], ["guest", guest]]) {
+    const max = Number(await pg.getByRole("slider", { name: "Replay time" }).getAttribute("max"));
+    check(max > 10, `${who} has the night replay from the server (${max} s)`);
+  }
 
   // rematch: the host reopens the lobby for both
   await host.getByRole("button", { name: "Back to the lobby" }).click();

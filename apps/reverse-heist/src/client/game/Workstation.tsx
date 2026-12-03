@@ -10,6 +10,7 @@ import type { OpView } from "../../sim/views";
 import type { MatchResult } from "../../sim/scoring";
 import type { OperatorProfile } from "../../sim/crew/memory";
 import { audio } from "../lib/audio";
+import { opTension } from "../lib/tension";
 import type { Settings } from "../lib/store";
 import type { Pick } from "../render/schematic";
 import { Dialog, Key, Led, Seg, fmtTime, useMedia } from "../ui/common";
@@ -42,6 +43,10 @@ interface Toast {
   id: number;
   text: string;
   kind: "alert" | "notice" | "deny";
+  /** how many times the same message arrived while it was showing */
+  n: number;
+  /** the event behind an alert, to jump to its camera */
+  ev?: SimEvent;
 }
 
 const DEFAULT_FEEDS = ["C01", "C02", "C03", "C09", "C17", "C20", "C21", "C13", "C25"];
@@ -96,10 +101,29 @@ export function Workstation(p: WorkstationProps) {
   const ended = useRef(false);
   const movedSlot = useRef(false);
 
-  const toast = useCallback((text: string, kind: Toast["kind"]) => {
-    const id = toastSeq++;
-    setToasts((t) => [...t.slice(-2), { id, text, kind }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "deny" ? 3200 : 5000);
+  // repeats of a message showing already bump its count instead of stacking
+  const toastsRef = useRef<Toast[]>([]);
+  const toastTimers = useRef(new Map<number, number>());
+  const toast = useCallback((text: string, kind: Toast["kind"], ev?: SimEvent) => {
+    const list = toastsRef.current;
+    const same = list.find((t) => t.text === text && t.kind === kind);
+    const id = same ? same.id : toastSeq++;
+    const old = toastTimers.current.get(id);
+    if (old) window.clearTimeout(old);
+    toastTimers.current.set(
+      id,
+      window.setTimeout(() => {
+        toastTimers.current.delete(id);
+        toastsRef.current = toastsRef.current.filter((x) => x.id !== id);
+        setToasts(toastsRef.current);
+      }, kind === "deny" ? 3200 : 5000),
+    );
+    toastsRef.current = same ? [...list.filter((t) => t.id !== id), { ...same, n: same.n + 1, ev: ev ?? same.ev }] : [...list.slice(-2), { id, text, kind, n: 1, ev }];
+    setToasts(toastsRef.current);
+  }, []);
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => timers.forEach((t) => window.clearTimeout(t));
   }, []);
 
   const act = useCallback(
@@ -148,7 +172,7 @@ export function Workstation(p: WorkstationProps) {
       for (const e of fresh) {
         const w = e.sev === "critical" ? 3 : e.sev === "alert" ? 2 : e.sev === "warn" || e.sev === "notice" ? 1 : 0;
         worst = Math.max(worst, w);
-        if (e.sev === "critical" || e.sev === "alert") toast(e.text, "alert");
+        if (e.sev === "critical" || e.sev === "alert") toast(e.text, "alert", e);
         if (e.cat === "comms" || e.cat === "police") audio.play("radio");
         if (e.cat === "camera" && e.sev !== "info") audio.play("static");
       }
@@ -160,10 +184,14 @@ export function Workstation(p: WorkstationProps) {
     lastEvent.current = source.log().at(-1)?.id ?? 0;
     return source.subscribe(handle);
   }, [source, toast]);
+  const latestToast = toasts.at(-1) ?? null;
   const sirens = !!view?.alarms.some((a) => a.active) || !!view?.fire.active;
   const police = !!view && view.police.called && (view.police.arrived || view.police.arrivesIn < 45);
   useEffect(() => audio.siren(sirens), [sirens]);
   useEffect(() => audio.police(police), [police]);
+  // the score follows the night, in steps so it is not re-targeted every tick
+  const tension = view && !ending ? (paused ? 0 : Math.round(opTension(view) * 20) / 20) : null;
+  useEffect(() => audio.music(tension), [tension]);
   useEffect(() => {
     if (mtab === "log") setUnread(0);
   }, [mtab]);
@@ -176,6 +204,7 @@ export function Workstation(p: WorkstationProps) {
         ended.current = true;
         setEnding(r);
         audio.siren(false);
+        audio.music(null);
         audio.play(r.won ? "win" : "lose");
         window.setTimeout(() => p.onEnd(r, source.memory()), 2600);
       }
@@ -485,7 +514,12 @@ export function Workstation(p: WorkstationProps) {
             <span className="label t-red">{v.nvr.up ? `UPS ${Math.ceil(v.nvr.upsLeft ?? 0)}s` : "Recorder down"}</span>
           </div>
         )}
-        <span className="tb-spacer" />
+        {/* the latest alert lives in the top bar on desktop, clear of the monitors */}
+        <div className="tb-alerts" aria-live="polite">
+          {!mobile && latestToast && (
+            <ToastLine t={latestToast} more={toasts.length - 1} onShow={latestToast.ev ? () => focusEvent(latestToast.ev!) : undefined} />
+          )}
+        </div>
         {paused && <span className="pause-flag">PAUSED</span>}
         {source.local && (
           <div className="hide-sm">
@@ -531,14 +565,11 @@ export function Workstation(p: WorkstationProps) {
       </header>
 
       <div className="ws-body" ref={body}>
-        <div className="toasts" aria-live="polite">
-          {toasts.map((t) => (
-            <div key={t.id} className={`toast ${t.kind}`}>
-              <Led color={t.kind === "alert" ? "red" : t.kind === "deny" ? "amber" : "green"} />
-              {t.text}
-            </div>
-          ))}
-        </div>
+        {mobile && (
+          <div className="toasts ws-toast" aria-live="polite">
+            {latestToast && <ToastLine t={latestToast} more={toasts.length - 1} onShow={latestToast.ev ? () => focusEvent(latestToast.ev!) : undefined} />}
+          </div>
+        )}
         <FeedWall
           view={v}
           loop={loop}
@@ -705,6 +736,26 @@ export function Workstation(p: WorkstationProps) {
       )}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
     </main>
+  );
+}
+
+function ToastLine({ t, more, onShow }: { t: Toast; more: number; onShow?: () => void }) {
+  const body = (
+    <>
+      <Led color={t.kind === "alert" ? "red" : t.kind === "deny" ? "amber" : "green"} blink={t.kind === "alert"} />
+      <span className="tb-alert-text">{t.text}</span>
+      {t.n > 1 && <span className="tb-alert-n">×{t.n}</span>}
+      {more > 0 && <span className="tb-alert-more">+{more}</span>}
+    </>
+  );
+  return onShow ? (
+    <button key={t.id} type="button" className={`tb-alert ${t.kind}`} onClick={onShow} title="Show on camera">
+      {body}
+    </button>
+  ) : (
+    <div key={t.id} className={`tb-alert ${t.kind}`}>
+      {body}
+    </div>
   );
 }
 

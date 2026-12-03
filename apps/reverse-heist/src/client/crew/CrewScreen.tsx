@@ -12,6 +12,7 @@ import { FLOOR_NAMES, type FloorId, type MoveMode } from "../../sim/types";
 import { ROLE_INFO } from "../../sim/missions";
 import { Dialog, Key, Led, Meter, Seg, fmtTime, useMedia } from "../ui/common";
 import { audio } from "../lib/audio";
+import { crewTension } from "../lib/tension";
 import type { Settings } from "../lib/store";
 
 const PHASE: Record<string, string> = {
@@ -376,6 +377,8 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
   }, [v, source, me?.name, mobile, sheet]);
 
   useEffect(() => () => audio.stopAll(), []);
+  const tension = v && !ending ? Math.round(crewTension(v) * 20) / 20 : null;
+  useEffect(() => audio.music(tension), [tension]);
 
   useEffect(() => {
     const el = logRef.current;
@@ -389,6 +392,7 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
         setEnding(r);
         audio.siren(false);
         audio.police(false);
+        audio.music(null);
         audio.play(r.outcome.winner === "crew" ? "win" : "lose");
         window.setTimeout(() => onEnd(r), 2600);
       }
