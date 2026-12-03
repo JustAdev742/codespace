@@ -183,7 +183,7 @@ free hosting tiers put idle servers to sleep.
 
 | What | Where | How it updates |
 |---|---|---|
-| Game and match server | https://reverse-heist.onrender.com (Render web service `reverse-heist`, free plan, Singapore) | Render auto-deploys every push to `claude/fervent-curie-jbsvnx` |
+| Game and match server | https://reverse-heist.onrender.com (Render web service `reverse-heist`, free plan, Singapore) | From `claude/fervent-curie-jbsvnx`, but pushes have not triggered deploys (most likely Render's GitHub app is not installed on this repository): deploy with **Manual Deploy → Deploy latest commit** in the Render dashboard, or install the app for automatic deploys |
 | Game on GitHub Pages | https://joviangame.me/codespace/ (the account's Pages domain; `justadev742.github.io/codespace/` redirects there). Multiplayer goes through the Render server | `.github/workflows/reverse-heist-pages.yml` builds it on every push that touches the game and force-pushes the result to the `gh-pages` branch |
 
 The Render service runs from the repository root, so its commands change directory first:
@@ -201,6 +201,10 @@ branch on its first run; GitHub then republishes on every push to it. If Pages i
 other branch it shows that branch's README instead of the game. To point the Pages build at
 another server, set the repository variable `HEIST_SERVER_URL` and add the Pages origin to that
 server's `ALLOWED_ORIGINS`.
+
+Because the Pages build updates on every push and the server does not, deploy the server after a
+change to the protocol (`src/net`), or the Pages game and the server will speak different versions
+and online play from Pages will fail.
 
 Render's free plan sleeps after about 15 minutes without traffic and takes up to a minute to wake;
 a restart or sleep ends matches in progress. A paid instance stays up.
