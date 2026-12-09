@@ -72,10 +72,20 @@
   padding: 20px 22px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  background:
-    linear-gradient(90deg, rgba(255, 181, 71, 0.06), transparent 55%),
-    linear-gradient(var(--panel-2), var(--panel));
+  background: linear-gradient(var(--panel-2), var(--panel));
   box-shadow: inset 4px 0 0 #6b5427;
+  position: relative;
+  isolation: isolate;
+}
+/* the amber wash from the spine sits in its own layer, under the text, so the panel keeps a plain dark ground */
+.record-file::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(255, 181, 71, 0.06), rgba(255, 181, 71, 0) 55%);
+  pointer-events: none;
 }
 .record-file .title {
   margin: 2px 0 6px;

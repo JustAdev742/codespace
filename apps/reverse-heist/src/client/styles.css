@@ -153,6 +153,13 @@ a {
   background: linear-gradient(#4c3b1c, #3a2d15);
   color: #ffe1ad;
 }
+/* secondary text on a coloured key keeps the key's own hue, light enough to read */
+.key.primary .dim {
+  color: #d8c49a;
+}
+.key.danger .dim {
+  color: #e2b6b0;
+}
 .key.primary:hover:not(:disabled) {
   background: linear-gradient(#5a4520, #433318);
 }

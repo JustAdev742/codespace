@@ -282,7 +282,7 @@ const illumCache: Float32Array[] = [];
  * corners where two walls close in. Baked once per floor from the fixture
  * layout; the group's level (on, off, brownout) multiplies it every frame.
  */
-function illumOn(map: GameMap, f: FloorId): Float32Array {
+export function illumOn(map: GameMap, f: FloorId): Float32Array {
   if (illumCache[f]) return illumCache[f];
   const fl = map.floors[f];
   const byLight = new Map<number, Fixture[]>();
@@ -356,7 +356,7 @@ const COOL_ROOMS = new Set(["server", "vault", "vault_entry", "security"]);
 const tintCache: RGB[][] = [];
 
 /** The colour of each lighting group's lamps: warm in the public rooms, cold white in the secure ones, sodium on the street. */
-function lightTints(map: GameMap): RGB[] {
+export function lightTints(map: GameMap): RGB[] {
   const key = 0;
   if (tintCache[key]) return tintCache[key];
   const out: RGB[] = map.lights.map((L) => {

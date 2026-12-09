@@ -1,8 +1,8 @@
 # Progress
 
-**Current milestone: 12, doors and following.** Milestones 1 to 11 are complete. Validation
+**Current milestone: 13, presentation and depth.** Milestones 1 to 12 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
-testing) was run after milestone 9 and again after milestones 10, 11 and 12; every defect it found
+testing) was run after milestone 9 and again after each milestone since; every defect it found
 has been fixed and the results below are from the latest run. What has not been checked, and why, is
 listed under [Not verified](#not-verified).
 
@@ -21,7 +21,8 @@ listed under [Not verified](#not-verified).
 | 9 | Final validation | Done |
 | 10 | Improvements: CCTV renderer, night replay, adaptive score, alert handling | Done |
 | 11 | CCTV models: jointed 3D people and robots, 3D furniture, machines and vehicles | Done |
-| 12 | 3D doors on the feeds, follow a tagged intruder, camera framing | Done (results below) |
+| 12 | 3D doors on the feeds, follow a tagged intruder, camera framing | Done |
+| 13 | Presentation and depth: CCTV lighting, rebuilt characters, live title screen and shift start, crew map overhaul, commendations and service record | Done (results below) |
 
 ## Completed features
 
@@ -71,6 +72,26 @@ ATMs and kiosks with lit screens; sofas, benches, plants, pillars (hazard-banded
 cars and vans with glass, wheels, lights and plates. Everything faces into its room, casts a soft
 contact shadow, reads in infrared, and machines that run show warm in thermal.
 
+**CCTV lighting.** Light on the feeds comes from the ceiling fixtures themselves. Each floor has a
+light field worked out from where its lamps are: brightest under a fixture, falling off between
+them, duller in corners. Floors, walls, ceilings, furniture and people are all shaded by it, on
+top of each lighting group's level (on, off, brownout), so switching a room's lights off still
+does exactly what it did. Lamps have a colour by room (warm in the public rooms, cold white in
+the vault, server room and security office, sodium on the street) and the dark is blue. Floors
+darken where they meet a wall, finished walls carry a dado and the ceiling's shadow, and
+furniture and people throw a shadow away from the nearest lamp.
+
+**Characters.** People are built from rounded, tapering sections (hips, a narrower waist, chest,
+sloped shoulders) with six-sided limbs, tapered shoes, soft rucksacks and duffels, instead of
+boxes. The crew's dark kit is lifted off pure black so a jacket separates from the shadow behind
+it, and facets are sealed so no seams show between them.
+
+**Title screen and shift start.** The monitor on the title screen shows a real night: the crew AI
+working the building against the scripted operator, with a director cutting to whichever camera
+has the best view of the action and the newest event-log line underneath. Every visit is a
+different job. A shift opens with a title card while the desk powers up: the main monitor snaps
+on from a line, then the wall comes on one screen after another, with relay clicks.
+
 **Doors on the feeds.** Every door is a 3D model in a real frame, with a lintel flush with the wall
 on both sides, and is drawn as the operator's systems report it: a swinging door stands open
 against the wall at 90°, sliding glass parts only while someone is in the doorway, a shutter rolls
@@ -114,11 +135,26 @@ dropped crew member, the bot covers a dropped operator, both hand back on return
 identity across tabs, results on both sides, rematch lobby, room cap, 16 KB message cap, a
 per-socket token bucket (40 messages/s), input validation, origin allow-list, health endpoint.
 
-**Crew client.** Tactical map of what the crew knows (fog, believed camera cones, door beliefs),
-tap or click to move, sneak / walk / run, every action the AI crew has (by role and position),
-noisemaker throws, hiding, leaving with the take, pings, team panel, kit, objective, radio with
-quick phrases. Phone layout with a bottom sheet. Playable offline as **crew practice** against the
-automated operator.
+**Crew client.** Tactical map of what the crew knows, drawn as an architect's plan at night: walls
+with depth, floors tinted by how secure the room is, furniture as soft outlines, icons for stairs,
+the lift, vents, exits and fire pulls, door glyphs by what the crew believes about each door,
+camera cones clipped by walls, soft-edged fog over what nobody on the crew can see, noise rings,
+an animated route, role tokens with status and progress, and labels laid out so nothing prints
+over anything else. The HUD has a phase tracker (staging, prep, on target, extracting, abort), a
+segmented heat meter and a stealth panel (in the light, on camera, noise). Tap or click to move,
+sneak / walk / run, every action the AI crew has (by role and position), noisemaker throws,
+hiding, leaving with the take, pings, team panel, kit, objective, radio with quick phrases. Phone
+layout with a bottom sheet. Playable offline as **crew practice** against the automated operator.
+
+**Service record and commendations.** 29 commendations across the desk, a whole career, crew jobs
+and online play (three stay classified until earned), each decided only from a night's debrief
+and the saved record, so every one can really be earned. The save keeps career totals: nights by
+mode, time at the desk, intruders tagged and detained, bags lost and recovered, police calls,
+streaks, ratings, crew jobs. The service record screen shows rank and XP, the ribbon rack, the
+totals and every commendation with its date or its requirement. The debrief animates the XP bar
+from before to after, calls out a promotion and presents what the night earned. Saves from before
+this version load unchanged, get their totals rebuilt from what they hold and are awarded what
+they already qualify for.
 
 **Polish.** Procedural WebAudio sound (UI, relays, static, alerts, radio, shutters, results, room
 ambience) and an adaptive score that builds with the night's tension: quiet bells and a pad while
@@ -162,7 +198,7 @@ Nothing from the brief is left unimplemented. Things deliberately out of scope:
   on one computer.
 - On the crew map, area labels wider than their room (e.g. the basement emergency exit) can run
   over neighbouring labels; crew names sit on a backing plate so they stay readable.
-- The client bundle is 639 KB of JavaScript (207 KB gzipped), one chunk.
+- The client bundle is 693 KB of JavaScript (225 KB gzipped), one chunk.
 - People can walk through a desk chair: chairs stand in the open tile in front of a desk, which the
   simulation treats as floor.
 
@@ -188,6 +224,10 @@ No open functional bugs are known. Defects found during validation and fixed:
 | Screenshots | A door between a lit hall and a dark room rendered black from the lit side | Door faces take the light of the side the camera sees; edges take the brighter |
 | Screenshots | C01, the main entrance camera, opened on a blank corner; the C19 tunnel floor flared white | C01 moved to the north wall facing the doors (a plant moved out of its way); light halos behind the camera are capped and skipped off screen |
 | Screenshots | A tag label printed over the camera title when the person was at the top of the frame, and two tagged people standing together printed their labels over each other | Labels go below the box when the title is in the way and stack when they would overlap |
+| e2e script on a phone | The crew map threw "radius is negative" for a frame when its canvas collapsed on the way to the debrief | The map draws nothing into a canvas with no room, and door glyph sizes are clamped |
+| Screenshots | A ceiling light panel right over a camera smeared a white band across the top of the picture; a far row of panels merged into one in the car park | Panels over the lens are skipped and halos fade with distance |
+| Screenshots | The title screen's director chose cameras where the intruder was only just in view | Shots are scored by how well the person is framed (off-axis angle and distance), not only by who is visible |
+| Accessibility scan | The service record's header failed contrast: two stacked gradients left no plain background to measure against; a duration on an amber action key was 3.9:1 | The amber wash moved to its own layer under the text over a plain panel; secondary text on coloured keys takes a lighter tint of the key's hue |
 | Accessibility scan | 123 contrast failures (muted text 4.1–4.5:1, faded tabs 2.2:1), skipped heading levels, missing `h1`/`main`, unfocusable radio log | Muted text raised to 4.6–6.2:1 on the panels it sits on, unavailable tabs struck through instead of faded, headings re-levelled, outline checked in e2e |
 
 ## Test results
@@ -200,13 +240,15 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 |---|---|---|
 | Typecheck | `npm run typecheck` | clean (strict) |
 | Simulation, AI, replay, tension | `npm test` (`tests/sim.test.ts`) | 32 / 32 pass |
+| Commendations, career totals, save migration | `npm test` (`tests/commendations.test.ts`) | 13 / 13 pass |
+| Light field, title screen director | `npm test` (`tests/presentation.test.ts`) | 9 / 9 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
 | CCTV models and doors | `npm test` (`tests/models.test.ts`) | 14 / 14 pass |
 | Follow | `npm test` (`tests/follow.test.ts`) | 4 / 4 pass |
 | Browser e2e | `npm run e2e` | 6 / 6 pass, no console errors |
 | Multiplayer under 300 ms RTT | `SIM_LATENCY_MS=150 npm run e2e -- --no-build multiplayer` | pass |
 | Headless players | `npm run mp:bots -- --rooms 3 --drop` | every room plays to a result, dropped players reconnect |
-| Accessibility scan | accesslint (WCAG 2.2 A/AA) on menu, briefing, workstation, lobby, crew screen, results at 1440×900 and 390×844; then the debrief with the replay (desktop and phone), settings, and the phone workstation with an alert showing; then the workstation with Follow running (desktop and phone) | 0 violations on all 18 |
+| Accessibility scan | accesslint (WCAG 2.2 A/AA) on menu, briefing, workstation, lobby, crew screen, results at 1440×900 and 390×844; then the debrief with the replay (desktop and phone), settings, and the phone workstation with an alert showing; then the workstation with Follow running (desktop and phone); then the title screen, the service record (mostly earned on desktop, empty on a phone), the debrief with awards (desktop and phone) and the crew screen (desktop and phone) | 0 violations on all 25 |
 
 **e2e coverage.** 01 menus, manual, settings persistence, campaign locks, Endless start and
 abandon. 02 a desktop operator night: wall, focus, lockdown, tagging on the feed, police, results,
@@ -235,18 +277,18 @@ An absent operator always loses, so nothing wins the night for you; the crew rea
 operator does.
 
 **Performance** (production build, headless Chromium with software rendering, so a real GPU does
-better; with the 3D models and doors, the score playing and the crew inside; re-run after
-milestone 12 against the previous build on the same machine):
+better; with the lighting, 3D models and doors, the score playing and the crew inside; re-run
+after milestone 13):
 
 | Measure | Result |
 |---|---|
-| Workstation, desktop 1600×950, 6 feeds | 58.9–60.2 fps, p95 frame 16.8 ms |
-| Same, with the busiest scenes on the main monitor (car park, server room, teller line, main entrance, vault entrance) | 59–60.4 fps, p95 16.8 ms; the car park dipped to 51–55 fps in some runs, of the previous build as well as this one |
-| Workstation, phone 390×844 @3x | 60.3 fps, p95 frame 16.7 ms, every scene |
-| Crew screen, desktop | 60 fps |
-| One CCTV render, main monitor 960×540 / thumbnail 240×135 | 0.8–2.5 ms / 0.6–1.5 ms, the same as the previous build within noise |
-| Simulation step, in the browser | 0.04–0.08 ms |
-| JS heap after a forced GC, desktop / phone | 20 MB / 19 MB |
+| Workstation, desktop 1600×950, 6 feeds | 59.9 fps, p95 frame 16.7 ms |
+| Same, with the busiest scenes on the main monitor (car park, server room, teller line, main entrance, vault entrance) | 60.3–60.4 fps, p95 16.7 ms (the car park dipped to 51–55 fps in some runs of earlier builds; not in this run) |
+| Workstation, phone 390×844 @3x | 60.1–60.3 fps, p95 frame 16.8 ms, every scene |
+| Crew screen with the new map, desktop | 60.2 fps, p95 16.7 ms |
+| One CCTV render, main monitor 960×540 / thumbnail 240×135 | 1.8–3.9 ms / 1.0–2.6 ms on the development server: the lighting and rounder figures cost roughly 1 ms a render over the previous build (0.8–2.5 / 0.6–1.5 ms) |
+| Simulation step, in the browser | 0.04 ms |
+| JS heap after a forced GC, desktop / phone | 24 MB / 23 MB |
 | Server, one 4-player room | 0.4 ms CPU per 100 ms tick (≈250 rooms per core) |
 | Network per player | ≈1 KB/s on the wire (8–14 KB/s JSON before compression) |
 

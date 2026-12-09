@@ -27,11 +27,14 @@ interface Pos {
   facing: number;
 }
 
-class Demo {
+/** The night behind the title screen and the director choosing its camera. Exported for tests. */
+export class AttractDemo {
   sim!: Sim;
   bot!: OperatorBot;
   view!: OpView;
   cam = "C03";
+  /** how many times the picture has changed camera */
+  cuts = 0;
   cutAt = -99;
   emptySince = 0;
   tourI = 0;
@@ -43,12 +46,16 @@ class Demo {
   private tickAt = 0;
   private acc = 0;
 
-  constructor(private n: number) {
+  /** `fixedSeed` pins the night for tests; the title screen leaves it out and gets a different job every visit */
+  constructor(
+    private n: number,
+    private fixedSeed?: number,
+  ) {
     this.start();
   }
 
   private start() {
-    const seed = (Date.now() % 100000) + this.n * 7919;
+    const seed = (this.fixedSeed ?? Date.now() % 100000) + this.n * 7919;
     const night = NIGHTS[(seed + this.n) % NIGHTS.length];
     this.sim = new Sim(campaignConfig(night, { difficulty: "operator", unlocks: [], memory: null, seed }));
     this.bot = new OperatorBot(this.sim, 0.42, seed + 1);
@@ -177,6 +184,7 @@ class Demo {
 
   private cut(id: string) {
     this.cam = id;
+    this.cuts++;
     this.cutAt = this.sim.t;
     this.emptySince = this.sim.t;
     this.switchedAt = performance.now();
@@ -227,7 +235,7 @@ export function AttractMonitor({ crt, reducedMotion }: { crt: boolean; reducedMo
   const ref = useRef<HTMLCanvasElement>(null);
   const [line, setLine] = useState("");
   useEffect(() => {
-    const demo = new Demo(0);
+    const demo = new AttractDemo(0);
     let raf = 0;
     let last = performance.now();
     let drawn = 0;

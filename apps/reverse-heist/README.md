@@ -50,6 +50,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to put it on the internet.
 | **Endless Night** | One night after another, each crew bigger and better informed, with what earlier crews learned about you. Ends when a crew gets away. |
 | **Multiplayer** | Host a room, share the five-letter code or invite link, take the operator's desk or a crew role. Empty seats are played by the AI. Works across desktop and phone. |
 | **Crew practice** | The crew side offline, in your browser, against the automated security desk. |
+| **Service record** | Your rank, career totals and 29 commendations to earn at the desk, as the crew and online. |
 
 ## Controls
 
@@ -70,7 +71,7 @@ the crew, `1`/`2`/`3` sneak, walk, run, `E` for the first action in reach, `Ente
 | `npm run dev` | Client with hot reload on :5173 plus the match server on :8787 |
 | `npm run build` | Production client (`dist/client`) and bundled server (`dist/server/main.js`) |
 | `npm start` | Serve the build: game and multiplayer on one port |
-| `npm test` | Unit and integration tests (simulation, AI, server, protocol, CCTV models and doors, follow) |
+| `npm test` | Unit and integration tests (simulation, AI, server, protocol, CCTV models, doors and lighting, follow, commendations and saves, the title screen's director) |
 | `npm run e2e` | Builds, starts the server, plays the game in a real browser (needs Playwright, see below) |
 | `npm run typecheck` | TypeScript, strict |
 | `npm run mp:bots -- --rooms 5 --drop` | Headless players fill rooms on a running server and play whole matches; reports bandwidth, latency, reconnection |

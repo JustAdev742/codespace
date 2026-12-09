@@ -129,6 +129,14 @@ history and the crew's memory of you in `localStorage`, versioned and validated 
 corrupted save cannot break the game. There is no account system and no database; the server keeps
 a JSON-lines log of finished online matches.
 
+**Commendations and career** (`client/lib/commendations.ts`, `client/lib/store.ts`). A commendation
+is a pure rule over the night just finished (its `MatchResult`, the side and mode it was played
+in) and the saved record; `newlyEarned` returns the ones a night adds. `recordResult` folds each
+finished night into the save's career totals once (recording the same result twice does nothing)
+and stores what it earned with the time. A save written before these existed has its totals
+rebuilt from the campaign records and history it holds and is awarded what that record already
+earns.
+
 ## The client (`src/client`)
 
 React 19 for panels and screens; everything that moves is drawn on canvas outside React.
@@ -140,6 +148,17 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   additive pools of light under lit fixtures, soft contact shadows under props, per-room wall
   colours, glowing screens and exit signs. Night vision, thermal, interference, compression and
   scanlines are post effects.
+  - **Light.** A lighting group has one level in the simulation (on, off, brownout); the renderer
+    adds where that light actually lands. `illumOn` bakes a field per floor from the ceiling
+    fixtures of each group (inverse-square-like falloff summed over the group's fixtures,
+    normalised to the group's brightest tile, with corners dulled), about 0.5 to 1.15. It scales
+    the shade of floor runs (split wherever it changes by 3 %), walls, ceilings, whole props and
+    doors at scene build, and people every frame (interpolated between tile centres so nobody
+    pops as they walk). `lightTints` gives each group a lamp colour by its rooms, and the ambient
+    term is blue, so lit rooms read warm or cold and unlit ones read as night. Wall bases are
+    merged into runs and darken the floor beside them; prop shadows and people's shadows lean
+    away from the nearest fixture of their own group. None of it feeds back into detection, which
+    still uses the group's level alone.
   - **Models** (`render/mesh.ts`, `render/props.ts`). Each prop is built once per scene as flat
     faces in its own frame (across its front, into its depth, up), mapped onto its map footprint
     and turned to face its room: a long side for oblong props, the back to a wall for square ones.
@@ -154,9 +173,11 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
     thumbnails, models wholly outside the view are skipped, and faces carry a warmth for thermal.
   - **People and robots** (`render/figures.ts`). Jointed figures rebuilt each frame from an actor's
     view state: gait from moving, running and keeping low; kneeling, reaching and overhead poses
-    from the action in progress; outfits by role; bags in the hands; a torch in the right hand. Faces
-    are culled and sorted per figure, shaded by a key light, and the hit box for tagging is the
-    projected figure.
+    from the action in progress; outfits by role; bags in the hands; a torch in the right hand. The
+    torso is a hull of rounded-rectangle sections stacked from hips to shoulders, limbs are
+    six-sided prisms (four when the figure is a few pixels tall), heads are stacked rings. Faces
+    are culled and sorted per figure, shaded by a key light, their edges sealed with a hairline of
+    their own colour, and the hit box for tagging is the projected figure.
   - **Doors** (`render/doors.ts`). Every door is a 3D model built twice, shut and open, and the
     renderer shows whichever matches what the operator's view says (a glass door is open only
     while someone is in the doorway; a shutter is up only once it has stopped). Each has a frame,
@@ -172,7 +193,16 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   last two snapshots, caps resolution and frame rate for thumbnails, spreads the thumbnails over
   the frames between their draws (oldest first) so no frame paints the whole wall, and enforces a
   bandwidth budget (more or heavier feeds lower picture quality). Click hit-boxes come from the
-  same projection, so tagging is clicking the person you see.
+  same projection, so tagging is clicking the person you see. Screens mounted with the desk get a
+  power-on time from the loop (main monitor first, then along the wall) and draw a tube coming on
+  over the picture until it has passed; the workstation shows a title card for the same moment.
+- **Title screen** (`screens/AttractMonitor.tsx`). `AttractDemo` runs a campaign night in the
+  browser with the crew AI and the scripted operator (`sim/opbot.ts`), skipping the quiet minute
+  before the crew comes in and starting another night a few seconds after each ends. Its director
+  scores every camera by who it sees (`feedSees`) and how well they are framed, cuts only for a
+  clearly better picture and never faster than its minimum hold, and tours the building when
+  nothing is in view. The monitor renders that camera with `renderFeed`, people placed between
+  the last two ticks.
 - **Schematic** (`render/schematic.ts`, `game/MapPanel.tsx`): floor plan with live door, light and
   sensor state, camera cones and tracks; zoom, pan, pinch, select, robot targeting.
 - **Workstation** (`game/Workstation.tsx` and panels): CCTV wall, schematic, inspector, control
@@ -189,9 +219,15 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   objectives, the crew and their plan, and the night replay on the floor plan: play at 4, 8 or 16×
   or scrub, follow the crew between floors, crew trails, door states, pings where alerts fired and
   where the operator acted, a timeline with every mark and buttons for the key moments.
-- **Crew screen** (`crew/CrewScreen.tsx`, `render/tactical.ts`): tactical map of what the crew
-  knows (fog for what it can't see, believed camera cones, door beliefs), team, kit, objective,
-  radio with quick phrases, context actions, pings. On phones the side panel is a bottom sheet.
+- **Crew screen** (`crew/CrewScreen.tsx`, `crew/crew.css`, `render/tactical.ts`): the tactical
+  map is an architect's plan at night, drawn only from the crew view: walls with a drop shadow,
+  floors tinted by how secure the room is and by what the crew believes about its lights,
+  furniture outlines, icons for stairs, lift, vents, exits and interactables, door glyphs by
+  belief, camera cones clipped by walls, soft-edged fog over what nobody on the crew sees, noise
+  rings, the route, role tokens. Every label goes through one layout pass with priorities (crew
+  names win), so nothing overprints. Around it: phase tracker, heat meter, stealth panel, team,
+  kit, objective, radio with quick phrases, context actions, pings. On phones the side panel is a
+  bottom sheet.
 - **Audio** (`lib/audio.ts`): procedural WebAudio, no sample files: UI clicks, relays, static,
   alerts, radio, sirens, police, ambience, and an adaptive score. The score is generative: a D minor
   loop (pad and sub bass always on, notes scheduled a fraction of a second ahead of the audio clock)
@@ -253,6 +289,8 @@ compression, under 1 KB/s each on the wire. The e2e multiplayer test also passes
 |---|---|---|
 | Simulation and AI | `tests/sim.test.ts` | map integrity, pathfinding, line of sight, every building system, detection rules, crew AI behaviour, memory, determinism, every campaign mission, scoring |
 | CCTV models | `tests/models.test.ts` | every prop builds finite geometry with unit outward normals inside its footprint, faces its room, long runs split into modules, the counter has its glass; figures stand on the floor in every pose, torch only with free hands; every door builds shut and open, opens the right way (exits to the street, the lift to its landing, the vault into its antechamber), and every badge door has a reader on a real wall |
+| Commendations and career | `tests/commendations.test.ts` | every rule from real match results, career totals folded once per night, old saves migrating and earning what they already qualify for, unknown ids dropped on load |
+| Light field and title screen | `tests/presentation.test.ts` | the light field stays in range, falls off between lamps, dulls corners, is cached; every group has a lamp colour; the director plays a real night on five fixed seeds, never cuts faster than its hold, keeps the crew on screen most of the time and hands the renderer only who that camera sees |
 | Follow | `tests/follow.test.ts` | cameras covering a spot (nearest first, not through walls or onto the other floor), cuts to the wall feed that has the intruder, hands off to off-wall cameras one at a time with a cooldown, lets go of an untracked intruder |
 | Server and protocol | `tests/server.test.ts` | seating, start rules, settings, role separation, deltas, command authority, AI takeover and hand-back, bot operator to a result, rematch, hostile input |
 | Browser end to end | `e2e/` | production build behind the real server: menus and saves, a full operator night on desktop and phone, a two-device online match through results and rematch, crew practice, two tabs of one player; fails on any console error; checks every screen has one `h1`, one `main` and no skipped heading levels |
