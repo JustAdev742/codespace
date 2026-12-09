@@ -1,11 +1,24 @@
 // Local persistence: operator profile, settings, campaign progress, unlocks,
 // the crew's memory of this operator and Endless Night records. Everything is
 // versioned and validated on load so a corrupted save can never break the game.
+// Career totals and commendations were added later: a save from before them
+// loads with totals rebuilt from what it did record.
 
 import { emptyProfile, sanitizeProfile, decayProfile, type OperatorProfile } from "../../sim/crew/memory";
 import { MISSIONS } from "../../sim/missions";
 import type { Difficulty, UnlockId } from "../../sim/types";
-import type { MatchResult } from "../../sim/scoring";
+import type { MatchResult, Rating } from "../../sim/scoring";
+import {
+  COMMENDATION_IDS,
+  RATINGS,
+  emptyCareer,
+  foldCrewJob,
+  foldOperatorNight,
+  newlyEarned,
+  type Career,
+  type PlayMode,
+  type Side,
+} from "./commendations";
 
 const KEY = "reverse-heist/save/v1";
 
@@ -55,6 +68,10 @@ export interface SaveData {
   endless: { best: number; runSeed: number; night: number; active: boolean };
   multiplayer: { name: string; lastRoom: string | null; token: string | null };
   history: { at: number; title: string; won: boolean; rating: string; xp: number }[];
+  /** totals across every finished night */
+  career: Career;
+  /** commendation id → when it was earned (ms) */
+  commendations: Record<string, number>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -84,6 +101,8 @@ function fresh(): SaveData {
     endless: { best: 0, runSeed: 0, night: 0, active: false },
     multiplayer: { name: "", lastRoom: null, token: null },
     history: [],
+    career: emptyCareer(),
+    commendations: {},
   };
 }
 
@@ -153,7 +172,59 @@ export function sanitizeSave(raw: unknown): SaveData {
       .slice(-30)
       .filter((h: any) => h && typeof h === "object")
       .map((h: any) => ({ at: num(h.at, 0), title: str(h.title, "", 40), won: bool(h.won, false), rating: str(h.rating, "D", 1), xp: num(h.xp, 0, 0) }));
+  d.career = r.career && typeof r.career === "object" ? sanitizeCareer(r.career) : careerFromLegacy(d);
+  if (r.commendations && typeof r.commendations === "object")
+    for (const [id, at] of Object.entries(r.commendations as Record<string, unknown>))
+      if (COMMENDATION_IDS.has(id) && typeof at === "number" && Number.isFinite(at)) d.commendations[id] = at;
   return d;
+}
+
+const count = (v: unknown) => Math.floor(num(v, 0, 0, 1e9));
+
+function sanitizeCareer(raw: Record<string, any>): Career {
+  const c = emptyCareer();
+  for (const m of Object.keys(c.byMode) as PlayMode[]) {
+    const played = count(raw.byMode?.[m]?.played);
+    c.byMode[m] = { played, won: Math.min(played, count(raw.byMode?.[m]?.won)) };
+  }
+  const k = raw.crew ?? {};
+  const jobs = count(k.jobs);
+  const wins = Math.min(jobs, count(k.wins));
+  c.crew = { jobs, wins, bagsOut: count(k.bagsOut), ghosts: Math.min(wins, count(k.ghosts)), seconds: count(k.seconds) };
+  c.tagged = count(raw.tagged);
+  c.escaped = count(raw.escaped);
+  c.bagsRecovered = count(raw.bagsRecovered);
+  c.seconds = count(raw.seconds);
+  c.falseIds = count(raw.falseIds);
+  c.alarms = count(raw.alarms);
+  c.doorsLocked = count(raw.doorsLocked);
+  c.policeCalls = count(raw.policeCalls);
+  c.verifiedCalls = Math.min(c.policeCalls, count(raw.verifiedCalls));
+  c.streak = count(raw.streak);
+  c.bestStreak = Math.max(c.streak, count(raw.bestStreak));
+  for (const g of RATINGS) c.ratings[g] = count(raw.ratings?.[g]);
+  return c;
+}
+
+/**
+ * Career totals for a save written before they existed, from what it did
+ * keep: campaign attempts and wins, and the last thirty nights' results.
+ * Totals it never recorded (time at the desk, alarms, tags) start at zero.
+ */
+function careerFromLegacy(d: SaveData): Career {
+  const c = emptyCareer();
+  for (const rec of Object.values(d.campaign)) {
+    c.byMode.campaign.played += rec.attempts;
+    c.byMode.campaign.won += Math.min(rec.attempts, rec.wins);
+  }
+  let run = 0;
+  for (const h of d.history) {
+    if (RATINGS.includes(h.rating as Rating)) c.ratings[h.rating as Rating] += 1;
+    run = h.won ? run + 1 : 0;
+    c.bestStreak = Math.max(c.bestStreak, run);
+  }
+  c.streak = run;
+  return c;
 }
 
 let cache: SaveData | null = null;
@@ -166,6 +237,16 @@ export function load(): SaveData {
     cache = sanitizeSave(raw ? JSON.parse(raw) : null);
   } catch {
     cache = fresh();
+  }
+  // a save from before commendations gets the ones its record already earns
+  const due = newlyEarned({ save: cache, now: Date.now() }, cache.commendations);
+  if (due.length) {
+    for (const id of due) cache.commendations[id] = Date.now();
+    try {
+      localStorage.setItem(KEY, JSON.stringify(cache));
+    } catch {
+      /* kept in memory */
+    }
   }
   return cache;
 }
@@ -225,12 +306,58 @@ export function missionUnlocked(d: SaveData, index: number): boolean {
 
 const RATING_ORDER = ["S", "A", "B", "C", "D"];
 
+/** What a recorded night earned, for the debrief to show. */
+export interface Award {
+  side: Side;
+  xpBefore: number;
+  xpAfter: number;
+  /** commendations earned by this night, in list order */
+  commendations: string[];
+}
+
+// keyed by the result object itself, so the debrief finds what its night earned without the caller passing it along
+const awards = new WeakMap<MatchResult, Award>();
+
+/** What recording this result earned, if it has been recorded in this session. */
+export function awardFor(r: MatchResult): Award | undefined {
+  return awards.get(r);
+}
+
+/** Grant whatever this night and the record now earn (mutates `d`). */
+function grant(d: SaveData, r: MatchResult, side: Side, mode: PlayMode): string[] {
+  const now = Date.now();
+  const earned = newlyEarned({ save: d, night: { side, mode, result: r }, now }, d.commendations);
+  for (const id of earned) d.commendations[id] = now;
+  return earned;
+}
+
+/**
+ * Fold a job played as the crew (practice or online) into the save. It earns
+ * no XP, which is the operator's score, but counts towards the crew's totals
+ * and commendations. Recording the same result twice does nothing.
+ */
+export function recordCrewResult(r: MatchResult): Award {
+  const had = awards.get(r);
+  if (had) return had;
+  const xp = load().profile.xp;
+  let earned: string[] = [];
+  update((d) => {
+    foldCrewJob(d.career, r);
+    earned = grant(d, r, "crew", "multiplayer");
+  });
+  const award: Award = { side: "crew", xpBefore: xp, xpAfter: xp, commendations: earned };
+  awards.set(r, award);
+  return award;
+}
+
 /** Fold a finished match into the save. Returns newly granted unlocks. */
 export function recordResult(
   r: MatchResult,
   ctx: { mode: "campaign" | "endless" | "multiplayer"; missionId?: string; memory?: OperatorProfile; endlessNight?: number },
 ): UnlockId[] {
   const granted: UnlockId[] = [];
+  const xpBefore = load().profile.xp;
+  let earned: string[] = [];
   update((d) => {
     d.profile.xp += r.xp;
     d.profile.matches += 1;
@@ -268,6 +395,9 @@ export function recordResult(
         d.endless.best = Math.max(d.endless.best, ctx.endlessNight - 1);
       }
     }
+    foldOperatorNight(d.career, r, ctx.mode);
+    earned = grant(d, r, "operator", ctx.mode);
   });
+  awards.set(r, { side: "operator", xpBefore, xpAfter: xpBefore + r.xp, commendations: earned });
   return granted;
 }

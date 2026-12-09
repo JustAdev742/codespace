@@ -1,63 +1,11 @@
-import { useEffect, useRef } from "react";
-import { Sim } from "../../sim/sim";
-import { testConfig } from "../../sim/missions";
-import { operatorView } from "../../sim/views";
-import { getMap } from "../../sim/map/build";
-import { cameraRig, renderFeed } from "../render/cctv";
+import { AttractMonitor } from "./AttractMonitor";
 import { levelOf } from "../lib/store";
+import { COMMENDATIONS } from "../lib/commendations";
 import { useSave } from "../lib/useSave";
 import { audio } from "../lib/audio";
 import { Meter } from "../ui/common";
 
-/** An idle banking-hall camera, slowly panning, for the title screen. */
-function MenuMonitor({ crt, reducedMotion }: { crt: boolean; reducedMotion: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const sim = new Sim(testConfig({ crew: [], crewDelay: 9999 }));
-    for (let i = 0; i < 5; i++) sim.step();
-    const v = operatorView(sim);
-    const map = getMap();
-    let raf = 0;
-    let last = 0;
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      if (now - last < 80) return;
-      last = now;
-      const c = ref.current;
-      if (!c) return;
-      const w = c.clientWidth;
-      const h = c.clientHeight;
-      if (c.width !== w || c.height !== h) {
-        c.width = w;
-        c.height = h;
-      }
-      const sweep = reducedMotion ? 0 : Math.sin(now / 6000) * 0.45;
-      const rig = cameraRig(map, "C03", (140 * Math.PI) / 180 + sweep)!;
-      renderFeed(c.getContext("2d")!, w, h, {
-        id: "C03",
-        cam: rig,
-        mode: "normal",
-        status: "ok",
-        lights: v.lights,
-        doors: v.doors,
-        actors: [],
-        title: "C03  BANKING HALL EAST",
-        clock: v.clock,
-        motion: false,
-        quality: 1,
-        large: true,
-        time: now / 1000,
-        crt,
-        hover: null,
-      });
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [crt, reducedMotion]);
-  return <canvas ref={ref} aria-hidden="true" />;
-}
-
-export type MenuTarget = "campaign" | "endless" | "multiplayer" | "howto" | "settings";
+export type MenuTarget = "campaign" | "endless" | "multiplayer" | "record" | "howto" | "settings";
 
 export function Menu({ go }: { go: (t: MenuTarget) => void }) {
   const save = useSave();
@@ -73,8 +21,15 @@ export function Menu({ go }: { go: (t: MenuTarget) => void }) {
       extra: save.endless.best ? `Best ${save.endless.best}` : undefined,
     },
     { id: "multiplayer", num: "03", title: "Multiplayer", sub: "Operator against a human crew, on any device." },
-    { id: "howto", num: "04", title: "Operator manual", sub: "How the building, the crew and the controls work." },
-    { id: "settings", num: "05", title: "Settings", sub: "Sound, display, difficulty and save data." },
+    {
+      id: "record",
+      num: "04",
+      title: "Service record",
+      sub: "Your rank, career totals and commendations.",
+      extra: `${Object.keys(save.commendations).length}/${COMMENDATIONS.length}`,
+    },
+    { id: "howto", num: "05", title: "Operator manual", sub: "How the building, the crew and the controls work." },
+    { id: "settings", num: "06", title: "Settings", sub: "Sound, display, difficulty and save data." },
   ];
   return (
     <main className="screen">
@@ -91,7 +46,7 @@ export function Menu({ go }: { go: (t: MenuTarget) => void }) {
             phone.
           </p>
           <div className="monitor">
-            <MenuMonitor crt={save.settings.crt} reducedMotion={save.settings.reducedMotion} />
+            <AttractMonitor crt={save.settings.crt} reducedMotion={save.settings.reducedMotion} />
           </div>
         </div>
         <nav aria-label="Main menu">

@@ -1,8 +1,13 @@
+import { useEffect, useRef, useState } from "react";
 import type { MatchResult } from "../../sim/scoring";
 import { UNLOCKS, ROLE_INFO } from "../../sim/missions";
 import type { UnlockId } from "../../sim/types";
-import { Key, Led, fmtSecs, fmtTime } from "../ui/common";
+import { audio } from "../lib/audio";
+import { commendationById } from "../lib/commendations";
+import { awardFor, levelOf, load, recordCrewResult, type Award } from "../lib/store";
+import { Key, Led, Meter, fmtSecs, fmtTime } from "../ui/common";
 import { ReplayPanel } from "./ReplayPanel";
+import { Ribbon } from "./Record";
 
 const REASON: Record<string, string> = {
   intercepted: "Crew intercepted",
@@ -27,12 +32,113 @@ export interface ResultsProps {
   note?: string;
 }
 
+/** The debrief's numbers run up to their values, unless motion is turned down. */
+function calm(): boolean {
+  return load().settings.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** `to`, reached from `from` over `ms` after `delay`, easing out. */
+function useRun(from: number, to: number, ms: number, delay = 0): number {
+  const [v, setV] = useState(() => (calm() ? to : from));
+  useEffect(() => {
+    if (calm() || from === to) {
+      setV(to);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now() + delay;
+    const frame = (now: number) => {
+      const u = Math.max(0, Math.min(1, (now - t0) / ms));
+      setV(from + (to - from) * (1 - (1 - u) ** 3));
+      if (u < 1) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [from, to, ms, delay]);
+  return v;
+}
+
+function Count({ to, ms = 700 }: { to: number; ms?: number }) {
+  const v = useRun(0, to, ms, 150);
+  // the real value is what a screen reader gets; the running digits are for the eye
+  return (
+    <>
+      <span aria-hidden="true">{Math.round(v)}</span>
+      <span className="sr-only">{to}</span>
+    </>
+  );
+}
+
 function Stat({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
   return (
     <div className="stat">
       <div className="label">{label}</div>
-      <div className={`v ${tone ?? ""}`}>{value}</div>
+      <div className={`v ${tone ?? ""}`}>{typeof value === "number" ? <Count to={value} /> : value}</div>
     </div>
+  );
+}
+
+/** The operator's XP filling from where it stood to where the night left it, through any promotion. */
+function XpStrip({ award, gained }: { award: Award; gained: number }) {
+  const xp = useRun(award.xpBefore, award.xpAfter, Math.min(2200, 900 + gained * 2), 500);
+  const lv = levelOf(Math.round(xp));
+  const before = levelOf(award.xpBefore);
+  const after = levelOf(award.xpAfter);
+  const promoted = after.level > before.level && lv.level === after.level;
+  const told = useRef(false);
+  useEffect(() => {
+    if (promoted && !told.current) {
+      told.current = true;
+      if (!calm()) audio.play("notice");
+    }
+  }, [promoted]);
+  return (
+    <div className={`xp-strip${promoted ? " promoted" : ""}`}>
+      <div className="who">
+        <span className="label">Level {lv.level}</span>
+        <strong>{lv.rank}</strong>
+      </div>
+      <div className="bar">
+        <Meter value={lv.next ? lv.into / lv.next : 1} label="Experience to next rank" color="var(--amber)" />
+        <small className="readout">{lv.next === null ? `${Math.round(xp)} XP · top rank` : `${lv.into} / ${lv.next} XP to the next rank`}</small>
+      </div>
+      <span className="gain readout">+{gained} XP</span>
+      {after.level > before.level && (
+        // in the layout from the start, so nothing below jumps when the bar gets there
+        <p className="promo" role="status" style={promoted ? undefined : { visibility: "hidden" }}>
+          Promoted: Level {after.level}, {after.rank}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Commendations the night earned, pinned on one after another. */
+function Earned({ ids }: { ids: string[] }) {
+  const list = ids.map((id) => commendationById(id)).filter((c) => !!c);
+  useEffect(() => {
+    if (!list.length || calm()) return;
+    const timers = list.map((_, i) => window.setTimeout(() => audio.play("relay"), 500 + i * 380));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+    // once, for the night this debrief is about
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!list.length) return null;
+  return (
+    <section className="earned-panel" aria-labelledby="earned-h">
+      <h2 id="earned-h">{list.length === 1 ? "Commendation awarded" : `${list.length} commendations awarded`}</h2>
+      <ul className="earned-list">
+        {list.map((c, i) => (
+          <li key={c.id} style={{ ["--i" as string]: i }}>
+            <Ribbon c={c} size="lg" />
+            <span>
+              <strong>{c.name}</strong>
+              <span className="req">{c.text}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -41,6 +147,12 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
   const crewSide = perspective === "crew";
   const good = crewSide ? !r.won : r.won;
   const headline = crewSide ? (r.won ? "JOB BLOWN" : "CLEAN GETAWAY") : r.won ? "BUILDING SECURE" : "BREACH";
+  // what recording this night earned. A night at the desk is recorded before the debrief opens;
+  // a job as the crew is recorded here, once, since nothing else keeps the crew's record.
+  const [award, setAward] = useState<Award | undefined>(() => awardFor(r));
+  useEffect(() => {
+    if (crewSide) setAward(recordCrewResult(r));
+  }, [r, crewSide]);
   return (
     <main className="screen">
       <div className="screen-inner results">
@@ -62,12 +174,20 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
               {r.rating}
             </div>
             <div className="readout" style={{ marginTop: 6 }}>
-              {crewSide ? "Operator rating" : <>{r.score} pts · <span className="t-amber">+{r.xp} XP</span></>}
+              {crewSide ? (
+                "Operator rating"
+              ) : (
+                <>
+                  <Count to={r.score} ms={900} /> pts · <span className="t-amber">+{r.xp} XP</span>
+                </>
+              )}
             </div>
           </div>
         </div>
 
-        {levelUp && (
+        {!crewSide && award?.side === "operator" && <XpStrip award={award} gained={r.xp} />}
+        {award && <Earned ids={award.commendations} />}
+        {levelUp && !(award?.side === "operator") && (
           <div className="unlock-card">
             <Led color="amber" />
             <div>
@@ -88,7 +208,7 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
         <div className="stat-grid">
           <Stat label="Spotted after entry" value={d.unseenSeconds === null ? "Never" : fmtSecs(d.unseenSeconds)} tone={d.unseenSeconds !== null && d.unseenSeconds < 45 ? "t-green" : ""} />
           <Stat label="Avg response" value={fmtSecs(d.avgResponse)} />
-          <Stat label="Intruders tagged" value={`${d.detections}`} />
+          <Stat label="Intruders tagged" value={d.detections} />
           <Stat label="Detained" value={`${r.apprehended}/${r.crew.length}`} tone={r.apprehended ? "t-green" : ""} />
           <Stat label="Escaped" value={r.escaped} tone={r.escaped ? "t-red" : ""} />
           <Stat label="Loot extracted" value={r.crewOps.lootExtracted} tone={r.crewOps.lootExtracted ? "t-red" : "t-green"} />

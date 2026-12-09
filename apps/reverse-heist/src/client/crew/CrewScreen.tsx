@@ -14,6 +14,7 @@ import { Dialog, Key, Led, Meter, Seg, fmtTime, useMedia } from "../ui/common";
 import { audio } from "../lib/audio";
 import { crewTension } from "../lib/tension";
 import type { Settings } from "../lib/store";
+import "./crew.css";
 
 const PHASE: Record<string, string> = {
   staging: "Staging",
@@ -22,6 +23,21 @@ const PHASE: Record<string, string> = {
   extract: "Extracting",
   abort: "Abort",
 };
+/** the job as the top bar steps through it */
+const PHASE_STEPS = ["staging", "prep", "objective", "extract"] as const;
+
+const ROLE_LETTER: Record<string, string> = { leader: "L", technician: "T", scout: "S", infiltrator: "I", distractor: "D" };
+
+const LEGEND: { swatch: string; label: string }[] = [
+  { swatch: "door open", label: "Door unlocked" },
+  { swatch: "door badge", label: "Needs a badge" },
+  { swatch: "door lock", label: "Locked down" },
+  { swatch: "door unknown", label: "Not checked yet" },
+  { swatch: "cone hot", label: "Camera" },
+  { swatch: "cone idle", label: "Camera nobody is watching" },
+  { swatch: "cone loop", label: "Looped camera" },
+  { swatch: "fog", label: "Out of the crew's sight" },
+];
 
 const PINGS = ["Go here", "Wait", "Camera", "Danger", "Need help", "Door"] as const;
 const PHRASES = ["On my way", "In position", "Camera on me", "Door's locked", "Got the bags", "Abort, get out"];
@@ -130,6 +146,7 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
+  const [legend, setLegend] = useState(false);
   const [chat, setChat] = useState("");
   const [unread, setUnread] = useState(0);
   const [ending, setEnding] = useState<MatchResult | null>(null);
@@ -143,6 +160,8 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
   const watching = me && me.status !== "active" && me.status !== "staging" ? v?.team.find((m) => m.status === "active") : undefined;
   const followed = watching ?? me;
 
+  const mobileRef = useRef(mobile);
+  mobileRef.current = mobile;
   floorRef.current = floor;
   followRef.current = follow;
   throwRef.current = throwing;
@@ -216,6 +235,7 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
         throwing: throwRef.current,
         pings,
         reducedMotion: settings.reducedMotion,
+        bottomInset: mobileRef.current ? 44 : 0,
       });
     };
     raf = requestAnimationFrame(draw);
@@ -496,20 +516,43 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
           ☰
         </Key>
         <span className="crew-id">
-          <span className="role-dot" style={{ background: ROLE_COLOR[me.role] }} aria-hidden="true" />
-          <b>{me.name}</b>
-          <span className="dim hide-sm"> · {ROLE_INFO[me.role].title}</span>
+          <span className="role-badge" style={{ background: ROLE_COLOR[me.role] }} aria-hidden="true">
+            {ROLE_LETTER[me.role]}
+          </span>
+          <span className="crew-id-text">
+            <b>{me.name}</b>
+            <span className="crew-role hide-sm">{ROLE_INFO[me.role].title}</span>
+          </span>
         </span>
         <span className="readout crew-clock" aria-label={`Time ${v.clock}`}>
           {v.clock}
         </span>
-        <span className="chip" title="Time until the morning shift arrives">
-          Dawn {fmtTime(v.timeLeft)}
+        <span className="crew-stat" title="Time until the morning shift arrives">
+          <span className="label">Dawn</span>
+          <span className={`readout${v.timeLeft < 60 ? " low" : ""}`}>{fmtTime(v.timeLeft)}</span>
         </span>
-        <span className="chip">{PHASE[v.phase] ?? v.phase}</span>
+        <ol className={`crew-phase${v.phase === "abort" ? " abort" : ""}`} aria-label={`Phase: ${PHASE[v.phase] ?? v.phase}`}>
+          {v.phase === "abort" ? (
+            <li className="now" aria-current="step">
+              Abort
+            </li>
+          ) : (
+            PHASE_STEPS.map((p, i) => {
+              const at = PHASE_STEPS.indexOf(v.phase as (typeof PHASE_STEPS)[number]);
+              return (
+                <li key={p} className={i === at ? "now" : i < at ? "done" : ""} aria-current={i === at ? "step" : undefined}>
+                  {PHASE[p]}
+                </li>
+              );
+            })
+          )}
+        </ol>
         <span className="crew-heat" title="How much attention the crew has drawn">
           <span className="label">Heat</span>
           <Meter value={v.heat / 100} color={v.heat > 66 ? "var(--red)" : v.heat > 33 ? "var(--amber)" : "var(--green)"} label={`Heat ${v.heat}%`} />
+          <span className="readout crew-heat-n" aria-hidden="true">
+            {Math.round(v.heat)}
+          </span>
         </span>
         {v.sirens && (
           <span className="chip alert">
@@ -536,15 +579,11 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
             <Led color="violet" blink /> Radio jammed
           </span>
         )}
-        {chip && (
-          <span className={`exposure${chip.hot ? " hot" : ""}`} role="status">
-            <Led color={chip.hot ? "red" : v.exposure.light > 0.55 ? "amber" : "green"} blink={chip.hot} />
-            {chip.text}
-          </span>
-        )}
-        <Key size="sm" variant="ghost" className="hide-sm" onClick={() => setHelp(true)} aria-label="Controls">
-          ?
-        </Key>
+        <span className="crew-top-end">
+          <Key size="sm" variant="ghost" className="hide-sm" onClick={() => setHelp(true)} aria-label="Controls">
+            ?
+          </Key>
+        </span>
       </header>
 
       <div className="crew-main">
@@ -573,7 +612,36 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
             <Key size="sm" variant="ghost" onClick={() => tac.current.setSpan(tac.current.span * 1.25)} aria-label="Zoom out">
               −
             </Key>
+            <Key size="sm" variant="ghost" pressed={legend} onClick={() => setLegend((x) => !x)} title="What the colours on the map mean">
+              Key
+            </Key>
           </div>
+          {legend && (
+            <ul className="tac-legend" aria-label="Map key">
+              {LEGEND.map((l) => (
+                <li key={l.label}>
+                  <span className={`sw ${l.swatch}`} aria-hidden="true" />
+                  {l.label}
+                </li>
+              ))}
+            </ul>
+          )}
+          {chip && !(mobile && throwing) && (
+            <div className={`tac-stealth${chip.hot ? " hot" : ""}`}>
+              <span className="exposure-line" role="status">
+                <Led color={chip.hot ? "red" : v.exposure.light > 0.55 ? "amber" : "green"} blink={chip.hot} />
+                {chip.text}
+              </span>
+              <span className="gauge" title="How well lit you are. Cameras and guards see you more easily in the light.">
+                <span className="label">Light</span>
+                <Meter value={v.exposure.light} color={v.exposure.light > 0.55 ? "var(--amber)" : "var(--green)"} label="How lit you are" />
+              </span>
+              <span className="gauge" title="How much noise you are making. Running is loud.">
+                <span className="label">Noise</span>
+                <Meter value={Math.min(1, v.exposure.noise / 0.6)} color={v.exposure.noise > 0.35 ? "var(--red)" : "var(--green)"} label="How loud you are" />
+              </span>
+            </div>
+          )}
           {me.status === "staging" && (
             <div className="tac-banner">Staging outside. The crew moves in together when the planning window ends. Use the radio to agree the plan.</div>
           )}
@@ -648,11 +716,28 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
                     {obj.extracted}/{obj.lootTarget}
                   </b>
                 </div>
-                <Meter value={obj.extracted / Math.max(1, obj.lootTarget)} color="var(--amber)" label="Bags extracted" />
-                <div className="obj-line dim">
-                  <span>Carried {obj.carried}</span>
-                  <span>Vault {obj.vaultOpen ? "open" : "sealed"}</span>
-                  <span>Left {obj.lootLeft}</span>
+                <div
+                  className="bag-pips"
+                  role="meter"
+                  aria-label="Bags extracted"
+                  aria-valuemin={0}
+                  aria-valuemax={obj.lootTarget}
+                  aria-valuenow={Math.min(obj.lootTarget, obj.extracted)}
+                >
+                  {Array.from({ length: obj.lootTarget }, (_, i) => (
+                    <i key={i} className={i < obj.extracted ? "out" : i < obj.extracted + obj.carried ? "held" : ""} />
+                  ))}
+                </div>
+                <div className="obj-facts">
+                  <span>
+                    <span className="label">Carried</span> <b className="readout">{obj.carried}</b>
+                  </span>
+                  <span>
+                    <span className="label">Vault</span> <b className={obj.vaultOpen ? "ok" : ""}>{obj.vaultOpen ? "open" : "sealed"}</b>
+                  </span>
+                  <span>
+                    <span className="label">Left</span> <b className="readout">{obj.lootLeft}</b>
+                  </span>
                 </div>
               </>
             ) : (
@@ -677,7 +762,8 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
                 <li key={m.id}>
                   <button
                     type="button"
-                    className="team-row"
+                    className={`team-row${m.id === v.me ? " me" : ""}`}
+                    style={{ borderLeftColor: ROLE_COLOR[m.role] }}
                     onClick={() => {
                       setFollow(false);
                       setFloor(m.f);
@@ -686,19 +772,28 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
                     }}
                     title={`Show ${m.name} on the map`}
                   >
-                    <span className="role-dot" style={{ background: ROLE_COLOR[m.role], opacity: m.status === "active" || m.status === "staging" ? 1 : 0.4 }} />
+                    <span
+                      className="role-badge"
+                      style={{ background: ROLE_COLOR[m.role], opacity: m.status === "active" || m.status === "staging" ? 1 : 0.4 }}
+                      aria-hidden="true"
+                    >
+                      {ROLE_LETTER[m.role]}
+                    </span>
                     <span className="team-name">
-                      <b>{m.name}</b> <span className="dim">{ROLE_INFO[m.role].title}</span>
+                      <span>
+                        <b>{m.name}</b> <span className="dim">{ROLE_INFO[m.role].title}</span>
+                      </span>
                       <span className="team-task">
                         {m.id === v.me ? "You" : m.controller === "ai" ? `AI · ${m.task || "holding"}` : "Player"}
                         {m.action ? ` · ${m.action.label} ${Math.round(m.action.progress * 100)}%` : ""}
                       </span>
                     </span>
                     <span className="team-state">
-                      {m.loot > 0 && <span className="chip">${m.loot}</span>}
-                      {m.drive && <span className="chip">Drive</span>}
+                      {m.loot > 0 && <span className="chip carry">${m.loot}</span>}
+                      {m.drive && <span className="chip carry">Drive</span>}
                       <span className={`chip st-${m.status}`}>{STATUS[m.status] ?? m.status}</span>
                     </span>
+                    {m.action && <span className="team-bar" style={{ width: `${Math.round(m.action.progress * 100)}%` }} aria-hidden="true" />}
                   </button>
                 </li>
               ))}
@@ -730,11 +825,14 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
             <div ref={logRef} className="chat-log" role="region" aria-label="Radio log" tabIndex={0}>
               <ul aria-live="polite">
                 {msgs.length === 0 && <li className="dim">Radio quiet.</li>}
-                {msgs.map((m) => (
-                  <li key={m.id} className={`msg ${m.kind}`}>
-                    <span className="dim readout">{fmtTime(m.t)}</span> <b>{m.from}</b> {m.text}
-                  </li>
-                ))}
+                {msgs.map((m) => {
+                  const who = v.team.find((x) => x.name === m.from);
+                  return (
+                    <li key={m.id} className={`msg ${m.kind}`}>
+                      <span className="dim readout">{fmtTime(m.t)}</span> <b style={who && m.kind !== "ping" ? { color: ROLE_COLOR[who.role] } : undefined}>{m.from}</b> {m.text}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
             <div className="phrases">
@@ -805,6 +903,11 @@ export function CrewScreen({ source, settings, onSettings, title, subtitle, quit
                 title={`${g.items[0].label}, ${Math.round(g.items[0].dur)} s${i === 0 ? " (E)" : ""}`}
               >
                 {g.items[0].label} <span className="dim">{Math.round(g.items[0].dur)}s</span>
+                {i === 0 && (
+                  <span className="kbd-hint hide-sm" aria-hidden="true">
+                    E
+                  </span>
+                )}
               </Key>
             ) : (
               <ActionGroup key={g.type} items={g.items} disabled={!!me.action} onPick={(a) => void send({ type: "act", act: a.type, ref: a.ref, arg: a.arg })} />

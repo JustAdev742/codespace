@@ -1,0 +1,308 @@
+// The title screen's monitor: a real night at the branch, played out by the
+// crew AI against the scripted operator while the menu is open. A director
+// cuts between the building's cameras to whichever one has the action, the
+// way a tired operator would, and the strip under the picture carries the
+// latest line from the event log. Nothing here is recorded or staged: every
+// visit shows a different job.
+
+import { useEffect, useRef, useState } from "react";
+import { Sim } from "../../sim/sim";
+import { OperatorBot } from "../../sim/opbot";
+import { campaignConfig } from "../../sim/missions";
+import { crewLabel, operatorView, type OpView } from "../../sim/views";
+import { feedSees } from "../../sim/detection";
+import { TICK_HZ } from "../../sim/types";
+import { cameraRig, renderFeed, type FeedActor } from "../render/cctv";
+
+/** nights the demo draws from: enough crew and systems in play to be worth watching */
+const NIGHTS = ["adaptive-crew", "maximum-security", "false-signals", "power-failure"];
+const HOLD_MIN = 3.6;
+const TOUR_EVERY = 7;
+/** cameras worth showing while nothing is happening, in a pleasing order */
+const TOUR = ["C03", "C01", "C04", "C10", "C17", "C20", "C15", "C22", "C02", "C21", "C13"];
+
+interface Pos {
+  x: number;
+  y: number;
+  facing: number;
+}
+
+class Demo {
+  sim!: Sim;
+  bot!: OperatorBot;
+  view!: OpView;
+  cam = "C03";
+  cutAt = -99;
+  emptySince = 0;
+  tourI = 0;
+  endedAt = -1;
+  line = "";
+  private cursor = 0;
+  private prev = new Map<string, Pos>();
+  private cur = new Map<string, Pos>();
+  private tickAt = 0;
+  private acc = 0;
+
+  constructor(private n: number) {
+    this.start();
+  }
+
+  private start() {
+    const seed = (Date.now() % 100000) + this.n * 7919;
+    const night = NIGHTS[(seed + this.n) % NIGHTS.length];
+    this.sim = new Sim(campaignConfig(night, { difficulty: "operator", unlocks: [], memory: null, seed }));
+    this.bot = new OperatorBot(this.sim, 0.42, seed + 1);
+    // skip the quiet minute before the crew comes in
+    for (let i = 0; i < 900 && !this.sim.criminals().some((a) => a.status === "active"); i++) this.step();
+    this.cursor = 0;
+    this.view = operatorView(this.sim, 0);
+    if (this.view.events.length) this.cursor = this.view.events[this.view.events.length - 1].id;
+    this.line = "";
+    this.endedAt = -1;
+    this.cutAt = -99;
+    this.snapshot();
+    this.prev = this.cur;
+    this.direct(true);
+  }
+
+  private step() {
+    this.bot.tick();
+    this.sim.step();
+  }
+
+  private snapshot() {
+    this.prev = this.cur;
+    this.cur = new Map();
+    for (const a of this.sim.actors) this.cur.set(a.id, { x: a.x, y: a.y, facing: a.facing });
+    this.tickAt = performance.now();
+  }
+
+  /** Advance real time; returns true when the building changed. */
+  advance(dt: number): boolean {
+    if (this.endedAt >= 0) {
+      // hold on the last picture for a moment, then a new night
+      if (performance.now() - this.endedAt > 7000) {
+        this.n++;
+        this.start();
+        return true;
+      }
+      return false;
+    }
+    this.acc += Math.min(0.25, dt);
+    let stepped = false;
+    while (this.acc >= 1 / TICK_HZ) {
+      this.acc -= 1 / TICK_HZ;
+      this.step();
+      stepped = true;
+      if (this.sim.outcome) break;
+    }
+    if (!stepped) return false;
+    this.snapshot();
+    this.view = operatorView(this.sim, this.cursor);
+    const ev = this.view.events;
+    if (ev.length) {
+      this.cursor = ev[ev.length - 1].id;
+      // the log line under the picture: the newest thing that is more than routine motion
+      for (let i = ev.length - 1; i >= 0; i--)
+        if (ev[i].cat !== "motion") {
+          this.line = ev[i].text;
+          break;
+        }
+    }
+    if (this.sim.outcome) {
+      this.endedAt = performance.now();
+      return true;
+    }
+    this.direct(false);
+    return true;
+  }
+
+  private usable(id: string): boolean {
+    const c = this.view.cams.find((x) => x.id === id);
+    return !!c && (c.status === "ok" || c.status === "interference") && !c.frozen;
+  }
+
+  /** How much is going on in front of a camera. */
+  private score(id: string): number {
+    if (!this.usable(id)) return 0;
+    const cam = this.sim.map.cameraById.get(id)!;
+    const yaw = this.sim.cams[cam.index].yaw;
+    const half = ((cam.def.fov / 2) * Math.PI) / 180;
+    let s = 0;
+    for (const aid of feedSees(this.sim, id)) {
+      const a = this.sim.actorById.get(aid);
+      if (!a || a.status !== "active") continue;
+      // someone at the edge of the cone, under the lens or far down the room makes a poor picture
+      let off = Math.atan2(a.y - cam.y, a.x - cam.x) - yaw;
+      while (off > Math.PI) off -= 2 * Math.PI;
+      while (off < -Math.PI) off += 2 * Math.PI;
+      const d = Math.hypot(a.x - cam.x, a.y - cam.y);
+      const edge = Math.min(1, Math.abs(off) / half);
+      const framing = (1 - 0.75 * edge * edge) * (d < 2.2 ? 0.25 : d > cam.def.range * 0.8 ? 0.6 : 1);
+      let w = 0.3;
+      if (a.kind === "criminal") w = 3 + (a.action ? 2 : 0) + (a.loot ? 1 : 0);
+      else if (a.kind === "police") w = 2.5;
+      else if (a.kind !== "robot") w = 0.6;
+      s += w * framing;
+    }
+    return s;
+  }
+
+  private direct(force: boolean) {
+    const t = this.sim.t;
+    const here = this.score(this.cam);
+    if (here >= 2) this.emptySince = t;
+    const held = t - this.cutAt;
+    if (!force && held < HOLD_MIN) return;
+    let best = this.cam;
+    let bs = here;
+    for (const c of this.sim.map.cameras) {
+      const s = this.score(c.id);
+      // staying put is worth something: a cut needs a clearly better picture
+      if (s > bs + 1.5) {
+        bs = s;
+        best = c.id;
+      }
+    }
+    if (best !== this.cam) return this.cut(best);
+    // nobody in front of this camera for a while: move on round the building
+    const stale = here < 2 && t - this.emptySince > 2.5;
+    if (force || (stale && held >= TOUR_EVERY) || !this.usable(this.cam)) {
+      for (let k = 0; k < TOUR.length; k++) {
+        this.tourI = (this.tourI + 1) % TOUR.length;
+        if (this.usable(TOUR[this.tourI]) && TOUR[this.tourI] !== this.cam) return this.cut(TOUR[this.tourI]);
+      }
+    }
+  }
+
+  private cut(id: string) {
+    this.cam = id;
+    this.cutAt = this.sim.t;
+    this.emptySince = this.sim.t;
+    this.switchedAt = performance.now();
+  }
+  switchedAt = 0;
+
+  /** The people in front of the current camera, placed between the last two ticks. */
+  actors(now: number): FeedActor[] {
+    const k = Math.max(0, Math.min(1, (now - this.tickAt) / (1000 / TICK_HZ)));
+    const out: FeedActor[] = [];
+    for (const aid of feedSees(this.sim, this.cam)) {
+      const a = this.sim.actorById.get(aid);
+      if (!a || (a.status !== "active" && a.status !== "apprehended")) continue;
+      const p = this.prev.get(aid);
+      const c = this.cur.get(aid) ?? a;
+      const near = p && Math.hypot(p.x - c.x, p.y - c.y) < 3;
+      let facing = c.facing;
+      if (near) {
+        let d = c.facing - p.facing;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        facing = p.facing + d * k;
+      }
+      const tagged = a.kind === "criminal" && a.tagged;
+      out.push({
+        id: a.id,
+        kind: a.kind === "robot" ? "robot" : a.kind === "police" ? "police" : "person",
+        look: a.look,
+        f: a.f,
+        x: near ? p.x + (c.x - p.x) * k : c.x,
+        y: near ? p.y + (c.y - p.y) * k : c.y,
+        facing,
+        moving: a.speed > 0.05,
+        running: a.speed > 2,
+        flashlight: a.flashlight,
+        tagged,
+        label: tagged ? crewLabel(this.sim, a.id) : "",
+        busy: a.action ? a.action.type : null,
+        loot: a.loot,
+        crouch: a.kind === "criminal" && (a.move === "sneak" || a.move === "crawl" || a.action?.type === "hide"),
+      });
+    }
+    return out;
+  }
+}
+
+export function AttractMonitor({ crt, reducedMotion }: { crt: boolean; reducedMotion: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [line, setLine] = useState("");
+  useEffect(() => {
+    const demo = new Demo(0);
+    let raf = 0;
+    let last = performance.now();
+    let drawn = 0;
+    let shown = "";
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      // a hidden tab stops the animation; don't replay the gap when it comes back
+      const dt = Math.min(0.25, (now - last) / 1000);
+      last = now;
+      demo.advance(dt);
+      if (demo.line !== shown) {
+        shown = demo.line;
+        setLine(shown);
+      }
+      if (now - drawn < (reducedMotion ? 240 : 66)) return;
+      drawn = now;
+      const c = ref.current;
+      if (!c) return;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (w < 8 || h < 8) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const pw = Math.round(w * dpr);
+      const ph = Math.round(h * dpr);
+      if (c.width !== pw || c.height !== ph) {
+        c.width = pw;
+        c.height = ph;
+      }
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const map = demo.sim.map;
+      const cam = map.cameraById.get(demo.cam);
+      if (!cam) return;
+      const v = demo.view;
+      const cv = v.cams.find((x) => x.id === demo.cam);
+      const rig = cameraRig(map, demo.cam, cv?.yaw ?? (cam.def.yaw * Math.PI) / 180);
+      if (!rig) return;
+      renderFeed(ctx, w, h, {
+        id: demo.cam,
+        cam: rig,
+        mode: "normal",
+        status: cv?.status ?? "ok",
+        lights: v.lights,
+        doors: v.doors,
+        actors: demo.actors(now),
+        title: `${cam.id}  ${cam.def.name.toUpperCase()}`,
+        clock: v.clock,
+        motion: !!cv && cv.motionAt > 0 && v.t - cv.motionAt < 1.6,
+        quality: 1,
+        large: true,
+        time: now / 1000,
+        crt,
+        hover: null,
+      });
+      // a camera cut: a short roll of static over the new picture
+      const since = now - demo.switchedAt;
+      if (since < 260 && !reducedMotion) {
+        const k = 1 - since / 260;
+        ctx.fillStyle = `rgba(200,210,205,${0.35 * k})`;
+        for (let y = 0; y < h; y += 3) if (Math.random() < 0.6) ctx.fillRect(0, y, w, 1 + Math.random() * 2);
+        ctx.fillStyle = `rgba(0,0,0,${0.5 * k})`;
+        ctx.fillRect(0, ((since / 260) * h) % h, w, h * 0.18);
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [crt, reducedMotion]);
+  return (
+    <>
+      <canvas ref={ref} aria-hidden="true" />
+      <p className="attract-strip" aria-hidden="true">
+        <span className="attract-live">Live</span>
+        <span className="attract-line">{line || "An AI crew is working the building. Every visit is a different job."}</span>
+      </p>
+    </>
+  );
+}

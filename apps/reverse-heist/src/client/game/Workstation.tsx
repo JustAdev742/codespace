@@ -86,6 +86,8 @@ export function Workstation(p: WorkstationProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [menu, setMenu] = useState(false);
+  /** the title card over the desk while the screens power on */
+  const [intro, setIntro] = useState(true);
   const [help, setHelp] = useState(false);
   const [paused, setPausedState] = useState(source.paused());
   const [ending, setEnding] = useState<MatchResult | null>(null);
@@ -159,7 +161,14 @@ export function Workstation(p: WorkstationProps) {
   useEffect(() => {
     audio.ambience(true);
     audio.play("boot");
-    return () => audio.stopAll();
+    // relays as the wall comes on, screen by screen
+    const clicks = [0.7, 0.82, 0.94, 1.06, 1.18, 1.3].map((at) => window.setTimeout(() => audio.play("relay"), at * 1000));
+    const done = window.setTimeout(() => setIntro(false), 2600);
+    return () => {
+      clicks.forEach((id) => window.clearTimeout(id));
+      window.clearTimeout(done);
+      audio.stopAll();
+    };
   }, []);
   const lastEvent = useRef(0);
   useEffect(() => {
@@ -715,6 +724,16 @@ export function Workstation(p: WorkstationProps) {
           </button>
         ))}
       </nav>
+
+      {intro && !ending && (
+        <div className="shift-card" aria-hidden="true">
+          <p className="label">{p.subtitle ?? "Night shift"}</p>
+          <p className="name">{p.title}</p>
+          <p className="when">
+            <span className="readout">{v.clock}</span> · shift start
+          </p>
+        </div>
+      )}
 
       {ending && (
         <div className="overlay" style={{ background: "rgba(5,6,7,0.6)" }}>

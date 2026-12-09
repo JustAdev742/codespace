@@ -1,0 +1,494 @@
+/* Service record, ribbons, and what the debrief shows a night earned. */
+
+/* ---------------------------------------------------------------- ribbons */
+.ribbon {
+  display: inline-block;
+  flex: none;
+  width: 52px;
+  height: 16px;
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.45),
+    inset 0 5px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.ribbon.lg {
+  width: 72px;
+  height: 22px;
+  border-radius: 3px;
+}
+.ribbon.locked {
+  background: repeating-linear-gradient(135deg, #20262a 0 4px, #1a1f22 4px 8px);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ribbon.classified {
+  background: #0c0e0f;
+  box-shadow: inset 0 0 0 1px #2a2f33;
+}
+
+/* ---------------------------------------------------------------- service record */
+.record {
+  display: grid;
+  gap: 26px;
+}
+.record > .back {
+  justify-self: start;
+  margin-bottom: -8px;
+}
+.record h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line-soft);
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.record h2 .count {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--amber);
+}
+.record h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.record-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 1fr);
+  gap: 18px 32px;
+  align-items: end;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background:
+    linear-gradient(90deg, rgba(255, 181, 71, 0.06), transparent 55%),
+    linear-gradient(var(--panel-2), var(--panel));
+  box-shadow: inset 4px 0 0 #6b5427;
+}
+.record-file .title {
+  margin: 2px 0 6px;
+}
+.record-name {
+  margin: 0;
+  font-size: 15px;
+}
+.rank-line {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.rank-level {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid #6b5427;
+  background: #2a2112;
+  color: #ffe1ad;
+  font-size: 20px;
+}
+.rank-line strong {
+  display: block;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 24px;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+}
+.rank-line .xp {
+  color: var(--amber);
+}
+.rank-next {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rack {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+  min-height: 33px;
+}
+.rack-empty {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.record .stat .sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.record-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.record-panel {
+  padding: 12px 14px;
+}
+.record-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.record-table th,
+.record-table td {
+  padding: 5px 0;
+  text-align: right;
+  font-weight: 400;
+  border-top: 1px solid var(--line-soft);
+}
+.record-table thead th {
+  border-top: 0;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.record-table th:first-child {
+  text-align: left;
+}
+.rating-row {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rating-row li {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 40px;
+  padding: 8px 0;
+  border-radius: var(--r);
+  background: var(--panel-2);
+  font-size: 16px;
+}
+.rating-badge.C,
+.rating-badge.D,
+.rating-badge.none {
+  color: var(--text-2);
+}
+
+.comm-group + .comm-group {
+  margin-top: 16px;
+}
+.comm-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+.comm {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line-soft);
+  background: var(--panel);
+}
+.comm .ribbon {
+  margin-top: 4px;
+}
+.comm.earned {
+  border-color: #6b5427;
+  background: linear-gradient(120deg, rgba(255, 181, 71, 0.09), transparent 60%), var(--panel);
+}
+.comm.locked,
+.comm.classified {
+  border-style: dashed;
+  border-color: var(--line);
+}
+.comm-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.comm-body strong {
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  color: var(--text-2);
+}
+.comm.earned .comm-body strong {
+  color: #ffe1ad;
+}
+.comm.classified .comm-body strong {
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 15px;
+}
+.comm .req {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.comm .got {
+  font-size: 12px;
+  color: var(--amber);
+}
+.comm .got.pending {
+  color: var(--text-3);
+}
+.comm .prog {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.night-list,
+.recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.night-list li,
+.recent-list li {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--line-soft);
+  background: var(--panel);
+}
+.night-list li {
+  grid-template-columns: 28px minmax(0, 1fr) auto 30px;
+}
+.night-list .idx {
+  color: var(--text-3);
+}
+.night-list .name,
+.recent-list .name {
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.night-list li.done .name,
+.recent-list .name {
+  color: var(--text);
+}
+.night-list .tries {
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: right;
+}
+.recent-list li {
+  grid-template-columns: 30px minmax(0, 1fr) auto auto auto;
+  font-size: 13px;
+}
+
+/* ---------------------------------------------------------------- debrief: what the night earned */
+.xp-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line-soft);
+  background: var(--panel);
+}
+.xp-strip .who strong {
+  display: block;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+}
+.xp-strip .bar {
+  display: grid;
+  gap: 5px;
+}
+.xp-strip .bar .meter {
+  height: 8px;
+  border-radius: 4px;
+}
+.xp-strip .bar .meter > span {
+  transition: none;
+}
+.xp-strip .bar small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.xp-strip .gain {
+  font-size: 18px;
+  color: var(--amber);
+}
+.xp-strip.promoted {
+  border-color: #6b5427;
+  background: linear-gradient(90deg, rgba(255, 181, 71, 0.14), transparent 70%), var(--panel);
+  animation: promoted 900ms ease-out 1;
+}
+.xp-strip .promo {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px dashed #6b5427;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffe1ad;
+}
+@keyframes promoted {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 181, 71, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 16px rgba(255, 181, 71, 0);
+  }
+}
+
+.earned-panel {
+  padding: 14px 16px 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid #6b5427;
+  background: linear-gradient(120deg, rgba(255, 181, 71, 0.1), transparent 55%), var(--panel);
+}
+.earned-panel h2 {
+  margin: 0 0 12px;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffe1ad;
+}
+.earned-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px 20px;
+}
+.earned-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  align-items: center;
+  animation: award-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 380ms + 500ms);
+}
+.earned-list strong {
+  display: block;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  color: var(--text);
+}
+.earned-list span.req {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.earned-list li .ribbon {
+  animation: ribbon-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: inherit;
+}
+@keyframes award-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ribbon-in {
+  from {
+    transform: scaleX(0.2);
+    filter: brightness(2.2);
+  }
+  to {
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .record {
+    gap: 22px;
+  }
+  .record-file {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+  .record-split {
+    grid-template-columns: 1fr;
+  }
+  .record .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .night-list li {
+    grid-template-columns: 24px minmax(0, 1fr) 30px;
+  }
+  .night-list .tries {
+    grid-column: 2 / 3;
+    grid-row: 2;
+    text-align: left;
+  }
+  .night-list li .rating-badge {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+  .recent-list li {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+  }
+  .recent-list .date,
+  .recent-list .readout.dim {
+    display: none;
+  }
+  .xp-strip {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .xp-strip .bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

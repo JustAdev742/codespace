@@ -17,6 +17,8 @@ export interface FeedSurface {
   lastDraw: number;
   /** shown on top of the main monitor while the picture changes */
   switchedAt: number;
+  /** when this screen powers on at the start of the shift (set by the loop) */
+  bootAt?: number;
 }
 
 export interface FeedLoopOptions {
@@ -156,6 +158,9 @@ export class FeedLoop {
   private surfaces = new Set<FeedSurface>();
   private raf = 0;
   private running = false;
+  /** the desk powers up once, when its first screens are mounted */
+  private bootFrom = 0;
+  private bootCount = 0;
 
   constructor(
     private source: OpSource,
@@ -164,6 +169,10 @@ export class FeedLoop {
 
   add(s: FeedSurface) {
     this.surfaces.add(s);
+    // screens mounted with the desk come on one after another: the main monitor first, then along the wall
+    const now = performance.now();
+    if (!this.bootFrom) this.bootFrom = now;
+    if (now - this.bootFrom < 500) s.bootAt = this.bootFrom + (s.large ? 380 : 700 + this.bootCount++ * 120);
     if (new URLSearchParams(window.location.search).has("debug")) (window as unknown as { __heistFeeds: Set<FeedSurface> }).__heistFeeds = this.surfaces;
     if (!this.running) {
       this.running = true;
@@ -234,9 +243,26 @@ export class FeedLoop {
       s.hits = [];
       return;
     }
+    const boot = s.bootAt !== undefined && !o.reducedMotion ? now - s.bootAt : BOOT_MS;
+    if (boot < 0) {
+      // not powered yet: dark glass and a standby lamp
+      ctx.fillStyle = "#040505";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#3a1512";
+      ctx.fillRect(w - 9, h - 9, 3, 3);
+      s.hits = [];
+      // come back as soon as it is due, whatever the feed frame rate
+      s.lastDraw = 0;
+      return;
+    }
     const input = buildInput(s.feed, cur, prev, now, s, o);
     if (!input) return;
     s.hits = renderFeed(ctx, w, h, input);
+    if (boot < BOOT_MS) {
+      powerOn(ctx, w, h, boot / BOOT_MS);
+      s.lastDraw = 0;
+      return;
+    }
     // switching animation: a short roll of static over the new picture
     const since = now - s.switchedAt;
     if (since < 260 && !o.reducedMotion) {
@@ -249,6 +275,27 @@ export class FeedLoop {
       ctx.fillRect(0, ((since / 260) * h) % h, w, h * 0.18);
     }
   }
+}
+
+const BOOT_MS = 620;
+
+/** A tube coming on over the picture: a line across the middle, opening to the full frame through a wash of white. */
+function powerOn(ctx: CanvasRenderingContext2D, w: number, h: number, k: number) {
+  const line = Math.min(1, k / 0.22);
+  const open = k < 0.22 ? 0 : 1 - (1 - (k - 0.22) / 0.78) ** 3;
+  const half = Math.max(1, (h / 2) * open);
+  const cx = w / 2;
+  const hw = (w / 2) * (0.15 + 0.85 * line);
+  ctx.fillStyle = "#040505";
+  ctx.fillRect(0, 0, w, h / 2 - half);
+  ctx.fillRect(0, h / 2 + half, w, h / 2 - half);
+  if (hw < w / 2) {
+    ctx.fillRect(0, h / 2 - half, cx - hw, half * 2);
+    ctx.fillRect(cx + hw, h / 2 - half, cx - hw, half * 2);
+  }
+  // the picture starts overexposed and settles
+  ctx.fillStyle = `rgba(225,240,232,${(0.85 * (1 - open) ** 1.5).toFixed(3)})`;
+  ctx.fillRect(cx - hw, h / 2 - half, hw * 2, half * 2);
 }
 
 export function hitAt(s: FeedSurface, x: number, y: number): string | null {

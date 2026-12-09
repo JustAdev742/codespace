@@ -18,6 +18,7 @@ import { Results } from "./screens/Results";
 import { Endless } from "./screens/Endless";
 import { Settings as SettingsScreen } from "./screens/Settings";
 import { HowTo } from "./screens/HowTo";
+import { ServiceRecord } from "./screens/Record";
 import { Multiplayer } from "./net/Multiplayer";
 
 type Play =
@@ -31,6 +32,7 @@ type Screen =
   | { id: "endless" }
   | { id: "settings" }
   | { id: "howto" }
+  | { id: "record" }
   | { id: "multiplayer" }
   | { id: "game"; play: Play; cfg: MatchConfig; run: number }
   | { id: "results"; play: Play; result: MatchResult; granted: UnlockId[]; levelUp: string | null };
@@ -143,6 +145,8 @@ export function App() {
       return <SettingsScreen onBack={menu} />;
     case "howto":
       return <HowTo onBack={menu} />;
+    case "record":
+      return <ServiceRecord onBack={menu} />;
     case "multiplayer":
       return <Multiplayer onBack={menu} />;
     case "game": {

@@ -94,8 +94,10 @@ interface Scene {
   items: Face[];
   /** furniture, machines and vehicles, each sorted as one object */
   models: Model[];
-  /** soft contact shadows under props: x0, y0, x1, y1, darkness, light group */
+  /** soft shadows under props: x0, y0, x1, y1, darkness, light group, then how far the light throws them (dx, dy) */
   shadows: number[];
+  /** where a wall meets the floor: x0, y0, x1, y1 along the wall, then the way into the room (nx, ny) */
+  ao: number[];
 }
 
 const WALL_H = 3.0;
@@ -253,6 +255,128 @@ function fixturesOn(map: GameMap, f: FloorId): Fixture[] {
   return out;
 }
 
+const isOpen = (t: number) => t === T_FLOOR || t === T_DOOR || t === T_OUTDOOR || t === T_COUNTER;
+
+/** A tile's lighting group; door openings and counters belong to none and take a neighbour's. */
+function tileLight(map: GameMap, f: FloorId, i: number): number {
+  const fl = map.floors[f];
+  const l = fl.light[i];
+  if (l >= 0) return l;
+  const x = i % GRID_W;
+  const y = Math.floor(i / GRID_W);
+  for (const [dx, dy] of NEIGHBOURS) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= map.W || ny >= map.H) continue;
+    const nl = fl.light[idx(nx, ny)];
+    if (nl >= 0) return nl;
+  }
+  return -1;
+}
+
+const illumCache: Float32Array[] = [];
+
+/**
+ * How much of its group's light each tile really gets, about 0.7 to 1.15:
+ * brightest under a fixture, falling off between them, and duller still in
+ * corners where two walls close in. Baked once per floor from the fixture
+ * layout; the group's level (on, off, brownout) multiplies it every frame.
+ */
+function illumOn(map: GameMap, f: FloorId): Float32Array {
+  if (illumCache[f]) return illumCache[f];
+  const fl = map.floors[f];
+  const byLight = new Map<number, Fixture[]>();
+  for (const fx of fixturesOn(map, f)) {
+    const list = byLight.get(fx.light);
+    if (list) list.push(fx);
+    else byLight.set(fx.light, [fx]);
+  }
+  const raw = new Float32Array(map.W * map.H);
+  const peak = new Map<number, number>();
+  const lightAt = new Int16Array(map.W * map.H).fill(-1);
+  for (let y = 0; y < map.H; y++)
+    for (let x = 0; x < map.W; x++) {
+      const i = idx(x, y);
+      if (!isOpen(fl.tile[i])) continue;
+      const l = tileLight(map, f, i);
+      lightAt[i] = l;
+      const list = byLight.get(l);
+      if (!list) continue;
+      let e = 0;
+      for (const fx of list) {
+        const r0 = fx.outdoor ? 3.6 : 1.5;
+        e += 1 / (1 + ((x + 0.5 - fx.x) ** 2 + (y + 0.5 - fx.y) ** 2) / (r0 * r0));
+      }
+      raw[i] = e;
+      if (e > (peak.get(l) ?? 0)) peak.set(l, e);
+    }
+  const out = new Float32Array(map.W * map.H).fill(1);
+  const wall = (x: number, y: number) => x < 0 || y < 0 || x >= map.W || y >= map.H || !isOpen(fl.tile[idx(x, y)]);
+  for (let y = 0; y < map.H; y++)
+    for (let x = 0; x < map.W; x++) {
+      const i = idx(x, y);
+      if (!isOpen(fl.tile[i])) continue;
+      const top = peak.get(lightAt[i]);
+      let k = top ? 0.5 + 0.62 * (raw[i] / top) ** 0.9 : 0.8;
+      // corners gather less light than open floor
+      const closed = (wall(x - 1, y) ? 1 : 0) + (wall(x + 1, y) ? 1 : 0) + (wall(x, y - 1) ? 1 : 0) + (wall(x, y + 1) ? 1 : 0);
+      if (closed >= 2 && fl.tile[i] !== T_DOOR) k *= 0.93;
+      out[i] = k;
+    }
+  illumCache[f] = out;
+  return out;
+}
+
+/** The field between tile centres, so a person walking through a pool of light brightens smoothly. */
+function illumAt(map: GameMap, f: FloorId, x: number, y: number): number {
+  const g = illumOn(map, f);
+  const fl = map.floors[f];
+  const fx = x - 0.5;
+  const fy = y - 0.5;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const here = g[idx(Math.min(map.W - 1, Math.max(0, Math.floor(x))), Math.min(map.H - 1, Math.max(0, Math.floor(y))))];
+  let sum = 0;
+  let wsum = 0;
+  for (let j = 0; j < 2; j++)
+    for (let i = 0; i < 2; i++) {
+      const tx = x0 + i;
+      const ty = y0 + j;
+      if (tx < 0 || ty < 0 || tx >= map.W || ty >= map.H || !isOpen(fl.tile[idx(tx, ty)])) continue;
+      const w = (i ? fx - x0 : 1 - (fx - x0)) * (j ? fy - y0 : 1 - (fy - y0));
+      sum += g[idx(tx, ty)] * w;
+      wsum += w;
+    }
+  return wsum > 0.01 ? sum / wsum : here;
+}
+
+const NEUTRAL: RGB = [1, 1, 1];
+const WARM_ROOMS = new Set(["hall", "vestibule", "reception", "teller", "lift_lobby", "loans", "accounts", "manager", "records"]);
+const COOL_ROOMS = new Set(["server", "vault", "vault_entry", "security"]);
+const tintCache: RGB[][] = [];
+
+/** The colour of each lighting group's lamps: warm in the public rooms, cold white in the secure ones, sodium on the street. */
+function lightTints(map: GameMap): RGB[] {
+  const key = 0;
+  if (tintCache[key]) return tintCache[key];
+  const out: RGB[] = map.lights.map((L) => {
+    if (L.fixedLevel !== null) return [1.14, 0.94, 0.7] as RGB;
+    const fl = map.floors[L.floor];
+    let warm = 0;
+    let cool = 0;
+    for (const t of L.tiles) {
+      const r = fl.room[t] >= 0 ? map.rooms[fl.room[t]].id : "";
+      if (WARM_ROOMS.has(r)) warm++;
+      else if (COOL_ROOMS.has(r)) cool++;
+    }
+    if (warm > L.tiles.length / 2) return [1.06, 1.0, 0.9] as RGB;
+    if (cool > L.tiles.length / 2) return [0.92, 0.99, 1.08] as RGB;
+    return [0.98, 1.0, 0.96] as RGB;
+  });
+  tintCache[key] = out;
+  return out;
+}
+
 function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: number): Scene {
   const fl = map.floors[f];
   const R = range + 3;
@@ -266,26 +390,24 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
   const seams: number[] = [];
   const paint: number[] = [];
   const out: PropOut = { models: [], shadows: [], paint };
-  const open = (t: number) => t === T_FLOOR || t === T_DOOR || t === T_OUTDOOR || t === T_COUNTER;
+  const open = isOpen;
+  const illum = illumOn(map, f);
   const inRange = (x: number, y: number) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= R * R;
   const roomAt = (i: number) => (fl.room[i] >= 0 ? map.rooms[fl.room[i]] : null);
-  // door openings and counters belong to no lighting group: they take a neighbour's light
-  const lightOf = (i: number) => {
-    const l = fl.light[i];
-    if (l >= 0) return l;
-    const x = i % GRID_W;
-    const y = Math.floor(i / GRID_W);
-    for (const [dx, dy] of NEIGHBOURS) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= map.W || ny >= map.H) continue;
-      const nl = fl.light[idx(nx, ny)];
-      if (nl >= 0) return nl;
+  const lightOf = (i: number) => tileLight(map, f, i);
+  /** light a whole object by where it stands */
+  const dress = (models: Model[], from: number) => {
+    for (let k = from; k < models.length; k++) {
+      const m = models[k];
+      const g = illum[idx(Math.min(map.W - 1, Math.max(0, Math.floor(m.x))), Math.min(map.H - 1, Math.max(0, Math.floor(m.y))))];
+      for (const face of m.faces) {
+        face.shade *= g;
+        if (face.decals) for (const dc of face.decals) dc.shade *= g;
+      }
     }
-    return -1;
   };
 
-  // floor and ceiling runs: consecutive tiles in a row with the same material and light
+  // floor and ceiling runs: consecutive tiles in a row with the same material, light and brightness
   for (let y = y0; y <= y1; y++) {
     let runStart = -1;
     let key = "";
@@ -293,9 +415,10 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
     let light = -1;
     let jointed = false;
     let indoor = false;
+    let glow = 1;
     const flush = (endX: number) => {
       if (runStart < 0) return;
-      const shade = y % 2 === 0 ? 1 : 0.955;
+      const shade = (y % 2 === 0 ? 1 : 0.965) * glow;
       floor.push({
         pts: [
           [runStart, y, 0],
@@ -317,7 +440,8 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
           ],
           rgb: MATERIAL.ceiling,
           light,
-          shade: 0.62,
+          // the ceiling is lit by what bounces off the floor: it follows the pools, more gently
+          shade: 0.62 * (0.55 + 0.45 * glow),
         });
       if (jointed) {
         seams.push(runStart, y, endX, y);
@@ -336,13 +460,16 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
       const room = roomAt(i)?.id ?? null;
       const mat = roomFloorMaterial(room, t === T_OUTDOOR);
       const l = lightOf(i);
-      const k = `${mat}:${l}:${t === T_OUTDOOR}`;
+      // brightness in steps of 3 %: finer than the eye separates under sensor noise
+      const q = Math.round(illum[i] / 0.03);
+      const k = `${mat}:${l}:${t === T_OUTDOOR}:${q}`;
       if (k !== key) {
         flush(x);
         runStart = x;
         key = k;
         rgb = MATERIAL[mat];
         light = l;
+        glow = q * 0.03;
         jointed = JOINTED.has(mat);
         indoor = t !== T_OUTDOOR;
       }
@@ -399,10 +526,15 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
         if (outdoorSide) {
           // facade: a row of dark windows above the ground floor
           deco = hash(x, y) > 0.35 ? { h: [0.42, 0.47, 0.68, 0.73], col: "rgba(0,0,0,0.35)" } : { h: [0.45], col: "rgba(0,0,0,0.3)" };
-        } else if (room && FINISHED.has(room.id)) deco = { h: [0.33, 0.95], col: "rgba(0,0,0,0.16)" };
-        else if (room && (room.id === "parking" || room.id === "generator")) deco = { h: [0.18], col: "rgba(255,200,60,0.35)" };
+        } else if (room && FINISHED.has(room.id))
+          // a dado below the rail, and the ceiling's shadow at the top of the wall
+          deco = { h: [0.33, 0.95], col: "rgba(0,0,0,0.16)", fills: [[0, 0.33, "rgba(0,0,0,0.09)"], [0.8, 1, "rgba(0,0,0,0.13)"]] };
+        else if (room && (room.id === "parking" || room.id === "generator")) deco = { h: [0.18], col: "rgba(255,200,60,0.35)", fills: [[0.78, 1, "rgba(0,0,0,0.16)"]] };
+        else deco = { fills: [[0.8, 1, "rgba(0,0,0,0.14)"]] };
         const li = lightOf(i);
-        const face: Face = { pts, rgb, light: li, shade, n: [-dx, -dy], deco };
+        // walls stand a little further from the lamps than the floor under them
+        const wshade = shade * (outdoorSide ? 0.75 + 0.3 * illum[i] : 0.16 + 0.84 * illum[i]);
+        const face: Face = { pts, rgb, light: li, shade: wshade, n: [-dx, -dy], deco };
         const fx = fixtures.get(`${i}:${dx},${dy}`);
         if (fx) face.decals = fx;
         items.push(face);
@@ -416,9 +548,44 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
           ],
           rgb: [rgb[0] * 0.55, rgb[1] * 0.55, rgb[2] * 0.55],
           light: li,
-          shade,
+          shade: wshade,
           n: [-dx, -dy],
         });
+      }
+    }
+
+  // where walls meet the floor, merged into runs along each wall line
+  const ao: number[] = [];
+  const solid = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= map.W || y >= map.H) return true;
+    const t = fl.tile[idx(x, y)];
+    return t === T_WALL || t === 0;
+  };
+  const stands = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && open(fl.tile[idx(x, y)]) && fl.tile[idx(x, y)] !== T_DOOR && inRange(x, y);
+  for (let y = y0; y <= y1; y++)
+    for (const dy of [-1, 1]) {
+      let start = -1;
+      for (let x = x0; x <= x1 + 1; x++) {
+        const edge = x <= x1 && stands(x, y) && solid(x, y + dy);
+        if (edge && start < 0) start = x;
+        if (!edge && start >= 0) {
+          const ey = dy < 0 ? y : y + 1;
+          ao.push(start, ey, x, ey, 0, -dy);
+          start = -1;
+        }
+      }
+    }
+  for (let x = x0; x <= x1; x++)
+    for (const dx of [-1, 1]) {
+      let start = -1;
+      for (let y = y0; y <= y1 + 1; y++) {
+        const edge = y <= y1 && stands(x, y) && solid(x + dx, y);
+        if (edge && start < 0) start = y;
+        if (!edge && start >= 0) {
+          const ex = dx < 0 ? x : x + 1;
+          ao.push(ex, start, ex, y, -dx, 0);
+          start = -1;
+        }
       }
     }
 
@@ -432,7 +599,9 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
       const alongY = counter(x, y - 1) || counter(x, y + 1);
       const prev = alongY ? counter(x, y - 1) : counter(x - 1, y);
       const next = alongY ? counter(x, y + 1) : counter(x + 1, y);
+      const from = out.models.length;
       counterModel(x, y, alongY, prev, next, lightOf(i), out);
+      dress(out.models, from);
     }
 
   // props
@@ -442,7 +611,11 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
     if ((d.x + d.w / 2 - cx) ** 2 + (d.y + d.h / 2 - cy) ** 2 > (R + 2) ** 2) continue;
     const li = lightOf(idx(Math.min(map.W - 1, Math.floor(d.x + d.w / 2)), Math.min(map.H - 1, Math.floor(d.y + d.h / 2))));
     if (d.type === "stairs" || d.type === "pull") fixtureProp(map, f, p, li, items, paint);
-    else buildPropModel(map, f, p, li, out);
+    else {
+      const from = out.models.length;
+      buildPropModel(map, f, p, li, out);
+      dress(out.models, from);
+    }
   }
 
   // vent grilles in the ceiling
@@ -478,17 +651,48 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
       light: lightOf(i),
     };
   };
+  const doorsFrom = out.models.length;
   for (const d of nearDoors) buildDoor(map, d, wallSide, lightOf(d.tiles[0]), out.models);
+  dress(out.models, doorsFrom);
+  const near = fixturesOn(map, f).filter((fx) => inRange(Math.floor(fx.x), Math.floor(fx.y)));
+  // each prop's shadow leans away from the nearest lamp of its own group
+  const shadows: number[] = [];
+  for (let i = 0; i < out.shadows.length; i += 6) {
+    const mx = (out.shadows[i] + out.shadows[i + 2]) / 2;
+    const my = (out.shadows[i + 1] + out.shadows[i + 3]) / 2;
+    const [tx, ty] = throwFrom(near, out.shadows[i + 5], mx, my, 0.3);
+    shadows.push(out.shadows[i], out.shadows[i + 1], out.shadows[i + 2], out.shadows[i + 3], out.shadows[i + 4], out.shadows[i + 5], tx, ty);
+  }
   return {
     floor,
     ceil,
-    fixtures: fixturesOn(map, f).filter((fx) => inRange(Math.floor(fx.x), Math.floor(fx.y))),
+    fixtures: near,
     seams,
     paint,
     items,
     models: out.models,
-    shadows: out.shadows,
+    shadows,
+    ao,
   };
+}
+
+/** Which way, and how far, the nearest lamp of a group throws a shadow from a point on the floor. */
+function throwFrom(fixtures: Fixture[], light: number, x: number, y: number, reach: number): [number, number] {
+  let best: Fixture | null = null;
+  let bd = Infinity;
+  for (const fx of fixtures) {
+    if (fx.light !== light) continue;
+    const d = (fx.x - x) ** 2 + (fx.y - y) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = fx;
+    }
+  }
+  if (!best || bd < 1e-4) return [0, 0];
+  const d = Math.sqrt(bd);
+  // straight under a lamp nothing is thrown; a few metres off, the full reach
+  const k = (reach * Math.min(1, d / (best.outdoor ? 6 : 2.5))) / d;
+  return [(x - best.x) * k, (y - best.y) * k];
 }
 
 /** Props that are not objects of their own: stair nosings painted on the floor, fire pull stations on a wall. */
@@ -680,10 +884,13 @@ function scanlines(ctx: CanvasRenderingContext2D): CanvasPattern | null {
 
 // ------------------------------------------------------------------ colour
 /** Every surface catches a little stray light: exit signs, screens, the street through the glass. */
-const AMBIENT = 0.06;
+const AMBIENT = 0.065;
+/** That stray light is cold: the dark of a building at night reads blue against its lamps. */
+const AMB_R = AMBIENT * 0.7;
+const AMB_G = AMBIENT * 0.92;
+const AMB_B = AMBIENT * 1.32;
 
-function shadeColor(rgb: RGB, level: number, shade: number, fog: number, mode: CameraMode): string {
-  const lit = Math.min(1.25, AMBIENT + level) * shade * fog;
+function shadeColor(rgb: RGB, level: number, shade: number, fog: number, mode: CameraMode, tint: RGB = NEUTRAL): string {
   if (mode === "nv") {
     const lum = (0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]) / 255;
     const v = Math.min(1, (0.2 + Math.min(1, level) * 0.9) * lum * shade * fog * 1.8 + 0.03);
@@ -693,7 +900,9 @@ function shadeColor(rgb: RGB, level: number, shade: number, fog: number, mode: C
     const v = (0.16 + 0.06 * shade) * fog;
     return `rgb(${(v * 120) | 0},${(v * 70) | 0},${(v * 210) | 0})`;
   }
-  return `rgb(${Math.min(255, rgb[0] * lit) | 0},${Math.min(255, rgb[1] * lit) | 0},${Math.min(255, rgb[2] * lit) | 0})`;
+  const k = Math.min(1.25, level);
+  const s = shade * fog;
+  return `rgb(${Math.min(255, rgb[0] * (k * tint[0] + AMB_R) * s) | 0},${Math.min(255, rgb[1] * (k * tint[1] + AMB_G) * s) | 0},${Math.min(255, rgb[2] * (k * tint[2] + AMB_B) * s) | 0})`;
 }
 
 function emitColor(rgb: RGB, mode: CameraMode, k: number): string {
@@ -720,6 +929,9 @@ function flicker(level: number, phase: number, time: number): number {
 }
 
 // ------------------------------------------------------------------ main entry
+/** lamp colours by lighting group, for the frame being drawn */
+let tints: RGB[] = [];
+const tintOf = (li: number): RGB => tints[li] ?? NEUTRAL;
 const polyBuf = new Array<number>(80).fill(0);
 const segBuf = [0, 0, 0, 0];
 
@@ -750,6 +962,7 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
   };
   const mode = input.mode;
   const scene = sceneFor(map, input.id, c);
+  tints = lightTints(map);
   const fogOf = (d: number) => Math.max(0.35, 1 - (d / (c.range + 4)) * 0.6);
   const outdoorCam = !!map.cameraById.get(input.id)?.def.outdoor;
   const detail = input.large || W >= 260;
@@ -776,6 +989,7 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
   // pools of light under every fixture that is on, then the shade under the furniture
   if (mode !== "thermal") {
     drawLightPools(ctx, p, map, input, scene);
+    drawWallBase(ctx, p, scene.ao, input, detail);
     drawShadows(ctx, p, map, input, scene.shadows, fogOf, detail);
   }
 
@@ -855,7 +1069,7 @@ function tracePoly(ctx: CanvasRenderingContext2D, n: number) {
 function fillFace(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, f: Face, input: FeedInput, fog: number) {
   const n = projectPoly(p, f.pts, polyBuf);
   if (n < 3) return;
-  ctx.fillStyle = shadeColor(f.rgb, lightLevel(map, input.lights, f.light), f.shade, fog, input.mode);
+  ctx.fillStyle = shadeColor(f.rgb, lightLevel(map, input.lights, f.light), f.shade, fog, input.mode, tintOf(f.light));
   tracePoly(ctx, n);
   ctx.fill();
 }
@@ -907,11 +1121,51 @@ function drawModel(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, m: Mode
   }
 }
 
+/** grow, strength, and how much of the lamp's throw each layer takes: the fringe leans, the core stays under the prop */
 const SHADOW_SOFT = [
-  [0.12, 0.45],
-  [0, 0.6],
+  [0.14, 0.4, 1],
+  [0.02, 0.6, 0.35],
 ];
-const SHADOW_HARD = [[0.05, 0.8]];
+const SHADOW_HARD = [[0.05, 0.8, 0.6]];
+
+const aoPts: V3[] = [
+  [0, 0, 0.003],
+  [0, 0, 0.003],
+  [0, 0, 0.003],
+  [0, 0, 0.003],
+];
+
+/** The floor darkens where it meets a wall: light does not reach into the angle. */
+function drawWallBase(ctx: CanvasRenderingContext2D, p: Proj, ao: number[], input: FeedInput, detail: boolean) {
+  const range2 = (input.cam.range + 3) ** 2;
+  const layers = detail ? [[0.55, 0.07], [0.22, 0.09]] : [[0.4, 0.12]];
+  for (const [w, a] of layers) {
+    ctx.fillStyle = `rgba(0,0,0,${a})`;
+    ctx.beginPath();
+    for (let i = 0; i < ao.length; i += 6) {
+      // the nearest point of the run decides whether it is worth drawing
+      const qx = Math.min(Math.max(p.cx, Math.min(ao[i], ao[i + 2])), Math.max(ao[i], ao[i + 2])) - p.cx;
+      const qy = Math.min(Math.max(p.cy, Math.min(ao[i + 1], ao[i + 3])), Math.max(ao[i + 1], ao[i + 3])) - p.cy;
+      if (qx * qx + qy * qy > range2) continue;
+      const nx = ao[i + 4] * w;
+      const ny = ao[i + 5] * w;
+      aoPts[0][0] = ao[i];
+      aoPts[0][1] = ao[i + 1];
+      aoPts[1][0] = ao[i + 2];
+      aoPts[1][1] = ao[i + 3];
+      aoPts[2][0] = ao[i + 2] + nx;
+      aoPts[2][1] = ao[i + 3] + ny;
+      aoPts[3][0] = ao[i] + nx;
+      aoPts[3][1] = ao[i + 1] + ny;
+      const n = projectPoly(p, aoPts, polyBuf);
+      if (n < 3) continue;
+      ctx.moveTo(polyBuf[0], polyBuf[1]);
+      for (let k = 1; k < n; k++) ctx.lineTo(polyBuf[k * 2], polyBuf[k * 2 + 1]);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+}
 
 /** Soft contact shadows: a darker core inside a fainter fringe, deeper in a lit room. */
 function drawShadows(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, input: FeedInput, s: number[], fogOf: (d: number) => number, detail: boolean) {
@@ -922,22 +1176,24 @@ function drawShadows(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, input
     [0, 0, 0.004],
   ];
   const range2 = (input.cam.range + 2) ** 2;
-  for (let i = 0; i < s.length; i += 6) {
+  for (let i = 0; i < s.length; i += 8) {
     const mx = (s[i] + s[i + 2]) / 2 - p.cx;
     const my = (s[i + 1] + s[i + 3]) / 2 - p.cy;
     if (mx * mx + my * my > range2) continue;
     const L = Math.min(1, lightLevel(map, input.lights, s[i + 5]));
     const a = s[i + 4] * (0.14 + 0.26 * L) * fogOf(Math.sqrt(mx * mx + my * my));
     if (a < 0.02) continue;
-    for (const [grow, k] of detail ? SHADOW_SOFT : SHADOW_HARD) {
-      pts[0][0] = s[i] - grow;
-      pts[0][1] = s[i + 1] - grow;
-      pts[1][0] = s[i + 2] + grow;
-      pts[1][1] = s[i + 1] - grow;
-      pts[2][0] = s[i + 2] + grow;
-      pts[2][1] = s[i + 3] + grow;
-      pts[3][0] = s[i] - grow;
-      pts[3][1] = s[i + 3] + grow;
+    for (const [grow, k, lean] of detail ? SHADOW_SOFT : SHADOW_HARD) {
+      const ox = s[i + 6] * lean;
+      const oy = s[i + 7] * lean;
+      pts[0][0] = s[i] - grow + ox;
+      pts[0][1] = s[i + 1] - grow + oy;
+      pts[1][0] = s[i + 2] + grow + ox;
+      pts[1][1] = s[i + 1] - grow + oy;
+      pts[2][0] = s[i + 2] + grow + ox;
+      pts[2][1] = s[i + 3] + grow + oy;
+      pts[3][0] = s[i] - grow + ox;
+      pts[3][1] = s[i + 3] + grow + oy;
       const n = projectPoly(p, pts, polyBuf);
       if (n < 3) continue;
       ctx.fillStyle = `rgba(0,0,0,${(a * k).toFixed(3)})`;
@@ -994,7 +1250,7 @@ function drawFace(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, f: Face,
     ctx.fillStyle = `rgb(${(255 * v) | 0},${(200 * v * v) | 0},${(90 * v * v * v) | 0})`;
   } else {
     if (f.part === "shutter") level *= 0.95;
-    ctx.fillStyle = shadeColor(f.rgb, level, f.shade, fog, mode);
+    ctx.fillStyle = shadeColor(f.rgb, level, f.shade, fog, mode, tintOf(f.light));
   }
   tracePoly(ctx, n);
   ctx.fill();
@@ -1040,6 +1296,21 @@ function drawDeco(ctx: CanvasRenderingContext2D, d: Deco, input: FeedInput, leve
   const mode = input.mode;
   const width = Math.hypot(polyBuf[2] - polyBuf[0], polyBuf[3] - polyBuf[1]);
   if (width < 4) return;
+  if (d.fills && mode === "normal")
+    for (const [v0, v1, col] of d.fills) {
+      const a = quadPt(0, v0);
+      const b = quadPt(1, v0);
+      const c2 = quadPt(1, v1);
+      const e = quadPt(0, v1);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.lineTo(c2[0], c2[1]);
+      ctx.lineTo(e[0], e[1]);
+      ctx.closePath();
+      ctx.fill();
+    }
   if (d.h || d.v) {
     ctx.strokeStyle = d.col ?? "rgba(0,0,0,0.3)";
     ctx.lineWidth = 1;
@@ -1166,13 +1437,13 @@ function drawBall(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, f: Face,
   const r = (b.r / cc[2]) * p.F;
   if (r < 1) return;
   const level = lightLevel(map, input.lights, f.light);
-  ctx.fillStyle = shadeColor(f.rgb, level, 0.85, fog, input.mode);
+  ctx.fillStyle = shadeColor(f.rgb, level, 0.85, fog, input.mode, tintOf(f.light));
   ctx.beginPath();
   ctx.ellipse(x, y, r, r * 0.9, 0, 0, Math.PI * 2);
   ctx.fill();
   if (input.mode === "normal" && r > 4) {
     // leaf clumps
-    ctx.fillStyle = shadeColor(f.rgb, level, 1.15, fog, input.mode);
+    ctx.fillStyle = shadeColor(f.rgb, level, 1.15, fog, input.mode, tintOf(f.light));
     for (let k = 0; k < 5; k++) {
       const a = k * 1.3 + b.c[0];
       ctx.beginPath();
@@ -1196,6 +1467,7 @@ function crack(ctx: CanvasRenderingContext2D, n: number) {
 }
 
 const circle12: [number, number][] = Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2), Math.sin((i / 12) * Math.PI * 2)]);
+const shadowPts: V3[] = circle12.map(() => [0, 0, 0.012]);
 
 /** An elliptical glow over the projected footprint of a disc on the floor. */
 function floorGlow(ctx: CanvasRenderingContext2D, p: Proj, x: number, y: number, r: number, color: string, alpha: number) {
@@ -1255,7 +1527,8 @@ function drawLightPools(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, in
     const level = flicker(lightLevel(map, input.lights, fx.light), fx.phase, input.time);
     if (level < 0.05) continue;
     const col = nv ? "120,255,150" : fx.outdoor ? "255,178,92" : "255,240,205";
-    floorGlow(ctx, p, fx.x, fx.y, fx.outdoor ? 5.5 : 2.4, col, Math.min(0.32, level * (fx.outdoor ? 0.5 : 0.2)) * (nv ? 0.6 : 1));
+    // the floor's own shading carries the falloff; this is the sheen on top of it
+    floorGlow(ctx, p, fx.x, fx.y, fx.outdoor ? 5.5 : 2.0, col, Math.min(0.32, level * (fx.outdoor ? 0.5 : 0.11)) * (nv ? 0.6 : 1));
   }
   for (const a of input.actors) {
     if (!a.flashlight || a.f !== input.cam.f) continue;
@@ -1282,13 +1555,17 @@ function drawFixtures(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, inpu
     const level = flicker(lightLevel(map, input.lights, fx.light), fx.phase, input.time);
     if (fx.panel) {
       if (p.cz >= WALL_H) continue;
+      // a panel right over the lens would smear across the top of the picture
+      if ((fx.x - p.cx) ** 2 + (fx.y - p.cy) ** 2 < 1.7) continue;
       const n = projectPoly(p, fx.panel, polyBuf);
       if (n < 3) continue;
       const on = level >= 0.05;
       ctx.fillStyle = on ? emitColor([255, 250, 232], mode, Math.min(1, 0.45 + level * 0.6)) : mode === "nv" ? "#1d3a22" : "#2a2c2e";
       tracePoly(ctx, n);
       ctx.fill();
-      if (on) glowAt(ctx, n, [255, 246, 220], 1.1 * Math.min(1, level), mode);
+      // halos of a far row of panels pile up into a white band along the ceiling: fade them with distance
+      const far = Math.hypot(fx.x - p.cx, fx.y - p.cy);
+      if (on && far < 13) glowAt(ctx, n, [255, 246, 220], 1.1 * Math.min(1, level) * (far < 6 ? 1 : 1 - (far - 6) / 9), mode);
     } else if (fx.outdoor) {
       // lamp post: a pole and a sodium head
       const base = toCam(p, fx.x, fx.y, 0);
@@ -1336,16 +1613,40 @@ function drawActor(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, a: Feed
   if (hpx < 2) return null;
   const mode = input.mode;
   const fig = buildFigure(a, input.time, hpx > 34 ? 1 : 0);
-  const tile = map.floors[a.f].light[idx(Math.floor(a.x), Math.floor(a.y))];
-  const L = lightLevel(map, input.lights, tile);
+  const tile = tileLight(map, a.f, idx(Math.floor(a.x), Math.floor(a.y)));
+  const L = lightLevel(map, input.lights, tile) * illumAt(map, a.f, a.x, a.y);
+  const tint = tintOf(tile);
 
-  // contact shadow
+  // the shadow the nearest lamp throws, and a darker one where the feet are
   if (mode !== "thermal") {
-    const r = a.kind === "robot" ? 0.4 : 0.32;
-    const pts: V3[] = circle12.map(([cx, cy]) => [a.x + cx * r, a.y + cy * r, 0.01]);
-    const n = projectPoly(p, pts, polyBuf);
+    const r = a.kind === "robot" ? 0.4 : 0.3;
+    const [tx, ty] = throwFrom(sceneFor(map, input.id, input.cam).fixtures, tile, a.x, a.y, a.kind === "robot" ? 0.35 : 1.15);
+    const len = Math.hypot(tx, ty);
+    const lit = Math.min(1, lightLevel(map, input.lights, tile));
+    if (len > 0.12 && lit > 0.08) {
+      const ux = tx / len;
+      const uy = ty / len;
+      for (let i = 0; i < 12; i++) {
+        // an ellipse from the feet out along the throw
+        const along = (circle12[i][0] * 0.5 + 0.5) * (len + r) - r * 0.6;
+        const across = circle12[i][1] * r * (0.95 - 0.25 * (circle12[i][0] * 0.5 + 0.5));
+        shadowPts[i][0] = a.x + ux * along - uy * across;
+        shadowPts[i][1] = a.y + uy * along + ux * across;
+      }
+      const n = projectPoly(p, shadowPts, polyBuf);
+      if (n >= 3) {
+        ctx.fillStyle = `rgba(0,0,0,${(0.2 * lit * fog).toFixed(3)})`;
+        tracePoly(ctx, n);
+        ctx.fill();
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      shadowPts[i][0] = a.x + circle12[i][0] * r;
+      shadowPts[i][1] = a.y + circle12[i][1] * r;
+    }
+    const n = projectPoly(p, shadowPts, polyBuf);
     if (n >= 3) {
-      ctx.fillStyle = `rgba(0,0,0,${(0.24 + Math.min(1, L) * 0.26) * fog})`;
+      ctx.fillStyle = `rgba(0,0,0,${((0.22 + lit * 0.2) * fog).toFixed(3)})`;
       tracePoly(ctx, n);
       ctx.fill();
     }
@@ -1394,7 +1695,10 @@ function drawActor(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, a: Feed
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
-  const lit = Math.min(1.2, AMBIENT + L) * fog;
+  const lit = Math.min(1.2, L) * fog;
+  const seal = hpx > 26;
+  ctx.lineWidth = 0.8;
+  ctx.lineJoin = "round";
   for (const { f } of vis) {
     const n = projectPoly(p, f.pts, polyBuf);
     if (n < 3) continue;
@@ -1405,10 +1709,15 @@ function drawActor(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, a: Feed
       const nz = f.n[2];
       const key = f.n[0] * KEY[0] + f.n[1] * KEY[1] + f.n[2] * KEY[2];
       const shade = 0.5 + 0.34 * Math.max(0, nz) + 0.26 * Math.max(0, key) - 0.14 * Math.max(0, -nz);
-      ctx.fillStyle = figureColor(f.rgb, shade, lit, L, fog, f.heat, mode);
+      ctx.fillStyle = figureColor(f.rgb, shade, lit, L, fog, f.heat, mode, tint);
     }
     tracePoly(ctx, n);
     ctx.fill();
+    if (seal) {
+      // facets meet edge to edge: a hairline in the facet's own colour closes the gap anti-aliasing leaves
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.stroke();
+    }
     for (let i = 0; i < n; i++) {
       const x = polyBuf[i * 2];
       const y = polyBuf[i * 2 + 1];
@@ -1440,7 +1749,7 @@ function drawActor(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, a: Feed
   return { id: a.id, x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
-function figureColor(rgb: RGB, shade: number, lit: number, L: number, fog: number, heat: number, mode: CameraMode): string {
+function figureColor(rgb: RGB, shade: number, lit: number, L: number, fog: number, heat: number, mode: CameraMode, tint: RGB): string {
   if (mode === "thermal") {
     // bodies glow: skin hottest, clothing warm, kit and machines cooler; faces turned away read a touch cooler
     const v = Math.min(1, heat * (0.82 + 0.18 * shade));
@@ -1451,8 +1760,8 @@ function figureColor(rgb: RGB, shade: number, lit: number, L: number, fog: numbe
     const v = Math.min(1, (0.25 + Math.min(1, L) * 0.85) * (lum * 1.6 + 0.12) * fog * shade);
     return `rgb(${(v * 110) | 0},${(v * 255) | 0},${(v * 130) | 0})`;
   }
-  const k = lit * shade;
-  return `rgb(${Math.min(255, rgb[0] * k) | 0},${Math.min(255, rgb[1] * k) | 0},${Math.min(255, rgb[2] * k) | 0})`;
+  const a = shade * fog;
+  return `rgb(${Math.min(255, rgb[0] * (lit * shade * tint[0] + AMB_R * a)) | 0},${Math.min(255, rgb[1] * (lit * shade * tint[1] + AMB_G * a)) | 0},${Math.min(255, rgb[2] * (lit * shade * tint[2] + AMB_B * a)) | 0})`;
 }
 
 /** A torch beam: a soft cone from the lens to a spot on the floor ahead. */

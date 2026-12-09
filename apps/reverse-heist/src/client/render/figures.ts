@@ -1,5 +1,5 @@
 // 3D figures for the CCTV feeds: people and cleaning robots built as real
-// geometry (tapered boxes and rings), posed every frame and handed back as
+// geometry (rounded tapering hulls, six-sided limbs and rings), posed every frame and handed back as
 // world-space faces for the feed renderer to cull, sort, light and draw with
 // the same camera projection as the building.
 //
@@ -100,18 +100,20 @@ function outfitFor(look: string, h: number): Outfit {
       // dark, but not uniform: black, navy, olive and charcoal kit tells one intruder from another
       const top = CREW_TOPS[Math.floor(h * 13.7 * CREW_TOPS.length) % CREW_TOPS.length];
       const legs: RGB = [top[0] * 0.78, top[1] * 0.78, top[2] * 0.8];
-      return { top, arms: top, legs, shoes: [20, 20, 22], skin: [128, 98, 80], hair: [30, 30, 33], hands: [26, 26, 28], waist: legs, balaclava: true };
+      return { top, arms: top, legs, shoes: [24, 24, 26], skin: [150, 116, 96], hair: [34, 34, 38], hands: [30, 30, 33], waist: legs, balaclava: true };
     }
   }
 }
 
+// dark kit, but lifted off black: a camera at night still separates a jacket from the shadow behind it
 const CREW_TOPS: RGB[] = [
-  [36, 38, 42],
-  [38, 44, 58],
-  [50, 54, 42],
-  [56, 56, 58],
-  [30, 30, 32],
+  [52, 55, 61],
+  [50, 59, 80],
+  [68, 74, 56],
+  [76, 76, 80],
+  [46, 46, 50],
 ];
+const PACK: RGB = [62, 68, 54];
 
 const KNEEL = new Set(["crackVault", "crackSafe", "grabLoot", "disableRobot", "forceHatch", "sabotageGen"]);
 const REACH = new Set(["hack", "badge", "tap", "loopCam", "cutPhone", "download", "pullFire", "sabotagePanel", "cutPower", "breach", "door"]);
@@ -140,6 +142,8 @@ function norm(a: V3): V3 {
 /** Builds faces in the figure's frame; groups of faces can be transformed together. */
 class Mesh {
   parts: FigurePart[] = [];
+  /** sides of a limb: six close up, four when the figure is a few pixels tall */
+  round = 6;
 
   face(pts: V3[], rgb: RGB, heat: number, c?: V3, nrm?: V3): FigurePart {
     const f: FigurePart = { pts, rgb, heat, c, nrm, n: [0, 0, 1] };
@@ -147,46 +151,79 @@ class Mesh {
     return f;
   }
 
-  /** A box whose long axis runs from a to b, w wide and d deep at each end. */
-  limb(a: V3, b: V3, w0: number, d0: number, w1: number, d1: number, rgb: RGB, heat: number, caps = true) {
+  /**
+   * A prism whose long axis runs from a to b, w wide and d deep (across its
+   * flats) at each end: an arm, a shin, a torch.
+   */
+  limb(a: V3, b: V3, w0: number, d0: number, w1: number, d1: number, rgb: RGB, heat: number, caps = true, sides = this.round) {
     const t = norm(sub(b, a));
     let ref: V3 = [0, 1, 0];
     if (Math.abs(dot(ref, t)) > 0.95) ref = [1, 0, 0];
     const s = norm(sub(ref, mul(t, dot(ref, t))));
     const q = cross(t, s);
-    const ring = (o: V3, w: number, d: number): V3[] => [
-      add(add(o, mul(s, -w / 2)), mul(q, -d / 2)),
-      add(add(o, mul(s, w / 2)), mul(q, -d / 2)),
-      add(add(o, mul(s, w / 2)), mul(q, d / 2)),
-      add(add(o, mul(s, -w / 2)), mul(q, d / 2)),
-    ];
+    // corners pushed out so the flats sit at the stated width
+    const k = 0.5 / Math.cos(Math.PI / sides);
+    const ring = (o: V3, w: number, d: number): V3[] => {
+      const out: V3[] = [];
+      for (let i = 0; i < sides; i++) {
+        const ang = ((i + 0.5) / sides) * Math.PI * 2;
+        out.push(add(add(o, mul(s, Math.cos(ang) * w * k)), mul(q, Math.sin(ang) * d * k)));
+      }
+      return out;
+    };
     const A = ring(a, w0, d0);
     const B = ring(b, w1, d1);
     const c = mul(add(a, b), 0.5);
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
       this.face([A[i], A[j], B[j], B[i]], rgb, heat, c);
     }
     if (caps) {
-      this.face([A[3], A[2], A[1], A[0]], rgb, heat, c);
-      this.face([B[0], B[1], B[2], B[3]], rgb, heat, c);
+      this.face([...A].reverse(), rgb, heat, c);
+      this.face(B, rgb, heat, c);
     }
   }
 
   /**
-   * An upright box, tapered in width from bottom (w0) to top (w1), from u0 (back)
-   * to u1 (front). Returns its faces by side so decals can be attached.
+   * A body built from rounded-rectangle sections stacked up z: each has a
+   * half-width w (across), half-depth d (front to back), a corner cut c and
+   * may sit forward by u. Tier i joins section i to i + 1 in colours[i].
+   * Returns each tier's front and rear face, for decals.
    */
-  block(u0: number, u1: number, w0: number, w1: number, z0: number, z1: number, rgb: RGB, heat: number, back?: RGB) {
-    const c: V3 = [(u0 + u1) / 2, 0, (z0 + z1) / 2];
-    const p = (u: number, v: number, z: number): V3 => [u, v, z];
-    const front = this.face([p(u1, -w0 / 2, z0), p(u1, w0 / 2, z0), p(u1, w1 / 2, z1), p(u1, -w1 / 2, z1)], rgb, heat, c);
-    const rear = this.face([p(u0, w0 / 2, z0), p(u0, -w0 / 2, z0), p(u0, -w1 / 2, z1), p(u0, w1 / 2, z1)], back ?? rgb, heat, c);
-    const left = this.face([p(u1, w0 / 2, z0), p(u0, w0 / 2, z0), p(u0, w1 / 2, z1), p(u1, w1 / 2, z1)], rgb, heat, c);
-    const right = this.face([p(u0, -w0 / 2, z0), p(u1, -w0 / 2, z0), p(u1, -w1 / 2, z1), p(u0, -w1 / 2, z1)], rgb, heat, c);
-    const top = this.face([p(u0, w1 / 2, z1), p(u0, -w1 / 2, z1), p(u1, -w1 / 2, z1), p(u1, w1 / 2, z1)], rgb, heat, c);
-    this.face([p(u0, -w0 / 2, z0), p(u0, w0 / 2, z0), p(u1, w0 / 2, z0), p(u1, -w0 / 2, z0)], rgb, heat, c);
-    return { front, rear, left, right, top };
+  hull(secs: { z: number; w: number; d: number; c: number; u?: number }[], colours: RGB[], heat: number, rear?: RGB) {
+    const outline = (q: { z: number; w: number; d: number; c: number; u?: number }): V3[] => {
+      const u = q.u ?? 0;
+      return [
+        [u + q.d, -q.w + q.c, q.z],
+        [u + q.d, q.w - q.c, q.z],
+        [u + q.d - q.c, q.w, q.z],
+        [u - q.d + q.c, q.w, q.z],
+        [u - q.d, q.w - q.c, q.z],
+        [u - q.d, -q.w + q.c, q.z],
+        [u - q.d + q.c, -q.w, q.z],
+        [u + q.d - q.c, -q.w, q.z],
+      ];
+    };
+    const tiers: { front: FigurePart; rear: FigurePart }[] = [];
+    let A = outline(secs[0]);
+    const mid = (i: number): V3 => [((secs[i].u ?? 0) + (secs[i + 1].u ?? 0)) / 2, 0, (secs[i].z + secs[i + 1].z) / 2];
+    this.face([...A].reverse(), colours[0], heat, mid(0));
+    for (let i = 0; i + 1 < secs.length; i++) {
+      const B = outline(secs[i + 1]);
+      const c = mid(i);
+      let front: FigurePart | null = null;
+      let back: FigurePart | null = null;
+      for (let k = 0; k < 8; k++) {
+        const j = (k + 1) % 8;
+        const f = this.face([A[k], A[j], B[j], B[k]], k === 4 && rear ? rear : colours[i], heat, c);
+        if (k === 0) front = f;
+        if (k === 4) back = f;
+      }
+      tiers.push({ front: front!, rear: back! });
+      A = B;
+    }
+    this.face(A, colours[colours.length - 1], heat, mid(secs.length - 2));
+    return tiers;
   }
 
   /**
@@ -270,6 +307,7 @@ const L_FORE = 0.26;
 export function buildFigure(a: FigureSpec, time: number, lod: number): Figure {
   if (a.kind === "robot") return robot(a, time, lod);
   const m = new Mesh();
+  m.round = lod > 0 ? 6 : 4;
   const h = hashId(a.id);
   const o = outfitFor(a.look, h);
   const busy = a.busy ?? "";
@@ -349,21 +387,34 @@ export function buildFigure(a: FigureSpec, time: number, lod: number): Figure {
     const knee: V3 = add(hip, [Math.sin(th) * L_THIGH, 0, -Math.cos(th) * L_THIGH]);
     const sh = th - legs[s].knee;
     const ankle: V3 = add(knee, [Math.sin(sh) * L_SHIN, 0, -Math.cos(sh) * L_SHIN]);
-    m.limb(hip, knee, 0.16, 0.17, 0.12, 0.13, o.legs, 0.72);
-    m.limb(knee, ankle, 0.12, 0.13, 0.095, 0.1, o.legs, 0.7);
-    // foot: flat, toe forward
+    m.limb(hip, knee, 0.165, 0.175, 0.125, 0.135, o.legs, 0.72);
+    m.limb(knee, ankle, 0.125, 0.135, 0.09, 0.1, o.legs, 0.7);
+    // shoe: heel to a lower toe, sole on the ground
     const fz = ankle[2] - ANKLE;
-    m.block(ankle[0] - 0.06, ankle[0] + 0.2, 0.1, 0.095, fz, fz + 0.085, o.shoes, 0.55);
+    m.limb([ankle[0] - 0.07, v, fz + 0.05], [ankle[0] + 0.2, v, fz + 0.032], 0.1, 0.1, 0.09, 0.064, o.shoes, 0.55, true, 4);
   }
 
   // ---- upper body, built upright, then leaned about the hips
   const upper = m.parts.length;
-  m.block(-0.1, 0.1, 0.33, 0.34, hipZ - 0.05, hipZ + 0.1, o.waist, 0.75);
-  // police wear the hi-vis vest over a navy shirt
-  m.block(-0.1, 0.105, 0.32, 0.33, hipZ + 0.1, hipZ + 0.27, a.look === "police" ? o.arms : o.top, 0.8);
   const chestZ0 = hipZ + 0.27;
   const chestZ1 = hipZ + 0.53;
-  const chest = m.block(-0.11, 0.115, 0.34, 0.42, chestZ0, chestZ1, o.top, 0.82);
+  // hips, a narrower waist, the chest widening to the shoulders, then the slope up to the neck.
+  // Police wear the hi-vis vest over a navy shirt.
+  const belly = a.look === "police" ? o.arms : o.top;
+  const torso = m.hull(
+    [
+      { z: hipZ - 0.06, w: 0.15, d: 0.095, c: 0.05 },
+      { z: hipZ + 0.1, w: 0.172, d: 0.105, c: 0.05 },
+      { z: chestZ0, w: 0.158, d: 0.113, c: 0.045, u: 0.002 },
+      { z: chestZ1 - 0.04, w: 0.208, d: 0.113, c: 0.05, u: 0.002 },
+      { z: chestZ1, w: 0.2, d: 0.113, c: 0.06, u: 0.002 },
+      { z: chestZ1 + 0.045, w: 0.085, d: 0.07, c: 0.03, u: 0.005 },
+    ],
+    [o.waist, belly, o.top, o.top, o.top],
+    0.8,
+  );
+  // chest details ride on the broad tier between waist and shoulders
+  const chest = torso[2];
   const fz = 0.115;
   const nF: V3 = [1, 0, 0];
   const nB: V3 = [-1, 0, 0];
@@ -374,53 +425,63 @@ export function buildFigure(a: FigureSpec, time: number, lod: number): Figure {
     [fz, -v0, z1],
   ];
   const quadB = (v0: number, v1: number, z0: number, z1: number): V3[] => [
-    [-0.11, v0, z0],
-    [-0.11, v1, z0],
-    [-0.11, v1, z1],
-    [-0.11, v0, z1],
+    [-0.111, v0, z0],
+    [-0.111, v1, z0],
+    [-0.111, v1, z1],
+    [-0.111, v0, z1],
   ];
   if (lod > 0) {
     switch (a.look) {
       case "staff_manager": {
         // open jacket: shirt and tie
-        m.decal(chest.front, [[fz, -0.075, chestZ1], [fz, 0.075, chestZ1], [fz, 0.0, chestZ1 - 0.2]], [222, 222, 216], nF, 0.85);
-        m.decal(chest.front, quadF(-0.018, 0.018, chestZ1 - 0.22, chestZ1 - 0.02), [120, 30, 40], nF, 0.85);
+        m.decal(chest.front, [[fz, -0.075, chestZ1 - 0.04], [fz, 0.075, chestZ1 - 0.04], [fz, 0.0, chestZ1 - 0.22]], [222, 222, 216], nF, 0.85);
+        m.decal(chest.front, quadF(-0.018, 0.018, chestZ1 - 0.23, chestZ1 - 0.05), [120, 30, 40], nF, 0.85);
         break;
       }
       case "staff_it": {
         // lanyard and badge
-        m.decal(chest.front, [[fz, -0.07, chestZ1], [fz, -0.05, chestZ1], [fz, 0.01, chestZ1 - 0.17], [fz, -0.01, chestZ1 - 0.17]], [60, 120, 200], nF, 0.8);
-        m.decal(chest.front, [[fz, 0.07, chestZ1], [fz, 0.05, chestZ1], [fz, -0.01, chestZ1 - 0.17], [fz, 0.01, chestZ1 - 0.17]], [60, 120, 200], nF, 0.8);
+        m.decal(chest.front, [[fz, -0.07, chestZ1 - 0.04], [fz, -0.05, chestZ1 - 0.04], [fz, 0.01, chestZ1 - 0.17], [fz, -0.01, chestZ1 - 0.17]], [60, 120, 200], nF, 0.8);
+        m.decal(chest.front, [[fz, 0.07, chestZ1 - 0.04], [fz, 0.05, chestZ1 - 0.04], [fz, -0.01, chestZ1 - 0.17], [fz, 0.01, chestZ1 - 0.17]], [60, 120, 200], nF, 0.8);
         m.decal(chest.front, quadF(-0.035, 0.035, chestZ1 - 0.25, chestZ1 - 0.16), [230, 232, 226], nF, 0.6);
         break;
       }
       case "staff_cleaner": {
-        m.decal(chest.front, quadF(-0.17, 0.17, chestZ0 + 0.08, chestZ0 + 0.115), [220, 220, 210], nF, 0.7);
-        m.decal(chest.rear, quadB(-0.17, 0.17, chestZ0 + 0.08, chestZ0 + 0.115), [220, 220, 210], nB, 0.7);
+        m.decal(chest.front, quadF(-0.12, 0.12, chestZ0 + 0.08, chestZ0 + 0.115), [220, 220, 210], nF, 0.7);
+        m.decal(chest.rear, quadB(-0.12, 0.12, chestZ0 + 0.08, chestZ0 + 0.115), [220, 220, 210], nB, 0.7);
         break;
       }
       case "police": {
         // reflective band and a radio on the chest
-        m.decal(chest.front, quadF(-0.18, 0.18, chestZ0 + 0.06, chestZ0 + 0.095), [214, 218, 222], nF, 0.7);
-        m.decal(chest.rear, quadB(-0.18, 0.18, chestZ0 + 0.06, chestZ0 + 0.095), [214, 218, 222], nB, 0.7);
-        m.decal(chest.rear, quadB(-0.12, 0.12, chestZ0 + 0.13, chestZ0 + 0.2), [30, 40, 72], nB, 0.7);
-        m.decal(chest.front, quadF(0.07, 0.13, chestZ1 - 0.12, chestZ1 - 0.04), [22, 22, 24], nF, 0.6);
+        m.decal(chest.front, quadF(-0.125, 0.125, chestZ0 + 0.06, chestZ0 + 0.095), [214, 218, 222], nF, 0.7);
+        m.decal(chest.rear, quadB(-0.125, 0.125, chestZ0 + 0.06, chestZ0 + 0.095), [214, 218, 222], nB, 0.7);
+        m.decal(chest.rear, quadB(-0.1, 0.1, chestZ0 + 0.12, chestZ0 + 0.19), [30, 40, 72], nB, 0.7);
+        m.decal(chest.front, quadF(0.05, 0.11, chestZ1 - 0.15, chestZ1 - 0.07), [22, 22, 24], nF, 0.6);
         break;
       }
       default: {
         // pack straps
         if (o.balaclava) {
-          m.decal(chest.front, quadF(-0.13, -0.09, chestZ0 + 0.02, chestZ1), [20, 21, 23], nF, 0.7);
-          m.decal(chest.front, quadF(0.09, 0.13, chestZ0 + 0.02, chestZ1), [20, 21, 23], nF, 0.7);
+          m.decal(chest.front, quadF(-0.115, -0.075, chestZ0 + 0.02, chestZ1 - 0.04), [18, 19, 21], nF, 0.7);
+          m.decal(chest.front, quadF(0.075, 0.115, chestZ0 + 0.02, chestZ1 - 0.04), [18, 19, 21], nF, 0.7);
         }
       }
     }
   }
   // crew rucksack
-  if (o.balaclava) m.block(-0.29, -0.11, 0.26, 0.28, chestZ0 - 0.06, chestZ1 - 0.03, [44, 48, 40], 0.35);
+  if (o.balaclava)
+    m.hull(
+      [
+        { z: chestZ0 - 0.07, w: 0.12, d: 0.075, c: 0.04, u: -0.19 },
+        { z: chestZ0 + 0.02, w: 0.14, d: 0.095, c: 0.04, u: -0.2 },
+        { z: chestZ1 - 0.1, w: 0.14, d: 0.09, c: 0.04, u: -0.2 },
+        { z: chestZ1 - 0.02, w: 0.11, d: 0.06, c: 0.035, u: -0.175 },
+      ],
+      [PACK, PACK, PACK],
+      0.35,
+    );
   // neck and head
   const neckZ = chestZ1;
-  m.limb([0.01, 0, neckZ - 0.02], [0.015, 0, neckZ + 0.07], 0.1, 0.1, 0.09, 0.09, o.balaclava ? o.hair : o.skin, 1, false);
+  m.limb([0.008, 0, neckZ + 0.02], [0.015, 0, neckZ + 0.085], 0.105, 0.105, 0.09, 0.09, o.balaclava ? o.hair : o.skin, 1, false);
   const sides = lod > 0 ? 8 : 6;
   const hz = neckZ + 0.06;
   const front = (ang: number, half: number) => Math.abs(ang) < half;
@@ -453,26 +514,29 @@ export function buildFigure(a: FigureSpec, time: number, lod: number): Figure {
     const elbow = add(sh, mul(dir(ar.pitch), L_UPPER));
     const wrist = add(elbow, mul(dir(ar.pitch + ar.elbow), L_FORE));
     const hand = add(wrist, mul(dir(ar.pitch + ar.elbow * 1.1), 0.09));
-    m.limb(sh, elbow, 0.1, 0.105, 0.085, 0.09, o.arms, 0.78);
-    m.limb(elbow, wrist, 0.085, 0.09, 0.07, 0.07, o.arms, 0.78);
-    m.limb(wrist, hand, 0.075, 0.045, 0.07, 0.04, o.hands, o.balaclava ? 0.6 : 1);
+    m.limb(sh, elbow, 0.108, 0.112, 0.088, 0.092, o.arms, 0.78);
+    m.limb(elbow, wrist, 0.088, 0.092, 0.068, 0.07, o.arms, 0.78);
+    m.limb(wrist, hand, 0.075, 0.045, 0.07, 0.04, o.hands, o.balaclava ? 0.6 : 1, true, 4);
     hands.push(hand);
   }
   // shoulders: a cap over each joint so the arm meets the chest cleanly
-  for (const sv of [1, -1]) m.limb([0, sv * 0.17, shZ - 0.03], [0, sv * 0.23, shZ + 0.02], 0.11, 0.12, 0.08, 0.1, o.top, 0.8);
+  for (const sv of [1, -1]) m.limb([0, sv * 0.16, shZ - 0.02], [0, sv * 0.235, shZ + 0.012], 0.12, 0.13, 0.09, 0.1, o.top, 0.8);
 
   // duffel bags and the torch go in the hands
   let torch: Figure["torch"] = null;
   for (let k = 0; k < bags; k++) {
     const hand = hands[k === 0 ? 1 : 0];
     const c: V3 = [hand[0], hand[1] + (k === 0 ? -0.04 : 0.04), hand[2] - 0.15];
-    m.block(c[0] - 0.26, c[0] + 0.26, 0.22, 0.2, c[2] - 0.13, c[2] + 0.11, k === 0 ? [44, 46, 40] : [70, 40, 34], 0.32);
+    const duffel: RGB = k === 0 ? [58, 62, 52] : [92, 52, 44];
+    // a soft bag slung fore and aft, with a pale zip along the top
+    m.limb([c[0] - 0.27, c[1], c[2]], [c[0] + 0.27, c[1], c[2]], 0.21, 0.23, 0.21, 0.23, duffel, 0.32, true, 6);
+    m.face([[c[0] - 0.22, c[1] - 0.012, c[2] + 0.118], [c[0] + 0.22, c[1] - 0.012, c[2] + 0.118], [c[0] + 0.22, c[1] + 0.012, c[2] + 0.118], [c[0] - 0.22, c[1] + 0.012, c[2] + 0.118]], [150, 150, 140], 0.3, undefined, [0, 0, 1]);
   }
   let torchTip: V3 | null = null;
   if (torchy) {
     const hand = hands[1];
     const tip: V3 = [hand[0] + 0.17, hand[1], hand[2] + 0.01];
-    m.limb([hand[0] - 0.03, hand[1], hand[2]], tip, 0.04, 0.04, 0.05, 0.05, [30, 30, 32], 0.5);
+    m.limb([hand[0] - 0.03, hand[1], hand[2]], tip, 0.04, 0.04, 0.05, 0.05, [30, 30, 32], 0.5, true, 4);
     torchTip = tip;
   }
 

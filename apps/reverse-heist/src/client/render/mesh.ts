@@ -25,6 +25,8 @@ export interface Deco {
   stripes?: boolean;
   /** line colour */
   col?: string;
+  /** flat washes over a band of the face's height: from, to (fractions), colour */
+  fills?: [number, number, string][];
 }
 
 export interface Face {

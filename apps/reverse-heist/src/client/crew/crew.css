@@ -1,0 +1,370 @@
+/* The crew screen's HUD: top bar, map overlays, side panel and action bar.
+   Everything is scoped under .crew so it sits on top of the shared rules in
+   styles.css whatever order the two files load in. */
+
+/* ---------------------------------------------------------------- top bar */
+.crew .crew-top {
+  gap: 14px;
+  min-height: 48px;
+  padding: 6px 10px;
+  background: linear-gradient(#1b2023, #15191b);
+  border-bottom: 1px solid #2a3135;
+  scrollbar-width: none;
+}
+.crew .crew-top::-webkit-scrollbar {
+  display: none;
+}
+.crew .crew-id {
+  gap: 8px;
+}
+.crew .role-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #0b0d0e;
+  font-family: var(--font-label);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
+.crew .crew-id-text {
+  display: grid;
+  line-height: 1.1;
+}
+.crew .crew-id-text b {
+  font-family: var(--font-label);
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: 0.05em;
+}
+.crew .crew-role {
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.crew .crew-clock {
+  font-size: 22px;
+  text-shadow: 0 0 10px rgba(140, 240, 160, 0.35);
+  white-space: nowrap;
+}
+.crew .crew-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.crew .crew-stat .label {
+  font-size: 11px;
+}
+.crew .crew-stat .readout {
+  font-size: 14px;
+}
+.crew .crew-stat .readout.low {
+  color: #ff8a80;
+}
+.crew .crew-phase {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.crew .crew-phase li {
+  padding: 3px 10px;
+  color: var(--text-3);
+}
+.crew .crew-phase li + li {
+  border-left: 1px solid var(--line-soft);
+}
+.crew .crew-phase li.done {
+  color: var(--text-2);
+  background: rgba(140, 240, 160, 0.07);
+}
+.crew .crew-phase li.now {
+  background: var(--amber-d);
+  color: #ffe1ad;
+}
+.crew .crew-phase.abort li.now {
+  background: var(--red-d);
+  color: #ffc9c3;
+}
+.crew .crew-heat .label {
+  font-size: 11px;
+}
+.crew .crew-heat .meter {
+  position: relative;
+  width: 98px;
+  height: 8px;
+  border-radius: 2px;
+}
+/* cut the bar into ten cells */
+.crew .crew-heat .meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 8px, #171b1e 8px 10px);
+}
+.crew .crew-heat-n {
+  min-width: 2.2ch;
+  font-size: 13px;
+  text-align: right;
+  color: var(--text-2);
+}
+.crew .crew-top-end {
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- on the map */
+.crew .tac {
+  background: #07090a;
+}
+.crew .tac-legend {
+  position: absolute;
+  top: 48px;
+  left: 10px;
+  z-index: 4;
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 8px 12px 9px 10px;
+  list-style: none;
+  background: rgba(17, 20, 22, 0.94);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.crew .tac-legend .sw {
+  display: inline-block;
+  width: 22px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.crew .tac-legend .sw.open {
+  background: var(--green);
+}
+.crew .tac-legend .sw.badge {
+  background: var(--amber);
+}
+.crew .tac-legend .sw.lock {
+  background: var(--red);
+}
+.crew .tac-legend .sw.unknown {
+  border: 1.5px solid #8f9698;
+}
+.crew .tac-legend .sw.hot {
+  background: linear-gradient(90deg, rgba(255, 90, 78, 0.75), rgba(255, 90, 78, 0.12));
+}
+.crew .tac-legend .sw.idle {
+  background: linear-gradient(90deg, rgba(255, 181, 71, 0.6), rgba(255, 181, 71, 0.1));
+}
+.crew .tac-legend .sw.loop {
+  background: rgba(140, 240, 160, 0.18);
+  border: 1px dashed rgba(140, 240, 160, 0.8);
+}
+.crew .tac-legend .sw.fog {
+  background: #0d1216;
+  border: 1px solid #2b3236;
+}
+.crew .tac-stealth {
+  position: absolute;
+  right: 12px;
+  bottom: 14px;
+  z-index: 4;
+  display: grid;
+  gap: 6px;
+  min-width: 200px;
+  padding: 8px 10px 9px;
+  background: rgba(17, 20, 22, 0.92);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.crew .tac-stealth.hot {
+  border-color: #7a2a24;
+  box-shadow: 0 0 0 1px rgba(255, 90, 78, 0.22), 0 0 26px rgba(255, 90, 78, 0.2);
+}
+.crew .exposure-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-label);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.crew .tac-stealth.hot .exposure-line {
+  color: #ffc9c3;
+}
+.crew .tac-stealth .gauge {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.crew .tac-stealth .gauge .label {
+  font-size: 11px;
+}
+.crew .tac-stealth .meter {
+  height: 5px;
+}
+
+/* ---------------------------------------------------------------- side panel */
+.crew .crew-side {
+  background: linear-gradient(#15191b, #111416 140px);
+}
+.crew .bag-pips {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 8px;
+}
+.crew .bag-pips i {
+  flex: 1 1 0;
+  max-width: 44px;
+  height: 10px;
+  border-radius: 2px;
+  background: #0d1012;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.crew .bag-pips i.held {
+  background: repeating-linear-gradient(135deg, #6b5427 0 4px, var(--amber-d) 4px 8px);
+}
+.crew .bag-pips i.out {
+  background: var(--amber);
+  box-shadow: 0 0 6px rgba(255, 181, 71, 0.5);
+}
+.crew .obj-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 13px;
+}
+.crew .obj-facts .label {
+  display: block;
+  font-size: 10.5px;
+}
+.crew .obj-facts b {
+  font-weight: 500;
+}
+.crew .obj-facts b.ok {
+  color: var(--green);
+}
+.crew .team-row {
+  position: relative;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  padding: 7px 8px 7px 7px;
+  border-left-width: 3px;
+  overflow: hidden;
+}
+.crew .team-row.me {
+  background: #20272b;
+}
+.crew .team-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--amber);
+  box-shadow: 0 0 6px rgba(255, 181, 71, 0.6);
+}
+.crew .chip.carry {
+  color: #ffe1ad;
+  border-color: #6b5427;
+  background: rgba(255, 181, 71, 0.1);
+}
+.crew .kit {
+  gap: 4px;
+}
+.crew .kit li {
+  padding: 1px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--panel-2);
+}
+
+/* ---------------------------------------------------------------- action bar */
+.crew .crew-actions {
+  min-height: 50px;
+  background: linear-gradient(#181c1f, #121517);
+  border-top: 1px solid #2a3135;
+}
+.crew .kbd-hint {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.8;
+}
+.crew .act-progress .meter {
+  width: 140px;
+  height: 8px;
+}
+
+/* ---------------------------------------------------------------- phones */
+@media (max-width: 860px) {
+  .crew .crew-top {
+    gap: 6px 10px;
+    min-height: 0;
+  }
+  .crew .crew-clock {
+    font-size: 17px;
+  }
+  /* only the step the job is on */
+  .crew .crew-phase li:not(.now) {
+    display: none;
+  }
+  .crew .crew-heat .meter {
+    width: 68px;
+  }
+  .crew .crew-top-end {
+    display: none;
+  }
+  /* clear of the sheet handle that covers the bottom of the map */
+  .crew .tac-banner {
+    bottom: 54px;
+  }
+  .crew .tac-stealth {
+    right: 8px;
+    bottom: 54px;
+    min-width: 0;
+    width: 156px;
+    padding: 6px 8px 7px;
+    gap: 4px;
+  }
+  .crew .exposure-line {
+    font-size: 12px;
+  }
+  .crew .tac-legend {
+    top: 50px;
+    left: 8px;
+  }
+}
