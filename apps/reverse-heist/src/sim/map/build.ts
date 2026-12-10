@@ -167,11 +167,44 @@ function eachRect(r: [number, number, number, number], fn: (x: number, y: number
   for (let y = r[1]; y <= r[3]; y++) for (let x = r[0]; x <= r[2]; x++) fn(x, y);
 }
 
-let cached: GameMap | null = null;
+// Several buildings can be played. Each registers a builder under its id; maps
+// are built once, on first use. The simulation always holds its own map
+// (Sim.map), so server rooms on different buildings never share one. The
+// browser plays one match at a time, and its renderers read the *active* map,
+// which a match sets when it starts (or the planner, lobby or title screen
+// sets before drawing a building).
+const builders = new Map<string, () => GameMap>([["meridian", buildMap]]);
+const built = new Map<string, GameMap>();
+let active = "meridian";
 
-export function getMap(): GameMap {
-  if (!cached) cached = buildMap();
-  return cached;
+/** Add a building. Called by each map's module. */
+export function registerMap(id: string, build: () => GameMap) {
+  builders.set(id, build);
+  built.delete(id);
+}
+
+export function hasMap(id: string | undefined): boolean {
+  return !!id && builders.has(id);
+}
+
+/** Make a building the one the client's renderers draw. Unknown ids fall back to the bank. */
+export function setActiveMap(id: string | undefined) {
+  active = hasMap(id) ? id! : "meridian";
+}
+
+export function activeMapId(): string {
+  return active;
+}
+
+/** A building by id, or the active one when no id is given. */
+export function getMap(id?: string): GameMap {
+  const key = id === undefined ? active : hasMap(id) ? id : "meridian";
+  let m = built.get(key);
+  if (!m) {
+    m = builders.get(key)!();
+    built.set(key, m);
+  }
+  return m;
 }
 
 export function buildMap(): GameMap {

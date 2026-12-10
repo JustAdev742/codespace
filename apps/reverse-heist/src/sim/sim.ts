@@ -3,7 +3,7 @@
 
 import { ReplayRecorder } from "./replay";
 import { ALARM_ZONES, GRID_W, POWER_ZONES } from "./map/defs";
-import { getMap, idx, isOutdoor, placeName, roomAt, T_OUTDOOR, type GameMap, type MapRoom } from "./map/build";
+import { getMap, setActiveMap, idx, isOutdoor, placeName, roomAt, T_OUTDOOR, type GameMap, type MapRoom } from "./map/build";
 import { Navigator, type NavCosts, type PathStep } from "./nav";
 import { Rng } from "./rng";
 import { clamp, DEG, dist, inCone, losClear } from "./geom";
@@ -63,7 +63,7 @@ export interface BadgeState {
 }
 
 export class Sim {
-  readonly map: GameMap = getMap();
+  readonly map: GameMap;
   readonly nav: Navigator;
   readonly cfg: MatchConfig;
   readonly rng: Rng;
@@ -126,6 +126,9 @@ export class Sim {
   replay = new ReplayRecorder();
 
   constructor(cfg: MatchConfig) {
+    this.map = getMap(cfg.mapId);
+    // the browser's renderers draw the building of the match being played
+    setActiveMap(cfg.mapId);
     this.cfg = cfg;
     this.rng = new Rng(cfg.seed);
     this.nav = new Navigator(this.map);
