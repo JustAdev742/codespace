@@ -136,6 +136,14 @@ export interface GameMap {
   entries: typeof ENTRIES;
   docks: typeof DOCKS;
   outdoorTiles: [number[], number[]];
+  /** which building this is (sim/maps.ts) */
+  id: string;
+  /** cameras over the ways through the building, most important first: what a careful operator keeps on the wall */
+  choke: string[];
+  /** every other camera, in the order a patrol of the wall would cycle them */
+  rotation: string[];
+  /** cameras that make good pictures when nothing is happening (the title screen's tour) */
+  showcase: string[];
 }
 
 export const idx = (x: number, y: number) => y * GRID_W + x;
@@ -376,6 +384,10 @@ export function buildMap(): GameMap {
     entries: ENTRIES,
     docks: DOCKS,
     outdoorTiles,
+    id: "meridian",
+    choke: ["C17", "C20", "C09", "C25", "C01", "C03", "C02", "C21"],
+    rotation: ["C13", "C14", "C26", "C15", "C16", "C18", "C19", "C05", "C06", "C07", "C08", "C04", "C10", "C11", "C12", "C22", "C23", "C24"],
+    showcase: ["C03", "C01", "C04", "C10", "C17", "C20", "C15", "C22", "C02", "C21", "C13"],
   };
 }
 

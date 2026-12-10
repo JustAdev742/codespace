@@ -11,8 +11,6 @@ import type { Rng } from "./rng";
 import { Rng as RngCtor } from "./rng";
 import type { FloorId } from "./types";
 
-const CHOKE = ["C17", "C20", "C09", "C25", "C01", "C03", "C02", "C21"];
-const ROTATION = ["C13", "C14", "C26", "C15", "C16", "C18", "C19", "C05", "C06", "C07", "C08", "C04", "C10", "C11", "C12", "C22", "C23", "C24"];
 
 export class OperatorBot {
   private rng: Rng;
@@ -67,6 +65,8 @@ export class OperatorBot {
   private chooseFeeds(v: OpView) {
     const sim = this.sim;
     const slots = Math.max(2, Math.min(6, Math.floor(v.res.bandwidth)));
+    const CHOKE = sim.map.choke;
+    const ROTATION = sim.map.rotation;
     const pinned = CHOKE.slice(0, Math.max(1, Math.round(1 + this.skill * 3)));
     const tracked = v.tracks.filter((tr) => v.t - tr.at < 20);
     const want: string[] = [];
@@ -196,6 +196,6 @@ export class OperatorBot {
     if (this.has(v, "comms") && !v.comms.phone && v.comms.radio === "standby") this.act({ type: "radio" });
     if (this.has(v, "network") && s > 0.6 && v.events.some((e) => e.cat === "network" && e.text.startsWith("Network anomaly")))
       this.act({ type: "nvrReboot" });
-    for (const c of v.cams) if (c.status === "interference" && s > 0.7 && v.res.maintenance > 2 && CHOKE.includes(c.id)) this.act({ type: "reboot", cam: c.id });
+    for (const c of v.cams) if (c.status === "interference" && s > 0.7 && v.res.maintenance > 2 && this.sim.map.choke.includes(c.id)) this.act({ type: "reboot", cam: c.id });
   }
 }

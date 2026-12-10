@@ -18,8 +18,6 @@ import { cameraRig, renderFeed, type FeedActor } from "../render/cctv";
 const NIGHTS = ["adaptive-crew", "maximum-security", "false-signals", "power-failure"];
 const HOLD_MIN = 3.6;
 const TOUR_EVERY = 7;
-/** cameras worth showing while nothing is happening, in a pleasing order */
-const TOUR = ["C03", "C01", "C04", "C10", "C17", "C20", "C15", "C22", "C02", "C21", "C13"];
 
 interface Pos {
   x: number;
@@ -156,6 +154,7 @@ export class AttractDemo {
   }
 
   private direct(force: boolean) {
+    const TOUR = this.sim.map.showcase;
     const t = this.sim.t;
     const here = this.score(this.cam);
     if (here >= 2) this.emptySince = t;
