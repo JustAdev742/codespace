@@ -39,6 +39,8 @@ export interface Settings {
   /** control deck height share (0.2..0.5) */
   deckSplit: number;
   grid: 4 | 6 | 9;
+  /** the GPU picture pass over the CCTV feeds (bloom, lens, grain); off falls back to the plain canvas */
+  postfx: boolean;
 }
 
 export interface MissionRecord {
@@ -81,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   music: 0.5,
   muted: false,
   crt: true,
+  postfx: true,
   reducedMotion: false,
   feedFps: 15,
   difficulty: "operator",
@@ -137,6 +140,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     music: num(s.music, DEFAULT_SETTINGS.music, 0, 1),
     muted: bool(s.muted, false),
     crt: bool(s.crt, true),
+    postfx: bool(s.postfx, true),
     reducedMotion: bool(s.reducedMotion, false),
     feedFps: num(s.feedFps, 15, 5, 30),
     difficulty: DIFFS.includes(s.difficulty) ? s.difficulty : "operator",

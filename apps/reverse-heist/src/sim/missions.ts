@@ -78,6 +78,8 @@ export interface NewSystem {
 export interface MissionDef {
   id: string;
   index: number;
+  /** building this night is played in (sim/maps.ts); absent means "meridian" */
+  mapId?: string;
   title: string;
   tagline: string;
   rating: 1 | 2 | 3 | 4 | 5;

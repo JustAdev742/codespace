@@ -1,6 +1,7 @@
 // Match configuration: everything that differs between a campaign mission, an
 // Endless Night and a multiplayer room is expressed as a MatchConfig.
 
+import type { PrepPlan } from "./prep";
 import type { CrewRole, Difficulty, EquipmentId, SystemId } from "./types";
 import type { OperatorProfile } from "./crew/memory";
 
@@ -107,6 +108,10 @@ export interface MatchConfig {
   memory: OperatorProfile | null;
   objectives: ObjectiveDef[];
   tutorial: boolean;
+  /** which building (see sim/maps.ts); absent means the original bank, "meridian" */
+  mapId?: string;
+  /** the operator's pre-shift plan (see sim/prep.ts); absent means the building as the night shift found it */
+  prep?: PrepPlan;
 }
 
 export const DIFFICULTY_TABLE: Record<

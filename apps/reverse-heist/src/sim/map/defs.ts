@@ -24,6 +24,8 @@ export interface RoomDef {
   /** Light groups for this room; omitted means one group named after the room. */
   lights?: { id: string; name: string; rect: Rect }[];
   ups?: boolean;
+  /** how the CCTV renderer finishes this room when its id is not one it knows: a floor material name and a wall colour */
+  style?: { floor?: string; wall?: [number, number, number] };
 }
 
 export interface OutdoorDef {
