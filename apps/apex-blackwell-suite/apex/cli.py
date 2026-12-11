@@ -168,6 +168,29 @@ def recover_all(env: Env, log=print) -> list[str]:
     return notes
 
 
+RESULT_KINDS = {"report": "Desktop-replacement report", "lab": "Lab run", "baseline": "Baseline",
+                "cpu-bench": "CPU benchmark", "cpu-sustain": "CPU sustained", "storage": "Storage",
+                "windows-audit": "Windows audit", "ai-sweep": "AI sweep", "ue5-tune": "UE5 tuning",
+                "experiment": "Profile comparison", "optimize": "GPU optimiser"}
+
+
+def latest_results(state_dir: Path) -> list[dict]:
+    """The newest ledger entry of each kind, for the dashboard. Failed results are in the ledger too."""
+    from . import evidence
+    try:
+        rows = evidence.ledger(state_dir)
+    except OSError:
+        return []
+    out: dict[str, dict] = {}
+    for r in rows:
+        if r.get("kind") in RESULT_KINDS:
+            out[r["kind"]] = r
+    return [{"kind": RESULT_KINDS[k], "time": r.get("time"), "path": r.get("path"),
+             "summary": ", ".join(f"{a.replace('_', ' ')}: {b}" for a, b in (r.get("summary") or {}).items()
+                                  if b is not None)[:200]}
+            for k, r in sorted(out.items(), key=lambda kv: kv[1].get("time") or "", reverse=True)]
+
+
 def confirm(args, lines: list[str], cpu: bool = False) -> bool:
     print("\nThis will change settings:")
     for line in lines:
@@ -985,7 +1008,7 @@ def cmd_dashboard(args) -> int:
         notes.append("Restore only ever returns settings to stock. The page is served on 127.0.0.1 only.")
         return {"identity": ident, "vram_total_mib": ident.get("memory_total_mib"),
                 "temp_abort_c": env.ctl.limits.temp_abort_c, "simulated": env.simulate,
-                "cpu_scheme": scheme, "profile": profile, "notes": notes}
+                "cpu_scheme": scheme, "profile": profile, "notes": notes, "results": latest_results(env.state_dir)}
 
     def restore():
         notes = env.ctl.restore()

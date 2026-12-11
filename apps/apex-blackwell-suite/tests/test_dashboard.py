@@ -78,3 +78,16 @@ def test_limiter_status_roles():
     assert limiter_of(["sw_thermal", "sw_power_cap"], 99)[0] == "serious"
     assert limiter_of([], 99)[0] == "good"
     assert limiter_of([], 10)[0] == "neutral"
+
+
+def test_latest_results_newest_per_kind(tmp_path):
+    from apex import cli, evidence
+    assert cli.latest_results(tmp_path) == []                       # no ledger yet
+    evidence.ledger_append(tmp_path, "lab", tmp_path / "a.json", {"label": "old"})
+    evidence.ledger_append(tmp_path, "report", tmp_path / "r.json", {"tie": 3, "laptop_wins": 2})
+    evidence.ledger_append(tmp_path, "lab", tmp_path / "b.json", {"label": "new", "skipped": None})
+    evidence.ledger_append(tmp_path, "something-else", None, {"x": 1})
+    rows = {r["kind"]: r for r in cli.latest_results(tmp_path)}
+    assert set(rows) == {"Lab run", "Desktop-replacement report"}
+    assert rows["Lab run"]["path"].endswith("b.json") and rows["Lab run"]["summary"] == "label: new"
+    assert rows["Desktop-replacement report"]["summary"] == "tie: 3, laptop wins: 2"

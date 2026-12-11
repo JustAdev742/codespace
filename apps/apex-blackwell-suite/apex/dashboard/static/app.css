@@ -145,3 +145,9 @@ dialog { border: 1px solid var(--border); border-radius: 12px; background: var(-
 dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.results { margin-top: 22px; }
+.results h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.results td.path { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px;
+  color: var(--text-secondary); word-break: break-all; }
+.results code { font-size: 11px; }

@@ -358,9 +358,31 @@ async function loadState() {
     const notes = document.getElementById("notes");
     notes.textContent = "";
     for (const n of state.info.notes || []) notes.append(el("li", {}, n));
+    renderResults(state.info.results || []);
   } catch (e) {
     document.getElementById("ident").textContent = "Could not load machine info (token?)";
   }
+}
+
+function renderResults(items) {
+  if (!items.length) return;                      // keep the "no results yet" hint
+  const box = document.getElementById("results");
+  box.textContent = "";
+  const t = el("table", { class: "data" });
+  const hr = el("tr");
+  for (const h of ["Result", "When", "Summary", "File"]) hr.append(el("th", { scope: "col" }, h));
+  const th = el("thead"); th.append(hr); t.append(th);
+  const tb = el("tbody");
+  for (const r of items) {
+    const tr = el("tr");
+    tr.append(el("td", {}, r.kind));
+    tr.append(el("td", {}, r.time ? new Date(r.time).toLocaleString() : "-"));
+    tr.append(el("td", {}, r.summary || "-"));
+    tr.append(el("td", { class: "path" }, r.path || "-"));
+    tb.append(tr);
+  }
+  t.append(tb);
+  box.append(t);
 }
 
 function setup() {
