@@ -8,7 +8,7 @@ import json
 import sys
 from dataclasses import asdict
 
-from .. import evidence, winopt
+from .. import evidence, winopt, winsys
 from .common import optional_backend, results_dir, state_dir
 
 
@@ -45,8 +45,9 @@ def cmd_windows(args) -> int:
         print("Name the changes: game-mode, windowed-opt, gpu-pref:<full path to the .exe> (see 'apex windows audit').")
         return 2
     try:
+        winsys.refuse_store_python()
         plans = [(op, winopt.plan_op(op, winopt.default_reg())) for op in args.ops]
-    except ValueError as e:
+    except (ValueError, OSError) as e:
         print(f"apex windows: {e}")
         return 2
     print("\nThis will change per-user Windows settings (the same values the Settings app writes):")

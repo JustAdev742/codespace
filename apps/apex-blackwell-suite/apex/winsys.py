@@ -17,6 +17,28 @@ IS_WINDOWS = sys.platform == "win32"
 _CREATE_NO_WINDOW = 0x08000000
 
 
+class StorePythonError(OSError):
+    pass
+
+
+STORE_PYTHON_WHY = ("this is the Microsoft Store build of Python, which writes AppData files and registry values "
+                    "to a private per-app copy: UE and Windows would never see the change. Install Python from "
+                    "python.org (or 'winget install -e --id Python.Python.3.13 --scope user') and reinstall APEX "
+                    "with install\\Install-APEX.cmd.")
+
+
+def store_python(prefix: str | None = None) -> bool:
+    """True under the Microsoft Store build of Python, also in a venv made from it
+    (its base prefix is the package folder under Program Files\\WindowsApps)."""
+    p = (sys.base_prefix if prefix is None else prefix).replace("/", "\\").lower()
+    return "\\windowsapps\\" in p and "pythonsoftwarefoundation" in p
+
+
+def refuse_store_python() -> None:
+    if store_python():
+        raise StorePythonError(STORE_PYTHON_WHY)
+
+
 def is_admin() -> bool:
     if not IS_WINDOWS:
         return hasattr(os, "geteuid") and os.geteuid() == 0

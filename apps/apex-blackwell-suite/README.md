@@ -14,7 +14,7 @@ live dashboard and crash-proof recovery, for the **Lenovo LOQ 15AHP11** with the
 | [docs/AUDIT.md](docs/AUDIT.md) | Audit of v0.1, what was fixed, what persists across a reboot |
 
 > Status: 3.0.0.dev0. Tested in a Linux container against the built-in simulator, a real OpenCL runtime, NVIDIA's
-> PTX assembler, real FFmpeg (CPU paths), real disk I/O and real CPU kernels: 189 tests pass (3 more with `ptxas`).
+> PTX assembler, real FFmpeg (CPU paths), real disk I/O and real CPU kernels: 196 tests pass (3 more with `ptxas`).
 > **Nothing has run on your laptop or desktop yet.** The first real run is the diagnostic below.
 
 ## The modules
@@ -28,8 +28,8 @@ live dashboard and crash-proof recovery, for the **Lenovo LOQ 15AHP11** with the
 | E Workload Optimiser | `apex auto rules/add/remove/status/run` |
 | F Benchmark Laboratory | `apex lab run/compare`, `apex baseline`, `apex ledger`, `apex cpu bench`, `apex storage bench`, `apex membench`, `apex opencl`, `apex bench`, `apex research` |
 | G Application Optimiser | `apex ue5 ...`, `apex ai ...`, `apex backend video/blender/profiles`, `apex windows audit/apply/revert`, `apex storage placement` |
-| H Dashboard | `apex dashboard` (local browser UI; shows the workload optimiser's active profile) |
-| I Recovery | `apex recover`, `apex recovery install/status/uninstall`, journal + watchdog behind every change |
+| H Dashboard | `apex dashboard` (local browser UI: live telemetry, active profile, what is applied, latest results) |
+| I Recovery | `apex applied` (everything changed right now + its undo), `apex recover`, `apex recovery install/status/uninstall`, journal + watchdog behind every change |
 
 ## What it can change, and what it never touches
 
@@ -62,22 +62,22 @@ plan, display refresh rates, Memory Integrity state and WHEA / unexpected-shutdo
 
 ## Install (Windows 11, both machines)
 
-1. Install Python 3.11+ from python.org (tick "Add to PATH"). On the LOQ, a current NVIDIA Game Ready or Studio
-   driver.
-2. In this folder:
+1. On the LOQ, a current NVIDIA Game Ready or Studio driver.
+2. Double-click `install\Install-APEX.cmd`. It runs for your Windows user only, needs no administrator rights and
+   changes no GPU, CPU, Windows or firmware setting. It:
+   - finds Python 3.10+ from python.org. Without one, rerun it as `install\Install-APEX.cmd -InstallPython`, which
+     installs python.org's Python for your user with winget. The **Microsoft Store** build of Python is refused: it
+     writes AppData files and registry values to a private per-app copy, so UE config edits and per-user Windows
+     settings would never reach UE or Windows (APEX also refuses those two writes if it finds itself under it);
+   - installs APEX into its own virtual environment, `%LOCALAPPDATA%\APEX\app\venv` (dependency: `nvidia-ml-py`);
+   - adds an `apex` command to your user PATH and a Start menu folder **APEX Blackwell**: Dashboard, Command Prompt,
+     Command Prompt (administrator), Restore stock settings, Hardware diagnostics, APEX folder, Uninstall APEX.
 
-   ```bash
-   py -m venv .venv
-   ```
+   Run it again to upgrade. **Uninstall APEX** first runs `apex recover` and `apex applied`. If anything APEX changed
+   is still in place, it lists the undo commands and stops (`-Force` overrides), because those commands live in the
+   install it would delete. Your results, baselines and ledger in `%LOCALAPPDATA%\APEX\gpu0` are never deleted.
 
-   ```bash
-   .venv\Scripts\activate
-   ```
-
-   ```bash
-   pip install -e .
-   ```
-
+   For development, the manual way still works: `py -m venv .venv`, `.venv\Scripts\activate`, `pip install -e .`
 3. Recommended: [HWiNFO64](https://www.hwinfo.com/) with *Settings → Shared Memory Support* on, for GPU hotspot,
    memory junction temperature, CPU package power and CPU temperature.
 4. Optional external workloads: [Blender Benchmark CLI](https://opendata.blender.org/),
@@ -244,6 +244,11 @@ Nine goals resolve to the candidate configuration that **measured** best against
 
 ## Recovery (Component 7)
 
+`apex applied` lists everything APEX has changed right now, each with the command that undoes it: a kept GPU
+profile or live offsets that differ from the stock snapshot, APEX power schemes, interrupted changes in the journal,
+per-user Windows values, UE config edits and the logon task. Exit code 0 means nothing is applied, 3 means something
+is. The dashboard shows the same list.
+
 A normal exit handler isn't enough, so there are four layers:
 
 1. **In-process**: normal exit, Ctrl+C, Ctrl+Break, closing the console, exceptions.
@@ -287,6 +292,8 @@ A normal exit handler isn't enough, so there are four layers:
 | Windows values from `apex windows apply` | `python -m apex windows revert` (restores each previous value; leaves values you changed since). |
 | Workload optimiser | Ctrl+C or close it: stock is restored; a crash is undone by the watchdog / `apex recover`. |
 | Saved state | Delete `%LOCALAPPDATA%\APEX\` (stock snapshot, journal, kept profile, tuned settings, evidence, baselines). This doesn't change any setting; run `restore` and the reverts first. |
+| Not sure what is applied | `apex applied` lists each change with its undo command. |
+| The APEX install itself | Start menu → Uninstall APEX (refuses while changes are applied; keeps your results). By hand: delete `%LOCALAPPDATA%\APEX\app`, the Start menu folder *APEX Blackwell*, and `%LOCALAPPDATA%\APEX\app\bin` from your user PATH. |
 | Lenovo settings | APEX doesn't change them. Vantage → restore defaults, or Fn+Q to cycle modes. |
 | Firmware | Never changed by APEX. |
 
@@ -315,6 +322,7 @@ Then open `certlm.msc` and delete "Nvpwr Local Test Cert" from *Trusted Root Cer
 | Path | What |
 |---|---|
 | `diagnostics/` | Zero-install, read-only collector (`Run-Diagnostics.cmd`, `Collect-LOQDiagnostics.ps1`) |
+| `install/` | Per-user Windows installer and uninstaller (`Install-APEX.cmd`, `Install-APEX.ps1`, `Uninstall-APEX.ps1`) |
 | `apex/discover.py` | Component 1: discovery and findings |
 | `apex/backend.py`, `apex/nvapi.py` | NVML backend (telemetry and the only GPU write path); public NVAPI, read-only |
 | `apex/controller.py` | Component 2: profiles, limits, snapshot, crash marker, restore |
@@ -324,7 +332,7 @@ Then open `certlm.msc` and delete "Nvpwr Local Test Cert" from *Trusted Root Cer
 | `apex/lab.py`, `apex/research.py`, `apex/workloads.py` | Component 5: lab bundles and comparisons, interleaved experiments, all workloads |
 | `apex/cuda.py`, `apex/kernels.py`, `apex/opencl.py`, `apex/membench.py` | Self-verifying CUDA and OpenCL kernels; RAM bandwidth |
 | `apex/dashboard/` | Component 6: local web dashboard |
-| `apex/recovery.py` | Component 7: journal, watchdog, logon task |
+| `apex/recovery.py`, `apex/applied.py` | Component 7: journal, watchdog, logon task; the list of everything applied right now |
 | `apex/telemetry.py`, `apex/winperf.py`, `apex/hwinfo.py` | Sampling and limiter classification; Windows counters; HWiNFO shared memory |
 | `apex/gpu_db.py` | Device IDs, specs and sourced reference results with their labels |
 | `apex/evidence.py` | Ledger, immutable baselines, goal profiles resolved from measurements |

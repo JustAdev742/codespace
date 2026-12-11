@@ -359,6 +359,7 @@ async function loadState() {
     notes.textContent = "";
     for (const n of state.info.notes || []) notes.append(el("li", {}, n));
     renderResults(state.info.results || []);
+    renderApplied(state.info.applied);
   } catch (e) {
     document.getElementById("ident").textContent = "Could not load machine info (token?)";
   }
@@ -379,6 +380,30 @@ function renderResults(items) {
     tr.append(el("td", {}, r.time ? new Date(r.time).toLocaleString() : "-"));
     tr.append(el("td", {}, r.summary || "-"));
     tr.append(el("td", { class: "path" }, r.path || "-"));
+    tb.append(tr);
+  }
+  t.append(tb);
+  box.append(t);
+}
+
+function renderApplied(items) {
+  const box = document.getElementById("applied");
+  box.textContent = "";
+  if (!Array.isArray(items)) { box.append(el("p", { class: "sub" }, "Not available.")); return; }
+  if (!items.length) {
+    box.append(el("p", { class: "sub" }, "Nothing applied: every setting APEX can change is at its original value."));
+    return;
+  }
+  const t = el("table", { class: "data" });
+  const hr = el("tr");
+  for (const h of ["Area", "What", "Undo with"]) hr.append(el("th", { scope: "col" }, h));
+  const th = el("thead"); th.append(hr); t.append(th);
+  const tb = el("tbody");
+  for (const r of items) {
+    const tr = el("tr");
+    tr.append(el("td", {}, r.area));
+    tr.append(el("td", {}, r.what + (r.kind === "pending" ? " (interrupted: run apex recover)" : "")));
+    const td = el("td"); td.append(el("code", {}, r.undo)); tr.append(td);
     tb.append(tr);
   }
   t.append(tb);

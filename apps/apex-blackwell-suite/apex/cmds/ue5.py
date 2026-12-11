@@ -188,7 +188,12 @@ def cmd_apply(args) -> int:
     print(f"Keeping '{ev['variant']}' ({ev['delta_pct']:+.1f}% on {ev['workload']}):")
     for k, v in ev["overrides"].items():
         print(f"  {k} = {v}")
-    man = ue5.apply_overrides(sd, ev["overrides"], f"{ev['variant']} {ev['delta_pct']:+.1f}% on {ev['workload']}")
+    try:
+        man = ue5.apply_overrides(sd, ev["overrides"],
+                                  f"{ev['variant']} {ev['delta_pct']:+.1f}% on {ev['workload']}")
+    except OSError as e:
+        print(f"apex ue5 apply: nothing written: {e}")
+        return 1
     for path, rec in man["files"].items():
         print(f"Wrote {path} (original {'saved as ' + rec['original'] if rec['original'] else 'did not exist'}).")
     print("This file applies to every UE project for your Windows user. Undo: python -m apex ue5 revert")

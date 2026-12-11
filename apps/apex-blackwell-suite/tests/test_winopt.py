@@ -100,3 +100,18 @@ def test_only_hkcu_and_programs():
         winopt.plan_op("gpu-pref:C:/notes.txt", reg)
     with pytest.raises(ValueError):
         winopt.plan_op("disable-defender", reg)
+
+
+def test_store_python_is_refused(monkeypatch, tmp_path):
+    from apex import ue5, winsys
+    assert winsys.store_python(r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.12_3.12.2032.0_x64__qbz5n2kfra8p0")
+    assert not winsys.store_python(r"C:\Users\me\AppData\Local\Programs\Python\Python313")
+    assert not winsys.store_python("/usr")
+    monkeypatch.setattr(winsys, "store_python", lambda prefix=None: True)
+    with pytest.raises(winsys.StorePythonError):
+        winopt.apply_ops(tmp_path, ["game-mode"])
+    with pytest.raises(winsys.StorePythonError):
+        ue5.apply_overrides(tmp_path, {"Engine:[/Script/Engine.RendererSettings]:r.Foo": "1"}, "t")
+    assert not (tmp_path / winopt.APPLIED).exists()
+    # an explicit registry or folder (tests, simulation) is not the Store sandbox question
+    winopt.apply_ops(tmp_path, ["game-mode"], reg=winopt.FakeReg())

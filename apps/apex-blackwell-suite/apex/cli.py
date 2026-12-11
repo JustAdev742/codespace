@@ -440,6 +440,30 @@ def cmd_watchdog(args) -> int:
     return 0
 
 
+def cmd_applied(args) -> int:
+    """Everything APEX has changed right now, with the command that undoes each (read-only).
+    Exit code 0: nothing applied; 3: something is (the uninstaller relies on this)."""
+    from . import applied
+    note = ""
+    try:
+        env = Env(args)
+        items = applied.collect(env.state_dir, backend=env.backend, stock=env.ctl.stock_state(),
+                                cpu=env.cpu, journal=env.journal)
+    except Exception as e:  # noqa: BLE001 - no NVML (driver missing or reset): check everything else
+        from .cpu_policy import CpuPolicyManager
+        state_dir = Path(args.state_dir) if args.state_dir else default_state_dir(args.simulate)
+        cpu = CpuPolicyManager(Journal(state_dir)) if winsys.IS_WINDOWS else None
+        items = applied.collect(state_dir, cpu=cpu)
+        note = f"GPU not readable ({str(e)[:120]}); live GPU clocks were not checked"
+    if args.json:
+        _print_json({"applied": [i.as_dict() for i in items], "note": note or None})
+    else:
+        print(applied.markdown(items))
+        if note:
+            print(f"\nNote: {note}")
+    return 3 if items else 0
+
+
 def cmd_recovery(args) -> int:
     env = Env(args)
     if not winsys.IS_WINDOWS:
@@ -456,6 +480,8 @@ def cmd_recovery(args) -> int:
             return 1
     code, out = winsys.run_tool(cmd, timeout=30)
     print(out.strip() or f"schtasks exit code {code}")
+    if code == 0 and args.action == "uninstall":
+        (env.state_dir / recovery.LAUNCHER).unlink(missing_ok=True)     # 'apex applied' treats it as a sign of the task
     return 0 if code == 0 else 1
 
 
@@ -978,6 +1004,14 @@ def cmd_dashboard(args) -> int:
     env = Env(args)
     hw_sources = [s for s in env.extra_sources if s.__class__.__name__ == "HwinfoSource"]
 
+    from . import applied as applied_mod
+    task_cache: dict = {}
+
+    def task_query():                       # schtasks is slow-ish: ask it at most every 5 minutes
+        if time.monotonic() - task_cache.get("t", -1e9) > 300:
+            task_cache.update(t=time.monotonic(), code=applied_mod.schtasks_status())
+        return task_cache["code"]
+
     def state():
         ident = env.backend.identity()
         kept = json.loads(env.kept_path.read_text()) if env.kept_path.exists() else None
@@ -1008,7 +1042,16 @@ def cmd_dashboard(args) -> int:
         notes.append("Restore only ever returns settings to stock. The page is served on 127.0.0.1 only.")
         return {"identity": ident, "vram_total_mib": ident.get("memory_total_mib"),
                 "temp_abort_c": env.ctl.limits.temp_abort_c, "simulated": env.simulate,
-                "cpu_scheme": scheme, "profile": profile, "notes": notes, "results": latest_results(env.state_dir)}
+                "cpu_scheme": scheme, "profile": profile, "notes": notes, "results": latest_results(env.state_dir),
+                "applied": applied_now()}
+
+    def applied_now():
+        try:
+            return [i.as_dict() for i in applied_mod.collect(
+                env.state_dir, backend=env.backend, stock=env.ctl.stock_state(), cpu=env.cpu, journal=env.journal,
+                task_query=task_query if winsys.IS_WINDOWS and not env.simulate else (lambda: 1))]
+        except Exception:  # noqa: BLE001 - the panel says "not available"; telemetry must keep running
+            return None
 
     def restore():
         notes = env.ctl.restore()
@@ -1108,6 +1151,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("recover", help="undo anything a crash, kill or power loss left applied")
     s.add_argument("--quiet", action="store_true")
     s.set_defaults(fn=cmd_recover)
+
+    s = sub.add_parser("applied", help="list everything APEX has changed right now, and how to undo each")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_applied, no_hwinfo=True)
 
     s = sub.add_parser("recovery", help="Windows logon task that runs 'apex recover' (install/uninstall/status)")
     s.add_argument("action", choices=["install", "uninstall", "status"])

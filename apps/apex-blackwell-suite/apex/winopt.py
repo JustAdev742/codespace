@@ -444,6 +444,9 @@ def undo_registry(undo: dict, same_boot: bool = True, reg=None) -> str:
 
 def apply_ops(state_dir: Path, ops: list[str], reg=None, journal=None) -> list[dict]:
     from .recovery import Journal
+    if reg is None:
+        from .winsys import refuse_store_python
+        refuse_store_python()               # its registry writes would land in a private copy Windows never reads
     reg = reg or default_reg()
     journal = journal or Journal(state_dir)
     man_path = Path(state_dir) / APPLIED

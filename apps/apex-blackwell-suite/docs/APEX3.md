@@ -47,8 +47,20 @@ are the mechanism and its order of magnitude, not measurements: none exists yet.
 | 9 | **CPU engine** | Moderate for CPU-bound work: shows the sustained clock after the boost window and whether power (PPT/STAPM) or heat sets it; profile comparisons then pick the policy | High | None (benchmark); power plans are reversible | M | **Done** (m7): `apex cpu bench/sustain`, `examples/plan-cpu.json` |
 | 10 | **Windows audit** | Can be large for single items: battery vs AC, Lenovo Performance mode, hybrid vs dGPU display path (every frame copied through the iGPU in hybrid mode). Small for the rest | High | Low: reads; three per-user values, journalled and reversible | M | **Done** (m8): `apex windows audit/apply/revert/status` |
 
-Not in the ten, still open: a native Windows app wrapper and installer (today: `pip install -e .` and the
-browser dashboard), and anything that needs your hardware first (section 4).
+Added after the ten (m10, m11):
+
+* **Dashboard panels** for the latest result of each kind and for everything applied right now.
+* **`apex applied`**: one list of every change APEX has in place (kept GPU profile or live offsets that differ from
+  stock, APEX power schemes, interrupted journal entries, per-user Windows values, UE config edits, the logon task),
+  each with its undo command. Exit code 3 while anything is applied.
+* **A per-user Windows installer** (`install\Install-APEX.cmd`). No admin; venv under `%LOCALAPPDATA%\APEX\app`;
+  Start menu shortcuts (elevated where NVML needs it); `apex` on the user PATH, written without expanding
+  `%VARS%`. The uninstaller refuses while `apex applied` lists anything and never deletes results.
+* **A Microsoft Store Python guard.** That build redirects AppData and registry writes to a private copy, so a UE
+  config edit or a per-user Windows value would silently never take effect. The installer skips it, and
+  `apex windows apply` / `apex ue5 apply` refuse to run under it.
+
+Still open: a native (non-browser) dashboard window, and anything that needs your hardware first (section 4).
 
 ## 3. How the pieces fit
 
@@ -98,6 +110,7 @@ curve-optimiser setting, overheating) fails the run instead of producing a score
 In order:
 
 1. `diagnostics\Run-Diagnostics.cmd` (as administrator; read-only) and send the zip.
+   Then `install\Install-APEX.cmd` on both machines (per-user, no admin, changes nothing).
 2. `python -m apex discover`, `python -m apex windows audit`, `python -m apex storage placement --folder "UE project=<path>"`.
 3. On the LOQ at stock: `python -m apex lab run --suite examples/lab-suite.json --label loq-stock`, then
    `python -m apex baseline set apex-results/lab-loq-stock-<time> --name loq-stock`.

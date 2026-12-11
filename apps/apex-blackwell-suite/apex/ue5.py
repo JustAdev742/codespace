@@ -1371,6 +1371,9 @@ def apply_overrides(state_dir: Path, overrides: dict[str, str], note: str, journ
                     target_dir: Path | None = None) -> dict:
     """Write measured overrides to the per-user User<File>.ini layer. Returns the manifest."""
     state_dir = Path(state_dir)
+    if target_dir is None:
+        from .winsys import refuse_store_python
+        refuse_store_python()               # its writes to LOCALAPPDATA would land in a private copy UE never reads
     target_dir = target_dir or user_config_dir()
     if target_dir is None:
         raise RuntimeError("LOCALAPPDATA is not set: cannot find the per-user UE config folder")
