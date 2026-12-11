@@ -2,7 +2,7 @@ import struct
 
 import pytest
 
-from lbes import hwinfo
+from apex import hwinfo
 
 SENSOR_SIZE, READING_SIZE = 264 + 8, 316
 

@@ -1,5 +1,5 @@
-from lbes.backend import Sample
-from lbes.telemetry import Telemetry, classify_limiter, summarize, write_csv
+from apex.backend import Sample
+from apex.telemetry import Telemetry, classify_limiter, summarize, write_csv
 
 
 def mk(n, reasons, util=99, clock=2500, power=110.0, temp=75.0):

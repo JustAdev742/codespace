@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from lbes.backend import BackendError
-from lbes.controller import Controller, Profile, ProfileRejected, SafetyLimits
+from apex.backend import BackendError
+from apex.controller import Controller, Profile, ProfileRejected, SafetyLimits
 
 
 def test_validate_caps_and_expert(backend, controller):

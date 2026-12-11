@@ -10,6 +10,7 @@ on any error.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import statistics
@@ -40,7 +41,8 @@ class RunRecord:
 class Experiment:
     def __init__(self, backend, bench_factory, controller: Controller, workloads: list[Workload],
                  profiles: list[Profile], outdir: Path, repeats: int = 3, warmup_s: float = 10.0,
-                 cooldown_s: float = 20.0, extra_sources=(), log=print, sleep=time.sleep):
+                 cooldown_s: float = 20.0, extra_sources=(), log=print, sleep=time.sleep,
+                 cpu_manager=None):
         self.backend, self.bench_factory, self.ctl = backend, bench_factory, controller
         self.workloads, self.repeats = workloads, repeats
         self.warmup_s, self.cooldown_s = warmup_s, cooldown_s
@@ -54,6 +56,19 @@ class Experiment:
         self.failed: dict[str, str] = {}
         self.bench = None
         self._overtemp = False
+        self.cpu = cpu_manager
+
+    @contextlib.contextmanager
+    def _cpu_guard(self):
+        """Put the Windows power scheme back however the run ends."""
+        try:
+            yield
+        finally:
+            if self.cpu is not None:
+                try:
+                    self.cpu.restore(include_persistent=False)
+                except Exception as e:  # noqa: BLE001 - journal keeps it for the next run
+                    self.log(f"[research] CPU policy restore failed ({e}); 'apex recover' will retry")
 
     def _on_sample(self, s) -> None:
         if s.temp_c is not None and s.temp_c >= self.ctl.limits.temp_abort_c and not self._overtemp:
@@ -83,7 +98,7 @@ class Experiment:
             raise ProfileRejected("; ".join(f"{k}: {'; '.join(v)}" for k, v in bad.items()))
         self.ctl.recover_if_needed()
         started = dt.datetime.now().astimezone()
-        with self.ctl.session():
+        with self.ctl.session(), self._cpu_guard():
             for rep in range(self.repeats):
                 order = self.profiles[rep % len(self.profiles):] + self.profiles[:rep % len(self.profiles)]
                 for prof in order:
@@ -92,6 +107,8 @@ class Experiment:
                     self._run_profile(prof, rep)
                     if self.cooldown_s:
                         self.sleep(self.cooldown_s)
+            if self.cpu is not None:
+                self.cpu.restore(include_persistent=False)
         report = self.aggregate()
         report["started_at"] = started.isoformat()
         report["finished_at"] = dt.datetime.now().astimezone().isoformat()
@@ -108,7 +125,14 @@ class Experiment:
     def _run_profile(self, prof: Profile, rep: int) -> None:
         self.log(f"[research] repeat {rep + 1}/{self.repeats}: {prof.label()}")
         try:
-            if prof.is_stock():
+            if self.cpu is not None:
+                self.cpu.restore(include_persistent=False)
+            if prof.cpu:
+                if self.cpu is None:
+                    raise RuntimeError("profile has a CPU policy but CPU control is unavailable (Windows only)")
+                from .cpu_policy import CpuPolicy
+                self.cpu.apply(CpuPolicy.from_dict(prof.cpu), prof.name)
+            if prof.gpu_is_stock():
                 self.ctl.restore()
             else:
                 self.ctl.apply(prof)
@@ -159,6 +183,8 @@ class Experiment:
                 self.failed[prof.name] = res.error or "; ".join(notes) or "unstable"
                 if not prof.is_stock():
                     self.ctl.restore()
+                    if self.cpu is not None:
+                        self.cpu.restore(include_persistent=False)
                 return
 
     def aggregate(self) -> dict:
@@ -216,19 +242,17 @@ def headline_rows(report: dict) -> list[dict]:
         mods = [r for r in rs if r is not stock and r["mean"] is not None and not r.get("failed")]
         hib = rs[0]["higher_is_better"]
         best = (max if hib else min)(mods, key=lambda r: r["mean"]) if mods else None
-        refs = {x["gpu"]: x for x in gpu_db.references_for(wname)
-                if not x["source"].startswith("theoretical")}
-        theo = {x["gpu"]: x for x in gpu_db.references_for(wname) if x["source"].startswith("theoretical")}
         rows.append({"workload": wname, "unit": rs[0]["unit"], "stock": stock, "best": best,
-                     "ref_5060": refs.get("RTX 5060 Laptop") or theo.get("RTX 5060 Laptop"),
-                     "ref_5070": refs.get("RTX 5070 Laptop") or theo.get("RTX 5070 Laptop")})
+                     "ref_5060": gpu_db.best_reference(wname, "RTX 5060 Laptop"),
+                     "ref_5070": gpu_db.best_reference(wname, "RTX 5070 Laptop"),
+                     "ref_desktop": gpu_db.best_reference(wname, "RX 6700 XT")})
     return rows
 
 
 def render_markdown(report: dict) -> str:
     ident = report.get("identity") or {}
     lines = [
-        "# LOQ Blackwell Engineering Suite - configuration comparison",
+        "# APEX Blackwell Engineering Suite - configuration comparison",
         "",
         f"- GPU: {ident.get('name')}  (device {ident.get('pci_device_id')}, subsystem {ident.get('pci_subsystem_id')})",
         f"- VBIOS {ident.get('vbios_version')}, driver {ident.get('driver_version')}",
@@ -237,24 +261,32 @@ def render_markdown(report: dict) -> str:
         "## Headline: stock vs best stable configuration vs RTX 5060/5070 Laptop references",
         "",
         "| Workload | Stock 5050 | Best modified 5050 | Gain | Power stock / mod | Max temp stock / mod "
-        "| Stable runs | RTX 5060 Laptop ref | RTX 5070 Laptop ref | Mod as % of 5060 / 5070 |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Stable runs | RTX 5060 Laptop ref | RTX 5070 Laptop ref | RX 6700 XT ref | Mod as % of 5060 / 5070 / 6700 XT |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for h in headline_rows(report):
-        s, b, r6, r7 = h["stock"], h["best"], h["ref_5060"], h["ref_5070"]
+        s, b, r6, r7, rd = h["stock"], h["best"], h["ref_5060"], h["ref_5070"], h["ref_desktop"]
         sm = s["mean"] if s else None
         bm = b["mean"] if b else None
-        pct = lambda ref: f"{bm / ref['value'] * 100:.0f}%" if (bm and ref) else "-"  # noqa: E731
+        hib = (b or s or {}).get("higher_is_better", True)
+
+        def pct(ref):
+            if not (bm and ref):
+                return "-"
+            return f"{(bm / ref['value'] if hib else ref['value'] / bm) * 100:.0f}%"
         lines.append(
             f"| {h['workload']} ({h['unit']}) | {_fmt(sm, 2)} | {_fmt(bm, 2)} {('[' + b['label'] + ']') if b else ''} "
             f"| {_fmt(b.get('delta_pct') if b else None, 1, '%')} "
             f"| {_fmt(s.get('power_avg_w') if s else None)} / {_fmt(b.get('power_avg_w') if b else None)} W "
             f"| {_fmt(s.get('temp_max_c') if s else None)} / {_fmt(b.get('temp_max_c') if b else None)} C "
             f"| {(b['stable_runs'] if b else 0)}/{(b['runs'] if b else 0)} "
-            f"| {_fmt(r6['value'] if r6 else None)} | {_fmt(r7['value'] if r7 else None)} "
-            f"| {pct(r6)} / {pct(r7)} |")
-    lines += ["", "References marked theoretical are spec-sheet peaks; published ones are other laptops "
-              "(different CPU, RAM, cooling, driver). See `lbes/gpu_db.py` for sources.", ""]
+            f"| {gpu_db.ref_label(r6)} | {gpu_db.ref_label(r7)} | {gpu_db.ref_label(rd)} "
+            f"| {pct(r6)} / {pct(r7)} / {pct(rd)} |")
+    lines += ["", "Each reference says what it is: *theoretical* = spec-sheet peak (no real kernel reaches it), "
+              "*median* = many other machines pooled across power limits, *1 device* = one review machine, "
+              "*vendor claim* = manufacturer figure, *unverified* = seen only in a search snippet. None was "
+              "measured on this laptop with these settings, so a percentage is directional, not definitive. "
+              "Sources: `apex/gpu_db.py`.", ""]
     lines += ["## All configurations", "",
               "| Workload | Profile | Mean | SD | vs stock | Avg power | Perf/W | Avg core MHz | Avg mem MHz "
               "| Max temp | Limiter | Stable |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]

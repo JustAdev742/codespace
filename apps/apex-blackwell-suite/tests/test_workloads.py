@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lbes import workloads as W
+from apex import workloads as W
 
 
 def test_blender_parse():

@@ -1,8 +1,8 @@
 import json
 
-from lbes.controller import Profile
-from lbes.research import Experiment, headline_rows
-from lbes.workloads import BandwidthWorkload, FmaWorkload
+from apex.controller import Profile
+from apex.research import Experiment, headline_rows
+from apex.workloads import BandwidthWorkload, FmaWorkload
 
 
 def run(backend, bench_factory, controller, tmp_path, gpu, profiles, repeats=2):

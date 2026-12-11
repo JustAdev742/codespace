@@ -1,6 +1,6 @@
 import json
 
-from lbes.optimizer import Optimizer, OptimizerConfig
+from apex.optimizer import Optimizer, OptimizerConfig
 
 QUICK = OptimizerConfig(fma_seconds=6, bw_seconds=4, step_stress_seconds=15, final_stress_seconds=60,
                         baseline_repeats=2)

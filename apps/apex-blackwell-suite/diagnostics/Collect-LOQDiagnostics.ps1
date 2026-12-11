@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  LOQ Blackwell Engineering Suite - Stage 2 hardware diagnostic (READ-ONLY).
+  APEX Blackwell Engineering Suite - Stage 2 hardware diagnostic (READ-ONLY).
 
 .DESCRIPTION
   Collects everything needed to identify this exact laptop, GPU, VBIOS and
@@ -312,7 +312,7 @@ $events = [ordered]@{
 
 # ---------------------------------------------------------------- write
 $report = [ordered]@{
-    collector = [ordered]@{ name = 'LOQ Blackwell Engineering Suite diagnostic'; version = $CollectorVersion; generated = (Get-Date).ToString('o'); admin = $isAdmin; redacted = $Redact }
+    collector = [ordered]@{ name = 'APEX Blackwell Engineering Suite diagnostic'; version = $CollectorVersion; generated = (Get-Date).ToString('o'); admin = $isAdmin; redacted = $Redact }
     system = $system; bios = $biosInfo; baseboard = $board; cpu = $cpuInfo; os = $osInfo
     memory = $memory; security = $security
     gpus = $gpus; display_class_registry = $regAdapters; pnp_nvidia = $pnpNvidia; nvidia_pci_link = $pciLink

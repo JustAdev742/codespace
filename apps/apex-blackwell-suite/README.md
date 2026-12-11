@@ -1,4 +1,4 @@
-# LOQ Blackwell Engineering Suite (`lbes`)
+# APEX Blackwell Engineering Suite (`apex`)
 
 Hardware discovery, telemetry, verified GPU tuning, automated benchmarking and a stability-first optimiser for
 the **Lenovo LOQ 15AHP11** with the **GeForce RTX 5050 Laptop GPU** (GB207).
@@ -20,7 +20,7 @@ paths are in **[docs/RESEARCH.md](docs/RESEARCH.md)**. Read that first. It expla
 | Power limit, only if the driver reports an adjustable range | Kernel drivers, test-signing, Secure Boot |
 | | Lenovo firmware settings (read-only for now) |
 
-Every change is cleared by `lbes restore`, a driver reset or a reboot.
+Every change is cleared by `apex restore`, a driver reset or a reboot.
 
 ## Stage 2: run the diagnostic and send me the result
 
@@ -35,7 +35,7 @@ It is read-only: WMI/registry reads, `nvidia-smi -q`, and Lenovo WMI **getter** 
 allow-list. No setter is ever called. Serial numbers and UUIDs are replaced with `REDACTED` unless you pass
 `-NoRedact`.
 
-If Python is installed (next section), `python -m lbes discover` runs the same collector *plus* NVML, NVAPI,
+If Python is installed (next section), `python -m apex discover` runs the same collector *plus* NVML, NVAPI,
 CUDA and HWiNFO queries, and writes `discovery.md` with plain-language findings. Send `discovery.json` too.
 
 ## Install (Windows 11)
@@ -69,35 +69,35 @@ Changing clocks needs an **Administrator** terminal (NVML requirement). Read-onl
 ## Usage
 
 ```bash
-python -m lbes discover                 # read-only identification report (Component 1 + Stage 2)
+python -m apex discover                 # read-only identification report (Component 1 + Stage 2)
 ```
 
 ```bash
-python -m lbes monitor --csv run.csv    # live telemetry; Ctrl+C to stop
+python -m apex monitor --csv run.csv    # live telemetry; Ctrl+C to stop
 ```
 
 ```bash
-python -m lbes bench --stress 120       # built-in FP32, VRAM bandwidth, verified stress at current settings
+python -m apex bench --stress 120       # built-in FP32, VRAM bandwidth, verified stress at current settings
 ```
 
 ```bash
-python -m lbes optimize                 # Component 4: find the best *stable* profile (about 1-2 hours)
+python -m apex optimize                 # Component 4: find the best *stable* profile (about 1-2 hours)
 ```
 
 ```bash
-python -m lbes research --plan examples/plan-ai-and-render.json   # Component 3: compare profiles
+python -m apex research --plan examples/plan-ai-and-render.json   # Component 3: compare profiles
 ```
 
 ```bash
-python -m lbes apply --core 150 --mem 1000          # hold a profile; Ctrl+C restores stock
+python -m apex apply --core 150 --mem 1000          # hold a profile; Ctrl+C restores stock
 ```
 
 ```bash
-python -m lbes apply --core 150 --mem 1000 --keep   # leave it applied (until restore or reboot)
+python -m apex apply --core 150 --mem 1000 --keep   # leave it applied (until restore or reboot)
 ```
 
 ```bash
-python -m lbes restore                  # back to the saved stock state
+python -m apex restore                  # back to the saved stock state
 ```
 
 Every command that changes settings prints exactly what it will do and asks first (`-y` skips the question).
@@ -119,7 +119,7 @@ hardware.
   caps (core −500..+250 MHz, memory −1000..+1500 MHz, clock cap ≥ 900 MHz). `--expert` widens the caps to the
   driver range only. There is no voltage setting at all.
 * **Stock snapshot** before the first change, and a **crash marker** before every change. If a run dies (crash,
-  power loss, killed process), the next `lbes` command restores stock first.
+  power loss, killed process), the next `apex` command restores stock first.
 * **Readback check** after every change. A mismatch restores stock.
 * **Restore on exit**: normal exit, Ctrl+C, Ctrl+Break, closing the console window, or an exception.
 * **Stability detection**: the CUDA workloads verify their own results on the GPU (exact FP32 arithmetic and
@@ -133,15 +133,15 @@ hardware.
 
 | What was changed | How to undo |
 |---|---|
-| Anything done by `lbes` | `python -m lbes restore`. If that reports a failure: `python -m lbes restore --zero` (all offsets to 0, locks cleared). If that also fails: reboot. NVML clock settings don't survive a reboot. |
+| Anything done by `apex` | `python -m apex restore`. If that reports a failure: `python -m apex restore --zero` (all offsets to 0, locks cleared). If that also fails: reboot. NVML clock settings don't survive a reboot. |
 | A `--keep` profile | Same: `restore`, or reboot. |
-| Saved state | Delete `%LOCALAPPDATA%\LBES\` (stock snapshot, crash marker, kept profile). This doesn't change the GPU. |
+| Saved state | Delete `%LOCALAPPDATA%\APEX\` (stock snapshot, crash marker, kept profile). This doesn't change the GPU. |
 | Lenovo settings | The suite doesn't change them. Vantage → Device → Gaming → restore defaults, or Fn+Q to cycle modes. |
 | Firmware | Never changed by this suite. |
 
 ### If you previously installed Nvpwrcontrol v1.x
 
-`lbes discover` reports leftovers. To remove them, in an Administrator terminal:
+`apex discover` reports leftovers. To remove them, in an Administrator terminal:
 
 ```bash
 sc stop Nvpwr
@@ -164,18 +164,18 @@ setup (F2 at power-on), and reboot.
 | Path | What |
 |---|---|
 | `diagnostics/Collect-LOQDiagnostics.ps1`, `Run-Diagnostics.cmd` | Zero-install, read-only Stage 2 collector |
-| `lbes/discover.py` | Component 1: discovery + findings |
-| `lbes/backend.py` | NVML backend (telemetry + the only write path) |
-| `lbes/nvapi.py` | Public NVAPI, read-only |
-| `lbes/cuda.py`, `lbes/kernels.py` | CUDA driver API via ctypes; self-verifying FP32/bandwidth/stress kernels (PTX) |
-| `lbes/hwinfo.py` | HWiNFO shared-memory reader (hotspot, memory junction, CPU package power) |
-| `lbes/controller.py` | Component 2: profiles, limits, snapshot, crash marker, restore |
-| `lbes/telemetry.py` | Sampling, CSV, limiter classification (power / thermal / V-F curve / not GPU-bound) |
-| `lbes/workloads.py` | Built-in, Blender, llama.cpp, PresentMon, command and manual-score workloads |
-| `lbes/research.py` | Component 3: repeated comparison runs and report |
-| `lbes/optimizer.py` | Component 4: stability-first search |
-| `lbes/gpu_db.py` | Device IDs, specs and sourced reference results |
-| `lbes/sim.py` | GPU simulator used by tests and `--simulate` |
+| `apex/discover.py` | Component 1: discovery + findings |
+| `apex/backend.py` | NVML backend (telemetry + the only write path) |
+| `apex/nvapi.py` | Public NVAPI, read-only |
+| `apex/cuda.py`, `apex/kernels.py` | CUDA driver API via ctypes; self-verifying FP32/bandwidth/stress kernels (PTX) |
+| `apex/hwinfo.py` | HWiNFO shared-memory reader (hotspot, memory junction, CPU package power) |
+| `apex/controller.py` | Component 2: profiles, limits, snapshot, crash marker, restore |
+| `apex/telemetry.py` | Sampling, CSV, limiter classification (power / thermal / V-F curve / not GPU-bound) |
+| `apex/workloads.py` | Built-in, Blender, llama.cpp, PresentMon, command and manual-score workloads |
+| `apex/research.py` | Component 3: repeated comparison runs and report |
+| `apex/optimizer.py` | Component 4: stability-first search |
+| `apex/gpu_db.py` | Device IDs, specs and sourced reference results |
+| `apex/sim.py` | GPU simulator used by tests and `--simulate` |
 | `examples/` | Research plans (AI + Blender, 3DMark + game) |
 
 ## Tests

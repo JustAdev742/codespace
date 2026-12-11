@@ -28,7 +28,7 @@ import statistics
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import winsys
+from . import model, winsys
 from .controller import Controller, Profile, ProfileRejected
 from .telemetry import Telemetry, summarize
 
@@ -48,6 +48,9 @@ class OptimizerConfig:
     temp_margin_c: float = 3.0        # stop raising clocks this close to the abort temp
     try_caps: bool = True
     max_validation_retries: int = 3
+    efficiency_sweep: bool = True     # Target D: perf/W across clock caps after validation
+    efficiency_caps: tuple = (0.70, 0.76, 0.82, 0.88, 0.94)   # fractions of the sustained clock
+    efficiency_floor: float = 0.90    # keep at least this share of peak performance
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -151,6 +154,32 @@ class Optimizer:
                  f"P={trial.telemetry.get('power_avg_w')}W T={trial.telemetry.get('temp_max_c')}C "
                  f"lim={trial.telemetry.get('limiter')} -> {trial.reason}")
         return trial
+
+    def _efficiency(self, tuned: Profile, tuned_trial: Trial) -> dict:
+        """Target D. Sweep clock caps below the tuned profile's sustained clock and
+        keep the best perf/W that still delivers ``efficiency_floor`` of peak. A cap
+        lowers the voltage the GPU picks, so power falls faster than clock."""
+        cfg = self.cfg
+        # Re-measure the uncapped profile with the same FMA-only run as the caps:
+        # the validation trial also ran bandwidth and stress, so its power differs.
+        ref = self._measure("efficiency", tuned, fma=True, bw=False)
+        sustained = ref.telemetry.get("gpu_clock_avg_mhz") or tuned_trial.telemetry.get("gpu_clock_avg_mhz") or 0
+        points = [_point("tuned (no cap)", tuned, ref)]
+        for frac in cfg.efficiency_caps:
+            cap = int(round(sustained * frac / 15) * 15)
+            if cap < self.ctl.limits.gpu_clock_cap_min:
+                continue
+            p = Profile(f"eff{cap}", core_offset_mhz=tuned.core_offset_mhz, mem_offset_mhz=tuned.mem_offset_mhz,
+                        gpu_clock_max_mhz=cap)
+            t = self._measure("efficiency", p, fma=True, bw=False)
+            if t.ok:
+                points.append(_point(f"cap {cap}", p, t))
+        good = [pt for pt in points if pt["ok"]]
+        choice = model.efficiency_choice(good, cfg.efficiency_floor)
+        return {"points": points, "pareto": [pt["label"] for pt in model.pareto(good)],
+                "choice": choice, "floor": cfg.efficiency_floor,
+                "note": "perf = FP32 FMA TFLOPS; a game or render may tolerate a different cap - confirm with "
+                        "'apex research' on your own workload"}
 
     # -------------------------------------------------------------- search
     def run(self) -> dict:
@@ -263,7 +292,9 @@ class Optimizer:
                     "recommended": Profile("stock").as_dict(),
                     "baseline": {"fma_tflops": base_tf, "read_gbps": base_bw, "telemetry": base_tel}}
         prof, t = validated
+        eff = self._efficiency(prof, t) if cfg.efficiency_sweep else None
         return {
+            "efficiency": eff,
             "status": "ok",
             "recommended": prof.as_dict(),
             "baseline": {"fma_tflops": base_tf, "fma_sd": tf_sd, "read_gbps": base_bw, "bw_sd": bw_sd,
@@ -276,13 +307,20 @@ class Optimizer:
         }
 
 
+def _point(label: str, prof: Profile, t: Trial) -> dict:
+    p = t.telemetry.get("power_avg_w")
+    return {"label": label, "profile": prof.as_dict(), "ok": t.ok, "perf": t.fma_tflops, "power": p,
+            "perf_per_w": (t.fma_tflops / p) if t.fma_tflops and p else None,
+            "clock": t.telemetry.get("gpu_clock_avg_mhz"), "temp_max": t.telemetry.get("temp_max_c")}
+
+
 def _f(v):
     return "-" if v is None else f"{v:.3f}"
 
 
 def render_markdown(r: dict) -> str:
     rec = r.get("recommended", {})
-    lines = ["# LOQ Blackwell Engineering Suite - optimiser result", "",
+    lines = ["# APEX Blackwell Engineering Suite - optimiser result", "",
              f"**Status:** {r.get('status')}", "",
              f"**Recommended profile:** core {rec.get('core_offset_mhz', 0):+d} MHz, "
              f"memory {rec.get('mem_offset_mhz', 0):+d} MHz, clock cap {rec.get('gpu_clock_max_mhz') or 'none'}",
@@ -297,6 +335,18 @@ def render_markdown(r: dict) -> str:
                   f"| Avg power (W) | {b['telemetry'].get('power_avg_w')} | {res['telemetry'].get('power_avg_w')} | |",
                   f"| Max temp (C) | {b['telemetry'].get('temp_max_c')} | {res['telemetry'].get('temp_max_c')} | |",
                   "", f"Clock cap: {r.get('clock_cap')}", ""]
+    eff = r.get("efficiency")
+    if eff and eff.get("points"):
+        lines += ["## Performance per watt (Target D)", "",
+                  "| Config | TFLOPS | Avg W | TFLOPS/kW | Avg MHz | Max C | Pareto |", "|---|---|---|---|---|---|---|"]
+        for pt in eff["points"]:
+            ppw = pt["perf_per_w"] * 1000 if pt.get("perf_per_w") else None
+            lines.append(f"| {pt['label']} | {_f(pt['perf'])} | {pt['power']} | "
+                         f"{'-' if ppw is None else f'{ppw:.1f}'} | {pt['clock']} | {pt['temp_max']} | "
+                         f"{'yes' if pt['label'] in eff['pareto'] else ''} |")
+        ch = eff.get("choice")
+        if ch:
+            lines += ["", f"Efficiency choice (at least {eff['floor']:.0%} of peak): **{ch['label']}**. {eff['note']}.", ""]
     lines += ["## Every step", "", "| Phase | Profile | TFLOPS | GB/s | Avg MHz | W | Max C | Limiter | Result |",
               "|---|---|---|---|---|---|---|---|---|"]
     for t in r.get("trials", []):
@@ -305,6 +355,6 @@ def render_markdown(r: dict) -> str:
                      f"{' / cap ' + str(p['gpu_clock_max_mhz']) if p.get('gpu_clock_max_mhz') else ''} "
                      f"| {_f(t['fma_tflops'])} | {_f(t['read_gbps'])} | {tel.get('gpu_clock_avg_mhz')} "
                      f"| {tel.get('power_avg_w')} | {tel.get('temp_max_c')} | {tel.get('limiter')} | {t['reason']} |")
-    lines += ["", "Apply the recommended profile with `lbes apply` only after reviewing this table. "
+    lines += ["", "Apply the recommended profile with `apex apply` only after reviewing this table. "
               "It is not persistent: a reboot or driver reset returns the GPU to stock.", ""]
     return "\n".join(lines)

@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from lbes import kernels
+from apex import kernels
 
 
 def f32(x: float) -> float:

@@ -1,7 +1,7 @@
 import json
 
-from lbes import cli
-from lbes.discover import _redact, analyse, discover
+from apex import cli
+from apex.discover import _redact, analyse, discover
 
 
 def test_discover_sim(backend, tmp_path):

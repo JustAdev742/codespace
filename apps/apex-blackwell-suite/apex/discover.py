@@ -100,7 +100,7 @@ def collector_section(timeout: float = 300.0, redact: bool = True) -> dict:
         return {"available": False, "error": "collector is a Windows PowerShell script"}
     if not COLLECTOR.exists():
         return {"available": False, "error": f"missing {COLLECTOR}"}
-    out_root = Path(tempfile.mkdtemp(prefix="lbes-diag-"))
+    out_root = Path(tempfile.mkdtemp(prefix="apex-diag-"))
     args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(COLLECTOR),
             "-OutputRoot", str(out_root), "-JsonOnly"]
     if not redact:

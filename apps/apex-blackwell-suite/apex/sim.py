@@ -12,7 +12,11 @@ cope with:
 * thermal lag and a thermal slowdown temperature,
 * a silicon limit above which core offsets produce computation errors,
 * a memory offset band where GDDR7 error-retry costs bandwidth before data
-  is actually corrupted.
+  is actually corrupted,
+* a CPU sharing the heat pipes and the platform power budget: CPU watts raise
+  GPU temperature and, above a combined budget, take power from the GPU. CPU
+  power follows the active (fake) Windows power scheme, so CPU policies have a
+  measurable effect in simulation as they would on the laptop.
 """
 
 from __future__ import annotations
@@ -48,6 +52,16 @@ class SimSilicon:
     slowdown_c: float = 87.0
     core_offset_range: tuple[int, int] = (-1000, 1000)
     mem_offset_range: tuple[int, int] = (-1000, 3000)
+    # CPU and shared platform (all invented for simulation)
+    cpu_idle_w: float = 6.0
+    cpu_boost_w: float = 54.0     # extra package watts at full load with boost
+    cpu_noboost_w: float = 24.0   # extra package watts at full load without boost
+    cpu_boost_mhz: int = 5100
+    cpu_base_mhz: int = 3300
+    r_gc: float = 0.20            # GPU degC per CPU watt above idle (shared heat pipes)
+    r_cc: float = 0.95            # CPU degC per CPU watt
+    r_cg: float = 0.22            # CPU degC per GPU watt
+    platform_budget_w: float = 165.0
 
 
 @dataclass
@@ -63,6 +77,23 @@ class SimGpu:
     energy_j: float = 0.0
     log: list[Sample] = field(default_factory=list)
     fail_writes: bool = False     # simulate NVML refusing writes (no admin)
+    cpu_load: float = 0.0         # 0..1, set by tests/workloads
+    cpu_policy_source: object = None   # callable -> active powercfg values (FakePowercfg)
+    cpu_temp_c: float = 45.0
+    main_thread_pct: float | None = None   # busiest-core utilisation, set by SimGameWorkload
+
+    # ---------------------------------------------------------------- CPU
+    def cpu_boost(self) -> bool:
+        v = self.cpu_policy_source() if callable(self.cpu_policy_source) else {}
+        return v.get("PERFBOOSTMODE", 2) != 0 and v.get("PROCTHROTTLEMAX", 100) >= 100
+
+    def cpu_power(self) -> float:
+        si = self.si
+        extra = si.cpu_boost_w if self.cpu_boost() else si.cpu_noboost_w
+        return si.cpu_idle_w + extra * self.cpu_load
+
+    def cpu_clock(self) -> int:
+        return self.si.cpu_boost_mhz if self.cpu_boost() else self.si.cpu_base_mhz
 
     # -------------------------------------------------------------- physics
     def _freq(self, v: float) -> float:
@@ -86,21 +117,25 @@ class SimGpu:
     def operating_point(self, activity: float) -> tuple[float, float, float, int]:
         """Return (freq MHz, volts, power W, reason bits) for a load level."""
         si = self.si
-        cap = self.power_limit_w or si.power_cap_w
+        cap = min(self.power_limit_w or si.power_cap_w, si.platform_budget_w - self.cpu_power())
+        # GPU Boost: the highest clock that fits the power budget, reached at the
+        # *lowest* voltage that gives it (so a clock cap also lowers voltage).
         best = None
         steps = 60
-        for i in range(steps, -1, -1):
+        for i in range(steps + 1):
             v = si.v_min + (si.v_max - si.v_min) * i / steps
             f = self._freq(v)
             p = self._power(f, v, activity)
-            if p <= cap:
-                best = (f, v, p)
+            if p > cap:
                 break
+            if best is None or f > best[0] + 1e-9:
+                best = (f, v, p)
         reasons = 0
         if best is None:
             v = si.v_min
             best = (self._freq(v), v, self._power(self._freq(v), v, activity))
-        if best[1] < si.v_max - 1e-9 and activity > 0.2:
+        capped = self.gpu_cap is not None and best[0] >= self.gpu_cap[1] - 1e-9
+        if best[1] < si.v_max - 1e-9 and activity > 0.2 and not capped:
             reasons |= 0x4  # sw_power_cap
         f, v, p = best
         if self.temp_c >= si.slowdown_c:
@@ -111,26 +146,36 @@ class SimGpu:
             reasons |= 0x1
         return f, v, p, reasons
 
-    def run(self, seconds: float, activity: float, dt: float = 0.25) -> list[Sample]:
+    def run(self, seconds: float, activity: float, dt: float = 0.25, util: int | None = None) -> list[Sample]:
+        """Advance virtual time. ``activity`` scales switching power; ``util`` is what
+        NVML would report (kernel-busy time), which a memory-bound kernel keeps at 99."""
         out = []
         t = 0.0
         while t < seconds - 1e-9:
             step = min(dt, seconds - t)
             f, v, p, reasons = self.operating_point(activity)
-            target = self.si.ambient_c + self.si.r_th * p
-            self.temp_c += (target - self.temp_c) * (1 - math.exp(-step / self.si.tau_s))
+            si = self.si
+            pc = self.cpu_power()
+            target = si.ambient_c + si.r_th * p + si.r_gc * (pc - si.cpu_idle_w)
+            k = 1 - math.exp(-step / si.tau_s)
+            self.temp_c += (target - self.temp_c) * k
+            self.cpu_temp_c += (si.ambient_c + si.r_cc * pc + si.r_cg * p - self.cpu_temp_c) * k
             self.energy_j += p * step
             self.vtime += step
             t += step
             s = Sample(t=self.vtime, gpu_clock_mhz=int(f), sm_clock_mhz=int(f),
                        mem_clock_mhz=int(self._mem_mhz()), power_w=round(p, 2),
                        energy_j=round(self.energy_j, 3), temp_c=round(self.temp_c, 1),
-                       util_gpu_pct=99 if activity >= 0.5 else int(100 * activity),
+                       util_gpu_pct=util if util is not None else (99 if activity >= 0.97 else int(100 * activity)),
                        util_mem_pct=int(60 * activity),
                        pstate=0 if activity > 0.1 else 8, reasons=reasons,
                        power_limit_w=self.power_limit_w or self.si.power_cap_w,
                        mem_used_mib=900, pcie_gen=4, pcie_width=8,
-                       extra={"sim_voltage_v": round(v, 3)})
+                       extra={"sim_voltage_v": round(v, 3), "cpu_package_w": round(pc, 2),
+                              "cpu_temp_c": round(self.cpu_temp_c, 1), "cpu_eff_clock_mhz": self.cpu_clock(),
+                              "cpu_util_pct": round(100 * self.cpu_load, 1),
+                              **({"cpu_max_core_util_pct": round(self.main_thread_pct, 1)}
+                                 if self.main_thread_pct is not None else {})})
             out.append(s)
         self.log.extend(out)
         return out
@@ -244,7 +289,7 @@ class SimBackend:
 
 
 class SimBench:
-    """Same interface as :class:`lbes.cuda.CudaBench`, driven by :class:`SimGpu`."""
+    """Same interface as :class:`apex.cuda.CudaBench`, driven by :class:`SimGpu`."""
 
     def __init__(self, gpu: SimGpu):
         self.gpu = gpu
@@ -265,7 +310,7 @@ class SimBench:
                          first_error="simulated mismatch" if errors else None)
 
     def bandwidth(self, buffer_mib: int = 512, seconds: float = 4.0, **_) -> BandwidthResult:
-        self.gpu.run(seconds, activity=0.55)
+        self.gpu.run(seconds, activity=0.55, util=99)
         si = self.gpu.si
         scale = self.gpu._mem_mhz() / si.mem_stock_mhz
         bw = si.bw_peak_gbps * scale * si.bw_efficiency * self.gpu.mem_retry_factor()
@@ -280,3 +325,38 @@ class SimBench:
 
     def close(self) -> None:
         pass
+
+
+class SimGameWorkload:
+    """A simulated game: fps = min(GPU-limited fps, CPU-limited fps).
+
+    ``cpu_heavy`` sets how much CPU the game needs. Lets the resource manager's
+    CPU-vs-GPU trade-offs be exercised in tests: boost helps CPU-bound games,
+    cooler CPU helps a GPU-bound game that is near its thermal limit.
+    """
+    unit = "fps"
+    higher_is_better = True
+
+    def __init__(self, gpu: SimGpu, seconds: float = 30.0, cpu_load: float = 0.5, cpu_heavy: float = 0.5):
+        self.gpu, self.seconds, self.load, self.heavy = gpu, seconds, cpu_load, cpu_heavy
+        self.name = self.metric = f"simgame_cpu{int(cpu_heavy * 100)}"
+
+    def run(self, ctx):
+        from .workloads import WorkloadResult
+        g = self.gpu
+        g.cpu_load = self.load
+        cpu_fps = g.cpu_clock() / 5100 * 120.0 / max(0.05, self.heavy)
+        f0 = g.operating_point(1.0)[0]
+        gpu_fps0 = f0 * g.si.cores / 2560 / 2662 * 120.0
+        activity = min(1.0, cpu_fps / gpu_fps0)          # a CPU-bound game leaves the GPU waiting
+        g.main_thread_pct = min(100.0, 100.0 * gpu_fps0 / cpu_fps)
+        samples = g.run(self.seconds, activity=activity)
+        g.cpu_load, g.main_thread_pct = 0.0, None
+        clk = sum(s.gpu_clock_mhz for s in samples) / len(samples)
+        gpu_fps = clk * g.si.cores / 2560 / 2662 * 120.0
+        fps = min(gpu_fps, cpu_fps)
+        return WorkloadResult(self.name, self.metric, self.unit, round(fps, 2), True,
+                              details={"gpu_fps": round(gpu_fps, 1), "cpu_fps": round(cpu_fps, 1)})
+
+    def describe(self) -> dict:
+        return {"name": self.name, "metric": self.metric, "unit": self.unit}

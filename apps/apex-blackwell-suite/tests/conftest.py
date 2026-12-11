@@ -5,8 +5,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from lbes.controller import Controller, SafetyLimits  # noqa: E402
-from lbes.sim import SimBackend, SimBench, SimGpu  # noqa: E402
+from apex.controller import Controller, SafetyLimits  # noqa: E402
+from apex.sim import SimBackend, SimBench, SimGpu  # noqa: E402
 
 
 @pytest.fixture

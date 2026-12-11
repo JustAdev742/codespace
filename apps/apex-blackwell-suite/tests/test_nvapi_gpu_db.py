@@ -1,6 +1,6 @@
 import ctypes
 
-from lbes import gpu_db, nvapi
+from apex import gpu_db, nvapi
 
 
 def test_struct_sizes_match_sdk():
@@ -26,8 +26,13 @@ def test_identify():
 
 def test_references_and_theory():
     ts = gpu_db.references_for("3dmark_timespy_graphics")
-    assert {r["gpu"] for r in ts} == {"RTX 5050 Laptop", "RTX 5060 Laptop", "RTX 5070 Laptop"}
+    assert {r["gpu"] for r in ts} == {"RTX 5050 Laptop", "RTX 5060 Laptop", "RTX 5070 Laptop", "RX 6700 XT"}
     assert all(r["source"].startswith("https://") for r in ts)
+    assert all(r["kind"] in gpu_db.KIND_RANK and r["read"] in ("page", "snippet") for r in gpu_db.REFERENCES)
+    # a median beats a single device for the same GPU
+    assert gpu_db.best_reference("3dmark_timespy_graphics", "RTX 5060 Laptop")["kind"] == "median"
+    assert gpu_db.best_reference("fma", "RTX 5060 Laptop")["kind"] == "theoretical"
+    assert "unverified" in gpu_db.ref_label(gpu_db.best_reference("blender_opendata", "RX 6700 XT"))
     fma = {r["gpu"]: r["value"] for r in gpu_db.references_for("fma")}
     assert round(fma["RTX 5050 Laptop"], 1) == 13.6     # 2560 * 2 * 2662 MHz
     assert fma["RTX 5070 Laptop"] > fma["RTX 5060 Laptop"] > fma["RTX 5050 Laptop"]

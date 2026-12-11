@@ -1,7 +1,7 @@
 """Minimal CUDA driver-API binding (ctypes) and the built-in benchmarks.
 
 Uses only ``nvcuda.dll`` (Windows) / ``libcuda.so.1`` (Linux), which the
-NVIDIA display driver installs. Kernels come from :mod:`lbes.kernels` as PTX
+NVIDIA display driver installs. Kernels come from :mod:`apex.kernels` as PTX
 and are JIT-compiled by the driver.
 
 Each kernel launch is sized to finish in well under a second, because on
@@ -408,7 +408,7 @@ if __name__ == "__main__":  # pragma: no cover - manual smoke test
     ok, why = available()
     print("CUDA:", ok, why)
     if ok:
-        with CudaBench(int(os.environ.get("LBES_DEVICE", "0"))) as cb:
+        with CudaBench(int(os.environ.get("APEX_DEVICE", "0"))) as cb:
             print(cb.info.as_dict())
             print(cb.fma(seconds=2).as_dict())
             print(cb.bandwidth(seconds=2).as_dict())

@@ -1,5 +1,5 @@
 {
-  "_comment": "Edit paths, then: python -m lbes research --plan examples/plan-ai-and-render.json. Offsets are relative to stock and must pass the safety caps (core -500..+250, memory -1000..+1500 unless --expert).",
+  "_comment": "Edit paths, then: python -m apex research --plan examples/plan-ai-and-render.json. Offsets are relative to stock and must pass the safety caps (core -500..+250, memory -1000..+1500 unless --expert).",
   "repeats": 3,
   "warmup_s": 15,
   "cooldown_s": 30,

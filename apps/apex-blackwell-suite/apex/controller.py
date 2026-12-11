@@ -8,7 +8,7 @@ Rules enforced here, whatever the caller asks for:
   axis; the GPU's voltage ceiling is unchanged.
 * The stock state is saved before the first change, and a crash marker is
   written before every change. If the process dies mid-experiment, the next
-  run of any ``lbes`` command restores stock first.
+  run of any ``apex`` command restores stock first.
 * After every change the values are read back. A mismatch restores stock.
 * Ctrl+C, Ctrl+Break, closing the console window and normal exit all restore
   stock (when a session is active).
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import os
 import signal
 import sys
 import threading
@@ -41,10 +42,14 @@ class Profile:
     gpu_clock_min_mhz: int | None = None
     power_limit_w: float | None = None
     notes: str = ""
+    cpu: dict | None = None        # CPU power policy (apex.cpu_policy.CpuPolicy fields)
 
     def is_stock(self) -> bool:
         return (self.core_offset_mhz == 0 and self.mem_offset_mhz == 0
-                and self.gpu_clock_max_mhz is None and self.power_limit_w is None)
+                and self.gpu_clock_max_mhz is None and self.power_limit_w is None and not self.cpu)
+
+    def gpu_is_stock(self) -> bool:
+        return Profile(**{**asdict(self), "cpu": None}).is_stock()
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -66,6 +71,9 @@ class Profile:
             parts.append(f"cap {self.gpu_clock_max_mhz}")
         if self.power_limit_w:
             parts.append(f"PL {self.power_limit_w:g}W")
+        if self.cpu:
+            from .cpu_policy import CpuPolicy
+            parts.append(f"cpu[{CpuPolicy.from_dict(self.cpu).label()}]")
         return f"{self.name} ({', '.join(parts)})"
 
 
@@ -130,7 +138,7 @@ class Controller:
             return
         if self.marker_path.exists():
             # A previous run died with changes applied: what we read now is not stock.
-            raise BackendError("crash marker present but no stock snapshot; run 'lbes restore --zero'")
+            raise BackendError("crash marker present but no stock snapshot; run 'apex restore --zero'")
         st = self.backend.state()
         self.stock_path.write_text(json.dumps({"saved_at": time.time(), "state": st.as_dict()}, indent=2))
         self.log(f"[controller] saved stock state: {st.as_dict()}")
@@ -164,6 +172,9 @@ class Controller:
             lo = p.gpu_clock_min_mhz if p.gpu_clock_min_mhz is not None else 0
             if lo > p.gpu_clock_max_mhz:
                 problems.append("clock cap min above max")
+        if p.cpu:
+            from .cpu_policy import CpuPolicy
+            problems += [f"cpu policy: {x}" for x in CpuPolicy.from_dict(p.cpu).problems()]
         if p.power_limit_w is not None:
             pl = caps.power_limit
             if not pl:
@@ -183,7 +194,9 @@ class Controller:
             if problems:
                 raise ProfileRejected("; ".join(problems))
             self._save_stock_if_needed()
-            self.marker_path.write_text(json.dumps({"profile": p.as_dict(), "at": time.time()}))
+            from .recovery import boot_id
+            self.marker_path.write_text(json.dumps({"profile": p.as_dict(), "at": time.time(),
+                                                    "boot": boot_id(), "pid": os.getpid()}))
             actions: list[str] = []
             try:
                 stock = self.stock_state() or GpuState(0, 0)
@@ -279,7 +292,21 @@ class Controller:
     def recover_if_needed(self) -> bool:
         """If a previous run crashed with changes applied, restore now."""
         if self.marker_path.exists():
-            self.log("[controller] found a crash marker from an earlier run - restoring stock first")
+            from .recovery import boot_id
+            try:
+                m = json.loads(self.marker_path.read_text())
+            except (OSError, ValueError):
+                m = {}
+            from .recovery import pid_alive
+            if (m.get("boot") == boot_id() and m.get("pid") and m.get("pid") != os.getpid()
+                    and pid_alive(int(m["pid"]))):
+                self.log(f"[controller] APEX process {m['pid']} is holding a profile; leaving it alone")
+                return False
+            if m.get("boot") and m.get("boot") != boot_id():
+                self.log("[controller] crash marker is from an earlier boot: the reboot already cleared "
+                         "the GPU settings; verifying stock")
+            else:
+                self.log("[controller] found a crash marker from an earlier run - restoring stock first")
             self.restore()
             return True
         return False

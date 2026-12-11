@@ -57,7 +57,7 @@ class Telemetry:
         if hasattr(self.backend, "drain_virtual"):
             self.backend.drain_virtual()        # simulated GPU: discard old samples
             return self
-        self._thread = threading.Thread(target=self._loop, name="lbes-telemetry", daemon=True)
+        self._thread = threading.Thread(target=self._loop, name="apex-telemetry", daemon=True)
         self._thread.start()
         return self
 

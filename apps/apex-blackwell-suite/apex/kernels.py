@@ -48,7 +48,7 @@ def _f32_hex(value: float) -> str:
 def build_ptx() -> str:
     """Return the PTX module text containing all benchmark kernels."""
     lines: list[str] = [
-        "// LOQ Blackwell Engineering Suite - built-in workloads (generated)",
+        "// APEX Blackwell Engineering Suite - built-in workloads (generated)",
         ".version 7.0",
         ".target sm_52",
         ".address_size 64",

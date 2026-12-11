@@ -52,7 +52,7 @@ What that means:
 
 * **The 5060/5070 Laptop are not "unlocked 5050s".** They are a different, larger die. The extra SMs do not
   exist on GB207. RTX 5050 Laptop parts already ship with all 20 of GB207's SMs enabled, so there is nothing
-  fused off to recover. Your exact device ID and core count are checked by `lbes discover`. (A
+  fused off to recover. Your exact device ID and core count are checked by `apex discover`. (A
   [rumoured desktop 5050 variant on GB206](https://wccftech.com/nvidia-geforce-rtx-5050-9-gb-specs-leak-gb206-gpu-2560-cores-gddr7-130w/)
   would still have its spare SMs disabled by one-time-programmable fuses that signed firmware reads at boot.
   The discovery report flags it if your device ID is in the GB206 range.)
@@ -73,7 +73,7 @@ What that means:
 | Modify GSP-RM firmware | **INCOMPATIBLE** | Signed and verified in hardware. The GSP owns power management on Blackwell, which is why driver-level hacks now patch the kernel driver instead (see Nvpwrcontrol). |
 | Modify the Lenovo Embedded Controller firmware | **Excluded** | No public tooling, no recovery path, real chance of an unbootable laptop. Violates "never automatically modify firmware" and "no irreversible changes". |
 
-`lbes discover` reads the VBIOS version string, PCI subsystem ID and revision (NVML and public NVAPI) without
+`apex discover` reads the VBIOS version string, PCI subsystem ID and revision (NVML and public NVAPI) without
 touching the flash chip. Reading a full VBIOS image needs nvflash. That is a reasonable future step for archiving
 your stock image (read-only `nvflash --save`), but it isn't needed for anything the suite does.
 
@@ -128,7 +128,7 @@ site; the project's own site is on `workers.dev`.
 **Verdict: excluded.** v1.x breaks four of your rules: it is an unknown kernel driver, it needs test-signing,
 Secure Boot off and a self-signed root certificate, and it patches another vendor's kernel memory. A wrong offset
 there means a blue screen at best and silent misbehaviour at worst. v2.3+ is unauditable. **Tag: SOURCE (v1.x
-mechanism is real code), excluded by your safety requirements.** If you have ever installed it, `lbes discover`
+mechanism is real code), excluded by your safety requirements.** If you have ever installed it, `apex discover`
 flags leftover services, driver files and certificates, and the README explains how to remove them.
 
 **Would more power even help on this laptop? (EXPERIMENTAL, answerable with the suite.)** Extra power only helps
@@ -178,7 +178,7 @@ tokens/s, while the 5070 stays ~1.4–1.6× ahead in prompt processing (compute-
 
 ## 7. Benchmark plan and comparison table
 
-Baseline first, always: `lbes discover`, then `lbes research` with stock included (it is added automatically), then
+Baseline first, always: `apex discover`, then `apex research` with stock included (it is added automatically), then
 modifications. The research report fills a table of this shape. Nothing in the 5050 columns is filled in until
 it is measured on your laptop.
 
@@ -213,13 +213,13 @@ benchmark through the PresentMon workload, or a packaged UE5 sample project run 
 
 ## 9. What the software does about all this
 
-* `lbes discover`: Component 1 plus the Stage 2 collector. Read-only.
-* `lbes monitor`: live telemetry, with HWiNFO hotspot and CPU package power when available.
-* `lbes apply / restore`: Component 2. Only verified NVML settings, inside the driver's range *and* the
+* `apex discover`: Component 1 plus the Stage 2 collector. Read-only.
+* `apex monitor`: live telemetry, with HWiNFO hotspot and CPU package power when available.
+* `apex apply / restore`: Component 2. Only verified NVML settings, inside the driver's range *and* the
   suite's tighter caps. Stock snapshot, crash marker, readback check, restore on Ctrl+C, console close or error.
-* `lbes research`: Component 3. Repeated, order-rotated runs; stock always included; telemetry CSV for every
+* `apex research`: Component 3. Repeated, order-rotated runs; stock always included; telemetry CSV for every
   run; Windows driver-reset events recorded; unstable profiles dropped; Markdown and JSON report.
-* `lbes optimize`: Component 4. Baseline noise, memory ladder (stops on errors or bandwidth regression), core
+* `apex optimize`: Component 4. Baseline noise, memory ladder (stops on errors or bandwidth regression), core
   ladder with verified stress at every step, clock caps only when power/thermal-limited, long final validation
   with step-back.
 
