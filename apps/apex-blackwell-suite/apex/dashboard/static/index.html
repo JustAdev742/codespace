@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APEX Blackwell - live dashboard</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="viz-root">
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>APEX Blackwell - live</h1>
+      <div class="sub" id="ident">Connecting...</div>
+    </div>
+    <div class="spacer"></div>
+    <span class="sub" id="conn" aria-live="polite"></span>
+    <button id="pause" aria-pressed="false">Pause</button>
+    <button id="theme" title="Switch light / dark">Theme</button>
+    <button id="restore" class="danger">Restore stock...</button>
+  </header>
+
+  <div class="banner" id="banner" role="status"></div>
+
+  <div class="filters" role="group" aria-label="Time window">
+    <span class="label">Window</span>
+    <div class="seg" id="window">
+      <button data-s="60" aria-pressed="false">1 min</button>
+      <button data-s="300" aria-pressed="true">5 min</button>
+      <button data-s="900" aria-pressed="false">15 min</button>
+    </div>
+  </div>
+
+  <section class="tiles" id="tiles" aria-label="Current values"></section>
+
+  <section class="charts" id="charts" aria-label="History"></section>
+
+  <ul class="notes" id="notes"></ul>
+</div>
+
+<dialog id="confirm">
+  <h2>Restore stock settings?</h2>
+  <p>Resets GPU clock offsets, clock caps and memory locks to the saved stock state, and switches back from any
+     <em>APEX</em> power scheme to your previous one. Nothing else changes.</p>
+  <div class="actions">
+    <button id="cancel">Cancel</button>
+    <button id="do-restore" class="danger">Restore</button>
+  </div>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

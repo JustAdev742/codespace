@@ -795,6 +795,121 @@ def cmd_opencl(args) -> int:
     return 0
 
 
+# ------------------------------------------------- component 5: laboratory
+def cmd_lab(args) -> int:
+    from . import lab
+    if args.action == "compare":
+        bundles = [lab.load_bundle(Path(b)) for b in args.bundles]
+        md = lab.compare_markdown(bundles)
+        print(md)
+        if args.out:
+            Path(args.out).mkdir(parents=True, exist_ok=True)
+            (Path(args.out) / "compare.md").write_text(md)
+            (Path(args.out) / "compare.json").write_text(json.dumps(lab.compare(bundles), indent=2, default=str))
+        return 0
+    specs = json.loads(Path(args.suite).read_text())["workloads"] if args.suite else list(lab.STANDARD_SUITE)
+    backend = bench_factory = None
+    extra = []
+    settings = {}
+    if args.simulate:
+        from .sim import SimBackend, SimBench, SimGpu
+        g = SimGpu()
+        backend, bench_factory = SimBackend(g), (lambda: SimBench(g))
+        specs = list(lab.CUDA_SUITE) + [x for x in specs if x["type"] != "opencl_fma"]
+    else:
+        try:
+            from .backend import NvmlBackend
+            backend = NvmlBackend(args.device)
+            dev = args.device or 0
+
+            def bench_factory():
+                from .cuda import CudaBench
+                return CudaBench(dev)
+            if not args.suite:
+                specs = list(lab.CUDA_SUITE) + specs
+            settings["gpu_state"] = backend.state().as_dict()
+        except Exception as e:  # noqa: BLE001 - AMD desktop / no NVIDIA driver
+            print(f"[lab] no NVIDIA GPU telemetry ({type(e).__name__}); using system counters only")
+        if winsys.IS_WINDOWS and not args.no_hwinfo:
+            from . import hwinfo
+            src, why = hwinfo.try_source()
+            if src:
+                extra.append(src)
+            print(f"[hwinfo] {why}")
+        from . import winperf
+        sys_src, _ = winperf.try_source()
+        if sys_src:
+            extra.append(sys_src.flat)
+    label = args.label or (("sim-" if args.simulate else "") + lab._cpu_name().split()[0].lower() + "-" +
+                           dt.datetime.now().strftime("%Y%m%d"))
+    print(f"Lab suite '{label}': " + ", ".join(x["type"] for x in specs) + f"; {args.repeats} repeats, round-robin. "
+          "Settings are NOT changed: run 'apex profile apply ...' first to test a profile.")
+    out = results_dir(args, "lab")
+    lab.run_suite(specs, out, label, repeats=args.repeats, backend=backend, bench_factory=bench_factory,
+                  extra_sources=extra, settings=settings, cooldown_s=0 if args.simulate else args.cooldown)
+    print(f"Compare with another machine: python -m apex lab compare {out} <other bundle folder>")
+    return 0
+
+
+# -------------------------------------------------- component 6: dashboard
+def cmd_dashboard(args) -> int:
+    from .dashboard.server import Dashboard
+    env = Env(args)
+    hw_sources = [s for s in env.extra_sources if s.__class__.__name__ == "HwinfoSource"]
+
+    def state():
+        ident = env.backend.identity()
+        kept = json.loads(env.kept_path.read_text()) if env.kept_path.exists() else None
+        scheme = profile = None
+        if env.cpu:
+            try:
+                schemes = env.cpu.schemes()
+                scheme = schemes.get(env.cpu.active())
+            except OSError:
+                pass
+        if kept:
+            profile = {"name": kept["profile"]["name"], "detail": "kept: " + Profile.from_dict(kept["profile"]).label()}
+        elif scheme and scheme.startswith("APEX "):
+            profile = {"name": scheme[5:], "detail": "held by a running APEX command"}
+        elif env.ctl.marker_path.exists():
+            profile = {"name": "Experiment", "detail": "an APEX command is changing GPU settings"}
+        notes = []
+        if not env.simulate and winsys.IS_WINDOWS and not hw_sources:
+            notes.append("CPU temperature/power and GPU hotspot need HWiNFO running with 'Shared Memory Support' on.")
+        if env.simulate:
+            notes.append("Simulated laptop: values come from the built-in model, not hardware.")
+        notes.append("Restore only ever returns settings to stock. The page is served on 127.0.0.1 only.")
+        return {"identity": ident, "vram_total_mib": ident.get("memory_total_mib"),
+                "temp_abort_c": env.ctl.limits.temp_abort_c, "simulated": env.simulate,
+                "cpu_scheme": scheme, "profile": profile, "notes": notes}
+
+    def restore():
+        notes = env.ctl.restore()
+        if env.cpu:
+            notes += env.cpu.restore(include_persistent=True)
+        env.forget_kept()
+        return notes
+
+    dash = Dashboard(env.backend, env.extra_sources, state, restore, port=args.port,
+                     sim_gpu=env.gpu if env.simulate else None).start()
+    print(f"APEX dashboard: {dash.url}")
+    print("Local only (127.0.0.1). Ctrl+C to stop.")
+    if not args.no_browser:
+        import webbrowser
+        webbrowser.open(dash.url)
+    try:
+        if args.duration:
+            time.sleep(args.duration)
+        else:
+            while True:
+                time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        dash.stop()
+    return 0
+
+
 # ------------------------------------------------------------------ parser
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="apex", description="APEX Blackwell Engineering Suite")
@@ -914,6 +1029,24 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--mts", type=int, help="RAM speed in MT/s (e.g. 5600) to interpret the result")
     s.add_argument("--modules", type=int, help="number of RAM modules installed")
     s.set_defaults(fn=cmd_membench)
+
+    s = sub.add_parser("lab", help="benchmark laboratory: run a suite here, compare bundles across machines")
+    s.add_argument("action", choices=["run", "compare"])
+    s.add_argument("bundles", nargs="*", help="compare: bundle folders or bundle.json files (first = baseline)")
+    s.add_argument("--suite", help="run: suite JSON (see examples/lab-suite.json); default: built-in")
+    s.add_argument("--label", help="run: name for this machine/configuration, e.g. loq-stock or desktop")
+    s.add_argument("--repeats", type=int, default=3)
+    s.add_argument("--cooldown", type=float, default=10.0, help="seconds between runs")
+    s.add_argument("--out")
+    s.add_argument("--no-hwinfo", action="store_true")
+    s.set_defaults(fn=cmd_lab)
+
+    s = sub.add_parser("dashboard", help="live diagnostic dashboard in your browser (local only)")
+    s.add_argument("--port", type=int, default=0, help="0 = pick a free port")
+    s.add_argument("--no-browser", action="store_true")
+    s.add_argument("--duration", type=float, default=0.0, help=argparse.SUPPRESS)
+    s.add_argument("--no-hwinfo", action="store_true")
+    s.set_defaults(fn=cmd_dashboard)
 
     s = sub.add_parser("opencl", help="vendor-neutral GPU FMA/bandwidth test (NVIDIA or AMD)")
     s.add_argument("--list", action="store_true")

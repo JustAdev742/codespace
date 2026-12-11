@@ -1,10 +1,16 @@
 """Workloads the research runner and optimiser can measure.
 
 Built-in (need only the NVIDIA driver): ``fma``, ``bandwidth``, ``stress``.
+Vendor-neutral built-ins (run on the RX 6700 XT desktop too): ``opencl_fma``,
+``opencl_bandwidth``, ``ram_bandwidth``.
 External (you install the tool; the suite runs it and parses its output):
 ``blender`` (Blender Benchmark CLI), ``llama`` (llama.cpp llama-bench),
-``presentmon`` (frame times of a game or Unreal Engine scene you start),
-``command`` (any benchmark that prints a number, e.g. 3DMark Professional CLI).
+``presentmon`` (frame times of a game or Unreal Engine scene; optionally launched
+by the suite), ``sevenzip`` (7-Zip's built-in benchmark), ``timed`` (wall time
+of any command, e.g. a UE5 cook or shader compile - lower is better),
+``command`` (any benchmark that prints a number, e.g. 3DMark Professional CLI),
+``prompt`` (a benchmark you run by hand; the suite records telemetry and asks
+for the score).
 """
 
 from __future__ import annotations
@@ -98,6 +104,51 @@ class StressWorkload(Workload):
                                    if errs else None), details=r)
 
 
+class OpenClFmaWorkload(Workload):
+    """FP32 FMA through OpenCL: the same self-verifying kernel on NVIDIA and AMD."""
+    name, metric, unit = "opencl_fma", "fp32_tflops", "TFLOPS"
+
+    def __init__(self, seconds: float = 10.0, device: str | None = None):
+        self.seconds, self.device = seconds, device
+
+    def run(self, ctx):
+        from .opencl import ClBench
+        with ClBench(prefer=self.device) as b:
+            r = b.fma(seconds=self.seconds)
+        return self._result(round(r.tflops, 4), valid=r.errors == 0, errors=r.errors,
+                            error=f"{r.errors} wrong results" if r.errors else None,
+                            details={"device": r.device, "threads": r.threads, "launches": r.launches})
+
+
+class OpenClBandwidthWorkload(Workload):
+    name, metric, unit = "opencl_bandwidth", "read_gbps", "GB/s"
+
+    def __init__(self, seconds: float = 6.0, buffer_mib: int = 512, device: str | None = None):
+        self.seconds, self.buffer_mib, self.device = seconds, buffer_mib, device
+
+    def run(self, ctx):
+        from .opencl import ClBench
+        with ClBench(prefer=self.device) as b:
+            r = b.bandwidth(buffer_mib=self.buffer_mib, seconds=self.seconds)
+        return self._result(round(r.read_gbps, 2), valid=r.errors == 0, errors=r.errors,
+                            error=f"{r.errors} corrupted words" if r.errors else None,
+                            details={"device": r.device, "write_gbps": round(r.write_gbps, 2),
+                                     "copy_gbps": round(r.copy_gbps, 2), "buffer_mib": r.buffer_mib})
+
+
+class RamBandwidthWorkload(Workload):
+    """System RAM copy bandwidth (multithreaded memmove). Detects single-channel RAM."""
+    name, metric, unit = "ram_bandwidth", "copy_gbps", "GB/s"
+
+    def __init__(self, seconds: float = 2.0, buffer_mib: int = 1024):
+        self.seconds, self.buffer_mib = seconds, buffer_mib
+
+    def run(self, ctx):
+        from . import membench
+        r = membench.run(buffer_mib=self.buffer_mib, seconds=self.seconds)
+        return self._result(round(r.copy_gbps, 2), details={"threads": r.threads, "per_threads": r.per_threads})
+
+
 # --------------------------------------------------------------- external
 def _run(cmd: list[str], timeout: float, cwd: Path | None = None) -> tuple[int, str, str]:
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd,
@@ -178,19 +229,92 @@ class LlamaBenchWorkload(Workload):
         return self._result(round(float(pick[0]["avg_ts"]), 2), details=details)
 
 
-class PresentMonWorkload(Workload):
-    """Frame-time capture of a running game / Unreal Engine scene with PresentMon 2.x.
-    Start the game at a repeatable spot first; this records for ``seconds``."""
-    name, metric, unit = "presentmon", "avg_fps", "fps"
+FG_FACTORS = {"off": 1, "2x": 2, "3x": 3, "4x": 4}
 
-    def __init__(self, exe: str, process_name: str, seconds: int = 60, timeout: float = 600):
+
+def _num(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if f == f and f >= 0 else None          # drop NaN / negatives
+
+
+def frame_stats(ms: list[float]) -> dict:
+    """Frame-time statistics. Two '1% low' definitions are reported because tools
+    differ: ``p99_fps`` = 1000 / 99th-percentile frame time (PresentMon/FrameView
+    style); ``low1_avg_fps`` = average FPS over the slowest 1% of frames (CapFrameX)."""
+    ft = sorted(ms)
+    n = len(ft)
+    mean = statistics.fmean(ft)
+    worst = ft[-max(1, n // 100):]
+    med = ft[n // 2]
+    return {"frames": n, "avg_fps": round(1000.0 / mean, 2),
+            "p99_fps": round(1000.0 / ft[min(n - 1, int(0.99 * n))], 2),
+            "low1_avg_fps": round(1000.0 / statistics.fmean(worst), 2),
+            "p999_fps": round(1000.0 / ft[min(n - 1, int(0.999 * n))], 2),
+            "frametime_median_ms": round(med, 3), "frametime_sd_ms": round(statistics.pstdev(ft), 3),
+            "stutters": sum(1 for x in ft if x > 2 * med)}
+
+
+class PresentMonWorkload(Workload):
+    """Frame-time capture of a game / Unreal Engine scene with PresentMon 2.x.
+
+    Separates what the brief asks to keep apart:
+
+    * **presented** - every frame the app (or a frame-generation layer) handed to
+      Windows (``MsBetweenPresents``);
+    * **displayed** - frames that reached the screen (``MsBetweenDisplayChange``);
+      dropped frames do not count;
+    * **app-rendered vs generated** - from ``FrameType`` when the capture has it
+      (PresentMon ``--track_frame_type``). PresentMon's FrameType enum has values for
+      Intel XeSS-FG and AMD FSR-FG/AFMF but **none for DLSS Frame Generation**, so
+      for DLSS the native rate is derived from the declared ``frame_generation``
+      factor and labelled as derived. The definitive native number is a run with
+      frame generation off;
+    * **latency** - ``MsPCLatency`` (Reflex markers) or ``MsAllInputToPhotonLatency``
+      when present.
+
+    With ``launch`` the suite starts the program itself (e.g. a UE5 packaged build
+    with a fly-through, or a game's benchmark mode), waits ``warmup_s``, captures,
+    and closes it if ``terminate`` is set.
+    """
+    name, metric, unit = "presentmon", "displayed_fps", "fps"
+
+    def __init__(self, exe: str, process_name: str, seconds: int = 60, timeout: float = 600,
+                 launch: list[str] | None = None, warmup_s: float = 0.0, terminate: bool = True,
+                 frame_generation: str = "off", name: str | None = None, metric: str | None = None):
+        if frame_generation not in FG_FACTORS:
+            raise ValueError(f"frame_generation must be one of {', '.join(FG_FACTORS)}")
         self.exe, self.process, self.seconds, self.timeout = exe, process_name, seconds, timeout
+        self.launch, self.warmup_s, self.terminate, self.fg = launch, warmup_s, terminate, frame_generation
+        if name:
+            self.name = name
+        if metric:
+            self.metric = metric
 
     def run(self, ctx):
+        proc = None
+        if self.launch:
+            proc = subprocess.Popen(self.launch, cwd=str(ctx.workdir))
+            time.sleep(self.warmup_s)
+            if proc.poll() is not None:
+                return self._result(None, valid=False, error=f"launched program exited early ({proc.returncode})")
         out = Path(ctx.workdir) / f"presentmon_{int(time.time())}.csv"
         cmd = [self.exe, "--process_name", self.process, "--output_file", str(out),
-               "--timed", str(self.seconds), "--terminate_after_timed", "--stop_existing_session"]
-        code, _, err = _run(cmd, self.timeout)
+               "--timed", str(self.seconds), "--terminate_after_timed", "--stop_existing_session",
+               "--track_frame_type"]
+        try:
+            code, _, err = _run(cmd, self.timeout)
+            if code != 0 and not out.exists() and "track_frame_type" in err:
+                code, _, err = _run(cmd[:-1], self.timeout)          # older PresentMon
+        finally:
+            if proc is not None and self.terminate and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
         if not out.exists():
             return self._result(None, valid=False, error=f"no capture (exit {code}): {err.strip()[:300]}")
         return self.parse(out)
@@ -198,17 +322,91 @@ class PresentMonWorkload(Workload):
     def parse(self, path: Path) -> WorkloadResult:
         with Path(path).open(newline="", encoding="utf-8", errors="replace") as fh:
             rows = list(csv.DictReader(fh))
-        col = next((c for c in ("MsBetweenPresents", "FrameTime", "msBetweenPresents")
-                    if rows and c in rows[0]), None)
-        if not col:
+        if not rows:
+            return self._result(None, valid=False, error="empty capture")
+        cols = rows[0].keys()
+        pres_col = next((c for c in ("MsBetweenPresents", "FrameTime", "msBetweenPresents") if c in cols), None)
+        if not pres_col:
             return self._result(None, valid=False, error="no frame-time column in capture")
-        ft = sorted(float(r[col]) for r in rows if r.get(col) not in (None, "", "NA"))
-        if len(ft) < 30:
-            return self._result(None, valid=False, error=f"only {len(ft)} frames captured")
-        avg_fps = 1000.0 / statistics.fmean(ft)
-        p99 = ft[min(len(ft) - 1, int(0.99 * len(ft)))]
-        return self._result(round(avg_fps, 2), details={"frames": len(ft), "one_percent_low_fps":
-                                                        round(1000.0 / p99, 2), "capture": str(path)})
+        presented = [v for v in (_num(r.get(pres_col)) for r in rows) if v]
+        if len(presented) < 30:
+            return self._result(None, valid=False, error=f"only {len(presented)} frames captured")
+        d: dict = {"presented": frame_stats(presented), "capture": str(path),
+                   "frame_generation_declared": self.fg}
+        disp = [v for v in (_num(r.get("MsBetweenDisplayChange")) for r in rows) if v]
+        if len(disp) >= 30:
+            d["displayed"] = frame_stats(disp)
+        if "Dropped" in cols:
+            d["dropped_frames"] = sum(1 for r in rows if str(r.get("Dropped")).strip() in ("1", "True", "true"))
+        if "FrameType" in cols:
+            types: dict[str, int] = {}
+            for r in rows:
+                types[r.get("FrameType") or "?"] = types.get(r.get("FrameType") or "?", 0) + 1
+            d["frame_types"] = types
+            app = [v for r in rows if (r.get("FrameType") or "Application") == "Application"
+                   for v in [_num(r.get(pres_col))] if v]
+            gen = sum(n for k, n in types.items() if k not in ("Application", "?", "NotSet", ""))
+            if gen and len(app) >= 30:
+                # app frames are spaced by the generated ones between them: native rate = app frames / time
+                total_s = sum(presented) / 1000.0
+                d["native_fps"] = round(len(app) / total_s, 2)
+                d["native_source"] = "FrameType (app-rendered frames)"
+        if "native_fps" not in d:
+            base = d.get("displayed", d["presented"])["avg_fps"]
+            factor = FG_FACTORS[self.fg]
+            d["native_fps"] = round(base / factor, 2)
+            d["native_source"] = ("no frame generation declared: native = displayed" if factor == 1 else
+                                  f"derived: displayed / {factor} (DLSS FG frames are not marked by PresentMon)")
+        for col in ("MsPCLatency", "MsAllInputToPhotonLatency", "MsClickToPhotonLatency", "MsUntilDisplayed"):
+            if col in cols:
+                lat = [v for v in (_num(r.get(col)) for r in rows) if v]
+                if lat:
+                    lat.sort()
+                    d.setdefault("latency_ms", {})[col] = {"avg": round(statistics.fmean(lat), 2),
+                                                           "p99": round(lat[int(0.99 * (len(lat) - 1))], 2)}
+        main = d.get("displayed", d["presented"])
+        d["one_percent_low_fps"] = main["p99_fps"]           # kept for older reports
+        value = {"displayed_fps": main["avg_fps"], "avg_fps": d["presented"]["avg_fps"],
+                 "native_fps": d["native_fps"], "low1_fps": main["low1_avg_fps"]}.get(self.metric, main["avg_fps"])
+        return self._result(value, details=d)
+
+
+class SevenZipWorkload(Workload):
+    """7-Zip's built-in benchmark (``7z b``): total rating in MIPS (CPU + memory)."""
+    name, metric, unit = "sevenzip", "total_rating_mips", "MIPS"
+
+    def __init__(self, exe: str = "7z", threads: int | None = None, timeout: float = 900):
+        self.exe, self.threads, self.timeout = exe, threads, timeout
+
+    def run(self, ctx):
+        cmd = [self.exe, "b"] + ([f"-mmt{self.threads}"] if self.threads else [])
+        code, out, err = _run(cmd, self.timeout)
+        return self.parse(out) if code == 0 else self._result(None, valid=False, error=f"exit {code}: {err[:300]}")
+
+    def parse(self, out: str) -> WorkloadResult:
+        m = re.search(r"^Tot:\s+\d+\s+\d+\s+(\d+)", out, re.M)
+        if not m:
+            return self._result(None, valid=False, error="no 'Tot:' line in 7-Zip output")
+        return self._result(float(m.group(1)))
+
+
+class TimedCommandWorkload(Workload):
+    """Wall-clock time of a command (lower is better): a UE5 cook, a shader-compile
+    pass, a Blender CPU render, a code build. Fails if the exit code is not 0."""
+    unit = "s"
+    higher_is_better = False
+
+    def __init__(self, name: str, command: list[str], timeout: float = 7200, cwd: str | None = None):
+        self.name, self.metric = name, f"{name}_seconds"
+        self.command, self.timeout, self.cwd = command, timeout, cwd
+
+    def run(self, ctx):
+        t0 = time.perf_counter()
+        code, out, err = _run(self.command, self.timeout, cwd=Path(self.cwd) if self.cwd else Path(ctx.workdir))
+        el = time.perf_counter() - t0
+        if code != 0:
+            return self._result(None, valid=False, error=f"exit {code}: {(err or out).strip()[-300:]}")
+        return self._result(round(el, 2), details={"exit_code": code})
 
 
 class CommandWorkload(Workload):
@@ -270,7 +468,21 @@ def from_spec(spec) -> Workload:
                                   spec.get("n_prompt", 512), spec.get("n_gen", 128),
                                   spec.get("gpu_layers", 99), spec.get("reps", 3))
     if t == "presentmon":
-        return PresentMonWorkload(spec["exe"], spec["process_name"], spec.get("seconds", 60))
+        return PresentMonWorkload(spec["exe"], spec["process_name"], spec.get("seconds", 60),
+                                  launch=spec.get("launch"), warmup_s=spec.get("warmup_s", 0.0),
+                                  terminate=spec.get("terminate", True),
+                                  frame_generation=spec.get("frame_generation", "off"),
+                                  name=spec.get("name"), metric=spec.get("metric"))
+    if t == "opencl_fma":
+        return OpenClFmaWorkload(spec.get("seconds", 10), spec.get("device"))
+    if t == "opencl_bandwidth":
+        return OpenClBandwidthWorkload(spec.get("seconds", 6), spec.get("buffer_mib", 512), spec.get("device"))
+    if t == "ram_bandwidth":
+        return RamBandwidthWorkload(spec.get("seconds", 2), spec.get("buffer_mib", 1024))
+    if t == "sevenzip":
+        return SevenZipWorkload(spec.get("exe", "7z"), spec.get("threads"))
+    if t == "timed":
+        return TimedCommandWorkload(spec["name"], spec["command"], spec.get("timeout", 7200), spec.get("cwd"))
     if t == "command":
         return CommandWorkload(spec["name"], spec["command"], spec["regex"], spec.get("unit", ""),
                                spec.get("higher_is_better", True))

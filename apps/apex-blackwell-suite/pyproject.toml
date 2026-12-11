@@ -19,7 +19,10 @@ test = ["pytest>=8"]
 apex = "apex.cli:main"
 
 [tool.setuptools]
-packages = ["apex"]
+packages = ["apex", "apex.dashboard"]
+
+[tool.setuptools.package-data]
+"apex.dashboard" = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

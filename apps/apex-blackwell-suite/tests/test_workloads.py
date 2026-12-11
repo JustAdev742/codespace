@@ -37,7 +37,49 @@ def test_presentmon_parse(tmp_path):
     r = W.PresentMonWorkload("pm", "game.exe").parse(p)
     assert r.valid and 90 < r.value < 100
     assert r.details["one_percent_low_fps"] == 40.0
-    assert r.details["frames"] == 300
+    assert r.details["presented"]["frames"] == 300
+    assert r.details["native_source"].startswith("no frame generation")
+
+
+def test_presentmon_displayed_generated_latency(tmp_path):
+    """PresentMon 2.x capture with XeSS/FSR-style frame types, display changes and latency."""
+    p = tmp_path / "cap2.csv"
+    rows = ["Application,FrameType,MsBetweenPresents,MsBetweenDisplayChange,MsPCLatency"]
+    for i in range(400):
+        ft = "Application" if i % 2 == 0 else "AMD FSR-FG"
+        rows.append(f"g.exe,{ft},8.0,{8.0 if i % 50 else 0},{30 + (i % 10)}")
+    p.write_text("\n".join(rows))
+    r = W.PresentMonWorkload("pm", "g.exe", metric="native_fps").parse(p)
+    d = r.details
+    assert d["presented"]["avg_fps"] == 125.0
+    assert d["frame_types"] == {"Application": 200, "AMD FSR-FG": 200}
+    assert d["native_fps"] == 62.5 and d["native_source"].startswith("FrameType")
+    assert r.value == 62.5
+    assert d["latency_ms"]["MsPCLatency"]["avg"] == 34.5
+    assert d["displayed"]["frames"] == 392          # zero display-change rows are not displayed frames
+
+
+def test_presentmon_dlss_fg_is_derived_and_labelled(tmp_path):
+    p = tmp_path / "cap3.csv"
+    p.write_text("\n".join(["Application,MsBetweenPresents,MsBetweenDisplayChange"] +
+                           ["g.exe,5.0,5.0"] * 200))
+    r = W.PresentMonWorkload("pm", "g.exe", frame_generation="4x").parse(p)
+    assert r.value == 200.0 and r.details["native_fps"] == 50.0
+    assert "derived" in r.details["native_source"]
+
+
+def test_sevenzip_timed_and_vendor_neutral_specs(tmp_path):
+    out = "\n".join(["Avr:   ...", "Tot:            1196   4626  55333"])
+    assert W.SevenZipWorkload().parse(out).value == 55333
+    t = W.from_spec({"type": "timed", "name": "cook", "command": ["python3", "-c", "pass"]})
+    r = t.run(W.RunContext(bench=None, workdir=tmp_path))
+    assert r.valid and r.value >= 0 and not r.higher_is_better
+    bad = W.from_spec({"type": "timed", "name": "x", "command": ["python3", "-c", "raise SystemExit(3)"]})
+    assert not bad.run(W.RunContext(bench=None, workdir=tmp_path)).valid
+    for t in ("opencl_fma", "opencl_bandwidth", "ram_bandwidth", "sevenzip"):
+        assert W.from_spec(t).name == t
+    ram = W.from_spec({"type": "ram_bandwidth", "seconds": 0.1, "buffer_mib": 64}).run(W.RunContext(None, tmp_path))
+    assert ram.value > 0
 
 
 def test_presentmon_too_few_frames(tmp_path):
