@@ -67,6 +67,25 @@ notes:
   comparison, not a code-path comparison. Correct, but say so when you quote it.
 - **reference rows**: sourced numbers from other machines, each labelled median / single / vendor / theoretical.
 
+### The desktop-replacement report
+
+```bash
+python -m apex report --desktop apex-results/lab-desktop-<time> --stock baseline:loq-stock --optimised apex-results/lab-loq-<profile>-<time>
+```
+
+Sorts every workload into the 16 areas (gaming, UE5, Blender, AI, CPU, GPU, video encode/decode, shaders, assets,
+compression, storage, multitasking, memory bandwidth, rendering, responsiveness), compares only matching settings,
+and names what limits the laptop in each area. Give `--optimised` once per profile bundle; each workload takes the
+best comparable one. For it to compare everything:
+
+- **Same Python version on both machines.** The built-in CPU kernels use the Python's zlib and liblzma; results from
+  different versions are excluded, not compared.
+- **Storage workloads on the drive you work from.** Keep `path` on the drive that holds the project and caches;
+  the folder name may differ between machines, the test sizes may not.
+- **Video with `"encoder": "auto"` / `"hwaccel": "auto"`.** Each machine then uses its own fastest hardware path
+  (NVENC vs AMF), labelled "best backend each".
+- **Three or more repeats.** With fewer, the report marks results as indicative.
+
 ## 4. Tuned runs (LOQ only)
 
 1. `python -m apex optimize` finds the best stable GPU settings and a perf/W cap, and saves them.

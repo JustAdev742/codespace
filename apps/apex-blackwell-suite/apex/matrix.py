@@ -339,7 +339,7 @@ def _index(bundle: dict | None) -> dict[str, dict]:
     out = {}
     for w in ws:
         k = w["name"] + "|" + w["metric"]
-        out[k if seen[k] == 1 else f"{k}|{platform_hash(w.get('spec'))}"] = w
+        out[k if seen[k] == 1 else f"{k}|{w.get('spec_hash') or spec_hash(w.get('spec') or {})}"] = w
     return out
 
 

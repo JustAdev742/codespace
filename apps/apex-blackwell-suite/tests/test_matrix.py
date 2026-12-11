@@ -27,7 +27,7 @@ def bundle(label, workloads, profile=None, cpu="AMD Ryzen 7 250", vram=8151):
     fp = {"cpu": cpu, "ram_total_mib": 15600, "nvidia": {"name": "RTX 5050 Laptop", "memory_total_mib": vram}}
     return {"label": label, "created": "2026-12-11", "repeats": 3, "fingerprint": fp,
             "settings": {"profile": profile} if profile else {},
-            "workloads": {f"{w['name']}|{w['metric']}": w for w in workloads}}
+            "workloads": {f"{w['name']}#{w['spec_hash']}": w for w in workloads}}
 
 
 GPU_TEL = {"util_gpu_avg_pct": 98, "power_limited_frac": 0.8, "thermal_limited_frac": 0.0, "power_avg_w": 112.0,
@@ -193,3 +193,14 @@ def test_auto_backend_is_labelled_best_backend_each():
                           details={"encoder": "av1_nvenc", "hardware": True})])
     v = matrix.build(d, s)["rows"][0]["stock_vs_desktop"]
     assert v["kind"] == "best backend each" and v["outcome"] == "better"
+
+
+def test_lab_compare_keeps_repeated_workloads():
+    from apex.lab import compare
+    a = {"type": "video_decode", "codec": "h264", "hwaccel": "auto"}
+    b = {"type": "video_decode", "codec": "h264", "hwaccel": "cuda", "area": "video_decode"}
+    b["hwaccel"] = "d3d11va"
+    x = bundle("x", [wl("video_decode_h264", "fps", "fps", [300, 301, 299], spec=a),
+                     wl("video_decode_h264", "fps", "fps", [500, 501, 499], spec=b)])
+    rows = compare([x, x])
+    assert len(rows) == 2 and {r["cells"][0]["mean"] for r in rows} == {300, 500}

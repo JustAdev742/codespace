@@ -1,30 +1,35 @@
 # APEX Blackwell Engineering Suite (`apex`)
 
-Hardware intelligence, verified GPU tuning, CPU/GPU resource management, a benchmark laboratory that also runs on
-your desktop, a live dashboard and crash-proof recovery, for the **Lenovo LOQ 15AHP11** with the **GeForce RTX 5050
-Laptop GPU** (GB207) and AMD Ryzen 7 250.
+Hardware intelligence, verified GPU tuning, CPU/GPU resource management, application optimisers (Unreal Engine 5,
+local AI, Blender, video), a benchmark laboratory that also runs on your desktop, a desktop-replacement report, a
+live dashboard and crash-proof recovery, for the **Lenovo LOQ 15AHP11** with the **GeForce RTX 5050 Laptop GPU**
+(GB207) and AMD Ryzen 7 250.
 
 | Read | For |
 |---|---|
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Findings: laptop vs your RX 6700 XT desktop, vs RTX 5060/5070 Laptop, every technique classified, ranked paths, UE5/Blender/AI/gaming guidance |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | How to benchmark both machines so the numbers can be compared |
+| [docs/APEX3.md](docs/APEX3.md) | Audit of 2.0, the ten ranked improvements and their status, how 3.0 fits together |
+| [docs/UE5.md](docs/UE5.md) | Unreal Engine 5 optimiser: what it checks, the sources, what it will not do |
 | [docs/AUDIT.md](docs/AUDIT.md) | Audit of v0.1, what was fixed, what persists across a reboot |
 
-> Status: 2.0.0.dev0. Tested in a Linux container against the built-in simulator, a real OpenCL runtime and
-> NVIDIA's PTX assembler: 102 tests pass. **Nothing has run on your laptop or desktop yet.** The first real run
-> is the diagnostic below.
+> Status: 3.0.0.dev0. Tested in a Linux container against the built-in simulator, a real OpenCL runtime, NVIDIA's
+> PTX assembler, real FFmpeg (CPU paths), real disk I/O and real CPU kernels: 189 tests pass (3 more with `ptxas`).
+> **Nothing has run on your laptop or desktop yet.** The first real run is the diagnostic below.
 
-## The seven components
+## The modules
 
-| Component | Command |
+| Module | Command |
 |---|---|
-| 1 Hardware Intelligence | `apex discover`, or `diagnostics\Run-Diagnostics.cmd` (no install) |
-| 2 Performance Controller | `apex apply`, `apex restore`, `apex cpu status` |
-| 3 Intelligent Optimiser | `apex optimize` (best stable profile + perf/W sweep) |
-| 4 CPU/GPU Resource Manager | `apex profile list/show/apply/restore/compare`, `apex advise`, `apex model probe/fit` |
-| 5 Benchmark Laboratory | `apex lab run/compare`, `apex research`, `apex membench`, `apex opencl`, `apex bench` |
-| 6 Diagnostic Dashboard | `apex dashboard` |
-| 7 Automatic Recovery | `apex recover`, `apex recovery install/status/uninstall` |
+| A Intelligence | `apex discover` (or `diagnostics\Run-Diagnostics.cmd`, no install), `apex advise`, `apex report` (what limits each workload) |
+| B Performance Engine | `apex apply`, `apex restore`, `apex optimize` (best stable GPU settings + perf/W sweep) |
+| C Resource Director | `apex profile list/show/apply/restore/compare/evidence`, `apex cpu status`, `apex model probe/fit` |
+| D Thermal Intelligence | `apex model probe`, `apex cpu sustain` (burst vs sustained, power or heat), limiter classification in every run |
+| E Workload Optimiser | `apex auto rules/add/remove/status/run` |
+| F Benchmark Laboratory | `apex lab run/compare`, `apex baseline`, `apex ledger`, `apex cpu bench`, `apex storage bench`, `apex membench`, `apex opencl`, `apex bench`, `apex research` |
+| G Application Optimiser | `apex ue5 ...`, `apex ai ...`, `apex backend video/blender/profiles`, `apex windows audit/apply/revert`, `apex storage placement` |
+| H Dashboard | `apex dashboard` (local browser UI; shows the workload optimiser's active profile) |
+| I Recovery | `apex recover`, `apex recovery install/status/uninstall`, journal + watchdog behind every change |
 
 ## What it can change, and what it never touches
 
@@ -35,7 +40,8 @@ Laptop GPU** (GB207) and AMD Ryzen 7 250.
 | GPU clock cap (NVML locked clocks, which lowers voltage) | Power limit beyond the range the driver reports |
 | GPU power limit, only if the driver reports an adjustable range | Kernel drivers, test-signing, Secure Boot, certificates |
 | CPU: a copy of your Windows power plan named "APEX …" (boost mode, max/min processor state, EPP) | Lenovo firmware settings (read-only) |
-| | Windows security features (Memory Integrity is reported, never switched off) |
+| UE5: measured winners only, in your per-user `UserEngine.ini` (backed up, `apex ue5 revert`) | Windows security features (Memory Integrity is reported, never switched off) |
+| Windows: three per-user values the Settings app writes (Game Mode, windowed-game optimisations, per-app GPU preference), `apex windows revert` | Windows services, administrator-only settings (HAGS, memory compression: reported, left to you) |
 
 GPU changes are cleared by `apex restore`, a driver reset or a reboot. The CPU power plan survives a reboot, so it
 is journalled and removed by `apex restore` or `apex recover`. See Recovery below.
@@ -144,7 +150,84 @@ python -m apex apply --core 150 --mem 1000         # raw GPU offsets; Ctrl+C res
 python -m apex restore                  # GPU back to stock, APEX power plan removed
 ```
 
-### Profiles (Component 4)
+**Desktop-replacement report** (the final verdict: 16 areas, desktop vs laptop stock vs optimised)
+
+```bash
+python -m apex baseline set apex-results/lab-loq-stock-<time> --name loq-stock
+```
+
+```bash
+python -m apex report --desktop apex-results/lab-desktop-<time> --stock baseline:loq-stock --optimised apex-results/lab-loq-gaming-<time>
+```
+
+**Unreal Engine 5** (see [docs/UE5.md](docs/UE5.md))
+
+```bash
+python -m apex ue5 audit --project D:\NY\NY.uproject      # hardware-aware findings, each with the test that proves it
+```
+
+```bash
+python -m apex ue5 suite --project D:\NY\NY.uproject      # editor open, cold DDC fill, cook, C++ rebuild for apex lab
+```
+
+```bash
+python -m apex ue5 tune --project D:\NY\NY.uproject --workload ddc_fill_cold --cold-ddc D:\ddc-test --workers 12,14 --allow-zen
+```
+
+**Local AI**
+
+```bash
+python -m apex ai plan C:\models\model.gguf --ctx 8192      # what fits in 8 GB, KV cache, offload split, expected speed
+```
+
+```bash
+python -m apex ai sweep C:\models\model.gguf --exe C:\tools\llama.cpp\llama-bench.exe
+```
+
+**Backends, CPU, storage, Windows**
+
+```bash
+python -m apex backend blender --blender C:\Blender\blender.exe --scene C:\scenes\classroom.blend
+```
+
+```bash
+python -m apex backend video --ffmpeg C:\tools\ffmpeg\bin\ffmpeg.exe
+```
+
+```bash
+python -m apex cpu bench                # verified CPU kernels, 1 thread and all threads
+```
+
+```bash
+python -m apex cpu sustain --seconds 300    # burst vs sustained; with HWiNFO open it names power or heat
+```
+
+```bash
+python -m apex storage bench --path C:\apex-bench    # own file only, every block verified, deleted afterwards
+```
+
+```bash
+python -m apex windows audit            # read-only: Lenovo mode, AC, hybrid vs dGPU display, ReBAR, Game Mode, ...
+```
+
+**Workload optimiser**
+
+```bash
+python -m apex auto rules               # which app maps to which goal, and what each goal resolves to now
+```
+
+```bash
+python -m apex auto run                 # applies each app's measured goal profile while it runs; Ctrl+C restores
+```
+
+### Goal profiles
+
+Nine goals resolve to the candidate configuration that **measured** best against stock on that kind of work
+(`apex profile compare --goal <goal>`), or say `default` (not measured yet), `stock-best` or `no difference`:
+`max_gaming`, `max_ue5`, `max_render`, `max_ai`, `max_cpu`, `max_gpu`, `max_efficiency`, `balanced`,
+`max_combined`. `apex profile list` shows what each resolves to today; `apex profile evidence` shows the data.
+
+### Candidate configurations
 
 | Profile | CPU (Windows power plan) | GPU | Use |
 |---|---|---|---|
@@ -200,7 +283,10 @@ A normal exit handler isn't enough, so there are four layers:
 | GPU settings from `apex` | `python -m apex restore`. If it reports a failure: `python -m apex restore --zero` (all offsets to 0, locks cleared). If that fails too: reboot. NVML clock settings don't survive a reboot. |
 | CPU power plan "APEX …" | `python -m apex restore` or `python -m apex recover`. By hand: `powercfg /list`, `powercfg /setactive SCHEME_BALANCED`, then `powercfg /delete <APEX plan GUID>`. |
 | Logon task | `python -m apex recovery uninstall`, or delete "APEX Blackwell Recovery" in Task Scheduler. |
-| Saved state | Delete `%LOCALAPPDATA%\APEX\` (stock snapshot, journal, kept profile, tuned settings). This doesn't change any setting; run `restore` first. |
+| UE5 settings from `apex ue5 apply` | `python -m apex ue5 revert` (restores your original `UserEngine.ini`; refuses if you edited it since, `--force` overrides). |
+| Windows values from `apex windows apply` | `python -m apex windows revert` (restores each previous value; leaves values you changed since). |
+| Workload optimiser | Ctrl+C or close it: stock is restored; a crash is undone by the watchdog / `apex recover`. |
+| Saved state | Delete `%LOCALAPPDATA%\APEX\` (stock snapshot, journal, kept profile, tuned settings, evidence, baselines). This doesn't change any setting; run `restore` and the reverts first. |
 | Lenovo settings | APEX doesn't change them. Vantage → restore defaults, or Fn+Q to cycle modes. |
 | Firmware | Never changed by APEX. |
 
@@ -241,6 +327,15 @@ Then open `certlm.msc` and delete "Nvpwr Local Test Cert" from *Trusted Root Cer
 | `apex/recovery.py` | Component 7: journal, watchdog, logon task |
 | `apex/telemetry.py`, `apex/winperf.py`, `apex/hwinfo.py` | Sampling and limiter classification; Windows counters; HWiNFO shared memory |
 | `apex/gpu_db.py` | Device IDs, specs and sourced reference results with their labels |
+| `apex/evidence.py` | Ledger, immutable baselines, goal profiles resolved from measurements |
+| `apex/matrix.py` | Desktop-replacement matrix, bottleneck model, ranked next changes (`apex report`) |
+| `apex/ai.py` | GGUF reader, VRAM/KV planner, llama-bench sweeps |
+| `apex/ue5.py`, `apex/procs.py` | UE5 config resolver, audit, suite, tuning, reversible apply; memory and process sampling |
+| `apex/backends.py` | FFmpeg and Blender backend measurement, video/Blender lab workloads, launch profiles |
+| `apex/director.py` | Workload optimiser (process rules to goal profiles) |
+| `apex/cpubench.py`, `apex/storage.py` | Verified CPU kernels and sustained test; verified uncached storage benchmark and placement |
+| `apex/winopt.py` | Windows audit and reversible per-user registry writes |
+| `apex/cmds/` | The 3.0 command groups |
 | `apex/sim.py` | Simulated GPU, CPU and platform budget, used by tests and `--simulate` (invented constants) |
 | `examples/` | Lab suites for the LOQ and the desktop, research and profile-compare plans |
 

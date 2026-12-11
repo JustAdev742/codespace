@@ -214,18 +214,17 @@ def run_suite(specs: list[dict], outdir: Path, label: str, repeats: int = 3, bac
 # ---------------------------------------------------------------- compare
 def compare(bundles: list[dict]) -> list[dict]:
     """One row per workload key present in any bundle."""
+    from .matrix import _index           # name|metric, plus the settings when a bundle repeats a workload
+    idx = [_index(b) for b in bundles]
     keys: dict[str, dict] = {}
-    for b in bundles:
-        for k, w in b["workloads"].items():
-            keys.setdefault(w["name"] + "|" + w["metric"], w)
+    for ix in idx:
+        for k, w in ix.items():
+            keys.setdefault(k, w)
     rows = []
     base = bundles[0]
     for nk, proto in keys.items():
-        name, metric = nk.split("|")
-        cells = []
-        for b in bundles:
-            w = next((x for x in b["workloads"].values() if x["name"] == name and x["metric"] == metric), None)
-            cells.append(w)
+        name, metric = proto["name"], proto["metric"]
+        cells = [ix.get(nk) for ix in idx]
         b0 = cells[0]
         out_cells = []
         for b, w in zip(bundles, cells):
