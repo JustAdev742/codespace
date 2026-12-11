@@ -969,8 +969,8 @@ export class CrewTeam {
       // a diversion across a locked building is a long, loud walk for whoever has to set it off
       const spawn = { f: chosenRoute.e.floor, x: chosenRoute.e.spawn[0] + 0.5, y: chosenRoute.e.spawn[1] + 0.5 };
       for (const o of opts) {
-        const trip = this.pathCost(spawn, o.d.dest, null);
-        o.v -= (isFinite(trip) ? trip : 200) * 0.12;
+        const p = this.planPath(spawn, o.d.dest, null);
+        o.v -= (p ? pathLength(p) : 200) * 0.08;
       }
       if (opts.length) {
         const i = sim.rng.softmax(
@@ -1055,14 +1055,14 @@ export class CrewTeam {
     const choke = path[first];
     // the distractor has to be able to get there without breaking through half the building
     const spawn = { f: plan.entry.floor, x: plan.entry.spawn[0] + 0.5, y: plan.entry.spawn[1] + 0.5 };
-    const trip = this.pathCost(spawn, div.dest, null);
-    if (!isFinite(trip) || trip > 90) return null;
+    const tripPath = this.planPath(spawn, div.dest, null);
+    if (!tripPath || pathLength(tripPath) > 130) return null;
     // the diversion has to be a long way from the choke point, or it is no feint
     const far = dist(div.dest.x, div.dest.y, choke.x, choke.y) + (div.dest.f === choke.f ? 0 : 30);
     if (far < 18) return null;
     // stage a few tiles back along the approach, off the cameras
     let stage: TilePos = { f: rally.f, x: rally.x, y: rally.y };
-    for (let j = first - 1; j >= Math.max(0, first - 8); j--) {
+    for (let j = first - 3; j >= Math.max(0, first - 11); j--) {
       const st = path[j];
       if (st.f !== objective.f) break;
       if (k.risk[st.f][st.y * GRID_W + st.x] < 0.9) {
@@ -1314,7 +1314,7 @@ export class CrewTeam {
     if (this.alertAt === null) return Infinity;
     const need = this.timeToFinish(vaultOpen, carried, target);
     // they expect the call a while after the first sign (sooner if this operator has been quick before), then the usual response time
-    const callLag = Math.min(60, this.mem.policeLatency) * 0.6;
+    const callLag = Math.min(40, this.mem.policeLatency) * 0.4;
     return this.alertAt + callLag + POLICE_GUESS - this.sim.t - need;
   }
 
@@ -1415,6 +1415,8 @@ export class CrewTeam {
     const k = this.k;
     const lookout = this.lookout();
     if (!lookout || t < sim.comms.jamUntil) return;
+    // with the police clock running there is no time to wait for a cleaner to pass
+    if (this.timePressure(this.vaultOpen(), 0, sim.cfg.objective.lootTarget) < 25) return;
     const pools: [string, Map<string, { f: FloorId; x: number; y: number; t: number; by?: string }>][] = [
       ["staff", k.staff],
       ["robot", k.robots],
@@ -1422,7 +1424,8 @@ export class CrewTeam {
     for (const [kind, pool] of pools) {
       for (const [id, s] of pool) {
         if (s.by !== lookout.id || t - s.t > 1.5) continue;
-        if (t - (this.warnedAt.get(id) ?? -99) < 12) continue;
+        if (kind === "robot" && (s as { stationary?: boolean }).stationary) continue;
+        if (t - (this.warnedAt.get(id) ?? -99) < 20) continue;
         const toWarn = this.active().filter(
           (m) => m.controller === "ai" && m !== lookout && m.f === s.f && dist(m.x, m.y, s.x, s.y) <= 14 && !m.loot && !this.mind(m).flee,
         );
@@ -1438,7 +1441,7 @@ export class CrewTeam {
             this.metrics.hides++;
             sim.stats.hides++;
           }
-          mm.hideUntil = t + 6;
+          mm.hideUntil = t + 4;
           mm.hideFrom = { f: s.f, x: s.x, y: s.y };
         }
       }
@@ -1539,7 +1542,11 @@ export class CrewTeam {
       // the lookout stands where it can see further
       const reach = a.role === "scout" ? 3 : 0;
       if (d > (lit ? sight + 2 + reach : 3.5) || !sim.los(a.f, a.x, a.y, o.x, o.y)) continue;
-      const s = { f: o.f, x: o.x, y: o.y, t, stationary: o.speed < 0.05, by: a.id };
+      // what the lookout saw stays the lookout's, so its warning is not lost when someone else glances at the same person
+      const prevSeen = o.kind === "robot" ? k.robots.get(o.id) : o.kind === "employee" ? k.staff.get(o.id) : undefined;
+      const lookoutId = this.lookout()?.id;
+      const by = prevSeen?.by && prevSeen.by === lookoutId && t - prevSeen.t < 1.5 && a.id !== lookoutId ? prevSeen.by : a.id;
+      const s = { f: o.f, x: o.x, y: o.y, t, stationary: o.speed < 0.05, by };
       if (o.kind === "robot") {
         const before = k.robots.get(o.id);
         if (!before || dist(before.x, before.y, o.x, o.y) > 1.5) k.markDirty();
@@ -1563,7 +1570,7 @@ export class CrewTeam {
         if (!k.staff.has(o.id) || t - k.staff.get(o.id)!.t > 10) k.markDirty();
         k.staff.set(o.id, s);
         // patient crews do not wait to be told: someone close enough to see them means getting out of the way
-        if (this.style.id === "ghosts" && d < 6 && m.hideUntil <= t && !a.action && a.loot === 0) {
+        if (this.style.id === "ghosts" && d < 6 && m.hideUntil <= t && !a.action && a.loot === 0 && this.timePressure(this.vaultOpen(), 0, sim.cfg.objective.lootTarget) >= 25) {
           m.hideUntil = t + 4;
           m.hideFrom = { f: o.f, x: o.x, y: o.y };
           this.metrics.hides++;
@@ -1608,6 +1615,8 @@ export class CrewTeam {
         this.exposureLog.push({ cam: camId, t });
         if (this.exposureLog.length > 80) this.exposureLog.shift();
         if (this.firstExposureAt < 0) this.firstExposureAt = t;
+        // seen by a camera they have reason to think is watched: from here the clock may be running
+        if (this.alertAt === null && (this.mem.camWatch[camId] ?? 0.35) >= 0.5) this.alertAt = t;
         const w = this.mem.camWatch[camId] ?? 0.35;
         // exposure alone is a risk, not proof: it weighs by how responsive the
         // operator has proved to be, and it can only build so much heat by itself
@@ -1723,7 +1732,8 @@ export class CrewTeam {
     const t = sim.t;
     const leader = this.active().find((m) => m.role === "leader") ?? this.active()[0];
     const carrying = this.active().some((m) => m.loot > 0 || m.drive);
-    if (this.style.id === "ghosts" && this.groundTimes < 2 && !carrying) {
+    const slack = this.timePressure(this.vaultOpen(), 0, sim.cfg.objective.lootTarget);
+    if (this.style.id === "ghosts" && this.groundTimes < 2 && !carrying && slack > 35) {
       this.stance = "ground";
       this.groundTimes++;
       this.groundUntil = t + 22;
@@ -1731,7 +1741,7 @@ export class CrewTeam {
       this.metrics.groundings++;
       this.log.push(`${sim.clock()} they are on to us: lying low for a while`);
       this.say(leader, "They're on to us. Everybody get low and quiet. We wait it out.");
-    } else if (this.style.id === "smash" || (this.style.id === "balanced" && sim.cfg.ai.aggression >= 0.6)) {
+    } else if (this.style.id === "smash" || this.style.id === "ghosts" || (this.style.id === "balanced" && sim.cfg.ai.aggression >= 0.6)) {
       this.stance = "burn";
       this.log.push(`${sim.clock()} they know we are here: dropping the fiddly parts, going straight in`);
       this.say(leader, "They know. No more fiddling, we go now.");
@@ -1794,6 +1804,10 @@ export class CrewTeam {
     };
 
     if (m.flee || this.phase === "abort") return leave("Getting out");
+    if (this.phase === "extract" && this.doorman() === a && this.vaultDoor) {
+      const ti = this.vaultDoor.tiles[0];
+      return { key: "prop", label: "Propping the vault door", dest: { f: this.vaultDoor.floor, x: ti % GRID_W, y: Math.floor(ti / GRID_W) }, hold: true };
+    }
     if (this.phase === "extract" && (a.loot > 0 || a.drive || this.phase === "extract")) return leave(a.loot > 0 ? "Extracting the loot" : "Extracting");
     if ((a.loot > 0 && a.loot >= a.capacity) || a.drive) return leave("Carrying out");
 
@@ -1866,6 +1880,11 @@ export class CrewTeam {
         }
         return { key: "rally", label: "Waiting on the vault", dest: this.rallySpot(a), hold: true };
       }
+      // someone stands in the vault doorway while the others bag the cash: the door will not close on a person
+      if (this.doorman() === a && this.vaultDoor) {
+        const ti = this.vaultDoor.tiles[0];
+        return { key: "prop", label: "Propping the vault door", dest: { f: this.vaultDoor.floor, x: ti % GRID_W, y: Math.floor(ti / GRID_W) }, hold: true };
+      }
       if (a.loot < a.capacity && !a.drive) {
         const claim = this.claimLoot(a);
         if (claim) return { key: `loot:${claim}`, label: "Bagging cash", dest: this.interactTile(claim, a), act: { type: "grabLoot", ref: claim } };
@@ -1906,6 +1925,27 @@ export class CrewTeam {
     const obj = this.plan!.objective;
     const travel = (dist(c.x, c.y, obj.x + 0.5, obj.y + 0.5) + (c.f === obj.f ? 0 : 25)) / 1.45;
     return crack + travel + lootT + exitT;
+  }
+
+  /**
+   * Whoever opened the vault stays in its doorway once the cash is being bagged, as long as the others can carry
+   * what is needed without them. The time lock cannot close on someone standing in the door.
+   */
+  private doorman(): Actor | undefined {
+    if (!this.vaultOpen() || !this.vaultDoor || (this.phase !== "objective" && this.phase !== "extract")) return undefined;
+    const sim = this.sim;
+    const live = this.active().filter((m) => m.controller === "ai");
+    const man = live.find((m) => m.role === "technician") ?? live.find((m) => m.role === "scout") ?? live.find((m) => m.role === "infiltrator");
+    if (!man) return undefined;
+    if (this.phase === "extract") {
+      // stay until the last of them is out of the vault, but not for ever
+      const inside = live.some((m) => m !== man && sim.roomOf(m)?.index === this.lootRoom);
+      if (!inside || sim.t - this.phaseAt > 40) return undefined;
+      return man;
+    }
+    const need = sim.cfg.objective.lootTarget - sim.stats.lootExtracted - live.reduce((n, m) => n + (m === man ? 0 : m.loot), 0);
+    const spare = live.filter((m) => m !== man && m.role !== "distractor").reduce((n, m) => n + Math.max(0, m.capacity - m.loot), 0);
+    return spare >= need ? man : undefined;
   }
 
   private cracker(): Actor | undefined {

@@ -5,7 +5,6 @@ import { testConfig } from "../src/sim/missions";
 import { operatorView, crewView } from "../src/sim/views";
 import { actionCheck, startAction } from "../src/sim/actions";
 import {
-  applyPrep,
   checkPrep,
   DEPLOY_CATALOG,
   EMPTY_PREP,
