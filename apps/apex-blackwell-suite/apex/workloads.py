@@ -9,6 +9,7 @@ External (you install the tool; the suite runs it and parses its output):
 by the suite), ``sevenzip`` (7-Zip's built-in benchmark), ``timed`` (wall time
 of any command, e.g. a UE5 cook or shader compile - lower is better), ``unreal``
 (a timed UE5 command that also records shader workers, peak memory and the log; see ue5.py),
+``video_encode`` / ``blender_render`` (best hardware backend on each machine; see backends.py),
 ``command`` (any benchmark that prints a number, e.g. 3DMark Professional CLI),
 ``prompt`` (a benchmark you run by hand; the suite records telemetry and asks
 for the score).
@@ -484,6 +485,15 @@ def from_spec(spec) -> Workload:
         return SevenZipWorkload(spec.get("exe", "7z"), spec.get("threads"))
     if t == "timed":
         return TimedCommandWorkload(spec["name"], spec["command"], spec.get("timeout", 7200), spec.get("cwd"))
+    if t == "video_encode":
+        from .backends import VideoEncodeWorkload
+        return VideoEncodeWorkload(spec.get("ffmpeg", "ffmpeg"), spec.get("codec", "h264"), spec.get("encoder", "auto"),
+                                   spec.get("mbps", 8.0), spec.get("frames", 300), spec.get("source"),
+                                   spec.get("quality", True))
+    if t == "blender_render":
+        from .backends import BlenderRenderWorkload
+        return BlenderRenderWorkload(spec.get("blender", "blender"), spec["scene"], spec.get("device", "auto"),
+                                     spec.get("frame", 1), spec.get("samples"), spec.get("name"))
     if t == "unreal":
         from .ue5 import workload_from_spec
         return workload_from_spec(spec)

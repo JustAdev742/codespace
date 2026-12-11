@@ -812,7 +812,8 @@ def record_evidence(state_dir: Path, sweep: dict, objective: str, machine: str) 
         data = {}
     key = Path(sweep["model"]).name
     data[key] = {"machine": machine, "objective": objective, "config": best["config"], "pp": best["pp"],
-                 "tg": best["tg"], "depth": sweep["depth"], "measured": sweep["created"]}
+                 "tg": best["tg"], "depth": sweep["depth"], "measured": sweep["created"],
+                 "model_path": sweep["model"], "ctx": sweep.get("ctx")}
     p.write_text(json.dumps(data, indent=2))
     return data[key]
 

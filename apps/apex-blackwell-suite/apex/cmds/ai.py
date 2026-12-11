@@ -90,6 +90,7 @@ def cmd_sweep(args) -> int:
     sweep = ai.run_sweep(exe, str(args.model), cfgs, out, depth=args.depth, reps=args.reps, backend=backend,
                          runner=runner)
     sweep["hardware"] = hw.__dict__
+    sweep["ctx"] = args.ctx
     sweep["simulated"] = bool(args.simulate)
     (out / "sweep.json").write_text(json.dumps(sweep, indent=2, default=str))
     md = ai.sweep_markdown(sweep, args.objective)
