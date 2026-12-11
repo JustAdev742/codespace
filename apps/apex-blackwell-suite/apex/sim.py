@@ -212,6 +212,7 @@ class SimBackend:
                 "pci_subsystem_id": "0x00000000", "vbios_version": "SIMULATED",
                 "driver_version": "SIMULATED", "cuda_cores": self.gpu.si.cores,
                 "memory_bus_width_bits": 128, "memory_total_mib": 8151,
+                "bar1_total_mib": 8192, "display_active": 0, "display_mode": 0,
                 "simulated": True}
 
     def sample(self) -> Sample:

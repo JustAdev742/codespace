@@ -148,6 +148,8 @@ def recover_all(env: Env, log=print) -> list[str]:
     from .ue5 import FILE_RESOURCE, undo_file
     handlers = {RESOURCE: env.cpu.undo} if env.cpu else {}
     handlers[FILE_RESOURCE] = undo_file          # an interrupted UE config write
+    from . import winopt
+    handlers[winopt.RESOURCE] = winopt.undo_registry   # an interrupted per-user Windows setting write
     notes += recovery.replay(env.journal, handlers, log=log, include_persistent="other_boot")
     if env.cpu:
         try:

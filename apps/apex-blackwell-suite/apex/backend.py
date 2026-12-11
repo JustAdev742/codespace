@@ -228,6 +228,10 @@ class NvmlBackend:
         out["pcie_max_gen"] = self._try("pmg", nv.nvmlDeviceGetMaxPcieLinkGeneration, h)
         out["pcie_max_width"] = self._try("pmw", nv.nvmlDeviceGetMaxPcieLinkWidth, h)
         out["power_source"] = self._try("psrc", nv.nvmlDeviceGetPowerSource, h)
+        bar1 = self._try("bar1", nv.nvmlDeviceGetBAR1MemoryInfo, h)
+        out["bar1_total_mib"] = bar1.bar1Total // (1024 * 1024) if bar1 else None    # = VRAM size: ReBAR on
+        out["display_active"] = self._try("dispact", nv.nvmlDeviceGetDisplayActive, h)   # 1: a display is driven
+        out["display_mode"] = self._try("dispmode", nv.nvmlDeviceGetDisplayMode, h)     # 1: a display is attached
         thresholds = {}
         for key, const in (("shutdown", "NVML_TEMPERATURE_THRESHOLD_SHUTDOWN"),
                            ("slowdown", "NVML_TEMPERATURE_THRESHOLD_SLOWDOWN"),

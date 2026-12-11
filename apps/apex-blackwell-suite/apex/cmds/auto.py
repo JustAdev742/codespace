@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+
 from .. import director, evidence, procs
 from .common import state_dir
 
@@ -152,5 +154,5 @@ def register(sub) -> None:
     p.add_argument("--allow-unmeasured", action="store_true",
                    help="apply a goal's default hypothesis when it has no measurement yet")
     p.add_argument("--duration", type=float, help="stop after this many seconds")
-    p.add_argument("--yes", action="store_true", help="do not ask before using unmeasured hypotheses")
+    p.add_argument("--yes", action="store_true", default=argparse.SUPPRESS, help="do not ask before using unmeasured hypotheses")
     p.set_defaults(fn=cmd_run)
