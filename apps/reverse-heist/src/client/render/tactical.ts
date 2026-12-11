@@ -10,7 +10,7 @@
 // through one layout pass so nothing prints over anything else.
 
 import { getMap, idx, T_COUNTER, T_DOOR, T_FLOOR, T_OUTDOOR, T_WALL, type GameMap } from "../../sim/map/build";
-import { ENTRIES, GRID_W, type PropType } from "../../sim/map/defs";
+import { GRID_W, type PropType } from "../../sim/map/defs";
 import type { CrewRole, FloorId } from "../../sim/types";
 import type { CrewMemberView, CrewView } from "../../sim/views";
 import { wallSegments } from "./schematic";
@@ -194,10 +194,13 @@ interface Plan {
   walls: Run[];
 }
 
-const planCache = new Map<FloorId, Plan>();
+// per building and floor: several buildings can be drawn in one page
+const planCache = new WeakMap<GameMap, Map<FloorId, Plan>>();
 
 function plan(map: GameMap, f: FloorId): Plan {
-  const hit = planCache.get(f);
+  let perFloor = planCache.get(map);
+  if (!perFloor) planCache.set(map, (perFloor = new Map()));
+  const hit = perFloor.get(f);
   if (hit) return hit;
   const fl = map.floors[f];
   const kindOf = (i: number): number => {
@@ -243,7 +246,7 @@ function plan(map: GameMap, f: FloorId): Plan {
     }
   }
   const out = { floor, walls };
-  planCache.set(f, out);
+  perFloor.set(f, out);
   return out;
 }
 
@@ -704,7 +707,7 @@ export class Tactical {
       }
     }
     // ways out
-    for (const e of ENTRIES) {
+    for (const e of this.map.entries) {
       if (e.floor !== f) continue;
       const [sx, sy] = this.toScreen(e.spawn[0] + 0.5, e.spawn[1] + 0.5);
       if (!onScreen(sx, sy, S * 6)) continue;

@@ -343,7 +343,7 @@ export class CrewTeam {
   private groundTimes = 0;
   private warnedAt = new Map<string, number>();
   /** counted for the tests and the debrief */
-  metrics = { loudSeconds: 0, warnings: 0, hides: 0, feints: 0, reroutes: 0, entrySwitches: 0, drops: 0, groundings: 0, maxHeat: 0, decoysFound: 0 };
+  metrics = { sneakSeconds: 0, runSeconds: 0, loudSeconds: 0, warnings: 0, hides: 0, feints: 0, reroutes: 0, entrySwitches: 0, drops: 0, groundings: 0, maxHeat: 0, decoysFound: 0 };
 
   constructor(private sim: Sim) {
     this.k = new CrewKnowledge(sim.map, sim.lightLevel);
@@ -966,6 +966,12 @@ export class CrewTeam {
             why: `throw a noisemaker into ${sensorRoom.name}`,
           },
         });
+      // a diversion across a locked building is a long, loud walk for whoever has to set it off
+      const spawn = { f: chosenRoute.e.floor, x: chosenRoute.e.spawn[0] + 0.5, y: chosenRoute.e.spawn[1] + 0.5 };
+      for (const o of opts) {
+        const trip = this.pathCost(spawn, o.d.dest, null);
+        o.v -= (isFinite(trip) ? trip : 200) * 0.12;
+      }
       if (opts.length) {
         const i = sim.rng.softmax(
           opts.map((o) => o.v),
@@ -1047,6 +1053,10 @@ export class CrewTeam {
     }
     if (first < 0) return null;
     const choke = path[first];
+    // the distractor has to be able to get there without breaking through half the building
+    const spawn = { f: plan.entry.floor, x: plan.entry.spawn[0] + 0.5, y: plan.entry.spawn[1] + 0.5 };
+    const trip = this.pathCost(spawn, div.dest, null);
+    if (!isFinite(trip) || trip > 90) return null;
     // the diversion has to be a long way from the choke point, or it is no feint
     const far = dist(div.dest.x, div.dest.y, choke.x, choke.y) + (div.dest.f === choke.f ? 0 : 30);
     if (far < 18) return null;
@@ -1084,14 +1094,16 @@ export class CrewTeam {
     const start = { f: entry.floor, x: entry.spawn[0] + 0.5, y: entry.spawn[1] + 0.5 };
     const base = this.pathCost(start, objective, null);
     // avoid as many of the main route's doors as an alternative allows, the ones nearest the objective first
-    for (let n = Math.min(primary.length, 3); n >= 1 && primary.length >= 2; n--) {
+    for (let n = Math.min(primary.length, 3); n >= 1; n--) {
       const avoid = new Set(primary.slice(-n));
       const alt = sim.nav.find(start.f, start.x, start.y, objective.f, objective.x, objective.y, this.costsFor(null, { avoidDoors: avoid }));
       if (!alt) continue;
       if (sim.nav.lastCost(objective.f, objective.x, objective.y) - base > 60) continue;
       return { avoid: [...avoid], groupB };
     }
-    // another way in altogether: the best other entrance, if it is not much worse
+    // another way in altogether: the best other entrance, if it is not much worse, and only for someone who can open its door
+    const opener = sim.cfg.crew.find((c) => `crew_${c.role}` === groupB[0]);
+    if (!opener || opener.role !== "infiltrator" || (opener.equipment.badge ?? 0) <= 0) return null;
     let best: { e: EntryDef; c: number } | null = null;
     for (const e of map.entries) {
       if (e.id === entry.id || !sim.cfg.entries.includes(e.id)) continue;
@@ -1131,6 +1143,10 @@ export class CrewTeam {
       if (m.noise >= 0.55) {
         this.metrics.loudSeconds += dt;
         sim.stats.loudSeconds += dt;
+      }
+      if (m.speed > 0.05) {
+        if (m.move === "sneak") this.metrics.sneakSeconds += dt;
+        else if (m.move === "run") this.metrics.runSeconds += dt;
       }
     }
 
@@ -2197,7 +2213,7 @@ export class CrewTeam {
     // a crew with someone on the inside lets them open it: a badge swipe looks like any other member of staff
     const helpers = this.members().filter((o) => o !== a && this.canOpen(o, di));
     const helper = (this.style.id === "insider" ? helpers.find((o) => !!o.badge && o.role !== "technician") : undefined) ?? helpers[0];
-    if (helper && waited < 35 && !urgent) {
+    if (helper && waited < (this.style.id === "ghosts" ? 60 : 35) && !urgent) {
       if (!this.doorRequest) {
         this.doorRequest = { door: di, by: a.id, t, helper: null };
         this.say(a, `${door.def.name} is locked. ${helper.role === "technician" ? "Tech" : helper.name}, I need it open.`);
@@ -2213,7 +2229,7 @@ export class CrewTeam {
       return;
     }
     // patient crews wait for a better way before they break anything; loud ones do not wait at all
-    const patience = this.style.id === "ghosts" ? 24 : this.style.id === "smash" ? 1.5 : this.style.id === "insider" ? 12 : 6;
+    const patience = this.style.id === "ghosts" ? 45 : this.style.id === "smash" ? 1.5 : this.style.id === "insider" ? 14 : 6;
     if (waited > patience || urgent) {
       if (startAction(sim, a, { type: "breach", ref: door.id }).ok) {
         this.say(a, `Breaching ${door.def.name}. It'll be loud.`);

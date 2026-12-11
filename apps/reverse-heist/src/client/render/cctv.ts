@@ -193,11 +193,15 @@ export function robotRig(r: { f: FloorId; x: number; y: number; facing: number }
 }
 
 // ------------------------------------------------------------------ geometry
-const fixtureCache: Fixture[][] = [];
+// Everything baked from a map is cached per building: several can be drawn in one page
+// (the title screen's random building, then the night being played).
+const fixtureCache = new WeakMap<GameMap, Fixture[][]>();
 
 /** Ceiling fixtures for every lighting group, spread evenly over its tiles. */
 function fixturesOn(map: GameMap, f: FloorId): Fixture[] {
-  if (fixtureCache[f]) return fixtureCache[f];
+  let perFloor = fixtureCache.get(map);
+  if (!perFloor) fixtureCache.set(map, (perFloor = []));
+  if (perFloor[f]) return perFloor[f];
   const fl = map.floors[f];
   const out: Fixture[] = [];
   for (const L of map.lights) {
@@ -260,7 +264,7 @@ function fixturesOn(map: GameMap, f: FloorId): Fixture[] {
         });
       }
   }
-  fixtureCache[f] = out;
+  perFloor[f] = out;
   return out;
 }
 
@@ -283,7 +287,7 @@ function tileLight(map: GameMap, f: FloorId, i: number): number {
   return -1;
 }
 
-const illumCache: Float32Array[] = [];
+const illumCache = new WeakMap<GameMap, Float32Array[]>();
 
 /**
  * How much of its group's light each tile really gets, about 0.7 to 1.15:
@@ -292,7 +296,9 @@ const illumCache: Float32Array[] = [];
  * layout; the group's level (on, off, brownout) multiplies it every frame.
  */
 export function illumOn(map: GameMap, f: FloorId): Float32Array {
-  if (illumCache[f]) return illumCache[f];
+  let perFloor = illumCache.get(map);
+  if (!perFloor) illumCache.set(map, (perFloor = []));
+  if (perFloor[f]) return perFloor[f];
   const fl = map.floors[f];
   const byLight = new Map<number, Fixture[]>();
   for (const fx of fixturesOn(map, f)) {
@@ -332,7 +338,7 @@ export function illumOn(map: GameMap, f: FloorId): Float32Array {
       if (closed >= 2 && fl.tile[i] !== T_DOOR) k *= 0.93;
       out[i] = k;
     }
-  illumCache[f] = out;
+  perFloor[f] = out;
   return out;
 }
 
@@ -362,12 +368,12 @@ function illumAt(map: GameMap, f: FloorId, x: number, y: number): number {
 const NEUTRAL: RGB = [1, 1, 1];
 const WARM_ROOMS = new Set(["hall", "vestibule", "reception", "teller", "lift_lobby", "loans", "accounts", "manager", "records"]);
 const COOL_ROOMS = new Set(["server", "vault", "vault_entry", "security"]);
-const tintCache: RGB[][] = [];
+const tintCache = new WeakMap<GameMap, RGB[]>();
 
 /** The colour of each lighting group's lamps: warm in the public rooms, cold white in the secure ones, sodium on the street. */
 export function lightTints(map: GameMap): RGB[] {
-  const key = 0;
-  if (tintCache[key]) return tintCache[key];
+  const hit = tintCache.get(map);
+  if (hit) return hit;
   const out: RGB[] = map.lights.map((L) => {
     if (L.fixedLevel !== null) return [1.14, 0.94, 0.7] as RGB;
     const fl = map.floors[L.floor];
@@ -382,7 +388,7 @@ export function lightTints(map: GameMap): RGB[] {
     if (cool > L.tiles.length / 2) return [0.92, 0.99, 1.08] as RGB;
     return [0.98, 1.0, 0.96] as RGB;
   });
-  tintCache[key] = out;
+  tintCache.set(map, out);
   return out;
 }
 
@@ -842,7 +848,7 @@ const sceneCache = new Map<string, Scene>();
 
 function sceneFor(map: GameMap, id: string, cam: FeedInput["cam"]): Scene {
   // robots move, so their scenes are keyed by a coarse position
-  const key = map.cameraById.has(id) ? id : `${id}:${cam.f}:${Math.round(cam.x / 3)}:${Math.round(cam.y / 3)}`;
+  const key = `${map.id}/` + (map.cameraById.has(id) ? id : `${id}:${cam.f}:${Math.round(cam.x / 3)}:${Math.round(cam.y / 3)}`);
   let s = sceneCache.get(key);
   if (!s) {
     s = buildScene(map, cam.f, cam.x, cam.y, cam.range + (map.cameraById.has(id) ? 0 : 4));
