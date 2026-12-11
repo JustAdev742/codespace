@@ -145,7 +145,9 @@ def recover_all(env: Env, log=print) -> list[str]:
     notes: list[str] = []
     if env.ctl.recover_if_needed():
         notes.append("GPU: stock restored from the crash marker")
+    from .ue5 import FILE_RESOURCE, undo_file
     handlers = {RESOURCE: env.cpu.undo} if env.cpu else {}
+    handlers[FILE_RESOURCE] = undo_file          # an interrupted UE config write
     notes += recovery.replay(env.journal, handlers, log=log, include_persistent="other_boot")
     if env.cpu:
         try:

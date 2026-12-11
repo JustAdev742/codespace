@@ -7,7 +7,8 @@ External (you install the tool; the suite runs it and parses its output):
 ``blender`` (Blender Benchmark CLI), ``llama`` (llama.cpp llama-bench),
 ``presentmon`` (frame times of a game or Unreal Engine scene; optionally launched
 by the suite), ``sevenzip`` (7-Zip's built-in benchmark), ``timed`` (wall time
-of any command, e.g. a UE5 cook or shader compile - lower is better),
+of any command, e.g. a UE5 cook or shader compile - lower is better), ``unreal``
+(a timed UE5 command that also records shader workers, peak memory and the log; see ue5.py),
 ``command`` (any benchmark that prints a number, e.g. 3DMark Professional CLI),
 ``prompt`` (a benchmark you run by hand; the suite records telemetry and asks
 for the score).
@@ -483,6 +484,9 @@ def from_spec(spec) -> Workload:
         return SevenZipWorkload(spec.get("exe", "7z"), spec.get("threads"))
     if t == "timed":
         return TimedCommandWorkload(spec["name"], spec["command"], spec.get("timeout", 7200), spec.get("cwd"))
+    if t == "unreal":
+        from .ue5 import workload_from_spec
+        return workload_from_spec(spec)
     if t == "command":
         return CommandWorkload(spec["name"], spec["command"], spec["regex"], spec.get("unit", ""),
                                spec.get("higher_is_better", True))

@@ -6,4 +6,4 @@ Laptop GPU, GB207). Uses only documented NVIDIA interfaces for any change;
 see docs/RESEARCH.md for what was investigated and why.
 """
 
-__version__ = "2.0.0.dev0"
+__version__ = "3.0.0.dev0"
