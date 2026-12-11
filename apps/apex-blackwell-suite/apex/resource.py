@@ -67,6 +67,18 @@ TEMPLATES: dict[str, ResourceProfile] = {p.name: p for p in [
                     "tuned",
                     ["Everything at full speed; the platform budget decides who gets what.",
                      "Often NOT the fastest for GPU-bound work - measure against gaming_cool."]),
+    ResourceProfile("cpu_max", "All-core CPU work: compiles, cooks, compression, CPU renders",
+                    {"boost_mode": 2, "max_state_pct": 100, "min_state_pct": 100, "epp": 0}, "stock",
+                    ["Full boost, no clock ramp-down between bursts (min state 100%), EPP 0.",
+                     "GPU left at stock: its idle power stays low and the shared budget goes to the CPU."]),
+    ResourceProfile("gpu_max", "Pure GPU work: CUDA/OptiX renders, inference, GPU benchmarks",
+                    {"boost_mode": 0, "max_state_pct": 90, "epp": 60}, "tuned",
+                    ["CPU held well below boost so the platform budget and heat pipes favour the GPU.",
+                     "Hurts anything that needs CPU speed - a hypothesis for GPU-only work, to be measured."]),
+    ResourceProfile("everyday", "Everyday mixed use with the validated GPU tuning",
+                    {"boost_mode": 1, "max_state_pct": 100, "epp": 40}, "tuned",
+                    ["Boost enabled but not aggressive; moderate EPP.",
+                     "The reference point for 'is a specialised profile worth switching to?'."]),
     ResourceProfile("efficiency", "Quiet, cool, best performance per watt (Target D)",
                     {"boost_mode": 3, "max_state_pct": 99, "epp": 70}, "efficiency",
                     ["GPU clock cap from the optimiser's perf/W sweep (at least 90% of peak).",
@@ -116,10 +128,25 @@ def gpu_values(kind: str, tuned: dict | None) -> tuple[dict, str]:
     raise ValueError(kind)
 
 
+def all_names() -> list[str]:
+    from .evidence import GOALS
+    return list(GOALS) + list(TEMPLATES)
+
+
 def build(name: str, state_dir: Path, cpu_available: bool = True) -> tuple[Profile, list[str]]:
-    """Turn a template into a controller Profile (GPU fields + ``cpu`` policy)."""
+    """Turn a template, or a goal profile resolved from measured evidence, into a
+    controller Profile (GPU fields + ``cpu`` policy)."""
+    from .evidence import GOALS, resolve
+    if name in GOALS:
+        res = resolve(name, state_dir)
+        prof, notes = _build_template(res.candidate, state_dir, cpu_available)
+        return prof, [f"{res.title} -> '{res.candidate}' [{res.status}]: {res.reason}", *notes]
     if name not in TEMPLATES:
-        raise KeyError(f"unknown profile '{name}' (choose from {', '.join(TEMPLATES)})")
+        raise KeyError(f"unknown profile '{name}' (choose from {', '.join(all_names())})")
+    return _build_template(name, state_dir, cpu_available)
+
+
+def _build_template(name: str, state_dir: Path, cpu_available: bool) -> tuple[Profile, list[str]]:
     t = TEMPLATES[name]
     gpu, src = gpu_values(t.gpu, load_json(Path(state_dir) / TUNED_FILE))
     notes = [f"GPU: {src}"]

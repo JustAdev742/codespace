@@ -69,8 +69,10 @@ class Journal:
 
     def _append(self, rec: dict) -> None:
         rec.setdefault("t", time.time())
+        from .evidence import _sep
+        sep = _sep(self.path)
         with self.path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec) + "\n")
+            fh.write(sep + json.dumps(rec) + "\n")
             fh.flush()
             os.fsync(fh.fileno())
 

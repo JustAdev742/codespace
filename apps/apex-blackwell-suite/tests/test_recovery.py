@@ -195,3 +195,13 @@ def test_read_parses_ac_dc_values(tmp_path):
     fake, m = mgr(tmp_path)
     vals = m.read()
     assert vals == {"max_state_pct": 100, "min_state_pct": 5, "boost_mode": 2, "epp": 33}
+
+
+def test_journal_append_after_torn_line(tmp_path):
+    from apex.recovery import Journal
+    j = Journal(tmp_path)
+    sid = j.begin("x", persistent=False)
+    with open(j.path, "a") as fh:
+        fh.write('{"torn": ')                      # power cut mid-write
+    j.change(sid, "res", {"a": 1})
+    assert any(e.get("resource") == "res" for e in j.entries())

@@ -505,8 +505,24 @@ def _run_experiment(env: Env, workloads, profiles, plan: dict, out: Path) -> int
     finally:
         env.release_watchdog()
     env.forget_kept()
+    _record_experiment(env, out)
     print(f"\nReport: {out / 'report.md'}")
     return 0
+
+
+def _record_experiment(env: Env, out: Path) -> None:
+    """Ledger entry + profile evidence for every experiment, failed rows included."""
+    from . import evidence
+    rep = out / "experiment.json"
+    try:
+        report = json.loads(rep.read_text())
+    except (OSError, ValueError):
+        evidence.ledger_append(env.state_dir, "experiment", None, {"error": f"no report in {out}"})
+        return
+    n = evidence.ingest_experiment(env.state_dir, report, str(rep),
+                                   "simulated" if env.simulate else os.environ.get("COMPUTERNAME", ""))
+    evidence.ledger_append(env.state_dir, "experiment", rep, {"rows": n, "failed": report.get("failed_profiles")})
+    print(f"[evidence] {n} measurements recorded; 'apex profile evidence' shows what the goal profiles now use")
 
 
 def cmd_optimize(args) -> int:
@@ -546,6 +562,9 @@ def cmd_optimize(args) -> int:
         env.release_watchdog()
     env.forget_kept()
     from .resource import save_tuned
+    from . import evidence
+    evidence.ledger_append(env.state_dir, "optimize", out / "optimizer.json",
+                           {"status": r.get("status"), "recommended": r.get("recommended"), "gain_pct": r.get("gain_pct")})
     tuned = save_tuned(env.state_dir, r)
     if tuned:
         print(f"Saved for 'apex profile': {tuned}")
@@ -564,7 +583,16 @@ def cmd_optimize(args) -> int:
 def cmd_profile(args) -> int:
     from . import resource
     env = Env(args)
+    if args.action == "evidence":
+        from . import evidence
+        print(evidence.evidence_markdown(env.state_dir))
+        return 0
     if args.action == "list":
+        from . import evidence
+        print("Goal profiles (resolve to the candidate that measured best on that kind of work):")
+        for r in evidence.resolve_all(env.state_dir):
+            print(f"  {r.goal:15s} {r.title:36s} -> {r.candidate} [{r.status}]")
+        print("\nCandidate configurations:")
         for name, t in resource.TEMPLATES.items():
             prof, notes = resource.build(name, env.state_dir, cpu_available=env.cpu is not None)
             print(f"{name:12s} {t.purpose}")
@@ -572,9 +600,16 @@ def cmd_profile(args) -> int:
         print("\nThese are hypotheses: 'apex profile compare' measures them on your workload.")
         return 0
     if args.action == "show":
+        from . import evidence
+        if args.name in evidence.GOALS:
+            res = evidence.resolve(args.name, env.state_dir)
+            prof, notes = resource.build(args.name, env.state_dir, cpu_available=env.cpu is not None)
+            _print_json({"goal": res.as_dict(), "candidates": list(evidence.GOALS[args.name].candidates),
+                         "resolved": prof.as_dict(), "notes": notes})
+            return 0
         t = resource.TEMPLATES.get(args.name)
         if not t:
-            print(f"Unknown profile. Choose from: {', '.join(resource.TEMPLATES)}")
+            print(f"Unknown profile. Choose from: {', '.join(resource.all_names())}")
             return 2
         prof, notes = resource.build(args.name, env.state_dir, cpu_available=env.cpu is not None)
         _print_json({"name": t.name, "purpose": t.purpose, "why": t.why, "resolved": prof.as_dict(), "notes": notes})
@@ -602,8 +637,16 @@ def cmd_profile(args) -> int:
         return _hold(env, prof, args.keep, args.duration)
     if args.action == "compare":
         from .workloads import from_spec
-        names = ([args.name] if args.name else []) + list(args.names) or \
-            ["stock", "gaming", "gaming_cool", "max", "efficiency"]
+        from . import evidence
+        if args.goal:
+            names = ["stock", *evidence.GOALS[args.goal].candidates]
+        else:
+            names = ([args.name] if args.name else []) + list(args.names) or \
+                ["stock", "gaming", "gaming_cool", "max", "efficiency"]
+        names = [evidence.resolve(n, env.state_dir).candidate if n in evidence.GOALS else n for n in names]
+        names = list(dict.fromkeys(names))
+        if "stock" not in names:
+            names.insert(0, "stock")      # evidence is always relative to stock in the same run
         profiles = []
         for n in names:
             prof, _ = resource.build(n, env.state_dir, cpu_available=env.cpu is not None)
@@ -848,6 +891,11 @@ def cmd_lab(args) -> int:
     out = results_dir(args, "lab-" + (re.sub(r"[^A-Za-z0-9._-]+", "_", label).strip("_") or "run"))
     lab.run_suite(specs, out, label, repeats=args.repeats, backend=backend, bench_factory=bench_factory,
                   extra_sources=extra, settings=settings, cooldown_s=0 if args.simulate else args.cooldown)
+    from . import evidence
+    sd = Path(args.state_dir) if args.state_dir else default_state_dir(args.simulate)
+    sd.mkdir(parents=True, exist_ok=True)
+    evidence.ledger_append(sd, "lab", out / "bundle.json", {"label": label})
+    print(f"Make it the immutable stock baseline (once, at stock settings): python -m apex baseline set {out}")
     print(f"Compare with another machine: python -m apex lab compare {out} <other bundle folder>")
     return 0
 
@@ -997,7 +1045,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_cpu)
 
     s = sub.add_parser("profile", help="CPU/GPU workload profiles: list, show, apply, restore, compare")
-    s.add_argument("action", choices=["list", "show", "apply", "restore", "compare"])
+    s.add_argument("action", choices=["list", "show", "apply", "restore", "compare", "evidence"])
+    s.add_argument("--goal", help="compare: stock plus this goal profile's candidates (e.g. max_gaming)")
     s.add_argument("name", nargs="?", help="profile name (show/apply)")
     s.add_argument("names", nargs="*", help="profiles to compare (default: stock gaming gaming_cool max efficiency)")
     s.add_argument("--keep", action="store_true", help="apply: leave applied after exit")
@@ -1041,6 +1090,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out")
     s.add_argument("--no-hwinfo", action="store_true")
     s.set_defaults(fn=cmd_lab)
+
+    from .cmds import register_all
+    register_all(sub)
 
     s = sub.add_parser("dashboard", help="live diagnostic dashboard in your browser (local only)")
     s.add_argument("--port", type=int, default=0, help="0 = pick a free port")
