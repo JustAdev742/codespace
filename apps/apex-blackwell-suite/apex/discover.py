@@ -213,8 +213,8 @@ def analyse(report: dict) -> list[dict]:
 
     gen, width = ident.get("pcie_max_gen"), ident.get("pcie_max_width")
     if gen and width:
-        add("info", "pcie", f"PCIe max link Gen{gen} x{width}. GB207 laptop parts use an x8 link; check the "
-                            "current link under load in the monitor (it drops at idle by design).")
+        add("info", "pcie", f"PCIe maximum link reported by the driver: Gen{gen} x{width}. Check the current "
+                            "link under load in the monitor; it drops to a lower generation at idle by design.")
 
     # ---- laptop side, from the PowerShell collector
     mem = coll.get("memory") or {}

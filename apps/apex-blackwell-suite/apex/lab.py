@@ -103,8 +103,28 @@ def fingerprint(identity: dict | None = None, opencl_devices: list | None = None
     return fp
 
 
+_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|[\\/]|\.{1,2}[\\/]|~[\\/])")
+
+
+def _strip_dir(v):
+    """'C:\\models\\x.gguf' -> 'x.gguf'. The same file in another folder on the other
+    machine is the same setting; its name (model, project, map) still counts."""
+    if isinstance(v, str):
+        if _PATH_RE.match(v):
+            return re.split(r"[\\/]", v.rstrip("\\/"))[-1]
+        k, eq, rest = v.partition("=")
+        if eq and _PATH_RE.match(rest):          # -project=C:\\p\\NY.uproject
+            return k + "=" + _strip_dir(rest)
+        return v
+    if isinstance(v, list):
+        return [_strip_dir(x) for x in v]
+    return v
+
+
 def spec_hash(spec: dict) -> str:
-    keep = {k: v for k, v in spec.items() if k not in ("reference", "label", "exe", "cli")}
+    """Hash of the settings that make two runs comparable. Tool locations (exe, cli,
+    cwd) and folders are left out; labels and reference keys too."""
+    keep = {k: _strip_dir(v) for k, v in spec.items() if k not in ("reference", "label", "exe", "cli", "cwd")}
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:12]
 
 

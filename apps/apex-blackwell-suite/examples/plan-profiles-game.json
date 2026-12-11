@@ -1,0 +1,39 @@
+{
+  "_comment": "Workloads for 'apex profile compare'. Profiles come from the command line, e.g.: python -m apex profile compare stock gaming gaming_cool max --plan examples/plan-profiles-game.json. Each profile changes the Windows power plan (CPU) and optionally GPU clocks; the comparison runs them interleaved and restores stock at the end. Use a scene that is GPU-bound at your settings for gaming vs gaming_cool, and a CPU-heavy one (crowds, traffic) to see what CPU power is worth.",
+  "repeats": 3,
+  "warmup_s": 15,
+  "cooldown_s": 60,
+  "workloads": [
+    {
+      "type": "presentmon",
+      "name": "cyberpunk_1080p_ultra_native",
+      "exe": "C:\\tools\\PresentMon\\PresentMon.exe",
+      "process_name": "Cyberpunk2077.exe",
+      "launch": [
+        "C:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe",
+        "--launcher-skip",
+        "-benchmark"
+      ],
+      "warmup_s": 45,
+      "seconds": 60,
+      "frame_generation": "off"
+    },
+    {
+      "type": "presentmon",
+      "name": "ue5_nyc_flythrough",
+      "exe": "C:\\tools\\PresentMon\\PresentMon.exe",
+      "process_name": "NewYork-Win64-Development.exe",
+      "launch": [
+        "C:\\UE\\Builds\\Windows\\NewYork\\Binaries\\Win64\\NewYork-Win64-Development.exe",
+        "/Game/Maps/Manhattan",
+        "-benchmark",
+        "-ResX=1920",
+        "-ResY=1200",
+        "-fullscreen"
+      ],
+      "warmup_s": 30,
+      "seconds": 90,
+      "frame_generation": "off"
+    }
+  ]
+}

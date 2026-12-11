@@ -69,3 +69,15 @@ def test_cli_lab_run_and_compare(tmp_path, capsys):
                  "--no-hwinfo"]) == 0
     assert main(["lab", "compare", str(a), str(b), "--out", str(tmp_path / "c")]) == 0
     assert "ram_bandwidth" in (tmp_path / "c" / "compare.md").read_text()
+
+
+def test_spec_hash_ignores_folders_not_settings():
+    a = {"type": "llama", "exe": r"C:\a\llama-bench.exe", "model": r"C:\models\m.gguf", "mode": "tg"}
+    b = {"type": "llama", "exe": "D:/x/llama-bench.exe", "model": "D:/llm/m.gguf", "mode": "tg"}
+    assert lab.spec_hash(a) == lab.spec_hash(b)
+    assert lab.spec_hash(a) != lab.spec_hash(dict(b, model="D:/llm/other.gguf"))
+    assert lab.spec_hash(a) != lab.spec_hash(dict(b, mode="pp"))
+    t1 = {"type": "timed", "name": "cook", "command": [r"C:\UE\RunUAT.bat", "BuildCookRun", r"-project=C:\p\NY.uproject"]}
+    t2 = {"type": "timed", "name": "cook", "command": ["E:/Epic/RunUAT.bat", "BuildCookRun", "-project=E:/w/NY.uproject"],
+          "cwd": "E:/w"}
+    assert lab.spec_hash(t1) == lab.spec_hash(t2)

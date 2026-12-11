@@ -1,0 +1,121 @@
+{
+  "_comment": "APEX lab suite for the desktop (Ryzen 5 5600 + RX 6700 XT). Same workloads and settings as lab-suite.json; only tool locations and the backend differ: Blender uses HIP (the only Cycles GPU backend for RDNA2) and llama.cpp a Vulkan build. 'lab compare' flags those rows (and the llama rows, through their 'backend' key) as not like for like, which is correct: they compare platforms, not identical code paths. Run: python -m apex lab run --suite examples/lab-suite-desktop.json --label desktop",
+  "workloads": [
+    {
+      "type": "opencl_fma",
+      "seconds": 10
+    },
+    {
+      "type": "opencl_bandwidth",
+      "seconds": 6,
+      "buffer_mib": 512
+    },
+    {
+      "type": "ram_bandwidth",
+      "seconds": 2,
+      "buffer_mib": 1024
+    },
+    {
+      "type": "sevenzip",
+      "exe": "C:\\Program Files\\7-Zip\\7z.exe"
+    },
+    {
+      "type": "blender",
+      "cli": "C:\\tools\\blender-benchmark\\benchmark-launcher-cli.exe",
+      "blender_version": "4.5.0",
+      "device_type": "HIP",
+      "scenes": [
+        "monster",
+        "junkshop",
+        "classroom"
+      ],
+      "reference": "blender_opendata"
+    },
+    {
+      "type": "llama",
+      "exe": "C:\\tools\\llama.cpp-vulkan\\llama-bench.exe",
+      "model": "C:\\models\\llama-2-7b.Q4_0.gguf",
+      "mode": "tg",
+      "n_gen": 128,
+      "reps": 3,
+      "reference": "llama_tg128_llama2_7b_q4_0",
+      "backend": "vulkan"
+    },
+    {
+      "type": "llama",
+      "exe": "C:\\tools\\llama.cpp-vulkan\\llama-bench.exe",
+      "model": "C:\\models\\llama-2-7b.Q4_0.gguf",
+      "mode": "pp",
+      "n_prompt": 512,
+      "reps": 3,
+      "reference": "llama_pp512_llama2_7b_q4_0",
+      "backend": "vulkan"
+    },
+    {
+      "type": "presentmon",
+      "name": "cyberpunk_1080p_ultra_native",
+      "exe": "C:\\tools\\PresentMon\\PresentMon.exe",
+      "process_name": "Cyberpunk2077.exe",
+      "launch": [
+        "C:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe",
+        "--launcher-skip",
+        "-benchmark"
+      ],
+      "warmup_s": 45,
+      "seconds": 60,
+      "frame_generation": "off",
+      "reference": "cyberpunk2077_1080p_ultra"
+    },
+    {
+      "type": "prompt",
+      "benchmark": "3dmark_timespy_graphics",
+      "unit": "points",
+      "instructions": "Run 3DMark Time Spy now and type the GRAPHICS score (not the overall score).",
+      "reference": "3dmark_timespy_graphics"
+    },
+    {
+      "type": "prompt",
+      "benchmark": "3dmark_steel_nomad",
+      "unit": "points",
+      "instructions": "Run 3DMark Steel Nomad now and type the score.",
+      "reference": "3dmark_steel_nomad"
+    },
+    {
+      "type": "prompt",
+      "benchmark": "3dmark_port_royal",
+      "unit": "points",
+      "instructions": "Run 3DMark Port Royal now and type the score.",
+      "reference": "3dmark_port_royal"
+    },
+    {
+      "type": "timed",
+      "name": "ue5_shader_compile",
+      "command": [
+        "C:\\Program Files\\Epic Games\\UE_5.6\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe",
+        "C:\\UE\\NewYork\\NewYork.uproject",
+        "-run=DerivedDataCache",
+        "-fill",
+        "-DDC=NoShared",
+        "-unattended",
+        "-nop4"
+      ],
+      "timeout": 14400
+    },
+    {
+      "type": "timed",
+      "name": "ue5_cook_win64",
+      "command": [
+        "C:\\Program Files\\Epic Games\\UE_5.6\\Engine\\Build\\BatchFiles\\RunUAT.bat",
+        "BuildCookRun",
+        "-project=C:\\UE\\NewYork\\NewYork.uproject",
+        "-platform=Win64",
+        "-clientconfig=Development",
+        "-cook",
+        "-skipstage",
+        "-unattended",
+        "-nop4"
+      ],
+      "timeout": 14400
+    }
+  ]
+}

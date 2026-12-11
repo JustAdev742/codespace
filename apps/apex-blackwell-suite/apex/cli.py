@@ -18,6 +18,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -844,7 +845,7 @@ def cmd_lab(args) -> int:
                            dt.datetime.now().strftime("%Y%m%d"))
     print(f"Lab suite '{label}': " + ", ".join(x["type"] for x in specs) + f"; {args.repeats} repeats, round-robin. "
           "Settings are NOT changed: run 'apex profile apply ...' first to test a profile.")
-    out = results_dir(args, "lab")
+    out = results_dir(args, "lab-" + (re.sub(r"[^A-Za-z0-9._-]+", "_", label).strip("_") or "run"))
     lab.run_suite(specs, out, label, repeats=args.repeats, backend=backend, bench_factory=bench_factory,
                   extra_sources=extra, settings=settings, cooldown_s=0 if args.simulate else args.cooldown)
     print(f"Compare with another machine: python -m apex lab compare {out} <other bundle folder>")

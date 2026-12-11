@@ -70,7 +70,7 @@ TEMPLATES: dict[str, ResourceProfile] = {p.name: p for p in [
     ResourceProfile("efficiency", "Quiet, cool, best performance per watt (Target D)",
                     {"boost_mode": 3, "max_state_pct": 99, "epp": 70}, "efficiency",
                     ["GPU clock cap from the optimiser's perf/W sweep (at least 90% of peak).",
-                     "CPU boost off and efficiency-leaning EPP."]),
+                     "CPU max state 99% (on most systems this stops boost) and efficiency-leaning EPP."]),
 ]}
 
 
