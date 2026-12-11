@@ -1876,7 +1876,7 @@ export class CrewTeam {
       if (!vaultOpen) {
         if (this.cracker() === a) {
           const label = a.keycard ? "Opening the vault with the keycard" : a.role === "technician" ? "Cracking the vault" : "Drilling the vault";
-          return { key: "crack", label, dest: plan.objective, act: { type: "crackVault", ref: this.vaultDoor?.id ?? "v_vault" } };
+          return { key: "crack", label, dest: plan.objective, act: { type: "crackVault", ref: this.vaultDoor?.id ?? "" } };
         }
         return { key: "rally", label: "Waiting on the vault", dest: this.rallySpot(a), hold: true };
       }
@@ -2146,7 +2146,7 @@ export class CrewTeam {
     if (a.speed > 0.05 || !a.path) m.lastPos = { x: a.x, y: a.y, t };
 
     const stale = !a.path || !a.goal || a.goal.x !== task.dest.x || a.goal.y !== task.dest.y || a.goal.f !== task.dest.f;
-    const riskChanged = m.riskV !== this.k.riskVersion && t - m.pathAt > 2;
+    const riskChanged = m.riskV !== this.k.riskVersion && t - m.pathAt > (m.flee || this.phase === "abort" ? 2 : 3.5);
     if (stale || riskChanged || t - m.pathAt > 6) {
       const urgent = m.flee || this.phase === "abort" || this.k.policeOnSite;
       const apart = !urgent && !task.leave && this.plan?.split?.groupB.includes(a.id) && !this.plan.split.entry ? new Set(this.plan.split.avoid) : undefined;

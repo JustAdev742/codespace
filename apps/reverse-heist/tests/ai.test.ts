@@ -291,9 +291,9 @@ describe("re-planning", () => {
       planPath(from: unknown, to: unknown, a: Actor | null, o?: unknown): { kind: string; ref: number }[] | null;
       k: { doors: Map<number, { locked: boolean; mode: string; down: boolean; seenAt: number }>; markDirty(): void };
     };
-    const inside = put(sim, "infiltrator", 0, 12, 12);
+    const inside = put(sim, "infiltrator", 0, 12, 11);
     inside.badge = "B-3391";
-    const target = { f: 0 as const, x: 36, y: 6 }; // Records Office
+    const target = { f: 0 as const, x: 37, y: 6 }; // Records Office
     const records = map.doorById.get("d_records")!;
     const doorsOf = (p: { kind: string; ref: number }[] | null) => (p ?? []).filter((s) => s.kind === "door").map((s) => s.ref);
     const open = doorsOf(team.planPath(inside, target, inside));
@@ -343,6 +343,8 @@ describe("reading the operator", () => {
     const sim = reads("ghosts");
     const team = sim.crew;
     expect(team.stance).toBe("normal");
+    // plenty of time in hand: the police clock only starts a minute from now
+    team.alertAt = sim.t + 60;
     const at = { f: 0 as const, x: 20, y: 15 };
     team.noticeResponse("lock", at, "d_main");
     team.noticeResponse("ptz", at, "C03");
@@ -412,7 +414,7 @@ describe("dropping the take", () => {
 });
 
 describe("night events", () => {
-  const eventsOn = (mission: string, seed: number) => night(mission, seed, undefined, { randomEvents: true });
+  const eventsOn = (mission: string, seed: number) => night(mission, seed, undefined, { randomEvents: true, crewDelay: 9999 });
 
   it("are the same for the same seed, and absent unless asked for", () => {
     const run = (on: boolean) => {
@@ -443,8 +445,7 @@ describe("night events", () => {
       }
       expect(plan.length).toBeGreaterThanOrEqual(2);
       expect(plan.length).toBeLessThanOrEqual(4);
-      // run it with nobody to stop and watch the view
-      sim.cfg.crew.length = 0;
+      // the crew never comes in: watch the view
       let active = 0;
       while (sim.t < sim.cfg.duration - 1 && !sim.outcome) {
         sim.step();
@@ -467,25 +468,24 @@ describe("night events", () => {
   it("never decide the night: with the crew held back, the building holds until the relief shift", () => {
     for (const seed of [1, 2, 3, 4]) {
       const sim = eventsOn("blind-spots", seed);
-      sim.cfg.crew.forEach((c) => void c);
-      for (const c of sim.criminals()) c.status = "offline";
       while (!sim.outcome && sim.t < sim.cfg.duration + 5) sim.step();
       expect(sim.outcome?.winner).toBe("security");
+      expect(sim.outcome?.reason).toBe("held");
+      expect(sim.stats.eventsRun).toBeGreaterThanOrEqual(2);
     }
   });
 
   it("each kind does what it says", () => {
-    const kinds = new Map<string, Sim>();
+    const kinds = new Map<string, { seed: number; p: { kind: string; at: number; dur: number } }>();
     // find a seed that brings each kind, then check its effect
     for (let seed = 1; seed < 80 && kinds.size < 6; seed++) {
       const sim = eventsOn("adaptive-crew", seed);
-      for (const p of sim.nightEvents!["plan"] as { kind: string }[]) if (!kinds.has(p.kind)) kinds.set(p.kind, sim);
+      for (const p of sim.nightEvents!["plan"] as { kind: string; at: number; dur: number }[]) if (!kinds.has(p.kind)) kinds.set(p.kind, { seed, p: { ...p } });
     }
     expect([...kinds.keys()].sort()).toEqual(["delivery", "falseAlarm", "lateStaff", "phoneDown", "storm", "utility"]);
     const runKind = (kind: string, check: (sim: Sim) => boolean) => {
-      const sim = kinds.get(kind)!;
-      sim.criminals().forEach((c) => (c.status = "offline"));
-      const p = (sim.nightEvents!["plan"] as { kind: string; at: number; dur: number }[]).find((x) => x.kind === kind)!;
+      const { seed, p } = kinds.get(kind)!;
+      const sim = eventsOn("adaptive-crew", seed);
       let hit = false;
       while (sim.t < p.at + p.dur + 3 && !sim.outcome) {
         sim.step();
@@ -542,7 +542,7 @@ describe("night events", () => {
     const heard = sim.events.filter((e) => /I heard a loud bang/.test(e.text)).length;
     expect(heard).toBeGreaterThanOrEqual(1);
     const rainy = night("blind-spots", 71, "smash", { crewDelay: 9999, randomEvents: true });
-    rainy.nightEvents!.raining = true;
+    (rainy.nightEvents as unknown as { running: unknown[] }).running.push({ kind: "storm", until: 1e9, data: {} });
     const c2 = rainy.actors.find((x) => x.kind === "employee")!;
     c2.f = 0;
     c2.x = 20.5;

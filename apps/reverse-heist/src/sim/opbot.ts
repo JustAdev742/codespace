@@ -34,6 +34,8 @@ interface RouteDoor {
 interface RouteInfo {
   path: PathStep[];
   doors: RouteDoor[];
+  /** ducts the way crosses, and how far along */
+  vents: { ref: number; ahead: number }[];
 }
 
 interface Lead {
@@ -159,7 +161,7 @@ export class OperatorBot {
       if (cam && !want.includes(cam)) want.push(cam);
     }
     // then whatever the last alert pointed at
-    if (this.skill > 0.8)
+    if (this.skill > 0.45)
       for (const l of [...this.leads].reverse()) {
         if (v.t - l.at > 10) continue;
         const cam = l.cam ?? this.bestCamFor(l.f, l.x, l.y);
@@ -216,7 +218,7 @@ export class OperatorBot {
 
   // ------------------------------------------------------------------ the building against the intruders
   /** Doors an intruder passes on the way to the objective, nearest first; doors in `shut` are treated as walls. */
-  private routeFrom(f: FloorId, x: number, y: number, shut: ReadonlySet<number>): RouteInfo | null {
+  private routeFrom(f: FloorId, x: number, y: number, shut: ReadonlySet<number>, shutVents: ReadonlySet<number> = new Set()): RouteInfo | null {
     const sim = this.sim;
     const goal = objectiveSpot(sim);
     const costs: NavCosts = {
@@ -225,20 +227,23 @@ export class OperatorBot {
         return sim.map.doors[i].def.kind === "vault" ? 1 : 0.5;
       },
       portal: (p) => (sim.map.portals[p].kind === "elevator" ? (sim.elevatorUsable() ? 3 : Infinity) : 1),
-      vent: () => Infinity,
+      // a crew will crawl through any duct that is open, so the desk plans for it
+      vent: (vi) => (sim.vents[vi].open && !shutVents.has(vi) ? 5 : Infinity),
     };
     const path = sim.nav.find(f, x, y, goal.f, goal.x, goal.y, costs);
     if (!path) return null;
     const doors: RouteDoor[] = [];
+    const vents: { ref: number; ahead: number }[] = [];
     let along = 0;
     for (let k = 1; k < path.length; k++) {
       along += Math.hypot(path[k].x - path[k - 1].x, path[k].y - path[k - 1].y);
+      if (path[k].kind === "vent") vents.push({ ref: path[k].ref, ahead: along });
       if (path[k].kind !== "door") continue;
       const d = sim.map.doors[path[k].ref];
       if (d.def.kind === "vault") continue;
       doors.push({ id: d.id, kind: d.def.kind, ahead: along, crit: 0 });
     }
-    return { path, doors };
+    return { path, doors, vents };
   }
 
   /** The way a tracked intruder most likely goes: straight for the objective, remembered by two-tile square. */
@@ -255,20 +260,31 @@ export class OperatorBot {
    * The doors to lock against one intruder: the next one on their way, then the next on the way round it, and so on,
    * so that shutting the first stairwell door also shuts the other one.
    */
-  private lockPlan(tr: OpView["tracks"][number], n: number, v: OpView): string[] {
+  private lockPlan(tr: OpView["tracks"][number], n: number, v: OpView): { doors: string[]; vents: string[] } {
     const sim = this.sim;
     const shut = new Set<number>();
     for (const d of sim.map.doors) if (v.doors[d.index].mode === "lockdown" || v.doors[d.index].forced) shut.add(d.index);
-    const out: string[] = [];
-    for (let i = 0; i < n + 1 && out.length < n; i++) {
-      const r = this.routeFrom(tr.f, tr.x, tr.y, shut);
+    const shutVents = new Set<number>();
+    const doors: string[] = [];
+    const vents: string[] = [];
+    for (let i = 0; i < n + 2 && doors.length < n; i++) {
+      const r = this.routeFrom(tr.f, tr.x, tr.y, shut, shutVents);
       if (!r) break;
+      // the way round is through a duct: close it
+      // ducts are the easy thing to forget: even a good desk only remembers them one time in three
+      const near = this.skill > 0.8 && this.rng.chance(0.35) ? r.vents.find((d) => sim.vents[d.ref].open && d.ahead <= 14) : undefined;
+      const duct = near?.ref;
       const next = r.doors.find((d) => (d.kind === "mag" || d.kind === "exterior") && d.ahead >= 2.5 && !shut.has(sim.map.doorById.get(d.id)!.index));
+      if (duct !== undefined) {
+        shutVents.add(duct);
+        vents.push(sim.map.vents[duct].id);
+        continue;
+      }
       if (!next) break;
-      out.push(next.id);
+      doors.push(next.id);
       shut.add(sim.map.doorById.get(next.id)!.index);
     }
-    return out;
+    return { doors, vents };
   }
 
   private respond(v: OpView) {
@@ -307,7 +323,9 @@ export class OperatorBot {
     // lock the doors on the way to the objective, nearest first, and the ones on the way round them
     const newest = [...live].sort((a, b) => b.at - a.at).slice(0, s > 0.8 ? 2 : 1);
     for (const tr of newest) {
-      for (const id of this.lockPlan(tr, s > 0.75 ? budget : 1, v)) {
+      const plan = this.lockPlan(tr, s > 0.45 ? budget : 1, v);
+      if (s > 0.8 && this.has(v, "vents")) for (const id of plan.vents) if (v.vents.find((x) => x.id === id)?.open) this.act({ type: "vent", vent: id, open: false });
+      for (const id of plan.doors) {
         if (used >= budget) break;
         const di = sim.map.doorById.get(id)!.index;
         const d = v.doors[di];

@@ -67,6 +67,40 @@ sight (walls, props, closed doors), and the light level decides how readable the
 feeds the operator is actually showing build up an identification; unwatched cameras at most raise
 motion alerts if analytics are unlocked. A looped feed shows the recorded frame, not the room.
 
+## Buildings (`src/sim/map`, `src/sim/maps.ts`)
+
+Each building is a `MapSource` (`map/meridian.ts`, `map/ashcombe.ts`, `map/northgate.ts`): rooms,
+outdoor areas, doors, cameras, props, vents, sensors, stairs and lift, entries, docks, light
+groups, plus what the simulation must not hard-code: staff, dark rooms, police arrival, the vault
+door, room and zone, lift zones, the recorder zone, zone names, which cameras a desk starts on
+(`deskFeeds`) and which ones a careful operator keeps up (`choke`, `rotation`) or a title-screen
+tour shows (`showcase`). Every building uses the same 52 × 31 grid per floor and the same power
+and alarm zone ids, so grid indexing and the zone tables stay global. `buildFrom(source)` turns
+a source into a `GameMap`; `registerMap(id, build)` adds it; `getMap(id)` builds each building
+once. A `Sim` holds its own map (`cfg.mapId`, the bank when absent), so server rooms on different
+buildings never share one. The browser plays one match at a time and its renderers read the
+*active* map, which a new `Sim` sets, and which the planner, lobby and title screen set before
+drawing a building. `MAP_LIST` (`maps.ts`) is what the client lists. Online rooms carry `mapId`
+in their settings and the `start` message names the map.
+
+## The pre-shift plan (`src/sim/prep.ts`)
+
+A `PrepPlan` is the starting wall, door modes and equipment (`sensor`, `mat`, `decoy`,
+`reinforce`) placed on the plan. `prepLimits(cfg)` gives the points budget and lock capacity,
+`checkPrep` validates a plan (the planner shows it live), `placementError` says whether a spot is
+allowed, and `applyPrep(sim, plan)` applies it when the `Sim` starts (an invalid plan is refused
+with a logged notice). Sensors work like the map's own; a mat raises an alert with the position of
+whoever steps on it, usable like any contact; a decoy enters a crew's knowledge as a camera when
+they see it (a tapped recorder reveals it); a reinforced door takes twice as long to force, drill
+or hack (the vault door 1.5 times). The operator view lists them (`OpView.deploys`); mats are
+never in the crew view.
+
+## Night events (`src/sim/events.ts`)
+
+When `cfg.randomEvents` is set (Quick Play), a seeded schedule of events: storm, utility dip,
+staff working late, courier at the dock, false alarm, phone line down. They start no earlier than
+25 seconds in, never overlap, log what they do and show in `OpView.conditions` while active.
+
 ## The crew AI (`src/sim/crew`)
 
 Utility-based, team-level planning with per-member execution. No behaviour scripts, no random
@@ -96,6 +130,16 @@ walks, no access to the operator's inputs.
   abort on heat, police inside, half the crew lost or the clock. Difficulty sets reaction time,
   caution, aggression, how fast the crew adapts, its abort threshold, how deterministic its plan
   choice is (softmax temperature) and action speed. It never grants knowledge.
+
+**Styles and coordination.** Each night's crew has a style (`ghosts`, `smash`, `insider`, `balanced`)
+chosen from its make-up, nerve, the difficulty and the mission, or forced with `cfg.ai.style`; it
+shifts how they weigh exposure, noise, heat and time. On top of the planner: a coordinated feint
+(the team waits off camera while a distractor sets something off on the far side, then moves),
+split routes so one lockdown cannot stop everyone, a lookout who calls out staff and robots so the
+others hide (hiding halves identification and staff spotting range), re-planning around
+shutters, closed vents, lockdowns and darkness, reading the operator's visible moves, dropping the
+take when police close in, and propping the vault door against the time lock. Everything still
+comes from what the crew knows.
 
 The AI is measurable: `tests/sim.test.ts` checks it completes a heist unopposed, is deterministic,
 only knows what recon gave it, plays every campaign mission against the scripted operator without
@@ -242,6 +286,25 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   equivalents (event log, inspector, door list, objectives), and reduced motion is a setting.
   The canvases themselves are not described to screen readers beyond those panels.
 
+## Accounts (`src/server/accounts`, `src/client/account`)
+
+HTTP endpoints next to the game server: `/api/account/` (register, login, logout, me, save get and
+put, delete) and `/api/leaderboard/` (submit, read). Passwords are hashed with scrypt and a
+per-user salt and compared in constant time; an unknown name costs the same as a wrong password.
+Session tokens are 32 random bytes, sent as `Authorization: Bearer`, stored as SHA-256 hashes,
+valid 30 days. Logins and sign-ups are rate-limited per address and per name; saves are capped in
+size and depth and refuse `__proto__`-style keys; saves carry a version, and a stale write gets
+409 with the cloud copy. CORS follows `ALLOWED_ORIGINS`. Storage is an interface with a JSON file
+store (atomic writes under `HEIST_DATA/accounts`) and a Postgres store used when `DATABASE_URL` is
+set (tables created on start, parameterised queries; the API answers 503 and retries while the
+database is down, and rooms are unaffected). Leaderboards keep each account's best per board
+(`mission.<id>`, `endless`, `xp`), clamped to plausible ranges.
+
+The client (`account/sync.ts`) pushes the save after changes (debounced, retried offline), offers
+cloud / this device / merge when they differ (`merge.ts`: best of each night, union of unlocks
+and commendations, the higher XP and totals), and re-submits leaderboard bests when they change.
+A rejected session signs out without touching the local save.
+
 ## Multiplayer (`src/net`, `src/server`, `src/client/net`)
 
 **Server-authoritative.** The server runs the `Sim`. Clients send intents (`op`/`crew` commands)
@@ -291,6 +354,10 @@ compression, under 1 KB/s each on the wire. The e2e multiplayer test also passes
 | CCTV models | `tests/models.test.ts` | every prop builds finite geometry with unit outward normals inside its footprint, faces its room, long runs split into modules, the counter has its glass; figures stand on the floor in every pose, torch only with free hands; every door builds shut and open, opens the right way (exits to the street, the lift to its landing, the vault into its antechamber), and every badge door has a reader on a real wall |
 | Commendations and career | `tests/commendations.test.ts` | every rule from real match results, career totals folded once per night, old saves migrating and earning what they already qualify for, unknown ids dropped on load |
 | Light field and title screen | `tests/presentation.test.ts` | the light field stays in range, falls off between lamps, dulls corners, is cached; every group has a lamp colour; the director plays a real night on five fixed seeds, never cuts faster than its hold, keeps the crew on screen most of the time and hands the renderer only who that camera sees |
+| Buildings | `tests/maps.test.ts` | every building builds; every room reachable from every entry; doors join two places; cameras inside and seeing floor; entries reach the objective; camera lists cover every camera; whole nights on each with the scripted operator at three skills |
+| Crew AI | `tests/ai.test.ts` | styles differ measurably; feints happen before a watched choke point; routes split; the lookout's warning makes members hide; locked routes are re-planned; night events |
+| Pre-shift plan | `tests/prep.test.ts`, `tests/planner.test.ts` | each deployable does what it says; invalid plans refused; the planner's coverage, placement and auto-plan, accepted by the simulation on every building |
+| Accounts | `tests/accounts.test.ts` | routes on a real server against the file store (and Postgres when `TEST_DATABASE_URL` is set): sessions, conflicts, limits, CORS, leaderboards, no hashes in responses; the client merge and sync engine |
 | Follow | `tests/follow.test.ts` | cameras covering a spot (nearest first, not through walls or onto the other floor), cuts to the wall feed that has the intruder, hands off to off-wall cameras one at a time with a cooldown, lets go of an untracked intruder |
 | Server and protocol | `tests/server.test.ts` | seating, start rules, settings, role separation, deltas, command authority, AI takeover and hand-back, bot operator to a result, rematch, hostile input |
 | Browser end to end | `e2e/` | production build behind the real server: menus and saves, a full operator night on desktop and phone, a two-device online match through results and rematch, crew practice, two tabs of one player; fails on any console error; checks every screen has one `h1`, one `main` and no skipped heading levels |

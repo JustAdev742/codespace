@@ -181,7 +181,7 @@ describe("pre-shift plan: what it does", () => {
     expect(team.k.reinforced.has(door.index)).toBe(true);
   });
 
-  it("reinforcing a door makes forcing, hacking and drilling it take twice as long", () => {
+  it("reinforcing a door makes forcing and hacking it take twice as long, and cracking a vault door half as long again", () => {
     const door = map.doorById.get("d_vault_entry")!;
     const inFront = { f: 1 as const, x: 32, y: 11 };
     const plain = sim({ wall: [], doors: {}, deploy: [] });
@@ -198,7 +198,7 @@ describe("pre-shift plan: what it does", () => {
     // a door that is not plated is untouched
     const other = map.doorById.get("d_vault_service")!;
     expect(plated.deploys.some((d) => d.door === other.id)).toBe(false);
-    // the vault door too
+    // the vault door too, by half
     const vault = sim({ wall: [], doors: {}, deploy: [{ kind: "reinforce", f: 1, x: 40, y: 12, door: "v_vault" }] });
     const base = sim({ wall: [], doors: {}, deploy: [] });
     const drill = (s: Sim) => {
@@ -206,7 +206,7 @@ describe("pre-shift plan: what it does", () => {
       const c = actionCheck(s, t, { type: "crackVault", ref: "v_vault" });
       return c.ok ? c.dur : 0;
     };
-    expect(drill(vault)).toBeCloseTo(drill(base) * 2, 5);
+    expect(drill(vault)).toBeCloseTo(drill(base) * 1.5, 5);
     // and the operator hears when it first holds
     const t = stand(plated, "leader", inFront);
     expect(startAction(plated, t, { type: "breach", ref: door.id }).ok).toBe(true);

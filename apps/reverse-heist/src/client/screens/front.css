@@ -383,11 +383,19 @@
   padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  background:
-    linear-gradient(90deg, rgba(255, 181, 71, 0.07), transparent 55%),
-    linear-gradient(var(--panel-2), var(--panel));
+  background: linear-gradient(var(--panel-2), var(--panel));
   position: relative;
   overflow: hidden;
+  isolation: isolate;
+}
+/* the amber wash from the left, in its own layer under the text (see .qp-card) */
+.chapter-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(255, 181, 71, 0.07), rgba(255, 181, 71, 0) 55%);
+  pointer-events: none;
 }
 /* a chapter you cannot enter yet: the picture recedes, the words stay readable */
 .chapter.locked .plan-thumb {
@@ -557,10 +565,19 @@
 }
 .qp-card[aria-pressed="true"] {
   border-color: var(--amber);
-  background:
-    linear-gradient(180deg, rgba(255, 181, 71, 0.09), transparent 55%),
-    linear-gradient(var(--panel-2), var(--panel));
   box-shadow: 0 0 0 1px var(--amber);
+  isolation: isolate;
+}
+/* the selected card's amber wash sits in its own layer under the text, over the plain panel,
+   so the text keeps a solid ground its contrast is measured (and read) against */
+.qp-card[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 181, 71, 0.09), rgba(255, 181, 71, 0) 55%);
+  pointer-events: none;
 }
 .qp-card .plan-thumb {
   width: 100%;

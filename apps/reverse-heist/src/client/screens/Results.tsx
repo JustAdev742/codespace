@@ -225,6 +225,61 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
 
         {r.replay && r.replay.frames.length > 1 && <ReplayPanel replay={r.replay} perspective={perspective} />}
 
+        {(r.moments?.length || r.bonuses?.length || r.lessons?.length || r.crewStyle) && (
+          <div className="cols-2">
+            {r.moments && r.moments.length > 0 && (
+              <section className="panel" aria-labelledby="moments-h">
+                <h2 id="moments-h">How the night went</h2>
+                <ul className="timeline">
+                  {r.moments.map((m, i) => (
+                    <li key={i}>
+                      <span className="readout dim">{fmtTime(m.t)}</span>
+                      <span>
+                        {/* good and bad turn around when you played the crew */}
+                        <Led color={m.tone === "note" ? "amber" : (m.tone === "good") !== crewSide ? "green" : "red"} /> {m.text}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <section className="panel" aria-labelledby="notes-h">
+              <h2 id="notes-h">Debrief notes</h2>
+              {r.crewStyle && (
+                <p style={{ fontSize: 13, margin: "0 0 10px" }}>
+                  <span className="label">The crew's style</span>
+                  <br />
+                  <b>{r.crewStyle.label}.</b> {r.crewStyle.blurb.charAt(0).toUpperCase() + r.crewStyle.blurb.slice(1)}
+                </p>
+              )}
+              {r.bonuses && r.bonuses.length > 0 && (
+                <>
+                  <span className="label">Bonuses</span>
+                  <ul className="obj-list">
+                    {r.bonuses.map((b) => (
+                      <li key={b.id}>
+                        <Led color="green" />
+                        <span>{b.text}</span>
+                        <span className="readout dim">+{b.points}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {!crewSide && r.lessons && r.lessons.length > 0 && (
+                <>
+                  <span className="label">For next time</span>
+                  <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: 13 }}>
+                    {r.lessons.map((x, i) => (
+                      <li key={i}>{x}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
         <div className="cols-2">
           <section className="panel">
             <h2>Objectives</h2>

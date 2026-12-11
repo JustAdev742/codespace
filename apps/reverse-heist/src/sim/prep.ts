@@ -30,7 +30,7 @@ export interface DeployItem {
 
 export const DEPLOY_CATALOG: DeployItem[] = [
   { kind: "sensor", name: "Motion sensor", text: "A ceiling sensor that raises motion in its room when anyone moves under it.", cost: 2, max: 4, place: "floor" },
-  { kind: "mat", name: "Pressure mat", text: "A hidden mat that pinpoints whoever steps on it and puts the nearest camera on them.", cost: 3, max: 3, place: "floor" },
+  { kind: "mat", name: "Pressure mat", text: "A hidden mat that pinpoints whoever steps on it and puts the nearest camera on them.", cost: 2, max: 3, place: "floor" },
   { kind: "decoy", name: "Decoy camera", text: "An empty camera housing. Crews that spot it plan around it and waste loopers and spray on it.", cost: 2, max: 3, place: "wall" },
   { kind: "reinforce", name: "Door reinforcement", text: "Steel plate and a second strike: forcing, drilling or hacking this door takes much longer.", cost: 3, max: 2, place: "door" },
 ];
@@ -136,6 +136,8 @@ export interface DeployView {
 
 /** How much longer forcing, drilling or hacking a reinforced door takes. */
 export const REINFORCE_FACTOR = 2;
+/** ... and on the vault door, where cracking already takes the longest */
+export const VAULT_REINFORCE_FACTOR = 1.5;
 /** Mats react to anyone within this many tiles of their centre. */
 const MAT_RADIUS = 0.9;
 
@@ -292,9 +294,11 @@ export function reinforcementOn(sim: Sim, doorId: string): DeployState | null {
   return null;
 }
 
-/** 2 for a reinforced door, else 1: how much longer forcing, drilling or hacking it takes. */
+/** How much longer forcing, drilling or hacking a door takes: 2 for a reinforced door, 1.5 for a reinforced vault door, else 1. */
 export function doorDelayMul(sim: Sim, doorId: string): number {
-  return reinforcementOn(sim, doorId) ? REINFORCE_FACTOR : 1;
+  if (!reinforcementOn(sim, doorId)) return 1;
+  // a vault door already takes the longest to crack; a plate on it adds half again, not double
+  return sim.map.doorById.get(doorId)?.def.kind === "vault" ? VAULT_REINFORCE_FACTOR : REINFORCE_FACTOR;
 }
 
 /** A reinforced door held against a crew: the first time, tell the operator. */

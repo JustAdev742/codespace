@@ -281,6 +281,8 @@ The Render service runs from the repository root, so its commands change directo
 | Build command | `cd apps/reverse-heist && npm ci && npm run build` |
 | Start command | `cd apps/reverse-heist && npm start` |
 | `ALLOWED_ORIGINS` | `https://reverse-heist.onrender.com,https://joviangame.me,https://justadev742.github.io` |
+| `DATABASE_URL` | The Neon Postgres connection string (set in the Render dashboard only; never in the repository) |
+| `DATABASE_SSL` | `verify` (TLS with the certificate checked; Neon's certificates are public) |
 
 One-time step for Pages, done by a repository admin in GitHub: **Settings → Pages → Build and
 deployment → Source: Deploy from a branch → `gh-pages` / `(root)` → Save.** The workflow creates the

@@ -355,8 +355,10 @@ function nightMoments(sim: Sim, won: boolean): Moment[] {
   add(entry, "The first intruder came in", "note");
   add(s.firstExposureAt, "The first intruder walked into a camera's view", "note");
   if (s.firstDetectionAt !== null) {
-    const after = entry !== null ? Math.max(0, Math.round(s.firstDetectionAt - entry)) : null;
-    add(s.firstDetectionAt, `Identified on camera${after !== null ? `, ${after} s after they came in` : ""}`, after !== null && after <= 45 ? "good" : "note");
+    const after = entry !== null ? Math.round(s.firstDetectionAt - entry) : null;
+    // spotted on an outside camera before anyone got in is the best case, not "0 s after"
+    const text = after === null ? "Identified on camera" : after <= 0 ? "Identified on camera before they got inside" : `Identified on camera, ${after} s after they came in`;
+    add(s.firstDetectionAt, text, after !== null && after <= 45 ? "good" : "note");
   }
   if (s.policeCalledAt !== null) add(s.policeCalledAt, s.policeVerified ? "Police called on a verified tag" : "Police called without a tag, so a slower response", s.policeVerified ? "good" : "bad");
   for (const l of sim.nightEvents?.log ?? []) add(l.t, l.text, "note");

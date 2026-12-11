@@ -46,11 +46,13 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to put it on the internet.
 
 | Mode | What it is |
 |---|---|
-| **Campaign** | Eight nights, each adding a building system and a smarter crew: First Night, Blind Spots, Power Failure, Inside Job, Silent Entry, False Signals, The Adaptive Crew, Maximum Security. Briefings, optional objectives, S–D ratings, XP, promotions and equipment unlocks. |
+| **Campaign** | Twelve nights in three buildings. Chapter one at the Meridian Trust bank: First Night, Blind Spots, Power Failure, Inside Job, Silent Entry, False Signals, The Adaptive Crew, Maximum Security. Chapter two at the Ashcombe Auction House (Sale Night, Paddle Numbers) and the Northgate Data Exchange (Cold Aisle, Escrow). Briefings, a pre-shift planner, optional objectives, S–D ratings, XP, promotions and equipment unlocks. |
+| **Quick Play** | One night in any building with your rules: difficulty, crew size, target, shift length and random night events. |
 | **Endless Night** | One night after another, each crew bigger and better informed, with what earlier crews learned about you. Ends when a crew gets away. |
 | **Multiplayer** | Host a room, share the five-letter code or invite link, take the operator's desk or a crew role. Empty seats are played by the AI. Works across desktop and phone. |
 | **Crew practice** | The crew side offline, in your browser, against the automated security desk. |
 | **Service record** | Your rank, career totals and 29 commendations to earn at the desk, as the crew and online. |
+| **Accounts and leaderboards** | Optional: sign up with a username and password to sync your progress between devices and rank on the leaderboards. |
 
 ## Controls
 

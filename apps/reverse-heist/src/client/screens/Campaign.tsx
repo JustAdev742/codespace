@@ -110,7 +110,6 @@ export function Campaign({ onBack, onPick }: { onBack: () => void; onPick: (id: 
                         className={`mission${isNext ? " next" : ""}`}
                         disabled={!unlocked}
                         onClick={() => onPick(m.id)}
-                        aria-label={`Night ${m.index + 1}: ${m.title}${unlocked ? "" : " (locked)"}`}
                       >
                         {isNext && <span className="badge-next">Next</span>}
                         <span className="idx">
@@ -146,7 +145,7 @@ export function Campaign({ onBack, onPick }: { onBack: () => void; onPick: (id: 
             const has = save.unlocks.includes(u);
             const from = MISSIONS.find((m) => m.unlock === u);
             return (
-              <div key={u} className="stat" style={{ opacity: has ? 1 : 0.6 }}>
+              <div key={u} className="stat" style={has ? undefined : { borderStyle: "dashed" }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <Led color={has ? "green" : "off"} />
                   <strong style={{ fontFamily: "var(--font-label)", fontSize: 16 }}>{UNLOCKS[u].name}</strong>

@@ -4,7 +4,7 @@ export default async function ({ page: newPage, base, check, log, outline }) {
   const page = await newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await page.goto(base + "/?debug");
   await page.locator(".menu-item", { hasText: "Campaign" }).click();
-  await page.getByRole("button", { name: /Night 1: First Night/ }).click();
+  await page.getByRole("button", { name: /First Night/ }).click();
   await page.getByRole("button", { name: /Start shift/ }).click();
   await page.locator(".ws").waitFor();
   await outline(page, "workstation (phone)");

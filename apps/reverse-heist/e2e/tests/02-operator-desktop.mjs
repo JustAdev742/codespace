@@ -6,7 +6,7 @@ export default async function ({ page: newPage, base, check, log }) {
   const page = await newPage({ viewport: { width: 1600, height: 950 } });
   await page.goto(base + "/?debug");
   await page.locator(".menu-item", { hasText: "Campaign" }).click();
-  await page.getByRole("button", { name: /Night 1: First Night/ }).click();
+  await page.getByRole("button", { name: /First Night/ }).click();
   await page.getByRole("button", { name: /Start shift/ }).click();
   await page.locator(".ws").waitFor();
   const thumbs = await page.locator(".thumbs canvas").count();

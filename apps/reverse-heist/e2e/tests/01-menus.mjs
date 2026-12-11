@@ -25,9 +25,9 @@ export default async function ({ page: newPage, base, check, log, outline }) {
 
   // a fresh profile has night 1 open and night 2 locked
   await page.locator(".menu-item", { hasText: "Campaign" }).click();
-  const n1 = page.getByRole("button", { name: /Night 1: First Night/ });
+  const n1 = page.getByRole("button", { name: /First Night/ });
   check(await n1.isEnabled(), "night 1 open");
-  const n2 = page.getByRole("button", { name: /Night 2: .*\(locked\)/ });
+  const n2 = page.getByRole("button", { name: /Blind Spots.*unlock/ });
   check((await n2.count()) === 1 && (await n2.isDisabled()), "night 2 locked");
   await outline(page, "campaign");
   await n1.click();

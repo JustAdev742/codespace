@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone: 13, presentation and depth.** Milestones 1 to 12 are complete. Validation
+**Current milestone: 14, buildings, planner and accounts.** Milestones 1 to 13 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
 testing) was run after milestone 9 and again after each milestone since; every defect it found
 has been fixed and the results below are from the latest run. What has not been checked, and why, is
@@ -22,9 +22,72 @@ listed under [Not verified](#not-verified).
 | 10 | Improvements: CCTV renderer, night replay, adaptive score, alert handling | Done |
 | 11 | CCTV models: jointed 3D people and robots, 3D furniture, machines and vehicles | Done |
 | 12 | 3D doors on the feeds, follow a tagged intruder, camera framing | Done |
-| 13 | Presentation and depth: CCTV lighting, rebuilt characters, live title screen and shift start, crew map overhaul, commendations and service record | Done (results below) |
+| 13 | Presentation and depth: CCTV lighting, rebuilt characters, live title screen and shift start, crew map overhaul, commendations and service record | Done |
+| 14 | Two new buildings and a second campaign chapter, the pre-shift planner, Quick Play, smarter crews and scripted operator, night events, accounts with cloud saves and leaderboards, a redesigned front end | Done (results below) |
 
 ## Completed features
+
+**Buildings.** Three buildings, each a full two-floor map on the same grid: the **Meridian Trust**
+bank (the original), the **Ashcombe Auction House** (an open saleroom with the stairs and lift
+opening onto it, a loading dock with its own roller door, a basement strongroom; 30 cameras, 46
+doors) and the **Northgate Data Exchange** (46-metre spine corridors, heavy doors, rack aisles in
+the data halls, an escrow vault; 32 cameras, 41 doors). Every building supports both objectives
+(the vault and the data core). The simulation reads everything building-specific from the map:
+staff, dark rooms, police arrival, the vault door and zone, lift zones, the recorder, which
+cameras a desk starts on and which ones the scripted operator watches.
+
+**Campaign chapter two.** Four more nights, two per new building: Sale Night and Paddle Numbers
+at Ashcombe, Cold Aisle and Escrow at Northgate, each with its own briefing, intel and objectives.
+The campaign screen groups nights into chapters by building with a plan of each.
+
+**Pre-shift planner.** Before a night (from the briefing, Quick Play or Endless), a full-screen
+planning stage on the building's floor plan: build the camera wall (4, 6 or 9 feeds, picked on
+the plan or from a list, with coverage, watched ways in and blind rooms shown), set each door's
+starting mode within the lock capacity, and spend a points budget on equipment placed on the
+plan: motion sensors, hidden pressure mats that pinpoint whoever steps on them, decoy cameras
+that crews believe and waste kit on, and door reinforcement (forcing, drilling or hacking takes
+twice as long; the vault door 1.5 times). Intel lists the likely ways in. Undo, reset and an
+auto-plan; the last plan for each night is remembered. "Start shift" on the briefing still goes
+straight in. Planned equipment shows on the in-game schematic.
+
+**Quick Play.** One night in any building with the rules you choose: difficulty, crew of 2 to 5,
+the vault or the data core, shift length, and random night events on or off.
+
+**Smarter crews.** Four crew styles chosen per night (ghosts: patient and quiet; smash and grab:
+fast and loud; insider: badges and cover; balanced). Crews stage coordinated feints (they wait off
+camera while a distractor sets something off on the far side, then move), split their routes so
+one lockdown cannot stop everyone, post a lookout who calls out staff and robots so the others
+hide, re-plan around shutters, closed vents, lockdowns and darkness, read what the operator does
+(ghosts lie low, smash crews go all in), drop the take when police are on them, and prop the vault
+door so the time lock cannot seal anyone in. Decoys enter their knowledge as real cameras; a
+tapped recorder reveals them. Staff now hear loud crew work nearby and report it. The scripted
+operator (crew practice, online without a human operator, the title screen) uses far more of the
+building: locks on the routes to the objective, vents, robots, shutters, the vault lock, lights,
+radio jamming, sensors and mat leads.
+
+**Night events.** Seeded random events in Quick Play: a storm (outdoor cameras flicker, rain
+covers footsteps), a utility dip, staff working late, a courier at the dock, a false alarm, the
+phone line down. Active ones show in the workstation's top bar; they never overlap and never
+start in the first 25 seconds.
+
+**Debrief notes.** The debrief adds how the night went (the turning points, marked good or bad
+for your side), the crew's style, bonuses earned and lessons for next time.
+
+**Accounts, cloud saves and leaderboards.** Sign up with a username and password (no email or
+other personal data) and your progress follows you between devices. Saves sync after each change
+and work offline; when two devices disagree you choose the cloud copy, this device's, or a real
+merge (best of each night, all unlocks and commendations, the higher XP and totals).
+Leaderboards for every campaign night, the deepest Endless night and career XP, with your rank.
+A "What's new" panel on the title screen lists updates and marks unread ones. Server side:
+scrypt password hashes with a per-user salt, hashed 30-day session tokens, lockouts and rate
+limits, size and depth limits on saves, CORS limited to the game's own sites, a JSON file store
+locally and Postgres when `DATABASE_URL` is set. Leaderboard scores from single-player are
+reported by the browser, so they are clamped to plausible ranges but not proof against tampering.
+
+**Title screen.** Redesigned around the live heist on the monitor, which now plays in a random
+building: the modes grouped as Play (Campaign, Quick Play, Endless Night, Multiplayer) and Your
+desk (Service record, Leaderboards, Operator manual, Settings), the account chip and What's new.
+Arrow, Home and End keys move between modes. Settings adds a picture-quality switch.
 
 **Simulation** (`src/sim`). Fixed-step 10 Hz, seeded and deterministic. A two-floor bank (ground
 floor and basement) with mag-locked doors (open / badge-only / lockdown, capacity-limited), shutters,
@@ -179,7 +242,8 @@ bots, GitHub workflow, Dockerfile, [README](../README.md), [ARCHITECTURE](ARCHIT
   screen reader only through the event log, inspector, door list, team list and objectives, not
   as a description of the picture. Playing the operator by screen reader alone is not practical.
 - **Balance** has been tuned with the scripted operator, not with human playtesters (numbers
-  below). Inside Job and Silent Entry are the hardest nights for the bot.
+  below). The Adaptive Crew, Maximum Security and Silent Entry are now the hardest nights for an
+  average desk.
 
 ## Outstanding
 
@@ -187,10 +251,15 @@ Nothing from the brief is left unimplemented. Things deliberately out of scope:
 
 - Horizontal scaling of the match server (rooms live in one process's memory; see
   [DEPLOYMENT](DEPLOYMENT.md#hosting) for how to route by room code if ever needed).
-- Accounts, server-side saves, leaderboards and matchmaking. Progress lives in the browser; online
-  play is by room code.
+- Matchmaking. Online play is by room code.
 
 ## Known bugs and limitations
+
+- Quick Play nights are recorded like campaign nights without a mission record, so
+  commendations that ask for a campaign night (e.g. "win a campaign night on Elite") can also be
+  earned in Quick Play.
+- The four chapter-two nights give XP but no new equipment unlock.
+- Leaderboard scores from single-player nights are reported by the browser (see above).
 
 - A server restart ends matches in progress (players are told). Saves are unaffected.
 - Two tabs of the same browser profile are one player: the newer tab takes the seat and the
@@ -198,7 +267,7 @@ Nothing from the brief is left unimplemented. Things deliberately out of scope:
   on one computer.
 - On the crew map, area labels wider than their room (e.g. the basement emergency exit) can run
   over neighbouring labels; crew names sit on a backing plate so they stay readable.
-- The client bundle is 693 KB of JavaScript (225 KB gzipped), one chunk.
+- The client bundle is 884 KB of JavaScript (281 KB gzipped), one chunk. Splitting it by screen would speed up the first load.
 - People can walk through a desk chair: chairs stand in the open tile in front of a desk, which the
   simulation treats as floor.
 
@@ -206,6 +275,12 @@ No open functional bugs are known. Defects found during validation and fixed:
 
 | Found by | Defect | Fix |
 |---|---|---|
+| Planner tests | A night whose config named no building loaded whichever building the title screen or planner had drawn last | No building means the bank; the active building always follows the match's own map |
+| Review | The CCTV renderer's baked light, fixtures and scenes and the crew map's plans were cached per floor or camera, so a second building in one page showed the first one's rooms | All caches are keyed per building |
+| Review | The crew map drew the bank's exits on every building | Exits come from the building's own map |
+| Accessibility scan | Locked campaign nights and unearned equipment were faded to 2.4–3.0:1; chapter headers and the selected Quick Play card had stacked gradients under their text | Locked items keep readable text with a dashed outline; the amber washes moved to a layer under the text over a plain panel |
+| Accessibility scan | Each night's button had a hidden name ("Night 1: First Night") that did not contain its visible text, which voice control needs | The button's visible text is its name |
+| Screenshots | The debrief said "identified 0 s after they came in" for a crew spotted on a street camera before entering | It says they were identified before they got inside |
 | e2e | Crew map rendered black on first load | Canvas effects now wait until the view exists |
 | e2e | Phone bottom sheet covered the crew action bar | Main area clips; sheet sized to 62 % |
 | e2e | Tapping off the map sent a command the server rejected | Checked on the client with a clear message |
@@ -240,6 +315,11 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 |---|---|---|
 | Typecheck | `npm run typecheck` | clean (strict) |
 | Simulation, AI, replay, tension | `npm test` (`tests/sim.test.ts`) | 32 / 32 pass |
+| Crew AI: styles, feints, split routes, lookout, re-planning, events | `npm test` (`tests/ai.test.ts`) | 35 / 35 pass |
+| Buildings: reachability, doors, cameras, routes, whole nights on each | `npm test` (`tests/maps.test.ts`) | 37 / 37 pass |
+| Pre-shift plan: each deployable, validation, application | `npm test` (`tests/prep.test.ts`) | 16 / 16 pass |
+| Planner screen logic: coverage, placement, auto-plan on every building | `npm test` (`tests/planner.test.ts`) | 23 / 23 pass |
+| Accounts: routes, storage, sessions, limits, CORS, sync and merge | `npm test` (`tests/accounts.test.ts`) | 64 / 64 pass |
 | Commendations, career totals, save migration | `npm test` (`tests/commendations.test.ts`) | 13 / 13 pass |
 | Light field, title screen director | `npm test` (`tests/presentation.test.ts`) | 9 / 9 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
@@ -248,7 +328,7 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 | Browser e2e | `npm run e2e` | 6 / 6 pass, no console errors |
 | Multiplayer under 300 ms RTT | `SIM_LATENCY_MS=150 npm run e2e -- --no-build multiplayer` | pass |
 | Headless players | `npm run mp:bots -- --rooms 3 --drop` | every room plays to a result, dropped players reconnect |
-| Accessibility scan | accesslint (WCAG 2.2 A/AA) on menu, briefing, workstation, lobby, crew screen, results at 1440×900 and 390×844; then the debrief with the replay (desktop and phone), settings, and the phone workstation with an alert showing; then the workstation with Follow running (desktop and phone); then the title screen, the service record (mostly earned on desktop, empty on a phone), the debrief with awards (desktop and phone) and the crew screen (desktop and phone) | 0 violations on all 25 |
+| Accessibility scan | accesslint (WCAG 2.2 A/AA) on menu, briefing, workstation, lobby, crew screen, results at 1440×900 and 390×844; then the debrief with the replay (desktop and phone), settings, and the phone workstation with an alert showing; then the workstation with Follow running (desktop and phone); then the title screen, the service record (mostly earned on desktop, empty on a phone), the debrief with awards (desktop and phone) and the crew screen (desktop and phone); then the new title screen (desktop and phone), Quick Play, the planner (desktop and phone), the campaign chapters, the account screen (desktop and phone), leaderboards, the debrief with notes and a Quick Play workstation | 0 violations on all 36 |
 
 **e2e coverage.** 01 menus, manual, settings persistence, campaign locks, Endless start and
 abandon. 02 a desktop operator night: wall, focus, lockdown, tagging on the feed, police, results,
@@ -260,32 +340,44 @@ sides, rematch.
 fails on any console error and checks the document outline.
 
 **Balance** (`npm run sim:headless -- --all --runs 6`, scripted operator at three skill levels,
-security wins out of 6; re-run after milestones 10 and 12 with identical results):
+security wins out of 6; re-run after milestone 14 with the smarter crews and the smarter
+scripted operator; the milestone 13 numbers for the first eight nights are in brackets):
 
 | Night | Absent (0.0) | Average (0.5) | Strong (0.9) |
 |---|---|---|---|
-| First Night | 0 | 5 | 5 |
-| Blind Spots | 0 | 6 | 6 |
-| Power Failure | 0 | 4 | 4 |
-| Inside Job | 0 | 1 | 2 |
-| Silent Entry | 0 | 2 | 2 |
-| False Signals | 0 | 5 | 5 |
-| The Adaptive Crew | 0 | 5 | 6 |
-| Maximum Security | 0 | 6 | 6 |
+| First Night | 0 | 6 (5) | 6 (5) |
+| Blind Spots | 0 | 6 (6) | 6 (6) |
+| Power Failure | 0 | 4 (4) | 6 (4) |
+| Inside Job | 0 | 5 (1) | 5 (2) |
+| Silent Entry | 0 | 1 (2) | 4 (2) |
+| False Signals | 0 | 3 (5) | 5 (5) |
+| The Adaptive Crew | 0 | 0 (5) | 4 (6) |
+| Maximum Security | 0 | 2 (6) | 5 (6) |
+| Sale Night (Ashcombe) | 0 | 6 | 6 |
+| Paddle Numbers (Ashcombe) | 0 | 2 | 3 |
+| Cold Aisle (Northgate) | 0 | 2 | 6 |
+| Escrow (Northgate) | 0 | 5 | 6 |
+
+The late nights are now much harder for an average desk (The Adaptive Crew, Maximum Security,
+Silent Entry), while a strong desk still wins most nights. A sensible pre-shift plan matters: on
+the seven non-tutorial bank nights at skill 0.5 (12 seeds each), reinforcing the vault door and
+placing two mats raised security's wins from 43 to 57 of 84, almost all of it from the
+reinforcement.
 
 An absent operator always loses, so nothing wins the night for you; the crew reacts to what the
 operator does.
 
 **Performance** (production build, headless Chromium with software rendering, so a real GPU does
 better; with the lighting, 3D models and doors, the score playing and the crew inside; re-run
-after milestone 13):
+after milestone 14):
 
 | Measure | Result |
 |---|---|
-| Workstation, desktop 1600×950, 6 feeds | 59.9 fps, p95 frame 16.7 ms |
-| Same, with the busiest scenes on the main monitor (car park, server room, teller line, main entrance, vault entrance) | 60.3–60.4 fps, p95 16.7 ms (the car park dipped to 51–55 fps in some runs of earlier builds; not in this run) |
-| Workstation, phone 390×844 @3x | 60.1–60.3 fps, p95 frame 16.8 ms, every scene |
-| Crew screen with the new map, desktop | 60.2 fps, p95 16.7 ms |
+| Workstation, desktop 1600×950, 6 feeds | 59.7 fps, p95 frame 16.7 ms |
+| Same, with the busiest scenes on the main monitor (car park, server room, teller line, main entrance, vault entrance) | 59.9–60.4 fps; the car park dipped to 54.8 fps (p95 33 ms) in this run, as it has in some runs of earlier builds |
+| Workstation, phone 390×844 @3x | 60.2–60.4 fps, p95 frame 16.7 ms, every scene |
+| Crew screen, desktop | 60.2 fps, p95 16.7 ms |
+| Simulation step in node, with the smarter crews | median 0.09 ms, p90 0.20 ms (route planning spikes lift the mean to 0.45 ms) |
 | One CCTV render, main monitor 960×540 / thumbnail 240×135 | 1.8–3.9 ms / 1.0–2.6 ms on the development server: the lighting and rounder figures cost roughly 1 ms a render over the previous build (0.8–2.5 / 0.6–1.5 ms) |
 | Simulation step, in the browser | 0.04 ms |
 | JS heap after a forced GC, desktop / phone | 24 MB / 23 MB |
@@ -293,6 +385,11 @@ after milestone 13):
 | Network per player | ≈1 KB/s on the wire (8–14 KB/s JSON before compression) |
 
 ## Not verified
+
+- **Accounts against the live database from this container.** The development container cannot
+  open Postgres connections to the internet, so the Postgres store was tested against a local
+  PostgreSQL 16 and the Neon database was checked over its HTTPS query endpoint; the live server's
+  own connection is checked after deployment (see the commit that deploys it).
 
 - **Real phones and other browsers.** Phone layouts were tested with Chromium's device emulation
   (touch, viewport, pixel ratio), not on physical iOS or Android devices, and only Chromium was
