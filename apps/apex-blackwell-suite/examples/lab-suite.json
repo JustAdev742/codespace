@@ -16,6 +16,36 @@
       "buffer_mib": 1024
     },
     {
+      "type": "cpu",
+      "kernel": "zlib",
+      "threads": 1,
+      "seconds": 10
+    },
+    {
+      "type": "cpu",
+      "kernel": "zlib",
+      "threads": 0,
+      "seconds": 10
+    },
+    {
+      "type": "cpu",
+      "kernel": "lzma",
+      "threads": 0,
+      "seconds": 10
+    },
+    {
+      "type": "cpu",
+      "kernel": "blake2",
+      "threads": 1,
+      "seconds": 10
+    },
+    {
+      "type": "cpu",
+      "kernel": "zlib",
+      "sustain_s": 180,
+      "window_s": 5
+    },
+    {
       "type": "sevenzip",
       "exe": "C:\\Program Files\\7-Zip\\7z.exe"
     },

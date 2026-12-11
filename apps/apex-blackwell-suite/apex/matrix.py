@@ -51,7 +51,7 @@ AREAS = [
     ("video_decode", "Video decoding", r"^video_decode"),
     ("shaders", "Shader compilation", r"_ddc_fill|shader"),
     ("assets", "Asset processing", r"_cook$|^asset_|^texture_"),
-    ("compression", "File compression", r"^sevenzip|compress"),
+    ("compression", "File compression", r"^sevenzip|compress|^cpu_(zlib|lzma)_"),
     ("storage", "Storage", r"^storage_"),
     ("multitask", "Multitasking", r"^multitask"),
     ("memory", "Memory bandwidth", r"^ram_bandwidth$|^bandwidth$|^opencl_bandwidth$|^membench"),
@@ -198,6 +198,7 @@ def telemetry(w: dict) -> dict:
     out["backend_used"] = d.get("device") or d.get("encoder") or d.get("hwaccel") or \
         (w.get("spec") or {}).get("device_type") or (w.get("spec") or {}).get("backend")
     out["hardware_path"] = d.get("hardware")
+    out["impl"] = d.get("impl")                       # software that did the work (cpubench: CPython + zlib)
     return out
 
 
@@ -227,13 +228,16 @@ def versus(a: dict | None, b: dict | None, hib: bool) -> dict | None:
     """How ``b`` does against ``a``: ratio > 1 means b is better whatever the metric's direction."""
     if not a or not b or not a["mean"] or not b["mean"]:
         return None
+    ia, ib = a["telemetry"].get("impl"), b["telemetry"].get("impl")
+    if ia and ib and ia != ib:
+        return {"kind": "settings differ", "ratio": None, "why": f"different software ({ia} / {ib})"}
     ua, ub = a["telemetry"].get("backend_used"), b["telemetry"].get("backend_used")
     if a["spec_hash"] == b["spec_hash"] and not (ua and ub and ua != ub):
         kind = "like for like"
     elif a["platform_hash"] == b["platform_hash"]:
         kind = "best backend each"          # same settings, each machine on its own backend ("auto" included)
     else:
-        return {"kind": "settings differ", "ratio": None}
+        return {"kind": "settings differ", "ratio": None, "why": "settings differ"}
     ratio = b["mean"] / a["mean"] if hib else a["mean"] / b["mean"]
     if a["n"] >= 2 and b["n"] >= 2:
         sig = abs(b["mean"] - a["mean"]) > 2 * math.hypot(a["sd"], b["sd"]) and abs(ratio - 1) >= MIN_EFFECT
@@ -361,7 +365,7 @@ def build(desktop: dict | None, stock: dict | None, optimised: list[dict] | None
             v = versus(s, o, hib) if s else None
             if s and (v is None or v["kind"] == "settings differ"):
                 excluded.append({"workload": name, "between": f"{s['label']} / {o['label']}",
-                                 "why": "settings differ" if v else "no valid result"})
+                                 "why": v.get("why", "settings differ") if v else "no valid result"})
                 continue
             if o["mean"] and (best is None or (o["mean"] > best["mean"]) == hib):
                 best, best_v, best_b = o, v, b
@@ -373,7 +377,8 @@ def build(desktop: dict | None, stock: dict | None, optimised: list[dict] | None
         for key, a, b in (("stock_vs_desktop", d, s), ("optimised_vs_desktop", d, best)):
             v = row[key]
             if v and v["kind"] == "settings differ":
-                excluded.append({"workload": name, "between": f"{a['label']} / {b['label']}", "why": "settings differ"})
+                excluded.append({"workload": name, "between": f"{a['label']} / {b['label']}",
+                                 "why": v.get("why", "settings differ")})
                 row[key] = None
         final = row["optimised_vs_desktop"] or row["stock_vs_desktop"]
         row["gap_pct"] = round((1 / final["ratio"] - 1) * 100, 1) if final and final["ratio"] and \

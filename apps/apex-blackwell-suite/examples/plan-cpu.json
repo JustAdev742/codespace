@@ -1,0 +1,38 @@
+{
+  "_comment": "CPU power-policy comparison for 'apex profile compare'. Run: python -m apex profile compare stock cpu_max ue5_dev everyday efficiency --plan examples/plan-cpu.json (or --goal max_cpu). Every kernel checks its own results, so an unstable configuration fails instead of scoring. The 180 s sustained run is what shows the laptop's real all-core speed once the short boost window and STAPM have settled; run with HWiNFO open to get package power and Tctl in the report. Results feed the evidence engine, so 'max_cpu' and 'max_efficiency' resolve to what measured best.",
+  "repeats": 3,
+  "warmup_s": 5,
+  "cooldown_s": 60,
+  "workloads": [
+    {
+      "type": "cpu",
+      "kernel": "zlib",
+      "threads": 1,
+      "seconds": 10
+    },
+    {
+      "type": "cpu",
+      "kernel": "zlib",
+      "threads": 0,
+      "seconds": 10
+    },
+    {
+      "type": "cpu",
+      "kernel": "lzma",
+      "threads": 0,
+      "seconds": 10
+    },
+    {
+      "type": "cpu",
+      "kernel": "blake2",
+      "threads": 1,
+      "seconds": 10
+    },
+    {
+      "type": "cpu",
+      "kernel": "zlib",
+      "sustain_s": 180,
+      "window_s": 5
+    }
+  ]
+}

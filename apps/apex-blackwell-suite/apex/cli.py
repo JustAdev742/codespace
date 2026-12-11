@@ -434,7 +434,52 @@ def cmd_recovery(args) -> int:
     return 0 if code == 0 else 1
 
 
+def _cpu_bench(args) -> int:
+    from . import cpubench, evidence
+    out = results_dir(args, "cpu-" + args.action)
+    out.mkdir(parents=True, exist_ok=True)
+    if args.action == "bench":
+        res = cpubench.bench(args.seconds or 5.0)
+        sus, data = None, {"results": [r.as_dict() for r in res]}
+    else:
+        probes = []
+        if winsys.IS_WINDOWS and not args.no_hwinfo:
+            from . import hwinfo
+            src, why = hwinfo.try_source()
+            print(f"[hwinfo] {why}")
+            if src:
+                probes.append(src)
+        from . import winperf
+        sys_src, _ = winperf.try_source()
+        if sys_src:
+            probes.append(sys_src.flat)
+
+        def probe():
+            d = {}
+            for p in probes:
+                d.update(p())
+            return d
+        secs = args.seconds or 180.0
+        print(f"All {args.threads or os.cpu_count()} threads on {args.kernel} for {secs:.0f} s, reported every "
+              f"{args.window:.0f} s. Every result is checked; a wrong one stops the run.")
+        sus = cpubench.sustain(secs, args.window, args.threads, args.kernel, probe=probe)
+        res, data = [], {"sustain": sus.as_dict()}
+    md = cpubench.bench_markdown(res, sus) if res or sus else ""
+    (out / "cpu.json").write_text(json.dumps(data, indent=2))
+    (out / "cpu.md").write_text(md, encoding="utf-8")
+    sd = Path(args.state_dir) if args.state_dir else default_state_dir(args.simulate)
+    sd.mkdir(parents=True, exist_ok=True)
+    evidence.ledger_append(sd, "cpu-" + args.action, out / "cpu.json",
+                           {f"{r.kernel}_x{r.threads}": r.mb_s for r in res} if res else
+                           {"burst": sus.burst_mb_s, "sustained": sus.sustained_mb_s, "limiter": sus.limiter})
+    print("\n" + md + f"\nWritten: {out}")
+    failed = [r for r in res if not r.ok] or ([sus] if sus and not sus.ok else [])
+    return 3 if failed else 0
+
+
 def cmd_cpu(args) -> int:
+    if args.action in ("bench", "sustain"):
+        return _cpu_bench(args)
     env = Env(args)
     if env.cpu is None:
         print(env.cpu_why)
@@ -1048,8 +1093,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--release-file", required=True)
     s.set_defaults(fn=cmd_watchdog)
 
-    s = sub.add_parser("cpu", help="CPU power policy status (Windows power scheme)")
-    s.add_argument("action", choices=["status"], nargs="?", default="status")
+    s = sub.add_parser("cpu", help="CPU: power policy status, verified benchmark, burst-vs-sustained test")
+    s.add_argument("action", choices=["status", "bench", "sustain"], nargs="?", default="status")
+    s.add_argument("--seconds", type=float, help="bench: seconds per test (5); sustain: total seconds (180)")
+    s.add_argument("--window", type=float, default=5.0, help="sustain: window length in seconds")
+    s.add_argument("--threads", type=int, help="sustain: threads (default: all)")
+    s.add_argument("--kernel", choices=["zlib", "lzma", "blake2"], default="zlib", help="sustain: kernel")
+    s.add_argument("--out")
+    s.add_argument("--no-hwinfo", action="store_true")
     s.set_defaults(fn=cmd_cpu)
 
     s = sub.add_parser("profile", help="CPU/GPU workload profiles: list, show, apply, restore, compare")

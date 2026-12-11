@@ -63,6 +63,8 @@ GOALS: dict[str, Goal] = {g.name: g for g in [
 
 def classify(workload: str, metric: str = "") -> str:
     n = f"{workload} {metric}".lower()
+    if n.startswith(("video_encode", "video_decode", "storage_")):
+        return "other"                    # fps here is encoder speed, not frame rate; no goal uses these
     if "llama" in n or "ollama" in n or "tokens" in n:
         return "ai"
     if "blender" in n or "render" in n or "samples_per_minute" in n:
