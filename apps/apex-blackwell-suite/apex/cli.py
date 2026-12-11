@@ -918,8 +918,14 @@ def cmd_dashboard(args) -> int:
                 scheme = schemes.get(env.cpu.active())
             except OSError:
                 pass
+        from .director import read_state
+        auto = read_state(env.state_dir)
         if kept:
             profile = {"name": kept["profile"]["name"], "detail": "kept: " + Profile.from_dict(kept["profile"]).label()}
+        elif auto and auto.get("running"):
+            profile = {"name": auto["profile"] if auto["profile"] != "stock" else "Stock (auto)",
+                       "detail": f"workload optimiser: {auto['goal'] or 'no app matched'}"
+                                 + (f" for {auto['app']}" if auto.get("app") else "")}
         elif scheme and scheme.startswith("APEX "):
             profile = {"name": scheme[5:], "detail": "held by a running APEX command"}
         elif env.ctl.marker_path.exists():
