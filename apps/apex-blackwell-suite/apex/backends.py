@@ -37,6 +37,10 @@ VENDOR = {"nvenc": "NVIDIA NVENC", "amf": "AMD AMF (VCN)", "qsv": "Intel Quick S
 PRESETS = {"nvenc": ["-preset", "p5", "-tune", "hq"], "amf": ["-quality", "balanced"], "qsv": ["-preset", "medium"],
            "libx264": ["-preset", "medium"], "libx265": ["-preset", "medium"], "libsvtav1": ["-preset", "8"]}
 HWACCEL_OUT = {"cuda": "cuda", "d3d11va": "d3d11", "qsv": "qsv", "vulkan": "vulkan"}
+HW_FALLBACK = re.compile(r"Failed setup for format|hwaccel initiali[sz]ation returned error|"
+                         r"Could not create hwaccel|Device creation failed", re.I)
+DECODE_ORDER = ["cuda", "d3d11va", "vulkan", "qsv"]           # "auto": first that really decodes
+SOFTWARE_ENCODER = {"h264": "libx264", "hevc": "libx265", "av1": "libsvtav1"}
 
 
 def _cmd(exe) -> list[str]:
@@ -179,6 +183,10 @@ def decode(ffmpeg, clip: Path, codec: str, hwaccel: str | None, timeout: float =
     name = hwaccel or "software"
     if code != 0:
         return VideoResult("decode", codec, name, False, seconds=round(wall, 2), error=ffmpeg_error(log, code))
+    if hwaccel and HW_FALLBACK.search(log):
+        # FFmpeg prints this and carries on in software: the number would be the CPU's, not the GPU's.
+        return VideoResult("decode", codec, name, False, seconds=round(wall, 2),
+                           error="hardware decoder did not start; FFmpeg fell back to software decoding")
     p = parse_ffmpeg(log)
     t = p["rtime"] or wall
     return VideoResult("decode", codec, name, True, fps=round(p["frames"] / t, 1) if p["frames"] else None,
@@ -423,7 +431,9 @@ class VideoEncodeWorkload(Workload):
     def __init__(self, ffmpeg, codec="h264", encoder="auto", mbps=8.0, frames=300, source=None, quality=True):
         self.ffmpeg, self.codec, self.encoder, self.mbps = ffmpeg, codec, encoder, mbps
         self.frames, self.source, self.quality = frames, source, quality
-        self.name, self.metric = f"video_encode_{codec}", "fps"
+        # "auto" keeps the plain name so each machine's best encoder lines up; a fixed encoder is its own test.
+        self.name = f"video_encode_{codec}" + ("" if encoder == "auto" else f"_{encoder}")
+        self.metric = "fps"
 
     def run(self, ctx):
         wd = Path(ctx.workdir) / "video"
@@ -456,7 +466,7 @@ class BlenderRenderWorkload(Workload):
 
     def __init__(self, blender, scene, device="auto", frame=1, samples=None, name=None):
         self.blender, self.scene, self.device, self.frame, self.samples = blender, scene, device, frame, samples
-        self.name = name or f"blender_render_{Path(scene).stem}"
+        self.name = name or f"blender_render_{Path(scene).stem}" + ("" if device == "auto" else f"_{device.lower()}")
         self.metric = "render_seconds"
 
     def run(self, ctx):
@@ -471,3 +481,48 @@ class BlenderRenderWorkload(Workload):
                 return self._result(r.render_seconds, details={"device": dev, "seen": r.seen,
                                                                "wall_seconds": r.wall_seconds, "tried": tried})
         return self._result(None, valid=False, error="no requested device rendered", details={"tried": tried})
+
+
+class VideoDecodeWorkload(Workload):
+    """``{"type": "video_decode", "ffmpeg": ..., "codec": "hevc", "hwaccel": "auto"}`` - decoded fps (higher is
+    better). Decodes ``clip`` or, without one, a clip of that codec made once from the synthetic source with
+    the CPU encoder (so both machines decode the same bitstream). ``hwaccel: "auto"`` = the first hardware
+    decoder that really decodes (CUDA/NVDEC, D3D11VA, Vulkan, QSV), else software; a hardware decoder that
+    silently falls back to the CPU counts as failed."""
+    unit, higher_is_better = "fps", True
+
+    def __init__(self, ffmpeg, codec="h264", hwaccel="auto", clip=None, frames=600, mbps=20.0):
+        self.ffmpeg, self.codec, self.hwaccel, self.clip, self.frames, self.mbps = ffmpeg, codec, hwaccel, clip, \
+            frames, mbps
+        self.name = f"video_decode_{codec}" + ("" if hwaccel == "auto" else f"_{hwaccel or 'software'}")
+        self.metric = "fps"
+
+    def _clip(self, wd: Path) -> Path:
+        if self.clip:
+            return Path(self.clip)
+        out = wd / f"decode-{self.codec}-{self.frames}.mkv"
+        if out.exists() and out.stat().st_size:
+            return out
+        src = make_source(self.ffmpeg, wd / f"source-{self.frames}.nut", self.frames)
+        r, made = encode(self.ffmpeg, src, SOFTWARE_ENCODER[self.codec], wd, self.mbps, measure_quality=False)
+        if not made:
+            raise RuntimeError(f"could not make the {self.codec} test clip: {r.error}")
+        made.replace(out)
+        return out
+
+    def run(self, ctx):
+        wd = Path(ctx.workdir) / "video"
+        try:
+            clip = self._clip(wd)
+        except RuntimeError as e:
+            return self._result(None, valid=False, error=str(e))
+        order = (DECODE_ORDER + [None]) if self.hwaccel == "auto" else \
+            [None if self.hwaccel in (None, "", "software") else self.hwaccel]
+        tried = []
+        for hw in order:
+            r = decode(self.ffmpeg, clip, self.codec, hw)
+            tried.append({"hwaccel": r.backend, "ok": r.ok, "error": r.error})
+            if r.ok and r.fps:
+                return self._result(r.fps, details={"hwaccel": r.backend, "hardware": hw is not None,
+                                                    "cpu_s": r.cpu_s, "tried": tried})
+        return self._result(None, valid=False, error=f"no {self.codec} decoder worked", details={"tried": tried})

@@ -40,7 +40,9 @@ if "-c:v" in a:
     sys.exit(0)
 if "null" in a:
     hw = a[a.index("-hwaccel") + 1] if "-hwaccel" in a else None
-    rtime = {"cuda": 0.4, "d3d11va": 0.6, None: 1.5}[hw]
+    if hw == "vulkan":                  # what FFmpeg does when a hwaccel cannot start: warn, decode on the CPU
+        print("[h264 @ 0x1] Failed setup for format vulkan: hwaccel initialisation returned error.", file=sys.stderr)
+    rtime = {"cuda": 0.4, "d3d11va": 0.6, "vulkan": 1.5, None: 1.5}[hw]
     print("frame=  300 fps=0\nbench: utime=%.3fs stime=0.010s rtime=%.3fs" % (0.1 if hw else 6, rtime), file=sys.stderr)
     sys.exit(0)
 sys.exit(2)
@@ -142,6 +144,23 @@ def test_lab_workloads(ffmpeg, blender, tmp_path):
     assert r.valid and r.details["device"] == "OPTIX" and r.value == 10.5 and not r.higher_is_better
     from apex.evidence import classify
     assert classify(w.name, w.metric) == "render"
+
+
+def test_decode_workload_and_software_fallback(ffmpeg, tmp_path):
+    from apex.workloads import RunContext, from_spec
+    w = from_spec({"type": "video_decode", "ffmpeg": ffmpeg, "codec": "h264"})
+    r = w.run(RunContext(None, tmp_path))
+    assert r.valid and r.value == 750.0 and r.details["hwaccel"] == "cuda" and r.details["hardware"]
+    assert w.name == "video_decode_h264" and (tmp_path / "video" / "decode-h264-600.mkv").exists()
+    w = from_spec({"type": "video_decode", "ffmpeg": ffmpeg, "codec": "h264", "hwaccel": "vulkan"})
+    r = w.run(RunContext(None, tmp_path))
+    assert not r.valid and "fell back to software" in r.details["tried"][0]["error"]
+    assert w.name == "video_decode_h264_vulkan"
+    w = from_spec({"type": "video_decode", "ffmpeg": ffmpeg, "codec": "h264", "hwaccel": "software"})
+    r = w.run(RunContext(None, tmp_path))
+    assert r.valid and r.value == 200.0 and not r.details["hardware"]
+    w = from_spec({"type": "video_encode", "ffmpeg": ffmpeg, "codec": "h264", "encoder": "libx264"})
+    assert w.name == "video_encode_h264_libx264"
 
 
 def test_cli_backend_and_profiles(ffmpeg, blender, tmp_path, capsys):

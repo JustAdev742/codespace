@@ -123,8 +123,8 @@ def _strip_dir(v):
 
 def spec_hash(spec: dict) -> str:
     """Hash of the settings that make two runs comparable. Tool locations (exe, cli,
-    cwd) and folders are left out; labels and reference keys too."""
-    keep = {k: _strip_dir(v) for k, v in spec.items() if k not in ("reference", "label", "exe", "cli", "cwd")}
+    cwd) and folders are left out; labels, report areas and reference keys too."""
+    keep = {k: _strip_dir(v) for k, v in spec.items() if k not in ("reference", "label", "area", "exe", "cli", "cwd")}
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:12]
 
 

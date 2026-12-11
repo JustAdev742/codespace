@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from importlib import import_module
 
-MODULES = ("ai", "evidence", "ue5", "backend", "auto")
+MODULES = ("ai", "evidence", "ue5", "backend", "auto", "report")
 
 
 def register_all(sub) -> None:

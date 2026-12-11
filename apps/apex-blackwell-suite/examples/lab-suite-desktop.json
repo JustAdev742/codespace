@@ -116,6 +116,36 @@
         "-nop4"
       ],
       "timeout": 14400
+    },
+    {
+      "type": "video_encode",
+      "ffmpeg": "C:\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+      "codec": "h264",
+      "encoder": "auto"
+    },
+    {
+      "type": "video_encode",
+      "ffmpeg": "C:\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+      "codec": "hevc",
+      "encoder": "auto"
+    },
+    {
+      "type": "video_encode",
+      "ffmpeg": "C:\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+      "codec": "av1",
+      "encoder": "auto"
+    },
+    {
+      "type": "video_decode",
+      "ffmpeg": "C:\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+      "codec": "hevc",
+      "hwaccel": "auto"
+    },
+    {
+      "type": "video_decode",
+      "ffmpeg": "C:\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+      "codec": "av1",
+      "hwaccel": "auto"
     }
   ]
 }
