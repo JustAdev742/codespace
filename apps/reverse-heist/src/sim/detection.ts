@@ -61,6 +61,8 @@ export function quality(sim: Sim, a: Actor, mode: CameraMode, d: number, range: 
   q *= 1 - 0.5 * Math.min(1, d / range);
   if (a.move === "sneak" && mode !== "thermal") q *= 0.75;
   if (a.speed < 0.1) q *= 0.8;
+  // someone holding still behind cover is far harder to read (thermal sees through it)
+  if (a.action?.type === "hide" && mode !== "thermal") q *= 0.5;
   const cam = sim.map.cameraById.get(feedId);
   if (cam && sim.cams[cam.index].status === "interference") q *= 0.5;
   if (sim.bandwidthUse > sim.res.bandwidth) q *= 0.6;

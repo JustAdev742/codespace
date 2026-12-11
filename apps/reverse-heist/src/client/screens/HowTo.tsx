@@ -1,4 +1,6 @@
 import { ROLE_INFO } from "../../sim/missions";
+import { MAP_LIST } from "../../sim/maps";
+import { DEPLOY_CATALOG } from "../../sim/prep";
 import { CREW_ROLES } from "../../sim/types";
 import { Key } from "../ui/common";
 
@@ -37,6 +39,14 @@ const SECTIONS: { title: string; body: string[] }[] = [
     ],
   },
   {
+    title: "Planning the shift",
+    body: [
+      "Before a night you can open the planner: the building's floor plan with four steps. Cameras: choose the 4, 6 or 9 feeds on your wall when the shift starts, and see how much of the building they cover and whether the likely ways in are watched. Doors: set how each door starts, open, badge or lockdown. Equipment: spend your prep points. Intel: the briefing's intelligence, the crew you expect and the ways in they may use.",
+      "Auto-plan builds a sensible plan for the night and Reset returns to the usual desk. Everything can be undone. The planner remembers your last plan for each night. It is optional: Start shift on the briefing goes straight in, and every setting can be changed once the shift is running.",
+      "More prep points on easier difficulties, fewer on harder ones, none on the training night. A lockdown at the start counts against the same mag-lock capacity as one during the shift, and staff you lock in count against you.",
+    ],
+  },
+  {
     title: "Crews remember",
     body: [
       "Crews keep notes between shifts: which cameras you watch, how quickly you react, which tricks you rely on and whether your alarms are bluffs. Later crews plan around those notes. Change your habits.",
@@ -52,7 +62,7 @@ export function HowTo({ onBack }: { onBack: () => void }) {
           ← Menu
         </Key>
         <h1 className="title">Operator manual</h1>
-        <p className="lede">Exchange Street branch, night security. Read once; the building will teach you the rest.</p>
+        <p className="lede">Night security. Read once; the building will teach you the rest.</p>
         {SECTIONS.map((s) => (
           <section key={s.title} style={{ marginBottom: 22 }}>
             <h2 className="label" style={{ fontSize: 15, color: "var(--amber)" }}>
@@ -65,6 +75,44 @@ export function HowTo({ onBack }: { onBack: () => void }) {
             ))}
           </section>
         ))}
+        <section style={{ marginBottom: 22 }}>
+          <h2 className="label" style={{ fontSize: 15, color: "var(--amber)" }}>
+            Equipment you can install
+          </h2>
+          <p style={{ maxWidth: "68ch", color: "var(--text-2)" }}>
+            Each piece costs prep points. Sensors and mats raise motion in the room they watch and die with their power zone. Crews that find a decoy plan around it.
+          </p>
+          <div className="stat-grid">
+            {DEPLOY_CATALOG.map((d) => (
+              <div key={d.kind} className="stat">
+                <strong style={{ fontFamily: "var(--font-label)", fontSize: 17 }}>{d.name}</strong>
+                <span className="dim" style={{ fontSize: 12, marginLeft: 8 }}>
+                  {d.cost} {d.cost === 1 ? "point" : "points"}, up to {d.max}
+                </span>
+                <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-2)" }}>{d.text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section style={{ marginBottom: 22 }}>
+          <h2 className="label" style={{ fontSize: 15, color: "var(--amber)" }}>
+            The buildings
+          </h2>
+          <p style={{ maxWidth: "68ch", color: "var(--text-2)" }}>
+            The campaign visits each building in turn. Quick Play lets you pick any of them. Every building has its own ways in, its own blind spots and its own target, so a wall that works in one will not work in the next.
+          </p>
+          <div className="stat-grid">
+            {MAP_LIST.map((m) => (
+              <div key={m.id} className="stat">
+                <strong style={{ fontFamily: "var(--font-label)", fontSize: 17 }}>{m.name}</strong>
+                <span className="dim" style={{ display: "block", fontSize: 12 }}>
+                  {m.place} · target: {m.target}
+                </span>
+                <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-2)" }}>{m.blurb}</p>
+              </div>
+            ))}
+          </div>
+        </section>
         <section>
           <h2 className="label" style={{ fontSize: 15, color: "var(--amber)" }}>
             Who you are up against

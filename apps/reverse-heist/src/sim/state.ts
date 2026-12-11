@@ -317,6 +317,19 @@ export interface MatchStats {
   robotsDisabled: number;
   recorderDownSeconds: number;
   peakBandwidth: number;
+  /** the crew's brains, for scoring, the debrief and the tests */
+  caughtWithLoot: number;
+  lootDropped: number;
+  decoysWasted: number;
+  matHits: number;
+  sensorHits: number;
+  reinforceHeld: number;
+  feints: number;
+  warnings: number;
+  hides: number;
+  loudSeconds: number;
+  vaultOpenedAt: number | null;
+  eventsRun: number;
 }
 
 export function newStats(): MatchStats {
@@ -352,6 +365,18 @@ export function newStats(): MatchStats {
     robotsDisabled: 0,
     recorderDownSeconds: 0,
     peakBandwidth: 0,
+    caughtWithLoot: 0,
+    lootDropped: 0,
+    decoysWasted: 0,
+    matHits: 0,
+    sensorHits: 0,
+    reinforceHeld: 0,
+    feints: 0,
+    warnings: 0,
+    hides: 0,
+    loudSeconds: 0,
+    vaultOpenedAt: null,
+    eventsRun: 0,
   };
 }
 

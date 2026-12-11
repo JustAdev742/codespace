@@ -23,6 +23,7 @@ import { Inspector } from "./Inspector";
 import { LogPanel, ObjectivesPanel } from "./LogPanel";
 import { MapPanel } from "./MapPanel";
 import { pickFloor } from "./names";
+import { defaultFeeds } from "../screens/prepLogic";
 import type { OpSource } from "./source";
 import { useView } from "./useView";
 
@@ -72,12 +73,21 @@ export function Workstation(p: WorkstationProps) {
   useEffect(() => () => loop.stop(), [loop]);
 
   const [slots, setSlots] = useState<(string | null)[]>(() => {
-    const s: (string | null)[] = [...(p.initialFeeds ?? DEFAULT_FEEDS)].slice(0, 9);
+    // the wall the operator planned, or the usual cameras for this building
+    const map = getMap();
+    const feeds = p.initialFeeds?.filter((id) => map.cameraById.has(id)) ?? defaultFeeds(map);
+    const s: (string | null)[] = [...(feeds.length ? feeds : DEFAULT_FEEDS)].slice(0, 9);
     while (s.length < 9) s.push(null);
     return s;
   });
   const [active, setActive] = useState(0);
   const grid = settings.grid;
+  // a planned wall of 4, 6 or 9 cameras sets the wall layout it was planned for
+  useEffect(() => {
+    const n = p.initialFeeds?.length;
+    if ((n === 4 || n === 6 || n === 9) && n !== settings.grid) p.onSettings({ grid: n });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [floor, setFloor] = useState<FloorId>(0);
   const [selected, setSelected] = useState<Pick | null>(null);
   const [targeting, setTargeting] = useState<{ robot: string; order: "goto" | "block" } | null>(null);
@@ -561,6 +571,18 @@ export function Workstation(p: WorkstationProps) {
             <span className="label t-red">{v.nvr.up ? `UPS ${Math.ceil(v.nvr.upsLeft ?? 0)}s` : "Recorder down"}</span>
           </div>
         )}
+        {/* what is different about tonight right now: a storm, a dead phone line */}
+        {(v.conditions ?? []).map((c) => {
+          const left = c.until ? Math.max(0, c.until - v.t) : null;
+          return (
+            <div className="tb-group tb-cond" key={c.id} title={`${c.label}${left !== null ? ` (about ${fmtTime(left)} left)` : ""}`}>
+              <Led color="amber" />
+              {/* the words before the colon are the name; the rest is on hover */}
+              <span className="cond-text">{c.label.split(":")[0]}</span>
+              {left !== null && <span className="readout cond-time">{fmtTime(left)}</span>}
+            </div>
+          );
+        })}
         {/* the latest alert lives in the top bar on desktop, clear of the monitors */}
         <div className="tb-alerts" aria-live="polite">
           {!mobile && latestToast && (

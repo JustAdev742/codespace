@@ -125,6 +125,20 @@ export interface CrewReport {
   controller: "ai" | "human";
 }
 
+/** Points the night earned on top of the objectives, each with the reason in plain words. */
+export interface Bonus {
+  id: string;
+  text: string;
+  points: number;
+}
+
+/** One line of the night's story for the debrief: what happened, when, and whether it went your way. */
+export interface Moment {
+  t: number;
+  text: string;
+  tone: "good" | "bad" | "note";
+}
+
 export interface MatchResult {
   outcome: Outcome;
   won: boolean;
@@ -175,6 +189,16 @@ export interface MatchResult {
   topFeeds: { id: string; seconds: number }[];
   /** the whole night, for the debrief's replay */
   replay?: Replay;
+  /** extra points the night earned (catching someone with the take, a verified call, saving the night late, the pre-shift plan paying off) */
+  bonuses?: Bonus[];
+  /** the night as a short list of turning points, oldest first */
+  moments?: Moment[];
+  /** what to try next time, drawn from how this night actually went */
+  lessons?: string[];
+  /** how the crew worked tonight */
+  crewStyle?: { id: string; label: string; blurb: string };
+  /** random events that came up during the night */
+  nightEvents?: { t: number; text: string }[];
 }
 
 function systemLabel(key: string, sim: Sim): string {
@@ -212,6 +236,8 @@ export function computeResult(sim: Sim): MatchResult {
   score -= Math.min(10, s.lootTaken * 2);
   score -= Math.min(8, s.falseIds * 4);
   score -= Math.min(8, s.staffTrappedSeconds / 8);
+  const bonuses = earnedBonuses(sim, won);
+  score += Math.min(12, bonuses.reduce((sum, b) => sum + b.points, 0));
   if (!won) score = Math.min(score, 45);
   score = Math.max(0, Math.min(100, Math.round(score)));
   const rating: Rating = score >= 90 ? "S" : score >= 75 ? "A" : score >= 60 ? "B" : score >= 40 ? "C" : "D";
@@ -219,6 +245,7 @@ export function computeResult(sim: Sim): MatchResult {
   let xp = objectives.filter((o) => o.state === "done").reduce((sum, o) => sum + o.xp, 0);
   xp += s.apprehended * 40;
   xp += won ? 0 : 60; // a lost night still teaches something
+  xp += bonuses.reduce((sum, b) => sum + b.points, 0) * 3;
   xp = Math.round(xp * DIFFICULTY_TABLE[sim.cfg.difficulty].xp);
 
   const mem = sim.memory;
@@ -292,5 +319,88 @@ export function computeResult(sim: Sim): MatchResult {
     timeline,
     replay: sim.replay.build(sim),
     topFeeds,
+    bonuses,
+    moments: nightMoments(sim, won),
+    lessons: lessonsFor(sim, won),
+    crewStyle: { id: sim.crew.style.id, label: sim.crew.style.label, blurb: sim.crew.style.blurb },
+    nightEvents: sim.nightEvents ? sim.nightEvents.log.map((l) => ({ t: Math.round(l.t), text: l.text })) : [],
   };
+}
+
+/**
+ * Reasons to score a night higher than its objectives say. None of them can be earned by luck alone, and
+ * together they are capped, so a good night stays good and a bad one cannot be rescued by trinkets.
+ */
+export function earnedBonuses(sim: Sim, won: boolean): Bonus[] {
+  const s = sim.stats;
+  const out: Bonus[] = [];
+  if (s.caughtWithLoot > 0) out.push({ id: "caughtWithTake", text: `Caught ${s.caughtWithLoot === 1 ? "an intruder" : `${s.caughtWithLoot} intruders`} with the take in hand`, points: Math.min(6, 3 * s.caughtWithLoot) });
+  if (won && s.policeVerified) out.push({ id: "verifiedCall", text: "Called the police on a verified tag, so they came sooner", points: 3 });
+  if (won && (sim.crew.vaultOpenedAt !== null || s.lootTaken > 0) && s.lootExtracted < sim.cfg.objective.lootTarget)
+    out.push({ id: "savedLate", text: sim.crew.vaultOpenedAt !== null ? "Kept the crew in the building after the vault was open" : "Got the bags back before they reached the street", points: 5 });
+  if (won && s.decoysWasted > 0) out.push({ id: "decoyWorked", text: `A decoy camera cost the crew ${s.decoysWasted === 1 ? "kit and time" : `kit and time ${s.decoysWasted} times`}`, points: Math.min(4, 2 * s.decoysWasted) });
+  if (won && s.matHits > 0) out.push({ id: "matCaught", text: "A pressure mat pinpointed someone before the cameras did", points: 2 });
+  if (won && s.reinforceHeld > 0) out.push({ id: "plateHeld", text: "A reinforced door slowed the crew", points: 2 });
+  if (won && s.eventsRun >= 2) out.push({ id: "weathered", text: `Held the building through ${s.eventsRun} night events`, points: 2 });
+  return out;
+}
+
+function nightMoments(sim: Sim, won: boolean): Moment[] {
+  const s = sim.stats;
+  const m: Moment[] = [];
+  const add = (t: number | null, text: string, tone: Moment["tone"]) => {
+    if (t !== null && isFinite(t)) m.push({ t: Math.round(t), text, tone });
+  };
+  const entry = firstEntry(sim);
+  add(entry, "The first intruder came in", "note");
+  add(s.firstExposureAt, "The first intruder walked into a camera's view", "note");
+  if (s.firstDetectionAt !== null) {
+    const after = entry !== null ? Math.max(0, Math.round(s.firstDetectionAt - entry)) : null;
+    add(s.firstDetectionAt, `Identified on camera${after !== null ? `, ${after} s after they came in` : ""}`, after !== null && after <= 45 ? "good" : "note");
+  }
+  if (s.policeCalledAt !== null) add(s.policeCalledAt, s.policeVerified ? "Police called on a verified tag" : "Police called without a tag, so a slower response", s.policeVerified ? "good" : "bad");
+  for (const l of sim.nightEvents?.log ?? []) add(l.t, l.text, "note");
+  const crew = sim.crew;
+  for (const line of crew.log) {
+    const at = /^(\d\d):(\d\d):(\d\d) (.*)$/.exec(line);
+    if (!at) continue;
+    const t = (Number(at[1]) * 3600 + Number(at[2]) * 60 + Number(at[3])) - (2 * 3600 + 17 * 60);
+    const text = at[4];
+    if (text.startsWith("feint landed")) add(t, "A diversion on the far side drew your eyes while the crew moved through the watched stretch", "bad");
+    else if (text.includes("lying low")) add(t, "The crew saw you reacting and went to ground", "note");
+    else if (text.includes("dropped the take")) add(t, "A crew member dropped the bags to get away from the police", "good");
+    else if (text.includes("turned out to be a decoy")) add(t, "The crew found out a camera was a decoy, after spending time on it", "good");
+    else if (text.startsWith("no time for")) add(t, "The crew dropped preparation to beat the police clock", "note");
+  }
+  add(crew.vaultOpenedAt, "The vault door opened", "bad");
+  if (s.lootExtracted > 0) add(sim.endedAt ?? sim.t, `${s.lootExtracted} bag${s.lootExtracted === 1 ? "" : "s"} got out`, "bad");
+  if (s.apprehended > 0) add(sim.endedAt ?? sim.t, `${s.apprehended} intruder${s.apprehended === 1 ? "" : "s"} detained${s.caughtWithLoot ? `, ${s.caughtWithLoot} with the take` : ""}`, "good");
+  add(sim.endedAt ?? sim.t, won ? "You held the building" : "The crew got away with the take", won ? "good" : "bad");
+  return m.sort((a, b) => a.t - b.t).slice(0, 14);
+}
+
+function lessonsFor(sim: Sim, won: boolean): string[] {
+  const s = sim.stats;
+  const out: string[] = [];
+  const entry = firstEntry(sim);
+  const style = sim.crew.style;
+  if (entry !== null && s.firstDetectionAt === null) out.push("Nobody was ever tagged. Keep feeds on the entrances and the way to the vault, and tag anyone who is not staff.");
+  else if (entry !== null && s.firstDetectionAt !== null && s.firstDetectionAt - entry > 60)
+    out.push(`They were inside for ${Math.round(s.firstDetectionAt - entry)} s before anyone was tagged. Put the cameras on the approaches first and rotate the rest.`);
+  if (s.policeCalledAt === null) out.push("The police were never called. Dispatch takes minutes, so call as soon as you have tagged someone.");
+  else if (!s.policeVerified) out.push("The call went out without a tag, which slows dispatch by half. Tag a suspect first, then call.");
+  else if (s.firstDetectionAt !== null && s.policeCalledAt - s.firstDetectionAt > 25)
+    out.push(`The call came ${Math.round(s.policeCalledAt - s.firstDetectionAt)} s after the first tag. Call straight away: the crew races the clock.`);
+  if (s.camerasLooped > s.loopsFound) out.push(`${s.camerasLooped} camera${s.camerasLooped === 1 ? " was" : "s were"} looped and ${s.loopsFound} found. If a tracked person vanishes in front of a live camera, reboot that feed or the recorder.`);
+  if (sim.stats.systemsDisabled.has("phone") && !sim.comms.phone && sim.comms.radio === "standby") out.push("They cut the phone line and the backup radio was never brought up. It takes 18 s to warm up, so start it early.");
+  if (!won && sim.crew.vaultOpenedAt !== null && sim.cfg.systems.includes("vaultlock")) out.push("The vault was open for a while. The vault time lock closes it with the crew inside, and costs an override charge.");
+  if (s.doorsBreached > 2) out.push(`They forced ${s.doorsBreached} doors. Lock the stairwells and the vault approach before they reach them, and keep a robot on the approach.`);
+  const tips: Record<string, string> = {
+    ghosts: "This crew was patient and quiet. They stay off camera, loop what they cannot avoid and go round locked doors. Watch the quiet corridors, not only the vault.",
+    smash: "This crew was fast and loud. They break doors and set off a diversion for cover. Lock the stairwells early and do not let an alarm somewhere else pull your eyes off the vault.",
+    insider: "This crew relied on badges. Revoke the badge you see misused, and tag anyone loitering at a reader or opening doors for others.",
+    balanced: "",
+  };
+  if (tips[style.id]) out.push(tips[style.id]);
+  return out.slice(0, 5);
 }

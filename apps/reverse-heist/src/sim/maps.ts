@@ -34,6 +34,24 @@ export const MAP_LIST: MapInfo[] = [
     complexity: 3,
     target: "the vault",
   },
+  {
+    id: "ashcombe",
+    name: "Ashcombe Auction House",
+    place: "14 Pelham Row",
+    blurb:
+      "A glass-fronted auction house. One huge saleroom with the stairs and lift opening straight onto it, viewing rooms, a loading dock with its own roller door, and a strongroom of consigned jewels in the far corner of the basement. Many doors and long sight lines: the crew has more ways in, and your cameras see further.",
+    complexity: 4,
+    target: "the jewel strongroom",
+  },
+  {
+    id: "northgate",
+    name: "Northgate Data Exchange",
+    place: "2 Halstead Way",
+    blurb:
+      "A data centre on a trading estate. Almost no glass, heavy doors and a 46-metre spine corridor on each floor, so two cameras watch a whole floor. Below are two data halls whose rack aisles hide a crew from every camera looking straight at them, plus the plant and an escrow vault.",
+    complexity: 3,
+    target: "the data core",
+  },
 ];
 
 export function getMapInfo(id: string | undefined): MapInfo {

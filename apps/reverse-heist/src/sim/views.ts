@@ -6,6 +6,7 @@
 import { POWER_ZONES, ALARM_ZONES } from "./map/defs";
 import { feedLive, feedSees } from "./detection";
 import { availableActions } from "./actions";
+import { deployViews, type DeployView } from "./prep";
 import type { Sim } from "./sim";
 import type { Appearance, CrewMsg, FrozenActor, SimEvent } from "./state";
 import type { RobotMind } from "./npc";
@@ -106,6 +107,10 @@ export interface OpView {
   objectives: ObjectiveStatus[];
   crewSize: number;
   detainedCount: number;
+  /** the pre-shift equipment the operator fitted (mats, sensors, decoys, reinforced doors) */
+  deploys: DeployView[];
+  /** what is different about tonight right now: a storm, a dead phone line, someone working late */
+  conditions: { id: string; label: string; until: number | null }[];
 }
 
 export function crewLabel(sim: Sim, id: string): string {
@@ -227,7 +232,7 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
       const zs = sim.zones[z.id];
       return {
         id: z.id,
-        name: z.name,
+        name: map.zoneName.power[z.id],
         grid: sim.gridOn(z.id),
         powered: sim.powered(z.id),
         brownout: t < zs.brownoutUntil,
@@ -242,7 +247,7 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
     },
     alarms: ALARM_ZONES.map((z) => ({
       id: z.id,
-      name: z.name,
+      name: map.zoneName.alarm[z.id],
       active: sim.alarms[z.id].activeUntil > t,
       readyIn: Math.max(0, round(sim.alarms[z.id].readyAt - t)),
     })),
@@ -308,6 +313,8 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
     objectives: evaluateObjectives(sim, false),
     crewSize: sim.criminals().length,
     detainedCount: sim.stats.apprehended,
+    deploys: deployViews(sim),
+    conditions: sim.nightEvents ? sim.nightEvents.conditions() : [],
   };
 }
 
@@ -430,7 +437,7 @@ export function crewView(sim: Sim, me: string, msgsAfter = 0): CrewView {
       }),
     ].filter((o) => t - o.at < 20),
     cams: [...k.knownCams].map(([id, b]) => {
-      const c = sim.map.cameraById.get(id)!;
+      const c = sim.camById(id)!;
       return {
         id,
         f: c.floor,

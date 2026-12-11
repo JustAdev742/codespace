@@ -16,6 +16,8 @@ import {
   type ScriptedEvent,
 } from "./config";
 import type { OperatorProfile } from "./crew/memory";
+import { hasMap, mapSource } from "./map/build";
+import { DEFAULT_MAP, MAP_LIST, type SkirmishSettings } from "./maps";
 import { Rng } from "./rng";
 import type { CrewRole, Difficulty, EquipmentId, SystemId, UnlockId } from "./types";
 
@@ -69,6 +71,26 @@ export const UNLOCKS: Record<UnlockId, { name: string; text: string }> = {
   liaison: { name: "Police liaison", text: "Dispatch arrives 20% faster." },
 };
 
+/** The campaign's chapters: each is a run of nights in one or two buildings. */
+export const CHAPTERS: { id: 1 | 2; title: string; blurb: string }[] = [
+  { id: 1, title: "Meridian Trust", blurb: "Eight nights at one bank. Each shift brings a new building system online and a crew that has done its homework." },
+  {
+    id: 2,
+    title: "Out of Town",
+    blurb: "Four nights in two other buildings: an auction house full of glass and doors, and a data centre built from corridors and heavy doors. You have every system. The buildings are what is new.",
+  },
+];
+
+/** The night staff of a building (two people; the crew knows their badges). */
+export function staffFor(mapId?: string): EmployeeSpec[] {
+  return mapSource(mapId).staff;
+}
+
+/** The ids of the ways into a building, in the order its map lists them. */
+export function entriesFor(mapId?: string): string[] {
+  return mapSource(mapId).entries.map((e) => e.id);
+}
+
 export interface NewSystem {
   system: SystemId;
   label: string;
@@ -80,6 +102,8 @@ export interface MissionDef {
   index: number;
   /** building this night is played in (sim/maps.ts); absent means "meridian" */
   mapId?: string;
+  /** campaign chapter (see CHAPTERS); absent means the first */
+  chapter?: 1 | 2;
   title: string;
   tagline: string;
   rating: 1 | 2 | 3 | 4 | 5;
@@ -446,6 +470,178 @@ export const MISSIONS: MissionDef[] = [
     tutorial: false,
     tips: ["The scanner means a police call starts their clock too. Time it."],
   },
+  // ---------------------------------------------------------------- chapter 2
+  {
+    id: "sale-night",
+    index: 8,
+    mapId: "ashcombe",
+    chapter: 2,
+    title: "Sale Night",
+    tagline: "A new building, the same desk. Everything is glass and everything has a door.",
+    rating: 3,
+    briefing: [
+      "The insurer has moved you to Ashcombe Auction House on Pelham Row. Tomorrow's jewellery sale has forty-one consigned lots, and tonight they are locked in the basement strongroom.",
+      "The saleroom is one enormous room with the stairs and lift opening straight onto it, and glass between most of the public rooms. There is a loading dock at the back with its own roller door. Nobody gets lost in this building, which is the problem: there are more ways in than you have feeds.",
+      "Your cameras see further here than at the bank. Spend them on the stairs, the lift lobby and the corridor to the strongroom, and let the saleroom cameras tell you who has come in.",
+    ],
+    intel: ["Four suspects, one of them a decoy. They have worked auction houses before.", "Likely ways in: the dock roller door in the mews, the receiving ramp in the basement, or the front glass."],
+    newSystems: [
+      { system: "cameras", label: "Long sight lines", how: "The two saleroom cameras see the whole floor. A crew crossing it is on camera for fifteen seconds or more; tag them early." },
+      { system: "shutters", label: "Saleroom grille", how: "A grille drops between the vestibule and the saleroom. The basement corridors have their own shutters, which cut the strongroom off from the lift." },
+    ],
+    duration: 480,
+    crew: ["leader", "technician", "scout", "distractor"],
+    entries: ["main", "service", "east", "garage"],
+    objective: { kind: "vault", lootTarget: 3 },
+    employees: staffFor("ashcombe"),
+    systems: ALL_SYSTEMS,
+    events: [{ t: 140, kind: "brownout", target: "L0E", duration: 15 }],
+    reliability: 0.25,
+    crewDelay: 20,
+    intelFraction: 0.78,
+    policeEta: 120,
+    ai: { skill: 0.9, reaction: 0.45 },
+    useMemory: false,
+    objectives: [
+      PROTECT,
+      { id: "fastDetect", text: "Spot an intruder within 45 s of them entering.", optional: true, xp: 130 },
+      { id: "apprehend2", text: "Get two intruders detained.", optional: true, xp: 170 },
+      { id: "noFalseId", text: "Never tag a member of staff as an intruder.", optional: true, xp: 80 },
+    ],
+    unlock: null,
+    tutorial: false,
+    tips: [
+      "The stair and lift core opens onto the saleroom. Two doors and a lift lobby camera are all that stand between a crew in the saleroom and the basement.",
+      "The strongroom is at the far end of a long corridor. A robot parked in the strongroom vestibule holds the crew there while the police come.",
+    ],
+  },
+  {
+    id: "paddle-numbers",
+    index: 9,
+    mapId: "ashcombe",
+    chapter: 2,
+    title: "Paddle Numbers",
+    tagline: "They do not want the jewels. They want to know who bids on them.",
+    rating: 4,
+    briefing: [
+      "Ashcombe's bidder and consignor database sits in the basement sale-systems room: who buys, who sells, who is worth following home. A crew has been hired to copy it.",
+      "One of them is already inside as an agency porter, badge B-3391. Ashcombe's own staff are L. Brandt, the night porter, and S. Okafor, the systems contractor. Do not mistake them for the threat.",
+      "The crew is careful and wants this quiet. They know the strongroom is a distraction, and they will use the ducts rather than be seen on the stairs.",
+    ],
+    intel: ["Three suspects, no leader identified. One has a badge.", "The sale-systems room has one door and three ducts."],
+    newSystems: [
+      { system: "vents", label: "Ducts under the saleroom", how: "Four ducts link the packing room to the studio below, the lot store to switchgear, and the plant room to the strongroom vestibule." },
+      { system: "badges", label: "Porter's rounds", how: "L. Brandt walks a fixed round of the saleroom, galleries and packing room. A badge used out of order is the porter's clone." },
+    ],
+    duration: 510,
+    crew: ["scout", "infiltrator", "technician"],
+    insideStart: { role: "infiltrator", room: "packing", badge: "B-3391" },
+    entries: ["service", "east", "garage", "b1exit"],
+    objective: { kind: "datacore", lootTarget: 1 },
+    employees: staffFor("ashcombe"),
+    systems: ALL_SYSTEMS,
+    events: [{ t: 45, kind: "camFault", target: "C07", duration: 50 }],
+    reliability: 0.3,
+    crewDelay: 15,
+    intelFraction: 0.8,
+    policeEta: 120,
+    ai: { caution: 0.92 },
+    useMemory: false,
+    objectives: [
+      PROTECT,
+      { id: "catchInfiltrator", text: "Get the infiltrator detained.", optional: true, xp: 160 },
+      { id: "serverSecure", text: "Keep intruders out of the sale-systems room.", optional: true, xp: 170 },
+      { id: "noStaffHarm", text: "Keep staff trapped behind locked doors under 20 s in total.", optional: true, xp: 100 },
+    ],
+    unlock: null,
+    tutorial: false,
+    tips: [
+      "Vent V3 runs from switchgear into the sale-systems room, V2 from the lot store. Close them and the room has one way in.",
+      "The infiltrator is on the porter's round for as long as nobody tags them. Watch who is where the porter should be.",
+    ],
+  },
+  {
+    id: "cold-aisle",
+    index: 10,
+    mapId: "northgate",
+    chapter: 2,
+    title: "Cold Aisle",
+    tagline: "Two cameras watch every corridor. Nothing watches the racks.",
+    rating: 4,
+    briefing: [
+      "Northgate Data Exchange hosts the order books of three regional exchanges. Its corridors are the longest you have worked: a 46-metre spine on each floor, so two cameras watch a whole level.",
+      "Data hall A holds the core. It has one door, locked to every badge, and rows of racks inside. Cameras at the ends of the hall look down the aisles and cannot see across them.",
+      "The crew is patient and well briefed. They will cut the hall off from the building before they walk in, and they will not hurry out.",
+    ],
+    intel: ["Four suspects, one specialising in noise.", "Expected through the delivery bay roller door or the fire stair; the front is a man-trap."],
+    newSystems: [
+      { system: "doors", label: "Heavy doors", how: "Most doors here start on the lock system. Data hall A is locked to every badge, so a crew must hack it or force it, and you will hear them do it." },
+      { system: "shutters", label: "Bulkheads", how: "Bulkhead shutters cross the north gallery and both basement spines. Drop one and a corridor 40 metres long becomes two dead ends." },
+    ],
+    duration: 540,
+    crew: ["technician", "scout", "infiltrator", "distractor"],
+    entries: ["service", "east", "garage", "b1exit"],
+    objective: { kind: "datacore", lootTarget: 1 },
+    employees: staffFor("northgate"),
+    systems: ALL_SYSTEMS,
+    events: [{ t: 120, kind: "brownout", target: "L0W", duration: 14 }],
+    reliability: 0.3,
+    crewDelay: 15,
+    intelFraction: 0.8,
+    policeEta: 130,
+    ai: { caution: 0.9, skill: 0.9 },
+    useMemory: false,
+    objectives: [
+      PROTECT,
+      { id: "serverSecure", text: "Keep intruders out of data hall A.", optional: true, xp: 180 },
+      { id: "keepPower", text: "Keep the camera recorder down for less than 30 s in total.", optional: true, xp: 120 },
+      { id: "fewAlarms", text: "Sound no more than one alarm.", optional: true, xp: 80 },
+    ],
+    unlock: null,
+    tutorial: false,
+    tips: [
+      "Feeds C03 and C04 cover the whole ground-floor spine between them; C18 does the same below. Put them on the wall first.",
+      "Data hall A's only door is on the lock system. Watch it and the switchgear room beside it: a crew that cuts the zone releases it.",
+    ],
+  },
+  {
+    id: "escrow",
+    index: 11,
+    mapId: "northgate",
+    chapter: 2,
+    title: "Escrow",
+    tagline: "Five specialists, every system live, and a vault at the end of the longest corridor you have.",
+    rating: 5,
+    briefing: [
+      "Northgate holds physical collateral for its clearing members in an escrow vault under the delivery bay. Tonight a full crew is coming for it, and they have studied how this desk runs.",
+      "Every system in the building is live and every one of them can be used against you. They carry a police scanner; the moment you call it in, their clock starts too.",
+      "Hold the vault until the relief shift. Detain them all if you can.",
+    ],
+    intel: ["Five suspects with a police scanner.", "They have profiled this desk. Any way in is possible."],
+    newSystems: [],
+    duration: 600,
+    crew: ["leader", "technician", "scout", "infiltrator", "distractor"],
+    equipment: { leader: { drill: 1, flashlight: 1, scanner: 1 } },
+    entries: ["main", "east", "service", "garage", "b1exit"],
+    objective: { kind: "vault", lootTarget: 4 },
+    employees: staffFor("northgate"),
+    systems: ALL_SYSTEMS,
+    events: [{ t: 220, kind: "brownout", duration: 15 }],
+    reliability: 0.5,
+    crewDelay: 12,
+    intelFraction: 0.9,
+    ai: { adaptivity: 1, reaction: 0.35, aggression: 0.75, abortHeat: 110, skill: 0.85 },
+    useMemory: true,
+    objectives: [
+      PROTECT,
+      { id: "apprehendAll", text: "Get every intruder detained.", optional: true, xp: 280 },
+      { id: "fastDetect", text: "Spot an intruder within 45 s of them entering.", optional: true, xp: 120 },
+      { id: "noStaffHarm", text: "Keep staff trapped behind locked doors under 20 s in total.", optional: true, xp: 100 },
+    ],
+    unlock: null,
+    tutorial: false,
+    tips: ["The vault door and its anteroom are two locks in series. The anteroom has a second door to data hall B that a crew can reach without crossing the spine."],
+  },
 ];
 
 export function missionById(id: string): MissionDef | undefined {
@@ -507,6 +703,7 @@ export function campaignConfig(missionId: string, p: ProgressInput): MatchConfig
     id: m.id,
     title: m.title,
     mode: "campaign",
+    ...(m.mapId ? { mapId: m.mapId } : {}),
     seed: p.seed ?? (Date.now() & 0x7fffffff),
     difficulty: p.difficulty,
     duration: m.duration,
@@ -529,6 +726,8 @@ export function campaignConfig(missionId: string, p: ProgressInput): MatchConfig
 // -------------------------------------------------------------- endless
 export interface EndlessNight {
   night: number;
+  /** the building tonight's job is in */
+  mapId: string;
   crew: CrewRole[];
   objective: { kind: "vault" | "datacore"; lootTarget: number };
   entries: string[];
@@ -536,9 +735,18 @@ export interface EndlessNight {
   reliability: number;
 }
 
-const ALL_ENTRIES = ["main", "east", "service", "garage", "b1exit"];
+/**
+ * Endless Night moves between buildings: two nights in the bank, then two in each
+ * of the others in an order that depends on the run, and round again.
+ */
+export function endlessMap(night: number, runSeed: number): string {
+  const others = MAP_LIST.map((m) => m.id).filter((id) => id !== DEFAULT_MAP);
+  const order = [DEFAULT_MAP, ...new Rng((runSeed ^ 0x51ed270b) >>> 0).shuffle(others)];
+  return order[Math.floor((Math.max(1, night) - 1) / 2) % order.length];
+}
 
 export function endlessNight(night: number, seed: number): EndlessNight {
+  const mapId = endlessMap(night, seed);
   const rng = new Rng((seed ^ Math.imul(night + 1, 0x9e3779b1)) >>> 0);
   const size = Math.min(2 + Math.floor((night + 1) / 2), 5);
   const others = rng.shuffle(["technician", "scout", "infiltrator", "distractor"] as CrewRole[]);
@@ -550,9 +758,10 @@ export function endlessNight(night: number, seed: number): EndlessNight {
   const crew: CrewRole[] = ["leader", ...others.slice(0, size - 1)];
   const datacore = night >= 2 && rng.chance(0.2);
   const lootTarget = datacore ? 1 : night >= 3 ? 3 : 2;
-  const entries = rng.shuffle([...ALL_ENTRIES]).slice(0, Math.min(5, 2 + Math.floor(night / 2)));
+  const entries = rng.shuffle(entriesFor(mapId)).slice(0, Math.min(5, 2 + Math.floor(night / 2)));
   return {
     night,
+    mapId,
     crew,
     objective: { kind: datacore ? "datacore" : "vault", lootTarget },
     entries,
@@ -579,13 +788,14 @@ export function endlessConfig(night: number, runSeed: number, p: ProgressInput):
     id: `endless-${night}`,
     title: `Endless Night ${night}`,
     mode: "endless",
+    ...(n.mapId !== DEFAULT_MAP ? { mapId: n.mapId } : {}),
     seed: (runSeed * 31 + night) >>> 0,
     difficulty: p.difficulty,
     duration: n.duration,
     crew: crewSpecs(n.crew, equipment),
     entries: n.entries,
     objective: n.objective,
-    employees: DEFAULT_EMPLOYEES,
+    employees: staffFor(n.mapId),
     systems: ALL_SYSTEMS,
     operator: resolveLoadout(p.unlocks, p.difficulty),
     ai: aiFor(p.difficulty, intel, over),
@@ -608,9 +818,11 @@ export interface RoomSettings {
   crewSize: number;
   objective: "vault" | "datacore";
   duration: number;
+  /** which building (sim/maps.ts); the server checks it, and an unknown id plays the bank */
+  mapId?: string;
 }
 
-export const DEFAULT_ROOM: RoomSettings = { difficulty: "operator", crewSize: 4, objective: "vault", duration: 540 };
+export const DEFAULT_ROOM: RoomSettings = { difficulty: "operator", crewSize: 4, objective: "vault", duration: 540, mapId: DEFAULT_MAP };
 
 export function multiplayerConfig(
   settings: RoomSettings,
@@ -623,17 +835,19 @@ export function multiplayerConfig(
     return spec;
   });
   const kind = settings.objective;
+  const mapId = hasMap(settings.mapId) ? settings.mapId! : DEFAULT_MAP;
   return {
     id: "multiplayer",
     title: "Night Shift",
     mode: "multiplayer",
+    ...(mapId !== DEFAULT_MAP ? { mapId } : {}),
     seed,
     difficulty: settings.difficulty,
     duration: Math.max(300, Math.min(900, settings.duration)),
     crew,
-    entries: ALL_ENTRIES,
+    entries: entriesFor(mapId),
     objective: { kind, lootTarget: kind === "datacore" ? 1 : Math.min(4, Math.max(2, seats.length - 1)) },
-    employees: DEFAULT_EMPLOYEES,
+    employees: staffFor(mapId),
     systems: ALL_SYSTEMS,
     operator: resolveLoadout(["override", "robot3", "analytics", "thermal", "jammer"], settings.difficulty),
     ai: aiFor(settings.difficulty, 0.75),
@@ -644,6 +858,41 @@ export function multiplayerConfig(
     memory: null,
     objectives: [PROTECT, { id: "apprehend2", text: "Get two intruders detained.", optional: true, xp: 100 }],
     tutorial: false,
+  };
+}
+
+// -------------------------------------------------------------- quick play
+/** One night on any building with the rules the player picked. The operator has the full kit. */
+export function skirmishConfig(s: SkirmishSettings, seed: number): MatchConfig {
+  const mapId = hasMap(s.mapId) ? s.mapId : DEFAULT_MAP;
+  const crewSize = Math.max(2, Math.min(5, Math.round(s.crewSize) || 3));
+  const kind = s.objective === "datacore" ? "datacore" : "vault";
+  const difficulty = s.difficulty in DIFFICULTY_TABLE ? s.difficulty : "operator";
+  const duration = Math.max(300, Math.min(900, Math.round(s.duration) || 480));
+  const info = MAP_LIST.find((m) => m.id === mapId)!;
+  const intel = { recruit: 0.5, operator: 0.7, veteran: 0.82, elite: 0.92 }[difficulty];
+  return {
+    id: `skirmish-${mapId}`,
+    title: `Quick Play: ${info.name}`,
+    mode: "skirmish",
+    ...(mapId !== DEFAULT_MAP ? { mapId } : {}),
+    seed,
+    difficulty,
+    duration,
+    crew: crewSpecs(crewRolesFor(crewSize), crewSize >= 5 ? { leader: { drill: 1, flashlight: 1, scanner: 1 } } : undefined),
+    entries: entriesFor(mapId),
+    objective: { kind, lootTarget: kind === "datacore" ? 1 : Math.min(4, Math.max(2, crewSize - 1)) },
+    employees: staffFor(mapId),
+    systems: ALL_SYSTEMS,
+    operator: resolveLoadout(["override", "robot3", "analytics", "thermal", "jammer", "lockcap", "liaison"], difficulty),
+    ai: aiFor(difficulty, intel),
+    events: [],
+    reliability: s.events ? 0.25 : 0,
+    crewDelay: 18,
+    memory: null,
+    objectives: [PROTECT, { id: "apprehend2", text: "Get two intruders detained.", optional: true, xp: 100 }],
+    tutorial: false,
+    randomEvents: !!s.events,
   };
 }
 

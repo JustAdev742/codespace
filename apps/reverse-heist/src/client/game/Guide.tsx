@@ -32,7 +32,7 @@ const STEPS: Step[] = [
     text: "Select a door on the schematic and set it to Lockdown (L). Red doors refuse every badge. Stairwells and the vault entrance are the choke points.",
     done: (v) => {
       const map = getMap();
-      return v.doors.some((d, i) => d.mode === "lockdown" && !map.doors[i].id.startsWith("d_sec") && map.doors[i].def.kind !== "vault");
+      return v.doors.some((d, i) => d.mode === "lockdown" && !map.doors[i].desk && map.doors[i].def.kind !== "vault");
     },
   },
   {

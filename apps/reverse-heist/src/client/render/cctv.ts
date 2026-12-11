@@ -14,8 +14,8 @@
 // signs are emissive, so a blacked-out room still shows a few points of light
 // and the silhouettes that pass in front of them.
 
-import { getMap, idx, T_COUNTER, T_DOOR, T_FLOOR, T_OUTDOOR, T_WALL, type GameMap, type MapProp } from "../../sim/map/build";
-import { GRID_W } from "../../sim/map/defs";
+import { getMap, idx, T_COUNTER, T_DOOR, T_FLOOR, T_OUTDOOR, T_WALL, type GameMap, type MapProp, type MapRoom } from "../../sim/map/build";
+import { GRID_W, type RoomDef } from "../../sim/map/defs";
 import type { CameraMode, FloorId } from "../../sim/types";
 import type { DoorView } from "../../sim/views";
 import { buildFigure, type Figure, type FigurePart } from "./figures";
@@ -164,10 +164,19 @@ const JOINTED = new Set(["marble", "vinyl", "raised", "steel", "concrete"]);
 
 const NEIGHBOURS: [number, number][] = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, 1], [1, -1], [-1, 1]];
 
-export function roomFloorMaterial(roomId: string | null, outdoor: boolean): string {
+/** A room's floor material: by its id where the renderer knows it, else the map's style hint for it, else bare concrete. */
+export function roomFloorMaterial(roomId: string | null, outdoor: boolean, style?: RoomDef["style"]): string {
   if (outdoor) return "street";
   if (!roomId) return "concrete";
-  return ROOM_FLOOR[roomId] ?? "concrete";
+  const known = ROOM_FLOOR[roomId];
+  if (known) return known;
+  return style?.floor && style.floor in MATERIAL ? style.floor : "concrete";
+}
+
+/** A room's wall colour: by its id where the renderer knows it, else the map's style hint, else painted blockwork. */
+function roomWall(room: MapRoom | null): RGB {
+  if (!room) return MATERIAL.service;
+  return ROOM_WALL[room.id] ?? room.def.style?.wall ?? MATERIAL.service;
 }
 
 /** Static camera parameters derived from the map definition. */
@@ -457,8 +466,8 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
         key = "";
         continue;
       }
-      const room = roomAt(i)?.id ?? null;
-      const mat = roomFloorMaterial(room, t === T_OUTDOOR);
+      const here = roomAt(i);
+      const mat = roomFloorMaterial(here?.id ?? null, t === T_OUTDOOR, here?.def.style);
       const l = lightOf(i);
       // brightness in steps of 3 %: finer than the eye separates under sensor noise
       const q = Math.round(illum[i] / 0.03);
@@ -503,7 +512,7 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
         const outdoorSide = t === T_OUTDOOR;
         const h = outdoorSide ? FACADE_H : WALL_H;
         const room = roomAt(i);
-        const rgb = outdoorSide ? MATERIAL.facade : (room && ROOM_WALL[room.id]) || MATERIAL.service;
+        const rgb = outdoorSide ? MATERIAL.facade : roomWall(room);
         let a: [number, number];
         let b: [number, number];
         if (dx === 0) {
@@ -644,7 +653,7 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
     const outdoorSide = fl.tile[i] === T_OUTDOOR;
     const room = roomAt(i);
     return {
-      rgb: outdoorSide ? MATERIAL.facade : (room && ROOM_WALL[room.id]) || MATERIAL.service,
+      rgb: outdoorSide ? MATERIAL.facade : roomWall(room),
       h: outdoorSide ? FACADE_H : WALL_H,
       // the walls' fixed shading by the way they face
       shade: n[1] > 0 ? 0.86 : n[1] < 0 ? 1.0 : n[0] > 0 ? 0.78 : 0.92,

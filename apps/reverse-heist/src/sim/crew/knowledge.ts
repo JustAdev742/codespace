@@ -6,7 +6,7 @@
 
 import { GRID_H, GRID_W } from "../map/defs";
 import { DEG, inCone, losClear } from "../geom";
-import type { GameMap } from "../map/build";
+import type { GameMap, MapCamera } from "../map/build";
 import type { AlarmZoneId, DoorMode, FloorId, Pos } from "../types";
 
 export interface CamBelief {
@@ -27,6 +27,8 @@ export interface DoorBelief {
 export interface Sighting extends Pos {
   t: number;
   stationary: boolean;
+  /** who saw it (the lookout's sightings are the ones that raise a warning) */
+  by?: string;
 }
 
 export interface Exposure {
@@ -55,18 +57,30 @@ export class CrewKnowledge {
   riskVersion = 0;
   riskDirty = true;
   exposures: Exposure[] = [];
+  /** housings the operator fitted that look like cameras; the crew cannot tell until it tries one or reads the recorder */
+  decoyCams = new Map<string, MapCamera>();
+  /** housings the crew has found out are dummies */
+  decoys = new Set<string>();
+  /** doors whose steel plate a member has seen: forcing them takes twice as long */
+  reinforced = new Set<number>();
+  /** rooms where a member has seen a ceiling sensor beyond the building's own */
+  sensorRooms = new Set<number>();
   private coverageCache = new Map<string, number[]>();
 
   constructor(private map: GameMap, lights: Float32Array) {
     this.lightBelief = Float32Array.from(lights);
   }
 
+  /** A camera the crew has a belief about: the building's own or a housing that looks like one. */
+  camOf(id: string): MapCamera | undefined {
+    return this.map.cameraById.get(id) ?? this.decoyCams.get(id);
+  }
+
   /** Tiles a camera covers at a given yaw, judged from walls and tall furniture. */
-  coverage(ci: number, yaw: number): number[] {
-    const key = `${ci}:${Math.round(yaw / DEG)}`;
+  coverage(cam: MapCamera, yaw: number): number[] {
+    const key = `${cam.id}:${Math.round(yaw / DEG)}`;
     const hit = this.coverageCache.get(key);
     if (hit) return hit;
-    const cam = this.map.cameras[ci];
     const fov = cam.def.fov * DEG;
     const range = cam.def.range;
     const out: number[] = [];
@@ -94,9 +108,9 @@ export class CrewKnowledge {
     const out: string[] = [];
     for (const [id, b] of this.knownCams) {
       if (b.status !== "ok") continue;
-      const cam = this.map.cameraById.get(id)!;
-      if (cam.floor !== f) continue;
-      if (this.coverage(cam.index, b.yaw).includes(i)) out.push(id);
+      const cam = this.camOf(id);
+      if (!cam || cam.floor !== f) continue;
+      if (this.coverage(cam, b.yaw).includes(i)) out.push(id);
     }
     return out;
   }

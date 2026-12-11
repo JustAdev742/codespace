@@ -10,9 +10,12 @@
 // operator profile. A softmax over the scores picks the plan, so a careful
 // operator who changes habits changes the plan.
 
-import { GRID_W } from "../map/defs";
-import { idx, isOutdoor, T_OUTDOOR } from "../map/build";
-import { dist } from "../geom";
+import { GRID_W, POWER_ZONES } from "../map/defs";
+import { idx, isOutdoor, T_OUTDOOR, type MapCamera, type MapDoor } from "../map/build";
+import { dist, inCone, DEG } from "../geom";
+import { hashSeed, Rng } from "../rng";
+import type { CrewStyle } from "../config";
+import { reinforcementOn } from "../prep";
 import { pathLength, type NavCosts, type PathStep } from "../nav";
 import type { EntryDef } from "../map/defs";
 import type { Sim } from "../sim";
@@ -45,6 +48,33 @@ export interface Diversion {
   why: string;
 }
 
+/** A diversion timed to the team's move through a watched stretch of the approach. */
+export interface Feint {
+  /** where the team waits, out of the cameras' sight */
+  stage: TilePos;
+  /** the first watched tile on the way to the objective */
+  choke: TilePos;
+  /** the camera that covers it */
+  cam: string | null;
+  state: "idle" | "stage" | "fire" | "wait" | "go" | "done";
+  /** when the team started moving to its staging tile */
+  stagedAt: number | null;
+  /** when everyone was in place and the distractor was told to go */
+  readyAt: number | null;
+  firedAt: number | null;
+  goAt: number | null;
+}
+
+/** Two routes to the same place, so that one locked door cannot stop everyone. */
+export interface Split {
+  /** doors on the main route that the second group will not use */
+  avoid: number[];
+  /** the members who take the second route */
+  groupB: string[];
+  /** a different way into the building for the second group, when the doors inside leave no other route */
+  entry?: string;
+}
+
 export interface Plan {
   entry: EntryDef;
   exit: EntryDef;
@@ -54,6 +84,8 @@ export interface Plan {
   objective: TilePos;
   reasons: string[];
   entryScores: { entry: string; score: number }[];
+  feint: Feint | null;
+  split: Split | null;
 }
 
 interface MemberMind {
@@ -77,6 +109,11 @@ interface MemberMind {
   robotDist: Record<string, number>;
   holdLabel: string;
   breachOk: boolean;
+  /** keeping out of sight until this time, away from this spot */
+  hideUntil: number;
+  hideFrom: Pos | null;
+  cover: TilePos | null;
+  coverAt: number;
 }
 
 interface Task {
@@ -90,6 +127,175 @@ interface Task {
 }
 
 const GLOBAL_RESPONSES = new Set(["police", "jam", "power", "fire"]);
+/** How long the crew expects the police to take once the operator has called: dispatch is quicker than two and a half minutes only for a verified call. */
+const POLICE_GUESS = 125;
+
+/** How a crew works tonight. Chosen once, from the mission, the crew and the difficulty. */
+export interface StyleDef {
+  id: CrewStyle;
+  label: string;
+  /** how hard route risk (cameras, sensors) weighs in their planning */
+  risk: number;
+  /** multiplier on how long they sit on a plan before moving anyway */
+  patience: number;
+  /** multiplier on what forcing a door costs them, and how far round they will go to avoid it */
+  breach: number;
+  detour: number;
+  /** multiplier on the heat they put up with before calling it off */
+  nerve: number;
+  /** 0..1: how readily they make noise (running, pulling alarms, drilling) */
+  loud: number;
+  /** keep walking in the open rather than creep */
+  rush: boolean;
+  /** how many optional preparation steps they bother with per role */
+  preps: number;
+  /** split into two routes when the crew is big enough */
+  split: boolean;
+  blurb: string;
+}
+
+export const STYLES: Record<CrewStyle, StyleDef> = {
+  ghosts: {
+    id: "ghosts",
+    label: "Ghosts",
+    risk: 1.35,
+    patience: 1.3,
+    breach: 2.4,
+    detour: 70,
+    nerve: 0.8,
+    loud: 0,
+    rush: false,
+    preps: 3,
+    split: true,
+    blurb: "patient and quiet: they stay off camera, loop what they cannot avoid and would rather go round a door than break it",
+  },
+  smash: {
+    id: "smash",
+    label: "Smash and grab",
+    risk: 0.7,
+    patience: 0.55,
+    breach: 0.6,
+    detour: 8,
+    nerve: 1.3,
+    loud: 1,
+    rush: true,
+    preps: 1,
+    split: false,
+    blurb: "fast and loud: straight at the vault, doors forced, a diversion for cover, heat accepted",
+  },
+  insider: {
+    id: "insider",
+    label: "Inside job",
+    risk: 1,
+    patience: 1.2,
+    breach: 1.5,
+    detour: 40,
+    nerve: 1,
+    loud: 0.2,
+    rush: false,
+    preps: 2,
+    split: false,
+    blurb: "badges and staff disguise: the person on the inside opens doors for the rest and nobody breaks anything",
+  },
+  balanced: {
+    id: "balanced",
+    label: "Balanced",
+    risk: 1,
+    patience: 1,
+    breach: 1,
+    detour: 22,
+    nerve: 1,
+    loud: 0.5,
+    rush: false,
+    preps: 3,
+    split: true,
+    blurb: "a mix of caution and speed",
+  },
+};
+
+/**
+ * Pick how the crew works from what it is and where it is playing: its nerve and aggression, who is in it and
+ * what they carry. A campaign night keeps its character (the mission id seeds the choice); other modes vary
+ * with the seed. A mission or a test can force one with `cfg.ai.style`.
+ */
+export function chooseStyle(sim: Sim): CrewStyle {
+  const cfg = sim.cfg;
+  if (cfg.ai.style) return cfg.ai.style;
+  const roles = new Set(cfg.crew.map((c) => c.role));
+  const ai = cfg.ai;
+  const n = cfg.crew.length;
+  const inside = cfg.crew.some((c) => c.startInside);
+  const leaderDrill = cfg.crew.some((c) => c.role === "leader" && (c.equipment.drill ?? 0) > 0);
+  const hard = cfg.difficulty === "veteran" || cfg.difficulty === "elite";
+  const score: Record<CrewStyle, number> = {
+    ghosts: (ai.caution - 0.55) * 2 + (roles.has("scout") ? 0.3 : 0) + (roles.has("technician") ? 0.15 : 0) + (hard ? 0.1 : 0),
+    smash:
+      (ai.aggression - 0.45) * 2.2 +
+      (roles.has("distractor") ? 0.25 : 0) +
+      (n >= 4 ? 0.3 : 0) +
+      (n >= 5 ? 0.2 : 0) +
+      (!roles.has("technician") && leaderDrill ? 0.5 : 0) +
+      (ai.skill >= 1.2 ? 0.3 : 0),
+    insider: (roles.has("infiltrator") ? 0.35 : -2) + (inside ? 2 : 0),
+    balanced: 0.3,
+  };
+  const order: CrewStyle[] = ["ghosts", "smash", "insider", "balanced"];
+  const rng = new Rng((cfg.mode === "campaign" ? hashSeed(cfg.id) : cfg.seed ^ 0x51d3a7) >>> 0);
+  for (const k of order) score[k] += rng.range(-0.25, 0.25);
+  return order[rng.softmax(order.map((k) => score[k]), 0.2)];
+}
+
+/** The door of the vault or safe room, whatever it is called on this map. */
+export function vaultDoorOf(sim: Sim): MapDoor | null {
+  return sim.map.doors.find((d) => d.def.kind === "vault") ?? null;
+}
+
+/** The room that holds the cash, from where the loot sits. */
+export function lootRoomOf(sim: Sim): number {
+  return sim.map.interacts.find((i) => i.kind === "loot")?.room ?? -1;
+}
+
+/**
+ * Where the job is done: beside the data core, or just outside the vault door on the side away from the cash.
+ * Pure map data, so the operator's desk uses it to work out where an intruder is heading.
+ */
+export function objectiveSpot(sim: Sim): TilePos {
+  const map = sim.map;
+  const nearest = (id: string, from: { f: FloorId; x: number; y: number }): TilePos => {
+    const it = map.interactById.get(id)!;
+    let best = it.access[0];
+    let bd = Infinity;
+    for (const i of it.access) {
+      const d = dist(from.x, from.y, (i % GRID_W) + 0.5, Math.floor(i / GRID_W) + 0.5);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    return { f: it.floor, x: best % GRID_W, y: Math.floor(best / GRID_W) };
+  };
+  const dc = map.interactById.get("datacore");
+  if (sim.cfg.objective.kind === "datacore" && dc) return nearest("datacore", { f: dc.floor, x: dc.cx, y: dc.cy });
+  const d = vaultDoorOf(sim);
+  const loot = map.interacts.find((i) => i.kind === "loot");
+  if (!d) return loot ? nearest(loot.id, { f: loot.floor, x: loot.cx, y: loot.cy }) : { f: 1, x: 1, y: 1 };
+  const [x, y] = d.def.tiles[0];
+  const side: [number, number][] = d.horizontal
+    ? [
+        [x, y - 1],
+        [x, y + 1],
+      ]
+    : [
+        [x - 1, y],
+        [x + 1, y],
+      ];
+  const lootRoom = lootRoomOf(sim);
+  // the side whose room holds the cash is the inside; work from the other
+  let pick = side[0];
+  if (d.sides[0] === lootRoom || (d.sides[1] !== lootRoom && d.sides[0] < 0)) pick = side[1];
+  if (!sim.nav.walkable(d.floor, pick[0], pick[1])) pick = pick === side[0] ? side[1] : side[0];
+  return { f: d.floor, x: pick[0], y: pick[1] };
+}
 
 export class CrewTeam {
   k: CrewKnowledge;
@@ -119,6 +325,25 @@ export class CrewTeam {
   private watchedRefreshAt = 0;
   private firstExposureAt = -1;
   private ended = false;
+  /** how this crew works tonight */
+  style: StyleDef = STYLES.balanced;
+  /** the door of the vault or safe room, from the map, whatever its id */
+  vaultDoor: MapDoor | null = null;
+  /** room index of the cash, so the crew knows which side of the vault door is the inside */
+  private lootRoom = -1;
+  vaultOpenedAt: number | null = null;
+  private allCams: MapCamera[] = [];
+  /** how clearly the crew thinks the operator is on to them, 0..1 (rises with every response they see, fades with time) */
+  readLevel = 0;
+  /** when the crew first saw proof that the operator is awake; from then on it assumes the police are on their way */
+  alertAt: number | null = null;
+  /** "ground": lying low after being read · "burn": all in, no more preparation */
+  stance: "normal" | "ground" | "burn" = "normal";
+  private groundUntil = 0;
+  private groundTimes = 0;
+  private warnedAt = new Map<string, number>();
+  /** counted for the tests and the debrief */
+  metrics = { loudSeconds: 0, warnings: 0, hides: 0, feints: 0, reroutes: 0, entrySwitches: 0, drops: 0, groundings: 0, maxHeat: 0, decoysFound: 0 };
 
   constructor(private sim: Sim) {
     this.k = new CrewKnowledge(sim.map, sim.lightLevel);
@@ -145,16 +370,21 @@ export class CrewTeam {
   init() {
     const sim = this.sim;
     const cfg = sim.cfg;
+    this.vaultDoor = vaultDoorOf(sim);
+    this.lootRoom = lootRoomOf(sim);
+    this.style = STYLES[chooseStyle(sim)];
+    for (const c of sim.decoyCams) this.k.decoyCams.set(c.id, c);
+    this.allCams = [...sim.map.cameras, ...sim.decoyCams];
     // pre-heist reconnaissance: the street-facing and entrance cameras are
     // obvious from outside; a fraction of the interior ones were scouted.
-    const cams = sim.map.cameras;
-    const always = new Set(["C01", "C13", "C14", "C26"]);
-    const interior = cams.filter((c) => !always.has(c.id)).map((c) => c.id);
+    // A decoy housing looks like any other camera to a crew casing the place.
+    const always = this.obviousCams();
+    const interior = [...sim.map.cameras, ...sim.decoyCams].filter((c) => !always.has(c.id)).map((c) => c.id);
     sim.rng.shuffle(interior);
     const n = Math.round(interior.length * cfg.ai.intel);
     for (const id of [...always, ...interior.slice(0, n)]) {
-      const c = sim.map.cameraById.get(id)!;
-      this.k.knownCams.set(id, { yaw: c.def.yaw * (Math.PI / 180), status: "ok", seenAt: -1, intel: true });
+      const c = this.k.camOf(id)!;
+      this.k.knownCams.set(id, { yaw: c.def.yaw * DEG, status: "ok", seenAt: -1, intel: true });
     }
     for (const d of sim.map.doors) {
       this.k.doors.set(d.index, {
@@ -187,13 +417,15 @@ export class CrewTeam {
           [1, 1],
           [-1, 0],
         ][k++ % 5];
-        let sx = entry.spawn[0] + off[0];
-        let sy = entry.spawn[1] + off[1];
-        if (!sim.nav.walkable(entry.floor, sx, sy)) {
-          sx = entry.spawn[0];
-          sy = entry.spawn[1];
+        // the second group of a split comes in by another door
+        const way = this.plan.split?.entry && this.plan.split.groupB.includes(`crew_${spec.role}`) ? sim.map.entries.find((e) => e.id === this.plan!.split!.entry) ?? entry : entry;
+        let sx = way.spawn[0] + off[0];
+        let sy = way.spawn[1] + off[1];
+        if (!sim.nav.walkable(way.floor, sx, sy)) {
+          sx = way.spawn[0];
+          sy = way.spawn[1];
         }
-        a = sim.spawnCrewMember(spec.role, spec.name, entry.floor, sx + 0.5, sy + 0.5, false);
+        a = sim.spawnCrewMember(spec.role, spec.name, way.floor, sx + 0.5, sy + 0.5, false);
         if (spec.role === "infiltrator") {
           a.look = "staff_it";
           a.badge = (spec.equipment.badge ?? 0) > 0 ? "B-2207" : null;
@@ -223,6 +455,10 @@ export class CrewTeam {
         robotDist: {},
         holdLabel: "",
         breachOk: false,
+        hideUntil: 0,
+        hideFrom: null,
+        cover: null,
+        coverAt: -99,
       } satisfies MemberMind as unknown as Record<string, unknown>;
     }
     this.assignPreps();
@@ -237,11 +473,35 @@ export class CrewTeam {
     this.sim.radio(a.name, text);
   }
 
+  /** Cameras anyone can see from the street: outdoor ones, and any that look out through a glass entrance. */
+  private obviousCams(): Set<string> {
+    const sim = this.sim;
+    const out = new Set<string>();
+    for (const c of sim.map.cameras) if (c.def.outdoor) out.add(c.id);
+    for (const e of sim.map.entries) {
+      const d = sim.map.doorById.get(e.door);
+      if (!d || !d.def.glass) continue;
+      const inside = this.entryInside(e);
+      for (const c of sim.map.cameras) {
+        if (c.floor !== d.floor || out.has(c.id)) continue;
+        if (dist(c.x, c.y, inside.x + 0.5, inside.y + 0.5) > c.def.range) continue;
+        if (!inCone(c.x, c.y, c.def.yaw * DEG, c.def.fov * DEG, c.def.range, inside.x + 0.5, inside.y + 0.5)) continue;
+        if (sim.los(c.floor, c.x, c.y, inside.x + 0.5, inside.y + 0.5)) out.add(c.id);
+      }
+    }
+    return out;
+  }
+
+  /** The vault door's state: open once it has been cracked. */
+  vaultOpen(): boolean {
+    return this.vaultDoor ? this.sim.doors[this.vaultDoor.index].vaultOpen : false;
+  }
+
   // ======================================================================== risk
   private camWeight(id: string): number {
     const adapt = this.sim.cfg.ai.adaptivity;
     const w = (this.mem.camWatch[id] ?? 0.35) * adapt + 0.35 * (1 - adapt);
-    let cost = this.sim.cfg.ai.caution * (3 + 10 * w);
+    let cost = this.sim.cfg.ai.caution * (3 + 10 * w) * this.style.risk;
     if (this.k.watchedAt >= 0 && this.sim.t - this.k.watchedAt < 6) {
       cost = this.k.watchedNow.has(id) ? cost + 25 : cost * 0.25;
     }
@@ -257,11 +517,12 @@ export class CrewTeam {
     k.risk[1].fill(0);
     for (const [id, b] of k.knownCams) {
       if (b.status !== "ok") continue;
-      const cam = sim.map.cameraById.get(id)!;
+      const cam = k.camOf(id);
+      if (!cam) continue;
       const w = this.camWeight(id);
       const grid = k.risk[cam.floor];
       const lights = sim.map.floors[cam.floor].light;
-      for (const i of k.coverage(cam.index, b.yaw)) {
+      for (const i of k.coverage(cam, b.yaw)) {
         const g = lights[i];
         const lit = g >= 0 ? k.lightBelief[g] : 0.3;
         grid[i] += w * (lit > 0.3 ? 1 : 0.55);
@@ -271,8 +532,13 @@ export class CrewTeam {
       const room = sim.map.roomById.get(s.room)!;
       const armedBelief = s.armed ? 1 : 0.4;
       void si;
-      for (const i of room.tiles) k.risk[room.floor][i] += 1.5 * caution * armedBelief;
+      for (const i of room.tiles) k.risk[room.floor][i] += 1.5 * caution * armedBelief * this.style.risk;
     });
+    // ceiling sensors the operator fitted, once a member has seen one
+    for (const ri of k.sensorRooms) {
+      const room = sim.map.rooms[ri];
+      for (const i of room.tiles) k.risk[room.floor][i] += 1.5 * caution * this.style.risk;
+    }
     const addRadius = (p: Pos, r: number, v: number) => {
       const grid = k.risk[p.f];
       for (let y = Math.floor(p.y - r); y <= Math.ceil(p.y + r); y++)
@@ -312,7 +578,7 @@ export class CrewTeam {
   }
 
   /** Path costs for a member, based on what the crew believes. */
-  costsFor(a: Actor | null, opts: { avoidDoor?: number; urgent?: boolean } = {}): NavCosts {
+  costsFor(a: Actor | null, opts: { avoidDoor?: number; avoidDoors?: ReadonlySet<number>; urgent?: boolean } = {}): NavCosts {
     const sim = this.sim;
     const k = this.k;
     const tech = this.hasAlive("technician");
@@ -323,9 +589,11 @@ export class CrewTeam {
     );
     const isTech = a?.role === "technician";
     const hasBadge = !!a?.badge && !this.mind(a!).badgeFailed;
+    const style = this.style;
+    const dark = !!a && !a.nv;
     return {
       door: (i) => {
-        if (i === opts.avoidDoor) return Infinity;
+        if (i === opts.avoidDoor || opts.avoidDoors?.has(i)) return Infinity;
         const d = sim.map.doors[i];
         const b = k.doors.get(i)!;
         if (d.def.kind === "shutter") return b.down ? (opts.urgent ? 45 : Infinity) : 0.3;
@@ -333,10 +601,12 @@ export class CrewTeam {
         const lockMem = (this.mem.doorLock[d.id] ?? 0) * adapt;
         if (!b.locked) return 0.3 + lockMem * 6;
         if (powerPlanned.has(d.def.zone) && d.def.kind !== "garage") return 6 + lockMem * 2;
-        let c = opts.urgent ? 18 : 24; // breach
+        // plating on a door they have seen makes forcing or hacking it twice as slow
+        const plate = k.reinforced.has(i) ? 2 : 1;
+        let c = (opts.urgent ? 18 : 24) * (opts.urgent ? 1 : style.breach) * plate; // breach
         if (hasBadge && b.mode === "secure") c = Math.min(c, 2);
-        if (isTech) c = Math.min(c, b.mode === "lockdown" ? 12 : 8);
-        else if (tech && tech.controller === "ai") c = Math.min(c, 16);
+        if (isTech) c = Math.min(c, (b.mode === "lockdown" ? 12 : 8) * plate);
+        else if (tech && tech.controller === "ai") c = Math.min(c, 16 * plate);
         if (!hasBadge && infil && infil.controller === "ai" && infil.badge && b.mode === "secure") c = Math.min(c, 12);
         return c + lockMem * 4;
       },
@@ -345,7 +615,15 @@ export class CrewTeam {
         return 1;
       },
       vent: (v) => (k.ventClosed.has(v) ? Infinity : a?.role === "scout" || a?.role === "infiltrator" ? 1 : 4),
-      tile: (f, i) => k.risk[f][i] * (opts.urgent ? 0.3 : 1),
+      tile: (f, i) => {
+        let c = k.risk[f][i] * (opts.urgent ? 0.3 : 1);
+        // without goggles a dark room slows them and costs them their torch
+        if (dark) {
+          const g = sim.map.floors[f].light[i];
+          if (g >= 0 && k.lightBelief[g] < 0.2) c += 0.4;
+        }
+        return c;
+      },
     };
   }
 
@@ -359,6 +637,13 @@ export class CrewTeam {
     return this.sim.nav.lastCost(to.f, to.x, to.y);
   }
 
+  /** The way in a member uses: the plan's, or the second group's own. */
+  private entryFor(a: Actor): EntryDef {
+    const plan = this.plan!;
+    if (plan.split?.entry && plan.split.groupB.includes(a.id)) return this.sim.map.entries.find((e) => e.id === plan.split!.entry) ?? plan.entry;
+    return plan.entry;
+  }
+
   private entryInside(e: EntryDef): TilePos {
     const d = this.sim.map.doorById.get(e.door)!;
     const [x, y] = d.def.tiles[0];
@@ -367,6 +652,10 @@ export class CrewTeam {
       if (!isOutdoor(this.sim.map, d.floor, cx, cy) && this.sim.nav.walkable(d.floor, cx, cy)) return { f: d.floor, x: cx, y: cy };
     }
     return { f: d.floor, x, y };
+  }
+
+  private hasInteract(id: string): boolean {
+    return this.sim.map.interactById.has(id);
   }
 
   private interactTile(id: string, from: { f: FloorId; x: number; y: number }): TilePos {
@@ -383,13 +672,13 @@ export class CrewTeam {
     return { f: it.floor, x: best % GRID_W, y: Math.floor(best / GRID_W) };
   }
 
+  /** Where the job is done: beside the data core, or at the vault door on the side away from the cash. */
   private objectiveTile(): TilePos {
-    if (this.sim.cfg.objective.kind === "datacore") return this.interactTile("datacore", { f: 1, x: 12, y: 3 });
-    return { f: 1, x: 39, y: 11 };
+    return objectiveSpot(this.sim);
   }
 
   private camTile(id: string): TilePos | null {
-    const cam = this.sim.map.cameraById.get(id)!;
+    const cam = this.k.camOf(id)!;
     for (let r = 0; r <= 1; r++)
       for (const [dx, dy] of [
         [0, 0],
@@ -460,34 +749,46 @@ export class CrewTeam {
     const best = [...routes].sort((a, b) => a.cin - b.cin)[0];
     const info = routeInfo(best.path);
     const tripFrom = (id: string) => {
+      if (!this.hasInteract(id)) return 999;
       const tile = this.interactTile(id, objective);
       const a = this.pathCost({ f: objective.f, x: objective.x + 0.5, y: objective.y + 0.5 }, tile, null);
       return isFinite(a) ? a : 999;
     };
 
     if (has("technician")) {
-      // cutting the vault-side power releases fail-safe mag-locks
-      const lockedInZone = info.doors.filter((d) => {
-        const def = sim.map.doors[d].def;
-        return def.zone === "B1C" && def.kind === "mag" && this.k.doors.get(d)!.locked;
-      }).length;
-      const camsInZone = [...this.k.knownCams.keys()].filter((id) => sim.map.cameraById.get(id)!.zone === "B1C").length;
+      // cutting a power zone releases the fail-safe mag-locks in it: pick the zone the route leans on most
       const genFear = mem.generatorUse * adapt;
-      const valuePower =
-        lockedInZone * 8 + camsInZone * 3 * (1 - genFear) + mem.lockdownTendency * adapt * 14 - tripFrom("panel") * 0.5 - 6 * mem.responsiveness;
-      if (cfg.objective.kind === "vault" && cfg.systems.includes("power"))
+      let zoneBest: PowerZoneId | null = null;
+      let zoneVal = -Infinity;
+      let lockedInZone = 0;
+      for (const z of ["L0W", "L0E", "B1C", "B1S"] as PowerZoneId[]) {
+        const locked = info.doors.filter((d) => {
+          const def = sim.map.doors[d].def;
+          return def.zone === z && def.kind === "mag" && this.k.doors.get(d)!.locked;
+        }).length;
+        const cams = [...this.k.knownCams.keys()].filter((id) => this.k.camOf(id)?.zone === z).length;
+        const v = locked * 8 + cams * 3 * (1 - genFear);
+        if (v > zoneVal) {
+          zoneVal = v;
+          zoneBest = z;
+          lockedInZone = locked;
+        }
+      }
+      const valuePower = zoneVal + mem.lockdownTendency * adapt * 14 - tripFrom("panel") * 0.5 - 6 * mem.responsiveness;
+      const zoneName = POWER_ZONES.find((z) => z.id === zoneBest)?.name ?? "the route";
+      if (cfg.objective.kind === "vault" && cfg.systems.includes("power") && this.hasInteract("panel") && zoneBest)
         preps.push({
           value: valuePower,
           op: {
             id: "power",
             kind: "cutPower",
-            act: { type: "cutPower", ref: "panel", arg: "B1C" },
+            act: { type: "cutPower", ref: "panel", arg: zoneBest },
             dest: this.interactTile("panel", objective),
             role: "technician",
-            why: `cut Basement Core power: releases ${lockedInZone} mag-lock${lockedInZone === 1 ? "" : "s"} on the route`,
+            why: `cut ${zoneName} power: releases ${lockedInZone} mag-lock${lockedInZone === 1 ? "" : "s"} on the route`,
           },
         });
-      if (genFear > 0.35 && valuePower > 0)
+      if (genFear > 0.35 && valuePower > 0 && this.hasInteract("generator"))
         preps.push({
           value: 6 + genFear * 12 - tripFrom("generator") * 0.4,
           op: {
@@ -499,10 +800,10 @@ export class CrewTeam {
             why: `kill the generator: they lean on backup power (${Math.round(mem.generatorUse * 100)}%)`,
           },
         });
-      const tapTile = this.interactTile("nvr", objective);
+      const tapTile = this.hasInteract("nvr") ? this.interactTile("nvr", objective) : objective;
       const watchUncertain = Object.values(mem.camWatch).filter((v) => v > 0.25 && v < 0.75).length;
       const valueTap = info.camRisk * 0.3 + watchUncertain * 1.2 + 4 - tripFrom("nvr") * 0.45;
-      if (cfg.objective.kind === "vault" && (cfg.crew.find((c) => c.role === "technician")?.equipment.tap ?? 0) > 0)
+      if (cfg.objective.kind === "vault" && this.hasInteract("nvr") && (cfg.crew.find((c) => c.role === "technician")?.equipment.tap ?? 0) > 0)
         preps.push({
           value: valueTap,
           op: {
@@ -515,23 +816,35 @@ export class CrewTeam {
           },
         });
       const policeFast = Math.max(0, 75 - mem.policeLatency) / 3;
-      preps.push({
-        value: policeFast + (mem.nights > 0 ? 3 : 0) - tripFrom("telecom") * 0.35,
-        op: {
-          id: "phone",
-          kind: "cutPhone",
-          act: { type: "cutPhone", ref: "telecom" },
-          dest: this.interactTile("telecom", objective),
-          role: "technician",
-          why: `cut the phone line: they called police after ≈${Math.round(mem.policeLatency)} s last time`,
-        },
-      });
+      if (this.hasInteract("telecom"))
+        preps.push({
+          value: policeFast + (mem.nights > 0 ? 3 : 0) - tripFrom("telecom") * 0.35,
+          op: {
+            id: "phone",
+            kind: "cutPhone",
+            act: { type: "cutPhone", ref: "telecom" },
+            dest: this.interactTile("telecom", objective),
+            role: "technician",
+            why: `cut the phone line: they called police after ≈${Math.round(mem.policeLatency)} s last time`,
+          },
+        });
       const loops = cfg.crew.find((c) => c.role === "technician")?.equipment.loop ?? 0;
       if (loops > 0 && cfg.objective.kind === "vault") {
-        const candidates = ["C20", "C21", "C17"].filter((id) => this.k.knownCams.has(id));
-        candidates
-          .map((id) => ({ id, w: this.camWeight(id) }))
-          .sort((a, b) => b.w - a.w)
+        // the cameras that watch the last stretch of the way in, most covering first
+        const lastLeg = (best.path ?? []).slice(-45);
+        const covers = new Map<string, number>();
+        for (const [id, b] of this.k.knownCams) {
+          const cam = this.k.camOf(id);
+          if (!cam || cam.def.outdoor || b.status !== "ok") continue;
+          const cov = new Set(this.k.coverage(cam, b.yaw));
+          let n = 0;
+          for (const st of lastLeg) if (st.f === cam.floor && cov.has(st.y * GRID_W + st.x)) n++;
+          if (cam.floor === objective.f && cov.has(objective.y * GRID_W + objective.x)) n += 4;
+          if (n >= 3) covers.set(id, n);
+        }
+        [...covers.keys()]
+          .map((id) => ({ id, w: this.camWeight(id), n: covers.get(id)! }))
+          .sort((a, b) => b.w * (1 + Math.min(b.n, 12) / 12) - a.w * (1 + Math.min(a.n, 12) / 12))
           .slice(0, loops)
           .forEach(({ id, w }) => {
             const tile = this.camTile(id);
@@ -544,7 +857,7 @@ export class CrewTeam {
                 act: { type: "loopCam", ref: id },
                 dest: tile,
                 role: "technician",
-                why: `loop ${id} ${sim.map.cameraById.get(id)!.def.name}: it covers the approach`,
+                why: `loop ${id} ${this.k.camOf(id)!.def.name}: it covers the approach`,
               },
             });
           });
@@ -571,7 +884,7 @@ export class CrewTeam {
       .sort((a, b) => b.value - a.value)
       .reduce<typeof preps>((acc, p) => {
         const sameRole = acc.filter((x) => x.op.role === p.op.role).length;
-        if (sameRole < (p.op.role === "technician" ? 3 : 1)) acc.push(p);
+        if (sameRole < (p.op.role === "technician" ? this.style.preps : 1)) acc.push(p);
         return acc;
       }, []);
     // generator sabotage only makes sense alongside the power cut
@@ -611,7 +924,7 @@ export class CrewTeam {
         .sort((a, b) => b.d - a.d)[0];
       if (farPull && cfg.systems.includes("fire"))
         opts.push({
-          v: 8 + mem.lockdownTendency * adapt * 14 + mem.responsiveness * 6,
+          v: 8 + mem.lockdownTendency * adapt * 14 + mem.responsiveness * 6 + (this.style.loud - 0.5) * 8,
           d: {
             kind: "fire",
             dest: this.interactTile(farPull.p.id, { f: farPull.p.floor, x: farPull.p.cx, y: farPull.p.cy }),
@@ -621,15 +934,15 @@ export class CrewTeam {
           },
         });
       const watchedCam = [...this.k.knownCams.keys()]
-        .map((id) => ({ id, w: this.mem.camWatch[id] ?? 0.35, cam: sim.map.cameraById.get(id)! }))
+        .map((id) => ({ id, w: this.mem.camWatch[id] ?? 0.35, cam: this.k.camOf(id)! }))
         .filter((c) => !c.cam.def.outdoor && dist(c.cam.x, c.cam.y, objective.x, objective.y) + (c.cam.floor === objective.f ? 0 : 25) > 18)
         .sort((a, b) => b.w - a.w)[0];
       if (watchedCam) {
-        const cov = this.k.coverage(watchedCam.cam.index, watchedCam.cam.def.yaw * (Math.PI / 180));
+        const cov = this.k.coverage(watchedCam.cam, watchedCam.cam.def.yaw * DEG);
         const mid = cov[Math.floor(cov.length * 0.6)] ?? cov[0];
         if (mid !== undefined)
           opts.push({
-            v: 5 + watchedCam.w * 12 * adapt + (1 - mem.responsiveness) * 3,
+            v: 5 + watchedCam.w * 12 * adapt + (1 - mem.responsiveness) * 3 - (this.style.loud - 0.5) * 3,
             d: {
               kind: "show",
               dest: { f: watchedCam.cam.floor, x: mid % GRID_W, y: Math.floor(mid / GRID_W) },
@@ -644,7 +957,7 @@ export class CrewTeam {
         .filter((r) => dist(r.cx, r.cy, objective.x, objective.y) + (r.floor === objective.f ? 0 : 25) > 15)[0];
       if (sensorRoom)
         opts.push({
-          v: 5 + mem.responsiveness * 5,
+          v: 5 + mem.responsiveness * 5 + (this.style.loud - 0.5) * 4,
           d: {
             kind: "noise",
             dest: { f: sensorRoom.floor, x: Math.floor(sensorRoom.cx), y: Math.floor(sensorRoom.cy) },
@@ -663,25 +976,9 @@ export class CrewTeam {
       }
     }
 
-    // rally point: the least exposed tile a short walk from the objective
-    const rallyRooms = cfg.objective.kind === "vault" ? ["vault_entry", "lift_lobby", "stairs_b1", "generator", "tunnel"] : ["storage_b", "tunnel", "electrical", "server"];
-    let rally: TilePos = objective;
-    let rbest = Infinity;
-    for (const rid of rallyRooms) {
-      const room = sim.map.roomById.get(rid)!;
-      for (const i of room.tiles) {
-        if (sim.map.floors[room.floor].solid[i]) continue;
-        const x = i % GRID_W;
-        const y = Math.floor(i / GRID_W);
-        const v = this.k.risk[room.floor][i] * 2 + dist(x, y, objective.x, objective.y) * 0.4 + (room.floor === objective.f ? 0 : 20);
-        if (v < rbest) {
-          rbest = v;
-          rally = { f: room.floor, x, y };
-        }
-      }
-    }
-
-    return {
+    const rally = this.pickRally(objective);
+    const route = chosenRoute.path;
+    const plan: Plan = {
       entry: chosenRoute.e,
       exit: chosenRoute.exit,
       preps: finalPreps.map((p) => ({ ...p.op, assignee: null, status: "pending" as const })),
@@ -690,7 +987,118 @@ export class CrewTeam {
       objective,
       reasons,
       entryScores,
+      feint: null,
+      split: null,
     };
+    plan.feint = this.planFeint(plan, objective, rally);
+    if (plan.feint) reasons.push(`Feint: ${diversion!.why.split(":")[0]}, then move through ${plan.feint.cam ?? "the watched stretch"} while eyes are elsewhere.`);
+    plan.split = this.planSplit(route, chosenRoute.e, objective);
+    if (plan.split) reasons.push("Split in two: the second group takes another way so a single lockdown cannot stop everyone.");
+    reasons.push(`${this.style.label}: ${this.style.blurb}.`);
+    return plan;
+  }
+
+  /** The least exposed tile a short walk from the objective, in a room the crew can actually reach. */
+  private pickRally(objective: TilePos): TilePos {
+    const sim = this.sim;
+    const map = sim.map;
+    const datacore = sim.cfg.objective.kind === "datacore";
+    let rally: TilePos = objective;
+    let rbest = Infinity;
+    for (const room of map.rooms) {
+      // the cash room is behind the vault door; a room only the vault door leads to is no place to wait
+      if (room.index === this.lootRoom) continue;
+      if (room.doors.length && room.doors.every((d) => map.doors[d].def.kind === "vault")) continue;
+      if (room.floor !== objective.f || dist(room.cx, room.cy, objective.x, objective.y) > 26) continue;
+      for (const i of room.tiles) {
+        if (map.floors[room.floor].solid[i]) continue;
+        const x = i % GRID_W;
+        const y = Math.floor(i / GRID_W);
+        const d = dist(x, y, objective.x, objective.y);
+        if (datacore && d < 5) continue;
+        const v = this.k.risk[room.floor][i] * 2 + d * 0.4;
+        if (v < rbest) {
+          rbest = v;
+          rally = { f: room.floor, x, y };
+        }
+      }
+    }
+    return rally;
+  }
+
+  /**
+   * If the last stretch before the objective is under a camera they know of, and a distraction can be set off
+   * far from it, the team waits out of sight for the diversion and only then walks through.
+   */
+  private planFeint(plan: Plan, objective: TilePos, rally: TilePos): Feint | null {
+    const div = plan.diversion;
+    if (!div || this.sim.cfg.objective.kind !== "vault") return null;
+    const path = this.planPath({ f: rally.f, x: rally.x + 0.5, y: rally.y + 0.5 }, objective, null);
+    if (!path || path.length < 4) return null;
+    const k = this.k;
+    let first = -1;
+    for (let j = 1; j < path.length; j++) {
+      const st = path[j];
+      if (st.f !== objective.f) continue;
+      if (k.risk[st.f][st.y * GRID_W + st.x] >= 1.8) {
+        first = j;
+        break;
+      }
+    }
+    if (first < 0) return null;
+    const choke = path[first];
+    // the diversion has to be a long way from the choke point, or it is no feint
+    const far = dist(div.dest.x, div.dest.y, choke.x, choke.y) + (div.dest.f === choke.f ? 0 : 30);
+    if (far < 18) return null;
+    // stage a few tiles back along the approach, off the cameras
+    let stage: TilePos = { f: rally.f, x: rally.x, y: rally.y };
+    for (let j = first - 1; j >= Math.max(0, first - 8); j--) {
+      const st = path[j];
+      if (st.f !== objective.f) break;
+      if (k.risk[st.f][st.y * GRID_W + st.x] < 0.9) {
+        stage = { f: st.f, x: st.x, y: st.y };
+        break;
+      }
+    }
+    // an approach already in the open at the rally is no feint either
+    if (k.risk[stage.f][stage.y * GRID_W + stage.x] >= 1.8) return null;
+    const cams = k.camsCovering(choke.f, choke.x, choke.y);
+    return { stage, choke: { f: choke.f, x: choke.x, y: choke.y }, cam: cams[0] ?? null, state: "idle", stagedAt: null, readyAt: null, firedAt: null, goAt: null };
+  }
+
+  /**
+   * A second route to the same place for part of the crew, so that one locked door cannot stop everyone: it avoids the
+   * doors the first route leans on, or, when the inside of the building leaves no other way, starts from another entrance.
+   */
+  private planSplit(route: PathStep[] | null, entry: EntryDef, objective: TilePos): Split | null {
+    const sim = this.sim;
+    const crew = sim.cfg.crew.filter((c) => c.role !== "distractor");
+    if (!this.style.split || crew.length < 3 || !route) return null;
+    const map = sim.map;
+    const roles = sim.cfg.crew.map((c) => c.role);
+    const second = (["scout", "infiltrator"] as CrewRole[]).find((r) => roles.includes(r)) ?? (roles.includes("technician") && roles.includes("leader") ? ("leader" as CrewRole) : null);
+    if (!second) return null;
+    const groupB = [`crew_${second}`];
+    const lockable = (d: number) => map.doors[d].def.kind === "mag" && this.k.doors.get(d)!.mode !== "open";
+    const primary = route.filter((s) => s.kind === "door" && lockable(s.ref)).map((s) => s.ref);
+    const start = { f: entry.floor, x: entry.spawn[0] + 0.5, y: entry.spawn[1] + 0.5 };
+    const base = this.pathCost(start, objective, null);
+    // avoid as many of the main route's doors as an alternative allows, the ones nearest the objective first
+    for (let n = Math.min(primary.length, 3); n >= 1 && primary.length >= 2; n--) {
+      const avoid = new Set(primary.slice(-n));
+      const alt = sim.nav.find(start.f, start.x, start.y, objective.f, objective.x, objective.y, this.costsFor(null, { avoidDoors: avoid }));
+      if (!alt) continue;
+      if (sim.nav.lastCost(objective.f, objective.x, objective.y) - base > 60) continue;
+      return { avoid: [...avoid], groupB };
+    }
+    // another way in altogether: the best other entrance, if it is not much worse
+    let best: { e: EntryDef; c: number } | null = null;
+    for (const e of map.entries) {
+      if (e.id === entry.id || !sim.cfg.entries.includes(e.id)) continue;
+      const c = this.pathCost({ f: e.floor, x: e.spawn[0] + 0.5, y: e.spawn[1] + 0.5 }, objective, null);
+      if (isFinite(c) && c - base <= 45 && (!best || c < best.c)) best = { e, c };
+    }
+    return best ? { avoid: primary.slice(-2), groupB, entry: best.e.id } : null;
   }
 
   private assignPreps() {
@@ -714,6 +1122,17 @@ export class CrewTeam {
     if (this.ended) return;
     this.heat = Math.max(0, this.heat - 0.45 * dt);
     this.exposureHeat = Math.max(0, this.exposureHeat - 0.3 * dt);
+    this.readLevel = Math.max(0, this.readLevel - 0.012 * dt);
+    if (this.stance === "ground" && t >= this.groundUntil) {
+      this.stance = "normal";
+      this.log.push(`${sim.clock()} coming out of cover`);
+    }
+    for (const m of this.active()) {
+      if (m.noise >= 0.55) {
+        this.metrics.loudSeconds += dt;
+        sim.stats.loudSeconds += dt;
+      }
+    }
 
     // staging: the crew waits outside until the job starts
     if (this.phase === "staging") {
@@ -791,7 +1210,7 @@ export class CrewTeam {
     };
     if (lines[p]) this.say(leader, lines[p]);
     this.log.push(`${this.sim.clock()} phase → ${p}`);
-    if (p === "objective") this.signals.add("divert");
+    if (p === "objective" && !this.beginFeint()) this.signals.add("divert");
   }
 
   // ======================================================================== director
@@ -804,16 +1223,26 @@ export class CrewTeam {
     if (!live.length) return;
     const carried = live.reduce((s, m) => s + m.loot + (m.drive ? sim.cfg.objective.lootTarget : 0), 0) + sim.stats.lootExtracted;
     const target = sim.cfg.objective.lootTarget;
-    const vaultOpen = sim.doors[sim.map.doorById.get("v_vault")!.index].vaultOpen;
+    const vaultOpen = this.vaultOpen();
+    if (vaultOpen && this.vaultOpenedAt === null) this.vaultOpenedAt = t;
     const lootLeft = Object.values(sim.loot).reduce((s, v) => s + v, 0);
     // bigger crews hold their nerve longer; losing the leader shakes them
-    const abortHeat = sim.cfg.ai.abortHeat * (1 + 0.08 * Math.max(0, crew.length - 3)) * (this.leaderDown ? 0.85 : 1);
+    const abortHeat =
+      sim.cfg.ai.abortHeat * (1 + 0.08 * Math.max(0, crew.length - 3)) * (this.leaderDown ? 0.85 : 1) * this.style.nerve * (this.stance === "burn" ? 1.25 : 1);
     const crackAct = live.find((m) => m.action?.type === "crackVault")?.action;
     const crackingWell = !!crackAct && (t - crackAct.t0) / crackAct.dur > 0.25;
 
     if (this.phase === "prep") {
+      // once the operator is known to be awake, the police clock is running: drop the preparation that does not fit
+      if (this.timePressure(vaultOpen, carried, target) < 12) {
+        for (const p of plan.preps)
+          if (p.status === "pending") {
+            p.status = "failed";
+            this.log.push(`${sim.clock()} no time for: ${p.why.split(":")[0]}`);
+          }
+      }
       const pending = plan.preps.filter((p) => p.status === "pending" || p.status === "active");
-      if (pending.length === 0 || t - this.phaseAt > 65) this.setPhase("objective");
+      if (pending.length === 0 || t - this.phaseAt > 65 * this.style.patience || (this.stance === "burn" && t - this.phaseAt > 8)) this.setPhase("objective");
     }
     if (this.phase === "objective" || this.phase === "prep") {
       const enough = sim.cfg.objective.kind === "datacore" ? live.some((m) => m.drive) : carried >= target;
@@ -848,6 +1277,10 @@ export class CrewTeam {
       } else if ((this.k.sirens || this.k.policeOnSite || sim.timeLeft() < 40) && carried > 0) this.setPhase("extract");
     }
 
+    this.runFeint();
+    this.lookoutWatch();
+    this.metrics.maxHeat = Math.max(this.metrics.maxHeat, this.heat);
+
     // keep the door request alive only while it matters
     if (this.doorRequest) {
       const dr = this.doorRequest;
@@ -855,6 +1288,166 @@ export class CrewTeam {
       if (!by || by.status !== "active" || sim.doorPassable(dr.door) || t - dr.t > 40 || by.blocked?.ref !== dr.door)
         this.doorRequest = null;
     }
+  }
+
+  /**
+   * Seconds to spare if the job is finished at the pace it needs, against the police clock the crew assumes
+   * from the moment it first sees the operator react. Infinity until then: they cannot know a call went out.
+   */
+  timePressure(vaultOpen: boolean, carried: number, target: number): number {
+    if (this.alertAt === null) return Infinity;
+    const need = this.timeToFinish(vaultOpen, carried, target);
+    // they expect the call a while after the first sign (sooner if this operator has been quick before), then the usual response time
+    const callLag = Math.min(60, this.mem.policeLatency) * 0.6;
+    return this.alertAt + callLag + POLICE_GUESS - this.sim.t - need;
+  }
+
+  // ======================================================================== feint
+  /** The team is about to commit: if a feint is planned, send the distractor first and make the rest wait for it. */
+  private beginFeint(): boolean {
+    const f = this.plan?.feint;
+    const div = this.plan?.diversion;
+    if (!f || !div || div.done) return false;
+    const d = this.hasAlive("distractor");
+    if (!d || d.controller !== "ai") return false;
+    f.state = "stage";
+    f.stagedAt = this.sim.t;
+    return true;
+  }
+
+  private feintHolding(): boolean {
+    const f = this.plan?.feint;
+    return !!f && (f.state === "stage" || f.state === "fire" || f.state === "wait");
+  }
+
+  /** Where a member waits for the diversion: around the staging tile. */
+  private feintSpot(a: Actor): TilePos {
+    const f = this.plan!.feint!;
+    const offs = [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ];
+    const [dx, dy] = offs[this.members().indexOf(a) % offs.length];
+    const x = f.stage.x + dx;
+    const y = f.stage.y + dy;
+    return this.sim.nav.walkable(f.stage.f, x, y) ? { f: f.stage.f, x, y } : f.stage;
+  }
+
+  /** stage, fire, wait, go: the diversion is set off only once the team is in place, and they move only after it lands. */
+  private runFeint() {
+    const plan = this.plan;
+    const f = plan?.feint;
+    if (!plan || !f || f.state === "idle" || f.state === "done") return;
+    const sim = this.sim;
+    const t = sim.t;
+    const div = plan.diversion;
+    const distractor = this.hasAlive("distractor");
+    if (!div || !distractor || this.phase === "abort" || this.phase === "extract") {
+      f.state = "done";
+      this.signals.add("divert");
+      return;
+    }
+    if (f.state !== "go" && this.timePressure(this.vaultOpen(), 0, sim.cfg.objective.lootTarget) < 0) {
+      f.state = "done";
+      this.signals.add("divert");
+      this.log.push(`${sim.clock()} no time for the feint; going now`);
+      return;
+    }
+    if (f.state === "stage") {
+      const holders = this.active().filter((m) => m.controller === "ai" && m.role !== "distractor");
+      const inPlace = holders.every((m) => m.f === f.stage.f && dist(m.x, m.y, f.stage.x + 0.5, f.stage.y + 0.5) < 4.5);
+      const dReady = distractor.status !== "active" || (distractor.f === div.dest.f ? dist(distractor.x, distractor.y, div.dest.x + 0.5, div.dest.y + 0.5) < 14 : false);
+      if ((inPlace && dReady) || t - (f.stagedAt ?? t) > 28) {
+        f.state = "fire";
+        f.readyAt = t;
+        this.signals.add("divert");
+        this.say(this.active().find((m) => m.role === "leader") ?? holders[0], `In place, out of ${f.cam ?? "their"} sight. ${distractor.name}, now.`);
+      }
+    } else if (f.state === "fire") {
+      if (div.done) {
+        f.firedAt = t;
+        f.state = "wait";
+      } else if (t - (f.stagedAt ?? t) > 100) {
+        f.state = "go";
+        f.goAt = t;
+        this.log.push(`${sim.clock()} the diversion never came; going anyway`);
+      }
+    } else if (f.state === "wait") {
+      if (t >= (f.firedAt ?? t) + 3.5) {
+        f.state = "go";
+        f.goAt = t;
+        this.metrics.feints++;
+        sim.stats.feints++;
+        this.log.push(`${sim.clock()} feint landed; moving through ${f.cam ?? "the watched stretch"}`);
+        this.say(this.active().find((m) => m.role === "leader") ?? this.active()[0], `Their eyes are on the other side. Through ${f.cam ?? "the cameras"} now, quietly.`);
+      }
+    } else if (f.state === "go" && t - (f.goAt ?? t) > 30) f.state = "done";
+  }
+
+  // ======================================================================== lookout
+  /** The scout watches for people and machines coming and warns the others, who then keep out of sight. */
+  lookout(): Actor | undefined {
+    return this.active().find((m) => m.role === "scout" && m.controller === "ai");
+  }
+
+  private lookoutWatch() {
+    const sim = this.sim;
+    const t = sim.t;
+    const k = this.k;
+    const lookout = this.lookout();
+    if (!lookout || t < sim.comms.jamUntil) return;
+    const pools: [string, Map<string, { f: FloorId; x: number; y: number; t: number; by?: string }>][] = [
+      ["staff", k.staff],
+      ["robot", k.robots],
+    ];
+    for (const [kind, pool] of pools) {
+      for (const [id, s] of pool) {
+        if (s.by !== lookout.id || t - s.t > 1.5) continue;
+        if (t - (this.warnedAt.get(id) ?? -99) < 12) continue;
+        const toWarn = this.active().filter(
+          (m) => m.controller === "ai" && m !== lookout && m.f === s.f && dist(m.x, m.y, s.x, s.y) <= 14 && !m.loot && !this.mind(m).flee,
+        );
+        if (!toWarn.length && dist(lookout.x, lookout.y, s.x, s.y) > 8) continue;
+        this.warnedAt.set(id, t);
+        this.metrics.warnings++;
+        sim.stats.warnings++;
+        const place = sim.place(s);
+        this.say(lookout, kind === "robot" ? `Robot in the ${place}. Get down, let it pass.` : `Staff in the ${place}. Get low, out of sight.`);
+        for (const m of [...toWarn, lookout]) {
+          const mm = this.mind(m);
+          if (mm.hideUntil <= t) {
+            this.metrics.hides++;
+            sim.stats.hides++;
+          }
+          mm.hideUntil = t + 6;
+          mm.hideFrom = { f: s.f, x: s.x, y: s.y };
+        }
+      }
+    }
+  }
+
+  /** A nearby tile out of the cameras and out of the line of sight of whatever they are hiding from. */
+  private coverSpot(a: Actor, from: Pos | null): TilePos {
+    const sim = this.sim;
+    const k = this.k;
+    let best: TilePos = { f: a.f, x: Math.floor(a.x), y: Math.floor(a.y) };
+    let bv = Infinity;
+    for (let dy = -5; dy <= 5; dy++)
+      for (let dx = -5; dx <= 5; dx++) {
+        const x = Math.floor(a.x) + dx;
+        const y = Math.floor(a.y) + dy;
+        if (!sim.nav.walkable(a.f, x, y)) continue;
+        const exposed = from && from.f === a.f && sim.los(a.f, from.x, from.y, x + 0.5, y + 0.5) ? 6 : 0;
+        const v = k.risk[a.f][y * GRID_W + x] * 3 + Math.hypot(dx, dy) * 0.8 + exposed;
+        if (v < bv) {
+          bv = v;
+          best = { f: a.f, x, y };
+        }
+      }
+    return best;
   }
 
   // ======================================================================== perception
@@ -869,23 +1462,24 @@ export class CrewTeam {
     const share = !jammed || a.controller === "human";
     void share;
 
-    // cameras
-    for (const cam of sim.map.cameras) {
-      if (cam.floor !== a.f) continue;
+    // cameras (a decoy housing looks like one until someone tries it or reads the recorder)
+    for (const cam of this.allCams) {
+      if (cam.floor !== a.f || k.decoys.has(cam.id)) continue;
       const d = dist(a.x, a.y, cam.x, cam.y);
       const detector = (a.equipment.detector ?? 0) > 0 && d <= 7;
       if (!detector && (d > sight + 2 || !sim.los(a.f, a.x, a.y, cam.x, cam.y))) continue;
-      const cs = sim.cams[cam.index];
+      const cs = cam.index < sim.map.cameras.length ? sim.cams[cam.index] : null;
+      const yaw = cs ? cs.yaw : cam.def.yaw * DEG;
       const prev = k.knownCams.get(cam.id);
-      const status = cs.status === "obscured" ? "obscured" : cs.looped ? (prev?.status === "looped" ? "looped" : "ok") : "ok";
+      const status = cs && cs.status === "obscured" ? "obscured" : cs && cs.looped ? (prev?.status === "looped" ? "looped" : "ok") : "ok";
       if (!prev) {
         k.markDirty();
         if (a.role === "scout" || sim.rng.chance(0.4)) this.say(a, `New camera: ${cam.id} over ${sim.place({ f: cam.floor, x: cam.x, y: cam.y })}.`);
-      } else if (Math.abs(prev.yaw - cs.yaw) > 0.08) {
+      } else if (Math.abs(prev.yaw - yaw) > 0.08) {
         k.markDirty();
-        if (cs.panChangedAt > prev.seenAt && t - cs.panChangedAt < 6) this.noticeResponse("ptz", { f: cam.floor, x: cam.x, y: cam.y }, cam.id);
+        if (cs && cs.panChangedAt > prev.seenAt && t - cs.panChangedAt < 6) this.noticeResponse("ptz", { f: cam.floor, x: cam.x, y: cam.y }, cam.id);
       }
-      k.knownCams.set(cam.id, { yaw: cs.yaw, status: prev?.status === "looped" ? "looped" : status, seenAt: t, intel: false });
+      k.knownCams.set(cam.id, { yaw, status: prev?.status === "looped" ? "looped" : status, seenAt: t, intel: false });
     }
 
     // doors (reader LEDs and shutters are visible)
@@ -903,6 +1497,22 @@ export class CrewTeam {
       }
       if (obs.locked !== prev.locked || obs.mode !== prev.mode || obs.down !== prev.down) k.markDirty();
       k.doors.set(d.index, { ...obs, seenAt: t });
+      // a steel plate on the door is plain to see
+      if (sim.deploys.length && !k.reinforced.has(d.index) && reinforcementOn(sim, d.id)) {
+        k.reinforced.add(d.index);
+        k.markDirty();
+        this.say(a, `${d.def.name} has been plated. That will take twice as long.`);
+      }
+    }
+    // a ceiling sensor over a room is as visible as the building's own
+    for (const dp of sim.deploys) {
+      if (dp.kind !== "sensor" || dp.f !== a.f) continue;
+      const ri = sim.map.floors[dp.f].room[idx(dp.x, dp.y)];
+      if (ri < 0 || k.sensorRooms.has(ri)) continue;
+      if (dist(a.x, a.y, dp.x + 0.5, dp.y + 0.5) > sight || !sim.los(a.f, a.x, a.y, dp.x + 0.5, dp.y + 0.5)) continue;
+      k.sensorRooms.add(ri);
+      k.markDirty();
+      this.say(a, `Motion sensor in the ${sim.map.rooms[ri].name}. Slow and low in there.`);
     }
 
     // other people and machines
@@ -910,8 +1520,10 @@ export class CrewTeam {
       if (o === a || o.kind === "criminal" || o.status !== "active" || o.f !== a.f || o.transit) continue;
       const d = dist(a.x, a.y, o.x, o.y);
       const lit = sim.lightAt(o.f, o.x, o.y) > 0.2 || o.flashlight || o.kind === "robot";
-      if (d > (lit ? sight + 2 : 3.5) || !sim.los(a.f, a.x, a.y, o.x, o.y)) continue;
-      const s = { f: o.f, x: o.x, y: o.y, t, stationary: o.speed < 0.05 };
+      // the lookout stands where it can see further
+      const reach = a.role === "scout" ? 3 : 0;
+      if (d > (lit ? sight + 2 + reach : 3.5) || !sim.los(a.f, a.x, a.y, o.x, o.y)) continue;
+      const s = { f: o.f, x: o.x, y: o.y, t, stationary: o.speed < 0.05, by: a.id };
       if (o.kind === "robot") {
         const before = k.robots.get(o.id);
         if (!before || dist(before.x, before.y, o.x, o.y) > 1.5) k.markDirty();
@@ -934,6 +1546,13 @@ export class CrewTeam {
       } else {
         if (!k.staff.has(o.id) || t - k.staff.get(o.id)!.t > 10) k.markDirty();
         k.staff.set(o.id, s);
+        // patient crews do not wait to be told: someone close enough to see them means getting out of the way
+        if (this.style.id === "ghosts" && d < 6 && m.hideUntil <= t && !a.action && a.loot === 0) {
+          m.hideUntil = t + 4;
+          m.hideFrom = { f: o.f, x: o.x, y: o.y };
+          this.metrics.hides++;
+          sim.stats.hides++;
+        }
       }
     }
 
@@ -1029,6 +1648,8 @@ export class CrewTeam {
       k.watchedNow = now;
       k.watchedAt = t;
       if (changed) k.markDirty();
+      // the recorder lists every camera it has; a housing that is not on the list is a dummy
+      for (const id of [...k.decoyCams.keys()]) if (k.knownCams.has(id) && !k.decoys.has(id)) this.onDecoyFound(id, this.active().find((m) => m.role === "technician")?.id ?? null);
       for (const id of now) bump(this.mem.camWatch, id, 1, 0.05);
     }
     // old sightings fade
@@ -1057,6 +1678,8 @@ export class CrewTeam {
       mem.responsiveness = ema(mem.responsiveness, 1, 0.15);
       mem.samples++;
     }
+    if (this.alertAt === null && kind !== "police" && kind !== "elevator" && kind !== "vent") this.alertAt = t;
+    this.readOperator(kind);
     const heatAdd = RESPONSE_HEAT[kind] ?? 4;
     this.heat += kind === "alarm" ? heatAdd * (0.4 + 0.6 * alarmCredibility(mem)) : heatAdd;
     if (kind === "lock" || kind === "shutter") {
@@ -1069,6 +1692,50 @@ export class CrewTeam {
     }
     this.k.markDirty();
     this.log.push(`${sim.clock()} noticed ${kind}${ref ? ` (${ref})` : ""}${attributed ? `, blamed ${attributed} camera exposure${attributed > 1 ? "s" : ""}` : ""}`);
+  }
+
+  /**
+   * Each response they see (a door locking as they near it, a camera panning after them, lights coming on) is
+   * evidence the operator is awake. Enough of it and the crew changes how it works.
+   */
+  private readOperator(kind: string) {
+    if (this.phase === "abort" || this.phase === "extract") return;
+    const weight: Record<string, number> = { lock: 0.3, shutter: 0.35, ptz: 0.25, lights: 0.2, robot: 0.3, alarm: 0.15, vent: 0.2, elevator: 0.2, jam: 0.2 };
+    this.readLevel = Math.min(1, this.readLevel + (weight[kind] ?? 0));
+    if (this.readLevel < 0.6 || this.stance !== "normal") return;
+    const sim = this.sim;
+    const t = sim.t;
+    const leader = this.active().find((m) => m.role === "leader") ?? this.active()[0];
+    const carrying = this.active().some((m) => m.loot > 0 || m.drive);
+    if (this.style.id === "ghosts" && this.groundTimes < 2 && !carrying) {
+      this.stance = "ground";
+      this.groundTimes++;
+      this.groundUntil = t + 22;
+      this.readLevel *= 0.5;
+      this.metrics.groundings++;
+      this.log.push(`${sim.clock()} they are on to us: lying low for a while`);
+      this.say(leader, "They're on to us. Everybody get low and quiet. We wait it out.");
+    } else if (this.style.id === "smash" || (this.style.id === "balanced" && sim.cfg.ai.aggression >= 0.6)) {
+      this.stance = "burn";
+      this.log.push(`${sim.clock()} they know we are here: dropping the fiddly parts, going straight in`);
+      this.say(leader, "They know. No more fiddling, we go now.");
+      if (this.phase === "prep") this.setPhase("objective");
+    }
+  }
+
+  /** A crew member took a housing for a camera and wasted time or kit on it; now they all know. */
+  onDecoyFound(camId: string, by: string | null) {
+    const k = this.k;
+    if (k.decoys.has(camId)) return;
+    k.decoys.add(camId);
+    k.knownCams.delete(camId);
+    k.exposures = k.exposures.filter((e) => e.cam !== camId);
+    k.markDirty();
+    this.metrics.decoysFound++;
+    bump(this.mem.camWatch, camId, 0, 0.5);
+    const a = by ? this.sim.actorById.get(by) : undefined;
+    this.say(a ?? this.active()[0], `${camId} is a dummy: no wire, no lens. Somebody's been playing games.`);
+    this.log.push(`${this.sim.clock()} ${camId} turned out to be a decoy`);
   }
 
   // ======================================================================== member behaviour
@@ -1106,12 +1773,24 @@ export class CrewTeam {
 
     const leave = (label: string): Task => {
       const exit = this.bestExit(a);
-      return { key: `leave:${exit.id}`, label, dest: { f: exit.floor, x: exit.spawn[0], y: exit.spawn[1] }, leave: true, mode: police || a.loot > 0 ? "run" : "walk" };
+      // a quiet crew carries the bags out at a walk; a loud one runs
+      return { key: `leave:${exit.id}`, label, dest: { f: exit.floor, x: exit.spawn[0], y: exit.spawn[1] }, leave: true, mode: police || (a.loot > 0 && this.style.loud > 0.3) ? "run" : "walk" };
     };
 
     if (m.flee || this.phase === "abort") return leave("Getting out");
     if (this.phase === "extract" && (a.loot > 0 || a.drive || this.phase === "extract")) return leave(a.loot > 0 ? "Extracting the loot" : "Extracting");
     if ((a.loot > 0 && a.loot >= a.capacity) || a.drive) return leave("Carrying out");
+
+    // out of sight: the lookout warned of someone coming, or the crew is lying low after being read
+    const lowGround = this.stance === "ground" && t < this.groundUntil && a.loot === 0 && !a.drive;
+    if (m.hideUntil > t || lowGround) {
+      if (!m.cover || t - m.coverAt > 8) {
+        m.cover = this.coverSpot(a, m.hideFrom);
+        m.coverAt = t;
+      }
+      return { key: "hide", label: lowGround ? "Lying low" : "Keeping out of sight", dest: m.cover, act: { type: "hide", ref: "cover" }, mode: "sneak" };
+    }
+    m.cover = null;
 
     // help a teammate at a locked door
     const dr = this.doorRequest;
@@ -1124,7 +1803,10 @@ export class CrewTeam {
       return { key: `help:${dr.door}`, label: `Opening ${sim.map.doors[dr.door].def.name} for the team`, dest: tile, act };
     }
 
-    if (a.enteredAt < 0) return { key: "enter", label: `Entering via ${plan.entry.name}`, dest: this.entryInside(plan.entry), mode: "walk" };
+    if (a.enteredAt < 0) {
+      const way = this.entryFor(a);
+      return { key: "enter", label: `Entering via ${way.name}`, dest: this.entryInside(way), mode: "walk" };
+    }
 
     // diversion
     const div = plan.diversion;
@@ -1153,16 +1835,18 @@ export class CrewTeam {
     }
 
     if (this.phase === "objective") {
+      // a feint is on: wait out of sight until the diversion has landed
+      if (this.feintHolding() && a.role !== "distractor") return { key: "feint", label: "Holding for the diversion", dest: this.feintSpot(a), hold: true };
       if (sim.cfg.objective.kind === "datacore") {
         const cracker = this.cracker();
         if (cracker === a) return { key: "download", label: "Copying the database", dest: this.interactTile("datacore", a), act: { type: "download", ref: "datacore" } };
         return { key: "rally", label: "Covering the server room", dest: this.rallySpot(a), hold: true };
       }
-      const vaultOpen = sim.doors[sim.map.doorById.get("v_vault")!.index].vaultOpen;
+      const vaultOpen = this.vaultOpen();
       if (!vaultOpen) {
         if (this.cracker() === a) {
           const label = a.keycard ? "Opening the vault with the keycard" : a.role === "technician" ? "Cracking the vault" : "Drilling the vault";
-          return { key: "crack", label, dest: plan.objective, act: { type: "crackVault", ref: "v_vault" } };
+          return { key: "crack", label, dest: plan.objective, act: { type: "crackVault", ref: this.vaultDoor?.id ?? "v_vault" } };
         }
         return { key: "rally", label: "Waiting on the vault", dest: this.rallySpot(a), hold: true };
       }
@@ -1203,7 +1887,8 @@ export class CrewTeam {
     const c = this.cracker();
     if (!c) return Infinity;
     const crack = c.keycard ? 10 : c.role === "technician" ? 40 * sk : (c.equipment.drill ?? 0) > 0 ? 75 * (0.7 + 0.3 * sk) : Infinity;
-    const travel = c.f === 1 && c.x > 30 && c.y < 13 ? 3 : c.f === 1 ? 15 : 35;
+    const obj = this.plan!.objective;
+    const travel = (dist(c.x, c.y, obj.x + 0.5, obj.y + 0.5) + (c.f === obj.f ? 0 : 25)) / 1.45;
     return crack + travel + lootT + exitT;
   }
 
@@ -1332,6 +2017,7 @@ export class CrewTeam {
       m.flee = true;
       a.action = null;
       this.say(a, "Cops on me, I'm running!");
+      this.maybeDrop(a, cop);
     }
 
     if (a.transit) {
@@ -1406,7 +2092,10 @@ export class CrewTeam {
     const stale = !a.path || !a.goal || a.goal.x !== task.dest.x || a.goal.y !== task.dest.y || a.goal.f !== task.dest.f;
     const riskChanged = m.riskV !== this.k.riskVersion && t - m.pathAt > 2;
     if (stale || riskChanged || t - m.pathAt > 6) {
-      const p = this.planPath(a, task.dest, a, { urgent: m.flee || this.phase === "abort" || this.k.policeOnSite });
+      const urgent = m.flee || this.phase === "abort" || this.k.policeOnSite;
+      const apart = !urgent && !task.leave && this.plan?.split?.groupB.includes(a.id) && !this.plan.split.entry ? new Set(this.plan.split.avoid) : undefined;
+      // the second group takes its own way in, if there is one
+      const p = (apart ? this.planPath(a, task.dest, a, { urgent, avoidDoors: apart }) : null) ?? this.planPath(a, task.dest, a, { urgent });
       m.pathAt = t;
       m.riskV = this.k.riskVersion;
       if (p) {
@@ -1427,12 +2116,20 @@ export class CrewTeam {
     if (m.flee || (task.leave && (this.k.policeOnSite || this.k.sirens))) return "run";
     if (a.role === "infiltrator" && a.look !== "crew" && !a.revealed) return "walk";
     if (task.mode === "run") return "run";
+    if (task.mode === "sneak") return "sneak";
     const caution = sim.cfg.ai.caution;
     const room = sim.roomOf(a);
-    const sensorRoom = room && sim.map.sensors.some((s) => s.room === room.id);
-    const onCam = this.k.risk[a.f][idx(Math.floor(a.x), Math.floor(a.y))] > 2;
-    if ((sensorRoom || onCam) && caution >= 0.6) return "sneak";
-    if (this.phase === "objective" && caution >= 0.8) return "sneak";
+    const sensorRoom = room && (sim.map.sensors.some((s) => s.room === room.id) || this.k.sensorRooms.has(room.index));
+    const risk = this.k.risk[a.f][idx(Math.floor(a.x), Math.floor(a.y))];
+    const onCam = risk > 2;
+    const style = this.style;
+    // rain on the roof covers footsteps: no need to creep where no camera has them (the motion sensors still read speed)
+    const rain = !!sim.nightEvents?.raining;
+    if (style.rush) return sensorRoom && caution >= 0.6 ? "sneak" : "walk";
+    if (sensorRoom && caution >= 0.6) return "sneak";
+    if (style.id === "ghosts" && (risk > 0.5 || this.phase === "objective")) return "sneak";
+    if (onCam && caution >= 0.6) return "sneak";
+    if (this.phase === "objective" && caution >= 0.8) return rain ? "walk" : "sneak";
     return "walk";
   }
 
@@ -1497,7 +2194,9 @@ export class CrewTeam {
     // a cheaper way round?
     if (waited < 2 && this.reroute(a, task, di)) return;
     // ask a teammate who can open it
-    const helper = this.members().find((o) => o !== a && this.canOpen(o, di));
+    // a crew with someone on the inside lets them open it: a badge swipe looks like any other member of staff
+    const helpers = this.members().filter((o) => o !== a && this.canOpen(o, di));
+    const helper = (this.style.id === "insider" ? helpers.find((o) => !!o.badge && o.role !== "technician") : undefined) ?? helpers[0];
     if (helper && waited < 35 && !urgent) {
       if (!this.doorRequest) {
         this.doorRequest = { door: di, by: a.id, t, helper: null };
@@ -1513,7 +2212,9 @@ export class CrewTeam {
       if (this.reroute(a, task, di)) return;
       return;
     }
-    if (waited > 6 || urgent) {
+    // patient crews wait for a better way before they break anything; loud ones do not wait at all
+    const patience = this.style.id === "ghosts" ? 24 : this.style.id === "smash" ? 1.5 : this.style.id === "insider" ? 12 : 6;
+    if (waited > patience || urgent) {
       if (startAction(sim, a, { type: "breach", ref: door.id }).ok) {
         this.say(a, `Breaching ${door.def.name}. It'll be loud.`);
         this.heat += 3;
@@ -1528,13 +2229,47 @@ export class CrewTeam {
     const p = this.planPath(a, task.dest, a, { avoidDoor });
     if (!p) return false;
     const len = pathLength(p);
-    if (len - cur > 22) return false;
+    // still outside, they can walk round to another way in; patient crews will go a long way not to break a door
+    if (len - cur > this.style.detour * (a.enteredAt < 0 ? 2.5 : 1)) return false;
     a.path = p;
     a.pathI = 0;
     a.goal = { ...task.dest };
     a.blocked = null;
     this.mind(a).pathAt = sim.t;
+    if (avoidDoor >= 0) {
+      this.metrics.reroutes++;
+      this.log.push(`${sim.clock()} ${a.name} re-routed around ${sim.map.doors[avoidDoor].def.name}${a.enteredAt < 0 ? " (another way in)" : ""}`);
+    }
     return true;
+  }
+
+  /** Dropping the bags beats being caught with them: lighter, they may still get away. */
+  private maybeDrop(a: Actor, cop: Actor) {
+    if (a.loot <= 0 || a.drive) return;
+    const sim = this.sim;
+    const exit = this.bestExit(a);
+    const path = this.planPath(a, { f: exit.floor, x: exit.spawn[0], y: exit.spawn[1] }, a, { urgent: true });
+    const len = path ? pathLength(path) : 99;
+    const away = dist(cop.x, cop.y, a.x, a.y);
+    const escape = len / (2.7 * (1 - 0.12 * a.loot));
+    const intercept = away / 2.95;
+    // a crew that accepts heat holds on until the officer is almost on them
+    const near = this.style.id === "smash" ? 3 : 7;
+    if (intercept >= escape * 0.85 || away > near) return;
+    const dropped = a.loot;
+    a.loot = 0;
+    const m = this.mind(a);
+    if (m.lootClaim) this.lootClaims.delete(m.lootClaim);
+    m.lootClaim = null;
+    // the bags stay on the cart where they were
+    for (const [id, n] of Object.entries(sim.loot)) {
+      if (dropped <= 0) break;
+      if (n === 0) sim.loot[id] = 1;
+    }
+    this.metrics.drops++;
+    sim.stats.lootDropped += dropped;
+    this.log.push(`${sim.clock()} ${a.name} dropped the take to get away from ${cop.name}`);
+    this.say(a, "Dropping the bag. I'm not getting caught holding it.");
   }
 
   private onActionStart(a: Actor, type: ActType) {
@@ -1569,7 +2304,7 @@ export class CrewTeam {
 
   onCameraHandled(camId: string, how: "looped" | "obscured") {
     const b = this.k.knownCams.get(camId);
-    const cam = this.sim.map.cameraById.get(camId)!;
+    const cam = this.k.camOf(camId)!;
     this.k.knownCams.set(camId, { yaw: b?.yaw ?? cam.def.yaw * (Math.PI / 180), status: how, seenAt: this.sim.t, intel: false });
     this.k.markDirty();
   }
@@ -1640,6 +2375,7 @@ export class CrewTeam {
       preps: (plan?.preps ?? []).map((p) => ({ text: capital(p.why.split(":")[0]), status: p.status, who: p.assignee })),
       diversion: plan?.diversion ? { text: capital(plan.diversion.why.split(":")[0]), done: plan.diversion.done } : null,
       reasons: plan?.reasons ?? [],
+      style: { id: this.style.id, label: this.style.label, blurb: this.style.blurb },
     };
   }
 

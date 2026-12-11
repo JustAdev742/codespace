@@ -41,7 +41,12 @@ export interface AiParams {
   skill: number;
   /** fraction of cameras the crew knows about from pre-heist recon */
   intel: number;
+  /** how this crew works tonight (see crew/team.ts); absent means it is chosen from the mission, crew and difficulty */
+  style?: CrewStyle;
 }
+
+/** ghosts: patient and quiet · smash: fast, loud, accepts heat · insider: badges and staff disguise · balanced: no strong lean */
+export type CrewStyle = "ghosts" | "smash" | "insider" | "balanced";
 
 export interface ScriptedEvent {
   t: number;
@@ -89,7 +94,7 @@ export interface ObjectiveDef {
 export interface MatchConfig {
   id: string;
   title: string;
-  mode: "campaign" | "endless" | "multiplayer" | "test";
+  mode: "campaign" | "endless" | "multiplayer" | "skirmish" | "test";
   seed: number;
   difficulty: Difficulty;
   duration: number;
@@ -112,6 +117,8 @@ export interface MatchConfig {
   mapId?: string;
   /** the operator's pre-shift plan (see sim/prep.ts); absent means the building as the night shift found it */
   prep?: PrepPlan;
+  /** random night events: storms, brownouts, late staff, deliveries, false alarms, a dead phone line (see sim/events.ts) */
+  randomEvents?: boolean;
 }
 
 export const DIFFICULTY_TABLE: Record<

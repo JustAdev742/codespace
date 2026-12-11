@@ -62,7 +62,7 @@ export function updateEmployees(sim: Sim, dt: number) {
         if (c.look !== "crew" && !c.revealed) continue;
         if (m.reported.includes(c.id)) continue;
         const d = dist(a.x, a.y, c.x, c.y);
-        if (d > 7) continue;
+        if (d > (c.action?.type === "hide" ? 3.5 : 7)) continue;
         const L = sim.lightAt(c.f, c.x, c.y);
         if (L < 0.22 && !c.flashlight && d > 2.5) continue;
         if (!sim.los(a.f, a.x, a.y, c.x, c.y)) continue;
@@ -78,6 +78,9 @@ export function updateEmployees(sim: Sim, dt: number) {
         break;
       }
     }
+
+    // visitors run by the night's events (sim/events.ts) move themselves, but they still raise the alarm
+    if ((a.mind as { scripted?: boolean }).scripted && !m.fleeing) continue;
 
     // blocked at a door: ask the operator, then give up on that destination
     if (a.blocked && a.blocked.kind === "door") {
@@ -156,11 +159,7 @@ interface CopMind {
 }
 
 export function spawnPolice(sim: Sim) {
-  const spots: [number, number][] = [
-    [19, 28],
-    [20, 28],
-    [21, 29],
-  ];
+  const spots = sim.map.police.spawn;
   spots.forEach(([x, y], i) => {
     sim.newActor({
       id: `police_${i + 1}`,

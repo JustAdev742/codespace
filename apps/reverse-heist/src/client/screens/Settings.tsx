@@ -70,6 +70,19 @@ export function Settings({ onBack }: { onBack: () => void }) {
             </label>
           </div>
           <div className="field">
+            <span className="label" style={{ fontSize: 15, color: "var(--text)" }}>
+              Picture quality
+            </span>
+            <div>
+              <label className="switch">
+                <input type="checkbox" checked={s.postfx} onChange={(e) => set({ postfx: e.target.checked })} /> GPU picture pass
+              </label>
+              <p className="dim" style={{ margin: "4px 0 0", fontSize: 13, maxWidth: "56ch" }}>
+                Bloom, lens and film grain over the CCTV feeds. Turn it off on a slow or battery-powered device to draw the plain picture.
+              </p>
+            </div>
+          </div>
+          <div className="field">
             <span />
             <label className="switch">
               <input type="checkbox" checked={s.reducedMotion} onChange={(e) => set({ reducedMotion: e.target.checked })} /> Reduce motion (no flashing or

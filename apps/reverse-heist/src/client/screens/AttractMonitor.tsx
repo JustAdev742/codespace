@@ -8,14 +8,42 @@
 import { useEffect, useRef, useState } from "react";
 import { Sim } from "../../sim/sim";
 import { OperatorBot } from "../../sim/opbot";
-import { campaignConfig } from "../../sim/missions";
+import type { MatchConfig } from "../../sim/config";
+import { campaignConfig, MISSIONS } from "../../sim/missions";
+import { DEFAULT_MAP, MAP_LIST, DEFAULT_SKIRMISH, type MapInfo } from "../../sim/maps";
+import { hasMap, setActiveMap } from "../../sim/map/build";
+import { buildSkirmish, skirmishReady } from "./skirmish";
 import { crewLabel, operatorView, type OpView } from "../../sim/views";
 import { feedSees } from "../../sim/detection";
 import { TICK_HZ } from "../../sim/types";
 import { cameraRig, renderFeed, type FeedActor } from "../render/cctv";
 
-/** nights the demo draws from: enough crew and systems in play to be worth watching */
+/** nights the demo draws from in the original bank: enough crew and systems in play to be worth watching */
 const NIGHTS = ["adaptive-crew", "maximum-security", "false-signals", "power-failure"];
+
+/** Buildings the title screen can show: any with a night to play there that the simulation can build. */
+export function demoBuildings(): MapInfo[] {
+  const ok = MAP_LIST.filter((m) => hasMap(m.id) && (m.id === DEFAULT_MAP || skirmishReady() || MISSIONS.some((x) => x.mapId === m.id && x.crew.length >= 3)));
+  return ok.length ? ok : MAP_LIST.slice(0, 1);
+}
+
+/** A different building each visit. */
+export function pickBuilding(random: () => number = Math.random): MapInfo {
+  const list = demoBuildings();
+  return list[Math.floor(random() * list.length)] ?? MAP_LIST[0];
+}
+
+/** The night shown in a building: a campaign night played there, or a skirmish when it has none. */
+function demoConfig(mapId: string, n: number, seed: number): MatchConfig {
+  const p = { difficulty: "operator" as const, unlocks: [], memory: null, seed };
+  // the building is named outright: a config without one would play whichever building was drawn last
+  const bank = () => ({ ...campaignConfig(NIGHTS[(seed + n) % NIGHTS.length], p), mapId: DEFAULT_MAP });
+  if (mapId === DEFAULT_MAP) return bank();
+  const here = MISSIONS.filter((m) => m.mapId === mapId && m.crew.length >= 3);
+  if (here.length) return { ...campaignConfig(here[(seed + n) % here.length].id, p), mapId };
+  const cfg = buildSkirmish({ ...DEFAULT_SKIRMISH, mapId, crewSize: 4, events: true }, seed);
+  return cfg ? { ...cfg, mapId } : bank();
+}
 const HOLD_MIN = 3.6;
 const TOUR_EVERY = 7;
 
@@ -30,7 +58,7 @@ export class AttractDemo {
   sim!: Sim;
   bot!: OperatorBot;
   view!: OpView;
-  cam = "C03";
+  cam = "";
   /** how many times the picture has changed camera */
   cuts = 0;
   cutAt = -99;
@@ -44,22 +72,23 @@ export class AttractDemo {
   private tickAt = 0;
   private acc = 0;
 
-  /** `fixedSeed` pins the night for tests; the title screen leaves it out and gets a different job every visit */
+  /** `fixedSeed` pins the night for tests; the title screen leaves it out and gets a different job every visit. `mapId` is the building (the original bank by default). */
   constructor(
     private n: number,
     private fixedSeed?: number,
+    readonly mapId: string = DEFAULT_MAP,
   ) {
     this.start();
   }
 
   private start() {
     const seed = (this.fixedSeed ?? Date.now() % 100000) + this.n * 7919;
-    const night = NIGHTS[(seed + this.n) % NIGHTS.length];
-    this.sim = new Sim(campaignConfig(night, { difficulty: "operator", unlocks: [], memory: null, seed }));
+    this.sim = new Sim(demoConfig(this.mapId, this.n, seed));
     this.bot = new OperatorBot(this.sim, 0.42, seed + 1);
     // skip the quiet minute before the crew comes in
     for (let i = 0; i < 900 && !this.sim.criminals().some((a) => a.status === "active"); i++) this.step();
     this.cursor = 0;
+    if (!this.sim.map.cameraById.has(this.cam)) this.cam = this.sim.map.showcase[0] ?? this.sim.map.cameras[0].id;
     this.view = operatorView(this.sim, 0);
     if (this.view.events.length) this.cursor = this.view.events[this.view.events.length - 1].id;
     this.line = "";
@@ -230,11 +259,12 @@ export class AttractDemo {
   }
 }
 
-export function AttractMonitor({ crt, reducedMotion }: { crt: boolean; reducedMotion: boolean }) {
+export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean; reducedMotion: boolean; building?: MapInfo }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [line, setLine] = useState("");
+  const mapId = building?.id ?? DEFAULT_MAP;
   useEffect(() => {
-    const demo = new AttractDemo(0);
+    const demo = new AttractDemo(0, undefined, mapId);
     let raf = 0;
     let last = performance.now();
     let drawn = 0;
@@ -301,13 +331,18 @@ export function AttractMonitor({ crt, reducedMotion }: { crt: boolean; reducedMo
       }
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [crt, reducedMotion]);
+    return () => {
+      cancelAnimationFrame(raf);
+      // the demo's building was the one the renderers drew; leave the bank active for the screens that follow
+      setActiveMap(DEFAULT_MAP);
+    };
+  }, [crt, reducedMotion, mapId]);
   return (
     <>
       <canvas ref={ref} aria-hidden="true" />
       <p className="attract-strip" aria-hidden="true">
         <span className="attract-live">Live</span>
+        {building && <span className="attract-where">{building.name}</span>}
         <span className="attract-line">{line || "An AI crew is working the building. Every visit is a different job."}</span>
       </p>
     </>

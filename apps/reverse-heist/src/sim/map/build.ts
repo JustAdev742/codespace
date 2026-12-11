@@ -1,29 +1,30 @@
 // Turns the authored definitions into indexed tile grids and lookup tables.
 // The built map is immutable and shared by every simulation instance.
 
-import type { FloorId, PowerZoneId } from "../types";
+import type { AlarmZoneId, FloorId, PowerZoneId } from "../types";
 import {
-  BUILDING,
-  CAMERAS,
-  DOCKS,
-  DOORS,
-  ENTRIES,
+  ALARM_ZONES,
   GRID_H,
   GRID_W,
-  OUTDOORS,
-  PORTALS,
-  PROPS,
+  POWER_ZONES,
   PROP_SPECS,
-  ROOMS,
-  SENSORS,
-  VENTS,
   type CameraDef,
+  type DockDef,
   type DoorDef,
+  type EntryDef,
   type InteractKind,
+  type MapSource,
+  type PortalDef,
   type PropDef,
   type PropSpec,
   type RoomDef,
+  type SensorDef,
+  type VentDef,
 } from "./defs";
+import type { EmployeeSpec } from "../config";
+import { MERIDIAN } from "./meridian";
+import { ASHCOMBE } from "./ashcombe";
+import { NORTHGATE } from "./northgate";
 
 export const T_VOID = 0;
 export const T_WALL = 1;
@@ -81,6 +82,8 @@ export interface MapDoor {
   cy: number;
   /** door runs along the x axis (wall is horizontal) */
   horizontal: boolean;
+  /** a door of the security office: it never counts against the lockdown limit */
+  desk: boolean;
 }
 
 export interface MapProp {
@@ -130,20 +133,38 @@ export interface GameMap {
   interactById: Map<string, MapInteract>;
   cameras: MapCamera[];
   cameraById: Map<string, MapCamera>;
-  portals: typeof PORTALS;
-  vents: typeof VENTS;
-  sensors: typeof SENSORS;
-  entries: typeof ENTRIES;
-  docks: typeof DOCKS;
+  portals: PortalDef[];
+  vents: VentDef[];
+  sensors: SensorDef[];
+  entries: EntryDef[];
+  docks: DockDef[];
   outdoorTiles: [number[], number[]];
   /** which building this is (sim/maps.ts) */
   id: string;
+  /** the building's footprint [x1, y1, x2, y2] */
+  shell: [number, number, number, number];
   /** cameras over the ways through the building, most important first: what a careful operator keeps on the wall */
   choke: string[];
   /** every other camera, in the order a patrol of the wall would cycle them */
   rotation: string[];
   /** cameras that make good pictures when nothing is happening (the title screen's tour) */
   showcase: string[];
+  /** the nine feeds on the wall when a shift starts */
+  deskFeeds: string[];
+  /** room ids whose lights are off on a night shift */
+  dark: string[];
+  /** the night staff */
+  staff: EmployeeSpec[];
+  /** where the police step out (tile positions) and what the log calls the place ("the main entrance") */
+  police: { spawn: [number, number][]; at: string };
+  /** the vault: its door id (kind "vault"), the room behind it and the power zone its lock runs on */
+  vault: { door: string; room: string; zone: PowerZoneId };
+  /** power zones the lift needs (the zones of its two landings) */
+  liftZones: PowerZoneId[];
+  /** the power zone the CCTV recorder sits in */
+  nvrZone: PowerZoneId;
+  /** this building's name for each power and alarm zone */
+  zoneName: { power: Record<PowerZoneId, string>; alarm: Record<AlarmZoneId, string> };
 }
 
 export const idx = (x: number, y: number) => y * GRID_W + x;
@@ -173,11 +194,11 @@ function eachRect(r: [number, number, number, number], fn: (x: number, y: number
 // browser plays one match at a time, and its renderers read the *active* map,
 // which a match sets when it starts (or the planner, lobby or title screen
 // sets before drawing a building).
-const builders = new Map<string, () => GameMap>([["meridian", buildMap]]);
+const builders = new Map<string, () => GameMap>();
 const built = new Map<string, GameMap>();
 let active = "meridian";
 
-/** Add a building. Called by each map's module. */
+/** Add a building. The sources below are registered when this module loads. */
 export function registerMap(id: string, build: () => GameMap) {
   builders.set(id, build);
   built.delete(id);
@@ -207,17 +228,23 @@ export function getMap(id?: string): GameMap {
   return m;
 }
 
+/** The original bank, built fresh (getMap("meridian") is the shared copy). */
 export function buildMap(): GameMap {
+  return buildFrom(MERIDIAN);
+}
+
+/** Turn one authored building into tile grids and lookup tables. */
+export function buildFrom(src: MapSource): GameMap {
   const floors: [FloorGrid, FloorGrid] = [makeFloor(), makeFloor()];
 
   // building shell is wall; everything else void until carved
   for (const fl of floors) {
-    eachRect([BUILDING.x1, BUILDING.y1, BUILDING.x2, BUILDING.y2], (x, y) => (fl.tile[idx(x, y)] = T_WALL));
+    eachRect(src.shell, (x, y) => (fl.tile[idx(x, y)] = T_WALL));
   }
 
   const lights: MapLight[] = [];
   const outdoorTiles: [number[], number[]] = [[], []];
-  for (const od of OUTDOORS) {
+  for (const od of src.outdoors) {
     const fl = floors[od.floor];
     const light: MapLight = {
       index: lights.length,
@@ -241,7 +268,7 @@ export function buildMap(): GameMap {
     });
   }
 
-  const rooms: MapRoom[] = ROOMS.map((def, index) => {
+  const rooms: MapRoom[] = src.rooms.map((def, index) => {
     const fl = floors[def.floor];
     const tiles: number[] = [];
     eachRect(def.rect, (x, y) => {
@@ -284,10 +311,10 @@ export function buildMap(): GameMap {
     };
   });
 
-  // teller counter: low glass counter between hall and teller line
-  for (let y = 13; y <= 19; y++) floors[0].tile[idx(30, y)] = T_COUNTER;
+  // low glass counters between public rooms and the staff behind them
+  for (const [x, y] of src.counters ?? []) floors[0].tile[idx(x, y)] = T_COUNTER;
 
-  const doors: MapDoor[] = DOORS.map((def, index) => {
+  const doors: MapDoor[] = src.doors.map((def, index) => {
     const fl = floors[def.floor];
     const tiles = def.tiles.map(([x, y]) => idx(x, y));
     for (const i of tiles) {
@@ -305,7 +332,7 @@ export function buildMap(): GameMap {
     const cx = def.tiles.reduce((s, t) => s + t[0] + 0.5, 0) / def.tiles.length;
     const cy = def.tiles.reduce((s, t) => s + t[1] + 0.5, 0) / def.tiles.length;
     for (const r of sides) if (r >= 0) rooms[r].doors.push(index);
-    return { index, def, id: def.id, floor: def.floor, tiles, sides, cx, cy, horizontal };
+    return { index, def, id: def.id, floor: def.floor, tiles, sides, cx, cy, horizontal, desk: def.desk ?? def.id.startsWith("d_sec") };
   });
 
   // door tiles take the brighter neighbouring light group at runtime; give them
@@ -320,7 +347,7 @@ export function buildMap(): GameMap {
     }
   }
 
-  const props: MapProp[] = PROPS.map((def, index) => {
+  const props: MapProp[] = src.props.map((def, index) => {
     const fl = floors[def.floor];
     const spec = PROP_SPECS[def.type];
     const tiles: number[] = [];
@@ -380,7 +407,7 @@ export function buildMap(): GameMap {
     });
   }
 
-  const cameras: MapCamera[] = CAMERAS.map((def, index) => {
+  const cameras: MapCamera[] = src.cameras.map((def, index) => {
     const i = idx(def.x, def.y);
     const room = floors[def.floor].room[i];
     const outdoorZone: PowerZoneId = def.floor === 0 ? (def.x > 40 ? "L0E" : "L0W") : "B1S";
@@ -395,6 +422,20 @@ export function buildMap(): GameMap {
       zone: room >= 0 ? rooms[room].def.zone : outdoorZone,
     };
   });
+
+  const vaultDoor = doors.find((d) => d.id === src.vault.door);
+  const nvr = interacts.find((it) => it.kind === "nvr");
+  const liftZones = [
+    ...new Set(
+      src.portals
+        .filter((p) => p.kind === "elevator")
+        .flatMap((p) => [0, 1].map((f) => floors[f].room[idx(p.x, p.y)]))
+        .filter((r) => r >= 0)
+        .map((r) => rooms[r].def.zone),
+    ),
+  ];
+  const nameOf = <K extends string>(all: { id: K; name: string }[], over?: Partial<Record<K, string>>) =>
+    Object.fromEntries(all.map((z) => [z.id, over?.[z.id] ?? z.name])) as Record<K, string>;
 
   return {
     W: GRID_W,
@@ -411,18 +452,36 @@ export function buildMap(): GameMap {
     interactById: new Map(interacts.map((it) => [it.id, it])),
     cameras,
     cameraById: new Map(cameras.map((c) => [c.id, c])),
-    portals: PORTALS,
-    vents: VENTS,
-    sensors: SENSORS,
-    entries: ENTRIES,
-    docks: DOCKS,
+    portals: src.portals,
+    vents: src.vents,
+    sensors: src.sensors,
+    entries: src.entries,
+    docks: src.docks,
     outdoorTiles,
-    id: "meridian",
-    choke: ["C17", "C20", "C09", "C25", "C01", "C03", "C02", "C21"],
-    rotation: ["C13", "C14", "C26", "C15", "C16", "C18", "C19", "C05", "C06", "C07", "C08", "C04", "C10", "C11", "C12", "C22", "C23", "C24"],
-    showcase: ["C03", "C01", "C04", "C10", "C17", "C20", "C15", "C22", "C02", "C21", "C13"],
+    id: src.id,
+    shell: src.shell,
+    choke: src.choke,
+    rotation: src.rotation,
+    showcase: src.showcase,
+    deskFeeds: src.deskFeeds,
+    dark: src.dark,
+    staff: src.staff,
+    police: src.police,
+    vault: { ...src.vault, zone: vaultDoor ? vaultDoor.def.zone : "B1C" },
+    liftZones,
+    nvrZone: nvr ? rooms[nvr.room].def.zone : "B1S",
+    zoneName: { power: nameOf(POWER_ZONES, src.zoneNames?.power), alarm: nameOf(ALARM_ZONES, src.zoneNames?.alarm) },
   };
 }
+
+/** Every building the game can be played in, as authored. */
+export const MAP_SOURCES: MapSource[] = [MERIDIAN, ASHCOMBE, NORTHGATE];
+
+export function mapSource(id: string | undefined): MapSource {
+  return MAP_SOURCES.find((m) => m.id === id) ?? MERIDIAN;
+}
+
+for (const src of MAP_SOURCES) registerMap(src.id, () => buildFrom(src));
 
 export function roomAt(map: GameMap, f: FloorId, x: number, y: number): MapRoom | null {
   const xi = Math.floor(x);

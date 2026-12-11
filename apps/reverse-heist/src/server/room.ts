@@ -304,6 +304,7 @@ export class Room {
       me: me ? me.id : null,
       title: this.sim.cfg.title,
       duration: this.sim.cfg.duration,
+      map: this.sim.map.id,
     });
   }
 

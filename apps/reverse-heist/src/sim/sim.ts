@@ -3,7 +3,7 @@
 
 import { ReplayRecorder } from "./replay";
 import { ALARM_ZONES, GRID_W, POWER_ZONES } from "./map/defs";
-import { getMap, setActiveMap, idx, isOutdoor, placeName, roomAt, T_OUTDOOR, type GameMap, type MapRoom } from "./map/build";
+import { getMap, setActiveMap, idx, isOutdoor, placeName, roomAt, T_OUTDOOR, type GameMap, type MapCamera, type MapRoom } from "./map/build";
 import { Navigator, type NavCosts, type PathStep } from "./nav";
 import { Rng } from "./rng";
 import { clamp, DEG, dist, inCone, losClear } from "./geom";
@@ -36,6 +36,8 @@ import { updateEmployees, updatePolice, updateRobots, spawnPolice } from "./npc"
 import { updateActions } from "./actions";
 import { CrewTeam } from "./crew/team";
 import { emptyProfile, type OperatorProfile } from "./crew/memory";
+import { applyPrep, updateDeploys, type DeployState } from "./prep";
+import { hearNoise, NightEvents } from "./events";
 
 export const SPEED: Record<MoveMode, number> = { sneak: 0.85, walk: 1.45, run: 2.7, crawl: 0.6 };
 const STAIRS_TIME = 4.5;
@@ -124,12 +126,21 @@ export class Sim {
   opActions: { t: number; kind: string; at: Pos | null; ref: string }[] = [];
   /** truth, once a second, for the debrief */
   replay = new ReplayRecorder();
+  /** the operator's pre-shift equipment (sim/prep.ts) */
+  deploys: DeployState[] = [];
+  /** decoy housings the crew takes for cameras; indexed after the building's own cameras */
+  decoyCams: MapCamera[] = [];
+  /** random events of the night (sim/events.ts), when the rules ask for them */
+  nightEvents: NightEvents | null = null;
 
   constructor(cfg: MatchConfig) {
-    this.map = getMap(cfg.mapId);
+    // no map id means the original bank, never whichever building was drawn last
+    this.map = getMap(cfg.mapId ?? "meridian");
     // the browser's renderers draw the building of the match being played
-    setActiveMap(cfg.mapId);
-    this.cfg = cfg;
+    setActiveMap(this.map.id);
+    // a config whose night staff belong to another building works this one's staff instead
+    const staffFits = cfg.employees.every((e) => e.route.every((r) => this.map.roomById.has(r.room)));
+    this.cfg = staffFits ? cfg : { ...cfg, employees: this.map.staff };
     this.rng = new Rng(cfg.seed);
     this.nav = new Navigator(this.map);
     this.memory = cfg.memory ? JSON.parse(JSON.stringify(cfg.memory)) : emptyProfile();
@@ -151,7 +162,7 @@ export class Sim {
     // a bank at night: offices and storage are dark, public areas and corridors lit
     for (const l of this.map.lights) {
       const room = l.room >= 0 ? this.map.rooms[l.room].id : null;
-      if (room && ["loans", "accounts", "records", "manager", "storage_a", "storage_b", "generator", "electrical"].includes(room))
+      if (room && this.map.dark.includes(room))
         this.lights[l.index].on = false;
     }
     this.lightLevel = new Float32Array(this.map.lights.length);
@@ -188,7 +199,7 @@ export class Sim {
     };
     for (const it of this.map.interacts) if (it.kind === "loot") this.loot[it.id] = 1;
 
-    for (const e of cfg.employees) {
+    for (const e of this.cfg.employees) {
       this.badges.set(e.badge, {
         id: e.badge,
         owner: e.name,
@@ -215,6 +226,8 @@ export class Sim {
 
     this.spawnRobots();
     this.spawnEmployees();
+    if (cfg.prep) applyPrep(this, cfg.prep);
+    if (cfg.randomEvents) this.nightEvents = new NightEvents(this);
     this.crew = new CrewTeam(this);
     this.crew.init();
     this.updateLights();
@@ -374,11 +387,11 @@ export class Sim {
 
   nvrUp(): boolean {
     if (this.t < this.network.nvrDownUntil) return false;
-    return this.powered("B1S") || this.t < this.network.upsUntil;
+    return this.powered(this.map.nvrZone) || this.t < this.network.upsUntil;
   }
 
   elevatorUsable(): boolean {
-    return !this.elevator.locked && !this.elevator.halted && this.powered("B1C") && this.powered("L0E");
+    return !this.elevator.locked && !this.elevator.halted && this.map.liftZones.every((z) => this.powered(z));
   }
 
   private updateLights() {
@@ -492,7 +505,7 @@ export class Sim {
     let n = 0;
     for (let i = 0; i < this.doors.length; i++) {
       const k = this.map.doors[i].def.kind;
-      if ((k === "mag" || k === "exterior") && this.doors[i].mode === "lockdown" && !this.map.doors[i].def.id.startsWith("d_sec"))
+      if ((k === "mag" || k === "exterior") && this.doors[i].mode === "lockdown" && !this.map.doors[i].desk)
         n++;
     }
     return n;
@@ -547,7 +560,7 @@ export class Sim {
     a.noise = a.action ? a.noise : 0;
     if (a.transit) {
       const tr = a.transit;
-      if (tr.kind === "elevator" && (this.elevator.halted || !this.powered("B1C"))) {
+      if (tr.kind === "elevator" && (this.elevator.halted || !this.map.liftZones.every((z) => this.powered(z)))) {
         a.speed = 0;
         return;
       }
@@ -691,6 +704,7 @@ export class Sim {
     this.t += dt;
     this.tick++;
     this.updateSystems(dt);
+    this.nightEvents?.update(dt);
     this.updateLights();
     this.crew.update(dt);
     updateEmployees(this, dt);
@@ -700,6 +714,8 @@ export class Sim {
     for (const a of this.actors) if (a.status === "active") this.moveActor(a, dt);
     this.updateCriminalStatus();
     updateDetection(this, dt);
+    updateDeploys(this);
+    hearNoise(this);
     this.checkOutcome();
     this.replay.sample(this);
   }
@@ -720,11 +736,11 @@ export class Sim {
         zs.restoreAt = 0;
         zs.grid = true;
         zs.changedAt = t;
-        this.emit("notice", "power", `Power restored: ${z.name}.`);
+        this.emit("notice", "power", `Power restored: ${this.map.zoneName.power[z.id]}.`);
       }
       if (zs.brownoutUntil && t >= zs.brownoutUntil) {
         zs.brownoutUntil = 0;
-        this.emit("notice", "power", `Supply stabilised: ${z.name}.`);
+        this.emit("notice", "power", `Supply stabilised: ${this.map.zoneName.power[z.id]}.`);
       }
     }
     // generator
@@ -743,7 +759,7 @@ export class Sim {
       }
     }
     // NVR UPS
-    const nvrPower = this.powered("B1S");
+    const nvrPower = this.powered(this.map.nvrZone);
     if (!nvrPower && this.network.upsUntil === Infinity) {
       this.network.upsUntil = t + 60;
       this.emit("warn", "power", "CCTV recorder on UPS battery. About 60 s remaining.");
@@ -795,7 +811,7 @@ export class Sim {
       if (t >= p.calledAt + p.eta) {
         p.arrived = true;
         spawnPolice(this);
-        this.emit("alert", "police", "Police on site at the main entrance.");
+        this.emit("alert", "police", `Police on site at ${this.map.police.at}.`);
       }
     }
 
@@ -842,7 +858,7 @@ export class Sim {
       const zs = this.zones[z];
       if (!zs.grid) return;
       zs.brownoutUntil = this.t + (duration ?? this.rng.range(10, 22));
-      this.emit("alert", "power", `Supply dip: ${POWER_ZONES.find((p) => p.id === z)!.name} without mains power.`);
+      this.emit("alert", "power", `Supply dip: ${this.map.zoneName.power[z]} without mains power.`);
     } else if (kind === "camFault") {
       const ci = target ? this.map.cameraById.get(target)!.index : this.rng.int(0, this.cams.length - 1);
       const c = this.cams[ci];
@@ -891,6 +907,7 @@ export class Sim {
     this.stop(a);
     this.stats.apprehended++;
     if (a.role === "infiltrator") this.stats.infiltratorCaught = true;
+    if (a.loot > 0 || a.drive) this.stats.caughtWithLoot++;
     this.emit("alert", "police", `${by}: suspect detained in ${placeName(this.map, a.f, a.x, a.y)}.`, {
       at: { f: a.f, x: a.x, y: a.y },
       actor: a.id,
@@ -922,7 +939,7 @@ export class Sim {
     if (remaining.length === 0) {
       const caught = crew.filter((a) => a.status === "apprehended").length;
       if (caught >= Math.ceil(crew.length / 2))
-        this.finish({ winner: "security", reason: "intercepted", summary: `${caught} of ${crew.length} intruders detained. The vault is intact.` });
+        this.finish({ winner: "security", reason: "intercepted", summary: `${caught} of ${crew.length} intruders detained. ${this.cfg.objective.kind === "datacore" ? "The data core is intact." : "The vault is intact."}` });
       else
         this.finish({
           winner: "security",
@@ -952,6 +969,11 @@ export class Sim {
   }
 
   // ------------------------------------------------------------------ helpers for other modules
+  /** A camera by id: the building's own, or a decoy housing the operator fitted. */
+  camById(id: string): MapCamera | undefined {
+    return this.map.cameraById.get(id) ?? this.decoyCams.find((c) => c.id === id);
+  }
+
   roomOf(a: { f: FloorId; x: number; y: number }): MapRoom | null {
     return roomAt(this.map, a.f, a.x, a.y);
   }

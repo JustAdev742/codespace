@@ -1,9 +1,13 @@
-import { MISSIONS, UNLOCKS, ROLE_INFO, CREW_NAMES, missionById } from "../../sim/missions";
+import { MISSIONS, UNLOCKS, ROLE_INFO, CREW_NAMES, CHAPTERS, missionById } from "../../sim/missions";
+import { getMapInfo } from "../../sim/maps";
 import { SYSTEM_LABEL } from "../../sim/operator";
 import { DIFFICULTIES, type Difficulty, type UnlockId } from "../../sim/types";
 import { levelOf, missionUnlocked, update } from "../lib/store";
 import { useSave } from "../lib/useSave";
-import { Key, Led, Meter, Seg, Stars, fmtTime } from "../ui/common";
+import { Key, Led, Meter, Seg, fmtTime } from "../ui/common";
+import { chaptersOf } from "./chapters";
+import { PlanThumb, Pips } from "./PlanThumb";
+import "./front.css";
 
 export const DIFF_TEXT: Record<Difficulty, string> = {
   recruit: "Slower, clumsier crews. Police arrive sooner.",
@@ -32,6 +36,9 @@ export function DifficultyPicker() {
 export function Campaign({ onBack, onPick }: { onBack: () => void; onPick: (id: string) => void }) {
   const save = useSave();
   const lv = levelOf(save.profile.xp);
+  const chapters = chaptersOf(MISSIONS);
+  const buildings = new Set(chapters.map((c) => c.mapId)).size;
+  const next = MISSIONS.find((m) => missionUnlocked(save, m.index) && !save.campaign[m.id]?.completed);
   return (
     <main className="screen">
       <div className="screen-inner">
@@ -40,8 +47,7 @@ export function Campaign({ onBack, onPick }: { onBack: () => void; onPick: (id: 
         </Key>
         <h1 className="title">Campaign</h1>
         <p className="lede">
-          Eight nights, eight crews. Each shift brings a new building system online and a crew that has done its homework. Clear a shift to unlock the next and
-          earn equipment for the console.
+          {MISSIONS.length} nights, {MISSIONS.length} crews{buildings > 1 ? `, in ${buildings} buildings` : ""}. Each shift brings something new online and a crew that has done its homework. Clear a shift to unlock the next and earn equipment for the console.
         </p>
         <div className="profile-strip">
           <span className="label">
@@ -50,30 +56,85 @@ export function Campaign({ onBack, onPick }: { onBack: () => void; onPick: (id: 
           <Meter value={lv.next ? lv.into / lv.next : 1} label="Experience" color="var(--amber)" />
           <DifficultyPicker />
         </div>
-        <div className="missions">
-          {MISSIONS.map((m) => {
-            const rec = save.campaign[m.id];
-            const open = missionUnlocked(save, m.index);
+        <div className="chapters">
+          {chapters.map((ch, ci) => {
+            const info = getMapInfo(ch.mapId);
+            const open = ch.missions.some((m) => missionUnlocked(save, m.index));
+            const won = ch.missions.filter((m) => save.campaign[m.id]?.completed).length;
+            // a chapter that spans buildings gets its own title above the first of them
+            const meta = CHAPTERS.find((c) => c.id === ch.chapter);
+            const intro = meta && meta.title !== info.name && chapters[ci - 1]?.chapter !== ch.chapter;
             return (
-              <button key={m.id} type="button" className="mission" disabled={!open} onClick={() => onPick(m.id)} aria-label={`Night ${m.index + 1}: ${m.title}${open ? "" : " (locked)"}`}>
-                <span className="idx">
-                  NIGHT {String(m.index + 1).padStart(2, "0")} · {fmtTime(m.duration)} shift
-                </span>
-                <h2>{m.title}</h2>
-                <p>{open ? m.tagline : "Clear the previous night to unlock."}</p>
-                <span className="foot">
-                  <Stars n={m.rating} />
-                  {rec?.completed ? (
-                    <span className={`rating-badge ${rec.bestRating ?? ""}`} title="Best rating">
-                      {rec.bestRating ?? "✓"}
-                    </span>
-                  ) : rec?.attempts ? (
-                    <span className="chip">{rec.attempts} tries</span>
-                  ) : (
-                    <span />
-                  )}
-                </span>
-              </button>
+              <section key={`${ch.mapId}-${ci}`} className={`chapter ${open ? "" : "locked"}`} aria-labelledby={`ch-${ch.mapId}-${ci}`}>
+                {intro && meta && (
+                  <div className="chapter-intro">
+                    <p className="chapter-kicker">Chapter {meta.id}</p>
+                    <h2>{meta.title}</h2>
+                    <p>{meta.blurb}</p>
+                  </div>
+                )}
+                <div className="chapter-head">
+                  <div>
+                    <div className="chapter-kicker">
+                      <span>
+                        Chapter {ch.chapter} · night{ch.missions.length > 1 ? "s" : ""} {ch.missions[0].index + 1}
+                        {ch.missions.length > 1 ? ` to ${ch.missions[ch.missions.length - 1].index + 1}` : ""}
+                      </span>
+                      {!open && <span className="chip">Locked</span>}
+                    </div>
+                    <h2 id={`ch-${ch.mapId}-${ci}`}>{info.name}</h2>
+                    <p className="chapter-place">{info.place}</p>
+                    <p className="chapter-blurb">{info.blurb}</p>
+                    <div className="chapter-meta">
+                      <span>Target: {info.target}</span>
+                      <span>
+                        {won} of {ch.missions.length} cleared
+                      </span>
+                      <Meter value={won / ch.missions.length} label={`${info.name} nights cleared`} color="var(--green)" />
+                    </div>
+                  </div>
+                  <figure className="plan-wrap">
+                    <PlanThumb mapId={ch.mapId} />
+                    <figcaption>Plan of the building, target ringed</figcaption>
+                  </figure>
+                </div>
+                <div className="missions">
+                  {ch.missions.map((m) => {
+                    const rec = save.campaign[m.id];
+                    const unlocked = missionUnlocked(save, m.index);
+                    const isNext = unlocked && !rec?.completed && next?.id === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={`mission${isNext ? " next" : ""}`}
+                        disabled={!unlocked}
+                        onClick={() => onPick(m.id)}
+                        aria-label={`Night ${m.index + 1}: ${m.title}${unlocked ? "" : " (locked)"}`}
+                      >
+                        {isNext && <span className="badge-next">Next</span>}
+                        <span className="idx">
+                          NIGHT {String(m.index + 1).padStart(2, "0")} · {fmtTime(m.duration)} shift
+                        </span>
+                        <span className="t">{m.title}</span>
+                        <p>{unlocked ? m.tagline : "Clear the previous night to unlock."}</p>
+                        <span className="foot">
+                          <Pips n={m.rating} label="Threat" />
+                          {rec?.completed ? (
+                            <span className={`rating-badge ${rec.bestRating ?? ""}`} title="Best rating">
+                              {rec.bestRating ?? "✓"}
+                            </span>
+                          ) : rec?.attempts ? (
+                            <span className="chip">{rec.attempts} tries</span>
+                          ) : (
+                            <span />
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
             );
           })}
         </div>
@@ -101,7 +162,7 @@ export function Campaign({ onBack, onPick }: { onBack: () => void; onPick: (id: 
   );
 }
 
-export function Briefing({ id, onBack, onStart }: { id: string; onBack: () => void; onStart: () => void }) {
+export function Briefing({ id, onBack, onStart, onPlan }: { id: string; onBack: () => void; onStart: () => void; onPlan?: () => void }) {
   const m = missionById(id)!;
   const save = useSave();
   const rec = save.campaign[m.id];
@@ -114,7 +175,7 @@ export function Briefing({ id, onBack, onStart }: { id: string; onBack: () => vo
         <div className="briefing">
           <article className="dossier">
             <div className="meta">
-              NIGHT {String(m.index + 1).padStart(2, "0")} · SHIFT {fmtTime(m.duration)} · THREAT <Stars n={m.rating} />
+              NIGHT {String(m.index + 1).padStart(2, "0")} · SHIFT {fmtTime(m.duration)} · THREAT <Pips n={m.rating} label="Threat" />
             </div>
             <h1>{m.title}</h1>
             {m.briefing.map((para, i) => (
@@ -196,9 +257,17 @@ export function Briefing({ id, onBack, onStart }: { id: string; onBack: () => vo
                 </p>
               )}
             </section>
-            <Key variant="primary" size="lg" onClick={onStart} block>
+          </div>
+          <div className="brief-actions">
+            {onPlan && (
+              <Key variant="primary" size="lg" onClick={onPlan} block>
+                Plan the shift
+              </Key>
+            )}
+            <Key size={onPlan ? undefined : "lg"} variant={onPlan ? undefined : "primary"} onClick={onStart} block>
               Start shift{rec?.attempts ? ` (attempt ${rec.attempts + 1})` : ""}
             </Key>
+            {onPlan && <p className="hint">Planning is optional: choose your cameras, door settings and equipment, or go straight in.</p>}
           </div>
         </div>
       </div>

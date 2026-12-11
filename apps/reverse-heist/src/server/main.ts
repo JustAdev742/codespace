@@ -4,8 +4,11 @@
 //
 //   PORT / HEIST_SERVER_PORT  listen port (default 8787)
 //   HEIST_STATIC              directory with the built client (default dist/client)
-//   HEIST_DATA                directory for the match log (default data)
-//   ALLOWED_ORIGINS           comma-separated origins allowed to open sockets (default: any)
+//   HEIST_DATA                directory for the match log and the account files (default data)
+//   ALLOWED_ORIGINS           comma-separated origins allowed to open sockets and call the account API (default: any)
+//   DATABASE_URL              Postgres connection string: accounts and saves live there instead of in HEIST_DATA
+//   DATABASE_SSL              disable | require | verify (default: TLS unless the host is local)
+//   TRUST_PROXY               reverse proxies in front, for the client address in rate limits (Render: 1, the default there)
 //   SIM_LATENCY_MS            artificial one-way delay on outgoing messages (testing)
 //   HEIST_SIM_SPEED           run matches faster than real time, 1-50 (testing only)
 //   HEIST_MAX_ROOMS           concurrent rooms before new ones are refused (default 150)
@@ -17,6 +20,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { Room, makeCode, type Client, type Player } from "./room";
 import { PROTOCOL_VERSION, cleanSettings, parseClientMsg, type ServerMsg } from "../net/protocol";
 import { DEFAULT_ROOM } from "../sim/missions";
+import { openAccounts } from "./accounts";
 import type { MatchResult } from "../sim/scoring";
 
 const PORT = Number(process.env.PORT ?? process.env.HEIST_SERVER_PORT ?? 8787);
@@ -33,6 +37,17 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
 const MAX_ROOMS = Math.max(1, Number(process.env.HEIST_MAX_ROOMS ?? 150) || 150);
 const MAX_PLAYERS = 6;
 const STARTED = Date.now();
+
+// accounts, cloud saves and leaderboards (src/server/accounts); rooms do not depend on them
+const accounts = openAccounts({
+  dataDir: DATA,
+  origins: ORIGINS,
+  databaseUrl: process.env.DATABASE_URL || undefined,
+  databaseSsl: process.env.DATABASE_SSL || undefined,
+  trustProxy: process.env.TRUST_PROXY,
+  onRender: !!process.env.RENDER,
+  log: (...args) => console.log(new Date().toISOString(), ...args),
+});
 
 const rooms = new Map<string, Room>();
 const byToken = new Map<string, { room: Room; player: Player }>();
@@ -238,6 +253,10 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse) {
 
 const server = createServer((req, res) => {
   const url = req.url ?? "/";
+  if (accounts.owns(url)) {
+    void accounts.handle(req, res);
+    return;
+  }
   if (url === "/api/health") {
     let players = 0;
     for (const r of rooms.values()) players += r.connectedCount();
@@ -317,12 +336,14 @@ setInterval(() => {
 }, 10_000);
 
 server.listen(PORT, () => log(`REVERSE-HEIST server on :${PORT} (static ${STATIC})${SPEED > 1 ? `, simulation at ${SPEED}x for testing` : ""}`));
+void accounts.start();
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
     log("shutting down");
     for (const room of rooms.values()) for (const p of room.players.values()) p.client?.send({ t: "error", message: "The server is restarting." });
     wss.close();
+    void accounts.close().catch(() => {});
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 2000).unref();
   });

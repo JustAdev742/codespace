@@ -8,6 +8,8 @@ import { Connection, SEPARATE_SERVER, serverUrl, type ConnStatus } from "./conn"
 import { RemoteCrewSource, RemoteOpSource } from "./remote";
 import type { RoomInfo, Seat } from "../../net/protocol";
 import { DEFAULT_ROOM, ROLE_INFO, crewRolesFor, type RoomSettings } from "../../sim/missions";
+import { MAP_LIST, getMapInfo } from "../../sim/maps";
+import { setActiveMap } from "../../sim/map/build";
 import { DIFFICULTIES, type CrewRole, type Difficulty } from "../../sim/types";
 import type { MatchResult } from "../../sim/scoring";
 import { load, recordResult, update, type Settings } from "../lib/store";
@@ -98,6 +100,8 @@ export function Multiplayer({ onBack }: { onBack: () => void }) {
           }
           break;
         case "start": {
+          // the renderers draw the building the room plays in, so name it before anything is drawn
+          setActiveMap(m.map);
           setError(null);
           setResult(null);
           recorded.current = false;
@@ -433,6 +437,9 @@ function RoomRules({ value: s, onChange, editable }: { value: RoomSettings; onCh
     return (
       <ul className="rules-list">
         <li>
+          <span className="label">Building</span> {getMapInfo(s.mapId).name} <span className="dim">· {getMapInfo(s.mapId).place}</span>
+        </li>
+        <li>
           <span className="label">Security</span> {s.difficulty} <span className="dim">· {DIFF_TEXT[s.difficulty]}</span>
         </li>
         <li>
@@ -448,6 +455,21 @@ function RoomRules({ value: s, onChange, editable }: { value: RoomSettings; onCh
     );
   return (
     <div className="rules-form">
+      <div className="field">
+        <label htmlFor="rr-map" className="label">
+          Building
+        </label>
+        <select id="rr-map" value={getMapInfo(s.mapId).id} onChange={(e) => onChange({ ...s, mapId: e.target.value })}>
+          {MAP_LIST.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+        <p className="dim small" style={{ margin: "6px 0 0" }}>
+          {getMapInfo(s.mapId).blurb}
+        </p>
+      </div>
       <div className="field">
         <span className="label" id="rr-diff">
           Security level

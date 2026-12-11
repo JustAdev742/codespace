@@ -8,6 +8,7 @@ import type { Sim } from "./sim";
 import type { ActType, Actor, FrozenActor } from "./state";
 import type { FloorId, Pos, PowerZoneId } from "./types";
 import { POWER_ZONES } from "./map/defs";
+import { decoyTampered, doorDelayMul, noteReinforcementTested } from "./prep";
 
 export interface ActSpec {
   type: ActType;
@@ -92,26 +93,27 @@ export function actionCheck(sim: Sim, a: Actor, spec: ActSpec): ActCheck {
         if (def.kind === "shutter") return { ok: false, reason: "Shutters have no reader." };
         const ds = sim.doors[di];
         const base = (ds.mode === "lockdown" ? 10 : 6) + (def.kind === "exterior" || def.kind === "garage" ? 2 : 0);
-        return { ok: true, dur: base * sk, at: here, label };
+        return { ok: true, dur: base * sk * doorDelayMul(sim, def.id), at: here, label };
       }
       if (sim.doors[di].forced || (def.kind !== "shutter" && !sim.doorLocked(di))) return { ok: false, reason: "Nothing to breach." };
       if (def.kind === "shutter" && !sim.doors[di].down) return { ok: false, reason: "Shutter is up." };
       const base = def.kind === "shutter" ? 40 : def.kind === "garage" ? 20 : 16;
-      return { ok: true, dur: base * (0.6 + 0.4 * sk), at: here, label };
+      return { ok: true, dur: base * (0.6 + 0.4 * sk) * doorDelayMul(sim, def.id), at: here, label };
     }
     case "crackVault": {
       const di = sim.map.doorById.get("v_vault")!.index;
-      if (!nearDoor(sim, a, di) || a.y > 12) return { ok: false, reason: "Get to the vault door." };
+      if (!nearDoor(sim, a, di) || sim.roomOf(a)?.id === sim.map.vault.room) return { ok: false, reason: "Get to the vault door." };
       if (sim.doors[di].vaultOpen) return { ok: false, reason: "Vault is open." };
       if (sim.doors[di].closingAt) return { ok: false, reason: "Door is closing." };
-      if (a.keycard) return { ok: true, dur: 10, at: here, label: "Override with keycard" };
-      if (tech) return { ok: true, dur: 40 * sk, at: here, label };
-      if ((a.equipment.drill ?? 0) > 0) return { ok: true, dur: 75 * (0.7 + 0.3 * sk), at: here, label: "Drill vault" };
+      const vmul = doorDelayMul(sim, sim.map.doors[di].id);
+      if (a.keycard) return { ok: true, dur: 10 * vmul, at: here, label: "Override with keycard" };
+      if (tech) return { ok: true, dur: 40 * sk * vmul, at: here, label };
+      if ((a.equipment.drill ?? 0) > 0) return { ok: true, dur: 75 * (0.7 + 0.3 * sk) * vmul, at: here, label: "Drill vault" };
       return { ok: false, reason: "Needs the technician, a drill or the manager's keycard." };
     }
     case "grabLoot": {
       if ((sim.loot[spec.ref] ?? 0) <= 0) return { ok: false, reason: "Empty." };
-      if (!sim.doors[sim.map.doorById.get("v_vault")!.index].vaultOpen && sim.roomOf(a)?.id !== "vault")
+      if (!sim.doors[sim.map.doorById.get("v_vault")!.index].vaultOpen && sim.roomOf(a)?.id !== sim.map.vault.room)
         return { ok: false, reason: "Vault is closed." };
       if (!atInteract(sim, a, spec.ref)) return { ok: false, reason: "Get to the cash cart." };
       if (a.loot >= a.capacity || a.drive) return { ok: false, reason: "Hands full." };
@@ -161,19 +163,20 @@ export function actionCheck(sim: Sim, a: Actor, spec: ActSpec): ActCheck {
     case "loopCam": {
       if (!tech) return { ok: false, reason: "Technician only." };
       if ((a.equipment.loop ?? 0) <= 0) return { ok: false, reason: "No loop devices left." };
-      const cam = sim.map.cameraById.get(spec.ref);
+      const cam = sim.camById(spec.ref);
       if (!cam) return { ok: false, reason: "No such camera." };
+      const decoy = cam.index >= sim.map.cameras.length;
       const cs = sim.cams[cam.index];
-      if (cs.looped || cs.status === "obscured") return { ok: false, reason: "Already handled." };
-      const remote = sim.network.tapped && atInteract(sim, a, "nvr");
+      if (cs && (cs.looped || cs.status === "obscured")) return { ok: false, reason: "Already handled." };
+      const remote = !decoy && sim.network.tapped && atInteract(sim, a, "nvr");
       if (!remote && !(a.f === cam.floor && dist(a.x, a.y, cam.x, cam.y) <= 1.9))
         return { ok: false, reason: "Get under the camera (or use the tapped recorder)." };
       return { ok: true, dur: (remote ? 4 : 6) * sk, at: here, label };
     }
     case "sprayCam": {
-      const cam = sim.map.cameraById.get(spec.ref);
+      const cam = sim.camById(spec.ref);
       if (!cam) return { ok: false, reason: "No such camera." };
-      if (sim.cams[cam.index].status === "obscured") return { ok: false, reason: "Already blind." };
+      if (sim.cams[cam.index]?.status === "obscured") return { ok: false, reason: "Already blind." };
       if (!(a.f === cam.floor && dist(a.x, a.y, cam.x, cam.y) <= 1.9)) return { ok: false, reason: "Get under the camera." };
       return { ok: true, dur: 2.5, at: here, label };
     }
@@ -219,6 +222,8 @@ export function startAction(sim: Sim, a: Actor, spec: ActSpec): ActCheck {
   a.action = { type: spec.type, ref: spec.ref, arg: spec.arg, t0: sim.t, dur: chk.dur, at: chk.at };
   a.noise = spec.type === "breach" ? 1 : spec.type === "crackVault" && !a.keycard && a.role !== "technician" ? 0.9 : 0.12;
   const door = sim.map.doorById.get(spec.ref);
+  if ((spec.type === "breach" || spec.type === "hack") && door) noteReinforcementTested(sim, door.id);
+  if (spec.type === "crackVault") for (const d of sim.map.doors) if (d.def.kind === "vault" && sim.doors[d.index].progress < 1) noteReinforcementTested(sim, d.id);
   if (spec.type === "breach" && door) {
     sim.addContact({ f: door.floor, x: door.cx, y: door.cy }, "Vibration sensor");
     sim.emit("alert", "door", `Forced entry in progress: ${door.def.name}`, { door: door.id, at: { f: door.floor, x: door.cx, y: door.cy } });
@@ -336,8 +341,8 @@ function complete(sim: Sim, a: Actor) {
       zs.restoreAt = 0;
       if (act.type === "sabotagePanel") zs.sabotaged = true;
       sim.stats.systemsDisabled.add(`power:${z}`);
-      sim.emit("alert", "power", `Power failure: ${POWER_ZONES.find((p) => p.id === z)!.name}. Mag-locks there have released.`);
-      sim.radio(a.name, `Power's down in ${POWER_ZONES.find((p) => p.id === z)!.name}.`);
+      sim.emit("alert", "power", `Power failure: ${sim.map.zoneName.power[z]}. Mag-locks there have released.`);
+      sim.radio(a.name, `Power's down in ${sim.map.zoneName.power[z]}.`);
       break;
     }
     case "tap": {
@@ -379,7 +384,11 @@ function complete(sim: Sim, a: Actor) {
       break;
     }
     case "loopCam": {
-      const cam = sim.map.cameraById.get(act.ref)!;
+      const cam = sim.camById(act.ref)!;
+      if (cam.index >= sim.map.cameras.length) {
+        decoyTampered(sim, a, cam, "loop");
+        break;
+      }
       const cs = sim.cams[cam.index];
       cs.looped = true;
       cs.loopedAt = t;
@@ -392,7 +401,11 @@ function complete(sim: Sim, a: Actor) {
       break;
     }
     case "sprayCam": {
-      const cam = sim.map.cameraById.get(act.ref)!;
+      const cam = sim.camById(act.ref)!;
+      if (cam.index >= sim.map.cameras.length) {
+        decoyTampered(sim, a, cam, "spray");
+        break;
+      }
       sim.cams[cam.index].status = "obscured";
       sim.stats.camerasObscured++;
       sim.stats.camerasExploited.add(cam.id);

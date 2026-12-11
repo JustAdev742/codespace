@@ -1,16 +1,49 @@
-// A scripted security operator for tests, balance runs and multiplayer rooms
-// with no human operator. It plays from the operator view only, exactly like a
-// person at the desk: it cycles feeds, tags what it sees, locks doors in front
-// of tracked intruders, keeps the power up and calls the police. Skill (0..1)
-// sets how fast it reacts and how many tools it uses.
+// A scripted security operator for tests, balance runs, crew practice, empty
+// operator seats online and the title screen. It plays from the operator view
+// only, exactly like a person at the desk: it works the wall, tags what it
+// sees, calls the police, and uses the building (doors, robots, shutters,
+// lights, power, the vault lock) to get in the way of whoever it is tracking.
+// The building's plan is public to an operator, so it may read the map; it
+// never reads where the crew really is.
+//
+// Skill (0..1) sets how fast it reacts and how many tools it picks up. At low
+// skill it watches a few cameras and locks the odd door. At high skill it
+// answers every lead within a second or two, predicts where a tracked intruder
+// is heading from the map and locks the doors ahead of them, releases the ones
+// behind, sends a robot to plug the corridor, lowers a shutter, puts the lights
+// on where they hide, checks for looped feeds and seals the vault on them.
 
 import { applyOp, type OpCommand } from "./operator";
 import { operatorView, type OpView } from "./views";
+import { lootRoomOf, objectiveSpot, vaultDoorOf } from "./crew/team";
 import type { Sim } from "./sim";
 import type { Rng } from "./rng";
 import { Rng as RngCtor } from "./rng";
+import { dist, DEG, inCone } from "./geom";
+import type { NavCosts, PathStep } from "./nav";
 import type { FloorId } from "./types";
 
+interface RouteDoor {
+  id: string;
+  kind: string;
+  /** steps from the intruder */
+  ahead: number;
+  /** how many steps longer the trip gets with this door shut (60 means no other way) */
+  crit: number;
+}
+
+interface RouteInfo {
+  path: PathStep[];
+  doors: RouteDoor[];
+}
+
+interface Lead {
+  f: FloorId;
+  x: number;
+  y: number;
+  at: number;
+  cam?: string;
+}
 
 export class OperatorBot {
   private rng: Rng;
@@ -20,6 +53,15 @@ export class OperatorBot {
   private seenAt = new Map<string, number>();
   private cursor = 0;
   private handled = new Set<string>();
+  private armedAt = -1;
+  /** doors this desk put into lockdown, with when, so it can let them go again */
+  private locked = new Map<string, number>();
+  private lastLive = -99;
+  private leads: Lead[] = [];
+  private checkedAt = -99;
+  private litAt = new Map<string, number>();
+  private lastJam = -99;
+  private routes = new Map<string, RouteInfo | null>();
   log: { t: number; cmd: OpCommand; ok: boolean; error?: string }[] = [];
 
   constructor(
@@ -51,17 +93,47 @@ export class OperatorBot {
     if (this.skill <= 0 || sim.outcome) return;
     if (sim.t < this.nextThink) return;
     const s = this.skill;
-    this.nextThink = sim.t + (1.6 - 1.1 * s) * this.rng.range(0.8, 1.25);
-    this.budget = 1 + Math.floor(s * 2);
-    const v = operatorView(sim, this.cursor);
-    if (v.events.length) this.cursor = v.events[v.events.length - 1].id;
+    const v0 = operatorView(sim, this.cursor);
+    if (v0.events.length) this.cursor = v0.events[v0.events.length - 1].id;
+    const v = v0;
+    this.gatherLeads(v);
+    const hot = v.tracks.some((tr) => v.t - tr.at < 20) || this.leads.some((l) => v.t - l.at < 8);
+    // a person at the desk is slow when nothing is happening and quick when something is
+    this.nextThink = sim.t + (hot ? 0.9 - 0.7 * s : 1.6 - 1.1 * s) * this.rng.range(0.8, 1.25);
+    this.budget = hot ? 1 + Math.floor(s * 4) : 1 + Math.floor(s * 2);
 
+    this.setup(v);
     this.chooseFeeds(v);
     this.tagVisible(v);
     this.respond(v);
     this.maintain(v);
   }
 
+  // ------------------------------------------------------------------ first moves
+  private setup(v: OpView) {
+    const s = this.skill;
+    if (this.armedAt >= 0) return;
+    this.armedAt = v.t;
+    // arm every ceiling sensor the building has
+    if (s > 0.55 && this.has(v, "sensors")) for (const x of v.sensors) if (!x.armed) this.act({ type: "sensor", sensor: x.id, armed: true });
+  }
+
+  // ------------------------------------------------------------------ leads
+  /** Alerts and contacts that say where something is happening, for the wall and for the tagging. */
+  private gatherLeads(v: OpView) {
+    const sim = this.sim;
+    for (const e of v.events) {
+      if (e.sev === "info") continue;
+      if (e.cam) {
+        const cam = sim.map.cameraById.get(e.cam);
+        if (cam) this.leads.push({ f: cam.floor, x: e.at?.x ?? cam.x, y: e.at?.y ?? cam.y, at: e.t, cam: e.cam });
+      } else if (e.at && (e.cat === "motion" || e.cat === "robot" || e.cat === "door")) this.leads.push({ f: e.at.f, x: e.at.x, y: e.at.y, at: e.t });
+    }
+    for (const c of v.contacts) if (v.t - c.at < 8 && !this.leads.some((l) => l.at === c.at && l.x === c.x && l.y === c.y)) this.leads.push({ f: c.f, x: c.x, y: c.y, at: c.at });
+    this.leads = this.leads.filter((l) => v.t - l.at < 12).slice(-8);
+  }
+
+  // ------------------------------------------------------------------ the wall
   private chooseFeeds(v: OpView) {
     const sim = this.sim;
     const slots = Math.max(2, Math.min(6, Math.floor(v.res.bandwidth)));
@@ -75,6 +147,13 @@ export class OperatorBot {
       const cam = this.bestCamFor(tr.f, tr.x, tr.y);
       if (cam && !want.includes(cam)) want.push(cam);
     }
+    // then whatever the last alert pointed at
+    if (this.skill > 0.35)
+      for (const l of [...this.leads].reverse()) {
+        if (v.t - l.at > 10) continue;
+        const cam = l.cam ?? this.bestCamFor(l.f, l.x, l.y);
+        if (cam && !want.includes(cam) && want.length < Math.max(2, slots - 1)) want.push(cam);
+      }
     for (const c of pinned) if (!want.includes(c)) want.push(c);
     const rotEvery = 9 - 5 * this.skill;
     if (sim.t >= this.rotAt) {
@@ -113,10 +192,10 @@ export class OperatorBot {
 
   private tagVisible(v: OpView) {
     const t = this.sim.t;
-    const delay = 3 - 2.4 * this.skill;
+    const delay = Math.max(0.3, 3 - 2.6 * this.skill);
     for (const a of v.actors) {
       if (a.kind !== "person" || a.tagged || !a.feeds.length) continue;
-      const suspicious = a.look === "crew" || (this.skill > 0.6 && a.busy !== null);
+      const suspicious = a.look === "crew" || (this.skill > 0.6 && a.busy !== null) || (this.skill > 0.75 && a.loot > 0);
       if (!suspicious) continue;
       const first = this.seenAt.get(a.id) ?? t;
       this.seenAt.set(a.id, first);
@@ -124,10 +203,61 @@ export class OperatorBot {
     }
   }
 
+  // ------------------------------------------------------------------ the building against the intruders
+  /**
+   * The way a tracked intruder most likely goes: straight for the objective, with every door on the way rated
+   * by how much longer the trip gets if it is shut (a stairwell everyone must use is worth far more than a
+   * side door). Worked out from the plan of the building, remembered by two-tile square.
+   */
+  private route(f: FloorId, x: number, y: number): RouteInfo | null {
+    const key = `${f}:${Math.floor(x / 2)}:${Math.floor(y / 2)}`;
+    const hit = this.routes.get(key);
+    if (hit !== undefined) return hit;
+    const sim = this.sim;
+    const goal = objectiveSpot(sim);
+    const base = (blocked: number): NavCosts => ({
+      door: (i) => {
+        if (i === blocked) return Infinity;
+        const kind = sim.map.doors[i].def.kind;
+        return kind === "vault" ? 1 : 0.5;
+      },
+      portal: (p) => (sim.map.portals[p].kind === "elevator" ? (sim.elevatorUsable() ? 3 : Infinity) : 1),
+      vent: () => Infinity,
+    });
+    const path = sim.nav.find(f, x, y, goal.f, goal.x + 0.5, goal.y + 0.5, base(-1));
+    if (!path) {
+      this.routes.set(key, null);
+      return null;
+    }
+    const cost0 = sim.nav.lastCost(goal.f, goal.x, goal.y);
+    const doors: RouteDoor[] = [];
+    let along = 0;
+    for (let k = 1; k < path.length; k++) {
+      along += Math.hypot(path[k].x - path[k - 1].x, path[k].y - path[k - 1].y);
+      if (path[k].kind !== "door") continue;
+      const d = sim.map.doors[path[k].ref];
+      if (d.def.kind === "vault") continue;
+      let crit = 0;
+      if (d.def.kind !== "shutter" && doors.length < 9) {
+        const alt = sim.nav.find(f, x, y, goal.f, goal.x + 0.5, goal.y + 0.5, base(d.index));
+        crit = alt ? Math.min(60, sim.nav.lastCost(goal.f, goal.x, goal.y) - cost0) : 60;
+      }
+      doors.push({ id: d.id, kind: d.def.kind, ahead: along, crit });
+    }
+    const info = { path, doors };
+    this.routes.set(key, info);
+    return info;
+  }
+
   private respond(v: OpView) {
     const s = this.skill;
+    const sim = this.sim;
     const live = v.tracks.filter((tr) => v.t - tr.at < 30);
-    if (!live.length && !v.events.some((e) => e.sev === "alert" || e.sev === "critical")) return;
+    if (live.length) this.lastLive = v.t;
+    if (!live.length && !v.events.some((e) => e.sev === "alert" || e.sev === "critical")) {
+      this.relax(v);
+      return;
+    }
 
     // dispatch
     // a careful operator waits for a tagged suspect so the call is verified
@@ -142,43 +272,84 @@ export class OperatorBot {
       const cur = v.police.target;
       if (!cur || Math.hypot(cur.x - tr.x, cur.y - tr.y) > 6 || cur.f !== tr.f) this.act({ type: "policeTarget", f: tr.f, x: tr.x, y: tr.y });
     }
-    if (!live.length) return;
+    if (!live.length) {
+      this.relax(v);
+      return;
+    }
 
-    // lock the way down, then the vault approach
-    const onGround = live.some((tr) => tr.f === 0);
-    const onBasement = live.some((tr) => tr.f === 1);
-    const lockOrder = onGround
-      ? ["d_stairs_l0_s", "d_stairs_l0_n", "d_vault_entry", "d_vault_service"]
-      : ["d_vault_entry", "d_vault_service", "d_stairs_b1_s", "d_server"];
+    const vd = vaultDoorOf(sim);
+    const vaultFloor = vd?.floor ?? 1;
     const budget = Math.round(1 + s * 3);
     let used = 0;
-    for (const id of lockOrder) {
+
+    // lock the doors on the way to the objective: the chokepoints everyone must use first, then the nearest ahead
+    const newest = [...live].sort((a, b) => b.at - a.at).slice(0, s > 0.7 ? 2 : 1);
+    const chain = new Map<string, number>();
+    for (const tr of newest) {
+      const r = this.route(tr.f, tr.x, tr.y);
+      if (!r) continue;
+      for (const d of r.doors) {
+        if (d.kind === "shutter" || d.ahead < 2.5) continue;
+        const score = d.crit * (s > 0.5 ? 1 : 0.3) - d.ahead * 0.2;
+        if (!chain.has(d.id) || chain.get(d.id)! < score) chain.set(d.id, score);
+      }
+    }
+    const order = [...chain.entries()].sort((a, b) => b[1] - a[1]);
+    for (const [id] of order) {
       if (used >= budget) break;
-      const di = this.sim.map.doorById.get(id)!.index;
+      const di = sim.map.doorById.get(id)!.index;
       const d = v.doors[di];
       if (d.mode === "lockdown" || d.forced || !d.powered) continue;
-      if (v.res.lockUsed >= v.res.lockCap) break;
-      this.act({ type: "door", door: id, mode: "lockdown" });
-      used++;
+      if (v.res.lockUsed >= v.res.lockCap && !this.makeRoom(v, live)) break;
+      if (this.act({ type: "door", door: id, mode: "lockdown" })) {
+        this.locked.set(id, v.t);
+        used++;
+      }
     }
-    if (onGround && this.has(v, "elevator") && !v.elevator.locked) this.act({ type: "elevator", locked: true });
-    if (onBasement && s > 0.4 && this.has(v, "robots")) {
-      const r = v.robots.find((rb) => rb.f === 1 && rb.status === "active" && rb.order !== "block" && rb.battery > 15);
-      if (r) this.act({ type: "robot", robot: r.id, order: "block", f: 1, x: 32, y: 11 });
+
+    const onElsewhere = live.some((tr) => tr.f !== vaultFloor);
+    if (onElsewhere && this.has(v, "elevator") && !v.elevator.locked) this.act({ type: "elevator", locked: true });
+
+    // plug the corridor ahead with a robot that is on the intruder's floor
+    if (s > 0.4 && this.has(v, "robots")) this.blockWithRobot(v, newest);
+
+    // drop a shutter across the way when a charge can be spared
+    if (s > 0.6 && this.has(v, "shutters") && v.res.overrides > 1) {
+      for (const tr of newest) {
+        const r = this.route(tr.f, tr.x, tr.y);
+        if (!r) continue;
+        for (const d of r.doors) {
+          if (d.kind !== "shutter" || d.ahead < 4 || d.ahead > 26) continue;
+          const di = sim.map.doorById.get(d.id)!.index;
+          if (v.doors[di].down || !v.doors[di].powered) continue;
+          if (this.act({ type: "shutter", door: d.id, down: true })) return;
+        }
+      }
     }
-    if (onBasement && s > 0.6 && this.has(v, "shutters")) {
-      const sh = this.sim.map.doorById.get("s_parking")!.index;
-      if (!v.doors[sh].down && v.res.overrides > 1) this.act({ type: "shutter", door: "s_parking", down: true });
+
+    // seal the vault on whoever is inside
+    if (s > 0.6 && this.has(v, "vaultlock") && vd) {
+      const lootRoom = lootRoomOf(sim);
+      const inVault = live.some((tr) => {
+        const r = sim.map.floors[tr.f].room[Math.floor(tr.y) * sim.map.W + Math.floor(tr.x)];
+        return r >= 0 && r === lootRoom;
+      });
+      const ds = v.doors[vd.index];
+      if (ds.vaultOpen && inVault && !ds.closing && v.res.overrides > 0) this.act({ type: "vaultLock" });
     }
-    if (s > 0.6 && this.has(v, "vaultlock")) {
-      const vi = this.sim.map.doorById.get("v_vault")!.index;
-      const inVault = live.some((tr) => tr.f === 1 && tr.x >= 33 && tr.y >= 13);
-      if (v.doors[vi].vaultOpen && inVault && !v.doors[vi].closing && v.res.overrides > 0) this.act({ type: "vaultLock" });
+
+    // jam the radios when more than one of them is moving: the crew loses its lookout and its timing
+    if (s > 0.6 && v.loadout.jammer && live.length >= 2 && v.res.overrides > 1 && v.t - this.lastJam > 60) {
+      if (this.act({ type: "jam" })) this.lastJam = v.t;
     }
+
+    // put the lights on where they hide: unlit rooms hide faces from the cameras
+    if (s > 0.4 && this.has(v, "lights")) this.lightUp(v, newest);
+
     if (s > 0.35 && this.has(v, "alarms")) {
       const tr = live[0];
-      const room = this.sim.map.floors[tr.f].room[Math.floor(tr.y) * 52 + Math.floor(tr.x)];
-      const zone = room >= 0 ? this.sim.map.rooms[room].def.alarm : null;
+      const room = sim.map.floors[tr.f].room[Math.floor(tr.y) * sim.map.W + Math.floor(tr.x)];
+      const zone = room >= 0 ? sim.map.rooms[room].def.alarm : null;
       if (zone) {
         const al = v.alarms.find((a) => a.id === zone);
         if (al && !al.active && al.readyIn === 0 && this.rng.chance(0.12)) this.act({ type: "alarm", zone });
@@ -186,8 +357,81 @@ export class OperatorBot {
     }
   }
 
+  /** Lockdowns that are no longer in the way are let go, which also frees staff who got shut in. */
+  private relax(v: OpView) {
+    if (this.skill < 0.4 || !this.has(v, "doors") || !this.locked.size) return;
+    if (v.t - this.lastLive < 25) return;
+    for (const id of [...this.locked.keys()]) {
+      const di = this.sim.map.doorById.get(id)!.index;
+      if (v.doors[di].mode === "lockdown" && this.act({ type: "door", door: id, mode: "secure" })) this.locked.delete(id);
+      else if (v.doors[di].mode !== "lockdown") this.locked.delete(id);
+    }
+  }
+
+  /** Out of lockdown capacity: release the one furthest from every live track. */
+  private makeRoom(v: OpView, live: OpView["tracks"]): boolean {
+    let worst: string | null = null;
+    let wd = -1;
+    for (const id of this.locked.keys()) {
+      const d = this.sim.map.doorById.get(id)!;
+      let near = Infinity;
+      for (const tr of live) near = Math.min(near, tr.f === d.floor ? dist(tr.x, tr.y, d.cx, d.cy) : 40);
+      if (near > wd) {
+        wd = near;
+        worst = id;
+      }
+    }
+    if (!worst || wd < 12) return false;
+    this.locked.delete(worst);
+    return this.act({ type: "door", door: worst, mode: "secure" });
+  }
+
+  private blockWithRobot(v: OpView, tracks: OpView["tracks"]) {
+    const sim = this.sim;
+    const goal = objectiveSpot(sim);
+    for (const tr of tracks) {
+      const r = v.robots.find((rb) => rb.f === tr.f && rb.status === "active" && rb.order !== "block" && rb.battery > 15);
+      if (!r) continue;
+      // on the objective's floor the robot plugs the approach to it; elsewhere, a spot about eight steps ahead
+      let spot: { x: number; y: number } | null = tr.f === goal.f ? { x: goal.x, y: goal.y } : null;
+      if (!spot) {
+        const path = this.route(tr.f, tr.x, tr.y)?.path;
+        if (!path) continue;
+        let along = 0;
+        for (let i = 1; i < path.length; i++) {
+          if (path[i].f !== tr.f) break;
+          along += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+          if (path[i].kind === "walk" && along >= 8) {
+            spot = path[i];
+            break;
+          }
+        }
+      }
+      if (spot && this.act({ type: "robot", robot: r.id, order: "block", f: tr.f, x: spot.x, y: spot.y })) return;
+    }
+    void sim;
+  }
+
+  private lightUp(v: OpView, tracks: OpView["tracks"]) {
+    const sim = this.sim;
+    for (const tr of tracks) {
+      const g = sim.lightGroupAt(tr.f, tr.x, tr.y);
+      if (g < 0) continue;
+      const l = sim.map.lights[g];
+      if (l.fixedLevel !== null) continue;
+      if (v.lightOn[g] && v.lights[g] > 0.3) continue;
+      if (v.t - (this.litAt.get(l.id) ?? -99) < 20) continue;
+      if (!v.lightOn[g] && this.act({ type: "light", light: l.id, on: true })) {
+        this.litAt.set(l.id, v.t);
+        return;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ keeping the building running
   private maintain(v: OpView) {
     const s = this.skill;
+    const sim = this.sim;
     if (this.has(v, "generator") && s > 0.25 && v.zones.some((z) => !z.powered) && v.gen.state === "off" && v.gen.fuel > 0)
       this.act({ type: "generator", on: true });
     if (this.has(v, "power"))
@@ -196,6 +440,27 @@ export class OperatorBot {
     if (this.has(v, "comms") && !v.comms.phone && v.comms.radio === "standby") this.act({ type: "radio" });
     if (this.has(v, "network") && s > 0.6 && v.events.some((e) => e.cat === "network" && e.text.startsWith("Network anomaly")))
       this.act({ type: "nvrReboot" });
-    for (const c of v.cams) if (c.status === "interference" && s > 0.7 && v.res.maintenance > 2 && this.sim.map.choke.includes(c.id)) this.act({ type: "reboot", cam: c.id });
+    for (const c of v.cams) if (c.status === "interference" && s > 0.7 && v.res.maintenance > 2 && sim.map.choke.includes(c.id)) this.act({ type: "reboot", cam: c.id });
+
+    // a tracked intruder who walked into a camera's view and was never seen there: that feed may be a loop
+    if (s > 0.65 && v.res.maintenance > 1 && v.t - this.checkedAt > 30) {
+      for (const tr of v.tracks) {
+        const age = v.t - tr.at;
+        if (age < 6 || age > 30) continue;
+        for (const id of sim.map.choke) {
+          const cam = sim.map.cameraById.get(id)!;
+          const cs = v.cams.find((c) => c.id === id);
+          if (!cs || cs.status !== "ok" || cam.floor !== tr.f || !v.op.viewing.includes(id)) continue;
+          if (dist(cam.x, cam.y, tr.x, tr.y) > cam.def.range || !inCone(cam.x, cam.y, cs.yaw, cam.def.fov * DEG, cam.def.range, tr.x, tr.y)) continue;
+          if (!sim.los(tr.f, cam.x, cam.y, tr.x, tr.y)) continue;
+          // they were last seen in front of a live camera that has not seen them since
+          if (v.actors.some((a) => a.id === tr.id && a.feeds.includes(id))) continue;
+          if (this.act({ type: "reboot", cam: id })) {
+            this.checkedAt = v.t;
+            return;
+          }
+        }
+      }
+    }
   }
 }

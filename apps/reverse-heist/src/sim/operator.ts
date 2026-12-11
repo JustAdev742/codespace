@@ -187,7 +187,7 @@ export function applyOp(sim: Sim, cmd: OpCommand): OpResult {
       const ds = sim.doors[d.index];
       if (ds.forced) return ERR(`${d.def.name} was forced. The lock is broken.`);
       if (!sim.powered(d.def.zone) && d.def.kind !== "garage") return ERR(`${d.def.name} has no power. Its mag-lock has released.`);
-      if (cmd.mode === "lockdown" && ds.mode !== "lockdown" && !d.id.startsWith("d_sec") && sim.lockdownCount() >= sim.res.lockCap)
+      if (cmd.mode === "lockdown" && ds.mode !== "lockdown" && !d.desk && sim.lockdownCount() >= sim.res.lockCap)
         return ERR(`Mag-lock load at capacity (${sim.res.lockCap}). Release another lockdown first.`);
       if (ds.mode === cmd.mode && ds.hackedUntil <= t) return OK();
       const tightened = order(cmd.mode) > order(ds.mode) || ds.hackedUntil > t;
@@ -253,14 +253,14 @@ export function applyOp(sim: Sim, cmd: OpCommand): OpResult {
       const z = ALARM_ZONES.find((a) => a.id === cmd.zone);
       if (!z) return ERR("Unknown zone.");
       const al = sim.alarms[z.id];
-      if (t < al.readyAt) return ERR(`${z.name} siren cooling down (${Math.ceil(al.readyAt - t)} s).`);
+      if (t < al.readyAt) return ERR(`${map.zoneName.alarm[z.id]} siren cooling down (${Math.ceil(al.readyAt - t)} s).`);
       al.activeUntil = t + 15;
       al.readyAt = t + 35;
       al.triggeredAt = t;
       al.byOperator = true;
       sim.stats.alarmsTriggered++;
       sim.noteOpAction("alarm", null, z.id);
-      sim.emit("notice", "alarm", `Siren sounding: ${z.name}.`);
+      sim.emit("notice", "alarm", `Siren sounding: ${map.zoneName.alarm[z.id]}.`);
       return OK();
     }
     case "robot": {
@@ -296,7 +296,7 @@ export function applyOp(sim: Sim, cmd: OpCommand): OpResult {
         if (t < zs.readyAt) return ERR(`Breaker cooling down (${Math.ceil(zs.readyAt - t)} s).`);
         zs.restoreAt = t + 3;
         zs.readyAt = t + 15;
-        sim.emit("info", "power", `Resetting breaker: ${z.name}…`);
+        sim.emit("info", "power", `Resetting breaker: ${map.zoneName.power[z.id]}…`);
         sim.noteOpAction("power", null, z.id);
         return OK();
       }
@@ -305,7 +305,7 @@ export function applyOp(sim: Sim, cmd: OpCommand): OpResult {
       zs.changedAt = t;
       sim.stats.powerCutsOperator++;
       sim.noteOpAction("power", null, z.id);
-      sim.emit("warn", "power", `Mains isolated: ${z.name}. Mag-locks there have released.`);
+      sim.emit("warn", "power", `Mains isolated: ${map.zoneName.power[z.id]}. Mag-locks there have released.`);
       return OK();
     }
     case "generator": {
@@ -456,7 +456,7 @@ export function applyOp(sim: Sim, cmd: OpCommand): OpResult {
       const ds = sim.doors[d.index];
       if (!ds.vaultOpen) return ERR("Vault is already sealed.");
       if (ds.closingAt) return ERR("Time lock already engaging.");
-      if (!sim.powered("B1C")) return ERR("Vault door has no power.");
+      if (!sim.powered(map.vault.zone)) return ERR("Vault door has no power.");
       if (!spendOverride(sim)) return ERR("No override charges left.");
       ds.closingAt = t + 6;
       ds.changedAt = t;

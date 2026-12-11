@@ -6,6 +6,7 @@
 import type { OpCommand, OpResult } from "../sim/operator";
 import type { CrewCommand, CrewResult } from "../sim/crewcmd";
 import type { RoomSettings } from "../sim/missions";
+import { hasMap } from "../sim/map/build";
 import type { MatchResult } from "../sim/scoring";
 import type { CrewRole, Difficulty } from "../sim/types";
 
@@ -54,7 +55,7 @@ export type ClientMsg =
 export type ServerMsg =
   | { t: "welcome"; you: string; token: string }
   | { t: "room"; room: RoomInfo | null }
-  | { t: "start"; role: "operator" | "crew"; me: string | null; title: string; duration: number }
+  | { t: "start"; role: "operator" | "crew"; me: string | null; title: string; duration: number; /** the building the match is played in */ map: string }
   | { t: "snap"; seq: number; full: boolean; view: Record<string, unknown> }
   | { t: "ack"; id: number; result: OpResult | CrewResult }
   | { t: "result"; result: MatchResult; role: "operator" | "crew" }
@@ -92,6 +93,8 @@ export function cleanSettings(v: unknown, base: RoomSettings): RoomSettings {
     crewSize: crew === null ? base.crewSize : Math.max(2, Math.min(5, Math.round(crew))),
     objective: oneOf(o.objective, ["vault", "datacore"] as const) ?? base.objective,
     duration: dur === null ? base.duration : Math.max(300, Math.min(900, Math.round(dur / 30) * 30)),
+    // only a building the game has; anything else keeps the room's current one
+    mapId: typeof o.mapId === "string" && o.mapId.length <= 24 && hasMap(o.mapId) ? o.mapId : hasMap(base.mapId) ? base.mapId : "meridian",
   };
 }
 
