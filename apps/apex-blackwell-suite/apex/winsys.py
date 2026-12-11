@@ -26,12 +26,19 @@ def is_admin() -> bool:
         return False
 
 
+def powershell_exe() -> str:
+    """Absolute path to Windows PowerShell 5.1. Never resolved through PATH, so a
+    powershell.exe planted in the working directory or an earlier PATH entry is
+    not what runs."""
+    return os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                        r"System32\WindowsPowerShell\v1.0\powershell.exe")
+
+
 def powershell(script: str, timeout: float = 120.0) -> str:
     """Run a PowerShell script (Windows PowerShell 5.1) and return stdout."""
     if not IS_WINDOWS:
         raise OSError("PowerShell queries need Windows")
-    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
-                       r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    exe = powershell_exe()
     proc = subprocess.run(
         [exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
         capture_output=True, text=True, timeout=timeout, creationflags=_CREATE_NO_WINDOW,

@@ -35,6 +35,37 @@ def test_analyse_laptop_findings():
     assert "AMD iGPU" in text
 
 
+def test_analyse_platform_findings():
+    report = {"nvml": {"identity": {"pci_device_id": "0x2D98", "memory_total_mib": 8151}, "capabilities": {}},
+              "collector": {
+                  "available": True,
+                  "power": {"battery_status": {"PowerOnline": False}},
+                  "platform": {
+                      "resizable_bar": {"bar1_total_mib": 256},
+                      "hags_hwschmode": 1,
+                      "processor_power": {"boost_mode": {"ac": 0, "dc": 0}, "max_state_pct": {"ac": 99, "dc": 99},
+                                          "epp": {"ac": 80, "dc": 80}},
+                      "hvci_enabled": 1,
+                      "whea_errors_30d": 2, "kernel_power_41_30d": 1,
+                      "displays": [{"adapter": "AMD Radeon", "refresh_hz": 60, "max_refresh_hz": 165}],
+                      "apex_state_present": True}}}
+    f = analyse(report)
+    text = " ".join(x["text"] for x in f)
+    assert "Resizable BAR looks OFF" in text
+    assert "scheduling is OFF" in text
+    assert "Precision Boost is DISABLED" in text and "99%" in text and "80/100" in text
+    assert "never recommends turning it off" in text
+    assert "WHEA" in text and "Kernel-Power 41" in text
+    assert "165 Hz" in text and "on battery" in text and "apex restore" in text
+    # healthy values produce 'good' findings, not warnings
+    report["collector"]["platform"] = {"resizable_bar": {"bar1_total_mib": 8192}, "hags_hwschmode": 2,
+                                       "processor_power": {"boost_mode": {"ac": 2}}}
+    report["collector"]["power"] = {}
+    f = analyse(report)
+    assert {x["level"] for x in f if x["topic"] in ("pcie", "scheduling")} == {"good"}
+    assert not any(x["level"] in ("warn", "action") and x["topic"] in ("cpu", "stability") for x in f)
+
+
 def test_redaction():
     d = _redact({"uuid": "GPU-123", "a": [{"serial": "X1"}], "name": "keep", "serial": None})
     assert d == {"uuid": "REDACTED", "a": [{"serial": "REDACTED"}], "name": "keep", "serial": None}

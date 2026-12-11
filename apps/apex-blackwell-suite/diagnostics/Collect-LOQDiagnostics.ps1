@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  APEX Blackwell Engineering Suite - Stage 2 hardware diagnostic (READ-ONLY).
+  APEX Blackwell Engineering Suite - hardware diagnostic (READ-ONLY).
 
 .DESCRIPTION
   Collects everything needed to identify this exact laptop, GPU, VBIOS and
@@ -28,7 +28,7 @@ param(
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
-$CollectorVersion = '1.0.0'
+$CollectorVersion = '2.0.0'
 $Redact = -not $NoRedact
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $OutDir = Join-Path $OutputRoot "LOQ-Diagnostics-$stamp"
@@ -55,7 +55,7 @@ try {
         [Security.Principal.WindowsBuiltInRole]::Administrator)
 } catch { Note-Error 'admin check' $_ }
 
-Write-Host "LOQ Blackwell diagnostic $CollectorVersion (read-only). Admin: $isAdmin"
+Write-Host "APEX Blackwell diagnostic $CollectorVersion (read-only). Admin: $isAdmin"
 
 # ---------------------------------------------------------------- system
 $cs  = Safe 'Win32_ComputerSystem' { Get-CimInstance Win32_ComputerSystem }
@@ -95,7 +95,10 @@ $arr  = Safe 'Win32_PhysicalMemoryArray' { Get-CimInstance Win32_PhysicalMemoryA
 $modList = @($mods | Where-Object { $_ } | ForEach-Object {
     [ordered]@{ locator = $_.DeviceLocator; bank = $_.BankLabel; capacity_gb = [math]::Round($_.Capacity / 1GB, 1)
                 speed_mts = $_.Speed; configured_speed_mts = $_.ConfiguredClockSpeed
-                manufacturer = $_.Manufacturer; part_number = "$($_.PartNumber)".Trim() }
+                manufacturer = $_.Manufacturer; part_number = "$($_.PartNumber)".Trim()
+                smbios_memory_type = $_.SMBIOSMemoryType      # 34 = DDR5
+                form_factor = $_.FormFactor                   # 12 = SODIMM
+                configured_voltage_mv = $_.ConfiguredVoltage; data_width = $_.DataWidth }
 })
 $assessment = switch ($modList.Count) {
     0 { 'unknown' }
@@ -310,6 +313,49 @@ $events = [ordered]@{
         ForEach-Object { [ordered]@{ time = $_.TimeCreated.ToString('o'); provider = $_.ProviderName; id = $_.Id; message = (($_.Message -replace '\s+', ' ') + '').Substring(0, [Math]::Min(200, (($_.Message -replace '\s+', ' ') + '').Length)) } })
 }
 
+# ---------------------------------------------------------------- platform (APEX 2.0, all reads)
+function RegValue([string]$path, [string]$name) {
+    try { return (Get-ItemProperty -Path $path -Name $name -ErrorAction Stop).$name } catch { return $null }
+}
+function PowerSetting([string]$alias) {
+    # Language-independent: the last two 0x........ values are the AC and DC indexes.
+    $t = Safe "powercfg $alias" { & powercfg /q SCHEME_CURRENT SUB_PROCESSOR $alias 2>&1 | Out-String }
+    if (-not $t) { return $null }
+    $m = [regex]::Matches($t, '0x([0-9a-fA-F]{8})\s*$', 'Multiline')
+    if ($m.Count -ge 2) { return [ordered]@{ ac = [Convert]::ToInt32($m[$m.Count-2].Groups[1].Value, 16); dc = [Convert]::ToInt32($m[$m.Count-1].Groups[1].Value, 16) } }
+    return $null
+}
+$bar1 = $null
+if ($smi) {
+    $memTxt = Safe 'nvidia-smi -q -d MEMORY' { & $smi -q -d MEMORY 2>&1 | Out-String }
+    if ($memTxt -match '(?s)BAR1 Memory Usage\s*\r?\n\s*Total\s*:\s*(\d+)\s*MiB') { $bar1 = [int]$Matches[1] }
+}
+$pmf = @(Safe 'PnP AMD platform' { Get-PnpDevice -PresentOnly | Where-Object { $_.FriendlyName -match 'Platform Management Framework|AMD PMF|AMD PPM Provisioning|AMD Power' } | ForEach-Object { "$($_.FriendlyName) [$($_.Status)]" } })
+$platform = [ordered]@{
+    resizable_bar = [ordered]@{
+        bar1_total_mib = $bar1
+        note = 'BAR1 at least as large as VRAM means Resizable BAR is active; 256 MiB means it is off.'
+    }
+    hags_hwschmode = RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode'   # 2 = on, 1 = off
+    game_mode_auto = RegValue 'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled'
+    gpu_preferences_count = Safe 'UserGpuPreferences' { @((Get-Item 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' -ErrorAction Stop).Property).Count }
+    processor_power = [ordered]@{
+        boost_mode = PowerSetting 'PERFBOOSTMODE'; max_state_pct = PowerSetting 'PROCTHROTTLEMAX'
+        min_state_pct = PowerSetting 'PROCTHROTTLEMIN'; epp = PowerSetting 'PERFEPP'
+    }
+    power_mode_overlay_ac = RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' 'ActiveOverlayAcPowerScheme'
+    power_schemes = Safe 'powercfg /list' { (& powercfg /list 2>&1 | Out-String).Trim() }
+    displays = @(Safe 'display refresh' { Get-CimInstance Win32_VideoController | ForEach-Object {
+        [ordered]@{ adapter = $_.Name; refresh_hz = $_.CurrentRefreshRate; max_refresh_hz = $_.MaxRefreshRate
+                    resolution = if ($_.CurrentHorizontalResolution) { "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution)" } else { $null } } } })
+    amd_platform_devices = $pmf
+    hvci_enabled = RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity' 'Enabled'
+    battery = Safe 'Win32_Battery' { Get-CimInstance Win32_Battery | Select-Object -First 1 Name, EstimatedChargeRemaining, BatteryStatus, DesignVoltage }
+    whea_errors_30d = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = $since } -ErrorAction SilentlyContinue).Count
+    kernel_power_41_30d = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $since } -ErrorAction SilentlyContinue).Count
+    apex_state_present = (Test-Path (Join-Path $env:LOCALAPPDATA 'APEX'))
+}
+
 # ---------------------------------------------------------------- write
 $report = [ordered]@{
     collector = [ordered]@{ name = 'APEX Blackwell Engineering Suite diagnostic'; version = $CollectorVersion; generated = (Get-Date).ToString('o'); admin = $isAdmin; redacted = $Redact }
@@ -317,6 +363,7 @@ $report = [ordered]@{
     memory = $memory; security = $security
     gpus = $gpus; display_class_registry = $regAdapters; pnp_nvidia = $pnpNvidia; nvidia_pci_link = $pciLink
     nvidia_smi = $nvsmi; lenovo_wmi = $lenovo; power = $power; software = $software; driver_events = $events
+    platform = $platform
     errors = @($Errors)
 }
 $jsonPath = Join-Path $OutDir 'loq-diagnostics.json'
@@ -331,14 +378,17 @@ $panelText = ($gpus | ForEach-Object { "$($_.name)=$($_.current_resolution)" }) 
 $gpuGetterText = 'none answered'
 if ($lenovo.getters['LENOVO_GPU_METHOD']) { $gpuGetterText = $lenovo.getters['LENOVO_GPU_METHOD'] | ConvertTo-Json -Compress -Depth 4 }
 $lines = @(
-    "LOQ Blackwell diagnostic $CollectorVersion  ($((Get-Date).ToString('yyyy-MM-dd HH:mm')))  admin=$isAdmin  redacted=$Redact",
+    "APEX Blackwell diagnostic $CollectorVersion  ($((Get-Date).ToString('yyyy-MM-dd HH:mm')))  admin=$isAdmin  redacted=$Redact",
     "Machine : $($system.product_version)  MTM $($system.machine_type_model)  board $($board.product)",
     "BIOS    : $($biosInfo.version) ($($biosInfo.release_date))  EC $($biosInfo.embedded_controller_version)",
     "CPU     : $($cpuInfo.name)",
     "Memory  : $($memory.total_gb) GB in $($modList.Count) module(s) - $($memory.channel_assessment)",
     "GPU     : $($nv.name)  DEV $($nv.ids.device_id)  SUBSYS $($nv.ids.subsystem_id)  REV $($nv.ids.revision)  driver $($nv.driver_version)",
     "Panel   : $panelText",
-    "Security: SecureBoot=$($security.secure_boot) TestSigning=$($security.testsigning)",
+    "Security: SecureBoot=$($security.secure_boot) TestSigning=$($security.testsigning) HVCI=$($platform.hvci_enabled)",
+    "Graphics: ReBAR BAR1=$($platform.resizable_bar.bar1_total_mib) MiB  HAGS=$($platform.hags_hwschmode)  GameMode=$($platform.game_mode_auto)",
+    "CPU pwr : boost=$($platform.processor_power.boost_mode.ac) max=$($platform.processor_power.max_state_pct.ac)% EPP=$($platform.processor_power.epp.ac)",
+    "Health  : WHEA errors 30d = $($platform.whea_errors_30d); unexpected shutdowns (Kernel-Power 41) = $($platform.kernel_power_41_30d)",
     "Nvpwr   : service=$($software.nvpwr_service) driver_file=$($software.nvpwr_driver_file) certs=$($software.nvpwr_root_cert.Count)",
     "Lenovo  : $($lenovo.classes.Count) LENOVO_* WMI classes; GPU getters: $gpuGetterText",
     "Events  : display resets (4101) last 30 days = $($events.display_tdr_4101_30d); nvlddmkm = $($events.nvlddmkm_30d)",

@@ -101,7 +101,7 @@ def collector_section(timeout: float = 300.0, redact: bool = True) -> dict:
     if not COLLECTOR.exists():
         return {"available": False, "error": f"missing {COLLECTOR}"}
     out_root = Path(tempfile.mkdtemp(prefix="apex-diag-"))
-    args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(COLLECTOR),
+    args = [winsys.powershell_exe(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(COLLECTOR),
             "-OutputRoot", str(out_root), "-JsonOnly"]
     if not redact:
         args.append("-NoRedact")
@@ -270,12 +270,95 @@ def analyse(report: dict) -> list[dict]:
                                    "switch to direct mode in full-screen games; the copy through the iGPU costs "
                                    "frames at high frame rates.")
             break
+    _platform_findings(add, coll, ident)
     return f
+
+
+BOOST_MODES = {0: "Disabled", 1: "Enabled", 2: "Aggressive", 3: "Efficient Enabled",
+               4: "Efficient Aggressive", 5: "Aggressive At Guaranteed", 6: "Efficient Aggressive At Guaranteed"}
+
+
+def _num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def _platform_findings(add, coll: dict, ident: dict) -> None:
+    """Findings from the collector's 2.0 'platform' section. Every check here is a
+    read of a documented Windows setting; none of them changes anything."""
+    pf = coll.get("platform") or {}
+    if not pf:
+        return
+    bar1 = _num(_get(pf, "resizable_bar", "bar1_total_mib"))
+    vram = _num(ident.get("memory_total_mib"))
+    if bar1:
+        if bar1 <= 512:
+            add("action", "pcie", f"Resizable BAR looks OFF (BAR1 = {bar1:.0f} MiB). The CPU can only map a "
+                                  "256 MiB window of VRAM. Lenovo LOQ BIOS versions differ on whether ReBAR is "
+                                  "exposed; check BIOS setup and update the BIOS/driver. Gains are game-specific "
+                                  "(0 to ~10%), so measure with `apex lab` before and after.")
+        elif vram is None or bar1 >= 0.9 * vram:
+            add("good", "pcie", f"Resizable BAR is active (BAR1 = {bar1:.0f} MiB).")
+    hags = _num(pf.get("hags_hwschmode"))
+    if hags == 1:
+        add("info", "scheduling", "Hardware-accelerated GPU scheduling is OFF. DLSS Frame Generation requires it "
+                                  "ON (Settings > System > Display > Graphics). Its effect without FG is small "
+                                  "and can go either way, so treat it as a measured A/B, not a default.")
+    elif hags == 2:
+        add("good", "scheduling", "Hardware-accelerated GPU scheduling is ON (required for DLSS Frame Generation).")
+
+    pp = pf.get("processor_power") or {}
+    boost = _num(_get(pp, "boost_mode", "ac"))
+    maxs = _num(_get(pp, "max_state_pct", "ac"))
+    epp = _num(_get(pp, "epp", "ac"))
+    if boost == 0:
+        add("action", "cpu", "CPU Precision Boost is DISABLED in the active power plan (AC). This caps the Ryzen 7 250 "
+                             "at base clock - a large single-thread loss. `apex profile apply ue5_dev` (or any "
+                             "profile other than efficiency) re-enables it in a separate, reversible plan.")
+    elif boost is not None:
+        add("info", "cpu", f"CPU boost mode (AC): {BOOST_MODES.get(int(boost), int(boost))}.")
+    if maxs is not None and maxs < 100:
+        add("action", "cpu", f"Maximum processor state on AC is {maxs:.0f}%. Below 100% this usually also stops boost. "
+                             "Intentional for a cool/quiet profile, a performance loss otherwise.")
+    if epp is not None and epp > 50:
+        add("info", "cpu", f"Energy-performance preference (AC) is {epp:.0f}/100 (higher = favour efficiency). "
+                           "The CPU ramps clocks more slowly; profiles set it per workload.")
+
+    if _num(pf.get("hvci_enabled")) == 1:
+        add("info", "security", "Memory Integrity (HVCI) is ON. It can cost a few percent in some games. The suite "
+                                "never recommends turning it off: it is a Windows security boundary and the "
+                                "difference is within the noise of most measurements. Reported for completeness.")
+
+    whea = _num(pf.get("whea_errors_30d"))
+    if whea:
+        add("warn", "stability", f"{whea:.0f} WHEA hardware-error events in the last 30 days. Corrected errors can "
+                                 "come from PCIe link retraining or an unstable memory/CPU setting. Resolve before "
+                                 "any tuning; the optimiser treats a rising count as instability.")
+    kp = _num(pf.get("kernel_power_41_30d"))
+    if kp:
+        add("warn", "stability", f"{kp:.0f} unexpected shutdowns (Kernel-Power 41) in the last 30 days. If any "
+                                 "happened under load, the adapter, battery or a previous tuning attempt is "
+                                 "suspect. APEX recovery restores stock after such a restart.")
+
+    for d in pf.get("displays") or []:
+        hz, mx = _num(d.get("refresh_hz")), _num(d.get("max_refresh_hz"))
+        if hz and mx and hz < mx and mx >= 100:
+            add("info", "display", f"{d.get('adapter')} runs at {hz:.0f} Hz but supports up to {mx:.0f} Hz. "
+                                   "Frame-rate tests above the refresh rate need V-Sync off or VRR on.")
+    online = _get(coll, "power", "battery_status", "PowerOnline")
+    if online is False:
+        add("warn", "power", "The laptop was on battery during collection. The GPU drops to a far lower limit "
+                             "on battery; run every benchmark on the 245 W adapter.")
+    if pf.get("apex_state_present"):
+        add("info", "apex", "An APEX state folder exists. Run `apex recovery status` and `apex restore` before a "
+                            "stock baseline, so no profile from an earlier session is still active.")
 
 
 def render_markdown(report: dict) -> str:
     ident = _get(report, "nvml", "identity", default={})
-    lines = ["# LOQ Blackwell hardware discovery", "",
+    lines = ["# APEX Blackwell hardware discovery", "",
              f"Generated {report.get('generated')} - suite {report.get('suite_version')} - "
              f"redacted={report.get('redacted')}", ""]
     lines += ["## Findings", ""]
