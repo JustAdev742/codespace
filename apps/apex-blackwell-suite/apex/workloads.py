@@ -494,6 +494,10 @@ def from_spec(spec) -> Workload:
         from .backends import VideoDecodeWorkload
         return VideoDecodeWorkload(spec.get("ffmpeg", "ffmpeg"), spec.get("codec", "h264"), spec.get("hwaccel", "auto"),
                                    spec.get("clip"), spec.get("frames", 600), spec.get("mbps", 20.0))
+    if t == "storage":
+        from .storage import StorageWorkload
+        return StorageWorkload(spec.get("test", "rand_read"), spec.get("path"), spec.get("size_mib", 1024),
+                               spec.get("threads", 1), spec.get("seconds", 5.0))
     if t == "blender_render":
         from .backends import BlenderRenderWorkload
         return BlenderRenderWorkload(spec.get("blender", "blender"), spec["scene"], spec.get("device", "auto"),
