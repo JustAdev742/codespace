@@ -1,0 +1,13 @@
+{
+  "_comment": "Manual-score and frame-capture workloads. 'prompt' asks you to run 3DMark and type the score while telemetry records; 'presentmon' captures frame times of a running game (start the game's benchmark first).",
+  "repeats": 2,
+  "warmup_s": 0,
+  "cooldown_s": 60,
+  "workloads": [
+    {"type": "prompt", "benchmark": "3dmark_timespy_graphics", "unit": "points", "instructions": "Run 3DMark Time Spy and enter the Graphics score (not the overall score)."},
+    {"type": "presentmon", "exe": "C:\\tools\\PresentMon\\PresentMon.exe", "process_name": "Cyberpunk2077.exe", "seconds": 60}
+  ],
+  "profiles": [
+    {"name": "core+150_mem+1000", "core_offset_mhz": 150, "mem_offset_mhz": 1000}
+  ]
+}

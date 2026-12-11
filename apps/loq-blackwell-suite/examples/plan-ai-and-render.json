@@ -1,0 +1,19 @@
+{
+  "_comment": "Edit paths, then: python -m lbes research --plan examples/plan-ai-and-render.json. Offsets are relative to stock and must pass the safety caps (core -500..+250, memory -1000..+1500 unless --expert).",
+  "repeats": 3,
+  "warmup_s": 15,
+  "cooldown_s": 30,
+  "workloads": [
+    {"type": "fma", "seconds": 20},
+    {"type": "bandwidth", "seconds": 12},
+    {"type": "llama", "exe": "C:\\tools\\llama.cpp\\llama-bench.exe", "model": "C:\\models\\Llama-3.1-8B-Instruct-Q4_K_M.gguf", "mode": "tg", "n_gen": 128, "reps": 3},
+    {"type": "llama", "exe": "C:\\tools\\llama.cpp\\llama-bench.exe", "model": "C:\\models\\Llama-3.1-8B-Instruct-Q4_K_M.gguf", "mode": "pp", "n_prompt": 512, "reps": 3},
+    {"type": "blender", "cli": "C:\\tools\\blender-benchmark\\benchmark-launcher-cli.exe", "blender_version": "4.5.0", "device_type": "OPTIX", "scenes": ["monster", "junkshop", "classroom"]}
+  ],
+  "profiles": [
+    {"name": "mem+1000", "mem_offset_mhz": 1000},
+    {"name": "core+150", "core_offset_mhz": 150},
+    {"name": "core+150_mem+1000", "core_offset_mhz": 150, "mem_offset_mhz": 1000},
+    {"name": "efficient_cap2400", "gpu_clock_max_mhz": 2400, "mem_offset_mhz": 1000}
+  ]
+}
