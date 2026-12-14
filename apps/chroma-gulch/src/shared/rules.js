@@ -112,7 +112,8 @@ export function pollById(id) { return POLLS.find((p) => p.id === id) || null; }
  */
 export const HEAT = {
   poll: 'heat', side: '', label: 'The Gulch is on edge',
-  detail: 'Yesterday\'s alarm carried up the valley: the next gang sees a little further and posts more birds.',
+  detail: 'Yesterday\'s alarm carried up the valley: today\'s gang sees a little further and posts more birds.',
+  warning: 'Today\'s alarm will carry up the valley: tomorrow\'s gang sees a little further and posts more birds.', // said at the fire, the night before
   effects: [['sightMul', 'mul', 1.12], ['birdCountMul', 'mul', 1.25]],
 };
 export const CLEAN_BONUS = 30; // score for a raid nobody noticed

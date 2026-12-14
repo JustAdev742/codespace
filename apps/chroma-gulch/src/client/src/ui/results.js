@@ -53,9 +53,9 @@ export function buildResults(ui) {
 
     const players = r.players || [];
     const table = h('table.evidence',
-      h('thead', h('tr', h('th', 'Rider'), COLS.map(([hd, tip]) => h('th', { title: tip, text: hd })))),
+      h('thead', h('tr', h('th', { scope: 'col', text: 'Rider' }), COLS.map(([hd, tip]) => h('th', { scope: 'col', title: tip, text: hd })))),
       h('tbody', players.map((p) => h('tr', { class: p.cuckoo ? 'cuckoo' : p.team === TEAM.RANGER ? 'ranger' : '' },
-        h('th', h('span.dot', { style: { background: rgbToCss(ROLE_DEFS[p.role].skin) } }), h('span', p.name + (p.id === state.myId ? ' (you)' : '')),
+        h('th', { scope: 'row' }, h('span.dot', { style: { background: rgbToCss(ROLE_DEFS[p.role].skin) } }), h('span', p.name + (p.id === state.myId ? ' (you)' : '')),
           h('em', [ROLE_DEFS[p.role].name, p.cuckoo ? 'the Cuckoo' : p.team === TEAM.RANGER ? 'lone ranger' : '', p.bot ? 'bot' : ''].filter(Boolean).join(' · '))),
         COLS.map(([, tip, key]) => h('td', { title: tip, text: String(p[key] ?? 0) }))))));
 
@@ -83,10 +83,12 @@ export function buildResults(ui) {
       shownFor = r;
       const focus = build(r);
       show(el, true);
+      ui.hud.el.classList.add('away'); // the sheet says it all: nothing of the HUD is left peering round its edges
+      ui.syncInert();
       focus.focus({ preventScroll: true });
       el.firstChild.scrollTop = 0;
     },
-    hide() { show(el, false); shownFor = null; },
+    hide() { show(el, false); shownFor = null; ui.hud.el.classList.remove('away'); },
     /** Counts down to the ride back to Dusty Fork. */
     update() {
       if (el.hidden || asked || !waitEl) return;

@@ -28,6 +28,8 @@ const COLS = [
 ];
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const secs = (s) => `${Math.max(0, Math.ceil(s))}`;
+/** Says which of a pair of buttons is the one chosen, to those who cannot see which is lit. */
+const pressed = (el, on) => { if (el._p !== on) { el._p = on; el.setAttribute('aria-pressed', String(on)); } };
 
 export function buildCampfire(ui) {
   const { state, net } = ui.ctx;
@@ -71,15 +73,15 @@ export function buildCampfire(ui) {
     voteButtons = [];
     const rows = r.rows || [];
     const tops = COLS.map(([, , c, flag]) => (flag ? Math.max(0, ...rows.map((x) => x[c])) : 0));
-    table.append(h('thead', h('tr', h('th', 'Rider'), COLS.map(([hd, tip]) => h('th', { title: tip, text: hd })), h('th'))));
+    table.append(h('thead', h('tr', h('th', { scope: 'col', text: 'Rider' }), COLS.map(([hd, tip]) => h('th', { scope: 'col', title: tip, text: hd })), h('th', { scope: 'col' }, h('span.sr-only', 'Vote')))));
     const body = h('tbody');
     for (const row of rows) {
       const id = row[0], ro = state.roster.get(id);
       if (!ro) continue;
-      const btn = h('button.btn.small', { type: 'button', text: 'Call a vote', hidden: true, onclick: () => { net.act('accuse', { target: id }); } });
+      const btn = h('button.btn.small', { type: 'button', text: 'Call a vote', 'aria-label': `Call a vote on ${ro.name}`, hidden: true, onclick: () => { net.act('accuse', { target: id }); } });
       voteButtons.push({ id, btn });
       body.append(h('tr', { class: ro.team === TEAM.BIRD ? 'bird' : ro.team === TEAM.RANGER ? 'ranger' : '' },
-        h('th', dot(id), h('span', ro.name + (id === state.myId ? ' (you)' : '')), ro.team === TEAM.BIRD ? h('em', 'with the birds') : ro.team === TEAM.RANGER ? h('em', 'lone ranger') : null),
+        h('th', { scope: 'row' }, dot(id), h('span', ro.name + (id === state.myId ? ' (you)' : '')), ro.team === TEAM.BIRD ? h('em', 'with the birds') : ro.team === TEAM.RANGER ? h('em', 'lone ranger') : null),
         COLS.map(([, tip, c], i) => h('td', { title: tip, class: tops[i] > 0 && row[c] === tops[i] ? 'top' : '', text: String(row[c]) })),
         h('td.act', btn)));
     }
@@ -199,7 +201,7 @@ export function buildCampfire(ui) {
     setText(timeEl, secs((state.rules.voteTime || 22) - clock));
     for (const [id, c] of chips) { const x = v.votes[id]; toggle(c, 'yes', x === 1); toggle(c, 'no', x === 0); toggle(c, 'wait', x === undefined); }
     const mine = v.votes[state.myId];
-    if (yesBtn) { toggle(yesBtn, 'down', mine === 1); toggle(noBtn, 'down', mine === 0); }
+    if (yesBtn) { toggle(yesBtn, 'down', mine === 1); toggle(noBtn, 'down', mine === 0); pressed(yesBtn, mine === 1); pressed(noBtn, mine === 0); }
   }
   function buildVerdict(s) {
     const v = s.verdict;
@@ -227,7 +229,7 @@ export function buildCampfire(ui) {
     chips = new Map();
     const card = (side, key) => {
       const row = h('div.chips');
-      const c = h('button.choice', { type: 'button', disabled: !iVote(), onclick: () => { if (sub === 'poll') net.act('poll', { side }); } },
+      const c = h('button.choice', { type: 'button', disabled: !iVote(), 'aria-pressed': 'false', onclick: () => { if (sub === 'poll') net.act('poll', { side }); } },
         h('span.key', h('kbd', key)), h('span.lab', p[side].label), h('span.detail', p[side].detail), row);
       c._row = row;
       return c;
@@ -248,6 +250,7 @@ export function buildCampfire(ui) {
     }
     const mine = votes[state.myId];
     toggle(cardA, 'picked', mine === 'a'); toggle(cardB, 'picked', mine === 'b');
+    pressed(cardA, mine === 'a'); pressed(cardB, mine === 'b');
     setText(pollNote, !iVote() ? 'You have no vote at this fire.' : mine ? 'Votes are public. You can change yours until the time runs out.' : 'Votes are public. A tie goes to whoever carried the most eggs today.');
   }
   function buildResult(s) {

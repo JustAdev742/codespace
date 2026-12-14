@@ -15,14 +15,15 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 ## 1. Automated tests
 
 ```bash
-npm test            # 233 tests: unit, simulation, room. About 55 s.
+npm test            # 239 tests: unit, simulation, room. About 55 s.
 npm run test:e2e    # 7 tests: a real server process and real WebSocket clients. About 60 s.
 npm run lint
+npm run a11y        # 59 checks in a browser: see section 8
 ```
 
 | Suite | Tests | What it holds the game to |
 |---|---|---|
-| `tests/unit` | 24 | Maths, the wire format, the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts) |
+| `tests/unit` | 30 | Maths, the wire format, the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts; a focused button keeps Space and Enter; Tab walks the campfire's buttons), one-time hints (shown once, never late, never under a card) |
 | `tests/sim/eggs` | 22 | One state per egg; pick up, hand over, stow, drop, toss, catch; cracks by impact speed, landing speed and crate stress; a named cause on every crack; the crate's books always balance |
 | `tests/sim/camo` | 13 | Paint samples the ground; the same coat on other ground gives you away; light, shade, motion, water; an egg cannot be hidden; the Cuckoo's coat is a shade off |
 | `tests/sim/detection` | 21 | Sight cones, range, cover, hearing, suspicion, the squawk, the alarm; pebbles; how a raid ends; birds never notice the Cuckoo |
@@ -125,7 +126,7 @@ the title screen.
 UI, audio): 0.3 ms on the title screen, 0.9-1.6 ms in play. Submitting the draw calls takes a
 further 1.9-4.8 ms on this machine.
 
-**Download.** 364 KB of script with brotli (436 KB with gzip, 1.36 MB raw), 9 KB of CSS, 93 KB of
+**Download.** 365 KB of script with brotli (437 KB with gzip, 1.36 MB raw), 9 KB of CSS, 93 KB of
 fonts, six requests. Files are named after their contents and cached for good.
 
 **Loading.** The title screen is up 4.0-4.5 s after navigation in the test browser, of which
@@ -206,7 +207,76 @@ Each of these was driven by a script and the result looked at, not asserted by a
 - The valley map with eight riders in town and with the posse spread out: every pair of printed
   labels compared, none overlapping.
 
-## 8. Not tested
+## 8. Accessibility
+
+```bash
+npm run a11y        # one ride with the keyboard alone: 59 checks, 17 states audited. About 90 s.
+```
+
+`tools/a11y.mjs` takes one ride from the title screen to the results in headless Chromium and
+fails if any check does. The phases between the stops are skipped with the debug commands;
+every choice a player makes on the way is made by pressing keys. It checks three things.
+
+**The rules (17 checks).** Seventeen states of the page are audited against the WCAG A and AA
+rules with AccessLint (`@accesslint/core` 0.21, run inside the page, each state at rest): title,
+settings, how-to-play, lobby, role card, plan map, trail HUD, pause, the leave card, raid HUD,
+showdown HUD, the campfire while talking, while voting and at its poll, the Roost HUD, getaway
+HUD, results. All seventeen come back with nothing.
+
+The first audit, of ten of those states and before anything was changed, came back with 48
+findings, which were seven defects seen over and over:
+
+| | First audit, ten states | Now, seventeen |
+|---|---|---|
+| Serious | 17, from three defects: the primary button (paper on rust, 4.27:1; ten times), the lobby's ready tags (white on green, 3.48:1; four times), the posse-code field named differently from its visible label (three times) | 0 |
+| Moderate | 30, from three: no main landmark (ten times), content outside any landmark (nineteen), a heading level skipped on the lobby's cards (once) | 0 |
+| Minor | 1: an empty table header at the campfire | 0 |
+
+**The keyboard (34 checks).** Rules cannot see where the keyboard is, where it may go, or
+whether the control it lands on does its job:
+
+- **Cards** (settings, how-to-play, role card, pause, leave): each opens as a named dialog with
+  the keyboard inside it. Twenty-five presses of Tab in the settings card reach its nine
+  controls and nothing behind it. Escape closes a card and the keyboard goes back to the button
+  that opened it. Settings and how-to-play opened from the pause card return to the pause card.
+- **Leaving** asks first, and the answer that keeps you in the game has the keyboard.
+- **The lobby** takes the keyboard when it opens, on its heading and not on a button, so a key
+  still held from the title screen starts nothing. Space on a chameleon card picks it and the
+  card says so; Enter on the bot stepper adds a rider.
+- **The plan map**: the keyboard goes to the map but to no nest (Space and Enter pressed as it
+  opens vote for nothing); Tab walks the nests on offer and Enter votes.
+- **The campfire**: Tab reaches each "Call a vote on ..." button, Enter calls the vote without
+  opening the chat box, Space on "Let them stay" casts it, Enter on a would-you-rather card
+  picks it, and the chosen button says so. Before this pass the game kept Tab and Space for
+  itself at the fire and none of this could be done without a mouse.
+- **The results** take the keyboard on "Ride again", everything behind them is out of reach,
+  and Enter brings the posse back to the lobby.
+- **Sliders** say their value as it is written beside them: 59° for the field of view, a
+  percentage for a volume, not a bare number.
+
+**Small windows (8 checks).** At 1280x577, 1366x641, 1024x600 and 640x360 (a 1280x720 window at
+200% zoom) the title and the lobby either fit or scroll, with their top on screen, their last
+control reachable, and nothing off to the side. Before, the lobby's top was cut off in any
+window shorter than its content.
+
+The tool was run once against a build with the old button colour and with the campfire's Tab
+rule taken out: 14 of the 59 checks failed (ten rule audits, four at the campfire). With both
+put back, none do.
+
+Looked at once, by hand, and not part of the tool:
+
+- The contrast of states the audit never met (a "throw them out" chip, an empty saddle, a
+  waiting voter, an error line, placeholder text, the focus ring on each paper tone) was
+  computed and brought to 4.5:1 for words and 3:1 for the ring.
+- One-time hints: one that belongs to the trail is no longer shown over the raid, none appears
+  under a card, and one that never got its turn is offered again another day (`tests/unit/hints`
+  holds the rules; a fresh browser was watched doing it).
+
+What none of this makes it: the play itself is a 3D action game and needs sight, a pointer or
+gamepad, and quick hands. No screen reader has been run against any of it, and nobody with a
+colour-vision deficiency has tried the camouflage read-out that was written for them.
+
+## 9. Not tested
 
 - A real GPU, at any quality level. Frame rate, 1% and 0.1% lows and VRAM are unmeasured.
 - People. No group has played a session; pacing (35 minutes), balance and whether the social

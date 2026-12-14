@@ -376,7 +376,8 @@ test('an alarm today is a warier valley tomorrow; a raid nobody noticed is worth
   const loud = toShowdown(puppetGame(5, { noCuckoo: true }));
   dbg(loud, 'win');
   assert.ok(until(loud, () => loud.phase === PHASE.CAMPFIRE, 10));
-  assert.equal(loud.state.report.heat, HEAT.detail, 'the fire is told word has travelled');
+  assert.equal(loud.state.report.heat, HEAT.warning, 'the fire is told word will travel');
+  assert.match(HEAT.warning, /[Tt]omorrow/, 'and told in the right tense: the alarm was today, the wary gang is tomorrow');
   assert.equal(loud.state.report.clean, 0);
   assert.equal(loud.state.report.alarm.how, 'seen');
   const q = loud.state.poll.id;

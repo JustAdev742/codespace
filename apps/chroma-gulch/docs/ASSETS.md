@@ -26,6 +26,7 @@ travel with them and that they are not sold on their own. The licence text is in
 | esbuild | 0.28.2 | MIT |
 | ESLint | 9.39.5 | MIT |
 | globals | 17.15.0 | MIT |
+| @accesslint/core (the rule engine behind `npm run a11y`) | 0.21.0 | MIT |
 | Playwright with Chromium (performance and browser checks; provided by the environment, not a dependency of the project) | - | Apache-2.0 |
 | Node.js test runner, zlib, crypto | Node 22 | part of Node |
 

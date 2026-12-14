@@ -23,6 +23,7 @@ export class Input {
     this.locked = false;
     this.enabled = true; // false while a text field or menu has focus
     this.wantLock = false; // third-person modes capture the pointer; top-down modes do not
+    this.tabWalks = false; // at the campfire Tab is the browser's: it walks the buttons on screen
     this.pressed = new Set(); // actions pressed since last consume
     this.struck = 0; // buttons that went down since the last poll: a tap that fits between two frames still counts once
     this.onAction = () => {};
@@ -60,6 +61,8 @@ export class Input {
     if (!this.enabled) { if (!down) this.keys.delete(e.code); return; }
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    // A button that has the keyboard keeps the keys that work it; so does Tab wherever it walks the controls.
+    if (e.code === 'Tab' ? this.tabWalks : (e.code === 'Space' || e.code === 'Enter') && t && t.closest && t.closest('button, select, summary')) { if (!down) this.keys.delete(e.code); return; }
     const action = this._codeToAction.get(e.code);
     if (!action) return;
     if (e.code === 'Tab' || e.code === 'Space' || e.code === 'F1' || e.code.startsWith('Arrow')) e.preventDefault();

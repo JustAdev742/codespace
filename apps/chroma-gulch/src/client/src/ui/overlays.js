@@ -48,7 +48,7 @@ const KEYS = [
   ['Shift / Ctrl', 'Plane throttle · horse gallop and walk'], ['Enter', 'Chat'], ['B', 'Tip your hat (emotes)'], ['F1', 'This card'], ['Esc', 'Pause'],
 ];
 
-export function helpPanel(ui) {
+export function helpPanel(ui, back = null) {
   const tap = !!ui.ctx.settings.holdToggle;
   const close = h('button.btn.primary', { text: 'Got it', onclick: () => ui.closeOverlay() });
   ui.overlay(h('div.panel.help',
@@ -65,15 +65,16 @@ export function helpPanel(ui) {
         h('p', `With ${CUCKOO_MIN_PLAYERS} or more riders, one of you is secretly a bird, swapping real eggs for fakes. Talk it over at the campfire and vote.`)),
       h('div', h('h3', 'Controls'), h('div.keys', KEYS.map(([k, t]) => [h('span', h('kbd', tap ? k.replace('(hold)', '(tap)') : k)), h('span', t)]))),
     ),
-    h('div.row', close)), { focus: close });
+    h('div.row', close)), { focus: close, back });
 }
 
-export function settingsPanel(ui) {
+export function settingsPanel(ui, back = null) {
   const { settings } = ui.ctx;
   const changed = () => { ui.ctx.saveSettings(); ui.applySettings(); };
   const slider = (key, label, min, max, step, fmt = (v) => `${Math.round(v * 100)}%`) => {
     const out = h('output', fmt(settings[key]));
-    const input = h('input', { type: 'range', min, max, step, value: settings[key], 'aria-label': label, oninput: () => { settings[key] = Number(input.value); out.textContent = fmt(settings[key]); changed(); } });
+    const input = h('input', { type: 'range', min, max, step, value: settings[key], 'aria-label': label, 'aria-valuetext': fmt(settings[key]),
+      oninput: () => { settings[key] = Number(input.value); out.textContent = fmt(settings[key]); input.setAttribute('aria-valuetext', out.textContent); changed(); } });
     return h('label.set', h('span', label), input, out);
   };
   const check = (key, label, hint) => {
@@ -106,17 +107,30 @@ export function settingsPanel(ui) {
         check('bigText', 'Larger text'),
         check('camoAssist', 'Camouflage read-out', 'Spell out in words whether your paint matches'),
         check('tips', 'Show hints while playing'))),
-    h('div.row', close)), { focus: close });
+    h('div.row', close)), { focus: close, back });
 }
 
 export function pausePanel(ui) {
+  const again = () => pausePanel(ui); // the cards opened from here come back here
   const resume = h('button.btn.primary', { text: 'Back to the valley', onclick: () => ui.closeOverlay() });
   ui.overlay(h('div.panel.pause',
     h('h2', 'Hold your horses'),
     h('p.hint', 'The valley keeps moving while you are here.'),
     h('div.stack',
       resume,
-      h('button.btn', { text: 'How to play', onclick: () => helpPanel(ui) }),
-      h('button.btn', { text: 'Settings', onclick: () => settingsPanel(ui) }),
-      h('button.btn.ghost', { text: 'Leave the posse', onclick: () => { ui.closeOverlay(); ui.ctx.actions.leave(); } }))), { focus: resume });
+      h('button.btn', { text: 'How to play', onclick: () => helpPanel(ui, again) }),
+      h('button.btn', { text: 'Settings', onclick: () => settingsPanel(ui, again) }),
+      h('button.btn.ghost', { text: 'Leave the posse', onclick: () => leavePanel(ui, again) }))), { focus: resume });
+}
+
+/** Leaving cannot be taken back, so it is asked twice. The safe answer has the focus. */
+function leavePanel(ui, back) {
+  const solo = !!ui.ctx.net.local;
+  const stay = h('button.btn.primary', { text: 'Stay', onclick: () => ui.closeOverlay() });
+  ui.overlay(h('div.panel.pause',
+    h('h2', solo ? 'Call it a day?' : 'Leave the posse?'),
+    h('p.hint', solo ? 'This ride ends here. Nothing of it is kept.' : 'Your chameleon rides on without you and the posse plays on. You will not get your saddle back.'),
+    h('div.stack',
+      stay,
+      h('button.btn.ghost', { text: solo ? 'End the ride' : 'Leave the posse', onclick: () => { ui.closeOverlay(true); ui.ctx.actions.leave(); } }))), { focus: stay, back });
 }

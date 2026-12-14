@@ -6,8 +6,8 @@ import { rgbToCss } from '../../../shared/colors.js';
 
 export function buildMenu(ui) {
   const { settings, actions } = ui.ctx;
-  const name = h('input.field', { type: 'text', maxLength: 16, placeholder: 'Your outlaw name', value: settings.name || '', autocomplete: 'off', spellcheck: false, 'aria-label': 'Your name' });
-  const code = h('input.field.code', { type: 'text', maxLength: 4, placeholder: 'CODE', autocomplete: 'off', spellcheck: false, 'aria-label': 'Posse code' });
+  const name = h('input.field', { type: 'text', maxLength: 16, placeholder: 'Your outlaw name', value: settings.name || '', autocomplete: 'off', spellcheck: false });
+  const code = h('input.field.code', { type: 'text', maxLength: 4, placeholder: 'CODE', autocomplete: 'off', spellcheck: false, 'aria-describedby': 'cg-code-hint' });
   const err = h('p.error', { role: 'alert' });
   const who = () => { const n = name.value.trim() || 'Stranger'; settings.name = n; ui.ctx.saveSettings(); return n; };
   const pre = new URLSearchParams(location.search).get('room') || (location.pathname.length === 5 ? location.pathname.slice(1) : '');
@@ -20,7 +20,7 @@ export function buildMenu(ui) {
     h('div.title', h('h1.logo', h('span.chroma', 'Chroma'), ' Gulch'), h('p.tagline', 'Steal the eggs. Mind the bumps. One of you is a bird.')),
     h('div.panel',
       h('label.lbl', { for: 'cg-name', text: 'Name' }), Object.assign(name, { id: 'cg-name' }),
-      h('label.lbl', { for: 'cg-code', text: 'Join a posse' }),
+      h('label.lbl', { for: 'cg-code', text: 'Join a posse' }), h('span.sr-only', { id: 'cg-code-hint', text: 'The four-letter code your host was given.' }),
       h('div.join', Object.assign(code, { id: 'cg-code' }), h('button.btn', { text: 'Join', onclick: join })),
       h('div.stack',
         h('button.btn.primary', { text: 'Start a new posse', onclick: () => { err.textContent = ''; actions.create(who()); } }),
@@ -39,7 +39,7 @@ export function buildLobby(ui) {
   const roomEl = h('div.roomcode', '----');
   const roster = h('ul.roster');
   const cards = h('div.cards');
-  const status = h('span.hint');
+  const status = h('span.hint', { role: 'status' });
   const notice = h('p.notice', { hidden: true, role: 'status' });
   const readyBtn = h('button.btn.gold', { text: 'Ready', onclick: () => actions.ready(!mineReady) });
   const startBtn = h('button.btn.primary', { text: 'Ride out', onclick: () => actions.start() });
@@ -54,13 +54,14 @@ export function buildLobby(ui) {
   const more = h('button.btn.small', { type: 'button', text: '+', 'aria-label': 'Invite a bot rider', onclick: () => actions.bots(bots + 1) });
   const botHint = h('p.hint');
   const botRow = h('div.bots', { hidden: true }, h('div.row', h('span.name', 'Bot riders'), h('span.grow'), fewer, botCount, more), botHint);
+  const heading = h('h2', { tabIndex: -1, text: 'Pick your chameleon' }); // takes the keyboard when the lobby opens: a button would answer a key still held down
   let room = '', mineReady = false, bots = 0;
   const cardEls = {};
   for (const role of ROLES) {
     const d = ROLE_DEFS[role];
-    const c = h('button.card', { type: 'button', onclick: () => actions.role(role), 'aria-label': `Play as ${d.name}, ${d.title}` },
+    const c = h('button.card', { type: 'button', onclick: () => actions.role(role), 'aria-pressed': 'false' }, // named by what is written on it
       h('div.swatch', { style: { background: `linear-gradient(135deg, ${rgbToCss(d.skin)}, ${rgbToCss(d.accent)})` } }),
-      h('h4', d.name), h('div.sub', d.title),
+      h('strong.nm', d.name), h('div.sub', d.title),
       h('dl', h('dt', `Raid — ${d.raid.name}`), h('dd', d.raid.text), h('dt', `Showdown — ${d.fight.name}`), h('dd', d.fight.text), h('dt', `Super — ${d.super.name}`), h('dd', d.super.text)),
     );
     cardEls[role] = c;
@@ -71,7 +72,7 @@ export function buildLobby(ui) {
       h('div.panel', h('h3', 'Posse code'), roomEl, h('div.row', copyBtn, h('button.btn.small.ghost', { text: 'Leave', onclick: () => actions.leave() }))),
       h('div.panel', h('h3', 'The posse'), roster, botRow),
     ),
-    h('div.panel', notice, h('h2', 'Pick your chameleon'), cards,
+    h('div.panel', notice, heading, cards,
       h('div.actions', readyBtn, startBtn, status),
       h('hr.rule'),
       h('p.hint', 'Eggs are fragile. Drive gently, paint yourself the colour of the ground to slip past the birds, and watch your friends: with five or more riders, one of you is secretly a bird.'),
@@ -80,6 +81,7 @@ export function buildLobby(ui) {
   let lastCount = -1, lastRoom = '';
   return {
     el,
+    focus() { heading.focus({ preventScroll: true }); },
     update(msg) {
       room = msg.room;
       notice.hidden = !msg.notice;
@@ -95,7 +97,7 @@ export function buildLobby(ui) {
         const d = ROLE_DEFS[p.role];
         roster.append(h('li', { class: p.id === me ? 'me' : '' },
           h('span.dot', { style: { background: rgbToCss(d.skin) } }),
-          h('span.who', `${p.name}${p.host ? ' ★' : ''}`),
+          h('span.who', p.name, p.host ? h('span', { 'aria-hidden': 'true', title: 'Host', text: ' ★' }) : null, p.host ? h('span.sr-only', ' (host)') : null),
           h('span.tagx', { class: p.ready ? 'ready' : '', text: p.bot ? 'Bot' : p.ready ? 'Ready' : d.name }),
         ));
       }
@@ -104,6 +106,7 @@ export function buildLobby(ui) {
       for (const role of ROLES) {
         const c = cardEls[role];
         c.classList.toggle('sel', !!mine && mine.role === role);
+        c.setAttribute('aria-pressed', String(!!mine && mine.role === role));
         let t = c.querySelector('.taken');
         const others = (counts[role] || 0) - (mine && mine.role === role ? 1 : 0);
         if (others > 0) { if (!t) c.append((t = h('span.taken'))); t.textContent = `×${others}`; } else if (t) t.remove();

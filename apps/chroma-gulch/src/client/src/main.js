@@ -36,7 +36,7 @@ const SESSION_KEY = 'chroma-gulch.seat.v1';
 async function boot() {
   const settings = loadSettings();
   const canvas = document.getElementById('view');
-  const ctx = { settings, saveSettings: () => saveSettings(settings), actions: {} };
+  const ctx = { settings, saveSettings: () => saveSettings(settings), actions: {}, canvas };
   const ui = new UI(document.getElementById('ui'), ctx);
   await nextFrame();
 

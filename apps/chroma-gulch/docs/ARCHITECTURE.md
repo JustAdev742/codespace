@@ -9,7 +9,7 @@ been measured and how to measure it again is in `TESTING.md`.
 | Decision | Choice | Why |
 |---|---|---|
 | Platform | The browser | Four to eight friends join from a link. Nothing to install, nothing to patch, every desktop OS. |
-| Renderer | three.js 0.187 on WebGL2 | Mature, small enough to ship (the whole game is 364 KB of script over the wire), and everything the look needs: instancing, custom shaders, shadow maps. |
+| Renderer | three.js 0.187 on WebGL2 | Mature, small enough to ship (the whole game is 365 KB of script over the wire), and everything the look needs: instancing, custom shaders, shadow maps. |
 | Authority | A Node 22 server runs the game; clients send intents | Social deduction cannot survive a client that knows the answer. Eggs, votes, abilities and the Cuckoo's secrets are decided and kept in one place. |
 | Simulation | Plain JavaScript, no engine, no DOM, no sockets (`src/sim`) | The same code runs on the server, in the test runner at thousands of ticks a second, and in the page for solo play. |
 | Transport | WebSocket (`ws`), JSON, packed arrays, permessage-deflate | Simple to debug and to test with real sockets. Compression is worth six times the traffic (section 6). |

@@ -8,7 +8,7 @@ What is built, what is not, and what is wrong with it. Written 14 December 2026.
 The whole game can be played from the title screen to the results, alone with bots or with four
 to eight people on one server: three days of trail, raid, showdown and campfire; the Cuckoo; the
 four chameleons; buggy, horses and plane; six would-you-rathers; the Roost, Don Gallo and the
-flight out. 233 automated tests and 7 end-to-end tests hold it to its rules. It has **not** been
+flight out. 239 automated tests and 7 end-to-end tests hold it to its rules. It has **not** been
 played by a group of people, drawn by a real graphics card, or run over the internet, so pacing,
 balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
 generated in code: nothing is a stand-in for an asset still to come, and that is also the ceiling
@@ -42,7 +42,8 @@ on how it looks.
 | World | One valley 1.3 km across: a town, three gang nests, the Roost mesa, a lake, desert, grass, woods and canyon; eight landmarks to photograph; 2500 props; morning to dusk on the trail, sunset and night | `nestfield`, by eye |
 | Multiplayer | One authoritative server; posses by four-letter code; per-player snapshots with secrets only where they belong; reconnection by token; a bot keeps an absent rider's saddle; limits on rooms, sockets, rates and message sizes; a tick that throws ends one room, not the server | `net/room`, `secrecy`, `e2e` |
 | Bots | Play every role including the Cuckoo, fill empty saddles, and can be invited by the host to make a posse of five or more | `bots`, `session` |
-| Interface | Title, lobby (code, invite link, chameleon pick, ready, bot riders), HUD (crate, camouflage read-out, abilities, objectives, posse), valley map, role card, campfire, results, how-to-play, pause, settings | by eye, in a scripted browser |
+| Interface | Title, lobby (code, invite link, chameleon pick, ready, bot riders), HUD (crate, camouflage read-out, abilities, objectives, posse), valley map, role card, campfire, results, how-to-play, pause (leaving asks first), settings; one-time hints taught at the moment they matter | `hints`, by eye, in a scripted browser |
+| Accessibility | Seventeen states of the page, from title to results, pass an automated audit against the WCAG A and AA rules; menus, lobby, cards, the plan map, campfire votes, the poll and the results work from the keyboard alone, with the keyboard kept inside the card on top and handed back afterwards; screens scroll rather than clip in short windows and at 200% zoom | `input`, `npm run a11y` (59 checks; see `TESTING.md`, section 8) |
 | Comfort | Reduce motion, larger text, camouflage in words, tap instead of hold, camera shake off, field of view, sensitivity, invert look, four volumes, three quality levels, gamepad | `latch`, `input`, by eye |
 | Audio | 149 effects, 10 loops and a score in 14 states that follows the phase, all synthesised in code; positional | `tools/audio-check.mjs` (78 checks; see `docs/AUDIO.md`) |
 
@@ -71,6 +72,8 @@ Each of these needs something this workspace does not have:
 - **How it sounds.** The audio has been measured (levels, spectra, timing, leaks) and never
   listened to. The picture has only been seen through a software rasteriser.
 - **Other browsers.** Only Chromium has run it.
+- **Assistive technology.** No screen reader has been run against the menus, and nobody with a
+  colour-vision deficiency has tried the camouflage read-out written for them.
 
 ## Known bugs
 

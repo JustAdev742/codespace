@@ -63,8 +63,8 @@ export function buildMap(ui) {
   const title = h('h2', 'The valley'), timer = h('span.countdown'), note = h('p.hint');
   const sheet = h('div.sheet', canvas, pins, pings, dyn, h('div.compass', h('b', 'N')));
   const closeBtn = h('button.btn.small', { text: 'Fold the map (M)', onclick: () => api.close() });
-  const el = h('div.overlay.mapview', { hidden: true },
-    h('div.panel.mappanel', h('div.maphead', title, timer), sheet, h('div.mapfoot', note, closeBtn)));
+  const panel = h('div.panel.mappanel', { tabIndex: -1 }, h('div.maphead', title, timer), sheet, h('div.mapfoot', note, closeBtn));
+  const el = h('div.overlay.mapview', { hidden: true, role: 'dialog', 'aria-label': 'The valley map' }, panel);
   let drawn = false, mode = 'view', slow = 0;
   const nestPins = new Map(), lmPins = new Map(), dots = new Map();
   const standing = []; // labels that never move (town, airstrips, landmarks): { el, x, z }
@@ -77,7 +77,7 @@ export function buildMap(ui) {
       const b = h('button.mk.nest', { type: 'button', onclick: () => { if (mode === 'plan' && !b.disabled) net.act('dest', { nest: n.id }); } },
         h('span.pin', { style: { background: rgbToCss(g.accent) } }), h('span.lab', h('b', n.name), h('small', n.final ? 'Don Gallo and the Golden Egg' : g.name)), votes);
       place(b, n.x, n.z);
-      nestPins.set(n.id, { el: b, votes });
+      nestPins.set(n.id, { el: b, votes, x: n.x, dx: 0 });
       pins.append(b);
     }
     for (const l of world.landmarks) {
@@ -153,9 +153,15 @@ export function buildMap(ui) {
       marks.push({ key: 'v' + id, cls: buggy ? 'buggy' : plane ? 'plane' : 'horse', x: v.last.p[0], z: v.last.p[2], color: null, label: buggy ? 'The crate' : plane ? 'Plane' : '', rank: buggy ? 1 : plane ? 2 : 4 });
     }
     marks.sort((a, b) => a.rank - b.rank);
-    const k = (sheet.clientWidth || 1) / (WORLD_HALF * 2); // map pixels to the metre
+    const W = sheet.clientWidth || 1, k = W / (WORLD_HALF * 2); // map pixels to the metre
+    // A nest by the edge of the sheet keeps its name on the sheet: the label slides inward, the pin stays on the spot.
+    for (const p of nestPins.values()) {
+      const cx = (p.x + WORLD_HALF) * k, half = p.el.offsetWidth / 2;
+      const dx = Math.round(Math.max(4 + half - cx, Math.min(0, W - 4 - half - cx)));
+      if (dx !== p.dx) { p.dx = dx; p.el.style.setProperty('--dx', `${dx}px`); }
+    }
     // a nest's name is printed large, under its pin, with the gang's name under that
-    const taken = world.nests.map((n) => ({ x: n.x, z: n.z, w: n.name.length * 9.6, up: 18, down: 50 }));
+    const taken = world.nests.map((n) => ({ x: n.x + nestPins.get(n.id).dx / k, z: n.z, w: n.name.length * 9.6, up: 18, down: 50 }));
     /** Is there room for a label `w` wide at (x, z)? If so it is taken. */
     const room = (x, z, w) => {
       for (const t of taken) { const dz = (z - t.z) * k; if (Math.abs(x - t.x) * k < (w + t.w) / 2 + 3 && dz > -t.up && dz < t.down) return false; }
@@ -181,6 +187,8 @@ export function buildMap(ui) {
       show(closeBtn, m !== 'plan');
       show(el, true);
       refresh();
+      // the keyboard comes to the map, but to no button: a key already on its way down must not pick a nest
+      ui.syncInert(); panel.focus({ preventScroll: true });
     },
     close() { show(el, false); },
     update(dt) {

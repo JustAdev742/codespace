@@ -6,6 +6,7 @@ import { buildMap } from './map.js';
 import { roleCard, helpPanel, settingsPanel, pausePanel } from './overlays.js';
 import { buildCampfire } from './campfire.js';
 import { buildResults } from './results.js';
+import { Hints } from '../hints.js';
 import { PHASE, EGG, MOUNT, TEAM } from '../../../shared/constants.js';
 import { ROLE_DEFS } from '../../../shared/roles.js';
 import { rgbToCss } from '../../../shared/colors.js';
@@ -26,8 +27,9 @@ export class UI {
     this.bootMsg = h('p', 'Surveying the valley…');
     this.boot = h('div.screen.boot', h('div', h('h1.logo', h('span.chroma', 'Chroma'), ' Gulch'), this.bootMsg));
     root.append(this.boot);
-    this.tipQueue = []; this.tipT = 0;
-    try { this.tipsSeen = new Set(JSON.parse(localStorage.getItem(TIPS_KEY) || '[]')); } catch { this.tipsSeen = new Set(); }
+    let taught = [];
+    try { taught = JSON.parse(localStorage.getItem(TIPS_KEY) || '[]'); } catch { /* start over */ }
+    this.hints = new Hints(Array.isArray(taught) ? taught : [], (all) => { try { localStorage.setItem(TIPS_KEY, JSON.stringify([...all])); } catch { /* fine */ } });
     this.applySettings();
   }
   setBoot(text) { this.bootMsg.textContent = text; }
@@ -62,7 +64,9 @@ export class UI {
     if (!this.menu) return;
     show(this.menu.el, name === 'menu'); show(this.lobby.el, name === 'lobby'); show(this.hud.el, name === 'game');
     if (name !== 'game') { this.map.close(); this.camp.hide(); this.results.hide(); this.closeOverlay(true); this.hud.reset(); }
+    this.syncInert();
     if (name === 'menu') this.menu.focus();
+    else if (name === 'lobby') this.lobby.focus();
   }
   /** "Hold" or "Tap": what the hints call the gesture, by the player's own setting. */
   get hold() { return this.ctx.settings.holdToggle ? 'Tap' : 'Hold'; }
@@ -72,18 +76,44 @@ export class UI {
   get freeMouse() { return this.blocking || this.camp.wantsMouse; }
 
   // --- cards -------------------------------------------------------------------
+  /**
+   * A card over everything else. While it is up nothing behind it can be reached by Tab, pointer
+   * or screen reader; when the last card closes, the keyboard goes back to where it was.
+   * opts.focus: what to focus. opts.back: the card to return to when this one is closed.
+   */
   overlay(panel, opts = {}) {
-    this.closeOverlay(true);
-    this.modal = h('div.overlay', { role: 'dialog', 'aria-modal': 'true' }, panel);
+    if (!this.modal && !this._focusBack) this._focusBack = document.activeElement;
+    this._dropModal();
+    const title = panel.querySelector('h2');
+    if (title && !title.id) title.id = 'cg-card-title';
+    this.modal = h('div.overlay', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': title ? title.id : null }, panel);
     this.modalOpts = opts;
     this.layer.append(this.modal);
+    this.syncInert();
     this.ctx.audio?.play('ui.card');
     if (opts.focus) opts.focus.focus({ preventScroll: true });
   }
   closeOverlay(silent = false) {
     if (!this.modal) return;
-    this.modal.remove(); this.modal = null;
+    const back = !silent && this.modalOpts && this.modalOpts.back;
+    this._dropModal();
     if (!silent && performance.now() - (this._clickT || 0) > 120) this.ctx.audio?.play('ui.back'); // a button already clicked
+    if (back) { back(); return; }
+    this.syncInert();
+    const el = this._focusBack; this._focusBack = null;
+    if (!silent && el && el.isConnected && el !== document.body) el.focus({ preventScroll: true });
+  }
+  _dropModal() { if (this.modal) { this.modal.remove(); this.modal = null; this.modalOpts = null; } }
+  /**
+   * Whichever card is on top owns the keyboard: while one is up, everything else is out of reach
+   * of Tab, pointer and screen reader. Cheap enough to ask every frame.
+   */
+  syncInert() {
+    const top = this.modal ? this.layer : this.results && this.results.open ? this.results.el : this.map && this.map.open ? this.map.el : null;
+    if (top === this._top) return;
+    this._top = top;
+    for (const el of this.root.children) el.inert = !!top && el !== top;
+    this.ctx.canvas.inert = !!top;
   }
   openHelp() { helpPanel(this); }
   openSettings() { settingsPanel(this); }
@@ -111,28 +141,29 @@ export class UI {
       else if (!this.results.open) this.pause();
       e.preventDefault();
     } else if ((e.code === 'KeyM' || e.code === 'Tab') && this.map.open && e.target.tagName !== 'INPUT') {
-      if (this.map.mode !== 'plan') this.map.close();
+      if (this.map.mode === 'plan') { if (e.code === 'Tab') return; } // choosing a nest: Tab walks the nests, Enter picks one
+      else this.map.close();
       e.preventDefault(); e.stopPropagation();
     }
   }
 
   // --- hints -------------------------------------------------------------------
-  /** A one-time hint, taught at the moment it matters. */
-  tip(key, text, secs = 9) {
-    if (this.ctx.settings.tips === false || this.tipsSeen.has(key)) return;
-    this.tipsSeen.add(key);
-    try { localStorage.setItem(TIPS_KEY, JSON.stringify([...this.tipsSeen])); } catch { /* fine */ }
-    this.tipQueue.push({ text, secs });
+  /** A one-time hint, taught at the moment it matters (see hints.js for when it is and is not shown). */
+  tip(key, text, secs = 9, phase = this.ctx.state.g.ph) {
+    if (this.ctx.settings.tips !== false) this.hints.ask(key, text, secs, phase);
   }
   _tips(dt) {
-    if (this.tipT > 0) { this.tipT -= dt; if (this.tipT <= 0) show(this.tipEl, false); return; }
-    const next = this.tipQueue.shift();
-    if (!next) return;
-    this.tipEl.textContent = next.text; show(this.tipEl, true); this.tipT = next.secs;
+    const covered = !!this.modal || this.map.open || this.results.open; // nobody reads a hint from under a card
+    const text = this.hints.step(dt, this.ctx.state.g.ph, covered);
+    if (text === this._tip) return;
+    this._tip = text;
+    if (text) this.tipEl.textContent = text;
+    show(this.tipEl, !!text);
   }
 
   // --- per frame ---------------------------------------------------------------
   update(dt, local) {
+    this.syncInert();
     if (this.screen !== 'game') return;
     const st = this.ctx.state, g = st.g;
     this.hud.update(dt, local);
@@ -320,7 +351,7 @@ export class UI {
       case PHASE.ENDING: this.closeOverlay(true); this.map.close(); this.results.show(st.result || g.s.result); break;
       default: break;
     }
-    if (st.you.team === TEAM.RANGER && ev.phase === PHASE.TRAIL) this.tip('ranger', 'You ride alone now. You can still scout, fight and carry eggs to the posse, but the crate is theirs to touch.');
-    if (st.you.team === TEAM.BIRD && ev.phase === PHASE.TRAIL) this.tip('outed', 'Found out. From here on you play for the gang: you will be waiting inside the next nest when the posse arrives. A horse will still carry you, if you want to watch them come.', 11);
+    if (st.you.team === TEAM.RANGER && ev.phase === PHASE.TRAIL) this.tip('ranger', 'You ride alone now. You can still scout, fight and carry eggs to the posse, but the crate is theirs to touch.', 9, ev.phase);
+    if (st.you.team === TEAM.BIRD && ev.phase === PHASE.TRAIL) this.tip('outed', 'Found out. From here on you play for the gang: you will be waiting inside the next nest when the posse arrives. A horse will still carry you, if you want to watch them come.', 11, ev.phase);
   }
 }

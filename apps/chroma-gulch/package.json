@@ -17,6 +17,7 @@
     "test:net": "node --test \"tests/net/*.test.mjs\"",
     "test:all": "npm test && npm run test:e2e",
     "perf": "node tools/perf.mjs --strict",
+    "a11y": "node tools/a11y.mjs",
     "netbench": "node tools/netbench.mjs"
   },
   "engines": {
@@ -30,6 +31,7 @@
     "ws": "^8.23.2"
   },
   "devDependencies": {
+    "@accesslint/core": "^0.21.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "globals": "^17.15.0"

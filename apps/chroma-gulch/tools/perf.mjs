@@ -49,7 +49,7 @@ const VIEWS = [
 const act = (page, a, data = {}) => page.evaluate(([a, data]) => window.__cg.net.act(a, data), [a, data]);
 const dbg = (page, cmd, data = {}) => act(page, 'dbg', { cmd, ...data });
 const phase = (page, ph, sub) => page.waitForFunction(([ph, sub]) => { const g = window.__cg.state.g; return g.ph === ph && (!sub || g.sub === sub); }, [ph, sub], { timeout: 60000 });
-const quiet = (page) => page.evaluate(() => { const u = window.__cg.ui; u.closeOverlay(true); u.map.close(); u.tipQueue.length = 0; u.tipEl.hidden = true; });
+const quiet = (page) => page.evaluate(() => { const u = window.__cg.ui; u.closeOverlay(true); u.map.close(); u.hints.clear(); });
 
 /** Let the scene settle, then sample `secs` seconds of frames. */
 async function sample(page, name, settle = 1500) {

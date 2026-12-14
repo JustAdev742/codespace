@@ -1,0 +1,314 @@
+// Accessibility, checked the same way every time. One ride is taken from the title screen to
+// the results with the keyboard alone. At every stop the page is audited against the WCAG A
+// and AA rules, and the keyboard is asked to do what a mouse would do there.
+//
+//   node tools/a11y.mjs [--url http://host:port] [--shots dir]
+//
+// The rule audit is @accesslint/core, run inside the page: it finds what rules can find (names,
+// roles, contrast, landmarks). Everything else in this file is what rules cannot find: where
+// the keyboard is, where it is allowed to go, whether the control it lands on does its job,
+// and whether a small window can still reach every control.
+//
+// It starts its own server unless given --url, and fails the run if any check fails. The
+// phases between the stops are skipped with the debug commands; every choice a player makes
+// on the way is made by pressing keys.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
+import { mkdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const engine = readFileSync(require.resolve('@accesslint/core/iife'), 'utf8');
+const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
+const shots = arg('shots', '');
+const say = (s) => process.stdout.write(s + '\n');
+
+const freePort = () => new Promise((resolve, reject) => { const s = createServer(); s.once('error', reject); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+async function boot() {
+  const port = await freePort();
+  const child = spawn(process.execPath, ['src/server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', CG_DEBUG: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('the server did not start')), 15000);
+    child.stdout.on('data', (d) => { if (/listening|http:\/\//i.test(String(d))) { clearTimeout(t); resolve(); } });
+    child.once('exit', (code) => { clearTimeout(t); reject(new Error(`the server exited with ${code}`)); });
+  });
+  return { url: `http://127.0.0.1:${port}`, stop: () => child.kill() };
+}
+
+const checks = [];
+let audited = 0;
+const check = (what, ok, detail = '') => { checks.push({ what, ok: !!ok, detail }); say(`${ok ? '  ok  ' : '  FAIL'}  ${what}${detail && !ok ? `\n          ${detail}` : ''}`); return !!ok; };
+const stop = (name) => say(`\n${name}`);
+
+const act = (page, a, data = {}) => page.evaluate(([a, data]) => window.__cg.net.act(a, data), [a, data]);
+const dbg = (page, cmd, data = {}) => act(page, 'dbg', { cmd, ...data });
+const phase = (page, ph, sub, timeout = 90000) => page.waitForFunction(([ph, sub]) => { const g = window.__cg.state.g; return g.ph === ph && (!sub || g.sub === sub); }, [ph, sub], { timeout });
+const press = async (page, key, wait = 0) => { await page.keyboard.press(key); if (wait) await page.waitForTimeout(wait); };
+
+/** What has the keyboard, and where on the page it sits. */
+const focus = (page) => page.evaluate(() => {
+  const a = document.activeElement, u = window.__cg.ui;
+  if (!a || a === document.body) return { none: true, name: '(nothing)', cls: '', tag: '' };
+  const lab = a.id ? document.querySelector(`label[for="${a.id}"]`) : null;
+  const name = (a.getAttribute('aria-label') || (lab && lab.textContent) || a.textContent || '').replace(/\s+/g, ' ').trim();
+  return { none: false, name, tag: a.tagName.toLowerCase(), type: a.type || '', cls: String(a.className || ''), pressed: a.getAttribute('aria-pressed'),
+    inCard: !!(u.modal && u.modal.contains(a)), inMap: u.map.el.contains(a), inResults: u.results.el.contains(a), inLobby: u.lobby.el.contains(a), inMenu: u.menu.el.contains(a) };
+});
+/** Tab until the keyboard is on something that passes the test; null if it never gets there. */
+async function tabTo(page, test, max = 40) {
+  for (let i = 0; i < max; i++) { await page.keyboard.press('Tab'); const f = await focus(page); if (!f.none && test(f)) return f; }
+  return null;
+}
+/** The card on top, as assistive technology is told about it. */
+const card = (page) => page.evaluate(() => {
+  const m = window.__cg.ui.modal;
+  if (!m) return null;
+  const by = m.getAttribute('aria-labelledby'), title = by ? document.getElementById(by) : null, a = document.activeElement;
+  return { role: m.getAttribute('role'), modal: m.getAttribute('aria-modal'), name: title ? title.textContent.replace(/\s+/g, ' ').trim() : '', inside: m.contains(a), on: a ? a.textContent.replace(/\s+/g, ' ').trim() : '' };
+});
+const inert = (page) => page.evaluate(() => document.querySelectorAll('[inert]').length);
+const isDialog = (c, name) => !!c && c.role === 'dialog' && c.modal === 'true' && c.inside && (name instanceof RegExp ? name.test(c.name) : c.name === name);
+
+/** Wait for whatever is sliding or fading in to arrive: a card caught half faded-in has no contrast to measure. */
+const settle = (page) => page.waitForFunction(() => document.getAnimations().every((a) => { const t = a.effect && a.effect.getComputedTiming(); return a.playState !== 'running' || !t || t.iterations === Infinity; }), null, { timeout: 3000 }).catch(() => {});
+/** Every WCAG A and AA rule the engine knows, against the page as it stands, at rest. */
+async function audit(page, state) {
+  await settle(page);
+  const found = await page.evaluate(() => { const A = window.AccessLint; if (A.clearAllCaches) A.clearAllCaches(); return A.runAudit(document).violations.map((v) => ({ rule: v.ruleId, impact: v.impact, at: v.selector, message: v.message, html: String(v.html || '').slice(0, 120) })); });
+  audited++;
+  check(`${state}: no rule violations`, found.length === 0, found.map((v) => `[${v.impact}] ${v.rule} at ${v.at}: ${v.message} ${v.html}`).join('\n          '));
+  if (shots) await page.screenshot({ path: path.join(shots, `${String(audited).padStart(2, '0')}-${state.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`) });
+}
+
+const SIZES = [[1280, 577, 'a short laptop window'], [1366, 641, 'a 1366x768 screen less the browser'], [1024, 600, 'a netbook'], [640, 360, '1280x720 at 200% zoom']];
+/** In a small window the screen must scroll rather than clip: its top on screen, its last control reachable, nothing off to the side. */
+async function smallWindows(page, state) {
+  for (const [w, h, what] of SIZES) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(250);
+    const m = await page.evaluate(() => {
+      const el = window.__cg.ui[window.__cg.ui.screen].el, box = el.getBoundingClientRect();
+      const seen = (k) => k.getClientRects().length > 0;
+      el.scrollTop = 0;
+      const top = Math.min(...[...el.querySelectorAll('.panel, .logo')].filter(seen).map((k) => k.getBoundingClientRect().top));
+      const controls = [...el.querySelectorAll('button, input, select, a[href]')].filter(seen);
+      el.scrollTop = el.scrollHeight;
+      const bottom = Math.max(...controls.map((k) => k.getBoundingClientRect().bottom));
+      const r = { top: Math.round(top - box.top), under: Math.round(bottom - box.bottom), sideways: el.scrollWidth - el.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth, tall: el.scrollHeight, room: el.clientHeight };
+      el.scrollTop = 0;
+      return r;
+    });
+    check(`${state} at ${w}x${h} (${what}): ${m.tall > m.room ? 'scrolls' : 'fits'}, nothing clipped`, m.top >= 0 && m.under <= 1 && m.sideways <= 1 && m.page <= 1, JSON.stringify(m));
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(250);
+}
+
+const server = arg('url', '') ? { url: arg('url', ''), stop() {} } : await boot();
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const errors = [];
+try {
+  if (shots) mkdirSync(shots, { recursive: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(`${server.url}/?q=low&mute=1&name=Ada&debug=1`);
+  await page.waitForFunction(() => window.__cg && window.__cg.ui.screen === 'menu', null, { timeout: 120000 });
+  await page.evaluate(engine);
+  const me = () => page.evaluate(() => window.__cg.state.myId);
+  let f, c;
+
+  // --- the title screen -------------------------------------------------------------
+  stop('Title');
+  await audit(page, 'title');
+  await smallWindows(page, 'title');
+  f = await tabTo(page, (x) => x.name === 'Settings');
+  check('Tab reaches "Settings"', f);
+  await press(page, 'Enter', 200);
+  c = await card(page);
+  check('Enter opens it as a named dialog with the keyboard inside', isDialog(c, 'Settings'), JSON.stringify(c));
+  await audit(page, 'settings');
+  const stops = [];
+  for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); stops.push(await focus(page)); }
+  const behind = stops.filter((x) => !x.none && !x.inCard), within = new Set(stops.filter((x) => x.inCard).map((x) => x.name));
+  check(`25 presses of Tab reach ${within.size} controls of the card and nothing behind it`, behind.length === 0 && within.size >= 5, `behind the card: ${behind.map((x) => x.name).join(', ')}`);
+  f = await tabTo(page, (x) => x.type === 'range' && x.name === 'Field of view');
+  const slider = () => page.evaluate(() => { const a = document.activeElement, out = a.parentElement.querySelector('output'); return { says: a.getAttribute('aria-valuetext'), shown: out ? out.textContent : null }; });
+  const was = f ? await slider() : null;
+  await press(page, 'ArrowRight');
+  const now = f ? await slider() : null;
+  check('a slider says its value as it is written beside it', f && now.says === now.shown && now.says !== was.says && /\d/.test(now.says), JSON.stringify([was, now]));
+  await press(page, 'ArrowLeft');
+  await press(page, 'Escape', 200);
+  f = await focus(page);
+  check('Escape closes the card and hands the keyboard back to "Settings"', !(await card(page)) && f.name === 'Settings' && f.inMenu && (await inert(page)) === 0, JSON.stringify(f));
+  f = await tabTo(page, (x) => x.name === 'How to play');
+  await press(page, 'Enter', 200);
+  c = await card(page);
+  check('"How to play" opens with the keyboard on its one button', isDialog(c, 'How to play') && c.on === 'Got it', JSON.stringify(c));
+  await audit(page, 'how to play');
+  await press(page, 'Enter', 200);
+  f = await focus(page);
+  check('Enter closes it and hands the keyboard back', !(await card(page)) && f.name === 'How to play' && f.inMenu, JSON.stringify(f));
+
+  // --- the lobby ----------------------------------------------------------------------
+  stop('Lobby');
+  f = await tabTo(page, (x) => x.name === 'Ride solo with bots');
+  check('Tab reaches "Ride solo with bots"', f);
+  await press(page, 'Enter');
+  await page.waitForFunction(() => window.__cg.ui.screen === 'lobby' && window.__cg.state.myId, null, { timeout: 60000 });
+  await page.waitForTimeout(500);
+  f = await focus(page);
+  check('the lobby takes the keyboard when it opens, and not on a button', f.inLobby && f.tag !== 'button', JSON.stringify(f));
+  await audit(page, 'lobby');
+  await smallWindows(page, 'lobby');
+  f = await tabTo(page, (x) => x.cls.includes('card') && x.name.startsWith('Tail'));
+  check('Tab reaches the chameleon cards', f);
+  await press(page, 'Space', 400);
+  const role = await page.evaluate(() => (window.__cg.state.lobby.players.find((p) => p.id === window.__cg.state.myId) || {}).role);
+  check('Space on a card picks that chameleon, and the card says it is picked', role === 'tail' && (await focus(page)).pressed === 'true', `role ${role}`);
+  // the stepper counts the bots that will ride, the ones waiting to fill an empty saddle included
+  const bots = () => page.evaluate(() => Number(document.querySelector('.lobby .bots output').textContent));
+  const before = await bots();
+  f = await tabTo(page, (x) => x.name === 'Invite a bot rider');
+  await press(page, 'Enter', 400);
+  check('Enter on "Invite a bot rider" adds one', f && (await bots()) === before + 1, `${before} -> ${await bots()}`);
+  f = await tabTo(page, (x) => x.name === 'Ride out');
+  check('Tab reaches "Ride out"', f);
+  await press(page, 'Enter');
+
+  // --- the role card and the plan map ---------------------------------------------------
+  stop('Role card');
+  await page.waitForFunction(() => window.__cg.ui.screen === 'game' && window.__cg.ui.modal, null, { timeout: 60000 });
+  await page.waitForTimeout(400);
+  c = await card(page);
+  check('the role card is a named dialog with the keyboard on "Saddle up"', isDialog(c, /\S/) && c.on === 'Saddle up', JSON.stringify(c));
+  await audit(page, 'role card');
+  await press(page, 'Enter');
+  await page.waitForFunction(() => window.__cg.ui.map.open && window.__cg.state.g.ph === 'trail', null, { timeout: 60000 });
+  await page.waitForTimeout(500);
+
+  stop('Plan map');
+  const myVote = () => page.evaluate(() => (window.__cg.state.g.s.votes || {})[window.__cg.state.myId] ?? null);
+  f = await focus(page);
+  check('the keyboard is on the map, not on a nest', f.cls.includes('mappanel'), JSON.stringify(f));
+  await press(page, 'Space'); await press(page, 'Enter', 300);
+  check('a key still on its way down picks no nest', (await myVote()) === null, `voted ${await myVote()}`);
+  await audit(page, 'plan map');
+  const nests = new Set();
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); const x = await focus(page); if (x.cls.includes('nest')) nests.add(x.name); }
+  check(`Tab walks the nests on offer (${nests.size})`, nests.size >= 2, [...nests].join(' | '));
+  f = await tabTo(page, (x) => x.cls.includes('nest'));
+  await press(page, 'Enter', 500);
+  const voted = await page.evaluate((id) => { const n = id && window.__cg.ui.ctx.world.nests.find((x) => x.id === id); return n ? n.name : null; }, await myVote());
+  check('Enter on a nest votes for it', f && voted && f.name.startsWith(voted), `on "${f && f.name}", voted ${voted}`);
+  await phase(page, 'trail', 'travel');
+  await page.waitForTimeout(800);
+
+  // --- in the saddle: the HUD and the pause card -----------------------------------------
+  stop('Trail and pause');
+  check('the map folds itself when the posse rides, and leaves nothing out of reach', !(await page.evaluate(() => window.__cg.ui.map.open)) && (await inert(page)) === 0);
+  await audit(page, 'trail HUD');
+  await press(page, 'Escape', 300);
+  c = await card(page);
+  check('Escape pauses: a named dialog, the keyboard on the way back', isDialog(c, 'Hold your horses') && c.on === 'Back to the valley', JSON.stringify(c));
+  await audit(page, 'pause');
+  f = await tabTo(page, (x) => x.inCard && x.name === 'Settings');
+  await press(page, 'Enter', 200);
+  check('Settings opens from the pause card', f && isDialog(await card(page), 'Settings'));
+  await press(page, 'Escape', 200);
+  check('and Escape returns to the pause card, not to the game', isDialog(await card(page), 'Hold your horses'));
+  f = await tabTo(page, (x) => x.inCard && x.name === 'How to play');
+  await press(page, 'Enter', 200);
+  const help = await card(page);
+  await press(page, 'Enter', 200);
+  check('"How to play" opens from the pause card and returns to it', f && isDialog(help, 'How to play') && isDialog(await card(page), 'Hold your horses'));
+  f = await tabTo(page, (x) => x.inCard && x.name === 'Leave the posse');
+  await press(page, 'Enter', 200);
+  c = await card(page);
+  check('leaving asks first, with the keyboard on "Stay"', f && isDialog(c, /\?$/) && c.on === 'Stay', JSON.stringify(c));
+  await audit(page, 'leave card');
+  await press(page, 'Enter', 200);
+  check('"Stay" returns to the pause card with the ride still on', isDialog(await card(page), 'Hold your horses') && (await page.evaluate(() => window.__cg.ui.screen)) === 'game');
+  await press(page, 'Escape', 200);
+  check('Escape closes the pause card and leaves nothing out of reach', !(await card(page)) && (await inert(page)) === 0);
+
+  // --- the raid and the showdown: the HUD only, the play needs hands ------------------------
+  stop('Raid and showdown');
+  await dbg(page, 'skip'); await phase(page, 'raid');
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => { const u = window.__cg.ui; u.closeOverlay(true); u.map.close(); });
+  await audit(page, 'raid HUD');
+  await dbg(page, 'alarm'); await phase(page, 'showdown', 'fight');
+  await page.waitForTimeout(1500);
+  await audit(page, 'showdown HUD');
+
+  // --- the campfire ----------------------------------------------------------------------------
+  stop('Campfire');
+  await dbg(page, 'win'); await phase(page, 'campfire', 'talk');
+  await page.waitForTimeout(600);
+  await audit(page, 'campfire, talking');
+  f = await tabTo(page, (x) => x.name.startsWith('Call a vote on '));
+  check('Tab reaches a "Call a vote on ..." button', f, 'the game kept Tab for itself');
+  await press(page, 'Enter');
+  const called = await phase(page, 'campfire', 'vote', 8000).then(() => true, () => false);
+  check('Enter calls the vote, and does not open the chat box', called && (await focus(page)).tag !== 'input', JSON.stringify(await focus(page)));
+  await page.waitForTimeout(400);
+  await audit(page, 'campfire, voting');
+  f = await tabTo(page, (x) => x.name.startsWith('Let them stay'));
+  await press(page, 'Space', 500);
+  const mine = await page.evaluate(() => { const v = window.__cg.state.g.s.vote; return v ? v.votes[window.__cg.state.myId] : 'the vote is over'; });
+  check('Space on "Let them stay" casts that vote, and the button says so', f && mine === 0 && (await focus(page)).pressed === 'true', `my vote: ${mine}`);
+  await page.waitForFunction(() => { const g = window.__cg.state.g; return g.ph === 'campfire' && (g.sub === 'talk' || g.sub === 'poll'); }, null, { timeout: 90000 });
+  if (await page.evaluate(() => window.__cg.state.g.sub === 'talk')) await dbg(page, 'skip');
+  await phase(page, 'campfire', 'poll');
+  await page.waitForTimeout(600);
+  await audit(page, 'campfire, the poll');
+  f = await tabTo(page, (x) => x.cls.includes('choice'));
+  await press(page, 'Enter', 500);
+  const side = await page.evaluate(() => (window.__cg.state.g.s.pollVotes || {})[window.__cg.state.myId] ?? null);
+  check('Enter on a would-you-rather card picks it, and the card says so', f && (side === 'a' || side === 'b') && (await focus(page)).pressed === 'true', `my side: ${side}`);
+
+  // --- the last day, and how the ride ended ---------------------------------------------------------
+  stop('The Roost and the results');
+  await dbg(page, 'day', { n: 3 }); await phase(page, 'trail');
+  await dbg(page, 'skip'); await phase(page, 'boss');
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { const u = window.__cg.ui; u.closeOverlay(true); u.map.close(); });
+  await audit(page, 'the Roost HUD');
+  await dbg(page, 'ambush'); await phase(page, 'boss', 'fight');
+  await dbg(page, 'skip'); await phase(page, 'getaway');
+  await page.waitForTimeout(1500);
+  await audit(page, 'getaway HUD');
+  await dbg(page, 'skip'); await phase(page, 'ending');
+  await page.waitForFunction(() => window.__cg.ui.results.open, null, { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  f = await focus(page);
+  check('the results take the keyboard, on "Ride again"', f.inResults && f.name === 'Ride again', JSON.stringify(f));
+  await audit(page, 'results');
+  const reach = await page.evaluate(() => { const u = window.__cg.ui; return { others: [...u.root.children].filter((el) => el !== u.results.el && !el.inert).length, canvas: u.ctx.canvas.inert }; });
+  check('everything behind the results is out of reach', reach.others === 0 && reach.canvas, JSON.stringify(reach));
+  const walk = [];
+  for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); walk.push(await focus(page)); }
+  check('Tab stays within the results', walk.every((x) => x.none || x.inResults) && walk.some((x) => x.name === 'Leave'), walk.filter((x) => !x.none && !x.inResults).map((x) => x.name).join(', '));
+  f = await tabTo(page, (x) => x.name === 'Ride again');
+  await press(page, 'Enter');
+  const again = await page.waitForFunction(() => window.__cg.ui.screen === 'lobby', null, { timeout: 20000 }).then(() => true, () => false);
+  await page.waitForTimeout(400);
+  f = await focus(page);
+  check('Enter on "Ride again" brings the posse back to the lobby, keyboard and all', again && f.inLobby && (await inert(page)) === 0 && (await me()) !== null, JSON.stringify(f));
+} catch (err) {
+  errors.push(`the walk stopped: ${err.stack || err.message}`);
+} finally {
+  await browser.close();
+  server.stop();
+}
+const failed = checks.filter((x) => !x.ok);
+say(`\n${checks.length} checks, ${failed.length} failed; ${audited} states audited against the rules.`);
+if (failed.length) say(`failed:\n  ${failed.map((x) => x.what).join('\n  ')}`);
+if (errors.length) say(`errors:\n  ${errors.join('\n  ')}`);
+process.exitCode = failed.length || errors.length ? 1 : 0;

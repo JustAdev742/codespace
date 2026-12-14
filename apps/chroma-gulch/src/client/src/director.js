@@ -173,6 +173,7 @@ export class Director {
     if (this._snap) { camera.snap = true; this._snap = false; }
     const blocked = ui.blocking;
     input.enabled = !blocked;
+    input.tabWalks = ui.camp.wantsMouse;
     input.wantLock = playing && lock && !ui.freeMouse;
     if (!input.wantLock && input.locked) { this.releasedLock = true; input.releaseLock(); }
     const look = input.consumeLook();

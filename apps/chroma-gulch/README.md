@@ -35,6 +35,7 @@ more one of them is the Cuckoo.
 | `npm run test:e2e` | A real server and real sockets, including a whole session over the wire |
 | `npm run lint` | ESLint |
 | `npm run perf` | Drive the game through every phase in headless Chromium and report frame, draw-call and shader numbers; fails if a shader compiles after the title screen |
+| `npm run a11y` | One ride taken with the keyboard alone in headless Chromium: every screen audited against the WCAG A and AA rules, every card and vote worked without a mouse |
 | `npm run netbench` | Measure bytes on the wire, latency and server cost with real sockets |
 
 Server settings, all optional, all environment variables:
