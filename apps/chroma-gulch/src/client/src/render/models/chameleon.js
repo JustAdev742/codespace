@@ -555,7 +555,7 @@ export function createChameleon(role) {
   const CI = {}; for (const n of D.chans) CI[n] = ci(n);
   const clips = new ClipPlayer(D.clips);
   const C = (n, j) => pose[CI[n] + j];
-  const W = { move: 0, sneak: 0, sprint: 0, carry: 0, gold: 0, paint: 0, dazed: 0, busy: 0, brace: 0, shield: 0, seat: 0, swim: 0, air: 0, hurt: 0, talk: 0, drive: 0, ride: 0, horse: 0, pilot: 0, cradle: 0,  ghost: 1 };
+  const W = { move: 0, sneak: 0, sprint: 0, carry: 0, gold: 0, paint: 0, dazed: 0, busy: 0, brace: 0, shield: 0, seat: 0, swim: 0, air: 0, hurt: 0, talk: 0, drive: 0, ride: 0, horse: 0, pilot: 0, cradle: 0, hold: 0, ghost: 1 };
   const feet = [new THREE.Vector3(), new THREE.Vector3()];
   const seed = ++_seed;
   let phase = hash(seed * 3.7), speedS = 0, aimS = 0, steerS = 0, yawPrev = null, yawRate = 0, accel = 0, prevSpeed = 0;
@@ -620,7 +620,14 @@ export function createChameleon(role) {
       const t = fin(s.t, timeAcc += dt);
       const speed = clamp(fin(s.speed, 0), 0, 14);
       const mount = clamp(Math.round(fin(s.mount, 0)), 0, 5);
-      const carryN = clamp(Math.round(fin(s.carry, 0)), 0, 3);
+      // what is really in the arms: carried eggs are parented to anchors.carry, and the Golden
+      // Egg (eggs.js names its root 'egg:golden') always gets the two-armed hug, even from a
+      // caller that only counts eggs
+      let carryN = clamp(Math.round(fin(s.carry, 0)), 0, 3), inArms = 0;
+      for (const c of carry.children) if (c.visible) { inArms++; if (c.name === 'egg:golden') carryN = 3; }
+      // a rear plane seat (mount 5) cradles only when there is something to cradle; with the
+      // egg strapped into the plane's own basket the rider is a passenger holding on
+      const cradling = mount === 5 && (carryN > 0 || inArms > 0);
       const grounded = s.grounded !== false || mount > 0 || s.seated;
       const k = (r) => 1 - Math.exp(-r * dt);
 
@@ -665,6 +672,7 @@ export function createChameleon(role) {
       W.horse = damp(W.horse, mount === 3 ? 1 : 0, 7, dt);
       W.pilot = damp(W.pilot, mount === 4 ? 1 : 0, 7, dt);
       W.cradle = damp(W.cradle, mount === 5 ? 1 : 0, 7, dt);
+      W.hold = damp(W.hold, cradling ? 1 : 0, 7, dt);
       const wMount = Math.min(1, W.drive + W.ride + W.horse + W.pilot + W.cradle);
       const wSit = Math.min(1, W.seat + wMount);
       vyS = damp(vyS, fin(s.vy, 0), 12, dt);
@@ -842,7 +850,11 @@ export function createChameleon(role) {
         // pilot: stick and throttle
         ax = lerp(ax, s2 === 'R' ? -0.75 - steerS * 0.15 : -0.5, W.pilot); fx = lerp(fx, -1.0, W.pilot); fy = lerp(fy, 0.3, W.pilot);
         // cradling the egg in the plane
-        ax = lerp(ax, -0.55, W.cradle); az = lerp(az, -0.05, W.cradle); fx = lerp(fx, -1.35, W.cradle); fy = lerp(fy, 0.8, W.cradle);
+        const wc = W.cradle * W.hold, wp = W.cradle - wc;
+        ax = lerp(ax, -0.55, wc); az = lerp(az, -0.05, wc); fx = lerp(fx, -1.35, wc); fy = lerp(fy, 0.8, wc);
+        // a passenger in the plane: one hand clamps the hat on against the wind, one grips the rim
+        if (s2 === 'R') { ax = lerp(ax, -2.5, wp); az = lerp(az, 0.45, wp); fx = lerp(fx, -1.7, wp); fy = lerp(fy, 0.2, wp); }
+        else { ax = lerp(ax, -0.8, wp); az = lerp(az, 0.15, wp); fx = lerp(fx, -0.9, wp); fy = lerp(fy, 0.3, wp); }
         // swimming: doggy paddle
         const pd = (phase + (side > 0 ? 0 : 0.5)) * TAU;
         ax = lerp(ax, -1.5 + Math.sin(pd) * 0.6, W.swim); fx = lerp(fx, -0.9 + Math.cos(pd) * 0.5, W.swim); az = lerp(az, 0.15, W.swim);
@@ -899,7 +911,7 @@ export function createChameleon(role) {
       }
 
       // --- anchors ---
-      carry.position.set(0, lerp(lerp(-0.15, -0.24, W.gold), -0.16, W.cradle), lerp(lerp(P.bodyZ + 0.12, P.bodyZ + 0.27, W.gold), P.bodyZ + 0.14, W.cradle) + P.belly);
+      carry.position.set(0, lerp(lerp(-0.15, -0.24, W.gold), -0.16, W.cradle * W.hold), lerp(lerp(P.bodyZ + 0.12, P.bodyZ + 0.27, W.gold), P.bodyZ + 0.14, W.cradle * W.hold) + P.belly);
 
       // --- stars ---
       stars.visible = W.dazed > 0.08;

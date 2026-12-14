@@ -1,5 +1,5 @@
-// THE ROOST: the last nest. Don Gallo sleeps on the Golden Egg with his watch posted around
-// him. Creep in close enough unseen and the fight opens with an ambush; get spotted (or let
+// THE ROOST: the last nest. Don Gallo sleeps behind the Golden Egg's dais with his watch posted
+// around him. Creep in close enough unseen and the fight opens with an ambush; get spotted (or let
 // somebody whistle) and he wakes with his whole guard at his back. Either way it ends in a
 // top-down boss fight - see ../boss.js - and when he drops, the Golden Egg is loose.
 import { PHASE, TEAM, EGG } from '../../shared/constants.js';

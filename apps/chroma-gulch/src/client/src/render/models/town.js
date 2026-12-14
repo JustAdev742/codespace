@@ -506,7 +506,7 @@ function hotel(B) {
   sb.quad(1.2, 0.6, R_SUB2, M(3.6, 2.82, zf + 0.12));
 }
 
-/** Low stone forge, a lean-to over the anvil, a glowing hearth and a hanging shingle. */
+/** Low stone forge, a lean-to over the anvil, a glowing hearth, horseshoes and painted boards. */
 function smithy(B) {
   const { pb, sb, w, d, h, ww, dd } = B, zf = dd / 2, zb = d / 2;
   const top = 3.4, ridge = h - 0.05, wall = [0x8a7e70, 0x7a6e62];
@@ -538,13 +538,14 @@ function smithy(B) {
   door(pb, M(-2.2, P0, -zf, 0, PI, 0), 1.1, 2.1, { frame: T.woodD, straps: true, panels: false });
   win(pb, M(1.8, 1.9, -zf, 0, PI, 0), 0.9, 0.8, { frame: T.woodD });
   pb.add(new THREE.IcosahedronGeometry(0.5, 0), 0x3a3634, [3.4, 0.3, -zb - 0.1, 0, 0, 0, 1.6, 0.6, 1.0]); // scrap pile
-  // hanging shingle on an iron arm at the left front corner
-  const sx = -ww / 2 + 0.25, sz = zb + 0.55;
-  pb.add(plank(0.08, 0.08, 1.0), T.iron, [sx, 3.15, zf + 0.5]);
-  pb.add(plank(0.1, 0.78, 1.25), T.creamD, [sx, 2.6, sz]);
-  sb.quad(1.1, 0.55, region(0, 0, 512, 128), M(sx + 0.06, 2.6, sz, 0, PI / 2, 0));
-  sb.quad(1.1, 0.55, region(0, 0, 512, 128), M(sx - 0.06, 2.6, sz, 0, -PI / 2, 0));
-  sb.quad(1.3, 0.65, R_SUB1, M(2.6, 2.95, zf + 0.04));
+  // the SMITHY board stands on the eave over the forge door, braced back to the roof, so it
+  // reads above the porch from the street and from the high cameras; a SHOES board sits in the
+  // band of wall between the porch roof (2.9) and the eave (3.4)
+  pb.add(plank(3.2, 0.86, 0.08), T.woodD, [-0.6, 3.83, zf + 0.12]);
+  sb.quad(3.0, 0.75, region(0, 0, 512, 128), M(-0.6, 3.83, zf + 0.165));
+  for (const x of [-1.9, 0.7]) pb.add(plank(0.07, 0.07, 0.6), T.woodD, M(x, 3.88, zf - 0.17, -0.33, 0, 0));
+  pb.add(plank(1.1, 0.5, 0.05), T.woodD, [2.6, 3.14, zf + 0.025]);
+  sb.quad(1.0, 0.46, R_SUB1, M(2.6, 3.14, zf + 0.06));
   // the glowing hearth inside the doorway (animated, emissive)
   B.glow = { pos: [-0.6, P0 + 0.85, zf + 0.12], size: [1.3, 0.75] };
 }

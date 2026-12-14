@@ -3,7 +3,7 @@
 // the posse rides out quietly, the crate takes the whole clutch, the watch comes back, or
 // somebody is seen (or somebody whistles) and it all goes to feathers.
 import { PHASE, TEAM, EGG } from '../../shared/constants.js';
-import { runWorld, FREE, debugAction, finishNest, riders, nearBuggy } from './common.js';
+import { runWorld, FREE, debugAction, finishNest, riders, nearBuggy, reportFakes } from './common.js';
 import * as Players from '../players.js';
 import * as Eggs from '../eggs.js';
 import * as Birds from '../birds.js';
@@ -55,6 +55,7 @@ export default {
       if (p.team === TEAM.BIRD) Players.placeAt(game, p, nest.hoard.x + 3, nest.hoard.z + 2);
     }
     game.state = { total: eggs.length, banked: 0, left: eggs.length, out: 0, limit: rules.raidTime, ready: [], need: 0, tod: rules.timeOfDay, guard: rules.specialGuard || '' };
+    reportFakes(game, 'nest');
     game.sub = 'sneak';
     game.onAlarm = (bird, p) => bust(game, 'seen', p, bird);
     game.debugSkip = () => leave(game, 'clean');

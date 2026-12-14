@@ -5,7 +5,7 @@ const ROLES = ['tongue', 'tail', 'eyes', 'scales'];
 const GANGS = ['magpie', 'vulture', 'heron', 'rooster'];
 const KINDS = ['sentry', 'patrol', 'sitter', 'pecker', 'runner', 'spitter', 'vultureEye', 'turncoat'];
 const CHAM_STATES = ['idle', 'walk', 'sprint', 'sneak', 'sneakIdle', 'carry1', 'carry1Idle', 'carry2', 'golden', 'goldenIdle', 'painting', 'dazed', 'busy', 'brace',
-  'shield', 'seated', 'seatedTalk', 'swim', 'rise', 'fall', 'hurtFlag', 'aimLeft', 'drive', 'ride', 'horse', 'pilot', 'cradle'];
+  'shield', 'seated', 'seatedTalk', 'swim', 'rise', 'fall', 'hurtFlag', 'aimLeft', 'drive', 'ride', 'horse', 'pilot', 'cradle', 'planeRear'];
 // [play, opts, time into the clip that shows its key pose]
 const CHAM_PLAYS = [
   ['attack', { reach: 7 }, 0.2], ['attack', { reach: 24 }, 0.3], ['ability', {}, 0.3], ['super', {}, 0.8], ['toss', {}, 0.3], ['pickup', {}, 0.35], ['deposit', {}, 0.4],
@@ -82,8 +82,8 @@ for (const g of GANGS) {
   });
 }
 sheets.bird_plays = () => ({
-  cols: 5, cw: 300, ch: 300,
-  cells: GANGS.flatMap((g) => [['attack', 0.18], ['squawk', 0.3], ['hurt', 0.08], ['down', 0.9], ['getup', 0.4]].map(([p, at]) => ({ m: `bird:pecker:${g}`, s: 'idle', play: p, at, cam: { yaw: 0.8, pitch: 0.2, fov: 34 }, label: `${g} ${p}` }))),
+  cols: 6, cw: 300, ch: 300,
+  cells: GANGS.flatMap((g) => [['attack', 0.18], ['squawk', 0.3], ['hurt', 0.08], ['down', 0.9], ['getup', 0.4], ['pickup', 0.28]].map(([p, at]) => ({ m: `bird:pecker:${g}`, s: 'idle', play: p, at, cam: { yaw: 0.8, pitch: 0.2, fov: 34 }, label: `${g} ${p}` }))),
 });
 sheets.bird_specials = () => ({
   cols: 4, cw: 380, ch: 380,
@@ -216,6 +216,31 @@ sheets.plane_detail = () => ({
     { m: 'plane', t: 2, riders: ['cham:tongue', 'cham:eyes', 'cham:scales'], cargo: true, cam: { yaw: 1.2, pitch: 0.4, fov: 30, dist: 6.5, target: [0, 1.1, -0.4] }, label: 'cockpits (riders)' },
   ],
 });
+// ---------------------------------------------------------------- the real world (world.js)
+sheets.world = () => ({
+  cols: 3, cw: 640, ch: 400, warm: 2,
+  views: [
+    { at: 'town', eye: [70, 34, -52], look: [0, 0, 6], fov: 50, label: 'town from the trail (high)' },
+    { at: 'camp', eye: [-2.5, 3.0, -9], look: [0, 0.7, 0], fov: 50, label: 'posse round the town campfire' },
+    { at: 'camp', eye: [-2.5, 3.0, -9], look: [0, 0.7, 0], fov: 50, time: 'campfire', label: 'same, at night (fire lit)' },
+    { at: 'buggy', orbit: [Math.PI + 0.6, 7, 3.2], look: [0, 0.8, 0], label: 'buggy where it starts (stealth cam)' },
+    { at: 'horses', eye: [5, 3.2, 9], look: [-6, 1, -1], label: 'horses at the rail' },
+    { at: 'plane', orbit: [Math.PI + 0.8, 12, 4], look: [0, 1, 0], label: 'plane on the strip' },
+    { at: 'nest:magpie', orbit: [0, 34, 9], look: [0, 1, 0], label: 'magpie nest from its entry (~34 m)' },
+    { at: 'nest:vulture', orbit: [0, 34, 9], look: [0, 1, 0], label: 'vulture nest from its entry' },
+    { at: 'nest:heron', orbit: [0, 34, 9], look: [0, 1, 0], label: 'heron nest from its entry' },
+    { at: 'nest:roost', orbit: [0, 16, 6], look: [0, 2, 0], label: 'the Roost: Don Gallo and the Golden Egg' },
+    { at: 'nest:magpie', eye: [0, 25, 13.5], look: [0, 0, 0], fov: 46, label: 'fight camera over the magpie hoard' },
+    { at: 'nest:magpie', orbit: [0.4, 8, 3], look: [0, 1, 0], label: 'magpie hoard at stealth distance (8 m)' },
+    { at: 'landmark:windmill', orbit: [2.2, 30, 7], look: [0, 4, 0], label: 'windmill in its setting' },
+    { at: 'landmark:steamboat', orbit: [0.8, 36, 8], look: [0, 2, 0], label: 'steamboat in its setting' },
+    { at: 'landmark:sisters', orbit: [1.0, 60, 14], look: [0, 8, 0], label: 'the sisters in their setting' },
+    { at: 'pine', orbit: [0.5, 24, 5], look: [0, 2, 0], label: 'scatter: woods' },
+    { at: 'cactus', orbit: [0.5, 22, 4], look: [0, 1.5, 0], label: 'scatter: desert' },
+    { at: 'reeds', orbit: [0.5, 18, 3], look: [0, 1, 0], label: 'scatter: marsh' },
+  ],
+});
+
 // ---------------------------------------------------------------- structures
 const COVERS = ['scrap', 'wagon', 'crates', 'barrels', 'fence', 'boulder', 'ribcage', 'tent', 'cart', 'reedbed', 'boat', 'logs', 'hut', 'pillar'];
 const COVER_GANG = { scrap: 'magpie', wagon: 'magpie', crates: 'rooster', barrels: 'magpie', fence: 'magpie', boulder: 'vulture', ribcage: 'vulture', tent: 'vulture', cart: 'vulture', reedbed: 'heron', boat: 'heron', logs: 'heron', hut: 'heron', pillar: 'rooster' };

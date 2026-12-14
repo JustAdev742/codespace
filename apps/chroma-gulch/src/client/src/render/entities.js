@@ -8,6 +8,22 @@ import { BUGGY } from '../../../shared/physics/buggy.js';
 import { BIRD_DEFS, BS } from '../../../shared/birds.js';
 import { quatYaw, wrapAngle } from '../../../shared/math.js';
 
+const HORSE_COATS = ['bay', 'chestnut', 'palomino', 'black', 'paint'];
+
+// How the crate (interior 1.32 x 0.84 m, straw at 0.18) is packed: layers of 5 x 3 and 4 x 3 by
+// turns, each nesting in the hollows of the one below, so a good haul is a heap and not a tower.
+const CRATE_PACK = { scale: 0.86, dx: 0.26, dz: 0.27, y0: 0.29, dy: 0.33 };
+function crateSpot(slot, out) {
+  const pair = Math.floor(slot / 27);
+  let n = slot - pair * 27, layer = pair * 2;
+  if (n >= 15) { n -= 15; layer++; }
+  const cols = layer & 1 ? 4 : 5;
+  out[0] = ((n % cols) - (cols - 1) / 2) * CRATE_PACK.dx;
+  out[1] = CRATE_PACK.y0 + layer * CRATE_PACK.dy;
+  out[2] = (Math.floor(n / cols) - 1) * CRATE_PACK.dz;
+  return out;
+}
+
 const _pose = { x: 0, y: 0, z: 0, yaw: 0 };
 const _vs = { p: [0, 0, 0], q: [0, 0, 0, 1] };
 const _bs = {};
@@ -143,7 +159,7 @@ export class Entities {
     }
   }
 
-  _dropPlayer(v) { this.scene.remove(v.model.root); if (v.ring) this.scene.remove(v.ring.g); }
+  _dropPlayer(v) { this.scene.remove(v.model.root); if (v.ring) this.scene.remove(v.ring.g); if (v.model.dispose) v.model.dispose(); }
   /** Lay a fighter's ring on the ground under it, tilted to the slope. */
   _placeRing(ring, x, z, scale, aim) {
     const w = this.world, g = ring.g;
@@ -156,13 +172,16 @@ export class Entities {
   }
 
   // --- vehicles -----------------------------------------------------------------
+  // (eggs riding in it are re-homed by _updateEggs the same frame; a model only disposes what it owns)
+  _dropVehicle(v) { this.scene.remove(v.model.root); if (v.model.dispose) v.model.dispose(); }
   _updateVehicles(dt, alpha) {
     const st = this.state, world = this.world;
-    for (const [id, v] of this.vehicles) if (!st.vehicles.has(id)) { this.scene.remove(v.model.root); this.vehicles.delete(id); }
+    for (const [id, v] of this.vehicles) if (!st.vehicles.has(id)) { this._dropVehicle(v); this.vehicles.delete(id); }
     for (const [id, sv] of st.vehicles) {
       let v = this.vehicles.get(id);
       if (!v) {
-        const model = sv.kind === MOUNT.BUGGY ? createBuggy() : sv.kind === MOUNT.HORSE ? createHorse() : createPlane();
+        // a horse keeps its coat for the whole session (and is the same horse on every screen)
+        const model = sv.kind === MOUNT.BUGGY ? createBuggy() : sv.kind === MOUNT.HORSE ? createHorse(HORSE_COATS[(id | 0) % HORSE_COATS.length]) : createPlane();
         v = { id, kind: sv.kind, model, spin: 0, comp: [0.13, 0.13, 0.13, 0.13], steer: 0, yaw: 0, speed: 0, pos: new THREE.Vector3() };
         this.scene.add(model.root);
         this.vehicles.set(id, v);
@@ -204,7 +223,7 @@ export class Entities {
         v.wrecked = (s.flags & 8) !== 0;
         _e3.setFromQuaternion(root.quaternion, 'YXZ');
         v.pitch = -_e3.x; v.roll = -_e3.z;
-        v.model.update(dt, { throttle: v.thr, speed: Math.hypot(vel[0], vel[1], vel[2]), air, pitch: v.pitch, roll: v.roll, t: this.time });
+        v.model.update(dt, { throttle: v.thr, speed: Math.hypot(vel[0], vel[1], vel[2]), air, pitch: v.pitch, roll: v.roll, t: this.time, engine: !!s.seats[0] && !v.wrecked, wrecked: v.wrecked, stall: v.stall });
       }
     }
   }
@@ -287,7 +306,7 @@ export class Entities {
       }
     }
   }
-  _dropBird(v) { this.scene.remove(v.model.root); this.scene.remove(v.coneRig); if (v.ring) this.scene.remove(v.ring.g); }
+  _dropBird(v) { this.scene.remove(v.model.root); this.scene.remove(v.coneRig); if (v.ring) this.scene.remove(v.ring.g); if (v.model.dispose) v.model.dispose(); }
 
   // --- eggs ---------------------------------------------------------------------
   _updateEggs(dt) {
@@ -329,9 +348,9 @@ export class Entities {
         case EGG.CRATE: {
           if (!buggy) { visible = false; break; }
           parent = buggy.model.crate;
-          const i = e.slot, layer = Math.floor(i / 8), col = i % 4, row = Math.floor((i % 8) / 4);
-          const rattle = Math.min(1, (buggy.load || 0) / 3) * 0.02;
-          root.position.set((col - 1.5) * 0.29 + Math.sin(i * 7.1) * 0.02, 0.3 + layer * 0.2 + Math.sin(this.time * 40 + i) * rattle, (row - 0.5) * 0.36 + Math.cos(i * 3.3) * 0.02);
+          const i = e.slot, rattle = Math.min(1, (buggy.load || 0) / 3) * 0.02;
+          crateSpot(i, _e);
+          root.position.set(_e[0] + Math.sin(i * 7.1) * 0.008, _e[1] + Math.sin(this.time * 40 + i) * rattle, _e[2] + Math.cos(i * 3.3) * 0.008);
           root.rotation.z = Math.sin(i * 1.9) * 0.18 + Math.sin(this.time * 33 + i * 2) * rattle * 3;
           break;
         }
@@ -357,7 +376,8 @@ export class Entities {
         default: visible = false;
       }
       if (root.parent !== parent) parent.add(root);
-      root.scale.setScalar(e.state === EGG.LOOSE ? this.fightK : 1); // loose eggs grow with the fighters; carried ones ride on a scaled hand
+      // loose eggs grow with the fighters (carried ones ride on a scaled hand); packed ones sit a touch snugger
+      root.scale.setScalar(e.state === EGG.LOOSE ? this.fightK : e.state === EGG.CRATE ? CRATE_PACK.scale : 1);
       root.visible = visible;
       if (visible) root.getWorldPosition(v.pos);
       v.state = e.state;
@@ -397,7 +417,7 @@ export class Entities {
   }
   clear() {
     for (const v of this.players.values()) this._dropPlayer(v);
-    for (const v of this.vehicles.values()) this.scene.remove(v.model.root);
+    for (const v of this.vehicles.values()) this._dropVehicle(v);
     for (const v of this.birds.values()) this._dropBird(v);
     for (const v of this.eggs.values()) v.model.root.removeFromParent();
     this.players.clear(); this.vehicles.clear(); this.birds.clear(); this.eggs.clear();

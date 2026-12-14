@@ -257,6 +257,12 @@ export class UI {
         hud.flash();
         hud.toast(ev.how === 'seen' ? `${name(ev.by)} ${ev.by === st.myId ? 'were' : 'was'} spotted! The gang is coming.` : ev.how === 'whistle' ? 'The gang heard the whistle. They are coming.' : 'The watch is back, and the posse is still in the nest.', 'egg', 6000);
         break;
+      case 'fakeReport': {
+        // "Count the fakes": the crate is checked at dawn, on reaching the nest, and when a fight starts
+        const when = ev.stop === 'dawn' ? 'at dawn' : ev.stop === 'nest' ? 'on reaching the nest' : 'as the fight broke out';
+        hud.toast(ev.n ? `Crate check ${when}: ${plural(ev.n, 'fake')} inside.` : `Crate check ${when}: no fakes inside.`, ev.n ? 'warn' : 'good', 7000);
+        break;
+      }
       case 'swapped': hud.toast(`Done. ${plural(ev.fakes, 'fake')} in the crate; ${ev.left ? `${plural(ev.left, 'swap')} left today` : 'no swaps left today'}.`, 'secret', 6000); break;
       case 'feint': { const now = performance.now(); if (now - (this._feintT || 0) > 5000) { this._feintT = now; hud.toast('That one would have hurt. Flinch! (V)', 'secret', 2200); } break; }
 

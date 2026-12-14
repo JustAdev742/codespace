@@ -146,7 +146,7 @@ export function buildHud(ui) {
       if (c[1] > 0) eggsEl.append(h('span.lab', ` +${c[1]} straw`));
     }
     const s = state.g.s || {};
-    setText(noteEl, state.rules.fakeCount && s.fakes !== undefined ? `Fakes inside: ${s.fakes}` : c[1] > 0 ? `Straw padding: ${c[1]}` : '');
+    setText(noteEl, state.rules.fakeCount && s.fakes !== undefined ? `Fakes at the last check: ${s.fakes}` : c[1] > 0 ? `Straw padding: ${c[1]}` : '');
   }
   function banner() {
     const g = state.g, s = g.s || {}, nest = g.nest ? world.nests.find((n) => n.id === g.nest) : null;

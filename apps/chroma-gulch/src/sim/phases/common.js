@@ -3,6 +3,7 @@ import * as Players from '../players.js';
 import * as Vehicles from '../vehicles.js';
 import * as Eggs from '../eggs.js';
 import * as Birds from '../birds.js';
+import * as Cuckoo from '../cuckoo.js';
 import { TEAM, PHASE } from '../../shared/constants.js';
 
 /** Step movement, vehicles and loose eggs. `opts` is passed to Players.updatePlayers. */
@@ -24,6 +25,20 @@ export function tally(votes, choices, tiebreak) {
   return { winner: top.length === 1 ? top[0] : tiebreak(top), counts: Object.fromEntries(count), tied: top.length > 1 };
 }
 export const voters = (game) => game.list().filter((p) => p.team === TEAM.POSSE);
+
+/**
+ * "Count the fakes" (a poll rule): at every stop of the day the crate says how many painted
+ * stones are in it. The number is public and so is the moment, which is the point: it pins a swap
+ * to one stretch of the day, and the posse knows who was near the crate in it.
+ * `stop`: 'dawn' | 'nest' | 'fight'. (The campfire counts the crate out in full anyway.)
+ */
+export function reportFakes(game, stop) {
+  if (!game.rules.fakeCount) return;
+  const n = Cuckoo.fakesInCrate(game);
+  game.state.fakes = n;
+  game.emit('fakeReport', { n, stop });
+  game.note(`Crate check (${stop}): ${n} fake${n === 1 ? '' : 's'} inside`, 'egg');
+}
 
 /** Debug-only shortcuts used by tests and tooling; off unless the Game was created with debug:true. */
 export function debugAction(game, p, m) {

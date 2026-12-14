@@ -441,8 +441,11 @@ function buildCampGeo() {
     pb.add(new THREE.TorusGeometry(0.08, 0.015, 3, 6, Math.PI), 0x3e5a72, [1.33, 0.3, 0.55, 0, 0, Math.PI / 2]);
     for (const [x, z] of [[1.75, 0.95], [1.2, 1.05]]) pb.add(new THREE.CylinderGeometry(0.05, 0.045, 0.1, 6), C.tin, [x, 0.05, z]);
     // bedrolls behind the seats, blanket stripes
-    const roll = (a, r, ry) => pb.addFaces(logX(0.2, 0.95, 8), (x, y, z, nx) => (Math.abs(nx) > 0.7 ? 0x8a3a2a : Math.abs(x) < 0.12 ? 0xe2d3aa : Math.abs(x) < 0.3 ? 0xb5412f : 0x2f4a6a), [Math.sin(a) * r, 0.2, Math.cos(a) * r, 0, ry, 0]);
+    // (seven bands along the roll: faces are coloured by their centre, so one long face per side would be one colour)
+    const rollGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.95, 8, 7).rotateZ(Math.PI / 2);
+    const roll = (a, r, ry) => pb.addFaces(rollGeo, (x, y, z, nx) => (Math.abs(nx) > 0.7 ? 0x8a3a2a : Math.abs(x) < 0.12 ? 0xe2d3aa : Math.abs(x) < 0.3 ? 0xb5412f : 0x2f4a6a), [Math.sin(a) * r, 0.2, Math.cos(a) * r, 0, ry, 0]);
     roll(0.4, 4.9, 0.4); roll(2.75, 4.9, 2.75); roll(4.3, 4.85, 4.3);
+    rollGeo.dispose();
     // a guitar propped on a log
     {
       const a = 5 * (Math.PI / 4) + 0.12, r = 3.74;

@@ -428,7 +428,7 @@ function bossExtras() {
 // ------------------------------------------------------------------------------------
 // one-shots: procedural, additive, cross-faded
 // ------------------------------------------------------------------------------------
-const SHOT_DUR = { attack: 0.55, spit: 0.6, squawk: 1.1, hurt: 0.45, down: 0.6, getup: 0.7, emote: 1.2,
+const SHOT_DUR = { attack: 0.55, spit: 0.6, squawk: 1.1, hurt: 0.45, down: 0.6, getup: 0.7, emote: 1.2, pickup: 0.6,
   charge: 1.1, crow: 2.0, storm: 2.6, glare: 7.7, slam: 1.9, stagger: 4.2, roar: 1.8 };
 
 /** Pose offsets a bird is driven by (all additive). */
@@ -459,6 +459,12 @@ function addShot(P, name, t, w, ranged) {
     case 'down': { // the fall onto the back (the DOWN pose itself is a state)
       const e = bump(t, 0, 0.6);
       P.open += w * 0.8 * e; P.flap += w * Math.sin(t * 20) * 0.4 * e; P.beak += w * 0.6 * e; P.by += w * 0.15 * bump(t, 0, 0.3);
+      break;
+    }
+    case 'pickup': { // snatch something off the ground: dip, beak snap, back up with it
+      const dip = bump(t, 0.03, 0.52);
+      P.crouch += w * 0.1 * dip; P.pitch += w * 0.5 * dip; P.neck += w * 0.8 * dip; P.head += w * 0.45 * dip;
+      P.beak += w * 0.6 * bump(t, 0.16, 0.34); P.tail += w * 0.4 * dip; P.open += w * 0.2 * dip;
       break;
     }
     case 'getup': {
@@ -606,7 +612,8 @@ export function createBird(kind, gang) {
       if (name === 'down') forceDown = 1.4;
       if (name === 'getup') forceDown = 0;
       if (name === 'flinch') name = 'hurt';
-      if (!SHOT_DUR[name]) { if (kind === 'turncoat') name = name === 'toss' || name === 'pickup' || name === 'deposit' ? 'attack' : 'emote'; else return; }
+      if (name === 'grab' || name === 'deposit') name = 'pickup';
+      if (!SHOT_DUR[name]) { if (kind === 'turncoat') name = name === 'toss' ? 'attack' : 'emote'; else return; }
       if (!boss && ['charge', 'crow', 'storm', 'glare', 'slam', 'stagger', 'roar'].includes(name)) name = 'squawk';
       start(name);
     },

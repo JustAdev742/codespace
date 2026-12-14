@@ -191,7 +191,7 @@ function planeGeo() {
   {
     const RING = [[0.55, 0], [0.61, 0.04], [0.64, 0.13], [0.62, 0.22], [0.57, 0.27], [0.53, 0.22], [0.52, 0.06], [0.55, 0]];
     const P = RING.length - 1;
-    B.addFaces(lathe(RING, 14), (cx, cy, cz, nx, ny, nz, f) => {
+    B.addFaces(lathe(RING, 12), (cx, cy, cz, nx, ny, nz, f) => {
       const e = Math.floor((f % (2 * P)) / 2);
       return e <= 2 ? RED : e <= 4 ? CREAM : DARK;
     }, M(0, EY, 1.93, Math.PI / 2, 0, 0));
@@ -273,9 +273,9 @@ function planeGeo() {
 
   // --- cockpits: padded leather rims round dark openings; windscreens --------------------------
   for (const { z, r } of COCKPITS) {
-    B.add(new THREE.CircleGeometry(r - 0.02, 12), DARK, M(0, DECK_RIM - 0.02, z, -Math.PI / 2, 0, 0));
-    B.add(cyl(r, r, 0.15, 12, true), LEATHER_D, [0, DECK_RIM - 0.08, z]);
-    B.add(torus(r, 0.04, 3, 12), LEATHER, M(0, DECK_RIM, z, Math.PI / 2, 0, 0));
+    B.add(new THREE.CircleGeometry(r - 0.02, 10), DARK, M(0, DECK_RIM - 0.02, z, -Math.PI / 2, 0, 0));
+    B.add(cyl(r, r, 0.15, 10, true), LEATHER_D, [0, DECK_RIM - 0.08, z]);
+    B.add(torus(r, 0.04, 3, 10), LEATHER, M(0, DECK_RIM, z, Math.PI / 2, 0, 0));
   }
   const screens = [];
   for (const [z, w, h] of [[COCKPITS[0].z + COCKPITS[0].r + 0.02, 0.46, 0.22], [COCKPITS[1].z + COCKPITS[1].r + 0.02, 0.38, 0.17]]) {
@@ -291,7 +291,7 @@ function planeGeo() {
     // the straw bed sits just above the deck skin (0.874 here) so it shows inside the rim
     const BASK = [[0.29, 0.8], [0.335, 0.88], [0.35, 0.965], [0.32, 0.975], [0.3, 0.935], [0.28, 0.9], [0.001, 0.9]];
     const P = BASK.length - 1;
-    B.addFaces(lathe(BASK, 12), (cx, cy, cz, nx, ny, nz, f) => {
+    B.addFaces(lathe(BASK, 10), (cx, cy, cz, nx, ny, nz, f) => {
       const i = Math.floor(f / (2 * P)), e = Math.floor((f % (2 * P)) / 2);
       if (e === P - 1) return STRAW;
       if (e === 2) return 0xcfa268;
@@ -301,12 +301,12 @@ function planeGeo() {
       const a = (i / 12) * TAU + 0.3 + rnd(i + 3) * 0.3, lean = 0.6 + rnd(i) * 0.35;
       B.add(cone(0.04, 0.17 + rnd(i) * 0.07, 3), [STRAW, 0xd8b45a, 0xf2dc8c][i % 3], M(Math.sin(a) * 0.25, 0.89, BASKET_Z + Math.cos(a) * 0.25, Math.cos(a) * lean, 0, -Math.sin(a) * lean));
     }
-    B.add(torus(0.37, 0.03, 3, 12), LEATHER_D, M(0, 0.9, BASKET_Z, Math.PI / 2, 0, 0));
+    B.add(torus(0.37, 0.03, 3, 10), LEATHER_D, M(0, 0.9, BASKET_Z, Math.PI / 2, 0, 0));
   }
   B.addFaces(cyl(0.1, 0.1, 0.62, 8), (cx, cy) => (Math.floor((cy + 0.31) / 0.124) % 2 ? RED : CREAM), M(0, 0.9, -2.8, 0, 0, Math.PI / 2));
   for (const s of [1, -1]) B.add(plank(0.035, 0.215, 0.215), LEATHER, [s * 0.19, 0.9, -2.8]);
-  B.add(torus(0.15, 0.022, 3, 12), ROPE, M(0.545, 0.5, 0.02, 0, Math.PI / 2, 0));
-  B.add(torus(0.12, 0.02, 3, 12), ROPE, M(0.55, 0.47, 0.0, 0, Math.PI / 2, 0));
+  B.add(torus(0.15, 0.022, 3, 8), ROPE, M(0.545, 0.5, 0.02, 0, Math.PI / 2, 0));
+  B.add(torus(0.12, 0.02, 3, 8), ROPE, M(0.55, 0.47, 0.0, 0, Math.PI / 2, 0));
 
   // --- gear legs (move with the gear stroke; their tops slide into the fuselage) ---------------
   const Gr = new PropBuilder();
@@ -321,7 +321,7 @@ function planeGeo() {
   // --- main wheels (one mesh spinning about the axle line) -----------------------------------
   const Wh = new PropBuilder();
   for (const s of [1, -1]) {
-    Wh.add(torus(WHEEL_R - 0.105, 0.105, 5, 12), TIRE, M(s * WHEEL_X, 0, 0, 0, Math.PI / 2, 0));
+    Wh.add(torus(WHEEL_R - 0.105, 0.105, 5, 10), TIRE, M(s * WHEEL_X, 0, 0, 0, Math.PI / 2, 0));
     Wh.addFaces(cyl(0.26, 0.26, 0.15, 8), (cx, cy, cz) => (Math.floor((Math.atan2(cx, cz) + Math.PI) / (Math.PI / 4) + 0.5) % 2 ? RED : CREAM), M(s * WHEEL_X, 0, 0, 0, 0, Math.PI / 2));
     Wh.add(cone(0.075, 0.1, 6), BRASS, M(s * (WHEEL_X + 0.11), 0, 0, 0, 0, -s * Math.PI / 2));
   }
@@ -333,7 +333,7 @@ function planeGeo() {
   Pr.add(cyl(0.1, 0.1, 0.16, 8), STEEL, M(0, 0, -0.02, Math.PI / 2, 0, 0));
   {
     const SP = [[0.15, 0], [0.145, 0.08], [0.1, 0.17], [0.045, 0.22], [0.001, 0.235]];
-    Pr.addFaces(lathe(SP, 10), (cx, cy, cz, nx, ny, nz, f) => (Math.floor((f % 8) / 2) >= 3 ? CREAM : RED), M(0, 0, 0.03, Math.PI / 2, 0, 0));
+    Pr.addFaces(lathe(SP, 8), (cx, cy, cz, nx, ny, nz, f) => (Math.floor((f % 8) / 2) >= 3 ? CREAM : RED), M(0, 0, 0.03, Math.PI / 2, 0, 0));
   }
 
   // --- moving surfaces, each built round its hinge -------------------------------------------
@@ -359,7 +359,7 @@ function planeGeo() {
       const ph = -1.72 + (3.44 * i) / 8, h = Math.sin(ph) * 0.29, v = Math.cos(ph) * 0.39;
       pts.push(ax ? [h, EGG_Y + v, BASKET_Z] : [0, EGG_Y + v, BASKET_Z + h]);
     }
-    St.add(tube(pts, 0.016, { nu: 4, sx: 2.6, capStart: 0, capEnd: 0 }), LEATHER);
+    St.add(tube(pts, 0.016, { nu: 3, sx: 2.6, capStart: 0, capEnd: 0 }), LEATHER);
   }
   St.add(plank(0.1, 0.03, 0.1), BRASS, [0, EGG_Y + 0.4, BASKET_Z]);
 
@@ -480,7 +480,7 @@ export function createPlane() {
 
   // exhaust puffs (and smoke from a wreck): a small pool of instances, no allocation
   if (!_puffGeo) {
-    _puffGeo = ico(0.16, 1);
+    _puffGeo = ico(0.16, 0); // 20 faceted tris: up to 12 alive
     _puffMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2a2622, transparent: true, opacity: 0.7, depthWrite: false, flatShading: true });
   }
   const NP = 12;

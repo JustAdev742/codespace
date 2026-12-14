@@ -36,7 +36,8 @@ export const BUGGY = {
   ROLL_RES: 30,
   SUBSTEPS: 4,
   CRATE: [0, 0.3, -0.95], // where the egg crate is bolted
-  SEATS: [[0.45, 0.3, 0.25], [-0.45, 0.3, 0.25], [0.5, 0.45, -1.2], [-0.5, 0.45, -1.2]],
+  // driver, shotgun, then the two jump seats out on the rear fenders either side of the crate
+  SEATS: [[0.45, 0.3, 0.25], [-0.45, 0.3, 0.25], [0.9, 0.45, -1.22], [-0.9, 0.45, -1.22]],
   BODY_CIRCLES: [1.05, 0, -1.05], // z offsets of the collision circles
   BODY_R: 0.98,
   G_TAU: 0.045, // low-pass time constant of the crate accelerometer

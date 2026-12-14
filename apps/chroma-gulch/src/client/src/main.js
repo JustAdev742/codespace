@@ -14,6 +14,7 @@ import { Terrain } from './render/terrain.js';
 import { Water } from './render/water.js';
 import { Scenery } from './render/scenery.js';
 import { Entities } from './render/entities.js';
+import { prewarmModels } from './render/models/index.js';
 import { CameraRig } from './render/camera.js';
 import { Effects } from './render/fx.js';
 import { Telegraphs } from './render/telegraphs.js';
@@ -53,6 +54,13 @@ async function boot() {
   ui.setBoot('Planting cactus…');
   const water = new Water(world, engine, sky);
   const scenery = new Scenery(world, engine);
+  await nextFrame();
+  // Build every character's and vehicle's shared geometry now, behind the boot card, so nobody's
+  // first step into a nest costs a dropped frame. One gang per frame keeps the card painting.
+  ui.setBoot('Saddling up…');
+  await nextFrame();
+  prewarmModels({ birds: false });
+  for (const gang of ['magpie', 'vulture', 'heron', 'rooster']) { await nextFrame(); prewarmModels({ gangs: [gang], vehicles: false }); }
   await nextFrame();
   const state = new ClientState(world);
   const entities = new Entities(engine, world, state);

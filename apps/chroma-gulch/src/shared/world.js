@@ -785,6 +785,8 @@ export class World {
     c('hollow', 0, 0, 3, 16);
     c('lookout', 0, 0, 2.4, 12);
     c('mine', 0, -4, 5, 6);
+    // the Sunken Belle lies bow-up on a slant: hull, deckhouse, stern, and the paddle box
+    c('steamboat', -1.5, -5.8, 3, 6); c('steamboat', 0, 0, 3, 6); c('steamboat', 1.4, 5.3, 2.6, 6); c('steamboat', -2.3, -9.1, 2.4, 4);
   }
 
   /** Trees, rocks, cacti and scrub: deterministic scatter by biome, kept off roads and sites. */

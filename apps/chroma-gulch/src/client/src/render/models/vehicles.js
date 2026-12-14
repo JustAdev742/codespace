@@ -1,7 +1,7 @@
-// Vehicles: the buggy (horse and plane follow). Built in the physics body's frame (origin at the
-// body centre, +z forward, +x LEFT, as in src/shared/physics/buggy.js), flat-shaded vertex
-// colours on the shared prop material. Geometry is cached at module level; an instance only
-// creates its meshes, pivots and a little animation state.
+// The buggy (the horse and the plane live in horse.js and plane.js). Built in the physics body's
+// frame (origin at the body centre, +z forward, +x LEFT, as in src/shared/physics/buggy.js),
+// flat-shaded vertex colours on the shared prop material. Geometry is cached at module level; an
+// instance only creates its meshes, pivots and a little animation state.
 import * as THREE from 'three';
 import { propMaterial } from '../materials.js';
 import { BUGGY } from '../../../../shared/physics/buggy.js';
@@ -216,7 +216,7 @@ export function createBuggy() {
     return a;
   });
   // exhaust puffs: a small pool of instances that grow, drift back and vanish (no allocation)
-  if (!_puffGeo) { _puffGeo = ico(0.17, 1); _puffMat = new THREE.MeshLambertMaterial({ color: 0xf4efe6, emissive: 0x3a3630, transparent: true, opacity: 0.72, depthWrite: false, flatShading: true }); }
+  if (!_puffGeo) { _puffGeo = ico(0.17, 0); _puffMat = new THREE.MeshLambertMaterial({ color: 0xf4efe6, emissive: 0x3a3630, transparent: true, opacity: 0.72, depthWrite: false, flatShading: true }); }
   const NP = 8;
   const puffs = new THREE.InstancedMesh(_puffGeo, _puffMat, NP);
   puffs.frustumCulled = false; puffs.castShadow = false;

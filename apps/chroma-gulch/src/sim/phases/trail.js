@@ -1,12 +1,13 @@
 // THE TRAIL: pick a nest, then get the crate there in one piece. No enemies, no clock to
 // race - the only pressure is the eggs rattling in the back.
 import { PHASE, TEAM, DAYS } from '../../shared/constants.js';
-import { runWorld, FREE, tally, voters, debugAction } from './common.js';
+import { runWorld, FREE, tally, voters, debugAction, reportFakes } from './common.js';
 import * as Players from '../players.js';
 import * as Vehicles from '../vehicles.js';
 import { quatYaw, angleDiff } from '../../shared/math.js';
 import * as Cuckoo from '../cuckoo.js';
 import * as Combat from '../combat.js';
+import { SEAT_R } from './campfire.js';
 
 const ARRIVE_R = 11;
 const MAX_STRAW = 4;
@@ -43,7 +44,13 @@ export default {
     game.buggyLocked = false;
     Cuckoo.newDay(game);
     game.priv.trailForced = false;
-    for (const p of game.list()) { p.seated = false; p.destVote = null; }
+    // everybody gets up from their log and stands just behind it (nobody starts the day inside a seat)
+    const fire = (game.priv.camp && game.priv.camp.camp) || game.world.townCamp;
+    for (const p of game.list()) {
+      p.seated = false; p.destVote = null;
+      const dx = p.body.x - fire.x, dz = p.body.z - fire.z, d = Math.hypot(dx, dz);
+      if (!p.mount && Math.abs(d - SEAT_R) < 0.5) Players.placeAt(game, p, fire.x + (dx / d) * (SEAT_R + 0.85), fire.z + (dz / d) * (SEAT_R + 0.85), p.body.yaw);
+    }
     if (game.day > 1) {
       // the string of horses and the plane are brought up to camp each morning
       const b = game.buggy.s.p, camp = game.priv.camp ? game.priv.camp.camp : game.world.townCamp;
@@ -58,7 +65,7 @@ export default {
       game.state = { options: options(game), votes: {}, dest: null };
       game.sub = 'plan';
     }
-    if (game.rules.fakeCount) game.state.fakes = require_fakes(game);
+    reportFakes(game, 'dawn');
     game.debugSkip = () => {
       if (!game.nest) chooseDestination(game, game.state.options[0]);
       const st = game.nest.staging;
@@ -137,9 +144,4 @@ export default {
   },
 };
 
-function require_fakes(game) {
-  let n = 0;
-  for (const id of game.crate.slots) { const e = id && game.eggs.get(id); if (e && e.fake) n++; }
-  return n;
-}
 export { quatYaw };

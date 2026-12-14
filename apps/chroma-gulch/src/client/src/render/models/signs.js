@@ -135,9 +135,10 @@ export function clockFace(ctx, x, y, w, h, bg) {
 }
 export function horseshoe(ctx, x, y, w, h, bg, fg, text) {
   ctx.fillStyle = bg; ctx.fillRect(x, y, w, h);
-  const cx = x + w * 0.27, cy = y + h * 0.5, r = h * 0.3;
-  ctx.strokeStyle = fg; ctx.lineWidth = h * 0.12; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 0.8, Math.PI * 2.2); ctx.stroke();
+  // a lucky horseshoe (open end up) at the left, the word clear of it on the right
+  const cx = x + w * 0.18, cy = y + h * 0.47, r = h * 0.26;
+  ctx.strokeStyle = fg; ctx.lineWidth = h * 0.1; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 1.8, Math.PI * 1.2); ctx.stroke();
   ctx.fillStyle = fg; ctx.font = RYE(Math.round(h * 0.34)); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + w * 0.66, y + h * 0.54, w * 0.6);
+  ctx.fillText(text, x + w * 0.64, y + h * 0.54, w * 0.56);
 }

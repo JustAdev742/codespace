@@ -74,6 +74,11 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// A fight is watched from straight above, where a low sun means shadows four times as long as
+// whoever casts them and a floor too dim to read. So for as long as the camera hangs overhead the
+// key light is lifted to at least this elevation and the sky fill opened up. (The sim's notion of
+// light, which camouflage is judged by, never changes: this is only how the fight is lit.)
+const FIGHT_EL = (31 * Math.PI) / 180, FIGHT_FILL = 1.35;
 const KEYS = ['sunC', 'skyC', 'gndC', 'zenith', 'horizon', 'fog', 'cloudC'];
 const NUMS = ['sunI', 'hemiI', 'fogD', 'stars', 'cloud'];
 
@@ -112,6 +117,8 @@ export class Sky {
     scene.add(this.sun, this.sun.target, this.hemi);
     scene.fog = new THREE.FogExp2(0xffffff, 0.0008);
     this.focus = new THREE.Vector3();
+    this.fight = false;
+    this.lightDir = new THREE.Vector3(0, 1, 0); // where the key light actually comes from
     this._apply();
   }
   _clone(p) {
@@ -132,6 +139,13 @@ export class Sky {
     this.dur = Math.max(0.001, seconds);
     if (seconds <= 0) this._mix(1);
   }
+  /** Light the scene for a fight seen from above (see FIGHT_EL). Call it on the cut, not mid-shot. */
+  setFight(on) {
+    on = !!on;
+    if (on === this.fight) return;
+    this.fight = on;
+    this._apply();
+  }
   _mix(u) {
     const a = this.from, b = this.to, c = this.cur;
     const e = u * u * (3 - 2 * u);
@@ -145,16 +159,25 @@ export class Sky {
     u.uZenith.value.copy(c.zenith); u.uHorizon.value.copy(c.horizon); u.uSunColor.value.copy(c.sunC); u.uCloudColor.value.copy(c.cloudC);
     u.uFog.value.copy(c.fog); u.uSunDir.value.copy(c.sun); u.uStars.value = c.stars; u.uCloud.value = c.cloud;
     u.uNight.value = c.stars > 0.6 ? 1 : 0;
+    const L = this.lightDir.copy(c.sun);
+    let hemiI = c.hemiI;
+    if (this.fight) {
+      hemiI *= FIGHT_FILL;
+      if (L.y < Math.sin(FIGHT_EL)) {
+        const flat = Math.hypot(L.x, L.z) || 1, k = Math.cos(FIGHT_EL) / flat;
+        L.set(L.x * k, Math.sin(FIGHT_EL), L.z * k);
+      }
+    }
     this.sun.color.copy(c.sunC); this.sun.intensity = c.sunI;
-    this.hemi.color.copy(c.skyC); this.hemi.groundColor.copy(c.gndC); this.hemi.intensity = c.hemiI;
+    this.hemi.color.copy(c.skyC); this.hemi.groundColor.copy(c.gndC); this.hemi.intensity = hemiI;
     const fog = this.engine.scene.fog;
     fog.color.copy(c.fog); fog.density = c.fogD;
     // light arriving on flat open ground, as the Lambert terrain shades it (three divides by pi)
-    const k = Math.max(0, c.sun.y) * c.sunI;
+    const k = Math.max(0, L.y) * c.sunI;
     groundLight.value.setRGB(
-      (c.sunC.r * k + c.skyC.r * c.hemiI) / Math.PI,
-      (c.sunC.g * k + c.skyC.g * c.hemiI) / Math.PI,
-      (c.sunC.b * k + c.skyC.b * c.hemiI) / Math.PI,
+      (c.sunC.r * k + c.skyC.r * hemiI) / Math.PI,
+      (c.sunC.g * k + c.skyC.g * hemiI) / Math.PI,
+      (c.sunC.b * k + c.skyC.b * hemiI) / Math.PI,
     );
     this.night = c.stars;
   }
@@ -165,7 +188,7 @@ export class Sky {
     this.dome.position.copy(cam.position);
     if (focus) this.focus.copy(focus);
     // keep the shadow map centred on the action, snapped to texels so it does not shimmer
-    const f = this.focus, d = this.cur.sun;
+    const f = this.focus, d = this.lightDir;
     this.sun.target.position.copy(f);
     this.sun.position.set(f.x + d.x * 160, f.y + d.y * 160, f.z + d.z * 160);
     this.sun.target.updateMatrixWorld();

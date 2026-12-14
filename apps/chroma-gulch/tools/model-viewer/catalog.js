@@ -56,7 +56,8 @@ export const CHAM_STATES = {
   ride: { mount: 2 },
   horse: { mount: 3 },
   pilot: { mount: 4, steer: -0.4 },
-  cradle: { mount: 5 },
+  cradle: { mount: 5, carry: 3 }, // rear plane seat with the Golden Egg in its arms
+  planeRear: { mount: 5 }, // rear plane seat, egg strapped in the basket: holds on
 };
 export function chamState(name) { return Object.assign(CHAM_BASE(), typeof name === 'string' ? CHAM_STATES[name] || {} : name || {}); }
 export const CHAM_PLAYS = [
@@ -84,7 +85,7 @@ export const BIRD_STATES = {
   flying: { state: BS.PATROL, flying: true, speed: 6 },
 };
 export function birdState(name) { return Object.assign(BIRD_BASE(), typeof name === 'string' ? BIRD_STATES[name] || {} : name || {}); }
-export const BIRD_PLAYS = ['attack', 'squawk', 'hurt', 'down', 'getup'];
+export const BIRD_PLAYS = ['attack', 'squawk', 'hurt', 'down', 'getup', 'pickup', 'grab', 'flinch'];
 export const BOSS_PLAYS = ['charge', 'crow', 'storm', 'glare', 'slam', 'stagger', 'roar'];
 export const BOSS_SPECIALS = ['charge', 'crow', 'storm', 'glare', 'slam', 'stagger', 'roar'];
 

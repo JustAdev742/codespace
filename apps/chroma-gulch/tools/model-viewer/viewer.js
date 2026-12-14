@@ -19,6 +19,7 @@ import { TIMES } from '../../src/client/src/render/sky.js';
 import { makeModel, chamState, birdState, BS } from './catalog.js';
 import { COVER } from '../../src/shared/nests.js';
 import { runSmoke } from './smoke.js';
+import { renderWorld } from './world.js';
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -329,6 +330,7 @@ function interactive() {
 }
 
 window.renderSheet = renderSheet;
+window.renderWorld = (sheet) => renderWorld(sheet, renderer, canvas, labels);
 window.makeModel = makeModel; // for ad-hoc probes from Playwright
 window.runSmoke = runSmoke;
 window.__viewerReady = true;

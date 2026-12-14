@@ -28,14 +28,17 @@ const url = process.env.VIEWER_URL || 'http://127.0.0.1:8097/?sheet';
     const sheet = typeof SHEETS[name] === 'function' ? SHEETS[name]() : SHEETS[name];
     if (!sheet) { console.log(`no sheet ${name}`); continue; }
     const t0 = Date.now();
-    const stats = await page.evaluate((s) => window.renderSheet(s), sheet);
-    const cols = sheet.cols || 4, cw = sheet.cw || 360, ch = sheet.ch || 360, rows = Math.ceil(sheet.cells.length / cols);
+    const world = !!sheet.views; // world integration views (world.js) instead of model cells
+    const res = await page.evaluate(([s, w]) => (w ? window.renderWorld(s) : window.renderSheet(s)), [sheet, world]);
+    const stats = world ? res.stats : res;
+    if (world) console.log(`world built in ${res.buildMs} ms with ${res.actors} live models`);
+    const cols = sheet.cols || 4, cw = sheet.cw || 360, ch = sheet.ch || 360, rows = Math.ceil((sheet.cells || sheet.views).length / cols);
     await page.setViewportSize({ width: cols * cw, height: rows * ch });
     const file = path.join(out, `${name}.png`);
     await page.screenshot({ path: file, clip: { x: 0, y: 0, width: cols * cw, height: rows * ch } });
     const errs = stats.filter((s) => s.error);
     console.log(`${file}  (${Date.now() - t0} ms)${errs.length ? `  ERRORS: ${errs.map((e) => e.error.split('\n')[0]).join(' | ')}` : ''}`);
-    if (process.env.STATS) console.log(JSON.stringify(stats.map((s) => ({ m: s.m, tris: s.tris, draws: s.draws, calls: s.calls, ms: s.ms }))));
+    if (process.env.STATS) console.log(JSON.stringify(stats.map((s) => ({ m: s.m || s.label, tris: s.tris, draws: s.draws, calls: s.calls, ms: s.ms }))));
   }
   if (smoke) {
     const rep = await page.evaluate(() => window.runSmoke());

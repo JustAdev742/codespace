@@ -4,9 +4,24 @@ A warm, funny, slightly exaggerated spaghetti-western storybook. Everything is b
 (three.js geometry, vertex colours, canvas textures) - no downloaded assets. This page is what a
 contributor needs to add a model that looks like it belongs.
 
-Code: `src/client/src/render/models/` (factories), shared look in `../materials.js`.
-Verify every change in the model viewer (`tools/model-viewer/README.md`) at game distance before
-calling it done.
+Code: `src/client/src/render/models/` (factories; the header of `index.js` is the API and file
+map), shared look in `../materials.js`. Verify every change in the model viewer at game distance
+before calling it done:
+
+```bash
+node tools/model-viewer/build.mjs          # bundles the viewer into dist/viewer (not dist/client)
+node tools/model-viewer/serve.mjs          # static server on :8097; open /?m=cham:tail&s=walk&move
+NODE_PATH=/usr/local/lib/node_modules_global PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
+  node tools/model-viewer/shoot.cjs --out DIR cham_views birds_lineup   # sheets (sheets.cjs; all)
+... shoot.cjs --out DIR --smoke            # every factory x kind x state, NaN check, tris, build ms
+... shoot.cjs --out DIR world              # the real valley (World+Terrain+Scenery) with live models
+```
+
+Sheets set the clock explicitly, so a pose is the same every run. `viewer.js` documents the URL
+parameters (`m` spec, `s` state, `cam`, `play`, `time`); `catalog.js` lists every model spec
+(`cham:<role>`, `bird:<kind>:<gang>`, `egg:<kind>:<gang>`, `prop:<type>:<variant>`,
+`struct:building:saloon`, `struct:landmark:windmill`, `struct:cover:wagon:magpie`, `struct:camp`,
+`buggy`, `horse:paint`, `plane`).
 
 ## 1. Read at game distance first
 
@@ -73,14 +88,23 @@ heron `#CFE3BF`, rooster `#F2E2B0`; speckles are the shell darkened. Golden Egg 
 
 - One `propMaterial()` for every static prop/building/vehicle body. Colour lives in vertex colours.
   A second mesh only for: canvas-textured signs, emissive (fire, lamp glass) or animated parts.
+- Canvas maps are drawn at runtime and cached, and only these exist: sign boards and lettering
+  (`signs.js`: buildings, landmarks, the plane's "DUST DEVIL"), egg speckles and the Golden Egg's
+  engraving and sparkle (`eggs.js`), the campfire glow halo, the plane's prop blur disc. Without
+  a `document` (node tests) signs, the halo and the sparkle are skipped; eggs and the prop disc
+  fall back to plain colour.
 - Characters: one skinned mesh per material. Chameleons have exactly two: **skin**
-  (`paintableMaterial`, vertex-coloured) and **gear** (toon, vertex-coloured). Birds have one.
+  (`paintableMaterial`, vertex-coloured) and **gear** (toon, vertex-coloured), plus a hand-held
+  prop on the gear material for Eyes (slingshot) and Scales (brush) and dizzy stars only while
+  dazed. Birds have one; Don Gallo adds glowing eyes and the loose feathers of his storm.
 - **Gear is never painted.** Hat, bandana, belt, eyes/pupils, goggles, bandolier, eggs stay their
   own colour when a chameleon is camouflaged. Skin, belly, limbs, tail, casque and crest are painted.
 - Scatter props (`buildProp`) used with instance tints (rock, bush, scrub) keep light, near-neutral
   vertex colours so the tint decides the hue.
 - Geometry and bind data are cached at module level per role/kind/gang; instances only create
-  bones, skeletons and (where state is per-instance) materials.
+  bones, skeletons and (where state is per-instance) materials. The first build of a type costs
+  5-45 ms (geometry), later ones well under 5 ms; `prewarmModels()` in `index.js` pays the first
+  builds up front (call it behind a loading screen).
 - Budgets (triangles): chameleon 4,000; bird 2,200; miniEmu 500; megaGull 3,000; boss 6,000;
   buggy 4,500; horse 2,500; plane 4,500; egg 300; building 1,800; landmark 2,500; cover 400;
   scatter prop 60-260.
@@ -101,6 +125,27 @@ heron `#CFE3BF`, rooster `#F2E2B0`; speckles are the shell darkened. Golden Egg 
   peashooter, vultureEye = spyglass and a big wingspan.
 - **Don Gallo**: 3.6 m, chest out, towering comb, gambler hat, sash, gold chain, gold spurs.
   Always the biggest, reddest thing on screen.
+
+**Vehicles and mounts** (all in the physics frame: +z forward, +x LEFT, origin as the physics
+module defines it; seats are anchors on the seat surface at the physics seat positions, except
+the buggy's two rear riders: `BUGGY.SEATS` puts them at x ±0.5, inside the crate, so they sit on
+fender jump seats at x ±0.9, y 0.45, z -1.22, facing backwards).
+
+- **Buggy**: buckboard-meets-dune-buggy in wood, red paint and iron; the straw-lined crate is
+  the brightest, most open shape on it so the eggs read from behind and above. Nothing taller
+  than the driver's shoulders between the driver and the crate.
+- **Horses**: stocky storybook mustangs, five coats (bay, chestnut, palomino, black, paint) with
+  socks and blazes; western saddle with a striped blanket, bedroll, saddlebags, lasso. Gait from
+  speed (four-beat walk, trot, rocking gallop to 13 m/s), hooves IK-planted; ears and tail act.
+- **Plane** ("Dust Devil"): rickety red-and-cream crop-duster biplane, ring-cowled radial,
+  yellow dust hopper, spray bar, patched wings, horseshoes nailed to the fin. Three open cockpits
+  (`PLANE.SEATS`) and a wicker egg basket behind them (`cargo`, strapped down when loaded). It is
+  built level; the sim's 0.1 rad nose-up rest pitch puts the tail wheel on the ground, and the
+  main gear telescopes so the wheels stay planted at any attitude.
+
+**Scatter props** (`scatter.js`): chunky faceted masses with two-tone painted facets, 60-260
+triangles, origin at the ground (scenery.js sinks them 0.08 m). Silhouettes must match the
+colliders in `world.js` (trunk radius, height); a tree's canopy may overhang, its trunk may not.
 
 ## 6. Animation principles
 
@@ -131,7 +176,7 @@ Do:
   collisions use those shapes.
 
 Don't:
-- Don't add textures beyond canvas-drawn signs, or any downloaded asset.
+- Don't add textures beyond the canvas maps listed in section 4, or any downloaded asset.
 - Don't paint gear, or leave skin unpainted.
 - Don't let a model pop between states, slide its feet, or freeze when idle.
 - Don't use pure black or pure white; darkest is `#15100E`, brightest `#FFF8EC`.

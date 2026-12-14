@@ -150,6 +150,7 @@ export class Director {
     camera.setMode(mode, { center });
     camera.topScale = top;
     entities.topFight = mode === 'top';
+    sky.setFight(mode === 'top');
     projectiles.scale = entities.fightK;
     // at the fire the tally sheet takes the left of the screen: slide the picture out from under it
     camera.shiftX = mode === 'camp' && ph === PHASE.CAMPFIRE && this.ctx.engine.width > 900 ? 0.17 : 0;
@@ -168,6 +169,9 @@ export class Director {
       f.speed = veh ? (veh.kind === MOUNT.PLANE ? veh.airspeed || 0 : veh.speed) : L.speed; f.vehicleYaw = veh ? veh.yaw : null;
       f.leadX = mode === 'top' ? clamp((this.aim.x - L.x) * 0.16, -4, 4) : 0; f.leadZ = mode === 'top' ? clamp((this.aim.z - L.z) * 0.16, -4, 4) : 0;
     } else { f.x = center.x; f.z = center.z; f.y = world.heightAt(center.x, center.z); f.speed = 0; f.vehicleYaw = null; f.kind = 'foot'; f.leadX = f.leadZ = 0; }
+    // a horse, the buggy or the plane parked behind whoever is on foot must not fill the lens
+    const bl = camera.blockers; bl.length = 0;
+    if (mode === 'orbit') for (const v of entities.vehicles.values()) bl.push(v.pos.x, v.pos.y + (v.kind === MOUNT.PLANE ? 1.4 : 1), v.pos.z, v.kind === MOUNT.PLANE ? 3.2 : v.kind === MOUNT.BUGGY ? 1.9 : 1.25);
     camera.update(dt, f, look);
     if (this.debugCam) { const c = this.debugCam; camera.cam.position.set(c.x, c.y, c.z); camera.cam.lookAt(c.tx, c.ty, c.tz); camera.target.set(c.tx, c.ty, c.tz); if (c.fov) this.ctx.engine.setFov(c.fov); } // tooling: free camera
     if (mode === 'top') camera.groundPoint(input.mouse.x, input.mouse.y, L.y, this.aim);

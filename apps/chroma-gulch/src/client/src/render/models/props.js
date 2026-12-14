@@ -1,6 +1,7 @@
-// Scenery pieces. Two families:
-//   buildProp(type, variant)  -> { geo, sway } merged vertex-coloured geometry for instanced scatter
-//   buildStructure(p, world)  -> { object, update?(dt, t) } one-off pieces (buildings, landmarks, nest kit)
+// The first-pass placeholder scenery, kept only as a safety net: structures.js falls back to this
+// buildStructure for a structure type or landmark variant the real builders (nestkit.js, town.js,
+// landmarks.js) do not know, so a new world entry still shows something instead of throwing.
+// Its buildProp is superseded by scatter.js and is not exported from index.js.
 // Origin is ground level; +z is the piece's front.
 import * as THREE from 'three';
 import { part, merge, propMaterial, toonMaterial } from '../materials.js';

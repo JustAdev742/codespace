@@ -58,6 +58,8 @@ export const GANGS = {
 };
 
 /** Collision footprint of each cover piece. `ghost` cover hides you but can be walked through. */
+/** How far behind the Golden Egg's pedestal Don Gallo beds down (the dais is 2.3 m across, he is 1.6). */
+export const BOSS_DEN = 4.2;
 export const COVER = {
   scrap: { k: 0, r: 1.9, h: 2.4, sight: true },
   wagon: { k: 1, hx: 2.3, hz: 1.2, h: 2.3, sight: true },
@@ -69,9 +71,9 @@ export const COVER = {
   tent: { k: 1, hx: 2.0, hz: 1.6, h: 2.6, sight: true },
   cart: { k: 1, hx: 2.0, hz: 1.1, h: 1.9, sight: true },
   reedbed: { k: 0, r: 2.6, h: 2.4, sight: true, ghost: true },
-  boat: { k: 1, hx: 2.4, hz: 0.9, h: 1.5, sight: true },
-  logs: { k: 1, hx: 2.2, hz: 1.0, h: 1.5, sight: true },
-  hut: { k: 1, hx: 2.2, hz: 2.0, h: 3.2, sight: true },
+  boat: { k: 1, hx: 2.4, hz: 0.9, h: 1.9, sight: true },
+  logs: { k: 1, hx: 2.2, hz: 1.0, h: 2.0, sight: true },
+  hut: { k: 1, hx: 2.2, hz: 2.0, h: 3.8, sight: true },
   pillar: { k: 0, r: 1.5, h: 6, sight: true },
 };
 
@@ -216,7 +218,10 @@ function buildNest(world, site, rng) {
 
   // --- bird posts and patrols ---
   if (nest.final) {
-    nest.posts.push({ kind: 'boss', x: hoard.x, z: hoard.z, yaw: entry, arc: 0 });
+    // Don Gallo sleeps behind the Golden Egg's dais, facing the way in over it: the prize in
+    // plain view, the dragon right behind it
+    const den = at(entry + Math.PI, 5 + BOSS_DEN);
+    nest.posts.push({ kind: 'boss', x: den.x, z: den.z, yaw: entry, arc: 0 });
     for (let i = 0; i < 6; i++) {
       const a = entry + (i + 0.5) * (TAU / 6);
       const p = at(a, 27);
@@ -232,7 +237,8 @@ function buildNest(world, site, rng) {
       let p = at(a + rng.range(-0.12, 0.12), rng.range(14, 19));
       for (let t = 0; t < 8 && tooClose(p, 3.5); t++) p = at(a + rng.range(-0.3, 0.3), rng.range(13, 20));
       nest.posts.push({ kind: 'sentry', x: p.x, z: p.z, yaw: a, arc: 0.95 });
-      world.addCollider({ k: 0, x: p.x, z: p.z, r: 0.35, h: 2.2, sight: false });
+      // the signal post (bell, lantern, pennant) stands just behind the sentry's back
+      world.addCollider({ k: 0, x: p.x - Math.sin(a) * 0.6, z: p.z - Math.cos(a) * 0.6, r: 0.15, h: 2.7, sight: false });
       world.props.push({ t: 'perch', gang: site.gang, x: p.x, y, z: p.z, r: a, s: 1 });
     }
     // outer ring patrol, and a figure through the middle linking the far clutches
@@ -251,7 +257,8 @@ function buildNest(world, site, rng) {
 
   // decorative anchors the renderer builds from
   world.props.push({ t: 'hoard', gang: site.gang, x: hoard.x, y, z: hoard.z, r: entry, s: 1, final: nest.final });
-  if (!nest.final) world.addCollider({ k: 0, x: hoard.x, z: hoard.z, r: 0.7, h: 0.5, sight: false });
+  // the twig hoard is a low mound; the Golden Egg's pedestal is a column
+  world.addCollider(nest.final ? { k: 0, x: hoard.x, z: hoard.z, r: 0.55, h: 1.3, sight: false } : { k: 0, x: hoard.x, z: hoard.z, r: 0.7, h: 0.5, sight: false });
   for (const c of nest.clutches) if (!c.central) world.props.push({ t: 'clutch', gang: site.gang, x: c.x, y, z: c.z, r: rng.range(0, TAU), s: 1 });
   world.props.push({ t: 'hitch', x: nest.staging.x, y: nest.staging.y, z: nest.staging.z, r: nest.staging.yaw, s: 1 });
   if (nest.camp) world.props.push({ t: 'camp', x: nest.camp.x, y: nest.camp.y, z: nest.camp.z, r: 0, s: 1 });

@@ -22,6 +22,7 @@ export class CameraRig {
     this.orbitT = 0;
     this.snap = true;
     this.center = null; // cinematic focus
+    this.blockers = []; // x, y, z, radius of each big moving thing the boom must not pass through (set per frame)
     this.fovMul = 1; // photo mode zooms in
     this.topScale = 1; // the boss fight is fought from higher up
     this.topK = 1;
@@ -92,6 +93,20 @@ export class CameraRig {
         let lo = 0.12, hi = k;
         for (let i = 0; i < 5; i++) { const mid = (lo + hi) / 2; if (world.sightBlocked(this.target.x, this.target.z, this.target.x - fx * cp * dist * mid, this.target.z - fz * cp * dist * mid)) hi = mid; else lo = mid; }
         k = lo;
+      }
+      // a horse, the buggy or the plane standing on the boom: stop the camera this side of it
+      if (this.mode === 'orbit') {
+        const B = this.blockers, dx = -fx * cp, dy = sp, dz = -fz * cp; // unit vector, target to camera
+        for (let i = 0; i < B.length; i += 4) {
+          const ox = B[i] - this.target.x, oy = B[i + 1] - this.target.y, oz = B[i + 2] - this.target.z, r = B[i + 3];
+          const along = ox * dx + oy * dy + oz * dz;
+          if (along <= 0 || along - r >= dist * k) continue;
+          const off2 = ox * ox + oy * oy + oz * oz - along * along;
+          if (off2 >= r * r) continue;
+          const enter = along - Math.sqrt(r * r - off2);
+          if (enter < 1.4) continue; // it is right beside the player: no shorter boom fixes that
+          k = Math.min(k, (enter - 0.3) / dist);
+        }
       }
       this.dist = this.snap ? dist * k : lerp(this.dist, dist * k, damp(dist * k < this.dist ? 30 : 5, dt));
       const d = this.dist;

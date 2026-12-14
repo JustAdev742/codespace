@@ -5,7 +5,7 @@
 // egg in their arms, and a dropped egg is a cracked egg.
 import { PHASE, TEAM, EGG, CAUSE } from '../../shared/constants.js';
 import { BS } from '../../shared/birds.js';
-import { runWorld, FIGHT, debugAction, finishNest, addInteractor, removeInteractor } from './common.js';
+import { runWorld, FIGHT, debugAction, finishNest, addInteractor, removeInteractor, reportFakes } from './common.js';
 import * as Eggs from '../eggs.js';
 import * as Birds from '../birds.js';
 import * as Combat from '../combat.js';
@@ -98,6 +98,7 @@ export default {
       total: c.total, target, p: c.crate, b: c.bird, f: c.field + c.loose, hp: 0, hb: 0, limit: rules.showdownTime, hold: rules.holdTime, grace: GRACE, muster: MUSTER,
       how: alarm.how, by: alarm.by, arena: [a.x, a.z, a.r],
     };
+    reportFakes(game, 'fight');
     game.sub = 'fight';
     addInteractor(game, hoardInteractor);
     game.debugSkip = () => conclude(game, 'posse', 'debug');
