@@ -1,8 +1,10 @@
 // Chroma Gulch server: serves the built client and hosts game rooms over WebSocket.
 //   PORT (default 8080)   HOST (default 0.0.0.0)   CG_DEBUG=1 enables debug actions
+//   CG_MAX_ROOMS (40)   CG_MAX_PER_ADDRESS (24)   CG_TRUST_PROXY=1 behind a proxy that sets x-forwarded-for
+//   CG_WS_DEFLATE=0 turns WebSocket compression off (less processor, six times the traffic)
 import http from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { gzipSync, brotliCompress, constants as zlib } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -21,8 +23,37 @@ const TRUST_PROXY = process.env.CG_TRUST_PROXY === '1'; // behind a proxy that s
 const BAD_HELLOS = 6; // wrong codes one socket may try before it is hung up on
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.map': 'application/json' };
 
+// esbuild names the script, the stylesheet and the fonts after their contents, so a name that
+// has such a hash can be kept by the browser for good: a changed file is a new name
+const HASHED = /-[0-9A-Z]{8}\.(?:js|css|woff2?)$/;
+// the page runs its own script, styles and fonts and talks to its own server; nothing typed into a
+// name or the chat can be made to run as script
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; form-action 'none'";
+
 const rooms = new Map();
 const cache = new Map();
+
+/** A file of the built client, read once and kept with its compressed forms until it changes on disk. */
+async function load(file) {
+  const mtime = (await stat(file)).mtimeMs;
+  let entry = cache.get(file);
+  if (entry && entry.mtime === mtime) return entry;
+  const raw = await readFile(file);
+  const ext = path.extname(file);
+  const text = ['.html', '.js', '.css', '.json', '.svg'].includes(ext);
+  entry = { raw, zip: text ? gzipSync(raw) : null, br: null, mtime, type: MIME[ext] || 'application/octet-stream' };
+  cache.set(file, entry);
+  // brotli at its best setting takes a second or two for the script, so it is done off to the side: gzip serves until it is ready
+  if (text) brotliCompress(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (err, br) => { if (!err && cache.get(file) === entry) entry.br = br; });
+  return entry;
+}
+/** Read and compress the whole client before the first visitor asks for it. */
+async function warm(dir = ROOT) {
+  for (const d of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const file = path.join(dir, d.name);
+    if (d.isDirectory()) await warm(file); else await load(file).catch(() => {});
+  }
+}
 
 async function serveStatic(req, res) {
   let url;
@@ -31,7 +62,8 @@ async function serveStatic(req, res) {
   if (url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
   if (url === '/stats') {
     const out = [...rooms.values()].map((r) => ({ room: r.code, phase: r.game.phase, day: r.game.day, players: r.game.players.size, humans: r.humans.length, avgStepMs: r.stats.ticks ? +(r.stats.stepMs / r.stats.ticks).toFixed(4) : 0, maxStepMs: +r.stats.maxStepMs.toFixed(3), avgSnapBytes: r.stats.msgs ? Math.round(r.stats.bytes / r.stats.msgs) : 0, faults: r.stats.faults }));
-    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ rooms: out, sockets: wss.clients.size, faults, mem: process.memoryUsage().rss }));
+    const cpu = process.cpuUsage();
+    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ rooms: out, sockets: wss.clients.size, faults, mem: process.memoryUsage().rss, cpuMs: Math.round((cpu.user + cpu.system) / 1000), upS: Math.round(process.uptime()) }));
     return;
   }
   if (url.endsWith('/')) url += 'index.html';
@@ -39,27 +71,43 @@ async function serveStatic(req, res) {
   if (url.includes('\0') || !file.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end(); return; }
   try {
     const st = await stat(file).catch(() => null);
-    if (!st || !st.isFile()) file = path.join(ROOT, 'index.html'); // room links like /ABCD load the app
-    const key = file;
-    let entry = cache.get(key);
-    const mtime = (await stat(file)).mtimeMs;
-    if (!entry || entry.mtime !== mtime) {
-      const raw = await readFile(file);
-      const ext = path.extname(file);
-      const zip = ['.html', '.js', '.css', '.json', '.svg'].includes(ext) ? gzipSync(raw) : null;
-      entry = { raw, zip, mtime, type: MIME[ext] || 'application/octet-stream' };
-      cache.set(key, entry);
+    if (!st || !st.isFile()) {
+      // a room link like /ABCD loads the app; a file that is not there (last week's script, say) is simply not there
+      if (path.extname(url)) { res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); res.end('Not found'); return; }
+      file = path.join(ROOT, 'index.html');
     }
-    const gz = entry.zip && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-    res.writeHead(200, { 'content-type': entry.type, 'x-content-type-options': 'nosniff', 'cache-control': file.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600', ...(gz ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}) });
-    res.end(req.method === 'HEAD' ? undefined : gz ? entry.zip : entry.raw);
+    const entry = await load(file);
+    const page = file.endsWith('index.html'), accepts = req.headers['accept-encoding'] || '';
+    const enc = entry.br && /\bbr\b/.test(accepts) ? 'br' : entry.zip && /\bgzip\b/.test(accepts) ? 'gzip' : '';
+    const body = enc === 'br' ? entry.br : enc === 'gzip' ? entry.zip : entry.raw;
+    res.writeHead(200, {
+      'content-type': entry.type, 'content-length': body.length, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+      'cache-control': page ? 'no-cache' : HASHED.test(file) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+      ...(page ? { 'content-security-policy': CSP } : {}),
+      ...(entry.zip ? { vary: 'accept-encoding' } : {}), ...(enc ? { 'content-encoding': enc } : {}),
+    });
+    res.end(req.method === 'HEAD' ? undefined : body);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found. Run `npm run build` first.');
   }
 }
 
 const server = http.createServer((req, res) => { serveStatic(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* the response had already gone */ } }); });
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+// Snapshots are twenty a second and each one repeats most of the last, so a compressor that
+// remembers the previous message (context takeover) takes a client's download from about
+// 36 KB/s to about 6 (tools/netbench.mjs, eight players). It costs the server roughly as much
+// processor again as the whole room did without it, and something over 100 KB of memory per
+// socket with this 4 KB window; a host short of processor and not of bandwidth sets CG_WS_DEFLATE=0.
+const DEFLATE = process.env.CG_WS_DEFLATE !== '0';
+const wss = new WebSocketServer({
+  server, path: '/ws', maxPayload: 4096,
+  perMessageDeflate: DEFLATE ? {
+    threshold: 256, // lobby chatter and pongs go out as they are
+    zlibDeflateOptions: { level: 3, memLevel: 7 },
+    serverMaxWindowBits: 12,
+    concurrencyLimit: 16,
+  } : false,
+});
 
 const perAddress = new Map(); // address -> open sockets
 let faults = 0; // messages whose handling threw: each one is a bug to find, none of them stops the server
@@ -127,4 +175,5 @@ setInterval(() => {
 }, 30000).unref();
 
 getWorld(); // build the valley once, before the first room needs it
+warm().catch(() => {}); // and have the client compressed before the first visitor asks for it
 server.listen(PORT, HOST, () => console.log(`Chroma Gulch listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${DEBUG ? ' (debug)' : ''}`));

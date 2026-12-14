@@ -112,3 +112,33 @@ test('over a whole session its fakes turn up at the fire, and the posse has some
   assert.ok(g.log.some((l) => /fake eggs? found in the crate/.test(l.text)), 'and the log never mentions one');
   assert.ok(g.log.some((l) => /called a vote on/.test(l.text)), 'nobody called a vote all session');
 });
+
+test('bots take turns at the path search and come back to it: one plan a tick, and a plan is never kept for long', () => {
+  const g = botGame(8, { seed: 3, debug: true });
+  toRaid(g);
+  const bots = g.list().filter((p) => p.bot);
+  const last = new Map(), plans = new Map(bots.map((p) => [p.id, 0]));
+  let most = 0, slowest = 0;
+  for (let i = 0; i < 12 / DT && g.phase === PHASE.RAID && g.sub === 'sneak'; i++) {
+    const t0 = performance.now();
+    g.step();
+    slowest = Math.max(slowest, performance.now() - t0);
+    let fresh = 0;
+    for (const p of bots) {
+      const path = p.ai && p.ai.path;
+      if (path && path !== last.get(p.id)) { fresh++; plans.set(p.id, plans.get(p.id) + 1); }
+      last.set(p.id, path);
+      // the timer that sends a bot back to the search has to be a number: it once was not, and no bot ever looked again
+      if (p.ai && p.ai.path) assert.ok(Number.isFinite(p.ai.planT), `${p.id} will never plan again: its timer reads ${p.ai.planT}`);
+    }
+    most = Math.max(most, fresh);
+    g.flush();
+  }
+  assert.equal(g.botErr, undefined, g.botErr && g.botErr.stack);
+  assert.equal(most, 1, `${most} bots searched for a path in the same tick`);
+  const sneaking = [...plans.values()].filter((n) => n > 0);
+  assert.ok(sneaking.length >= 6, `only ${sneaking.length} of 8 bots set off across the nest`);
+  assert.ok(sneaking.every((n) => n >= 3), `in twelve seconds a bot planned its way ${Math.min(...sneaking)} time(s): ${[...plans.values()].join(',')}`);
+  // measured: 14 ms on the first tick of the raid, where eight plans in one tick were 25
+  assert.ok(slowest < 40, `the slowest tick of the raid took ${slowest.toFixed(1)} ms`);
+});

@@ -523,9 +523,9 @@ function buildCamp() {
   const tex = haloTex();
   let halo = null;
   if (tex) { halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); halo.scale.setScalar(3.2); halo.position.y = 0.7; fire.add(halo); }
-  const light = new THREE.PointLight(0xff9a40, 0, 34, 1.6); light.position.set(0, 1.3, 0); fire.add(light);
+  // (the firelight itself is scenery.js's: one light for the valley, moved to whichever camp is lit)
   g.add(fire);
-  g.userData.setLit = (on) => { fire.visible = !!on; if (!on) light.intensity = 0; };
+  g.userData.setLit = (on) => { fire.visible = !!on; };
   const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
   return {
     object: g,
@@ -549,7 +549,6 @@ function buildCamp() {
       }
       embers.instanceMatrix.needsUpdate = true;
       if (halo) halo.material.opacity = 0.75 + Math.sin(t * 9) * 0.1 + Math.sin(t * 23) * 0.05;
-      light.intensity = 46 + Math.sin(t * 11) * 6 + Math.sin(t * 27) * 4;
     },
   };
 }

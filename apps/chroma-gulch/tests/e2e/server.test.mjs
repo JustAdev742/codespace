@@ -104,12 +104,31 @@ test('the server answers over HTTP: the game, its health, its numbers - and noth
   assert.match(home.body, /Chroma Gulch/);
   assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(home.headers.get('cache-control'), 'no-cache', 'the page itself is never stale');
+  const csp = home.headers.get('content-security-policy') || '';
+  assert.match(csp, /script-src 'self'(;|$)/, 'the page runs its own script and nobody else\'s');
+  assert.ok(!/unsafe-inline|unsafe-eval/.test(csp), 'and nothing typed into it can become script or style');
   const script = /src="([^"]+\.js)"/.exec(home.body);
   assert.ok(script, 'the page names its script');
+  assert.match(script[1], /-[0-9A-Z]{8}\.js$/, 'by a name made from its contents');
   const js = await get(srv, script[1].startsWith('/') ? script[1] : `/${script[1]}`);
   assert.equal(js.status, 200);
   assert.match(js.type, /javascript/);
   assert.ok(js.body.length > 100000, 'and the script is the game');
+  assert.match(js.headers.get('cache-control'), /max-age=31536000, immutable/, 'a file named after its contents can be kept for good');
+  assert.match(js.headers.get('content-encoding') || '', /^(br|gzip)$/, 'and it travels compressed');
+  const sheet = /href="([^"]+\.css)"/.exec(home.body);
+  assert.ok(sheet && (await get(srv, `/${sheet[1]}`)).status === 200, 'the page names its stylesheet, and it is there');
+  for (const font of home.body.matchAll(/rel="preload" as="font"[^>]*href="([^"]+)"/g)) {
+    const f = await fetch(`${srv.http}/${font[1]}`);
+    assert.deepEqual([f.status, f.headers.get('content-type')], [200, 'font/woff2'], `${font[1]} is there to be preloaded`);
+    await f.arrayBuffer();
+  }
+  // last week's script is gone, and asking for it does not get you this week's page dressed up as a script
+  for (const gone of ['/app.js', '/app-00000000.js', '/assets/none-AAAAAAAA.woff2']) {
+    const r = await get(srv, gone);
+    assert.equal(r.status, 404, `${gone} is not there`);
+    assert.ok(!/Chroma Gulch/.test(r.body));
+  }
   // a room link is the app too
   assert.match((await get(srv, '/ABCD')).body, /Chroma Gulch/);
   const head = await fetch(srv.http + '/', { method: 'HEAD' });

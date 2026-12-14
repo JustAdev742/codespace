@@ -15,6 +15,7 @@ import { Water } from './render/water.js';
 import { Scenery } from './render/scenery.js';
 import { Entities } from './render/entities.js';
 import { prewarmModels } from './render/models/index.js';
+import { rehearse } from './render/rehearsal.js';
 import { CameraRig } from './render/camera.js';
 import { Effects } from './render/fx.js';
 import { Telegraphs } from './render/telegraphs.js';
@@ -84,6 +85,10 @@ async function boot() {
   const director = new Director(ctx, ui);
   ctx.director = director;
   ctx.onSettings = () => { audio.setVolumes(settings); };
+  // compile every shader now, behind the boot card, so that none is compiled in the middle of a ride or a fight
+  ui.setBoot('Mixing the paint…');
+  await nextFrame();
+  try { engine.rehearsal = await rehearse(ctx); } catch (err) { console.warn('the shader rehearsal failed; shaders will compile as they are first needed', err); }
   ui.mount();
 
   // --- joining and leaving -----------------------------------------------------
@@ -150,12 +155,13 @@ async function boot() {
 
   // --- the loop ----------------------------------------------------------------
   let last = performance.now(), acc = 0;
-  const focusVec = new THREE.Vector3();
+  const focusVec = new THREE.Vector3(), prof = engine.prof;
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, Math.max(0.0001, (now - last) / 1000));
+    const raw = (now - last) / 1000, dt = Math.min(0.1, Math.max(0.0001, raw));
     last = now;
     engine.tick(dt);
+    prof.begin(raw);
     globalTime.value += dt;
     const playing = ui.screen === 'game' && state.gotSnap && !!state.me;
     if (playing) {
@@ -166,8 +172,11 @@ async function boot() {
       state.advance(dt);
     } else acc = 0;
     for (const ev of state.drainEvents()) director.event(ev);
+    prof.mark('sim');
     entities.update(dt, playing ? acc / DT : 1);
+    prof.mark('entities');
     director.frame(dt, playing);
+    prof.mark('director');
     const L = entities.local;
     focusVec.set(camera.target.x, camera.target.y, camera.target.z);
     sky.update(dt, focusVec);
@@ -175,9 +184,13 @@ async function boot() {
     water.update(dt);
     scenery.update(dt, globalTime.value);
     fx.update(dt);
+    prof.mark('world');
     engine.render();
+    prof.mark('render');
     ui.update(dt, L);
+    prof.mark('ui');
     audio.update(dt);
+    prof.mark('audio');
   }
   requestAnimationFrame(frame);
 }

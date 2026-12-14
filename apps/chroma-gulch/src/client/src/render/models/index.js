@@ -25,6 +25,7 @@
 //      engine (bool): whether anyone is flying it (default: inferred from throttle/speed/air).
 //   createEgg(kind, gang)  -> { root, radius, golden, setCracked(bool) }
 //   buildProp(type, v)     -> { geo, sway }            buildStructure(p, world) -> { object, update?(dt, t) }
+//   buildFarProp(type, v)  -> { pos, col, tris }: the prop as a coarse triangle soup for the far field (lod.js)
 //   prewarmModels(opts*)   -> ms: builds the shared geometry caches up front (call it on a loading screen)
 //
 // Files: chameleon.js (+ chameleon-clips.js) the posse; birds.js every bird and Don Gallo; eggs.js;
@@ -40,7 +41,7 @@ export { createEgg } from './eggs.js';
 export { createBuggy } from './vehicles.js';
 export { createHorse } from './horse.js';
 export { createPlane } from './plane.js';
-export { buildProp, PROP_TYPES } from './scatter.js';
+export { buildProp, buildFarProp, PROP_TYPES } from './scatter.js';
 export { buildStructure } from './structures.js';
 
 import { createChameleon as _cham } from './chameleon.js';

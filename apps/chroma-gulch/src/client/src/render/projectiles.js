@@ -23,6 +23,8 @@ export class Projectiles {
     this.disc = new THREE.CircleGeometry(1, 16); this.disc.rotateX(-Math.PI / 2);
     this.discMat = new THREE.MeshBasicMaterial({ color: DANGER, transparent: true, opacity: 0.42, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.scale = 1; // fighters are drawn larger from the top-down camera; so is what they throw
+    // one of each kind waits in the pool from the start, so the boot rehearsal compiles what draws them
+    for (const kind of Object.keys(KIND)) { const v = this._view(kind); v.used = false; v.mesh.visible = false; }
   }
   _view(kind) {
     const k = KIND[kind] || KIND.pea;

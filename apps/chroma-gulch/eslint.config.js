@@ -31,6 +31,8 @@ export default [
   // tools that run in a page (the model viewer), or that stand a page up inside Node (the audio check)
   { files: ['tools/model-viewer/**/*.js'], languageOptions: { globals: { ...globals.browser } } },
   { files: ['tools/audio-check.mjs'], languageOptions: { globals: { ...globals.node, window: 'writable', OfflineAudioContext: 'readonly' } } },
+  // the profiler drives a page: the functions it hands to page.evaluate run in the browser
+  { files: ['tools/perf.mjs'], languageOptions: { globals: { ...globals.node, window: 'readonly', document: 'readonly' } } },
   // the room runs on the server and, for solo play, in the page
   { files: ['src/server/room.js'], languageOptions: { globals: { ...globals['shared-node-browser'], performance: 'readonly', crypto: 'readonly' } } },
 ];

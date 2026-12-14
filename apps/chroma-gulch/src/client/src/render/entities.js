@@ -67,6 +67,22 @@ function makeRing(scene, key, withAim) {
   return { g, ring, aim, key };
 }
 
+const BIRD_ANIM = () => ({ speed: 0, state: 0, head: 0, alert: 0, flying: false, stunned: false, asleep: false, carrying: false, t: 0 });
+/** What a bird wears besides its model: the gaze cone on the floor, the awareness icon and the health bar over its head. */
+function birdDress(model, kind) {
+  const def = BIRD_DEFS[kind] || BIRD_DEFS.patrol;
+  const cone = new THREE.Mesh(new THREE.CircleGeometry(1, 20, Math.PI / 2 - def.fov / 2, def.fov), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  cone.rotation.x = Math.PI / 2; cone.position.y = 0.12; cone.renderOrder = 3;
+  const coneRig = new THREE.Group(); coneRig.add(cone);
+  const icon = new THREE.Sprite(ICONS.q); icon.scale.setScalar(0.9); icon.visible = false; icon.renderOrder = 10; model.anchors.tag.add(icon);
+  const big = kind === 'megaGull' ? 1.6 : 1;
+  const barBg = new THREE.Sprite(BAR_BG); barBg.scale.set(1.3 * big, 0.17, 1); barBg.renderOrder = 9; barBg.visible = false;
+  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xff6a4a, depthTest: false, transparent: true, fog: false })); bar.renderOrder = 10; bar.visible = false;
+  barBg.position.y = bar.position.y = -0.38;
+  if (kind !== 'boss') model.anchors.tag.add(barBg, bar);
+  return { cone, coneRig, icon, bar, barBg, barW: 1.2 * big };
+}
+
 export class Entities {
   constructor(engine, world, state) {
     this.engine = engine; this.world = world; this.state = state;
@@ -240,18 +256,8 @@ export class Entities {
       if (v && v.kind !== sb.kind) { this._dropBird(v); this.birds.delete(id); v = null; }
       if (!v) {
         const model = createBird(sb.kind, gang);
-        const def = BIRD_DEFS[sb.kind] || BIRD_DEFS.patrol;
-        const cone = new THREE.Mesh(new THREE.CircleGeometry(1, 20, Math.PI / 2 - def.fov / 2, def.fov), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-        cone.rotation.x = Math.PI / 2; cone.position.y = 0.12; cone.renderOrder = 3;
-        const coneRig = new THREE.Group(); coneRig.add(cone); this.scene.add(coneRig);
-        const icon = new THREE.Sprite(ICONS.q); icon.scale.setScalar(0.9); icon.visible = false; icon.renderOrder = 10; model.anchors.tag.add(icon);
-        const big = sb.kind === 'megaGull' ? 1.6 : 1;
-        const barBg = new THREE.Sprite(BAR_BG); barBg.scale.set(1.3 * big, 0.17, 1); barBg.renderOrder = 9; barBg.visible = false;
-        const bar = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xff6a4a, depthTest: false, transparent: true, fog: false })); bar.renderOrder = 10; bar.visible = false;
-        barBg.position.y = bar.position.y = -0.38;
-        if (sb.kind !== 'boss') model.anchors.tag.add(barBg, bar);
-        v = { id, kind: sb.kind, model, cone, coneRig, icon, bar, barBg, barW: 1.2 * big, wind: 0, windMax: 1, flash: 0, lastX: 0, lastZ: 0, speed: 0, pos: new THREE.Vector3(), anim: { speed: 0, state: 0, head: 0, alert: 0, flying: false, stunned: false, asleep: false, carrying: false, t: 0 } };
-        this.scene.add(model.root);
+        v = { id, kind: sb.kind, model, ...birdDress(model, sb.kind), wind: 0, windMax: 1, flash: 0, lastX: 0, lastZ: 0, speed: 0, pos: new THREE.Vector3(), anim: BIRD_ANIM() };
+        this.scene.add(model.root, v.coneRig);
         this.birds.set(id, v);
       }
       const s = st.sampleBird(sb, _bs.bird || (_bs.bird = {}));
@@ -306,7 +312,12 @@ export class Entities {
       }
     }
   }
-  _dropBird(v) { this.scene.remove(v.model.root); this.scene.remove(v.coneRig); if (v.ring) this.scene.remove(v.ring.g); if (v.model.dispose) v.model.dispose(); }
+  _dropBird(v) {
+    this.scene.remove(v.model.root); this.scene.remove(v.coneRig);
+    if (v.ring) this.scene.remove(v.ring.g);
+    v.cone.geometry.dispose(); v.cone.material.dispose(); v.bar.material.dispose(); // its own; the icons and the bar's backing are shared
+    if (v.model.dispose) v.model.dispose();
+  }
 
   // --- eggs ---------------------------------------------------------------------
   _updateEggs(dt) {
@@ -402,6 +413,42 @@ export class Entities {
       const v = this.players.get(e.holder);
       if (v) v.carryCount = (v.carryCount || 0) + 1;
     }
+  }
+  /**
+   * The cast for the boot rehearsal (render/rehearsal.js): one of everything this class ever puts
+   * in the scene, in every state that is drawn with a shader of its own. It is kept for the life
+   * of the page and never shown again: the renderer drops a compiled shader when the last
+   * material that uses it is disposed of, and these keep every one of them in use.
+   */
+  rehearsal() {
+    if (this.cast) return this.cast;
+    const root = new THREE.Group();
+    root.name = 'rehearsal';
+    let n = 0;
+    const put = (o) => { o.position.set(((n % 6) - 2.5) * 7, 0, (Math.floor(n / 6) - 1.5) * 7); n++; root.add(o); return o; };
+    for (const role of ['tongue', 'tail', 'eyes', 'scales']) {
+      for (const hidden of [false, true]) {
+        const m = createChameleon(role);
+        m.setPaint(0x9a8a5a, 1, false);
+        if (hidden) m.setGhost(0.42); // a chameleon hidden by its paint is drawn see-through
+        m.update(1 / 60, ANIM());
+        put(m.root);
+      }
+    }
+    for (const kind of Object.keys(BIRD_DEFS)) {
+      const m = createBird(kind, kind === 'boss' ? 'rooster' : 'magpie'), dress = birdDress(m, kind);
+      m.update(1 / 60, BIRD_ANIM());
+      put(m.root).add(dress.coneRig);
+    }
+    for (const m of [createBuggy(), createHorse(HORSE_COATS[0]), createPlane(), createEgg(0, 0), createEgg(1, 4)]) {
+      if (m.setCracked) m.setCracked(true);
+      if (m.update) m.update(1 / 60, {});
+      put(m.root);
+    }
+    const marks = put(new THREE.Group());
+    for (const key of Object.keys(ICONS)) marks.add(new THREE.Sprite(ICONS[key]));
+    for (const key of Object.keys(RING)) makeRing(marks, key, key === 'me');
+    return (this.cast = { root });
   }
   /** One-shot animations, by entity id. Safe to call for anything that is not on screen. */
   playPlayer(id, name, opts) { const v = this.players.get(id); if (v && v.model.play) v.model.play(name, opts); }

@@ -15,7 +15,9 @@
     "test:e2e": "node --test \"tests/e2e/*.test.mjs\"",
     "lint": "eslint src tests tools eslint.config.js",
     "test:net": "node --test \"tests/net/*.test.mjs\"",
-    "test:all": "npm test && npm run test:e2e"
+    "test:all": "npm test && npm run test:e2e",
+    "perf": "node tools/perf.mjs --strict",
+    "netbench": "node tools/netbench.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -266,12 +266,11 @@ export function buildStructure(p) {
       for (let i = 0; i < 4; i++) P.push(part(cyl(0.09, 0.09, 1.2, 6), 0x4a3526, [0, 0.3, 0, 1.0, i * 0.8, 0]));
       for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; P.push(part(cyl(0.28, 0.28, 2.6, 8), 0x7a5a40, [Math.sin(a) * 4.4, 0.28, Math.cos(a) * 4.4, 0, a, Math.PI / 2])); }
       g.add(solid(P));
-      // the fire itself: three flickering tongues and a light, lit only while the posse camps here
+      // the fire itself: three flickering tongues, lit only while the posse camps here (scenery.js owns the light)
       const fire = new THREE.Group(); fire.visible = false;
       const fm = new THREE.MeshBasicMaterial({ color: 0xffa530, transparent: true, opacity: 0.92, fog: false });
       const fm2 = new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.95, fog: false });
       const flames = [0, 1, 2].map((i) => { const f = new THREE.Mesh(cone(0.36 - i * 0.07, 1.1 - i * 0.15, 6), i === 2 ? fm2 : fm); f.position.set(Math.sin(i * 2.1) * 0.16, 0.6, Math.cos(i * 2.1) * 0.16); fire.add(f); return f; });
-      const light = new THREE.PointLight(0xff9a40, 0, 34, 1.6); light.position.set(0, 1.3, 0); fire.add(light);
       g.add(fire);
       g.userData.setLit = (on) => { fire.visible = on; };
       return {
@@ -279,7 +278,6 @@ export function buildStructure(p) {
         update: (dt, t) => {
           if (!fire.visible) return;
           flames.forEach((f, i) => { const k = 0.85 + Math.sin(t * (9 + i * 2.3) + i) * 0.16 + Math.sin(t * 23 + i * 5) * 0.07; f.scale.set(1, k, 1); f.position.y = 0.2 + 0.5 * k; f.rotation.y = t * (1 + i); });
-          light.intensity = 46 + Math.sin(t * 11) * 6 + Math.sin(t * 27) * 4;
         },
       };
     }

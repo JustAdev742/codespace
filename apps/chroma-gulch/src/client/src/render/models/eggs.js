@@ -172,6 +172,12 @@ function shellMat(kind, gang) {
   MATS.set(key, m);
   return m;
 }
+// A shell's shadow is drawn with a depth material of the eggs' own. The renderer's shared one is
+// handed each caster's texture as it goes, and eggs are the only casters that have one, so whether
+// it compiled a second, textured depth shader in the middle of a raid depended on what happened to
+// be drawn just before the first egg. With their own, that shader is compiled at the boot rehearsal.
+let _depthMat = null;
+function shellDepthMat() { return _depthMat || (_depthMat = new THREE.MeshDepthMaterial()); }
 function crackMat() {
   return _crackMat || (_crackMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 }
@@ -185,6 +191,7 @@ export function createEgg(kind = 0, gang = 0) {
   const shell = new THREE.Mesh(shellGeo(), shellMat(kind, gang));
   shell.scale.setScalar(radius);
   shell.castShadow = true;
+  shell.customDepthMaterial = shellDepthMat();
   const crack = new THREE.Mesh(crackGeo(), crackMat());
   crack.scale.setScalar(radius);
   crack.visible = false;

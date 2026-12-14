@@ -33,7 +33,7 @@ function newAi(game) {
     t: 0, delay: r.range(1.2, 4.5), skill: r.range(0.75, 1), side: r.sign(),
     lx: 0, lz: 0, stuckT: 0, sideT: 0,
     // sneaking
-    planT: 0, path: null, pi: 0, pgx: 0, pgz: 0, pvis: -1, goT: 0, waited: 0, block: 0, blockX: 0, blockZ: 0, hide: null, hideT: 0,
+    planT: 0, planWait: 0, path: null, pi: 0, pgx: 0, pgz: 0, pvis: -1, goT: 0, waited: 0, block: 0, blockX: 0, blockZ: 0, hide: null, hideT: 0,
     paintX: 1e9, paintZ: 1e9, paintAt: -99, out: null, spot: null, eggId: 0, peekT: 0, hadEgg: false, whistleAt: -1, raidKey: '',
     lid: 0, lidT: 0, lidFor: 0, lidLook: true,
     // driving and flying
@@ -491,8 +491,13 @@ function stealthMove(game, p, ai, inp, x, z, arrive) {
   const dashing = ai.goT > game.time;
   ai.planT -= DT;
   if (!ai.path || ai.pvis !== vis || dist(ai.pgx, ai.pgz, x, z) > 2.5 || (ai.planT <= 0 && !dashing)) {
-    ai.path = planPath(game, m, b.x, b.z, x, z, vis);
-    ai.pi = 0; ai.planT = 1.4 + (p.id % 5) * 0.12; ai.pgx = x; ai.pgz = z; ai.pvis = vis;
+    // One path search a tick between all the bots: eight of them planning in the same tick, as
+    // they do when a raid begins, was a 25 ms step. Nobody is kept waiting past a fifth of a second.
+    if (m.planTick !== game.tick || ++ai.planWait > 12) {
+      m.planTick = game.tick; ai.planWait = 0;
+      ai.path = planPath(game, m, b.x, b.z, x, z, vis);
+      ai.pi = 0; ai.planT = 1.4 + (game.order.indexOf(p.id) % 5) * 0.12; ai.pgx = x; ai.pgz = z; ai.pvis = vis;
+    } else if (!ai.path) return d; // not our turn yet, and no plan to be getting on with
   }
   const path = ai.path;
   while (ai.pi < path.length - 1 && dist(b.x, b.z, path[ai.pi].x, path[ai.pi].z) < 1.5) ai.pi++;

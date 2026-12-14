@@ -7,6 +7,24 @@ export const QUALITY = {
   high: { pixelRatio: 2, shadows: 2048, antialias: true, far: 3200, lodBias: 1.5, grass: 1 },
 };
 
+/**
+ * Where a frame's time goes, section by section. Off unless something switches it on
+ * (tools/perf.mjs does); when off, a mark is one branch.
+ */
+export class Profiler {
+  constructor() { this.on = false; this.reset(); }
+  reset() { this.sum = {}; this.frames = 0; this.dts = []; this._t = 0; }
+  begin(dt) { if (!this.on) return; this.frames++; if (this.dts.length < 72000) this.dts.push(dt * 1000); this._t = performance.now(); }
+  mark(name) { if (!this.on) return; const t = performance.now(); this.sum[name] = (this.sum[name] || 0) + (t - this._t); this._t = t; }
+  /** Milliseconds per frame by section, and the spread of whole-frame times. */
+  report() {
+    const n = Math.max(1, this.frames), ms = {};
+    for (const k in this.sum) ms[k] = this.sum[k] / n;
+    const d = this.dts.slice().sort((a, b) => a - b), at = (q) => (d.length ? d[Math.min(d.length - 1, Math.floor(q * d.length))] : 0);
+    return { frames: this.frames, ms, frame: { avg: d.reduce((a, b) => a + b, 0) / Math.max(1, d.length), p50: at(0.5), p95: at(0.95), p99: at(0.99), p999: at(0.999), max: at(1) } };
+  }
+}
+
 export class Engine {
   constructor(canvas, settings) {
     this.canvas = canvas;
@@ -26,6 +44,7 @@ export class Engine {
     this.scene.add(this.camera);
     this.scale = 1; // dynamic resolution factor
     this.frame = { dt: 0, fps: 60, ms: 16.7, worst: 16.7, calls: 0, tris: 0 };
+    this.prof = new Profiler();
     this._acc = 0; this._n = 0; this._worst = 0; this._slow = 0; this._fast = 0;
     this.resize();
     window.addEventListener('resize', () => this.resize());

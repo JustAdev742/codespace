@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { TAU, tube, shade } from './kit.js';
 import { PropBuilder, rnd, rock, blade } from './propkit.js';
+import { farProp } from './lod.js';
 
 export const PROP_TYPES = ['pine', 'oak', 'cactus', 'rock', 'bush', 'scrub', 'deadtree', 'stump', 'bones', 'reeds'];
 
@@ -309,6 +310,13 @@ function reeds(pb, v) {
 // ------------------------------------------------------------------------------------------
 const BUILD = { pine, oak, cactus, rock: rockProp, bush, scrub, deadtree, stump, bones, reeds };
 const SWAY = { pine: 0.5, oak: 0.35, bush: 0.25, scrub: 0.4, reeds: 0.8 };
+// How each prop is boiled down for the far field (lod.js): how finely its outline is traced, and
+// whether its like-coloured parts are one mass (a boulder, a tuft) or kept apart (tiers of needles,
+// an oak's blobs: fused into one hull the crown turns into a dark-bellied mushroom).
+const FAR = {
+  pine: { dirs: 10 }, oak: { dirs: 14 }, cactus: { dirs: 10 }, rock: { dirs: 14, fuse: true }, bush: { dirs: 14, fuse: true },
+  scrub: { dirs: 10, fuse: true }, deadtree: { dirs: 10 }, stump: { dirs: 10, fuse: true }, bones: { dirs: 10, fuse: true }, reeds: { dirs: 10, fuse: true },
+};
 const _cache = new Map();
 /**
  * `{ geo, sway }` for an instanced scatter prop. The geometry is cached per type:variant and
@@ -327,4 +335,10 @@ export function buildProp(type, v = 0) {
     _cache.set(key, r);
   }
   return { geo: r.geo, sway: r.sway };
+}
+/** The same prop as a coarse triangle soup `{ pos, col, tris }` for scenery's merged far meshes. Cached. */
+export function buildFarProp(type, v = 0) {
+  v = (((v | 0) % 3) + 3) % 3;
+  const { geo } = buildProp(type, v), r = _cache.get(`${type}:${v}`);
+  return r.far || (r.far = farProp(geo, FAR[type]));
 }
