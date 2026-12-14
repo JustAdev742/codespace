@@ -19,7 +19,7 @@ the tests showed, and what is unproven.
 | `gpu/` | Strategy: licensed GPU, open driver, no API claimed before conformance | — |
 | `npu/` | "Lamina" NPU: RTL, golden model, testbench | Two simulators, mutation checks, real model weights |
 | `memory/` | "Strata" memory tiers: weight carousel and page compressor RTL, models, measurements | Two simulators, mutation checks, 32,000 real memory pages, a real model |
-| `soc/` | Integrated prototype: control core + emulated flash + carousel + NPU running firmware | Two simulators; FPGA place and route |
+| `soc/` | Integrated prototype: control core + emulated flash + carousel + NPU running firmware | Two simulators, five array sizes; placed and routed for an ECP5-85F FPGA (not loaded on a board) |
 | `firmware/` | Hash-based-signature boot ROM, second-stage loader, image tools | 22 tests in QEMU; boots unmodified Linux 6.17 on 8 harts through the verified chain |
 | `operating-system/`, `drivers/` | Device trees, software plan, shared register map | Device tree compiles |
 | `motherboard/` | KiCad 9 project generated from one design description: 471 parts, 10 layers; impedance solver | ERC, DRC, schematic parity, fault injection. **Unrouted.** |
@@ -51,7 +51,7 @@ the device-tree compiler and KiCad 9.
 - An idea is called an invention only for the part no prior art was found for; the searches were
   not professional patent searches.
 - Negative results are kept: a hardware compressor that loses to software, a precision knob that
-  does not work, a place-and-route that does not fit.
+  does not work, a first place-and-route that did not fit and what it took to make it fit.
 
 ## Third-party material
 

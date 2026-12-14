@@ -66,7 +66,8 @@ population count of the negative terms gives the same sum with 73% fewer gates. 
 other and a behavioural sum on corner and random vectors (20,532 in both simulators in the
 regression; 200,532 in Verilator during development).
 
-Not placed and routed. No timing closure, no power figure. The energy per operation used in the
+Not placed and routed for silicon: no timing closure and no power figure. On an FPGA the engine is
+placed and routed inside the prototype SoC (`documentation/prototype-roadmap.md`). The energy per operation used in the
 system model (20 fJ per lane-bit) is an estimate made before this optimisation and was not revised.
 
 ## Known gaps
