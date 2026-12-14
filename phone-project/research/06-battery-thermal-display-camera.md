@@ -18,7 +18,7 @@ conservative 780 Wh/L, ~32 cm³. The mechanical budget reserves 33 cm³ so eithe
 Charging: USB-PD 3.1 PPS up to 45 W into a 2:1 switched-capacitor charger in parallel with a
 buck charger for trickle/top-off. Higher powers (100 W+) need dual-cell packs and proprietary
 protocols; rejected because they shorten cell life and add cost for a benefit that a 25 Wh cell
-does not need. Rationale in `power/power-architecture.md`.
+does not need. Rationale and results in `power/README.md`.
 
 ## Thermal
 
@@ -43,9 +43,20 @@ Interface: MIPI DSI-2 with VESA DSC, 4 lanes D-PHY (C-PHY optional).
 ## Camera
 
 Three MIPI CSI-2 ports (4-lane main, 4-lane ultra-wide, 2-lane front) and one spare. A 50 MP
-1/1.3"-class main sensor, 50 MP ultra-wide, 32 MP front, all commodity parts from Sony or
-OmniVision. No periscope: it costs volume that the battery and vapor chamber need. Image quality
-effort goes into NPU-based multi-frame processing, described in `architecture/soc-architecture.md`.
+1/1.3"-class main sensor with optical stabilisation, a 50 MP ultra-wide and a 12 MP front camera,
+all commodity parts (Sony, Samsung, OmniVision). No periscope: it costs volume that the battery and
+vapour chamber need.
+
+Processing pipeline, and what is and is not ours:
+
+| Stage | Where it runs | Source |
+|---|---|---|
+| Demosaic, noise reduction, lens correction, exposure/focus/white-balance statistics | Licensed ISP hardware | Licensed; tuning per sensor is a programme of its own |
+| Multi-frame alignment and merge (HDR, night), tone mapping | GPU and the efficiency cores' vector units | To write, on libcamera |
+| Learned denoise, super-resolution, segmentation | GPU | Convolutional networks; **the Lamina NPU does not accelerate convolutions** (`npu/README.md`) |
+| Scene understanding with a language-vision model | Lamina for the dense layers, CPU for the rest | Depends on the weight tier |
+
+No image-quality claim is made. Nothing in the camera path has been built or simulated here.
 
 ## RF and connectivity
 
@@ -59,7 +70,8 @@ effort goes into NPU-based multi-frame processing, described in `architecture/so
 
 ## Audio, haptics, sensors, ingress
 
-Stereo speakers with two smart amplifiers; three MEMS microphones; X-axis linear resonant
-actuator; IMU, magnetometer, barometer, ambient light/proximity, under-display optical
-fingerprint. IP68 is a design goal that depends on gasket design and adhesive choices in the
+Stereo speakers with two smart amplifiers (one on each board); three MEMS microphones; X-axis linear
+resonant actuator; IMU, magnetometer, barometer, ambient light/proximity, and a capacitive fingerprint
+sensor in the power key (an under-display optical sensor was considered and dropped on cost and
+thickness; the main board carries the side-key flex connector). IP68 is a design goal that depends on gasket design and adhesive choices in the
 mechanical programme; nothing in this repository verifies it.

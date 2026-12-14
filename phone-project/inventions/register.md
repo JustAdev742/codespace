@@ -146,7 +146,7 @@ the approach works. It does not add a new class of memory.
 | Hardware page compressor as a headline feature | "More RAM for free" | SPC 1.93× vs lz4 2.45× vs zstd 3.96× on 32,000 real pages | Demoted to an option; software zram is better on ratio |
 | Phase-change thermal buffer | Longer bursts | 600 J (≈3 g) adds ~2 minutes at 8 W; no steady-state gain (`thermal.json`) | Rejected: the volume is worth more as battery |
 | Replicating weight extents to dilute read disturb | N copies, each read 1/N as often | Arithmetic: rewrites per day are unchanged; only refresh latency improves | Rejected as an endurance measure |
-| A new memory cell (gain cell on logic, IGZO 2T0C, FeFET) designed here | Cheaper mutable memory | No process access; cannot be validated on paper (`research/03`) | Not attempted; research path only |
+| A new memory cell (gain cell on logic, IGZO 2T0C, FeFET) designed here | Cheaper mutable memory | No process access; cannot be validated on paper (`research/03-memory-technology-survey.md`) | Not attempted; research path only |
 | In-flash computation (analog or digital inside the NAND die) | Removes the I/O bottleneck | Requires custom NAND dies from a memory vendor | Rejected for a first product |
 | Embedded FPGA "longevity fabric" | Field-upgradable accelerators | Commercial eFPGA IP exists; 5–10× area of hard logic | Deferred; not novel |
 | Four big cores | Benchmark parity | 2.9 W sustained ceiling | Rejected (ADR-001) |

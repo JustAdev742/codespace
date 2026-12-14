@@ -2,7 +2,7 @@
   "all_pass": true,
   "passed": 22,
   "total": 22,
-  "rom_text_and_data_bytes": 4670,
+  "rom_text_and_data_bytes": 4672,
   "signature_bytes": 1296,
   "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
   "good_boot_console": [

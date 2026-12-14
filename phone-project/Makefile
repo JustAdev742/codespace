@@ -1,0 +1,68 @@
+# Reproduce every check in this repository. Run from phone-project/.
+#
+#   make venv      once: Python environment (numpy, scipy, matplotlib, pyyaml, lz4, zstandard)
+#   make quick     every check that needs no download (about ten minutes on 4 cores)
+#   make help      list all targets
+#
+# System tools: verilator, iverilog, yosys, nextpnr-ecp5, ngspice, qemu-system-riscv64,
+# gcc-riscv64-unknown-elf, device-tree-compiler, KiCad 9 (kicad-cli and the pcbnew Python module).
+# Fetched, not vendored (pass the path): the Nangate 45 nm liberty file, the SmolLM2-135M GGUF
+# model, and three Ubuntu riscv64 packages for the Linux boot test.
+
+PY     := .venv/bin/python
+SYSPY  := /usr/bin/python3
+NANGATE     ?=
+MODEL       ?=
+KERNEL_DEB  ?=
+BUSYBOX_DEB ?=
+OPENSBI_DEB ?=
+
+.PHONY: help venv quick npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts synth weights planes pages
+
+help:
+	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
+
+venv: ## create .venv and install Python dependencies
+	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+
+quick: npu spc carousel soc boot tier thermal power pdn impedance cost dts ## all checks without downloads
+
+npu: ## Lamina NPU: RTL against golden model, two simulators, mutation checks
+	$(PY) npu/tb/run_tb.py
+spc: ## page compressor RTL against golden model
+	$(PY) memory/tb/run_tb.py
+carousel: ## weight carousel RTL against behavioural flash
+	$(PY) memory/tb/run_carousel_tb.py
+soc: ## integrated prototype SoC running firmware in two simulators
+	$(PY) soc/run_proto.py
+fpga: ## place and route the prototype SoC (1 row x 2 lanes) for an ECP5-85F; slow
+	$(PY) soc/run_proto.py --rows 1 --lanes 2 --fpga --build build/soc_fpga1 --out verification/results/prototype_soc_fpga.json
+boot: ## boot ROM: RFC 8554 vectors, signed boot and seven refusals in QEMU
+	$(PY) firmware/tests/run_tests.py
+linux: ## verified boot chain to Linux in QEMU (needs the three .deb paths)
+	$(PY) firmware/tests/boot_linux.py --kernel-deb $(KERNEL_DEB) --busybox-deb $(BUSYBOX_DEB) --opensbi-deb $(OPENSBI_DEB)
+board: ## regenerate the KiCad main board; ERC, DRC, parity, fault injection; export BOM
+	$(SYSPY) motherboard/gen/check.py
+	$(SYSPY) motherboard/gen/export_bom.py
+impedance: ## 2-D field solver for the board stack-up
+	$(PY) motherboard/si/impedance.py
+thermal: ## skin-temperature model
+	$(PY) thermal/thermal_sim.py
+power: ## battery-life model
+	$(PY) power/power_model.py
+pdn: ## core-rail impedance in ngspice
+	$(PY) power/pdn/pdn_sim.py
+tier: ## memory-tier model (bandwidth, energy, endurance, cost)
+	$(PY) memory/model/tier_model.py
+cost: ## manufacturing cost model; writes manufacturing/cost-breakdown.md
+	$(PY) manufacturing/cost_model.py
+dts: ## compile the device tree
+	mkdir -p build && dtc -I dts -O dtb -o build/strata-one.dtb operating-system/strata-one.dts
+synth: ## gate counts with Yosys (needs NANGATE=path/to/NangateOpenCellLibrary_typical.lib)
+	$(PY) verification/synth.py --liberty $(NANGATE)
+weights: ## weight statistics of a real model (needs MODEL=path/to/model.gguf)
+	$(PY) memory/model/weight_stats.py $(MODEL) --out verification/results/weight_stats.json
+planes: ## bit-plane sensitivity of a real model (needs MODEL=...); about 15 minutes
+	$(PY) memory/model/plane_sensitivity.py $(MODEL) --out verification/results/plane_sensitivity.json
+pages: ## collect real memory pages and measure compression ratios
+	$(PY) memory/model/collect_pages.py --out verification/results/page_compression.json

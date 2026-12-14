@@ -14,7 +14,9 @@ Signatures are 1.3–2.6 KB.
 
 **Evidence.** `verification/results/secure_boot.json`: RFC 8554 test vectors pass in the Python
 reference and in the ROM's C code; the ROM boots a signed image in QEMU and refuses seven kinds of
-bad image before running any payload code.
+bad image before running any payload code. `verification/results/linux_boot.json`: the two-stage
+chain (ROM, second-stage loader, one signed image holding OpenSBI, device tree, kernel and initial RAM
+disk) boots Linux 6.17 on 8 harts in QEMU and refuses a kernel with one flipped bit.
 
 **Rejected.** RSA/ECDSA (not quantum-safe, larger verifiers); ML-DSA (larger verifier and keys;
 reasonable as a second signature later).

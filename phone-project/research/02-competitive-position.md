@@ -30,7 +30,7 @@ measurement by this project.
 | 10 | Thermal — sustained performance | **Yes, plausible** | Lead in sustained/peak ratio | Lower peak power SoC, large vapor chamber, design to a skin-temperature budget rather than a 30-second benchmark. |
 | 11 | Storage performance | Parity | Parity | Same NAND as everyone; SoC-integrated controller. |
 | 12 | Connectivity | No | Parity minus | Discrete modem; flagships integrate it. |
-| 13 | Camera processing | No | Mid-range | ISP is licensed IP plus NPU post-processing. |
+| 13 | Camera processing | No | Mid-range | ISP is licensed IP; multi-frame and learned post-processing run on the GPU and CPU vector units (the NPU as built does not accelerate convolutions). |
 | 14 | Long-term software support, repairability, manufacturing cost | **Yes** | Lead | Open ISA, upstream-first drivers, modular board, no per-core royalty. |
 
 ## What this means

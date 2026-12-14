@@ -53,7 +53,7 @@ It does **not** beat a 2026 flagship on peak CPU or GPU benchmarks (`research/02
 | Cameras | 50 MP 1/1.3" main (OIS), 50 MP ultrawide, 12 MP front | IMPLEMENTABLE | Commodity sensors |
 | Radios | Discrete 5G sub-6 modem, Wi-Fi 7/BT 5.4, dual-band GNSS, NFC | IMPLEMENTABLE | Merchant chipsets; no modem designed here |
 | Ingress protection | IP68 design target | IMPLEMENTABLE (requires gasket and test validation) | Standard construction |
-| Software | Linux mainline-first; Android (AOSP) on RVA23 as a development build | EXPERIMENTAL | `operating-system/bringup-roadmap.md` |
+| Software | Linux mainline-first; Android (AOSP) on RVA23 as a development build | EXPERIMENTAL | `operating-system/README.md` |
 | Secure boot | Mask ROM verifying HSS/LMS-SHA256 signatures | VERIFIED in QEMU (22/22 tests) | `verification/results/secure_boot.json` |
 
 ## 4. Subsystem decisions

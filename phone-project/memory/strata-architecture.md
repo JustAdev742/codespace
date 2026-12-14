@@ -28,7 +28,7 @@ Classification of the parts, as the brief requires:
 |---|---|
 | Existing commercial technology | LPDDR5X; 3D NAND dies; SLC-mode operation of TLC media; ONFI NV-LPDDR4 interface; LDPC; software page compression (zram) |
 | Existing research / recent industry direction | Streaming LLM weights from flash (Apple "LLM in a flash", Cambricon-LLM, KVNAND, NVLLM, Lever); High Bandwidth Flash; bit-serial accelerators (Stripes, UNPU, Bit Fusion, BitMoD); nested-precision models (MatQuant, Any-Precision LLM, BitNest); WKdm-class compressors |
-| New architectural inventions using existing materials (this project) | INV-01 schedule-replayed weight tier with extent-level read-disturb accounting and refresh piggy-backed on inference reads; INV-02 bit-plane-to-extent mapping with protection graded by measured sensitivity; INV-03 lane-shared plane-stream engine; INV-04 lendable SRAM pool (`inventions/`) |
+| New architectural arrangements of existing materials (this project) | INV-01 schedule-replayed weight tier with extent-level read-disturb accounting (narrow novelty; the refresh piggy-backed on inference reads is specified, not in the RTL); INV-03 lane-shared plane-stream engine (low novelty); INV-04 lendable SRAM pool (low novelty, unbuilt). INV-02, protection graded per bit-plane, turned out to be mostly prior art and is adopted rather than claimed. Verdicts and prior art: `inventions/register.md` |
 | New physical memory devices needing laboratory research | None proposed. Candidates (gain-cell on logic, IGZO 2T0C, FeFET) are surveyed and left as a research path, not designed here. |
 
 ## 3. Tier W — the weight tier
@@ -105,8 +105,8 @@ I/O energy — which is why lanes are nearly free and bandwidth is everything.
 ## 4. Tier C — compressed pages, measured and demoted
 
 `memory/rtl/spc_compress.v` / `spc_decompress.v` implement a WKdm-class word-pattern compressor
-(known technique, not claimed as ours): one 32-bit word per clock, 16-entry dictionary, 9,300 +
-15,300 gate equivalents. RTL equals the Python golden model on 13 pages including real process
+(known technique, not claimed as ours): one 32-bit word per clock, 16-entry dictionary, 8,300 +
+12,200 gate equivalents. RTL equals the Python golden model on 13 pages including real process
 memory, in two simulators, 5 of 5 injected bugs caught (`verification/results/spc_rtl.json`).
 
 Measured on 32,000 real anonymous pages from four workloads we ran ourselves — CPython, Node/V8, a

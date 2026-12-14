@@ -1,0 +1,52 @@
+# CPU: a heterogeneous XiangShan cluster
+
+Decision record: `architecture/adr/ADR-001-cpu-cluster.md`. First-hand source inspection:
+`research/01-xiangshan-assessment.md`. XiangShan is not vendored; this directory holds the build
+recipe against pinned upstream commits (MulanPSL-2.0, a permissive licence with a patent grant).
+
+## Configuration
+
+| | Performance cores | Efficiency cores |
+|---|---|---|
+| Core | 2 × Kunminghu V2, `OpenXiangShan/XiangShan` branch `kunminghu-v2`, commit `f2145ad` | 6 × Nanhu V5, `OpenXiangShan-Nanhu/OpenNanhu-V5`, commit `7805021` |
+| Why this generation | The branch upstream recommends for downstream use; the only third-generation core with third-party silicon | Small, taped out, same instruction-set profile |
+| Why not Kunminghu V3 | 8-wide and faster on paper, but upstream describes it as still evolving and it has no silicon | — |
+| Pipeline (read from source) | 6-wide decode and rename, 160-entry reorder buffer, 3 load and 2 store pipelines | 4-wide, 96-entry reorder buffer, 2 load and 1 store pipelines |
+| Branch prediction | Upstream's: micro-BTB, 2048 × 4 BTB, TAGE-SC with four 4096-entry tables, 5-table ITTAGE, return stack | Upstream's |
+| Instruction set | RVA23: RV64 IMAFDCVH, vector length 128, hypervisor, bit-manipulation, scalar and vector crypto | Same profile (required: see open work) |
+| Private caches | 64 KB L1 data, 1 MB L2 | 512 KB L2 |
+| Shared cache | 12 MB "Commons" pool, also lendable to accelerators (`inventions/register.md`, INV-04; specified, not built) | |
+| Interrupts | RISC-V Advanced Interrupt Architecture (APLIC + IMSIC) | |
+
+## Performance: what is known and what is not
+
+| Statement | Basis |
+|---|---|
+| Kunminghu V2 measures a little over 15 SPECint2006 per GHz, about 32 at 2.1 GHz on 12 nm | Published by the XiangShan team and its silicon partner |
+| At the 3 GHz "7 nm tier" design target that would be 44–50 | Upstream's simulation target; **no silicon has shown it** |
+| Frequency on N6 for this project | Unknown; no physical design |
+| Against 2026 flagship phone cores | Several times slower single-threaded. This project does not claim otherwise (`research/02-competitive-position.md`) |
+
+No benchmark was run by this project.
+
+## What was built here
+
+`elaborate-xiangshan.sh` compiles Kunminghu V2 and elaborates its reduced `MinimalConfig` to
+SystemVerilog on a 4-core, 10 GB machine: 1,833 files, 1.63 million lines, top module `XSTop`.
+Record: `verification/results/xiangshan-elaboration.md` (including the first attempt, which the
+kernel killed for memory). The full-size configuration needs on the order of 128 GB and was not
+attempted. The generated RTL was not simulated or synthesised.
+
+```bash
+XS_HOME=/path/to/XiangShan bash cpu/elaborate-xiangshan.sh
+```
+
+## Work this project would have to add to XiangShan
+
+| Item | Why | State |
+|---|---|---|
+| Profile parity between the two core types | Linux can migrate tasks freely only if both expose the same extensions | Declared lists match on paper; needs verification, and back-porting where they differ |
+| Cluster integration: 2 + 6 cores on one coherent interconnect with the Commons pool as last-level cache | Upstream configurations are homogeneous | Not started |
+| Per-core power domains and frequency/voltage scaling | The cores expose a power-down handshake; clocks, level shifters and the PMIC interface belong to the SoC | Specified in `architecture/soc-architecture.md` |
+| Physical design on N6 | All frequency and area figures depend on it | Not started; needs commercial tools and a foundry kit |
+| Verification at SoC level | Upstream verifies cores (difftest against a reference model); the cluster, power states and interconnect are ours | Not started |

@@ -27,7 +27,7 @@ no Vulkan claim. The fallback is the vendor DDK.
 | LPDDR5X controller + PHY | Licensed | Analog, process-specific, must be silicon-proven. |
 | NAND host interface (Toggle/ONFI PHY, LDPC) | PHY licensed; LDPC and FTL in-house or licensed | PHY is analog; FTL is firmware. |
 | GPU | Licensed (Imagination) | Section 1. |
-| ISP | Licensed core + NPU post-processing in-house | Mature IP exists; the differentiated part is computational photography on the NPU. |
+| ISP | Licensed core + in-house post-processing software | Mature IP exists. Multi-frame and learned processing run on the GPU and CPU vector units; the Lamina NPU as built accelerates dense matrix-vector products, not convolutions. |
 | Video codec (AV1/HEVC/H.264 decode, HEVC/AV1 encode) | Licensed | Standards-essential patents and conformance. |
 | Display controller, MIPI DSI/CSI controllers | Licensed or open (controllers are digital and tractable); D-PHY/C-PHY licensed | PHYs are analog. |
 | USB 3.2 / DisplayPort Alt-Mode / PCIe controllers + combo PHY | Licensed | Compliance. |
@@ -46,4 +46,4 @@ no Vulkan claim. The fallback is the vendor DDK.
 | GPU driver | Mesa `pvr`, upstream | Good. |
 | Modem | Discrete; Linux WWAN (MHI/QMI or vendor RIL) | Vendor RIL binaries are usually ARM-only; a risk item. |
 
-Exact driver and kernel work items are listed in `operating-system/bringup-roadmap.md`.
+Exact driver and kernel work items are listed in `operating-system/README.md`.

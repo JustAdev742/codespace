@@ -55,7 +55,7 @@ Measured sizes of our own blocks (`verification/results/synthesis.json`, Yosys, 
 research library, reported as NAND2 equivalents): one 64-input select-and-add unit of the NPU is
 about 21,000 gate equivalents with the default mapping (38,000 with the quick mapping script used
 for the larger runs); one row × lane of the engine including its share of control and a reduced
-activation store is at most 44,000; the page compressor is 9,300 and its decompressor 15,300; the
+activation store is at most 44,000; the page compressor is 8,300 and its decompressor 12,200; the
 4-track carousel control is under 50,000, most of it FIFO flip-flops that become SRAM. A 256-unit
 Lamina array (8 rows × 32 lanes) is therefore at most ~11 M gate equivalents — roughly 0.8 mm² at an
 assumed 14 M gate equivalents per mm² for N6 at 50–60% utilisation (**estimate**, to be replaced by
@@ -98,7 +98,7 @@ IMPLEMENTABLE**; no RTL or model in this repository yet, so no benefit is claime
 | `0x4200_0000 – 0x420F_FFFF` | 1 MB | USB 3 (xHCI/dwc3-class), Type-C PHY |
 | `0x8000_0000 – 0x2_7FFF_FFFF` | 8 GB | LPDDR5X (Tier D) |
 
-The same map is expressed as a device tree in `operating-system/strata-s1.dts`, which compiles with `dtc`.
+The same map is expressed as a device tree in `operating-system/strata-s1.dtsi` (with the phone in `strata-one.dts`), which compiles with `dtc`.
 
 ## 5. Interrupts, timers, debug
 
@@ -123,7 +123,10 @@ timers, `sstc` for supervisor timers. RISC-V debug module 0.13 over JTAG, `sdtri
 ## 7. Security architecture
 
 - Root of trust: mask boot ROM (`firmware/bootrom`) verifying the next stage with HSS/LMS-SHA256.
-  The root public key hash and the anti-rollback floor live in OTP. 22/22 tests pass in QEMU.
+  The root public key hash and the anti-rollback floor live in OTP. 22/22 tests pass in QEMU. The same
+  verifier rebuilt as a second-stage loader carries the chain to OpenSBI and an unmodified Linux 6.17
+  kernel on 8 harts in QEMU, and refuses the image when one kernel bit is flipped
+  (`verification/results/linux_boot.json`). The ROM is 4.7 KB.
 - Security island: a separate RV32 core with its own ROM and RAM holds keys, drives the TRNG and
   OTP, and performs key derivation; the application cores reach it only through a mailbox.
 - Memory protection: PMP/ePMP for M-mode firmware, `H` extension for a hypervisor-isolated trusted
