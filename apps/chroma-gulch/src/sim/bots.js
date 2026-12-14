@@ -9,6 +9,7 @@ import { BS, BIRD_DEFS } from '../shared/birds.js';
 import { ROLE_DEFS } from '../shared/roles.js';
 import { angleDiff, clamp, lerp, quatYaw, TAU } from '../shared/math.js';
 import { PLANE } from '../shared/physics/plane.js';
+import { BUGGY } from '../shared/physics/buggy.js';
 import * as Eggs from './eggs.js';
 import * as Vehicles from './vehicles.js';
 import * as Players from './players.js';
@@ -20,6 +21,7 @@ const friendly = (p) => p.team === TEAM.POSSE || p.team === TEAM.RANGER;
 const dist = (ax, az, bx, bz) => Math.hypot(bx - ax, bz - az);
 const _c = [0, 0, 0];
 const _q = { x: 0, z: 0, hit: null };
+const _tg = { x: 0, z: 0 };
 
 export function installBots(game) {
   game.botThink = think;
@@ -33,6 +35,7 @@ function newAi(game) {
     // sneaking
     planT: 0, path: null, pi: 0, pgx: 0, pgz: 0, pvis: -1, goT: 0, waited: 0, block: 0, blockX: 0, blockZ: 0, hide: null, hideT: 0,
     paintX: 1e9, paintZ: 1e9, paintAt: -99, out: null, spot: null, eggId: 0, peekT: 0, hadEgg: false, whistleAt: -1, raidKey: '',
+    lid: 0, lidT: 0, lidFor: 0, lidLook: true,
     // driving and flying
     route: null, wp: 0, routeFor: '', waitT: 0, revT: 0, stallT: 0, fp: 0, flyT: 0, readyT: 0, seatT: 0, photoT: 0,
     // fighting
@@ -617,6 +620,49 @@ function coverFriends(game, p, inp) {
 }
 
 // --- the raid ----------------------------------------------------------------------
+/** The spot behind the buggy that the crate's lid is lifted from. */
+function tailgate(game) {
+  const st = game.buggy.s, yaw = quatYaw(st.q), back = BUGGY.HALF[2] + 0.7;
+  _tg.x = st.p[0] - Math.sin(yaw) * back; _tg.z = st.p[2] - Math.cos(yaw) * back;
+  return _tg;
+}
+const somethingToSwap = (game, p) => p.cuckoo && p.team === TEAM.POSSE && p.swaps > 0 && Eggs.crateEggs(game).some((e) => !e.fake && e.kind !== 1);
+/**
+ * Decide, as the posse gets down at a nest, whether this rider looks under the crate's lid before
+ * going in. Any rider might: it settles the eggs after the ride. The Cuckoo nearly always does,
+ * because it wants to be the last one at the buggy - and the honest ones are its cover.
+ */
+function planLid(game, p, ai) {
+  ai.lid = 0; ai.lidT = 0; ai.lidFor = 0; ai.lidLook = true;
+  if (p.team !== TEAM.POSSE) return;
+  if (somethingToSwap(game, p)) { if (game.rng.chance(0.85)) { ai.lid = 1; ai.lidFor = game.rng.range(14, 28); } }
+  else if (game.rng.chance(0.22)) ai.lid = 1;
+}
+/**
+ * The errand at the tailgate. A loyal bot lifts the lid and goes. The Cuckoo dawdles there until
+ * nobody is near enough to see its hands (the swap itself is the caller's: it is held the moment
+ * `canSwap` is true) - but not for long: a rider who never leaves the buggy is a rider people
+ * talk about at the fire. Out of patience, it takes an honest look like anyone else and goes in.
+ * (With an egg just stowed it tries again, more briefly, and leaves without the second look.)
+ * @returns true while the bot is busy with it
+ */
+function lidErrand(game, p, ai, inp, dt) {
+  if (ai.lid !== 1) return false;
+  if (p.carry.length || p.mount || p.team !== TEAM.POSSE || !Eggs.crateEggs(game).length) { ai.lid = 2; return false; }
+  ai.lidT += dt;
+  const t = tailgate(game), b = p.body, d = dist(b.x, b.z, t.x, t.z);
+  if (d > 0.5) {
+    if (ai.lidT > ai.lidFor + 10) { ai.lid = 2; return false; } // something in the way: never mind
+    moveTo(p, ai, inp, t.x, t.z, 0, 0.4);
+    return true;
+  }
+  const c = Eggs.cratePos(game, _c);
+  inp.yaw = Math.atan2(c[0] - b.x, c[2] - b.z);
+  if (somethingToSwap(game, p) && ai.lidT < ai.lidFor) return true; // waiting for the others to go
+  ai.lid = 2;
+  if (ai.lidLook) ai.peekT = 1.4;
+  return false;
+}
 const isCentral = (game, e) => dist(e.x, e.z, game.nest.hoard.x, game.nest.hoard.z) < 3;
 function chooseEgg(game, p, ai) {
   const taken = new Set();
@@ -639,7 +685,7 @@ function raid(game, p, ai, inp, dt) {
   const st = game.state, bp = game.buggy.s.p, rules = game.rules, b = p.body;
   if (p.team === TEAM.BIRD) { turncoatRaid(game, p, ai, inp); return; }
   const key = game.nest.id + game.day;
-  if (ai.raidKey !== key) { ai.raidKey = key; ai.eggId = 0; ai.whistleAt = -1; ai.peekT = 0; ai.hadEgg = false; ai.waited = 0; ai.path = null; ai.goT = 0; ai.out = null; ai.spot = null; }
+  if (ai.raidKey !== key) { ai.raidKey = key; ai.eggId = 0; ai.whistleAt = -1; ai.peekT = 0; ai.hadEgg = false; ai.waited = 0; ai.path = null; ai.goT = 0; ai.out = null; ai.spot = null; planLid(game, p, ai); }
   const hs = humans(game);
   const late = game.subT > rules.raidTime - 55;
   const humansGo = hs.length > 0 && hs.every((q) => q.leaving);
@@ -648,7 +694,11 @@ function raid(game, p, ai, inp, dt) {
   // --- at the crate: a look under the lid (and, for one of us, something else) ---
   if (ai.hadEgg && !p.carry.length) {
     ai.hadEgg = false;
-    if (Eggs.nearCrate(game, p) && game.rng.chance(0.3)) ai.peekT = 1.4;
+    if (Eggs.nearCrate(game, p)) {
+      // an egg stowed: the Cuckoo finds a reason to stay a moment longer, and anyone may take a look
+      if (somethingToSwap(game, p)) { ai.lid = 1; ai.lidT = 0; ai.lidFor = game.rng.range(4, 9); ai.lidLook = false; }
+      else if (game.rng.chance(0.3)) ai.peekT = 1.4;
+    }
   }
   if (p.carry.length) ai.hadEgg = true;
   if (cuckoo && !p.carry.length) {
@@ -660,9 +710,10 @@ function raid(game, p, ai, inp, dt) {
       if (alone) act(game, p, 'whistle');
     }
   }
+  if (lidErrand(game, p, ai, inp, dt)) return;
   if (ai.peekT > 0 && !p.carry.length) {
     ai.peekT -= dt;
-    if (use(p, inp, 'inspect')) return;
+    if (!p.hold.done && use(p, inp, 'inspect')) return; // the lid is down again: off, as promptly as the Cuckoo is
     ai.peekT = 0;
   }
 
@@ -1125,8 +1176,12 @@ function boss(game, p, ai, inp, dt) {
   const big = game.birds.find((x) => x.kind === 'boss');
   if (!big) return;
   const key = 'roost' + game.day;
-  if (ai.raidKey !== key) { ai.raidKey = key; ai.whistleAt = p.cuckoo && game.rng.chance(0.4) ? game.rng.range(15, 50) : 1e9; ai.waited = 0; ai.path = null; ai.goT = 0; }
+  if (ai.raidKey !== key) { ai.raidKey = key; ai.whistleAt = p.cuckoo && game.rng.chance(0.4) ? game.rng.range(15, 50) : 1e9; ai.waited = 0; ai.path = null; ai.goT = 0; ai.peekT = 0; planLid(game, p, ai); }
   if (p.cuckoo && p.team === TEAM.POSSE && !p.whistleUsed && game.subT > ai.whistleAt) act(game, p, 'whistle');
+  // the crate is as unguarded here as at any nest
+  if (p.canSwap && !p.carry.length) { if (!p.hold.done) inp.b |= BTN.SWAP; return; }
+  if (lidErrand(game, p, ai, inp, dt)) return;
+  if (ai.peekT > 0 && !p.carry.length) { ai.peekT -= dt; if (!p.hold.done && use(p, inp, 'inspect')) return; ai.peekT = 0; }
   kit(game, p, ai, inp);
   const hs = humans(game), d = dist(p.body.x, p.body.z, big.x, big.z);
   // let people lead; bots hang a few steps back unless they are on their own

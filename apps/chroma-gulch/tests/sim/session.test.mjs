@@ -192,7 +192,7 @@ test('the same seed plays out the same way, to the last decimal: every rider, ev
 const flat = (k, v) => (v instanceof Set ? [...v] : v instanceof Map ? [...v] : typeof v === 'function' ? undefined : v);
 /** Everything about a game that a new session should have made new. */
 function slate(g) {
-  const skip = new Set(['world', 'rng', 'opts', 'players', 'eggs', 'vehicles', 'events', 'interactors', '_publicCache', 'botThink', 'eggDirty',
+  const skip = new Set(['world', 'rng', 'slyRng', 'opts', 'players', 'eggs', 'vehicles', 'events', 'interactors', '_publicCache', 'botThink', 'eggDirty', // (both dice roll on)
     'tick', 'time', 'sdt', 'nextBirdId', 'nextProjId', 'seed', // clocks and counters run on, by design
     'botMap']); // the bots' map of the last nest: a cache, rebuilt when the nest changes
   const out = { game: {}, players: {}, eggs: [], vehicles: [] };

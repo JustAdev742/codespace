@@ -75,6 +75,12 @@ function auditSession(n, seed, every = 3) {
     // the full sync a (re)joining client gets, checked at every phase boundary
     if (g.phase !== lastPhase) {
       lastPhase = g.phase;
+      // every fake in the game goes out in the egg table of a sync, as the egg it replaced
+      for (const e of g.eggs.values()) {
+        if (!e.fake) continue;
+        seen.fakesOnWire++;
+        assert.deepEqual(packEgg(e), packEgg({ ...e, fake: false }), `a fake packs differently from a real egg ${where()}`);
+      }
       for (const p of g.list()) {
         const sync = g.sync(p.id);
         seen.sync++;
@@ -105,6 +111,7 @@ test('whole sessions, every snapshot to every player: no Cuckoo identity, no fak
   assert.ok(priv > 50, `only ${priv} private events crossed the wire`);
   assert.ok(far > 100, `the Cuckoo was painted and far from a viewer in only ${far} snapshots`);
   assert.ok(near > 0, 'and never painted next to anybody');
+  assert.ok(fakes > 0, 'no fake egg ever crossed the wire: the Cuckoo never swapped, so nothing here was hiding one');
 });
 
 test('with four players there is no Cuckoo block, card or tell anywhere on the wire', () => {
