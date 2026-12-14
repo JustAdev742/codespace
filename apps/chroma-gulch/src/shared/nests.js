@@ -147,8 +147,22 @@ function buildNest(world, site, rng) {
   });
   nest.seeds = seeds;
   const nCol = world._noise.nCol;
+  // Patch borders wander: the nearest seed is looked up from a warped position. `warp` and
+  // `rimAt` are exposed on the zone so the renderer can draw exactly this layout.
+  const warp = (x, z, out) => {
+    out[0] = nCol(x * 0.09, z * 0.09) * 2.4;
+    out[1] = nCol(x * 0.09 + 31, z * 0.09 - 12) * 2.4;
+    return out;
+  };
+  /** Radius of the painted floor's ragged outline in the direction (dx, dz) from the centre. */
+  const rimAt = (dx, dz) => {
+    const d = Math.hypot(dx, dz) || 1;
+    return R + nCol(cx * 0.01 + (dx / d) * 2.2, 5.3 + (dz / d) * 2.2) * 3.5;
+  };
+  const wv = [0, 0];
   const seedAt = (x, z) => {
-    const wx = x + nCol(x * 0.09, z * 0.09) * 2.4, wz = z + nCol(x * 0.09 + 31, z * 0.09 - 12) * 2.4;
+    warp(x, z, wv);
+    const wx = x + wv[0], wz = z + wv[1];
     let best = null, bd = 1e18;
     for (let i = 0; i < seeds.length; i++) {
       const s = seeds[i];
@@ -163,12 +177,11 @@ function buildNest(world, site, rng) {
     contains: (x, z) => {
       const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
       if (d > R + 5) return false;
-      const edge = R + nCol(Math.atan2(dz, dx) * 2.2, cx * 0.01) * 3.5;
-      return d < edge && seedAt(x, z).c !== null;
+      return d < rimAt(dx, dz) && seedAt(x, z).c !== null;
     },
     colorAt: (x, z) => seedAt(x, z).c || world.groundColorAt(x, z, tmp),
     surfaceAt: (x, z) => seedAt(x, z).surf,
-    seedAt,
+    seedAt, warp, rimAt,
   });
 
   // --- cover ---

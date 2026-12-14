@@ -1,7 +1,8 @@
 // The valley floor: the exact height field the physics uses, drawn as 16x16 chunks with
-// distance LODs, plus the crisp painted floors of each nest (the camouflage puzzle boards).
+// distance LODs. Chunks under a nest also paint its patchwork floor (see nestfloor.js).
 import * as THREE from 'three';
 import { GRID_N, CELL, WORLD_HALF } from '../../../shared/world.js';
+import { nestFloorShader } from './nestfloor.js';
 
 const CH = 32; // cells per chunk side
 const VN = CH + 1; // vertices per chunk side
@@ -37,14 +38,22 @@ float tHash(vec2 p){ p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.23); 
 float tNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(tHash(i), tHash(i+vec2(1,0)), f.x), mix(tHash(i+vec2(0,1)), tHash(i+vec2(1,1)), f.x), f.y); }`;
 
-export function groundMaterial(opts = {}) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: !opts.map, ...opts });
+/**
+ * The valley floor's material. Given a nest's floor shader (nestfloor.js) it also paints that
+ * nest's patchwork over the ground it covers.
+ */
+export function groundMaterial(floor = null) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  if (floor) { mat.defines = { ...floor.defines }; mat.userData.floor = floor; }
+  mat.customProgramCacheKey = () => (floor ? 'cg-ground-nest' : 'cg-ground');
   mat.onBeforeCompile = (sh) => {
+    if (floor) Object.assign(sh.uniforms, floor.uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNor = normal;');
+    if (floor) sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>${floor.tail}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;\n${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;\n${NOISE_GLSL}${floor ? floor.head : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         // Grain and speckle give the eye something to track when moving; the average colour
         // (what camouflage is judged against) is left untouched.
@@ -66,7 +75,7 @@ export function groundMaterial(opts = {}) {
           float sLedge = smoothstep(0.42, 0.5, sBand) - smoothstep(0.5, 0.58, sBand);
           diffuseColor.rgb *= 1.0 + gSteep * ((sBand - 0.5) * 0.42 + (sFine - 0.5) * 0.14 + (sEro - 0.5) * 0.3 - sLedge * 0.16);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.13, 1.0, 0.84), gSteep * smoothstep(0.52, 0.8, sBand) * 0.55);
-        }`);
+        }${floor ? floor.main : ''}`);
   };
   return mat;
 }
@@ -78,6 +87,11 @@ export class Terrain {
     this.group = new THREE.Group();
     this.group.name = 'terrain';
     this.material = groundMaterial();
+    // each nest's floor is painted by the ground material of the chunks it reaches
+    this.floors = world.nests.map((nest) => {
+      const shader = nestFloorShader(nest);
+      return { nest: nest.id, x: nest.x, z: nest.z, reach: shader.reach, shader, material: groundMaterial(shader) };
+    });
     this.chunks = [];
     const { attr, ranges } = buildIndex();
     this.ranges = ranges;
@@ -115,78 +129,15 @@ export class Terrain {
       const x0 = cx * CH * CELL - WORLD_HALF, z0 = cz * CH * CELL - WORLD_HALF, size = CH * CELL;
       const centre = new THREE.Vector3(x0 + size / 2, (minY + maxY) / 2, z0 + size / 2);
       geo.boundingSphere = new THREE.Sphere(centre, Math.hypot(size / 2, size / 2, (maxY - minY) / 2 + SKIRT));
-      const mesh = new THREE.Mesh(geo, this.material);
+      const floor = this.floors.find((f) => Math.hypot(Math.max(x0 - f.x, 0, f.x - x0 - size), Math.max(z0 - f.z, 0, f.z - z0 - size)) < f.reach);
+      const mesh = new THREE.Mesh(geo, floor ? floor.material : this.material);
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
       this.chunks.push({ mesh, geo, centre, lod: -1 });
     }
-    this._buildNestFloors();
     engine.scene.add(this.group);
     this.update(engine.camera.position);
-  }
-
-  /** Paint each nest's patchwork onto a texture and drape it over the terrain grid. */
-  _buildNestFloors() {
-    const world = this.world;
-    this.floors = [];
-    for (const nest of world.nests) {
-      const R = nest.r + 7, px = 512;
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = px;
-      const ctx = canvas.getContext('2d');
-      const img = ctx.createImageData(px, px);
-      const zone = nest.zone;
-      const seedId = new Int16Array(px * px).fill(-1);
-      const seeds = nest.seeds;
-      for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
-        const x = nest.x - R + ((i + 0.5) / px) * 2 * R, z = nest.z - R + ((j + 0.5) / px) * 2 * R;
-        if (!zone.contains(x, z)) continue;
-        seedId[j * px + i] = seeds.indexOf(zone.seedAt(x, z));
-      }
-      for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) {
-        const k = j * px + i, id = seedId[k];
-        if (id < 0) continue;
-        const c = seeds[id].c;
-        // a painted line where two patches meet, so the boundaries read at a glance
-        const edge = (i > 0 && seedId[k - 1] !== id) || (j > 0 && seedId[k - px] !== id) || (i < px - 1 && seedId[k + 1] !== id) || (j < px - 1 && seedId[k + px] !== id);
-        const m = edge ? 0.8 : 1;
-        img.data[k * 4] = c[0] * 255 * m; img.data[k * 4 + 1] = c[1] * 255 * m; img.data[k * 4 + 2] = c[2] * 255 * m; img.data[k * 4 + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
-      // drape: reuse the terrain's own grid vertices so the decal is coplanar with the ground
-      const gx0 = Math.floor((nest.x - R + WORLD_HALF) / CELL), gx1 = Math.ceil((nest.x + R + WORLD_HALF) / CELL);
-      const gz0 = Math.floor((nest.z - R + WORLD_HALF) / CELL), gz1 = Math.ceil((nest.z + R + WORLD_HALF) / CELL);
-      const nx = gx1 - gx0 + 1, nz = gz1 - gz0 + 1;
-      const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), nor = new Float32Array(nx * nz * 3);
-      for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
-        const wx = (gx0 + x) * CELL - WORLD_HALF, wz = (gz0 + z) * CELL - WORLD_HALF, o = z * nx + x;
-        pos[o * 3] = wx; pos[o * 3 + 1] = world.heights[(gz0 + z) * GRID_N + gx0 + x]; pos[o * 3 + 2] = wz;
-        uv[o * 2] = (wx - (nest.x - R)) / (2 * R); uv[o * 2 + 1] = 1 - (wz - (nest.z - R)) / (2 * R);
-        const n = world.normalAt(wx, wz, [0, 1, 0], CELL);
-        nor[o * 3] = n[0]; nor[o * 3 + 1] = n[1]; nor[o * 3 + 2] = n[2];
-      }
-      const idx = [];
-      for (let z = 0; z < nz - 1; z++) for (let x = 0; x < nx - 1; x++) {
-        const a = z * nx + x, b = (z + 1) * nx + x, c = a + 1, d = b + 1;
-        idx.push(a, b, c, c, b, d);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      geo.setIndex(idx);
-      const mat = groundMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.receiveShadow = true;
-      mesh.renderOrder = 1;
-      mesh.matrixAutoUpdate = false;
-      this.group.add(mesh);
-      this.floors.push({ nest: nest.id, mesh, canvas });
-    }
   }
 
   update(camPos) {
