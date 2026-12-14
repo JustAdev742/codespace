@@ -7,17 +7,18 @@
   "row_blocks": 4,
   "chunks": 9,
   "pages_per_track": 5,
+  "flash_pages_per_track": 16,
   "firmware_bytes": 3664,
   "simulators": {
     "verilator": {
       "result": "PASS",
       "detail": "cycles=60738",
-      "seconds": 6.6
+      "seconds": 2.9
     },
     "icarus": {
       "result": "PASS",
       "detail": "cycles=60738",
-      "seconds": 22.4
+      "seconds": 20.5
     }
   },
   "firmware_console": [
@@ -29,5 +30,75 @@
     "scrub requested for tracks (bitmask): 7",
     "plane word-sets consumed by the NPU: 396",
     "PROTOTYPE PASS"
+  ],
+  "other_configurations": [
+    {
+      "rows": 1,
+      "lanes": 2,
+      "pass": true,
+      "row_blocks": 16,
+      "pages_per_track": 18,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "cycles=64132"
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "cycles=64132"
+        }
+      }
+    },
+    {
+      "rows": 2,
+      "lanes": 1,
+      "pass": true,
+      "row_blocks": 8,
+      "pages_per_track": 9,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "cycles=47014"
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "cycles=47014"
+        }
+      }
+    },
+    {
+      "rows": 8,
+      "lanes": 2,
+      "pass": true,
+      "row_blocks": 2,
+      "pages_per_track": 3,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "cycles=59562"
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "cycles=59562"
+        }
+      }
+    },
+    {
+      "rows": 4,
+      "lanes": 4,
+      "pass": true,
+      "row_blocks": 4,
+      "pages_per_track": 5,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "cycles=90090"
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "cycles=90090"
+        }
+      }
+    }
   ]
 }

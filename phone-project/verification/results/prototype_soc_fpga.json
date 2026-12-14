@@ -1,0 +1,51 @@
+{
+  "all_pass": true,
+  "weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude",
+  "rows": 4,
+  "lanes": 2,
+  "tracks": 4,
+  "row_blocks": 4,
+  "chunks": 9,
+  "pages_per_track": 5,
+  "flash_pages_per_track": 16,
+  "firmware_bytes": 3664,
+  "simulators": {
+    "verilator": {
+      "result": "PASS",
+      "detail": "cycles=60738",
+      "seconds": 5.6
+    },
+    "icarus": {
+      "result": "PASS",
+      "detail": "cycles=60738",
+      "seconds": 21.6
+    }
+  },
+  "firmware_console": [
+    "Strata prototype SoC: flash tracks -> carousel -> Lamina NPU",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 2 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "flash page reads per track: 15 15 15 10",
+    "scrub requested for tracks (bitmask): 7",
+    "plane word-sets consumed by the NPU: 396",
+    "PROTOTYPE PASS"
+  ],
+  "fpga": {
+    "status": "placed and routed (no bitstream loaded on hardware)",
+    "device": "Lattice ECP5 LFE5U-85F CABGA381",
+    "synthesis_cells": {
+      "CCU2C": 3701,
+      "DP16KD": 17,
+      "LUT4": 14489,
+      "TRELLIS_FF": 3509
+    },
+    "fmax_mhz": 37.42,
+    "target_mhz": 25.0,
+    "utilisation": {
+      "Total LUT4s": "25155/83640",
+      "Total DFFs": "3509/83640",
+      "DP16KD": "17/208"
+    }
+  }
+}

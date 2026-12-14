@@ -33,15 +33,30 @@ architecture rests on. P8 is a different order of commitment and should not star
 
 ## FPGA fit of the prototype SoC
 
-Open-source flow (Yosys `synth_ecp5`, nextpnr), target Lattice ECP5 LFE5U-85F, 25 MHz constraint.
-Result file: `verification/results/prototype_soc_fpga.json`.
+Open-source flow (Yosys `synth_ecp5`, nextpnr), target Lattice ECP5 LFE5U-85F (83,640 LUT4),
+25 MHz constraint. Result file: `verification/results/prototype_soc_fpga.json`; `make fpga`.
+**No bitstream was loaded on hardware**; this shows the design fits and meets timing in the tools.
 
-| Configuration (NPU rows × lanes) | Synthesis | Place and route |
-|---|---|---|
-| 4 × 2, original two-tree add unit | 85,470 LUT4, 36,276 flip-flops, 17 block RAMs | **Failed:** needs 103,832 of 83,640 logic cells (124%) |
-| 2 × 2, original add unit | 51,932 LUT4, 27,300 flip-flops, 13 block RAMs | **Not finished:** stopped by this environment's time limit after about 70 minutes |
-| 1 × 2, original add unit | — | Running when this revision was committed; result in the file above |
-| With the single-tree add unit (`npu/rtl/lamina_dot64.sv`, about a quarter of the size) | — | To be re-run |
+| NPU rows × lanes | RTL revision | Synthesis | Place and route |
+|---|---|---|---|
+| **4 × 2** | **Current** | 14,489 LUT4, 544 RAM cells (16 × 4), 3,509 flip-flops, 17 block RAMs | **Routed: 25,155 of 83,640 LUT4 (30%); 37.4 MHz against the 25 MHz target** |
+| 4 × 2 | Single-tree add unit, memories still in flip-flops | 67,911 LUT4, 36,277 flip-flops, 17 block RAMs | 90% of the LUT4s; stopped when the synthesis log showed the cause |
+| 1 × 2 | First | 35,229 LUT4, 22,812 flip-flops, 11 block RAMs | Routed at 49% of the LUT4s but only 4.8 MHz |
+| 2 × 2 | First | 51,932 LUT4, 27,300 flip-flops, 13 block RAMs | Not finished: stopped by this environment's time limit after about 70 minutes |
+| 4 × 2 | First | 85,470 LUT4, 36,276 flip-flops, 17 block RAMs | **Failed:** 103,832 of 83,640 logic cells (124%) |
 
-The NPU's select-and-add trees dominate: an ECP5 has no fast wide adders to map them to. A product
-FPGA prototype (P3) would use a larger device. No bitstream was loaded on hardware.
+What the failed attempts found, in order of effect:
+
+1. **Memories built from flip-flops.** The carousel FIFOs and the NPU's activation store were
+   written so that synthesis could not recognise them as memories (the FIFO wrote its storage
+   inside an asynchronously reset block; the activation store had 32 read addresses into one
+   array). About 33,000 flip-flops and their read multiplexers resulted. Both are now one-write,
+   one-read memories and map to RAM cells. An earlier revision of this page blamed the adders
+   for the size; the synthesis log showed that was wrong.
+2. **The add unit.** One balanced tree in place of two gated chains (`npu/README.md`).
+3. **A script fault.** With one NPU row the weight image is four times longer and overran the
+   emulated flash, so the 1 × 2 run failed in simulation. The flash is now sized from the
+   configuration, and `soc/run_proto.py` simulates four other array sizes on every run.
+
+The critical path runs from a FIFO read pointer through the RAM read and the add tree to the
+first pipeline register, which is where a faster build would add a register stage.

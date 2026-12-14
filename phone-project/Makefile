@@ -35,8 +35,10 @@ carousel: ## weight carousel RTL against behavioural flash
 	$(PY) memory/tb/run_carousel_tb.py
 soc: ## integrated prototype SoC running firmware in two simulators
 	$(PY) soc/run_proto.py
-fpga: ## place and route the prototype SoC (1 row x 2 lanes) for an ECP5-85F; slow
-	$(PY) soc/run_proto.py --rows 1 --lanes 2 --fpga --build build/soc_fpga1 --out verification/results/prototype_soc_fpga.json
+fpga: ## place and route the prototype SoC (4 rows x 2 lanes) for an ECP5-85F; about 15 minutes
+	$(PY) soc/run_proto.py --rows 4 --lanes 2 --fpga --build build/soc_fpga --out verification/results/prototype_soc_fpga.json
+fpga-large: ## the same for 8 rows x 4 lanes
+	$(PY) soc/run_proto.py --rows 8 --lanes 4 --fpga --build build/soc_fpga_8x4 --out verification/results/prototype_soc_fpga_8x4.json
 boot: ## boot ROM: RFC 8554 vectors, signed boot and seven refusals in QEMU
 	$(PY) firmware/tests/run_tests.py
 linux: ## verified boot chain to Linux in QEMU (needs the three .deb paths)

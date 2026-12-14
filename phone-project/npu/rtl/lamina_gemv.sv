@@ -66,12 +66,10 @@ module lamina_gemv #(
     assign s_ready = 1'b1;
 
     // ---------------------------------------------------------------- activations
-    // 16 x 32-bit words per (lane, chunk), all read in parallel. Registers here;
-    // an SRAM with a registered read in silicon (chunk index is known early).
-    reg [31:0] act_mem [0:LANES*CHUNKS*16-1];
-    always @(posedge clk) begin
-        if (act_we) act_mem[(act_lane*CHUNKS + act_chunk)*16 + act_word] <= act_wdata;
-    end
+    // 16 x 32-bit words per (lane, chunk), all read in parallel. One small memory per
+    // (lane, word), CHUNKS deep, declared in the lane loop below: each has one write and one
+    // read address, so FPGA tools map it to RAM cells; an SRAM with a registered read in
+    // silicon (the chunk index is known early).
 
     // ---------------------------------------------------------------- stage A
     reg  [CHUNK_AW-1:0] chunk_q;
@@ -94,7 +92,13 @@ module lamina_gemv #(
         for (l = 0; l < LANES; l = l + 1) begin : g_lane
             wire [64*ACT_W-1:0] x_l;
             for (k = 0; k < 16; k = k + 1) begin : g_xw
-                assign x_l[k*32 +: 32] = act_mem[(l*CHUNKS + chunk_q)*16 + k];
+                localparam [LANE_AW-1:0] L_ID = l;
+                localparam [3:0]         K_ID = k;
+                reg [31:0] act_mem [0:CHUNKS-1];
+                always @(posedge clk) begin
+                    if (act_we && act_lane == L_ID && act_word == K_ID) act_mem[act_chunk] <= act_wdata;
+                end
+                assign x_l[k*32 +: 32] = act_mem[chunk_q];
             end
             for (r = 0; r < ROWS; r = r + 1) begin : g_row
                 lamina_dot64 #(.ACT_W(ACT_W)) u_dot (

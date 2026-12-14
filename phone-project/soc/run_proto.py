@@ -33,7 +33,9 @@ from run_carousel_tb import track_images  # noqa: E402
 RTL = [ROOT / "third_party/picorv32/picorv32.v", ROOT / "soc/rtl/strata_proto_soc.v", ROOT / "soc/rtl/flash_emulator.v",
        ROOT / "memory/rtl/strata_fifo.v", ROOT / "memory/rtl/strata_carousel.v",
        ROOT / "npu/rtl/lamina_dot64.sv", ROOT / "npu/rtl/lamina_gemv.sv"]
-ROWS, LANES, CHUNKS, NMAG, PAGE_BEATS, NPAGES, BASE0 = 4, 2, 16, 3, 8, 16, 2
+ROWS, LANES, CHUNKS, NMAG, PAGE_BEATS, NPAGES_MIN, BASE0 = 4, 2, 16, 3, 8, 16, 2
+NPAGES = NPAGES_MIN                         # set per configuration in generate()
+OTHER_CONFIGS = [(1, 2), (2, 1), (8, 2), (4, 4)]   # rows x lanes also simulated on a default run
 CC = "riscv64-unknown-elf-gcc"
 
 
@@ -52,11 +54,16 @@ def generate(d: Path) -> dict:
     tracks = track_images(q, ROWS, NMAG)
     beats = len(tracks[0])
     pages = -(-beats // PAGE_BEATS)
+    # The emulated flash must hold every track: track t starts at page BASE0 + t and is `pages` long.
+    # Fewer rows per step means more row blocks and a longer track, so the size follows the configuration.
+    global NPAGES
+    NPAGES = max(NPAGES_MIN, -(-(BASE0 + NMAG + pages) // 8) * 8)
     digits = ROWS * 16
     with open(d / "flash.hex", "w") as f:
         for t, tr in enumerate(tracks):
             img = [int.from_bytes(rng.bytes(ROWS * 8), "little") for _ in range(NPAGES * PAGE_BEATS)]
             img[(BASE0 + t) * PAGE_BEATS:(BASE0 + t) * PAGE_BEATS + beats] = tr
+            assert len(img) == NPAGES * PAGE_BEATS, "track image does not fit the emulated flash"
             f.writelines(f"{w:0{digits}x}\n" for w in img)
 
     def expect(k):
@@ -83,7 +90,8 @@ def generate(d: Path) -> dict:
     words = [int.from_bytes(blob[i:i + 4], "little") for i in range(0, len(blob), 4)]
     (d / "firmware.hex").write_text("\n".join(f"{w:08x}" for w in words + [0] * (4096 - len(words))) + "\n")
     return {"weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude", "rows": ROWS, "lanes": LANES, "tracks": NMAG + 1,
-            "row_blocks": n_blocks, "chunks": n_chunks, "pages_per_track": pages, "firmware_bytes": len(blob)}
+            "row_blocks": n_blocks, "chunks": n_chunks, "pages_per_track": pages, "flash_pages_per_track": NPAGES,
+            "firmware_bytes": len(blob)}
 
 
 PNR_TIMEOUT = 5400
@@ -139,6 +147,7 @@ def main() -> None:
     ap.add_argument("--rows", type=int, default=ROWS, help="NPU rows computed per sweep step")
     ap.add_argument("--lanes", type=int, default=LANES, help="NPU lanes (independent activation vectors)")
     ap.add_argument("--pnr-timeout", type=int, default=PNR_TIMEOUT, help="seconds allowed for place-and-route")
+    ap.add_argument("--no-other-configs", action="store_true", help="simulate only the requested rows x lanes")
     args = ap.parse_args()
     ROWS, LANES, PNR_TIMEOUT = args.rows, args.lanes, args.pnr_timeout
     d = Path(args.build)
@@ -151,6 +160,22 @@ def main() -> None:
     print(console)
     res = {"all_pass": simlib.both_pass(sims), **info, "simulators": sims,
            "firmware_console": [l for l in console.splitlines() if l and not l.startswith(("TB_RESULT", "- "))]}
+    if not args.fpga and not args.no_other_configs:
+        # the same firmware and RTL at other array sizes, so the parameterisation is tested and not only the default
+        res["other_configurations"] = []
+        for r, l in OTHER_CONFIGS:
+            ROWS, LANES = r, l
+            sub = d / f"cfg_{r}x{l}"
+            sub.mkdir(exist_ok=True)
+            i2 = generate(sub)
+            s2 = simlib.run_two_sims("tb_proto_soc", [ROOT / "soc/tb/tb_proto_soc.v", *RTL], sub)
+            ok = simlib.both_pass(s2)
+            print(f"rows={r} lanes={l}: " + "  ".join(f"{n}={v['result']}" for n, v in s2.items()))
+            res["other_configurations"].append({"rows": r, "lanes": l, "pass": ok, "row_blocks": i2["row_blocks"],
+                                                "pages_per_track": i2["pages_per_track"],
+                                                "simulators": {n: {"result": v["result"], "detail": v["detail"][:120]} for n, v in s2.items()}})
+            res["all_pass"] = res["all_pass"] and ok
+        ROWS, LANES = args.rows, args.lanes
     if args.fpga:
         res["fpga"] = fpga(d)
         print("FPGA:", json.dumps(res["fpga"]))
