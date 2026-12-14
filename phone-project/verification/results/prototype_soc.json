@@ -12,12 +12,12 @@
     "verilator": {
       "result": "PASS",
       "detail": "cycles=60738",
-      "seconds": 6.7
+      "seconds": 6.6
     },
     "icarus": {
       "result": "PASS",
       "detail": "cycles=60738",
-      "seconds": 2.4
+      "seconds": 22.4
     }
   },
   "firmware_console": [
