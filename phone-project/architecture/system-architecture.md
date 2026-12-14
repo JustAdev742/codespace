@@ -89,6 +89,7 @@ It does **not** beat a 2026 flagship on peak CPU or GPU benchmarks (`research/02
 Plan view (top of phone at the left; dimensions from `thermal/thermal_sim.py`, which uses the same
 footprints): main board 56 × 69 mm at the top; battery 88 × 65 × 5.2 mm in the middle; daughter
 board (USB-C, speaker, microphone, haptic motor) at the bottom, linked by a flex cable beside the cell.
+Drawn to scale in `documentation/figures/strata-one-layout.svg`.
 
 ## 6. Repairability and longevity
 

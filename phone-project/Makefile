@@ -17,7 +17,7 @@ KERNEL_DEB  ?=
 BUSYBOX_DEB ?=
 OPENSBI_DEB ?=
 
-.PHONY: help venv quick npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts synth weights planes pages
+.PHONY: help venv quick npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts drawing synth weights planes pages
 
 help:
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -58,6 +58,8 @@ tier: ## memory-tier model (bandwidth, energy, endurance, cost)
 	$(PY) memory/model/tier_model.py
 cost: ## manufacturing cost model; writes manufacturing/cost-breakdown.md
 	$(PY) manufacturing/cost_model.py
+drawing: ## layout drawing of the phone from the design dimensions (SVG)
+	$(PY) documentation/figures/layout_drawing.py
 dts: ## compile the device tree
 	mkdir -p build && dtc -I dts -O dtb -o build/strata-one.dtb operating-system/strata-one.dts
 synth: ## gate counts with Yosys (needs NANGATE=path/to/NangateOpenCellLibrary_typical.lib)

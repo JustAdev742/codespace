@@ -8,6 +8,13 @@ checks. Nothing here is production-ready. Start with
 [`documentation/engineering-report.md`](documentation/engineering-report.md): what was built, what
 the tests showed, and what is unproven.
 
+## What it looks like
+
+![Layout drawing: front, back, inside and thickness stack](documentation/figures/strata-one-layout.svg)
+
+A layout drawing to scale, generated from the design dimensions (`make drawing`). It is not a
+render: no industrial design or mechanical CAD exists, and the sheet lists what is assumed.
+
 ## What is in here
 
 | Directory | Contents | Tested how |
