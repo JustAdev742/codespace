@@ -78,6 +78,9 @@ test('an unpainted chameleon in a sentry\'s view is noticed, spotted, squawked a
   assert.equal(p.day.spotted, 1, 'who blew it goes on the day\'s record');
   assert.ok(until(g, () => g.phase === PHASE.SHOWDOWN, 4));
   assert.equal(g.priv.cleanRaids || 0, 0);
+  // "a bird is looking at you" is a fact about sneaking: it does not follow the rider into the fight
+  step(g, 1);
+  assert.deepEqual([p.seen, p.exposed, g.snapshot(p.id).me.ex], [0, false, 0], 'the look that started the showdown is still on the rider\'s screen a second into it');
 });
 
 test('the squawk is a warning, not a verdict: break line of sight in time and the raid goes on', () => {

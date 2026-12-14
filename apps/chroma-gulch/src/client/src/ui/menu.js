@@ -48,7 +48,13 @@ export function buildLobby(ui) {
     try { await navigator.clipboard.writeText(url); copyBtn.textContent = 'Copied'; } catch { copyBtn.textContent = url; }
     setTimeout(() => { copyBtn.textContent = 'Copy invite link'; }, 1600);
   } });
-  let room = '', mineReady = false;
+  // the host's stepper for bot riders: without it a small posse could never make five, and so never meet the Cuckoo
+  const botCount = h('output', { 'aria-live': 'polite', text: '0' });
+  const fewer = h('button.btn.small', { type: 'button', text: '−', 'aria-label': 'Send a bot rider home', onclick: () => actions.bots(bots - 1) });
+  const more = h('button.btn.small', { type: 'button', text: '+', 'aria-label': 'Invite a bot rider', onclick: () => actions.bots(bots + 1) });
+  const botHint = h('p.hint');
+  const botRow = h('div.bots', { hidden: true }, h('div.row', h('span.name', 'Bot riders'), h('span.grow'), fewer, botCount, more), botHint);
+  let room = '', mineReady = false, bots = 0;
   const cardEls = {};
   for (const role of ROLES) {
     const d = ROLE_DEFS[role];
@@ -63,7 +69,7 @@ export function buildLobby(ui) {
   const el = h('div.screen.lobby.dim', { hidden: true },
     h('div.side',
       h('div.panel', h('h3', 'Posse code'), roomEl, h('div.row', copyBtn, h('button.btn.small.ghost', { text: 'Leave', onclick: () => actions.leave() }))),
-      h('div.panel', h('h3', 'The posse'), roster),
+      h('div.panel', h('h3', 'The posse'), roster, botRow),
     ),
     h('div.panel', notice, h('h2', 'Pick your chameleon'), cards,
       h('div.actions', readyBtn, startBtn, status),
@@ -109,6 +115,17 @@ export function buildLobby(ui) {
       const allReady = humans.every((p) => p.ready || p.id === msg.host);
       startBtn.disabled = !msg.canStart;
       const n = msg.players.length;
+      // The count shown is the bots that will ride: the ones invited, or the ones the game will
+      // put in the empty saddles anyway, whichever is more. So every press changes the posse.
+      const fillTo = msg.fill ? Math.max(0, MIN_PLAYERS - humans.length) : 0;
+      bots = Math.max(n - humans.length, fillTo);
+      const riders = humans.length + bots, short = CUCKOO_MIN_PLAYERS - riders;
+      botRow.hidden = !host;
+      botCount.textContent = String(bots);
+      fewer.disabled = bots <= fillTo;
+      more.disabled = riders >= MAX_PLAYERS;
+      botHint.textContent = short <= 0 ? `${riders} riders: one of them will be the Cuckoo.`
+        : `${riders} riders: no Cuckoo. ${short === 1 ? 'One more' : `${short} more`} and there will be.`;
       // a rider arriving or leaving is heard, not just listed
       if (lastCount >= 0 && room === lastRoom && n !== lastCount) ui.ctx.audio?.play(n > lastCount ? 'ui.join' : 'ui.leave');
       lastCount = n; lastRoom = room;

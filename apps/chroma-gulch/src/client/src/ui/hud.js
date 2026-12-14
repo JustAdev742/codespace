@@ -294,14 +294,17 @@ export function buildHud(ui) {
       if (s && s.paint >= 0) { _b[0] = ((s.paint >> 16) & 255) / 255; _b[1] = ((s.paint >> 8) & 255) / 255; _b[2] = (s.paint & 255) / 255; body = mixRgb(skin, _b, s.cover, _b); }
       world.groundColorAt(local.x, local.z, _g);
       swBody.style.background = rgbToCss(body); swGround.style.background = rgbToCss(_g);
+      // What it says is the reason first: an egg in the hands beats any coat, then the coat
+      // itself. `seen` (a bird has a clear look at you this instant) turns the reason into a warning.
+      const seen = !!me.ex, carrying = stealth && !!(me.c && me.c.length), hold = ui.hold.toLowerCase();
       let label, cls;
-      if (me.ex) { label = 'Carrying an egg — the birds can see you'; cls = 'bad'; }
-      else if (me.pt <= 0) { label = 'Unpainted — hold right mouse to paint'; cls = 'warn'; }
-      else if (me.cm > 0.8) { label = bossFight ? 'Hidden from the glare' : 'Hidden'; cls = 'good'; }
-      else if (me.cm > 0.3) { label = 'Half hidden — wrong shade'; cls = 'warn'; }
-      else { label = 'Wrong colour — repaint'; cls = 'bad'; }
+      if (carrying) { label = seen ? 'Carrying an egg — the birds can see you' : 'Carrying an egg — paint cannot hide it'; cls = 'bad'; }
+      else if (me.pt <= 0) { label = seen ? `A bird can see you — ${hold} right mouse to paint` : `Unpainted — ${hold} right mouse to paint`; cls = seen ? 'bad' : 'warn'; }
+      else if (me.cm > 0.8) { label = seen ? 'A bird can see you — running gives you away' : bossFight ? 'Hidden from the glare' : 'Hidden'; cls = seen ? 'bad' : 'good'; }
+      else if (me.cm > 0.3) { label = seen ? 'A bird can see you — wrong shade' : 'Half hidden — wrong shade'; cls = seen ? 'bad' : 'warn'; }
+      else { label = seen ? 'A bird can see you — wrong colour, repaint' : 'Wrong colour — repaint'; cls = 'bad'; }
       // shade forgives a rough match: say so, so that standing in it is a choice and not luck
-      if (!me.ex && me.pt > 0 && (me.li ?? 1) < 0.75) label += ' · in shade';
+      if (!seen && !carrying && me.pt > 0 && (me.li ?? 1) < 0.75) label += ' · in shade';
       setText(camoState, ui.ctx.settings.camoAssist === false ? '' : label);
       toggle(camo, 'good', cls === 'good'); toggle(camo, 'bad', cls === 'bad'); toggle(camo, 'warn', cls === 'warn');
       camoMeter.style.width = `${Math.min(100, (me.pt / (state.rules.paintDuration || 50)) * 100)}%`;
@@ -318,7 +321,7 @@ export function buildHud(ui) {
     const on = !!ck && state.you.team === TEAM.POSSE && g.ph !== PHASE.CAMPFIRE && g.ph !== PHASE.INTRO && g.ph !== PHASE.ENDING;
     show(cuckoo, on);
     if (!on) return;
-    setText(ckSwap, ck.sw > 0 ? (ck.can ? `Swap: hold X now (${ck.sw} left)` : `Swap ×${ck.sw} — X at the crate lid, alone`) : 'No swaps left today');
+    setText(ckSwap, ck.sw > 0 ? (ck.can ? `Swap: ${ui.hold.toLowerCase()} X now (${ck.sw} left)` : `Swap ×${ck.sw} — X at the crate lid, alone`) : 'No swaps left today');
     toggle(ckSwap, 'go', ck.sw > 0 && !!ck.can);
     const sneak = sneakPhase(g) && g.sub === 'sneak';
     show(ckWhistle, sneak);

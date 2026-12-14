@@ -64,6 +64,8 @@ export class UI {
     if (name !== 'game') { this.map.close(); this.camp.hide(); this.results.hide(); this.closeOverlay(true); this.hud.reset(); }
     if (name === 'menu') this.menu.focus();
   }
+  /** "Hold" or "Tap": what the hints call the gesture, by the player's own setting. */
+  get hold() { return this.ctx.settings.holdToggle ? 'Tap' : 'Hold'; }
   /** True while something on screen owns the mouse and keyboard. */
   get blocking() { return this.screen !== 'game' || !!this.modal || this.map.open || this.hud.chatOpen || this.results.open; }
   /** True while the mouse should be a cursor rather than the camera. */
@@ -155,14 +157,14 @@ export class UI {
       this.tip('horse', 'A horse goes where you point it: Shift to gallop, Ctrl to walk. It cannot carry the crate, but it gets you ahead of the buggy to scout the road.', 11);
     }
     if (g.ph === PHASE.TRAIL && g.sub === 'travel') {
-      if (!st.mounted) this.tip('buggy', 'The crate rides in the back of the buggy. Walk up beside it and hold E to take the reins, or climb in the back to steady the eggs. From behind the tailgate, E lifts the crate lid instead.');
+      if (!st.mounted) this.tip('buggy', `The crate rides in the back of the buggy. Walk up beside it and ${this.hold.toLowerCase()} E to take the reins, or climb in the back to steady the eggs. From behind the tailgate, E lifts the crate lid instead.`);
       else if (st.driving) this.tip('drive', 'W and S for the throttle, A and D to steer, Space for the handbrake. Watch the crate gauge, top right: keep it under the mark and nothing breaks.', 11);
       else if (st.mounted === MOUNT.BUGGY) this.tip('ride', 'Riding in the back, your hands steady the crate. M opens the map; click it to mark a spot for the driver.');
       if (g.st > 40) this.tip('photo', 'T raises your camera. Frame a landmark and click: each new one is a handful of straw for the crate.', 10);
     } else if (g.ph === PHASE.RAID && g.sub === 'sneak') {
       if (bird) this.tip('turncoat', 'You fly with the gang now. Find the posse and squawk (Q): any bird that hears you comes looking. Left click pecks.', 12);
       else {
-        this.tip('paint', 'Hold the right mouse button to paint yourself the colour of the ground under your feet. Matched, the birds look right through you.', 11);
+        this.tip('paint', `${this.hold} the right mouse button to paint yourself the colour of the ground under your feet. Matched, the birds look right through you.`, 11);
         if (me && me.pt > 0) this.tip('paint2', 'Paint only matches the ground you took it from. Step onto a different colour and repaint. Ctrl sneaks; G throws a pebble to turn heads.', 11);
         if (me && me.ex) this.tip('carry', 'Nobody can paint an egg. While you carry one the birds can see you: keep cover between you and them, or hand it to a friend with E.', 11);
         if ((g.s.banked || 0) > 0) this.tip('rideout', 'Got enough? Go back to the buggy and press L. When every rider is ready, the posse slips away unseen: a clean raid is worth extra.', 12);
@@ -179,9 +181,9 @@ export class UI {
       else if (g.sub === 'fight') this.tip('gallo', 'Watch the ground: red shows where each attack lands. Sidestep his charge so he hits a pillar, then let him have it while he is dizzy.', 12);
     } else if (g.ph === PHASE.GETAWAY) {
       if (bird) this.tip('getawayBird', 'The Golden Egg takes three knocks, and whoever carries it cannot fight back. Peck it out of their arms before it reaches the plane. Once, you can put it back on its perch.', 14);
-      else this.tip('getaway', 'The Golden Egg takes three knocks. Carry it to the plane, hold E to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.', 13);
+      else this.tip('getaway', `The Golden Egg takes three knocks. Carry it to the plane, ${this.hold.toLowerCase()} E to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.`, 13);
     }
-    if (pr && pr[0] === 'inspect') this.tip('inspect', 'Hold E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.');
+    if (pr && pr[0] === 'inspect') this.tip('inspect', `${this.hold} E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.`);
     if (pr && pr[0] === 'locked') this.tip('sitter', 'A sitter is on the eggs. Knock her off the hoard and they are yours for the taking.', 8);
     void local;
   }
@@ -212,7 +214,7 @@ export class UI {
         hud.toast(`${name(ev.id)} photographed ${ev.name}.${ev.gain ? ' A handful of straw for the crate.' : ''}`, 'good', 6500);
         break;
       }
-      case 'overturn': hud.toast(`The buggy is on its side${ev.by ? ` — ${name(ev.by)} at the reins` : ''}. Hold E beside it to heave it upright.`, 'egg', 8000); break;
+      case 'overturn': hud.toast(`The buggy is on its side${ev.by ? ` — ${name(ev.by)} at the reins` : ''}. ${this.hold} E beside it to heave it upright.`, 'egg', 8000); break;
       case 'flipped': hud.toast('The buggy is back on its wheels.'); break;
       case 'rescued': hud.toast('The buggy was hauled out and set back on the road. That cost an egg.', 'warn', 7000); break;
       case 'spill': hud.toast(`${plural(ev.n, 'egg')} tumbled out of the crate!`, 'egg', 7000); break;

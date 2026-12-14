@@ -65,7 +65,7 @@ export class Room {
       const bot = g.list().find((p) => p.bot);
       if (!bot) return { ok: false, error: 'That posse has already ridden out. Ask them for the next session.' };
       id = bot.id;
-      bot.bot = false; bot.name = name; bot.autopilot = false;
+      bot.bot = false; bot.fill = false; bot.name = name; bot.autopilot = false;
       g.setConnected(id, true);
     }
     const seat = { id, token: token(), client, name };
@@ -104,9 +104,9 @@ export class Room {
     }
   }
   /**
-   * Back in the lobby the game keeps only the riders who are still connected: the bots go home
-   * and so do the empty chairs. The seats have to agree with it, or a token would lead to a
-   * rider who no longer exists.
+   * Back in the lobby the game keeps the riders who are still connected and the bots the host
+   * invited: the bots that filled empty saddles go home, and so do the empty chairs. The seats
+   * have to agree with it, or a token would lead to a rider who no longer exists.
    */
   _reconcile() {
     const g = this.game;

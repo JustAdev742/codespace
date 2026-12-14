@@ -354,7 +354,7 @@ export function distract(game, x, z, radius = 13, secs = 5.5) {
 /** A call the gang knows: every bird nearby wakes, comes running, and looks hard. */
 export function rouse(game, x, z, radius = 34, secs = 9) {
   for (const b of game.birds) {
-    if (b.mode === 'fight' || b.state === BS.ALERT) continue;
+    if (b.mode === 'fight' || b.state === BS.ALERT || b.kind === 'boss') continue; // Don Gallo sleeps through a racket: his waking is the Roost's own business
     if (Math.hypot(b.x - x, b.z - z) > radius) continue;
     b.boost = secs; b.lookX = x; b.lookZ = z; b.arrived = false; b.calm = 0;
     setState(b, b.mode === 'post' || b.mode === 'circle' ? BS.SUSPICIOUS : BS.INVESTIGATE);

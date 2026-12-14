@@ -256,6 +256,8 @@ test('the Cuckoo can whistle him awake: once, on a fuse, and nobody is told who'
   assert.ok(Math.hypot(ev[0].x - ck.body.x, ev[0].z - ck.body.z) < 5 && ev[0].x % 6 === 0 && ev[0].z % 6 === 0, 'only roughly where from');
   assert.equal(g.sub, 'sneak');
   assert.ok(guards(g).some((b) => b.state !== BS.IDLE && b.state !== BS.PATROL), 'the watch pricks up at once');
+  step(g, 1);
+  assert.deepEqual([findBoss(g).state, findBoss(g).boss.act], [BS.SLEEP, 'sleep'], 'he sleeps on through the fuse: the racket is for the watch, and his waking is his own affair');
   assert.ok(until(g, () => g.sub === 'fight', WHISTLE_FUSE + 0.5));
   assert.ok(Math.abs(g.phaseT - WHISTLE_FUSE) < 0.1);
   assert.deepEqual([g.state.how, g.state.by], ['alarm', 0]);
@@ -978,6 +980,15 @@ test('he does not stay down: thirty seconds, then Don Gallo is up, furious, and 
   assert.ok(g.log.some((l) => /got back up/.test(l.text)));
   step(g, 0.5);
   assert.ok(g.state.boss && g.state.boss[5] === 3 && g.state.boss[7] === 1, 'his telegraphs are back on the wire');
+  // with the plane off the ground he only watches it go, and no half-finished warning is left painted on the mesa
+  const s = g.plane.s, parked = structuredClone(s);
+  s.p[1] += 40; s.air = true;
+  step(g, 3 * DT);
+  assert.equal(s.air, true);
+  assert.equal(g.state.boss, null, 'nothing is telegraphed while the plane is in the air');
+  Object.assign(s, parked);
+  step(g, 3 * DT);
+  assert.ok(g.state.boss && g.state.boss[5] === 3, 'and he takes it up again when it comes back down');
   // floor him again and he stays there a good while - but not for good
   dismiss(g);
   centre(g, boss);

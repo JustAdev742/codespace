@@ -14,7 +14,6 @@ export function h(spec, props, ...kids) {
       const v = props[k];
       if (v === undefined || v === null) continue;
       if (k === 'text') el.textContent = v;
-      else if (k === 'html') el.innerHTML = v; // only ever used with literals from this codebase
       else if (k === 'class') el.className += (el.className ? ' ' : '') + v;
       else if (k === 'dataset') Object.assign(el.dataset, v);
       else if (k === 'style') Object.assign(el.style, v);

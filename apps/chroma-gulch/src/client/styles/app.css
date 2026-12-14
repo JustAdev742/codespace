@@ -91,6 +91,12 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .roster .tagx { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 0.05rem 0.4rem; border-radius: 3px; border: 2px solid var(--ink); }
 .roster .tagx.ready { background: var(--good); color: #fff; border-color: #2c5e2a; }
 .roster .empty { opacity: 0.5; font-style: italic; }
+.lobby .bots { margin-top: 0.75rem; padding-top: 0.65rem; border-top: 2px solid rgba(43, 26, 18, 0.25); }
+.lobby .bots .row { flex-wrap: nowrap; }
+.lobby .bots .name { font-size: 0.78rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+.lobby .bots output { min-width: 1.7rem; text-align: center; font-weight: 600; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.lobby .bots .btn.small { min-width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.6rem; font-weight: 700; line-height: 1; }
+.lobby .bots .hint { margin: 0.5rem 0 0; }
 .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; }
 .card { pointer-events: auto; cursor: pointer; text-align: left; background: rgba(255, 255, 255, 0.34); border: 3px solid rgba(43, 26, 18, 0.5); border-radius: 6px; padding: 0.7rem 0.75rem 0.8rem; color: var(--ink); transition: transform 0.15s var(--ease), background 0.15s, border-color 0.15s; position: relative; }
 .card:hover { transform: translateY(-3px); background: rgba(255, 255, 255, 0.55); }
@@ -268,6 +274,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .mk.lm.done .cam { background: var(--good); } .mk.lm.done small { opacity: 0.55; }
 .mk.town .star { display: block; width: 0.8rem; height: 0.8rem; margin: 0 auto 1px; background: var(--rust); border: 2px solid var(--ink); transform: rotate(45deg); }
 .mk.strip small { font-weight: 500; opacity: 0.8; transform: translateY(-0.7rem); }
+.mk.under small { visibility: hidden; }
 .mk.dot i { display: block; width: 0.8rem; height: 0.8rem; margin: 0 auto 1px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper); }
 .mk.dot.me i { width: 1rem; height: 1rem; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85); }
 .mk.dot.buggy i { border-radius: 2px; background: var(--wood); width: 0.95rem; height: 0.7rem; box-shadow: 0 0 0 2px var(--gold); }
@@ -279,6 +286,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .compass::before { content: ''; position: absolute; top: -0.5rem; left: 50%; margin-left: -0.3rem; border: 0.3rem solid transparent; border-bottom-color: var(--ink); }
 .mapfoot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.5rem; }
 .mapfoot .hint { margin: 0; }
+.mapfoot .btn { flex: none; white-space: nowrap; }
 
 /* ---------- cards ---------- */
 .layer { position: absolute; inset: 0; }

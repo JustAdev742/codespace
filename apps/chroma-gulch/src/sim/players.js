@@ -11,11 +11,11 @@ export const EMOTES = ['howdy', 'point', 'laugh', 'shrug', 'cheer', 'accuse', 's
 
 const neutral = () => ({ s: 0, mx: 0, mz: 0, yaw: null, b: 0, ax: 0, az: 0 });
 
-export function createPlayer(game, { id, name, role, bot }) {
+export function createPlayer(game, { id, name, role, bot, fill }) {
   const def = ROLE_DEFS[role];
   const sp = game.world.spawn;
   return {
-    id, name, role, bot, connected: true, autopilot: false, ready: !!bot, host: false,
+    id, name, role, bot, fill: !!fill, connected: true, autopilot: false, ready: !!bot, host: false,
     team: TEAM.POSSE, cuckoo: false, skew: 1,
     body: makeBody(sp.x, sp.z, game.world),
     inputs: [], inp: neutral(), prevBtn: 0, lastSeq: 0, lastQueued: 0, starve: 0,
@@ -56,7 +56,7 @@ export function assignCuckoo(game) {
  * the part the draw has just dealt them. Nothing else. A rider is otherwise made new, so no paint,
  * no bruise, no vote and no stale bot brain from the last ride can follow them into this one.
  */
-const KEPT = ['id', 'name', 'role', 'bot', 'connected', 'autopilot', 'ready', 'host', 'team', 'cuckoo', 'skew', 'inputs', 'lastSeq', 'lastQueued'];
+const KEPT = ['id', 'name', 'role', 'bot', 'fill', 'connected', 'autopilot', 'ready', 'host', 'team', 'cuckoo', 'skew', 'inputs', 'lastSeq', 'lastQueued'];
 export function resetForSession(game, p) {
   const fresh = createPlayer(game, p), kept = {};
   for (const k of KEPT) kept[k] = p[k];

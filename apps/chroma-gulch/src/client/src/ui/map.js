@@ -10,6 +10,9 @@ import { rgbToCss } from '../../../shared/colors.js';
 const pct = (v) => `${(((v + WORLD_HALF) / (WORLD_HALF * 2)) * 100).toFixed(2)}%`;
 const place = (el, x, z) => { el.style.left = pct(x); el.style.top = pct(z); };
 const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+/** Roughly how wide a map label prints, in pixels, and how tall a marker with its label is. */
+const labelW = (text) => Math.max(20, text.length * 6.4);
+const MARK_H = 24;
 
 /** Paint the survey: hill-shaded ground colour, contour lines, water, roads and woods. */
 function drawBase(canvas, world) {
@@ -64,9 +67,10 @@ export function buildMap(ui) {
     h('div.panel.mappanel', h('div.maphead', title, timer), sheet, h('div.mapfoot', note, closeBtn)));
   let drawn = false, mode = 'view', slow = 0;
   const nestPins = new Map(), lmPins = new Map(), dots = new Map();
+  const standing = []; // labels that never move (town, airstrips, landmarks): { el, x, z }
 
   function build() {
-    clear(pins);
+    clear(pins); standing.length = 0;
     for (const n of world.nests) {
       const g = GANGS[n.gang] || { name: 'Don Gallo', accent: [0.9, 0.72, 0.2] };
       const votes = h('span.votes');
@@ -81,10 +85,16 @@ export function buildMap(ui) {
       place(m, l.x, l.z);
       lmPins.set(l.id, m);
       pins.append(m);
+      standing.push({ el: m, x: l.x, z: l.z, w: labelW(l.name) });
     }
     const t = h('div.mk.town', h('span.star'), h('small', 'Dusty Fork'));
     place(t, world.town.x, world.town.z); pins.append(t);
-    for (const a of world.airstrips) { const m = h('div.mk.strip', h('small', a.name)); place(m, (a.ax + a.bx) / 2, (a.az + a.bz) / 2); pins.append(m); }
+    standing.push({ el: t, x: world.town.x, z: world.town.z, w: labelW('Dusty Fork') });
+    for (const a of world.airstrips) {
+      const m = h('div.mk.strip', h('small', a.name)), x = (a.ax + a.bx) / 2, z = (a.az + a.bz) / 2;
+      place(m, x, z); pins.append(m);
+      standing.push({ el: m, x, z, w: labelW(a.name) });
+    }
   }
   sheet.addEventListener('click', (e) => {
     if (e.target.closest('button')) return;
@@ -116,7 +126,11 @@ export function buildMap(ui) {
     }
     const photos = state.photos || new Set();
     for (const [id, m] of lmPins) toggle(m, 'done', photos.has(id));
-    // people and vehicles
+    // People and vehicles. A posse rides together, so its names would print in one heap: every
+    // dot is always drawn, but a name only where it has room. The nests' names come first, then
+    // "You", then "The crate"; the standing labels (town, airstrip, landmark) step aside for
+    // those, and a rider's name appears when that rider is off somewhere on their own, which is
+    // when it is wanted.
     const seen = new Set();
     const dot = (key, cls, x, z, color, label) => {
       let dEl = dots.get(key);
@@ -126,15 +140,33 @@ export function buildMap(ui) {
       setText(dEl.lastChild, label || '');
       seen.add(key);
     };
+    const marks = [];
     for (const [id, r] of state.roster) {
       const p = state.players.get(id), last = p && p.last;
       if (!last || r.team === TEAM.BIRD) continue;
-      dot('p' + id, id === state.myId ? 'me' : 'pl', last.x, last.z, rgbToCss(ROLE_DEFS[r.role].skin), id === state.myId ? 'You' : r.name);
+      const me = id === state.myId;
+      marks.push({ key: 'p' + id, cls: me ? 'me' : 'pl', x: last.x, z: last.z, color: rgbToCss(ROLE_DEFS[r.role].skin), label: me ? 'You' : r.name, rank: me ? 0 : 3 });
     }
     for (const [id, v] of state.vehicles) {
       if (!v.last) continue;
-      dot('v' + id, v.kind === MOUNT.BUGGY ? 'buggy' : v.kind === MOUNT.PLANE ? 'plane' : 'horse', v.last.p[0], v.last.p[2], null, v.kind === MOUNT.BUGGY ? 'The crate' : v.kind === MOUNT.PLANE ? 'Plane' : '');
+      const buggy = v.kind === MOUNT.BUGGY, plane = v.kind === MOUNT.PLANE;
+      marks.push({ key: 'v' + id, cls: buggy ? 'buggy' : plane ? 'plane' : 'horse', x: v.last.p[0], z: v.last.p[2], color: null, label: buggy ? 'The crate' : plane ? 'Plane' : '', rank: buggy ? 1 : plane ? 2 : 4 });
     }
+    marks.sort((a, b) => a.rank - b.rank);
+    const k = (sheet.clientWidth || 1) / (WORLD_HALF * 2); // map pixels to the metre
+    // a nest's name is printed large, under its pin, with the gang's name under that
+    const taken = world.nests.map((n) => ({ x: n.x, z: n.z, w: n.name.length * 9.6, up: 18, down: 50 }));
+    /** Is there room for a label `w` wide at (x, z)? If so it is taken. */
+    const room = (x, z, w) => {
+      for (const t of taken) { const dz = (z - t.z) * k; if (Math.abs(x - t.x) * k < (w + t.w) / 2 + 3 && dz > -t.up && dz < t.down) return false; }
+      taken.push({ x, z, w, up: MARK_H, down: MARK_H });
+      return true;
+    };
+    const name = (m) => dot(m.key, m.cls, m.x, m.z, m.color, m.label && room(m.x, m.z, labelW(m.label)) ? m.label : '');
+    let i = 0;
+    for (; i < marks.length && marks[i].rank <= 1; i++) name(marks[i]);
+    for (const f of standing) toggle(f.el, 'under', !room(f.x, f.z, f.w));
+    for (; i < marks.length; i++) name(marks[i]);
     for (const [key, dEl] of dots) if (!seen.has(key)) { dEl.remove(); dots.delete(key); }
   }
 

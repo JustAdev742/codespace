@@ -344,6 +344,34 @@ test('when the session ends everyone still connected is back in the lobby togeth
   assert.ok(b.c.last('s'));
 });
 
+test('the bots the host invited are in the lobby again after the ride, so the next one is the same size - Cuckoo and all', () => {
+  const r = room();
+  const [a, b] = people(r, 2);
+  lobby(r, a, 'bots', { n: 3 }); // five riders: enough for a Cuckoo
+  const g = r.game;
+  const invited = g.list().filter((p) => p.bot).map((p) => p.id);
+  ride(r, a);
+  assert.deepEqual([g.players.size, g.list().filter((p) => p.cuckoo).length], [5, 1]);
+  a.c.clear();
+  finish(r, a);
+  const st = a.c.last('lobby');
+  assert.deepEqual(st.players.map((q) => [q.id, q.bot, q.ready, q.team]),
+    [[a.id, false, false, TEAM.POSSE], [b.id, false, false, TEAM.POSSE], ...invited.map((id) => [id, true, true, TEAM.POSSE])],
+    'the same five: the people to say when they are ready, the bots ready already');
+  assert.equal(g.list().some((p) => p.cuckoo), false, 'and nobody brings the last ride\'s secret into the lobby');
+  lobby(r, a, 'start');
+  assert.deepEqual([g.phase, g.players.size, g.list().filter((p) => p.cuckoo).length], [PHASE.INTRO, 5, 1], 'five again, so a Cuckoo again');
+  // the host can still send them home, and then the saddles are filled for one ride only
+  act(r, a, 'dbg', { cmd: 'skip' });
+  finish(r, a);
+  lobby(r, a, 'bots', { n: 0 });
+  assert.deepEqual(g.list().map((p) => p.id), [a.id, b.id]);
+  ride(r, a);
+  assert.equal(g.players.size, 4, 'two fill-ins make up the four');
+  finish(r, a);
+  assert.deepEqual(g.list().map((p) => p.id), [a.id, b.id], 'and they are gone again afterwards');
+});
+
 test('a rider who was away when the session ended can still come back - as a new arrival, not a crash', () => {
   const r = room();
   const [a, b] = people(r, 2);

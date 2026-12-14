@@ -154,7 +154,7 @@ export default {
           game.note('Don Gallo got back up', 'boss');
         }
       } else if (!inAir) updateBoss(game, boss, dt, g.arena);
-      else Birds.settle(game, boss);
+      else { Birds.settle(game, boss); st.boss = null; } // he stands and watches it go: no warning is left painted on the mesa
     }
 
     if (game.subT >= rules.getawayTime && !inAir) {

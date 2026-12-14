@@ -98,7 +98,11 @@ function attack(game, p) {
       const along = dx * sx + dz * sz, side = Math.abs(dx * sz - dz * sx);
       if (along > 0 && along < a.range + bird.def.radius && side < a.width / 2 + bird.def.radius && along < bd) { bd = along; best = bird; }
     }
-    if (best && !game.world.sightBlocked(b.x, b.z, best.x, best.z)) { dealt += Birds.damageBird(game, best, a.dmg, { by: p.id }); hits++; reach = bd; }
+    if (best && !game.world.sightBlocked(b.x, b.z, best.x, best.z)) {
+      const d = Birds.damageBird(game, best, a.dmg, { by: p.id });
+      if (d > 0) { hits++; dealt += d; } // a lash that bounces off charges nothing, like every other blow
+      reach = bd;
+    }
     hits += hitTurncoats(game, p, (x, z, r) => { const dx = x - b.x, dz = z - b.z, al = dx * sx + dz * sz; return al > 0 && al < a.range + r && Math.abs(dx * sz - dz * sx) < a.width / 2 + r; }, a.dmg);
   } else {
     // sweep / splash: everything in an arc

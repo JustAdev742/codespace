@@ -61,11 +61,12 @@ export class Game {
   }
 
   // --- roster ---------------------------------------------------------------
-  addPlayer({ id, name, role, bot = false }) {
+  /** `fill`: a bot that only makes up the numbers for one ride, as against one the host invited. */
+  addPlayer({ id, name, role, bot = false, fill = false }) {
     if (this.players.size >= MAX_PLAYERS) return null;
     const taken = new Set([...this.players.values()].map((p) => p.role));
     const pick = ROLES.find((r) => !taken.has(r)) || ROLES[this.players.size % ROLES.length];
-    const p = Players.createPlayer(this, { id, name: String(name || 'Stranger').slice(0, NAME_MAX), role: ROLES.includes(role) ? role : pick, bot });
+    const p = Players.createPlayer(this, { id, name: String(name || 'Stranger').slice(0, NAME_MAX), role: ROLES.includes(role) ? role : pick, bot, fill });
     this.players.set(id, p);
     this.order.push(id);
     this.rosterDirty = true;
@@ -129,7 +130,7 @@ export class Game {
       let n = 1;
       while (this.players.size < this.opts.minPlayers) {
         const id = `bot${n++}`;
-        if (!this.players.has(id)) this.addPlayer({ id, name: BOT_NAMES[(n + this.seed) % BOT_NAMES.length], bot: true });
+        if (!this.players.has(id)) this.addPlayer({ id, name: BOT_NAMES[(n + this.seed) % BOT_NAMES.length], bot: true, fill: true });
       }
     }
     if (this.players.size < this.opts.minPlayers) return false;
@@ -165,11 +166,18 @@ export class Game {
     this.subT = 0;
     this.state = {};
     this.syncAll = true; // every client gets a full egg/roster resync at a phase boundary
+    this._unwatch();
     this.emit('phase', { phase, day: this.day });
     const next = PHASES[phase];
     if (next.enter) next.enter(this);
   }
-  setSub(sub) { this.sub = sub; this.subT = 0; this.emit('sub', { sub }); }
+  setSub(sub) { this.sub = sub; this.subT = 0; this._unwatch(); this.emit('sub', { sub }); }
+  /**
+   * "A bird is looking at you" is written by the stealth pass and by nothing else. When the
+   * phase or its part changes nobody is being watched until a pass says so again: otherwise the
+   * last look of a raid would follow a rider through the whole showdown.
+   */
+  _unwatch() { for (const p of this.players.values()) { p.seen = 0; p.exposed = false; } }
   /** Rebuild the day's rules from the active modifiers. */
   refreshRules() { this.rules = applyModifiers(BASE_RULES, this.modifiers); }
   nextDay() {
@@ -188,7 +196,10 @@ export class Game {
     this.birds.length = 0; this.projectiles.length = 0; this.slowT = 0; this.timeScale = 1; this.buggyLocked = false;
     for (const id of [...this.order]) {
       const p = this.players.get(id);
-      if (p.bot || (!p.connected && !p.bot)) { this.players.delete(id); this.order = this.order.filter((x) => x !== id); } else { p.ready = false; p.team = TEAM.POSSE; p.cuckoo = false; }
+      // Home go the bots that only made up the numbers, and the riders who are not here. The bots
+      // the host invited stay: "ride again" is the same posse, not a smaller one without a Cuckoo.
+      if (p.bot ? p.fill : !p.connected) { this.players.delete(id); this.order = this.order.filter((x) => x !== id); }
+      else { p.ready = !!p.bot; p.team = TEAM.POSSE; p.cuckoo = false; }
     }
     this.rosterDirty = true; this.syncAll = true;
     this.emit('phase', { phase: PHASE.LOBBY, day: 0 });

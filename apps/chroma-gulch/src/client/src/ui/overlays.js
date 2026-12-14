@@ -49,6 +49,7 @@ const KEYS = [
 ];
 
 export function helpPanel(ui) {
+  const tap = !!ui.ctx.settings.holdToggle;
   const close = h('button.btn.primary', { text: 'Got it', onclick: () => ui.closeOverlay() });
   ui.overlay(h('div.panel.help',
     h('h2', 'How to play'),
@@ -59,10 +60,10 @@ export function helpPanel(ui) {
         h('h3', 'Eggs are fragile'),
         h('p', 'They crack when the buggy is driven hard, when they are dropped, when a carrier lands badly or gets pecked. Watch the crate gauge: past the mark, something breaks.'),
         h('h3', 'Paint'),
-        h('p', 'Hold right mouse to coat yourself in the colour under your feet. Matched, the birds look right through you. Step onto different ground and you stand out. Nobody can paint an egg: whoever carries one is in plain sight.'),
+        h('p', `${ui.hold} right mouse to coat yourself in the colour under your feet. Matched, the birds look right through you. Step onto different ground and you stand out. Nobody can paint an egg: whoever carries one is in plain sight.`),
         h('h3', 'The Cuckoo'),
         h('p', `With ${CUCKOO_MIN_PLAYERS} or more riders, one of you is secretly a bird, swapping real eggs for fakes. Talk it over at the campfire and vote.`)),
-      h('div', h('h3', 'Controls'), h('div.keys', KEYS.map(([k, t]) => [h('span', h('kbd', k)), h('span', t)]))),
+      h('div', h('h3', 'Controls'), h('div.keys', KEYS.map(([k, t]) => [h('span', h('kbd', tap ? k.replace('(hold)', '(tap)') : k)), h('span', t)]))),
     ),
     h('div.row', close)), { focus: close });
 }
@@ -94,7 +95,8 @@ export function settingsPanel(ui) {
         check('showFps', 'Show performance figures'),
         h('h3', 'Controls'),
         slider('sensitivity', 'Mouse sensitivity', 0.3, 2.5, 0.05, (v) => `${v.toFixed(2)}×`),
-        check('invertY', 'Invert vertical look')),
+        check('invertY', 'Invert vertical look'),
+        check('holdToggle', 'Tap instead of hold', 'One tap paints, stows an egg or lifts the lid; no key to keep down')),
       h('div',
         h('h3', 'Sound'),
         slider('master', 'Everything', 0, 1, 0.01), slider('music', 'Music', 0, 1, 0.01), slider('sfx', 'Effects', 0, 1, 0.01), slider('ambience', 'The valley', 0, 1, 0.01),

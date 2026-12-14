@@ -117,7 +117,7 @@ async function boot() {
       case 'lobby':
         state.lobby = m;
         ui.menu.setError('');
-        if (m.phase === PHASE.LOBBY) { ui.onLobby(m); ui.setScreen('lobby'); } else ui.setScreen('game');
+        if (m.phase === PHASE.LOBBY) { director.endSession(); ui.onLobby(m); ui.setScreen('lobby'); } else ui.setScreen('game');
         break;
       case 'error': forget(); net.close(); ui.error(m.error || 'Something went wrong.'); break;
       default: break;

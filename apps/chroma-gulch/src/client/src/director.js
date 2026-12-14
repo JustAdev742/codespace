@@ -1,11 +1,12 @@
 // The client-side director: turns the session's phase into camera, light and music, turns
 // keys into intents, and hands game events to the presentation layer.
-import { PHASE, BTN, MOUNT, TEAM, EGG } from '../../shared/constants.js';
+import { PHASE, BTN, MOUNT, TEAM, EGG, DT } from '../../shared/constants.js';
 import { SURF_NAMES } from '../../shared/surfaces.js';
 import { PF, BF } from '../../shared/protocol.js';
 import { WORLD_HALF } from '../../shared/world.js';
 import { angleDiff, clamp } from '../../shared/math.js';
 import { presentEvent } from './present.js';
+import { HoldLatch } from './latch.js';
 
 const ZERO = { x: 0, z: 0 };
 const LOOPS = ['bug.eng', 'bug.roll', 'bug.skid', 'paint', 'alarm', 'plane.eng', 'plane.wind', 'horse', 'hold', 'holdch'];
@@ -29,16 +30,27 @@ export class Director {
     this.focus = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, vehicleYaw: null, kind: 'foot', leadX: 0, leadZ: 0 };
     this._snap = true; this._time = ''; this._camp = ''; this._slow = 0; this._music = '';
     this._stride = new Map(); this._wasPlaying = false; this._alarm = false; this._ts = 1; this._hold = '';
+    this.latch = new HoldLatch();
   }
+  /** Out of the room altogether: forget everything. */
   reset() {
-    const { state, entities, fx, audio, projectiles, telegraphs } = this.ctx;
+    const { state, entities } = this.ctx;
     state.reset();
     entities.clear();
+    this._strike();
+  }
+  /** Back in the lobby after a ride: clear the stage, keep the saddle. */
+  endSession() {
+    if (this.ctx.state.endSession()) this._strike(); // the views go as the entities find their riders, birds and eggs gone
+  }
+  _strike() {
+    const { fx, audio, projectiles, telegraphs } = this.ctx;
     fx.clear();
     projectiles.clear();
     telegraphs.hideAll();
     this.setPhoto(false);
     this._snap = true; this._stride.clear(); this._ts = 1; this._hold = '';
+    this.latch.reset();
     audio.setSlowMo(1);
     for (const id of LOOPS) audio.stopLoop(id, 0.2);
     this._skid = false; this._holdCh = false; this._holdSide = ''; this._bug = null; this._prKey = ''; this._clockSec = -1;
@@ -51,8 +63,11 @@ export class Director {
     const inp = { s: 0, mx: 0, mz: 0, yaw: null, b: 0, ax: this.aim.x, az: this.aim.z };
     const blocked = this.ui.blocking;
     const ax = blocked ? ZERO : input.axes();
-    let b = blocked ? 0 : input.buttons();
-    if (!blocked && input.down('swap')) b |= BTN.SWAP;
+    let b = input.buttons(); // always polled, so a key struck behind a menu is spent there and not on the game
+    if (blocked) b = 0;
+    // tap instead of hold: one tap keeps the button down until the coat is on or the lid is up
+    if (blocked || !this.ctx.settings.holdToggle) this.latch.reset();
+    else b = this.latch.apply(b, state.me && state.me.pr ? state.me.pr[2] || 0 : 0, !!this._painting, DT);
     if (this.photo) { b |= BTN.CAMERA; b &= ~(BTN.ATTACK | BTN.PAINT); }
     inp.b = b;
     const steer = state.steering;

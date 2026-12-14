@@ -42,8 +42,7 @@ function pickPoll(game) {
 }
 
 function startVote(game, by, target) {
-  const st = game.state, c = game.priv.camp;
-  c.talkLeft = Math.max(8, game.rules.campTalkTime - c.talked);
+  const st = game.state;
   st.votesLeft--;
   by.accused = true;
   st.vote = { target: target.id, by: by.id, votes: { [by.id]: 1 } };
@@ -131,7 +130,7 @@ export default {
     const ck = Cuckoo.hidden(game);
     if (ck) ck.card = { poll: poll.id, want: game.rng.chance(0.5) ? 'a' : 'b' };
     const heat = !!res.alarm && game.day < DAYS;
-    game.priv.camp = { camp, poll, heat, talked: 0, talkLeft: rules.campTalkTime, tallyTime: TALLY_LEAD + list.length * rules.campTallyPerEgg + TALLY_TAIL, fakes: fake };
+    game.priv.camp = { camp, poll, heat, talked: 0, tallyTime: TALLY_LEAD + list.length * rules.campTallyPerEgg + TALLY_TAIL, fakes: fake };
     game.state = {
       camp: [Math.round(camp.x * 10) / 10, Math.round(camp.z * 10) / 10], seats,
       tally: { eggs: list, per: rules.campTallyPerEgg, lead: TALLY_LEAD, good: list.length - fake - cracked, cracked, fake },

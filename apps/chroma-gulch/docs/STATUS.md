@@ -1,0 +1,104 @@
+# Chroma Gulch - Status
+
+What is built, what is not, and what is wrong with it. Written 14 December 2026.
+`TESTING.md` holds the evidence for every "tested" on this page.
+
+## In one paragraph
+
+The whole game can be played from the title screen to the results, alone with bots or with four
+to eight people on one server: three days of trail, raid, showdown and campfire; the Cuckoo; the
+four chameleons; buggy, horses and plane; six would-you-rathers; the Roost, Don Gallo and the
+flight out. 233 automated tests and 7 end-to-end tests hold it to its rules. It has **not** been
+played by a group of people, drawn by a real graphics card, or run over the internet, so pacing,
+balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
+generated in code: nothing is a stand-in for an asset still to come, and that is also the ceiling
+on how it looks.
+
+## Roadmap
+
+| Stage | State |
+|---|---|
+| 1. Foundation: stack, architecture, build, tests, conventions | Done |
+| 2. Vertical slice: one valley, a nest, buggy, crate, fragile eggs, camouflage, birds, raid, showdown, campfire | Done |
+| 3. Multiplayer: 4-8 players, authority, hidden information, reconnection | Done on one machine. Not yet tried over the internet. |
+| 4. Complete core: Cuckoo, four chameleons, horse, plane, three days, polls, Lone Ranger, the Roost, Golden Egg, boss | Done |
+| 5. Presentation | Partly. Art, animation, audio, music, HUD, menus and onboarding exist throughout; see "Not built" for what the brief asks for that is missing. |
+| 6. Quality assurance | Partly. Automated, bot-played and scripted-browser testing are done. Human play, real hardware and real networks are not. |
+
+## Built and tested
+
+| | What there is | Held by |
+|---|---|---|
+| Session | Lobby, intro, three days of trail (vote on a nest, travel) - raid - showdown if spotted - campfire, then the Roost, the getaway and a results screen; "ride again" returns the same posse to the lobby | `session`, `e2e` |
+| Eggs | One state per egg, one door between states; cracks from impact, landing and crate stress, each with a named cause shown to the players; straw from landmark photographs absorbs cracks; fakes look real until the campfire | `eggs`, `campfire` |
+| Stealth | Paint samples the ground under your feet; judged against the ground you stand on, in the light you stand in; motion, shade, reeds and water count; an egg in the hands cannot be hidden; sight cones, hearing, suspicion, a squawk that can be escaped, pebbles to distract | `camo`, `detection`, `nestfield` |
+| Showdown | Top-down, two minutes, first side to hold ten eggs for fifteen seconds; an attack, an ability and a super for each chameleon; supers charged by blows that land | `showdown` |
+| Chameleons | Tongue (reach, yank, Reel In), Tail (two eggs, brace, Tail Slam), Eyes (sees gazes, marks, Quick Draw), Scales (repaints a friend, mends, Colour Bomb) | `showdown`, `camo`, `eggs` |
+| Cuckoo | None at four riders, one at five to eight; swap at the crate when alone, indistinguishable on the wire from an honest look; one whistle a raid; birds never attack it and its coat is a shade off; a secret card for each poll, an extra swap for winning it; flinch and faint to act hurt | `cuckoo`, `secrecy`, `detection` |
+| Campfire | The tally (cracked, missing, fake), a vote anyone can call, nobody removed: a found-out Cuckoo rides with the birds, a wronged rider becomes the Lone Ranger; one public would-you-rather with ties to whoever carried most | `campfire` |
+| Polls | Six, as data: gull or emus, brakes or map, paint or tongue, noon or night, many or padded, fakes or vote; applied the next day, gone the day after | `rules`, `campfire` |
+| Vehicles | Buggy with suspension, roll-over and a crate that feels every bump; horses; a plane with take-off, stall and landings that can break eggs; the driver's own vehicle predicted and corrected | `vehicles` |
+| The Roost | A sneak that can earn the first blow, Don Gallo in three phases with warned attacks, the Golden Egg (three knocks), a pursuit, the flight out; every ending | `roost` |
+| World | One valley 1.3 km across: a town, three gang nests, the Roost mesa, a lake, desert, grass, woods and canyon; eight landmarks to photograph; 2500 props; morning to dusk on the trail, sunset and night | `nestfield`, by eye |
+| Multiplayer | One authoritative server; posses by four-letter code; per-player snapshots with secrets only where they belong; reconnection by token; a bot keeps an absent rider's saddle; limits on rooms, sockets, rates and message sizes; a tick that throws ends one room, not the server | `net/room`, `secrecy`, `e2e` |
+| Bots | Play every role including the Cuckoo, fill empty saddles, and can be invited by the host to make a posse of five or more | `bots`, `session` |
+| Interface | Title, lobby (code, invite link, chameleon pick, ready, bot riders), HUD (crate, camouflage read-out, abilities, objectives, posse), valley map, role card, campfire, results, how-to-play, pause, settings | by eye, in a scripted browser |
+| Comfort | Reduce motion, larger text, camouflage in words, tap instead of hold, camera shake off, field of view, sensitivity, invert look, four volumes, three quality levels, gamepad | `latch`, `input`, by eye |
+| Audio | 149 effects, 10 loops and a score in 14 states that follows the phase, all synthesised in code; positional | `tools/audio-check.mjs` (78 checks; see `docs/AUDIO.md`) |
+
+## Not built
+
+Asked for in the brief and absent. In rough order of how much each would be missed:
+
+1. **Weather.** Time of day changes; there is no rain, dust or wind system.
+2. **Interiors.** Buildings are exteriors only.
+3. **Cinematics.** Phases open with a title card; there are no cut scenes.
+4. **Key rebinding.** The bindings are a table in `input.js`; there is no screen to change them.
+5. **Touch controls and small screens.** Keyboard and mouse or a gamepad are required.
+6. **Lobby chat and removing a rider.** Chat exists in play, not in the lobby; a host cannot kick.
+7. **Hosting.** There is no public server. `npm start` runs one on your machine.
+
+## Not known
+
+Each of these needs something this workspace does not have:
+
+- **Whether it is fun, and whether it takes 35 minutes.** Bots finish in 16-24 minutes. No group
+  of people has played. Balance between the chameleons, the difficulty of the raids, and whether
+  the Cuckoo can win are all untested against humans.
+- **Frame rate.** Draw calls, triangles and script time are measured; the frame rate, its 1% and
+  0.1% lows and video memory on a real graphics card are not.
+- **The internet.** Vehicle prediction has only met a server 2 ms away.
+- **How it sounds.** The audio has been measured (levels, spectra, timing, leaks) and never
+  listened to. The picture has only been seen through a software rasteriser.
+- **Other browsers.** Only Chromium has run it.
+
+## Known bugs
+
+**Critical** (cannot play, or the session is corrupted): none known.
+
+**High** (an important system is broken): none known.
+
+**Medium**
+
+- Bots are spotted in most raids (22 of 24 at eight riders, 16 of 24 at five), so a solo game
+  with bots nearly always becomes a showdown.
+- A bot Cuckoo has never beaten a bot posse (0 of 24 sessions). Whether that is the bots or the
+  Cuckoo's odds cannot be told without people.
+- A long, flared landing can run off the end of the town airstrip.
+- If a found-out Cuckoo carries the Golden Egg back to its perch, the bots' response is untested.
+- The first tick of a raid with eight bots costs 12-15 ms of a 16.7 ms step.
+
+**Low**
+
+- A yellow-green patch shows on the rim of a mesa west of Bonewash Canyon.
+- The red-dust paint board at Bonewash Canyon is close in colour to the desert around it.
+- No message is shown when a bot takes over the wheel of a stopped buggy.
+- The terrain alone costs 167-187 draw calls in the widest views.
+
+## What to do next
+
+1. Play it: one evening with five or more people, on their own machines, against a hosted server.
+   Nothing else on this page can be settled without that.
+2. Measure on real hardware (`npm run perf` works against any Chromium) and set frame-rate targets.
+3. Make the bots stealthier, then judge the Cuckoo's odds.
+4. Work down "Not built" from the top.

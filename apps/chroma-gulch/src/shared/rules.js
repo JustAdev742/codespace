@@ -28,7 +28,6 @@ export const BASE_RULES = {
   clutchMul: 1, // nest clutch size multiplier
   fragility: 1, // multiplies every source of egg damage
   cratePadding: 1, // divides crate stress
-  crateCapacity: 40,
 
   // stealth
   paintTime: 1.0, // seconds of holding to coat yourself

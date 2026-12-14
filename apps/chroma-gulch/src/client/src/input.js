@@ -11,6 +11,9 @@ export const DEFAULT_KEYS = {
   leave: ['KeyL'], haul: ['KeyH'], help: ['F1'],
 };
 
+/** Keys that are buttons of the simulation, by action. */
+const KEY_BTN = { jump: BTN.JUMP, sprint: BTN.SPRINT, sneak: BTN.SNEAK, interact: BTN.INTERACT, ability: BTN.ABILITY, super: BTN.SUPER, swap: BTN.SWAP };
+
 export class Input {
   constructor(canvas, settings) {
     this.canvas = canvas;
@@ -21,6 +24,7 @@ export class Input {
     this.enabled = true; // false while a text field or menu has focus
     this.wantLock = false; // third-person modes capture the pointer; top-down modes do not
     this.pressed = new Set(); // actions pressed since last consume
+    this.struck = 0; // buttons that went down since the last poll: a tap that fits between two frames still counts once
     this.onAction = () => {};
     this.bindings = { ...DEFAULT_KEYS };
     this._codeToAction = new Map();
@@ -29,13 +33,13 @@ export class Input {
 
     window.addEventListener('keydown', (e) => this._key(e, true));
     window.addEventListener('keyup', (e) => this._key(e, false));
-    window.addEventListener('blur', () => { this.keys.clear(); this.mouse.left = this.mouse.right = false; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouse.left = this.mouse.right = false; this.struck = 0; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.keys.clear(); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
-      if (e.button === 2) this.mouse.right = true; // holding to paint works on the very click that captures the mouse
+      if (e.button === 2) { this.mouse.right = true; this.struck |= BTN.PAINT; } // holding to paint works on the very click that captures the mouse
       if (this.wantLock && !this.locked) { this.requestLock(); return; }
-      if (e.button === 0) { this.mouse.left = true; this.pressed.add('primary'); this.onAction('primary'); }
+      if (e.button === 0) { this.mouse.left = true; this.struck |= BTN.ATTACK; this.pressed.add('primary'); this.onAction('primary'); }
     });
     window.addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.left = false; if (e.button === 2) this.mouse.right = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -60,7 +64,7 @@ export class Input {
     if (!action) return;
     if (e.code === 'Tab' || e.code === 'Space' || e.code === 'F1' || e.code.startsWith('Arrow')) e.preventDefault();
     if (down) {
-      if (!this.keys.has(e.code)) { this.pressed.add(action); this.onAction(action); }
+      if (!this.keys.has(e.code)) { this.pressed.add(action); this.struck |= KEY_BTN[action] || 0; this.onAction(action); }
       this.keys.add(e.code);
     } else this.keys.delete(e.code);
   }
@@ -90,15 +94,23 @@ export class Input {
     const z = (this.down('forward') ? 1 : 0) - (this.down('back') ? 1 : 0) - pad.ly;
     return { x: clamp(x, -1, 1), z: clamp(z, -1, 1) };
   }
+  /**
+   * The buttons down this tick. One that was pressed and let go since the last call is still
+   * reported, once: at a low frame rate a quick tap can fall wholly between two polls, and a
+   * jump or a tap-to-paint that vanishes is worse than one that lasts a tick.
+   */
   buttons() {
+    const struck = this.struck;
+    this.struck = 0;
     if (!this.enabled) return 0;
-    let b = this.pad.btn;
+    let b = this.pad.btn | struck;
     if (this.down('jump')) b |= BTN.JUMP;
     if (this.down('sprint')) b |= BTN.SPRINT;
     if (this.down('sneak')) b |= BTN.SNEAK;
     if (this.down('interact')) b |= BTN.INTERACT;
     if (this.down('ability')) b |= BTN.ABILITY;
     if (this.down('super')) b |= BTN.SUPER;
+    if (this.down('swap')) b |= BTN.SWAP;
     if (this.mouse.right) b |= BTN.PAINT;
     if (this.mouse.left) b |= BTN.ATTACK;
     return b;

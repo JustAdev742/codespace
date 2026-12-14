@@ -240,9 +240,45 @@ test('a second session starts as clean as the first: no paint, no bruise, no vot
   verdict(g, 6, again);
 });
 
+test('the bots the host invited ride a second session as well as the first; the ones that filled saddles go home', () => {
+  // five invited bots: a posse big enough for a Cuckoo, and nobody but bots to carry anything over
+  const g = new Game({ seed: 21, debug: true, fillBots: true, minPlayers: 4, endingTime: 1 });
+  installBots(g);
+  for (let i = 1; i <= 5; i++) g.addPlayer({ id: `bot${i}`, name: `B${i}`, bot: true });
+  g.start();
+  dbg(g, 'cuckoo', { id: 'bot2' });
+  const thrown = new Set();
+  const first = play(g, { each: (gm) => {
+    // leave marks on the bots themselves: a loyal one thrown out, then the Cuckoo found out
+    if (gm.phase !== PHASE.CAMPFIRE || gm.sub !== 'talk' || thrown.has(gm.day)) return;
+    thrown.add(gm.day);
+    dbg(gm, 'out', { id: gm.day === 1 ? 'bot3' : 'bot2' });
+  } });
+  verdict(g, 5, first);
+  assert.deepEqual([g.players.get('bot3').team, g.players.get('bot2').team], [TEAM.RANGER, TEAM.BIRD], 'the first session threw two of them out');
+  assert.ok(until(g, () => g.phase === PHASE.LOBBY, 5));
+  assert.deepEqual(g.list().map((p) => [p.id, p.bot, p.team, p.cuckoo, p.ready]), [1, 2, 3, 4, 5].map((i) => [`bot${i}`, true, TEAM.POSSE, false, true]),
+    'the same five are in the lobby, back in the posse, nobody the Cuckoo, all ready');
+  assert.equal(g.start(), true);
+  assert.deepEqual([g.day, g.players.size, g.list().filter((p) => p.cuckoo).length], [1, 5, 1], 'five riders again, so a Cuckoo again');
+  for (const p of g.list()) assert.equal(p.ai, null, `${p.id} starts the second ride with the brain it ended the first with`);
+  const again = play(g);
+  verdict(g, 5, again);
+  // and a posse of nothing but fill-ins leaves nobody behind
+  const f = bots(4, 21, { endingTime: 1, debug: true });
+  f.start();
+  dbg(f, 'day', { n: 3 });
+  for (let i = 0; i < 6 && f.phase !== PHASE.GETAWAY; i++) { dbg(f, 'skip'); step(f, 7); }
+  assert.equal(f.phase, PHASE.GETAWAY);
+  dbg(f, 'skip');
+  assert.ok(until(f, () => f.phase === PHASE.LOBBY, 5));
+  assert.equal(f.players.size, 0, 'the fill-ins went home');
+});
+
 test('"ride again": the result stays up until everyone who is still here has had enough of it', () => {
   const g = people(5, 4, { endingTime: 600 });
-  g.addPlayer({ id: 'bot9', name: 'Dusty', bot: true });
+  g.addPlayer({ id: 'bot9', name: 'Dusty', bot: true }); // one the host invited
+  g.addPlayer({ id: 'bot8', name: 'Hank', bot: true, fill: true }); // one that only filled a saddle
   g.start();
   dbg(g, 'day', { n: 3 });
   for (let i = 0; i < 6 && g.phase !== PHASE.GETAWAY; i++) { dbg(g, 'skip'); step(g, 7); }
@@ -257,8 +293,9 @@ test('"ride again": the result stays up until everyone who is still here has had
   assert.equal(g.phase, PHASE.ENDING, 'three of the four who are here have said so');
   assert.equal(act(g, 'u5', 'again'), true, 'the one who is away may say it too; it changes nothing');
   act(g, 'u4', 'again');
-  assert.equal(g.phase, PHASE.LOBBY, 'the fourth says so: back to the lobby, without waiting for the bot or the empty chair');
-  assert.deepEqual(g.list().map((p) => p.id), ['u1', 'u2', 'u3', 'u4'], 'the bot has gone home and the empty chair is cleared');
+  assert.equal(g.phase, PHASE.LOBBY, 'the fourth says so: back to the lobby, without waiting for the bots or the empty chair');
+  assert.deepEqual(g.list().map((p) => [p.id, p.ready]), [['u1', false], ['u2', false], ['u3', false], ['u4', false], ['bot9', true]],
+    'the empty chair is cleared and the bot that filled a saddle has gone home; the one the host invited is still here, and ready');
   assert.equal(act(g, 'u1', 'again'), false, 'and in the lobby there is nothing to ride again from');
 });
 

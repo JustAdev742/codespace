@@ -184,6 +184,23 @@ test('landing a hit charges the super, a miss does not, and a full charge is ann
   }
 });
 
+test('a blow that does no damage charges nothing, whoever lands it', () => {
+  for (const role of ['tongue', 'tail', 'eyes', 'scales']) {
+    const g = arena(5, { roles: [role, 'tail', 'eyes', 'scales'] });
+    const p = P(g, 1), a = ROLE_DEFS[role].attack;
+    const { A, B, yaw } = findLine(g, { dist: role === 'eyes' ? 14 : a.range - 0.8, avoid: [] });
+    place(g, p, A.x, A.z, yaw);
+    const target = dummy(g, B.x, B.z, 'megaGull');
+    target.invuln = 99; // as Don Gallo is while he winds up
+    const hp0 = target.hp;
+    for (let i = 0; i < 5; i++) press(g, p, BTN.ATTACK, yaw, a.cd + 0.6);
+    assert.equal(target.hp, hp0);
+    assert.equal(events(g, 'birdHurt').length, 0);
+    assert.equal(p.superCharge, 0, `${role}: five blows that bounced off still filled the super to ${p.superCharge.toFixed(2)}`);
+    if (a.kind !== 'shot') assert.ok(events(g, 'attack').every((e) => e.n === 0), `${role}: and they were reported as hits`);
+  }
+});
+
 test('nobody fights with an egg in their arms', () => {
   const g = arena(5);
   const p = P(g, 1), a = ROLE_DEFS.tongue.attack;

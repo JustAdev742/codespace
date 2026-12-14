@@ -79,6 +79,21 @@ export class ClientState {
     this.err[0] = this.err[1] = this.err[2] = 0; this.lobby = null; this.result = null; this.photos = new Set(); this.aimMode = false;
   }
 
+  /**
+   * The ride is over and the posse is back in the lobby. Nothing of the old session is left
+   * standing - no snapshot will come to clear it away - but the saddle, the roster and the
+   * result are kept. Returns whether there was anything to clear.
+   */
+  endSession() {
+    if (this.g.ph === 'lobby' && !this.players.size && !this.vehicles.size && !this.birds.size && !this.eggs.size) return false;
+    this.players.clear(); this.vehicles.clear(); this.birds.clear(); this.eggs.clear();
+    this.g = { ph: 'lobby', sub: '', t: 0, st: 0, day: 0, ts: 1, nest: null, crate: [0, 0, 0, 0], s: {} };
+    this.me = null; this.pending = []; this.gotSnap = false;
+    this.driving = false; this.steering = 0; this.mounted = 0; this.wasMounted = false;
+    this.err[0] = this.err[1] = this.err[2] = 0; this.aimMode = false;
+    return true;
+  }
+
   // --- authoritative data in ---------------------------------------------------
   applySync(m) {
     if (m.id) this.myId = m.id;

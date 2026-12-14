@@ -295,7 +295,9 @@ export class Entities {
       }
       // awareness: "?" grows as suspicion builds, "!" once you are made
       const ic = v.icon;
-      if (a.asleep) { ic.material = ICONS.z; ic.visible = true; ic.scale.setScalar(0.6 + Math.sin(this.time * 2) * 0.08); }
+      // asleep, a bird is folded to about two thirds of its height: the Z sits over the bird, not over where its head was
+      ic.position.y = a.asleep ? -v.model.height * 0.33 : 0;
+      if (a.asleep) { ic.material = ICONS.z; ic.visible = true; ic.scale.setScalar((0.6 + Math.sin(this.time * 2) * 0.08) * (sb.kind === 'boss' ? 1.8 : 1)); }
       else if (a.stunned) { ic.material = ICONS.star; ic.visible = true; ic.scale.setScalar(0.7); }
       else if (s.state === BS.ALERT || s.state === BS.CHASE || s.alert >= 0.99) { ic.material = ICONS.bang; ic.visible = st.g.ph === 'raid' || (st.g.ph === 'boss' && st.g.sub === 'sneak'); ic.scale.setScalar(1.25 + Math.sin(this.time * 14) * 0.12); }
       else if (s.alert > 0.08) { ic.material = ICONS.q; ic.visible = true; ic.scale.setScalar(0.5 + s.alert * 0.8); }
