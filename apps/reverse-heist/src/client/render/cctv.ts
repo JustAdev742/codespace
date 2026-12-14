@@ -1494,18 +1494,6 @@ function crack(ctx: CanvasRenderingContext2D, n: number) {
 
 const circle12: [number, number][] = Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2), Math.sin((i / 12) * Math.PI * 2)]);
 const shadowPts: V3[] = circle12.map(() => [0, 0, 0.012]);
-/** scratch polygons for mirrored figure faces, by vertex count */
-const reflPts: V3[][] = [];
-const GLOSSY = new Set(["marble", "steel", "vinyl"]);
-
-/** Is the floor under a point polished enough to show a reflection? */
-function glossyAt(map: GameMap, f: FloorId, x: number, y: number): boolean {
-  const fl = map.floors[f];
-  const i = idx(Math.min(map.W - 1, Math.max(0, Math.floor(x))), Math.min(map.H - 1, Math.max(0, Math.floor(y))));
-  if (fl.tile[i] === T_OUTDOOR) return false;
-  const room = fl.room[i] >= 0 ? map.rooms[fl.room[i]] : null;
-  return !!room && GLOSSY.has(roomFloorMaterial(room.id, false, room.def.style));
-}
 
 /** An elliptical glow over the projected footprint of a disc on the floor. */
 function floorGlow(ctx: CanvasRenderingContext2D, p: Proj, x: number, y: number, r: number, color: string, alpha: number) {
@@ -1737,29 +1725,6 @@ function drawActor(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, a: Feed
   const seal = hpx > 26 && !input.lite;
   ctx.lineWidth = 0.8;
   ctx.lineJoin = "round";
-  // a polished floor shows whoever stands on it, upside down and faint, strongest at the feet
-  if (!input.lite && input.large && mode === "normal" && hpx > 40 && L > 0.12 && glossyAt(map, a.f, a.x, a.y)) {
-    for (const { f } of vis) {
-      if (f.emit) continue;
-      const n0 = f.pts.length;
-      const m = (reflPts[n0] ??= Array.from({ length: n0 }, () => [0, 0, 0] as V3));
-      let zc = 0;
-      for (let i = 0; i < n0; i++) {
-        m[i][0] = f.pts[i][0];
-        m[i][1] = f.pts[i][1];
-        m[i][2] = -f.pts[i][2];
-        zc += f.pts[i][2];
-      }
-      const fade = 1 - Math.min(1, zc / n0 / 1.5);
-      if (fade < 0.08) continue;
-      const n = projectPoly(p, m, polyBuf);
-      if (n < 3) continue;
-      const k = lit * 0.8;
-      ctx.fillStyle = `rgba(${Math.min(255, f.rgb[0] * k) | 0},${Math.min(255, f.rgb[1] * k) | 0},${Math.min(255, f.rgb[2] * k) | 0},${(0.2 * fade * fog).toFixed(3)})`;
-      tracePoly(ctx, n);
-      ctx.fill();
-    }
-  }
   for (const { f } of vis) {
     const n = projectPoly(p, f.pts, polyBuf);
     if (n < 3) continue;

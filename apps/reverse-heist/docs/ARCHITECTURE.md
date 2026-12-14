@@ -203,6 +203,22 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
     merged into runs and darken the floor beside them; prop shadows and people's shadows lean
     away from the nearest fixture of their own group. None of it feeds back into detection, which
     still uses the group's level alone.
+  - **The 3D engine** (`render/gl.ts`, WebGL2). The high-detail picture. It takes the same scenes
+    (built "raw", without the light field folded into their shade) and turns them into triangle
+    meshes: opaque geometry, an alpha layer (wall-base and ceiling shade, furniture shadows,
+    painted lines, the lines and bands the canvas renderer draws on faces) and glass; doors,
+    status lamps and people are rebuilt each frame. A 52 × 31 light-map texture is filled every
+    frame from the lighting groups' levels, lamp colours and the baked falloff, and sampled per
+    pixel a little into the room from each surface, so light never leaks through a wall face.
+    The fragment shader adds procedural materials by a per-vertex material id and, on polished
+    floors, a highlight and the mirrored scene (drawn first, upside down, at half size). The
+    result goes through bloom and a camera shader (lens, fringing, grain, scanlines, vignette,
+    infrared, thermal, interference, compression) and is copied onto the feed's own 2D canvas,
+    where rain, tags and the on-screen text are drawn as before; hit boxes are projected on the
+    CPU and passed through the same lens formula. One shared context serves every feed. The
+    engine starts "probing": the main monitor's first frames are timed end to end, and it either
+    becomes "ok" or gives up for the session, after which `renderFeedGL` returns null and callers
+    use `renderFeed`. A frame is re-timed every so often, and context loss also falls back.
   - **Models** (`render/mesh.ts`, `render/props.ts`). Each prop is built once per scene as flat
     faces in its own frame (across its front, into its depth, up), mapped onto its map footprint
     and turned to face its room: a long side for oblong props, the back to a wall for square ones.

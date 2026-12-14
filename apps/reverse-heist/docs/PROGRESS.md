@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone: 14, buildings, planner and accounts.** Milestones 1 to 13 are complete. Validation
+**Current milestone: 15, the 3D engine.** Milestones 1 to 14 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
 testing) was run after milestone 9 and again after each milestone since; every defect it found
 has been fixed and the results below are from the latest run. What has not been checked, and why, is
@@ -23,9 +23,28 @@ listed under [Not verified](#not-verified).
 | 11 | CCTV models: jointed 3D people and robots, 3D furniture, machines and vehicles | Done |
 | 12 | 3D doors on the feeds, follow a tagged intruder, camera framing | Done |
 | 13 | Presentation and depth: CCTV lighting, rebuilt characters, live title screen and shift start, crew map overhaul, commendations and service record | Done |
-| 14 | Two new buildings and a second campaign chapter, the pre-shift planner, Quick Play, smarter crews and scripted operator, night events, accounts with cloud saves and leaderboards, a redesigned front end | Done (results below) |
+| 14 | Two new buildings and a second campaign chapter, the pre-shift planner, Quick Play, smarter crews and scripted operator, night events, accounts with cloud saves and leaderboards, a redesigned front end | Done |
+| 15 | A 3D engine for the camera feeds (per-pixel light, materials, reflections, bloom, lens), digital zoom, weather on the feeds | Done (results below; its speed on a real graphics card is not verified, see Not verified) |
 
 ## Completed features
+
+**The 3D engine** (`src/client/render/gl.ts`). With Picture quality set to high detail (the
+default), the camera feeds are drawn by a WebGL2 engine instead of the canvas painter: real depth,
+light worked out per pixel from a light map of the floor (each lighting group's level times the
+falloff from its fixtures, so a room whose lights you switch off goes dark exactly as before),
+surface materials (veined marble with joints, carpet, vinyl, raised floor, concrete, steel plate,
+asphalt that turns slick in rain, plaster with a dado and skirting, painted blockwork, facade
+glazing, ceiling tiles), the room mirrored in polished floors, soft shade where walls meet floors
+and ceilings and under furniture and people, smooth edges (4× multisampling on the main monitor),
+and a camera pass: glow from lamps and screens, lens distortion, colour fringing, grain,
+scanlines, vignette, infrared and thermal. Labels, tags and clicks follow the lens. The canvas
+renderer is still there as the Performance picture and as the fallback: the first frames on the
+main monitor are timed, and a machine that cannot keep up (no graphics acceleration) goes back
+to it for the rest of the session. `?gl=force` and `?gl=off` in the address override the choice.
+
+**Digital zoom and weather.** The main monitor zooms to 3× (Z, the mouse wheel or the Zoom key)
+and the picture can be dragged around within the camera's own view; it changes only what you
+see, not what the camera detects. During a storm, outdoor cameras show rain and lightning.
 
 **Buildings.** Three buildings, each a full two-floor map on the same grid: the **Meridian Trust**
 bank (the original), the **Ashcombe Auction House** (an open saleroom with the stairs and lift
@@ -275,6 +294,10 @@ No open functional bugs are known. Defects found during validation and fixed:
 
 | Found by | Defect | Fix |
 |---|---|---|
+| Review | The Picture quality switch in Settings changed nothing (the renderer it was meant for had not been built) | It now chooses between the 3D engine and the canvas renderer |
+| Screenshots | The engine's first frame was black: creating a render target displaced the light map from its texture unit | Textures are rebound before every pass |
+| Frame timing | On software rendering the engine ran at 6 fps and its speed check never tripped, because it did not time the copy out to the feed's canvas | The check times whole frames end to end, with a tighter budget, and repeats now and then |
+| Screenshots | The vault door's frame plates (cut round the bore) were drawn as fans and came out wrong | Concave polygons are ear-clipped |
 | Planner tests | A night whose config named no building loaded whichever building the title screen or planner had drawn last | No building means the bank; the active building always follows the match's own map |
 | Review | The CCTV renderer's baked light, fixtures and scenes and the crew map's plans were cached per floor or camera, so a second building in one page showed the first one's rooms | All caches are keyed per building |
 | Review | The crew map drew the bank's exits on every building | Exits come from the building's own map |
@@ -367,7 +390,9 @@ reinforcement.
 An absent operator always loses, so nothing wins the night for you; the crew reacts to what the
 operator does.
 
-**Performance** (production build, headless Chromium with software rendering, so a real GPU does
+**Performance** (after milestone 15 on a slower test machine: the previous build measured 44–59 fps on it and this one 40–55 fps on the canvas fallback; the table below is from the faster machine used until milestone 14)
+
+**Performance, earlier machine** (production build, headless Chromium with software rendering, so a real GPU does
 better; with the lighting, 3D models and doors, the score playing and the crew inside; re-run
 after milestone 14):
 
@@ -385,6 +410,12 @@ after milestone 14):
 | Network per player | ≈1 KB/s on the wire (8–14 KB/s JSON before compression) |
 
 ## Not verified
+
+- **The 3D engine on a real graphics card.** This container renders in software, where the
+  engine draws correctly (screenshots in every camera mode, tagging, all tests) but far too
+  slowly, so here the game falls back to the canvas renderer as designed. How fast the engine
+  runs on real graphics hardware, phones included, has not been measured; the automatic fallback
+  is the safety net if a device cannot hold the frame rate.
 
 - **Accounts against the live database from this container.** The development container cannot
   open Postgres connections to the internet, so the Postgres store was tested against a local
