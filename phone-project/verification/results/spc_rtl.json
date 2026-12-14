@@ -162,7 +162,7 @@
     "verilator": {
       "result": "PASS",
       "detail": "pages=13 compressed_words_checked=5763 page_words_checked=13312",
-      "seconds": 3.0
+      "seconds": 3.3
     },
     "icarus": {
       "result": "PASS",
