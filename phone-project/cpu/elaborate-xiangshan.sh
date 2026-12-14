@@ -29,5 +29,11 @@ JAVA_OPTS="-Xmx2G" mill -i -Djvm-xmx=8G -Djvm-xss=256m xiangshan.runMain top.Top
   --firtool-opt "-O=release --disable-annotation-unknown --lowering-options=explicitBitcast,disallowLocalVariables,disallowPortDeclSharing,locationInfoStyle=none"
 rc=$?
 echo "[$(date +%T)] ELAB rc=$rc"
+[ $rc -eq 0 ] || exit $rc
+# Step 3: behavioural models for the memories the elaboration left as black boxes
+# (array_*_ext). Needed to simulate the core (cpu/sim/run_xs_sim.py); upstream's own
+# Makefile runs the same script.
+echo "[$(date +%T)] step 3: memory models"
+./scripts/gen_sep_mem.sh ./scripts/vlsi_mem_gen build/rtl/XSTop.sv.conf build/rtl || exit 12
 ls build/rtl 2>/dev/null | wc -l
-exit $rc
+exit 0

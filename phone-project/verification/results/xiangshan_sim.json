@@ -1,0 +1,62 @@
+{
+  "core": "XiangShan kunminghu-v2 f2145ad, MinimalConfig, 1 core, generated XSTop",
+  "note": "Simulation of generated RTL. MinimalConfig is the reduced configuration of the core, not the phone's; no benchmark was run and simulated cycles per second say nothing about the core's speed.",
+  "tools": {
+    "verilator": "5.020",
+    "compiler": "riscv64-unknown-elf-gcc, -march=rv64imac_zicsr -mabi=lp64"
+  },
+  "build": {
+    "verilate": "ok",
+    "compile": "ok",
+    "rtl_files": 1880,
+    "verilate_seconds": 173,
+    "compile_seconds": 279,
+    "timing_source": "file times of the first build on this machine (4 cores, 3 compile jobs, -O1 for hot code, -O0 for the rest)",
+    "generated_cpp_files": 270,
+    "generated_cpp_megabytes": 665,
+    "verilator_memory_note": "3.6 GB resident seen 76 s into verilation; the peak was not recorded"
+  },
+  "runs": {
+    "hello": {
+      "result": "PASS",
+      "detail": "PASS cycles=14411",
+      "cycles": 14411,
+      "seconds": 24.7,
+      "simulated_cycles_per_second": 583,
+      "console": [
+        "XiangShan MinimalConfig: hello",
+        "checksum 0c4c3340ec41a45c",
+        "fib(15) 0000000000000262"
+      ]
+    },
+    "strata": {
+      "result": "PASS",
+      "detail": "PASS cycles=78328",
+      "cycles": 78328,
+      "seconds": 133.2,
+      "simulated_cycles_per_second": 588,
+      "console": [
+        "Strata prototype SoC: flash tracks -> carousel -> Lamina NPU",
+        "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+        "sweep with 2 of 3 magnitude planes: 32/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+        "flash page reads per track: 15 15 15 10",
+        "scrub requested for tracks (bitmask): 7",
+        "plane word-sets consumed by the NPU: 396",
+        "PROTOTYPE PASS"
+      ]
+    }
+  },
+  "strata_config": {
+    "weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude",
+    "rows": 4,
+    "lanes": 2,
+    "tracks": 4,
+    "row_blocks": 4,
+    "chunks": 9,
+    "pages_per_track": 5,
+    "flash_pages_per_track": 16,
+    "firmware_bytes": 3664
+  },
+  "all_pass": true
+}

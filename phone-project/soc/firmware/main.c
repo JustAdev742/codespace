@@ -8,13 +8,17 @@
 #include "strata_regs.h"
 #include "vectors.h"
 
-#define REG(a)        (*(volatile unsigned *)(a))
+#define REG(a)        (*(volatile unsigned *)(unsigned long)(a))
+/* Addresses of the PicoRV32 prototype SoC; the XiangShan test bench (cpu/sim) overrides them with -D. */
+#ifndef UART_DATA
 #define UART_DATA     0x10000000u
 #define UART_STAT     0x10000004u
 #define FINISH        0x10000008u
 #define CAR           0x20000000u
 #define NPU           0x20010000u
 #define RESULTS       0x20020000u
+#define SYS           0x20030000u
+#endif
 
 static void putc_(char c) { while (REG(UART_STAT) & 1) { } REG(UART_DATA) = (unsigned char)c; }
 static void puts_(const char *s) { while (*s) putc_(*s++); }
@@ -44,10 +48,11 @@ static unsigned sweep(unsigned k, const int *expect)
     REG(NPU + NPU_RESULT_BLOCKS) = 0;                 /* reset result capture */
     REG(CAR + CAR_PLANES) = k;
     REG(CAR + CAR_CTRL) = CAR_CTRL_START;                 /* go */
-    while (!(REG(CAR + CAR_CTRL) & CAR_STAT_DONE)) { }
-    while (REG(NPU + NPU_RESULT_BLOCKS) != V_BLOCKS) { }
-    for (volatile int d = 0; d < 8; d++) { }   /* last block is still being written to the result RAM */
+    while (!(REG(SYS + SYS_IRQ_STATUS) & SYS_IRQ_SWEEP)) { }      /* carousel done and all results stored */
     unsigned bad = 0;
+    if (!(REG(CAR + CAR_CTRL) & CAR_STAT_DONE) || REG(NPU + NPU_RESULT_BLOCKS) != V_BLOCKS || (REG(SYS + SYS_STATUS) & 1)) bad++;
+    REG(SYS + SYS_IRQ_STATUS) = SYS_IRQ_SWEEP;
+    if (REG(SYS + SYS_IRQ_STATUS) & SYS_IRQ_SWEEP) bad++;
     for (unsigned i = 0; i < V_BLOCKS * V_ROWS * V_LANES; i++)
         if ((int)REG(RESULTS + RESULT_WORD(i)) != expect[i]) bad++;
     puts_("sweep with "); putu(k); puts_(" of "); putu(V_NMAG); puts_(" magnitude planes: ");
@@ -59,6 +64,9 @@ void main(void)
 {
     unsigned bad = 0;
     puts_("Strata prototype SoC: flash tracks -> carousel -> Lamina NPU\n");
+    unsigned caps = REG(SYS + SYS_CAPS);
+    if (REG(SYS + SYS_ID) != SYS_ID_VALUE || SYS_CAPS_ROWS(caps) != V_ROWS || SYS_CAPS_LANES(caps) != V_LANES ||
+        SYS_CAPS_TRACKS(caps) != V_NMAG + 1 || SYS_CAPS_ACT_CHUNKS(caps) < V_CHUNKS) bad++;
     load_activations();
     REG(CAR + CAR_CHUNKS) = V_CHUNKS;
     REG(CAR + CAR_BLOCKS) = V_BLOCKS;

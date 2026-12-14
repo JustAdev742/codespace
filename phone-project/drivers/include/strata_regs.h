@@ -3,8 +3,8 @@
  * Register map of the Strata weight tier (carousel) and the Lamina NPU.
  *
  * One definition shared by the RTL prototype's firmware (soc/firmware/main.c, exercised in
- * simulation by soc/run_proto.py) and by the kernel driver that is still to be written
- * (operating-system/README.md). The RTL that implements it is soc/rtl/strata_proto_soc.v,
+ * simulation by soc/run_proto.py) and by the Linux driver
+ * (drivers/linux/strata_wp.c). The RTL that implements it is soc/rtl/strata_periph.v,
  * memory/rtl/strata_carousel.v and npu/rtl/lamina_gemv.sv. Offsets are from each block's base;
  * all registers are 32 bits, little-endian.
  */
@@ -31,6 +31,21 @@
 #define NPU_ACT_DATA        0x08    /* W: four signed 8-bit activations at the pointer */
 #define NPU_PLANE_WORDS     0x0C    /* R: plane word-sets consumed since reset (diagnostic) */
 #define NPU_RESULT_BLOCKS   0x10    /* R: row blocks whose results are captured.  W: any value restarts capture */
+
+/* ---- system block of the prototype peripheral (soc/rtl/strata_periph.v) */
+#define SYS_ID              0x00    /* R: SYS_ID_VALUE */
+#define   SYS_ID_VALUE          0x53545231u         /* "STR1" */
+#define SYS_CAPS            0x04    /* R: what this instance was built with */
+#define   SYS_CAPS_ROWS(v)      ((v) & 0xff)
+#define   SYS_CAPS_LANES(v)     (((v) >> 8) & 0xff)
+#define   SYS_CAPS_TRACKS(v)    (((v) >> 16) & 0xf)     /* sign plane + magnitude planes */
+#define   SYS_CAPS_ACT_CHUNKS(v) (((v) >> 20) & 0xff)   /* 64-activation chunks per lane */
+#define   SYS_CAPS_RES_AW(v)    (((v) >> 28) & 0xf)     /* log2 of result words */
+#define SYS_IRQ_EN          0x08    /* RW: which SYS_IRQ_* bits raise the interrupt line */
+#define SYS_IRQ_STATUS      0x0C    /* R: pending events.  W: 1 clears SYS_IRQ_SWEEP */
+#define   SYS_IRQ_SWEEP         (1u << 0)   /* carousel finished and every result block is in the result memory */
+#define   SYS_IRQ_SCRUB         (1u << 1)   /* CAR_SCRUB is non-zero; cleared by acknowledging there */
+#define SYS_STATUS          0x10    /* R: bit 0 = a sweep is running */
 
 /* ---- result memory of the prototype: signed 32-bit dot products, index = (block * rows + row) * lanes + lane */
 #define RESULT_WORD(i)      (4 * (i))

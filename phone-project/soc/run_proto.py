@@ -30,7 +30,8 @@ import lamina_model as lm  # noqa: E402
 import simlib  # noqa: E402
 from run_carousel_tb import track_images  # noqa: E402
 
-RTL = [ROOT / "third_party/picorv32/picorv32.v", ROOT / "soc/rtl/strata_proto_soc.v", ROOT / "soc/rtl/flash_emulator.v",
+RTL = [ROOT / "third_party/picorv32/picorv32.v", ROOT / "soc/rtl/strata_proto_soc.v", ROOT / "soc/rtl/strata_periph.v",
+       ROOT / "soc/rtl/flash_emulator.v",
        ROOT / "memory/rtl/strata_fifo.v", ROOT / "memory/rtl/strata_carousel.v",
        ROOT / "npu/rtl/lamina_dot64.sv", ROOT / "npu/rtl/lamina_gemv.sv"]
 ROWS, LANES, CHUNKS, NMAG, PAGE_BEATS, NPAGES_MIN, BASE0 = 4, 2, 16, 3, 8, 16, 2

@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * strata_wp - Linux driver for the Strata weight-path prototype peripheral
+ * (soc/rtl/strata_periph.v): weight carousel, Lamina engine and result memory behind one
+ * register block with one interrupt.
+ *
+ * What it does is what the prototype firmware (soc/firmware/main.c) does, as a driver:
+ * load activations, point the carousel at a layer's tracks, start a sweep, sleep until the
+ * hardware says every result is stored, hand the results to user space, and report the
+ * read-disturb counters that the flash layer needs (operating-system/flash).
+ *
+ * Tested against the RTL itself, not a model of it: drivers/run_driver_test.py runs this
+ * module in Linux under QEMU with the peripheral's registers served by a Verilator build
+ * of the RTL. It has not run on hardware; clocks, resets, power management and DMA for
+ * activations are the product's and are not here.
+ */
+#include <linux/completion.h>
+#include <linux/interrupt.h>
+#include <linux/io.h>
+#include <linux/miscdevice.h>
+#include <linux/mod_devicetable.h>
+#include <linux/module.h>
+#include <linux/mutex.h>
+#include <linux/platform_device.h>
+#include <linux/slab.h>
+#include <linux/uaccess.h>
+
+#include "strata_regs.h"
+#include "uapi/strata_wp.h"
+
+#define WP_CAR 0x00000
+#define WP_NPU 0x10000
+#define WP_RES 0x20000
+#define WP_SYS 0x30000
+#define WP_DEFAULT_TIMEOUT_MS 2000
+
+struct strata_wp {
+	struct device *dev;
+	void __iomem *base;
+	struct miscdevice misc;
+	struct mutex lock;                 /* one operation at a time on the register block */
+	struct completion sweep_done;
+	struct strata_wp_caps caps;
+	struct strata_wp_layer layer;
+	bool layer_set;
+	u32 valid_words;                   /* results of the last completed sweep */
+	u64 sweeps, irqs;
+};
+
+static inline u32 wp_rd(struct strata_wp *wp, u32 off) { return readl(wp->base + off); }
+static inline void wp_wr(struct strata_wp *wp, u32 off, u32 v) { writel(v, wp->base + off); }
+
+static irqreturn_t strata_wp_irq(int irq, void *data)
+{
+	struct strata_wp *wp = data;
+	u32 st = wp_rd(wp, WP_SYS + SYS_IRQ_STATUS) & wp_rd(wp, WP_SYS + SYS_IRQ_EN);
+
+	if (!st)
+		return IRQ_NONE;
+	if (st & SYS_IRQ_SWEEP) {
+		wp_wr(wp, WP_SYS + SYS_IRQ_STATUS, SYS_IRQ_SWEEP);
+		wp->irqs++;
+		complete(&wp->sweep_done);
+	}
+	return IRQ_HANDLED;
+}
+
+static int strata_wp_set_act(struct strata_wp *wp, const struct strata_wp_act *a)
+{
+	u32 max = wp->caps.act_chunks * 64, i;
+	u8 *buf;
+
+	if (a->lane >= wp->caps.lanes || !a->count || a->count > max)
+		return -EINVAL;
+	buf = kzalloc(round_up(a->count, 4), GFP_KERNEL);
+	if (!buf)
+		return -ENOMEM;
+	if (copy_from_user(buf, u64_to_user_ptr(a->data), a->count)) {
+		kfree(buf);
+		return -EFAULT;
+	}
+	for (i = 0; i < a->count; i += 4) {
+		wp_wr(wp, WP_NPU + NPU_ACT_ADDR, a->lane << 16 | (i / 64) << 8 | (i % 64) / 4);
+		wp_wr(wp, WP_NPU + NPU_ACT_DATA, buf[i] | buf[i + 1] << 8 | buf[i + 2] << 16 | (u32)buf[i + 3] << 24);
+	}
+	kfree(buf);
+	return 0;
+}
+
+static int strata_wp_set_layer(struct strata_wp *wp, const struct strata_wp_layer *l)
+{
+	u32 t;
+
+	if (!l->chunks || l->chunks > wp->caps.act_chunks || !l->blocks || !l->pages)
+		return -EINVAL;
+	if ((u64)l->blocks * wp->caps.rows * wp->caps.lanes > wp->caps.result_words)
+		return -EINVAL;
+	wp_wr(wp, WP_CAR + CAR_CHUNKS, l->chunks);
+	wp_wr(wp, WP_CAR + CAR_BLOCKS, l->blocks);
+	wp_wr(wp, WP_CAR + CAR_PAGES, l->pages);
+	wp_wr(wp, WP_CAR + CAR_BUDGET, l->budget);
+	for (t = 0; t < wp->caps.tracks; t++)
+		wp_wr(wp, WP_CAR + CAR_TRACK_BASE(t), l->track_base[t]);
+	wp->layer = *l;
+	wp->layer_set = true;
+	wp->valid_words = 0;
+	return 0;
+}
+
+static int strata_wp_sweep(struct strata_wp *wp, struct strata_wp_sweep *s)
+{
+	u32 nmag = wp->caps.tracks - 1;
+	long left;
+
+	if (!wp->layer_set)
+		return -ENODATA;
+	if (!s->planes || s->planes > nmag)
+		return -EINVAL;
+	if (wp_rd(wp, WP_SYS + SYS_STATUS) & 1)
+		return -EBUSY;                         /* an earlier sweep never finished */
+
+	wp->valid_words = 0;
+	wp_wr(wp, WP_NPU + NPU_TRUNC, nmag - s->planes);   /* keep the scale when low planes are skipped */
+	wp_wr(wp, WP_NPU + NPU_RESULT_BLOCKS, 0);
+	wp_wr(wp, WP_CAR + CAR_PLANES, s->planes);
+	reinit_completion(&wp->sweep_done);
+	wp_wr(wp, WP_SYS + SYS_IRQ_STATUS, SYS_IRQ_SWEEP);
+	wp_wr(wp, WP_SYS + SYS_IRQ_EN, SYS_IRQ_SWEEP);
+	wp_wr(wp, WP_CAR + CAR_CTRL, CAR_CTRL_START);
+
+	left = wait_for_completion_killable_timeout(&wp->sweep_done,
+			msecs_to_jiffies(s->timeout_ms ? s->timeout_ms : WP_DEFAULT_TIMEOUT_MS));
+	wp_wr(wp, WP_SYS + SYS_IRQ_EN, 0);
+	if (left < 0)
+		return left;
+	if (!left) {
+		dev_warn(wp->dev, "sweep timed out (status %#x, %u blocks stored)\n",
+			 wp_rd(wp, WP_CAR + CAR_CTRL), wp_rd(wp, WP_NPU + NPU_RESULT_BLOCKS));
+		return -ETIMEDOUT;
+	}
+	s->result_blocks = wp_rd(wp, WP_NPU + NPU_RESULT_BLOCKS);
+	s->scrub_mask = wp_rd(wp, WP_CAR + CAR_SCRUB);
+	s->plane_words = wp_rd(wp, WP_NPU + NPU_PLANE_WORDS);
+	if (s->result_blocks != wp->layer.blocks)
+		return -EIO;
+	wp->valid_words = s->result_blocks * wp->caps.rows * wp->caps.lanes;
+	wp->sweeps++;
+	return 0;
+}
+
+static void strata_wp_scrub(struct strata_wp *wp, struct strata_wp_scrub *s)
+{
+	u32 t;
+
+	s->pending_mask = wp_rd(wp, WP_CAR + CAR_SCRUB);
+	for (t = 0; t < STRATA_WP_MAX_TRACKS; t++)
+		s->reads[t] = t < wp->caps.tracks ? wp_rd(wp, WP_CAR + CAR_TRACK_READS(t)) : 0;
+	if (s->ack_mask)
+		wp_wr(wp, WP_CAR + CAR_SCRUB, s->ack_mask);
+}
+
+static long strata_wp_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+	struct strata_wp *wp = container_of(file->private_data, struct strata_wp, misc);
+	void __user *up = (void __user *)arg;
+	union {
+		struct strata_wp_act act;
+		struct strata_wp_layer layer;
+		struct strata_wp_sweep sweep;
+		struct strata_wp_scrub scrub;
+	} u;
+	long ret = 0;
+
+	if (_IOC_TYPE(cmd) != 'S' || _IOC_SIZE(cmd) > sizeof(u))
+		return -ENOTTY;
+	if (cmd == STRATA_WP_GET_CAPS)
+		return copy_to_user(up, &wp->caps, sizeof(wp->caps)) ? -EFAULT : 0;
+	if ((_IOC_DIR(cmd) & _IOC_WRITE) && copy_from_user(&u, up, _IOC_SIZE(cmd)))
+		return -EFAULT;
+
+	if (mutex_lock_killable(&wp->lock))
+		return -EINTR;
+	switch (cmd) {
+	case STRATA_WP_SET_ACT:
+		ret = strata_wp_set_act(wp, &u.act);
+		break;
+	case STRATA_WP_SET_LAYER:
+		ret = strata_wp_set_layer(wp, &u.layer);
+		break;
+	case STRATA_WP_SWEEP:
+		ret = strata_wp_sweep(wp, &u.sweep);
+		break;
+	case STRATA_WP_SCRUB:
+		strata_wp_scrub(wp, &u.scrub);
+		break;
+	default:
+		ret = -ENOTTY;
+	}
+	mutex_unlock(&wp->lock);
+
+	if (!ret && (_IOC_DIR(cmd) & _IOC_READ) && copy_to_user(up, &u, _IOC_SIZE(cmd)))
+		ret = -EFAULT;
+	return ret;
+}
+
+static ssize_t strata_wp_read(struct file *file, char __user *ubuf, size_t len, loff_t *pos)
+{
+	struct strata_wp *wp = container_of(file->private_data, struct strata_wp, misc);
+	u32 first, n, i;
+	__le32 *buf;
+	ssize_t ret;
+
+	if (*pos < 0 || (*pos & 3) || (len & 3))
+		return -EINVAL;
+	if (mutex_lock_killable(&wp->lock))
+		return -EINTR;
+	first = min_t(u64, *pos / 4, wp->valid_words);
+	n = min_t(u64, len / 4, wp->valid_words - first);
+	buf = n ? kmalloc_array(n, sizeof(*buf), GFP_KERNEL) : NULL;
+	if (n && !buf) {
+		mutex_unlock(&wp->lock);
+		return -ENOMEM;
+	}
+	for (i = 0; i < n; i++)
+		buf[i] = cpu_to_le32(wp_rd(wp, WP_RES + RESULT_WORD(first + i)));
+	mutex_unlock(&wp->lock);
+
+	ret = n * 4;
+	if (n && copy_to_user(ubuf, buf, n * 4))
+		ret = -EFAULT;
+	else
+		*pos += n * 4;
+	kfree(buf);
+	return ret;
+}
+
+static const struct file_operations strata_wp_fops = {
+	.owner = THIS_MODULE,
+	.unlocked_ioctl = strata_wp_ioctl,
+	.read = strata_wp_read,
+	.llseek = default_llseek,
+};
+
+static ssize_t stats_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct strata_wp *wp = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "sweeps %llu\ninterrupts %llu\n", wp->sweeps, wp->irqs);
+}
+static DEVICE_ATTR_RO(stats);
+
+static struct attribute *strata_wp_attrs[] = { &dev_attr_stats.attr, NULL };
+ATTRIBUTE_GROUPS(strata_wp);
+
+static int strata_wp_probe(struct platform_device *pdev)
+{
+	struct strata_wp *wp;
+	u32 id, caps;
+	int irq, ret;
+
+	wp = devm_kzalloc(&pdev->dev, sizeof(*wp), GFP_KERNEL);
+	if (!wp)
+		return -ENOMEM;
+	wp->dev = &pdev->dev;
+	mutex_init(&wp->lock);
+	init_completion(&wp->sweep_done);
+	platform_set_drvdata(pdev, wp);
+
+	wp->base = devm_platform_ioremap_resource(pdev, 0);
+	if (IS_ERR(wp->base))
+		return PTR_ERR(wp->base);
+
+	id = wp_rd(wp, WP_SYS + SYS_ID);
+	if (id != SYS_ID_VALUE)
+		return dev_err_probe(&pdev->dev, -ENODEV, "unexpected id %#x\n", id);
+	caps = wp_rd(wp, WP_SYS + SYS_CAPS);
+	wp->caps.rows = SYS_CAPS_ROWS(caps);
+	wp->caps.lanes = SYS_CAPS_LANES(caps);
+	wp->caps.tracks = SYS_CAPS_TRACKS(caps);
+	wp->caps.act_chunks = SYS_CAPS_ACT_CHUNKS(caps);
+	wp->caps.result_words = 1u << SYS_CAPS_RES_AW(caps);
+	if (!wp->caps.rows || !wp->caps.lanes || wp->caps.tracks < 2 || wp->caps.tracks > STRATA_WP_MAX_TRACKS)
+		return dev_err_probe(&pdev->dev, -ENODEV, "unusable capabilities %#x\n", caps);
+
+	wp_wr(wp, WP_SYS + SYS_IRQ_EN, 0);
+	irq = platform_get_irq(pdev, 0);
+	if (irq < 0)
+		return irq;
+	ret = devm_request_irq(&pdev->dev, irq, strata_wp_irq, 0, "strata-wp", wp);
+	if (ret)
+		return dev_err_probe(&pdev->dev, ret, "cannot claim the interrupt\n");
+
+	wp->misc.minor = MISC_DYNAMIC_MINOR;
+	wp->misc.name = "strata-wp";
+	wp->misc.fops = &strata_wp_fops;
+	wp->misc.parent = &pdev->dev;
+	ret = misc_register(&wp->misc);
+	if (ret)
+		return ret;
+
+	dev_info(&pdev->dev, "%u rows x %u lanes, %u tracks, %u activation chunks, %u result words\n",
+		 wp->caps.rows, wp->caps.lanes, wp->caps.tracks, wp->caps.act_chunks, wp->caps.result_words);
+	return 0;
+}
+
+static void strata_wp_remove(struct platform_device *pdev)
+{
+	struct strata_wp *wp = platform_get_drvdata(pdev);
+
+	wp_wr(wp, WP_SYS + SYS_IRQ_EN, 0);
+	misc_deregister(&wp->misc);
+}
+
+static const struct of_device_id strata_wp_of_match[] = {
+	{ .compatible = "strata,weight-path-proto" },
+	{ }
+};
+MODULE_DEVICE_TABLE(of, strata_wp_of_match);
+
+static struct platform_driver strata_wp_driver = {
+	.probe = strata_wp_probe,
+	.remove = strata_wp_remove,
+	.driver = {
+		.name = "strata-wp",
+		.of_match_table = strata_wp_of_match,
+		.dev_groups = strata_wp_groups,
+	},
+};
+module_platform_driver(strata_wp_driver);
+
+MODULE_DESCRIPTION("Strata weight-path prototype (carousel + Lamina engine)");
+MODULE_LICENSE("GPL");

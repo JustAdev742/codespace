@@ -1,0 +1,156 @@
+{
+  "what": "Linux driver strata_wp.ko running in QEMU against a Verilator build of soc/rtl/strata_periph.v",
+  "note": "Co-simulation: real kernel, real driver, real RTL; the processor and the bus between them are QEMU's. No hardware.",
+  "linux": "6.17.0",
+  "qemu": "QEMU emulator version 9.2.0",
+  "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+  "configuration": {
+    "weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude",
+    "rows": 4,
+    "lanes": 2,
+    "tracks": 4,
+    "row_blocks": 4,
+    "chunks": 9,
+    "pages_per_track": 5,
+    "flash_pages_per_track": 16,
+    "firmware_bytes": 3748
+  },
+  "module_build_warnings": [],
+  "driver_probe_message": "4 rows x 2 lanes, 4 tracks, 16 activation chunks, 256 result words",
+  "checks": [
+    {
+      "result": "ok",
+      "what": "module loads"
+    },
+    {
+      "result": "ok",
+      "what": "device node appears"
+    },
+    {
+      "result": "ok",
+      "what": "capabilities read from the hardware match the build"
+    },
+    {
+      "result": "ok",
+      "what": "sweep before a layer is set is refused"
+    },
+    {
+      "result": "ok",
+      "what": "activations for a lane that does not exist are refused"
+    },
+    {
+      "result": "ok",
+      "what": "activations load"
+    },
+    {
+      "result": "ok",
+      "what": "a layer larger than the result memory is refused"
+    },
+    {
+      "result": "ok",
+      "what": "layer set"
+    },
+    {
+      "result": "ok",
+      "what": "more planes than the hardware has is refused"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 2 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "each sweep ended on one interrupt (3 interrupts for 3 sweeps)"
+    },
+    {
+      "result": "ok",
+      "what": "page-read counters match three sweeps"
+    },
+    {
+      "result": "ok",
+      "what": "scrub requested for the tracks past their budget (mask 0x7)"
+    },
+    {
+      "result": "ok",
+      "what": "acknowledging clears the requests and those tracks' counters only"
+    },
+    {
+      "result": "ok",
+      "what": "reading past the last result returns nothing"
+    },
+    {
+      "result": "ok",
+      "what": "an unaligned read is refused"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    }
+  ],
+  "planted_faults": [
+    {
+      "fault": "the scale register is not set when low planes are skipped",
+      "caught": true,
+      "failing_checks": [
+        "sweep with 2 of 3 magnitude planes: 0/32 results match the golden model"
+      ]
+    },
+    {
+      "fault": "activation words are written to the wrong positions",
+      "caught": true,
+      "failing_checks": [
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 2 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model"
+      ]
+    },
+    {
+      "fault": "the completion interrupt is never enabled",
+      "caught": true,
+      "failing_checks": [
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "each sweep ended on one interrupt (0 interrupts for 3 sweeps)",
+        "scrub requested for the tracks past their budget (mask 0)",
+        "sweep ioctl: Connection timed out"
+      ]
+    },
+    {
+      "fault": "results are read one word off",
+      "caught": true,
+      "failing_checks": [
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 2 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model"
+      ]
+    },
+    {
+      "fault": "scrub acknowledgements go to the wrong tracks",
+      "caught": true,
+      "failing_checks": [
+        "acknowledging clears the requests and those tracks' counters only"
+      ]
+    }
+  ],
+  "rtl_server": {
+    "rtl_clock_cycles": 3336,
+    "register_reads": 169,
+    "register_writes": 618,
+    "clock_grants": 4,
+    "interrupt_assertions": 4
+  },
+  "qemu_exit": 0,
+  "seconds": 0.5,
+  "all_pass": true
+}

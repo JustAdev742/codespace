@@ -8,17 +8,17 @@
   "chunks": 9,
   "pages_per_track": 5,
   "flash_pages_per_track": 16,
-  "firmware_bytes": 3664,
+  "firmware_bytes": 3748,
   "simulators": {
     "verilator": {
       "result": "PASS",
-      "detail": "cycles=60738",
-      "seconds": 5.1
+      "detail": "cycles=60245",
+      "seconds": 5.7
     },
     "icarus": {
       "result": "PASS",
-      "detail": "cycles=60738",
-      "seconds": 22.8
+      "detail": "cycles=60245",
+      "seconds": 23.0
     }
   },
   "firmware_console": [
@@ -41,11 +41,11 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "cycles=64132"
+          "detail": "cycles=63603"
         },
         "icarus": {
           "result": "PASS",
-          "detail": "cycles=64132"
+          "detail": "cycles=63603"
         }
       }
     },
@@ -58,11 +58,11 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "cycles=47014"
+          "detail": "cycles=46503"
         },
         "icarus": {
           "result": "PASS",
-          "detail": "cycles=47014"
+          "detail": "cycles=46503"
         }
       }
     },
@@ -75,11 +75,11 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "cycles=59562"
+          "detail": "cycles=59069"
         },
         "icarus": {
           "result": "PASS",
-          "detail": "cycles=59562"
+          "detail": "cycles=59069"
         }
       }
     },
@@ -92,11 +92,11 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "cycles=90090"
+          "detail": "cycles=89597"
         },
         "icarus": {
           "result": "PASS",
-          "detail": "cycles=90090"
+          "detail": "cycles=89597"
         }
       }
     }

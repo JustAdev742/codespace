@@ -31,15 +31,44 @@ No benchmark was run by this project.
 
 ## What was built here
 
-`elaborate-xiangshan.sh` compiles Kunminghu V2 and elaborates its reduced `MinimalConfig` to
-SystemVerilog on a 4-core, 10 GB machine: 1,833 files, 1.63 million lines, top module `XSTop`.
-Record: `verification/results/xiangshan-elaboration.md` (including the first attempt, which the
-kernel killed for memory). The full-size configuration needs on the order of 128 GB and was not
-attempted. The generated RTL was not simulated or synthesised.
+**Elaboration.** `elaborate-xiangshan.sh` compiles Kunminghu V2 and elaborates its reduced
+`MinimalConfig` to SystemVerilog on a 4-core, 10 GB machine: 1,833 files, 1.63 million lines, top
+module `XSTop`. Record: `verification/results/xiangshan-elaboration.md` (including the first
+attempt, which the kernel killed for memory). The full-size configuration needs on the order of
+128 GB and was not attempted.
 
 ```bash
 XS_HOME=/path/to/XiangShan bash cpu/elaborate-xiangshan.sh
 ```
+
+**Simulation.** `sim/run_xs_sim.py` builds a Verilator model of that generated `XSTop` and runs
+two bare-metal RV64 programs on it. Result: `verification/results/xiangshan_sim.json`.
+
+| Program | What it shows | Result |
+|---|---|---|
+| `sim/fw/hello.c` | The core leaves reset, fetches from the AXI memory port, runs C, and prints through the AXI peripheral port; the program checks its own arithmetic | Pass, 14,411 cycles |
+| `soc/firmware/main.c` (the prototype SoC's firmware, recompiled for RV64) | The XiangShan core programs the weight carousel and the Lamina engine (`soc/rtl/strata_periph.v`) through its peripheral port, runs three sweeps and reads back the results | Pass, 78,328 cycles; 32 of 32 results match the golden model in every sweep |
+
+The bench is `sim/gen_tb.py` (wires `XSTop` to `sim/axi_ram256.sv` and `sim/axi_periph64.sv`;
+inputs it does not drive are tied low) with `sim/sim_main.cpp`. The build is 270 generated C++
+files (665 MB) and took about 3 minutes to verilate and 5 to compile here; the model then runs
+at roughly 590 simulated cycles per second.
+
+```bash
+make xiangshan-sim XS_RTL=/path/to/XiangShan/build/rtl
+```
+
+What this does and does not establish:
+
+- It is the first time in this project that the processor and the project's own blocks run
+  together: the same carousel and engine RTL as the prototype SoC, driven by XiangShan instead of
+  the small PicoRV32 stand-in.
+- `MinimalConfig` is upstream's reduced configuration, one core, with small caches and
+  predictors. It is not the phone's configuration and its cycle counts say nothing about
+  performance. No benchmark was run.
+- The bus bridge is a simulation model, one transfer at a time. The product's interconnect, the
+  second core type, interrupts, and the debug and power interfaces are not exercised.
+- The generated RTL was not synthesised.
 
 ## Work this project would have to add to XiangShan
 

@@ -25,7 +25,7 @@ help:
 venv: ## create .venv and install Python dependencies
 	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
 
-quick: npu spc carousel soc boot tier thermal power pdn impedance cost dts ## all checks without downloads
+quick: npu spc carousel soc flash-quick boot tier thermal power pdn impedance cost dts ## all checks without downloads
 
 npu: ## Lamina NPU: RTL against golden model, two simulators, mutation checks
 	$(PY) npu/tb/run_tb.py
@@ -39,6 +39,18 @@ fpga: ## place and route the prototype SoC (4 rows x 2 lanes) for an ECP5-85F; a
 	$(PY) soc/run_proto.py --rows 4 --lanes 2 --fpga --build build/soc_fpga --out verification/results/prototype_soc_fpga.json
 fpga-large: ## the same for 8 rows x 2 lanes (the product's row count), with nextpnr's faster router
 	$(PY) soc/run_proto.py --rows 8 --lanes 2 --fpga --router router2 --build build/soc_fpga_8x2 --out verification/results/prototype_soc_fpga_8x2.json
+xiangshan-sim: ## run firmware on the generated XiangShan core, with the weight path on its bus (needs XS_RTL=.../build/rtl; about 10 minutes)
+	$(PY) cpu/sim/run_xs_sim.py --xs-rtl $(XS_RTL)
+
+flash: ## flash-management layer against the NAND simulator: 5 seeds, sanitizers, 8 planted faults; about 7 minutes
+	python3 operating-system/flash/run_tests.py
+
+flash-quick: ## the flash-management tests once, with sanitizers, without the planted faults; about a minute
+	python3 operating-system/flash/run_tests.py --seeds 1 --no-mutations --out build/flash_quick.json
+
+driver: ## Linux driver against the RTL, in QEMU (needs LINUX=built kernel tree and QEMU=patched binary; see drivers/README.md)
+	$(PY) drivers/run_driver_test.py --linux $(LINUX) --qemu $(QEMU)
+
 boot: ## boot ROM: RFC 8554 vectors, signed boot and seven refusals in QEMU
 	$(PY) firmware/tests/run_tests.py
 linux: ## verified boot chain to Linux in QEMU (needs the three .deb paths)
