@@ -155,7 +155,7 @@ export class UI {
       this.tip('horse', 'A horse goes where you point it: Shift to gallop, Ctrl to walk. It cannot carry the crate, but it gets you ahead of the buggy to scout the road.', 11);
     }
     if (g.ph === PHASE.TRAIL && g.sub === 'travel') {
-      if (!st.mounted) this.tip('buggy', 'The crate rides in the back of the buggy. Walk up to it and hold E to take the reins, or climb in the back to steady the eggs.');
+      if (!st.mounted) this.tip('buggy', 'The crate rides in the back of the buggy. Walk up beside it and hold E to take the reins, or climb in the back to steady the eggs. From behind the tailgate, E lifts the crate lid instead.');
       else if (st.driving) this.tip('drive', 'W and S for the throttle, A and D to steer, Space for the handbrake. Watch the crate gauge, top right: keep it under the mark and nothing breaks.', 11);
       else if (st.mounted === MOUNT.BUGGY) this.tip('ride', 'Riding in the back, your hands steady the crate. M opens the map; click it to mark a spot for the driver.');
       if (g.st > 40) this.tip('photo', 'T raises your camera. Frame a landmark and click: each new one is a handful of straw for the crate.', 10);
@@ -178,7 +178,7 @@ export class UI {
       else if (g.sub === 'sneak') this.tip('roost', 'Don Gallo is asleep on the Golden Egg. Paint up and creep in: reach him unseen and the posse gets the first blow in.', 11);
       else if (g.sub === 'fight') this.tip('gallo', 'Watch the ground: red shows where each attack lands. Sidestep his charge so he hits a pillar, then let him have it while he is dizzy.', 12);
     } else if (g.ph === PHASE.GETAWAY) {
-      if (bird) this.tip('getawayBird', 'The Golden Egg takes three knocks, and whoever carries it cannot fight back. Peck it out of their arms before it reaches the plane.', 13);
+      if (bird) this.tip('getawayBird', 'The Golden Egg takes three knocks, and whoever carries it cannot fight back. Peck it out of their arms before it reaches the plane. Once, you can put it back on its perch.', 14);
       else this.tip('getaway', 'The Golden Egg takes three knocks. Carry it to the plane, hold E to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.', 13);
     }
     if (pr && pr[0] === 'inspect') this.tip('inspect', 'Hold E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.');
@@ -278,6 +278,7 @@ export class UI {
       case 'loaded': hud.toast(`${name(ev.id)} strapped the Golden Egg into the plane. Fly west, and fly gently.`, 'good', 7000); break;
       case 'unloaded': hud.toast(`${name(ev.id)} took the Golden Egg back out of the plane.`, 'warn', 5000); break;
       case 'reperched': hud.toast('The Golden Egg is back on its perch.', 'egg', 6000); break;
+      case 'secondWind': if (st.you.team !== TEAM.BIRD) hud.toast('Second wind: the whole posse is back on its feet.', 'good', 5000); break;
 
       // --- horses and the plane ---
       case 'thrown': hud.toast(`${name(ev.id)} ${mine ? 'were' : 'was'} thrown from the saddle.`, 'warn', 3500); break;

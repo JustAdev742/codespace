@@ -299,6 +299,8 @@ export function buildHud(ui) {
       else if (me.cm > 0.8) { label = bossFight ? 'Hidden from the glare' : 'Hidden'; cls = 'good'; }
       else if (me.cm > 0.3) { label = 'Half hidden — wrong shade'; cls = 'warn'; }
       else { label = 'Wrong colour — repaint'; cls = 'bad'; }
+      // shade forgives a rough match: say so, so that standing in it is a choice and not luck
+      if (!me.ex && me.pt > 0 && (me.li ?? 1) < 0.75) label += ' · in shade';
       setText(camoState, ui.ctx.settings.camoAssist === false ? '' : label);
       toggle(camo, 'good', cls === 'good'); toggle(camo, 'bad', cls === 'bad'); toggle(camo, 'warn', cls === 'warn');
       camoMeter.style.width = `${Math.min(100, (me.pt / (state.rules.paintDuration || 50)) * 100)}%`;
@@ -315,7 +317,7 @@ export function buildHud(ui) {
     const on = !!ck && state.you.team === TEAM.POSSE && g.ph !== PHASE.CAMPFIRE && g.ph !== PHASE.INTRO && g.ph !== PHASE.ENDING;
     show(cuckoo, on);
     if (!on) return;
-    setText(ckSwap, ck.sw > 0 ? (ck.can ? `Swap: hold X now (${ck.sw} left)` : `Swap ×${ck.sw} — X, alone at the crate`) : 'No swaps left today');
+    setText(ckSwap, ck.sw > 0 ? (ck.can ? `Swap: hold X now (${ck.sw} left)` : `Swap ×${ck.sw} — X at the crate lid, alone`) : 'No swaps left today');
     toggle(ckSwap, 'go', ck.sw > 0 && !!ck.can);
     const sneak = sneakPhase(g) && g.sub === 'sneak';
     show(ckWhistle, sneak);

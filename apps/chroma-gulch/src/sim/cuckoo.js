@@ -1,13 +1,22 @@
 // The Cuckoo: a bird in a chameleon suit. Everything it can do that a loyal rider cannot
 // lives here, and none of it is ever sent to anyone but the Cuckoo.
 //
-// SWAP is built so no observer - and no packet - can tell it from an honest look in the
-// crate: same duration, same public event, same busy pose, and the egg keeps its id, its
-// slot and its crack state. Only a private flag on the server changes.
+// SWAP is built so that no observer - and no packet - can tell it from an honest look in the
+// crate. It is not a second mechanism that imitates the first: it IS the crate's "look inside"
+// hold, on another button, with a different last line. Same place to stand, same prompt, same
+// clock, same busy pose, same public event at the same point in the same tick; the egg keeps
+// its id, its slot and its crack state, and even the dice it rolls are its own, so the rest of
+// the world plays out exactly as it would have. Only a private flag on the server changes.
 import { TEAM, BTN } from '../shared/constants.js';
+import { Rng } from '../shared/rng.js';
 import * as Eggs from './eggs.js';
 
 export const WITNESS_R = 12; // nobody conscious this close to the crate, or it is not "alone"
+
+export function install(game) {
+  game.slyPeek = { btn: BTN.SWAP, ok: canSwap, run: swap };
+  game.slyRng = new Rng((game.seed ^ 0x51ed270b) >>> 0);
+}
 
 export function findCuckoo(game) {
   const id = game.priv.cuckooId;
@@ -39,41 +48,34 @@ export function isAlone(game, p) {
   return true;
 }
 const swappable = (game) => Eggs.crateEggs(game).filter((e) => !e.fake && e.kind !== 1);
+/** May this player make a swap right now, given that the crate lid is theirs to lift? */
+function canSwap(game, p) {
+  return p.cuckoo && p.team === TEAM.POSSE && p.swaps > 0 && swappable(game).length > 0 && isAlone(game, p);
+}
 
-/** Run every tick in phases where the crate is in play. */
-export function update(game, dt) {
+/** Run every tick in phases where the crate is in play: keeps the Cuckoo's own HUD honest. */
+export function update(game) {
   const p = hidden(game);
   if (!p) return;
-  const can = p.swaps > 0 && !p.mount && p.dazed <= 0 && !p.carry.length && Eggs.nearCrate(game, p) && swappable(game).length > 0 && isAlone(game, p);
-  p.canSwap = can;
-  if (can && (p.inp.b & BTN.SWAP)) {
-    if (p.swapDone) return; // release before going again
-    p.swapT += dt;
-    if (p.swapT >= Eggs.INSPECT_TIME) { p.swapT = 0; p.swapDone = true; swap(game, p); }
-  } else {
-    p.swapT = 0;
-    if (!(p.inp.b & BTN.SWAP)) p.swapDone = false;
-  }
+  const c = p.cand;
+  p.canSwap = !!(c && c.alt && c.alt.ok(game, p));
 }
 
 function swap(game, p) {
   const pool = swappable(game);
   const intact = pool.filter((e) => e.hp >= 2);
-  const e = game.rng.pick(intact.length ? intact : pool);
+  const e = game.slyRng.pick(intact.length ? intact : pool);
   // A painted stone: same id, same slot, same look. Nothing about the egg that is ever
   // replicated changes, so no packet is sent and no client can tell.
   e.fake = true;
   p.swaps--;
   p.stats.swaps++;
-  p.day.peeks++;
   game.priv.swapsDone = (game.priv.swapsDone || 0) + 1;
-  Eggs.repack(game); // it does everything an honest look does
-  // what everyone can see: somebody looked in the crate
-  game.emit('inspect', { id: p.id });
-  const t = Eggs.crateTally(game);
-  game.emit('crateInfo', { total: t.total, cracked: t.cracked, straw: game.crate.straw }, { to: p.id });
-  game.emit('swapped', { left: p.swaps, fakes: t.fake }, { to: p.id });
+  // and then everything an honest look does, done by the honest look itself
+  Eggs.inspectCrate(game, p);
+  game.emit('swapped', { left: p.swaps, fakes: Eggs.crateTally(game).fake }, { to: p.id });
   game.note(`${p.name} swapped an egg for a fake`, 'cuckoo');
+  return true;
 }
 
 export function fakesInCrate(game) {

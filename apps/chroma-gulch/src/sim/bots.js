@@ -5,7 +5,7 @@
 // votes on the same public record people get at the fire. Only a bot that *is* the Cuckoo
 // reads its own secret.
 import { PHASE, TEAM, BTN, EGG, MOUNT, DT } from '../shared/constants.js';
-import { BS } from '../shared/birds.js';
+import { BS, BIRD_DEFS } from '../shared/birds.js';
 import { ROLE_DEFS } from '../shared/roles.js';
 import { angleDiff, clamp, lerp, quatYaw, TAU } from '../shared/math.js';
 import { PLANE } from '../shared/physics/plane.js';
@@ -629,7 +629,7 @@ function raid(game, p, ai, inp, dt) {
   }
   if (p.carry.length) ai.hadEgg = true;
   if (cuckoo && !p.carry.length) {
-    if (p.canSwap) { if (!p.swapDone) inp.b |= BTN.SWAP; return; }
+    if (p.canSwap) { if (!p.hold.done) inp.b |= BTN.SWAP; return; }
     if (ai.whistleAt < 0) ai.whistleAt = game.rng.chance(0.35) ? game.rng.range(rules.raidTime * 0.3, rules.raidTime * 0.7) : 1e9;
     if (!p.whistleUsed && game.subT > ai.whistleAt && st.banked >= 2) {
       // only when nobody is close enough to see who it was
@@ -880,7 +880,8 @@ function fight(game, p, ai, inp, dt, arena, eggs) {
     if (!target) { if (dist(b.x, b.z, c[0], c[2]) > 3) moveTo(p, ai, inp, c[0], c[2], 1, 2.4); return; }
   } else {
     const big = wakingBoss(game);
-    target = nearestBird(game, b.x, b.z, 60, (x) => x.carry) || sitter || (big && role === 'eyes' ? big : null) || nearestBird(game, b.x, b.z, 70) || big;
+    // whoever has an egg that is not theirs comes first - and that goes for a turncoat too
+    target = thief(game, b) || nearestBird(game, b.x, b.z, 60, (x) => x.carry) || sitter || (big && role === 'eyes' ? big : null) || nearestBird(game, b.x, b.z, 70) || big;
   }
   if (!target) { if (arena && dist(b.x, b.z, arena.x, arena.z) > 12) moveTo(p, ai, inp, arena.x, arena.z, 0, 10); return; }
   const tx = target.x, tz = target.z, d = dist(b.x, b.z, tx, tz) - target.def.radius;
@@ -987,10 +988,34 @@ function bossHazard(game, p, ai, inp) {
   return false;
 }
 
+/**
+ * A turncoat making off with an egg, as something to aim at: the handful of fields the fight
+ * code reads off a bird. (The posse's blows land on a turncoat exactly as they do on a bird.)
+ */
+const _thief = { x: 0, z: 0, def: BIRD_DEFS.turncoat, hp: 0, marked: 1, carry: 1, wind: 0, id: -1, kind: 'turncoat', state: BS.CHASE };
+function thief(game, b) {
+  let best = null, bd = 80;
+  for (const q of game.players.values()) {
+    if (q.team !== TEAM.BIRD || q.dazed > 0 || !q.carry.length) continue;
+    const d = dist(b.x, b.z, q.body.x, q.body.z);
+    if (d < bd) { bd = d; best = q; }
+  }
+  if (!best) return null;
+  _thief.x = best.body.x; _thief.z = best.body.z; _thief.hp = best.hp;
+  return _thief;
+}
 function turncoatFight(game, p, ai, inp) {
   // carrying: to the hoard (or the perch). Otherwise: an egg if one lies handy, else whoever is nearest.
   const b = p.body, h = game.nest.hoard;
-  if (p.carry.length) { if (!use(p, inp, 'stash')) moveTo(p, ai, inp, h.x, h.z, 0, 1.8); return; }
+  if (p.carry.length) {
+    if (use(p, inp, 'stash')) return;
+    // nowhere to put it (the perch trick only works once): keep it away from the plane
+    if (dist(b.x, b.z, h.x, h.z) < 2.4 && game.phase === PHASE.GETAWAY) {
+      const pl = game.plane.s.p, dx = b.x - pl[0], dz = b.z - pl[2], d = Math.hypot(dx, dz) || 1;
+      moveTo(p, ai, inp, b.x + (dx / d) * 12, b.z + (dz / d) * 12, 1, 1);
+    } else moveTo(p, ai, inp, h.x, h.z, 0, 1.8);
+    return;
+  }
   let best = null, bs = 1e9;
   for (const q of game.players.values()) {
     if (!friendly(q) || q.dazed > 0 || q.hidden > 0 || q.mount) continue;
@@ -1125,8 +1150,8 @@ function getaway(game, p, ai, inp, dt) {
     moveTo(p, ai, inp, s.p[0], s.p[2], 0, 3.4);
     return;
   }
-  // loose: the nearest free pair of hands fetches it
-  if (gold.state === EGG.LOOSE && gold.rest && !gold.locked) {
+  // loose, or put back on its perch by a turncoat: the nearest free pair of hands fetches it
+  if ((gold.state === EGG.LOOSE && gold.rest && !gold.locked) || gold.state === EGG.NEST) {
     let nearest = null, nd = 1e9;
     for (const q of game.players.values()) { if (!friendly(q) || q.dazed > 0 || q.mount || q.carry.length) continue; const d = dist(q.body.x, q.body.z, gold.x, gold.z); if (d < nd) { nd = d; nearest = q; } }
     if (nearest === p || (isBot(nearest) && nd > 30)) {

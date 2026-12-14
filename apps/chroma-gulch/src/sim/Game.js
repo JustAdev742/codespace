@@ -9,6 +9,7 @@ import * as Players from './players.js';
 import * as Eggs from './eggs.js';
 import * as Vehicles from './vehicles.js';
 import * as Birds from './birds.js';
+import * as Cuckoo from './cuckoo.js';
 import { MOUNT } from '../shared/constants.js';
 import { PHASES } from './phases/index.js';
 import { buildSnapshot, buildSync, buildPublic } from './snapshot.js';
@@ -55,6 +56,7 @@ export class Game {
     this._publicCache = null;
     Eggs.install(this);
     Vehicles.install(this);
+    Cuckoo.install(this);
   }
 
   // --- roster ---------------------------------------------------------------

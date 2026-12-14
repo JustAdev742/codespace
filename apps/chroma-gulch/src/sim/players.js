@@ -28,7 +28,7 @@ export function createPlayer(game, { id, name, role, bot }) {
     flags: 0, aimYaw: 0, frozen: false, seated: false, busy: 0,
     hidden: 0, brace: false,
     camo: 0, seen: 0, exposed: false, light: 1,
-    swaps: 0, whistleUsed: false, card: null, swapT: 0, canSwap: false, quick: null,
+    swaps: 0, whistleUsed: false, card: null, canSwap: false, quick: null,
     vis: 1, noise: 0, day: newDay(),
     photos: new Set(),
     stats: newStats(),
@@ -55,7 +55,7 @@ export function resetForSession(game, p) {
   p.maxHp = def.hp; p.hp = def.hp; p.fakeDmg = 0; p.shield = 0; p.dazed = 0; p.superCharge = 0;
   p.paint = null; p.painting = 0; p.carry.length = 0; p.mount = null; p.hidden = 0;
   p.swaps = 0; p.whistleUsed = false; p.card = null; p.photos = new Set(); p.stats = newStats(); p.day = newDay();
-  p.swapT = 0; p.canSwap = false; p.quick = null; p.brace = false; p.introReady = false; p.again = false;
+  p.canSwap = false; p.quick = null; p.brace = false; p.introReady = false; p.again = false;
   p.seated = false; p.frozen = false;
   for (const k in p.cd) p.cd[k] = 0;
   placeRing(game, [p], game.world.townCamp.x, game.world.townCamp.z, 3.2, game.order.indexOf(p.id), game.order.length);
@@ -186,7 +186,7 @@ function tickTimers(p, dt) {
   p.shownHp = Math.max(1, p.hp - p.fakeDmg);
 }
 
-function updateFlags(game, p) {
+export function updateFlags(game, p) {
   const b = p.body, i = p.inp;
   let f = 0;
   if (b.ground) f |= PF.GROUND;
@@ -195,7 +195,7 @@ function updateFlags(game, p) {
   if (p.painting > 0) f |= PF.PAINTING;
   if (p.dazed > 0) f |= PF.DAZED;
   if (b.swim) f |= PF.SWIM;
-  if (p.hold.t > 0 || p.busy > 0 || p.swapT > 0) f |= PF.BUSY;
+  if (p.hold.t > 0 || p.busy > 0) f |= PF.BUSY;
   if (p.shield > 0.5) f |= PF.SHIELD;
   if (p.hidden > 0) f |= PF.HIDDEN;
   if (p.brace) f |= PF.BRACE;
@@ -223,14 +223,16 @@ function updatePaint(game, p, dt) {
 }
 /** Coat a chameleon in `color`. The Cuckoo never quite gets the colour right. */
 export function applyPaint(game, p, color, by = null, duration = null) {
-  let c = [color[0], color[1], color[2]];
-  if (p.cuckoo) c = shiftHue(c, 11 * p.skew, 1.07, 0.022 * p.skew);
-  else c = shiftHue(c, (game.rng.next() - 0.5) * 3, 1, 0);
+  // every coat is a hair off the ground it was mixed for; the Cuckoo's is off by more, one way
+  const plain = shiftHue([color[0], color[1], color[2]], (game.rng.next() - 0.5) * 3, 1, 0);
+  const c = p.cuckoo ? shiftHue([color[0], color[1], color[2]], 11 * p.skew, 1.07, 0.022 * p.skew) : plain;
   const dur = duration ?? game.rules.paintDuration;
   p.paint = { c, t: dur, dur };
   p.paintInt = rgbToHexNum(c);
+  // what anyone further off than arm's length is told (see snapshot.js): an honest-looking coat
+  p.paintPlainInt = rgbToHexNum(plain);
   p.paintCover = 1;
-  game.emit('painted', { id: p.id, c: p.paintInt, by: by ? by.id : 0 });
+  game.emit('painted', { id: p.id, c: p.paintPlainInt, by: by ? by.id : 0 });
 }
 /** The colour birds (and teammates) actually see on this chameleon. */
 export function bodyColor(p, out = [0, 0, 0]) {
@@ -256,6 +258,8 @@ export function camoAt(game, p, x, z) {
 function unskew(p) { return shiftHue(p.paint.c, -11 * p.skew, 1 / 1.07, -0.022 * p.skew); }
 
 // --- health --------------------------------------------------------------------
+export const DAZE_TIME = 5; // seconds a chameleon sees stars
+export const TURNCOAT_DOWN = 8; // a turncoat goes down for as long as any other bird (Birds.DOWN_TIME)
 export function damagePlayer(game, p, dmg, src = {}) {
   if (p.dazed > 0 || p.invuln > 0) return 0;
   if (p.team === TEAM.BIRD && !src.posse) return 0; // only the posse can hurt a turncoat
@@ -268,7 +272,7 @@ export function damagePlayer(game, p, dmg, src = {}) {
   p.stats.hits++; p.day.hits++;
   game.emit('hurt', { id: p.id, d: Math.round(dmg), x: Math.round(p.body.x * 10) / 10, z: Math.round(p.body.z * 10) / 10 });
   if (p.carry.length && src.knock !== false) Eggs.onCarrierHit(game, p, dmg);
-  if (p.hp <= 0) daze(game, p, 5);
+  if (p.hp <= 0) daze(game, p, p.team === TEAM.BIRD ? TURNCOAT_DOWN : DAZE_TIME);
   return dmg;
 }
 export function daze(game, p, secs) {
@@ -293,7 +297,7 @@ function carriesGolden(game, p) {
 
 // --- hold-to-interact ------------------------------------------------------------
 // Modules register interactor functions; each may offer one candidate for a player:
-// { key, kind, id, time, prio, label, run(game, p), canRepeat }
+// { key, kind, id, time, prio, label, run(game, p), canRepeat, alt }
 function refreshCandidate(game, p) {
   let best = null;
   if (!p.dazed && !p.seated && p.busy <= 0) {
@@ -306,13 +310,18 @@ function refreshCandidate(game, p) {
 }
 function updateHold(game, p, dt) {
   const c = p.cand, h = p.hold;
-  const down = held(p, BTN.INTERACT);
+  // A candidate may carry a second action on another button: alt { btn, ok(game, p), run }.
+  // It is the same hold in every respect - same prompt, same clock, same pose, same place in
+  // the tick - so that no onlooker and no packet can tell which of the two was done. This is
+  // how the Cuckoo swaps an egg under cover of checking the lid.
+  const alt = c && c.alt && held(p, c.alt.btn) && c.alt.ok(game, p) ? c.alt : null;
+  const down = alt !== null || held(p, BTN.INTERACT);
   if (!down) { h.done = false; h.t = 0; h.key = ''; }
   if (c && down && !h.done) {
     if (h.key !== c.key) { h.key = c.key; h.t = 0; }
     h.t += dt * (c.rate ? c.rate(game, p) : 1);
     if (h.t >= c.time) {
-      const ok = c.run(game, p);
+      const ok = (alt || c).run(game, p);
       h.t = 0;
       h.done = !c.canRepeat || ok === false;
       p.cand = null;

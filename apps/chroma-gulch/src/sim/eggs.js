@@ -3,7 +3,7 @@
 // the replication dirty-set consistent.
 import { EGG, CAUSE, TEAM, PHASE, MOUNT } from '../shared/constants.js';
 import { ROLE_DEFS } from '../shared/roles.js';
-import { BUGGY, buggyPoint } from '../shared/physics/buggy.js';
+import { BUGGY, buggyPoint, buggyYaw } from '../shared/physics/buggy.js';
 import { WATER_Y } from '../shared/world.js';
 import { clamp, clamp01 } from '../shared/math.js';
 
@@ -442,9 +442,18 @@ function crateInteractor(game, p) {
     return { key: 'crate', kind: 'deposit', id: 0, time: 0.45, prio: 8, canRepeat: true, run: deposit };
   }
   if (p.team !== TEAM.POSSE) return null;
-  return { key: 'peek', kind: 'inspect', id: 0, time: INSPECT_TIME, prio: 2, run: inspectCrate };
+  // beside the buggy, E climbs aboard; at the tailgate, where the crate is, E lifts its lid
+  // (the Cuckoo's swap rides on this very prompt: see cuckoo.js)
+  return { key: 'peek', kind: 'inspect', id: 0, time: INSPECT_TIME, prio: atTailgate(game, p) ? 4.5 : 2, run: inspectCrate, alt: p.cuckoo ? game.slyPeek : null };
 }
-function inspectCrate(game, p) {
+/** Standing behind the buggy, within its width: the spot you open the crate from. */
+export function atTailgate(game, p) {
+  const s = game.buggy.s, yaw = buggyYaw(s);
+  const dx = p.body.x - s.p[0], dz = p.body.z - s.p[2];
+  const lz = dx * Math.sin(yaw) + dz * Math.cos(yaw), lx = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+  return lz < -BUGGY.HALF[2] + 0.1 && Math.abs(lx) < BUGGY.HALF[0] + 0.7;
+}
+export function inspectCrate(game, p) {
   const t = crateTally(game);
   // what anyone would see by lifting the lid: how many eggs, and how many are visibly cracked
   game.emit('crateInfo', { total: t.total, cracked: t.cracked, straw: game.crate.straw }, { to: p.id });

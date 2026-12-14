@@ -23,7 +23,7 @@ export function roleCard(ui, ev) {
       h('h2', 'You are the Cuckoo'),
       h('p', 'A bird in chameleon paint. Nobody else knows. Make sure the posse loses its eggs: an empty crate at any campfire, or a broken Golden Egg, and you win.'),
       h('dl.roledl',
-        h('dt', h('kbd', 'X'), ' Swap'), h('dd', 'Alone at the crate, trade a real egg for a fake. It looks exactly like checking the lid. Fakes only show at the campfire.'),
+        h('dt', h('kbd', 'X'), ' Swap'), h('dd', 'Alone where you would lift the crate lid, trade a real egg for a fake. To anyone watching it is exactly a look in the crate. Fakes only show at the campfire.'),
         h('dt', h('kbd', 'Z'), ' Whistle'), h('dd', 'Once a raid, tip off the gang. Nobody hears where it came from.'),
         h('dt', 'Clumsy hands'), h('dd', 'Take the reins and find every rock. The road can take the blame.'),
         h('dt', h('kbd', 'V'), ' Flinch · ', h('kbd', 'N'), ' Play dead'), h('dd', 'Birds will not hurt you. In a fight, wince and fall over now and then so nobody notices.')),

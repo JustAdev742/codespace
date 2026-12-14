@@ -52,6 +52,21 @@ export function concealedFrom(game, viewer, p) {
 }
 const unseen = (p) => [p.id, 0, 0, 0, 0, 0, 0, PF.UNSEEN, 100, -1, 0, 0, 0, 0, 0];
 
+/**
+ * The Cuckoo's coat is a shade wrong, and the rule is that you have to be close to notice.
+ * So that is all the wire carries: further off than this, a viewer is sent the coat an honest
+ * chameleon would have mixed on the same ground, and no client can pick the Cuckoo out of a
+ * snapshot from across the nest.
+ */
+export const TELL_R = 7;
+const PAINT = 9; // index of the paint colour in a packed player
+function tellHiddenFrom(game, viewer) {
+  const ck = game.priv.cuckooId ? game.players.get(game.priv.cuckooId) : null;
+  if (!ck || ck === viewer || ck.team !== TEAM.POSSE || !ck.paint || ck.paintPlainInt === ck.paintInt) return null;
+  const dx = ck.body.x - viewer.body.x, dz = ck.body.z - viewer.body.z;
+  return dx * dx + dz * dz > TELL_R * TELL_R ? ck : null;
+}
+
 export function buildSnapshot(game, p, pub) {
   let players = pub.players;
   if (p && p.team === TEAM.BIRD) {
@@ -60,6 +75,15 @@ export function buildSnapshot(game, p, pub) {
       if (!concealedFrom(game, p, list[i])) continue;
       if (players === pub.players) players = pub.players.slice();
       players[i] = unseen(list[i]);
+    }
+  }
+  const far = p ? tellHiddenFrom(game, p) : null;
+  if (far) {
+    const i = game.order.indexOf(far.id);
+    if (i >= 0 && players[i][PAINT] === far.paintInt) {
+      if (players === pub.players) players = pub.players.slice();
+      const a = players[i].slice(); a[PAINT] = far.paintPlainInt;
+      players[i] = a;
     }
   }
   const snap = { t: 's', k: game.tick, p: players, v: pub.vehicles, b: pub.birds, g: pub.g };

@@ -178,6 +178,8 @@ function buildNest(world, site, rng) {
     const def = COVER[type];
     const col = { ...def, x: p.x, z: p.z, rot: def.k === 1 ? rot : 0, cover: type };
     world.addCollider(col);
+    // anything tall enough to hide behind throws shade worth standing in
+    if (def.sight && !def.ghost && def.h >= 1.9) world.addShade(p.x, p.z, (def.k === 0 ? def.r : Math.max(def.hx, def.hz)) + 2.6, 0.6);
     const piece = { t: 'cover', v: type, gang: site.gang, x: p.x, y: world.heightAt(p.x, p.z), z: p.z, r: rot, s: 1 };
     world.props.push(piece);
     nest.cover.push({ type, x: p.x, z: p.z, r: rot, ghost: !!def.ghost, sight: def.sight });

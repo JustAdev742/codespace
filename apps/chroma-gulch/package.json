@@ -9,14 +9,15 @@
     "dev": "node tools/build.mjs --watch & node --watch src/server/index.js",
     "start": "node tools/build.mjs && node src/server/index.js",
     "serve": "node src/server/index.js",
-    "test": "node --test tests/unit/ tests/sim/",
-    "test:unit": "node --test tests/unit/",
-    "test:sim": "node --test tests/sim/",
+    "test": "node --test \"tests/unit/*.test.mjs\" \"tests/sim/*.test.mjs\" \"tests/net/*.test.mjs\"",
+    "test:unit": "node --test \"tests/unit/*.test.mjs\"",
+    "test:sim": "node --test \"tests/sim/*.test.mjs\"",
     "test:e2e": "node tests/e2e/run.mjs",
-    "lint": "eslint src tests tools"
+    "lint": "eslint src tests tools",
+    "test:net": "node --test \"tests/net/*.test.mjs\""
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "license": "UNLICENSED",
   "dependencies": {

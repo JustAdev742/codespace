@@ -379,6 +379,21 @@ export class World {
     return out;
   }
 
+  /**
+   * Stamp a soft-edged patch of shade (tree cover, the lee of a wagon). Camouflage is judged
+   * more kindly in shade, so where the shade is matters as much as what colour the ground is.
+   */
+  addShade(x, z, r, amount) {
+    const i0 = Math.max(0, Math.floor((x - r + WORLD_HALF) / CELL)), i1 = Math.min(GRID_N - 1, Math.ceil((x + r + WORLD_HALF) / CELL));
+    const j0 = Math.max(0, Math.floor((z - r + WORLD_HALF) / CELL)), j1 = Math.min(GRID_N - 1, Math.ceil((z + r + WORLD_HALF) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const d = Math.hypot(i * CELL - WORLD_HALF - x, j * CELL - WORLD_HALF - z) / r;
+      if (d >= 1) continue;
+      const v = amount * (d < 0.6 ? 1 : (1 - d) / 0.4), k = j * GRID_N + i;
+      if (v > this.shade[k]) this.shade[k] = v;
+    }
+  }
+
   addZone(zone) {
     zone.order = zone.order ?? this.zones.length;
     this.zones.push(zone);
@@ -828,10 +843,11 @@ export class World {
         } else if (surf === SURF.ROCK) {
           if (roll < 0.12 && h < 60 && vn < 570) this._prop('rock', x, z, s * 1.3, r, v, 1.05 * s, 1.5, true);
         }
-        // forest shade for the camouflage lighting model
-        if (surf === SURF.FOREST) this.shade[k] = Math.max(this.shade[k], 0.55);
       }
     }
+    // shade for the camouflage lighting model: under the forest canopy, and under any big tree
+    for (let k = 0; k < this.surface.length; k++) if (this.surface[k] === SURF.FOREST && this.shade[k] < 0.55) this.shade[k] = 0.55;
+    for (const pr of this.props) if (pr.t === 'oak' || pr.t === 'pine') this.addShade(pr.x, pr.z, 3.2 * (pr.s || 1) + 1.5, 0.5);
     // soften shade into neighbours
     const N = GRID_N, sh = this.shade, tmp = new Float32Array(sh);
     for (let iz = 1; iz < N - 1; iz++) for (let ix = 1; ix < N - 1; ix++) {

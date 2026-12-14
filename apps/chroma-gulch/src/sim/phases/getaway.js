@@ -4,7 +4,7 @@
 // and a crash costs them all. The posse wins the moment the plane clears the rim.
 import { PHASE, TEAM, EGG } from '../../shared/constants.js';
 import { BS } from '../../shared/birds.js';
-import { TAU } from '../../shared/math.js';
+import { TAU, clamp } from '../../shared/math.js';
 import { runWorld, debugAction, riders, queueEnd, applyEnd, addInteractor, removeInteractor } from './common.js';
 import * as Players from '../players.js';
 import * as Eggs from '../eggs.js';
@@ -17,7 +17,7 @@ import { makeResult } from '../results.js';
 const RUN = { move: true, paint: true, interact: true, aim: true };
 const BOSS_NAP = 30; // seconds Don Gallo stays down before he comes after his egg
 const WAVE_EVERY = 13;
-const CHASER_CAP = 5;
+const CHASER_BASE = 3, CHASER_PER_RIDER = 0.6; // five birds after a posse of four, eight after eight
 const r1 = (v) => Math.round(v * 10) / 10;
 
 const golden = (game) => { for (const e of game.eggs.values()) if (e.kind === 1) return e; return null; };
@@ -28,9 +28,13 @@ function aboard(game, e) {
   return !!(p && p.mount && p.mount.id === game.plane.id);
 }
 
-/** A turncoat that gets the Golden Egg back to the perch buys the gang time. */
+/**
+ * A turncoat that gets the Golden Egg back to the perch buys the gang time: once. It is the
+ * turncoat's one great reversal, not a loop to run the clock out with - the second time it has
+ * the egg it has to do what any bird would, and run.
+ */
 function perchInteractor(game, p) {
-  if (game.phase !== PHASE.GETAWAY || p.team !== TEAM.BIRD || !p.carry.length) return null;
+  if (game.phase !== PHASE.GETAWAY || p.team !== TEAM.BIRD || !p.carry.length || game.priv.getaway.reperched) return null;
   const h = game.nest.hoard;
   if (Math.hypot(p.body.x - h.x, p.body.z - h.z) > 3.2) return null;
   return {
@@ -40,7 +44,7 @@ function perchInteractor(game, p) {
       if (!e) return false;
       const s = g.nest.eggSpots[0];
       Eggs.setState(g, e, EGG.NEST, { spot: 0, x: s.x, y: s.y, z: s.z });
-      e.locked = true; g.priv.getaway.relock = 8;
+      e.locked = true; g.priv.getaway.relock = 8; g.priv.getaway.reperched = true;
       g.emit('reperched', { id: pl.id });
       g.note(`${pl.name} put the Golden Egg back on its perch`, 'egg');
       return true;
@@ -60,7 +64,12 @@ export default {
     game.priv.getaway = { arena, wave: 6, relock: 0, nap: BOSS_NAP, ctx: { hoard: nest.hoard, crate: [0, 0, 0], arena: null, runnersMaySteal: false } };
     game.state = { limit: rules.getawayTime, strip: [strip.ax, strip.az, strip.bx, strip.bz], egg: null, map: rules.planeMap ? 1 : 0, nap: BOSS_NAP, boss: null };
     game.sub = 'run';
-    for (const p of game.list()) { p.hidden = 0; p.leaving = false; }
+    for (const p of game.list()) {
+      p.hidden = 0; p.leaving = false;
+      // the old rooster is down: the posse gets its second wind for the run to the plane
+      if (p.team !== TEAM.BIRD) { p.dazed = 0; p.hp = p.maxHp; p.fakeDmg = 0; }
+    }
+    game.emit('secondWind', {});
     addInteractor(game, perchInteractor);
     game.onGoldenBroken = () => queueEnd(game, makeResult(game, 'cuckoo', 'golden-broken'));
     game.onPlaneOut = (pl) => {
@@ -105,9 +114,12 @@ export default {
     const inAir = game.plane.s.air;
     if (g.wave <= 0 && !inAir) {
       g.wave = WAVE_EVERY;
+      // the chase is as big as the posse it is after. Birds on the floor count: knocking them
+      // down buys a breather, it does not call up more
       let n = 0;
-      for (const b of game.birds) if (b.kind !== 'boss' && b.state !== BS.DOWN) n++;
-      for (let i = 0; i < 2 && n < CHASER_CAP; i++, n++) {
+      for (const b of game.birds) if (b.kind !== 'boss') n++;
+      const cap = clamp(Math.round(CHASER_BASE + riders(game).length * CHASER_PER_RIDER), 5, 9);
+      for (let i = 0; i < 2 && n < cap; i++, n++) {
         const a = game.rng.range(0, TAU);
         const b = Birds.addBird(game, 'pecker', nest.x + Math.sin(a) * 6, nest.z + Math.cos(a) * 6, { gang: nest.gang, yaw: a, mode: 'fight' });
         b.nest = nest; b.state = BS.CHASE; b.cd = 1.2;
@@ -126,7 +138,13 @@ export default {
         Birds.settle(game, boss);
         if (g.nap <= 0) {
           boss.hp = boss.maxHp * 0.3; boss.boss.phase = 3; boss.boss.act = 'idle'; boss.boss.cd = 1; boss.boss.enraged = true;
-          boss.onDown = (gm, b) => { b.hp = 1; stagger(gm, b, 9); gm.emit('bossDown', { x: Math.round(b.x), z: Math.round(b.z), again: 1 }); };
+          boss.onDown = (gm, b) => {
+            // floored again: he is down for a while, and it takes a real beating to floor him the next time
+            b.hp = b.maxHp * 0.12;
+            if (b.boss.act === 'stagger') return; // already on the floor: one fall, one announcement
+            stagger(gm, b, 9);
+            gm.emit('bossDown', { x: Math.round(b.x), z: Math.round(b.z), again: 1 });
+          };
           game.emit('bossUp', {});
           game.note('Don Gallo got back up', 'boss');
         }
