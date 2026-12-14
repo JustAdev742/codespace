@@ -10,6 +10,7 @@ export { r2, r3 };
 export const PF = {
   GROUND: 1, SNEAK: 2, SPRINT: 4, PAINTING: 8, DAZED: 16, SWIM: 32, BUSY: 64, SHIELD: 128,
   HIDDEN: 256, BRACE: 512, CAMERA: 1024, AIM: 2048, OFFLINE: 4096, HURT: 8192, SEATED: 16384,
+  UNSEEN: 32768, // sent in place of a player this viewer cannot see: no position comes with it
 };
 
 export function packPlayer(p) {

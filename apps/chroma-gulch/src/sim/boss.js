@@ -46,6 +46,14 @@ function begin(game, b, act, dur) {
   s.act = act; s.t = 0; s.dur = dur; s.hit.clear(); s.ring = 0;
   game.emit('bossAct', { k: act, d: r2(dur), x: r1(s.tx), z: r1(s.tz), a: r2(s.ang) });
 }
+/** Debug only: make `act` his next move (the usual conditions still apply - phase, distance, sight). */
+export function forceAct(b, act) {
+  const s = b.boss;
+  if (!s || s.act === 'sleep' || s.act === 'down') return false;
+  for (const k in s.cds) s.cds[k] = k === act ? 0 : Math.max(s.cds[k], 9);
+  idle(b, 0);
+  return true;
+}
 function idle(b, cd) { const s = b.boss; s.act = 'idle'; s.t = 0; s.dur = 0; s.cd = cd * (s.enraged ? 0.6 : 1) * (s.phase === 3 ? 0.75 : 1); b.invuln = 0; }
 
 /** Wake him. `ambush`: the posse got in close unseen - he starts on the back foot. */

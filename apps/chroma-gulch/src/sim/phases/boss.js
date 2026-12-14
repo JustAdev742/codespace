@@ -12,7 +12,7 @@ import * as Birds from '../birds.js';
 import * as Combat from '../combat.js';
 import * as Cuckoo from '../cuckoo.js';
 import * as Vehicles from '../vehicles.js';
-import { spawnBoss, updateBoss, wake, enrage, findBoss } from '../boss.js';
+import { spawnBoss, updateBoss, wake, enrage, findBoss, forceAct } from '../boss.js';
 import { makeResult } from '../results.js';
 import { WHISTLE_FUSE } from './raid.js';
 
@@ -101,7 +101,8 @@ export default {
     };
     game.debugCmd = (cmd, m, p) => {
       if (cmd === 'ambush') startFight(game, true, p);
-      else if (cmd === 'bosshp') { const b = findBoss(game); b.hp = b.maxHp * clamp(+m.f || 0.5, 0.01, 1); } else return false;
+      else if (cmd === 'bosshp') { const b = findBoss(game); b.hp = b.maxHp * clamp(+m.f || 0.5, 0.01, 1); }
+      else if (cmd === 'act') { const b = findBoss(game); if (b) forceAct(b, String(m.n)); } else return false;
       return true;
     };
   },

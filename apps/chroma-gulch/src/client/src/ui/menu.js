@@ -70,6 +70,7 @@ export function buildLobby(ui) {
       h('p.hint', 'Eggs are fragile. Drive gently, paint yourself the colour of the ground to slip past the birds, and watch your friends: with five or more riders, one of you is secretly a bird.'),
     ),
   );
+  let lastCount = -1, lastRoom = '';
   return {
     el,
     update(msg) {
@@ -105,6 +106,9 @@ export function buildLobby(ui) {
       const allReady = humans.every((p) => p.ready || p.id === msg.host);
       startBtn.disabled = !msg.canStart;
       const n = msg.players.length;
+      // a rider arriving or leaving is heard, not just listed
+      if (lastCount >= 0 && room === lastRoom && n !== lastCount) ui.ctx.audio?.play(n > lastCount ? 'ui.join' : 'ui.leave');
+      lastCount = n; lastRoom = room;
       status.textContent = host
         ? (n < MIN_PLAYERS ? `${n} of ${MIN_PLAYERS} riders — bots fill the empty saddles.` : allReady ? (n >= CUCKOO_MIN_PLAYERS ? 'Everyone is ready. A Cuckoo will be among you.' : 'Everyone is ready. No Cuckoo with four riders.') : 'Waiting for riders to ready up (you can ride out anyway).')
         : 'The host rides out when the posse is ready.';

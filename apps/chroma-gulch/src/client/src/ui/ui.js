@@ -41,6 +41,11 @@ export class UI {
     this.hud.el.append(this.tipEl, this.emoteEl);
     this.root.append(this.menu.el, this.lobby.el, this.hud.el, this.camp.el, this.map.el, this.results.el, this.layer);
     window.addEventListener('keydown', (e) => this._key(e), true);
+    // every control answers: a tick as the pointer finds it, a click as it is pressed
+    const control = (e) => (e.target instanceof Element ? e.target.closest('button, .choice, [role="button"], summary, select, input[type="range"], input[type="checkbox"], .card') : null);
+    let hovered = null;
+    this.root.addEventListener('pointerover', (e) => { const el = control(e); if (el === hovered) return; hovered = el; if (el && !el.disabled) this.ctx.audio?.play('ui.hover'); });
+    this.root.addEventListener('click', (e) => { const el = control(e); if (!el || el.disabled) return; this._clickT = performance.now(); this.ctx.audio?.play('ui.click'); }, true);
   }
   applySettings() {
     const s = this.ctx.settings;
@@ -71,12 +76,12 @@ export class UI {
     this.modalOpts = opts;
     this.layer.append(this.modal);
     this.ctx.audio?.play('ui.card');
-    if (opts.focus) opts.focus.focus();
+    if (opts.focus) opts.focus.focus({ preventScroll: true });
   }
   closeOverlay(silent = false) {
     if (!this.modal) return;
     this.modal.remove(); this.modal = null;
-    if (!silent) this.ctx.audio?.play('ui.back');
+    if (!silent && performance.now() - (this._clickT || 0) > 120) this.ctx.audio?.play('ui.back'); // a button already clicked
   }
   openHelp() { helpPanel(this); }
   openSettings() { settingsPanel(this); }
@@ -131,6 +136,7 @@ export class UI {
     this.hud.update(dt, local);
     this.map.update(dt);
     this.camp.update(dt);
+    this.results.update();
     this._tips(dt);
     if (this.emoteT > 0) { this.emoteT -= dt; if (this.emoteT <= 0) show(this.emoteEl, false); }
     // the plan is made over the map
@@ -141,19 +147,38 @@ export class UI {
     this._contextTips(st, local);
   }
   _contextTips(st, local) {
-    const g = st.g;
+    const g = st.g, me = st.me, bird = st.you.team === TEAM.BIRD;
+    const pr = me && me.pr;
+    if (st.steering === MOUNT.PLANE) {
+      this.tip('plane', 'Shift opens the throttle, Ctrl closes it. Roll until the airspeed reads lift-off, then hold S to raise the nose. A and D bank. Land slow, wings level, throttle closed.', 14);
+    } else if (st.steering === MOUNT.HORSE) {
+      this.tip('horse', 'A horse goes where you point it: Shift to gallop, Ctrl to walk. It cannot carry the crate, but it gets you ahead of the buggy to scout the road.', 11);
+    }
     if (g.ph === PHASE.TRAIL && g.sub === 'travel') {
       if (!st.mounted) this.tip('buggy', 'The crate rides in the back of the buggy. Walk up to it and hold E to take the reins, or climb in the back to steady the eggs.');
       else if (st.driving) this.tip('drive', 'W and S for the throttle, A and D to steer, Space for the handbrake. Watch the crate gauge, top right: keep it under the mark and nothing breaks.', 11);
-      else this.tip('ride', 'Riding in the back, your hands steady the crate. M opens the map; click it to mark a spot for the driver.');
-    } else if (g.ph === PHASE.RAID) {
-      this.tip('paint', 'Hold the right mouse button to paint yourself the colour of the ground under your feet. Matched, the birds look right through you.', 11);
-      if (st.me && st.me.pt > 0) this.tip('paint2', 'Paint only matches the ground you took it from. Step onto a different colour and repaint. Ctrl sneaks; G throws a pebble to turn heads.', 11);
-      if (st.me && st.me.ex) this.tip('carry', 'Nobody can paint an egg. While you carry one the birds can see you: keep cover between you and them, or hand it to a friend with E.', 11);
-    } else if (g.ph === PHASE.SHOWDOWN) {
-      this.tip('showdown', 'Aim with the mouse, left click to attack, Q for your ability. Carry eggs to the crate: hold enough of the clutch and the nest is yours.', 11);
+      else if (st.mounted === MOUNT.BUGGY) this.tip('ride', 'Riding in the back, your hands steady the crate. M opens the map; click it to mark a spot for the driver.');
+      if (g.st > 40) this.tip('photo', 'T raises your camera. Frame a landmark and click: each new one is a handful of straw for the crate.', 10);
+    } else if (g.ph === PHASE.RAID && g.sub === 'sneak') {
+      if (bird) this.tip('turncoat', 'You fly with the gang now. Find the posse and squawk (Q): any bird that hears you comes looking. Left click pecks.', 12);
+      else {
+        this.tip('paint', 'Hold the right mouse button to paint yourself the colour of the ground under your feet. Matched, the birds look right through you.', 11);
+        if (me && me.pt > 0) this.tip('paint2', 'Paint only matches the ground you took it from. Step onto a different colour and repaint. Ctrl sneaks; G throws a pebble to turn heads.', 11);
+        if (me && me.ex) this.tip('carry', 'Nobody can paint an egg. While you carry one the birds can see you: keep cover between you and them, or hand it to a friend with E.', 11);
+        if ((g.s.banked || 0) > 0) this.tip('rideout', 'Got enough? Go back to the buggy and press L. When every rider is ready, the posse slips away unseen: a clean raid is worth extra.', 12);
+      }
+    } else if (g.ph === PHASE.SHOWDOWN && g.sub === 'fight') {
+      this.tip('showdown', 'Aim with the mouse, left click to attack, Q for your ability. Carry eggs to the crate: get enough of the clutch in there, keep it there, and the nest is yours.', 12);
+      if (me && me.su >= 1) this.tip('super', 'Your super is charged. R lets it go.', 7);
+    } else if (g.ph === PHASE.BOSS) {
+      if (g.sub === 'sneak') this.tip('roost', 'Don Gallo is asleep on the Golden Egg. Paint up and creep in: reach him unseen and the posse gets the first blow in.', 11);
+      else if (g.sub === 'fight') this.tip('gallo', 'Watch the ground: red shows where each attack lands. Sidestep his charge so he hits a pillar, then let him have it while he is dizzy.', 12);
+    } else if (g.ph === PHASE.GETAWAY) {
+      this.tip('getaway', 'The Golden Egg takes three knocks. Carry it to the plane, hold E to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.', 13);
     }
-    if (local && local.ok && st.me && st.me.pr && st.me.pr[0] === 'inspect') this.tip('inspect', 'Hold E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.');
+    if (pr && pr[0] === 'inspect') this.tip('inspect', 'Hold E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.');
+    if (pr && pr[0] === 'locked') this.tip('sitter', 'A sitter is on the eggs. Knock her off the hoard and they are yours for the taking.', 8);
+    void local;
   }
 
   // --- events ------------------------------------------------------------------
@@ -189,7 +214,7 @@ export class UI {
       case 'crateHit':
         hud.crateHit();
         hud.toast(`${plural(ev.n, 'egg')} cracked in the crate: ${hud.causeText(ev.cause)}${ev.by ? ` (${name(ev.by)} driving)` : ''}.`, 'egg', 7000);
-        this.tip('crack', 'A cracked egg is thrown out at the campfire count. A second knock smashes it on the spot.');
+        this.tip('crack', 'A cracked egg is only worth half. A second knock smashes it for good.');
         break;
       case 'strawSaved': hud.toast(`The straw took that knock. ${ev.left ? plural(ev.left, 'handful') + ' left.' : 'That was the last of it.'}`, 'good'); break;
       case 'crateInfo': hud.toast(`You count ${plural(ev.total, 'egg')} in the crate${ev.cracked ? `, ${ev.cracked} cracked` : ', none cracked'}.`, '', 6500); break;
@@ -213,6 +238,49 @@ export class UI {
         this.map.ping(ev.x, ev.z, st.name(ev.id));
         hud.mark('ping' + ev.id, { x: ev.x, y: world.heightAt(ev.x, ev.z) + 2, z: ev.z, label: `${st.name(ev.id)}: here`, cls: 'ping', ttl: 12, dist: true });
         break;
+      case 'nope': if (ev.why) hud.toast(ev.why, 'warn', 3500); break;
+      case 'inspect': if (!mine) hud.toast(`${name(ev.id)} lifted the lid of the crate.`, '', 4000); break;
+      case 'handoff': if (ev.to === st.myId) hud.toast(ev.taken ? `You took the egg from ${name(ev.from)}.` : `${name(ev.from)} handed you an egg.`, 'good', 3500); break;
+      case 'touchup': if (ev.to === st.myId && !mine) hud.toast(`${name(ev.id)} touched up your paint.`, 'good', 3500); break;
+      case 'super': if (!mine) { const r = st.roster.get(ev.id); if (r) hud.toast(`${r.name}: ${ROLE_DEFS[r.role].super.name}!`, 'good', 3000); } break;
+
+      // --- the raid ---
+      case 'ready': if (ev.on && !mine) hud.toast(`${name(ev.id)} is at the buggy, ready to ride out.`, '', 4000); break;
+      case 'rideOut': hud.toast(ev.how === 'sweep' ? 'Every egg lifted, and not a feather ruffled.' : ev.how === 'dawn' ? 'The watch is coming back. The posse clears out.' : 'Everyone is aboard. The posse slips away.', 'good', 6000); break;
+      case 'whistle': hud.toast('A whistle, from somewhere in the nest. The gang is stirring…', 'warn', 5000); break;
+      case 'alarm':
+        hud.flash();
+        hud.toast(ev.how === 'seen' ? `${name(ev.by)} ${ev.by === st.myId ? 'were' : 'was'} spotted! The gang is coming.` : ev.how === 'whistle' ? 'The gang heard the whistle. They are coming.' : 'The watch is back, and the posse is still in the nest.', 'egg', 6000);
+        break;
+      case 'swapped': hud.toast(`Done. ${plural(ev.fakes, 'fake')} in the crate; ${ev.left ? `${plural(ev.left, 'swap')} left today` : 'no swaps left today'}.`, 'secret', 6000); break;
+      case 'feint': { const now = performance.now(); if (now - (this._feintT || 0) > 5000) { this._feintT = now; hud.toast('That one would have hurt. Flinch! (V)', 'secret', 2200); } break; }
+
+      // --- the showdown ---
+      case 'crateRaid': hud.toast('A bird is going for the crate!', 'warn', 3500); break;
+      case 'crateStolen': hud.crateBump(); hud.toast(`A bird made off with an egg from the crate. ${ev.n} left.`, 'egg', 5000); break;
+      case 'showdownWon': hud.title('The nest is yours', 'Showdown', ev.why === 'time' ? 'More eggs in the crate when the dust settled.' : 'Held, and held fast.', 3000); break;
+      case 'showdownLost': hud.title('Run off!', 'Showdown', ev.why === 'smashed' ? 'Not an egg left whole to fight over.' : `The gang took back ${plural(ev.lost, 'egg')} and kicked the crate for luck.`, 3400); break;
+
+      // --- the Roost ---
+      case 'bossWake': hud.title(ev.ambush ? 'Ambush!' : 'He is awake', 'Don Gallo', ev.ambush ? 'The posse gets the first blow in.' : ev.by ? `${name(ev.by)} ${ev.by === st.myId ? 'were' : 'was'} seen.` : 'So much for creeping.', 2600); break;
+      case 'bossPhase': hud.title(ev.n === 2 ? 'Now he is angry' : 'Feathers and fury', `Round ${ev.n}`, 'He calls the gang and shakes off every hurt.', 2400); break;
+      case 'bossSummon': hud.toast(`Don Gallo calls the gang: ${plural(ev.n, 'more bird')}.`, 'warn', 4000); break;
+      case 'bossEnrage': hud.toast('Don Gallo has lost his temper. End this!', 'egg', 6000); break;
+      case 'bossCrash': hud.toast('He hit the pillar! He is seeing stars: hit him now.', 'good', 4200); break;
+      case 'bossDown': if (ev.again) hud.toast('Don Gallo is down again. Go!', 'good', 4500); else hud.title('Don Gallo is down', 'The Roost', 'Take the Golden Egg and run for the plane.', 3000); break;
+      case 'bossUp': hud.toast('Don Gallo is back on his feet, and he wants his egg.', 'egg', 6000); break;
+      case 'pursuit': hud.toast('Time is up: the whole Roost is on the wing after you.', 'egg', 7000); break;
+      case 'loaded': hud.toast(`${name(ev.id)} strapped the Golden Egg into the plane. Fly west, and fly gently.`, 'good', 7000); break;
+      case 'unloaded': hud.toast(`${name(ev.id)} took the Golden Egg back out of the plane.`, 'warn', 5000); break;
+      case 'reperched': hud.toast('The Golden Egg is back on its perch.', 'egg', 6000); break;
+
+      // --- horses and the plane ---
+      case 'thrown': hud.toast(`${name(ev.id)} ${mine ? 'were' : 'was'} thrown from the saddle.`, 'warn', 3500); break;
+      case 'hauled': hud.toast(ev.id === st.myId ? `${name(ev.by)} hauled you out of the seat.` : `${name(ev.by)} hauled ${name(ev.id)} out of the seat.`, 'warn', 4500); break;
+      case 'takeoff': hud.toast(ev.by ? `${name(ev.by)} ${ev.by === st.myId ? 'have' : 'has'} the plane off the ground.` : 'The plane is off the ground.', '', 4000); break;
+      case 'touchdown': hud.toast(ev.hard ? 'A hard landing. Everything aboard felt that.' : 'Touchdown, soft as a feather bed.', ev.hard ? 'egg' : 'good', 4500); break;
+      case 'planeCrash': hud.toast(`The plane is down${ev.by ? ` — ${name(ev.by)} at the stick` : ''}. Give it a little while and it can be set back on its wheels.`, 'egg', 8000); break;
+      case 'planeFixed': hud.toast('The plane is back on its wheels.', 'good', 5000); break;
       default:
         break;
     }
@@ -237,5 +305,6 @@ export class UI {
       default: break;
     }
     if (st.you.team === TEAM.RANGER && ev.phase === PHASE.TRAIL) this.tip('ranger', 'You ride alone now. You can still scout, fight and carry eggs to the posse, but the crate is theirs to touch.');
+    if (st.you.team === TEAM.BIRD && ev.phase === PHASE.TRAIL) this.tip('outed', 'Found out. From here on you play for the gang: you will be waiting inside the next nest when the posse arrives.', 11);
   }
 }

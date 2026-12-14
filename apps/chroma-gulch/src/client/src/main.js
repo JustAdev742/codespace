@@ -16,6 +16,8 @@ import { Scenery } from './render/scenery.js';
 import { Entities } from './render/entities.js';
 import { CameraRig } from './render/camera.js';
 import { Effects } from './render/fx.js';
+import { Telegraphs } from './render/telegraphs.js';
+import { Projectiles } from './render/projectiles.js';
 import { globalTime } from './render/materials.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
@@ -23,6 +25,7 @@ import { ClientState } from './state.js';
 import { UI } from './ui/ui.js';
 import { loadSettings, saveSettings, query } from './settings.js';
 import { createSound } from './sound.js';
+import { createAudio } from './audio/index.js';
 import { Director } from './director.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -55,10 +58,21 @@ async function boot() {
   const entities = new Entities(engine, world, state);
   const camera = new CameraRig(engine, world, settings);
   const fx = new Effects(engine, world);
+  const telegraphs = new Telegraphs(engine, world);
+  const projectiles = new Projectiles(engine, world, fx);
   const input = new Input(canvas, settings);
   const net = new Net();
-  const audio = createSound(settings, null);
-  Object.assign(ctx, { world, engine, sky, terrain, water, scenery, state, entities, camera, fx, input, net, audio });
+  const audio = createSound(settings, createAudio);
+  // Browsers only let sound start from a gesture: the first click or key anywhere wakes it, so
+  // the title screen already has its music and nothing has to be rendered when a round begins.
+  const wake = () => {
+    audio.unlock();
+    if (audio.ready) { window.removeEventListener('pointerdown', wake, true); window.removeEventListener('keydown', wake, true); }
+  };
+  window.addEventListener('pointerdown', wake, true);
+  window.addEventListener('keydown', wake, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) audio.suspend(); else audio.resume(); });
+  Object.assign(ctx, { world, engine, sky, terrain, water, scenery, state, entities, camera, fx, telegraphs, projectiles, input, net, audio });
   const director = new Director(ctx, ui);
   ctx.director = director;
   ctx.onSettings = () => { audio.setVolumes(settings); };
@@ -69,10 +83,10 @@ async function boot() {
   const forget = () => { try { sessionStorage.removeItem(SESSION_KEY); } catch { /* fine */ } };
   const connecting = (text) => { ui.menu.setError(text); };
   Object.assign(ctx.actions, {
-    create(name) { audio.unlock(); connecting('Rounding up a posse…'); net.close(); net.connect({ name, create: true }); },
-    join(name, room) { audio.unlock(); connecting('Riding to meet them…'); net.close(); net.connect({ name, room }); },
+    create(name) { connecting('Rounding up a posse…'); net.close(); net.connect({ name, create: true }); },
+    join(name, room) { connecting('Riding to meet them…'); net.close(); net.connect({ name, room }); },
     solo(name) {
-      audio.unlock(); net.close();
+      net.close();
       const room = new Room('SOLO', { debug: !!query().get('debug') });
       net.connectLocal(room, { name });
     },

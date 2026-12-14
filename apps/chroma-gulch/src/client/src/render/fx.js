@@ -84,7 +84,27 @@ export class Effects {
       const m = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false }));
       m.visible = false; m.frustumCulled = false; m.renderOrder = 6; engine.scene.add(m); this.tracers.push({ m, t: 0, life: 0 });
     }
-    this._splat = 0; this._ring = 0; this._tracer = 0;
+    // slash arcs: a wedge whose leading edge is bright and whose tail fades out, swung through the blow
+    this.arcs = [];
+    const AN = 18, apos = new Float32Array((AN + 1) * 2 * 3), acol = new Float32Array((AN + 1) * 2 * 4), aidx = [];
+    for (let i = 0; i <= AN; i++) {
+      const u = i / AN, a = -0.5 + u; // unit arc: -0.5..0.5 of the swing's width
+      for (let j = 0; j < 2; j++) {
+        const k = (i * 2 + j), rad = j ? 1 : 0.42;
+        apos[k * 3] = a; apos[k * 3 + 1] = 0; apos[k * 3 + 2] = rad; // x = angle fraction, z = radius; bent into shape per use
+        acol[k * 4] = acol[k * 4 + 1] = acol[k * 4 + 2] = 1; acol[k * 4 + 3] = (j ? 1 : 0.15) * u * u;
+      }
+      if (i < AN) { const k = i * 2; aidx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+    for (let i = 0; i < 14; i++) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(apos.length), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(acol, 4)); g.setIndex(aidx);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      m.visible = false; m.frustumCulled = false; m.renderOrder = 5; engine.scene.add(m); this.arcs.push({ m, t: 0, life: 0, yaw: 0, half: 1, dir: 1 });
+    }
+    this._arcUnit = apos;
+    this._splat = 0; this._ring = 0; this._tracer = 0; this._arc = 0;
   }
 
   _spawn(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, grav, drag, glow) {
@@ -131,6 +151,18 @@ export class Effects {
     s.m.position.set(x, y + 0.12, z); s.m.material.color.setHex(color); s.m.visible = true;
     s.t = 0; s.life = life; s.r0 = r0; s.r1 = r1;
   }
+  /** A swung blow: a wedge `half` radians either side of `yaw`, out to `r`, that whips across and fades. */
+  arc(x, y, z, yaw, half, r, color, life = 0.2) {
+    const s = this.arcs[this._arc++ % this.arcs.length];
+    const p = s.m.geometry.attributes.position, unit = this._arcUnit;
+    for (let k = 0; k < p.count; k++) { const a = unit[k * 3] * half * 2, rad = unit[k * 3 + 2] * r; p.setXYZ(k, Math.sin(a) * rad, 0, Math.cos(a) * rad); }
+    p.needsUpdate = true;
+    s.dir = this._arc & 1 ? 1 : -1; // alternate hands
+    s.m.scale.set(s.dir, 1, 1);
+    s.m.position.set(x, y + 0.55, z); s.m.material.color.setHex(color); s.m.visible = true;
+    s.t = 0; s.life = life; s.yaw = yaw; s.half = half;
+    s.m.rotation.y = yaw - s.dir * half * 0.7;
+  }
   tracer(ax, ay, az, bx, by, bz, color, life = 0.14) {
     const s = this.tracers[this._tracer++ % this.tracers.length];
     const p = s.m.geometry.attributes.position;
@@ -142,6 +174,7 @@ export class Effects {
     for (const s of this.splats) s.m.visible = false;
     for (const s of this.rings) s.m.visible = false;
     for (const s of this.tracers) s.m.visible = false;
+    for (const s of this.arcs) s.m.visible = false;
   }
   update(dt) {
     const cam = this.engine.camera;
@@ -196,6 +229,15 @@ export class Effects {
       s.t += dt;
       if (s.t >= s.life) { s.m.visible = false; continue; }
       s.m.material.opacity = 1 - s.t / s.life;
+    }
+    for (const s of this.arcs) {
+      if (!s.m.visible) continue;
+      s.t += dt;
+      const u = s.t / s.life;
+      if (u >= 1) { s.m.visible = false; continue; }
+      const e = 1 - (1 - u) * (1 - u) * (1 - u);
+      s.m.rotation.y = s.yaw + s.dir * s.half * (-0.7 + 1.4 * e); // the bright edge travels across the swing
+      s.m.material.opacity = u < 0.25 ? 0.95 : 0.95 * (1 - (u - 0.25) / 0.75);
     }
   }
 }

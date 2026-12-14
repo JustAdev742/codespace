@@ -41,10 +41,10 @@ export function groundMaterial(opts = {}) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: !opts.map, ...opts });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNor = normal;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNor;\n${NOISE_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         // Grain and speckle give the eye something to track when moving; the average colour
         // (what camouflage is judged against) is left untouched.
@@ -52,7 +52,21 @@ export function groundMaterial(opts = {}) {
         float gFade = 1.0 - smoothstep(28.0, 150.0, gDist);
         float g1 = tNoise(vWPos.xz * 2.7), g2 = tNoise(vWPos.xz * 0.71 + 31.7), g3 = tNoise(vWPos.xz * 0.097 + 7.3);
         float gSpeck = smoothstep(0.83, 0.9, tNoise(vWPos.xz * 6.3 + 3.0)) * gFade;
-        diffuseColor.rgb *= 1.0 + ((g1 - 0.5) * 0.075 + (g2 - 0.5) * 0.07) * gFade + (g3 - 0.5) * 0.05 - gSpeck * 0.085;`);
+        diffuseColor.rgb *= 1.0 + ((g1 - 0.5) * 0.075 + (g2 - 0.5) * 0.07) * gFade + (g3 - 0.5) * 0.05 - gSpeck * 0.085;
+        // Cliffs and mountain walls: sedimentary bands that follow height, warped so they never
+        // run ruler-straight, plus erosion streaks (noise over xz stretches down a steep face).
+        // Only steep ground gets it, so walkable ground keeps its exact camouflage colour.
+        float gSteep = 1.0 - smoothstep(0.6, 0.88, normalize(vWNor).y);
+        if (gSteep > 0.001) {
+          float sWarp = tNoise(vWPos.xz * 0.017) * 11.0 + tNoise(vWPos.xz * 0.061) * 3.0;
+          float sY = vWPos.y + sWarp;
+          float sBand = tNoise(vec2(sY * 0.36, 3.7));
+          float sFine = tNoise(vec2(sY * 1.45, 11.1));
+          float sEro = tNoise(vWPos.xz * 0.19) * 0.62 + tNoise(vWPos.xz * 0.47 + 9.0) * 0.38;
+          float sLedge = smoothstep(0.42, 0.5, sBand) - smoothstep(0.5, 0.58, sBand);
+          diffuseColor.rgb *= 1.0 + gSteep * ((sBand - 0.5) * 0.42 + (sFine - 0.5) * 0.14 + (sEro - 0.5) * 0.3 - sLedge * 0.16);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.13, 1.0, 0.84), gSteep * smoothstep(0.52, 0.8, sBand) * 0.55);
+        }`);
   };
   return mat;
 }

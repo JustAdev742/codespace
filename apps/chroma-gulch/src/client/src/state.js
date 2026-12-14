@@ -1,9 +1,11 @@
 // The client's picture of the game: latest authoritative data, interpolation buffers for
 // everything remote, and prediction for whatever the local player is steering.
 import { DT, EGG, MOUNT, BTN } from '../../shared/constants.js';
-import { unpackPlayer, unpackVehicle, unpackBird, unpackEgg, unpackBody } from '../../shared/protocol.js';
+import { unpackPlayer, unpackVehicle, unpackBird, unpackEgg, unpackBody, PF } from '../../shared/protocol.js';
 import { makeBody, stepCharacter, copyBody } from '../../shared/physics/character.js';
 import { makeBuggy, stepBuggy, copyBuggy } from '../../shared/physics/buggy.js';
+import { makeHorse, stepHorse, copyHorse } from '../../shared/physics/horse.js';
+import { makePlane, stepPlane, copyPlane } from '../../shared/physics/plane.js';
 import { lerp, lerpAngle, quatSlerp, clamp } from '../../shared/math.js';
 
 const INTERP_TICKS = 6; // render remote entities 100 ms in the past
@@ -55,6 +57,12 @@ export class ClientState {
     this.buggy = makeBuggy(0, 0, 0, world);
     this.prevBuggy = makeBuggy(0, 0, 0, world);
     this.driving = false;
+    // whichever mount the local player has the reins of: 0, or MOUNT.BUGGY / HORSE / PLANE
+    this.steering = 0;
+    this.horse = makeHorse(0, 0, 0, world);
+    this.prevHorse = makeHorse(0, 0, 0, world);
+    this.plane = makePlane(0, 0, 0, world);
+    this.prevPlane = makePlane(0, 0, 0, world);
     this.mods = { speed: 1, carry: 0, frozen: false, noJump: false };
     this.aimMode = false;
     this.lobby = null;
@@ -67,7 +75,7 @@ export class ClientState {
     this.roster.clear(); this.players.clear(); this.vehicles.clear(); this.birds.clear(); this.eggs.clear();
     this.g = { ph: 'lobby', sub: '', t: 0, st: 0, day: 0, ts: 1, nest: null, crate: [0, 0, 0, 0], s: {} };
     this.me = null; this.rules = {}; this.events = []; this.pending = []; this.seq = 0;
-    this.latestTick = 0; this.clock = 0; this.gotSnap = false; this.driving = false; this.mounted = 0; this.wasMounted = false;
+    this.latestTick = 0; this.clock = 0; this.gotSnap = false; this.driving = false; this.steering = 0; this.mounted = 0; this.wasMounted = false;
     this.err[0] = this.err[1] = this.err[2] = 0; this.lobby = null; this.result = null; this.photos = new Set(); this.aimMode = false;
   }
 
@@ -89,6 +97,9 @@ export class ClientState {
     if (!list) return;
     this.roster.clear();
     for (const r of list) this.roster.set(r.id, r);
+    // a vote at the fire can change which side we ride with; the roster carries it
+    const mine = this.roster.get(this.myId);
+    if (mine) { this.you.team = mine.team; this.you.role = mine.role; }
     for (const id of [...this.players.keys()]) if (!this.roster.has(id)) this.players.delete(id);
   }
   applySnapshot(m) {
@@ -106,6 +117,9 @@ export class ClientState {
       if (!p) { p = { id: a[0], buf: [], cur: null }; this.players.set(p.id, p); }
       const s = unpackPlayer(a, { k });
       p.last = s;
+      // a chameleon the server will not show us (we ride with the gang and its paint is good): no trail to follow
+      if (s.flags & PF.UNSEEN) { p.buf.length = 0; p.unseen = true; continue; }
+      p.unseen = false;
       pushBuf(p.buf, s);
     }
     for (const a of m.v) {
@@ -152,8 +166,10 @@ export class ClientState {
     const mine = this.players.get(this.myId);
     const mount = mine && mine.last ? mine.last.mountKind : 0;
     const seat = mine && mine.last ? mine.last.seat : 0;
-    const driving = mount === MOUNT.BUGGY && seat === 0 && !!me.vs;
+    const steering = seat === 0 && me.vs && (mount === MOUNT.BUGGY || mount === MOUNT.HORSE || mount === MOUNT.PLANE) ? mount : 0;
+    const driving = steering === MOUNT.BUGGY;
     const dt = DT * (this.g.ts || 1);
+    const same = steering === this.steering;
     if (driving) {
       const b = this.buggy, vs = me.vs;
       const ox = b.p[0], oy = b.p[1], oz = b.p[2];
@@ -163,31 +179,47 @@ export class ClientState {
       b.w[0] = vs.w[0]; b.w[1] = vs.w[1]; b.w[2] = vs.w[2];
       b.steer = vs.st; for (let j = 0; j < 4; j++) b.comp[j] = vs.c[j];
       for (const p of pend) stepBuggy(b, driveInput(p), dt, this.world, this.rules);
-      if (this.driving) this._absorb(ox - b.p[0], oy - b.p[1], oz - b.p[2]);
-      else copyBuggy(this.prevBuggy, b);
+      if (same) this._absorb(ox - b.p[0], oy - b.p[1], oz - b.p[2]);
+      else { copyBuggy(this.prevBuggy, b); this._zeroErr(); }
+    } else if (steering === MOUNT.HORSE) {
+      const h = this.horse, vs = me.vs;
+      const ox = h.p[0], oy = h.p[1], oz = h.p[2];
+      setPQV(h, vs); h.yaw = vs.yaw; h.speed = vs.sp;
+      for (const p of pend) stepHorse(h, horseInput(p), dt, this.world);
+      if (same) this._absorb(ox - h.p[0], oy - h.p[1], oz - h.p[2]);
+      else { copyHorse(this.prevHorse, h); this._zeroErr(); }
+    } else if (steering === MOUNT.PLANE) {
+      const pl = this.plane, vs = me.vs;
+      const ox = pl.p[0], oy = pl.p[1], oz = pl.p[2];
+      setPQV(pl, vs); pl.yaw = vs.yaw; pl.pitch = vs.pi; pl.bank = vs.bk; pl.speed = vs.sp; pl.thr = vs.th; pl.air = !!vs.air; pl.crash = vs.cr ? 1 : 0;
+      for (const p of pend) stepPlane(pl, planeInput(p), dt, this.world);
+      if (same) this._absorb(ox - pl.p[0], oy - pl.p[1], oz - pl.p[2]);
+      else { copyPlane(this.prevPlane, pl); this._zeroErr(); }
     } else if (!mount) {
       const b = this.body;
       const ox = b.x, oy = b.y, oz = b.z;
       unpackBody(me.b, b);
       for (const p of pend) stepCharacter(b, this._charInput(p), dt, this.world, this.mods);
-      if (me.tp || this.driving || this.wasMounted) { this.err[0] = this.err[1] = this.err[2] = 0; copyBody(this.prevBody, b); }
+      if (me.tp || this.steering || this.wasMounted) { this._zeroErr(); copyBody(this.prevBody, b); }
       else this._absorb(ox - b.x, oy - b.y, oz - b.z);
     } else {
       // passenger: ride along; keep the body roughly in place for when we step off
       unpackBody(me.b, this.body);
       copyBody(this.prevBody, this.body);
-      this.err[0] = this.err[1] = this.err[2] = 0;
+      this._zeroErr();
     }
     this.driving = driving;
+    this.steering = steering;
     this.wasMounted = !!mount;
     this.mounted = mount;
   }
+  _zeroErr() { this.err[0] = this.err[1] = this.err[2] = 0; }
   /** Fold a correction into a visual offset that is blended out, so fixes never pop. */
   _absorb(dx, dy, dz) {
     const e = this.err;
     e[0] += dx; e[1] += dy; e[2] += dz;
     const mag = Math.hypot(e[0], e[1], e[2]);
-    if (mag > 4) { e[0] = e[1] = e[2] = 0; } // too far off to hide: just snap
+    if (mag > (this.steering === MOUNT.PLANE ? 9 : 4)) { e[0] = e[1] = e[2] = 0; } // too far off to hide: just snap
   }
   _charInput(p) {
     return { mx: p.mx, mz: p.mz, yaw: this.aimMode ? p.yaw : null, jump: (p.b & BTN.JUMP) !== 0, sprint: (p.b & BTN.SPRINT) !== 0 && !this.mods.carry, sneak: (p.b & BTN.SNEAK) !== 0 };
@@ -200,9 +232,15 @@ export class ClientState {
     this.pending.push(inp);
     if (this.pending.length > 90) this.pending.shift();
     const dt = DT * (this.g.ts || 1);
-    if (this.driving) {
+    if (this.steering === MOUNT.BUGGY) {
       copyBuggy(this.prevBuggy, this.buggy);
       stepBuggy(this.buggy, driveInput(inp), dt, this.world, this.rules);
+    } else if (this.steering === MOUNT.HORSE) {
+      copyHorse(this.prevHorse, this.horse);
+      stepHorse(this.horse, horseInput(inp), dt, this.world);
+    } else if (this.steering === MOUNT.PLANE) {
+      copyPlane(this.prevPlane, this.plane);
+      stepPlane(this.plane, planeInput(inp), dt, this.world);
     } else if (!this.mounted) {
       copyBody(this.prevBody, this.body);
       stepCharacter(this.body, this._charInput(inp), dt, this.world, this.mods);
@@ -290,11 +328,29 @@ export class ClientState {
     quatSlerp(out.q, a.q, b.q, alpha);
     return out;
   }
+  /** The mount the local player is steering, predicted. Returns null when not steering `kind`. */
+  localVehicle(kind, alpha, out) {
+    if (kind !== this.steering) return null;
+    const a = kind === MOUNT.BUGGY ? this.prevBuggy : kind === MOUNT.HORSE ? this.prevHorse : this.prevPlane;
+    const b = kind === MOUNT.BUGGY ? this.buggy : kind === MOUNT.HORSE ? this.horse : this.plane;
+    const e = this.err;
+    out.p[0] = lerp(a.p[0], b.p[0], alpha) + e[0]; out.p[1] = lerp(a.p[1], b.p[1], alpha) + e[1]; out.p[2] = lerp(a.p[2], b.p[2], alpha) + e[2];
+    quatSlerp(out.q, a.q, b.q, alpha);
+    out.s = b;
+    return out;
+  }
   drainEvents() { const e = this.events; this.events = []; return e; }
   name(id) { const r = this.roster.get(id); return r ? r.name : '???'; }
   get phase() { return this.g.ph; }
 }
 
 const round3 = (v) => Math.round(v * 1000) / 1000;
-function driveInput(p) { return { throttle: p.rz ?? p.mz, steer: -(p.rx ?? p.mx), brake: (p.b & BTN.JUMP) !== 0 }; }
+function driveInput(p) { return { throttle: p.mz, steer: -p.mx, brake: (p.b & BTN.JUMP) !== 0 }; }
+function horseInput(p) { return { mx: p.mx, mz: p.mz, sprint: (p.b & BTN.SPRINT) !== 0, walk: (p.b & BTN.SNEAK) !== 0 }; }
+function planeInput(p) { return { pitch: -p.mz, turn: -p.mx, up: (p.b & BTN.SPRINT) !== 0, down: (p.b & BTN.SNEAK) !== 0, brake: (p.b & BTN.JUMP) !== 0 }; }
+function setPQV(s, vs) {
+  s.p[0] = vs.p[0]; s.p[1] = vs.p[1]; s.p[2] = vs.p[2];
+  s.q[0] = vs.q[0]; s.q[1] = vs.q[1]; s.q[2] = vs.q[2]; s.q[3] = vs.q[3];
+  s.v[0] = vs.v[0]; s.v[1] = vs.v[1]; s.v[2] = vs.v[2];
+}
 export { clamp };

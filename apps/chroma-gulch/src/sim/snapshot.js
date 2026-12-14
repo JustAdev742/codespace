@@ -1,8 +1,8 @@
 // What each client is told. Public state is built once per tick and shared; the private
 // part is built per player. Hidden information (who the Cuckoo is, which eggs are fake,
 // the Cuckoo's poll card) only ever leaves through buildMe() for the player it belongs to.
-import { packPlayer, packVehicle, packBird, packEgg, packBody, r2, r3 } from '../shared/protocol.js';
-import { PROTOCOL, MOUNT } from '../shared/constants.js';
+import { packPlayer, packVehicle, packBird, packEgg, packBody, r2, r3, PF } from '../shared/protocol.js';
+import { PROTOCOL, MOUNT, TEAM, PHASE } from '../shared/constants.js';
 import { WORLD_SEED } from '../shared/world.js';
 
 export function buildPublic(game) {
@@ -34,8 +34,35 @@ function strip(ev) {
   return o;
 }
 
+/**
+ * Camouflage has to work on a player who rides with the gang exactly as it works on the gang's
+ * own birds, and that cannot be left to the client: a chameleon that is part of the ground is
+ * simply not sent. Same judgement the sentries use (p.vis), same exceptions - an egg cannot be
+ * painted, a rider cannot hide - and at arm's length even a perfect coat is a lizard-shaped lump.
+ */
+const NEAR2 = 4 * 4;
+export function concealedFrom(game, viewer, p) {
+  if (!viewer || viewer.team !== TEAM.BIRD || p === viewer || p.team === TEAM.BIRD) return false;
+  if (p.mount || p.carry.length || p.dazed > 0) return false;
+  if (p.hidden > 0) return true; // colour bomb: gone, wherever the fight is
+  const stealth = (game.phase === PHASE.RAID || game.phase === PHASE.BOSS) && game.sub === 'sneak';
+  if (!stealth || (p.vis ?? 1) > 0.2) return false;
+  const dx = p.body.x - viewer.body.x, dz = p.body.z - viewer.body.z;
+  return dx * dx + dz * dz > NEAR2;
+}
+const unseen = (p) => [p.id, 0, 0, 0, 0, 0, 0, PF.UNSEEN, 100, -1, 0, 0, 0, 0, 0];
+
 export function buildSnapshot(game, p, pub) {
-  const snap = { t: 's', k: game.tick, p: pub.players, v: pub.vehicles, b: pub.birds, g: pub.g };
+  let players = pub.players;
+  if (p && p.team === TEAM.BIRD) {
+    const list = game.list();
+    for (let i = 0; i < list.length; i++) {
+      if (!concealedFrom(game, p, list[i])) continue;
+      if (players === pub.players) players = pub.players.slice();
+      players[i] = unseen(list[i]);
+    }
+  }
+  const snap = { t: 's', k: game.tick, p: players, v: pub.vehicles, b: pub.birds, g: pub.g };
   if (pub.eggs.length) snap.e = pub.eggs;
   let ev = pub.events;
   if (pub.privEvents.length && p) {

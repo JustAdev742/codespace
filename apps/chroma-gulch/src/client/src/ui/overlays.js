@@ -9,40 +9,43 @@ export function roleCard(ui, ev) {
   const d = ROLE_DEFS[ev.role];
   const cuckoo = !!ev.cuckoo;
   const done = h('button.btn.primary', { text: 'Saddle up', onclick: () => { ui.ctx.net.act('skipIntro'); ui.closeOverlay(); } });
-  const body = [
+  const part = h('div',
     h('h3', 'Your part in this'),
     h('h2', h('span.rolechip', { style: { background: rgbToCss(d.skin) } }), `${d.name} — ${d.title}`),
     h('dl.roledl',
       h('dt', `On a raid: ${d.raid.name}`), h('dd', d.raid.text),
       h('dt', `In a showdown: ${d.fight.name}`), h('dd', d.fight.text),
-      h('dt', `Super: ${d.super.name}`), h('dd', d.super.text)),
-    h('hr.rule'),
-  ];
+      h('dt', `Super: ${d.super.name}`), h('dd', d.super.text)));
+  let side;
   if (cuckoo) {
-    body.push(
+    side = h('div',
+      h('h3', 'Your secret'),
       h('h2', 'You are the Cuckoo'),
       h('p', 'A bird in chameleon paint. Nobody else knows. Make sure the posse loses its eggs: an empty crate at any campfire, or a broken Golden Egg, and you win.'),
       h('dl.roledl',
         h('dt', h('kbd', 'X'), ' Swap'), h('dd', 'Alone at the crate, trade a real egg for a fake. It looks exactly like checking the lid. Fakes only show at the campfire.'),
         h('dt', h('kbd', 'Z'), ' Whistle'), h('dd', 'Once a raid, tip off the gang. Nobody hears where it came from.'),
         h('dt', 'Clumsy hands'), h('dd', 'Take the reins and find every rock. The road can take the blame.'),
-        h('dt', h('kbd', 'V'), ' Flinch'), h('dd', 'Birds will not hurt you. In a showdown, flinch now and then so nobody notices.')),
-      h('p.hint', 'Your paint is a shade off, and your votes are public. Be careful who is standing close.'),
-    );
+        h('dt', h('kbd', 'V'), ' Flinch · ', h('kbd', 'N'), ' Play dead'), h('dd', 'Birds will not hurt you. In a fight, wince and fall over now and then so nobody notices.')),
+      h('p.hint', 'Your paint is a shade off, and your votes are public. Be careful who is standing close.'));
   } else if (ev.posse >= CUCKOO_MIN_PLAYERS) {
-    body.push(h('p', 'One rider in this posse is a Cuckoo: a bird in chameleon paint, out to empty the crate. Watch who lingers at the eggs, whose paint looks a shade off, and who the birds never seem to peck.'));
+    side = h('div', h('h3', 'Watch your back'), h('h2', 'One of you is a Cuckoo'),
+      h('p', 'A bird in chameleon paint, out to empty the crate. It can swap a real egg for a painted stone whenever it is alone with the crate, and nobody finds out until the campfire count.'),
+      h('p', 'Watch who lingers at the eggs, whose paint looks a shade off up close, and who the birds never seem to peck. Then talk it over at the fire, and vote.'));
   } else {
-    body.push(h('p', 'Four riders: no traitor on this ride. It is just you, the birds, and a crate of eggs that hates bumps.'));
+    side = h('div', h('h3', 'The ride'), h('h2', 'No traitor today'),
+      h('p', 'Four riders: no Cuckoo on this ride. It is just you, the birds, and a crate of eggs that hates bumps.'),
+      h('p', 'Three days, three nests. Get the eggs to the campfire each night, then take the Golden Egg from the Roost and fly it out of the valley.'));
   }
-  body.push(h('div.row', done));
-  ui.overlay(h('div.panel.rolecard', { class: cuckoo ? 'secret-card' : '' }, body), { focus: done });
+  ui.overlay(h('div.panel.rolecard', { class: cuckoo ? 'secret-card' : '' }, h('div.cols', part, side), h('div.row', done)), { focus: done });
 }
 
 const KEYS = [
   ['W A S D', 'Move · steer'], ['Mouse', 'Look'], ['Shift', 'Run (not while carrying an egg)'], ['Ctrl / C', 'Sneak'],
   ['Space', 'Jump · handbrake'], ['E (hold)', 'Use: drive, pick up, stow, hand over'], ['Right mouse (hold)', 'Paint yourself the colour of the ground'],
   ['Left mouse', 'Attack in a showdown'], ['Q', "Your chameleon's ability"], ['R', 'Super, when charged'], ['F', 'Toss an egg to a friend'], ['G', 'Throw a pebble to distract'],
-  ['T', 'Camera: photograph a landmark'], ['M / Tab', 'Valley map'], ['Enter', 'Chat'], ['B', 'Tip your hat (emotes)'], ['Esc', 'Pause'],
+  ['T', 'Camera: photograph a landmark'], ['M / Tab', 'Valley map'], ['L', 'Ready to ride out (at the buggy, on a raid)'], ['H', 'Haul the driver out of a stopped buggy or plane'], ['Q at the wheel', 'Horn. Near a nest, the birds will look'],
+  ['Shift / Ctrl', 'Plane throttle · horse gallop and walk'], ['Enter', 'Chat'], ['B', 'Tip your hat (emotes)'], ['F1', 'This card'], ['Esc', 'Pause'],
 ];
 
 export function helpPanel(ui) {

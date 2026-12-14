@@ -17,7 +17,7 @@ export class Engine {
     renderer.toneMapping = THREE.NeutralToneMapping; // keeps hue and saturation honest: colour matching is the game
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = this.q.shadows > 0;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.info.autoReset = true;
     this.renderer = renderer;
     this.scene = new THREE.Scene();

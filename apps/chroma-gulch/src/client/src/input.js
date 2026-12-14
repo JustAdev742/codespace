@@ -7,7 +7,8 @@ export const DEFAULT_KEYS = {
   jump: ['Space'], sprint: ['ShiftLeft', 'ShiftRight'], sneak: ['ControlLeft', 'KeyC'],
   interact: ['KeyE'], ability: ['KeyQ'], super: ['KeyR'], toss: ['KeyF'], pebble: ['KeyG'],
   camera: ['KeyT'], map: ['KeyM', 'Tab'], chat: ['Enter'], emote: ['KeyB'],
-  swap: ['KeyX'], whistle: ['KeyZ'], flinch: ['KeyV'],
+  swap: ['KeyX'], whistle: ['KeyZ'], flinch: ['KeyV'], faint: ['KeyN'],
+  leave: ['KeyL'], haul: ['KeyH'], help: ['F1'],
 };
 
 export class Input {
@@ -32,9 +33,9 @@ export class Input {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.keys.clear(); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
+      if (e.button === 2) this.mouse.right = true; // holding to paint works on the very click that captures the mouse
       if (this.wantLock && !this.locked) { this.requestLock(); return; }
       if (e.button === 0) { this.mouse.left = true; this.pressed.add('primary'); this.onAction('primary'); }
-      if (e.button === 2) this.mouse.right = true;
     });
     window.addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.left = false; if (e.button === 2) this.mouse.right = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -57,7 +58,7 @@ export class Input {
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     const action = this._codeToAction.get(e.code);
     if (!action) return;
-    if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.code === 'Tab' || e.code === 'Space' || e.code === 'F1' || e.code.startsWith('Arrow')) e.preventDefault();
     if (down) {
       if (!this.keys.has(e.code)) { this.pressed.add(action); this.onAction(action); }
       this.keys.add(e.code);

@@ -23,6 +23,11 @@ export class CameraRig {
     this.snap = true;
     this.center = null; // cinematic focus
     this.fovMul = 1; // photo mode zooms in
+    this.topScale = 1; // the boss fight is fought from higher up
+    this.topK = 1;
+    this.lift = 0; // extra pitch that carries the boom over a slope behind the player
+    this.shiftX = 0; // slide the picture sideways (fraction of the width) to make room for a panel
+    this._shift = 0;
   }
   setMode(mode, opts = {}) {
     if (mode === this.mode && !opts.force) return;
@@ -50,7 +55,7 @@ export class CameraRig {
       this.zoom = clamp(this.zoom + look.wheel * 0.1, 0.55, 1.9);
       const moved = Math.abs(look.x) + Math.abs(look.y) > 0.0005;
       this.freeLook = moved ? 0 : this.freeLook + dt;
-      let dist = 6.2, height = 1.45;
+      let dist = 7.0, height = 1.85;
       if (this.mode === 'chase') {
         dist = f.kind === 'plane' ? 15 : f.kind === 'horse' ? 7 : 8.2; height = f.kind === 'plane' ? 2.6 : 1.7;
         // settle back behind the vehicle once the player lets go of the mouse
@@ -64,9 +69,20 @@ export class CameraRig {
       dist *= this.zoom;
       _t.set(f.x, f.y + height, f.z);
       if (this.snap) this.target.copy(_t); else this.target.lerp(_t, damp(this.mode === 'chase' ? 14 : 22, dt));
-      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-      // pull in if the ground or a wall is in the way
+      // a slope rising behind the player lifts the boom over it, rather than shoving the camera into their back
+      let lift = 0;
+      const c0 = Math.cos(this.pitch);
+      for (let i = 2; i <= 6; i++) {
+        const run = c0 * dist * (i / 6);
+        const need = Math.atan2(world.heightAt(this.target.x - fx * run, this.target.z - fz * run) + 0.7 - this.target.y, run);
+        if (need - this.pitch > lift) lift = need - this.pitch;
+      }
+      lift = Math.min(lift, 0.8);
+      this.lift = this.snap ? lift : lerp(this.lift, lift, damp(lift > this.lift ? 14 : 2.5, dt));
+      const pitch = Math.min(1.3, this.pitch + this.lift);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      // pull in if the ground or a wall is still in the way
       let k = 1;
       for (let i = 1; i <= 6; i++) {
         const u = i / 6, x = this.target.x - fx * cp * dist * u, z = this.target.z - fz * cp * dist * u, y = this.target.y + sp * dist * u;
@@ -84,8 +100,10 @@ export class CameraRig {
       if (this.pos.y < floor) this.pos.y = floor;
     } else if (this.mode === 'top') {
       this.zoom = clamp(this.zoom + look.wheel * 0.08, 0.7, 1.45);
-      const h = 25 * this.zoom, back = 13.5 * this.zoom;
-      _t.set(f.x + (f.leadX || 0), f.y, f.z + (f.leadZ || 0));
+      this.topK = this.snap ? this.topScale : lerp(this.topK, this.topScale, damp(2.5, dt));
+      const h = 18.5 * this.zoom * this.topK, back = 10 * this.zoom * this.topK;
+      // look a little north of the player: the top of the screen belongs to the banner and the boss bar
+      _t.set(f.x + (f.leadX || 0), f.y, f.z + (f.leadZ || 0) - 2.3 * this.zoom * this.topK);
       if (this.snap) this.target.copy(_t); else this.target.lerp(_t, damp(9, dt));
       this.pos.set(this.target.x, this.target.y + h, this.target.z + back);
       fov = 46;
@@ -104,6 +122,9 @@ export class CameraRig {
     this.fov = lerp(this.fov, fov * this.fovMul, damp(this.fovMul < 1 ? 9 : 4, dt));
     this.engine.setFov(this.fov);
     const cam = this.cam;
+    // sliding the picture is a lens shift: where the camera looks does not change
+    this._shift = lerp(this._shift, this.shiftX, damp(3, dt));
+    if (Math.abs(this._shift) > 0.002) { const w = this.engine.width, h = this.engine.height; cam.setViewOffset(w, h, -this._shift * w, 0, w, h); } else if (cam.view && cam.view.enabled) cam.clearViewOffset();
     cam.position.copy(this.pos);
     if (this.trauma > 0 && s.shake !== false) {
       const t = performance.now() * 0.001, k = this.trauma * this.trauma * 0.45;
