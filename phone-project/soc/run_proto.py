@@ -95,6 +95,7 @@ def generate(d: Path) -> dict:
 
 
 PNR_TIMEOUT = 5400
+ROUTER = "router1"                          # nextpnr router; router2 is much faster on the larger arrays
 
 
 def fpga(d: Path) -> dict:
@@ -121,25 +122,25 @@ def fpga(d: Path) -> dict:
     with open(f / "nextpnr.log", "w") as lf:
         try:
             rc = subprocess.run(["nextpnr-ecp5", "--85k", "--package", "CABGA381", "--json", "top.json", "--lpf", "top.lpf",
-                                 "--textcfg", "top.config", "--freq", "25", "--timing-allow-fail", "--seed", "1"],
+                                 "--textcfg", "top.config", "--freq", "25", "--timing-allow-fail", "--seed", "1", "--router", ROUTER],
                                 cwd=f, stdout=lf, stderr=subprocess.STDOUT, timeout=PNR_TIMEOUT).returncode
         except subprocess.TimeoutExpired:
             timed_out, rc = True, -1
     log = (f / "nextpnr.log").read_text()
     util = {k.strip(): f"{a}/{b}" for k, a, b in re.findall(r"Info:\s+(Total LUT4s|Total DFFs|DP16KD):\s+(\d+)/\s*(\d+)", log)}
     if timed_out:
-        return {"status": f"place-and-route did not finish within {PNR_TIMEOUT} s and was stopped", "device": dev,
+        return {"status": f"place-and-route did not finish within {PNR_TIMEOUT} s and was stopped", "device": dev, "router": ROUTER,
                 "synthesis_cells": synth, "utilisation": util}
     if rc != 0:
-        return {"status": "place-and-route failed", "device": dev, "synthesis_cells": synth, "utilisation": util,
+        return {"status": "place-and-route failed", "device": dev, "router": ROUTER, "synthesis_cells": synth, "utilisation": util,
                 "detail": [l for l in log.splitlines() if l.startswith("ERROR")][:2]}
     fmax = re.findall(r"Max frequency for clock\s+'[^']+': ([0-9.]+) MHz", log)
-    return {"status": "placed and routed (no bitstream loaded on hardware)", "device": dev, "synthesis_cells": synth,
+    return {"status": "placed and routed (no bitstream loaded on hardware)", "device": dev, "router": ROUTER, "synthesis_cells": synth,
             "fmax_mhz": float(fmax[-1]) if fmax else None, "target_mhz": 25.0, "utilisation": util}
 
 
 def main() -> None:
-    global ROWS, LANES, PNR_TIMEOUT
+    global ROWS, LANES, PNR_TIMEOUT, ROUTER
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "verification/results/prototype_soc.json"))
     ap.add_argument("--build", default=str(ROOT / "build/soc"))
@@ -147,9 +148,10 @@ def main() -> None:
     ap.add_argument("--rows", type=int, default=ROWS, help="NPU rows computed per sweep step")
     ap.add_argument("--lanes", type=int, default=LANES, help="NPU lanes (independent activation vectors)")
     ap.add_argument("--pnr-timeout", type=int, default=PNR_TIMEOUT, help="seconds allowed for place-and-route")
+    ap.add_argument("--router", default=ROUTER, choices=["router1", "router2"], help="nextpnr routing algorithm")
     ap.add_argument("--no-other-configs", action="store_true", help="simulate only the requested rows x lanes")
     args = ap.parse_args()
-    ROWS, LANES, PNR_TIMEOUT = args.rows, args.lanes, args.pnr_timeout
+    ROWS, LANES, PNR_TIMEOUT, ROUTER = args.rows, args.lanes, args.pnr_timeout, args.router
     d = Path(args.build)
     d.mkdir(parents=True, exist_ok=True)
     info = generate(d)
