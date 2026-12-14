@@ -1,0 +1,88 @@
+/* Firmware for the Strata prototype SoC (PicoRV32 management core).
+ *
+ * It does what the tier driver in the product kernel will do: load activations
+ * into the NPU, point the carousel at the weight tracks in flash, run sweeps at
+ * full and at reduced precision, read the results back and check them against
+ * values computed independently by the Python golden model, then exercise the
+ * read-disturb counters and the scrub handshake. */
+#include "vectors.h"
+
+#define REG(a)        (*(volatile unsigned *)(a))
+#define UART_DATA     0x10000000u
+#define UART_STAT     0x10000004u
+#define FINISH        0x10000008u
+#define CAR           0x20000000u
+#define NPU           0x20010000u
+#define RESULTS       0x20020000u
+
+static void putc_(char c) { while (REG(UART_STAT) & 1) { } REG(UART_DATA) = (unsigned char)c; }
+static void puts_(const char *s) { while (*s) putc_(*s++); }
+static void putu(unsigned v)
+{
+    char b[11]; int n = 0;
+    do { b[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    while (n) putc_(b[--n]);
+}
+
+static void load_activations(void)
+{
+    for (unsigned l = 0; l < V_LANES; l++)
+        for (unsigned c = 0; c < V_CHUNKS; c++)
+            for (unsigned w = 0; w < 16; w++) {
+                const signed char *a = &v_act[l][c * 64 + w * 4];
+                REG(NPU + 0x04) = (l << 16) | (c << 8) | w;
+                REG(NPU + 0x08) = (unsigned char)a[0] | (unsigned)(unsigned char)a[1] << 8 |
+                                  (unsigned)(unsigned char)a[2] << 16 | (unsigned)(unsigned char)a[3] << 24;
+            }
+}
+
+/* One weight sweep with the top k magnitude planes. Returns the number of mismatching results. */
+static unsigned sweep(unsigned k, const int *expect)
+{
+    REG(NPU + 0x00) = V_NMAG - k;          /* restore the scale of truncated magnitudes */
+    REG(NPU + 0x10) = 0;                   /* reset result capture */
+    REG(CAR + 0x04) = k;
+    REG(CAR + 0x00) = 1;                   /* go */
+    while (!(REG(CAR + 0x00) & 2)) { }
+    while (REG(NPU + 0x10) != V_BLOCKS) { }
+    for (volatile int d = 0; d < 8; d++) { }   /* last block is still being written to the result RAM */
+    unsigned bad = 0;
+    for (unsigned i = 0; i < V_BLOCKS * V_ROWS * V_LANES; i++)
+        if ((int)REG(RESULTS + 4 * i) != expect[i]) bad++;
+    puts_("sweep with "); putu(k); puts_(" of "); putu(V_NMAG); puts_(" magnitude planes: ");
+    putu(V_BLOCKS * V_ROWS * V_LANES - bad); puts_("/"); putu(V_BLOCKS * V_ROWS * V_LANES); puts_(" results match the golden model\n");
+    return bad;
+}
+
+void main(void)
+{
+    unsigned bad = 0;
+    puts_("Strata prototype SoC: flash tracks -> carousel -> Lamina NPU\n");
+    load_activations();
+    REG(CAR + 0x08) = V_CHUNKS;
+    REG(CAR + 0x0C) = V_BLOCKS;
+    REG(CAR + 0x10) = V_PAGES;
+    REG(CAR + 0x14) = 2 * V_PAGES + 1;     /* read-disturb budget: scrub is due during the third sweep */
+    for (unsigned t = 0; t <= V_NMAG; t++) REG(CAR + 0x20 + 4 * t) = V_BASE0 + t;
+
+    bad += sweep(V_NMAG, v_expect_full);
+    bad += sweep(V_NMAG - 1, v_expect_trunc);
+    bad += sweep(V_NMAG, v_expect_full);
+
+    /* tracks 0..NMAG-1 were read in all three sweeps, the lowest plane only in two */
+    puts_("flash page reads per track:");
+    for (unsigned t = 0; t <= V_NMAG; t++) {
+        unsigned r = REG(CAR + 0x40 + 4 * t), want = (t == V_NMAG ? 2u : 3u) * V_PAGES;
+        putc_(' '); putu(r);
+        if (r != want) bad++;
+    }
+    unsigned req = REG(CAR + 0x18), want_req = (1u << V_NMAG) - 1;
+    puts_("\nscrub requested for tracks (bitmask): "); putu(req); puts_("\n");
+    if (req != want_req) bad++;
+    REG(CAR + 0x18) = req;                 /* firmware would rewrite those extents here */
+    if (REG(CAR + 0x18) != 0 || REG(CAR + 0x40) != 0) bad++;
+    puts_("plane word-sets consumed by the NPU: "); putu(REG(NPU + 0x0C)); puts_("\n");
+    puts_(bad ? "PROTOTYPE FAIL\n" : "PROTOTYPE PASS\n");
+    REG(FINISH) = bad ? 0 : 1;
+    for (;;) { }
+}
