@@ -67,14 +67,14 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Subject | Method | Result | Record |
 |---|---|---|---|
 | XiangShan Kunminghu V2 builds from source | Compile and elaborate `MinimalConfig` | 1,833 files, 1.63 M lines of SystemVerilog; first attempt killed for memory, second passed. Not simulated. | `verification/results/xiangshan-elaboration.md` |
-| NPU RTL | 6 cases incl. real model weights, two simulators, mutation | All pass; 4 of 4 faults caught | `npu_gemv.json` |
+| NPU RTL | 6 cases incl. real model weights, two simulators, mutation; the redesigned add unit against its original form on 20,532 vectors | All pass; 4 of 4 faults caught | `npu_gemv.json` |
 | Weight carousel RTL | 5 cases against behavioural flash, two simulators, mutation | All pass; 5 of 5 faults caught | `carousel.json` |
 | Page compressor RTL | 13 pages incl. real process memory, two simulators, mutation | All pass; 5 of 5 faults caught | `spc_rtl.json` |
 | Page compression ratio | 32,000 real pages from four workloads | Own compressor 1.93×; lz4 2.45×; zstd 3.96×. **The hardware compressor loses to software and was demoted to an option.** | `page_compression.json` |
 | Weight compressibility | Real model, 4-bit codes | 3.59 bits of entropy; 1.10× with zlib. **In-tier weight compression rejected.** | `weight_stats.json` |
 | Bit-plane sensitivity | Real 135 M-parameter model, 188 positions | Dropping low planes degrades output fast (top-4 of 7 planes: KL 0.28). **Plane truncation rejected as a speed knob.** Low planes tolerate far higher bit-error rates, which the protection scheme uses. | `plane_sensitivity.json` |
 | Memory tiers | Analytical model with tagged inputs | 8-billion-parameter 4-bit model: 4.07 weight sweeps per second from flash against 9.6 from DRAM, 0.99 from UFS 4.0; 0.30 J per sweep; 12.9-year life **if** a block survives 10⁶ reads, 1.3 years at 10⁵ | `memory_tier_model.json` |
-| Gate counts | Yosys, Nangate 45 nm | NPU unit 21,050 NAND2 equivalents; compressor 8,281 + 12,165; carousel control 47,850 | `synthesis.json` |
+| Gate counts | Yosys, Nangate 45 nm | NPU add unit 5,735 NAND2 equivalents after a redesign (21,050 before, −73%); one row × lane at most 14,823; compressor 8,281 + 12,165; carousel control 47,850 | `synthesis.json` |
 | Integrated prototype SoC | RISC-V control core + emulated flash + carousel + NPU, firmware-driven, two simulators | "PROTOTYPE PASS": 3 sweeps, 32 of 32 results each equal the golden model | `prototype_soc.json` |
 | Prototype on FPGA | Open-source place and route for ECP5-85F | 4 rows × 2 lanes does **not fit** (124% of the logic cells); 2 × 2 did not finish in 70 minutes; smaller run in progress (`documentation/prototype-roadmap.md`). Nothing was loaded on a board. | `prototype_soc_fpga.json` |
 | Boot ROM | RFC 8554 vectors; QEMU: one good image and seven kinds of bad image | 22 of 22 | `secure_boot.json` |

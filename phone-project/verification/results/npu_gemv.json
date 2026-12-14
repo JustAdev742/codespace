@@ -16,12 +16,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 6.5
+          "seconds": 6.9
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 0.1
+          "seconds": 4.1
         }
       }
     },
@@ -45,7 +45,7 @@
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=48",
-          "seconds": 0.1
+          "seconds": 3.3
         }
       }
     },
@@ -64,12 +64,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=32",
-          "seconds": 6.5
+          "seconds": 7.5
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=32",
-          "seconds": 0.1
+          "seconds": 2.7
         }
       }
     },
@@ -88,12 +88,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 6.7
+          "seconds": 7.1
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 0.1
+          "seconds": 3.4
         }
       }
     },
@@ -112,12 +112,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=16",
-          "seconds": 8.2
+          "seconds": 8.5
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=16",
-          "seconds": 0.1
+          "seconds": 2.0
         }
       }
     },
@@ -136,29 +136,41 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=72",
-          "seconds": 7.2
+          "seconds": 8.2
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=72",
-          "seconds": 0.2
+          "seconds": 9.1
         }
       }
     }
   ],
+  "dot64_equivalence": {
+    "verilator": {
+      "result": "PASS",
+      "detail": "checked=20532",
+      "seconds": 6.6
+    },
+    "icarus": {
+      "result": "PASS",
+      "detail": "checked=20532",
+      "seconds": 184.0
+    }
+  },
   "mutation_check": [
     {
       "file": "lamina_dot64.sv",
-      "from": "t = pos - neg;",
-      "to": "t = pos + neg;",
+      "from": "(x[i*ACT_W +: ACT_W] ^ {ACT_W{s[i]}})",
+      "to": "(x[i*ACT_W +: ACT_W])",
       "tb_result": "FAIL",
       "killed": true,
       "detail": "errors=32 checked=32"
     },
     {
       "file": "lamina_dot64.sv",
-      "from": "if (m[j] && !s[j]) pos = pos + xj;",
-      "to": "if (m[j]) pos = pos + xj;",
+      "from": "assign t = root + corr;",
+      "to": "assign t = root;",
       "tb_result": "FAIL",
       "killed": true,
       "detail": "errors=32 checked=32"

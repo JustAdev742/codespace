@@ -29,10 +29,11 @@ runs on the efficiency cores' vector units.
 
 | File | Purpose |
 |---|---|
-| `rtl/lamina_dot64.sv` | One 64-input signed select-and-add unit |
+| `rtl/lamina_dot64.sv` | One 64-input signed select-and-add unit (single balanced tree; original form kept as reference) |
 | `rtl/lamina_gemv.sv` | Rows × lanes engine, stream protocol, activation store, accumulators |
 | `model/lamina_model.py` | Bit-exact Python golden model; also generates test vectors |
 | `tb/tb_lamina_gemv.v`, `tb/run_tb.py` | Self-checking testbench, run in Verilator and Icarus, with mutation checks |
+| `tb/tb_dot64_equiv.v` | Single-tree add unit against the original two-tree form and a behavioural sum |
 | `tb/vectors/real_w_codes.npy` | A 16 × 576 slice of real SmolLM2-135M weights, 4-bit quantised |
 
 ## Verification results (`verification/results/npu_gemv.json`)
@@ -53,17 +54,23 @@ the integrated prototype (`soc/`), fed by the carousel from an emulated flash un
 
 | Block | NAND2 equivalents |
 |---|---:|
-| One select-and-add unit | 21,050 |
-| One row × lane including control share (upper bound, quick mapping) | 44,169 |
-| 8 rows × 32 lanes (extrapolated) | about 11 million, roughly 0.8 mm² on N6 at an assumed density |
+| One select-and-add unit, single balanced tree (current) | 5,735 |
+| The same unit in its original two-tree form | 21,050 |
+| One row × lane including control share (upper bound, quick mapping) | 14,823 |
+| 8 rows × 32 lanes (extrapolated) | about 3.8 million, roughly 0.3 mm² on N6 at an assumed density |
+
+The add unit was first written as two gated chains, one for positive and one for negative terms,
+subtracted at the root. Since −x = ~x + 1, one tree of conditionally inverted activations plus a
+population count of the negative terms gives the same sum with 73% fewer gates. Both forms are in
+`rtl/lamina_dot64.sv` (parameter `SINGLE_TREE`); `tb/tb_dot64_equiv.v` checks them against each
+other and a behavioural sum on corner and random vectors (20,532 in both simulators in the
+regression; 200,532 in Verilator during development).
 
 Not placed and routed. No timing closure, no power figure. The energy per operation used in the
-system model (20 fJ per lane-bit) is an estimate.
+system model (20 fJ per lane-bit) is an estimate made before this optimisation and was not revised.
 
 ## Known gaps
 
-- The add unit builds separate positive and negative trees; one tree with conditional inversion
-  should roughly halve it. Not done.
 - No driver or runtime. The register interface is fixed in `drivers/include/strata_regs.h` and
   exercised by `soc/firmware/main.c`; the plan is in `operating-system/README.md`.
 - Convolution and attention are not accelerated. Image and speech models with large dense layers

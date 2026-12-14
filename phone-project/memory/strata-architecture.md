@@ -98,7 +98,7 @@ Read this table honestly:
 selected by 64 weight bits, with a shift-accumulate across planes. Verified against golden integer
 results in two simulators with 4 of 4 injected bugs caught (`verification/results/npu_gemv.json`).
 At 19.2 GB/s and a 400 MHz clock, 8 rows keep up with the flash; lanes multiply useful work per
-sweep at about 44,000 gate equivalents each row × lane (upper bound, `verification/results/synthesis.json`).
+sweep at about 14,800 gate equivalents each row × lane (upper bound, `verification/results/synthesis.json`).
 Compute energy is estimated at under 1 mJ per sweep per lane — three orders of magnitude below the
 I/O energy — which is why lanes are nearly free and bandwidth is everything.
 

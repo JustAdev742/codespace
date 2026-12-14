@@ -57,7 +57,7 @@ platform, 28 nm test chip of the project's own blocks for about €95 k of shutt
 | Raw NAND on SoC-driven channels, no UFS controller | Removes the managed-flash margin; adds a flash-management software burden | `operating-system/README.md` §3 |
 | N6 instead of N4/N3 | Wafer about half the price; core IPC bounds performance, not the node | ADR-002 |
 | 2 big + 6 efficiency cores | Die area and sustained power; four big cores cannot be cooled | ADR-001 |
-| NPU sized to storage bandwidth (0.8 mm² of logic) | No large NPU that the memory system cannot feed | `npu/README.md` |
+| NPU sized to storage bandwidth (about 0.3 mm² of logic) | No large NPU that the memory system cannot feed | `npu/README.md` |
 | Discrete merchant modem | No modem development; certification rides on the vendor | `architecture/system-architecture.md` |
 | Vapour chamber, no phase-change buffer | +45% sustained power for about US$3.50 (estimate) | ADR-008 |
 | Modules on connectors, pull-tab battery | Repair without heat or solvents; costs about US$1.2 of connectors | `motherboard/README.md` |
