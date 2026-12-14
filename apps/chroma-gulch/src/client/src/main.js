@@ -1,0 +1,166 @@
+// Chroma Gulch client entry: boot, connect, then one loop - sample input and predict at
+// 60 Hz, interpolate everything else, draw.
+import '@fontsource/rye/400.css';
+import '@fontsource/zilla-slab/400.css';
+import '@fontsource/zilla-slab/600.css';
+import '../styles/app.css';
+import * as THREE from 'three';
+import { getWorld } from '../../shared/world.js';
+import { DT, PHASE, BTN, MOUNT, TEAM } from '../../shared/constants.js';
+import { Room } from '../../server/room.js';
+import { Engine } from './render/engine.js';
+import { Sky } from './render/sky.js';
+import { Terrain } from './render/terrain.js';
+import { Water } from './render/water.js';
+import { Scenery } from './render/scenery.js';
+import { Entities } from './render/entities.js';
+import { CameraRig } from './render/camera.js';
+import { Effects } from './render/fx.js';
+import { globalTime } from './render/materials.js';
+import { Input } from './input.js';
+import { Net } from './net.js';
+import { ClientState } from './state.js';
+import { UI } from './ui/ui.js';
+import { loadSettings, saveSettings, query } from './settings.js';
+import { createSound } from './sound.js';
+import { Director } from './director.js';
+
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const SESSION_KEY = 'chroma-gulch.seat.v1';
+
+async function boot() {
+  const settings = loadSettings();
+  const canvas = document.getElementById('view');
+  const ctx = { settings, saveSettings: () => saveSettings(settings), actions: {} };
+  const ui = new UI(document.getElementById('ui'), ctx);
+  await nextFrame();
+
+  const world = getWorld();
+  ui.setBoot('Raising the mountains…');
+  await nextFrame();
+  let engine;
+  try { engine = new Engine(canvas, settings); } catch (err) {
+    ui.setBoot('This browser could not start WebGL 2, which Chroma Gulch needs. Try a current Chrome, Edge, Firefox or Safari.');
+    console.error(err);
+    return;
+  }
+  const sky = new Sky(engine);
+  const terrain = new Terrain(world, engine);
+  await nextFrame();
+  ui.setBoot('Planting cactus…');
+  const water = new Water(world, engine, sky);
+  const scenery = new Scenery(world, engine);
+  await nextFrame();
+  const state = new ClientState(world);
+  const entities = new Entities(engine, world, state);
+  const camera = new CameraRig(engine, world, settings);
+  const fx = new Effects(engine, world);
+  const input = new Input(canvas, settings);
+  const net = new Net();
+  const audio = createSound(settings, null);
+  Object.assign(ctx, { world, engine, sky, terrain, water, scenery, state, entities, camera, fx, input, net, audio });
+  const director = new Director(ctx, ui);
+  ctx.director = director;
+  ctx.onSettings = () => { audio.setVolumes(settings); };
+  ui.mount();
+
+  // --- joining and leaving -----------------------------------------------------
+  const remember = () => { try { if (net.token && !net.local) sessionStorage.setItem(SESSION_KEY, JSON.stringify({ room: net.room, token: net.token })); } catch { /* fine */ } };
+  const forget = () => { try { sessionStorage.removeItem(SESSION_KEY); } catch { /* fine */ } };
+  const connecting = (text) => { ui.menu.setError(text); };
+  Object.assign(ctx.actions, {
+    create(name) { audio.unlock(); connecting('Rounding up a posse…'); net.close(); net.connect({ name, create: true }); },
+    join(name, room) { audio.unlock(); connecting('Riding to meet them…'); net.close(); net.connect({ name, room }); },
+    solo(name) {
+      audio.unlock(); net.close();
+      const room = new Room('SOLO', { debug: !!query().get('debug') });
+      net.connectLocal(room, { name });
+    },
+    leave() { forget(); net.close(); state.lobby = null; ui.setScreen('menu'); director.reset(); },
+    role(role) { net.lobby('role', { role }); },
+    ready(on) { net.lobby('ready', { on }); },
+    bots(n) { net.lobby('bots', { n }); },
+    start() { net.lobby('start'); },
+  });
+  net.onMessage = (m) => {
+    switch (m.t) {
+      case 'welcome': state.myId = m.id; remember(); break;
+      case 'sync': state.applySync(m); break;
+      case 's': state.applySnapshot(m); break;
+      case 'lobby':
+        state.lobby = m;
+        ui.menu.setError('');
+        if (m.phase === PHASE.LOBBY) { ui.onLobby(m); ui.setScreen('lobby'); } else ui.setScreen('game');
+        break;
+      case 'error': forget(); net.close(); ui.error(m.error || 'Something went wrong.'); break;
+      default: break;
+    }
+  };
+  net.onStatus = (s) => {
+    if (s === 'closed' && ui.screen !== 'menu' && !net.local) { ui.error('Lost the trail to the server. Your saddle is held for a while: join again with the same code.'); director.reset(); }
+  };
+
+  input.onAction = (a) => director.action(a);
+  document.addEventListener('pointerlockchange', () => {
+    // the browser takes Esc to release the mouse; treat that as "pause"
+    if (!document.pointerLockElement && input.wantLock && !ui.blocking && !director.releasedLock) ui.pause();
+    director.releasedLock = false;
+  });
+  window.__cg = { ...ctx, ui, director };
+
+  ui.setScreen('menu');
+  // automation and returning players
+  const q = query();
+  const auto = q.get('auto');
+  const who = settings.name || 'Stranger';
+  if (auto === 'solo') ctx.actions.solo(who);
+  else if (auto === 'create') ctx.actions.create(who);
+  else if (auto === 'join' && q.get('room')) ctx.actions.join(who, q.get('room').toUpperCase());
+  else {
+    try {
+      const seat = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+      if (seat && seat.token) { net.token = seat.token; net.room = seat.room; connecting('Finding your saddle…'); net.connect({ name: who, room: seat.room }); }
+    } catch { /* no saved seat */ }
+  }
+
+  // --- the loop ----------------------------------------------------------------
+  let last = performance.now(), acc = 0;
+  const focusVec = new THREE.Vector3();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, Math.max(0.0001, (now - last) / 1000));
+    last = now;
+    engine.tick(dt);
+    globalTime.value += dt;
+    const playing = ui.screen === 'game' && state.gotSnap && !!state.me;
+    if (playing) {
+      acc += dt;
+      let n = 0;
+      while (acc >= DT && n < 5) { acc -= DT; n++; net.send(state.predict(director.input())); }
+      if (n === 5) acc = 0;
+      state.advance(dt);
+    } else acc = 0;
+    for (const ev of state.drainEvents()) director.event(ev);
+    entities.update(dt, playing ? acc / DT : 1);
+    director.frame(dt, playing);
+    const L = entities.local;
+    focusVec.set(camera.target.x, camera.target.y, camera.target.z);
+    sky.update(dt, focusVec);
+    terrain.update(engine.camera.position);
+    water.update(dt);
+    scenery.update(dt, globalTime.value);
+    fx.update(dt);
+    engine.render();
+    ui.update(dt, L);
+    audio.update(dt);
+  }
+  requestAnimationFrame(frame);
+}
+
+boot().catch((err) => {
+  console.error(err);
+  const el = document.getElementById('ui');
+  if (el) el.insertAdjacentHTML('beforeend', '<div class="screen boot"><p>Chroma Gulch hit a snag while starting. Reload the page to try again.</p></div>');
+});
+
+export { BTN, MOUNT, TEAM };

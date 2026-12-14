@@ -1,0 +1,168 @@
+// The valley map. Drawn once from the world's own heights and colours, so it is always
+// exactly the terrain you drive over. It is also where the posse votes on today's nest.
+import { h, clear, show, setText, toggle } from './dom.js';
+import { WORLD_HALF, GRID_N, CELL, WATER_Y } from '../../../shared/world.js';
+import { GANGS } from '../../../shared/nests.js';
+import { PHASE, TEAM, MOUNT } from '../../../shared/constants.js';
+import { ROLE_DEFS } from '../../../shared/roles.js';
+import { rgbToCss } from '../../../shared/colors.js';
+
+const pct = (v) => `${(((v + WORLD_HALF) / (WORLD_HALF * 2)) * 100).toFixed(2)}%`;
+const place = (el, x, z) => { el.style.left = pct(x); el.style.top = pct(z); };
+const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+/** Paint the survey: hill-shaded ground colour, contour lines, water, roads and woods. */
+function drawBase(canvas, world) {
+  const N = GRID_N, ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(N, N), d = img.data;
+  const H = world.heights, C = world.colors, R = world.roadMask;
+  const paper = [0.93, 0.85, 0.66];
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const k = j * N + i;
+      const hL = H[j * N + Math.max(0, i - 1)], hR = H[j * N + Math.min(N - 1, i + 1)];
+      const hU = H[Math.max(0, j - 1) * N + i], hD = H[Math.min(N - 1, j + 1) * N + i];
+      let nx = hL - hR, ny = 2 * CELL, nz = hU - hD;
+      const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+      const light = 0.58 + 0.62 * (nx * -0.55 + ny * 0.62 + nz * -0.45);
+      let r = C[k * 3] * light, g = C[k * 3 + 1] * light, b = C[k * 3 + 2] * light;
+      const hh = H[k];
+      // ink a contour every 12 m: steep ground reads as dense lines, which is how you plan a gentle route
+      const band = Math.floor(hh / 12);
+      if (hh > WATER_Y + 1 && (band !== Math.floor(hR / 12) || band !== Math.floor(hD / 12))) { r *= 0.74; g *= 0.72; b *= 0.7; }
+      const x = i * CELL - WORLD_HALF, z = j * CELL - WORLD_HALF;
+      if (hh < WATER_Y && world._inLakeBasin(x, z)) {
+        const t = Math.min(1, (WATER_Y - hh) / 5);
+        r = r * (1 - t) * 0.5 + 0.2 * t + 0.1; g = g * (1 - t) * 0.6 + 0.46 * t + 0.12; b = b * (1 - t) * 0.6 + 0.58 * t + 0.14;
+      }
+      const road = R[k];
+      if (road > 0.35) { const t = Math.min(1, (road - 0.35) * 2.4) * 0.75; r += (0.42 - r) * t; g += (0.27 - g) * t; b += (0.17 - b) * t; }
+      // sit the survey on parchment
+      r += (paper[0] - r) * 0.2; g += (paper[1] - g) * 0.2; b += (paper[2] - b) * 0.2;
+      const o = k * 4;
+      d[o] = Math.min(255, r * 255); d[o + 1] = Math.min(255, g * 255); d[o + 2] = Math.min(255, b * 255); d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const px = (v) => ((v + WORLD_HALF) / (WORLD_HALF * 2)) * N;
+  for (const p of world.props) {
+    if (p.t === 'pine' || p.t === 'oak') { ctx.fillStyle = p.t === 'pine' ? 'rgba(38,74,42,0.7)' : 'rgba(64,92,40,0.7)'; ctx.beginPath(); ctx.arc(px(p.x), px(p.z), 1.15, 0, 6.3); ctx.fill(); }
+    else if (p.t === 'building') { ctx.fillStyle = 'rgba(70,36,20,0.9)'; ctx.fillRect(px(p.x) - 1.6, px(p.z) - 1.6, 3.2, 3.2); }
+  }
+  ctx.strokeStyle = 'rgba(60,34,20,0.75)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 2]);
+  for (const a of world.airstrips) { ctx.beginPath(); ctx.moveTo(px(a.ax), px(a.az)); ctx.lineTo(px(a.bx), px(a.bz)); ctx.stroke(); }
+}
+
+export function buildMap(ui) {
+  const { state, world, net } = ui.ctx;
+  const canvas = h('canvas.base', { width: GRID_N, height: GRID_N, 'aria-hidden': 'true' });
+  const pins = h('div.pins'), dyn = h('div.pins'), pings = h('div.pins');
+  const title = h('h2', 'The valley'), timer = h('span.countdown'), note = h('p.hint');
+  const sheet = h('div.sheet', canvas, pins, pings, dyn, h('div.compass', h('b', 'N')));
+  const closeBtn = h('button.btn.small', { text: 'Fold the map (M)', onclick: () => api.close() });
+  const el = h('div.overlay.mapview', { hidden: true },
+    h('div.panel.mappanel', h('div.maphead', title, timer), sheet, h('div.mapfoot', note, closeBtn)));
+  let drawn = false, mode = 'view', slow = 0;
+  const nestPins = new Map(), lmPins = new Map(), dots = new Map();
+
+  function build() {
+    clear(pins);
+    for (const n of world.nests) {
+      const g = GANGS[n.gang] || { name: 'Don Gallo', accent: [0.9, 0.72, 0.2] };
+      const votes = h('span.votes');
+      const b = h('button.mk.nest', { type: 'button', onclick: () => { if (mode === 'plan' && !b.disabled) net.act('dest', { nest: n.id }); } },
+        h('span.pin', { style: { background: rgbToCss(g.accent) } }), h('span.lab', h('b', n.name), h('small', n.final ? 'Don Gallo and the Golden Egg' : g.name)), votes);
+      place(b, n.x, n.z);
+      nestPins.set(n.id, { el: b, votes });
+      pins.append(b);
+    }
+    for (const l of world.landmarks) {
+      const m = h('div.mk.lm', { title: l.name }, h('span.cam'), h('small', l.name));
+      place(m, l.x, l.z);
+      lmPins.set(l.id, m);
+      pins.append(m);
+    }
+    const t = h('div.mk.town', h('span.star'), h('small', 'Dusty Fork'));
+    place(t, world.town.x, world.town.z); pins.append(t);
+    for (const a of world.airstrips) { const m = h('div.mk.strip', h('small', a.name)); place(m, (a.ax + a.bx) / 2, (a.az + a.bz) / 2); pins.append(m); }
+  }
+  sheet.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    const r = sheet.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * WORLD_HALF * 2 - WORLD_HALF, z = ((e.clientY - r.top) / r.height) * WORLD_HALF * 2 - WORLD_HALF;
+    net.act('ping', { x, z, k: 'look' });
+  });
+
+  function refresh() {
+    const g = state.g, s = g.s || {};
+    const plan = g.ph === PHASE.TRAIL && g.sub === 'plan';
+    setText(title, plan ? (s.final ? 'The last ride' : 'Where do we ride today?') : 'The valley');
+    setText(timer, plan ? fmt((s.final ? 7 : state.rules.planTime || 25) - g.st) : '');
+    setText(note, plan
+      ? (s.final ? 'Every nest is raided. Only the Roost is left.' : state.you.team === TEAM.POSSE ? 'Pick a nest. Most votes wins; dense contour lines mean rough ground for the crate.' : 'Only the posse chooses the road.')
+      : 'Click the map to mark a spot for the posse. Cameras are landmarks worth a photograph.');
+    const options = plan ? s.options || [] : [];
+    for (const [id, p] of nestPins) {
+      const raided = (state.visited || []).includes(id);
+      toggle(p.el, 'raided', raided);
+      toggle(p.el, 'dest', g.nest === id && !plan);
+      toggle(p.el, 'open', options.includes(id));
+      p.el.disabled = mode === 'plan' ? !options.includes(id) || state.you.team !== TEAM.POSSE : true;
+      clear(p.votes);
+      if (plan && s.votes) {
+        for (const [pid, nest] of Object.entries(s.votes)) if (nest === id) p.votes.append(h('span.vote-chip', state.name(pid)));
+        toggle(p.el, 'sel', s.votes[state.myId] === id);
+      } else toggle(p.el, 'sel', false);
+    }
+    const photos = state.photos || new Set();
+    for (const [id, m] of lmPins) toggle(m, 'done', photos.has(id));
+    // people and vehicles
+    const seen = new Set();
+    const dot = (key, cls, x, z, color, label) => {
+      let dEl = dots.get(key);
+      if (!dEl) { dEl = h(`div.mk.dot.${cls}`, h('i'), h('small')); dots.set(key, dEl); dyn.append(dEl); }
+      place(dEl, x, z);
+      if (color) dEl.firstChild.style.background = color;
+      setText(dEl.lastChild, label || '');
+      seen.add(key);
+    };
+    for (const [id, r] of state.roster) {
+      const p = state.players.get(id), last = p && p.last;
+      if (!last || r.team === TEAM.BIRD) continue;
+      dot('p' + id, id === state.myId ? 'me' : 'pl', last.x, last.z, rgbToCss(ROLE_DEFS[r.role].skin), id === state.myId ? 'You' : r.name);
+    }
+    for (const [id, v] of state.vehicles) {
+      if (!v.last) continue;
+      dot('v' + id, v.kind === MOUNT.BUGGY ? 'buggy' : v.kind === MOUNT.PLANE ? 'plane' : 'horse', v.last.p[0], v.last.p[2], null, v.kind === MOUNT.BUGGY ? 'The crate' : v.kind === MOUNT.PLANE ? 'Plane' : '');
+    }
+    for (const [key, dEl] of dots) if (!seen.has(key)) { dEl.remove(); dots.delete(key); }
+  }
+
+  const api = {
+    el,
+    get open() { return !el.hidden; },
+    get mode() { return mode; },
+    show(m = 'view') {
+      if (!drawn) { drawBase(canvas, world); build(); drawn = true; }
+      mode = m; slow = 0;
+      toggle(el, 'plan', m === 'plan');
+      show(closeBtn, m !== 'plan');
+      show(el, true);
+      refresh();
+    },
+    close() { show(el, false); },
+    update(dt) {
+      if (el.hidden) return;
+      slow -= dt;
+      if (slow > 0) return;
+      slow = 0.2;
+      refresh();
+    },
+    ping(x, z, name) {
+      const m = h('div.mk.ping', h('i'), h('small', name));
+      place(m, x, z); pings.append(m);
+      setTimeout(() => m.remove(), 12000);
+    },
+  };
+  return api;
+}

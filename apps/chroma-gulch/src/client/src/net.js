@@ -1,0 +1,103 @@
+// Connection to a room. Wraps a WebSocket with reconnection (the seat is held by a token)
+// and latency measurement. `LocalLink` runs a room in this page for solo play.
+import { PROTOCOL } from '../../shared/constants.js';
+
+export class Net {
+  constructor() {
+    this.ws = null;
+    this.status = 'idle'; // idle | connecting | open | reconnecting | closed
+    this.onMessage = () => {};
+    this.onStatus = () => {};
+    this.hello = null;
+    this.token = null;
+    this.room = null;
+    this.rtt = 0;
+    this.bytesIn = 0;
+    this._pingTimer = null;
+    this._retry = 0;
+    this._wantOpen = false;
+    this._pingId = 0;
+    this._pings = new Map();
+    this.local = null;
+  }
+  get url() {
+    const p = new URLSearchParams(location.search).get('server');
+    if (p) return p;
+    return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+  }
+  /** @param hello { name, room?, create? } */
+  connect(hello) {
+    this.hello = hello;
+    this._wantOpen = true;
+    this._retry = 0;
+    this._open();
+  }
+  /** Solo play: the room lives in this page. `room` is a Room instance. */
+  connectLocal(room, hello) {
+    this.local = room;
+    this._wantOpen = true;
+    const client = { send: (obj) => { queueMicrotask(() => this._handle(obj)); return 0; }, close: () => {} };
+    this._localClient = client;
+    this._setStatus('open');
+    room.join(client, hello);
+    room.start();
+  }
+  _open() {
+    this._setStatus(this._retry ? 'reconnecting' : 'connecting');
+    let ws;
+    try { ws = new WebSocket(this.url); } catch { this._scheduleRetry(); return; }
+    this.ws = ws;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...this.hello, room: this.room || this.hello.room, token: this.token, create: this.token ? false : this.hello.create }));
+      clearInterval(this._pingTimer);
+      this._pingTimer = setInterval(() => this._ping(), 2000);
+    };
+    ws.onmessage = (ev) => {
+      this.bytesIn += ev.data.length;
+      let m;
+      try { m = JSON.parse(ev.data); } catch { return; }
+      this._handle(m);
+    };
+    ws.onclose = () => {
+      clearInterval(this._pingTimer);
+      if (this.ws !== ws) return;
+      this.ws = null;
+      if (this._wantOpen && this.token) this._scheduleRetry();
+      else this._setStatus('closed');
+    };
+    ws.onerror = () => {};
+  }
+  _handle(m) {
+    if (m.t === 'welcome') { this.token = m.token; this.room = m.room; this._retry = 0; this._setStatus('open'); }
+    else if (m.t === 'pong') { const t = this._pings.get(m.c); if (t) { this._pings.delete(m.c); const r = performance.now() - t; this.rtt = this.rtt ? this.rtt * 0.8 + r * 0.2 : r; } return; }
+    else if (m.t === 'error') { this._wantOpen = false; }
+    this.onMessage(m);
+  }
+  _scheduleRetry() {
+    this._retry++;
+    if (this._retry > 40) { this._wantOpen = false; this._setStatus('closed'); return; }
+    this._setStatus('reconnecting');
+    setTimeout(() => { if (this._wantOpen && !this.ws) this._open(); }, Math.min(4000, 600 + this._retry * 300));
+  }
+  _ping() {
+    const c = ++this._pingId;
+    this._pings.set(c, performance.now());
+    if (this._pings.size > 8) this._pings.delete(this._pings.keys().next().value);
+    this.send({ t: 'ping', c });
+  }
+  _setStatus(s) { if (s !== this.status) { this.status = s; this.onStatus(s); } }
+  send(obj) {
+    if (this.local) { this.local.onMessage(this._localClient, obj); return; }
+    if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj));
+  }
+  act(a, data = {}) { this.send({ t: 'act', a, ...data }); }
+  lobby(a, data = {}) { this.send({ t: 'lobby', a, ...data }); }
+  close() {
+    this._wantOpen = false;
+    clearInterval(this._pingTimer);
+    if (this.local) { this.local.leave(this._localClient); this.local.stop(); this.local = null; }
+    if (this.ws) { const w = this.ws; this.ws = null; w.close(); }
+    this.token = null; this.room = null;
+    this._setStatus('closed');
+  }
+}

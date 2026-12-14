@@ -1,0 +1,241 @@
+// The UI shell: which screen is up, which card is open, and how game events become words.
+import { h, show } from './dom.js';
+import { buildMenu, buildLobby } from './menu.js';
+import { buildHud } from './hud.js';
+import { buildMap } from './map.js';
+import { roleCard, helpPanel, settingsPanel, pausePanel } from './overlays.js';
+import { buildCampfire } from './campfire.js';
+import { buildResults } from './results.js';
+import { PHASE, EGG, MOUNT, TEAM } from '../../../shared/constants.js';
+import { ROLE_DEFS } from '../../../shared/roles.js';
+import { rgbToCss } from '../../../shared/colors.js';
+
+export const EMOTES = [
+  ['howdy', 'Howdy!'], ['point', 'Over there!'], ['laugh', 'Ha ha ha!'], ['shrug', 'Beats me.'],
+  ['cheer', 'Yeehaw!'], ['accuse', 'I got my eye on you.'], ['sorry', 'My mistake.'], ['thanks', 'Much obliged.'],
+];
+const EMOTE_TEXT = Object.fromEntries(EMOTES);
+const TIPS_KEY = 'chroma-gulch.tips.v1';
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+export class UI {
+  constructor(root, ctx) {
+    this.root = root; this.ctx = ctx;
+    this.screen = 'boot';
+    this.modal = null;
+    this.bootMsg = h('p', 'Surveying the valley…');
+    this.boot = h('div.screen.boot', h('div', h('h1.logo', h('span.chroma', 'Chroma'), ' Gulch'), this.bootMsg));
+    root.append(this.boot);
+    this.tipQueue = []; this.tipT = 0;
+    try { this.tipsSeen = new Set(JSON.parse(localStorage.getItem(TIPS_KEY) || '[]')); } catch { this.tipsSeen = new Set(); }
+    this.applySettings();
+  }
+  setBoot(text) { this.bootMsg.textContent = text; }
+  /** Build everything that needs the world and renderer. */
+  mount() {
+    this.menu = buildMenu(this); this.lobby = buildLobby(this); this.hud = buildHud(this); this.map = buildMap(this);
+    this.camp = buildCampfire(this); this.results = buildResults(this);
+    this.layer = h('div.layer');
+    this.tipEl = h('div.tip.plate', { hidden: true, role: 'status' });
+    this.emoteEl = h('div.emotes.plate', { hidden: true }, EMOTES.map(([, text], i) => h('span', h('kbd', String(i + 1)), ` ${text}`)));
+    this.hud.el.append(this.tipEl, this.emoteEl);
+    this.root.append(this.menu.el, this.lobby.el, this.hud.el, this.camp.el, this.map.el, this.results.el, this.layer);
+    window.addEventListener('keydown', (e) => this._key(e), true);
+  }
+  applySettings() {
+    const s = this.ctx.settings;
+    document.documentElement.classList.toggle('big-text', !!s.bigText);
+    document.documentElement.classList.toggle('calm', !!s.reduceMotion);
+    if (this.ctx.audio) this.ctx.audio.setVolumes(s);
+    if (this.ctx.onSettings) this.ctx.onSettings();
+  }
+  setScreen(name) {
+    if (name === this.screen) return;
+    this.screen = name;
+    this.root.dataset.screen = name;
+    show(this.boot, name === 'boot');
+    if (!this.menu) return;
+    show(this.menu.el, name === 'menu'); show(this.lobby.el, name === 'lobby'); show(this.hud.el, name === 'game');
+    if (name !== 'game') { this.map.close(); this.camp.hide(); this.results.hide(); this.closeOverlay(true); this.hud.reset(); }
+    if (name === 'menu') this.menu.focus();
+  }
+  /** True while something on screen owns the mouse and keyboard. */
+  get blocking() { return this.screen !== 'game' || !!this.modal || this.map.open || this.hud.chatOpen || this.results.open; }
+  /** True while the mouse should be a cursor rather than the camera. */
+  get freeMouse() { return this.blocking || this.camp.wantsMouse; }
+
+  // --- cards -------------------------------------------------------------------
+  overlay(panel, opts = {}) {
+    this.closeOverlay(true);
+    this.modal = h('div.overlay', { role: 'dialog', 'aria-modal': 'true' }, panel);
+    this.modalOpts = opts;
+    this.layer.append(this.modal);
+    this.ctx.audio?.play('ui.card');
+    if (opts.focus) opts.focus.focus();
+  }
+  closeOverlay(silent = false) {
+    if (!this.modal) return;
+    this.modal.remove(); this.modal = null;
+    if (!silent) this.ctx.audio?.play('ui.back');
+  }
+  openHelp() { helpPanel(this); }
+  openSettings() { settingsPanel(this); }
+  pause() { if (this.screen === 'game' && !this.modal) pausePanel(this); }
+  toggleMap() {
+    if (this.map.open) { if (this.map.mode !== 'plan') this.map.close(); return; }
+    const st = this.ctx.state;
+    if (st.mounted === MOUNT.PLANE && st.rules.planeMap === false) { this.hud.toast('No map up here. You voted for that.', 'warn'); return; }
+    this.map.show('view');
+  }
+  toggleEmotes(on = this.emoteEl.hidden) { show(this.emoteEl, on); this.emoteT = on ? 4 : 0; }
+  error(text) { this.setScreen('menu'); this.menu.setError(text); }
+  onLobby(msg) { this.lobby.update(msg); }
+
+  _key(e) {
+    if (this.screen !== 'game') { if (e.key === 'Escape' && this.modal) this.closeOverlay(); return; }
+    if (!this.emoteEl.hidden && /^Digit[1-8]$/.test(e.code)) {
+      this.ctx.net.act('emote', { k: EMOTES[Number(e.code.slice(5)) - 1][0] });
+      this.toggleEmotes(false); e.preventDefault(); return;
+    }
+    if (e.key === 'Escape') {
+      if (this.hud.chatOpen) return;
+      if (this.modal) this.closeOverlay();
+      else if (this.map.open && this.map.mode !== 'plan') this.map.close();
+      else if (!this.results.open) this.pause();
+      e.preventDefault();
+    } else if ((e.code === 'KeyM' || e.code === 'Tab') && this.map.open && e.target.tagName !== 'INPUT') {
+      if (this.map.mode !== 'plan') this.map.close();
+      e.preventDefault(); e.stopPropagation();
+    }
+  }
+
+  // --- hints -------------------------------------------------------------------
+  /** A one-time hint, taught at the moment it matters. */
+  tip(key, text, secs = 9) {
+    if (this.ctx.settings.tips === false || this.tipsSeen.has(key)) return;
+    this.tipsSeen.add(key);
+    try { localStorage.setItem(TIPS_KEY, JSON.stringify([...this.tipsSeen])); } catch { /* fine */ }
+    this.tipQueue.push({ text, secs });
+  }
+  _tips(dt) {
+    if (this.tipT > 0) { this.tipT -= dt; if (this.tipT <= 0) show(this.tipEl, false); return; }
+    const next = this.tipQueue.shift();
+    if (!next) return;
+    this.tipEl.textContent = next.text; show(this.tipEl, true); this.tipT = next.secs;
+  }
+
+  // --- per frame ---------------------------------------------------------------
+  update(dt, local) {
+    if (this.screen !== 'game') return;
+    const st = this.ctx.state, g = st.g;
+    this.hud.update(dt, local);
+    this.map.update(dt);
+    this.camp.update(dt);
+    this._tips(dt);
+    if (this.emoteT > 0) { this.emoteT -= dt; if (this.emoteT <= 0) show(this.emoteEl, false); }
+    // the plan is made over the map
+    const plan = g.ph === PHASE.TRAIL && g.sub === 'plan';
+    if (plan && !this.map.open && !this.modal && g.st > 1 && g.ph === this._lastPh) this.map.show('plan');
+    else if (!plan && this.map.open && this.map.mode === 'plan') this.map.close();
+    this._lastPh = g.ph;
+    this._contextTips(st, local);
+  }
+  _contextTips(st, local) {
+    const g = st.g;
+    if (g.ph === PHASE.TRAIL && g.sub === 'travel') {
+      if (!st.mounted) this.tip('buggy', 'The crate rides in the back of the buggy. Walk up to it and hold E to take the reins, or climb in the back to steady the eggs.');
+      else if (st.driving) this.tip('drive', 'W and S for the throttle, A and D to steer, Space for the handbrake. Watch the crate gauge, top right: keep it under the mark and nothing breaks.', 11);
+      else this.tip('ride', 'Riding in the back, your hands steady the crate. M opens the map; click it to mark a spot for the driver.');
+    } else if (g.ph === PHASE.RAID) {
+      this.tip('paint', 'Hold the right mouse button to paint yourself the colour of the ground under your feet. Matched, the birds look right through you.', 11);
+      if (st.me && st.me.pt > 0) this.tip('paint2', 'Paint only matches the ground you took it from. Step onto a different colour and repaint. Ctrl sneaks; G throws a pebble to turn heads.', 11);
+      if (st.me && st.me.ex) this.tip('carry', 'Nobody can paint an egg. While you carry one the birds can see you: keep cover between you and them, or hand it to a friend with E.', 11);
+    } else if (g.ph === PHASE.SHOWDOWN) {
+      this.tip('showdown', 'Aim with the mouse, left click to attack, Q for your ability. Carry eggs to the crate: hold enough of the clutch and the nest is yours.', 11);
+    }
+    if (local && local.ok && st.me && st.me.pr && st.me.pr[0] === 'inspect') this.tip('inspect', 'Hold E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.');
+  }
+
+  // --- events ------------------------------------------------------------------
+  onEvent(ev) {
+    const { state: st, world } = this.ctx, hud = this.hud;
+    const name = (id) => (id === st.myId ? 'You' : st.name(id));
+    const mine = ev.id === st.myId;
+    switch (ev.e) {
+      case 'synced': break;
+      case 'phase': this._phase(ev); break;
+      case 'role': roleCard(this, ev); break;
+      case 'destVote': if (!mine) hud.toast(`${name(ev.id)} votes for ${world.nests.find((n) => n.id === ev.nest)?.name}.`); break;
+      case 'destination': {
+        const n = world.nests.find((x) => x.id === ev.nest);
+        this.map.close();
+        hud.title(ev.name, 'The posse rides for', 'Bring the crate. Mind the bumps.');
+        if (n) hud.mark('dest', { x: n.staging.x, y: n.staging.y + 2, z: n.staging.z, label: n.name, cls: 'dest', dist: true });
+        break;
+      }
+      case 'arrived': hud.toast('The crate is at the nest. Gather up before the raid.', 'good'); hud.unmark('dest'); break;
+      case 'smoothRide': hud.toast('Not one egg cracked on the trail. Supers charged for the raid.', 'good', 7000); break;
+      case 'dusk': hud.toast('The light is going. Get the crate to the nest before dark.', 'warn', 8000); break;
+      case 'nightfall': hud.toast('Night fell on the trail. The buggy was walked in the rest of the way.', 'warn', 8000); break;
+      case 'photo': {
+        st.photos?.add(ev.lm);
+        hud.toast(`${name(ev.id)} photographed ${ev.name}.${ev.gain ? ' A handful of straw for the crate.' : ''}`, 'good', 6500);
+        break;
+      }
+      case 'overturn': hud.toast(`The buggy is on its side${ev.by ? ` — ${name(ev.by)} at the reins` : ''}. Hold E beside it to heave it upright.`, 'egg', 8000); break;
+      case 'flipped': hud.toast('The buggy is back on its wheels.'); break;
+      case 'rescued': hud.toast('The buggy was hauled out and set back on the road. That cost an egg.', 'warn', 7000); break;
+      case 'spill': hud.toast(`${plural(ev.n, 'egg')} tumbled out of the crate!`, 'egg', 7000); break;
+      case 'crateHit':
+        hud.crateHit();
+        hud.toast(`${plural(ev.n, 'egg')} cracked in the crate: ${hud.causeText(ev.cause)}${ev.by ? ` (${name(ev.by)} driving)` : ''}.`, 'egg', 7000);
+        this.tip('crack', 'A cracked egg is thrown out at the campfire count. A second knock smashes it on the spot.');
+        break;
+      case 'strawSaved': hud.toast(`The straw took that knock. ${ev.left ? plural(ev.left, 'handful') + ' left.' : 'That was the last of it.'}`, 'good'); break;
+      case 'crateInfo': hud.toast(`You count ${plural(ev.total, 'egg')} in the crate${ev.cracked ? `, ${ev.cracked} cracked` : ', none cracked'}.`, '', 6500); break;
+      case 'eggCrack': if (ev.st !== EGG.CRATE) hud.toast(`${ev.gold ? 'The Golden Egg' : 'An egg'} cracked: ${hud.causeText(ev.cause)}${ev.by ? ` (${name(ev.by)})` : ''}.`, 'egg', 6500); break;
+      case 'eggSmash': hud.toast(`${ev.gold ? 'The Golden Egg' : 'An egg'} is smashed: ${hud.causeText(ev.cause)}${ev.by ? ` (${name(ev.by)})` : ''}.`, 'egg', 7000); break;
+      case 'deposit': hud.crateBump(); if (!mine) hud.toast(`${name(ev.id)} stowed an egg. ${ev.n} in the crate.`, 'good'); break;
+      case 'fumble': hud.toast(`${name(ev.id)} dropped an egg!`, 'warn'); break;
+      case 'catch': if (ev.from && ev.from !== ev.id) hud.toast(`${name(ev.id)} caught ${name(ev.from) === 'You' ? 'your' : name(ev.from) + '’s'} throw.`, 'good'); break;
+      case 'paintOff': hud.toast('Your paint has worn off.', 'warn'); break;
+      case 'hurt': if (mine) hud.hurt(); break;
+      case 'dazed': if (mine) hud.toast('Dazed! Shake it off…', 'warn', 3000); break;
+      case 'superReady': hud.toast(`${ROLE_DEFS[st.you.role].super.name} is ready. Press R.`, 'good', 6000); break;
+      case 'chat': {
+        const r = st.roster.get(ev.id);
+        hud.chatLine(st.name(ev.id), ev.text, r ? rgbToCss(ROLE_DEFS[r.role].skin) : null);
+        hud.say(ev.id, ev.text, 5200);
+        break;
+      }
+      case 'emote': hud.say(ev.id, EMOTE_TEXT[ev.k] || '', 3200); break;
+      case 'ping':
+        this.map.ping(ev.x, ev.z, st.name(ev.id));
+        hud.mark('ping' + ev.id, { x: ev.x, y: world.heightAt(ev.x, ev.z) + 2, z: ev.z, label: `${st.name(ev.id)}: here`, cls: 'ping', ttl: 12, dist: true });
+        break;
+      default:
+        break;
+    }
+    this.camp.onEvent(ev);
+    this.hud.onEvent(ev);
+  }
+  _phase(ev) {
+    const { state: st, world } = this.ctx, hud = this.hud, g = st.g;
+    const nest = g.nest ? world.nests.find((n) => n.id === g.nest) : null;
+    hud.unmark('dest');
+    this.camp.setActive(ev.phase === PHASE.CAMPFIRE);
+    this.results.hide();
+    switch (ev.phase) {
+      case PHASE.INTRO: hud.title('Dusty Fork', 'Chroma Gulch', 'The posse gathers.'); break;
+      case PHASE.TRAIL: hud.title(ev.day >= 3 ? 'The Last Ride' : `Day ${ev.day}`, 'The Trail', ev.day >= 3 ? 'The Roost. Don Gallo. The Golden Egg.' : 'Pick a nest. Mind the eggs.'); break;
+      case PHASE.RAID: hud.title(nest ? nest.name : 'The Raid', 'The Raid', 'Paint up. Stay unseen. Steal the eggs.'); break;
+      case PHASE.SHOWDOWN: hud.title('Showdown!', 'Spotted', 'Hold the eggs and the nest is yours.', 2600); break;
+      case PHASE.CAMPFIRE: hud.title(`Night ${ev.day}`, 'Campfire', 'Count the crate.'); break;
+      case PHASE.BOSS: hud.title('Don Gallo', 'The Roost', 'He will not give up the Golden Egg.'); break;
+      case PHASE.GETAWAY: hud.title('Fly!', 'The Getaway', 'West, through Sundown Pass. Gently.'); break;
+      case PHASE.ENDING: this.closeOverlay(true); this.map.close(); this.results.show(st.result || g.s.result); break;
+      default: break;
+    }
+    if (st.you.team === TEAM.RANGER && ev.phase === PHASE.TRAIL) this.tip('ranger', 'You ride alone now. You can still scout, fight and carry eggs to the posse, but the crate is theirs to touch.');
+  }
+}

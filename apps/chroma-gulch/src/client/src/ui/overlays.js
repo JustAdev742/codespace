@@ -1,0 +1,117 @@
+// Modal cards: your role, how to play, settings, the pause menu.
+import { h } from './dom.js';
+import { ROLE_DEFS } from '../../../shared/roles.js';
+import { CUCKOO_MIN_PLAYERS } from '../../../shared/constants.js';
+import { rgbToCss } from '../../../shared/colors.js';
+
+/** The card you are dealt in Dusty Fork. Only you ever receive yours. */
+export function roleCard(ui, ev) {
+  const d = ROLE_DEFS[ev.role];
+  const cuckoo = !!ev.cuckoo;
+  const done = h('button.btn.primary', { text: 'Saddle up', onclick: () => { ui.ctx.net.act('skipIntro'); ui.closeOverlay(); } });
+  const body = [
+    h('h3', 'Your part in this'),
+    h('h2', h('span.rolechip', { style: { background: rgbToCss(d.skin) } }), `${d.name} — ${d.title}`),
+    h('dl.roledl',
+      h('dt', `On a raid: ${d.raid.name}`), h('dd', d.raid.text),
+      h('dt', `In a showdown: ${d.fight.name}`), h('dd', d.fight.text),
+      h('dt', `Super: ${d.super.name}`), h('dd', d.super.text)),
+    h('hr.rule'),
+  ];
+  if (cuckoo) {
+    body.push(
+      h('h2', 'You are the Cuckoo'),
+      h('p', 'A bird in chameleon paint. Nobody else knows. Make sure the posse loses its eggs: an empty crate at any campfire, or a broken Golden Egg, and you win.'),
+      h('dl.roledl',
+        h('dt', h('kbd', 'X'), ' Swap'), h('dd', 'Alone at the crate, trade a real egg for a fake. It looks exactly like checking the lid. Fakes only show at the campfire.'),
+        h('dt', h('kbd', 'Z'), ' Whistle'), h('dd', 'Once a raid, tip off the gang. Nobody hears where it came from.'),
+        h('dt', 'Clumsy hands'), h('dd', 'Take the reins and find every rock. The road can take the blame.'),
+        h('dt', h('kbd', 'V'), ' Flinch'), h('dd', 'Birds will not hurt you. In a showdown, flinch now and then so nobody notices.')),
+      h('p.hint', 'Your paint is a shade off, and your votes are public. Be careful who is standing close.'),
+    );
+  } else if (ev.posse >= CUCKOO_MIN_PLAYERS) {
+    body.push(h('p', 'One rider in this posse is a Cuckoo: a bird in chameleon paint, out to empty the crate. Watch who lingers at the eggs, whose paint looks a shade off, and who the birds never seem to peck.'));
+  } else {
+    body.push(h('p', 'Four riders: no traitor on this ride. It is just you, the birds, and a crate of eggs that hates bumps.'));
+  }
+  body.push(h('div.row', done));
+  ui.overlay(h('div.panel.rolecard', { class: cuckoo ? 'secret-card' : '' }, body), { focus: done });
+}
+
+const KEYS = [
+  ['W A S D', 'Move · steer'], ['Mouse', 'Look'], ['Shift', 'Run (not while carrying an egg)'], ['Ctrl / C', 'Sneak'],
+  ['Space', 'Jump · handbrake'], ['E (hold)', 'Use: drive, pick up, stow, hand over'], ['Right mouse (hold)', 'Paint yourself the colour of the ground'],
+  ['Left mouse', 'Attack in a showdown'], ['Q', "Your chameleon's ability"], ['R', 'Super, when charged'], ['F', 'Toss an egg to a friend'], ['G', 'Throw a pebble to distract'],
+  ['T', 'Camera: photograph a landmark'], ['M / Tab', 'Valley map'], ['Enter', 'Chat'], ['B', 'Tip your hat (emotes)'], ['Esc', 'Pause'],
+];
+
+export function helpPanel(ui) {
+  const close = h('button.btn.primary', { text: 'Got it', onclick: () => ui.closeOverlay() });
+  ui.overlay(h('div.panel.help',
+    h('h2', 'How to play'),
+    h('div.howto',
+      h('div',
+        h('h3', 'The job'),
+        h('p', 'Three days. Each day: ride the trail to a bird gang’s nest, sneak in, steal eggs, and count them at the campfire. On the third day, take the Golden Egg from the Roost and fly it out of the valley.'),
+        h('h3', 'Eggs are fragile'),
+        h('p', 'They crack when the buggy is driven hard, when they are dropped, when a carrier lands badly or gets pecked. Watch the crate gauge: past the mark, something breaks.'),
+        h('h3', 'Paint'),
+        h('p', 'Hold right mouse to coat yourself in the colour under your feet. Matched, the birds look right through you. Step onto different ground and you stand out. Nobody can paint an egg: whoever carries one is in plain sight.'),
+        h('h3', 'The Cuckoo'),
+        h('p', `With ${CUCKOO_MIN_PLAYERS} or more riders, one of you is secretly a bird, swapping real eggs for fakes. Talk it over at the campfire and vote.`)),
+      h('div', h('h3', 'Controls'), h('div.keys', KEYS.map(([k, t]) => [h('span', h('kbd', k)), h('span', t)]))),
+    ),
+    h('div.row', close)), { focus: close });
+}
+
+export function settingsPanel(ui) {
+  const { settings } = ui.ctx;
+  const changed = () => { ui.ctx.saveSettings(); ui.applySettings(); };
+  const slider = (key, label, min, max, step, fmt = (v) => `${Math.round(v * 100)}%`) => {
+    const out = h('output', fmt(settings[key]));
+    const input = h('input', { type: 'range', min, max, step, value: settings[key], 'aria-label': label, oninput: () => { settings[key] = Number(input.value); out.textContent = fmt(settings[key]); changed(); } });
+    return h('label.set', h('span', label), input, out);
+  };
+  const check = (key, label, hint) => {
+    const input = h('input', { type: 'checkbox', checked: !!settings[key], onchange: () => { settings[key] = input.checked; changed(); } });
+    return h('label.set.chk', input, h('span', label, hint ? h('small', hint) : null));
+  };
+  const quality = h('select', { 'aria-label': 'Graphics quality', onchange: () => { settings.quality = quality.value; changed(); note.hidden = false; } },
+    ['low', 'medium', 'high'].map((q) => h('option', { value: q, selected: settings.quality === q, text: q[0].toUpperCase() + q.slice(1) })));
+  const note = h('p.hint', { hidden: true, text: 'Graphics quality applies the next time the game loads.' });
+  const close = h('button.btn.primary', { text: 'Done', onclick: () => ui.closeOverlay() });
+  ui.overlay(h('div.panel.settings',
+    h('h2', 'Settings'),
+    h('div.setgrid',
+      h('div',
+        h('h3', 'Picture'),
+        h('label.set', h('span', 'Graphics quality'), quality, h('output', '')), note,
+        check('dynamicRes', 'Adaptive resolution', 'Trade sharpness for a steady frame rate'),
+        slider('fov', 'Field of view', 45, 80, 1, (v) => `${v}°`),
+        check('showFps', 'Show performance figures'),
+        h('h3', 'Controls'),
+        slider('sensitivity', 'Mouse sensitivity', 0.3, 2.5, 0.05, (v) => `${v.toFixed(2)}×`),
+        check('invertY', 'Invert vertical look')),
+      h('div',
+        h('h3', 'Sound'),
+        slider('master', 'Everything', 0, 1, 0.01), slider('music', 'Music', 0, 1, 0.01), slider('sfx', 'Effects', 0, 1, 0.01), slider('ambience', 'The valley', 0, 1, 0.01),
+        h('h3', 'Comfort'),
+        check('shake', 'Camera shake'),
+        check('reduceMotion', 'Reduce motion', 'Calmer camera and fewer flashes'),
+        check('bigText', 'Larger text'),
+        check('camoAssist', 'Camouflage read-out', 'Spell out in words whether your paint matches'),
+        check('tips', 'Show hints while playing'))),
+    h('div.row', close)), { focus: close });
+}
+
+export function pausePanel(ui) {
+  const resume = h('button.btn.primary', { text: 'Back to the valley', onclick: () => ui.closeOverlay() });
+  ui.overlay(h('div.panel.pause',
+    h('h2', 'Hold your horses'),
+    h('p.hint', 'The valley keeps moving while you are here.'),
+    h('div.stack',
+      resume,
+      h('button.btn', { text: 'How to play', onclick: () => helpPanel(ui) }),
+      h('button.btn', { text: 'Settings', onclick: () => settingsPanel(ui) }),
+      h('button.btn.ghost', { text: 'Leave the posse', onclick: () => { ui.closeOverlay(); ui.ctx.actions.leave(); } }))), { focus: resume });
+}
