@@ -7,7 +7,7 @@ bandwidth, not arithmetic (`memory/model/tier_model.py`).
 
 **Decision.** Lamina: sign-magnitude bit-planes streamed from Tier W into a select-and-add array.
 Rows are sized to the flash rate (8 rows at 400 MHz match 19.2 GB/s); spare silicon goes to lanes
-(32), because a lane costs at most ~14,800 gate equivalents per row and turns one weight sweep into
+(32), because a lane costs at most ~14,600 gate equivalents per row and turns one weight sweep into
 work for another activation vector. Everything that is not weight × activation (attention between
 activations, normalisation, sampling) runs on the efficiency cores' RVV units.
 

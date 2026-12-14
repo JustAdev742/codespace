@@ -111,7 +111,7 @@ the approach works. It does not add a new class of memory.
 6. **Developed elsewhere?** Bit-serial accelerators: Stripes, Bit Fusion, UNPU, BitMoD. Batched
    matrix-vector products and tree-based speculative verification are standard. Not claimed as new.
 7. **Estimated benefit.** Compute energy estimated at under 1 mJ per sweep per lane against 0.30 J
-   of I/O, so a lane adds well under 1% energy for one more activation vector. Up to 14,800 gate
+   of I/O, so a lane adds well under 1% energy for one more activation vector. Up to 14,600 gate
    equivalents per row × lane (synthesis upper bound, single-tree add unit).
 8. **Manufacturing cost.** About 0.3 mm² of N6 logic for 8 × 32 units (estimate from the gate count).
 9. **Required research.** Place-and-route and power (the single-tree adder optimisation is done:

@@ -56,9 +56,9 @@ research library, reported as NAND2 equivalents): one 64-input select-and-add un
 about 5,700 gate equivalents with the default mapping (9,000 with the quick mapping script used
 for the larger runs) since it was rebuilt as a single adder tree; the original two-tree form was
 21,000. One row × lane of the engine including its share of control and a reduced activation store
-is at most 14,800; the page compressor is 8,300 and its decompressor 12,200; the 4-track carousel
+is at most 14,600; the page compressor is 8,300 and its decompressor 12,200; the 4-track carousel
 control is under 50,000, most of it FIFO flip-flops that become SRAM. A 256-unit Lamina array
-(8 rows × 32 lanes) is therefore at most ~3.8 M gate equivalents — roughly 0.3 mm² at an assumed
+(8 rows × 32 lanes) is therefore at most ~3.7 M gate equivalents — roughly 0.3 mm² at an assumed
 14 M gate equivalents per mm² for N6 at 50–60% utilisation (**estimate**, to be replaced by
 place-and-route). The 1.5 mm² budget in the table above also covers activation memory and the
 sequencer and was left unchanged. The NPU is small because it is bandwidth-bound, which is the point.

@@ -11,7 +11,7 @@
       "flip_flops": 0,
       "area_um2_nangate45": 4576.8,
       "nand2_equivalents": 5735,
-      "seconds": 2.5
+      "seconds": 2.1
     },
     {
       "block": "lamina_dot64_dual_tree",
@@ -24,7 +24,7 @@
       "flip_flops": 0,
       "area_um2_nangate45": 16798.2,
       "nand2_equivalents": 21050,
-      "seconds": 291.1
+      "seconds": 228.7
     },
     {
       "block": "lamina_gemv_r2_l1",
@@ -36,11 +36,11 @@
         "CHUNK_AW": 1
       },
       "mapping": "abc -fast (area upper bound)",
-      "cells": 20791,
+      "cells": 20859,
       "flip_flops": 1389,
-      "area_um2_nangate45": 26026.8,
-      "nand2_equivalents": 32615,
-      "seconds": 6.3
+      "area_um2_nangate45": 26109.8,
+      "nand2_equivalents": 32719,
+      "seconds": 5.3
     },
     {
       "block": "lamina_gemv_r2_l3",
@@ -53,11 +53,11 @@
         "LANE_AW": 2
       },
       "mapping": "abc -fast (area upper bound)",
-      "cells": 59234,
+      "cells": 58237,
       "flip_flops": 3837,
-      "area_um2_nangate45": 73342.9,
-      "nand2_equivalents": 91908,
-      "seconds": 18.5
+      "area_um2_nangate45": 72796.8,
+      "nand2_equivalents": 91224,
+      "seconds": 13.8
     },
     {
       "block": "lamina_dot64_fast_map",
@@ -68,7 +68,7 @@
       "flip_flops": 0,
       "area_um2_nangate45": 7203.3,
       "nand2_equivalents": 9027,
-      "seconds": 2.2
+      "seconds": 1.9
     },
     {
       "block": "spc_compress",
@@ -79,7 +79,7 @@
       "flip_flops": 679,
       "area_um2_nangate45": 6608.5,
       "nand2_equivalents": 8281,
-      "seconds": 2.2
+      "seconds": 1.9
     },
     {
       "block": "spc_decompress",
@@ -90,7 +90,7 @@
       "flip_flops": 661,
       "area_um2_nangate45": 9707.4,
       "nand2_equivalents": 12165,
-      "seconds": 3.3
+      "seconds": 2.8
     },
     {
       "block": "strata_carousel_t4",
@@ -102,15 +102,15 @@
         "FIFO_AW": 1
       },
       "mapping": "abc default",
-      "cells": 18606,
+      "cells": 18669,
       "flip_flops": 4566,
-      "area_um2_nangate45": 38184.0,
-      "nand2_equivalents": 47850,
-      "seconds": 13.4
+      "area_um2_nangate45": 38251.6,
+      "nand2_equivalents": 47934,
+      "seconds": 10.9
     }
   ],
   "derived": {
-    "nand2_eq_per_row_lane_unit_incl_2_chunk_activation_regs": 14823,
+    "nand2_eq_per_row_lane_unit_incl_2_chunk_activation_regs": 14626,
     "weight_bits_per_clock_per_row_lane": 64
   }
 }

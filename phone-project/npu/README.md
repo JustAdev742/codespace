@@ -56,8 +56,8 @@ the integrated prototype (`soc/`), fed by the carousel from an emulated flash un
 |---|---:|
 | One select-and-add unit, single balanced tree (current) | 5,735 |
 | The same unit in its original two-tree form | 21,050 |
-| One row × lane including control share (upper bound, quick mapping) | 14,823 |
-| 8 rows × 32 lanes (extrapolated) | about 3.8 million, roughly 0.3 mm² on N6 at an assumed density |
+| One row × lane including control share (upper bound, quick mapping) | 14,626 |
+| 8 rows × 32 lanes (extrapolated) | about 3.7 million, roughly 0.3 mm² on N6 at an assumed density |
 
 The add unit was first written as two gated chains, one for positive and one for negative terms,
 subtracted at the root. Since −x = ~x + 1, one tree of conditionally inverted activations plus a
