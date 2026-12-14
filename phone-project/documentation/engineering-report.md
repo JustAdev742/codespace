@@ -1,0 +1,160 @@
+# Strata One — engineering report
+
+Date: 2026-12-14. This report states what was designed, what was built and tested, what the tests
+showed, and what remains unproven. Confidence labels: VERIFIED (demonstrated here or supported by
+reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
+
+## 1. Bottom line
+
+- **No hardware exists.** Everything "verified" below was verified in simulation, emulation, or by
+  rule checks on design files. No chip, board or phone was made; no supplier was asked for a price.
+- **The phone does not beat a 2026 flagship in CPU or GPU speed and is not claimed to.** The open
+  XiangShan core that has silicon behind it is several times slower single-threaded than current
+  flagship cores. The platform is designed to win on memory cost for on-device AI, sustained (not
+  burst) performance, repairability and software lifetime.
+- **The memory architecture is the contribution, and its novelty is narrower than hoped.** Serving
+  language-model weights from flash is published work (2023–2026). What this project adds is a
+  phone-scale design built from commodity parts, verified RTL for the streamer and the engine it
+  feeds, measurements on real weights and real memory pages, and a quantified account of the one
+  physical unknown — NAND read disturb — that decides whether it works. No new memory cell is proposed.
+- **It is not cheap in absolute terms.** The model puts large-scale manufacturing cost at about
+  US$461 per phone (envelope 348–855), of which memory and storage are 44% at December 2026 prices.
+  The architecture's saving against keeping the same model in DRAM is about US$88 per phone. The
+  custom SoC costs about US$21 to make and US$150–400 million to create.
+- **The cheapest experiment that could kill the idea costs about US$10–30 thousand** (a NAND
+  characterisation rig) and is the recommended next step.
+
+## 2. Deliverables requested and where they are
+
+| Requested | Where | State |
+|---|---|---|
+| Complete smartphone architecture | `architecture/system-architecture.md`, 8 decision records in `architecture/adr/` | Complete on paper |
+| Custom processor design | `architecture/soc-architecture.md`, `cpu/README.md`, `operating-system/strata-s1.dtsi` | Architecture and block inventory; CPU foundation elaborated from source; no SoC-level RTL integration of XiangShan |
+| GPU and AI accelerator strategy | `gpu/strategy.md` (licensed, no API claimed); `npu/` (own RTL) | GPU: strategy only. NPU: verified RTL |
+| Innovative memory architecture | `memory/strata-architecture.md`, `memory/rtl`, `memory/model` | Architecture, verified RTL for two blocks, models, measurements |
+| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed, rule-checked; **not routed** |
+| Battery and cooling design | `thermal/`, `power/`, `research/06-battery-thermal-display-camera.md` | Models with results; unvalidated against hardware |
+| Software and firmware strategy | `operating-system/README.md`, `firmware/`, `drivers/` | Boot chain runs to Linux in QEMU; no S1 drivers written |
+| Engineering source files | RTL, testbenches, firmware, models, generators (see §4) | In repository, reproducible with `make` |
+| Simulation and verification results | `verification/results/`, `power/results/`, `thermal/results/`, `motherboard/si/results/` | §4 |
+| Realistic manufacturing BOM | `manufacturing/bom/mainboard_bom.csv` (94 lines), `manufacturing/results/cost_model.json` | Parts are classes, not selected part numbers, except standard passives |
+| Cost breakdown | `manufacturing/cost-breakdown.md`, three scenarios | 65% of the large-scale total rests on estimates |
+| Prototype roadmap | `documentation/prototype-roadmap.md` | Complete |
+| Inventions and validation status | `inventions/register.md` | §5 |
+
+## 3. The platform in one page
+
+| | Choice | Confidence |
+|---|---|---|
+| SoC | "Strata S1", TSMC N6 class, about 72 mm² (budget) | IMPLEMENTABLE; area unverified |
+| CPU | 2 × XiangShan Kunminghu V2 + 6 × Nanhu V5, RVA23 | IMPLEMENTABLE; frequency on N6 unknown |
+| GPU | Licensed PowerVR B-series class with the open Mesa driver | IMPLEMENTABLE; **no Vulkan or OpenGL ES conformance claimed** |
+| NPU | "Lamina": bit-plane streaming engine, 8 rows × 32 lanes, no multipliers | EXPERIMENTAL; RTL verified |
+| Memory | "Strata" tiers: 12 MB shared SRAM pool; 8 GB LPDDR5X; compressed pages in software; weights in SLC-mode raw NAND on 8 SoC-driven channels (19.2 GB/s modelled); user storage on the same dies | Tiers S, D, C: IMPLEMENTABLE. Weight tier: EXPERIMENTAL, disturb physics RESEARCH |
+| Secure boot | Hash-based signatures (RFC 8554) from a 4.7 KB mask ROM | VERIFIED in emulation |
+| Board | 56 × 69 mm, 10-layer any-layer HDI, 471 parts, modules on connectors | Placed and checked; unrouted |
+| Battery, charging | 25 Wh silicon-carbon cell; 45 W USB-PD | IMPLEMENTABLE |
+| Cooling | 114 × 53 mm vapour chamber and graphite; 2.9 W sustained SoC power at 43 °C skin (model) | Model output |
+| Display, cameras | 6.7-inch LTPO AMOLED 1–120 Hz; 50 MP main, 50 MP ultrawide, 12 MP front | IMPLEMENTABLE (commodity) |
+| Radios | Discrete merchant 5G modem, Wi-Fi 7, GNSS, NFC | IMPLEMENTABLE; nothing designed here |
+| Software | Mainline-first Linux; Android on RISC-V as a development target | Linux: IMPLEMENTABLE. Android product: EXPERIMENTAL (no certification path found) |
+
+## 4. What was tested and what the tests showed
+
+Every row can be re-run (`make help`). "Two simulators" means Verilator and Icarus Verilog, which
+share no code; "mutation" means deliberate faults were injected to confirm the test fails.
+
+| Subject | Method | Result | Record |
+|---|---|---|---|
+| XiangShan Kunminghu V2 builds from source | Compile and elaborate `MinimalConfig` | 1,833 files, 1.63 M lines of SystemVerilog; first attempt killed for memory, second passed. Not simulated. | `verification/results/xiangshan-elaboration.md` |
+| NPU RTL | 6 cases incl. real model weights, two simulators, mutation | All pass; 4 of 4 faults caught | `npu_gemv.json` |
+| Weight carousel RTL | 5 cases against behavioural flash, two simulators, mutation | All pass; 5 of 5 faults caught | `carousel.json` |
+| Page compressor RTL | 13 pages incl. real process memory, two simulators, mutation | All pass; 5 of 5 faults caught | `spc_rtl.json` |
+| Page compression ratio | 32,000 real pages from four workloads | Own compressor 1.93×; lz4 2.45×; zstd 3.96×. **The hardware compressor loses to software and was demoted to an option.** | `page_compression.json` |
+| Weight compressibility | Real model, 4-bit codes | 3.59 bits of entropy; 1.10× with zlib. **In-tier weight compression rejected.** | `weight_stats.json` |
+| Bit-plane sensitivity | Real 135 M-parameter model, 188 positions | Dropping low planes degrades output fast (top-4 of 7 planes: KL 0.28). **Plane truncation rejected as a speed knob.** Low planes tolerate far higher bit-error rates, which the protection scheme uses. | `plane_sensitivity.json` |
+| Memory tiers | Analytical model with tagged inputs | 8-billion-parameter 4-bit model: 4.07 weight sweeps per second from flash against 9.6 from DRAM, 0.99 from UFS 4.0; 0.30 J per sweep; 12.9-year life **if** a block survives 10⁶ reads, 1.3 years at 10⁵ | `memory_tier_model.json` |
+| Gate counts | Yosys, Nangate 45 nm | NPU unit 21,050 NAND2 equivalents; compressor 8,281 + 12,165; carousel control 47,850 | `synthesis.json` |
+| Integrated prototype SoC | RISC-V control core + emulated flash + carousel + NPU, firmware-driven, two simulators | "PROTOTYPE PASS": 3 sweeps, 32 of 32 results each equal the golden model | `prototype_soc.json` |
+| Prototype on FPGA | Open-source place and route for ECP5-85F | 4 rows × 2 lanes does **not fit** (124% of the logic cells); 2 × 2 did not finish in 70 minutes; smaller run in progress (`documentation/prototype-roadmap.md`). Nothing was loaded on a board. | `prototype_soc_fpga.json` |
+| Boot ROM | RFC 8554 vectors; QEMU: one good image and seven kinds of bad image | 22 of 22 | `secure_boot.json` |
+| Verified boot to Linux | ROM → loader → OpenSBI 1.7 → unmodified Linux 6.17 on 8 harts, QEMU | 8 of 8, including refusal of a kernel with one flipped bit | `linux_boot.json` |
+| Device tree | `dtc` | Compiles without warnings; not schema-checked | `operating-system/` |
+| Main board | KiCad ERC, netlist comparison, DRC with schematic parity, 6 injected faults | 0 errors; 459 of 459 nets identical to the design description; 0 violations; 6 of 6 faults caught. 2,609 connections remain unrouted. | `motherboard.json` |
+| Trace impedance | Own 2-D field solver, validated against the exact stripline formula (error ≤ 0.11%) | 50 Ω at 40 µm in stripline; 90 Ω pairs only where one reference plane is cut; **100 Ω pairs not reachable in this stack-up** | `motherboard/si/results/impedance.json` |
+| Core power delivery | ngspice impedance sweep | Revision B meets 4.5 mΩ to 60.7 MHz; peak 12.3 mΩ at 92.6 MHz to be handled in the package | `power/results/pdn.json` |
+| Thermal | 3-layer finite-volume model | 2.9 W sustained with the vapour chamber, 2.0 W without; a phase-change buffer adds two minutes of burst and was rejected | `thermal/results/thermal.json` |
+| Battery life | Power model from estimated loads | Reading 19 h, video 25 h, gaming 4.5 h, continuous model generation 7.7 h | `power/results/power.json` |
+| Cost | Yield and BOM model | §1 | `manufacturing/cost-breakdown.md` |
+
+## 5. Inventions and their validation status
+
+Prior-art searches were web and arXiv searches; no professional patent search was made. "Not found"
+is not "new". Full entries, each with the ten requested fields: `inventions/register.md`.
+
+| ID | Name | What may be ours | Novelty | Validated how far |
+|---|---|---|---|---|
+| INV-01 | Weight Carousel | Replaying a fixed read schedule with no address translation on the read path; one read-disturb counter per extent because the schedule is deterministic | Narrow | RTL verified against a behavioural flash model; **no real flash** |
+| INV-02 | Plane-mapped protection | Refresh budgets graded per bit-plane from measured sensitivity | Mostly prior art (graded ECC by bit significance is patented) | Sensitivity measured on a real model |
+| INV-03 | Lamina lanes | Sizing a bit-serial engine's rows to storage bandwidth and spending spare area on lanes | Low | RTL verified and synthesised |
+| INV-04 | Commons | Lending last-level-cache ways as accelerator scratch memory | Low | Specification only |
+| — | Page compressor | Nothing (WKdm class, 1999) | None — adopted | Verified; loses to lz4 |
+| — | Hash-based boot ROM | Nothing (RFC 8554) | None — adopted | Verified in emulation |
+
+Ten further ideas were tested or analysed and rejected; the register lists each with its evidence.
+
+## 6. Against the goals of the brief
+
+| Goal | Outcome |
+|---|---|
+| CPU performance beyond conventional phones | **Not met and not achievable** with the open core available today |
+| GPU performance | Unknown: depends on a licensed configuration; no figure given |
+| AI acceleration, memory capacity for AI per dollar | The design's strong point on paper: an 8-billion-parameter model without buying 8 more GB of DRAM. Token rate is about 40% of a DRAM-resident model's sweep rate, partly recovered by lanes. Unproven in hardware. |
+| Memory bandwidth | LPDDR5X is unchanged. The flash tier adds a 19.2 GB/s read-mostly path (modelled). |
+| Power efficiency, battery life | 25 Wh cell and a 2.9 W sustained ceiling; model outputs only |
+| Thermal: no throttle after 30 seconds | Designed for the sustained figure; burst above it is limited to minutes by design |
+| Storage performance | Raw NAND on 8 channels is faster than UFS 4.0 for sequential reads; it needs flash-management software that is not written |
+| Long-term software support | Mainline-first driver policy; open boot chain. Android certification path not found. |
+| Repairability | Modules on connectors, pull-tab battery, documented pin-outs |
+| Very low manufacturing cost | **Not met in absolute terms** at 2026 memory prices; a relative saving of about US$88 on memory |
+| New memory technology | No new device. A new arrangement of commodity memory with narrow novelty. Candidates for device research are surveyed and left as research. |
+
+## 7. Weak points a reviewer should press on
+
+1. **Read disturb in SLC-mode 3D NAND under full-block sequential reads.** No citable figure was
+   found; the model's central value comes from older planar-flash literature. Everything in the
+   weight tier depends on it.
+2. **Supply.** Raw NAND dies with documented SLC-mode behaviour are sold under agreement by a
+   handful of vendors, some of whom are developing their own flash-for-inference products.
+3. **Flash management software** for user storage on raw NAND is a large, risky item that managed
+   flash would have avoided.
+4. **Tree-speculative decoding** is what makes the NPU's lanes useful; its acceptance rate was not
+   measured here.
+5. **Area, frequency and power of the SoC** are budgets. The only synthesis was of the project's own
+   small blocks on a research library.
+6. **Hot weather.** The 2.9 W sustained figure is for 25 °C. At 35 °C ambient the same model leaves
+   0.35 W for the SoC under a 43 °C skin limit (`thermal/README.md`).
+7. **The board is unrouted**, the ball map is preliminary, one connector is under-rated for charging
+   current and the 100 Ω camera and display pairs do not fit the stack-up (`motherboard/README.md`).
+8. **Android**: no production binary translator for ARM-only native code, no certification path.
+9. **Cost**: two thirds of the bill is estimated; memory prices moved by tens of percent within
+   weeks during this work.
+10. **The programme cost** of the SoC cannot be recovered by a small manufacturer.
+
+## 8. Phases
+
+| Phase | Done | Not done |
+|---|---|---|
+| 1 Research | XiangShan read first-hand; memory, process, GPU, software and hardware surveys | — |
+| 2 Architecture | System and SoC architecture, decision records | — |
+| 3 Invention | Four candidates with prior-art checks; ten rejections | Professional patent search |
+| 4 Detailed engineering | RTL for NPU, carousel, compressor; firmware; models; generated KiCad project | SoC integration RTL; routing; mechanical CAD |
+| 5 Verification | §4 | Anything on hardware |
+| 6 Prototype | Simulation prototype; verified boot to Linux in emulation; FPGA place and route | Any physical prototype |
+| 7 Manufacturing preparation | Cost model, BOM, fabrication requirements, test plan | Quotations, supplier selection, design for test |
+
+## 9. Next steps
+
+In order: P1 NAND characterisation; P2–P3 FPGA platform with real flash and Linux drivers; P4
+thermal mock-up; P5 test chip. See `documentation/prototype-roadmap.md`. A decision to start the
+full SoC should wait for P1–P5.

@@ -16,7 +16,7 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 6.8
+          "seconds": 6.5
         },
         "icarus": {
           "result": "PASS",
@@ -40,7 +40,7 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=48",
-          "seconds": 6.3
+          "seconds": 7.7
         },
         "icarus": {
           "result": "PASS",
@@ -64,7 +64,7 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=32",
-          "seconds": 6.0
+          "seconds": 6.5
         },
         "icarus": {
           "result": "PASS",
@@ -88,7 +88,7 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 6.2
+          "seconds": 6.7
         },
         "icarus": {
           "result": "PASS",
@@ -112,7 +112,7 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=16",
-          "seconds": 7.0
+          "seconds": 8.2
         },
         "icarus": {
           "result": "PASS",
@@ -136,7 +136,7 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=72",
-          "seconds": 6.6
+          "seconds": 7.2
         },
         "icarus": {
           "result": "PASS",
