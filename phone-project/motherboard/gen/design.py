@@ -437,9 +437,11 @@ for ref, n, pos in (("U27", 0, (46.0, 23.0)), ("U28", 1, (53.6, 23.4))):
 ic("U29", "NFC", "NFC controller (merchant, not selected)", (3.0, 3.0), 0.4,
    "VBAT:w:VPH_PWR*2, VDD_IO:w:VDD_1V8, GND:w*5, SCL:b:I2C5_SCL, SDA:b:I2C5_SDA, IRQ:o:NFC_IRQ, EN:i:NFC_EN, ANT1:b:NFC_ANT1, ANT2:b:NFC_ANT2",
    "radio", (50.0, 51.0))
+# The strip x 36.5..51.5 along the y = 0 edge on side B is kept clear: the SIM tray passes over it to J9
+# (mechanical/build_cad.py checks this). The earpiece contacts SPK1 sit at the camera cut-out, beside the earpiece.
 for k, (net, pos) in enumerate((("ANT_MHB", (54.7, 20.0)), ("ANT_UHB", (54.7, 24.5)), ("ANT_DIV1", (28.0, 1.4)), ("ANT_DIV2", (33.0, 1.4)),
-                                ("ANT_GNSS", (45.5, 1.4)), ("ANT_WF0", (1.4, 33.0)), ("ANT_WF1", (54.7, 46.5)),
-                                ("NFC_ANT1", (38.0, 67.6)), ("NFC_ANT2", (41.5, 67.6)), ("SPK1_P", (38.0, 1.4)), ("SPK1_N", (42.0, 1.4)))):
+                                ("ANT_GNSS", (35.2, 1.4)), ("ANT_WF0", (1.4, 33.0)), ("ANT_WF1", (54.7, 46.5)),
+                                ("NFC_ANT1", (38.0, 67.6)), ("NFC_ANT2", (41.5, 67.6)), ("SPK1_P", (23.4, 2.0)), ("SPK1_N", (23.4, 5.5)))):
     single(f"AE{k + 1}", net, "Spring-contact landing pad 1.5x2.0 mm", ("pad", 1.5, 2.0), net, "radio", pos, "B")
 Part("J8", "RF COAX", "Micro coaxial RF connector to the lower antenna (not selected)", ("grid", 2, 2, 1.2, 0.6, 2.0, 2.0),
      [("A1", "SIG", "passive", "ANT_LB"), ("A2", "GND", "passive", "GND"), ("B1", "GND", "passive", "GND"), ("B2", "GND", "passive", "GND")],
@@ -469,7 +471,7 @@ ic("U36", "HAPTIC-DRV", "LRA haptic driver with boost (merchant, not selected)",
    "VDD:w:VPH_PWR*2, GND:w*2, SCL:b:I2C5_SCL, SDA:b:I2C5_SDA, EN:i:HAP_EN, INT_N:c:HAP_INT_N, OUT_P:o:HAP_OUT_P, OUT_N:o:HAP_OUT_N",
    "sensors_audio", (47.4, 62.6))
 ic("MK1", "MEMS-MIC PDM", "Bottom-port digital MEMS microphone 3.5x2.65 mm (merchant, not selected)", (3.5, 2.65), 1.0,
-   "VDD:w:VDD_1V8, GND:w*2, CLK:i:PDM0_CLK, DATA:o:PDM0_DAT, SEL:i:GND", "sensors_audio", (50.0, 2.6), "B")
+   "VDD:w:VDD_1V8, GND:w*2, CLK:i:PDM0_CLK, DATA:o:PDM0_DAT, SEL:i:GND", "sensors_audio", (53.6, 2.6), "B")
 C("VDD_1V8", 8, "100nF 6.3V", "01005", "sensors_audio", "sens_C")
 C("VDD_1V8", 12, "1uF 4V", "01005", "platform_power", "bot_misc")
 C("VPH_PWR", 6, "10uF 10V", "0402", "platform_power", "bot_misc")

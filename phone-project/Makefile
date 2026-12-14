@@ -11,13 +11,14 @@
 
 PY     := .venv/bin/python
 SYSPY  := /usr/bin/python3
+CADPY ?= python3
 NANGATE     ?=
 MODEL       ?=
 KERNEL_DEB  ?=
 BUSYBOX_DEB ?=
 OPENSBI_DEB ?=
 
-.PHONY: help venv quick npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts drawing synth weights planes pages
+.PHONY: help venv quick mech route route-finish driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts drawing synth weights planes pages
 
 help:
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -50,6 +51,17 @@ flash-quick: ## the flash-management tests once, with sanitizers, without the pl
 
 driver: ## Linux driver against the RTL, in QEMU (needs LINUX=built kernel tree and QEMU=patched binary; see drivers/README.md)
 	$(PY) drivers/run_driver_test.py --linux $(LINUX) --qemu $(QEMU)
+
+mech: ## mechanical model: interference, envelope, heights, mass, STEP, pictures (needs CADPY=python with cadquery; see mechanical/README.md)
+	$(SYSPY) mechanical/export_placement.py
+	$(CADPY) -W ignore mechanical/build_cad.py
+
+route: ## plan the plane vias and write the signals-only file for the autorouter (then run it and `make route-finish`)
+	$(SYSPY) motherboard/gen/route.py plan
+	$(SYSPY) motherboard/gen/route.py export
+
+route-finish: ## read the autorouter's result back, shape the power planes, fill, run KiCad's DRC
+	$(SYSPY) motherboard/gen/route.py finish
 
 boot: ## boot ROM: RFC 8554 vectors, signed boot and seven refusals in QEMU
 	$(PY) firmware/tests/run_tests.py

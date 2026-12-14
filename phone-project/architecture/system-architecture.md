@@ -36,7 +36,7 @@ It does **not** beat a 2026 flagship on peak CPU or GPU benchmarks (`research/02
 
 | Item | Value | Confidence | Basis |
 |---|---|---|---|
-| Outline | 163 × 77 × 8.4 mm, ~210 g | IMPLEMENTABLE | Mechanical stack in section 5 |
+| Outline | 163 × 77 × 8.4 mm, about 221 g | IMPLEMENTABLE | Mechanical stack in section 5; mass is a bottom-up estimate (`mechanical/README.md`) |
 | Display | 6.7" LTPO AMOLED, 1260 × 2800, 1–120 Hz | IMPLEMENTABLE | Commodity panel class, several suppliers |
 | SoC | Strata S1: 2× Kunminghu V2 + 6× Nanhu V5 (RVA23), licensed GPU, Lamina NPU, N6 | EXPERIMENTAL | `architecture/soc-architecture.md` |
 | CPU performance | Kunminghu V2 silicon: >15 SPECint2006/GHz at 2.1 GHz on 12 nm (published by others) | VERIFIED for that silicon; our N6 frequency is unknown | `research/01-xiangshan-assessment.md` |
@@ -81,15 +81,24 @@ It does **not** beat a 2026 flagship on peak CPU or GPU benchmarks (`research/02
 | Thermal interface (gel) to SoC shield | 0.15 | |
 | Shield can + SoC package-on-package (SoC + LPDDR5X) | 1.45 | PoP: 0.85 mm SoC + 0.60 mm DRAM |
 | Main PCB, 10-layer any-layer HDI | 0.65 | |
-| Back-side components (NAND SiP, PMIC, passives) + shield | 1.20 | |
-| Gap + graphite film + NFC/wireless coil area | 0.25 | |
+| Back-side components (NAND SiP, PMIC, passives, SIM socket) + shield | 1.60 | Tallest part assumed 1.4 mm |
+| Free height | 0.80 | Speaker volume, taller parts |
+| Antenna carrier | 0.80 | |
+| NFC coil, ferrite, graphite film | 0.25 | |
 | Back glass | 0.60 | |
-| **Total** | **6.40** at the board; **8.4** at the battery (5.2 mm cell + frame + glass) | Camera island is thicker |
+| **Total** | **8.40** | The same as at the battery: 5.2 mm cell, frame plate, glass and a 0.4 mm swelling allowance |
 
-Plan view (top of phone at the left; dimensions from `thermal/thermal_sim.py`, which uses the same
-footprints): main board 56 × 69 mm at the top; battery 88 × 65 × 5.2 mm in the middle; daughter
-board (USB-C, speaker, microphone, haptic motor) at the bottom, linked by a flex cable beside the cell.
-Drawn to scale in `documentation/figures/strata-one-layout.svg`.
+The cell sets the thickness. The electronics need 6.4 mm at the board; the other 2.0 mm is allocated
+above (0.4 mm more for back-side parts, the antenna carrier, 0.8 mm free). The camera island stands
+2.55 mm above the back: the main camera is taken as 8.2 mm tall (`mechanical/README.md`).
+
+Plan view (dimensions in `mechanical/params.py`, shared with the thermal model and the board): main
+board 56 mm down the phone × 69 mm across it at the top, with the rear cameras, the front camera and
+the earpiece in its cut-out; battery 88 × 65 × 5.2 mm in the middle; speaker, USB-C board and haptic
+motor at the bottom, linked by a flex beside the cell. `mechanical/build_cad.py` builds all of it
+as solids and checks every part against every other for interference (none). Drawn to scale in
+`documentation/figures/strata-one-layout.svg`; pictures of the model in
+`documentation/figures/strata-one-cad.png`.
 
 ## 6. Repairability and longevity
 

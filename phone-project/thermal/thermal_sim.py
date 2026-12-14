@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -46,22 +47,44 @@ MATERIALS = {   # in-plane conductance sheet k*t in W/K, areal heat capacity in 
     "c_pcb": 1.8e6 * 2.5e-3,
 }
 
-# footprints in metres: (x0, x1, y0, y1); the top of the phone is x = 0
-PCB = (0.004, 0.060, 0.004, 0.073)
-BATTERY = (0.062, 0.150, 0.006, 0.071)
-VC = (0.006, 0.120, 0.012, 0.065)          # 114 x 53 mm vapour chamber
-SOC = (0.026, 0.040, 0.030, 0.044)         # 14 x 14 mm package
-OTHER_SOURCES = {                           # W, spread over their footprints
-    "display": (0.9, (0.0, LX, 0.0, LY), "front"),
-    "pmic_charger": (0.35, (0.044, 0.056, 0.012, 0.028), "mid"),
-    "modem_rf": (0.45, (0.008, 0.022, 0.048, 0.068), "mid"),
+# Footprints come from mechanical/params.py, which ties them to the board placement.
+# Here they are in metres: (x0, x1, y0, y1); the top of the phone is x = 0.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mechanical"))
+import params as geo  # noqa: E402
+
+
+def _m(fp):
+    return tuple(v * 1e-3 for v in fp)
+
+
+PCB, BATTERY, VC = _m(geo.PCB), _m(geo.BATTERY), _m(geo.VC)   # 56 x 69 mm board, 88 x 65 mm cell, 114 x 53 mm chamber
+
+
+def on_board(ref: str, margin_mm: float = 0.0):
+    """Footprint of a part of the main board, from the board placement."""
+    return _m(geo.part_box(ref, margin_mm))
+
+
+SOC = on_board("U1")                       # 13 x 13 mm package, where the board places it
+OTHER_SOURCES = {                           # W, spread evenly over the listed footprints
+    "display": (0.9, [(0.0, LX, 0.0, LY)], "front"),
+    # core and platform power ICs and the two chargers, each with the inductors around it
+    "pmic_charger": (0.35, [on_board(r, 2.0) for r in ("U3", "U4", "U5", "U6")], "mid"),
+    # modem baseband, transceiver and the three power-amplifier modules
+    "modem_rf": (0.45, [on_board(r, 1.0) for r in ("U12", "U14", "U16", "U17", "U18")], "mid"),
 }
 
 
 def mask(fp):
+    """Cells whose centre lies in a footprint, or in any of a list of footprints."""
     x = (np.arange(NX) + 0.5) * CELL
     y = (np.arange(NY) + 0.5) * CELL
-    return ((x[:, None] >= fp[0]) & (x[:, None] < fp[1]) & (y[None, :] >= fp[2]) & (y[None, :] < fp[3]))
+    m = np.zeros((NX, NY), dtype=bool)
+    for f in (fp if isinstance(fp, list) else [fp]):
+        e = 1e-9                                       # a centre exactly on an edge counts at the low edge only
+        m |= ((x[:, None] >= f[0] - e) & (x[:, None] < f[1] - e) & (y[None, :] >= f[2] - e) & (y[None, :] < f[3] - e))
+    assert m.any(), f"footprint {fp} covers no cell"
+    return m
 
 
 def build(use_vc: bool, pcm_j_per_m2: float = 0.0):

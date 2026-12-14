@@ -5,42 +5,42 @@
   "other_sources_w": 1.7,
   "cases": {
     "ambient25_graphite_only": {
-      "sustained_soc_w": 2.0,
-      "total_phone_w": 3.7,
+      "sustained_soc_w": 2.07,
+      "total_phone_w": 3.77,
       "isothermal_upper_bound_total_w": 4.97,
-      "mean_skin_c": 38.3,
+      "mean_skin_c": 38.6,
       "soc_spreader_c": 43.7
     },
     "ambient25_vc": {
-      "sustained_soc_w": 2.9,
-      "total_phone_w": 4.6,
+      "sustained_soc_w": 2.92,
+      "total_phone_w": 4.62,
       "isothermal_upper_bound_total_w": 4.97,
-      "mean_skin_c": 41.5,
+      "mean_skin_c": 41.6,
       "soc_spreader_c": 43.5
     },
     "ambient35_graphite_only": {
-      "sustained_soc_w": 0.08,
-      "total_phone_w": 1.78,
+      "sustained_soc_w": 0.14,
+      "total_phone_w": 1.84,
       "isothermal_upper_bound_total_w": 2.21,
-      "mean_skin_c": 41.4,
+      "mean_skin_c": 41.6,
       "soc_spreader_c": 43.1
     },
     "ambient35_vc": {
-      "sustained_soc_w": 0.35,
-      "total_phone_w": 2.05,
+      "sustained_soc_w": 0.37,
+      "total_phone_w": 2.07,
       "isothermal_upper_bound_total_w": 2.21,
-      "mean_skin_c": 42.4,
+      "mean_skin_c": 42.5,
       "soc_spreader_c": 43.1
     }
   },
   "bursts_25c": {
-    "graphite_only_burst6w_pcm0j": 48,
-    "graphite_only_burst6w_pcm600j": 235,
-    "graphite_only_burst8w_pcm0j": 27,
-    "graphite_only_burst8w_pcm600j": 135,
-    "vc_burst6w_pcm0j": 321,
-    "vc_burst6w_pcm600j": 487,
-    "vc_burst8w_pcm0j": 200,
-    "vc_burst8w_pcm600j": 328
+    "graphite_only_burst6w_pcm0j": 53,
+    "graphite_only_burst6w_pcm600j": 247,
+    "graphite_only_burst8w_pcm0j": 28,
+    "graphite_only_burst8w_pcm600j": 164,
+    "vc_burst6w_pcm0j": 335,
+    "vc_burst6w_pcm600j": 501,
+    "vc_burst8w_pcm0j": 211,
+    "vc_burst8w_pcm600j": 336
   }
 }
