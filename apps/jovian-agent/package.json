@@ -1,0 +1,29 @@
+{
+  "name": "jovian-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jovian Games Informational Agent: a Claude Haiku 5.5 agent that turns quick updates into WhatsApp group announcements.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "try": "tsx src/console.ts",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc -p ."
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@whiskeysockets/baileys": "^7.2.1",
+    "dotenv": "^17.4.2",
+    "pino": "^9.14.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/qrcode-terminal": "^0.12.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}
