@@ -62,6 +62,7 @@ export function buildCampfire(ui) {
     add(`Started the day with ${r.start}. Took ${r.haul} of ${r.clutch} from the nest.`);
     const a = r.alarm;
     if (a) add(a.how === 'seen' ? `The alarm: ${they(a.by)} was spotted${SPOTTER[a.bird] ? ` by ${SPOTTER[a.bird]}` : ''}.` : a.how === 'whistle' ? 'The alarm: somebody whistled for the gang. Nobody saw who.' : 'The alarm: the watch came back before the posse was clear.', 'warn');
+    for (const [id, n] of r.horns || []) add(`${they(id)} leaned on the buggy’s horn${n > 1 ? ` ${n} times` : ''} at the nest.`, 'warn');
     if (r.lost) add(`The gang took back ${plural(r.lost, 'egg')}.`, 'warn');
     if (r.clean) add(`A clean raid: +${r.clean} to the posse’s score.`, 'good');
     if (r.heat) add(`Word travels. ${r.heat}`, 'warn');

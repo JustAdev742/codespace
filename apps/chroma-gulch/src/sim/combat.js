@@ -225,7 +225,7 @@ function superMove(game, p, fight) {
     for (const e of game.eggs.values()) {
       if (e.state !== EGG.LOOSE) continue;
       if (Math.hypot(e.x - b.x, e.z - b.z) > def.superRadius) continue;
-      if (Eggs.canCarry(game, p, e)) { Eggs.setState(game, e, EGG.CARRIED, { holder: p.id }); p.stats.carried++; p.stats.carriedToday++; } else {
+      if (Eggs.canCarry(game, p, e)) { Eggs.setState(game, e, EGG.CARRIED, { holder: p.id }); Eggs.creditCarry(p); } else {
         // the rest land in a neat pile at their feet
         const a = got.length * 1.3;
         const x = b.x + Math.sin(a) * 0.9, z = b.z + Math.cos(a) * 0.9;
@@ -326,7 +326,7 @@ export const ACTIONS = {
    * brawl is a Cuckoo somebody will notice.
    */
   faint(game, p) {
-    if (!p.cuckoo || p.team !== TEAM.POSSE || p.dazed > 0 || p.mount || game.time - (p.lastFaint || -99) < 12) return false;
+    if (!p.cuckoo || p.team !== TEAM.POSSE || p.dazed > 0 || p.mount || game.time - (p.lastFaint ?? -99) < 12) return false;
     p.lastFaint = game.time;
     Players.daze(game, p, 3.5);
   },

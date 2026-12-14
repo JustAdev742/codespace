@@ -1,6 +1,6 @@
 // Vehicles the posse can ride: the buggy (carries the crate), horses, and the plane.
 // This module owns seats, mounting, and what vehicles do to the things around them.
-import { MOUNT, TEAM, BTN, CAUSE, EGG } from '../shared/constants.js';
+import { MOUNT, TEAM, BTN, CAUSE, EGG, PHASE } from '../shared/constants.js';
 import { makeBuggy, stepBuggy, rightBuggy, buggyPoint, BUGGY } from '../shared/physics/buggy.js';
 import { makeHorse, stepHorse, HORSE } from '../shared/physics/horse.js';
 import { makePlane, stepPlane, repairPlane, PLANE } from '../shared/physics/plane.js';
@@ -8,6 +8,7 @@ import { quatYaw, quatRotate } from '../shared/math.js';
 import { WATER_Y, WORLD_HALF } from '../shared/world.js';
 import * as Players from './players.js';
 import * as Eggs from './eggs.js';
+import * as Birds from './birds.js';
 
 export const VF = { OVERTURNED: 1, STUCK: 2, AIRBORNE: 4, WRECKED: 8, ENGINE: 16 };
 
@@ -276,7 +277,7 @@ function crashPlane(game, pl, pilot) {
  * The posse's answer to a driver nobody trusts.
  */
 export function haulOut(game, p) {
-  if (p.mount || p.dazed > 0 || p.team !== TEAM.POSSE || game.time - (p.lastHaul || -99) < 6) return false;
+  if (p.mount || p.dazed > 0 || p.team !== TEAM.POSSE || game.time - (p.lastHaul ?? -99) < 6) return false;
   for (const v of game.vehicles) {
     const d = game.players.get(v.seats[0]);
     if (!d || d === p) continue;
@@ -293,6 +294,35 @@ export function haulOut(game, p) {
   return false;
 }
 
+/**
+ * The buggy's horn. Everyone hears it and everyone is told who leaned on it. On the trail that
+ * is all it is. Beside a nest every bird within earshot turns to look and the nearest come over:
+ * a way to draw eyes off a friend across the yard - or an "accident" to argue about at the fire.
+ */
+export const HORN_REST = 6; // seconds before the same hand may sound it at a nest again
+const HORN_EARSHOT = 48;
+const sneaking = (game) => (game.phase === PHASE.RAID || game.phase === PHASE.BOSS) && game.sub === 'sneak';
+export function soundHorn(game, p, v = game.buggy) {
+  p.lastHorn = game.time;
+  const x = v.s.p[0], z = v.s.p[2], nest = sneaking(game);
+  if (nest) {
+    Birds.rouse(game, x, z, HORN_EARSHOT, 6);
+    p.day.horns++;
+    game.note(`${p.name} sounded the horn at ${game.nest.name}`, 'social');
+  }
+  game.emit('horn', { id: p.id, x: Math.round(x), z: Math.round(z), nest: nest ? 1 : 0 });
+  return true;
+}
+/** Nobody drives during a raid, but anyone in the posse can lean in over the door. */
+function hornInteractor(game, p) {
+  if (p.team !== TEAM.POSSE || p.carry.length || !sneaking(game) || game.time - (p.lastHorn ?? -99) < HORN_REST) return null;
+  const s = game.buggy.s, yaw = quatYaw(s.q);
+  const dx = p.body.x - s.p[0], dz = p.body.z - s.p[2];
+  const ahead = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+  if (ahead < 0 || dx * dx + dz * dz > 3 * 3 || Math.abs(s.p[1] - p.body.y) > 3 || (game.buggy.flags & VF.OVERTURNED)) return null;
+  return { key: 'horn', kind: 'horn', id: game.buggy.id, time: 1.1, prio: 3, run: (g, pl) => soundHorn(g, pl) };
+}
+
 export function flip(game) {
   const bug = game.buggy;
   rightBuggy(bug.s, game.world);
@@ -303,9 +333,15 @@ export function rescue(game) {
   const bug = game.buggy, w = game.world;
   const n = w.nav.nodes[w.nearestNavNode(bug.s.p[0], bug.s.p[2])];
   const yaw = quatYaw(bug.s.q);
+  const aboard = bug.seats.map((id) => game.players.get(id)).filter(Boolean);
   ejectAll(game, bug, 0);
   bug.s = makeBuggy(n.x, n.z, yaw, w);
   bug.wetT = 0; bug.overT = 0;
+  // whoever went in with it is fished out with it, not left treading water in the middle of the lake
+  aboard.forEach((p, i) => {
+    const a = yaw + (i % 2 ? -1 : 1) * (Math.PI / 2 + (i >> 1) * 0.7);
+    Players.placeAt(game, p, n.x + Math.sin(a) * 3, n.z + Math.cos(a) * 3, yaw);
+  });
   // being fished out of a lake is not gentle on the cargo
   if (game.crate.count) Eggs.crackInCrate(game, 1, CAUSE.CRASH, 0);
   game.emit('rescued', { x: Math.round(n.x), z: Math.round(n.z) });
@@ -320,13 +356,14 @@ function vehicleInteractor(game, p) {
   const gang = p.team === TEAM.BIRD; // a found-out Cuckoo may still borrow a horse to keep up, and nothing else
   const cargo = gang ? null : planeCargo(game, p);
   if (cargo) return cargo;
-  if (game.buggyLocked || (p.noMount || 0) > game.time) return null; // nobody saddles up in the middle of a raid
+  if (game.buggyLocked) return hornInteractor(game, p); // nobody saddles up in the middle of a raid
+  if ((p.noMount || 0) > game.time) return null;
   const b = p.body;
   let best = null, bd = 1e9, bseat = -1;
   for (const v of game.vehicles) {
     if (v.kind === MOUNT.BUGGY && p.team !== TEAM.POSSE) continue; // the crate rides on it
     if (gang && v.kind !== MOUNT.HORSE) continue;
-    if (v.reserved && v.reserved !== p.id) continue;
+    if (v.kind === MOUNT.PLANE && v.wrecked) continue; // nobody climbs into a wreck
     const dx = v.s.p[0] - b.x, dz = v.s.p[2] - b.z;
     const reach = v.kind === MOUNT.PLANE ? 5 : 3.6;
     if (dx * dx + dz * dz > reach * reach || Math.abs(v.s.p[1] - b.y) > 3) continue;

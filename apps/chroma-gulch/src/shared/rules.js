@@ -63,7 +63,7 @@ export const POLLS = [
   {
     id: 'brakes-or-map',
     question: 'A buggy without brakes, or a plane without a map?',
-    a: { label: 'Buggy without brakes', detail: 'Tomorrow the buggy only slows by coasting. Plan your corners.', effects: [['buggyBrakes', 'set', false]] },
+    a: { label: 'Buggy without brakes', detail: 'Tomorrow the brakes are gone: the buggy slows by coasting, or slowly by leaning on reverse. Plan your corners.', effects: [['buggyBrakes', 'set', false]] },
     b: { label: 'Plane without a map', detail: 'Tomorrow nobody gets a map or compass while flying.', effects: [['planeMap', 'set', false]] },
   },
   {

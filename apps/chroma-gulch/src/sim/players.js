@@ -35,7 +35,7 @@ export function createPlayer(game, { id, name, role, bot }) {
     ai: null,
   };
 }
-export const newDay = () => ({ carried: 0, banked: 0, spotted: 0, dazed: 0, drove: 0, cracks: 0, peeks: 0, hits: 0, photos: 0 });
+export const newDay = () => ({ carried: 0, banked: 0, spotted: 0, dazed: 0, drove: 0, cracks: 0, peeks: 0, hits: 0, photos: 0, horns: 0 });
 const newStats = () => ({ carried: 0, carriedToday: 0, delivered: 0, dropped: 0, hits: 0, dazes: 0, photos: 0, spotted: 0, swaps: 0, drove: 0, driveStress: 0 });
 
 export function assignCuckoo(game) {

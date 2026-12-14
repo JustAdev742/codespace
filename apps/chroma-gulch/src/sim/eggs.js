@@ -191,6 +191,8 @@ export function damageEgg(game, e, level, cause, by = 0) {
 }
 
 // --- carrying -------------------------------------------------------------------
+/** One more egg has been in this player's arms: the session's tally and the day's (which breaks a tied poll). */
+export function creditCarry(p) { p.stats.carried++; p.stats.carriedToday++; p.day.carried++; }
 export const capacity = (p) => (p.team === TEAM.BIRD ? 1 : ROLE_DEFS[p.role].carry);
 export function canCarry(game, p, e) {
   if (p.dazed > 0 || p.mount) return false;
@@ -203,7 +205,7 @@ export function pickUp(game, p, e) {
   const from = e.state;
   if (from !== EGG.NEST && from !== EGG.LOOSE && from !== EGG.HOARD && from !== EGG.CRATE) return false;
   setState(game, e, EGG.CARRIED, { holder: p.id });
-  p.stats.carried++; p.stats.carriedToday++; p.day.carried++;
+  creditCarry(p);
   game.emit('pickup', { id: p.id, egg: e.id, from });
   if (game.onEggTaken) game.onEggTaken(p, e, from);
   return true;
@@ -235,7 +237,7 @@ export function handOff(game, p, to) {
   const e = game.eggs.get(id);
   if (!canCarry(game, to, e)) return false;
   setState(game, e, EGG.CARRIED, { holder: to.id });
-  to.stats.carried++; to.stats.carriedToday++;
+  creditCarry(to);
   game.emit('handoff', { from: p.id, to: to.id, egg: e.id });
   return true;
 }
@@ -302,7 +304,7 @@ export function updateLoose(game, dt) {
       }
       if (caught) {
         setState(game, e, EGG.CARRIED, { holder: caught.id });
-        caught.stats.carried++; caught.stats.carriedToday++;
+        creditCarry(caught);
         game.emit('catch', { id: caught.id, egg: e.id, from: e.thrower });
         continue;
       }
@@ -517,7 +519,7 @@ function takeInteractor(game, p) {
       const e = id ? g.eggs.get(id) : null;
       if (!e || !canCarry(g, pl, e)) return false;
       setState(g, e, EGG.CARRIED, { holder: pl.id });
-      pl.stats.carried++; pl.stats.carriedToday++;
+      creditCarry(pl);
       g.emit('handoff', { from: best.id, to: pl.id, egg: e.id, taken: 1 });
       return true;
     },

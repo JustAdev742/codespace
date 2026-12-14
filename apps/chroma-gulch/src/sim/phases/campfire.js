@@ -139,6 +139,7 @@ export default {
         nest: res.name, outcome: res.outcome, alarm: res.alarm, start: game.priv.dayStart ?? 0, haul: res.haul, clutch: res.clutch, lost: res.lost,
         clean: res.clean ? CLEAN_BONUS : 0, heat: heat ? HEAT.detail : '',
         rows: game.list().map((p) => { const d = p.day; return [p.id, d.carried, d.banked, d.spotted, d.dazed, Math.round(d.drove), d.cracks, d.peeks, d.hits, d.photos]; }),
+        horns: game.list().filter((p) => p.day.horns > 0).map((p) => [p.id, p.day.horns]),
       },
       poll: { id: poll.id, q: poll.question, a: { label: poll.a.label, detail: poll.a.detail }, b: { label: poll.b.label, detail: poll.b.detail } },
       pollVotes: {}, votesLeft: rules.votesPerCampfire, vote: null, verdict: null, result: null, ready: [], talk: rules.campTalkTime,

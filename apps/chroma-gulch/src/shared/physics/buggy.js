@@ -28,6 +28,7 @@ export const BUGGY = {
   TOP_SPEED: 14.5,
   REVERSE_SPEED: 6,
   BRAKE: 7600,
+  ENGINE_BRAKE: 0.15, // share of the brake force the engine alone can muster
   LAT_GRIP: 15, // lateral velocity killed per second (x wheel load share)
   STEER_LOW: 0.58, // max steer angle at a crawl
   STEER_HIGH: 0.17, // at top speed
@@ -126,10 +127,12 @@ export function stepBuggy(s, inp, dt, world, rules) {
     // throttle / brake intent
     let drive = 0, brake = 0;
     const th = clamp(inp.throttle, -1, 1);
+    // With the brakes out (a poll can vote them away) the pedal and the handbrake do nothing;
+    // leaning on the opposite gear still drags the engine, which slows it a fifth as hard.
     if (th > 0.01) {
-      if (fwdSpeed < -0.6) brake = brakesWork ? 1 : 0.15; else drive = th * clamp01(1 - fwdSpeed / B.TOP_SPEED) ** 0.7;
+      if (fwdSpeed < -0.6) brake = brakesWork ? 1 : B.ENGINE_BRAKE; else drive = th * clamp01(1 - fwdSpeed / B.TOP_SPEED) ** 0.7;
     } else if (th < -0.01) {
-      if (fwdSpeed > 0.6) brake = brakesWork ? -th : 0; else drive = th * clamp01(1 - -fwdSpeed / B.REVERSE_SPEED) * 0.6;
+      if (fwdSpeed > 0.6) brake = brakesWork ? -th : -th * B.ENGINE_BRAKE; else drive = th * clamp01(1 - -fwdSpeed / B.REVERSE_SPEED) * 0.6;
     }
     if (inp.brake && brakesWork) brake = 1;
     const parked = Math.abs(th) < 0.01 && speedAbs < 0.8;

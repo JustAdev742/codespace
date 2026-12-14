@@ -253,6 +253,7 @@ export class UI {
       case 'ready': if (ev.on && !mine) hud.toast(`${name(ev.id)} is at the buggy, ready to ride out.`, '', 4000); break;
       case 'rideOut': hud.toast(ev.how === 'sweep' ? 'Every egg lifted, and not a feather ruffled.' : ev.how === 'dawn' ? 'The watch is coming back. The posse clears out.' : 'Everyone is aboard. The posse slips away.', 'good', 6000); break;
       case 'whistle': hud.toast('A whistle, from somewhere in the nest. The gang is stirring…', 'warn', 5000); break;
+      case 'horn': if (ev.nest) hud.toast(`${mine ? 'You' : name(ev.id)} leaned on the buggy’s horn. Every bird in earshot is looking that way.`, 'warn', 5000); break;
       case 'alarm':
         hud.flash();
         hud.toast(ev.how === 'seen' ? `${name(ev.by)} ${ev.by === st.myId ? 'were' : 'was'} spotted! The gang is coming.` : ev.how === 'whistle' ? 'The gang heard the whistle. They are coming.' : 'The watch is back, and the posse is still in the nest.', 'egg', 6000);

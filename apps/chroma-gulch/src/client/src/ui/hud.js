@@ -15,6 +15,7 @@ const PROMPTS = {
   load: () => 'Strap the Golden Egg into the plane', unload: () => 'Take the Golden Egg out of the plane',
   stash: () => 'Put the egg back with the gang', locked: () => 'The sitter is on the eggs — knock her off first',
   vote: () => 'Cast your vote', revive: (l) => `Help ${l} up`, photo: () => 'Take the photograph',
+  horn: () => 'Lean on the horn — every bird in earshot will look',
 };
 const NO_HOLD = new Set(['locked']);
 const CAUSES = {

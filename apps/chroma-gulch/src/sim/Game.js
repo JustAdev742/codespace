@@ -8,7 +8,6 @@ import { BASE_RULES, applyModifiers } from '../shared/rules.js';
 import * as Players from './players.js';
 import * as Eggs from './eggs.js';
 import * as Vehicles from './vehicles.js';
-import * as Birds from './birds.js';
 import * as Cuckoo from './cuckoo.js';
 import { MOUNT } from '../shared/constants.js';
 import { PHASES } from './phases/index.js';
@@ -228,33 +227,27 @@ const GLOBAL_ACTIONS = {
   chat(g, p, m) {
     if (typeof m.text !== 'string') return false;
     const text = m.text.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 140);
-    if (!text || g.time - (p.lastChat || -9) < 0.4) return false;
+    if (!text || g.time - (p.lastChat ?? -9) < 0.4) return false;
     p.lastChat = g.time;
     g.emit('chat', { id: p.id, text });
   },
   emote(g, p, m) {
     const k = String(m.k || '');
-    if (!Players.EMOTES.includes(k) || g.time - (p.lastEmote || -9) < 0.6) return false;
+    if (!Players.EMOTES.includes(k) || g.time - (p.lastEmote ?? -9) < 0.6) return false;
     p.lastEmote = g.time;
     g.emit('emote', { id: p.id, k });
   },
   /** Pull the driver or pilot out of a stopped vehicle. */
   haul(g, p) { return Vehicles.haulOut(g, p); },
-  /**
-   * The buggy's horn. Everyone hears who is at the wheel - and so does a nest: near one, the
-   * birds turn to look. A way to draw eyes off a friend, or an "accident" to argue about later.
-   */
+  /** The buggy's horn, from the driver's seat. (At a nest it is sounded from beside the door: see Vehicles.soundHorn.) */
   horn(g, p) {
-    if (!p.mount || p.mount.seat !== 0 || g.time - (p.lastHorn || -9) < 0.45) return false;
+    if (!p.mount || p.mount.seat !== 0 || g.time - (p.lastHorn ?? -9) < 0.45) return false;
     const v = g.vehicles.find((x) => x.id === p.mount.id);
     if (!v || v.kind !== MOUNT.BUGGY) return false;
-    p.lastHorn = g.time;
-    const x = v.s.p[0], z = v.s.p[2];
-    if ((g.phase === PHASE.RAID || g.phase === PHASE.BOSS) && g.sub === 'sneak') Birds.rouse(g, x, z, 48, 6);
-    g.emit('horn', { id: p.id, x: Math.round(x), z: Math.round(z) });
+    return Vehicles.soundHorn(g, p, v);
   },
   ping(g, p, m) {
-    if (g.time - (p.lastPing || -9) < 1.2 || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return false;
+    if (g.time - (p.lastPing ?? -9) < 1.2 || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return false;
     p.lastPing = g.time;
     g.emit('ping', { id: p.id, x: Math.round(m.x), z: Math.round(m.z), k: String(m.k || 'look').slice(0, 8) });
   },

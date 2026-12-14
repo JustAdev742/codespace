@@ -48,6 +48,42 @@ export function standOff(g, p, dist, along = 0) {
   place(g, p, s.p[0] - Math.cos(yaw) * dist + Math.sin(yaw) * along, s.p[2] + Math.sin(yaw) * dist + Math.cos(yaw) * along);
 }
 
+/** Dry ground with nothing solid within `r` of it. */
+export function openSpot(g, x, z, r = 0.6) {
+  if (g.world.waterDepthAt(x, z) > 0) return false;
+  const pos = g.world.resolveCircle({ x, z }, r);
+  return Math.hypot(pos.x - x, pos.z - z) < 0.01;
+}
+/**
+ * Two open spots in today's nest, `dist` apart, with a clear line between them - or, with
+ * `blocked`, something solid in the way (with `margin`, solid for the whole patch around B).
+ * A keeps `clearA` metres from everyone in `avoid` (default: where the posse stands), B `clearB`.
+ * Neither is in reeds, which hide a chameleon by themselves. Returns { A, B, yaw } (A looking at B).
+ */
+export function findLine(g, { dist = 10, blocked = false, margin = 0, avoid = g.list(), clearA = 40, clearB = 20 } = {}) {
+  const nest = g.nest, w = g.world;
+  const far = (x, z, r) => avoid.every((p) => Math.hypot(p.body.x - x, p.body.z - z) > r);
+  for (let r = 0; r < nest.r - 2; r += 3) for (let a = 0; a < 6.28; a += 0.35) {
+    const ax = nest.x + Math.sin(a) * r, az = nest.z + Math.cos(a) * r;
+    if (!openSpot(g, ax, az) || !far(ax, az, clearA)) continue;
+    for (let t = 0; t < 6.28; t += 0.3) {
+      const bx = ax + Math.sin(t) * dist, bz = az + Math.cos(t) * dist;
+      if (!openSpot(g, bx, bz) || !far(bx, bz, clearB)) continue;
+      if (Math.hypot(bx - nest.x, bz - nest.z) > nest.r - 1) continue;
+      if (w.sightBlocked(ax, az, bx, bz) !== blocked) continue;
+      let solid = true;
+      for (let k = 0; k < 8 && solid; k++) solid = !margin || w.sightBlocked(ax, az, bx + Math.sin(k * 0.785) * margin, bz + Math.cos(k * 0.785) * margin);
+      if (!solid) continue;
+      let reeds = false;
+      w.colliderHash.query(bx, bz, 0.1, (c) => { if (c.ghost) reeds = true; });
+      w.colliderHash.query(ax, az, 0.1, (c) => { if (c.ghost) reeds = true; });
+      if (reeds) continue;
+      return { A: { x: ax, z: az }, B: { x: bx, z: bz }, yaw: Math.atan2(bx - ax, bz - az) };
+    }
+  }
+  throw new Error(`no ${blocked ? 'blocked' : 'clear'} ${dist} m line in ${nest.id}`);
+}
+
 /** Start the session and stand at the morning of day one (trail, choosing a nest). */
 export function toTrail(g) {
   if (g.phase === PHASE.LOBBY) g.start();
