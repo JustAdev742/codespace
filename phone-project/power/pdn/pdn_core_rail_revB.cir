@@ -1,0 +1,31 @@
+* Strata S1 CPU core rail PDN
+Vreg nreg 0 DC 0 AC 0
+Rvrm nreg n1 0.001
+Lvrm n1 board 1e-09
+Cb0 board b0a 0.000176
+Rb0 b0a b0b 0.000375
+Lb0 b0b 0 6.875e-11
+Cb1 board b1a 7.52e-05
+Rb1 b1a b1b 0.000375
+Lb1 b1b 0 2.1875e-11
+Cb2 board b2a 3.6e-05
+Rb2 b2a b2b 0.0003333333333333333
+Lb2 b2b 0 6.1111111111111105e-12
+Rpl board p1 0.00025
+Lpl p1 p2 1.8e-11
+Rball p2 p3 0.0002
+Lball p3 pkg 9e-12
+Cp0 pkg q0a 9.4e-06
+Rp0 q0a q0b 0.0006000000000000001
+Lp0 q0b 0 2e-12
+Rpk pkg d1 0.00015
+Lpk d1 die 6e-12
+Cdie die dd 4e-07
+Rdie dd 0 0.0009
+Iload 0 die DC 0 AC 1
+.control
+ac dec 60 1k 1g
+wrdata pdn_out.txt vm(die)
+quit
+.endc
+.end

@@ -1,0 +1,149 @@
+{
+  "all_pass": true,
+  "passed": 22,
+  "total": 22,
+  "rom_text_and_data_bytes": 4642,
+  "signature_bytes": 1296,
+  "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+  "good_boot_console": [
+    "ROM: Strata boot ROM, HSS/LMS-SHA256 verified boot",
+    "ROM: image version 00000003, payload 00000077 bytes",
+    "ROM: signature valid",
+    "ROM: payload hash valid, entering next stage at 0000000080400000",
+    "STAGE2: running verified second stage"
+  ],
+  "tests": [
+    {
+      "group": "python-reference",
+      "test": "RFC 8554 Appendix F test case 1 verifies",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "python-reference",
+      "test": "RFC 8554 Appendix F test case 1 rejects a modified message",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "python-reference",
+      "test": "RFC 8554 Appendix F test case 2 verifies",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "python-reference",
+      "test": "RFC 8554 Appendix F test case 2 rejects a modified message",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "SHA-256(\"abc\") matches FIPS 180-4",
+      "pass": true,
+      "detail": "ba7816bf8f01cfea"
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "RFC 8554 Appendix F test case 1 verifies",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "RFC 8554 Appendix F test case 1 rejects 6 single-bit signature corruptions",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "RFC 8554 Appendix F test case 1 rejects a truncated signature",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "RFC 8554 Appendix F test case 1 rejects a modified message",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "RFC 8554 Appendix F test case 2 verifies",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "RFC 8554 Appendix F test case 2 rejects 6 single-bit signature corruptions",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "RFC 8554 Appendix F test case 2 rejects a truncated signature",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "RFC 8554 Appendix F test case 2 rejects a modified message",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-c-on-host",
+      "test": "accepts a signature from tools/lms.py",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "group": "rom-in-qemu",
+      "test": "good image boots",
+      "pass": true,
+      "detail": "(exit 0; booted)"
+    },
+    {
+      "group": "rom-in-qemu",
+      "test": "one flipped payload bit is refused",
+      "pass": true,
+      "detail": "(exit 6; refused: payload hash does not match)"
+    },
+    {
+      "group": "rom-in-qemu",
+      "test": "one flipped signature bit is refused",
+      "pass": true,
+      "detail": "(exit 5; refused: signature does not verify)"
+    },
+    {
+      "group": "rom-in-qemu",
+      "test": "modified header (entry address) is refused",
+      "pass": true,
+      "detail": "(exit 5; refused: REFUSED)"
+    },
+    {
+      "group": "rom-in-qemu",
+      "test": "image signed with another key is refused",
+      "pass": true,
+      "detail": "(exit 5; refused: signature does not verify)"
+    },
+    {
+      "group": "rom-in-qemu",
+      "test": "correctly signed older version is refused (anti-rollback)",
+      "pass": true,
+      "detail": "(exit 4; refused: anti-rollback)"
+    },
+    {
+      "group": "rom-in-qemu",
+      "test": "correctly signed image aimed at the ROM's own memory is refused",
+      "pass": true,
+      "detail": "(exit 3; refused: outside the allowed window)"
+    },
+    {
+      "group": "rom-in-qemu",
+      "test": "empty image slot is refused",
+      "pass": true,
+      "detail": "(exit 1; refused: no valid image header)"
+    }
+  ]
+}

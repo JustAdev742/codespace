@@ -1,0 +1,86 @@
+{
+  "library": "Nangate Open Cell Library 45 nm (typical), research library",
+  "tool": "Yosys 0.33 (git sha1 2584903a060)",
+  "blocks": [
+    {
+      "block": "lamina_dot64",
+      "note": "one 64-input signed select-and-add unit (one row x one lane x one bit-plane per clock)",
+      "params": {},
+      "cells": 31073,
+      "flip_flops": 0,
+      "area_um2_nangate45": 30394.5,
+      "nand2_equivalents": 38088,
+      "seconds": 5.2
+    },
+    {
+      "block": "lamina_gemv_r2_l1",
+      "note": "2 rows, 1 lane; activation store reduced to 2 chunks (flip-flops)",
+      "params": {
+        "ROWS": 2,
+        "LANES": 1,
+        "CHUNKS": 2,
+        "CHUNK_AW": 1
+      },
+      "cells": 67532,
+      "flip_flops": 1389,
+      "area_um2_nangate45": 72220.6,
+      "nand2_equivalents": 90502,
+      "seconds": 14.2
+    },
+    {
+      "block": "lamina_gemv_r2_l3",
+      "note": "2 rows, 3 lanes sharing one weight stream",
+      "params": {
+        "ROWS": 2,
+        "LANES": 3,
+        "CHUNKS": 2,
+        "CHUNK_AW": 1,
+        "LANE_AW": 2
+      },
+      "cells": 200026,
+      "flip_flops": 3837,
+      "area_um2_nangate45": 213207.2,
+      "nand2_equivalents": 267177,
+      "seconds": 45.5
+    },
+    {
+      "block": "spc_compress",
+      "note": "page compressor, 1 word per clock",
+      "params": {},
+      "cells": 3939,
+      "flip_flops": 679,
+      "area_um2_nangate45": 7455.7,
+      "nand2_equivalents": 9343,
+      "seconds": 1.7
+    },
+    {
+      "block": "spc_decompress",
+      "note": "page decompressor",
+      "params": {},
+      "cells": 8819,
+      "flip_flops": 661,
+      "area_um2_nangate45": 12232.8,
+      "nand2_equivalents": 15329,
+      "seconds": 2.9
+    },
+    {
+      "block": "strata_carousel_t4",
+      "note": "4-track streamer control; FIFOs reduced to 2 entries",
+      "params": {
+        "TRACKS": 4,
+        "ROWS": 8,
+        "PAGE_BEATS": 2,
+        "FIFO_AW": 1
+      },
+      "cells": 20293,
+      "flip_flops": 4566,
+      "area_um2_nangate45": 39797.3,
+      "nand2_equivalents": 49871,
+      "seconds": 11.9
+    }
+  ],
+  "derived": {
+    "nand2_eq_per_row_lane_unit_incl_2_chunk_activation_regs": 44169,
+    "weight_bits_per_clock_per_row_lane": 64
+  }
+}

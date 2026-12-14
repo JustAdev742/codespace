@@ -1,0 +1,447 @@
+{
+  "note": "Analytical model. Inputs and their confidence are in memory/model/tier_inputs.yaml. Not a hardware measurement.",
+  "models": [
+    {
+      "model": "3B, 4-bit",
+      "stores": {
+        "DRAM": {
+          "bytes_per_sweep_gb": 1.59,
+          "stream_rate_gb_s": 40.8,
+          "sweeps_per_s": 25.6,
+          "io_joule_per_sweep": 0.051,
+          "weight_store_cost_usd": 15.94,
+          "weight_store_cost_usd_at_spot": 43.03,
+          "standby_mw_for_weights": 0.8
+        },
+        "UFS 4.0": {
+          "bytes_per_sweep_gb": 1.59,
+          "stream_rate_gb_s": 4.2,
+          "sweeps_per_s": 2.64,
+          "io_joule_per_sweep": 0.342,
+          "weight_store_cost_usd": 0.38
+        },
+        "UFS 5.0": {
+          "bytes_per_sweep_gb": 1.59,
+          "stream_rate_gb_s": 10.8,
+          "sweeps_per_s": 6.78,
+          "io_joule_per_sweep": 0.133,
+          "weight_store_cost_usd": 0.38
+        },
+        "Tier W x4": {
+          "bytes_per_sweep_gb": 1.77,
+          "stream_rate_gb_s": 9.6,
+          "sweeps_per_s": 5.42,
+          "io_joule_per_sweep": 0.111,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 3.0,
+          "refresh_joule_amortised_per_sweep": 0.0027,
+          "refresh_write_gb_per_day": 102.0,
+          "endurance_years": 34.4,
+          "weight_store_cost_usd": 1.25
+        },
+        "Tier W x8": {
+          "bytes_per_sweep_gb": 1.77,
+          "stream_rate_gb_s": 19.2,
+          "sweeps_per_s": 10.84,
+          "io_joule_per_sweep": 0.111,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 1.5,
+          "refresh_joule_amortised_per_sweep": 0.0027,
+          "refresh_write_gb_per_day": 102.0,
+          "endurance_years": 34.4,
+          "weight_store_cost_usd": 1.25
+        },
+        "Tier W x16": {
+          "bytes_per_sweep_gb": 1.77,
+          "stream_rate_gb_s": 38.4,
+          "sweeps_per_s": 21.68,
+          "io_joule_per_sweep": 0.111,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 0.7,
+          "refresh_joule_amortised_per_sweep": 0.0027,
+          "refresh_write_gb_per_day": 102.0,
+          "endurance_years": 34.4,
+          "weight_store_cost_usd": 1.25
+        }
+      },
+      "compute_joule_per_sweep_per_lane": 0.0003
+    },
+    {
+      "model": "8B, 4-bit",
+      "stores": {
+        "DRAM": {
+          "bytes_per_sweep_gb": 4.25,
+          "stream_rate_gb_s": 40.8,
+          "sweeps_per_s": 9.6,
+          "io_joule_per_sweep": 0.136,
+          "weight_store_cost_usd": 42.5,
+          "weight_store_cost_usd_at_spot": 114.75,
+          "standby_mw_for_weights": 2.12
+        },
+        "UFS 4.0": {
+          "bytes_per_sweep_gb": 4.25,
+          "stream_rate_gb_s": 4.2,
+          "sweeps_per_s": 0.99,
+          "io_joule_per_sweep": 0.911,
+          "weight_store_cost_usd": 1.0
+        },
+        "UFS 5.0": {
+          "bytes_per_sweep_gb": 4.25,
+          "stream_rate_gb_s": 10.8,
+          "sweeps_per_s": 2.54,
+          "io_joule_per_sweep": 0.354,
+          "weight_store_cost_usd": 1.0
+        },
+        "Tier W x4": {
+          "bytes_per_sweep_gb": 4.72,
+          "stream_rate_gb_s": 9.6,
+          "sweeps_per_s": 2.03,
+          "io_joule_per_sweep": 0.295,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 7.9,
+          "refresh_joule_amortised_per_sweep": 0.0073,
+          "refresh_write_gb_per_day": 272.0,
+          "endurance_years": 12.9,
+          "weight_store_cost_usd": 3.34
+        },
+        "Tier W x8": {
+          "bytes_per_sweep_gb": 4.72,
+          "stream_rate_gb_s": 19.2,
+          "sweeps_per_s": 4.07,
+          "io_joule_per_sweep": 0.295,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 3.9,
+          "refresh_joule_amortised_per_sweep": 0.0073,
+          "refresh_write_gb_per_day": 272.0,
+          "endurance_years": 12.9,
+          "weight_store_cost_usd": 3.34
+        },
+        "Tier W x16": {
+          "bytes_per_sweep_gb": 4.72,
+          "stream_rate_gb_s": 38.4,
+          "sweeps_per_s": 8.13,
+          "io_joule_per_sweep": 0.295,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 2.0,
+          "refresh_joule_amortised_per_sweep": 0.0073,
+          "refresh_write_gb_per_day": 272.0,
+          "endurance_years": 12.9,
+          "weight_store_cost_usd": 3.34
+        }
+      },
+      "compute_joule_per_sweep_per_lane": 0.0007
+    },
+    {
+      "model": "8B, 8-bit stored, 6 streamed",
+      "stores": {
+        "DRAM": {
+          "bytes_per_sweep_gb": 6.25,
+          "stream_rate_gb_s": 40.8,
+          "sweeps_per_s": 6.53,
+          "io_joule_per_sweep": 0.2,
+          "weight_store_cost_usd": 82.5,
+          "weight_store_cost_usd_at_spot": 222.75,
+          "standby_mw_for_weights": 4.12
+        },
+        "UFS 4.0": {
+          "bytes_per_sweep_gb": 6.25,
+          "stream_rate_gb_s": 4.2,
+          "sweeps_per_s": 0.67,
+          "io_joule_per_sweep": 1.339,
+          "weight_store_cost_usd": 1.94
+        },
+        "UFS 5.0": {
+          "bytes_per_sweep_gb": 6.25,
+          "stream_rate_gb_s": 10.8,
+          "sweeps_per_s": 1.73,
+          "io_joule_per_sweep": 0.521,
+          "weight_store_cost_usd": 1.94
+        },
+        "Tier W x4": {
+          "bytes_per_sweep_gb": 6.94,
+          "stream_rate_gb_s": 9.6,
+          "sweeps_per_s": 1.38,
+          "io_joule_per_sweep": 0.434,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 15.3,
+          "refresh_joule_amortised_per_sweep": 0.0141,
+          "refresh_write_gb_per_day": 528.0,
+          "endurance_years": 6.6,
+          "weight_store_cost_usd": 6.48
+        },
+        "Tier W x8": {
+          "bytes_per_sweep_gb": 6.94,
+          "stream_rate_gb_s": 19.2,
+          "sweeps_per_s": 2.76,
+          "io_joule_per_sweep": 0.434,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 7.6,
+          "refresh_joule_amortised_per_sweep": 0.0141,
+          "refresh_write_gb_per_day": 528.0,
+          "endurance_years": 6.6,
+          "weight_store_cost_usd": 6.48
+        },
+        "Tier W x16": {
+          "bytes_per_sweep_gb": 6.94,
+          "stream_rate_gb_s": 38.4,
+          "sweeps_per_s": 5.53,
+          "io_joule_per_sweep": 0.434,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 3.8,
+          "refresh_joule_amortised_per_sweep": 0.0141,
+          "refresh_write_gb_per_day": 528.0,
+          "endurance_years": 6.6,
+          "weight_store_cost_usd": 6.48
+        }
+      },
+      "compute_joule_per_sweep_per_lane": 0.001
+    },
+    {
+      "model": "8B, 8-bit",
+      "stores": {
+        "DRAM": {
+          "bytes_per_sweep_gb": 8.25,
+          "stream_rate_gb_s": 40.8,
+          "sweeps_per_s": 4.95,
+          "io_joule_per_sweep": 0.264,
+          "weight_store_cost_usd": 82.5,
+          "weight_store_cost_usd_at_spot": 222.75,
+          "standby_mw_for_weights": 4.12
+        },
+        "UFS 4.0": {
+          "bytes_per_sweep_gb": 8.25,
+          "stream_rate_gb_s": 4.2,
+          "sweeps_per_s": 0.51,
+          "io_joule_per_sweep": 1.768,
+          "weight_store_cost_usd": 1.94
+        },
+        "UFS 5.0": {
+          "bytes_per_sweep_gb": 8.25,
+          "stream_rate_gb_s": 10.8,
+          "sweeps_per_s": 1.31,
+          "io_joule_per_sweep": 0.688,
+          "weight_store_cost_usd": 1.94
+        },
+        "Tier W x4": {
+          "bytes_per_sweep_gb": 9.17,
+          "stream_rate_gb_s": 9.6,
+          "sweeps_per_s": 1.05,
+          "io_joule_per_sweep": 0.573,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 15.3,
+          "refresh_joule_amortised_per_sweep": 0.0141,
+          "refresh_write_gb_per_day": 528.0,
+          "endurance_years": 6.6,
+          "weight_store_cost_usd": 6.48
+        },
+        "Tier W x8": {
+          "bytes_per_sweep_gb": 9.17,
+          "stream_rate_gb_s": 19.2,
+          "sweeps_per_s": 2.09,
+          "io_joule_per_sweep": 0.573,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 7.6,
+          "refresh_joule_amortised_per_sweep": 0.0141,
+          "refresh_write_gb_per_day": 528.0,
+          "endurance_years": 6.6,
+          "weight_store_cost_usd": 6.48
+        },
+        "Tier W x16": {
+          "bytes_per_sweep_gb": 9.17,
+          "stream_rate_gb_s": 38.4,
+          "sweeps_per_s": 4.19,
+          "io_joule_per_sweep": 0.573,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 3.8,
+          "refresh_joule_amortised_per_sweep": 0.0141,
+          "refresh_write_gb_per_day": 528.0,
+          "endurance_years": 6.6,
+          "weight_store_cost_usd": 6.48
+        }
+      },
+      "compute_joule_per_sweep_per_lane": 0.0013
+    }
+  ],
+  "sensitivity_8B_4bit_8ch": {
+    "tr_slc_us": {
+      "low": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      },
+      "high": {
+        "sweeps_per_s": 2.78,
+        "io_joule_per_sweep": 0.432,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      }
+    },
+    "planes_per_die": {
+      "low": {
+        "sweeps_per_s": 2.22,
+        "io_joule_per_sweep": 0.54,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      },
+      "high": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      }
+    },
+    "channel_gb_s": {
+      "low": {
+        "sweeps_per_s": 2.71,
+        "io_joule_per_sweep": 0.443,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      },
+      "high": {
+        "sweeps_per_s": 4.44,
+        "io_joule_per_sweep": 0.27,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      }
+    },
+    "read_mw_per_die": {
+      "low": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.197,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      },
+      "high": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.492,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      }
+    },
+    "read_disturb_reads_per_block": {
+      "low": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 87,
+        "refresh_write_gb_per_day": 2720.0,
+        "endurance_years": 1.3
+      },
+      "high": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 8681,
+        "refresh_write_gb_per_day": 27.2,
+        "endurance_years": 128.9
+      }
+    },
+    "pages_per_block_slc": {
+      "low": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 1302,
+        "refresh_write_gb_per_day": 181.3,
+        "endurance_years": 19.3
+      },
+      "high": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 434,
+        "refresh_write_gb_per_day": 544.0,
+        "endurance_years": 6.4
+      }
+    },
+    "pe_cycles_slc": {
+      "low": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 8.6
+      },
+      "high": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 43.0
+      }
+    },
+    "program_mb_s_per_die": {
+      "low": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      },
+      "high": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 12.9
+      }
+    },
+    "sweeps_per_day": {
+      "low": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 54.4,
+        "endurance_years": 64.5
+      },
+      "high": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 1088.0,
+        "endurance_years": 3.2
+      }
+    },
+    "rotation_pool_fraction": {
+      "low": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 5.2
+      },
+      "high": {
+        "sweeps_per_s": 4.07,
+        "io_joule_per_sweep": 0.295,
+        "sweeps_between_refresh": 868,
+        "refresh_write_gb_per_day": 272.0,
+        "endurance_years": 25.8
+      }
+    }
+  },
+  "tier_c": {
+    "dram_gb": 8,
+    "compressed_pool_gb": 2.0,
+    "measured_ratio": 1.93,
+    "effective_gb": 9.86,
+    "gain_gb": 1.86,
+    "gain_value_usd_at_contract": 18.6
+  },
+  "tier_w_8B_4bit_8ch": {
+    "bytes_per_sweep_gb": 4.72,
+    "stream_rate_gb_s": 19.2,
+    "sweeps_per_s": 4.07,
+    "io_joule_per_sweep": 0.295,
+    "sweeps_between_refresh": 868,
+    "refresh_seconds": 3.9,
+    "refresh_joule_amortised_per_sweep": 0.0073,
+    "refresh_write_gb_per_day": 272.0,
+    "endurance_years": 12.9,
+    "weight_store_cost_usd": 3.34
+  }
+}

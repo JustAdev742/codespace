@@ -1,0 +1,192 @@
+{
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "rand_4bit_full",
+      "rows": 8,
+      "lanes": 1,
+      "cols": 320,
+      "nmag": 3,
+      "k": 3,
+      "row_blocks": 4,
+      "plane_word_sets": 80,
+      "weight_bits_streamed": 40960,
+      "max_abs_result": 14411,
+      "tracks": 4,
+      "pages_per_track": 3,
+      "sweeps": 5,
+      "flash_pages_read_per_sweep": 12,
+      "flash_pages_if_full_precision": 12,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=160 plane_word_sets=400",
+          "seconds": 7.4
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=160 plane_word_sets=400",
+          "seconds": 0.4
+        }
+      }
+    },
+    {
+      "case": "rand_4bit_top2",
+      "rows": 8,
+      "lanes": 2,
+      "cols": 320,
+      "nmag": 3,
+      "k": 2,
+      "row_blocks": 4,
+      "plane_word_sets": 60,
+      "weight_bits_streamed": 30720,
+      "max_abs_result": 12644,
+      "tracks": 4,
+      "pages_per_track": 3,
+      "sweeps": 5,
+      "flash_pages_read_per_sweep": 9,
+      "flash_pages_if_full_precision": 12,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=320 plane_word_sets=300",
+          "seconds": 6.9
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=320 plane_word_sets=300",
+          "seconds": 0.7
+        }
+      }
+    },
+    {
+      "case": "rand_4bit_top1",
+      "rows": 8,
+      "lanes": 1,
+      "cols": 192,
+      "nmag": 3,
+      "k": 1,
+      "row_blocks": 2,
+      "plane_word_sets": 12,
+      "weight_bits_streamed": 6144,
+      "max_abs_result": 6616,
+      "tracks": 4,
+      "pages_per_track": 1,
+      "sweeps": 5,
+      "flash_pages_read_per_sweep": 2,
+      "flash_pages_if_full_precision": 4,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=80 plane_word_sets=60",
+          "seconds": 7.0
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=80 plane_word_sets=60",
+          "seconds": 0.1
+        }
+      }
+    },
+    {
+      "case": "rand_8bit_top4",
+      "rows": 4,
+      "lanes": 2,
+      "cols": 192,
+      "nmag": 7,
+      "k": 4,
+      "row_blocks": 4,
+      "plane_word_sets": 60,
+      "weight_bits_streamed": 15360,
+      "max_abs_result": 190264,
+      "tracks": 8,
+      "pages_per_track": 2,
+      "sweeps": 5,
+      "flash_pages_read_per_sweep": 10,
+      "flash_pages_if_full_precision": 16,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=160 plane_word_sets=300",
+          "seconds": 7.1
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=160 plane_word_sets=300",
+          "seconds": 0.3
+        }
+      }
+    },
+    {
+      "case": "real_smollm2_ffn_up",
+      "rows": 8,
+      "lanes": 2,
+      "cols": 576,
+      "nmag": 3,
+      "k": 3,
+      "row_blocks": 2,
+      "plane_word_sets": 72,
+      "weight_bits_streamed": 36864,
+      "max_abs_result": 14236,
+      "tracks": 4,
+      "pages_per_track": 3,
+      "sweeps": 5,
+      "flash_pages_read_per_sweep": 12,
+      "flash_pages_if_full_precision": 12,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=160 plane_word_sets=360",
+          "seconds": 7.0
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "sweeps=5 results_checked=160 plane_word_sets=360",
+          "seconds": 0.7
+        }
+      }
+    }
+  ],
+  "mutation_check": [
+    {
+      "file": "strata_carousel.v",
+      "from": "wire             active = (t == 0) || (t <= cfg_planes);",
+      "to": "wire             active = 1'b1;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=12"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "else if (req_q && rd_ack[t])   reads <= reads + 32'd1;",
+      "to": "else if (req_q && rd_ack[t])   reads <= reads + 32'd2;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=15"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": ".pop(fire && !commit && (pl == t)),",
+      "to": ".pop(fire && (pl == t)),",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=15"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "if (chunk == cfg_chunks - 16'd1) commit <= 1'b1;",
+      "to": "if (chunk == cfg_chunks) commit <= 1'b1;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=15"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "page_ptr <= page_ptr + 1'b1;",
+      "to": "page_ptr <= page_ptr;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=24"
+    }
+  ]
+}
