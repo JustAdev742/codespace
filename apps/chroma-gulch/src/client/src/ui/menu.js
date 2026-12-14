@@ -40,6 +40,7 @@ export function buildLobby(ui) {
   const roster = h('ul.roster');
   const cards = h('div.cards');
   const status = h('span.hint');
+  const notice = h('p.notice', { hidden: true, role: 'status' });
   const readyBtn = h('button.btn.gold', { text: 'Ready', onclick: () => actions.ready(!mineReady) });
   const startBtn = h('button.btn.primary', { text: 'Ride out', onclick: () => actions.start() });
   const copyBtn = h('button.btn.small', { text: 'Copy invite link', onclick: async () => {
@@ -64,7 +65,7 @@ export function buildLobby(ui) {
       h('div.panel', h('h3', 'Posse code'), roomEl, h('div.row', copyBtn, h('button.btn.small.ghost', { text: 'Leave', onclick: () => actions.leave() }))),
       h('div.panel', h('h3', 'The posse'), roster),
     ),
-    h('div.panel', h('h2', 'Pick your chameleon'), cards,
+    h('div.panel', notice, h('h2', 'Pick your chameleon'), cards,
       h('div.actions', readyBtn, startBtn, status),
       h('hr.rule'),
       h('p.hint', 'Eggs are fragile. Drive gently, paint yourself the colour of the ground to slip past the birds, and watch your friends: with five or more riders, one of you is secretly a bird.'),
@@ -75,6 +76,8 @@ export function buildLobby(ui) {
     el,
     update(msg) {
       room = msg.room;
+      notice.hidden = !msg.notice;
+      if (notice.textContent !== (msg.notice || '')) notice.textContent = msg.notice || '';
       roomEl.textContent = msg.room === 'SOLO' ? 'SOLO' : msg.room;
       copyBtn.hidden = msg.room === 'SOLO';
       clear(roster);

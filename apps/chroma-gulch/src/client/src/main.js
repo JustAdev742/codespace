@@ -119,7 +119,10 @@ async function boot() {
     }
   };
   net.onStatus = (s) => {
-    if (s === 'closed' && ui.screen !== 'menu' && !net.local) { ui.error('Lost the trail to the server. Your saddle is held for a while: join again with the same code.'); director.reset(); }
+    if (s !== 'closed' || ui.screen === 'menu' || net.local) return;
+    if (net.hungUp === 'replaced') { forget(); ui.error('You took this saddle up in another window, so this one has let go of it.'); }
+    else ui.error('Lost the trail to the server. Your saddle is held for a while: join again with the same code.');
+    director.reset();
   };
 
   input.onAction = (a) => director.action(a);

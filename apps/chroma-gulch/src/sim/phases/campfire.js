@@ -153,7 +153,7 @@ export default {
     game.debugCmd = (cmd, m, p) => {
       // tests: the whole posse votes this player (default: the caller) out, here and now
       if (cmd !== 'out' || game.sub !== 'talk') return false;
-      const target = game.players.get(String(m.id ?? p.id));
+      const target = game.players.get(m.id ?? p.id);
       if (!target || target.team !== TEAM.POSSE) return false;
       startVote(game, voters(game).find((x) => x !== target) || p, target);
       for (const v of voters(game)) game.state.vote.votes[v.id] = 1;

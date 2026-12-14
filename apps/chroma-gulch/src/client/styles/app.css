@@ -104,6 +104,8 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .card .taken { position: absolute; top: 0.4rem; right: 0.5rem; font-size: 0.72rem; font-weight: 600; background: var(--ink); color: var(--paper); border-radius: 3px; padding: 0 0.35rem; }
 .lobby .actions { display: flex; gap: 0.6rem; align-items: center; margin-top: 1rem; flex-wrap: wrap; }
 .hint { font-size: 0.9rem; color: var(--ink-2); }
+.notice { margin: 0 0 0.9rem; padding: 0.55rem 0.8rem; border: 2px solid var(--ink); border-left: 8px solid var(--rust); border-radius: 4px; background: #fff7df; font-weight: 600; line-height: 1.35; }
+.notice[hidden] { display: none; }
 
 /* ---------- HUD ---------- */
 .hud { position: absolute; inset: 0; font-size: 1rem; }

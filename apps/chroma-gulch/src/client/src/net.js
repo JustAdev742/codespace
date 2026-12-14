@@ -16,6 +16,7 @@ export class Net {
     this._pingTimer = null;
     this._retry = 0;
     this._wantOpen = false;
+    this.hungUp = ''; // why the server closed the line on purpose, if it did
     this._pingId = 0;
     this._pings = new Map();
     this.local = null;
@@ -29,6 +30,7 @@ export class Net {
   connect(hello) {
     this.hello = hello;
     this._wantOpen = true;
+    this.hungUp = '';
     this._retry = 0;
     this._open();
   }
@@ -58,12 +60,15 @@ export class Net {
       try { m = JSON.parse(ev.data); } catch { return; }
       this._handle(m);
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       clearInterval(this._pingTimer);
       if (this.ws !== ws) return;
       this.ws = null;
-      if (this._wantOpen && this.token) this._scheduleRetry();
-      else this._setStatus('closed');
+      // 4000 is the server hanging up on purpose (the seat was taken up in another window, say):
+      // coming straight back would only start a tug of war over the saddle
+      this.hungUp = ev && ev.code === 4000 ? ev.reason || 'closed' : '';
+      if (this._wantOpen && this.token && !this.hungUp) this._scheduleRetry();
+      else { this._wantOpen = false; this._setStatus('closed'); }
     };
     ws.onerror = () => {};
   }

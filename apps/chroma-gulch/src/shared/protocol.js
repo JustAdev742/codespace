@@ -6,6 +6,20 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 export { r2, r3 };
 
+/**
+ * Everything a client may send is a flat bag of primitives with a string type: { t, ...fields }.
+ * The check is made once, at the door, so that no handler further in can be handed an object
+ * where it expects a number or a string - `String(x)` and `x | 0` both throw on an object that
+ * has had its toString nulled out, and one such throw used to be enough to stop the server.
+ */
+export function plainMessage(m) {
+  if (m === null || typeof m !== 'object' || Array.isArray(m) || typeof m.t !== 'string') return false;
+  for (const k of Object.keys(m)) { const v = m[k]; if (v !== null && typeof v === 'object') return false; }
+  return true;
+}
+/** A field that should be text: strings and numbers pass, anything else is `fallback`. */
+export const text = (v, fallback = '') => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : fallback);
+
 /** Public player flags. */
 export const PF = {
   GROUND: 1, SNEAK: 2, SPRINT: 4, PAINTING: 8, DAZED: 16, SWIM: 32, BUSY: 64, SHIELD: 128,

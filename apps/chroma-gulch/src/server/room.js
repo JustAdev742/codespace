@@ -4,10 +4,15 @@
 import { Game } from '../sim/Game.js';
 import { installBots } from '../sim/bots.js';
 import { DT, SNAP_EVERY, PHASE, MAX_PLAYERS, PROTOCOL, ROLES, NAME_MAX } from '../shared/constants.js';
+import { plainMessage, text } from '../shared/protocol.js';
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 let nextId = 1;
-const token = () => Array.from({ length: 4 }, () => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0')).join('');
+/** A seat's token is the only thing that proves a returning client owns it: 128 bits from the system's generator. */
+const token = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join('');
+const cleanName = (v) => text(v).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, NAME_MAX);
+/** Ticks in a row that may fail before a session is given up on (half a second). */
+const FAULT_LIMIT = 30;
 
 export class Room {
   constructor(code, opts = {}) {
@@ -19,7 +24,9 @@ export class Room {
     this.acc = 0;
     this.last = now();
     this.timer = null;
-    this.stats = { ticks: 0, stepMs: 0, maxStepMs: 0, bytes: 0, msgs: 0 };
+    this.stats = { ticks: 0, stepMs: 0, maxStepMs: 0, bytes: 0, msgs: 0, faults: 0 };
+    this.faults = 0; // failed ticks in a row
+    this.notice = ''; // a line for the lobby, when the room has something to explain
     this._newGame();
   }
   _newGame() {
@@ -30,19 +37,22 @@ export class Room {
 
   // --- joining ---------------------------------------------------------------
   /** @returns {{ok:true, seat}|{ok:false, error}} */
-  join(client, { name, token: tok }) {
+  join(client, hello) {
     const g = this.game;
-    name = String(name || 'Stranger').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, NAME_MAX) || 'Stranger';
+    const name = cleanName(hello?.name) || 'Stranger';
+    const tok = typeof hello?.token === 'string' ? hello.token : '';
     // returning player?
     if (tok) {
       for (const seat of this.seats.values()) {
-        if (seat.token === tok) {
-          if (seat.client && seat.client !== client) seat.client.close?.('replaced');
-          seat.client = client;
-          g.setConnected(seat.id, true);
-          this._welcome(seat, true);
-          return { ok: true, seat };
-        }
+        if (seat.token !== tok) continue;
+        if (seat.client && seat.client !== client) seat.client.close?.('replaced');
+        if (!g.players.has(seat.id)) { this.seats.delete(seat.id); break; } // the game let this rider go: come in as a new arrival
+        seat.client = client;
+        g.setConnected(seat.id, true);
+        this._ensureHost();
+        this._welcome(seat, true);
+        this.broadcastLobby();
+        return { ok: true, seat };
       }
     }
     let id;
@@ -55,12 +65,12 @@ export class Room {
       const bot = g.list().find((p) => p.bot);
       if (!bot) return { ok: false, error: 'That posse has already ridden out. Ask them for the next session.' };
       id = bot.id;
-      bot.bot = false; bot.name = name; bot.connected = true; bot.autopilot = false;
-      g.rosterDirty = true;
+      bot.bot = false; bot.name = name; bot.autopilot = false;
+      g.setConnected(id, true);
     }
     const seat = { id, token: token(), client, name };
     this.seats.set(id, seat);
-    if (!this.hostId || !this.seats.get(this.hostId)?.client) this._setHost(id);
+    this._ensureHost();
     this._welcome(seat, false);
     this.broadcastLobby();
     return { ok: true, seat };
@@ -76,28 +86,52 @@ export class Room {
     for (const p of this.game.players.values()) p.host = p.id === id;
     this.game.rosterDirty = true;
   }
+  /** The reins are always with somebody who is here: whoever has them, or the longest-seated rider. */
+  _ensureHost() {
+    const here = this.seats.get(this.hostId)?.client ? this.hostId : this.humans[0]?.id ?? null;
+    this._setHost(here);
+  }
   leave(client) {
     for (const seat of this.seats.values()) {
       if (seat.client !== client) continue;
       seat.client = null;
       const g = this.game;
       if (g.phase === PHASE.LOBBY) { g.removePlayer(seat.id); this.seats.delete(seat.id); } else g.setConnected(seat.id, false);
-      if (this.hostId === seat.id) { const next = this.humans[0]; if (next) this._setHost(next.id); }
+      this._ensureHost();
       if (!this.humans.length) this.emptySince = now();
       this.broadcastLobby();
       return;
     }
   }
+  /**
+   * Back in the lobby the game keeps only the riders who are still connected: the bots go home
+   * and so do the empty chairs. The seats have to agree with it, or a token would lead to a
+   * rider who no longer exists.
+   */
+  _reconcile() {
+    const g = this.game;
+    for (const seat of [...this.seats.values()]) {
+      if (g.players.has(seat.id)) continue;
+      // somebody is still at this seat: give them their rider back. Nobody is: strike it.
+      if (seat.client && g.phase === PHASE.LOBBY && g.addPlayer({ id: seat.id, name: seat.name })) continue;
+      if (seat.client) { seat.client.send({ t: 'error', error: 'The posse rode on without you. Join again with the same code.' }); seat.client.close?.('unseated'); }
+      this.seats.delete(seat.id);
+    }
+    this._ensureHost();
+    if (!this.humans.length && !this.emptySince) this.emptySince = now();
+  }
 
   // --- messages ---------------------------------------------------------------
   onMessage(client, m) {
+    if (!plainMessage(m)) return;
     const seat = [...this.seats.values()].find((s) => s.client === client);
-    if (!seat || !m || typeof m.t !== 'string') return;
+    if (!seat) return;
     const g = this.game;
     switch (m.t) {
       case 'in': g.handleInput(seat.id, m); break;
-      case 'act': g.handleAction(seat.id, m); break;
-      case 'ping': client.send({ t: 'pong', c: m.c, k: g.tick }); break;
+      // nothing in the lobby is an action: the game's clock is stopped there and nothing it emitted would be heard
+      case 'act': if (g.phase !== PHASE.LOBBY) g.handleAction(seat.id, m); break;
+      case 'ping': client.send({ t: 'pong', c: Number.isFinite(m.c) ? m.c : 0, k: g.tick }); break;
       case 'lobby': this._lobby(seat, m); break;
       default: break;
     }
@@ -106,13 +140,16 @@ export class Room {
     const g = this.game, host = seat.id === this.hostId;
     if (g.phase !== PHASE.LOBBY) return;
     const p = g.players.get(seat.id);
+    if (!p) { this._reconcile(); this.broadcastLobby(); return; }
     switch (m.a) {
-      case 'role': if (ROLES.includes(m.role)) p.role = m.role; break;
+      case 'role': if (!ROLES.includes(m.role)) return; p.role = m.role; break;
       case 'ready': p.ready = !!m.on; break;
-      case 'name': { const n = String(m.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, NAME_MAX); if (n) { p.name = n; seat.name = n; } break; }
-      case 'bots': if (host) this._setBots(m.n | 0); break;
+      case 'name': { const n = cleanName(m.name); if (!n) return; p.name = n; seat.name = n; break; }
+      case 'bots': if (!host || !Number.isFinite(m.n)) return; this._setBots(Math.trunc(m.n)); break;
       case 'start':
-        if (host && g.canStart()) { g.start(); }
+        if (!host || !g.canStart()) return;
+        this.notice = '';
+        g.start();
         break;
       default: return;
     }
@@ -132,7 +169,9 @@ export class Room {
   }
   lobbyState() {
     const g = this.game;
-    return { t: 'lobby', room: this.code, host: this.hostId, players: g.roster(), phase: g.phase, canStart: g.canStart(), min: g.opts.minPlayers, fill: g.opts.fillBots };
+    const st = { t: 'lobby', room: this.code, host: this.hostId, players: g.roster(), phase: g.phase, canStart: g.canStart(), min: g.opts.minPlayers, fill: g.opts.fillBots };
+    if (this.notice) st.notice = this.notice;
+    return st;
   }
   broadcastLobby() { const s = this.lobbyState(); for (const seat of this.humans) seat.client.send(s); }
 
@@ -152,9 +191,35 @@ export class Room {
     let n = 0;
     while (this.acc >= stepMs && n < 6) {
       this.acc -= stepMs; n++;
-      this.tickOnce();
+      try { this.tickOnce(); this.faults = 0; } catch (err) { this._fault(err); }
     }
     if (n === 6) this.acc = 0; // fell behind: drop the backlog rather than spiral
+  }
+  /**
+   * A tick threw. That is a bug in the game, and it must cost as little as it can: the tick is
+   * dropped, and a session that cannot tick at all is called off and its riders walked back to
+   * the lobby with an apology. Without this, one room's bug stopped every room on the server.
+   */
+  _fault(err) {
+    if (++this.stats.faults <= 5) console.error(`[room ${this.code}] tick ${this.game.tick} failed in ${this.game.phase}/${this.game.sub}:`, err);
+    if (++this.faults >= FAULT_LIMIT) this.abandon('That ride broke down on the trail and had to be called off. Sorry, partners. Saddle up and go again.');
+  }
+  /** Call the session off: a new game, the same riders in the same seats, everyone in the lobby. */
+  abandon(notice = '') {
+    const old = this.game;
+    this._newGame();
+    const g = this.game;
+    g.tick = old.tick + 1000; // clients drop anything older than the last snapshot they saw
+    for (const seat of [...this.seats.values()]) {
+      if (!seat.client) { this.seats.delete(seat.id); continue; }
+      g.addPlayer({ id: seat.id, name: seat.name, role: old.players.get(seat.id)?.role });
+    }
+    this.faults = 0;
+    this.notice = notice;
+    this._ensureHost();
+    for (const seat of this.humans) seat.client.send(g.sync(seat.id));
+    g.flush();
+    this.broadcastLobby();
   }
   tickOnce() {
     const g = this.game;
@@ -168,6 +233,7 @@ export class Room {
     if (g.phase === PHASE.LOBBY) {
       if (!wasLobby || g.syncAll) {
         // session just ended: tell everyone, then reset for the next one
+        this._reconcile();
         for (const seat of this.humans) seat.client.send(g.sync(seat.id));
         g.flush();
         this.broadcastLobby();

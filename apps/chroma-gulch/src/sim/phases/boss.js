@@ -104,7 +104,7 @@ export default {
     game.debugCmd = (cmd, m, p) => {
       if (cmd === 'ambush') startFight(game, true, p);
       else if (cmd === 'bosshp') { const b = findBoss(game); b.hp = b.maxHp * clamp(+m.f || 0.5, 0.01, 1); }
-      else if (cmd === 'act') { const b = findBoss(game); if (b) forceAct(b, String(m.n)); } else return false;
+      else if (cmd === 'act') { const b = findBoss(game); if (b) forceAct(b, typeof m.n === 'string' ? m.n : ''); } else return false;
       return true;
     };
   },

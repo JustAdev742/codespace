@@ -18,7 +18,7 @@ export function createPlayer(game, { id, name, role, bot }) {
     id, name, role, bot, connected: true, autopilot: false, ready: !!bot, host: false,
     team: TEAM.POSSE, cuckoo: false, skew: 1,
     body: makeBody(sp.x, sp.z, game.world),
-    inputs: [], inp: neutral(), prevBtn: 0, lastSeq: 0, starve: 0,
+    inputs: [], inp: neutral(), prevBtn: 0, lastSeq: 0, lastQueued: 0, starve: 0,
     hp: def.hp, maxHp: def.hp, fakeDmg: 0, shownHp: def.hp, shield: 0, dazed: 0, invuln: 0, hurtT: 0, slow: 0,
     superCharge: 0,
     paint: null, painting: 0, paintDone: false, paintInt: -1, paintCover: 0, bodyColor: def.skin.slice(),
@@ -43,7 +43,8 @@ export function assignCuckoo(game) {
   game.priv.cuckooId = null;
   const all = game.list();
   if (all.length < CUCKOO_MIN_PLAYERS || game.opts.noCuckoo) return null;
-  const pick = game.opts.forceCuckoo ? game.players.get(game.opts.forceCuckoo) : game.rng.pick(all);
+  // forceCuckoo is for tests and tooling; a name nobody answers to falls back to the draw
+  const pick = (game.opts.forceCuckoo && game.players.get(game.opts.forceCuckoo)) || game.rng.pick(all);
   pick.cuckoo = true;
   pick.skew = game.rng.sign();
   game.priv.cuckooId = pick.id;
@@ -91,15 +92,16 @@ export function placeRing(game, players, x, z, r, startIndex = 0, total = player
 
 // --- input -------------------------------------------------------------------
 const num = (v, lo, hi, d = 0) => (Number.isFinite(v) ? clamp(v, lo, hi) : d);
+const int = (v) => (Number.isFinite(v) ? v | 0 : 0); // never coerces: an object off the wire is 0, not a throw
 export function queueInput(p, m) {
   if (p.inputs.length > 40) p.inputs.splice(0, 20); // a flooding client only hurts itself
-  const s = m.s | 0;
+  const s = int(m.s);
   if (s <= p.lastQueued) return;
   p.lastQueued = s;
   p.inputs.push({
     s, mx: num(m.mx, -1, 1), mz: num(m.mz, -1, 1),
     yaw: Number.isFinite(m.yaw) ? num(m.yaw, -7, 7) : null,
-    b: m.b | 0, ax: num(m.ax, -700, 700), az: num(m.az, -700, 700),
+    b: int(m.b), ax: num(m.ax, -700, 700), az: num(m.az, -700, 700),
   });
 }
 function consumeInput(p) {

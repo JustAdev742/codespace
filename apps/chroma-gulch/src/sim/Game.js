@@ -1,8 +1,9 @@
 // The authoritative game. Pure simulation: no sockets, no DOM, no timers. The server
 // steps it at 60 Hz and ships its snapshots; tests step it as fast as the CPU allows;
 // the browser can run it in-page for solo play. Clients only ever send intents.
-import { getWorld } from '../shared/world.js';
+import { getWorld, WORLD_HALF } from '../shared/world.js';
 import { Rng } from '../shared/rng.js';
+import { clamp } from '../shared/math.js';
 import { PHASE, TEAM, DT, MAX_PLAYERS, ROLES, DAYS, NAME_MAX } from '../shared/constants.js';
 import { BASE_RULES, applyModifiers } from '../shared/rules.js';
 import * as Players from './players.js';
@@ -88,7 +89,9 @@ export class Game {
     if (!p) return;
     p.connected = connected;
     p.autopilot = !connected && !p.bot && this.phase !== PHASE.LOBBY;
-    if (connected) { p.inputs.length = 0; p.needSync = true; }
+    // Whoever takes the seat up again may be a fresh page counting its inputs from one, so the
+    // high-water mark goes back to zero - kept, it would have every input ignored as "old".
+    if (connected) { p.inputs.length = 0; p.lastQueued = 0; p.lastSeq = 0; p.needSync = true; }
     this.rosterDirty = true;
   }
   list() { return this.order.map((id) => this.players.get(id)); }
@@ -101,14 +104,19 @@ export class Game {
   // --- intents ---------------------------------------------------------------
   handleInput(id, msg) {
     const p = this.players.get(id);
-    if (!p || typeof msg !== 'object') return;
+    if (!p || !msg || typeof msg !== 'object') return;
     Players.queueInput(p, msg);
   }
   handleAction(id, msg) {
     const p = this.players.get(id);
     if (!p || !msg || typeof msg.a !== 'string') return false;
-    const fn = GLOBAL_ACTIONS[msg.a] || (PHASES[this.phase].actions && PHASES[this.phase].actions[msg.a]);
-    if (!fn) return false;
+    // Own properties only: the name comes off the wire, and 'constructor' or '__proto__' must
+    // find nothing rather than whatever every object inherits.
+    // The lobby has no global actions: the clock they are rate-limited by is stopped there, and
+    // nothing they emitted would be delivered before the session began.
+    const phase = PHASES[this.phase].actions, anywhere = this.phase !== PHASE.LOBBY;
+    const fn = anywhere && Object.hasOwn(GLOBAL_ACTIONS, msg.a) ? GLOBAL_ACTIONS[msg.a] : phase && Object.hasOwn(phase, msg.a) ? phase[msg.a] : null;
+    if (typeof fn !== 'function') return false;
     return fn(this, p, msg) !== false;
   }
 
@@ -232,7 +240,7 @@ const GLOBAL_ACTIONS = {
     g.emit('chat', { id: p.id, text });
   },
   emote(g, p, m) {
-    const k = String(m.k || '');
+    const k = m.k;
     if (!Players.EMOTES.includes(k) || g.time - (p.lastEmote ?? -9) < 0.6) return false;
     p.lastEmote = g.time;
     g.emit('emote', { id: p.id, k });
@@ -249,7 +257,7 @@ const GLOBAL_ACTIONS = {
   ping(g, p, m) {
     if (g.time - (p.lastPing ?? -9) < 1.2 || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return false;
     p.lastPing = g.time;
-    g.emit('ping', { id: p.id, x: Math.round(m.x), z: Math.round(m.z), k: String(m.k || 'look').slice(0, 8) });
+    g.emit('ping', { id: p.id, x: Math.round(clamp(m.x, -WORLD_HALF, WORLD_HALF)), z: Math.round(clamp(m.z, -WORLD_HALF, WORLD_HALF)), k: typeof m.k === 'string' && /^[a-z]{1,8}$/.test(m.k) ? m.k : 'look' });
   },
 };
 
