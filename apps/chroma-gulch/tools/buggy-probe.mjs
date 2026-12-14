@@ -1,6 +1,6 @@
 // Characterises the buggy: settle, acceleration, braking, and the crate g-load by terrain and speed.
 import { World } from '../src/shared/world.js';
-import { makeBuggy, stepBuggy, BUGGY } from '../src/shared/physics/buggy.js';
+import { makeBuggy, stepBuggy } from '../src/shared/physics/buggy.js';
 import { quatYaw, angleDiff, clamp } from '../src/shared/math.js';
 const world = new World();
 const dt = 1 / 60;
@@ -33,7 +33,8 @@ for (const v of [6, 10, 14, 17]) {
   const b = makeBuggy(60, 426, Math.PI / 2, world);
   for (let i = 0; i < 60; i++) stepBuggy(b, { throttle: 0, steer: 0 }, dt, world, rules);
   for (let i = 0; i < 600 && b.speed < v; i++) stepBuggy(b, { throttle: 1, steer: 0 }, dt, world, rules);
-  let minUp = 1, maxG = 0, yaw0 = quatYaw(b.q), turned = 0, prev = yaw0;
+  const yaw0 = quatYaw(b.q);
+  let minUp = 1, maxG = 0, turned = 0, prev = yaw0;
   for (let i = 0; i < 120; i++) { stepBuggy(b, { throttle: 0.6, steer: 1 }, dt, world, rules); minUp = Math.min(minUp, b.up); maxG = Math.max(maxG, b.gPeak); const y = quatYaw(b.q); turned += angleDiff(prev, y); prev = y; }
   console.log(`corner @${v}: minUp=${fmt(minUp)} maxG=${fmt(maxG)} turned=${fmt((turned * 180) / Math.PI, 0)}deg in 2s, speed after=${fmt(b.speed)}`);
 }

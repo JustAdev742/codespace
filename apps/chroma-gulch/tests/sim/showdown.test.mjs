@@ -1,7 +1,7 @@
 // The showdown, and what each of the four chameleons brings to it and to the raid before it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { puppetGame, toRaid, toShowdown, P, step, until, events, input, act, dbg, place, findLine, checkEggs, PHASE, EGG } from '../helpers.mjs';
+import { puppetGame, toRaid, toShowdown, P, step, until, events, input, dbg, place, findLine, checkEggs, PHASE, EGG } from '../helpers.mjs';
 import * as Eggs from '../../src/sim/eggs.js';
 import * as Birds from '../../src/sim/birds.js';
 import * as Players from '../../src/sim/players.js';
@@ -9,7 +9,7 @@ import { GRACE, hoardSatOn } from '../../src/sim/phases/showdown.js';
 import { BTN, TEAM, CAUSE } from '../../src/shared/constants.js';
 import { BASE_RULES, pollById, applyModifiers } from '../../src/shared/rules.js';
 import { ROLE_DEFS, SUPER_PER_HIT, SUPER_PER_DMG } from '../../src/shared/roles.js';
-import { BS, BIRD_DEFS } from '../../src/shared/birds.js';
+import { BS } from '../../src/shared/birds.js';
 import { PF } from '../../src/shared/protocol.js';
 
 /** A showdown with the gang cleared off the field, so each test posts exactly the birds it needs. */

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { propMaterial } from '../materials.js';
 import { BUGGY } from '../../../../shared/physics/buggy.js';
-import { TAU, clamp, lerp, damp, fin, tube, torus, cone, cyl, ico, slab, M } from './kit.js';
+import { TAU, clamp, lerp, damp, fin, tube, torus, cone, cyl, ico, M } from './kit.js';
 import { PropBuilder, plank, band, rnd } from './propkit.js';
 
 const WOOD = 0x9a6b40, WOOD_D = 0x6b4630, WOOD_P = 0xc49a62, IRON = 0x4a4644, RED = 0xb5412f, RED_D = 0x8e2f22,

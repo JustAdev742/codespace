@@ -1,7 +1,6 @@
 // How a session ended, written once on the server and shown to everyone. This is the only
 // place the Cuckoo's name and the truth about the eggs are published.
 import { EGG, TEAM } from '../shared/constants.js';
-import * as Eggs from './eggs.js';
 import * as Cuckoo from './cuckoo.js';
 import { CLEAN_BONUS } from '../shared/rules.js';
 

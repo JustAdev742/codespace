@@ -86,8 +86,8 @@ export class Input {
   /** Raw movement axes: x = right(+)/left(-), z = forward(+)/back(-). */
   axes() {
     const pad = this._pollPad();
-    let x = (this.down('right') ? 1 : 0) - (this.down('left') ? 1 : 0) + pad.lx;
-    let z = (this.down('forward') ? 1 : 0) - (this.down('back') ? 1 : 0) - pad.ly;
+    const x = (this.down('right') ? 1 : 0) - (this.down('left') ? 1 : 0) + pad.lx;
+    const z = (this.down('forward') ? 1 : 0) - (this.down('back') ? 1 : 0) - pad.ly;
     return { x: clamp(x, -1, 1), z: clamp(z, -1, 1) };
   }
   buttons() {

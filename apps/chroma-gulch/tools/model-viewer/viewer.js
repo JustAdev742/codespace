@@ -60,7 +60,6 @@ function ground(scene, color, size) {
   scene.add(grid);
 }
 
-const isVehicle = (spec) => /^(buggy|horse|plane)/.test(spec);
 function defaultState(spec, s) {
   if (spec.startsWith('cham')) return chamState(s);
   if (spec.startsWith('bird')) return birdState(s);
@@ -136,7 +135,8 @@ function camFor(cell, box, focus) {
   }[c.preset] || {};
   const yaw = c.yaw ?? P.yaw ?? 0.7, pitch = c.pitch ?? P.pitch ?? 0.28;
   let fov = c.fov || 32;
-  let dist = c.dist, target = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  let dist = c.dist;
   box.getCenter(target);
   if (c.h !== undefined) target.y = focus.y + c.h;
   if (c.preset === 'game') { // the stealth camera: 6.2 m behind and above, looking at 1.45 m

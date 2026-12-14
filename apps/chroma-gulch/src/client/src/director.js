@@ -288,7 +288,7 @@ export class Director {
   }
 
   _sound(dt, playing, ph) {
-    const { audio, camera, entities, state, world } = this.ctx;
+    const { audio, camera, entities, state, world, fx } = this.ctx;
     const cp = camera.cam.position, L = entities.local;
     // ears go where the chameleon's head is: in a fight the camera is 25 m up and would hear nothing
     if (playing && L.ok && ph !== PHASE.CAMPFIRE && ph !== PHASE.INTRO && ph !== PHASE.ENDING) audio.setListener(L.x, L.y + 1.6, L.z, camera.yaw);

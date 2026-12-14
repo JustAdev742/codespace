@@ -12,9 +12,10 @@
     "test": "node --test \"tests/unit/*.test.mjs\" \"tests/sim/*.test.mjs\" \"tests/net/*.test.mjs\"",
     "test:unit": "node --test \"tests/unit/*.test.mjs\"",
     "test:sim": "node --test \"tests/sim/*.test.mjs\"",
-    "test:e2e": "node tests/e2e/run.mjs",
-    "lint": "eslint src tests tools",
-    "test:net": "node --test \"tests/net/*.test.mjs\""
+    "test:e2e": "node --test \"tests/e2e/*.test.mjs\"",
+    "lint": "eslint src tests tools eslint.config.js",
+    "test:net": "node --test \"tests/net/*.test.mjs\"",
+    "test:all": "npm test && npm run test:e2e"
   },
   "engines": {
     "node": ">=22"

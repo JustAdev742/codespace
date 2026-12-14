@@ -8,7 +8,7 @@ import { ROLE_DEFS } from '../../../../shared/roles.js';
 import { rgbToHexNum } from '../../../../shared/colors.js';
 import {
   TAU, clamp, clamp01, lerp, smooth, sstep, damp, dampAngle, wrapAngle, bump, wander, hash, fin, Spring,
-  mix, shade, bean, ellipsoid, tube, slab, box, cyl, cone, torus, sphere, ico, brim, M,
+  mix, shade, bean, ellipsoid, tube, slab, box, cyl, cone, torus, ico, brim, M,
   SkinBuilder, rigDefs, makeBones, skinned, chainWeights, compileClip, ClipPlayer, solveLeg,
 } from './kit.js';
 import { CHAM_CLIPS } from './chameleon-clips.js';
@@ -503,7 +503,7 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quater
 const _target = new THREE.Vector3(), _pole = new THREE.Vector3(), _hipInv = new THREE.Matrix4(), _q3 = new THREE.Quaternion();
 const MOUNT_KEYS = ['', 'drive', 'ride', 'horse', 'pilot', 'cradle'];
 const SIDES = ['L', 'R'].map((s) => ({ s, arm: `arm${s}`, fore: `fore${s}`, hand: `hand${s}`, sh: `sh${s}`, ft: `ft${s}`, thigh: `thigh${s}`, shin: `shin${s}`, foot: `foot${s}` }));
-const ST = { d: 0, lift: 0, load: 0 };
+const ST = { d: 0, lift: 0 };
 let _seed = 0;
 const MOUNT_FEET = { // ankle targets relative to the seat surface (root), per mount kind
   1: [0.16, -0.36, 0.42], 2: [0.17, -0.38, 0.36], 3: [0.36, -0.52, 0.04], 4: [0.15, -0.3, 0.42], 5: [0.16, -0.34, 0.34],
@@ -709,17 +709,15 @@ export function createChameleon(role) {
       const ankle = rig.ankle;
       const footX = P.bodyR * 0.5 + lerp(0.035, 0.09, W.brace) + 0.03 * wCarryAny;
       const stance = (ph) => {
-        if (ph < duty) { const u = ph / duty; ST.d = (0.5 - u) * 2 * half; ST.lift = 0; ST.load = 1 - Math.abs(u - 0.5) * 2; return; }
+        if (ph < duty) { const u = ph / duty; ST.d = (0.5 - u) * 2 * half; ST.lift = 0; return; }
         const u = (ph - duty) / (1 - duty);
         const lift = lerp(lerp(0.09, 0.16, W.sneak), 0.2, W.sprint) * (0.4 + 0.6 * sstep(0.5, 3, speedS)) * (1 - 0.4 * wCarryAny);
-        ST.d = (-0.5 + smooth(u)) * 2 * half; ST.lift = Math.sin(u * Math.PI) * lift; ST.load = 0;
+        ST.d = (-0.5 + smooth(u)) * 2 * half; ST.lift = Math.sin(u * Math.PI) * lift;
       };
-      let compress = 0;
       for (let i = 0; i < 2; i++) {
         const side = i ? -1 : 1, SD = SIDES[i], ph = i ? (phase + 0.5) % 1 : phase;
         stance(ph);
         const d = ST.d, lift = ST.lift;
-        compress += ST.load;
         const tgt = feet[i].set(side * footX, ankle, 0.01 + W.brace * 0.12 * side);
         // walking target: along the movement direction
         tgt.x += mvx * d * run; tgt.z += mvz * d * run; tgt.y += lift * run;
@@ -747,7 +745,6 @@ export function createChameleon(role) {
         // clip offsets
         tgt.x += C(SD.ft, 0) * side; tgt.y += C(SD.ft, 1); tgt.z += C(SD.ft, 2);
       }
-      compress /= 2;
 
       // hips height and attitude
       const crouchH = -0.035 + lerp(0, -0.1, W.sneak) - 0.045 * W.sprint - 0.035 * wCarryAny - 0.05 * W.paint - 0.06 * W.brace - 0.05 * W.busy;
@@ -818,7 +815,8 @@ export function createChameleon(role) {
       const swing = run * Math.sin(phase * TAU) * lerp(lerp(0.55, 0.85, W.sprint), 0.1, W.sneak) * (1 - wCarryAny);
       const armPose = (s2, side) => {
         const sw = s2 === 'L' ? -swing : swing; // arms counter the legs
-        let ax = sw - 0.08, az = P.armOut + breathe * 2, ay = 0, fx = -0.45 - W.sprint * 0.9 - Math.abs(sw) * 0.2, fy = 0, fz = 0, hx = 0, hz = 0;
+        const ay = 0, fz = 0, hz = 0;
+        let ax = sw - 0.08, az = P.armOut + breathe * 2, fx = -0.45 - W.sprint * 0.9 - Math.abs(sw) * 0.2, fy = 0, hx = 0;
         // sneaking: cartoon burglar paws up
         ax = lerp(ax, -0.75 + sw * 0.3, W.sneak); fx = lerp(fx, -1.55, W.sneak); hx = lerp(hx, 0.9, W.sneak); az = lerp(az, 0.22, W.sneak);
         // carrying one/two eggs: both arms cradle in front of the chest

@@ -314,7 +314,7 @@ export class World {
         const dx = pos.x - c.x, dz = pos.z - c.z;
         const lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c;
         const qx = clamp(lx, -c.hx, c.hx), qz = clamp(lz, -c.hz, c.hz);
-        let ox = lx - qx, oz = lz - qz;
+        const ox = lx - qx, oz = lz - qz;
         const d2 = ox * ox + oz * oz;
         if (d2 < r * r) {
           let nx, nz, pen;

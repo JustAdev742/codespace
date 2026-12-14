@@ -282,7 +282,7 @@ function store(B) {
 
 /** Squat adobe office: parapet, log vigas, barred windows, a tin star and wanted posters. */
 function sheriff(B) {
-  const { pb, sb, w, d, h, ww, dd } = B, zf = dd / 2, zb = d / 2;
+  const { pb, sb, w, d, ww, dd } = B, zf = dd / 2, zb = d / 2;
   const top = 4.7, wall = [0xcaa56c, 0xbf9a62];
   foundation(pb, w, d, P0, 0x9a8468);
   shell(ww, dd, P0, top, (W, H, m) => rowWall(pb, W, H, m, wall[0], wall[1], 0.55), { front: true });

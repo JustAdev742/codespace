@@ -4,9 +4,9 @@
 // ghost light. Visual mass matches the colliders world.js gives each one (listed per builder).
 import * as THREE from 'three';
 import { TAU, M, slab, tube } from './kit.js';
-import { PropBuilder, plank, rnd, rock, lathe, logX, wheel } from './propkit.js';
+import { PropBuilder, plank, rnd, rock, lathe } from './propkit.js';
 import { solidMesh } from './nestkit.js';
-import { SignBuilder, signMaterial, signMesh, board, region, R_MAIN, R_SUB1, R_SUB2, RYE, SLAB } from './signs.js';
+import { SignBuilder, signMaterial, signMesh, board, R_MAIN, R_SUB1, RYE } from './signs.js';
 
 const PI = Math.PI;
 const L = {

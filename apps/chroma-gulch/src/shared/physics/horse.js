@@ -37,7 +37,7 @@ const _pos = { x: 0, z: 0, hit: null };
 export function stepHorse(s, inp, dt, world) {
   const H = HORSE;
   s.hit = 0;
-  let mx = inp.mx || 0, mz = inp.mz || 0;
+  const mx = inp.mx || 0, mz = inp.mz || 0;
   const mag = Math.min(1, Math.hypot(mx, mz));
   let want = 0;
   if (mag > 0.1) {

@@ -426,7 +426,7 @@ export function buildHud(ui) {
         let x = _v.x, y = _v.y;
         const behind = _v.z > 1;
         if (behind) { x = -x; y = -y; }
-        let off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.8;
+        const off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.8;
         if (off) {
           if (behind && Math.abs(x) < 0.9 && Math.abs(y) < 0.8) { const l = Math.hypot(x, y) || 1; x /= l; y /= l; }
           const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8, 1e-4);

@@ -26,7 +26,6 @@ const strip = (g) => g.world.airstrips.find((a) => a.id === 'roost');
 const dist = (p, x, z) => Math.hypot(p.body.x - x, p.body.z - z);
 /** The point `d` metres from Don Gallo along bearing `a` (0 = +z), and `side` metres to the right of that line. */
 const off = (boss, a, d, side = 0) => ({ x: boss.x + Math.sin(a) * d + Math.cos(a) * side, z: boss.z + Math.cos(a) * d - Math.sin(a) * side });
-const bearing = (boss, p) => Math.atan2(p.body.x - boss.x, p.body.z - boss.z);
 /** One press of a button, aimed along `yaw`: a tick down, a tick up. */
 function press(g, p, b, yaw) { input(p, { b, yaw }); step(g); input(p, { yaw }); step(g); }
 /** Hold E until whatever is on offer is done. */

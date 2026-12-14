@@ -98,7 +98,6 @@ test('a dropped egg cracks by how hard it lands; a set-down egg does not', () =>
   const g = toTrail(puppetGame(5));
   const p = P(g, 1);
   place(g, p, p.body.x + 12, p.body.z + 12);
-  const y0 = groundAt(g, p);
   const drop = (h) => {
     const e = Eggs.createEgg(g, {});
     Eggs.setState(g, e, EGG.LOOSE, { x: p.body.x + 3 + h, y: g.world.heightAt(p.body.x + 3 + h, p.body.z) + Eggs.EGG_R + h, z: p.body.z });
@@ -116,7 +115,6 @@ test('a dropped egg cracks by how hard it lands; a set-down egg does not', () =>
   assert.ok(Eggs.setDown(g, p));
   assert.equal(e.state, EGG.LOOSE); assert.equal(e.rest, true); assert.equal(e.hp, 2);
   assert.ok(Math.abs(e.y - (g.world.heightAt(e.x, e.z) + Eggs.EGG_R)) < 0.01);
-  assert.ok(y0 === y0);
   checkEggs(g);
 });
 

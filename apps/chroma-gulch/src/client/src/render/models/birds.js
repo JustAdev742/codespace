@@ -680,12 +680,10 @@ export function createBird(kind, gang) {
       const freq = speedS > 0.05 ? clamp((speedS * duty) / (2 * Math.max(0.04, half)), 0.6, 6) : 1;
       if (run > 0.01) phase = (phase + freq * dt) % 1;
       const ankle = rig.ankle;
-      let lift = 0;
       for (let i = 0; i < 2; i++) {
         const side = i ? -1 : 1, ph = i ? (phase + 0.5) % 1 : phase;
         let d, up;
         if (ph < duty) { const u2 = ph / duty; d = (0.5 - u2) * 2 * half; up = 0; } else { const u2 = (ph - duty) / (1 - duty); d = (-0.5 + smooth(u2)) * 2 * half; up = Math.sin(u2 * Math.PI) * (0.07 + 0.08 * Wt.chase) * k * (S.sNeck ? 1.6 : 1); }
-        lift += up;
         const f = feet[i].set(side * S.hipX * k * 1.05, ankle, 0.01 * k);
         f.x += mvx * d * run; f.z += mvz * d * run; f.y += up * run;
         if (i === 0) { f.y += Pz.liftL; f.z += Pz.fwdL; } else { f.y += Pz.liftR; f.z += Pz.fwdR; }

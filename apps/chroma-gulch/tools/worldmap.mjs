@@ -1,7 +1,7 @@
 // Renders a top-down debug map of the valley to a PPM (for eyeballing layout) and prints stats.
 // Usage: node tools/worldmap.mjs out.ppm [scale]
 import { writeFileSync } from 'node:fs';
-import { World, GRID_N, CELL, WORLD_HALF, WATER_Y } from '../src/shared/world.js';
+import { World, WORLD_HALF, WATER_Y } from '../src/shared/world.js';
 
 const t0 = performance.now();
 const w = new World();
@@ -22,7 +22,7 @@ if (out) {
     w.groundColorAt(x, z, c);
     const h = w.heightAt(x, z);
     const n = w.normalAt(x, z);
-    let l = 0.62 + 0.55 * (n[0] * -0.5 + n[1] * 0.6 + n[2] * -0.4);
+    const l = 0.62 + 0.55 * (n[0] * -0.5 + n[1] * 0.6 + n[2] * -0.4);
     let r = c[0] * l, g = c[1] * l, b = c[2] * l;
     if (h < WATER_Y) { const d = Math.min(1, (WATER_Y - h) / 5); r = r * (1 - d) * 0.5 + 0.16 * d + 0.1; g = g * (1 - d) * 0.6 + 0.45 * d + 0.12; b = b * (1 - d) * 0.6 + 0.62 * d + 0.15; }
     const i = (py * S + px) * 3;

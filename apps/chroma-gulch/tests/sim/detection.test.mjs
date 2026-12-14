@@ -272,7 +272,8 @@ test('a pebble turns a sentry\'s head, for a while, and then it turns back', () 
 
 test('a tongue flicking an egg out from under a bird gives it a start', () => {
   const { g, A, B, bird, yaw } = scene({ dist: 9 });
-  const b = bird({ yaw: yaw + Math.PI }), p = P(g, 1); // the sentry has its back to the thief
+  bird({ yaw: yaw + Math.PI }); // the sentry has its back to the thief
+  const p = P(g, 1);
   assert.equal(p.role, 'tongue');
   // an egg at the bird's feet; the tongue takes it from nine metres off
   const e = [...g.eggs.values()].find((x) => x.state === EGG.NEST);
