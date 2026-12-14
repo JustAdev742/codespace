@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone: 15, the 3D engine.** Milestones 1 to 14 are complete. Validation
+**Current milestone: 16, the front of the game and the feel of a shift.** Milestones 1 to 15 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
 testing) was run after milestone 9 and again after each milestone since; every defect it found
 has been fixed and the results below are from the latest run. What has not been checked, and why, is
@@ -25,8 +25,32 @@ listed under [Not verified](#not-verified).
 | 13 | Presentation and depth: CCTV lighting, rebuilt characters, live title screen and shift start, crew map overhaul, commendations and service record | Done |
 | 14 | Two new buildings and a second campaign chapter, the pre-shift planner, Quick Play, smarter crews and scripted operator, night events, accounts with cloud saves and leaderboards, a redesigned front end | Done |
 | 15 | A 3D engine for the camera feeds (per-pixel light, materials, reflections, bloom, lens), digital zoom, weather on the feeds | Done (results below; its speed on a real graphics card is not verified, see Not verified) |
+| 16 | A title screen with the building's cameras as its backdrop, the shift's beats called out on the desk, alarm lighting, a lock-on when you tag, cast shadows in the 3D engine | Done (the shadows, like the rest of the engine, are checked in screenshots only: see Not verified) |
 
 ## Completed features
+
+**The title screen** (`screens/Menu.tsx`, `screens/front.css`). The building's cameras fill the
+screen: the live night the title screen always showed in a small monitor is now the backdrop,
+under a shade that keeps the left of the picture dark enough to read on. Over it: the name, the
+four modes in large type (arrow keys move between them), the desk's links in a row, the operator
+and account at the top, the newest update folded into one line that opens the notes above it, and
+the camera's caption (building, camera, clock, what the crew is doing) bottom right. On a phone
+the cameras are a banner across the top with the name on its lower edge. The backdrop is drawn at
+no more than 960 pixels wide and brightened inside its own canvas.
+
+**The shift's beats** (`game/moments.tsx`). Tagging an intruder, someone taken into custody, the
+vault door opening, the recorder going down or coming back, a fire alarm, police called (with
+their ETA) and arriving, an alarm zone sounding, an objective completing or failing and a
+condition of the night beginning are each called out once in a banner over the monitors, queued
+when several land together. They are read off the difference between two views of the night, so
+they are the same in single player and online. The desk's light follows the building: red strips
+down its sides and a line under the top bar while an alarm sounds, amber once the vault is open or
+the recorder is down, blue and red when police are on site; steady, not pulsing, with motion
+reduced. A new tag locks on: the brackets on the feed start wide and close on the figure.
+
+**Cast shadows** (3D engine). People and robots cast shadows on the floor from the two lamps
+nearest them, the nearer the stronger, so a shadow swings round as someone walks under a lamp;
+the light on a figure comes from that lamp too. Lamps that are off cast nothing.
 
 **The 3D engine** (`src/client/render/gl.ts`). With Picture quality set to high detail (the
 default), the camera feeds are drawn by a WebGL2 engine instead of the canvas painter: real depth,
@@ -300,6 +324,9 @@ No open functional bugs are known. Defects found during validation and fixed:
 | Review | The Picture quality switch in Settings changed nothing (the renderer it was meant for had not been built) | It now chooses between the 3D engine and the canvas renderer |
 | Screenshots | The engine's first frame was black: creating a render target displaced the light map from its texture unit | Textures are rebound before every pass |
 | Screenshots | The engine drew tile joints that thickened with distance into a heavy grid, and the car park and vault corridor came out under-exposed, with the parked cars hard to make out | Joints are a constant thin width, faded by how much of a pixel they cover; each camera sets a gain from the light in front of it |
+| Frame timing | The new title screen ran at 26 fps without graphics acceleration: its full-screen backdrop was brightened with a CSS filter, which the compositor repainted every frame | The picture is brightened inside its own canvas and drawn at no more than 960 pixels wide; 57 to 60 fps on the same machine |
+| Frame timing | A red glow over the whole desk during an alarm cost a third of the frame rate without graphics acceleration (34 to 42 fps against 46 to 58), because it was blended over every monitor on every frame | The light is two narrow strips down the sides of the desk and a line under the top bar; no measurable cost (55.7 fps with and without) |
+| Review | Callouts were skipped and shown out of order in development builds: the next one was taken off the queue inside a state updater, which React runs twice there | The queue is advanced once, outside any updater; the order is covered by a test run in the browser |
 | Frame timing | On software rendering the engine ran at 6 fps and its speed check never tripped, because it did not time the copy out to the feed's canvas | The check times whole frames end to end, with a tighter budget, and repeats now and then |
 | Screenshots | The vault door's frame plates (cut round the bore) were drawn as fans and came out wrong | Concave polygons are ear-clipped |
 | Planner tests | A night whose config named no building loaded whichever building the title screen or planner had drawn last | No building means the bank; the active building always follows the match's own map |
@@ -349,6 +376,7 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 | Accounts: routes, storage, sessions, limits, CORS, sync and merge | `npm test` (`tests/accounts.test.ts`) | 64 / 64 pass |
 | Commendations, career totals, save migration | `npm test` (`tests/commendations.test.ts`) | 13 / 13 pass |
 | Light field, title screen director | `npm test` (`tests/presentation.test.ts`) | 9 / 9 pass |
+| The shift's beats and the desk's mood | `npm test` (`tests/moments.test.ts`) | 10 / 10 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
 | CCTV models and doors | `npm test` (`tests/models.test.ts`) | 14 / 14 pass |
 | Follow | `npm test` (`tests/follow.test.ts`) | 4 / 4 pass |

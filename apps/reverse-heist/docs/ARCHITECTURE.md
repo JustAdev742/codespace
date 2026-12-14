@@ -256,6 +256,11 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   same projection, so tagging is clicking the person you see. Screens mounted with the desk get a
   power-on time from the loop (main monitor first, then along the wall) and draw a tube coming on
   over the picture until it has passed; the workstation shows a title card for the same moment.
+- **The shift's beats** (`game/moments.tsx`). `momentsBetween(prev, next)` is a pure function of two
+  operator views: it returns what is worth calling out (a new track, a rise in `detainedCount`, the
+  vault door, the recorder, police, an alarm zone, an objective changing state, a new condition).
+  `MomentBanner` keeps the queue and shows one at a time; `deskMood(view)` picks the desk's
+  lighting. Nothing here reads the event log's text, and nothing is sent over the network for it.
 - **Title screen** (`screens/AttractMonitor.tsx`). `AttractDemo` runs a campaign night in the
   browser with the crew AI and the scripted operator (`sim/opbot.ts`), skipping the quiet minute
   before the crew comes in and starting another night a few seconds after each ends. Its director

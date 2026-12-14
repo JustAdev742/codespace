@@ -260,9 +260,16 @@ export class AttractDemo {
   }
 }
 
-export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean; reducedMotion: boolean; building?: MapInfo }) {
+/**
+ * The live picture. As a `backdrop` it fills whatever holds it, at a resolution capped for a
+ * full-screen canvas, and leaves the camera's name and clock off the picture: they are shown
+ * in the strip instead, where the title screen can place them.
+ */
+export function AttractMonitor({ crt, reducedMotion, building, backdrop = false }: { crt: boolean; reducedMotion: boolean; building?: MapInfo; backdrop?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [line, setLine] = useState("");
+  const [camName, setCamName] = useState("");
+  const [clock, setClock] = useState("");
   const mapId = building?.id ?? DEFAULT_MAP;
   useEffect(() => {
     const demo = new AttractDemo(0, undefined, mapId);
@@ -270,6 +277,8 @@ export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean;
     let last = performance.now();
     let drawn = 0;
     let shown = "";
+    let shownCam = "";
+    let shownClock = "";
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       // a hidden tab stops the animation; don't replay the gap when it comes back
@@ -287,7 +296,8 @@ export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean;
       const w = c.clientWidth;
       const h = c.clientHeight;
       if (w < 8 || h < 8) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // a full-screen backdrop sits behind the menu, softened: it does not need every pixel
+      const dpr = backdrop ? Math.min(window.devicePixelRatio || 1, 1.5, 960 / w) : Math.min(window.devicePixelRatio || 1, 1.5);
       const pw = Math.round(w * dpr);
       const ph = Math.round(h * dpr);
       if (c.width !== pw || c.height !== ph) {
@@ -304,7 +314,14 @@ export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean;
       const cv = v.cams.find((x) => x.id === demo.cam);
       const rig = cameraRig(map, demo.cam, cv?.yaw ?? (cam.def.yaw * Math.PI) / 180);
       if (!rig) return;
+      if (backdrop) {
+        const name = `${cam.id} ${cam.def.name}`;
+        if (name !== shownCam) setCamName((shownCam = name));
+        // the clock ticks in whole seconds: one state change a second
+        if (v.clock !== shownClock) setClock((shownClock = v.clock));
+      }
       const input: FeedInput = {
+        bare: backdrop,
         id: demo.cam,
         cam: rig,
         mode: "normal",
@@ -323,6 +340,16 @@ export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean;
       };
       // the 3D engine where the machine can run it, the canvas renderer otherwise
       if (!renderFeedGL(ctx, map, w, h, input)) renderFeed(ctx, w, h, input);
+      if (backdrop) {
+        // a night camera is dark, and the shade over it darker: lift the picture so the room reads
+        // behind the menu. Dodging with a grey g multiplies by 1 / (1 - g); done here, in the canvas,
+        // because a CSS filter on a full-screen canvas is repainted by the compositor every frame.
+        ctx.save();
+        ctx.globalCompositeOperation = "color-dodge";
+        ctx.fillStyle = "rgb(79,79,79)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
       // a camera cut: a short roll of static over the new picture
       const since = now - demo.switchedAt;
       if (since < 260 && !reducedMotion) {
@@ -339,13 +366,15 @@ export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean;
       // the demo's building was the one the renderers drew; leave the bank active for the screens that follow
       setActiveMap(DEFAULT_MAP);
     };
-  }, [crt, reducedMotion, mapId]);
+  }, [crt, reducedMotion, mapId, backdrop]);
   return (
     <>
       <canvas ref={ref} aria-hidden="true" />
       <p className="attract-strip" aria-hidden="true">
         <span className="attract-live">Live</span>
         {building && <span className="attract-where">{building.name}</span>}
+        {backdrop && camName && <span className="attract-cam">{camName}</span>}
+        {backdrop && clock && <span className="attract-clock">{clock}</span>}
         <span className="attract-line">{line || "An AI crew is working the building. Every visit is a different job."}</span>
       </p>
     </>

@@ -34,7 +34,11 @@ export function unreadSince(seen: string | null, items: NewsItem[] = NEWS): Set<
 
 const fmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-export function NewsPanel() {
+/**
+ * As a `drawer` (the title screen) the notes stay folded behind their newest headline and open
+ * above it; otherwise the panel lists them outright.
+ */
+export function NewsPanel({ drawer = false }: { drawer?: boolean }) {
   // decided once, so the marks stay on screen for the whole visit and clear on the next one
   const [unread] = useState(() => {
     const seen = readSeen();
@@ -43,6 +47,7 @@ export function NewsPanel() {
     return unreadSince(seen);
   });
   const [open, setOpen] = useState(false);
+  const [unfolded, setUnfolded] = useState(!drawer);
   useEffect(() => {
     try {
       localStorage.setItem(SEEN_KEY, NEWEST);
@@ -55,39 +60,62 @@ export function NewsPanel() {
   const shown = open ? NEWS : NEWS.slice(0, Math.max(SHOWN, unread.size));
   const hidden = NEWS.length - shown.length;
   return (
-    <section className="panel news" aria-labelledby="news-title">
+    <section
+      className={`panel news${drawer ? " drawer" : ""}`}
+      aria-labelledby="news-title"
+      onKeyDown={(e) => {
+        if (drawer && unfolded && e.key === "Escape") setUnfolded(false);
+      }}
+    >
       <div className="panel-head">
         <h2 id="news-title">
           What's new
           {unread.size > 0 && <span className="news-unread">{unread.size} new</span>}
         </h2>
+        {drawer && (
+          <button
+            type="button"
+            className="key sm ghost news-toggle"
+            aria-expanded={unfolded}
+            aria-controls="news-body"
+            aria-label={unfolded ? "Close what's new" : `What's new: ${NEWS[0].title}`}
+            onClick={() => setUnfolded(!unfolded)}
+          >
+            <span className="news-headline">{unfolded ? "Close" : NEWS[0].title}</span>
+            <span aria-hidden="true">{unfolded ? "×" : "↑"}</span>
+          </button>
+        )}
       </div>
-      <ul className="news-list">
-        {shown.map((n) => {
-          const isNew = unread.has(n.id);
-          return (
-            <li key={n.id} className={`news-item${isNew ? " unread" : ""}`}>
-              <div className="news-meta">
-                <time dateTime={n.date}>{fmt.format(day(n.date))}</time>
-                {isNew && <span className="news-new">New</span>}
-              </div>
-              <h3>{n.title}</h3>
-              <p>{n.summary}</p>
-              {n.points && (
-                <ul>
-                  {n.points.map((p) => (
-                    <li key={p}>{p}</li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {(hidden > 0 || open) && NEWS.length > SHOWN && (
-        <button type="button" className="key sm ghost news-more" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "Show fewer" : `Show ${hidden} older update${hidden === 1 ? "" : "s"}`}
-        </button>
+      {unfolded && (
+        <div id="news-body" className="news-body">
+          <ul className="news-list">
+            {shown.map((n) => {
+              const isNew = unread.has(n.id);
+              return (
+                <li key={n.id} className={`news-item${isNew ? " unread" : ""}`}>
+                  <div className="news-meta">
+                    <time dateTime={n.date}>{fmt.format(day(n.date))}</time>
+                    {isNew && <span className="news-new">New</span>}
+                  </div>
+                  <h3>{n.title}</h3>
+                  <p>{n.summary}</p>
+                  {n.points && (
+                    <ul>
+                      {n.points.map((p) => (
+                        <li key={p}>{p}</li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {(hidden > 0 || open) && NEWS.length > SHOWN && (
+            <button type="button" className="key sm ghost news-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? "Show fewer" : `Show ${hidden} older update${hidden === 1 ? "" : "s"}`}
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

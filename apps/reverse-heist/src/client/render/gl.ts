@@ -348,6 +348,43 @@ function buildVBs(scene: Scene) {
   return { opaque, overlay, glass, leds, doors };
 }
 
+/**
+ * A polygon's shadow on the floor from a lamp overhead: every corner carried along the ray from
+ * the lamp through it until it meets the floor. The shadow thins with its length, and is cut
+ * short of running across the whole room when the lamp is low or far.
+ */
+const SHADOW_REACH = 2.4;
+function castShadow(vb: VB, pts: V3[], lamp: { x: number; y: number; z: number }, strength: number) {
+  const n = pts.length;
+  if (n < 3 || strength < 0.02) return;
+  const out = shadowPts;
+  const al = shadowAl;
+  for (let i = 0; i < n; i++) {
+    const v = pts[i];
+    const vz = Math.min(Math.max(v[2], 0), lamp.z - 0.6);
+    const t = lamp.z / (lamp.z - vz) - 1;
+    let dx = (v[0] - lamp.x) * t;
+    let dy = (v[1] - lamp.y) * t;
+    const len = Math.hypot(dx, dy);
+    if (len > SHADOW_REACH) {
+      dx *= SHADOW_REACH / len;
+      dy *= SHADOW_REACH / len;
+    }
+    const o = (out[i] ??= [0, 0, 0]);
+    o[0] = v[0] + dx;
+    o[1] = v[1] + dy;
+    o[2] = 0.013;
+    al[i] = strength * (1 - 0.7 * Math.min(1, len / SHADOW_REACH));
+  }
+  for (let i = 1; i + 1 < n; i++) {
+    vb.vert(out[0], UP, BLACK, al[0], 0, 0, 0, -1);
+    vb.vert(out[i], UP, BLACK, al[i], 0, 0, 0, -1);
+    vb.vert(out[i + 1], UP, BLACK, al[i + 1], 0, 0, 0, -1);
+  }
+}
+const shadowPts: V3[] = [];
+const shadowAl: number[] = [];
+
 /** A rectangle of shade on the floor with a feathered edge. */
 function softRect(vb: VB, x0: number, y0: number, x1: number, y1: number, feather: number, a: number, z: number) {
   const g = feather;
@@ -629,6 +666,8 @@ class Engine {
   private dynOpaque = new VB();
   private dynOverlay = new VB();
   private dynGlass = new VB();
+  /** what people and robots cast on the floor, from the lamps nearest them */
+  private dynShadow = new VB();
   private dyn: Buf[];
   private emptyVao: WebGLVertexArrayObject;
   /**
@@ -664,7 +703,7 @@ class Engine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GRID_W, GRID_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.lightPix);
-    this.dyn = [this.buffer(), this.buffer(), this.buffer()];
+    this.dyn = [this.buffer(), this.buffer(), this.buffer(), this.buffer()];
     this.emptyVao = gl.createVertexArray()!;
   }
 
@@ -796,11 +835,12 @@ class Engine {
       gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA8, w, h);
       const dep = gl.createRenderbuffer()!;
       gl.bindRenderbuffer(gl.RENDERBUFFER, dep);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
+      // the stencil plane lets overlapping shadow triangles darken a pixel once
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH24_STENCIL8, w, h);
       const fbo = gl.createFramebuffer()!;
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, col);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, dep);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, dep);
       m = this.msaa = { w, h, fbo, col, dep };
     }
     return m;
@@ -932,13 +972,22 @@ class Engine {
   }
 
   /** Doors as they stand, status lamps, people and robots, and the shade under them. */
-  private dynamic(map: GameMap, mesh: StaticMesh, input: FeedInput, p: Proj, hits: HitBox[], torches: { x: number; y: number }[]) {
+  private dynamic(map: GameMap, scene: Scene, mesh: StaticMesh, input: FeedInput, p: Proj, hits: HitBox[], torches: { x: number; y: number }[]) {
     const op = this.dynOpaque;
     const ov = this.dynOverlay;
     const gs = this.dynGlass;
+    const sh = this.dynShadow;
     op.reset();
     ov.reset();
     gs.reset();
+    sh.reset();
+    // the lamps that are on, for the shadows people cast (main monitor only)
+    const lamps: { x: number; y: number; z: number; lv: number }[] = [];
+    if (input.large && input.mode !== "thermal")
+      for (const fx of scene.fixtures) {
+        const lv = Math.min(1, lightLevel(map, input.lights, fx.light));
+        if (lv > 0.12) lamps.push({ x: fx.x, y: fx.y, z: fx.outdoor ? 5.2 : WALL_H - 0.04, lv });
+      }
     for (const m of mesh.doors) {
       const dv = input.doors[m.door!];
       if (!dv || (m.when === 1) !== shownOpen(map, m.door!, dv)) continue;
@@ -955,16 +1004,56 @@ class Engine {
     for (const a of input.actors) {
       if (a.f !== c.f) continue;
       const fig = buildFigure(a, input.time, 1);
+      // the two lamps nearest them: each casts a shadow, the nearer one the stronger, so the
+      // shadow swings round as they walk under a lamp instead of jumping from one to the next
+      let l0: (typeof lamps)[number] | null = null;
+      let l1: (typeof lamps)[number] | null = null;
+      let d0 = 7;
+      let d1 = 7;
+      for (const l of lamps) {
+        const d = Math.hypot(l.x - a.x, l.y - a.y);
+        if (d < d0) {
+          l1 = l0;
+          d1 = d0;
+          l0 = l;
+          d0 = d;
+        } else if (d < d1) {
+          l1 = l;
+          d1 = d;
+        }
+      }
+      const cast: { l: (typeof lamps)[number]; k: number }[] = [];
+      if (l0) {
+        const w0 = l1 ? d1 / (d0 + d1 + 0.001) : 1;
+        cast.push({ l: l0, k: 0.52 * l0.lv * w0 * Math.max(0.25, 1 - d0 / 7) });
+        if (l1 && 1 - w0 > 0.12) cast.push({ l: l1, k: 0.52 * l1.lv * (1 - w0) * Math.max(0.25, 1 - d1 / 7) });
+      }
+      // the light falls on them from the nearest lamp, not from a fixed corner of the building
+      let kx = 0.4;
+      let ky = 0.29;
+      let kz = 0.87;
+      if (l0) {
+        const dx = l0.x - a.x;
+        const dy = l0.y - a.y;
+        const dz = l0.z - 1.1;
+        const dl = Math.hypot(dx, dy, dz) || 1;
+        kx = dx / dl;
+        ky = dy / dl;
+        kz = dz / dl;
+      }
       let minX = Infinity;
       let maxX = -Infinity;
       let minY = Infinity;
       let maxY = -Infinity;
       for (const f of fig.parts) {
         const nz = f.n[2];
-        const key = f.n[0] * 0.4 + f.n[1] * 0.29 + f.n[2] * 0.87;
+        const key = f.n[0] * kx + f.n[1] * ky + f.n[2] * kz;
         const shade = 0.56 + 0.34 * Math.max(0, nz) + 0.3 * Math.max(0, key) - 0.14 * Math.max(0, -nz);
         if (f.emit) op.poly(f.pts, f.n, c255(f.emit), 1, 0, 1, 0, f.blink ?? -1);
-        else op.poly(f.pts, f.n, c255(f.rgb), shade, 0, 0, f.heat);
+        else {
+          op.poly(f.pts, f.n, c255(f.rgb), shade, 0, 0, f.heat);
+          for (const c of cast) castShadow(sh, f.pts, c.l, c.k);
+        }
         // the box a click must land in, from the same projection the canvas renderer uses
         const n = projectPoly(p, f.pts, polyBuf);
         for (let i = 0; i < n; i++) {
@@ -978,13 +1067,15 @@ class Engine {
       }
       if (Number.isFinite(minX) && maxX > 0 && minX < p.W && maxY > 0 && minY < p.H && maxY - minY >= 2) hits.push(lensBox(a.id, minX, minY, maxX, maxY, p.W, p.H));
       // shade on the floor under them: dense at the feet, feathered out
-      const r = a.kind === "robot" ? 0.5 : 0.42;
+      // with a cast shadow as well, this is only the dark where their feet meet the floor
+      const r = (a.kind === "robot" ? 0.5 : 0.42) * (cast.length ? 0.8 : 1);
       const z = 0.012;
       const centre: V3 = [a.x, a.y, z];
+      const dense = cast.length ? 0.36 : 0.5;
       for (let k = 0; k < 12; k++) {
         const a0 = (k / 12) * Math.PI * 2;
         const a1 = ((k + 1) / 12) * Math.PI * 2;
-        ov.vert(centre, UP, BLACK, 0.5, 0, 0, 0, -1);
+        ov.vert(centre, UP, BLACK, dense, 0, 0, 0, -1);
         ov.vert([a.x + Math.cos(a0) * r, a.y + Math.sin(a0) * r, z], UP, BLACK, 0, 0, 0, 0, -1);
         ov.vert([a.x + Math.cos(a1) * r, a.y + Math.sin(a1) * r, z], UP, BLACK, 0, 0, 0, 0, -1);
       }
@@ -994,6 +1085,7 @@ class Engine {
     this.fill(this.dyn[0], op, gl.DYNAMIC_DRAW);
     this.fill(this.dyn[1], ov, gl.DYNAMIC_DRAW);
     this.fill(this.dyn[2], gs, gl.DYNAMIC_DRAW);
+    this.fill(this.dyn[3], sh, gl.DYNAMIC_DRAW);
   }
 
   /** One timed main-monitor frame, start to pixels on the feed's canvas. */
@@ -1030,7 +1122,7 @@ class Engine {
     const p: Proj = { cx: c.x, cy: c.y, cz: c.height, cosY: Math.cos(c.yaw), sinY: Math.sin(c.yaw), cosP: Math.cos(c.pitch), sinP: Math.sin(c.pitch), F: W / 2 / Math.tan(c.fov / 2), W, H };
     const hits: HitBox[] = [];
     const torches: { x: number; y: number }[] = [];
-    this.dynamic(map, mesh, input, p, hits, torches);
+    this.dynamic(map, scene, mesh, input, p, hits, torches);
     const gain = this.uploadLight(map, input, torches);
 
     if (this.canvas.width < pw || this.canvas.height < ph) {
@@ -1062,6 +1154,8 @@ class Engine {
 
     const sky = mode === 1 ? [0.02, 0.06, 0.03] : mode === 2 ? [0.04, 0.03, 0.09] : [0.03, 0.034, 0.042];
     let reflTex: WebGLTexture | null = null;
+    // only the multisampled target of the main monitor has a stencil plane
+    let stencil = false;
     const pass = (mirror: boolean) => {
       // creating a render target binds its texture: put the light map (and the mirror image) back on their units
       gl.activeTexture(gl.TEXTURE1);
@@ -1069,7 +1163,7 @@ class Engine {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.lightTex);
       gl.clearColor(sky[0], sky[1], sky[2], 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
       gl.uniform1f(this.u(s, "uMirror"), mirror ? -1 : 1);
       gl.uniform3f(this.u(s, "uCam"), c.x, c.y, c.height);
       // the mirrored room is lit as if seen from under the floor
@@ -1084,6 +1178,14 @@ class Engine {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
+      if (stencil && this.dyn[3].count) {
+        // cast shadows: many flattened triangles overlap, and the stencil lets each pixel darken once
+        gl.enable(gl.STENCIL_TEST);
+        gl.stencilFunc(gl.NOTEQUAL, 1, 0xff);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        this.draw(this.dyn[3]);
+        gl.disable(gl.STENCIL_TEST);
+      }
       this.draw(mesh.overlay);
       this.draw(this.dyn[1]);
       this.draw(mesh.glass);
@@ -1109,6 +1211,7 @@ class Engine {
     gl.viewport(0, 0, pw, ph);
     gl.uniform1f(this.u(s, "uReflOn"), reflect ? 1 : 0);
     gl.uniform2f(this.u(s, "uInvView"), 1 / pw, 1 / ph);
+    stencil = !!ms;
     pass(false);
     if (ms) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ms.fbo);

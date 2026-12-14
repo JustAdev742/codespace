@@ -35,6 +35,8 @@ export interface FeedActor {
   running: boolean;
   flashlight: boolean;
   tagged: boolean;
+  /** seconds since this desk first saw them tagged: the brackets close in on a new tag */
+  tagAge?: number;
   label: string;
   busy: string | null;
   /** bags carried (drawn on the person) */
@@ -69,6 +71,8 @@ export interface FeedInput {
   rain?: boolean;
   /** digital zoom shown in the corner of the picture (the rig is already narrowed by the caller) */
   zoom?: number;
+  /** no title, clock or status drawn on the picture: the caller shows them itself (the title screen's backdrop) */
+  bare?: boolean;
 }
 
 export interface HitBox {
@@ -1833,23 +1837,49 @@ export function drawTag(ctx: CanvasRenderingContext2D, h: HitBox, a: FeedActor, 
   const w = h.w + pad * 2;
   const hh = h.h + pad * 2;
   const col = a.tagged ? "#ff5a4e" : "#ffd27a";
-  const k = Math.min(8, w * 0.3);
+  // a new tag locks on: the brackets start wide and close on the figure, with cross-hairs that fade as they land
+  const LOCK_S = 0.45;
+  const lock = a.tagged && a.tagAge !== undefined && a.tagAge < LOCK_S ? (1 - a.tagAge / LOCK_S) ** 2 : 0;
+  const grow = lock * Math.max(w, hh) * 0.85;
+  const bx = x - grow;
+  const by = y - grow;
+  const bw = w + grow * 2;
+  const bh = hh + grow * 2;
+  const k = Math.min(8, w * 0.3) * (1 + lock * 1.4);
   ctx.strokeStyle = col;
-  ctx.lineWidth = input.large ? 2 : 1.25;
+  ctx.lineWidth = (input.large ? 2 : 1.25) * (1 + lock);
   ctx.beginPath();
-  ctx.moveTo(x, y + k);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x + k, y);
-  ctx.moveTo(x + w - k, y);
-  ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w, y + k);
-  ctx.moveTo(x + w, y + hh - k);
-  ctx.lineTo(x + w, y + hh);
-  ctx.lineTo(x + w - k, y + hh);
-  ctx.moveTo(x + k, y + hh);
-  ctx.lineTo(x, y + hh);
-  ctx.lineTo(x, y + hh - k);
+  ctx.moveTo(bx, by + k);
+  ctx.lineTo(bx, by);
+  ctx.lineTo(bx + k, by);
+  ctx.moveTo(bx + bw - k, by);
+  ctx.lineTo(bx + bw, by);
+  ctx.lineTo(bx + bw, by + k);
+  ctx.moveTo(bx + bw, by + bh - k);
+  ctx.lineTo(bx + bw, by + bh);
+  ctx.lineTo(bx + bw - k, by + bh);
+  ctx.moveTo(bx + k, by + bh);
+  ctx.lineTo(bx, by + bh);
+  ctx.lineTo(bx, by + bh - k);
   ctx.stroke();
+  if (lock > 0) {
+    const cx = x + w / 2;
+    const cy = y + hh / 2;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, lock * 1.6);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx - 10, cy);
+    ctx.lineTo(bx + bw * 0.22, cy);
+    ctx.moveTo(bx + bw + 10, cy);
+    ctx.lineTo(bx + bw * 0.78, cy);
+    ctx.moveTo(cx, by - 10);
+    ctx.lineTo(cx, by + bh * 0.22);
+    ctx.moveTo(cx, by + bh + 10);
+    ctx.lineTo(cx, by + bh * 0.78);
+    ctx.stroke();
+    ctx.restore();
+  }
   const label = a.tagged ? a.label || "TARGET" : "TAG?";
   ctx.font = `${input.large ? 12 : 9}px "IBM Plex Mono", monospace`;
   const tw = ctx.measureText(label).width + 6;
@@ -1976,6 +2006,7 @@ function post(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedIn
 }
 
 export function osd(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedInput) {
+  if (input.bare) return;
   const s = input.large ? 13 : 9;
   const pad = input.large ? 10 : 5;
   ctx.font = `500 ${s}px "IBM Plex Mono", monospace`;

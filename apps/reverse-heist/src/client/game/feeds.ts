@@ -148,6 +148,13 @@ export function buildInput(id: string, snap: Snapshot, prev: Snapshot | null, no
     actors = [];
     for (const a of blended.values()) {
       if (!a.feeds.includes(id)) continue;
+      // when this desk first saw them tagged, for the lock-on; forgotten once they are seen untagged (a new shift)
+      let tagAge: number | undefined;
+      if (a.tagged) {
+        let since = tagSeen.get(a.id);
+        if (since === undefined) tagSeen.set(a.id, (since = now));
+        tagAge = (now - since) / 1000;
+      } else tagSeen.delete(a.id);
       actors.push({
         id: a.id,
         kind: a.kind,
@@ -160,6 +167,7 @@ export function buildInput(id: string, snap: Snapshot, prev: Snapshot | null, no
         running: a.running,
         flashlight: a.flashlight,
         tagged: a.tagged,
+        tagAge,
         label: a.label,
         busy: a.busy,
         loot: a.loot,
@@ -188,6 +196,9 @@ export function buildInput(id: string, snap: Snapshot, prev: Snapshot | null, no
     zoom,
   };
 }
+
+/** when each tagged intruder was first seen tagged on a feed, in the page's clock (ms) */
+const tagSeen = new Map<string, number>();
 
 export class FeedLoop {
   private surfaces = new Set<FeedSurface>();

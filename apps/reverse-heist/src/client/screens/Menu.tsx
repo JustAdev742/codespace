@@ -1,5 +1,5 @@
-// The title screen: the live heist on the CCTV monitor, the game's name and
-// the way into every mode. Everything that moves is subtle and switches off
+// The title screen: the building's cameras fill the screen with a live heist,
+// and over them the game's name and the way into every mode. Everything that moves is subtle and switches off
 // with the reduced-motion setting.
 
 import { useMemo, useRef, type KeyboardEvent } from "react";
@@ -95,30 +95,18 @@ export function Menu({ go }: { go: (t: MenuTarget) => void }) {
 
   return (
     <main className="screen title">
-      <div className="title-bg" aria-hidden="true" />
-      <div className="screen-inner menu">
-        <div className="menu-hero">
+      {/* the building's cameras are the backdrop: a crew working it live, behind everything */}
+      <div className="title-feed" aria-hidden="true">
+        <AttractMonitor crt={save.settings.crt} reducedMotion={save.settings.reducedMotion} building={building} backdrop />
+      </div>
+      <div className="title-shade" aria-hidden="true" />
+      <div className="title-frame" aria-hidden="true" />
+      <div className="title-layout">
+        <header className="title-top">
           <p className="tag-line reveal" style={{ ["--i" as string]: 0 }}>
-            SECURITY CONTROL · NIGHT SHIFT · 02:17
+            SECURITY CONTROL · NIGHT SHIFT
           </p>
-          <h1 className="brand reveal" style={{ ["--i" as string]: 1 }}>
-            REVERSE<span className="dash">-</span>
-            <br />
-            HEIST
-          </h1>
-          <p className="lede reveal" style={{ ["--i" as string]: 2 }}>
-            You are the night operator. They have a plan, a crew and every reason to believe the building is asleep. You have cameras, locks, lights and a
-            phone.
-          </p>
-          <div className="monitor reveal" style={{ ["--i" as string]: 3 }}>
-            <AttractMonitor crt={save.settings.crt} reducedMotion={save.settings.reducedMotion} building={building} />
-          </div>
-          <p className="hero-note dim reveal" style={{ ["--i" as string]: 4 }}>
-            {building.name}, {building.place}. A crew is working it live, played by the same AI you will face.
-          </p>
-        </div>
-        <div className="menu-side">
-          <div className="menu-top reveal" style={{ ["--i" as string]: 2 }}>
+          <div className="menu-top reveal" style={{ ["--i" as string]: 1 }}>
             <div className="profile-strip">
               <div>
                 <div className="op-name">{save.profile.name}</div>
@@ -131,14 +119,27 @@ export function Menu({ go }: { go: (t: MenuTarget) => void }) {
             </div>
             <AccountChip onOpen={() => go("account")} />
           </div>
+        </header>
+        <div className="title-main">
+          <h1 className="brand reveal" style={{ ["--i" as string]: 1 }}>
+            REVERSE<span className="dash">-</span>
+            <br />
+            HEIST
+          </h1>
+          <p className="lede reveal" style={{ ["--i" as string]: 2 }}>
+            You are the night operator. They have a plan, a crew and every reason to believe the building is asleep. You have cameras, locks, lights and a
+            phone.
+          </p>
           <nav aria-label="Main menu" ref={nav} onKeyDown={onKey} className="menu-nav">
-            <h2 className="menu-group">Play</h2>
+            <h2 className="sr-only">Play</h2>
             <div className="menu-list">{play.map((it, i) => row(it, i, i === 0 ? "lead" : "main"))}</div>
-            <h2 className="menu-group">Your desk</h2>
-            <div className="menu-list compact-grid">{desk.map((it, i) => row(it, i + play.length, "compact"))}</div>
+            <h2 className="sr-only">Your desk</h2>
+            <div className="menu-list desk">{desk.map((it, i) => row(it, i + play.length, "compact"))}</div>
           </nav>
-          <NewsPanel />
         </div>
+        <footer className="title-foot reveal" style={{ ["--i" as string]: 9 }}>
+          <NewsPanel drawer />
+        </footer>
       </div>
     </main>
   );

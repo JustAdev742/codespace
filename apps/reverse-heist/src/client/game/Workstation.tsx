@@ -9,6 +9,7 @@ import type { CameraMode, FloorId } from "../../sim/types";
 import type { OpView } from "../../sim/views";
 import type { MatchResult } from "../../sim/scoring";
 import type { OperatorProfile } from "../../sim/crew/memory";
+import { MomentBanner, deskMood } from "./moments";
 import { audio } from "../lib/audio";
 import { opTension } from "../lib/tension";
 import type { Settings } from "../lib/store";
@@ -527,9 +528,12 @@ export function Workstation(p: WorkstationProps) {
     <main
       className={`ws${fullscreen ? " fullscreen-feed" : ""}${settings.reducedMotion ? " reduced-motion" : ""}`}
       data-tab={mtab}
+      data-mood={ending ? undefined : deskMood(v) || undefined}
       style={style}
     >
       <h1 className="sr-only">Security workstation: {p.title}</h1>
+      <div className="ws-mood" aria-hidden="true" />
+      <MomentBanner view={ending ? null : v} paused={paused || intro} />
       <header className="topbar">
         <Key size="sm" variant="ghost" onClick={() => (setMenu(true), setPaused(true))} aria-label="Menu (Esc)" title="Menu (Esc)">
           ☰
