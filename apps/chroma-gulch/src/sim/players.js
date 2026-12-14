@@ -24,7 +24,7 @@ export function createPlayer(game, { id, name, role, bot }) {
     paint: null, painting: 0, paintDone: false, paintInt: -1, paintCover: 0, bodyColor: def.skin.slice(),
     carry: [], mount: null,
     cd: { attack: 0, ability: 0, pebble: 0, toss: 0, flinch: 0 },
-    hold: { key: '', t: 0, done: false }, prompt: null, cand: null,
+    hold: { key: '', t: 0, done: false, chain: '' }, prompt: null, cand: null,
     flags: 0, aimYaw: 0, frozen: false, seated: false, busy: 0,
     hidden: 0, brace: false,
     camo: 0, seen: 0, exposed: false, light: 1,
@@ -316,14 +316,18 @@ function updateHold(game, p, dt) {
   // how the Cuckoo swaps an egg under cover of checking the lid.
   const alt = c && c.alt && held(p, c.alt.btn) && c.alt.ok(game, p) ? c.alt : null;
   const down = alt !== null || held(p, BTN.INTERACT);
-  if (!down) { h.done = false; h.t = 0; h.key = ''; }
-  if (c && down && !h.done) {
+  if (!down) { h.done = false; h.t = 0; h.key = ''; h.chain = ''; }
+  // A key kept down repeats the same kind of action (a second egg picked up, a second egg stowed)
+  // and nothing else: picking an egg up must never run on into setting it down again, nor
+  // stowing one into lifting the crate's lid.
+  if (c && down && !h.done && (!h.chain || h.chain === c.kind)) {
     if (h.key !== c.key) { h.key = c.key; h.t = 0; }
     h.t += dt * (c.rate ? c.rate(game, p) : 1);
     if (h.t >= c.time) {
       const ok = (alt || c).run(game, p);
       h.t = 0;
       h.done = !c.canRepeat || ok === false;
+      h.chain = h.done ? '' : c.kind;
       p.cand = null;
       refreshCandidate(game, p);
     }

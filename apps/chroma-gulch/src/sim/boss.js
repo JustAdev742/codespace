@@ -67,6 +67,7 @@ export function wake(game, b, ambush) {
     s.tx = b.x; s.tz = b.z;
     begin(game, b, 'roar', BOSS.ROAR);
     b.invuln = BOSS.ROAR;
+    b.state = BS.SPECIAL;
   }
 }
 export function stagger(game, b, secs) {
@@ -74,6 +75,7 @@ export function stagger(game, b, secs) {
   s.tx = b.x; s.tz = b.z;
   begin(game, b, 'stagger', secs);
   b.armor = 2; b.invuln = 0; b.vx = b.vz = 0;
+  b.state = BS.STUNNED;
 }
 export function enrage(game, b) {
   if (b.boss.enraged) return;
@@ -305,6 +307,14 @@ export function updateBoss(game, b, dt, arena) {
   b.state = s.act === 'sleep' ? BS.SLEEP : s.act === 'stagger' ? BS.STUNNED : s.act === 'down' ? BS.DOWN : s.act === 'idle' ? BS.CHASE : BS.SPECIAL;
   b.alert = 0;
   Birds.settle(game, b);
+  telegraph(game, b);
+}
+/**
+ * What every client draws his next move from: [move, how far through it he is, where it is aimed
+ * (x, z, bearing), phase, health, enraged, the move's length in seconds].
+ */
+export function telegraph(game, b) {
+  const s = b.boss;
   const prog = s.dur > 0 ? clamp(s.t / s.dur, 0, 1) : 0;
   game.state.boss = [s.act, r2(prog), r1(s.tx), r1(s.tz), r2(s.ang), s.phase, r2(Math.max(0, b.hp / b.maxHp)), s.enraged ? 1 : 0, r2(s.dur)];
 }

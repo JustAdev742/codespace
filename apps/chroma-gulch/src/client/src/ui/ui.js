@@ -281,7 +281,7 @@ export class UI {
       case 'bossCrash': hud.toast('He hit the pillar! He is seeing stars: hit him now.', 'good', 4200); break;
       case 'bossDown': if (ev.again) hud.toast('Don Gallo is down again. Go!', 'good', 4500); else hud.title('Don Gallo is down', 'The Roost', 'Take the Golden Egg and run for the plane.', 3000); break;
       case 'bossUp': hud.toast('Don Gallo is back on his feet, and he wants his egg.', 'egg', 6000); break;
-      case 'pursuit': hud.toast('Time is up: the whole Roost is on the wing after you.', 'egg', 7000); break;
+      case 'pursuit': if (ev.first) hud.toast('The Roost is on the wing after its egg. Keep them off whoever carries it.', 'egg', 6000); break;
       case 'loaded': hud.toast(`${name(ev.id)} strapped the Golden Egg into the plane. Fly west, and fly gently.`, 'good', 7000); break;
       case 'unloaded': hud.toast(`${name(ev.id)} took the Golden Egg back out of the plane.`, 'warn', 5000); break;
       case 'reperched': hud.toast('The Golden Egg is back on its perch.', 'egg', 6000); break;

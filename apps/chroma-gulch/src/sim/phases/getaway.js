@@ -1,7 +1,9 @@
 // THE GETAWAY: the Golden Egg is loose and the whole Roost wants it back. Carry it across
 // the mesa to Skyhook Strip, strap it into the plane, and fly it out through Sundown Pass.
-// It has three knocks in it and no more: a fumble, a hard landing and a fall each cost one,
-// and a crash costs them all. The posse wins the moment the plane clears the rim.
+// It has three knocks in it and no more: a throw nobody catches, a hard landing and a fall
+// each cost one (with a few seconds' grace between knocks), a trampling costs two, and a crash
+// costs them all. Being knocked flat with it does not: it spills at the carrier's feet, whole.
+// The posse wins the moment the plane clears the rim.
 import { PHASE, TEAM, EGG } from '../../shared/constants.js';
 import { BS } from '../../shared/birds.js';
 import { TAU, clamp } from '../../shared/math.js';
@@ -61,7 +63,7 @@ export default {
     for (let i = game.birds.length - 1; i >= 0; i--) if (game.birds[i].kind !== 'boss') game.birds.splice(i, 1);
     game.projectiles.length = 0;
     const arena = { x: w.mesa.x, z: w.mesa.z, r: w.mesa.r - 5 };
-    game.priv.getaway = { arena, wave: 6, relock: 0, nap: BOSS_NAP, ctx: { hoard: nest.hoard, crate: [0, 0, 0], arena: null, runnersMaySteal: false } };
+    game.priv.getaway = { arena, wave: 6, waves: 0, relock: 0, nap: BOSS_NAP, ctx: { hoard: nest.hoard, crate: [0, 0, 0], arena: null, runnersMaySteal: false } };
     game.state = { limit: rules.getawayTime, strip: [strip.ax, strip.az, strip.bx, strip.bz], egg: null, map: rules.planeMap ? 1 : 0, nap: BOSS_NAP, boss: null };
     game.sub = 'run';
     for (const p of game.list()) {
@@ -119,12 +121,14 @@ export default {
       let n = 0;
       for (const b of game.birds) if (b.kind !== 'boss') n++;
       const cap = clamp(Math.round(CHASER_BASE + riders(game).length * CHASER_PER_RIDER), 5, 9);
-      for (let i = 0; i < 2 && n < cap; i++, n++) {
+      let took = 0;
+      for (let i = 0; i < 2 && n < cap; i++, n++, took++) {
         const a = game.rng.range(0, TAU);
         const b = Birds.addBird(game, 'pecker', nest.x + Math.sin(a) * 6, nest.z + Math.cos(a) * 6, { gang: nest.gang, yaw: a, mode: 'fight' });
         b.nest = nest; b.state = BS.CHASE; b.cd = 1.2;
       }
-      game.emit('pursuit', {});
+      // announced only when somebody actually takes wing; the first time is the news, the rest are reinforcements
+      if (took) { game.emit('pursuit', { n: took, first: g.waves ? 0 : 1 }); g.waves++; }
     }
     Eggs.cratePos(game, g.ctx.crate);
     Birds.updateCombat(game, dt, g.ctx);
@@ -138,6 +142,7 @@ export default {
         Birds.settle(game, boss);
         if (g.nap <= 0) {
           boss.hp = boss.maxHp * 0.3; boss.boss.phase = 3; boss.boss.act = 'idle'; boss.boss.cd = 1; boss.boss.enraged = true;
+          boss.state = BS.CHASE;
           boss.onDown = (gm, b) => {
             // floored again: he is down for a while, and it takes a real beating to floor him the next time
             b.hp = b.maxHp * 0.12;

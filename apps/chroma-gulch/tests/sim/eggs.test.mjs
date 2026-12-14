@@ -143,6 +143,30 @@ test('a tossed egg lands hard unless a friend catches it', () => {
   until(g, () => e2.state === EGG.CARRIED || e2.rest, 5);
   assert.equal(e2.state, EGG.CARRIED); assert.equal(e2.holder, catcher.id); assert.equal(e2.hp, 2);
   assert.equal(events(g, 'catch').length, 1);
+  // thrown at a stone pillar from three paces: it cracks on the stone, and that is the knock -
+  // the ground under the pillar does not get a second go at it
+  const e3 = crateEgg(g);
+  const pillar = { x: 100, z: -383 }; // one of the Roost's ring
+  place(g, thrower, pillar.x, pillar.z - 3.4, 0);
+  place(g, catcher, -40, 380);
+  step(g, 0.6);
+  assert.ok(g.world.sightBlocked(thrower.body.x, thrower.body.z, pillar.x, pillar.z + 2), 'the pillar is where the map says');
+  Eggs.pickUp(g, thrower, e3);
+  thrower.aimYaw = 0;
+  g.flush();
+  assert.ok(Eggs.toss(g, thrower));
+  input(thrower, { mz: -1 }); // and walks off, or it would bounce straight back into their arms
+  until(g, () => e3.rest || e3.state !== EGG.LOOSE, 5);
+  input(thrower, {});
+  assert.deepEqual([e3.state, e3.hp], [EGG.LOOSE, 1], 'one throw, one knock');
+  assert.equal(events(g, 'eggCrack').filter((x) => x.id === e3.id).length, 1);
+  assert.ok(e3.z < pillar.z - 1.4, 'it came back off the stone');
+  // dropped where you stand, the same egg takes no harm at all: a drop is not a throw
+  const e4 = crateEgg(g);
+  Eggs.pickUp(g, thrower, e4);
+  Eggs.dropAll(g, thrower, CAUSE.HIT);
+  until(g, () => e4.rest, 3);
+  assert.deepEqual([e4.state, e4.hp], [EGG.LOOSE, 2]);
   checkEggs(g);
 });
 
@@ -311,6 +335,37 @@ test('hold E at the crate to stow an egg; without one, to lift the lid and count
   assert.equal(info._to, p.id, 'the count is for whoever lifted the lid');
   assert.deepEqual({ total: info.total, cracked: info.cracked }, { total: 5, cracked: 0 });
   assert.ok(!('fake' in info) && !('fakes' in info), 'lifting the lid never shows fakes');
+});
+
+test('a key held too long does one kind of thing: it never runs on into putting the egg back down, or lifting the lid', () => {
+  const g = toTrail(puppetGame(5));
+  const p = P(g, 1), tail = P(g, 2);
+  const [a, b, c] = Eggs.crateEggs(g);
+  const drop = (e, q, dx = 0.5) => Eggs.setState(g, e, EGG.LOOSE, { x: q.body.x + dx, y: groundAt(g, q) + Eggs.EGG_R, z: q.body.z, rest: true });
+  place(g, p, g.buggy.s.p[0] + 20, g.buggy.s.p[2] + 12);
+  place(g, tail, g.buggy.s.p[0] + 20, g.buggy.s.p[2] + 24);
+  drop(a, p); drop(b, tail); drop(c, tail, -0.5);
+  step(g, 0.1);
+  input(p, { b: BTN.INTERACT }); input(tail, { b: BTN.INTERACT });
+  step(g, 3);
+  assert.deepEqual(p.carry, [a.id], 'picked up, and still in hand three seconds later');
+  assert.deepEqual([p.prompt[0], p.prompt[2]], ['setdown', 0], 'the next thing on offer waits for a fresh press');
+  assert.deepEqual(tail.carry.slice().sort(), [b.id, c.id].sort(), 'the Tail\'s second egg comes up on the same hold');
+  assert.equal(events(g, 'setdown').length, 0);
+  input(p, {}); step(g, 0.1);
+  input(p, { b: BTN.INTERACT }); step(g, 0.6);
+  assert.deepEqual(p.carry, [], 'let go and press again, and down it goes');
+  assert.equal(events(g, 'setdown').length, 1);
+  // at the crate: both eggs go in on one hold, and the lid stays shut
+  input(tail, {}); step(g, 0.1);
+  standAtCrate(g, tail); step(g, 0.1);
+  g.flush();
+  input(tail, { b: BTN.INTERACT }); step(g, 4);
+  assert.deepEqual([tail.carry.length, b.state, c.state], [0, EGG.CRATE, EGG.CRATE]);
+  assert.equal(events(g, 'inspect').length, 0, 'stowing an egg is not snooping in the crate');
+  assert.equal(tail.day.peeks, 0, 'and nothing goes on the tally sheet that the rider did not mean');
+  assert.deepEqual([tail.prompt[0], tail.prompt[2]], ['inspect', 0]);
+  checkEggs(g);
 });
 
 test('a Lone Ranger and a turncoat get no prompt at the crate', () => {

@@ -21,6 +21,7 @@ export const TUNE = {
   CRATE_REACH: 2.9,
   CATCH_R: 1.6,
   TOSS_SPEED: 6.4, TOSS_UP: 4.4,
+  TOSS_CRACK: 4.5, // a thrown egg is not a dropped one: nobody catches it, it cracks - Golden Egg included
   SAFE_LOAD: 1.0, // crate load (g-equivalents) below which nothing happens
   RATTLE_G: 2.2, // g-equivalents per unit of roughness x (speed/10)^2
   STRESS_GAIN: 0.12, // stress per second per g over the safe line
@@ -50,7 +51,7 @@ export function createEgg(game, props) {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rest: true,
     spot: -1, slot: -1, holder: 0, holderBird: false,
     clutch: false, // belongs to today's nest (counts in a showdown)
-    thrower: 0, flight: 0, guard: 0, born: game.time,
+    thrower: 0, tossed: false, knocked: false, flight: 0, guard: 0, born: game.time,
     ...props,
   };
   if (e.kind === 1) e.hp = 3;
@@ -131,7 +132,7 @@ export function setState(game, e, state, o = {}) {
     case EGG.NEST: e.spot = o.spot; e.x = o.x; e.y = o.y; e.z = o.z; break;
     case EGG.LOOSE:
       e.x = o.x; e.y = o.y; e.z = o.z; e.vx = o.vx || 0; e.vy = o.vy || 0; e.vz = o.vz || 0;
-      e.rest = !!o.rest; e.thrower = o.thrower || 0; e.flight = 0;
+      e.rest = !!o.rest; e.thrower = o.thrower || 0; e.tossed = !!o.tossed; e.knocked = false; e.flight = 0;
       break;
     case EGG.SMASHED: if (o.x !== undefined) { e.x = o.x; e.y = o.y; e.z = o.z; } break;
     case EGG.CARGO: e.slot = o.slot | 0; break;
@@ -251,7 +252,7 @@ export function toss(game, p) {
   const sx = Math.sin(yaw), sz = Math.cos(yaw);
   setState(game, e, EGG.LOOSE, {
     x: b.x + sx * 0.6, y: b.y + 1.0, z: b.z + sz * 0.6,
-    vx: sx * TUNE.TOSS_SPEED + b.vx * 0.5, vy: TUNE.TOSS_UP, vz: sz * TUNE.TOSS_SPEED + b.vz * 0.5, thrower: p.id,
+    vx: sx * TUNE.TOSS_SPEED + b.vx * 0.5, vy: TUNE.TOSS_UP, vz: sz * TUNE.TOSS_SPEED + b.vz * 0.5, thrower: p.id, tossed: true,
   });
   p.cd.toss = 0.5;
   p.stats.dropped++;
@@ -309,13 +310,17 @@ export function updateLoose(game, dt) {
         continue;
       }
     }
+    // A thrown egg is not a dropped one: whatever it lands on, it was thrown. And one flight is
+    // one knock at most - an egg that cracks against a rock does not crack again on the ground
+    // under it - so what a fumble or a bad throw costs can be read off the egg.
+    const crackAt = e.knocked ? Infinity : (e.tossed ? TUNE.TOSS_CRACK : TUNE.LOOSE_CRACK) / f;
     _pos.x = e.x; _pos.z = e.z;
     world.resolveCircle(_pos, r, e.y - r);
     if (_pos.hit) {
       const nx = _pos.x - e.x, nz = _pos.z - e.z, nl = Math.hypot(nx, nz) || 1;
       const into = (e.vx * nx + e.vz * nz) / nl;
       if (into < 0) {
-        if (-into > TUNE.LOOSE_CRACK / f) damageEgg(game, e, -into > TUNE.LOOSE_SMASH / f ? 2 : 1, CAUSE.DROP, e.thrower);
+        if (-into > crackAt) { damageEgg(game, e, -into > TUNE.LOOSE_SMASH / f ? 2 : 1, CAUSE.DROP, e.thrower); e.knocked = true; }
         e.vx -= (nx / nl) * into * 1.3; e.vz -= (nz / nl) * into * 1.3;
       }
       e.x = _pos.x; e.z = _pos.z;
@@ -327,9 +332,10 @@ export function updateLoose(game, dt) {
     if (e.y <= floor) {
       const impact = -e.vy;
       e.y = floor;
-      if (!water && impact > TUNE.LOOSE_CRACK / f) {
+      if (!water && impact > crackAt) {
         damageEgg(game, e, impact > TUNE.LOOSE_SMASH / f ? 2 : 1, CAUSE.DROP, e.thrower);
         if (e.state !== EGG.LOOSE) continue;
+        e.knocked = true;
       }
       e.vy = impact > 1.6 && !water ? impact * 0.22 : 0;
       const fr = water ? 0.4 : 0.62;

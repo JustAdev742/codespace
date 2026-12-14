@@ -12,7 +12,7 @@ import * as Birds from '../birds.js';
 import * as Combat from '../combat.js';
 import * as Cuckoo from '../cuckoo.js';
 import * as Vehicles from '../vehicles.js';
-import { spawnBoss, updateBoss, wake, enrage, findBoss, forceAct } from '../boss.js';
+import { spawnBoss, updateBoss, wake, enrage, findBoss, forceAct, telegraph } from '../boss.js';
 import { makeResult } from '../results.js';
 import { WHISTLE_FUSE } from './raid.js';
 
@@ -42,6 +42,7 @@ function startFight(game, ambush, by) {
   }
   const boss = findBoss(game);
   wake(game, boss, ambush);
+  telegraph(game, boss); // on the wire with the news that he is awake, not a tick behind it
   game.state.how = ambush ? 'ambush' : 'alarm';
   game.state.by = by ? by.id : 0;
   if (by && !ambush) by.day.spotted++;
@@ -55,6 +56,7 @@ function bossDown(game, b) {
   if (game.sub !== 'fight') return;
   b.boss.act = 'down'; b.boss.t = 0; b.boss.dur = 0; b.armor = 0; b.vx = b.vz = 0; b.alt = 0;
   b.state = BS.DOWN;
+  telegraph(game, b); // whatever he was in the middle of, it is over
   // the Golden Egg rolls off its perch, gently, toward the way in
   const e = golden(game), nest = game.nest;
   if (e && e.state === EGG.NEST) {
