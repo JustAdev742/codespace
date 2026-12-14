@@ -30,6 +30,8 @@ export interface FigurePart {
   blink?: number;
   /** a decal sits on this face: drawn right after it, culled with it */
   on?: FigurePart;
+  /** something carried (a bag of loot): the 3D engine draws it beside a rigged character too */
+  carried?: boolean;
 }
 
 export interface FigureSpec {
@@ -524,6 +526,7 @@ export function buildFigure(a: FigureSpec, time: number, lod: number): Figure {
 
   // duffel bags and the torch go in the hands
   let torch: Figure["torch"] = null;
+  const beforeBags = m.parts.length;
   for (let k = 0; k < bags; k++) {
     const hand = hands[k === 0 ? 1 : 0];
     const c: V3 = [hand[0], hand[1] + (k === 0 ? -0.04 : 0.04), hand[2] - 0.15];
@@ -532,6 +535,7 @@ export function buildFigure(a: FigureSpec, time: number, lod: number): Figure {
     m.limb([c[0] - 0.27, c[1], c[2]], [c[0] + 0.27, c[1], c[2]], 0.21, 0.23, 0.21, 0.23, duffel, 0.32, true, 6);
     m.face([[c[0] - 0.22, c[1] - 0.012, c[2] + 0.118], [c[0] + 0.22, c[1] - 0.012, c[2] + 0.118], [c[0] + 0.22, c[1] + 0.012, c[2] + 0.118], [c[0] - 0.22, c[1] + 0.012, c[2] + 0.118]], [150, 150, 140], 0.3, undefined, [0, 0, 1]);
   }
+  for (let k = beforeBags; k < m.parts.length; k++) m.parts[k].carried = true;
   let torchTip: V3 | null = null;
   if (torchy) {
     const hand = hands[1];

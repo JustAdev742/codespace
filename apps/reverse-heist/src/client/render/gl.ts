@@ -40,6 +40,7 @@ import {
   type Rect,
   type Scene,
 } from "./cctv";
+import { MAX_JOINTS, VERTEX_BYTES, blendPose, characterFor, clipFor, requestCharacters, samplePose, stanceOf, type CharacterData, type LoadedCharacter, type Stance } from "./characters";
 
 // ------------------------------------------------------------------ vertex data
 // position 3, normal 3, colour 3, (shade | alpha) 1, material 1, emissive 1, heat 1, blink phase 1
@@ -408,7 +409,7 @@ uniform vec3 uCam;
 uniform vec4 uRot;
 uniform vec4 uProj;
 uniform float uMirror;
-out vec3 vPos; out vec3 vNrm; out vec3 vCol; out vec4 vP; out float vPhase; out float vDepth;
+out vec3 vPos; out vec3 vNrm; out vec3 vCol; out vec4 vP; out float vPhase; out float vDepth; out vec2 vUv;
 void main() {
   vec3 d = vec3(aPos.xy, aPos.z * uMirror) - uCam;
   float fw = d.x * uRot.x + d.y * uRot.y;
@@ -416,13 +417,58 @@ void main() {
   float up = fw * uRot.w + d.z * uRot.z;
   float dp = fw * uRot.z - d.z * uRot.w;
   gl_Position = vec4(rt * uProj.x, up * uProj.y, dp * uProj.z + uProj.w, dp);
-  vPos = aPos; vNrm = aNrm; vCol = aCol; vP = aP; vPhase = aPhase; vDepth = dp;
+  vPos = aPos; vNrm = aNrm; vCol = aCol; vP = aP; vPhase = aPhase; vDepth = dp; vUv = vec2(0.0);
+}`;
+
+/**
+ * A rigged character: each vertex follows up to four joints of the palette, then the figure is
+ * turned to face its heading and stood where it is. It leaves the vertex shader as material 14,
+ * which the fragment shader textures and shades by the lamp nearest it.
+ */
+const SKIN_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNrm;
+layout(location=2) in vec2 aUv;
+layout(location=3) in vec4 aJ;
+layout(location=4) in vec4 aW;
+uniform vec3 uCam;
+uniform vec4 uRot;
+uniform vec4 uProj;
+uniform float uMirror;
+uniform vec4 uModel;
+uniform float uScale;
+uniform float uHeat;
+uniform mat3x4 uJ[${MAX_JOINTS}];
+out vec3 vPos; out vec3 vNrm; out vec3 vCol; out vec4 vP; out float vPhase; out float vDepth; out vec2 vUv;
+void main() {
+  vec4 p = vec4(aPos, 1.0);
+  vec4 n = vec4(aNrm, 0.0);
+  vec3 lp = vec3(0.0);
+  vec3 ln = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    mat3x4 m = uJ[int(aJ[i] + 0.5)];
+    lp += aW[i] * (p * m);
+    ln += aW[i] * (n * m);
+  }
+  lp *= uScale;
+  vec3 wp = vec3(uModel.x + lp.x * uModel.z - lp.y * uModel.w, uModel.y + lp.x * uModel.w + lp.y * uModel.z, lp.z);
+  vec3 wn = vec3(ln.x * uModel.z - ln.y * uModel.w, ln.x * uModel.w + ln.y * uModel.z, ln.z);
+  vec3 d = vec3(wp.xy, wp.z * uMirror) - uCam;
+  float fw = d.x * uRot.x + d.y * uRot.y;
+  float rt = -d.x * uRot.y + d.y * uRot.x;
+  float up = fw * uRot.w + d.z * uRot.z;
+  float dp = fw * uRot.z - d.z * uRot.w;
+  gl_Position = vec4(rt * uProj.x, up * uProj.y, dp * uProj.z + uProj.w, dp);
+  vPos = wp; vNrm = wn; vCol = vec3(1.0); vP = vec4(1.0, 14.0, 0.0, uHeat); vPhase = -1.0; vDepth = dp; vUv = aUv;
 }`;
 
 const FS = `#version 300 es
 precision highp float;
-in vec3 vPos; in vec3 vNrm; in vec3 vCol; in vec4 vP; in float vPhase; in float vDepth;
+in vec3 vPos; in vec3 vNrm; in vec3 vCol; in vec4 vP; in float vPhase; in float vDepth; in vec2 vUv;
 uniform sampler2D uLight;
+uniform sampler2D uTex;
+uniform vec3 uKey;
+uniform vec3 uTint;
 uniform sampler2D uRefl;
 uniform vec3 uEye;
 uniform float uTime;
@@ -533,6 +579,9 @@ void main() {
     alb *= 1.0 - 0.3 * joint(grid(p, 0.6), jw);
   } else if (m == 13) {
     gloss = 0.75;
+  } else if (m == 14) {    // a rigged character: its own texture, lit from the lamp nearest it
+    alb = (texture(uTex, vUv).rgb * 1.12 + 0.012) * uTint;
+    shade = 0.58 + 0.3 * max(0.0, n.z) + 0.34 * max(0.0, dot(n, uKey)) - 0.14 * max(0.0, -n.z);
   }
 
   vec3 col;
@@ -670,6 +719,16 @@ class Engine {
   private dynShadow = new VB();
   private dyn: Buf[];
   private emptyVao: WebGLVertexArrayObject;
+  private skin: WebGLProgram;
+  /** stands in on the characters' texture unit while nothing else is bound there */
+  private whiteTex: WebGLTexture;
+  private charGl = new Map<CharacterData, { vao: WebGLVertexArrayObject; count: number; tex: WebGLTexture }>();
+  /** the rigged characters in this picture, and the buffers their poses are worked out in (reused) */
+  private cast: { ch: LoadedCharacter; x: number; y: number; cos: number; sin: number; heat: number; kx: number; ky: number; kz: number; scale: number; tint: RGB; pose: Float32Array }[] = [];
+  private castN = 0;
+  private scratch = new Float32Array(MAX_JOINTS * 12);
+  /** what each person was last doing and since when, so a change of clip is cross-faded */
+  private stances = new Map<string, { stance: Stance; since: number; prev: Stance; offset: number }>();
   /**
    * The first main-monitor frames are timed to the end (finish() waits for the
    * graphics card): "probing" until enough are in, then "ok", or the engine
@@ -693,6 +752,7 @@ class Engine {
       this.dead = true;
     });
     this.scene = this.program(VS, FS);
+    this.skin = this.program(SKIN_VS, FS);
     this.bright = this.program(QUAD_VS, BRIGHT_FS);
     this.blur = this.program(QUAD_VS, BLUR_FS);
     this.post = this.program(QUAD_VS, POST_FS);
@@ -705,6 +765,13 @@ class Engine {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GRID_W, GRID_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.lightPix);
     this.dyn = [this.buffer(), this.buffer(), this.buffer(), this.buffer()];
     this.emptyVao = gl.createVertexArray()!;
+    this.whiteTex = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   private program(vs: string, fs: string): WebGLProgram {
@@ -756,6 +823,78 @@ class Engine {
     gl.bindBuffer(gl.ARRAY_BUFFER, b.vbo);
     gl.bufferData(gl.ARRAY_BUFFER, vb.a.subarray(0, vb.n), usage);
     b.count = vb.count;
+  }
+
+  /** A character's vertex array and texture, made the first time it is drawn. */
+  private character(ch: LoadedCharacter) {
+    let g = this.charGl.get(ch.data);
+    if (g) return g;
+    const gl = this.gl;
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, ch.data.vertices, gl.STATIC_DRAW);
+    const at = (loc: number, size: number, type: number, norm: boolean, off: number) => {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, type, norm, VERTEX_BYTES, off);
+    };
+    at(0, 3, gl.FLOAT, false, 0);
+    at(1, 3, gl.BYTE, true, 12);
+    at(2, 2, gl.UNSIGNED_SHORT, true, 16);
+    at(3, 4, gl.UNSIGNED_BYTE, false, 20);
+    at(4, 4, gl.UNSIGNED_BYTE, true, 24);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ch.data.indices, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    let tex = this.whiteTex;
+    if (ch.image) {
+      tex = gl.createTexture()!;
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ch.image);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    g = { vao, count: ch.data.indices.length, tex };
+    this.charGl.set(ch.data, g);
+    return g;
+  }
+
+  /**
+   * Someone's pose at this moment: the clip for what they are doing, cross-faded from the clip
+   * for what they were doing a moment ago. Worked out from the clock alone, so every screen that
+   * shows them in a frame shows the same pose.
+   */
+  private pose(id: string, ch: CharacterData, stance: Stance, time: number, out: Float32Array) {
+    let st = this.stances.get(id);
+    if (!st) {
+      st = { stance, since: -1, prev: stance, offset: (idHash(id) % 997) / 97 };
+      this.stances.set(id, st);
+    } else if (st.stance !== stance) {
+      st.prev = st.stance;
+      st.stance = stance;
+      st.since = time;
+    }
+    const n = ch.joints * 12;
+    const t = time + st.offset;
+    const clip = clipFor(ch, stance);
+    if (!clip) return false;
+    samplePose(clip, ch.joints, clip.loop ? t * RATE[stance] : Math.max(0, time - st.since), out);
+    const k = (time - st.since) / FADE_S;
+    if (k < 1 && st.prev !== stance) {
+      const from = clipFor(ch, st.prev);
+      if (from && from !== clip) {
+        samplePose(from, ch.joints, t * RATE[st.prev], this.scratch);
+        // from the old pose towards the new one, eased
+        const e = k * k * (3 - 2 * k);
+        blendPose(this.scratch, out, e, n);
+        out.set(this.scratch.subarray(0, n));
+      }
+    }
+    return true;
   }
 
   private mesh(scene: Scene): StaticMesh {
@@ -981,6 +1120,7 @@ class Engine {
     ov.reset();
     gs.reset();
     sh.reset();
+    this.castN = 0;
     // the lamps that are on, for the shadows people cast (main monitor only)
     const lamps: { x: number; y: number; z: number; lv: number }[] = [];
     if (input.large && input.mode !== "thermal")
@@ -1041,6 +1181,31 @@ class Engine {
         ky = dy / dl;
         kz = dz / dl;
       }
+      // a rigged character plays them where one has arrived; the built figure still gives the
+      // box a click must land in and the shape of the shadow, and is all there is until then
+      let rigged = false;
+      const ch = characterFor(a.look);
+      if (ch) {
+        let e = this.cast[this.castN];
+        if (!e) this.cast[this.castN] = e = { ch, x: 0, y: 0, cos: 1, sin: 0, heat: 0, kx: 0, ky: 0, kz: 1, scale: 1, tint: WHITE, pose: new Float32Array(MAX_JOINTS * 12) };
+        if (this.pose(a.id, ch.data, stanceOf(a), input.time, e.pose)) {
+          e.ch = ch;
+          e.x = a.x;
+          e.y = a.y;
+          e.cos = Math.cos(a.facing);
+          e.sin = Math.sin(a.facing);
+          e.heat = 0.86;
+          e.kx = kx;
+          e.ky = ky;
+          e.kz = kz;
+          // one model plays the whole crew: a build and a shade of kit of their own tells them apart
+          const h = idHash(a.id);
+          e.scale = 0.955 + (h % 9) * 0.011;
+          e.tint = a.look === "crew" ? KIT[(h >>> 4) % KIT.length] : WHITE;
+          this.castN++;
+          rigged = true;
+        }
+      }
       let minX = Infinity;
       let maxX = -Infinity;
       let minY = Infinity;
@@ -1049,9 +1214,10 @@ class Engine {
         const nz = f.n[2];
         const key = f.n[0] * kx + f.n[1] * ky + f.n[2] * kz;
         const shade = 0.56 + 0.34 * Math.max(0, nz) + 0.3 * Math.max(0, key) - 0.14 * Math.max(0, -nz);
-        if (f.emit) op.poly(f.pts, f.n, c255(f.emit), 1, 0, 1, 0, f.blink ?? -1);
-        else {
-          op.poly(f.pts, f.n, c255(f.rgb), shade, 0, 0, f.heat);
+        if (f.emit) {
+          if (!rigged) op.poly(f.pts, f.n, c255(f.emit), 1, 0, 1, 0, f.blink ?? -1);
+        } else {
+          if (!rigged || f.carried) op.poly(f.pts, f.n, c255(f.rgb), shade, 0, 0, f.heat);
           for (const c of cast) castShadow(sh, f.pts, c.l, c.k);
         }
         // the box a click must land in, from the same projection the canvas renderer uses
@@ -1134,18 +1300,23 @@ class Engine {
     const near = 0.18;
     const th = Math.tan(c.fov / 2);
     const s = this.scene;
-    gl.useProgram(s);
-    gl.uniform4f(this.u(s, "uRot"), p.cosY, p.sinY, p.cosP, p.sinP);
-    gl.uniform4f(this.u(s, "uProj"), 1 / th, pw / ph / th, (far + near) / (far - near), (-2 * far * near) / (far - near));
-    gl.uniform1f(this.u(s, "uTime"), input.time % 1000);
-    gl.uniform1i(this.u(s, "uMode"), mode);
-    gl.uniform1f(this.u(s, "uFar"), far);
-    gl.uniform1f(this.u(s, "uWet"), input.rain ? 1 : 0);
-    gl.uniform1f(this.u(s, "uDetail"), large ? 1 : 0);
-    gl.uniform1f(this.u(s, "uJoint"), large ? 1 : 1.6);
-    gl.uniform1f(this.u(s, "uGain"), gain);
-    gl.uniform1i(this.u(s, "uLight"), 0);
-    gl.uniform1i(this.u(s, "uRefl"), 1);
+    const k = this.skin;
+    // what both programs (the scene's and the rigged characters') need for the whole picture
+    for (const g of this.castN ? [k, s] : [s]) {
+      gl.useProgram(g);
+      gl.uniform4f(this.u(g, "uRot"), p.cosY, p.sinY, p.cosP, p.sinP);
+      gl.uniform4f(this.u(g, "uProj"), 1 / th, pw / ph / th, (far + near) / (far - near), (-2 * far * near) / (far - near));
+      gl.uniform1f(this.u(g, "uTime"), input.time % 1000);
+      gl.uniform1i(this.u(g, "uMode"), mode);
+      gl.uniform1f(this.u(g, "uFar"), far);
+      gl.uniform1f(this.u(g, "uWet"), input.rain ? 1 : 0);
+      gl.uniform1f(this.u(g, "uDetail"), large ? 1 : 0);
+      gl.uniform1f(this.u(g, "uJoint"), large ? 1 : 1.6);
+      gl.uniform1f(this.u(g, "uGain"), gain);
+      gl.uniform1i(this.u(g, "uLight"), 0);
+      gl.uniform1i(this.u(g, "uRefl"), 1);
+      gl.uniform1i(this.u(g, "uTex"), 2);
+    }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.lightTex);
     gl.enable(gl.DEPTH_TEST);
@@ -1173,6 +1344,33 @@ class Engine {
       gl.disable(gl.BLEND);
       this.draw(mesh.opaque);
       this.draw(this.dyn[0]);
+      if (this.castN) {
+        // the rigged characters: their own program, one palette and one draw each
+        gl.useProgram(k);
+        gl.uniform1f(this.u(k, "uMirror"), mirror ? -1 : 1);
+        gl.uniform3f(this.u(k, "uCam"), c.x, c.y, c.height);
+        gl.uniform3f(this.u(k, "uEye"), c.x, c.y, mirror ? -c.height : c.height);
+        gl.uniform1f(this.u(k, "uOverlay"), 0);
+        gl.uniform1f(this.u(k, "uReflOn"), 0);
+        gl.activeTexture(gl.TEXTURE2);
+        for (let i = 0; i < this.castN; i++) {
+          const e = this.cast[i];
+          const g = this.character(e.ch);
+          gl.bindTexture(gl.TEXTURE_2D, g.tex);
+          gl.uniform4f(this.u(k, "uModel"), e.x, e.y, e.cos, e.sin);
+          gl.uniform1f(this.u(k, "uScale"), e.scale);
+          gl.uniform3f(this.u(k, "uTint"), e.tint[0], e.tint[1], e.tint[2]);
+          gl.uniform1f(this.u(k, "uHeat"), e.heat);
+          gl.uniform3f(this.u(k, "uKey"), e.kx, e.ky, e.kz);
+          gl.uniformMatrix3x4fv(this.u(k, "uJ[0]"), false, e.pose, 0, e.ch.data.joints * 12);
+          gl.bindVertexArray(g.vao);
+          gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+        }
+        gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindVertexArray(null);
+        gl.useProgram(s);
+      }
       if (mirror) return;
       gl.uniform1f(this.u(s, "uOverlay"), 1);
       gl.enable(gl.BLEND);
@@ -1279,6 +1477,19 @@ class Engine {
 }
 
 /** frames timed before the engine is trusted, and what a main-monitor frame may cost on average */
+/** seconds a change of clip is cross-faded over, and how fast each stance's clip is played */
+const FADE_S = 0.22;
+const RATE: Record<Stance, number> = { idle: 1, walk: 1, run: 0.92, sneak: 0.62, work: 1 };
+const WHITE: RGB = [1, 1, 1];
+/** shades of dark kit laid over the crew's texture: charcoal, navy, olive, pale grey, near black */
+const KIT: RGB[] = [WHITE, [0.8, 0.9, 1.16], [1.06, 1.1, 0.82], [1.28, 1.26, 1.22], [0.78, 0.78, 0.8]];
+
+function idHash(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h;
+}
+
 const PROBE_FRAMES = 6;
 // a graphics card draws a frame in a few milliseconds; software rendering takes 15 or more
 const PROBE_BUDGET_MS = 9;
@@ -1337,6 +1548,8 @@ export function renderFeedGL(ctx: CanvasRenderingContext2D, map: GameMap, W: num
   }
   // until the main monitor has shown the machine can keep up, the wall stays on the canvas renderer
   if (engine.state === "probing" && !input.large) return null;
+  // the rigged characters are fetched once the engine is known to be staying
+  if (engine.state === "ok" || engine.force) requestCharacters(import.meta.env.BASE_URL);
   if (input.status === "offline" || input.status === "rebooting" || input.status === "obscured") {
     ctx.save();
     ctx.clearRect(0, 0, W, H);

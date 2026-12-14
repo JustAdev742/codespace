@@ -256,6 +256,16 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   same projection, so tagging is clicking the person you see. Screens mounted with the desk get a
   power-on time from the loop (main monitor first, then along the wall) and draw a tube coming on
   over the picture until it has passed; the workstation shows a title card for the same moment.
+- **Rigged characters** (`render/characters.ts`). A character file (`public/characters/*.rhc`,
+  written by `tools/bake_character.py`) is a header, 28-byte vertices (position, normal, uv, four
+  joints, four weights), indices, a JPEG, and per clip a block of 3x4 skinning matrices, one per
+  joint per frame. `parseCharacter` reads it; `samplePose` blends two frames of a clip into a
+  palette; `stanceOf` maps what an actor is doing to a clip. The engine draws each character with
+  its own program (`SKIN_VS` with the scene's fragment shader, as material 14): one palette upload
+  and one indexed draw per character per pass. Poses come from the clock alone, so every screen
+  showing someone in a frame agrees. The figure from `figures.ts` is still built for each person:
+  it gives the click box and the shape of the cast shadow, and is what is drawn until the file
+  has loaded.
 - **The shift's beats** (`game/moments.tsx`). `momentsBetween(prev, next)` is a pure function of two
   operator views: it returns what is worth calling out (a new track, a rise in `detainedCount`, the
   vault door, the recorder, police, an alarm zone, an objective changing state, a new condition).
