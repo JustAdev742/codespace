@@ -1,0 +1,183 @@
+{
+  "all_pass": true,
+  "cases": [
+    {
+      "case": "rand_4bit_full",
+      "rows": 8,
+      "lanes": 1,
+      "cols": 256,
+      "nmag": 3,
+      "k": 3,
+      "row_blocks": 4,
+      "plane_word_sets": 64,
+      "weight_bits_streamed": 32768,
+      "max_abs_result": 11065,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=64",
+          "seconds": 6.8
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=64",
+          "seconds": 0.1
+        }
+      }
+    },
+    {
+      "case": "rand_4bit_top2",
+      "rows": 8,
+      "lanes": 1,
+      "cols": 256,
+      "nmag": 3,
+      "k": 2,
+      "row_blocks": 4,
+      "plane_word_sets": 48,
+      "weight_bits_streamed": 24576,
+      "max_abs_result": 14668,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=48",
+          "seconds": 6.3
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=48",
+          "seconds": 0.1
+        }
+      }
+    },
+    {
+      "case": "rand_4bit_top1",
+      "rows": 8,
+      "lanes": 1,
+      "cols": 256,
+      "nmag": 3,
+      "k": 1,
+      "row_blocks": 4,
+      "plane_word_sets": 32,
+      "weight_bits_streamed": 16384,
+      "max_abs_result": 7464,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=32",
+          "seconds": 6.0
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=32",
+          "seconds": 0.1
+        }
+      }
+    },
+    {
+      "case": "rand_8bit_2lanes",
+      "rows": 4,
+      "lanes": 2,
+      "cols": 128,
+      "nmag": 7,
+      "k": 7,
+      "row_blocks": 4,
+      "plane_word_sets": 64,
+      "weight_bits_streamed": 16384,
+      "max_abs_result": 142224,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=64",
+          "seconds": 6.2
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=64",
+          "seconds": 0.1
+        }
+      }
+    },
+    {
+      "case": "extremes_4lanes",
+      "rows": 4,
+      "lanes": 4,
+      "cols": 128,
+      "nmag": 3,
+      "k": 3,
+      "row_blocks": 2,
+      "plane_word_sets": 16,
+      "weight_bits_streamed": 4096,
+      "max_abs_result": 24983,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=16",
+          "seconds": 7.0
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=16",
+          "seconds": 0.1
+        }
+      }
+    },
+    {
+      "case": "real_smollm2_ffn_up",
+      "rows": 8,
+      "lanes": 2,
+      "cols": 576,
+      "nmag": 3,
+      "k": 3,
+      "row_blocks": 2,
+      "plane_word_sets": 72,
+      "weight_bits_streamed": 36864,
+      "max_abs_result": 15035,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=72",
+          "seconds": 6.6
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "checked=32 plane_words=72",
+          "seconds": 0.2
+        }
+      }
+    }
+  ],
+  "mutation_check": [
+    {
+      "file": "lamina_dot64.sv",
+      "from": "t = pos - neg;",
+      "to": "t = pos + neg;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=32 checked=32"
+    },
+    {
+      "file": "lamina_dot64.sv",
+      "from": "if (m[j] && !s[j]) pos = pos + xj;",
+      "to": "if (m[j]) pos = pos + xj;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=32 checked=32"
+    },
+    {
+      "file": "lamina_gemv.sv",
+      "from": "a_i + (pe <<< cfg_trunc_shift)",
+      "to": "a_i + pe",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=32 checked=32"
+    },
+    {
+      "file": "lamina_gemv.sv",
+      "from": "if (s_op == OP_MAG_LAST) chunk_q <= chunk_q + 1'b1;",
+      "to": "",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=32 checked=32"
+    }
+  ]
+}
