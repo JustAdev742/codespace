@@ -61,8 +61,8 @@ def simulate(case: dict, build: Path) -> dict:
 
 # Deliberate bugs. The testbench must catch every one of them.
 MUTATIONS = [
-    ("lamina_dot64.sv", "t = pos - neg;", "t = pos + neg;"),
-    ("lamina_dot64.sv", "if (m[j] && !s[j]) pos = pos + xj;", "if (m[j]) pos = pos + xj;"),
+    ("lamina_dot64.sv", "(x[i*ACT_W +: ACT_W] ^ {ACT_W{s[i]}})", "(x[i*ACT_W +: ACT_W])"),     # sign ignored
+    ("lamina_dot64.sv", "assign t = root + corr;", "assign t = root;"),                        # two's-complement +1 lost
     ("lamina_gemv.sv", "a_i + (pe <<< cfg_trunc_shift)", "a_i + pe"),
     ("lamina_gemv.sv", "if (s_op == OP_MAG_LAST) chunk_q <= chunk_q + 1'b1;", ""),
 ]
@@ -88,13 +88,18 @@ def main() -> None:
         print(f"{c['name']:22s} rows={r['rows']} lanes={r['lanes']} cols={r['cols']:4d} k={r['k']}/{r['nmag']}  "
               f"verilator={v['result']} ({v['detail']})  icarus={i['result']}")
     mutants = []
+    equiv = {}
     if not args.only:
+        # the single-tree add unit against the original two-tree form and a behavioural sum
+        equiv = simlib.run_two_sims("tb_dot64_equiv", [ROOT / "npu/tb/tb_dot64_equiv.v", RTL[0]], build / "dot64_equiv")
+        print("dot64 single-tree vs two-tree vs reference: " + "  ".join(f"{k}={v['result']} ({v['detail']})" for k, v in equiv.items()))
+        ok &= simlib.both_pass(equiv)
         mutants = simlib.mutation_check("tb_lamina_gemv", [TB], RTL, build / MUTATION_CASE, MUTATIONS)
         killed = sum(m["killed"] for m in mutants)
         print(f"mutation check: {killed}/{len(mutants)} deliberate bugs detected")
         ok &= killed == len(mutants)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.out).write_text(json.dumps({"all_pass": ok, "cases": results, "mutation_check": mutants}, indent=2))
+    Path(args.out).write_text(json.dumps({"all_pass": ok, "cases": results, "dot64_equivalence": equiv, "mutation_check": mutants}, indent=2))
     print("ALL PASS" if ok else "FAILURES PRESENT", "->", args.out)
     sys.exit(0 if ok else 1)
 

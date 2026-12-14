@@ -28,7 +28,9 @@ NAND2_UM2 = 0.798  # NAND2_X1 area in the Nangate 45 nm library
 
 BLOCKS = [
     dict(name="lamina_dot64", top="lamina_dot64", files=["npu/rtl/lamina_dot64.sv"], params={},
-         note="one 64-input signed select-and-add unit (one row x one lane x one bit-plane per clock)"),
+         note="one 64-input signed select-and-add unit (one row x one lane x one bit-plane per clock); single balanced tree"),
+    dict(name="lamina_dot64_dual_tree", top="lamina_dot64", files=["npu/rtl/lamina_dot64.sv"], params={"SINGLE_TREE": 0},
+         note="the same unit in its original form (separate positive and negative trees), for comparison"),
     dict(name="lamina_gemv_r2_l1", top="lamina_gemv", files=["npu/rtl/lamina_dot64.sv", "npu/rtl/lamina_gemv.sv"], fast=True,
          params={"ROWS": 2, "LANES": 1, "CHUNKS": 2, "CHUNK_AW": 1}, note="2 rows, 1 lane; activation store reduced to 2 chunks (flip-flops)"),
     dict(name="lamina_gemv_r2_l3", top="lamina_gemv", files=["npu/rtl/lamina_dot64.sv", "npu/rtl/lamina_gemv.sv"], fast=True,
