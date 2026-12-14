@@ -43,6 +43,7 @@ in both simulators.
 |---|---|---|---|
 | **4 × 2** | **Current** | 14,489 LUT4, 544 RAM cells (16 × 4), 3,509 flip-flops, 17 block RAMs | **Routed: 25,155 of 83,640 LUT4 (30%); 37.4 MHz against the 25 MHz target** |
 | **8 × 2** (the product's row count) | **Current** | 24,215 LUT4, 6,661 carry cells, 800 RAM cells, 5,077 flip-flops, 24 block RAMs | **Routed: 42,337 of 83,640 LUT4 (50%); 28.6 MHz against 25 MHz.** Needed nextpnr's `router2`: the default router had not finished after 20 minutes of routing; `router2` took 151 s |
+| 8 × 4 | Current | 36,845 LUT4, 12,549 carry cells, 1,056 RAM cells, 7,190 flip-flops, 24 block RAMs | **Does not route.** It packs to 92% of the logic cells; the default router was far from finishing after 19 minutes of routing, and `router2` stalled at about 19,000 overused wires after 20 passes and was stopped. This size passes in simulation; on an FPGA it needs a larger device |
 | 4 × 2 | Single-tree add unit, memories still in flip-flops | 67,911 LUT4, 36,277 flip-flops, 17 block RAMs | 90% of the LUT4s; stopped when the synthesis log showed the cause |
 | 1 × 2 | First | 35,229 LUT4, 22,812 flip-flops, 11 block RAMs | Routed at 49% of the LUT4s but only 4.8 MHz |
 | 2 × 2 | First | 51,932 LUT4, 27,300 flip-flops, 13 block RAMs | Not finished: stopped by this environment's time limit after about 70 minutes |
@@ -63,3 +64,7 @@ What the failed attempts found, in order of effect:
 
 The critical path runs from a FIFO read pointer through the RAM read and the add tree to the
 first pipeline register, which is where a faster build would add a register stage.
+
+What this means for P2 and P3: an ECP5-85F is enough for the carousel, the control core and an
+8-row, 2-lane engine at 25 MHz. Four lanes at eight rows, a XiangShan core or DRAM need the larger
+device P3 already assumes. No board was priced or selected.
