@@ -77,10 +77,98 @@ export const COVER = {
   pillar: { k: 0, r: 1.5, h: 6, sight: true },
 };
 
+/**
+ * A gang guards its nest, not the road. A few strides past the ragged edge of the painted
+ * floor a chameleon is nobody's business: the buggy, and the last of the walk back to it, are
+ * safe ground however far the watch can see - the giant gull included.
+ */
+export const NEST_EDGE = 3;
+export function inNest(nest, x, z) {
+  const dx = x - nest.x, dz = z - nest.z;
+  return Math.hypot(dx, dz) <= nest.zone.rimAt(dx, dz) + NEST_EDGE;
+}
 export const CLUTCH_EGGS = { central: 6, satellite: 2, satellites: 4 }; // 14 eggs per nest
 
 export function buildNests(world, sites, rng) {
   for (const site of sites) world.nests.push(buildNest(world, site, rng.fork(site.id)));
+}
+
+const _p = { x: 0, z: 0, hit: null };
+/** Would a body of radius `r` standing at (x, z) be inside something solid? */
+function inTheWay(world, x, z, r) {
+  _p.x = x; _p.z = z;
+  world.resolveCircle(_p, r);
+  return Math.abs(_p.x - x) + Math.abs(_p.z - z) > 0.02;
+}
+/** The stretch of the straight walk a -> b that a body of radius `r` cannot make, as { from, to } along it (0..1); null if it is all clear. */
+function blockedSpan(world, a, b, r) {
+  const dx = b.x - a.x, dz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3));
+  let from = -1, to = -1;
+  for (let k = 0; k <= n; k++) {
+    if (!inTheWay(world, a.x + dx * (k / n), a.z + dz * (k / n), r)) continue;
+    if (from < 0) from = k / n;
+    to = k / n;
+  }
+  return from < 0 ? null : { from, to };
+}
+/**
+ * Walk-round points for the leg a -> b: none when the straight line is clear, null when no way
+ * round was found. A point is tried to either side of the middle of what is in the way, a little
+ * further out each time, and the shorter way round that works is taken.
+ */
+function detour(world, nest, a, b, r, depth = 0) {
+  const span = blockedSpan(world, a, b, r);
+  if (!span) return [];
+  if (depth >= 3) return null;
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, t = (span.from + span.to) / 2;
+  const mx = a.x + dx * t, mz = a.z + dz * t, nx = -dz / d, nz = dx / d;
+  // (the top level looks at every way round and takes the shortest; below it, the first that works)
+  let best = null, bl = 1e9;
+  for (const off of depth ? [2, 4, 7] : [1.5, 2.5, 3.5, 5, 7, 10]) {
+    for (const side of [1, -1]) {
+      const v = { x: mx + nx * off * side, z: mz + nz * off * side, via: true };
+      if (Math.hypot(v.x - nest.x, v.z - nest.z) > nest.r + 6 || inTheWay(world, v.x, v.z, r)) continue;
+      const first = detour(world, nest, a, v, r, depth + 1);
+      if (!first) continue;
+      const second = detour(world, nest, v, b, r, depth + 1);
+      if (!second) continue;
+      const list = [...first, v, ...second];
+      let len = 0, px = a.x, pz = a.z;
+      for (const q of list) { len += Math.hypot(q.x - px, q.z - pz); px = q.x; pz = q.z; }
+      len += Math.hypot(b.x - px, b.z - pz);
+      if (len < bl) { bl = len; best = list; }
+    }
+    if (best && depth) return best;
+  }
+  return best;
+}
+/**
+ * A patrol beat a bird of radius `r` can stroll without grinding against the furniture: its
+ * posts moved clear of cover, and any leg that would run into something given a walk-round point
+ * or two. Those are marked `via`: a bird passes them without stopping to look about.
+ */
+function walkable(world, nest, route, r) {
+  for (const w of route) {
+    _p.x = w.x; _p.z = w.z;
+    world.resolveCircle(_p, r + 0.4);
+    w.x = _p.x; w.z = _p.z;
+  }
+  const out = [];
+  for (let i = 0; i < route.length; i++) {
+    const a = route[i], b = route[(i + 1) % route.length];
+    out.push(a);
+    const round = detour(world, nest, a, b, r);
+    if (!round || !round.length) continue;
+    // pull the string tight: from each point, straight to the furthest one that can be walked to
+    const pts = [a, ...round, b];
+    for (let k = 0; k < pts.length - 1;) {
+      let j = pts.length - 1;
+      while (j > k + 1 && blockedSpan(world, pts[k], pts[j], r)) j--;
+      if (j < pts.length - 1) out.push(pts[j]);
+      k = j;
+    }
+  }
+  return out;
 }
 
 function buildNest(world, site, rng) {
@@ -261,11 +349,6 @@ function buildNest(world, site, rng) {
     const c = nest.clutches;
     nest.patrols.push([{ x: c[3].x, z: c[3].z }, at(entry + Math.PI, 14), { x: c[4].x, z: c[4].z }, at(entry + Math.PI / 2, 10), at(entry - Math.PI / 2, 10)]);
     nest.patrols.push([at(entry + 0.5, 22), at(entry - 0.5, 22), at(entry - 1.4, 17), at(entry + 1.4, 17)]);
-    // nudge waypoints out of cover so patrols do not grind against it
-    for (const route of nest.patrols) for (const w of route) {
-      const pos = world.resolveCircle({ x: w.x, z: w.z }, 1.4);
-      w.x = pos.x; w.z = pos.z;
-    }
   }
 
   // decorative anchors the renderer builds from
@@ -275,6 +358,10 @@ function buildNest(world, site, rng) {
   for (const c of nest.clutches) if (!c.central) world.props.push({ t: 'clutch', gang: site.gang, x: c.x, y, z: c.z, r: rng.range(0, TAU), s: 1 });
   world.props.push({ t: 'hitch', x: nest.staging.x, y: nest.staging.y, z: nest.staging.z, r: nest.staging.yaw, s: 1 });
   if (nest.camp) world.props.push({ t: 'camp', x: nest.camp.x, y: nest.camp.y, z: nest.camp.z, r: 0, s: 1 });
+
+  // Every beat made walkable, now that everything solid is in place. The first one is also the
+  // giant gull's, so it is cleared for a bird that size.
+  nest.patrols = nest.patrols.map((route, i) => walkable(world, nest, route, i === 0 ? 1.6 : 1.0));
 
   // arena bounds for the showdown
   nest.arena = { x: cx, z: cz, r: clamp(Math.hypot(site.staging.x - cx, site.staging.z - cz) + 14, 62, 86) };

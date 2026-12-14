@@ -2,7 +2,7 @@
 // Every scene here is a real raid with the gang cleared out and one bird put where we want it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { puppetGame, toRaid, P, step, until, events, input, place, act, dbg, PHASE } from '../helpers.mjs';
+import { puppetGame, toRaid, P, step, until, events, input, place, act, dbg, PHASE, DT } from '../helpers.mjs';
 import * as Players from '../../src/sim/players.js';
 import * as Eggs from '../../src/sim/eggs.js';
 import * as Birds from '../../src/sim/birds.js';
@@ -11,6 +11,9 @@ import { BTN, EGG, TEAM } from '../../src/shared/constants.js';
 import { BS, BIRD_DEFS } from '../../src/shared/birds.js';
 import { BASE_RULES, POLLS, applyModifiers } from '../../src/shared/rules.js';
 import { PEBBLE_CD } from '../../src/sim/combat.js';
+import { CAMO_HIDDEN, deltaE, shiftHue } from '../../src/shared/colors.js';
+import { _judgement } from '../../src/sim/bots.js';
+import { inNest, NEST_EDGE } from '../../src/shared/nests.js';
 
 const ground = (g, x, z) => g.world.groundColorAt(x, z, [0, 0, 0]);
 const open = (g, x, z) => {
@@ -112,6 +115,37 @@ test('painted to match the ground and standing still, the same chameleon is invi
   assert.equal(p.seen, 0);
   assert.equal(p.vis, 0);
   assert.equal(g.sub, 'sneak');
+});
+
+test('the line the read-out calls Hidden is the line the birds keep: a coat that good, held still, is never found', () => {
+  const { g, B, bird } = scene();
+  bird();
+  const p = P(g, 1), c0 = ground(g, B.x, B.z);
+  place(g, p, B.x, B.z);
+  /** A coat that is a near miss on this ground: its match falls in [lo, hi). */
+  const coat = (lo, hi) => {
+    for (let want = 4; want < 16; want += 0.25) for (const sign of [1, -1]) {
+      let c = c0, bd = 1e9;
+      for (let l = 0.002; l < 0.4; l += 0.002) { const t = shiftHue(c0, 0, 1, sign * l), d = Math.abs(deltaE(t, c0) - want); if (d < bd) { bd = d; c = t; } }
+      Players.applyPaint(g, p, c);
+      const m = Players.camoAt(g, p, B.x, B.z);
+      if (m >= lo && m < hi) return m;
+    }
+    throw new Error(`no coat matching ${lo}..${hi} on this ground`);
+  };
+  // not a perfect match - but over the line, and so nothing shows however long the bird stares
+  const good = coat(CAMO_HIDDEN, 0.92);
+  step(g, 25);
+  assert.equal(p.vis, 0, `a ${good.toFixed(2)} match, held still, shows nothing`);
+  assert.equal(p.seen, 0);
+  assert.equal(events(g, 'birdNotice').length, 0);
+  assert.ok(g.snapshot(p.id).me.cm >= CAMO_HIDDEN, 'and Hidden is what its wearer is told');
+  // a shade short of the line there is something to see, and a bird that keeps looking makes it out
+  const poor = coat(0.5, 0.72);
+  step(g, 0.1);
+  assert.ok(p.vis > 0.05 && p.vis < 0.5, `a ${poor.toFixed(2)} match shows a little (${p.vis.toFixed(2)})`);
+  assert.ok(g.snapshot(p.id).me.cm < CAMO_HIDDEN, 'and its wearer is not told Hidden');
+  assert.ok(until(g, () => noticed(g, p.id), 12), 'a coat short of the line is made out in the end');
 });
 
 test('the wrong coat is as good as none', () => {
@@ -293,6 +327,126 @@ test('a tongue flicking an egg out from under a bird gives it a start', () => {
   assert.ok(until(g, () => noticed(g, p.id), 0.5), 'the bird beside the egg is startled, and looks where the tongue came from');
   // and what it finds there is a chameleon holding an egg in the open
   assert.ok(until(g, () => g.sub === 'busted', 8), 'so do it from behind something');
+});
+
+test('a gang guards its nest, not the road: past the edge of the painted floor nobody is looking', () => {
+  // a sentry staring straight out across the rim, and an unpainted chameleon ten metres in front of it
+  const g = toRaid(puppetGame(5, { noCuckoo: true }));
+  Birds.clear(g);
+  const nest = g.nest, p = P(g, 1);
+  let spot = null;
+  for (let a = 0; a < 6.28 && !spot; a += 0.2) {
+    const sx = Math.sin(a), cz = Math.cos(a), rim = nest.zone.rimAt(sx, cz);
+    const at = (r) => ({ x: nest.x + sx * r, z: nest.z + cz * r });
+    const bird = at(rim - 9), inside = at(rim + NEST_EDGE - 1.5), outside = at(rim + NEST_EDGE + 1);
+    if (![bird, inside, outside].every((q) => open(g, q.x, q.z)) || g.world.sightBlocked(bird.x, bird.z, outside.x, outside.z)) continue;
+    if (!far(g, outside.x, outside.z, g.list().filter((q) => q !== p), 12)) continue;
+    spot = { a, bird, inside, outside };
+  }
+  assert.ok(spot, 'no clear stretch of rim to try this on');
+  const b = Birds.addBird(g, 'sentry', spot.bird.x, spot.bird.z, { yaw: spot.a, arc: 0, sweep: 0, mode: 'post', gang: nest.gang });
+  b.nest = nest;
+  assert.equal(inNest(nest, spot.outside.x, spot.outside.z), false);
+  assert.equal(inNest(nest, spot.inside.x, spot.inside.z), true);
+  place(g, p, spot.outside.x, spot.outside.z);
+  step(g, 12);
+  assert.equal(noticed(g, p.id), false, 'unpainted, in plain view, a stride past the line: not the gang\'s business');
+  assert.equal(p.vis, 0);
+  // ...even with one of their eggs in its arms: the walk home ends at the line, not at the buggy
+  assert.ok(Eggs.pickUp(g, p, [...g.eggs.values()].find((e) => e.state === EGG.NEST)));
+  step(g, 8);
+  assert.equal(noticed(g, p.id), false, 'an egg carried past the line is away');
+  assert.equal(g.sub, 'sneak');
+  Eggs.setDown(g, p);
+  // a stride inside the line it is an intruder like any other
+  place(g, p, spot.inside.x, spot.inside.z);
+  assert.ok(until(g, () => noticed(g, p.id), 6), 'inside the line the same chameleon is seen');
+
+  // and so the posse is never caught just for standing at its own buggy - whatever the watch.
+  // The giant gull sees 36 m and walks the outer beat: before this rule it found them there.
+  const gull = POLLS.find((q) => q.id === 'gull-or-emus').a, noon = POLLS.find((q) => q.id === 'noon-or-night').a;
+  for (const n of g.world.nests) {
+    if (n.final) continue;
+    const r = toRaid(puppetGame(5, { noCuckoo: true }), n.id);
+    r.rules = applyModifiers(r.rules, [gull, noon]);
+    Birds.spawnForNest(r, r.nest);
+    step(r, 200);
+    assert.equal(events(r, 'birdNotice').length, 0, `${n.id}: the posse was noticed standing where it climbed down`);
+    assert.equal(r.sub, 'sneak');
+  }
+});
+
+test('a thief that reads the room knows which bird would see who took the egg', () => {
+  // the judgement a bot Tongue makes before it lets fly (bots.js); the rule it reads is the one above
+  const startles = (g, p, e) => _judgement.startles(g, p, e);
+  const egg = (g, A, yaw, off) => {
+    const e = [...g.eggs.values()].find((x) => x.state === EGG.NEST);
+    e.x = A.x + Math.sin(yaw) * off; e.z = A.z + Math.cos(yaw) * off;
+    return e;
+  };
+  {
+    const { g, A, B, bird, yaw } = scene({ dist: 9 });
+    const b = bird({ yaw: yaw + Math.PI }), p = P(g, 1);
+    place(g, p, B.x, B.z);
+    const e = egg(g, A, yaw, 1.2);
+    assert.equal(startles(g, p, e), b, 'a bird at the egg, with a clear view of the thief nine metres off');
+    b.state = BS.SLEEP;
+    assert.equal(startles(g, p, e), null, 'a sleeping bird is not startled');
+    b.state = BS.IDLE;
+    e.x = A.x + Math.sin(yaw) * 8; e.z = A.z + Math.cos(yaw) * 8;
+    assert.equal(startles(g, p, e), null, 'nor one eight metres from the egg');
+  }
+  {
+    const { g, A, B, bird, yaw } = scene({ dist: 9, blocked: true, margin: 1 });
+    bird({ yaw: yaw + Math.PI });
+    const p = P(g, 1);
+    place(g, p, B.x, B.z);
+    // (the egg is beside the bird; whether a tongue could reach it past the wall is not this judgement's business)
+    assert.equal(startles(g, p, egg(g, A, yaw + Math.PI, 1.2)), null, 'a bird that jumps and stares at a wall has seen nobody');
+  }
+});
+
+test('every patrol beat can be strolled: no leg runs into the furniture, and a bird stands about only at its posts', () => {
+  const world = puppetGame(5).world;
+  for (const nest of world.nests) nest.patrols.forEach((route, ri) => {
+    // the first beat is also the giant gull's, a much wider bird
+    const r = ri === 0 ? BIRD_DEFS.megaGull.radius : BIRD_DEFS.patrol.radius;
+    assert.ok(!route[0].via, `${nest.id} beat ${ri} starts at a post`);
+    assert.ok(route.filter((w) => !w.via).length >= 4, `${nest.id} beat ${ri} has its posts`);
+    for (let i = 0; i < route.length; i++) {
+      const a = route[i], b = route[(i + 1) % route.length], d = Math.hypot(b.x - a.x, b.z - a.z);
+      for (let k = 0; k <= d; k += 0.25) {
+        const x = a.x + (b.x - a.x) * (k / d), z = a.z + (b.z - a.z) * (k / d);
+        const pos = world.resolveCircle({ x, z }, r);
+        assert.ok(Math.hypot(pos.x - x, pos.z - z) < 0.02, `${nest.id} beat ${ri}, leg ${i}: something in the way at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+    }
+  });
+  // and walked: two minutes of every gang's watch, and the giant gull's
+  const gull = POLLS.find((q) => q.id === 'gull-or-emus').a;
+  for (const nest of world.nests) for (const special of nest.final ? [] : [false, true]) {
+    const g = toRaid(puppetGame(5, { noCuckoo: true }), nest.id);
+    if (special) { g.rules = applyModifiers(g.rules, [gull]); Birds.spawnForNest(g, g.nest); }
+    const crawl = new Map();
+    let worst = 0;
+    for (let i = 0; i < 120 / DT; i++) {
+      g.step();
+      for (const b of g.birds) {
+        if (b.mode !== 'patrol' || b.state !== BS.PATROL) continue;
+        if (b.pause > 0) {
+          const n = b.route.length, post = b.route[(b.wp + n - 1) % n];
+          assert.ok(!post.via && Math.hypot(post.x - b.x, post.z - b.z) < 1, `${nest.id}: a ${b.kind} stopped to look about at a bend in its beat`);
+          continue;
+        }
+        const t = Math.hypot(b.vx, b.vz) < b.def.walk * 0.45 ? (crawl.get(b.id) || 0) + DT : 0;
+        crawl.set(b.id, t);
+        worst = Math.max(worst, t);
+      }
+      g.flush();
+    }
+    assert.equal(g.sub, 'sneak');
+    assert.ok(worst < 0.6, `${nest.id}${special ? ' (giant gull)' : ''}: a patrol crawled for ${worst.toFixed(1)} s against something on its beat`);
+  }
 });
 
 // --- the four ways out --------------------------------------------------------------

@@ -3,8 +3,8 @@ import { h, clear, setText, toggle, show } from './dom.js';
 import { ROLE_DEFS } from '../../../shared/roles.js';
 import { PHASE, EGG, TEAM, DAYS, MOUNT } from '../../../shared/constants.js';
 import { PF } from '../../../shared/protocol.js';
-import { rgbToCss, mixRgb } from '../../../shared/colors.js';
-import { GANGS } from '../../../shared/nests.js';
+import { rgbToCss, mixRgb, CAMO_HIDDEN } from '../../../shared/colors.js';
+import { GANGS, inNest } from '../../../shared/nests.js';
 import { PLANE } from '../../../shared/physics/plane.js';
 import * as THREE from 'three';
 
@@ -297,14 +297,26 @@ export function buildHud(ui) {
       // What it says is the reason first: an egg in the hands beats any coat, then the coat
       // itself. `seen` (a bird has a clear look at you this instant) turns the reason into a warning.
       const seen = !!me.ex, carrying = stealth && !!(me.c && me.c.length), hold = ui.hold.toLowerCase();
+      // a gang guards its nest, not the road: off the painted floor nobody is looking, egg or no egg
+      const nest = stealth && g.nest ? world.nests.find((n) => n.id === g.nest) : null;
+      const outside = !!nest && !inNest(nest, local.x, local.z);
       let label, cls;
-      if (carrying) { label = seen ? 'Carrying an egg — the birds can see you' : 'Carrying an egg — paint cannot hide it'; cls = 'bad'; }
+      if (outside) { label = 'Outside the nest — nobody is watching out here'; cls = 'good'; }
+      else if (carrying) { label = seen ? 'Carrying an egg — the birds can see you' : 'Carrying an egg — paint cannot hide it'; cls = 'bad'; }
       else if (me.pt <= 0) { label = seen ? `A bird can see you — ${hold} right mouse to paint` : `Unpainted — ${hold} right mouse to paint`; cls = seen ? 'bad' : 'warn'; }
-      else if (me.cm > 0.8) { label = seen ? 'A bird can see you — running gives you away' : bossFight ? 'Hidden from the glare' : 'Hidden'; cls = seen ? 'bad' : 'good'; }
+      else if (me.cm >= CAMO_HIDDEN) {
+        // the coat is right, and held still that is the end of it; what shows now is movement
+        // (`vs`: how much of you there is to see this instant, as the birds have it)
+        const shows = stealth ? me.vs || 0 : 0;
+        if (seen) { label = 'A bird can see you — running gives you away'; cls = 'bad'; }
+        else if (shows > 0.3) { label = 'Running shows through any coat'; cls = 'warn'; }
+        else if (shows > 0.1) { label = 'Walking shows a little — creep, or keep still'; cls = 'warn'; }
+        else { label = bossFight ? 'Hidden from the glare' : shows > 0.02 ? 'Hidden — creeping' : 'Hidden'; cls = 'good'; }
+      }
       else if (me.cm > 0.3) { label = seen ? 'A bird can see you — wrong shade' : 'Half hidden — wrong shade'; cls = seen ? 'bad' : 'warn'; }
       else { label = seen ? 'A bird can see you — wrong colour, repaint' : 'Wrong colour — repaint'; cls = 'bad'; }
       // shade forgives a rough match: say so, so that standing in it is a choice and not luck
-      if (!seen && !carrying && me.pt > 0 && (me.li ?? 1) < 0.75) label += ' · in shade';
+      if (!seen && !carrying && !outside && me.pt > 0 && (me.li ?? 1) < 0.75) label += ' · in shade';
       setText(camoState, ui.ctx.settings.camoAssist === false ? '' : label);
       toggle(camo, 'good', cls === 'good'); toggle(camo, 'bad', cls === 'bad'); toggle(camo, 'warn', cls === 'warn');
       camoMeter.style.width = `${Math.min(100, (me.pt / (state.rules.paintDuration || 50)) * 100)}%`;

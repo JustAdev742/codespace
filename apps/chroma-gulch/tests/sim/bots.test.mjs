@@ -3,10 +3,15 @@
 // draws the Cuckoo's card, which has to be a real saboteur without being an obvious one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { botGame, toRaid, PHASE, DT } from '../helpers.mjs';
+import { botGame, puppetGame, toRaid, step, until, events, PHASE, DT } from '../helpers.mjs';
 import * as Eggs from '../../src/sim/eggs.js';
 import * as Players from '../../src/sim/players.js';
+import * as Birds from '../../src/sim/birds.js';
 import { WITNESS_R } from '../../src/sim/cuckoo.js';
+import { _judgement } from '../../src/sim/bots.js';
+import { BTN, EGG } from '../../src/shared/constants.js';
+import { BS } from '../../src/shared/birds.js';
+import { angleDiff } from '../../src/shared/math.js';
 
 const fromCrate = (g, p) => { const c = Eggs.cratePos(g); return Math.hypot(p.body.x - c[0], p.body.z - c[2]); };
 const fakes = (g) => Eggs.crateEggs(g).filter((e) => e.fake).length;
@@ -141,4 +146,109 @@ test('bots take turns at the path search and come back to it: one plan a tick, a
   assert.ok(sneaking.every((n) => n >= 3), `in twelve seconds a bot planned its way ${Math.min(...sneaking)} time(s): ${[...plans.values()].join(',')}`);
   // measured: 14 ms on the first tick of the raid, where eight plans in one tick were 25
   assert.ok(slowest < 40, `the slowest tick of the raid took ${slowest.toFixed(1)} ms`);
+});
+
+// --- sneaking ------------------------------------------------------------------------
+// A bot carries an egg only across ground it judges no bird will look at before it is across.
+// Everything it does in a nest rests on that judgement being true.
+test('a bot reads the gang right: where it judges no bird will look for six seconds, none does', () => {
+  const T = 6;
+  let clear = 0, wrong = 0, watched = 0, looked = 0;
+  for (const nest of puppetGame(5).world.nests) {
+    if (nest.final) continue;
+    const g = toRaid(puppetGame(5, { noCuckoo: true, seed: 5 }), nest.id);
+    step(g, 9);
+    for (let round = 0; round < 2; round++) {
+      // the judgement, now, for a grid of spots across the nest floor...
+      const pts = [];
+      for (let x = nest.x - nest.r; x <= nest.x + nest.r; x += 4) for (let z = nest.z - nest.r; z <= nest.z + nest.r; z += 4) {
+        if (Math.hypot(x - nest.x, z - nest.z) > nest.r - 1) continue;
+        const pos = g.world.resolveCircle({ x, z }, 0.5);
+        if (Math.hypot(pos.x - x, pos.z - z) > 0.01) continue;
+        pts.push({ x, z, ok: _judgement.clearFor(g, [{ x, z, r: 0 }], T).ok, at: Infinity });
+      }
+      // ...and then what the birds really do: sight as Birds.perceive has it (range, cone, cover)
+      for (let i = 0; i < T / DT; i++) {
+        g.step(); g.flush();
+        for (const b of g.birds) {
+          if (b.state === BS.SLEEP) continue;
+          const range = b.sightBase * g.rules.sightMul, half = b.fov / 2;
+          for (const p of pts) {
+            if (p.at < Infinity) continue;
+            const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz);
+            if (d >= range) continue;
+            if (!(b.flying || d < 1.5 || Math.abs(angleDiff(b.head, Math.atan2(dx, dz))) < half)) continue;
+            if (b.flying || !g.world.sightBlocked(b.x, b.z, p.x, p.z)) p.at = (i + 1) * DT;
+          }
+        }
+      }
+      for (const p of pts) {
+        if (p.ok) { clear++; if (p.at < T) wrong++; } else { watched++; if (p.at < T) looked++; }
+      }
+    }
+  }
+  assert.ok(clear > 600, `only ${clear} spots were ever judged clear: a judgement that says no to everything is no use`);
+  assert.ok(wrong <= clear * 0.005, `${wrong} of the ${clear} spots judged clear were looked at inside ${T} s`);
+  assert.ok(looked >= watched * 0.6, `of ${watched} spots judged watched only ${looked} were looked at: too timid to get anything done`);
+});
+
+test('a hold that ended with nothing done wants the button up: a bot lets go, as a person has to', () => {
+  // Two riders reaching for one egg in the same tick: the slower one's hold ends with nothing
+  // done, and the game then ignores that button until it is released. A bot that kept it down
+  // stood there, egg in hand, for the rest of the raid.
+  const inp = { b: 0 };
+  assert.equal(_judgement.use({ cand: { kind: 'pickup' }, hold: { done: false } }, inp, 'pickup'), true);
+  assert.equal(inp.b & BTN.INTERACT, BTN.INTERACT, 'holding, as long as the hold is live');
+  inp.b = 0;
+  assert.equal(_judgement.use({ cand: { kind: 'pickup' }, hold: { done: true } }, inp, 'pickup'), true, 'still its business here');
+  assert.equal(inp.b & BTN.INTERACT, 0, 'but the button comes up for a tick, and the next hold can begin');
+  assert.equal(_judgement.use({ cand: { kind: 'deposit' }, hold: { done: false } }, inp, 'pickup'), false, 'and it never presses for something it did not mean');
+  assert.equal(inp.b, 0);
+});
+
+test('a Tail bot takes two eggs in one go, and copes when somebody quicker has the second', () => {
+  const g = botGame(5, { seed: 2, debug: true, noCuckoo: true });
+  toRaid(g);
+  Birds.clear(g); // nothing to hide from: this is about hands, not eyes
+  const tail = g.list().find((p) => p.role === 'tail');
+  const reaching = () => tail.carry.length === 1 && tail.hold.chain === 'pickup' && tail.hold.key.startsWith('egg') && tail.hold.t > 0.1;
+  assert.ok(until(g, reaching, 150), 'the Tail bot never reached for a second egg');
+  const egg = g.eggs.get(Number(tail.hold.key.slice(3)));
+  assert.equal(egg.state, EGG.NEST);
+  // (a third egg within reach, so that there is still something for the button to be held down on)
+  const third = [...g.eggs.values()].find((e) => e.state === EGG.NEST && e !== egg && Math.hypot(e.x - tail.body.x, e.z - tail.body.z) > 6);
+  third.x = tail.body.x + 0.5; third.z = tail.body.z + 0.5; third.y = g.world.heightAt(third.x, third.z) + 0.4;
+  const quicker = g.list().find((p) => p !== tail && p.carry.length === 0 && p.role !== 'tail');
+  assert.ok(Eggs.pickUp(g, quicker, egg), 'somebody quicker has it');
+  let stuck = 0;
+  for (let i = 0; i < 5 / DT; i++) { g.step(); if (tail.hold.done && (tail.inp.b & BTN.INTERACT)) stuck++; g.flush(); }
+  assert.ok(stuck <= 2, `it stood holding the button on a finished hold for ${(stuck * DT).toFixed(1)} s`);
+  assert.equal(g.botErr, undefined, g.botErr && g.botErr.stack);
+  assert.ok(until(g, () => tail.day.banked >= 1, 120), 'and what it does have reaches the crate');
+});
+
+test('a bot Tongue waits out a bird standing by its egg rather than whip the egg from under its beak', () => {
+  // The rule: a bird within a few steps of an egg that a tongue takes is startled, and looks
+  // straight at the thief - who is by then holding an egg no paint can hide.
+  const g = botGame(5, { seed: 4, debug: true, noCuckoo: true });
+  toRaid(g);
+  Birds.clear(g);
+  const tongue = g.list().find((p) => p.role === 'tongue');
+  assert.ok(until(g, () => tongue.ai && tongue.ai.eggId > 0, 20), 'the Tongue bot picked no egg');
+  const e = g.eggs.get(tongue.ai.eggId);
+  // a sentry two steps from that egg, with its back to the way the thief comes in
+  const away = Math.atan2(e.x - tongue.body.x, e.z - tongue.body.z);
+  const b = Birds.addBird(g, 'sentry', e.x + Math.sin(away) * 2, e.z + Math.cos(away) * 2, { yaw: away, arc: 0, sweep: 0, mode: 'post', gang: g.nest.gang });
+  b.nest = g.nest;
+  let lifted = -1, birdGap = 0;
+  for (let i = 0; i < 100 / DT && g.sub === 'sneak'; i++) {
+    g.step();
+    for (const ev of g.events) if (ev.e === 'tongue' && ev.id === tongue.id && lifted < 0) { lifted = g.subT; birdGap = Math.hypot(b.x - ev.x, b.z - ev.z); }
+    g.flush();
+  }
+  assert.equal(g.botErr, undefined, g.botErr && g.botErr.stack);
+  assert.equal(events(g, 'alarm').length, 0);
+  assert.equal(g.sub, 'sneak', 'nobody was caught');
+  assert.ok(lifted > 0, 'and the Tongue did get an egg in the end');
+  assert.ok(birdGap > 4.5, `the egg it took was ${birdGap.toFixed(1)} m from the bird: near enough to startle it`);
 });

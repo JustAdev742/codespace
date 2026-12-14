@@ -7,7 +7,7 @@ import * as Players from '../../src/sim/players.js';
 import * as Eggs from '../../src/sim/eggs.js';
 import * as Birds from '../../src/sim/birds.js';
 import { BTN, EGG } from '../../src/shared/constants.js';
-import { deltaE, shiftHue, CAMO_FAIL, CAMO_PERFECT } from '../../src/shared/colors.js';
+import { deltaE, shiftHue, coatShows, CAMO_FAIL, CAMO_PERFECT, CAMO_HIDDEN } from '../../src/shared/colors.js';
 import { BASE_RULES, POLLS, applyModifiers } from '../../src/shared/rules.js';
 import { LAKE } from '../../src/shared/world.js';
 
@@ -194,6 +194,16 @@ test('an egg cannot be painted: whoever carries one is in plain sight', () => {
   assert.ok(p.vis < 0.05);
 });
 
+test('how much of a still chameleon shows: nothing from the Hidden line up, more the worse the match, all of it with none', () => {
+  assert.equal(coatShows(1), 0);
+  assert.equal(coatShows(CAMO_HIDDEN), 0, 'the line itself is hidden');
+  const just = coatShows(CAMO_HIDDEN - 0.01);
+  assert.ok(just > 0 && just < 0.03, `a hair under the line shows a hair: ${just}`);
+  assert.equal(coatShows(0), 1);
+  let last = 0;
+  for (let m = 1; m >= 0; m -= 0.02) { const s = coatShows(m); assert.ok(s >= last, `more shows at ${m.toFixed(2)} than at a worse match`); last = s; }
+});
+
 test('motion shows through paint: sneaking barely, walking a little, running a lot', () => {
   const g = toRaid(puppetGame(5, { noCuckoo: true }));
   const p = P(g, 1), [a] = twoGrounds(g);
@@ -223,6 +233,11 @@ test('the wearer is told how well the coat is working, privately', () => {
   step(g, 0.2);
   let me = g.snapshot(p.id).me;
   assert.ok(me.cm > 0.95 && me.pt > 0, 'camo and paint time left are on the private channel');
+  // and how much of the wearer there is to see this instant: nothing held still, something on the move
+  assert.equal(me.vs, 0, 'matched and still: nothing shows');
+  input(p, { mz: 1 }); step(g, 0.6);
+  assert.ok(g.snapshot(p.id).me.vs >= 0.15, 'walking shows, and the wearer is told so');
+  input(p, {}); step(g, 0.5);
   place(g, p, b.x, b.z); step(g, 0.2);
   me = g.snapshot(p.id).me;
   assert.ok(me.cm < 0.05);

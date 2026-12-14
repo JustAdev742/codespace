@@ -8,6 +8,8 @@ import { BS, BIRD_DEFS } from '../shared/birds.js';
 import { BIRD_KINDS, BF, PF } from '../shared/protocol.js';
 import { TEAM, EGG } from '../shared/constants.js';
 import { clamp, clamp01, lerp, angleDiff, approachAngle, TAU } from '../shared/math.js';
+import { coatShows } from '../shared/colors.js';
+import { inNest } from '../shared/nests.js';
 import * as Players from './players.js';
 import * as Eggs from './eggs.js';
 
@@ -85,7 +87,9 @@ export function spawnForNest(game, nest) {
   }
   for (let i = 0; i < patrols; i++) {
     const route = nest.patrols[i % nest.patrols.length];
-    const start = (i * 2) % route.length;
+    // (it starts at one of the beat's posts, not at a point where the beat only bends round something)
+    const stops = route.filter((w) => !w.via);
+    const start = route.indexOf(stops[(i * 2) % stops.length]);
     const b = addBird(game, 'patrol', route[start].x, route[start].z, { ...o, mode: 'patrol', route });
     b.wp = (start + 1) % route.length;
   }
@@ -143,7 +147,7 @@ function senseIntruders(game, out) {
     const sneaking = (p.flags & PF.SNEAK) !== 0;
     p.camo = Players.camoFor(game, p);
     p.light = 1 - game.world.shadeAt(b.x, b.z);
-    let vis = 1 - p.camo;
+    let vis = coatShows(p.camo); // a coat the read-out calls hidden hides: held still, there is nothing to see
     if (p.carry.length) vis = 1; // an egg cannot be painted
     else {
       if (speed > 5.2) vis = Math.max(vis, 0.5); // a running shape is a shape
@@ -156,6 +160,7 @@ function senseIntruders(game, out) {
     p.noise = p.mount || sneaking || speed < 0.6 ? 0 : speed > 5.2 ? 1 : 0.5;
     if (p.cuckoo && p.team === TEAM.POSSE) continue; // the gang knows its own
     if (p.mount) continue;
+    if (game.nest && !inNest(game.nest, b.x, b.z)) { p.vis = 0; continue; } // out on the road: not the gang's business
     out.push(p);
   }
   return out;
@@ -302,7 +307,9 @@ function think(game, b, dt) {
       b.pause -= dt; b.vx = b.vz = 0;
       faceHead(b, b.yaw + Math.sin(b.t * 1.5) * 1.1, 3.5, dt);
     } else {
-      const w = b.route[b.wp];
+      let w = b.route[b.wp];
+      // a point where the beat only bends round something: walk on past it, no stopping to look
+      if (w.via && Math.hypot(w.x - b.x, w.z - b.z) < VIA_R) { b.wp = (b.wp + 1) % b.route.length; w = b.route[b.wp]; }
       faceHead(b, b.yaw + Math.sin(b.t * 1.1) * 0.42, 5, dt);
       if (moveToward(game, b, w.x, w.z, b.def.walk, dt, 0.8)) { b.wp = (b.wp + 1) % b.route.length; b.pause = b.kind === 'megaGull' ? 2.4 : game.rng.range(1.2, 2.8); b.t = 0; }
     }
@@ -374,6 +381,7 @@ export function startle(game, x, z, radius, towardX, towardZ, playerId, amount =
 
 // --- combat ---------------------------------------------------------------------
 const SITTER_HP = 200, SITTER_HP_PER = 70;
+export const VIA_R = 1.0; // how near a patrol comes to a bend in its beat before turning for the next post
 export const DOWN_TIME = 8; // seconds a floored bird stays out of the fight
 /** The alarm is up: every bird drops its post and the gang becomes a fighting force. */
 export function toShowdown(game, nest, posseSize) {

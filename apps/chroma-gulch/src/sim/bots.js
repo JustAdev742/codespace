@@ -7,12 +7,15 @@
 import { PHASE, TEAM, BTN, EGG, MOUNT, DT } from '../shared/constants.js';
 import { BS, BIRD_DEFS } from '../shared/birds.js';
 import { ROLE_DEFS } from '../shared/roles.js';
-import { angleDiff, clamp, lerp, quatYaw, TAU } from '../shared/math.js';
+import { angleDiff, approachAngle, clamp, lerp, quatYaw, TAU } from '../shared/math.js';
+import { CAMO_HIDDEN } from '../shared/colors.js';
+import { inNest } from '../shared/nests.js';
 import { PLANE } from '../shared/physics/plane.js';
 import { BUGGY } from '../shared/physics/buggy.js';
 import * as Eggs from './eggs.js';
 import * as Vehicles from './vehicles.js';
 import * as Players from './players.js';
+import { VIA_R } from './birds.js';
 import { LEAVE_R } from './phases/raid.js';
 import { hoardSatOn } from './phases/showdown.js';
 
@@ -33,7 +36,7 @@ function newAi(game) {
     t: 0, delay: r.range(1.2, 4.5), skill: r.range(0.75, 1), side: r.sign(),
     lx: 0, lz: 0, stuckT: 0, sideT: 0,
     // sneaking
-    planT: 0, planWait: 0, path: null, pi: 0, pgx: 0, pgz: 0, pvis: -1, goT: 0, waited: 0, block: 0, blockX: 0, blockZ: 0, hide: null, hideT: 0,
+    planT: 0, planWait: 0, path: null, pi: 0, pgx: 0, pgz: 0, pvis: -1, goT: 0, liftT: 0, lift2T: 0, egg2: 0, both: false, jumpy: 0, shun: 0, shunT: 0, legX: 1e9, legZ: 1e9, sure: 0, stare: 0, waited: 0, block: 0, blockX: 0, blockZ: 0, hide: null, hideT: 0, why: '',
     paintX: 1e9, paintZ: 1e9, paintAt: -99, out: null, spot: null, eggId: 0, peekT: 0, hadEgg: false, whistleAt: -1, raidKey: '',
     lid: 0, lidT: 0, lidFor: 0, lidLook: true,
     // driving and flying
@@ -46,7 +49,8 @@ function newAi(game) {
 }
 
 function think(game, dt) {
-  if (game.birds.length) watchHeads(game, dt);
+  const bm = game.botMap;
+  if (bm && bm.filled < bm.W * bm.W && game.nest && bm.key === `${game.nest.id}:${game.day}:${game.phase}`) fillBeats(game, bm, 160);
   for (const p of game.players.values()) {
     if (!isBot(p)) continue;
     const ai = p.ai || (p.ai = newAi(game));
@@ -96,7 +100,9 @@ function face(p, inp, x, z) { inp.yaw = Math.atan2(x - p.body.x, z - p.body.z); 
 /** Hold E, but only when the thing on offer is the thing we came for. */
 function use(p, inp, ...kinds) {
   const c = p.cand;
-  if (c && kinds.includes(c.kind)) { inp.b |= BTN.INTERACT; return true; }
+  // A hold that ended without doing its job - the egg went to somebody quicker - wants the
+  // button let go and pressed again, exactly as it does of a person.
+  if (c && kinds.includes(c.kind)) { if (!p.hold.done) inp.b |= BTN.INTERACT; return true; }
   return false;
 }
 /** Abilities and supers fire on the press, not the hold: press only if it was up last tick. */
@@ -252,12 +258,16 @@ function driveBuggy(game, p, ai, inp, dt) {
 
 // --- sneaking ----------------------------------------------------------------------
 const CELL = 2;
-const OK_COAT = 0.72; // how well the paint must match before a bot trusts it
+const OK_COAT = CAMO_HIDDEN; // a bot trusts the coat the birds cannot see, and no other
 const awake = (b) => b.state !== BS.SLEEP && b.state !== BS.DOWN && !(b.stun > 0) && b.kind !== 'boss';
 
 /** How hard the gang's eyes fall on a spot right now: 0 = nobody is looking there. */
+/** Off the nest floor, where the gang does not look (a stride inside the line, to be sure of it). */
+const offFloor = (game, x, z) => { const n = game.nest; return !!n && !inNest(n, x - Math.sign(x - n.x), z - Math.sign(z - n.z)); };
 function exposureAt(game, x, z) {
-  let e = 0;
+  let e = 0, most = 0;
+  _seer = null;
+  if (offFloor(game, x, z)) return 0;
   for (const b of game.birds) {
     if (!awake(b)) continue;
     const range = b.sight + 2;
@@ -265,9 +275,22 @@ function exposureAt(game, x, z) {
     if (d > range) continue;
     if (!b.flying && d > 1.5 && Math.abs(angleDiff(b.head, Math.atan2(dx, dz))) > b.fov / 2 + 0.22) { if (d < 4) e += 0.35; continue; }
     if (!b.flying && game.world.sightBlocked(b.x, b.z, x, z)) continue;
-    e += lerp(2.6, 0.7, Math.min(1, d / range));
+    const k = lerp(2.6, 0.7, Math.min(1, d / range));
+    e += k;
+    if (k > most) { most = k; _seer = b; }
   }
   return e;
+}
+/** After exposureAt: the bird looking hardest at that spot, if any is. */
+let _seer = null;
+/** Would a bird hear us walk past here? (Half as far as it hears running; a sleeper, a little less: Birds.perceive.) */
+function inEarshot(game, x, z) {
+  for (const b of game.birds) {
+    if (b.state === BS.DOWN || b.stun > 0 || b.kind === 'boss') continue;
+    const r = b.def.hear * 0.5 * (b.state === BS.SLEEP ? 0.6 : 1) + 1.5;
+    if ((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < r * r) return true;
+  }
+  return false;
 }
 /** Distance to the nearest waking bird's reach (negative = inside it), and which bird. */
 function nearestEyes(game, x, z) {
@@ -293,7 +316,7 @@ function nestMap(game) {
   const W = Math.ceil((half * 2) / CELL) + 1, N = W * W;
   const x0 = n.x - half, z0 = n.z - half;
   if (!m || m.key !== key) {
-    m = { key, W, x0, z0, risk: new Float32Array(N), solid: new Uint8Array(N), cost: new Float64Array(N), dyn: new Float32Array(N), from: new Int32Array(N) };
+    m = { key, W, x0, z0, risk: new Float32Array(N), solid: new Uint8Array(N), cost: new Float64Array(N), dyn: new Float32Array(N), from: new Int32Array(N), beat: new Int8Array(N).fill(-1), beats: beatsOf(game), filled: 0 };
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const x = x0 + i * CELL, z = z0 + j * CELL;
       _q.x = x; _q.z = z;
@@ -324,6 +347,62 @@ function nestMap(game) {
 const cellOf = (m, x, z) => clamp(Math.round((z - m.z0) / CELL), 0, m.W - 1) * m.W + clamp(Math.round((x - m.x0) / CELL), 0, m.W - 1);
 const riskAt = (m, x, z) => m.risk[cellOf(m, x, z)];
 const onMap = (m, x, z) => x > m.x0 + 1 && z > m.z0 + 1 && x < m.x0 + (m.W - 1) * CELL - 1 && z < m.z0 + (m.W - 1) * CELL - 1;
+/**
+ * The other half of what watching a nest teaches: where the birds that move can ever look. Every
+ * few strides of each patrol's beat (looking the way it walks), every post it stops at (looking
+ * all round), the ring a spotter flies, and the whole floor where a flock wanders as it pleases.
+ */
+function beatsOf(game) {
+  const out = [], n = game.nest;
+  for (const b of game.birds) {
+    if (b.kind === 'boss' || b.mode === 'post') continue;
+    const range = b.sightBase * game.rules.sightMul + 1.5;
+    if (b.mode === 'patrol' && b.route) {
+      const cone = b.fov / 2 + 0.6, R = b.route;
+      for (let i = 0; i < R.length; i++) {
+        const p0 = R[i], p1 = R[(i + 1) % R.length], len = dist(p0.x, p0.z, p1.x, p1.z), dir = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+        if (p0.via) {
+          // a bend in the beat: it looks the way it came, then the way it goes - not all round
+          const q = R[(i + R.length - 1) % R.length];
+          out.push({ x: p0.x, z: p0.z, dir: Math.atan2(p0.x - q.x, p0.z - q.z), cone, r2: range * range, ring: 0, over: false });
+          out.push({ x: p0.x, z: p0.z, dir, cone, r2: range * range, ring: 0, over: false });
+        } else out.push({ x: p0.x, z: p0.z, dir: 0, cone: 9, r2: range * range, ring: 0, over: false });
+        for (let d = 3; d < len - 1; d += 3) out.push({ x: p0.x + Math.sin(dir) * d, z: p0.z + Math.cos(dir) * d, dir, cone, r2: range * range, ring: 0, over: false });
+      }
+    } else if (b.mode === 'circle') out.push({ x: n.x, z: n.z, dir: 0, cone: 9, r2: 0, ring: b.circleR, reach: range, over: true });
+    else out.push({ x: n.x, z: n.z, dir: 0, cone: 9, r2: (n.r + range) * (n.r + range), ring: 0, over: true }); // wanderers: anywhere on the floor
+  }
+  return out;
+}
+/** A little of the beat map each tick, so that the path search has it without anyone waiting for it. */
+function fillBeats(game, m, n) {
+  const N = m.W * m.W;
+  for (; n > 0 && m.filled < N; n--) onBeat(game, m, m.filled++);
+}
+/** Does any bird's beat ever bring this cell into view? Worked out the first time it is asked about. */
+function onBeat(game, m, k) {
+  let v = m.beat[k];
+  if (v >= 0) return v;
+  const x = m.x0 + (k % m.W) * CELL, z = m.z0 + ((k / m.W) | 0) * CELL;
+  v = 0;
+  for (const s of m.beats) {
+    const dx = x - s.x, dz = z - s.z, d2 = dx * dx + dz * dz;
+    if (s.ring) { if (Math.abs(Math.sqrt(d2) - s.ring) < s.reach) { v = 1; break; } continue; }
+    if (d2 > s.r2) continue;
+    if (s.over) { v = 1; break; }
+    if (s.cone < 4 && d2 > 20 && Math.abs(angleDiff(s.dir, Math.atan2(dx, dz))) > s.cone) continue;
+    if (game.world.sightBlocked(s.x, s.z, x, z)) continue;
+    v = 1; break;
+  }
+  m.beat[k] = v;
+  return v;
+}
+/** Deep shade: ground that no sentry's sweep and no bird's beat ever looks at. The one kind of place to stand holding an egg. */
+function shade(game, m, x, z) {
+  if (!onMap(m, x, z) || offFloor(game, x, z)) return true; // out past the nest's edge: the gang guards its floor, not the road
+  const k = cellOf(m, x, z);
+  return m.risk[k] === 0 && !m.solid[k] && onBeat(game, m, k) === 0;
+}
 
 // a small binary heap for the path search
 const hk = [], hv = [];
@@ -347,7 +426,8 @@ const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1,
  * costs extra in proportion to how visible we are (`vis`: 1 with an egg in hand).
  */
 function planPath(game, m, sx, sz, gx, gz, vis) {
-  const W = m.W, risk = m.risk, solid = m.solid, cost = m.cost, from = m.from, dyn = m.dyn;
+  const W = m.W, risk = m.risk, solid = m.solid, cost = m.cost, from = m.from, dyn = m.dyn, beat = m.beat;
+  const lit = vis >= 1 ? 1.2 : 0; // with an egg, ground on a patrol's beat is worth a detour; painted, it is not
   const s = cellOf(m, sx, sz), g = cellOf(m, gx, gz);
   cost.fill(Infinity); dyn.fill(0);
   // birds on the move: stay clear of where they are, and clearer of where they are headed
@@ -374,7 +454,7 @@ function planPath(game, m, sx, sz, gx, gz, vis) {
       if (vi < 0 || vj < 0 || vi >= W || vj >= W) continue;
       const v = vj * W + vi;
       if (solid[v] && v !== g) continue;
-      const c = k + NB[n][2] * CELL * (1 + vis * (risk[v] * 5 + dyn[v] * 3));
+      const c = k + NB[n][2] * CELL * (1 + vis * (risk[v] * 5 + dyn[v] * 3 + (beat[v] > 0 ? lit : 0)));
       if (c < cost[v]) { cost[v] = c; from[v] = u; hpush(c, v); }
     }
   }
@@ -387,68 +467,173 @@ function planPath(game, m, sx, sz, gx, gz, vis) {
   return path;
 }
 
-const _clear = { ok: true, t: 1e9, bird: null };
+// --- reading the gang ------------------------------------------------------------------
+const TRK_STEP = 0.25, TRK_N = 49; // twelve seconds ahead, four looks a second
+const STOPS = [1.2, 2.0, 2.8], GULL_STOPS = [2.4]; // how long a patrol stands at a post: see Birds.think
 /**
- * Will these spots stay unwatched for the next `T` seconds? Read the way a person reads it:
- * where each head is pointing, which way it is turning, and how long until it comes round.
+ * Where a bird about its routine will be for the next twelve seconds, and where it will be
+ * looking: what anyone learns by watching a nest for a minute. A sentry swings its head from one
+ * end of its arc to the other; a patrol walks to its next post, stands there looking left and
+ * right, and walks on; a spotter flies its circle. How long a patrol stands is the one thing
+ * nobody can know, so its walk is worked out three times - a short stop, a middling one, a long
+ * one - and a spot counts as watched if any of the three says so.
+ * Four numbers a look: x, z, where the head points, and how far either side of that it may swing
+ * before the next look. Returns null for a bird that has dropped its routine: no reading those.
+ */
+function birdTracks(game, b) {
+  const k = b._trk || (b._trk = { tick: -99, list: [], still: false, all: false });
+  if (game.tick >= k.tick && game.tick - k.tick < 6) return k.on ? k.list : null;
+  k.tick = game.tick; k.on = false;
+  const dt = TRK_STEP / 2;
+  if (b.mode === 'post' && b.home && b.state === BS.IDLE) {
+    // the sweep in Birds.think, run forward
+    const tr = k.list[0] || (k.list[0] = new Float32Array(TRK_N * 4));
+    let ph = b.phase, head = b.head, last = head;
+    const rate = 0.42 * b.sweep;
+    for (let i = 0; i < TRK_N; i++) {
+      const o = i * 4;
+      tr[o] = b.x; tr[o + 1] = b.z; tr[o + 2] = head; tr[o + 3] = 0.06 + Math.abs(angleDiff(last, head)) * 0.5;
+      last = head;
+      for (let j = 0; j < 2; j++) {
+        ph += dt * rate;
+        const sn = Math.sin(ph);
+        head = approachAngle(head, b.home.yaw + b.home.arc * Math.sign(sn) * Math.pow(Math.abs(sn), 0.55), 3.2 * dt);
+      }
+    }
+    k.list.length = 1; k.still = true; k.all = false; k.on = true;
+    return k.list;
+  }
+  if (b.mode === 'patrol' && b.route && (b.state === BS.PATROL || b.state === BS.RETURN)) {
+    const stops = b.kind === 'megaGull' ? GULL_STOPS : STOPS;
+    const route = b.route, n = route.length, turn = b.def.turn * 2.2, walk = b.def.walk * (b.slow > 0 ? 0.5 : 1);
+    for (let h = 0; h < stops.length; h++) {
+      const tr = k.list[h] || (k.list[h] = new Float32Array(TRK_N * 4));
+      let x = b.x, z = b.z, yaw = b.yaw, wp = b.wp, since = b.t, last = yaw;
+      let stop = b.state === BS.PATROL && b.pause > 0 ? Math.max(0, stops[h] - b.t) : 0;
+      for (let i = 0; i < TRK_N; i++) {
+        const o = i * 4;
+        tr[o] = x; tr[o + 1] = z;
+        if (stop > 0) { tr[o + 2] = yaw + Math.sin(since * 1.5) * 1.1; tr[o + 3] = 0.3; } else { tr[o + 2] = yaw; tr[o + 3] = 0.45 + Math.abs(angleDiff(last, yaw)) * 0.5; }
+        last = yaw;
+        for (let j = 0; j < 2; j++) {
+          since += dt;
+          if (stop > 0) { stop -= dt; continue; }
+          let w = route[wp], dx = w.x - x, dz = w.z - z, d = Math.hypot(dx, dz);
+          if (w.via && d < VIA_R) { wp = (wp + 1) % n; w = route[wp]; dx = w.x - x; dz = w.z - z; d = Math.hypot(dx, dz); } // a bend in the beat: no stop
+          if (d < 0.8) { wp = (wp + 1) % n; stop = stops[h]; since = 0; continue; }
+          const want = Math.atan2(dx, dz);
+          yaw = approachAngle(yaw, want, turn * dt);
+          const sp = Math.min(walk, d / dt) * (0.3 + 0.7 * Math.max(0, Math.cos(angleDiff(yaw, want))));
+          x += Math.sin(yaw) * sp * dt; z += Math.cos(yaw) * sp * dt;
+        }
+      }
+    }
+    k.list.length = stops.length; k.still = false; k.all = false; k.on = true;
+    return k.list;
+  }
+  if (b.mode === 'circle' && b.nest && b.state === BS.PATROL) {
+    // overhead: it sees all round, over every rock, and its circle never changes
+    const tr = k.list[0] || (k.list[0] = new Float32Array(TRK_N * 4));
+    const om = (TAU / 30) * b.circleDir, nx = b.nest.x, nz = b.nest.z;
+    for (let i = 0; i < TRK_N; i++) {
+      const o = i * 4, ph = b.phase + om * i * TRK_STEP;
+      tr[o] = nx + Math.sin(ph) * b.circleR; tr[o + 1] = nz + Math.cos(ph) * b.circleR; tr[o + 2] = 0; tr[o + 3] = 9;
+    }
+    k.list.length = 1; k.still = false; k.all = true; k.on = true;
+    return k.list;
+  }
+  return null;
+}
+/**
+ * When, in the next `T` seconds, does this bird first look at where we will be? Each spot is
+ * only ours for a while: from a moment before we reach it (`eta`) to a moment after, and the last
+ * one for `hold` seconds more, because that is where we stop. A spot with no `eta` is ours throughout.
+ */
+function gazeAt(game, b, tracks, pts, T, hold, range, halfFov) {
+  const w = game.world, k = b._trk, end = pts.length - 1, r2 = range * range;
+  if (k.still) {
+    // it never leaves its post: is anything of ours within its reach at all?
+    let near = false;
+    for (let j = 0; j <= end && !near; j++) { const dx = pts[j].x - b.x, dz = pts[j].z - b.z; near = dx * dx + dz * dz <= r2; }
+    if (!near) return 1e9;
+  }
+  const K = Math.min(TRK_N - 1, Math.ceil((T + hold) / TRK_STEP));
+  let first = 1e9;
+  for (const tr of tracks) {
+    look: for (let i = 0; i <= K; i++) {
+      const ts = i * TRK_STEP;
+      if (ts >= first) break;
+      const o = i * 4, x = tr[o], z = tr[o + 1], head = tr[o + 2], cone = halfFov + tr[o + 3] + 0.1;
+      for (let j = 0; j <= end; j++) {
+        const pt = pts[j];
+        if (pt.eta === undefined) { if (ts > T) continue; } else if (ts < pt.eta - 0.8 || ts > pt.eta + 1.2 + (j === end ? hold : 0)) continue;
+        const dx = pt.x - x, dz = pt.z - z, d2 = dx * dx + dz * dz;
+        if (d2 > r2) continue;
+        if (!k.all) {
+          if (d2 > 20 && Math.abs(angleDiff(head, Math.atan2(dx, dz))) > cone) continue; // closer than that it hears us pass
+          if (w.sightBlocked(x, z, pt.x, pt.z)) continue;
+        }
+        first = ts;
+        break look;
+      }
+    }
+  }
+  return first;
+}
+
+const _clear = { ok: true, t: 1e9, bird: null }, _inn = [];
+/**
+ * Will these spots stay unwatched for the next `T` seconds? Read the way a person reads it: for
+ * a bird about its routine, where its sweep, its beat or its circle takes its eyes and when (see
+ * birdTracks); for one that has dropped its routine, only where it faces now.
  * Returns the soonest any gaze could arrive, and whose.
  */
-function clearFor(game, pts, T) {
+function clearFor(game, pts, T, hold = 0) {
   let soonest = 1e9, who = null;
   const w = game.world;
+  // only the spots on the nest floor are anybody's business
+  _inn.length = 0;
+  for (let j = 0; j < pts.length; j++) if (!offFloor(game, pts[j].x, pts[j].z)) _inn.push(pts[j]);
+  if (_inn.length < pts.length) {
+    if (!_inn.length) { _clear.t = 1e9; _clear.bird = null; _clear.ok = true; return _clear; }
+    if (_inn[_inn.length - 1] !== pts[pts.length - 1]) hold = 0; // the stop at the end is off the floor
+    pts = _inn;
+  }
   for (const b of game.birds) {
     if (!awake(b)) continue;
-    let t = 1e9;
-    const posted = b.mode === 'post' && b.home;
-    const routine = b.state === BS.IDLE || b.state === BS.PATROL;
     const distracted = b.state === BS.DISTRACTED;
-    const range = (posted ? b.sightBase * game.rules.sightMul : b.sight) * (distracted ? 0.55 : 1) + 1.5;
+    const full = b.sightBase * game.rules.sightMul * (b.boost > 0 ? 1.15 : 1) + 1.5; // as Birds.perceive has it
+    const range = distracted ? (full - 1.5) * 0.55 + 1.5 : full;
     const halfFov = (distracted ? b.fov * 0.5 : b.fov) / 2;
+    const tracks = birdTracks(game, b);
+    if (tracks) {
+      const at = gazeAt(game, b, tracks, pts, T, hold, range, halfFov);
+      if (at < 1e9 && Math.min(at, T) < soonest) { soonest = Math.min(at, T); who = b; }
+      continue;
+    }
+    // staring, investigating, pecking at a pebble, wandering: no reading it, only where it faces
+    let t = 1e9;
+    const posted = b.mode === 'post';
+    // a pebble holds its eye for `dTime`; after that it looks up, sees as far as ever, and may turn any way
+    const until = distracted ? b.dTime : 0, after = distracted && until < T ? full : 0;
+    const reach = Math.max(range, after) + (posted ? 0 : b.def.walk * (T - until) * 0.8);
     for (const pt of pts) {
       const dx = pt.x - b.x, dz = pt.z - b.z, d = Math.hypot(dx, dz);
-      if (!posted || !routine) {
-        // a bird on its feet, or one that has stopped its routine: no reading it, only where it faces
-        const reach = range + (posted ? 0 : b.def.walk * T * 0.8);
-        if (d > reach) continue;
-        if (!b.flying && w.sightBlocked(b.x, b.z, pt.x, pt.z)) continue;
-        const off = Math.abs(angleDiff(b.head, Math.atan2(dx, dz)));
-        if (distracted) { if (off < halfFov + 0.3 || b.dTime < T) t = Math.min(t, off < halfFov + 0.3 ? 0 : b.dTime); continue; }
-        const wide = halfFov + (b.pause > 0 || !routine ? 1.25 : 0.7);
-        if (off < wide || d < 5) t = 0;
+      if (d > reach) continue;
+      if (b.flying) { t = 0; continue; } // overhead and off its circle: it sees all round
+      if (w.sightBlocked(b.x, b.z, pt.x, pt.z)) continue;
+      const off = Math.abs(angleDiff(b.head, Math.atan2(dx, dz)));
+      if (distracted) {
+        if (off < halfFov + 0.3 && d < range + (posted ? 0 : b.def.walk * T * 0.8)) t = 0;
+        else if (after) t = Math.min(t, until);
         continue;
       }
-      // a posted bird on its sweep
-      if (d > range) continue;
-      const dir = Math.atan2(dx, dz);
-      if (d > 1.5 && Math.abs(angleDiff(b.home.yaw, dir)) > b.home.arc + halfFov + 0.12) continue; // never looks there
-      if (w.sightBlocked(b.x, b.z, pt.x, pt.z)) continue;
-      const delta = angleDiff(b.head, dir), gap = Math.abs(delta) - halfFov - 0.1;
-      if (gap <= 0) { t = 0; continue; }
-      const om = b.headW || 0; // rad/s, + = turning left
-      let eta;
-      if (Math.abs(om) > 0.06 && Math.sign(om) === Math.sign(delta)) eta = gap / Math.max(Math.abs(om), 0.3);
-      else if (Math.abs(om) <= 0.06) eta = gap / 0.5; // parked at the end of its sweep: about to come back
-      else {
-        // turning away: it has to reach the far end of its arc and come all the way back
-        const off = angleDiff(b.home.yaw, b.head);
-        const toEnd = Math.max(0, b.home.arc + Math.sign(delta) * off);
-        eta = (2 * toEnd + gap) / 0.5 + 0.8;
-      }
-      if (eta < t) t = eta;
+      if (off < halfFov + 1.25 || d < 5) t = 0;
     }
     if (t < soonest) { soonest = t; who = b; }
   }
-  _clear.t = soonest; _clear.bird = who; _clear.ok = soonest > T;
+  _clear.t = soonest; _clear.bird = who; _clear.ok = soonest > T; // a gaze that lands as we arrive is not clear
   return _clear;
-}
-/** Bots watch the heads turn, like anyone would: keep each bird's turning rate up to date. */
-function watchHeads(game, dt) {
-  for (const b of game.birds) {
-    if (b._h === undefined) { b._h = b.head; b.headW = 0; continue; }
-    const om = angleDiff(b._h, b.head) / dt;
-    b.headW = b.headW + (om - b.headW) * Math.min(1, dt * 8);
-    b._h = b.head;
-  }
 }
 /** Flick a pebble so that `bird` turns its back on (x, z). Returns whether one was thrown. */
 function pebbleAway(game, p, inp, bird, x, z) {
@@ -502,9 +687,9 @@ function stealthMove(game, p, ai, inp, x, z, arrive) {
   const path = ai.path;
   while (ai.pi < path.length - 1 && dist(b.x, b.z, path[ai.pi].x, path[ai.pi].z) < 1.5) ai.pi++;
   const next = path[ai.pi];
-  const hereRisk = riskAt(m, b.x, b.z), live = exposureAt(game, b.x, b.z);
+  const hereRisk = riskAt(m, b.x, b.z), live = exposureAt(game, b.x, b.z), seer = _seer;
   const eyes = nearestEyes(game, b.x, b.z);
-  const hush = eyes.d < (eyes.bird ? eyes.bird.def.hear + 2.5 : 0); // close enough to be heard walking
+  const hush = inEarshot(game, b.x, b.z); // close enough to be heard walking
 
   if (!carrying) {
     if (p.painting > 0) { inp.b |= BTN.PAINT; return 1e9; } // finish the coat
@@ -521,17 +706,21 @@ function stealthMove(game, p, ai, inp, x, z, arrive) {
       }
     }
     if (camo >= OK_COAT) {
-      // under a stare with a good coat: be a patch of floor until it moves on
-      if (live > 0 && p.seen > 0.14 && ai.waited < 7) { ai.waited += DT; return d; }
-      // the next step is onto ground this coat does not suit, where birds look: wait for a gap
+      // under a stare with a good coat: be a patch of floor until it moves on (held still, there is nothing to see)
+      if (live > 0 && p.seen > 0.14 && ai.stare < 12) { ai.stare += DT; return d; }
+      ai.stare = Math.max(0, ai.stare - DT * 0.5);
+      // the next step is onto ground this coat does not suit, where birds look: a second of being
+      // the wrong colour while the new coat goes on. Wait for a gap - and when patience runs out,
+      // still never step out under a gaze that is on the spot this moment
       if (watchedNext && !dashing && Players.camoAt(game, p, next.x, next.z) < OK_COAT) {
-        const c = clearFor(game, [next], 2.6);
-        if (!c.ok && ai.waited < 10) {
+        _spot[0].x = next.x; _spot[0].z = next.z; _spot[0].eta = undefined;
+        const c = clearFor(game, _spot, 1.6 + game.rules.paintTime);
+        if (!c.ok && (ai.waited < 10 || (c.t < 0.9 && ai.waited < 40))) {
           ai.waited += DT;
           if (ai.waited > 2.5 && c.bird) pebbleAway(game, p, inp, c.bird, next.x, next.z);
           return d;
         }
-        ai.goT = game.time + 1.3;
+        ai.goT = game.time + 1.3; ai.legX = 1e9;
       }
     }
     ai.waited = Math.max(0, ai.waited - DT * 2);
@@ -541,67 +730,129 @@ function stealthMove(game, p, ai, inp, x, z, arrive) {
   }
 
   // --- an egg in hand ---
+  // No paint hides it, so there are two kinds of ground: deep shade, where no bird about its
+  // routine ever looks and a thief may stand as long as it likes, and everything else, which is
+  // crossed in one go, from shade to shade, when the timing of every gaze allows it.
   ai.block = 0;
   const speed = hush ? -1 : 0;
-  if (dashing || hereRisk > 0 || live > 0) {
-    // in the open: no stopping now
-    if (!dashing && p.seen > 0.3 && eyes.bird) pebbleAway(game, p, inp, eyes.bird, b.x, b.z);
-    moveTo(p, ai, inp, next.x, next.z, speed, 0.3);
-    return d;
-  }
-  // in shadow: is the next stretch of watched ground clear for long enough to cross it?
-  const pts = [];
-  let len = dist(b.x, b.z, next.x, next.z);
-  for (let i = ai.pi; i < path.length; i++) {
-    const pt = path[i];
-    if (i > ai.pi) len += dist(path[i - 1].x, path[i - 1].z, pt.x, pt.z);
-    pts.push(pt);
-    if (pt.r === 0 || len > 20) break;
+  if (dashing) {
+    // committed to a crossing: it ends where the shade begins, not when a clock says so
+    if (dist(b.x, b.z, ai.legX, ai.legZ) > 0.9) { ai.why = 'dash'; moveTo(p, ai, inp, next.x, next.z, speed, 0.3); return d; }
+    ai.goT = 0;
   }
   const v = hush ? 2.2 : p.carry.length > 1 ? 2.8 : 3.5;
-  const T = len / v + 0.5;
-  // patience wears thin: after a long wait a bot takes a chance, as a person would
-  const need = T * clamp(1.15 - ai.waited * 0.035 - (1 - ai.skill) * 0.4, 0.5, 1.15);
-  const c = clearFor(game, pts, need);
-  if (!c.ok) {
-    ai.waited += DT;
-    ai.block = c.bird ? c.bird.id : 0;
-    const mid = pts[pts.length >> 1];
-    ai.blockX = mid.x; ai.blockZ = mid.z;
-    if (ai.waited > 1.5 && c.bird && c.bird.mode === 'post') pebbleAway(game, p, inp, c.bird, mid.x, mid.z);
-    // waiting is only safe while nothing is walking this way
+  const inShade = shade(game, m, b.x, b.z);
+  if (live > 0 || !inShade) {
+    // somewhere a gaze is, or will be. If the way on is clear, that is the best place to be...
+    const leg = legFrom(game, m, path, ai.pi, b.x, b.z, 0, v, _pts);
+    const c = clearFor(game, _pts, leg.T, 2);
+    ai.sure = c.ok ? ai.sure + DT : 0;
+    if (ai.sure > SURE) { ai.why = 'go'; ai.hide = null; ai.waited = 0; setOff(game, ai, leg); moveTo(p, ai, inp, next.x, next.z, speed, 0.3); return d; }
+    const onward = c.ok ? leg.T : c.t;
+    // ...and if not, wherever it will be longest before a bird looks
     ai.hideT -= DT;
-    if (ai.hideT <= 0) {
-      ai.hideT = 0.4;
-      _here[0].x = b.x; _here[0].z = b.z;
-      const mine = clearFor(game, _here, 3);
-      ai.hide = mine.ok || !mine.bird ? null : hidingPlace(game, m, b, mine.bird);
-    }
-    if (ai.hide) moveTo(p, ai, inp, ai.hide.x, ai.hide.z, -1, 0.6);
+    if (ai.hideT <= 0 || !ai.hide) { ai.hideT = 0.35; ai.hide = refuge(game, m, b, ai.hide); }
+    if (live > 0 && p.seen > 0.3 && seer) pebbleAway(game, p, inp, seer, b.x, b.z);
+    if (!ai.hide.deep && onward > ai.hide.peace + 1) { ai.why = 'push'; moveTo(p, ai, inp, next.x, next.z, speed, 0.3); return d; } // nowhere to hide: better seen late than soon
+    ai.why = live > 0 ? 'flee' : 'hide';
+    if (dist(b.x, b.z, ai.hide.x, ai.hide.z) > 0.5) moveTo(p, ai, inp, ai.hide.x, ai.hide.z, live > 0 ? 0 : speed, 0.4);
     return d;
   }
   ai.hide = null;
+  if (next.deep === undefined) next.deep = shade(game, m, next.x, next.z);
+  if (next.deep) { ai.why = 'shade'; ai.waited = 0; moveTo(p, ai, inp, next.x, next.z, speed, 0.3); return d; } // shade all the way: nothing to time
+  // at the edge of the shade: is the crossing to the next patch of it clear for as long as it takes?
+  const leg = legFrom(game, m, path, ai.pi, b.x, b.z, 0, v, _pts);
+  // patience wears thin: after a long wait a bot takes a chance, as a person would
+  const nerve = clamp(1.15 - ai.waited * 0.02 - (1 - ai.skill) * 0.4, 0.6, 1.15);
+  const c = clearFor(game, _pts, leg.T * nerve, nerve >= 1 ? 2 : 0); // and two seconds' peace where it ends, while there is patience for it
+  ai.sure = c.ok ? ai.sure + DT : 0;
+  if (ai.sure <= SURE) {
+    // not clear - or clear only this instant, which is no way to stake an egg
+    ai.why = 'wait';
+    ai.waited += DT;
+    ai.block = c.bird ? c.bird.id : 0;
+    const mid = _pts[_pts.length >> 1];
+    ai.blockX = mid.x; ai.blockZ = mid.z;
+    if (ai.waited > 1.5 && c.bird && c.bird.mode === 'post') pebbleAway(game, p, inp, c.bird, mid.x, mid.z);
+    return d;
+  }
+  ai.why = 'go';
   ai.waited = 0;
-  if (pts[pts.length - 1].r > 0 || pts.length > 1) ai.goT = game.time + T;
+  setOff(game, ai, leg);
   moveTo(p, ai, inp, next.x, next.z, speed, 0.3);
   return d;
 }
+const SURE = 0.2; // seconds a crossing must go on looking clear before an egg is staked on it
+const _pts = [], _leg = { T: 0, open: false, x: 0, z: 0 }, _from = { x: 0, z: 0, r: 0, eta: 0, deep: false }, _mid = { x: 0, z: 0, r: 0, eta: 0, deep: false };
+/** Commit to the crossing just judged: no second thoughts until its far end (or well past the time it should take). */
+function setOff(game, ai, leg) { ai.goT = game.time + leg.T + 2.5; ai.legX = leg.x; ai.legZ = leg.z; ai.sure = 0; }
+/**
+ * The stretch of `path` from index `i` (and from (x, z), `t0` seconds from now, at `v` m/s) to
+ * the next patch of deep shade, or out of the nest: fills `pts` with it, each spot stamped with
+ * when we would reach it. Returns how long the whole of it takes.
+ */
+function legFrom(game, m, path, i, x, z, t0, v, pts) {
+  let len = 0, open = false;
+  pts.length = 0;
+  // where we stand counts, until we have left it - and so does the first stride, if it is a long one
+  _from.x = x; _from.z = z; _from.eta = t0 * 0.5;
+  pts.push(_from);
+  if (i < path.length && dist(x, z, path[i].x, path[i].z) > 3) {
+    _mid.x = (x + path[i].x) / 2; _mid.z = (z + path[i].z) / 2; _mid.eta = t0 + dist(x, z, path[i].x, path[i].z) / (2 * v);
+    pts.push(_mid);
+  }
+  for (; i < path.length; i++) {
+    const pt = path[i];
+    len += dist(x, z, pt.x, pt.z); x = pt.x; z = pt.z;
+    pt.eta = t0 + len / v;
+    pts.push(pt);
+    if (pt.deep === undefined) pt.deep = shade(game, m, pt.x, pt.z);
+    if (!pt.deep) open = true; else if (open) break;
+    if (len > 40) break;
+  }
+  _leg.T = t0 + len / v + 0.4; _leg.open = open; _leg.x = x; _leg.z = z;
+  return _leg;
+}
 const _here = [{ x: 0, z: 0, r: 0 }];
-/** Somewhere close by that `bird` cannot see into and nobody else is watching. */
-function hidingPlace(game, m, b, bird) {
-  let best = null, bs = 1e9;
-  for (let a = 0; a < 12; a++) {
-    for (const r of [3, 6, 9]) {
-      const x = b.x + Math.sin(a * 0.5236) * r, z = b.z + Math.cos(a * 0.5236) * r;
-      if (!onMap(m, x, z)) continue;
-      const k = cellOf(m, x, z);
-      if (m.solid[k] || m.risk[k] > 0) continue;
-      const hidden = game.world.sightBlocked(bird.x, bird.z, x, z);
-      const far = dist(x, z, bird.x, bird.z);
-      if (!hidden && far < bird.sight + 6) continue;
-      if (exposureAt(game, x, z) > 0) continue;
-      const sc = r + (hidden ? 0 : 4) - far * 0.15;
-      if (sc < bs) { bs = sc; best = { x, z }; }
+const _spot = [{ x: 0, z: 0, r: 0, eta: 0 }];
+const RINGS = [3.5, 7, 11, 15, 20];
+/**
+ * With an egg in hand and nowhere good to be: the place within a short run where it will be
+ * longest before any bird looks - deep shade for preference, which is for good. It is asked again
+ * every few tenths of a second (`cur` is the last answer, kept unless something clearly better
+ * turns up), so a bot keeps a rock between itself and a patrol the way anyone would: by moving
+ * round it as the bird walks past. The answer says how long the spot buys (`peace`) and whether it is deep shade.
+ */
+function refuge(game, m, b, cur) {
+  const T = 6;
+  let best = null, bs = -1e9;
+  const rate = (x, z, walk, keep) => {
+    _spot[0].x = x; _spot[0].z = z; _spot[0].eta = walk / 3.4;
+    const c = clearFor(game, _spot, T, T);
+    const deep = shade(game, m, x, z);
+    const peace = c.ok ? T + 2 : c.t;
+    const sc = peace + (deep ? 4 : 0) - walk * 0.12 + keep; // peace bought, less the run
+    if (sc > bs) { bs = sc; best = { x, z, peace, deep }; }
+  };
+  rate(b.x, b.z, 0, 0.3);
+  if (cur) rate(cur.x, cur.z, dist(b.x, b.z, cur.x, cur.z), 1.2);
+  if (onMap(m, b.x, b.z)) {
+    // the patches of deep shade within a few steps, wherever the rings below happen to miss them
+    const ci = Math.round((b.x - m.x0) / CELL), cj = Math.round((b.z - m.z0) / CELL);
+    for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) {
+      if (i < 0 || j < 0 || i >= m.W || j >= m.W) continue;
+      const k = j * m.W + i;
+      if (m.solid[k] || m.risk[k] > 0 || onBeat(game, m, k)) continue;
+      const x = m.x0 + i * CELL, z = m.z0 + j * CELL;
+      rate(x, z, dist(b.x, b.z, x, z), 0);
+    }
+  }
+  for (let a = 0; a < 8; a++) {
+    for (const r of RINGS) {
+      const x = b.x + Math.sin(a * 0.7854) * r, z = b.z + Math.cos(a * 0.7854) * r;
+      if (onMap(m, x, z) && m.solid[cellOf(m, x, z)]) continue;
+      rate(x, z, r * (game.world.sightBlocked(b.x, b.z, x, z) ? 1.6 : 1), 0); // round the rock, not through it
     }
   }
   return best;
@@ -671,11 +922,12 @@ function lidErrand(game, p, ai, inp, dt) {
 const isCentral = (game, e) => dist(e.x, e.z, game.nest.hoard.x, game.nest.hoard.z) < 3;
 function chooseEgg(game, p, ai) {
   const taken = new Set();
-  for (const q of game.players.values()) if (q !== p && q.ai && q.ai.eggId) taken.add(q.ai.eggId);
+  for (const q of game.players.values()) if (q !== p && q.ai && q.ai.eggId) { taken.add(q.ai.eggId); if (q.ai.egg2) taken.add(q.ai.egg2); }
   const bp = game.buggy.s.p, tongue = p.role === 'tongue';
   let best = null, bs = 1e9;
   for (const e of game.eggs.values()) {
     if (e.state !== EGG.NEST || e.locked || e.kind === 1 || taken.has(e.id)) continue;
+    if (e.id === ai.shun && game.time < ai.shunT) continue; // a bird will not leave that one alone
     const central = isCentral(game, e);
     // the clutch under the sitter is a job for a long tongue, and a last resort even then
     if (central && !tongue) continue;
@@ -690,7 +942,7 @@ function raid(game, p, ai, inp, dt) {
   const st = game.state, bp = game.buggy.s.p, rules = game.rules, b = p.body;
   if (p.team === TEAM.BIRD) { turncoatRaid(game, p, ai, inp); return; }
   const key = game.nest.id + game.day;
-  if (ai.raidKey !== key) { ai.raidKey = key; ai.eggId = 0; ai.whistleAt = -1; ai.peekT = 0; ai.hadEgg = false; ai.waited = 0; ai.path = null; ai.goT = 0; ai.out = null; ai.spot = null; planLid(game, p, ai); }
+  if (ai.raidKey !== key) { ai.raidKey = key; ai.eggId = 0; ai.whistleAt = -1; ai.peekT = 0; ai.hadEgg = false; ai.waited = 0; ai.stare = 0; ai.sure = 0; ai.path = null; ai.goT = 0; ai.liftT = 0; ai.lift2T = 0; ai.egg2 = 0; ai.jumpy = 0; ai.shun = 0; ai.hide = null; ai.out = null; ai.spot = null; planLid(game, p, ai); }
   const hs = humans(game);
   const late = game.subT > rules.raidTime - 55;
   const humansGo = hs.length > 0 && hs.every((q) => q.leaving);
@@ -725,13 +977,11 @@ function raid(game, p, ai, inp, dt) {
   // --- carrying: straight back to the crate ---
   if (p.carry.length) {
     ai.eggId = 0;
+    if (game.time >= ai.lift2T) ai.egg2 = 0;
     if (p.team === TEAM.RANGER) { use(p, inp, 'setdown', 'handoff'); return; }
     // Tail has room for a second one if it is close by
-    if (p.role === 'tail' && p.carry.length < 2 && !late) {
-      let near = null, nd = 9;
-      for (const e of game.eggs.values()) { if (e.state !== EGG.NEST || e.locked || isCentral(game, e)) continue; const d = dist(b.x, b.z, e.x, e.z); if (d < nd) { nd = d; near = e; } }
-      if (near) { if (nd < 1.7) { if (!use(p, inp, 'pickup')) moveTo(p, ai, inp, near.x, near.z, -1, 0.5); } else stealthMove(game, p, ai, inp, near.x, near.z, 1.2); return; }
-    }
+    // (the one lying beside the first, taken in the same breath: the way out was judged for both)
+    if (p.role === 'tail' && p.carry.length < 2 && game.time < ai.lift2T && secondEgg(game, p) && use(p, inp, 'pickup')) return;
     const c = Eggs.cratePos(game, _c);
     if (use(p, inp, 'deposit')) return;
     stealthMove(game, p, ai, inp, c[0], c[2], 1.7);
@@ -750,18 +1000,35 @@ function raid(game, p, ai, inp, dt) {
         // Tongue lifts it from a patch of shadow instead of walking up to it
         const spot = tongueSpot(game, p, ai, e);
         if (dist(b.x, b.z, spot.x, spot.z) < 1.5) {
-          if (p.cd.ability <= 0 && !game.world.sightBlocked(b.x, b.z, e.x, e.z)) { inp.ax = e.x; inp.az = e.z; inp.yaw = Math.atan2(e.x - b.x, e.z - b.z); tap(p, inp, BTN.ABILITY); }
+          if (keepCoat(game, p, ai, inp)) return; // however long the wait, in a coat that suits the spot
+          if (p.cd.ability > 0 || game.world.sightBlocked(b.x, b.z, e.x, e.z)) return;
+          // a bird beside the egg jumps when it goes and stares down the tongue: wait for it to walk
+          // on, toss a pebble past one that will not, and in the end find another egg
+          const jumpy = cuckoo ? null : startles(game, p, e);
+          if (jumpy) {
+            ai.sure = 0; ai.jumpy += DT;
+            if (ai.jumpy > 3 && jumpy.mode === 'post') pebbleAway(game, p, inp, jumpy, e.x, e.z);
+            if (ai.jumpy > 14) { ai.shun = e.id; ai.shunT = game.time + 40; ai.eggId = 0; ai.spot = null; ai.jumpy = 0; }
+            return;
+          }
+          ai.jumpy = 0;
+          // the egg lands in its hands, and from then on no coat hides it: the same wait as a walk-up lift
+          if (!readyToLift(game, p, ai, inp)) return;
+          inp.ax = e.x; inp.az = e.z; inp.yaw = Math.atan2(e.x - b.x, e.z - b.z); tap(p, inp, BTN.ABILITY);
           return;
         }
         stealthMove(game, p, ai, inp, spot.x, spot.z, 1.2);
         return;
       }
-      if (d < 1.7) {
-        if (!readyToLift(game, p, ai, inp)) return; // still and painted, waiting for the way out to clear
-        if (!use(p, inp, 'pickup')) moveTo(p, ai, inp, e.x, e.z, -1, 0.5);
-        return;
-      }
-      stealthMove(game, p, ai, inp, e.x, e.z, 1.2);
+      // a Tail stands between its egg and the one lying next to it, to take both in one go
+      const mate = p.role === 'tail' ? mateOf(game, p, e) : null;
+      ai.egg2 = mate ? mate.id : 0;
+      if (mate) {
+        const mx = (e.x + mate.x) / 2, mz = (e.z + mate.z) / 2;
+        if (dist(b.x, b.z, mx, mz) > 0.7) { stealthMove(game, p, ai, inp, mx, mz, 0.5); return; }
+      } else if (d >= 1.7) { stealthMove(game, p, ai, inp, e.x, e.z, 1.2); return; }
+      if (!readyToLift(game, p, ai, inp)) return; // still and painted, waiting for the way out to clear
+      if (!use(p, inp, 'pickup')) moveTo(p, ai, inp, e.x, e.z, -1, 0.5);
       return;
     }
   }
@@ -777,21 +1044,79 @@ function raid(game, p, ai, inp, dt) {
  * Standing by an egg on watched ground. Once it is lifted there is no hiding it, so wait -
  * still, and painted - until the first dash toward the crate is clear.
  */
+/** Standing and waiting: see to the coat when it has worn thin or never suited this ground. True while the brush is busy. */
+function keepCoat(game, p, ai, inp) {
+  if (p.painting > 0) { inp.b |= BTN.PAINT; return true; }
+  if ((p.camo || 0) < OK_COAT && !p.paintDone && game.time - ai.paintAt > 3) { ai.paintAt = game.time; inp.b |= BTN.PAINT; return true; }
+  return false;
+}
+const LIFT = 0.7; // seconds from deciding to having a nest egg in hand (the hold is half a second)
+/** The egg lying beside this one in its clutch, if it is still there and nobody else has their eye on it. */
+function mateOf(game, p, e) {
+  let best = null, bd = 1.6;
+  for (const o of game.eggs.values()) {
+    if (o === e || o.state !== EGG.NEST || o.locked || o.kind === 1 || isCentral(game, o)) continue;
+    const d = dist(e.x, e.z, o.x, o.z);
+    if (d >= bd) continue;
+    let spoken = false;
+    for (const q of game.players.values()) if (q !== p && q.ai && (q.ai.eggId === o.id || q.ai.egg2 === o.id)) spoken = true;
+    if (!spoken) { bd = d; best = o; }
+  }
+  return best;
+}
+/** A second egg within arm's reach of a Tail with a hand free, if there is one. */
+function secondEgg(game, p) {
+  const b = p.body;
+  for (const e of game.eggs.values()) {
+    if (e.state !== EGG.NEST || e.locked || e.id === p.ai.eggId || isCentral(game, e)) continue;
+    if (dist(b.x, b.z, e.x, e.z) < Eggs.TUNE.REACH - 0.25) return e;
+  }
+  return null;
+}
+/**
+ * A bird standing by an egg jumps when a tongue whips it away, and looks straight down the
+ * tongue. The bird that would then be looking at this thief, if there is one.
+ */
+function startles(game, p, e) {
+  const b = p.body, mul = game.rules.sightMul;
+  for (const k of game.birds) {
+    if (k.mode === 'fight' || k.state === BS.SLEEP) continue;
+    if (dist(k.x, k.z, e.x, e.z) > STARTLE) continue;
+    if (dist(k.x, k.z, b.x, b.z) > k.sightBase * mul * 1.15 + 2.5) continue; // too far off to make out what it is staring at
+    if (!k.flying && game.world.sightBlocked(k.x, k.z, b.x, b.z)) continue;
+    return k;
+  }
+  return null;
+}
+const STARTLE = 5.5; // a bird this near the egg (the rule is 4.5 m, and birds walk)
 function readyToLift(game, p, ai, inp) {
+  if (game.time < ai.liftT) return true; // decided: hands are already moving
   const m = nestMap(game), b = p.body;
-  if (riskAt(m, b.x, b.z) === 0 && exposureAt(game, b.x, b.z) === 0) return true; // lifting in shadow
-  if (p.painting > 0) { inp.b |= BTN.PAINT; return false; }
-  if ((p.camo || 0) < OK_COAT && !p.paintDone && game.time - ai.paintAt > 3) { ai.paintAt = game.time; inp.b |= BTN.PAINT; return false; }
+  if (keepCoat(game, p, ai, inp)) return false;
   const c = Eggs.cratePos(game, _c);
   ai.planT -= DT;
   if (!ai.out || ai.planT <= 0) { ai.out = planPath(game, m, b.x, b.z, c[0], c[2], 1); ai.planT = 1; }
-  const pts = [{ x: b.x, z: b.z, r: 1 }];
-  let len = 0, px = b.x, pz = b.z;
-  for (const pt of ai.out) { len += dist(px, pz, pt.x, pt.z); px = pt.x; pz = pt.z; pts.push(pt); if (pt.r === 0 || len > 20) break; }
-  const T = 0.7 + len / (p.role === 'tail' ? 3.2 : 3.5) + 0.4;
-  const need = T * clamp(1.15 - ai.waited * 0.035 - (1 - ai.skill) * 0.4, 0.5, 1.15);
-  const r = clearFor(game, pts, need);
-  if (r.ok) { ai.waited = 0; ai.goT = game.time + T; ai.out = null; ai.path = null; return true; }
+  // the lift, then the run to the first patch of deep shade: all of it has to go unseen
+  // (a tongue's egg is in its hands at once; a Tail with two in reach takes both, and is slower for it)
+  let two = p.role === 'tail' && secondEgg(game, p) !== null;
+  const nerve = clamp(1.15 - ai.waited * 0.02 - (1 - ai.skill) * 0.4, 0.6, 1.15);
+  let leg = legFrom(game, m, ai.out, 0, b.x, b.z, p.role === 'tongue' ? 0.15 : two ? LIFT + 0.6 : LIFT, two ? 2.8 : 3.5, _pts);
+  let r = clearFor(game, _pts, leg.T * nerve, nerve >= 1 ? 2 : 0);
+  if (two && !r.ok) {
+    // no time for both: is there time for one?
+    two = false;
+    leg = legFrom(game, m, ai.out, 0, b.x, b.z, LIFT, 3.5, _pts);
+    r = clearFor(game, _pts, leg.T * nerve, nerve >= 1 ? 2 : 0);
+  }
+  if (two !== ai.both) { ai.both = two; ai.sure = 0; } // a verdict on one egg says nothing about two
+  ai.sure = r.ok ? ai.sure + DT : 0;
+  if (ai.sure > SURE) {
+    // the way out just judged is the way walked: hand it to the carrying
+    ai.waited = 0; ai.liftT = game.time + 1.2; ai.lift2T = two ? game.time + LIFT + 1.0 : 0;
+    ai.path = ai.out; ai.pi = 0; ai.pgx = c[0]; ai.pgz = c[2]; ai.pvis = 1; ai.planT = 2; ai.out = null;
+    if (leg.open) setOff(game, ai, leg); else ai.sure = 0; // a crossing to make: no second thoughts
+    return true;
+  }
   ai.waited += DT;
   if (ai.waited > 2 && r.bird && r.bird.mode === 'post') pebbleAway(game, p, inp, r.bird, b.x, b.z);
   return false;
@@ -802,6 +1127,9 @@ function tongueSpot(game, p, ai, e) {
   const m = nestMap(game), b = p.body, c = Eggs.cratePos(game, _c);
   const reach = game.rules.tongueRange - 2, r = Math.ceil(reach / CELL), W = m.W;
   const ei = Math.round((e.x - m.x0) / CELL), ej = Math.round((e.z - m.z0) / CELL);
+  // birds posted beside the egg: they jump when it goes, so the place to stand is one they cannot see
+  const by = [];
+  for (const k of game.birds) if (k.mode === 'post' && awake(k) && dist(k.x, k.z, e.x, e.z) < STARTLE) by.push(k);
   let best = null, bs = 1e9;
   for (let j = Math.max(0, ej - r); j <= Math.min(W - 1, ej + r); j++) for (let i = Math.max(0, ei - r); i <= Math.min(W - 1, ei + r); i++) {
     const k = j * W + i;
@@ -809,7 +1137,8 @@ function tongueSpot(game, p, ai, e) {
     const x = m.x0 + i * CELL, z = m.z0 + j * CELL, d = dist(x, z, e.x, e.z);
     if (d > reach || d < 4) continue;
     if (game.world.sightBlocked(x, z, e.x, e.z)) continue;
-    let sc = m.risk[k] * 30 + exposureAt(game, x, z) * 12 + dist(b.x, b.z, x, z) * 0.6 + dist(x, z, c[0], c[2]) * 0.5;
+    let sc = m.risk[k] * 30 + onBeat(game, m, k) * 16 + exposureAt(game, x, z) * 12 + dist(b.x, b.z, x, z) * 0.6 + dist(x, z, c[0], c[2]) * 0.5;
+    for (const k2 of by) if (dist(x, z, k2.x, k2.z) < k2.sightBase * game.rules.sightMul * 1.15 + 2.5 && !game.world.sightBlocked(k2.x, k2.z, x, z)) sc += 40;
     for (const k2 of game.birds) { if (k2.mode === 'post' || !awake(k2)) continue; const dd = dist(x, z, k2.x, k2.z), R = k2.sight + 8; if (dd < R) sc += (1 - dd / R) * 26; }
     if (sc < bs) { bs = sc; best = k; }
   }
@@ -1288,3 +1617,6 @@ function flyOut(game, p, ai, inp, cuckoo) {
   const wantPitch = clamp((wantAlt - s.p[1]) * 0.012, -0.2, 0.32);
   inp.mz = -clamp((wantPitch - s.pitch) * 4, -1, 1);
 }
+
+/** For the tests: the pieces of a bot's judgement that can be checked against what the birds then do. */
+export const _judgement = { clearFor, birdTracks, refuge, nestMap, shade, legFrom, startles, use, TRK_STEP, TRK_N };

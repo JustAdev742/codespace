@@ -8,7 +8,7 @@ What is built, what is not, and what is wrong with it. Written 14 December 2026.
 The whole game can be played from the title screen to the results, alone with bots or with four
 to eight people on one server: three days of trail, raid, showdown and campfire; the Cuckoo; the
 four chameleons; buggy, horses and plane; six would-you-rathers; the Roost, Don Gallo and the
-flight out. 239 automated tests and 7 end-to-end tests hold it to its rules. It has **not** been
+flight out. 248 automated tests and 7 end-to-end tests hold it to its rules. It has **not** been
 played by a group of people, drawn by a real graphics card, or run over the internet, so pacing,
 balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
 generated in code: nothing is a stand-in for an asset still to come, and that is also the ceiling
@@ -31,7 +31,7 @@ on how it looks.
 |---|---|---|
 | Session | Lobby, intro, three days of trail (vote on a nest, travel) - raid - showdown if spotted - campfire, then the Roost, the getaway and a results screen; "ride again" returns the same posse to the lobby | `session`, `e2e` |
 | Eggs | One state per egg, one door between states; cracks from impact, landing and crate stress, each with a named cause shown to the players; straw from landmark photographs absorbs cracks; fakes look real until the campfire | `eggs`, `campfire` |
-| Stealth | Paint samples the ground under your feet; judged against the ground you stand on, in the light you stand in; motion, shade, reeds and water count; an egg in the hands cannot be hidden; sight cones, hearing, suspicion, a squawk that can be escaped, pebbles to distract | `camo`, `detection`, `nestfield` |
+| Stealth | Paint samples the ground under your feet; judged against the ground you stand on, in the light you stand in; a coat the read-out calls Hidden shows nothing while you keep still, and the read-out says what walking or running is costing you; shade, reeds and water count; an egg in the hands cannot be hidden; a gang watches its nest and not the road, so the buggy is safe ground; sight cones, hearing, suspicion, a squawk that can be escaped, pebbles to distract; patrols walk beats that go round the furniture | `camo`, `detection`, `nestfield` |
 | Showdown | Top-down, two minutes, first side to hold ten eggs for fifteen seconds; an attack, an ability and a super for each chameleon; supers charged by blows that land | `showdown` |
 | Chameleons | Tongue (reach, yank, Reel In), Tail (two eggs, brace, Tail Slam), Eyes (sees gazes, marks, Quick Draw), Scales (repaints a friend, mends, Colour Bomb) | `showdown`, `camo`, `eggs` |
 | Cuckoo | None at four riders, one at five to eight; swap at the crate when alone, indistinguishable on the wire from an honest look; one whistle a raid; birds never attack it and its coat is a shade off; a secret card for each poll, an extra swap for winning it; flinch and faint to act hurt | `cuckoo`, `secrecy`, `detection` |
@@ -41,7 +41,7 @@ on how it looks.
 | The Roost | A sneak that can earn the first blow, Don Gallo in three phases with warned attacks, the Golden Egg (three knocks), a pursuit, the flight out; every ending | `roost` |
 | World | One valley 1.3 km across: a town, three gang nests, the Roost mesa, a lake, desert, grass, woods and canyon; eight landmarks to photograph; 2500 props; morning to dusk on the trail, sunset and night | `nestfield`, by eye |
 | Multiplayer | One authoritative server; posses by four-letter code; per-player snapshots with secrets only where they belong; reconnection by token; a bot keeps an absent rider's saddle; limits on rooms, sockets, rates and message sizes; a tick that throws ends one room, not the server | `net/room`, `secrecy`, `e2e` |
-| Bots | Play every role including the Cuckoo, fill empty saddles, and can be invited by the host to make a posse of five or more | `bots`, `session` |
+| Bots | Play every role including the Cuckoo, fill empty saddles, and can be invited by the host to make a posse of five or more; they read where each bird will look next and cross a nest from shade to shade, so a raid with bots is a raid and not a brawl (seen in 11 of 192 raids) | `bots`, `session` |
 | Interface | Title, lobby (code, invite link, chameleon pick, ready, bot riders), HUD (crate, camouflage read-out, abilities, objectives, posse), valley map, role card, campfire, results, how-to-play, pause (leaving asks first), settings; one-time hints taught at the moment they matter | `hints`, by eye, in a scripted browser |
 | Accessibility | Seventeen states of the page, from title to results, pass an automated audit against the WCAG A and AA rules; menus, lobby, cards, the plan map, campfire votes, the poll and the results work from the keyboard alone, with the keyboard kept inside the card on top and handed back afterwards; screens scroll rather than clip in short windows and at 200% zoom | `input`, `npm run a11y` (59 checks; see `TESTING.md`, section 8) |
 | Comfort | Reduce motion, larger text, camouflage in words, tap instead of hold, camera shake off, field of view, sensitivity, invert look, four volumes, three quality levels, gamepad | `latch`, `input`, by eye |
@@ -63,7 +63,7 @@ Asked for in the brief and absent. In rough order of how much each would be miss
 
 Each of these needs something this workspace does not have:
 
-- **Whether it is fun, and whether it takes 35 minutes.** Bots finish in 16-24 minutes. No group
+- **Whether it is fun, and whether it takes 35 minutes.** Bots finish in 17-26 minutes. No group
   of people has played. Balance between the chameleons, the difficulty of the raids, and whether
   the Cuckoo can win are all untested against humans.
 - **Frame rate.** Draw calls, triangles and script time are measured; the frame rate, its 1% and
@@ -83,13 +83,14 @@ Each of these needs something this workspace does not have:
 
 **Medium**
 
-- Bots are spotted in most raids (22 of 24 at eight riders, 16 of 24 at five), so a solo game
-  with bots nearly always becomes a showdown.
-- A bot Cuckoo has never beaten a bot posse (0 of 24 sessions). Whether that is the bots or the
-  Cuckoo's odds cannot be told without people.
+- A bot Cuckoo has never beaten a bot posse (0 of 24 sessions). It swaps two or three eggs a
+  session, the fire finds them, and the posse throws it out in 16 of the 24 without once
+  throwing out the wrong rider. Whether that is the bots or the Cuckoo's odds cannot be told
+  without people.
 - A long, flared landing can run off the end of the town airstrip.
 - If a found-out Cuckoo carries the Golden Egg back to its perch, the bots' response is untested.
-- The first tick of a raid with eight bots costs 12-15 ms of a 16.7 ms step.
+- The slowest step of a session with eight bots takes 12 ms of the 16.7 a step has (the first
+  tick of a raid, when the bots map the nest).
 
 **Low**
 
@@ -97,11 +98,13 @@ Each of these needs something this workspace does not have:
 - The red-dust paint board at Bonewash Canyon is close in colour to the desert around it.
 - No message is shown when a bot takes over the wheel of a stopped buggy.
 - The terrain alone costs 167-187 draw calls in the widest views.
+- The stars on the results screen do not allow for the size of the posse: eight riders carry
+  more eggs than five and reach three stars more easily.
 
 ## What to do next
 
 1. Play it: one evening with five or more people, on their own machines, against a hosted server.
    Nothing else on this page can be settled without that.
 2. Measure on real hardware (`npm run perf` works against any Chromium) and set frame-rate targets.
-3. Make the bots stealthier, then judge the Cuckoo's odds.
+3. Judge the Cuckoo's odds with people; the bots cannot settle it.
 4. Work down "Not built" from the top.

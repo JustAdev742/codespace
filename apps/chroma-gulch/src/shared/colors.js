@@ -64,6 +64,12 @@ export function shiftHue(c, deg, chromaMul = 1, lightAdd = 0) {
 /** ΔE below this is a perfect blend; above CAMO_FAIL the paint gives no cover at all. */
 export const CAMO_PERFECT = 5;
 export const CAMO_FAIL = 17;
+/**
+ * A match this good is hidden: held still, its wearer is part of the floor, however long a bird
+ * stares. It is the line the read-out calls "Hidden", so the word and the birds agree. Below it
+ * a coat hides in proportion; moving shows through any coat (see senseIntruders).
+ */
+export const CAMO_HIDDEN = 0.8;
 
 /**
  * How well `bodyColor` blends into `groundColor`: 1 = invisible, 0 = sticks out.
@@ -73,3 +79,5 @@ export function camoMatch(bodyColor, groundColor, tolerance = 1) {
   const d = deltaE(bodyColor, groundColor);
   return 1 - smoothstep(CAMO_PERFECT * tolerance, CAMO_FAIL * tolerance, d);
 }
+/** How much of a still chameleon shows through a coat that matches this well: 0 = nothing, 1 = all of it. */
+export function coatShows(match) { return match >= CAMO_HIDDEN ? 0 : (CAMO_HIDDEN - match) / CAMO_HIDDEN; }

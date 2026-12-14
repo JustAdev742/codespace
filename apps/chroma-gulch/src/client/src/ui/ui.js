@@ -196,7 +196,7 @@ export class UI {
       if (bird) this.tip('turncoat', 'You fly with the gang now. Find the posse and squawk (Q): any bird that hears you comes looking. Left click pecks.', 12);
       else {
         this.tip('paint', `${this.hold} the right mouse button to paint yourself the colour of the ground under your feet. Matched, the birds look right through you.`, 11);
-        if (me && me.pt > 0) this.tip('paint2', 'Paint only matches the ground you took it from. Step onto a different colour and repaint. Ctrl sneaks; G throws a pebble to turn heads.', 11);
+        if (me && me.pt > 0) this.tip('paint2', 'Paint only matches the ground you took it from: step onto a different colour and repaint. Movement shows through any coat, so keep still or creep (Ctrl) while a bird looks your way. G throws a pebble to turn heads.', 14);
         if (me && me.ex) this.tip('carry', 'Nobody can paint an egg. While you carry one the birds can see you: keep cover between you and them, or hand it to a friend with E.', 11);
         if ((g.s.banked || 0) > 0) this.tip('rideout', 'Got enough? Go back to the buggy and press L. When every rider is ready, the posse slips away unseen: a clean raid is worth extra.', 12);
       }

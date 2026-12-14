@@ -15,7 +15,7 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 ## 1. Automated tests
 
 ```bash
-npm test            # 239 tests: unit, simulation, room. About 55 s.
+npm test            # 248 tests: unit, simulation, room. About 60 s.
 npm run test:e2e    # 7 tests: a real server process and real WebSocket clients. About 60 s.
 npm run lint
 npm run a11y        # 59 checks in a browser: see section 8
@@ -25,8 +25,8 @@ npm run a11y        # 59 checks in a browser: see section 8
 |---|---|---|
 | `tests/unit` | 30 | Maths, the wire format, the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts; a focused button keeps Space and Enter; Tab walks the campfire's buttons), one-time hints (shown once, never late, never under a card) |
 | `tests/sim/eggs` | 22 | One state per egg; pick up, hand over, stow, drop, toss, catch; cracks by impact speed, landing speed and crate stress; a named cause on every crack; the crate's books always balance |
-| `tests/sim/camo` | 13 | Paint samples the ground; the same coat on other ground gives you away; light, shade, motion, water; an egg cannot be hidden; the Cuckoo's coat is a shade off |
-| `tests/sim/detection` | 21 | Sight cones, range, cover, hearing, suspicion, the squawk, the alarm; pebbles; how a raid ends; birds never notice the Cuckoo |
+| `tests/sim/camo` | 14 | Paint samples the ground; the same coat on other ground gives you away; light, shade, motion, water; an egg cannot be hidden; the Cuckoo's coat is a shade off; how much of a still chameleon shows, and that its wearer is told |
+| `tests/sim/detection` | 25 | Sight cones, range, cover, hearing, suspicion, the squawk, the alarm; pebbles; how a raid ends; birds never notice the Cuckoo; the line the read-out calls Hidden is the line the birds keep; nobody is watched outside the nest, whatever the day's rule; every patrol beat can be walked without running into the furniture |
 | `tests/sim/showdown` | 24 | The hold-ten-eggs-for-fifteen-seconds contest; every attack, ability and super of the four chameleons; super charge; bird combat |
 | `tests/sim/campfire` | 19 | The tally, cracked and fake eggs revealed, votes and their consequences (turncoat, Lone Ranger), public poll votes, ties, the Cuckoo's card, modifiers applied the next day and gone the day after |
 | `tests/sim/cuckoo` | 14 | None with four players, exactly one with five to eight; swap needs solitude and looks like an honest look on the wire; one whistle a raid; birds never hit the Cuckoo; the flinch and the faint |
@@ -34,7 +34,7 @@ npm run a11y        # 59 checks in a browser: see section 8
 | `tests/sim/vehicles` | 18 | Buggy suspension, roll-over, brakes and the no-brakes poll; horses; the plane's take-off, stall and landing; seats; what a hard landing does to the eggs aboard |
 | `tests/sim/roost` | 26 | The third day: the sneak, the ambush, Don Gallo's three phases and each of his attacks, the Golden Egg's three knocks, the pursuit, the flight out, both ways the session can end |
 | `tests/sim/session` | 11 | Whole three-day sessions played by bots at every posse size; the same seed gives the same session to the tick; a second session starts clean; invited bots ride again and fill-ins go home; riders dropping out and coming back all evening |
-| `tests/sim/bots` | 5 | The bot Cuckoo swaps without being obvious; loyal bots give it cover; bots take turns at the path search |
+| `tests/sim/bots` | 9 | The bot Cuckoo swaps without being obvious; loyal bots give it cover; bots take turns at the path search; where a bot judges that no bird will look for six seconds, none does; a Tail lifts two eggs in one go; a Tongue waits out a bird standing by its egg; a hold that ended with nothing done is let go |
 | `tests/sim/nestfield` | 7 | The nest-floor pattern the simulation judges is the one the shader draws |
 | `tests/net/room` | 23 | Join, lobby, host, bot riders, seats and tokens, reconnection, a second window, strangers mid-session, the same posse back in the lobby after a ride, malformed and hostile messages, a tick that throws |
 | `tests/e2e/server` | 7 | Over real sockets: HTTP and its headers, five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits, shutdown |
@@ -56,28 +56,76 @@ test was seen to fail with the right message, and the fix was put back.
 
 ## 2. Whole sessions played by bots
 
-`botGame(n, { seed })` in `tests/helpers.mjs` plays a session with every seat a bot. Twelve seeds
-at eight riders and twelve at five (24 sessions, 48 raids), after the last change to the bots:
+`botGame(n, { seed })` in `tests/helpers.mjs` plays a session with every seat a bot. Thirty-two
+sessions after the last change to the bots (seeds 1-8 at four riders, 1-12 at five and at eight):
 
-| | 8 riders | 5 riders |
+| | 4 riders | 5 riders | 8 riders |
+|---|---|---|---|
+| Sessions that reached a result | 8 of 8 | 12 of 12 | 12 of 12 |
+| Bot errors | 0 | 0 | 0 |
+| Game time | 16.6-18.5 min | 17.1-20.2 min | 16.9-25.7 min |
+| Raids that raised the alarm | 0 of 16 | 2 of 24 | 7 of 24 |
+| Eggs in the crate at the second fire | 19-24 | 20-23 | 34-51 |
+| Winner | the posse, 8 of 8 | the posse, 12 of 12 | the posse, 12 of 12 |
+
+**Raids.** The bots used to be seen in most raids, which made a solo game a string of brawls.
+The same raids before and after the bots were taught to read the gang (24 seeds, days one and
+two, so 48 raids at each size; "seen" is a bird spotting a rider, and leaves out the Cuckoo's
+whistle and the watch coming back at the end of the night):
+
+| | 4 riders | 5 riders | 6 riders | 8 riders |
+|---|---|---|---|---|
+| Seen, before (16 raids at each of two sizes) | - | 9 of 16 | - | 12 of 16 |
+| Seen, now | 2 of 48 | 2 of 48 | 3 of 48 | 4 of 48 |
+| Left unnoticed, now | 45 | 41 | 38 | 38 |
+| Eggs brought out, now | 406 of 679 | 433 of 686 | 549 of 806 | 806 of 1093 |
+
+Eleven of 192 raids end with a rider seen, most of them a Tongue carrying an egg out of the
+heron nest on the second day. Getting there turned up four faults that were not the bots':
+
+- **A coat the read-out called Hidden could still be seen.** A still chameleon showed a little
+  at any match short of perfect, so a bird near enough would find it under a read-out that said
+  Hidden. The read-out's line and the birds' line are now the same line, and the read-out says
+  when it is movement that is showing ("Walking shows a little - creep, or keep still").
+- **Patrols walked into the furniture.** 24 of the 58 legs of the gangs' beats ran through a
+  rock or a cart, and a bird on one shuffled against it until it slid round: 22 stalls in 24
+  bird-minutes of patrolling. Beats are now laid round whatever stands in them (0 legs blocked,
+  0 stalls in 23.6 bird-minutes); they are 0.2-14% longer for it.
+- **The giant gull could see the posse at its own buggy.** With the emu-sized seagull, or a
+  raid at noon, a bird saw far enough to raise the alarm on riders who had not yet left the
+  buggy: at all three nests, between 116 and 134 seconds in. A gang now watches its nest and
+  not the road: nobody is seen beyond three metres outside the painted floor, and the read-out
+  says so ("Outside the nest - nobody is watching out here").
+- **Two riders reaching for one egg.** The slower hold ended with nothing done and its bot kept
+  the button down for good. A hold that ends is now let go.
+
+The bots judge a crossing by predicting where every bird will look. That prediction was checked
+against what the birds then did: of 9914 spots judged clear for the next six seconds, 3 were
+looked at (all one patrol stuck on a rock, since fixed); of 12604 judged watched, 10089 were.
+
+**The Cuckoo.** What the bot Cuckoo got done in those sessions:
+
+| | 5 riders, 12 sessions | 8 riders, 12 sessions |
 |---|---|---|
-| Sessions that reached a result | 12 of 12 | 12 of 12 |
-| Bot errors | 0 | 0 |
-| Game time | 16.5-18.6 min | 16.5-24.0 min |
-| Raids that ended unseen | 2 of 24 | 8 of 24 |
-| Eggs brought out per raid | 16.5 of about 23 | 9.0 of about 14 |
-| Winner | the posse, 12 of 12 | the posse, 12 of 12 |
+| Eggs swapped for fakes | 35 | 28 |
+| Fakes found at a fire | 27 | 26 |
+| Whistles | 1 | 5 |
+| Thrown out at a fire | 7 | 9 |
+| A loyal rider thrown out instead | 0 | 0 |
+| Golden Egg flown out whole / with one knock | 10 / 2 | 10 / 2 |
 
-Two things this shows that are not yet right: bots are spotted in most raids, and a bot Cuckoo
-has never beaten a bot posse. Both are in `STATUS.md`. Bots play faster than people; 17 minutes of
-bot time says nothing about the 35-minute target.
+A bot Cuckoo has never beaten a bot posse. Bots play faster than people; 18 minutes of bot time
+says nothing about the 35-minute target.
 
 ## 3. Simulation cost
 
-One step of an eight-rider session, timed over a whole session (about 70,000 steps): mean
-0.06 ms, 99th percentile 0.48 ms, slowest 14 ms (the first tick of a raid, when the bots' map of
-the nest is built). Before the bots were made to take turns at the path search the slowest was
-25 ms. A step has 16.7 ms.
+One step of an eight-rider session, bots and all. In the raids, where the bots think hardest
+(six raids, 77,720 steps): mean 0.14 ms, median 0.06 ms, 99th percentile 1.1 ms, one step in
+a thousand over 1.8 ms. Before the bots were taught to read the gang the mean was
+0.10 ms and the 99th percentile 0.9 ms. The slowest step of a whole session, over twelve
+sessions run one at a time, is 12.4 ms: the first tick of a raid, when the bots' map of the
+nest is built. Before the bots were made to take turns at the path search it was 25 ms. A step
+has 16.7 ms.
 
 ## 4. The browser
 
@@ -206,6 +254,9 @@ Each of these was driven by a script and the result looked at, not asserted by a
   bird's view and out of it, and a second into the showdown that followed.
 - The valley map with eight riders in town and with the posse spread out: every pair of printed
   labels compared, none overlapping.
+- The camouflage read-out against what the server says is showing, in a raid: "Outside the nest"
+  at the buggy, "Hidden" painted and still, "Hidden - creeping", "Walking shows a little" and
+  "Running shows through any coat", each at the moment the simulation's own figure changed.
 
 ## 8. Accessibility
 

@@ -108,7 +108,7 @@ function buildMe(game, p) {
   const cd = p.cd;
   const me = {
     a: p.lastSeq, b: packBody(p.body), hp: Math.round(p.shownHp), mh: p.maxHp, sh: Math.round(p.shield),
-    su: r2(p.superCharge), pt: p.paint ? Math.round(p.paint.t) : 0, cm: r2(p.camo), sn: r2(p.seen), ex: p.exposed ? 1 : 0, li: r2(p.light),
+    su: r2(p.superCharge), pt: p.paint ? Math.round(p.paint.t) : 0, cm: r2(p.camo), vs: r2(p.vis || 0), sn: r2(p.seen), ex: p.exposed ? 1 : 0, li: r2(p.light),
     cd: [r2(Math.max(0, cd.attack)), r2(Math.max(0, cd.ability)), r2(Math.max(0, cd.pebble)), r2(Math.max(0, cd.toss))],
     m: p.mods || [1, 0, 0], pr: p.prompt, c: p.carry,
   };
