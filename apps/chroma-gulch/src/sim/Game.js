@@ -37,6 +37,7 @@ export class Game {
     this.nextBirdId = 1;
     this.vehicles = [];
     this.projectiles = [];
+    this.nextProjId = 1;
     this.modifiers = [];
     this.rules = applyModifiers(BASE_RULES, []);
     this.events = [];
@@ -133,11 +134,14 @@ export class Game {
     }
     if (this.players.size < this.opts.minPlayers) return false;
     this.day = 1;
+    this.nest = null;
     this.visited = [];
     this.modifiers = [];
     this.result = null;
     this.log = [];
     this.priv = {};
+    this.state = {};
+    this.events.length = 0;
     this.usedPolls = [];
     this.pending = [];
     this.slowT = 0; this.timeScale = 1;

@@ -124,6 +124,11 @@ function trail(game, p, ai, inp, dt) {
     snapshots(game, p, ai, dt);
     if (p.mount.kind === MOUNT.BUGGY) {
       if (p.mount.seat === 0) driveBuggy(game, p, ai, inp, dt);
+      else if (game.sub === 'travel' && !bug.seats[0] && Math.abs(s.speed) < 1 && wheelBot(game) === p && game.subT > wheelPatience(game)) {
+        // everybody is aboard and nobody has taken the wheel: slide across
+        Vehicles.dismount(game, p, true);
+        Vehicles.mount(game, p, bug, 0);
+      }
       return;
     }
     if (p.mount.kind === MOUNT.HORSE) {
@@ -146,13 +151,13 @@ function trail(game, p, ai, inp, dt) {
   const slow = Math.abs(s.speed) < 2.5 && s.up > 0.5;
   if (p.team === TEAM.POSSE && slow) {
     const driver = game.players.get(bug.seats[0]);
-    const posseBots = game.posse().filter(isBot);
-    const humanNear = humans(game).some((q) => q.team === TEAM.POSSE && dist(q.body.x, q.body.z, s.p[0], s.p[2]) < 45);
-    // the wheel is a person's to take; a bot only drives if nobody does
-    const mayDrive = !driver && posseBots[0] === p && !p.carry.length && (!humanNear || game.subT > 14);
     let seat = -1;
-    if (mayDrive) seat = 0;
-    else if (driver || game.subT > 4) { for (let i = 3; i >= 1; i--) if (!bug.seats[i]) { seat = i; break; } }
+    if (!driver && wheelBot(game) === p) {
+      // the wheel is a person's to take; this bot stands by it and only drives if nobody does
+      if (game.subT > wheelPatience(game)) seat = 0;
+      else { if (bd > 4.5) moveTo(p, ai, inp, s.p[0], s.p[2], bd > 12 ? 1 : 0, 3.4); return; }
+    } else if (driver || game.subT > 4) { for (let i = 3; i >= 1; i--) if (!bug.seats[i]) { seat = i; break; } }
+    else { if (bd > 6) moveTo(p, ai, inp, s.p[0], s.p[2], bd > 12 ? 1 : 0, 5); return; } // the first moments of the morning: gather at the buggy, see who drives
     if (seat >= 0) {
       if (bd > 3.2) moveTo(p, ai, inp, s.p[0], s.p[2], bd > 12 ? 1 : 0, 2.6);
       else Vehicles.mount(game, p, bug, seat);
@@ -168,6 +173,24 @@ function trail(game, p, ai, inp, dt) {
     return;
   }
   if (bd > 9) moveTo(p, ai, inp, s.p[0], s.p[2], 1, 7);
+}
+/** The bot that drives when no person does: the first with empty hands who is on foot or already aboard. */
+function wheelBot(game) {
+  return game.posse().find((q) => isBot(q) && !q.carry.length && (!q.mount || q.mount.kind === MOUNT.BUGGY)) || null;
+}
+/**
+ * How long the bots leave the wheel to the people standing by the buggy: a good while for somebody
+ * who is up and about, not long for somebody who has not touched a key. (It used to be for ever:
+ * every bot took a passenger seat and the buggy sat in town until nightfall.)
+ */
+function wheelPatience(game) {
+  const s = game.buggy.s;
+  let wait = 0;
+  for (const q of humans(game)) {
+    if (q.team !== TEAM.POSSE || dist(q.body.x, q.body.z, s.p[0], s.p[2]) > 45) continue;
+    wait = Math.max(wait, game.time - q.activeAt < 20 ? 30 : 14);
+  }
+  return wait;
 }
 /** With nobody else aboard to do it, a passenger bot takes the landmark photographs. */
 function snapshots(game, p, ai, dt) {

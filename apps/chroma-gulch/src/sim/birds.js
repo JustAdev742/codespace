@@ -706,10 +706,10 @@ export function knockBird(game, b, fromX, fromZ, speed) {
 }
 
 // --- projectiles ----------------------------------------------------------------
-let _projId = 1;
 export function spawnProjectile(game, o) {
-  const pr = { id: _projId++, y: 1, r: 0.45, dmg: 10, ttl: 1.5, bird: false, owner: 0, pierce: 0, ...o };
-  if (_projId > 60000) _projId = 1;
+  // numbered per game, never per process: two rooms on one server share nothing, and the same seed plays out the same
+  const pr = { id: game.nextProjId++, y: 1, r: 0.45, dmg: 10, ttl: 1.5, bird: false, owner: 0, pierce: 0, ...o };
+  if (game.nextProjId > 60000) game.nextProjId = 1;
   game.projectiles.push(pr);
   game.emit('shot', { n: pr.id, k: pr.k, x: Math.round(pr.x * 100) / 100, z: Math.round(pr.z * 100) / 100, vx: Math.round(pr.vx * 100) / 100, vz: Math.round(pr.vz * 100) / 100, ttl: Math.round(pr.ttl * 100) / 100, by: pr.owner });
   return pr;

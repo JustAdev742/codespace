@@ -29,7 +29,7 @@ export function createPlayer(game, { id, name, role, bot }) {
     hidden: 0, brace: false,
     camo: 0, seen: 0, exposed: false, light: 1,
     swaps: 0, whistleUsed: false, card: null, canSwap: false, quick: null,
-    vis: 1, noise: 0, day: newDay(),
+    vis: 1, noise: 0, activeAt: -1e9, day: newDay(),
     photos: new Set(),
     stats: newStats(),
     ai: null,
@@ -39,7 +39,7 @@ export const newDay = () => ({ carried: 0, banked: 0, spotted: 0, dazed: 0, drov
 const newStats = () => ({ carried: 0, carriedToday: 0, delivered: 0, dropped: 0, hits: 0, dazes: 0, photos: 0, spotted: 0, swaps: 0, drove: 0, driveStress: 0 });
 
 export function assignCuckoo(game) {
-  for (const p of game.players.values()) { p.cuckoo = false; p.team = TEAM.POSSE; }
+  for (const p of game.players.values()) { p.cuckoo = false; p.team = TEAM.POSSE; p.skew = 1; }
   game.priv.cuckooId = null;
   const all = game.list();
   if (all.length < CUCKOO_MIN_PLAYERS || game.opts.noCuckoo) return null;
@@ -51,14 +51,19 @@ export function assignCuckoo(game) {
   return pick;
 }
 
+/**
+ * What a rider carries from one session into the next: who they are, how they are connected, and
+ * the part the draw has just dealt them. Nothing else. A rider is otherwise made new, so no paint,
+ * no bruise, no vote and no stale bot brain from the last ride can follow them into this one.
+ */
+const KEPT = ['id', 'name', 'role', 'bot', 'connected', 'autopilot', 'ready', 'host', 'team', 'cuckoo', 'skew', 'inputs', 'lastSeq', 'lastQueued'];
 export function resetForSession(game, p) {
-  const def = ROLE_DEFS[p.role];
-  p.maxHp = def.hp; p.hp = def.hp; p.fakeDmg = 0; p.shield = 0; p.dazed = 0; p.superCharge = 0;
-  p.paint = null; p.painting = 0; p.carry.length = 0; p.mount = null; p.hidden = 0;
-  p.swaps = 0; p.whistleUsed = false; p.card = null; p.photos = new Set(); p.stats = newStats(); p.day = newDay();
-  p.canSwap = false; p.quick = null; p.brace = false; p.introReady = false; p.again = false;
-  p.seated = false; p.frozen = false;
-  for (const k in p.cd) p.cd[k] = 0;
+  const fresh = createPlayer(game, p), kept = {};
+  for (const k of KEPT) kept[k] = p[k];
+  // fields picked up along the way (a vote, a timestamp) are blanked rather than deleted: the object keeps its shape
+  for (const k of Object.keys(p)) if (!(k in fresh)) p[k] = undefined;
+  Object.assign(p, fresh, kept);
+  p.inputs.length = 0;
   placeRing(game, [p], game.world.townCamp.x, game.world.townCamp.z, 3.2, game.order.indexOf(p.id), game.order.length);
 }
 export function resetForDay(game, p) {
@@ -104,15 +109,21 @@ export function queueInput(p, m) {
     b: int(m.b), ax: num(m.ax, -700, 700), az: num(m.az, -700, 700),
   });
 }
-function consumeInput(p) {
+function consumeInput(p, time) {
   p.prevBtn = p.inp.b;
   const q = p.inputs;
   if (q.length) {
     // normally one per tick; drain faster if a backlog built up, so latency never accumulates
-    let take = q.length > 6 ? 2 : 1;
-    while (take-- && q.length) p.inp = q.shift();
+    const first = q.shift();
+    p.inp = first;
+    if (q.length > 5) {
+      // ...but a key tapped in the input that is skipped is still a key tapped: it is carried over
+      const next = q.shift();
+      p.inp = (first.b & ~p.prevBtn & ~next.b) ? { ...next, b: next.b | (first.b & ~p.prevBtn) } : next;
+    }
     p.lastSeq = p.inp.s;
     p.starve = 0;
+    if (p.inp.mx || p.inp.mz || p.inp.b) p.activeAt = time; // somebody is at the keys (the bots wait longer for a person who is)
   } else if (++p.starve > 15 && !p.bot && !p.autopilot) {
     // the client went quiet (tab hidden, hiccup): stop rather than run on forever
     const s = p.inp.s;
@@ -133,7 +144,7 @@ export function updatePlayers(game, dt, opts) {
   const list = game.list();
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
-    if (!p.bot && !p.autopilot) consumeInput(p);
+    if (!p.bot && !p.autopilot) consumeInput(p, game.time);
     else { p.prevBtn = p.prevBtnAi | 0; p.prevBtnAi = p.inp.b; }
     tickTimers(p, dt);
     const b = p.body;

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room, makeRoomCode } from '../../src/server/room.js';
-import { PHASE, PROTOCOL, MAX_PLAYERS, SNAP_EVERY, NAME_MAX, ROLES, TEAM, DT } from '../../src/shared/constants.js';
+import { PHASE, PROTOCOL, MAX_PLAYERS, SNAP_EVERY, NAME_MAX, ROLES, TEAM, DT, BTN } from '../../src/shared/constants.js';
 import { plainMessage } from '../../src/shared/protocol.js';
 
 /** A client as the room sees one. Everything sent is round-tripped through JSON, as on the wire. */
@@ -465,6 +465,32 @@ test('a rider who reloads the page and comes back is obeyed from the very first 
   ticks(r, 1);
   assert.ok(pb.lastSeq < 9000 && pb.inputs.length === 0, 'nothing from a socket that no longer holds the seat is queued');
   assert.ok(Math.hypot(pb.body.x - was[0], pb.body.z - was[1]) < 0.2);
+});
+
+test('inputs that arrive late and all at once are caught up on two a tick - and a key tapped in one of them is still a key tapped', () => {
+  const r = room();
+  const [a, b] = people(r, 2);
+  ride(r, a);
+  const g = r.game, pb = g.players.get(b.id);
+  const key = (s, btn) => r.onMessage(b.c, { t: 'in', s, mx: 0, mz: 0, yaw: 0, b: btn, ax: 0, az: 0 });
+  for (let s = 1; s <= 3; s++) { key(s, 0); ticks(r, 1); }
+  assert.deepEqual([pb.body.ground, pb.inputs.length], [true, 0]);
+  // a hiccup: ten inputs land together, and the jump key was down for exactly one of them
+  for (let s = 4; s <= 13; s++) key(s, s === 4 ? BTN.JUMP : 0);
+  assert.equal(pb.inputs.length, 10);
+  ticks(r, 1);
+  assert.equal(pb.lastSeq, 5, 'two inputs eaten in one tick to catch up');
+  ticks(r, 3);
+  assert.ok(!pb.body.ground && pb.body.y > g.world.heightAt(pb.body.x, pb.body.z) + 0.05, 'the jump in the input that was skipped over still happened');
+  ticks(r, 4);
+  assert.equal(pb.inputs.length, 0, 'and the backlog is gone within a few ticks, so the lag never builds up');
+  assert.equal(pb.lastSeq, 13);
+  // a key that is simply held is not pressed twice by being caught up on
+  ticks(r, 90);
+  assert.equal(pb.body.ground, true);
+  for (let s = 14; s <= 23; s++) key(s, 0);
+  ticks(r, 6);
+  assert.equal(pb.body.ground, true, 'no key, no jump');
 });
 
 test('a message is a flat bag of plain values, checked once at the door: no handler is ever handed an object', () => {
