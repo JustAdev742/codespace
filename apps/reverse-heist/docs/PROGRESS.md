@@ -37,7 +37,10 @@ asphalt that turns slick in rain, plaster with a dado and skirting, painted bloc
 glazing, ceiling tiles), the room mirrored in polished floors, soft shade where walls meet floors
 and ceilings and under furniture and people, smooth edges (4× multisampling on the main monitor),
 and a camera pass: glow from lamps and screens, lens distortion, colour fringing, grain,
-scanlines, vignette, infrared and thermal. Labels, tags and clicks follow the lens. The canvas
+scanlines, vignette, infrared and thermal. Each camera also sets its own gain: a dim but lit
+room (the car park, the vault corridor) is opened up and gets noisier, and the gain lags a change
+in the light; a room with its lights out is left dark, so night vision is still the answer there.
+Labels, tags and clicks follow the lens. The canvas
 renderer is still there as the Performance picture and as the fallback: the first frames on the
 main monitor are timed, and a machine that cannot keep up (no graphics acceleration) goes back
 to it for the rest of the session. `?gl=force` and `?gl=off` in the address override the choice.
@@ -296,6 +299,7 @@ No open functional bugs are known. Defects found during validation and fixed:
 |---|---|---|
 | Review | The Picture quality switch in Settings changed nothing (the renderer it was meant for had not been built) | It now chooses between the 3D engine and the canvas renderer |
 | Screenshots | The engine's first frame was black: creating a render target displaced the light map from its texture unit | Textures are rebound before every pass |
+| Screenshots | The engine drew tile joints that thickened with distance into a heavy grid, and the car park and vault corridor came out under-exposed, with the parked cars hard to make out | Joints are a constant thin width, faded by how much of a pixel they cover; each camera sets a gain from the light in front of it |
 | Frame timing | On software rendering the engine ran at 6 fps and its speed check never tripped, because it did not time the copy out to the feed's canvas | The check times whole frames end to end, with a tighter budget, and repeats now and then |
 | Screenshots | The vault door's frame plates (cut round the bore) were drawn as fans and came out wrong | Concave polygons are ear-clipped |
 | Planner tests | A night whose config named no building loaded whichever building the title screen or planner had drawn last | No building means the bank; the active building always follows the match's own map |

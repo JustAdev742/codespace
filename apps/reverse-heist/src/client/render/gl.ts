@@ -398,6 +398,7 @@ uniform float uFar;
 uniform float uWet;
 uniform float uDetail;
 uniform float uJoint;
+uniform float uGain;
 out vec4 o;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -408,6 +409,9 @@ float vn(vec2 p) {
 // distance to the nearest edge of a grid cell of size s, in metres
 float grid(vec2 p, float s) { vec2 f = fract(p / s); return min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * s; }
 vec3 lightAt(vec3 p, vec3 n) { return texture(uLight, (p.xy + n.xy * 0.42) / vec2(${GRID_W}.0, ${GRID_H}.0)).rgb * 1.6; }
+// how much of this pixel a joint of half-width w covers: far away it thins to a faint line
+// instead of thickening or breaking into dots
+float joint(float g, float w) { float aa = max(fwidth(g), 0.0001); return clamp((w - g) / aa + 0.5, 0.0, 1.0) * clamp(2.2 * w / aa, 0.3, 1.0); }
 vec3 heatRamp(float v) { return vec3(v, v * v * 0.78, v * v * v * 0.35); }
 
 void main() {
@@ -417,6 +421,8 @@ void main() {
   float shade = vP.x; float emit = vP.z; float heat = vP.w;
   int m = int(vP.y + 0.5);
   vec3 L = lightAt(vPos, n);
+  // the camera's own gain: it opens up in a dim room
+  if (uMode == 0) L *= uGain;
   if (uMode == 1) L = L * 0.95 + vec3(0.2);
   float fog = clamp(1.0 - (vDepth / uFar) * 0.72, 0.3, 1.0);
 
@@ -438,24 +444,23 @@ void main() {
   float along = abs(n.x) > 0.5 ? p.y : p.x;
   // fine grain fades with distance: far away it would only shimmer
   float d = uDetail * clamp(1.25 - vDepth / 8.0, 0.0, 1.0);
-  // joints widen with distance and on the small wall screens, so they soften instead of breaking into dots
-  float jw = (0.012 + vDepth * 0.0022) * uJoint;
+  float jw = 0.009 * uJoint;
   if (m == 1) {            // marble tiles: faint veining, tone per slab, dark joints
     alb *= 0.96 + 0.07 * hash(floor(p));
     float vein = vn(p * 1.7 + vn(p * 4.3) * 1.3);
     alb *= 0.95 + 0.07 * vein + 0.05 * smoothstep(0.47, 0.5, vein) * smoothstep(0.53, 0.5, vein) * d;
-    alb = mix(alb * 0.55, alb, smoothstep(0.0, jw, grid(p, 1.0)));
+    alb *= 1.0 - 0.42 * joint(grid(p, 1.0), jw);
     gloss = 0.6;
   } else if (m == 2) {     // carpet: tufted speckle
     alb *= 0.9 + 0.2 * hash(floor(p * 42.0)) * d;
     alb *= 0.94 + 0.12 * vn(p * 1.3);
   } else if (m == 3) {     // vinyl tiles
     alb *= 0.96 + 0.07 * vn(p * 3.1) * d;
-    alb = mix(alb * 0.78, alb, smoothstep(0.0, jw, grid(p, 1.0)));
+    alb *= 1.0 - 0.2 * joint(grid(p, 1.0), jw);
     gloss = 0.3;
   } else if (m == 4) {     // raised access floor
     alb *= 0.93 + 0.1 * hash(floor(p / 0.6));
-    alb = mix(alb * 0.5, alb, smoothstep(0.0, jw * 1.3, grid(p, 0.6)));
+    alb *= 1.0 - 0.45 * joint(grid(p, 0.6), jw * 1.2);
     gloss = 0.32;
   } else if (m == 5) {     // poured concrete
     alb *= 0.82 + 0.34 * vn(p * 1.7) * vn(p * 6.3 + 3.0);
@@ -463,7 +468,7 @@ void main() {
     gloss = 0.07;
   } else if (m == 6) {     // steel plate, brushed
     alb *= 0.92 + 0.12 * vn(vec2(p.x * 38.0, p.y * 2.0)) * d;
-    alb = mix(alb * 0.55, alb, smoothstep(0.0, jw * 1.3, grid(p, 1.0)));
+    alb *= 1.0 - 0.42 * joint(grid(p, 1.0), jw * 1.2);
     gloss = 0.7;
   } else if (m == 7 || m == 8) { // asphalt and street, slick when it rains
     alb *= 0.9 + 0.2 * vn(p * 9.0) * d;
@@ -479,7 +484,7 @@ void main() {
     float u = along / 0.4 + 0.5 * mod(row, 2.0);
     float mortar = min(fract(z / 0.2) * 0.2, min(fract(u), 1.0 - fract(u)) * 0.4);
     alb *= 0.95 + 0.07 * hash(vec2(floor(u), row));
-    alb = mix(alb * mix(1.0, 0.8, clamp(1.4 - vDepth / 7.0, 0.0, 1.0)), alb, smoothstep(0.0, jw, mortar));
+    alb *= 1.0 - 0.2 * joint(mortar, jw * 0.8);
     if (z < 0.12) alb *= 0.55;
   } else if (m == 11) {    // facade: stone panels and dark glazing above the ground floor
     alb = mix(alb * 0.7, alb, smoothstep(0.0, 0.02, min(grid(vec2(along, z), 1.2), 1.0)));
@@ -488,7 +493,7 @@ void main() {
     if (z > 2.7 && wy < 0.62 && wx > 0.14 && wx < 0.86) { alb = vec3(0.03, 0.04, 0.055); gloss = 0.8; }
   } else if (m == 12) {    // suspended ceiling tiles
     alb *= 0.97 + 0.05 * hash(floor(p / 0.6));
-    alb = mix(alb * 0.66, alb, smoothstep(0.0, jw, grid(p, 0.6)));
+    alb *= 1.0 - 0.3 * joint(grid(p, 0.6), jw);
   } else if (m == 13) {
     gloss = 0.75;
   }
@@ -552,7 +557,7 @@ const LENS_S = 1 / (1 + LENS_K * 0.5);
 const POST_FS = `#version 300 es
 precision highp float;
 in vec2 vUv; uniform sampler2D uScene; uniform sampler2D uBloom;
-uniform float uTime; uniform int uMode; uniform float uCrt; uniform float uBad; uniform float uQuality; uniform float uBloomOn; uniform vec2 uRes; uniform float uGrain;
+uniform float uTime; uniform int uMode; uniform float uCrt; uniform float uBad; uniform float uQuality; uniform float uBloomOn; uniform vec2 uRes; uniform float uGrain; uniform float uGain;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec2 lens(vec2 uv) { vec2 c = uv - 0.5; return 0.5 + c * (1.0 + ${LENS_K.toFixed(3)} * dot(c, c)) * ${LENS_S.toFixed(5)}; }
@@ -584,7 +589,7 @@ void main() {
     col = mix(vec3(l), col, 0.84);
   }
   float g = hash(gl_FragCoord.xy + fract(uTime * 7.31) * vec2(91.7, 57.3)) - 0.5;
-  col += g * ((uMode == 1 ? 0.11 : 0.05) * uGrain + (1.0 - uQuality) * 0.13 + uBad * 0.12);
+  col += g * (((uMode == 1 ? 0.11 : 0.05) + (uGain - 1.0) * 0.045) * uGrain + (1.0 - uQuality) * 0.13 + uBad * 0.12);
   if (uBad > 0.5) col += 0.05 * step(abs(fract(uTime * 0.35) - vUv.y), 0.06);
   if (uCrt > 0.5) col *= mod(gl_FragCoord.y, 3.0) < 1.0 ? 0.78 : 1.0;
   col *= 1.0 - 0.6 * smoothstep(0.3, 0.95, length(c) * 1.22);
@@ -618,6 +623,8 @@ class Engine {
   private targets = new Map<string, Target>();
   private lightTex: WebGLTexture;
   private lightPix = new Uint8Array(GRID_W * GRID_H * 4);
+  /** each camera's gain, eased so it lags a change in the light the way a real one does */
+  private gains = new Map<string, number>();
   private floorLight = new WeakMap<GameMap, FloorLight[]>();
   private dynOpaque = new VB();
   private dynOverlay = new VB();
@@ -845,7 +852,37 @@ class Engine {
     return per[f];
   }
 
-  private uploadLight(map: GameMap, input: FeedInput, torches: { x: number; y: number }[]) {
+  /**
+   * The gain a camera settles on for the light in front of it. A dim but lit room (a car park,
+   * a plant room) is opened up and gets noisier; a room with its lights out stays dark, so
+   * night vision is still the answer there.
+   */
+  private gain(map: GameMap, input: FeedInput, grp: Int16Array | number[]): number {
+    const c = input.cam;
+    const pix = this.lightPix;
+    const reach = Math.min(c.range, 7) * 0.55;
+    const qx = c.x + Math.cos(c.yaw) * reach;
+    const qy = c.y + Math.sin(c.yaw) * reach;
+    let sum = 0;
+    let n = 0;
+    for (let y = Math.max(0, Math.floor(qy) - 5); y <= Math.min(GRID_H - 1, Math.floor(qy) + 5); y++)
+      for (let x = Math.max(0, Math.floor(qx) - 5); x <= Math.min(GRID_W - 1, Math.floor(qx) + 5); x++) {
+        const i = idx(x, y);
+        if (grp[i] < 0) continue;
+        sum += (pix[i * 4] * 0.3 + pix[i * 4 + 1] * 0.59 + pix[i * 4 + 2] * 0.11) * (1.6 / 255);
+        n++;
+      }
+    const avg = n ? sum / n : 1;
+    const lit = Math.min(1, Math.max(0, (avg - 0.1) / 0.16));
+    const want = 1 + (Math.min(1.75, Math.max(1, 0.7 / Math.max(avg, 0.05))) - 1) * lit * lit * (3 - 2 * lit);
+    const key = map.id + "/" + input.id;
+    const prev = this.gains.get(key);
+    const g = prev === undefined ? want : prev + (want - prev) * 0.1;
+    this.gains.set(key, g);
+    return g;
+  }
+
+  private uploadLight(map: GameMap, input: FeedInput, torches: { x: number; y: number }[]): number {
     const gl = this.gl;
     const f = input.cam.f;
     const { grp, ill } = this.floorData(map, f);
@@ -871,6 +908,7 @@ class Engine {
       pix[i * 4 + 2] = Math.min(255, (b / 1.6) * 255);
       pix[i * 4 + 3] = 255;
     }
+    const gain = this.gain(map, input, grp);
     // torches: a warm pool where the beam lands
     for (const t of torches) {
       const tx = Math.floor(t.x);
@@ -890,6 +928,7 @@ class Engine {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.lightTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID_W, GRID_H, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+    return gain;
   }
 
   /** Doors as they stand, status lamps, people and robots, and the shade under them. */
@@ -992,7 +1031,7 @@ class Engine {
     const hits: HitBox[] = [];
     const torches: { x: number; y: number }[] = [];
     this.dynamic(map, mesh, input, p, hits, torches);
-    this.uploadLight(map, input, torches);
+    const gain = this.uploadLight(map, input, torches);
 
     if (this.canvas.width < pw || this.canvas.height < ph) {
       this.canvas.width = Math.max(this.canvas.width, pw);
@@ -1011,7 +1050,8 @@ class Engine {
     gl.uniform1f(this.u(s, "uFar"), far);
     gl.uniform1f(this.u(s, "uWet"), input.rain ? 1 : 0);
     gl.uniform1f(this.u(s, "uDetail"), large ? 1 : 0);
-    gl.uniform1f(this.u(s, "uJoint"), large ? 1 : 3.2);
+    gl.uniform1f(this.u(s, "uJoint"), large ? 1 : 1.6);
+    gl.uniform1f(this.u(s, "uGain"), gain);
     gl.uniform1i(this.u(s, "uLight"), 0);
     gl.uniform1i(this.u(s, "uRefl"), 1);
     gl.activeTexture(gl.TEXTURE0);
@@ -1123,6 +1163,7 @@ class Engine {
     // on the small wall screens scanlines and grain would swallow the picture
     gl.uniform1f(this.u(po, "uCrt"), input.crt && large ? 1 : 0);
     gl.uniform1f(this.u(po, "uGrain"), large ? 1 : 0.45);
+    gl.uniform1f(this.u(po, "uGain"), gain);
     gl.uniform1f(this.u(po, "uBad"), input.status === "interference" ? 1 : 0);
     gl.uniform1f(this.u(po, "uQuality"), input.quality);
     gl.uniform1f(this.u(po, "uBloomOn"), bloomTex ? 1 : 0);
