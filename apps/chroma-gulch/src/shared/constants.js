@@ -70,6 +70,7 @@ export const CAUSE = {
   PLANE_CRASH: 'planecrash',
   STOMP: 'stomp', // run over / trampled
   BOSS: 'boss',
+  ROUT: 'rout', // the posse was run off a nest
 };
 
 export const CHAT_MAX = 140;

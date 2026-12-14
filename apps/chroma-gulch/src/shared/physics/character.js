@@ -126,6 +126,11 @@ export function stepCharacter(b, inp, dt, world, mods) {
     }
   }
   b.x = _pos.x; b.z = _pos.z;
+  if (mods.arena) {
+    // a fight has a ring: nobody strolls out of it
+    const ax = b.x - mods.arena[0], az = b.z - mods.arena[1], ad = Math.hypot(ax, az);
+    if (ad > mods.arena[2]) { b.x = mods.arena[0] + (ax / ad) * mods.arena[2]; b.z = mods.arena[1] + (az / ad) * mods.arena[2]; }
+  }
 
   // --- vertical ---
   const h = world.heightAt(b.x, b.z);

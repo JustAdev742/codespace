@@ -106,3 +106,14 @@ export function applyModifiers(base, modifiers) {
 }
 
 export function pollById(id) { return POLLS.find((p) => p.id === id) || null; }
+
+/**
+ * Word travels in the Gulch. A raid that ended in an alarm leaves the next gang on edge for a
+ * day; a quiet one leaves it none the wiser. Like a poll, it is just a modifier that lasts a day.
+ */
+export const HEAT = {
+  poll: 'heat', side: '', label: 'The Gulch is on edge',
+  detail: 'Yesterday\'s alarm carried up the valley: the next gang sees a little further and posts more birds.',
+  effects: [['sightMul', 'mul', 1.12], ['birdCountMul', 'mul', 1.25]],
+};
+export const CLEAN_BONUS = 30; // score for a raid nobody noticed

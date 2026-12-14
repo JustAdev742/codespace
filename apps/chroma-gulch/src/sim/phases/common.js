@@ -2,7 +2,8 @@
 import * as Players from '../players.js';
 import * as Vehicles from '../vehicles.js';
 import * as Eggs from '../eggs.js';
-import { TEAM } from '../../shared/constants.js';
+import * as Birds from '../birds.js';
+import { TEAM, PHASE } from '../../shared/constants.js';
 
 /** Step movement, vehicles and loose eggs. `opts` is passed to Players.updatePlayers. */
 export function runWorld(game, dt, opts) {
@@ -11,7 +12,7 @@ export function runWorld(game, dt, opts) {
   Eggs.updateLoose(game, dt);
 }
 export const FREE = { move: true, paint: true, interact: true, aim: false };
-export const FIGHT = { move: true, paint: true, interact: true, aim: true };
+export const FIGHT = { move: true, paint: true, interact: true, aim: true, arena: null };
 export const STILL = { move: false, paint: false, interact: false, aim: false };
 
 /** Majority winner of a { voterId: choice } map; ties go to `tiebreak(choices)`. */
@@ -30,6 +31,57 @@ export function debugAction(game, p, m) {
   if (m.cmd === 'skip' && game.debugSkip) game.debugSkip();
   else if (m.cmd === 'tp' && Number.isFinite(m.x) && Number.isFinite(m.z)) Players.placeAt(game, p, m.x, m.z);
   else if (m.cmd === 'super') p.superCharge = 1;
+  else if (game.debugCmd && game.debugCmd(m.cmd, m, p) !== false) return true;
   else return false;
+  return true;
+}
+
+/** Phase-scoped interactors: add on enter, remove on exit. */
+export function addInteractor(game, fn) { if (!game.interactors.includes(fn)) game.interactors.push(fn); }
+export function removeInteractor(game, fn) { const i = game.interactors.indexOf(fn); if (i >= 0) game.interactors.splice(i, 1); }
+
+/** Everyone who is not flying with the gang: the posse and any Lone Rangers. */
+export const riders = (game) => game.list().filter((p) => p.team !== TEAM.BIRD);
+export function nearBuggy(game, p, r) {
+  const b = game.buggy.s.p;
+  return Math.hypot(p.body.x - b[0], p.body.z - b[2]) < r;
+}
+
+/**
+ * The posse is done with a nest: stow what made it back to the buggy, leave the rest to the
+ * gang, strike the set and make camp.
+ * @param res { outcome: 'clean' | 'sweep' | 'dawn' | 'won' | 'lost', lost?: number }
+ */
+export function finishNest(game, res) {
+  const nest = game.nest, bp = game.buggy.s.p;
+  let stowed = 0;
+  if (res.outcome !== 'lost') stowed = Eggs.stowCarried(game, { x: bp[0], z: bp[2], r: 18 });
+  const c = Eggs.clutchCount(game);
+  Birds.clear(game);
+  Eggs.sweepField(game);
+  game.pending.length = 0; game.slowT = 0;
+  for (const p of game.list()) { p.leaving = false; p.hidden = 0; p.quick = null; p.brace = false; p.dazed = 0; p.hp = p.maxHp; p.fakeDmg = 0; }
+  if (!game.visited.includes(nest.id)) game.visited.push(nest.id);
+  // nobody the wiser: a raid that never raised the alarm is worth more than its eggs
+  const clean = (res.outcome === 'clean' || res.outcome === 'sweep') && !game.priv.alarm;
+  if (clean) game.priv.cleanRaids = (game.priv.cleanRaids || 0) + 1;
+  game.priv.dayResult = {
+    nest: nest.id, name: nest.name, outcome: res.outcome, haul: c.crate, clutch: c.total, smashed: c.smashed, lost: res.lost || 0, stowed,
+    alarm: game.priv.alarm || null, clean,
+  };
+  game.note(`${nest.name}: the posse left with ${c.crate} of ${c.total} eggs (${res.outcome})`, 'day');
+  game.setPhase(PHASE.CAMPFIRE);
+}
+
+/**
+ * Session-ending events can fire deep inside a tick (an egg breaking mid-physics), so they
+ * are parked here and applied at the top of the next update.
+ */
+export function queueEnd(game, result) { if (!game.priv.pendingEnd) game.priv.pendingEnd = result; }
+export function applyEnd(game) {
+  const r = game.priv.pendingEnd;
+  if (!r) return false;
+  game.priv.pendingEnd = null;
+  game.endSession(r);
   return true;
 }

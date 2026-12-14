@@ -8,6 +8,8 @@ import { WATER_Y } from '../shared/world.js';
 import { clamp, clamp01 } from '../shared/math.js';
 
 export const EGG_R = 0.22;
+/** Seconds to lift the crate lid and look. The Cuckoo's swap takes exactly as long, and looks the same. */
+export const INSPECT_TIME = 0.9;
 export const GOLDEN_R = 0.36;
 const EGG_GRAVITY = 18;
 export const TUNE = {
@@ -33,7 +35,7 @@ export function makeCrate() {
   return { slots: new Array(40).fill(0), count: 0, straw: 0, stress: 0, load: 0, cool: 0, spillCool: 0, cracksToday: 0, lastCause: '', lastDriver: 0 };
 }
 export function install(game) {
-  game.interactors.push(crateInteractor, eggInteractor, handoffInteractor, setDownInteractor);
+  game.interactors.push(crateInteractor, eggInteractor, handoffInteractor, setDownInteractor, takeInteractor);
 }
 export function resetAll(game) {
   game.eggs.clear();
@@ -82,8 +84,16 @@ export function layClutch(game, nest) {
     out.push(createEgg(game, { gang, state: EGG.NEST, spot: i, x: s.x, y: s.y, z: s.z, clutch: true }));
     if (mul > 1) out.push(createEgg(game, { gang, state: EGG.NEST, spot: i + 100, x: s.x + 0.35, y: s.y, z: s.z + 0.3, clutch: true }));
   });
+  // a bigger posse has more hands: the outlying clutches are fuller, so there is work for everyone
+  let extra = Math.round(Math.max(0, game.players.size - CLUTCH_POSSE) * CLUTCH_PER_EXTRA * Math.min(mul, 1));
+  const outer = nest.eggSpots.map((s, i) => i).filter((i) => nest.eggSpots[i].clutch !== 0);
+  for (let k = 0; extra > 0 && outer.length; k++, extra--) {
+    const i = outer[k % outer.length], s = nest.eggSpots[i];
+    out.push(createEgg(game, { gang, state: EGG.NEST, spot: i + 200, x: s.x - 0.3, y: s.y, z: s.z + 0.34, clutch: true }));
+  }
   return out;
 }
+const CLUTCH_POSSE = 5, CLUTCH_PER_EXTRA = 3; // the standard clutch suits five; each chameleon beyond that adds three eggs
 
 // --- the one place state changes ------------------------------------------------
 export function setState(game, e, state, o = {}) {
@@ -193,7 +203,7 @@ export function pickUp(game, p, e) {
   const from = e.state;
   if (from !== EGG.NEST && from !== EGG.LOOSE && from !== EGG.HOARD && from !== EGG.CRATE) return false;
   setState(game, e, EGG.CARRIED, { holder: p.id });
-  p.stats.carried++; p.stats.carriedToday++;
+  p.stats.carried++; p.stats.carriedToday++; p.day.carried++;
   game.emit('pickup', { id: p.id, egg: e.id, from });
   if (game.onEggTaken) game.onEggTaken(p, e, from);
   return true;
@@ -204,7 +214,7 @@ export function deposit(game, p) {
   const e = game.eggs.get(id);
   if (e.kind === 1) return false; // the Golden Egg never rides in the crate
   setState(game, e, EGG.CRATE);
-  p.stats.delivered++;
+  p.stats.delivered++; p.day.banked++;
   game.emit('deposit', { id: p.id, egg: e.id, n: game.crate.count });
   if (game.onEggDeposited) game.onEggDeposited(p, e);
   return true;
@@ -388,7 +398,7 @@ export function updateCrate(game, dt) {
     game.note(`The buggy went over and spilled ${n} egg${n > 1 ? 's' : ''}`, 'egg');
   }
 }
-export function crackInCrate(game, n, cause, mag = 0) {
+export function crackInCrate(game, n, cause, mag = 0, blame = true) {
   const crate = game.crate;
   crate.lastCause = cause;
   let cracked = 0;
@@ -401,8 +411,9 @@ export function crackInCrate(game, n, cause, mag = 0) {
     if (damageEgg(game, game.rng.pick(pool), 1, cause, crate.lastDriver)) cracked++;
   }
   if (cracked) {
-    const d = game.players.get(crate.lastDriver);
-    game.emit('crateHit', { n: cracked, cause, mag: Math.round(mag * 10) / 10, by: crate.lastDriver });
+    const d = blame ? game.players.get(crate.lastDriver) : null;
+    if (d) d.day.cracks += cracked;
+    game.emit('crateHit', { n: cracked, cause, mag: Math.round(mag * 10) / 10, by: d ? d.id : 0 });
     game.note(`${cracked} egg${cracked > 1 ? 's' : ''} cracked in the crate (${cause})${d ? ` with ${d.name} driving` : ''}`, 'egg');
   }
   return cracked;
@@ -431,22 +442,26 @@ function crateInteractor(game, p) {
     return { key: 'crate', kind: 'deposit', id: 0, time: 0.45, prio: 8, canRepeat: true, run: deposit };
   }
   if (p.team !== TEAM.POSSE) return null;
-  return { key: 'peek', kind: 'inspect', id: 0, time: 0.7, prio: 2, run: inspectCrate };
+  return { key: 'peek', kind: 'inspect', id: 0, time: INSPECT_TIME, prio: 2, run: inspectCrate };
 }
 function inspectCrate(game, p) {
   const t = crateTally(game);
   // what anyone would see by lifting the lid: how many eggs, and how many are visibly cracked
   game.emit('crateInfo', { total: t.total, cracked: t.cracked, straw: game.crate.straw }, { to: p.id });
   game.emit('inspect', { id: p.id });
+  p.day.peeks++;
+  repack(game);
   return true;
 }
+/** Lifting the lid and settling the eggs back into the straw takes the rattle out of the crate. */
+export function repack(game) { game.crate.stress *= 0.25; }
 function eggInteractor(game, p) {
   if (p.mount) return null;
-  if (game.phase === PHASE.TRAIL && p.team === TEAM.BIRD) return null;
+  if (p.team === TEAM.BIRD && game.phase !== PHASE.SHOWDOWN && game.phase !== PHASE.GETAWAY) return null; // a turncoat only handles eggs in a fight
   const b = p.body;
   let best = null, bd = TUNE.REACH * TUNE.REACH;
   for (const e of game.eggs.values()) {
-    if (e.state !== EGG.NEST && e.state !== EGG.LOOSE) continue;
+    if ((e.state !== EGG.NEST && e.state !== EGG.LOOSE) || e.locked) continue;
     if (e.state === EGG.LOOSE && !e.rest && Math.hypot(e.vx, e.vy, e.vz) > 3) continue;
     const dx = e.x - b.x, dz = e.z - b.z, d = dx * dx + dz * dz;
     if (d < bd && Math.abs(e.y - b.y) < 2.2 && canCarry(game, p, e)) { bd = d; best = e; }
@@ -470,21 +485,103 @@ function handoffInteractor(game, p) {
   if (!best) return null;
   return { key: 'hand' + best.id, kind: 'handoff', id: 0, time: 0.25, prio: 6, label: best.name, run: (g, pl) => handOff(g, pl, best) };
 }
+/**
+ * Take an egg out of somebody else's arms. Slow and plain to see, but it means nobody can
+ * hold an egg hostage - and it gives a light-fingered rider one more thing to explain.
+ */
+function takeInteractor(game, p) {
+  if (p.mount || p.carry.length || p.team === TEAM.BIRD) return null;
+  const b = p.body;
+  let best = null, bd = 2.2 * 2.2;
+  for (const o of game.players.values()) {
+    if (o === p || !o.carry.length || o.mount) continue;
+    const dx = o.body.x - b.x, dz = o.body.z - b.z, d = dx * dx + dz * dz;
+    if (d > bd || Math.sin(b.yaw) * dx + Math.cos(b.yaw) * dz < Math.sqrt(d) * 0.3) continue;
+    if (!canCarry(game, p, game.eggs.get(o.carry[o.carry.length - 1]))) continue;
+    bd = d; best = o;
+  }
+  if (!best) return null;
+  return {
+    key: 'take' + best.id, kind: 'take', id: 0, time: 1.1, prio: 1.5, label: best.name,
+    run: (g, pl) => {
+      const id = best.carry[best.carry.length - 1];
+      const e = id ? g.eggs.get(id) : null;
+      if (!e || !canCarry(g, pl, e)) return false;
+      setState(g, e, EGG.CARRIED, { holder: pl.id });
+      pl.stats.carried++; pl.stats.carriedToday++;
+      g.emit('handoff', { from: best.id, to: pl.id, egg: e.id, taken: 1 });
+      return true;
+    },
+  };
+}
 function setDownInteractor(game, p) {
   if (!p.carry.length || p.mount) return null;
   return { key: 'down', kind: 'setdown', id: 0, time: 0.4, prio: 1, run: setDown };
 }
 
-/** Eggs carried by posse members are stowed automatically when a raid ends ("made it out"). */
-export function stowCarried(game) {
+/**
+ * Eggs in the arms of posse members who made it back to the buggy are stowed when a raid ends.
+ * `near` (optional {x, z, r}) is how close "made it back" is; anyone further drops theirs.
+ * @returns how many eggs were stowed
+ */
+export function stowCarried(game, near = null) {
+  let n = 0;
   for (const p of game.players.values()) {
-    if (p.team !== TEAM.POSSE) { dropAll(game, p, CAUSE.DROP); continue; }
+    const ok = p.team === TEAM.POSSE && (!near || Math.hypot(p.body.x - near.x, p.body.z - near.z) < near.r);
+    if (!ok) { dropAll(game, p, CAUSE.DROP); continue; }
     for (const id of [...p.carry]) {
       const e = game.eggs.get(id);
       if (e.kind === 1) continue;
       setState(game, e, EGG.CRATE);
-      p.stats.delivered++;
+      p.stats.delivered++; p.day.banked++;
+      n++;
     }
   }
+  return n;
+}
+/** Take an egg out of the world altogether (a fake on the fire, a clutch egg the gang took back). */
+export function removeEgg(game, e) {
+  setState(game, e, EGG.SMASHED);
+  game.eggs.delete(e.id);
+  game.eggDirty.delete(e.id);
+  game.emit('eggGone', { id: e.id });
+}
+/** Leaving a nest: whatever is not in the crate (or on the plane) stays behind with the gang. */
+export function sweepField(game) {
+  for (const p of game.players.values()) p.carry.length = 0;
+  for (const b of game.birds) b.carry = 0;
+  for (const e of [...game.eggs.values()]) {
+    if (e.state === EGG.CRATE || e.state === EGG.CARGO || e.state === EGG.DELIVERED) { e.clutch = false; continue; }
+    game.eggs.delete(e.id);
+  }
+  game.hoard = [];
+  game.syncAll = true;
+}
+/** Eggs of today's clutch, by where they are. */
+/** Does this egg lie in the gang's own nest - the central clutch under the sitter - rather than an outlying one? */
+export function inCentralClutch(game, e) {
+  const s = game.nest && game.nest.eggSpots[e.spot % 100];
+  return !s || s.clutch === 0;
+}
+/**
+ * Where today's clutch stands. `crate`: the posse's. `bird`: the gang's - in the hoard, in the
+ * central nest, or in a beak. `field`: still lying in an outlying clutch, anybody's to take.
+ */
+export function clutchCount(game) {
+  const c = { total: 0, crate: 0, bird: 0, field: 0, loose: 0, carried: 0, smashed: 0 };
+  for (const e of game.eggs.values()) {
+    if (!e.clutch) continue;
+    c.total++;
+    if (e.state === EGG.CRATE) c.crate++;
+    else if (e.state === EGG.HOARD) c.bird++;
+    else if (e.state === EGG.NEST) { if (inCentralClutch(game, e)) c.bird++; else c.field++; }
+    else if (e.state === EGG.LOOSE) c.loose++;
+    else if (e.state === EGG.CARRIED) {
+      const h = e.holderBird ? null : game.players.get(e.holder);
+      if (e.holderBird || (h && h.team === TEAM.BIRD)) c.bird++; else c.carried++;
+    }
+    else if (e.state === EGG.SMASHED) c.smashed++;
+  }
+  return c;
 }
 export { GANG_INDEX, MOUNT, clamp01 };

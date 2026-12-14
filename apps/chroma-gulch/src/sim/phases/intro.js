@@ -16,7 +16,8 @@ export default {
   },
   update(game, dt) {
     runWorld(game, dt, STILL);
-    if (game.phaseT >= game.rules.introTime) game.setPhase(PHASE.TRAIL);
+    const allRead = game.phaseT > 3 && game.list().every((q) => q.introReady || q.bot || !q.connected);
+    if (allRead || game.phaseT >= game.rules.introTime) game.setPhase(PHASE.TRAIL);
   },
   exit(game) { for (const p of game.list()) p.seated = false; },
   actions: {
@@ -24,7 +25,6 @@ export default {
     skipIntro(game, p) {
       // everyone agreeing they have read their card moves things along
       p.introReady = true;
-      if (game.list().every((q) => q.introReady || q.bot || !q.connected) && game.phaseT > 3) game.setPhase(PHASE.TRAIL);
     },
   },
 };

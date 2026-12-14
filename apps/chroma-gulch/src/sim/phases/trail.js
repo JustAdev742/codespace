@@ -5,6 +5,8 @@ import { runWorld, FREE, tally, voters, debugAction } from './common.js';
 import * as Players from '../players.js';
 import * as Vehicles from '../vehicles.js';
 import { quatYaw, angleDiff } from '../../shared/math.js';
+import * as Cuckoo from '../cuckoo.js';
+import * as Combat from '../combat.js';
 
 const ARRIVE_R = 11;
 const MAX_STRAW = 4;
@@ -24,8 +26,18 @@ export default {
   enter(game) {
     game.refreshRules();
     game.crate.cracksToday = 0;
+    game.priv.dayStart = game.crate.count;
+    game.buggyLocked = false;
+    Cuckoo.newDay(game);
     game.priv.trailForced = false;
     for (const p of game.list()) { p.seated = false; p.destVote = null; }
+    if (game.day > 1) {
+      // the string of horses and the plane are brought up to camp each morning
+      const b = game.buggy.s.p, camp = game.priv.camp ? game.priv.camp.camp : game.world.townCamp;
+      const dir = Math.atan2(b[0] - camp.x, b[2] - camp.z);
+      Vehicles.bringHorses(game, camp.x - Math.sin(dir) * 9, camp.z - Math.cos(dir) * 9, dir);
+      Vehicles.parkPlane(game, camp.x + Math.cos(dir) * 16, camp.z - Math.sin(dir) * 16, dir + Math.PI / 2);
+    }
     if (game.day >= DAYS) {
       game.state = { options: ['roost'], votes: {}, dest: null, final: 1 };
       game.sub = 'plan';
@@ -39,11 +51,12 @@ export default {
       const st = game.nest.staging;
       Vehicles.parkBuggy(game, st.x, st.z, st.yaw);
       Players.placeRing(game, game.posse(), st.x, st.z, 5);
-      game.setPhase(PHASE.RAID);
+      game.setPhase(game.nest.final ? PHASE.BOSS : PHASE.RAID);
     };
   },
   update(game, dt) {
     runWorld(game, dt, FREE);
+    Cuckoo.update(game, dt);
     const st = game.state, rules = game.rules;
     if (game.sub === 'plan') {
       const vs = voters(game);
@@ -88,12 +101,13 @@ export default {
             Players.placeAt(game, p, nest.staging.x + Math.sin(a) * 6, nest.staging.z + Math.cos(a) * 6);
           }
         }
-        game.setPhase(game.nest.final ? PHASE.RAID : PHASE.RAID);
+        game.setPhase(game.nest.final ? PHASE.BOSS : PHASE.RAID);
       }
     }
   },
   actions: {
     dbg: debugAction,
+    toss: Combat.ACTIONS.toss,
     dest(game, p, m) {
       const st = game.state;
       if (game.sub !== 'plan' || p.team !== TEAM.POSSE || !st.options.includes(m.nest)) return false;
@@ -110,7 +124,7 @@ export default {
       const yaw = Number.isFinite(m.yaw) ? m.yaw : b.yaw;
       if (dist > 75 || dist < 4 || Math.abs(angleDiff(yaw, Math.atan2(lm.x - b.x, lm.z - b.z))) > 0.5) return false;
       (game.priv.photos || (game.priv.photos = new Set())).add(lm.id);
-      p.photos.add(lm.id); p.stats.photos++;
+      p.photos.add(lm.id); p.stats.photos++; p.day.photos++;
       const gain = game.crate.straw < MAX_STRAW ? 1 : 0;
       game.crate.straw += gain;
       game.emit('photo', { id: p.id, lm: lm.id, name: lm.name, straw: game.crate.straw, gain });

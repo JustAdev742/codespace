@@ -28,12 +28,14 @@ export function createPlayer(game, { id, name, role, bot }) {
     flags: 0, aimYaw: 0, frozen: false, seated: false, busy: 0,
     hidden: 0, brace: false,
     camo: 0, seen: 0, exposed: false, light: 1,
-    swaps: 0, whistleUsed: false, card: null,
+    swaps: 0, whistleUsed: false, card: null, swapT: 0, canSwap: false, quick: null,
+    vis: 1, noise: 0, day: newDay(),
     photos: new Set(),
     stats: newStats(),
     ai: null,
   };
 }
+export const newDay = () => ({ carried: 0, banked: 0, spotted: 0, dazed: 0, drove: 0, cracks: 0, peeks: 0, hits: 0, photos: 0 });
 const newStats = () => ({ carried: 0, carriedToday: 0, delivered: 0, dropped: 0, hits: 0, dazes: 0, photos: 0, spotted: 0, swaps: 0, drove: 0, driveStress: 0 });
 
 export function assignCuckoo(game) {
@@ -52,15 +54,17 @@ export function resetForSession(game, p) {
   const def = ROLE_DEFS[p.role];
   p.maxHp = def.hp; p.hp = def.hp; p.fakeDmg = 0; p.shield = 0; p.dazed = 0; p.superCharge = 0;
   p.paint = null; p.painting = 0; p.carry.length = 0; p.mount = null; p.hidden = 0;
-  p.swaps = 0; p.whistleUsed = false; p.card = null; p.photos = new Set(); p.stats = newStats();
+  p.swaps = 0; p.whistleUsed = false; p.card = null; p.photos = new Set(); p.stats = newStats(); p.day = newDay();
+  p.swapT = 0; p.canSwap = false; p.quick = null; p.brace = false; p.introReady = false; p.again = false;
   p.seated = false; p.frozen = false;
   for (const k in p.cd) p.cd[k] = 0;
   placeRing(game, [p], game.world.townCamp.x, game.world.townCamp.z, 3.2, game.order.indexOf(p.id), game.order.length);
 }
 export function resetForDay(game, p) {
   p.stats.carriedToday = 0;
+  p.day = newDay();
   p.whistleUsed = false;
-  p.hp = p.maxHp; p.fakeDmg = 0; p.dazed = 0; p.shield = 0; p.hidden = 0;
+  p.hp = p.maxHp; p.fakeDmg = 0; p.dazed = 0; p.shield = 0; p.hidden = 0; p.superCharge = Math.min(p.superCharge, 0.5);
 }
 export function joinMidGame(game, p) {
   p.stats = newStats();
@@ -117,7 +121,7 @@ export const pressed = (p, bit) => (p.inp.b & bit) !== 0 && (p.prevBtn & bit) ==
 export const held = (p, bit) => (p.inp.b & bit) !== 0;
 
 // --- per-tick update ------------------------------------------------------------
-const _mods = { speed: 1, carry: 0, frozen: false, noJump: false };
+const _mods = { speed: 1, carry: 0, frozen: false, noJump: false, arena: null };
 const _col = [0, 0, 0];
 
 /**
@@ -140,6 +144,7 @@ export function updatePlayers(game, dt, opts) {
       _mods.frozen = !opts.move || p.frozen || p.seated || p.dazed > 0 || painting || p.busy > 0;
       _mods.speed = (p.slow > 0 ? 0.6 : 1) * (p.brace ? 0.45 : 1) * (p.team === TEAM.BIRD ? 1.05 : 1);
       _mods.noJump = carry > 0 || p.brace;
+      _mods.arena = opts.arena || null;
       const inp = p.inp;
       const aimYaw = opts.aim && inp.yaw !== null ? inp.yaw : null;
       stepCharacter(b, { mx: inp.mx, mz: inp.mz, yaw: aimYaw, jump: held(p, BTN.JUMP), sprint: held(p, BTN.SPRINT) && !carry, sneak: held(p, BTN.SNEAK) }, dt, game.world, _mods);
@@ -190,7 +195,7 @@ function updateFlags(game, p) {
   if (p.painting > 0) f |= PF.PAINTING;
   if (p.dazed > 0) f |= PF.DAZED;
   if (b.swim) f |= PF.SWIM;
-  if (p.hold.t > 0 || p.busy > 0) f |= PF.BUSY;
+  if (p.hold.t > 0 || p.busy > 0 || p.swapT > 0) f |= PF.BUSY;
   if (p.shield > 0.5) f |= PF.SHIELD;
   if (p.hidden > 0) f |= PF.HIDDEN;
   if (p.brace) f |= PF.BRACE;
@@ -235,15 +240,16 @@ export function bodyColor(p, out = [0, 0, 0]) {
 }
 const _body = [0, 0, 0];
 /** 0..1 how well this chameleon blends into the ground it stands on, in the current light. */
-export function camoFor(game, p) {
-  const b = p.body;
+export function camoFor(game, p) { return camoAt(game, p, p.body.x, p.body.z); }
+/** The same judgement for any spot: how well would this coat blend in over there? */
+export function camoAt(game, p, x, z) {
   if (p.hidden > 0) return 1;
   if (!p.paint) return 0;
   // judged against the colour the paint was meant to be, so the Cuckoo's tell stays cosmetic
-  const shade = game.world.shadeAt(b.x, b.z);
+  const shade = game.world.shadeAt(x, z);
   const tol = game.rules.camoTolerance * (1 + shade * 0.45);
   bodyColor(p, _body);
-  let m = camoMatch(_body, game.world.groundColorAt(b.x, b.z, _col), tol);
+  let m = camoMatch(_body, game.world.groundColorAt(x, z, _col), tol);
   if (p.cuckoo) m = Math.max(m, camoMatch(mixRgb(ROLE_DEFS[p.role].skin, unskew(p), p.paintCover, _body), _col, tol));
   return m;
 }
@@ -251,21 +257,22 @@ function unskew(p) { return shiftHue(p.paint.c, -11 * p.skew, 1 / 1.07, -0.022 *
 
 // --- health --------------------------------------------------------------------
 export function damagePlayer(game, p, dmg, src = {}) {
-  if (p.dazed > 0 || p.invuln > 0 || p.team === TEAM.BIRD) return 0;
+  if (p.dazed > 0 || p.invuln > 0) return 0;
+  if (p.team === TEAM.BIRD && !src.posse) return 0; // only the posse can hurt a turncoat
   if (src.bird && p.cuckoo && p.team === TEAM.POSSE) return 0; // birds never hurt their own
   if (p.brace) dmg *= 1 - ROLE_DEFS.tail.ability.reduce;
   if (p.shield > 0) { const a = Math.min(p.shield, dmg); p.shield -= a; dmg -= a; }
   if (dmg <= 0) return 0;
   p.hp -= dmg;
   p.hurtT = 0.35;
-  p.stats.hits++;
+  p.stats.hits++; p.day.hits++;
   game.emit('hurt', { id: p.id, d: Math.round(dmg), x: Math.round(p.body.x * 10) / 10, z: Math.round(p.body.z * 10) / 10 });
   if (p.carry.length && src.knock !== false) Eggs.onCarrierHit(game, p, dmg);
   if (p.hp <= 0) daze(game, p, 5);
   return dmg;
 }
 export function daze(game, p, secs) {
-  p.hp = 1; p.dazed = secs; p.stats.dazes++; p.brace = false;
+  p.hp = 1; p.dazed = secs; p.stats.dazes++; p.day.dazed++; p.brace = false; p.quick = null;
   Eggs.dropAll(game, p, CAUSE.HIT);
   game.emit('dazed', { id: p.id, t: secs });
 }

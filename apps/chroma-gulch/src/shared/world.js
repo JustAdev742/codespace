@@ -30,7 +30,7 @@ export const GROUND = {
   reed: hexToRgb('#77984A'),
   salt: hexToRgb('#EAE2CE'),
   road: hexToRgb('#B48A5B'),
-  rock: hexToRgb('#8B8077'),
+  rock: hexToRgb('#7E746C'),
   snow: hexToRgb('#F2F0EB'),
   lakebed: hexToRgb('#6E8A6C'),
 };
@@ -78,9 +78,11 @@ export const LANDMARKS = [
 
 // Roads: control points, smoothed into splines. `y` forces a height (used by the Roost ramp).
 export const RAMP_FOOT = { x: 98, z: -232 };
+const RAMP_R = MESA.r + 19; // centreline radius of the spiral
+const RAMP_SHOULDER = 5.6; // solid ground beyond the centreline on the drop side
 function rampPoints(base) {
   const pts = [{ x: RAMP_FOOT.x, z: RAMP_FOOT.z, y: base }];
-  const R = MESA.r + 19;
+  const R = RAMP_R;
   for (let deg = 90; deg <= 360; deg += 10) {
     const a = (deg * Math.PI) / 180;
     const t = (deg - 90) / 270;
@@ -566,6 +568,7 @@ export class World {
     };
 
     // --- assemble heights ---
+    const rampBase = this.roads.find((r) => r.id === 'ramp').pts[0].y;
     this._flat = new Float32Array(N * N);
     this._creekD = new Float32Array(N * N).fill(1e9);
     for (let iz = 0; iz < N; iz++) {
@@ -574,6 +577,20 @@ export class World {
         const x = ix * CELL - WORLD_HALF;
         const k = iz * N + ix;
         let h = sited(x, z);
+        // The Roost ramp is a ledge cut into the mesa, not a causeway: the rock under it and
+        // inside it is solid all the way to the wall, and only the outside falls away.
+        const mdx = x - MESA.x, mdz = z - MESA.z, mr = Math.hypot(mdx, mdz);
+        if (mr < RAMP_R + 36) {
+          let deg = Math.atan2(mdz, mdx) * 57.29578;
+          if (deg < 0) deg += 360;
+          const ledge = deg >= 90 ? lerp(rampBase, MESA.top, (deg - 90) / 270) : MESA.top;
+          const keep = deg >= 90 ? 1 : 1 - smoothstep(3, 32, deg); // past the top the shelf fades back into the wall
+          if (ledge > h && keep > 0) {
+            const outer = RAMP_R + RAMP_SHOULDER;
+            const apron = clamp((ledge - h) * 0.42, 3, 26);
+            h = lerp(h, ledge, keep * smoothstep(outer + apron, outer, mr));
+          }
+        }
         let flat = 0; // 1 where the ground has been graded (pads, roads): no bumps there
         for (const p of pads) {
           const d = Math.hypot(x - p.x, z - p.z);
@@ -613,6 +630,7 @@ export class World {
     buildNests(this, NEST_SITES, new Rng(seed ^ 0x51ed));
     this._buildLandmarks();
     this._scatterProps(new Rng(seed ^ 0xa11ce), lakeEdge);
+    this._buildRampKerb(new Rng(seed ^ 0x6e7b));
     this._buildNav();
   }
 
@@ -781,8 +799,8 @@ export class World {
         const surf = this.surface[k];
         const vn = Math.cbrt(Math.abs(x * x * x) + Math.abs(z * z * z));
         const n = this.normalAt(x, z);
-        if (n[1] < 0.82) { // steep: only the odd boulder
-          if (roll < 0.05 && vn < 600) this._prop('rock', x, z, s * 1.4, r, v, 1.1 * s, 1.6, true);
+        if (n[1] < 0.82) { // steep: only the odd boulder, and only on the lower scree, never up the walls
+          if (roll < 0.06 && n[1] > 0.62 && h < 42 && vn < 560) this._prop('rock', x, z, s * 1.4, r, v, 1.1 * s, 1.6, true);
           continue;
         }
         if (!clearOf(x, z, 0)) continue;
@@ -808,7 +826,7 @@ export class World {
           else if (roll < 0.33) this._prop('deadtree', x, z, s * 0.9, r, v, 0.4, 5, false);
           else if (roll < 0.36) this._prop('rock', x, z, s * 0.8, r, v, 0.7 * s, 1, false);
         } else if (surf === SURF.ROCK) {
-          if (roll < 0.12 && vn < 610) this._prop('rock', x, z, s * 1.3, r, v, 1.05 * s, 1.5, true);
+          if (roll < 0.12 && h < 60 && vn < 570) this._prop('rock', x, z, s * 1.3, r, v, 1.05 * s, 1.5, true);
         }
         // forest shade for the camouflage lighting model
         if (surf === SURF.FOREST) this.shade[k] = Math.max(this.shade[k], 0.55);
@@ -819,6 +837,29 @@ export class World {
     for (let iz = 1; iz < N - 1; iz++) for (let ix = 1; ix < N - 1; ix++) {
       const k = iz * N + ix;
       sh[k] = (tmp[k] * 2 + tmp[k - 1] + tmp[k + 1] + tmp[k - N] + tmp[k + N]) / 6;
+    }
+  }
+  /**
+   * A kerb of boulders along the drop side of the Roost ramp, wherever the fall is worth fearing.
+   * Clipping it rattles the crate; without it one bad corner would cost the whole haul.
+   */
+  _buildRampKerb(rng) {
+    const ramp = this.roads.find((r) => r.id === 'ramp');
+    const off = ramp.width / 2 + 0.95;
+    let prev = null;
+    const stone = (x, z) => {
+      const dx = x - MESA.x, dz = z - MESA.z, d = Math.hypot(dx, dz);
+      if (Math.abs(d - RAMP_R) > 1.5) return; // only the spiral itself, not the foot or the landing
+      const ux = dx / d, uz = dz / d;
+      const kx = x + ux * off, kz = z + uz * off;
+      if (this.heightAt(x, z) - this.heightAt(x + ux * 17, z + uz * 17) < 4) return;
+      const s = rng.range(0.72, 1.0);
+      this._prop('rock', kx + ux * rng.range(-0.1, 0.25), kz + uz * rng.range(-0.1, 0.25), s, rng.range(0, TAU), rng.int(4), 0.82 * s, 1.2, false);
+    };
+    for (const p of ramp.pts) {
+      if (prev) stone((prev.x + p.x) / 2, (prev.z + p.z) / 2);
+      stone(p.x, p.z);
+      prev = p;
     }
   }
   _prop(t, x, z, s, r, v, colR = 0, colH = 0, sight = false) {

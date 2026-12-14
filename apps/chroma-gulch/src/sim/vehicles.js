@@ -2,8 +2,10 @@
 // This module owns seats, mounting, and what vehicles do to the things around them.
 import { MOUNT, TEAM, BTN, CAUSE, EGG } from '../shared/constants.js';
 import { makeBuggy, stepBuggy, rightBuggy, buggyPoint, BUGGY } from '../shared/physics/buggy.js';
+import { makeHorse, stepHorse, HORSE } from '../shared/physics/horse.js';
+import { makePlane, stepPlane, repairPlane, PLANE } from '../shared/physics/plane.js';
 import { quatYaw, quatRotate } from '../shared/math.js';
-import { WATER_Y } from '../shared/world.js';
+import { WATER_Y, WORLD_HALF } from '../shared/world.js';
 import * as Players from './players.js';
 import * as Eggs from './eggs.js';
 
@@ -24,9 +26,41 @@ export function resetAll(game) {
     packB() { return game.crate.load; },
   };
   game.vehicles.push(game.buggy);
-  game.horses = [];
-  game.plane = null;
-  for (const hook of game.vehicleSpawners || []) hook(game);
+  game.horses = w.horseStarts.map((h, i) => ({
+    id: 10 + i, kind: MOUNT.HORSE, s: makeHorse(h.x, h.z, Math.PI, w), seats: [0], seatDefs: HORSE.SEATS, flags: 0,
+    packA() { return this.s.speed; },
+    packB() { return 0; },
+    drive() { return { yaw: this.s.yaw, sp: this.s.speed }; },
+  }));
+  for (const h of game.horses) game.vehicles.push(h);
+  const ps = w.planeStart;
+  game.plane = {
+    id: 2, kind: MOUNT.PLANE, s: makePlane(ps.x, ps.z, ps.yaw, w), seats: [0, 0, 0], seatDefs: PLANE.SEATS, flags: 0, wreckT: 0, wrecked: false,
+    packA() { return this.s.thr; },
+    packB() { return this.s.speed; },
+    drive() { const s = this.s; return { yaw: s.yaw, pi: s.pitch, bk: s.bank, sp: s.speed, th: s.thr, air: s.air ? 1 : 0, cr: s.crash > 0 ? 1 : 0 }; },
+  };
+  game.vehicles.push(game.plane);
+}
+
+/** Riderless horses are led along with the posse: line them up beside a spot. */
+export function bringHorses(game, x, z, yaw = 0) {
+  let k = 0;
+  for (const h of game.horses) {
+    if (h.seats[0]) continue;
+    const off = (k - 1.5) * 2.4; k++;
+    const hx = x + Math.cos(yaw) * off, hz = z - Math.sin(yaw) * off;
+    const pos = game.world.resolveCircle({ x: hx, z: hz }, HORSE.RADIUS);
+    h.s = makeHorse(pos.x, pos.z, yaw, game.world);
+  }
+}
+/** Stand the plane somewhere, wheels down and engine off. */
+export function parkPlane(game, x, z, yaw) {
+  const pl = game.plane;
+  ejectAll(game, pl, 0);
+  for (const e of game.eggs.values()) if (e.state === EGG.CARGO) Eggs.setState(game, e, EGG.LOOSE, { x: pl.s.p[0], y: game.world.heightAt(pl.s.p[0], pl.s.p[2]) + 0.4, z: pl.s.p[2], rest: true });
+  pl.s = makePlane(x, z, yaw, game.world);
+  pl.wrecked = false; pl.wreckT = 0; pl.flags = 0;
 }
 
 /** Put the buggy somewhere, upright and at rest (camp, staging, rescue). */
@@ -84,7 +118,8 @@ const _pt = [0, 0, 0];
 export function update(game, dt) {
   const bug = game.buggy;
   if (bug) updateBuggy(game, bug, dt);
-  for (const hook of game.vehicleUpdaters || []) hook(game, dt);
+  for (const h of game.horses) updateHorse(game, h, dt);
+  if (game.plane) updatePlane(game, game.plane, dt);
   // riders sit where their seat is
   for (const v of game.vehicles) {
     const defs = seatDefs(v), yaw = quatYaw(v.s.q);
@@ -106,7 +141,7 @@ function updateBuggy(game, bug, dt) {
   if (driver && driver.dazed <= 0) {
     const i = driver.inp;
     inp = { throttle: i.mz, steer: -i.mx, brake: (i.b & BTN.JUMP) !== 0 };
-    driver.stats.drove += Math.abs(s.speed) * dt;
+    driver.stats.drove += Math.abs(s.speed) * dt; driver.day.drove += Math.abs(s.speed) * dt;
   }
   stepBuggy(s, inp, dt, world, game.rules);
   Eggs.updateCrate(game, dt);
@@ -149,6 +184,115 @@ function updateBuggy(game, bug, dt) {
 }
 const IDLE = { throttle: 0, steer: 0, brake: false };
 
+const NO_RIDER = { mx: 0, mz: 0, sprint: false, walk: false };
+function updateHorse(game, h, dt) {
+  const rider = game.players.get(h.seats[0]);
+  let inp = NO_RIDER;
+  if (rider && rider.dazed <= 0) { const i = rider.inp; inp = { mx: i.mx, mz: i.mz, sprint: (i.b & BTN.SPRINT) !== 0, walk: (i.b & BTN.SNEAK) !== 0 }; }
+  const s = h.s;
+  stepHorse(s, inp, dt, game.world);
+  h.flags = rider ? VF.ENGINE : 0;
+  if (s.speed > 3) {
+    // hooves and eggs do not mix
+    for (const e of game.eggs.values()) {
+      if (e.state !== EGG.LOOSE || !e.rest) continue;
+      const dx = e.x - s.p[0], dz = e.z - s.p[2];
+      if (dx * dx + dz * dz < 0.9 * 0.9 && Math.abs(e.y - s.p[1]) < 1.4) Eggs.damageEgg(game, e, 2, CAUSE.STOMP, rider ? rider.id : 0);
+    }
+  }
+  if (rider && s.hit > 9.5) {
+    // pulled up short at a gallop: the rider keeps going
+    dismount(game, rider, true);
+    Players.daze(game, rider, 1.5);
+    game.emit('thrown', { id: rider.id });
+  }
+}
+
+const NO_PILOT_GROUND = { pitch: 0, turn: 0, up: false, down: true, brake: true };
+const NO_PILOT_AIR = { pitch: 0, turn: 0, up: false, down: false, brake: false };
+function updatePlane(game, pl, dt) {
+  const s = pl.s, world = game.world;
+  const pilot = game.players.get(pl.seats[0]);
+  if (pl.wrecked) {
+    // a wreck is hauled back onto its wheels after a while: nobody is ever stranded for good
+    pl.wreckT += dt;
+    if (pl.wreckT > 20) { pl.wrecked = false; repairPlane(s, world); game.emit('planeFixed', {}); }
+    pl.flags = VF.WRECKED;
+    return;
+  }
+  let inp = s.air ? NO_PILOT_AIR : NO_PILOT_GROUND;
+  if (pilot && pilot.dazed <= 0) {
+    const i = pilot.inp;
+    inp = { pitch: -i.mz, turn: -i.mx, up: (i.b & BTN.SPRINT) !== 0, down: (i.b & BTN.SNEAK) !== 0, brake: (i.b & BTN.JUMP) !== 0 };
+    pilot.stats.flew = (pilot.stats.flew || 0) + s.speed * dt;
+  }
+  const wasAir = s.air;
+  stepPlane(s, inp, dt, world);
+  if (s.crash > 0) { crashPlane(game, pl, pilot); return; }
+  if (!wasAir && s.air) game.emit('takeoff', { by: pilot ? pilot.id : 0 });
+  if (wasAir && !s.air) {
+    const hard = s.sink > PLANE.SINK_HARD;
+    game.emit('touchdown', { sink: Math.round(s.sink * 10) / 10, hard: hard ? 1 : 0, by: pilot ? pilot.id : 0 });
+    if (hard) {
+      // a heavy landing is felt by everything aboard
+      for (const e of [...game.eggs.values()]) if (e.state === EGG.CARGO) Eggs.damageEgg(game, e, 1, CAUSE.LANDING, pilot ? pilot.id : 0);
+      for (const id of pl.seats) { const p = game.players.get(id); if (p) for (const eid of [...p.carry]) Eggs.damageEgg(game, game.eggs.get(eid), 1, CAUSE.LANDING, pilot ? pilot.id : 0); }
+      game.note(`${pilot ? pilot.name : 'Somebody'} put the plane down hard`, 'plane');
+    }
+  }
+  // the valley rim
+  const lim = WORLD_HALF - 14;
+  if (Math.abs(s.p[0]) > lim || Math.abs(s.p[2]) > lim) {
+    if (!game.onPlaneOut || game.onPlaneOut(pl) === false) {
+      // the high winds over the rim turn it back
+      s.p[0] = Math.max(-lim, Math.min(lim, s.p[0])); s.p[2] = Math.max(-lim, Math.min(lim, s.p[2]));
+      s.yaw = Math.atan2(-s.p[0], -s.p[2]);
+    }
+  }
+  pl.flags = (s.air ? VF.AIRBORNE : 0) | (pilot || s.thr > 0.05 ? VF.ENGINE : 0) | (s.stall > 0.3 ? VF.STUCK : 0);
+}
+function crashPlane(game, pl, pilot) {
+  const s = pl.s;
+  pl.wrecked = true; pl.wreckT = 0; pl.flags = VF.WRECKED;
+  const by = pilot ? pilot.id : 0;
+  game.emit('planeCrash', { x: Math.round(s.p[0]), y: Math.round(s.p[1]), z: Math.round(s.p[2]), by });
+  game.note(`${pilot ? pilot.name : 'Somebody'} crashed the plane`, 'plane');
+  // nothing fragile survives a crash - least of all the Golden Egg
+  for (const e of [...game.eggs.values()]) {
+    if (e.state !== EGG.CARGO) continue;
+    e.guard = 0; e.hp = Math.min(e.hp, 1);
+    Eggs.damageEgg(game, e, 1, CAUSE.PLANE_CRASH, by);
+  }
+  for (const id of pl.seats) {
+    const p = game.players.get(id);
+    if (!p) continue;
+    for (const eid of [...p.carry]) { const e = game.eggs.get(eid); e.guard = 0; e.hp = Math.min(e.hp, 1); Eggs.damageEgg(game, e, 1, CAUSE.PLANE_CRASH, by); }
+  }
+  ejectAll(game, pl, 3);
+}
+
+/**
+ * Pull whoever is at the wheel (or the stick) out of a vehicle that is standing still.
+ * The posse's answer to a driver nobody trusts.
+ */
+export function haulOut(game, p) {
+  if (p.mount || p.dazed > 0 || p.team !== TEAM.POSSE || game.time - (p.lastHaul || -99) < 6) return false;
+  for (const v of game.vehicles) {
+    const d = game.players.get(v.seats[0]);
+    if (!d || d === p) continue;
+    if (Math.hypot(v.s.p[0] - p.body.x, v.s.p[2] - p.body.z) > 4.2 || Math.abs(v.s.p[1] - p.body.y) > 3) continue;
+    if (Math.hypot(v.s.v[0], v.s.v[2]) > 1.5 || (v.kind === MOUNT.PLANE && v.s.air)) continue;
+    p.lastHaul = game.time;
+    dismount(game, d, true);
+    d.noMount = game.time + 4;
+    d.busy = 0.8;
+    game.emit('hauled', { id: d.id, by: p.id, v: v.id });
+    game.note(`${p.name} hauled ${d.name} out of the ${v.kind === MOUNT.BUGGY ? 'buggy' : v.kind === MOUNT.PLANE ? 'plane' : 'saddle'}`, 'social');
+    return true;
+  }
+  return false;
+}
+
 export function flip(game) {
   const bug = game.buggy;
   rightBuggy(bug.s, game.world);
@@ -174,6 +318,9 @@ function vehicleInteractor(game, p) {
     return { key: 'off', kind: 'dismount', id: p.mount.id, time: 0.22, prio: 9, run: (g, pl) => dismount(g, pl) };
   }
   if (p.team === TEAM.BIRD) return null;
+  const cargo = planeCargo(game, p);
+  if (cargo) return cargo;
+  if (game.buggyLocked || (p.noMount || 0) > game.time) return null; // nobody saddles up in the middle of a raid
   const b = p.body;
   let best = null, bd = 1e9, bseat = -1;
   for (const v of game.vehicles) {
@@ -200,4 +347,30 @@ function vehicleInteractor(game, p) {
   if (!best) return null;
   const v = best, seat = bseat;
   return { key: `m${v.id}s${seat}`, kind: 'mount', id: v.id, time: 0.22, prio: 4, label: seat === 0 ? 'drive' : 'ride', run: (g, pl) => mount(g, pl, v, seat) };
+}
+
+/** Strap the Golden Egg into the plane, or lift it back out. */
+function planeCargo(game, p) {
+  const pl = game.plane;
+  if (!pl || pl.wrecked || pl.s.air || pl.s.speed > 2) return null;
+  const b = p.body;
+  if (Math.hypot(pl.s.p[0] - b.x, pl.s.p[2] - b.z) > 5 || Math.abs(pl.s.p[1] - b.y) > 3) return null;
+  const held = p.carry.length ? game.eggs.get(p.carry[0]) : null;
+  if (held && held.kind === 1) {
+    return {
+      key: 'load', kind: 'load', id: pl.id, time: 0.8, prio: 9,
+      run: (g, pl2) => { Eggs.setState(g, held, EGG.CARGO, { slot: 0 }); g.emit('loaded', { id: pl2.id, egg: held.id }); g.note(`${pl2.name} strapped the Golden Egg into the plane`, 'egg'); return true; },
+    };
+  }
+  if (!p.carry.length) {
+    let cargo = null;
+    for (const e of game.eggs.values()) if (e.state === EGG.CARGO) { cargo = e; break; }
+    if (cargo && !pl.seats[0]) {
+      return {
+        key: 'unload', kind: 'unload', id: pl.id, time: 1.1, prio: 3,
+        run: (g, pl2) => { if (!Eggs.canCarry(g, pl2, cargo)) return false; Eggs.setState(g, cargo, EGG.CARRIED, { holder: pl2.id }); g.emit('unloaded', { id: pl2.id, egg: cargo.id }); return true; },
+      };
+    }
+  }
+  return null;
 }

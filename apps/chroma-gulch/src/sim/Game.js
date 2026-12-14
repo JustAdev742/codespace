@@ -45,6 +45,10 @@ export class Game {
     this.result = null;
     this.interactors = [];
     this.botThink = null; // installed by bots.js
+    this.slowT = 0; // real seconds of slow motion left (Quick Draw)
+    this.pending = [];
+    this.buggyLocked = false;
+    this.usedPolls = [];
     this.log = []; // notable moments, for the results screen and for tests
     this._publicCache = null;
     Eggs.install(this);
@@ -123,6 +127,11 @@ export class Game {
     this.result = null;
     this.log = [];
     this.priv = {};
+    this.usedPolls = [];
+    this.pending = [];
+    this.slowT = 0; this.timeScale = 1;
+    this.buggyLocked = false;
+    this.birds.length = 0; this.projectiles.length = 0;
     this.rules = applyModifiers(BASE_RULES, []);
     Players.assignCuckoo(this);
     Eggs.resetAll(this);
@@ -161,7 +170,7 @@ export class Game {
     const prev = PHASES[this.phase];
     if (prev && prev.exit) prev.exit(this);
     this.phase = PHASE.LOBBY; this.sub = ''; this.phaseT = 0; this.day = 0;
-    this.birds.length = 0;
+    this.birds.length = 0; this.projectiles.length = 0; this.slowT = 0; this.timeScale = 1; this.buggyLocked = false;
     for (const id of [...this.order]) {
       const p = this.players.get(id);
       if (p.bot || (!p.connected && !p.bot)) { this.players.delete(id); this.order = this.order.filter((x) => x !== id); } else { p.ready = false; p.team = TEAM.POSSE; p.cuckoo = false; }
@@ -171,6 +180,7 @@ export class Game {
   }
 
   step(dt = DT) {
+    if (this.slowT > 0) { this.slowT -= dt; this.timeScale = 0.35; } else this.timeScale = 1;
     const sdt = dt * this.timeScale;
     this.tick++;
     this.time += sdt;
@@ -224,6 +234,8 @@ const GLOBAL_ACTIONS = {
     p.lastEmote = g.time;
     g.emit('emote', { id: p.id, k });
   },
+  /** Pull the driver or pilot out of a stopped vehicle. */
+  haul(g, p) { return Vehicles.haulOut(g, p); },
   ping(g, p, m) {
     if (g.time - (p.lastPing || -9) < 1.2 || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return false;
     p.lastPing = g.time;
