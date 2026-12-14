@@ -19,6 +19,10 @@ export interface Moment {
   kicker: string;
   title: string;
   detail?: string;
+  /** a beat a camera can show: the debrief keeps a still of it */
+  shot?: "tag" | "custody" | "vault" | "police";
+  /** who it is about, when it is about one person */
+  actor?: string;
 }
 
 const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
@@ -34,7 +38,7 @@ export function momentsBetween(prev: OpView | null, next: OpView): Moment[] {
   if (!prev.nvr.up && next.nvr.up) out.push({ key: `nvr-up-${Math.round(next.t)}`, tone: "good", kicker: "Recorder", title: "Feeds restored" });
 
   const vault = (v: OpView) => v.doors.some((d) => d.vaultOpen);
-  if (!vault(prev) && vault(next)) out.push({ key: "vault", tone: "bad", kicker: "Vault", title: "Vault door open" });
+  if (!vault(prev) && vault(next)) out.push({ key: "vault", tone: "bad", kicker: "Vault", title: "Vault door open", shot: "vault" });
 
   if (next.detainedCount > prev.detainedCount)
     out.push({
@@ -42,12 +46,13 @@ export function momentsBetween(prev: OpView | null, next: OpView): Moment[] {
       tone: "good",
       kicker: "Detained",
       title: next.detainedCount >= next.crewSize ? "Whole crew in custody" : `${next.detainedCount} of ${next.crewSize} in custody`,
+      shot: "custody",
     });
 
   const known = new Set(prev.tracks.map((t) => t.id));
-  for (const t of next.tracks) if (!known.has(t.id)) out.push({ key: `tag-${t.id}`, tone: "good", kicker: "Intruder tagged", title: t.label || "Target" });
+  for (const t of next.tracks) if (!known.has(t.id)) out.push({ key: `tag-${t.id}`, tone: "good", kicker: "Intruder tagged", title: t.label || "Target", shot: "tag", actor: t.id });
 
-  if (!prev.police.arrived && next.police.arrived) out.push({ key: "police-here", tone: "info", kicker: "Police", title: "Units on site" });
+  if (!prev.police.arrived && next.police.arrived) out.push({ key: "police-here", tone: "info", kicker: "Police", title: "Units on site", shot: "police" });
   else if (!prev.police.called && next.police.called)
     out.push({ key: "police-called", tone: "info", kicker: next.police.verified ? "Police dispatched · verified call" : "Police dispatched", title: `ETA ${clock(next.police.arrivesIn)}` });
 
@@ -72,6 +77,22 @@ export function momentsBetween(prev: OpView | null, next: OpView): Moment[] {
   return out;
 }
 
+/**
+ * The camera to take a beat's still from: one the desk is watching that shows it (the person
+ * tagged, an officer, the vault), the main monitor for choice, and failing that whatever the
+ * main monitor is on.
+ */
+export function feedForMoment(m: Moment, v: OpView, cameraName: (id: string) => string): string | null {
+  const viewing = v.op.viewing;
+  if (!viewing.length) return null;
+  const main = v.op.focus && viewing.includes(v.op.focus) ? v.op.focus : viewing[0];
+  let shows: string[] = [];
+  if (m.shot === "tag" && m.actor) shows = v.actors.find((a) => a.id === m.actor)?.feeds.filter((f) => viewing.includes(f)) ?? [];
+  else if (m.shot === "custody" || m.shot === "police") shows = viewing.filter((f) => v.actors.some((a) => a.kind === "police" && a.feeds.includes(f)));
+  else if (m.shot === "vault") shows = viewing.filter((f) => /vault|strongroom|escrow/i.test(cameraName(f)));
+  return shows.includes(main) ? main : (shows[0] ?? main);
+}
+
 /** The desk's lighting, from what is going on in the building right now. */
 export function deskMood(v: OpView): "alarm" | "breach" | "police" | "" {
   if (v.outcome) return "";
@@ -86,7 +107,7 @@ const HOLD_BUSY_MS = 1700;
 const MAX_QUEUE = 4;
 
 /** Shows the shift's beats one at a time over the monitors. */
-export function MomentBanner({ view, paused }: { view: OpView | null; paused: boolean }) {
+export function MomentBanner({ view, paused, onMoment }: { view: OpView | null; paused: boolean; onMoment?: (m: Moment) => void }) {
   const prev = useRef<OpView | null>(null);
   const seen = useRef(new Set<string>());
   const queue = useRef<Moment[]>([]);
@@ -113,10 +134,15 @@ export function MomentBanner({ view, paused }: { view: OpView | null; paused: bo
     }
     const fresh = momentsBetween(before, view).filter((m) => !seen.current.has(m.key));
     if (!fresh.length) return;
-    for (const m of fresh) seen.current.add(m.key);
+    for (const m of fresh) {
+      seen.current.add(m.key);
+      onMoment?.(m);
+    }
     queue.current = [...queue.current, ...fresh].slice(-MAX_QUEUE);
     if (showing.current) setLeft(queue.current.length);
     else advance();
+    // onMoment is the desk's own callback: a new one each render must not replay the view
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
   useEffect(() => {

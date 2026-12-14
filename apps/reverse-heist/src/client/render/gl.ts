@@ -40,7 +40,7 @@ import {
   type Rect,
   type Scene,
 } from "./cctv";
-import { MAX_JOINTS, VERTEX_BYTES, blendPose, characterFor, clipFor, requestCharacters, samplePose, stanceOf, type CharacterData, type LoadedCharacter, type Stance } from "./characters";
+import { MAX_JOINTS, VERTEX_BYTES, blendPose, characterFor, clipFor, modelsLoaded, requestCharacters, samplePose, standInFor, stanceOf, type CharacterData, type LoadedCharacter, type Stance } from "./characters";
 
 // ------------------------------------------------------------------ vertex data
 // position 3, normal 3, colour 3, (shade | alpha) 1, material 1, emissive 1, heat 1, blink phase 1
@@ -207,6 +207,18 @@ interface StaticMesh {
   /** door status lamps and the two builds of every door: decided each frame */
   leds: Face[];
   doors: Model[];
+  /** modelled props drawn in place of built ones (cars, vans) */
+  stands: Stand[];
+}
+
+interface Stand {
+  ch: LoadedCharacter;
+  x: number;
+  y: number;
+  cos: number;
+  sin: number;
+  scale: V3;
+  tint: RGB;
 }
 
 interface Buf {
@@ -301,9 +313,26 @@ function buildVBs(scene: Scene) {
   for (const f of scene.floor) addFace(f, opaque, overlay, glass, leds, 0);
   for (const f of scene.ceil) addFace(f, opaque, overlay, glass, leds, 0);
   for (const f of scene.items) addFace(f, opaque, overlay, glass, leds, 0);
+  const stands: Stand[] = [];
   for (const m of scene.models) {
-    if (m.door !== undefined) doors.push(m);
-    else for (const f of m.faces) addFace(f, opaque, overlay, glass, leds, 0);
+    if (m.door !== undefined) {
+      doors.push(m);
+      continue;
+    }
+    // a modelled car or van stands in for the built one once its file has arrived
+    const st = m.stand;
+    const ch = st ? standInFor(st.kind, st.pick) : null;
+    if (st && ch) {
+      // a car keeps its model's proportions; a van is fitted to the bay and the height the built one has
+      const w = ch.data.width || 0.45;
+      const h = ch.data.height || 0.4;
+      const scale: V3 = st.tall > 0 ? [st.len, Math.min(st.wid, st.len * w * 1.25) / w, st.tall / h] : [st.len, st.len, st.len];
+      // the paint is laid over a pale model: brighter than the flat colour it replaces
+      const k = st.kind === "van" ? 1 / 206 : 1 / 150;
+      stands.push({ ch, x: st.x, y: st.y, cos: st.dx, sin: st.dy, scale, tint: [Math.min(1.25, st.paint[0] * k), Math.min(1.25, st.paint[1] * k), Math.min(1.25, st.paint[2] * k)] });
+      continue;
+    }
+    for (const f of m.faces) addFace(f, opaque, overlay, glass, leds, 0);
   }
   // ceiling light panels (their brightness follows their lighting group) and street lamps
   for (const fx of scene.fixtures) {
@@ -346,7 +375,7 @@ function buildVBs(scene: Scene) {
     const oy = s[i + 7] * 0.5;
     softRect(overlay, s[i] + ox, s[i + 1] + oy, s[i + 2] + ox, s[i + 3] + oy, 0.28, Math.min(0.5, s[i + 4] * 0.5), 0.008);
   }
-  return { opaque, overlay, glass, leds, doors };
+  return { opaque, overlay, glass, leds, doors, stands };
 }
 
 /**
@@ -436,7 +465,7 @@ uniform vec4 uRot;
 uniform vec4 uProj;
 uniform float uMirror;
 uniform vec4 uModel;
-uniform float uScale;
+uniform vec3 uScale;
 uniform float uHeat;
 uniform mat3x4 uJ[${MAX_JOINTS}];
 out vec3 vPos; out vec3 vNrm; out vec3 vCol; out vec4 vP; out float vPhase; out float vDepth; out vec2 vUv;
@@ -729,6 +758,7 @@ class Engine {
   private scratch = new Float32Array(MAX_JOINTS * 12);
   /** what each person was last doing and since when, so a change of clip is cross-faded */
   private stances = new Map<string, { stance: Stance; since: number; prev: Stance; offset: number }>();
+  private modelsSeen = 0;
   /**
    * The first main-monitor frames are timed to the end (finish() waits for the
    * graphics card): "probing" until enough are in, then "ok", or the engine
@@ -898,6 +928,16 @@ class Engine {
   }
 
   private mesh(scene: Scene): StaticMesh {
+    // a model that has arrived since the scenery was built takes its place in it
+    if (this.modelsSeen !== modelsLoaded()) {
+      this.modelsSeen = modelsLoaded();
+      for (const om of this.meshes.values())
+        for (const b of [om.opaque, om.overlay, om.glass]) {
+          this.gl.deleteBuffer(b.vbo);
+          this.gl.deleteVertexArray(b.vao);
+        }
+      this.meshes.clear();
+    }
     const hit = this.meshes.get(scene);
     if (hit) {
       // most recently used last
@@ -907,7 +947,7 @@ class Engine {
     }
     const gl = this.gl;
     const v = buildVBs(scene);
-    const m: StaticMesh = { opaque: this.buffer(), overlay: this.buffer(), glass: this.buffer(), leds: v.leds, doors: v.doors };
+    const m: StaticMesh = { opaque: this.buffer(), overlay: this.buffer(), glass: this.buffer(), leds: v.leds, doors: v.doors, stands: v.stands };
     this.fill(m.opaque, v.opaque, gl.STATIC_DRAW);
     this.fill(m.overlay, v.overlay, gl.STATIC_DRAW);
     this.fill(m.glass, v.glass, gl.STATIC_DRAW);
@@ -1302,7 +1342,8 @@ class Engine {
     const s = this.scene;
     const k = this.skin;
     // what both programs (the scene's and the rigged characters') need for the whole picture
-    for (const g of this.castN ? [k, s] : [s]) {
+    const modelled = this.castN > 0 || mesh.stands.length > 0;
+    for (const g of modelled ? [k, s] : [s]) {
       gl.useProgram(g);
       gl.uniform4f(this.u(g, "uRot"), p.cosY, p.sinY, p.cosP, p.sinP);
       gl.uniform4f(this.u(g, "uProj"), 1 / th, pw / ph / th, (far + near) / (far - near), (-2 * far * near) / (far - near));
@@ -1344,8 +1385,8 @@ class Engine {
       gl.disable(gl.BLEND);
       this.draw(mesh.opaque);
       this.draw(this.dyn[0]);
-      if (this.castN) {
-        // the rigged characters: their own program, one palette and one draw each
+      if (modelled) {
+        // the rigged characters and the modelled props: their own program, one palette and one draw each
         gl.useProgram(k);
         gl.uniform1f(this.u(k, "uMirror"), mirror ? -1 : 1);
         gl.uniform3f(this.u(k, "uCam"), c.x, c.y, c.height);
@@ -1358,13 +1399,28 @@ class Engine {
           const g = this.character(e.ch);
           gl.bindTexture(gl.TEXTURE_2D, g.tex);
           gl.uniform4f(this.u(k, "uModel"), e.x, e.y, e.cos, e.sin);
-          gl.uniform1f(this.u(k, "uScale"), e.scale);
+          gl.uniform3f(this.u(k, "uScale"), e.scale, e.scale, e.scale);
           gl.uniform3f(this.u(k, "uTint"), e.tint[0], e.tint[1], e.tint[2]);
           gl.uniform1f(this.u(k, "uHeat"), e.heat);
           gl.uniform3f(this.u(k, "uKey"), e.kx, e.ky, e.kz);
           gl.uniformMatrix3x4fv(this.u(k, "uJ[0]"), false, e.pose, 0, e.ch.data.joints * 12);
           gl.bindVertexArray(g.vao);
           gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+        }
+        if (mesh.stands.length) {
+          // props do not move: one joint, never turned
+          gl.uniformMatrix3x4fv(this.u(k, "uJ[0]"), false, STILL);
+          gl.uniform1f(this.u(k, "uHeat"), 0.04);
+          gl.uniform3f(this.u(k, "uKey"), 0.33, 0.24, 0.91);
+          for (const e of mesh.stands) {
+            const g = this.character(e.ch);
+            gl.bindTexture(gl.TEXTURE_2D, g.tex);
+            gl.uniform4f(this.u(k, "uModel"), e.x, e.y, e.cos, e.sin);
+            gl.uniform3f(this.u(k, "uScale"), e.scale[0], e.scale[1], e.scale[2]);
+            gl.uniform3f(this.u(k, "uTint"), e.tint[0], e.tint[1], e.tint[2]);
+            gl.bindVertexArray(g.vao);
+            gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+          }
         }
         gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
         gl.activeTexture(gl.TEXTURE0);
@@ -1481,6 +1537,8 @@ class Engine {
 const FADE_S = 0.22;
 const RATE: Record<Stance, number> = { idle: 1, walk: 1, run: 0.92, sneak: 0.62, work: 1 };
 const WHITE: RGB = [1, 1, 1];
+/** the palette of something that does not move */
+const STILL = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
 /** shades of dark kit laid over the crew's texture: charcoal, navy, olive, pale grey, near black */
 const KIT: RGB[] = [WHITE, [0.8, 0.9, 1.16], [1.06, 1.1, 0.82], [1.28, 1.26, 1.22], [0.78, 0.78, 0.8]];
 

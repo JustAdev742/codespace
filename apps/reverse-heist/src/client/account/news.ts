@@ -21,6 +21,8 @@ export const NEWS: NewsItem[] = [
     summary: "The feeds are drawn by a new 3D engine, and the people on them are no longer built from boxes.",
     points: [
       "Burglars, cleaners, IT staff, managers and police are modelled, textured, rigged characters that walk, run, sneak and crouch over their work.",
+      "Real cars and vans in the car parks and loading bays.",
+      "The morning paper: the debrief opens with a front page reporting your night, led by a still from your cameras, and keeps the stills taken at each tag, arrest and breach.",
       "A 3D engine for the feeds: light per pixel from the ceiling lamps, cast shadows, polished floors that mirror the room, lens and grain. It needs graphics acceleration; without it the game keeps the earlier picture.",
       "A new title screen with the building's cameras as its backdrop.",
       "The shift's beats are called out on the desk: tags, arrests, the vault, police on site. The desk lights up when an alarm sounds.",

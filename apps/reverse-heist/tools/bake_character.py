@@ -2,6 +2,10 @@
 """Bake a rigged, animated character (glTF binary) into the compact file the game's 3D engine loads.
 
     python3 tools/bake_character.py OUT.rhc BASE.glb name=CLIP.glb [name!=CLIP.glb ...] [--height 1.78] [--texture 1024]
+    python3 tools/bake_character.py OUT.rhc PROP.glb [--length 1] [--yaw 0] [--texture 1024]
+
+A model with no skeleton is baked as a prop: one joint that never moves, the model's length laid
+along X and scaled to --length, turned --yaw degrees about the vertical, standing on the floor.
 
 BASE.glb holds the skinned mesh and its texture. Each CLIP.glb holds the same skeleton with one
 animation (a file may be the base file itself); a clip named with a trailing "!" plays once
@@ -188,6 +192,8 @@ def skin_of(g: Glb) -> dict:
 def main(argv: list[str]) -> None:
     height = 1.78
     tex_size = 1024
+    length = 1.0
+    yaw = 0.0
     args = []
     it = iter(argv)
     for a in it:
@@ -195,13 +201,21 @@ def main(argv: list[str]) -> None:
             height = float(next(it))
         elif a == "--texture":
             tex_size = int(next(it))
+        elif a == "--length":
+            length = float(next(it))
+        elif a == "--yaw":
+            yaw = float(next(it))
         else:
             args.append(a)
-    if len(args) < 3:
+    if len(args) < 2:
         raise SystemExit(__doc__)
     out_path, base_path, clip_args = args[0], args[1], args[2:]
 
     base = Glb(base_path)
+    if not base.json.get("skins"):
+        return bake_prop(base, out_path, length, yaw, tex_size)
+    if not clip_args:
+        raise SystemExit(__doc__)
     skin = skin_of(base)
     joints: list[int] = skin["joints"]
     names = [base.nodes[j].get("name", f"joint{j}") for j in joints]
@@ -423,6 +437,92 @@ def main(argv: list[str]) -> None:
     print(f"  bind pose spans x {lo2[0]:.2f}..{hi2[0]:.2f}  y {lo2[1]:.2f}..{hi2[1]:.2f}  z {lo2[2]:.2f}..{hi2[2]:.2f}")
     for c in clips:
         print(f"  {c['name']}{' (borrowed)' if c['borrowed'] else ''}: {c['frames']} frames, {c['seconds']} s, {'loops' if c['loop'] else 'plays once'}, seam {c['seam']} against a step of {c['step']}" + (f", walks at {c['speed']} m/s" if c["speed"] else ""))
+
+
+def write_file(out_path: str, header: dict, sections: list[tuple[str, bytes]]) -> int:
+    # the header's own length depends on the offsets in it: lay it out against a generous fixed size
+    pad_to = 4096 + 64 * len(header["joints"])
+    at = 8 + pad_to
+    header["sections"] = {}
+    for name, blob in sections:
+        header["sections"][name] = [at, len(blob)]
+        at += (len(blob) + 3) & ~3
+    head = json.dumps(header, separators=(",", ":")).encode()
+    if len(head) > pad_to:
+        raise SystemExit("header too large")
+    head += b" " * (pad_to - len(head))
+    with open(out_path, "wb") as f:
+        f.write(b"RHC1" + struct.pack("<I", pad_to) + head)
+        for _name, blob in sections:
+            f.write(blob + b"\0" * (-len(blob) & 3))
+    return at
+
+
+def texture_of(base: Glb, image_index: int | None, tex_size: int) -> bytes:
+    if image_index is None:
+        return b""
+    img = base.json["images"][image_index]
+    im = Image.open(io.BytesIO(base.view(img["bufferView"]))).convert("RGB")
+    if max(im.size) > tex_size:
+        im = im.resize((tex_size, tex_size), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=80, optimize=True)
+    return buf.getvalue()
+
+
+def bake_prop(base: Glb, out_path: str, length: float, yaw: float, tex_size: int) -> None:
+    """A model with no skeleton (a car, a van): one joint that never moves, its length along X."""
+    gl = base.globals([trs(*base.rest(i)) for i in range(len(base.nodes))])
+    pos, nrm, uv, idx = [], [], [], []
+    image_index = None
+    offset = 0
+    for ni, node in enumerate(base.nodes):
+        if "mesh" not in node:
+            continue
+        m = gl[ni]
+        for prim in base.json["meshes"][node["mesh"]]["primitives"]:
+            at = prim["attributes"]
+            p = base.accessor(at["POSITION"])
+            pos.append((m[:3, :3] @ p.T).T + m[:3, 3])
+            n = base.accessor(at["NORMAL"]) if "NORMAL" in at else np.tile([0.0, 1.0, 0.0], (len(p), 1))
+            nrm.append((np.linalg.inv(m[:3, :3]).T @ n.T).T)
+            uv.append(base.accessor(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else np.zeros((len(p), 2)))
+            i = base.accessor(prim["indices"]).astype(np.int64).ravel() if "indices" in prim else np.arange(len(p))
+            idx.append(i + offset)
+            offset += len(p)
+            mat = base.json.get("materials", [{}])[prim.get("material", 0)] if base.json.get("materials") else {}
+            tex = mat.get("pbrMetallicRoughness", {}).get("baseColorTexture")
+            if tex is not None and image_index is None:
+                image_index = base.json["textures"][tex["index"]]["source"]
+    if not pos:
+        raise SystemExit(f"{base.path}: no mesh")
+    P = np.concatenate(pos)
+    N = np.concatenate(nrm)
+    UV = np.concatenate(uv)
+    I = np.concatenate(idx)
+    if len(P) > 65535:
+        raise SystemExit(f"{len(P)} vertices: remesh the model below 65535")
+    # glTF's Y up and +Z ahead to the game's Z up and +X ahead, then turned about the vertical
+    c, sn = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+    rot = np.array([[c, -sn, 0], [sn, c, 0], [0, 0, 1]]) @ np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]], dtype=np.float64)
+    Pg = (rot @ P.T).T
+    Ng = (rot @ N.T).T
+    Ng /= np.maximum(np.linalg.norm(Ng, axis=1, keepdims=True), 1e-9)
+    lo, hi = Pg.min(axis=0), Pg.max(axis=0)
+    k = length / (hi[0] - lo[0])
+    Pg = (Pg - [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]) * k
+    vert = np.zeros(len(P), dtype=[("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("j", "u1", 4), ("w", "u1", 4)])
+    vert["p"] = Pg
+    vert["n"][:, :3] = np.clip(np.round(Ng * 127), -127, 127)
+    vert["uv"] = np.clip(np.round((UV % 1.0 + (UV == 1.0)) * 65535), 0, 65535)
+    vert["w"][:, 0] = 255
+    tex_bytes = texture_of(base, image_index, tex_size)
+    still = np.tile(np.eye(4)[:3, :], (1, 1, 1, 1)).astype("<f4").tobytes()
+    lo, hi = Pg.min(axis=0), Pg.max(axis=0)
+    header = {"version": 1, "vertices": len(P), "triangles": len(I) // 3, "joints": ["root"], "height": round(float(hi[2]), 4), "width": round(float(hi[1] - lo[1]), 4), "clips": [{"name": "rest", "fps": 1, "frames": 1, "loop": True}]}
+    size = write_file(out_path, header, [("vertices", vert.tobytes()), ("indices", I.astype("<u2").tobytes()), ("clip0", still), ("texture", tex_bytes)])
+    print(f"{out_path}: prop, {len(P)} vertices, {len(I) // 3} triangles, texture {len(tex_bytes) // 1024} KB, {size // 1024} KB in all")
+    print(f"  spans x {lo[0]:.2f}..{hi[0]:.2f}  y {lo[1]:.2f}..{hi[1]:.2f}  z {lo[2]:.2f}..{hi[2]:.2f}")
 
 
 if __name__ == "__main__":

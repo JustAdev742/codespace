@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CAST, MAX_JOINTS, VERTEX_BYTES, blendPose, clipFor, parseCharacter, samplePose, stanceOf } from "../src/client/render/characters";
+import { CAST, MAX_JOINTS, STAND_INS, VERTEX_BYTES, blendPose, clipFor, parseCharacter, samplePose, stanceOf } from "../src/client/render/characters";
 
 const DIR = join(__dirname, "../public/characters");
 const read = (name: string) => {
@@ -95,6 +95,60 @@ describe("character files", () => {
         }
         expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(0.25);
       });
+    });
+  }
+});
+
+describe("prop files", () => {
+  const dir = join(__dirname, "../public/props");
+  const props = readdirSync(dir).filter((f) => f.endsWith(".rhc"));
+  const load = (name: string) => {
+    const b = readFileSync(join(dir, name));
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+  };
+
+  it("has a file for every model that can stand in for a prop", () => {
+    for (const names of Object.values(STAND_INS)) for (const n of names) expect(props).toContain(`${n}.rhc`);
+  });
+
+  for (const file of props) {
+    it(`${file} is a vehicle one unit long, on its wheels, nose along +X`, () => {
+      const c = parseCharacter(load(file));
+      expect(c.joints).toBe(1);
+      expect(c.clips.get("rest")!.frames).toBe(1);
+      // the one joint never moves
+      expect([...c.clips.get("rest")!.data]).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
+      expect(c.texture && c.texture[0] === 0xff).toBe(true);
+      expect(load(file).byteLength).toBeLessThan(260_000);
+      const v = new DataView(c.vertices);
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      let roofX = 0;
+      let roofN = 0;
+      for (let i = 0; i < c.vertexCount; i++) {
+        const p = [0, 1, 2].map((k) => v.getFloat32(i * VERTEX_BYTES + k * 4, true));
+        for (let k = 0; k < 3; k++) {
+          lo[k] = Math.min(lo[k], p[k]);
+          hi[k] = Math.max(hi[k], p[k]);
+        }
+        if (p[2] > c.height * 0.78) {
+          roofX += p[0];
+          roofN++;
+        }
+        // every vertex hangs off the one joint, whole
+        expect(new Uint8Array(c.vertices, i * VERTEX_BYTES + 20, 8).join()).toBe("0,0,0,0,255,0,0,0");
+      }
+      expect(hi[0] - lo[0]).toBeCloseTo(1, 3);
+      expect(lo[2]).toBeCloseTo(0, 3);
+      expect(hi[2]).toBeCloseTo(c.height, 3);
+      expect(hi[1] - lo[1]).toBeCloseTo(c.width, 3);
+      // car-shaped: narrower than long, lower than long
+      expect(c.width).toBeGreaterThan(0.3);
+      expect(c.width).toBeLessThan(0.6);
+      expect(c.height).toBeGreaterThan(0.25);
+      expect(c.height).toBeLessThan(0.55);
+      // the roof sits behind the middle: the bonnet, and so the nose, is at +X
+      expect(roofX / roofN).toBeLessThan(-0.03);
     });
   }
 });

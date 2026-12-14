@@ -27,6 +27,8 @@ export interface CharacterData {
   indices: Uint16Array;
   joints: number;
   height: number;
+  /** a prop's width for a length of 1 (its length lies along X); 0 for a character */
+  width: number;
   clips: Map<string, Clip>;
   /** JPEG bytes, or null for an untextured character */
   texture: Uint8Array | null;
@@ -43,6 +45,7 @@ export function parseCharacter(buf: ArrayBuffer): CharacterData {
     triangles: number;
     joints: string[];
     height: number;
+    width?: number;
     clips: { name: string; fps: number; frames: number; loop: boolean }[];
     sections: Record<string, [number, number]>;
   };
@@ -71,6 +74,7 @@ export function parseCharacter(buf: ArrayBuffer): CharacterData {
     indices: new Uint16Array(buf.slice(iAt, iAt + iLen)),
     joints,
     height: head.height,
+    width: head.width ?? 0,
     clips,
     texture: tLen ? new Uint8Array(buf.slice(tAt, tAt + tLen)) : null,
   };
@@ -139,6 +143,12 @@ export const CAST: Record<string, string> = {
   police: "police",
 };
 
+/** a kind of prop (see mesh.ts) to the models that can stand in for it, each a file in public/props */
+export const STAND_INS: Record<string, string[]> = {
+  car: ["saloon", "hatch"],
+  van: ["van"],
+};
+
 export interface LoadedCharacter {
   data: CharacterData;
   image: ImageBitmap | null;
@@ -146,28 +156,43 @@ export interface LoadedCharacter {
 
 const loaded = new Map<string, LoadedCharacter>();
 const pending = new Set<string>();
+let arrivals = 0;
+
+/** Goes up each time a model arrives: scenery built before it came is rebuilt with it. */
+export function modelsLoaded(): number {
+  return arrivals;
+}
+
+/** The model standing in for a prop of this kind, once its file has arrived; `pick` (0..1) chooses among them. */
+export function standInFor(kind: string, pick: number): LoadedCharacter | null {
+  const names = STAND_INS[kind];
+  if (!names) return null;
+  return loaded.get("props/" + names[Math.min(names.length - 1, Math.floor(pick * names.length))]) ?? null;
+}
 
 /** The character that plays a look, once its file has arrived. */
 export function characterFor(look: string): LoadedCharacter | null {
   const name = CAST[look];
-  return name ? (loaded.get(name) ?? null) : null;
+  return name ? (loaded.get("characters/" + name) ?? null) : null;
 }
 
 /**
- * Starts fetching every character in the cast, once. Called when the 3D engine has proved it can
+ * Starts fetching every character in the cast and every prop model, once. Called when the 3D engine has proved it can
  * run, so a machine that falls back to the canvas renderer never downloads them.
  */
 export function requestCharacters(base: string) {
-  for (const name of new Set(Object.values(CAST))) {
+  const files = [...new Set(Object.values(CAST))].map((n) => "characters/" + n).concat(Object.values(STAND_INS).flatMap((l) => l.map((n) => "props/" + n)));
+  for (const name of files) {
     if (loaded.has(name) || pending.has(name)) continue;
     pending.add(name);
     void (async () => {
       try {
-        const res = await fetch(`${base}characters/${name}.rhc`);
+        const res = await fetch(`${base}${name}.rhc`);
         if (!res.ok) throw new Error(String(res.status));
         const data = parseCharacter(await res.arrayBuffer());
         const image = data.texture ? await createImageBitmap(new Blob([data.texture as BlobPart], { type: "image/jpeg" })) : null;
         loaded.set(name, { data, image });
+        arrivals++;
       } catch {
         // the built figures stay; the name stays pending, so it is not asked for again on every frame
       }

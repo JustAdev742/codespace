@@ -268,6 +268,31 @@ export class FeedLoop {
   private lastFrame = 0;
   private frameMs = 16.7;
 
+  /**
+   * A still from one camera as the desk would show it at this moment, drawn at its own size
+   * rather than copied off a screen: the debrief's record of the night. Null when the camera has
+   * nothing to show.
+   */
+  still(feed: string, w = 640, h = 360): { url: string; camera: string; clock: string } | null {
+    const cur = this.source.current();
+    if (!cur) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const o = this.opts();
+    const surface: FeedSurface = { canvas, feed, large: true, hover: null, hits: [], lastDraw: 0, switchedAt: 0 };
+    const input = buildInput(feed, cur, this.source.previous(), performance.now(), surface, o);
+    if (!input || input.status !== "ok") return null;
+    if (!(o.lite ? null : renderFeedGL(ctx, getMap(), w, h, input))) renderFeed(ctx, w, h, input);
+    try {
+      return { url: canvas.toDataURL("image/jpeg", 0.8), camera: input.title, clock: input.clock };
+    } catch {
+      return null;
+    }
+  }
+
   draw(s: FeedSurface, cur: Snapshot, prev: Snapshot | null, now: number, o: FeedLoopOptions) {
     const c = s.canvas;
     const w = c.clientWidth;

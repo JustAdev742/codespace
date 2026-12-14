@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Sim } from "../src/sim/sim";
 import { campaignConfig } from "../src/sim/missions";
 import { operatorView, type OpView } from "../src/sim/views";
-import { deskMood, momentsBetween } from "../src/client/game/moments";
+import { deskMood, feedForMoment, momentsBetween, type Moment } from "../src/client/game/moments";
 
 function view(): OpView {
   const sim = new Sim(campaignConfig("first-night", { difficulty: "operator", unlocks: [], memory: null, seed: 7 }));
@@ -109,5 +109,32 @@ describe("moments", () => {
     expect(deskMood(later(base, (n) => ((n.police.arrived = true), (n.doors[0].vaultOpen = true))))).toBe("breach");
     expect(deskMood(later(base, (n) => ((n.doors[0].vaultOpen = true), (n.alarms[0].active = true))))).toBe("alarm");
     expect(deskMood(later(base, (n) => ((n.fire.active = true), (n.outcome = { winner: "crew", reason: "extracted", summary: "" }))))).toBe("");
+  });
+
+  it("takes a beat's still from a camera that shows it, the main monitor for choice", () => {
+    const names: Record<string, string> = { A: "Main Entrance", B: "Vault Entrance", C: "Lot North" };
+    const name = (id: string) => names[id] ?? "";
+    const v = later(base, (n) => {
+      n.op.viewing = ["A", "B", "C"];
+      n.op.focus = "A";
+      n.actors = [
+        { ...n.actors[0], id: "c1", kind: "person", feeds: ["B", "C"] },
+        { ...n.actors[0], id: "p1", kind: "police", feeds: ["C"] },
+      ] as OpView["actors"];
+    });
+    const m = (shot: Moment["shot"], actor?: string): Moment => ({ key: "k", tone: "good", kicker: "", title: "", shot, actor });
+    // the person tagged is on B and C, not on the main monitor: the first camera showing them
+    expect(feedForMoment(m("tag", "c1"), v, name)).toBe("B");
+    // on the main monitor too: the main monitor
+    expect(feedForMoment(m("tag", "c1"), later(v, (n) => (n.op.focus = "C")), name)).toBe("C");
+    // an arrest: where an officer can be seen
+    expect(feedForMoment(m("custody"), v, name)).toBe("C");
+    // the vault: the camera named for it
+    expect(feedForMoment(m("vault"), v, name)).toBe("B");
+    // nobody the desk can see: whatever the main monitor is on
+    expect(feedForMoment(m("tag", "gone"), v, name)).toBe("A");
+    expect(feedForMoment(m("police"), later(v, (n) => (n.actors = [])), name)).toBe("A");
+    // nothing on the wall at all
+    expect(feedForMoment(m("vault"), later(v, (n) => (n.op.viewing = [])), name)).toBeNull();
   });
 });

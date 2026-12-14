@@ -7,6 +7,7 @@ import { commendationById } from "../lib/commendations";
 import { awardFor, levelOf, load, recordCrewResult, type Award } from "../lib/store";
 import { Key, Led, Meter, fmtSecs, fmtTime } from "../ui/common";
 import { ReplayPanel } from "./ReplayPanel";
+import { NightOnCamera } from "./Evidence";
 import { Ribbon } from "./Record";
 
 const REASON: Record<string, string> = {
@@ -204,6 +205,8 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             </div>
           </div>
         ))}
+
+        {!crewSide && <NightOnCamera result={r} />}
 
         <div className="stat-grid">
           <Stat label="Spotted after entry" value={d.unseenSeconds === null ? "Never" : fmtSecs(d.unseenSeconds)} tone={d.unseenSeconds !== null && d.unseenSeconds < 45 ? "t-green" : ""} />

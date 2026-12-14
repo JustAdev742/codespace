@@ -82,6 +82,12 @@ export interface Model {
   /** a door's state-dependent part: drawn only while that door is shut (0) or open (1) */
   door?: number;
   when?: 0 | 1;
+  /**
+   * A modelled prop the 3D engine may draw in place of these faces: where it stands, which way
+   * its nose points (unit), its length, width and height in metres, which of its kind it is
+   * (0..1) and its paint.
+   */
+  stand?: { kind: "car" | "van"; x: number; y: number; dx: number; dy: number; len: number; wid: number; tall: number; pick: number; paint: [number, number, number] };
 }
 
 export const hash = (x: number, y: number) => {

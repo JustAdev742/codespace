@@ -9,7 +9,9 @@ import type { CameraMode, FloorId } from "../../sim/types";
 import type { OpView } from "../../sim/views";
 import type { MatchResult } from "../../sim/scoring";
 import type { OperatorProfile } from "../../sim/crew/memory";
-import { MomentBanner, deskMood } from "./moments";
+import { MomentBanner, deskMood, feedForMoment, type Moment } from "./moments";
+import { addStill, beginReel, sealReel } from "../lib/evidence";
+import { MAP_LIST } from "../../sim/maps";
 import { audio } from "../lib/audio";
 import { opTension } from "../lib/tension";
 import type { Settings } from "../lib/store";
@@ -72,6 +74,30 @@ export function Workstation(p: WorkstationProps) {
     [source],
   );
   useEffect(() => () => loop.stop(), [loop]);
+
+  // the cameras' record of the night, kept for the debrief: a still at each beat a camera can show
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  useEffect(() => {
+    const info = MAP_LIST.find((m) => m.id === getMap().id);
+    beginReel(info?.name ?? "", info?.place ?? "", info?.target ?? "");
+  }, [source]);
+  const onMoment = useCallback(
+    (m: Moment) => {
+      const shot = m.shot;
+      if (!shot) return;
+      // a moment later: the tag's brackets have closed on the figure and its label is up
+      window.setTimeout(() => {
+        const v = viewNow.current;
+        if (!v || v.outcome) return;
+        const map = getMap();
+        const feed = feedForMoment(m, v, (id) => map.cameraById.get(id)?.def.name ?? "");
+        const s = feed ? loop.still(feed) : null;
+        if (s) addStill({ kind: shot, clock: s.clock, camera: s.camera, caption: shot === "vault" ? m.title : `${m.kicker}: ${m.title}`, url: s.url });
+      }, 600);
+    },
+    [loop],
+  );
 
   const [slots, setSlots] = useState<(string | null)[]>(() => {
     // the wall the operator planned, or the usual cameras for this building
@@ -223,6 +249,12 @@ export function Workstation(p: WorkstationProps) {
       const r = source.result();
       if (r && !ended.current) {
         ended.current = true;
+        // the last frame of the night, then the reel is closed and handed to the debrief
+        const v = viewNow.current;
+        const feed = v ? (v.op.focus ?? v.op.viewing[0]) : null;
+        const s = feed ? loop.still(feed) : null;
+        if (s) addStill({ kind: "end", clock: s.clock, camera: s.camera, caption: r.won ? "End of shift: building secure" : "End of shift: breach", url: s.url });
+        sealReel(r);
         setEnding(r);
         audio.siren(false);
         audio.music(null);
@@ -533,7 +565,7 @@ export function Workstation(p: WorkstationProps) {
     >
       <h1 className="sr-only">Security workstation: {p.title}</h1>
       <div className="ws-mood" aria-hidden="true" />
-      <MomentBanner view={ending ? null : v} paused={paused || intro} />
+      <MomentBanner view={ending ? null : v} paused={paused || intro} onMoment={onMoment} />
       <header className="topbar">
         <Key size="sm" variant="ghost" onClick={() => (setMenu(true), setPaused(true))} aria-label="Menu (Esc)" title="Menu (Esc)">
           ☰

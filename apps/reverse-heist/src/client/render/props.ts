@@ -832,7 +832,9 @@ function vehicle(p: MapProp, li: number, out: PropOut, fr: [number, number]) {
   }
 
   m.shadow(0.02, W - 0.02, 0.06, L - 0.06, 1);
-  out.models.push(m.model());
+  const built = m.model();
+  built.stand = { kind: van ? "van" : "car", x: cx, y: cy, dx: alongY ? 0 : s, dy: alongY ? s : 0, len: L, wid: W, tall: van ? 1.76 : 0, pick: hash(d.x * 1.9, d.y * 5.3), paint };
+  out.models.push(built);
 
   // bay lines either side
   if (!van) {

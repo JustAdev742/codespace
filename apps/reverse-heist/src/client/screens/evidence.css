@@ -1,0 +1,186 @@
+/* The debrief's front page and camera stills. The paper is newsprint in a dark
+   room: cream stock, black ink, a serif face nothing else in the game uses. */
+.night-on-camera {
+  display: grid;
+  gap: 14px;
+  margin: 14px 0;
+}
+.paper {
+  --ink: #1b1915;
+  --ink-2: #45413a;
+  background: #e9e3d3;
+  color: var(--ink);
+  border-radius: 3px;
+  padding: clamp(14px, 2.4vw, 26px);
+  box-shadow:
+    0 18px 50px rgba(0, 0, 0, 0.55),
+    inset 0 0 60px rgba(120, 100, 60, 0.12);
+  font-family: Georgia, "Times New Roman", serif;
+  animation: paper-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes paper-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotate(-0.6deg);
+  }
+}
+.paper-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 3px double var(--ink);
+}
+.paper-name {
+  font-size: clamp(20px, 2.6vw, 30px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant: small-caps;
+}
+.paper-date {
+  font-size: 13px;
+  color: var(--ink-2);
+  font-style: italic;
+}
+.paper-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(14px, 2.4vw, 28px);
+  align-items: start;
+  margin-top: 14px;
+}
+.paper-cols.no-photo {
+  grid-template-columns: 1fr;
+}
+.paper-headline {
+  margin: 0;
+  font-family: var(--font-label);
+  font-weight: 700;
+  font-size: clamp(30px, 4.6vw, 54px);
+  line-height: 0.98;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.paper-deck {
+  margin: 10px 0 12px;
+  font-size: 18px;
+  line-height: 1.35;
+  font-style: italic;
+  color: var(--ink);
+}
+.paper-text p {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.paper-text p:not(.paper-deck):first-of-type::first-letter {
+  font-size: 1.5em;
+  font-weight: 700;
+}
+.paper-photo {
+  margin: 0;
+}
+.paper-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--ink);
+  /* a newspaper's halftone: no colour, harder contrast */
+  filter: grayscale(1) contrast(1.18) brightness(1.08);
+}
+.paper-photo figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.stills .panel-head {
+  margin: 0;
+}
+.still-list {
+  list-style: none;
+  margin: 0;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.still {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: #050606;
+  color: var(--text);
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 140ms,
+    transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.still:hover,
+.still:focus-visible {
+  border-color: var(--amber);
+  transform: translateY(-2px);
+}
+.still img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.still-cap {
+  display: grid;
+  gap: 1px;
+  padding: 7px 9px 8px;
+  background: var(--panel);
+  border-top: 1px solid var(--line-soft);
+}
+.still-cap strong {
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.still-when {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* a still opened larger: the dialog widens to the picture */
+.dialog:has(.still-large) {
+  width: min(880px, 100%);
+}
+.still-large {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+@media (max-width: 860px) {
+  .paper-cols {
+    grid-template-columns: 1fr;
+  }
+  .paper-photo {
+    order: -1;
+  }
+  .still-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

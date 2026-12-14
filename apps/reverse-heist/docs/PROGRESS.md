@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone: 17, rigged characters.** Milestones 1 to 16 are complete. Validation
+**Current milestone: 18, the night on camera.** Milestones 1 to 17 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
 testing) was run after milestone 9 and again after each milestone since; every defect it found
 has been fixed and the results below are from the latest run. What has not been checked, and why, is
@@ -27,8 +27,30 @@ listed under [Not verified](#not-verified).
 | 15 | A 3D engine for the camera feeds (per-pixel light, materials, reflections, bloom, lens), digital zoom, weather on the feeds | Done (results below; its speed on a real graphics card is not verified, see Not verified) |
 | 16 | A title screen with the building's cameras as its backdrop, the shift's beats called out on the desk, alarm lighting, a lock-on when you tag, cast shadows in the 3D engine | Done (the shadows, like the rest of the engine, are checked in screenshots only: see Not verified) |
 | 17 | Rigged, textured, animated characters in the 3D engine (burglar, cleaner, IT technician, manager, police), made with Meshy and baked to a compact format | Done (seen in screenshots in every camera mode; their speed on a real graphics card is not verified) |
+| 18 | Stills from the cameras at each turning point of a shift and a generated front page on the debrief; modelled cars and vans in the 3D engine | Done (the vehicles, like the engine, are checked in screenshots only) |
 
 ## Completed features
+
+**The night on camera** (`lib/evidence.ts`, `screens/Evidence.tsx`). During a shift a still is
+taken from a camera at each beat one can show: an intruder tagged, someone in custody, the vault
+door open, police on site, and the last frame of the night. The camera is one the desk is
+watching that shows the beat (the person tagged, an officer, the vault), the main monitor for
+choice; the still is drawn at 640 by 360 for the purpose, not copied off a screen, a moment after
+the beat so a tag's brackets have closed. At most eight are kept (four tags). The debrief opens
+with the next morning's front page of The Morning Ledger: a headline, a deck and three or four
+sentences written from the result alone (who was held, what left the building, how fast the
+first intruder was picked out, whether police were called and on what kind of call), led by the
+still that tells the night best (an arrest for a win, the open vault for a loss). Below it the
+stills, each of which opens larger. Nothing is saved: the reel lasts one shift and its debrief.
+
+**Modelled vehicles** (3D engine; `public/props/`). The cars and vans in the car parks, on the
+street and at the loading bays are Meshy models (a saloon, a hatchback, a panel van; about 4,700
+triangles and a 512-pixel texture each, 160 KB a file), baked by the same tool as the characters
+in a prop mode: one joint that never moves, length along X. Each built vehicle names the model
+that may stand in for it, where it stands, which way its nose points and its paint; the engine
+draws the model there with the paint laid over its pale bodywork, and rebuilds scenery made
+before a model arrived. A car keeps its proportions; a van is fitted to its bay and to the
+height the built van has.
 
 **Rigged characters** (`render/characters.ts`, `tools/bake_character.py`, `public/characters/`).
 In the 3D engine the people on the feeds are modelled characters: a burglar in a balaclava with a
@@ -400,8 +422,9 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 | Accounts: routes, storage, sessions, limits, CORS, sync and merge | `npm test` (`tests/accounts.test.ts`) | 64 / 64 pass |
 | Commendations, career totals, save migration | `npm test` (`tests/commendations.test.ts`) | 13 / 13 pass |
 | Light field, title screen director | `npm test` (`tests/presentation.test.ts`) | 9 / 9 pass |
-| The shift's beats and the desk's mood | `npm test` (`tests/moments.test.ts`) | 10 / 10 pass |
-| Character files: mesh, weights, clips, stances | `npm test` (`tests/characters.test.ts`) | 31 / 31 pass |
+| The shift's beats, the desk's mood, which camera a still comes from | `npm test` (`tests/moments.test.ts`) | 11 / 11 pass |
+| Character and prop files: mesh, weights, clips, stances | `npm test` (`tests/characters.test.ts`) | 35 / 35 pass |
+| The stills reel and the front page | `npm test` (`tests/evidence.test.ts`) | 10 / 10 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
 | CCTV models and doors | `npm test` (`tests/models.test.ts`) | 14 / 14 pass |
 | Follow | `npm test` (`tests/follow.test.ts`) | 4 / 4 pass |

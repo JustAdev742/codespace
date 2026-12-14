@@ -242,8 +242,8 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse) {
     const ext = extname(file);
     res.writeHead(200, {
       "Content-Type": MIME[ext] ?? "application/octet-stream",
-      // hashed bundles never change; the character models are large and change rarely, so they are kept a day
-      "Cache-Control": file.includes(`${sep}assets${sep}`) ? "public, max-age=31536000, immutable" : file.includes(`${sep}characters${sep}`) ? "public, max-age=86400" : "no-cache",
+      // hashed bundles never change; the character and prop models are large and change rarely, so they are kept a day
+      "Cache-Control": file.includes(`${sep}assets${sep}`) ? "public, max-age=31536000, immutable" : file.includes(`${sep}characters${sep}`) || file.includes(`${sep}props${sep}`) ? "public, max-age=86400" : "no-cache",
       ...SECURITY_HEADERS,
     });
     res.end(req.method === "HEAD" ? undefined : body);
