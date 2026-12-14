@@ -31,6 +31,13 @@ export function debugAction(game, p, m) {
   if (m.cmd === 'skip' && game.debugSkip) game.debugSkip();
   else if (m.cmd === 'tp' && Number.isFinite(m.x) && Number.isFinite(m.z)) Players.placeAt(game, p, m.x, m.z);
   else if (m.cmd === 'super') p.superCharge = 1;
+  else if (m.cmd === 'cuckoo' && game.phase !== PHASE.LOBBY) {
+    // hand the Cuckoo's part to this player, or with {id} to somebody else
+    const c = (m.id && game.players.get(String(m.id))) || p;
+    for (const o of game.players.values()) if (o.cuckoo) { o.cuckoo = false; o.swaps = 0; o.card = null; o.canSwap = false; }
+    c.cuckoo = true; c.skew = c.skew || 1; c.team = TEAM.POSSE; c.swaps = game.rules.cuckooSwaps; c.whistleUsed = false;
+    game.priv.cuckooId = c.id; game.syncAll = true; game.rosterDirty = true;
+  }
   else if (m.cmd === 'day' && game.phase !== PHASE.LOBBY) {
     // straight to the morning of day n (1..DAYS), crate and roles as they stand
     game.day = Math.max(1, Math.min(9, Math.floor(+m.n || 1))) - 1;

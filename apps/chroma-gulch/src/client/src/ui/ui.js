@@ -168,13 +168,18 @@ export class UI {
         if ((g.s.banked || 0) > 0) this.tip('rideout', 'Got enough? Go back to the buggy and press L. When every rider is ready, the posse slips away unseen: a clean raid is worth extra.', 12);
       }
     } else if (g.ph === PHASE.SHOWDOWN && g.sub === 'fight') {
-      this.tip('showdown', 'Aim with the mouse, left click to attack, Q for your ability. Carry eggs to the crate: get enough of the clutch in there, keep it there, and the nest is yours.', 12);
-      if (me && me.su >= 1) this.tip('super', 'Your super is charged. R lets it go.', 7);
+      if (bird) this.tip('showdownBird', 'Aim with the mouse, left click to peck. Knock the eggs out of their arms, pick them up and stash them at the hoard with E. Only the posse can hurt you.', 12);
+      else {
+        this.tip('showdown', 'Aim with the mouse, left click to attack, Q for your ability. Carry eggs to the crate: get enough of the clutch in there, keep it there, and the nest is yours.', 12);
+        if (me && me.su >= 1) this.tip('super', 'Your super is charged. R lets it go.', 7);
+      }
     } else if (g.ph === PHASE.BOSS) {
-      if (g.sub === 'sneak') this.tip('roost', 'Don Gallo is asleep on the Golden Egg. Paint up and creep in: reach him unseen and the posse gets the first blow in.', 11);
+      if (bird) { if (g.sub === 'sneak') this.tip('roostBird', 'Don Gallo is asleep on the Golden Egg. Squawk (Q) to turn his sentries toward the posse: if they are seen before they reach him, he wakes ready for them.', 11); }
+      else if (g.sub === 'sneak') this.tip('roost', 'Don Gallo is asleep on the Golden Egg. Paint up and creep in: reach him unseen and the posse gets the first blow in.', 11);
       else if (g.sub === 'fight') this.tip('gallo', 'Watch the ground: red shows where each attack lands. Sidestep his charge so he hits a pillar, then let him have it while he is dizzy.', 12);
     } else if (g.ph === PHASE.GETAWAY) {
-      this.tip('getaway', 'The Golden Egg takes three knocks. Carry it to the plane, hold E to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.', 13);
+      if (bird) this.tip('getawayBird', 'The Golden Egg takes three knocks, and whoever carries it cannot fight back. Peck it out of their arms before it reaches the plane.', 13);
+      else this.tip('getaway', 'The Golden Egg takes three knocks. Carry it to the plane, hold E to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.', 13);
     }
     if (pr && pr[0] === 'inspect') this.tip('inspect', 'Hold E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.');
     if (pr && pr[0] === 'locked') this.tip('sitter', 'A sitter is on the eggs. Knock her off the hoard and they are yours for the taking.', 8);
@@ -194,7 +199,7 @@ export class UI {
       case 'destination': {
         const n = world.nests.find((x) => x.id === ev.nest);
         this.map.close();
-        hud.title(ev.name, 'The posse rides for', 'Bring the crate. Mind the bumps.');
+        hud.title(ev.name, 'The posse rides for', st.you.team === TEAM.BIRD ? 'Get there first. Be waiting in the nest.' : st.you.team === TEAM.RANGER ? 'Ride along. The crate is theirs to mind.' : 'Bring the crate. Mind the bumps.');
         if (n) hud.mark('dest', { x: n.staging.x, y: n.staging.y + 2, z: n.staging.z, label: n.name, cls: 'dest', dist: true });
         break;
       }
@@ -290,21 +295,22 @@ export class UI {
   _phase(ev) {
     const { state: st, world } = this.ctx, hud = this.hud, g = st.g;
     const nest = g.nest ? world.nests.find((n) => n.id === g.nest) : null;
+    const bird = st.you.team === TEAM.BIRD, ranger = st.you.team === TEAM.RANGER;
     hud.unmark('dest');
     this.camp.setActive(ev.phase === PHASE.CAMPFIRE);
     this.results.hide();
     switch (ev.phase) {
       case PHASE.INTRO: hud.title('Dusty Fork', 'Chroma Gulch', 'The posse gathers.'); break;
-      case PHASE.TRAIL: hud.title(ev.day >= 3 ? 'The Last Ride' : `Day ${ev.day}`, 'The Trail', ev.day >= 3 ? 'The Roost. Don Gallo. The Golden Egg.' : 'Pick a nest. Mind the eggs.'); break;
-      case PHASE.RAID: hud.title(nest ? nest.name : 'The Raid', 'The Raid', 'Paint up. Stay unseen. Steal the eggs.'); break;
-      case PHASE.SHOWDOWN: hud.title('Showdown!', 'Spotted', 'Hold the eggs and the nest is yours.', 2600); break;
-      case PHASE.CAMPFIRE: hud.title(`Night ${ev.day}`, 'Campfire', 'Count the crate.'); break;
-      case PHASE.BOSS: hud.title('Don Gallo', 'The Roost', 'He will not give up the Golden Egg.'); break;
-      case PHASE.GETAWAY: hud.title('Fly!', 'The Getaway', 'West, through Sundown Pass. Gently.'); break;
+      case PHASE.TRAIL: hud.title(ev.day >= 3 ? 'The Last Ride' : `Day ${ev.day}`, 'The Trail', ev.day >= 3 ? 'The Roost. Don Gallo. The Golden Egg.' : bird ? 'The posse is picking a nest. Be there first.' : ranger ? 'The posse picks the nest. You ride along.' : 'Pick a nest. Mind the eggs.'); break;
+      case PHASE.RAID: hud.title(nest ? nest.name : 'The Raid', 'The Raid', bird ? 'They are painted and creeping in. Catch them at it.' : ranger ? 'Paint up. Stay unseen. Carry for the posse.' : 'Paint up. Stay unseen. Steal the eggs.'); break;
+      case PHASE.SHOWDOWN: hud.title('Showdown!', bird ? 'Caught' : 'Spotted', bird ? 'Get the eggs back under the sitter.' : 'Hold the eggs and the nest is yours.', 2600); break;
+      case PHASE.CAMPFIRE: hud.title(`Night ${ev.day}`, 'Campfire', bird ? 'You watch from the dark.' : 'Count the crate.'); break;
+      case PHASE.BOSS: hud.title('Don Gallo', 'The Roost', bird ? 'The old rooster keeps the Golden Egg. See that he does.' : 'He will not give up the Golden Egg.'); break;
+      case PHASE.GETAWAY: hud.title(bird ? 'Stop them!' : 'Fly!', 'The Getaway', bird ? 'The Golden Egg must not leave the valley.' : 'West, through Sundown Pass. Gently.'); break;
       case PHASE.ENDING: this.closeOverlay(true); this.map.close(); this.results.show(st.result || g.s.result); break;
       default: break;
     }
     if (st.you.team === TEAM.RANGER && ev.phase === PHASE.TRAIL) this.tip('ranger', 'You ride alone now. You can still scout, fight and carry eggs to the posse, but the crate is theirs to touch.');
-    if (st.you.team === TEAM.BIRD && ev.phase === PHASE.TRAIL) this.tip('outed', 'Found out. From here on you play for the gang: you will be waiting inside the next nest when the posse arrives.', 11);
+    if (st.you.team === TEAM.BIRD && ev.phase === PHASE.TRAIL) this.tip('outed', 'Found out. From here on you play for the gang: you will be waiting inside the next nest when the posse arrives. A horse will still carry you, if you want to watch them come.', 11);
   }
 }

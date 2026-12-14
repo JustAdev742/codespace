@@ -149,8 +149,18 @@ export default {
       // tests: jump to the end of whatever part of the night this is
       if (game.sub === 'tally') game.subT = 1e9; else if (game.sub === 'talk') game.priv.camp.talked = 1e9; else game.subT = 1e9;
     };
+    game.debugCmd = (cmd, m, p) => {
+      // tests: the whole posse votes this player (default: the caller) out, here and now
+      if (cmd !== 'out' || game.sub !== 'talk') return false;
+      const target = game.players.get(String(m.id ?? p.id));
+      if (!target || target.team !== TEAM.POSSE) return false;
+      startVote(game, voters(game).find((x) => x !== target) || p, target);
+      for (const v of voters(game)) game.state.vote.votes[v.id] = 1;
+      resolveVote(game);
+      return true;
+    };
   },
-  exit(game) { for (const p of game.list()) { p.seated = false; p.card = null; } },
+  exit(game) { game.debugCmd = null; for (const p of game.list()) { p.seated = false; p.card = null; } },
 
   update(game, dt) {
     runWorld(game, dt, STILL);

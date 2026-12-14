@@ -150,16 +150,21 @@ export function buildHud(ui) {
   }
   function banner() {
     const g = state.g, s = g.s || {}, nest = g.nest ? world.nests.find((n) => n.id === g.nest) : null;
-    const bird = state.you.team === TEAM.BIRD;
+    const bird = state.you.team === TEAM.BIRD, ranger = state.you.team === TEAM.RANGER;
     let ph = '', obj = '', sub = '';
     switch (g.ph) {
       case PHASE.INTRO: ph = 'Dusty Fork'; obj = 'The posse gathers. Read your card.'; break;
       case PHASE.TRAIL:
         ph = `Day ${g.day} · The Trail`;
-        if (g.sub === 'plan') obj = s.final ? 'Last day. The Roost is waiting.' : 'Choose which nest to hit today.';
+        if (bird) {
+          obj = g.sub === 'plan' ? (s.final ? 'Last day. They are coming for the Roost.' : 'The posse is choosing its nest.') : nest ? `The posse rides for ${nest.name} — ${s.dist ?? '?'} m out` : '';
+          sub = 'You fly with the gang now. Borrow a horse, or wait: you will be in the nest when they arrive.';
+          break;
+        }
+        if (g.sub === 'plan') obj = s.final ? 'Last day. The Roost is waiting.' : ranger ? 'The posse is choosing its nest.' : 'Choose which nest to hit today.';
         else if (g.sub === 'gather') obj = `Gather at the buggy — ${s.near ?? 0} of ${s.need ?? 0} here`;
-        else obj = nest ? `Bring the crate to ${nest.name} — ${s.dist ?? '?'} m` : '';
-        if (g.sub !== 'plan') sub = s.warn ? 'The light is going. Night will walk the buggy in for you.' : 'No hurry. Bumps break eggs.';
+        else obj = nest ? (ranger ? `Ride with the crate to ${nest.name} — ${s.dist ?? '?'} m` : `Bring the crate to ${nest.name} — ${s.dist ?? '?'} m`) : '';
+        if (g.sub !== 'plan') sub = s.warn ? 'The light is going. Night will walk the buggy in for you.' : ranger ? 'Scout ahead. The crate is theirs to touch.' : 'No hurry. Bumps break eggs.';
         break;
       case PHASE.RAID:
         ph = `The Raid · ${nest ? nest.name : ''}`;

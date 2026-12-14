@@ -317,14 +317,15 @@ function vehicleInteractor(game, p) {
     if (v && v.kind === MOUNT.PLANE && v.s.air) return null; // no stepping out of a flying plane by accident
     return { key: 'off', kind: 'dismount', id: p.mount.id, time: 0.22, prio: 9, run: (g, pl) => dismount(g, pl) };
   }
-  if (p.team === TEAM.BIRD) return null;
-  const cargo = planeCargo(game, p);
+  const gang = p.team === TEAM.BIRD; // a found-out Cuckoo may still borrow a horse to keep up, and nothing else
+  const cargo = gang ? null : planeCargo(game, p);
   if (cargo) return cargo;
   if (game.buggyLocked || (p.noMount || 0) > game.time) return null; // nobody saddles up in the middle of a raid
   const b = p.body;
   let best = null, bd = 1e9, bseat = -1;
   for (const v of game.vehicles) {
     if (v.kind === MOUNT.BUGGY && p.team !== TEAM.POSSE) continue; // the crate rides on it
+    if (gang && v.kind !== MOUNT.HORSE) continue;
     if (v.reserved && v.reserved !== p.id) continue;
     const dx = v.s.p[0] - b.x, dz = v.s.p[2] - b.z;
     const reach = v.kind === MOUNT.PLANE ? 5 : 3.6;

@@ -22,6 +22,19 @@ function chooseDestination(game, id) {
   game.note(`Day ${game.day}: the posse rides for ${game.nest.name}`, 'day');
 }
 
+/** The trail ends: riders step down, stragglers are whistled in, and the raid begins. */
+function rideIn(game) {
+  const st = game.nest.staging;
+  for (const p of game.list()) {
+    if (p.mount) Vehicles.dismount(game, p, true);
+    if (p.team !== TEAM.BIRD && Players.distTo(p, st.x, st.z) > 32) {
+      const a = game.rng.range(0, Math.PI * 2);
+      Players.placeAt(game, p, st.x + Math.sin(a) * 6, st.z + Math.cos(a) * 6);
+    }
+  }
+  game.setPhase(game.nest.final ? PHASE.BOSS : PHASE.RAID);
+}
+
 export default {
   enter(game) {
     game.refreshRules();
@@ -50,8 +63,7 @@ export default {
       if (!game.nest) chooseDestination(game, game.state.options[0]);
       const st = game.nest.staging;
       Vehicles.parkBuggy(game, st.x, st.z, st.yaw);
-      Players.placeRing(game, game.posse(), st.x, st.z, 5);
-      game.setPhase(game.nest.final ? PHASE.BOSS : PHASE.RAID);
+      rideIn(game);
     };
   },
   update(game, dt) {
@@ -93,15 +105,7 @@ export default {
       const near = posse.filter((p) => Players.distTo(p, nest.staging.x, nest.staging.z) < 32);
       st.near = near.length; st.need = posse.length;
       if (game.subT >= rules.gatherTime || (near.length === posse.length && game.subT > 3)) {
-        // stragglers are whistled in; riders step down
-        for (const p of game.list()) {
-          if (p.mount) Vehicles.dismount(game, p, true);
-          if (p.team !== TEAM.BIRD && Players.distTo(p, nest.staging.x, nest.staging.z) > 32) {
-            const a = game.rng.range(0, Math.PI * 2);
-            Players.placeAt(game, p, nest.staging.x + Math.sin(a) * 6, nest.staging.z + Math.cos(a) * 6);
-          }
-        }
-        game.setPhase(game.nest.final ? PHASE.BOSS : PHASE.RAID);
+        rideIn(game);
       }
     }
   },
