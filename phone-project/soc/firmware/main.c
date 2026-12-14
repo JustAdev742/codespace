@@ -5,6 +5,7 @@
  * full and at reduced precision, read the results back and check them against
  * values computed independently by the Python golden model, then exercise the
  * read-disturb counters and the scrub handshake. */
+#include "strata_regs.h"
 #include "vectors.h"
 
 #define REG(a)        (*(volatile unsigned *)(a))
@@ -30,8 +31,8 @@ static void load_activations(void)
         for (unsigned c = 0; c < V_CHUNKS; c++)
             for (unsigned w = 0; w < 16; w++) {
                 const signed char *a = &v_act[l][c * 64 + w * 4];
-                REG(NPU + 0x04) = (l << 16) | (c << 8) | w;
-                REG(NPU + 0x08) = (unsigned char)a[0] | (unsigned)(unsigned char)a[1] << 8 |
+                REG(NPU + NPU_ACT_ADDR) = (l << 16) | (c << 8) | w;
+                REG(NPU + NPU_ACT_DATA) = (unsigned char)a[0] | (unsigned)(unsigned char)a[1] << 8 |
                                   (unsigned)(unsigned char)a[2] << 16 | (unsigned)(unsigned char)a[3] << 24;
             }
 }
@@ -39,16 +40,16 @@ static void load_activations(void)
 /* One weight sweep with the top k magnitude planes. Returns the number of mismatching results. */
 static unsigned sweep(unsigned k, const int *expect)
 {
-    REG(NPU + 0x00) = V_NMAG - k;          /* restore the scale of truncated magnitudes */
-    REG(NPU + 0x10) = 0;                   /* reset result capture */
-    REG(CAR + 0x04) = k;
-    REG(CAR + 0x00) = 1;                   /* go */
-    while (!(REG(CAR + 0x00) & 2)) { }
-    while (REG(NPU + 0x10) != V_BLOCKS) { }
+    REG(NPU + NPU_TRUNC) = V_NMAG - k;         /* restore the scale of truncated magnitudes */
+    REG(NPU + NPU_RESULT_BLOCKS) = 0;                 /* reset result capture */
+    REG(CAR + CAR_PLANES) = k;
+    REG(CAR + CAR_CTRL) = CAR_CTRL_START;                 /* go */
+    while (!(REG(CAR + CAR_CTRL) & CAR_STAT_DONE)) { }
+    while (REG(NPU + NPU_RESULT_BLOCKS) != V_BLOCKS) { }
     for (volatile int d = 0; d < 8; d++) { }   /* last block is still being written to the result RAM */
     unsigned bad = 0;
     for (unsigned i = 0; i < V_BLOCKS * V_ROWS * V_LANES; i++)
-        if ((int)REG(RESULTS + 4 * i) != expect[i]) bad++;
+        if ((int)REG(RESULTS + RESULT_WORD(i)) != expect[i]) bad++;
     puts_("sweep with "); putu(k); puts_(" of "); putu(V_NMAG); puts_(" magnitude planes: ");
     putu(V_BLOCKS * V_ROWS * V_LANES - bad); puts_("/"); putu(V_BLOCKS * V_ROWS * V_LANES); puts_(" results match the golden model\n");
     return bad;
@@ -59,11 +60,11 @@ void main(void)
     unsigned bad = 0;
     puts_("Strata prototype SoC: flash tracks -> carousel -> Lamina NPU\n");
     load_activations();
-    REG(CAR + 0x08) = V_CHUNKS;
-    REG(CAR + 0x0C) = V_BLOCKS;
-    REG(CAR + 0x10) = V_PAGES;
-    REG(CAR + 0x14) = 2 * V_PAGES + 1;     /* read-disturb budget: scrub is due during the third sweep */
-    for (unsigned t = 0; t <= V_NMAG; t++) REG(CAR + 0x20 + 4 * t) = V_BASE0 + t;
+    REG(CAR + CAR_CHUNKS) = V_CHUNKS;
+    REG(CAR + CAR_BLOCKS) = V_BLOCKS;
+    REG(CAR + CAR_PAGES) = V_PAGES;
+    REG(CAR + CAR_BUDGET) = 2 * V_PAGES + 1;     /* read-disturb budget: scrub is due during the third sweep */
+    for (unsigned t = 0; t <= V_NMAG; t++) REG(CAR + CAR_TRACK_BASE(t)) = V_BASE0 + t;
 
     bad += sweep(V_NMAG, v_expect_full);
     bad += sweep(V_NMAG - 1, v_expect_trunc);
@@ -72,16 +73,16 @@ void main(void)
     /* tracks 0..NMAG-1 were read in all three sweeps, the lowest plane only in two */
     puts_("flash page reads per track:");
     for (unsigned t = 0; t <= V_NMAG; t++) {
-        unsigned r = REG(CAR + 0x40 + 4 * t), want = (t == V_NMAG ? 2u : 3u) * V_PAGES;
+        unsigned r = REG(CAR + CAR_TRACK_READS(t)), want = (t == V_NMAG ? 2u : 3u) * V_PAGES;
         putc_(' '); putu(r);
         if (r != want) bad++;
     }
-    unsigned req = REG(CAR + 0x18), want_req = (1u << V_NMAG) - 1;
+    unsigned req = REG(CAR + CAR_SCRUB), want_req = (1u << V_NMAG) - 1;
     puts_("\nscrub requested for tracks (bitmask): "); putu(req); puts_("\n");
     if (req != want_req) bad++;
-    REG(CAR + 0x18) = req;                 /* firmware would rewrite those extents here */
-    if (REG(CAR + 0x18) != 0 || REG(CAR + 0x40) != 0) bad++;
-    puts_("plane word-sets consumed by the NPU: "); putu(REG(NPU + 0x0C)); puts_("\n");
+    REG(CAR + CAR_SCRUB) = req;                /* firmware would rewrite those extents here */
+    if (REG(CAR + CAR_SCRUB) != 0 || REG(CAR + CAR_TRACK_READS(0)) != 0) bad++;
+    puts_("plane word-sets consumed by the NPU: "); putu(REG(NPU + NPU_PLANE_WORDS)); puts_("\n");
     puts_(bad ? "PROTOTYPE FAIL\n" : "PROTOTYPE PASS\n");
     REG(FINISH) = bad ? 0 : 1;
     for (;;) { }

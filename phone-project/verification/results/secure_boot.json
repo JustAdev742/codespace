@@ -2,11 +2,11 @@
   "all_pass": true,
   "passed": 22,
   "total": 22,
-  "rom_text_and_data_bytes": 4642,
+  "rom_text_and_data_bytes": 4670,
   "signature_bytes": 1296,
   "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
   "good_boot_console": [
-    "ROM: Strata boot ROM, HSS/LMS-SHA256 verified boot",
+    "ROM: Strata verified boot stage, HSS/LMS-SHA256",
     "ROM: image version 00000003, payload 00000077 bytes",
     "ROM: signature valid",
     "ROM: payload hash valid, entering next stage at 0000000080400000",

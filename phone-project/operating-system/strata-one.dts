@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Strata One phone, main board revision 0.1 (motherboard/gen/design.py).
+ * Board-level devices are listed where the bus and the class of part are decided;
+ * part-specific nodes wait for component selection.
+ */
+/include/ "strata-s1.dtsi"
+
+/ {
+	model = "Strata One (development description)";
+	compatible = "strata,strata-one", "strata,s1";
+
+	aliases {
+		serial0 = &uart0;
+		serial1 = &uart1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x2 0x00000000>;	/* 8 GB LPDDR5X (Tier D) */
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* Contiguous pool for camera, video and display buffers. */
+		linux,cma {
+			compatible = "shared-dma-pool";
+			reusable;
+			size = <0x0 0x20000000>;
+			linux,cma-default;
+		};
+
+		/* Crash log that survives a warm reset. */
+		ramoops@27f000000 {
+			compatible = "ramoops";
+			reg = <0x2 0x7f000000 0x0 0x00100000>;
+			record-size = <0x20000>;
+			console-size = <0x40000>;
+		};
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&uart1 {
+	/* Bluetooth host interface of the Wi-Fi/BT combo (UART1 on the main board). */
+	status = "okay";
+};
+
+&i2c0 {
+	/* Chargers, fuel gauge and USB-PD controller share this bus on the main board. */
+	status = "okay";
+	clock-frequency = <400000>;
+};
+
+&i2c4 {
+	/* Magnetometer, barometer, ambient-light sensor. */
+	status = "okay";
+	clock-frequency = <400000>;
+};
+
+&spi0 {
+	/* Fingerprint sensor on the side-key flex. */
+	status = "okay";
+};
+
+&gpio {
+	status = "okay";
+};
+
+&pcie {
+	status = "okay";
+};
+
+&usb {
+	status = "okay";
+};

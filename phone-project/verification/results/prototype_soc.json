@@ -12,12 +12,12 @@
     "verilator": {
       "result": "PASS",
       "detail": "cycles=60738",
-      "seconds": 6.0
+      "seconds": 7.7
     },
     "icarus": {
       "result": "PASS",
       "detail": "cycles=60738",
-      "seconds": 2.4
+      "seconds": 2.5
     }
   },
   "firmware_console": [
@@ -29,9 +29,5 @@
     "scrub requested for tracks (bitmask): 7",
     "plane word-sets consumed by the NPU: 396",
     "PROTOTYPE PASS"
-  ],
-  "fpga": {
-    "status": "place-and-route failed",
-    "detail": " placement for 80525 cells, random placement wirelen = 8278537.\nInfo:     at initial placer iter 0, wirelen = 26648\nInfo:     at initial placer iter 1, wirelen = 28049\nInfo:     at initial placer iter 2, wirelen = 26115\nInfo:     at initial placer iter 3, wirelen = 28452\nInfo: Running main analytical placer, max placement attempts per cell = 10000.\nERROR: Unable to find legal placement for cell 'u.u_npu.s_data_LUT4_Z_210_A_LUT4_Z_1_A_LUT4_Z' after 10001 attempts, check constraints and utilisation. Use `--placer-heap-cell-placement-timeout` to change the number of attempts.\n0 warnings, 1 error\n"
-  }
+  ]
 }

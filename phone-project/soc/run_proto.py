@@ -76,7 +76,7 @@ def generate(d: Path) -> dict:
         f"`define SOC_LANE_AW {max(1, (LANES - 1).bit_length())}\n`define SOC_TRACKS {NMAG + 1}\n`define SOC_PAGE_BEATS {PAGE_BEATS}\n`define SOC_NPAGES {NPAGES}\n")
     fw = ROOT / "soc/firmware"
     must([CC, "-march=rv32im", "-mabi=ilp32", "-O2", "-ffreestanding", "-nostdlib", "-nostartfiles", "-fno-builtin", "-Wall", "-Wextra",
-          "-Werror", f"-I{d}", "-T", fw / "link.ld", "-o", d / "firmware.elf", fw / "start.S", fw / "main.c"])
+          "-Werror", f"-I{d}", f"-I{ROOT / 'drivers/include'}", "-T", fw / "link.ld", "-o", d / "firmware.elf", fw / "start.S", fw / "main.c"])
     must(["riscv64-unknown-elf-objcopy", "-O", "binary", d / "firmware.elf", d / "firmware.bin"])
     blob = (d / "firmware.bin").read_bytes()
     blob += b"\0" * (-len(blob) % 4)

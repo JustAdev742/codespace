@@ -37,7 +37,7 @@ static void finish(uint32_t code)
 
 static void refuse(const char *why, uint32_t code)
 {
-    puts_("ROM: REFUSED - "); puts_(why); puts_("\nROM: halting; no code from the image was executed\n");
+    puts_(STAGE_TAG ": REFUSED - "); puts_(why); puts_("\n" STAGE_TAG ": halting; no code from the image was executed\n");
     finish(code);
 }
 
@@ -49,7 +49,7 @@ void rom_main(void)
 {
     const uint8_t *img = (const uint8_t *)IMAGE_SLOT_ADDR;
     struct strata_image_header h;
-    puts_("\nROM: Strata boot ROM, HSS/LMS-SHA256 verified boot\n");
+    puts_("\n" STAGE_TAG ": Strata verified boot stage, HSS/LMS-SHA256\n");
     memcpy(&h, img, sizeof h);                       /* take one private copy; verify and use only that */
 
     if (h.magic != STRATA_IMAGE_MAGIC || h.header_len != sizeof h) refuse("no valid image header", 1);
@@ -63,10 +63,10 @@ void rom_main(void)
         refuse("load or entry address outside the allowed window", 3);
     if (h.image_version < MIN_IMAGE_VERSION) refuse("image version below the anti-rollback floor", 4);
 
-    puts_("ROM: image version "); puthex(h.image_version, 8); puts_(", payload "); puthex(h.payload_len, 8); puts_(" bytes\n");
+    puts_(STAGE_TAG ": image version "); puthex(h.image_version, 8); puts_(", payload "); puthex(h.payload_len, 8); puts_(" bytes\n");
     if (!hss_verify(ROOT_HSS_PUBLIC_KEY, sizeof ROOT_HSS_PUBLIC_KEY, (const uint8_t *)&h, sizeof h, img + sizeof h + 8, sig_len))
         refuse("signature does not verify under the root key", 5);
-    puts_("ROM: signature valid\n");
+    puts_(STAGE_TAG ": signature valid\n");
 
     uint8_t *dst = (uint8_t *)h.load_addr;
     memcpy(dst, img + payload_off, h.payload_len);
@@ -81,7 +81,7 @@ void rom_main(void)
         memset(dst, 0, h.payload_len);
         refuse("payload hash does not match the signed header", 6);
     }
-    puts_("ROM: payload hash valid, entering next stage at "); puthex(h.entry, 16); puts_("\n");
-    ((void (*)(void))h.entry)();
+    puts_(STAGE_TAG ": payload hash valid, entering next stage at "); puthex(h.entry, 16); puts_("\n");
+    ((void (*)(unsigned long))h.entry)(0);             /* a0 = boot hart id, as the next stage's entry code expects */
     refuse("next stage returned", 7);
 }
