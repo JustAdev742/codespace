@@ -75,10 +75,11 @@ export function Settings({ onBack }: { onBack: () => void }) {
             </span>
             <div>
               <label className="switch">
-                <input type="checkbox" checked={s.postfx} onChange={(e) => set({ postfx: e.target.checked })} /> GPU picture pass
+                <input type="checkbox" checked={s.postfx} onChange={(e) => set({ postfx: e.target.checked })} /> High detail
               </label>
               <p className="dim" style={{ margin: "4px 0 0", fontSize: 13, maxWidth: "56ch" }}>
-                Bloom, lens and film grain over the CCTV feeds. Turn it off on a slow or battery-powered device to draw the plain picture.
+                Soft shadows, floor reflections, rain and fine detail on the CCTV feeds. Turn it off on a slow or battery-powered device for a plainer,
+                faster picture.
               </p>
             </div>
           </div>

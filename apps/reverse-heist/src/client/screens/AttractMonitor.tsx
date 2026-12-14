@@ -16,7 +16,8 @@ import { buildSkirmish, skirmishReady } from "./skirmish";
 import { crewLabel, operatorView, type OpView } from "../../sim/views";
 import { feedSees } from "../../sim/detection";
 import { TICK_HZ } from "../../sim/types";
-import { cameraRig, renderFeed, type FeedActor } from "../render/cctv";
+import { cameraRig, renderFeed, type FeedActor, type FeedInput } from "../render/cctv";
+import { renderFeedGL } from "../render/gl";
 
 /** nights the demo draws from in the original bank: enough crew and systems in play to be worth watching */
 const NIGHTS = ["adaptive-crew", "maximum-security", "false-signals", "power-failure"];
@@ -303,7 +304,7 @@ export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean;
       const cv = v.cams.find((x) => x.id === demo.cam);
       const rig = cameraRig(map, demo.cam, cv?.yaw ?? (cam.def.yaw * Math.PI) / 180);
       if (!rig) return;
-      renderFeed(ctx, w, h, {
+      const input: FeedInput = {
         id: demo.cam,
         cam: rig,
         mode: "normal",
@@ -319,7 +320,9 @@ export function AttractMonitor({ crt, reducedMotion, building }: { crt: boolean;
         time: now / 1000,
         crt,
         hover: null,
-      });
+      };
+      // the 3D engine where the machine can run it, the canvas renderer otherwise
+      if (!renderFeedGL(ctx, map, w, h, input)) renderFeed(ctx, w, h, input);
       // a camera cut: a short roll of static over the new picture
       const since = now - demo.switchedAt;
       if (since < 260 && !reducedMotion) {

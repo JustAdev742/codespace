@@ -63,6 +63,12 @@ export interface FeedInput {
   crt: boolean;
   /** temporarily highlighted actor (hover) */
   hover: string | null;
+  /** performance picture: no soft shadows, wall-base shading, reflections, weather or fine detail */
+  lite?: boolean;
+  /** it is raining outside: outdoor cameras show it */
+  rain?: boolean;
+  /** digital zoom shown in the corner of the picture (the rig is already narrowed by the caller) */
+  zoom?: number;
 }
 
 export interface HitBox {
@@ -73,7 +79,7 @@ export interface HitBox {
   h: number;
 }
 
-interface Fixture {
+export interface Fixture {
   x: number;
   y: number;
   light: number;
@@ -83,7 +89,7 @@ interface Fixture {
   phase: number;
 }
 
-interface Scene {
+export interface Scene {
   floor: Face[];
   ceil: Face[];
   fixtures: Fixture[];
@@ -100,11 +106,11 @@ interface Scene {
   ao: number[];
 }
 
-const WALL_H = 3.0;
-const FACADE_H = 6.5;
-const NEAR = 0.18;
+export const WALL_H = 3.0;
+export const FACADE_H = 6.5;
+export const NEAR = 0.18;
 
-const MATERIAL: Record<string, RGB> = {
+export const MATERIAL: Record<string, RGB> = {
   marble: [186, 178, 162],
   carpet: [78, 84, 102],
   vinyl: [118, 122, 116],
@@ -271,7 +277,7 @@ function fixturesOn(map: GameMap, f: FloorId): Fixture[] {
 const isOpen = (t: number) => t === T_FLOOR || t === T_DOOR || t === T_OUTDOOR || t === T_COUNTER;
 
 /** A tile's lighting group; door openings and counters belong to none and take a neighbour's. */
-function tileLight(map: GameMap, f: FloorId, i: number): number {
+export function tileLight(map: GameMap, f: FloorId, i: number): number {
   const fl = map.floors[f];
   const l = fl.light[i];
   if (l >= 0) return l;
@@ -392,7 +398,7 @@ export function lightTints(map: GameMap): RGB[] {
   return out;
 }
 
-function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: number): Scene {
+function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: number, raw = false): Scene {
   const fl = map.floors[f];
   const R = range + 3;
   const x0 = Math.max(0, Math.floor(cx - R));
@@ -414,7 +420,7 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
   const dress = (models: Model[], from: number) => {
     for (let k = from; k < models.length; k++) {
       const m = models[k];
-      const g = illum[idx(Math.min(map.W - 1, Math.max(0, Math.floor(m.x))), Math.min(map.H - 1, Math.max(0, Math.floor(m.y))))];
+      const g = raw ? 1 : illum[idx(Math.min(map.W - 1, Math.max(0, Math.floor(m.x))), Math.min(map.H - 1, Math.max(0, Math.floor(m.y))))];
       for (const face of m.faces) {
         face.shade *= g;
         if (face.decals) for (const dc of face.decals) dc.shade *= g;
@@ -431,6 +437,7 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
     let jointed = false;
     let indoor = false;
     let glow = 1;
+    let matName = "concrete";
     const flush = (endX: number) => {
       if (runStart < 0) return;
       const shade = (y % 2 === 0 ? 1 : 0.965) * glow;
@@ -444,6 +451,7 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
         rgb,
         light,
         shade,
+        mat: matName,
       });
       if (indoor)
         ceil.push({
@@ -454,9 +462,10 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
             [runStart, y + 1, WALL_H],
           ],
           rgb: MATERIAL.ceiling,
+          mat: "ceiling",
           light,
           // the ceiling is lit by what bounces off the floor: it follows the pools, more gently
-          shade: 0.62 * (0.55 + 0.45 * glow),
+          shade: raw ? 0.62 : 0.62 * (0.55 + 0.45 * glow),
         });
       if (jointed) {
         seams.push(runStart, y, endX, y);
@@ -476,7 +485,7 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
       const mat = roomFloorMaterial(here?.id ?? null, t === T_OUTDOOR, here?.def.style);
       const l = lightOf(i);
       // brightness in steps of 3 %: finer than the eye separates under sensor noise
-      const q = Math.round(illum[i] / 0.03);
+      const q = raw ? 33 : Math.round(illum[i] / 0.03);
       const k = `${mat}:${l}:${t === T_OUTDOOR}:${q}`;
       if (k !== key) {
         flush(x);
@@ -484,7 +493,8 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
         key = k;
         rgb = MATERIAL[mat];
         light = l;
-        glow = q * 0.03;
+        glow = raw ? 1 : q * 0.03;
+        matName = mat;
         jointed = JOINTED.has(mat);
         indoor = t !== T_OUTDOOR;
       }
@@ -548,8 +558,8 @@ function buildScene(map: GameMap, f: FloorId, cx: number, cy: number, range: num
         else deco = { fills: [[0.8, 1, "rgba(0,0,0,0.14)"]] };
         const li = lightOf(i);
         // walls stand a little further from the lamps than the floor under them
-        const wshade = shade * (outdoorSide ? 0.75 + 0.3 * illum[i] : 0.16 + 0.84 * illum[i]);
-        const face: Face = { pts, rgb, light: li, shade: wshade, n: [-dx, -dy], deco };
+        const wshade = raw ? shade : shade * (outdoorSide ? 0.75 + 0.3 * illum[i] : 0.16 + 0.84 * illum[i]);
+        const face: Face = { pts, rgb, light: li, shade: wshade, n: [-dx, -dy], deco, mat: outdoorSide ? "facade" : room && FINISHED.has(room.id) ? "plaster" : "block" };
         const fx = fixtures.get(`${i}:${dx},${dy}`);
         if (fx) face.decals = fx;
         items.push(face);
@@ -744,7 +754,7 @@ function pushBox(items: Face[], x: number, y: number, w: number, h: number, z: n
 }
 
 // ------------------------------------------------------------------ renderer
-interface Proj {
+export interface Proj {
   cx: number;
   cy: number;
   cz: number;
@@ -757,7 +767,7 @@ interface Proj {
   H: number;
 }
 
-function toCam(p: Proj, x: number, y: number, z: number): [number, number, number] {
+export function toCam(p: Proj, x: number, y: number, z: number): [number, number, number] {
   const dx = x - p.cx;
   const dy = y - p.cy;
   const dz = z - p.cz;
@@ -772,7 +782,7 @@ const camY = new Float64Array(40);
 const camZ = new Float64Array(40);
 
 /** Project a polygon: camera-space near clip, then perspective divide. No allocation: this runs for every face, every frame. */
-function projectPoly(p: Proj, pts: V3[], out: number[]): number {
+export function projectPoly(p: Proj, pts: V3[], out: number[]): number {
   const n0 = Math.min(pts.length, 31);
   let anyFront = false;
   for (let i = 0; i < n0; i++) {
@@ -846,12 +856,12 @@ function faceDepth(p: Proj, f: Face): number {
 
 const sceneCache = new Map<string, Scene>();
 
-function sceneFor(map: GameMap, id: string, cam: FeedInput["cam"]): Scene {
+export function sceneFor(map: GameMap, id: string, cam: FeedInput["cam"], raw = false): Scene {
   // robots move, so their scenes are keyed by a coarse position
-  const key = `${map.id}/` + (map.cameraById.has(id) ? id : `${id}:${cam.f}:${Math.round(cam.x / 3)}:${Math.round(cam.y / 3)}`);
+  const key = `${raw ? "raw/" : ""}${map.id}/` + (map.cameraById.has(id) ? id : `${id}:${cam.f}:${Math.round(cam.x / 3)}:${Math.round(cam.y / 3)}`);
   let s = sceneCache.get(key);
   if (!s) {
-    s = buildScene(map, cam.f, cam.x, cam.y, cam.range + (map.cameraById.has(id) ? 0 : 4));
+    s = buildScene(map, cam.f, cam.x, cam.y, cam.range + (map.cameraById.has(id) ? 0 : 4), raw);
     if (sceneCache.size > 80) sceneCache.clear();
     sceneCache.set(key, s);
   }
@@ -929,7 +939,7 @@ function emitColor(rgb: RGB, mode: CameraMode, k: number): string {
   return `rgb(${(rgb[0] * k) | 0},${(rgb[1] * k) | 0},${(rgb[2] * k) | 0})`;
 }
 
-function lightLevel(map: GameMap, lights: ArrayLike<number>, li: number): number {
+export function lightLevel(map: GameMap, lights: ArrayLike<number>, li: number): number {
   if (li < 0) return 0.03;
   const L = map.lights[li];
   if (L && L.fixedLevel !== null) return L.fixedLevel;
@@ -937,7 +947,7 @@ function lightLevel(map: GameMap, lights: ArrayLike<number>, li: number): number
 }
 
 /** Brownouts make fixtures stutter; full power is steady. */
-function flicker(level: number, phase: number, time: number): number {
+export function flicker(level: number, phase: number, time: number): number {
   if (level <= 0.02 || level >= 0.75) return level;
   const s = Math.sin(time * (23 + phase * 17) + phase * 40) + Math.sin(time * (7 + phase * 5));
   return s > 1.3 ? level * 0.25 : level;
@@ -980,7 +990,8 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
   tints = lightTints(map);
   const fogOf = (d: number) => Math.max(0.35, 1 - (d / (c.range + 4)) * 0.6);
   const outdoorCam = !!map.cameraById.get(input.id)?.def.outdoor;
-  const detail = input.large || W >= 260;
+  const lite = !!input.lite;
+  const detail = !lite && (input.large || W >= 260);
 
   // background: night sky over outdoor cameras, the dark above the ceiling grid indoors
   if (outdoorCam && mode === "normal") {
@@ -1004,7 +1015,7 @@ export function renderFeed(ctx: CanvasRenderingContext2D, W: number, H: number, 
   // pools of light under every fixture that is on, then the shade under the furniture
   if (mode !== "thermal") {
     drawLightPools(ctx, p, map, input, scene);
-    drawWallBase(ctx, p, scene.ao, input, detail);
+    if (!lite) drawWallBase(ctx, p, scene.ao, input, detail);
     drawShadows(ctx, p, map, input, scene.shadows, fogOf, detail);
   }
 
@@ -1483,6 +1494,18 @@ function crack(ctx: CanvasRenderingContext2D, n: number) {
 
 const circle12: [number, number][] = Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2), Math.sin((i / 12) * Math.PI * 2)]);
 const shadowPts: V3[] = circle12.map(() => [0, 0, 0.012]);
+/** scratch polygons for mirrored figure faces, by vertex count */
+const reflPts: V3[][] = [];
+const GLOSSY = new Set(["marble", "steel", "vinyl"]);
+
+/** Is the floor under a point polished enough to show a reflection? */
+function glossyAt(map: GameMap, f: FloorId, x: number, y: number): boolean {
+  const fl = map.floors[f];
+  const i = idx(Math.min(map.W - 1, Math.max(0, Math.floor(x))), Math.min(map.H - 1, Math.max(0, Math.floor(y))));
+  if (fl.tile[i] === T_OUTDOOR) return false;
+  const room = fl.room[i] >= 0 ? map.rooms[fl.room[i]] : null;
+  return !!room && GLOSSY.has(roomFloorMaterial(room.id, false, room.def.style));
+}
 
 /** An elliptical glow over the projected footprint of a disc on the floor. */
 function floorGlow(ctx: CanvasRenderingContext2D, p: Proj, x: number, y: number, r: number, color: string, alpha: number) {
@@ -1711,9 +1734,32 @@ function drawActor(ctx: CanvasRenderingContext2D, p: Proj, map: GameMap, a: Feed
   let minY = Infinity;
   let maxY = -Infinity;
   const lit = Math.min(1.2, L) * fog;
-  const seal = hpx > 26;
+  const seal = hpx > 26 && !input.lite;
   ctx.lineWidth = 0.8;
   ctx.lineJoin = "round";
+  // a polished floor shows whoever stands on it, upside down and faint, strongest at the feet
+  if (!input.lite && input.large && mode === "normal" && hpx > 40 && L > 0.12 && glossyAt(map, a.f, a.x, a.y)) {
+    for (const { f } of vis) {
+      if (f.emit) continue;
+      const n0 = f.pts.length;
+      const m = (reflPts[n0] ??= Array.from({ length: n0 }, () => [0, 0, 0] as V3));
+      let zc = 0;
+      for (let i = 0; i < n0; i++) {
+        m[i][0] = f.pts[i][0];
+        m[i][1] = f.pts[i][1];
+        m[i][2] = -f.pts[i][2];
+        zc += f.pts[i][2];
+      }
+      const fade = 1 - Math.min(1, zc / n0 / 1.5);
+      if (fade < 0.08) continue;
+      const n = projectPoly(p, m, polyBuf);
+      if (n < 3) continue;
+      const k = lit * 0.8;
+      ctx.fillStyle = `rgba(${Math.min(255, f.rgb[0] * k) | 0},${Math.min(255, f.rgb[1] * k) | 0},${Math.min(255, f.rgb[2] * k) | 0},${(0.2 * fade * fog).toFixed(3)})`;
+      tracePoly(ctx, n);
+      ctx.fill();
+    }
+  }
   for (const { f } of vis) {
     const n = projectPoly(p, f.pts, polyBuf);
     if (n < 3) continue;
@@ -1807,7 +1853,7 @@ function drawBeam(ctx: CanvasRenderingContext2D, p: Proj, torch: NonNullable<Fig
   ctx.restore();
 }
 
-interface Rect {
+export interface Rect {
   x: number;
   y: number;
   w: number;
@@ -1815,7 +1861,7 @@ interface Rect {
 }
 
 /** `taken` holds the labels already drawn this frame, so two people side by side don't print over each other. */
-function drawTag(ctx: CanvasRenderingContext2D, h: HitBox, a: FeedActor, input: FeedInput, taken: Rect[]) {
+export function drawTag(ctx: CanvasRenderingContext2D, h: HitBox, a: FeedActor, input: FeedInput, taken: Rect[]) {
   const pad = Math.max(2, h.w * 0.25);
   const x = h.x - pad;
   const y = h.y - pad;
@@ -1873,7 +1919,39 @@ function drawTag(ctx: CanvasRenderingContext2D, h: HitBox, a: FeedActor, input: 
   }
 }
 
+/** Rain across an outdoor picture: slanted streaks that fall with time, and now and then a sheet of lightning. */
+export function drawRain(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedInput) {
+  const t = input.time;
+  const n = input.large ? 110 : 36;
+  ctx.save();
+  ctx.strokeStyle = input.mode === "nv" ? "rgba(190,255,205,0.22)" : "rgba(205,215,230,0.2)";
+  ctx.lineWidth = input.large ? 1 : 0.75;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    // each streak has its own column, speed and phase; it wraps from the bottom back to the top
+    const a = hash(i * 1.7, 3.1);
+    const b = hash(i * 0.9, 7.7);
+    const len = H * (0.05 + 0.07 * b);
+    const y = ((t * (1.1 + a * 0.9) + b) % 1) * (H + len) - len;
+    const x = ((a + t * 0.05) % 1) * (W + H * 0.2) - H * 0.1;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - len * 0.22, y + len);
+  }
+  ctx.stroke();
+  // lightning: a short double flash every several seconds, at a time fixed by the clock so every feed agrees
+  const beat = Math.floor(t / 9);
+  const at = (hash(beat, 5.5) * 0.7 + 0.1) * 9;
+  const since = t - beat * 9 - at;
+  if (since >= 0 && since < 0.32) {
+    const k = since < 0.08 ? 1 : since < 0.16 ? 0.25 : since < 0.22 ? 0.7 : 0.7 * (1 - (since - 0.22) / 0.1);
+    ctx.fillStyle = input.mode === "nv" ? `rgba(200,255,215,${(0.3 * k).toFixed(3)})` : `rgba(215,225,255,${(0.28 * k).toFixed(3)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+
 function post(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedInput) {
+  if (input.rain && !input.lite && input.mode !== "thermal") drawRain(ctx, W, H, input);
   const nf = noise();
   const frame = nf[Math.floor(input.time * 24) % nf.length];
   const bad = input.status === "interference";
@@ -1932,7 +2010,7 @@ function post(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedIn
   ctx.fillRect(0, 0, W, H);
 }
 
-function osd(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedInput) {
+export function osd(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedInput) {
   const s = input.large ? 13 : 9;
   const pad = input.large ? 10 : 5;
   ctx.font = `500 ${s}px "IBM Plex Mono", monospace`;
@@ -1950,7 +2028,8 @@ function osd(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedInp
     ctx.fill();
   }
   ctx.textBaseline = "bottom";
-  const modeLabel = input.mode === "nv" ? "IR" : input.mode === "thermal" ? "THERM" : "DAY/NIGHT";
+  const zoomed = input.zoom && input.zoom > 1.01 ? `  ZOOM ${input.zoom.toFixed(1)}x` : "";
+  const modeLabel = (input.mode === "nv" ? "IR" : input.mode === "thermal" ? "THERM" : "DAY/NIGHT") + zoomed;
   shadowText(ctx, modeLabel, pad, H - pad, input.mode === "thermal" ? "#ffcf7a" : txt);
   // signal bars
   const bars = input.status === "interference" ? 1 : input.quality > 0.85 ? 4 : input.quality > 0.6 ? 3 : 2;
@@ -1979,7 +2058,7 @@ function shadowText(ctx: CanvasRenderingContext2D, text: string, x: number, y: n
   ctx.fillText(text, x, y);
 }
 
-function drawDead(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedInput) {
+export function drawDead(ctx: CanvasRenderingContext2D, W: number, H: number, input: FeedInput) {
   const nf = noise();
   if (input.status === "obscured") {
     ctx.fillStyle = "#0d0d0d";

@@ -6,7 +6,7 @@ import { getMap } from "../../sim/map/build";
 import { FLOOR_CODES, type CameraMode } from "../../sim/types";
 import type { OpView } from "../../sim/views";
 import { Key, Led, Seg } from "../ui/common";
-import { hitAt, feedStatus, type FeedLoop, type FeedSurface } from "./feeds";
+import { hitAt, feedStatus, ZOOM_MAX, type FeedLoop, type FeedSurface } from "./feeds";
 
 const STATUS_TEXT: Record<string, string> = {
   ok: "Live",
@@ -23,6 +23,8 @@ function FeedCanvas({
   onPick,
   onSwipe,
   label,
+  zoom = 1,
+  onZoom,
 }: {
   loop: FeedLoop;
   feed: string | null;
@@ -30,14 +32,48 @@ function FeedCanvas({
   onPick?: (actor: string | null, x: number, y: number) => void;
   onSwipe?: (dir: -1 | 1) => void;
   label: string;
+  /** digital zoom of this picture (main monitor), and how the wheel asks to change it */
+  zoom?: number;
+  onZoom?: (z: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const surface = useRef<FeedSurface | null>(null);
-  const down = useRef<{ x: number; y: number; id: number } | null>(null);
+  const down = useRef<{ x: number; y: number; id: number; lx: number; ly: number; panned: boolean } | null>(null);
   const [hovering, setHovering] = useState(false);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const onZoomRef = useRef(onZoom);
+  onZoomRef.current = onZoom;
+
+  // the zoom level lives with the monitor's controls; where it looks lives with the picture
+  useEffect(() => {
+    const s = surface.current;
+    if (!s) return;
+    s.zoom = zoom;
+    if (zoom <= 1.001) {
+      s.panX = 0;
+      s.panY = 0;
+    }
+    s.lastDraw = 0;
+  }, [zoom]);
+
+  // the wheel zooms; it has to be a non-passive listener to keep the page from scrolling under it
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !onZoom) return;
+    const wheel = (e: WheelEvent) => {
+      if (!onZoomRef.current || e.ctrlKey) return;
+      e.preventDefault();
+      const z = Math.max(1, Math.min(ZOOM_MAX, zoomRef.current * (e.deltaY < 0 ? 1.25 : 0.8)));
+      onZoomRef.current(z < 1.05 ? 1 : Math.round(z * 100) / 100);
+    };
+    c.addEventListener("wheel", wheel, { passive: false });
+    return () => c.removeEventListener("wheel", wheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!onZoom]);
 
   useEffect(() => {
-    const s: FeedSurface = { canvas: ref.current!, feed, large, hover: null, hits: [], lastDraw: 0, switchedAt: performance.now() };
+    const s: FeedSurface = { canvas: ref.current!, feed, large, hover: null, hits: [], lastDraw: 0, switchedAt: performance.now(), zoom: zoomRef.current, panX: 0, panY: 0 };
     surface.current = s;
     return loop.add(s);
     // the surface is created once; feed changes are applied below
@@ -65,12 +101,15 @@ function FeedCanvas({
       role="img"
       aria-label={label}
       onPointerDown={(e) => {
-        down.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        down.current = { x: e.clientX, y: e.clientY, id: e.pointerId, lx: e.clientX, ly: e.clientY, panned: false };
+        if (zoom > 1.001) e.currentTarget.setPointerCapture?.(e.pointerId);
       }}
       onPointerUp={(e) => {
         const d = down.current;
         down.current = null;
         if (!d) return;
+        // a drag that looked around the zoomed picture is not a click on someone
+        if (d.panned) return;
         const dx = e.clientX - d.x;
         if (onSwipe && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(e.clientY - d.y) * 1.5) {
           onSwipe(dx < 0 ? 1 : -1);
@@ -81,9 +120,24 @@ function FeedCanvas({
         onPick(s ? hitAt(s, x, y) : null, x, y);
       }}
       onPointerMove={(e) => {
-        if (e.pointerType !== "mouse") return;
         const s = surface.current;
         if (!s) return;
+        const d = down.current;
+        if (d && zoom > 1.001) {
+          // zoomed in: dragging moves the view within the camera's full picture
+          if (!d.panned && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.panned = true;
+          if (d.panned) {
+            const r = e.currentTarget.getBoundingClientRect();
+            const k = 2 / (zoom - 1);
+            s.panX = Math.max(-1, Math.min(1, (s.panX ?? 0) - ((e.clientX - d.lx) / Math.max(1, r.width)) * k));
+            s.panY = Math.max(-1, Math.min(1, (s.panY ?? 0) - ((e.clientY - d.ly) / Math.max(1, r.height)) * k));
+            s.lastDraw = 0;
+          }
+          d.lx = e.clientX;
+          d.ly = e.clientY;
+          return;
+        }
+        if (e.pointerType !== "mouse") return;
         const [x, y] = local(e);
         const id = hitAt(s, x, y);
         if (id !== s.hover) {
@@ -95,7 +149,7 @@ function FeedCanvas({
         if (surface.current) surface.current.hover = null;
         setHovering(false);
       }}
-      style={{ cursor: hovering ? "pointer" : undefined }}
+      style={{ cursor: hovering ? "pointer" : zoom > 1.001 ? "grab" : undefined, touchAction: zoom > 1.001 ? "none" : undefined }}
     />
   );
 }
@@ -126,6 +180,21 @@ export function FeedWall(p: FeedWallProps) {
   const { view: v } = p;
   const map = getMap();
   const feed = p.slots[p.active] ?? null;
+  // digital zoom of the main monitor: back to the full picture whenever the camera changes
+  const [zoom, setZoom] = useState(1);
+  useEffect(() => setZoom(1), [feed]);
+  const cycleZoom = () => setZoom((z) => (z < 1.5 ? 2 : z < 2.5 ? ZOOM_MAX : 1));
+  const zoomText = `${Number.isInteger(zoom) ? zoom : zoom.toFixed(1)}×`;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      cycleZoom();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const cam = feed ? map.cameraById.get(feed) : undefined;
   const robot = feed ? v.robots.find((r) => r.id === feed) : undefined;
   const status = feed ? feedStatus(feed, v) : "offline";
@@ -148,9 +217,13 @@ export function FeedWall(p: FeedWallProps) {
               if (feed && actor) p.onTag(feed, actor);
             }}
             onSwipe={(dir) => {
+              // zoomed in, a drag looks around the picture instead of changing camera
+              if (zoom > 1.001) return;
               const n = visible.length;
               p.onActivate((p.active + dir + n) % n);
             }}
+            zoom={zoom}
+            onZoom={feed ? setZoom : undefined}
           />
           {p.following && (
             <button type="button" className="follow-badge" onClick={p.onStopFollow} title="Stop following. The monitor stays where it is.">
@@ -242,6 +315,18 @@ export function FeedWall(p: FeedWallProps) {
           {cam && (
             <Key size="sm" variant="ghost" onClick={() => p.onSelectCam(cam.id)} title="Show this camera on the map">
               Locate
+            </Key>
+          )}
+          {feed && (
+            <Key
+              size="sm"
+              variant="ghost"
+              pressed={zoom > 1.001}
+              onClick={cycleZoom}
+              aria-label={`Digital zoom, now ${zoomText}. Press to change (Z)`}
+              title="Digital zoom (Z, or the mouse wheel). Drag the picture to look around."
+            >
+              Zoom <span className="readout dim">{zoomText}</span>
             </Key>
           )}
           <span className="tb-spacer" />

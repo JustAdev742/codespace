@@ -3,6 +3,7 @@
 // two snapshots so movement stays smooth at any feed frame rate.
 
 import { getMap } from "../../sim/map/build";
+import { renderFeedGL } from "../render/gl";
 import { cameraRig, renderFeed, robotRig, type FeedActor, type FeedInput, type HitBox } from "../render/cctv";
 import type { CamView, OpView, SeenActor } from "../../sim/views";
 import type { OpSource, Snapshot } from "./source";
@@ -19,12 +20,40 @@ export interface FeedSurface {
   switchedAt: number;
   /** when this screen powers on at the start of the shift (set by the loop) */
   bootAt?: number;
+  /** digital zoom on the main monitor: 1 (off) to 3, and where in the full picture it looks (-1..1 each way) */
+  zoom?: number;
+  panX?: number;
+  panY?: number;
 }
 
 export interface FeedLoopOptions {
   fps: number;
   crt: boolean;
   reducedMotion: boolean;
+  /** performance picture (the Settings switch off) */
+  lite?: boolean;
+}
+
+export const ZOOM_MAX = 3;
+
+/**
+ * Digital zoom: the same camera, a narrower field of view, turned within the
+ * full picture so it never shows more than the camera itself sees. Only the
+ * picture changes; what the camera detects is the simulation's business.
+ */
+export function zoomRig(rig: FeedInput["cam"], zoom: number, panX: number, panY: number, aspect: number): FeedInput["cam"] {
+  const z = Math.max(1, Math.min(ZOOM_MAX, zoom));
+  if (z <= 1.001) return rig;
+  const th = Math.tan(rig.fov / 2);
+  const fov = 2 * Math.atan(th / z);
+  const vHalf = Math.atan(th / aspect);
+  const vHalfZ = Math.atan(th / aspect / z);
+  return {
+    ...rig,
+    fov,
+    yaw: rig.yaw + Math.max(-1, Math.min(1, panX)) * (rig.fov / 2 - fov / 2),
+    pitch: rig.pitch + Math.max(-1, Math.min(1, panY)) * (vHalf - vHalfZ),
+  };
 }
 
 const SNAP_MS = 100;
@@ -90,6 +119,9 @@ export function buildInput(id: string, snap: Snapshot, prev: Snapshot | null, no
     if (r) rig = robotRig(r);
   }
   if (!rig) return null;
+  const zoom = s.large ? Math.max(1, Math.min(ZOOM_MAX, s.zoom ?? 1)) : 1;
+  if (zoom > 1.001) rig = zoomRig(rig, zoom, s.panX ?? 0, s.panY ?? 0, Math.max(0.5, s.canvas.clientWidth / Math.max(1, s.canvas.clientHeight)));
+  const outdoor = !!camView && !!map.cameraById.get(id)?.def.outdoor;
   const status = feedStatus(id, v);
   let actors: FeedActor[];
   let lights: ArrayLike<number> = v.lights;
@@ -151,6 +183,9 @@ export function buildInput(id: string, snap: Snapshot, prev: Snapshot | null, no
     time: now / 1000,
     crt: o.crt,
     hover: s.hover,
+    lite: o.lite,
+    rain: outdoor && (v.conditions ?? []).some((c) => c.id.startsWith("storm")),
+    zoom,
   };
 }
 
@@ -257,7 +292,8 @@ export class FeedLoop {
     }
     const input = buildInput(s.feed, cur, prev, now, s, o);
     if (!input) return;
-    s.hits = renderFeed(ctx, w, h, input);
+    // the 3D engine when the picture is set to high detail and the machine can run it, else the canvas renderer
+    s.hits = (o.lite ? null : renderFeedGL(ctx, getMap(), w, h, input)) ?? renderFeed(ctx, w, h, input);
     if (boot < BOOT_MS) {
       powerOn(ctx, w, h, boot / BOOT_MS);
       s.lastDraw = 0;

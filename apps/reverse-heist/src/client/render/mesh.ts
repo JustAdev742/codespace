@@ -67,6 +67,8 @@ export interface Face {
   heat?: number;
   /** centroid, cached on first use */
   c?: V3;
+  /** surface material of building fabric (floors, walls, ceilings), for the 3D engine's textures */
+  mat?: string;
 }
 
 /** One object, sorted against walls and people as a unit. */

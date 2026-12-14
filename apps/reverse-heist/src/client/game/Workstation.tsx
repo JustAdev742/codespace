@@ -67,7 +67,7 @@ export function Workstation(p: WorkstationProps) {
   const opts = useRef(settings);
   opts.current = settings;
   const loop = useMemo(
-    () => new FeedLoop(source, () => ({ fps: opts.current.feedFps, crt: opts.current.crt, reducedMotion: opts.current.reducedMotion })),
+    () => new FeedLoop(source, () => ({ fps: opts.current.feedFps, crt: opts.current.crt, reducedMotion: opts.current.reducedMotion, lite: !opts.current.postfx })),
     [source],
   );
   useEffect(() => () => loop.stop(), [loop]);
@@ -849,6 +849,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
     ["[  ]", "Previous / next slot"],
     ["N / T", "Infrared / thermal on the main monitor"],
     ["Q / E", "Pan a pan-tilt camera"],
+    ["Z / wheel", "Zoom the main monitor; drag the picture to look around"],
     ["R", "Reboot the camera on the main monitor"],
     ["F", "Full-screen monitor"],
     ["G", "Cycle wall layout 2×2 / 3×2 / 3×3"],
