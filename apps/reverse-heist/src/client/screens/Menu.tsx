@@ -2,8 +2,11 @@
 // and over them the game's name and the way into every mode. Everything that moves is subtle and switches off
 // with the reduced-motion setting.
 
-import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { MISSIONS } from "../../sim/missions";
+import { MAP_LIST } from "../../sim/maps";
+import { dailyFor, msToNextDaily, utcDate } from "../../sim/daily";
+import { liveStreak, readDaily } from "../lib/daily";
 import { AttractMonitor, pickBuilding } from "./AttractMonitor";
 import { AccountChip } from "../account/AccountChip";
 import { NewsPanel } from "../account/NewsPanel";
@@ -17,13 +20,21 @@ import "./front.css";
 export type MenuTarget = "campaign" | "quickplay" | "endless" | "multiplayer" | "record" | "leaderboard" | "howto" | "settings" | "account";
 
 interface Item {
-  id: MenuTarget;
+  id: string;
   title: string;
   sub: string;
   extra?: string;
+  /** what choosing it does; a plain screen change when left out */
+  run?: () => void;
+  locked?: boolean;
 }
 
-export function Menu({ go }: { go: (t: MenuTarget) => void }) {
+const untilNext = (ms: number) => {
+  const m = Math.ceil(ms / 60_000);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+};
+
+export function Menu({ go, onNight, onDaily }: { go: (t: MenuTarget) => void; onNight: (missionId: string, straightIn: boolean) => void; onDaily: () => void }) {
   const save = useSave();
   const lv = levelOf(save.profile.xp);
   // a different building behind the title each visit
@@ -33,13 +44,41 @@ export function Menu({ go }: { go: (t: MenuTarget) => void }) {
   const done = Object.values(save.campaign).filter((m) => m.completed).length;
   const buildings = new Set(MISSIONS.map((m) => m.mapId ?? "meridian")).size;
   const next = MISSIONS.find((m) => missionUnlocked(save, m.index) && !save.campaign[m.id]?.completed);
-  const campaignSub =
-    done > 0 && next
-      ? `Next: night ${next.index + 1}, ${next.title}.`
-      : `${MISSIONS.length} night shifts${buildings > 1 ? ` in ${buildings} buildings` : ""}. Each brings a crew that has done its homework.`;
+  // one obvious thing to do next: a first shift for someone new, the next night for someone
+  // part-way through, and after that today's Daily Shift carries the top of the list
+  const fresh = done === 0 && save.profile.matches === 0;
+  const lead: Item = fresh
+    ? { id: "first", title: "Start your first shift", sub: "Two people at the front doors. You learn the desk as you go: about six minutes.", run: () => onNight(MISSIONS[0].id, true) }
+    : next
+      ? { id: "continue", title: "Continue", sub: `Night ${next.index + 1}: ${next.title}.`, extra: `${done}/${MISSIONS.length}`, run: () => onNight(next.id, false) }
+      : { id: "replay", title: "Every night cleared", sub: "Replay any night for a better rating.", extra: `${done}/${MISSIONS.length}`, run: () => go("campaign") };
+
+  // today's night, the same for everyone; the clock is read once a minute for the countdown
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const today = dailyFor(utcDate(now));
+  const record = useMemo(() => readDaily(), []);
+  const mine = record.results[today.date];
+  const streak = liveStreak(record, today.date);
+  const where = MAP_LIST.find((m) => m.id === today.settings.mapId)?.name ?? "";
+  const daily: Item = {
+    id: "daily",
+    title: "Daily Shift",
+    sub: fresh
+      ? "One night a day, the same for everyone. Opens after your first shift."
+      : mine
+        ? `Done today: ${mine.rating}, ${mine.score} points. A new night in ${untilNext(msToNextDaily(now))}.`
+        : `Today: ${where}, ${today.settings.crewSize} intruders. The same night for everyone.`,
+    extra: streak > 1 ? `${streak}-day streak` : `#${today.number}`,
+    run: onDaily,
+    locked: fresh,
+  };
 
   const play: Item[] = [
-    { id: "campaign", title: "Campaign", sub: campaignSub, extra: `${done}/${MISSIONS.length}` },
+    { id: "campaign", title: "Campaign", sub: `All ${MISSIONS.length} nights${buildings > 1 ? ` in ${buildings} buildings` : ""}: pick any you have unlocked.` },
     { id: "quickplay", title: "Quick Play", sub: "One night in any building, with the rules you choose." },
     { id: "endless", title: "Endless Night", sub: "Every night a bigger crew that remembers how you play.", extra: save.endless.best ? `Best ${save.endless.best}` : undefined },
     { id: "multiplayer", title: "Multiplayer", sub: "Operator against a human crew, on any device." },
@@ -67,16 +106,18 @@ export function Menu({ go }: { go: (t: MenuTarget) => void }) {
     els[to].focus();
   };
 
-  const row = (it: Item, i: number, kind: "lead" | "main" | "compact") => (
+  const row = (it: Item, i: number, kind: "lead" | "main" | "mode" | "compact") => (
     <button
       key={it.id}
       type="button"
       className={`menu-item ${kind} reveal`}
       style={{ ["--i" as string]: i + 3 }}
+      disabled={it.locked}
       onClick={() => {
         audio.unlock();
         audio.play("key");
-        go(it.id);
+        if (it.run) it.run();
+        else go(it.id as MenuTarget);
       }}
     >
       <span className="num" aria-hidden="true">
@@ -132,9 +173,14 @@ export function Menu({ go }: { go: (t: MenuTarget) => void }) {
           </p>
           <nav aria-label="Main menu" ref={nav} onKeyDown={onKey} className="menu-nav">
             <h2 className="sr-only">Play</h2>
-            <div className="menu-list">{play.map((it, i) => row(it, i, i === 0 ? "lead" : "main"))}</div>
+            <div className="menu-list">
+              {row(lead, 0, "lead")}
+              {row(daily, 1, "main")}
+            </div>
+            <h2 className="sr-only">More ways to play</h2>
+            <div className="menu-list modes">{play.map((it, i) => row(it, i + 2, "mode"))}</div>
             <h2 className="sr-only">Your desk</h2>
-            <div className="menu-list desk">{desk.map((it, i) => row(it, i + play.length, "compact"))}</div>
+            <div className="menu-list desk">{desk.map((it, i) => row(it, i + play.length + 2, "compact"))}</div>
           </nav>
         </div>
         <footer className="title-foot reveal" style={{ ["--i" as string]: 9 }}>

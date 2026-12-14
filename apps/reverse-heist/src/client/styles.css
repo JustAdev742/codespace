@@ -1612,25 +1612,83 @@ button.tb-alert:hover {
   gap: 6px 14px;
   font-size: 13px;
 }
-.guide {
-  padding: 10px 12px;
-  border-radius: var(--r-lg);
-  background: rgba(28, 25, 18, 0.97);
-  border: 1px solid #6b5427;
-  font-size: 13px;
+/* the first night's coaching: a strip across the top of the desk, one thing to do at a time */
+.ws[data-coach] {
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
-.guide.float {
-  display: none;
+.ws[data-coach] .moment-layer {
+  top: 122px;
+}
+.guide {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 14px;
+  background: #1f1b12;
+  border-bottom: 1px solid #6b5427;
+  border-left: 4px solid var(--amber);
+  min-width: 0;
+}
+.guide-dots {
+  display: flex;
+  gap: 5px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: none;
+}
+.guide-dots li {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #8a744a;
+}
+.guide-dots li.done {
+  background: #8a744a;
+}
+.guide-dots li.now {
+  background: var(--amber);
+  border-color: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+}
+.guide-text {
+  flex: 1;
+  min-width: 0;
 }
 .guide strong {
+  display: block;
   font-family: var(--font-label);
-  font-size: 16px;
-  letter-spacing: 0.03em;
+  font-size: 21px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: #ffe1ad;
 }
 .guide p {
-  margin: 4px 0 8px;
+  margin: 1px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
   color: #efe6d0;
+}
+/* the control the step is done with, ringed */
+.ws[data-coach="wall"] .thumbs,
+.ws[data-coach="monitor"] .main-monitor,
+.ws[data-coach="map"] .map-panel,
+.ws[data-coach="police"] #tab-comms,
+.ws[data-coach="clock"] .tb-police {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+  border-radius: var(--r);
+  animation: coach-ring 1.5s ease-in-out infinite;
+}
+@keyframes coach-ring {
+  50% {
+    outline-color: rgba(255, 181, 71, 0.25);
+  }
+}
+.reduced-motion .ws[data-coach] *,
+.ws.reduced-motion[data-coach] * {
+  animation: none !important;
 }
 .ws.fullscreen-feed .ws-body {
   grid-template-columns: 1fr;
@@ -2333,22 +2391,21 @@ button.tb-alert:hover {
     font-family: var(--font-mono);
     line-height: 16px;
   }
-  .guide.inline {
-    display: none;
+  .guide {
+    gap: 10px;
+    padding: 6px 10px;
   }
-  .guide.float {
-    display: block;
+  .guide strong {
+    font-size: 17px;
+  }
+  .guide p {
     font-size: 12.5px;
-    padding: 8px 10px;
-    position: absolute;
-    z-index: 15;
-    bottom: 8px;
-    right: 8px;
-    left: 8px;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   }
-  .ws:not([data-tab="cams"]) .guide.float {
+  .guide-dots {
     display: none;
+  }
+  .ws[data-coach] .moment-layer {
+    top: 190px;
   }
   .crew-main {
     grid-template-columns: 1fr;

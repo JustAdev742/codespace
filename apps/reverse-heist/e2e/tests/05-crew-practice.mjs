@@ -23,9 +23,15 @@ export default async function ({ page: newPage, base, check, log, outline }) {
   await page.waitForTimeout(300);
   check((await me()).move === "run", "3 switches to running");
   const box = await page.locator(".tac canvas").boundingBox();
-  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5);
-  await page.waitForTimeout(2500);
-  const moved = await me();
+  // the practice night is seeded from the clock, so the crew does not always start at the same door:
+  // a point that is a short walk from one start can be out of reach from another. Try a few.
+  let moved = start;
+  for (const [fx, fy] of [[0.3, 0.5], [0.6, 0.4], [0.5, 0.7]]) {
+    await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+    await page.waitForTimeout(2500);
+    moved = await me();
+    if (Math.hypot(moved.x - start.x, moved.y - start.y) > 1) break;
+  }
   log("moved from", start.x.toFixed(1), start.y.toFixed(1), "to", moved.x.toFixed(1), moved.y.toFixed(1));
   check(Math.hypot(moved.x - start.x, moved.y - start.y) > 1, "click to move");
 

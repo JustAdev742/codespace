@@ -123,7 +123,7 @@
   gap: clamp(12px, 2.2vh, 24px);
 }
 .title-main .brand {
-  font-size: clamp(46px, min(7.2vw, 11.5vh), 112px);
+  font-size: clamp(44px, min(6.8vw, 10.2vh), 104px);
   letter-spacing: 0.13em;
   line-height: 0.88;
   text-shadow:
@@ -213,7 +213,7 @@
 /* the modes: large type straight on the picture's shade, one rule between each */
 .menu-nav {
   display: grid;
-  gap: clamp(10px, 1.8vh, 18px);
+  gap: clamp(6px, 1.2vh, 12px);
 }
 .menu-list {
   display: grid;
@@ -334,6 +334,51 @@
   opacity: 0.85;
   transform: none;
 }
+/* the other ways to play: one line each, the name and what it is side by side */
+.menu-list.modes .menu-item:first-child {
+  border-top: 0;
+}
+.menu-item.mode {
+  min-height: 40px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.menu-item.mode .body {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-width: 0;
+}
+.menu-item.mode strong {
+  flex: none;
+  font-size: clamp(19px, 2.7vh, 24px);
+}
+.menu-item.mode .sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  color: var(--text-3);
+}
+/* not open yet: drawn back, and said so in its own words */
+.menu-item:disabled {
+  cursor: default;
+}
+.menu-item:disabled strong {
+  color: var(--text-3);
+}
+.menu-item:disabled:hover {
+  transform: none;
+}
+.menu-item:disabled:hover::before,
+.menu-item:disabled:hover::after {
+  opacity: 0;
+  transform: scaleY(0);
+}
+.menu-item:disabled .go {
+  display: none;
+}
+
 /* the desk: record, boards, manual, settings, as a row of plain links */
 .menu-list.desk {
   display: flex;
@@ -395,7 +440,7 @@
   min-width: 0;
 }
 /* a short screen: the pitch gives way to the menu */
-@media (max-height: 780px) {
+@media (max-height: 860px) {
   .title-main .lede {
     display: none;
   }
@@ -792,6 +837,12 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px;
+  }
+  .menu-item.mode .sub {
+    display: none;
+  }
+  .menu-item.mode strong {
+    font-size: 21px;
   }
   .menu-item.compact {
     min-height: 48px;

@@ -21,7 +21,7 @@ import { ControlDeck, type DeckTab } from "./ControlDeck";
 import { FeedLoop } from "./feeds";
 import { FeedWall } from "./FeedWall";
 import { followMemory, followStep } from "./follow";
-import { Guide } from "./Guide";
+import { Guide, coachStep } from "./Guide";
 import { Inspector } from "./Inspector";
 import { LogPanel, ObjectivesPanel } from "./LogPanel";
 import { MapPanel } from "./MapPanel";
@@ -554,6 +554,8 @@ export function Workstation(p: WorkstationProps) {
   const style = { ["--wall"]: `${split.wall * 100}%`, ["--deck"]: `${split.deck * 100}%` } as CSSProperties;
   const showGuide = p.tutorial && settings.hints && !ending;
   if (active !== 0) movedSlot.current = true;
+  // the first night's coaching: the step in hand lights the part of the desk it is done with
+  const coach = showGuide ? coachStep(v, movedSlot.current) : null;
   const policeText = v.police.arrived ? "On site" : v.police.called ? fmtTime(v.police.arrivesIn) : "Not called";
 
   return (
@@ -561,6 +563,7 @@ export function Workstation(p: WorkstationProps) {
       className={`ws${fullscreen ? " fullscreen-feed" : ""}${settings.reducedMotion ? " reduced-motion" : ""}`}
       data-tab={mtab}
       data-mood={ending ? undefined : deskMood(v) || undefined}
+      data-coach={coach?.target}
       style={style}
     >
       <h1 className="sr-only">Security workstation: {p.title}</h1>
@@ -596,7 +599,7 @@ export function Workstation(p: WorkstationProps) {
             {v.res.lockUsed}/{v.res.lockCap}
           </span>
         </div>
-        <div className="tb-group" title="Police response">
+        <div className="tb-group tb-police" title="Police response">
           <Led color={v.police.called ? "blue" : "off"} blink={v.police.called && !v.police.arrived} />
           <span className="label">Police</span>
           <span className={`tb-val ${v.police.called ? "t-blue" : "dim"}`}>{policeText}</span>
@@ -669,6 +672,8 @@ export function Workstation(p: WorkstationProps) {
         </Key>
       </header>
 
+      {coach && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} />}
+
       <div className="ws-body" ref={body}>
         {mobile && (
           <div className="toasts ws-toast" aria-live="polite">
@@ -722,7 +727,6 @@ export function Workstation(p: WorkstationProps) {
             onTarget={target}
             reducedMotion={settings.reducedMotion}
           />
-          {showGuide && !mobile && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} />}
           <Inspector
             view={v}
             selected={selected}
@@ -761,7 +765,6 @@ export function Workstation(p: WorkstationProps) {
           <LogPanel events={source.log()} onFocus={focusEvent} />
           <ObjectivesPanel view={v} />
         </div>
-        {showGuide && mobile && <Guide view={v} slotsChanged={movedSlot.current} onHide={() => p.onSettings({ hints: false })} floating />}
       </div>
 
       <nav className="mobile-nav" role="tablist" aria-label="Workstation sections">

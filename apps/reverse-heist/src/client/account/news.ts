@@ -15,6 +15,18 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    id: "daily-shift",
+    date: "2026-12-14",
+    title: "The Daily Shift",
+    summary: "One night a day, the same for everyone, with its own leaderboard and a streak to keep.",
+    points: [
+      "Daily Shift: a new night at midnight UTC. Play it on consecutive days to build a streak; your best score of the day goes on that day's board.",
+      "Share a result: the debrief has a button that copies your night as a few lines to paste to a friend.",
+      "The title screen leads with the one thing to do next: your first shift, or the next night of the campaign.",
+      "First Night's training is a strip across the top of the desk that names one action at a time and lights up the control it is done with.",
+    ],
+  },
+  {
     id: "real-people",
     date: "2026-12-14",
     title: "Real people on the cameras",

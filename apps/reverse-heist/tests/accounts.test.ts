@@ -18,6 +18,7 @@ import { hashPassword, hashToken, verifyPassword } from "../src/server/accounts/
 import { WindowLimiter, FailureLock } from "../src/server/accounts/limits";
 import { checkPassword, checkSave, checkUsername, hasUnsafeStructure } from "../src/server/accounts/validate";
 import { MISSIONS } from "../src/sim/missions";
+import { daysBefore, utcDate } from "../src/sim/daily";
 import { boardEntries, cloudPayload, hasProgress, hashString, mergeSaves, progressKey, summarize } from "../src/client/account/merge";
 import { sanitizeSave, type SaveData } from "../src/client/lib/store";
 
@@ -388,7 +389,9 @@ describe("leaderboards", () => {
     const r = await call(rig, "GET", "/api/leaderboard/boards", undefined, undefined, { Origin: "https://anywhere.example" });
     expect(r.status).toBe(200);
     const ids = r.body.boards.map((b: any) => b.id);
-    expect(ids).toEqual([...MISSIONS.map((m) => `mission.${m.id}`), "endless", "xp"]);
+    // the standing boards, then the Daily Shift's for today and yesterday
+    const today = utcDate();
+    expect(ids).toEqual([...MISSIONS.map((m) => `mission.${m.id}`), "endless", "xp", `daily.${today}`, `daily.${daysBefore(today, 1)}`]);
     expect(r.headers.get("access-control-allow-origin")).toBe("*");
   });
 
@@ -410,6 +413,27 @@ describe("leaderboards", () => {
     expect(r.body.top).toHaveLength(1); // one row per account
     expect(r.body.top[0]).toMatchObject({ rank: 1, name: "BestOnly", value: 70 });
     expect(r.body.me).toMatchObject({ rank: 1, name: "BestOnly", value: 70, total: 1 });
+  });
+
+  it("takes a Daily Shift score for today, and not for a day long past or yet to come", async () => {
+    const a = await signUp(rig, "DailyOne");
+    const today = utcDate();
+    const r = await submit(a.token, [
+      { board: `daily.${today}`, value: 77 },
+      { board: `daily.${daysBefore(today, 5)}`, value: 99 },
+      { board: `daily.${daysBefore(today, -3)}`, value: 99 },
+      { board: "daily.not-a-date", value: 99 },
+    ]);
+    expect(r.body.saved).toBe(1);
+    expect(r.body.ignored).toHaveLength(3);
+    const board = await call(rig, "GET", `/api/leaderboard/daily.${today}`, undefined, a.token);
+    expect(board.status).toBe(200);
+    expect(board.body.board.title).toMatch(/^Daily Shift #\d+$/);
+    expect(board.body.me).toMatchObject({ rank: 1, name: "DailyOne", value: 77 });
+    // a past day's board can still be read, and holds nothing from the refused score
+    const past = await call(rig, "GET", `/api/leaderboard/daily.${daysBefore(today, 5)}`, undefined, a.token);
+    expect(past.status === 200 ? past.body.top : []).toEqual([]);
+    expect((await call(rig, "GET", "/api/leaderboard/daily.not-a-date")).status).toBe(404);
   });
 
   it("clamps to each board's range and ignores nonsense", async () => {

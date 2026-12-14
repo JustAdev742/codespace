@@ -15,6 +15,7 @@
 //    change; the server keeps the best of each.
 
 import { load, save, sanitizeSave, subscribe, type SaveData } from "../lib/store";
+import { dailyBoardEntries } from "../lib/daily";
 import { api, ApiError, type AuthReply } from "./api";
 import { boardEntries, cloudPayload, hasProgress, hashString, keepSettings, mergeSaves, progressKey, summarize, syncKey, type SaveSummary } from "./merge";
 
@@ -211,7 +212,8 @@ async function pull() {
 
 async function submitBoards() {
   const p = persisted!;
-  const entries = boardEntries(load());
+  // the save's own boards, and the Daily Shift's, which is kept beside the save
+  const entries = [...boardEntries(load()), ...dailyBoardEntries()];
   if (!entries.length) return;
   const key = hashString(JSON.stringify(entries));
   if (key === p.boardsKey) return;

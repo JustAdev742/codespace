@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone: 18, the night on camera.** Milestones 1 to 17 are complete. Validation
+**Current milestone: 19, the first five minutes and a reason to come back.** Milestones 1 to 18 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
 testing) was run after milestone 9 and again after each milestone since; every defect it found
 has been fixed and the results below are from the latest run. What has not been checked, and why, is
@@ -28,8 +28,36 @@ listed under [Not verified](#not-verified).
 | 16 | A title screen with the building's cameras as its backdrop, the shift's beats called out on the desk, alarm lighting, a lock-on when you tag, cast shadows in the 3D engine | Done (the shadows, like the rest of the engine, are checked in screenshots only: see Not verified) |
 | 17 | Rigged, textured, animated characters in the 3D engine (burglar, cleaner, IT technician, manager, police), made with Meshy and baked to a compact format | Done (seen in screenshots in every camera mode; their speed on a real graphics card is not verified) |
 | 18 | Stills from the cameras at each turning point of a shift and a generated front page on the debrief; modelled cars and vans in the 3D engine | Done (the vehicles, like the engine, are checked in screenshots only) |
+| 19 | A title screen that leads with the next thing to do, first-night coaching that lights the control in use, the Daily Shift with streaks and a daily leaderboard, results that can be shared | Done |
 
 ## Completed features
+
+**The front door** (`screens/Menu.tsx`). The first row of the title screen is the one thing to do
+next. Someone new sees "Start your first shift", which goes straight into night one with no
+campaign list, briefing or planner in the way. Someone part-way through sees "Continue" and the
+next night. The Daily Shift is the second row; the other ways to play (Campaign, Quick Play,
+Endless Night, Multiplayer) are a line each beneath.
+
+**First-night coaching** (`game/Guide.tsx`). The training card that sat in a corner of the desk
+is a strip across its top: five steps, one at a time, each a plain instruction ("Find the
+intruders and click them") with the control it is done with ringed on the desk (the wall, the
+main monitor, the Police & Comms tab, the schematic, the police countdown). A step still
+completes from what happens in the simulation. Hide training turns it off.
+
+**The Daily Shift** (`sim/daily.ts`, `lib/daily.ts`). One night a day, the same for everyone: the
+UTC date alone decides the building (they take turns), the size of the crew (three to five), what
+they are after and the seed. It is played at one difficulty whatever the player's setting, with
+no planner, and opens once the first night of the campaign has been played. This browser keeps
+the best score of each recent day and a streak of consecutive days, shown on the title screen
+with the time until the next night. With an account, the day's best score goes on that day's
+leaderboard (`daily.YYYY-MM-DD`), which the server opens for its own day and the day after and
+keeps readable for a fortnight. The streak is kept beside the save, not in it, so it belongs to
+the device.
+
+**Sharing a night** (`lib/share.ts`). The debrief's Share result button hands a few lines to the
+phone's share sheet, or copies them on a computer: what was played, how it ended, a square per
+intruder (held, away with the take, seen, never identified), the morning paper's headline and
+where to play. A Daily Shift adds its number and the streak.
 
 **The night on camera** (`lib/evidence.ts`, `screens/Evidence.tsx`). During a shift a still is
 taken from a camera at each beat one can show: an intruder tagged, someone in custody, the vault
@@ -370,6 +398,7 @@ No open functional bugs are known. Defects found during validation and fixed:
 | Screenshots | The engine's first frame was black: creating a render target displaced the light map from its texture unit | Textures are rebound before every pass |
 | Screenshots | The engine drew tile joints that thickened with distance into a heavy grid, and the car park and vault corridor came out under-exposed, with the parked cars hard to make out | Joints are a constant thin width, faded by how much of a pixel they cover; each camera sets a gain from the light in front of it |
 | Review | The match server sent every file outside the hashed bundles with `no-cache` and no validator, so 2 MB of character models would have been downloaded again on every visit | Files under `characters/` are cacheable for a day |
+| e2e | The crew-practice test failed one run in several: the practice night is seeded from the clock, so the crew sometimes starts at a door from which the one point the test clicked is out of reach | The test tries up to three points and still requires the click to move the player |
 | Frame timing | The new title screen ran at 26 fps without graphics acceleration: its full-screen backdrop was brightened with a CSS filter, which the compositor repainted every frame | The picture is brightened inside its own canvas and drawn at no more than 960 pixels wide; 57 to 60 fps on the same machine |
 | Frame timing | A red glow over the whole desk during an alarm cost a third of the frame rate without graphics acceleration (34 to 42 fps against 46 to 58), because it was blended over every monitor on every frame | The light is two narrow strips down the sides of the desk and a line under the top bar; no measurable cost (55.7 fps with and without) |
 | Review | Callouts were skipped and shown out of order in development builds: the next one was taken off the queue inside a state updater, which React runs twice there | The queue is advanced once, outside any updater; the order is covered by a test run in the browser |
@@ -419,12 +448,13 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 | Buildings: reachability, doors, cameras, routes, whole nights on each | `npm test` (`tests/maps.test.ts`) | 37 / 37 pass |
 | Pre-shift plan: each deployable, validation, application | `npm test` (`tests/prep.test.ts`) | 16 / 16 pass |
 | Planner screen logic: coverage, placement, auto-plan on every building | `npm test` (`tests/planner.test.ts`) | 23 / 23 pass |
-| Accounts: routes, storage, sessions, limits, CORS, sync and merge | `npm test` (`tests/accounts.test.ts`) | 64 / 64 pass |
+| Accounts: routes, storage, sessions, limits, CORS, sync and merge, daily boards | `npm test` (`tests/accounts.test.ts`) | 65 / 65 pass |
 | Commendations, career totals, save migration | `npm test` (`tests/commendations.test.ts`) | 13 / 13 pass |
 | Light field, title screen director | `npm test` (`tests/presentation.test.ts`) | 9 / 9 pass |
 | The shift's beats, the desk's mood, which camera a still comes from | `npm test` (`tests/moments.test.ts`) | 11 / 11 pass |
 | Character and prop files: mesh, weights, clips, stances | `npm test` (`tests/characters.test.ts`) | 35 / 35 pass |
 | The stills reel and the front page | `npm test` (`tests/evidence.test.ts`) | 10 / 10 pass |
+| The Daily Shift, streaks, the day's leaderboard, share text | `npm test` (`tests/daily.test.ts`) | 12 / 12 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
 | CCTV models and doors | `npm test` (`tests/models.test.ts`) | 14 / 14 pass |
 | Follow | `npm test` (`tests/follow.test.ts`) | 4 / 4 pass |

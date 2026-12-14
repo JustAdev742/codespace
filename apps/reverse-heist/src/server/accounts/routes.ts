@@ -407,7 +407,7 @@ export function createAccountApi(opts: AccountApiOptions): AccountApi {
       const entry = isPlainObject(e) ? e : {};
       const board = boardById(entry.board);
       const value = board ? clampScore(board, entry.value) : null;
-      if (!board || value === null) {
+      if (!board || value === null || board.closed) {
         ignored.push(typeof entry.board === "string" ? entry.board.slice(0, 40) : "?");
         continue;
       }

@@ -8,6 +8,9 @@ import { awardFor, levelOf, load, recordCrewResult, type Award } from "../lib/st
 import { Key, Led, Meter, fmtSecs, fmtTime } from "../ui/common";
 import { ReplayPanel } from "./ReplayPanel";
 import { NightOnCamera } from "./Evidence";
+import { reelFor } from "../lib/evidence";
+import { liveStreak, readDaily } from "../lib/daily";
+import { share, shareText, type ShareOutcome } from "../lib/share";
 import { Ribbon } from "./Record";
 
 const REASON: Record<string, string> = {
@@ -31,6 +34,8 @@ export interface ResultsProps {
   perspective?: "operator" | "crew";
   /** shown under the buttons, e.g. "Waiting for the host" */
   note?: string;
+  /** the night was today's Daily Shift */
+  daily?: { number: number; date: string };
 }
 
 /** The debrief's numbers run up to their values, unless motion is turned down. */
@@ -143,7 +148,7 @@ function Earned({ ids }: { ids: string[] }) {
   );
 }
 
-export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu, menuLabel, levelUp, perspective = "operator", note }: ResultsProps) {
+export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu, menuLabel, levelUp, perspective = "operator", note, daily }: ResultsProps) {
   const d = r.detection;
   const crewSide = perspective === "crew";
   const good = crewSide ? !r.won : r.won;
@@ -154,6 +159,16 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
   useEffect(() => {
     if (crewSide) setAward(recordCrewResult(r));
   }, [r, crewSide]);
+  // the Daily Shift's record as it stands now that this night is in it
+  const [dailyRec] = useState(() => (daily ? readDaily() : null));
+  const streak = dailyRec && daily ? liveStreak(dailyRec, daily.date) : 0;
+  const best = dailyRec && daily ? dailyRec.results[daily.date] : undefined;
+  const [shared, setShared] = useState<ShareOutcome | null>(null);
+  const onShare = async () => {
+    const reel = reelFor(r);
+    const text = shareText(r, { building: reel?.building, place: reel?.place, target: reel?.target, daily: daily ? { number: daily.number, streak } : undefined, url: window.location.origin + window.location.pathname });
+    setShared(await share(text));
+  };
   return (
     <main className="screen">
       <div className="screen-inner results">
@@ -205,6 +220,19 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
             </div>
           </div>
         ))}
+
+        {daily && (
+          <div className="daily-strip">
+            <div>
+              <div className="label">Daily Shift #{daily.number}</div>
+              <strong>{streak > 1 ? `${streak}-day streak` : "Day one of a streak"}</strong>
+            </div>
+            <p className="dim">
+              {best && best.score > r.score ? `Your best today is still ${best.score} points. ` : ""}
+              Everyone plays this same night today. A new one opens at midnight UTC.
+            </p>
+          </div>
+        )}
 
         {!crewSide && <NightOnCamera result={r} />}
 
@@ -382,10 +410,18 @@ export function Results({ result: r, granted, onNext, nextLabel, onRetry, onMenu
               Retry
             </Key>
           )}
+          {!crewSide && (
+            <Key size="lg" onClick={onShare}>
+              Share result
+            </Key>
+          )}
           <Key size="lg" variant="ghost" onClick={onMenu}>
             {menuLabel ?? "Main menu"}
           </Key>
         </div>
+        <p className="dim share-note" role="status">
+          {shared === "copied" ? "Copied. Paste it anywhere." : shared === "shared" ? "Shared." : shared === "failed" ? "This browser would not share or copy it." : ""}
+        </p>
         {note && <p className="dim">{note}</p>}
       </div>
     </main>

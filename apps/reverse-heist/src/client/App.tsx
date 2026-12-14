@@ -22,6 +22,8 @@ import { Endless } from "./screens/Endless";
 import { Prep, prepContext } from "./screens/Prep";
 import { QuickPlay } from "./screens/QuickPlay";
 import { buildSkirmish } from "./screens/skirmish";
+import { dailyFor, utcDate } from "../sim/daily";
+import { recordDaily } from "./lib/daily";
 import { AccountScreen } from "./account/AccountScreen";
 import { LeaderboardScreen } from "./account/LeaderboardScreen";
 import { Settings as SettingsScreen } from "./screens/Settings";
@@ -33,7 +35,9 @@ import { Multiplayer } from "./net/Multiplayer";
 type Play =
   | { kind: "campaign"; missionId: string; prep?: PrepPlan }
   | { kind: "endless"; night: number; runSeed: number; prep?: PrepPlan }
-  | { kind: "quick"; settings: SkirmishSettings; seed: number; prep?: PrepPlan };
+  | { kind: "quick"; settings: SkirmishSettings; seed: number; prep?: PrepPlan }
+  /** today's night, the same for everyone: no planner, one difficulty */
+  | { kind: "daily"; date: string; number: number; settings: SkirmishSettings; seed: number; prep?: undefined };
 
 type Screen =
   | { id: "menu" }
@@ -60,6 +64,7 @@ function buildConfig(play: Play): MatchConfig | null {
   else if (play.kind === "endless") cfg = endlessConfig(play.night, play.runSeed, p);
   else cfg = buildSkirmish({ ...play.settings }, play.seed);
   if (!cfg) return null;
+  if (play.kind === "daily") cfg = { ...cfg, title: `Daily Shift #${play.number}` };
   // name the building outright: a config without one plays whichever building was drawn last
   cfg = { ...cfg, mapId: cfg.mapId ?? DEFAULT_MAP };
   if (play.kind === "quick") cfg = { ...cfg, difficulty: d.settings.difficulty };
@@ -72,6 +77,7 @@ function subtitleFor(play: Play, cfg: MatchConfig): string {
     return m ? `Night ${m.index + 1} · ${cfg.difficulty}` : cfg.difficulty;
   }
   if (play.kind === "quick") return `Quick Play · ${cfg.difficulty}`;
+  if (play.kind === "daily") return `Daily Shift · ${play.date}`;
   return `Endless · ${cfg.difficulty}`;
 }
 
@@ -153,6 +159,8 @@ export function App() {
 
   const finish = useCallback((play: Play, r: MatchResult, memory: OperatorProfile | null) => {
     const before = levelOf(load().profile.xp);
+    // the Daily Shift's record first: the save changing is what sends scores to the boards
+    if (play.kind === "daily") recordDaily(play.date, { score: r.score, rating: r.rating, won: r.won });
     const granted = recordResult(r, {
       // a Quick Play night counts with the campaign nights in the career totals but has no campaign record
       mode: play.kind === "endless" ? "endless" : "campaign",
@@ -168,7 +176,16 @@ export function App() {
 
   switch (screen.id) {
     case "menu":
-      return <Menu go={(t: MenuTarget) => setScreen({ id: t })} />;
+      return (
+        <Menu
+          go={(t: MenuTarget) => setScreen({ id: t })}
+          onNight={(missionId, straightIn) => (straightIn ? start({ kind: "campaign", missionId }) : setScreen({ id: "briefing", missionId }))}
+          onDaily={() => {
+            const d = dailyFor(utcDate());
+            start({ kind: "daily", date: d.date, number: d.number, settings: d.settings, seed: d.seed });
+          }}
+        />
+      );
     case "campaign":
       return <Campaign onBack={menu} onPick={(id) => setScreen({ id: "briefing", missionId: id })} />;
     case "briefing":
@@ -190,6 +207,7 @@ export function App() {
       );
     case "prep": {
       const play = screen.play;
+      if (play.kind === "daily") return null;
       const ctx = prepContext(play.kind === "campaign" ? { kind: "campaign", missionId: play.missionId } : play.kind === "endless" ? { kind: "endless", night: play.night } : { kind: "quick", mapId: play.settings.mapId }, screen.cfg);
       return (
         <Prep
@@ -225,7 +243,7 @@ export function App() {
           cfg={screen.cfg}
           play={play}
           onEnd={(r, m) => finish(play, r, m)}
-          onQuit={() => setScreen(play.kind === "campaign" ? { id: "briefing", missionId: play.missionId } : play.kind === "quick" ? { id: "quickplay" } : { id: "endless" })}
+          onQuit={() => setScreen(play.kind === "campaign" ? { id: "briefing", missionId: play.missionId } : play.kind === "quick" ? { id: "quickplay" } : play.kind === "daily" ? { id: "menu" } : { id: "endless" })}
           onRestart={() => start(play)}
         />
       );
@@ -247,6 +265,9 @@ export function App() {
       } else if (play.kind === "quick") {
         onNext = () => setScreen({ id: "quickplay" });
         nextLabel = "Another night";
+      } else if (play.kind === "daily") {
+        onNext = () => setScreen({ id: "leaderboard" });
+        nextLabel = "Leaderboards";
       } else if (result.won) {
         onNext = () => plan({ kind: "endless", night: play.night + 1, runSeed: play.runSeed });
         nextLabel = `Plan night ${play.night + 1}`;
@@ -261,8 +282,9 @@ export function App() {
           levelUp={screen.levelUp}
           onNext={onNext}
           nextLabel={nextLabel}
-          onRetry={play.kind === "campaign" ? () => start(play) : play.kind === "quick" ? () => start({ ...play, seed: Date.now() & 0x7fffffff }) : undefined}
+          onRetry={play.kind === "campaign" || play.kind === "daily" ? () => start(play) : play.kind === "quick" ? () => start({ ...play, seed: Date.now() & 0x7fffffff }) : undefined}
           onMenu={menu}
+          daily={play.kind === "daily" ? { number: play.number, date: play.date } : undefined}
         />
       );
     }
