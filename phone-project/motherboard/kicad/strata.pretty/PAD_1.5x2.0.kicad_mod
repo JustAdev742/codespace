@@ -1,0 +1,85 @@
+(footprint "PAD_1.5x2.0"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "9.0")
+	(layer "F.Cu")
+	(descr "Contact landing pad 1.5x2.0 mm")
+	(property "Reference" "REF**"
+		(at 0 0 0)
+		(layer "F.SilkS")
+		(uuid "95738b05-c424-4e7d-bc7a-604cf9226f07")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "PAD_1.5x2.0"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "1e8a605b-7120-43f8-9b71-171c010c197f")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "1aafb56f-885d-4d1b-9377-47d173884a91")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "9447a01e-1aa8-4e06-94bb-d86b8004446f")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(fp_rect
+		(start -0.9 -1.15)
+		(end 0.9 1.15)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "2f00dc85-6357-419c-8ee5-f2012484affb")
+	)
+	(fp_rect
+		(start -0.75 -1)
+		(end 0.75 1)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "543d2e80-9643-4d21-bb02-a7bfa6226cd0")
+	)
+	(pad "1" smd roundrect
+		(at 0 0)
+		(size 1.5 2)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.2)
+		(thermal_bridge_angle 45)
+		(uuid "cd9bc126-8848-4b92-a310-9da3fe26f834")
+	)
+	(embedded_fonts no)
+)

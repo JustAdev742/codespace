@@ -1,0 +1,130 @@
+{
+  "method": "2-D finite-difference Laplace solution, quasi-static, Richardson-extrapolated over two grids",
+  "validation_zero_thickness_stripline": [
+    {
+      "w_mm": 0.1,
+      "b_mm": 0.2,
+      "er": 4.0,
+      "solver_ohm": 50.21,
+      "exact_ohm": 50.25,
+      "error_pct": -0.08
+    },
+    {
+      "w_mm": 0.05,
+      "b_mm": 0.2,
+      "er": 3.6,
+      "solver_ohm": 73.71,
+      "exact_ohm": 73.79,
+      "error_pct": -0.11
+    },
+    {
+      "w_mm": 0.2,
+      "b_mm": 0.2,
+      "er": 1.0,
+      "solver_ohm": 65.35,
+      "exact_ohm": 65.4,
+      "error_pct": -0.07
+    }
+  ],
+  "stackup": {
+    "dielectric_mm": 0.05,
+    "inner_copper_mm": 0.015,
+    "outer_copper_mm": 0.02,
+    "epsilon_r": 3.6
+  },
+  "lines": [
+    {
+      "line": "inner stripline, planes on both adjacent layers",
+      "w_mm": 0.03,
+      "z0_ohm": 54.8
+    },
+    {
+      "line": "inner stripline, planes on both adjacent layers",
+      "w_mm": 0.035,
+      "z0_ohm": 51.8
+    },
+    {
+      "line": "inner stripline, planes on both adjacent layers",
+      "w_mm": 0.04,
+      "z0_ohm": 49.2
+    },
+    {
+      "line": "inner stripline, planes on both adjacent layers",
+      "w_mm": 0.05,
+      "z0_ohm": 44.7
+    },
+    {
+      "line": "inner stripline, planes on both adjacent layers",
+      "w_mm": 0.075,
+      "z0_ohm": 36.4
+    },
+    {
+      "line": "inner stripline, one adjacent plane cut away under the trace",
+      "w_mm": 0.05,
+      "z0_ohm": 52.9
+    },
+    {
+      "line": "inner stripline, one adjacent plane cut away under the trace",
+      "w_mm": 0.075,
+      "z0_ohm": 44.2
+    },
+    {
+      "line": "inner stripline, one adjacent plane cut away under the trace",
+      "w_mm": 0.1,
+      "z0_ohm": 38.0
+    },
+    {
+      "line": "outer microstrip under solder mask",
+      "w_mm": 0.05,
+      "z0_ohm": 60.7
+    },
+    {
+      "line": "outer microstrip under solder mask",
+      "w_mm": 0.075,
+      "z0_ohm": 51.7
+    },
+    {
+      "line": "inner differential pair, planes on both adjacent layers",
+      "w_mm": 0.04,
+      "gap_mm": 0.06,
+      "zdiff_ohm": 88.4
+    },
+    {
+      "line": "inner differential pair, planes on both adjacent layers",
+      "w_mm": 0.05,
+      "gap_mm": 0.065,
+      "zdiff_ohm": 82.1
+    },
+    {
+      "line": "inner differential pair, planes on both adjacent layers",
+      "w_mm": 0.05,
+      "gap_mm": 0.1,
+      "zdiff_ohm": 86.6
+    },
+    {
+      "line": "inner differential pair, one adjacent plane cut away",
+      "w_mm": 0.05,
+      "gap_mm": 0.065,
+      "zdiff_ohm": 90.5
+    },
+    {
+      "line": "inner differential pair, one adjacent plane cut away",
+      "w_mm": 0.06,
+      "gap_mm": 0.07,
+      "zdiff_ohm": 85.8
+    },
+    {
+      "line": "inner differential pair, one adjacent plane cut away",
+      "w_mm": 0.075,
+      "gap_mm": 0.075,
+      "zdiff_ohm": 79.1
+    },
+    {
+      "line": "inner differential pair, one adjacent plane cut away",
+      "w_mm": 0.075,
+      "gap_mm": 0.1,
+      "zdiff_ohm": 82.7
+    }
+  ],
+  "delay_ps_per_mm": 6.33
+}

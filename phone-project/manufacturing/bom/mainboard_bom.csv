@@ -1,0 +1,95 @@
+item,quantity,references,value,description,footprint,status
+1,1,U1,Strata S1,"Application SoC, 961-ball PoP FCBGA 13x13 mm, 0.4 mm pitch (custom; preliminary ball map)",strata:GRID_31x31_P0.4_13.0x13.0,custom part defined by this project
+2,1,U2,Strata NAND SiP 8x512Gb,"8 raw 3D-NAND dies on 8 ONFI NV-LPDDR4 channels, 396-ball BGA 11.5x13 mm (custom)",strata:GRID_22x18_P0.5_11.5x13.0,custom part defined by this project
+3,22,C1 C2 C3 C4 C5 C6 C7 C8 C61 C62 C63 C64 C85 C86 C87 C88 C109 C110 C127 C128 C275 C276,22uF 4V,MLCC 22uF 4V X5R/X6S 0402,Capacitor_SMD:C_0402_1005Metric,"standard part, any qualified vendor"
+4,46,C9 C10 C11 C12 C13 C14 C15 C16 C17 C18 C19 C20 C21 C22 C23 C24 C65 C66 C67 C68 C69 C70 C71 C72 C89 C90 C91 C92 C93 C94 C95 C96 C111 C112 C113 C114 C115 C116 C129 C130 C131 C132 C174 C177 C306 C307,4.7uF 4V,MLCC 4.7uF 4V X5R/X6S 0201,Capacitor_SMD:C_0201_0603Metric,"standard part, any qualified vendor"
+5,134,C25 C26 C27 C28 C29 C30 C31 C32 C33 C34 C35 C36 C37 C38 C39 C40 C41 C42 C43 C44 C45 C46 C47 C48 C49 C50 C51 C52 C53 C54 C55 C56 C57 C58 C59 C60 C73 C74 C75 C76 C77 C78 C79 C80 C81 C82 C83 C84 C97 C98 C99 C100 C101 C102 C103 C104 C105 C106 C107 C108 C117 C118 C119 C120 C121 C122 C123 C124 C125 C126 C133 C134 C135 C136 C137 C138 C139 C140 C141 C142 C145 C146 C147 C148 C151 C152 C153 C154 C156 C157 C160 C161 C162 C163 C164 C165 C168 C169 C170 C171 C172 C173 C214 C215 C216 C217 C218 C219 C220 C221 C281 C282 C283 C284 C285 C286 C287 C288 C289 C290 C291 C292 C328 C329 C330 C331 C332 C333 C334 C335 C336 C337 C338 C339,1uF 4V,MLCC 1uF 4V X5R/X6S 01005,Capacitor_SMD:C_01005_0402Metric,"standard part, any qualified vendor"
+6,13,C143 C144 C149 C150 C155 C158 C159 C166 C167 C212 C213 C277 C278,10uF 4V,MLCC 10uF 4V X5R/X6S 0402,Capacitor_SMD:C_0402_1005Metric,"standard part, any qualified vendor"
+7,31,C175 C176 C178 C179 C187 C294 C295 C296 C297 C298 C299 C300 C301 C302 C303 C304 C305 C308 C309 C310 C311 C314 C315 C320 C321 C322 C323 C324 C325 C326 C327,100nF 6.3V,MLCC 100nF 6.3V X5R/X6S 01005,Capacitor_SMD:C_01005_0402Metric,"standard part, any qualified vendor"
+8,28,C180 C204 C205 C206 C207 C208 C209 C210 C211 C226 C227 C228 C229 C230 C231 C232 C233 C234 C235 C236 C237 C238 C239 C240 C241 C242 C243 C293,1uF 6.3V,MLCC 1uF 6.3V X5R/X6S 01005,Capacitor_SMD:C_01005_0402Metric,"standard part, any qualified vendor"
+9,1,U3,PMIC-CORE,"SoC core-rail PMIC: 3+2+2+1+1 phase bucks with DVFS, AON LDO, RTC, SPMI (merchant, not selected)",strata:GRID_13x13_P0.4_5.2x5.2,NOT SELECTED - class of part only
+10,9,L1 L2 L3 L4 L5 L6 L7 L8 L9,0.22uH,"Power inductor 0.22uH, 2.0x1.6 mm moulded",strata:CHIP_2.0x1.6_0.55,"standard part, any qualified vendor"
+11,31,C181 C182 C183 C184 C185 C186 C222 C223 C224 C225 C266 C267 C268 C269 C270 C271 C272 C273 C274 C279 C280 C316 C317 C318 C319 C340 C341 C342 C343 C344 C345,10uF 10V,MLCC 10uF 10V X5R/X6S 0402,Capacitor_SMD:C_0402_1005Metric,"standard part, any qualified vendor"
+12,2,C188 C189,12pF C0G,MLCC 12pF C0G X5R/X6S 01005,Capacitor_SMD:C_01005_0402Metric,"standard part, any qualified vendor"
+13,15,R1 R2 R3 R4 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27,100k,Resistor 100k 01005,Resistor_SMD:R_01005_0402Metric,"standard part, any qualified vendor"
+14,1,Y1,32.768kHz,Tuning-fork crystal 1.6x1.0 mm,strata:CHIP_1.6x1.0_0.5,"standard part, any qualified vendor"
+15,1,Y2,TCXO 38.4MHz,"Temperature-compensated oscillator 2.0x1.6 mm (merchant, not selected)",strata:GRID_2x2_P1.2_2.0x1.6,NOT SELECTED - class of part only
+16,12,R5 R6 R7 R8 R9 R10 R11 R12 R13 R14 R15 R16,2.2k,Resistor 2.2k 01005,Resistor_SMD:R_01005_0402Metric,"standard part, any qualified vendor"
+17,12,C190 C191 C192 C193 C194 C195 C196 C197 C198 C199 C200 C201,220nF 6.3V,MLCC 220nF 6.3V X5R/X6S 01005,Capacitor_SMD:C_01005_0402Metric,"standard part, any qualified vendor"
+18,1,TP1,JTAG_TCK,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+19,1,TP2,JTAG_TMS,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+20,1,TP3,JTAG_TDI,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+21,1,TP4,JTAG_TRST_N,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+22,1,TP5,JTAG_TDO,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+23,1,TP6,UART0_TX,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+24,1,TP7,UART0_RX,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+25,1,TP8,BOOT_MODE0,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+26,1,TP9,BOOT_MODE1,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+27,1,TP10,BOOT_MODE2,"Test point, 0.8 mm pad",strata:TP_D0.8,"standard part, any qualified vendor"
+28,2,C202 C203,10uF 6.3V,MLCC 10uF 6.3V X5R/X6S 0402,Capacitor_SMD:C_0402_1005Metric,"standard part, any qualified vendor"
+29,1,U4,PMIC-PLATFORM,"Platform PMIC: 6 bucks, 12 LDOs, SPMI (merchant, not selected)",strata:GRID_12x12_P0.4_4.8x4.8,NOT SELECTED - class of part only
+30,8,L10 L11 L12 L13 L14 L15 L21 L22,0.47uH,"Power inductor 0.47uH, 2.0x1.6 mm moulded",strata:CHIP_2.0x1.6_0.55,"standard part, any qualified vendor"
+31,1,U5,CHG-SC-2:1,"2:1 switched-capacitor battery charger, dual phase (merchant, not selected)",strata:GRID_8x8_P0.4_3.2x3.2,NOT SELECTED - class of part only
+32,14,C244 C245 C246 C247 C248 C249 C258 C259 C260 C261 C262 C263 C264 C265,22uF 10V,MLCC 22uF 10V X5R/X6S 0402,Capacitor_SMD:C_0402_1005Metric,"standard part, any qualified vendor"
+33,1,U6,CHG-BUCK-NVDC,"Buck charger with power path, 3 A class (merchant, not selected)",strata:GRID_9x9_P0.4_3.6x3.6,NOT SELECTED - class of part only
+34,1,L16,1.0uH,"Power inductor 1.0 uH, 2.5x2.0 mm moulded",strata:CHIP_2.5x2.0_0.65,"standard part, any qualified vendor"
+35,1,C250,47nF 10V,MLCC 47nF 10V X5R/X6S 01005,Capacitor_SMD:C_01005_0402Metric,"standard part, any qualified vendor"
+36,6,C251 C252 C254 C255 C256 C257,10uF 25V,MLCC 10uF 25V X5R/X6S 0402,Capacitor_SMD:C_0402_1005Metric,"standard part, any qualified vendor"
+37,3,C253 C312 C313,4.7uF 6.3V,MLCC 4.7uF 6.3V X5R/X6S 0201,Capacitor_SMD:C_0201_0603Metric,"standard part, any qualified vendor"
+38,1,R28,10k 1%,Resistor 10k 1% 01005,Resistor_SMD:R_01005_0402Metric,"standard part, any qualified vendor"
+39,1,U7,FUEL-GAUGE,"Battery fuel gauge with external sense resistor (merchant, not selected)",strata:GRID_4x4_P0.4_1.6x1.6,NOT SELECTED - class of part only
+40,1,R29,2mR 1%,Current-sense resistor 2 mOhm 0603 metal strip,Resistor_SMD:R_0603_1608Metric,"standard part, any qualified vendor"
+41,1,J1,BATTERY,Battery connector: two power blades and four signal contacts (not selected),strata:BATT_2P4S,NOT SELECTED - class of part only
+42,1,U8,USB-PD,"USB Type-C / Power Delivery controller with PPS (merchant, not selected)",strata:GRID_6x6_P0.4_2.4x2.4,NOT SELECTED - class of part only
+43,1,U9,SBU-SWITCH,"DisplayPort AUX / SBU cross switch (merchant, not selected)",strata:GRID_4x4_P0.4_1.6x1.6,NOT SELECTED - class of part only
+44,1,U10,AMOLED-PMIC,"AMOLED bias supply: ELVDD boost, ELVSS inverter, AVDD boost (merchant, not selected)",strata:GRID_6x6_P0.4_2.4x2.4,NOT SELECTED - class of part only
+45,2,L17 L18,4.7uH,"Power inductor 4.7uH, 2.0x1.6 mm moulded",strata:CHIP_2.0x1.6_0.55,"standard part, any qualified vendor"
+46,1,L19,10uH,"Power inductor 10uH, 2.0x1.6 mm moulded",strata:CHIP_2.0x1.6_0.55,"standard part, any qualified vendor"
+47,1,J2,DISPLAY 60P,"Display and touch board-to-board connector, 60 contacts, 0.35 mm (not selected)",strata:B2B_60P_P0.35,NOT SELECTED - class of part only
+48,1,J3,SUB-BOARD 60P,"Flex to the bottom daughter board (USB-C, speaker, microphones, haptics), 60 contacts (not selected)",strata:B2B_60P_P0.35,NOT SELECTED - class of part only
+49,1,J4,CAMERA-M 40P,"Camera module connector (M), 40 contacts, 0.35 mm (not selected)",strata:B2B_40P_P0.35,NOT SELECTED - class of part only
+50,1,J5,CAMERA-UW 30P,"Camera module connector (UW), 30 contacts, 0.35 mm (not selected)",strata:B2B_30P_P0.35,NOT SELECTED - class of part only
+51,1,J6,CAMERA-F 24P,"Camera module connector (F), 24 contacts, 0.35 mm (not selected)",strata:B2B_24P_P0.35,NOT SELECTED - class of part only
+52,1,J7,KEYS/FP 16P,"Side keys and fingerprint sensor flex, 16 contacts (not selected)",strata:B2B_16P_P0.35,NOT SELECTED - class of part only
+53,1,U11,FLASH-LED-DRV,"Camera flash LED boost driver (merchant, not selected)",strata:GRID_4x4_P0.4_1.6x1.6,NOT SELECTED - class of part only
+54,3,L20 L24 L25,1.0uH,"Power inductor 1.0 uH, 2.0x1.6 mm",strata:CHIP_2.0x1.6_0.55,"standard part, any qualified vendor"
+55,1,D1,FLASH LED,White flash LED 2.0x1.6 mm (not selected),strata:CHIP_2.0x1.6_0.6,NOT SELECTED - class of part only
+56,1,U12,5G-MODEM-BB,"5G sub-6 GHz modem baseband with GNSS (merchant, not selected)",strata:GRID_22x22_P0.4_9.0x9.0,NOT SELECTED - class of part only
+57,1,U13,MODEM-PMIC,"Modem PMIC: 2 bucks, SIM LDO (merchant, not selected)",strata:GRID_9x9_P0.4_3.6x3.6,NOT SELECTED - class of part only
+58,1,Y3,XTAL 76.8MHz,Modem reference crystal 2.0x1.6 mm (not selected),strata:GRID_2x2_P1.2_2.0x1.6,NOT SELECTED - class of part only
+59,1,U14,RF-TRANSCEIVER,"5G sub-6 GHz RF transceiver with GNSS receiver (merchant, not selected)",strata:GRID_14x14_P0.4_5.6x5.6,NOT SELECTED - class of part only
+60,1,U15,ENVELOPE-TRACKER,"PA envelope-tracking supply modulator (merchant, not selected)",strata:GRID_6x6_P0.4_2.6x2.6,NOT SELECTED - class of part only
+61,1,L23,1.5uH,"Power inductor 1.5 uH, 2.0x1.6 mm",strata:CHIP_2.0x1.6_0.55,"standard part, any qualified vendor"
+62,1,U16,PAMiD-LB,"Power amplifier module with duplexers, LB (merchant, not selected)",strata:GRID_11x8_P0.65_5.5x7.5,NOT SELECTED - class of part only
+63,1,U17,PAMiD-MHB,"Power amplifier module with duplexers, MHB (merchant, not selected)",strata:GRID_11x9_P0.65_6.0x7.5,NOT SELECTED - class of part only
+64,1,U18,PAMiD-UHB,"Power amplifier module with duplexers, UHB (merchant, not selected)",strata:GRID_9x8_P0.65_5.0x6.0,NOT SELECTED - class of part only
+65,1,U19,DRX-MODULE-1,"Diversity receive module with LNAs and filters (merchant, not selected)",strata:GRID_7x6_P0.65_4.0x4.5,NOT SELECTED - class of part only
+66,1,U20,DRX-MODULE-2,"Diversity receive module with LNAs and filters (merchant, not selected)",strata:GRID_7x6_P0.65_4.0x4.5,NOT SELECTED - class of part only
+67,1,U21,GNSS-LNA,"GNSS low-noise amplifier with pre-filter (merchant, not selected)",strata:GRID_3x3_P0.5_1.5x1.5,NOT SELECTED - class of part only
+68,4,U22 U23 U24 U25,ANT-TUNER,"Antenna aperture tuner, MIPI RFFE (merchant, not selected)",strata:GRID_4x4_P0.4_1.6x1.6,NOT SELECTED - class of part only
+69,1,U26,WIFI7-BT,"Wi-Fi 7 2x2 + Bluetooth 5.4 combo, PCIe + UART (merchant, not selected)",strata:GRID_13x13_P0.4_5.5x5.5,NOT SELECTED - class of part only
+70,1,Y4,XTAL 40MHz,Wi-Fi reference crystal 2.0x1.6 mm (not selected),strata:GRID_2x2_P1.2_2.0x1.6,NOT SELECTED - class of part only
+71,1,U27,WIFI-FEM-0,"Wi-Fi 2.4/5/6 GHz front-end module (merchant, not selected)",strata:GRID_5x5_P0.5_2.5x2.5,NOT SELECTED - class of part only
+72,1,U28,WIFI-FEM-1,"Wi-Fi 2.4/5/6 GHz front-end module (merchant, not selected)",strata:GRID_5x5_P0.5_2.5x2.5,NOT SELECTED - class of part only
+73,1,U29,NFC,"NFC controller (merchant, not selected)",strata:GRID_7x7_P0.4_3.0x3.0,NOT SELECTED - class of part only
+74,1,AE1,ANT_MHB,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+75,1,AE2,ANT_UHB,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+76,1,AE3,ANT_DIV1,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+77,1,AE4,ANT_DIV2,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+78,1,AE5,ANT_GNSS,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+79,1,AE6,ANT_WF0,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+80,1,AE7,ANT_WF1,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+81,1,AE8,NFC_ANT1,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+82,1,AE9,NFC_ANT2,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+83,1,AE10,SPK1_P,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+84,1,AE11,SPK1_N,Spring-contact landing pad 1.5x2.0 mm,strata:PAD_1.5x2.0,"standard part, any qualified vendor"
+85,1,J8,RF COAX,Micro coaxial RF connector to the lower antenna (not selected),strata:GRID_2x2_P1.2_2.0x2.0,NOT SELECTED - class of part only
+86,1,J9,NANO-SIM,Nano-SIM socket with card-detect switch,Connector_Card:nanoSIM_GCT_SIM8060-6-1-14-00,"standard part, any qualified vendor"
+87,1,U30,eSIM,"Embedded SIM, WLCSP (merchant, not selected)",strata:GRID_5x5_P0.4_2.2x2.2,NOT SELECTED - class of part only
+88,1,U31,IMU 6-AXIS,"Accelerometer + gyroscope, I3C (merchant, not selected)",strata:GRID_6x5_P0.5_2.5x3.0,NOT SELECTED - class of part only
+89,1,U32,MAGNETOMETER,"3-axis magnetometer (merchant, not selected)",strata:GRID_4x4_P0.4_1.6x1.6,NOT SELECTED - class of part only
+90,1,U33,BAROMETER,"Pressure sensor (merchant, not selected)",strata:GRID_4x4_P0.5_2.0x2.0,NOT SELECTED - class of part only
+91,1,U34,HALL,"Hall-effect switch for cover detection (merchant, not selected)",strata:GRID_3x3_P0.5_1.6x1.6,NOT SELECTED - class of part only
+92,1,U35,SMART-AMP,"Boosted class-D speaker amplifier with speaker protection, I2S (merchant, not selected)",strata:GRID_6x6_P0.4_2.4x2.4,NOT SELECTED - class of part only
+93,1,U36,HAPTIC-DRV,"LRA haptic driver with boost (merchant, not selected)",strata:GRID_5x4_P0.4_1.6x2.0,NOT SELECTED - class of part only
+94,1,MK1,MEMS-MIC PDM,"Bottom-port digital MEMS microphone 3.5x2.65 mm (merchant, not selected)",strata:GRID_3x4_P1.0_3.5x2.65,NOT SELECTED - class of part only

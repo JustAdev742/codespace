@@ -1,0 +1,217 @@
+{
+  "board_outline_mm": [
+    56.0,
+    69.0
+  ],
+  "camera_notch_mm": [
+    22.0,
+    24.0
+  ],
+  "board_area_mm2": 3336.0,
+  "copper_layers": 10,
+  "thickness_mm": 0.65,
+  "footprints": 471,
+  "pads": 5247,
+  "nets": 459,
+  "courtyard_area_mm2": {
+    "F": 1192.8,
+    "B": 754.7
+  },
+  "courtyard_fill": {
+    "F": 0.358,
+    "B": 0.226
+  },
+  "regions": {
+    "soc_under": {
+      "side": "B",
+      "parts": 107,
+      "area_mm2": 153.8,
+      "courtyard_mm2": 95.2
+    },
+    "soc_ring_n": {
+      "side": "B",
+      "parts": 20,
+      "area_mm2": 34.1,
+      "courtyard_mm2": 23.5
+    },
+    "soc_ring_s": {
+      "side": "B",
+      "parts": 20,
+      "area_mm2": 34.1,
+      "courtyard_mm2": 23.5
+    },
+    "soc_ring_e": {
+      "side": "B",
+      "parts": 4,
+      "area_mm2": 30.2,
+      "courtyard_mm2": 4.7
+    },
+    "soc_series": {
+      "side": "B",
+      "parts": 37,
+      "area_mm2": 52.1,
+      "courtyard_mm2": 32.9
+    },
+    "nand_C": {
+      "side": "B",
+      "parts": 21,
+      "area_mm2": 36.0,
+      "courtyard_mm2": 22.8
+    },
+    "cam_C": {
+      "side": "B",
+      "parts": 10,
+      "area_mm2": 61.6,
+      "courtyard_mm2": 9.9
+    },
+    "tp": {
+      "side": "B",
+      "parts": 10,
+      "area_mm2": 90.0,
+      "courtyard_mm2": 19.3
+    },
+    "bot_misc": {
+      "side": "B",
+      "parts": 18,
+      "area_mm2": 280.8,
+      "courtyard_mm2": 22.3
+    },
+    "bulk_core": {
+      "side": "F",
+      "parts": 20,
+      "area_mm2": 83.6,
+      "courtyard_mm2": 38.6
+    },
+    "pm1_L": {
+      "side": "F",
+      "parts": 9,
+      "area_mm2": 76.5,
+      "courtyard_mm2": 42.8
+    },
+    "pm1_in": {
+      "side": "F",
+      "parts": 6,
+      "area_mm2": 45.0,
+      "courtyard_mm2": 11.6
+    },
+    "pm1_misc": {
+      "side": "F",
+      "parts": 5,
+      "area_mm2": 29.7,
+      "courtyard_mm2": 6.3
+    },
+    "pm2_L": {
+      "side": "F",
+      "parts": 6,
+      "area_mm2": 38.4,
+      "courtyard_mm2": 28.5
+    },
+    "pm2_C": {
+      "side": "F",
+      "parts": 22,
+      "area_mm2": 112.0,
+      "courtyard_mm2": 33.1
+    },
+    "chg_C": {
+      "side": "F",
+      "parts": 23,
+      "area_mm2": 102.6,
+      "courtyard_mm2": 41.5
+    },
+    "dpm_L": {
+      "side": "F",
+      "parts": 3,
+      "area_mm2": 31.7,
+      "courtyard_mm2": 14.3
+    },
+    "dpm_C": {
+      "side": "F",
+      "parts": 8,
+      "area_mm2": 27.1,
+      "courtyard_mm2": 15.4
+    },
+    "io_misc": {
+      "side": "F",
+      "parts": 4,
+      "area_mm2": 80.9,
+      "courtyard_mm2": 7.7
+    },
+    "mdm_C": {
+      "side": "F",
+      "parts": 13,
+      "area_mm2": 30.6,
+      "courtyard_mm2": 11.6
+    },
+    "mpm_L": {
+      "side": "F",
+      "parts": 2,
+      "area_mm2": 26.4,
+      "courtyard_mm2": 9.5
+    },
+    "mdm_bulk": {
+      "side": "F",
+      "parts": 6,
+      "area_mm2": 22.8,
+      "courtyard_mm2": 11.6
+    },
+    "rf_C": {
+      "side": "F",
+      "parts": 12,
+      "area_mm2": 47.2,
+      "courtyard_mm2": 10.7
+    },
+    "wl_C": {
+      "side": "F",
+      "parts": 10,
+      "area_mm2": 18.9,
+      "courtyard_mm2": 10.0
+    },
+    "sens_C": {
+      "side": "F",
+      "parts": 8,
+      "area_mm2": 20.0,
+      "courtyard_mm2": 7.1
+    }
+  },
+  "generated_footprints": [
+    "strata:B2B_16P_P0.35",
+    "strata:B2B_24P_P0.35",
+    "strata:B2B_30P_P0.35",
+    "strata:B2B_40P_P0.35",
+    "strata:B2B_60P_P0.35",
+    "strata:BATT_2P4S",
+    "strata:CHIP_1.6x1.0_0.5",
+    "strata:CHIP_2.0x1.6_0.55",
+    "strata:CHIP_2.0x1.6_0.6",
+    "strata:CHIP_2.5x2.0_0.65",
+    "strata:GRID_11x8_P0.65_5.5x7.5",
+    "strata:GRID_11x9_P0.65_6.0x7.5",
+    "strata:GRID_12x12_P0.4_4.8x4.8",
+    "strata:GRID_13x13_P0.4_5.2x5.2",
+    "strata:GRID_13x13_P0.4_5.5x5.5",
+    "strata:GRID_14x14_P0.4_5.6x5.6",
+    "strata:GRID_22x18_P0.5_11.5x13.0",
+    "strata:GRID_22x22_P0.4_9.0x9.0",
+    "strata:GRID_2x2_P1.2_2.0x1.6",
+    "strata:GRID_2x2_P1.2_2.0x2.0",
+    "strata:GRID_31x31_P0.4_13.0x13.0",
+    "strata:GRID_3x3_P0.5_1.5x1.5",
+    "strata:GRID_3x3_P0.5_1.6x1.6",
+    "strata:GRID_3x4_P1.0_3.5x2.65",
+    "strata:GRID_4x4_P0.4_1.6x1.6",
+    "strata:GRID_4x4_P0.5_2.0x2.0",
+    "strata:GRID_5x4_P0.4_1.6x2.0",
+    "strata:GRID_5x5_P0.4_2.2x2.2",
+    "strata:GRID_5x5_P0.5_2.5x2.5",
+    "strata:GRID_6x5_P0.5_2.5x3.0",
+    "strata:GRID_6x6_P0.4_2.4x2.4",
+    "strata:GRID_6x6_P0.4_2.6x2.6",
+    "strata:GRID_7x6_P0.65_4.0x4.5",
+    "strata:GRID_7x7_P0.4_3.0x3.0",
+    "strata:GRID_8x8_P0.4_3.2x3.2",
+    "strata:GRID_9x8_P0.65_5.0x6.0",
+    "strata:GRID_9x9_P0.4_3.6x3.6",
+    "strata:PAD_1.5x2.0",
+    "strata:TP_D0.8"
+  ]
+}

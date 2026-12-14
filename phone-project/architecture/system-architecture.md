@@ -29,7 +29,7 @@ It does **not** beat a 2026 flagship on peak CPU or GPU benchmarks (`research/02
                                                  │ 64 DQ, 8533 Mb/s                  │ 8 × ONFI NV-LPDDR4, 2400 MT/s
                                      Tier D  8 GB LPDDR5X (PoP)          Tier W/U  8 × 512 Gb 3D NAND dies (SiP)
                                                                           SLC-mode weight extents + TLC user storage
-   PMIC (6 bucks, 12 LDOs) ── 2:1 switched-capacitor charger ── 6,500 mAh Si-C cell ── USB-PD 45 W PPS
+   Core PMIC (9 phases) + platform PMIC (6 bucks, 12 LDOs) ── 2:1 switched-capacitor charger ── 6,500 mAh Si-C cell ── USB-PD 45 W PPS
 ```
 
 ## 3. Key parameters

@@ -73,7 +73,7 @@ def generate(d: Path) -> dict:
     (d / "vectors.h").write_text("\n".join(h) + "\n")
     (d / "soc_params.vh").write_text(
         f"`define SOC_ROWS {ROWS}\n`define SOC_LANES {LANES}\n`define SOC_CHUNKS {CHUNKS}\n`define SOC_CHUNK_AW 4\n"
-        f"`define SOC_LANE_AW 1\n`define SOC_TRACKS {NMAG + 1}\n`define SOC_PAGE_BEATS {PAGE_BEATS}\n`define SOC_NPAGES {NPAGES}\n")
+        f"`define SOC_LANE_AW {max(1, (LANES - 1).bit_length())}\n`define SOC_TRACKS {NMAG + 1}\n`define SOC_PAGE_BEATS {PAGE_BEATS}\n`define SOC_NPAGES {NPAGES}\n")
     fw = ROOT / "soc/firmware"
     must([CC, "-march=rv32im", "-mabi=ilp32", "-O2", "-ffreestanding", "-nostdlib", "-nostartfiles", "-fno-builtin", "-Wall", "-Wextra",
           "-Werror", f"-I{d}", "-T", fw / "link.ld", "-o", d / "firmware.elf", fw / "start.S", fw / "main.c"])
@@ -93,7 +93,7 @@ def fpga(d: Path) -> dict:
         shutil.copy(d / name, f / name)
     (f / "top.v").write_text(
         "module top(input wire clk, input wire rst_n, output wire uart_txd, output wire done, output wire pass);\n"
-        f"  strata_proto_soc #(.ROWS({ROWS}), .LANES({LANES}), .CHUNKS({CHUNKS}), .CHUNK_AW(4), .LANE_AW(1), .TRACKS({NMAG + 1}),\n"
+        f"  strata_proto_soc #(.ROWS({ROWS}), .LANES({LANES}), .CHUNKS({CHUNKS}), .CHUNK_AW(4), .LANE_AW({max(1, (LANES - 1).bit_length())}), .TRACKS({NMAG + 1}),\n"
         f"    .PAGE_BEATS({PAGE_BEATS}), .NPAGES({NPAGES})) u (.clk(clk), .rst_n(rst_n), .uart_txd(uart_txd),\n"
         "    .dbg_char_valid(), .dbg_char(), .done(done), .pass(pass));\nendmodule\n")
     (f / "top.lpf").write_text('LOCATE COMP "clk" SITE "P3";\nIOBUF PORT "clk" IO_TYPE=LVCMOS33;\nFREQUENCY PORT "clk" 25 MHZ;\n'
@@ -109,20 +109,25 @@ def fpga(d: Path) -> dict:
     log = p.stdout + p.stderr
     (f / "nextpnr.log").write_text(log)
     if p.returncode != 0:
-        return {"status": "place-and-route failed", "detail": log[-600:]}
+        util = {k.strip(): f"{a}/{b}" for k, a, b in re.findall(r"Info:\s+(Total LUT4s|Total DFFs|DP16KD):\s+(\d+)/\s*(\d+)", log)}
+        return {"status": "place-and-route failed", "device": "Lattice ECP5 LFE5U-85F CABGA381", "utilisation": util,
+                "detail": [l for l in log.splitlines() if l.startswith("ERROR")][:2]}
     fmax = re.findall(r"Max frequency for clock\s+'[^']+': ([0-9.]+) MHz", log)
-    util = {k: (int(a), int(b)) for k, a, b in re.findall(r"\s+(TRELLIS_COMB|TRELLIS_FF|DP16KD|TRELLIS_RAMW|MULT18X18D):\s+(\d+)/\s*(\d+)", log)}
+    util = {k.strip(): f"{a}/{b}" for k, a, b in re.findall(r"Info:\s+(Total LUT4s|Total DFFs|DP16KD):\s+(\d+)/\s*(\d+)", log)}
     return {"status": "placed and routed (no bitstream loaded on hardware)", "device": "Lattice ECP5 LFE5U-85F CABGA381",
-            "fmax_mhz": float(fmax[-1]) if fmax else None, "target_mhz": 25.0,
-            "utilisation": {k: f"{a}/{b}" for k, (a, b) in util.items()}}
+            "fmax_mhz": float(fmax[-1]) if fmax else None, "target_mhz": 25.0, "utilisation": util}
 
 
 def main() -> None:
+    global ROWS, LANES
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "verification/results/prototype_soc.json"))
     ap.add_argument("--build", default=str(ROOT / "build/soc"))
     ap.add_argument("--fpga", action="store_true")
+    ap.add_argument("--rows", type=int, default=ROWS, help="NPU rows computed per sweep step")
+    ap.add_argument("--lanes", type=int, default=LANES, help="NPU lanes (independent activation vectors)")
     args = ap.parse_args()
+    ROWS, LANES = args.rows, args.lanes
     d = Path(args.build)
     d.mkdir(parents=True, exist_ok=True)
     info = generate(d)

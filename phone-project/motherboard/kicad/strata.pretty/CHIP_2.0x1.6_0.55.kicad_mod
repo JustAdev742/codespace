@@ -1,0 +1,93 @@
+(footprint "CHIP_2.0x1.6_0.55"
+	(version 20241229)
+	(generator "pcbnew")
+	(generator_version "9.0")
+	(layer "F.Cu")
+	(descr "Two-terminal chip component, body 2.0x1.6 mm")
+	(property "Reference" "REF**"
+		(at 0 0 0)
+		(layer "F.SilkS")
+		(uuid "79e76d3f-6475-43ed-84f4-59d52c078305")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "CHIP_2.0x1.6_0.55"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "48d29127-8e1c-4842-ba8a-c3442f9fd10e")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "8b3c0f35-08a1-43d9-bded-6c2238ce7030")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "2d9080fc-049e-4e90-9470-8b72aff7d62f")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(fp_rect
+		(start -1.15 -0.95)
+		(end 1.15 0.95)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "248423d2-3cc3-4114-8688-a75ecf1c1389")
+	)
+	(fp_rect
+		(start -1 -0.8)
+		(end 1 0.8)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "5ac35c7e-124e-418d-abad-30cb42842e06")
+	)
+	(pad "1" smd roundrect
+		(at -0.725 0)
+		(size 0.55 1.44)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.2)
+		(thermal_bridge_angle 45)
+		(uuid "c0cde67b-291b-4f18-901c-729de4ca85b2")
+	)
+	(pad "2" smd roundrect
+		(at 0.725 0)
+		(size 0.55 1.44)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.2)
+		(thermal_bridge_angle 45)
+		(uuid "8db68104-35b0-4613-a834-ba0eb3521ef9")
+	)
+	(embedded_fonts no)
+)
