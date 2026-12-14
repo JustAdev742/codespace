@@ -297,6 +297,15 @@ export function objectiveSpot(sim: Sim): TilePos {
   return { f: d.floor, x: pick[0], y: pick[1] };
 }
 
+/** other ways to say the lines that come up again and again; $1, $2 are the names in the original */
+const REWORDS: { key: string; re: RegExp; alts: string[] }[] = [
+  { key: "alarm", re: /^Alarm in our zone, move!$/, alts: ["That's an alarm. Keep moving.", "Alarm again. Go."] },
+  { key: "reader", re: /^Working the reader on (.+)\.$/, alts: ["On the reader at $1.", "$1: give me a moment on this reader."] },
+  { key: "breach", re: /^Breaching (.+)\. It'll be loud\.$/, alts: ["Forcing $1. Cover your ears.", "Going through $1 the hard way."] },
+  { key: "locked", re: /^(.+) is locked\. (.+), I need it open\.$/, alts: ["$1 has locked on us. $2, get me through.", "Another locked one: $1. $2, on you."] },
+  { key: "police", re: /^Police! (.+)\.$/, alts: ["More police: $1.", "Police again, $1."] },
+];
+
 export class CrewTeam {
   k: CrewKnowledge;
   phase: Phase = "staging";
@@ -335,6 +344,10 @@ export class CrewTeam {
   private allCams: MapCamera[] = [];
   /** how clearly the crew thinks the operator is on to them, 0..1 (rises with every response they see, fades with time) */
   readLevel = 0;
+  /** the highest `readLevel` has been tonight: under 0.6 means the crew never worked out anyone was against it */
+  readPeak = 0;
+  /** how many times each kind of radio line has been said, so a repeat is worded differently */
+  private said = new Map<string, number>();
   /** when the crew first saw proof that the operator is awake; from then on it assumes the police are on their way */
   alertAt: number | null = null;
   /** "ground": lying low after being read · "burn": all in, no more preparation */
@@ -470,7 +483,25 @@ export class CrewTeam {
 
   private say(a: Actor | undefined, text: string) {
     if (!a) return;
-    this.sim.radio(a.name, text);
+    this.sim.radio(a.name, this.reword(text));
+  }
+
+  /**
+   * The lines a crew repeats over a night (another alarm, another reader, another locked door)
+   * come out differently each time after the first. The wording is chosen by how often the line
+   * has been said, never by the dice, so nothing else about the night changes.
+   */
+  private reword(text: string): string {
+    for (const v of REWORDS) {
+      const m = v.re.exec(text);
+      if (!m) continue;
+      const n = this.said.get(v.key) ?? 0;
+      this.said.set(v.key, n + 1);
+      if (n === 0) return text;
+      const alt = v.alts[(n - 1) % (v.alts.length + 1)];
+      return alt ? alt.replace(/\$(\d)/g, (_, d: string) => m[Number(d)] ?? "") : text;
+    }
+    return text;
   }
 
   /** Cameras anyone can see from the street: outdoor ones, and any that look out through a glass entrance. */
@@ -1727,6 +1758,7 @@ export class CrewTeam {
     if (this.phase === "abort" || this.phase === "extract") return;
     const weight: Record<string, number> = { lock: 0.3, shutter: 0.35, ptz: 0.25, lights: 0.2, robot: 0.3, alarm: 0.15, vent: 0.2, elevator: 0.2, jam: 0.2 };
     this.readLevel = Math.min(1, this.readLevel + (weight[kind] ?? 0));
+    this.readPeak = Math.max(this.readPeak, this.readLevel);
     if (this.readLevel < 0.6 || this.stance !== "normal") return;
     const sim = this.sim;
     const t = sim.t;

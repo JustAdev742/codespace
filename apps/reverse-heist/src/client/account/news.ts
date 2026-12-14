@@ -15,6 +15,17 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   {
+    id: "the-scanner",
+    date: "2026-12-14",
+    title: "You can hear them now",
+    summary: "The crew has always talked on the radio. The desk now has a scanner.",
+    points: [
+      "Tag an intruder and what they say comes through over the main monitor: the plan changing, a door that held, a diversion being called. Anyone you have not tagged is only noise.",
+      "The top bar reads the crew: Unaware, Wary, Onto you. Locked doors, lights and alarms tip them off, and once they are sure they go to ground or go loud.",
+      "A bonus for the quiet win: someone in custody and a crew that never worked out anyone was watching.",
+    ],
+  },
+  {
     id: "daily-shift",
     date: "2026-12-14",
     title: "The Daily Shift",

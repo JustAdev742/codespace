@@ -111,6 +111,49 @@ export interface OpView {
   deploys: DeployView[];
   /** what is different about tonight right now: a storm, a dead phone line, someone working late */
   conditions: { id: string; label: string; until: number | null }[];
+  /**
+   * The crew's radio as the desk's scanner has it, oldest first: what a tagged intruder says comes
+   * through in clear, anyone else's is noise of the same shape. `t` is sim time.
+   */
+  radio: RadioLine[];
+  /**
+   * How far the crew believes someone is working against it (0 to 1), and what it has done about
+   * it: carried on, gone to ground, or dropped the plan and gone straight in. Null when nobody in
+   * the crew is played by the AI.
+   */
+  crew: { alert: number; stance: "normal" | "ground" | "burn" } | null;
+}
+
+export interface RadioLine {
+  id: number;
+  t: number;
+  /** the speaker as the desk knows them, or "Unknown" */
+  from: string;
+  text: string;
+  clear: boolean;
+}
+
+/** seconds a line stays on the scanner, and how long the desk takes to pick one up */
+const RADIO_WINDOW = 18;
+const RADIO_LAG = 0.8;
+const RADIO_LINES = 4;
+
+/** a line the scanner cannot read: the same shape, nothing of the words */
+const noise = (s: string) => s.slice(0, 60).replace(/\S/g, "\u2592");
+
+function scanner(sim: Sim): RadioLine[] {
+  const out: RadioLine[] = [];
+  const crew = sim.criminals();
+  for (let i = sim.crewMsgs.length - 1; i >= 0 && out.length < RADIO_LINES; i--) {
+    const m = sim.crewMsgs[i];
+    if (sim.t - m.t > RADIO_WINDOW) break;
+    // what the crew says over the air, not what a player types or pins, and not until it has been picked up
+    if (m.kind !== "radio" || m.t > sim.t - RADIO_LAG) continue;
+    const a = crew.find((c) => c.name === m.from);
+    if (!a) continue;
+    out.unshift(a.tagged ? { id: m.id, t: m.t, from: crewLabel(sim, a.id), text: m.text, clear: true } : { id: m.id, t: m.t, from: "Unknown", text: noise(m.text), clear: false });
+  }
+  return out;
 }
 
 export function crewLabel(sim: Sim, id: string): string {
@@ -315,6 +358,8 @@ export function operatorView(sim: Sim, eventsAfter = 0): OpView {
     detainedCount: sim.stats.apprehended,
     deploys: deployViews(sim),
     conditions: sim.nightEvents ? sim.nightEvents.conditions() : [],
+    radio: scanner(sim),
+    crew: sim.criminals().some((c) => c.controller === "ai") ? { alert: Math.round(Math.min(1, Math.max(0, sim.crew.readLevel)) * 20) / 20, stance: sim.crew.stance } : null,
   };
 }
 

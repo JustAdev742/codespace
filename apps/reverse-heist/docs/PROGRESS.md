@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone: 19, the first five minutes and a reason to come back.** Milestones 1 to 18 are complete. Validation
+**Current milestone: 20, the crew has a voice.** Milestones 1 to 19 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
 testing) was run after milestone 9 and again after each milestone since; every defect it found
 has been fixed and the results below are from the latest run. What has not been checked, and why, is
@@ -29,8 +29,31 @@ listed under [Not verified](#not-verified).
 | 17 | Rigged, textured, animated characters in the 3D engine (burglar, cleaner, IT technician, manager, police), made with Meshy and baked to a compact format | Done (seen in screenshots in every camera mode; their speed on a real graphics card is not verified) |
 | 18 | Stills from the cameras at each turning point of a shift and a generated front page on the debrief; modelled cars and vans in the 3D engine | Done (the vehicles, like the engine, are checked in screenshots only) |
 | 19 | A title screen that leads with the next thing to do, first-night coaching that lights the control in use, the Daily Shift with streaks and a daily leaderboard, results that can be shared | Done |
+| 20 | A radio scanner that plays the crew's chatter for tagged intruders, the crew's reading of the desk in the top bar, callouts when they go loud or to ground, a bonus for winning unseen | Done |
 
 ## Completed features
+
+**The crew has a voice** (`sim/views.ts`, `game/Intercept.tsx`). The crew AI has always talked to
+itself over the radio (the plan, a door that is locked, a breach, a feint being called, police
+seen, "they know") and has always kept a running estimate of whether someone is working against
+it, changing how it works once it is sure. None of that reached the desk, so its cleverness and
+the consequences of the operator's own actions were invisible. Now:
+
+- **The scanner.** The operator's view carries the last few lines said over the air. A line from a
+  tagged intruder comes through in clear, under the name the desk knows them by, over the foot of
+  the main monitor; a line from anyone untagged is noise of the same shape, and its words never
+  leave the server. What a player types or pins is not picked up. A line takes just under a second
+  to arrive and stays 18 seconds. Tagging now has a second pay-off.
+- **The crew's reading.** The top bar shows how far the crew believes someone is against it:
+  Unaware, Wary, Onto you, and then what it did about it, Lying low or Going loud. A rise shows at
+  once; a fall only after the higher reading has stood eight seconds, because their suspicion
+  fades within seconds of whatever raised it. Going loud and lying low are called out as beats.
+- **Winning unseen.** Five points for a night won with someone in custody and a crew that never
+  reached certainty or changed its plan. With the reading on screen this makes two ways to play:
+  shut the building in their faces, or stay quiet until the police are at the door.
+- **Less repetition.** Lines a crew says again and again (an alarm, a reader, a locked door, a
+  breach, police) are worded differently after the first time, chosen by a count and not the
+  dice, so nights play out exactly as before.
 
 **The front door** (`screens/Menu.tsx`). The first row of the title screen is the one thing to do
 next. Someone new sees "Start your first shift", which goes straight into night one with no
@@ -398,6 +421,8 @@ No open functional bugs are known. Defects found during validation and fixed:
 | Screenshots | The engine's first frame was black: creating a render target displaced the light map from its texture unit | Textures are rebound before every pass |
 | Screenshots | The engine drew tile joints that thickened with distance into a heavy grid, and the car park and vault corridor came out under-exposed, with the parked cars hard to make out | Joints are a constant thin width, faded by how much of a pixel they cover; each camera sets a gain from the light in front of it |
 | Review | The match server sent every file outside the hashed bundles with `no-cache` and no validator, so 2 MB of character models would have been downloaded again on every visit | Files under `characters/` are cacheable for a day |
+| Accessibility scan | Scanner lines faded to a quarter strength over their last seconds, and a paused night left them there, unreadable (contrast 1.7:1) | A line stays at full strength until the scanner drops it |
+| Screenshots (phone) | The scanner, the alert line and the callout banner all sat on a phone's small monitor at once | On a phone the scanner shows its latest line only and the callout sits over the foot of the screen |
 | e2e | The crew-practice test failed one run in several: the practice night is seeded from the clock, so the crew sometimes starts at a door from which the one point the test clicked is out of reach | The test tries up to three points and still requires the click to move the player |
 | Frame timing | The new title screen ran at 26 fps without graphics acceleration: its full-screen backdrop was brightened with a CSS filter, which the compositor repainted every frame | The picture is brightened inside its own canvas and drawn at no more than 960 pixels wide; 57 to 60 fps on the same machine |
 | Frame timing | A red glow over the whole desk during an alarm cost a third of the frame rate without graphics acceleration (34 to 42 fps against 46 to 58), because it was blended over every monitor on every frame | The light is two narrow strips down the sides of the desk and a line under the top bar; no measurable cost (55.7 fps with and without) |
@@ -455,6 +480,7 @@ and the 300 ms multiplayer test on every push; it passed on GitHub's Ubuntu runn
 | Character and prop files: mesh, weights, clips, stances | `npm test` (`tests/characters.test.ts`) | 35 / 35 pass |
 | The stills reel and the front page | `npm test` (`tests/evidence.test.ts`) | 10 / 10 pass |
 | The Daily Shift, streaks, the day's leaderboard, share text | `npm test` (`tests/daily.test.ts`) | 12 / 12 pass |
+| The scanner, the crew's reading, rewording, the unseen bonus | `npm test` (`tests/scanner.test.ts`) | 11 / 11 pass |
 | Server, protocol, fuzzing | `npm test` (`tests/server.test.ts`) | 10 / 10 pass |
 | CCTV models and doors | `npm test` (`tests/models.test.ts`) | 14 / 14 pass |
 | Follow | `npm test` (`tests/follow.test.ts`) | 4 / 4 pass |

@@ -266,6 +266,11 @@ React 19 for panels and screens; everything that moves is drawn on canvas outsid
   showing someone in a frame agrees. The figure from `figures.ts` is still built for each person:
   it gives the click box and the shape of the cast shadow, and is what is drawn until the file
   has loaded.
+- **The scanner and the crew's reading** (`sim/views.ts`, `game/Intercept.tsx`). `operatorView`
+  adds `radio` (from `sim.crewMsgs`, kind `radio` only, clear text for tagged speakers and noise
+  otherwise) and `crew` (`CrewTeam.readLevel` in steps of 0.05 and `stance`; null when no crew
+  member is AI). `crewRead` turns that into a word and a level; `heldRead` keeps the word from
+  flickering. `CrewTeam.reword` varies repeated lines by count, so it draws nothing from the RNG.
 - **The shift's beats** (`game/moments.tsx`). `momentsBetween(prev, next)` is a pure function of two
   operator views: it returns what is worth calling out (a new track, a rise in `detainedCount`, the
   vault door, the recorder, police, an alarm zone, an objective changing state, a new condition).

@@ -22,6 +22,13 @@ const SECTIONS: { title: string; body: string[] }[] = [
     ],
   },
   {
+    title: "Listening",
+    body: [
+      "The crew talks on the radio all night, and the desk has a scanner. What a tagged intruder says comes through in clear over the main monitor; anyone you have not tagged is only noise. Tag people early and you hear the plan change, a door that held, a diversion being called.",
+      "The Crew reading in the top bar is how far they believe someone is working against them. Locked doors, lights, alarms and cameras that move all tip them off. Once they are sure, they either go to ground and wait you out or drop the careful plan and go straight in. Staying quiet until the police are close is a way to play; so is shutting the building in their faces.",
+    ],
+  },
+  {
     title: "Slowing them down",
     body: [
       "Doors have three modes: Open, Badge (staff badges open it) and Lockdown (nothing opens it). Lockdowns draw on limited mag-lock capacity. A cut power zone releases its mag-locks, and a fire alarm releases all of them.",

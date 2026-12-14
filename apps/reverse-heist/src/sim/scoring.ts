@@ -342,6 +342,10 @@ export function earnedBonuses(sim: Sim, won: boolean): Bonus[] {
   if (won && s.matHits > 0) out.push({ id: "matCaught", text: "A pressure mat pinpointed someone before the cameras did", points: 2 });
   if (won && s.reinforceHeld > 0) out.push({ id: "plateHeld", text: "A reinforced door slowed the crew", points: 2 });
   if (won && s.eventsRun >= 2) out.push({ id: "weathered", text: `Held the building through ${s.eventsRun} night events`, points: 2 });
+  // the quiet way to win: someone in custody and a crew that never changed its plan because of the desk
+  const crew = sim.crew;
+  if (won && s.apprehended > 0 && sim.criminals().some((c) => c.controller === "ai") && crew.readPeak < 0.6 && crew.stance === "normal" && crew.metrics.groundings === 0)
+    out.push({ id: "unseenHand", text: "The crew never worked out anyone was watching", points: 5 });
   return out;
 }
 

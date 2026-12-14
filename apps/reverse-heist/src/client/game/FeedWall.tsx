@@ -2,6 +2,7 @@
 // is drawn from the simulation, so what is on screen is what the cameras see.
 
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { Intercept } from "./Intercept";
 import { getMap } from "../../sim/map/build";
 import { FLOOR_CODES, type CameraMode } from "../../sim/types";
 import type { OpView } from "../../sim/views";
@@ -235,6 +236,7 @@ export function FeedWall(p: FeedWallProps) {
               <span className="sr-only">: stop following</span>
             </button>
           )}
+          <Intercept lines={v.radio ?? []} />
         </div>
         <div className="monitor-bar">
           <label className="sr-only" htmlFor="feed-pick">

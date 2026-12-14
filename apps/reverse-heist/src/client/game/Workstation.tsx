@@ -10,6 +10,7 @@ import type { OpView } from "../../sim/views";
 import type { MatchResult } from "../../sim/scoring";
 import type { OperatorProfile } from "../../sim/crew/memory";
 import { MomentBanner, deskMood, feedForMoment, type Moment } from "./moments";
+import { crewRead, heldRead } from "./Intercept";
 import { addStill, beginReel, sealReel } from "../lib/evidence";
 import { MAP_LIST } from "../../sim/maps";
 import { audio } from "../lib/audio";
@@ -232,6 +233,14 @@ export function Workstation(p: WorkstationProps) {
     return source.subscribe(handle);
   }, [source, toast]);
   const latestToast = toasts.at(-1) ?? null;
+  // the scanner squelches when a line comes through in clear
+  const crewHeld = useRef<ReturnType<typeof heldRead> | null>(null);
+  const heard = useRef(-1);
+  const newestClear = (view?.radio ?? []).reduce((id, m) => (m.clear && m.id > id ? m.id : id), 0);
+  useEffect(() => {
+    if (heard.current >= 0 && newestClear > heard.current) audio.play("radio");
+    heard.current = Math.max(heard.current, newestClear);
+  }, [newestClear]);
   const sirens = !!view?.alarms.some((a) => a.active) || !!view?.fire.active;
   const police = !!view && view.police.called && (view.police.arrived || view.police.arrivesIn < 45);
   useEffect(() => audio.siren(sirens), [sirens]);
@@ -557,6 +566,9 @@ export function Workstation(p: WorkstationProps) {
   // the first night's coaching: the step in hand lights the part of the desk it is done with
   const coach = showGuide ? coachStep(v, movedSlot.current) : null;
   const policeText = v.police.arrived ? "On site" : v.police.called ? fmtTime(v.police.arrivesIn) : "Not called";
+  // the crew's reading of the desk, held a while so it does not flicker as their suspicion fades
+  crewHeld.current = v.crew ? heldRead(crewHeld.current, crewRead(v.crew), v.t) : null;
+  const crew = crewHeld.current?.read ?? null;
 
   return (
     <main
@@ -604,6 +616,17 @@ export function Workstation(p: WorkstationProps) {
           <span className="label">Police</span>
           <span className={`tb-val ${v.police.called ? "t-blue" : "dim"}`}>{policeText}</span>
         </div>
+        {crew && (
+          <div className={`tb-group tb-crew ${crew.tone}`} title="How far the crew believes someone is working against them. Locked doors, lights, alarms and cameras that move all tip them off.">
+            <span className="label">Crew</span>
+            <span className="tb-bars" aria-hidden="true">
+              {[1, 2, 3].map((n) => (
+                <i key={n} className={crew.level >= n ? "on" : undefined} />
+              ))}
+            </span>
+            <span className="tb-val">{crew.label}</span>
+          </div>
+        )}
         {(v.nvr.upsLeft !== null || !v.nvr.up) && (
           <div className="tb-group">
             <Led color="red" blink />

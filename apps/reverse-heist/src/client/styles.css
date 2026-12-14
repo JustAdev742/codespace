@@ -1304,6 +1304,112 @@ button.tb-alert:hover {
     opacity: 0;
   }
 }
+/* ---------------------------------------------------------------- the radio scanner */
+/* over the foot of the main monitor's picture; it takes no clicks, so people behind it can be tagged */
+.intercept {
+  position: absolute;
+  left: 10px;
+  bottom: 34px;
+  max-width: min(78%, 640px);
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  pointer-events: none;
+  z-index: 3;
+}
+.intercept p {
+  margin: 0;
+  padding: 3px 8px 4px;
+  background: rgba(6, 8, 9, 0.8);
+  border-left: 2px solid var(--amber);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.35;
+  color: #f1ead6;
+  /* a line arrives; it stays as readable as it came until the scanner drops it (a paused night keeps it up) */
+  animation: intercept-in 260ms ease-out both;
+}
+.intercept p.noise {
+  border-left-color: #5a6168;
+  color: #8f979e;
+}
+.intercept .who {
+  margin-right: 8px;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+.intercept p.noise .who {
+  color: #8f979e;
+}
+.intercept p.noise .said {
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+@keyframes intercept-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+/* how the crew stands towards the desk */
+.tb-bars {
+  display: inline-flex;
+  gap: 2px;
+  align-items: flex-end;
+}
+.tb-bars i {
+  width: 4px;
+  height: 7px;
+  background: #3a4247;
+  border-radius: 1px;
+}
+.tb-bars i:nth-child(2) {
+  height: 10px;
+}
+.tb-bars i:nth-child(3) {
+  height: 13px;
+}
+.tb-crew .tb-val {
+  color: var(--text-2);
+}
+.tb-crew.calm .tb-bars i.on {
+  background: var(--green);
+}
+.tb-crew.wary .tb-bars i.on {
+  background: var(--amber);
+}
+.tb-crew.wary .tb-val {
+  color: var(--amber);
+}
+.tb-crew.hot .tb-bars i.on {
+  background: var(--red);
+}
+.tb-crew.hot .tb-val {
+  color: #ff8278;
+}
+@media (max-width: 860px) {
+  /* a phone's monitor is small: the latest line only, two lines of it at most */
+  .intercept {
+    left: 6px;
+    bottom: 24px;
+    max-width: 94%;
+  }
+  .intercept p {
+    font-size: 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .intercept p:not(:last-child) {
+    display: none;
+  }
+}
+
 /* ---------------------------------------------------------------- the shift's beats */
 /* the room's light answers the building: red while an alarm sounds, amber once the vault is
    open or the recorder is down, blue and red when police are at the kerb. Two narrow strips down
@@ -1495,11 +1601,17 @@ button.tb-alert:hover {
   display: none;
 }
 @media (max-width: 860px) {
-  .moment-layer {
-    top: 96px;
+  /* on a phone the callout sits over the foot of the screen, clear of the monitor and its alert line */
+  .moment-layer,
+  .ws[data-coach] .moment-layer {
+    top: auto;
+    bottom: 78px;
   }
   .moment {
     padding: 7px 14px 8px 12px;
+  }
+  .moment-title {
+    font-size: 24px;
   }
 }
 
@@ -2403,9 +2515,6 @@ button.tb-alert:hover {
   }
   .guide-dots {
     display: none;
-  }
-  .ws[data-coach] .moment-layer {
-    top: 190px;
   }
   .crew-main {
     grid-template-columns: 1fr;

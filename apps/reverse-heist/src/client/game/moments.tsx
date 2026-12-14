@@ -68,6 +68,12 @@ export function momentsBetween(prev: OpView | null, next: OpView): Moment[] {
     else if (!o.optional) out.push({ key: `obj-${o.id}`, tone: "bad", kicker: "Objective failed", title: o.text });
   }
 
+  // the crew working out that someone is against them, and what they do about it
+  const was = prev.crew?.stance ?? "normal";
+  const is = next.crew?.stance ?? "normal";
+  if (was === "normal" && is === "burn") out.push({ key: `stance-burn-${Math.round(next.t)}`, tone: "bad", kicker: "The crew knows you are there", title: "Going loud" });
+  if (was === "normal" && is === "ground") out.push({ key: `stance-ground-${Math.round(next.t)}`, tone: "warn", kicker: "The crew knows you are there", title: "Lying low" });
+
   const had = new Set(prev.conditions.map((c) => c.id));
   for (const c of next.conditions) {
     if (had.has(c.id)) continue;
