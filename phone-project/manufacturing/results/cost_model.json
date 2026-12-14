@@ -1,0 +1,2341 @@
+{
+  "date": "2026-12-14",
+  "scenarios": {
+    "A": {
+      "name": "Experimental prototype (engineering build)",
+      "units": 100,
+      "note": "Needs S1 engineering silicon: a full mask set and one engineering lot. Hand-assisted assembly.",
+      "soc": {
+        "die_area_mm2": 72.0,
+        "wafer_price_usd": 12350,
+        "gross_dies_per_wafer": 865,
+        "die_yield": 0.8089,
+        "good_dies_per_wafer": 700,
+        "wafers_started": 12,
+        "die_usd": 1161.89,
+        "package_and_test_usd": 35.0,
+        "royalties_usd": 3.0,
+        "unit_usd": 1224.31
+      },
+      "board_part_count": 469,
+      "by_subsystem": {
+        "SoC": 1224.31,
+        "RAM": 120.0,
+        "Storage": 181.26,
+        "Motherboard": 207.9,
+        "Display": 187.5,
+        "Battery": 22.5,
+        "Cameras": 75.99,
+        "RF": 94.47,
+        "Chassis": 46.25,
+        "Cooling": 13.25,
+        "Sensors": 10.15,
+        "Audio and haptics": 11.69,
+        "Packaging": 7.5
+      },
+      "components_usd": 2202.77,
+      "assembly_usd": 400.0,
+      "test_usd": 150.0,
+      "line_yield": 0.8,
+      "yield_loss_usd": 688.19,
+      "unit_cost_usd": 3440.96,
+      "confidence_split_usd": {
+        "ESTIMATE": 3046.48,
+        "REPORTED": 270.51,
+        "VERIFIED": 123.98
+      },
+      "confidence_split_pct": {
+        "ESTIMATE": 88.5,
+        "REPORTED": 7.9,
+        "VERIFIED": 3.6
+      },
+      "non_recurring": {
+        "tooling_usd": 150000,
+        "mask_set_usd": 9000000,
+        "soc_programme_usd": 250000000,
+        "total_usd": 259150000
+      },
+      "non_recurring_per_unit_usd": 2591500.0,
+      "tooling_per_unit_usd": 1500.0,
+      "lines": [
+        {
+          "subsystem": "SoC",
+          "item": "Strata S1 (die, package, test, IP royalties; excludes non-recurring cost)",
+          "usd": 1224.31,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RAM",
+          "item": "8 GB LPDDR5X package-on-package",
+          "usd": 120.0,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Storage",
+          "item": "8 x 512 Gb raw NAND dies (Tier W + Tier U)",
+          "usd": 120.84,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Storage",
+          "item": "Known-good-die test, stacking, substrate and package of the NAND SiP",
+          "usd": 60.42,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "Main board, 10-layer any-layer HDI, 56 x 69 mm (bare)",
+          "usd": 150.0,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "22 x 22uF 4V",
+          "usd": 3.52,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "46 x 4.7uF 4V",
+          "usd": 2.944,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "134 x 1uF 4V",
+          "usd": 4.288,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "13 x 10uF 4V",
+          "usd": 0.832,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "31 x 100nF 6.3V",
+          "usd": 0.341,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "28 x 1uF 6.3V",
+          "usd": 0.896,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x PMIC-CORE",
+          "usd": 7.04,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "9 x 0.22uH",
+          "usd": 2.52,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "31 x 10uF 10V",
+          "usd": 1.984,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 12pF C0G",
+          "usd": 0.022,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "15 x 100k",
+          "usd": 0.096,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 32.768kHz",
+          "usd": 0.64,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TCXO 38.4MHz",
+          "usd": 0.99,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "12 x 2.2k",
+          "usd": 0.0768,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "12 x 220nF 6.3V",
+          "usd": 0.132,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TCK",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TMS",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TDI",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TRST_N",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TDO",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x UART0_TX",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x UART0_RX",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE0",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 10uF 6.3V",
+          "usd": 0.128,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x PMIC-PLATFORM",
+          "usd": 5.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "8 x 0.47uH",
+          "usd": 2.24,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CHG-SC-2:1",
+          "usd": 2.42,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "14 x 22uF 10V",
+          "usd": 2.24,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CHG-BUCK-NVDC",
+          "usd": 1.98,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.0uH",
+          "usd": 0.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 47nF 10V",
+          "usd": 0.011,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "6 x 10uF 25V",
+          "usd": 0.96,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "3 x 4.7uF 6.3V",
+          "usd": 0.192,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10k 1%",
+          "usd": 0.0064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x FUEL-GAUGE",
+          "usd": 1.21,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 2mR 1%",
+          "usd": 0.24,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BATTERY",
+          "usd": 0.44,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x USB-PD",
+          "usd": 1.76,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SBU-SWITCH",
+          "usd": 0.55,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x AMOLED-PMIC",
+          "usd": 1.32,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 4.7uH",
+          "usd": 0.56,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10uH",
+          "usd": 0.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x DISPLAY 60P",
+          "usd": 0.484,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SUB-BOARD 60P",
+          "usd": 0.484,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-M 40P",
+          "usd": 0.352,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-UW 30P",
+          "usd": 0.308,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-F 24P",
+          "usd": 0.264,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x KEYS/FP 16P",
+          "usd": 0.22,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "1 x FLASH-LED-DRV",
+          "usd": 0.66,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "3 x 1.0uH",
+          "usd": 0.84,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "1 x FLASH LED",
+          "usd": 0.33,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x 5G-MODEM-BB",
+          "usd": 30.8,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x MODEM-PMIC",
+          "usd": 2.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x XTAL 76.8MHz",
+          "usd": 0.22,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x RF-TRANSCEIVER",
+          "usd": 8.8,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x ENVELOPE-TRACKER",
+          "usd": 2.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.5uH",
+          "usd": 0.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-LB",
+          "usd": 4.84,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-MHB",
+          "usd": 6.6,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-UHB",
+          "usd": 6.6,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x DRX-MODULE-1",
+          "usd": 2.64,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x DRX-MODULE-2",
+          "usd": 2.64,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x GNSS-LNA",
+          "usd": 0.44,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "4 x ANT-TUNER",
+          "usd": 1.76,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI7-BT",
+          "usd": 9.9,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x XTAL 40MHz",
+          "usd": 0.22,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI-FEM-0",
+          "usd": 1.54,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI-FEM-1",
+          "usd": 1.54,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x NFC",
+          "usd": 1.98,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_MHB",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_UHB",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_DIV1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_DIV2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_GNSS",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_WF0",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_WF1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x NFC_ANT1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x NFC_ANT2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SPK1_P",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SPK1_N",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x RF COAX",
+          "usd": 0.176,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x NANO-SIM",
+          "usd": 0.55,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x eSIM",
+          "usd": 1.32,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x IMU 6-AXIS",
+          "usd": 1.98,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x MAGNETOMETER",
+          "usd": 0.55,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x BAROMETER",
+          "usd": 0.99,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x HALL",
+          "usd": 0.132,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x SMART-AMP",
+          "usd": 1.54,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x HAPTIC-DRV",
+          "usd": 0.99,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x MEMS-MIC PDM",
+          "usd": 0.66,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Display",
+          "item": "Display module: 6.7 in LTPO AMOLED 1260x2800, touch, cover glass, laminated",
+          "usd": 187.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Battery",
+          "item": "Battery pack: 25.0 Wh silicon-carbon pouch cell, protection circuit, connector",
+          "usd": 22.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Main camera module: 50 MP 1/1.3 in, OIS, lens, actuator",
+          "usd": 45.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Ultrawide camera module: 50 MP, autofocus",
+          "usd": 20.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Front camera module: 12 MP",
+          "usd": 10.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Chassis",
+          "item": "Mid-frame (aluminium), back glass, buttons, SIM tray, camera cover",
+          "usd": 42.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cooling",
+          "item": "Vapour chamber 114 x 53 x 0.30 mm",
+          "usd": 8.75,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cooling",
+          "item": "Graphite sheets, thermal interface material, shield cans",
+          "usd": 4.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "Bottom daughter board with USB-C receptacle, flex to main board",
+          "usd": 6.25,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "Antennas (frame feeds, flex antennas), coax, NFC coil",
+          "usd": 7.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "Two speakers, linear resonant actuator, two more microphones",
+          "usd": 8.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "Fingerprint sensor (side), ambient light and proximity sensor",
+          "usd": 6.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Chassis",
+          "item": "Gaskets, adhesives, screws, labels",
+          "usd": 3.75,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Packaging",
+          "item": "Retail box, USB-C cable, documents (no charger)",
+          "usd": 7.5,
+          "confidence": "ESTIMATE"
+        }
+      ]
+    },
+    "B": {
+      "name": "Small-scale manufacturing",
+      "units": 10000,
+      "note": "One wafer lot. Contract manufacturer, single line. Distributor or small-contract component pricing.",
+      "soc": {
+        "die_area_mm2": 72.0,
+        "wafer_price_usd": 12350,
+        "gross_dies_per_wafer": 865,
+        "die_yield": 0.8674,
+        "good_dies_per_wafer": 750,
+        "wafers_started": 25,
+        "die_usd": 28.74,
+        "package_and_test_usd": 10.0,
+        "royalties_usd": 3.0,
+        "unit_usd": 42.54
+      },
+      "board_part_count": 469,
+      "by_subsystem": {
+        "SoC": 42.54,
+        "RAM": 100.0,
+        "Storage": 151.05,
+        "Motherboard": 47.38,
+        "Display": 101.25,
+        "Battery": 12.15,
+        "Cameras": 41.13,
+        "RF": 59.39,
+        "Chassis": 24.98,
+        "Cooling": 7.16,
+        "Sensors": 5.83,
+        "Audio and haptics": 6.62,
+        "Packaging": 4.05
+      },
+      "components_usd": 603.53,
+      "assembly_usd": 35.0,
+      "test_usd": 9.0,
+      "line_yield": 0.95,
+      "yield_loss_usd": 34.08,
+      "unit_cost_usd": 681.61,
+      "confidence_split_usd": {
+        "ESTIMATE": 478.6,
+        "REPORTED": 100.0,
+        "VERIFIED": 103.0
+      },
+      "confidence_split_pct": {
+        "ESTIMATE": 70.2,
+        "REPORTED": 14.7,
+        "VERIFIED": 15.1
+      },
+      "non_recurring": {
+        "tooling_usd": 1200000,
+        "mask_set_usd": 9000000,
+        "soc_programme_usd": 250000000,
+        "total_usd": 260200000
+      },
+      "non_recurring_per_unit_usd": 26020.0,
+      "tooling_per_unit_usd": 120.0,
+      "lines": [
+        {
+          "subsystem": "SoC",
+          "item": "Strata S1 (die, package, test, IP royalties; excludes non-recurring cost)",
+          "usd": 42.54,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RAM",
+          "item": "8 GB LPDDR5X package-on-package",
+          "usd": 100.0,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Storage",
+          "item": "8 x 512 Gb raw NAND dies (Tier W + Tier U)",
+          "usd": 100.7,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Storage",
+          "item": "Known-good-die test, stacking, substrate and package of the NAND SiP",
+          "usd": 50.35,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "Main board, 10-layer any-layer HDI, 56 x 69 mm (bare)",
+          "usd": 14.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "22 x 22uF 4V",
+          "usd": 1.76,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "46 x 4.7uF 4V",
+          "usd": 2.162,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "134 x 1uF 4V",
+          "usd": 2.144,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "13 x 10uF 4V",
+          "usd": 0.416,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "31 x 100nF 6.3V",
+          "usd": 0.186,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "28 x 1uF 6.3V",
+          "usd": 0.448,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x PMIC-CORE",
+          "usd": 4.48,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "9 x 0.22uH",
+          "usd": 1.26,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "31 x 10uF 10V",
+          "usd": 0.992,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 12pF C0G",
+          "usd": 0.012,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "15 x 100k",
+          "usd": 0.048,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 32.768kHz",
+          "usd": 0.32,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TCXO 38.4MHz",
+          "usd": 0.63,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "12 x 2.2k",
+          "usd": 0.0384,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "12 x 220nF 6.3V",
+          "usd": 0.072,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TCK",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TMS",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TDI",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TRST_N",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TDO",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x UART0_TX",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x UART0_RX",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE0",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 10uF 6.3V",
+          "usd": 0.064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x PMIC-PLATFORM",
+          "usd": 3.36,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "8 x 0.47uH",
+          "usd": 1.12,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CHG-SC-2:1",
+          "usd": 1.54,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "14 x 22uF 10V",
+          "usd": 1.12,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CHG-BUCK-NVDC",
+          "usd": 1.26,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.0uH",
+          "usd": 0.14,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 47nF 10V",
+          "usd": 0.006,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "6 x 10uF 25V",
+          "usd": 0.48,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "3 x 4.7uF 6.3V",
+          "usd": 0.141,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10k 1%",
+          "usd": 0.0032,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x FUEL-GAUGE",
+          "usd": 0.77,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 2mR 1%",
+          "usd": 0.12,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BATTERY",
+          "usd": 0.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x USB-PD",
+          "usd": 1.12,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SBU-SWITCH",
+          "usd": 0.35,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x AMOLED-PMIC",
+          "usd": 0.84,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 4.7uH",
+          "usd": 0.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10uH",
+          "usd": 0.14,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x DISPLAY 60P",
+          "usd": 0.308,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SUB-BOARD 60P",
+          "usd": 0.308,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-M 40P",
+          "usd": 0.224,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-UW 30P",
+          "usd": 0.196,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-F 24P",
+          "usd": 0.168,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x KEYS/FP 16P",
+          "usd": 0.14,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "1 x FLASH-LED-DRV",
+          "usd": 0.42,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "3 x 1.0uH",
+          "usd": 0.42,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "1 x FLASH LED",
+          "usd": 0.21,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x 5G-MODEM-BB",
+          "usd": 19.6,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x MODEM-PMIC",
+          "usd": 1.4,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x XTAL 76.8MHz",
+          "usd": 0.14,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x RF-TRANSCEIVER",
+          "usd": 5.6,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x ENVELOPE-TRACKER",
+          "usd": 1.4,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.5uH",
+          "usd": 0.14,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-LB",
+          "usd": 3.08,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-MHB",
+          "usd": 4.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-UHB",
+          "usd": 4.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x DRX-MODULE-1",
+          "usd": 1.68,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x DRX-MODULE-2",
+          "usd": 1.68,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x GNSS-LNA",
+          "usd": 0.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "4 x ANT-TUNER",
+          "usd": 1.12,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI7-BT",
+          "usd": 6.3,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x XTAL 40MHz",
+          "usd": 0.14,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI-FEM-0",
+          "usd": 0.98,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI-FEM-1",
+          "usd": 0.98,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x NFC",
+          "usd": 1.26,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_MHB",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_UHB",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_DIV1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_DIV2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_GNSS",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_WF0",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_WF1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x NFC_ANT1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x NFC_ANT2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SPK1_P",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SPK1_N",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x RF COAX",
+          "usd": 0.112,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x NANO-SIM",
+          "usd": 0.35,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x eSIM",
+          "usd": 0.84,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x IMU 6-AXIS",
+          "usd": 1.26,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x MAGNETOMETER",
+          "usd": 0.35,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x BAROMETER",
+          "usd": 0.63,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x HALL",
+          "usd": 0.084,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x SMART-AMP",
+          "usd": 0.98,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x HAPTIC-DRV",
+          "usd": 0.63,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x MEMS-MIC PDM",
+          "usd": 0.42,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Display",
+          "item": "Display module: 6.7 in LTPO AMOLED 1260x2800, touch, cover glass, laminated",
+          "usd": 101.25,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Battery",
+          "item": "Battery pack: 25.0 Wh silicon-carbon pouch cell, protection circuit, connector",
+          "usd": 12.15,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Main camera module: 50 MP 1/1.3 in, OIS, lens, actuator",
+          "usd": 24.3,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Ultrawide camera module: 50 MP, autofocus",
+          "usd": 10.8,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Front camera module: 12 MP",
+          "usd": 5.4,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Chassis",
+          "item": "Mid-frame (aluminium), back glass, buttons, SIM tray, camera cover",
+          "usd": 22.95,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cooling",
+          "item": "Vapour chamber 114 x 53 x 0.30 mm",
+          "usd": 4.725,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cooling",
+          "item": "Graphite sheets, thermal interface material, shield cans",
+          "usd": 2.43,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "Bottom daughter board with USB-C receptacle, flex to main board",
+          "usd": 3.375,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "Antennas (frame feeds, flex antennas), coax, NFC coil",
+          "usd": 4.05,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "Two speakers, linear resonant actuator, two more microphones",
+          "usd": 4.59,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "Fingerprint sensor (side), ambient light and proximity sensor",
+          "usd": 3.51,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Chassis",
+          "item": "Gaskets, adhesives, screws, labels",
+          "usd": 2.025,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Packaging",
+          "item": "Retail box, USB-C cable, documents (no charger)",
+          "usd": 4.05,
+          "confidence": "ESTIMATE"
+        }
+      ]
+    },
+    "C": {
+      "name": "Large-scale manufacturing",
+      "units": 5000000,
+      "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+      "soc": {
+        "die_area_mm2": 72.0,
+        "wafer_price_usd": 9500,
+        "gross_dies_per_wafer": 865,
+        "die_yield": 0.9376,
+        "good_dies_per_wafer": 811,
+        "wafers_started": 6420,
+        "die_usd": 11.71,
+        "package_and_test_usd": 5.5,
+        "royalties_usd": 3.0,
+        "unit_usd": 20.57
+      },
+      "board_part_count": 469,
+      "by_subsystem": {
+        "SoC": 20.57,
+        "RAM": 80.0,
+        "Storage": 120.84,
+        "Motherboard": 21.64,
+        "Display": 75.0,
+        "Battery": 9.0,
+        "Cameras": 30.45,
+        "RF": 42.53,
+        "Chassis": 18.5,
+        "Cooling": 5.3,
+        "Sensors": 4.26,
+        "Audio and haptics": 4.85,
+        "Packaging": 3.0
+      },
+      "components_usd": 435.94,
+      "assembly_usd": 12.0,
+      "test_usd": 3.5,
+      "line_yield": 0.98,
+      "yield_loss_usd": 9.21,
+      "unit_cost_usd": 460.65,
+      "confidence_split_usd": {
+        "ESTIMATE": 300.09,
+        "REPORTED": 80.0,
+        "VERIFIED": 80.56
+      },
+      "confidence_split_pct": {
+        "ESTIMATE": 65.1,
+        "REPORTED": 17.4,
+        "VERIFIED": 17.5
+      },
+      "non_recurring": {
+        "tooling_usd": 9000000,
+        "mask_set_usd": 9000000,
+        "soc_programme_usd": 250000000,
+        "total_usd": 268000000
+      },
+      "non_recurring_per_unit_usd": 53.6,
+      "tooling_per_unit_usd": 1.8,
+      "lines": [
+        {
+          "subsystem": "SoC",
+          "item": "Strata S1 (die, package, test, IP royalties; excludes non-recurring cost)",
+          "usd": 20.57,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RAM",
+          "item": "8 GB LPDDR5X package-on-package",
+          "usd": 80.0,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Storage",
+          "item": "8 x 512 Gb raw NAND dies (Tier W + Tier U)",
+          "usd": 80.56,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Storage",
+          "item": "Known-good-die test, stacking, substrate and package of the NAND SiP",
+          "usd": 40.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "Main board, 10-layer any-layer HDI, 56 x 69 mm (bare)",
+          "usd": 4.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "22 x 22uF 4V",
+          "usd": 0.44,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "46 x 4.7uF 4V",
+          "usd": 0.276,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "134 x 1uF 4V",
+          "usd": 0.536,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "13 x 10uF 4V",
+          "usd": 0.104,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "31 x 100nF 6.3V",
+          "usd": 0.0465,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "28 x 1uF 6.3V",
+          "usd": 0.112,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x PMIC-CORE",
+          "usd": 3.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "9 x 0.22uH",
+          "usd": 0.315,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "31 x 10uF 10V",
+          "usd": 0.248,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 12pF C0G",
+          "usd": 0.003,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "15 x 100k",
+          "usd": 0.012,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 32.768kHz",
+          "usd": 0.08,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TCXO 38.4MHz",
+          "usd": 0.45,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "12 x 2.2k",
+          "usd": 0.0096,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "12 x 220nF 6.3V",
+          "usd": 0.018,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TCK",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TMS",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TDI",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TRST_N",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x JTAG_TDO",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x UART0_TX",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x UART0_RX",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE0",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BOOT_MODE2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 10uF 6.3V",
+          "usd": 0.016,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x PMIC-PLATFORM",
+          "usd": 2.4,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "8 x 0.47uH",
+          "usd": 0.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CHG-SC-2:1",
+          "usd": 1.1,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "14 x 22uF 10V",
+          "usd": 0.28,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CHG-BUCK-NVDC",
+          "usd": 0.9,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.0uH",
+          "usd": 0.035,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 47nF 10V",
+          "usd": 0.0015,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "6 x 10uF 25V",
+          "usd": 0.12,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "3 x 4.7uF 6.3V",
+          "usd": 0.018,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10k 1%",
+          "usd": 0.0008,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x FUEL-GAUGE",
+          "usd": 0.55,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 2mR 1%",
+          "usd": 0.03,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x BATTERY",
+          "usd": 0.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x USB-PD",
+          "usd": 0.8,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SBU-SWITCH",
+          "usd": 0.25,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x AMOLED-PMIC",
+          "usd": 0.6,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 4.7uH",
+          "usd": 0.07,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10uH",
+          "usd": 0.035,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x DISPLAY 60P",
+          "usd": 0.22,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SUB-BOARD 60P",
+          "usd": 0.22,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-M 40P",
+          "usd": 0.16,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-UW 30P",
+          "usd": 0.14,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x CAMERA-F 24P",
+          "usd": 0.12,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x KEYS/FP 16P",
+          "usd": 0.1,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "1 x FLASH-LED-DRV",
+          "usd": 0.3,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "3 x 1.0uH",
+          "usd": 0.105,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "1 x FLASH LED",
+          "usd": 0.15,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x 5G-MODEM-BB",
+          "usd": 14.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x MODEM-PMIC",
+          "usd": 1.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x XTAL 76.8MHz",
+          "usd": 0.1,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x RF-TRANSCEIVER",
+          "usd": 4.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x ENVELOPE-TRACKER",
+          "usd": 1.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.5uH",
+          "usd": 0.035,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-LB",
+          "usd": 2.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-MHB",
+          "usd": 3.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x PAMiD-UHB",
+          "usd": 3.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x DRX-MODULE-1",
+          "usd": 1.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x DRX-MODULE-2",
+          "usd": 1.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x GNSS-LNA",
+          "usd": 0.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "4 x ANT-TUNER",
+          "usd": 0.8,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI7-BT",
+          "usd": 4.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x XTAL 40MHz",
+          "usd": 0.1,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI-FEM-0",
+          "usd": 0.7,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x WIFI-FEM-1",
+          "usd": 0.7,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x NFC",
+          "usd": 0.9,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_MHB",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_UHB",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_DIV1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_DIV2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_GNSS",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_WF0",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x ANT_WF1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x NFC_ANT1",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x NFC_ANT2",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SPK1_P",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x SPK1_N",
+          "usd": 0.0,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x RF COAX",
+          "usd": 0.08,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x NANO-SIM",
+          "usd": 0.25,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "1 x eSIM",
+          "usd": 0.6,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x IMU 6-AXIS",
+          "usd": 0.9,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x MAGNETOMETER",
+          "usd": 0.25,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x BAROMETER",
+          "usd": 0.45,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "1 x HALL",
+          "usd": 0.06,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x SMART-AMP",
+          "usd": 0.7,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x HAPTIC-DRV",
+          "usd": 0.45,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "1 x MEMS-MIC PDM",
+          "usd": 0.3,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Display",
+          "item": "Display module: 6.7 in LTPO AMOLED 1260x2800, touch, cover glass, laminated",
+          "usd": 75.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Battery",
+          "item": "Battery pack: 25.0 Wh silicon-carbon pouch cell, protection circuit, connector",
+          "usd": 9.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Main camera module: 50 MP 1/1.3 in, OIS, lens, actuator",
+          "usd": 18.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Ultrawide camera module: 50 MP, autofocus",
+          "usd": 8.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cameras",
+          "item": "Front camera module: 12 MP",
+          "usd": 4.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Chassis",
+          "item": "Mid-frame (aluminium), back glass, buttons, SIM tray, camera cover",
+          "usd": 17.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cooling",
+          "item": "Vapour chamber 114 x 53 x 0.30 mm",
+          "usd": 3.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Cooling",
+          "item": "Graphite sheets, thermal interface material, shield cans",
+          "usd": 1.8,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "Bottom daughter board with USB-C receptacle, flex to main board",
+          "usd": 2.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "RF",
+          "item": "Antennas (frame feeds, flex antennas), coax, NFC coil",
+          "usd": 3.0,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Audio and haptics",
+          "item": "Two speakers, linear resonant actuator, two more microphones",
+          "usd": 3.4,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Sensors",
+          "item": "Fingerprint sensor (side), ambient light and proximity sensor",
+          "usd": 2.6,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Chassis",
+          "item": "Gaskets, adhesives, screws, labels",
+          "usd": 1.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Packaging",
+          "item": "Retail box, USB-C cable, documents (no charger)",
+          "usd": 3.0,
+          "confidence": "ESTIMATE"
+        }
+      ]
+    }
+  },
+  "bounds": {
+    "C_low": {
+      "name": "Large-scale manufacturing",
+      "units": 5000000,
+      "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+      "soc": {
+        "die_area_mm2": 62.0,
+        "wafer_price_usd": 8100,
+        "gross_dies_per_wafer": 1012,
+        "die_yield": 0.946,
+        "good_dies_per_wafer": 957,
+        "wafers_started": 5439,
+        "die_usd": 8.46,
+        "package_and_test_usd": 5.5,
+        "royalties_usd": 1.5,
+        "unit_usd": 15.75
+      },
+      "board_part_count": 469,
+      "by_subsystem": {
+        "SoC": 15.75,
+        "RAM": 62.4,
+        "Storage": 104.73,
+        "Motherboard": 13.98,
+        "Display": 55.0,
+        "Battery": 6.0,
+        "Cameras": 21.3,
+        "RF": 27.72,
+        "Chassis": 13.0,
+        "Cooling": 3.0,
+        "Sensors": 2.69,
+        "Audio and haptics": 3.25,
+        "Packaging": 2.0
+      },
+      "components_usd": 330.82,
+      "assembly_usd": 8.0,
+      "test_usd": 2.0,
+      "line_yield": 0.98,
+      "yield_loss_usd": 6.96,
+      "unit_cost_usd": 347.78,
+      "confidence_split_usd": {
+        "ESTIMATE": 204.82,
+        "REPORTED": 62.4,
+        "VERIFIED": 80.56
+      },
+      "confidence_split_pct": {
+        "ESTIMATE": 58.9,
+        "REPORTED": 17.9,
+        "VERIFIED": 23.2
+      },
+      "non_recurring": {
+        "tooling_usd": 5000000,
+        "mask_set_usd": 3500000,
+        "soc_programme_usd": 150000000,
+        "total_usd": 158500000
+      },
+      "non_recurring_per_unit_usd": 31.7,
+      "tooling_per_unit_usd": 1.0
+    },
+    "C_high": {
+      "name": "Large-scale manufacturing",
+      "units": 5000000,
+      "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+      "soc": {
+        "die_area_mm2": 90.0,
+        "wafer_price_usd": 10900,
+        "gross_dies_per_wafer": 685,
+        "die_yield": 0.9227,
+        "good_dies_per_wafer": 632,
+        "wafers_started": 8237,
+        "die_usd": 17.25,
+        "package_and_test_usd": 5.5,
+        "royalties_usd": 6.0,
+        "unit_usd": 29.21
+      },
+      "board_part_count": 469,
+      "by_subsystem": {
+        "SoC": 29.21,
+        "RAM": 168.0,
+        "Storage": 297.44,
+        "Motherboard": 36.02,
+        "Display": 100.0,
+        "Battery": 13.0,
+        "Cameras": 44.8,
+        "RF": 67.05,
+        "Chassis": 27.5,
+        "Cooling": 9.0,
+        "Sensors": 6.87,
+        "Audio and haptics": 8.0,
+        "Packaging": 5.0
+      },
+      "components_usd": 811.89,
+      "assembly_usd": 20.0,
+      "test_usd": 6.0,
+      "line_yield": 0.98,
+      "yield_loss_usd": 17.1,
+      "unit_cost_usd": 854.99,
+      "confidence_split_usd": {
+        "ESTIMATE": 538.27,
+        "REPORTED": 168.0,
+        "VERIFIED": 148.72
+      },
+      "confidence_split_pct": {
+        "ESTIMATE": 63.0,
+        "REPORTED": 19.6,
+        "VERIFIED": 17.4
+      },
+      "non_recurring": {
+        "tooling_usd": 18000000,
+        "mask_set_usd": 15000000,
+        "soc_programme_usd": 400000000,
+        "total_usd": 433000000
+      },
+      "non_recurring_per_unit_usd": 86.6,
+      "tooling_per_unit_usd": 3.6
+    }
+  },
+  "memory_comparison": {
+    "low": {
+      "strata_usd": 167.13,
+      "conventional_usd": 237.58,
+      "saving_usd": 70.46
+    },
+    "value": {
+      "strata_usd": 200.84,
+      "conventional_usd": 288.9,
+      "saving_usd": 88.06
+    },
+    "high": {
+      "strata_usd": 465.44,
+      "conventional_usd": 633.44,
+      "saving_usd": 168.0
+    }
+  },
+  "not_included": [
+    "Cellular standard-essential patent royalties and codec licences (percent of selling price; negotiated)",
+    "Modem and carrier certification, regulatory approvals (research/04 estimates US$5-20 M for a carrier-certified product)",
+    "Software development, long-term update engineering, warranty reserve, logistics, duties, sales margin"
+  ],
+  "storage_variants": [
+    {
+      "dies": 8,
+      "raw_capacity_gb": 512,
+      "stream_gb_s": 19.2,
+      "storage_usd": 120.84,
+      "unit_cost_usd": 460.65
+    },
+    {
+      "dies": 6,
+      "raw_capacity_gb": 384,
+      "stream_gb_s": 14.4,
+      "storage_usd": 90.63,
+      "unit_cost_usd": 429.82
+    },
+    {
+      "dies": 4,
+      "raw_capacity_gb": 256,
+      "stream_gb_s": 9.6,
+      "storage_usd": 60.42,
+      "unit_cost_usd": 399.0
+    }
+  ]
+}

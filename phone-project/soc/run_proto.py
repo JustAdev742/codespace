@@ -86,6 +86,9 @@ def generate(d: Path) -> dict:
             "row_blocks": n_blocks, "chunks": n_chunks, "pages_per_track": pages, "firmware_bytes": len(blob)}
 
 
+PNR_TIMEOUT = 5400
+
+
 def fpga(d: Path) -> dict:
     f = d / "fpga"
     f.mkdir(exist_ok=True)
@@ -103,31 +106,41 @@ def fpga(d: Path) -> dict:
                                'LOCATE COMP "pass" SITE "N1";\nIOBUF PORT "pass" IO_TYPE=LVCMOS33;\n')
     srcs = " ".join(str(r) for r in RTL)
     must(["yosys", "-q", "-l", "yosys.log", "-p", f"read_verilog -sv {srcs} top.v; synth_ecp5 -top top -json top.json"], cwd=f)
-    p = subprocess.run(["nextpnr-ecp5", "--85k", "--package", "CABGA381", "--json", "top.json", "--lpf", "top.lpf",
-                        "--textcfg", "top.config", "--freq", "25", "--timing-allow-fail", "--seed", "1"],
-                       cwd=f, capture_output=True, text=True)
-    log = p.stdout + p.stderr
-    (f / "nextpnr.log").write_text(log)
-    if p.returncode != 0:
-        util = {k.strip(): f"{a}/{b}" for k, a, b in re.findall(r"Info:\s+(Total LUT4s|Total DFFs|DP16KD):\s+(\d+)/\s*(\d+)", log)}
-        return {"status": "place-and-route failed", "device": "Lattice ECP5 LFE5U-85F CABGA381", "utilisation": util,
+    dev = "Lattice ECP5 LFE5U-85F CABGA381"
+    cells = dict(re.findall(r"^\s+(LUT4|TRELLIS_FF|DP16KD|CCU2C)\s+(\d+)$", (f / "yosys.log").read_text(), re.M))
+    synth = {k: int(v) for k, v in cells.items()}
+    timed_out = False
+    with open(f / "nextpnr.log", "w") as lf:
+        try:
+            rc = subprocess.run(["nextpnr-ecp5", "--85k", "--package", "CABGA381", "--json", "top.json", "--lpf", "top.lpf",
+                                 "--textcfg", "top.config", "--freq", "25", "--timing-allow-fail", "--seed", "1"],
+                                cwd=f, stdout=lf, stderr=subprocess.STDOUT, timeout=PNR_TIMEOUT).returncode
+        except subprocess.TimeoutExpired:
+            timed_out, rc = True, -1
+    log = (f / "nextpnr.log").read_text()
+    util = {k.strip(): f"{a}/{b}" for k, a, b in re.findall(r"Info:\s+(Total LUT4s|Total DFFs|DP16KD):\s+(\d+)/\s*(\d+)", log)}
+    if timed_out:
+        return {"status": f"place-and-route did not finish within {PNR_TIMEOUT} s and was stopped", "device": dev,
+                "synthesis_cells": synth, "utilisation": util}
+    if rc != 0:
+        return {"status": "place-and-route failed", "device": dev, "synthesis_cells": synth, "utilisation": util,
                 "detail": [l for l in log.splitlines() if l.startswith("ERROR")][:2]}
     fmax = re.findall(r"Max frequency for clock\s+'[^']+': ([0-9.]+) MHz", log)
-    util = {k.strip(): f"{a}/{b}" for k, a, b in re.findall(r"Info:\s+(Total LUT4s|Total DFFs|DP16KD):\s+(\d+)/\s*(\d+)", log)}
-    return {"status": "placed and routed (no bitstream loaded on hardware)", "device": "Lattice ECP5 LFE5U-85F CABGA381",
+    return {"status": "placed and routed (no bitstream loaded on hardware)", "device": dev, "synthesis_cells": synth,
             "fmax_mhz": float(fmax[-1]) if fmax else None, "target_mhz": 25.0, "utilisation": util}
 
 
 def main() -> None:
-    global ROWS, LANES
+    global ROWS, LANES, PNR_TIMEOUT
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "verification/results/prototype_soc.json"))
     ap.add_argument("--build", default=str(ROOT / "build/soc"))
     ap.add_argument("--fpga", action="store_true")
     ap.add_argument("--rows", type=int, default=ROWS, help="NPU rows computed per sweep step")
     ap.add_argument("--lanes", type=int, default=LANES, help="NPU lanes (independent activation vectors)")
+    ap.add_argument("--pnr-timeout", type=int, default=PNR_TIMEOUT, help="seconds allowed for place-and-route")
     args = ap.parse_args()
-    ROWS, LANES = args.rows, args.lanes
+    ROWS, LANES, PNR_TIMEOUT = args.rows, args.lanes, args.pnr_timeout
     d = Path(args.build)
     d.mkdir(parents=True, exist_ok=True)
     info = generate(d)
