@@ -246,7 +246,7 @@ def to_power_class(text: str, names):
 
 
 # via spans offered to the autorouter beside the full-depth one: (first layer, last layer, pad diameter in um)
-VIA_SPANS = [(0, 2, 200), (7, 9, 200), (2, 7, 250)]
+VIA_SPANS = [(0, 2, 200), (7, 9, 200), (2, 7, 250), (0, 7, 200), (2, 9, 200)]
 
 
 def hdi_vias(text: str):
@@ -267,7 +267,8 @@ def hdi_vias(text: str):
         blocks.append(f"    (padstack {name}\n{shapes}\n      (attach on)\n    )\n")
     start = text.index("    (padstack " + full.group(1))
     text = text[:start] + "".join(blocks) + text[start:]
-    text = text.replace(f"(via {full.group(1)})", f"(via {full.group(1)} {' '.join(names)})")
+    assert f"(via {full.group(1)})" in text
+    text = text.replace(f"(via {full.group(1)})", f"(via {full.group(1)} {' '.join(names)})\n    (control (via_at_smd on))")
     text, m = re.subn(r"\(use_via %s\)" % re.escape(full.group(1)), f"(use_via {full.group(1)} {' '.join(names)})", text)
     assert m, "no net class names its via"
     return text, [f"{ORDER[a]}-{ORDER[b]}" for a, b, _ in VIA_SPANS]

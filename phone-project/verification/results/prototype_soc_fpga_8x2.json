@@ -8,17 +8,17 @@
   "chunks": 9,
   "pages_per_track": 3,
   "flash_pages_per_track": 16,
-  "firmware_bytes": 3664,
+  "firmware_bytes": 3748,
   "simulators": {
     "verilator": {
       "result": "PASS",
-      "detail": "cycles=59562",
-      "seconds": 7.5
+      "detail": "cycles=59069",
+      "seconds": 6.6
     },
     "icarus": {
       "result": "PASS",
-      "detail": "cycles=59562",
-      "seconds": 25.3
+      "detail": "cycles=59069",
+      "seconds": 22.1
     }
   },
   "firmware_console": [
@@ -36,16 +36,16 @@
     "device": "Lattice ECP5 LFE5U-85F CABGA381",
     "router": "router2",
     "synthesis_cells": {
-      "CCU2C": 6661,
+      "CCU2C": 6713,
       "DP16KD": 24,
-      "LUT4": 24215,
-      "TRELLIS_FF": 5077
+      "LUT4": 24222,
+      "TRELLIS_FF": 5082
     },
-    "fmax_mhz": 28.55,
+    "fmax_mhz": 26.82,
     "target_mhz": 25.0,
     "utilisation": {
-      "Total LUT4s": "42337/83640",
-      "Total DFFs": "5077/83640",
+      "Total LUT4s": "42448/83640",
+      "Total DFFs": "5082/83640",
       "DP16KD": "24/208"
     }
   }
