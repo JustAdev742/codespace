@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import makeWASocket, {
   Browsers,
   DisconnectReason,
@@ -21,28 +22,50 @@ import qrcode from "qrcode-terminal";
 import type { GroupInfo, Incoming, Transport } from "./bot.js";
 import type { Image } from "./store.js";
 
+export type WhatsAppState =
+  | "not_linked"
+  | "starting"
+  | "waiting_for_scan"
+  | "waiting_for_code"
+  | "connected"
+  | "reconnecting"
+  | "stopped";
+
+export interface WhatsAppStatus {
+  state: WhatsAppState;
+  /** QR payload to show while waiting_for_scan. */
+  qr?: string;
+  /** 8-character code to type on the phone while waiting_for_code. */
+  pairingCode?: string;
+  /** "+447700900123" once connected. */
+  account?: string;
+  /** Why it stopped, or what went wrong last. */
+  note?: string;
+}
+
 export interface WhatsAppOptions {
   /** Folder that keeps the linked-device session (keep it private). */
   authDir: string;
   onMessage: (msg: Incoming) => Promise<void>;
   /** Called every time the connection opens. */
   onReady?: () => void;
-  /** Called when the session can't continue (logged out, replaced). */
-  onFatal?: (reason: string) => void;
+  /** Called whenever the status changes. */
+  onStatus?: (status: WhatsAppStatus) => void;
   log?: (message: string) => void;
 }
 
-/** Reasons after which reconnecting with the same session cannot work. */
-const FATAL: Record<number, string> = {
-  [DisconnectReason.loggedOut]:
-    "WhatsApp logged this device out. Delete the data/auth folder and start again to link it with a new QR code.",
-  [DisconnectReason.connectionReplaced]:
-    "Another copy of the bot opened this WhatsApp session, so this one stopped. Run only one copy at a time.",
-  [DisconnectReason.forbidden]: "WhatsApp refused the connection (forbidden).",
-  [DisconnectReason.multideviceMismatch]: "WhatsApp reported a multi-device mismatch. Delete data/auth and link again.",
-};
-
 const logger = pino({ level: process.env.WA_LOG_LEVEL || "silent" });
+
+type Creds = Awaited<ReturnType<typeof useMultiFileAuthState>>["state"]["creds"];
+
+/** True once a QR scan or a pairing code has finished linking this device. */
+function isLinked(creds: Creds): boolean {
+  return Boolean(creds.me?.id) && (creds.registered || !creds.pairingCode);
+}
+
+function errorCode(error: unknown): number | undefined {
+  return (error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+}
 
 /** Talks to WhatsApp as a linked device (like WhatsApp Web), using Baileys. */
 export class WhatsAppTransport implements Transport {
@@ -51,73 +74,221 @@ export class WhatsAppTransport implements Transport {
   /** Ids of messages this bot sent, so it never answers itself in the "Message yourself" chat. */
   private readonly sentIds = new Set<string>();
   private attempts = 0;
-  private stopped = false;
+  /** Bumped on every new socket, so events from an old one are ignored. */
+  private generation = 0;
+  private linked = false;
+  private current: WhatsAppStatus = { state: "starting" };
+  /** Gives up on a link attempt nobody finished, instead of showing new QR codes forever. */
+  private linkDeadline?: NodeJS.Timeout;
+  private pairing?: { phone: string; requested: boolean; resolve: (code: string) => void; reject: (error: Error) => void };
   private readonly log: (message: string) => void;
 
   constructor(private readonly opts: WhatsAppOptions) {
     this.log = opts.log ?? ((m) => console.log(m));
   }
 
+  status(): WhatsAppStatus {
+    return { ...this.current };
+  }
+
+  /** Connects if this device is already linked; otherwise waits for link(). */
   async start(): Promise<void> {
-    const { state, saveCreds } = await useMultiFileAuthState(this.opts.authDir);
+    const { state } = await useMultiFileAuthState(this.opts.authDir);
+    this.linked = isLinked(state.creds);
+    if (this.linked) await this.connect();
+    else this.setStatus({ state: "not_linked" });
+  }
 
-    const connect = () => {
-      const sock = makeWASocket({
-        auth: state,
-        logger,
-        browser: Browsers.macOS("Jovian Agent"),
-        // Stay "offline" so the phone that owns this number still gets notifications.
-        markOnlineOnConnect: false,
-      });
-      this.sock = sock;
-      sock.ev.on("creds.update", saveCreds);
+  /**
+   * Starts linking this server to a WhatsApp account. Without a phone number it
+   * shows a QR code (see status().qr); with one it returns the code to type on that phone.
+   */
+  async link(phone?: string): Promise<{ pairingCode?: string }> {
+    if (this.linked) throw new Error("WhatsApp is already linked. Unlink it first to use another account.");
+    const digits = phone?.replace(/\D/g, "");
+    if (phone !== undefined && (!digits || digits.length < 8 || digits.length > 15)) {
+      throw new Error("Enter the full number with its country code, e.g. +44 7700 900123.");
+    }
+    this.pairing?.reject(new Error("A new link attempt replaced this one."));
+    this.pairing = undefined;
+    // Start from a clean session so a half-finished attempt can't get in the way.
+    this.generation++;
+    this.sock?.end(undefined);
+    fs.rmSync(this.opts.authDir, { recursive: true, force: true });
+    clearTimeout(this.linkDeadline);
+    this.linkDeadline = setTimeout(() => {
+      if (this.linked) return;
+      this.generation++;
+      this.sock?.end(undefined);
+      this.pairing = undefined;
+      this.setStatus({ state: "not_linked", note: "The code expired before it was used. Start again when your phone is ready." });
+    }, 3 * 60_000);
+    if (!digits) {
+      await this.connect();
+      return {};
+    }
+    const code = new Promise<string>((resolve, reject) => {
+      this.pairing = { phone: digits, requested: false, resolve, reject };
+    });
+    const timeout = setTimeout(() => this.pairing?.reject(new Error("WhatsApp didn't answer in time. Try again.")), 30_000);
+    try {
+      await this.connect();
+      return { pairingCode: await code };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
-      sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
-        if (qr) {
-          this.log("\nScan this QR code in WhatsApp: Settings > Linked devices > Link a device\n");
-          qrcode.generate(qr, { small: true });
-        }
-        if (connection === "open") {
-          this.attempts = 0;
-          this.ownIds = [sock.user?.id, sock.user?.lid]
-            .filter((id): id is string => Boolean(id))
-            .map((id) => jidNormalizedUser(id));
-          this.log(`Connected to WhatsApp as ${this.ownIds.join(" / ")}.`);
-          this.opts.onReady?.();
-        }
-        if (connection === "close" && !this.stopped) {
-          const code = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
-          const fatal = code !== undefined ? FATAL[code] : undefined;
-          if (fatal) {
-            this.stopped = true;
-            this.opts.onFatal?.(fatal);
-            return;
-          }
-          // 515 (restart required) comes right after scanning the QR code: reconnect at once.
-          const delay = code === DisconnectReason.restartRequired ? 0 : Math.min(30_000, 1000 * 2 ** this.attempts++);
-          this.log(`WhatsApp connection closed (${code ?? "no code"}); reconnecting in ${Math.round(delay / 1000)}s.`);
-          setTimeout(connect, delay);
-        }
-      });
+  /** Reconnects a linked session that stopped (e.g. after another copy took over). */
+  async reconnect(): Promise<void> {
+    if (!this.linked) throw new Error("WhatsApp isn't linked yet.");
+    this.attempts = 0;
+    await this.connect();
+  }
 
-      sock.ev.on("messages.upsert", async ({ messages, type }) => {
-        if (type !== "notify") return;
-        for (const m of messages) {
-          try {
-            await this.receive(m);
-          } catch (error) {
-            this.log(`Couldn't handle a message: ${error instanceof Error ? error.stack : error}`);
-          }
-        }
-      });
-    };
-
-    connect();
+  /** Logs this device out of WhatsApp and forgets the session. */
+  async unlink(): Promise<void> {
+    clearTimeout(this.linkDeadline);
+    const sock = this.sock;
+    this.generation++;
+    this.sock = undefined;
+    if (sock?.user) await sock.logout().catch(() => {});
+    sock?.end(undefined);
+    fs.rmSync(this.opts.authDir, { recursive: true, force: true });
+    this.linked = false;
+    this.ownIds = [];
+    this.setStatus({ state: "not_linked", note: "Unlinked. If the phone still lists this device under Linked devices, remove it there." });
   }
 
   stop(): void {
-    this.stopped = true;
+    clearTimeout(this.linkDeadline);
+    this.generation++;
     this.sock?.end(undefined);
+    this.sock = undefined;
+  }
+
+  private setStatus(status: WhatsAppStatus): void {
+    this.current = status;
+    this.opts.onStatus?.(this.status());
+  }
+
+  private async connect(): Promise<void> {
+    const generation = ++this.generation;
+    this.sock?.end(undefined);
+    const { state, saveCreds } = await useMultiFileAuthState(this.opts.authDir);
+    if (generation !== this.generation) return;
+    const live = () => generation === this.generation;
+    if (this.current.state !== "reconnecting") this.setStatus({ state: "starting" });
+
+    const sock = makeWASocket({
+      auth: state,
+      logger,
+      browser: Browsers.macOS("Jovian Agent"),
+      // Stay "offline" so the phone that owns this number still gets notifications.
+      markOnlineOnConnect: false,
+    });
+    this.sock = sock;
+    sock.ev.on("creds.update", () => {
+      if (live()) void saveCreds();
+    });
+
+    sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
+      if (!live()) return;
+      if (qr) this.onQr(sock, qr);
+      if (connection === "open") {
+        clearTimeout(this.linkDeadline);
+        this.attempts = 0;
+        this.linked = true;
+        this.ownIds = [sock.user?.id, sock.user?.lid]
+          .filter((id): id is string => Boolean(id))
+          .map((id) => jidNormalizedUser(id));
+        const account = `+${jidNormalizedUser(sock.user?.id ?? "").split("@")[0]}`;
+        this.setStatus({ state: "connected", account });
+        this.log(`Connected to WhatsApp as ${account}.`);
+        this.opts.onReady?.();
+      }
+      if (connection === "close") this.onClose(state.creds, errorCode(lastDisconnect?.error));
+    });
+
+    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+      if (type !== "notify" || !live()) return;
+      for (const m of messages) {
+        try {
+          await this.receive(m);
+        } catch (error) {
+          this.log(`Couldn't handle a message: ${error instanceof Error ? error.stack : error}`);
+        }
+      }
+    });
+  }
+
+  private onQr(sock: WASocket, qr: string): void {
+    const pairing = this.pairing;
+    if (!pairing) {
+      this.setStatus({ state: "waiting_for_scan", qr });
+      if (process.stdout.isTTY) {
+        this.log("\nScan this QR code in WhatsApp: Settings > Linked devices > Link a device\n");
+        qrcode.generate(qr, { small: true });
+      }
+      return;
+    }
+    if (pairing.requested) return; // WhatsApp keeps sending QR codes; one pairing code is enough
+    pairing.requested = true;
+    sock.requestPairingCode(pairing.phone).then(
+      (code) => {
+        this.setStatus({ state: "waiting_for_code", pairingCode: code });
+        pairing.resolve(code);
+      },
+      (error: unknown) => {
+        this.pairing = undefined;
+        pairing.reject(new Error(`WhatsApp refused to give a code: ${error instanceof Error ? error.message : error}`));
+        this.generation++;
+        sock.end(undefined);
+        this.setStatus({ state: "not_linked", note: "WhatsApp refused the pairing code request. Wait a few minutes, or use the QR code." });
+      },
+    );
+  }
+
+  private onClose(creds: Creds, code: number | undefined): void {
+    this.ownIds = [];
+    if (code === DisconnectReason.loggedOut) {
+      fs.rmSync(this.opts.authDir, { recursive: true, force: true });
+      this.linked = false;
+      this.setStatus({ state: "not_linked", note: "WhatsApp logged this device out (it was removed from Linked devices). Link it again." });
+      return;
+    }
+    if (code === DisconnectReason.connectionReplaced) {
+      this.setStatus({
+        state: "stopped",
+        note: "Another copy of this agent opened the same WhatsApp session, so this one stopped. Run only one copy, then press Reconnect.",
+      });
+      return;
+    }
+    if (!isLinked(creds)) {
+      // A QR code or pairing code ran out before anyone used it.
+      this.pairing?.reject(new Error("The pairing attempt ended. Try again."));
+      this.pairing = undefined;
+      this.linked = false;
+      this.setStatus({
+        state: "not_linked",
+        note: code === DisconnectReason.timedOut ? "The code expired before it was used. Start again when your phone is ready." : `Linking stopped (code ${code ?? "none"}). Try again.`,
+      });
+      return;
+    }
+    this.pairing = undefined;
+    this.linked = true;
+    if (code === DisconnectReason.forbidden || code === DisconnectReason.multideviceMismatch) {
+      this.setStatus({ state: "stopped", note: `WhatsApp refused the connection (code ${code}). Unlink and link again.` });
+      return;
+    }
+    // 515 (restart required) comes right after linking: reconnect at once.
+    const delay = code === DisconnectReason.restartRequired ? 0 : Math.min(60_000, 1000 * 2 ** this.attempts++);
+    this.setStatus({ state: "reconnecting", note: `Connection closed (code ${code ?? "none"}); retrying in ${Math.round(delay / 1000)}s.` });
+    if (code !== DisconnectReason.restartRequired) this.log(`WhatsApp connection closed (${code ?? "no code"}); reconnecting in ${Math.round(delay / 1000)}s.`);
+    const generation = this.generation;
+    setTimeout(() => {
+      if (generation === this.generation) void this.connect();
+    }, delay);
   }
 
   /** Looks up the LIDs of phone-number JIDs, so admins match however WhatsApp addresses them. */
@@ -219,7 +390,7 @@ export class WhatsAppTransport implements Transport {
   }
 
   private socket(): WASocket {
-    if (!this.sock?.user) throw new Error("WhatsApp isn't connected yet.");
+    if (!this.sock?.user) throw new Error("WhatsApp isn't connected right now");
     return this.sock;
   }
 }

@@ -34,6 +34,10 @@ export interface Incoming {
   fromSelf: boolean;
   text: string;
   image?: Image;
+  /** Set by the website and the Claude connector, which check the password or token themselves. */
+  trusted?: boolean;
+  /** Pass the text to the agent even if it looks like a command (e.g. "send"). */
+  noCommands?: boolean;
 }
 
 const CAPTION_LIMIT = 1000;
@@ -70,10 +74,10 @@ function parseCommand(text: string): { name: string; arg?: string } | undefined 
 
 function describeError(error: unknown): string {
   if (error instanceof Anthropic.CredentialsError) {
-    return "I have no Claude credentials. Put ANTHROPIC_API_KEY in the .env file (or run `ant auth login` on this computer) and restart me.";
+    return "I have no Claude API key yet. Paste one on my website (Claude API key), or set ANTHROPIC_API_KEY, then try again.";
   }
   if (error instanceof Anthropic.AuthenticationError) {
-    return "Claude rejected my credentials. Check ANTHROPIC_API_KEY in the .env file.";
+    return "Claude rejected my API key. Paste a new one on my website, or check ANTHROPIC_API_KEY.";
   }
   if (error instanceof Anthropic.RateLimitError) return "Claude is rate limiting me right now. Try again in a minute.";
   if (error instanceof Anthropic.APIConnectionError) return "I couldn't reach Claude (network problem). Try again.";
@@ -104,7 +108,10 @@ export class Bot {
   private readonly transport: Transport;
   private readonly now: () => Date;
   private readonly log: (message: string) => void;
+  /** Extra ids that count as admins (e.g. the terminal user in try-it mode). */
   private readonly adminIds = new Set<string>();
+  /** WhatsApp's anonymous ids (LIDs) for the admin numbers. */
+  private adminLids = new Set<string>();
   private readonly groupChoices = new Map<string, GroupInfo[]>();
   private readonly queues = new Map<string, Promise<void>>();
   private ticking = false;
@@ -116,7 +123,6 @@ export class Bot {
     this.transport = deps.transport;
     this.now = deps.now ?? (() => new Date());
     this.log = deps.log ?? ((m) => console.log(m));
-    this.addAdminIds(this.config.adminNumbers.map((n) => `${n}@s.whatsapp.net`));
   }
 
   /** Adds ids (phone-number JIDs, LIDs) that count as admins. */
@@ -124,9 +130,18 @@ export class Bot {
     for (const id of ids) this.adminIds.add(id);
   }
 
+  /** Replaces the LIDs learned for the admin numbers (call again when the numbers change). */
+  setAdminLids(lids: string[]): void {
+    this.adminLids = new Set(lids);
+  }
+
   isAdmin(msg: Incoming): boolean {
+    if (msg.trusted) return true;
     if (msg.fromSelf) return this.config.allowSelfChat;
-    return this.store.isClaimedAdmin(msg.chatId) || msg.senderIds.some((id) => this.adminIds.has(id));
+    if (this.store.isClaimedAdmin(msg.chatId)) return true;
+    // Read the numbers on every message: they can be changed on the website while running.
+    const numbers = new Set(this.config.adminNumbers.map((n) => `${n}@s.whatsapp.net`));
+    return msg.senderIds.some((id) => numbers.has(id) || this.adminLids.has(id) || this.adminIds.has(id));
   }
 
   get target(): Target | undefined {
@@ -144,7 +159,7 @@ export class Bot {
       } else {
         this.log(
           `Ignored a message from ${msg.senderIds.join(" / ") || msg.chatId}: not an admin. ` +
-            `If that's you, add your number to ADMIN_NUMBERS or send "claim <ADMIN_PASSCODE>".`,
+            `If that's you, add your number under Admin numbers on the website (or ADMIN_NUMBERS), or send "claim <ADMIN_PASSCODE>".`,
         );
       }
       return;
@@ -200,12 +215,13 @@ export class Bot {
     } catch (error) {
       // e.g. WhatsApp dropped mid-command: tell the admin instead of going quiet.
       this.log(`Error handling "${msg.text.slice(0, 40)}": ${error instanceof Error ? error.stack : error}`);
-      await this.say(msg.chatId, `⚠️ That didn't work: ${error instanceof Error ? error.message : error}. Try again in a moment.`).catch(() => {});
+      const reason = (error instanceof Error ? error.message : String(error)).replace(/\.$/, "");
+      await this.say(msg.chatId, `⚠️ That didn't work: ${reason}. Try again in a moment.`).catch(() => {});
     }
   }
 
   private async dispatch(msg: Incoming): Promise<void> {
-    const command = msg.image ? undefined : parseCommand(msg.text);
+    const command = msg.image || msg.noCommands ? undefined : parseCommand(msg.text);
     switch (command?.name) {
       case "send":
         return this.confirm(msg.chatId);

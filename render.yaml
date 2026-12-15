@@ -1,0 +1,25 @@
+# Render Blueprint for the Jovian Games Informational Agent (apps/jovian-agent).
+# New > Blueprint in Render, pick this repository. After the first deploy, open the
+# "Setup link" from the service's Logs to set a password, paste the Claude API key and link WhatsApp.
+services:
+  - type: web
+    name: jovian-agent
+    runtime: node
+    # Starter, not Free: free instances sleep and have no disk, and the WhatsApp link must stay connected.
+    plan: starter
+    rootDir: apps/jovian-agent
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    # Only redeploy when the agent itself changes.
+    buildFilter:
+      paths:
+        - apps/jovian-agent/**
+    # Keeps the WhatsApp session, website settings and the bot's memory across deploys and restarts.
+    disk:
+      name: jovian-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /var/data

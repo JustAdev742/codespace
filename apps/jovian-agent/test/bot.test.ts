@@ -277,7 +277,7 @@ test("missing Claude credentials get a plain explanation", async () => {
   const t = ready();
   t.claude.then(() => new Anthropic.CredentialsError("Could not resolve authentication method."));
   await t.admin(UPDATE);
-  assert.match(t.whatsapp.last(ADMIN_JID)!.text, /no Claude credentials\. Put ANTHROPIC_API_KEY in the \.env file/);
+  assert.match(t.whatsapp.last(ADMIN_JID)!.text, /no Claude API key yet\. Paste one on my website/);
 });
 
 test("if WhatsApp fails mid-command, the admin is told and the draft is kept", async () => {
@@ -287,7 +287,7 @@ test("if WhatsApp fails mid-command, the admin is told and the draft is kept", a
     throw new Error("WhatsApp isn't connected yet.");
   };
   await t.admin("send");
-  assert.match(t.whatsapp.last(ADMIN_JID)!.text, /That didn't work: WhatsApp isn't connected yet\./);
+  assert.match(t.whatsapp.last(ADMIN_JID)!.text, /That didn't work: WhatsApp isn't connected yet\. Try again/);
   assert.ok(t.store.getDraft(ADMIN_JID));
 });
 

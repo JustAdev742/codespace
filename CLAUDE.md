@@ -17,7 +17,8 @@ slash commands, MCP servers and scripts that make them work.
 | `scripts/install-toolkit.sh` | Installs the whole toolkit at user level (`~/.claude`) so any repo, branch or session has it. `scripts/session-start-hook.sh` is the hook other repos copy to run it. |
 | `requirements.txt` | Python deps, annotated with the skill that needs each. |
 | `apps/ghost-typer/` | Ghost Typer, a desktop app built with these skills. `.github/workflows/build.yml` packages it for Windows, macOS and Linux. |
-| `apps/jovian-agent/` | Jovian Games Informational Agent: a Claude Haiku 5.5 WhatsApp bot that turns admin updates into group announcements. Node/TypeScript, self-contained (`npm install`, `npm test`, `npm start`); see its README. |
+| `apps/jovian-agent/` | Jovian Games Informational Agent: a Claude Haiku 5.5 WhatsApp bot that turns admin updates into group announcements, with a website (setup, API key, WhatsApp pairing, chat) and a Claude connector (MCP at `/mcp/<secret>`). Node/TypeScript, self-contained (`npm install`, `npm test`, `npm start`); see its README. |
+| `render.yaml` | Render Blueprint that hosts `apps/jovian-agent` (Starter web service + 1 GB disk). |
 
 ## Setup
 

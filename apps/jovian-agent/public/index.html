@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Jovian Games Informational Agent</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="planet" aria-hidden="true"></span>
+      <span class="brand-text"><strong>Jovian Games</strong> Informational Agent</span>
+    </div>
+    <div class="pills" id="pills" hidden>
+      <span class="pill" id="pill-wa">WhatsApp</span>
+      <span class="pill" id="pill-claude">Claude</span>
+      <button class="link-button" id="logout" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main id="app">
+    <p class="loading" id="loading">Loading…</p>
+
+    <!-- First run: opened from the setup link -->
+    <section class="panel narrow" id="view-setup" hidden>
+      <h1>Set up your agent</h1>
+      <p class="muted">Choose a password for this website. You can add the Claude API key now or later.</p>
+      <form id="setup-form" class="stack">
+        <label><span>Password <span class="hint">(at least 8 characters)</span></span>
+          <input type="password" name="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label>Type it again
+          <input type="password" name="confirm" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label><span>Claude API key <span class="hint">(optional)</span></span>
+          <input type="password" name="apiKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+        </label>
+        <p class="hint">Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API keys</a>.</p>
+        <label>Your time zone
+          <select name="timezone" class="tz-select"></select>
+        </label>
+        <p class="error" role="alert" id="setup-error"></p>
+        <button class="primary" type="submit">Finish setup</button>
+      </form>
+    </section>
+
+    <section class="panel narrow" id="view-login" hidden>
+      <h1>Log in</h1>
+      <form id="login-form" class="stack">
+        <label>Password
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <p class="error" role="alert" id="login-error"></p>
+        <button class="primary" type="submit">Log in</button>
+      </form>
+    </section>
+
+    <section class="panel narrow" id="view-nosetup" hidden>
+      <h1>Almost there</h1>
+      <p>This agent isn't set up yet. Open the <strong>setup link</strong> it printed when it started.</p>
+      <p class="muted">On Render: open the service, go to <strong>Logs</strong>, and look for the line that starts with “Setup link”.</p>
+    </section>
+
+    <!-- Dashboard -->
+    <div class="dashboard" id="view-dashboard" hidden>
+      <div class="cards">
+        <details class="card" id="card-claude">
+          <summary><span class="step">1</span><span class="title">Claude API key</span><span class="state" id="claude-state"></span></summary>
+          <div class="card-body">
+            <p id="claude-detail" class="muted"></p>
+            <form id="key-form" class="row">
+              <label class="sr-only" for="key-input">Claude API key</label>
+              <input id="key-input" type="password" name="apiKey" autocomplete="off" spellcheck="false" placeholder="Paste your key: sk-ant-…" required>
+              <button class="primary" type="submit">Test &amp; save</button>
+            </form>
+            <p class="error" role="alert" id="key-error"></p>
+            <p class="hint">Get a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API keys</a>. It's checked, then saved on the server's private disk.</p>
+            <button class="link-button danger" id="key-remove" type="button" hidden>Remove the saved key</button>
+          </div>
+        </details>
+
+        <details class="card" id="card-wa">
+          <summary><span class="step">2</span><span class="title">WhatsApp</span><span class="state" id="wa-state"></span></summary>
+          <div class="card-body" id="wa-body">
+            <div data-wa="not_linked">
+              <p>Link the WhatsApp number the agent will post from. Use a spare number if you can, and make it an admin of your group.</p>
+              <p class="note" id="wa-note"></p>
+              <p class="hint">Is this page open on that same phone? Then use a phone number: you can't scan a code on your own screen.</p>
+              <div class="row wrap">
+                <button class="primary" id="wa-qr" type="button">Show QR code</button>
+                <button id="wa-phone-toggle" type="button">Use a phone number instead</button>
+              </div>
+              <form id="wa-phone-form" class="row" hidden>
+                <label class="sr-only" for="wa-phone">Phone number with country code</label>
+                <input id="wa-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+44 7700 900123" required>
+                <button class="primary" type="submit">Get code</button>
+              </form>
+            </div>
+            <div data-wa="waiting_for_scan">
+              <img id="wa-qr-img" class="qr" alt="WhatsApp QR code to scan">
+              <ol class="steps">
+                <li>On the phone with the agent's number, open WhatsApp.</li>
+                <li>Go to <strong>Settings → Linked devices → Link a device</strong>.</li>
+                <li>Point the camera at this code. It refreshes by itself.</li>
+              </ol>
+            </div>
+            <div data-wa="waiting_for_code">
+              <p class="code" id="wa-code" aria-live="polite"></p>
+              <ol class="steps">
+                <li>On that phone, open WhatsApp: <strong>Settings → Linked devices → Link a device</strong>.</li>
+                <li>Tap <strong>Link with phone number instead</strong>.</li>
+                <li>Type the code above within two minutes.</li>
+              </ol>
+            </div>
+            <div data-wa="busy"><p class="muted" id="wa-busy">Connecting to WhatsApp…</p></div>
+            <div data-wa="connected">
+              <p>Linked as <strong id="wa-account"></strong>.</p>
+              <button class="link-button danger" id="wa-unlink" type="button">Unlink this number</button>
+            </div>
+            <div data-wa="stopped">
+              <p class="note" id="wa-stopped-note"></p>
+              <div class="row wrap">
+                <button class="primary" id="wa-reconnect" type="button">Reconnect</button>
+                <button class="link-button danger" id="wa-unlink-2" type="button">Unlink</button>
+              </div>
+            </div>
+            <p class="error" role="alert" id="wa-error"></p>
+          </div>
+        </details>
+
+        <details class="card" id="card-group">
+          <summary><span class="step">3</span><span class="title">Announcement group</span><span class="state" id="group-state"></span></summary>
+          <div class="card-body">
+            <p id="group-detail" class="muted"></p>
+            <form id="group-form" class="row" hidden>
+              <label class="sr-only" for="group-select">Group</label>
+              <select id="group-select" required></select>
+              <button class="primary" type="submit">Use this group</button>
+            </form>
+            <button id="group-load" type="button">Choose a group</button>
+            <p class="error" role="alert" id="group-error"></p>
+          </div>
+        </details>
+
+        <details class="card" id="card-connector">
+          <summary><span class="step">4</span><span class="title">Connect Claude</span><span class="state">Optional</span></summary>
+          <div class="card-body">
+            <p>Add this link as a connector, and Claude can tell the agent about game changes for you.</p>
+            <div class="row">
+              <label class="sr-only" for="connector-url">Connector link</label>
+              <input id="connector-url" type="text" readonly spellcheck="false">
+              <button id="connector-copy" type="button">Copy</button>
+            </div>
+            <p class="hint"><strong>Claude app or claude.ai:</strong> Settings → Connectors → Add custom connector. Name it “Jovian Agent” and paste the link.</p>
+            <p class="hint"><strong>Claude Code:</strong></p>
+            <pre class="cmd" id="connector-cmd"></pre>
+            <p class="hint">Then ask Claude something like “Tell the Jovian agent the winter event starts Friday at 6pm UK time.” It shows you the draft before anything is posted.</p>
+            <p class="hint">Anyone with this link can use the agent, so keep it private. <button class="link-button" id="connector-rotate" type="button">Make a new link</button> (the old one stops working).</p>
+          </div>
+        </details>
+
+        <details class="card" id="card-settings">
+          <summary><span class="step">⚙</span><span class="title">Settings</span></summary>
+          <div class="card-body">
+            <form id="settings-form" class="stack">
+              <label>Time zone
+                <select name="timezone" class="tz-select"></select>
+              </label>
+              <label><span>WhatsApp numbers that can also send updates on WhatsApp <span class="hint">(with country code, one per line)</span></span>
+                <textarea name="adminNumbers" rows="3" placeholder="+44 7700 900123"></textarea>
+              </label>
+              <label class="check"><input type="checkbox" name="autoPublish"> Post straight away, without showing me a draft first</label>
+              <p class="error" role="alert" id="settings-error"></p>
+              <div class="row"><button class="primary" type="submit">Save settings</button><span class="saved" id="settings-saved" role="status"></span></div>
+            </form>
+          </div>
+        </details>
+      </div>
+
+      <section class="chat" aria-label="Chat with the agent">
+        <div class="chat-head">
+          <h2>Chat with the agent</h2>
+          <p class="muted">Tell it what's new in the games. It writes the announcement and shows you a draft first.</p>
+        </div>
+        <div class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions">
+          <p class="empty" id="empty">Try: “New map Frostbite drops Friday 6pm, double XP all weekend.”</p>
+        </div>
+        <div class="quick" role="group" aria-label="Quick actions">
+          <button type="button" data-say="send" class="primary small">Post it</button>
+          <button type="button" data-say="cancel" class="small">Drop draft</button>
+          <button type="button" data-say="scheduled" class="small">Scheduled</button>
+          <button type="button" data-say="status" class="small">Status</button>
+          <button type="button" data-say="unsend" class="small danger" data-confirm="Delete the agent's last announcement from the group?">Undo last post</button>
+        </div>
+        <form id="chat-form" class="composer">
+          <label class="attach" title="Attach a picture">
+            <input id="chat-image" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+            <span aria-hidden="true">＋</span><span class="sr-only">Attach a picture</span>
+          </label>
+          <div class="compose-field">
+            <p class="attached" id="attached" hidden></p>
+            <label class="sr-only" for="chat-input">Message</label>
+            <textarea id="chat-input" rows="2" placeholder="What's new? (Enter to send, Shift+Enter for a new line)"></textarea>
+          </div>
+          <button class="primary" type="submit" id="chat-send">Send</button>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
