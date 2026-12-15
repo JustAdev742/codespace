@@ -192,6 +192,7 @@ def stage_plan(work: Path):
 
 
 FANOUT_FROM_RING = 2                                       # a ball-grid signal pad this many rings in or deeper gets a via
+EDGE_VIAS_ACROSS = False                                   # outer-ring balls of nets crossing sides get one too: tried, no gain on the 34-net test
 
 
 def fanout_plan(board, pnets):
@@ -237,9 +238,14 @@ def fanout_plan(board, pnets):
         if len(ps) != 2:
             continue
         a, b = sorted(ps, key=lambda q: -len(d.PARTS[q["ref"]].pins))
-        if a["layer"] is None or b["ring"] is None or b["layer"] == a["layer"]:
+        if a["ring"] is None or b["ring"] is None:
             continue
-        if b["layer"] is not None or b["pitch"] >= 0.5:
+        if a["layer"] is None and EDGE_VIAS_ACROSS and a["side"] != b["side"]:
+            # the two ends face opposite sides of the board and the bigger part's ball is on its outer two rings:
+            # with no place to drill between the parts, both ends go to the bigger part's near inner layer
+            a["layer"] = b["layer"] = "In2.Cu" if a["side"] == "F.Cu" else "In7.Cu"
+            matched += 1
+        elif a["layer"] is not None and b["layer"] != a["layer"] and (b["layer"] is not None or b["pitch"] >= 0.5):
             b["layer"] = a["layer"]
             matched += 1
     vias = [[q["x"], q["y"], net, q["side"], q["layer"]] for net, ps in sorted(pads.items()) for q in ps if q["layer"]]
