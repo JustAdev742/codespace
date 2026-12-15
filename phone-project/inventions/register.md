@@ -14,7 +14,7 @@ idea already published, the entry says so and the idea is listed as **adopted**,
 | INV-03 | Lamina lanes | Sizing a bit-serial engine's rows to storage bandwidth and spending the rest on lanes | **Low.** Bit-serial accelerators and batched inference are established | RTL verified, synthesised | IMPLEMENTABLE |
 | INV-04 | Commons | Lending last-level-cache ways as directly addressed accelerator scratch memory | **Low and unbuilt.** Shared system caches and way partitioning exist | Specification only | SPECULATIVE |
 | INV-05 | Ternary carousel path (rev B) | Decoding fixed-rate base-3 trits inside the flash-to-NPU stream, laid out to Lamina's plane beats, with scale-group results published in the same beat; the fixed-rate choice backed by measurement on two real model families | **Narrow.** Base-3 packing (TerEffic, llama.cpp TQ1_0), ternary accelerators (TeLLMe) and flash-resident weights are all published | RTL verified in two simulators on real Ternary Bonsai 8B weights; 7/7 planted bugs caught; synthesised | IMPLEMENTABLE |
-| — | Start-up current ramp (rev B) | Nothing: staggered ramp-up and di/dt throttling are patented (e.g. US 11,204,766) | **None (adopted)** | RTL cycle-exact in two simulators; droop 20.3 → 12.8 mV in ngspice | IMPLEMENTABLE |
+| — | Start-up current ramp (rev B) | Nothing: staggered ramp-up and di/dt throttling are patented (e.g. US 11,204,766) | **None (adopted)** | RTL cycle-exact in two simulators; with the regulator's loop modelled in ngspice, droop 20.3 → 4.3 mV for a 13.7 µs ramp in 32 stairs (the 107 ns ramp first sized reaches 12.2 mV) | IMPLEMENTABLE |
 | — | Strata Page Compressor | Nothing: WKdm-class compressor, known since 1999 | **None (adopted)** | RTL verified; measured 1.93× vs lz4 2.45× | VERIFIED as built; demoted |
 | — | HSS/LMS boot ROM | Nothing: RFC 8554 | **None (adopted)** | 22/22 tests incl. QEMU | VERIFIED in emulation |
 
@@ -183,8 +183,9 @@ the approach works. It does not add a new class of memory.
    upper bound): about 0.01 mm² at N4P (estimate). Lamina needs 12 rows at 300 MHz (or 8 at
    400 MHz) to keep up with two planes per chunk: 0.03–0.08 mm² more (4 rows × 32 lanes at
    5,700–14,600 gate equivalents each, `synthesis.json`; estimate). No memory added.
-9. **Required research.** The downstream scale multiply (FP16 × integer per group) is specified,
-   not built. Quality of ternary models on the phone's tasks. Read disturb as INV-01 (the 27B model
+9. **Required research.** The downstream scale multiply (FP16 × integer per group) is built and
+   verified (`npu/rtl/lamina_scale.v`, every FP32 output correctly rounded on real weights; a
+   standard operation, not part of the novelty claim). Quality of ternary models on the phone's tasks. Read disturb as INV-01 (the 27B model
    rewrites 371 GB a day at the nominal usage; endurance 9.4 years at the nominal disturb limit).
 10. **Prototype pathway.** (a) Done: RTL chain on real weights in two simulators. (b) The ECP5
     prototype with the unpacker between carousel and Lamina. (c) The 28 nm test chip of INV-01.

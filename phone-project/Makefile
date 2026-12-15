@@ -23,7 +23,7 @@ FR_PASSES   ?= 2
 FR_SECONDS  ?= 3600
 GRID_SECONDS ?= 1500
 
-.PHONY: help venv quick trit ternary-stats ramp droop silicon power-revb mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
+.PHONY: help venv quick trit ternary-stats ramp scale fps droop silicon power-revb mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
 
 help:
 	@grep -E '^[a-z][a-z0-9-]*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -31,7 +31,7 @@ help:
 venv: ## create .venv and install Python dependencies
 	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
 
-quick: npu ramp spc carousel trit soc flash-quick boot tier thermal power pdn droop silicon power-revb impedance cost dts ## all checks without downloads
+quick: npu ramp scale spc carousel trit soc flash-quick boot tier thermal power pdn droop silicon power-revb fps impedance cost dts ## all checks without downloads
 
 npu: ## Lamina NPU: RTL against golden model, two simulators, mutation checks
 	$(PY) npu/tb/run_tb.py
@@ -41,7 +41,11 @@ carousel: ## weight carousel RTL against behavioural flash
 	$(PY) memory/tb/run_carousel_tb.py
 ramp: ## rev B start-up current ramp for the weight stream, cycle-exact in two simulators
 	$(PY) npu/tb/run_ramp_tb.py
-droop: ## rev B supply droop for abrupt and ramped load steps (ngspice)
+scale: ## rev B FP16 group-scale stage after Lamina, against an exact golden model, two simulators, planted bugs
+	$(PY) npu/tb/run_scale_tb.py
+fps: ## SPECULATIVE game frame rates, scaled from published results of the same-width GPU (no GPU exists)
+	$(PY) gpu/model/fps_model.py
+droop: ## rev B supply droop for abrupt and ramped load steps, regulator lumped and with its control loop (ngspice)
 	$(PY) power/pdn/droop_ramp.py
 power-revb: ## battery life with rev B's SoC energy per operation (x0.75, derated N4P) and the ternary 8B model
 	$(PY) power/power_model.py --soc-scale 0.75 --llm-model "8B ternary, base-3 (rev B)" --out power/results/power_revb.json
@@ -73,8 +77,8 @@ mech: ## mechanical model: interference, envelope, heights, mass, STEP, pictures
 	$(SYSPY) mechanical/export_placement.py
 	$(CADPY) -W ignore mechanical/build_cad.py
 
-spec: ## tokens per weight sweep with tree-speculative decoding (needs DRAFT= and TARGET= GGUF files sharing a tokenizer, and llama-cpp-python in the venv)
-	$(PY) npu/model/spec_tree.py --draft $(DRAFT) --target $(TARGET) --out build/spec_tree.json
+spec: ## tokens per weight sweep with tree-speculative decoding (needs DRAFT= and TARGET= GGUF files sharing a tokenizer, and llama-cpp-python in the venv; SPEC_FLAGS=--no-think for the Bonsai models)
+	$(PY) npu/model/spec_tree.py --draft $(DRAFT) --target $(TARGET) $(SPEC_FLAGS) --out build/spec_tree.json
 
 route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count, NAND lane serpentines (needs a C compiler; about 45 minutes on four cores)
 	$(SYSPY) motherboard/gen/route.py plan

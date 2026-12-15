@@ -47,8 +47,40 @@ read as performance per watt), and 0.75 after derating for a whole SoC.
 |---|---|---|---|
 | E-Series (May 2025): Burst Processors, 35% lower average GPU power than D-Series; up to 200 TOPS INT8/FP8; licensable IP | REPORTED, vendor claim | [Imagination](https://www.imaginationtech.com/news/imagination-announces-e-series/); [TechPowerUp](https://www.techpowerup.com/336545/imagination-announces-e-series-gpu-ip-with-burst-processors-and-up-to-200-tops) | search |
 
-Whether a 1.5×-wide configuration exists in the family, its area and its royalty are not public:
-a licence discussion is needed. No independent measurement of the 35% was found.
+A configuration of rev B's width exists and ships: the DXT-48-1536 in Google's Tensor G5 (table
+below). Whether an E-series configuration of that width is offered, its area and its royalty are not
+public: a licence discussion is needed. No independent measurement of the 35% was found.
+
+## Game frame rates (for the SPECULATIVE estimate in `gpu/strategy.md`)
+
+| Figure | Tag | Source | Read |
+|---|---|---|---|
+| Tensor G5 GPU: Imagination DXT-48-1536, 1,536 FP32 FLOPs per clock, 1.69 TFLOPS at 1.1 GHz | REPORTED | [Android Authority](https://www.androidauthority.com/tensor-g5-gpu-explained-3495089/) | Dec 2026 |
+| Tensor G5 GPU clock | REPORTED | [Android Authority](https://www.androidauthority.com/tensor-g5-gpu-clock-3599280/) | Dec 2026 |
+| Pixel 10 Pro: 3DMark Wild Life Extreme 3,172 | REPORTED, benchmark vendor | [UL Benchmarks](https://benchmarks.ul.com/hardware/phone/Google+Pixel+10+Pro+review) | Dec 2026 |
+| Galaxy S20 (Snapdragon 865): Wild Life Extreme 1,106 | REPORTED, benchmark vendor | [UL Benchmarks](https://benchmarks.ul.com/hardware/phone/Samsung+Galaxy+S20+5G+%28SDM865%29+review) | Dec 2026 |
+| Pixel 10 Pro XL in games: Valorant Mobile 60 fps (High), PUBG Mobile 60 (Smooth, Extreme), Wuthering Waves 44 (highest), Genshin Impact 29 (Highest) | REPORTED | [Notebookcheck](https://www.notebookcheck.net/Google-Tensor-G5-shows-mixed-results-in-new-Pixel-10-XL-gaming-test.1101321.0.html) | Dec 2026 |
+| Pixel 10 Pro XL: Genshin Impact at max at the 60 fps cap at 7.2 W at first, about 40 fps later; 60% stability; PowerVR GPUs dropped from Genshin Impact's supported list | REPORTED | [Android Authority](https://www.androidauthority.com/pixel-10-pro-xl-gaming-benchmarks-3609172/) | Dec 2026 |
+| Tensor G5 against Snapdragon in games | REPORTED | [Android Authority](https://www.androidauthority.com/tensor-g5-vs-snapdragon-game-performance-3654826/) | Dec 2026 |
+| GPU stress-test stability 95.1% | REPORTED | [Notebookcheck](https://www.notebookcheck.net/Google-Pixel-10-Pro-XL-and-Tensor-G5-deliver-class-leading-stability-in-GPU-test.1097994.0.html) | Dec 2026 |
+| GPU stress-test stability 85.6% | REPORTED | [HotHardware](https://hothardware.com/reviews/pixel-10-series-review?page=2) | Dec 2026 |
+| Whole phone about 10 W at first, then about 5 W at about 25 fps in Genshin Impact | REPORTED | [Nasilemak Tech](https://nasilemaktech.com/google-pixel-10-pro-xl-review-tensor-g5/) | Dec 2026 |
+| Snapdragon 8 Elite: Wuthering Waves 58.4 fps at 5.3 W (Geekerwan, as reported) | REPORTED | [Beebom](https://beebom.com/snapdragon-8-elite-benchmarks/) | Dec 2026 |
+| N3E against N5: −34% power at the same speed | REPORTED | [AnandTech](https://www.anandtech.com/show/17452), [TSMC](https://www.tsmc.com/english/dedicatedfoundry/technology/platform_smartphone_tech_advancedTech) | Dec 2026 |
+| BXT-32-1024 MC1 configuration (rev A's class) | VERIFIED, vendor | [Imagination](https://www.imaginationtech.com/product/img-bxt-32-1024-mc1/) | Dec 2026 |
+| Genshin Impact on 2020 phones | REPORTED | [ungeek.ph](https://ungeek.ph/2020/10/testing-genshin-impact-on-budget-mid-range-and-flagship-smartphones) | Dec 2026 |
+
+The reference GPU's own power is not published anywhere found; the model infers 3.5–6.5 W from the
+whole-phone and SoC readings above and says so.
+
+## Power regulator
+
+| Figure | Tag | Source | Read |
+|---|---|---|---|
+| Stackable synchronous bucks of this class exist with differential remote sense at the load (e.g. TI TPS6287x, 6–15 A per device, ±1% DC accuracy) | VERIFIED, vendor | [TI TPS62873](https://www.ti.com/product/TPS62873) | Dec 2026 |
+
+The droop model's regulator values (0.24 µH and 30 mΩ per phase, 2.4 MHz, 100–300 kHz loop) are
+assumptions, not this or any part's figures.
 
 ## Flash
 
@@ -67,6 +99,7 @@ Without tR and plane counts for the newer dies, rev B keeps rev A's 512 Gb dies 
 |---|---|---|---|
 | Ternary Bonsai 8B: every weight matrix ternary with one FP16 scale per 128 weights; trit × scale rebuilds every sampled weight exactly; zeros 37.25%; entropy 1.580 bits | MEASURED | [prism-ml/Ternary-Bonsai-8B-unpacked](https://huggingface.co/prism-ml/Ternary-Bonsai-8B-unpacked) (Apache-2.0) | first-hand |
 | Same model in GGUF: architecture `qwen3`, 36 blocks, 8.188548 B parameters, all matrices ternary | MEASURED | [prism-ml/Ternary-Bonsai-8B-gguf](https://huggingface.co/prism-ml/Ternary-Bonsai-8B-gguf) | first-hand (header) |
+| Ternary Bonsai 1.7B and 8B, 2-bit GGUF with 64-weight groups (`Q2_0_g64`): draft and target for the measured speculative-decoding acceptance (`verification/results/spec_tree_bonsai8b.json`, file hashes recorded) | MEASURED | [1.7B GGUF](https://huggingface.co/prism-ml/Ternary-Bonsai-1.7B-gguf), [8B GGUF](https://huggingface.co/prism-ml/Ternary-Bonsai-8B-gguf) | Dec 2026 |
 | Ternary Bonsai 27B: architecture `qwen35`, 64 blocks, 26.896 B parameters; card names Qwen/Qwen3.6-27B as base, Apache-2.0 | MEASURED (header), VERIFIED (card) | [prism-ml/Ternary-Bonsai-27B-gguf](https://huggingface.co/prism-ml/Ternary-Bonsai-27B-gguf) | first-hand |
 | Ternary Bonsai 8B averages 75.5 on six benchmarks (MMLU-Redux 72.6, MuSR 56.2, GSM8K 91.0, HumanEval+ 77.4, IFEval 81.8, BFCL 73.9); 16-bit Qwen3 8B 79.3 in the same comparison | REPORTED, publisher claim | PrismML's model cards and announcement, as quoted in search results | search |
 | BitNet b1.58 2B4T: one BF16 scale per tensor; zeros 41.43%; entropy 1.564 bits | MEASURED | [microsoft/bitnet-b1.58-2B-4T](https://huggingface.co/microsoft/bitnet-b1.58-2B-4T) (MIT) | first-hand |

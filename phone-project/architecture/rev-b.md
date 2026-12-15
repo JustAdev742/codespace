@@ -20,15 +20,18 @@ Confidence levels as everywhere: VERIFIED, IMPLEMENTABLE, EXPERIMENTAL, RESEARCH
 | 27B language model, flash-streamed | 1.3 (4-bit) | **3.1** (ternary) | 1.6 |
 | One CPU core, sustained clock at the same power | 1 | 1.13–1.28 | 1.13–1.28 |
 | GPU sustained throughput at the same 2.9 W | 1 | 1.42–1.63 | 1.42–1.63 |
-| Supply droop on a 5 A start | 20.3 mV | 12.8 mV | 12.8 mV |
+| Supply droop on a 5 A start, regulator loop modelled | 20.3 mV | **4.3 mV** | 4.3 mV |
+| 8B ternary: tokens per weight sweep, 8 lanes (measured acceptance) | — | 3.87 | 3.87 |
+| Genshin Impact, highest setting (SPECULATIVE, scaled) | 14–17–22 fps | 21–26–33 fps | as rev B |
 | Battery: reading / video / camera / LLM (hours) | 19.0 / 24.9 / 8.2 / 7.7 | 20.6 / 26.3 / 9.2 / 8.4 | as rev B |
 | LLM weight sweeps per charge | 112,820 | **320,242** | — |
 
-A weight sweep is one pass over all weights: one token without speculative decoding, about 3.5
-with the tree speculation measured in `npu/README.md` (on other models; acceptance for the
-ternary models is not measured). Sources: `manufacturing/cost-breakdown.md` §8,
+A weight sweep is one pass over all weights: one token without speculative decoding, 3.87 at 8
+lanes with Ternary Bonsai 1.7B drafting for the 8B (measured, `npu/README.md`). Game frame rates
+are a scaled estimate, not a benchmark (`gpu/strategy.md`). Sources: `manufacturing/cost-breakdown.md` §8,
 `verification/results/memory_tier_model.json`, `verification/results/silicon_revb.json`,
-`power/results/droop_ramp.json`, `power/results/power_revb.json`. The 1.13–1.42 figures use foundry
+`power/results/droop_ramp.json`, `power/results/power_revb.json`, `verification/results/spec_tree_bonsai8b.json`,
+`verification/results/fps_model.json`. The 1.13–1.42 figures use foundry
 claims derated to 75% energy per operation; 1.28–1.63 take the claims as stated. The 4-bit rows
 count all 8.0 B weights as read per sweep, the ternary rows the 7.57 B actually read (the token
 embedding is a lookup); on the ternary rows' basis rev A's 8B would be 4.3 sweeps/s, not 4.07.
@@ -48,9 +51,15 @@ chosen: the carousel keeps a fixed schedule.
 Lamina publishes one partial sum per scale group in the same beat (`GROUP_CHUNKS`). Verified on
 real weights in Verilator and Icarus, 7 of 7 planted bugs caught, one beat per clock
 (`verification/results/trit_path.json`). Lamina needs 12 rows at 300 MHz (or 8 at 400 MHz) to
-take two planes per chunk at the flash's 19.2 GB/s: 0.03–0.08 mm² more (estimate). Not built: the
-FP16 × integer scale stage after Lamina (about 64 multiply-accumulates per beat for 8 rows × 32
-lanes).
+take two planes per chunk at the flash's 19.2 GB/s: 0.03–0.08 mm² more (estimate).
+
+The FP16 scale stage after Lamina is built (`npu/rtl/lamina_scale.v`): it multiplies each group's
+integer partial sums by the group's scale into an exact fixed-point sum and rounds once to FP32,
+so every output is the correctly rounded value of the exact dot product. Chained after the
+unpacker and Lamina on real Bonsai 8B weights and their real scales, 16 of 16 outputs are exact
+in both simulators; 14 of 14 planted bugs caught in its own testbench (`verification/results/scale_stage.json`).
+Size for the product's 8 rows × 32 lanes: about 0.67 million NAND2-equivalents (upper bound), 18%
+of Lamina.
 
 Placement policy: a model whose weights fit in free DRAM runs from DRAM (8B ternary: 1.6 GB, 25
 sweeps/s); larger models stream from flash (27B: 3.1 sweeps/s), with the draft model for
@@ -90,8 +99,19 @@ average power than its D-series
 ([Imagination](https://www.imaginationtech.com/news/imagination-announces-e-series/)). That claim
 is not counted in the figures above, and whether the open Mesa driver will support the E-series
 is not known; if not, a B- or D-series configuration of the same width keeps the open driver
-(`gpu/strategy.md`). Whether a 1.5× configuration exists, and its royalty, need a licence
-discussion. No graphics API is claimed: no driver has been run on any configuration here.
+(`gpu/strategy.md`). A configuration of this width exists and ships: the DXT-48-1536 (1,536 FP32
+FLOPs per clock) in Google's Tensor G5
+([Android Authority](https://www.androidauthority.com/tensor-g5-gpu-explained-3495089/)); whether
+the E-series offers one, and the royalty, need a licence discussion. No graphics API is claimed:
+no driver has been run on any configuration here.
+
+Hypothetical game frame rates (SPECULATIVE; `gpu/model/fps_model.py`): scaling that GPU's
+published results on the Pixel 10 Pro XL through our power budget, node and clock gives a
+sustained 0.98 TFLOPS (0.83–1.13), about 0.76 of the Pixel in its sustained game tests. Wuthering
+Waves at its highest setting: 27–34–41 fps (10th–50th–90th percentile); Genshin Impact at its
+highest: 21–26–33 fps; PUBG Mobile and Valorant Mobile at settings capped at 60: at least
+37–46–56. The CPU is not modelled, and Genshin Impact no longer lists PowerVR GPUs as supported.
+Full table and caveats in `gpu/strategy.md`.
 
 The CPU stays 2 + 6 XiangShan cores: width does not help one thread, and the core's design, not
 the node, limits single-thread speed (`research/01-xiangshan-assessment.md`). On N4P one core runs 13–28% faster at the
@@ -99,13 +119,19 @@ same power.
 
 ### B4. Start compute blocks on a ramp — IMPLEMENTABLE
 
-On the core-rail delivery network (`power/pdn`, its revision B) a 5 A step in one clock droops
-20.3 mV; spread over 10 ns or more, 12.8 mV (ngspice, `power/pdn/droop_ramp.py`). `npu/rtl/lamina_ramp.v` raises the weight stream's duty
-in 8 stairs of 4 clocks (107 ns at 300 MHz), which reaches the 12.8 mV for 14 lost beat slots per
-start; cycle-exact in two simulators, 3 of 3 planted bugs caught. The 7.5 mV of margin no longer
-needed is about 2% of that rail's dynamic power. The technique is not ours (US 11,204,766 and
-others in `inventions/register.md`). The regulator's control loop is not modelled, and the GPU
-rail needs the same from its vendor.
+On the core-rail delivery network (`power/pdn`, its revision B), with the regulator modelled as an
+averaged 3-phase buck under closed-loop control (`power/pdn/vrm_loop.py`: values typical of a phone
+PMIC, assumed; tuned to a 200 kHz crossover with 57° phase margin), a 5 A step in one clock gives
+two dips: 20.3 mV within 3 ns from the package resonance, and 12.2 mV about 1.1 µs later while the
+regulator's current catches up. The first ramp, 8 stairs of 4 clocks (107 ns), removes only the
+first dip. `npu/rtl/lamina_ramp.v` now defaults to 32 stairs of 128 clocks (13.7 µs at 300 MHz),
+which the regulator can follow: 4.3 mV, for 1,984 lost beat slots (6.6 µs) per start against a
+weight sweep of about 94 ms. The 16 mV of margin no longer needed is about 4.2% of that rail's
+dynamic power. The figure depends on the regulator: with a 100 kHz loop the short ramp gains
+nothing and the long one reaches 14.1 mV; at 300 kHz, 2.2 mV (`power/README.md`). Both sizes are
+cycle-exact in two simulators, 3 of 3 planted bugs caught. The technique is not ours (US
+11,204,766 and others in `inventions/register.md`); the chosen PMIC's real loop must replace the
+assumed one, and the GPU rail needs the same from its vendor.
 
 ### B5. The value configuration — IMPLEMENTABLE
 
@@ -147,7 +173,7 @@ The brief asked for new RAM and storage technology that makes the phone cheap. T
 
 ## Still not done
 
-The scale stage after Lamina; the GPU licence and a check that a 1.5× configuration exists; the
-regulator loop in the droop model; acceptance rates for speculative decoding with the ternary
-models; and everything rev A also lacked: silicon, a board, and the read-disturb measurement that
-decides whether the flash weight tier lasts.
+The GPU licence (a configuration of the right width exists; whether an E-series one does, its
+royalty and the open driver's support do not); a chosen PMIC whose real control loop replaces the
+assumed one in the droop model; and everything rev A also lacked: silicon, a board, and the
+read-disturb measurement that decides whether the flash weight tier lasts.

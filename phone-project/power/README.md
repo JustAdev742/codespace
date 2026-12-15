@@ -7,6 +7,7 @@ Models and their results. Every load figure is an estimate; nothing here was mea
 | `power_budget.yaml` | Load by use case in milliwatts, each an estimate |
 | `power_model.py` → `results/power.json` | Battery life per use case |
 | `pdn/pdn_core_rail_revA.cir`, `revB.cir`, `pdn/pdn_sim.py` → `results/pdn.json`, `results/pdn_impedance.png` | Impedance of the big-core supply rail from regulator to die, in ngspice |
+| `pdn/droop_ramp.py`, `pdn/vrm_loop.py` → `results/droop_ramp.json`, `results/droop_loop.png` | Droop on a compute start, with the regulator lumped and with its control loop; sizes `npu/rtl/lamina_ramp.v` |
 | Power tree and rail list | `motherboard/README.md` ("Power tree"), `motherboard/gen/design.py` |
 
 ## Battery and charging
@@ -67,26 +68,45 @@ Target 4.5 mΩ for a 5 A step and 3% ripple on a 0.75 V rail.
 
 The model uses lumped estimates for the package and die; it is a sizing exercise, not a sign-off.
 
-## Start-up droop (rev B, `results/droop_ramp.json`, `make droop`)
+## Start-up droop (rev B, `results/droop_ramp.json`, `results/droop_loop.png`, `make droop`)
 
-`pdn/droop_ramp.py` drives revision B of the network above with a 5 A load step of different rise
-times in an ngspice transient:
+`pdn/droop_ramp.py` drives revision B of the network above with a 5 A load step in ngspice, with
+the regulator modelled two ways:
 
-| Rise time | Droop (mV) |
-|---|---:|
-| 0.1 ns (one clock) | 20.3 |
-| 1 ns | 20.1 |
-| 3 ns | 18.5 |
-| 10–300 ns | 12.7–12.8 |
-| 1 µs | 12.2 |
-| `npu/rtl/lamina_ramp.v`: 8 steps of 4 clocks at 300 MHz (107 ns) | 12.8 |
+1. **Lumped**, as in the impedance model: an ideal source behind 1 mΩ and 1 nH, no control loop.
+2. **With its control loop** (`pdn/vrm_loop.py`): an averaged 3-phase buck with remote sense at
+   the die, a PI voltage loop, an inner current loop (600 kHz), a 0.1 µs modulator delay and a duty
+   clamp. Its values (0.24 µH and 30 mΩ per phase, 2.4 MHz, 18 A limit) are assumptions typical of
+   a phone PMIC buck, not a chosen part. The loop gain is tuned in an AC run to cross unity at 100,
+   200 or 300 kHz; at 200 kHz the phase margin is 57° and the gain margin 20 dB.
 
-A start slower than the period of the 92.6 MHz resonance (about 11 ns) does not excite it; after
-that the droop is set by the regulator and bulk capacitance, which the model has only as lumped
-parts with no control loop. The 7.5 mV of guard band no longer needed is about 2% of the rail's
-dynamic power; the ramp costs 14 beat slots per start. Ramped starts and di/dt limiting are prior
-art (US 11,204,766 and others in `inventions/register.md`); the GPU's rail needs the same from its
-vendor.
+Deepest dip at the die, mV:
+
+| Load start | Lumped | Loop 100 kHz | **Loop 200 kHz** | Loop 300 kHz |
+|---|---:|---:|---:|---:|
+| 5 A in one clock (0.1 ns) | 20.3 | 22.0 | **20.3** | 20.3 |
+| `lamina_ramp` 8 × 4 clocks (0.11 µs) | 12.8 | 22.0 | **12.2** | 9.2 |
+| `lamina_ramp` 8 × 128 clocks (3.4 µs) | — | 21.0 | **11.3** | 7.2 |
+| `lamina_ramp` 8 × 512 clocks (13.7 µs) | — | 15.3 | **5.8** | 3.6 |
+| `lamina_ramp` 32 × 128 clocks (13.7 µs), now the default | — | 14.1 | **4.3** | 2.2 |
+
+With the loop there are two dips (`results/droop_loop.png`): the package resonance, within a few
+nanoseconds (20.3 mV for an abrupt start), and the regulator's, about a microsecond later while its
+inductor current catches up (12.2 mV at 200 kHz, close to ΔI ÷ (2π f_c C) with the 297 µF on the
+rail). A ramp shorter than the 11 ns period of the 92.6 MHz resonance only removes the first. To
+remove the second the ramp has to be slower than the regulator, and 32 stairs beat 8 of the same
+length because each stair is itself a small abrupt step. The 13.7 µs ramp costs 1,984 beat slots
+(6.6 µs) per start, against a weight sweep of about 94 ms. At 200 kHz the 16 mV of guard band it
+removes is about 4.2% of the rail's dynamic power (2.2% for the short ramp); with a 100 kHz
+regulator the short ramp removes nothing at all.
+
+Also found: the battery's voltage (3.4 or 3.8 V) makes no difference, because a 5 A step never
+drives the duty to its clamp; and ending a sweep at once overshoots by the same 20.3 mV fast and
+12.2 mV slow, harmless at 0.75 V, so no ramp-down is built. "Averaged" means no switching ripple
+and no imbalance between phases. The figures move with the chosen PMIC's real loop, which is why
+three crossovers are shown; the earlier lumped figures are kept in the same file. Ramped starts and
+di/dt limiting are prior art (US 11,204,766 and others in `inventions/register.md`); the GPU's
+rail needs the same from its vendor.
 
 ## Power management
 

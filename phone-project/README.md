@@ -21,8 +21,13 @@ repository, against rev A:
 - **Faster GPU and CPU at the same power.** N4P instead of N6, a GPU 1.5× wider at a lower clock:
   an estimated 1.4–1.6× sustained GPU throughput within the same 2.9 W, and 13–28% more clock for
   one CPU core at the same power.
-- **Steadier supply.** Compute blocks start on a current ramp (`npu/rtl/lamina_ramp.v`): supply
-  droop on a 5 A start falls from 20.3 to 12.8 mV in ngspice.
+- **Steadier supply.** Compute blocks start on a current ramp (`npu/rtl/lamina_ramp.v`) slow
+  enough for the power regulator to follow: with the regulator's control loop modelled, supply
+  droop on a 5 A start falls from 20.3 to 4.3 mV in ngspice.
+- **Games, hypothetically.** No GPU exists, so no game has run. Scaling published results of the
+  same-width GPU in the Pixel 10 Pro XL through this phone's power budget gives a SPECULATIVE
+  estimate: Genshin Impact at its highest setting 21–33 fps, Wuthering Waves 27–41 fps
+  (`gpu/strategy.md`).
 - **Cheaper, in one configuration.** With 6 GB of DRAM and 256 GB of flash the phone costs about
   US$383 at 5 million units, against US$461 for rev A. Rev B with rev A's memory costs US$465,
   because N4P wafers cost more.
@@ -53,8 +58,8 @@ drawing and `mechanical/README.md` list what is assumed.
 | `architecture/` | System and SoC architecture; 8 decision records; rev B (`rev-b.md`) | — |
 | `inventions/` | Invention register with prior-art checks and rejected ideas | — |
 | `cpu/` | Build recipe for the XiangShan foundation; a simulation of the generated core with the weight path on its bus | Elaborated to 1.6 M lines of SystemVerilog; the core runs the prototype firmware in Verilator and gets the golden model's results |
-| `gpu/` | Strategy: licensed GPU, open driver, no API claimed before conformance | — |
-| `npu/` | "Lamina" NPU: RTL, golden model, testbench; scale-group output and a start-up current ramp (rev B) | Two simulators, mutation checks, real model weights |
+| `gpu/` | Strategy: licensed GPU, open driver, no API claimed before conformance; hypothetical game frame rates (`model/fps_model.py`) | Frame rates are a scaled estimate, SPECULATIVE |
+| `npu/` | "Lamina" NPU: RTL, golden model, testbench; scale-group output, the FP16 scale stage and a start-up current ramp (rev B) | Two simulators, mutation checks, real model weights and scales |
 | `memory/` | "Strata" memory tiers: weight carousel and page compressor RTL, models, measurements; ternary weight format and its unpacker (`ternary/`, rev B) | Two simulators, mutation checks, 32,000 real memory pages, real models; the unpacker on real Ternary Bonsai 8B weights |
 | `soc/` | Integrated prototype: control core + emulated flash + carousel + NPU running firmware; rev B silicon model (`model/`: node, area, GPU width under the power cap) | Two simulators, five array sizes; placed and routed for an ECP5-85F FPGA (not loaded on a board) |
 | `firmware/` | Hash-based-signature boot ROM, second-stage loader, image tools | 22 boot ROM tests (RFC 8554 vectors and the ROM's code on the host; 8 boots in QEMU, one good image and seven refused); boots unmodified Linux 6.17 on 8 harts through the verified chain |
@@ -62,7 +67,7 @@ drawing and `mechanical/README.md` list what is assumed.
 | `drivers/` | Shared register map; Linux driver for the weight path; co-simulation harness | Linux 6.17 in QEMU driving the RTL itself: 19 checks, 5 planted faults caught |
 | `mechanical/` | Space-claim model of the whole phone (CadQuery), STEP file, mass table | Interference by solid boolean on every touching pair: 0; first-guess layout rejected by the same check |
 | `motherboard/` | KiCad 9 project generated from one design description: 471 parts, 10 layers; impedance solver; a grid router and a machine-routed copy of the board | ERC, DRC, schematic parity, fault injection. Routed copy: 98.8% of connections and no DRC violations besides the 31 open connections; four power rails short of their regulator; NAND lanes delay-matched to 25–81 ps (3 ps needed); not impedance- or power-integrity checked |
-| `power/`, `thermal/` | Battery-life model (rev A and rev B), core-rail impedance and start-up droop (ngspice), skin-temperature model | Models; not validated on hardware |
+| `power/`, `thermal/` | Battery-life model (rev A and rev B), core-rail impedance and start-up droop with the regulator's control loop (ngspice), skin-temperature model | Models; not validated on hardware |
 | `manufacturing/` | Cost model with sourced inputs, BOM, fabrication requirements, test plan | — |
 | `documentation/` | Engineering report, prototype roadmap | — |
 | `verification/` | Shared test library and every result file | — |

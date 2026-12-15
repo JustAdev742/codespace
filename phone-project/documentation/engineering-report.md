@@ -106,8 +106,11 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Battery life | Power model from estimated loads | Reading 19 h, video 25 h, gaming 4.5 h, continuous model generation 7.7 h | `power/results/power.json` |
 | Ternary weights (rev B) | Real checkpoints by HTTP range reads: Ternary Bonsai 8B (58.7 M weights sampled), BitNet b1.58 2B4T (416.8 M) | Every sampled weight rebuilds exactly from its trit and one FP16 scale per 128; zeros 37.3% and 41.4%; entropy 1.580 and 1.564 bits; five trits per byte (1.6 bits) within 1.3% and 2.3% of it. **A variable-rate code was rejected: it would gain almost nothing.** | `ternary_stats.json` |
 | Ternary unpacker into the NPU (rev B) | `strata_trit_unpack` feeding Lamina with scale groups; 5 cases incl. real Bonsai 8B weights and a corrupt byte; two simulators; mutation | All pass; one beat per clock (65 beats in 69 cycles); 7 of 7 faults caught | `trit_path.json` |
-| Start-up current ramp (rev B) | `lamina_ramp` against its specification, three sizes, two simulators, mutation | Cycle-exact; 3 of 3 faults caught | `lamina_ramp.json` |
-| Supply droop on a start (rev B) | ngspice transient on the core-rail network, load steps of different rise times | 5 A in one clock: 20.3 mV; over 10 ns or more: 12.8 mV; with the ramp (107 ns): 12.8 mV | `power/results/droop_ramp.json` |
+| FP16 scale stage after the NPU (rev B) | `lamina_scale` against an exact golden model (itself checked on all 65,536 FP16 values and 20,000 roundings); 10 cases incl. non-finite scales and 4 error cases; two simulators; mutation | All pass; 14 of 14 faults caught; chained after the unpacker and Lamina on real Bonsai 8B weights and scales, 16 of 16 FP32 outputs correctly rounded (9 of 9 faults caught in the chain) | `scale_stage.json`, `trit_path.json` |
+| Speculative decoding on the ternary models (rev B) | Ternary Bonsai 1.7B drafting for Ternary Bonsai 8B, 16 prompts, 2,560 tokens, greedy, halves swapped | 78.9% first-choice agreement; tokens per weight sweep 2.84 at 4 lanes, 3.87 at 8, 4.57 at 16, 5.42 at 32 | `spec_tree_bonsai8b.json` |
+| Start-up current ramp (rev B) | `lamina_ramp` against its specification, four sizes incl. the 32 × 128 default, two simulators, mutation | Cycle-exact; 3 of 3 faults caught | `lamina_ramp.json` |
+| Supply droop on a start (rev B) | ngspice transient on the core-rail network; regulator lumped, then as an averaged closed-loop 3-phase buck tuned to 100/200/300 kHz | At 200 kHz (57° margin): 20.3 mV for 5 A in one clock, 12.2 mV with the 107 ns ramp, **4.3 mV with the 13.7 µs ramp** (1,984 beat slots a start); with a 100 kHz regulator the short ramp gains nothing | `power/results/droop_ramp.json` |
+| Game frame rates (rev B) | **SPECULATIVE scaling**, not a test: published Pixel 10 Pro XL results scaled by power budget, node and clock, 20,000-sample Monte Carlo | Sustained 0.98 TFLOPS (0.83–1.13); Genshin Impact highest 21–26–33 fps, Wuthering Waves highest 27–34–41 fps; CPU not modelled | `fps_model.json` |
 | Process node and GPU width (rev B) | Alpha-power-law model under the 2.9 W cap; foundry claims taken as stated and derated | GPU 1.5× wide on N4P: 1.42–1.63× rev A's sustained throughput; one CPU core 13–28% more clock at the same power; die 57 mm² | `silicon_revb.json` |
 | Battery life, rev B | The same power model, SoC energy ×0.75, ternary 8B | Reading 20.6 h, video 26.3 h, camera 9.2 h, gaming 4.5 h, generation 8.4 h; 320,242 sweeps a charge against 112,820 | `power/results/power_revb.json` |
 | Cost | Yield and BOM model | §1 | `manufacturing/cost-breakdown.md` |
@@ -234,14 +237,17 @@ The request after rev A was to make the phone cheaper, faster, lower in power an
 
 | Change | Why | Status |
 |---|---|---|
-| Ternary weights, five to a byte, decoded in the flash stream | Real ternary models (Ternary Bonsai 8B and 27B, BitNet b1.58) store every weight as −1, 0 or +1 with a scale per group; at 1.6 bits a weight (1.73 with scales) the flash carries about 2.5 times the weights per second of 4-bit | IMPLEMENTABLE: RTL verified on real weights; the scale multiply after the engine is specified, not built |
+| Ternary weights, five to a byte, decoded in the flash stream | Real ternary models (Ternary Bonsai 8B and 27B, BitNet b1.58) store every weight as −1, 0 or +1 with a scale per group; at 1.6 bits a weight (1.73 with scales) the flash carries about 2.5 times the weights per second of 4-bit | IMPLEMENTABLE: unpacker, engine and FP16 scale stage verified on real weights and scales, every output correctly rounded |
 | SoC on N4P instead of N6 | Sustained speed is capped by the 2.9 W the phone can shed, so energy per operation decides | IMPLEMENTABLE; foundry claims derated to 75% energy per operation |
-| GPU 1.5× wider at lower clock | More units at lower voltage do more work under a power cap; gains taper beyond 2× | IMPLEMENTABLE; needs a licence for such a configuration |
-| Current ramp on starts | A 5 A step in one clock droops 20.3 mV; spread over 107 ns, 12.8 mV | IMPLEMENTABLE; technique adopted from prior art |
+| GPU 1.5× wider at lower clock | More units at lower voltage do more work under a power cap; gains taper beyond 2× | IMPLEMENTABLE; a configuration of this width ships (DXT-48-1536, Tensor G5); needs a licence. Game frame rates: a SPECULATIVE scaled estimate only |
+| Current ramp on starts | A 5 A step in one clock droops 20.3 mV; with the regulator's loop modelled, a 13.7 µs ramp in 32 stairs brings it to 4.3 mV | IMPLEMENTABLE; technique adopted from prior art |
 | Value configuration: 6 GB DRAM, 256 GB flash | Models no longer need to live in DRAM | IMPLEMENTABLE; US$383 a phone at 5 million units |
 
 What rev B does not change: the CPU core (no wider core makes one thread faster at this power), the
-board, the battery and the absence of hardware. What is still not done: the scale stage after the
-engine, the GPU licence, the regulator loop in the droop model, speculative-decoding acceptance for
-the ternary models, and the read-disturb measurement (P1) that decides whether the weight tier
-lasts — with a 27B model it rewrites 371 GB a day and lasts 9.4 years at the nominal limit.
+board, the battery and the absence of hardware. Since rev B was first written, the scale stage
+after the engine is built and verified, the droop model has the regulator's control loop (and the
+ramp was re-sized against it), speculative-decoding acceptance is measured on the ternary models,
+and a scaled, SPECULATIVE estimate of game frame rates exists (`gpu/strategy.md`). What is still
+not done: the GPU licence, a chosen PMIC to replace the assumed regulator loop, and the
+read-disturb measurement (P1) that decides whether the weight tier lasts — with a 27B model it
+rewrites 371 GB a day and lasts 9.4 years at the nominal limit.

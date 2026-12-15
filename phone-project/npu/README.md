@@ -36,7 +36,10 @@ runs on the efficiency cores' vector units.
 | `tb/tb_dot64_equiv.v` | Single-tree add unit against the original two-tree form and a behavioural sum |
 | `tb/vectors/real_w_codes.npy` | A 16 × 576 slice of real SmolLM2-135M weights, 4-bit quantised |
 | `rtl/lamina_ramp.v` | Rev B: raises the weight stream's duty in steps after a start, so the core rail sees a ramp instead of a step |
-| `tb/tb_lamina_ramp.v`, `tb/run_ramp_tb.py` | The ramp against its specification, three sizes, two simulators, planted bugs |
+| `tb/tb_lamina_ramp.v`, `tb/run_ramp_tb.py` | The ramp against its specification, four sizes including the 32 × 128 default, two simulators, planted bugs |
+| `rtl/lamina_scale.v` | Rev B: applies each group's FP16 scale to Lamina's integer partial sums and rounds each output once to FP32 |
+| `model/scale_model.py` | Exact golden model of the scale stage, itself checked against numpy and an exact rational search |
+| `tb/tb_lamina_scale.v`, `tb/run_scale_tb.py` | The scale stage against the model: 10 cases, error flags, two simulators, planted bugs |
 
 ## Verification results (`verification/results/npu_gemv.json`)
 
@@ -117,6 +120,21 @@ What this says about the design:
 - Attention over a tree of candidates and the bookkeeping for rejected branches run on the CPU and
   are not costed here.
 
+**On the ternary models (rev B).** The same measurement with Ternary Bonsai 1.7B drafting for
+Ternary Bonsai 8B (PrismML, 2-bit GGUF files with 64-weight groups, which store the same ternary
+values; 16 prompts, 2,560 target tokens, greedy, the models' "no thinking" chat format):
+
+| Lanes | 1 | 2 | 4 | 8 | 16 | 32 |
+|---|---:|---:|---:|---:|---:|---:|
+| Tokens per sweep, tree | 1.00 | 1.78 | 2.84 | **3.87** | 4.57 | 5.42 |
+| Tokens per sweep, chain | 1.00 | 1.78 | 2.84 | 3.87 | 4.44 | 4.59 |
+
+The draft's first choice was the 8B's token 78.9% of the time (second 10.8%, third 3.7%). With
+the 8B's 10.6 weight sweeps a second from flash (`architecture/rev-b.md`), 8 lanes would give
+about 3.87 ÷ (1 + 7 r) times that in tokens a second, r being one draft run's cost as a fraction
+of a sweep; the draft's cost and the CPU's tree bookkeeping are not measured.
+`verification/results/spec_tree_bonsai8b.json` (model hashes included).
+
 Results: `verification/results/spec_tree_360m.json`, `spec_tree_1700m.json` (with the model file
 hashes and the start of each continuation, to show the text is ordinary prose and code). Prior work
 on tree-structured speculation: SpecInfer and Sequoia (this script uses Sequoia's assumption that
@@ -135,17 +153,42 @@ bugs still pass. The chain is tested end to end on real Ternary Bonsai 8B weight
 (`verification/results/trit_path.json`, `memory/ternary/README.md`).
 
 At the flash's 19.2 GB/s of base-3 bytes (96 G trits a second) the engine needs 12 rows at 300 MHz
-or 8 rows at 400 MHz. `lamina_ramp.v` brings a start up over 8 steps of 4 clocks, which in ngspice
-takes the core rail's droop on a 5 A start from 20.3 to 12.8 mV (`power/README.md`).
+or 8 rows at 400 MHz. `lamina_ramp.v` brings a start up over 32 stairs of 128 clocks (13.7 µs),
+slow enough for the regulator to follow: in ngspice, with the regulator's control loop modelled,
+the core rail's droop on a 5 A start falls from 20.3 to 4.3 mV, for 1,984 beat slots per start
+(`power/README.md`).
+
+### The scale stage (`rtl/lamina_scale.v`)
+
+Lamina adds up ±activations as integers; each group of 128 weights has an FP16 scale. The stage
+after it multiplies every group's partial sums by that group's scale and adds the groups up, then
+rounds each output once to FP32. It keeps the sum exact: an FP16 value is an 11-bit integer times
+a power of two, so each product is an integer shifted into a fixed-point accumulator whose last
+bit is 2⁻²⁴ (the smallest FP16 step), wide enough that no sum can overflow. The only rounding is
+the final one, to nearest with ties to even, so the result is the correctly rounded FP32 of the
+exact sum, which no floating-point accumulation order gives. Scales sit in two banks: software
+fills one while the other is in use (an error flag catches a write to the busy bank). A group whose
+scale is infinite or NaN turns its row's output into NaN. Lamina's new `y_end` pulse marks each
+block's end, so a block with a missing or extra group is flagged instead of shifting every later
+result.
+
+| Check | Result |
+|---|---|
+| Golden model against numpy and an exact rational search | All 65,536 FP16 patterns decode; 13,563 roundings against numpy and 6,437 against the exact search agree; 5 hand-made edge cases |
+| Stage against the model, Verilator and Icarus (`run_scale_tb.py`) | 10 cases (1 to 4 steps a group, 1 to 16 groups, extreme values, non-finite scales, 4 error cases) pass; back-to-back blocks 40 beats in 406 cycles; 14 of 14 planted bugs caught |
+| Chained after the unpacker and Lamina (`memory/tb/run_trit_tb.py`) | Real Ternary Bonsai 8B weights (layer 21 `down_proj`) with their real FP16 scales: 16 of 16 outputs equal the correctly rounded FP32; 96 more on random blocks; 9 of 9 planted bugs caught |
+| Size (Yosys, Nangate 45 nm, upper bound) | 104,451 NAND2-equivalents for 8 multiply units serving 16 outputs; about 9,100 per unit. For the product's 8 rows × 32 lanes, about 0.67 million, 18% of Lamina's own 3.74 million |
+
+The multiply sits after the integer sums, so its cost is per group, not per weight: one multiply
+per 128 weights per output. Sharing the FP32 converters, or narrowing the accumulators to each
+row's known exponent range, would cut the size further; neither is built.
 
 ## Known gaps
 
 - No runtime. A Linux driver exists at prototype scale and is tested against the RTL
   (`drivers/README.md`); nothing above it runs a model through it yet.
-- The FP16 × integer multiply that applies each group's scale after the engine (rev B) is
-  specified, not built: about 64 multiply-accumulates per beat for 8 rows × 32 lanes.
 - Convolution and attention are not accelerated. Image and speech models with large dense layers
   benefit; others run on the CPU vector units or the GPU.
-- The measurement of what the lanes buy (section above) used models of 0.36 and 1.7 billion
-  parameters with greedy decoding. It was not repeated at the 8-billion-parameter size the phone
-  is designed for, with sampling, or with a draft model chosen for the purpose.
+- The measurement of what the lanes buy (section above) was repeated at the 8-billion-parameter
+  size on the ternary models, with greedy decoding only; sampling, thinking-mode text and the
+  draft's own cost are not measured.
