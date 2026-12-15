@@ -17,6 +17,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { appendFile, mkdir, readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
+import { STREAMED, serveMedia } from "./media";
 import { Room, makeCode, type Client, type Player } from "./room";
 import { PROTOCOL_VERSION, cleanSettings, parseClientMsg, type ServerMsg } from "../net/protocol";
 import { DEFAULT_ROOM } from "../sim/missions";
@@ -205,6 +206,11 @@ const MIME: Record<string, string> = {
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".webmanifest": "application/manifest+json",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".vtt": "text/vtt; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
 };
 
 const SECURITY_HEADERS = {
@@ -230,12 +236,19 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse) {
     return;
   }
   let file = path;
+  let size = -1;
   try {
     const st = await stat(file);
     if (st.isDirectory()) file = join(file, "index.html");
+    else size = st.size;
   } catch {
     // client-side routes fall back to the app shell
     file = join(STATIC, "index.html");
+  }
+  // video streams in byte ranges (the trailer); kept a day like the models
+  if (size >= 0 && STREAMED[extname(file).toLowerCase()]) {
+    serveMedia(req, res, file, size, { ...SECURITY_HEADERS, "Cache-Control": "public, max-age=86400" });
+    return;
   }
   try {
     const body = await readFile(file);

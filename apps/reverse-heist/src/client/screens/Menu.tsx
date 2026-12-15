@@ -88,6 +88,8 @@ export function Menu({ go, onNight, onDaily }: { go: (t: MenuTarget) => void; on
     { id: "leaderboard", title: "Leaderboards", sub: "How your shifts rank." },
     { id: "howto", title: "Operator manual", sub: "The building, the crew, the controls." },
     { id: "settings", title: "Settings", sub: "Sound, display, save data." },
+    // a page of its own beside the game, so the video can be saved or shared
+    { id: "trailer", title: "The trailer", sub: "Real nights, as the cameras saw them. Watch it or download it.", run: () => window.location.assign(`${import.meta.env.BASE_URL}trailer/`) },
   ];
 
   // arrow keys move between the modes; Tab and Enter work as usual

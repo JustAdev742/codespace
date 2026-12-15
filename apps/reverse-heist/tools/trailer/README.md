@@ -49,11 +49,20 @@ node paper-capture.cjs && node render-plates.cjs && python3 score.py && node ren
 ```
 
 ```bash
-bash mix.sh
+INTRO=/path/to/jovian_games_vhs.mp4 bash mix.sh
 ```
+
+`INTRO` puts a studio ident in front (any size or frame rate, with its own sound, brought to the
+trailer's loudness); leave it out for the trailer alone. The Jovian Games ident is not kept in the
+repository: it lives inside the published video.
 
 `mix.sh` puts the picture and the score together, levelled to -14 LUFS, as `out/reverse-heist-trailer.mp4`
 (high quality, about 110 MB) and `out/reverse-heist-trailer-web.mp4` (about 46 MB).
+
+The published copy is `public/trailer/reverse-heist-trailer.mp4`, served by the game at
+`/trailer/` beside a page with a player and a Download button. After re-making the trailer, copy
+`out/reverse-heist-trailer-web.mp4` over it, shift the cues in `public/trailer/captions.vtt` if the
+timings moved, and correct the size and length on `public/trailer/index.html`.
 
 The desk films start their frame count when the desk has settled, so a clip's `from` in
 `edl.json` is a frame of that film: if a capture's `from` or settle time changes, find the

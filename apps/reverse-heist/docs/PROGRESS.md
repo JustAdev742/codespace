@@ -30,7 +30,7 @@ listed under [Not verified](#not-verified).
 | 18 | Stills from the cameras at each turning point of a shift and a generated front page on the debrief; modelled cars and vans in the 3D engine | Done (the vehicles, like the engine, are checked in screenshots only) |
 | 19 | A title screen that leads with the next thing to do, first-night coaching that lights the control in use, the Daily Shift with streaks and a daily leaderboard, results that can be shared | Done |
 | 20 | A radio scanner that plays the crew's chatter for tagged intruders, the crew's reading of the desk in the top bar, callouts when they go loud or to ground, a bonus for winning unseen | Done |
-| 21 | An 86-second trailer made from the game itself (`tools/trailer/`): real nights filmed from the game's cameras by the 3D engine, the real desk filmed frame by frame, the debrief's front page, an original synthesised score | Done (the score was checked by measurement, not by ear: see Not verified) |
+| 21 | A trailer made from the game itself (`tools/trailer/`): real nights filmed from the game's cameras by the 3D engine, the real desk filmed frame by frame, the debrief's front page, an original synthesised score, opening on the Jovian Games ident; published at `/trailer/` with a player and a Download button, streamed in byte ranges | Done (the score was checked by measurement, not by ear: see Not verified) |
 
 ## Completed features
 

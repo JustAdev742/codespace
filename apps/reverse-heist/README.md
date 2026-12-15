@@ -19,6 +19,8 @@ what you saw, and what you missed.
 - https://reverse-heist.onrender.com (game and multiplayer server; on the free plan it can take up
   to a minute to wake if nobody has played for a while)
 - https://joviangame.me/codespace/ (GitHub Pages; multiplayer goes through the server above)
+- The trailer: https://reverse-heist.onrender.com/trailer/ (watch it or download it; made with
+  `tools/trailer/`)
 
 ## Quick start
 
