@@ -41,6 +41,9 @@ BLOCKS = [
     dict(name="spc_decompress", top="spc_decompress", files=["memory/rtl/spc_decompress.v"], params={}, note="page decompressor"),
     dict(name="strata_carousel_t4", top="strata_carousel", files=["memory/rtl/strata_fifo.v", "memory/rtl/strata_carousel.v"],
          params={"TRACKS": 4, "ROWS": 8, "PAGE_BEATS": 2, "FIFO_AW": 1}, note="4-track streamer control; FIFOs reduced to 2 entries"),
+    dict(name="strata_trit_unpack_r8", top="strata_trit_unpack", files=["memory/rtl/strata_trit_unpack.v"],
+         params={"ROWS": 8, "IN_BYTES": 64}, fast=True,
+         note="rev B: 64 base-3 bytes (320 trits) in per clock, one 8-row Lamina beat out per clock; 20-slot buffer"),
 ]
 
 
@@ -71,9 +74,18 @@ def main() -> None:
     ap.add_argument("--liberty", required=True)
     ap.add_argument("--out", default=str(ROOT / "verification/results/synthesis.json"))
     ap.add_argument("--build", default=str(ROOT / "build/synth"))
+    ap.add_argument("--only", help="comma-separated block names; the others keep their recorded results")
     args = ap.parse_args()
     results = []
+    only = set(args.only.split(",")) if args.only else None
+    old = {}
+    if only and Path(args.out).exists():
+        old = {r["block"]: r for r in json.loads(Path(args.out).read_text())["blocks"]}
     for b in BLOCKS:
+        if only and b["name"] not in only:
+            if b["name"] in old:
+                results.append(old[b["name"]])
+            continue
         r = synth(b, Path(args.liberty).resolve(), Path(args.build))
         results.append(r)
         if "error" in r:

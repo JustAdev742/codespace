@@ -43,5 +43,11 @@ models:
   - {name: "8B, 4-bit",            params: 8.0e+9, stored_bits: 4, streamed_bits: 4}
   - {name: "8B, 8-bit stored, 6 streamed", params: 8.0e+9, stored_bits: 8, streamed_bits: 6}
   - {name: "8B, 8-bit",            params: 8.0e+9, stored_bits: 8, streamed_bits: 8}
+  # Rev B: ternary models. params = weights read per token (all but the token embedding),
+  # stored_params = all weights; both from the GGUF headers (verification/results/ternary_stats.json,
+  # MEASURED). Scale: one FP16 per 128 weights (group size measured on the unpacked FP16 release).
+  - {name: "8B ternary, 2-bit codes (as distributed)", params: 7.567e+9, stored_params: 8.189e+9, stored_bits: 2.0, streamed_bits: 2.0, scale_bits: 0.125}
+  - {name: "8B ternary, base-3 (rev B)",  params: 7.567e+9, stored_params: 8.189e+9, stored_bits: 1.6, streamed_bits: 1.6, scale_bits: 0.125}
+  - {name: "27B ternary, base-3 (rev B)", params: 25.625e+9, stored_params: 26.896e+9, stored_bits: 1.6, streamed_bits: 1.6, scale_bits: 0.125}
 base_dram_gb: 8
 flash_total_gb_tlc: 512

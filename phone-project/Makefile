@@ -23,7 +23,7 @@ FR_PASSES   ?= 2
 FR_SECONDS  ?= 3600
 GRID_SECONDS ?= 1500
 
-.PHONY: help venv quick mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
+.PHONY: help venv quick trit ternary-stats mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
 
 help:
 	@grep -E '^[a-z][a-z0-9-]*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -31,7 +31,7 @@ help:
 venv: ## create .venv and install Python dependencies
 	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
 
-quick: npu spc carousel soc flash-quick boot tier thermal power pdn impedance cost dts ## all checks without downloads
+quick: npu spc carousel trit soc flash-quick boot tier thermal power pdn impedance cost dts ## all checks without downloads
 
 npu: ## Lamina NPU: RTL against golden model, two simulators, mutation checks
 	$(PY) npu/tb/run_tb.py
@@ -39,6 +39,10 @@ spc: ## page compressor RTL against golden model
 	$(PY) memory/tb/run_tb.py
 carousel: ## weight carousel RTL against behavioural flash
 	$(PY) memory/tb/run_carousel_tb.py
+trit: ## rev B ternary path: base-3 bytes -> trit unpacker -> Lamina, real Ternary Bonsai weights, two simulators, planted bugs
+	$(PY) memory/tb/run_trit_tb.py
+ternary-stats: ## zero fraction, entropy and packing of real ternary models, by HTTP range requests (CACHE=new empty directory; about 300 MB)
+	$(PY) -I memory/ternary/ternary_stats.py --cache $(CACHE)
 soc: ## integrated prototype SoC running firmware in two simulators
 	$(PY) soc/run_proto.py
 fpga: ## place and route the prototype SoC (4 rows x 2 lanes) for an ECP5-85F; about 15 minutes

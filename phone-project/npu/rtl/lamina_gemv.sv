@@ -22,6 +22,16 @@
 //   OP_MAG_LAST  s_data = last plane sent for this chunk     chunk index + 1
 //   OP_COMMIT    publish results, clear accumulators, chunk index <= 0
 //
+// Scale groups (GROUP_CHUNKS > 0, rev B)
+//   Models with one scale per group of 64*GROUP_CHUNKS inputs (Ternary Bonsai: 128) need
+//   one partial sum per group, not per row. With GROUP_CHUNKS set, the OP_MAG_LAST that
+//   closes a group also publishes the accumulators and clears them, in the same beat, so a
+//   group costs no extra beat; the chunk index runs on through the row. OP_COMMIT then ends
+//   the row block, and publishes only if a last, incomplete group is pending. The scale
+//   multiply happens downstream. GROUP_CHUNKS = 0 keeps the original behaviour exactly.
+//   (A run-time register in the product; a parameter here so existing instantiations
+//   are unchanged.)
+//
 // Two pipeline stages: adder trees, then shift-accumulate.
 // Written in a conservative subset so Verilator, Icarus and Yosys all accept it.
 `default_nettype none
@@ -32,7 +42,8 @@ module lamina_gemv #(
     parameter CHUNKS   = 16,   // max columns / 64
     parameter ACC_W    = 32,
     parameter CHUNK_AW = 4,    // >= clog2(CHUNKS)
-    parameter LANE_AW  = 1     // >= clog2(LANES), min 1
+    parameter LANE_AW  = 1,    // >= clog2(LANES), min 1
+    parameter GROUP_CHUNKS = 0 // chunks per scale group; 0 = publish only at OP_COMMIT
 ) (
     input  wire                         clk,
     input  wire                         rst_n,
@@ -74,6 +85,13 @@ module lamina_gemv #(
     // ---------------------------------------------------------------- stage A
     reg  [CHUNK_AW-1:0] chunk_q;
     reg  [ROWS*64-1:0]  sign_q;
+    reg  [7:0]          grp_q;          // chunks done in the current scale group
+    wire g_end = (GROUP_CHUNKS != 0) && (s_op == OP_MAG_LAST) && (grp_q == GROUP_CHUNKS - 1);
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)                              grp_q <= 8'd0;
+        else if (s_valid && s_op == OP_COMMIT)   grp_q <= 8'd0;
+        else if (s_valid && s_op == OP_MAG_LAST) grp_q <= g_end ? 8'd0 : grp_q + 8'd1;
+    end
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -113,14 +131,18 @@ module lamina_gemv #(
 
     reg             a_valid;
     reg [1:0]       a_op;
+    reg             a_gend;
+    reg             dirty;            // group mode: accumulated since the last publish
     reg [N*T_W-1:0] a_t;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             a_valid <= 1'b0;
             a_op    <= OP_SIGN;
+            a_gend  <= 1'b0;
         end else begin
             a_valid <= s_valid;
             a_op    <= s_op;
+            a_gend  <= s_valid && g_end;
         end
     end
     always @(posedge clk) begin
@@ -152,6 +174,7 @@ module lamina_gemv #(
             stat_plane_words <= 32'd0;
             partial          <= {N*P_W{1'b0}};
             acc              <= {N*ACC_W{1'b0}};
+            dirty            <= 1'b0;
         end else begin
             y_valid <= 1'b0;
             if (a_valid) begin
@@ -168,12 +191,22 @@ module lamina_gemv #(
                         acc     <= a_next;
                         partial <= {N*P_W{1'b0}};
                         stat_plane_words <= stat_plane_words + 32'd1;
+                        dirty   <= 1'b1;
+                        if (a_gend) begin                  // group closes: publish in this beat
+                            y_data  <= a_next;
+                            y_valid <= 1'b1;
+                            acc     <= {N*ACC_W{1'b0}};
+                            dirty   <= 1'b0;
+                        end
                     end
                     default: begin // OP_COMMIT
-                        y_data  <= acc;
-                        y_valid <= 1'b1;
+                        if (GROUP_CHUNKS == 0 || dirty) begin
+                            y_data  <= acc;
+                            y_valid <= 1'b1;
+                        end
                         acc     <= {N*ACC_W{1'b0}};
                         partial <= {N*P_W{1'b0}};
+                        dirty   <= 1'b0;
                     end
                 endcase
             end

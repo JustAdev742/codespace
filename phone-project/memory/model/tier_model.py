@@ -32,13 +32,17 @@ def val(d, key, which="value"):
     return e.get(which, e["value"])
 
 
+def scale_bits(m, inp) -> float:
+    return m.get("scale_bits", val(inp["weights"], "scale_bits_per_weight"))
+
+
 def bytes_per_sweep(m, inp, ecc_rate=1.0) -> float:
-    bits = m["streamed_bits"] + val(inp["weights"], "scale_bits_per_weight")
-    return m["params"] * bits / 8 / ecc_rate
+    """Bytes read per token: every weight except the token embedding, of which one row is read."""
+    return m["params"] * (m["streamed_bits"] + scale_bits(m, inp)) / 8 / ecc_rate
 
 
 def stored_bytes(m, inp, ecc_rate=1.0) -> float:
-    return m["params"] * (m["stored_bits"] + val(inp["weights"], "scale_bits_per_weight")) / 8 / ecc_rate
+    return m.get("stored_params", m["params"]) * (m["stored_bits"] + scale_bits(m, inp)) / 8 / ecc_rate
 
 
 def tier_w(m, inp, channels, pick=lambda d, k: val(d, k)) -> dict:
@@ -85,7 +89,7 @@ def main() -> None:
     out = {"note": "Analytical model. Inputs and their confidence are in memory/model/tier_inputs.yaml. Not a hardware measurement.",
            "models": [], "sensitivity_8B_4bit_8ch": {}, "tier_c": {}}
 
-    print(f"{'model':30s} {'store':9s} {'GB/sweep':>8s} {'GB/s':>6s} {'sweeps/s':>8s} {'J/sweep I/O':>11s} {'store cost':>10s}")
+    print(f"{'model':42s} {'store':9s} {'GB/sweep':>8s} {'GB/s':>6s} {'sweeps/s':>8s} {'J/sweep I/O':>11s} {'store cost':>10s}")
     for m in inp["models"]:
         row = {"model": m["name"], "stores": {}}
         b = bytes_per_sweep(m, inp)
@@ -107,7 +111,7 @@ def main() -> None:
         for ch in (4, 8, 16):
             row["stores"][f"Tier W x{ch}"] = tier_w(m, inp, ch)
         for s, r in row["stores"].items():
-            print(f"{m['name']:30s} {s:9s} {r['bytes_per_sweep_gb']:8.2f} {r['stream_rate_gb_s']:6.1f} {r['sweeps_per_s']:8.2f} "
+            print(f"{m['name']:42s} {s:9s} {r['bytes_per_sweep_gb']:8.2f} {r['stream_rate_gb_s']:6.1f} {r['sweeps_per_s']:8.2f} "
                   f"{r['io_joule_per_sweep']:11.3f} {r['weight_store_cost_usd']:10.2f}")
         cpl = b * 8 * val(inp["compute"], "fj_per_bit_lane") * 1e-15
         row["compute_joule_per_sweep_per_lane"] = round(cpl, 4)

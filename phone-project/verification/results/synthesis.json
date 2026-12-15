@@ -107,6 +107,20 @@
       "area_um2_nangate45": 38251.6,
       "nand2_equivalents": 47934,
       "seconds": 10.9
+    },
+    {
+      "block": "strata_trit_unpack_r8",
+      "note": "rev B: 64 base-3 bytes (320 trits) in per clock, one 8-row Lamina beat out per clock; 20-slot buffer",
+      "params": {
+        "ROWS": 8,
+        "IN_BYTES": 64
+      },
+      "mapping": "abc -fast (area upper bound)",
+      "cells": 93220,
+      "flip_flops": 3190,
+      "area_um2_nangate45": 104937.0,
+      "nand2_equivalents": 131500,
+      "seconds": 74.3
     }
   ],
   "derived": {
