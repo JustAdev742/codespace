@@ -50,6 +50,8 @@ export const DEFAULT_PAD: PadBindings = {
 };
 
 const DEADZONE = 0.15;
+/** Radians of camera turn per mouse pixel at sensitivity 1.0 (UserSettings.mouseSensitivity scales it). */
+export const BASE_MOUSE_SENSITIVITY = 0.0022;
 
 export class Input implements System {
   readonly name = 'input';
@@ -57,7 +59,7 @@ export class Input implements System {
 
   keys: KeyBindings = structuredClone(DEFAULT_KEYS);
   pad: PadBindings = structuredClone(DEFAULT_PAD);
-  mouseSensitivity = 0.0022;
+  mouseSensitivity = BASE_MOUSE_SENSITIVITY;
   stickSensitivity = 2.6;
   invertY = false;
   /** Set false while a text field or menu owns the keyboard. */

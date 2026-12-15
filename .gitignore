@@ -6,3 +6,4 @@ __pycache__/
 .vercel/
 audit-output/
 .claude/settings.local.json
+.claude/worktrees/

@@ -1,0 +1,171 @@
+import { signal } from '@preact/signals';
+import type { Blip, HudApi } from '../core/contracts';
+
+/**
+ * UI state. Plain signals, owned by one UiState instance; the HUD system writes them at a
+ * throttled rate and Preact components read them. Nothing here touches the engine directly,
+ * so the HUD logic is testable without a DOM.
+ */
+
+export type ScreenId = 'title' | 'pause' | 'map' | 'settings' | 'controls';
+export type ToastKind = 'info' | 'success' | 'warning' | 'money';
+
+export interface Toast {
+  id: number;
+  text: string;
+  kind: ToastKind;
+  /** Real-time seconds (performance.now()/1000) when it starts leaving. */
+  until: number;
+  leaving: boolean;
+}
+
+export interface TimedText {
+  title: string;
+  text: string;
+  until: number;
+}
+
+export interface LocationView {
+  district: string;
+  street: string;
+}
+
+export interface VehicleView {
+  /** Speed in m/s (the HUD converts to the user's units). */
+  speed: number;
+  /** 0..1 of the redline, when known. */
+  rpm: number;
+  gear: string;
+  name: string;
+}
+
+export const MAX_TOASTS = 4;
+const LEAVE_S = 0.3;
+
+export class UiState {
+  /** Screen stack; the last entry is visible. Empty = gameplay. */
+  readonly screens = signal<ScreenId[]>([]);
+  readonly hudVisible = signal(true);
+  readonly location = signal<LocationView>({ district: '', street: '' });
+  readonly clock = signal<{ time: string; weather: string } | null>(null);
+  readonly wallet = signal<{ cash: number; bank: number } | null>(null);
+  readonly wanted = signal<{ level: number; searching: boolean }>({ level: 0, searching: false });
+  readonly vitals = signal<{ health: number; armor: number }>({ health: 1, armor: 0 });
+  readonly vehicle = signal<VehicleView | null>(null);
+  readonly toasts = signal<Toast[]>([]);
+  readonly objective = signal<string | null>(null);
+  readonly subtitle = signal<TimedText | null>(null);
+  readonly banner = signal<TimedText | null>(null);
+  readonly reticle = signal(false);
+  readonly debugOverlay = signal(false);
+  readonly showFps = signal(false);
+  readonly fps = signal(0);
+  /** Desktop hint shown while the pointer is not captured during gameplay. */
+  readonly lockHint = signal(false);
+  /** Bumped whenever blips or the waypoint change, so canvases know to redraw. */
+  readonly markersVersion = signal(0);
+
+  readonly blips = new Map<string, Blip>();
+  waypoint: { x: number; z: number } | null = null;
+  subtitlesEnabled = true;
+  /** True while the controls screen waits for a key, so Esc does not also close the screen. */
+  capturingKey = false;
+  #nextToastId = 1;
+
+  get screen(): ScreenId | null {
+    const s = this.screens.value;
+    return s.length ? s[s.length - 1]! : null;
+  }
+
+  open(id: ScreenId): void {
+    const s = this.screens.value;
+    if (s[s.length - 1] === id) return;
+    this.screens.value = [...s.filter((x) => x !== id), id];
+  }
+
+  /** Close the top screen (Back). */
+  back(): void {
+    this.screens.value = this.screens.value.slice(0, -1);
+  }
+
+  closeAll(): void {
+    if (this.screens.value.length) this.screens.value = [];
+  }
+
+  /** The HudApi other teams use. `now` is injectable for tests. */
+  createHudApi(now: () => number = () => performance.now() / 1000): HudApi {
+    return {
+      notify: (text, opts) => {
+        const toast: Toast = { id: this.#nextToastId++, text, kind: opts?.kind ?? 'info', until: now() + (opts?.durationS ?? 5), leaving: false };
+        const list = [...this.toasts.value, toast];
+        this.toasts.value = list.length > MAX_TOASTS ? list.slice(list.length - MAX_TOASTS) : list;
+      },
+      setObjective: (text) => {
+        this.objective.value = text;
+      },
+      subtitle: (speaker, text, durationS = 4) => {
+        if (!this.subtitlesEnabled) return;
+        this.subtitle.value = { title: speaker, text, until: now() + durationS };
+      },
+      banner: (title, subtitle = '', durationS = 4) => {
+        this.banner.value = { title, text: subtitle, until: now() + durationS };
+      },
+      setBlip: (blip) => {
+        this.blips.set(blip.id, { ...blip });
+        this.markersVersion.value++;
+      },
+      removeBlip: (id) => {
+        if (this.blips.delete(id)) this.markersVersion.value++;
+      },
+      setWaypoint: (x, z) => {
+        this.waypoint = { x, z };
+        this.markersVersion.value++;
+      },
+      clearWaypoint: () => {
+        if (!this.waypoint) return;
+        this.waypoint = null;
+        this.markersVersion.value++;
+      },
+      waypoint: () => (this.waypoint ? { ...this.waypoint } : null),
+    };
+  }
+
+  /** Expire timed messages. Called every frame with real time (menus still animate while paused). */
+  expire(t: number): void {
+    const toasts = this.toasts.value;
+    if (toasts.length) {
+      let changed = false;
+      const next: Toast[] = [];
+      for (const toast of toasts) {
+        if (t >= toast.until + LEAVE_S) {
+          changed = true;
+          continue;
+        }
+        if (t >= toast.until && !toast.leaving) {
+          next.push({ ...toast, leaving: true });
+          changed = true;
+        } else next.push(toast);
+      }
+      if (changed) this.toasts.value = next;
+    }
+    if (this.subtitle.value && t >= this.subtitle.value.until) this.subtitle.value = null;
+    if (this.banner.value && t >= this.banner.value.until) this.banner.value = null;
+  }
+}
+
+/** Format money as the HUD shows it: $1,234,567. Negative values keep their sign. */
+export function formatMoney(v: number): string {
+  const sign = v < 0 ? '-' : '';
+  return `${sign}$${Math.floor(Math.abs(v)).toLocaleString('en-US')}`;
+}
+
+/** 0..24 hours → "07:05". */
+export function formatClock(hours: number): string {
+  const h = ((hours % 24) + 24) % 24;
+  const total = Math.floor(h * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+export function speedInUnits(ms: number, units: 'metric' | 'imperial'): number {
+  return Math.round(Math.abs(ms) * (units === 'metric' ? 3.6 : 2.236936));
+}

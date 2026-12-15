@@ -30,7 +30,9 @@ export interface PlayerSnapshot {
   aiming: boolean;
   /** Weapon catalogue id or null. */
   weapon: string | null;
+  /** 0..100 (server-authoritative online). */
   health: number;
+  /** 0..100. */
   armor: number;
   /** When mode === 'vehicle'. */
   vehicle: VehicleSnapshot | null;
@@ -51,6 +53,10 @@ export interface VehicleSnapshot {
   brake: number;
   /** Engine RPM, for remote engine audio. */
   rpm: number;
+  /** Redline RPM of this model, so the HUD can scale its gauge. */
+  redline?: number;
+  /** Current gear: -1 reverse, 0 neutral, 1..n forward. */
+  gear?: number;
   lights: boolean;
   siren: boolean;
   /** 0 = pristine .. 1 = wrecked; drives remote damage visuals. */
@@ -109,5 +115,70 @@ export interface WorldQueryApi {
   waterLevel(x: number, z: number): number | null;
   /** Human-readable place name (district, park, beach...). */
   locationName(x: number, z: number): string;
+  /** Name of the street at (x, z) from the generated street graph, if any. */
+  streetName?(x: number, z: number): string | null;
 }
 export const WorldQueryToken = token<WorldQueryApi>('world-query');
+
+// --- HUD-facing providers (optional: the UI degrades gracefully when absent) ---------------
+
+/** Provided by the environment system (time of day / weather). */
+export interface GameClockApi {
+  /** Hours 0..24. */
+  timeOfDay(): number;
+  /** Day counter since the start of the save. */
+  day(): number;
+  /** Current weather id, e.g. 'clear', 'rain'. */
+  weather(): string;
+}
+export const GameClockToken = token<GameClockApi>('game-clock');
+
+/** Provided by the economy service (single-player or online). */
+export interface WalletApi {
+  cash(): number;
+  bank(): number;
+}
+export const WalletToken = token<WalletApi>('wallet');
+
+/** Provided by the police/wanted system. */
+export interface WantedApi {
+  /** 0 = clean .. 5 = maximum response. */
+  level(): number;
+  /** True while police have lost sight and are searching (HUD flashes). */
+  searching(): boolean;
+}
+export const WantedToken = token<WantedApi>('wanted');
+
+export type BlipIcon = 'player' | 'mission' | 'property' | 'business' | 'shop' | 'garage' | 'police' | 'hospital' | 'vehicle' | 'race' | 'activity' | 'friend' | 'target' | 'poi';
+
+export interface Blip {
+  id: string;
+  x: number;
+  z: number;
+  icon: BlipIcon;
+  label: string;
+  /** CSS colour; defaults per icon. */
+  color?: string;
+  /** Show on the minimap edge when off-screen (mission targets). */
+  pinned?: boolean;
+}
+
+/** Provided by the UI (principal). Gameplay and online systems push messages through it. */
+export interface HudApi {
+  /** Short help/notification toast (top-left). */
+  notify(text: string, opts?: { durationS?: number; kind?: 'info' | 'success' | 'warning' | 'money' }): void;
+  /** Current objective line (bottom centre); null clears. */
+  setObjective(text: string | null): void;
+  /** Dialogue subtitle. */
+  subtitle(speaker: string, text: string, durationS?: number): void;
+  /** Full-width banner, e.g. "MISSION PASSED". */
+  banner(title: string, subtitle?: string, durationS?: number): void;
+  /** Map/minimap markers. */
+  setBlip(blip: Blip): void;
+  removeBlip(id: string): void;
+  /** Player-placed or mission waypoint. */
+  setWaypoint(x: number, z: number): void;
+  clearWaypoint(): void;
+  waypoint(): { x: number; z: number } | null;
+}
+export const HudToken = token<HudApi>('hud');
