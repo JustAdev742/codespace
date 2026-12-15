@@ -190,17 +190,76 @@ def soc_pins():
     return [(name[p], *pins.get(p, ("VSS", "power_in", "GND"))) for p in name]
 
 
-def nand_pins(rows=22, cols=18):
+NAND_POS = (20.5, 42.0)                                  # on the back of the board, west of the SoC
+
+
+def grid_xy(pos, side, rows, cols, pitch, r, c):
+    """Board position of ball (r, c) of a grid part, as gen_pcb lays it out: columns along x, rows along y, and a
+    part on the back mirrored left to right about its position."""
+    x = (c - (cols - 1) / 2) * pitch
+    return pos[0] + (-x if side == "B" else x), pos[1] + (r - (rows - 1) / 2) * pitch
+
+
+def assignment(cost):
+    """Each row to its own column at the least total cost (Hungarian method; rows <= columns)."""
+    n, m, inf = len(cost), len(cost[0]), float("inf")
+    u, v, p, way = [0.0] * (n + 1), [0.0] * (m + 1), [0] * (m + 1), [0] * (m + 1)
+    for i in range(1, n + 1):
+        p[0], j0 = i, 0
+        minv, used = [inf] * (m + 1), [False] * (m + 1)
+        while True:
+            used[j0], i0, delta, j1 = True, p[j0], inf, 0
+            for j in range(1, m + 1):
+                if not used[j]:
+                    cur = cost[i0 - 1][j - 1] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j], way[j] = cur, j0
+                    if minv[j] < delta:
+                        delta, j1 = minv[j], j
+            for j in range(m + 1):
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while j0:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+    out = [0] * n
+    for j in range(1, m + 1):
+        if p[j]:
+            out[p[j] - 1] = j - 1
+    return out
+
+
+def nand_pins(rows=22, cols=18, pitch=0.5, pos=NAND_POS, side="B"):
+    """Signals on the outer four rings, with a ground ball in every third place among them as on the SoC; supplies
+    in the middle. Each signal takes the ball that a least-total-length matching to its SoC ball gives it: in such a
+    matching no two straight connections cross, so the channels leave both packages in the same order.
+
+    The first map filled a checkerboard row by row and put signals nine rings deep, where no routing layer can
+    reach them (found by the autorouter, `motherboard/README.md`)."""
     name = dict(zip([(r, c) for r in range(rows) for c in range(cols)], ball_names(rows, cols)))
-    sig = [p for p in name if (p[0] + p[1]) % 2 == 0]
+    ring = lambda r, c: min(r, c, rows - 1 - r, cols - 1 - c)
+    slots = [q for q in name if ring(*q) <= 3 and (q[0] + 2 * q[1]) % 3]
     signals = [s for s in soc_signals() if s[0].startswith("ND")]
+    soc = PARTS["U1"]
+    _, sr, sc, sp = soc.fp[:4]
+    idx = {b: divmod(k, sc) for k, b in enumerate(ball_names(sr, sc))}
+    soc_xy = {net: grid_xy(soc.pos, soc.side, sr, sc, sp, *idx[ball]) for ball, _, _, net in soc.pins if net}
+    slot_xy = [grid_xy(pos, side, rows, cols, pitch, *q) for q in slots]
+    pick = assignment([[math.dist(soc_xy[nm], q) for q in slot_xy] for nm, _ in signals])
     flip = {"input": "output", "output": "input"}
-    pins = {p: (nm, flip.get(ETYPE[t], ETYPE[t]), nm) for p, (nm, t) in zip(sig, signals)}
-    rest = [p for p in name if p not in pins and (p[0] * 3 + p[1]) % 5 == 0]
-    for k, p in enumerate(rest[:40]):
+    pins = {slots[j]: (nm, flip.get(ETYPE[t], ETYPE[t]), nm) for (nm, t), j in zip(signals, pick)}
+    core = [q for q in name if ring(*q) >= 5 and (q[0] + q[1]) % 2 == 0]
+    for k in range(40):
         rail = "VCC_NAND_2V5" if k % 5 < 2 else "VDD_1V2"
-        pins[p] = ("VCC" if k % 5 < 2 else "VCCQ", "power_in", rail)
-    return [(name[p], *pins.get(p, ("VSS", "power_in", "GND"))) for p in name]
+        pins[core[int(k * len(core) / 40)]] = ("VCC" if k % 5 < 2 else "VCCQ", "power_in", rail)
+    return [(name[q], *pins.get(q, ("VSS", "power_in", "GND"))) for q in name]
 
 
 # --------------------------------------------------------------------------- regions for passives
@@ -221,7 +280,7 @@ REGIONS.update({
 Part("U1", "Strata S1", "Application SoC, 961-ball PoP FCBGA 13x13 mm, 0.4 mm pitch (custom; preliminary ball map)",
      ("grid", SOC_N, SOC_N, SOC_PITCH, 0.23, 13.0, 13.0), soc_pins(), "soc", "custom", (38.0, 40.0), "F")
 Part("U2", "Strata NAND SiP 8x512Gb", "8 raw 3D-NAND dies on 8 ONFI NV-LPDDR4 channels, 396-ball BGA 11.5x13 mm (custom)",
-     ("grid", 22, 18, 0.5, 0.27, 11.5, 13.0), nand_pins(), "memory", "custom", (20.5, 42.0), "B")
+     ("grid", 22, 18, 0.5, 0.27, 11.5, 13.0), nand_pins(), "memory", "custom", NAND_POS, "B")
 
 RING = ("soc_ring_n", "soc_ring_s", "soc_ring_e")      # a tuple of regions fills in order
 # Core-rail decoupling: VDD_BIG follows revision B of power/pdn/pdn_sim.py; the other rails are scaled by current.
