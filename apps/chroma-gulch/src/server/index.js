@@ -21,7 +21,7 @@ const MAX_ROOMS = Number(process.env.CG_MAX_ROOMS || 40);
 const MAX_PER_ADDRESS = Number(process.env.CG_MAX_PER_ADDRESS || 24); // sockets from one address: a household of eight, with room to reconnect
 const TRUST_PROXY = process.env.CG_TRUST_PROXY === '1'; // behind a proxy that sets x-forwarded-for
 const BAD_HELLOS = 6; // wrong codes one socket may try before it is hung up on
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.map': 'application/json' };
+const MIME = { '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.map': 'application/json' };
 
 // esbuild names the script, the stylesheet and the fonts after their contents, so a name that
 // has such a hash can be kept by the browser for good: a changed file is a new name
@@ -40,7 +40,7 @@ async function load(file) {
   if (entry && entry.mtime === mtime) return entry;
   const raw = await readFile(file);
   const ext = path.extname(file);
-  const text = ['.html', '.js', '.css', '.json', '.svg'].includes(ext);
+  const text = ['.html', '.js', '.css', '.json', '.svg', '.txt'].includes(ext);
   entry = { raw, zip: text ? gzipSync(raw) : null, br: null, mtime, type: MIME[ext] || 'application/octet-stream' };
   cache.set(file, entry);
   // brotli at its best setting takes a second or two for the script, so it is done off to the side: gzip serves until it is ready
@@ -144,7 +144,12 @@ wss.on('connection', (ws, req) => {
       if (m.v !== PROTOCOL) { refuse('Your game is out of date. Refresh the page.'); return; }
       let code = (typeof m.room === 'string' ? m.room : '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
       let r = code ? rooms.get(code) : null;
-      if (code && !r && !m.create) { refuse(`No posse called ${code}. Check the code, or start a new one.`); return; }
+      if (code && !r && !m.create) {
+        // a seat token for a room that is not here is a rider coming back, not a mistyped code:
+        // the room went with a restart, or closed after everybody had been away for five minutes
+        refuse(typeof m.token === 'string' && m.token ? `The posse ${code} is gone: the server was restarted, or everyone was away long enough for it to close. Start a new one.` : `No posse called ${code}. Check the code, or start a new one.`);
+        return;
+      }
       if (!r) {
         if (rooms.size >= MAX_ROOMS) { refuse('The valley is full right now. Try again shortly.'); return; }
         code = makeRoomCode(rooms);
@@ -173,6 +178,30 @@ setInterval(() => {
     if (r.emptySince && t - r.emptySince > 5 * 60 * 1000) { r.stop(); rooms.delete(code); console.log(`[room ${code}] closed (idle)`); }
   }
 }, 30000).unref();
+
+// A host stops the server with SIGTERM (a deploy, a restart, `docker stop`); Ctrl-C is SIGINT.
+// Sessions live in this process and end with it, so everybody in one is told so in a sentence
+// before the line drops: otherwise they watch "riding back…" until the next server says it has
+// never heard of their posse. And as process 1 in a container, Node without a handler does not
+// stop on SIGTERM at all - the host waits out its grace period and kills it.
+const RESTART = 'The server is being restarted, and a session cannot outlast it. Give it a moment, then start a new posse.';
+let stopping = false;
+function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`[server] ${signal}: closing ${rooms.size} rooms and ${wss.clients.size} sockets`);
+  const note = JSON.stringify({ t: 'error', error: RESTART });
+  for (const ws of wss.clients) {
+    try { if (ws.readyState === 1) ws.send(note); ws.close(4000, 'restart'); } catch { /* it had gone already */ }
+  }
+  for (const r of rooms.values()) { try { r.stop(); } catch (err) { fault('stopping a room', err); } }
+  wss.close();
+  server.close(() => process.exit(0));
+  server.closeIdleConnections();
+  setTimeout(() => process.exit(0), 2000).unref(); // a socket that never answers the close does not keep the process
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 getWorld(); // build the valley once, before the first room needs it
 warm().catch(() => {}); // and have the client compressed before the first visitor asks for it

@@ -31,7 +31,7 @@ async function boot(env = {}) {
 async function halt(srv) {
   if (!srv || srv.exit) return;
   srv.proc.kill('SIGTERM');
-  for (let i = 0; i < 100 && !srv.exit; i++) await sleep(20);
+  for (let i = 0; i < 150 && !srv.exit; i++) await sleep(20);
 }
 
 /** One browser's worth of connection: everything received is kept, and can be waited for. */
@@ -140,6 +140,11 @@ test('the server answers over HTTP: the game, its health, its numbers - and noth
     const r = await get(srv, sneaky);
     assert.ok(!/"chroma-gulch"/.test(r.body), `${sneaky} did not leave the client folder`);
   }
+  // the licences of the works by others that every player is sent travel with them, readable as text
+  const lic = await get(srv, '/licenses.txt');
+  assert.deepEqual([lic.status, lic.type], [200, 'text/plain; charset=utf-8']);
+  for (const work of ['three.js', 'The MIT License', 'Rye', 'Zilla Slab']) assert.ok(lic.body.includes(work), `the licences name ${work}`);
+  assert.equal(lic.body.split('SIL Open Font License, Version 1.1').length - 1 >= 2, true, 'both typefaces carry the OFL');
   const stats = JSON.parse((await get(srv, '/stats')).body);
   assert.ok(Array.isArray(stats.rooms) && stats.mem > 0 && stats.faults === 0);
 });
@@ -361,9 +366,43 @@ test('limits: so many rooms, so many sockets from one place, so many wrong guess
   } finally { for (const p of mine) p.close(); await halt(small); }
 });
 
+test('a host that stops the server: every rider is told why before the line drops, the process leaves cleanly, and the next server knows a rider coming back from a stranger', async () => {
+  const first = await boot();
+  const mine = [];
+  try {
+    const ps = await posse(first, 2); mine.push(...ps);
+    const [a, b] = ps;
+    a.lobby('start');
+    await b.until((x) => x.phase === PHASE.INTRO, 'the intro');
+    const quiet = new Peer(first.ws); mine.push(quiet); // a socket that has not said hello yet
+    await quiet.ready();
+    first.proc.kill('SIGTERM');
+    for (const p of ps) {
+      await p.until((x) => x.closed, 'the line to drop');
+      assert.match(p.last('error').error, /being restarted/, 'told so in a sentence');
+      assert.deepEqual(p.closed, { code: 4000, reason: 'restart' }, 'and hung up on on purpose, so that the page does not sit there riding back');
+    }
+    await quiet.until((x) => x.closed, 'the quiet socket to be closed as well');
+    for (let i = 0; i < 150 && !first.exit; i++) await sleep(20);
+    assert.deepEqual(first.exit, { code: 0, signal: null }, 'gone by its own hand, with nothing for the host to kill');
+    assert.match(first.out, /SIGTERM: closing 1 rooms and 3 sockets/);
+    assert.ok(!/failed|Error|Unhandled/i.test(first.err), `nothing on stderr: ${first.err.slice(0, 400)}`);
+    // the server that takes its place has never heard of the posse
+    const next = await boot();
+    try {
+      const back = await enter(next, { name: 'Rider 1', room: a.room, token: a.token }); mine.push(back);
+      assert.match(back.last('error').error, new RegExp(`^The posse ${a.room} is gone: the server was restarted`), 'a rider coming back with a seat is told what became of it');
+      const stranger = await enter(next, { name: 'Stranger', room: a.room }); mine.push(stranger);
+      assert.match(stranger.last('error').error, new RegExp(`^No posse called ${a.room}`), 'a code with no seat behind it is still just a wrong code');
+      const again = await enter(next, { name: 'Rider 1', create: true }); mine.push(again);
+      assert.ok(again.room && again.last('welcome').rejoin === false, 'and a new posse can be made at once');
+    } finally { await halt(next); }
+  } finally { for (const p of mine) p.close(); await halt(first); }
+});
+
 test('the server shuts down when asked, and never fell over while all of this was going on', async () => {
   assert.equal(srv.exit, null, 'still up after everything above');
   assert.ok(!/failed|Error|Unhandled/i.test(srv.err), `nothing on stderr: ${srv.err.slice(0, 400)}`);
   await halt(srv);
-  assert.ok(srv.exit, 'gone');
+  assert.deepEqual(srv.exit, { code: 0, signal: null }, 'gone, with a clean exit');
 });

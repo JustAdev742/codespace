@@ -82,6 +82,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .menu .stack { display: grid; gap: 0.55rem; margin-top: 0.9rem; }
 .menu .foot { position: absolute; bottom: 1.2vh; left: 0; right: 0; text-align: center; font-size: 0.85rem; opacity: 0.8; text-shadow: 0 1px 4px #000; }
 .menu .links { display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.8rem; }
+.menu .foot a { color: inherit; text-underline-offset: 0.2em; border-radius: 2px; }
 
 /* ---------- lobby ---------- */
 .lobby { grid-template-columns: minmax(15rem, 20rem) minmax(0, 46rem); gap: 1.2rem; align-items: start; align-content: center; align-content: safe center; justify-content: center; }

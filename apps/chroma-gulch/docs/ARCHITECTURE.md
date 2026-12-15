@@ -131,12 +131,18 @@ one socket.
   the lobby with a notice. A message whose handler throws is counted and dropped. Limits: rooms
   (40), sockets per address (24), wrong room codes per socket (6), message size (4 KB), message
   rate.
+- **Stopping.** Sessions live in the server's memory and end with it. Told to stop (`SIGTERM`
+  from a host, Ctrl-C), the server sends every socket one sentence saying so, closes it with the
+  code that means "on purpose" so that the page does not sit reconnecting, and exits 0. A rider
+  who comes back with a seat token to a room that is no longer there is told what became of it;
+  a code with no seat behind it is still just a wrong code.
 - **Cost** (measured, `tools/netbench.mjs`, eight clients each sending input 60 times a second):
   a snapshot is 1.3-2.3 KB of JSON; compressed with a 4 KB sliding window that carries over from
   one message to the next, a client receives 5.9 KB/s and sends 1.5 KB/s, about 12 MB for a
   35-minute session. Without compression it is 35.8 KB/s down and 73 MB. Compression costs the
-  server about as much processor again as the room itself (6.0% -> 11.7% of one core for a full
-  room) and adds 1.5 ms to a round trip; `CG_WS_DEFLATE=0` turns it off. Delta-encoding snapshots
+  server about as much processor again as the room itself (4.4% -> 9.6% of a core for a full
+  room in the latest run; 4.3% -> 6.8% with the server held to one core) and adds 1.5 ms to a
+  round trip; `CG_WS_DEFLATE=0` turns it off. Delta-encoding snapshots
   by hand was considered and not done: the compressor already removes what a delta would.
 - **Solo.** "Ride solo" runs the same `Room` in the page (`LocalLink` in `client/net.js`) with bots
   in the other saddles. There is no second code path for single-player.

@@ -33,6 +33,37 @@ const options = {
   logLevel: 'info',
 };
 const shell = path.join(root, 'src/client/index.html');
+
+// Everything else that reaches the browser was written for this game. These are not: the 3D
+// library inside the script and the two typefaces. Their licences ask that their text go
+// wherever they go, and every player is sent them, so the text is sent alongside and the title
+// screen links to it. A package that starts appearing in the bundle and is not on this list
+// stops the build rather than ship without its licence.
+const LICENSES = 'licenses.txt';
+const SHIPPED = [
+  { pkg: 'three', what: 'three.js, the 3D library, inside the game\'s script' },
+  { pkg: '@fontsource/rye', what: 'Rye, the display typeface' },
+  { pkg: '@fontsource/zilla-slab', what: 'Zilla Slab, the text typeface' },
+];
+async function licences(metafile) {
+  const used = new Set();
+  for (const file of Object.keys(metafile.inputs)) {
+    const m = /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(file);
+    if (m) used.add(m[1]);
+  }
+  const listed = new Set(SHIPPED.map((s) => s.pkg));
+  const unlisted = [...used].filter((p) => !listed.has(p));
+  if (unlisted.length) throw new Error(`the client now ships ${unlisted.join(', ')}: add ${unlisted.length > 1 ? 'them' : 'it'} to SHIPPED in tools/build.mjs so that the licence goes with ${unlisted.length > 1 ? 'them' : 'it'}`);
+  const parts = ['Chroma Gulch sends these works by others to your browser along with the game. Everything',
+    'else in it - the pictures, the sounds, the music and the code - was made for the game itself.', ''];
+  for (const s of SHIPPED) {
+    const dir = path.join(root, 'node_modules', s.pkg);
+    const { version } = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'));
+    const text = (await readFile(path.join(dir, 'LICENSE'), 'utf8')).trim();
+    parts.push('='.repeat(78), `${s.what}: ${s.pkg} ${version}`, '='.repeat(78), '', text, '');
+  }
+  return parts.join('\n');
+}
 if (watch) {
   await cp(shell, path.join(out, 'index.html'));
   const ctx = await context(options);
@@ -50,5 +81,6 @@ if (watch) {
   swap('<link rel="stylesheet" href="app.css">', `${fonts.map((f) => `<link rel="preload" as="font" type="font/woff2" href="${f}" crossorigin>`).join('\n  ')}\n  <link rel="stylesheet" href="${one(/^app-\w+\.css$/)}">`);
   swap('src="app.js"', `src="${one(/^app-\w+\.js$/)}"`);
   await writeFile(path.join(out, 'index.html'), html);
+  await writeFile(path.join(out, LICENSES), await licences(metafile));
   console.log(`client built in ${(performance.now() - t0).toFixed(0)} ms -> ${path.relative(root, out)}`);
 }

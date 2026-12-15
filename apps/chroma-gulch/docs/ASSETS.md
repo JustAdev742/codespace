@@ -13,11 +13,14 @@ this page it is not in the game.
 | Rye (display typeface), latin and latin-ext, weight 400 | `@fontsource/rye` 5.3.1 | SIL Open Font License 1.1 | Shipped as woff2/woff, unmodified. |
 | Zilla Slab (text typeface), latin and latin-ext, weights 400 and 600 | `@fontsource/zilla-slab` 5.3.1 | SIL Open Font License 1.1 | Shipped as woff2/woff, unmodified. |
 | three.js 0.187.0 | npm `three` | MIT | Bundled into the client script. |
-| ws 8.23.2 | npm `ws` | MIT | Server only. |
+| ws 8.23.2 | npm `ws` | MIT | Server only: never sent to a player. In the server's image its licence is in `node_modules/ws/LICENSE`. |
 
 The OFL allows the fonts to be bundled and redistributed with software; it asks that the licence
-travel with them and that they are not sold on their own. The licence text is in each package
-(`node_modules/@fontsource/*/LICENSE`).
+travel with them and that they are not sold on their own. MIT asks the same of its notice. Every
+player is sent the fonts and three.js, so the build writes the three licences, in full, to
+`licenses.txt` beside the game (`tools/build.mjs`), the server sends it as text, and the title
+screen links to it ("Licences", in the line at the foot). A package that starts appearing in the
+client's script without an entry in that list stops the build.
 
 ## What is used to build and test, and does not ship
 

@@ -8,7 +8,7 @@ What is built, what is not, and what is wrong with it. Written 15 December 2026.
 The whole game can be played from the title screen to the results, alone with bots or with four
 to eight people on one server: three days of trail, raid, showdown and campfire; the Cuckoo; the
 four chameleons; buggy, horses and plane; six would-you-rathers; the Roost, Don Gallo and the
-flight out. 262 automated tests and 7 end-to-end tests hold it to its rules. It has **not** been
+flight out. 262 automated tests and 8 end-to-end tests hold it to its rules. It has **not** been
 played by a group of people, drawn by a real graphics card, or run over the internet, so pacing,
 balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
 generated in code: nothing is a stand-in for an asset still to come, and that is also the ceiling
@@ -40,7 +40,7 @@ on how it looks.
 | Vehicles | Buggy with suspension, roll-over and a crate that feels every bump; horses; a plane with take-off, stall and landings that can break eggs; the driver's own vehicle predicted and corrected | `vehicles` |
 | The Roost | A sneak that can earn the first blow, Don Gallo in three phases with warned attacks, the Golden Egg (three knocks), a pursuit, the flight out; every ending. Nothing up there is won by sitting on it: an egg can be taken out of a rider's arms and then stays out of them, a pilot can be hauled off the stick and does not get it back, the plane's wheels are chocked until the egg is aboard, and the egg leaves the mesa by plane or not at all | `roost`, `getaway`, `vehicles` |
 | World | One valley 1.3 km across: a town, three gang nests, the Roost mesa, a lake, desert, grass, woods and canyon; eight landmarks to photograph; 2500 props; morning to dusk on the trail, sunset and night | `nestfield`, by eye |
-| Multiplayer | One authoritative server; posses by four-letter code; per-player snapshots with secrets only where they belong; reconnection by token; a bot keeps an absent rider's saddle; limits on rooms, sockets, rates and message sizes; a tick that throws ends one room, not the server | `net/room`, `secrecy`, `e2e` |
+| Multiplayer | One authoritative server; posses by four-letter code; per-player snapshots with secrets only where they belong; reconnection by token; a bot keeps an absent rider's saddle; limits on rooms, sockets, rates and message sizes; a tick that throws ends one room, not the server; a server told to stop tells its riders why and leaves cleanly | `net/room`, `secrecy`, `e2e` |
 | Bots | Play every role including the Cuckoo, fill empty saddles, and can be invited by the host to make a posse of five or more; they read where each bird will look next and cross a nest from shade to shade, so a raid with bots is a raid and not a brawl (seen in 11 of 192 raids); on the mesa they take the egg from a rider who will not move it, haul out a pilot who will not fly, and will not load it behind a rider most of them would have voted out | `bots`, `getaway`, `session` |
 | Interface | Title, lobby (code, invite link, chameleon pick, ready, bot riders), HUD (crate, camouflage read-out, abilities, objectives, posse), valley map, role card, campfire, results, how-to-play, pause (leaving asks first), settings; one-time hints taught at the moment they matter | `hints`, by eye, in a scripted browser |
 | Accessibility | Seventeen states of the page, from title to results, pass an automated audit against the WCAG A and AA rules; menus, lobby, cards, the plan map, campfire votes, the poll and the results work from the keyboard alone, with the keyboard kept inside the card on top and handed back afterwards; screens scroll rather than clip in short windows and at 200% zoom | `input`, `npm run a11y` (59 checks; see `TESTING.md`, section 8) |
@@ -57,7 +57,9 @@ Asked for in the brief and absent. In rough order of how much each would be miss
 4. **Key rebinding.** The bindings are a table in `input.js`; there is no screen to change them.
 5. **Touch controls and small screens.** Keyboard and mouse or a gamepad are required.
 6. **Lobby chat and removing a rider.** Chat exists in play, not in the lobby; a host cannot kick.
-7. **Hosting.** There is no public server. `npm start` runs one on your machine.
+7. **Hosting.** There is no public server. `npm start` runs one on your machine. A `Dockerfile`
+   and a Render blueprint (`render.yaml`) are in the folder, checked as far as they can be
+   without a host (`README.md`, "Host it"); neither has been used to deploy anything.
 
 ## Not known
 
@@ -72,6 +74,9 @@ Each of these needs something this workspace does not have:
 - **How it sounds.** The audio has been measured (levels, spectra, timing, leaks) and never
   listened to. The picture has only been seen through a software rasteriser.
 - **Other browsers.** Only Chromium has run it.
+- **A host.** The container image has never been built by Docker, and the Render blueprint has
+  been checked against Render's schema, not deployed. How much a tenth of Render's processor
+  is, next to the tenth of a core a full room was measured on, is unknown.
 - **Assistive technology.** No screen reader has been run against the menus, and nobody with a
   colour-vision deficiency has tried the camouflage read-out written for them.
 

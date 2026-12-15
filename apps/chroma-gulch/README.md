@@ -52,6 +52,50 @@ Server settings, all optional, all environment variables:
 The server is one process and keeps everything in memory: a restart ends the sessions in
 progress. `GET /healthz` answers `ok`; `GET /stats` reports rooms, step times and memory.
 
+## Host it
+
+Nothing has been deployed anywhere. These are the files for doing it, and what could be checked
+without a host (`docs/TESTING.md`, section 5a).
+
+**Any machine with Node 22.** `npm ci && npm run build`, then `node src/server/index.js`. At
+run time the server loads its own source, the built client and one package, `ws`; the rest of
+`package.json` is for building and testing. Told to stop (`SIGTERM`, or Ctrl-C) it says why to
+every rider, closes their sockets and exits with code 0.
+
+**A container.** `Dockerfile` builds the client in one stage and runs the server from another
+that holds 2.6 MB on top of the Node image.
+
+```bash
+docker build -t chroma-gulch .
+```
+
+```bash
+docker run -p 8080:8080 chroma-gulch
+```
+
+There was no Docker where this was written, so the image itself has never been built. Its
+steps were replayed by hand in clean folders, the same files copied and the same commands run,
+and the server was started from the result and used.
+
+**Render.** `render.yaml` describes one web service. In the dashboard: New, Blueprint, this
+repository, and the Blueprint Path `apps/chroma-gulch/render.yaml`. The file passes Render's
+published schema; it has not been deployed. What it chooses, and why:
+
+- **The free plan**, written out, because Render picks a paid one when the line is missing.
+  Free is a tenth of a CPU. A full room of eight fitted in a tenth of one 2.3 GHz core here,
+  using about half of it; whether Render's tenth is as much is not known until it is tried.
+  A free service sleeps after fifteen minutes without traffic (a session in play is traffic)
+  and takes about a minute to wake, and Render says it may restart one at any time. The
+  smallest paid plan, `0.5c-512mb`, does not sleep.
+- **A restart ends the sessions in play, on any plan.** The riders are told so in a sentence
+  and put back at the title screen. So automatic deploys are off: deploy by hand when nobody
+  is riding.
+- **The branch.** Render deploys the default branch unless one is named, and the game is not
+  on it yet, so the file names the branch it is on. Change or delete that line after a merge.
+- **Node 22.23.5**, the version the tests run on, and three rooms at once. A full room of
+  eight took 5-7% of one core, so a third busy room at the same time may run slow on the free
+  plan. Raise `CG_MAX_ROOMS` with the plan.
+
 ## Play it
 
 | | Keyboard and mouse | Gamepad |

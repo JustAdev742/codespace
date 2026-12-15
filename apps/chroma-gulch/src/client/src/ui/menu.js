@@ -29,7 +29,8 @@ export function buildMenu(ui) {
       err,
       h('div.links', h('button.btn.ghost.small', { text: 'How to play', onclick: () => ui.openHelp() }), h('button.btn.ghost.small', { text: 'Settings', onclick: () => ui.openSettings() })),
     ),
-    h('div.foot', `${MIN_PLAYERS}–${MAX_PLAYERS} players · about 35 minutes · a traitor rides with ${CUCKOO_MIN_PLAYERS} or more`),
+    h('div.foot', `${MIN_PLAYERS}–${MAX_PLAYERS} players · about 35 minutes · a traitor rides with ${CUCKOO_MIN_PLAYERS} or more · `,
+      h('a', { href: 'licenses.txt', target: '_blank', rel: 'noopener', text: 'Licences' })),
   );
   return { el, setError(t) { err.textContent = t || ''; }, focus() { (name.value ? code : name).focus(); } };
 }

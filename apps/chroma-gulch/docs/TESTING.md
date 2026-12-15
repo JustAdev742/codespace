@@ -16,7 +16,7 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 
 ```bash
 npm test            # 262 tests: unit, simulation, room. About 60 s.
-npm run test:e2e    # 7 tests: a real server process and real WebSocket clients. About 60 s.
+npm run test:e2e    # 8 tests: a real server process and real WebSocket clients. About 60 s.
 npm run lint
 npm run a11y        # 59 checks in a browser: see section 8
 ```
@@ -38,7 +38,7 @@ npm run a11y        # 59 checks in a browser: see section 8
 | `tests/sim/bots` | 10 | The bot Cuckoo swaps without being obvious; loyal bots give it cover; bots take turns at the path search; where a bot judges that no bird will look for six seconds, none does; a Tail lifts two eggs in one go; a Tongue waits out a bird standing by its egg; a hold that ended with nothing done is let go; with no Cuckoo left to find (four riders, or the Cuckoo already thrown out) bots vote nobody out |
 | `tests/sim/nestfield` | 7 | The nest-floor pattern the simulation judges is the one the shader draws |
 | `tests/net/room` | 23 | Join, lobby, host, bot riders, seats and tokens, reconnection, a second window, strangers mid-session, the same posse back in the lobby after a ride, malformed and hostile messages, a tick that throws |
-| `tests/e2e/server` | 7 | Over real sockets: HTTP and its headers, five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits, shutdown |
+| `tests/e2e/server` | 8 | Over real sockets: HTTP and its headers, five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits; a host stopping the server (every rider told why, a clean exit, and the next server telling a rider who comes back what became of the posse) |
 
 The list in the brief, and where each item is held:
 
@@ -57,7 +57,10 @@ test was seen to fail with the right message, and the fix was put back. The rule
 day were checked wholesale: 31 one-line changes to them (a lock shortened, a check removed, a
 comparison turned round, a bot's patience doubled), each run against the suite. All 31 make a
 test fail; the first pass missed one (a Cuckoo that means to fly fumbling the egg first), and
-the test that now catches it was added.
+the test that now catches it was added. The server's way of stopping was checked the same way:
+six changes (no word before the line drops, the wrong close code, sockets left open, no
+handler for the signal, and each of the two refusals given to the wrong caller), all six
+caught by the end-to-end test.
 
 ## 2. Whole sessions played by bots
 
@@ -282,12 +285,77 @@ Eight clients, no bots, per client:
 | Down, on the wire | 5.9 KB/s (2.9 at the campfire, 9.9 in a showdown) | 35.8 KB/s |
 | Up, on the wire | 1.5 KB/s | 5.0 KB/s |
 | A 35-minute session | 12 MB | 73 MB |
-| Server, one full room | 11.7% of a core | 6.0% |
-| Round trip, loopback | 1.7-2.0 ms (worst 5.6) | 0.3 ms (worst 5.7) |
-| Server memory | 110-119 MB | 112-117 MB |
+| Server, one full room | 9.6% of a core (11.7% in an earlier run) | 4.4% (6.0%) |
+| Round trip, loopback | 1.4-1.8 ms (worst 5.6) | 0.1-0.2 ms (worst 0.7) |
+| Server memory | 112-123 MB | 110-114 MB |
+
+The processor figures are the ones that move from run to run; the bytes do not. Those two are
+with the server's threads free to use any of the machine's four cores, as `npm run netbench`
+leaves them. Held to a single core (`taskset`), the clients kept off it:
+
+| One core of a 2.3 GHz Xeon | Server, one full room | Snapshots | Round trip (worst) |
+|---|---|---|---|
+| The whole core, compression on | 6.8% of it | 19.9-20.0 a second | 1.1-1.4 ms (6.5) |
+| The whole core, compression off | 4.3% | 19.9-20.0 | 0.1-0.3 ms (0.7) |
+| The whole core, four riders, on | 4.7% | 20.0-20.1 | 0.8-1.0 ms (6.3) |
+| About a tenth of it, compression on | 4.5% | 19.9-20.0 | 1.9-8.5 ms (38.6) |
+| About a tenth of it, compression off | 3.0% | 20.0-20.2 | 0.1-1.8 ms (16.1) |
+| About a seventieth, on | - | the session did not get past its opening in 20 s | - |
+
+"A tenth" is the server at `nice 10` beside a process at the normal priority that never
+rests, which leaves it 9.7% of the core when both want it; a seventieth is `nice 19`. That
+shares the processor the way a small hosting plan's share does over time, not moment by
+moment: a plan that hands out its tenth in bursts would show longer worst round trips than
+these. A full room of eight fits in a tenth of this core with half of it unused. When a room
+does not fit, it runs slow: it drops a backlog of steps rather than chase it
+(`server/room.js`).
 
 Other window sizes were measured before choosing: a 32 KB window gives 4.9 KB/s for the same
 processor and more memory per socket; a 1 KB window at the fastest setting gives 15 KB/s.
+
+## 5a. The hosting files, without a host
+
+Nothing has been deployed. This is what could be checked here.
+
+**The container's file set.** There is no Docker in this workspace, so the image has never
+been built. The `Dockerfile`'s two stages were replayed by hand in clean folders: the files its
+`COPY` lines take, the commands its `RUN` lines run. The run-time folder comes to 2.6 MB: the
+built client (1.7 MB), the server's source (0.6 MB) and one package, `ws` (0.25 MB). Before
+`three` and the two fonts were moved to the build-time list it was 28 MB. Started from that
+folder with `NODE_ENV=production` and nothing else, the server passed 19 checks: the page, its
+script, stylesheet, three preloaded fonts and the licences; the image's own `HEALTHCHECK` command (exit 0
+against the server, 1 against a dead port); two riders making and joining a posse over a real
+WebSocket and starting a session; a debug command ignored; no fault in `/stats`; and a clean
+stop.
+
+**Stopping.** The server had no handler for the signal a host stops it with. A posse would
+have watched "Connection lost - riding back…" until the next server answered that it had never
+heard of them, and as process 1 in a container Node would not have stopped at all until
+killed. Now, measured with riders connected: once the server has been up a few seconds it
+tells them, closes their sockets and exits with code 0 in 8-20 ms. Stopped during its first
+second or two it takes up to 1.3 s (the start-up compression of the client finishes first);
+with sockets that never answer, 2.0 s, which is its own limit.
+
+**In the browser** (headless Chromium, a hosted posse on the trail, 9 checks, no page error).
+Stopped politely, the server's sentence is on the title screen 62 ms later, the page has let
+go of its seat and is not reconnecting behind it. Killed outright, the page says it is riding
+back and keeps trying; when a new server comes up on the port, the page is told that the posse
+is gone because the server was restarted, where it used to be told that there was no posse by
+that name.
+
+**Licences.** The works by others that every player is sent (three.js and the two typefaces)
+now have their licence texts sent with them: `/licenses.txt`, text, linked from the title
+screen and opened in a new tab without leaving the game (checked in the browser and by the
+end-to-end test). With one of the three taken off the build's list, the build stops and names
+it.
+
+**The Render blueprint.** `render.yaml` validates against the JSON schema Render publishes
+for these files (fetched 15 December 2026) with no errors. The validator can say no: seven
+broken copies are each refused - an unknown plan, an unknown runtime, an unknown region, a
+misspelt key, a variable with no name, a service with no name, and `off` left unquoted, which
+YAML reads as a boolean. Render's own facts in the file and in the README (what the free plan
+is, what happens when `plan` is left out, how the Node version is chosen) are from its
+documentation as read that day.
 
 ## 6. Leaks
 
@@ -427,3 +495,5 @@ colour-vision deficiency has tried the camouflage read-out that was written for 
   server on the same machine.
 - Firefox, Safari, mobile browsers, touch.
 - More than one room at once under load, and sessions longer than about 25 minutes of game time.
+- A host. No container runtime has built the image and nothing has been deployed to Render or
+  anywhere else (section 5a says what was checked instead).
