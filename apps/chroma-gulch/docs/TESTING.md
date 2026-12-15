@@ -15,7 +15,7 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 ## 1. Automated tests
 
 ```bash
-npm test            # 248 tests: unit, simulation, room. About 60 s.
+npm test            # 262 tests: unit, simulation, room. About 60 s.
 npm run test:e2e    # 7 tests: a real server process and real WebSocket clients. About 60 s.
 npm run lint
 npm run a11y        # 59 checks in a browser: see section 8
@@ -31,10 +31,11 @@ npm run a11y        # 59 checks in a browser: see section 8
 | `tests/sim/campfire` | 19 | The tally, cracked and fake eggs revealed, votes and their consequences (turncoat, Lone Ranger), public poll votes, ties, the Cuckoo's card, modifiers applied the next day and gone the day after |
 | `tests/sim/cuckoo` | 14 | None with four players, exactly one with five to eight; swap needs solitude and looks like an honest look on the wire; one whistle a raid; birds never hit the Cuckoo; the flinch and the faint |
 | `tests/sim/secrecy` | 6 | Whole sessions, every snapshot to every player: no identity, no fake, no private event reaches the wrong socket |
-| `tests/sim/vehicles` | 18 | Buggy suspension, roll-over, brakes and the no-brakes poll; horses; the plane's take-off, stall and landing; seats; what a hard landing does to the eggs aboard |
-| `tests/sim/roost` | 26 | The third day: the sneak, the ambush, Don Gallo's three phases and each of his attacks, the Golden Egg's three knocks, the pursuit, the flight out, both ways the session can end |
+| `tests/sim/vehicles` | 18 | Buggy suspension, roll-over, brakes and the no-brakes poll; horses; the plane's take-off, stall and landing; seats; what a hard landing does to the eggs aboard; hauling a driver out of the seat, and that neither of the two gets the plane's stick for it |
+| `tests/sim/roost` | 26 | The third day: the sneak, the ambush, Don Gallo's three phases and each of his attacks, the Golden Egg's three knocks, the pursuit, the flight out, both ways the session can end; the plane does not leave the ground without the egg |
+| `tests/sim/getaway` | 13 | Nothing on the mesa is won by sitting on it (section 2a): an egg taken out of a rider's arms stays out of them, for twice as long each time; so does a Golden Egg thrown where nobody catches it; it stays on the mesa top and out of the buggy; the plane's seat and its basket are different prompts; bots take a sat-on egg, run down a runaway, haul out a pilot who will not fly, will not load behind a rider the posse doubts, and queue for the stick; both of the bot Cuckoo's endings |
 | `tests/sim/session` | 11 | Whole three-day sessions played by bots at every posse size; the same seed gives the same session to the tick; a second session starts clean; invited bots ride again and fill-ins go home; riders dropping out and coming back all evening |
-| `tests/sim/bots` | 9 | The bot Cuckoo swaps without being obvious; loyal bots give it cover; bots take turns at the path search; where a bot judges that no bird will look for six seconds, none does; a Tail lifts two eggs in one go; a Tongue waits out a bird standing by its egg; a hold that ended with nothing done is let go |
+| `tests/sim/bots` | 10 | The bot Cuckoo swaps without being obvious; loyal bots give it cover; bots take turns at the path search; where a bot judges that no bird will look for six seconds, none does; a Tail lifts two eggs in one go; a Tongue waits out a bird standing by its egg; a hold that ended with nothing done is let go; with no Cuckoo left to find (four riders, or the Cuckoo already thrown out) bots vote nobody out |
 | `tests/sim/nestfield` | 7 | The nest-floor pattern the simulation judges is the one the shader draws |
 | `tests/net/room` | 23 | Join, lobby, host, bot riders, seats and tokens, reconnection, a second window, strangers mid-session, the same posse back in the lobby after a ride, malformed and hostile messages, a tick that throws |
 | `tests/e2e/server` | 7 | Over real sockets: HTTP and its headers, five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits, shutdown |
@@ -49,10 +50,14 @@ The list in the brief, and where each item is held:
 | Private information stays private | `secrecy`, `cuckoo` (wire differential), `net/room`, `e2e` |
 | Voting consequences; the Lone Ranger | `campfire`, `eggs` (no crate for a Ranger), `secrecy` |
 | Consistent state for all players; simultaneous egg interactions; disconnects; votes; polls; vehicles; abilities | `net/room`, `session`, `e2e`, `vehicles` |
-| Days one to three; the boss; the Golden Egg; both victory conditions; sessions end | `session`, `roost`, `e2e` |
+| Days one to three; the boss; the Golden Egg; both victory conditions; sessions end | `session`, `roost`, `getaway`, `e2e` |
 
 Several of these tests were checked against the bug they exist for: the fix was taken out, the
-test was seen to fail with the right message, and the fix was put back.
+test was seen to fail with the right message, and the fix was put back. The rules of the last
+day were checked wholesale: 31 one-line changes to them (a lock shortened, a check removed, a
+comparison turned round, a bot's patience doubled), each run against the suite. All 31 make a
+test fail; the first pass missed one (a Cuckoo that means to fly fumbling the egg first), and
+the test that now catches it was added.
 
 ## 2. Whole sessions played by bots
 
@@ -63,10 +68,10 @@ sessions after the last change to the bots (seeds 1-8 at four riders, 1-12 at fi
 |---|---|---|---|
 | Sessions that reached a result | 8 of 8 | 12 of 12 | 12 of 12 |
 | Bot errors | 0 | 0 | 0 |
-| Game time | 16.6-18.5 min | 17.1-20.2 min | 16.9-25.7 min |
+| Game time | 16.6-18.5 min | 17.1-20.0 min | 16.8-25.6 min |
 | Raids that raised the alarm | 0 of 16 | 2 of 24 | 7 of 24 |
 | Eggs in the crate at the second fire | 19-24 | 20-23 | 34-51 |
-| Winner | the posse, 8 of 8 | the posse, 12 of 12 | the posse, 12 of 12 |
+| Winner | the posse, 8 of 8 | the posse, 11 of 12 | the posse, 12 of 12 |
 
 **Raids.** The bots used to be seen in most raids, which made a solo game a string of brawls.
 The same raids before and after the bots were taught to read the gang (24 seeds, days one and
@@ -112,10 +117,89 @@ looked at (all one patrol stuck on a rock, since fixed); of 12604 judged watched
 | Whistles | 1 | 5 |
 | Thrown out at a fire | 7 | 9 |
 | A loyal rider thrown out instead | 0 | 0 |
-| Golden Egg flown out whole / with one knock | 10 / 2 | 10 / 2 |
+| Golden Egg flown out whole / with one knock / broken | 10 / 1 / 1 | 11 / 1 / 0 |
 
-A bot Cuckoo has never beaten a bot posse. Bots play faster than people; 18 minutes of bot time
-says nothing about the 35-minute target.
+A bot Cuckoo has now beaten a bot posse once (five riders, seed 2): it had not been found out,
+it queued for the stick like anybody, and it flew the Golden Egg into the ground. Before the
+last day was reworked (section 2a) it never had, in the same 24 sessions. Bots play faster than
+people; 18 minutes of bot time says nothing about the 35-minute target.
+
+## 2a. The last day, against a rider who will not play
+
+The getaway could be lost to one stubborn rider: whoever held the Golden Egg, or the pilot's
+seat, could simply keep it until the clock ran out. A script plays a person who is the Cuckoo in
+a posse of four bots, starts as Don Gallo falls, and does one thing for the whole getaway. Six
+seeds each; the outcome is the session's own result. "Before" is the same script against the
+rules as they stood at the commit before this work.
+
+| What the rider does | Before | Now |
+|---|---|---|
+| Lifts the egg and stands still | Cuckoo 6 of 6 (clock ran out) | posse 6 of 6, egg whole, in 78-83 s |
+| Lifts it and runs from the plane | Cuckoo 6 of 6 (clock) | posse 6 of 6, whole, 95-121 s |
+| Throws it, fetches it, throws it again | Cuckoo 6 of 6 (broken in 14 s) | posse 6 of 6, one knock, 72-83 s |
+| Takes it off whoever has it, and throws it | Cuckoo 6 of 6 (broken in 14 s) | posse 6 of 6, one knock, 83-95 s |
+| Stands over it and never lifts it | Cuckoo 1 of 6 | posse 6 of 6, whole, 71-91 s |
+| Sits at the stick and never rolls | Cuckoo 6 of 6 (clock) | posse 6 of 6, whole, 100-112 s |
+| Lifts it back out of the plane whenever it is loaded | Cuckoo 6 of 6 (clock) | posse 6 of 6, whole, 86-129 s |
+| Hauls the pilot out of a loaded plane and goes for the seat | Cuckoo 6 of 6 (clock) | posse 6 of 6, whole, 86-98 s |
+| Throws it once, then sits at the stick | Cuckoo 6 of 6 (flew it into the ground) | posse 6 of 6, one knock, 77-82 s |
+| Does nothing wrong, is let have the stick, flies it into the ground | Cuckoo 6 of 6 | Cuckoo 18 of 18 (three ways of getting to the seat first) |
+
+Before, 55 of the 60 runs in the table went to the Cuckoo. Now the first nine rows go to the
+posse, 54 of 54, with at most one of the egg's three knocks spent. The last row is left as it
+is on purpose. A rider nobody has cause to doubt, flying badly, is the Cuckoo's own trick, and
+the answer to it is the three campfires before; the bots have no evidence against such a rider
+and do not invent any. (Its three ways: in the seat from the first second, standing by the
+cockpit until the egg is loaded, and waiting to haul out a pilot who never comes, because no bot
+sits at the stick of an empty plane any more.) No bot error in any of the 144 runs.
+
+What changed is rules about what a rider did, never about which side they are on:
+
+- **Taken is taken.** An egg taken out of a rider's arms stays out of them for 20 s, and twice
+  as long each time it happens to them again with that egg (20, 40, 80, 160). Whoever took it
+  needs 3 s to get hold of it before it can be thrown.
+- **Thrown away is the same.** The Golden Egg thrown where nobody catches it costs the thrower
+  the same hands-off, whether or not the fall cost the egg a knock.
+- **The seat.** A driver hauled out does not get that seat back for 20 s and the hauler cannot
+  haul again for as long; on the plane the hauler does not get the stick either, so it goes to
+  a third rider.
+- **The wheels are chocked** until the egg is aboard. Before, the empty plane could be flown
+  off or wrecked (wrecked in 9 s in the script; the posse then waited 20 s for another).
+- **It stays on the mesa.** A carrier could walk the egg over the rim and down the slope
+  unharmed, 46 m below the airstrip in about 14 s, where no plane comes. Now neither a carrier
+  nor a throw takes it past the flat top (measured on every bearing: the top reaches 98 m from
+  the middle at its narrowest, and the line is at 97), and it does not ride in the buggy.
+
+Four faults turned up on the way that were not the bots':
+
+- **The stick could not be taken from the ground.** With the egg strapped in and the seat
+  empty, a rider beside the plane was only ever offered "Take the Golden Egg out of the plane".
+  Bots never saw it: they do not read prompts. The seat is now offered anywhere alongside and
+  the basket only at the tail, where it is.
+- **Taking the egg ranked below climbing aboard**, so beside the plane a carrier could not be
+  relieved of it at all.
+- **Nobody flew.** With a person standing by the cockpit and not getting in, the bot that had
+  loaded the egg walked 61 m off and the plane stood for 25 s before a bot took the stick. The
+  two nearest bots now stand by a loaded plane: a person near it still has first call on the
+  stick, for 14 s, and a bot is in the seat at 15; in a posse of bots, in under 1.5 s.
+- **The plane could be parked off the flat top**, on the mesa's shoulder, where a carrier can
+  no longer go. It now counts as "already up here" only where it can be reached.
+
+The bots' part: each keeps its own account of what it has seen on the mesa (who threw the egg
+away, who has carried it six seconds without bringing it nearer the plane or ten metres the
+wrong way, who has sat twenty seconds at the stick of a loaded plane), and starts the day wary
+of anyone most of them would have voted out at the last fire. In the 24 sessions of section 2
+that have a Cuckoo, it was still in the posse on the last day in 8 and started that day
+doubted in 2 of them; of 132 loyal riders, one did (in a posse of eight that doubted its
+Cuckoo as well). A bot Cuckoo that has not been found out now picks an ending: four times in
+ten it plays straight and queues for the stick, otherwise it throws the egg away once and may
+snatch it once.
+
+Measuring that turned up a fifth fault. Two more loyal riders started the last day doubted,
+both in sessions where the Cuckoo had already been thrown out: the ledgers go on being kept,
+and the bots went on acting on them with nobody left to find. They no longer do. In a posse of
+four, or once the Cuckoo rides with the birds, a bot holds an old ledger against nobody on the
+mesa and votes nobody out at the fire.
 
 ## 3. Simulation cost
 
@@ -257,6 +341,13 @@ Each of these was driven by a script and the result looked at, not asserted by a
 - The camouflage read-out against what the server says is showing, in a raid: "Outside the nest"
   at the buggy, "Hidden" painted and still, "Hidden - creeping", "Walking shows a little" and
   "Running shows through any coat", each at the moment the simulation's own figure changed.
+- The last day's new rules as a player meets them, with real keys in two getaways (33 checks,
+  no page error): "Take the stick" at the cockpit; the pilot's panel and a notice saying the
+  wheels are chocked, and a plane that does not roll at full throttle; the walk to the rim that
+  stops at it and says why; the thrown egg, the notice to the thrower and "Hands off this one
+  for 18 s" with no hold ring; a bot taking the egg from a rider who sat on it, the notice
+  naming who and for how long, and the same read-out beside the new carrier; hauling a bot off
+  the stick, being told it is not yours either, and being offered only a passenger's seat.
 
 ## 8. Accessibility
 

@@ -6,7 +6,7 @@ import { puppetGame, toTrail, toRaid, P, step, until, events, input, act, place,
 import * as Vehicles from '../../src/sim/vehicles.js';
 import * as Eggs from '../../src/sim/eggs.js';
 import * as Birds from '../../src/sim/birds.js';
-import { BTN, TEAM, CAUSE, MOUNT } from '../../src/shared/constants.js';
+import { BTN, TEAM, CAUSE, MOUNT, HAUL_LOCK } from '../../src/shared/constants.js';
 import { BASE_RULES, pollById, applyModifiers } from '../../src/shared/rules.js';
 import { BUGGY, buggyYaw } from '../../src/shared/physics/buggy.js';
 import { HORSE, makeHorse } from '../../src/shared/physics/horse.js';
@@ -582,17 +582,25 @@ test('a driver nobody trusts can be hauled out of a stopped buggy - not a moving
   assert.ok(g.log.some((l) => /P2 hauled P1 out of the buggy/.test(l.text)));
   step(g, 1);
   beside(d); step(g, 0.2);
-  assert.notEqual(d.prompt && d.prompt[0], 'mount', 'and kept out for a moment: long enough for somebody else to take the reins');
+  assert.notEqual(d.prompt && d.prompt[0], 'mount', 'kept off it altogether for a moment');
   step(g, 4);
-  assert.equal(d.prompt[0], 'mount');
-  // the hauler needs a rest too
-  drive(g, d);
-  assert.equal(act(g, mate.id, 'haul'), false);
-  step(g, 6);
+  assert.deepEqual([d.prompt[0], d.prompt[3]], ['mount', 'ride'], 'then a seat in the back is all there is: the reins are somebody else\'s for now');
+  assert.equal(Vehicles.mount(g, d, bug, 0), false, `the driving seat is shut to them for ${HAUL_LOCK} seconds`);
+  // somebody else takes the reins - the one who did the hauling, if they like - and the hauler needs a rest too
+  const third = P(g, 3);
+  drive(g, third);
+  assert.equal(act(g, mate.id, 'haul'), false, 'not twice running');
+  step(g, HAUL_LOCK - 5.1);
+  assert.equal(act(g, mate.id, 'haul'), true, `${HAUL_LOCK} seconds on, the same hands can haul again`);
+  assert.equal(Vehicles.mount(g, mate, bug, 0), true, 'and on the buggy, whoever hauled may drive');
+  assert.equal(Vehicles.dismount(g, mate, true), true);
+  beside(d); step(g, 0.2);
+  assert.deepEqual([d.prompt[0], d.prompt[3]], ['mount', 'drive'], 'the first driver\'s time is up too');
   // not at speed
+  drive(g, d);
   upTo(g, d, 6);
-  place(g, mate, s.p[0] + Math.cos(buggyYaw(s)) * 2.6, s.p[2] - Math.sin(buggyYaw(s)) * 2.6);
-  assert.equal(act(g, mate.id, 'haul'), false, 'nobody grabs the reins of a moving buggy');
+  place(g, P(g, 5), s.p[0] + Math.cos(buggyYaw(s)) * 2.6, s.p[2] - Math.sin(buggyYaw(s)) * 2.6);
+  assert.equal(act(g, P(g, 5).id, 'haul'), false, 'nobody grabs the reins of a moving buggy');
   assert.equal(d.mount.seat, 0);
   // a pilot on the ground can be hauled out; one in the air cannot
   const g2 = trail();
@@ -603,6 +611,10 @@ test('a driver nobody trusts can be hauled out of a stopped buggy - not a moving
   assert.equal(act(g2, other.id, 'haul'), false);
   ps.air = false;
   assert.equal(act(g2, other.id, 'haul'), true);
+  // and hauling a pilot out does not make anybody the pilot: the stick goes to a third rider
+  assert.equal(Vehicles.mount(g2, other, g2.plane, 0), false, 'not the one who hauled');
+  assert.equal(Vehicles.mount(g2, pilot, g2.plane, 0), false, 'not the one who was hauled');
+  assert.equal(Vehicles.mount(g2, P(g2, 3), g2.plane, 0), true);
 });
 
 test('the horn: a toot on the trail - and beside a nest, a blast that turns every head in earshot', () => {

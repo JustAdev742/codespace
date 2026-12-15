@@ -1,7 +1,7 @@
 // Eggs and the crate: the heart of the game. Every egg is in exactly one EGG state and
 // every change goes through setState(), which keeps holders, crate slots, nest spots and
 // the replication dirty-set consistent.
-import { EGG, CAUSE, TEAM, PHASE, MOUNT } from '../shared/constants.js';
+import { EGG, CAUSE, TEAM, PHASE, MOUNT, TAKEN_LOCK, GRIP_TIME } from '../shared/constants.js';
 import { ROLE_DEFS } from '../shared/roles.js';
 import { BUGGY, buggyPoint, buggyYaw } from '../shared/physics/buggy.js';
 import { WATER_Y } from '../shared/world.js';
@@ -195,8 +195,21 @@ export function damageEgg(game, e, level, cause, by = 0) {
 /** One more egg has been in this player's arms: the session's tally and the day's (which breaks a tied poll). */
 export function creditCarry(p) { p.stats.carried++; p.stats.carriedToday++; p.day.carried++; }
 export const capacity = (p) => (p.team === TEAM.BIRD ? 1 : ROLE_DEFS[p.role].carry);
+/** Seconds this rider must still keep their hands off this egg: it was taken out of their arms, or thrown away. */
+export function handsOff(game, p, e) {
+  const h = p.handsOff;
+  return h && h.egg === e.id && h.until > game.time ? h.until - game.time : 0;
+}
+/** Hands off, for TAKEN_LOCK - and for twice as long each time it happens to the same rider with the same egg. */
+function barFrom(game, p, e) {
+  const n = p.handsOff && p.handsOff.egg === e.id ? p.handsOff.n + 1 : 1;
+  const t = TAKEN_LOCK * 2 ** Math.min(n - 1, 3);
+  p.handsOff = { egg: e.id, until: game.time + t, n };
+  return t;
+}
 export function canCarry(game, p, e) {
   if (p.dazed > 0 || p.mount) return false;
+  if (handsOff(game, p, e) > 0) return false;
   if (e.kind === 1) return p.carry.length === 0;
   if (p.carry.some((id) => game.eggs.get(id).kind === 1)) return false;
   return p.carry.length < capacity(p);
@@ -248,6 +261,7 @@ export function toss(game, p) {
   const id = p.carry[p.carry.length - 1];
   if (!id) return false;
   const e = game.eggs.get(id), b = p.body;
+  if ((e.grip || 0) > game.time) { game.emit('nope', { why: 'You have only just got hold of it' }, { to: p.id }); return false; }
   const yaw = p.aimYaw;
   const sx = Math.sin(yaw), sz = Math.cos(yaw);
   setState(game, e, EGG.LOOSE, {
@@ -282,6 +296,18 @@ export function onCarrierHit(game, p, dmg) {
   if (game.rng.chance(chance)) fumble(game, p, game.eggs.get(p.carry[p.carry.length - 1]), CAUSE.HIT);
 }
 const radius = (e) => (e.kind === 1 ? GOLDEN_R : EGG_R);
+/**
+ * The Golden Egg, thrown, and nobody caught it. Whatever it cost the egg (nothing, inside the
+ * grace between knocks), whoever in the posse threw it keeps their hands off it for a while -
+ * or three quick throws by one rider would be the whole of the last day.
+ */
+function threwAway(game, e) {
+  if (e.kind !== 1 || !e.tossed || !e.thrower) return;
+  const p = game.players.get(e.thrower);
+  // (a turncoat is the gang's now: the posse's answer to it is a lash across the back, not a rule)
+  if (!p || p.team === TEAM.BIRD) return;
+  game.emit('butterfingers', { id: p.id, t: barFrom(game, p, e) });
+}
 
 // --- loose eggs -----------------------------------------------------------------
 const _pos = { x: 0, z: 0, hit: null };
@@ -293,6 +319,15 @@ export function updateLoose(game, dt) {
     e.flight += dt;
     e.vy -= EGG_GRAVITY * dt;
     e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
+    if (e.kind === 1 && game.goldPen) {
+      // the rim of the mesa: thrown or spilled, it comes down on the top, not at the bottom of the cliff
+      const pen = game.goldPen, dx = e.x - pen[0], dz = e.z - pen[1], d = Math.hypot(dx, dz);
+      if (d > pen[2]) {
+        e.x = pen[0] + (dx / d) * pen[2]; e.z = pen[1] + (dz / d) * pen[2];
+        const out = (e.vx * dx + e.vz * dz) / d;
+        if (out > 0) { e.vx -= (dx / d) * out; e.vz -= (dz / d) * out; }
+      }
+    }
     const r = radius(e);
     // caught in the air by a teammate with a free hand
     if (e.flight > 0.12) {
@@ -320,7 +355,7 @@ export function updateLoose(game, dt) {
       const nx = _pos.x - e.x, nz = _pos.z - e.z, nl = Math.hypot(nx, nz) || 1;
       const into = (e.vx * nx + e.vz * nz) / nl;
       if (into < 0) {
-        if (-into > crackAt) { damageEgg(game, e, -into > TUNE.LOOSE_SMASH / f ? 2 : 1, CAUSE.DROP, e.thrower); e.knocked = true; }
+        if (-into > crackAt) { damageEgg(game, e, -into > TUNE.LOOSE_SMASH / f ? 2 : 1, CAUSE.DROP, e.thrower); e.knocked = true; threwAway(game, e); }
         e.vx -= (nx / nl) * into * 1.3; e.vz -= (nz / nl) * into * 1.3;
       }
       e.x = _pos.x; e.z = _pos.z;
@@ -334,6 +369,7 @@ export function updateLoose(game, dt) {
       e.y = floor;
       if (!water && impact > crackAt) {
         damageEgg(game, e, impact > TUNE.LOOSE_SMASH / f ? 2 : 1, CAUSE.DROP, e.thrower);
+        threwAway(game, e);
         if (e.state !== EGG.LOOSE) continue;
         e.knocked = true;
       }
@@ -476,14 +512,15 @@ function eggInteractor(game, p) {
   if (p.mount) return null;
   if (p.team === TEAM.BIRD && game.phase !== PHASE.SHOWDOWN && game.phase !== PHASE.GETAWAY) return null; // a turncoat only handles eggs in a fight
   const b = p.body;
-  let best = null, bd = TUNE.REACH * TUNE.REACH;
+  let best = null, bd = TUNE.REACH * TUNE.REACH, off = null;
   for (const e of game.eggs.values()) {
     if ((e.state !== EGG.NEST && e.state !== EGG.LOOSE) || e.locked) continue;
     if (e.state === EGG.LOOSE && !e.rest && Math.hypot(e.vx, e.vy, e.vz) > 3) continue;
     const dx = e.x - b.x, dz = e.z - b.z, d = dx * dx + dz * dz;
-    if (d < bd && Math.abs(e.y - b.y) < 2.2 && canCarry(game, p, e)) { bd = d; best = e; }
+    if (d >= bd || Math.abs(e.y - b.y) >= 2.2) continue;
+    if (canCarry(game, p, e)) { bd = d; best = e; } else if (handsOff(game, p, e) > 0) off = e;
   }
-  if (!best) return null;
+  if (!best) return off ? handsOffPrompt(game, p, off) : null;
   const e = best;
   return { key: 'egg' + e.id, kind: e.kind === 1 ? 'golden' : 'pickup', id: e.id, time: e.state === EGG.NEST ? 0.5 : 0.28, prio: 5, canRepeat: true, run: (g, pl) => pickUp(g, pl, e) };
 }
@@ -506,30 +543,42 @@ function handoffInteractor(game, p) {
  * Take an egg out of somebody else's arms. Slow and plain to see, but it means nobody can
  * hold an egg hostage - and it gives a light-fingered rider one more thing to explain.
  */
+export const TAKE_REACH = 2.2, TAKE_TIME = 1.1;
 function takeInteractor(game, p) {
   if (p.mount || p.carry.length || p.team === TEAM.BIRD) return null;
   const b = p.body;
-  let best = null, bd = 2.2 * 2.2;
+  let best = null, bd = TAKE_REACH * TAKE_REACH, off = null;
   for (const o of game.players.values()) {
     if (o === p || !o.carry.length || o.mount) continue;
     const dx = o.body.x - b.x, dz = o.body.z - b.z, d = dx * dx + dz * dz;
     if (d > bd || Math.sin(b.yaw) * dx + Math.cos(b.yaw) * dz < Math.sqrt(d) * 0.3) continue;
-    if (!canCarry(game, p, game.eggs.get(o.carry[o.carry.length - 1]))) continue;
+    const e = game.eggs.get(o.carry[o.carry.length - 1]);
+    if (!canCarry(game, p, e)) { if (handsOff(game, p, e) > 0) off = e; continue; }
     bd = d; best = o;
   }
-  if (!best) return null;
+  if (!best) return off ? handsOffPrompt(game, p, off) : null;
+  // Taking an ordinary egg stays out of the way of everything else there is to do. Taking the
+  // Golden Egg does not: beside the plane it must come before climbing aboard, or a rider
+  // could keep it for good by standing next to a wing.
+  const golden = game.eggs.get(best.carry[best.carry.length - 1]).kind === 1;
   return {
-    key: 'take' + best.id, kind: 'take', id: 0, time: 1.1, prio: 1.5, label: best.name,
+    key: 'take' + best.id, kind: 'take', id: 0, time: TAKE_TIME, prio: golden ? 6 : 1.5, label: best.name,
     run: (g, pl) => {
       const id = best.carry[best.carry.length - 1];
       const e = id ? g.eggs.get(id) : null;
       if (!e || !canCarry(g, pl, e)) return false;
       setState(g, e, EGG.CARRIED, { holder: pl.id });
       creditCarry(pl);
-      g.emit('handoff', { from: best.id, to: pl.id, egg: e.id, taken: 1 });
+      e.grip = g.time + GRIP_TIME;
+      g.emit('handoff', { from: best.id, to: pl.id, egg: e.id, taken: 1, gold: e.kind, lock: barFrom(g, best, e) });
+      if (e.kind === 1) g.note(`${pl.name} took the Golden Egg out of ${best.name}'s arms`, 'social');
       return true;
     },
   };
+}
+/** Not an action: the reason there is none. The egg in reach was taken off this rider a moment ago. */
+function handsOffPrompt(game, p, e) {
+  return { key: 'off' + e.id, kind: 'handsoff', id: e.id, time: 1e9, prio: 1.4, label: String(Math.ceil(handsOff(game, p, e))) };
 }
 function setDownInteractor(game, p) {
   if (!p.carry.length || p.mount) return null;

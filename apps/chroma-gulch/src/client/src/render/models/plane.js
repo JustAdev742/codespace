@@ -35,7 +35,7 @@ const axleY = (th) => (-GEAR - AXLE_Z * Math.sin(th)) / Math.cos(th) + WHEEL_R;
 const AXLE_Y = axleY(REST_PITCH / 2); // built at mid-stroke
 const TAIL_Z = -4.22, TAIL_R = 0.12;
 const TAIL_Y = (-GEAR - TAIL_Z * Math.sin(REST_PITCH)) / Math.cos(REST_PITCH) + TAIL_R;
-const BASKET_Z = -2.15, EGG_Y = 1.0;
+const BASKET_Z = PLANE.CARGO[2], EGG_Y = PLANE.CARGO[1];
 // seats are 0.8 m apart behind the pilot: the two rear cockpits share the space and keep a gap
 const COCKPITS = [{ z: PLANE.SEATS[0][2] + 0.03, r: 0.4 }, { z: PLANE.SEATS[1][2] + 0.05, r: 0.36 }, { z: PLANE.SEATS[2][2] - 0.02, r: 0.36 }];
 const DECK_RIM = 0.945;

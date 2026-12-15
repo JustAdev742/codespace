@@ -157,12 +157,18 @@ export function updatePlayers(game, dt, opts) {
       _mods.frozen = !opts.move || p.frozen || p.seated || p.dazed > 0 || painting || p.busy > 0;
       _mods.speed = (p.slow > 0 ? 0.6 : 1) * (p.brace ? 0.45 : 1) * (p.team === TEAM.BIRD ? 1.05 : 1);
       _mods.noJump = carry > 0 || p.brace;
-      _mods.arena = opts.arena || null;
+      // the Golden Egg leaves the mesa by plane or not at all (game.goldPen: phases/getaway.js)
+      const pen = !opts.arena && carry === 2 && game.goldPen && carriesGolden(game, p) ? game.goldPen : null;
+      _mods.arena = opts.arena || pen;
       const inp = p.inp;
       const aimYaw = opts.aim && inp.yaw !== null ? inp.yaw : null;
       stepCharacter(b, { mx: inp.mx, mz: inp.mz, yaw: aimYaw, jump: held(p, BTN.JUMP), sprint: held(p, BTN.SPRINT) && !carry, sneak: held(p, BTN.SNEAK) }, dt, game.world, _mods);
       p.mods = [_mods.speed, carry, _mods.frozen ? 1 : 0];
       p.aimYaw = aimYaw !== null ? aimYaw : b.yaw;
+      if (pen && (inp.mx || inp.mz) && Math.hypot(b.x - pen[0], b.z - pen[1]) > pen[2] - 0.05 && game.time - (p.rimAt ?? -99) > 6) {
+        p.rimAt = game.time;
+        game.emit('nope', { why: 'Not over the rim: the Golden Egg leaves the mesa by plane or not at all' }, { to: p.id });
+      }
       if (b.impact > 0 && p.carry.length) Eggs.onCarrierLanding(game, p, b.impact);
       if (b.swim && p.paint) p.paint.t -= dt * 14; // water washes the paint off
     }

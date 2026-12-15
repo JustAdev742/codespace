@@ -84,7 +84,7 @@ export default {
     boss.onDown = (g, b) => bossDown(g, b);
     // the plane waits at Skyhook Strip, unless somebody already flew it up here
     const strip = w.airstrips.find((a) => a.id === 'roost'), pl = game.plane;
-    const here = !pl.s.air && !pl.wrecked && Math.hypot(pl.s.p[0] - w.mesa.x, pl.s.p[2] - w.mesa.z) < w.mesa.r && pl.s.p[1] > w.mesa.top - 3;
+    const here = !pl.s.air && !pl.wrecked && Math.hypot(pl.s.p[0] - w.mesa.x, pl.s.p[2] - w.mesa.z) < w.mesa.r - 11 && pl.s.p[1] > w.mesa.top - 3;
     if (!here) Vehicles.parkPlane(game, strip.ax + (strip.bx - strip.ax) * 0.07, strip.az + (strip.bz - strip.az) * 0.07, strip.heading);
     const arena = { x: nest.x, z: nest.z, r: nest.r + 6 };
     game.priv.boss = { arena, ambush: false, opts: { ...FIGHT, arena: [arena.x, arena.z, arena.r] }, ctx: { hoard: nest.hoard, crate: [0, 0, 0], arena, runnersMaySteal: false } };

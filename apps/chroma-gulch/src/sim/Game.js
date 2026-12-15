@@ -52,6 +52,8 @@ export class Game {
     this.slowT = 0; // real seconds of slow motion left (Quick Draw)
     this.pending = [];
     this.buggyLocked = false;
+    this.planeChocked = false; // the getaway: no flying off without the Golden Egg
+    this.goldPen = null; // the getaway: [x, z, r] the Golden Egg stays inside
     this.usedPolls = [];
     this.log = []; // notable moments, for the results screen and for tests
     this._publicCache = null;
@@ -146,7 +148,7 @@ export class Game {
     this.usedPolls = [];
     this.pending = [];
     this.slowT = 0; this.timeScale = 1;
-    this.buggyLocked = false;
+    this.buggyLocked = false; this.planeChocked = false; this.goldPen = null;
     this.birds.length = 0; this.projectiles.length = 0;
     this.rules = applyModifiers(BASE_RULES, []);
     Players.assignCuckoo(this);
@@ -193,7 +195,7 @@ export class Game {
     const prev = PHASES[this.phase];
     if (prev && prev.exit) prev.exit(this);
     this.phase = PHASE.LOBBY; this.sub = ''; this.phaseT = 0; this.day = 0;
-    this.birds.length = 0; this.projectiles.length = 0; this.slowT = 0; this.timeScale = 1; this.buggyLocked = false;
+    this.birds.length = 0; this.projectiles.length = 0; this.slowT = 0; this.timeScale = 1; this.buggyLocked = false; this.planeChocked = false; this.goldPen = null;
     for (const id of [...this.order]) {
       const p = this.players.get(id);
       // Home go the bots that only made up the numbers, and the riders who are not here. The bots

@@ -4,13 +4,14 @@
 // player in its seat could see or work out. A loyal bot does not know who the Cuckoo is; it
 // votes on the same public record people get at the fire. Only a bot that *is* the Cuckoo
 // reads its own secret.
-import { PHASE, TEAM, BTN, EGG, MOUNT, DT } from '../shared/constants.js';
+import { PHASE, TEAM, BTN, EGG, MOUNT, DT, CUCKOO_MIN_PLAYERS } from '../shared/constants.js';
 import { BS, BIRD_DEFS } from '../shared/birds.js';
 import { ROLE_DEFS } from '../shared/roles.js';
 import { angleDiff, approachAngle, clamp, lerp, quatYaw, TAU } from '../shared/math.js';
 import { CAMO_HIDDEN } from '../shared/colors.js';
 import { inNest } from '../shared/nests.js';
 import { PLANE } from '../shared/physics/plane.js';
+import { CHAR } from '../shared/physics/character.js';
 import { BUGGY } from '../shared/physics/buggy.js';
 import * as Eggs from './eggs.js';
 import * as Vehicles from './vehicles.js';
@@ -43,6 +44,8 @@ function newAi(game) {
     route: null, wp: 0, routeFor: '', waitT: 0, revT: 0, stallT: 0, fp: 0, flyT: 0, readyT: 0, seatT: 0, photoT: 0,
     // fighting
     job: '', jobT: 0, dodge: 0, dodgeX: 0, dodgeZ: 0, windOf: 0, windLeft: 0, fumble: -1, flinches: 0, faintAt: 5, tosses: 0,
+    // the Golden Egg: what this bot has seen on the mesa (watchGold), and whether a Cuckoo means to snatch it
+    gold: null, goldOf: null, snatch: 0, forStick: false,
     // the fire
     sus: new Map(), judged: -1, accuseAt: 1e9,
   };
@@ -1463,6 +1466,13 @@ function judge(game, p, ai) {
   ai.accuseAt = humans(game).length ? game.rng.range(8, 30) : game.rng.range(1.5, 5);
   ai.delay = game.rng.range(2, 8);
 }
+const OUT_AT = 2.0; // suspicion at which a bot votes to throw a rider out, whoever called the vote
+/**
+ * What everybody at the fire knows: could somebody in the posse still be the Cuckoo? Not in a
+ * posse too small to have one, and not once it has been thrown out and rides with the birds.
+ * With nobody left to find, a bot's ledger is only a record of who has been clumsy.
+ */
+const cuckooAbout = (game) => game.players.size >= CUCKOO_MIN_PLAYERS && !game.list().some((q) => q.team === TEAM.BIRD);
 function topSuspect(game, p, ai) {
   let best = null, bs = -1e9, second = -1e9;
   for (const q of game.posse()) {
@@ -1478,7 +1488,7 @@ function campfire(game, p, ai) {
   if (ai.judged !== game.day && st.report) judge(game, p, ai);
   const cuckoo = p.cuckoo;
   if (game.sub === 'talk') {
-    if (st.votesLeft <= 0 || p.accused || game.posse().length <= 3 || game.subT < ai.accuseAt) return;
+    if (st.votesLeft <= 0 || p.accused || game.posse().length <= 3 || game.subT < ai.accuseAt || !cuckooAbout(game)) return;
     ai.accuseAt = 1e9; // one go at it per night
     const evidence = st.tally.fake > 0 || (st.report.alarm && st.report.alarm.how === 'whistle');
     if (!evidence) return;
@@ -1492,7 +1502,8 @@ function campfire(game, p, ai) {
     let yes;
     if (v.target === p.id) yes = false;
     else if (cuckoo) yes = true;
-    else { const s = ai.sus.get(v.target) || 0; const { best } = topSuspect(game, p, ai); yes = s >= 2.0 || (!!best && best.id === v.target && s >= 1.2); }
+    else if (!cuckooAbout(game)) yes = false; // there is nobody left to find: nobody else goes
+    else { const s = ai.sus.get(v.target) || 0; const { best } = topSuspect(game, p, ai); yes = s >= OUT_AT || (!!best && best.id === v.target && s >= 1.2); }
     act(game, p, 'vote', { yes });
   } else if (game.sub === 'poll') {
     if (st.pollVotes[p.id] || game.subT < ai.delay) return;
@@ -1529,6 +1540,88 @@ function boss(game, p, ai, inp, dt) {
 // --- the getaway ---------------------------------------------------------------------
 /** West off the end of Skyhook Strip, then south-west down the valley and out through Sundown Pass. */
 export const FLIGHT_PLAN = [[-70, -310], [-330, -120], [-520, -14], [-680, -10]];
+export const STALL = 6; // seconds a rider may hold the Golden Egg without bringing it any nearer the plane
+const STRAY = 10; // metres further from the plane than it has been in those arms: carried the wrong way
+export const SIT = 20; // seconds a pilot may sit on a loaded plane without rolling
+export const LIE = 5; // seconds the egg may lie at a person's feet before a bot stops waiting for them to lift it
+export const COVERT = 0.4; // how often a bot Cuckoo plays the last day straight, to be the one who flies
+
+/** Would most of the posse's bots have voted this rider out, on what their ledgers held after the last fire? */
+function posseSuspects(game, q) {
+  if (!cuckooAbout(game)) return false;
+  let n = 0, yes = 0;
+  for (const o of game.posse()) {
+    if (o === q || !isBot(o) || !o.ai) continue;
+    n++;
+    if ((o.ai.sus.get(q.id) || 0) >= OUT_AT) yes++;
+  }
+  return n >= 2 && yes * 2 > n;
+}
+/**
+ * What a bot makes of the riders round the Golden Egg, from what anybody on the mesa can see:
+ * who threw it away, who is carrying it nowhere, who sits at the stick of a loaded plane and
+ * does not roll. It never knows who the Cuckoo is: a loyal rider who dawdles is taken for
+ * exactly what a Cuckoo who dawdles is - somebody else had better carry it.
+ */
+function watchGold(game, p, ai, gold, dt) {
+  const pl = game.plane, s = pl.s;
+  if (ai.goldOf !== game.priv.getaway) {
+    ai.goldOf = game.priv.getaway;
+    ai.gold = { wary: new Set(), holder: 0, best: 1e9, stall: 0, hp: gold.hp, pilot: 0, sit: 0, lie: 0 };
+    // whoever most of the posse would have thrown out at the last fire starts the day not trusted with it
+    for (const q of game.posse()) if (q !== p && posseSuspects(game, q)) ai.gold.wary.add(q.id);
+    ai.tosses = 0; ai.readyT = 0;
+    // a Cuckoo that is still in the posse picks its ending: keep the mask on and go for the stick
+    // (no fumble, no snatch, first in the queue like anybody), or throw it away and snatch it
+    const ck = p.cuckoo && p.team === TEAM.POSSE;
+    ai.forStick = ck && game.rng.chance(COVERT);
+    ai.snatch = ck && !ai.forStick && game.rng.chance(0.6) ? 1 : 0;
+  }
+  const g = ai.gold;
+  const holder = gold.state === EGG.CARRIED && !gold.holderBird ? game.players.get(gold.holder) : null;
+  if (gold.hp < g.hp) {
+    // a knock that was somebody's doing: a throw nobody caught, a carrier who came down hard, a pilot who did
+    const who = holder ? (holder.mount ? pl.seats[0] : holder.id) : gold.state === EGG.LOOSE && gold.tossed ? gold.thrower : 0;
+    if (who && who !== p.id) g.wary.add(who);
+  }
+  g.hp = gold.hp;
+  if (holder && holder !== p && !holder.mount) {
+    const d = dist(holder.body.x, holder.body.z, s.p[0], s.p[2]);
+    if (g.holder !== holder.id) { g.holder = holder.id; g.best = d; g.stall = 0; }
+    const canLoad = !pl.wrecked && !s.air && s.speed <= 2 && !g.wary.has(pl.seats[0]);
+    if (s.air || s.speed > 2) { g.best = d; g.stall = 0; } // it is the plane that is moving, not the carrier
+    else if (d < g.best - 0.5) { g.best = d; g.stall = 0; } else if (holder.dazed <= 0 && (d > 9 || canLoad)) g.stall += dt;
+    if (g.stall > STALL || d > g.best + STRAY) g.wary.add(holder.id);
+  } else { g.holder = 0; g.stall = 0; }
+  const pilot = game.players.get(pl.seats[0]);
+  if (pilot && pilot !== p && game.state.egg && game.state.egg[5] && !s.air && !pl.wrecked && s.speed < 1.5) {
+    if (g.pilot !== pilot.id) { g.pilot = pilot.id; g.sit = 0; }
+    g.sit += dt;
+    if (g.sit > SIT) g.wary.add(pilot.id);
+  } else { g.pilot = 0; g.sit = 0; }
+  g.lie = gold.state === EGG.LOOSE && gold.rest && !gold.locked ? g.lie + dt : 0;
+  return g;
+}
+/** Is this bot one of the `n` nearest bots with free hands that could do something about (x, z)? */
+function oneOfNearest(game, p, gold, x, z, n = 2) {
+  const mine = dist(p.body.x, p.body.z, x, z);
+  let ahead = 0;
+  for (const q of game.players.values()) {
+    if (q === p || !isBot(q) || !friendly(q) || q.dazed > 0 || q.mount || q.carry.length || Eggs.handsOff(game, q, gold) > 0) continue;
+    if (dist(q.body.x, q.body.z, x, z) < mine) ahead++;
+  }
+  return ahead < n;
+}
+/** Run a rider down and take the egg out of their arms: alongside, in step, hands out. */
+function wrest(game, p, ai, inp, holder) {
+  const b = p.body, hb = holder.body;
+  const d = dist(b.x, b.z, hb.x, hb.z);
+  if (d > 1.5) { moveTo(p, ai, inp, hb.x + hb.vx * 0.3, hb.z + hb.vz * 0.3, 1, 0.8); face(p, inp, hb.x, hb.z); return; }
+  // within reach: keep pace with them rather than run through them
+  inp.mx = clamp(hb.vx / CHAR.WALK, -1, 1); inp.mz = clamp(hb.vz / CHAR.WALK, -1, 1);
+  face(p, inp, hb.x, hb.z);
+  use(p, inp, 'take');
+}
 function getaway(game, p, ai, inp, dt) {
   const pl = game.plane, s = pl.s, b = p.body;
   const gold = goldenEgg(game);
@@ -1537,6 +1630,9 @@ function getaway(game, p, ai, inp, dt) {
   const cuckoo = p.cuckoo && p.team === TEAM.POSSE;
   if (cuckoo) theatre(game, p, ai);
   const st = game.state.egg, aboard = !!(st && st[5]);
+  const watch = watchGold(game, p, ai, gold, dt);
+  const holder = gold.state === EGG.CARRIED && !gold.holderBird ? game.players.get(gold.holder) : null;
+  const free = !p.mount && !p.carry.length && p.dazed <= 0 && Eggs.handsOff(game, p, gold) <= 0;
 
   // at the stick
   if (p.mount && p.mount.id === pl.id) {
@@ -1554,34 +1650,88 @@ function getaway(game, p, ai, inp, dt) {
   }
   // holding the Golden Egg: get it to the plane
   if (p.carry.length && game.eggs.get(p.carry[0]).kind === 1) {
-    if (cuckoo && ai.tosses < 1 && gold.guard <= 0 && dist(b.x, b.z, s.p[0], s.p[2]) < 60 && !game.list().some((q) => q !== p && friendly(q) && q.dazed <= 0 && dist(q.body.x, q.body.z, b.x, b.z) < 5)) {
+    const nobodyNear = !game.list().some((q) => q !== p && friendly(q) && q.dazed <= 0 && dist(q.body.x, q.body.z, b.x, b.z) < 5);
+    if (cuckoo && ai.snatch === 1 && (gold.grip || 0) > game.time) ai.snatch = 2; // it came out of somebody's arms: the mask is off
+    if (cuckoo && ai.snatch === 2) {
+      // it has shown its hand: off with it, away from the plane, and over the first drop it comes to
+      const dx = b.x - s.p[0], dz = b.z - s.p[2], dl = Math.hypot(dx, dz) || 1;
+      if (nobodyNear && gold.guard <= 0 && (gold.grip || 0) <= game.time && act(game, p, 'toss')) { ai.tosses++; return; }
+      moveTo(p, ai, inp, b.x + (dx / dl) * 20, b.z + (dz / dl) * 20, 0, 1);
+      return;
+    }
+    if (cuckoo && !ai.forStick && ai.tosses < 1 && gold.guard <= 0 && dist(b.x, b.z, s.p[0], s.p[2]) < 60 && nobodyNear) {
       // butterfingers - once, and with nobody near enough to catch it
       if (act(game, p, 'toss')) { ai.tosses++; return; }
     }
-    if (use(p, inp, 'load')) return;
+    // not into a plane with somebody at the stick this bot would not trust with it: they come out first
+    if (!(pl.seats[0] && !cuckoo && watch.wary.has(pl.seats[0])) && use(p, inp, 'load')) return;
     moveTo(p, ai, inp, s.p[0], s.p[2], 0, 3.4);
     return;
+  }
+  if (holder && holder !== p && !holder.mount && free) {
+    const hb = holder.body;
+    // somebody this bot would not leave it with has it: the nearest free hands take it off them
+    if (!cuckoo && watch.wary.has(holder.id) && oneOfNearest(game, p, gold, hb.x, hb.z)) { wrest(game, p, ai, inp, holder); return; }
+    // and while somebody like that is about with their hands free, one of us walks at the carrier's elbow
+    if (!cuckoo && !watch.wary.has(holder.id) && oneOfNearest(game, p, gold, hb.x, hb.z, 1)
+      && game.list().some((q) => q !== holder && watch.wary.has(q.id) && friendly(q) && q.dazed <= 0 && Eggs.handsOff(game, q, gold) < 5 && dist(q.body.x, q.body.z, hb.x, hb.z) < 40)) {
+      if (dist(b.x, b.z, hb.x, hb.z) > 2.2) { moveTo(p, ai, inp, hb.x + hb.vx * 0.4, hb.z + hb.vz * 0.4, 1, 1.2); return; }
+      inp.mx = clamp(hb.vx / CHAR.WALK, -1, 1); inp.mz = clamp(hb.vz / CHAR.WALK, -1, 1);
+      return;
+    }
+    // the Cuckoo's last throw: a carrier out on their own, a long way from the plane, and nothing left to hide
+    if (cuckoo && ai.snatch === 1 && dist(b.x, b.z, hb.x, hb.z) < 16 && dist(hb.x, hb.z, s.p[0], s.p[2]) > 25
+      && !game.list().some((q) => q !== p && q !== holder && friendly(q) && q.dazed <= 0 && dist(q.body.x, q.body.z, hb.x, hb.z) < 7)) {
+      wrest(game, p, ai, inp, holder);
+      return;
+    }
   }
   // loose, or put back on its perch by a turncoat: the nearest free pair of hands fetches it
   if ((gold.state === EGG.LOOSE && gold.rest && !gold.locked) || gold.state === EGG.NEST) {
     let nearest = null, nd = 1e9;
-    for (const q of game.players.values()) { if (!friendly(q) || q.dazed > 0 || q.mount || q.carry.length) continue; const d = dist(q.body.x, q.body.z, gold.x, gold.z); if (d < nd) { nd = d; nearest = q; } }
+    for (const q of game.players.values()) {
+      if (!friendly(q) || q.dazed > 0 || q.mount || q.carry.length || Eggs.handsOff(game, q, gold) > 0) continue;
+      // not somebody who has already thrown it away, and not a person who has stood over it long enough
+      if (q !== p && !cuckoo && (watch.wary.has(q.id) || (!isBot(q) && watch.lie > LIE))) continue;
+      const d = dist(q.body.x, q.body.z, gold.x, gold.z);
+      if (d < nd) { nd = d; nearest = q; }
+    }
     if (nearest === p || (isBot(nearest) && nd > 30)) {
       const d = dist(b.x, b.z, gold.x, gold.z);
       if (d < 1.8) { if (!use(p, inp, 'golden')) moveTo(p, ai, inp, gold.x, gold.z, 0, 0.5); } else moveTo(p, ai, inp, gold.x, gold.z, 1, 1.2);
       return;
     }
   }
+  // a pilot who sits on a loaded plane and will not roll, or one who has already thrown the egg
+  // away once and now has the stick as the egg arrives: out they come, and one of us flies
+  const pilot = game.players.get(pl.seats[0]);
+  const eggNear = aboard || (holder && dist(holder.body.x, holder.body.z, s.p[0], s.p[2]) < 30);
+  if (!cuckoo && pilot && pilot !== p && eggNear && watch.wary.has(pilot.id) && !s.air && s.speed < 1.5 && free && oneOfNearest(game, p, gold, s.p[0], s.p[2])) {
+    if (dist(b.x, b.z, s.p[0], s.p[2]) > 3.8) moveTo(p, ai, inp, s.p[0], s.p[2], 1, 3.4);
+    else act(game, p, 'haul'); // the stick then goes to the next in line: whoever hauls does not get the seat
+    return;
+  }
   // the egg is aboard and nobody is flying: bots take the stick in turn, after giving people first call
   if (aboard && !pl.seats[0] && !pl.wrecked && !s.air) {
     ai.readyT += dt;
-    const bots = game.list().filter((q) => isBot(q) && friendly(q));
-    const near = humans(game).some((q) => dist(q.body.x, q.body.z, s.p[0], s.p[2]) < 60);
-    // a Cuckoo is in no hurry to volunteer
-    if (ai.readyT > bots.indexOf(p) * 3 + (near ? 14 : 0) + (cuckoo ? 20 : 0) && (p.noMount || 0) <= game.time) {
-      const d = dist(b.x, b.z, s.p[0], s.p[2]);
-      if (d > 4.2) moveTo(p, ai, inp, s.p[0], s.p[2], 1, 3.6); else Vehicles.mount(game, p, pl, 0);
-      return;
+    const d = dist(b.x, b.z, s.p[0], s.p[2]);
+    const mayFly = (q) => q.dazed <= 0 && !q.mount && !q.carry.length && (q.noMount || 0) <= game.time && !Vehicles.seatBarred(game, q, pl, 0);
+    // the queue for the stick is the bots that could take it, nearest first
+    let rank = 0;
+    for (const q of game.list()) if (q !== p && isBot(q) && friendly(q) && mayFly(q) && dist(q.body.x, q.body.z, s.p[0], s.p[2]) < d) rank++;
+    // people get first call on the stick - but not one who was hauled out of it, or who has shown what they do with the egg
+    const near = humans(game).some((q) => !Vehicles.seatBarred(game, q, pl, 0) && (cuckoo || !watch.wary.has(q.id)) && dist(q.body.x, q.body.z, s.p[0], s.p[2]) < 60);
+    // and no waiting about at all while somebody like that is near enough to lift it back out
+    const pressing = !cuckoo && game.list().some((q) => watch.wary.has(q.id) && friendly(q) && dist(q.body.x, q.body.z, s.p[0], s.p[2]) < 40);
+    // a Cuckoo that has shown its hand is in no hurry to volunteer; one that has not is in the queue like anybody
+    const wait = pressing ? rank * 2 : rank * 3 + (near ? 14 : 0) + (cuckoo && !ai.forStick ? 20 : 0);
+    if (mayFly(p)) {
+      if (ai.readyT > wait) {
+        if (d > 4.2) moveTo(p, ai, inp, s.p[0], s.p[2], 1, 3.6); else Vehicles.mount(game, p, pl, 0);
+        return;
+      }
+      // next in line stands by the plane: nobody leaves a loaded plane to go chasing birds
+      if (rank < 2 && d > 8) { moveTo(p, ai, inp, s.p[0], s.p[2], 1, 5); return; }
     }
   } else ai.readyT = 0;
   // everyone else: keep the birds off whoever has it

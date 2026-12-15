@@ -1,6 +1,6 @@
 // Vehicles the posse can ride: the buggy (carries the crate), horses, and the plane.
 // This module owns seats, mounting, and what vehicles do to the things around them.
-import { MOUNT, TEAM, BTN, CAUSE, EGG, PHASE } from '../shared/constants.js';
+import { MOUNT, TEAM, BTN, CAUSE, EGG, PHASE, HAUL_LOCK } from '../shared/constants.js';
 import { makeBuggy, stepBuggy, rightBuggy, buggyPoint, BUGGY } from '../shared/physics/buggy.js';
 import { makeHorse, stepHorse, HORSE } from '../shared/physics/horse.js';
 import { makePlane, stepPlane, repairPlane, PLANE } from '../shared/physics/plane.js';
@@ -80,9 +80,14 @@ export function vehiclePoint(v, local, out = [0, 0, 0]) {
   return out;
 }
 
+/** Hauled out of the driving seat, a rider does not get that seat back for a while (HAUL_LOCK). */
+export const seatBarred = (game, p, v, seat) => seat === 0 && !!p.noSeat && p.noSeat.v === v.id && p.noSeat.until > game.time;
+const holdsGolden = (game, p) => p.carry.some((id) => game.eggs.get(id)?.kind === 1);
 export function mount(game, p, v, seat) {
   if (p.mount || v.seats[seat]) return false;
   if (seat === 0 && p.carry.length) return false; // the driver needs both hands
+  if (v.kind === MOUNT.BUGGY && holdsGolden(game, p)) return false; // it is carried, or it is strapped into the plane
+  if (seatBarred(game, p, v, seat)) return false;
   v.seats[seat] = p.id;
   p.mount = { kind: v.kind, id: v.id, seat };
   p.painting = 0;
@@ -225,6 +230,11 @@ function updatePlane(game, pl, dt) {
   if (pilot && pilot.dazed <= 0) {
     const i = pilot.inp;
     inp = { pitch: -i.mz, turn: -i.mx, up: (i.b & BTN.SPRINT) !== 0, down: (i.b & BTN.SNEAK) !== 0, brake: (i.b & BTN.JUMP) !== 0 };
+    if (game.planeChocked && !s.air) {
+      // the getaway: the wheels stay chocked until the Golden Egg is aboard (phases/getaway.js)
+      if (inp.up && game.time - (pilot.chockAt ?? -99) > 4) { pilot.chockAt = game.time; game.emit('nope', { why: 'The wheels are chocked until the Golden Egg is aboard' }, { to: pilot.id }); }
+      inp = NO_PILOT_GROUND;
+    }
     pilot.stats.flew = (pilot.stats.flew || 0) + s.speed * dt;
   }
   const wasAir = s.air;
@@ -277,7 +287,7 @@ function crashPlane(game, pl, pilot) {
  * The posse's answer to a driver nobody trusts.
  */
 export function haulOut(game, p) {
-  if (p.mount || p.dazed > 0 || p.team !== TEAM.POSSE || game.time - (p.lastHaul ?? -99) < 6) return false;
+  if (p.mount || p.dazed > 0 || p.team !== TEAM.POSSE || game.time - (p.lastHaul ?? -99) < HAUL_LOCK) return false;
   for (const v of game.vehicles) {
     const d = game.players.get(v.seats[0]);
     if (!d || d === p) continue;
@@ -286,8 +296,11 @@ export function haulOut(game, p) {
     p.lastHaul = game.time;
     dismount(game, d, true);
     d.noMount = game.time + 4;
+    d.noSeat = { v: v.id, until: game.time + HAUL_LOCK };
+    // hauling a pilot out does not make anybody the pilot: the stick goes to a third rider
+    if (v.kind === MOUNT.PLANE) p.noSeat = { v: v.id, until: game.time + HAUL_LOCK };
     d.busy = 0.8;
-    game.emit('hauled', { id: d.id, by: p.id, v: v.id });
+    game.emit('hauled', { id: d.id, by: p.id, v: v.id, plane: v.kind === MOUNT.PLANE ? 1 : 0 });
     game.note(`${p.name} hauled ${d.name} out of the ${v.kind === MOUNT.BUGGY ? 'buggy' : v.kind === MOUNT.PLANE ? 'plane' : 'saddle'}`, 'social');
     return true;
   }
@@ -355,13 +368,15 @@ function vehicleInteractor(game, p) {
   }
   const gang = p.team === TEAM.BIRD; // a found-out Cuckoo may still borrow a horse to keep up, and nothing else
   const cargo = gang ? null : planeCargo(game, p);
-  if (cargo) return cargo;
-  if (game.buggyLocked) return hornInteractor(game, p); // nobody saddles up in the middle of a raid
-  if ((p.noMount || 0) > game.time) return null;
+  // an egg in the arms goes into the basket; lifting one back out is done from the tail, where
+  // the basket is - anywhere else alongside, a free seat comes first (see the end of this)
+  if (cargo && (cargo.kind === 'load' || atBasket(game.plane, p.body))) return cargo;
+  if (game.buggyLocked) return cargo || hornInteractor(game, p); // nobody saddles up in the middle of a raid
+  if ((p.noMount || 0) > game.time) return cargo;
   const b = p.body;
   let best = null, bd = 1e9, bseat = -1;
   for (const v of game.vehicles) {
-    if (v.kind === MOUNT.BUGGY && p.team !== TEAM.POSSE) continue; // the crate rides on it
+    if (v.kind === MOUNT.BUGGY && (p.team !== TEAM.POSSE || holdsGolden(game, p))) continue; // the crate rides on it, and the Golden Egg never does
     if (gang && v.kind !== MOUNT.HORSE) continue;
     if (v.kind === MOUNT.PLANE && v.wrecked) continue; // nobody climbs into a wreck
     const dx = v.s.p[0] - b.x, dz = v.s.p[2] - b.z;
@@ -375,16 +390,22 @@ function vehicleInteractor(game, p) {
     const defs = seatDefs(v);
     for (let i = 0; i < v.seats.length; i++) {
       if (v.seats[i]) continue;
-      if (i === 0 && p.carry.length) continue;
+      if (i === 0 && (p.carry.length || seatBarred(game, p, v, i))) continue;
       vehiclePoint(v, defs[i], _pt);
       // bias toward the driver's seat a little so an empty buggy gets a driver
       const d = Math.hypot(_pt[0] - b.x, _pt[2] - b.z) - (i === 0 ? 0.6 : 0);
       if (d < bd) { bd = d; best = v; bseat = i; }
     }
   }
-  if (!best) return null;
+  if (!best) return cargo;
   const v = best, seat = bseat;
   return { key: `m${v.id}s${seat}`, kind: 'mount', id: v.id, time: 0.22, prio: 4, label: seat === 0 ? 'drive' : 'ride', run: (g, pl) => mount(g, pl, v, seat) };
+}
+/** Standing at the tail of the plane, behind the last seat: within arm's reach of the egg basket. */
+function atBasket(pl, b) {
+  const yaw = quatYaw(pl.s.q);
+  const along = (b.x - pl.s.p[0]) * Math.sin(yaw) + (b.z - pl.s.p[2]) * Math.cos(yaw);
+  return along < (PLANE.SEATS[2][2] + PLANE.CARGO[2]) / 2;
 }
 
 /** Strap the Golden Egg into the plane, or lift it back out. */

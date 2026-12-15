@@ -59,11 +59,11 @@ progress. `GET /healthz` answers `ok`; `GET /stats` reports rooms, step times an
 | Move, look | `W A S D`, mouse | Left stick, right stick |
 | Sprint, sneak, jump | `Shift`, `Ctrl` or `C`, `Space` | Left stick click, `B`, `A` |
 | Paint yourself the colour of the ground | Hold right mouse | Left bumper |
-| Pick up, stow, climb aboard, look in the crate | `E` (hold where a ring shows) | `X` |
+| Pick up, stow, climb aboard, look in the crate, take an egg out of a rider's arms | `E` (hold where a ring shows) | `X` |
 | Attack, ability, super | Left mouse, `Q`, `R` | Right trigger, `Y`, right bumper |
 | Toss an egg, flick a pebble | `F`, `G` | |
 | Camera for landmark photos, map | `T`, `M` or `Tab` | |
-| Ready to ride out of a raid, haul a driver out of a stopped buggy | `L`, `H` | |
+| Ready to ride out of a raid, haul a driver or pilot out of a seat that is standing still | `L`, `H` | |
 | Chat, emotes, help, pause | `Enter`, `B`, `F1`, `Esc` | |
 
 Buggy: `W`/`S` throttle and reverse, `A`/`D` steer, `Space` handbrake, `Q` horn. Plane: `Shift`

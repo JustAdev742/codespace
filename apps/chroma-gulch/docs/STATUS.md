@@ -1,6 +1,6 @@
 # Chroma Gulch - Status
 
-What is built, what is not, and what is wrong with it. Written 14 December 2026.
+What is built, what is not, and what is wrong with it. Written 15 December 2026.
 `TESTING.md` holds the evidence for every "tested" on this page.
 
 ## In one paragraph
@@ -8,7 +8,7 @@ What is built, what is not, and what is wrong with it. Written 14 December 2026.
 The whole game can be played from the title screen to the results, alone with bots or with four
 to eight people on one server: three days of trail, raid, showdown and campfire; the Cuckoo; the
 four chameleons; buggy, horses and plane; six would-you-rathers; the Roost, Don Gallo and the
-flight out. 248 automated tests and 7 end-to-end tests hold it to its rules. It has **not** been
+flight out. 262 automated tests and 7 end-to-end tests hold it to its rules. It has **not** been
 played by a group of people, drawn by a real graphics card, or run over the internet, so pacing,
 balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
 generated in code: nothing is a stand-in for an asset still to come, and that is also the ceiling
@@ -38,10 +38,10 @@ on how it looks.
 | Campfire | The tally (cracked, missing, fake), a vote anyone can call, nobody removed: a found-out Cuckoo rides with the birds, a wronged rider becomes the Lone Ranger; one public would-you-rather with ties to whoever carried most | `campfire` |
 | Polls | Six, as data: gull or emus, brakes or map, paint or tongue, noon or night, many or padded, fakes or vote; applied the next day, gone the day after | `rules`, `campfire` |
 | Vehicles | Buggy with suspension, roll-over and a crate that feels every bump; horses; a plane with take-off, stall and landings that can break eggs; the driver's own vehicle predicted and corrected | `vehicles` |
-| The Roost | A sneak that can earn the first blow, Don Gallo in three phases with warned attacks, the Golden Egg (three knocks), a pursuit, the flight out; every ending | `roost` |
+| The Roost | A sneak that can earn the first blow, Don Gallo in three phases with warned attacks, the Golden Egg (three knocks), a pursuit, the flight out; every ending. Nothing up there is won by sitting on it: an egg can be taken out of a rider's arms and then stays out of them, a pilot can be hauled off the stick and does not get it back, the plane's wheels are chocked until the egg is aboard, and the egg leaves the mesa by plane or not at all | `roost`, `getaway`, `vehicles` |
 | World | One valley 1.3 km across: a town, three gang nests, the Roost mesa, a lake, desert, grass, woods and canyon; eight landmarks to photograph; 2500 props; morning to dusk on the trail, sunset and night | `nestfield`, by eye |
 | Multiplayer | One authoritative server; posses by four-letter code; per-player snapshots with secrets only where they belong; reconnection by token; a bot keeps an absent rider's saddle; limits on rooms, sockets, rates and message sizes; a tick that throws ends one room, not the server | `net/room`, `secrecy`, `e2e` |
-| Bots | Play every role including the Cuckoo, fill empty saddles, and can be invited by the host to make a posse of five or more; they read where each bird will look next and cross a nest from shade to shade, so a raid with bots is a raid and not a brawl (seen in 11 of 192 raids) | `bots`, `session` |
+| Bots | Play every role including the Cuckoo, fill empty saddles, and can be invited by the host to make a posse of five or more; they read where each bird will look next and cross a nest from shade to shade, so a raid with bots is a raid and not a brawl (seen in 11 of 192 raids); on the mesa they take the egg from a rider who will not move it, haul out a pilot who will not fly, and will not load it behind a rider most of them would have voted out | `bots`, `getaway`, `session` |
 | Interface | Title, lobby (code, invite link, chameleon pick, ready, bot riders), HUD (crate, camouflage read-out, abilities, objectives, posse), valley map, role card, campfire, results, how-to-play, pause (leaving asks first), settings; one-time hints taught at the moment they matter | `hints`, by eye, in a scripted browser |
 | Accessibility | Seventeen states of the page, from title to results, pass an automated audit against the WCAG A and AA rules; menus, lobby, cards, the plan map, campfire votes, the poll and the results work from the keyboard alone, with the keyboard kept inside the card on top and handed back afterwards; screens scroll rather than clip in short windows and at 200% zoom | `input`, `npm run a11y` (59 checks; see `TESTING.md`, section 8) |
 | Comfort | Reduce motion, larger text, camouflage in words, tap instead of hold, camera shake off, field of view, sensitivity, invert look, four volumes, three quality levels, gamepad | `latch`, `input`, by eye |
@@ -83,10 +83,13 @@ Each of these needs something this workspace does not have:
 
 **Medium**
 
-- A bot Cuckoo has never beaten a bot posse (0 of 24 sessions). It swaps two or three eggs a
-  session, the fire finds them, and the posse throws it out in 16 of the 24 without once
-  throwing out the wrong rider. Whether that is the bots or the Cuckoo's odds cannot be told
-  without people.
+- A bot Cuckoo beats a bot posse once in 24 sessions (it kept its cover, was let have the
+  stick, and flew the Golden Egg into the ground). It swaps two or three eggs a session, the
+  fire finds them, and the posse throws it out in 16 of the 24 without once throwing out the
+  wrong rider. Whether that is the bots or the Cuckoo's odds cannot be told without people.
+- A person playing the Cuckoo in a posse of bots wins the last day if they give the bots no
+  cause for doubt all session and then take the stick: the bots judge what they have seen, and
+  they have seen nothing. People would have had three campfires to talk about it.
 - A long, flared landing can run off the end of the town airstrip.
 - If a found-out Cuckoo carries the Golden Egg back to its perch, the bots' response is untested.
 - The slowest step of a session with eight bots takes 12 ms of the 16.7 a step has (the first

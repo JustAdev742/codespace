@@ -42,7 +42,7 @@ export function roleCard(ui, ev) {
 
 const KEYS = [
   ['W A S D', 'Move · steer'], ['Mouse', 'Look'], ['Shift', 'Run (not while carrying an egg)'], ['Ctrl / C', 'Sneak'],
-  ['Space', 'Jump · handbrake'], ['E (hold)', 'Use: drive, pick up, stow, hand over'], ['Right mouse (hold)', 'Paint yourself the colour of the ground'],
+  ['Space', 'Jump · handbrake'], ['E (hold)', 'Use: drive, pick up, stow, hand over — or take an egg out of the arms of a rider who will not'], ['Right mouse (hold)', 'Paint yourself the colour of the ground'],
   ['Left mouse', 'Attack in a showdown'], ['Q', "Your chameleon's ability"], ['R', 'Super, when charged'], ['F', 'Toss an egg to a friend'], ['G', 'Throw a pebble to distract'],
   ['T', 'Camera: photograph a landmark'], ['M / Tab', 'Valley map'], ['L', 'Ready to ride out (at the buggy, on a raid)'], ['H', 'Haul the driver out of a stopped buggy or plane'], ['Q at the wheel', 'Horn. Near a nest, the birds will look'],
   ['Shift / Ctrl', 'Plane throttle · horse gallop and walk'], ['Enter', 'Chat'], ['B', 'Tip your hat (emotes)'], ['F1', 'This card'], ['Esc', 'Pause'],

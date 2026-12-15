@@ -24,7 +24,7 @@ export const PLANE = {
   SINK_CRASH: 8.5,
   BANK_CRASH: 0.55,
   SEATS: [[0, 0.5, 0.55], [0, 0.56, -0.5], [0, 0.56, -1.3]],
-  CARGO: [0, 0.35, -0.9],
+  CARGO: [0, 1.0, -2.15], // the egg basket, behind the last seat: stand at the tail to get at it
 };
 
 export function makePlane(x, z, yaw, world) {

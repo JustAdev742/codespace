@@ -7,7 +7,7 @@ import { roleCard, helpPanel, settingsPanel, pausePanel } from './overlays.js';
 import { buildCampfire } from './campfire.js';
 import { buildResults } from './results.js';
 import { Hints } from '../hints.js';
-import { PHASE, EGG, MOUNT, TEAM } from '../../../shared/constants.js';
+import { PHASE, EGG, MOUNT, TEAM, TAKEN_LOCK, HAUL_LOCK } from '../../../shared/constants.js';
 import { ROLE_DEFS } from '../../../shared/roles.js';
 import { rgbToCss } from '../../../shared/colors.js';
 
@@ -278,7 +278,14 @@ export class UI {
         break;
       case 'nope': if (ev.why) hud.toast(ev.why, 'warn', 3500); break;
       case 'inspect': if (!mine) hud.toast(`${name(ev.id)} lifted the lid of the crate.`, '', 4000); break;
-      case 'handoff': if (ev.to === st.myId) hud.toast(ev.taken ? `You took the egg from ${name(ev.from)}.` : `${name(ev.from)} handed you an egg.`, 'good', 3500); break;
+      case 'butterfingers': hud.toast(mine ? `Nobody caught it. Hands off the Golden Egg for ${ev.t} seconds.` : `${name(ev.id)} threw the Golden Egg and nobody caught it.`, 'warn', 5000); break;
+      case 'handoff': {
+        const what = ev.gold ? 'the Golden Egg' : 'the egg';
+        if (ev.to === st.myId) hud.toast(ev.taken ? `You took ${what} from ${name(ev.from)}. Get a grip on it before you throw it.` : `${name(ev.from)} handed you an egg.`, 'good', 3500);
+        else if (ev.taken && ev.from === st.myId) hud.toast(`${name(ev.to)} took ${what} out of your arms. Hands off it for ${ev.lock || TAKEN_LOCK} seconds.`, 'warn', 6000);
+        else if (ev.taken && ev.gold) hud.toast(`${name(ev.to)} took the Golden Egg out of ${name(ev.from)}'s arms.`, 'warn', 5000);
+        break;
+      }
       case 'touchup': if (ev.to === st.myId && !mine) hud.toast(`${name(ev.id)} touched up your paint.`, 'good', 3500); break;
       case 'super': if (!mine) { const r = st.roster.get(ev.id); if (r) hud.toast(`${r.name}: ${ROLE_DEFS[r.role].super.name}!`, 'good', 3000); } break;
 
@@ -322,7 +329,11 @@ export class UI {
 
       // --- horses and the plane ---
       case 'thrown': hud.toast(`${name(ev.id)} ${mine ? 'were' : 'was'} thrown from the saddle.`, 'warn', 3500); break;
-      case 'hauled': hud.toast(ev.id === st.myId ? `${name(ev.by)} hauled you out of the seat.` : `${name(ev.by)} hauled ${name(ev.id)} out of the seat.`, 'warn', 4500); break;
+      case 'hauled':
+        hud.toast(ev.id === st.myId ? `${name(ev.by)} hauled you out of the seat. It is not yours again for ${HAUL_LOCK} seconds.`
+          : ev.by === st.myId && ev.plane ? `You hauled ${name(ev.id)} off the stick. It is not yours either: somebody else flies.`
+            : `${name(ev.by)} hauled ${name(ev.id)} out of the seat.`, 'warn', 5000);
+        break;
       case 'takeoff': hud.toast(ev.by ? `${name(ev.by)} ${ev.by === st.myId ? 'have' : 'has'} the plane off the ground.` : 'The plane is off the ground.', '', 4000); break;
       case 'touchdown': hud.toast(ev.hard ? 'A hard landing. Everything aboard felt that.' : 'Touchdown, soft as a feather bed.', ev.hard ? 'egg' : 'good', 4500); break;
       case 'planeCrash': hud.toast(`The plane is down${ev.by ? ` — ${name(ev.by)} at the stick` : ''}. Give it a little while and it can be set back on its wheels.`, 'egg', 8000); break;

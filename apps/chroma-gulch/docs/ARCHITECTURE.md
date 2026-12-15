@@ -76,6 +76,13 @@ of the line.
   says it at the moment it happens and the campfire report repeats it.
 - **Fakes.** A fake is a flag on an egg in the private ledger. It is never in a snapshot. It is
   revealed when the campfire tally reaches that egg, and nowhere else.
+- **Nobody keeps one.** An egg can be taken out of a rider's arms, and then stays out of them
+  (20 s, doubling each time); a Golden Egg thrown where nobody catches it costs the thrower the
+  same; a driver hauled out of a seat does not get it back at once. On the last day the egg
+  also stays on the mesa top and the plane's wheels are chocked until it is aboard
+  (`phases/getaway.js`). All of it is written about what a rider did and never about which side
+  they are on, so it gives nothing away: a loyal rider who dawdles is treated exactly as a
+  Cuckoo who does. `TESTING.md`, section 2a, has what this was measured against.
 
 ## 5. Authority and hidden information
 

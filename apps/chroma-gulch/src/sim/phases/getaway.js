@@ -4,6 +4,13 @@
 // each cost one (with a few seconds' grace between knocks), a trampling costs two, and a crash
 // costs them all. Being knocked flat with it does not: it spills at the carrier's feet, whole.
 // The posse wins the moment the plane clears the rim.
+//
+// Nothing here can be won by sitting on it, or by taking it where nobody can follow. The
+// plane's wheels are chocked until the egg is aboard, so nobody can fly off, or into the rocks,
+// without it. The egg stays on the mesa top, in a rider's arms or out of them, and never rides
+// in the buggy. It can be taken out of a rider's arms, and then stays out of them (eggs.js); so
+// can a pilot be hauled out of the seat (vehicles.js). What is left to a Cuckoo on the mesa is
+// what the brief leaves it: a throw, a snatch, and the stick - if the posse lets it have it.
 import { PHASE, TEAM, EGG } from '../../shared/constants.js';
 import { BS } from '../../shared/birds.js';
 import { TAU, clamp } from '../../shared/math.js';
@@ -18,6 +25,7 @@ import { makeResult } from '../results.js';
 
 const RUN = { move: true, paint: true, interact: true, aim: true };
 const BOSS_NAP = 30; // seconds Don Gallo stays down before he comes after his egg
+export const GOLD_PEN = 97; // metres from the middle of the mesa: its flat top, all the way round (measured: 98 at the narrowest)
 const WAVE_EVERY = 13;
 const CHASER_BASE = 3, CHASER_PER_RIDER = 0.6; // five birds after a posse of four, eight after eight
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -64,6 +72,8 @@ export default {
     game.projectiles.length = 0;
     const arena = { x: w.mesa.x, z: w.mesa.z, r: w.mesa.r - 5 };
     game.priv.getaway = { arena, wave: 6, waves: 0, relock: 0, nap: BOSS_NAP, ctx: { hoard: nest.hoard, crate: [0, 0, 0], arena: null, runnersMaySteal: false } };
+    game.planeChocked = true;
+    game.goldPen = [w.mesa.x, w.mesa.z, GOLD_PEN];
     game.state = { limit: rules.getawayTime, strip: [strip.ax, strip.az, strip.bx, strip.bz], egg: null, map: rules.planeMap ? 1 : 0, nap: BOSS_NAP, boss: null };
     game.sub = 'run';
     for (const p of game.list()) {
@@ -94,7 +104,7 @@ export default {
       return true;
     };
   },
-  exit(game) { removeInteractor(game, perchInteractor); game.onPlaneOut = null; game.onGoldenBroken = null; game.debugCmd = null; game.slowT = 0; },
+  exit(game) { removeInteractor(game, perchInteractor); game.onPlaneOut = null; game.onGoldenBroken = null; game.debugCmd = null; game.slowT = 0; game.planeChocked = false; game.goldPen = null; },
 
   update(game, dt) {
     if (applyEnd(game)) return;
@@ -110,6 +120,7 @@ export default {
       const pos = Eggs.eggPos(game, e, [0, 0, 0]);
       st.egg = [e.state, r1(pos[0]), r1(pos[2]), e.hp, e.state === EGG.CARRIED && !e.holderBird ? e.holder : 0, aboard(game, e) ? 1 : 0];
     }
+    game.planeChocked = !(e && aboard(game, e));
 
     // the chase: a fresh pair from the Roost every few seconds, as long as the egg is on the ground
     g.wave -= dt;

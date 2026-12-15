@@ -3,13 +3,13 @@
 // draws the Cuckoo's card, which has to be a real saboteur without being an obvious one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { botGame, puppetGame, toRaid, step, until, events, PHASE, DT } from '../helpers.mjs';
+import { botGame, puppetGame, toRaid, toCampfire, act, step, until, events, PHASE, DT } from '../helpers.mjs';
 import * as Eggs from '../../src/sim/eggs.js';
 import * as Players from '../../src/sim/players.js';
 import * as Birds from '../../src/sim/birds.js';
 import { WITNESS_R } from '../../src/sim/cuckoo.js';
 import { _judgement } from '../../src/sim/bots.js';
-import { BTN, EGG } from '../../src/shared/constants.js';
+import { BTN, EGG, TEAM } from '../../src/shared/constants.js';
 import { BS } from '../../src/shared/birds.js';
 import { angleDiff } from '../../src/shared/math.js';
 
@@ -251,4 +251,32 @@ test('a bot Tongue waits out a bird standing by its egg rather than whip the egg
   assert.equal(g.sub, 'sneak', 'nobody was caught');
   assert.ok(lifted > 0, 'and the Tongue did get an egg in the end');
   assert.ok(birdGap > 4.5, `the egg it took was ${birdGap.toFixed(1)} m from the bird: near enough to startle it`);
+});
+
+test('with nobody left to find, bots throw nobody out: not in a posse of four, and not once the Cuckoo rides with the birds', () => {
+  /** The first fire. Every bot's ledger is hard on bot1, and a person calls the vote. Returns the verdict. */
+  const fire = (n, opts = {}, before = () => {}) => {
+    const g = botGame(n, { seed: 4, debug: true, ...opts });
+    g.addPlayer({ id: 'h1', name: 'Hank', role: 'eyes' });
+    g.players.get('h1').connected = true;
+    toCampfire(g, { stage: 'talk' });
+    assert.equal(g.sub, 'talk');
+    before(g);
+    step(g, 0.1); // the bots have read tonight's report; now write over what they made of it
+    for (const p of g.posse()) if (p.bot && p.id !== 'bot1') p.ai.sus.set('bot1', 3);
+    assert.notEqual(act(g, 'h1', 'accuse', { target: 'bot1' }), false);
+    assert.equal(g.sub, 'vote');
+    assert.ok(until(g, () => g.sub !== 'vote', 60), 'the vote closed');
+    assert.equal(g.botErr, undefined, g.botErr && g.botErr.stack);
+    return { ...g.state.verdict, team: g.players.get('bot1').team };
+  };
+  // five riders and nobody found yet: the ledgers decide - and a loyal rider can be wronged by them
+  const five = fire(5, { forceCuckoo: 'bot4' });
+  assert.deepEqual([five.out, five.was, five.yes, five.no, five.team], [1, 'loyal', 4, 1, TEAM.RANGER]);
+  // four riders: there is no Cuckoo and everybody knows it. Only the rider who called it votes yes
+  const four = fire(4);
+  assert.deepEqual([four.out, four.yes, four.no, four.team], [0, 1, 3, TEAM.POSSE]);
+  // five riders, and the Cuckoo already thrown out: the same
+  const found = fire(5, { forceCuckoo: 'bot4' }, (g) => { const c = g.players.get('bot4'); c.team = TEAM.BIRD; c.swaps = 0; c.card = null; c.canSwap = false; });
+  assert.deepEqual([found.out, found.yes, found.no, found.team], [0, 1, 3, TEAM.POSSE]);
 });

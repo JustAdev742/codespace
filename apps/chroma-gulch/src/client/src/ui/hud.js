@@ -9,15 +9,16 @@ import { PLANE } from '../../../shared/physics/plane.js';
 import * as THREE from 'three';
 
 const PROMPTS = {
-  mount: (l) => (l === 'drive' ? 'Take the reins' : 'Climb aboard'), dismount: () => 'Step down', flip: () => 'Heave the buggy upright',
+  mount: (l) => (l === 'drive' ? 'Take the reins' : 'Climb aboard'), stick: () => 'Take the stick', dismount: () => 'Step down', flip: () => 'Heave the buggy upright',
   deposit: () => 'Stow the egg in the crate', inspect: () => 'Lift the lid and count', pickup: () => 'Pick up the egg', golden: () => 'Lift the Golden Egg',
   handoff: (l) => `Hand the egg to ${l}`, take: (l) => `Take the egg from ${l}`, setdown: () => 'Set the egg down',
   load: () => 'Strap the Golden Egg into the plane', unload: () => 'Take the Golden Egg out of the plane',
   stash: () => 'Put the egg back with the gang', locked: () => 'The sitter is on the eggs — knock her off first',
+  handsoff: (l) => `Hands off this one for ${l} s`,
   vote: () => 'Cast your vote', revive: (l) => `Help ${l} up`, photo: () => 'Take the photograph',
   horn: () => 'Lean on the horn — every bird in earshot will look',
 };
-const NO_HOLD = new Set(['locked']);
+const NO_HOLD = new Set(['locked', 'handsoff']);
 const CAUSES = {
   jolt: 'shaken to bits', crash: 'the buggy hit something', rollover: 'the buggy rolled', fall: 'a hard landing', drop: 'dropped', hit: 'knocked loose',
   landing: 'a rough touchdown', planecrash: 'the plane went down', stomp: 'trampled', boss: 'Don Gallo', rout: 'the gang ran the posse off', peck: 'pecked', toss: 'a bad throw',
@@ -362,7 +363,8 @@ export function buildHud(ui) {
       setText(insSpeed, `${Math.round(sp * 3.6)} km/h`); setText(insAlt, `${Math.round(alt)} m`);
       insThr.style.width = `${Math.round((plane.thr || 0) * 100)}%`;
       let note = '';
-      if (!plane.air) note = sp < PLANE.V_ROTATE ? `Lift off at ${Math.round(PLANE.V_ROTATE * 3.6)} km/h: full throttle, then S` : 'Pull up — S';
+      if (!plane.air && g.ph === PHASE.GETAWAY && s.egg && !s.egg[5]) note = 'Wheels chocked until the Golden Egg is aboard';
+      else if (!plane.air) note = sp < PLANE.V_ROTATE ? `Lift off at ${Math.round(PLANE.V_ROTATE * 3.6)} km/h: full throttle, then S` : 'Pull up — S';
       else if ((plane.stall || 0) > 0.3) note = 'STALLING — nose down, throttle up';
       else if (alt < 14 && sp > 0) note = 'Landing: throttle down, wings level, ease it on';
       setText(insNote, note);
@@ -378,7 +380,9 @@ export function buildHud(ui) {
       const pr = me && me.pr;
       show(prompt, !!pr);
       if (pr) {
-        setText(promptText, (PROMPTS[pr[0]] || (() => pr[0]))(pr[3]));
+        // the plane has a stick where the buggy and the horses have reins
+        const kind = pr[0] === 'mount' && pr[3] === 'drive' && state.vehicles.get(pr[1])?.kind === MOUNT.PLANE ? 'stick' : pr[0];
+        setText(promptText, (PROMPTS[kind] || (() => kind))(pr[3]));
         ring.style.setProperty('--p', pr[2]);
         const locked = NO_HOLD.has(pr[0]);
         show(promptKey, !locked); show(ring, !locked); toggle(prompt, 'locked', locked);

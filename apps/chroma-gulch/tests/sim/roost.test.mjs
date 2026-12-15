@@ -3,46 +3,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { puppetGame, toTrail, P, step, until, events, input, act, dbg, place, standAtCrate, checkEggs, PHASE, EGG, DT } from '../helpers.mjs';
+import { clamp, golden, guards, strip, press, hold, roost, bench, field, getaway, lift, load, flyOut } from '../roost-rig.mjs';
 import * as Eggs from '../../src/sim/eggs.js';
 import * as Birds from '../../src/sim/birds.js';
 import * as Vehicles from '../../src/sim/vehicles.js';
 import { BOSS, findBoss } from '../../src/sim/boss.js';
 import { AMBUSH_R } from '../../src/sim/phases/boss.js';
 import { WHISTLE_FUSE } from '../../src/sim/phases/raid.js';
-import { FLIGHT_PLAN } from '../../src/sim/bots.js';
 import { BTN, TEAM, CAUSE } from '../../src/shared/constants.js';
 import { BASE_RULES, CLEAN_BONUS } from '../../src/shared/rules.js';
 import { ROLE_DEFS } from '../../src/shared/roles.js';
 import { PLANE } from '../../src/shared/physics/plane.js';
 import { CHAR } from '../../src/shared/physics/character.js';
-import { WORLD_HALF } from '../../src/shared/world.js';
 import { angleDiff } from '../../src/shared/math.js';
 import { BS } from '../../src/shared/birds.js';
 
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const golden = (g) => { for (const e of g.eggs.values()) if (e.kind === 1) return e; return null; };
-const guards = (g) => g.birds.filter((b) => b.kind !== 'boss');
-const strip = (g) => g.world.airstrips.find((a) => a.id === 'roost');
 const dist = (p, x, z) => Math.hypot(p.body.x - x, p.body.z - z);
 /** The point `d` metres from Don Gallo along bearing `a` (0 = +z), and `side` metres to the right of that line. */
 const off = (boss, a, d, side = 0) => ({ x: boss.x + Math.sin(a) * d + Math.cos(a) * side, z: boss.z + Math.cos(a) * d - Math.sin(a) * side });
-/** One press of a button, aimed along `yaw`: a tick down, a tick up. */
-function press(g, p, b, yaw) { input(p, { b, yaw }); step(g); input(p, { yaw }); step(g); }
-/** Hold E until whatever is on offer is done. */
-function hold(g, p, secs) { input(p, { b: BTN.INTERACT }); step(g, secs); input(p, {}); step(g, 2 * DT); }
-
-/** The top of the mesa on the last evening: the posse at the hitching post, Don Gallo asleep. */
-function roost(n = 5, opts = {}) {
-  const g = toTrail(puppetGame(n, { noCuckoo: true, ...opts }));
-  dbg(g, 'day', { n: 3 });
-  dbg(g, 'skip');
-  assert.deepEqual([g.phase, g.sub], [PHASE.BOSS, 'sneak']);
-  return g;
-}
-/** Seeing stars: out of the fight, so the old rooster has nobody to go after but whoever the test puts up. */
-function bench(...ps) { for (const p of ps) { p.dazed = 999; input(p, {}); } }
-/** On their feet, whole, and standing at this spot. */
-function field(g, p, at, yaw) { p.dazed = 0; p.hp = p.maxHp; p.invuln = 0; p.shield = 0; input(p, {}); place(g, p, at.x, at.z, yaw); }
 function dismiss(g) { for (let i = g.birds.length - 1; i >= 0; i--) if (g.birds[i].kind !== 'boss') g.birds.splice(i, 1); g.projectiles.length = 0; }
 /** Stand him in the middle of his ring, at rest, with every move of his own on a long leash. */
 function centre(g, boss) {
@@ -79,60 +57,6 @@ function begins(g, boss, move, secs = 1) {
   return events(g, 'bossAct').filter((e) => e.k === move).pop();
 }
 const hurts = (g, p) => events(g, 'hurt').filter((e) => e.id === p.id);
-
-/** The old rooster is down and the mesa is the posse's to cross: the getaway, a tick in. */
-function getaway(n = 5, opts = {}) {
-  const g = roost(n, opts);
-  dbg(g, 'skip'); // woken
-  dbg(g, 'skip'); // floored
-  assert.equal(g.sub, 'down');
-  assert.ok(until(g, () => g.phase === PHASE.GETAWAY, 7));
-  return g;
-}
-/** Walk up to the Golden Egg where it lies and lift it. */
-function lift(g, p) {
-  const e = golden(g);
-  field(g, p, { x: e.x + 1, z: e.z });
-  step(g, 0.1);
-  assert.equal(p.prompt && p.prompt[0], 'golden');
-  hold(g, p, 0.4);
-  assert.deepEqual(p.carry, [e.id]);
-  return e;
-}
-/** ...carry it to the plane and strap it in. */
-function load(g, p) {
-  const s = g.plane.s;
-  place(g, p, s.p[0] + 2.5, s.p[2] + 2.5);
-  step(g, 0.1);
-  assert.equal(p.prompt && p.prompt[0], 'load');
-  hold(g, p, 0.9);
-  assert.equal(golden(g).state, EGG.CARGO);
-}
-/** A steady pair of hands on the stick: down the strip, up, and out through Sundown Pass. Returns seconds flown. */
-function flyOut(g, pilot, { maxSecs = 150, until: stop = () => g.phase !== PHASE.GETAWAY } = {}) {
-  const s = g.plane.s, w = g.world, st = strip(g);
-  let leg = 0;
-  const n = Math.round(maxSecs / DT);
-  for (let i = 0; i < n; i++) {
-    if (stop()) return i * DT;
-    let mx = 0, mz = 0;
-    if (!s.air) {
-      mx = -clamp(angleDiff(s.yaw, st.heading) * 2, -1, 1);
-      if (s.speed > PLANE.V_ROTATE + 2) mz = -1;
-    } else {
-      let t = FLIGHT_PLAN[leg];
-      if (Math.hypot(s.p[0] - t[0], s.p[2] - t[1]) < 70 && leg < FLIGHT_PLAN.length - 1) t = FLIGHT_PLAN[++leg];
-      mx = -clamp(angleDiff(s.yaw, Math.atan2(t[0] - s.p[0], t[1] - s.p[2])) * 1.4, -1, 1);
-      const sx = Math.sin(s.yaw), sz = Math.cos(s.yaw);
-      const ahead = Math.max(w.heightAt(s.p[0], s.p[2]), w.heightAt(s.p[0] + sx * 80, s.p[2] + sz * 80), w.heightAt(s.p[0] + sx * 160, s.p[2] + sz * 160));
-      const wantPitch = clamp((Math.max(115, ahead + 55) - s.p[1]) * 0.012, -0.2, 0.32);
-      mz = -clamp((wantPitch - s.pitch) * 4, -1, 1);
-    }
-    input(pilot, { b: BTN.SPRINT, mx, mz });
-    g.step();
-  }
-  return maxSecs;
-}
 
 // --- up the mesa ---------------------------------------------------------------------
 test('the last morning has one road, and at the end of it Don Gallo is asleep beside the Golden Egg', () => {
@@ -741,23 +665,29 @@ test('three knocks and no more: a dropped throw costs one, with a breath between
   bench(...g.list());
   g.priv.getaway.wave = 1e9; // the chase held off: this one is about the egg
   lift(g, p);
-  const yaw = Math.atan2(g.nest.x - p.body.x, g.nest.z - p.body.z);
-  const throwIt = () => { input(p, { yaw }); step(g); assert.equal(act(g, p.id, 'toss'), true); assert.ok(until(g, () => gold.rest || gold.state !== EGG.LOOSE, 4)); };
-  const fetch = () => { place(g, p, gold.x + 1, gold.z); step(g, 0.1); hold(g, p, 0.4); assert.deepEqual(p.carry, [gold.id]); };
-  throwIt();
+  // A throw apiece: whoever throws it away keeps their hands off it afterwards (getaway.test.mjs),
+  // so it takes the whole posse to break it this way.
+  const throwIt = (q) => {
+    input(q, { yaw: Math.atan2(g.nest.x - q.body.x, g.nest.z - q.body.z) }); step(g);
+    assert.equal(act(g, q.id, 'toss'), true);
+    assert.ok(until(g, () => gold.rest || gold.state !== EGG.LOOSE, 4));
+    bench(q);
+  };
+  const fetch = (q) => { field(g, q, { x: gold.x + 1, z: gold.z }); step(g, 0.1); hold(g, q, 0.4); assert.deepEqual(q.carry, [gold.id]); };
+  throwIt(p);
   assert.deepEqual([gold.hp, gold.state], [2, EGG.LOOSE]);
   assert.deepEqual(events(g, 'eggCrack').map((e) => [e.id, e.cause, e.by, e.gold]), [[gold.id, CAUSE.DROP, p.id, 1]], 'and everyone is told whose throw it was');
   // thrown again straight away: it has had its knock for now
-  fetch(); throwIt();
+  fetch(P(g, 2)); throwIt(P(g, 2));
   assert.equal(gold.hp, 2, 'five seconds of grace between knocks');
   step(g, 5);
-  fetch(); throwIt();
+  fetch(P(g, 3)); throwIt(P(g, 3));
   assert.equal(gold.hp, 1);
   step(g, 0.1);
   assert.equal(g.state.egg[3], 1, 'one knock left, and the HUD says so');
   assert.equal(g.phase, PHASE.GETAWAY);
   step(g, 5);
-  fetch(); throwIt();
+  fetch(P(g, 4)); throwIt(P(g, 4));
   assert.deepEqual([gold.hp, gold.state], [0, EGG.SMASHED]);
   assert.ok(g.log.some((l) => /The Golden Egg was smashed/.test(l.text)));
   step(g, 2 * DT);
@@ -864,7 +794,7 @@ test('fly it out through Sundown Pass and the valley is behind you: the posse wi
   checkEggs(g);
 });
 
-test('it counts in a passenger\'s lap too - and a plane without it is turned back at the rim', () => {
+test('it counts in a passenger\'s lap too - and without it the plane does not leave the ground', () => {
   // in a lap
   {
     const g = getaway(5);
@@ -882,22 +812,27 @@ test('it counts in a passenger\'s lap too - and a plane without it is turned bac
     assert.deepEqual([gold.state, rider.carry.length], [EGG.DELIVERED, 0]);
     checkEggs(g);
   }
-  // left behind on the mesa
+  // left behind on the mesa: the wheels are chocked until it is aboard (vehicles.test.mjs has the
+  // rim that turns a plane back on every other day)
   {
     const g = getaway(5);
-    const pilot = P(g, 1), gold = golden(g), lim = WORLD_HALF - 14, s = g.plane.s;
+    const pilot = P(g, 1), gold = golden(g), s = g.plane.s, at = [s.p[0], s.p[2]];
     bench(...g.list().filter((q) => q !== pilot));
     field(g, pilot, { x: s.p[0] + 2.5, z: s.p[2] - 2.5 });
     assert.ok(Vehicles.mount(g, pilot, g.plane, 0));
-    let outside = 0, turned = false;
-    flyOut(g, pilot, { maxSecs: 60, until: () => { if (Math.abs(s.p[0]) > lim + 0.01) outside++; turned = turned || (s.p[0] < -500 && Math.sin(s.yaw) > 0.5); return turned || g.phase !== PHASE.GETAWAY; } });
-    assert.ok(turned, 'the wind over the pass turned it round');
-    input(pilot, { b: BTN.SPRINT });
-    step(g, 1);
-    assert.equal(g.phase, PHASE.GETAWAY, 'nobody wins by leaving without it');
-    assert.equal(outside, 0, 'it never got past the rim');
-    assert.ok(s.p[0] > -lim && s.air && !g.plane.wrecked, 'and it is flying back up the valley');
-    assert.deepEqual([gold.state, gold.hp], [EGG.LOOSE, 3]);
+    g.flush();
+    flyOut(g, pilot, { maxSecs: 12 });
+    assert.ok(Math.hypot(s.p[0] - at[0], s.p[2] - at[1]) < 0.5 && !s.air, 'twelve seconds of full throttle and it has not rolled a yard');
+    assert.equal(g.phase, PHASE.GETAWAY, 'nobody wins - or wrecks the only way out - by leaving without it');
+    const told = events(g, 'nope').filter((e) => /chocked/.test(e.why));
+    assert.ok(told.length >= 1 && told.length <= 4 && told.every((e) => e._to === pilot.id), `the pilot is told why, and not sixty times a second (${told.length})`);
+    assert.deepEqual([gold.state, gold.hp, g.state.egg[5]], [EGG.LOOSE, 3, 0]);
+    // the moment it is strapped in, the chocks are away
+    const mate = P(g, 2);
+    load(g, lift(g, mate) && mate);
+    assert.equal(g.state.egg[5], 1);
+    flyOut(g, pilot, { maxSecs: 4 });
+    assert.ok(Math.hypot(s.p[0] - at[0], s.p[2] - at[1]) > 8, 'and it rolls');
   }
 });
 

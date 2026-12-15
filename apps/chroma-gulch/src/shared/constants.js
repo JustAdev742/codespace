@@ -73,5 +73,18 @@ export const CAUSE = {
   ROUT: 'rout', // the posse was run off a nest
 };
 
+/**
+ * Nobody can keep an egg, or a driving seat, from the posse - and nobody can keep taking it
+ * back. An egg taken out of a rider's arms stays out of them for TAKEN_LOCK seconds (twice as
+ * long each time it happens to them again), and whoever took it needs GRIP_TIME to get hold
+ * of it before it can be thrown; throw the Golden Egg where nobody catches it and the same
+ * hands-off applies; a driver hauled out of a seat does not get that seat again for
+ * HAUL_LOCK, and whoever hauled them cannot haul again for as long. The same for a loyal
+ * rider and for the Cuckoo: these rules know who did what, never who anybody is.
+ */
+export const TAKEN_LOCK = 20;
+export const GRIP_TIME = 3;
+export const HAUL_LOCK = 20;
+
 export const CHAT_MAX = 140;
 export const NAME_MAX = 16;
