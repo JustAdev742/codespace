@@ -1,0 +1,35 @@
+{
+  "profile": {
+    "email": "",
+    "allow_telemetry": false,
+    "allow_contact": false
+  },
+  "gui": {
+    "enabled": false
+  },
+  "router": {
+    "algorithm": "freerouting-router",
+    "max_passes": 9999,
+    "trace_pull_tight_accuracy": 500,
+    "allowed_via_types": true,
+    "automatic_neckdown": true,
+    "fanout": {
+      "enabled": false
+    },
+    "optimizer": {
+      "max_passes": 0
+    },
+    "scoring": {
+      "via_costs": 50,
+      "plane_via_costs": 5,
+      "start_ripup_costs": 100
+    },
+    "max_threads": 1
+  },
+  "usage_and_diagnostic_data": {
+    "disable_analytics": true
+  },
+  "api_server": {
+    "enabled": false
+  }
+}

@@ -191,6 +191,61 @@ def stage_plan(work: Path):
           f"{dict(collections.Counter(dropped))}; {sum(1 for c in crossing if c['layers'])} cross a signal layer; {r.stdout.strip()}")
 
 
+FANOUT_FROM_RING = 2                                       # a ball-grid signal pad this many rings in or deeper gets a via
+
+
+def fanout_plan(board, pnets):
+    """Blind vias in ball-grid signal pads, so the autorouter starts inside a grid on an inner layer.
+
+    Freerouting 2.1.0 changes layer only where a hole would be clear on all ten layers: its drill pages take out
+    the items of every layer, whatever span the via has (DrillPage.get_drills). Under a ball grid with parts on the
+    other side of the board there is no such place, so it could not bring a signal from the third ring or deeper
+    out of the SoC or the NAND. HDI boards take 0.4 mm grids out with filled and capped vias in the pads (VIPPO);
+    here they are placed before routing:
+      a part on the front: rings 2-3 down to In2, rings 4 and deeper down to In7
+      a part on the back:  rings 2-3 up to In7,  rings 4 and deeper up to In2
+    With one track between two vias, each layer takes about two rings out. A two-pad net with a via at both ends
+    gets the same layer at both ends, chosen by the bigger part; where the smaller part's pad is on its outer two
+    rings and its pitch is 0.5 mm or more (room for two tracks between vias) it is given a via to that layer too.
+    Such a net can be routed on one inner layer from end to end, under the parts on both sides of the board.
+    """
+    grid = {ref: p.fp[1:4] for ref, p in d.PARTS.items()
+            if isinstance(p.fp, tuple) and p.fp[0] == "grid" and min(p.fp[1], p.fp[2]) > 2}
+    index = {}
+    pads = collections.defaultdict(list)
+    for f in board.GetFootprints():
+        ref = f.GetReference()
+        side = "B.Cu" if f.GetLayer() == pcbnew.B_Cu else "F.Cu"
+        g = grid.get(ref)
+        if g and g not in index:
+            index[g] = {b: divmod(k, g[1]) for k, b in enumerate(d.ball_names(g[0], g[1]))}
+        for p in f.Pads():
+            net = p.GetNetname()
+            if not net or net in pnets:
+                continue
+            q = {"ref": ref, "side": side, "x": p.GetPosition().x, "y": p.GetPosition().y, "ring": None, "pitch": None, "layer": None}
+            if g and p.GetNumber() in index[g]:
+                r, c = index[g][p.GetNumber()]
+                q["ring"], q["pitch"] = min(r, c, g[0] - 1 - r, g[1] - 1 - c), g[2]
+                if q["ring"] >= FANOUT_FROM_RING:
+                    near, far = ("In2.Cu", "In7.Cu") if side == "F.Cu" else ("In7.Cu", "In2.Cu")
+                    q["layer"] = near if q["ring"] < 4 else far
+            pads[net].append(q)
+    pads = {net: ps for net, ps in pads.items() if len(ps) > 1}   # a pin with nothing to join (no-connect) needs no via
+    matched = 0
+    for net, ps in pads.items():
+        if len(ps) != 2:
+            continue
+        a, b = sorted(ps, key=lambda q: -len(d.PARTS[q["ref"]].pins))
+        if a["layer"] is None or b["ring"] is None or b["layer"] == a["layer"]:
+            continue
+        if b["layer"] is not None or b["pitch"] >= 0.5:
+            b["layer"] = a["layer"]
+            matched += 1
+    vias = [[q["x"], q["y"], net, q["side"], q["layer"]] for net, ps in sorted(pads.items()) for q in ps if q["layer"]]
+    return vias, matched
+
+
 # --------------------------------------------------------------------------- stage 2
 def stage_export(work: Path):
     board = pcbnew.LoadBoard(str(SRC))
@@ -215,6 +270,11 @@ def stage_export(work: Path):
             for dx, dy in ((-r, -r), (r, -r), (r, r), (-r, r)):
                 o.Append(x + dx, y + dy)
             board.Add(z)
+    fan, matched = fanout_plan(board, pnets)
+    for x, y, name, side, target in fan:
+        v = add_via(board, x, y, board.GetNetcodeFromNetname(name), side, target)
+        v.SetLocked(True)
+    (work / "fanout.json").write_text(json.dumps({"vias": fan, "matched": matched}))
     tmp = work / "signals_board.kicad_pcb"
     board.Save(str(tmp))
     shutil.copy(KICAD / f"{d.PROJECT}.kicad_pro", work / "signals_board.kicad_pro")
@@ -231,7 +291,8 @@ def stage_export(work: Path):
     text, stacks = hdi_vias(text)
     (work / "signals.dsn").write_text(text)
     print(f"signals.dsn written: {removed} supply nets taken out, {len(plan['crossings'])} planned vias kept out of the signal layers, "
-          f"vias allowed in pads, via spans {', '.join(stacks)}")
+          f"{len(fan)} fan-out vias in ball-grid pads ({collections.Counter(f'{s[0]}-{t[:3]}' for *_, s, t in fan)}; "
+          f"{matched} moved to the layer of the other end), vias allowed in pads, via spans {', '.join(stacks)}")
 
 
 def to_power_class(text: str, names):
@@ -263,13 +324,19 @@ def hdi_vias(text: str):
     for a, b, dia in VIA_SPANS:
         name = f'"Via[{a}-{b}]_{dia}:{drill}_um"'
         names.append(name)
+        if f"(padstack {name}" in text:                     # the export already defines it for a fan-out via
+            continue
         shapes = "\n".join(f"      (shape (circle {ORDER[k]} {dia}))" for k in range(a, b + 1))
         blocks.append(f"    (padstack {name}\n{shapes}\n      (attach on)\n    )\n")
     start = text.index("    (padstack " + full.group(1))
     text = text[:start] + "".join(blocks) + text[start:]
-    assert f"(via {full.group(1)})" in text
-    text = text.replace(f"(via {full.group(1)})", f"(via {full.group(1)} {' '.join(names)})\n    (control (via_at_smd on))")
-    text, m = re.subn(r"\(use_via %s\)" % re.escape(full.group(1)), f"(use_via {full.group(1)} {' '.join(names)})", text)
+    # the autorouter takes the first via in this list that spans the layers it is joining, so the short ones go
+    # first and the full-depth via, which blocks every layer, last
+    vias = " ".join(names + [full.group(1)])
+    # the structure's via list names every via the board already has (the fan-out vias), over several lines
+    text, n = re.subn(r'\(via((?:\s+"[^"]+")+)\s*\)', f"(via {vias})\n    (control (via_at_smd on))", text)
+    assert n == 1, f"{n} via lists in the structure"
+    text, m = re.subn(r'\(use_via((?:\s+"[^"]+")+)\s*\)', f"(use_via {vias})", text)
     assert m, "no net class names its via"
     return text, [f"{ORDER[a]}-{ORDER[b]}" for a, b, _ in VIA_SPANS]
 
@@ -341,8 +408,16 @@ def stage_finish(work: Path, planes_only: bool = False):
     total = open_connections(board)
     before = open_per_net(board)
     assert sum(before.values()) == total, (sum(before.values()), total)
-    if not planes_only and not pcbnew.ImportSpecctraSES(board, str(work / "signals.ses")):
-        raise SystemExit("could not read the autorouter's session file")
+    fan, fan_added = json.loads((work / "fanout.json").read_text())["vias"] if (work / "fanout.json").exists() else [], 0
+    if not planes_only:
+        if not pcbnew.ImportSpecctraSES(board, str(work / "signals.ses")):
+            raise SystemExit("could not read the autorouter's session file")
+        # the session file leaves out the vias the autorouter was given as fixed, so the fan-out goes back in here
+        have = {(t.GetPosition().x, t.GetPosition().y) for t in board.GetTracks() if t.Type() == pcbnew.PCB_VIA_T}
+        for x, y, name, side, target in fan:
+            if (x, y) not in have:
+                add_via(board, x, y, board.GetNetcodeFromNetname(name), side, target)
+                fan_added += 1
     routed = [t for t in board.GetTracks()]
     after_signals = open_connections(board)
     sig_vias = [(rel(board, t, ox, oy), span(board.GetLayerName(t.TopLayer()), board.GetLayerName(t.BottomLayer())))
@@ -408,7 +483,10 @@ def stage_finish(work: Path, planes_only: bool = False):
         "nets_with_open_connections": len(open_by_net),
         "open_by_net": dict(open_by_net.most_common(60)),
         "track_segments": len(seg), "track_length_mm": round(sum(MM(t.GetLength()) for t in seg), 1),
-        "signal_vias": len(sig_vias), "vias_in_pads_to_planes": len(plan["vias"]), "vias_placed_off_centre": late, "pads_without_a_via": no_via,
+        "signal_vias": len(sig_vias),
+        "signal_vias_by_span": dict(collections.Counter(f"{ORDER[min(l)]}-{ORDER[max(l)]}" for _, l in sig_vias).most_common()),
+        "fanout_vias_in_ball_grid_pads": len(fan), "fanout_vias_put_back_after_import": fan_added,
+        "vias_in_pads_to_planes": len(plan["vias"]), "vias_placed_off_centre": late, "pads_without_a_via": no_via,
         "rails_routed_as_tracks": plan["track_rails"],
         "plane_regions": len(shapes["polygons"]), "plane_links": shapes["links"], "plane_links_narrow": shapes["narrow_links"],
         "plane_links_through_another_rail": shapes["links_through_another_rail"],
@@ -472,7 +550,7 @@ def open_per_net(board):
 def drop_nets(text: str, names: set):
     """Remove (net NAME (pins ...)) blocks and the names from class lists, so those pins become plain obstacles."""
     out, i, removed = [], 0, 0
-    pat = re.compile(r"\(net\s+(\"[^\"]*\"|\S+)")
+    pat = re.compile(r"\(net\s+(\"[^\"]*\"|[^\s()]+)")
     while True:
         m = pat.search(text, i)
         if not m:
@@ -497,13 +575,22 @@ def drop_nets(text: str, names: set):
         i = j + 1
     text = "".join(out)
 
-    def fix_class(m):
-        head, body = m.group(1), m.group(2)
-        toks = re.findall(r"\"[^\"]*\"|\S+", body)
-        keep = [t for t in toks if t.strip('"') not in names]
-        return head + " " + " ".join(keep) + "\n      "
-    text = re.sub(r"(\(class\s+\S+(?:\s+\"\")?)([^()]*)", fix_class, text)
-    return text, removed
+    # class lists: names are bare or quoted, and a quoted name may hold brackets ("unconnected-(J1-NC-Pad3)"),
+    # so the list is read token by token up to the first bracket outside quotes
+    head = re.compile(r'\(class\s+("[^"]*"|[^\s()]+)')
+    tok = re.compile(r'\s*("[^"]*"|[^\s()"]+)')
+    out, i = [], 0
+    while (m := head.search(text, i)):
+        out.append(text[i:m.end()])
+        j, keep = m.end(), []
+        while (t := tok.match(text, j)):
+            if t.group(1).strip('"') not in names or t.group(1) == '""':
+                keep.append(t.group(1))
+            j = t.end()
+        out.append("".join(" " + k for k in keep) + "\n      ")
+        i = j + len(text[j:]) - len(text[j:].lstrip())
+    out.append(text[i:])
+    return "".join(out), removed
 
 
 if __name__ == "__main__":

@@ -17,8 +17,11 @@ MODEL       ?=
 KERNEL_DEB  ?=
 BUSYBOX_DEB ?=
 OPENSBI_DEB ?=
+FREEROUTING ?=
+FR_PASSES   ?= 2
+FR_SECONDS  ?= 1700
 
-.PHONY: help venv quick mech route route-finish driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts drawing synth weights planes pages
+.PHONY: help venv quick mech spec route autoroute route-finish driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts drawing synth weights planes pages
 
 help:
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -59,9 +62,17 @@ mech: ## mechanical model: interference, envelope, heights, mass, STEP, pictures
 spec: ## tokens per weight sweep with tree-speculative decoding (needs DRAFT= and TARGET= GGUF files sharing a tokenizer, and llama-cpp-python in the venv)
 	$(PY) npu/model/spec_tree.py --draft $(DRAFT) --target $(TARGET) --out build/spec_tree.json
 
-route: ## plan the plane vias and write the signals-only file for the autorouter (then run it and `make route-finish`)
+route: ## plan the plane vias and fan-out vias, write the signals-only file for the autorouter (then `make autoroute`, `make route-finish`)
 	$(SYSPY) motherboard/gen/route.py plan
 	$(SYSPY) motherboard/gen/route.py export
+
+autoroute: ## run Freerouting 2.1.0 on the exported file (FREEROUTING=path/to/freerouting-2.1.0.jar; about 25 minutes)
+	@test -n "$(FREEROUTING)" || { echo "pass FREEROUTING=/path/to/freerouting-2.1.0.jar"; exit 1; }
+	mkdir -p build/route/fr /tmp/freerouting
+	cp motherboard/gen/freerouting.json /tmp/freerouting/freerouting.json
+	javac -d build/route/fr -cp $(FREEROUTING) motherboard/gen/FrStop.java
+	cd build/route && java -Xmx10g -Djava.awt.headless=true -Dfr.passes=$(FR_PASSES) -Dfr.seconds=$(FR_SECONDS) \
+	  -cp fr:$(abspath $(FREEROUTING)) FrStop -de signals.dsn -do signals.ses -mt 1 -da
 
 route-finish: ## read the autorouter's result back, shape the power planes, fill, run KiCad's DRC
 	$(SYSPY) motherboard/gen/route.py finish
