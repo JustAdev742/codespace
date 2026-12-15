@@ -32,14 +32,22 @@ No benchmark was run by this project.
 ## What was built here
 
 **Elaboration.** `elaborate-xiangshan.sh` compiles Kunminghu V2 and elaborates its reduced
-`MinimalConfig` to SystemVerilog on a 4-core, 10 GB machine: 1,833 files, 1.63 million lines, top
-module `XSTop`. Record: `verification/results/xiangshan-elaboration.md` (including the first
-attempt, which the kernel killed for memory). The full-size configuration needs on the order of
-128 GB and was not attempted.
+`MinimalConfig` to SystemVerilog on a 4-core machine: 1,833 files, 1.63 million lines, top module
+`XSTop`. It runs Chisel and firtool one after the other instead of together, as upstream's flow
+does, so that the two never hold memory at the same time: the peaks were 9.4 GiB and 6.3 GiB, and
+the output is byte for byte what the one-process flow gives. Record, including the attempts the
+kernel killed for memory: `verification/results/xiangshan-elaboration.md`. The full-size
+configuration needs on the order of 128 GB and was not attempted.
 
 ```bash
-XS_HOME=/path/to/XiangShan bash cpu/elaborate-xiangshan.sh
+make xiangshan-rtl
 ```
+
+`make xiangshan-rtl` clones XiangShan into `build/src/XiangShan` at commit
+`f2145ad6dd8cd2568711123c28ea5859ef1a60f6` (the one recorded above), initialises the submodules
+(including the nested `rocket-chip` and `openLLC` ones, which a plain `git submodule update` misses),
+fetches mill 0.12.3 through `verification/fetch.py` and runs the script. With a checkout of your
+own: `XS_HOME=/path/to/XiangShan MILL=/path/to/mill bash cpu/elaborate-xiangshan.sh`.
 
 **Simulation.** `sim/run_xs_sim.py` builds a Verilator model of that generated `XSTop` and runs
 two bare-metal RV64 programs on it. Result: `verification/results/xiangshan_sim.json`.
@@ -51,11 +59,11 @@ two bare-metal RV64 programs on it. Result: `verification/results/xiangshan_sim.
 
 The bench is `sim/gen_tb.py` (wires `XSTop` to `sim/axi_ram256.sv` and `sim/axi_periph64.sv`;
 inputs it does not drive are tied low) with `sim/sim_main.cpp`. The build is 270 generated C++
-files (665 MB) and took about 3 minutes to verilate and 5 to compile here; the model then runs
-at roughly 600 simulated cycles per second.
+files (665 MB) and took 3–4 minutes to verilate and 5–6 to compile here (two runs); the model then
+runs at 550 to 600 simulated cycles per second.
 
 ```bash
-make xiangshan-sim XS_RTL=/path/to/XiangShan/build/rtl
+make xiangshan-sim          # or XS_RTL=/path/to/XiangShan/build/rtl
 ```
 
 What this does and does not establish:

@@ -3,8 +3,9 @@
 dt_binding_check and dtbs_check do, with the bindings this SoC adds.
 
 Steps:
-  1. Fetch the Linux 6.17 source tarball (once, checked against kernel.org's SHA-256) and take
-     only Documentation/devicetree/bindings from it.
+  1. Fetch the Linux 6.17 source tarball through verification/fetch.py (once, into build/fetch/,
+     checked against kernel.org's SHA-256; make driver-deps uses the same file) and take only
+     Documentation/devicetree/bindings from it.
   2. Apply bindings/linux-6.17.patch (the vendor prefixes and the SoC-specific compatibles that
      existing bindings need) and add the project's own bindings (bindings/ and the driver's).
   3. Check every added or changed binding against dtschema's meta-schemas (dt-doc-validate),
@@ -29,8 +30,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 WORK = ROOT / "build" / "dtcheck"
 KERNEL = "6.17"
-TARBALL = ROOT / "build" / "dl-linux-6.17" / "linux-6.17.tar.xz"
-URL = "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.17.tar.xz"
+TARBALL = ROOT / "build" / "fetch" / "linux-6.17.tar.xz"                      # verification/fetch.py linux-src
 SHA256 = "9b607166a1c999d8326098121222feb080a20a3253975fcdfa2de96ba7f757a7"   # kernel.org sha256sums.asc
 BIN = Path(sys.executable).parent                                             # dtschema's tools sit beside python
 OURS = sorted(p for p in (HERE / "bindings").rglob("*.yaml"))
@@ -50,10 +50,9 @@ def tool(name):
 
 def fetch():
     if not TARBALL.exists():
-        TARBALL.parent.mkdir(parents=True, exist_ok=True)
-        r = run(["curl", "-sSfL", "-o", TARBALL, URL])
+        r = subprocess.run([sys.executable, str(ROOT / "verification" / "fetch.py"), "linux-src"])
         if r.returncode:
-            sys.exit(f"download failed: {r.stderr.strip()}")
+            sys.exit("could not fetch the Linux 6.17 source; run: python3 verification/fetch.py linux-src")
     digest = hashlib.sha256(TARBALL.read_bytes()).hexdigest()
     if digest != SHA256:
         sys.exit(f"{TARBALL} has SHA-256 {digest}, expected {SHA256}")

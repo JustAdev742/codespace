@@ -34,7 +34,38 @@ Output of the passing run (`build/rtl`):
   ship; `DefaultConfig` needs a machine with on the order of 128 GB RAM according to upstream. All
   performance statements in this project about Kunminghu V2 come from published silicon and upstream
   documentation (see `research/01-xiangshan-assessment.md`), not from this run.
-- The generated RTL was **not** simulated, linted or synthesised here. Running upstream's own
-  Verilator/difftest flow on the core needs more memory than this machine has. No benchmark was run.
+- The generated RTL was later simulated with this project's own Verilator bench, not upstream's
+  difftest flow (which needs more memory than this machine has): `cpu/README.md`,
+  `verification/results/xiangshan_sim.json`. It was not linted or synthesised. No benchmark was run.
 - The generated RTL is not committed to this repository (80 MB, reproducible, upstream licence
   MulanPSL-2.0 allows redistribution but there is no reason to duplicate it).
+
+## 2026-12-15: elaboration split in two, from a fresh clone
+
+`make xiangshan-rtl` was added: it clones XiangShan at the same commit into `build/src/XiangShan`,
+initialises the submodules (including `rocket-chip`'s `cde` and `hardfloat` and `openLLC`'s
+`openNCB`), fetches mill 0.12.3 through `verification/fetch.py` and runs the script. Its first run,
+from a fresh clone, on the same kind of machine with a 14.3 GB memory limit for this session's
+commands, failed the same way the 10 GB-heap attempt above did:
+
+| Step | Result | Evidence |
+|---|---|---|
+| Scala compile, fresh `out/` (Scala libraries already in the local cache) | PASS | 194 s |
+| Elaboration and firtool in one process, 8 GB heap | **FAIL** | `Memory cgroup out of memory: Killed process (java) ... anon-rss:8246396kB` while firtool, its child, held about 5.9 GB |
+
+The JVM keeps the circuit while firtool, which it starts, converts it, so the two peaks add up. The
+script now runs them one after the other, with the options upstream's flow passes to firtool:
+
+| Step | Result | Time | Peak memory (all of this session's commands) |
+|---|---|---|---|
+| Elaboration to FIRRTL (`--target chirrtl`; 1.06 GB `XSTop.fir`, annotations inline) | PASS | 119 s | 9.4 GiB |
+| firtool 1.62.1 on that file, split SystemVerilog | PASS | 215 s | 6.3 GiB |
+| Comparison with the 2026-12-14 output | **identical** | — | all 1,858 files firtool writes, byte for byte, and `metadata/` |
+
+The 25 memory models (`array_*_ext.v`) come from the next step, `gen_sep_mem.sh`, as before.
+
+The whole of `make xiangshan-rtl` with this script, from a fresh clone with nothing of XiangShan on
+disk (the Scala libraries already in the local cache): clone and submodules 26 s, compile 170 s,
+elaboration 129 s, firtool 216 s, memory models 1 s; **546 s in all, peak 10.1 GiB** for this
+session's commands. All 1,883 files of `build/rtl`, memory models included, are byte for byte the
+same as the 2026-12-14 output, and the 1 GB `XSTop.fir` is deleted once firtool has used it.

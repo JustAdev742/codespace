@@ -22,6 +22,9 @@ mask ROM ──verifies (HSS/LMS-SHA256)──► second-stage loader ──veri
 | Clean power-off (exit code 0) | pass |
 | One flipped bit inside the kernel: loader refuses, neither OpenSBI nor the kernel runs | pass |
 
+To run it: `make fetch WHAT=linux`, then `make linux` (under a minute here). The three Ubuntu
+packages it boots (45 MB) are pinned by SHA-256 in `verification/fetch.py`.
+
 What this does and does not show. It shows the boot ROM, the image format, the signing tool and the
 hand-off to OpenSBI and Linux work, on the interrupt architecture the S1 uses, with every byte that
 runs after the ROM covered by a signature. It runs on QEMU's generic `virt` machine: none of the

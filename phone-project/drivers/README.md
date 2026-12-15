@@ -35,10 +35,21 @@ controller, and the driver sleeps until it fires. The flash image and the expect
 from the Python golden model, exactly as in the prototype SoC test.
 
 ```bash
-bash drivers/cosim/build_kernel.sh /path/to/linux-6.17        # about 3 minutes
-bash drivers/cosim/build_qemu.sh   /path/to/qemu-9.2.0        # about 15 minutes
+make driver-deps    # once: fetches Linux 6.17 and QEMU 9.2.0 (checked SHA-256) and builds both
+make driver
+```
+
+`make driver-deps` unpacks the two sources into `build/src/` and runs the two build scripts. To
+use sources you already have instead:
+
+```bash
+bash drivers/cosim/build_kernel.sh /path/to/linux-6.17
+bash drivers/cosim/build_qemu.sh   /path/to/qemu-9.2.0
 make driver LINUX=/path/to/linux-6.17 QEMU=/path/to/qemu-9.2.0/build/qemu-system-riscv64
 ```
+
+The kernel is a `tinyconfig` build with the options in `cosim/kernel.config`, and QEMU is built for
+the one RISC-V target only, so the two builds took about 3 minutes together on 4 cores.
 
 Result (`verification/results/linux_driver.json`): the module builds without warnings at `W=1`,
 loads, binds through the device tree, and passes 27 of 27 checks:
