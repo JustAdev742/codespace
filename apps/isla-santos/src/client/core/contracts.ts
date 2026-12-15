@@ -118,6 +118,10 @@ export interface WorldQueryApi {
   locationName(x: number, z: number): string;
   /** Name of the street at (x, z) from the generated street graph, if any. */
   streetName?(x: number, z: number): string | null;
+  /** Ground material at (x, z) for footsteps, tyre grip and particles (roads → asphalt). */
+  surfaceType?(x: number, z: number): Surface;
+  /** True once static colliders within `radius` m of (x, z) exist, so a spawn there cannot fall through. */
+  isReady?(x: number, z: number, radius: number): boolean;
 }
 export const WorldQueryToken = token<WorldQueryApi>('world-query');
 

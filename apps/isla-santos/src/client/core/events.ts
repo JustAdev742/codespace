@@ -14,6 +14,11 @@ export interface GameEvents {
   'engine:started': undefined;
   'engine:paused': { paused: boolean };
   'settings:changed': { key: string };
+  /**
+   * A debug or cinematic camera took over (active) or released (inactive) the main camera.
+   * Gameplay cameras stop writing the camera and the player ignores movement input meanwhile.
+   */
+  'camera:override': { owner: string; active: boolean };
 }
 
 export type EventName = keyof GameEvents;
