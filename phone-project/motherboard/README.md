@@ -44,6 +44,10 @@ another. The first placement attempt failed the design rules check for real (a c
 inductor, an antenna pad on the microphone, decoupling capacitors over an antenna pad); those were
 fixed in `design.py`.
 
+## Routing by machine (`kicad/routed/`, `verification/results/motherboard_routing.json`)
+
+@@ROUTING@@
+
 ## Fidelity of each part
 
 | Level | Count | Meaning |

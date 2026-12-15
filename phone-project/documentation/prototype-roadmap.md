@@ -8,8 +8,12 @@ marked; none is a quotation. Software milestones are in `operating-system/README
 
 | Step | What exists | Evidence |
 |---|---|---|
-| P0 | **Simulation prototype (done).** A small SoC (RISC-V control core, emulated flash, weight carousel, Lamina NPU) runs firmware that streams real model weights from "flash" through the carousel into the NPU and checks every result against the golden model. | `soc/run_proto.py`: PASS in Verilator and Icarus, 60,738 cycles (`verification/results/prototype_soc.json`) |
+| P0 | **Simulation prototype (done).** A small SoC (RISC-V control core, emulated flash, weight carousel, Lamina NPU) runs firmware that streams real model weights from "flash" through the carousel into the NPU and checks every result against the golden model. | `soc/run_proto.py`: PASS in Verilator and Icarus, 60,245 cycles (`verification/results/prototype_soc.json`) |
+| P0 | **The same firmware on the XiangShan core (done).** The generated Kunminghu core replaces the small control core, with the weight path on its AXI bus. | `cpu/sim/run_xs_sim.py`: PASS in Verilator, 77,512 cycles, 32 of 32 results in each of 3 sweeps (`verification/results/xiangshan_sim.json`) |
 | P0 | **Verified boot to Linux in emulation (done).** | `firmware/tests/boot_linux.py`: 8/8 (`verification/results/linux_boot.json`) |
+| P0 | **Linux driver against the RTL (done at prototype scale).** Linux in QEMU, every register access carried to a Verilator build of the weight path. | `drivers/run_driver_test.py`: 19/19, 5 planted faults caught (`verification/results/linux_driver.json`) |
+| P0 | **Flash-management core against a NAND simulator (done).** | `operating-system/flash/run_tests.py`: 12/12 on 5 seeds, 8 planted faults caught (`verification/results/flash_ftl.json`) |
+| P0 | **Mechanical model (done).** Every part as a solid, no interference; STEP file. | `mechanical/build_cad.py` (`verification/results/mechanical.json`) |
 | P0 | **Main board placed and rule-checked (done); not routed.** | `motherboard/gen/check.py` (`verification/results/motherboard.json`) |
 | P0 | **FPGA fit of the prototype SoC.** Place-and-route only; nothing was loaded on a board. | Section "FPGA fit" below |
 

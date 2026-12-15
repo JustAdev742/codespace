@@ -8,17 +8,17 @@
   "chunks": 9,
   "pages_per_track": 5,
   "flash_pages_per_track": 16,
-  "firmware_bytes": 3664,
+  "firmware_bytes": 3748,
   "simulators": {
     "verilator": {
       "result": "PASS",
-      "detail": "cycles=60738",
-      "seconds": 5.6
+      "detail": "cycles=60245",
+      "seconds": 10.2
     },
     "icarus": {
       "result": "PASS",
-      "detail": "cycles=60738",
-      "seconds": 21.6
+      "detail": "cycles=60245",
+      "seconds": 23.6
     }
   },
   "firmware_console": [
@@ -34,17 +34,18 @@
   "fpga": {
     "status": "placed and routed (no bitstream loaded on hardware)",
     "device": "Lattice ECP5 LFE5U-85F CABGA381",
+    "router": "router1",
     "synthesis_cells": {
-      "CCU2C": 3701,
+      "CCU2C": 3737,
       "DP16KD": 17,
-      "LUT4": 14489,
-      "TRELLIS_FF": 3509
+      "LUT4": 14493,
+      "TRELLIS_FF": 3515
     },
-    "fmax_mhz": 37.42,
+    "fmax_mhz": 37.77,
     "target_mhz": 25.0,
     "utilisation": {
-      "Total LUT4s": "25155/83640",
-      "Total DFFs": "3509/83640",
+      "Total LUT4s": "25231/83640",
+      "Total DFFs": "3515/83640",
       "DP16KD": "17/208"
     }
   }
