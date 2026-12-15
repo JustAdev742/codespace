@@ -116,6 +116,30 @@ the game under **How to play** (`F1`). Settings has mouse sensitivity, field of 
 quality levels, volumes, and comfort options: reduced motion, larger text, a written camouflage
 read-out, and tap instead of hold.
 
+## The trailer
+
+`tools/trailer/` makes the trailer out of the game itself. Each shot stages a moment of a real,
+seeded session with bots (a camera path, captions, sometimes a debug command to skip ahead), and
+headless Chromium draws it a frame at a time on a virtual clock. The soundtrack is the sounds
+the game made during the shots (a sound repeated within 0.15 s is played once), rendered offline
+by the game's own audio engine, with the music cued by act and mastered to -15.5 LUFS.
+
+```bash
+npm run build
+```
+
+```bash
+node tools/trailer/capture.mjs
+```
+
+```bash
+node tools/trailer/cut.mjs
+```
+
+Out comes `dist/trailer/chroma-gulch-trailer.mp4`: 1920x1080, 30 fps, about 97 seconds (ffmpeg
+must be installed). The capture took about twenty minutes on four cores with the software
+renderer; `--shots open,nest --stills 4` draws four stills of each named shot for a quick look.
+
 ## Where things are
 
 - `docs/ARCHITECTURE.md` - how it is built and why
