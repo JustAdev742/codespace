@@ -23,7 +23,7 @@ FR_PASSES   ?= 2
 FR_SECONDS  ?= 3600
 GRID_SECONDS ?= 1500
 
-.PHONY: help venv quick trit ternary-stats mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
+.PHONY: help venv quick trit ternary-stats ramp droop silicon mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
 
 help:
 	@grep -E '^[a-z][a-z0-9-]*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -31,7 +31,7 @@ help:
 venv: ## create .venv and install Python dependencies
 	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
 
-quick: npu spc carousel trit soc flash-quick boot tier thermal power pdn impedance cost dts ## all checks without downloads
+quick: npu ramp spc carousel trit soc flash-quick boot tier thermal power pdn droop silicon impedance cost dts ## all checks without downloads
 
 npu: ## Lamina NPU: RTL against golden model, two simulators, mutation checks
 	$(PY) npu/tb/run_tb.py
@@ -39,6 +39,12 @@ spc: ## page compressor RTL against golden model
 	$(PY) memory/tb/run_tb.py
 carousel: ## weight carousel RTL against behavioural flash
 	$(PY) memory/tb/run_carousel_tb.py
+ramp: ## rev B start-up current ramp for the weight stream, cycle-exact in two simulators
+	$(PY) npu/tb/run_ramp_tb.py
+droop: ## rev B supply droop for abrupt and ramped load steps (ngspice)
+	$(PY) power/pdn/droop_ramp.py
+silicon: ## rev B process-node and GPU-width model under the sustained power cap
+	$(PY) soc/model/silicon_revb.py
 trit: ## rev B ternary path: base-3 bytes -> trit unpacker -> Lamina, real Ternary Bonsai weights, two simulators, planted bugs
 	$(PY) memory/tb/run_trit_tb.py
 ternary-stats: ## zero fraction, entropy and packing of real ternary models, by HTTP range requests (CACHE=new empty directory; about 300 MB)

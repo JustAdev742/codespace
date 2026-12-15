@@ -133,3 +133,15 @@ Reported price of a merchant flagship SoC with integrated modem: US$180–280
 | RF | Antennas (frame feeds, flex antennas), coax, NFC coil | 3.00 | ESTIMATE |
 | Packaging | Retail box, USB-C cable, documents (no charger) | 3.00 | ESTIMATE |
 | Sensors | Fingerprint sensor (side), ambient light and proximity sensor | 2.60 | ESTIMATE |
+
+## 8. Revisions
+
+Rev B changes the silicon node and the weight format; the value variant also fits less memory. The
+reasons and the performance each buys are in `architecture/rev-b.md`. Same caveats as above: most
+lines are estimates.
+
+| Revision | SoC (C) | RAM (C) | Storage (C) | Unit cost, large scale (range) | Non-recurring per unit (C) | Unit cost, small scale (B) |
+|---|---:|---:|---:|---:|---:|---:|
+| Rev A (as built in this repository) | 20.57 | 80.00 | 120.84 | **460.65** (347.78 – 854.99) | 53.60 | 681.61 |
+| Rev B: SoC on N4P, ternary weight path; 8 GB DRAM, 8 NAND dies | 25.15 | 80.00 | 120.84 | **465.32** (352.74 – 858.59) | 54.20 | 705.98 |
+| Rev B value: as rev B with 6 GB DRAM and a 4-die NAND package (256 GB) | 25.15 | 60.00 | 60.42 | **383.26** (283.38 – 663.98) | 54.20 | 600.16 |

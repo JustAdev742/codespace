@@ -184,3 +184,20 @@ not_included:
   - "Cellular standard-essential patent royalties and codec licences (percent of selling price; negotiated)"
   - "Modem and carrier certification, regulatory approvals (research/04 estimates US$5-20 M for a carrier-certified product)"
   - "Software development, long-term update engineering, warranty reserve, logistics, duties, sales margin"
+
+# ---------------------------------------------------------------------------------------------
+# Rev B (2026-12-15). The phone, board and modules are unchanged; what changes is listed here and
+# argued in architecture/rev-b.md. Keys are dotted paths into this file; values replace rev A's.
+revisions:
+  B:
+    name: "Rev B: SoC on N4P, ternary weight path; 8 GB DRAM, 8 NAND dies"
+    overrides:
+      silicon.die_area_mm2: {value: 57.0, low: 50.0, high: 66.0, confidence: ESTIMATE, basis: "soc/model/silicon_revb.py: rev A's blocks rescaled to N4P by type (logic x0.61, SRAM x0.78, analogue and I/O x1.0) with rev A's 15% contingency = 54.0 mm2, plus 2.9 mm2 for a GPU 1.5x wider at lower clock"}
+      silicon.wafer_price_usd: {value: 17000, low: 16000, high: 18500, confidence: REPORTED, basis: "TSMC N5/N4-family wafer, $16,000-18,500 (research/04: siliconanalysts.com tracker and press)"}
+      silicon.mask_set_usd: {value: 12.0e+6, low: 5.0e+6, high: 20.0e+6, confidence: REPORTED, basis: "5 nm-class mask set $5-8 M and up (research/04); sources disagree, range widened"}
+  B_value:
+    name: "Rev B value: as rev B with 6 GB DRAM and a 4-die NAND package (256 GB)"
+    inherits: [B]
+    overrides:
+      memory.dram_gb: 6
+      memory.nand_dies: 4

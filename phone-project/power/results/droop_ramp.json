@@ -1,0 +1,50 @@
+{
+ "note": "Lumped model; regulator loop not modelled (ideal source behind 1 nH). Not a measurement.",
+ "rail_v": 0.75,
+ "step_a": 5.0,
+ "network": "power/pdn pdn_sim.py revision B",
+ "rise_time_sweep": [
+  {
+   "rise_ns": 0.1,
+   "droop_mv": 20.33
+  },
+  {
+   "rise_ns": 1,
+   "droop_mv": 20.12
+  },
+  {
+   "rise_ns": 3,
+   "droop_mv": 18.46
+  },
+  {
+   "rise_ns": 10,
+   "droop_mv": 12.79
+  },
+  {
+   "rise_ns": 30,
+   "droop_mv": 12.79
+  },
+  {
+   "rise_ns": 100,
+   "droop_mv": 12.78
+  },
+  {
+   "rise_ns": 300,
+   "droop_mv": 12.72
+  },
+  {
+   "rise_ns": 1000,
+   "droop_mv": 12.16
+  }
+ ],
+ "staircase": {
+  "steps": 8,
+  "cycles_per_step": 4,
+  "clock_hz": 300000000.0,
+  "ramp_ns": 106.7,
+  "droop_mv": 12.78,
+  "beats_lost_per_start": 14.0
+ },
+ "guardband_saved_mv": 7.55,
+ "dynamic_power_saved_fraction": 0.02
+}

@@ -2337,5 +2337,635 @@
       "storage_usd": 60.42,
       "unit_cost_usd": 399.0
     }
-  ]
+  ],
+  "revisions": {
+    "B": {
+      "name": "Rev B: SoC on N4P, ternary weight path; 8 GB DRAM, 8 NAND dies",
+      "overrides": {
+        "silicon.die_area_mm2": {
+          "value": 57.0,
+          "low": 50.0,
+          "high": 66.0,
+          "confidence": "ESTIMATE",
+          "basis": "soc/model/silicon_revb.py: rev A's blocks rescaled to N4P by type (logic x0.61, SRAM x0.78, analogue and I/O x1.0) with rev A's 15% contingency = 54.0 mm2, plus 2.9 mm2 for a GPU 1.5x wider at lower clock"
+        },
+        "silicon.wafer_price_usd": {
+          "value": 17000,
+          "low": 16000,
+          "high": 18500,
+          "confidence": "REPORTED",
+          "basis": "TSMC N5/N4-family wafer, $16,000-18,500 (research/04: siliconanalysts.com tracker and press)"
+        },
+        "silicon.mask_set_usd": {
+          "value": 12000000.0,
+          "low": 5000000.0,
+          "high": 20000000.0,
+          "confidence": "REPORTED",
+          "basis": "5 nm-class mask set $5-8 M and up (research/04); sources disagree, range widened"
+        }
+      },
+      "scenarios": {
+        "A": {
+          "name": "Experimental prototype (engineering build)",
+          "units": 100,
+          "note": "Needs S1 engineering silicon: a full mask set and one engineering lot. Hand-assisted assembly.",
+          "soc": {
+            "die_area_mm2": 57.0,
+            "wafer_price_usd": 22100,
+            "gross_dies_per_wafer": 1104,
+            "die_yield": 0.8449,
+            "good_dies_per_wafer": 933,
+            "wafers_started": 12,
+            "die_usd": 2079.17,
+            "package_and_test_usd": 35.0,
+            "royalties_usd": 3.0,
+            "unit_usd": 2160.31
+          },
+          "board_part_count": 469,
+          "by_subsystem": {
+            "SoC": 2160.31,
+            "RAM": 120.0,
+            "Storage": 181.26,
+            "Motherboard": 207.9,
+            "Display": 187.5,
+            "Battery": 22.5,
+            "Cameras": 75.99,
+            "RF": 94.47,
+            "Chassis": 46.25,
+            "Cooling": 13.25,
+            "Sensors": 10.15,
+            "Audio and haptics": 11.69,
+            "Packaging": 7.5
+          },
+          "components_usd": 3138.77,
+          "assembly_usd": 400.0,
+          "test_usd": 150.0,
+          "line_yield": 0.8,
+          "yield_loss_usd": 922.19,
+          "unit_cost_usd": 4610.96,
+          "confidence_split_usd": {
+            "ESTIMATE": 4216.48,
+            "REPORTED": 270.51,
+            "VERIFIED": 123.98
+          },
+          "confidence_split_pct": {
+            "ESTIMATE": 91.4,
+            "REPORTED": 5.9,
+            "VERIFIED": 2.7
+          },
+          "non_recurring": {
+            "tooling_usd": 150000,
+            "mask_set_usd": 12000000,
+            "soc_programme_usd": 250000000,
+            "total_usd": 262150000
+          },
+          "non_recurring_per_unit_usd": 2621500.0,
+          "tooling_per_unit_usd": 1500.0
+        },
+        "B": {
+          "name": "Small-scale manufacturing",
+          "units": 10000,
+          "note": "One wafer lot. Contract manufacturer, single line. Distributor or small-contract component pricing.",
+          "soc": {
+            "die_area_mm2": 57.0,
+            "wafer_price_usd": 22100,
+            "gross_dies_per_wafer": 1104,
+            "die_yield": 0.8932,
+            "good_dies_per_wafer": 986,
+            "wafers_started": 25,
+            "die_usd": 51.44,
+            "package_and_test_usd": 10.0,
+            "royalties_usd": 3.0,
+            "unit_usd": 65.69
+          },
+          "board_part_count": 469,
+          "by_subsystem": {
+            "SoC": 65.69,
+            "RAM": 100.0,
+            "Storage": 151.05,
+            "Motherboard": 47.38,
+            "Display": 101.25,
+            "Battery": 12.15,
+            "Cameras": 41.13,
+            "RF": 59.39,
+            "Chassis": 24.98,
+            "Cooling": 7.16,
+            "Sensors": 5.83,
+            "Audio and haptics": 6.62,
+            "Packaging": 4.05
+          },
+          "components_usd": 626.68,
+          "assembly_usd": 35.0,
+          "test_usd": 9.0,
+          "line_yield": 0.95,
+          "yield_loss_usd": 35.3,
+          "unit_cost_usd": 705.98,
+          "confidence_split_usd": {
+            "ESTIMATE": 502.97,
+            "REPORTED": 100.0,
+            "VERIFIED": 103.0
+          },
+          "confidence_split_pct": {
+            "ESTIMATE": 71.2,
+            "REPORTED": 14.2,
+            "VERIFIED": 14.6
+          },
+          "non_recurring": {
+            "tooling_usd": 1200000,
+            "mask_set_usd": 12000000,
+            "soc_programme_usd": 250000000,
+            "total_usd": 263200000
+          },
+          "non_recurring_per_unit_usd": 26320.0,
+          "tooling_per_unit_usd": 120.0
+        },
+        "C": {
+          "name": "Large-scale manufacturing",
+          "units": 5000000,
+          "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+          "soc": {
+            "die_area_mm2": 57.0,
+            "wafer_price_usd": 17000,
+            "gross_dies_per_wafer": 1104,
+            "die_yield": 0.9502,
+            "good_dies_per_wafer": 1049,
+            "wafers_started": 4963,
+            "die_usd": 16.21,
+            "package_and_test_usd": 5.5,
+            "royalties_usd": 3.0,
+            "unit_usd": 25.15
+          },
+          "board_part_count": 469,
+          "by_subsystem": {
+            "SoC": 25.15,
+            "RAM": 80.0,
+            "Storage": 120.84,
+            "Motherboard": 21.64,
+            "Display": 75.0,
+            "Battery": 9.0,
+            "Cameras": 30.45,
+            "RF": 42.53,
+            "Chassis": 18.5,
+            "Cooling": 5.3,
+            "Sensors": 4.26,
+            "Audio and haptics": 4.85,
+            "Packaging": 3.0
+          },
+          "components_usd": 440.52,
+          "assembly_usd": 12.0,
+          "test_usd": 3.5,
+          "line_yield": 0.98,
+          "yield_loss_usd": 9.31,
+          "unit_cost_usd": 465.32,
+          "confidence_split_usd": {
+            "ESTIMATE": 304.76,
+            "REPORTED": 80.0,
+            "VERIFIED": 80.56
+          },
+          "confidence_split_pct": {
+            "ESTIMATE": 65.5,
+            "REPORTED": 17.2,
+            "VERIFIED": 17.3
+          },
+          "non_recurring": {
+            "tooling_usd": 9000000,
+            "mask_set_usd": 12000000,
+            "soc_programme_usd": 250000000,
+            "total_usd": 271000000
+          },
+          "non_recurring_per_unit_usd": 54.2,
+          "tooling_per_unit_usd": 1.8
+        }
+      },
+      "C_low": {
+        "name": "Large-scale manufacturing",
+        "units": 5000000,
+        "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+        "soc": {
+          "die_area_mm2": 50.0,
+          "wafer_price_usd": 16000,
+          "gross_dies_per_wafer": 1265,
+          "die_yield": 0.9562,
+          "good_dies_per_wafer": 1210,
+          "wafers_started": 4305,
+          "die_usd": 13.23,
+          "package_and_test_usd": 5.5,
+          "royalties_usd": 1.5,
+          "unit_usd": 20.61
+        },
+        "board_part_count": 469,
+        "by_subsystem": {
+          "SoC": 20.61,
+          "RAM": 62.4,
+          "Storage": 104.73,
+          "Motherboard": 13.98,
+          "Display": 55.0,
+          "Battery": 6.0,
+          "Cameras": 21.3,
+          "RF": 27.72,
+          "Chassis": 13.0,
+          "Cooling": 3.0,
+          "Sensors": 2.69,
+          "Audio and haptics": 3.25,
+          "Packaging": 2.0
+        },
+        "components_usd": 335.68,
+        "assembly_usd": 8.0,
+        "test_usd": 2.0,
+        "line_yield": 0.98,
+        "yield_loss_usd": 7.05,
+        "unit_cost_usd": 352.74,
+        "confidence_split_usd": {
+          "ESTIMATE": 209.78,
+          "REPORTED": 62.4,
+          "VERIFIED": 80.56
+        },
+        "confidence_split_pct": {
+          "ESTIMATE": 59.5,
+          "REPORTED": 17.7,
+          "VERIFIED": 22.8
+        },
+        "non_recurring": {
+          "tooling_usd": 5000000,
+          "mask_set_usd": 5000000,
+          "soc_programme_usd": 150000000,
+          "total_usd": 160000000
+        },
+        "non_recurring_per_unit_usd": 32.0,
+        "tooling_per_unit_usd": 1.0
+      },
+      "C_high": {
+        "name": "Large-scale manufacturing",
+        "units": 5000000,
+        "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+        "soc": {
+          "die_area_mm2": 66.0,
+          "wafer_price_usd": 18500,
+          "gross_dies_per_wafer": 948,
+          "die_yield": 0.9426,
+          "good_dies_per_wafer": 894,
+          "wafers_started": 5827,
+          "die_usd": 20.71,
+          "package_and_test_usd": 5.5,
+          "royalties_usd": 6.0,
+          "unit_usd": 32.74
+        },
+        "board_part_count": 469,
+        "by_subsystem": {
+          "SoC": 32.74,
+          "RAM": 168.0,
+          "Storage": 297.44,
+          "Motherboard": 36.02,
+          "Display": 100.0,
+          "Battery": 13.0,
+          "Cameras": 44.8,
+          "RF": 67.05,
+          "Chassis": 27.5,
+          "Cooling": 9.0,
+          "Sensors": 6.87,
+          "Audio and haptics": 8.0,
+          "Packaging": 5.0
+        },
+        "components_usd": 815.42,
+        "assembly_usd": 20.0,
+        "test_usd": 6.0,
+        "line_yield": 0.98,
+        "yield_loss_usd": 17.17,
+        "unit_cost_usd": 858.59,
+        "confidence_split_usd": {
+          "ESTIMATE": 541.87,
+          "REPORTED": 168.0,
+          "VERIFIED": 148.72
+        },
+        "confidence_split_pct": {
+          "ESTIMATE": 63.1,
+          "REPORTED": 19.6,
+          "VERIFIED": 17.3
+        },
+        "non_recurring": {
+          "tooling_usd": 18000000,
+          "mask_set_usd": 20000000,
+          "soc_programme_usd": 400000000,
+          "total_usd": 438000000
+        },
+        "non_recurring_per_unit_usd": 87.6,
+        "tooling_per_unit_usd": 3.6
+      }
+    },
+    "B_value": {
+      "name": "Rev B value: as rev B with 6 GB DRAM and a 4-die NAND package (256 GB)",
+      "overrides": {
+        "silicon.die_area_mm2": {
+          "value": 57.0,
+          "low": 50.0,
+          "high": 66.0,
+          "confidence": "ESTIMATE",
+          "basis": "soc/model/silicon_revb.py: rev A's blocks rescaled to N4P by type (logic x0.61, SRAM x0.78, analogue and I/O x1.0) with rev A's 15% contingency = 54.0 mm2, plus 2.9 mm2 for a GPU 1.5x wider at lower clock"
+        },
+        "silicon.wafer_price_usd": {
+          "value": 17000,
+          "low": 16000,
+          "high": 18500,
+          "confidence": "REPORTED",
+          "basis": "TSMC N5/N4-family wafer, $16,000-18,500 (research/04: siliconanalysts.com tracker and press)"
+        },
+        "silicon.mask_set_usd": {
+          "value": 12000000.0,
+          "low": 5000000.0,
+          "high": 20000000.0,
+          "confidence": "REPORTED",
+          "basis": "5 nm-class mask set $5-8 M and up (research/04); sources disagree, range widened"
+        },
+        "memory.dram_gb": 6,
+        "memory.nand_dies": 4
+      },
+      "scenarios": {
+        "A": {
+          "name": "Experimental prototype (engineering build)",
+          "units": 100,
+          "note": "Needs S1 engineering silicon: a full mask set and one engineering lot. Hand-assisted assembly.",
+          "soc": {
+            "die_area_mm2": 57.0,
+            "wafer_price_usd": 22100,
+            "gross_dies_per_wafer": 1104,
+            "die_yield": 0.8449,
+            "good_dies_per_wafer": 933,
+            "wafers_started": 12,
+            "die_usd": 2079.17,
+            "package_and_test_usd": 35.0,
+            "royalties_usd": 3.0,
+            "unit_usd": 2160.31
+          },
+          "board_part_count": 469,
+          "by_subsystem": {
+            "SoC": 2160.31,
+            "RAM": 90.0,
+            "Storage": 90.63,
+            "Motherboard": 207.9,
+            "Display": 187.5,
+            "Battery": 22.5,
+            "Cameras": 75.99,
+            "RF": 94.47,
+            "Chassis": 46.25,
+            "Cooling": 13.25,
+            "Sensors": 10.15,
+            "Audio and haptics": 11.69,
+            "Packaging": 7.5
+          },
+          "components_usd": 3018.14,
+          "assembly_usd": 400.0,
+          "test_usd": 150.0,
+          "line_yield": 0.8,
+          "yield_loss_usd": 892.03,
+          "unit_cost_usd": 4460.17,
+          "confidence_split_usd": {
+            "ESTIMATE": 4156.11,
+            "REPORTED": 240.51,
+            "VERIFIED": 63.56
+          },
+          "confidence_split_pct": {
+            "ESTIMATE": 93.2,
+            "REPORTED": 5.4,
+            "VERIFIED": 1.4
+          },
+          "non_recurring": {
+            "tooling_usd": 150000,
+            "mask_set_usd": 12000000,
+            "soc_programme_usd": 250000000,
+            "total_usd": 262150000
+          },
+          "non_recurring_per_unit_usd": 2621500.0,
+          "tooling_per_unit_usd": 1500.0
+        },
+        "B": {
+          "name": "Small-scale manufacturing",
+          "units": 10000,
+          "note": "One wafer lot. Contract manufacturer, single line. Distributor or small-contract component pricing.",
+          "soc": {
+            "die_area_mm2": 57.0,
+            "wafer_price_usd": 22100,
+            "gross_dies_per_wafer": 1104,
+            "die_yield": 0.8932,
+            "good_dies_per_wafer": 986,
+            "wafers_started": 25,
+            "die_usd": 51.44,
+            "package_and_test_usd": 10.0,
+            "royalties_usd": 3.0,
+            "unit_usd": 65.69
+          },
+          "board_part_count": 469,
+          "by_subsystem": {
+            "SoC": 65.69,
+            "RAM": 75.0,
+            "Storage": 75.53,
+            "Motherboard": 47.38,
+            "Display": 101.25,
+            "Battery": 12.15,
+            "Cameras": 41.13,
+            "RF": 59.39,
+            "Chassis": 24.98,
+            "Cooling": 7.16,
+            "Sensors": 5.83,
+            "Audio and haptics": 6.62,
+            "Packaging": 4.05
+          },
+          "components_usd": 526.15,
+          "assembly_usd": 35.0,
+          "test_usd": 9.0,
+          "line_yield": 0.95,
+          "yield_loss_usd": 30.01,
+          "unit_cost_usd": 600.16,
+          "confidence_split_usd": {
+            "ESTIMATE": 472.51,
+            "REPORTED": 75.0,
+            "VERIFIED": 52.65
+          },
+          "confidence_split_pct": {
+            "ESTIMATE": 78.7,
+            "REPORTED": 12.5,
+            "VERIFIED": 8.8
+          },
+          "non_recurring": {
+            "tooling_usd": 1200000,
+            "mask_set_usd": 12000000,
+            "soc_programme_usd": 250000000,
+            "total_usd": 263200000
+          },
+          "non_recurring_per_unit_usd": 26320.0,
+          "tooling_per_unit_usd": 120.0
+        },
+        "C": {
+          "name": "Large-scale manufacturing",
+          "units": 5000000,
+          "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+          "soc": {
+            "die_area_mm2": 57.0,
+            "wafer_price_usd": 17000,
+            "gross_dies_per_wafer": 1104,
+            "die_yield": 0.9502,
+            "good_dies_per_wafer": 1049,
+            "wafers_started": 4963,
+            "die_usd": 16.21,
+            "package_and_test_usd": 5.5,
+            "royalties_usd": 3.0,
+            "unit_usd": 25.15
+          },
+          "board_part_count": 469,
+          "by_subsystem": {
+            "SoC": 25.15,
+            "RAM": 60.0,
+            "Storage": 60.42,
+            "Motherboard": 21.64,
+            "Display": 75.0,
+            "Battery": 9.0,
+            "Cameras": 30.45,
+            "RF": 42.53,
+            "Chassis": 18.5,
+            "Cooling": 5.3,
+            "Sensors": 4.26,
+            "Audio and haptics": 4.85,
+            "Packaging": 3.0
+          },
+          "components_usd": 360.1,
+          "assembly_usd": 12.0,
+          "test_usd": 3.5,
+          "line_yield": 0.98,
+          "yield_loss_usd": 7.67,
+          "unit_cost_usd": 383.26,
+          "confidence_split_usd": {
+            "ESTIMATE": 282.98,
+            "REPORTED": 60.0,
+            "VERIFIED": 40.28
+          },
+          "confidence_split_pct": {
+            "ESTIMATE": 73.8,
+            "REPORTED": 15.7,
+            "VERIFIED": 10.5
+          },
+          "non_recurring": {
+            "tooling_usd": 9000000,
+            "mask_set_usd": 12000000,
+            "soc_programme_usd": 250000000,
+            "total_usd": 271000000
+          },
+          "non_recurring_per_unit_usd": 54.2,
+          "tooling_per_unit_usd": 1.8
+        }
+      },
+      "C_low": {
+        "name": "Large-scale manufacturing",
+        "units": 5000000,
+        "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+        "soc": {
+          "die_area_mm2": 50.0,
+          "wafer_price_usd": 16000,
+          "gross_dies_per_wafer": 1265,
+          "die_yield": 0.9562,
+          "good_dies_per_wafer": 1210,
+          "wafers_started": 4305,
+          "die_usd": 13.23,
+          "package_and_test_usd": 5.5,
+          "royalties_usd": 1.5,
+          "unit_usd": 20.61
+        },
+        "board_part_count": 469,
+        "by_subsystem": {
+          "SoC": 20.61,
+          "RAM": 46.8,
+          "Storage": 52.36,
+          "Motherboard": 13.98,
+          "Display": 55.0,
+          "Battery": 6.0,
+          "Cameras": 21.3,
+          "RF": 27.72,
+          "Chassis": 13.0,
+          "Cooling": 3.0,
+          "Sensors": 2.69,
+          "Audio and haptics": 3.25,
+          "Packaging": 2.0
+        },
+        "components_usd": 267.72,
+        "assembly_usd": 8.0,
+        "test_usd": 2.0,
+        "line_yield": 0.98,
+        "yield_loss_usd": 5.67,
+        "unit_cost_usd": 283.38,
+        "confidence_split_usd": {
+          "ESTIMATE": 196.3,
+          "REPORTED": 46.8,
+          "VERIFIED": 40.28
+        },
+        "confidence_split_pct": {
+          "ESTIMATE": 69.3,
+          "REPORTED": 16.5,
+          "VERIFIED": 14.2
+        },
+        "non_recurring": {
+          "tooling_usd": 5000000,
+          "mask_set_usd": 5000000,
+          "soc_programme_usd": 150000000,
+          "total_usd": 160000000
+        },
+        "non_recurring_per_unit_usd": 32.0,
+        "tooling_per_unit_usd": 1.0
+      },
+      "C_high": {
+        "name": "Large-scale manufacturing",
+        "units": 5000000,
+        "note": "Contract pricing. Multiple lines. Mature silicon yield.",
+        "soc": {
+          "die_area_mm2": 66.0,
+          "wafer_price_usd": 18500,
+          "gross_dies_per_wafer": 948,
+          "die_yield": 0.9426,
+          "good_dies_per_wafer": 894,
+          "wafers_started": 5827,
+          "die_usd": 20.71,
+          "package_and_test_usd": 5.5,
+          "royalties_usd": 6.0,
+          "unit_usd": 32.74
+        },
+        "board_part_count": 469,
+        "by_subsystem": {
+          "SoC": 32.74,
+          "RAM": 126.0,
+          "Storage": 148.72,
+          "Motherboard": 36.02,
+          "Display": 100.0,
+          "Battery": 13.0,
+          "Cameras": 44.8,
+          "RF": 67.05,
+          "Chassis": 27.5,
+          "Cooling": 9.0,
+          "Sensors": 6.87,
+          "Audio and haptics": 8.0,
+          "Packaging": 5.0
+        },
+        "components_usd": 624.7,
+        "assembly_usd": 20.0,
+        "test_usd": 6.0,
+        "line_yield": 0.98,
+        "yield_loss_usd": 13.28,
+        "unit_cost_usd": 663.98,
+        "confidence_split_usd": {
+          "ESTIMATE": 463.62,
+          "REPORTED": 126.0,
+          "VERIFIED": 74.36
+        },
+        "confidence_split_pct": {
+          "ESTIMATE": 69.8,
+          "REPORTED": 19.0,
+          "VERIFIED": 11.2
+        },
+        "non_recurring": {
+          "tooling_usd": 18000000,
+          "mask_set_usd": 20000000,
+          "soc_programme_usd": 400000000,
+          "total_usd": 438000000
+        },
+        "non_recurring_per_unit_usd": 87.6,
+        "tooling_per_unit_usd": 3.6
+      }
+    }
+  }
 }

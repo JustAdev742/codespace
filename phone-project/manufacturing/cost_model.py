@@ -22,6 +22,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+import copy
+
 import yaml
 
 HERE = Path(__file__).resolve().parent
@@ -275,6 +277,51 @@ def report(res: dict) -> str:
     return "\n".join(L) + "\n"
 
 
+def revision(key: str) -> dict:
+    """All three scenarios with a revision's overrides applied (dotted paths into inputs.yaml)."""
+    global INP
+    base = INP
+    rev = base["revisions"][key]
+    over = {}
+    for parent in rev.get("inherits", []):
+        over.update(base["revisions"][parent]["overrides"])
+    over.update(rev["overrides"])
+    new = copy.deepcopy(base)
+    for path, value in over.items():
+        node = new
+        parts = path.split(".")
+        for q in parts[:-1]:
+            node = node[q]
+        node[parts[-1]] = value
+    INP = new
+    try:
+        out = {"name": rev["name"], "overrides": over, "scenarios": {k: scenario(k) for k in "ABC"},
+               "C_low": scenario("C", "low"), "C_high": scenario("C", "high")}
+    finally:
+        INP = base
+    for sc in (*out["scenarios"].values(), out["C_low"], out["C_high"]):
+        sc.pop("lines")
+    return out
+
+
+def revision_table(res: dict) -> list[str]:
+    rows = [("A", "Rev A (as built in this repository)", res["scenarios"], res["bounds"]["C_low"], res["bounds"]["C_high"])]
+    for k, r in res.get("revisions", {}).items():
+        rows.append((k, r["name"], r["scenarios"], r["C_low"], r["C_high"]))
+    L = ["## 8. Revisions", "",
+         "Rev B changes the silicon node and the weight format; the value variant also fits less memory. The",
+         "reasons and the performance each buys are in `architecture/rev-b.md`. Same caveats as above: most",
+         "lines are estimates.", "",
+         "| Revision | SoC (C) | RAM (C) | Storage (C) | Unit cost, large scale (range) | Non-recurring per unit (C) | Unit cost, small scale (B) |",
+         "|---|---:|---:|---:|---:|---:|---:|"]
+    for k, name, sc, lo, hi in rows:
+        C = sc["C"]
+        L.append(f"| {name} | {money(C['by_subsystem'].get('SoC', 0))} | {money(C['by_subsystem'].get('RAM', 0))} | "
+                 f"{money(C['by_subsystem'].get('Storage', 0))} | **{money(C['unit_cost_usd'])}** ({money(lo['unit_cost_usd'])} – "
+                 f"{money(hi['unit_cost_usd'])}) | {money(C['non_recurring_per_unit_usd'])} | {money(sc['B']['unit_cost_usd'])} |")
+    return L + [""]
+
+
 def main() -> None:
     res = {"date": str(INP["meta"]["date"]), "scenarios": {k: scenario(k) for k in "ABC"},
            "bounds": {"C_low": scenario("C", "low"), "C_high": scenario("C", "high")},
@@ -282,15 +329,22 @@ def main() -> None:
     res["storage_variants"] = storage_variants(res["scenarios"]["C"]["unit_cost_usd"])
     for b in res["bounds"].values():
         b.pop("lines")
+    res["revisions"] = {k: revision(k) for k in INP.get("revisions", {})}
     (HERE / "results").mkdir(exist_ok=True)
     (HERE / "results/cost_model.json").write_text(json.dumps(res, indent=2))
-    (HERE / "cost-breakdown.md").write_text(report(res))
+    (HERE / "cost-breakdown.md").write_text(report(res) + "\n" + "\n".join(revision_table(res)))
     for k, s in res["scenarios"].items():
         print(f"{k}: {s['name']:45s} units {s['units']:>9,}  unit cost ${s['unit_cost_usd']:>10,.2f}  "
               f"SoC ${s['soc']['unit_usd']:>8,.2f}  non-recurring/unit ${s['non_recurring_per_unit_usd']:>12,.2f}")
     print("C bounds:", res["bounds"]["C_low"]["unit_cost_usd"], "-", res["bounds"]["C_high"]["unit_cost_usd"])
     print("C evidence split:", res["scenarios"]["C"]["confidence_split_pct"])
     print("memory comparison:", res["memory_comparison"]["value"])
+    for k, r in res["revisions"].items():
+        C = r["scenarios"]["C"]
+        print(f"rev {k}: C ${C['unit_cost_usd']:.2f} ({r['C_low']['unit_cost_usd']:.2f}-{r['C_high']['unit_cost_usd']:.2f})  "
+              f"SoC ${C['soc']['unit_usd']:.2f} die {C['soc']['die_usd']:.2f}  RAM ${C['by_subsystem']['RAM']:.2f}  "
+              f"Storage ${C['by_subsystem']['Storage']:.2f}  NRE/unit ${C['non_recurring_per_unit_usd']:.2f}  "
+              f"B ${r['scenarios']['B']['unit_cost_usd']:.2f}  A ${r['scenarios']['A']['unit_cost_usd']:.2f}")
 
 
 if __name__ == "__main__":
