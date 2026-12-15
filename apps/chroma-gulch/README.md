@@ -137,8 +137,11 @@ node tools/trailer/cut.mjs
 ```
 
 Out comes `dist/trailer/chroma-gulch-trailer.mp4`: 1920x1080, 30 fps, about 97 seconds (ffmpeg
-must be installed). The capture took about twenty minutes on four cores with the software
-renderer; `--shots open,nest --stills 4` draws four stills of each named shot for a quick look.
+must be installed), and `chroma-gulch-trailer-small.mp4`, the same at under half the size, for
+phones. The capture took about twenty minutes on four cores with the software renderer;
+`--shots open,nest --stills 4` draws four stills of each named shot for a quick look.
+`node tools/trailer/cut.mjs --intro studio-ident.mp4` opens the trailer on a studio ident,
+fitted to its size, frame rate, colour and loudness. The ident is not in the repository.
 
 ## Where things are
 

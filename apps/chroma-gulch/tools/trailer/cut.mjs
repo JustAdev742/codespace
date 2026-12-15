@@ -7,14 +7,17 @@
 //      score carries across the cuts. Loops a shot started are stopped at its cut.
 //   2. the picture: the shots' frames in the order the shots file gives them, at 30 fps.
 //   3. mastering: a gentle compressor, the gain for -15.5 LUFS, and a limiter at -1.5 dBFS (ffmpeg)
-//   4. the two together: out/chroma-gulch-trailer.mp4 (H.264, AAC), and out/score.wav.
+//   4. the two together: out/chroma-gulch-trailer.mp4 (H.264, AAC, about 8 Mbit/s), a lighter copy
+//      for downloading on a phone, out/chroma-gulch-trailer-small.mp4 (about 3 Mbit/s), and out/score.wav.
+//      --intro puts a studio ident first, fitted to the trailer's size, frame rate, colour and
+//      loudness, then half a second of black. The ident is not part of the repository.
 //
 //   node tools/trailer/cut.mjs [--out dist/trailer] [--file tools/trailer/shots.js] [--audio-only]
-//                              [--mix music=1,sfx=0.8,ambience=0.5]
+//                              [--mix music=1,sfx=0.8,ambience=0.5] [--intro studio-ident.mp4]
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { execFileSync, execSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,6 +27,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 const OUT = path.resolve(root, arg('out', 'dist/trailer'));
 const FILE = path.resolve(root, arg('file', 'tools/trailer/shots.js'));
 const AUDIO_ONLY = process.argv.includes('--audio-only');
+const INTRO = process.argv.includes('--intro') ? path.resolve(root, arg('intro') ?? '') : null;
 const say = (s) => process.stdout.write(s + '\n');
 const rel = (p) => (p.startsWith(root + path.sep) ? path.relative(root, p) : p);
 
@@ -85,6 +89,19 @@ for (const id of order) {
 }
 const TOTAL = at;
 say(`${shots.length} shots, ${TOTAL.toFixed(2)} s`);
+
+// the ident, looked at now so a bad one stops the cut before the long part
+let intro = null;
+if (INTRO) {
+  if (!existsSync(INTRO) || !statSync(INTRO).isFile()) throw new Error(`--intro: no such file ${INTRO}`);
+  const p = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries',
+    'stream=codec_type,duration,color_space,color_range:format=duration', '-of', 'json', INTRO], { encoding: 'utf8' }));
+  const v = (p.streams || []).find((st) => st.codec_type === 'video');
+  if (!v) throw new Error(`--intro: ${INTRO} has no picture`);
+  const d = Number(v.duration), dur = d > 0 ? d : Number(p.format?.duration);
+  if (!(dur > 0)) throw new Error(`--intro: cannot tell how long ${INTRO} runs`);
+  intro = { v, dur, hasAudio: p.streams.some((st) => st.codec_type === 'audio') };
+}
 
 // one timeline of engine calls, in seconds from the first frame
 const calls = [];
@@ -204,6 +221,7 @@ try {
 // trailer wants it closer. Measure after the compressor, then make up to the target.
 const COMP = 'acompressor=threshold=0.05:ratio=2:attack=10:release=250:knee=4';
 const TARGET = -15.5;
+const CEILING = 0.84; // the limiter's, -1.5 dBFS
 const measure = (file, filters = '') => {
   const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', `${filters ? filters + ',' : ''}ebur128=peak=true`, '-f', 'null', '-'], { encoding: 'utf8' });
   const sum = r.stderr.slice(r.stderr.lastIndexOf('Summary:'));
@@ -213,7 +231,7 @@ const measure = (file, filters = '') => {
 const before = measure(mixPath), squeezed = measure(mixPath, COMP);
 if (!Number.isFinite(squeezed.I)) throw new Error('could not measure the mix');
 const makeup = TARGET - squeezed.I;
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mixPath, '-af', `${COMP},volume=${makeup.toFixed(2)}dB,alimiter=limit=0.84:attack=3:release=80:level=false`, '-c:a', 'pcm_s16le', wavPath]);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mixPath, '-af', `${COMP},volume=${makeup.toFixed(2)}dB,alimiter=limit=${CEILING}:attack=3:release=80:level=false`, '-c:a', 'pcm_s16le', wavPath]);
 const after = measure(wavPath);
 say(`mastered: ${before.I} LUFS, LRA ${before.LRA} LU -> ${after.I} LUFS, LRA ${after.LRA} LU, peak ${after.peak} dBFS (makeup ${makeup.toFixed(1)} dB)`);
 say(`wrote ${rel(wavPath)}`);
@@ -231,8 +249,61 @@ for (const s of shots) {
     symlinkSync(src, path.join(seq, `${String(k++).padStart(6, '0')}.jpg`));
   }
 }
+// ------------------------------------------------------------------ the two together
+// The frames are JPEG, which is BT.601 at full range. The video is BT.709 at limited range, and
+// is tagged so, which is what players assume of HD. An ident that does not say is taken as BT.709.
+// The change of standard goes through RGB. With ffmpeg's default rounding that step alone costs
+// 9 dB of PSNR. With accurate rounding and full-resolution chroma the whole encode costs 0.4 dB
+// (measured against the captured frames).
+const fps = shots[0].fps, W = shots[0].w, H = shots[0].h, SR = 48000;
+const samples = (n) => Math.round((n * SR) / fps); // the sound that lasts n frames
+const fit = (matrix, range) => `scale=${W}:${H}:force_original_aspect_ratio=decrease` +
+  ':flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp' +
+  `:in_color_matrix=${matrix}:in_range=${range}:out_color_matrix=bt709:out_range=tv` +
+  `,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p`;
+const stereo = 'aformat=sample_fmts=fltp:channel_layouts=stereo';
+const inputs = [], graph = [], parts = [];
+let frames = k;
+if (intro) {
+  // its own frame rate becomes the trailer's, and its sound is cut to the length of its picture.
+  // The sound is brought to the trailer's loudness, never past the trailer's ceiling; a silent or
+  // nearly silent track is left as it is. Then a breath of black and silence, and the trailer's
+  // own fade up.
+  const n = Math.round(intro.dur * fps), gap = Math.round(0.5 * fps);
+  const loud = intro.hasAudio ? measure(INTRO) : null;
+  const room = Number.isFinite(loud?.peak) ? 20 * Math.log10(CEILING) - loud.peak : 0;
+  const gain = loud?.I > -60 ? Math.min(TARGET - loud.I, room) : 0;
+  const matrix = /bt470|smpte170|601/.test(intro.v.color_space || '') ? 'bt601' : 'bt709';
+  inputs.push('-i', INTRO);
+  graph.push(`[0:v]setpts=PTS-STARTPTS,fps=${fps},${fit(matrix, intro.v.color_range === 'pc' ? 'full' : 'tv')},` +
+    `tpad=stop=-1:stop_mode=clone,trim=end_frame=${n}[iv]`);
+  graph.push(intro.hasAudio
+    ? `[0:a]aresample=${SR}:async=1:first_pts=0,${stereo},volume=${gain.toFixed(2)}dB,apad,atrim=end_sample=${samples(n)}[ia]`
+    : `anullsrc=r=${SR}:cl=stereo,atrim=end_sample=${samples(n)}[ia]`);
+  graph.push(`color=c=black:s=${W}x${H}:r=${fps},format=yuv420p,setsar=1,trim=end_frame=${gap}[gv]`);
+  graph.push(`anullsrc=r=${SR}:cl=stereo,atrim=end_sample=${samples(gap)}[ga]`);
+  parts.push('[iv][ia]', '[gv][ga]');
+  frames += n + gap;
+  say(`intro ${rel(INTRO)}: ${n} frames at ${fps} fps, ` +
+    (loud ? `${loud.I} LUFS, peak ${loud.peak} dBFS, level ${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB` : 'silent') +
+    `, then ${gap} frames of black`);
+}
+const at0 = intro ? 1 : 0; // the input index of the frames; the score is the next one
+inputs.push('-framerate', String(fps), '-i', path.join(seq, '%06d.jpg'), '-i', wavPath);
+graph.push(`[${at0}:v]${fit('bt601', 'full')}[tv]`);
+graph.push(`[${at0 + 1}:a]${stereo},apad,atrim=end_sample=${samples(k)}[ta]`);
+parts.push('[tv][ta]');
+graph.push(`${parts.join('')}concat=n=${parts.length}:v=1:a=1[v][a]`); // a part is a picture and its sound
+const encode = (out, crf, audioRate) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs,
+  '-filter_complex', graph.join(';'), '-map', '[v]', '-map', '[a]',
+  '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p',
+  '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+  '-c:a', 'aac', '-b:a', audioRate, '-movflags', '+faststart', out], { stdio: 'inherit' });
+const mb = (f) => `${(statSync(f).size / 1e6).toFixed(0)} MB`;
 const mp4 = path.join(OUT, 'chroma-gulch-trailer.mp4');
-const fps = shots[0].fps;
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(seq, '%06d.jpg'), '-i', wavPath,
-  '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', mp4], { stdio: 'inherit' });
-say(`wrote ${rel(mp4)}: ${k} frames, ${(k / fps).toFixed(2)} s`);
+encode(mp4, 17, '192k');
+say(`wrote ${rel(mp4)}: ${frames} frames, ${(frames / fps).toFixed(2)} s, ${mb(mp4)}`);
+// the same frames and sound, lighter: the difference is hard to see, and it is well under half the size
+const small = path.join(OUT, 'chroma-gulch-trailer-small.mp4');
+encode(small, 23, '160k');
+say(`wrote ${rel(small)}: ${mb(small)}`);

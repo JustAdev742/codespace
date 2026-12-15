@@ -39,6 +39,15 @@ Chroma Gulch, its places (Dusty Fork, Glint Hollow, Bonewash Canyon, Reedwater, 
 gangs and Don Gallo are original to this project. Nothing in the game reproduces characters,
 art, music or levels from another game.
 
+## The trailer
+
+The trailer (`tools/trailer/`, see the README) is drawn and sounded by the game itself; the
+trailer tools add the captions and camera moves. The one exception is its opening, a studio ident
+(the "[jovian games]" VHS card) that the project's owner supplied for it. The ident is not in
+this repository. `cut.mjs --intro` adds it when the trailer is put together. Its frame rate,
+colour standard and sound level are set to match the trailer (for a 60 fps ident, every other
+frame is kept), and its sound is cut to the length of its picture. Nothing else is changed.
+
 ## Placeholders
 
 None are known in the shipped client: there is no stand-in geometry, no stock sound and no
