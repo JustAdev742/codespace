@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
-import type { Blip, HudApi } from '../core/contracts';
+import type { ComponentType } from 'preact';
+import type { Blip, HudApi, UiScreenOptions, UiScreenProps } from '../core/contracts';
 import { uiSound } from './sound';
 
 /**
@@ -8,7 +9,20 @@ import { uiSound } from './sound';
  * so the HUD logic is testable without a DOM.
  */
 
-export type ScreenId = 'title' | 'pause' | 'map' | 'settings' | 'controls';
+/** Built-in screens; other teams add more through UiApi.registerScreen. */
+export type BuiltinScreen = 'title' | 'pause' | 'map' | 'settings' | 'controls';
+export type ScreenId = BuiltinScreen | (string & {});
+
+export interface RegisteredScreen {
+  id: string;
+  component: ComponentType<UiScreenProps>;
+  opts: UiScreenOptions;
+}
+
+export interface HudWidget {
+  id: string;
+  component: ComponentType;
+}
 export type ToastKind = 'info' | 'success' | 'warning' | 'money';
 
 export interface Toast {
@@ -66,6 +80,10 @@ export class UiState {
   /** Bumped whenever blips or the waypoint change, so canvases know to redraw. */
   readonly markersVersion = signal(0);
 
+  /** Screens and HUD widgets registered by other teams (UiApi). */
+  readonly registered = signal<ReadonlyMap<string, RegisteredScreen>>(new Map());
+  readonly widgets = signal<readonly HudWidget[]>([]);
+
   readonly blips = new Map<string, Blip>();
   waypoint: { x: number; z: number } | null = null;
   subtitlesEnabled = true;
@@ -82,6 +100,27 @@ export class UiState {
     const s = this.screens.value;
     if (s[s.length - 1] === id) return;
     this.screens.value = [...s.filter((x) => x !== id), id];
+  }
+
+  registerScreen(screen: RegisteredScreen): void {
+    const next = new Map(this.registered.value);
+    next.set(screen.id, screen);
+    this.registered.value = next;
+  }
+
+  registerWidget(widget: HudWidget): void {
+    this.widgets.value = [...this.widgets.value.filter((w) => w.id !== widget.id), widget];
+  }
+
+  /** Options of a registered screen; built-in screens use the defaults. */
+  options(id: string): UiScreenOptions {
+    return this.registered.value.get(id)?.opts ?? {};
+  }
+
+  /** True when the HUD should be drawn: no screen open, or the top one asks to keep it. */
+  get hudShown(): boolean {
+    const top = this.screen;
+    return this.hudVisible.value && (top === null || this.options(top).showHud === true);
   }
 
   /** Close the top screen (Back). */

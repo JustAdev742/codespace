@@ -152,7 +152,7 @@ function Messages({ env }: { env: UiEnv }) {
 }
 
 export function Hud({ env, minimap }: { env: UiEnv; minimap: MinimapRenderer }) {
-  const visible = env.ui.hudVisible.value && env.ui.screens.value.length === 0;
+  const visible = env.ui.hudShown;
   return (
     <div class="hud" style={{ display: visible ? undefined : 'none' }}>
       <Minimap env={env} renderer={minimap} />

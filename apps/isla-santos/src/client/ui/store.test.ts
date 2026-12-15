@@ -63,6 +63,23 @@ describe('UiState', () => {
     ui.closeAll();
     expect(ui.screen).toBeNull();
   });
+
+  it('lets other teams register screens that keep the HUD or skip pausing', () => {
+    const ui = new UiState();
+    const Comp = () => null;
+    ui.registerScreen({ id: 'chat', component: Comp, opts: { showHud: true, pauses: false } });
+    ui.registerScreen({ id: 'online', component: Comp, opts: { menuEntry: { label: 'Online Hub', modes: ['online'] } } });
+    expect(ui.hudShown).toBe(true);
+    ui.open('chat');
+    expect(ui.hudShown).toBe(true);
+    expect(ui.options('chat').pauses).toBe(false);
+    ui.open('online');
+    expect(ui.hudShown).toBe(false);
+    expect(ui.options('pause')).toEqual({});
+    ui.registerWidget({ id: 'net', component: Comp });
+    ui.registerWidget({ id: 'net', component: Comp });
+    expect(ui.widgets.value.length).toBe(1);
+  });
 });
 
 describe('formatting', () => {

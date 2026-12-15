@@ -41,6 +41,9 @@ export function PauseMenu({ env, onResume }: { env: UiEnv; onResume: () => void 
     { label: 'Map', detail: 'Plan a route, set a waypoint', action: () => env.ui.open('map') },
     { label: 'Settings', detail: 'Graphics, camera, interface', action: () => env.ui.open('settings') },
     { label: 'Controls', detail: 'Keyboard, mouse and controller', action: () => env.ui.open('controls') },
+    ...[...env.ui.registered.value.values()]
+      .filter((r) => r.opts.menuEntry && (!r.opts.menuEntry.modes || r.opts.menuEntry.modes.includes(env.mode)))
+      .map((r) => ({ label: r.opts.menuEntry!.label, detail: r.opts.menuEntry!.detail, action: () => env.ui.open(r.id) })),
     env.mode === 'online'
       ? { label: 'Leave Online', detail: 'Return to Free Roam', action: () => env.switchMode('freeroam') }
       : { label: 'Go Online', detail: 'Join other players on the island', action: () => env.switchMode('online') },

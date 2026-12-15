@@ -9,14 +9,18 @@ import { SettingsScreen } from './menus/SettingsScreen';
 
 export function App({ env, minimap, resume }: { env: UiEnv; minimap: MinimapRenderer; resume: () => void }) {
   const screen = env.ui.screen;
+  const custom = screen ? env.ui.registered.value.get(screen) : undefined;
+  const hudShown = env.ui.hudShown;
   return (
     <>
       <Hud env={env} minimap={minimap} />
+      {hudShown && env.ui.widgets.value.map((w) => <w.component key={w.id} />)}
       {screen === 'title' && <TitleScreen env={env} onPlay={resume} />}
       {screen === 'pause' && <PauseMenu env={env} onResume={resume} />}
       {screen === 'map' && <MapScreen env={env} />}
       {screen === 'settings' && <SettingsScreen env={env} />}
       {screen === 'controls' && <ControlsScreen env={env} />}
+      {custom && <custom.component key={custom.id} back={() => env.ui.back()} closeAll={resume} />}
       {env.ui.debugOverlay.value && <DebugOverlay env={env} />}
       {env.ui.showFps.value && <div class="fps-chip">{env.ui.fps.value} FPS</div>}
       {env.ui.lockHint.value && !screen && (

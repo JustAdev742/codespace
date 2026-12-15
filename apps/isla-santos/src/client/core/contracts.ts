@@ -1,3 +1,4 @@
+import type { ComponentType } from 'preact';
 import { token } from './context';
 
 /**
@@ -182,6 +183,45 @@ export interface HudApi {
   waypoint(): { x: number; z: number } | null;
 }
 export const HudToken = token<HudApi>('hud');
+
+/** Props every registered screen receives. */
+export interface UiScreenProps {
+  /** Close this screen (Back). */
+  back(): void;
+  /** Close every screen and return to gameplay. */
+  closeAll(): void;
+}
+
+export interface UiScreenOptions {
+  /** Pause single-player while open (default true). Online never pauses. */
+  pauses?: boolean;
+  /** Keep the HUD (and HUD widgets) visible underneath, e.g. a chat box (default false). */
+  showHud?: boolean;
+  /** Release the mouse pointer while open (default true). */
+  releasePointer?: boolean;
+  /** List the screen in the pause menu. `modes` limits the game modes it appears in. */
+  menuEntry?: { label: string; detail?: string; modes?: ReadonlyArray<'story' | 'freeroam' | 'online'> };
+}
+
+/**
+ * Provided by the UI (principal). Other teams add full-screen menus and always-on HUD widgets
+ * without editing UI code. Screens share the stack with the built-in ones ('title', 'pause',
+ * 'map', 'settings', 'controls'): Esc goes back, gameplay input is disabled while any screen
+ * is open, and useMenuNav (src/client/ui/menus/nav.ts) gives keyboard/gamepad navigation.
+ */
+export interface UiApi {
+  registerScreen(id: string, component: ComponentType<UiScreenProps>, opts?: UiScreenOptions): void;
+  /** Mounted over gameplay whenever the HUD is visible (chat, player list, connection status). */
+  registerHudWidget(id: string, component: ComponentType): void;
+  open(id: string): void;
+  back(): void;
+  closeAll(): void;
+  /** Top screen id, or null during gameplay. */
+  current(): string | null;
+  /** Called with the screen stack whenever it changes; returns an unsubscribe function. */
+  onChange(fn: (screens: readonly string[]) => void): () => void;
+}
+export const UiToken = token<UiApi>('ui');
 
 // --- Audio (provided by the principal's audio system; every method is safe before the
 // --- browser allows sound — calls are dropped until the first user gesture) ------------

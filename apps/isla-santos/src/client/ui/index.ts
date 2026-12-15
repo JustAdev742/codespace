@@ -2,7 +2,7 @@ import { h, render } from 'preact';
 import * as THREE from 'three';
 import type { BootOptions } from '../boot';
 import type { Context } from '../core/context';
-import { AudioToken, GameClockToken, HudToken, LocalPlayerToken, WalletToken, WantedToken, WorldQueryToken, type HudApi } from '../core/contracts';
+import { AudioToken, GameClockToken, HudToken, LocalPlayerToken, UiToken, WalletToken, WantedToken, WorldQueryToken, type HudApi, type UiApi } from '../core/contracts';
 import { registerDebug } from '../core/debug';
 import { Phase, type Engine, type System } from '../core/engine';
 import { BASE_MOUSE_SENSITIVITY, InputToken, type Input } from '../core/input';
@@ -35,6 +35,22 @@ export async function registerUi(boot: BootOptions): Promise<void> {
   const ui = new UiState();
   const hud = ui.createHudApi();
   ctx.provide(HudToken, hud);
+  const uiApi: UiApi = {
+    registerScreen: (id, component, opts = {}) => ui.registerScreen({ id, component, opts }),
+    registerHudWidget: (id, component) => ui.registerWidget({ id, component }),
+    open: (id) => {
+      uiSound('ui_select');
+      ui.open(id);
+    },
+    back: () => {
+      uiSound('ui_back');
+      ui.back();
+    },
+    closeAll: () => ui.closeAll(),
+    current: () => ui.screen,
+    onChange: (fn) => ui.screens.subscribe((s) => fn(s)),
+  };
+  ctx.provide(UiToken, uiApi);
   loadBindings(input);
 
   const automation = typeof navigator !== 'undefined' && navigator.webdriver === true;
@@ -268,18 +284,21 @@ class UiSystem implements System {
   #onScreens(screens: ScreenId[]): void {
     const open = screens.length > 0;
     this.#input.gameplayEnabled = !open;
-    // Single-player pauses under menus (except the live title backdrop); online never pauses.
-    const shouldPause = open && screens[0] !== 'title' && this.env.mode !== 'online';
+    // Single-player pauses under menus (except the live title backdrop and screens that opt
+    // out, such as chat); online never pauses.
+    const ui = this.env.ui;
+    const shouldPause = open && screens[0] !== 'title' && this.env.mode !== 'online' && screens.some((id) => ui.options(id).pauses !== false);
+    const release = open && screens.some((id) => ui.options(id).releasePointer !== false);
     if (shouldPause !== this.#pausedByUi) {
       this.#pausedByUi = shouldPause;
       this.#engine.setPaused(shouldPause);
     }
-    if (open) {
+    if (release) {
       if (this.#input.pointerLocked) {
         this.#expectUnlock = true;
         this.#input.exitPointerLock();
       }
-    } else if (!this.env.automation && navigator.userActivation?.isActive) this.#input.requestPointerLock();
+    } else if (!open && !this.env.automation && navigator.userActivation?.isActive) this.#input.requestPointerLock();
     this.#updateLockHint();
   }
 
