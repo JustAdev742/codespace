@@ -204,7 +204,7 @@ FANOUT_FROM_RING = 2                                       # a ball-grid signal 
 EDGE_VIAS_ACROSS = False                                   # outer-ring balls of nets crossing sides get one too: tried, no gain on the 34-net test
 
 
-def fanout_plan(board, pnets):
+def fanout_plan(board, pnets, planned):
     """Blind vias in ball-grid signal pads, so the autorouter starts inside a grid on an inner layer.
 
     Freerouting 2.1.0 changes layer only where a hole would be clear on all ten layers: its drill pages take out
@@ -218,6 +218,8 @@ def fanout_plan(board, pnets):
     gets the same layer at both ends, chosen by the bigger part; where the smaller part's pad is on its outer two
     rings and its pitch is 0.5 mm or more (room for two tracks between vias) it is given a via to that layer too.
     Such a net can be routed on one inner layer from end to end, under the parts on both sides of the board.
+    A fan-out via is left out where it would come too close to a plane via or to another fan-out via on a layer both
+    reach: under the SoC and the NAND a ball on one side often sits over a capacitor pad or a ball on the other.
     """
     grid = {ref: p.fp[1:4] for ref, p in d.PARTS.items()
             if isinstance(p.fp, tuple) and p.fp[0] == "grid" and min(p.fp[1], p.fp[2]) > 2}
@@ -258,7 +260,24 @@ def fanout_plan(board, pnets):
             b["layer"] = a["layer"]
             matched += 1
     vias = [[q["x"], q["y"], net, q["side"], q["layer"]] for net, ps in sorted(pads.items()) for q in ps if q["layer"]]
-    return vias, matched
+    need = FROM(VIA_D + d.RULES["min_clearance"] + 0.01)       # the plan's spacing: another net's via, any shared layer
+    hole_need = FROM(VIA_DRILL + d.RULES["min_hole_to_hole"] + 0.01)
+    cell = max(need, hole_need)
+    taken = collections.defaultdict(list)
+    for x, y, name, side, target in planned:
+        taken[(x // cell, y // cell)].append((x, y, name, span(side, target)))
+    kept, skipped = [], 0
+    for v in vias:
+        x, y, name, side, layer = v
+        sp = span(side, layer)
+        if any(sp & sp2 and (x - x2) ** 2 + (y - y2) ** 2 < (need if n2 != name else hole_need) ** 2
+               for ix in (x // cell - 1, x // cell, x // cell + 1) for iy in (y // cell - 1, y // cell, y // cell + 1)
+               for x2, y2, n2, sp2 in taken[(ix, iy)]):
+            skipped += 1
+            continue
+        taken[(x // cell, y // cell)].append((x, y, name, sp))
+        kept.append(v)
+    return kept, matched, skipped
 
 
 # --------------------------------------------------------------------------- stage 2
@@ -285,11 +304,11 @@ def stage_export(work: Path):
             for dx, dy in ((-r, -r), (r, -r), (r, r), (-r, r)):
                 o.Append(x + dx, y + dy)
             board.Add(z)
-    fan, matched = fanout_plan(board, pnets)
+    fan, matched, skipped = fanout_plan(board, pnets, plan["vias"])
     for x, y, name, side, target in fan:
         v = add_via(board, x, y, board.GetNetcodeFromNetname(name), side, target)
         v.SetLocked(True)
-    (work / "fanout.json").write_text(json.dumps({"vias": fan, "matched": matched}))
+    (work / "fanout.json").write_text(json.dumps({"vias": fan, "matched": matched, "skipped_for_clearance": skipped}))
     tmp = work / "signals_board.kicad_pcb"
     board.Save(str(tmp))
     shutil.copy(KICAD / f"{d.PROJECT}.kicad_pro", work / "signals_board.kicad_pro")
@@ -307,7 +326,7 @@ def stage_export(work: Path):
     (work / "signals.dsn").write_text(text)
     print(f"signals.dsn written: {removed} supply nets taken out, {len(plan['crossings'])} planned vias kept out of the signal layers, "
           f"{len(fan)} fan-out vias in ball-grid pads ({collections.Counter(f'{s[0]}-{t[:3]}' for *_, s, t in fan)}; "
-          f"{matched} moved to the layer of the other end), vias allowed in pads, via spans {', '.join(stacks)}")
+          f"{matched} moved to the layer of the other end, {skipped} left out for clearance), vias allowed in pads, via spans {', '.join(stacks)}")
 
 
 # --------------------------------------------------------------------------- stage 2, with this repository's router
@@ -562,6 +581,7 @@ def add_track(board, net, layer, x0, y0, x1, y1, width):
 
 
 LINK_WIDTHS = (0.10, 0.05)                                 # mm: a link is tried at the first width, then the second
+LINK_ROUNDS, LINK_SECONDS = 200, 3600                      # a link pass ends by the stall rule or these rounds; the clock is a safety net
 
 
 def supply_links(board, work: Path):
@@ -621,15 +641,16 @@ def supply_links(board, work: Path):
                 lines.append(f"SEGC {t.GetNetCode()} {SIG.index(board.GetLayerName(t.GetLayer()))} {a.x - x0} {a.y - y0} "
                              f"{e.x - x0} {e.y - y0} {t.GetWidth() // 2}")
         tag = f"links_{int(round(width * 1000))}um" + ("" if outer else "_any_layer")
-        segs, vias, open_, stats = parse_grid(run_grid(work, tag, lines, ["--seconds", "300"] + (["--outer-vias-only"] if outer else [])),
-                                              codes, x0, y0)
+        args = ["--iterations", str(LINK_ROUNDS), "--seconds", str(LINK_SECONDS)] + (["--outer-vias-only"] if outer else [])
+        segs, vias, open_, stats = parse_grid(run_grid(work, tag, lines, args), codes, x0, y0)
         added = [add_track(board, net, layer, xa, ya, xb, yb, w) for net, layer, xa, ya, xb, yb, w in segs]
         added += [add_via(board, x, y, board.GetNetcodeFromNetname(net), top, bottom) for net, x, y, top, bottom in vias]
         fill(board)
         open_after = open_connections(board)
         rec = {"width_mm": width, "vias": "outer layer pairs only" if outer else "any two signal layers", "rails": len(split),
                "connections": stats["connections"], "made": stats["connections"] - stats["open"], "open_by_rail": open_,
-               "kicad_open_before": open_before, "kicad_open_after": open_after}
+               "kicad_open_before": open_before, "kicad_open_after": open_after, "rounds": stats["rounds"], "seconds": stats["seconds"],
+               "stopped_by_time_limit": bool(stats.get("stopped_by_time_limit"))}
         if not outer and open_after >= open_before:            # it cost more than it joined: take it out again
             for item in added:
                 board.Remove(item)
@@ -656,7 +677,7 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
     total = open_connections(board)
     before = open_per_net(board)
     assert sum(before.values()) == total, (sum(before.values()), total)
-    fan, fan_added, grid = [], 0, None
+    fan, fan_added, grid, moved_back = [], 0, None, 0
     if source == "ses" and (work / "fanout.json").exists():
         fan = json.loads((work / "fanout.json").read_text())["vias"]
     if not planes_only and source == "grid":
@@ -666,8 +687,15 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
         for net, x, y, top, bottom in grid["vias"]:
             add_via(board, x, y, board.GetNetcodeFromNetname(net), top, bottom)
     elif not planes_only:
+        where = {f.GetReference(): (f.GetPosition().x, f.GetPosition().y) for f in board.GetFootprints()}
         if not pcbnew.ImportSpecctraSES(board, str(work / "signals.ses")):
             raise SystemExit("could not read the autorouter's session file")
+        # the session's placement section is rounded to its resolution and the import applies it: parts came back moved
+        # by a nanometre, enough to part a pad from its planned via, so they go back where they were
+        for f in board.GetFootprints():
+            if (f.GetPosition().x, f.GetPosition().y) != where[f.GetReference()]:
+                f.SetPosition(pcbnew.VECTOR2I(*where[f.GetReference()]))
+                moved_back += 1
         # the session file leaves out the vias the autorouter was given as fixed, so the fan-out goes back in here
         have = {(t.GetPosition().x, t.GetPosition().y) for t in board.GetTracks() if t.Type() == pcbnew.PCB_VIA_T}
         for x, y, name, side, target in fan:
@@ -718,6 +746,14 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
                  [[(ox + x, oy + y) for x, y in h] for h in s["holes"]])
     fill(board)
     links = supply_links(board, work) if source == "grid" and not planes_only else None
+    open_now = open_connections(board)
+    loose = collections.Counter()
+    open_by_net = open_per_net(board, loose)
+    if open_now != sum(open_by_net.values()) + sum(loose.values()):
+        raise SystemExit(f"KiCad's connectivity counts {open_now} missing links; the per-net count gives {sum(open_by_net.values())} "
+                         f"open connections and {sum(loose.values())} pieces of copper that reach no pad")
+    open_now = sum(open_by_net.values())
+    label(board, open_now, total, "gridroute.c" if source == "grid" else "Freerouting")
     dest = work if planes_only or source != "grid" else ROUTED     # a trial or the comparison stays in the work directory
     dest.mkdir(exist_ok=True)
     out = dest / f"{d.PROJECT}-routed.kicad_pcb"
@@ -732,13 +768,6 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
                    capture_output=True, text=True)
     drc = json.loads(rep.read_text())
     kinds = collections.Counter(f"{v['severity']}:{v['type']}" for v in drc.get("violations", []))
-    open_now = open_connections(board)
-    loose = collections.Counter()
-    open_by_net = open_per_net(board, loose)
-    if open_now != sum(open_by_net.values()) + sum(loose.values()):
-        raise SystemExit(f"KiCad's connectivity counts {open_now} missing links; the per-net count gives {sum(open_by_net.values())} "
-                         f"open connections and {sum(loose.values())} pieces of copper that reach no pad")
-    open_now = sum(open_by_net.values())
     if planes_only:
         print(f"planes only: {open_now} of {total} connections open, {sum(v for k, v in open_by_net.items() if k in supply)} of them supply; "
               f"supply nets still open: { {k: v for k, v in open_by_net.most_common() if k in supply} }; DRC {dict(kinds)}")
@@ -760,7 +789,9 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
         "signal_vias": len(sig_vias),
         "signal_vias_by_span": dict(collections.Counter(f"{ORDER[min(l)]}-{ORDER[max(l)]}" for _, l in sig_vias).most_common()),
         **({"router_stats": grid["stats"], "router_open_by_net": grid["open"], "supply_links": links} if grid else
-           {"fanout_vias_in_ball_grid_pads": len(fan), "fanout_vias_put_back_after_import": fan_added}),
+           {"fanout_vias_in_ball_grid_pads": len(fan), "fanout_vias_put_back_after_import": fan_added,
+            "fanout_vias_left_out_for_clearance": json.loads((work / "fanout.json").read_text()).get("skipped_for_clearance"),
+            "parts_put_back_after_import": moved_back}),
         "vias_in_pads_to_planes": len(plan["vias"]), "vias_placed_off_centre": late, "pads_without_a_via": no_via,
         "rails_routed_as_tracks": plan["track_rails"],
         "plane_regions": len(shapes["polygons"]), "plane_links": shapes["links"], "plane_links_narrow": shapes["narrow_links"],
@@ -773,6 +804,17 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
     name = "motherboard_routing.json" if source == "grid" else "motherboard_routing_freerouting.json"
     (ROOT / "verification/results" / name).write_text(json.dumps(res, indent=1) + "\n")
     print(json.dumps({k: v for k, v in res.items() if k != "power_layer_of_rail"}, indent=1))
+
+
+def label(board, open_now: int, total: int, router: str):
+    """The placement board's title block and drawing note call it unrouted; the routed copy says what it is instead."""
+    tb = board.GetTitleBlock()
+    tb.SetComment(0, "MACHINE-ROUTED STUDY - NOT VERIFIED FOR FABRICATION")
+    tb.SetComment(1, f"Placed by motherboard/gen/gen_pcb.py, routed by motherboard/gen/route.py ({router})")
+    tb.SetComment(2, f"{open_now:,} of {total:,} connections open - no signal- or power-integrity work")
+    for item in board.GetDrawings():
+        if item.Type() == pcbnew.PCB_TEXT_T and "unrouted placement study" in item.GetText():
+            item.SetText(item.GetText().replace("unrouted placement study", "machine-routed study"))
 
 
 def copper_union(board):

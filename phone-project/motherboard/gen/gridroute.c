@@ -38,7 +38,8 @@
  *   SEGC code layer x0 y0 x1 y1 half     a track already on the board (fixed copper)
  *   GROUP pad group                      pads (and round pads) of one net already joined by copper: reaching one
  *                                        reaches all, so the net is complete when its groups are joined
- * Options: --seconds S (negotiation time), --outer-vias-only (vias only between F.Cu and In2.Cu or In7.Cu and
+ * Options: --seconds S (negotiation time; a safety net: negotiation normally ends by the stall rule, and STAT
+ *   stopped_by_time_limit says when it did not), --outer-vias-only (vias only between F.Cu and In2.Cu or In7.Cu and
  *   B.Cu, so they cross no power layer), --iterations, --pf, --pf-growth, --history.
  * Output: SEG code layer x0 y0 x1 y1 width / VIA code x y top bottom / OPEN code count / STAT key value
  *
@@ -826,7 +827,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "grid %dx%d x %d layers, %d nets to route, %d pads, %d fixed shapes, %d holes, %d pads with no free grid point; set up in %.1f s\n",
             NX, NY, NL, norder, npads, nshapes, nholes, noterm, now() - t0);
 
-    int it, total = 0, best = -1, best_it = 0;
+    int it, total = 0, best = -1, best_it = 0, timed_out = 0;
     float pf = PF0;
     for (it = 0; it < MAXIT; it++) {
         int rerouted = 0;
@@ -850,7 +851,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "round %2d  pf %8.0f  rerouted %3d  nets in conflict %3d  conflicting points %6d  open %3d  %.0f s, %ld expansions\n",
                 it, pf, rerouted, nconf, total, open, now() - t0, expansions);
         if (best < 0 || total < best) { best = total; best_it = it; }
-        if (!total || now() - t0 > TLIMIT || it - best_it >= STALL) break;
+        if (!total || it - best_it >= STALL) break;
+        if (now() - t0 > TLIMIT) { timed_out = 1; break; }   /* reported: a result the clock ended depends on the machine */
         pf = pf * PFM < PF_MAX ? pf * PFM : PF_MAX;
     }
     /* what still conflicts: take out the worst net until none does, then try those again with conflicts forbidden */
@@ -896,8 +898,9 @@ int main(int argc, char **argv)
         conns += g - 1;
     }
     printf("STAT nets %d\nSTAT connections %d\nSTAT open %d\nSTAT rounds %d\nSTAT conflicts_left %d\n"
-           "STAT nets_taken_out %d\nSTAT nets_put_back %d\nSTAT segments %ld\nSTAT vias %ld\nSTAT seconds %.0f\nSTAT pads_with_no_free_grid_point %d\n",
-           norder, conns, open, it + 1, final, taken, back, segs, vias, now() - t0, noterm);
+           "STAT nets_taken_out %d\nSTAT nets_put_back %d\nSTAT segments %ld\nSTAT vias %ld\nSTAT seconds %.0f\nSTAT pads_with_no_free_grid_point %d\n"
+           "STAT stopped_by_time_limit %d\n",
+           norder, conns, open, it + 1, final, taken, back, segs, vias, now() - t0, noterm, timed_out);
     fprintf(stderr, "done: %d of %d connections open, %d conflicts left, %d nets taken out and %d partly put back, %.0f s\n",
             open, conns, final, taken, back, now() - t0);
     return final ? 3 : 0;

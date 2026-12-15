@@ -19,13 +19,13 @@ BUSYBOX_DEB ?=
 OPENSBI_DEB ?=
 FREEROUTING ?=
 FR_PASSES   ?= 2
-FR_SECONDS  ?= 1700
+FR_SECONDS  ?= 3600
 GRID_SECONDS ?= 1500
 
-.PHONY: help venv quick mech spec route autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts drawing synth weights planes pages
+.PHONY: help venv quick mech spec route route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts drawing synth weights planes pages
 
 help:
-	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
+	@grep -E '^[a-z][a-z0-9-]*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
 
 venv: ## create .venv and install Python dependencies
 	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
@@ -63,10 +63,13 @@ mech: ## mechanical model: interference, envelope, heights, mass, STEP, pictures
 spec: ## tokens per weight sweep with tree-speculative decoding (needs DRAFT= and TARGET= GGUF files sharing a tokenizer, and llama-cpp-python in the venv)
 	$(PY) npu/model/spec_tree.py --draft $(DRAFT) --target $(TARGET) --out build/spec_tree.json
 
-route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count (needs a C compiler; about 40 minutes)
+route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count (needs a C compiler; about 20 minutes)
 	$(SYSPY) motherboard/gen/route.py plan
 	$(SYSPY) motherboard/gen/route.py grid --seconds $(GRID_SECONDS)
 	$(SYSPY) motherboard/gen/route.py finish
+
+route-plot: ## draw the routed board's copper layers: motherboard/kicad/plots/routed-layers.png (needs kicad-cli, node with playwright, Pillow)
+	$(SYSPY) motherboard/gen/plot_routed.py
 
 autoroute: ## for comparison: the same board through Freerouting 2.1.0 (FREEROUTING=path/to/freerouting-2.1.0.jar; about 40 minutes)
 	@test -n "$(FREEROUTING)" || { echo "pass FREEROUTING=/path/to/freerouting-2.1.0.jar"; exit 1; }
