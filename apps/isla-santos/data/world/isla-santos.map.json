@@ -1,0 +1,1195 @@
+{
+  "version": 1,
+  "name": "Isla Santos",
+  "units": "metres",
+  "axes": {
+    "x": "east",
+    "y": "up",
+    "z": "south"
+  },
+  "bounds": {
+    "minX": -8000,
+    "maxX": 8000,
+    "minZ": -8800,
+    "maxZ": 8400
+  },
+  "reference": {
+    "image": "IMG_0768.webp",
+    "status": "missing",
+    "imageToWorld": null,
+    "scaleBarKm": 5,
+    "notes": "The reference image was not attached to the development session that authored this file. Layout is derived from the written brief (sections 3.2-3.8, 4): relative positions of every named district, freeways I-1..I-4, rail and water bodies. Put the image at data/world/reference/IMG_0768.webp and use the in-game map overlay (map screen, key O) to calibrate, then set status to \"calibrated\"."
+  },
+  "coastline": [[-4750, -6250], [-4450, -6600], [-4150, -6750], [-3900, -7000], [-3500, -7120], [-3150, -7330], [-2700, -7350], [-2350, -7250], [-1950, -7420], [-1500, -7520], [-1100, -7560], [-650, -7700], [-300, -7620], [100, -7560], [500, -7600], [900, -7460], [1300, -7450], [1700, -7300], [2100, -7320], [2500, -7120], [2800, -7060], [3200, -6930], [3500, -6760], [3800, -6620], [4100, -6360], [4450, -6150], [4700, -5850], [4950, -5600], [5200, -5300], [5450, -4950], [5600, -4650], [5750, -4300], [5850, -4000], [5980, -3700], [6100, -3400], [6300, -3050], [6380, -2800], [6200, -2550], [6250, -2300], [6320, -1800], [6420, -1200], [6480, -700], [6600, -350], [6680, -100], [6520, 120], [6460, 400], [6400, 700], [6330, 1000], [6260, 1250], [6150, 1550], [6060, 1800], [5960, 2050], [5860, 2300], [5780, 2550], [5720, 2800], [5660, 3050], [5600, 3300], [5560, 3550], [5540, 3800], [5420, 4050], [5280, 4300], [5080, 4500], [4820, 4700], [4520, 4860], [4200, 5000], [3950, 5150], [3800, 5300], [3720, 5650], [3700, 6000], [3650, 6350], [3600, 6650], [3480, 6880], [3400, 7000], [3000, 7080], [2600, 7150], [2050, 7200], [1500, 7200], [950, 7180], [400, 7150], [-100, 7060], [-600, 7000], [-1100, 6960], [-1500, 6950], [-2800, 6920], [-4000, 6900], [-5000, 6880], [-5350, 6700], [-5600, 6300], [-5800, 5900], [-5950, 5400], [-6100, 4900], [-6200, 4500], [-6280, 4100], [-6320, 3700], [-6400, 3250], [-6460, 2800], [-6500, 2350], [-6520, 1900], [-6560, 1450], [-6580, 1000], [-6560, 600], [-6520, 200], [-6470, -150], [-6400, -500], [-6330, -850], [-6270, -1200], [-6190, -1550], [-6150, -1900], [-6120, -2250], [-6080, -2600], [-6040, -2900], [-6050, -3200], [-5980, -3550], [-5850, -3900], [-5700, -4300], [-5520, -4700], [-5350, -5100], [-5150, -5550], [-4950, -5900]],
+  "islands": [
+    {
+      "id": "terminal_island_land",
+      "name": "Terminal Island",
+      "polygon": [[800, 5500], [2100, 5400], [2400, 5800], [2450, 6500], [2200, 7000], [900, 7000], [700, 6300]]
+    }
+  ],
+  "waterBodies": [
+    {
+      "id": "santos_harbor",
+      "name": "Santos Harbor",
+      "kind": "harbor",
+      "surface": 0,
+      "depth": 18,
+      "polygon": [[350, 4950], [1500, 4780], [2750, 4880], [2950, 5300], [3000, 6200], [3150, 7600], [250, 7600], [220, 6200], [280, 5400]]
+    },
+    {
+      "id": "corona_reservoir",
+      "name": "Corona Reservoir",
+      "kind": "reservoir",
+      "surface": 392,
+      "depth": 45,
+      "polygon": [[-2300, -5150], [-1750, -5300], [-1250, -5080], [-1150, -4700], [-1500, -4500], [-2000, -4580], [-2380, -4820]]
+    },
+    {
+      "id": "lake_miramar",
+      "name": "Lake Miramar",
+      "kind": "lake",
+      "surface": 42,
+      "depth": 9,
+      "polygon": [[-4450, -1900], [-4000, -2030], [-3520, -1860], [-3450, -1480], [-3900, -1280], [-4380, -1420]]
+    },
+    {
+      "id": "marina_basin",
+      "name": "Marina Basin",
+      "kind": "marina",
+      "surface": 0,
+      "depth": 7,
+      "polygon": [[4950, 3150], [5350, 2980], [6000, 3050], [6000, 3950], [5300, 3920], [4950, 3620]]
+    },
+    {
+      "id": "wetlands_lagoon",
+      "name": "Wetlands Lagoon",
+      "kind": "lagoon",
+      "surface": 0,
+      "depth": 2.5,
+      "polygon": [[5550, -3350], [6000, -3150], [6500, -2950], [6450, -2350], [5900, -2450], [5550, -2800]]
+    },
+    {
+      "id": "wetlands_channel",
+      "name": "Corona Creek Channel",
+      "kind": "channel",
+      "surface": 0.4,
+      "depth": 2,
+      "polygon": [[5150, -3950], [5350, -3880], [5640, -3260], [5560, -3200], [5260, -3640]]
+    },
+    {
+      "id": "davios_lake",
+      "name": "Davios Park Lake",
+      "kind": "lake",
+      "surface": 14,
+      "depth": 3,
+      "polygon": [[220, 2780], [470, 2760], [500, 2950], [240, 2980]]
+    }
+  ],
+  "elevation": {
+    "controls": [[0, 0, 40, 1500], [350, -1300, 55, 800], [-1950, -1550, 72, 1000], [-3350, 300, 24, 1100], [-1700, 500, 30, 800], [-5800, 700, 4, 700], [-5600, -3000, 8, 600], [-5600, 3200, 5, 800], [-4300, -2500, 92, 900], [-4650, -700, 42, 900], [2150, -700, 44, 1000], [4100, -1800, 55, 1100], [3750, 400, 82, 900], [3400, -3500, 112, 1000], [5700, 400, 6, 700], [5600, -3000, 1.5, 900], [4700, 3300, 5, 900], [-300, 1650, 22, 900], [1300, 1400, 20, 800], [-1900, 2200, 46, 900], [-1300, 3600, 14, 1000], [300, 2850, 15, 700], [2300, 2900, 9, 1000], [700, 4300, 5, 800], [3300, 5500, 4, 800], [1600, 6200, 3, 700], [-3400, 5300, 6, 1700], [-2500, -3300, 175, 900], [500, -3300, 250, 1100], [3500, -5000, 215, 900], [-2500, -6800, 560, 1000]],
+    "ridges": [
+      {
+        "id": "monte_corona_main",
+        "name": "Monte Corona main ridge",
+        "points": [[-4800, -5400, 380, 900], [-3600, -5800, 720, 1100], [-2200, -6050, 1010, 1200], [-800, -6100, 1220, 1300], [500, -5900, 1352, 1300], [1700, -5750, 1150, 1200], [2900, -5950, 870, 1100], [3900, -6050, 600, 1000], [4700, -5500, 320, 800]]
+      },
+      {
+        "id": "observatory_spur",
+        "name": "Observatory spur",
+        "points": [[200, -5600, 1150, 900], [-300, -4900, 720, 700], [-800, -4250, 345, 550], [-700, -3600, 180, 450]]
+      },
+      {
+        "id": "ridgeline_spur",
+        "name": "Ridgeline spur",
+        "points": [[1700, -5500, 1050, 800], [1900, -4700, 560, 650], [2000, -3900, 270, 500]]
+      },
+      {
+        "id": "richman_spur",
+        "name": "Richman spur",
+        "points": [[-2800, -5700, 850, 800], [-2600, -4500, 420, 650], [-2300, -3500, 200, 500]]
+      },
+      {
+        "id": "palomino_east_hills",
+        "name": "Palomino east hills",
+        "points": [[4400, -5300, 430, 700], [4650, -4200, 260, 600], [4500, -3300, 140, 500]]
+      },
+      {
+        "id": "cypress_ridge",
+        "name": "Cypress ridge",
+        "points": [[3300, -200, 95, 500], [3900, 500, 120, 500], [4400, 1300, 70, 450]]
+      }
+    ],
+    "peaks": [
+      {
+        "id": "mt_corona",
+        "name": "Mt. Corona",
+        "position": [500, -5900],
+        "elevation": 1352,
+        "radius": 700
+      }
+    ],
+    "shoreRamp": {
+      "beach": 260,
+      "cliff": 40,
+      "default": 140
+    },
+    "cliffCoasts": [
+      {
+        "id": "north_cliffs",
+        "polyline": [[-4700, -6300], [-3500, -7150], [-1100, -7550], [1300, -7450], [3500, -6750], [4700, -5850]]
+      },
+      {
+        "id": "pacifica_bluffs",
+        "polyline": [[-5520, -4700], [-5150, -5550], [-4700, -6300]]
+      }
+    ]
+  },
+  "districts": [
+    {
+      "id": "downtown",
+      "name": "Downtown Isla Santos (CBD)",
+      "seed": [0, 0],
+      "radius": 950,
+      "archetype": "cbd",
+      "wealth": 0.85,
+      "density": 1.0,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [115, 115]
+      },
+      "character": "The skyline. Glass-and-steel towers mixed with 1920s stone banks and 1980s postmodern slabs; no two towers share a silhouette. Plazas, underground parking ramps, rooftop helipads, food trucks at lunch, suits by day, empty canyons and lit lobbies at night. Sound: traffic echo between towers, HVAC hum, sirens bouncing off glass.",
+      "briefRef": "3.5"
+    },
+    {
+      "id": "pillbox_district",
+      "name": "Pillbox District",
+      "seed": [350, -1300],
+      "radius": 620,
+      "archetype": "civic_medical",
+      "wealth": 0.6,
+      "density": 0.8,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [130, 110]
+      },
+      "character": "Civic and medical quarter just north of the core: the Pillbox Medical Center campus, courthouse, county offices, parking structures, ambulance bays. Mid-rise concrete, brutalist civic buildings, palm-lined medians.",
+      "briefRef": "3.5"
+    },
+    {
+      "id": "rockford_hills",
+      "name": "Rockford Hills",
+      "seed": [-1950, -1550],
+      "radius": 820,
+      "archetype": "premium_commercial",
+      "wealth": 0.95,
+      "density": 0.6,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 12,
+        "block": [140, 100]
+      },
+      "character": "Premium commercial and residential: designer boutiques on a palm-lined shopping avenue, low luxury retail with valet stands, art galleries, manicured hedges, then gated villas climbing the hills to the north. Exotic cars, tourists with shopping bags, quiet at night.",
+      "briefRef": "3.3/3.5"
+    },
+    {
+      "id": "eastwood_uptown",
+      "name": "Eastwood (Uptown)",
+      "seed": [2150, -700],
+      "radius": 820,
+      "archetype": "uptown",
+      "wealth": 0.7,
+      "density": 0.8,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [120, 120]
+      },
+      "character": "Uptown: converted warehouses, mid-rise apartments, rooftop bars, tech offices, brunch spots, bike lanes. Younger crowd, busy nightlife, live-music venues.",
+      "briefRef": "3.3/3.5/3.6"
+    },
+    {
+      "id": "little_seoul",
+      "name": "Little Seoul",
+      "seed": [-1700, 500],
+      "radius": 650,
+      "archetype": "urban_mixed",
+      "wealth": 0.45,
+      "density": 0.9,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [90, 140]
+      },
+      "character": "Dense Korean-American neighbourhood: neon signage in two scripts, karaoke bars, BBQ restaurants, mini-malls with parking lots in front, apartment blocks, busy 24-hour street life.",
+      "briefRef": "3.4/3.5"
+    },
+    {
+      "id": "westside",
+      "name": "Westside",
+      "seed": [-3350, 300],
+      "radius": 820,
+      "archetype": "urban_mixed",
+      "wealth": 0.5,
+      "density": 0.7,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [100, 160]
+      },
+      "character": "Mixed residential/commercial corridor between downtown and the beaches: dingbat apartments, strip malls, auto shops, taco stands, a farmers market. Steady traffic on the boulevards.",
+      "briefRef": "3.4/3.5"
+    },
+    {
+      "id": "strawberry",
+      "name": "Strawberry",
+      "seed": [-300, 1650],
+      "radius": 700,
+      "archetype": "urban_dense",
+      "wealth": 0.25,
+      "density": 0.75,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [80, 160]
+      },
+      "character": "Working-class inner-city neighbourhood south of downtown: low stucco houses with barred windows, corner liquor stores, laundromats, murals, basketball courts, freeway noise overhead. Tight community, wary of outsiders.",
+      "briefRef": "3.5/3.7"
+    },
+    {
+      "id": "mission_row",
+      "name": "Mission Row",
+      "seed": [1300, 1400],
+      "radius": 650,
+      "archetype": "urban_dense",
+      "wealth": 0.35,
+      "density": 0.8,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [100, 100]
+      },
+      "character": "Old commercial district south-east of the core: brick warehouses turned lofts, wholesale markets, missions and shelters, the ISPD central police station, rail lines and bail-bond offices.",
+      "briefRef": "3.5/3.7"
+    },
+    {
+      "id": "chamberlain_hills",
+      "name": "Chamberlain Hills",
+      "seed": [-1900, 2200],
+      "radius": 760,
+      "archetype": "urban_dense",
+      "wealth": 0.25,
+      "density": 0.65,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 15,
+        "block": [90, 150]
+      },
+      "character": "Hilly working-class residential area south-west of downtown: duplexes, small churches, corner stores, overgrown lots, street murals. Views back to the skyline.",
+      "briefRef": "3.5/3.7"
+    },
+    {
+      "id": "vinewood_hills",
+      "name": "Vinewood Hills",
+      "seed": [500, -3300],
+      "radius": 1050,
+      "archetype": "hillside_estates",
+      "wealth": 0.9,
+      "density": 0.25,
+      "streets": {
+        "pattern": "winding",
+        "orientationDeg": 0,
+        "block": [160, 160]
+      },
+      "character": "Hillside estates on the southern slopes of the Monte Corona Range: cantilevered modernist houses on stilts, switchback roads, infinity pools over the city, celebrity homes behind gates, coyotes at night.",
+      "briefRef": "3.2/3.3"
+    },
+    {
+      "id": "richman_estates",
+      "name": "Richman Estates",
+      "seed": [-2500, -3300],
+      "radius": 900,
+      "archetype": "luxury_estates",
+      "wealth": 1.0,
+      "density": 0.12,
+      "streets": {
+        "pattern": "winding",
+        "orientationDeg": 0,
+        "block": [260, 260]
+      },
+      "character": "The richest enclave: very large estates on huge lots, long private driveways, Mediterranean and neo-classical mansions, tennis courts, a country club. Almost no pedestrians, private security patrols. Must feel unlike any suburb.",
+      "briefRef": "3.2/3.3"
+    },
+    {
+      "id": "miramar_heights",
+      "name": "Miramar Heights",
+      "seed": [-4300, -2500],
+      "radius": 800,
+      "archetype": "hillside_estates",
+      "wealth": 0.75,
+      "density": 0.35,
+      "streets": {
+        "pattern": "organic",
+        "orientationDeg": 0,
+        "block": [120, 120]
+      },
+      "character": "Upscale hillside neighbourhood above Lake Miramar: craftsman and mid-century homes, curving streets, joggers around the lake, ocean views to the west.",
+      "briefRef": "3.3/3.4"
+    },
+    {
+      "id": "del_perro_estates",
+      "name": "Del Perro Estates",
+      "seed": [-4650, -700],
+      "radius": 800,
+      "archetype": "upscale_residential",
+      "wealth": 0.8,
+      "density": 0.45,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": -10,
+        "block": [120, 120]
+      },
+      "character": "Upscale coastal residential: Spanish-revival homes, wide palm-lined streets, boutique high street, ocean breeze.",
+      "briefRef": "3.3"
+    },
+    {
+      "id": "pacifica_beach",
+      "name": "Pacifica Beach",
+      "seed": [-5650, -3350],
+      "radius": 620,
+      "archetype": "beachfront",
+      "wealth": 0.65,
+      "density": 0.4,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": -12,
+        "block": [90, 140]
+      },
+      "character": "Northern surf beach under the bluffs: surf shops, beach cottages, a lifeguard HQ, food shacks, parking lots full of vans at dawn.",
+      "briefRef": "3.4"
+    },
+    {
+      "id": "vespucci_beach",
+      "name": "Vespucci Beach",
+      "seed": [-5850, 700],
+      "radius": 660,
+      "archetype": "beachfront",
+      "wealth": 0.5,
+      "density": 0.6,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": -4,
+        "block": [80, 130]
+      },
+      "character": "The famous boardwalk beach: pier with fairground, muscle beach, skate park, street performers, canals with narrow houses, tourist crowds and nightlife.",
+      "briefRef": "3.4"
+    },
+    {
+      "id": "del_sol_beach",
+      "name": "Del Sol Beach",
+      "seed": [-5650, 3200],
+      "radius": 700,
+      "archetype": "beachfront",
+      "wealth": 0.55,
+      "density": 0.45,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 8,
+        "block": [90, 140]
+      },
+      "character": "Southern beach community near the airport flight path: motels, beach volleyball, seafood restaurants, planes roaring overhead.",
+      "briefRef": "3.4"
+    },
+    {
+      "id": "elwood_suburbs",
+      "name": "Elwood Suburbs",
+      "seed": [4100, -1800],
+      "radius": 900,
+      "archetype": "suburban",
+      "wealth": 0.55,
+      "density": 0.4,
+      "streets": {
+        "pattern": "organic",
+        "orientationDeg": 0,
+        "block": [110, 150]
+      },
+      "character": "Middle-class suburbia: ranch houses, cul-de-sacs, strip malls, schools, a community college. Kids on bikes, sprinklers, barbecues.",
+      "briefRef": "3.3/3.6"
+    },
+    {
+      "id": "cypress_heights",
+      "name": "Cypress Heights",
+      "seed": [3750, 400],
+      "radius": 850,
+      "archetype": "suburban",
+      "wealth": 0.5,
+      "density": 0.45,
+      "streets": {
+        "pattern": "organic",
+        "orientationDeg": 0,
+        "block": [110, 140]
+      },
+      "character": "Hilly eastern suburb: cypress trees, older bungalows, a reservoir park, small commercial strip on the ridge road, views over downtown.",
+      "briefRef": "3.3/3.6"
+    },
+    {
+      "id": "northridge_suburbs",
+      "name": "Northridge Suburbs",
+      "seed": [3400, -3500],
+      "radius": 900,
+      "archetype": "suburban",
+      "wealth": 0.6,
+      "density": 0.35,
+      "streets": {
+        "pattern": "organic",
+        "orientationDeg": 0,
+        "block": [120, 160]
+      },
+      "character": "Newer master-planned suburbs at the foot of the mountains: stucco tract homes, big-box retail, wide arterials, hiking trailheads.",
+      "briefRef": "3.2/3.3/3.6"
+    },
+    {
+      "id": "oceanview_beach",
+      "name": "Oceanview Beach",
+      "seed": [5750, 500],
+      "radius": 620,
+      "archetype": "beachfront",
+      "wealth": 0.6,
+      "density": 0.5,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 6,
+        "block": [90, 130]
+      },
+      "character": "East-coast beach town: pastel apartments, family beach, fishing pier, lighthouse on the point, sunrise joggers.",
+      "briefRef": "3.6"
+    },
+    {
+      "id": "los_santos_wetlands",
+      "name": "Los Santos Wetlands",
+      "seed": [5600, -3000],
+      "radius": 720,
+      "archetype": "wetlands",
+      "wealth": 0.2,
+      "density": 0.05,
+      "streets": {
+        "pattern": "rural",
+        "orientationDeg": 0,
+        "block": [400, 400]
+      },
+      "character": "Protected estuary: reed beds, tidal channels, boardwalk trails, herons and egrets, an abandoned cannery, smugglers using the channels at night.",
+      "briefRef": "3.6"
+    },
+    {
+      "id": "marina_district",
+      "name": "Marina District",
+      "seed": [4700, 3300],
+      "radius": 800,
+      "archetype": "marina",
+      "wealth": 0.8,
+      "density": 0.55,
+      "streets": {
+        "pattern": "organic",
+        "orientationDeg": 0,
+        "block": [110, 110]
+      },
+      "character": "Yacht marina on the south-east coast: moored sailboats and superyachts, waterfront condos, seafood restaurants, boat dealerships, a yacht club.",
+      "briefRef": "3.6/3.7/3.8"
+    },
+    {
+      "id": "la_mesa_industrial",
+      "name": "La Mesa Industrial",
+      "seed": [2300, 2900],
+      "radius": 860,
+      "archetype": "industrial",
+      "wealth": 0.2,
+      "density": 0.6,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [220, 180]
+      },
+      "character": "Functional industry: warehouses, a rail yard, recycling plant, cement works, truck depots, chain-link fences, forklifts and semis by day, empty and lit by sodium lamps at night.",
+      "briefRef": "3.7"
+    },
+    {
+      "id": "banning",
+      "name": "Banning",
+      "seed": [700, 4300],
+      "radius": 700,
+      "archetype": "industrial",
+      "wealth": 0.2,
+      "density": 0.6,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [150, 120]
+      },
+      "character": "Port-side district: container yards, truck stops, union hall, worker housing, bars for dockworkers, the bridge to Terminal Island overhead.",
+      "briefRef": "3.7/3.8"
+    },
+    {
+      "id": "rancho_vista",
+      "name": "Rancho Vista",
+      "seed": [-1300, 3600],
+      "radius": 760,
+      "archetype": "suburban",
+      "wealth": 0.3,
+      "density": 0.55,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 8,
+        "block": [90, 160]
+      },
+      "character": "Working-class suburb south of the city: small houses with front yards, taquerias, auto-body shops, a high school football field, freeway sound walls.",
+      "briefRef": "3.7"
+    },
+    {
+      "id": "davios_park",
+      "name": "Davios Park",
+      "seed": [300, 2850],
+      "radius": 560,
+      "archetype": "park_neighbourhood",
+      "wealth": 0.35,
+      "density": 0.5,
+      "streets": {
+        "pattern": "grid",
+        "orientationDeg": 0,
+        "block": [110, 110]
+      },
+      "character": "Neighbourhood built around Davios Park — the city's big public park: sports fields, a lake, a bandstand, weekend markets and pick-up football.",
+      "briefRef": "3.7"
+    },
+    {
+      "id": "isla_santos_port",
+      "name": "Isla Santos Port",
+      "seed": [3300, 5500],
+      "radius": 660,
+      "archetype": "port",
+      "wealth": 0.2,
+      "density": 0.3,
+      "streets": {
+        "pattern": "none",
+        "orientationDeg": 0,
+        "block": [300, 300]
+      },
+      "character": "Container terminal: gantry cranes, stacked containers, straddle carriers, customs sheds, ships at berth, trucks queueing at the gate.",
+      "briefRef": "3.8"
+    },
+    {
+      "id": "terminal_island",
+      "name": "Terminal Island",
+      "seed": [1600, 6200],
+      "radius": 600,
+      "archetype": "port",
+      "wealth": 0.15,
+      "density": 0.25,
+      "streets": {
+        "pattern": "none",
+        "orientationDeg": 0,
+        "block": [300, 300]
+      },
+      "character": "Industrial island in Santos Harbor reached by bridges: bulk terminals, a fish cannery, a prison facility, oil tanks, container stacks.",
+      "briefRef": "3.8"
+    },
+    {
+      "id": "isla_santos_international_airport",
+      "name": "Isla Santos International Airport (ISI)",
+      "seed": [-3400, 5300],
+      "radius": 1450,
+      "archetype": "airport",
+      "wealth": 0.5,
+      "density": 0.3,
+      "streets": {
+        "pattern": "none",
+        "orientationDeg": 0,
+        "block": [500, 500]
+      },
+      "character": "ISI: two parallel runways, taxiways, a terminal complex with gates and jet bridges, cargo apron, control tower, rental-car lots, long-term parking, perimeter fence.",
+      "briefRef": "3.8"
+    },
+    {
+      "id": "monte_corona_range",
+      "name": "Monte Corona Range",
+      "seed": [0, -6050],
+      "radius": 1850,
+      "archetype": "mountain",
+      "wealth": 0.3,
+      "density": 0.02,
+      "streets": {
+        "pattern": "rural",
+        "orientationDeg": 0,
+        "block": [600, 600]
+      },
+      "character": "The mountains: pine and chaparral, granite outcrops, switchback roads, fire roads, viewpoints, radio masts, the summit of Mt. Corona.",
+      "briefRef": "3.2"
+    },
+    {
+      "id": "north_highlands",
+      "name": "North Highlands",
+      "seed": [-2500, -6800],
+      "radius": 900,
+      "archetype": "highlands",
+      "wealth": 0.35,
+      "density": 0.04,
+      "streets": {
+        "pattern": "rural",
+        "orientationDeg": 0,
+        "block": [500, 500]
+      },
+      "character": "Remote plateau behind the range: ranches, a lookout tower, cabins, a gas station on the highway, sea cliffs to the north.",
+      "briefRef": "3.2"
+    },
+    {
+      "id": "palomino_valley",
+      "name": "Palomino Valley",
+      "seed": [3500, -5000],
+      "radius": 900,
+      "archetype": "rural_valley",
+      "wealth": 0.4,
+      "density": 0.06,
+      "streets": {
+        "pattern": "rural",
+        "orientationDeg": 0,
+        "block": [400, 400]
+      },
+      "character": "Green valley between the range and the eastern hills: horse ranches, a winery, the rail line north, a small main street.",
+      "briefRef": "3.2"
+    }
+  ],
+  "zones": [
+    {
+      "id": "miramar_park",
+      "name": "Miramar Park",
+      "kind": "park",
+      "districtId": "miramar_heights",
+      "polygon": [[-4750, -2150], [-3950, -2300], [-3250, -2000], [-3150, -1250], [-3800, -1000], [-4600, -1200]]
+    },
+    {
+      "id": "davios_park_grounds",
+      "name": "Davios Park",
+      "kind": "park",
+      "districtId": "davios_park",
+      "polygon": [[-50, 2600], [650, 2580], [700, 3150], [-30, 3180]]
+    },
+    {
+      "id": "ridgeline_park",
+      "name": "Ridgeline Park",
+      "kind": "park",
+      "districtId": "monte_corona_range",
+      "polygon": [[1400, -5000], [2400, -5050], [2500, -4000], [1600, -3700], [1300, -4300]]
+    },
+    {
+      "id": "observatory_grounds",
+      "name": "Corona Observatory Grounds",
+      "kind": "park",
+      "districtId": "monte_corona_range",
+      "polygon": [[-1050, -4420], [-560, -4420], [-520, -4080], [-1000, -4060]],
+      "flattenTo": 338
+    },
+    {
+      "id": "isi_airfield",
+      "name": "ISI Airfield",
+      "kind": "airport",
+      "districtId": "isla_santos_international_airport",
+      "polygon": [[-5250, 4150], [-1500, 4150], [-1400, 6750], [-5300, 6600]],
+      "flattenTo": 6
+    },
+    {
+      "id": "port_terminal",
+      "name": "Santos Container Terminal",
+      "kind": "port",
+      "districtId": "isla_santos_port",
+      "polygon": [[2950, 4950], [3900, 5000], [3700, 7000], [3050, 7000]],
+      "flattenTo": 4
+    },
+    {
+      "id": "terminal_island_yards",
+      "name": "Terminal Island Yards",
+      "kind": "port",
+      "districtId": "terminal_island",
+      "polygon": [[820, 5520], [2080, 5420], [2380, 5800], [2420, 6500], [2180, 6960], [920, 6960], [720, 6300]],
+      "flattenTo": 3
+    },
+    {
+      "id": "la_mesa_rail_yard",
+      "name": "La Mesa Rail Yard",
+      "kind": "rail_yard",
+      "districtId": "la_mesa_industrial",
+      "polygon": [[1650, 2900], [2150, 2950], [2350, 3700], [1900, 3700]],
+      "flattenTo": 9
+    },
+    {
+      "id": "plaza_de_los_santos",
+      "name": "Plaza de los Santos",
+      "kind": "plaza",
+      "districtId": "downtown",
+      "polygon": [[-120, -120], [120, -120], [120, 120], [-120, 120]]
+    },
+    {
+      "id": "wetlands_reserve",
+      "name": "Los Santos Wetlands Reserve",
+      "kind": "wetlands",
+      "districtId": "los_santos_wetlands",
+      "polygon": [[5050, -4250], [5750, -4350], [6350, -3300], [6350, -2000], [5500, -1950], [4950, -2650]]
+    },
+    {
+      "id": "pacifica_sands",
+      "name": "Pacifica Beach sands",
+      "kind": "beach",
+      "districtId": "pacifica_beach",
+      "polygon": [[-6150, -4050], [-5900, -3950], [-5850, -2600], [-6200, -2550]]
+    },
+    {
+      "id": "vespucci_sands",
+      "name": "Vespucci Beach sands",
+      "kind": "beach",
+      "districtId": "vespucci_beach",
+      "polygon": [[-6600, -300], [-6250, -300], [-6250, 1700], [-6600, 1700]]
+    },
+    {
+      "id": "del_sol_sands",
+      "name": "Del Sol Beach sands",
+      "kind": "beach",
+      "districtId": "del_sol_beach",
+      "polygon": [[-6450, 2400], [-6150, 2400], [-5950, 3900], [-6300, 3950]]
+    },
+    {
+      "id": "oceanview_sands",
+      "name": "Oceanview Beach sands",
+      "kind": "beach",
+      "districtId": "oceanview_beach",
+      "polygon": [[6150, -500], [6550, -500], [6550, 1300], [6150, 1300]]
+    },
+    {
+      "id": "corona_dam",
+      "name": "Corona Dam",
+      "kind": "dam",
+      "districtId": "monte_corona_range",
+      "polygon": [[-1700, -4520], [-1300, -4520], [-1300, -4380], [-1700, -4380]]
+    }
+  ],
+  "roads": [
+    {
+      "id": "i1",
+      "name": "Interstate 1 — West Santos Freeway",
+      "ref": "I-1",
+      "class": "freeway",
+      "lanes": 4,
+      "speedKmh": 110,
+      "points": [[-4100, -3400], [-3650, -2350], [-3300, -1200], [-3080, 0], [-2900, 1100], [-2650, 2300], [-2350, 3300], [-2150, 3950]]
+    },
+    {
+      "id": "i2",
+      "name": "Interstate 2 — East Santos Freeway",
+      "ref": "I-2",
+      "class": "freeway",
+      "lanes": 4,
+      "speedKmh": 110,
+      "points": [[3300, -4250], [3450, -3000], [3380, -1800], [3150, -700], [3050, 400], [2920, 1600], [2760, 2600], [2640, 3450], [2750, 4600]]
+    },
+    {
+      "id": "i3",
+      "name": "Interstate 3 — Crosstown Freeway",
+      "ref": "I-3",
+      "class": "freeway",
+      "lanes": 4,
+      "speedKmh": 100,
+      "points": [[-5150, -1000], [-3300, -1150], [-1900, -950], [-700, -850], [400, -800], [1650, -760], [3150, -700], [4500, -450], [5800, -120]]
+    },
+    {
+      "id": "i4",
+      "name": "Interstate 4 — Harbor Freeway",
+      "ref": "I-4",
+      "class": "freeway",
+      "lanes": 4,
+      "speedKmh": 110,
+      "points": [[-4500, 4000], [-2900, 3920], [-2150, 3950], [-1000, 3720], [200, 3520], [1500, 3500], [2640, 3450], [3800, 3250], [4800, 2900]]
+    },
+    {
+      "id": "sr_corona_hwy",
+      "name": "Corona Highway",
+      "ref": "SR-9",
+      "class": "mountain",
+      "lanes": 1,
+      "speedKmh": 70,
+      "points": [[400, -2650], [250, -3400], [800, -4000], [500, -4650], [1000, -5150], [700, -5550], [300, -6150], [-600, -6650], [-2000, -6850], [-3400, -6350], [-4200, -5650], [-4700, -4450], [-5250, -3800]]
+    },
+    {
+      "id": "sr_highland_loop",
+      "name": "Highland Loop",
+      "ref": "SR-12",
+      "class": "mountain",
+      "lanes": 1,
+      "speedKmh": 70,
+      "points": [[300, -6150], [1500, -6550], [2800, -6350], [3600, -5650], [3500, -4850], [3300, -4250]]
+    },
+    {
+      "id": "pacifica_blvd",
+      "name": "Pacífica Boulevard",
+      "class": "highway",
+      "lanes": 2,
+      "speedKmh": 70,
+      "points": [[-5250, -3800], [-5500, -3000], [-5800, -2000], [-5950, -1000], [-6050, 0], [-6050, 1000], [-5950, 2000], [-5800, 3000], [-5500, 4000], [-4500, 4000]]
+    },
+    {
+      "id": "oceanview_coast_rd",
+      "name": "Oceanview Coast Road",
+      "class": "highway",
+      "lanes": 1,
+      "speedKmh": 70,
+      "points": [[4800, 2900], [5500, 2100], [5900, 1000], [6000, 0], [5900, -1000], [5700, -1900], [5250, -2650], [5000, -3600], [4700, -4400], [3300, -4250]],
+      "bridges": [[5, 7]]
+    },
+    {
+      "id": "observatory_dr",
+      "name": "Observatory Drive",
+      "class": "collector",
+      "lanes": 1,
+      "speedKmh": 40,
+      "points": [[-250, -2450], [-300, -3000], [-700, -3400], [-500, -3800], [-800, -4200]]
+    },
+    {
+      "id": "reservoir_rd",
+      "name": "Reservoir Road",
+      "class": "collector",
+      "lanes": 1,
+      "speedKmh": 50,
+      "points": [[-2300, -2950], [-2100, -3600], [-1700, -4000], [-1500, -4450], [-1000, -4800], [-900, -5300], [-1500, -5500], [-2600, -5250], [-3400, -6350]]
+    },
+    {
+      "id": "santos_ave",
+      "name": "Santos Avenue",
+      "class": "arterial",
+      "lanes": 3,
+      "speedKmh": 50,
+      "points": [[0, -2450], [0, -800], [0, 0], [0, 1600], [100, 3400], [300, 4650]]
+    },
+    {
+      "id": "grand_meridian_ave",
+      "name": "Grand Meridian Avenue",
+      "class": "arterial",
+      "lanes": 3,
+      "speedKmh": 50,
+      "points": [[-5950, 250], [-3300, 300], [-1700, 250], [0, 200], [2100, 0], [3750, 350], [5900, 450]]
+    },
+    {
+      "id": "rockford_dr",
+      "name": "Rockford Drive",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[-1950, -2350], [-1950, -1550], [-1250, -700], [-450, -250]]
+    },
+    {
+      "id": "mission_ave",
+      "name": "Mission Avenue",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[1300, -250], [1300, 1400], [1500, 2600], [2300, 3000]]
+    },
+    {
+      "id": "strawberry_ave",
+      "name": "Strawberry Avenue",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[-300, 700], [-300, 1700], [-600, 2600], [-1300, 3600], [-1700, 3900]]
+    },
+    {
+      "id": "chamberlain_blvd",
+      "name": "Chamberlain Boulevard",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[-1000, 1200], [-1900, 2200], [-2700, 2600], [-3800, 3000], [-5800, 3000]]
+    },
+    {
+      "id": "eastwood_pkwy",
+      "name": "Eastwood Parkway",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 60,
+      "points": [[900, -1300], [2100, -1250], [3300, -1700], [4200, -2200], [5250, -2650]]
+    },
+    {
+      "id": "northridge_rd",
+      "name": "Northridge Road",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 60,
+      "points": [[2000, -1300], [2600, -2400], [3300, -3300], [3300, -4250]]
+    },
+    {
+      "id": "miramar_blvd",
+      "name": "Miramar Boulevard",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[-3300, -1150], [-4000, -2450], [-4700, -3100], [-5500, -3000]]
+    },
+    {
+      "id": "del_perro_blvd",
+      "name": "Del Perro Boulevard",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[-3200, -500], [-4600, -600], [-6050, -700]]
+    },
+    {
+      "id": "la_mesa_ave",
+      "name": "La Mesa Avenue",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[1300, 2600], [2300, 2700], [3500, 2700], [4800, 2900]]
+    },
+    {
+      "id": "airport_blvd",
+      "name": "Airport Boulevard",
+      "class": "arterial",
+      "lanes": 3,
+      "speedKmh": 60,
+      "points": [[-2150, 3950], [-1700, 4300], [-1650, 5300], [-2600, 5300]]
+    },
+    {
+      "id": "pillbox_ave",
+      "name": "Pillbox Avenue",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[-650, -1500], [400, -1450], [1400, -1350], [2000, -1300]]
+    },
+    {
+      "id": "canyon_blvd",
+      "name": "Canyon Boulevard",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[-1950, -2350], [-1000, -2300], [-250, -2450], [400, -2650], [1500, -2600], [2600, -2400]]
+    },
+    {
+      "id": "harbor_blvd",
+      "name": "Harbor Boulevard",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 50,
+      "points": [[-1700, 3900], [-600, 4600], [600, 4650], [1500, 4600], [2750, 4600], [3400, 4900]]
+    },
+    {
+      "id": "terminal_island_bridge",
+      "name": "Santos Gateway Bridge",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 70,
+      "points": [[1250, 4650], [1300, 5000], [1350, 5300], [1400, 5650]],
+      "bridges": [[0, 3]]
+    },
+    {
+      "id": "port_gateway_bridge",
+      "name": "Port Gateway Bridge",
+      "class": "arterial",
+      "lanes": 2,
+      "speedKmh": 70,
+      "points": [[3150, 6000], [2900, 6020], [2650, 6030], [2380, 6040]],
+      "bridges": [[0, 3]]
+    }
+  ],
+  "railways": [
+    {
+      "id": "main_line",
+      "name": "Isla Santos Main Line",
+      "kind": "mixed",
+      "tracks": 2,
+      "points": [[3250, 5600], [2650, 4800], [2050, 3800], [1850, 2800], [1750, 1700], [1700, 600], [1720, -400], [2300, -1600], [2800, -2700], [3150, -3800], [3400, -4700], [3700, -5600], [3950, -6300]],
+      "stations": [
+        {
+          "id": "union_station",
+          "name": "Santos Union Station",
+          "position": [1715, -150]
+        },
+        {
+          "id": "la_mesa_station",
+          "name": "La Mesa",
+          "position": [1860, 2900]
+        },
+        {
+          "id": "northridge_station",
+          "name": "Northridge",
+          "position": [3100, -3600]
+        },
+        {
+          "id": "palomino_station",
+          "name": "Palomino",
+          "position": [3450, -4900]
+        }
+      ]
+    }
+  ],
+  "pois": [
+    {
+      "id": "mt_corona_summit",
+      "name": "Mt. Corona Summit (1,352 m)",
+      "kind": "peak",
+      "position": [500, -5900],
+      "districtId": "monte_corona_range",
+      "description": "Highest point on the island; radio masts and a 360-degree viewpoint reached by a fire road."
+    },
+    {
+      "id": "corona_observatory",
+      "name": "Corona Observatory",
+      "kind": "landmark",
+      "position": [-800, -4250],
+      "districtId": "monte_corona_range",
+      "description": "Art-deco observatory with three domes on a spur above the city; lawn, telescope, planetarium; the classic skyline view."
+    },
+    {
+      "id": "corona_dam_poi",
+      "name": "Corona Dam",
+      "kind": "landmark",
+      "position": [-1500, -4450],
+      "districtId": "monte_corona_range",
+      "description": "Concrete arch dam holding back Corona Reservoir; spillway, maintenance road across the crest."
+    },
+    {
+      "id": "union_station_poi",
+      "name": "Santos Union Station",
+      "kind": "transport",
+      "position": [1715, -150],
+      "districtId": "eastwood_uptown",
+      "description": "Mission-revival rail terminal with a clock tower, concourse interior, platforms on the Main Line."
+    },
+    {
+      "id": "city_hall",
+      "name": "Isla Santos City Hall",
+      "kind": "civic",
+      "position": [100, -450],
+      "districtId": "downtown",
+      "description": "Stepped white tower with a pyramidal top facing the civic mall."
+    },
+    {
+      "id": "meridian_tower",
+      "name": "Meridian Tower",
+      "kind": "landmark",
+      "position": [220, 80],
+      "districtId": "downtown",
+      "description": "Tallest tower on the island (~330 m): tapering glass shaft with a lit crown and spire."
+    },
+    {
+      "id": "pacific_trust_bank",
+      "name": "Pacific Trust Bank",
+      "kind": "heist_target",
+      "position": [-180, 260],
+      "districtId": "downtown",
+      "description": "1920s stone bank with a marble banking hall and a basement vault; anchor for the first heist."
+    },
+    {
+      "id": "pillbox_medical",
+      "name": "Pillbox Medical Center",
+      "kind": "hospital",
+      "position": [420, -1300],
+      "districtId": "pillbox_district",
+      "description": "Hospital campus with ER bay, helipad and parking structure; respawn point."
+    },
+    {
+      "id": "ispd_central",
+      "name": "ISPD Central Station",
+      "kind": "police",
+      "position": [1180, 1200],
+      "districtId": "mission_row",
+      "description": "Isla Santos Police Department headquarters: lobby, holding cells, motor pool, helipad."
+    },
+    {
+      "id": "vespucci_pier",
+      "name": "Vespucci Pier",
+      "kind": "leisure",
+      "position": [-6350, 900],
+      "districtId": "vespucci_beach",
+      "description": "Wooden amusement pier with a Ferris wheel, arcade and bait shop."
+    },
+    {
+      "id": "isi_terminal",
+      "name": "ISI Passenger Terminal",
+      "kind": "transport",
+      "position": [-2900, 5300],
+      "districtId": "isla_santos_international_airport",
+      "description": "Horseshoe terminal with departures/arrivals levels, gates and jet bridges."
+    },
+    {
+      "id": "isi_tower",
+      "name": "ISI Control Tower",
+      "kind": "transport",
+      "position": [-3300, 5600],
+      "districtId": "isla_santos_international_airport",
+      "description": "Air traffic control tower between the runways."
+    },
+    {
+      "id": "container_terminal",
+      "name": "Santos Container Terminal",
+      "kind": "industry",
+      "position": [3300, 5600],
+      "districtId": "isla_santos_port",
+      "description": "Gantry cranes, container stacks, ship berths, gatehouse."
+    },
+    {
+      "id": "marina_yacht_club",
+      "name": "Marina Yacht Club",
+      "kind": "leisure",
+      "position": [4870, 3400],
+      "districtId": "marina_district",
+      "description": "Yacht club and fuel dock at the marina basin; boat rental and boat dealership."
+    },
+    {
+      "id": "davios_stadium",
+      "name": "Davios Park Stadium",
+      "kind": "leisure",
+      "position": [300, 3080],
+      "districtId": "davios_park",
+      "description": "Small municipal stadium and sports fields in Davios Park."
+    },
+    {
+      "id": "miramar_boathouse",
+      "name": "Miramar Boathouse",
+      "kind": "leisure",
+      "position": [-4000, -2090],
+      "districtId": "miramar_heights",
+      "description": "Rowing boathouse and cafe on Lake Miramar."
+    },
+    {
+      "id": "wetlands_cannery",
+      "name": "Old Wetlands Cannery",
+      "kind": "landmark",
+      "position": [5450, -2400],
+      "districtId": "los_santos_wetlands",
+      "description": "Abandoned cannery on stilts at the edge of the lagoon."
+    },
+    {
+      "id": "oceanview_lighthouse",
+      "name": "Oceanview Lighthouse",
+      "kind": "landmark",
+      "position": [6400, -150],
+      "districtId": "oceanview_beach",
+      "description": "White lighthouse on the point at the north end of Oceanview Beach."
+    },
+    {
+      "id": "richman_country_club",
+      "name": "Richman Country Club",
+      "kind": "leisure",
+      "position": [-2800, -2900],
+      "districtId": "richman_estates",
+      "description": "Private golf and tennis club."
+    }
+  ],
+  "verticalSlice": {
+    "districts": ["downtown", "pillbox_district", "little_seoul", "mission_row", "strawberry"],
+    "bounds": {
+      "minX": -2400,
+      "maxX": 1900,
+      "minZ": -1750,
+      "maxZ": 2350
+    }
+  }
+}

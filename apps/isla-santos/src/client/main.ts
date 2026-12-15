@@ -1,0 +1,90 @@
+import type { BootOptions, GameMode } from './boot';
+import { debugApi, registerDebug } from './core/debug';
+import { Engine } from './core/engine';
+import { Input, InputToken } from './core/input';
+import { Settings, SettingsToken } from './core/settings';
+import { registerGameplay } from './gameplay';
+import { registerServices } from './net';
+import { PhysicsToken, PhysicsWorld } from './physics/physics';
+import { RenderSystem } from './render/renderer';
+import { registerUi } from './ui';
+import { registerWorld } from './world';
+
+/**
+ * Boot order is fixed and owned by the principal:
+ *   core (settings, input, physics, renderer) → world → services → gameplay → ui → init → start.
+ * Teams add systems only through their register*() entry points.
+ */
+async function boot(): Promise<void> {
+  const params = new URLSearchParams(location.search);
+  const mode = (params.get('mode') as GameMode | null) ?? 'freeroam';
+  const gameElement = document.getElementById('game')!;
+  const uiElement = document.getElementById('ui-root')!;
+  const bar = document.getElementById('boot-bar')!;
+  const label = document.getElementById('boot-label')!;
+
+  const progress = (fraction: number, text: string) => {
+    bar.style.width = `${Math.round(Math.max(0, Math.min(1, fraction)) * 100)}%`;
+    label.textContent = text;
+  };
+
+  const engine = new Engine();
+  const settings = engine.ctx.provide(SettingsToken, new Settings());
+  settings.bindEvents(engine.events);
+
+  const input = engine.add(new Input());
+  engine.ctx.provide(InputToken, input);
+  input.attach(gameElement);
+  input.mouseSensitivity *= settings.values.mouseSensitivity;
+  input.invertY = settings.values.invertY;
+
+  progress(0.02, 'Starting physics');
+  await PhysicsWorld.initRapier();
+  const physics = engine.add(new PhysicsWorld());
+  engine.ctx.provide(PhysicsToken, physics);
+
+  const render = engine.add(new RenderSystem(gameElement));
+  render.provide(engine.ctx);
+
+  const bootOpts: BootOptions = { engine, mode, params, gameElement, uiElement, progress };
+  progress(0.05, 'Generating Isla Santos');
+  await registerWorld(bootOpts);
+  await registerServices(bootOpts);
+  await registerGameplay(bootOpts);
+  await registerUi(bootOpts);
+
+  await engine.init((f, name) => progress(0.1 + f * 0.85, `Initialising ${name}`));
+
+  registerDebug('stats', () => engine.profiler.report());
+  registerDebug('engineState', () => ({ frame: engine.frame, tick: engine.tick, simTime: engine.simTime, paused: engine.paused, timeScale: engine.timeScale, mode, systems: engine.systems.map((s) => ({ name: s.name, phase: s.phase, enabled: s.enabled !== false })) }));
+  registerDebug('setTimeScale', (s: number) => { engine.timeScale = s; });
+  registerDebug('setPaused', (p: boolean) => engine.setPaused(p));
+  /** Advance the simulation manually (tests): n frames of dt seconds each. */
+  registerDebug('advance', (frames: number, dt = 1 / 60) => {
+    for (let i = 0; i < frames; i++) engine.step(dt);
+    return engine.tick;
+  });
+  registerDebug('setQuality', (q: 'low' | 'medium' | 'high' | 'ultra') => {
+    settings.set('quality', q);
+    render.resize();
+  });
+
+  const onFirstFrame = () => {
+    render.afterRender.delete(onFirstFrame);
+    debugApi.ready = true;
+    document.getElementById('boot')?.classList.add('done');
+  };
+  render.afterRender.add(onFirstFrame);
+  progress(1, 'Ready');
+  engine.start();
+
+  if (import.meta.hot) import.meta.hot.dispose(() => engine.dispose());
+}
+
+boot().catch((err: unknown) => {
+  console.error('[boot] failed', err);
+  const msg = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+  debugApi.error = msg;
+  const el = document.getElementById('boot-error');
+  if (el) el.textContent = `Failed to start: ${msg}`;
+});

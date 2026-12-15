@@ -1,0 +1,52 @@
+{
+  "name": "isla-santos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isla Santos \u2014 an original open-world crime game (TypeScript, Three.js, Rapier, Node authoritative server, PostgreSQL, Redis).",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:server": "tsx watch src/server/main.ts",
+    "server": "tsx src/server/main.ts",
+    "build": "vite build && node tools/build-server.mjs",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "services:up": "bash tools/dev-services.sh up",
+    "services:down": "bash tools/dev-services.sh down",
+    "map:render": "node tools/render-map.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@preact/signals": "2.12.0",
+    "ioredis": "6.2.0",
+    "msgpackr": "2.1.4",
+    "n8ao": "2.1.1",
+    "pg": "8.23.1",
+    "pino": "^9.0.0",
+    "postprocessing": "6.39.6",
+    "preact": "11.3.0",
+    "simplex-noise": "4.0.3",
+    "three": "0.187.0",
+    "ws": "8.23.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "8.23.1",
+    "@types/three": "0.187.0",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}
