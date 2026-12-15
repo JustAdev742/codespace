@@ -366,6 +366,20 @@ test('limits: so many rooms, so many sockets from one place, so many wrong guess
   } finally { for (const p of mine) p.close(); await halt(small); }
 });
 
+test('a server on the open internet does not give its rooms away: /stats counts them but does not name them', async () => {
+  const pub = await boot({ CG_DEBUG: '0' });
+  const mine = [];
+  try {
+    const a = await enter(pub, { name: 'A', create: true }); mine.push(a);
+    assert.match(a.room, /^[A-HJ-NP-Z]{4}$/);
+    const r = await get(pub, '/stats');
+    const stats = JSON.parse(r.body);
+    assert.equal(stats.rooms.length, 1, 'the room is counted');
+    assert.ok(!r.body.includes(`"${a.room}"`), 'its code is nowhere in the answer');
+    assert.ok(stats.rooms.every((x) => !('room' in x)));
+  } finally { for (const p of mine) p.close(); await halt(pub); }
+});
+
 test('a host that stops the server: every rider is told why before the line drops, the process leaves cleanly, and the next server knows a rider coming back from a stranger', async () => {
   const first = await boot();
   const mine = [];
