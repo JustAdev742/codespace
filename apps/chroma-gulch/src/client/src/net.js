@@ -20,6 +20,7 @@ export class Net {
     this.bytesIn = 0;
     this._pingTimer = null;
     this._retry = 0;
+    this._retryTimer = 0;
     this._wantOpen = false;
     this.hungUp = ''; // why the server closed the line on purpose, if it did
     this._pingId = 0;
@@ -33,6 +34,7 @@ export class Net {
   }
   /** @param hello { name, room?, create? } */
   connect(hello) {
+    this._stopRetry();
     this.hello = hello;
     this._wantOpen = true;
     this.hungUp = '';
@@ -41,8 +43,10 @@ export class Net {
   }
   /** Solo play: the room lives in this page. `room` is a Room instance. */
   connectLocal(room, hello) {
+    // nothing left over from a call to the server may open a line now: that would hang up on this room
+    this._stopRetry();
+    this._wantOpen = false;
     this.local = room;
-    this._wantOpen = true;
     const client = { send: (obj) => { queueMicrotask(() => this._handle(obj)); return 0; }, close: () => {} };
     this._localClient = client;
     this._setStatus('open');
@@ -50,6 +54,7 @@ export class Net {
     room.start();
   }
   _open() {
+    if (this.local) return;
     this._setStatus(this._retry ? 'reconnecting' : 'connecting');
     let ws;
     try { ws = new WebSocket(this.url); } catch { this._scheduleRetry(); return; }
@@ -78,6 +83,9 @@ export class Net {
     ws.onerror = () => {};
   }
   _handle(m) {
+    // the server asking whether this page is still here: answered from here, which a browser runs
+    // even for a tab in the background, whose timers (and so its pings) it slows to a crawl
+    if (m.t === 'hb') { this.send({ t: 'hb' }); return; }
     if (m.t === 'welcome') { this.token = m.token; this.room = m.room; this._retry = 0; this._setStatus('open'); }
     else if (m.t === 'pong') { const t = this._pings.get(m.c); if (t) { this._pings.delete(m.c); const r = performance.now() - t; this.rtt = this.rtt ? this.rtt * 0.8 + r * 0.2 : r; } return; }
     else if (m.t === 'error') { this._wantOpen = false; }
@@ -86,8 +94,10 @@ export class Net {
   _scheduleRetry() {
     this._retry++;
     this._setStatus('reconnecting');
-    setTimeout(() => { if (this._wantOpen && !this.ws) this._open(); }, Math.min(4000, 600 + this._retry * 300));
+    clearTimeout(this._retryTimer);
+    this._retryTimer = setTimeout(() => { this._retryTimer = 0; if (this._wantOpen && !this.ws && !this.local) this._open(); }, Math.min(4000, 600 + this._retry * 300));
   }
+  _stopRetry() { clearTimeout(this._retryTimer); this._retryTimer = 0; }
   _ping() {
     const c = ++this._pingId;
     this._pings.set(c, performance.now());
@@ -103,6 +113,7 @@ export class Net {
   lobby(a, data = {}) { this.send({ t: 'lobby', a, ...data }); }
   close() {
     this._wantOpen = false;
+    this._stopRetry();
     clearInterval(this._pingTimer);
     if (this.local) { this.local.leave(this._localClient); this.local.stop(); this.local = null; }
     if (this.ws) { const w = this.ws; this.ws = null; w.close(); }

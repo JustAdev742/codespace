@@ -3,7 +3,7 @@
 export const TICK_RATE = 60; // simulation steps per second
 export const DT = 1 / TICK_RATE;
 export const SNAP_EVERY = 3; // send a snapshot every N ticks (20 Hz)
-export const PROTOCOL = 1;
+export const PROTOCOL = 2; // 2: the game answers the server's "still there?" (hb), and says why a refusal came
 
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 8;

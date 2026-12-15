@@ -15,15 +15,15 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 ## 1. Automated tests
 
 ```bash
-npm test            # 262 tests: unit, simulation, room. About 60 s.
-npm run test:e2e    # 8 tests: a real server process and real WebSocket clients. About 60 s.
+npm test            # 273 tests: unit, simulation, room. About 60 s.
+npm run test:e2e    # 21 tests: a real server process and real WebSocket clients. About 60 s.
 npm run lint
 npm run a11y        # 59 checks in a browser: see section 8
 ```
 
 | Suite | Tests | What it holds the game to |
 |---|---|---|
-| `tests/unit` | 30 | Maths, the wire format, the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts; a focused button keeps Space and Enter; Tab walks the campfire's buttons), one-time hints (shown once, never late, never under a card) |
+| `tests/unit` | 37 | Maths, the wire format, whose address a visitor is behind proxies (ports, brackets and zones, a header sent twice, the IPv6 /64, /56 and /48 around an address), the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts; a focused button keeps Space and Enter; Tab walks the campfire's buttons), one-time hints (shown once, never late, never under a card) |
 | `tests/sim/eggs` | 22 | One state per egg; pick up, hand over, stow, drop, toss, catch; cracks by impact speed, landing speed and crate stress; a named cause on every crack; the crate's books always balance |
 | `tests/sim/camo` | 14 | Paint samples the ground; the same coat on other ground gives you away; light, shade, motion, water; an egg cannot be hidden; the Cuckoo's coat is a shade off; how much of a still chameleon shows, and that its wearer is told |
 | `tests/sim/detection` | 25 | Sight cones, range, cover, hearing, suspicion, the squawk, the alarm; pebbles; how a raid ends; birds never notice the Cuckoo; the line the read-out calls Hidden is the line the birds keep; nobody is watched outside the nest, whatever the day's rule; every patrol beat can be walked without running into the furniture |
@@ -36,9 +36,10 @@ npm run a11y        # 59 checks in a browser: see section 8
 | `tests/sim/getaway` | 13 | Nothing on the mesa is won by sitting on it (section 2a): an egg taken out of a rider's arms stays out of them, for twice as long each time; so does a Golden Egg thrown where nobody catches it; it stays on the mesa top and out of the buggy; the plane's seat and its basket are different prompts; bots take a sat-on egg, run down a runaway, haul out a pilot who will not fly, will not load behind a rider the posse doubts, and queue for the stick; both of the bot Cuckoo's endings |
 | `tests/sim/session` | 11 | Whole three-day sessions played by bots at every posse size; the same seed gives the same session to the tick; a second session starts clean; invited bots ride again and fill-ins go home; riders dropping out and coming back all evening |
 | `tests/sim/bots` | 10 | The bot Cuckoo swaps without being obvious; loyal bots give it cover; bots take turns at the path search; where a bot judges that no bird will look for six seconds, none does; a Tail lifts two eggs in one go; a Tongue waits out a bird standing by its egg; a hold that ended with nothing done is let go; with no Cuckoo left to find (four riders, or the Cuckoo already thrown out) bots vote nobody out |
+| `tests/sim/intro` | 4 | The intro waits for every connected human to close their role card, leaves three seconds at the fire however fast they read, is not held by a rider who dropped out, ends at 40 s, and starts afresh each session |
 | `tests/sim/nestfield` | 7 | The nest-floor pattern the simulation judges is the one the shader draws |
 | `tests/net/room` | 23 | Join, lobby, host, bot riders, seats and tokens, reconnection, a second window, strangers mid-session, the same posse back in the lobby after a ride, malformed and hostile messages, a tick that throws |
-| `tests/e2e/server` | 8 | Over real sockets: HTTP and its headers, five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits; a host stopping the server (every rider told why, a clean exit, and the next server telling a rider who comes back what became of the posse) |
+| `tests/e2e/server` | 21 | Over real sockets: HTTP and its headers, five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits; a host stopping the server (every rider told why, a clean exit, and the next server telling a rider who comes back what became of the posse). The open internet (section 5b): the address a proxy wrote, the line ceiling, posses per address, empty lobbies retiring, the wrong-code budget, lines that never say which posse they want, a seated rider let back in while their address is locked out, silent lines asked "still there?" and let go, a full valley making room, a lost answer to "start a posse", IPv6 blocks, settings that make no sense, and `/stats` naming no rooms |
 
 The list in the brief, and where each item is held:
 
@@ -376,6 +377,37 @@ misspelt key, a variable with no name, a service with no name, and `off` left un
 YAML reads as a boolean. Render's own facts in the file and in the README (what the free plan
 is, what happens when `plan` is left out, how the Node version is chosen) are from its
 documentation as read that day.
+
+## 5b. The open internet: an independent review of the server's defences
+
+Before the game went on a public address, its defences (commit `323727d`) were reviewed by a
+second engineer from the code alone, who wrote a script for every claim and ran it against a
+real server, and through a real page where the claim was about the page. Nine findings, all
+reproduced, all fixed. Each fix was checked by running the reviewer's script again, unchanged.
+Three were given a twin as well: one waited for the fault and, with the fault gone, never stopped
+waiting; two looked at 20 and 30 seconds, before a silent line's 30 are up. The end-to-end suite
+has a test for each finding.
+
+| | Found | Now | The reviewer's script, again |
+|---|---|---|---|
+| Critical | Three addresses could keep the line ceiling full, so nobody else got in: a line counted until its far end finished closing (30 s if it never does), and a new line held its place for 15 s without saying which posse it wanted | A line stops counting when the server lets it go, and one that will not finish closing is cut 2 s later. Lines that have not said which posse they want are capped, 8 an address and 256 in all; the game says it the moment its line opens | With room for one line, the next got in after 10 s (45 s before). Twelve visitors filling the server together: all twelve got in (none before) |
+| High | Any refusal made the page forget its saddle, so a rider refused once after a blip (valley full, too many from one place) never got it back, and on joining again took a bot's saddle: two of them in one session | Every refusal carries a word as well as a sentence. The page forgets its saddle only when the answer is final (the posse is gone or rode on without you, another window took the seat, the server restarted) and otherwise keeps it, with the code filled in | Refused with "The valley is full right now", the code is filled in, Join gives back the same saddle, and the roster has one of her |
+| High | Somebody else at the rider's address (a household, a school, a phone network) trying 20 wrong codes locked a seated rider out of their own posse for ten minutes | A seat token is let in whatever the address has been guessing | Over a socket and through the page: mid-session, the rider's line drops while the address is locked out, and the page rides back into the same saddle |
+| High | Nothing let go of a line in a posse that went quiet: three lobby tabs left open held every posse a three-posse server has, for as long as they stayed open, and a rider whose device slept was never handed to autopilot | The server asks a quiet line "still there?", which the game answers; one silent for 30 s is let go, and mid-session its saddle goes to autopilot. With the valley full, an empty lobby gives way to a new posse, then one that has waited 30 minutes without riding out; a session never does. A server with room for fewer than eight posses lets each address start one | After 40 s the silent lines are closed ("silent"), their posses gone, and three other visitors each start one. The sleeping rider is on autopilot |
+| High | IPv6 was counted by the /64, which multiplied every per-address limit by 256 for a /56 and by 65,536 for a /48: a /48 could try 1.3 million codes in ten minutes, against 331,776 codes | Every limit is kept per /64 and also per /56 (twice the share) and /48 (four times) | Five /64s in one /56 start 4 posses, then no more (10 before). 8,424 codes tried from 468 /64s in five seconds: 80 looked up, the /48's budget, the rest refused. Lines that never speak, from three /64s: 10 more held, which fills the /56's allowance (72 before) |
+| Medium | A reconnect timer left over from an unanswered server opened a real socket in the middle of a solo game, and the server's answer stopped it | The timer is kept and cleared, and solo play never opens a socket | Solo stays solo: no socket, no posse on the server, Ride out works |
+| Medium | Asking again to start a posse, after the answer was lost on the way, made a second posse (and a third) | "Start a posse" carries a one-off word, kept on the posse it made; asking again with it gives that posse back, even after the line that asked first has closed | Two answers cut by a proxy: one posse on the server (three before) |
+| Low | Timing and limit settings were not checked: `15s` closed every line before it spoke, `60s` ran the sweep every millisecond, a typo turned a limit off | Every setting is checked; one that makes no sense is named in the log and its default used | The bad values are named and posses can be started |
+| Low | An address written with a port was read as IPv6, so every connection was a new visitor; a header sent twice gave the visitor's own copy | Ports, brackets and zones are stripped and the result checked; the last copy of a header is the edge's | Ports stripped; the last copy used |
+
+Also run again: a household riding back after a restart; 1,180 lines opening and closing every
+way a line can, after which every counter is back where it started; the page's messages while
+the server is out, back, and gone for good. All as before.
+
+Left as it is: someone with many addresses can still fill a small server (three posses on the
+free plan), and guessing codes from many addresses at once is limited per address, not in total.
+A code guessed right lets a stranger into a lobby, or into a bot's saddle mid-session; never
+into a person's saddle, which takes a 128-bit token.
 
 ## 6. Leaks
 

@@ -8,7 +8,7 @@ What is built, what is not, and what is wrong with it. Written 15 December 2026.
 The whole game can be played from the title screen to the results, alone with bots or with four
 to eight people on one server: three days of trail, raid, showdown and campfire; the Cuckoo; the
 four chameleons; buggy, horses and plane; six would-you-rathers; the Roost, Don Gallo and the
-flight out. 262 automated tests and 8 end-to-end tests hold it to its rules. It has **not** been
+flight out. 273 automated tests and 21 end-to-end tests hold it to its rules. It has **not** been
 played by a group of people, drawn by a real graphics card, or run over the internet, so pacing,
 balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
 generated in code: nothing is a stand-in for an asset still to come, and that is also the ceiling
@@ -110,6 +110,9 @@ Each of these needs something this workspace does not have:
 - The terrain alone costs 167-187 draw calls in the widest views.
 - The stars on the results screen do not allow for the size of the posse: eight riders carry
   more eggs than five and reach three stars more easily.
+- A rider whose line drops in the lobby comes back as a new arrival: their chameleon and Ready
+  are gone, and if they were the host the reins have passed to the next rider. (In a session the
+  saddle is held, and the same blip changes nothing.)
 
 ## What to do next
 

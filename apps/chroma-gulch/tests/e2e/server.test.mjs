@@ -39,7 +39,13 @@ class Peer {
   constructor(url, opts) {
     this.msgs = []; this.closed = null; this.waiters = [];
     this.ws = new WebSocket(url, opts);
-    this.ws.on('message', (d) => { this.msgs.push(JSON.parse(d.toString())); this._wake(); });
+    this.deaf = false; // a page that has stopped answering: a shut laptop, a lost network
+    this.ws.on('message', (d) => {
+      const m = JSON.parse(d.toString());
+      if (m.t === 'hb' && !this.deaf) this.send({ t: 'hb' }); // as the game answers it
+      this.msgs.push(m);
+      this._wake();
+    });
     this.ws.on('close', (code, reason) => { this.closed = { code, reason: reason.toString() }; this._wake(); });
     this.ws.on('error', () => {});
   }
@@ -252,6 +258,7 @@ test('a dropped connection keeps its saddle; the token brings the rider back, an
   assert.match(lost.last('error').error, /No posse called QQQQ/);
   const old = track(await enter(srv, { name: 'Old', room: a.room, v: PROTOCOL + 1 }));
   assert.match(old.last('error').error, /out of date/);
+  assert.equal(old.last('error').why, 'outdated', 'a refusal says in a word what kind it is, for the page to act on');
   for (const p of [a, second, late, lost, old]) p.close();
 });
 
@@ -349,7 +356,7 @@ test('a whole session over the wire: three days, the Roost, the getaway, the res
 });
 
 test('limits: so many rooms, so many sockets from one place, so many wrong guesses - and then a polite no', async () => {
-  const small = await boot({ CG_MAX_ROOMS: '2', CG_MAX_PER_ADDRESS: '5' });
+  const small = await boot({ CG_MAX_ROOMS: '2', CG_MAX_PER_ADDRESS: '5', CG_ROOMS_PER_ADDRESS: '3' });
   const mine = [];
   try {
     const a = await enter(small, { name: 'A', create: true }); mine.push(a);
@@ -481,6 +488,185 @@ test('guessing codes: twenty different wrong ones from one place, and then no co
     assert.ok(sneaky.room && sneaky.room !== host.room, 'starting a posse never joins one, so it cannot be used to test a code either');
     const friend = await enter(s, { name: 'Friend', room: host.room }, from('198.51.100.8')); mine.push(friend);
     assert.ok(friend.id, 'and somebody else with the code still gets in');
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('lines that never say which posse they want: a few from one place at a time, and everybody else still gets in', async () => {
+  const s = await boot({ CG_TRUST_PROXY: '1', CG_MAX_ROOMS: '3', CG_DEBUG: '0' });
+  const mine = [];
+  try {
+    // three places open line after line and say nothing, as many as they are let
+    for (const who of ['198.51.100.66', '198.51.100.67', '198.51.100.68']) for (let i = 0; i < 12; i++) mine.push(new Peer(s.ws, from(who)));
+    await sleep(600);
+    const turned = mine.filter((p) => p.last('error')?.why === 'crowded');
+    assert.equal(turned.length, 12, 'eight lines from each place wait for their hello; the rest are told no at once');
+    assert.ok(turned.every((p) => /Too many riders from one place/.test(p.last('error').error)));
+    assert.equal(JSON.parse((await get(s, '/stats')).body).pending, 24);
+    const other = await enter(s, { name: 'Other', create: true }, from('203.0.113.9')); mine.push(other);
+    assert.ok(other.room, 'and somebody from anywhere else starts a posse as if they were not there');
+    const friend = await enter(s, { name: 'Friend', room: other.room }, from('203.0.113.10')); mine.push(friend);
+    assert.ok(friend.id);
+  } finally { for (const p of mine) p.close(); await halt(s); }
+  // and all of them together have a ceiling: past it a new line is told the server is busy, until one goes
+  const t = await boot({ CG_TRUST_PROXY: '1', CG_MAX_PENDING: '4' });
+  const held = [];
+  try {
+    for (let i = 0; i < 4; i++) { const p = new Peer(t.ws, from(`198.51.100.${70 + i}`)); held.push(p); await p.ready(); }
+    const late = new Peer(t.ws, from('203.0.113.9')); held.push(late);
+    await late.until((x) => x.closed, 'the fifth line to be turned away');
+    assert.equal(late.last('error').why, 'busy');
+    assert.match(late.last('error').error, /Too many riders are arriving at once/);
+    held[0].close();
+    await sleep(150);
+    const next = await enter(t, { name: 'Next', create: true }, from('203.0.113.9')); held.push(next);
+    assert.ok(next.room, 'a place is free again the moment one of them goes');
+  } finally { for (const p of held) p.close(); await halt(t); }
+});
+
+test('a rider with a saddle gets back in even while somebody at the same address has been guessing codes', async () => {
+  const s = await boot({ CG_TRUST_PROXY: '1', CG_DEBUG: '0' });
+  const mine = [];
+  try {
+    const host = await enter(s, { name: 'Host', create: true }, from('198.51.100.7')); mine.push(host);
+    const rider = await enter(s, { name: 'Rider', room: host.room }, from('203.0.113.66')); mine.push(rider);
+    host.lobby('start');
+    await rider.until((x) => x.phase === PHASE.INTRO, 'the session to begin');
+    rider.close();
+    // a neighbour behind the same address (a shared flat, a café) tries twenty codes
+    const codes = [...'ABCDEFGHJKLMNPQRSTUVWXYZ'].map((c) => `QQQ${c}`).filter((c) => c !== host.room).slice(0, 20);
+    for (let i = 0; i < codes.length; i += 5) {
+      const g = new Peer(s.ws, from('203.0.113.66')); mine.push(g); await g.ready();
+      for (let k = 0; k < 5; k++) { g.send({ t: 'hello', v: PROTOCOL, name: 'G', room: codes[i + k] }); await g.until((x) => x.of('error').length > k, 'a refusal'); }
+    }
+    const stranger = await enter(s, { name: 'G', room: host.room }, from('203.0.113.66')); mine.push(stranger);
+    assert.equal(stranger.last('error')?.why, 'guessing', 'the right code tells the guesser nothing');
+    const back = await enter(s, { name: 'Rider', room: host.room, token: rider.token }, from('203.0.113.66')); mine.push(back);
+    assert.equal(back.last('welcome')?.rejoin, true, 'but the rider who was there rides straight back into their saddle');
+    assert.equal(back.id, rider.id);
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('a rider whose line goes silent is asked whether they are still there, and let go if they do not answer: the seat waits, autopilot rides it', async () => {
+  const s = await boot({ CG_SILENT_SECONDS: '2' });
+  const mine = [];
+  try {
+    const ps = await posse(s, 3); mine.push(...ps);
+    const [a, b, c] = ps;
+    // in the lobby a silent line gives its place back
+    c.deaf = true;
+    await c.until((x) => x.closed, 'the silent lobby line to be let go', 5000);
+    assert.deepEqual(c.closed, { code: 4001, reason: 'silent' }, 'not 4000: a page that wakes comes straight back');
+    assert.ok(c.of('hb').length >= 1, 'it was asked first');
+    await a.until((x) => x.last('lobby').players.length === 2, 'its place in the lobby to go');
+    // in a session the saddle waits, with autopilot on it
+    a.lobby('start');
+    await b.until((x) => x.phase === PHASE.INTRO, 'the intro');
+    b.deaf = true;
+    await b.until((x) => x.closed, 'the silent rider to be let go', 5000);
+    await a.until((x) => x.last('lobby').players.find((q) => q.id === b.id)?.on === false, 'the others to see the saddle empty');
+    await sleep(2500);
+    assert.equal(a.closed, null, 'a rider who answers is never let go, however little they say otherwise');
+    const back = await enter(s, { name: 'B', room: a.room, token: b.token }); mine.push(back);
+    assert.equal(back.last('welcome')?.rejoin, true, 'and the one who went quiet rides back into the same saddle');
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('with the valley full, a lobby nobody is in, or one that has waited too long, gives way to a new posse; a session never does', async () => {
+  const s = await boot({ CG_TRUST_PROXY: '1', CG_MAX_ROOMS: '2', CG_LOBBY_MAX_MINUTES: '0.05', CG_LOBBY_IDLE_SECONDS: '600' });
+  const mine = [];
+  try {
+    const a = await enter(s, { name: 'A', create: true }, from('198.51.100.1')); mine.push(a);
+    const b = await enter(s, { name: 'B', create: true }, from('198.51.100.2')); mine.push(b);
+    b.lobby('start');
+    await b.until((x) => x.phase === PHASE.INTRO, 'b\'s session to begin');
+    const c = await enter(s, { name: 'C', create: true }, from('198.51.100.3')); mine.push(c);
+    assert.equal(c.last('error')?.why, 'full', 'a lobby with somebody in it has its time');
+    await sleep(3200); // past CG_LOBBY_MAX_MINUTES
+    const c2 = await enter(s, { name: 'C', create: true }, from('198.51.100.3')); mine.push(c2);
+    assert.ok(c2.room, 'then it gives way');
+    await a.until((x) => x.closed, 'the waiting lobby to be told');
+    assert.equal(a.last('error').why, 'closed');
+    assert.match(a.last('error').error, /waited in the lobby a long while/);
+    assert.equal(b.closed, null, 'the session rides on');
+    c2.close();
+    await sleep(200);
+    const d = await enter(s, { name: 'D', create: true }, from('198.51.100.4')); mine.push(d);
+    assert.ok(d.room, 'a lobby nobody is in gives way at once, though it would otherwise wait ten minutes for them');
+    assert.equal(await roomsUp(s), 2);
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('asking again to start a posse, because the first answer was lost, gives back the same posse and saddle', async () => {
+  const s = await boot({ CG_MAX_ROOMS: '3', CG_TRUST_PROXY: '1' }); // one posse an address
+  const from2 = from('198.51.100.20');
+  const mine = [];
+  try {
+    const word = 'ab'.repeat(16);
+    const first = await enter(s, { name: 'A', create: true, nonce: word }); mine.push(first);
+    // the page never got that answer: it asks again on a new line, with the same word
+    const again = await enter(s, { name: 'A', create: true, nonce: word }); mine.push(again);
+    assert.deepEqual([again.room, again.id, again.token, again.last('welcome').rejoin], [first.room, first.id, first.token, true]);
+    await first.until((x) => x.closed, 'the line that lost its answer to be let go');
+    assert.deepEqual(first.closed, { code: 4000, reason: 'replaced' });
+    assert.equal(await roomsUp(s), 1, 'one posse, not a second beside an empty first');
+    // and when the line that lost its answer closed before the ask came again (its lobby saddle
+    // went with it), the ask still finds the posse it made
+    const word2 = 'ef'.repeat(16);
+    const lost = await enter(s, { name: 'B', create: true, nonce: word2 }, from2); mine.push(lost);
+    lost.close();
+    for (let i = 0; i < 50 && JSON.parse((await get(s, '/stats')).body).rooms.some((r) => r.humans); i++) await sleep(20);
+    const retry = await enter(s, { name: 'B', create: true, nonce: word2 }, from2); mine.push(retry);
+    assert.equal(retry.room, lost.room, 'the same posse');
+    assert.equal(await roomsUp(s), 2);
+    const other = await enter(s, { name: 'A', create: true, nonce: 'cd'.repeat(16) }); mine.push(other);
+    assert.equal(other.last('error')?.why, 'rooms', 'a new word is a new ask, and this address has its posse');
+    const odd = await enter(s, { name: 'A', create: true, nonce: 'not a word' }); mine.push(odd);
+    assert.equal(odd.last('error')?.why, 'rooms', 'and a word that is not one is no word at all');
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('IPv6: the /56 and the /48 around an address are counted as well, so stepping through /64s does not multiply what one place may do', async () => {
+  const s = await boot({ CG_TRUST_PROXY: '1', CG_DEBUG: '0' }); // two posses an address: four a /56, eight a /48
+  const mine = [];
+  const v6 = (block) => from(`2001:db8:77:${block.toString(16)}::1`); // blocks 0-ff are one /56, 100-1ff the next
+  const start = async (block) => { const p = await enter(s, { name: 'P', create: true }, v6(block)); mine.push(p); return p.room ? 'room' : p.last('error').why; };
+  try {
+    assert.deepEqual([await start(1), await start(1), await start(1)], ['room', 'room', 'rooms'], 'two from a /64');
+    assert.deepEqual([await start(2), await start(2), await start(3)], ['room', 'room', 'rooms'], 'four from its /56, even from a /64 that has none');
+    assert.deepEqual([await start(0x101), await start(0x102), await start(0x103), await start(0x104), await start(0x201)], ['room', 'room', 'room', 'room', 'rooms'], 'eight from its /48');
+    const other = await enter(s, { name: 'Q', create: true }, from('2001:db8:78::1')); mine.push(other);
+    assert.ok(other.room, 'the next /48 is somebody else');
+    // wrong codes: twenty a /64, forty a /56 - the fifth /64 in a /56 that has tried forty finds the door shut
+    const codes = [];
+    for (const a of 'ABCDEFGH') for (const b of 'JKLMNP') codes.push(`QQ${a}${b}`);
+    const wrong = codes.filter((c) => !mine.some((p) => p.room === c)).slice(0, 40);
+    for (let i = 0; i < wrong.length; i++) {
+      const g = new Peer(s.ws, v6(0x10 + Math.floor(i / 10))); mine.push(g); await g.ready();
+      g.send({ t: 'hello', v: PROTOCOL, name: 'G', room: wrong[i] });
+      await g.until((x) => x.last('error'), 'a refusal');
+      assert.equal(g.last('error').why, 'nosuch');
+      g.close();
+    }
+    const fresh = await enter(s, { name: 'G', room: other.room }, v6(0x20)); mine.push(fresh);
+    assert.equal(fresh.last('error')?.why, 'guessing', 'four /64s used up their /56\'s forty: the right code from a fifth tells it nothing');
+    const elsewhere = await enter(s, { name: 'G', room: other.room }, v6(0x120)); mine.push(elsewhere);
+    assert.ok(elsewhere.id, 'while the next /56 in the same /48 still has its own allowance');
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('a setting that makes no sense is reported and replaced by its default, not obeyed', async () => {
+  const s = await boot({ CG_HELLO_SECONDS: '0', CG_LOBBY_IDLE_SECONDS: '60s', CG_SILENT_SECONDS: '-5', CG_MAX_ROOMS: 'many' });
+  const mine = [];
+  try {
+    assert.match(s.err, /CG_HELLO_SECONDS="0" makes no sense \(wanted: a number of at least 1\); using 10/);
+    assert.match(s.err, /CG_LOBBY_IDLE_SECONDS="60s"/);
+    assert.match(s.err, /CG_SILENT_SECONDS="-5"/);
+    assert.match(s.err, /CG_MAX_ROOMS="many"/);
+    const a = await enter(s, { name: 'A', create: true }); mine.push(a);
+    assert.ok(a.room, 'a posse can be started');
+    const idle = new Peer(s.ws); mine.push(idle); await idle.ready();
+    await sleep(1500);
+    assert.equal(idle.closed, null, 'and a new line has its ten seconds to say hello, not none');
   } finally { for (const p of mine) p.close(); await halt(s); }
 });
 

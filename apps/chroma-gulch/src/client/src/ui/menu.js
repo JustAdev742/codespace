@@ -107,7 +107,7 @@ export function buildLobby(ui) {
         roster.append(h('li', { class: p.id === me ? 'me' : '' },
           h('span.dot', { style: { background: rgbToCss(d.skin) } }),
           h('span.who', p.name, p.host ? h('span', { 'aria-hidden': 'true', title: 'Host', text: ' ★' }) : null, p.host ? h('span.sr-only', ' (host)') : null),
-          h('span.tagx', { class: p.ready ? 'ready' : '', text: p.bot ? 'Bot' : p.ready ? 'Ready' : d.name }),
+          h('span.tagx', { class: p.ready ? 'ready' : '', text: p.bot ? `${d.name} · Bot` : p.ready ? `${d.name} · Ready` : d.name }),
         ));
       }
       for (let i = msg.players.length; i < MIN_PLAYERS; i++) roster.append(h('li.empty', h('span'), h('span.who', msg.fill ? 'A bot will fill this saddle' : 'Waiting for a rider…'), h('span')));

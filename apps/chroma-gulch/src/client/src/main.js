@@ -32,6 +32,11 @@ import { Director } from './director.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const SESSION_KEY = 'chroma-gulch.seat.v1';
+// Refusals after which a saved saddle is no use: its posse is gone, or has gone on without it. Any
+// other (a busy server, a mistyped code) may pass, and the saddle is kept for the next try.
+const FINAL = new Set(['gone', 'unseated', 'restart', 'closed']);
+/** A one-off word for an ask to start a posse, so that asking again after a lost answer is the same ask. */
+const askWord = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join('');
 
 async function boot() {
   const settings = loadSettings();
@@ -106,7 +111,7 @@ async function boot() {
     net.connect(hello);
   };
   Object.assign(ctx.actions, {
-    create(name) { call('Rounding up a posse…', { name, create: true }); },
+    create(name) { call('Rounding up a posse…', { name, create: true, nonce: askWord() }); },
     join(name, room) {
       // the code of the saddle this window last held: ride back into that saddle, not a stranger's
       const seat = saved();
@@ -133,7 +138,16 @@ async function boot() {
         ui.menu.setError('');
         if (m.phase === PHASE.LOBBY) { director.endSession(); ui.onLobby(m); ui.setScreen('lobby'); } else ui.setScreen('game');
         break;
-      case 'error': awaiting = ''; forget(); net.close(); ui.error(m.error || 'Something went wrong.'); break;
+      case 'error': {
+        awaiting = '';
+        const back = net.token ? net.room : ''; // the posse this line held a saddle in, if it did
+        if (FINAL.has(m.why)) forget();
+        net.close();
+        ui.error(m.error || 'Something went wrong.');
+        // a refusal that may pass keeps the saddle: Join, with the code filled in, rides back into it
+        if (back && !FINAL.has(m.why)) ui.menu.setCode(back);
+        break;
+      }
       default: break;
     }
   };

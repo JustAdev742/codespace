@@ -1,41 +1,76 @@
 // Chroma Gulch server: serves the built client and hosts game rooms over WebSocket.
 //   PORT (default 8080)   HOST (default 0.0.0.0)   CG_DEBUG=1 enables debug actions
-//   CG_MAX_ROOMS (40)   CG_MAX_SOCKETS (16 a room, at least 64)   CG_MAX_PER_ADDRESS (24 sockets)
-//   CG_ROOMS_PER_ADDRESS (2)   CG_LOBBY_IDLE_SECONDS (60; a session nobody is in waits five minutes)
-//   CG_HELLO_SECONDS (15) for a new line to say which posse it wants before it is let go
+//   CG_MAX_ROOMS (40)   CG_ROOMS_PER_ADDRESS (posses one address may have open: 1 below 8 rooms, else 2)
+//   CG_MAX_PER_ADDRESS (24 lines)   CG_PENDING_PER_ADDRESS (8 of them not yet in a posse)
+//   CG_MAX_PENDING (256 lines not yet in a posse, from everywhere)   CG_MAX_SOCKETS (every line; a backstop)
+//     An IPv6 address counts by its /64, and the /56 and /48 around it may hold two and four times as much.
+//   CG_HELLO_SECONDS (10) for a new line to say which posse it wants before it is let go
+//   CG_SILENT_SECONDS (30) a line in a posse may say nothing, unasked and asked, before it is let go
+//   CG_LOBBY_IDLE_SECONDS (60) an empty lobby is kept; a session nobody is in waits five minutes
+//   CG_LOBBY_MAX_MINUTES (30) after which a lobby that has not ridden out gives way when the valley is full
 //   CG_TRUST_PROXY=n behind n proxies that each add the address they were reached from to x-forwarded-for
 //   CG_ADDRESS_HEADER=name a header the edge itself sets to the visitor's address (cf-connecting-ip),
 //     used when present; CG_SHOW_FORWARDING=1 serves /forwarding, what the proxies sent, to choose these
 //   CG_WS_DEFLATE=0 turns WebSocket compression off (less processor, six times the traffic)
 import http from 'node:http';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { gzipSync, brotliCompress, constants as zlib } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, makeRoomCode } from './room.js';
-import { clientAddress, addressKey } from './address.js';
+import { clientAddress, addressKey, addressKeys } from './address.js';
 import { getWorld } from '../shared/world.js';
 import { PROTOCOL, PHASE } from '../shared/constants.js';
 import { plainMessage } from '../shared/protocol.js';
 
+// How late the event loop runs, in one-minute windows: [99th percentile, worst] in ms, newest last.
+// A small host that rations its processor shows here first, as the whole server held up at once.
+const lag = monitorEventLoopDelay({ resolution: 10 });
+lag.enable();
+const lagNow = () => [lag.percentile(99), lag.max].map((ns) => Math.max(0, +(ns / 1e6 - 10).toFixed(1))); // its samples include their own 10 ms
+const lagLog = [];
+setInterval(() => { lagLog.push(lagNow()); if (lagLog.length > 10) lagLog.shift(); lag.reset(); }, 60000).unref();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dist/client');
-const PORT = Number(process.env.PORT || 8080);
+/**
+ * A number from the environment. Missing, it is `def`; and so it is when it makes no sense (a
+ * word, a zero where a time goes), with a line in the log, rather than a server that closes
+ * every line at once or sweeps its rooms every millisecond.
+ */
+function setting(name, def, min = 0, max = Infinity) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return def;
+  const v = Number(raw);
+  if (Number.isFinite(v) && v >= min && v <= max) return v;
+  console.warn(`[server] ${name}=${JSON.stringify(raw)} makes no sense (wanted: a number ${max === Infinity ? `of at least ${min}` : `from ${min} to ${max}`}); using ${def}`);
+  return def;
+}
+const count = (name, def, min = 1, max = Infinity) => Math.floor(setting(name, def, min, max));
+const PORT = count('PORT', 8080, 0, 65535);
 const HOST = process.env.HOST || '0.0.0.0';
 const DEBUG = process.env.CG_DEBUG === '1';
-const MAX_ROOMS = Number(process.env.CG_MAX_ROOMS || 40);
-const MAX_SOCKETS = Number(process.env.CG_MAX_SOCKETS || Math.max(64, MAX_ROOMS * 16)); // eight riders a room, and as many again coming and going
-const MAX_PER_ADDRESS = Number(process.env.CG_MAX_PER_ADDRESS || 24); // sockets from one address: a household of eight, with room to reconnect
-const ROOMS_PER_ADDRESS = Number(process.env.CG_ROOMS_PER_ADDRESS || 2); // posses one address may have open at once
-const LOBBY_IDLE_MS = Number(process.env.CG_LOBBY_IDLE_SECONDS || 60) * 1000; // an empty lobby has nothing to come back to
+const MAX_ROOMS = count('CG_MAX_ROOMS', 40);
+const ROOMS_PER_ADDRESS = count('CG_ROOMS_PER_ADDRESS', MAX_ROOMS < 8 ? 1 : 2); // posses one address may have open at once
+const MAX_PER_ADDRESS = count('CG_MAX_PER_ADDRESS', 24); // lines from one address: a household of eight, with room to reconnect
+// The game says which posse it wants the moment its line opens, so a rider's line is pending for
+// a split second. Anything that stays pending is not a rider, and the allowance keeps a few
+// addresses from filling the server with lines that say nothing.
+const PENDING_PER_ADDRESS = count('CG_PENDING_PER_ADDRESS', Math.min(8, MAX_PER_ADDRESS)); // a household all coming back at once
+const MAX_PENDING = count('CG_MAX_PENDING', 256);
+const MAX_SOCKETS = count('CG_MAX_SOCKETS', MAX_PENDING + MAX_ROOMS * 8); // the pending ones and every saddle: reached only if set lower
+const HELLO_MS = setting('CG_HELLO_SECONDS', 10, 1) * 1000;
+const SILENT_MS = setting('CG_SILENT_SECONDS', 30, 2) * 1000;
+const LOBBY_IDLE_MS = setting('CG_LOBBY_IDLE_SECONDS', 60, 1) * 1000; // an empty lobby has nothing to come back to
+const LOBBY_MAX_MS = setting('CG_LOBBY_MAX_MINUTES', 30, 0.02) * 60 * 1000;
 const SESSION_IDLE_MS = 5 * 60 * 1000; // a session nobody is in waits this long for its riders
-const HELLO_MS = Number(process.env.CG_HELLO_SECONDS || 15) * 1000;
 // Behind a proxy every socket comes from the proxy, so the visitor's address is read from what the
 // proxies wrote (see address.js): CG_TRUST_PROXY says how many of them there are.
-const TRUST = { hops: Math.max(0, Math.floor(Number(process.env.CG_TRUST_PROXY) || 0)), header: (process.env.CG_ADDRESS_HEADER || '').trim().toLowerCase() };
+const TRUST = { hops: count('CG_TRUST_PROXY', 0, 0, 16), header: (process.env.CG_ADDRESS_HEADER || '').trim().toLowerCase() };
 const SHOW_FORWARDING = process.env.CG_SHOW_FORWARDING === '1';
 const BAD_HELLOS = 6; // wrong codes one socket may try before it is hung up on
-// and one address in a while: a code is four letters, and the only key to a posse
+// and one address in a while (its /56 and /48 twice and four times that): a code is four letters,
+// and the only key to a posse
 const WRONG_CODES = 20, WRONG_CODE_MS = 10 * 60 * 1000;
 const MIME = { '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.map': 'application/json' };
 const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
@@ -89,9 +124,9 @@ async function serveStatic(req, res) {
   if (url === '/stats') {
     // A room's code is the only key to it, so a server on the open internet says how its rooms
     // are doing and not which they are; with CG_DEBUG on (a server of one's own) it names them.
-    const out = [...rooms.values()].map((r) => ({ ...(DEBUG ? { room: r.code } : {}), phase: r.game.phase, day: r.game.day, players: r.game.players.size, humans: r.humans.length, avgStepMs: r.stats.ticks ? +(r.stats.stepMs / r.stats.ticks).toFixed(4) : 0, maxStepMs: +r.stats.maxStepMs.toFixed(3), avgSnapBytes: r.stats.msgs ? Math.round(r.stats.bytes / r.stats.msgs) : 0, faults: r.stats.faults }));
+    const out = [...rooms.values()].map((r) => ({ ...(DEBUG ? { room: r.code } : {}), phase: r.game.phase, day: r.game.day, players: r.game.players.size, humans: r.humans.length, avgStepMs: r.stats.ticks ? +(r.stats.stepMs / r.stats.ticks).toFixed(4) : 0, maxStepMs: +r.stats.maxStepMs.toFixed(3), maxStepIn: r.stats.maxStepIn, slowSteps: r.stats.slow, avgSnapBytes: r.stats.msgs ? Math.round(r.stats.bytes / r.stats.msgs) : 0, faults: r.stats.faults }));
     const cpu = process.cpuUsage();
-    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ rooms: out, sockets: wss.clients.size, faults, mem: process.memoryUsage().rss, cpuMs: Math.round((cpu.user + cpu.system) / 1000), upS: Math.round(process.uptime()) }));
+    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ rooms: out, sockets: wss.clients.size, lines: lines.size, pending, deflate: [...wss.clients].filter((c) => String(c.extensions).includes('permessage-deflate')).length, lagMs: { now: lagNow(), minutes: lagLog }, faults, mem: process.memoryUsage().rss, cpuMs: Math.round((cpu.user + cpu.system) / 1000), upS: Math.round(process.uptime()) }));
     return;
   }
   if (url === '/forwarding' && SHOW_FORWARDING) {
@@ -99,7 +134,7 @@ async function serveStatic(req, res) {
     const address = clientAddress(req, TRUST);
     const said = Object.fromEntries(Object.entries(req.headers).filter(([k]) => /forward|real-ip|client-ip|connecting-ip|true-client|^cf-|^x-render|^via$/.test(k)));
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ peer: req.socket.remoteAddress, headers: said, names: Object.keys(req.headers), trust: TRUST, address, key: addressKey(address) }, null, 1));
+    res.end(JSON.stringify({ peer: req.socket.remoteAddress, headers: said, names: Object.keys(req.headers), trust: TRUST, address, key: addressKey(address), keys: addressKeys(address) }, null, 1));
     return;
   }
   // the compressed copies are sent in place of the files they were made from, never asked for by name
@@ -147,40 +182,115 @@ const wss = new WebSocketServer({
   } : false,
 });
 
-const perAddress = new Map(); // address key -> open sockets
+// Every line is counted under its address's keys (address.js): all of them against
+// MAX_PER_ADDRESS, and those not yet in a posse against PENDING_PER_ADDRESS as well. A line the
+// server lets go counts for nothing from that moment, not from when the far end finishes closing.
+class Tally {
+  constructor() { this.m = new Map(); }
+  get(key) { return this.m.get(key) || 0; }
+  add(keys, d) { for (const { key } of keys) { const n = this.get(key) + d; if (n > 0) this.m.set(key, n); else this.m.delete(key); } }
+  /** Whether a key already holds its share: `limit` for an address, more for a block of them. */
+  full(keys, limit) { return keys.some(({ key, scale }) => this.get(key) >= limit * scale); }
+}
+const lines = new Set(); // every line let in and not yet let go
+const linesBy = new Tally(), pendingBy = new Tally();
+let pending = 0;
 const wrongCodes = new Map(); // address key -> { codes, since }: the different codes asked for that led nowhere
-let live = 0; // sockets let in and not yet closed: what the ceiling counts
 let faults = 0; // messages whose handling threw: each one is a bug to find, none of them stops the server
 function fault(where, err) { if (++faults <= 20) console.error(`[server] ${where} failed:`, err); }
+const TURNED_AWAY = {
+  crowded: 'Too many riders from one place. Close a tab or two and try again.',
+  busy: 'Too many riders are arriving at once. Try again in a moment.',
+  full: 'The valley is full right now. Try again shortly.',
+};
+const SPARED = 'This posse waited in the lobby a long while without riding out, and the valley needed the room. Start a new one when everyone is ready.';
+
 /** Past its budget an address is refused every code, right or wrong, so guessing tells it nothing. */
-function guessing(key) { const w = wrongCodes.get(key); return !!w && Date.now() - w.since < WRONG_CODE_MS && w.codes.size >= WRONG_CODES; }
-/** A guesser has to try different codes; somebody retrying one they were given counts it once. */
-function missed(key, code) {
+function guessing(keys) {
   const t = Date.now();
-  let w = wrongCodes.get(key);
-  if (!w || t - w.since >= WRONG_CODE_MS) wrongCodes.set(key, (w = { codes: new Set(), since: t }));
-  if (w.codes.size < WRONG_CODES) w.codes.add(code);
+  return keys.some(({ key, scale }) => { const w = wrongCodes.get(key); return !!w && t - w.since < WRONG_CODE_MS && w.codes.size >= WRONG_CODES * scale; });
 }
-function roomsOf(key) { let n = 0; for (const r of rooms.values()) if (r.owner === key) n++; return n; }
+/** A guesser has to try different codes; somebody retrying one they were given counts it once. */
+function missed(keys, code) {
+  const t = Date.now();
+  for (const { key, scale } of keys) {
+    let w = wrongCodes.get(key);
+    if (!w || t - w.since >= WRONG_CODE_MS) wrongCodes.set(key, (w = { codes: new Set(), since: t }));
+    if (w.codes.size < WRONG_CODES * scale) w.codes.add(code);
+  }
+}
+/** A lobby nobody is in keeps nobody's seat: it is nobody's posse any more, and the first to give way. */
+const emptyLobby = (r) => r.game.phase === PHASE.LOBBY && !r.humans.length;
+function tooManyRooms(keys) {
+  return keys.some(({ key, scale }) => {
+    let n = 0;
+    for (const r of rooms.values()) if (r.owners.has(key) && !emptyLobby(r)) n++;
+    return n >= ROOMS_PER_ADDRESS * scale;
+  });
+}
+/**
+ * With the valley full, a posse that is not riding gives way to a new one: an empty lobby (the
+ * longest empty), or else one that has sat in the lobby for LOBBY_MAX_MS (the longest there).
+ * A session is never closed for somebody else.
+ */
+function roomToSpare() {
+  const t = performance.now();
+  let pick = null, best = -Infinity;
+  for (const r of rooms.values()) {
+    if (r.game.phase !== PHASE.LOBBY) continue;
+    const empty = !r.humans.length, waited = t - r.lobbySince;
+    if (!empty && waited < LOBBY_MAX_MS) continue;
+    const score = empty ? 1e15 + (t - r.emptySince) : waited;
+    if (score > best) { best = score; pick = r; }
+  }
+  return pick;
+}
+function closeRoom(r, why, error) {
+  for (const seat of r.humans) { seat.client.send({ t: 'error', why, error }); seat.client.close(why); }
+  r.stop();
+  rooms.delete(r.code);
+  console.log(`[room ${r.code}] closed (${why})`);
+}
+/**
+ * The posse a starter's one-off word made, and the saddle it gave them if it is still theirs (in
+ * a lobby a saddle goes with the line that held it): the answer to the first ask was lost.
+ */
+function startedWith(nonce) {
+  for (const r of rooms.values()) {
+    if (r.nonce !== nonce) continue;
+    for (const seat of r.seats.values()) if (seat.nonce === nonce) return { r, seat };
+    return { r, seat: null };
+  }
+  return null;
+}
 
 wss.on('connection', (ws, req) => {
   ws.on('error', () => {});
-  const key = addressKey(clientAddress(req, TRUST));
-  // A line the server will not take is told why and let go, and counts for nothing: neither the
-  // ceiling nor its address's share hold a place for it while it closes. It is cut off soon after,
-  // as the far end need never answer the close.
-  const crowded = (perAddress.get(key) || 0) >= MAX_PER_ADDRESS;
-  if (crowded || live >= MAX_SOCKETS) {
-    try {
-      ws.send(JSON.stringify({ t: 'error', error: crowded ? 'Too many riders from one place. Close a tab or two and try again.' : 'The valley is full right now. Try again shortly.' }));
-      ws.close(4000, crowded ? 'crowded' : 'full');
-    } catch { /* gone already */ }
+  const keys = addressKeys(clientAddress(req, TRUST));
+  // A line the server will not take is told why and let go, and counts for nothing: it is cut off
+  // soon after, as the far end need never answer the close.
+  const no = linesBy.full(keys, MAX_PER_ADDRESS) || pendingBy.full(keys, PENDING_PER_ADDRESS) ? 'crowded' : pending >= MAX_PENDING ? 'busy' : lines.size >= MAX_SOCKETS ? 'full' : '';
+  if (no) {
+    try { ws.send(JSON.stringify({ t: 'error', why: no, error: TURNED_AWAY[no] })); ws.close(4000, no); } catch { /* gone already */ }
     setTimeout(() => ws.terminate(), 2000).unref();
     return;
   }
-  live++;
-  perAddress.set(key, (perAddress.get(key) || 0) + 1);
-  let room = null, badHellos = 0;
+  const line = { state: 'pending', heard: Date.now(), room: null, send: null, hangUp: null };
+  lines.add(line); linesBy.add(keys, 1); pending++; pendingBy.add(keys, 1);
+  const release = () => {
+    if (line.state === 'gone') return;
+    if (line.state === 'pending') { pending--; pendingBy.add(keys, -1); }
+    linesBy.add(keys, -1);
+    lines.delete(line);
+    line.state = 'gone';
+  };
+  /** The server lets the line go: what it held is free at once, and it is cut off if it does not answer the close. */
+  line.hangUp = (code, reason) => {
+    release();
+    try { ws.close(code, reason); } catch { /* closed already */ }
+    setTimeout(() => ws.terminate(), 2000).unref();
+  };
+  let badHellos = 0;
   let budget = 240, lastRefill = Date.now(); // simple token bucket against message floods
   const client = {
     send(obj) {
@@ -189,57 +299,91 @@ wss.on('connection', (ws, req) => {
       ws.send(s);
       return s.length;
     },
-    close(reason) { try { ws.close(4000, reason); } catch { /* already closed */ } },
+    close(reason) { line.hangUp(4000, reason); },
   };
-  const refuse = (error) => { client.send({ t: 'error', error }); if (++badHellos >= BAD_HELLOS) client.close('refused'); };
+  line.send = client.send;
+  // `why` is a word the game acts on: a refusal that may pass keeps the rider's saddle, one that will not lets it go
+  const refuse = (why, error) => { client.send({ t: 'error', why, error }); if (++badHellos >= BAD_HELLOS) client.close('refused'); };
   // the game says which posse it wants the moment its line opens: a line that has not found one
   // by now is not a rider, and would only hold a place that a rider could have
-  const quiet = setTimeout(() => { if (!room) client.close('quiet'); }, HELLO_MS);
+  const quiet = setTimeout(() => { if (line.state === 'pending') client.close('quiet'); }, HELLO_MS);
   ws.on('message', (data) => {
+    if (line.state === 'gone') return; // let go: nothing it says counts now
     const t = Date.now();
+    line.heard = t;
     budget = Math.min(240, budget + ((t - lastRefill) / 1000) * 160); lastRefill = t;
     if (--budget < 0) return;
     let m;
     try { m = JSON.parse(data.toString()); } catch { return; }
-    if (!plainMessage(m)) return;
+    if (!plainMessage(m) || m.t === 'hb') return; // 'hb': still here, the answer to the server asking
     try {
-      if (m.t !== 'hello') { if (room) room.onMessage(client, m); return; }
-      if (room) return;
-      if (m.v !== PROTOCOL) { refuse('Your game is out of date. Refresh the page.'); return; }
+      if (m.t !== 'hello') { if (line.room) line.room.onMessage(client, m); return; }
+      if (line.room) return;
+      if (m.v !== PROTOCOL) { refuse('outdated', 'Your game is out of date. Refresh the page.'); return; }
+      const token = typeof m.token === 'string' ? m.token : '';
       // starting a posse never names one: it would be a way to find out whether a code is in use
       let code = m.create ? '' : (typeof m.room === 'string' ? m.room : '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-      if (code && guessing(key)) { refuse('Too many wrong codes from one place. Wait a few minutes and try again.'); return; }
       let r = code ? rooms.get(code) : null;
+      // a rider with a saddle here is let back in, whatever else their address has been up to
+      if (code && !r?.holds(token) && guessing(keys)) { refuse('guessing', 'Too many wrong codes from one place. Wait a few minutes and try again.'); return; }
       if (code && !r) {
-        missed(key, code);
+        missed(keys, code);
         // a seat token for a room that is not here is a rider coming back, not a mistyped code:
         // the room went with a restart, or closed after everybody had been away for a while
-        refuse(typeof m.token === 'string' && m.token ? `The posse ${code} is gone: the server was restarted, or everyone was away long enough for it to close. Start a new one.` : `No posse called ${code}. Check the code, or start a new one.`);
+        if (token) refuse('gone', `The posse ${code} is gone: the server was restarted, or everyone was away long enough for it to close. Start a new one.`);
+        else refuse('nosuch', `No posse called ${code}. Check the code, or start a new one.`);
         return;
       }
+      let seatToken = token, nonce = '';
       if (!r) {
-        if (rooms.size >= MAX_ROOMS) { refuse('The valley is full right now. Try again shortly.'); return; }
-        if (roomsOf(key) >= ROOMS_PER_ADDRESS) { refuse('Too many posses started from one place. Join one of them with its code, or try again in a minute.'); return; }
-        code = makeRoomCode(rooms);
-        r = new Room(code, { debug: DEBUG });
-        r.owner = key;
-        rooms.set(code, r);
-        r.start();
-        console.log(`[room ${code}] created (${rooms.size} rooms)`);
+        // A starter's one-off word comes with the ask. Asked again with the same word (the
+        // answer to the first was lost on the way), the server gives back the posse and the
+        // saddle it made then, not a second posse that would leave the first one standing empty.
+        nonce = typeof m.nonce === 'string' && /^[0-9a-f]{32}$/.test(m.nonce) ? m.nonce : '';
+        const again = nonce && startedWith(nonce);
+        if (again) { r = again.r; seatToken = again.seat?.token || ''; }
+        else {
+          if (tooManyRooms(keys)) { refuse('rooms', 'Too many posses started from one place. Join one of them with its code, or try again in a minute.'); return; }
+          if (rooms.size >= MAX_ROOMS) { const spare = roomToSpare(); if (spare) closeRoom(spare, 'closed', SPARED); }
+          if (rooms.size >= MAX_ROOMS) { refuse('full', TURNED_AWAY.full); return; }
+          code = makeRoomCode(rooms);
+          r = new Room(code, { debug: DEBUG });
+          r.owners = new Set(keys.map((k) => k.key));
+          r.nonce = nonce;
+          rooms.set(code, r);
+          r.start();
+          console.log(`[room ${code}] created (${rooms.size} rooms)`);
+        }
       }
-      const res = r.join(client, { name: m.name, token: m.token });
-      if (!res.ok) { refuse(res.error); return; }
-      room = r;
+      const res = r.join(client, { name: m.name, token: seatToken });
+      if (!res.ok) { refuse(res.why, res.error); return; }
+      if (nonce) res.seat.nonce = nonce;
+      line.room = r;
+      line.state = 'joined';
+      pending--; pendingBy.add(keys, -1);
     } catch (err) { fault(`a '${m.t}' message`, err); }
   });
   ws.on('close', () => {
     clearTimeout(quiet);
-    live--;
-    const left = (perAddress.get(key) || 1) - 1;
-    if (left > 0) perAddress.set(key, left); else perAddress.delete(key);
-    try { if (room) room.leave(client); } catch (err) { fault('leaving a room', err); }
+    release();
+    try { if (line.room) line.room.leave(client); } catch (err) { fault('leaving a room', err); }
   });
 });
+
+// A line in a posse that has gone quiet is asked whether it is still there, and one that does not
+// answer is let go: its saddle goes to autopilot in a session, or back to the lobby, and frees its
+// place. The game pings every two seconds while it can; a tab the browser has put in the
+// background answers the asking from its message handler, which the browser still runs. A laptop
+// that was shut, a network that went away, a line held open only to hold a place: none answer.
+setInterval(() => {
+  const t = Date.now();
+  for (const line of lines) {
+    if (line.state !== 'joined') continue;
+    const quiet = t - line.heard;
+    if (quiet > SILENT_MS) line.hangUp(4001, 'silent'); // not 4000: the game comes straight back when it can
+    else if (quiet > SILENT_MS / 3) line.send({ t: 'hb' });
+  }
+}, Math.max(250, SILENT_MS / 6)).unref();
 
 // Retire rooms nobody has been in for a while: a session waits for its riders to come back, and
 // a lobby, which keeps nobody's seat when they leave, has nothing to wait for.
@@ -264,7 +408,7 @@ function shutdown(signal) {
   if (stopping) return;
   stopping = true;
   console.log(`[server] ${signal}: closing ${rooms.size} rooms and ${wss.clients.size} sockets`);
-  const note = JSON.stringify({ t: 'error', error: RESTART });
+  const note = JSON.stringify({ t: 'error', why: 'restart', error: RESTART });
   for (const ws of wss.clients) {
     try { if (ws.readyState === 1) ws.send(note); ws.close(4000, 'restart'); } catch { /* it had gone already */ }
   }

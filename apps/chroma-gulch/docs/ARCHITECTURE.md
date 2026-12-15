@@ -129,8 +129,23 @@ one socket.
   predicted with the same physics code the server runs and corrected from `me` (`client/state.js`).
 - **Failure.** A tick that throws is counted, not fatal; thirty in a row abandons the session to
   the lobby with a notice. A message whose handler throws is counted and dropped. Limits: rooms
-  (40), sockets per address (24), wrong room codes per socket (6), message size (4 KB), message
+  (40), lines per address (24), wrong room codes per socket (6), message size (4 KB), message
   rate.
+- **Open internet** (`server/index.js`, `server/address.js`). Behind a proxy the visitor's address
+  is read from what the proxy wrote, and every per-address limit is kept per IPv6 /64 and, at two
+  and four times the share, per /56 and /48. A line that has not said which posse it wants is
+  *pending*: the game says so the moment its line opens, so the allowance (8 an address, 256 in
+  all) only ever stops lines that hold a place and say nothing. A line the server lets go stops
+  counting at once, not when the far end finishes closing. A line in a posse that goes quiet is
+  asked "still there?" (`hb`), which the game answers from its message handler, so a tab in the
+  background keeps its saddle; one that does not answer in 30 s is let go and its saddle goes
+  to autopilot. Every refusal carries a word (`why`) as well as a sentence: the page forgets
+  its saved saddle only when the answer is final (`gone`, `unseated`, `restart`, `closed`), and
+  keeps it, with the code filled in, when it may pass (`busy`, `crowded`, `full`). 20 different
+  codes that lead nowhere from one address in ten minutes, and every code is refused to it,
+  except a seat token's own. "Start a posse" carries a one-off word, kept on the posse it made, so
+  asking again after a lost answer gives back the same posse, and the same saddle while it is held. With the valley full, an empty lobby, or one that
+  has waited 30 minutes without riding out, gives way to a new posse; a session never does.
 - **Stopping.** Sessions live in the server's memory and end with it. Told to stop (`SIGTERM`
   from a host, Ctrl-C), the server sends every socket one sentence saying so, closes it with the
   code that means "on purpose" so that the page does not sit reconnecting, and exits 0. A rider

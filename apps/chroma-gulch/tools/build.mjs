@@ -82,8 +82,10 @@ async function precompress(dir) {
   }
   return n;
 }
+const favicon = path.join(root, 'src/client/favicon.svg');
 if (watch) {
   await cp(shell, path.join(out, 'index.html'));
+  await cp(favicon, path.join(out, 'favicon.svg'));
   const ctx = await context(options);
   await ctx.watch();
   console.log('watching client...');
@@ -100,6 +102,7 @@ if (watch) {
   swap('src="app.js"', `src="${one(/^app-\w+\.js$/)}"`);
   await writeFile(path.join(out, 'index.html'), html);
   await writeFile(path.join(out, LICENSES), await licences(metafile));
+  await cp(favicon, path.join(out, 'favicon.svg'));
   const packed = await precompress(out);
   console.log(`client built in ${(performance.now() - t0).toFixed(0)} ms -> ${path.relative(root, out)} (${packed} files also compressed)`);
 }

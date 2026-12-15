@@ -44,16 +44,26 @@ Server settings, all optional, all environment variables:
 |---|---|---|
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | |
 | `CG_MAX_ROOMS` | `40` | Posses at once |
-| `CG_MAX_SOCKETS` | 16 a posse, at least 64 | Sockets at once, from everybody |
-| `CG_MAX_PER_ADDRESS` | `24` | Sockets from one address. An IPv6 address counts by its /64. |
-| `CG_ROOMS_PER_ADDRESS` | `2` | Posses one address may have open at once |
+| `CG_ROOMS_PER_ADDRESS` | 1 below 8 posses, else 2 | Posses one address may have open at once. A lobby nobody is in does not count. |
+| `CG_MAX_PER_ADDRESS` | `24` | Lines from one address |
+| `CG_PENDING_PER_ADDRESS` | `8` | Of those, lines that have not yet said which posse they want |
+| `CG_MAX_PENDING` | `256` | Lines that have not yet said which posse they want, from everybody |
+| `CG_MAX_SOCKETS` | the pending ones and eight a posse | Every line at once: a backstop, reached only if set lower |
+| `CG_HELLO_SECONDS` | `10` | How long a new line has to say which posse it wants |
+| `CG_SILENT_SECONDS` | `30` | How long a line in a posse may say nothing before it is let go. The server asks first, and the game answers even from a tab in the background. In a session the saddle waits, with autopilot on it. |
 | `CG_LOBBY_IDLE_SECONDS` | `60` | How long an empty lobby stays open. A session nobody is in waits five minutes for its riders. |
-| `CG_HELLO_SECONDS` | `15` | How long a new socket has to say which posse it wants |
+| `CG_LOBBY_MAX_MINUTES` | `30` | When the valley is full and somebody starts a posse, a lobby nobody is in gives way to them, and so does one that has waited this long without riding out. A session never does. |
 | `CG_TRUST_PROXY` | `0` | Behind proxies: how many of them add the address they were reached from to `x-forwarded-for`. The visitor is that many entries from the right; whatever is further left, the visitor wrote. |
 | `CG_ADDRESS_HEADER` | none | A header the proxy in front sets to the visitor's address and a visitor cannot set through it, such as `cf-connecting-ip` behind Cloudflare. Used when present. |
 | `CG_SHOW_FORWARDING` | off | Set to `1` to serve `/forwarding`, which shows what the proxies wrote, while choosing the two settings above |
 | `CG_WS_DEFLATE` | on | Set to `0` to turn WebSocket compression off: half the processor, six times the traffic |
 | `CG_DEBUG` | off | Set to `1` to allow debug commands in rooms. Never in public. |
+
+An IPv6 address counts by its /64, and the /56 and /48 around it may hold two and four times
+an address's share of each limit. One address may ask for 20 different codes that lead nowhere
+in ten minutes; after that every code is refused to it, right or wrong, except to a rider coming
+back to their own saddle. A bad value in any of these is reported in the log and replaced by
+its default.
 
 The server is one process and keeps everything in memory: a restart ends the sessions in
 progress. `GET /healthz` answers `ok`; `GET /stats` reports rooms, step times and memory.

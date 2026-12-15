@@ -21,10 +21,11 @@ export class Room {
     this.seats = new Map(); // playerId -> { id, token, client, name }
     this.hostId = null;
     this.emptySince = now();
+    this.lobbySince = now(); // when the posse last came (back) to the lobby
     this.acc = 0;
     this.last = now();
     this.timer = null;
-    this.stats = { ticks: 0, stepMs: 0, maxStepMs: 0, bytes: 0, msgs: 0, faults: 0 };
+    this.stats = { ticks: 0, stepMs: 0, maxStepMs: 0, maxStepIn: '', slow: 0, bytes: 0, msgs: 0, faults: 0 }; // slow: steps over 50 ms
     this.faults = 0; // failed ticks in a row
     this.notice = ''; // a line for the lobby, when the room has something to explain
     this._newGame();
@@ -34,9 +35,11 @@ export class Room {
     installBots(this.game);
   }
   get humans() { return [...this.seats.values()].filter((s) => s.client); }
+  /** Whether a seat here is held by this token: a rider who was here, coming back. */
+  holds(tok) { if (typeof tok !== 'string' || !tok) return false; for (const s of this.seats.values()) if (s.token === tok) return true; return false; }
 
   // --- joining ---------------------------------------------------------------
-  /** @returns {{ok:true, seat}|{ok:false, error}} */
+  /** @returns {{ok:true, seat}|{ok:false, why, error}} `why` is a word the client can act on */
   join(client, hello) {
     const g = this.game;
     const name = cleanName(hello?.name) || 'Stranger';
@@ -57,13 +60,13 @@ export class Room {
     }
     let id;
     if (g.phase === PHASE.LOBBY) {
-      if (g.players.size >= MAX_PLAYERS) return { ok: false, error: 'This posse is full (8 riders).' };
+      if (g.players.size >= MAX_PLAYERS) return { ok: false, why: 'posse-full', error: 'This posse is full (8 riders).' };
       id = 'h' + nextId++;
       g.addPlayer({ id, name });
     } else {
       // a session in progress: a newcomer takes over a bot's saddle
       const bot = g.list().find((p) => p.bot);
-      if (!bot) return { ok: false, error: 'That posse has already ridden out. Ask them for the next session.' };
+      if (!bot) return { ok: false, why: 'ridden', error: 'That posse has already ridden out. Ask them for the next session.' };
       id = bot.id;
       bot.bot = false; bot.fill = false; bot.name = name; bot.autopilot = false;
       g.setConnected(id, true);
@@ -114,7 +117,7 @@ export class Room {
       if (g.players.has(seat.id)) continue;
       // somebody is still at this seat: give them their rider back. Nobody is: strike it.
       if (seat.client && g.phase === PHASE.LOBBY && g.addPlayer({ id: seat.id, name: seat.name })) continue;
-      if (seat.client) { seat.client.send({ t: 'error', error: 'The posse rode on without you. Join again with the same code.' }); seat.client.close?.('unseated'); }
+      if (seat.client) { seat.client.send({ t: 'error', why: 'unseated', error: 'The posse rode on without you. Join again with the same code.' }); seat.client.close?.('unseated'); }
       this.seats.delete(seat.id);
     }
     this._ensureHost();
@@ -216,6 +219,7 @@ export class Room {
     }
     this.faults = 0;
     this.notice = notice;
+    this.lobbySince = now();
     this._ensureHost();
     for (const seat of this.humans) seat.client.send(g.sync(seat.id));
     g.flush();
@@ -225,14 +229,17 @@ export class Room {
     const g = this.game;
     const wasLobby = g.phase === PHASE.LOBBY;
     if (!wasLobby) {
-      const t0 = now();
+      const ph = g.phase, sub = g.sub, t0 = now();
       g.step(DT);
       const ms = now() - t0;
-      this.stats.ticks++; this.stats.stepMs += ms; if (ms > this.stats.maxStepMs) this.stats.maxStepMs = ms;
+      this.stats.ticks++; this.stats.stepMs += ms;
+      if (ms > 50) this.stats.slow++;
+      if (ms > this.stats.maxStepMs) { this.stats.maxStepMs = ms; this.stats.maxStepIn = sub ? `${ph}/${sub}` : ph; }
     }
     if (g.phase === PHASE.LOBBY) {
       if (!wasLobby || g.syncAll) {
         // session just ended: tell everyone, then reset for the next one
+        if (!wasLobby) this.lobbySince = now();
         this._reconcile();
         for (const seat of this.humans) seat.client.send(g.sync(seat.id));
         g.flush();
