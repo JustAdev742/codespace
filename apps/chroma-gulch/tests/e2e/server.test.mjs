@@ -630,20 +630,33 @@ test('a posse asked for the moment a server opens its port is started once the v
   // The port opens before the valley is laid out (a host that wakes a server holds its visitor
   // until then). A line that has not said which posse it wants is let go after a second here: this
   // one has said, and must not be, however long the valley takes. With V8's compilers off it takes
-  // several seconds, as it does on a small share of a slow processor.
-  const s = await boot({ CG_HELLO_SECONDS: '1' }, ['--no-opt', '--no-maglev', '--no-sparkplug']);
-  const p = new Peer(s.ws);
+  // several seconds, as it does on a small share of a slow processor. The ask is answered however
+  // much the line has said since (it is not charged to the line's budget twice), and a line the
+  // answer leaves without a posse has the usual second to find one, like any other.
+  const s = await boot({ CG_HELLO_SECONDS: '1', CG_MAX_ROOMS: '1' }, ['--no-opt', '--no-maglev', '--no-sparkplug']);
+  // uncompressed, as a browser behind some proxies is: a compressed line's messages are unpacked one
+  // at a time, which spreads a flood out, and this one must be counted as fast as it is sent
+  const p = new Peer(s.ws, { perMessageDeflate: false }), q = new Peer(s.ws);
   let c = 0, pinging = null;
   try {
-    await p.ready();
+    await p.ready(); await q.ready();
     p.send({ t: 'hello', v: PROTOCOL, name: 'Early', create: true });
-    pinging = setInterval(() => p.send({ t: 'ping', c: ++c }), 50); // as the page does, faster
+    p.send({ t: 'ping', c: 0 });
+    await p.until((x) => x.last('pong'), 'a pong while it waits', 10000);
+    // the second ask is sent once the first is held, so that it is answered after it
+    q.send({ t: 'hello', v: PROTOCOL, name: 'Second', create: true });
+    // as the page does, but far faster: past the line's budget, which then drops what it says
+    pinging = setInterval(() => { for (let i = 0; i < 20; i++) p.send({ t: 'ping', c: ++c }); }, 10);
     await p.until((x) => x.last('welcome') || x.last('error') || x.closed, 'a welcome', 30000);
     assert.ok(p.last('welcome'), `welcomed, not ${JSON.stringify(p.closed || p.last('error'))}`);
     const waiting = p.msgs.slice(0, p.msgs.findIndex((m) => m.t === 'welcome'));
     assert.ok(waiting.some((m) => m.t === 'pong'), 'its pings were answered while it waited');
     assert.match(s.out, /laid out[\s\S]*\[room [A-Z]{4}\] created/, 'the valley first, then the posse');
-  } finally { clearInterval(pinging); p.close(); await halt(s); }
+    // one posse a visitor on a server this small: the second ask is refused, and the line let go a second later
+    await q.until((x) => x.closed, 'the refused line let go', 5000);
+    assert.ok(['rooms', 'full'].includes(q.last('error')?.why), `refused, not ${JSON.stringify(q.msgs)}`);
+    assert.equal(q.closed.reason, 'quiet');
+  } finally { clearInterval(pinging); p.close(); q.close(); await halt(s); }
 });
 
 test('IPv6: the /56 and the /48 around an address are counted as well, so stepping through /64s does not multiply what one place may do', async () => {

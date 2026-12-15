@@ -170,7 +170,13 @@ function forwarding(req) {
   return { peer: req.socket.remoteAddress, headers: said, names: Object.keys(req.headers), trust: TRUST, address, key: addressKey(address), keys: addressKeys(address) };
 }
 
-const server = http.createServer((req, res) => { serveStatic(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* the response had already gone */ } }); });
+// The first request a server is handed, and when: a host that wakes a sleeping server for a
+// visitor holds them until it passes the request on, and this says how long that took.
+let firstAsked = false;
+const server = http.createServer((req, res) => {
+  if (!firstAsked) { firstAsked = true; console.log(`[server] first request ${(performance.now() / 1000).toFixed(1)} s after start: ${req.method} ${(req.url || '').split('?')[0].slice(0, 60)}`); }
+  serveStatic(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* the response had already gone */ } });
+});
 // Snapshots are twenty a second and each one repeats most of the last, so a compressor that
 // remembers the previous message (context takeover) takes a client's download from about
 // 36 KB/s to about 6 (tools/netbench.mjs, eight players). It costs the server roughly as much
@@ -316,17 +322,12 @@ wss.on('connection', (ws, req) => {
   // `why` is a word the game acts on: a refusal that may pass keeps the rider's saddle, one that will not lets it go
   const refuse = (why, error) => { client.send({ t: 'error', why, error }); if (++badHellos >= BAD_HELLOS) client.close('refused'); };
   // the game says which posse it wants the moment its line opens: a line that has not found one
-  // by now is not a rider, and would only hold a place that a rider could have
-  const quiet = setTimeout(() => { if (line.state === 'pending') client.close('quiet'); }, HELLO_MS);
-  const onMessage = (data) => {
-    if (line.state === 'gone') return; // let go: nothing it says counts now
-    const t = Date.now();
-    line.heard = t;
-    budget = Math.min(240, budget + ((t - lastRefill) / 1000) * 160); lastRefill = t;
-    if (--budget < 0) return;
-    let m;
-    try { m = JSON.parse(data.toString()); } catch { return; }
-    if (!plainMessage(m) || m.t === 'hb') return; // 'hb': still here, the answer to the server asking
+  // in this long is not a rider, and would only hold a place that a rider could have
+  let quiet = 0;
+  const giveTime = () => { clearTimeout(quiet); quiet = setTimeout(() => { if (line.state === 'pending') client.close('quiet'); }, HELLO_MS); };
+  giveTime();
+  /** What a line says, once it has passed the budget and been read. */
+  const handle = (m) => {
     try {
       if (m.t !== 'hello') {
         if (line.room) line.room.onMessage(client, m);
@@ -341,11 +342,18 @@ wss.on('connection', (ws, req) => {
       let code = m.create ? '' : (typeof m.room === 'string' ? m.room : '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
       if (!code && !worldReady()) {
         // A posse asked for before the valley is laid out (this server has only just started) is
-        // started when it is. Meanwhile the line is answered, and has said what it wants.
+        // started when it is: the line has said what it wants, and is answered meanwhile. The ask
+        // was paid for when it came, so it is not charged to the line's budget again. Answered
+        // with a refusal (the valley full, say), the line has the usual time to find a posse.
         clearTimeout(quiet);
         if (!line.waiting) {
           line.waiting = true;
-          buildWorldSoon().then(() => { line.waiting = false; if (line.state === 'pending') onMessage(data); });
+          buildWorldSoon().then(() => {
+            line.waiting = false;
+            if (stopping || line.state !== 'pending') return; // gone, or the server is closing: no posse now
+            handle(m);
+            if (line.state === 'pending') giveTime();
+          });
         }
         return;
       }
@@ -388,6 +396,18 @@ wss.on('connection', (ws, req) => {
       line.state = 'joined';
       pending--; pendingBy.add(keys, -1);
     } catch (err) { fault(`a '${m.t}' message`, err); }
+  };
+  const onMessage = (data) => {
+    // let go, or the server is closing and has said so: nothing it says counts now
+    if (line.state === 'gone' || stopping) return;
+    const t = Date.now();
+    line.heard = t;
+    budget = Math.min(240, budget + ((t - lastRefill) / 1000) * 160); lastRefill = t;
+    if (--budget < 0) return;
+    let m;
+    try { m = JSON.parse(data.toString()); } catch { return; }
+    if (!plainMessage(m) || m.t === 'hb') return; // 'hb': still here, the answer to the server asking
+    handle(m);
   };
   ws.on('message', onMessage);
   ws.on('close', () => {
