@@ -78,7 +78,7 @@ silicon:
   royalties_usd: {value: 3.0, low: 1.5, high: 6.0, confidence: ESTIMATE, basis: "per-unit royalties on licensed GPU, ISP, codec and interface IP; terms are confidential and negotiated"}
   mask_set_usd: {value: 9.0e+6, low: 3.5e+6, high: 15.0e+6, confidence: REPORTED, basis: "7 nm-class full mask set; public sources disagree by 4x (research/04)"}
   programme_nre_usd: {value: 250.0e+6, low: 150.0e+6, high: 400.0e+6, confidence: ESTIMATE, basis: "licences, EDA, verification, 150-300 engineers for 2-3 years (research/04); includes neither modem nor carrier certification"}
-  test_chip_28nm_eur: {value: 95000, confidence: VERIFIED, basis: "Europractice 2026 list: 10,609 first mm2 + 919 per further 0.1 mm2, for 10 mm2 (arithmetic on a published price)"}
+  test_chip_28nm_eur: {value: 93319, confidence: VERIFIED, basis: "Europractice 2026 list: 10,609 first mm2 + 919 per further 0.1 mm2, for 10 mm2 (arithmetic on a published price)"}
   reference_merchant_soc_usd: {value: 260.0, low: 180.0, high: 280.0, confidence: REPORTED, basis: "leak/analyst estimates: Snapdragon 8 Elite Gen 5 $240-280, Dimensity 9500 $180-200 (wccftech, Oct 2025). Includes modem; a much faster CPU and GPU than the S1."}
 
 memory:

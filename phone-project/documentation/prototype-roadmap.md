@@ -14,7 +14,7 @@ marked; none is a quotation. Software milestones are in `operating-system/README
 | P0 | **Linux driver against the RTL (done at prototype scale).** Linux in QEMU, every register access carried to a Verilator build of the weight path. | `drivers/run_driver_test.py`: 19/19, 5 planted faults caught (`verification/results/linux_driver.json`) |
 | P0 | **Flash-management core against a NAND simulator (done).** | `operating-system/flash/run_tests.py`: 12/12 on 5 seeds, 8 planted faults caught (`verification/results/flash_ftl.json`) |
 | P0 | **Mechanical model (done).** Every part as a solid, no interference; STEP file. | `mechanical/build_cad.py` (`verification/results/mechanical.json`) |
-| P0 | **Main board placed and rule-checked (done); routed by machine as a study (done): 98.6% of connections, KiCad's DRC clean, five platform-PMIC rails not reaching the PMIC, no signal- or power-integrity work.** | `motherboard/gen/check.py`, `make route` (`verification/results/motherboard.json`, `motherboard_routing.json`) |
+| P0 | **Main board placed and rule-checked (done); routed by machine as a study (done): 98.6% of connections, no DRC violations besides the 37 open connections, five platform-PMIC rails not reaching the PMIC, no signal- or power-integrity work.** | `motherboard/gen/check.py`, `make route` (`verification/results/motherboard.json`, `motherboard_routing.json`) |
 | P0 | **FPGA fit of the prototype SoC.** Place-and-route only; nothing was loaded on a board. | Section "FPGA fit" below |
 
 No hardware exists. Everything from P1 on needs equipment this project does not have.
@@ -27,13 +27,17 @@ No hardware exists. Everything from P1 on needs equipment this project does not 
 | P2 | Prototype SoC on an FPGA board with a real NAND daughter card replacing the flash emulator. | The carousel against real flash timing and real bit errors; scrub accounting. | Golden-model match over 10⁶ sweeps including injected and natural bit errors. | A few thousand dollars on top of P1 |
 | P3 | Large-FPGA platform: a Nanhu-class XiangShan core, carousel, Lamina (8 rows × 2–4 lanes), NAND card, DRAM, Linux. | The software stack: kernel drivers, runtime, a small language model generating text with weights served from flash. Token rate and I/O energy against the model. | A 1–3 billion-parameter model generates correct text; measured sweeps per second within 30% of the model's prediction for the platform. | US$10–50 k |
 | P4 | Thermal mock-up: machined mid-frame, vapour chamber, heater die, battery blank, glass. | `thermal/thermal_sim.py`: the 2.9 W sustained figure at 43 °C skin. | Measured skin temperature within 2 °C of the model at 2, 3 and 4 W. | US$5–15 k |
-| P5 | 28 nm shuttle test chip, about 10 mm²: Lamina tile, carousel, compressor, NAND channel logic. | Energy per operation, timing, area of the project's own blocks in silicon. | Measured energy per lane-bit against the 20 fJ assumption (scaled for node). | **€95 k of shuttle silicon (Europractice 2026 list price, verified arithmetic)** plus packaging, boards and tools |
+| P5 | 28 nm shuttle test chip, about 10 mm²: Lamina tile, carousel, compressor, NAND channel logic. | Energy per operation, timing, area of the project's own blocks in silicon. | Measured energy per lane-bit against the 20 fJ assumption (scaled for node). | **€93 k of shuttle silicon (Europractice 2026 list price: 10,609 + 90 × 919 = 93,319)** plus packaging, boards and tools |
 | P6 | Routed main board with a merchant RISC-V or development module standing in for the S1, real PMICs, display, cameras, modem module. | Board, power delivery, antennas, display and camera paths, mechanical fit. | Power-rail impedance and signal integrity measured against `power/pdn` and `motherboard/si`. | US$150–400 k |
 | P7 | 16/12 nm shuttle chip with a Nanhu-class core and NAND channel PHY. | Core integration and the analogue interface on a FinFET node. | Linux boots; NAND channel at target rate. | About €285 k of shuttle silicon (list price arithmetic) plus the rest |
 | P8 | Full S1 on N6 and the scenario-A engineering build of 100 phones. | The product. | Boot ROM to Android on silicon. | US$150–400 M programme (`research/04-process-and-silicon-cost.md`) |
 
-P1 to P5 together cost well under one million dollars and settle every technical claim the
-architecture rests on. P8 is a different order of commitment and should not start before they pass.
+P1 to P5 together cost well under one million dollars and settle the memory architecture's central
+claims: NAND read disturb (P1), the streamer on real flash (P2), the software stack and token rate
+(P3), the sustained-power figure (P4) and the energy of the project's own blocks in silicon (P5).
+The board (P6), core integration with the NAND channel at full rate (P7), and the SoC's frequency
+and area on N6 (P8) are settled only by the later steps. P8 is a different order of commitment and
+should not start before P1 to P5 pass.
 
 ## FPGA fit of the prototype SoC
 

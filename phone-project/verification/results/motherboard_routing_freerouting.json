@@ -164,5 +164,6 @@
   "warning:track_dangling": 19
  },
  "drc_violation_count": 225,
- "drc_note": "KiCad stops listing a kind of violation at a few hundred entries; the connection counts above do not come from that list"
+ "drc_unconnected_items": 353,
+ "drc_note": "KiCad's report lists rule violations and, apart from them, every open connection as an unconnected item (an error in its report); it stops listing a kind at a few hundred entries, so the connection counts above come from the connectivity, not from these lists"
 }

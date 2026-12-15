@@ -46,7 +46,7 @@ Three things follow.
    prices and no quotation was sought. The first act of a real programme is to replace them.
 
 Scenario A as costed needs S1 silicon. The prototypes that can be built *before* silicon (FPGA
-platform, 28 nm test chip of the project's own blocks for about €95 k of shuttle silicon) are in
+platform, 28 nm test chip of the project's own blocks for about €93 k of shuttle silicon) are in
 `documentation/prototype-roadmap.md`.
 
 ## 2. Cost decisions already taken in the design
@@ -77,7 +77,7 @@ of the 1 Hz idle mode the power model relies on).
 | NAND SiP | 8 known-good 512 Gb dies, each on its own NV-LPDDR4 channel, 11.5 × 13 mm | **Supply:** NAND vendors sell wafers or known-good dies under agreement, not on the open market; SLC-mode operation and read-disturb limits need the vendor's data. Fallback: standard raw-NAND BGA packages on a larger footprint. |
 | Main board | 10 layers, any-layer HDI, 0.65 mm, 50 µm track and gap, 0.2 mm microvia pads, low-loss dielectric (εr 3.6) | 50 µm features need a modified semi-additive process; the board in the repository is placed and checked, and routed only by machine as a study (37 connections open, no signal- or power-integrity work) |
 | Board assembly | 01005 passives, 0.4 mm BGA, package-on-package stacking, underfill on SoC and SiP, shield cans; both sides | Standard smartphone line capability |
-| Mechanics | Machined aluminium mid-frame with the vapour chamber set in, glass front and back, gaskets for IP68 | No mechanical CAD exists; IP68 is a target |
+| Mechanics | Machined aluminium mid-frame with the vapour chamber set in, glass front and back, gaskets for IP68 | A space-claim CAD model exists (`mechanical/`: CadQuery, STEP, interference and mass checks); no mechanical design for tooling; IP68 is a target |
 | Battery | 25 Wh silicon-carbon pouch cell, 88 × 65 × 5.2 mm, protection circuit | Cell to be sourced and qualified (IEC 62133-2, UN 38.3) |
 
 ## 4. Yield assumptions

@@ -23,12 +23,12 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
   custom SoC costs about US$21 to make and US$150–400 million to create.
 - **The cheapest experiment that could kill the idea costs about US$10–30 thousand** (a NAND
   characterisation rig) and is the recommended next step.
-- **Everything that could be finished without a factory, a laboratory or a licence has been taken
-  as far as software allows** (§4, §10): the processor core runs the firmware in simulation, a Linux
+- **Most of what could be finished without a factory, a laboratory or a licence has been done**
+  (§4, §10): the processor core runs the firmware in simulation, a Linux
   driver drives the RTL, flash-management software passes power-cut and wear tests against a NAND
   simulator, a mechanical model of the whole phone has no interference, the board is routed by
   machine to 98.6% of its connections, and the gain from the NPU's lanes is measured. §10 lists what is
-  still missing and why it cannot be done here.
+  still missing: what cannot be done here, and three pieces of software work that could be.
 
 ## 2. Deliverables requested and where they are
 
@@ -38,7 +38,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
 | Custom processor design | `architecture/soc-architecture.md`, `cpu/README.md`, `cpu/sim/`, `operating-system/strata-s1.dtsi` | Architecture and block inventory; CPU foundation elaborated from source and simulated with the project's weight path on its bus; no full SoC RTL (no GPU, memory controller, display, modem interface) |
 | GPU and AI accelerator strategy | `gpu/strategy.md` (licensed, no API claimed); `npu/` (own RTL) | GPU: strategy only. NPU: verified RTL |
 | Innovative memory architecture | `memory/strata-architecture.md`, `memory/rtl`, `memory/model` | Architecture, verified RTL for two blocks, models, measurements |
-| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed and rule-checked; a machine-routed copy makes 98.6% of the connections with KiCad's design-rule check clean, but five platform-PMIC rails do not reach the PMIC and nothing is checked for impedance, timing or current |
+| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed and rule-checked; a machine-routed copy makes 98.6% of the connections with no design-rule violations, but five platform-PMIC rails do not reach the PMIC and nothing is checked for impedance, timing or current |
 | Battery and cooling design | `thermal/`, `power/`, `research/06-battery-thermal-display-camera.md` | Models with results; unvalidated against hardware |
 | Software and firmware strategy | `operating-system/README.md`, `firmware/`, `drivers/`, `operating-system/flash/` | Boot chain runs to Linux in QEMU; one S1 driver written and tested against the RTL; flash-management core written and tested against a simulator; the other drivers are not written |
 | Physical design | `mechanical/` (generated CadQuery model, STEP file), `documentation/figures/` | Space-claim model with interference, envelope, height and mass checks; no industrial design |
@@ -91,11 +91,11 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Flash-management layer | 12 tests against a NAND simulator with wear-out, bad blocks, read disturb and power loss during any program or erase; 5 seeds; address and undefined-behaviour sanitizers | All pass. 2,359 random power cuts and 840 cuts placed at every single NAND operation: no acknowledged write lost, no extent half-written, no block leaked. Write amplification 2.9–5.8. 8 of 8 planted faults caught | `flash_ftl.json` |
 | Device tree | `dtc` | Compiles without warnings; not schema-checked | `operating-system/` |
 | Main board | KiCad ERC, netlist comparison, DRC with schematic parity, 6 injected faults | 0 errors; 459 of 459 nets identical to the design description; 0 violations; 6 of 6 faults caught | `motherboard.json` |
-| Main board routing | A grid router written here (any-layer vias, negotiated congestion) for the signals; power planes shaped around every via; supply links; KiCad's DRC and connectivity count | 2,574 of 2,611 connections made (98.6%): 3 signal and 34 power connections open; KiCad's DRC reports nothing. Five platform-PMIC rails do not reach the PMIC. Freerouting 2.1.0 on the same plan, given 424 vias in the ball-grid pads, left 273 of the 561 signal connections open, against 3. | `motherboard_routing.json`, `motherboard_routing_freerouting.json` |
+| Main board routing | A grid router written here (any-layer vias, negotiated congestion) for the signals; power planes shaped around every via; supply links; KiCad's DRC and connectivity count | 2,574 of 2,611 connections made (98.6%): 3 signal and 34 power connections open; KiCad's DRC finds no rule violations and lists the 37 open connections as unconnected items. Five platform-PMIC rails do not reach the PMIC. Freerouting 2.1.0 on the same plan, given 424 vias in the ball-grid pads and stopped after two passes (24 min) while still improving, left 273 of the 561 signal connections open, against 3. | `motherboard_routing.json`, `motherboard_routing_freerouting.json` |
 | Trace impedance | Own 2-D field solver, validated against the exact stripline formula (error ≤ 0.11%) | 50 Ω at 40 µm in stripline; 90 Ω pairs only where one reference plane is cut; **100 Ω pairs not reachable in this stack-up** | `motherboard/si/results/impedance.json` |
 | Core power delivery | ngspice impedance sweep | Revision B meets 4.5 mΩ to 60.7 MHz; peak 12.3 mΩ at 92.6 MHz to be handled in the package | `power/results/pdn.json` |
 | Thermal | 3-layer finite-volume model, heat sources placed from the board | 2.9 W sustained with the vapour chamber, 2.1 W without; a phase-change buffer adds two to three minutes of burst and was rejected | `thermal/results/thermal.json` |
-| Mechanical fit | Every part as a solid (475); a solid boolean on each of the 486 pairs whose boxes touch; envelope, part heights, thermal path | 0 interferences, nothing outside 163 × 77 × 8.4 mm but the camera island and keys, stack closes at 8.40 mm. The check found four faults in the first layout (the thermal model had the SoC 9 mm from where the board puts it; a flex over two connectors; the SIM tray's path through a microphone and spring pads; a camera in the island wall), all fixed. Mass 221 g, of which 156 g rests on estimates | `mechanical.json` |
+| Mechanical fit | Every part as a solid (475); a solid boolean on each of the 486 pairs whose boxes touch; envelope, part heights, thermal path | 0 interferences, nothing outside 163 × 77 × 8.4 mm but the camera island and keys, stack closes at 8.40 mm. The check found four faults in the first layout (the thermal model had the SoC 9 mm down the phone and 7 mm across from where the board puts it; a flex over two connectors; the SIM tray's path through a microphone and spring pads; a camera in the island wall), all fixed. Mass 221 g, of which 156 g rests on estimates | `mechanical.json` |
 | What the NPU's lanes buy | Tree-speculative decoding replayed on real models: draft SmolLM2-135M, targets 360M and 1.7B, 16 prompts, greedy, trees fitted on half and tested on the other half | Tokens per weight sweep with the 1.7B target: 1.75 at 2 lanes, 2.71 at 4, 3.49 at 8, 4.18 at 16, 4.81 at 32, before the draft model's own cost. **The gain flattens: 32 lanes are not justified by one user's decoding** | `spec_tree_1700m.json` |
 | Battery life | Power model from estimated loads | Reading 19 h, video 25 h, gaming 4.5 h, continuous model generation 7.7 h | `power/results/power.json` |
 | Cost | Yield and BOM model | §1 | `manufacturing/cost-breakdown.md` |
@@ -180,12 +180,12 @@ full SoC should wait for P1–P5.
 ## 10. What is not finished, and why it cannot be finished here
 
 The request to finish everything that was not done has two halves. What software alone could
-finish is in §4. The rest needs things this environment does not have; none of it is a matter of
-more effort in a container.
+finish is in §4. The rest needs things this environment does not have; the table lists them.
+Three pieces of software work could still be done here and are not; they follow the table.
 
 | Not finished | What it needs | What exists instead |
 |---|---|---|
-| The SoC as silicon; any chip | A foundry agreement, a process design kit under non-disclosure, commercial sign-off tools, licensed GPU, DDR and SerDes cores, masks; US$150–400 million for the product chip, about €95 thousand of shuttle silicon for a first test chip | Verified RTL for the project's own blocks, synthesised on a research library and placed and routed for an FPGA |
+| The SoC as silicon; any chip | A foundry agreement, a process design kit under non-disclosure, commercial sign-off tools, licensed GPU, DDR and SerDes cores, masks; US$150–400 million for the product chip, about €93 thousand of shuttle silicon for a first test chip | Verified RTL for the project's own blocks, synthesised on a research library and placed and routed for an FPGA |
 | Full SoC RTL | The licensed blocks above; XiangShan's memory compiler outputs for the target process | The CPU core simulated with the project's blocks on its bus |
 | Anything measured on hardware: NAND read disturb, energy per operation, core frequency, skin temperature, battery life, radio performance | The parts and a laboratory. The first of these, a NAND characterisation rig, is the cheapest (US$10–30 thousand) and decides whether the weight tier works | Models with their inputs tagged as published, reported or estimated |
 | A bitstream running on an FPGA board | A board | Place-and-route results; the same RTL passing in two simulators |
@@ -196,3 +196,15 @@ more effort in a container.
 | Supplier prices | Quotations under agreement | A cost model with every input labelled as verified, reported or estimated |
 | Industrial design; tooling; drop, water and dust qualification | Designers, tool makers, test houses, physical samples | A space-claim model with no interference and a mass table |
 | A professional prior-art search | A patent attorney | Web and arXiv searches, recorded with each invention |
+
+Software work that could still be done here:
+
+- **The platform PMIC's five cut-off rails.** VDD2H_1V05, VDDQ_0V5, VDD2L_0V9, VDDA_0V8 and
+  VDDA_1V8 do not reach the PMIC on the routed board. The fix is a floorplan change in
+  `motherboard/gen/design.py` (the platform PMIC beside the SoC's memory-supply balls, or a third
+  power layer), then placement checks and routing again; more routing on this floorplan did not do it.
+- **NAND length matching.** The machine-routed NAND data runs are 8–25 mm long and differ by 6–13 mm
+  within a byte, against the ±0.5 mm a 2400 MT/s channel needs (`motherboard/README.md`). The router
+  draws no serpentines; on a real board this is hand-layout work.
+- **A schema check of the device tree.** It compiles with `dtc`; it has not been validated against
+  the binding schemas.

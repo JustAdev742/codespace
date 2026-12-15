@@ -63,7 +63,7 @@ mech: ## mechanical model: interference, envelope, heights, mass, STEP, pictures
 spec: ## tokens per weight sweep with tree-speculative decoding (needs DRAFT= and TARGET= GGUF files sharing a tokenizer, and llama-cpp-python in the venv)
 	$(PY) npu/model/spec_tree.py --draft $(DRAFT) --target $(TARGET) --out build/spec_tree.json
 
-route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count (needs a C compiler; about 20 minutes)
+route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count (needs a C compiler; about 17 minutes on four cores)
 	$(SYSPY) motherboard/gen/route.py plan
 	$(SYSPY) motherboard/gen/route.py grid --seconds $(GRID_SECONDS)
 	$(SYSPY) motherboard/gen/route.py finish

@@ -54,7 +54,7 @@ price table above and typical team sizes; they are not quotes.
 | Stage | What | Estimated cost | Basis |
 |---|---|---|---|
 | T0 | FPGA prototypes of NPU and memory-tier blocks | US$10–50 k | Dev boards, tools |
-| T1 | 28 nm MPW test chip, ~10 mm² (NPU tile, stream controller, compressor, PHY-less) | ~€95 k silicon (10,609 + 90 × 919) plus packaging, boards, EDA | Europractice list price — VERIFIED arithmetic on a verified price |
+| T1 | 28 nm MPW test chip, ~10 mm² (NPU tile, stream controller, compressor, PHY-less) | ~€93 k silicon (10,609 + 90 × 919 = 93,319) plus packaging, boards, EDA | Europractice list price — VERIFIED arithmetic on a verified price |
 | T2 | 16/12 nm MPW, ~10 mm², with a Nanhu-class core | ~€285 k silicon (30,592 + 90 × 2,827) | Europractice list price |
 | T3 | Full SoC on N6: licences (GPU, ISP, codec, PHYs, LPDDR PHY, standard cells, memory compilers), EDA, mask set, verification, 150–300 engineers for 2–3 years | **US$150–400 M** | Industry reporting of 7 nm-class SoC programme costs; highly uncertain |
 | T4 | Carrier certification, modem integration, regulatory | US$5–20 M | Estimate |

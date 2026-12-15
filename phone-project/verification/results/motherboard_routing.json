@@ -58,20 +58,20 @@
  },
  "supply_links": {
   "rails_open_before": {
-   "VDD_1V2": 1,
-   "VDD2L_0V9": 5,
-   "VDDA_0V8": 4,
-   "MDM_VDD_1V2": 1,
-   "VDDQ_0V5": 6,
-   "VDD_LIT": 7,
-   "VDD_1V8": 6,
-   "VDDA_1V8": 5,
-   "VDD_AI": 7,
-   "VDD_SOC": 5,
-   "VDD_GPU": 4,
-   "VPH_PWR": 2,
    "VDD_BIG": 2,
-   "VDD2H_1V05": 7
+   "MDM_VDD_1V2": 1,
+   "VDD_GPU": 4,
+   "VDD2H_1V05": 7,
+   "VDD_AI": 7,
+   "VDD2L_0V9": 5,
+   "VDDQ_0V5": 6,
+   "VDD_1V2": 1,
+   "VDD_SOC": 5,
+   "VDD_LIT": 7,
+   "VDDA_1V8": 5,
+   "VDDA_0V8": 4,
+   "VDD_1V8": 6,
+   "VPH_PWR": 2
   },
   "tracks": 323,
   "vias": 41,
@@ -98,7 +98,7 @@
     "kicad_open_before": 65,
     "kicad_open_after": 49,
     "rounds": 3,
-    "seconds": 21,
+    "seconds": 22,
     "stopped_by_time_limit": false,
     "kept": true
    },
@@ -123,7 +123,7 @@
     "kicad_open_before": 49,
     "kicad_open_after": 44,
     "rounds": 44,
-    "seconds": 478,
+    "seconds": 468,
     "stopped_by_time_limit": false,
     "kept": true
    },
@@ -226,5 +226,6 @@
  },
  "drc_violations": {},
  "drc_violation_count": 0,
- "drc_note": "KiCad stops listing a kind of violation at a few hundred entries; the connection counts above do not come from that list"
+ "drc_unconnected_items": 37,
+ "drc_note": "KiCad's report lists rule violations and, apart from them, every open connection as an unconnected item (an error in its report); it stops listing a kind at a few hundred entries, so the connection counts above come from the connectivity, not from these lists"
 }

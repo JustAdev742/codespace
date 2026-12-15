@@ -36,6 +36,10 @@ import pcbnew
 
 import design as d
 
+# KiCad saves a net's tracks and vias in the order of their UUIDs, which are random unless the
+# generator is seeded: seeded, the same copper gives the same file from one run to the next.
+pcbnew.KIID.SeedGenerator(2611)
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 KICAD = HERE.parent / "kicad"
@@ -610,7 +614,7 @@ def supply_links(board, work: Path):
         split = {n for n, g in groups.items() if len(g) > 1}
         if not split:
             break
-        for n in split:
+        for n in sorted(split):                                 # sorted: a set's order changes from run to run
             out["rails_open_before"].setdefault(n, len(groups[n]) - 1)
         lines, x0, y0 = grid_header(board)
         codes = {it.GetNetCode(): it.GetNetname() for it in list(pads) + list(tracks)}
@@ -800,7 +804,10 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
         "rails_left_in_pieces_by_the_shaper": shapes["rails_left_in_pieces"],
         "power_layer_of_rail": layer_of,
         "drc_violations": dict(kinds), "drc_violation_count": sum(kinds.values()),
-        "drc_note": "KiCad stops listing a kind of violation at a few hundred entries; the connection counts above do not come from that list",
+        "drc_unconnected_items": len(drc.get("unconnected_items", [])),
+        "drc_note": "KiCad's report lists rule violations and, apart from them, every open connection as an unconnected item "
+                    "(an error in its report); it stops listing a kind at a few hundred entries, so the connection counts above "
+                    "come from the connectivity, not from these lists",
     }
     name = "motherboard_routing.json" if source == "grid" else "motherboard_routing_freerouting.json"
     (ROOT / "verification/results" / name).write_text(json.dumps(res, indent=1) + "\n")

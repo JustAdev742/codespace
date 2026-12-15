@@ -2,9 +2,9 @@
 
 **Status: placement study with a machine-routed copy, revision 0.1.** The schematic and board are
 real KiCad 9 files that pass KiCad's own checks. A second copy of the board, `kicad/routed/`,
-carries copper routed by machine: 98.6% of the connections made and KiCad's design-rule check
-clean, but five power rails not joined to their regulator and nothing checked for impedance,
-timing or current (below). 47 parts are unselected placeholders, and nothing here has been
+carries copper routed by machine: 98.6% of the connections made and no design-rule violations
+(KiCad's check lists only the 37 open connections), but five power rails not joined to their
+regulator and nothing checked for impedance, timing or current (below). 47 parts are unselected placeholders, and nothing here has been
 fabricated. No Gerber, drill or pick-and-place output is generated, on purpose: this board is not
 ready for a fabricator.
 
@@ -55,14 +55,15 @@ fixed in `design.py`.
 
 The board above is the checked placement. `kicad/routed/strata-one-mainboard-routed.kicad_pcb` is the
 same placement with copper added by machine, made by `make route` (`gen/route.py`, `gen/gridroute.c`,
-`gen/planes.py`; about 20 minutes). It is a routing study: it shows how much of the
+`gen/planes.py`; about 17 minutes on four cores). It is a routing study: it shows how much of the
 netlist this placement, stack-up and ball maps let through, finds where they do not, and gives the
 power planes a shape. It is not a layout an engineer would release (see the last list below).
 
 **How it is made**
 
 1. *Plane vias.* Every ground and power pad gets a via in the pad down to its plane. Ground goes to
-   In1 or In8, and in each 3 mm square one ground via per side goes on through three ground planes.
+   In1 or In8, and in each 3 mm square the first ground pad's via on each side goes on through three
+   ground planes (unless the clearance check drops it, as it did in two squares on the bottom).
    The 22 plane rails go to In4 or In5 (`planes.py assign` spreads them over the two layers; VDD_1V8
    and VPH_PWR take whatever the others leave). The 14 rails with five pads or fewer are routed as
    0.15 mm tracks instead. A via that would come too close to another is dropped, and placed
@@ -74,18 +75,20 @@ power planes a shape. It is not a layout an engineer would release (see the last
    not do this here (below). Nets that want the same space negotiate for it (PathFinder: McMurchie and Ebeling,
    FPGA 1995) until none overlaps; what still overlaps at the end is taken out and routed again with
    overlaps forbidden. Clearances are computed exactly against pad outlines, other holes and the
-   board edge rather than by grid cell. 169 rounds, 342 s; negotiation ends after 40 rounds without
-   a new best, so the result does not depend on the machine's speed. Two runs from a clean plan
-   placed the same tracks and vias, segment for segment.
+   board edge rather than by grid cell. 169 rounds, 342 s. Negotiation ended by its stall rule (40
+   rounds without a new best), well inside the 1,500 s safety limit, so another machine gets the
+   same result unless it is more than four times slower. Two runs from a clean plan placed the same
+   tracks and vias, segment for segment.
 3. *Planes.* Each rail's copper on its power layer is grown from the vias that reach it and linked
    around every barrel that crosses the layer (`planes.py shape`); KiCad fills the zones.
 4. *Supply links.* Where the planes leave a rail in pieces, more runs of `gridroute.c` join the
    pieces with tracks: 0.10 mm, then 0.05 mm, with vias only between F.Cu and In2.Cu or In7.Cu and
    B.Cu so that none crosses a power layer; then once with vias between any two signal layers, kept
    only if KiCad then counts fewer connections open (kept: KiCad's count fell from 44 to 37). Each
-   pass ends by the stall rule or after 200 rounds; its time limit is only a safety net, and the
-   results file records for each pass whether the clock stopped it (it stopped none; the longest
-   pass, at 0.05 mm, ended after 44 rounds and 478 s).
+   pass ends when no two nets conflict, by the stall rule, or after 200 rounds; its time limit is
+   only a safety net, and the results file records for each pass whether the clock stopped it. It
+   stopped none: the 0.10 mm pass ended free of conflicts after 3 rounds, the any-layer pass after 1,
+   and the 0.05 mm pass by the stall rule after 44 rounds (468 s in the recorded run).
 5. *Count and check.* KiCad's design-rule check, and every connection counted with KiCad's own
    connectivity: a union-find over pads, tracks, vias and filled-zone islands that must agree with
    KiCad's total, with copper that reaches no pad counted apart.
@@ -103,27 +106,30 @@ power planes a shape. It is not a layout an engineer would release (see the last
 | Copper that reaches no pad | none |
 | Track | 11,071 segments, 10.2 m |
 | Vias | 1,644 placed by the router (F–In2 487, In7–B 384, In2–In7 335, F–In7 228, In2–B 158, F–B 52), 41 in supply links, 1,998 to the planes |
-| Power planes | 49 regions for the 20 split rails, joined by 244 links (15 of them narrow) |
+| Power planes | 49 regions for the 20 split rails, joined by 259 links (244 full-width, 15 narrow) |
 | Supply links | 323 track segments, 173.3 mm in all: 16 connections at 0.10 mm, 5 at 0.05 mm, 7 more with any-layer vias |
-| KiCad design-rule check | **nothing reported**: no errors, no warnings |
+| KiCad design-rule check | **no violations and no warnings**; its report lists the 37 open connections as unconnected items |
 
 **Against Freerouting** (`make autoroute`; `verification/results/motherboard_routing_freerouting.json`)
 
-The same plan and plane vias, with Freerouting 2.1.0 routing the signals and small rails instead of
-`gridroute.c`. Because it cannot change layer under the ball grids (below), 424 filled vias were
+The same plan (its 1,992 vias), with Freerouting 2.1.0 routing the signals and small rails instead of
+`gridroute.c`; the planes are then grown around its copper, so they come out slightly different
+(2,012 plane vias in 54 regions, against 1,998 in 49). Because it cannot change layer under the ball grids (below), 424 filled vias were
 placed in the deep ball-grid pads before it ran (30 more were left out where they would have come
-too close to a plane via or each other). It ran two passes with one router thread (`-mt 1`), as
-`gridroute.c` has one. Supply links were run only on `gridroute.c`'s result, so power connections
-are not compared.
+too close to a plane via or each other). It ran with one router thread (`-mt 1`), as `gridroute.c`
+has one, and was stopped after two passes while its own count of unrouted connections was still
+falling (345 after the first, 300 after the second): its column is where two passes left it, not
+the best it could reach, whereas `gridroute.c` ran until its stall rule. Supply links were run only
+on `gridroute.c`'s result, so power connections are not compared.
 
 | | `gridroute.c` | Freerouting 2.1.0 |
 |---|---|---|
 | Signal connections open, of 561 | **3** | **273** |
 | Copper that reaches no pad | none | 7 pieces |
-| KiCad design-rule errors | none | 7: tracks closer to the board edge than its 0.2 mm rule, which the file Freerouting reads does not carry (it has the outline and a 0.05 mm clearance) |
+| KiCad design-rule violations | none | 7: tracks closer to the board edge than its 0.2 mm rule, which the file Freerouting reads does not carry (it has the outline and a 0.05 mm clearance) |
 | Vias placed by the router | 1,644 | 250, besides the 424 placed before it ran |
 | Track, without the supply links | 10.1 m | 4.9 m |
-| Run time, each with the other sharing the machine's four cores | 342 s (169 rounds) | 24 min: passes of 12 min 45 s and 10 min 45 s, and a third stopped after 1 s |
+| Run time, on four cores shared by both runs (Freerouting's last 6 minutes ran alone) | 342 s (169 rounds) | 24 min: passes of 12 min 45 s and 10 min 45 s, and a third stopped after 1 s |
 
 **Where it still fails**
 
@@ -165,16 +171,16 @@ are not compared.
   free grid point costs infinity × 0, which is not a number; it is now capped at 10⁵, and
   negotiation stops after 40 rounds without a new best.
 - *Three more, found while checking these results.* The fan-out vias placed before Freerouting
-  runs were checked against nothing: all 25 errors KiCad reported on the first comparison board
-  (24 shorts, one clearance) were a fan-out via against a plane via or another fan-out via, none of
-  them Freerouting's; such vias are now left out (30 of 454). Importing Freerouting's session file
+  runs were checked against nothing: of the 26 errors KiCad reported on the first comparison board,
+  25 (24 shorts, one clearance) were a fan-out via against a plane via or another fan-out via, and
+  one was a Freerouting track inside the 0.2 mm edge rule; such vias are now left out (30 of 454). Importing Freerouting's session file
   moved 70 parts by 1 nm, KiCad applying the file's rounded placement, which was enough to part a
   pad from its planned via; parts now go back where they were. And the 0.05 mm link pass of the first
   routed board ended at its 300 s time limit, so that board depended on the machine's speed; link
   passes now end by the stall rule.
 - *KiCad's hole-to-hole check applies only between vias whose layer spans share a layer* (tried on
   a two-via board). The plane vias are spaced by that rule; spacing every pair of holes, whatever
-  their spans, would have dropped 150 more.
+  their spans, would have dropped about 150 more.
 - *Plane islands round pads with no via were copper that reaches nothing* (six "isolated copper"
   warnings); the planes are now grown from the vias that reach them.
 - *KiCad counts loose copper as a missing connection*: every track or via cluster that reaches no
@@ -269,7 +275,7 @@ Full pin tables: `connector-pinout.csv`.
 | J1 | Battery | 2 power blades + 4 | VBAT, return through the sense resistor, thermistor, pack ID |
 | J2 | Display + touch | 60 | 4-lane DSI, touch I²C, ambient-light I²C, panel supplies |
 | J3 | Daughter board | 60 | VBUS × 8, USB 2.0, USB 3 SuperSpeed × 2 lanes, CC/SBU, I²S, PDM, haptic drive |
-| J4 / J5 / J6 | Main / ultrawide / front camera | 40 / 30 / 24 | 4 / 4 / 2-lane CSI-2, clock, reset, I²C, three supplies |
+| J4 / J5 / J6 | Main / ultrawide / front camera | 40 / 30 / 24 | 4 / 4 / 2-lane CSI-2, clock, reset, I²C, three supplies (four on J4, with the autofocus supply) |
 | J7 | Side keys + fingerprint | 16 | Three keys, SPI, interrupt, reset |
 | J8 | Antenna coax | — | Low-band antenna feed to the bottom of the phone |
 | J9 | Nano-SIM | 6 + detect | KiCad library footprint (GCT SIM8060 pattern) |
@@ -298,15 +304,22 @@ the exact zero-thickness stripline result to within 0.11% on three cases, then g
 Consequences:
 
 1. At the 50 µm minimum track, a 50 Ω single-ended line is not available between adjacent planes
-   (44.7 Ω). The NAND channels (ONFI NV-LPDDR4, 40–50 Ω drivers) are routed at 50 µm / 45 Ω, which
-   suits them; anything needing 50 Ω uses 40 µm lines (fabricator capability to confirm) or a cut-away plane.
+   (44.7 Ω). The NAND channels (ONFI NV-LPDDR4, 40–50 Ω drivers) suit 50 µm inner stripline at
+   45 Ω; anything needing 50 Ω takes 40 µm lines (fabricator capability to confirm) or a cut-away
+   plane. The machine-routed copy keeps neither rule: every signal is 50 µm on all four signal
+   layers, and about 31% of the NAND channels' length is on F.Cu and B.Cu, where a 50 µm track is
+   microstrip at about 61 Ω (`si/results/impedance.json`).
 2. USB 3 and PCIe (85 Ω nominal) fit: 50 / 65 µm gives 82 Ω.
 3. MIPI D-PHY (100 Ω nominal) does not fit this stack-up: the best case is about 90 Ω. Either the
    signal-layer dielectric goes to 60–65 µm on L3/L8 or the lower impedance is accepted after
    channel simulation. **Open item.**
-4. Propagation delay 6.33 ps/mm. At 2400 MT/s (417 ps unit interval) the NAND byte lanes are held to
-   ±0.5 mm (±3 ps) within a byte and the SoC-to-package run is under 12 mm (the packages are 5 mm
-   apart edge to edge), which keeps the channel electrically short.
+4. Propagation delay 6.33 ps/mm. At 2400 MT/s (417 ps unit interval) a hand layout must hold the
+   NAND byte lanes to ±0.5 mm (±3 ps) within a byte and keep the SoC-to-package runs short. On this
+   placement that cannot mean under 12 mm: the packages are 5 mm apart edge to edge, but the balls
+   of 80 of the 137 NAND nets are more than 12 mm apart in a straight line (7.7–21.5 mm), so a
+   12 mm limit needs the NAND package moved or its ball map changed. The
+   machine-routed copy does neither: its NAND data runs are 8–25 mm long and differ by 6–13 mm
+   within a byte, because nothing in it matches lengths.
 
 The solver is quasi-static with ideal conductors: no loss, roughness or via models. Eye diagrams,
 crosstalk and power-plane resonance need a 3-D solver and the real routes.
