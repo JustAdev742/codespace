@@ -254,6 +254,7 @@ test('the same token from a second window takes the seat over: the first window 
   const res = r.join(second, { token: a.token });
   assert.deepEqual([res.ok, res.seat.id], [true, a.id]);
   assert.equal(a.c.closed, 'replaced');
+  assert.deepEqual(a.c.of('error').map((m) => m.why), ['replaced'], 'told in words too, in case the close is lost on the way');
   assert.equal(r.seats.get(a.id).client, second);
   // the old socket closing afterwards must not unseat the new one
   r.leave(a.c);

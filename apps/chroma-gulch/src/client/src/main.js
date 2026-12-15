@@ -34,7 +34,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const SESSION_KEY = 'chroma-gulch.seat.v1';
 // Refusals after which a saved saddle is no use: its posse is gone, or has gone on without it. Any
 // other (a busy server, a mistyped code) may pass, and the saddle is kept for the next try.
-const FINAL = new Set(['gone', 'unseated', 'restart', 'closed']);
+const FINAL = new Set(['gone', 'unseated', 'restart', 'closed', 'replaced']);
 /** A one-off word for an ask to start a posse, so that asking again after a lost answer is the same ask. */
 const askWord = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join('');
 

@@ -118,7 +118,12 @@ one socket.
 - **Rooms** (`server/room.js`). A room is a lobby, a `Game` and its seats. A room code is four
   letters. A seat is held by a 128-bit token: a dropped connection keeps its saddle and the token
   brings the rider back into the running session; a second window with the same token takes the
-  seat from the first. Empty saddles up to four are filled by bots for that ride, and
+  seat from the first, which is told so in words before its line is closed (a proxy can lose the
+  close, and a window that thinks its line merely dropped would come back for the saddle). The page
+  does not wait to be told that a line has died: one that has said nothing at all for 5 s after a
+  ping went out is let go and ridden back into, as a phone changing networks leaves a line that
+  simply stops, and on the route measured to the live server a line the server had closed stayed
+  open at the page for 20 s more, its close lost. Empty saddles up to four are filled by bots for that ride, and
   the host can invite more bot riders (five riders or more deal a Cuckoo); invited bots are still
   in the lobby after the ride, fill-ins are not. A rider whose connection drops mid-session is
   steered by a bot until they are back, so the posse is never a body short.

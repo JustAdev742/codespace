@@ -48,7 +48,12 @@ export class Room {
     if (tok) {
       for (const seat of this.seats.values()) {
         if (seat.token !== tok) continue;
-        if (seat.client && seat.client !== client) seat.client.close?.('replaced');
+        if (seat.client && seat.client !== client) {
+          // said in words before the line is let go: a proxy may lose the close, and a window that
+          // thinks its line merely dropped comes back for the saddle (a tug of war between two)
+          seat.client.send({ t: 'error', why: 'replaced', error: 'You took this saddle up in another window, so this one has let go of it.' });
+          seat.client.close?.('replaced');
+        }
         if (!g.players.has(seat.id)) { this.seats.delete(seat.id); break; } // the game let this rider go: come in as a new arrival
         seat.client = client;
         g.setConnected(seat.id, true);

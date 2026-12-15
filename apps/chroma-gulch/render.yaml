@@ -40,16 +40,16 @@ services:
       - key: NODE_VERSION
         value: "22.23.5"
       # Who a visitor is, for the limits each visitor has. Measured on the live service
-      # (15 December 2026): x-forwarded-for arrives as "visitor, Cloudflare, Render", the last
-      # entry one of Render's own internal addresses, and cf-connecting-ip carries the visitor.
-      # Cloudflare writes that header itself and refuses a request that brings its own (error
-      # 1000), so a visitor cannot choose it. Trusting one proxy, as this file used to, made
-      # every rider one of a handful of Render's addresses, and the limits on one visitor limits
-      # on everybody. The three hops are used only if the header is ever missing.
+      # (15 December 2026): cf-connecting-ip carries the visitor on every request. Cloudflare
+      # writes it, and refuses a request that brings its own (error 1000), so a visitor cannot
+      # choose it. x-forwarded-for differs by route: a game line's (where every limit applies)
+      # is "whatever the visitor wrote, visitor", one hop; a page request's is "visitor,
+      # Cloudflare, Render", its last entry one of Render's internal addresses. The one hop is
+      # used only if the header is ever missing.
       - key: CG_ADDRESS_HEADER
         value: cf-connecting-ip
       - key: CG_TRUST_PROXY
-        value: "3"
+        value: "1"
       # Posses at once. A full room of eight took 5-7% of one core when measured, so on the free
       # plan's tenth a third busy room at the same time may run slow. Raise this with the plan.
       # Below eight, each visitor may have one posse open. A lobby nobody is in closes after a

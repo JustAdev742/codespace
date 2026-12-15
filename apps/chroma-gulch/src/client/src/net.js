@@ -6,6 +6,11 @@ import { PROTOCOL } from '../../shared/constants.js';
 // that was asleep to wake (a free host sleeps when nobody has played for a while). A rider with a
 // seat to come back to is tried for longer.
 const FIRST_TRIES = 20, SEAT_TRIES = 40;
+// A line that has said nothing at all for this long after a ping went out is dead, whether or not
+// anybody says so: a proxy can lose the close, and a phone that changes networks leaves a line that
+// simply stops. An open page hears a pong every 2 s, and a snapshot twenty times a second in play;
+// a page in a background tab pings rarely, but the server asks it "still there?" at least every 15 s.
+const DEAD_MS = 5000;
 
 export class Net {
   constructor() {
@@ -25,6 +30,8 @@ export class Net {
     this.hungUp = ''; // why the server closed the line on purpose, if it did
     this._pingId = 0;
     this._pings = new Map();
+    this._heardAt = 0; // when the line last said anything
+    this._waitingSince = 0; // the first ping sent since then
     this.local = null;
   }
   get url() {
@@ -60,26 +67,21 @@ export class Net {
     try { ws = new WebSocket(this.url); } catch { this._scheduleRetry(); return; }
     this.ws = ws;
     ws.onopen = () => {
+      this._heardAt = performance.now(); this._waitingSince = 0;
       ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...this.hello, room: this.room || this.hello.room, token: this.token, create: this.token ? false : this.hello.create }));
       clearInterval(this._pingTimer);
       this._pingTimer = setInterval(() => this._ping(), 2000);
     };
     ws.onmessage = (ev) => {
+      this._heardAt = performance.now();
       this.bytesIn += ev.data.length;
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
       this._handle(m);
     };
-    ws.onclose = (ev) => {
-      clearInterval(this._pingTimer);
-      if (this.ws !== ws) return;
-      this.ws = null;
-      // 4000 is the server hanging up on purpose (the seat was taken up in another window, say):
-      // coming straight back would only start a tug of war over the saddle
-      this.hungUp = ev && ev.code === 4000 ? ev.reason || 'closed' : '';
-      if (this._wantOpen && !this.hungUp && this._retry < (this.token ? SEAT_TRIES : FIRST_TRIES)) this._scheduleRetry();
-      else { this._wantOpen = false; this._setStatus('closed'); }
-    };
+    // 4000 is the server hanging up on purpose (the seat was taken up in another window, say):
+    // coming straight back would only start a tug of war over the saddle
+    ws.onclose = (ev) => this._lost(ws, ev && ev.code === 4000 ? ev.reason || 'closed' : '');
     ws.onerror = () => {};
   }
   _handle(m) {
@@ -98,7 +100,25 @@ export class Net {
     this._retryTimer = setTimeout(() => { this._retryTimer = 0; if (this._wantOpen && !this.ws && !this.local) this._open(); }, Math.min(4000, 600 + this._retry * 300));
   }
   _stopRetry() { clearTimeout(this._retryTimer); this._retryTimer = 0; }
+  /** The line is gone, said or not: ride back if we may (the saddle is held by its token). */
+  _lost(ws, hungUp = '') {
+    if (this.ws !== ws) return; // a line already let go: the one open now is not its business
+    clearInterval(this._pingTimer);
+    this.ws = null;
+    this.hungUp = hungUp;
+    if (this._wantOpen && !this.hungUp && this._retry < (this.token ? SEAT_TRIES : FIRST_TRIES)) this._scheduleRetry();
+    else { this._wantOpen = false; this._setStatus('closed'); }
+  }
   _ping() {
+    const now = performance.now(), ws = this.ws;
+    if (!this._waitingSince || this._heardAt > this._waitingSince) this._waitingSince = now;
+    else if (ws && ws.readyState === 1 && now - this._waitingSince > DEAD_MS) {
+      // nothing since the ping that went out this long ago: let the line go, and anything it still says with it
+      ws.onmessage = null; ws.onclose = null;
+      try { ws.close(); } catch { /* it was going anyway */ }
+      this._lost(ws);
+      return;
+    }
     const c = ++this._pingId;
     this._pings.set(c, performance.now());
     if (this._pings.size > 8) this._pings.delete(this._pings.keys().next().value);

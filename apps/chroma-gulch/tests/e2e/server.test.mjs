@@ -250,6 +250,7 @@ test('a dropped connection keeps its saddle; the token brings the rider back, an
   assert.equal(second.id, b.id);
   await back.until((x) => x.closed, 'the first window to be let go');
   assert.deepEqual(back.closed, { code: 4000, reason: 'replaced' }, 'told on purpose, so that it does not come straight back');
+  assert.equal(back.last('error')?.why, 'replaced', 'and in words first, which a proxy cannot lose the way it can lose a close');
   await second.until((x) => x.last('s'), 'the new window to be fed');
   // a stranger mid-session takes a bot's saddle; a wrong code is a polite no
   const late = track(await enter(srv, { name: 'Latecomer', room: a.room }));
