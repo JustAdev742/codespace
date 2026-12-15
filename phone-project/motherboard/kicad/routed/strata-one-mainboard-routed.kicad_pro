@@ -1,0 +1,197 @@
+{
+  "board": {
+    "design_settings": {
+      "rules": {
+        "min_clearance": 0.05,
+        "min_track_width": 0.05,
+        "min_via_diameter": 0.2,
+        "min_via_annular_width": 0.05,
+        "min_through_hole_diameter": 0.1,
+        "min_microvia_diameter": 0.2,
+        "min_microvia_drill": 0.075,
+        "min_hole_to_hole": 0.15,
+        "min_hole_clearance": 0.1,
+        "min_copper_edge_clearance": 0.2,
+        "min_silk_clearance": 0.0,
+        "min_text_height": 0.3,
+        "min_text_thickness": 0.04,
+        "solder_mask_to_copper_clearance": 0.0,
+        "min_resolved_spokes": 1,
+        "min_connection": 0.0
+      }
+    }
+  },
+  "erc": {
+    "rule_severities": {
+      "single_global_label": "error",
+      "label_dangling": "error",
+      "pin_not_connected": "error",
+      "pin_not_driven": "error",
+      "power_pin_not_driven": "error",
+      "pin_to_pin": "error",
+      "lib_symbol_mismatch": "warning",
+      "lib_symbol_issues": "warning"
+    }
+  },
+  "meta": {
+    "filename": "strata-one-mainboard.kicad_pro",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.05,
+        "diff_pair_gap": 0.065,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.05,
+        "line_style": 0,
+        "microvia_diameter": 0.2,
+        "microvia_drill": 0.075,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 2147483647,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.05,
+        "via_diameter": 0.25,
+        "via_drill": 0.1,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.05,
+        "diff_pair_gap": 0.065,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.05,
+        "line_style": 0,
+        "microvia_diameter": 0.2,
+        "microvia_drill": 0.075,
+        "name": "POWER",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 0,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.15,
+        "via_diameter": 0.25,
+        "via_drill": 0.1,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.05,
+        "diff_pair_gap": 0.065,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.05,
+        "line_style": 0,
+        "microvia_diameter": 0.2,
+        "microvia_drill": 0.075,
+        "name": "DIFF90",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 1,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.05,
+        "via_diameter": 0.25,
+        "via_drill": 0.1,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "netclass_patterns": [
+      {
+        "netclass": "POWER",
+        "pattern": "VDD*"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "VCC*"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "VBAT"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "VBUS"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "VPH_PWR"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "ELV*"
+      },
+      {
+        "netclass": "POWER",
+        "pattern": "SW_*"
+      },
+      {
+        "netclass": "DIFF90",
+        "pattern": "PCIE*"
+      },
+      {
+        "netclass": "DIFF90",
+        "pattern": "USB_*"
+      },
+      {
+        "netclass": "DIFF90",
+        "pattern": "DSI_*"
+      },
+      {
+        "netclass": "DIFF90",
+        "pattern": "CSI_*"
+      },
+      {
+        "netclass": "DIFF90",
+        "pattern": "*_DQS_*"
+      },
+      {
+        "netclass": "DIFF90",
+        "pattern": "*_RE_P"
+      },
+      {
+        "netclass": "DIFF90",
+        "pattern": "*_RE_N"
+      }
+    ]
+  },
+  "schematic": {
+    "legacy_lib_dir": "",
+    "legacy_lib_list": []
+  },
+  "sheets": [
+    [
+      "9459c0d1-1932-5dd2-afb7-4ebacc548f77",
+      "Root"
+    ],
+    [
+      "c7c8ac26-1f79-51d4-a255-e8e838701092",
+      "soc"
+    ],
+    [
+      "2e8d4fb0-7b6e-539b-8eea-c22be861b954",
+      "soc_power"
+    ],
+    [
+      "9e0f0313-0103-5cbe-9c43-5d0d43d41275",
+      "memory"
+    ],
+    [
+      "c7b00358-a2ed-591f-a815-fe2c9540afe6",
+      "platform_power"
+    ],
+    [
+      "851d6f39-5e35-5dfb-94a7-a3721015ff2a",
+      "connectors"
+    ],
+    [
+      "78cbb62b-45ac-5c72-8709-23ba3d4411ab",
+      "radio"
+    ],
+    [
+      "7ba646f7-2e98-5781-b853-3aa80a91e010",
+      "sensors_audio"
+    ]
+  ]
+}
