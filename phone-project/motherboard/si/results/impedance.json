@@ -126,5 +126,7 @@
       "zdiff_ohm": 82.7
     }
   ],
-  "delay_ps_per_mm": 6.33
+  "delay_ps_per_mm": 6.33,
+  "outer_microstrip_50um_epsilon_eff": 3.101,
+  "outer_microstrip_50um_delay_ps_per_mm": 5.87
 }

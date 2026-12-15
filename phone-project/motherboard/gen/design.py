@@ -236,13 +236,27 @@ def assignment(cost):
     return out
 
 
+NAND_LANE = [f"DQ{i}" for i in range(8)] + ["DQS_P", "DQS_N"]      # a channel's byte lane: matched to a few picoseconds
+
+
+def octile(a, b):
+    """Length of the shortest path between two points in the router's eight directions."""
+    dx, dy = abs(a[0] - b[0]), abs(a[1] - b[1])
+    return max(dx, dy) + (math.sqrt(2) - 1) * min(dx, dy)
+
+
 def nand_pins(rows=22, cols=18, pitch=0.5, pos=NAND_POS, side="B"):
     """Signals on the outer four rings, with a ground ball in every third place among them as on the SoC; supplies
-    in the middle. Each signal takes the ball that a least-total-length matching to its SoC ball gives it: in such a
-    matching no two straight connections cross, so the channels leave both packages in the same order.
+    in the middle. The byte lanes (DQ0-DQ7, DQS_P and DQS_N of each channel), whose ten signals must arrive within
+    a few picoseconds of each other, choose first: a least-total-length matching to their SoC balls gives them the
+    balls nearest the SoC, then each lane's ten balls are shared out again among its ten signals so that their
+    lengths in the router's eight directions come out as nearly equal as they can. The other signals (single data
+    rate, or matched only within a pair) take the balls left, by a least-total-length matching.
 
     The first map filled a checkerboard row by row and put signals nine rings deep, where no routing layer can
-    reach them (found by the autorouter, `motherboard/README.md`)."""
+    reach them (found by the autorouter). The second matched all 137 signals at once for the least total length,
+    which spread every byte lane across the package: 6.7-9.1 mm of difference within a lane before any routing
+    (motherboard/README.md, "NAND length matching")."""
     name = dict(zip([(r, c) for r in range(rows) for c in range(cols)], ball_names(rows, cols)))
     ring = lambda r, c: min(r, c, rows - 1 - r, cols - 1 - c)
     slots = [q for q in name if ring(*q) <= 3 and (q[0] + 2 * q[1]) % 3]
@@ -252,9 +266,26 @@ def nand_pins(rows=22, cols=18, pitch=0.5, pos=NAND_POS, side="B"):
     idx = {b: divmod(k, sc) for k, b in enumerate(ball_names(sr, sc))}
     soc_xy = {net: grid_xy(soc.pos, soc.side, sr, sc, sp, *idx[ball]) for ball, _, _, net in soc.pins if net}
     slot_xy = [grid_xy(pos, side, rows, cols, pitch, *q) for q in slots]
-    pick = assignment([[math.dist(soc_xy[nm], q) for q in slot_xy] for nm, _ in signals])
+    in_lane = lambda nm: nm.split("_", 1)[1] in NAND_LANE
+    lanes, rest = [s for s in signals if in_lane(s[0])], [s for s in signals if not in_lane(s[0])]
+    take = dict(zip((nm for nm, _ in lanes), assignment([[math.dist(soc_xy[nm], q) for q in slot_xy] for nm, _ in lanes])))
+    for ch in sorted({nm.split("_")[0] for nm, _ in lanes}):
+        nets = [nm for nm, _ in lanes if nm.startswith(ch + "_")]
+        js = [take[nm] for nm in nets]
+        dist = [[octile(soc_xy[n], slot_xy[j]) for j in js] for n in nets]
+        lo, hi, best = min(map(min, dist)), max(map(max, dist)), None
+        for k in range(200):                                   # nearest to a common length, for 200 lengths
+            level = lo + (hi - lo) * k / 199
+            p = assignment([[(dist[i][j] - level) ** 2 for j in range(len(js))] for i in range(len(nets))])
+            got = [dist[i][p[i]] for i in range(len(nets))]
+            key = (round(max(got) - min(got), 6), round(sum(got), 6))
+            if best is None or key < best[0]:
+                best = (key, p)
+        take.update({n: js[best[1][i]] for i, n in enumerate(nets)})
+    left = [j for j in range(len(slots)) if j not in set(take.values())]
+    take.update({nm: left[j] for (nm, _), j in zip(rest, assignment([[math.dist(soc_xy[nm], slot_xy[j]) for j in left] for nm, _ in rest]))})
     flip = {"input": "output", "output": "input"}
-    pins = {slots[j]: (nm, flip.get(ETYPE[t], ETYPE[t]), nm) for (nm, t), j in zip(signals, pick)}
+    pins = {slots[take[nm]]: (nm, flip.get(ETYPE[t], ETYPE[t]), nm) for nm, t in signals}
     core = [q for q in name if ring(*q) >= 5 and (q[0] + q[1]) % 2 == 0]
     for k in range(40):
         rail = "VCC_NAND_2V5" if k % 5 < 2 else "VDD_1V2"

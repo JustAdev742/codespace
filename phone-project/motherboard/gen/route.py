@@ -337,6 +337,8 @@ def stage_export(work: Path):
 SIG = ["F.Cu", "In2.Cu", "In7.Cu", "B.Cu"]                 # the layers gridroute.c routes on, in its order
 GRID_PITCH = 0.05                                          # mm: every ball of the 0.4 and 0.5 mm grids sits on it
 GRID_SECONDS = 1500
+LANE_NET = re.compile(r"ND\d+_(DQ\d+|DQS_[PN]|RE_[PN])")   # the NAND byte lanes and read-enable pairs tune.py matches
+LANE_CRIT = 0.9                                            # their criticality in gridroute.c: they feel crowding a tenth as much
 
 
 def grid_header(board):
@@ -432,9 +434,10 @@ def parse_grid(out, names, x0, y0):
     return segs, vias, open_, stats
 
 
-def stage_grid(work: Path, seconds: int = GRID_SECONDS):
+def stage_grid(work: Path, seconds: int = GRID_SECONDS, crit: float = LANE_CRIT):
     """Route every signal net and every small rail with gridroute.c, which joins any two signal layers with a via
-    wherever those layers are clear (any-layer HDI), and keep its result for the finish stage."""
+    wherever those layers are clear (any-layer HDI), and keep its result for the finish stage. The NAND lanes go in
+    as delay-critical (`crit`): other nets make way for them, so they keep near their straight length."""
     board = pcbnew.LoadBoard(str(SRC))
     plan = json.loads((work / "plan.json").read_text())
     pnets = set(power_nets()) - set(plan["track_rails"])
@@ -448,10 +451,14 @@ def stage_grid(work: Path, seconds: int = GRID_SECONDS):
     rails = set(plan["track_rails"])
     for c, name in sorted(codes.items()):
         lines.append(net_line(c, name, FROM(0.15) if name in rails else FROM(r["min_track_width"]), c in routable))
+    critical = sorted(c for c, name in codes.items() if c in routable and LANE_NET.fullmatch(name))
+    if crit > 0:
+        lines += [f"CRIT {c} {crit}" for c in critical]
     pl, npad = pad_lines(board, x0, y0)
     keep = keepout_lines(board, x0, y0)
     lines += pl + keep
-    print(f"grid input: {len(routable)} nets to route, {npad} copper pads, {len(plan['vias'])} planned vias, {len(keep)} keep-out areas")
+    print(f"grid input: {len(routable)} nets to route ({len(critical) if crit > 0 else 0} delay-critical, c = {crit}), "
+          f"{npad} copper pads, {len(plan['vias'])} planned vias, {len(keep)} keep-out areas")
     for x, y, name, side, target in plan["vias"]:         # the planned vias to the planes: copper and a drill in the way
         code = board.GetNetcodeFromNetname(name)
         for li, layer in enumerate(SIG):
@@ -935,12 +942,13 @@ if __name__ == "__main__":
     ap.add_argument("--from", dest="source", choices=["grid", "ses"], default="grid",
                     help="finish from gridroute.c's result (the board of record) or from Freerouting's session file")
     ap.add_argument("--seconds", type=int, default=GRID_SECONDS, help="time the grid router may negotiate")
+    ap.add_argument("--crit", type=float, default=LANE_CRIT, help="criticality of the NAND lanes in the grid router (0: none)")
     ap.add_argument("--work", default=str(ROOT / "build/route"))
     ap.add_argument("--planes-only", action="store_true", help="finish without the routed signals, to try the planes alone")
     a = ap.parse_args()
     if a.stage == "finish":
         stage_finish(Path(a.work), a.planes_only, a.source)
     elif a.stage == "grid":
-        stage_grid(Path(a.work), a.seconds)
+        stage_grid(Path(a.work), a.seconds, a.crit)
     else:
         {"plan": stage_plan, "export": stage_export}[a.stage](Path(a.work))

@@ -74,8 +74,9 @@ def solve(width, height, h, eps_cells, conductors, top_ground=True):
     return q * EPS0
 
 
-def line(w, t, below, above, er, s=None, h=None, mask=None):
-    """Z0 (single trace) or differential impedance (pair with gap s). Dimensions in mm.
+def line(w, t, below, above, er, s=None, h=None, mask=None, what="z"):
+    """Z0 (single trace) or differential impedance (pair with gap s), or with what="eps_eff" the effective relative
+    permittivity C / C_air, which sets the propagation delay. Dimensions in mm.
     `above` None means an outer-layer trace: solder mask (thickness, er) then air up to a far ground lid."""
     h = h or min(w, t if t > 0 else w, below) / 4
     mm = 1e-3
@@ -100,14 +101,17 @@ def line(w, t, below, above, er, s=None, h=None, mask=None):
             cs.append(((x0 + w + s) * mm, (x0 + 2 * w + s) * mm, below * mm, (below + t) * mm, -1.0))
         return solve(span * mm, height * mm, h * mm, ec, cs)[0]
 
-    z = 1.0 / (C0 * np.sqrt(run(True) * run(False)))
+    c, c_air = run(True), run(False)
+    if what == "eps_eff":
+        return float(c / c_air)
+    z = 1.0 / (C0 * np.sqrt(c * c_air))
     return float(z if s is None else 2 * z)
 
 
-def extrapolated(w, t, below, above, er, s=None, mask=None, h=None):
+def extrapolated(w, t, below, above, er, s=None, mask=None, h=None, what="z"):
     """Richardson extrapolation over two grids (the error is first order in the grid step at conductor edges)."""
     h = h or min(w, below) / 5
-    a, b = line(w, t, below, above, er, s, h, mask), line(w, t, below, above, er, s, h / 2, mask)
+    a, b = line(w, t, below, above, er, s, h, mask, what), line(w, t, below, above, er, s, h / 2, mask, what)
     return 2 * b - a
 
 
@@ -144,13 +148,17 @@ def main():
                       "zdiff_ohm": round(extrapolated(w, t_in, pp, skip, er, s, h=H), 1)})
     out["lines"] = cases
     out["delay_ps_per_mm"] = round(1e3 / (C0 / np.sqrt(er) * 1e-9 * 1e3), 2)
+    # an outer-layer line runs partly in air, so it is faster than an inner one: matched lanes are matched in time
+    ee = extrapolated(0.050, t_out, pp, None, er, mask=(0.015, 3.5), h=0.005, what="eps_eff")
+    out["outer_microstrip_50um_epsilon_eff"] = round(ee, 3)
+    out["outer_microstrip_50um_delay_ps_per_mm"] = round(1e3 / (C0 / np.sqrt(ee) * 1e-9 * 1e3), 2)
     path = Path(__file__).resolve().parent / "results/impedance.json"
     path.write_text(json.dumps(out, indent=2) + "\n")
     for r in val:
         print("validation", r)
     for c in cases:
         print(c)
-    print("stripline delay", out["delay_ps_per_mm"], "ps/mm ->", path)
+    print("stripline delay", out["delay_ps_per_mm"], "ps/mm; 50 um outer microstrip", out["outer_microstrip_50um_delay_ps_per_mm"], "ps/mm ->", path)
     worst = max(abs(r["error_pct"]) for r in val)
     sys.exit(0 if worst < 2.0 else 1)
 

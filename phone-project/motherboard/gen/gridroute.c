@@ -15,6 +15,14 @@
  * until no two nets conflict, the time runs out, or 40 rounds pass without a new fewest-conflicts count. What
  * still conflicts then is taken out net by net and tried once more with conflicts forbidden; what cannot be
  * placed then is reported open. Nothing is ever written that breaks a rule this program knows.
+ * Delay-critical nets. A net given a criticality c (0 to 0.99) pays c x (length) + (1 - c) x (length + history) x
+ * (1 + present factor x sharing) for each step: the timing-driven cost of VPR (Betz, Rose and Marquardt,
+ * "Architecture and CAD for Deep-Submicron FPGAs", 1999), with the length of a step standing for its delay. Such a
+ * net feels crowding (1 - c) times as much as the others do, so they make way and it keeps near its shortest
+ * path; with c = 0 the cost is the one above, unchanged. Critical nets are routed first, and when conflicts are
+ * taken out at the end the net taken is the one with the most conflicts weighted by (1 - c). The NAND byte lanes
+ * get c from route.py, so that a lane's members stay near their straight length and the serpentines tune.py adds
+ * have only the ball map's differences left to make up.
  *
  * Rules, checked exactly rather than by cell: a grid point is closed to a track centre if copper of another net is
  * nearer than half the track width plus the clearance (distance to the pad outline, a polygon that contains the
@@ -23,7 +31,8 @@
  * its distance from the board edge. Between routed nets, grid points are enough: on a square grid with steps to
  * the eight neighbours, no grid point lies nearer the inside of a step than the distances used here allow
  * unless it is also too near one of the step's ends (checked for 2, 3, 3.5, 4, 4.5 and 5 grid units).
- * Not modelled: impedance, length and skew, differential pairs, return paths, current density.
+ * Not modelled: impedance, length and skew (beyond the criticality above), differential pairs, return paths,
+ * current density.
  *
  * Input, one item per line, lengths in nm from the outline's top-left corner, y down, layers 0-3 as above:
  *   GRID pitch nx ny
@@ -38,6 +47,7 @@
  *   SEGC code layer x0 y0 x1 y1 half     a track already on the board (fixed copper)
  *   GROUP pad group                      pads (and round pads) of one net already joined by copper: reaching one
  *                                        reaches all, so the net is complete when its groups are joined
+ *   CRIT code c                          the net's criticality, 0 (the default) to 0.99
  * Options: --seconds S (negotiation time; a safety net: negotiation normally ends by the stall rule, and STAT
  *   stopped_by_time_limit says when it did not), --outer-vias-only (vias only between F.Cu and In2.Cu or In7.Cu and
  *   B.Cu, so they cross no power layer), --iterations, --pf, --pf-growth, --history.
@@ -64,6 +74,7 @@ typedef struct {
     int code, width, routable, npads, cpads, *pads;
     int *st, nst, cst;               /* the route: states (layer * NN + node), one path after another, -1 after each */
     int open, conflicts, failed;
+    float crit;                      /* 0 to 0.99: how much the net's own length counts against crowding */
     char name[128];
 } Net;
 
@@ -251,6 +262,12 @@ static void read_input(FILE *f)
             if (fscanf(f, "%d %d %lf %lf %lf %lf %lf", &code, &s->layer, &s->ax, &s->ay, &s->bx, &s->by, &s->r) != 7) exit(1);
             s->net = net_of(code);
             bbox(s);
+        } else if (!strcmp(key, "CRIT")) {
+            int code; float c;
+            if (fscanf(f, "%d %f", &code, &c) != 2) exit(1);
+            int k = net_of(code);
+            if (k < 0) exit(1);
+            nets[k].crit = c < 0 ? 0 : c > 0.99f ? 0.99f : c;
         } else if (!strcmp(key, "GROUP")) {
             int id, g;
             if (fscanf(f, "%d %d", &id, &g) != 2) exit(1);
@@ -502,6 +519,7 @@ static long expansions;
 static int astar(Net *n, const int *src, int nsrc, const int *rem, int nrem, int margin, float pf, int hard)
 {
     int k = (int)(n - nets), own = k + 1, wide = half_of(n) > THIN;
+    const float cr = n->crit, ncr = 1.0f - n->crit;   /* c = 0: cost (length + history) x (1 + pf x sharing), as before */
     vgen++; tgen++; hn = 0; ntg = 0;
     int bx0 = NX, by0 = NY, bx1 = 0, by1 = 0, layers = 0;
     for (int r = 0; r < nrem; r++) {
@@ -567,7 +585,8 @@ static int astar(Net *n, const int *src, int nsrc, const int *rem, int nrem, int
                 occ = oc_t[t];
             }
             if (hard && occ) continue;
-            float c = (DL[dI] * LCOST[L] + hist[t]) * (1.0f + pf * occ);
+            float base = DL[dI] * LCOST[L];
+            float c = cr * base + ncr * (base + hist[t]) * (1.0f + pf * occ);
             if (came < 8 && came != dI) c += BEND;
             float ng = e.g + c;
             if (VS[t] != vgen || ng < G[t]) { VS[t] = vgen; G[t] = ng; CAME[t] = (uint8_t)dI; hpush(ng + heur(t), ng, (int)t); }
@@ -589,7 +608,8 @@ static int astar(Net *n, const int *src, int nsrc, const int *rem, int nrem, int
             }
             if (!ok || (hard && occ)) continue;
             long t = b * NN + m;
-            float c = (VIA_COST + VIA_LAYER * (hi - lo - 1) + hs) * (1.0f + pf * occ);
+            float base = VIA_COST + VIA_LAYER * (hi - lo - 1);
+            float c = cr * base + ncr * (base + hs) * (1.0f + pf * occ);
             float ng = e.g + c;
             if (VS[t] != vgen || ng < G[t]) { VS[t] = vgen; G[t] = ng; CAME[t] = (uint8_t)(8 + L); hpush(ng + heur(t), ng, (int)t); }
         }
@@ -724,6 +744,8 @@ static int conflicts_of(Net *n, int learn)
 static int *span_of;
 static int cmp_size(const void *a, const void *b)
 {
+    float ca = nets[*(const int *)a].crit, cb = nets[*(const int *)b].crit;
+    if (ca != cb) return ca > cb ? -1 : 1;             /* delay-critical nets first */
     int x = span_of[*(const int *)a], y = span_of[*(const int *)b];
     return x < y ? -1 : x > y;
 }
@@ -858,12 +880,14 @@ int main(int argc, char **argv)
     /* what still conflicts: take out the worst net until none does, then try those again with conflicts forbidden */
     int taken = 0, back = 0;
     for (;;) {
-        int worst = -1, wc = 0;
+        int worst = -1;
+        float wc = 0;
         for (int q = 0; q < norder; q++) {
             Net *n = &nets[order[q]];
             if (n->failed) continue;
             n->conflicts = conflicts_of(n, 0);
-            if (n->conflicts > wc) { wc = n->conflicts; worst = order[q]; }
+            float w = n->conflicts * (1.0f - n->crit);      /* a delay-critical net is taken out last */
+            if (w > wc) { wc = w; worst = order[q]; }
         }
         if (worst < 0) break;
         stamp_net(&nets[worst], -1);
@@ -878,8 +902,8 @@ int main(int argc, char **argv)
         stamp_net(n, +1);
         if (n->open < n->npads - 1) back++;
     }
-    int final = 0, open = 0;
-    for (int q = 0; q < norder; q++) { final += conflicts_of(&nets[order[q]], 0); open += nets[order[q]].open; }
+    int final = 0, open = 0, ncrit = 0;
+    for (int q = 0; q < norder; q++) { final += conflicts_of(&nets[order[q]], 0); open += nets[order[q]].open; ncrit += nets[order[q]].crit > 0; }
     long segs = 0, vias = 0;
     for (int q = 0; q < norder; q++) {
         Net *n = &nets[order[q]];
@@ -899,8 +923,8 @@ int main(int argc, char **argv)
     }
     printf("STAT nets %d\nSTAT connections %d\nSTAT open %d\nSTAT rounds %d\nSTAT conflicts_left %d\n"
            "STAT nets_taken_out %d\nSTAT nets_put_back %d\nSTAT segments %ld\nSTAT vias %ld\nSTAT seconds %.0f\nSTAT pads_with_no_free_grid_point %d\n"
-           "STAT stopped_by_time_limit %d\n",
-           norder, conns, open, it + 1, final, taken, back, segs, vias, now() - t0, noterm, timed_out);
+           "STAT stopped_by_time_limit %d\nSTAT critical_nets %d\n",
+           norder, conns, open, it + 1, final, taken, back, segs, vias, now() - t0, noterm, timed_out, ncrit);
     fprintf(stderr, "done: %d of %d connections open, %d conflicts left, %d nets taken out and %d partly put back, %.0f s\n",
             open, conns, final, taken, back, now() - t0);
     return final ? 3 : 0;

@@ -23,7 +23,7 @@ FR_PASSES   ?= 2
 FR_SECONDS  ?= 3600
 GRID_SECONDS ?= 1500
 
-.PHONY: help venv quick mech spec route route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
+.PHONY: help venv quick mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
 
 help:
 	@grep -E '^[a-z][a-z0-9-]*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -64,10 +64,14 @@ mech: ## mechanical model: interference, envelope, heights, mass, STEP, pictures
 spec: ## tokens per weight sweep with tree-speculative decoding (needs DRAFT= and TARGET= GGUF files sharing a tokenizer, and llama-cpp-python in the venv)
 	$(PY) npu/model/spec_tree.py --draft $(DRAFT) --target $(TARGET) --out build/spec_tree.json
 
-route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count (needs a C compiler; about 17 minutes on four cores)
+route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count, NAND lanes matched (needs a C compiler; about 20 minutes on four cores)
 	$(SYSPY) motherboard/gen/route.py plan
 	$(SYSPY) motherboard/gen/route.py grid --seconds $(GRID_SECONDS)
 	$(SYSPY) motherboard/gen/route.py finish
+	$(SYSPY) motherboard/gen/tune.py
+
+tune: ## match the routed board's NAND byte lanes in delay with serpentines (make route runs it; a tuned board is left alone)
+	$(SYSPY) motherboard/gen/tune.py
 
 route-plot: ## draw the routed board's copper layers: motherboard/kicad/plots/routed-layers.png (needs kicad-cli, node with playwright, Pillow)
 	$(SYSPY) motherboard/gen/plot_routed.py
