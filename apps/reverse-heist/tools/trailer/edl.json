@@ -1,0 +1,560 @@
+{
+ "fps": 30,
+ "bpm": 120,
+ "length": 86,
+ "nights": {
+  "BS": {
+   "mission": "quick",
+   "seed": 6,
+   "skill": 0.6,
+   "quick": {
+    "mapId": "meridian",
+    "difficulty": "operator",
+    "crewSize": 4,
+    "objective": "vault",
+    "duration": 480,
+    "events": true
+   }
+  },
+  "AS": {
+   "mission": "sale-night",
+   "seed": 1,
+   "skill": 0.6
+  },
+  "DC": {
+   "mission": "cold-aisle",
+   "seed": 2,
+   "skill": 0.6
+  },
+  "PF": {
+   "mission": "power-failure",
+   "seed": 2,
+   "skill": 0.6
+  }
+ },
+ "clips": [
+  {
+   "id": "black0",
+   "kind": "black",
+   "at": 0,
+   "dur": 1
+  },
+  {
+   "id": "p01",
+   "kind": "plate",
+   "at": 1,
+   "dur": 5,
+   "night": "BS",
+   "cam": "C13",
+   "t0": 106.5,
+   "zoom": [
+    1,
+    1.12
+   ],
+   "in": "power",
+   "grade": {
+    "brightness": 2.1,
+    "contrast": 1.05
+   }
+  },
+  {
+   "id": "p02",
+   "kind": "plate",
+   "at": 6,
+   "dur": 4,
+   "night": "AS",
+   "cam": "C26",
+   "t0": 24,
+   "tags": false,
+   "zoom": [
+    1.05,
+    1.3
+   ],
+   "panX": [
+    0,
+    -0.15
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "p03",
+   "kind": "plate",
+   "at": 10,
+   "dur": 4,
+   "night": "DC",
+   "cam": "C17",
+   "t0": 29,
+   "tags": false,
+   "zoom": [
+    1,
+    1.12
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "card1",
+   "kind": "card",
+   "at": 14,
+   "dur": 3,
+   "lines": [
+    "THEY'VE PLANNED",
+    "EVERY MINUTE."
+   ],
+   "stamp": "02:16:12"
+  },
+  {
+   "id": "p04",
+   "kind": "plate",
+   "at": 17,
+   "dur": 2,
+   "night": "BS",
+   "cam": "C19",
+   "t0": 42.5,
+   "tags": false,
+   "zoom": [
+    1.05,
+    1.15
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "p05",
+   "kind": "plate",
+   "at": 19,
+   "dur": 2.5,
+   "night": "AS",
+   "cam": "C18",
+   "t0": 106,
+   "tags": false,
+   "zoom": [
+    1.15,
+    1.5
+   ],
+   "panX": [
+    0.3,
+    0.6
+   ],
+   "panY": [
+    -0.3,
+    -0.7
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "p06",
+   "kind": "plate",
+   "at": 21.5,
+   "dur": 2.5,
+   "night": "BS",
+   "cam": "C20",
+   "t0": 86,
+   "tags": false,
+   "zoom": [
+    1.3,
+    1.9
+   ],
+   "panX": [
+    -0.45,
+    -0.75
+   ],
+   "panY": [
+    -0.75,
+    -1.0
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "card2",
+   "kind": "card",
+   "at": 24,
+   "dur": 3,
+   "lines": [
+    "THEY DON'T KNOW",
+    "YOU'RE *WATCHING.*"
+   ],
+   "stamp": "02:17:02"
+  },
+  {
+   "id": "d01",
+   "kind": "desk",
+   "at": 27,
+   "dur": 8.5,
+   "src": "desk-pf2",
+   "from": 45,
+   "rect": [
+    [
+     0,
+     0,
+     3840,
+     2160
+    ],
+    [
+     0,
+     0,
+     2688,
+     1512
+    ]
+   ],
+   "in": "fade"
+  },
+  {
+   "id": "d02",
+   "kind": "desk",
+   "at": 35.5,
+   "dur": 2.5,
+   "src": "desk-pf2",
+   "from": 369,
+   "rect": [
+    [
+     20,
+     140,
+     2180,
+     1226
+    ],
+    [
+     60,
+     300,
+     1600,
+     900
+    ]
+   ]
+  },
+  {
+   "id": "p07",
+   "kind": "plate",
+   "at": 38,
+   "dur": 2,
+   "night": "BS",
+   "cam": "C19",
+   "t0": 43.5,
+   "mode": "thermal",
+   "zoom": [
+    1,
+    1.12
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "p08",
+   "kind": "plate",
+   "at": 40,
+   "dur": 2,
+   "night": "PF",
+   "cam": "C16",
+   "t0": 42,
+   "mode": "nv",
+   "zoom": [
+    1.1,
+    1.3
+   ],
+   "panX": [
+    0.1,
+    0.25
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "d03",
+   "kind": "desk",
+   "at": 42,
+   "dur": 4,
+   "src": "desk-pf2b",
+   "from": 60,
+   "rect": [
+    [
+     0,
+     0,
+     2304,
+     1296
+    ],
+    [
+     0,
+     0,
+     2048,
+     1152
+    ]
+   ]
+  },
+  {
+   "id": "card3",
+   "kind": "card",
+   "at": 46,
+   "dur": 2,
+   "lines": [
+    "NOW THEY *DO.*"
+   ],
+   "style": "hit",
+   "stamp": "02:17:43"
+  },
+  {
+   "id": "p09",
+   "kind": "plate",
+   "at": 48,
+   "dur": 1.5,
+   "night": "AS",
+   "cam": "C19",
+   "t0": 153.4,
+   "zoom": [
+    1,
+    1.08
+   ],
+   "in": "flash"
+  },
+  {
+   "id": "p10",
+   "kind": "plate",
+   "at": 49.5,
+   "dur": 1.5,
+   "night": "BS",
+   "cam": "C20",
+   "t0": 123.9,
+   "zoom": [
+    1.2,
+    1.35
+   ],
+   "panX": [
+    -0.4,
+    -0.45
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "p11",
+   "kind": "plate",
+   "at": 51,
+   "dur": 1,
+   "night": "AS",
+   "cam": "C17",
+   "t0": 139.3,
+   "in": "switch"
+  },
+  {
+   "id": "p12",
+   "kind": "plate",
+   "at": 52,
+   "dur": 1,
+   "night": "DC",
+   "cam": "C31",
+   "t0": 108.4,
+   "zoom": [
+    1.1,
+    1.2
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "p13",
+   "kind": "plate",
+   "at": 53,
+   "dur": 1.5,
+   "night": "BS",
+   "cam": "C21",
+   "t0": 140.5,
+   "zoom": [
+    1.4,
+    1.6
+   ],
+   "panX": [
+    -0.3,
+    -0.35
+   ],
+   "panY": [
+    -0.2,
+    -0.25
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "p14",
+   "kind": "plate",
+   "at": 54.5,
+   "dur": 1,
+   "night": "BS",
+   "cam": "C24",
+   "t0": 169.5,
+   "in": "switch"
+  },
+  {
+   "id": "p15",
+   "kind": "plate",
+   "at": 55.5,
+   "dur": 1,
+   "night": "DC",
+   "cam": "C32",
+   "t0": 106.4,
+   "in": "switch"
+  },
+  {
+   "id": "p16",
+   "kind": "plate",
+   "at": 56.5,
+   "dur": 1.5,
+   "night": "BS",
+   "cam": "C01",
+   "t0": 159.5,
+   "zoom": [
+    1.0,
+    1.08
+   ],
+   "panX": [
+    0,
+    0
+   ],
+   "in": "flash"
+  },
+  {
+   "id": "p17",
+   "kind": "plate",
+   "at": 58,
+   "dur": 1.5,
+   "night": "BS",
+   "cam": "C03",
+   "t0": 162.3,
+   "in": "switch",
+   "zoom": [
+    1.15,
+    1.3
+   ],
+   "panX": [
+    0.1,
+    0.3
+   ]
+  },
+  {
+   "id": "p18",
+   "kind": "plate",
+   "at": 59.5,
+   "dur": 1.5,
+   "night": "AS",
+   "cam": "C17",
+   "t0": 162.3,
+   "in": "switch"
+  },
+  {
+   "id": "p19",
+   "kind": "plate",
+   "at": 61,
+   "dur": 1,
+   "night": "DC",
+   "cam": "C09",
+   "t0": 166.2,
+   "in": "switch"
+  },
+  {
+   "id": "d04",
+   "kind": "desk",
+   "at": 62,
+   "dur": 3.5,
+   "src": "desk-dc",
+   "from": 93,
+   "rect": [
+    [
+     0,
+     0,
+     2560,
+     1440
+    ],
+    [
+     0,
+     200,
+     2496,
+     1404
+    ]
+   ],
+   "in": "switch"
+  },
+  {
+   "id": "black1",
+   "kind": "black",
+   "at": 65.5,
+   "dur": 0.5
+  },
+  {
+   "id": "paper",
+   "kind": "paper",
+   "at": 66,
+   "dur": 6.5,
+   "in": "fade"
+  },
+  {
+   "id": "logo",
+   "kind": "logo",
+   "at": 72.5,
+   "dur": 13.5,
+   "in": "fade"
+  }
+ ],
+ "radio": [
+  {
+   "at": 3.2,
+   "dur": 2.6,
+   "who": "UNKNOWN",
+   "text": "Garage Door is locked. Tech, I need it open.",
+   "clearAt": null
+  },
+  {
+   "at": 6.6,
+   "dur": 3.2,
+   "who": "INTRUDER 1",
+   "text": "Prep's done. Hit the objective.",
+   "clearAt": 1.2
+  },
+  {
+   "at": 21.9,
+   "dur": 2.0,
+   "who": "INTRUDER 2",
+   "text": "On the vault. Keep them off me.",
+   "clearAt": 0.6
+  },
+  {
+   "at": 48.15,
+   "dur": 1.3,
+   "who": "INTRUDER 1",
+   "text": "Going through Despatch Store the hard way.",
+   "clearAt": 0
+  },
+  {
+   "at": 49.6,
+   "dur": 1.35,
+   "who": "INTRUDER 2",
+   "text": "Vault's open. Bag it up.",
+   "clearAt": 0
+  },
+  {
+   "at": 56.6,
+   "dur": 2.6,
+   "who": "INTRUDER 1",
+   "text": "Sirens. We have maybe fifteen seconds.",
+   "clearAt": 0
+  },
+  {
+   "at": 59.6,
+   "dur": 1.6,
+   "who": "INTRUDER 2",
+   "text": "Cops on me, I'm running!",
+   "clearAt": 0
+  }
+ ],
+ "logo": {
+  "tagline": "WATCH. LISTEN. LOCK IT DOWN.",
+  "cta": "PLAY FREE IN YOUR BROWSER",
+  "url": "reverse-heist.onrender.com",
+  "features": "Three buildings  \u00b7  A new Daily Shift every night  \u00b7  Play the crew online",
+  "backdrop": {
+   "night": "BS",
+   "cam": "C13",
+   "t0": 120,
+   "dur": 14
+  }
+ },
+ "paper": {
+  "src": "paper.png"
+ },
+ "notes": [
+  {
+   "at": 1.6,
+   "dur": 4.2,
+   "text": "ALL FOOTAGE CAPTURED IN-GAME"
+  }
+ ]
+}

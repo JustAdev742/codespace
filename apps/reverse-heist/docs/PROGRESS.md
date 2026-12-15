@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone: 20, the crew has a voice.** Milestones 1 to 19 are complete. Validation
+**Current milestone: 21, the trailer.** Milestones 1 to 20 are complete. Validation
 (functional, gameplay, AI, multiplayer, responsive, performance, accessibility and regression
 testing) was run after milestone 9 and again after each milestone since; every defect it found
 has been fixed and the results below are from the latest run. What has not been checked, and why, is
@@ -30,6 +30,7 @@ listed under [Not verified](#not-verified).
 | 18 | Stills from the cameras at each turning point of a shift and a generated front page on the debrief; modelled cars and vans in the 3D engine | Done (the vehicles, like the engine, are checked in screenshots only) |
 | 19 | A title screen that leads with the next thing to do, first-night coaching that lights the control in use, the Daily Shift with streaks and a daily leaderboard, results that can be shared | Done |
 | 20 | A radio scanner that plays the crew's chatter for tagged intruders, the crew's reading of the desk in the top bar, callouts when they go loud or to ground, a bonus for winning unseen | Done |
+| 21 | An 86-second trailer made from the game itself (`tools/trailer/`): real nights filmed from the game's cameras by the 3D engine, the real desk filmed frame by frame, the debrief's front page, an original synthesised score | Done (the score was checked by measurement, not by ear: see Not verified) |
 
 ## Completed features
 
@@ -546,6 +547,8 @@ after milestone 14):
 | Network per player | ≈1 KB/s on the wire (8–14 KB/s JSON before compression) |
 
 ## Not verified
+
+- **The trailer's sound** (`tools/trailer/score.py`) was checked by measurement only: its structure against the edit on a spectrogram, its level (-14 LUFS), its octave balance and a scan for clicks. Nobody has listened to it.
 
 - **The rigged characters in motion, at speed.** They have been checked as still frames (every
   camera mode, each clip at several moments, the whole cast together, in a live shift) and by
