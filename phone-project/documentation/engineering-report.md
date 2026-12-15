@@ -27,7 +27,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
   (§4, §10): the processor core runs the firmware in simulation, a Linux
   driver drives the RTL, flash-management software passes power-cut and wear tests against a NAND
   simulator, a mechanical model of the whole phone has no interference, the board is routed by
-  machine to 98.6% of its connections, and the gain from the NPU's lanes is measured. §10 lists what is
+  machine to 98.8% of its connections, and the gain from the NPU's lanes is measured. §10 lists what is
   still missing: what cannot be done here, and three pieces of software work that could be.
 
 ## 2. Deliverables requested and where they are
@@ -38,7 +38,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
 | Custom processor design | `architecture/soc-architecture.md`, `cpu/README.md`, `cpu/sim/`, `operating-system/strata-s1.dtsi` | Architecture and block inventory; CPU foundation elaborated from source and simulated with the project's weight path on its bus; no full SoC RTL (no GPU, memory controller, display, modem interface) |
 | GPU and AI accelerator strategy | `gpu/strategy.md` (licensed, no API claimed); `npu/` (own RTL) | GPU: strategy only. NPU: verified RTL |
 | Innovative memory architecture | `memory/strata-architecture.md`, `memory/rtl`, `memory/model` | Architecture, verified RTL for two blocks, models, measurements |
-| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed and rule-checked; a machine-routed copy makes 98.6% of the connections with no design-rule violations, but five platform-PMIC rails do not reach the PMIC and nothing is checked for impedance, timing or current |
+| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed and rule-checked; a machine-routed copy makes 98.8% of the connections with no design-rule violations, but four rails do not reach their regulator, the NAND lanes are matched only to 25–81 ps, and nothing is checked for impedance or current |
 | Battery and cooling design | `thermal/`, `power/`, `research/06-battery-thermal-display-camera.md` | Models with results; unvalidated against hardware |
 | Software and firmware strategy | `operating-system/README.md`, `firmware/`, `drivers/`, `operating-system/flash/` | Boot chain runs to Linux in QEMU; one S1 driver written and tested against the RTL; flash-management core written and tested against a simulator; the other drivers are not written |
 | Physical design | `mechanical/` (generated CadQuery model, STEP file), `documentation/figures/` | Space-claim model with interference, envelope, height and mass checks; no industrial design |
@@ -59,7 +59,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
 | NPU | "Lamina": bit-plane streaming engine, 8 rows × 32 lanes, no multipliers | EXPERIMENTAL; RTL verified |
 | Memory | "Strata" tiers: 12 MB shared SRAM pool; 8 GB LPDDR5X; compressed pages in software; weights in SLC-mode raw NAND on 8 SoC-driven channels (19.2 GB/s modelled); user storage on the same dies | Tiers S, D, C: IMPLEMENTABLE. Weight tier: EXPERIMENTAL, disturb physics RESEARCH |
 | Secure boot | Hash-based signatures (RFC 8554) from a 4.7 KB mask ROM | VERIFIED in emulation |
-| Board | 56 × 69 mm, 10-layer any-layer HDI, 471 parts, modules on connectors | Placed and checked; routed by machine as a study (37 of 2,611 connections open) |
+| Board | 56 × 69 mm, 10-layer any-layer HDI, 471 parts, modules on connectors | Placed and checked; routed by machine as a study (31 of 2,611 connections open) |
 | Battery, charging | 25 Wh silicon-carbon cell; 45 W USB-PD | IMPLEMENTABLE |
 | Cooling | 114 × 53 mm vapour chamber and graphite; 2.9 W sustained SoC power at 43 °C skin (model) | Model output |
 | Display, cameras | 6.7-inch LTPO AMOLED 1–120 Hz; 50 MP main, 50 MP ultrawide, 12 MP front | IMPLEMENTABLE (commodity) |
@@ -91,7 +91,7 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Flash-management layer | 12 tests against a NAND simulator with wear-out, bad blocks, read disturb and power loss during any program or erase; 5 seeds; address and undefined-behaviour sanitizers | All pass. 2,359 random power cuts and 840 cuts placed at every single NAND operation: no acknowledged write lost, no extent half-written, no block leaked. Write amplification 2.9–5.8. 8 of 8 planted faults caught | `flash_ftl.json` |
 | Device tree | `dtc`; dtschema 2026.12 against Linux 6.17's binding schemas, with 7 new bindings and a patch to 8 existing ones; 6 planted faults | Compiles without warnings; 54 nodes with a compatible, 0 errors; 8 of 8 binding examples pass; 6 of 6 faults caught. The check changed the CPU extension lists, the timer (now XiangShan's CLINT) and five compatibles | `dt_schema.json`, `operating-system/bindings/` |
 | Main board | KiCad ERC, netlist comparison, DRC with schematic parity, 6 injected faults | 0 errors; 459 of 459 nets identical to the design description; 0 violations; 6 of 6 faults caught | `motherboard.json` |
-| Main board routing | A grid router written here (any-layer vias, negotiated congestion) for the signals; power planes shaped around every via; supply links; KiCad's DRC and connectivity count | 2,574 of 2,611 connections made (98.6%): 3 signal and 34 power connections open; KiCad's DRC finds no rule violations and lists the 37 open connections as unconnected items. Five platform-PMIC rails do not reach the PMIC. Freerouting 2.1.0 on the same plan, given 424 vias in the ball-grid pads and stopped after two passes (24 min) while still improving, left 273 of the 561 signal connections open, against 3. | `motherboard_routing.json`, `motherboard_routing_freerouting.json` |
+| Main board routing | A grid router written here (any-layer vias, negotiated congestion) for the signals; power planes shaped around every via; supply links; KiCad's DRC and connectivity count | 2,580 of 2,611 connections made (98.8%): 4 signal and 27 power connections open; KiCad's DRC finds no rule violations and lists the 31 open connections as unconnected items. Four rails do not reach their regulator. NAND byte lanes, routed as delay-critical nets and given serpentines, still differ by 25–81 ps within a lane (3 ps needed). On an earlier revision, Freerouting 2.1.0 on the same plan, given 424 vias in the ball-grid pads and stopped after two passes (24 min) while still improving, left 273 of the 561 signal connections open, against 3. | `motherboard_routing.json`, `nand_length_matching.json`, `motherboard_routing_freerouting.json` |
 | Trace impedance | Own 2-D field solver, validated against the exact stripline formula (error ≤ 0.11%) | 50 Ω at 40 µm in stripline; 90 Ω pairs only where one reference plane is cut; **100 Ω pairs not reachable in this stack-up** | `motherboard/si/results/impedance.json` |
 | Core power delivery | ngspice impedance sweep | Revision B meets 4.5 mΩ to 60.7 MHz; peak 12.3 mΩ at 92.6 MHz to be handled in the package | `power/results/pdn.json` |
 | Thermal | 3-layer finite-volume model, heat sources placed from the board | 2.9 W sustained with the vapour chamber, 2.1 W without; a phase-change buffer adds two to three minutes of burst and was rejected | `thermal/results/thermal.json` |
@@ -150,8 +150,9 @@ Ten further ideas were tested or analysed and rejected; the register lists each 
    small blocks on a research library.
 6. **Hot weather.** The 2.9 W sustained figure is for 25 °C. At 35 °C ambient the same model leaves
    0.37 W for the SoC under a 43 °C skin limit (`thermal/README.md`).
-7. **The board is routed only by machine**: 37 connections open, five platform-PMIC rails cut off
-   from the PMIC, and no impedance, length or current work. The ball map is preliminary, one
+7. **The board is routed only by machine**: 31 connections open, four rails cut off from their
+   regulator, NAND lanes matched only to 25–81 ps (the PHY's deskew is specified to take the rest),
+   and no impedance or current work. The ball map is preliminary, one
    connector is under-rated for charging current and the 100 Ω camera and display pairs do not fit
    the stack-up (`motherboard/README.md`).
 8. **Android**: no production binary translator for ARM-only native code, no certification path.
@@ -199,10 +200,15 @@ Two pieces of software work could still be done here and are not; they follow th
 
 Software work that could still be done here:
 
-- **The platform PMIC's five cut-off rails.** VDD2H_1V05, VDDQ_0V5, VDD2L_0V9, VDDA_0V8 and
-  VDDA_1V8 do not reach the PMIC on the routed board. The fix is a floorplan change in
-  `motherboard/gen/design.py` (the platform PMIC beside the SoC's memory-supply balls, or a third
-  power layer), then placement checks and routing again; more routing on this floorplan did not do it.
-- **NAND length matching.** The machine-routed NAND data runs are 8–25 mm long and differ by 6–13 mm
-  within a byte, against the ±0.5 mm a 2400 MT/s channel needs (`motherboard/README.md`). The router
-  draws no serpentines; on a real board this is hand-layout work.
+- **Four rails cut off from their regulator.** Moving the platform PMIC to the bottom side, 17 mm
+  from the SoC's centre instead of 32 mm, joined VDD2L_0V9 and VDDQ_0V5 to it; VDD2H_1V05,
+  VDDA_0V8 and VDDA_1V8 still do not reach it, and on the final board VDD_AI's inductor is cut off
+  from the SoC (the previous board joined it). Which rails come out cut off changes with the signal
+  routing: two power layers are too few for 20 split rails under this package. The fix is a third
+  power layer or a plane plan made by hand (`motherboard/README.md`), a stack-up decision for a
+  layout engineer rather than more machine routing.
+- **NAND lanes to 3 ps.** The ball map now groups each byte lane, the router treats the lanes as
+  delay-critical and `tune.py` adds serpentines where there is room, which brought the lanes from
+  39–80 ps apart to 25–81 ps (median 30). Holding 3 ps needs room beside the lanes, which a hand
+  layout would leave; until then the channel PHY's per-bit deskew, specified in
+  `memory/strata-architecture.md` §3.1, has to absorb the rest.

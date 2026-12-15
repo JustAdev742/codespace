@@ -35,7 +35,7 @@ that rides through supply droop (section 8) are ours to design.
 | Commons shared SRAM pool, 12 MB | Foundry memory compiler + our controller | Specified | 5.0 |
 | GPU | **Licensed** (Imagination B-series class); open Mesa `pvr` driver | To be licensed | 9.0 |
 | Lamina NPU: 8 rows × 32 lanes + activation SRAM + sequencer | **Ours — RTL in repo** (`npu/rtl`) | Verified in two simulators; synthesised | 1.5 |
-| Tier-W controller: `strata_carousel`, LDPC decoder, 8 NAND channel PHYs | Carousel **ours — RTL in repo**; LDPC and PHY licensed | Carousel verified with behavioural flash | 2.5 |
+| Tier-W controller: `strata_carousel`, LDPC decoder, 8 NAND channel PHYs | Carousel **ours — RTL in repo**; LDPC and PHY licensed (the PHY with per-bit deskew on read and write: memory doc §3.1) | Carousel verified with behavioural flash | 2.5 |
 | Tier-C page compressor (SPC) | **Ours — RTL in repo** (`memory/rtl`) | Verified; optional (section 4 of the memory doc) | 0.01 |
 | LPDDR5X controller + PHY | **Licensed** | — | 5.0 |
 | ISP (3 sensors, 50 MP, HDR) | **Licensed** core + our computational-photography software | — | 3.0 |

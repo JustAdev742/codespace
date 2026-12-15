@@ -45,6 +45,18 @@ Classification of the parts, as the brief requires:
 - Weights are stored as **sign-magnitude bit-planes**. Each plane is its own extent ("track"),
   striped across the eight channels: track 0 holds every weight's sign bit, track 1 the most
   significant magnitude bit, and so on. One 8-bit scale per 32 weights is stored with the layer metadata.
+- **Channel timing.** At 2400 MT/s a bit lasts 417 ps. On the machine-routed board the members of
+  a byte lane still differ by 25–81 ps after serpentines (median 30 ps;
+  `verification/results/nand_length_matching.json`), against the ±3 ps a matched layout would hold,
+  and the package traces add an amount not yet known. The licensed channel PHY must therefore
+  deskew each DQ bit against its strobe, on read and on write: a range of at least 160 ps (twice
+  the worst board lane, leaving as much again for the packages) in steps no coarser than 1/64 of a
+  bit (6.5 ps), so that what is left after training is within the ±3 ps the board budget assumed;
+  trained at power-up and again as the temperature moves. Commercial ONFI PHYs list per-bit deskew
+  on both paths ([M31's ONFI PHY](https://www.m31tech.com/product/onfi-phy/), for example); a
+  particular PHY's range and step are in its datasheet, which this project has not seen.
+  **IMPLEMENTABLE**, as a requirement on licensed IP. A hand layout with room for serpentines would
+  leave the PHY less to do.
 
 ### 3.2 Streaming (`memory/rtl/strata_carousel.v`)
 

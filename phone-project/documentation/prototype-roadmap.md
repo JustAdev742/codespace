@@ -14,7 +14,7 @@ marked; none is a quotation. Software milestones are in `operating-system/README
 | P0 | **Linux driver against the RTL (done at prototype scale).** Linux in QEMU, every register access carried to a Verilator build of the weight path. | `drivers/run_driver_test.py`: 19/19, 5 planted faults caught (`verification/results/linux_driver.json`) |
 | P0 | **Flash-management core against a NAND simulator (done).** | `operating-system/flash/run_tests.py`: 12/12 on 5 seeds, 8 planted faults caught (`verification/results/flash_ftl.json`) |
 | P0 | **Mechanical model (done).** Every part as a solid, no interference; STEP file. | `mechanical/build_cad.py` (`verification/results/mechanical.json`) |
-| P0 | **Main board placed and rule-checked (done); routed by machine as a study (done): 98.6% of connections, no DRC violations besides the 37 open connections, five platform-PMIC rails not reaching the PMIC, no signal- or power-integrity work.** | `motherboard/gen/check.py`, `make route` (`verification/results/motherboard.json`, `motherboard_routing.json`) |
+| P0 | **Main board placed and rule-checked (done); routed by machine as a study (done): 98.8% of connections, no DRC violations besides the 31 open connections, four rails not reaching their regulator, NAND byte lanes delay-matched only to 25–81 ps (3 ps needed; the PHY's per-bit deskew takes the rest), no power-integrity or impedance work.** | `motherboard/gen/check.py`, `make route` (`verification/results/motherboard.json`, `motherboard_routing.json`, `nand_length_matching.json`) |
 | P0 | **FPGA fit of the prototype SoC.** Place-and-route only; nothing was loaded on a board. | Section "FPGA fit" below |
 
 No hardware exists. Everything from P1 on needs equipment this project does not have.
