@@ -11,9 +11,10 @@
  * One A* search per connection, from the part of the net already joined to the nearest pad not yet joined.
  * Between nets, negotiated congestion (PathFinder; McMurchie and Ebeling, FPGA 1995): nets may overlap at first,
  * every round each net in conflict is taken up and routed again at a cost that grows with the other nets
- * crowding a grid point now (present) and in earlier rounds (history), until no two nets conflict. What still
- * conflicts after the last round is taken out net by net and tried once more with conflicts forbidden; what
- * cannot be placed then is reported open. Nothing is ever written that breaks a rule this program knows.
+ * crowding a grid point now (present, its factor growing each round up to a cap) and in earlier rounds (history),
+ * until no two nets conflict, the time runs out, or 40 rounds pass without a new fewest-conflicts count. What
+ * still conflicts then is taken out net by net and tried once more with conflicts forbidden; what cannot be
+ * placed then is reported open. Nothing is ever written that breaks a rule this program knows.
  *
  * Rules, checked exactly rather than by cell: a grid point is closed to a track centre if copper of another net is
  * nearer than half the track width plus the clearance (distance to the pad outline, a polygon that contains the
@@ -34,6 +35,11 @@
  *   CIRC code layer x y r                 other fixed copper (the pad of a planned via to a plane)
  *   HOLE x y r                            a planned via's drill
  *   KEEP layer what n x0 y0 ...          a keep-out area on one layer: what = 1 no tracks, 2 no vias, 3 neither
+ *   SEGC code layer x0 y0 x1 y1 half     a track already on the board (fixed copper)
+ *   GROUP pad group                      pads (and round pads) of one net already joined by copper: reaching one
+ *                                        reaches all, so the net is complete when its groups are joined
+ * Options: --seconds S (negotiation time), --outer-vias-only (vias only between F.Cu and In2.Cu or In7.Cu and
+ *   B.Cu, so they cross no power layer), --iterations, --pf, --pf-growth, --history.
  * Output: SEG code layer x0 y0 x1 y1 width / VIA code x y top bottom / OPEN code count / STAT key value
  *
  * Build: cc -O2 -o gridroute gridroute.c -lm      Run: gridroute < input > output   (progress on stderr)
@@ -50,8 +56,9 @@
 #define SRC 100                      /* "came from" mark of a start point */
 
 typedef struct { double x, y; } P2;
-typedef struct { int kind, net, layer, n, keep; P2 *p; double cx, cy, r, x0, y0, x1, y1; } Shape;   /* kind 0 polygon, 1 circle */
-typedef struct { int id, net, layer, nterm, *term, bx0, by0, bx1, by1; Shape s; } Pad;
+typedef struct { int kind, net, layer, n, keep; P2 *p; double cx, cy, r, x0, y0, x1, y1, ax, ay, bx, by; } Shape;
+/* kind 0 polygon, 1 circle (cx, cy, r), 2 track from (ax, ay) to (bx, by) with half width r */
+typedef struct { int id, net, layer, nterm, *term, bx0, by0, bx1, by1, grp; Shape s; } Pad;
 typedef struct {
     int code, width, routable, npads, cpads, *pads;
     int *st, nst, cst;               /* the route: states (layer * NN + node), one path after another, -1 after each */
@@ -96,8 +103,12 @@ static const int EDX[4] = {1, 0, 1, -1}, EDY[4] = {0, 1, 1, 1};   /* the four st
 static const float LCOST[NL] = {1.25f, 1.0f, 1.0f, 1.25f};       /* the outer layers carry the pads: keep them free */
 static const float VIA_COST = 12.0f, VIA_LAYER = 2.0f, BEND = 0.25f, HWEIGHT = 1.15f;
 static float PF0 = 0.6f, PFM = 1.45f, HF = 0.6f;
+static const float PF_MAX = 1e5f;  /* past this a shared point already costs more than any detour on the board; growing it
+                                      further only loses float precision, and overflows to inf (inf * 0 = NaN) near 1e38 */
+static const int STALL = 40;       /* rounds without a new fewest-conflicts count before negotiation stops */
 static int MAXIT = 400;
 static double TLIMIT = 1500.0;
+static int OUTER_VIAS = 0;     /* only F.Cu-In2.Cu and In7.Cu-B.Cu */
 
 static void *xmalloc(size_t n) { void *p = calloc(1, n ? n : 1); if (!p) { fprintf(stderr, "out of memory\n"); exit(2); } return p; }
 #define GROW(a, n, c) do { if ((n) >= (c)) { (c) = (c) ? 2 * (c) : 64; (a) = realloc((a), sizeof(*(a)) * (c)); if (!(a)) exit(2); } } while (0)
@@ -139,11 +150,13 @@ static double edge_dist(const Shape *s, double x, double y)
 static double shape_pt(const Shape *s, double x, double y)
 {
     if (s->kind == 1) { double d = hypot(x - s->cx, y - s->cy) - s->r; return d > 0 ? d : 0; }
+    if (s->kind == 2) { double d = pt_seg(x, y, s->ax, s->ay, s->bx, s->by) - s->r; return d > 0 ? d : 0; }
     return in_poly(s, x, y) ? 0 : edge_dist(s, x, y);
 }
 static double shape_seg(const Shape *s, P2 a, P2 b)
 {
     if (s->kind == 1) { double d = pt_seg(s->cx, s->cy, a.x, a.y, b.x, b.y) - s->r; return d > 0 ? d : 0; }
+    if (s->kind == 2) { P2 c = {s->ax, s->ay}, e = {s->bx, s->by}; double d = seg_seg(a, b, c, e) - s->r; return d > 0 ? d : 0; }
     if (in_poly(s, a.x, a.y) || in_poly(s, b.x, b.y)) return 0;
     double m = 1e18;
     for (int i = 0, j = s->n - 1; i < s->n; j = i++) m = fmin(m, seg_seg(a, b, s->p[j], s->p[i]));
@@ -152,6 +165,11 @@ static double shape_seg(const Shape *s, P2 a, P2 b)
 static void bbox(Shape *s)
 {
     if (s->kind == 1) { s->x0 = s->cx - s->r; s->x1 = s->cx + s->r; s->y0 = s->cy - s->r; s->y1 = s->cy + s->r; return; }
+    if (s->kind == 2) {
+        s->x0 = fmin(s->ax, s->bx) - s->r; s->x1 = fmax(s->ax, s->bx) + s->r;
+        s->y0 = fmin(s->ay, s->by) - s->r; s->y1 = fmax(s->ay, s->by) + s->r;
+        return;
+    }
     s->x0 = s->y0 = 1e18; s->x1 = s->y1 = -1e18;
     for (int i = 0; i < s->n; i++) {
         s->x0 = fmin(s->x0, s->p[i].x); s->x1 = fmax(s->x1, s->p[i].x);
@@ -205,7 +223,7 @@ static void read_input(FILE *f)
             memset(p, 0, sizeof *p);
             int code;
             if (fscanf(f, "%d %d %d", &p->id, &code, &p->layer) != 3) exit(1);
-            p->net = net_of(code); p->s.net = p->net; p->s.layer = p->layer;
+            p->net = net_of(code); p->s.net = p->net; p->s.layer = p->layer; p->grp = -1;
             if (key[3] == 'C') {
                 p->s.kind = 1;
                 if (fscanf(f, "%lf %lf %lf", &p->s.cx, &p->s.cy, &p->s.r) != 3) exit(1);
@@ -223,6 +241,19 @@ static void read_input(FILE *f)
             if (fscanf(f, "%d %d %lf %lf %lf", &code, &s->layer, &s->cx, &s->cy, &s->r) != 5) exit(1);
             s->net = net_of(code);
             bbox(s);
+        } else if (!strcmp(key, "SEGC")) {
+            GROW(shapes, nshapes, cshapes);
+            Shape *s = &shapes[nshapes++];
+            memset(s, 0, sizeof *s);
+            int code;
+            s->kind = 2;
+            if (fscanf(f, "%d %d %lf %lf %lf %lf %lf", &code, &s->layer, &s->ax, &s->ay, &s->bx, &s->by, &s->r) != 7) exit(1);
+            s->net = net_of(code);
+            bbox(s);
+        } else if (!strcmp(key, "GROUP")) {
+            int id, g;
+            if (fscanf(f, "%d %d", &id, &g) != 2) exit(1);
+            for (int k = npads - 1; k >= 0; k--) if (pads[k].id == id) { pads[k].grp = g; break; }
         } else if (!strcmp(key, "KEEP")) {
             GROW(shapes, nshapes, cshapes);
             Shape *s = &shapes[nshapes++];
@@ -546,6 +577,7 @@ static int astar(Net *n, const int *src, int nsrc, const int *rem, int nrem, int
         if (hard && occh) continue;
         for (int b = 0; b < NL; b++) {
             if (b == L) continue;
+            if (OUTER_VIAS && (L + b != 1 && L + b != 5)) continue;
             int lo = L < b ? L : b, hi = L < b ? b : L, ok = 1, occ = occh;
             float hs = 0;
             for (int l2 = lo; l2 <= hi && ok; l2++) {
@@ -599,27 +631,37 @@ static int path_vias_ok(void)
 }
 
 static int *tree, ntree, ctree, *rem, nrem, crem;
+static int same_group(const Pad *a, const Pad *b) { return a == b || a->id == b->id || (a->grp >= 0 && a->grp == b->grp); }
 
 static void route_net(Net *n, float pf, int hard)
 {
     n->nst = 0; n->open = 0; nownv = 0; ntabu = 0;
     if (n->npads < 2) return;
-    /* a pad with no grid point free of other nets cannot be reached: it stays open. Start from the pad with the
-     * fewest free points, the tightest place to leave. */
-    int first = -1, usable = 0;
+    /* Pads in one group are joined already; every other pad is a group of its own. A group with no grid point free
+     * of other nets cannot be reached: it stays open. Without groups, start from the pad with the fewest free points
+     * (the tightest place to leave); with groups, from the largest group, so the others join it. */
+    int ngroups = 0, usable = 0, first = -1, best = 0;
     for (int k = 0; k < n->npads; k++) {
-        int c = pads[n->pads[k]].nterm;
-        if (!c) continue;
-        usable++;
-        if (first < 0 || c < pads[n->pads[first]].nterm) first = k;
+        Pad *p = &pads[n->pads[k]];
+        int seen = 0, seen_usable = 0, size = 0;
+        for (int q = 0; q < k; q++) if (same_group(&pads[n->pads[q]], p)) { seen = 1; if (pads[n->pads[q]].nterm) seen_usable = 1; }
+        if (!seen) ngroups++;
+        if (p->nterm && !seen_usable) usable++;
+        if (!p->nterm) continue;
+        for (int q = 0; q < n->npads; q++) if (same_group(&pads[n->pads[q]], p)) size += pads[n->pads[q]].nterm;
+        int score = p->grp >= 0 ? size : -p->nterm;
+        if (first < 0 || score > best) { first = k; best = score; }
     }
-    n->open = n->npads - 1 - (usable > 1 ? usable - 1 : 0);
+    n->open = ngroups - 1 - (usable > 1 ? usable - 1 : 0);
     if (usable < 2) return;
     ntree = 0; nrem = 0;
     Pad *p0 = &pads[n->pads[first]];
-    for (int t = 0; t < p0->nterm; t++) { GROW(tree, ntree, ctree); tree[ntree++] = p0->term[t]; }
-    for (int k = 0; k < n->npads; k++)
-        if (k != first && pads[n->pads[k]].nterm) { GROW(rem, nrem, crem); rem[nrem++] = n->pads[k]; }
+    for (int k = 0; k < n->npads; k++) {
+        Pad *p = &pads[n->pads[k]];
+        if (!p->nterm) continue;
+        if (same_group(p, p0)) { for (int t = 0; t < p->nterm; t++) { GROW(tree, ntree, ctree); tree[ntree++] = p->term[t]; } }
+        else { GROW(rem, nrem, crem); rem[nrem++] = n->pads[k]; }
+    }
     while (nrem) {
         int got = -1;
         static const int margins[2] = {60, 100000};        /* a box 3 mm round the ends first, then the whole board */
@@ -629,7 +671,14 @@ static void route_net(Net *n, float pf, int hard)
                 if (got < 0 || path_vias_ok()) break;
                 got = -1;                                   /* two vias of the path too near: the later one is forbidden */
             }
-        if (got < 0) { n->open += nrem; break; }
+        if (got < 0) {
+            for (int r = 0; r < nrem; r++) {                /* each group still waiting is one connection open */
+                int seen = 0;
+                for (int q = 0; q < r; q++) if (same_group(&pads[rem[q]], &pads[rem[r]])) seen = 1;
+                n->open += !seen;
+            }
+            break;
+        }
         for (int a = 0; a < npath; a++) {
             GROW(n->st, n->nst, n->cst);
             n->st[n->nst++] = path[a];
@@ -639,9 +688,14 @@ static void route_net(Net *n, float pf, int hard)
         }
         GROW(n->st, n->nst, n->cst);
         n->st[n->nst++] = -1;
-        Pad *pg = &pads[got];
-        for (int t = 0; t < pg->nterm; t++) { GROW(tree, ntree, ctree); tree[ntree++] = pg->term[t]; }
-        for (int r = 0; r < nrem; r++) if (rem[r] == got) { rem[r] = rem[--nrem]; break; }
+        Pad pg = pads[got];                                 /* the whole group it belongs to is joined now */
+        for (int r = 0; r < nrem;) {
+            Pad *p = &pads[rem[r]];
+            if (same_group(p, &pg)) {
+                for (int t = 0; t < p->nterm; t++) { GROW(tree, ntree, ctree); tree[ntree++] = p->term[t]; }
+                rem[r] = rem[--nrem];
+            } else r++;
+        }
     }
 }
 
@@ -740,6 +794,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[a], "--pf-growth")) PFM = (float)atof(argv[a + 1]);
         else if (!strcmp(argv[a], "--history")) HF = (float)atof(argv[a + 1]);
     }
+    for (int a = 1; a < argc; a++) if (!strcmp(argv[a], "--outer-vias-only")) OUTER_VIAS = 1;
     double t0 = now();
     read_input(stdin);
     if (!NN || !outline.n) { fprintf(stderr, "no grid or outline\n"); return 1; }
@@ -771,7 +826,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "grid %dx%d x %d layers, %d nets to route, %d pads, %d fixed shapes, %d holes, %d pads with no free grid point; set up in %.1f s\n",
             NX, NY, NL, norder, npads, nshapes, nholes, noterm, now() - t0);
 
-    int it, total = 0;
+    int it, total = 0, best = -1, best_it = 0;
     float pf = PF0;
     for (it = 0; it < MAXIT; it++) {
         int rerouted = 0;
@@ -792,10 +847,11 @@ int main(int argc, char **argv)
             nconf += n->conflicts > 0;
             open += n->open;
         }
-        fprintf(stderr, "round %2d  pf %8.2f  rerouted %3d  nets in conflict %3d  conflicting points %6d  open %3d  %.0f s, %ld expansions\n",
+        fprintf(stderr, "round %2d  pf %8.0f  rerouted %3d  nets in conflict %3d  conflicting points %6d  open %3d  %.0f s, %ld expansions\n",
                 it, pf, rerouted, nconf, total, open, now() - t0, expansions);
-        if (!total || now() - t0 > TLIMIT) break;
-        pf *= PFM;
+        if (best < 0 || total < best) { best = total; best_it = it; }
+        if (!total || now() - t0 > TLIMIT || it - best_it >= STALL) break;
+        pf = pf * PFM < PF_MAX ? pf * PFM : PF_MAX;
     }
     /* what still conflicts: take out the worst net until none does, then try those again with conflicts forbidden */
     int taken = 0, back = 0;
@@ -829,7 +885,16 @@ int main(int argc, char **argv)
         if (n->open) printf("OPEN %d %d\n", n->code, n->open);
     }
     int conns = 0;
-    for (int q = 0; q < norder; q++) conns += nets[order[q]].npads - 1;
+    for (int q = 0; q < norder; q++) {
+        Net *n = &nets[order[q]];
+        int g = 0;
+        for (int k = 0; k < n->npads; k++) {
+            int seen = 0;
+            for (int j = 0; j < k; j++) if (same_group(&pads[n->pads[j]], &pads[n->pads[k]])) seen = 1;
+            g += !seen;
+        }
+        conns += g - 1;
+    }
     printf("STAT nets %d\nSTAT connections %d\nSTAT open %d\nSTAT rounds %d\nSTAT conflicts_left %d\n"
            "STAT nets_taken_out %d\nSTAT nets_put_back %d\nSTAT segments %ld\nSTAT vias %ld\nSTAT seconds %.0f\nSTAT pads_with_no_free_grid_point %d\n",
            norder, conns, open, it + 1, final, taken, back, segs, vias, now() - t0, noterm);

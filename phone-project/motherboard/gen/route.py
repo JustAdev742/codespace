@@ -3,17 +3,23 @@
 
   plan     which power layer each rail goes on, and a via in every ground and power pad down
            to its plane (dropped where two would come too close)
-  export   the board for the autorouter, signals only: supply nets taken out, plane layers
-           closed to routing, keep-outs where the planned vias cross the signal layers
-  finish   the autorouter's result read back, the planned vias added, the power planes shaped
-           around every via barrel (planes.py), zones filled, KiCad's design-rule check run,
-           and every connection counted by KiCad
+  grid     every signal net and every small rail routed by gridroute.c (in this directory): a
+           50 um grid on the four signal layers, a via between any two of them wherever those
+           layers are clear (any-layer HDI), negotiated congestion between nets
+  finish   the routes added to the board with the planned vias, the power planes shaped around
+           every via barrel (planes.py), zones filled; a rail the planes leave in pieces is joined
+           with tracks by a second, short run of gridroute.c; zones filled again, KiCad's
+           design-rule check run, and every connection counted by KiCad
+
+  export   the board for Freerouting 2.1.0, kept for comparison (`make autoroute`, then
+           `finish --from ses`): supply nets taken out, plane layers closed to routing, keep-outs
+           where the planned vias cross the signal layers, filled vias in deep ball-grid pads
 
 What this is not: no impedance control, no length or skew matching, no differential-pair
 routing, no return-path or current-density review. Via stacks through several layers stand in
 for stacked microvias. The result lives beside the checked placement, not in place of it.
 
-Run with the system Python (pcbnew). Usage: route.py plan|export|finish [--work build/route]
+Run with the system Python (pcbnew). Usage: route.py plan|grid|finish|export [--work build/route]
 """
 from __future__ import annotations
 
@@ -310,12 +316,8 @@ GRID_PITCH = 0.05                                          # mm: every ball of t
 GRID_SECONDS = 1500
 
 
-def stage_grid(work: Path, seconds: int = GRID_SECONDS):
-    """Route every signal net and every small rail with gridroute.c, which joins any two signal layers with a via
-    wherever those layers are clear (any-layer HDI), and keep its result for the finish stage."""
-    board = pcbnew.LoadBoard(str(SRC))
-    plan = json.loads((work / "plan.json").read_text())
-    pnets = set(power_nets()) - set(plan["track_rails"])
+def grid_header(board):
+    """The grid, the rules and the outline, as gridroute.c reads them; and the origin all its lengths start from."""
     ps = pcbnew.SHAPE_POLY_SET()
     board.GetBoardPolygonOutlines(ps)
     o = ps.Outline(0)
@@ -329,63 +331,73 @@ def stage_grid(work: Path, seconds: int = GRID_SECONDS):
              f"RULES {FROM(r['min_clearance'])} {FROM(r['min_copper_edge_clearance'])} {FROM(VIA_D / 2)} {FROM(VIA_DRILL / 2)} "
              f"{FROM(r['min_hole_clearance'])} {FROM(r['min_hole_to_hole'])}",
              f"OUTLINE {len(pts)} " + " ".join(f"{x - x0} {y - y0}" for x, y in pts)]
-    copper = [p for p in board.GetPads() if p.IsOnLayer(pcbnew.F_Cu) or p.IsOnLayer(pcbnew.B_Cu)]   # paste-only apertures have none
-    count = collections.Counter(p.GetNetCode() for p in copper)
-    codes = {p.GetNetCode(): p.GetNetname() for p in copper}
-    codes.update({board.GetNetcodeFromNetname(name): name for _, _, name, _, _ in plan["vias"]})
-    routable = {c for c, name in codes.items() if c > 0 and name not in pnets and count[c] > 1}
-    rails = set(plan["track_rails"])
-    for c, name in sorted(codes.items()):
-        width = FROM(0.15) if name in rails else FROM(r["min_track_width"])
-        lines.append(f"NET {c} {width} {int(c in routable)} {re.sub(r'[^A-Za-z0-9_.+()/-]', '_', name) or 'none'}")
-    pad_of = []
-    for p in copper:
+    return lines, x0, y0
+
+
+def net_line(code, name, width, routable):
+    return f"NET {code} {width} {int(routable)} {re.sub(r'[^A-Za-z0-9_.+()/-]', '_', name) or 'none'}"
+
+
+def pad_lines(board, x0, y0, group=None):
+    """Every copper pad (paste-only apertures have none), as a polygon that contains it (1 um at most outside) or a
+    circle; with `group`, a function giving a pad's group number or None."""
+    lines, n = [], 0
+    for p in board.GetPads():
+        if not (p.IsOnLayer(pcbnew.F_Cu) or p.IsOnLayer(pcbnew.B_Cu)):
+            continue
         layer = pcbnew.F_Cu if p.IsOnLayer(pcbnew.F_Cu) else pcbnew.B_Cu
         li = 0 if layer == pcbnew.F_Cu else 3
         pos = p.GetPosition()
         if p.GetShape() == pcbnew.PAD_SHAPE_CIRCLE:
-            lines.append(f"PADC {len(pad_of)} {p.GetNetCode()} {li} {pos.x - x0} {pos.y - y0} {p.GetSize(layer).x // 2}")
-        else:                                              # a polygon that contains the pad (1 um at most outside it)
+            lines.append(f"PADC {n} {p.GetNetCode()} {li} {pos.x - x0} {pos.y - y0} {p.GetSize(layer).x // 2}")
+        else:
             poly = pcbnew.SHAPE_POLY_SET()
             p.TransformShapeToPolygon(poly, layer, 0, 1000, pcbnew.ERROR_OUTSIDE)
             q = poly.Outline(0)
-            lines.append(f"PAD {len(pad_of)} {p.GetNetCode()} {li} {q.PointCount()} "
+            lines.append(f"PAD {n} {p.GetNetCode()} {li} {q.PointCount()} "
                          + " ".join(f"{q.CPoint(k).x - x0} {q.CPoint(k).y - y0}" for k in range(q.PointCount())))
-        pad_of.append(f"{p.GetParentFootprint().GetReference()}-{p.GetNumber()}")
-    keep = 0                                               # keep-out areas, the board's and the footprints' (the SIM socket's)
+        g = group(p) if group else None
+        if g is not None:
+            lines.append(f"GROUP {n} {g}")
+        n += 1
+    return lines, n
+
+
+def keepout_lines(board, x0, y0):
+    """Keep-out areas, the board's and the footprints' (the SIM socket has six), on the signal layers."""
+    lines = []
     for z in list(board.Zones()) + [z for f in board.GetFootprints() for z in f.Zones()]:
         if not z.GetIsRuleArea() or not (z.GetDoNotAllowTracks() or z.GetDoNotAllowVias()):
             continue
         what = (1 if z.GetDoNotAllowTracks() else 0) | (2 if z.GetDoNotAllowVias() else 0)
         for layer in z.GetLayerSet().Seq():
-            name = board.GetLayerName(layer)
-            if name not in SIG:
-                continue
-            q = z.Outline().Outline(0)
-            lines.append(f"KEEP {SIG.index(name)} {what} {q.PointCount()} "
-                         + " ".join(f"{q.CPoint(k).x - x0} {q.CPoint(k).y - y0}" for k in range(q.PointCount())))
-            keep += 1
-    print(f"grid input: {len(routable)} nets to route, {len(pad_of)} copper pads, {len(plan['vias'])} planned vias, {keep} keep-out areas")
-    for x, y, name, side, target in plan["vias"]:         # the planned vias to the planes: copper and a drill in the way
-        code = board.GetNetcodeFromNetname(name)
-        for li, layer in enumerate(SIG):
-            if ORDER.index(layer) in span(side, target):
-                lines.append(f"CIRC {code} {li} {x - x0} {y - y0} {FROM(VIA_D / 2)}")
-        lines.append(f"HOLE {x - x0} {y - y0} {FROM(VIA_DRILL / 2)}")
-    (work / "grid_in.txt").write_text("\n".join(lines) + "\n")
+            if board.GetLayerName(layer) in SIG:
+                q = z.Outline().Outline(0)
+                lines.append(f"KEEP {SIG.index(board.GetLayerName(layer))} {what} {q.PointCount()} "
+                             + " ".join(f"{q.CPoint(k).x - x0} {q.CPoint(k).y - y0}" for k in range(q.PointCount())))
+    return lines
+
+
+def run_grid(work: Path, tag: str, lines, args):
+    """Compile gridroute.c, run it on `lines`, return its output lines."""
+    (work / f"{tag}_in.txt").write_text("\n".join(lines) + "\n")
     exe = work / "gridroute"
     subprocess.run(["cc", "-O2", "-o", str(exe), str(HERE / "gridroute.c"), "-lm"], check=True)
-    with open(work / "grid_in.txt") as fin, open(work / "grid_out.txt", "w") as fout, open(work / "grid_log.txt", "w") as flog:
-        rc = subprocess.run([str(exe), "--seconds", str(seconds)], stdin=fin, stdout=fout, stderr=flog).returncode
-    print((work / "grid_log.txt").read_text().strip())
+    with open(work / f"{tag}_in.txt") as fin, open(work / f"{tag}_out.txt", "w") as fout, open(work / f"{tag}_log.txt", "w") as flog:
+        rc = subprocess.run([str(exe)] + args, stdin=fin, stdout=fout, stderr=flog).returncode
+    print((work / f"{tag}_log.txt").read_text().strip())
     if rc not in (0, 3):
         raise SystemExit(f"gridroute failed ({rc})")
+    return (work / f"{tag}_out.txt").read_text().splitlines()
+
+
+def parse_grid(out, names, x0, y0):
     segs, vias, open_, stats = [], [], {}, {}
-    names = {c: n for c, n in codes.items()}
-    for ln in (work / "grid_out.txt").read_text().splitlines():
+    for ln in out:
         f = ln.split()
         if f[0] == "SEG":
-            segs.append([names[int(f[1])], SIG[int(f[2])]] + [int(float(v)) + (x0 if k % 2 == 0 else y0) for k, v in enumerate(f[3:7])] + [int(float(f[7]))])
+            segs.append([names[int(f[1])], SIG[int(f[2])], int(float(f[3])) + x0, int(float(f[4])) + y0,
+                         int(float(f[5])) + x0, int(float(f[6])) + y0, int(float(f[7]))])
         elif f[0] == "VIA":
             vias.append([names[int(f[1])], int(float(f[2])) + x0, int(float(f[3])) + y0, SIG[int(f[4])], SIG[int(f[5])]])
         elif f[0] == "OPEN":
@@ -394,6 +406,36 @@ def stage_grid(work: Path, seconds: int = GRID_SECONDS):
             stats[f[1]] = float(f[2]) if "." in f[2] else int(f[2])
     if stats.get("conflicts_left"):
         raise SystemExit(f"gridroute left {stats['conflicts_left']} conflicts")
+    return segs, vias, open_, stats
+
+
+def stage_grid(work: Path, seconds: int = GRID_SECONDS):
+    """Route every signal net and every small rail with gridroute.c, which joins any two signal layers with a via
+    wherever those layers are clear (any-layer HDI), and keep its result for the finish stage."""
+    board = pcbnew.LoadBoard(str(SRC))
+    plan = json.loads((work / "plan.json").read_text())
+    pnets = set(power_nets()) - set(plan["track_rails"])
+    lines, x0, y0 = grid_header(board)
+    r = d.RULES
+    copper = [p for p in board.GetPads() if p.IsOnLayer(pcbnew.F_Cu) or p.IsOnLayer(pcbnew.B_Cu)]   # paste-only apertures have none
+    count = collections.Counter(p.GetNetCode() for p in copper)
+    codes = {p.GetNetCode(): p.GetNetname() for p in copper}
+    codes.update({board.GetNetcodeFromNetname(name): name for _, _, name, _, _ in plan["vias"]})
+    routable = {c for c, name in codes.items() if c > 0 and name not in pnets and count[c] > 1}
+    rails = set(plan["track_rails"])
+    for c, name in sorted(codes.items()):
+        lines.append(net_line(c, name, FROM(0.15) if name in rails else FROM(r["min_track_width"]), c in routable))
+    pl, npad = pad_lines(board, x0, y0)
+    keep = keepout_lines(board, x0, y0)
+    lines += pl + keep
+    print(f"grid input: {len(routable)} nets to route, {npad} copper pads, {len(plan['vias'])} planned vias, {len(keep)} keep-out areas")
+    for x, y, name, side, target in plan["vias"]:         # the planned vias to the planes: copper and a drill in the way
+        code = board.GetNetcodeFromNetname(name)
+        for li, layer in enumerate(SIG):
+            if ORDER.index(layer) in span(side, target):
+                lines.append(f"CIRC {code} {li} {x - x0} {y - y0} {FROM(VIA_D / 2)}")
+        lines.append(f"HOLE {x - x0} {y - y0} {FROM(VIA_DRILL / 2)}")
+    segs, vias, open_, stats = parse_grid(run_grid(work, "grid", lines, ["--seconds", str(seconds)]), codes, x0, y0)
     (work / "grid_routes.json").write_text(json.dumps({"segments": segs, "vias": vias, "open": open_, "stats": stats}))
     print(f"grid routes: {len(segs)} track segments, {len(vias)} vias, {sum(open_.values())} connections left open in {len(open_)} nets")
 
@@ -516,6 +558,91 @@ def add_track(board, net, layer, x0, y0, x1, y1, width):
     t.SetLayer(lid(board, layer))
     t.SetNetCode(board.GetNetcodeFromNetname(net))
     board.Add(t)
+    return t
+
+
+LINK_WIDTHS = (0.10, 0.05)                                 # mm: a link is tried at the first width, then the second
+
+
+def supply_links(board, work: Path):
+    """Join the pieces a supply rail is left in after the planes are filled, with tracks on the signal layers.
+
+    A rail's pads, with the copper that already joins them (plane islands, vias), form groups; gridroute.c joins the
+    groups of each rail with everything else on the board fixed. Its vias stay on the outer layer pairs (F.Cu-In2.Cu,
+    In7.Cu-B.Cu): they cross a ground plane but never a power layer, so the plane shapes the groups were counted on
+    stay as they are. A last pass then allows a via between any two signal layers; such a via crosses the power
+    layers, where the fill cuts a hole for it in the other rails' copper and may split them, so that pass is kept
+    only if KiCad counts fewer connections open after it, and taken out again otherwise.
+    A link is a connection, not a supply path: at 0.10 or 0.05 mm on 15-20 um copper it carries some tens of
+    milliamps, and nothing here checks current.
+    """
+    import math
+    supply = set(power_nets())
+    out = {"rails_open_before": {}, "tracks": 0, "vias": 0, "length_mm": 0.0, "passes": []}
+    for width, outer in [(w, True) for w in LINK_WIDTHS] + [(LINK_WIDTHS[-1], False)]:
+        open_before = open_connections(board)
+        board.BuildConnectivity()
+        find, key, tracks, pads = copper_union(board)
+        groups = collections.defaultdict(set)
+        for p in pads:
+            if p.GetNetname() in supply:
+                groups[p.GetNetname()].add(find(key(p)))
+        split = {n for n, g in groups.items() if len(g) > 1}
+        if not split:
+            break
+        for n in split:
+            out["rails_open_before"].setdefault(n, len(groups[n]) - 1)
+        lines, x0, y0 = grid_header(board)
+        codes = {it.GetNetCode(): it.GetNetname() for it in list(pads) + list(tracks)}
+        for c, name in sorted(codes.items()):
+            lines.append(net_line(c, name, FROM(width), name in split))
+        gid = {}
+
+        def group(p):
+            return gid.setdefault((p.GetNetname(), find(key(p))), len(gid)) if p.GetNetname() in split else None
+
+        pl, n = pad_lines(board, x0, y0, group)
+        lines += pl + keepout_lines(board, x0, y0)
+        for t in tracks:
+            if t.Type() == pcbnew.PCB_VIA_T:
+                lo, hi = sorted((ORDER.index(board.GetLayerName(t.TopLayer())), ORDER.index(board.GetLayerName(t.BottomLayer()))))
+                pos, g = t.GetPosition(), gid.get((t.GetNetname(), find(key(t))))
+                for li, layer in enumerate(SIG):
+                    if lo <= ORDER.index(layer) <= hi:
+                        r = t.GetWidth(lid(board, layer)) // 2
+                        if g is not None:                   # a via of a rail in pieces: its pad on a signal layer is a way in
+                            lines += [f"PADC {n} {t.GetNetCode()} {li} {pos.x - x0} {pos.y - y0} {r}", f"GROUP {n} {g}"]
+                            n += 1
+                        else:
+                            lines.append(f"CIRC {t.GetNetCode()} {li} {pos.x - x0} {pos.y - y0} {r}")
+                lines.append(f"HOLE {pos.x - x0} {pos.y - y0} {t.GetDrillValue() // 2}")
+            elif board.GetLayerName(t.GetLayer()) in SIG:
+                a, e = t.GetStart(), t.GetEnd()
+                lines.append(f"SEGC {t.GetNetCode()} {SIG.index(board.GetLayerName(t.GetLayer()))} {a.x - x0} {a.y - y0} "
+                             f"{e.x - x0} {e.y - y0} {t.GetWidth() // 2}")
+        tag = f"links_{int(round(width * 1000))}um" + ("" if outer else "_any_layer")
+        segs, vias, open_, stats = parse_grid(run_grid(work, tag, lines, ["--seconds", "300"] + (["--outer-vias-only"] if outer else [])),
+                                              codes, x0, y0)
+        added = [add_track(board, net, layer, xa, ya, xb, yb, w) for net, layer, xa, ya, xb, yb, w in segs]
+        added += [add_via(board, x, y, board.GetNetcodeFromNetname(net), top, bottom) for net, x, y, top, bottom in vias]
+        fill(board)
+        open_after = open_connections(board)
+        rec = {"width_mm": width, "vias": "outer layer pairs only" if outer else "any two signal layers", "rails": len(split),
+               "connections": stats["connections"], "made": stats["connections"] - stats["open"], "open_by_rail": open_,
+               "kicad_open_before": open_before, "kicad_open_after": open_after}
+        if not outer and open_after >= open_before:            # it cost more than it joined: take it out again
+            for item in added:
+                board.Remove(item)
+            fill(board)
+            rec["kept"] = False
+            out["passes"].append(rec)
+            continue
+        rec["kept"] = True
+        out["passes"].append(rec)
+        out["tracks"] += len(segs)
+        out["vias"] += len(vias)
+        out["length_mm"] = round(out["length_mm"] + sum(math.hypot(xb - xa, yb - ya) for _, _, xa, ya, xb, yb, _ in segs) / 1e6, 1)
+    return out
 
 
 def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
@@ -556,15 +683,24 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
     late, no_via = late_vias(board, plan, pnets)
     print(f"vias: {len(plan['vias']) - late} planned in pad centres, {late} more placed off-centre, pads left without one: {no_via}")
 
-    # every barrel that passes through a power layer without belonging to a rail on it is an obstacle there
+    # What a plane joins is the via barrels that reach it, not the pads: a pad left without a via gets no island
+    # (it would be copper that reaches nothing), and a via placed off-centre gets its island where it is. Every
+    # barrel that passes through a power layer without belonging to the rail there is an obstacle on that layer.
     layer_of = plan["layer_of"]
-    obstacles = {k: [xy for xy, layers in sig_vias if ORDER.index(k) in layers] for k in WIDE}
-    for x, y, name, side, target in plan["vias"]:
+    seeds, obstacles = [], {k: [] for k in WIDE}
+    for t in board.GetTracks():
+        if t.Type() != pcbnew.PCB_VIA_T:
+            continue
+        name, layers = t.GetNetname(), span(board.GetLayerName(t.TopLayer()), board.GetLayerName(t.BottomLayer()))
+        xy = [round(MM(t.GetPosition().x) - ox, 4), round(MM(t.GetPosition().y) - oy, 4)]
         for k in WIDE:
-            if ORDER.index(k) in span(side, target) and layer_of.get(name) != k:
-                obstacles[k].append([round(MM(x) - ox, 4), round(MM(y) - oy, 4)])
+            if ORDER.index(k) in layers:
+                if layer_of.get(name) == k:
+                    seeds.append({"net": name, "x": xy[0], "y": xy[1]})
+                else:
+                    obstacles[k].append(xy)
     base = json.loads((work / "pads.json").read_text())
-    base.update({"layer_of": layer_of, "obstacles": obstacles})
+    base.update({"pads": seeds, "layer_of": layer_of, "obstacles": obstacles})
     (work / "pads_shape.json").write_text(json.dumps(base))
     r = subprocess.run([str(VENV_PY), str(HERE / "planes.py"), "shape", str(work / "pads_shape.json"), str(work / "polygons.json")],
                        capture_output=True, text=True)
@@ -581,6 +717,7 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
         add_zone(board, s["net"], s["layer"], [(ox + x, oy + y) for x, y in s["outline"]], 1,
                  [[(ox + x, oy + y) for x, y in h] for h in s["holes"]])
     fill(board)
+    links = supply_links(board, work) if source == "grid" and not planes_only else None
     dest = work if planes_only or source != "grid" else ROUTED     # a trial or the comparison stays in the work directory
     dest.mkdir(exist_ok=True)
     out = dest / f"{d.PROJECT}-routed.kicad_pcb"
@@ -609,7 +746,7 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
     seg = [t for t in board.GetTracks() if t.Type() != pcbnew.PCB_VIA_T]
     res = {
         "router": "gridroute.c (this repository)" if source == "grid" else "Freerouting 2.1.0",
-        "board": str(out.relative_to(ROOT)) if out.is_relative_to(ROOT) else str(out),
+        "board": str(out.relative_to(ROOT)) if out.is_relative_to(ROOT) else None,   # None: left in the work directory
         "connections_total": total, "connections_made": total - open_now, "connections_open": open_now,
         "copper_pieces_reaching_no_pad": sum(loose.values()),
         "supply_connections_total": sum(v for k, v in before.items() if k in supply),
@@ -622,7 +759,7 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
         "track_segments": len(seg), "track_length_mm": round(sum(MM(t.GetLength()) for t in seg), 1),
         "signal_vias": len(sig_vias),
         "signal_vias_by_span": dict(collections.Counter(f"{ORDER[min(l)]}-{ORDER[max(l)]}" for _, l in sig_vias).most_common()),
-        **({"router_stats": grid["stats"], "router_open_by_net": grid["open"]} if grid else
+        **({"router_stats": grid["stats"], "router_open_by_net": grid["open"], "supply_links": links} if grid else
            {"fanout_vias_in_ball_grid_pads": len(fan), "fanout_vias_put_back_after_import": fan_added}),
         "vias_in_pads_to_planes": len(plan["vias"]), "vias_placed_off_centre": late, "pads_without_a_via": no_via,
         "rails_routed_as_tracks": plan["track_rails"],
@@ -638,14 +775,10 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
     print(json.dumps({k: v for k, v in res.items() if k != "power_layer_of_rail"}, indent=1))
 
 
-def open_per_net(board, loose=None):
-    """Missing connections per net: groups of pads that copper joins, minus one.
-
-    Pads, tracks and vias are joined as KiCad's connectivity reports them; a via joins a filled zone island of
-    its net if it lies inside it on a layer it reaches. With `loose` (a Counter), also the pieces of track and via
-    copper per net that reach no pad: KiCad's own total counts one more missing link for each, and the caller
-    checks that total against the sum of the two.
-    """
+def copper_union(board):
+    """Union-find over pads, tracks, vias and filled-zone islands: pads, tracks and vias joined as KiCad's
+    connectivity reports them; a via joins a filled zone island of its net if it lies inside it on a layer it
+    reaches. Returns find, key, tracks (vias included) and pads."""
     conn = board.GetConnectivity()
     idx = {board.GetLayerID(n): k for k, n in enumerate(ORDER)}
     parent = {}
@@ -682,6 +815,14 @@ def open_per_net(board, loose=None):
                         if ps.Contains(v.GetPosition(), i, v.GetWidth(layer) // 2, True):
                             parent[find(key(v))] = find(("island", z.m_Uuid.AsString(), layer, i))
                             break
+    return find, key, tracks, pads
+
+
+def open_per_net(board, loose=None):
+    """Missing connections per net: groups of pads that copper joins, minus one. With `loose` (a Counter), also the
+    pieces of track and via copper per net that reach no pad: KiCad's own total counts one more missing link for
+    each, and the caller checks that total against the sum of the two."""
+    find, key, tracks, pads = copper_union(board)
     groups = collections.defaultdict(set)
     for p in pads:
         groups[p.GetNetname()].add(find(key(p)))
