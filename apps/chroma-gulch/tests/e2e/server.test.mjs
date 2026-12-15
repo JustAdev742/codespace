@@ -683,7 +683,23 @@ test('/forwarding shows what the proxies wrote only when asked to', async () => 
     assert.deepEqual(f.trust, { hops: 1, header: '' });
     assert.equal(f.headers['cf-connecting-ip'], '5.5.5.5');
     assert.ok(f.names.includes('x-forwarded-for'));
+    // a line opened the way the game opens its own is answered the same way, and let go
+    const w = new Peer(`${s.ws}?forwarding=1`, { headers: { 'x-forwarded-for': '6.6.6.6, 198.51.100.4' } }); track(w);
+    await w.ready();
+    await w.until((x) => x.closed, 'the answer, and the line let go');
+    const fw = w.last('forwarding');
+    assert.equal(fw.address, '198.51.100.4');
+    assert.equal(fw.headers['x-forwarded-for'], '6.6.6.6, 198.51.100.4');
+    assert.equal(w.closed.code, 1000);
+    assert.equal(JSON.parse((await get(s, '/stats')).body).lines, 0, 'it held no place');
   } finally { await halt(s); }
+  // switched off, the same line is a line like any other
+  const plain = new Peer(`${srv.ws}?forwarding=1`); track(plain);
+  await plain.ready();
+  plain.send({ t: 'hello', v: PROTOCOL, name: 'Q', create: true });
+  await plain.until((x) => x.last('welcome'), 'a welcome');
+  assert.equal(plain.of('forwarding').length, 0);
+  plain.close();
 });
 
 test('a server on the open internet does not give its rooms away: /stats counts them but does not name them', async () => {

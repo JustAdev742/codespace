@@ -11,6 +11,7 @@
 //   CG_TRUST_PROXY=n behind n proxies that each add the address they were reached from to x-forwarded-for
 //   CG_ADDRESS_HEADER=name a header the edge itself sets to the visitor's address (cf-connecting-ip),
 //     used when present; CG_SHOW_FORWARDING=1 serves /forwarding, what the proxies sent, to choose these
+//     (and answers a game line opened as /ws?forwarding with the same, as the game's own lines may differ)
 //   CG_WS_DEFLATE=0 turns WebSocket compression off (less processor, six times the traffic)
 import http from 'node:http';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -130,11 +131,8 @@ async function serveStatic(req, res) {
     return;
   }
   if (url === '/forwarding' && SHOW_FORWARDING) {
-    // what the proxies in front wrote about this request, to choose CG_TRUST_PROXY and CG_ADDRESS_HEADER by
-    const address = clientAddress(req, TRUST);
-    const said = Object.fromEntries(Object.entries(req.headers).filter(([k]) => /forward|real-ip|client-ip|connecting-ip|true-client|^cf-|^x-render|^via$/.test(k)));
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ peer: req.socket.remoteAddress, headers: said, names: Object.keys(req.headers), trust: TRUST, address, key: addressKey(address), keys: addressKeys(address) }, null, 1));
+    res.end(JSON.stringify(forwarding(req), null, 1));
     return;
   }
   // the compressed copies are sent in place of the files they were made from, never asked for by name
@@ -163,6 +161,13 @@ async function serveStatic(req, res) {
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found. Run `npm run build` first.');
   }
+}
+
+/** What the proxies in front wrote about a request, and who the server takes the visitor to be: to choose CG_TRUST_PROXY and CG_ADDRESS_HEADER by. */
+function forwarding(req) {
+  const address = clientAddress(req, TRUST);
+  const said = Object.fromEntries(Object.entries(req.headers).filter(([k]) => /forward|real-ip|client-ip|connecting-ip|true-client|^cf-|^x-render|^via$/.test(k)));
+  return { peer: req.socket.remoteAddress, headers: said, names: Object.keys(req.headers), trust: TRUST, address, key: addressKey(address), keys: addressKeys(address) };
 }
 
 const server = http.createServer((req, res) => { serveStatic(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* the response had already gone */ } }); });
@@ -272,6 +277,12 @@ wss.on('connection', (ws, req) => {
   const no = linesBy.full(keys, MAX_PER_ADDRESS) || pendingBy.full(keys, PENDING_PER_ADDRESS) ? 'crowded' : pending >= MAX_PENDING ? 'busy' : lines.size >= MAX_SOCKETS ? 'full' : '';
   if (no) {
     try { ws.send(JSON.stringify({ t: 'error', why: no, error: TURNED_AWAY[no] })); ws.close(4000, no); } catch { /* gone already */ }
+    setTimeout(() => ws.terminate(), 2000).unref();
+    return;
+  }
+  if (SHOW_FORWARDING && /[?&]forwarding(=|&|$)/.test(req.url || '')) {
+    // the same as /forwarding, for a line opened the way the game opens its own
+    try { ws.send(JSON.stringify({ t: 'forwarding', ...forwarding(req) })); ws.close(1000, 'forwarding'); } catch { /* gone already */ }
     setTimeout(() => ws.terminate(), 2000).unref();
     return;
   }

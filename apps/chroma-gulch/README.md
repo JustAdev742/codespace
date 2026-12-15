@@ -55,7 +55,7 @@ Server settings, all optional, all environment variables:
 | `CG_LOBBY_MAX_MINUTES` | `30` | When the valley is full and somebody starts a posse, a lobby nobody is in gives way to them, and so does one that has waited this long without riding out. A session never does. |
 | `CG_TRUST_PROXY` | `0` | Behind proxies: how many of them add the address they were reached from to `x-forwarded-for`. The visitor is that many entries from the right; whatever is further left, the visitor wrote. |
 | `CG_ADDRESS_HEADER` | none | A header the proxy in front sets to the visitor's address and a visitor cannot set through it, such as `cf-connecting-ip` behind Cloudflare. Used when present. |
-| `CG_SHOW_FORWARDING` | off | Set to `1` to serve `/forwarding`, which shows what the proxies wrote, while choosing the two settings above |
+| `CG_SHOW_FORWARDING` | off | Set to `1` to serve `/forwarding`, which shows what the proxies wrote and who the server takes you to be, while choosing the two settings above. A game line opened as `/ws?forwarding` gets the same answer, for the lines the game itself opens. Turn it off again afterwards. |
 | `CG_WS_DEFLATE` | on | Set to `0` to turn WebSocket compression off: half the processor, six times the traffic |
 | `CG_DEBUG` | off | Set to `1` to allow debug commands in rooms. Never in public. |
 
