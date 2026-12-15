@@ -345,7 +345,8 @@ def stage_finish(work: Path, planes_only: bool = False):
         raise SystemExit("could not read the autorouter's session file")
     routed = [t for t in board.GetTracks()]
     after_signals = open_connections(board)
-    sig_vias = [rel(board, t, ox, oy) for t in routed if t.Type() == pcbnew.PCB_VIA_T]
+    sig_vias = [(rel(board, t, ox, oy), span(board.GetLayerName(t.TopLayer()), board.GetLayerName(t.BottomLayer())))
+                for t in routed if t.Type() == pcbnew.PCB_VIA_T]
     for x, y, name, side, target in plan["vias"]:
         add_via(board, x, y, board.GetNetcodeFromNetname(name), side, target)
     late, no_via = late_vias(board, plan, pnets)
@@ -353,7 +354,7 @@ def stage_finish(work: Path, planes_only: bool = False):
 
     # every barrel that passes through a power layer without belonging to a rail on it is an obstacle there
     layer_of = plan["layer_of"]
-    obstacles = {k: list(sig_vias) for k in WIDE}
+    obstacles = {k: [xy for xy, layers in sig_vias if ORDER.index(k) in layers] for k in WIDE}
     for x, y, name, side, target in plan["vias"]:
         for k in WIDE:
             if ORDER.index(k) in span(side, target) and layer_of.get(name) != k:
