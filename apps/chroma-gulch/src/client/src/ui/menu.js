@@ -32,7 +32,13 @@ export function buildMenu(ui) {
     h('div.foot', `${MIN_PLAYERS}–${MAX_PLAYERS} players · about 35 minutes · a traitor rides with ${CUCKOO_MIN_PLAYERS} or more · `,
       h('a', { href: 'licenses.txt', target: '_blank', rel: 'noopener', text: 'Licences' })),
   );
-  return { el, setError(t) { err.textContent = t || ''; }, focus() { (name.value ? code : name).focus(); } };
+  return {
+    el,
+    setError(t) { err.textContent = t || ''; },
+    /** Fill in a posse's code, so that riding back into it is one press of Join. */
+    setCode(c) { if (c) code.value = String(c).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); },
+    focus() { (name.value ? code : name).focus(); },
+  };
 }
 
 export function buildLobby(ui) {
@@ -83,6 +89,8 @@ export function buildLobby(ui) {
   return {
     el,
     focus() { heading.focus({ preventScroll: true }); },
+    /** The line dropped: say so until the server answers again (its next word replaces this). */
+    connectionLost() { notice.hidden = false; notice.textContent = 'Connection lost — riding back…'; },
     update(msg) {
       room = msg.room;
       notice.hidden = !msg.notice;

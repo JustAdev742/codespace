@@ -23,6 +23,8 @@
   --body: 'Zilla Slab', 'Georgia', serif;
   --shadow: 0 10px 30px rgba(20, 10, 4, 0.45);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sheet-w: min(37rem, 60vw); /* the campfire's tally sheet: its narrowest table is ~36.3rem, in rem so Big text grows it too */
+  --sheet-top: max(9vh, calc(1.4vh + 5.6rem)); /* and it starts below the HUD banner, even when a poll rule gives that a third line */
   font-size: 16px;
 }
 :root.big-text { font-size: 19px; }
@@ -327,7 +329,9 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .pause .stack { display: grid; gap: 0.55rem; margin-top: 0.8rem; }
 
 /* ---------- hints, emotes, camera ---------- */
-.tip { position: absolute; left: 50%; bottom: 17vh; transform: translateX(-50%); max-width: min(40rem, 86vw); padding: 0.5rem 0.95rem; font-size: 1rem; line-height: 1.35; text-align: center; border-color: var(--gold); animation: toast-in 0.3s var(--ease); }
+/* above the prompt and the camouflage read-out at the foot of the screen (4vh up and about
+   7.5rem tall), however short the window */
+.tip { position: absolute; left: 50%; bottom: max(17vh, calc(4vh + 8.5rem)); transform: translateX(-50%); max-width: min(40rem, 86vw); padding: 0.5rem 0.95rem; font-size: 1rem; line-height: 1.35; text-align: center; border-color: var(--gold); animation: toast-in 0.3s var(--ease); }
 .emotes { position: absolute; left: 50%; bottom: 25vh; transform: translateX(-50%); padding: 0.45rem 0.8rem; display: flex; gap: 0.9rem; flex-wrap: wrap; justify-content: center; max-width: 92vw; font-size: 0.95rem; }
 .finder { position: absolute; inset: 9vh 14vw; pointer-events: none; }
 .finder i { position: absolute; width: 2.4rem; height: 2.4rem; border: 4px solid rgba(255, 255, 255, 0.9); filter: drop-shadow(0 0 2px #000); }
@@ -392,6 +396,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .tag .hpb i { display: block; height: 100%; background: var(--good); } .tag .hpb.low i { background: var(--bad); }
 .marker.gold .pin { background: var(--gold); box-shadow: 0 0 10px rgba(233, 185, 58, 0.9); }
 .hud.camp .hud-posse { display: none; }
+.hud.camp .hud-center { left: calc(1.2vw + var(--sheet-w) + 1rem); } /* "Night 2" stands clear of the tally sheet */
 
 .hud-side { position: absolute; right: 1.2vw; bottom: 3vh; display: grid; gap: 0.45rem; justify-items: end; max-width: 26rem; }
 .hud-keys { font-size: 0.88rem; padding: 0.25rem 0.6rem; border-radius: 6px; background: rgba(20, 12, 8, 0.55); text-shadow: 0 1px 2px #000; text-align: right; }
@@ -417,7 +422,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 /* ---------- the campfire ---------- */
 .campui { position: absolute; inset: 0; }
 .campui .panel { pointer-events: auto; padding: 0.9rem 1.1rem 1rem; }
-.camp-sheet { position: absolute; left: 1.2vw; top: 9vh; width: min(37rem, 46vw); max-height: calc(91vh - 3vh); overflow: auto; font-size: 0.92rem; }
+.camp-sheet { position: absolute; left: 1.2vw; top: var(--sheet-top); width: var(--sheet-w); max-height: calc(97vh - var(--sheet-top)); overflow: auto; font-size: 0.92rem; container-type: inline-size; }
 .camp-sheet .head { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
 .camp-sheet .head h3 { margin: 0; }
 .camp-sheet .fold { pointer-events: auto; cursor: pointer; width: 1.7rem; height: 1.7rem; border: 2px solid var(--ink); border-radius: 5px; background: transparent; font-weight: 600; line-height: 1; }
@@ -428,10 +433,14 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .camp-sheet .incrate { font-weight: 600; margin: 0.2rem 0 0.5rem; }
 .camp-sheet h4, .results h3 { font-size: 0.76rem; letter-spacing: 0.16em; text-transform: uppercase; margin: 0.7rem 0 0.3rem; color: var(--ink-2); }
 .evidence { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.evidence th, .evidence td { padding: 0.22rem 0.35rem; text-align: right; border-bottom: 1px solid rgba(43, 26, 18, 0.22); white-space: nowrap; }
-.evidence thead th { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; cursor: help; }
+.evidence th, .evidence td { padding: 0.22rem 0.3rem; text-align: right; vertical-align: middle; border-bottom: 1px solid rgba(43, 26, 18, 0.22); white-space: nowrap; }
+.evidence thead th { font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; cursor: help; }
 .evidence th:first-child { text-align: left; }
-.evidence tbody th { font-weight: 600; display: flex; align-items: center; gap: 0.4rem; border-bottom: 1px solid rgba(43, 26, 18, 0.22); }
+.evidence tbody tr { height: 2.15rem; } /* a row with a vote button and a row without one stand the same height */
+@container (max-width: 36.9rem) { .evidence th, .evidence td { padding-inline: 0.14rem; } .evidence thead th { letter-spacing: 0; } } /* a narrow window holds the sheet under its width: the columns close up */
+.evidence .btn.small { padding: 0.12rem 0.55rem; border-width: 2px; font-size: 0.85rem; box-shadow: 0 2px 0 var(--ink); } /* slim enough to sit inside that row */
+.evidence tbody th { font-weight: 600; }
+.evidence tbody th .who { display: inline-flex; align-items: center; gap: 0.4rem; }
 .evidence tbody th em { font-style: italic; font-weight: 400; font-size: 0.8rem; color: var(--ink-2); }
 .evidence .dot, .vote-chip .dot, .reveal .dot { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 2px solid var(--ink); flex: none; }
 .evidence td.top { font-weight: 600; background: rgba(181, 65, 47, 0.16); }
@@ -439,7 +448,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .evidence tr.cuckoo { background: rgba(181, 111, 208, 0.16); }
 .evidence .act { width: 1%; padding-right: 0; }
 
-.camp-bottom { position: absolute; left: calc(1.2vw + min(37rem, 46vw) + 1rem); right: 1.2vw; bottom: 3vh; display: grid; justify-items: center; }
+.camp-bottom { position: absolute; left: calc(1.2vw + var(--sheet-w) + 1rem); right: 1.2vw; bottom: 3vh; display: grid; justify-items: center; }
 .camp-bottom > * { max-width: 46rem; }
 .camp-stage { width: 100%; }
 .camp-stage .head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
@@ -520,8 +529,9 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .results .actions { position: sticky; bottom: 0; margin: 1rem 0 0 !important; padding: 0.8rem 1.5rem 1rem; background: linear-gradient(180deg, rgba(230, 207, 150, 0), var(--paper-2) 30%); }
 
 @media (max-width: 900px) {
-  .camp-sheet { width: min(37rem, 94vw); max-height: 38vh; }
+  .camp-sheet { width: min(37rem, 94vw); max-height: 34vh; }
   .camp-bottom { left: 1.2vw; }
+  .hud.camp .hud-center { left: 0; top: calc(var(--sheet-top) + 34vh + 0.5rem); } .hud.camp .titlecard .sub { display: none; } /* between the sheet and the panel; the banner says the rest */
   .camp-secret { position: static; width: auto; margin: 0 1.2vw; }
   .camp-stage .choices { grid-template-columns: 1fr; }
   .camp-stage .or { justify-self: center; }

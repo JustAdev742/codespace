@@ -155,7 +155,7 @@ export function buildHud(ui) {
     const bird = state.you.team === TEAM.BIRD, ranger = state.you.team === TEAM.RANGER;
     let ph = '', obj = '', sub = '';
     switch (g.ph) {
-      case PHASE.INTRO: ph = 'Dusty Fork'; obj = 'The posse gathers. Read your card.'; break;
+      case PHASE.INTRO: ph = 'Dusty Fork'; obj = state.introRead ? 'Waiting for the rest of the posse to read their cards.' : 'The posse gathers. Read your card.'; break;
       case PHASE.TRAIL:
         ph = `Day ${g.day} · The Trail`;
         if (bird) {

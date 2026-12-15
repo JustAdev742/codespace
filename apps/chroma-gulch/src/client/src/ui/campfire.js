@@ -78,10 +78,10 @@ export function buildCampfire(ui) {
     for (const row of rows) {
       const id = row[0], ro = state.roster.get(id);
       if (!ro) continue;
-      const btn = h('button.btn.small', { type: 'button', text: 'Call a vote', 'aria-label': `Call a vote on ${ro.name}`, hidden: true, onclick: () => { net.act('accuse', { target: id }); } });
+      const btn = h('button.btn.small', { type: 'button', text: 'Vote', 'aria-label': `Call a vote on ${ro.name}`, hidden: true, onclick: () => { net.act('accuse', { target: id }); } });
       voteButtons.push({ id, btn });
       body.append(h('tr', { class: ro.team === TEAM.BIRD ? 'bird' : ro.team === TEAM.RANGER ? 'ranger' : '' },
-        h('th', { scope: 'row' }, dot(id), h('span', ro.name + (id === state.myId ? ' (you)' : '')), ro.team === TEAM.BIRD ? h('em', 'with the birds') : ro.team === TEAM.RANGER ? h('em', 'lone ranger') : null),
+        h('th', { scope: 'row' }, h('span.who', dot(id), h('span', ro.name + (id === state.myId ? ' (you)' : '')), ro.team === TEAM.BIRD ? h('em', 'with the birds') : ro.team === TEAM.RANGER ? h('em', 'lone ranger') : null)),
         COLS.map(([, tip, c], i) => h('td', { title: tip, class: tops[i] > 0 && row[c] === tops[i] ? 'top' : '', text: String(row[c]) })),
         h('td.act', btn)));
     }

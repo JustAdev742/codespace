@@ -6,7 +6,9 @@
 
 export const BASE_RULES = {
   // pacing (seconds)
-  introTime: 12,
+  // the longest the posse waits for everyone to read their card (it rides as soon as all have):
+  // the nest vote starts when this ends, and nobody should meet it from behind a card
+  introTime: 40,
   planTime: 25,
   trailWarn: 7 * 60,
   trailCap: 10 * 60,

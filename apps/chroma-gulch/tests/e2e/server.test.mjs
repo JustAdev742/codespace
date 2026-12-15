@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
@@ -36,9 +36,9 @@ async function halt(srv) {
 
 /** One browser's worth of connection: everything received is kept, and can be waited for. */
 class Peer {
-  constructor(url) {
+  constructor(url, opts) {
     this.msgs = []; this.closed = null; this.waiters = [];
-    this.ws = new WebSocket(url);
+    this.ws = new WebSocket(url, opts);
     this.ws.on('message', (d) => { this.msgs.push(JSON.parse(d.toString())); this._wake(); });
     this.ws.on('close', (code, reason) => { this.closed = { code, reason: reason.toString() }; this._wake(); });
     this.ws.on('error', () => {});
@@ -64,8 +64,8 @@ class Peer {
   close() { try { this.ws.terminate(); } catch { /* gone */ } }
 }
 /** Connect and say hello; resolves once the server has welcomed us (or refused). */
-async function enter(srv, hello) {
-  const p = new Peer(srv.ws);
+async function enter(srv, hello, opts) {
+  const p = new Peer(srv.ws, opts);
   await p.ready();
   p.send({ t: 'hello', v: PROTOCOL, ...hello });
   await p.until((x) => x.last('welcome') || x.last('error') || x.closed, 'a welcome or a refusal');
@@ -92,7 +92,7 @@ before(async () => {
   if (!existsSync(path.join(ROOT, 'dist/client/index.html'))) {
     await new Promise((res, rej) => { const b = spawn(process.execPath, ['tools/build.mjs'], { cwd: ROOT, stdio: 'ignore' }); b.on('exit', (c) => (c === 0 ? res() : rej(new Error('the client did not build')))); });
   }
-  srv = await boot({ CG_MAX_PER_ADDRESS: '60' });
+  srv = await boot({ CG_MAX_PER_ADDRESS: '60', CG_ROOMS_PER_ADDRESS: '100' }); // every test here comes from one address
 });
 after(async () => { for (const p of peers) p.close(); await halt(srv); });
 
@@ -116,12 +116,27 @@ test('the server answers over HTTP: the game, its health, its numbers - and noth
   assert.ok(js.body.length > 100000, 'and the script is the game');
   assert.match(js.headers.get('cache-control'), /max-age=31536000, immutable/, 'a file named after its contents can be kept for good');
   assert.match(js.headers.get('content-encoding') || '', /^(br|gzip)$/, 'and it travels compressed');
+  // the build compressed it at the best setting, and the server sends that from the first request on
+  const scriptFile = path.join(ROOT, 'dist/client', script[1]);
+  if (existsSync(`${scriptFile}.br`)) {
+    const br = await fetch(`${srv.http}/${script[1]}`, { headers: { 'accept-encoding': 'br' } });
+    assert.deepEqual([br.headers.get('content-encoding'), Number(br.headers.get('content-length'))], ['br', statSync(`${scriptFile}.br`).size]);
+    await br.arrayBuffer();
+    assert.equal((await get(srv, `/${script[1]}.br`)).status, 404, 'the compressed copy is never asked for by name');
+  }
   const sheet = /href="([^"]+\.css)"/.exec(home.body);
   assert.ok(sheet && (await get(srv, `/${sheet[1]}`)).status === 200, 'the page names its stylesheet, and it is there');
   for (const font of home.body.matchAll(/rel="preload" as="font"[^>]*href="([^"]+)"/g)) {
     const f = await fetch(`${srv.http}/${font[1]}`);
     assert.deepEqual([f.status, f.headers.get('content-type')], [200, 'font/woff2'], `${font[1]} is there to be preloaded`);
     await f.arrayBuffer();
+  }
+  // the stylesheet offers each typeface in an older form too, for browsers that want it
+  const woff = readdirSync(path.join(ROOT, 'dist/client/assets')).find((n) => n.endsWith('.woff'));
+  if (woff) {
+    const f = await fetch(`${srv.http}/assets/${woff}`);
+    await f.arrayBuffer();
+    assert.deepEqual([f.status, f.headers.get('content-type')], [200, 'font/woff'], `${woff} goes as a font`);
   }
   // last week's script is gone, and asking for it does not get you this week's page dressed up as a script
   for (const gone of ['/app.js', '/app-00000000.js', '/assets/none-AAAAAAAA.woff2']) {
@@ -364,6 +379,125 @@ test('limits: so many rooms, so many sockets from one place, so many wrong guess
     assert.ok(h.id, 'and a place frees up when somebody leaves');
     assert.equal(small.exit, null);
   } finally { for (const p of mine) p.close(); await halt(small); }
+});
+
+// Behind a proxy every socket comes from the proxy. These servers trust one, which this test plays:
+// it writes x-forwarded-for as a proxy would, the visitor's own claims first and the address the
+// proxy was reached from last.
+const from = (real, forged = '') => ({ headers: { 'x-forwarded-for': forged ? `${forged}, ${real}` : real } });
+const roomsUp = async (s) => JSON.parse((await get(s, '/stats')).body).rooms.length;
+
+test('behind a proxy a visitor is the address the proxy wrote, and writing another of their own gets them nowhere', async () => {
+  const px = await boot({ CG_TRUST_PROXY: '1', CG_MAX_PER_ADDRESS: '3', CG_DEBUG: '0' });
+  const mine = [];
+  try {
+    for (let i = 0; i < 3; i++) { const p = new Peer(px.ws, from('198.51.100.7', `10.9.8.${i}`)); mine.push(p); await p.ready(); }
+    const extra = new Peer(px.ws, from('198.51.100.7', '10.9.8.200')); mine.push(extra);
+    await extra.until((x) => x.closed, 'the fourth line from one place to be let go');
+    assert.equal(extra.closed.reason, 'crowded');
+    assert.match(extra.last('error').error, /Too many riders from one place/);
+    const other = await enter(px, { name: 'B', create: true }, from('198.51.100.8', '198.51.100.7')); mine.push(other);
+    assert.ok(other.room, 'while somebody else behind the same proxy is let in, whoever they say they are');
+  } finally { for (const p of mine) p.close(); await halt(px); }
+});
+
+test('every server has a ceiling on lines, and a line that never says which posse it wants is let go', async () => {
+  const s = await boot({ CG_MAX_SOCKETS: '3', CG_HELLO_SECONDS: '1' });
+  const mine = [];
+  try {
+    const rider = await enter(s, { name: 'A', create: true }); mine.push(rider);
+    const idle = new Peer(s.ws); mine.push(idle); await idle.ready();
+    const third = new Peer(s.ws); mine.push(third); await third.ready();
+    const fourth = new Peer(s.ws); mine.push(fourth);
+    await fourth.until((x) => x.closed, 'the fourth line to be turned away');
+    assert.equal(fourth.closed.reason, 'full');
+    assert.match(fourth.last('error').error, /valley is full/);
+    await idle.until((x) => x.closed, 'the silent line to be let go', 3000);
+    assert.deepEqual(idle.closed, { code: 4000, reason: 'quiet' });
+    await sleep(300);
+    assert.equal(rider.closed, null, 'a rider who said hello in time is not');
+    rider.send({ t: 'ping', c: 1 });
+    await rider.until((x) => x.last('pong'), 'the rider\'s line to be alive');
+    const next = await enter(s, { name: 'B', room: rider.room }); mine.push(next);
+    assert.ok(next.id, 'and the places the silent ones held are free again');
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('one place may have two posses open; an empty lobby closes within the minute, a session waits for its riders', async () => {
+  const s = await boot({ CG_TRUST_PROXY: '1', CG_LOBBY_IDLE_SECONDS: '1' });
+  const mine = [];
+  try {
+    const a = await enter(s, { name: 'A', create: true }, from('198.51.100.7')); mine.push(a);
+    const b = await enter(s, { name: 'B', create: true }, from('198.51.100.7')); mine.push(b);
+    const c = await enter(s, { name: 'C', create: true }, from('198.51.100.7')); mine.push(c);
+    assert.ok(a.room && b.room);
+    assert.match(c.last('error').error, /Too many posses started from one place/);
+    const d = await enter(s, { name: 'D', create: true }, from('198.51.100.9')); mine.push(d);
+    assert.ok(d.room, 'somebody else can still start one');
+    // b's posse rides out; then everyone leaves both: the lobby has nothing to wait for, the session does
+    const b2 = await enter(s, { name: 'B2', room: b.room }, from('198.51.100.7')); mine.push(b2);
+    b.lobby('start');
+    await b.until((x) => x.phase === PHASE.INTRO, 'the session to begin');
+    a.close(); b.close(); b2.close();
+    for (let i = 0; i < 60 && (await roomsUp(s)) > 2; i++) await sleep(100);
+    assert.equal(await roomsUp(s), 2, 'the empty lobby closed; the session and d\'s lobby did not');
+    const late = await enter(s, { name: 'Late', room: a.room }, from('198.51.100.10')); mine.push(late);
+    assert.match(late.last('error').error, /No posse called/);
+    const back = await enter(s, { name: 'B', room: b.room, token: b.token }, from('198.51.100.7')); mine.push(back);
+    assert.equal(back.last('welcome')?.rejoin, true, 'a rider can still ride back into the session');
+    const e = await enter(s, { name: 'E', create: true }, from('198.51.100.7')); mine.push(e);
+    assert.ok(e.room, 'and with the lobby gone, A\'s place may start another');
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('guessing codes: twenty different wrong ones from one place, and then no code is right for a while', async () => {
+  const s = await boot({ CG_TRUST_PROXY: '1', CG_DEBUG: '0' });
+  const mine = [];
+  try {
+    const host = await enter(s, { name: 'Host', create: true }, from('198.51.100.7')); mine.push(host);
+    // somebody retrying the one code they were given counts it once
+    const confused = new Peer(s.ws, from('203.0.113.66')); mine.push(confused); await confused.ready();
+    const given = host.room === 'QQQA' ? 'QQQB' : 'QQQA';
+    for (let i = 0; i < 5; i++) {
+      confused.send({ t: 'hello', v: PROTOCOL, name: 'C', room: given });
+      await confused.until((x) => x.of('error').length > i, 'a refusal');
+    }
+    confused.close();
+    // a guesser has to try different ones: nineteen more, with a seat token or without
+    const codes = [...'ABCDEFGHJKLMNPQRSTUVWXYZ'].map((c) => `QQQ${c}`).filter((c) => c !== host.room && c !== given).slice(0, 19);
+    let wrong = 0;
+    while (wrong < codes.length) {
+      const g = new Peer(s.ws, from('203.0.113.66', `10.0.0.${wrong}`)); mine.push(g); await g.ready();
+      for (let i = 0; i < 6 && wrong < codes.length; i++, wrong++) {
+        const code = codes[wrong];
+        g.send({ t: 'hello', v: PROTOCOL, name: 'G', room: code, ...(wrong % 2 ? { token: 'f'.repeat(32) } : {}) });
+        await g.until((x) => x.of('error').length > i, 'a refusal');
+        assert.match(g.last('error').error, /^(No posse called|The posse \w+ is gone)/);
+      }
+    }
+    const right = await enter(s, { name: 'G', room: host.room }, from('203.0.113.66')); mine.push(right);
+    assert.match(right.last('error')?.error || '', /Too many wrong codes from one place/, 'the right code tells a guesser nothing now');
+    const sneaky = await enter(s, { name: 'G', create: true, room: host.room }, from('203.0.113.66')); mine.push(sneaky);
+    assert.ok(sneaky.room && sneaky.room !== host.room, 'starting a posse never joins one, so it cannot be used to test a code either');
+    const friend = await enter(s, { name: 'Friend', room: host.room }, from('198.51.100.8')); mine.push(friend);
+    assert.ok(friend.id, 'and somebody else with the code still gets in');
+  } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('/forwarding shows what the proxies wrote only when asked to', async () => {
+  const off = await get(srv, '/forwarding');
+  assert.ok(!/x-forwarded-for|"peer"/.test(off.body), 'off unless switched on');
+  const s = await boot({ CG_TRUST_PROXY: '1', CG_SHOW_FORWARDING: '1', CG_DEBUG: '0' });
+  try {
+    const r = await get(s, '/forwarding', { headers: { 'x-forwarded-for': '6.6.6.6, 2001:db8:1:2::77', 'cf-connecting-ip': '5.5.5.5' } });
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    const f = JSON.parse(r.body);
+    assert.equal(f.address, '2001:db8:1:2::77');
+    assert.equal(f.key, '2001:db8:1:2::/64');
+    assert.deepEqual(f.trust, { hops: 1, header: '' });
+    assert.equal(f.headers['cf-connecting-ip'], '5.5.5.5');
+    assert.ok(f.names.includes('x-forwarded-for'));
+  } finally { await halt(s); }
 });
 
 test('a server on the open internet does not give its rooms away: /stats counts them but does not name them', async () => {

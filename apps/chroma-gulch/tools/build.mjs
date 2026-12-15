@@ -5,7 +5,8 @@
 // browsers to keep those files for good, and nobody is left running last week's client against
 // this week's server: index.html is never cached, and it names the files that go with it.
 import { build, context } from 'esbuild';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { brotliCompressSync, gzipSync, constants as zlib } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -64,6 +65,23 @@ async function licences(metafile) {
   }
   return parts.join('\n');
 }
+// The server sends text compressed. Compressing it here, once and at the slowest, smallest
+// settings, spares the server doing it at every start: a few seconds of processor for the script
+// alone, which a small host would otherwise spend while its first visitor waits.
+const TEXT = /\.(?:html|js|css|json|svg|txt)$/;
+async function precompress(dir) {
+  let n = 0;
+  for (const d of await readdir(dir, { withFileTypes: true })) {
+    const file = path.join(dir, d.name);
+    if (d.isDirectory()) { n += await precompress(file); continue; }
+    if (!TEXT.test(d.name)) continue;
+    const raw = await readFile(file);
+    await writeFile(`${file}.br`, brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } }));
+    await writeFile(`${file}.gz`, gzipSync(raw, { level: 9 }));
+    n++;
+  }
+  return n;
+}
 if (watch) {
   await cp(shell, path.join(out, 'index.html'));
   const ctx = await context(options);
@@ -82,5 +100,6 @@ if (watch) {
   swap('src="app.js"', `src="${one(/^app-\w+\.js$/)}"`);
   await writeFile(path.join(out, 'index.html'), html);
   await writeFile(path.join(out, LICENSES), await licences(metafile));
-  console.log(`client built in ${(performance.now() - t0).toFixed(0)} ms -> ${path.relative(root, out)}`);
+  const packed = await precompress(out);
+  console.log(`client built in ${(performance.now() - t0).toFixed(0)} ms -> ${path.relative(root, out)} (${packed} files also compressed)`);
 }

@@ -44,8 +44,14 @@ Server settings, all optional, all environment variables:
 |---|---|---|
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | |
 | `CG_MAX_ROOMS` | `40` | Posses at once |
-| `CG_MAX_PER_ADDRESS` | `24` | Sockets from one address |
-| `CG_TRUST_PROXY` | off | Set to `1` behind a proxy that sets `x-forwarded-for` |
+| `CG_MAX_SOCKETS` | 16 a posse, at least 64 | Sockets at once, from everybody |
+| `CG_MAX_PER_ADDRESS` | `24` | Sockets from one address. An IPv6 address counts by its /64. |
+| `CG_ROOMS_PER_ADDRESS` | `2` | Posses one address may have open at once |
+| `CG_LOBBY_IDLE_SECONDS` | `60` | How long an empty lobby stays open. A session nobody is in waits five minutes for its riders. |
+| `CG_HELLO_SECONDS` | `15` | How long a new socket has to say which posse it wants |
+| `CG_TRUST_PROXY` | `0` | Behind proxies: how many of them add the address they were reached from to `x-forwarded-for`. The visitor is that many entries from the right; whatever is further left, the visitor wrote. |
+| `CG_ADDRESS_HEADER` | none | A header the proxy in front sets to the visitor's address and a visitor cannot set through it, such as `cf-connecting-ip` behind Cloudflare. Used when present. |
+| `CG_SHOW_FORWARDING` | off | Set to `1` to serve `/forwarding`, which shows what the proxies wrote, while choosing the two settings above |
 | `CG_WS_DEFLATE` | on | Set to `0` to turn WebSocket compression off: half the processor, six times the traffic |
 | `CG_DEBUG` | off | Set to `1` to allow debug commands in rooms. Never in public. |
 

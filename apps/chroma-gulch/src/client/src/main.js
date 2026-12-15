@@ -94,10 +94,24 @@ async function boot() {
   // --- joining and leaving -----------------------------------------------------
   const remember = () => { try { if (net.token && !net.local) sessionStorage.setItem(SESSION_KEY, JSON.stringify({ room: net.room, token: net.token })); } catch { /* fine */ } };
   const forget = () => { try { sessionStorage.removeItem(SESSION_KEY); } catch { /* fine */ } };
-  const connecting = (text) => { ui.menu.setError(text); };
+  const saved = () => { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; } };
+  let awaiting = ''; // what the menu says while a call to the server waits for its answer
+  /** Ask the server for a posse, with a seat to take back if there is one, and say so until it answers. */
+  const call = (text, hello, seat) => {
+    awaiting = '';
+    net.close();
+    if (seat?.token) { net.token = seat.token; net.room = seat.room; }
+    awaiting = text;
+    ui.menu.setError(text);
+    net.connect(hello);
+  };
   Object.assign(ctx.actions, {
-    create(name) { connecting('Rounding up a posse…'); net.close(); net.connect({ name, create: true }); },
-    join(name, room) { connecting('Riding to meet them…'); net.close(); net.connect({ name, room }); },
+    create(name) { call('Rounding up a posse…', { name, create: true }); },
+    join(name, room) {
+      // the code of the saddle this window last held: ride back into that saddle, not a stranger's
+      const seat = saved();
+      call('Riding to meet them…', { name, room }, seat?.room === room ? seat : null);
+    },
     solo(name) {
       net.close();
       const room = new Room('SOLO', { debug: !!query().get('debug') });
@@ -111,7 +125,7 @@ async function boot() {
   });
   net.onMessage = (m) => {
     switch (m.t) {
-      case 'welcome': state.myId = m.id; remember(); break;
+      case 'welcome': awaiting = ''; state.myId = m.id; remember(); break;
       case 'sync': state.applySync(m); break;
       case 's': state.applySnapshot(m); break;
       case 'lobby':
@@ -119,14 +133,26 @@ async function boot() {
         ui.menu.setError('');
         if (m.phase === PHASE.LOBBY) { director.endSession(); ui.onLobby(m); ui.setScreen('lobby'); } else ui.setScreen('game');
         break;
-      case 'error': forget(); net.close(); ui.error(m.error || 'Something went wrong.'); break;
+      case 'error': awaiting = ''; forget(); net.close(); ui.error(m.error || 'Something went wrong.'); break;
       default: break;
     }
   };
   net.onStatus = (s) => {
-    if (s !== 'closed' || ui.screen === 'menu' || net.local) return;
+    if (net.local) return;
+    if (awaiting) {
+      // the menu is waiting on the server: say how that is going, and say so when it has failed
+      if (s === 'reconnecting') ui.menu.setError(`${awaiting} The server has not answered yet, so still trying.`);
+      else if (s === 'closed') { awaiting = ''; ui.error('Could not reach the server. Try again in a minute: if it was asleep, it is waking up now.'); }
+      return;
+    }
+    if (s === 'reconnecting' && ui.screen === 'lobby') ui.lobby.connectionLost();
+    if (s !== 'closed' || ui.screen === 'menu') return;
     if (net.hungUp === 'replaced') { forget(); ui.error('You took this saddle up in another window, so this one has let go of it.'); }
-    else ui.error('Lost the trail to the server. Your saddle is held for a while: join again with the same code.');
+    else if (net.room) {
+      // the seat's token is still saved, and Join with this code brings it along
+      ui.error(`Lost the trail to the server. Your saddle is held for a while: press Join to ride back into posse ${net.room}.`);
+      ui.menu.setCode(net.room);
+    } else ui.error('Lost the trail to the server.');
     director.reset();
   };
 
@@ -149,7 +175,7 @@ async function boot() {
   else {
     try {
       const seat = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-      if (seat && seat.token) { net.token = seat.token; net.room = seat.room; connecting('Finding your saddle…'); net.connect({ name: who, room: seat.room }); }
+      if (seat && seat.token) call('Finding your saddle…', { name: who, room: seat.room }, seat);
     } catch { /* no saved seat */ }
   }
 

@@ -253,11 +253,19 @@ export class Room {
 
 const BOT_NAMES = ['Dusty', 'Pickles', 'Marge', 'Old Tom', 'Clementine', 'Rusty', 'Biscuit', 'Hank', 'Juniper', 'Slim'];
 
+/**
+ * A posse's code is the only key to it, so it comes from the system's generator like a seat's
+ * token, not from Math.random, whose next numbers can be worked out from earlier ones. 24 letters
+ * (no I or O, which read as 1 and 0); a byte of 240 or more is skipped, since 256 is not a multiple
+ * of 24 and those would make the first letters likelier.
+ */
 export function makeRoomCode(existing) {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const bytes = new Uint8Array(16);
   for (;;) {
+    crypto.getRandomValues(bytes);
     let c = '';
-    for (let i = 0; i < 4; i++) c += A[Math.floor(Math.random() * A.length)];
-    if (!existing.has(c)) return c;
+    for (const b of bytes) if (b < 240 && c.length < 4) c += A[b % 24];
+    if (c.length === 4 && !existing.has(c)) return c;
   }
 }

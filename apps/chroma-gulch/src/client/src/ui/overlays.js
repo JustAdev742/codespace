@@ -8,7 +8,8 @@ import { rgbToCss } from '../../../shared/colors.js';
 export function roleCard(ui, ev) {
   const d = ROLE_DEFS[ev.role];
   const cuckoo = !!ev.cuckoo;
-  const done = h('button.btn.primary', { text: 'Saddle up', onclick: () => { ui.ctx.net.act('skipIntro'); ui.closeOverlay(); } });
+  ui.ctx.state.introRead = false;
+  const done = h('button.btn.primary', { text: 'Saddle up', onclick: () => ui.closeOverlay() });
   const part = h('div',
     h('h3', 'Your part in this'),
     h('h2', h('span.rolechip', { style: { background: rgbToCss(d.skin) } }), `${d.name} — ${d.title}`),
@@ -37,7 +38,9 @@ export function roleCard(ui, ev) {
       h('p', 'Four riders: no Cuckoo on this ride. It is just you, the birds, and a crate of eggs that hates bumps.'),
       h('p', 'Three days, three nests. Get the eggs to the campfire each night, then take the Golden Egg from the Roost and fly it out of the valley.'));
   }
-  ui.overlay(h('div.panel.rolecard', { class: cuckoo ? 'secret-card' : '' }, h('div.cols', part, side), h('div.row', done)), { focus: done });
+  // closed by the button or by Esc, the card has been read: the posse rides when everybody's has
+  const read = () => { ui.ctx.state.introRead = true; ui.ctx.net.act('skipIntro'); };
+  ui.overlay(h('div.panel.rolecard', { class: cuckoo ? 'secret-card' : '' }, h('div.cols', part, side), h('div.row', done)), { focus: done, onClose: read });
 }
 
 const KEYS = [

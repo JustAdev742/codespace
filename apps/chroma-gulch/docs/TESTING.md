@@ -436,6 +436,19 @@ Each of these was driven by a script and the result looked at, not asserted by a
   for 18 s" with no hold ring; a bot taking the egg from a rider who sat on it, the notice
   naming who and for how long, and the same read-out beside the new carrier; hauling a bot off
   the stick, being told it is not yours either, and being offered only a passenger's seat.
+- The campfire's tally sheet with eight riders, at thirteen window sizes from 900x600 to
+  1920x1080, six of them with Big text: every Vote button inside the sheet, nothing to scroll
+  sideways, every row the same height, names and buttons centred in their rows. Before, on the
+  hosted game at 1280x720, the buttons ran 65 px past the sheet's edge and were cut off; at
+  1024x768 with Big text the new width was still 71 px short until the columns were let close up.
+- At the campfire, the "Night n" card, the banner at the top (also with the third line a poll
+  rule adds) and the tally sheet, at eight sizes: no two overlap. Before, the sheet covered the
+  left half of the card and a corner of the banner, and in narrow windows the banner's second line.
+- A hint and the action prompt at eight window heights from 600 to 1080: apart at every one.
+  Before, below about 930 px the hint sat on top of the prompt.
+- The intro with two people in a hosted posse: the one who has closed their card is told the
+  posse is waiting for the rest; six seconds in, with the second still reading, the fire waits;
+  the trail begins 45 ms after the second closes theirs.
 
 ## 8. Accessibility
 

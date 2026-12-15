@@ -2,6 +2,11 @@
 // and latency measurement. `LocalLink` runs a room in this page for solo play.
 import { PROTOCOL } from '../../shared/constants.js';
 
+// A first call is tried again for about a minute before it is given up: long enough for a server
+// that was asleep to wake (a free host sleeps when nobody has played for a while). A rider with a
+// seat to come back to is tried for longer.
+const FIRST_TRIES = 20, SEAT_TRIES = 40;
+
 export class Net {
   constructor() {
     this.ws = null;
@@ -67,7 +72,7 @@ export class Net {
       // 4000 is the server hanging up on purpose (the seat was taken up in another window, say):
       // coming straight back would only start a tug of war over the saddle
       this.hungUp = ev && ev.code === 4000 ? ev.reason || 'closed' : '';
-      if (this._wantOpen && this.token && !this.hungUp) this._scheduleRetry();
+      if (this._wantOpen && !this.hungUp && this._retry < (this.token ? SEAT_TRIES : FIRST_TRIES)) this._scheduleRetry();
       else { this._wantOpen = false; this._setStatus('closed'); }
     };
     ws.onerror = () => {};
@@ -80,7 +85,6 @@ export class Net {
   }
   _scheduleRetry() {
     this._retry++;
-    if (this._retry > 40) { this._wantOpen = false; this._setStatus('closed'); return; }
     this._setStatus('reconnecting');
     setTimeout(() => { if (this._wantOpen && !this.ws) this._open(); }, Math.min(4000, 600 + this._retry * 300));
   }

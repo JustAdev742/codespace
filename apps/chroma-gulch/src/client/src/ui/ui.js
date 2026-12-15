@@ -96,7 +96,9 @@ export class UI {
   closeOverlay(silent = false) {
     if (!this.modal) return;
     const back = !silent && this.modalOpts && this.modalOpts.back;
+    const onClose = !silent && this.modalOpts && this.modalOpts.onClose;
     this._dropModal();
+    if (onClose) onClose();
     if (!silent && performance.now() - (this._clickT || 0) > 120) this.ctx.audio?.play('ui.back'); // a button already clicked
     if (back) { back(); return; }
     this.syncInert();
