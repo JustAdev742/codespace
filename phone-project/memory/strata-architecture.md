@@ -79,8 +79,9 @@ Read this table honestly:
 
 - A "sweep" is one pass over the weights. With one lane it yields one token. The NPU's lanes let
   one sweep serve many activation vectors — all tokens of a prompt during prefill, or the nodes of a
-  speculative decoding tree — so tokens per second can exceed sweeps per second. The size of that
-  gain depends on the decoding method and is not measured here.
+  speculative decoding tree — so tokens per second can exceed sweeps per second. Measured on small
+  models with greedy decoding (`npu/README.md`): 3.5 tokens per sweep with 8 lanes and 4.8 with 32,
+  before the cost of running the draft model. Not measured at the 8 B size.
 - DRAM is faster per sweep. Tier W ×8 reaches 42% of DRAM's sweep rate for an 8 B model at 8% of the
   memory cost; ×16 reaches 85%.
 - A UFS 5.0 device gets 62% of Tier W ×8's rate with no new silicon. The advantage of Tier W over

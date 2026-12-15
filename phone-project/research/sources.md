@@ -27,9 +27,11 @@ published list or spot price is named. arXiv identifiers resolve at `https://arx
 | US 10,691,537; arXiv 2607.19623; 2001.08806; 2001.03814 | Prior art: protection graded by bit significance |
 | SmartQuant, 2407.15866; TRACE, 2509.03377; PagedMoE, 2611.03173; MatQuant; Any-Precision LLM; BitNest, 2610.02800; MoBiQuant, 2602.20191; Any-Rate, 2611.34402; FOREST, 2611.27701 | Prior art: bit-plane layouts, nested precision, speculation |
 | Stripes (MICRO 2016); Bit Fusion (ISCA 2018); UNPU (ISSCC 2018); BitMoD (HPCA 2025) | Prior art: bit-serial accelerators |
+| Leviathan et al., speculative decoding, arXiv 2211.17192; SpecInfer, arXiv 2305.09781 (ASPLOS 2024); Sequoia, arXiv 2402.12374 (NeurIPS 2024) | Prior art: draft-and-verify decoding and token trees; method of `npu/model/spec_tree.py` |
 | Wilson and Kaplan, WKdm (1999); IBM MXT; Linux zram | Prior art: memory compression |
 | SK hynix / Sandisk High Bandwidth Flash announcements (2026) | Industry direction |
-| SmolLM2-135M (HuggingFaceTB, Apache-2.0), fetched, not vendored | Measured weight statistics and plane sensitivity |
+| SmolLM2-135M (HuggingFaceTB, Apache-2.0), fetched, not vendored | Measured weight statistics and plane sensitivity; draft model of the speculative-decoding measurement |
+| SmolLM2-360M-Instruct and SmolLM2-1.7B-Instruct (HuggingFaceTB, Apache-2.0), GGUF conversions fetched, not vendored | Target models of the speculative-decoding measurement |
 
 ## Graphics and software
 

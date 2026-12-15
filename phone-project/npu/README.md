@@ -70,11 +70,64 @@ Not placed and routed for silicon: no timing closure and no power figure. On an 
 placed and routed inside the prototype SoC (`documentation/prototype-roadmap.md`). The energy per operation used in the
 system model (20 fJ per lane-bit) is an estimate made before this optimisation and was not revised.
 
+## What the lanes buy: measured tokens per weight sweep
+
+One sweep of the weights can check several candidate tokens at once, one per lane. With
+speculative decoding a small draft model proposes a tree of likely continuations, the target model
+checks every node in one sweep, and decoding advances by every token the target agrees with. The
+text produced is exactly what the target would have written alone.
+
+`model/spec_tree.py` measures the agreement instead of assuming it (`make spec`). The target writes
+greedy continuations of 16 prompts (explanations, code, a story, arithmetic, a translation); the
+draft reads the same text and the rank it gave each of the target's tokens is recorded; a tree is
+built for each lane count from the ranks on half of the prompts and decoding is replayed on the
+other half, then the halves are swapped. Draft: SmolLM2-135M. Targets: SmolLM2-360M (2,560 tokens)
+and SmolLM2-1.7B (2,355 tokens), which share its tokenizer.
+
+| Lanes | 360M target: tree | chain | 1.7B target: tree | chain | Draft runs per sweep (1.7B, tree) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.00 | 1.00 | 1.00 | 1.00 | 0 |
+| 2 | 1.78 | 1.78 | 1.75 | 1.75 | 1 |
+| 4 | 2.86 | 2.86 | 2.71 | 2.71 | 3 |
+| 8 | 3.83 | 3.83 | 3.49 | 3.49 | 7 |
+| 16 | 4.51 | 4.39 | 4.18 | 3.87 | 12 |
+| 32 | 5.33 | 4.52 | 4.81 | 3.99 | 23 |
+
+The draft's first choice was the target's token 79% of the time against the 360M
+target and 76% against the 1.7B target; its second choice 10%, its third 5% (1.7B).
+"Chain" is ordinary speculative decoding, one guess per position.
+
+What this says about the design:
+
+- **Eight lanes turn one sweep into about 3.5 tokens** with a draft 13 times smaller than the
+  target. Up to eight lanes the best tree is a plain chain; branching only pays from 16 lanes.
+- **Returns fall quickly.** Going from 8 to 32 lanes adds 38% more tokens per sweep for four times
+  the lane area. The product's 32 lanes are not justified by this measurement alone; 8 to 16
+  would be, with the rest reserved for serving several requests at once. That is a finding
+  against the current sizing and is recorded as such in `inventions/register.md` (INV-03).
+- **The draft is not free.** Each sweep needs the draft to run once per tree node that has
+  children: 7 times for 8 lanes. If one draft run costs a fraction r of one target sweep, the gain
+  is tokens-per-sweep ÷ (1 + runs × r). With the tier model's figures (a target sweep from flash
+  at 4.07 per second; a 0.5-billion-parameter draft in DRAM at 9.6 sweeps per second per 8 billion
+  parameters, so r ≈ 0.026) 8 lanes would give 3.49 ÷ 1.18 ≈ 3.0 times the token rate. Both
+  factors in that example are model outputs, and the acceptance was measured on smaller models
+  than the example assumes.
+- Attention over a tree of candidates and the bookkeeping for rejected branches run on the CPU and
+  are not costed here.
+
+Results: `verification/results/spec_tree_360m.json`, `spec_tree_1700m.json` (with the model file
+hashes and the start of each continuation, to show the text is ordinary prose and code). Prior work
+on tree-structured speculation: SpecInfer and Sequoia (this script uses Sequoia's assumption that
+acceptance depends on the draft's rank, and builds its tree greedily by path probability instead of
+by Sequoia's dynamic programme), and for flash-resident weights Lever and FOREST
+(`research/sources.md`).
+
 ## Known gaps
 
-- No driver or runtime. The register interface is fixed in `drivers/include/strata_regs.h` and
-  exercised by `soc/firmware/main.c`; the plan is in `operating-system/README.md`.
+- No runtime. A Linux driver exists at prototype scale and is tested against the RTL
+  (`drivers/README.md`); nothing above it runs a model through it yet.
 - Convolution and attention are not accelerated. Image and speech models with large dense layers
   benefit; others run on the CPU vector units or the GPU.
-- Whether tree-speculative decoding makes the lanes useful depends on the acceptance rate for the
-  model in use. Published results exist (Lever, FOREST); nothing was measured here.
+- The measurement of what the lanes buy (section above) used models of 0.36 and 1.7 billion
+  parameters with greedy decoding. It was not repeated at the 8-billion-parameter size the phone
+  is designed for, with sampling, or with a draft model chosen for the purpose.

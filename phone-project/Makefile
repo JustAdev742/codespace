@@ -56,6 +56,9 @@ mech: ## mechanical model: interference, envelope, heights, mass, STEP, pictures
 	$(SYSPY) mechanical/export_placement.py
 	$(CADPY) -W ignore mechanical/build_cad.py
 
+spec: ## tokens per weight sweep with tree-speculative decoding (needs DRAFT= and TARGET= GGUF files sharing a tokenizer, and llama-cpp-python in the venv)
+	$(PY) npu/model/spec_tree.py --draft $(DRAFT) --target $(TARGET) --out build/spec_tree.json
+
 route: ## plan the plane vias and write the signals-only file for the autorouter (then run it and `make route-finish`)
 	$(SYSPY) motherboard/gen/route.py plan
 	$(SYSPY) motherboard/gen/route.py export

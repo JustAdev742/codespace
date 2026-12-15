@@ -113,6 +113,12 @@ the approach works. It does not add a new class of memory.
 7. **Estimated benefit.** Compute energy estimated at under 1 mJ per sweep per lane against 0.30 J
    of I/O, so a lane adds well under 1% energy for one more activation vector. Up to 14,600 gate
    equivalents per row × lane (synthesis upper bound, single-tree add unit).
+   **Measured since** (`npu/README.md`, `verification/results/spec_tree_1700m.json`): with a draft
+   model 13 times smaller than the target, one sweep yields 1.75 tokens with 2 lanes, 2.7 with 4,
+   3.5 with 8, 4.2 with 16 and 4.8 with 32. The gain is real and it flattens: the step from 8 to
+   32 lanes buys 38% for four times the lane area. On this evidence 8 to 16 lanes are justified
+   for one user's decoding and the 32-lane figure is not; the extra lanes only pay for prefill
+   and for serving several requests at once.
 8. **Manufacturing cost.** About 0.3 mm² of N6 logic for 8 × 32 units (estimate from the gate count).
 9. **Required research.** Place-and-route and power (the single-tree adder optimisation is done:
    5,735 against 21,050 gate equivalents per unit); the
