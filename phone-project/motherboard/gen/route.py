@@ -790,6 +790,7 @@ def stage_finish(work: Path, planes_only: bool = False, source: str = "grid"):
         "signal_vias_by_span": dict(collections.Counter(f"{ORDER[min(l)]}-{ORDER[max(l)]}" for _, l in sig_vias).most_common()),
         **({"router_stats": grid["stats"], "router_open_by_net": grid["open"], "supply_links": links} if grid else
            {"fanout_vias_in_ball_grid_pads": len(fan), "fanout_vias_put_back_after_import": fan_added,
+            "signal_vias_placed_by_the_router": len(sig_vias) - len(fan),     # signal_vias counts the fan-out vias too
             "fanout_vias_left_out_for_clearance": json.loads((work / "fanout.json").read_text()).get("skipped_for_clearance"),
             "parts_put_back_after_import": moved_back}),
         "vias_in_pads_to_planes": len(plan["vias"]), "vias_placed_off_centre": late, "pads_without_a_via": no_via,

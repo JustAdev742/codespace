@@ -27,7 +27,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
   as far as software allows** (§4, §10): the processor core runs the firmware in simulation, a Linux
   driver drives the RTL, flash-management software passes power-cut and wear tests against a NAND
   simulator, a mechanical model of the whole phone has no interference, the board is routed by
-  machine as far as that goes, and the gain from the NPU's lanes is measured. §10 lists what is
+  machine to 98.6% of its connections, and the gain from the NPU's lanes is measured. §10 lists what is
   still missing and why it cannot be done here.
 
 ## 2. Deliverables requested and where they are
@@ -38,7 +38,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
 | Custom processor design | `architecture/soc-architecture.md`, `cpu/README.md`, `cpu/sim/`, `operating-system/strata-s1.dtsi` | Architecture and block inventory; CPU foundation elaborated from source and simulated with the project's weight path on its bus; no full SoC RTL (no GPU, memory controller, display, modem interface) |
 | GPU and AI accelerator strategy | `gpu/strategy.md` (licensed, no API claimed); `npu/` (own RTL) | GPU: strategy only. NPU: verified RTL |
 | Innovative memory architecture | `memory/strata-architecture.md`, `memory/rtl`, `memory/model` | Architecture, verified RTL for two blocks, models, measurements |
-| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed, rule-checked; **not routed** |
+| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed and rule-checked; a machine-routed copy makes 98.6% of the connections with KiCad's design-rule check clean, but five platform-PMIC rails do not reach the PMIC and nothing is checked for impedance, timing or current |
 | Battery and cooling design | `thermal/`, `power/`, `research/06-battery-thermal-display-camera.md` | Models with results; unvalidated against hardware |
 | Software and firmware strategy | `operating-system/README.md`, `firmware/`, `drivers/`, `operating-system/flash/` | Boot chain runs to Linux in QEMU; one S1 driver written and tested against the RTL; flash-management core written and tested against a simulator; the other drivers are not written |
 | Physical design | `mechanical/` (generated CadQuery model, STEP file), `documentation/figures/` | Space-claim model with interference, envelope, height and mass checks; no industrial design |
@@ -59,7 +59,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
 | NPU | "Lamina": bit-plane streaming engine, 8 rows × 32 lanes, no multipliers | EXPERIMENTAL; RTL verified |
 | Memory | "Strata" tiers: 12 MB shared SRAM pool; 8 GB LPDDR5X; compressed pages in software; weights in SLC-mode raw NAND on 8 SoC-driven channels (19.2 GB/s modelled); user storage on the same dies | Tiers S, D, C: IMPLEMENTABLE. Weight tier: EXPERIMENTAL, disturb physics RESEARCH |
 | Secure boot | Hash-based signatures (RFC 8554) from a 4.7 KB mask ROM | VERIFIED in emulation |
-| Board | 56 × 69 mm, 10-layer any-layer HDI, 471 parts, modules on connectors | Placed and checked; unrouted |
+| Board | 56 × 69 mm, 10-layer any-layer HDI, 471 parts, modules on connectors | Placed and checked; routed by machine as a study (37 of 2,611 connections open) |
 | Battery, charging | 25 Wh silicon-carbon cell; 45 W USB-PD | IMPLEMENTABLE |
 | Cooling | 114 × 53 mm vapour chamber and graphite; 2.9 W sustained SoC power at 43 °C skin (model) | Model output |
 | Display, cameras | 6.7-inch LTPO AMOLED 1–120 Hz; 50 MP main, 50 MP ultrawide, 12 MP front | IMPLEMENTABLE (commodity) |
@@ -90,7 +90,8 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Linux driver for the weight path | Linux 6.17 in QEMU; a QEMU device forwards every register access to a Verilator build of the RTL, whose interrupt drives the guest | 19 of 19 checks (sweeps through `/dev/strata-wp` equal the golden model; interrupt, time-out, bad-argument and unload paths); 5 of 5 planted faults caught | `linux_driver.json` |
 | Flash-management layer | 12 tests against a NAND simulator with wear-out, bad blocks, read disturb and power loss during any program or erase; 5 seeds; address and undefined-behaviour sanitizers | All pass. 2,359 random power cuts and 840 cuts placed at every single NAND operation: no acknowledged write lost, no extent half-written, no block leaked. Write amplification 2.9–5.8. 8 of 8 planted faults caught | `flash_ftl.json` |
 | Device tree | `dtc` | Compiles without warnings; not schema-checked | `operating-system/` |
-| Main board | KiCad ERC, netlist comparison, DRC with schematic parity, 6 injected faults | 0 errors; 459 of 459 nets identical to the design description; 0 violations; 6 of 6 faults caught. 2,609 connections remain unrouted. | `motherboard.json` |
+| Main board | KiCad ERC, netlist comparison, DRC with schematic parity, 6 injected faults | 0 errors; 459 of 459 nets identical to the design description; 0 violations; 6 of 6 faults caught | `motherboard.json` |
+| Main board routing | A grid router written here (any-layer vias, negotiated congestion) for the signals; power planes shaped around every via; supply links; KiCad's DRC and connectivity count | 2,574 of 2,611 connections made (98.6%): 3 signal and 34 power connections open; KiCad's DRC reports nothing. Five platform-PMIC rails do not reach the PMIC. Freerouting 2.1.0 on the same plan, given 424 vias in the ball-grid pads, left 273 of the 561 signal connections open, against 3. | `motherboard_routing.json`, `motherboard_routing_freerouting.json` |
 | Trace impedance | Own 2-D field solver, validated against the exact stripline formula (error ≤ 0.11%) | 50 Ω at 40 µm in stripline; 90 Ω pairs only where one reference plane is cut; **100 Ω pairs not reachable in this stack-up** | `motherboard/si/results/impedance.json` |
 | Core power delivery | ngspice impedance sweep | Revision B meets 4.5 mΩ to 60.7 MHz; peak 12.3 mΩ at 92.6 MHz to be handled in the package | `power/results/pdn.json` |
 | Thermal | 3-layer finite-volume model, heat sources placed from the board | 2.9 W sustained with the vapour chamber, 2.1 W without; a phase-change buffer adds two to three minutes of burst and was rejected | `thermal/results/thermal.json` |
@@ -149,8 +150,10 @@ Ten further ideas were tested or analysed and rejected; the register lists each 
    small blocks on a research library.
 6. **Hot weather.** The 2.9 W sustained figure is for 25 °C. At 35 °C ambient the same model leaves
    0.37 W for the SoC under a 43 °C skin limit (`thermal/README.md`).
-7. **The board is unrouted**, the ball map is preliminary, one connector is under-rated for charging
-   current and the 100 Ω camera and display pairs do not fit the stack-up (`motherboard/README.md`).
+7. **The board is routed only by machine**: 37 connections open, five platform-PMIC rails cut off
+   from the PMIC, and no impedance, length or current work. The ball map is preliminary, one
+   connector is under-rated for charging current and the 100 Ω camera and display pairs do not fit
+   the stack-up (`motherboard/README.md`).
 8. **Android**: no production binary translator for ARM-only native code, no certification path.
 9. **Cost**: two thirds of the bill is estimated; memory prices moved by tens of percent within
    weeks during this work.

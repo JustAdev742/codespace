@@ -75,7 +75,7 @@ of the 1 Hz idle mode the power model relies on).
 | SoC package | Flip-chip package-on-package, 13 × 13 mm, 961 balls at 0.4 mm, memory interface on top | Ball map is preliminary (`motherboard/README.md`); needs substrate design and package co-simulation |
 | DRAM | 8 GB LPDDR5X in a package-on-package outline, stacked on the SoC at board assembly | Standard part |
 | NAND SiP | 8 known-good 512 Gb dies, each on its own NV-LPDDR4 channel, 11.5 × 13 mm | **Supply:** NAND vendors sell wafers or known-good dies under agreement, not on the open market; SLC-mode operation and read-disturb limits need the vendor's data. Fallback: standard raw-NAND BGA packages on a larger footprint. |
-| Main board | 10 layers, any-layer HDI, 0.65 mm, 50 µm track and gap, 0.2 mm microvia pads, low-loss dielectric (εr 3.6) | 50 µm features need a modified semi-additive process; the board in the repository is placed and checked, **not routed** |
+| Main board | 10 layers, any-layer HDI, 0.65 mm, 50 µm track and gap, 0.2 mm microvia pads, low-loss dielectric (εr 3.6) | 50 µm features need a modified semi-additive process; the board in the repository is placed and checked, and routed only by machine as a study (37 connections open, no signal- or power-integrity work) |
 | Board assembly | 01005 passives, 0.4 mm BGA, package-on-package stacking, underfill on SoC and SiP, shield cans; both sides | Standard smartphone line capability |
 | Mechanics | Machined aluminium mid-frame with the vapour chamber set in, glass front and back, gaskets for IP68 | No mechanical CAD exists; IP68 is a target |
 | Battery | 25 Wh silicon-carbon pouch cell, 88 × 65 × 5.2 mm, protection circuit | Cell to be sourced and qualified (IEC 62133-2, UN 38.3) |
@@ -106,6 +106,6 @@ the yield-loss line is pessimistic at scale and optimistic for a first build.
 
 1. Physical design of the SoC, or at least of its largest blocks, to replace the area budget.
 2. Quotations: foundry, packaging house, NAND and DRAM vendors, panel, camera modules, modem chipset.
-3. Routing of the main board and signal- and power-integrity sign-off on the routed design.
+3. Routing of the main board by a layout engineer (the machine-routed copy is a starting point, not a layout) and signal- and power-integrity sign-off on the routed design.
 4. Measurements on real NAND of SLC-mode read time, read disturb and retention (decides the weight tier).
 5. Mechanical design and a thermal prototype to validate `thermal/thermal_sim.py`.

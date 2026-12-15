@@ -26,8 +26,8 @@
   "ND2_ALE": 1,
   "ND5_DQ5": 1
  },
- "track_segments": 10929,
- "track_length_mm": 10218.8,
+ "track_segments": 11071,
+ "track_length_mm": 10229.5,
  "signal_vias": 1644,
  "signal_vias_by_span": {
   "F.Cu-In2.Cu": 487,
@@ -47,8 +47,9 @@
   "nets_put_back": 0,
   "segments": 10748,
   "vias": 1644,
-  "seconds": 348,
-  "pads_with_no_free_grid_point": 0
+  "seconds": 342,
+  "pads_with_no_free_grid_point": 0,
+  "stopped_by_time_limit": 0
  },
  "router_open_by_net": {
   "ND4_WE_N": 1,
@@ -57,24 +58,24 @@
  },
  "supply_links": {
   "rails_open_before": {
+   "VDD_1V2": 1,
+   "VDD2L_0V9": 5,
+   "VDDA_0V8": 4,
+   "MDM_VDD_1V2": 1,
+   "VDDQ_0V5": 6,
+   "VDD_LIT": 7,
+   "VDD_1V8": 6,
+   "VDDA_1V8": 5,
+   "VDD_AI": 7,
+   "VDD_SOC": 5,
    "VDD_GPU": 4,
    "VPH_PWR": 2,
-   "VDDQ_0V5": 6,
-   "VDD_1V2": 1,
-   "VDD2H_1V05": 7,
-   "VDD_SOC": 5,
-   "VDD_AI": 7,
-   "VDD_LIT": 7,
-   "VDD2L_0V9": 5,
-   "VDDA_1V8": 5,
    "VDD_BIG": 2,
-   "VDDA_0V8": 4,
-   "VDD_1V8": 6,
-   "MDM_VDD_1V2": 1
+   "VDD2H_1V05": 7
   },
-  "tracks": 181,
+  "tracks": 323,
   "vias": 41,
-  "length_mm": 162.6,
+  "length_mm": 173.3,
   "passes": [
    {
     "width_mm": 0.1,
@@ -96,6 +97,9 @@
     },
     "kicad_open_before": 65,
     "kicad_open_after": 49,
+    "rounds": 3,
+    "seconds": 21,
+    "stopped_by_time_limit": false,
     "kept": true
    },
    {
@@ -118,6 +122,9 @@
     },
     "kicad_open_before": 49,
     "kicad_open_after": 44,
+    "rounds": 44,
+    "seconds": 478,
+    "stopped_by_time_limit": false,
     "kept": true
    },
    {
@@ -140,6 +147,9 @@
     },
     "kicad_open_before": 44,
     "kicad_open_after": 37,
+    "rounds": 1,
+    "seconds": 19,
+    "stopped_by_time_limit": false,
     "kept": true
    }
   ]

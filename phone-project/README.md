@@ -38,7 +38,7 @@ drawing and `mechanical/README.md` list what is assumed.
 | `operating-system/` | Device trees, software plan; flash-management layer for raw NAND (`flash/`) | Device tree compiles; flash layer: 12 tests against a NAND simulator on 5 seeds, 8 planted faults caught |
 | `drivers/` | Shared register map; Linux driver for the weight path; co-simulation harness | Linux 6.17 in QEMU driving the RTL itself: 19 checks, 5 planted faults caught |
 | `mechanical/` | Space-claim model of the whole phone (CadQuery), STEP file, mass table | Interference by solid boolean on every touching pair: 0; first-guess layout rejected by the same check |
-| `motherboard/` | KiCad 9 project generated from one design description: 471 parts, 10 layers; impedance solver | ERC, DRC, schematic parity, fault injection. **Unrouted.** |
+| `motherboard/` | KiCad 9 project generated from one design description: 471 parts, 10 layers; impedance solver; a grid router and a machine-routed copy of the board | ERC, DRC, schematic parity, fault injection. Routed copy: 98.6% of connections, KiCad's DRC clean, five power rails short of their regulator; not signal- or power-integrity checked |
 | `power/`, `thermal/` | Battery-life model, core-rail impedance (ngspice), skin-temperature model | Models; not validated on hardware |
 | `manufacturing/` | Cost model with sourced inputs, BOM, fabrication requirements, test plan | — |
 | `documentation/` | Engineering report, prototype roadmap | — |
@@ -60,7 +60,8 @@ research cell library, a small language model, three Ubuntu RISC-V packages); th
 which. System tools: Verilator, Icarus Verilog, Yosys, nextpnr, ngspice, QEMU, a RISC-V GCC,
 the device-tree compiler and KiCad 9. Four checks need more and are not part of `make quick`: the
 XiangShan simulation (the generated RTL), the driver test (a kernel tree and a patched QEMU), the
-mechanical model (CadQuery) and the board routing (Freerouting); each directory's README says how.
+mechanical model (CadQuery) and the board routing (a C compiler and about 20 minutes; Freerouting only
+for the comparison); each directory's README says how.
 
 ## Ground rules this project kept
 
@@ -79,4 +80,5 @@ not redistributed. SmolLM2-135M (Apache-2.0) supplied measured weight statistics
 its quantised weights is included as a test vector. SmolLM2-360M and SmolLM2-1.7B (Apache-2.0) were
 run for the speculative-decoding measurement and are not included. QEMU 9.2.0 and Linux 6.17 are
 built from source for the driver test, with one added QEMU device kept here as a file to copy in.
-Freerouting 2.1.0 (GPL-3.0) is run as a program on an exported file and is not included.
+Freerouting 2.1.0 (GPL-3.0) is run as a program on an exported file and is not included; at start-up
+it asks api.github.com for its latest release.

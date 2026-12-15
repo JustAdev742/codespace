@@ -71,8 +71,9 @@ def main() -> None:
     figures = "\n".join(f'<figure><img src="routed-{tag}.svg"><figcaption>{cap}</figcaption></figure>' for tag, _, cap in PANELS)
     (work / "sheet.html").write_text(PAGE.format(figures=figures))
     big = work / "routed-layers-2x.png"
-    (work / "shot.js").write_text(SHOT.format(page=work / "sheet.html", png=big))
-    subprocess.run(["node", str(work / "shot.js")], check=True)
+    # .cjs: a package.json above the work directory may declare ES modules, and then a .js file cannot require()
+    (work / "shot.cjs").write_text(SHOT.format(page=work / "sheet.html", png=big))
+    subprocess.run(["node", str(work / "shot.cjs")], check=True)
 
     from PIL import Image
     im = Image.open(big).convert("RGB")

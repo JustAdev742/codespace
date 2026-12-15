@@ -71,7 +71,7 @@ route: ## route the main board: plane vias, signals by gridroute.c, power planes
 route-plot: ## draw the routed board's copper layers: motherboard/kicad/plots/routed-layers.png (needs kicad-cli, node with playwright, Pillow)
 	$(SYSPY) motherboard/gen/plot_routed.py
 
-autoroute: ## for comparison: the same board through Freerouting 2.1.0 (FREEROUTING=path/to/freerouting-2.1.0.jar; about 40 minutes)
+autoroute: ## for comparison: the same board through Freerouting 2.1.0 (FREEROUTING=path/to/freerouting-2.1.0.jar; about 30 minutes)
 	@test -n "$(FREEROUTING)" || { echo "pass FREEROUTING=/path/to/freerouting-2.1.0.jar"; exit 1; }
 	$(SYSPY) motherboard/gen/route.py plan
 	$(SYSPY) motherboard/gen/route.py export
