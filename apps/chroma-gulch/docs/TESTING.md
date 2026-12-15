@@ -209,10 +209,25 @@ mesa and votes nobody out at the fire.
 One step of an eight-rider session, bots and all. In the raids, where the bots think hardest
 (six raids, 77,720 steps): mean 0.14 ms, median 0.06 ms, 99th percentile 1.1 ms, one step in
 a thousand over 1.8 ms. Before the bots were taught to read the gang the mean was
-0.10 ms and the 99th percentile 0.9 ms. The slowest step of a whole session, over twelve
-sessions run one at a time, is 12.4 ms: the first tick of a raid, when the bots' map of the
-nest is built. Before the bots were made to take turns at the path search it was 25 ms. A step
-has 16.7 ms.
+0.10 ms and the 99th percentile 0.9 ms. Before the bots were made to take turns at the path
+search the slowest step of a session was 25 ms. A step has 16.7 ms.
+
+Re-measured on 15 December 2026, after the last day's rules and the bots' part in them: twelve
+whole eight-rider sessions, run one at a time, every step timed (839,859 steps; all twelve won
+by the posse in 16.8-25.6 minutes):
+
+| Phase | Steps | Mean | Median | 99th percentile | 99.9th | Slowest |
+|---|---|---|---|---|---|---|
+| Trail | 282,368 | 0.019 ms | 0.016 | 0.056 | 0.31 | 8.4 |
+| Raid | 279,945 | 0.110 | 0.055 | 0.86 | 1.43 | 11.1 |
+| Showdown | 34,641 | 0.046 | 0.041 | 0.13 | 0.46 | 3.0 |
+| Campfire | 73,106 | 0.016 | 0.013 | 0.055 | 0.29 | 2.9 |
+| The Roost | 110,012 | 0.055 | 0.036 | 0.57 | 1.52 | 11.4 |
+| Getaway | 57,615 | 0.038 | 0.032 | 0.11 | 0.49 | 8.8 |
+| All | 839,859 | 0.056 | 0.030 | 0.59 | 1.27 | 11.4 |
+
+Sixteen steps in the 839,859 took over 4 ms, five over 8 ms, none over 16.7. The slowest came
+in the sneak up to the Roost; the raids' slowest is the first tick, when the bots map the nest.
 
 ## 4. The browser
 
@@ -264,9 +279,14 @@ further 1.9-4.8 ms on this machine.
 **Download.** 365 KB of script with brotli (437 KB with gzip, 1.36 MB raw), 9 KB of CSS, 93 KB of
 fonts, six requests. Files are named after their contents and cached for good.
 
-**Loading.** The title screen is up 4.0-4.5 s after navigation in the test browser, of which
+**Loading.** The title screen is up 3.8-4.5 s after navigation in the test browser, of which
 0.6-0.8 s is the shader rehearsal. This is a software rasteriser on a shared machine; a real one
 has not been timed.
+
+`npm run perf` was run again on 15 December 2026, after the last day's rules and the hosting
+work: draw calls and triangles within a few per cent of the table above at every stop, script
+time 0.25 ms on the title screen and 0.8-1.4 ms in play, 45 programs at the title screen and
+none compiled after it.
 
 ## 5. The network
 

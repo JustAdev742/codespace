@@ -97,8 +97,9 @@ Each of these needs something this workspace does not have:
   they have seen nothing. People would have had three campfires to talk about it.
 - A long, flared landing can run off the end of the town airstrip.
 - If a found-out Cuckoo carries the Golden Egg back to its perch, the bots' response is untested.
-- The slowest step of a session with eight bots takes 12 ms of the 16.7 a step has (the first
-  tick of a raid, when the bots map the nest).
+- The slowest step of a session with eight bots takes 11 ms of the 16.7 a step has (the first
+  tick of a raid, when the bots map the nest, and once in the sneak up to the Roost). The mean
+  is 0.06 ms.
 
 **Low**
 
