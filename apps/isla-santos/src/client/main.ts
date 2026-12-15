@@ -1,3 +1,4 @@
+import { registerAudio } from './audio';
 import type { BootOptions, GameMode } from './boot';
 import { debugApi, registerDebug } from './core/debug';
 import { Engine } from './core/engine';
@@ -12,7 +13,7 @@ import { registerWorld } from './world';
 
 /**
  * Boot order is fixed and owned by the principal:
- *   core (settings, input, physics, renderer) → world → services → gameplay → ui → init → start.
+ *   core (settings, input, physics, renderer) → world → services → audio → gameplay → ui → init → start.
  * Teams add systems only through their register*() entry points.
  */
 async function boot(): Promise<void> {
@@ -50,6 +51,7 @@ async function boot(): Promise<void> {
   progress(0.05, 'Generating Isla Santos');
   await registerWorld(bootOpts);
   await registerServices(bootOpts);
+  await registerAudio(bootOpts);
   await registerGameplay(bootOpts);
   await registerUi(bootOpts);
 

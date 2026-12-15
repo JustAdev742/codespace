@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { WorldQueryToken } from '../../core/contracts';
 import type { UiEnv } from '../env';
+import { uiSound } from '../sound';
 import { BLIP_COLORS, drawMap, screenToWorld, type MapView } from './mapModel';
 
 /** Where the canonical reference image is served from in development (see docs/WORLD_SPEC.md). */
@@ -212,14 +213,20 @@ export function MapScreen({ env }: { env: UiEnv }) {
   const toggleWaypoint = (x: number, z: number) => {
     const w = env.ui.waypoint;
     const v = view.current;
-    if (w && Math.hypot(w.x - x, w.z - z) < 14 * v.mpp) env.hud.clearWaypoint();
-    else env.hud.setWaypoint(x, z);
+    if (w && Math.hypot(w.x - x, w.z - z) < 14 * v.mpp) {
+      uiSound('ui_back');
+      env.hud.clearWaypoint();
+    } else {
+      uiSound('checkpoint');
+      env.hud.setWaypoint(x, z);
+    }
   };
 
   // Pointer interaction: drag to pan (or move the reference image while calibrating), click to set a waypoint.
   const drag = useRef<{ x: number; y: number; moved: boolean; id: number } | null>(null);
   const onPointerDown = (e: PointerEvent) => {
     if (e.button === 2) {
+      if (env.ui.waypoint) uiSound('ui_back');
       env.hud.clearWaypoint();
       return;
     }

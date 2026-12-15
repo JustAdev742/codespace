@@ -182,3 +182,62 @@ export interface HudApi {
   waypoint(): { x: number; z: number } | null;
 }
 export const HudToken = token<HudApi>('hud');
+
+// --- Audio (provided by the principal's audio system; every method is safe before the
+// --- browser allows sound — calls are dropped until the first user gesture) ------------
+
+export type Surface = 'concrete' | 'asphalt' | 'tile' | 'grass' | 'dirt' | 'sand' | 'wood' | 'metal' | 'water';
+
+export type SoundId =
+  | 'footstep' | 'land' | 'punch' | 'splash' | 'door' | 'car_door' | 'impact' | 'glass' | 'pickup'
+  | 'gunshot_pistol' | 'gunshot_smg' | 'gunshot_rifle' | 'gunshot_shotgun' | 'reload' | 'empty_click' | 'explosion'
+  | 'ui_move' | 'ui_select' | 'ui_back' | 'notify' | 'money' | 'checkpoint' | 'mission_passed' | 'mission_failed' | 'wanted_up';
+
+export interface PlayOptions {
+  /** World position; omit for a non-spatial (2D) sound. */
+  position?: Vec3Like;
+  /** Linear gain multiplier, default 1. */
+  volume?: number;
+  /** Playback-rate multiplier, default 1 (small random variation is added). */
+  pitch?: number;
+  /** Footsteps / landings. */
+  surface?: Surface;
+  /** 0..1 strength for impacts, landings, explosions. */
+  intensity?: number;
+}
+
+export type LoopId = 'siren_wail' | 'siren_yelp' | 'horn' | 'tyre_squeal' | 'car_alarm' | 'fire';
+
+export interface LoopHandle {
+  set(p: { position?: Vec3Like; volume?: number; pitch?: number }): void;
+  /** Fade out and release. */
+  stop(fadeS?: number): void;
+}
+
+export interface EngineProfile {
+  kind: 'petrol' | 'diesel' | 'electric' | 'bike' | 'turbine' | 'outboard';
+  cylinders: number;
+  idleRpm: number;
+  redline: number;
+  /** Overall loudness, default 1. */
+  volume?: number;
+}
+
+export interface EngineVoice {
+  /** Call every frame while the vehicle is relevant. */
+  update(s: { position: Vec3Like; rpm: number; throttle: number; speed: number; slip?: number }): void;
+  stop(): void;
+}
+
+export type AcousticSpace = 'outdoor' | 'interior' | 'tunnel' | 'underwater';
+
+export interface AudioApi {
+  play(sound: SoundId, opts?: PlayOptions): void;
+  loop(id: LoopId, opts?: PlayOptions): LoopHandle;
+  engine(profile: EngineProfile): EngineVoice;
+  /** Where the listener is: reverb and filtering follow (interiors, tunnels, underwater). */
+  setSpace(space: AcousticSpace): void;
+  /** True once the browser has allowed audio to start. */
+  readonly running: boolean;
+}
+export const AudioToken = token<AudioApi>('audio');

@@ -2,7 +2,7 @@ import { h, render } from 'preact';
 import * as THREE from 'three';
 import type { BootOptions } from '../boot';
 import type { Context } from '../core/context';
-import { GameClockToken, HudToken, LocalPlayerToken, WalletToken, WantedToken, WorldQueryToken, type HudApi } from '../core/contracts';
+import { AudioToken, GameClockToken, HudToken, LocalPlayerToken, WalletToken, WantedToken, WorldQueryToken, type HudApi } from '../core/contracts';
 import { registerDebug } from '../core/debug';
 import { Phase, type Engine, type System } from '../core/engine';
 import { BASE_MOUSE_SENSITIVITY, InputToken, type Input } from '../core/input';
@@ -15,6 +15,7 @@ import { MinimapRenderer } from './hud/minimap';
 import { StreetLocator } from './hud/streets';
 import { MapModel } from './map/mapModel';
 import { loadBindings } from './menus/ControlsScreen';
+import { setUiSoundPlayer, uiSound } from './sound';
 import { formatClock, UiState, type ScreenId } from './store';
 import './styles.css';
 
@@ -30,6 +31,7 @@ export async function registerUi(boot: BootOptions): Promise<void> {
   const input = ctx.get(InputToken);
   const spec = islaSantosSpec();
   const geo = islaSantosGeo();
+  setUiSoundPlayer((id) => ctx.tryGet(AudioToken)?.play(id));
   const ui = new UiState();
   const hud = ui.createHudApi();
   ctx.provide(HudToken, hud);
@@ -136,7 +138,18 @@ class UiSystem implements System {
 
   /** Close every screen and hand control back to the player (called from a click, so pointer lock may be re-acquired). */
   resume(): void {
+    if (this.env.ui.screen) uiSound('ui_back');
     this.env.ui.closeAll();
+  }
+
+  #open(screen: ScreenId): void {
+    uiSound('ui_select');
+    this.env.ui.open(screen);
+  }
+
+  #back(): void {
+    uiSound('ui_back');
+    this.env.ui.back();
   }
 
   update(): void {
@@ -151,15 +164,15 @@ class UiSystem implements System {
     const screen = ui.screen;
     if (!ui.capturingKey) {
       if (input.pressed('pause') && nowMs >= this.#ignorePauseUntil) {
-        if (!screen) ui.open('pause');
+        if (!screen) this.#open('pause');
         else if (screen === 'pause') this.resume();
-        else if (screen !== 'title') ui.back();
+        else if (screen !== 'title') this.#back();
       } else if (input.pressed('map')) {
-        if (!screen) ui.open('map');
-        else if (screen === 'map') ui.back();
+        if (!screen) this.#open('map');
+        else if (screen === 'map') this.#back();
       } else if (input.pressed('cancel') && screen && screen !== 'title') {
         if (screen === 'pause') this.resume();
-        else ui.back();
+        else this.#back();
       }
     }
 
@@ -274,7 +287,7 @@ class UiSystem implements System {
     const locked = this.#input.pointerLocked;
     if (!locked && !this.#expectUnlock && !this.env.ui.screen && !this.env.automation) {
       // The browser releases pointer lock on Esc without always delivering the key: treat it as pause.
-      this.env.ui.open('pause');
+      this.#open('pause');
       this.#ignorePauseUntil = performance.now() + 300;
     }
     if (!locked) this.#expectUnlock = false;

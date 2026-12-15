@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import type { Blip, HudApi } from '../core/contracts';
+import { uiSound } from './sound';
 
 /**
  * UI state. Plain signals, owned by one UiState instance; the HUD system writes them at a
@@ -97,6 +98,7 @@ export class UiState {
     return {
       notify: (text, opts) => {
         const toast: Toast = { id: this.#nextToastId++, text, kind: opts?.kind ?? 'info', until: now() + (opts?.durationS ?? 5), leaving: false };
+        uiSound(toast.kind === 'money' ? 'money' : 'notify');
         const list = [...this.toasts.value, toast];
         this.toasts.value = list.length > MAX_TOASTS ? list.slice(list.length - MAX_TOASTS) : list;
       },

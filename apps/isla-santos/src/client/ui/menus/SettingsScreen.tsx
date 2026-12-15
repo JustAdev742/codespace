@@ -70,9 +70,7 @@ const TABS: Tab[] = [
     available: (env) => env.engine.systems.some((s) => s.name === 'audio'),
     rows: [
       { kind: 'range', key: 'masterVolume', label: 'Master volume', min: 0, max: 1, step: 0.05, format: pct },
-      { kind: 'range', key: 'musicVolume', label: 'Music', min: 0, max: 1, step: 0.05, format: pct },
-      { kind: 'range', key: 'sfxVolume', label: 'Effects', min: 0, max: 1, step: 0.05, format: pct },
-      { kind: 'range', key: 'dialogueVolume', label: 'Dialogue', min: 0, max: 1, step: 0.05, format: pct },
+      { kind: 'range', key: 'sfxVolume', label: 'Effects & ambience', hint: 'Vehicles, weapons, the city around you and interface sounds.', min: 0, max: 1, step: 0.05, format: pct },
     ],
   },
   {

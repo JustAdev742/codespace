@@ -1,5 +1,6 @@
 import type { RefObject } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { uiSound } from '../sound';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [tabindex="0"]';
 
@@ -12,12 +13,14 @@ function move(root: HTMLElement, dir: 1 | -1): void {
   if (!list.length) return;
   const i = list.indexOf(document.activeElement as HTMLElement);
   const next = list[(i + dir + list.length) % list.length] ?? list[0]!;
+  if (next !== document.activeElement) uiSound('ui_move');
   next.focus();
 }
 
 function nudgeRange(el: HTMLInputElement, dir: 1 | -1): void {
   const step = Number(el.step) || 1;
   const v = Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) + dir * step));
+  if (String(v) !== el.value) uiSound('ui_move');
   el.value = String(v);
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -45,6 +48,11 @@ export function useMenuNav(root: RefObject<HTMLElement | null>, deps: unknown[] 
       e.preventDefault();
     };
     el.addEventListener('keydown', onKey);
+    // Every button press in a menu gets the select sound.
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest('button')) uiSound('ui_select');
+    };
+    el.addEventListener('click', onClick);
 
     let raf = 0;
     let prev: boolean[] = [];
@@ -74,6 +82,7 @@ export function useMenuNav(root: RefObject<HTMLElement | null>, deps: unknown[] 
     raf = requestAnimationFrame(poll);
     return () => {
       el.removeEventListener('keydown', onKey);
+      el.removeEventListener('click', onClick);
       cancelAnimationFrame(raf);
     };
   }, deps);
