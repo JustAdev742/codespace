@@ -158,7 +158,10 @@ one socket.
   milliseconds at a time between requests (`buildWorldSoon` in `shared/world.js`; the same
   valley, a test holds it to that). A host that wakes the server for a visitor has the page
   served at once: about 2 s, where it was 10, on the free plan's share of a processor. A posse
-  asked for in the meantime waits for the valley, its line answered while it does.
+  asked for in the meantime waits for the valley, its line answered while it does. The waiting
+  ask is not charged to the line's message budget a second time; refused once the valley is
+  ready (the valley full, say), the line has the usual 10 s to ask again; and once the server has
+  been told to stop it starts no posse at all.
 - **Stopping.** Sessions live in the server's memory and end with it. Told to stop (`SIGTERM`
   from a host, Ctrl-C), the server sends every socket one sentence saying so, closes it with the
   code that means "on purpose" so that the page does not sit reconnecting, and exits 0. A rider

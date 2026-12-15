@@ -171,10 +171,19 @@ function forwarding(req) {
 }
 
 // The first request a server is handed, and when: a host that wakes a sleeping server for a
-// visitor holds them until it passes the request on, and this says how long that took.
-let firstAsked = false;
+// visitor holds them until it passes the request on. Its own health check usually comes first,
+// so the first request from anyone else is logged too, with when its answer was sent: what the
+// host took and what the server took, told apart.
+let firstAsked = false, firstVisit = false;
+const since = () => (performance.now() / 1000).toFixed(1);
 const server = http.createServer((req, res) => {
-  if (!firstAsked) { firstAsked = true; console.log(`[server] first request ${(performance.now() / 1000).toFixed(1)} s after start: ${req.method} ${(req.url || '').split('?')[0].slice(0, 60)}`); }
+  const path = (req.url || '').split('?')[0].slice(0, 60);
+  if (!firstAsked) { firstAsked = true; console.log(`[server] first request ${since()} s after start: ${req.method} ${path}`); }
+  if (!firstVisit && path !== '/healthz') {
+    firstVisit = true;
+    const at = since();
+    res.once('finish', () => console.log(`[server] first visitor's request ${at} s after start: ${req.method} ${path}, answered by ${since()} s`));
+  }
   serveStatic(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* the response had already gone */ } });
 });
 // Snapshots are twenty a second and each one repeats most of the last, so a compressor that

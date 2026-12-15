@@ -40,7 +40,7 @@ npm run a11y        # 59 checks in a browser: see section 8
 | `tests/sim/intro` | 4 | The intro waits for every connected human to close their role card, leaves three seconds at the fire however fast they read, is not held by a rider who dropped out, ends at 40 s, and starts afresh each session |
 | `tests/sim/nestfield` | 7 | The nest-floor pattern the simulation judges is the one the shader draws |
 | `tests/net/room` | 23 | Join, lobby, host, bot riders, seats and tokens, reconnection, a second window, strangers mid-session, the same posse back in the lobby after a ride, malformed and hostile messages, a tick that throws |
-| `tests/e2e/server` | 22 | Over real sockets: HTTP and its headers, a posse asked for the moment the server opens its port (started once the valley is laid out, its line answered while it waits), five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits; a host stopping the server (every rider told why, a clean exit, and the next server telling a rider who comes back what became of the posse). The open internet (section 5b): the address a proxy wrote, the line ceiling, posses per address, empty lobbies retiring, the wrong-code budget, lines that never say which posse they want, a seated rider let back in while their address is locked out, silent lines asked "still there?" and let go, a full valley making room, a lost answer to "start a posse", IPv6 blocks, settings that make no sense, and `/stats` naming no rooms |
+| `tests/e2e/server` | 22 | Over real sockets: HTTP and its headers, a posse asked for the moment the server opens its port (started once the valley is laid out, its line answered while it waits even when it floods, and a line refused then let go), five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits; a host stopping the server (every rider told why, a clean exit, and the next server telling a rider who comes back what became of the posse). The open internet (section 5b): the address a proxy wrote, the line ceiling, posses per address, empty lobbies retiring, the wrong-code budget, lines that never say which posse they want, a seated rider let back in while their address is locked out, silent lines asked "still there?" and let go, a full valley making room, a lost answer to "start a posse", IPv6 blocks, settings that make no sense, and `/stats` naming no rooms |
 
 The list in the brief, and where each item is held:
 
@@ -64,8 +64,9 @@ six changes (no word before the line drops, the wrong close code, sockets left o
 handler for the signal, and each of the two refusals given to the wrong caller), all six
 caught by the end-to-end test. So was the start-up (section 5c): a valley laid out in slices
 with one height, one prop, one nest or the paths changed is caught by its unit test, and a
-server that leaves a waiting line's pings unanswered, or lets the line's timer for saying
-nothing run out while it waits, is caught by the end-to-end test. That test runs the server
+server that leaves a waiting line's pings unanswered, lets the line's timer for saying nothing
+run out while it waits, charges the waiting ask to the line's budget a second time, or keeps a
+line it refused once the valley was ready with no time limit, is caught by the end-to-end test. That test runs the server
 with V8's optimising compilers off, so the valley takes 6 s to lay out instead of 1 and the
 wait is long enough to see.
 
@@ -502,6 +503,17 @@ copy of the game from before:
 
 On a cold server a posse now comes a second or two later than before, because the page and its
 files are served first. A visitor is still reading the menu by then.
+
+**Reviewed.** An independent review of the change, each finding checked by a second reviewer,
+confirmed two faults. A posse asked for while the valley was laid out switched the line's 10 s
+limit off for good, so a line refused once the valley was ready (the valley full), or whose
+waiting ask was dropped because it had used up its message budget meanwhile, stayed open with no
+limit and held one of its address's 8 places, and one of the server's 256, for lines without a
+posse. And a posse asked for just before a host stopped the server was still started, as was one
+asked for after the signal on a warm server. Both are fixed, and the end-to-end test catches each
+if it is put back (section 1). The review's own five scripts, run again on the fixed server: no
+posse started after the signal, warm or cold; refused lines let go within 2 s of the valley being
+ready; a flooding line still given its posse; and the count of lines without a posse back to 0.
 
 **Stalls, and why.** A snapshot is due every 50 ms. Held to 15 ms of every 100, the server stops
 whenever it and its helper threads (the garbage collector's, the compressor's) have used their
