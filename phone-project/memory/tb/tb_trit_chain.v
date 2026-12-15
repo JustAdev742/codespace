@@ -60,7 +60,7 @@ module tb_trit_chain;
     wire               l_ready;
     lamina_gemv #(.ROWS(ROWS), .LANES(LANES), .CHUNKS(CHUNKS), .CHUNK_AW(CHUNK_AW), .LANE_AW(LANE_AW),
                   .GROUP_CHUNKS(`TB_GROUP)) u_npu (
-        .clk(clk), .rst_n(rst_n), .cfg_trunc_shift(3'd0),
+        .clk(clk), .rst_n(rst_n), .cfg_trunc_shift(3'd0), .cfg_group_chunks(8'd0),
         .act_we(act_we), .act_lane(act_lane), .act_chunk(act_chunk), .act_word(act_word), .act_wdata(act_wdata),
         .s_valid(u_valid && u_ready), .s_ready(l_ready), .s_op(u_op), .s_data(u_data),
         .y_valid(y_valid), .y_data(y_data), .y_end(y_end), .stat_plane_words(plane_words));

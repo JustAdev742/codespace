@@ -7,7 +7,9 @@
  * What it does is what the prototype firmware (soc/firmware/main.c) does, as a driver:
  * load activations, point the carousel at a layer's tracks, start a sweep, sleep until the
  * hardware says every result is stored, hand the results to user space, and report the
- * read-disturb counters that the flash layer needs (operating-system/flash).
+ * read-disturb counters that the flash layer needs (operating-system/flash). On hardware
+ * built with the rev B ternary path it also runs ternary sweeps: packed base-3 weights,
+ * FP16 group scales loaded into the scale stage's two banks, FP32 results.
  *
  * Tested against the RTL itself, not a model of it: drivers/run_driver_test.py runs this
  * module in Linux under QEMU with the peripheral's registers served by a Verilator build
@@ -43,6 +45,7 @@ struct strata_wp {
 	struct strata_wp_caps caps;
 	struct strata_wp_layer layer;
 	bool layer_set;
+	u32 scale_bank;                    /* ternary: the bank the scale stage takes for the next row block */
 	u32 valid_words;                   /* results of the last completed sweep */
 	u64 sweeps, irqs;
 };
@@ -89,28 +92,57 @@ static int strata_wp_set_act(struct strata_wp *wp, const struct strata_wp_act *a
 
 static int strata_wp_set_layer(struct strata_wp *wp, const struct strata_wp_layer *l)
 {
-	u32 t;
-
 	if (!l->chunks || l->chunks > wp->caps.act_chunks || !l->blocks || !l->pages)
 		return -EINVAL;
 	if ((u64)l->blocks * wp->caps.rows * wp->caps.lanes > wp->caps.result_words)
 		return -EINVAL;
-	wp_wr(wp, WP_CAR + CAR_CHUNKS, l->chunks);
-	wp_wr(wp, WP_CAR + CAR_BLOCKS, l->blocks);
-	wp_wr(wp, WP_CAR + CAR_PAGES, l->pages);
 	wp_wr(wp, WP_CAR + CAR_BUDGET, l->budget);
-	for (t = 0; t < wp->caps.tracks; t++)
-		wp_wr(wp, WP_CAR + CAR_TRACK_BASE(t), l->track_base[t]);
 	wp->layer = *l;
 	wp->layer_set = true;
 	wp->valid_words = 0;
 	return 0;
 }
 
+/* The carousel registers are shared with ternary sweeps, so every bit-plane sweep sets them. */
+static void strata_wp_program_layer(struct strata_wp *wp)
+{
+	const struct strata_wp_layer *l = &wp->layer;
+	u32 t;
+
+	wp_wr(wp, WP_CAR + CAR_CHUNKS, l->chunks);
+	wp_wr(wp, WP_CAR + CAR_BLOCKS, l->blocks);
+	wp_wr(wp, WP_CAR + CAR_PAGES, l->pages);
+	for (t = 0; t < wp->caps.tracks; t++)
+		wp_wr(wp, WP_CAR + CAR_TRACK_BASE(t), l->track_base[t]);
+}
+
+/* Start the carousel and sleep until the hardware reports every result stored. */
+static int strata_wp_run(struct strata_wp *wp, u32 timeout_ms)
+{
+	long left;
+
+	reinit_completion(&wp->sweep_done);
+	wp_wr(wp, WP_SYS + SYS_IRQ_STATUS, SYS_IRQ_SWEEP);
+	wp_wr(wp, WP_SYS + SYS_IRQ_EN, SYS_IRQ_SWEEP);
+	wp_wr(wp, WP_CAR + CAR_CTRL, CAR_CTRL_START);
+
+	left = wait_for_completion_killable_timeout(&wp->sweep_done,
+			msecs_to_jiffies(timeout_ms ? timeout_ms : WP_DEFAULT_TIMEOUT_MS));
+	wp_wr(wp, WP_SYS + SYS_IRQ_EN, 0);
+	if (left < 0)
+		return left;
+	if (!left) {
+		dev_warn(wp->dev, "sweep timed out (status %#x, %u blocks stored)\n",
+			 wp_rd(wp, WP_CAR + CAR_CTRL), wp_rd(wp, WP_NPU + NPU_RESULT_BLOCKS));
+		return -ETIMEDOUT;
+	}
+	return 0;
+}
+
 static int strata_wp_sweep(struct strata_wp *wp, struct strata_wp_sweep *s)
 {
 	u32 nmag = wp->caps.tracks - 1;
-	long left;
+	int ret;
 
 	if (!wp->layer_set)
 		return -ENODATA;
@@ -120,30 +152,94 @@ static int strata_wp_sweep(struct strata_wp *wp, struct strata_wp_sweep *s)
 		return -EBUSY;                         /* an earlier sweep never finished */
 
 	wp->valid_words = 0;
+	if (wp->caps.flags & STRATA_WP_CAP_TERNARY)
+		wp_wr(wp, WP_NPU + NPU_MODE, 0);                 /* bit-plane weights */
+	strata_wp_program_layer(wp);
 	wp_wr(wp, WP_NPU + NPU_TRUNC, nmag - s->planes);   /* keep the scale when low planes are skipped */
 	wp_wr(wp, WP_NPU + NPU_RESULT_BLOCKS, 0);
 	wp_wr(wp, WP_CAR + CAR_PLANES, s->planes);
-	reinit_completion(&wp->sweep_done);
-	wp_wr(wp, WP_SYS + SYS_IRQ_STATUS, SYS_IRQ_SWEEP);
-	wp_wr(wp, WP_SYS + SYS_IRQ_EN, SYS_IRQ_SWEEP);
-	wp_wr(wp, WP_CAR + CAR_CTRL, CAR_CTRL_START);
-
-	left = wait_for_completion_killable_timeout(&wp->sweep_done,
-			msecs_to_jiffies(s->timeout_ms ? s->timeout_ms : WP_DEFAULT_TIMEOUT_MS));
-	wp_wr(wp, WP_SYS + SYS_IRQ_EN, 0);
-	if (left < 0)
-		return left;
-	if (!left) {
-		dev_warn(wp->dev, "sweep timed out (status %#x, %u blocks stored)\n",
-			 wp_rd(wp, WP_CAR + CAR_CTRL), wp_rd(wp, WP_NPU + NPU_RESULT_BLOCKS));
-		return -ETIMEDOUT;
-	}
+	ret = strata_wp_run(wp, s->timeout_ms);
+	if (ret)
+		return ret;
 	s->result_blocks = wp_rd(wp, WP_NPU + NPU_RESULT_BLOCKS);
 	s->scrub_mask = wp_rd(wp, WP_CAR + CAR_SCRUB);
 	s->plane_words = wp_rd(wp, WP_NPU + NPU_PLANE_WORDS);
 	if (s->result_blocks != wp->layer.blocks)
 		return -EIO;
 	wp->valid_words = s->result_blocks * wp->caps.rows * wp->caps.lanes;
+	wp->sweeps++;
+	return 0;
+}
+
+/*
+ * A ternary sweep (rev B): packed base-3 weights from every track, unpacked into Lamina in
+ * scale-group mode, each group's partial sums multiplied by its FP16 scale and the row rounded
+ * once to FP32. The scale stage takes its two banks in turn, one per row block, across sweeps;
+ * the driver loads each block's scales into the bank it will take, before the start, so a
+ * sweep holds at most two row blocks.
+ */
+static int strata_wp_ternary_sweep(struct strata_wp *wp, struct strata_wp_ternary *t)
+{
+	u32 rows = wp->caps.rows, words = DIV_ROUND_UP(rows * 16, 32), groups, b, g, k, r, w;
+	u16 *sc;
+	int ret;
+
+	if (!(wp->caps.flags & STRATA_WP_CAP_TERNARY))
+		return -EOPNOTSUPP;
+	if (!t->chunks || t->chunks > wp->caps.act_chunks || !t->group_chunks || t->group_chunks > 255 ||
+	    t->chunks % t->group_chunks || !t->blocks || t->blocks > STRATA_WP_TERNARY_MAX_BLOCKS ||
+	    !t->beats || !t->pages)
+		return -EINVAL;
+	groups = t->chunks / t->group_chunks;
+	if (groups > wp->caps.scale_groups || (u64)t->blocks * rows * wp->caps.lanes > wp->caps.result_words)
+		return -EINVAL;
+	if (wp_rd(wp, WP_SYS + SYS_STATUS) & 1)
+		return -EBUSY;                         /* an earlier sweep never finished */
+	if (NPU_SCALE_BUSY(wp_rd(wp, WP_NPU + NPU_SCALE_STATUS)))
+		return -EBUSY;                         /* a bank still waits for a block that never came */
+
+	sc = memdup_array_user(u64_to_user_ptr(t->scales), t->blocks * rows * groups, sizeof(*sc));
+	if (IS_ERR(sc))
+		return PTR_ERR(sc);
+	wp->valid_words = 0;
+	wp_wr(wp, WP_NPU + NPU_TRUNC, 0);
+	wp_wr(wp, WP_NPU + NPU_MODE, NPU_MODE_TERNARY);
+	wp_wr(wp, WP_NPU + NPU_GROUP_CHUNKS, t->group_chunks);
+	wp_wr(wp, WP_NPU + NPU_TRIT_CHUNKS, t->chunks);
+	wp_wr(wp, WP_NPU + NPU_TRIT_BLOCKS, t->blocks);
+	wp_wr(wp, WP_NPU + NPU_SCALE_NGROUPS, groups - 1);
+	for (b = 0; b < t->blocks; b++, wp->scale_bank ^= 1) {
+		for (g = 0; g < groups; g++) {
+			for (k = 0; k < words; k++) {           /* row r's scale in bits [16r +: 16] */
+				r = 2 * k;
+				w = sc[(b * rows + r) * groups + g];
+				if (r + 1 < rows)
+					w |= (u32)sc[(b * rows + r + 1) * groups + g] << 16;
+				wp_wr(wp, WP_NPU + NPU_SCALE_DATA(k), w);
+			}
+			wp_wr(wp, WP_NPU + NPU_SCALE_CMD, NPU_SCALE_BANK(wp->scale_bank) | g);
+		}
+		wp_wr(wp, WP_NPU + NPU_SCALE_CMD, NPU_SCALE_PUBLISH | NPU_SCALE_BANK(wp->scale_bank));
+	}
+	kfree(sc);
+
+	/* the packed stream is spread over every track and read as one carousel block */
+	wp_wr(wp, WP_CAR + CAR_PLANES, wp->caps.tracks - 1);
+	wp_wr(wp, WP_CAR + CAR_CHUNKS, t->beats);
+	wp_wr(wp, WP_CAR + CAR_BLOCKS, 1);
+	wp_wr(wp, WP_CAR + CAR_PAGES, t->pages);
+	for (k = 0; k < wp->caps.tracks; k++)
+		wp_wr(wp, WP_CAR + CAR_TRACK_BASE(k), t->track_base[k]);
+	wp_wr(wp, WP_NPU + NPU_RESULT_BLOCKS, 0);
+	ret = strata_wp_run(wp, t->timeout_ms);
+	t->result_blocks = wp_rd(wp, WP_NPU + NPU_RESULT_BLOCKS);
+	t->bad_bytes = wp_rd(wp, WP_NPU + NPU_TRIT_BAD_BYTES);
+	t->scale_errors = NPU_SCALE_ERR(wp_rd(wp, WP_NPU + NPU_SCALE_STATUS));
+	if (ret)
+		return ret;
+	if (t->result_blocks != t->blocks || t->scale_errors)
+		return -EIO;
+	wp->valid_words = t->blocks * rows * wp->caps.lanes;
 	wp->sweeps++;
 	return 0;
 }
@@ -168,6 +264,7 @@ static long strata_wp_ioctl(struct file *file, unsigned int cmd, unsigned long a
 		struct strata_wp_layer layer;
 		struct strata_wp_sweep sweep;
 		struct strata_wp_scrub scrub;
+		struct strata_wp_ternary tern;
 	} u;
 	long ret = 0;
 
@@ -192,6 +289,9 @@ static long strata_wp_ioctl(struct file *file, unsigned int cmd, unsigned long a
 		break;
 	case STRATA_WP_SCRUB:
 		strata_wp_scrub(wp, &u.scrub);
+		break;
+	case STRATA_WP_TERNARY_SWEEP:
+		ret = strata_wp_ternary_sweep(wp, &u.tern);
 		break;
 	default:
 		ret = -ENOTTY;
@@ -281,6 +381,11 @@ static int strata_wp_probe(struct platform_device *pdev)
 	wp->caps.result_words = 1u << SYS_CAPS_RES_AW(caps);
 	if (!wp->caps.rows || !wp->caps.lanes || wp->caps.tracks < 2 || wp->caps.tracks > STRATA_WP_MAX_TRACKS)
 		return dev_err_probe(&pdev->dev, -ENODEV, "unusable capabilities %#x\n", caps);
+	caps = wp_rd(wp, WP_SYS + SYS_CAPS2);           /* reads 0 on hardware older than rev B */
+	if (caps & SYS_CAPS2_TERNARY) {
+		wp->caps.flags |= STRATA_WP_CAP_TERNARY;
+		wp->caps.scale_groups = 1u << SYS_CAPS2_SCALE_NG_BITS(caps);
+	}
 
 	wp_wr(wp, WP_SYS + SYS_IRQ_EN, 0);
 	irq = platform_get_irq(pdev, 0);
@@ -298,8 +403,9 @@ static int strata_wp_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	dev_info(&pdev->dev, "%u rows x %u lanes, %u tracks, %u activation chunks, %u result words\n",
-		 wp->caps.rows, wp->caps.lanes, wp->caps.tracks, wp->caps.act_chunks, wp->caps.result_words);
+	dev_info(&pdev->dev, "%u rows x %u lanes, %u tracks, %u activation chunks, %u result words%s\n",
+		 wp->caps.rows, wp->caps.lanes, wp->caps.tracks, wp->caps.act_chunks, wp->caps.result_words,
+		 wp->caps.flags & STRATA_WP_CAP_TERNARY ? ", ternary path" : "");
 	return 0;
 }
 

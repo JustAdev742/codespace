@@ -13,10 +13,25 @@
     "chunks": 9,
     "pages_per_track": 5,
     "flash_pages_per_track": 16,
-    "firmware_bytes": 3748
+    "firmware_bytes": 5260,
+    "ternary": {
+      "weights": "Ternary-Bonsai-8B slice, 8 rows x 1024 inputs, one FP16 scale per row and 128 inputs, packed 5 trits per byte",
+      "row_blocks": 2,
+      "sweeps_per_pass": 1,
+      "passes": 2,
+      "packed_bytes_per_pass": 1664,
+      "carousel_beats_per_track": [
+        13
+      ],
+      "padding_beats": [
+        0
+      ],
+      "first_page": 10,
+      "flash_pages": 16
+    }
   },
   "module_build_warnings": [],
-  "driver_probe_message": "4 rows x 2 lanes, 4 tracks, 16 activation chunks, 256 result words",
+  "driver_probe_message": "4 rows x 2 lanes, 4 tracks, 16 activation chunks, 256 result words, ternary path",
   "checks": [
     {
       "result": "ok",
@@ -93,6 +108,38 @@
     {
       "result": "ok",
       "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "the hardware reports the ternary path"
+    },
+    {
+      "result": "ok",
+      "what": "a ternary sweep of more row blocks than scale banks is refused"
+    },
+    {
+      "result": "ok",
+      "what": "a scale group that does not divide the row is refused"
+    },
+    {
+      "result": "ok",
+      "what": "ternary pass 1: 16/16 FP32 results equal the golden model bit for bit (1 sweep)"
+    },
+    {
+      "result": "ok",
+      "what": "ternary pass 2: 16/16 FP32 results equal the golden model bit for bit (1 sweep)"
+    },
+    {
+      "result": "ok",
+      "what": "bit-plane activations for lane 0 reload after the ternary sweeps"
+    },
+    {
+      "result": "ok",
+      "what": "bit-plane activations for lane 1 reload after the ternary sweeps"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
     }
   ],
   "planted_faults": [
@@ -110,6 +157,9 @@
         "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
         "sweep with 2 of 3 magnitude planes: 0/32 results match the golden model",
         "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "ternary pass 1: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
+        "ternary pass 2: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
         "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model"
       ]
     },
@@ -122,6 +172,9 @@
         "sweep ioctl: Connection timed out",
         "each sweep ended on one interrupt (0 interrupts for 3 sweeps)",
         "scrub requested for the tracks past their budget (mask 0)",
+        "sweep ioctl: Connection timed out",
+        "ternary pass 1: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
+        "ternary pass 2: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
         "sweep ioctl: Connection timed out"
       ]
     },
@@ -132,6 +185,9 @@
         "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
         "sweep with 2 of 3 magnitude planes: 0/32 results match the golden model",
         "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "ternary pass 1: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
+        "ternary pass 2: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
         "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model"
       ]
     },
@@ -141,14 +197,55 @@
       "failing_checks": [
         "acknowledging clears the requests and those tracks' counters only"
       ]
+    },
+    {
+      "fault": "ternary: the scale banks are not alternated between row blocks",
+      "caught": true,
+      "failing_checks": [
+        "ternary pass 1: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
+        "ternary pass 2: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
+        "sweep ioctl: Device or resource busy"
+      ]
+    },
+    {
+      "fault": "ternary: neighbouring rows' scales are swapped",
+      "caught": true,
+      "failing_checks": [
+        "ternary pass 1: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
+        "ternary pass 2: 0/16 FP32 results equal the golden model bit for bit (1 sweep)"
+      ]
+    },
+    {
+      "fault": "ternary: the engine is left in ternary mode for bit-plane sweeps",
+      "caught": true,
+      "failing_checks": [
+        "sweep ioctl: Input/output error"
+      ]
+    },
+    {
+      "fault": "ternary: bit-plane sweeps do not restore the carousel's layer registers",
+      "caught": true,
+      "failing_checks": [
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Device or resource busy",
+        "sweep ioctl: Device or resource busy",
+        "each sweep ended on one interrupt (0 interrupts for 3 sweeps)",
+        "page-read counters match three sweeps",
+        "scrub requested for the tracks past their budget (mask 0)",
+        "acknowledging clears the requests and those tracks' counters only",
+        "sweep ioctl: Device or resource busy",
+        "ternary pass 1: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
+        "ternary pass 2: 0/16 FP32 results equal the golden model bit for bit (1 sweep)",
+        "sweep ioctl: Device or resource busy"
+      ]
     }
   ],
   "rtl_server": {
-    "rtl_clock_cycles": 3336,
-    "register_reads": 169,
-    "register_writes": 618,
-    "clock_grants": 4,
-    "interrupt_assertions": 4
+    "rtl_clock_cycles": 9992,
+    "register_reads": 254,
+    "register_writes": 3423,
+    "clock_grants": 7,
+    "interrupt_assertions": 7
   },
   "qemu_exit": 0,
   "seconds": 0.5,

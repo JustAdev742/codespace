@@ -13,12 +13,12 @@
     "verilator": {
       "result": "PASS",
       "detail": "cycles=59069",
-      "seconds": 6.6
+      "seconds": 7.5
     },
     "icarus": {
       "result": "PASS",
       "detail": "cycles=59069",
-      "seconds": 22.1
+      "seconds": 25.3
     }
   },
   "firmware_console": [
@@ -35,18 +35,21 @@
     "status": "placed and routed (no bitstream loaded on hardware)",
     "device": "Lattice ECP5 LFE5U-85F CABGA381",
     "router": "router2",
+    "ternary_path": false,
     "synthesis_cells": {
       "CCU2C": 6713,
       "DP16KD": 24,
-      "LUT4": 24222,
-      "TRELLIS_FF": 5082
+      "LUT4": 24243,
+      "TRELLIS_FF": 5083
     },
-    "fmax_mhz": 26.82,
+    "fmax_mhz": 28.85,
     "target_mhz": 25.0,
     "utilisation": {
-      "Total LUT4s": "42448/83640",
-      "Total DFFs": "5082/83640",
-      "DP16KD": "24/208"
+      "Total LUT4s": "42469/83640",
+      "Total DFFs": "5083/83640",
+      "DP16KD": "24/208",
+      "MULT18X18D": "0/156",
+      "TRELLIS_COMB": "47025/83640"
     }
   }
 }

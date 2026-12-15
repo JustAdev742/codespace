@@ -31,8 +31,9 @@
 //   multiply happens downstream (npu/rtl/lamina_scale.v). GROUP_CHUNKS = 0 keeps the original
 //   behaviour exactly. y_end pulses when OP_COMMIT takes effect, published or not, so the
 //   scale stage can check that each row block ended where its group count said.
-//   (A run-time register in the product; a parameter here so existing instantiations
-//   are unchanged.)
+//   With GROUP_RUNTIME = 1 the group size is the input cfg_group_chunks instead (0 = no
+//   groups), so one engine serves bit-plane and ternary sweeps: the prototype SoC's mode
+//   register drives it (soc/rtl/strata_periph.v). Change it only between sweeps.
 //
 // Two pipeline stages: adder trees, then shift-accumulate.
 // Written in a conservative subset so Verilator, Icarus and Yosys all accept it.
@@ -45,12 +46,14 @@ module lamina_gemv #(
     parameter ACC_W    = 32,
     parameter CHUNK_AW = 4,    // >= clog2(CHUNKS)
     parameter LANE_AW  = 1,    // >= clog2(LANES), min 1
-    parameter GROUP_CHUNKS = 0 // chunks per scale group; 0 = publish only at OP_COMMIT
+    parameter GROUP_CHUNKS = 0, // chunks per scale group; 0 = publish only at OP_COMMIT
+    parameter GROUP_RUNTIME = 0 // 1: chunks per scale group from cfg_group_chunks
 ) (
     input  wire                         clk,
     input  wire                         rst_n,
 
     input  wire  [2:0]                  cfg_trunc_shift,   // planes omitted at the LSB end
+    input  wire  [7:0]                  cfg_group_chunks,  // GROUP_RUNTIME = 1: chunks per scale group, 0 = none
 
     // activation write port: one 32-bit word = 4 activations
     input  wire                         act_we,
@@ -89,7 +92,9 @@ module lamina_gemv #(
     reg  [CHUNK_AW-1:0] chunk_q;
     reg  [ROWS*64-1:0]  sign_q;
     reg  [7:0]          grp_q;          // chunks done in the current scale group
-    wire g_end = (GROUP_CHUNKS != 0) && (s_op == OP_MAG_LAST) && (grp_q == GROUP_CHUNKS - 1);
+    localparam [7:0] GROUP_P = GROUP_CHUNKS;
+    wire [7:0] grp_n = (GROUP_RUNTIME != 0) ? cfg_group_chunks : GROUP_P;
+    wire g_end = (grp_n != 8'd0) && (s_op == OP_MAG_LAST) && (grp_q == grp_n - 8'd1);
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n)                              grp_q <= 8'd0;
         else if (s_valid && s_op == OP_COMMIT)   grp_q <= 8'd0;
@@ -205,7 +210,7 @@ module lamina_gemv #(
                         end
                     end
                     default: begin // OP_COMMIT
-                        if (GROUP_CHUNKS == 0 || dirty) begin
+                        if (grp_n == 8'd0 || dirty) begin
                             y_data  <= acc;
                             y_valid <= 1'b1;
                         end

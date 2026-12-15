@@ -49,7 +49,7 @@ chosen: the carousel keeps a fixed schedule.
 
 `memory/rtl/strata_trit_unpack.v` decodes 64 bytes a clock into Lamina's sign and non-zero planes;
 Lamina publishes one partial sum per scale group in the same beat (`GROUP_CHUNKS`). Verified on
-real weights in Verilator and Icarus, 7 of 7 planted bugs caught, one beat per clock
+real weights in Verilator and Icarus, 9 of 9 planted bugs caught, one beat per clock
 (`verification/results/trit_path.json`). Lamina needs 12 rows at 300 MHz (or 8 at 400 MHz) to
 take two planes per chunk at the flash's 19.2 GB/s: 0.03–0.08 mm² more (estimate).
 
@@ -58,8 +58,20 @@ integer partial sums by the group's scale into an exact fixed-point sum and roun
 so every output is the correctly rounded value of the exact dot product. Chained after the
 unpacker and Lamina on real Bonsai 8B weights and their real scales, 16 of 16 outputs are exact
 in both simulators; 14 of 14 planted bugs caught in its own testbench (`verification/results/scale_stage.json`).
-Size for the product's 8 rows × 32 lanes: about 0.67 million NAND2-equivalents (upper bound), 18%
+Size for the product's 8 rows × 32 lanes: about 0.68 million NAND2-equivalents (upper bound), 18%
 of Lamina.
+
+The whole path also runs inside the integrated prototype SoC, under its firmware: packed bytes
+striped across the four flash tracks, a gearbox into the unpacker's 64-byte beats, Lamina with the
+scale-group size set by a register, scales loaded by firmware into the stage's two banks. Two
+passes on a real Bonsai 8B slice give bit-exact FP32 results in both simulators at five array
+sizes, and six planted bugs (four in the RTL, two in the flash image) each make it fail
+(`verification/results/prototype_soc.json`). The Linux driver runs the same sweeps through a
+new ioctl (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with the path places and routes
+at 68% of the LUTs and 26.2 MHz against 25 MHz, after two fixes: the unpacker's multiplies by 171
+are written as shifts and adds (as `*` they took 518 of the device's 156 multiplier blocks), and
+the scale stage converts to FP32 one clock after its multiply-accumulate (in one clock the path
+took 58.7 ns). At 8 rows the path needs 99% of the logic cells and does not fit this FPGA.
 
 Placement policy: a model whose weights fit in free DRAM runs from DRAM (8B ternary: 1.6 GB, 25
 sweeps/s); larger models stream from flash (27B: 3.1 sweeps/s), with the draft model for
@@ -175,5 +187,8 @@ The brief asked for new RAM and storage technology that makes the phone cheap. T
 
 The GPU licence (a configuration of the right width exists; whether an E-series one does, its
 royalty and the open driver's support do not); a chosen PMIC whose real control loop replaces the
-assumed one in the droop model; and everything rev A also lacked: silicon, a board, and the
-read-disturb measurement that decides whether the flash weight tier lasts.
+assumed one in the droop model; loading one row block's scales while the previous block streams
+(the two banks allow it; the driver loads both before a sweep, so a sweep covers at most two row
+blocks); the ternary path at 8 rows on an FPGA, which needs the larger device of P3; and
+everything rev A also lacked: silicon, a board, and the read-disturb measurement that decides
+whether the flash weight tier lasts.

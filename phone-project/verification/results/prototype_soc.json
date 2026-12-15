@@ -8,17 +8,32 @@
   "chunks": 9,
   "pages_per_track": 5,
   "flash_pages_per_track": 16,
-  "firmware_bytes": 3748,
+  "firmware_bytes": 5260,
+  "ternary": {
+    "weights": "Ternary-Bonsai-8B slice, 8 rows x 1024 inputs, one FP16 scale per row and 128 inputs, packed 5 trits per byte",
+    "row_blocks": 2,
+    "sweeps_per_pass": 1,
+    "passes": 2,
+    "packed_bytes_per_pass": 1664,
+    "carousel_beats_per_track": [
+      13
+    ],
+    "padding_beats": [
+      0
+    ],
+    "first_page": 10,
+    "flash_pages": 16
+  },
   "simulators": {
     "verilator": {
       "result": "PASS",
-      "detail": "cycles=60245",
-      "seconds": 6.4
+      "detail": "cycles=259351",
+      "seconds": 8.5
     },
     "icarus": {
       "result": "PASS",
-      "detail": "cycles=60245",
-      "seconds": 22.6
+      "detail": "cycles=259351",
+      "seconds": 44.2
     }
   },
   "firmware_console": [
@@ -29,7 +44,60 @@
     "flash page reads per track: 15 15 15 10",
     "scrub requested for tracks (bitmask): 7",
     "plane word-sets consumed by the NPU: 396",
+    "ternary pass 1: 16/16 FP32 results equal the golden model bit for bit",
+    "ternary pass 2: 16/16 FP32 results equal the golden model bit for bit",
+    "scale stage errors: 0, banks in use: 0, bad trit bytes: 0",
     "PROTOTYPE PASS"
+  ],
+  "mutations": [
+    {
+      "file": "strata_periph.v",
+      "from": "assign u_in_data   = {s_data, gbuf};",
+      "to": "assign u_in_data   = {gbuf, s_data};",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=259020"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": ".sc_bank(sc_bank)",
+      "to": ".sc_bank(1'b0)",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "simulation hung (timeout)"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": ".cfg_group_chunks(tmode ? grp_chunks : 8'd0)",
+      "to": ".cfg_group_chunks(8'd0)",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "simulation hung (timeout)"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "wire [RES_AW-1:0]  w_row = tmode ? zrow : (res_wp >> MB);",
+      "to": "wire [RES_AW-1:0]  w_row = tmode ? (zrow >> 1) : (res_wp >> MB);",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=259020"
+    },
+    {
+      "file": "flash.hex",
+      "from": "byte 0 of the first ternary beat (122)",
+      "to": "123: a valid code word changed to another",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "ternary pass 1: 14/16 FP32 results equal the golden model bit for bit | ternary pass 2: 14/16 FP32 results equal the golden model bit for bit | scale stage errors: 0, banks in use: 0, bad trit bytes: 0"
+    },
+    {
+      "file": "flash.hex",
+      "from": "byte 0 of the first ternary beat (122)",
+      "to": "247: a byte that is not a base-3 code word",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "ternary pass 1: 14/16 FP32 results equal the golden model bit for bit | ternary pass 2: 14/16 FP32 results equal the golden model bit for bit | scale stage errors: 0, banks in use: 0, bad trit bytes: 2"
+    }
   ],
   "other_configurations": [
     {
@@ -41,11 +109,11 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "cycles=63603"
+          "detail": "cycles=270240"
         },
         "icarus": {
           "result": "PASS",
-          "detail": "cycles=63603"
+          "detail": "cycles=270240"
         }
       }
     },
@@ -58,11 +126,11 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "cycles=46503"
+          "detail": "cycles=157963"
         },
         "icarus": {
           "result": "PASS",
-          "detail": "cycles=46503"
+          "detail": "cycles=157963"
         }
       }
     },
@@ -75,11 +143,11 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "cycles=59069"
+          "detail": "cycles=257702"
         },
         "icarus": {
           "result": "PASS",
-          "detail": "cycles=59069"
+          "detail": "cycles=257702"
         }
       }
     },
@@ -92,11 +160,11 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "cycles=89597"
+          "detail": "cycles=470335"
         },
         "icarus": {
           "result": "PASS",
-          "detail": "cycles=89597"
+          "detail": "cycles=470335"
         }
       }
     }

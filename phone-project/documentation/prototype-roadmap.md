@@ -8,15 +8,15 @@ marked; none is a quotation. Software milestones are in `operating-system/README
 
 | Step | What exists | Evidence |
 |---|---|---|
-| P0 | **Simulation prototype (done).** A small SoC (RISC-V control core, emulated flash, weight carousel, Lamina NPU) runs firmware that streams real model weights from "flash" through the carousel into the NPU and checks every result against the golden model. | `soc/run_proto.py`: PASS in Verilator and Icarus, 60,245 cycles (`verification/results/prototype_soc.json`) |
+| P0 | **Simulation prototype (done).** A small SoC (RISC-V control core, emulated flash, weight carousel, Lamina NPU) runs firmware that streams real model weights from "flash" through the carousel into the NPU and checks every result against the golden model. Built with rev B's ternary path, the same firmware then runs two passes of ternary sweeps on a real Ternary Bonsai 8B slice: packed base-3 bytes striped over the four flash tracks, the unpacker, Lamina in scale-group mode and the FP16 scale stage, every FP32 result bit-exact. | `soc/run_proto.py`: PASS in Verilator and Icarus at five array sizes, 259,351 cycles for the default 4 rows × 2 lanes; planted bugs in the ternary path caught (`verification/results/prototype_soc.json`) |
 | P0 | **The same firmware on the XiangShan core (done).** The generated Kunminghu core replaces the small control core, with the weight path on its AXI bus. | `cpu/sim/run_xs_sim.py`: PASS in Verilator, 77,512 cycles, 32 of 32 results in each of 3 sweeps (`verification/results/xiangshan_sim.json`) |
 | P0 | **Verified boot to Linux in emulation (done).** | `firmware/tests/boot_linux.py`: 8/8 (`verification/results/linux_boot.json`) |
-| P0 | **Linux driver against the RTL (done at prototype scale).** Linux in QEMU, every register access carried to a Verilator build of the weight path. | `drivers/run_driver_test.py`: 19/19, 5 planted faults caught (`verification/results/linux_driver.json`) |
+| P0 | **Linux driver against the RTL (done at prototype scale).** Linux in QEMU, every register access carried to a Verilator build of the weight path. | `drivers/run_driver_test.py`: 27/27 with bit-plane and ternary sweeps, 9 planted faults caught (`verification/results/linux_driver.json`) |
 | P0 | **Flash-management core against a NAND simulator (done).** | `operating-system/flash/run_tests.py`: 12/12 on 5 seeds, 8 planted faults caught (`verification/results/flash_ftl.json`) |
 | P0 | **Mechanical model (done).** Every part as a solid, no interference; STEP file. | `mechanical/build_cad.py` (`verification/results/mechanical.json`) |
 | P0 | **Main board placed and rule-checked (done); routed by machine as a study (done): 98.8% of connections, no DRC violations besides the 31 open connections, four rails not reaching their regulator, NAND byte lanes delay-matched only to 25–81 ps (3 ps needed; the PHY's per-bit deskew takes the rest), no power-integrity or impedance work.** | `motherboard/gen/check.py`, `make route` (`verification/results/motherboard.json`, `motherboard_routing.json`, `nand_length_matching.json`) |
 | P0 | **FPGA fit of the prototype SoC.** Place-and-route only; nothing was loaded on a board. | Section "FPGA fit" below |
-| P0 | **Rev B ternary path in simulation (done).** Base-3 weight bytes decoded by `strata_trit_unpack` into Lamina with scale groups, then the FP16 scale stage `lamina_scale` (one FP32 rounding per output), on real Ternary Bonsai 8B weights and scales; a start-up current ramp for the weight stream, sized against a modelled regulator loop. | `memory/tb/run_trit_tb.py`, `npu/tb/run_scale_tb.py`, `npu/tb/run_ramp_tb.py`: PASS in Verilator and Icarus (`verification/results/trit_path.json`, `scale_stage.json`, `lamina_ramp.json`); `power/results/droop_ramp.json` |
+| P0 | **Rev B ternary path in simulation (done).** Base-3 weight bytes decoded by `strata_trit_unpack` into Lamina with scale groups, then the FP16 scale stage `lamina_scale` (one FP32 rounding per output), on real Ternary Bonsai 8B weights and scales; a start-up current ramp for the weight stream, sized against a modelled regulator loop. The path is also inside the simulation prototype above. | `memory/tb/run_trit_tb.py`, `npu/tb/run_scale_tb.py`, `npu/tb/run_ramp_tb.py`: PASS in Verilator and Icarus (`verification/results/trit_path.json`, `scale_stage.json`, `lamina_ramp.json`); `power/results/droop_ramp.json` |
 
 No hardware exists. Everything from P1 on needs equipment this project does not have.
 
@@ -50,19 +50,30 @@ in both simulators.
 
 | NPU rows × lanes | RTL revision | Synthesis | Place and route |
 |---|---|---|---|
-| **4 × 2** | **Current** | 14,493 LUT4, 544 RAM cells (16 × 4), 3,515 flip-flops, 17 block RAMs | **Routed: 25,231 of 83,640 LUT4 (30%); 37.8 MHz against the 25 MHz target** |
-| **8 × 2** (the product's row count) | **Current** | 24,222 LUT4, 6,713 carry cells, 800 RAM cells, 5,082 flip-flops, 24 block RAMs | **Routed: 42,448 of 83,640 LUT4 (51%); 26.8 MHz against 25 MHz.** Needed nextpnr's `router2`: on the first run the default router had not finished after 20 minutes of routing and `router2` took 151 s |
+| **4 × 2 with the ternary path** | **Current** | 40,208 LUT4, 6,534 carry cells, 560 RAM cells (16 × 4), 7,380 flip-flops, 18 block RAMs, 6 multiplier blocks | **Routed: 56,636 of 83,640 LUT4 (68%; 72% of logic cells); 26.2 MHz against the 25 MHz target.** The default router took 12.5 minutes |
+| 4 × 2 with the ternary path | Scale stage multiplying, adding and converting to FP32 in one clock | 39,814 LUT4, 6,534 carry cells, 7,227 flip-flops, 18 block RAMs | Routed at 67%, but 17.0 MHz: that one-clock path took 58.7 ns |
+| 4 × 2 with the ternary path | Unpacker's constant multiplies written with `*` | 31,768 LUT4, 518 multiplier blocks | **Failed:** synthesis put the 512 multiplies by 171 on multiplier blocks, 518 against the device's 156 |
+| 4 × 2, bit-plane path only | Before the ternary path (run on 2026-12-15) | 14,493 LUT4, 544 RAM cells (16 × 4), 3,515 flip-flops, 17 block RAMs | Routed: 25,231 of 83,640 LUT4 (30%); 37.8 MHz against the 25 MHz target |
+| **8 × 2** (the product's row count), bit-plane path only | **Current** | 24,243 LUT4, 6,713 carry cells, 800 RAM cells, 5,083 flip-flops, 24 block RAMs | **Routed: 42,469 of 83,640 LUT4 (51%); 28.9 MHz against 25 MHz.** Needs nextpnr's `router2` (132 s): on the first run the default router had not finished after 20 minutes of routing |
+| 8 × 2 with the ternary path | Current | 51,694 LUT4, 9,902 carry cells, 11,628 flip-flops, 27 block RAMs, 10 multiplier blocks | **Does not fit:** packs to 82,662 of 83,640 logic cells (99%); the placer was stopped after 4 minutes, still far from a legal placement (`prototype_soc_fpga_8x2_ternary.json`, `make fpga-large-ternary`) |
 | 8 × 4 | Current | 36,845 LUT4, 12,549 carry cells, 1,056 RAM cells, 7,190 flip-flops, 24 block RAMs | **Does not route.** It packs to 92% of the logic cells; the default router was far from finishing after 19 minutes of routing, and `router2` stalled at about 19,000 overused wires after 20 passes and was stopped. This size passes in simulation; on an FPGA it needs a larger device |
 | 4 × 2 | Single-tree add unit, memories still in flip-flops | 67,911 LUT4, 36,277 flip-flops, 17 block RAMs | 90% of the LUT4s; stopped when the synthesis log showed the cause |
 | 1 × 2 | First | 35,229 LUT4, 22,812 flip-flops, 11 block RAMs | Routed at 49% of the LUT4s but only 4.8 MHz |
 | 2 × 2 | First | 51,932 LUT4, 27,300 flip-flops, 13 block RAMs | Not finished: stopped by this environment's time limit after about 70 minutes |
 | 4 × 2 | First | 85,470 LUT4, 36,276 flip-flops, 17 block RAMs | **Failed:** 103,832 of 83,640 logic cells (124%) |
 
-The two "Current" rows were run again on 2026-12-15, after the weight path was repackaged as one
-peripheral with a small system block for the Linux driver and the XiangShan simulation. The 4 × 2
-build moved from 37.4 to 37.8 MHz; the 8 × 2 build fell from 28.6 to 26.8 MHz, 7% above its target
-where it had been 14% above. Place and route is not deterministic to that precision and the margin
-at 8 × 2 is thin; the 8 × 4 row was not run again.
+The rev B ternary path (the unpacker with its gearbox, and the FP16 scale stage) is built into the
+4 × 2 configuration, and it took two fixes to fit. Written with `*`, the unpacker's 512 multiplies
+by 171 went onto multiplier blocks, 518 against the device's 156; written as shifts and adds they
+map to logic. The scale stage multiplied, added into its 76-bit accumulator and converted to FP32
+in one clock, 58.7 ns; the conversion now has a clock of its own, as the chip's 3.3 ns clock would
+also want (no timing analysis has been run for its process).
+The slowest path is now a carousel FIFO read through the unpacker's four chained divisions by 3
+into its slot buffer (38.2 ns); a register after the decode is the next step for a faster build.
+The path adds about 31,000 to the LUT4 count, most of it the unpacker's 64-byte-a-clock decode,
+so at 8 rows it does not fit this device. The 8 × 2 build without it was run again on the final
+RTL: 28.9 MHz, where the run before gave 26.8 and the one before that 28.6, so place and route is
+not deterministic to that precision. The 8 × 4 row was not run again.
 
 What the failed attempts found, in order of effect:
 
@@ -80,6 +91,7 @@ What the failed attempts found, in order of effect:
 The critical path runs from a FIFO read pointer through the RAM read and the add tree to the
 first pipeline register, which is where a faster build would add a register stage.
 
-What this means for P2 and P3: an ECP5-85F is enough for the carousel, the control core and an
-8-row, 2-lane engine at 25 MHz. Four lanes at eight rows, a XiangShan core or DRAM need the larger
+What this means for P2 and P3: an ECP5-85F is enough for the carousel, the control core and a
+4-row, 2-lane engine with the ternary path at 25 MHz, or an 8-row, 2-lane engine without it. The
+ternary path at eight rows, four lanes at eight rows, a XiangShan core or DRAM need the larger
 device P3 already assumes. No board was priced or selected.

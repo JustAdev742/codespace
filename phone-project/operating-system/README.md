@@ -38,7 +38,7 @@ Two pieces of the S1's own software now exist and are tested, both without hardw
 
 | Piece | Where | Tested how | Result |
 |---|---|---|---|
-| Linux driver for the weight path (carousel, Lamina, result memory) as the RTL prototype packages it | `drivers/linux/strata_wp.c`, `drivers/README.md` | Linux 6.17 in QEMU, with every register access carried to a Verilator build of the RTL | 19 of 19 checks; 5 of 5 planted faults caught (`verification/results/linux_driver.json`) |
+| Linux driver for the weight path (carousel, Lamina, result memory) as the RTL prototype packages it | `drivers/linux/strata_wp.c`, `drivers/README.md` | Linux 6.17 in QEMU, with every register access carried to a Verilator build of the RTL | 27 of 27 checks, including ternary sweeps; 9 of 9 planted faults caught (`verification/results/linux_driver.json`) |
 | Flash-management layer for raw NAND (both storage tiers) | `operating-system/flash/` | Against a NAND simulator: power cuts, wear-out, bad blocks, read disturb, corruption | 12 of 12 tests on 5 seeds and under sanitizers; 8 of 8 planted faults caught (`verification/results/flash_ftl.json`) |
 
 Neither has touched silicon or a NAND device, and the glue between them is not written.
@@ -136,7 +136,7 @@ Steps 2 and 4 are what `soc/firmware/main.c` does on the prototype, at register 
 |---|---|---|---|
 | S0 | Verified boot chain to Linux in emulation | `boot_linux.py` 8/8 | **Done** |
 | S1 | QEMU machine model `strata-s1` (memory map of `strata-s1.dtsi`, device models for the carousel and NPU derived from the Python golden models) | `strata-one.dts` boots; firmware of the RTL prototype runs unchanged on the model | Replaced in part: QEMU's `virt` machine with one added device that forwards the weight-path registers to the RTL itself (`drivers/cosim/`). No full S1 machine model |
-| S2 | Carousel and Lamina kernel drivers | A small language model generates text through the drivers in emulation; results equal the golden model | **Driver done at prototype scale**: sweeps through `/dev/strata-wp` equal the golden model, 19 of 19 checks. No language-model runtime on top yet |
+| S2 | Carousel and Lamina kernel drivers | A small language model generates text through the drivers in emulation; results equal the golden model | **Driver done at prototype scale**: sweeps through `/dev/strata-wp` equal the golden model for bit-plane and ternary weights, 27 of 27 checks. No language-model runtime on top yet |
 | S3 | FPGA platform: XiangShan (Nanhu) on a large FPGA board + carousel + Lamina + a raw NAND daughter card | Linux boots on the FPGA; a sweep from real NAND matches the golden model; read-disturb measured | Not started; needs hardware (see `documentation/prototype-roadmap.md`) |
 | S4 | Flash management for Tier U | A file system survives power-cut and wear tests on real NAND | **Core written, passes those tests against a NAND simulator** (`operating-system/flash/`); nothing on real NAND, no block driver |
 | S5 | Display, GPU, camera pipelines on the vendor's FPGA or evaluation platforms | Mobile shell renders; camera preview | Needs IP licences |

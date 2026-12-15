@@ -16,7 +16,7 @@ module cosim_top (
 );
     strata_periph #(.FLASH_IMAGE("flash.hex"), .ROWS(`SOC_ROWS), .LANES(`SOC_LANES), .CHUNKS(`SOC_CHUNKS),
                     .CHUNK_AW(`SOC_CHUNK_AW), .LANE_AW(`SOC_LANE_AW), .TRACKS(`SOC_TRACKS),
-                    .PAGE_BEATS(`SOC_PAGE_BEATS), .NPAGES(`SOC_NPAGES)) u_periph (
+                    .PAGE_BEATS(`SOC_PAGE_BEATS), .NPAGES(`SOC_NPAGES), .TERNARY(`SOC_TERNARY)) u_periph (
         .clk(clk), .rst_n(rst_n), .req(req), .we(we), .addr(addr), .wdata(wdata),
         .ready(ready), .rdata(rdata), .irq(irq), .running(running));
 endmodule

@@ -8,17 +8,32 @@
   "chunks": 9,
   "pages_per_track": 5,
   "flash_pages_per_track": 16,
-  "firmware_bytes": 3748,
+  "firmware_bytes": 5260,
+  "ternary": {
+    "weights": "Ternary-Bonsai-8B slice, 8 rows x 1024 inputs, one FP16 scale per row and 128 inputs, packed 5 trits per byte",
+    "row_blocks": 2,
+    "sweeps_per_pass": 1,
+    "passes": 2,
+    "packed_bytes_per_pass": 1664,
+    "carousel_beats_per_track": [
+      13
+    ],
+    "padding_beats": [
+      0
+    ],
+    "first_page": 10,
+    "flash_pages": 16
+  },
   "simulators": {
     "verilator": {
       "result": "PASS",
-      "detail": "cycles=60245",
-      "seconds": 10.2
+      "detail": "cycles=259351",
+      "seconds": 8.3
     },
     "icarus": {
       "result": "PASS",
-      "detail": "cycles=60245",
-      "seconds": 23.6
+      "detail": "cycles=259351",
+      "seconds": 45.3
     }
   },
   "firmware_console": [
@@ -29,24 +44,30 @@
     "flash page reads per track: 15 15 15 10",
     "scrub requested for tracks (bitmask): 7",
     "plane word-sets consumed by the NPU: 396",
+    "ternary pass 1: 16/16 FP32 results equal the golden model bit for bit",
+    "ternary pass 2: 16/16 FP32 results equal the golden model bit for bit",
+    "scale stage errors: 0, banks in use: 0, bad trit bytes: 0",
     "PROTOTYPE PASS"
   ],
   "fpga": {
     "status": "placed and routed (no bitstream loaded on hardware)",
     "device": "Lattice ECP5 LFE5U-85F CABGA381",
     "router": "router1",
+    "ternary_path": true,
     "synthesis_cells": {
-      "CCU2C": 3737,
-      "DP16KD": 17,
-      "LUT4": 14493,
-      "TRELLIS_FF": 3515
+      "CCU2C": 6534,
+      "DP16KD": 18,
+      "LUT4": 40208,
+      "TRELLIS_FF": 7380
     },
-    "fmax_mhz": 37.77,
+    "fmax_mhz": 26.17,
     "target_mhz": 25.0,
     "utilisation": {
-      "Total LUT4s": "25231/83640",
-      "Total DFFs": "3515/83640",
-      "DP16KD": "17/208"
+      "Total LUT4s": "56636/83640",
+      "Total DFFs": "7380/83640",
+      "DP16KD": "18/208",
+      "MULT18X18D": "6/156",
+      "TRELLIS_COMB": "60568/83640"
     }
   }
 }

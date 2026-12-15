@@ -31,12 +31,16 @@
 // Partial sums (lamina_gemv side)
 //   y_valid/y_data exactly as lamina_gemv publishes them (item i = r*LANES + l at
 //   [i*IN_W +: IN_W]); y_end is lamina_gemv's end-of-row-block pulse. The stage counts groups
-//   against the published group count, folds the final FP32 conversion into the pass of a
-//   block's last group, and checks that y_end arrives with or after that group.
+//   against the published group count and checks that y_end arrives with or after a block's
+//   last group. The pass of that last group stores the finished exact sums; the FP32
+//   conversion runs on them in the next clock, so the multiply-accumulate and the
+//   normalise-and-round logic sit in different clock cycles.
 //
 // Results
 //   One row block gives NSTEP = ROWS*LANES/MACS beats on z: beat z_step carries items
 //   z_step*MACS .. z_step*MACS + MACS - 1, item j at [32j +: 32]; z_last marks the final beat.
+//   A beat leaves two clocks after the pass that completes it (one in the multiply-accumulate,
+//   one in the converter).
 //
 // Throughput
 //   MACS multiply-accumulate units take NSTEP cycles per published group. One group may wait
@@ -172,8 +176,11 @@ module lamina_scale #(
     // ---------------------------------------------------------------- multiply-accumulate units
     reg  [N*AX-1:0]    acc;
     wire [MACS*AX-1:0] mac_sum;
-    wire [MACS*32-1:0] mac_f;
     wire [MACS-1:0]    mac_nan;
+    reg                x_valid, x_last;          // converter stage: a block's finished exact sums
+    reg  [STEP_AW-1:0] x_step;
+    reg  [MACS*AX-1:0] x_sum;
+    reg  [MACS-1:0]    x_nan;
     genvar j;
     generate
         for (j = 0; j < MACS; j = j + 1) begin : g_mac
@@ -202,7 +209,6 @@ module lamina_scale #(
             wire signed [AX-1:0]    term   = sg ? -mag : mag;
             wire        [AX-1:0]    sum    = acc_sel + term;
             assign mac_sum[j*AX +: AX] = sum;
-            assign mac_f[j*32 +: 32]   = fp32(sum);
             assign mac_nan[j]          = nan_sel;
         end
     endgenerate
@@ -232,11 +238,18 @@ module lamina_scale #(
             z_step      <= {STEP_AW{1'b0}};
             z_last      <= 1'b0;
             z_data      <= {MACS*32{1'b0}};
+            x_valid     <= 1'b0;
+            x_step      <= {STEP_AW{1'b0}};
+            x_last      <= 1'b0;
+            x_sum       <= {MACS*AX{1'b0}};
+            x_nan       <= {MACS{1'b0}};
             err         <= 5'd0;
             stat_blocks <= 32'd0;
         end else begin
             z_valid <= 1'b0;
             z_last  <= 1'b0;
+            x_valid <= 1'b0;
+            x_last  <= 1'b0;
 
             // banks: a publish sets busy, the end of a block's last group clears it
             busy_n = busy_q;
@@ -295,14 +308,23 @@ module lamina_scale #(
                 for (i = 0; i < N; i = i + 1)
                     if (a_step == i / MACS)
                         acc[i*AX +: AX] <= a_last ? {AX{1'b0}} : mac_sum[(i % MACS)*AX +: AX];
-                if (a_last) begin
-                    z_valid <= 1'b1;
-                    z_step  <= a_step;
-                    z_last  <= a_done;
-                    for (i = 0; i < MACS; i = i + 1)
-                        z_data[i*32 +: 32] <= mac_nan[i] ? QNAN : mac_f[i*32 +: 32];
-                    if (a_done) stat_blocks <= stat_blocks + 32'd1;
+                if (a_last) begin                // the block's sums are final: to the converter
+                    x_valid <= 1'b1;
+                    x_step  <= a_step;
+                    x_last  <= a_done;
+                    x_sum   <= mac_sum;
+                    x_nan   <= mac_nan;
                 end
+            end
+
+            // FP32 conversion, one clock after the multiply-accumulate pass
+            if (x_valid) begin
+                z_valid <= 1'b1;
+                z_step  <= x_step;
+                z_last  <= x_last;
+                for (i = 0; i < MACS; i = i + 1)
+                    z_data[i*32 +: 32] <= x_nan[i] ? QNAN : fp32(x_sum[i*AX +: AX]);
+                if (x_last) stat_blocks <= stat_blocks + 32'd1;
             end
         end
     end

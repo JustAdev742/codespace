@@ -18,7 +18,10 @@
 //   error that escaped ECC shows up here instead of silently becoming weights).
 //
 // Digit extraction uses q = (v*171) >> 9, which equals v/3 for every 8-bit v (checked
-// exhaustively by trit_pack.check_div3 and by the all_codes test case): no divider.
+// exhaustively by trit_pack.check_div3 and by the all_codes test case): no divider. The
+// constant multiplies are written as shifts and adds, which is what they become in gates
+// anyway; written as `*`, FPGA synthesis maps each of the 512 onto a multiplier block, and an
+// ECP5-85F has 156.
 // Written in the same conservative subset as lamina_gemv (Verilator, Icarus, Yosys).
 `default_nettype none
 module strata_trit_unpack #(
@@ -56,25 +59,38 @@ module strata_trit_unpack #(
     localparam [F_W-1:0] CAP_F = CAP, IN_F = IN_SLOTS, CH_F = CH_SLOTS;
 
     // ------------------------------------------------------------ decode one beat
+    function [15:0] mul171;                  // v * 171 = v * (128 + 32 + 8 + 2 + 1)
+        input [7:0] v;
+        begin
+            mul171 = ({8'd0, v} << 7) + ({8'd0, v} << 5) + ({8'd0, v} << 3) + ({8'd0, v} << 1) + {8'd0, v};
+        end
+    endfunction
+    function [7:0] mul3;                     // q * 3, modulo 256
+        input [7:0] q;
+        begin
+            mul3 = {q[6:0], 1'b0} + q;
+        end
+    endfunction
+
     wire [IN_SLOTS*64-1:0] dec_sgn, dec_nz;
     wire [IN_BYTES-1:0]    dec_bad;
     genvar b, j;
     generate
         for (b = 0; b < IN_BYTES; b = b + 1) begin : g_byte
             wire [7:0]  v0 = in_data[b*8 +: 8];
-            wire [15:0] m0 = v0 * 16'd171;
+            wire [15:0] m0 = mul171(v0);
             wire [7:0]  q0 = m0[15:9];
-            wire [15:0] m1 = q0 * 16'd171;
+            wire [15:0] m1 = mul171(q0);
             wire [7:0]  q1 = m1[15:9];
-            wire [15:0] m2 = q1 * 16'd171;
+            wire [15:0] m2 = mul171(q1);
             wire [7:0]  q2 = m2[15:9];
-            wire [15:0] m3 = q2 * 16'd171;
+            wire [15:0] m3 = mul171(q2);
             wire [7:0]  q3 = m3[15:9];
             wire [9:0]  d;                    // five 2-bit digits
-            assign d[1:0] = v0 - 8'd3 * q0;
-            assign d[3:2] = q0 - 8'd3 * q1;
-            assign d[5:4] = q1 - 8'd3 * q2;
-            assign d[7:6] = q2 - 8'd3 * q3;
+            assign d[1:0] = v0 - mul3(q0);
+            assign d[3:2] = q0 - mul3(q1);
+            assign d[5:4] = q1 - mul3(q2);
+            assign d[7:6] = q2 - mul3(q3);
             assign d[9:8] = q3[1:0];
             assign dec_bad[b] = (v0 > 8'd242);
             for (j = 0; j < 5; j = j + 1) begin : g_digit

@@ -26,12 +26,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=81",
-     "seconds": 5.8
+     "seconds": 13.3
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=81",
-     "seconds": 8.7
+     "seconds": 8.6
     }
    }
   },
@@ -60,12 +60,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=28",
-     "seconds": 6.3
+     "seconds": 11.1
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=28",
-     "seconds": 4.5
+     "seconds": 2.9
     }
    }
   },
@@ -94,12 +94,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=49",
-     "seconds": 6.3
+     "seconds": 39.1
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=49",
-     "seconds": 2.8
+     "seconds": 2.9
     }
    }
   },
@@ -128,12 +128,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=11",
-     "seconds": 5.6
+     "seconds": 11.2
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=11",
-     "seconds": 1.6
+     "seconds": 1.4
     }
    }
   },
@@ -157,7 +157,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=21 results=6 bad_bytes=1 cycles=28",
-     "seconds": 5.8
+     "seconds": 10.9
     },
     "icarus": {
      "result": "PASS",
@@ -176,14 +176,14 @@
   "icarus": {
    "result": "PASS",
    "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=69",
-   "seconds": 7.6
+   "seconds": 8.3
   }
  },
  "mutation_check": [
   {
    "file": "strata_trit_unpack.v",
-   "from": "wire [15:0] m0 = v0 * 16'd171;",
-   "to": "wire [15:0] m0 = v0 * 16'd170;",
+   "from": "({8'd0, v} << 3)",
+   "to": "({8'd0, v} << 2)",
    "tb_result": "FAIL",
    "killed": true,
    "detail": "errors=24 beats=21/21 results=6/6"
@@ -230,8 +230,8 @@
   },
   {
    "file": "lamina_gemv.sv",
-   "from": "if (GROUP_CHUNKS == 0 || dirty) begin",
-   "to": "if (GROUP_CHUNKS == 0) begin",
+   "from": "if (grp_n == 8'd0 || dirty) begin",
+   "to": "if (grp_n == 8'd0) begin",
    "tb_result": "FAIL",
    "killed": true,
    "detail": "errors=3 beats=21/21 results=3/6"

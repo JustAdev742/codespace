@@ -23,7 +23,7 @@ FR_PASSES   ?= 2
 FR_SECONDS  ?= 3600
 GRID_SECONDS ?= 1500
 
-.PHONY: help venv quick trit ternary-stats ramp scale fps droop silicon power-revb mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
+.PHONY: help venv quick trit ternary-stats ramp scale fps droop silicon power-revb mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages fpga-large fpga-large-ternary
 
 help:
 	@grep -E '^[a-z][a-z0-9-]*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -57,10 +57,12 @@ ternary-stats: ## zero fraction, entropy and packing of real ternary models, by 
 	$(PY) -I memory/ternary/ternary_stats.py --cache $(CACHE)
 soc: ## integrated prototype SoC running firmware in two simulators
 	$(PY) soc/run_proto.py
-fpga: ## place and route the prototype SoC (4 rows x 2 lanes) for an ECP5-85F; about 15 minutes
+fpga: ## place and route the prototype SoC (4 rows x 2 lanes, with the ternary path) for an ECP5-85F; about 25 minutes
 	$(PY) soc/run_proto.py --rows 4 --lanes 2 --fpga --build build/soc_fpga --out verification/results/prototype_soc_fpga.json
-fpga-large: ## the same for 8 rows x 2 lanes (the product's row count), with nextpnr's faster router
-	$(PY) soc/run_proto.py --rows 8 --lanes 2 --fpga --router router2 --build build/soc_fpga_8x2 --out verification/results/prototype_soc_fpga_8x2.json
+fpga-large: ## the same for 8 rows x 2 lanes (the product's row count) without the ternary path, with nextpnr's faster router
+	$(PY) soc/run_proto.py --rows 8 --lanes 2 --no-ternary --fpga --router router2 --build build/soc_fpga_8x2 --out verification/results/prototype_soc_fpga_8x2.json
+fpga-large-ternary: ## 8 x 2 with the ternary path: records that it packs to 99% of the logic cells; place and route is stopped after 4 minutes
+	$(PY) soc/run_proto.py --rows 8 --lanes 2 --fpga --router router2 --pnr-timeout 240 --build build/soc_fpga_8x2t --out verification/results/prototype_soc_fpga_8x2_ternary.json
 xiangshan-sim: ## run firmware on the generated XiangShan core, with the weight path on its bus (needs XS_RTL=.../build/rtl; about 10 minutes)
 	$(PY) cpu/sim/run_xs_sim.py --xs-rtl $(XS_RTL)
 

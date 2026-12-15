@@ -13,6 +13,8 @@
  *   ioctl(fd, STRATA_WP_SWEEP, &sweep)        stream the weights once; sleeps until the results are stored
  *   pread(fd, buf, n, off)                    results of the last sweep, signed 32-bit, little-endian
  *   ioctl(fd, STRATA_WP_SCRUB, &scrub)        read-disturb counters; acknowledge scrub requests
+ *   ioctl(fd, STRATA_WP_TERNARY_SWEEP, &t)    rev B: stream packed ternary weights once with their FP16
+ *                                             group scales; results are FP32 bit patterns
  */
 #ifndef _UAPI_STRATA_WP_H
 #define _UAPI_STRATA_WP_H
@@ -28,8 +30,13 @@ struct strata_wp_caps {
 	__u32 tracks;           /* sign plane + magnitude planes */
 	__u32 act_chunks;       /* 64-activation chunks per lane */
 	__u32 result_words;     /* capacity of the result memory */
-	__u32 reserved[3];
+	__u32 flags;            /* STRATA_WP_CAP_* */
+	__u32 scale_groups;     /* ternary: FP16 scale groups per row block, at most */
+	__u32 reserved;
 };
+
+#define STRATA_WP_CAP_TERNARY        (1u << 0)   /* the rev B ternary path is built in */
+#define STRATA_WP_TERNARY_MAX_BLOCKS 2           /* one scale bank per row block in a ternary sweep */
 
 struct strata_wp_act {
 	__u32 lane;
@@ -60,10 +67,33 @@ struct strata_wp_scrub {
 	__u32 reads[STRATA_WP_MAX_TRACKS];        /* out: page reads per track before the acknowledgement */
 };
 
+/*
+ * A ternary sweep. The flash holds the sweep's weights packed five trits per byte (base 3, in
+ * the engine's order: chunk, row, column), cut into carousel beats and dealt to the tracks
+ * round-robin, track 0 first; `beats` per track, padding included. Activations are those of the
+ * last STRATA_WP_SET_ACT per lane. The two scale banks of the hardware bound a sweep to two row
+ * blocks: larger layers take several sweeps.
+ */
+struct strata_wp_ternary {
+	__u32 chunks;           /* in: 64-column chunks per row block, at most act_chunks */
+	__u32 blocks;           /* in: row blocks, 1 .. STRATA_WP_TERNARY_MAX_BLOCKS */
+	__u32 group_chunks;     /* in: chunks per FP16 scale group (2: one scale per 128 weights); divides chunks */
+	__u32 beats;            /* in: carousel beats per track */
+	__u32 pages;            /* in: flash pages per track */
+	__u32 timeout_ms;       /* in: 0 = driver default */
+	__u32 track_base[STRATA_WP_MAX_TRACKS];   /* in: first flash page of each track's share */
+	__u64 scales;           /* in: user pointer to __u16 FP16 bit patterns, [block][row][group] */
+	__u32 result_blocks;    /* out: row blocks stored; results = blocks * rows * lanes FP32 words */
+	__u32 bad_bytes;        /* out: packed bytes that were not base-3 code words, since reset */
+	__u32 scale_errors;     /* out: the scale stage's sticky error flags; 0 on success */
+	__u32 reserved;
+};
+
 #define STRATA_WP_GET_CAPS   _IOR('S', 0x01, struct strata_wp_caps)
 #define STRATA_WP_SET_ACT    _IOW('S', 0x02, struct strata_wp_act)
 #define STRATA_WP_SET_LAYER  _IOW('S', 0x03, struct strata_wp_layer)
 #define STRATA_WP_SWEEP      _IOWR('S', 0x04, struct strata_wp_sweep)
 #define STRATA_WP_SCRUB      _IOWR('S', 0x05, struct strata_wp_scrub)
+#define STRATA_WP_TERNARY_SWEEP _IOWR('S', 0x06, struct strata_wp_ternary)
 
 #endif

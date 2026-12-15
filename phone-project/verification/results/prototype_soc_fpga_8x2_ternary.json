@@ -1,0 +1,71 @@
+{
+  "all_pass": true,
+  "weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude",
+  "rows": 8,
+  "lanes": 2,
+  "tracks": 4,
+  "row_blocks": 2,
+  "chunks": 9,
+  "pages_per_track": 3,
+  "flash_pages_per_track": 16,
+  "firmware_bytes": 5256,
+  "ternary": {
+    "weights": "Ternary-Bonsai-8B slice, 8 rows x 1024 inputs, one FP16 scale per row and 128 inputs, packed 5 trits per byte",
+    "row_blocks": 1,
+    "sweeps_per_pass": 1,
+    "passes": 2,
+    "packed_bytes_per_pass": 1664,
+    "carousel_beats_per_track": [
+      7
+    ],
+    "padding_beats": [
+      2
+    ],
+    "first_page": 8,
+    "flash_pages": 16
+  },
+  "simulators": {
+    "verilator": {
+      "result": "PASS",
+      "detail": "cycles=257702",
+      "seconds": 10.9
+    },
+    "icarus": {
+      "result": "PASS",
+      "detail": "cycles=257702",
+      "seconds": 47.6
+    }
+  },
+  "firmware_console": [
+    "Strata prototype SoC: flash tracks -> carousel -> Lamina NPU",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 2 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "flash page reads per track: 9 9 9 6",
+    "scrub requested for tracks (bitmask): 7",
+    "plane word-sets consumed by the NPU: 198",
+    "ternary pass 1: 16/16 FP32 results equal the golden model bit for bit",
+    "ternary pass 2: 16/16 FP32 results equal the golden model bit for bit",
+    "scale stage errors: 0, banks in use: 0, bad trit bytes: 0",
+    "PROTOTYPE PASS"
+  ],
+  "fpga": {
+    "status": "place-and-route did not finish within 240 s and was stopped",
+    "device": "Lattice ECP5 LFE5U-85F CABGA381",
+    "router": "router2",
+    "ternary_path": true,
+    "synthesis_cells": {
+      "CCU2C": 9902,
+      "DP16KD": 27,
+      "LUT4": 51694,
+      "TRELLIS_FF": 11628
+    },
+    "utilisation": {
+      "Total LUT4s": "76490/83640",
+      "Total DFFs": "11628/83640",
+      "DP16KD": "27/208",
+      "MULT18X18D": "10/156",
+      "TRELLIS_COMB": "82662/83640"
+    }
+  }
+}

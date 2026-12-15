@@ -29,7 +29,8 @@ module strata_proto_soc #(
     parameter PAGE_BEATS   = 8,
     parameter NPAGES       = 16,
     parameter RES_AW       = 8,
-    parameter CLKS_PER_BIT = 217       // 115200 baud at 25 MHz
+    parameter CLKS_PER_BIT = 217,      // 115200 baud at 25 MHz
+    parameter TERNARY      = 0         // 1: the weight path also carries the rev B ternary path
 ) (
     input  wire       clk,
     input  wire       rst_n,
@@ -82,7 +83,8 @@ module strata_proto_soc #(
     wire        per_ready;
     wire [31:0] per_rdata;
     strata_periph #(.FLASH_IMAGE(FLASH_IMAGE), .ROWS(ROWS), .LANES(LANES), .CHUNKS(CHUNKS), .CHUNK_AW(CHUNK_AW), .LANE_AW(LANE_AW),
-                    .TRACKS(TRACKS), .PAGE_BEATS(PAGE_BEATS), .NPAGES(NPAGES), .RES_AW(RES_AW)) u_strata (
+                    .TRACKS(TRACKS), .PAGE_BEATS(PAGE_BEATS), .NPAGES(NPAGES), .RES_AW(RES_AW),
+                    .TERNARY(TERNARY)) u_strata (
         .clk(clk), .rst_n(rst_n), .req(mem_valid && sel_per), .we(mem_wstrb != 4'b0000), .addr(mem_addr[17:0]),
         .wdata(mem_wdata), .ready(per_ready), .rdata(per_rdata),
         .irq(), .running());           // the PicoRV32 here is built without interrupts: firmware polls

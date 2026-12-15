@@ -156,7 +156,8 @@ the approach works. It does not add a new class of memory.
    would cost Lamina a bubble per group.
 3. **How it works.** Trits are packed five per byte (base 3, 1.6 bits) in Lamina's beat order
    (chunk, row, column) with no padding anywhere. The unpacker takes 64 bytes per clock, extracts
-   digits with a multiply by 171 and a shift (exact for every byte), buffers 64-trit slots and
+   digits with a multiply by 171 and a shift (exact for every byte; written as shifts and adds, so
+   it maps to plain logic rather than multiplier blocks), buffers 64-trit slots and
    emits a sign plane and a non-zero plane per chunk, one beat per clock. Bytes 243–255 are not
    code words and are counted, so a flash error that escapes ECC is visible. In Lamina, the
    OP_MAG_LAST that closes a scale group also publishes and clears the accumulators, so groups
@@ -179,7 +180,7 @@ the approach works. It does not add a new class of memory.
    flash I/O 0.113 J per 8B sweep against 0.295 J (`memory_tier_model.json`). How good the ternary
    models are is their publisher's claim (Bonsai 8B: average 75.5 on six benchmarks against 79.3 for
    Qwen3 8B in 16-bit), not measured here.
-8. **Manufacturing cost.** 131,500 NAND2 equivalents for the unpacker (Yosys, quick mapping, an
+8. **Manufacturing cost.** 129,800 NAND2 equivalents for the unpacker (Yosys, quick mapping, an
    upper bound): about 0.01 mm² at N4P (estimate). Lamina needs 12 rows at 300 MHz (or 8 at
    400 MHz) to keep up with two planes per chunk: 0.03–0.08 mm² more (4 rows × 32 lanes at
    5,700–14,600 gate equivalents each, `synthesis.json`; estimate). No memory added.
@@ -187,8 +188,12 @@ the approach works. It does not add a new class of memory.
    verified (`npu/rtl/lamina_scale.v`, every FP32 output correctly rounded on real weights; a
    standard operation, not part of the novelty claim). Quality of ternary models on the phone's tasks. Read disturb as INV-01 (the 27B model
    rewrites 371 GB a day at the nominal usage; endurance 9.4 years at the nominal disturb limit).
-10. **Prototype pathway.** (a) Done: RTL chain on real weights in two simulators. (b) The ECP5
-    prototype with the unpacker between carousel and Lamina. (c) The 28 nm test chip of INV-01.
+10. **Prototype pathway.** (a) Done: RTL chain on real weights in two simulators. (b) Done in the
+    tools: the prototype SoC with the unpacker between carousel and Lamina and the scale stage after
+    it runs its firmware on a real Bonsai 8B slice in two simulators and under the Linux driver, and
+    places and routes on an ECP5-85F at 4 rows × 2 lanes (68% of the LUTs, 26.2 MHz against
+    25 MHz); at 8 rows it needs 99% of the logic cells and does not fit. Not loaded on a board.
+    (c) The 28 nm test chip of INV-01.
 
 ## Ideas tested and rejected
 

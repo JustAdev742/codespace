@@ -64,7 +64,7 @@ module tb_carousel;
     wire [31:0]      stat_plane_words;
     wire             npu_ready;
     lamina_gemv #(.ROWS(ROWS), .LANES(LANES), .CHUNKS(CHUNKS), .CHUNK_AW(CHUNK_AW), .LANE_AW(LANE_AW)) u_npu (
-        .clk(clk), .rst_n(rst_n), .cfg_trunc_shift(3'd`TB_TRUNC_SHIFT),
+        .clk(clk), .rst_n(rst_n), .cfg_trunc_shift(3'd`TB_TRUNC_SHIFT), .cfg_group_chunks(8'd0),
         .act_we(act_we), .act_lane(act_lane), .act_chunk(act_chunk), .act_word(act_word), .act_wdata(act_wdata),
         .s_valid(c_valid && thr), .s_ready(npu_ready), .s_op(c_op), .s_data(c_data),
         .y_valid(y_valid), .y_data(y_data), .stat_plane_words(stat_plane_words));

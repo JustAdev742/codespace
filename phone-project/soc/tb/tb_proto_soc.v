@@ -1,6 +1,9 @@
 // Testbench for the prototype SoC: runs the firmware to completion and relays its console.
 `timescale 1ns/1ps
 `include "soc_params.vh"
+`ifndef SOC_TERNARY
+`define SOC_TERNARY 0
+`endif
 module tb_proto_soc;
     reg clk = 1'b0;
     always #20 clk = ~clk;          // 25 MHz
@@ -9,7 +12,8 @@ module tb_proto_soc;
     wire [7:0] dbg_char;
     strata_proto_soc #(.FIRMWARE("firmware.hex"), .FLASH_IMAGE("flash.hex"), .ROWS(`SOC_ROWS), .LANES(`SOC_LANES),
                        .CHUNKS(`SOC_CHUNKS), .CHUNK_AW(`SOC_CHUNK_AW), .LANE_AW(`SOC_LANE_AW), .TRACKS(`SOC_TRACKS),
-                       .PAGE_BEATS(`SOC_PAGE_BEATS), .NPAGES(`SOC_NPAGES), .CLKS_PER_BIT(4)) u_soc (
+                       .PAGE_BEATS(`SOC_PAGE_BEATS), .NPAGES(`SOC_NPAGES), .CLKS_PER_BIT(4),
+                       .TERNARY(`SOC_TERNARY)) u_soc (
         .clk(clk), .rst_n(rst_n), .uart_txd(uart_txd), .dbg_char_valid(dbg_char_valid), .dbg_char(dbg_char),
         .done(done), .pass(pass));
     integer cycles = 0;

@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT / "soc"))
 import run_proto  # noqa: E402
 
 RTL = ["soc/rtl/strata_periph.v", "soc/rtl/flash_emulator.v", "memory/rtl/strata_fifo.v", "memory/rtl/strata_carousel.v",
-       "npu/rtl/lamina_dot64.sv", "npu/rtl/lamina_gemv.sv"]
+       "npu/rtl/lamina_dot64.sv", "npu/rtl/lamina_gemv.sv", "memory/rtl/strata_trit_unpack.v", "npu/rtl/lamina_scale.v"]
 CROSS = "riscv64-linux-gnu-"
 # Faults planted in a copy of the driver, one at a time, to check that the test notices.
 MUTATIONS = [
@@ -44,6 +44,15 @@ MUTATIONS = [
      "RESULT_WORD(first + i)", "RESULT_WORD(first + i + 1)"),
     ("scrub acknowledgements go to the wrong tracks",
      "wp_wr(wp, WP_CAR + CAR_SCRUB, s->ack_mask);", "wp_wr(wp, WP_CAR + CAR_SCRUB, s->ack_mask >> 1);"),
+    # rev B ternary sweeps
+    ("ternary: the scale banks are not alternated between row blocks",
+     "for (b = 0; b < t->blocks; b++, wp->scale_bank ^= 1) {", "for (b = 0; b < t->blocks; b++) {"),
+    ("ternary: neighbouring rows' scales are swapped",
+     "wp_wr(wp, WP_NPU + NPU_SCALE_DATA(k), w);", "wp_wr(wp, WP_NPU + NPU_SCALE_DATA(k), w >> 16 | w << 16);"),
+    ("ternary: the engine is left in ternary mode for bit-plane sweeps",
+     "wp_wr(wp, WP_NPU + NPU_MODE, 0);", ""),
+    ("ternary: bit-plane sweeps do not restore the carousel's layer registers",
+     "strata_wp_program_layer(wp);", ""),
 ]
 
 
@@ -67,7 +76,7 @@ def main() -> None:
     linux, qemu, work = Path(a.linux).resolve(), Path(a.qemu).resolve(), Path(a.work).resolve()
     work.mkdir(parents=True, exist_ok=True)
 
-    info = run_proto.generate(work)                       # flash.hex, vectors.h, soc_params.vh
+    info = run_proto.generate(work, ternary=True)         # flash.hex, vectors.h, soc_params.vh, with the ternary sweeps
 
     # 1. the RTL server
     sh(["verilator", "--cc", "--exe", "--build", "-O2", "-Wno-fatal", "--top-module", "cosim_top", f"-I{work}",

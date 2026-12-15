@@ -5,7 +5,8 @@
  * One definition shared by the RTL prototype's firmware (soc/firmware/main.c, exercised in
  * simulation by soc/run_proto.py) and by the Linux driver
  * (drivers/linux/strata_wp.c). The RTL that implements it is soc/rtl/strata_periph.v,
- * memory/rtl/strata_carousel.v and npu/rtl/lamina_gemv.sv. Offsets are from each block's base;
+ * memory/rtl/strata_carousel.v and npu/rtl/lamina_gemv.sv (ternary path: memory/rtl/strata_trit_unpack.v,
+ * npu/rtl/lamina_scale.v). Offsets are from each block's base;
  * all registers are 32 bits, little-endian.
  */
 #ifndef STRATA_REGS_H
@@ -31,6 +32,21 @@
 #define NPU_ACT_DATA        0x08    /* W: four signed 8-bit activations at the pointer */
 #define NPU_PLANE_WORDS     0x0C    /* R: plane word-sets consumed since reset (diagnostic) */
 #define NPU_RESULT_BLOCKS   0x10    /* R: row blocks whose results are captured.  W: any value restarts capture */
+/* rev B ternary path (present when SYS_CAPS2_TERNARY is set) */
+#define NPU_MODE            0x14    /* RW: NPU_MODE_TERNARY selects packed-trit sweeps; 0 = bit-plane sweeps */
+#define   NPU_MODE_TERNARY      (1u << 0)
+#define NPU_TRIT_CHUNKS     0x18    /* 64-column chunks per row block in the packed stream */
+#define NPU_TRIT_BLOCKS     0x1C    /* row blocks in this sweep's packed stream */
+#define NPU_GROUP_CHUNKS    0x20    /* chunks per scale group (2 for one FP16 scale per 128 weights) */
+#define NPU_SCALE_NGROUPS   0x24    /* scale groups per row block, minus one */
+#define NPU_SCALE_CMD       0x28    /* W: write the staged scale word to (bank, group), or publish a bank */
+#define   NPU_SCALE_PUBLISH     (1u << 16)
+#define   NPU_SCALE_BANK(b)     ((unsigned)(b) << 8)
+#define NPU_SCALE_STATUS    0x2C    /* R: [1:0] scale banks still in use, [12:8] error flags (sticky) */
+#define   NPU_SCALE_BUSY(v)     ((v) & 3u)
+#define   NPU_SCALE_ERR(v)      (((v) >> 8) & 0x1fu)
+#define NPU_TRIT_BAD_BYTES  0x30    /* R: packed bytes that were not base-3 code words */
+#define NPU_SCALE_DATA(k)   (0x40 + 4 * (k))   /* staged scale word: row r's FP16 scale in bits [16r +: 16] of the rows*16-bit word */
 
 /* ---- system block of the prototype peripheral (soc/rtl/strata_periph.v) */
 #define SYS_ID              0x00    /* R: SYS_ID_VALUE */
@@ -46,8 +62,13 @@
 #define   SYS_IRQ_SWEEP         (1u << 0)   /* carousel finished and every result block is in the result memory */
 #define   SYS_IRQ_SCRUB         (1u << 1)   /* CAR_SCRUB is non-zero; cleared by acknowledging there */
 #define SYS_STATUS          0x10    /* R: bit 0 = a sweep is running */
+#define SYS_CAPS2           0x14    /* R: rev B capabilities */
+#define   SYS_CAPS2_TERNARY     (1u << 0)
+#define   SYS_CAPS2_SCALE_UNITS(v) (((v) >> 8) & 0xff)
+#define   SYS_CAPS2_SCALE_NG_BITS(v) (((v) >> 16) & 0xf)
 
-/* ---- result memory of the prototype: signed 32-bit dot products, index = (block * rows + row) * lanes + lane */
+/* ---- result memory of the prototype: signed 32-bit dot products (FP32 bit patterns in ternary sweeps),
+ *      index = (block * rows + row) * lanes + lane */
 #define RESULT_WORD(i)      (4 * (i))
 
 #endif

@@ -149,7 +149,8 @@ Ternary models need two planes per chunk (sign and non-zero) instead of four for
 and `lamina_gemv` has a `GROUP_CHUNKS` parameter: the beat that closes a scale group publishes the
 group's partial sums and clears the accumulators in the same clock, so one result leaves per group
 with no stall. With `GROUP_CHUNKS = 0` the engine behaves as before; the original tests and planted
-bugs still pass. The chain is tested end to end on real Ternary Bonsai 8B weights
+bugs still pass. With `GROUP_RUNTIME = 1` the group size comes from an input instead of the
+parameter, so one engine serves both kinds of sweep (the prototype SoC sets it by register). The chain is tested end to end on real Ternary Bonsai 8B weights
 (`verification/results/trit_path.json`, `memory/ternary/README.md`).
 
 At the flash's 19.2 GB/s of base-3 bytes (96 G trits a second) the engine needs 12 rows at 300 MHz
@@ -177,11 +178,38 @@ result.
 | Golden model against numpy and an exact rational search | All 65,536 FP16 patterns decode; 13,563 roundings against numpy and 6,437 against the exact search agree; 5 hand-made edge cases |
 | Stage against the model, Verilator and Icarus (`run_scale_tb.py`) | 10 cases (1 to 4 steps a group, 1 to 16 groups, extreme values, non-finite scales, 4 error cases) pass; back-to-back blocks 40 beats in 406 cycles; 14 of 14 planted bugs caught |
 | Chained after the unpacker and Lamina (`memory/tb/run_trit_tb.py`) | Real Ternary Bonsai 8B weights (layer 21 `down_proj`) with their real FP16 scales: 16 of 16 outputs equal the correctly rounded FP32; 96 more on random blocks; 9 of 9 planted bugs caught |
-| Size (Yosys, Nangate 45 nm, upper bound) | 104,451 NAND2-equivalents for 8 multiply units serving 16 outputs; about 9,100 per unit. For the product's 8 rows × 32 lanes, about 0.67 million, 18% of Lamina's own 3.74 million |
+| Size (Yosys, Nangate 45 nm, upper bound) | 108,070 NAND2-equivalents for 8 multiply units serving 16 outputs; about 9,600 per unit. For the product's 8 rows × 32 lanes, about 0.68 million, 18% of Lamina's own 3.74 million |
 
 The multiply sits after the integer sums, so its cost is per group, not per weight: one multiply
-per 128 weights per output. Sharing the FP32 converters, or narrowing the accumulators to each
+per 128 weights per output. The FP32 conversion runs one clock after the last multiply-accumulate
+of a block, on registered sums. In one clock, multiply, add and convert took 58.7 ns on the FPGA
+(17 MHz against its 25 MHz target); the chip gets the same two-step path at 3.3 ns a clock (no
+timing analysis for N4P has been run). The register costs 3.5% of the stage. Sharing the FP32 converters, or narrowing the accumulators to each
 row's known exponent range, would cut the size further; neither is built.
+
+### In the integrated prototype (`soc/`)
+
+The whole ternary path also runs inside the prototype SoC, under its firmware
+(`soc/rtl/strata_periph.v` built with `TERNARY = 1`, `soc/run_proto.py`):
+
+- the packed bytes of a sweep are dealt beat by beat to the four flash tracks in the order the
+  carousel reads them, so all four tracks stream at once;
+- a small gearbox joins carousel beats (ROWS × 8 bytes) into the unpacker's 64-byte beats;
+- Lamina runs in scale-group mode with the group size set by a register (`GROUP_RUNTIME`), so
+  the same engine still serves bit-plane sweeps;
+- the firmware loads each row block's FP16 scales into the scale stage's two banks before a
+  sweep, and results land in a result memory split into as many banks as the scale stage writes
+  words per clock.
+
+The firmware runs two passes over a real Ternary Bonsai 8B slice (8 rows × 1,024 inputs, 8 scale
+groups per row) with different activations, after the bit-plane test. Every FP32 result equals the
+golden model bit for bit, in Verilator and Icarus, at all five array sizes
+(`verification/results/prototype_soc.json`). The planted bugs checked there (beat order in the
+gearbox, scale-bank select, group mode off, result addressing, a code word changed in flash and a
+byte that is not a code word) each make the firmware report a failure. The Linux driver runs the
+same sweeps through `/dev/strata-wp` (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with
+the path places and routes at 26.2 MHz against its 25 MHz target; at 8 rows it needs 99% of the
+logic cells and does not fit (`documentation/prototype-roadmap.md`).
 
 ## Known gaps
 
