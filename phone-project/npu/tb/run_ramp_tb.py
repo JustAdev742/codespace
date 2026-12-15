@@ -51,8 +51,9 @@ def main() -> None:
     ap.add_argument("--build", default=str(ROOT / "build/ramp"))
     a = ap.parse_args()
     ok, cases = True, []
-    for steps, sc in ((8, 4), (4, 2), (16, 1)):
-        active = [1] * 70 + [0] * 5 + [1] * 50
+    # (32, 128): the 13.7 us default that power/pdn/droop_ramp.py sizes against the regulator loop
+    for steps, sc in ((8, 4), (4, 2), (16, 1), (32, 128)):
+        active = [1] * max(70, steps * sc + 38) + [0] * 5 + [1] * max(50, steps * sc // 2)
         exp = model(active, steps, sc)
         d = Path(a.build) / f"s{steps}_c{sc}"
         if d.exists():

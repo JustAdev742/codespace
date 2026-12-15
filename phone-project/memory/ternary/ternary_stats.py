@@ -104,7 +104,7 @@ def group_size(w: np.ndarray) -> int:
     return best
 
 
-def bonsai(cache: Path, layers: list[int], rows_per_block: int, blocks: int) -> tuple[dict, np.ndarray]:
+def bonsai(cache: Path, layers: list[int], rows_per_block: int, blocks: int) -> tuple[dict, np.ndarray, np.ndarray]:
     sizes = repo_sizes(BONSAI)
     shards = sorted(f for f in sizes if f.endswith(".safetensors"))
     where = {}
@@ -116,7 +116,7 @@ def bonsai(cache: Path, layers: list[int], rows_per_block: int, blocks: int) -> 
     names = [f"model.layers.{l}.{p}.weight" for l in layers for p in PROJ] + ["lm_head.weight", "model.embed_tokens.weight"]
     per_tensor, groups, all_t = [], set(), []
     exact = True
-    keep = None
+    keep = keep_scales = None
     for name in names:
         shard, base, v = where[name]
         if v["dtype"] not in ("F16", "BF16"):
@@ -160,6 +160,8 @@ def bonsai(cache: Path, layers: list[int], rows_per_block: int, blocks: int) -> 
         all_t.append(t.ravel())
         if name == f"model.layers.{layers[len(layers) // 2]}.mlp.down_proj.weight":
             keep = t[:8, :2048].copy()     # 8 rows x 2048 inputs: the RTL test sample
+            if g:                          # and its FP16 group scales (exact: F16 source), as bit patterns
+                keep_scales = scale[:8, :2048 // g].astype(np.float16).view(np.uint16).copy()
         print(f"  {name:45s} G={g:3d} z={st['p_zero']:.3f} H={st['entropy_bits']:.3f} exact={ok}", flush=True)
     allt = np.concatenate(all_t)
     by_kind = {}
@@ -170,7 +172,7 @@ def bonsai(cache: Path, layers: list[int], rows_per_block: int, blocks: int) -> 
                       "entropy_bits": sum(p["entropy_bits"] * p["weights"] for p in ts) / n}
     return ({"repo": BONSAI, "license": "apache-2.0", "layers_sampled": layers,
              "rows_per_tensor": rows_per_block * blocks, "group_sizes_found": sorted(groups),
-             "all_exact": exact, "overall": trit_stats(allt), "by_kind": by_kind, "tensors": per_tensor}, keep)
+             "all_exact": exact, "overall": trit_stats(allt), "by_kind": by_kind, "tensors": per_tensor}, keep, keep_scales)
 
 
 def bitnet(cache: Path, layers: list[int]) -> dict:
@@ -253,11 +255,14 @@ def main() -> None:
     print("GGUF headers:")
     census = gguf_census(cache)
     print("Ternary Bonsai 8B (FP16 unpacked):")
-    bon, keep = bonsai(cache, [int(x) for x in a.layers.split(",")], a.rows, a.blocks)
+    lay = [int(x) for x in a.layers.split(",")]
+    bon, keep, keep_scales = bonsai(cache, lay, a.rows, a.blocks)
     print("BitNet b1.58 2B4T (packed):")
     bit = bitnet(cache, [int(x) for x in a.bitnet_layers.split(",")])
     if keep is not None:
-        np.savez_compressed(a.sample_out, trits=keep, source=np.array(f"{BONSAI} (Apache-2.0)"))
+        extra = {} if keep_scales is None else {"scales_f16": keep_scales}
+        np.savez_compressed(a.sample_out, trits=keep, source=np.array(f"{BONSAI} (Apache-2.0)"),
+                            tensor=np.array(f"model.layers.{lay[len(lay) // 2]}.mlp.down_proj.weight rows 0-7, inputs 0-2047"), **extra)
     out = {"what": "zero fraction, entropy and packing size of real ternary weights", "gguf_census": census,
            "ternary_bonsai_8b": bon, "bitnet_b158_2b4t": bit}
     Path(a.out).write_text(json.dumps(out, indent=1))

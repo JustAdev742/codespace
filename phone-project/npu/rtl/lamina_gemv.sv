@@ -28,7 +28,9 @@
 //   closes a group also publishes the accumulators and clears them, in the same beat, so a
 //   group costs no extra beat; the chunk index runs on through the row. OP_COMMIT then ends
 //   the row block, and publishes only if a last, incomplete group is pending. The scale
-//   multiply happens downstream. GROUP_CHUNKS = 0 keeps the original behaviour exactly.
+//   multiply happens downstream (npu/rtl/lamina_scale.v). GROUP_CHUNKS = 0 keeps the original
+//   behaviour exactly. y_end pulses when OP_COMMIT takes effect, published or not, so the
+//   scale stage can check that each row block ended where its group count said.
 //   (A run-time register in the product; a parameter here so existing instantiations
 //   are unchanged.)
 //
@@ -66,6 +68,7 @@ module lamina_gemv #(
     // results: ROWS*LANES accumulators, y_valid pulses after a commit
     output reg                          y_valid,
     output reg  [ROWS*LANES*ACC_W-1:0]  y_data,
+    output reg                          y_end,             // OP_COMMIT took effect this cycle
 
     output reg  [31:0]                  stat_plane_words   // word-sets consumed
 );
@@ -170,6 +173,7 @@ module lamina_gemv #(
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             y_valid          <= 1'b0;
+            y_end            <= 1'b0;
             y_data           <= {N*ACC_W{1'b0}};
             stat_plane_words <= 32'd0;
             partial          <= {N*P_W{1'b0}};
@@ -177,6 +181,7 @@ module lamina_gemv #(
             dirty            <= 1'b0;
         end else begin
             y_valid <= 1'b0;
+            y_end   <= 1'b0;
             if (a_valid) begin
                 case (a_op)
                     OP_SIGN: begin
@@ -207,6 +212,7 @@ module lamina_gemv #(
                         acc     <= {N*ACC_W{1'b0}};
                         partial <= {N*P_W{1'b0}};
                         dirty   <= 1'b0;
+                        y_end   <= 1'b1;
                     end
                 endcase
             end

@@ -44,6 +44,17 @@ BLOCKS = [
     dict(name="strata_trit_unpack_r8", top="strata_trit_unpack", files=["memory/rtl/strata_trit_unpack.v"],
          params={"ROWS": 8, "IN_BYTES": 64}, fast=True,
          note="rev B: 64 base-3 bytes (320 trits) in per clock, one 8-row Lamina beat out per clock; 20-slot buffer"),
+    dict(name="lamina_scale_r8_l2_m8", top="lamina_scale", files=["npu/rtl/lamina_scale.v"], fast=True,
+         params={"ROWS": 8, "LANES": 2, "MACS": 8, "NG_BITS": 1, "STEP_AW": 1},
+         note="rev B FP16 scale stage as in the chain test: 16 outputs, 8 multiply-accumulate units, 32-bit partial sums; "
+              "scale banks cut to 2 groups (flip-flops), the real scale SRAM is budgeted separately"),
+    dict(name="lamina_scale_r8_l2_m2", top="lamina_scale", files=["npu/rtl/lamina_scale.v"], fast=True,
+         params={"ROWS": 8, "LANES": 2, "MACS": 2, "NG_BITS": 1, "STEP_AW": 3},
+         note="the same with 2 units (8 steps per group): the difference gives the cost of one unit"),
+    dict(name="lamina_scale_r8_l8_m16_in16", top="lamina_scale", files=["npu/rtl/lamina_scale.v"], fast=True,
+         params={"ROWS": 8, "LANES": 8, "IN_W": 16, "MACS": 16, "NG_BITS": 1, "STEP_AW": 2},
+         note="a quarter of the product stage (8 rows x 32 lanes, 64 units, 4 steps per group) with 16-bit partial sums, "
+              "enough for one 128-input group of int8 activations (|P| <= 16256)"),
 ]
 
 

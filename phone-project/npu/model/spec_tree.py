@@ -69,12 +69,17 @@ def sha(path: str) -> str:
     return h.hexdigest()
 
 
+NO_THINK = False   # --no-think: Qwen3-style models answer directly (an empty reasoning block)
+ADD_BOS = True     # --no-bos: for tokenizers that add no beginning-of-sequence token (Qwen3)
+
+
 def chat(prompt: str) -> str:
-    return f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
+    s = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
+    return s + "<think>\n\n</think>\n\n" if NO_THINK else s
 
 
 def target_text(llm, prompt: str, n: int):
-    toks = llm.tokenize(chat(prompt).encode(), add_bos=True, special=True)
+    toks = llm.tokenize(chat(prompt).encode(), add_bos=ADD_BOS, special=True)
     llm.reset()
     llm.eval(toks)
     out = []
@@ -141,7 +146,11 @@ def main() -> None:
     ap.add_argument("--tokens", type=int, default=160)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--out")
+    ap.add_argument("--no-think", action="store_true", help="append an empty <think></think> block (Qwen3 non-thinking mode)")
+    ap.add_argument("--no-bos", action="store_true", help="do not add a beginning-of-sequence token")
     a = ap.parse_args()
+    global NO_THINK, ADD_BOS
+    NO_THINK, ADD_BOS = a.no_think, not a.no_bos
     from llama_cpp import Llama
 
     t0 = time.time()
@@ -165,6 +174,8 @@ def main() -> None:
     res = {"draft": Path(a.draft).name, "draft_sha256": sha(a.draft), "target": Path(a.target).name, "target_sha256": sha(a.target),
            "prompts": len(PROMPTS), "target_tokens": int(n_tok), "tokens_per_prompt_limit": a.tokens,
            "continuations_start": samples, "decoding": "greedy; a node is accepted only if it is the target's own choice",
+           "prompt_mode": "non-thinking (empty <think> block)" if NO_THINK else "plain chat template", "bos_token": ADD_BOS,
+           "target_seconds": round(t_target, 1),
            "draft_rank_of_target_token": {str(r): round(h, 4) for r, h in zip(range(1, MAX_RANK + 1), hist)},
            "draft_rank_beyond_%d" % MAX_RANK: round(float((allr > MAX_RANK).mean()), 4), "lanes": {}}
     print(f"{res['target']} checked against {res['draft']}: {n_tok} tokens over {len(PROMPTS)} prompts "

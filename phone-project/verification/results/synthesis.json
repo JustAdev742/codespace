@@ -121,6 +121,58 @@
       "area_um2_nangate45": 104937.0,
       "nand2_equivalents": 131500,
       "seconds": 74.3
+    },
+    {
+      "block": "lamina_scale_r8_l2_m8",
+      "note": "rev B FP16 scale stage as in the chain test: 16 outputs, 8 multiply-accumulate units, 32-bit partial sums; scale banks cut to 2 groups (flip-flops), the real scale SRAM is budgeted separately",
+      "params": {
+        "ROWS": 8,
+        "LANES": 2,
+        "MACS": 8,
+        "NG_BITS": 1,
+        "STEP_AW": 1
+      },
+      "mapping": "abc -fast (area upper bound)",
+      "cells": 72024,
+      "flip_flops": 3286,
+      "area_um2_nangate45": 83352.2,
+      "nand2_equivalents": 104451,
+      "seconds": 25.9
+    },
+    {
+      "block": "lamina_scale_r8_l2_m2",
+      "note": "the same with 2 units (8 steps per group): the difference gives the cost of one unit",
+      "params": {
+        "ROWS": 8,
+        "LANES": 2,
+        "MACS": 2,
+        "NG_BITS": 1,
+        "STEP_AW": 3
+      },
+      "mapping": "abc -fast (area upper bound)",
+      "cells": 26030,
+      "flip_flops": 3098,
+      "area_um2_nangate45": 39741.2,
+      "nand2_equivalents": 49801,
+      "seconds": 9.5
+    },
+    {
+      "block": "lamina_scale_r8_l8_m16_in16",
+      "note": "a quarter of the product stage (8 rows x 32 lanes, 64 units, 4 steps per group) with 16-bit partial sums, enough for one 128-input group of int8 activations (|P| <= 16256)",
+      "params": {
+        "ROWS": 8,
+        "LANES": 8,
+        "IN_W": 16,
+        "MACS": 16,
+        "NG_BITS": 1,
+        "STEP_AW": 2
+      },
+      "mapping": "abc -fast (area upper bound)",
+      "cells": 109724,
+      "flip_flops": 7048,
+      "area_um2_nangate45": 133836.3,
+      "nand2_equivalents": 167715,
+      "seconds": 44.9
     }
   ],
   "derived": {

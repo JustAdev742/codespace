@@ -1,0 +1,218 @@
+{
+ "status": "SPECULATIVE - scaling estimate, not a measurement; no GPU, chip or phone exists",
+ "samples": 20000,
+ "seed": 20261215,
+ "reference": {
+  "device": "Google Pixel 10 Pro / Pro XL (Tensor G5)",
+  "gpu": "Imagination DXT-48-1536",
+  "flops_per_clock": 1536,
+  "peak_ghz": 1.1,
+  "wle_peak": 3172,
+  "node": "TSMC N3E"
+ },
+ "inputs": {
+  "ref_gpu_peak_w": [
+   3.5,
+   5.0,
+   6.5
+  ],
+  "ref_sustained_fraction": [
+   0.6,
+   0.85,
+   0.95
+  ],
+  "node_n4p_over_n3e": [
+   1.08,
+   1.18,
+   1.3
+  ],
+  "gpu_budget_w": [
+   1.4,
+   1.8,
+   2.1
+  ],
+  "revb_over_reva": [
+   1.42,
+   1.63
+  ],
+  "res_factor": [
+   1.0,
+   1.1103651567326873
+  ],
+  "medium_work": [
+   0.5,
+   0.7
+  ],
+  "vf_model": "soc/model/silicon_revb.py VF with its SENS ranges"
+ },
+ "gpu": {
+  "ghz_b": {
+   "p10": 0.538,
+   "p50": 0.638,
+   "p90": 0.737
+  },
+  "tflops_b": {
+   "p10": 0.826,
+   "p50": 0.98,
+   "p90": 1.132
+  },
+  "wle_b": {
+   "p10": 1550.152,
+   "p50": 1839.839,
+   "p90": 2125.589
+  },
+  "wle_a": {
+   "p10": 1009.581,
+   "p50": 1206.357,
+   "p90": 1406.445
+  },
+  "t_b": {
+   "p10": 0.621,
+   "p50": 0.763,
+   "p90": 0.933
+  },
+  "t_a": {
+   "p10": 0.405,
+   "p50": 0.501,
+   "p90": 0.616
+  },
+  "wle_b_over_sd865": {
+   "p10": 1.4,
+   "p50": 1.66,
+   "p90": 1.92
+  },
+  "wle_a_over_sd865": {
+   "p10": 0.91,
+   "p50": 1.09,
+   "p90": 1.27
+  }
+ },
+ "games": [
+  {
+   "game": "Wuthering Waves",
+   "setting": "highest",
+   "ref_fps": [
+    44,
+    44
+   ],
+   "cap": 60,
+   "capped": false,
+   "source": "Notebookcheck, Pixel 10 Pro XL gaming test (31 Aug 2025)",
+   "rev_a": {
+    "estimate": {
+     "p10": 17.8,
+     "p50": 22.1,
+     "p90": 27.1
+    },
+    "medium_scenario": {
+     "p10": 28.8,
+     "p50": 36.8,
+     "p90": 47.1
+    }
+   },
+   "rev_b": {
+    "estimate": {
+     "p10": 27.3,
+     "p50": 33.6,
+     "p90": 41.1
+    },
+    "medium_scenario": {
+     "p10": 44.2,
+     "p50": 56.1,
+     "p90": 60
+    }
+   }
+  },
+  {
+   "game": "Genshin Impact",
+   "setting": "highest / max",
+   "ref_fps": [
+    29,
+    40
+   ],
+   "cap": 60,
+   "capped": false,
+   "source": "Notebookcheck 29 fps at Highest (31 Aug 2025); Android Authority about 40 fps at max (later test)",
+   "rev_a": {
+    "estimate": {
+     "p10": 13.5,
+     "p50": 17.2,
+     "p90": 21.9
+    },
+    "medium_scenario": {
+     "p10": 21.9,
+     "p50": 28.8,
+     "p90": 37.8
+    }
+   },
+   "rev_b": {
+    "estimate": {
+     "p10": 20.7,
+     "p50": 26.2,
+     "p90": 33.1
+    },
+    "medium_scenario": {
+     "p10": 33.6,
+     "p50": 43.9,
+     "p90": 57.4
+    }
+   }
+  },
+  {
+   "game": "PUBG Mobile",
+   "setting": "Smooth graphics, Extreme frame rate",
+   "ref_fps": [
+    60,
+    60
+   ],
+   "cap": 60,
+   "capped": true,
+   "source": "Notebookcheck, Pixel 10 Pro XL gaming test (31 Aug 2025)",
+   "rev_a": {
+    "lower_bound": {
+     "p10": 24.3,
+     "p50": 30.1,
+     "p90": 37.0
+    }
+   },
+   "rev_b": {
+    "lower_bound": {
+     "p10": 37.2,
+     "p50": 45.8,
+     "p90": 56.0
+    }
+   }
+  },
+  {
+   "game": "Valorant Mobile",
+   "setting": "High",
+   "ref_fps": [
+    60,
+    60
+   ],
+   "cap": 60,
+   "capped": true,
+   "source": "Notebookcheck, Pixel 10 Pro XL gaming test (31 Aug 2025)",
+   "rev_a": {
+    "lower_bound": {
+     "p10": 24.3,
+     "p50": 30.1,
+     "p90": 37.0
+    }
+   },
+   "rev_b": {
+    "lower_bound": {
+     "p10": 37.2,
+     "p50": 45.8,
+     "p90": 56.0
+    }
+   }
+  }
+ ],
+ "notes": [
+  "Frame caps: the estimate never exceeds the game's 60 fps cap at these settings.",
+  "CPU not modelled: the big core is Snapdragon 865 class single-thread (research/01); the heaviest titles may be CPU-limited below the GPU figure at 60 fps.",
+  "Capped references give only a lower bound: the reference phone had headroom we cannot see.",
+  "Medium-settings rows assume medium costs 0.5-0.7x the GPU work of highest: an assumption."
+ ]
+}

@@ -1,0 +1,377 @@
+{
+ "all_pass": true,
+ "golden_self_test": {
+  "fp16_patterns_checked": 65536,
+  "roundings_vs_numpy": 13563,
+  "roundings_vs_exact_search": 6437,
+  "edge_cases": 5
+ },
+ "cases": [
+  {
+   "case": "r8_l2_m16_one_step",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 16,
+   "steps_per_group": 1,
+   "blocks": 10,
+   "groups": 71,
+   "result_beats": 10,
+   "min_group_spacing": 1,
+   "expected_err": 0,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=10 blocks=10 err=00000 cycles=168",
+     "seconds": 4.3
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=10 blocks=10 err=00000 cycles=166",
+     "seconds": 0.1
+    }
+   }
+  },
+  {
+   "case": "r8_l2_m4_four_steps",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 4,
+   "steps_per_group": 4,
+   "blocks": 10,
+   "groups": 84,
+   "result_beats": 40,
+   "min_group_spacing": 4,
+   "expected_err": 0,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=40 blocks=10 err=00000 cycles=417",
+     "seconds": 2.6
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=40 blocks=10 err=00000 cycles=418",
+     "seconds": 0.1
+    }
+   }
+  },
+  {
+   "case": "r4_l4_m8_two_steps",
+   "rows": 4,
+   "lanes": 4,
+   "macs": 8,
+   "steps_per_group": 2,
+   "blocks": 8,
+   "groups": 57,
+   "result_beats": 16,
+   "min_group_spacing": 2,
+   "expected_err": 0,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=16 blocks=8 err=00000 cycles=207",
+     "seconds": 3.0
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=16 blocks=8 err=00000 cycles=208",
+     "seconds": 0.1
+    }
+   }
+  },
+  {
+   "case": "one_group_blocks",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 8,
+   "steps_per_group": 2,
+   "blocks": 12,
+   "groups": 12,
+   "result_beats": 24,
+   "min_group_spacing": 2,
+   "expected_err": 0,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=24 blocks=12 err=00000 cycles=105",
+     "seconds": 3.6
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=24 blocks=12 err=00000 cycles=104",
+     "seconds": 0.0
+    }
+   }
+  },
+  {
+   "case": "sixteen_groups_extremes",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 16,
+   "steps_per_group": 1,
+   "blocks": 3,
+   "groups": 48,
+   "result_beats": 3,
+   "min_group_spacing": 1,
+   "expected_err": 0,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=3 blocks=3 err=00000 cycles=124",
+     "seconds": 3.3
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=3 blocks=3 err=00000 cycles=124",
+     "seconds": 0.1
+    }
+   }
+  },
+  {
+   "case": "nonfinite_scale_nan_rows",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 16,
+   "steps_per_group": 1,
+   "blocks": 3,
+   "groups": 12,
+   "result_beats": 3,
+   "min_group_spacing": 1,
+   "expected_err": 8,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=3 blocks=3 err=01000 cycles=68",
+     "seconds": 3.6
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=3 blocks=3 err=01000 cycles=68",
+     "seconds": 0.0
+    }
+   }
+  },
+  {
+   "case": "err_overrun",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 4,
+   "steps_per_group": 4,
+   "blocks": 4,
+   "groups": 24,
+   "result_beats": 16,
+   "min_group_spacing": 1,
+   "expected_err": 1,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=0 blocks=0 err=00001 cycles=200040",
+     "seconds": 3.4
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=0 blocks=0 err=00001 cycles=200040",
+     "seconds": 0.5
+    }
+   }
+  },
+  {
+   "case": "err_no_scale_bank",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 16,
+   "steps_per_group": 1,
+   "blocks": 3,
+   "groups": 15,
+   "result_beats": 3,
+   "min_group_spacing": 1,
+   "expected_err": 2,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=15 blocks=15 err=00110 cycles=62",
+     "seconds": 3.8
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=15 blocks=15 err=00110 cycles=62",
+     "seconds": 0.0
+    }
+   }
+  },
+  {
+   "case": "err_commit_early",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 16,
+   "steps_per_group": 1,
+   "blocks": 3,
+   "groups": 12,
+   "result_beats": 3,
+   "min_group_spacing": 1,
+   "expected_err": 4,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=3 blocks=3 err=00100 cycles=71",
+     "seconds": 4.1
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=3 blocks=3 err=00100 cycles=72",
+     "seconds": 0.0
+    }
+   }
+  },
+  {
+   "case": "err_write_busy_bank",
+   "rows": 8,
+   "lanes": 2,
+   "macs": 16,
+   "steps_per_group": 1,
+   "blocks": 3,
+   "groups": 48,
+   "result_beats": 3,
+   "min_group_spacing": 3,
+   "expected_err": 16,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=3 blocks=3 err=10010 cycles=208",
+     "seconds": 4.0
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=3 blocks=3 err=10010 cycles=208",
+     "seconds": 0.1
+    }
+   }
+  }
+ ],
+ "throughput_run": {
+  "verilator": {
+   "result": "PASS",
+   "detail": "beats=40 blocks=10 err=00000 cycles=406",
+   "seconds": 0.1
+  },
+  "icarus": {
+   "result": "PASS",
+   "detail": "beats=40 blocks=10 err=00000 cycles=406",
+   "seconds": 0.1
+  }
+ },
+ "mutation_check": [
+  {
+   "file": "lamina_scale.v",
+   "from": "{(e != 5'd0), sc_sel[9:0]}",
+   "to": "{1'b1, sc_sel[9:0]}",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=20 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "5'd0 : e - 5'd1;",
+   "to": "5'd0 : e;",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=40 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "if (g && (st || mr[0])) mr = mr + 1'b1;",
+   "to": "if (g) mr = mr + 1'b1;",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=2 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "if (g && (st || mr[0]))",
+   "to": "if (g && mr[0])",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=24 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "                ex = ex + 1'b1;\n",
+   "to": "",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=1 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "sg ? -mag : mag",
+   "to": "mag",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=32 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "a_last ? {AX{1'b0}} : mac_sum",
+   "to": "mac_sum",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=36 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "cap_bank <= ~cap_bank;",
+   "to": "cap_bank <= cap_bank;",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=12 beats=12/40 blocks=3 err=00110"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "if (a_step == s) begin",
+   "to": "if (a_step == 0) begin",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=40 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "nan_acc <= p_last ? {ROWS{1'b0}} : (nan_acc | p_bad);",
+   "to": "nan_acc <= nan_acc | p_bad;",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=1 beats=3/3 blocks=3 err=01000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "err[0]  <= 1'b1;",
+   "to": "err[0]  <= 1'b0;",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=1 beats=0/16 blocks=0 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "if (!busy_q[cap_bank])  err[1] <= 1'b1;",
+   "to": "",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=1 beats=15/3 blocks=15 err=00100"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "if (y_end && !cap_last) err[2] <= 1'b1;",
+   "to": "",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=1 beats=3/3 blocks=3 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "if ((sc_we || sc_publish) && busy_q[sc_bank]) err[4] <= 1'b1;",
+   "to": "",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=1 beats=3/3 blocks=3 err=00010"
+  }
+ ]
+}
