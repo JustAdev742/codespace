@@ -47,6 +47,10 @@ trailer tools add the captions and camera moves. The one exception is its openin
 this repository. `cut.mjs --intro` adds it when the trailer is put together. Its frame rate,
 colour standard and sound level are set to match the trailer (for a 60 fps ident, every other
 frame is kept), and its sound is cut to the length of its picture. Nothing else is changed.
+Its static goes dark for a frame three times in half a second (at 6.0, 6.3 and 6.6 s); with
+the static's own cut in and fade out, that is about four changes from light to dark in one
+second, more than the three a second that WCAG 2.3.1 allows. The 60 fps original has the same
+three, and they are left as supplied.
 
 ## Placeholders
 

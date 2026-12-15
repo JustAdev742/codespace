@@ -7,8 +7,8 @@
 //      score carries across the cuts. Loops a shot started are stopped at its cut.
 //   2. the picture: the shots' frames in the order the shots file gives them, at 30 fps.
 //   3. mastering: a gentle compressor, the gain for -15.5 LUFS, and a limiter at -1.5 dBFS (ffmpeg)
-//   4. the two together: out/chroma-gulch-trailer.mp4 (H.264, AAC, about 8 Mbit/s), a lighter copy
-//      for downloading on a phone, out/chroma-gulch-trailer-small.mp4 (about 3 Mbit/s), and out/score.wav.
+//   4. the two together: out/chroma-gulch-trailer.mp4 (H.264 High at Level 4.1, AAC, about 8 Mbit/s),
+//      a lighter copy for phones, out/chroma-gulch-trailer-small.mp4 (about 3 Mbit/s), and out/score.wav.
 //      --intro puts a studio ident first, fitted to the trailer's size, frame rate, colour and
 //      loudness, then half a second of black. The ident is not part of the repository.
 //
@@ -221,7 +221,7 @@ try {
 // trailer wants it closer. Measure after the compressor, then make up to the target.
 const COMP = 'acompressor=threshold=0.05:ratio=2:attack=10:release=250:knee=4';
 const TARGET = -15.5;
-const CEILING = 0.84; // the limiter's, -1.5 dBFS
+const CEILING = 0.84; // the limiter's, -1.5 dBFS; latency=1 keeps its 3 ms lookahead from delaying the score
 const measure = (file, filters = '') => {
   const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', `${filters ? filters + ',' : ''}ebur128=peak=true`, '-f', 'null', '-'], { encoding: 'utf8' });
   const sum = r.stderr.slice(r.stderr.lastIndexOf('Summary:'));
@@ -231,7 +231,7 @@ const measure = (file, filters = '') => {
 const before = measure(mixPath), squeezed = measure(mixPath, COMP);
 if (!Number.isFinite(squeezed.I)) throw new Error('could not measure the mix');
 const makeup = TARGET - squeezed.I;
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mixPath, '-af', `${COMP},volume=${makeup.toFixed(2)}dB,alimiter=limit=${CEILING}:attack=3:release=80:level=false`, '-c:a', 'pcm_s16le', wavPath]);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mixPath, '-af', `${COMP},volume=${makeup.toFixed(2)}dB,alimiter=limit=${CEILING}:attack=3:release=80:level=false:latency=1`, '-c:a', 'pcm_s16le', wavPath]);
 const after = measure(wavPath);
 say(`mastered: ${before.I} LUFS, LRA ${before.LRA} LU -> ${after.I} LUFS, LRA ${after.LRA} LU, peak ${after.peak} dBFS (makeup ${makeup.toFixed(1)} dB)`);
 say(`wrote ${rel(wavPath)}`);
@@ -290,20 +290,31 @@ if (intro) {
 }
 const at0 = intro ? 1 : 0; // the input index of the frames; the score is the next one
 inputs.push('-framerate', String(fps), '-i', path.join(seq, '%06d.jpg'), '-i', wavPath);
-graph.push(`[${at0}:v]${fit('bt601', 'full')}[tv]`);
+// the film's own first and last frames are a dark brown; a third of a second from and to true
+// black makes it start and end on black, and meet the ident's black without a step. The filter
+// shows frame s of a fade-in black and frame s + n of a fade-out black, so the fade-out starts
+// one frame earlier than k - ramp for the last frame, k - 1, to be black.
+const ramp = Math.round(fps / 3);
+graph.push(`[${at0}:v]${fit('bt601', 'full')},fade=t=in:s=0:n=${ramp},fade=t=out:s=${k - 1 - ramp}:n=${ramp}[tv]`);
 graph.push(`[${at0 + 1}:a]${stereo},apad,atrim=end_sample=${samples(k)}[ta]`);
 parts.push('[tv][ta]');
 graph.push(`${parts.join('')}concat=n=${parts.length}:v=1:a=1[v][a]`); // a part is a picture and its sound
-const encode = (out, crf, audioRate) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs,
+// Level 4.1 (four reference frames at 1080p, not the five of preset slow) is what phones and TVs
+// promise to play. The bitrate cap sits above the trailer's own peaks (16.5 and 6.7 Mbit/s over
+// any second), so it only reins in what cannot be compressed, like an ident's full-screen static,
+// which otherwise peaks near 90 Mbit/s and stalls a stream. Chroma is where JPEG put it: centred.
+const encode = (out, crf, audioRate, maxMbit) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs,
   '-filter_complex', graph.join(';'), '-map', '[v]', '-map', '[a]',
-  '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p',
+  '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-level:v', '4.1',
+  '-maxrate', `${maxMbit}M`, '-bufsize', `${2 * maxMbit}M`,
   '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+  '-chroma_sample_location', 'center',
   '-c:a', 'aac', '-b:a', audioRate, '-movflags', '+faststart', out], { stdio: 'inherit' });
 const mb = (f) => `${(statSync(f).size / 1e6).toFixed(0)} MB`;
 const mp4 = path.join(OUT, 'chroma-gulch-trailer.mp4');
-encode(mp4, 17, '192k');
+encode(mp4, 17, '192k', 20);
 say(`wrote ${rel(mp4)}: ${frames} frames, ${(frames / fps).toFixed(2)} s, ${mb(mp4)}`);
 // the same frames and sound, lighter: the difference is hard to see, and it is well under half the size
 const small = path.join(OUT, 'chroma-gulch-trailer-small.mp4');
-encode(small, 23, '160k');
+encode(small, 23, '160k', 8);
 say(`wrote ${rel(small)}: ${mb(small)}`);
