@@ -25,12 +25,21 @@ mask ROM ──verifies (HSS/LMS-SHA256)──► second-stage loader ──veri
 What this does and does not show. It shows the boot ROM, the image format, the signing tool and the
 hand-off to OpenSBI and Linux work, on the interrupt architecture the S1 uses, with every byte that
 runs after the ROM covered by a signature. It runs on QEMU's generic `virt` machine: none of the
-S1's own peripherals is modelled, and no S1 driver exists yet. The second-stage loader is the ROM's
+S1's own peripherals is modelled. The second-stage loader is the ROM's
 verifier rebuilt with different addresses; a product loader also has to train the LPDDR5X PHY and
 read the image from flash, which is not written.
 
 `operating-system/strata-s1.dtsi` and `strata-one.dts` describe the real SoC and phone and compile
 with `dtc`. They have not been checked against the kernel's binding schemas.
+
+Two pieces of the S1's own software now exist and are tested, both without hardware:
+
+| Piece | Where | Tested how | Result |
+|---|---|---|---|
+| Linux driver for the weight path (carousel, Lamina, result memory) as the RTL prototype packages it | `drivers/linux/strata_wp.c`, `drivers/README.md` | Linux 6.17 in QEMU, with every register access carried to a Verilator build of the RTL | 19 of 19 checks; 5 of 5 planted faults caught (`verification/results/linux_driver.json`) |
+| Flash-management layer for raw NAND (both storage tiers) | `operating-system/flash/` | Against a NAND simulator: power cuts, wear-out, bad blocks, read disturb, corruption | 12 of 12 tests on 5 seeds and under sanitizers; 8 of 8 planted faults caught (`verification/results/flash_ftl.json`) |
+
+Neither has touched silicon or a NAND device, and the glue between them is not written.
 
 ## 2. Boot chain on the phone
 
@@ -64,9 +73,8 @@ early on Android phones; avoiding them is the long-term-support strategy.
 | CPU frequency and idle | new cpufreq driver; SBI HSM/SUSP for idle | **To write** | Needs measured operating points; energy model for the scheduler needs silicon |
 | Thermal | new PVT-sensor driver; mainline power-allocator governor | **To write** | Skin-temperature model from `thermal/thermal_sim.py` as the starting calibration |
 | PMICs, chargers, fuel gauge | regulator / power_supply drivers of the selected parts | Depends on selection | Selection criterion: a mainline driver exists |
-| User storage (Tier U) | new blk-mq zoned block driver + f2fs (mainline, zoned mode) | **To write** | The flash-management layer below it (bad blocks, wear, ECC, parity) is the largest software item in the project |
-| Weight tier (Tier W) | new `strata-carousel` driver | **To write**; register map fixed in `drivers/include/strata_regs.h` and exercised by firmware in simulation | Extent allocation, scrub scheduling, integrity hashes |
-| NPU | new `strata-lamina` driver under `drivers/accel` | **To write**; same register map | User-space runtime back end (section 5) |
+| User storage (Tier U) | new blk-mq block driver over the flash-management layer; f2fs or ext4 above | Flash-management layer: **reference implementation, tested in simulation** (`operating-system/flash/`). Block driver, NAND controller driver and LDPC: **to write** | See the note under this table. Still the largest software item in the project |
+| Weight tier (Tier W) and NPU | `strata_wp` (`drivers/linux/`): one driver for the carousel, the engine and the result memory, as the prototype packages them | **Written; tested against the RTL in co-simulation** (prototype scale: 32 rows of results, one track set) | Split into a carousel driver and a `drivers/accel` driver for the product; extent allocation from the flash layer, scrub scheduling, integrity hashes, a user-space runtime back end (section 5) |
 | Compressed memory (Tier C) | `zram` + zstd/lz4 | Mainline | Optional `strata-spc` compressor through the kernel crypto API |
 | Shared cache pool | new `strata-commons` (resctrl-style) | **To write** | No RTL yet; lowest priority |
 | Display | new DRM/KMS driver for the display controller; panel driver | **To write** | DSI host from licensed IP may bring a mainline bridge driver |
@@ -82,7 +90,19 @@ early on Android phones; avoiding them is the long-term-support strategy.
 | Security island | new mailbox driver + key-store service | **To write** | Trusted-execution design (hypervisor-isolated or M-mode) is open |
 
 Count: about a dozen drivers to write from scratch, three of them large (flash management, ISP,
-display), plus the two firmware stages.
+display), plus the two firmware stages. One is written at prototype scale (the weight path) and one
+has its core written (flash management).
+
+**User storage: what was planned and what was built.** The decision record chose a zoned block
+device with f2fs in zoned mode, which keeps the mapping table small because the file system does
+the log-structuring. The reference layer in `operating-system/flash/` is instead page-mapped, like
+a conventional solid-state drive: it was the shorter way to one pool of blocks shared by both
+tiers, one power-loss mechanism for both, and tests that can cut power at every single NAND
+operation. The cost is the map: 4 bytes per 16 KB page is about 128 MB of RAM for 512 GB, and it is
+rebuilt by scanning at mount, which a product cannot afford. Two ways forward, neither started:
+checkpoint the map on flash and keep the page-mapped design, or keep this layer's block management
+(wear, bad blocks, read disturb, extents) and expose zones above it as first planned. The choice
+needs measurements on real NAND and is left open.
 
 ## 4. Operating systems
 
@@ -113,10 +133,10 @@ Steps 2 and 4 are what `soc/firmware/main.c` does on the prototype, at register 
 | Step | Deliverable | Exit test | State |
 |---|---|---|---|
 | S0 | Verified boot chain to Linux in emulation | `boot_linux.py` 8/8 | **Done** |
-| S1 | QEMU machine model `strata-s1` (memory map of `strata-s1.dtsi`, device models for the carousel and NPU derived from the Python golden models) | `strata-one.dts` boots; firmware of the RTL prototype runs unchanged on the model | Not started |
-| S2 | Carousel and Lamina kernel drivers against that model | A small language model generates text through the drivers in emulation; results equal the golden model | Not started |
+| S1 | QEMU machine model `strata-s1` (memory map of `strata-s1.dtsi`, device models for the carousel and NPU derived from the Python golden models) | `strata-one.dts` boots; firmware of the RTL prototype runs unchanged on the model | Replaced in part: QEMU's `virt` machine with one added device that forwards the weight-path registers to the RTL itself (`drivers/cosim/`). No full S1 machine model |
+| S2 | Carousel and Lamina kernel drivers | A small language model generates text through the drivers in emulation; results equal the golden model | **Driver done at prototype scale**: sweeps through `/dev/strata-wp` equal the golden model, 19 of 19 checks. No language-model runtime on top yet |
 | S3 | FPGA platform: XiangShan (Nanhu) on a large FPGA board + carousel + Lamina + a raw NAND daughter card | Linux boots on the FPGA; a sweep from real NAND matches the golden model; read-disturb measured | Not started; needs hardware (see `documentation/prototype-roadmap.md`) |
-| S4 | Flash management for Tier U (zoned) | f2fs survives power-cut and wear tests on real NAND | Not started |
+| S4 | Flash management for Tier U | A file system survives power-cut and wear tests on real NAND | **Core written, passes those tests against a NAND simulator** (`operating-system/flash/`); nothing on real NAND, no block driver |
 | S5 | Display, GPU, camera pipelines on the vendor's FPGA or evaluation platforms | Mobile shell renders; camera preview | Needs IP licences |
 | S6 | Test-chip and SoC silicon bring-up | Boot ROM → Linux on silicon | Needs tape-out |
 | S7 | Android bring-up and compatibility test suite | CTS/VTS pass rate tracked per release | After S5 |

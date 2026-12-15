@@ -8,14 +8,19 @@ component's footprint, spreads in the mid layer, crosses to both skins and leave
 convection and radiation. Material values are handbook estimates. **It has not been compared with
 a physical phone.** Results: `results/thermal.json`, `results/skin_temperature.png`.
 
+The heat sources sit where the board puts them: the SoC, charger and radio footprints are read
+from the board placement through `mechanical/params.py`, the same file the mechanical model uses.
+(An earlier version placed the SoC by hand, 9 mm from where the board has it; the results moved by
+a few percent when that was corrected.)
+
 ## Sustained SoC power at a 43 °C skin limit
 
 The rest of the phone is assumed to dissipate 1.7 W.
 
 | Ambient | Graphite only | With the 114 × 53 mm vapour chamber |
 |---|---:|---:|
-| 25 °C | 2.0 W | **2.9 W** |
-| 35 °C | 0.08 W | 0.35 W |
+| 25 °C | 2.1 W | **2.9 W** |
+| 35 °C | 0.14 W | 0.37 W |
 
 The second row is the uncomfortable one: in a 35 °C room a hand-held phone that must stay under
 43 °C at the skin has almost no budget for the SoC, with or without a vapour chamber. Every phone
@@ -26,16 +31,16 @@ project is a 25 °C figure.
 
 | | 6 W | 8 W |
 |---|---:|---:|
-| Graphite only | 48 | 27 |
-| Vapour chamber | 321 | 200 |
-| Vapour chamber + 600 J phase-change buffer | 487 | 328 |
+| Graphite only | 53 | 28 |
+| Vapour chamber | 335 | 211 |
+| Vapour chamber + 600 J phase-change buffer | 501 | 336 |
 
 The phase-change buffer buys about two minutes and no steady-state gain for roughly 3 cm³ that the
 battery could use instead; it was rejected.
 
 ## What follows for the design
 
-- The vapour chamber is worth +45% sustained SoC power and a sixfold longer burst.
+- The vapour chamber is worth +41% sustained SoC power and a sixfold longer burst.
 - Four large cores cannot run together inside 2.9 W; hence two (`ADR-001`).
 - The sustained-gaming and model-generation rows of the battery model use this ceiling.
 - Validation needs the mock-up in `documentation/prototype-roadmap.md` (step P4).

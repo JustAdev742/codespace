@@ -48,7 +48,7 @@ It does **not** beat a 2026 flagship on peak CPU or GPU benchmarks (`research/02
 | Battery | 6,500 mAh silicon-carbon, 25.0 Wh | IMPLEMENTABLE | Commercial cells of this class ship in 2026 phones |
 | Charging | 45 W USB-PD PPS, 2:1 switched-capacitor stage | IMPLEMENTABLE | Commodity charger ICs |
 | Cooling | 114 × 53 mm vapour chamber + graphite | IMPLEMENTABLE | Sized in `thermal/thermal_sim.py` |
-| Sustained SoC power, 25 °C ambient, 43 °C skin | 2.9 W with vapour chamber (2.0 W with graphite only) | Model output, unvalidated against hardware | `thermal/results/thermal.json` |
+| Sustained SoC power, 25 °C ambient, 43 °C skin | 2.9 W with vapour chamber (2.1 W with graphite only) | Model output, unvalidated against hardware | `thermal/results/thermal.json` |
 | Battery life | 19 h reading, 25 h video, 4.5 h sustained gaming, 7.7 h continuous LLM generation | Model output from estimated loads | `power/results/power.json` |
 | Cameras | 50 MP 1/1.3" main (OIS), 50 MP ultrawide, 12 MP front | IMPLEMENTABLE | Commodity sensors |
 | Radios | Discrete 5G sub-6 modem, Wi-Fi 7/BT 5.4, dual-band GNSS, NFC | IMPLEMENTABLE | Merchant chipsets; no modem designed here |
@@ -68,7 +68,7 @@ It does **not** beat a 2026 flagship on peak CPU or GPU benchmarks (`research/02
 | Storage | The same 8 raw NAND dies, host-managed by the SoC | Separate UFS 4.1 device | ADR-006. One set of dies does both jobs; removes the UFS controller and M-PHY. Costs us a flash translation layer to write and qualify. |
 | Cellular | Discrete merchant modem on PCIe | Integrated modem | No modem IP is available to a new entrant; certification rides on the vendor's stack. |
 | Boot security | Hash-based signatures (LMS/HSS) | RSA-3072, ECDSA P-384, ML-DSA | ADR-007. Security rests on SHA-256 only; tiny verifier; stateful signing is acceptable for a factory-controlled root. |
-| Thermal | Vapour chamber + graphite, no phase-change buffer | Graphite only; PCM | ADR-008. Model: the chamber is worth +45% sustained power; 3 g of PCM buys about two minutes of burst and costs 3 cm³ of battery. |
+| Thermal | Vapour chamber + graphite, no phase-change buffer | Graphite only; PCM | ADR-008. Model: the chamber is worth +41% sustained power; 3 g of PCM buys about two minutes of burst and costs 3 cm³ of battery. |
 | Board | Main board + bottom daughter board, all modules on connectors | Single board; stacked (sandwich) board | Repairability; the battery keeps its full footprint. |
 
 ## 5. Mechanical stack (through the thickness, at the SoC)
@@ -123,4 +123,4 @@ as solids and checks every part against every other for interference (none). Dra
 5. The manufacturing cost model (`manufacturing/cost-breakdown.md`) puts the phone at about US$461
    per unit at five million units (envelope 348–855), 44% of it memory and storage at December 2026
    prices, and two thirds of the total resting on estimates rather than quotations.
-6. At 35 °C ambient the 43 °C skin limit leaves about 0.35 W for the SoC (`thermal/README.md`).
+6. At 35 °C ambient the 43 °C skin limit leaves about 0.37 W for the SoC (`thermal/README.md`).

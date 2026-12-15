@@ -12,8 +12,15 @@ the tests showed, and what is unproven.
 
 ![Layout drawing: front, back, inside and thickness stack](documentation/figures/strata-one-layout.svg)
 
-A layout drawing to scale, generated from the design dimensions (`make drawing`). It is not a
-render: no industrial design or mechanical CAD exists, and the sheet lists what is assumed.
+A layout drawing to scale, generated from the design dimensions (`make drawing`), and pictures of
+the mechanical model (`make mech`): every part as a solid in its place, checked for interference.
+
+![Pictures of the mechanical model](documentation/figures/strata-one-cad.png)
+
+![Exploded view](documentation/figures/strata-one-cad-exploded.png)
+
+These are not renders of a product. The model is a space claim with no industrial design, and the
+drawing and `mechanical/README.md` list what is assumed.
 
 ## What is in here
 
@@ -22,13 +29,15 @@ render: no industrial design or mechanical CAD exists, and the sheet lists what 
 | `research/` | First-hand assessment of XiangShan; surveys of memory technology, process cost, GPU IP, software, battery/thermal/display/camera; `sources.md` | — |
 | `architecture/` | System and SoC architecture; 8 decision records | — |
 | `inventions/` | Invention register with prior-art checks and rejected ideas | — |
-| `cpu/` | Build recipe for the XiangShan foundation | Elaborated to 1.6 M lines of SystemVerilog |
+| `cpu/` | Build recipe for the XiangShan foundation; a simulation of the generated core with the weight path on its bus | Elaborated to 1.6 M lines of SystemVerilog; the core runs the prototype firmware in Verilator and gets the golden model's results |
 | `gpu/` | Strategy: licensed GPU, open driver, no API claimed before conformance | — |
 | `npu/` | "Lamina" NPU: RTL, golden model, testbench | Two simulators, mutation checks, real model weights |
 | `memory/` | "Strata" memory tiers: weight carousel and page compressor RTL, models, measurements | Two simulators, mutation checks, 32,000 real memory pages, a real model |
 | `soc/` | Integrated prototype: control core + emulated flash + carousel + NPU running firmware | Two simulators, five array sizes; placed and routed for an ECP5-85F FPGA (not loaded on a board) |
 | `firmware/` | Hash-based-signature boot ROM, second-stage loader, image tools | 22 tests in QEMU; boots unmodified Linux 6.17 on 8 harts through the verified chain |
-| `operating-system/`, `drivers/` | Device trees, software plan, shared register map | Device tree compiles |
+| `operating-system/` | Device trees, software plan; flash-management layer for raw NAND (`flash/`) | Device tree compiles; flash layer: 12 tests against a NAND simulator on 5 seeds, 8 planted faults caught |
+| `drivers/` | Shared register map; Linux driver for the weight path; co-simulation harness | Linux 6.17 in QEMU driving the RTL itself: 19 checks, 5 planted faults caught |
+| `mechanical/` | Space-claim model of the whole phone (CadQuery), STEP file, mass table | Interference by solid boolean on every touching pair: 0; first-guess layout rejected by the same check |
 | `motherboard/` | KiCad 9 project generated from one design description: 471 parts, 10 layers; impedance solver | ERC, DRC, schematic parity, fault injection. **Unrouted.** |
 | `power/`, `thermal/` | Battery-life model, core-rail impedance (ngspice), skin-temperature model | Models; not validated on hardware |
 | `manufacturing/` | Cost model with sourced inputs, BOM, fabrication requirements, test plan | — |
@@ -49,7 +58,9 @@ make quick
 `make help` lists every check. Some need files that are fetched rather than vendored (a 45 nm
 research cell library, a small language model, three Ubuntu RISC-V packages); the Makefile says
 which. System tools: Verilator, Icarus Verilog, Yosys, nextpnr, ngspice, QEMU, a RISC-V GCC,
-the device-tree compiler and KiCad 9.
+the device-tree compiler and KiCad 9. Four checks need more and are not part of `make quick`: the
+XiangShan simulation (the generated RTL), the driver test (a kernel tree and a patched QEMU), the
+mechanical model (CadQuery) and the board routing (Freerouting); each directory's README says how.
 
 ## Ground rules this project kept
 
@@ -65,4 +76,7 @@ the device-tree compiler and KiCad 9.
 XiangShan (MulanPSL-2.0) is referenced by commit and not vendored. PicoRV32 (ISC) is vendored
 unmodified. Linux, OpenSBI and BusyBox are used as unmodified Ubuntu packages by one test and are
 not redistributed. SmolLM2-135M (Apache-2.0) supplied measured weight statistics; a small slice of
-its quantised weights is included as a test vector.
+its quantised weights is included as a test vector. SmolLM2-360M and SmolLM2-1.7B (Apache-2.0) were
+run for the speculative-decoding measurement and are not included. QEMU 9.2.0 and Linux 6.17 are
+built from source for the driver test, with one added QEMU device kept here as a file to copy in.
+Freerouting 2.1.0 (GPL-3.0) is run as a program on an exported file and is not included.
