@@ -43,7 +43,7 @@ BLOCKS = [
          params={"TRACKS": 4, "ROWS": 8, "PAGE_BEATS": 2, "FIFO_AW": 1}, note="4-track streamer control; FIFOs reduced to 2 entries"),
     dict(name="strata_trit_unpack_r8", top="strata_trit_unpack", files=["memory/rtl/strata_trit_unpack.v"],
          params={"ROWS": 8, "IN_BYTES": 64}, fast=True,
-         note="rev B: 64 base-3 bytes (320 trits) in per clock, one 8-row Lamina beat out per clock; 20-slot buffer"),
+         note="rev B.1: 64 base-3 bytes (320 trits) in per clock, one 8-row Lamina beat out per clock; byte decode by 256 x 10 table, slot buffer as 8 banks of 4 (ROMs and banks become gates here: the chip would use compiled ROM and register-file macros)"),
     dict(name="lamina_scale_r8_l2_m8", top="lamina_scale", files=["npu/rtl/lamina_scale.v"], fast=True,
          params={"ROWS": 8, "LANES": 2, "MACS": 8, "NG_BITS": 1, "STEP_AW": 1},
          note="rev B FP16 scale stage as in the chain test: 16 outputs, 8 multiply-accumulate units, 32-bit partial sums; "

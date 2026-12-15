@@ -25,13 +25,13 @@
    "simulators": {
     "verilator": {
      "result": "PASS",
-     "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=81",
-     "seconds": 13.3
+     "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=76",
+     "seconds": 6.3
     },
     "icarus": {
      "result": "PASS",
-     "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=81",
-     "seconds": 8.6
+     "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=76",
+     "seconds": 8.2
     }
    }
   },
@@ -59,12 +59,12 @@
    "simulators": {
     "verilator": {
      "result": "PASS",
-     "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=28",
-     "seconds": 11.1
+     "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=27",
+     "seconds": 5.8
     },
     "icarus": {
      "result": "PASS",
-     "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=28",
+     "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=27",
      "seconds": 2.9
     }
    }
@@ -93,12 +93,12 @@
    "simulators": {
     "verilator": {
      "result": "PASS",
-     "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=49",
-     "seconds": 39.1
+     "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=50",
+     "seconds": 5.1
     },
     "icarus": {
      "result": "PASS",
-     "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=49",
+     "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=50",
      "seconds": 2.9
     }
    }
@@ -127,13 +127,13 @@
    "simulators": {
     "verilator": {
      "result": "PASS",
-     "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=11",
-     "seconds": 11.2
+     "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=12",
+     "seconds": 5.7
     },
     "icarus": {
      "result": "PASS",
-     "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=11",
-     "seconds": 1.4
+     "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=12",
+     "seconds": 1.5
     }
    }
   },
@@ -156,13 +156,13 @@
    "simulators": {
     "verilator": {
      "result": "PASS",
-     "detail": "beats=21 results=6 bad_bytes=1 cycles=28",
-     "seconds": 10.9
+     "detail": "beats=21 results=6 bad_bytes=1 cycles=27",
+     "seconds": 5.3
     },
     "icarus": {
      "result": "PASS",
-     "detail": "beats=21 results=6 bad_bytes=1 cycles=28",
-     "seconds": 2.9
+     "detail": "beats=21 results=6 bad_bytes=1 cycles=27",
+     "seconds": 2.8
     }
    }
   }
@@ -170,13 +170,13 @@
  "throughput_run": {
   "verilator": {
    "result": "PASS",
-   "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=69",
+   "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=70",
    "seconds": 0.1
   },
   "icarus": {
    "result": "PASS",
-   "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=69",
-   "seconds": 8.3
+   "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=70",
+   "seconds": 8.1
   }
  },
  "mutation_check": [
@@ -198,11 +198,11 @@
   },
   {
    "file": "strata_trit_unpack.v",
-   "from": "sgn[s] <= sgn[s + CH_SLOTS];",
-   "to": "sgn[s] <= sgn[s];",
+   "from": "if (shift) rk <= rk + CH_SLOTS;",
+   "to": "if (shift) rk <= rk;",
    "tb_result": "FAIL",
    "killed": true,
-   "detail": "errors=14 beats=21/21 results=6/6"
+   "detail": "errors=17 beats=21/21 results=6/6"
   },
   {
    "file": "strata_trit_unpack.v",
@@ -214,7 +214,7 @@
   },
   {
    "file": "strata_trit_unpack.v",
-   "from": "stat_bad_bytes <= stat_bad_bytes + popcount(dec_bad);",
+   "from": "stat_bad_bytes <= stat_bad_bytes + popcount(bad_bytes(in_data));",
    "to": "stat_bad_bytes <= stat_bad_bytes;",
    "tb_result": "FAIL",
    "killed": true,

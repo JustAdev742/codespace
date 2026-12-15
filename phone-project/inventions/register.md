@@ -155,9 +155,10 @@ the approach works. It does not add a new class of memory.
    2-bit codes, 25% more than the information needs, and their one-scale-per-128-weights format
    would cost Lamina a bubble per group.
 3. **How it works.** Trits are packed five per byte (base 3, 1.6 bits) in Lamina's beat order
-   (chunk, row, column) with no padding anywhere. The unpacker takes 64 bytes per clock, extracts
-   digits with a multiply by 171 and a shift (exact for every byte; written as shifts and adds, so
-   it maps to plain logic rather than multiplier blocks), buffers 64-trit slots and
+   (chunk, row, column) with no padding anywhere. The unpacker takes 64 bytes per clock, decodes
+   each byte through a 256-entry table of its five trits (rev B.1; the table is built at elaboration
+   from a multiply by 171 and a shift, exact for every byte, and on an FPGA two tables share a block
+   RAM), buffers 64-trit slots in eight banks and
    emits a sign plane and a non-zero plane per chunk, one beat per clock. Bytes 243–255 are not
    code words and are counted, so a flash error that escapes ECC is visible. In Lamina, the
    OP_MAG_LAST that closes a scale group also publishes and clears the accumulators, so groups
@@ -180,8 +181,8 @@ the approach works. It does not add a new class of memory.
    flash I/O 0.113 J per 8B sweep against 0.295 J (`memory_tier_model.json`). How good the ternary
    models are is their publisher's claim (Bonsai 8B: average 75.5 on six benchmarks against 79.3 for
    Qwen3 8B in 16-bit), not measured here.
-8. **Manufacturing cost.** 129,800 NAND2 equivalents for the unpacker (Yosys, quick mapping, an
-   upper bound): about 0.01 mm² at N4P (estimate). Lamina needs 12 rows at 300 MHz (or 8 at
+8. **Manufacturing cost.** 84,300 NAND2 equivalents for the rev B.1 unpacker, 129,800 before it (Yosys, quick
+   mapping, an upper bound): under 0.01 mm² at N4P (estimate). Lamina needs 12 rows at 300 MHz (or 8 at
    400 MHz) to keep up with two planes per chunk: 0.03–0.08 mm² more (4 rows × 32 lanes at
    5,700–14,600 gate equivalents each, `synthesis.json`; estimate). No memory added.
 9. **Required research.** The downstream scale multiply (FP16 × integer per group) is built and
@@ -192,7 +193,8 @@ the approach works. It does not add a new class of memory.
     tools: the prototype SoC with the unpacker between carousel and Lamina and the scale stage after
     it runs its firmware on a real Bonsai 8B slice in two simulators and under the Linux driver, and
     places and routes on an ECP5-85F at 4 rows × 2 lanes (68% of the LUTs, 26.2 MHz against
-    25 MHz); at 8 rows it needs 99% of the logic cells and does not fit. Not loaded on a board.
+    25 MHz); at 8 rows it needed 99% of the logic cells and did not fit. Both builds predate the
+    smaller rev B.1 unpacker and are to be run again. Not loaded on a board.
     (c) The 28 nm test chip of INV-01.
 
 ## Ideas tested and rejected

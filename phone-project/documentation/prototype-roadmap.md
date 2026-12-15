@@ -50,12 +50,12 @@ in both simulators.
 
 | NPU rows × lanes | RTL revision | Synthesis | Place and route |
 |---|---|---|---|
-| **4 × 2 with the ternary path** | **Current** | 40,208 LUT4, 6,534 carry cells, 560 RAM cells (16 × 4), 7,380 flip-flops, 18 block RAMs, 6 multiplier blocks | **Routed: 56,636 of 83,640 LUT4 (68%; 72% of logic cells); 26.2 MHz against the 25 MHz target.** The default router took 12.5 minutes |
+| **4 × 2 with the ternary path** | **Unpacker before rev B.1** | 40,208 LUT4, 6,534 carry cells, 560 RAM cells (16 × 4), 7,380 flip-flops, 18 block RAMs, 6 multiplier blocks | **Routed: 56,636 of 83,640 LUT4 (68%; 72% of logic cells); 26.2 MHz against the 25 MHz target.** The default router took 12.5 minutes |
 | 4 × 2 with the ternary path | Scale stage multiplying, adding and converting to FP32 in one clock | 39,814 LUT4, 6,534 carry cells, 7,227 flip-flops, 18 block RAMs | Routed at 67%, but 17.0 MHz: that one-clock path took 58.7 ns |
 | 4 × 2 with the ternary path | Unpacker's constant multiplies written with `*` | 31,768 LUT4, 518 multiplier blocks | **Failed:** synthesis put the 512 multiplies by 171 on multiplier blocks, 518 against the device's 156 |
 | 4 × 2, bit-plane path only | Before the ternary path (run on 2026-12-15) | 14,493 LUT4, 544 RAM cells (16 × 4), 3,515 flip-flops, 17 block RAMs | Routed: 25,231 of 83,640 LUT4 (30%); 37.8 MHz against the 25 MHz target |
 | **8 × 2** (the product's row count), bit-plane path only | **Current** | 24,243 LUT4, 6,713 carry cells, 800 RAM cells, 5,083 flip-flops, 24 block RAMs | **Routed: 42,469 of 83,640 LUT4 (51%); 28.9 MHz against 25 MHz.** Needs nextpnr's `router2` (132 s): on the first run the default router had not finished after 20 minutes of routing |
-| 8 × 2 with the ternary path | Current | 51,694 LUT4, 9,902 carry cells, 11,628 flip-flops, 27 block RAMs, 10 multiplier blocks | **Does not fit:** packs to 82,662 of 83,640 logic cells (99%); the placer was stopped after 4 minutes, still far from a legal placement (`prototype_soc_fpga_8x2_ternary.json`, `make fpga-large-ternary`) |
+| 8 × 2 with the ternary path | Unpacker before rev B.1 | 51,694 LUT4, 9,902 carry cells, 11,628 flip-flops, 27 block RAMs, 10 multiplier blocks | **Does not fit:** packs to 82,662 of 83,640 logic cells (99%); the placer was stopped after 4 minutes, still far from a legal placement (`prototype_soc_fpga_8x2_ternary.json`, `make fpga-large-ternary`) |
 | 8 × 4 | Current | 36,845 LUT4, 12,549 carry cells, 1,056 RAM cells, 7,190 flip-flops, 24 block RAMs | **Does not route.** It packs to 92% of the logic cells; the default router was far from finishing after 19 minutes of routing, and `router2` stalled at about 19,000 overused wires after 20 passes and was stopped. This size passes in simulation; on an FPGA it needs a larger device |
 | 4 × 2 | Single-tree add unit, memories still in flip-flops | 67,911 LUT4, 36,277 flip-flops, 17 block RAMs | 90% of the LUT4s; stopped when the synthesis log showed the cause |
 | 1 × 2 | First | 35,229 LUT4, 22,812 flip-flops, 11 block RAMs | Routed at 49% of the LUT4s but only 4.8 MHz |
@@ -69,9 +69,13 @@ map to logic. The scale stage multiplied, added into its 76-bit accumulator and 
 in one clock, 58.7 ns; the conversion now has a clock of its own, as the chip's 3.3 ns clock would
 also want (no timing analysis has been run for its process).
 The slowest path is now a carousel FIFO read through the unpacker's four chained divisions by 3
-into its slot buffer (38.2 ns); a register after the decode is the next step for a faster build.
+into its slot buffer (38.2 ns); a register after the decode is the next step for a faster build, and rev B.1 adds it.
 The path adds about 31,000 to the LUT4 count, most of it the unpacker's 64-byte-a-clock decode,
-so at 8 rows it does not fit this device. The 8 × 2 build without it was run again on the final
+so at 8 rows it does not fit this device. Rev B.1 (December 2026) rebuilds the unpacker to fit: each
+byte is decoded by a 256-entry table, two tables to a block RAM, and the slot buffer is eight banks
+written in place instead of a shifting register (84,300 NAND2 equivalents against 129,800 as chip
+logic). It passes `make trit` and `make soc`; the FPGA builds in the table predate it and are to be
+run again. The 8 × 2 build without it was run again on the final
 RTL: 28.9 MHz, where the run before gave 26.8 and the one before that 28.6, so place and route is
 not deterministic to that precision. The 8 × 4 row was not run again.
 

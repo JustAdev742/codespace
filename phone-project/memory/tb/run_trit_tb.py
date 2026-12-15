@@ -165,9 +165,9 @@ def cases() -> list[dict]:
 MUTATIONS = [
     ("strata_trit_unpack.v", "({8'd0, v} << 3)", "({8'd0, v} << 2)"),                          # digit extraction: v * 167
     ("strata_trit_unpack.v", "(d[2*j +: 2] == 2'd0);   // trit -1", "(d[2*j +: 2] == 2'd2);   // trit -1"),  # sign plane
-    ("strata_trit_unpack.v", "sgn[s] <= sgn[s + CH_SLOTS];", "sgn[s] <= sgn[s];"),                        # buffer shift
+    ("strata_trit_unpack.v", "if (shift) rk <= rk + CH_SLOTS;", "if (shift) rk <= rk;"),                          # chunk pointer not advanced
     ("strata_trit_unpack.v", "if (chunk_cnt + 16'd1 == cfg_chunks)", "if (chunk_cnt == cfg_chunks)"),      # commit placement
-    ("strata_trit_unpack.v", "stat_bad_bytes <= stat_bad_bytes + popcount(dec_bad);", "stat_bad_bytes <= stat_bad_bytes;"),
+    ("strata_trit_unpack.v", "stat_bad_bytes <= stat_bad_bytes + popcount(bad_bytes(in_data));", "stat_bad_bytes <= stat_bad_bytes;"),
     ("lamina_gemv.sv", "if (a_gend) begin", "if (1'b0) begin"),                                           # group publish
     ("lamina_gemv.sv", "if (grp_n == 8'd0 || dirty) begin", "if (grp_n == 8'd0) begin"),                  # last partial group
 ]

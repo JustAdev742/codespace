@@ -209,7 +209,8 @@ gearbox, scale-bank select, group mode off, result addressing, a code word chang
 byte that is not a code word) each make the firmware report a failure. The Linux driver runs the
 same sweeps through `/dev/strata-wp` (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with
 the path places and routes at 26.2 MHz against its 25 MHz target; at 8 rows it needs 99% of the
-logic cells and does not fit (`documentation/prototype-roadmap.md`).
+logic cells and does not fit (`documentation/prototype-roadmap.md`). Both figures predate the
+smaller rev B.1 unpacker and are to be measured again.
 
 ## Known gaps
 

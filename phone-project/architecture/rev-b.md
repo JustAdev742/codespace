@@ -71,7 +71,9 @@ new ioctl (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with the path 
 at 68% of the LUTs and 26.2 MHz against 25 MHz, after two fixes: the unpacker's multiplies by 171
 are written as shifts and adds (as `*` they took 518 of the device's 156 multiplier blocks), and
 the scale stage converts to FP32 one clock after its multiply-accumulate (in one clock the path
-took 58.7 ns). At 8 rows the path needs 99% of the logic cells and does not fit this FPGA.
+took 58.7 ns). At 8 rows the path needs 99% of the logic cells and does not fit this FPGA. These builds predate
+the rev B.1 unpacker, which decodes bytes by table (block RAMs on an FPGA) and is to be placed and
+routed again.
 
 Placement policy: a model whose weights fit in free DRAM runs from DRAM (8B ternary: 1.6 GB, 25
 sweeps/s); larger models stream from flash (27B: 3.1 sweeps/s), with the draft model for
