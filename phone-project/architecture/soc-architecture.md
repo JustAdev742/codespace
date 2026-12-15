@@ -82,7 +82,7 @@ IMPLEMENTABLE**; no RTL or model in this repository yet, so no benefit is claime
 |---|---|---|
 | `0x0000_1000 – 0x0000_1FFF` | 4 KB | Debug module |
 | `0x0001_0000 – 0x0001_FFFF` | 64 KB | Boot ROM (mask) |
-| `0x0200_0000 – 0x020B_FFFF` | 768 KB | ACLINT (mtimer, mswi, sswi) |
+| `0x0200_0000 – 0x0200_FFFF` | 64 KB | CLINT (machine timer and software interrupts) |
 | `0x0C00_0000 – 0x0C00_7FFF` | 32 KB | APLIC, machine domain |
 | `0x0D00_0000 – 0x0D00_7FFF` | 32 KB | APLIC, supervisor domain |
 | `0x1000_0000 – 0x1000_0FFF` | 4 KB | UART0 (16550) |
@@ -105,8 +105,10 @@ The same map is expressed as a device tree in `operating-system/strata-s1.dtsi` 
 ## 5. Interrupts, timers, debug
 
 RISC-V Advanced Interrupt Architecture, as XiangShan implements it: one IMSIC per hart (message
-signalled interrupts, needed for PCIe and for KVM guests) and an APLIC for wired sources. ACLINT
-timers, `sstc` for supervisor timers. RISC-V debug module 0.13 over JTAG, `sdtrig` triggers.
+signalled interrupts, needed for PCIe and for KVM guests) and an APLIC for wired sources. The
+machine timer is the CLINT that XiangShan's generator emits (SiFive-compatible, so Linux's binding
+and OpenSBI cover it; an ACLINT has no Linux binding); `sstc` gives supervisor timers and the IMSIC
+carries inter-processor interrupts. RISC-V debug module 0.13 over JTAG, `sdtrig` triggers.
 
 ## 6. Clock and power domains
 

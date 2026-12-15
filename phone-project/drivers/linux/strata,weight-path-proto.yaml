@@ -7,7 +7,7 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 title: Strata weight-path prototype (weight carousel and Lamina matrix-vector engine)
 
 maintainers:
-  - Strata One project
+  - Strata One project <strata-one@example.invalid>
 
 description:
   The prototype packaging of the Strata weight path - a schedule-driven reader of bit-plane

@@ -1,0 +1,116 @@
+{
+ "linux": "6.17",
+ "tarball_sha256": "9b607166a1c999d8326098121222feb080a20a3253975fcdfa2de96ba7f757a7",
+ "dtschema": "2026.12",
+ "dtc": "Version: DTC 1.7.0",
+ "bindings_checked_against_meta_schema": [
+  "Documentation/devicetree/bindings/gpio/sifive,gpio.yaml",
+  "Documentation/devicetree/bindings/i2c/opencores,i2c-ocores.yaml",
+  "Documentation/devicetree/bindings/interrupt-controller/riscv,aplic.yaml",
+  "Documentation/devicetree/bindings/interrupt-controller/riscv,imsics.yaml",
+  "Documentation/devicetree/bindings/riscv/cpus.yaml",
+  "Documentation/devicetree/bindings/spi/spi-sifive.yaml",
+  "Documentation/devicetree/bindings/timer/sifive,clint.yaml",
+  "Documentation/devicetree/bindings/vendor-prefixes.yaml",
+  "Documentation/devicetree/bindings/cache/strata,commons-v1.yaml",
+  "Documentation/devicetree/bindings/mailbox/strata,s1-security-mailbox.yaml",
+  "Documentation/devicetree/bindings/misc/strata,carousel-v1.yaml",
+  "Documentation/devicetree/bindings/misc/strata,lamina-v1.yaml",
+  "Documentation/devicetree/bindings/misc/strata,spc-v1.yaml",
+  "Documentation/devicetree/bindings/riscv/strata.yaml",
+  "Documentation/devicetree/bindings/soc/strata/strata,s1-sysctl.yaml",
+  "Documentation/devicetree/bindings/misc/strata,weight-path-proto.yaml"
+ ],
+ "meta_schema_errors": [],
+ "examples": [
+  {
+   "binding": "strata,commons-v1.yaml",
+   "compiles": true,
+   "errors": [],
+   "unmatched": []
+  },
+  {
+   "binding": "strata,s1-security-mailbox.yaml",
+   "compiles": true,
+   "errors": [],
+   "unmatched": []
+  },
+  {
+   "binding": "strata,carousel-v1.yaml",
+   "compiles": true,
+   "errors": [],
+   "unmatched": []
+  },
+  {
+   "binding": "strata,lamina-v1.yaml",
+   "compiles": true,
+   "errors": [],
+   "unmatched": []
+  },
+  {
+   "binding": "strata,spc-v1.yaml",
+   "compiles": true,
+   "errors": [],
+   "unmatched": []
+  },
+  {
+   "binding": "strata.yaml",
+   "compiles": true,
+   "errors": [],
+   "unmatched": []
+  },
+  {
+   "binding": "strata,s1-sysctl.yaml",
+   "compiles": true,
+   "errors": [],
+   "unmatched": []
+  },
+  {
+   "binding": "strata,weight-path-proto.yaml",
+   "compiles": true,
+   "errors": [],
+   "unmatched": []
+  }
+ ],
+ "board": {
+  "source": "operating-system/strata-one.dts",
+  "dtc_warnings": "",
+  "nodes_with_a_compatible": 54,
+  "errors": [],
+  "unmatched_compatibles": [
+   {
+    "node": "/soc/gpu@40000000",
+    "compatible": [
+     "strata,s1-gpu-placeholder"
+    ]
+   },
+   {
+    "node": "/soc/display@41000000",
+    "compatible": [
+     "strata,s1-display-placeholder"
+    ]
+   },
+   {
+    "node": "/soc/isp@41100000",
+    "compatible": [
+     "strata,s1-isp-placeholder"
+    ]
+   },
+   {
+    "node": "/soc/video-codec@41200000",
+    "compatible": [
+     "strata,s1-vcodec-placeholder"
+    ]
+   }
+  ]
+ },
+ "planted_faults": {
+  "carousel without interrupt-names": 1,
+  "an extension Linux 6.17 does not define": 3,
+  "APLIC without its SoC-specific compatible": 2,
+  "an undocumented property on the engine": 2,
+  "mailbox with two cells": 1,
+  "engine without its streamer": 1
+ },
+ "passed": true
+}

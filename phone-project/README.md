@@ -36,7 +36,7 @@ drawing and `mechanical/README.md` list what is assumed.
 | `memory/` | "Strata" memory tiers: weight carousel and page compressor RTL, models, measurements | Two simulators, mutation checks, 32,000 real memory pages, a real model |
 | `soc/` | Integrated prototype: control core + emulated flash + carousel + NPU running firmware | Two simulators, five array sizes; placed and routed for an ECP5-85F FPGA (not loaded on a board) |
 | `firmware/` | Hash-based-signature boot ROM, second-stage loader, image tools | 22 boot ROM tests (RFC 8554 vectors and the ROM's code on the host; 8 boots in QEMU, one good image and seven refused); boots unmodified Linux 6.17 on 8 harts through the verified chain |
-| `operating-system/` | Device trees, software plan; flash-management layer for raw NAND (`flash/`) | Device tree compiles; flash layer: 12 tests against a NAND simulator on 5 seeds, 8 planted faults caught |
+| `operating-system/` | Device trees and their bindings, software plan; flash-management layer for raw NAND (`flash/`) | Device tree passes Linux 6.17's binding schemas (`make dts-check`); flash layer: 12 tests against a NAND simulator on 5 seeds, 8 planted faults caught |
 | `drivers/` | Shared register map; Linux driver for the weight path; co-simulation harness | Linux 6.17 in QEMU driving the RTL itself: 19 checks, 5 planted faults caught |
 | `mechanical/` | Space-claim model of the whole phone (CadQuery), STEP file, mass table | Interference by solid boolean on every touching pair: 0; first-guess layout rejected by the same check |
 | `motherboard/` | KiCad 9 project generated from one design description: 471 parts, 10 layers; impedance solver; a grid router and a machine-routed copy of the board | ERC, DRC, schematic parity, fault injection. Routed copy: 98.6% of connections and no DRC violations besides the 37 open connections; five power rails short of their regulator; not signal- or power-integrity checked |
@@ -59,10 +59,12 @@ make quick
 `make help` lists every check. Some need files that are fetched rather than vendored (a 45 nm
 research cell library, a small language model, three Ubuntu RISC-V packages); the Makefile says
 which. System tools: Verilator, Icarus Verilog, Yosys, nextpnr, ngspice, QEMU, a RISC-V GCC,
-the device-tree compiler and KiCad 9. Four checks need more and are not part of `make quick`: the
-XiangShan simulation (the generated RTL), the driver test (a kernel tree and a patched QEMU), the
-mechanical model (CadQuery) and the board routing (KiCad 9's Python module, a C compiler and about
-17 minutes on four cores; Freerouting and a JDK only for the comparison); each directory's README says how.
+the device-tree compiler and KiCad 9. Five checks need more and are not part of `make quick`:
+the device-tree schema check (it downloads the Linux 6.17 source once), the XiangShan
+simulation (the generated RTL), the driver test (a kernel tree and a patched QEMU), the
+mechanical model (CadQuery) and the board routing (KiCad 9's Python module, a C compiler and
+about 17 minutes on four cores; Freerouting and a JDK only for the comparison); each
+directory's README says how.
 
 ## Ground rules this project kept
 

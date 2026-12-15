@@ -3,8 +3,9 @@
  * Strata S1 system-on-chip. Mirrors section 4 of architecture/soc-architecture.md.
  *
  * Status: a description of a chip that does not exist yet. Nodes with "strata," compatibles need
- * new drivers (operating-system/driver-plan.md). Nodes for licensed blocks are disabled placeholders
- * until the vendor and its binding are known. Compiles with dtc; not validated against dt-schema.
+ * new drivers (operating-system/README.md, section 3). Nodes for blocks not yet chosen are disabled
+ * placeholders until the vendor and its binding are known. Checked against the Linux 6.17 binding
+ * schemas with the additions in operating-system/bindings/ (make dts-check).
  */
 /dts-v1/;
 
@@ -13,6 +14,12 @@
 	#size-cells = <2>;
 	compatible = "strata,s1";
 
+	/*
+	 * The cores implement the RVA23 profile. Linux 6.17's binding (riscv/extensions.yaml) wants C
+	 * also listed as zca and zcd when zcb and zcmop are, and B as zba, zbb and zbs. These RVA23 names
+	 * are left out because that binding does not define them: ziccif, ziccamoa, zicclsm, za64rs,
+	 * zic64b, supm, ssu64xl, sstvala, sstvecd, sscounterenw, svbare, ssccptr, sscsrind, sdtrig.
+	 */
 	cpus {
 		#address-cells = <1>;
 		#size-cells = <0>;
@@ -23,7 +30,7 @@
 			compatible = "xiangshan,kunminghu-v2", "riscv";
 			reg = <0>;
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccif", "ziccrse", "ziccamoa", "zicclsm", "za64rs", "zihintpause", "zihintntl", "zic64b", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "supm", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "ssu64xl", "sstvala", "sstvecd", "sscounterenw", "svade", "svbare", "ssccptr", "sscsrind", "smaia", "ssaia", "sdtrig";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
 			mmu-type = "riscv,sv48";
 			riscv,cbom-block-size = <64>;
 			riscv,cbop-block-size = <64>;
@@ -51,7 +58,7 @@
 			compatible = "xiangshan,kunminghu-v2", "riscv";
 			reg = <1>;
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccif", "ziccrse", "ziccamoa", "zicclsm", "za64rs", "zihintpause", "zihintntl", "zic64b", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "supm", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "ssu64xl", "sstvala", "sstvecd", "sscounterenw", "svade", "svbare", "ssccptr", "sscsrind", "smaia", "ssaia", "sdtrig";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
 			mmu-type = "riscv,sv48";
 			riscv,cbom-block-size = <64>;
 			riscv,cbop-block-size = <64>;
@@ -79,7 +86,7 @@
 			compatible = "xiangshan,nanhu-v5", "riscv";
 			reg = <2>;
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccif", "ziccrse", "ziccamoa", "zicclsm", "za64rs", "zihintpause", "zihintntl", "zic64b", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "supm", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "ssu64xl", "sstvala", "sstvecd", "sscounterenw", "svade", "svbare", "ssccptr", "sscsrind", "smaia", "ssaia", "sdtrig";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
 			mmu-type = "riscv,sv48";
 			riscv,cbom-block-size = <64>;
 			riscv,cbop-block-size = <64>;
@@ -107,7 +114,7 @@
 			compatible = "xiangshan,nanhu-v5", "riscv";
 			reg = <3>;
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccif", "ziccrse", "ziccamoa", "zicclsm", "za64rs", "zihintpause", "zihintntl", "zic64b", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "supm", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "ssu64xl", "sstvala", "sstvecd", "sscounterenw", "svade", "svbare", "ssccptr", "sscsrind", "smaia", "ssaia", "sdtrig";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
 			mmu-type = "riscv,sv48";
 			riscv,cbom-block-size = <64>;
 			riscv,cbop-block-size = <64>;
@@ -135,7 +142,7 @@
 			compatible = "xiangshan,nanhu-v5", "riscv";
 			reg = <4>;
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccif", "ziccrse", "ziccamoa", "zicclsm", "za64rs", "zihintpause", "zihintntl", "zic64b", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "supm", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "ssu64xl", "sstvala", "sstvecd", "sscounterenw", "svade", "svbare", "ssccptr", "sscsrind", "smaia", "ssaia", "sdtrig";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
 			mmu-type = "riscv,sv48";
 			riscv,cbom-block-size = <64>;
 			riscv,cbop-block-size = <64>;
@@ -163,7 +170,7 @@
 			compatible = "xiangshan,nanhu-v5", "riscv";
 			reg = <5>;
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccif", "ziccrse", "ziccamoa", "zicclsm", "za64rs", "zihintpause", "zihintntl", "zic64b", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "supm", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "ssu64xl", "sstvala", "sstvecd", "sscounterenw", "svade", "svbare", "ssccptr", "sscsrind", "smaia", "ssaia", "sdtrig";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
 			mmu-type = "riscv,sv48";
 			riscv,cbom-block-size = <64>;
 			riscv,cbop-block-size = <64>;
@@ -191,7 +198,7 @@
 			compatible = "xiangshan,nanhu-v5", "riscv";
 			reg = <6>;
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccif", "ziccrse", "ziccamoa", "zicclsm", "za64rs", "zihintpause", "zihintntl", "zic64b", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "supm", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "ssu64xl", "sstvala", "sstvecd", "sscounterenw", "svade", "svbare", "ssccptr", "sscsrind", "smaia", "ssaia", "sdtrig";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
 			mmu-type = "riscv,sv48";
 			riscv,cbom-block-size = <64>;
 			riscv,cbop-block-size = <64>;
@@ -219,7 +226,7 @@
 			compatible = "xiangshan,nanhu-v5", "riscv";
 			reg = <7>;
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "b", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccif", "ziccrse", "ziccamoa", "zicclsm", "za64rs", "zihintpause", "zihintntl", "zic64b", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "supm", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "ssu64xl", "sstvala", "sstvecd", "sscounterenw", "svade", "svbare", "ssccptr", "sscsrind", "smaia", "ssaia", "sdtrig";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
 			mmu-type = "riscv,sv48";
 			riscv,cbom-block-size = <64>;
 			riscv,cbop-block-size = <64>;
@@ -286,14 +293,19 @@
 		ranges;
 		interrupt-parent = <&aplic_s>;
 
-		mtimer: timer@2000000 {
-			compatible = "riscv,aclint-mtimer";
-			reg = <0x0 0x02000000 0x0 0xc0000>;
-			interrupts-extended = <&cpu0_intc 7>, <&cpu1_intc 7>, <&cpu2_intc 7>, <&cpu3_intc 7>, <&cpu4_intc 7>, <&cpu5_intc 7>, <&cpu6_intc 7>, <&cpu7_intc 7>;
+		/*
+		 * The CLINT XiangShan's generator emits (rocket-chip's, register-compatible with SiFive's):
+		 * machine timer and software interrupts, for OpenSBI. Linux uses sstc for its timer and the
+		 * IMSIC for inter-processor interrupts.
+		 */
+		clint: timer@2000000 {
+			compatible = "strata,s1-clint", "sifive,clint0";
+			reg = <0x0 0x02000000 0x0 0x10000>;
+			interrupts-extended = <&cpu0_intc 3>, <&cpu0_intc 7>, <&cpu1_intc 3>, <&cpu1_intc 7>, <&cpu2_intc 3>, <&cpu2_intc 7>, <&cpu3_intc 3>, <&cpu3_intc 7>, <&cpu4_intc 3>, <&cpu4_intc 7>, <&cpu5_intc 3>, <&cpu5_intc 7>, <&cpu6_intc 3>, <&cpu6_intc 7>, <&cpu7_intc 3>, <&cpu7_intc 7>;
 		};
 
 		aplic_m: interrupt-controller@c000000 {
-			compatible = "riscv,aplic";
+			compatible = "strata,s1-aplic", "riscv,aplic";
 			reg = <0x0 0x0c000000 0x0 0x8000>;
 			interrupt-controller;
 			#interrupt-cells = <2>;
@@ -304,7 +316,7 @@
 		};
 
 		aplic_s: interrupt-controller@d000000 {
-			compatible = "riscv,aplic";
+			compatible = "strata,s1-aplic", "riscv,aplic";
 			reg = <0x0 0x0d000000 0x0 0x8000>;
 			interrupt-controller;
 			#interrupt-cells = <2>;
@@ -313,7 +325,7 @@
 		};
 
 		imsic_m: interrupt-controller@24000000 {
-			compatible = "riscv,imsics";
+			compatible = "strata,s1-imsics", "riscv,imsics";
 			reg = <0x0 0x24000000 0x0 0x8000>;
 			interrupt-controller;
 			#interrupt-cells = <0>;
@@ -324,7 +336,7 @@
 		};
 
 		imsic_s: interrupt-controller@28000000 {
-			compatible = "riscv,imsics";
+			compatible = "strata,s1-imsics", "riscv,imsics";
 			reg = <0x0 0x28000000 0x0 0x8000>;
 			interrupt-controller;
 			#interrupt-cells = <0>;
@@ -355,7 +367,7 @@
 		};
 
 		i2c0: i2c@10020000 {
-			compatible = "sifive,i2c0", "opencores,i2c-ocores";
+			compatible = "strata,s1-i2c", "sifive,i2c0";
 			reg = <0x0 0x10020000 0x0 0x1000>;
 			interrupts = <4 4>;
 			clocks = <&clk_uart>;
@@ -367,7 +379,7 @@
 		};
 
 		i2c4: i2c@10024000 {
-			compatible = "sifive,i2c0", "opencores,i2c-ocores";
+			compatible = "strata,s1-i2c", "sifive,i2c0";
 			reg = <0x0 0x10024000 0x0 0x1000>;
 			interrupts = <8 4>;
 			clocks = <&clk_uart>;
@@ -379,7 +391,7 @@
 		};
 
 		spi0: spi@10030000 {
-			compatible = "sifive,spi0";
+			compatible = "strata,s1-spi", "sifive,spi0";
 			reg = <0x0 0x10030000 0x0 0x1000>;
 			interrupts = <12 4>;
 			clocks = <&clk_uart>;
@@ -389,7 +401,7 @@
 		};
 
 		gpio: gpio@10040000 {
-			compatible = "sifive,gpio0";
+			compatible = "strata,s1-gpio", "sifive,gpio0";
 			reg = <0x0 0x10040000 0x0 0x1000>;
 			interrupts = <16 4>, <17 4>, <18 4>, <19 4>;
 			clocks = <&clk_uart>;
@@ -421,8 +433,7 @@
 			reg = <0x0 0x20000000 0x0 0x10000>;
 			interrupts = <32 4>, <33 4>;
 			interrupt-names = "done", "scrub";
-			strata,channels = <8>;
-			strata,tracks = <8>;
+			/* 8 channels and 8 tracks, read from the capability register. */
 		};
 
 		lamina: npu@20010000 {
@@ -430,8 +441,7 @@
 			compatible = "strata,lamina-v1";
 			reg = <0x0 0x20010000 0x0 0x10000>;
 			interrupts = <34 4>;
-			strata,rows = <8>;
-			strata,lanes = <32>;
+			/* 8 rows by 32 lanes, read from the capability register. */
 			strata,stream = <&carousel>;
 		};
 
@@ -446,7 +456,7 @@
 		commons: cache-controller@20021000 {
 			compatible = "strata,commons-v1";
 			reg = <0x0 0x20021000 0x0 0x1000>;
-			strata,ways = <16>;
+			/* 16 ways, read from the capability register. */
 		};
 
 		pcie: pcie@30000000 {
@@ -471,7 +481,8 @@
 		};
 
 		display: display@41000000 {
-			compatible = "strata,s1-display";
+			/* In-house or licensed is not decided (architecture/soc-architecture.md, section 2). */
+			compatible = "strata,s1-display-placeholder";
 			reg = <0x0 0x41000000 0x0 0x100000>;
 			interrupts = <50 4>;
 			status = "disabled";

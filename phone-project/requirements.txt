@@ -7,3 +7,5 @@ zstandard
 # board routing: motherboard/gen/planes.py, run by make route
 shapely
 scikit-image
+# device-tree schema check: operating-system/check_dt_schema.py, run by make dts-check
+dtschema

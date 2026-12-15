@@ -29,8 +29,10 @@ S1's own peripherals is modelled. The second-stage loader is the ROM's
 verifier rebuilt with different addresses; a product loader also has to train the LPDDR5X PHY and
 read the image from flash, which is not written.
 
-`operating-system/strata-s1.dtsi` and `strata-one.dts` describe the real SoC and phone and compile
-with `dtc`. They have not been checked against the kernel's binding schemas.
+`operating-system/strata-s1.dtsi` and `strata-one.dts` describe the real SoC and phone. They compile
+with `dtc` without warnings and pass Linux 6.17's binding schemas with the bindings in `bindings/`
+(`make dts-check`: 54 nodes with a compatible, no errors; the four placeholder nodes have no
+binding until their suppliers are chosen). `bindings/README.md` lists what the check changed.
 
 Two pieces of the S1's own software now exist and are tested, both without hardware:
 

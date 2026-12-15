@@ -7,7 +7,8 @@
 # System tools: verilator, iverilog, yosys, nextpnr-ecp5, ngspice, qemu-system-riscv64,
 # gcc-riscv64-unknown-elf, device-tree-compiler, KiCad 9 (kicad-cli and the pcbnew Python module).
 # Fetched, not vendored (pass the path): the Nangate 45 nm liberty file, the SmolLM2-135M GGUF
-# model, and three Ubuntu riscv64 packages for the Linux boot test.
+# model, and three Ubuntu riscv64 packages for the Linux boot test. make dts-check downloads the
+# Linux 6.17 source tarball itself (150 MB, checked against kernel.org's SHA-256).
 
 PY     := .venv/bin/python
 SYSPY  := /usr/bin/python3
@@ -22,7 +23,7 @@ FR_PASSES   ?= 2
 FR_SECONDS  ?= 3600
 GRID_SECONDS ?= 1500
 
-.PHONY: help venv quick mech spec route route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts drawing synth weights planes pages
+.PHONY: help venv quick mech spec route route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages
 
 help:
 	@grep -E '^[a-z][a-z0-9-]*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -105,6 +106,8 @@ drawing: ## layout drawing of the phone from the design dimensions (SVG)
 	$(PY) documentation/figures/layout_drawing.py
 dts: ## compile the device tree
 	mkdir -p build && dtc -I dts -O dtb -o build/strata-one.dtb operating-system/strata-one.dts
+dts-check: ## device tree and bindings against Linux 6.17's binding schemas (downloads the kernel source once)
+	$(PY) operating-system/check_dt_schema.py
 synth: ## gate counts with Yosys (needs NANGATE=path/to/NangateOpenCellLibrary_typical.lib)
 	$(PY) verification/synth.py --liberty $(NANGATE)
 weights: ## weight statistics of a real model (needs MODEL=path/to/model.gguf)

@@ -89,7 +89,7 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Verified boot to Linux | ROM → loader → OpenSBI 1.7 → unmodified Linux 6.17 on 8 harts, QEMU | 8 of 8, including refusal of a kernel with one flipped bit | `linux_boot.json` |
 | Linux driver for the weight path | Linux 6.17 in QEMU; a QEMU device forwards every register access to a Verilator build of the RTL, whose interrupt drives the guest | 19 of 19 checks (sweeps through `/dev/strata-wp` equal the golden model; interrupt, time-out, bad-argument and unload paths); 5 of 5 planted faults caught | `linux_driver.json` |
 | Flash-management layer | 12 tests against a NAND simulator with wear-out, bad blocks, read disturb and power loss during any program or erase; 5 seeds; address and undefined-behaviour sanitizers | All pass. 2,359 random power cuts and 840 cuts placed at every single NAND operation: no acknowledged write lost, no extent half-written, no block leaked. Write amplification 2.9–5.8. 8 of 8 planted faults caught | `flash_ftl.json` |
-| Device tree | `dtc` | Compiles without warnings; not schema-checked | `operating-system/` |
+| Device tree | `dtc`; dtschema 2026.12 against Linux 6.17's binding schemas, with 7 new bindings and a patch to 8 existing ones; 6 planted faults | Compiles without warnings; 54 nodes with a compatible, 0 errors; 8 of 8 binding examples pass; 6 of 6 faults caught. The check changed the CPU extension lists, the timer (now XiangShan's CLINT) and five compatibles | `dt_schema.json`, `operating-system/bindings/` |
 | Main board | KiCad ERC, netlist comparison, DRC with schematic parity, 6 injected faults | 0 errors; 459 of 459 nets identical to the design description; 0 violations; 6 of 6 faults caught | `motherboard.json` |
 | Main board routing | A grid router written here (any-layer vias, negotiated congestion) for the signals; power planes shaped around every via; supply links; KiCad's DRC and connectivity count | 2,574 of 2,611 connections made (98.6%): 3 signal and 34 power connections open; KiCad's DRC finds no rule violations and lists the 37 open connections as unconnected items. Five platform-PMIC rails do not reach the PMIC. Freerouting 2.1.0 on the same plan, given 424 vias in the ball-grid pads and stopped after two passes (24 min) while still improving, left 273 of the 561 signal connections open, against 3. | `motherboard_routing.json`, `motherboard_routing_freerouting.json` |
 | Trace impedance | Own 2-D field solver, validated against the exact stripline formula (error ≤ 0.11%) | 50 Ω at 40 µm in stripline; 90 Ω pairs only where one reference plane is cut; **100 Ω pairs not reachable in this stack-up** | `motherboard/si/results/impedance.json` |
@@ -181,7 +181,7 @@ full SoC should wait for P1–P5.
 
 The request to finish everything that was not done has two halves. What software alone could
 finish is in §4. The rest needs things this environment does not have; the table lists them.
-Three pieces of software work could still be done here and are not; they follow the table.
+Two pieces of software work could still be done here and are not; they follow the table.
 
 | Not finished | What it needs | What exists instead |
 |---|---|---|
@@ -206,5 +206,3 @@ Software work that could still be done here:
 - **NAND length matching.** The machine-routed NAND data runs are 8–25 mm long and differ by 6–13 mm
   within a byte, against the ±0.5 mm a 2400 MT/s channel needs (`motherboard/README.md`). The router
   draws no serpentines; on a real board this is hand-layout work.
-- **A schema check of the device tree.** It compiles with `dtc`; it has not been validated against
-  the binding schemas.
