@@ -8,9 +8,10 @@ What is built, what is not, and what is wrong with it. Written 15 December 2026.
 The whole game can be played from the title screen to the results, alone with bots or with four
 to eight people on one server: three days of trail, raid, showdown and campfire; the Cuckoo; the
 four chameleons; buggy, horses and plane; six would-you-rathers; the Roost, Don Gallo and the
-flight out. 273 automated tests and 21 end-to-end tests hold it to its rules. It has **not** been
-played by a group of people, drawn by a real graphics card, or run over the internet, so pacing,
-balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
+flight out. 275 automated tests and 22 end-to-end tests hold it to its rules. It is hosted at
+<https://chroma-gulch.onrender.com>, on Render's free plan, where scripted riders have played a
+whole session over the internet. It has **not** been played by a group of people or drawn by a
+real graphics card, so pacing, balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
 generated in code: nothing is a stand-in for an asset still to come, and that is also the ceiling
 on how it looks.
 
@@ -20,10 +21,10 @@ on how it looks.
 |---|---|
 | 1. Foundation: stack, architecture, build, tests, conventions | Done |
 | 2. Vertical slice: one valley, a nest, buggy, crate, fragile eggs, camouflage, birds, raid, showdown, campfire | Done |
-| 3. Multiplayer: 4-8 players, authority, hidden information, reconnection | Done on one machine. Not yet tried over the internet. |
+| 3. Multiplayer: 4-8 players, authority, hidden information, reconnection | Done, and hosted: a whole session played on the live server by scripted riders 257 ms away (`TESTING.md`, section 5c). Not yet by people. |
 | 4. Complete core: Cuckoo, four chameleons, horse, plane, three days, polls, Lone Ranger, the Roost, Golden Egg, boss | Done |
 | 5. Presentation | Partly. Art, animation, audio, music, HUD, menus and onboarding exist throughout; see "Not built" for what the brief asks for that is missing. |
-| 6. Quality assurance | Partly. Automated, bot-played and scripted-browser testing are done. Human play, real hardware and real networks are not. |
+| 6. Quality assurance | Partly. Automated, bot-played and scripted-browser testing are done, and scripted riders have played on the live server. Human play, real hardware and home networks are not. |
 
 ## Built and tested
 
@@ -58,9 +59,6 @@ Asked for in the brief and absent. In rough order of how much each would be miss
 4. **Key rebinding.** The bindings are a table in `input.js`; there is no screen to change them.
 5. **Touch controls and small screens.** Keyboard and mouse or a gamepad are required.
 6. **Lobby chat and removing a rider.** Chat exists in play, not in the lobby; a host cannot kick.
-7. **Hosting.** There is no public server. `npm start` runs one on your machine. A `Dockerfile`
-   and a Render blueprint (`render.yaml`) are in the folder, checked as far as they can be
-   without a host (`README.md`, "Host it"); neither has been used to deploy anything.
 
 ## Not known
 
@@ -71,13 +69,16 @@ Each of these needs something this workspace does not have:
   the Cuckoo can win are all untested against humans.
 - **Frame rate.** Draw calls, triangles and script time are measured; the frame rate, its 1% and
   0.1% lows and video memory on a real graphics card are not.
-- **The internet.** Vehicle prediction has only met a server 2 ms away.
+- **A bad connection.** Scripted riders played a whole session on the live server from a data
+  centre 257 ms away without losing a line. Loss, jitter, a home or phone connection, and how
+  driving feels with the server that far away are untried.
 - **How it sounds.** The audio has been measured (levels, spectra, timing, leaks) and never
   listened to. The picture has only been seen through a software rasteriser.
 - **Other browsers.** Only Chromium has run it.
-- **A host.** The container image has never been built by Docker, and the Render blueprint has
-  been checked against Render's schema, not deployed. How much a tenth of Render's processor
-  is, next to the tenth of a core a full room was measured on, is unknown.
+- **The container image.** It has never been built by Docker. Render builds the game from
+  its source instead, and that is what is hosted.
+- **Whether the free plan's stalls are felt.** They are measured (below); whether a rider minds
+  them is for people to say.
 - **Assistive technology.** No screen reader has been run against the menus, and nobody with a
   colour-vision deficiency has tried the camouflage read-out written for them.
 
@@ -101,6 +102,11 @@ Each of these needs something this workspace does not have:
 - The slowest step of a session with eight bots takes 11 ms of the 16.7 a step has (the first
   tick of a raid, when the bots map the nest, and once in the sneak up to the Roost). The mean
   is 0.06 ms.
+- On Render's free plan the hosted server stalls for a moment at its busiest, because the plan
+  hands out its 0.15 of a processor in slices: in a whole session it ran late by under a tenth of
+  a second in all but six minutes of 29, by 0.2-0.4 s as a raid or the Roost began, and once by
+  two-thirds of a second, as the second raid began. The other riders jump; your own does not.
+  Half a CPU, the smallest paid plan, had none in a ten-minute test (`TESTING.md`, section 5c).
 
 **Low**
 
@@ -116,8 +122,8 @@ Each of these needs something this workspace does not have:
 
 ## What to do next
 
-1. Play it: one evening with five or more people, on their own machines, against a hosted server.
-   Nothing else on this page can be settled without that.
+1. Play it: one evening with five or more people, on their own machines, at
+   <https://chroma-gulch.onrender.com>. Nothing else on this page can be settled without that.
 2. Measure on real hardware (`npm run perf` works against any Chromium) and set frame-rate targets.
 3. Judge the Cuckoo's odds with people; the bots cannot settle it.
 4. Work down "Not built" from the top.

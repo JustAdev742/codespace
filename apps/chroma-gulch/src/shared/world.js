@@ -161,7 +161,7 @@ class SpatialHash {
 
 // ---------------------------------------------------------------------------
 export class World {
-  constructor(seed = WORLD_SEED) {
+  constructor(seed = WORLD_SEED, { later = false } = {}) {
     this.seed = seed;
     this.half = WORLD_HALF;
     this.n = GRID_N;
@@ -187,7 +187,7 @@ export class World {
     this.mesa = { ...MESA };
     this.creek = null;
     this._queryStamp = 0;
-    this._generate();
+    if (!later) this._generate(); // later: whoever made it runs _generateSteps (buildWorldSoon)
   }
 
   // --- queries -------------------------------------------------------------
@@ -403,6 +403,16 @@ export class World {
 
   // --- generation ----------------------------------------------------------
   _generate() {
+    const steps = this._generateSteps();
+    let r;
+    do r = steps.next(); while (!r.done);
+  }
+
+  /**
+   * The valley, laid out in steps (a road, a row of the grid, a stage): _generate takes them all
+   * at once, buildWorldSoon a few milliseconds' worth at a time. The steps are the same either way.
+   */
+  *_generateSteps() {
     const seed = this.seed;
     const nA = makeNoise2D(seed + 1), nB = makeNoise2D(seed + 2), nC = makeNoise2D(seed + 3);
     const nD = makeNoise2D(seed + 4), nE = makeNoise2D(seed + 5), nF = makeNoise2D(seed + 6);
@@ -567,6 +577,7 @@ export class World {
       }
       for (const p of pts) built.push(p);
       this.roads.push({ id: def.id, width: def.w, pts });
+      yield;
     }
 
     // --- creek ---
@@ -636,21 +647,26 @@ export class World {
         this._creekD[k] = cd;
         H[k] = h;
       }
+      yield;
     }
     this.creek = creekPts.map((p) => ({ x: p.x, z: p.z }));
 
-    this._paintBiomes(nBump, nCol, lakeEdge);
+    yield* this._paintBiomes(nBump, nCol, lakeEdge);
     for (const c of this.creek) c.y = this.heightAt(c.x, c.z) + 0.5;
     this._buildTown();
+    yield;
     buildNests(this, NEST_SITES, new Rng(seed ^ 0x51ed));
+    yield;
     this._buildLandmarks();
+    yield;
     this._scatterProps(new Rng(seed ^ 0xa11ce), lakeEdge);
+    yield;
     this._buildRampKerb(new Rng(seed ^ 0x6e7b));
     this._buildNav();
   }
 
-  /** Biome colour, surface kind, roughness, and the micro-bumps that make off-road driving risky. */
-  _paintBiomes(nBump, nCol, lakeEdge) {
+  /** Biome colour, surface kind, roughness, and the micro-bumps that make off-road driving risky. A row a step. */
+  *_paintBiomes(nBump, nCol, lakeEdge) {
     const N = GRID_N, H = this.heights;
     const col = this.colors, G = GROUND;
     const tmp = [0, 0, 0];
@@ -740,6 +756,7 @@ export class World {
           H[k] += b * rough * 0.62;
         }
       }
+      yield;
     }
   }
 
@@ -944,8 +961,46 @@ export class World {
 }
 
 let _shared = null;
+let _building = null; // while buildWorldSoon lays the valley out: { world, steps, done, resolve }
+
 /** The valley is identical for every session, so build it once per process. */
 export function getWorld() {
+  if (_building) { // asked for before the slices are done: do the rest now
+    const b = _building;
+    _building = null;
+    let r;
+    do r = b.steps.next(); while (!r.done);
+    _shared = b.world;
+    b.resolve(_shared);
+  }
   if (!_shared) _shared = new World(WORLD_SEED);
   return _shared;
+}
+
+/** Whether the shared valley is laid out, so that getWorld() will not have to finish it. */
+export function worldReady() { return _shared !== null; }
+
+/**
+ * Builds the shared valley a slice at a time, about sliceMs of work each, with a pause between
+ * for whatever else is waiting: a server that has just opened its port can answer its first
+ * visitors while the valley is laid out, which is most of its start-up. Resolves to the valley.
+ * getWorld() called meanwhile finishes it there and then.
+ */
+export function buildWorldSoon(sliceMs = 8) {
+  if (_shared) return Promise.resolve(_shared);
+  if (_building) return _building.done;
+  const world = new World(WORLD_SEED, { later: true });
+  const b = { world, steps: world._generateSteps() };
+  b.done = new Promise((resolve) => { b.resolve = resolve; });
+  _building = b;
+  const slice = () => {
+    if (_building !== b) return; // getWorld() finished it
+    const t = performance.now();
+    do {
+      if (b.steps.next().done) { _building = null; _shared = world; b.resolve(world); return; }
+    } while (performance.now() - t < sliceMs);
+    setTimeout(slice, 0);
+  };
+  setTimeout(slice, 0);
+  return b.done;
 }

@@ -29,7 +29,8 @@ src/server/     index.js (HTTP, WebSocket, limits)   room.js (lobby, seats, bots
 src/client/     index.html, styles/app.css, src/ (main, net, state, director, present, input,
                 render/, ui/, audio/)
 tests/          unit/ sim/ net/ e2e/ and helpers.mjs (the rig every simulation test uses)
-tools/          build.mjs, perf.mjs, netbench.mjs, audio-check.mjs, model-viewer/, worldmap.mjs
+tools/          build.mjs, perf.mjs, netbench.mjs, soak.mjs, coldstart.mjs, a11y.mjs, audio-check.mjs,
+                model-viewer/, worldmap.mjs, trailer/
 ```
 
 A rule that keeps this honest: `src/shared` imports nothing outside itself, `src/sim` imports only
@@ -48,10 +49,12 @@ and an `actions` table; `game.state` is the phase's public state and is replaced
 change. The systems that run in every playable phase (movement, vehicles, eggs, crate stress) are
 in `phases/common.js`.
 
-The simulation steps at 60 Hz with a fixed `DT`. All randomness comes from two seeded generators
-on the game (`rng`, and `slyRng` for the Cuckoo's secrets so that hidden rolls cannot be read off
-public ones). The same seed and the same inputs give the same session to the tick; a test holds
-it to that.
+The simulation steps at 60 Hz with a fixed `DT`. The room's clock (`Room.start`, `pump`) wakes
+when the next step is due, not between: a wake-up that comes late runs the steps that fell due,
+six at most, and drops any backlog beyond that rather than chase it. All randomness comes from
+two seeded generators on the game (`rng`, and `slyRng` for the Cuckoo's secrets so that hidden
+rolls cannot be read off public ones). The same seed and the same inputs give the same session
+to the tick; a test holds it to that.
 
 ## 4. Eggs: the system everything touches
 
@@ -151,6 +154,11 @@ one socket.
   except a seat token's own. "Start a posse" carries a one-off word, kept on the posse it made, so
   asking again after a lost answer gives back the same posse, and the same saddle while it is held. With the valley full, an empty lobby, or one that
   has waited 30 minutes without riding out, gives way to a new posse; a session never does.
+- **Starting.** The server opens its port first and lays the valley out after it, a few
+  milliseconds at a time between requests (`buildWorldSoon` in `shared/world.js`; the same
+  valley, a test holds it to that). A host that wakes the server for a visitor has the page
+  served at once: about 2 s, where it was 10, on the free plan's share of a processor. A posse
+  asked for in the meantime waits for the valley, its line answered while it does.
 - **Stopping.** Sessions live in the server's memory and end with it. Told to stop (`SIGTERM`
   from a host, Ctrl-C), the server sends every socket one sentence saying so, closes it with the
   code that means "on purpose" so that the page does not sit reconnecting, and exits 0. A rider

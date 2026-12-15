@@ -7,7 +7,9 @@ they crack when the buggy is driven hard, when they are dropped, when a carrier 
 With five or more riders, one of you is secretly a bird - the Cuckoo - swapping real eggs for
 fakes. Three days, three raids, three campfires, and then the Roost.
 
-It runs in a browser. One player starts a posse and shares a four-letter code.
+It runs in a browser. One player starts a posse and shares a four-letter code. Play it at
+<https://chroma-gulch.onrender.com>; on the free plan the first visit after a quiet spell waits
+up to a minute while the server wakes.
 
 ## Run it
 
@@ -70,15 +72,46 @@ progress. `GET /healthz` answers `ok`; `GET /stats` reports rooms, step times an
 
 ## Host it
 
-Nothing has been deployed anywhere. These are the files for doing it, and what could be checked
-without a host (`docs/TESTING.md`, section 5a).
+**It is hosted** at <https://chroma-gulch.onrender.com>: this branch, on Render's free plan, in
+Singapore, where the account's other games are. Nobody signs up for anything and nothing is
+stored: a posse lives in the server's memory while it plays, and each browser keeps its own
+settings.
 
-**Any machine with Node 22.** `npm ci && npm run build`, then `node src/server/index.js`. At
+What the free plan does to a game (measured 15 December 2026, `docs/TESTING.md`, section 5c):
+
+- **It sleeps.** Fifteen minutes after the last page with the game open is closed, Render puts it
+  to sleep, and the next visitor waits while it wakes: 23 s when measured. Most of that was the
+  server laying out the valley before it opened its port; it now opens the port first. Any page
+  with the game open keeps it awake, in a session or waiting in a lobby.
+- **Two posses at once.** The plan is 0.15 of a CPU and 512 MB. One posse of eight used a third
+  of the processor on average, half of it in a raid, and about 60 MB by Render's meter (100 by the
+  server's own count). Two at once, on a server here held to the same share, dropped nothing but
+  stalled about three times as often, so the server holds two (`CG_MAX_ROOMS`), and each visitor
+  may start one. Solo rides run in the browser and use none of it.
+- **It stalls now and then.** The processor is handed out in slices, and a moment of extra work
+  (a raid starting, the garbage collector) runs past one and the whole server waits for the
+  next. A whole session played on it: the server ran late by under a tenth of a second in all
+  but six minutes of 29, by 0.2-0.4 s as a raid or the Roost began, and once by two-thirds of a
+  second, as the second raid began. Your own rider and vehicle keep moving (the browser predicts
+  them); the others jump a little.
+- **No compression** (`CG_WS_DEFLATE=0`). On this much processor it made the stalls at least
+  three times as frequent. A rider downloads about 2 MB a minute instead of 0.3.
+- **A restart ends the sessions in play.** Render may restart a free service at any time, and a
+  deploy is a restart. The riders are told so and sent back to the title screen. Automatic
+  deploys are off: push, then Manual Deploy in Render's dashboard, when nobody is riding.
+
+The smallest paid plan, Starter, is half a CPU and does not sleep. Held to half a CPU here, a
+posse rode for ten minutes without a stall, with compression or without. After changing the plan in the
+dashboard, `CG_WS_DEFLATE` can be removed (compression on) and `CG_MAX_ROOMS` raised.
+
+**To host it again, or elsewhere.**
+
+*Any machine with Node 22.* `npm ci && npm run build`, then `node src/server/index.js`. At
 run time the server loads its own source, the built client and one package, `ws`; the rest of
 `package.json` is for building and testing. Told to stop (`SIGTERM`, or Ctrl-C) it says why to
 every rider, closes their sockets and exits with code 0.
 
-**A container.** `Dockerfile` builds the client in one stage and runs the server from another
+*A container.* `Dockerfile` builds the client in one stage and runs the server from another
 that holds 2.6 MB on top of the Node image.
 
 ```bash
@@ -93,24 +126,18 @@ There was no Docker where this was written, so the image itself has never been b
 steps were replayed by hand in clean folders, the same files copied and the same commands run,
 and the server was started from the result and used.
 
-**Render.** `render.yaml` describes one web service. In the dashboard: New, Blueprint, this
-repository, and the Blueprint Path `apps/chroma-gulch/render.yaml`. The file passes Render's
-published schema; it has not been deployed. What it chooses, and why:
+*Render.* `render.yaml` describes the hosted service, setting for setting. In the dashboard: New,
+Blueprint, this repository, and the Blueprint Path `apps/chroma-gulch/render.yaml`. (The live
+service was made through Render's API with the same settings, not from this file.) It names:
 
 - **The free plan**, written out, because Render picks a paid one when the line is missing.
-  Free is a tenth of a CPU. A full room of eight fitted in a tenth of one 2.3 GHz core here,
-  using about half of it; whether Render's tenth is as much is not known until it is tried.
-  A free service sleeps after fifteen minutes without traffic (a session in play is traffic)
-  and takes about a minute to wake, and Render says it may restart one at any time. The
-  smallest paid plan, `0.5c-512mb`, does not sleep.
-- **A restart ends the sessions in play, on any plan.** The riders are told so in a sentence
-  and put back at the title screen. So automatic deploys are off: deploy by hand when nobody
-  is riding.
 - **The branch.** Render deploys the default branch unless one is named, and the game is not
-  on it yet, so the file names the branch it is on. Change or delete that line after a merge.
-- **Node 22.23.5**, the version the tests run on, and three rooms at once. A full room of
-  eight took 5-7% of one core, so a third busy room at the same time may run slow on the free
-  plan. Raise `CG_MAX_ROOMS` with the plan.
+  on it yet. Change or delete that line after a merge.
+- **Node 22.23.5**, the version the tests run on, and automatic deploys off.
+- **Who a visitor is**: `cf-connecting-ip`, which Cloudflare (in front of every Render service)
+  writes and will not take from a visitor, with one hop of `x-forwarded-for` behind it. Both were
+  measured on the live service, page requests and game lines separately (section 5c).
+- **Two posses and no compression**, for the free plan's processor, as above.
 
 ## Play it
 

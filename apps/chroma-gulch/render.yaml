@@ -10,12 +10,11 @@ services:
     name: chroma-gulch
     runtime: node
 
-    # Written out on purpose: leave `plan` out and Render chooses a paid one (0.5c-512mb).
-    # `free` is a tenth of a CPU and 512 MB. A full room of eight fitted in a tenth of one
-    # 2.3 GHz core when measured (docs/TESTING.md, section 5); whether Render's tenth is as
-    # much is not known until it is tried. A free service is put to sleep after fifteen minutes
-    # without traffic and, Render says, may be restarted at any time: a restart ends the
-    # sessions in play. The smallest paid plan is 0.5c-512mb.
+    # Written out on purpose: leave `plan` out and Render chooses a paid one. `free` measured
+    # 0.15 of a CPU and 512 MB on the live service, and a posse of eight used about a third of
+    # that processor (docs/TESTING.md, section 5c). A free service is put to sleep after fifteen
+    # minutes without traffic and, Render says, may be restarted at any time: a restart ends the
+    # sessions in play. The smallest paid plan, `starter`, is half a CPU and does not sleep.
     plan: free
 
     # Render deploys the repository's default branch unless a branch is named. The game is on
@@ -31,8 +30,10 @@ services:
     # not end somebody's evening: deploy by hand when nobody is riding.
     autoDeployTrigger: "off"
 
-    # region: oregon   # the default; the others are ohio, virginia, frankfurt and singapore.
-    #                    Choose the one nearest the players before the first deploy.
+    # Where the live service is, beside the account's other services. The others are oregon (the
+    # default), ohio, virginia and frankfurt: choose the one nearest the players before the first
+    # deploy, because a service stays in the region it was made in.
+    region: singapore
 
     envVars:
       # The version the game is tested on. Without this Render reads the package.json at the
@@ -50,9 +51,15 @@ services:
         value: cf-connecting-ip
       - key: CG_TRUST_PROXY
         value: "1"
-      # Posses at once. A full room of eight took 5-7% of one core when measured, so on the free
-      # plan's tenth a third busy room at the same time may run slow. Raise this with the plan.
+      # Posses at once. A posse of eight used about a third of the free plan's processor; two at
+      # once, on a server held to the same share, stalled about three times as often as one, and
+      # three were not tried (section 5c). Raise this with the plan.
       # Below eight, each visitor may have one posse open. A lobby nobody is in closes after a
       # minute, a session after five; with the valley full, an empty lobby gives way at once.
       - key: CG_MAX_ROOMS
-        value: "3"
+        value: "2"
+      # No WebSocket compression. On 0.15 of a CPU it made the stalls at least three times as
+      # frequent (section 5c); without it a rider downloads about 2 MB a minute instead of 0.3.
+      # Delete these two lines on a paid plan.
+      - key: CG_WS_DEFLATE
+        value: "0"

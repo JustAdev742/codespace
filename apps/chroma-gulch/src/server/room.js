@@ -25,6 +25,7 @@ export class Room {
     this.acc = 0;
     this.last = now();
     this.timer = null;
+    this.runs = 0; // each start() counts one; a wake-up from an earlier one finds the count moved on
     this.stats = { ticks: 0, stepMs: 0, maxStepMs: 0, maxStepIn: '', slow: 0, bytes: 0, msgs: 0, faults: 0 }; // slow: steps over 50 ms
     this.faults = 0; // failed ticks in a row
     this.notice = ''; // a line for the lobby, when the room has something to explain
@@ -184,13 +185,30 @@ export class Room {
   broadcastLobby() { const s = this.lobbyState(); for (const seat of this.humans) seat.client.send(s); }
 
   // --- ticking ----------------------------------------------------------------
+  /**
+   * The room wakes when its next step is due, sixty times a second, and not between: on a host that
+   * rations the processor in slices, every wake-up spent finding nothing to do is time a step had to
+   * wait for. A wake-up that comes late runs the steps that fell due (pump), and the next is timed
+   * from what is left over, so the late ones do not add up.
+   */
   start() {
     if (this.timer) return;
     this.last = now();
-    this.timer = setInterval(() => this.pump(), 4);
+    const run = ++this.runs;
+    const wake = () => {
+      if (run !== this.runs) return; // stopped, or stopped and started again, since this was set
+      try { this.pump(); } finally {
+        // even if something in the step threw past its own guard: a room whose clock stopped would hang every rider in it
+        if (run === this.runs) {
+          this.timer = setTimeout(wake, Math.max(1, DT * 1000 - this.acc));
+          if (this.timer.unref) this.timer.unref();
+        }
+      }
+    };
+    this.timer = setTimeout(wake, DT * 1000);
     if (this.timer.unref) this.timer.unref();
   }
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; this.runs++; }
   pump() {
     const t = now();
     this.acc += Math.min(250, t - this.last);

@@ -9,21 +9,22 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 - frame *times* from the browser are not what a player will see and are not quoted as such;
   draw calls, triangles, shader counts and script time are properties of the game and are;
 - only Chromium has been run. Firefox and Safari have not;
-- every client was on the same machine as the server. Latency, loss and jitter are untested;
+- every client was on the same machine as the server, except in section 5c, where scripted
+  riders played on the hosted server from a data centre 257 ms away. Loss and jitter are untested;
 - no session has been played by a group of people. Bots and scripted clients have played many.
 
 ## 1. Automated tests
 
 ```bash
-npm test            # 273 tests: unit, simulation, room. About 60 s.
-npm run test:e2e    # 21 tests: a real server process and real WebSocket clients. About 60 s.
+npm test            # 275 tests: unit, simulation, room. About 70 s.
+npm run test:e2e    # 22 tests: a real server process and real WebSocket clients. About 70 s.
 npm run lint
 npm run a11y        # 59 checks in a browser: see section 8
 ```
 
 | Suite | Tests | What it holds the game to |
 |---|---|---|
-| `tests/unit` | 37 | Maths, the wire format, whose address a visitor is behind proxies (ports, brackets and zones, a header sent twice, the IPv6 /64, /56 and /48 around an address), the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts; a focused button keeps Space and Enter; Tab walks the campfire's buttons), one-time hints (shown once, never late, never under a card) |
+| `tests/unit` | 39 | Maths, the wire format, the valley laid out a slice at a time between other work (the same valley, field by field, as one laid out at once), whose address a visitor is behind proxies (ports, brackets and zones, a header sent twice, the IPv6 /64, /56 and /48 around an address), the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts; a focused button keeps Space and Enter; Tab walks the campfire's buttons), one-time hints (shown once, never late, never under a card) |
 | `tests/sim/eggs` | 22 | One state per egg; pick up, hand over, stow, drop, toss, catch; cracks by impact speed, landing speed and crate stress; a named cause on every crack; the crate's books always balance |
 | `tests/sim/camo` | 14 | Paint samples the ground; the same coat on other ground gives you away; light, shade, motion, water; an egg cannot be hidden; the Cuckoo's coat is a shade off; how much of a still chameleon shows, and that its wearer is told |
 | `tests/sim/detection` | 25 | Sight cones, range, cover, hearing, suspicion, the squawk, the alarm; pebbles; how a raid ends; birds never notice the Cuckoo; the line the read-out calls Hidden is the line the birds keep; nobody is watched outside the nest, whatever the day's rule; every patrol beat can be walked without running into the furniture |
@@ -39,7 +40,7 @@ npm run a11y        # 59 checks in a browser: see section 8
 | `tests/sim/intro` | 4 | The intro waits for every connected human to close their role card, leaves three seconds at the fire however fast they read, is not held by a rider who dropped out, ends at 40 s, and starts afresh each session |
 | `tests/sim/nestfield` | 7 | The nest-floor pattern the simulation judges is the one the shader draws |
 | `tests/net/room` | 23 | Join, lobby, host, bot riders, seats and tokens, reconnection, a second window, strangers mid-session, the same posse back in the lobby after a ride, malformed and hostile messages, a tick that throws |
-| `tests/e2e/server` | 21 | Over real sockets: HTTP and its headers, five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits; a host stopping the server (every rider told why, a clean exit, and the next server telling a rider who comes back what became of the posse). The open internet (section 5b): the address a proxy wrote, the line ceiling, posses per address, empty lobbies retiring, the wrong-code budget, lines that never say which posse they want, a seated rider let back in while their address is locked out, silent lines asked "still there?" and let go, a full valley making room, a lost answer to "start a posse", IPv6 blocks, settings that make no sense, and `/stats` naming no rooms |
+| `tests/e2e/server` | 22 | Over real sockets: HTTP and its headers, a posse asked for the moment the server opens its port (started once the valley is laid out, its line answered while it waits), five friends joining by code, a dropped connection, a flooding client, a whole session to the results and round again, limits; a host stopping the server (every rider told why, a clean exit, and the next server telling a rider who comes back what became of the posse). The open internet (section 5b): the address a proxy wrote, the line ceiling, posses per address, empty lobbies retiring, the wrong-code budget, lines that never say which posse they want, a seated rider let back in while their address is locked out, silent lines asked "still there?" and let go, a full valley making room, a lost answer to "start a posse", IPv6 blocks, settings that make no sense, and `/stats` naming no rooms |
 
 The list in the brief, and where each item is held:
 
@@ -61,7 +62,12 @@ test fail; the first pass missed one (a Cuckoo that means to fly fumbling the eg
 the test that now catches it was added. The server's way of stopping was checked the same way:
 six changes (no word before the line drops, the wrong close code, sockets left open, no
 handler for the signal, and each of the two refusals given to the wrong caller), all six
-caught by the end-to-end test.
+caught by the end-to-end test. So was the start-up (section 5c): a valley laid out in slices
+with one height, one prop, one nest or the paths changed is caught by its unit test, and a
+server that leaves a waiting line's pings unanswered, or lets the line's timer for saying
+nothing run out while it waits, is caught by the end-to-end test. That test runs the server
+with V8's optimising compilers off, so the valley takes 6 s to lay out instead of 1 and the
+wait is long enough to see.
 
 ## 2. Whole sessions played by bots
 
@@ -329,14 +335,15 @@ shares the processor the way a small hosting plan's share does over time, not mo
 moment: a plan that hands out its tenth in bursts would show longer worst round trips than
 these. A full room of eight fits in a tenth of this core with half of it unused. When a room
 does not fit, it runs slow: it drops a backlog of steps rather than chase it
-(`server/room.js`).
+(`server/room.js`). Render's free plan does hand its share out in bursts: section 5c.
 
 Other window sizes were measured before choosing: a 32 KB window gives 4.9 KB/s for the same
 processor and more memory per socket; a 1 KB window at the fastest setting gives 15 KB/s.
 
 ## 5a. The hosting files, without a host
 
-Nothing has been deployed. This is what could be checked here.
+Written before anything was deployed: what could be checked without a host. Render has since
+built the game from its source and runs it (section 5c). Docker has still never built the image.
 
 **The container's file set.** There is no Docker in this workspace, so the image has never
 been built. The `Dockerfile`'s two stages were replayed by hand in clean folders: the files its
@@ -404,10 +411,137 @@ Also run again: a household riding back after a restart; 1,180 lines opening and
 way a line can, after which every counter is back where it started; the page's messages while
 the server is out, back, and gone for good. All as before.
 
-Left as it is: someone with many addresses can still fill a small server (three posses on the
+Left as it is: someone with many addresses can still fill a small server (two posses on the
 free plan), and guessing codes from many addresses at once is limited per address, not in total.
 A code guessed right lets a stranger into a lobby, or into a bot's saddle mid-session; never
 into a person's saddle, which takes a 128-bit token.
+
+## 5c. The live service
+
+The game has been on Render's free plan since 15 December 2026, at
+<https://chroma-gulch.onrender.com>, built from this branch in Singapore. Everything here was
+measured on that service, or on a server in this workspace held to what was measured there.
+`tools/soak.mjs` plays a posse on a server over real sockets for as long as a session lasts;
+`tools/coldstart.mjs` times a server from launch to a posse.
+
+**The plan.** Render's metrics give the service 0.15 of a processor and 512 MB. Its processor is
+slower than this workspace's: from launch to an open port the server took 14.7 s there and
+10-11 s here held to the same share. Linux hands out such a share as a slice of every 100 ms by
+default (Render's period cannot be seen from outside), so the runs below hold a server here to
+15 ms in every 100 with a cgroup, which needs root:
+
+```bash
+mkdir /sys/fs/cgroup/cpu/cg015 && echo 15000 > /sys/fs/cgroup/cpu/cg015/cpu.cfs_quota_us
+```
+
+```bash
+sh -c 'echo $$ > /sys/fs/cgroup/cpu/cg015/cgroup.procs; exec node src/server/index.js'
+```
+
+**Who a visitor is.** Measured with `CG_SHOW_FORWARDING=1`, since turned off, for page requests
+and for the game's own lines. Cloudflare is in front of Render's proxy. `cf-connecting-ip` names
+the visitor on both, and Cloudflare refuses a request that brings its own (403, "error code:
+1000"). `x-forwarded-for` is "visitor, Cloudflare, Render" on a page request but "whatever the
+visitor wrote, visitor" on a game line; `true-client-ip` is overwritten, `x-real-ip` removed,
+`forwarded` passed on as sent. So the server reads `cf-connecting-ip` (`CG_ADDRESS_HEADER`), with
+one hop of `x-forwarded-for` behind it (`CG_TRUST_PROXY=1`).
+
+**A whole session**, played from this workspace through its proxy
+(`node tools/soak.mjs --minutes 45 --walkers 4`):
+
+| A posse of eight on the live server | |
+|---|---|
+| Riders | One who never touches a key, four walking in circles who send input 60 times a second, three bots |
+| The session | 29.3 minutes, all 14 phases, to the ending and back to the lobby |
+| Lines dropped, rides back, errors, faults | None |
+| Snapshots | 34,977 to each walker, 19.9 a second |
+| Round trip, 877 pings | Median 257 ms, 95th percentile 264, 99th 284, worst 416 |
+| Down, per rider | 2.1 MB a minute; the lines were not compressed (below) |
+| The server's processor | 4.4% of one of Render's processors on the trail and at the campfire, 7.1% in a raid or a showdown |
+| Memory | 41-60 MB by Render's meter; 104 MB by the server's own count at the end |
+| The server's loop, late | 99% of the time by at most 4 ms, except in the first raid (22 and 60 ms). The worst moment of a minute: under 100 ms in all but six, which were the first raid's start (202 ms), the second raid's (657 ms), the Roost's (375 ms) and three of 171-182 ms |
+| Steps over 50 ms | 28; the longest 282 ms, at the Roost |
+
+The server offered compression and no line took it up. The lines went through this workspace's
+proxy, which is the likely reason: its notes say it does not carry WebSocket upgrades at all, and
+the lines it did carry lost their closes (below). A browser elsewhere would have had compression,
+until the blueprint turned it off for this plan (below).
+
+The slowest steps, timed one by one in bot sessions of eight with this workspace's whole
+processor, are the first one or two of a raid or of the Roost: 4-16 ms, nearly all of it the bots
+planning their sneaks. Every other step is under 5 ms, and the average is 0.08 ms. That is not
+enough to explain 657 ms on its own; a garbage collection under the 15 ms share would, but the
+server's log cannot tell which it was.
+
+**Asleep and awake.** The free plan stops a service that nobody has called for 15 minutes. This
+one was stopped at 13:08:43, 15 minutes to the second after the session above ended. A page
+request at 13:10:31 woke it: Render had it running at 13:10:36, the server opened its port at
+13:10:51, and the request was answered 22.8 s after it was sent. The valley was then laid out
+before the port opened (below). Then one posse sat in its lobby for 19 minutes, its line
+pinging every 2 s as the page does, and nothing else called the server
+(`--lobby --quiet`). The line stayed open, and the server at the end was the one from the
+start: up 18 s at the first reading, 1,161 s at the last, 1,142 s later. So a page with the
+game open keeps the server awake, in a session or in a lobby. Render's request log for the
+service came back empty, so whether it counts the line's messages or only the open line is not
+known.
+
+**Starting sooner.** The server used to lay the valley out before it opened its port: 0.8 s of
+its 1 s of start-up work, and 10 s on the free plan's share, while the visitor who woke it
+waited. Now the port opens first and the valley is laid out after it, a few milliseconds at a
+time between requests (`buildWorldSoon` in `src/shared/world.js`). A posse asked for meanwhile
+waits for the valley, its line answered while it does, and the menu says "Rounding up a posse…".
+`node tools/coldstart.mjs --runs 3`, then `--cpu 0.15 --runs 2`, each also with `--app` set to a
+copy of the game from before:
+
+| From launch | Before, whole processor | Now | Before, held to 0.15 | Now |
+|---|---|---|---|---|
+| Port open | 0.98-1.30 s | 0.08-0.13 s | 9.3-10.0 s | 0.9-1.0 s |
+| The page answered | 1.00-1.32 s | 0.14-0.23 s | 9.4-10.1 s | 1.8-2.0 s |
+| The files it asks for next | 1.01-1.32 s | 0.23-0.34 s | 9.5-10.2 s | 2.7-3.7 s |
+| A posse started | 1.02-1.34 s | 1.13-1.30 s | 9.6-10.3 s | 11.2-12.1 s |
+
+On a cold server a posse now comes a second or two later than before, because the page and its
+files are served first. A visitor is still reading the menu by then.
+
+**Stalls, and why.** A snapshot is due every 50 ms. Held to 15 ms of every 100, the server stops
+whenever it and its helper threads (the garbage collector's, the compressor's) have used their
+15 ms, until the next 100 begins, so a moment of extra work costs whole periods. A posse of eight
+(five scripted riders, three bots) for ten minutes on a server here, the gaps between snapshots
+at one walker:
+
+| Held to | Gaps over 100 ms | Over 150 | Over 250 | Longest | Periods held back, of 6,000 |
+|---|---|---|---|---|---|
+| 0.15, no compression (three runs) | 6-14 | 1-3 | 0-1 | 212-263 ms | 73-124 |
+| 0.15, compression | 47 | 16 | 4 | 354 ms | 359 |
+| 0.5, no compression | 0 | 0 | 0 | 80 ms | 3 |
+| 0.5, compression | 0 | 0 | 0 | 92 ms | 5 |
+
+Running the garbage collector on one thread (`--single-threaded-gc`) or with one helper
+(`--v8-pool-size=1`) made no difference larger than the spread between identical runs.
+Compression made at least three times the stalls, so the blueprint turns it off on the free plan
+(`CG_WS_DEFLATE=0`): a rider downloads 2.1 MB a minute instead of 0.3. On half a processor, the
+smallest paid plan, nothing stalled either way.
+
+**Two posses at once.** Two posses like that on one server held to 0.15, no compression, ten
+minutes: no line dropped and no fault. The gaps between snapshots at a walker: over 100 ms 32-36
+times (one posse alone: 6-14), over 150 ms 3-6, over 250 ms once, the longest 262 and 362 ms. The
+server used 38 s of this workspace's processor in 606 s and was held back in 379 of 6,050
+periods (28 s). The blueprint allows two (`CG_MAX_ROOMS=2`); three were not tried.
+
+**The room's clock.** A room used to look at the clock every 4 ms and run the steps that had
+fallen due; it now sleeps until the next one is due. One posse for ten minutes: 3.2% less
+processor with the whole processor (27.3 s to 26.4 s), 2.6% held to 0.15 (27.2 s to 26.5 s).
+Held to 0.15 the stalls were no different beyond the spread between runs (6 and 8 gaps over
+100 ms; the longest 259 and 263 ms).
+
+**A line that loses its close.** From this workspace, a line the server closed lost its close on
+the way: the server's last words arrived, the close did not, and the line stayed open at the
+page for about 20 s more. A window whose saddle is taken up in another window is now told so in
+words first, and the page lets go of a line that has said nothing for 5 s after a ping and rides
+back into the same saddle. In a real page behind a proxy that freezes the line, a dead line was
+noticed in 7.7 s in the lobby and 6.9 s in a session, and the rider was back in the same saddle
+at 8.8 and 8.1 s. Before, the page sat frozen for 33-36 s, and in the lobby came back as a
+stranger.
 
 ## 6. Leaks
 
@@ -556,9 +690,11 @@ colour-vision deficiency has tried the camouflage read-out that was written for 
 - A real GPU, at any quality level. Frame rate, 1% and 0.1% lows and VRAM are unmeasured.
 - People. No group has played a session; pacing (35 minutes), balance and whether the social
   game works are unverified.
-- The internet. No latency, loss or jitter; vehicle prediction has only been corrected against a
-  server on the same machine.
+- A bad connection. The hosted server has been played from one place, a data centre 257 ms
+  away, by scripted riders who predict nothing (section 5c). Loss, jitter, a home or phone
+  connection, and driving against a distant server are untested.
 - Firefox, Safari, mobile browsers, touch.
-- More than one room at once under load, and sessions longer than about 25 minutes of game time.
-- A host. No container runtime has built the image and nothing has been deployed to Render or
-  anywhere else (section 5a says what was checked instead).
+- More than two posses at once under load, or two for longer than ten minutes (section 5c).
+  The longest session played on the live server was 29 minutes.
+- A container runtime: the image has never been built (section 5a). Render builds the game
+  from its source instead.

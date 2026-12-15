@@ -17,9 +17,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((res, rej) => { const s = createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
 
 /** Start a server process and wait until it is listening. */
-async function boot(env = {}) {
+async function boot(env = {}, nodeArgs = []) {
   const port = await freePort();
-  const proc = spawn(process.execPath, ['src/server/index.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', CG_DEBUG: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, [...nodeArgs, 'src/server/index.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', CG_DEBUG: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   const srv = { port, proc, out: '', err: '', exit: null, http: `http://127.0.0.1:${port}`, ws: `ws://127.0.0.1:${port}/ws` };
   proc.stdout.on('data', (d) => { srv.out += d; });
   proc.stderr.on('data', (d) => { srv.err += d; });
@@ -624,6 +624,26 @@ test('asking again to start a posse, because the first answer was lost, gives ba
     const odd = await enter(s, { name: 'A', create: true, nonce: 'not a word' }); mine.push(odd);
     assert.equal(odd.last('error')?.why, 'rooms', 'and a word that is not one is no word at all');
   } finally { for (const p of mine) p.close(); await halt(s); }
+});
+
+test('a posse asked for the moment a server opens its port is started once the valley is laid out, and its line is answered while it waits', async () => {
+  // The port opens before the valley is laid out (a host that wakes a server holds its visitor
+  // until then). A line that has not said which posse it wants is let go after a second here: this
+  // one has said, and must not be, however long the valley takes. With V8's compilers off it takes
+  // several seconds, as it does on a small share of a slow processor.
+  const s = await boot({ CG_HELLO_SECONDS: '1' }, ['--no-opt', '--no-maglev', '--no-sparkplug']);
+  const p = new Peer(s.ws);
+  let c = 0, pinging = null;
+  try {
+    await p.ready();
+    p.send({ t: 'hello', v: PROTOCOL, name: 'Early', create: true });
+    pinging = setInterval(() => p.send({ t: 'ping', c: ++c }), 50); // as the page does, faster
+    await p.until((x) => x.last('welcome') || x.last('error') || x.closed, 'a welcome', 30000);
+    assert.ok(p.last('welcome'), `welcomed, not ${JSON.stringify(p.closed || p.last('error'))}`);
+    const waiting = p.msgs.slice(0, p.msgs.findIndex((m) => m.t === 'welcome'));
+    assert.ok(waiting.some((m) => m.t === 'pong'), 'its pings were answered while it waited');
+    assert.match(s.out, /laid out[\s\S]*\[room [A-Z]{4}\] created/, 'the valley first, then the posse');
+  } finally { clearInterval(pinging); p.close(); await halt(s); }
 });
 
 test('IPv6: the /56 and the /48 around an address are counted as well, so stepping through /64s does not multiply what one place may do', async () => {

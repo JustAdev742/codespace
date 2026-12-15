@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, makeRoomCode } from './room.js';
 import { clientAddress, addressKey, addressKeys } from './address.js';
-import { getWorld } from '../shared/world.js';
+import { buildWorldSoon, worldReady } from '../shared/world.js';
 import { PROTOCOL, PHASE } from '../shared/constants.js';
 import { plainMessage } from '../shared/protocol.js';
 
@@ -318,7 +318,7 @@ wss.on('connection', (ws, req) => {
   // the game says which posse it wants the moment its line opens: a line that has not found one
   // by now is not a rider, and would only hold a place that a rider could have
   const quiet = setTimeout(() => { if (line.state === 'pending') client.close('quiet'); }, HELLO_MS);
-  ws.on('message', (data) => {
+  const onMessage = (data) => {
     if (line.state === 'gone') return; // let go: nothing it says counts now
     const t = Date.now();
     line.heard = t;
@@ -328,12 +328,27 @@ wss.on('connection', (ws, req) => {
     try { m = JSON.parse(data.toString()); } catch { return; }
     if (!plainMessage(m) || m.t === 'hb') return; // 'hb': still here, the answer to the server asking
     try {
-      if (m.t !== 'hello') { if (line.room) line.room.onMessage(client, m); return; }
+      if (m.t !== 'hello') {
+        if (line.room) line.room.onMessage(client, m);
+        // a line waiting for its posse is answered too: the page lets a line go that answers nothing
+        else if (m.t === 'ping') client.send({ t: 'pong', c: Number.isFinite(m.c) ? m.c : 0 });
+        return;
+      }
       if (line.room) return;
       if (m.v !== PROTOCOL) { refuse('outdated', 'Your game is out of date. Refresh the page.'); return; }
       const token = typeof m.token === 'string' ? m.token : '';
       // starting a posse never names one: it would be a way to find out whether a code is in use
       let code = m.create ? '' : (typeof m.room === 'string' ? m.room : '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+      if (!code && !worldReady()) {
+        // A posse asked for before the valley is laid out (this server has only just started) is
+        // started when it is. Meanwhile the line is answered, and has said what it wants.
+        clearTimeout(quiet);
+        if (!line.waiting) {
+          line.waiting = true;
+          buildWorldSoon().then(() => { line.waiting = false; if (line.state === 'pending') onMessage(data); });
+        }
+        return;
+      }
       let r = code ? rooms.get(code) : null;
       // a rider with a saddle here is let back in, whatever else their address has been up to
       if (code && !r?.holds(token) && guessing(keys)) { refuse('guessing', 'Too many wrong codes from one place. Wait a few minutes and try again.'); return; }
@@ -373,7 +388,8 @@ wss.on('connection', (ws, req) => {
       line.state = 'joined';
       pending--; pendingBy.add(keys, -1);
     } catch (err) { fault(`a '${m.t}' message`, err); }
-  });
+  };
+  ws.on('message', onMessage);
   ws.on('close', () => {
     clearTimeout(quiet);
     release();
@@ -432,6 +448,11 @@ function shutdown(signal) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-getWorld(); // build the valley once, before the first room needs it
-warm().catch(() => {}); // and have the client compressed before the first visitor asks for it
-server.listen(PORT, HOST, () => console.log(`Chroma Gulch listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${DEBUG ? ' (debug)' : ''}`));
+warm().catch(() => {}); // have the client's files in hand before the first visitor asks for them
+// The port opens first. The valley, most of the start-up, is laid out after it a slice at a time,
+// so that a host which wakes this server for a visitor, and holds them until the port is open,
+// does not hold them for that too. A posse started sooner waits for the rest of it (getWorld).
+server.listen(PORT, HOST, () => {
+  console.log(`Chroma Gulch listening on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${DEBUG ? ' (debug)' : ''}`);
+  buildWorldSoon().then(() => console.log(`[server] the valley is laid out, ${(performance.now() / 1000).toFixed(1)} s after start`));
+});
