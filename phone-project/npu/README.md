@@ -35,6 +35,8 @@ runs on the efficiency cores' vector units.
 | `tb/tb_lamina_gemv.v`, `tb/run_tb.py` | Self-checking testbench, run in Verilator and Icarus, with mutation checks |
 | `tb/tb_dot64_equiv.v` | Single-tree add unit against the original two-tree form and a behavioural sum |
 | `tb/vectors/real_w_codes.npy` | A 16 × 576 slice of real SmolLM2-135M weights, 4-bit quantised |
+| `rtl/lamina_ramp.v` | Rev B: raises the weight stream's duty in steps after a start, so the core rail sees a ramp instead of a step |
+| `tb/tb_lamina_ramp.v`, `tb/run_ramp_tb.py` | The ramp against its specification, three sizes, two simulators, planted bugs |
 
 ## Verification results (`verification/results/npu_gemv.json`)
 
@@ -122,10 +124,26 @@ acceptance depends on the draft's rank, and builds its tree greedily by path pro
 by Sequoia's dynamic programme), and for flash-resident weights Lever and FOREST
 (`research/sources.md`).
 
+## Rev B: ternary weights and scale groups
+
+Ternary models need two planes per chunk (sign and non-zero) instead of four for 4-bit codes.
+`memory/rtl/strata_trit_unpack.v` turns base-3 bytes from the flash into exactly those two beats,
+and `lamina_gemv` has a `GROUP_CHUNKS` parameter: the beat that closes a scale group publishes the
+group's partial sums and clears the accumulators in the same clock, so one result leaves per group
+with no stall. With `GROUP_CHUNKS = 0` the engine behaves as before; the original tests and planted
+bugs still pass. The chain is tested end to end on real Ternary Bonsai 8B weights
+(`verification/results/trit_path.json`, `memory/ternary/README.md`).
+
+At the flash's 19.2 GB/s of base-3 bytes (96 G trits a second) the engine needs 12 rows at 300 MHz
+or 8 rows at 400 MHz. `lamina_ramp.v` brings a start up over 8 steps of 4 clocks, which in ngspice
+takes the core rail's droop on a 5 A start from 20.3 to 12.8 mV (`power/README.md`).
+
 ## Known gaps
 
 - No runtime. A Linux driver exists at prototype scale and is tested against the RTL
   (`drivers/README.md`); nothing above it runs a model through it yet.
+- The FP16 × integer multiply that applies each group's scale after the engine (rev B) is
+  specified, not built: about 64 multiply-accumulates per beat for 8 rows × 32 lanes.
 - Convolution and attention are not accelerated. Image and speech models with large dense layers
   benefit; others run on the CPU vector units or the GPU.
 - The measurement of what the lanes buy (section above) used models of 0.36 and 1.7 billion

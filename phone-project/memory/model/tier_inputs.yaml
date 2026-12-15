@@ -49,5 +49,7 @@ models:
   - {name: "8B ternary, 2-bit codes (as distributed)", params: 7.567e+9, stored_params: 8.189e+9, stored_bits: 2.0, streamed_bits: 2.0, scale_bits: 0.125}
   - {name: "8B ternary, base-3 (rev B)",  params: 7.567e+9, stored_params: 8.189e+9, stored_bits: 1.6, streamed_bits: 1.6, scale_bits: 0.125}
   - {name: "27B ternary, base-3 (rev B)", params: 25.625e+9, stored_params: 26.896e+9, stored_bits: 1.6, streamed_bits: 1.6, scale_bits: 0.125}
+  # The same 27B model in 4-bit, for comparison with rev A (weights read per token on the same basis).
+  - {name: "27B, 4-bit (for comparison)", params: 25.625e+9, stored_params: 26.896e+9, stored_bits: 4, streamed_bits: 4}
 base_dram_gb: 8
 flash_total_gb_tlc: 512

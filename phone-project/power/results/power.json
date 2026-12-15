@@ -45,6 +45,8 @@
       "largest_load": "tier_w_flash_8_dies"
     }
   },
+  "llm_model": "8B, 4-bit",
+  "soc_scale": 1.0,
   "llm_sweeps_per_charge": 112820,
   "llm_joule_per_sweep_whole_phone": 0.75
 }

@@ -21,6 +21,12 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
   US$461 per phone (envelope 348–855), of which memory and storage are 44% at December 2026 prices.
   The architecture's saving against keeping the same model in DRAM is about US$88 per phone. The
   custom SoC costs about US$21 to make and US$150–400 million to create.
+- **Rev B (§11) is faster and, in one configuration, cheaper.** Ternary weights decoded in the
+  flash stream raise the modelled weight-sweep rate of an 8-billion-parameter model from 4.07 to
+  10.6 per second and bring a 27-billion-parameter model to 3.1; N4P and a GPU 1.5× wider at lower
+  clock give an estimated 1.4–1.6× sustained GPU throughput at the same 2.9 W; a value configuration
+  (6 GB DRAM, 256 GB flash) costs about US$383 against rev A's US$461. Rev B with rev A's memory
+  costs US$465, because N4P wafers cost more.
 - **The cheapest experiment that could kill the idea costs about US$10–30 thousand** (a NAND
   characterisation rig) and is the recommended next step.
 - **Most of what could be finished without a factory, a laboratory or a licence has been done**
@@ -82,7 +88,7 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Weight compressibility | Real model, 4-bit codes | 3.59 bits of entropy; 1.10× with zlib. **In-tier weight compression rejected.** | `weight_stats.json` |
 | Bit-plane sensitivity | Real 135 M-parameter model, 188 positions | Dropping low planes degrades output fast (top-4 of 7 planes: KL 0.28). **Plane truncation rejected as a speed knob.** Low planes tolerate far higher bit-error rates, which the protection scheme uses. | `plane_sensitivity.json` |
 | Memory tiers | Analytical model with tagged inputs | 8-billion-parameter 4-bit model: 4.07 weight sweeps per second from flash against 9.6 from DRAM, 0.99 from UFS 4.0; 0.30 J per sweep; 12.9-year life **if** a block survives 10⁶ reads, 1.3 years at 10⁵ | `memory_tier_model.json` |
-| Gate counts | Yosys, Nangate 45 nm | NPU add unit 5,735 NAND2 equivalents after a redesign (21,050 before, −73%); one row × lane at most 14,626; compressor 8,281 + 12,165; carousel control 47,934 | `synthesis.json` |
+| Gate counts | Yosys, Nangate 45 nm | NPU add unit 5,735 NAND2 equivalents after a redesign (21,050 before, −73%); one row × lane at most 14,626; compressor 8,281 + 12,165; carousel control 47,934; rev B trit unpacker (8 rows, 64 bytes a clock) at most 131,500 | `synthesis.json` |
 | Integrated prototype SoC | RISC-V control core + emulated flash + carousel + NPU, firmware-driven, two simulators, five array sizes | "PROTOTYPE PASS": 3 sweeps, 32 of 32 results each equal the golden model; the four other sizes pass | `prototype_soc.json` |
 | Prototype on FPGA | Open-source place and route for ECP5-85F | 4 rows × 2 lanes: 30% of the device, 37.8 MHz against a 25 MHz target; 8 × 2: 51%, 26.8 MHz (a thin margin); 8 × 4 does **not** route on this device (92% full). The first RTL did not fit (124%); two faults were found and fixed (`documentation/prototype-roadmap.md`). Nothing was loaded on a board. | `prototype_soc_fpga.json` |
 | Boot ROM | RFC 8554 vectors; QEMU: one good image and seven kinds of bad image | 22 of 22 | `secure_boot.json` |
@@ -98,6 +104,12 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Mechanical fit | Every part as a solid (475); a solid boolean on each of the 486 pairs whose boxes touch; envelope, part heights, thermal path | 0 interferences, nothing outside 163 × 77 × 8.4 mm but the camera island and keys, stack closes at 8.40 mm. The check found four faults in the first layout (the thermal model had the SoC 9 mm down the phone and 7 mm across from where the board puts it; a flex over two connectors; the SIM tray's path through a microphone and spring pads; a camera in the island wall), all fixed. Mass 221 g, of which 156 g rests on estimates | `mechanical.json` |
 | What the NPU's lanes buy | Tree-speculative decoding replayed on real models: draft SmolLM2-135M, targets 360M and 1.7B, 16 prompts, greedy, trees fitted on half and tested on the other half | Tokens per weight sweep with the 1.7B target: 1.75 at 2 lanes, 2.71 at 4, 3.49 at 8, 4.18 at 16, 4.81 at 32, before the draft model's own cost. **The gain flattens: 32 lanes are not justified by one user's decoding** | `spec_tree_1700m.json` |
 | Battery life | Power model from estimated loads | Reading 19 h, video 25 h, gaming 4.5 h, continuous model generation 7.7 h | `power/results/power.json` |
+| Ternary weights (rev B) | Real checkpoints by HTTP range reads: Ternary Bonsai 8B (58.7 M weights sampled), BitNet b1.58 2B4T (416.8 M) | Every sampled weight rebuilds exactly from its trit and one FP16 scale per 128; zeros 37.3% and 41.4%; entropy 1.580 and 1.564 bits; five trits per byte (1.6 bits) within 1.3% and 2.3% of it. **A variable-rate code was rejected: it would gain almost nothing.** | `ternary_stats.json` |
+| Ternary unpacker into the NPU (rev B) | `strata_trit_unpack` feeding Lamina with scale groups; 5 cases incl. real Bonsai 8B weights and a corrupt byte; two simulators; mutation | All pass; one beat per clock (65 beats in 69 cycles); 7 of 7 faults caught | `trit_path.json` |
+| Start-up current ramp (rev B) | `lamina_ramp` against its specification, three sizes, two simulators, mutation | Cycle-exact; 3 of 3 faults caught | `lamina_ramp.json` |
+| Supply droop on a start (rev B) | ngspice transient on the core-rail network, load steps of different rise times | 5 A in one clock: 20.3 mV; over 10 ns or more: 12.8 mV; with the ramp (107 ns): 12.8 mV | `power/results/droop_ramp.json` |
+| Process node and GPU width (rev B) | Alpha-power-law model under the 2.9 W cap; foundry claims taken as stated and derated | GPU 1.5× wide on N4P: 1.42–1.63× rev A's sustained throughput; one CPU core 13–28% more clock at the same power; die 57 mm² | `silicon_revb.json` |
+| Battery life, rev B | The same power model, SoC energy ×0.75, ternary 8B | Reading 20.6 h, video 26.3 h, camera 9.2 h, gaming 4.5 h, generation 8.4 h; 320,242 sweeps a charge against 112,820 | `power/results/power_revb.json` |
 | Cost | Yield and BOM model | §1 | `manufacturing/cost-breakdown.md` |
 
 ## 5. Inventions and their validation status
@@ -111,6 +123,8 @@ is not "new". Full entries, each with the ten requested fields: `inventions/regi
 | INV-02 | Plane-mapped protection | Refresh budgets graded per bit-plane from measured sensitivity | Mostly prior art (graded ECC by bit significance is patented) | Sensitivity measured on a real model |
 | INV-03 | Lamina lanes | Sizing a bit-serial engine's rows to storage bandwidth and spending spare area on lanes | Low | RTL verified and synthesised; the gain measured on small models (3.5 tokens per sweep at 8 lanes, 4.8 at 32), which argues for fewer lanes than specified |
 | INV-04 | Commons | Lending last-level-cache ways as accelerator scratch memory | Low | Specification only |
+| INV-05 | Ternary carousel path (rev B) | Decoding fixed-rate base-3 trits inside the flash stream into the NPU's plane beats, with scale-group results in the same beat | Narrow (base-3 packing and ternary accelerators are published) | RTL verified on real weights in two simulators |
+| — | Start-up current ramp (rev B) | Nothing (staggered ramp-up and di/dt limiting are patented) | None — adopted | RTL verified; droop modelled in ngspice |
 | — | Page compressor | Nothing (WKdm class, 1999) | None — adopted | Verified; loses to lz4 |
 | — | Hash-based boot ROM | Nothing (RFC 8554) | None — adopted | Verified in emulation |
 
@@ -120,8 +134,8 @@ Ten further ideas were tested or analysed and rejected; the register lists each 
 
 | Goal | Outcome |
 |---|---|
-| CPU performance beyond conventional phones | **Not met and not achievable** with the open core available today |
-| GPU performance | Unknown: depends on a licensed configuration; no figure given |
+| CPU performance beyond conventional phones | **Not met and not achievable** with the open core available today. Rev B's N4P gives one core an estimated 13–28% more clock at the same power. |
+| GPU performance | Unknown in absolute terms: depends on a licensed configuration; no frame rate is given. Rev B's 1.5× width on N4P: an estimated 1.4–1.6× rev A's sustained throughput at the same power. |
 | AI acceleration, memory capacity for AI per dollar | The design's strong point on paper: an 8-billion-parameter model without buying 8 more GB of DRAM. Sweep rate is about 40% of a DRAM-resident model's; lanes with speculative decoding yield about 3.5 tokens per sweep at 8 lanes (measured on small models, before the draft model's cost). Unproven in hardware. |
 | Memory bandwidth | LPDDR5X is unchanged. The flash tier adds a 19.2 GB/s read-mostly path (modelled). |
 | Power efficiency, battery life | 25 Wh cell and a 2.9 W sustained ceiling; model outputs only |
@@ -129,8 +143,8 @@ Ten further ideas were tested or analysed and rejected; the register lists each 
 | Storage performance | Raw NAND on 8 channels is faster than UFS 4.0 for sequential reads; it needs flash-management software, whose core is now written and tested against a simulator but has never met a NAND device |
 | Long-term software support | Mainline-first driver policy; open boot chain. Android certification path not found. |
 | Repairability | Modules on connectors, pull-tab battery, documented pin-outs |
-| Very low manufacturing cost | **Not met in absolute terms** at 2026 memory prices; a relative saving of about US$88 on memory |
-| New memory technology | No new device. A new arrangement of commodity memory with narrow novelty. Candidates for device research are surveyed and left as research. |
+| Very low manufacturing cost | **Not met in absolute terms** at 2026 memory prices; a relative saving of about US$88 on memory. Rev B's value configuration: about US$383 (envelope 283–664). |
+| New memory technology | No new device. A new arrangement of commodity memory with narrow novelty, and in rev B a ternary weight format decoded in the stream. Capacitor-less IGZO DRAM and 3-D DRAM are recorded as research paths with no checkable cost. |
 
 ## 7. Weak points a reviewer should press on
 
@@ -212,3 +226,22 @@ Software work that could still be done here:
   39–80 ps apart to 25–81 ps (median 30). Holding 3 ps needs room beside the lanes, which a hand
   layout would leave; until then the channel PHY's per-bit deskew, specified in
   `memory/strata-architecture.md` §3.1, has to absorb the rest.
+
+## 11. Rev B
+
+The request after rev A was to make the phone cheaper, faster, lower in power and more stable.
+`architecture/rev-b.md` has the decisions; `research/07-rev-b-sources.md` the outside figures.
+
+| Change | Why | Status |
+|---|---|---|
+| Ternary weights, five to a byte, decoded in the flash stream | Real ternary models (Ternary Bonsai 8B and 27B, BitNet b1.58) store every weight as −1, 0 or +1 with a scale per group; at 1.6 bits a weight (1.73 with scales) the flash carries about 2.5 times the weights per second of 4-bit | IMPLEMENTABLE: RTL verified on real weights; the scale multiply after the engine is specified, not built |
+| SoC on N4P instead of N6 | Sustained speed is capped by the 2.9 W the phone can shed, so energy per operation decides | IMPLEMENTABLE; foundry claims derated to 75% energy per operation |
+| GPU 1.5× wider at lower clock | More units at lower voltage do more work under a power cap; gains taper beyond 2× | IMPLEMENTABLE; needs a licence for such a configuration |
+| Current ramp on starts | A 5 A step in one clock droops 20.3 mV; spread over 107 ns, 12.8 mV | IMPLEMENTABLE; technique adopted from prior art |
+| Value configuration: 6 GB DRAM, 256 GB flash | Models no longer need to live in DRAM | IMPLEMENTABLE; US$383 a phone at 5 million units |
+
+What rev B does not change: the CPU core (no wider core makes one thread faster at this power), the
+board, the battery and the absence of hardware. What is still not done: the scale stage after the
+engine, the GPU licence, the regulator loop in the droop model, speculative-decoding acceptance for
+the ternary models, and the read-disturb measurement (P1) that decides whether the weight tier
+lasts — with a 27B model it rewrites 371 GB a day and lasts 9.4 years at the nominal limit.

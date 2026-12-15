@@ -15,6 +15,17 @@ License an Imagination PowerVR B-series-class GPU and build on the open-source M
 | Open-source GPU cores (Vortex, MIAOW, Nyuzi) | Research projects; no conformant driver stack; far below phone performance | Useful only to exercise the display path on an FPGA |
 | Design a GPU here | A conformant mobile GPU and its drivers are a multi-year programme of their own | Rejected |
 
+### Rev B
+
+Rev B (`architecture/rev-b.md`) asks for a configuration about 1.5× wider than the rev A budget,
+run at a lower clock and voltage, on N4P: an estimated 1.42–1.63× rev A's sustained throughput
+within the same power (`soc/model/silicon_revb.py`; foundry claims derated, and taken as stated).
+That figure comes from node and width alone. The candidate family moves to Imagination's
+E-series class, whose vendor claims 35% lower average power than its D-series; that claim is not
+counted, and whether the open `pvr` driver will support the E-series is not known. If it does not,
+the fallback is a B- or D-series configuration of the same width: the open driver is worth more to
+this project than the claimed 35%.
+
 ## What may be claimed
 
 | Claim | Status |
@@ -32,7 +43,7 @@ in time, the fallback is the vendor's proprietary driver, at the cost of the lon
 
 | Item | Value | Where |
 |---|---|---|
-| Area budget | 9 mm² on N6 (estimate) | `architecture/soc-architecture.md` |
+| Area budget | 9 mm² on N6 (rev A); 5.8 mm² on N4P plus 2.9 mm² for 1.5× width (rev B); estimates | `architecture/soc-architecture.md`, `soc/model/silicon_revb.py` |
 | Sustained power budget | Shares the 2.9 W sustained SoC ceiling; gaming profile in `power/power_budget.yaml` | `thermal/`, `power/` |
 | Memory | Unified: the GPU allocates from the same 8 GB LPDDR5X as the CPU; no dedicated video memory | `memory/strata-architecture.md` |
 | Device tree | Placeholder node, disabled, until a configuration is licensed | `operating-system/strata-s1.dtsi` |

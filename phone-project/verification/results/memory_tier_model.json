@@ -455,6 +455,71 @@
         }
       },
       "compute_joule_per_sweep_per_lane": 0.0009
+    },
+    {
+      "model": "27B, 4-bit (for comparison)",
+      "stores": {
+        "DRAM": {
+          "bytes_per_sweep_gb": 13.61,
+          "stream_rate_gb_s": 40.8,
+          "sweeps_per_s": 3.0,
+          "io_joule_per_sweep": 0.436,
+          "weight_store_cost_usd": 142.89,
+          "weight_store_cost_usd_at_spot": 385.79,
+          "standby_mw_for_weights": 7.14
+        },
+        "UFS 4.0": {
+          "bytes_per_sweep_gb": 13.61,
+          "stream_rate_gb_s": 4.2,
+          "sweeps_per_s": 0.31,
+          "io_joule_per_sweep": 2.917,
+          "weight_store_cost_usd": 3.36
+        },
+        "UFS 5.0": {
+          "bytes_per_sweep_gb": 13.61,
+          "stream_rate_gb_s": 10.8,
+          "sweeps_per_s": 0.79,
+          "io_joule_per_sweep": 1.134,
+          "weight_store_cost_usd": 3.36
+        },
+        "Tier W x4": {
+          "bytes_per_sweep_gb": 15.13,
+          "stream_rate_gb_s": 9.6,
+          "sweeps_per_s": 0.63,
+          "io_joule_per_sweep": 0.945,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 26.5,
+          "refresh_joule_amortised_per_sweep": 0.0244,
+          "refresh_write_gb_per_day": 914.5,
+          "endurance_years": 3.8,
+          "weight_store_cost_usd": 11.22
+        },
+        "Tier W x8": {
+          "bytes_per_sweep_gb": 15.13,
+          "stream_rate_gb_s": 19.2,
+          "sweeps_per_s": 1.27,
+          "io_joule_per_sweep": 0.945,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 13.2,
+          "refresh_joule_amortised_per_sweep": 0.0244,
+          "refresh_write_gb_per_day": 914.5,
+          "endurance_years": 3.8,
+          "weight_store_cost_usd": 11.22
+        },
+        "Tier W x16": {
+          "bytes_per_sweep_gb": 15.13,
+          "stream_rate_gb_s": 38.4,
+          "sweeps_per_s": 2.54,
+          "io_joule_per_sweep": 0.945,
+          "sweeps_between_refresh": 868,
+          "refresh_seconds": 6.6,
+          "refresh_joule_amortised_per_sweep": 0.0244,
+          "refresh_write_gb_per_day": 914.5,
+          "endurance_years": 3.8,
+          "weight_store_cost_usd": 11.22
+        }
+      },
+      "compute_joule_per_sweep_per_lane": 0.0022
     }
   ],
   "sensitivity_8B_4bit_8ch": {

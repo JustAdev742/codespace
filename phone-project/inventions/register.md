@@ -13,6 +13,8 @@ idea already published, the entry says so and the idea is listed as **adopted**,
 | INV-02 | Plane-mapped protection | Grading *refresh budgets* (not only ECC) per bit-plane extent, sized from measured sensitivity | **Mostly prior art.** Graded ECC by bit significance in NAND is patented (US 10,691,537); bit-plane fetch is published | Sensitivity measured on a real 135 M model; layout exercised in RTL | EXPERIMENTAL |
 | INV-03 | Lamina lanes | Sizing a bit-serial engine's rows to storage bandwidth and spending the rest on lanes | **Low.** Bit-serial accelerators and batched inference are established | RTL verified, synthesised | IMPLEMENTABLE |
 | INV-04 | Commons | Lending last-level-cache ways as directly addressed accelerator scratch memory | **Low and unbuilt.** Shared system caches and way partitioning exist | Specification only | SPECULATIVE |
+| INV-05 | Ternary carousel path (rev B) | Decoding fixed-rate base-3 trits inside the flash-to-NPU stream, laid out to Lamina's plane beats, with scale-group results published in the same beat; the fixed-rate choice backed by measurement on two real model families | **Narrow.** Base-3 packing (TerEffic, llama.cpp TQ1_0), ternary accelerators (TeLLMe) and flash-resident weights are all published | RTL verified in two simulators on real Ternary Bonsai 8B weights; 7/7 planted bugs caught; synthesised | IMPLEMENTABLE |
+| — | Start-up current ramp (rev B) | Nothing: staggered ramp-up and di/dt throttling are patented (e.g. US 11,204,766) | **None (adopted)** | RTL cycle-exact in two simulators; droop 20.3 → 12.8 mV in ngspice | IMPLEMENTABLE |
 | — | Strata Page Compressor | Nothing: WKdm-class compressor, known since 1999 | **None (adopted)** | RTL verified; measured 1.93× vs lz4 2.45× | VERIFIED as built; demoted |
 | — | HSS/LMS boot ROM | Nothing: RFC 8554 | **None (adopted)** | 22/22 tests incl. QEMU | VERIFIED in emulation |
 
@@ -143,6 +145,50 @@ the approach works. It does not add a new class of memory.
 
 ---
 
+## INV-05 — Ternary carousel path (rev B)
+
+1. **Name.** Ternary carousel path: `memory/rtl/strata_trit_unpack.v` and the `GROUP_CHUNKS` mode of
+   `npu/rtl/lamina_gemv.sv`.
+2. **Problem.** Tier W's speed is the flash's bandwidth divided by the bytes per token. Rev A's
+   4-bit 8B model reads 4.72 GB per token: 4.07 tokens per second per sweep on eight channels.
+   Ternary models now exist at 8B and 27B (Ternary Bonsai, Apache-2.0), but as distributed they use
+   2-bit codes, 25% more than the information needs, and their one-scale-per-128-weights format
+   would cost Lamina a bubble per group.
+3. **How it works.** Trits are packed five per byte (base 3, 1.6 bits) in Lamina's beat order
+   (chunk, row, column) with no padding anywhere. The unpacker takes 64 bytes per clock, extracts
+   digits with a multiply by 171 and a shift (exact for every byte), buffers 64-trit slots and
+   emits a sign plane and a non-zero plane per chunk, one beat per clock. Bytes 243–255 are not
+   code words and are counted, so a flash error that escapes ECC is visible. In Lamina, the
+   OP_MAG_LAST that closes a scale group also publishes and clears the accumulators, so groups
+   cost no beat; the FP16 group scale is applied downstream.
+4. **What is different.** Where the decoder sits (in the flash streaming path, so the 20% saving
+   multiplies flash bandwidth, and the carousel keeps a fixed schedule with no per-block lengths),
+   and the choice of fixed rate made on measurement: on Ternary Bonsai 8B (z = 0.3725) base 3 is
+   within 1.3% of the order-0 entropy and smaller than a bitmap-plus-signs code; on BitNet b1.58
+   2B4T (z = 0.414) it is within 2.3% (`memory/ternary/README.md`).
+5. **Physically possible?** Yes: plain logic, verified in RTL.
+6. **Developed elsewhere?** Base-3 packing at 1.6 bits: TerEffic (arXiv 2502.16473, FPGA, weights
+   on chip), llama.cpp TQ1_0 and bitnet.cpp TL2 (CPU). Bitmap plus compacted signs: BITCOS (arXiv
+   2609.16338). Ternary LLM accelerators: TeLLMe (arXiv 2504.16266) and TeLLMe v2 (2510.15926), the
+   lookup-table generator of arXiv 2604.25183. Flash-resident weights: INV-01's references. Not found
+   in our searches: base-3 decode inside a flash-to-NPU stream feeding a bit-plane engine. A small
+   step from the published work.
+7. **Estimated benefit.** Model output: Ternary Bonsai 8B at 10.6 sweeps/s from eight channels
+   (8.6 with its 2-bit codes; rev A's 4-bit 8B 4.07, or 4.3 counting only the weights read per token
+   as the ternary rows do); Ternary Bonsai 27B at 3.1 sweeps/s;
+   flash I/O 0.113 J per 8B sweep against 0.295 J (`memory_tier_model.json`). How good the ternary
+   models are is their publisher's claim (Bonsai 8B: average 75.5 on six benchmarks against 79.3 for
+   Qwen3 8B in 16-bit), not measured here.
+8. **Manufacturing cost.** 131,500 NAND2 equivalents for the unpacker (Yosys, quick mapping, an
+   upper bound): about 0.01 mm² at N4P (estimate). Lamina needs 12 rows at 300 MHz (or 8 at
+   400 MHz) to keep up with two planes per chunk: 0.03–0.08 mm² more (4 rows × 32 lanes at
+   5,700–14,600 gate equivalents each, `synthesis.json`; estimate). No memory added.
+9. **Required research.** The downstream scale multiply (FP16 × integer per group) is specified,
+   not built. Quality of ternary models on the phone's tasks. Read disturb as INV-01 (the 27B model
+   rewrites 371 GB a day at the nominal usage; endurance 9.4 years at the nominal disturb limit).
+10. **Prototype pathway.** (a) Done: RTL chain on real weights in two simulators. (b) The ECP5
+    prototype with the unpacker between carousel and Lamina. (c) The 28 nm test chip of INV-01.
+
 ## Ideas tested and rejected
 
 | Idea | Why it looked good | Evidence | Verdict |
@@ -157,6 +203,11 @@ the approach works. It does not add a new class of memory.
 | In-flash computation (analog or digital inside the NAND die) | Removes the I/O bottleneck | Requires custom NAND dies from a memory vendor | Rejected for a first product |
 | Embedded FPGA "longevity fabric" | Field-upgradable accelerators | Commercial eFPGA IP exists; 5–10× area of hard logic | Deferred; not novel |
 | Four big cores | Benchmark parity | 2.9 W sustained ceiling | Rejected (ADR-001) |
+| Variable-rate ternary code in hardware (presence bitmap + compacted signs) | Fewer bits when many weights are zero | 1.628 bits on Ternary Bonsai 8B vs 1.600 for base 3; 1.586 on BitNet 2B4T (0.9% less) (`ternary_stats.json`) | Rejected: no gain worth a variable schedule |
+| Three-level NAND cells, one weight per cell | 1.585 bits per cell instead of SLC's 1 | Capacity is not the limit (27B ternary uses 6.1 GB of ~170 GB SLC-mode space); on commodity dies a 3-level read needs two page reads, halving the stream rate. Prior art not searched | Rejected on engineering grounds |
+| 4 × 1 Tb dies at 4,800 MT/s instead of 8 × 512 Gb at 2,400 | Half the channels, same capacity | Die array rate unknown: 6 planes at an assumed 25 µs SLC read give 3.9 GB/s per die, 15.7 GB/s in all (−18%) | Deferred until a datasheet gives tR |
+| N3E instead of N4P | Lower energy per operation | SRAM bit cell barely shrinks from N5 and a third of the die is SRAM; costlier masks | Deferred |
+| A GPU of our own design | No royalty | No Vulkan driver stack; years of work; the brief forbids API claims without one | Rejected |
 
 ## Prior art consulted
 
@@ -170,3 +221,6 @@ the approach works. It does not add a new class of memory.
 | Bit-serial accelerators | Stripes (MICRO 2016); Bit Fusion (ISCA 2018); UNPU (ISSCC 2018); BitMoD (HPCA 2025) |
 | Memory compression | Wilson & Kaplan WKdm (1999); IBM MXT; zram |
 | Hash-based signatures | RFC 8554; NIST SP 800-208 |
+| Ternary packing and accelerators | TerEffic, arXiv 2502.16473; TeLLMe, arXiv 2504.16266; TeLLMe v2, arXiv 2510.15926; LUT accelerators, arXiv 2604.25183; BITCOS, arXiv 2609.16338; llama.cpp TQ1_0; bitnet.cpp TL2 |
+| Supply droop and current ramps | US 11,204,766 (proactive di/dt mitigation); US 9,753,525 (droop mitigation by licence state); staggered ramp-up and current-ramp control in reconfigurable processors (US 12,416,961; US 12,493,337) |
+| Capacitor-less and 3-D DRAM (research paths only) | imec IGZO 2T0C (IEDM 2020, 2021); NEO Semiconductor 3D X-DRAM (TCAD projections, test chips expected 2026) |

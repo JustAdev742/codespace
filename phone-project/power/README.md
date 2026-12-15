@@ -38,6 +38,24 @@ Usable energy 23.75 Wh; 88% average conversion efficiency.
 
 One weight sweep costs about 0.75 J for the whole phone; a charge is about 113,000 sweeps.
 
+### Rev B (`results/power_revb.json`, `make power-revb`)
+
+The same model with rev B's SoC loads scaled by 0.75 (N4P, foundry claims derated) and the ternary
+8B model streaming from the flash tier:
+
+| Use | Load (W) | Hours, rev B | Hours, rev A |
+|---|---:|---:|---:|
+| Reading and browsing, 60 Hz | 1.01 | 20.6 | 19.0 |
+| Video playback, 1080p | 0.80 | 26.3 | 24.9 |
+| Video call on 5G | 2.34 | 8.9 | 8.4 |
+| 4K60 recording | 2.26 | 9.2 | 8.2 |
+| Gaming at the thermal ceiling | 4.60 | 4.5 | 4.5 |
+| Continuous generation, ternary 8B from the flash tier | 2.50 | 8.4 | 7.7 |
+
+Gaming runs at the same thermal ceiling, so its battery life does not change; rev B does an
+estimated 1.4–1.6× more GPU work within it. One weight sweep costs about 0.27 J for the whole phone
+(0.75 J in rev A with a 4-bit model); a charge is about 320,000 sweeps.
+
 ## Core-rail delivery (`results/pdn.json`)
 
 Target 4.5 mΩ for a 5 A step and 3% ripple on a 0.75 V rail.
@@ -48,6 +66,27 @@ Target 4.5 mΩ for a 5 A step and 3% ripple on a 0.75 V rail.
 | B (3-phase regulator with higher loop bandwidth, doubled bulk, more capacitors under the package, 400 nF on-die) | Meets the target up to 60.7 MHz; 12.3 mΩ peak at 92.6 MHz remains, to be damped in the package design |
 
 The model uses lumped estimates for the package and die; it is a sizing exercise, not a sign-off.
+
+## Start-up droop (rev B, `results/droop_ramp.json`, `make droop`)
+
+`pdn/droop_ramp.py` drives revision B of the network above with a 5 A load step of different rise
+times in an ngspice transient:
+
+| Rise time | Droop (mV) |
+|---|---:|
+| 0.1 ns (one clock) | 20.3 |
+| 1 ns | 20.1 |
+| 3 ns | 18.5 |
+| 10–300 ns | 12.7–12.8 |
+| 1 µs | 12.2 |
+| `npu/rtl/lamina_ramp.v`: 8 steps of 4 clocks at 300 MHz (107 ns) | 12.8 |
+
+A start slower than the period of the 92.6 MHz resonance (about 11 ns) does not excite it; after
+that the droop is set by the regulator and bulk capacitance, which the model has only as lumped
+parts with no control loop. The 7.5 mV of guard band no longer needed is about 2% of the rail's
+dynamic power; the ramp costs 14 beat slots per start. Ramped starts and di/dt limiting are prior
+art (US 11,204,766 and others in `inventions/register.md`); the GPU's rail needs the same from its
+vendor.
 
 ## Power management
 

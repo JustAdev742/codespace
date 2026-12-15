@@ -49,7 +49,7 @@ that rides through supply droop (section 8) are ours to design.
 | DMA engines, CHI/AXI interconnect, debug, timers, GPIO, I²C/I³C, SPI, UART | Open (rocket-chip diplomacy, OpenLLC/OpenNCB) + ours | — | 2.0 |
 | PLLs, PVT sensors, analog, eFuse | **Licensed** | — | 1.5 |
 | Pad ring, ESD, integration overhead (~15%) | — | — | 9.0 |
-| **Total** | | | **~62 logic/analog + 9 ≈ 72** |
+| **Total** | | | **62.6** (the rows above, overhead row included); the cost model carries **72** = 62.6 + 15% contingency |
 
 Measured sizes of our own blocks (`verification/results/synthesis.json`, Yosys, Nangate 45 nm
 research library, reported as NAND2 equivalents): one 64-input select-and-add unit of the NPU is
@@ -62,6 +62,10 @@ control is under 50,000, most of it FIFO flip-flops that become SRAM. A 256-unit
 14 M gate equivalents per mm² for N6 at 50–60% utilisation (**estimate**, to be replaced by
 place-and-route). The 1.5 mm² budget in the table above also covers activation memory and the
 sequencer and was left unchanged. The NPU is small because it is bandwidth-bound, which is the point.
+
+Rev B (`architecture/rev-b.md`) moves this die to N4P: the same rows rescale to 47.0 mm², 54.0 mm²
+with the same contingency, and 57 mm² with a GPU 1.5× wider (`soc/model/silicon_revb.py`; estimate).
+Its weight path adds the trit unpacker (`memory/rtl/strata_trit_unpack.v`, about 0.01 mm²).
 
 ## 3. Commons: one shared SRAM pool
 

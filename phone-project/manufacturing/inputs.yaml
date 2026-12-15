@@ -83,7 +83,7 @@ silicon:
 
 memory:
   dram_gb: 8
-  dram_usd_per_gb: {value: 10.0, low: 7.8, high: 21.0, confidence: REPORTED, basis: "mobile DRAM long-term agreements $7.8-21/GB (wccftech citing supply-chain reports, May 2026); TrendForce (2026-12-04) expects 4Q26 mobile contract prices flat to slightly up"}
+  dram_usd_per_gb: {value: 10.0, low: 7.8, high: 21.0, confidence: REPORTED, basis: "mobile DRAM long-term agreements $7.8-21/GB (wccftech citing supply-chain reports, May 2026); TrendForce 4Q26 mobile DRAM contract report (2026-10-30) expects smartphone contracts flat to slightly up"}
   nand_dies: 8
   nand_die_usd: {value: 10.07, low: 10.07, high: 18.59, confidence: VERIFIED, basis: "512 Gb TLC wafer spot per die, TrendForce 2026-12-07 ($10.069, down 20% in a week); high = spot on 2026-10-21. Spot, not contract."}
   nand_sip_adder: {value: 1.5, low: 1.3, high: 2.0, confidence: ESTIMATE, basis: "known-good-die test, 8-die stack, substrate, package, final test (multiplier on die price)"}

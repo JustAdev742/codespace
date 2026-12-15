@@ -105,6 +105,22 @@ Read this table honestly:
   streaming; the whole phone draws about 3.1 W from the battery during generation, or roughly
   0.75 J per sweep (`power/results/power.json`).
 
+Rev B adds ternary weights (`memory/ternary/README.md`, `architecture/rev-b.md`): real ternary
+models store each weight as −1, 0 or +1 with one FP16 scale per 128 weights, packed here at five
+trits a byte (1.6 bits) and decoded in the stream by `memory/rtl/strata_trit_unpack.v`.
+
+| Weights for | Store | GB per sweep | Sweeps/s | I/O J per sweep | Flash life at 10⁶ reads per block |
+|---|---|---|---|---|---|
+| 8 B ternary, 1.6 bits (Ternary Bonsai 8B) | DRAM | 1.63 | 25.0 | 0.05 | — |
+| | Tier W ×8 | 1.81 | 10.6 | 0.11 | 31.0 years |
+| | Tier W ×4 (rev B value configuration) | 1.81 | 5.3 | 0.11 | 31.0 years |
+| 27 B ternary, 1.6 bits (Ternary Bonsai 27B) | Tier W ×8 | 6.14 | 3.1 | 0.38 | 9.4 years |
+| 27 B, 4-bit, for comparison | Tier W ×8 | 15.13 | 1.3 | 0.94 | 3.8 years |
+
+The ternary rows count the weights read per token (all but the token embedding); the 4-bit 8 B
+rows above count all 8 B. A 27 B model rewrites 371 GB of flash a day at the nominal usage, which is
+why its life is shorter: read disturb (section 6) matters more, not less, with larger models.
+
 ### 3.4 Compute side (`npu/rtl`)
 
 `lamina_gemv` consumes the plane stream: per clock, each row × lane unit adds up the activations
