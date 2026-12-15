@@ -5,24 +5,37 @@
     "allow_contact": false
   },
   "gui": {
-    "enabled": false
+    "enabled": false,
+    "input_directory": "",
+    "dialog_confirmation_timeout": 5
   },
   "router": {
     "algorithm": "freerouting-router",
+    "job_timeout": "12:00:00",
     "max_passes": 9999,
     "trace_pull_tight_accuracy": 500,
     "allowed_via_types": true,
     "automatic_neckdown": true,
     "fanout": {
-      "enabled": false
+      "enabled": false,
+      "algorithm": "freerouting-fanout",
+      "max_passes": 100
     },
     "optimizer": {
-      "max_passes": 0
+      "algorithm": "freerouting-optimizer",
+      "max_passes": 0,
+      "max_threads": 1,
+      "improvement_threshold": 0.01
     },
     "scoring": {
+      "default_preferred_direction_trace_cost": 1.0,
+      "default_undesired_direction_trace_cost": 2.5,
       "via_costs": 50,
       "plane_via_costs": 5,
-      "start_ripup_costs": 100
+      "start_ripup_costs": 100,
+      "unroutedNetPenalty": 4000.0,
+      "clearanceViolationPenalty": 1000.0,
+      "bendPenalty": 10.0
     },
     "max_threads": 1
   },
@@ -30,6 +43,9 @@
     "disable_analytics": true
   },
   "api_server": {
-    "enabled": false
-  }
+    "enabled": false,
+    "http_allowed": false,
+    "endpoints": []
+  },
+  "version": "2.1.0"
 }
