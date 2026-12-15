@@ -20,7 +20,7 @@ The rest of the phone is assumed to dissipate 1.7 W.
 | Ambient | Graphite only | With the 114 × 53 mm vapour chamber |
 |---|---:|---:|
 | 25 °C | 2.1 W | **2.9 W** |
-| 35 °C | 0.14 W | 0.37 W |
+| 35 °C | 0.15 W | 0.37 W |
 
 The second row is the uncomfortable one: in a 35 °C room a hand-held phone that must stay under
 43 °C at the skin has almost no budget for the SoC, with or without a vapour chamber. Every phone

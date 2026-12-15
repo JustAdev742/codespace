@@ -269,7 +269,7 @@ REGIONS.update({
     "soc_series": ("B", 27.0, 33.8, 31.2, 46.2), "nand_C": ("B", 14.5, 49.0, 26.5, 52.0),
     "cam_C": ("B", 2.0, 29.2, 30.0, 31.4), "tp": ("B", 40.0, 50.0, 55.0, 56.0), "bot_misc": ("B", 2.6, 33.0, 13.0, 60.0),
     "bulk_core": ("F", 23.6, 36.0, 31.2, 47.0), "pm1_L": ("F", 14.0, 30.8, 31.0, 35.3), "pm1_in": ("F", 13.0, 36.0, 17.5, 46.0),
-    "pm1_misc": ("F", 18.0, 41.5, 23.4, 47.0), "pm2_L": ("F", 1.0, 47.2, 17.0, 49.6), "pm2_C": ("F", 12.0, 50.5, 26.0, 58.5),
+    "pm1_misc": ("F", 18.0, 41.5, 23.4, 47.0), "pm2_L": ("B", 33.0, 52.0, 39.6, 58.4), "pm2_C": ("B", 24.0, 58.6, 40.0, 62.6),
     "chg_C": ("F", 27.0, 54.5, 45.0, 60.2), "dpm_L": ("F", 0.8, 60.0, 8.0, 64.4), "dpm_C": ("F", 0.8, 56.5, 9.0, 59.8),
     "io_misc": ("F", 9.5, 59.5, 26.0, 64.4), "mdm_C": ("F", 13.0, 29.0, 31.0, 30.7), "mpm_L": ("F", 19.0, 24.6, 31.0, 26.8),
     "mdm_bulk": ("F", 19.0, 27.0, 31.0, 28.9), "rf_C": ("F", 31.0, 17.5, 34.5, 31.0), "wl_C": ("F", 46.5, 31.6, 55.5, 33.7),
@@ -351,7 +351,7 @@ ic("U4", "PMIC-PLATFORM", "Platform PMIC: 6 bucks, 12 LDOs, SPMI (merchant, not 
    VIN_LDO_LV:w:VDD_1V2*2, VIN_LDO_HV:w:VPH_PWR*2, LDO1:W:VDDA_0V8, LDO2:W:VDDA_1V8, LDO3:W:VDD_USB_3V3,
    LDO4:W:CAM_M_AVDD_2V8, LDO5:W:CAM_M_DVDD_1V1, LDO6:W:CAM_UW_AVDD_2V8, LDO7:W:CAM_UW_DVDD_1V2, LDO8:W:CAM_F_AVDD_2V8,
    LDO9:W:CAM_F_DVDD_1V2, LDO10:W:CAM_AF_2V8, LDO11:W:DISP_VCI_3V0, LDO12:W:TP_AVDD_3V3, SPMI_CLK:i, SPMI_DATA:b,
-   PMIC_IRQ_N:c, RESET_N:i""", "platform_power", (9.0, 53.0))
+   PMIC_IRQ_N:c, RESET_N:i""", "platform_power", (30.0, 55.0), side="B")
 for sw, rail in (("SW_1V8", "VDD_1V8"), ("SW_1V2", "VDD_1V2"), ("SW_2H", "VDD2H_1V05"), ("SW_2L", "VDD2L_0V9"), ("SW_Q", "VDDQ_0V5"),
                  ("SW_2V5", "VCC_NAND_2V5")):
     L(sw, rail, "0.47uH", "platform_power", "pm2_L")

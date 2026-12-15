@@ -7,7 +7,7 @@
 	(property "Reference" "REF**"
 		(at 0 0 0)
 		(layer "F.SilkS")
-		(uuid "d5ecdd4c-e839-4277-9f45-60a8d48e4570")
+		(uuid "164fd12c-21ae-427a-95a5-25f47e7afb97")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -18,7 +18,7 @@
 	(property "Value" "GRID_2x2_P1.2_2.0x1.6"
 		(at 0 0 0)
 		(layer "F.Fab")
-		(uuid "5cf94d26-e4c3-4942-b14e-e819e1bb6414")
+		(uuid "caa119c1-1569-4625-a47d-6597e9f8e75e")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -30,7 +30,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "a38008a5-cf7f-4b3c-90f4-2b7d9cef1eb8")
+		(uuid "94b681e8-a444-4887-adff-95a0789d3b8c")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -42,7 +42,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "1650f050-2302-4985-8809-665caa9c2958")
+		(uuid "bc4bd977-8539-438f-84d2-5af5fecb5e8d")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -60,7 +60,7 @@
 		)
 		(fill no)
 		(layer "F.CrtYd")
-		(uuid "0a4a3e57-67cf-4818-a879-b166435248db")
+		(uuid "30f381d7-6081-400d-ac6e-0f747a17cc23")
 	)
 	(fp_rect
 		(start -1 -0.8)
@@ -71,31 +71,31 @@
 		)
 		(fill no)
 		(layer "F.Fab")
-		(uuid "154894dc-f7a3-4526-a700-3a5fd8e941dd")
+		(uuid "7d6c06b8-e820-46d9-a1a9-4d954bfceb32")
 	)
 	(pad "A1" smd circle
 		(at -0.6 -0.6)
 		(size 0.66 0.66)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "78159fb9-4989-4216-a774-d086e95ff0df")
+		(uuid "f9f83e74-0ccd-4d62-8e24-df3d0a37aa35")
 	)
 	(pad "A2" smd circle
 		(at 0.6 -0.6)
 		(size 0.66 0.66)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "029af554-976f-4f5c-8c38-a0b4654610b3")
+		(uuid "679feb82-cc46-44b4-b7f3-405171a97dc0")
 	)
 	(pad "B1" smd circle
 		(at -0.6 0.6)
 		(size 0.66 0.66)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "b295955e-47ec-4f5f-8fc1-ea78a0480a6c")
+		(uuid "4e451045-d559-4ba3-bd33-ffd84eea924d")
 	)
 	(pad "B2" smd circle
 		(at 0.6 0.6)
 		(size 0.66 0.66)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "24518208-1d9b-47da-8f4b-1332509da777")
+		(uuid "9adf069e-e72a-40a3-aac7-45fc479cf582")
 	)
 	(embedded_fonts no)
 )

@@ -7,7 +7,7 @@
 	(property "Reference" "REF**"
 		(at 0 0 0)
 		(layer "F.SilkS")
-		(uuid "8f4029e6-6e68-4c93-8e1c-4024f50a712b")
+		(uuid "8eee95c7-9bac-42b7-8575-4f5089cca4cc")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -18,7 +18,7 @@
 	(property "Value" "TP_D0.8"
 		(at 0 0 0)
 		(layer "F.Fab")
-		(uuid "ca1a9dc8-b7a7-4b9c-9bdc-9b9b9b0d23f1")
+		(uuid "1a5644c7-98cb-491b-ad51-c3a47b390f51")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -30,7 +30,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "a532e4cd-c50b-49aa-a011-3ce327540a7e")
+		(uuid "0b56aeae-d922-4e98-ae64-0d9dc565a0da")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -42,7 +42,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "52475f5a-72cb-4f71-ab3b-8dfc65870e1b")
+		(uuid "1acec79a-182e-4853-b567-9a3daadb29d9")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -60,7 +60,7 @@
 		)
 		(fill no)
 		(layer "F.CrtYd")
-		(uuid "5b1cc33b-bd57-42fd-8b14-9061e2cfb236")
+		(uuid "0e1389a6-4bbd-43c9-802d-0152d14bef61")
 	)
 	(fp_rect
 		(start -0.5 -0.5)
@@ -71,13 +71,13 @@
 		)
 		(fill no)
 		(layer "F.Fab")
-		(uuid "69b3a479-aa01-40f6-9a4e-c4504d4eb2c1")
+		(uuid "22535c0f-1f4e-416f-883a-cef4b4207b68")
 	)
 	(pad "1" smd circle
 		(at 0 0)
 		(size 0.8 0.8)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "6c4b54f9-1253-4823-8dcb-74b1ce45c59a")
+		(uuid "b2bff6ef-8544-42e9-97de-1cd5cdb0c1fb")
 	)
 	(embedded_fonts no)
 )

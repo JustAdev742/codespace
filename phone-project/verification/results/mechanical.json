@@ -204,8 +204,8 @@
    },
    {
     "item": "Display-side board parts",
-    "volume_cm3": 0.83,
-    "mass_g": 2.75,
+    "volume_cm3": 0.758,
+    "mass_g": 2.43,
     "basis": "courtyard box \u00d7 class height \u00d7 class density",
     "kind": "estimate"
    },
@@ -218,8 +218,8 @@
    },
    {
     "item": "Back-side board parts",
-    "volume_cm3": 0.486,
-    "mass_g": 1.14,
+    "volume_cm3": 0.557,
+    "mass_g": 1.46,
     "basis": "courtyard box \u00d7 class height \u00d7 class density",
     "kind": "estimate"
    },
@@ -583,7 +583,7 @@
    "name": "front_parts",
    "label": "Display-side board parts",
    "source": "positions from the board; heights assumed by class",
-   "volume_cm3": 0.83,
+   "volume_cm3": 0.758,
    "box_mm": [
     6.03,
     72.22,
@@ -611,10 +611,10 @@
    "name": "back_parts",
    "label": "Back-side board parts",
    "source": "positions from the board; heights assumed by class",
-   "volume_cm3": 0.486,
+   "volume_cm3": 0.557,
    "box_mm": [
     5.11,
-    55.77,
+    65.38,
     103.43,
     156.97,
     4.35,

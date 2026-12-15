@@ -14,12 +14,12 @@
   "pads": 5247,
   "nets": 459,
   "courtyard_area_mm2": {
-    "F": 1192.8,
-    "B": 754.7
+    "F": 1104.6,
+    "B": 839.6
   },
   "courtyard_fill": {
-    "F": 0.358,
-    "B": 0.226
+    "F": 0.331,
+    "B": 0.252
   },
   "regions": {
     "soc_under": {
@@ -101,15 +101,15 @@
       "courtyard_mm2": 6.3
     },
     "pm2_L": {
-      "side": "F",
+      "side": "B",
       "parts": 6,
-      "area_mm2": 38.4,
+      "area_mm2": 42.2,
       "courtyard_mm2": 28.5
     },
     "pm2_C": {
-      "side": "F",
+      "side": "B",
       "parts": 22,
-      "area_mm2": 112.0,
+      "area_mm2": 64.0,
       "courtyard_mm2": 33.1
     },
     "chg_C": {

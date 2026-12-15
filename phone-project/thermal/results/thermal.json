@@ -8,7 +8,7 @@
       "sustained_soc_w": 2.07,
       "total_phone_w": 3.77,
       "isothermal_upper_bound_total_w": 4.97,
-      "mean_skin_c": 38.6,
+      "mean_skin_c": 38.5,
       "soc_spreader_c": 43.7
     },
     "ambient25_vc": {
@@ -19,8 +19,8 @@
       "soc_spreader_c": 43.5
     },
     "ambient35_graphite_only": {
-      "sustained_soc_w": 0.14,
-      "total_phone_w": 1.84,
+      "sustained_soc_w": 0.15,
+      "total_phone_w": 1.85,
       "isothermal_upper_bound_total_w": 2.21,
       "mean_skin_c": 41.6,
       "soc_spreader_c": 43.1
@@ -35,7 +35,7 @@
   },
   "bursts_25c": {
     "graphite_only_burst6w_pcm0j": 53,
-    "graphite_only_burst6w_pcm600j": 247,
+    "graphite_only_burst6w_pcm600j": 246,
     "graphite_only_burst8w_pcm0j": 28,
     "graphite_only_burst8w_pcm600j": 164,
     "vc_burst6w_pcm0j": 335,

@@ -17,6 +17,10 @@ from pcbnew import FromMM, ToMM, VECTOR2I
 import design as d
 import subprocess
 
+# KiCad gives every item a random UUID and saves the board and footprints in UUID order: seeded,
+# the same design gives the same files from one run to the next.
+pcbnew.KIID.SeedGenerator(459)
+
 import gen_sch
 from gen_sch import uid
 
