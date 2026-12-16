@@ -13,6 +13,7 @@ import { VEHICLES, VEHICLE_CLASSES, type VehicleClassLimits, type VehicleId, typ
 
 export * from './catalogBusinesses';
 export * from './catalogMissions';
+export * from './catalogMovement';
 export * from './catalogProperties';
 export * from './catalogSpawns';
 export * from './catalogVehicles';

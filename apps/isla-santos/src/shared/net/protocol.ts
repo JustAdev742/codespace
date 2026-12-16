@@ -14,7 +14,7 @@ import { PLAYER_MODES } from './snapshot';
  * Any change to a schema or codec that an older peer cannot read bumps PROTOCOL_VERSION;
  * the server rejects a Hello with a different version (error "protocol_mismatch").
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** WebSocket path on the game server. */
 export const WS_PATH = '/ws';
@@ -126,11 +126,16 @@ export type PlayerInfo = z.infer<typeof PlayerInfoSchema>;
 
 // --- client -> server ------------------------------------------------------------------------
 
+/** One-time admission ticket handed out with a Redirect (join a session on another server). */
+export const TicketSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/);
+
 export const HelloSchema = z.strictObject({
   v: z.number().int(),
   token: z.string().min(1).max(LIMITS.maxTokenChars),
   /** Reconnect token from a previous Welcome, to resume a session within the grace period. */
   reconnect: z.string().min(16).max(128).optional(),
+  /** Character to play (one of the account's); default: the most recently played one. */
+  character: DbId.optional(),
   client: z.string().max(64).optional(),
 });
 
@@ -139,7 +144,7 @@ export const JoinSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('create'), type: z.enum(SESSION_TYPES), capacity: z.number().int().min(1).max(128).optional() }),
   z.strictObject({ mode: z.literal('code'), code: z.string().regex(/^[A-Z0-9]{6}$/) }),
   z.strictObject({ mode: z.literal('invite'), inviteId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }),
-  z.strictObject({ mode: z.literal('session'), sessionId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }),
+  z.strictObject({ mode: z.literal('session'), sessionId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), ticket: TicketSchema.optional() }),
   z.strictObject({ mode: z.literal('friend'), accountId: DbId }),
 ]);
 export type JoinRequest = z.infer<typeof JoinSchema>;
@@ -184,7 +189,10 @@ export const WelcomeSchema = z.strictObject({
   accountId: DbId,
   username: Username,
   character: CharacterInfoSchema.nullable(),
+  /** Give this back in Hello.reconnect after a dropped connection (valid RECONNECT_GRACE_S). */
   reconnect: z.string(),
+  /** True when this connection resumes a player still held in a session: a Joined (resumed) follows. */
+  resuming: z.boolean(),
   tickHz: z.number(),
   snapshotHz: z.number(),
   /** Server clock (ms since epoch) when sent. */
@@ -243,7 +251,12 @@ export const PongSchema = z.strictObject({ t: Finite, s: Finite });
 export const PlayerLeftSchema = z.strictObject({ id: U32, reason: z.string().max(48) });
 export const EventSchema = z.strictObject({ k: z.string().max(48), d: z.unknown().optional() });
 export const ErrorSchema = z.strictObject({ code: z.string().max(48), msg: z.string().max(300), fatal: z.boolean().optional() });
-export const RedirectSchema = z.strictObject({ url: z.string().max(300), sessionId: z.string().max(64), reason: z.string().max(48) });
+/**
+ * The session lives on another server process: connect to `url`, send Hello, then
+ * Join { mode: 'session', sessionId, ticket }. The ticket admits this account to that session
+ * once (it carries the invite/code/friend permission that was checked here).
+ */
+export const RedirectSchema = z.strictObject({ url: z.string().max(300), sessionId: z.string().max(64), ticket: z.string().max(64).nullable(), reason: z.string().max(48) });
 /** Map blips: [entity id, x metres, z metres] for every member of the session. */
 export const BlipsSchema = z.strictObject({ b: z.array(z.tuple([U32, z.number().int(), z.number().int()])).max(512) });
 
