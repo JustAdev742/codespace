@@ -23,9 +23,8 @@ const INTEGRATION_SIZE = 8;
 export class SkyEnvironment {
   /** The prefiltered cube map (assign to scene.environment once). */
   readonly texture: THREE.CubeTexture;
-  /** Radiance of the ground half and a constant added everywhere (set before a refresh). */
+  /** Radiance of the ground half (set before a refresh). */
   readonly ground = new THREE.Vector3(0.1, 0.1, 0.1);
-  readonly fill = new THREE.Vector3();
   /** Where the clouds are seen from. */
   readonly camera = new THREE.Vector3();
   /** CPU milliseconds of the last complete refresh (all steps), and how many were done. */
@@ -69,11 +68,10 @@ export class SkyEnvironment {
     this.#sky = new THREE.ShaderMaterial({
       ...base,
       name: 'sky-env-sky',
-      uniforms: { ...uniforms, uEnvGround: { value: this.ground }, uEnvFill: { value: this.fill }, uEnvCamera: { value: this.camera } },
+      uniforms: { ...uniforms, uEnvGround: { value: this.ground }, uEnvCamera: { value: this.camera } },
       fragmentShader: /* glsl */ `
         varying vec3 vWorldDirection;
         uniform vec3 uEnvGround;
-        uniform vec3 uEnvFill;
         uniform vec3 uEnvCamera;
         ${skyCommonGlsl(mieG)}
         ${skyCloudsGlsl(0)}
@@ -82,7 +80,7 @@ export class SkyEnvironment {
           vec3 col = islaClouds( dir, islaSky( dir ), uEnvCamera );
           // The lower half is the ground: what lights the underside of things.
           col = mix( col, uEnvGround, smoothstep( 0.03, - 0.14, dir.y ) );
-          gl_FragColor = vec4( col + uEnvFill, 1.0 );
+          gl_FragColor = vec4( col, 1.0 );
         }`,
     });
     this.#copy = new THREE.ShaderMaterial({

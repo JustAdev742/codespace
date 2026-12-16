@@ -3,12 +3,25 @@
  *
  * World axes: x east, y up, z south (north is −z). Directions are unit vectors towards the body.
  *
- * The season is frozen (the sun keeps one declination: a subtropical early summer with long
- * days), the day is the civil clock's (solar noon at SOLAR_NOON, not 12:00, the way a clock on
- * daylight-saving time runs), and the moon goes round the sky once a synodic month: its
- * elongation from the sun grows by about 12° a day, so it rises some 50 minutes later every day
- * and runs through its phases in 29.5 game days. Phase shading needs nothing more than the two
- * directions: the lit half of the moon is the half that faces the sun.
+ * The season is frozen: the sun keeps one declination, a late spring day. It rises a little north
+ * of east, climbs to 72° in the south and sets a little north of west, so its light comes down
+ * into the street canyons and still falls across the city's north–south and east–west grid at
+ * an angle for most of the day. (Further north in the sky and morning and evening light runs
+ * along the east–west streets end-on, leaving their fronts flat; further south and tall
+ * buildings keep those streets in shade all day.)
+ *
+ * The clock is the civil clock: sunrise at SUNRISE, sunset at SUNSET, the sun on the meridian
+ * half-way between (12:45, the way a clock on daylight-saving time runs). The sun follows its
+ * true path for the latitude and the declination; the clock is mapped onto that path piecewise
+ * linearly, so the 13 hours between sunrise and sunset cover the day arc and the 11 hours of
+ * night the rest. The sun therefore moves about a tenth slower by day than a real one, and
+ * faster by night, which nobody sees: what one gets is a long day in the light of a low sun.
+ * The stars and the moon turn with the same angle, so the whole sky stays rigid.
+ *
+ * The moon goes round the sky once a synodic month: its elongation from the sun grows by about
+ * 12° a day, so it rises some 50 minutes later every day and runs through its phases in 29.5
+ * game days. Phase shading needs nothing more than the two directions: the lit half of the moon
+ * is the half that faces the sun.
  *
  * Simplifications: circular orbits, no parallax, no refraction, no equation of time.
  */
@@ -21,9 +34,12 @@ const TAU = Math.PI * 2;
 /** Latitude of Isla Santos (degrees north). */
 export const LATITUDE = 24;
 /** The sun's declination (degrees): the frozen season. */
-export const SUN_DECLINATION = 16;
+export const SUN_DECLINATION = 6;
+/** Clock hours at which the sun's centre crosses the horizon. */
+export const SUNRISE = 6.25;
+export const SUNSET = 19.25;
 /** Clock hour at which the sun crosses the meridian. */
-export const SOLAR_NOON = 12.75;
+export const SOLAR_NOON = (SUNRISE + SUNSET) / 2;
 /** Days from new moon to new moon. */
 export const SYNODIC_MONTH = 29.53;
 /** Days for the moon to return to the same point of its tilted orbit. */
@@ -54,9 +70,23 @@ export function equatorialToWorld(ha: number, dec: number, out: Vec3): Vec3 {
   return out;
 }
 
-/** The sun's hour angle (radians) at a clock hour. */
-function sunHourAngle(hours: number): number {
-  return (hours - SOLAR_NOON) * 15 * RAD;
+/** Half of the sun's arc above the horizon, as an hour angle (radians). */
+const DAY_ARC = Math.acos(-Math.tan(LATITUDE * RAD) * Math.tan(SUN_DEC));
+const HALF_DAY = (SUNSET - SUNRISE) / 2;
+const HALF_NIGHT = 12 - HALF_DAY;
+
+/**
+ * The sun's hour angle (radians west of the meridian, −π to π) at a clock hour: linear in the
+ * clock from sunrise to sunset, and linear through the night (see the module comment).
+ */
+export function sunHourAngle(hours: number): number {
+  // Hours from solar noon, −12 to 12.
+  let t = (hours - SOLAR_NOON) % 24;
+  if (t > 12) t -= 24;
+  else if (t < -12) t += 24;
+  const a = Math.abs(t);
+  const ha = a <= HALF_DAY ? (a / HALF_DAY) * DAY_ARC : DAY_ARC + ((a - HALF_DAY) / HALF_NIGHT) * (Math.PI - DAY_ARC);
+  return t < 0 ? -ha : ha;
 }
 
 /** Local sidereal angle (radians): the hour angle of right ascension 0. */
@@ -119,8 +149,12 @@ const tmpC: Vec3 = [0, 0, 0];
 
 /** Clock hours at which the sun's centre crosses the horizon: [sunrise, sunset]. */
 export function daylightHours(): [number, number] {
-  const h0 = Math.acos(-Math.tan(LATITUDE * RAD) * Math.tan(SUN_DEC)) / RAD / 15;
-  return [SOLAR_NOON - h0, SOLAR_NOON + h0];
+  return [SUNRISE, SUNSET];
+}
+
+/** Elevation of the sun (degrees) on the meridian: 90° − latitude + declination. */
+export function noonElevation(): number {
+  return 90 - LATITUDE + SUN_DECLINATION;
 }
 
 /** Elevation above the horizon (radians) of a direction. */

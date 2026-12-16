@@ -323,7 +323,9 @@ export class WorldStreamer {
       const mesh = new THREE.Mesh(geo, r.lod >= 3 ? this.#materials.terrainOverlay : this.#materials.terrain);
       mesh.name = 'terrain';
       mesh.receiveShadow = true;
-      mesh.castShadow = r.lod <= 1;
+      // Every streamed level casts: a hill or a tower far towards a low sun must still shade
+      // the street the camera is in (the shadow pass only draws what lies in the light's box).
+      mesh.castShadow = true;
       mesh.userData.sharedIndex = !t.index;
       g.add(mesh);
     }
@@ -331,7 +333,7 @@ export class WorldStreamer {
       const mesh = new THREE.Mesh(toGeometry(m), layerMaterial(this.#materials, layer));
       mesh.name = layer;
       mesh.receiveShadow = true;
-      mesh.castShadow = layer === 'struct' || layer === 'railStruct' || layer === 'walk' || (layer === 'building' && r.lod <= 1);
+      mesh.castShadow = layer === 'struct' || layer === 'railStruct' || layer === 'walk' || layer === 'building';
       g.add(mesh);
     }
     g.updateMatrixWorld(true);

@@ -1,6 +1,12 @@
 /**
- * The one shadow-casting light: the sun by day, the moon by night (the sky model hands over
- * while the light is at zero, so shadows never pop from one to the other).
+ * The lights the atmosphere drives.
+ *
+ * `fill` is a hemisphere light carrying the ambient light that is not the sky's own (the sky
+ * comes from scene.environment): bounce light from the sunlit surroundings and the city's light
+ * at night (SkyModel.fillUp / fillDown). It only adds diffuse light, so nothing mirrors it.
+ *
+ * `light` is the one shadow-casting light: the sun by day, the moon by night (the sky model
+ * hands over while the light is at zero, so shadows never pop from one to the other).
  *
  * Its shadow map covers a square of ground around a focus point in front of the camera. To
  * keep shadow edges from crawling:
@@ -21,6 +27,7 @@ const BACK = 2600;
 
 export class LightRig {
   readonly light = new THREE.DirectionalLight(0xffffff, 0);
+  readonly fill = new THREE.HemisphereLight(0x000000, 0x000000, 1);
   /** Half the side of the shadowed square (metres) and the size of one shadow texel (metres), for debugging. */
   radius = 0;
   texel = 0;
@@ -35,6 +42,7 @@ export class LightRig {
 
   constructor() {
     this.light.name = 'key-light';
+    this.fill.name = 'fill-light';
     this.light.castShadow = true;
     this.light.shadow.bias = -0.0003;
     this.light.shadow.radius = 1.4;
@@ -127,7 +135,15 @@ export class LightRig {
     this.texel = texel;
   }
 
+  /** The fill light: irradiance (rgb, scene units) on upward- and on downward-facing surfaces. */
+  setFill(up: ArrayLike<number>, down: ArrayLike<number>): void {
+    this.fill.color.setRGB(up[0]!, up[1]!, up[2]!);
+    this.fill.groundColor.setRGB(down[0]!, down[1]!, down[2]!);
+  }
+
   dispose(): void {
+    this.fill.removeFromParent();
+    this.fill.dispose();
     this.light.removeFromParent();
     this.light.target.removeFromParent();
     this.light.shadow.dispose();

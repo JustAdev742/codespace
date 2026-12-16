@@ -58,8 +58,21 @@ export interface SkyTuning {
   moonToa: RGB;
   /** Radiance of the moonless night sky at the zenith (airglow and scattered starlight). */
   nightSky: RGB;
-  /** Extra sky radiance at night that only the ambient light sees: keeps moonless nights readable. */
-  nightFill: RGB;
+  /**
+   * The city's own light: ambient irradiance on every surface once daylight has gone (it comes
+   * up as the sun sinks from 6° above to 6° below the horizon). Street lamps are local; this is
+   * what all the lit windows and lamps add up to, and what keeps streets readable on a moonless
+   * night. Diffuse light only: nothing mirrors it.
+   */
+  cityFill: RGB;
+  /**
+   * Bounce light: share of the light the sun, the moon and the sky put on the surroundings that
+   * comes back as ambient light on upward-facing surfaces (a renderer without global
+   * illumination has none, and its shadows go black), and its tint (the mean colour of what
+   * reflects it).
+   */
+  bounce: number;
+  bounceTint: RGB;
   /** The moon's haze glow relative to the physical one (the full glow reads as a grey blob). */
   moonHaze: number;
   /** Steps of the ray march through the atmosphere per table texel. */
@@ -75,9 +88,11 @@ export const DEFAULT_TUNING: SkyTuning = {
   air: CLEAR_AIR,
   mieG: 0.8,
   sunToa: [3.42, 3.6, 3.88],
-  moonToa: [0.12, 0.148, 0.196],
-  nightSky: [0.0011, 0.0017, 0.0036],
-  nightFill: [0.011, 0.015, 0.025],
+  moonToa: [0.18, 0.222, 0.294],
+  nightSky: [0.003, 0.0048, 0.011],
+  cityFill: [0.16, 0.22, 0.36],
+  bounce: 0.21,
+  bounceTint: [1, 0.93, 0.82],
   moonHaze: 0.4,
   steps: 20,
   aerial: 2,
@@ -124,6 +139,11 @@ export function nightAmount(sunElDeg: number): number {
   return smoothstep(2, -8, sunElDeg);
 }
 
+/** How much the city lives by its own light: 0 in daylight, rising as the sun sinks from 6° above to 6° below the horizon. */
+export function darkAmount(sunElDeg: number): number {
+  return smoothstep(6, -6, sunElDeg);
+}
+
 /** Share of the moon's light that counts, by the sun's elevation: none by day. */
 function moonGate(sunElDeg: number): number {
   return smoothstep(-1.5, -7, sunElDeg);
@@ -154,6 +174,8 @@ export class SkyFrame {
   keyIsMoon = false;
   /** 0 by day, 1 at night. */
   night = 0;
+  /** 0 in daylight, 1 once the city lives by its own light (earlier than `night`: from the end of the golden hour). */
+  dark = 0;
   /** How visible the stars are, 0–1. */
   stars = 0;
   /** naturalGain for the sun's elevation. */
@@ -384,6 +406,12 @@ export class SkyModel {
    * heights of fog.ts (Rayleigh 8 km, haze 1.2 km, ground mist 150 m).
    */
   readonly fogBeta = new Float32Array(9);
+  /**
+   * Ambient light on top of the sky's own, as irradiance on upward- and on downward-facing
+   * surfaces: bounce light and the city's light (see SkyTuning). Diffuse only.
+   */
+  readonly fillUp: RGB = [0, 0, 0];
+  readonly fillDown: RGB = [0, 0, 0];
   /** Exposure the scene wants now (before smoothing). */
   exposureTarget = 1;
   /** True for the update in which the keyframes were rebuilt at once (a start or a clock jump). */
@@ -473,8 +501,24 @@ export class SkyModel {
       this.#integrate();
       this.lutVersion++;
     }
+    this.#fill();
     this.exposureTarget = this.#exposure();
     this.#air(hours);
+  }
+
+  /** Bounce light and the city's light for this instant (fillUp, fillDown). */
+  #fill(): void {
+    const f = this.frame, t = this.tuning, e = this.skyIrradiance;
+    // Sunlit and moonlit surroundings: level ground and walls both return light.
+    const ws = 0.4 + 0.6 * Math.max(0, f.sunDir[1]), wm = 0.4 + 0.6 * Math.max(0, f.moonDir[1]);
+    for (let c = 0; c < 3; c++) {
+      const bounce = t.bounce * t.bounceTint[c]! * (f.sunLight[c]! * ws + f.moonLight[c]! * wm + e[c]!);
+      const city = t.cityFill[c]! * f.dark;
+      this.fillUp[c] = bounce + city;
+      // Undersides get the ground's light from the environment map already, and little of
+      // the city's, which shines down from lamps and out of windows.
+      this.fillDown[c] = 0.4 * bounce + 0.35 * city;
+    }
   }
 
   /** The fog's air for a clock hour: clear air scaled for the island, plus mist that gathers before sunrise and burns off by mid-morning. */
@@ -513,6 +557,7 @@ export class SkyModel {
     const sunEl = f.sunElevation / RAD, moonEl = f.moonElevation / RAD;
     f.gain = naturalGain(sunEl);
     f.night = nightAmount(sunEl);
+    f.dark = darkAmount(sunEl);
     f.stars = smoothstep(-3, -11, sunEl);
 
     const tr = this.#t;
@@ -683,27 +728,36 @@ export class SkyModel {
   }
 
   /**
-   * Exposure from the light the scene receives: a grey card lit by the sky and by the sun or the
-   * moon. Noon is 1; the dimmer the light the higher, but far less than in proportion, so dusk
-   * still looks like dusk and night like night.
+   * Exposure from the light the scene receives: what lights the shade (the sky and the fill)
+   * plus a grey card's share of the sun or the moon.
    */
   #exposure(): number {
-    const f = this.frame, t = this.tuning, e = this.skyIrradiance;
+    const f = this.frame, e = this.skyIrradiance, u = this.fillUp;
     const sun = luminance(f.sunLight[0], f.sunLight[1], f.sunLight[2]) * (0.3 + 0.7 * Math.max(0, f.sunDir[1]));
     const moon = luminance(f.moonLight[0], f.moonLight[1], f.moonLight[2]) * (0.3 + 0.7 * Math.max(0, f.moonDir[1]));
-    const fill = luminance(t.nightFill[0], t.nightFill[1], t.nightFill[2]) * Math.PI * f.night;
-    const key = luminance(e[0], e[1], e[2]) + sun + moon + fill;
+    const key = luminance(e[0] + u[0], e[1] + u[1], e[2] + u[2]) + sun + moon;
     return exposureFor(key);
   }
 }
 
 /** Light on a grey card at noon in clear weather, in the units of SkyModel's exposure key. */
-export const NOON_KEY = 3.9;
-export const EXPOSURE_MIN = 0.85;
-export const EXPOSURE_MAX = 4.6;
+export const NOON_KEY = 3.8;
+/** Exposure at noon, and the most the eye opens up (dusk and night). */
+export const EXPOSURE_NOON = 1.25;
+export const EXPOSURE_MAX = 3.1;
+/** How fully the exposure follows the light while it is bright: 1 would hold a grey card constant. */
+const EXPOSURE_FOLLOW = 0.8;
 
-/** Exposure for a scene whose grey card receives `key` (see SkyModel's exposure). */
+/**
+ * Exposure for a scene whose grey card receives `key` (see SkyModel's exposure). It follows the
+ * light closely from noon through the golden hour, so a street in the shade of a low sun stays
+ * readable, then levels off: dusk and night share one exposure and get their brightness from
+ * the scene itself (the sky's twilight gain, the moon, the city's light), so night still looks
+ * like night.
+ */
 export function exposureFor(key: number): number {
-  const x = Math.pow(NOON_KEY / Math.max(key, 1e-6), 0.32);
-  return Math.min(EXPOSURE_MAX, Math.max(EXPOSURE_MIN, x));
+  const x = EXPOSURE_NOON * Math.pow(NOON_KEY / Math.max(key, 1e-6), EXPOSURE_FOLLOW);
+  // A smooth minimum of x and the cap.
+  const soft = Math.pow(Math.pow(x, -4) + Math.pow(EXPOSURE_MAX, -4), -0.25);
+  return Math.max(EXPOSURE_NOON * 0.8, soft);
 }

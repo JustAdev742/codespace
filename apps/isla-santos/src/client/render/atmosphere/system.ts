@@ -31,6 +31,7 @@ import { LightRig } from './lightRig';
 import { makeNoiseTexture } from './noise';
 import { SkyDome } from './skyDome';
 import { SkyEnvironment } from './skyEnvironment';
+import { installToneMapping } from './tonemap';
 import { createLutTexture, createSkyUniforms, CIRRUS_TILE, CUMULUS_HEIGHT, CIRRUS_HEIGHT, CUMULUS_TILE, skyCloudsGlsl, skyCommonGlsl, writeLutTexture, type SkyUniforms } from './skyShader';
 
 export interface AtmosphereOptions {
@@ -147,6 +148,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
   #envIntensity = 1;
   #forceRefresh = true;
   #offSettings: (() => void) | null = null;
+  #prevToneMapping: THREE.ToneMapping = THREE.AgXToneMapping;
   readonly #lightDir: Vec3Like = { x: 0, y: 1, z: 0 };
   readonly #tmp: RGB = [0, 0, 0];
   readonly #tmp2: RGB = [0, 0, 0];
@@ -164,6 +166,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
     );
     this.model = new SkyModel({ ...DEFAULT_TUNING, ...options.tuning });
     installFogChunks(this.model.tuning.mieG);
+    installToneMapping();
     this.skyGlsl = skyCommonGlsl(this.model.tuning.mieG);
   }
 
@@ -208,10 +211,13 @@ export class AtmosphereSystem implements System, AtmosphereApi {
 
     this.#dome = new SkyDome(this.skyUniforms, this.model.tuning.mieG, this.#settings.quality.level === 'low' ? 0 : 1);
     this.#env = new SkyEnvironment(this.#renderer, this.skyUniforms, this.model.tuning.mieG, 64);
-    this.#scene.add(this.#dome.mesh, this.rig.light, this.rig.light.target);
+    this.#scene.add(this.#dome.mesh, this.rig.light, this.rig.light.target, this.rig.fill);
     this.#scene.fog = this.fog;
     this.#scene.background = null;
     this.#scene.environment = this.#env.texture;
+    // The picture's tone curve (tonemap.ts) in place of Three's flat base AgX.
+    this.#prevToneMapping = this.#renderer.toneMapping;
+    this.#renderer.toneMapping = THREE.CustomToneMapping;
     this.#applyQuality();
     this.#offSettings = this.#engine.events.on('settings:changed', ({ key }) => {
       if (key === 'quality' || key === '*') this.#applyQuality();
@@ -326,8 +332,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
         .set((f.sunDir[0] * ws + f.moonDir[0] * wm) / wsum, Math.max(0.04, (f.sunDir[1] * ws + f.moonDir[1] * wm) / wsum), (f.sunDir[2] * ws + f.moonDir[2] * wm) / wsum)
         .normalize();
     }
-    const fill = model.tuning.nightFill;
-    u.uCloudAmbient.value.set(model.skyMean[0] + fill[0] * f.night * 0.25, model.skyMean[1] + fill[1] * f.night * 0.25, model.skyMean[2] + fill[2] * f.night * 0.25);
+    u.uCloudAmbient.value.set(model.skyMean[0], model.skyMean[1], model.skyMean[2]);
 
     // The city's glow in the night sky, by where the camera is.
     const city = this.#options.cityGlow;
@@ -349,9 +354,12 @@ export class AtmosphereSystem implements System, AtmosphereApi {
     this.#lightDir.z = f.keyDir[2];
     u.uKeyDir.value.set(f.keyDir[0], f.keyDir[1], f.keyDir[2]);
     u.uKeyLight.value.set(f.keyLight[0], f.keyLight[1], f.keyLight[2]);
+    // Ambient light that is not the sky's own: bounce light and the city's light.
+    const fu = model.fillUp;
+    this.rig.setFill(fu, model.fillDown);
     const up = Math.max(0, f.keyDir[1]);
     const e = model.skyIrradiance;
-    this.groundLight.set(f.keyLight[0] * up + e[0] + fill[0] * Math.PI * f.night, f.keyLight[1] * up + e[1] + fill[1] * Math.PI * f.night, f.keyLight[2] * up + e[2] + fill[2] * Math.PI * f.night);
+    this.groundLight.set(f.keyLight[0] * up + e[0] + fu[0], f.keyLight[1] * up + e[1] + fu[1], f.keyLight[2] * up + e[2] + fu[2]);
 
     // Fog.
     writeFogLayers(model.fogBeta, camera.position.y, f.sunDir[0], f.sunDir[1], f.sunDir[2], camera.far * FAR_MELT_START, camera.far * FAR_MELT_END);
@@ -387,9 +395,8 @@ export class AtmosphereSystem implements System, AtmosphereApi {
   /** Keep scene.environment in step with the sky: a refresh over several frames when it has changed enough. */
   #refreshEnvironment(jumped: boolean, now: number): void {
     const model = this.model, f = model.frame, env = this.#env;
-    const fill = model.tuning.nightFill;
     const e = model.skyIrradiance;
-    const ambient = luminance(e[0] + fill[0] * Math.PI * f.night, e[1] + fill[1] * Math.PI * f.night, e[2] + fill[2] * Math.PI * f.night);
+    const ambient = luminance(e[0], e[1], e[2]);
     const key = luminance(f.keyLight[0], f.keyLight[1], f.keyLight[2]) * Math.max(0, f.keyDir[1]);
 
     if (!env.busy) {
@@ -401,7 +408,6 @@ export class AtmosphereSystem implements System, AtmosphereApi {
         // The ground half: what the sun or moon and the sky put on level ground, reflected.
         const g = this.groundLight;
         env.ground.set((GROUND_ALBEDO[0] * g.x) / Math.PI, (GROUND_ALBEDO[1] * g.y) / Math.PI, (GROUND_ALBEDO[2] * g.z) / Math.PI);
-        env.fill.set(fill[0] * f.night, fill[1] * f.night, fill[2] * f.night);
         env.camera.copy(this.#camera.position);
         env.request();
         this.#envSunX = f.sunDir[0];
@@ -464,6 +470,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
       sun: { elevation: round(f.sunElevation * deg), azimuth: round(f.sunAzimuth * deg), light: r3(f.sunLight) },
       moon: { elevation: round(f.moonElevation * deg), azimuth: round(f.moonAzimuth * deg), phase: round(f.moonPhase), light: r3(f.moonLight) },
       night: round(f.night),
+      dark: round(f.dark),
       stars: round(this.skyUniforms.uStars.value),
       exposure: round(this.exposure * this.exposureBias),
       exposureTarget: round(m.exposureTarget),
@@ -475,7 +482,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
         shadowRadius: round(this.rig.radius),
         shadowTexel: round(this.rig.texel),
       },
-      ambient: { skyIrradiance: r3(m.skyIrradiance), zenith: r3(m.zenith), horizon: r3(m.horizon), nightFill: r3(m.tuning.nightFill.map((v) => v * f.night)), environmentIntensity: round(this.#envIntensity) },
+      ambient: { skyIrradiance: r3(m.skyIrradiance), zenith: r3(m.zenith), horizon: r3(m.horizon), fillUp: r3(m.fillUp), fillDown: r3(m.fillDown), groundLight: r3(this.groundLight.toArray()), environmentIntensity: round(this.#envIntensity) },
       fog: {
         visibility: Math.round(m.visibility(this.#camera.position.y)),
         heights: [...FOG_HEIGHTS],
@@ -498,6 +505,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
     this.rig.dispose();
     this.#lut.texture.dispose();
     this.#noise.dispose();
+    this.#renderer.toneMapping = this.#prevToneMapping;
     if (this.#scene.fog === this.fog) this.#scene.fog = null;
     if (this.#scene.environment === this.#env.texture) this.#scene.environment = null;
   }
