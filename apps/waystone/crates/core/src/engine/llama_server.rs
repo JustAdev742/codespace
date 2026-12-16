@@ -353,6 +353,7 @@ struct Accumulator {
     lp_sum: f64,
     lp_min: f64,
     lp_n: u32,
+    lp_tail: std::collections::VecDeque<f64>,
 }
 
 impl Accumulator {
@@ -385,6 +386,10 @@ impl Accumulator {
                     self.lp_sum += lp;
                     self.lp_min = if self.lp_n == 0 { lp } else { self.lp_min.min(lp) };
                     self.lp_n += 1;
+                    if self.lp_tail.len() == Confidence::TAIL {
+                        self.lp_tail.pop_front();
+                    }
+                    self.lp_tail.push_back(lp);
                 }
             }
         }
@@ -444,7 +449,12 @@ impl Accumulator {
                 _ => Finish::Stop,
             }
         };
-        let confidence = (self.lp_n > 0).then(|| Confidence { mean_logprob: self.lp_sum / self.lp_n as f64, min_logprob: self.lp_min, tokens: self.lp_n });
+        let confidence = (self.lp_n > 0).then(|| Confidence {
+            mean_logprob: self.lp_sum / self.lp_n as f64,
+            min_logprob: self.lp_min,
+            tail_logprob: self.lp_tail.iter().sum::<f64>() / self.lp_tail.len().max(1) as f64,
+            tokens: self.lp_n,
+        });
         ChatOutcome {
             content: self.content,
             reasoning: self.reasoning,

@@ -7,14 +7,19 @@
 
 pub mod assay;
 pub mod catalog;
+pub mod context;
 pub mod download;
 pub mod engine;
 pub mod error;
 pub mod gguf;
 pub mod hardware;
+pub mod ingest;
 pub mod net;
+pub mod retrieve;
+pub mod route;
 pub mod sandbox;
 pub mod store;
+pub mod turn;
 pub mod util;
 
 pub use error::{Error, Result};

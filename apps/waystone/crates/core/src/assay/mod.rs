@@ -6,6 +6,7 @@
 //! ([`grade`]). The router uses their verdicts to decide whether to accept a draft, repair it,
 //! or hand the task to a stronger model.
 
+pub mod audit;
 pub mod calc;
 pub mod code;
 pub mod grade;

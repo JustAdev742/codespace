@@ -133,12 +133,63 @@ pub struct EnginePool {
     memory: Arc<dyn MemoryProbe>,
     slots: Mutex<Vec<Slot>>,
     events: broadcast::Sender<PoolEvent>,
+    /// User-set ceiling on memory used by loaded models, in MiB (0 = no ceiling).
+    budget_mb: std::sync::atomic::AtomicU64,
+    /// What was loaded when the slots were last free to inspect. Loading a model holds the
+    /// slots for seconds; status queries answer from this instead of waiting.
+    snapshot: std::sync::Mutex<Vec<LoadedInfo>>,
+}
+
+fn describe(slots: &[Slot]) -> Vec<LoadedInfo> {
+    slots
+        .iter()
+        .filter(|s| s.engine.is_alive())
+        .map(|s| LoadedInfo {
+            model_id: s.spec.model_id.clone(),
+            ctx: s.spec.ctx,
+            rss_mb: s.engine.rss_mb(),
+            estimate_mb: s.spec.estimate_mb(),
+            idle_s: s.last_used.elapsed().as_secs(),
+            busy: Arc::strong_count(&s.engine) > 1,
+            load_ms: s.engine.load_ms(),
+            embedding: s.spec.embedding,
+        })
+        .collect()
 }
 
 impl EnginePool {
     pub fn new(launcher: Arc<dyn Launcher>, memory: Arc<dyn MemoryProbe>) -> Self {
         let (events, _) = broadcast::channel(64);
-        EnginePool { launcher, memory, slots: Mutex::new(Vec::new()), events }
+        EnginePool { launcher, memory, slots: Mutex::new(Vec::new()), events, budget_mb: std::sync::atomic::AtomicU64::new(0), snapshot: std::sync::Mutex::new(Vec::new()) }
+    }
+
+    /// Limit the memory loaded models may use. `None` removes the limit.
+    pub fn set_budget_mb(&self, budget: Option<u64>) {
+        self.budget_mb.store(budget.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn budget_mb(&self) -> Option<u64> {
+        match self.budget_mb.load(std::sync::atomic::Ordering::Relaxed) {
+            0 => None,
+            b => Some(b),
+        }
+    }
+
+    fn remember(&self, slots: &[Slot]) {
+        *self.snapshot.lock().unwrap_or_else(|e| e.into_inner()) = describe(slots);
+    }
+
+    /// Memory a new model may take right now, given what is loaded: the smaller of what the
+    /// system reports as available and what is left of the user's budget.
+    fn headroom_mb(&self, slots: &[Slot], skip_idle: bool) -> u64 {
+        let system = self.memory.available_mb();
+        match self.budget_mb() {
+            None => system,
+            Some(budget) => {
+                let held: u64 = slots.iter().filter(|s| !(skip_idle && Arc::strong_count(&s.engine) == 1)).map(|s| s.spec.estimate_mb()).sum();
+                system.min(budget.saturating_sub(held) + self.reserve_mb())
+            }
+        }
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<PoolEvent> {
@@ -151,12 +202,25 @@ impl EnginePool {
 
     /// Would this model fit right now if every idle model were unloaded?
     pub async fn could_fit(&self, spec: &LoadSpec) -> bool {
-        let slots = self.slots.lock().await;
+        let Ok(slots) = self.slots.try_lock() else {
+            // A model is being loaded. Answer from the last snapshot, without eviction maths.
+            let snap = self.snapshot.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            if snap.iter().any(|l| l.model_id == spec.model_id && l.ctx >= spec.ctx) {
+                return true;
+            }
+            let ceiling = self.budget_mb().map(|b| b + self.reserve_mb()).unwrap_or(u64::MAX);
+            return spec.estimate_mb() + self.reserve_mb() <= self.memory.available_mb().min(ceiling);
+        };
         if slots.iter().any(|s| s.spec.model_id == spec.model_id && s.spec.ctx >= spec.ctx && s.engine.is_alive()) {
             return true;
         }
         let reclaimable: u64 = slots.iter().filter(|s| Arc::strong_count(&s.engine) == 1).map(|s| s.engine.rss_mb().unwrap_or_else(|| s.spec.estimate_mb())).sum();
-        spec.estimate_mb() + self.reserve_mb() <= self.memory.available_mb() + reclaimable
+        let system = self.memory.available_mb() + reclaimable;
+        let allowed = match self.budget_mb() {
+            None => system,
+            Some(_) => system.min(self.headroom_mb(&slots, true)),
+        };
+        spec.estimate_mb() + self.reserve_mb() <= allowed
     }
 
     /// Get a ready engine for `spec`, loading it (and unloading idle models) if needed.
@@ -189,7 +253,7 @@ impl EnginePool {
         let need = spec.estimate_mb();
         let reserve = self.reserve_mb();
         loop {
-            let available = self.memory.available_mb();
+            let available = self.headroom_mb(&slots, false);
             if need + reserve <= available {
                 break;
             }
@@ -202,6 +266,7 @@ impl EnginePool {
                     let _ = self.events.send(PoolEvent::Unloaded { model_id: v.spec.model_id, reason: "making room".into() });
                 }
                 None => {
+                    self.remember(&slots);
                     let msg = format!(
                         "{} needs about {:.1} GB but only {:.1} GB can be used right now",
                         spec.model_id,
@@ -214,11 +279,13 @@ impl EnginePool {
             }
         }
 
+        self.remember(&slots);
         let _ = self.events.send(PoolEvent::Loading { model_id: spec.model_id.clone() });
         match self.launcher.launch(spec).await {
             Ok(engine) => {
                 let _ = self.events.send(PoolEvent::Loaded { model_id: spec.model_id.clone(), load_ms: engine.load_ms() });
                 slots.push(Slot { engine: engine.clone(), spec: spec.clone(), last_used: Instant::now() });
+                self.remember(&slots);
                 Ok(engine)
             }
             Err(e) => {
@@ -237,6 +304,7 @@ impl EnginePool {
             let _ = self.events.send(PoolEvent::Unloaded { model_id: s.spec.model_id, reason: "unloaded".into() });
             any = true;
         }
+        self.remember(&slots);
         any
     }
 
@@ -245,6 +313,7 @@ impl EnginePool {
         for s in slots.drain(..) {
             s.engine.shutdown().await;
         }
+        self.remember(&slots);
     }
 
     /// Unload models that have not been used for `max_idle`. Returns the ids unloaded.
@@ -262,29 +331,23 @@ impl EnginePool {
                 i += 1;
             }
         }
+        self.remember(&slots);
         out
     }
 
+    /// What is loaded. Never waits for a load in progress.
     pub async fn loaded(&self) -> Vec<LoadedInfo> {
-        let slots = self.slots.lock().await;
-        slots
-            .iter()
-            .filter(|s| s.engine.is_alive())
-            .map(|s| LoadedInfo {
-                model_id: s.spec.model_id.clone(),
-                ctx: s.spec.ctx,
-                rss_mb: s.engine.rss_mb(),
-                estimate_mb: s.spec.estimate_mb(),
-                idle_s: s.last_used.elapsed().as_secs(),
-                busy: Arc::strong_count(&s.engine) > 1,
-                load_ms: s.engine.load_ms(),
-                embedding: s.spec.embedding,
-            })
-            .collect()
+        match self.slots.try_lock() {
+            Ok(slots) => {
+                self.remember(&slots);
+                describe(&slots)
+            }
+            Err(_) => self.snapshot.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+        }
     }
 
     pub async fn is_loaded(&self, model_id: &str) -> bool {
-        self.slots.lock().await.iter().any(|s| s.spec.model_id == model_id && s.engine.is_alive())
+        self.loaded().await.iter().any(|l| l.model_id == model_id)
     }
 }
 
@@ -430,5 +493,26 @@ mod tests {
         assert!(pool.reap_idle(Duration::from_secs(60)).await.is_empty());
         assert_eq!(pool.reap_idle(Duration::ZERO).await, vec!["a".to_string()]);
         assert!(pool.loaded().await.is_empty());
+    }
+    #[tokio::test]
+    async fn a_memory_budget_caps_what_is_loaded() {
+        // Plenty of system memory, but the user allows models 3 GiB.
+        let (pool, launcher, _) = pool(14_000);
+        pool.set_budget_mb(Some(3072));
+        assert_eq!(pool.budget_mb(), Some(3072));
+        assert!(pool.could_fit(&spec("small", 1)).await);
+        assert!(!pool.could_fit(&spec("large", 4)).await, "4 GiB of weights cannot fit a 3 GiB budget");
+        let small = pool.acquire(&spec("small", 1)).await.unwrap();
+        let err = pool.acquire(&spec("large", 4)).await.err().expect("over budget");
+        assert!(matches!(err, Error::Memory(_)), "{err}");
+        // A second small model fits only by evicting the first once it is idle.
+        drop(small);
+        assert!(pool.could_fit(&spec("medium", 2)).await);
+        pool.acquire(&spec("medium", 2)).await.unwrap();
+        let loaded: Vec<String> = pool.loaded().await.into_iter().map(|l| l.model_id).collect();
+        assert_eq!(loaded, ["medium"], "the idle model was unloaded to stay within the budget");
+        assert_eq!(*launcher.launched.lock().unwrap(), ["small", "medium"]);
+        pool.set_budget_mb(None);
+        assert!(pool.could_fit(&spec("large", 4)).await);
     }
 }

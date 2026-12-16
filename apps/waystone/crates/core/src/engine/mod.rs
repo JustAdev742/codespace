@@ -145,7 +145,14 @@ pub struct Timings {
 pub struct Confidence {
     pub mean_logprob: f64,
     pub min_logprob: f64,
+    /// Mean over the last [`Confidence::TAIL`] tokens, where a final answer usually sits.
+    #[serde(default)]
+    pub tail_logprob: f64,
     pub tokens: u32,
+}
+
+impl Confidence {
+    pub const TAIL: usize = 16;
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

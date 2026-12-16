@@ -112,6 +112,7 @@ def run_task(srv, task, think, budget):
         "prompt_ms": tm.get("prompt_ms"), "gen_ms": tm.get("predicted_ms"), "gen_tps": tm.get("predicted_per_second"),
         "prompt_tps": tm.get("prompt_per_second"), "wall_s": round(wall, 3),
         "lp_mean": round(sum(lps) / len(lps), 4) if lps else None, "lp_min": round(min(lps), 4) if lps else None, "lp_n": len(lps),
+        "lp_tail": round(sum(lps[-16:]) / len(lps[-16:]), 4) if lps else None,
     }
 
 

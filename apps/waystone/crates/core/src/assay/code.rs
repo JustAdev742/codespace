@@ -51,30 +51,142 @@ pub fn extract_code(text: &str, lang: &str) -> String {
     best.code.clone()
 }
 
+fn language_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"\b(python|pytest|typescript|javascript|node\.js|rust|kotlin|swift|java|c\+\+|c#|golang|ruby|php|sql|bash|dart|flutter|react)(?:\b|\s|$)").unwrap())
+}
+
 /// Guess the language a request is about, from its fences and wording.
 pub fn guess_language(text: &str) -> Option<&'static str> {
-    let low = text.to_lowercase();
     for b in extract_blocks(text) {
         match b.lang.as_str() {
             "python" | "py" | "python3" => return Some("python"),
             "javascript" | "js" | "node" | "jsx" => return Some("javascript"),
             "typescript" | "ts" | "tsx" => return Some("typescript"),
             "rust" | "rs" => return Some("rust"),
+            "java" => return Some("java"),
+            "kotlin" | "kt" => return Some("kotlin"),
+            "swift" => return Some("swift"),
+            "cpp" | "c++" | "cc" => return Some("c++"),
+            "csharp" | "cs" | "c#" => return Some("c#"),
+            "go" | "golang" => return Some("go"),
+            "sql" => return Some("sql"),
+            "bash" | "sh" | "shell" => return Some("bash"),
+            "html" => return Some("html"),
+            "css" => return Some("css"),
+            "dart" => return Some("dart"),
             _ => {}
         }
     }
-    let has = |w: &str| low.contains(w);
-    if has("python") || has("def ") || has("pytest") || has(".py") {
-        Some("python")
-    } else if has("typescript") {
-        Some("typescript")
-    } else if has("javascript") || has("node.js") || has("function ") && has("=>") {
-        Some("javascript")
-    } else if has("rust") || has("fn ") && has("-> ") {
-        Some("rust")
-    } else {
-        None
+    let low = text.to_lowercase();
+    if low.contains("def ") && low.contains("):") {
+        return Some("python");
     }
+    language_re().captures(&low).map(|c| match &c[1] {
+        "python" | "pytest" => "python",
+        "typescript" | "react" => "typescript",
+        "javascript" | "node.js" => "javascript",
+        "rust" => "rust",
+        "kotlin" => "kotlin",
+        "swift" => "swift",
+        "java" => "java",
+        "c++" => "c++",
+        "c#" => "c#",
+        "golang" => "go",
+        "ruby" => "ruby",
+        "php" => "php",
+        "sql" => "sql",
+        "bash" => "bash",
+        _ => "dart",
+    })
+}
+
+/// What a request says about the code it wants: names it expects to exist and example calls
+/// it quotes. Used as smoke checks when the request carries no tests of its own.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PromptHints {
+    /// Identifiers the request writes as `name(...)`.
+    pub names: Vec<String>,
+    /// Complete calls with literal arguments, e.g. `find([1, 3, 5], 5)`.
+    pub calls: Vec<String>,
+}
+
+fn span_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"`([^`\n]{1,200})`").unwrap())
+}
+
+fn call_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^([A-Za-z_][A-Za-z0-9_]*)\((.*)\)$").unwrap())
+}
+
+fn string_literal_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#""(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'"#).unwrap())
+}
+
+/// Are these call arguments nothing but literals?
+fn literal_args(args: &str) -> bool {
+    let without_strings = string_literal_re().replace_all(args, "0");
+    let without_words = without_strings.replace("True", "1").replace("False", "0").replace("None", "0");
+    without_words.chars().all(|c| c.is_ascii_digit() || matches!(c, ' ' | ',' | '.' | '[' | ']' | '(' | ')' | '{' | '}' | ':' | '-' | '+'))
+}
+
+/// Read names and example calls out of a request. Fenced code in the request is ignored:
+/// only what the user wrote about the code in prose counts.
+pub fn prompt_hints(prompt: &str) -> PromptHints {
+    let prose = fence_re().replace_all(prompt, " ");
+    let mut hints = PromptHints::default();
+    for cap in span_re().captures_iter(&prose) {
+        let span = cap[1].trim();
+        let head = span.split('(').next().unwrap_or("");
+        if span.contains('(') && !head.is_empty() && head.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !head.starts_with(|c: char| c.is_ascii_digit()) {
+            if !hints.names.iter().any(|n| n == head) {
+                hints.names.push(head.to_string());
+            }
+        }
+        if let Some(call) = call_re().captures(span) {
+            if literal_args(&call[2]) && !hints.calls.iter().any(|c| c == span) && hints.calls.len() < 8 {
+                hints.calls.push(span.to_string());
+            }
+        }
+    }
+    hints
+}
+
+/// The Python that turns hints into a smoke test. Structural failures (a missing name, a
+/// crash on a quoted call, a hang) fail it; errors such as ValueError do not, because a
+/// request may ask for exactly that.
+fn smoke_script(hints: &PromptHints) -> String {
+    let list = |items: &[String]| items.iter().map(|i| format!("{i:?}")).collect::<Vec<_>>().join(", ");
+    format!(
+        r#"import builtins as _b, re as _re, signal as _signal
+_src = open("solution.py", encoding="utf-8").read()
+for _name in [{names}]:
+    if hasattr(_b, _name):
+        continue
+    _defined = _re.search(r"\b(def|class)\s+" + _re.escape(_name) + r"\b", _src) or _re.search(r"(?m)^" + _re.escape(_name) + r"\s*=", _src)
+    assert _defined, "the code does not define " + _name
+def _alarm(*_):
+    raise TimeoutError("did not finish within 5 seconds")
+_signal.signal(_signal.SIGALRM, _alarm)
+for _call in [{calls}]:
+    if not _re.search(r"\bdef\s+" + _re.escape(_call.split("(")[0]) + r"\b", _src):
+        continue
+    _signal.alarm(5)
+    try:
+        eval(_call)
+    except (NameError, TypeError, AttributeError, RecursionError, TimeoutError, SyntaxError, ImportError, UnboundLocalError) as _e:
+        raise AssertionError(_call + " failed: " + type(_e).__name__ + ": " + str(_e)) from None
+    except Exception:
+        pass
+    finally:
+        _signal.alarm(0)
+"#,
+        names = list(&hints.names),
+        calls = list(&hints.calls)
+    )
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +202,7 @@ pub struct TestRun {
 pub struct CodeRunner {
     sandbox: Sandbox,
     python: Option<String>,
+    node: Option<String>,
     allow_unconfined: bool,
 }
 
@@ -100,7 +213,10 @@ impl CodeRunner {
         let python = ["python3", "python"].iter().find(|p| {
             std::process::Command::new(p).arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
         });
-        CodeRunner { sandbox, python: python.map(|s| s.to_string()), allow_unconfined: false }
+        let node = ["node"].iter().find(|p| {
+            std::process::Command::new(p).arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+        });
+        CodeRunner { sandbox, python: python.map(|s| s.to_string()), node: node.map(|s| s.to_string()), allow_unconfined: false }
     }
 
     /// Development and benchmarking only: run checks even when files cannot be confined.
@@ -155,6 +271,32 @@ impl CodeRunner {
     pub async fn python_loads(&self, code: &str) -> Result<TestRun> {
         self.python_tests(code, "").await
     }
+
+    /// Load the code and run the smoke checks a request implies (see [`prompt_hints`]).
+    pub async fn python_check(&self, code: &str, hints: &PromptHints) -> Result<TestRun> {
+        self.python_tests(code, &smoke_script(hints)).await
+    }
+
+    /// Can JavaScript be syntax-checked here?
+    pub fn can_check_javascript(&self) -> bool {
+        self.node.is_some() && (self.sandbox.isolation().confines_files() || self.allow_unconfined)
+    }
+
+    /// Parse JavaScript without running it.
+    pub async fn javascript_syntax(&self, code: &str) -> Result<TestRun> {
+        let Some(node) = self.node.as_deref().filter(|_| self.can_check_javascript()) else {
+            return Err(Error::Denied("JavaScript cannot be checked on this device".into()));
+        };
+        let dir = tempfile::Builder::new().prefix("waystone-check-").tempdir()?;
+        tokio::fs::write(dir.path().join("solution.mjs"), code).await?;
+        let mut spec = RunSpec::new(node, &["--check", "solution.mjs"], dir.path());
+        spec.timeout = Duration::from_secs(15);
+        spec.memory_mb = None;
+        spec.max_output = 16 << 10;
+        let out = self.sandbox.run(spec).await?;
+        let tail: Vec<&str> = out.stderr.trim().lines().take(8).collect();
+        Ok(TestRun { passed: out.success(), output: if out.success() { String::new() } else { tail.join("\n") }, timed_out: out.timed_out, duration_ms: out.duration_ms })
+    }
 }
 
 #[cfg(test)]
@@ -194,6 +336,42 @@ mod tests {
         let net = "import socket\ndef probe():\n    s = socket.socket(); s.settimeout(2)\n    try:\n        s.connect(('1.1.1.1', 53)); return True\n    except OSError:\n        return False\n";
         let run = runner.python_tests(net, "assert probe() is False").await.unwrap();
         assert!(run.passed, "sandboxed code reached the network: {}", run.output);
+    }
+
+    #[test]
+    fn hints_come_from_prose_only() {
+        let prompt = "`find(a, x)` should return the index of `x`. It hangs on `find([1, 3, 5, 7], 7)`. Use `len(a)`; raise `ValueError` when empty.\n```python\ndef helper(q):\n    return `nope(1)`\n```";
+        let h = prompt_hints(prompt);
+        assert_eq!(h.names, ["find", "len"]);
+        assert_eq!(h.calls, ["find([1, 3, 5, 7], 7)"]);
+        assert!(literal_args("'a, b', [1, 2], {\"k\": None}, -3.5, True"));
+        assert!(!literal_args("x, 1") && !literal_args("__import__('os')"));
+        assert_eq!(prompt_hints("Write `wrap_text(text: str, width: int) -> list[str]` please").names, ["wrap_text"]);
+    }
+
+    #[tokio::test]
+    async fn smoke_checks_catch_structural_failures() {
+        let runner = CodeRunner::new(Sandbox::detect(&[]));
+        if let Some(why) = runner.python_unavailable() {
+            eprintln!("SKIPPED: {why}");
+            return;
+        }
+        let hints = prompt_hints("`find(a, x)` returns the index of `x` or -1. It hangs on `find([1, 3, 5, 7], 7)`. `find([], 1)` may raise `ValueError`.");
+        let good = "def find(a, x):\n    if not a:\n        raise ValueError('empty')\n    return a.index(x) if x in a else -1\n";
+        assert!(runner.python_check(good, &hints).await.unwrap().passed);
+        let renamed = "def search(a, x):\n    return -1\n";
+        let run = runner.python_check(renamed, &hints).await.unwrap();
+        assert!(!run.passed && run.output.contains("does not define find"), "{}", run.output);
+        let hangs = "def find(a, x):\n    while True:\n        pass\n";
+        let run = runner.python_check(hangs, &hints).await.unwrap();
+        assert!(!run.passed && run.output.contains("did not finish"), "{}", run.output);
+        let crashes = "def find(a):\n    return 0\n";
+        let run = runner.python_check(crashes, &hints).await.unwrap();
+        assert!(!run.passed && run.output.contains("TypeError"), "{}", run.output);
+        if runner.can_check_javascript() {
+            assert!(runner.javascript_syntax("export const f = (a) => a.map((x) => x * 2);").await.unwrap().passed);
+            assert!(!runner.javascript_syntax("const f = (a => ;").await.unwrap().passed);
+        }
     }
 
     #[tokio::test]

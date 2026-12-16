@@ -37,6 +37,7 @@ impl Scripted {
 }
 
 type Script = Box<dyn Fn(&ChatRequest) -> Scripted + Send + Sync>;
+type EmbedFn = Box<dyn Fn(&str) -> Vec<f32> + Send + Sync>;
 
 pub struct ScriptedEngine {
     id: String,
@@ -47,6 +48,7 @@ pub struct ScriptedEngine {
     pub requests: Mutex<Vec<ChatRequest>>,
     alive: AtomicBool,
     pub rss: Option<u64>,
+    embedder: Option<EmbedFn>,
 }
 
 impl ScriptedEngine {
@@ -60,7 +62,13 @@ impl ScriptedEngine {
             requests: Mutex::new(Vec::new()),
             alive: AtomicBool::new(true),
             rss: Some(100),
+            embedder: None,
         }
+    }
+    /// Replace the default bag-of-letters embedding with a custom function.
+    pub fn with_embedder(mut self, f: impl Fn(&str) -> Vec<f32> + Send + Sync + 'static) -> Self {
+        self.embedder = Some(Box::new(f));
+        self
     }
     pub fn with_ctx(mut self, ctx: u32) -> Self {
         self.ctx = ctx;
@@ -124,7 +132,7 @@ impl Engine for ScriptedEngine {
             tool_calls: s.tool_calls,
             usage: Usage { prompt_tokens: prompt as u32, completion_tokens: n, cached_tokens: 0 },
             timings: Timings { prompt_ms: 1.0, gen_ms: n as f64 * 10.0, prompt_tps: 1000.0, gen_tps: 100.0 },
-            confidence: s.mean_logprob.map(|m| Confidence { mean_logprob: m, min_logprob: m * 3.0, tokens: n.max(1) }),
+            confidence: s.mean_logprob.map(|m| Confidence { mean_logprob: m, min_logprob: m * 3.0, tail_logprob: m, tokens: n.max(1) }),
             wall_ms: 1,
         })
     }
@@ -132,6 +140,9 @@ impl Engine for ScriptedEngine {
         Ok(crate::util::estimate_tokens(text))
     }
     async fn embed(&self, inputs: &[String]) -> Result<Vec<Vec<f32>>> {
+        if let Some(f) = &self.embedder {
+            return Ok(inputs.iter().map(|t| f(t)).collect());
+        }
         // Bag-of-letters vectors: deterministic and good enough to test the plumbing.
         Ok(inputs
             .iter()
