@@ -11,7 +11,8 @@
  *     → renderer.toneMappingExposure (eye adaptation, smoothed in real time)
  *
  * It provides GameClockToken, EnvironmentToken and AtmosphereToken, and the debug commands
- * setTime, setTimeSpeed, environmentState and atmosphereTune. It knows nothing about the island:
+ * setTime, setTimeSpeed, environmentState, atmosphereTune and atmosphereShow (switch the dome,
+ * fog, shadows, fill light, key light or environment map off and on). It knows nothing about the island:
  * the ground height under the camera and the city whose lights glow at night come in as options.
  */
 import * as THREE from 'three';
@@ -209,7 +210,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
     this.skyUniforms.uSkyNoise.value = this.#noise;
     this.#noise.anisotropy = Math.min(4, this.#settings.quality.anisotropy);
 
-    this.#dome = new SkyDome(this.skyUniforms, this.model.tuning.mieG, this.#settings.quality.level === 'low' ? 0 : 1);
+    this.#dome = this.#makeDome();
     this.#env = new SkyEnvironment(this.#renderer, this.skyUniforms, this.model.tuning.mieG, 64);
     this.#scene.add(this.#dome.mesh, this.rig.light, this.rig.light.target, this.rig.fill);
     this.#scene.fog = this.fog;
@@ -251,14 +252,25 @@ export class AtmosphereSystem implements System, AtmosphereApi {
   #applyQuality(): void {
     const q = this.#settings.quality;
     this.rig.configure(q.shadows.mapSize, q.shadows.distance, q.shadows.enabled);
-    const detail = q.level === 'low' ? 0 : 1;
-    if (this.#dome && (this.#dome.mesh.userData.detail as number | undefined) !== detail) {
+    if (this.#dome && (this.#dome.mesh.userData.detail as number | undefined) !== this.#cloudDetail()) {
       const old = this.#dome;
-      this.#dome = new SkyDome(this.skyUniforms, this.model.tuning.mieG, detail);
-      this.#dome.mesh.userData.detail = detail;
+      this.#dome = this.#makeDome();
       this.#scene.add(this.#dome.mesh);
       old.dispose();
     }
+  }
+
+  /** The cloud variant the dome draws at the current quality (skyCloudsGlsl). */
+  #cloudDetail(): 0 | 1 | 2 {
+    const q = this.#settings.quality;
+    return q.level === 'low' ? 0 : q.volumetricClouds ? 2 : 1;
+  }
+
+  #makeDome(): SkyDome {
+    const detail = this.#cloudDetail();
+    const dome = new SkyDome(this.skyUniforms, this.model.tuning.mieG, detail);
+    dome.mesh.userData.detail = detail;
+    return dome;
   }
 
   night(): number {
@@ -346,6 +358,13 @@ export class AtmosphereSystem implements System, AtmosphereApi {
     }
     u.uCloudAmbient.value.set(model.skyMean[0], model.skyMean[1], model.skyMean[2]);
 
+    // Light on the clouds from below: the lit ground by day, the city at night.
+    const ce = model.skyIrradiance, cf = model.fillUp, lift = 0.018 * Math.max(0, f.keyDir[1]);
+    const glow = u.uCloudGlow.value.set(
+      f.keyLight[0] * lift + (ce[0] + cf[0]) * 0.018,
+      f.keyLight[1] * lift + (ce[1] + cf[1]) * 0.018,
+      f.keyLight[2] * lift + (ce[2] + cf[2]) * 0.018,
+    );
     // The city's glow in the night sky, by where the camera is.
     const city = this.#options.cityGlow;
     if (city) {
@@ -355,7 +374,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
       const strength = (city.strength ?? 1) * f.night * (0.18 + 0.82 / (1 + (dist / (city.radius * 2)) ** 2));
       u.uCityGlow.value.set(dist > 1 ? dx / dist : 1, dist > 1 ? dz / dist : 0, strength * 0.02, inTown);
       const g = strength * 0.012 * (0.3 + 0.7 * inTown);
-      u.uCloudGlow.value.set(u.uCityColor.value.x * g, u.uCityColor.value.y * g, u.uCityColor.value.z * g);
+      glow.set(glow.x + u.uCityColor.value.x * g, glow.y + u.uCityColor.value.y * g, glow.z + u.uCityColor.value.z * g);
     }
 
     // The key light and its shadow.

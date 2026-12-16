@@ -14,8 +14,8 @@ export class SkyDome {
   readonly material: THREE.ShaderMaterial;
   readonly #pixelAngle = { value: 0.002 };
 
-  /** `detail` 1 lights the clouds with a second sample towards the sun; 0 is the cheap path. */
-  constructor(uniforms: SkyUniforms, mieG: number, detail: 0 | 1) {
+  /** `detail`: the cloud variant, see skyCloudsGlsl (0 cheap, 1 lit, 2 lit with depth). */
+  constructor(uniforms: SkyUniforms, mieG: number, detail: 0 | 1 | 2) {
     this.material = new THREE.ShaderMaterial({
       name: 'sky-dome',
       uniforms: { ...uniforms, uPixelAngle: this.#pixelAngle, uIslaFog: { value: fogData } },

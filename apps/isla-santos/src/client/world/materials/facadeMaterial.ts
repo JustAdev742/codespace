@@ -126,6 +126,12 @@ void fLayer(int layer, vec2 uv, vec3 tint, vec3 T, vec3 Bt, vec3 N, float fade, 
   s.metal = uFacMetal[layer];
 }
 
+// The colour of a room's lamps, from cool white tubes (0) to warm bulbs (1). Stronger than real
+// lamps: the tone curve bleaches bright colours, and a night city should glow amber and white.
+vec3 fLampColor(float warm) {
+  return mix(vec3(0.8, 0.93, 1.0), vec3(1.0, 0.54, 0.2), clamp(0.4 + 0.6 * warm, 0.0, 1.0));
+}
+
 // The room behind a pane. q: where the ray enters, in the room's cross-section (m); cell: that
 // cross-section; rd: the ray (x along the wall, y up, z into the room); D: room depth.
 // kind 0 office, 1 home, 2 industrial, 3 shop, 4 lobby.
@@ -140,10 +146,13 @@ vec3 fRoom(vec2 q, vec2 cell, vec3 rd, float D, vec3 h, float kind, float lit, v
   if (kind > 3.5) wallC = mix(vec3(0.78, 0.74, 0.66), vec3(0.5, 0.46, 0.42), h.x);
   vec3 col;
   float glow = 0.0;
+  float wash = 1.0;
   if (t >= tz) {
     // Back wall: furniture, shelves or a reception desk as flat shapes.
     vec2 f = hit.xy / cell;
     col = wallC;
+    // Downlights wash the wall in scallops under the ceiling.
+    wash = 1.0 + 0.3 * cos(f.x * 6.2832 * (2.0 + floor(h.y * 3.0))) * smoothstep(0.35, 0.9, f.y) * (1.0 - fTiny);
     if (kind > 2.5 && kind < 3.5) {
       // Shop: shelves of goods up to door height.
       vec2 g = vec2(hit.x / 0.28, hit.y / 0.42);
@@ -180,8 +189,8 @@ vec3 fRoom(vec2 q, vec2 cell, vec3 rd, float D, vec3 h, float kind, float lit, v
   float on = max(lit, kind > 2.5 ? 0.3 : 0.0);
   // Lamps hang from the ceiling: the room is brightest under it and dims towards the floor and
   // the back, which is what makes a lit window read as a room and not as a glowing panel.
-  float pool = mix(0.5, 1.15, smoothstep(0.0, 1.0, hit.y / max(cell.y, 0.1))) * mix(1.0, 0.55, deep);
-  return col * (day + on * pool * lamp) + glow * on * lamp * 1.6;
+  float pool = mix(0.45, 1.0, smoothstep(0.0, 1.0, hit.y / max(cell.y, 0.1))) * mix(1.0, 0.5, deep);
+  return col * (day + on * pool * wash * lamp) + glow * on * lamp * 1.6;
 }
 
 ${INTERIOR_GLSL}
@@ -200,7 +209,7 @@ void fGlass(vec2 q, vec2 cell, vec2 win, vec2 id, vec3 rd, vec3 glassCol, float 
   // Dark and mirrored glass both hide the room.
   float body = dot(glassCol, vec3(0.3, 0.55, 0.15));
   float through = (1.0 - reflect * 0.8) * (1.0 - fres) * mix(0.4, 1.0, smoothstep(0.01, 0.12, body));
-  vec3 lamp = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 0.76, 0.48), warm) * ( mix(0.75, 1.3, h.y) * uFacLamp.x );
+  vec3 lamp = fLampColor(warm + (h.x - 0.5) * 0.5) * ( mix(0.75, 1.3, h.y) * uFacLamp.x );
   // Blinds hang from the head of the window (win = its sill and head in the cell).
   float fy = (q.y - win.x) / max(win.y - win.x, 0.01);
   float blind = kind > 2.5 ? 0.0 : step(h.x, 0.4) * (0.2 + 0.65 * h.y);
@@ -602,7 +611,7 @@ FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
   glass.albedo = s3.rgb * 0.55;
   glass.metal = s3.a;
   glass.rough = 0.1;
-  vec3 lamp = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 0.76, 0.48), s6.y);
+  vec3 lamp = fLampColor(s6.y);
   // The window this pixel is in (the same grid as fWall) and how lit it is.
   float gfH = vFb.z;
   float bw = max(vFa.z - 2.0 * s0.z, 0.1) / max(vFc.x, 1.0);
@@ -612,7 +621,7 @@ FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
   // Shopfronts and lobbies are all lit until late; everything else window by window.
   bool front = groundFloor && facing == 2 && vFc.y > 0.5 && use != 4 && use != 0;
   float lit = front ? uFacNight.w : fFarLit(id, vec2(bw, groundFloor ? gfH : flH), s6.x);
-  glass.emit = vec3(0.3) * uFacNight.y * (1.0 - s3.a * 0.8) + lamp * (lit * uFacLamp.x * 0.4 * (1.0 - s3.a * 0.5));
+  glass.emit = vec3(0.3) * uFacNight.y * (1.0 - s3.a * 0.8) + lamp * (lit * uFacLamp.x * 0.42 * (1.0 - s3.a * 0.5));
   if (curtain) {
     // The rest of a curtain wall is spandrel glass.
     wall.albedo = s4.rgb * 0.55;
