@@ -61,7 +61,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Interface: install, type-check, test, build
+      - name: Interface (install, type-check, test, build)
         if: hashFiles('apps/waystone/ui/package-lock.json') != ''
         working-directory: apps/waystone/ui
         run: |
@@ -70,7 +70,7 @@ jobs:
           npm test
           npm run build
 
-      - name: Evaluation suite: graders and task builders
+      - name: Evaluation suite (graders and task builders)
         run: |
           python3 eval/test_graders.py
           python3 eval/build_tasks.py
