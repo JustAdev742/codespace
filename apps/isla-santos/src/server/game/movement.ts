@@ -24,9 +24,11 @@ import { UNDERGROUND_M, type WorldCollisionProvider } from './collision';
  *              (time-dilation speed hacks)
  *   teleport   horizontal jump beyond max(teleportM, 3 x the allowed distance)
  *   speed      horizontal distance within a budget that earns max(mode/class max speed,
- *              decaying carried momentum) x dt x speedFactor per report and is capped at
- *              slack + burstS of movement, so sampling jitter averages out but sustained
- *              overspeed of any size runs the budget dry
+ *              decaying carried momentum) x dt x speedFactor per report; what a report
+ *              leaves unspent carries over capped at slack + burstS of movement, so sampling
+ *              jitter averages out and a long frame hitch (one report over a long interval)
+ *              is honoured, but standing still banks nothing and sustained overspeed of any
+ *              size runs the budget dry
  *   accel      speed gain beyond (maxAccel [+ g downhill]) x dt + accelSlack is a strike; a
  *              few outstanding strikes are a violation (one collision impulse is not)
  *   rise       the same budget scheme for climbing (maxRise)
@@ -195,9 +197,11 @@ export class MovementValidator {
     const allowedSpeed = Math.max(L.maxSpeed, carry);
     const earned = allowedSpeed * dt * t.speedFactor;
     if (d > Math.max(t.teleportM, 3 * (earned + t.slackM))) return 'teleport';
-    const budget = Math.min(m.budget + earned, t.slackM + allowedSpeed * t.speedFactor * t.burstS);
+    // carried-over budget is capped (no banking while idle); this report's own allowance is
+    // not, so an honest client that hitched reports one long move over a long interval
+    const budget = Math.min(m.budget, t.slackM + allowedSpeed * t.speedFactor * t.burstS) + earned;
     if (d > budget) return 'speed';
-    const riseBudget = Math.min(m.riseBudget + L.maxRise * dt * t.speedFactor, t.slackM + L.maxRise * t.speedFactor * t.burstS);
+    const riseBudget = Math.min(m.riseBudget, t.slackM + L.maxRise * t.speedFactor * t.burstS) + L.maxRise * dt * t.speedFactor;
     if (dy > riseBudget) return 'rise';
     if (-dy > L.maxFall * dt * t.speedFactor + t.slackM) return 'fall';
 

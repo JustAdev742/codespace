@@ -274,7 +274,8 @@ export class App {
       players: { local: this.host.playerCount, cluster: cluster?.players ?? null, capacityPerSession: this.cfg.game.sessionCapacity },
       servers: cluster?.servers ?? null,
       tick: {
-        hz: this.cfg.game.tickHz, p50Ms: m.tickMs.p50, p95Ms: m.tickMs.p95, p99Ms: m.tickMs.p99, meanMs: m.tickMs.mean, maxMs: m.tickMs.max,
+        hz: this.cfg.game.tickHz, p50Ms: m.tickMs.p50, p95Ms: m.tickMs.p95, p99Ms: m.tickMs.p99, meanMs: m.tickMs.mean,
+        windowMaxMs: m.tickMs.windowMax, maxMs: m.tickMs.max,
         samples: m.tickMs.samples, ticks: m.ticks, late: m.lateTicks,
       },
       net: {

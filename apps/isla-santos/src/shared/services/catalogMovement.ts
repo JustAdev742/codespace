@@ -53,9 +53,11 @@ export const MOVEMENT_TOLERANCE = {
   speedFactor: 1.12,
   /**
    * Distance budget (m): every report earns what the allowed speed covers in its interval
-   * and spends what it actually moved. The unspent budget is capped at slackM plus burstS
-   * seconds of allowed movement, which absorbs sampling jitter (a position taken a physics
-   * step before or after its timestamp) without letting overspeed accumulate.
+   * and spends what it actually moved. The unspent budget carried to the next report is
+   * capped at slackM plus burstS seconds of allowed movement, which absorbs sampling jitter
+   * (a position taken a physics step before or after its timestamp) without letting
+   * overspeed accumulate or idle time be banked. A report's own interval is always honoured
+   * in full, so a client that hitched for half a second is not corrected.
    */
   slackM: 0.6,
   burstS: 0.15,

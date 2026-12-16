@@ -40,7 +40,10 @@ export interface MetricsReport {
   sessions: { local: number; cluster: number | null; max: number };
   players: { local: number; cluster: number | null; capacityPerSession: number };
   servers: number | null;
-  tick: { hz: number; p50Ms: number; p95Ms: number; p99Ms: number; meanMs: number; maxMs: number; samples: number; ticks: number; late: number };
+  /** Tick duration over the last 60 s (windowMaxMs: slowest in that window; maxMs: since start). */
+  tick: {
+    hz: number; p50Ms: number; p95Ms: number; p99Ms: number; meanMs: number; windowMaxMs: number; maxMs: number; samples: number; ticks: number; late: number;
+  };
   net: Pick<MetricsTick, 'bytesInPerSec' | 'bytesOutPerSec' | 'msgsInPerSec' | 'msgsOutPerSec' | 'bytesInTotal' | 'bytesOutTotal'> & {
     /** Open WebSocket connections (in a session or not). */
     connections: number;

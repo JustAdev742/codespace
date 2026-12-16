@@ -137,13 +137,16 @@ export class ServerMetrics {
   }
 
   snapshot(): MetricsTick {
-    const [p50, p95, p99] = this.tickMs.percentiles([50, 95, 99]);
+    const [p50, p95, p99, wmax] = this.tickMs.percentiles([50, 95, 99, 100]);
     const [s50, s95, s99] = this.snapshotMs.percentiles([50, 95, 99]);
     const mem = process.memoryUsage();
     return {
       ticks: this.ticks,
       lateTicks: this.lateTicks,
-      tickMs: { p50: round(p50!), p95: round(p95!), p99: round(p99!), mean: round(this.tickMs.mean()), max: round(this.tickMs.maxEver), samples: this.tickMs.count },
+      tickMs: {
+        p50: round(p50!), p95: round(p95!), p99: round(p99!), mean: round(this.tickMs.mean()), windowMax: round(wmax!),
+        max: round(this.tickMs.maxEver), samples: this.tickMs.count,
+      },
       snapshotMs: { p50: round(s50!), p95: round(s95!), p99: round(s99!) },
       bytesInPerSec: Math.round(this.bytesIn.perSecond()),
       bytesOutPerSec: Math.round(this.bytesOut.perSecond()),
@@ -171,7 +174,8 @@ export class ServerMetrics {
 export interface MetricsTick {
   ticks: number;
   lateTicks: number;
-  tickMs: { p50: number; p95: number; p99: number; mean: number; max: number; samples: number };
+  /** Percentiles, mean and windowMax over the sliding window (60 s); max since start. */
+  tickMs: { p50: number; p95: number; p99: number; mean: number; windowMax: number; max: number; samples: number };
   snapshotMs: { p50: number; p95: number; p99: number };
   bytesInPerSec: number;
   bytesOutPerSec: number;

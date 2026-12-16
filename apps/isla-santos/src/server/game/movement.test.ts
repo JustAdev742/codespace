@@ -74,6 +74,18 @@ describe('movement validation', () => {
     expect(verdicts.filter((r) => r !== 'ok')).toEqual([]);
   });
 
+  it('honours a long frame hitch (one report over a long interval) but banks no idle time', () => {
+    const m = synced();
+    expect(run(v, m, 8, 10).every((r) => r === 'ok')).toBe(true);
+    // the client hitched for 700 ms while sprinting at 8 m/s: one report covering 5.6 m
+    expect(v.check(m, m.x + 5.6, 0, 0, m.clientTime + 700, m.recvAt + 700, FOOT)).toBe('ok');
+    expect(run(v, m, 8, 10).every((r) => r === 'ok')).toBe(true);
+    // standing still for 3 s earns nothing to spend later: a 3x burst is still too fast
+    const idle = run(v, m, 0, 60);
+    expect(idle.every((r) => r === 'ok')).toBe(true);
+    expect(run(v, m, FOOT.maxSpeed * 3, 4)).toContain('speed');
+  });
+
   it('rejects a speed hack (2x top speed)', () => {
     const m = synced();
     expect(run(v, m, FOOT.maxSpeed * 2, 5)).toContain('speed');
@@ -116,16 +128,23 @@ describe('movement validation', () => {
       verdicts.push(v.check(h, x, 0, 0, t, t, lim));
     }
     expect(verdicts.filter((r) => r !== 'ok')).toEqual([]);
-    // keep accelerating past the class top speed (compact 50 m/s, +12 % tolerance)
+    // keep accelerating past the class top speed (compact 50 m/s, +12 % tolerance): rejected
+    // before the car is 12 % over (the session then corrects it back to the accepted state)
     const over: string[] = [];
-    for (let i = 0; i < 100 && !over.includes('speed'); i++) {
+    for (let i = 0; i < 100 && !over.some((r) => r !== 'ok'); i++) {
       t += 50;
       speed += 6 * 0.05;
       x += speed * 0.05;
       over.push(v.check(h, x, 0, 0, t, t, lim));
     }
-    expect(over.at(-1)).toBe('speed');
-    expect(speed).toBeLessThan(60);
+    expect(['speed', 'accel']).toContain(over.at(-1));
+    expect(speed).toBeLessThan(50 * 1.12);
+    // cruising 15 % over the class top speed is rejected too, however it got there
+    const cruise = new Motion();
+    cruise.reset(0, 0, 0, 0, Resync.Near);
+    expect(v.check(cruise, 0, 0, 0, 0, 0, lim)).toBe('ok');
+    cruise.speed = 50;
+    expect(run(v, cruise, 57.5, 40, 50, lim).some((r) => r !== 'ok')).toBe(true);
   });
 
   it('allows carried momentum after bailing out of a car, decaying', () => {
