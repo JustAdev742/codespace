@@ -19,6 +19,8 @@ import { CONTROL, TURN, type LaneGraph } from './laneGraph';
 export const WANDER_CLASS: Record<NetClass, number> = {
   freeway: 2.2, ramp: 0.9, highway: 2.4, arterial: 3, mountain: 0.8, collector: 2.2, local: 0.55, service: 0.08,
 };
+/** A movement from the lane the car is already in beats one that needs a lane change. */
+const OWN_LANE = 2.5;
 /** Preference by turn kind (index = TURN). */
 const WANDER_TURN = [2.6, 0.9, 1.25, 1, 1, 0.55];
 
@@ -28,7 +30,8 @@ export function wanderWeight(g: LaneGraph, c: number): number {
   let w = WANDER_CLASS[to.cls] * WANDER_TURN[g.connTurn[c]!]!;
   if (to.roadId === from.roadId) w *= 1.6;
   // A lane that only leads to a turning circle: for the few who live there.
-  if (g.connTurn[c] !== TURN.uturn && g.isDeadEnd(g.connTo[c]!)) w *= 0.1;
+  // A stub with no room to turn round properly: nobody.
+  if (g.connTurn[c] !== TURN.uturn && g.isDeadEnd(g.connTo[c]!)) w *= g.laneLength[g.connTo[c]!]! < 45 ? 0.0005 : 0.1;
   return w;
 }
 
@@ -46,14 +49,14 @@ export function pickWander(g: LaneGraph, lane: number, anyLane: boolean, u: numb
   }
   let total = 0;
   for (let l = first; l < first + count; l++) {
-    for (let i = g.outStart[l]!; i < g.outStart[l + 1]!; i++) total += wanderWeight(g, g.outConn[i]!) * (l === lane ? 1.4 : 1);
+    for (let i = g.outStart[l]!; i < g.outStart[l + 1]!; i++) total += wanderWeight(g, g.outConn[i]!) * (l === lane ? OWN_LANE : 1);
   }
   if (total <= 0) return -1;
   let r = u * total, last = -1;
   for (let l = first; l < first + count; l++) {
     for (let i = g.outStart[l]!; i < g.outStart[l + 1]!; i++) {
       const c = g.outConn[i]!;
-      const w = wanderWeight(g, c) * (l === lane ? 1.4 : 1);
+      const w = wanderWeight(g, c) * (l === lane ? OWN_LANE : 1);
       if (w <= 0) continue;
       last = c;
       r -= w;

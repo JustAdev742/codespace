@@ -81,6 +81,12 @@ export interface Junction {
   at: Float32Array;
   /** Number of other movements each connector meets. */
   conflicts: Uint8Array;
+  /**
+   * Per connector: how far before the end of its lane a waiting car must hold so that it does
+   * not stand in the way of the junction's other movements (0 when the stop line is clear of
+   * them; several metres where two arms leave the junction at a sharp angle).
+   */
+  back: Float32Array;
 }
 
 export interface Located {
@@ -302,10 +308,10 @@ export class LaneGraph {
     return this.laneDir[lane] === 1 ? { first: e.firstLane, count: e.lanesF } : { first: e.firstLane + e.lanesF, count: e.lanesB };
   }
 
-  /** True when the lane ends in a dead end (its only way on is the U-turn). */
+  /** True when the lane ends in a dead end (the only way on is to turn round). */
   isDeadEnd(lane: number): boolean {
-    const a = this.outStart[lane]!, b = this.outStart[lane + 1]!;
-    return b - a === 0 || (b - a === 1 && this.connTurn[this.outConn[a]!] === TURN.uturn);
+    for (let i = this.outStart[lane]!; i < this.outStart[lane + 1]!; i++) if (this.connTurn[this.outConn[i]!] !== TURN.uturn) return false;
+    return true;
   }
 
   // --- geometry ----------------------------------------------------------------------------
@@ -502,7 +508,34 @@ export class LaneGraph {
         }
       }
     }
-    j = { node: nodeId, base, k, at, conflicts };
+    // Hold-back: walk back along each arriving lane until a car there is clear of every movement
+    // from the other approaches (and of the first metres of the lanes they leave on).
+    const back = new Float32Array(k);
+    const done = new Map<number, number>();
+    for (let a = 0; a < k; a++) {
+      const lane = this.connFrom[base + a]!;
+      let need = done.get(lane);
+      if (need === undefined) {
+        need = 0;
+        const pl = this.path(lane);
+        const reach = Math.min(16, pl.length);
+        for (let b = 0; b < k; b++) {
+          if (this.connApproach[base + b] === this.connApproach[base + a]) continue;
+          const pb = this.path(this.laneCount + base + b), pt = this.path(this.connTo[base + b]!);
+          for (let d = reach; d > need; d -= 1) {
+            const smp = samplePath(pl, pl.length - d, pl.n, _smp);
+            if (distToPath(pb, smp.x, smp.z, Infinity) < HOLD_CLEAR || distToPath(pt, smp.x, smp.z, 7) < HOLD_CLEAR) {
+              need = d;
+              break;
+            }
+          }
+        }
+        need = need > 0 ? Math.min(pl.length, need + 1) : 0;
+        done.set(lane, need);
+      }
+      back[a] = need;
+    }
+    j = { node: nodeId, base, k, at, conflicts, back };
     this.#junctions.set(nodeId, j);
     this.stats.junctionsBuilt++;
     return j;
@@ -552,7 +585,25 @@ function uturnRadius(node: RoadNode, e: RoadEdge): number {
   return node.culDeSac ? Math.max(5, Math.min(9, node.radius - 3.2)) : Math.max(4.6, Math.min(8, e.halfWidth - 2.2));
 }
 
+/** Two car centre lines closer than this (m) are in each other's way. */
+const HOLD_CLEAR = 2.5;
 const _meet = { sa: 0, sb: 0 };
+const _smp: PathSample = { x: 0, y: 0, z: 0, tx: 0, tz: 1, ty: 0, v: 0, seg: 0 };
+
+/** Distance from a point to a path (only its first `upTo` metres). */
+function distToPath(p: LinkPath, x: number, z: number, upTo: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < p.n && p.s[i]! < upTo; i++) {
+    const ax = p.x[i]!, az = p.z[i]!, dx = p.x[i + 1]! - ax, dz = p.z[i + 1]! - az;
+    const l2 = dx * dx + dz * dz;
+    let t = l2 > 0 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = x - (ax + dx * t), ez = z - (az + dz * t);
+    const d2 = ex * ex + ez * ez;
+    if (d2 < best) best = d2;
+  }
+  return Math.sqrt(best);
+}
 const _proj = { s: 0, lat: 0, seg: 0, d2: 0 };
 
 /** Cubic Bezier sampled into n points (appended to xs/zs). */
@@ -570,14 +621,23 @@ function bezier(x0: number, z0: number, x1: number, z1: number, x2: number, z2: 
  * and back into the opposite lane. (x0, z0) with direction t0 is the end of the arriving lane,
  * (x1, z1) the start of the leaving one.
  */
-function teardrop(node: RoadNode, R: number, x0: number, z0: number, fx: number, fz: number, x1: number, z1: number, xs: number[], zs: number[]): void {
+function teardrop(node: RoadNode, radius: number, x0: number, z0: number, fx: number, fz: number, x1: number, z1: number, xs: number[], zs: number[]): void {
   // Right of the arriving direction.
   const rx = -fz, rz = fx;
-  // Centre: the node for a turning circle, else far enough before the end of the road.
+  let R = radius;
+  // Room between the end of the arriving lane and the end of the road.
+  const avail = (node.x - x0) * fx + (node.z - z0) * fz;
   let cx = node.x, cz = node.z;
-  if (!node.culDeSac) {
-    cx -= fx * (R + 1.2);
-    cz -= fz * (R + 1.2);
+  if (node.culDeSac) {
+    // Centre: the turning circle's. A very short street leaves less room to swing out.
+    R = Math.min(R, Math.max(3, 2 * (avail - 2.5)));
+  } else {
+    // No turning circle: the loop has to fit on the road before it ends, round a centre on the
+    // centreline. On a stub too short for that the loop is as tight as a car can turn.
+    R = Math.max(3, Math.min(R, (avail - 3.5) / 1.5));
+    const side = (x0 - node.x) * rx + (z0 - node.z) * rz;
+    cx = x0 - rx * side + fx * (0.5 * R + 3);
+    cz = z0 - rz * side + fz * (0.5 * R + 3);
   }
   const at = (deg: number): [number, number, number, number] => {
     const a = (deg * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a);
