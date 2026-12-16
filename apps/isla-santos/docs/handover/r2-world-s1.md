@@ -56,6 +56,12 @@ Screenshots of this stage: `/tmp/claude-0/s/871260139195/scratchpad/shots/r2-wor
 is not permanent; reshoot with `tools/screenshot.ts --script` and `setTime` (wait about 9 s
 after a jump under software rendering).
 
+## Last checks (16 Dec, after merging the principal's branch at 3a343acf)
+
+`npm run typecheck` passes; `npm test` 49 files, 457 tests passed (50 skipped: PostgreSQL and
+Redis not running); browser tests (all but `online.spec.ts`) 11 passed in 11.2 min;
+`node tools/check-demo.mjs` all 28 checks passed.
+
 ## Known problems
 
 - Clouds are layered 2D (three shells on high and ultra), not ray-marched volumes: from below
