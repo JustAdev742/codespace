@@ -73,6 +73,11 @@ In a session: WASD to walk (Shift to run) when the build has no gameplay player,
 indicator shows the link quality and round-trip time; if the connection drops, the client
 reconnects on its own and the server holds the character for 60 s.
 
+Until gameplay's vehicles are wired to the server, a car is taken out from the browser console:
+`__ISLA__.call('netVehicle')` brings your starter car out of the garage and seats you in it
+(W/S throttle and brake, A/D steer), `__ISLA__.call('netExitVehicle')` gets you out. Other players
+see the car move.
+
 URL parameters: `mode=online` (online mode), `server=<http url>` (game server), `nohub` (do not
 open the hub at boot), `quality=low|medium|high|ultra` (render quality; `low` is kind to machines
 without a GPU).
