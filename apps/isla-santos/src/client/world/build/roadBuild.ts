@@ -37,10 +37,16 @@ export const CURB = 0.15;
 const DECK_DEPTH = 1.7;
 const PARAPET_H = 1.05;
 const PARAPET_T = 0.4;
-const TUBE_H = 6.5;
+/** Tunnel tube: clear height above the road and wall / roof thickness (m). */
+export const TUBE_H = 6.5;
 const TUBE_WALL = 3;
 
-/** Marking flags (must match roadMaterial.ts). */
+/** Half-width (m) of a tunnel tube's outer shell for a corridor half-width. */
+export function tubeOuterHalf(corridorHalf: number): number {
+  return corridorHalf + 0.5 + TUBE_WALL;
+}
+
+/** Marking flags (must match groundMaterials.ts). */
 export const MARK = {
   CenterDouble: 1,
   PaintedMedian: 2,
@@ -49,6 +55,10 @@ export const MARK = {
   OneWay: 16,
   StopBars: 32,
   Crosswalks: 64,
+  /** Airport pavements (pavementBuild.ts): runway / taxiway markings, concrete instead of asphalt. */
+  Runway: 128,
+  Taxiway: 256,
+  Concrete: 512,
 } as const;
 
 export interface RoadBuildResult {
@@ -334,7 +344,9 @@ function segment(L: Layers, world: WorldData, e: RoadEdge, a: Frame, b: Frame, s
     }
     for (const v of [v0, v1, v2, v3]) R.set(L.rN, v, nx, ny, nz);
   }
-  if (L.physics && (deck || tunnel)) physQuad(L, a, b, -hw, hw, 0);
+  if (L.physics && deck) physQuad(L, a, b, -hw, hw, 0);
+  // Tunnels: the floor runs wall to wall (the terrain has a hole around the tube near portals).
+  if (L.physics && tunnel) physQuad(L, a, b, -(cw + 0.5), cw + 0.5, 0);
   if (sw > 0) {
     for (const side of [-1, 1]) {
       const u0 = side * hw, u1 = side * cw;
@@ -364,7 +376,7 @@ function segment(L: Layers, world: WorldData, e: RoadEdge, a: Frame, b: Frame, s
     if (L.visual) topStrip(L, L.struct, L.sN, a, b, outer, -outer, -DECK_DEPTH, true);
   }
   if (e.cls === 'freeway' && !e.oneWay && e.section.median >= 2 && !tunnel) barrier(L, a, b);
-  if (tunnel) tube(L, a, b, cw);
+  if (tunnel) tube(L, a, b, cw, sw > 0 ? cw : hw);
 }
 
 function roadVertex(L: Layers, f: Frame, u: number, s: number, mark: { m1: number[]; m2: number[] }): number {
@@ -492,10 +504,12 @@ function barrier(L: Layers, a: Frame, b: Frame): void {
 }
 
 /** Tunnel shell around a segment: inner walls and ceiling (inside faces), thick outer box. */
-function tube(L: Layers, a: Frame, b: Frame, cw: number): void {
+function tube(L: Layers, a: Frame, b: Frame, cw: number, floorFrom: number): void {
   const wi = cw + 0.5, wo = wi + TUBE_WALL;
   if (L.visual) {
     const T = L.tube, n = L.tN;
+    // Floor strips between the paved corridor and the walls.
+    for (const side of [-1, 1]) topStrip(L, T, n, a, b, side * floorFrom, side * wi, 0);
     for (const side of [-1, 1]) {
       wallStrip(L, T, n, a, b, side * wi, -0.5, TUBE_H, -side);
       wallStrip(L, T, n, a, b, side * wo, -1.5, TUBE_H + 1, side);

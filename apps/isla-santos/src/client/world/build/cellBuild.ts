@@ -7,6 +7,7 @@ import type { WorldData } from '../../../shared/world/gen/world';
 import type { CellColliders, CellResult } from '../streaming/protocol';
 import { STREAM_CELL } from '../streaming/planner';
 import { meshBuffers, type MeshData } from './meshBuilder';
+import { buildPavements } from './pavementBuild';
 import { buildRoads, ROAD_MAX_LOD } from './roadBuild';
 import { buildRail, RAIL_MAX_LOD } from './railBuild';
 import { buildTerrainCell, TerrainScratch } from './terrainBuild';
@@ -22,7 +23,7 @@ export function buildCell(world: WorldData, cx: number, cz: number, lod: number,
   const t0 = now();
   const plan = lod >= 0 && lod <= ROAD_MAX_LOD || physics ? world.cell(cx, cz) : null;
   const t1 = now();
-  const { mesh: terrain, field } = buildTerrainCell(world, cx, cz, lod, physics, scratch);
+  const { mesh: terrain, field, trimesh } = buildTerrainCell(world, cx, cz, lod, physics, scratch);
   const t2 = now();
   const meshes: Record<string, MeshData> = {};
   let roadPieces = 0;
@@ -35,6 +36,9 @@ export function buildCell(world: WorldData, cx: number, cz: number, lod: number,
     roadPieces = roads.pieces;
     structBoxes = roads.boxes;
     surfaces = roads.surfaces;
+    const pave = buildPavements(world, plan, lod, physics);
+    if (pave.mesh) meshes.pave = pave.mesh;
+    if (pave.phys) surfaces = mergeTrimesh(surfaces, pave.phys);
     t3 = now();
     const railLod = lod >= 0 && lod <= RAIL_MAX_LOD ? lod : -1;
     if (railLod >= 0 || physics) {
@@ -62,7 +66,7 @@ export function buildCell(world: WorldData, cx: number, cz: number, lod: number,
       buildings[o + 8] = 0;
       buildings[o + 9] = Math.cos(-b.angle / 2);
     });
-    colliders = { field, terrainMesh: null, buildings, structures: Float32Array.from(structBoxes), surfaces };
+    colliders = { field, terrainMesh: trimesh, buildings, structures: Float32Array.from(structBoxes), surfaces };
   }
   if (plan) world.releaseCell(cx, cz);
   const t6 = now();
@@ -79,11 +83,26 @@ export function buildCell(world: WorldData, cx: number, cz: number, lod: number,
   };
 }
 
+function mergeTrimesh(a: { vertices: Float32Array; indices: Uint32Array } | null, b: { vertices: Float32Array; indices: Uint32Array }): { vertices: Float32Array; indices: Uint32Array } {
+  if (!a) return b;
+  const vertices = new Float32Array(a.vertices.length + b.vertices.length);
+  vertices.set(a.vertices);
+  vertices.set(b.vertices, a.vertices.length);
+  const indices = new Uint32Array(a.indices.length + b.indices.length);
+  indices.set(a.indices);
+  const off = a.vertices.length / 3;
+  for (let i = 0; i < b.indices.length; i++) indices[a.indices.length + i] = b.indices[i]! + off;
+  return { vertices, indices };
+}
+
 /** Every transferable buffer of a cell result. */
 export function cellTransfers(r: CellResult): ArrayBuffer[] {
   const out: ArrayBuffer[] = [];
   const t = r.terrain;
-  if (t) out.push(t.position.buffer as ArrayBuffer, t.normal.buffer as ArrayBuffer, t.splatA.buffer as ArrayBuffer, t.splatB.buffer as ArrayBuffer);
+  if (t) {
+    out.push(t.position.buffer as ArrayBuffer, t.normal.buffer as ArrayBuffer, t.splatA.buffer as ArrayBuffer, t.splatB.buffer as ArrayBuffer);
+    if (t.index) out.push(t.index.buffer as ArrayBuffer);
+  }
   for (const m of Object.values(r.meshes)) meshBuffers(m, out);
   const c = r.colliders;
   if (c) {

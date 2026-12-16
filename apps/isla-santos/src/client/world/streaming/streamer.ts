@@ -65,6 +65,7 @@ export interface StreamerStats {
 function layerMaterial(m: GroundMaterials, layer: string): THREE.Material {
   switch (layer) {
     case 'road':
+    case 'pave':
       return m.road;
     case 'walk':
       return m.walk;
@@ -97,6 +98,9 @@ export class WorldStreamer {
   readonly #indices = new Map<number, THREE.BufferAttribute>();
   readonly #done: CellResult[] = [];
   #maskDirty = false;
+  #foci: readonly Focus[] = [];
+  #pendingPlan = 0;
+  #lastUpdate = 0;
   #config: StreamingConfig;
   #jobs = 0;
   #t0 = performance.now();
@@ -154,21 +158,25 @@ export class WorldStreamer {
     await Promise.all([ov, far]);
   }
 
-  /** Plan, dispatch and apply. Call once per frame with the current foci. */
+  /**
+   * Plan, dispatch and apply. Call once per frame with the current foci (the array and its
+   * objects may be reused between frames: the streamer keeps the reference and re-plans from it
+   * whenever a worker finishes a job, so workers do not idle until the next frame).
+   *
+   * Finished cells are applied within `budgetMs`; when frames are already very slow (software
+   * rendering, a stalled tab) the budget grows to 10 % of the last frame time, up to 30 ms, so
+   * the queue cannot fall arbitrarily far behind.
+   */
   update(foci: readonly Focus[], budgetMs = this.budgetMs): void {
-    const free = this.#pool.freeSlots();
-    const plan = this.planner.update(foci, free);
-    for (const d of plan.drops) {
-      const c = this.cells.get(d.key);
-      if (!c) continue;
-      if (d.visual) this.#removeVisual(c);
-      if (d.physics) this.#removePhysics(c);
-      if (!c.group && !c.colliders) this.cells.delete(d.key);
-    }
-    for (const job of plan.jobs) this.#dispatch(job);
+    this.#foci = foci;
+    this.#plan();
+    const now = performance.now();
+    const frameMs = this.#lastUpdate > 0 ? now - this.#lastUpdate : 16;
+    this.#lastUpdate = now;
+    const budget = Math.max(budgetMs, Math.min(30, frameMs * 0.1));
     const t0 = performance.now();
     let applied = 0;
-    while (this.#done.length && (applied === 0 || performance.now() - t0 < budgetMs)) {
+    while (this.#done.length && (applied === 0 || performance.now() - t0 < budget)) {
       this.#apply(this.#done.shift()!);
       applied++;
     }
@@ -179,9 +187,23 @@ export class WorldStreamer {
       this.mask.texture.needsUpdate = true;
       this.#maskDirty = false;
     }
-    this.stats.pending = plan.pendingCount + this.#done.length;
+    this.stats.pending = this.#pendingPlan + this.#done.length;
     this.stats.inFlight = this.#pool.inFlight;
     this.#publish();
+  }
+
+  /** Ask the planner for work that fits the free worker slots; apply its drops. */
+  #plan(): void {
+    const plan = this.planner.update(this.#foci, this.#pool.freeSlots());
+    for (const d of plan.drops) {
+      const c = this.cells.get(d.key);
+      if (!c) continue;
+      if (d.visual) this.#removeVisual(c);
+      if (d.physics) this.#removePhysics(c);
+      if (!c.group && !c.colliders) this.cells.delete(d.key);
+    }
+    for (const job of plan.jobs) this.#dispatch(job);
+    this.#pendingPlan = plan.pendingCount;
   }
 
   /** True when colliders exist for every cell within `radius` of (x, z). */
@@ -244,6 +266,8 @@ export class WorldStreamer {
       .buildCell(job.cx, job.cz, job.lod, job.physics)
       .then((r) => {
         this.#done.push(r);
+        // Keep the workers busy between frames (planning is cheap: a few hundred cells).
+        if (this.#foci.length) this.#plan();
       })
       .catch((err: unknown) => {
         console.error('[world] cell build failed', job.cx, job.cz, err);
@@ -289,7 +313,7 @@ export class WorldStreamer {
       geo.setAttribute('normal', new THREE.BufferAttribute(t.normal, 3, true));
       geo.setAttribute('splatA', new THREE.BufferAttribute(t.splatA, 4, true));
       geo.setAttribute('splatB', new THREE.BufferAttribute(t.splatB, 4, true));
-      geo.setIndex(this.#terrainIndex(t.n));
+      geo.setIndex(t.index ? new THREE.BufferAttribute(t.index, 1) : this.#terrainIndex(t.n));
       const half = STREAM_CELL / 2;
       const midY = (t.minY + t.maxY) / 2;
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(half, midY, half), Math.hypot(half, half, (t.maxY - t.minY) / 2));
@@ -298,7 +322,7 @@ export class WorldStreamer {
       mesh.name = 'terrain';
       mesh.receiveShadow = true;
       mesh.castShadow = r.lod <= 1;
-      mesh.userData.sharedIndex = true;
+      mesh.userData.sharedIndex = !t.index;
       g.add(mesh);
     }
     for (const [layer, m] of Object.entries(r.meshes)) {

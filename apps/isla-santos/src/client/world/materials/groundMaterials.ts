@@ -17,6 +17,9 @@ uniform highp sampler2DArray uGroundDiff;
 uniform highp sampler2DArray uGroundNorm;
 uniform float uLayerScale[10];
 uniform float uLayerRough[10];
+uniform vec3 uLayerTint[10];
+uniform vec3 uLayerMean[10];
+uniform vec2 uLayerFade[10];
 float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -32,6 +35,9 @@ function bindCommon(shader: THREE.WebGLProgramParametersWithUniforms, tex: Groun
   shader.uniforms.uGroundNorm = { value: tex.normal };
   shader.uniforms.uLayerScale = { value: tex.scale };
   shader.uniforms.uLayerRough = { value: tex.rough };
+  shader.uniforms.uLayerTint = { value: tex.tint };
+  shader.uniforms.uLayerMean = { value: tex.mean };
+  shader.uniforms.uLayerFade = { value: tex.fade };
 }
 
 const VERT_WORLD = /* glsl */ `
@@ -133,6 +139,9 @@ tw /= (tw.x + tw.y + tw.z);
 vec3 gCol = vec3(0.0);
 vec3 gPert = vec3(0.0);
 float gRough = 0.0;
+// Vegetation hue: broad patches of dry gold and greener ground.
+float gHue = smoothstep(0.3, 0.75, gNoise(gP.xz * 0.0016 + 11.3) * 0.7 + gNoise(gP.xz * 0.009 - 4.1) * 0.3);
+vec3 gVeg = mix(vec3(1.14, 1.0, 0.8), vec3(0.84, 1.05, 0.96), gHue);
 for (int k = 0; k < 8; k++) {
   float w = gW[k] / gSum;
   if (w < 0.008) continue;
@@ -162,8 +171,13 @@ for (int k = 0; k < 8; k++) {
     vec2 nn = mix(n1, n2, mixF);
     pn = vec3(nn.x, 0.0, -nn.y);
   }
+  // Far away a layer's detail (and with it any tiling) fades to the layer's mean colour.
+  float fd = smoothstep(uLayerFade[k].x, uLayerFade[k].y, gDist);
+  c = mix(c, uLayerMean[k], fd * 0.9);
+  c *= uLayerTint[k];
+  if (k < 2) c *= gVeg;
   gCol += c * w;
-  gPert += pn * w;
+  gPert += pn * (w * (1.0 - fd * 0.8));
   gRough += uLayerRough[k] * w;
 }
 // Macro variation: broad light/dark patches so large areas never read as one tile.
@@ -219,9 +233,31 @@ float mDash(float s, float period, float duty) {
   float fw = fwidth(s) / period + 1e-4;
   return clamp((duty - f) / fw + 0.5, 0.0, 1.0) * clamp(f / fw + 0.5, 0.0, 1.0);
 }
+// Airport pavements (pavementBuild.ts): u across the long axis, s along it from one end.
+vec2 airfieldMarkings(float u, float s, float hw, float len, int f) {
+  float a = abs(u);
+  float e = min(s, len - s);
+  if ((f & ${MARK.Runway}) != 0) {
+    float w = mLine(a - (hw - 1.2), 0.45);
+    if (e > 90.0) w = max(w, mLine(u, 0.45) * mDash(s - 90.0, 50.0, 0.6));
+    if (e > 6.0 && e < 36.0 && a < hw - 3.0) w = max(w, mLine(fract(u / 3.6) - 0.5, 0.25));
+    w = max(w, mLine(e - 322.0, 22.5) * mLine(a - (hw * 0.25 + 4.5), 4.5));
+    for (int k = 0; k < 3; k++) {
+      float at = 150.0 + float(k) * 300.0;
+      if (k == 1) continue;
+      w = max(w, mLine(e - (at + 11.0), 11.0) * mLine(a - (hw * 0.25 + 2.0), 0.9));
+      w = max(w, mLine(e - (at + 11.0), 11.0) * mLine(a - (hw * 0.25 + 5.0), 0.9));
+    }
+    return vec2(w, 0.0);
+  }
+  if ((f & ${MARK.Taxiway}) != 0) return vec2(0.0, max(mLine(u, 0.15), mLine(a - (hw - 0.8), 0.15)));
+  return vec2(0.0);
+}
 // x = white coverage, y = yellow coverage.
 vec2 roadMarkings(vec2 ls, vec4 m1, vec4 m2) {
   float lw = m1.x;
+  int pf = int(m1.w + 0.5);
+  if ((pf & ${MARK.Runway | MARK.Taxiway}) != 0) return airfieldMarkings(ls.x, ls.y, m1.y, m2.x, pf);
   if (lw < 0.5) return vec2(0.0);
   float u = ls.x, s = ls.y;
   float inner = m1.y;
@@ -271,15 +307,20 @@ vec2 roadMarkings(vec2 ls, vec4 m1, vec4 m2) {
 const ROAD_FRAG = /* glsl */ `
 vec3 rP = vGPos;
 vec3 rN = normalize(vGNrm);
-float rSc = uLayerScale[${LAYER_ASPHALT}];
+// Asphalt, or concrete paving for aprons and quays.
+bool rConc = (int(vMark.w + 0.5) & ${MARK.Concrete}) != 0;
+int rL = rConc ? ${LAYER_PAVEMENT} : ${LAYER_ASPHALT};
+float rLayer = float(rL);
+float rSc = uLayerScale[rL] * (rConc ? 0.5 : 1.0);
 vec2 rdx = dFdx(rP.xz), rdy = dFdy(rP.xz);
 vec2 ruv = rP.xz * rSc;
-vec3 rc1 = textureGrad(uGroundDiff, vec3(ruv, ${LAYER_ASPHALT}.0), rdx * rSc, rdy * rSc).rgb;
+vec3 rc1 = textureGrad(uGroundDiff, vec3(ruv, rLayer), rdx * rSc, rdy * rSc).rgb;
 vec2 ruv2 = gRot * rP.xz * (rSc * 0.19) + 0.4;
-vec3 rc2 = textureGrad(uGroundDiff, vec3(ruv2, ${LAYER_ASPHALT}.0), gRot * rdx * rSc * 0.19, gRot * rdy * rSc * 0.19).rgb;
-vec2 rn = textureGrad(uGroundNorm, vec3(ruv, ${LAYER_ASPHALT}.0), rdx * rSc, rdy * rSc).xy * 2.0 - 1.0;
+vec3 rc2 = textureGrad(uGroundDiff, vec3(ruv2, rLayer), gRot * rdx * rSc * 0.19, gRot * rdy * rSc * 0.19).rgb;
+vec2 rn = textureGrad(uGroundNorm, vec3(ruv, rLayer), rdx * rSc, rdy * rSc).xy * 2.0 - 1.0;
 float rFar = smoothstep(30.0, 250.0, length(vViewPosition));
 vec3 rCol = mix(rc1, rc2, mix(0.35, 0.7, rFar));
+rCol = mix(rCol, uLayerMean[rL], smoothstep(uLayerFade[rL].x, uLayerFade[rL].y, length(vViewPosition)) * 0.8) * uLayerTint[rL];
 float rWear = gNoise(rP.xz * 0.045) * 0.65 + gNoise(rP.xz * 0.21) * 0.35;
 rCol *= 0.8 + 0.35 * rWear;
 vec2 rPaint = roadMarkings(vLane, vMark, vMark2);
@@ -287,7 +328,7 @@ float rPaintA = max(rPaint.x, rPaint.y);
 rCol = mix(rCol, vec3(0.78, 0.78, 0.76), rPaint.x * 0.92);
 rCol = mix(rCol, vec3(0.78, 0.55, 0.09), rPaint.y * 0.92);
 diffuseColor.rgb *= rCol;
-float rRough = mix(uLayerRough[${LAYER_ASPHALT}], 0.62, rPaintA);
+float rRough = mix(uLayerRough[rL], 0.62, rPaintA);
 vec3 rNP = normalize(rN + vec3(rn.x, 0.0, -rn.y) * 0.6 * (1.0 - rPaintA));
 `;
 
@@ -319,6 +360,7 @@ if (cA.y >= cA.x && cA.y >= cA.z) { cuv = cP.xz; cgx = cdx.xz; cgy = cdy.xz; }
 else if (cA.x >= cA.z) { cuv = cP.zy; cgx = cdx.zy; cgy = cdy.zy; }
 else { cuv = cP.xy; cgx = cdx.xy; cgy = cdy.xy; }
 vec3 cCol = textureGrad(uGroundDiff, vec3(cuv * cSc, ${layer}.0), cgx, cgy).rgb;
+cCol = mix(cCol, uLayerMean[${layer}], smoothstep(uLayerFade[${layer}].x, uLayerFade[${layer}].y, length(vViewPosition)) * 0.85) * uLayerTint[${layer}];
 vec2 cn = textureGrad(uGroundNorm, vec3(cuv * cSc, ${layer}.0), cgx, cgy).xy * 2.0 - 1.0;
 cCol *= 0.86 + 0.28 * gNoise(cP.xz * 0.07 + cP.y * 0.05);
 diffuseColor.rgb *= cCol;
@@ -353,7 +395,7 @@ export function createGroundMaterials(tex: GroundTextures, mask: FarMask, overla
     terrainOverlay: createTerrainMaterial(tex, { overlay }),
     far: createTerrainMaterial(tex, { mask, overlay }),
     road: createRoadMaterial(tex),
-    walk: createConcreteMaterial(tex, LAYER_PAVEMENT, 0xf2eee6, 'walk'),
+    walk: createConcreteMaterial(tex, LAYER_PAVEMENT, 0xffffff, 'walk'),
     struct,
     tube,
     ballast: createConcreteMaterial(tex, 2, 0x8f8a84, 'ballast', 2.2),

@@ -73,7 +73,7 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   engine.add(new WaterSystem(world, lighting));
   const query = new WorldQuery(world, streamer);
   ctx.provide(WorldQueryToken, query);
-  registerWorldDebug({ world, streamer, flycam, query, camera, scene, startup, workerGenerateMs: pool.generateMs });
+  registerWorldDebug({ world, streamer, flycam, query, camera, scene, physics, textures: tex, startup, workerGenerateMs: pool.generateMs });
 
   progress(0.07, 'Building the island');
   t = performance.now();

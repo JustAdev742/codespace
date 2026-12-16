@@ -15,6 +15,11 @@
  * attributes (splatA = grass, dry grass, dirt, rock; splatB = cliff, sand, mud, urban), with a
  * gravel verge along rural roads and the rail bed.
  *
+ * Tunnel portals: where the ground near a tunnel is lower than the tube's roof (the approach
+ * cutting runs into the hill), the quads over the tube are left out of the near LODs (0–1) and
+ * of the collider, which becomes a trimesh for that cell instead of a heightfield (Rapier's
+ * heightfield cannot have holes); the tube's shell and the portal headwall close the gap.
+ *
  * Far terrain: one mesh over the whole island at 32 m spacing (absolute coordinates), a little
  * below the true surface so near cells (whose skirts reach below it) always win where both
  * exist; the far material discards fragments inside cells that are drawn as near cells.
@@ -23,6 +28,7 @@ import { SURFACE } from '../../../shared/world/gen/terrain';
 import type { GradeInfo } from '../../../shared/world/gen/grading';
 import type { WorldData } from '../../../shared/world/gen/world';
 import { lodResolution, STREAM_CELL } from '../streaming/planner';
+import { TUBE_H, tubeOuterHalf } from './roadBuild';
 
 /** Metres the far terrain sits below the true surface (near-cell skirts reach below it). */
 export const FAR_DROP = 2;
@@ -45,6 +51,14 @@ export interface TerrainCellData {
   splatB: Uint8Array;
   minY: number;
   maxY: number;
+  /** Own index buffer when the cell has tunnel holes; null → the shared terrainIndex(n). */
+  index: Uint16Array | null;
+}
+
+/** Terrain collider as a trimesh (cell-local x/z), used where a cell has tunnel holes. */
+export interface TerrainTrimesh {
+  vertices: Float32Array;
+  indices: Uint32Array;
 }
 
 /** Static heightfield collider data in Rapier's layout (column-major: index = ix · n + iz). */
@@ -73,8 +87,8 @@ export class TerrainScratch {
 }
 
 /**
- * Build the terrain of cell (cx, cz) at `lod`, and optionally its 2 m physics heightfield
- * (sampled once when lod is 0).
+ * Build the terrain of cell (cx, cz) at `lod`, and optionally its 2 m physics collider
+ * (sampled once when lod is 0): a heightfield, or a trimesh with holes at tunnel portals.
  */
 export function buildTerrainCell(
   world: WorldData,
@@ -83,10 +97,11 @@ export function buildTerrainCell(
   lod: number,
   physics: boolean,
   scratch: TerrainScratch,
-): { mesh: TerrainCellData | null; field: HeightfieldData | null } {
+): { mesh: TerrainCellData | null; field: HeightfieldData | null; trimesh: TerrainTrimesh | null } {
   const x0 = cx * STREAM_CELL, z0 = cz * STREAM_CELL;
   let mesh: TerrainCellData | null = null;
   let field: HeightfieldData | null = null;
+  let trimesh: TerrainTrimesh | null = null;
   if (lod >= 0) {
     const n = lodResolution(lod);
     const s = STREAM_CELL / (n - 1);
@@ -110,39 +125,53 @@ export function buildTerrainCell(
       }
     }
     mesh = assembleTerrain(world, x0, z0, lod, n, s, hv, edge, scratch.w);
-    if (physics && lod === 0) {
-      const heights = new Float32Array(n * n);
-      let lo = Infinity, hi = -Infinity;
-      for (let i = 0; i < n; i++) {
-        for (let j = 0; j < n; j++) {
-          const v = hg[(j + 1) * m + (i + 1)]!;
-          heights[i * n + j] = v;
-          if (v < lo) lo = v;
-          if (v > hi) hi = v;
-        }
-      }
-      field = { n, heights, minY: lo, maxY: hi };
+    if (lod <= HOLE_MAX_LOD) {
+      const holes = tunnelHoles(world, x0, z0, n, s, hv, m, 1);
+      if (holes) mesh.index = terrainIndex(n, holes);
     }
+    if (physics && lod === 0) ({ field, trimesh } = terrainCollider(world, x0, z0, n, s, hg, m, 1));
   }
-  if (physics && !field) field = physicsField(world, x0, z0);
-  return { mesh, field };
+  if (physics && !field && !trimesh) {
+    const n = lodResolution(0);
+    const s = STREAM_CELL / (n - 1);
+    scratch.ensure(n * n);
+    const g = scratch.hg;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) g[j * n + i] = world.groundHeight(x0 + i * s, z0 + j * s);
+    ({ field, trimesh } = terrainCollider(world, x0, z0, n, s, g, n, 0));
+  }
+  return { mesh, field, trimesh };
 }
 
-/** 2 m graded heightfield of a cell in Rapier's column-major layout. */
-export function physicsField(world: WorldData, x0: number, z0: number): HeightfieldData {
-  const n = lodResolution(0);
-  const s = STREAM_CELL / (n - 1);
+/**
+ * The collider for a 2 m height grid (h[(j + off) · stride + i + off], i along x, j along z):
+ * Rapier heightfield (column-major) normally, a trimesh without the tunnel-hole quads otherwise.
+ */
+function terrainCollider(world: WorldData, x0: number, z0: number, n: number, s: number, h: Float32Array, stride: number, off: number): { field: HeightfieldData | null; trimesh: TerrainTrimesh | null } {
+  const holes = tunnelHoles(world, x0, z0, n, s, h, stride, off);
+  if (holes) {
+    const vertices = new Float32Array(n * n * 3);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const o = (j * n + i) * 3;
+        vertices[o] = i * s;
+        vertices[o + 1] = h[(j + off) * stride + i + off]!;
+        vertices[o + 2] = j * s;
+      }
+    }
+    const grid = terrainIndex(n, holes, false);
+    return { field: null, trimesh: { vertices, indices: Uint32Array.from(grid) } };
+  }
   const heights = new Float32Array(n * n);
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
-      const v = world.groundHeight(x0 + i * s, z0 + j * s);
+      const v = h[(j + off) * stride + i + off]!;
       heights[i * n + j] = v;
       if (v < lo) lo = v;
       if (v > hi) hi = v;
     }
   }
-  return { n, heights, minY: lo, maxY: hi };
+  return { field: { n, heights, minY: lo, maxY: hi }, trimesh: null };
 }
 
 function assembleTerrain(
@@ -212,7 +241,7 @@ function assembleTerrain(
       }
     }
   }
-  return { lod, n, position, normal, splatA, splatB, minY, maxY };
+  return { lod, n, position, normal, splatA, splatB, minY, maxY, index: null };
 }
 
 /** Grid vertex index of the t-th vertex along edge e (0 north, 1 south, 2 west, 3 east). */
@@ -252,8 +281,14 @@ function packSplat(w: Float32Array, a: Uint8Array, b: Uint8Array, v: number): vo
  * Index buffer shared by every cell of a LOD: the grid (diagonals alternate in a checkerboard so
  * slopes do not all lean one way) and the four skirts, all counter-clockwise seen from outside.
  */
-export function terrainIndex(n: number): Uint16Array {
-  const quads = (n - 1) * (n - 1) + 4 * (n - 1);
+/**
+ * Grid (+ skirt) triangles for an n × n cell, quads in checkerboard diagonals. `holes` (one flag
+ * per quad, j · (n − 1) + i) leaves quads out; `skirts` false gives the bare grid (colliders).
+ */
+export function terrainIndex(n: number, holes: Uint8Array | null = null, skirts = true): Uint16Array {
+  let holeCount = 0;
+  if (holes) for (let q = 0; q < holes.length; q++) holeCount += holes[q]!;
+  const quads = (n - 1) * (n - 1) - holeCount + (skirts ? 4 * (n - 1) : 0);
   const out = new Uint16Array(quads * 6);
   let o = 0;
   const tri = (a: number, b: number, c: number) => {
@@ -263,6 +298,7 @@ export function terrainIndex(n: number): Uint16Array {
   };
   for (let j = 0; j < n - 1; j++) {
     for (let i = 0; i < n - 1; i++) {
+      if (holes && holes[j * (n - 1) + i]) continue;
       const a = j * n + i, b = (j + 1) * n + i, c = b + 1, d = a + 1;
       if ((i + j) & 1) {
         tri(a, b, d);
@@ -273,6 +309,7 @@ export function terrainIndex(n: number): Uint16Array {
       }
     }
   }
+  if (!skirts) return out;
   const base = n * n;
   for (let e = 0; e < 4; e++) {
     for (let t = 0; t < n - 1; t++) {
@@ -288,6 +325,100 @@ export function terrainIndex(n: number): Uint16Array {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tunnel portals
+// ---------------------------------------------------------------------------------------------
+
+/** Ground closer than this (m) above a tube's roof is cut away; quads within this of a portal stay. */
+const HOLE_ROOF_CLEARANCE = 1;
+const HOLE_PORTAL_MARGIN = 0.6;
+/** Visual LODs that get holes (coarser cells keep the hillside closed over far portals). */
+export const HOLE_MAX_LOD = 1;
+
+interface TunnelRun {
+  pts: Float64Array;
+  /** Half-width of the tube's outer footprint less a margin: quad centres inside it are cut. */
+  reach: number;
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+}
+
+const tunnelRuns = new WeakMap<WorldData, TunnelRun[]>();
+
+function tunnelsOf(world: WorldData): TunnelRun[] {
+  let list = tunnelRuns.get(world);
+  if (list) return list;
+  list = [];
+  for (const e of world.roads.edges) {
+    if (e.structure !== 'tunnel') continue;
+    const reach = tubeOuterHalf(e.corridorHalf) - 0.5;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < e.pts.length; i += 3) {
+      x0 = Math.min(x0, e.pts[i]!);
+      x1 = Math.max(x1, e.pts[i]!);
+      z0 = Math.min(z0, e.pts[i + 2]!);
+      z1 = Math.max(z1, e.pts[i + 2]!);
+    }
+    list.push({ pts: e.pts, reach, x0: x0 - reach, z0: z0 - reach, x1: x1 + reach, z1: z1 + reach });
+  }
+  tunnelRuns.set(world, list);
+  return list;
+}
+
+/**
+ * Quads of a cell's n × n grid (spacing s; heights h[(j + off) · stride + i + off]) that would
+ * block a tunnel: the quad centre lies inside a tube's outer footprint, projects onto the tunnel
+ * between its portals (not onto the approach road in front of them), and the ground there is
+ * lower than the tube's roof plus a clearance. Returns one flag per quad (index j · (n − 1) + i)
+ * or null when the cell has none — then the heightfield / shared index are used as usual.
+ */
+export function tunnelHoles(world: WorldData, x0: number, z0: number, n: number, s: number, h: Float32Array, stride: number, off: number): Uint8Array | null {
+  const size = STREAM_CELL;
+  let holes: Uint8Array | null = null;
+  for (const t of tunnelsOf(world)) {
+    if (t.x1 < x0 || t.x0 > x0 + size || t.z1 < z0 || t.z0 > z0 + size) continue;
+    const p = t.pts;
+    const last = p.length / 3 - 2;
+    for (let k = 0; k <= last; k++) {
+      const ax = p[k * 3]!, ay = p[k * 3 + 1]!, az = p[k * 3 + 2]!;
+      const bx = p[k * 3 + 3]!, by = p[k * 3 + 4]!, bz = p[k * 3 + 5]!;
+      const dx = bx - ax, dz = bz - az;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 1e-6) continue;
+      const len = Math.sqrt(len2);
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - t.reach - x0) / s - 0.5));
+      const i1 = Math.min(n - 2, Math.ceil((Math.max(ax, bx) + t.reach - x0) / s - 0.5));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - t.reach - z0) / s - 0.5));
+      const j1 = Math.min(n - 2, Math.ceil((Math.max(az, bz) + t.reach - z0) / s - 0.5));
+      for (let j = j0; j <= j1; j++) {
+        const cz = z0 + (j + 0.5) * s;
+        for (let i = i0; i <= i1; i++) {
+          const q = j * (n - 1) + i;
+          if (holes && holes[q]) continue;
+          const cx = x0 + (i + 0.5) * s;
+          let u = ((cx - ax) * dx + (cz - az) * dz) / len2;
+          // Not past the portals: the approach road's own ground stays.
+          if (k === 0 && u * len < HOLE_PORTAL_MARGIN) continue;
+          if (k === last && (1 - u) * len < HOLE_PORTAL_MARGIN) continue;
+          u = Math.min(1, Math.max(0, u));
+          const px = ax + dx * u - cx, pz = az + dz * u - cz;
+          if (px * px + pz * pz > t.reach * t.reach) continue;
+          const floor = ay + (by - ay) * u;
+          const r0 = (j + off) * stride + i + off, r1 = r0 + stride;
+          const h00 = h[r0]!, h10 = h[r0 + 1]!, h01 = h[r1]!, h11 = h[r1 + 1]!;
+          const lo = Math.min(h00, h10, h01, h11), hi = Math.max(h00, h10, h01, h11);
+          if (lo >= floor + TUBE_H + 1 + HOLE_ROOF_CLEARANCE || hi <= floor - 3) continue;
+          holes ??= new Uint8Array((n - 1) * (n - 1));
+          holes[q] = 1;
+        }
+      }
+    }
+  }
+  return holes;
 }
 
 // ---------------------------------------------------------------------------------------------
