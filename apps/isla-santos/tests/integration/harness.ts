@@ -72,7 +72,8 @@ export async function startServer(
     rateLimits: { ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED },
     economy: { startingCash: 2_500, startingBank: 12_500 },
     ...extra,
-    game: { ...env.cfg.game, ...game },
+    // tests create many short-lived sessions (empty ones linger 30 s): lift the per-process cap
+    game: { ...env.cfg.game, maxSessions: 64, ...game },
   };
   const app = new App(cfg, silentLogger(), { scrypt: FAST_SCRYPT, heartbeatMs: 1_000, game: opts, clock });
   await app.start();

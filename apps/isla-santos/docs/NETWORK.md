@@ -213,8 +213,9 @@ snapshots; death and respawn (automatic after 6 s, at the nearest hospital) are 
 | `invite` | invitees only (and the owner) |
 | `solo` | the creator only (capacity 1) |
 
-- Capacity: `SESSION_CAPACITY` (default 32, at most 128) or less when creating. 64 players in
-  one session were measured (below); higher values are allowed by configuration but not measured.
+- Capacity: `SESSION_CAPACITY` (default 32, at most 128) or less when creating; `MAX_SESSIONS`
+  per process (default 8). 64 players in one session and 256 in one process were measured
+  (below); higher values are allowed by configuration but not measured.
 - Matchmaking: the fullest public session with room anywhere in the cluster (Redis registry),
   with a seat reservation so concurrent matchmaking cannot overfill it; if there is none, a new
   public session on this process. A session on another process answers with a `Redirect` and an
@@ -287,7 +288,80 @@ player is saved and removed (`PlayerLeft { reason: 'disconnected' }`). On shutdo
 
 ## Measured capacity
 
-CAPACITY_TABLE_PLACEHOLDER
+Measured on 2026-12-16 in the development container: 4 vCPU (Intel Xeon @ 2.30 GHz), 16 GB,
+Linux 6.18, Node 22.23.5, PostgreSQL 16 and Redis 7 on the same machine, everything over
+loopback. Tool: `tests/load/bots.ts`. The server runs as its own process
+(`node --import tsx src/server/main.ts`, production settings: 30 Hz tick, 20 Hz snapshots,
+interest 250 m / 900 m, autosave every 30 s, `WORLD_COLLISION=map`); the bots run in a second
+process on the same 4 cores and speak the real protocol over real WebSockets. About 60 % of the
+bots are pedestrians (walk 1.3-1.8 m/s, sometimes jog or run, wait at crossings, draw a pistol
+and fire three shots every ~20 s), about 40 % drive their starter car (12-22 m/s, 3 m/s^2,
+braking for turns and red lights) along the lanes of the downtown street grid. Every bot reports
+at 20 Hz, calls `character.state` every ~30 s and chats every ~45 s. All randomness is seeded.
+Each row: 15 s warm-up, then a 60 s window. Raw results: `tests/load/results/*.json`.
+
+How each number was obtained:
+
+- tick: the server's own `/metrics` (`tick.p50Ms/p95Ms/p99Ms/windowMaxMs`: every tick of the
+  60 s window, 1800 samples, measured with `performance.now()` around the whole tick);
+- CPU: utime + stime of the server process from `/proc/<pid>/stat` over the window (100 % = one
+  core; Node runs the game on one thread);
+- RSS: `VmRSS` at the end of the window and `VmHWM` (peak since start) from `/proc/<pid>/status`;
+- bandwidth per client: bytes read and written on each bot's TCP socket over the window
+  (WebSocket frames including their headers; IP/TCP headers not included), averaged over bots;
+- snapshot size, players in view (including the bot itself): decoded by the bots;
+- moves rejected: the server's counters; every bot is honest, so any rejection is a false positive.
+
+**One session, players spread over downtown** (`--layout downtown`: lanes within +-460 m of the
+centre, 9 x 9 blocks; most players are within 900 m of each other, the nearest ones within 250 m):
+
+| players | tick p50 / p95 / p99 / max (ms) | server CPU | RSS end (peak) MB | down per client | up per client | snapshot | players in view | moves rejected |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 0.20 / 0.36 / 0.57 / 1.9 | 2.3 % | 97 (127) | 973 B/s | 824 B/s | 43 B | 7.9 | 0 of 9,600 |
+| 16 | 0.35 / 0.63 / 0.90 / 2.2 | 3.2 % | 97 (127) | 1,357 B/s | 823 B/s | 60 B | 14.8 | 0 of 19,201 |
+| 32 | 0.60 / 1.19 / 1.82 / 4.1 | 4.0 % | 107 (142) | 2,698 B/s | 836 B/s | 120 B | 30.6 | 0 of 38,420 |
+| 64 | 1.65 / 3.12 / 3.78 / 8.3 | 7.4 % | 139 (139) | 4,843 B/s | 842 B/s | 215 B | 59.8 | 0 of 76,839 |
+
+**One session, everyone in one spot** (`--layout hotspot`: lanes within +-115 m, everybody inside
+everybody's 250 m full-rate radius; the worst case for bandwidth):
+
+| players | tick p50 / p95 / p99 / max (ms) | server CPU | RSS end (peak) MB | down per client | up per client | snapshot | players in view | moves rejected |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 0.20 / 0.38 / 0.62 / 4.0 | 2.3 % | 94 (121) | 1,533 B/s | 804 B/s | 69 B | 8 | 0 of 9,605 |
+| 16 | 0.30 / 0.58 / 0.79 / 1.9 | 2.6 % | 97 (129) | 2,897 B/s | 806 B/s | 132 B | 16 | 0 of 19,212 |
+| 32 | 0.58 / 1.04 / 1.51 / 3.0 | 3.6 % | 126 (127) | 4,842 B/s | 818 B/s | 219 B | 32 | 0 of 38,398 |
+| 64 | 1.59 / 2.86 / 3.56 / 7.7 | 7.3 % | 140 (140) | 9,086 B/s | 817 B/s | 414 B | 64 | 0 of 76,843 |
+
+**Several sessions in one process** (downtown layout, `SESSION_CAPACITY=64`: matchmaking filled
+sessions of 64):
+
+| players | sessions | tick p50 / p95 / p99 / max (ms) | server CPU | RSS end MB | down per client | up per client | moves rejected |
+|---|---|---|---|---|---|---|---|
+| 128 | 2 | 3.30 / 4.59 / 5.59 / 8.2 | 12.4 % | 143 | 4,547 B/s | 837 B/s | 0 of 153,692 |
+| 256 | 4 | 4.93 / 7.81 / 9.97 / 14.7 | 22.8 % | 153 | 4,642 B/s | 837 B/s | 0 of 307,378 |
+
+In every run: no late tick, no snapshot skipped for backpressure, no shot rejected, no RPC error,
+no bot disconnected, and not one correction of an honest bot (about 750,000 moves in total). The
+bot process stayed at or below 23 % of one core, so the load generator was not the bottleneck.
+
+What this supports, and what it does not:
+
+- **64 players in one session** run with tick p99 under 4 ms (about 11 % of the 33 ms budget at 30 Hz)
+  and 7-8 % of one core. The cost per session grows with players x players in view (snapshot
+  building), roughly linearly from 8 to 64 here. `SESSION_CAPACITY` up to 64 is measured; values
+  up to 128 are accepted by the configuration but **not measured**.
+- **256 players in one process** (4 sessions of 64) used 23 % of one core with tick p99 10 ms.
+  The process limit on this machine is higher, but it was not measured, so the default
+  `MAX_SESSIONS=8` (8 x 32 = 256 players) stays inside what was.
+- Bandwidth: 4.6-4.8 KB/s down per player in a spread-out city of 64, 9.1 KB/s when all 64 stand
+  in one spot, about 0.8 KB/s up. Interest management halves the downstream between those two
+  cases (players 250-900 m away are refreshed at 5 Hz and cost nothing in between). Culling
+  beyond 900 m is not exercised by these layouts (players in view were 59.8 of 64), so a session
+  spread over the whole island would need less.
+- Not measured: real browsers; WAN latency, jitter and packet loss (loopback only); more than
+  one server process at once; sessions above 64 players; players spread over the whole island;
+  heavy economy traffic (the bots make one purchase each at the start, then read their state
+  every 30 s; the ledger alone was measured at 2,057 transactions/s, `docs/BACKEND.md`).
 
 ## Tests
 

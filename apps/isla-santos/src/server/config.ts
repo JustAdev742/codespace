@@ -73,7 +73,7 @@ const EnvSchema = z.object({
   TICK_HZ: int(1, 120).default(30),
   SNAPSHOT_HZ: int(1, 120).default(20),
   SESSION_CAPACITY: int(1, 128).default(32),
-  MAX_SESSIONS: int(1, 10_000).default(64),
+  MAX_SESSIONS: int(1, 10_000).default(8),
   INTEREST_NEAR_M: z.coerce.number().positive().default(250),
   INTEREST_FAR_M: z.coerce.number().positive().default(900),
   INTEREST_FAR_DIVISOR: int(1, 60).default(4),

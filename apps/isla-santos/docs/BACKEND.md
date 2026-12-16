@@ -122,7 +122,7 @@ values (`KEY=`) mean "use the default". Highlights:
 | `GUEST_ACCOUNTS` | true | allow `POST /auth/guest` |
 | `RL_AUTH_IP`, `RL_AUTH_ACCOUNT`, `RL_GUEST_IP`, `RL_CONNECT_IP`, `RL_RPC_ACCOUNT` | 20/30, 8/10, 5/3, 30/60, 40/240 | token buckets `<burst>/<refill per minute>` |
 | `TICK_HZ`, `SNAPSHOT_HZ` | 30, 20 | simulation and snapshot rates |
-| `SESSION_CAPACITY`, `MAX_SESSIONS` | 32, 64 | players per session (at most 128; 64 measured), sessions per process |
+| `SESSION_CAPACITY`, `MAX_SESSIONS` | 32, 8 | players per session (at most 128; up to 64 measured), sessions per process (8 x 32 = 256 players: the largest measured load) |
 | `INTEREST_NEAR_M`, `INTEREST_FAR_M`, `INTEREST_FAR_DIVISOR`, `BLIP_INTERVAL_MS` | 250, 900, 4, 2000 | interest management (`docs/NETWORK.md`) |
 | `RECONNECT_GRACE_S`, `INVITE_TTL_S` | 60, 600 | |
 | `RESPAWN_DELAY_MS`, `AUTOSAVE_S` | 6000, 30 | automatic respawn; position/vitals autosave |
