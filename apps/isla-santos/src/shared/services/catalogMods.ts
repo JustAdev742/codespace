@@ -66,13 +66,16 @@ export function modsForSlot(slot: ModSlot): ModOption[] {
   return MOD_OPTIONS.filter((o) => o.slot === slot);
 }
 
+/** Labour charged once per customisation order that changes anything (so no order is free). */
+export const MOD_LABOUR_FEE = 100;
+
 /** A customisation order: slot -> option id. Missing slots are left as they are. */
 export type VehicleMods = Partial<Record<ModSlot, string>>;
 
 /**
  * Validate a customisation order against the catalogue and the vehicle's current tuning.
- * Returns the options that actually change (already fitted options are free and skipped)
- * and their total price, or an error message.
+ * Returns the options that actually change (already fitted options are skipped) and the
+ * total price (their prices plus MOD_LABOUR_FEE), or an error message.
  */
 export function priceMods(
   current: Record<string, unknown> | null,
@@ -93,5 +96,5 @@ export function priceMods(
     changes.push(opt);
     price += opt.price;
   }
-  return { ok: true, changes, price };
+  return { ok: true, changes, price: changes.length ? price + MOD_LABOUR_FEE : 0 };
 }

@@ -5,7 +5,7 @@ import { GameError, ErrorCode } from '../errors';
 import type { Db, Queryable } from '../db/db';
 import { lockAccount } from '../db/repo/accounts';
 import { audit } from '../db/repo/audit';
-import { getOwnedCharacter, insertCharacter, listCharacters, MAX_CHARACTERS_PER_ACCOUNT, type Character } from '../db/repo/characters';
+import { getOwnedCharacter, insertCharacter, listCharacters, MAX_CHARACTERS_PER_ACCOUNT, updateAppearance, type Character } from '../db/repo/characters';
 import { createWallets, getBalances, postTransaction, type PostingLine } from '../db/repo/ledger';
 import { insertVehicle } from '../db/repo/vehicles';
 import type { Log } from '../log';
@@ -84,6 +84,16 @@ export class CharacterService {
     });
     this.log.info({ accountId, characterId: info.id }, '[characters] created');
     return info;
+  }
+
+  /** Change a character's appearance (seen by others from the next session join). */
+  async setAppearance(accountId: string, characterId: string, input: unknown, ctx: { ip?: string | null } = {}): Promise<CharacterInfo> {
+    const appearance = AppearanceSchema.safeParse(input);
+    if (!appearance.success) throw new GameError(ErrorCode.BadRequest, 'invalid appearance');
+    const c = await this.get(accountId, characterId);
+    await updateAppearance(this.db, c.id, appearance.data as CharacterAppearance);
+    await audit(this.db, { action: 'character.appearance', accountId, characterId: c.id, ip: ctx.ip ?? null, details: {} });
+    return this.#info(this.db, { ...c, appearance: appearance.data as CharacterAppearance });
   }
 
   async #info(q: Queryable, c: Character): Promise<CharacterInfo> {

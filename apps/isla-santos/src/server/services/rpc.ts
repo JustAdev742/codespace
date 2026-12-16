@@ -105,6 +105,7 @@ const HANDLERS: HandlerTable = {
     const vit = me.sessionId ? me.vitals() : { health: c.health, armor: c.armor };
     const state: CharacterState = {
       character: { id: c.id, name: c.name, repXp: c.repXp, repLevel: c.repLevel, nextLevelXp: xpForLevel(c.repLevel + 1) },
+      stats: c.stats ?? {},
       balances, inventory, vehicles, properties, businesses, health: vit.health, armor: vit.armor,
       activeMission: me.missionState(),
     };
@@ -114,6 +115,7 @@ const HANDLERS: HandlerTable = {
   'wallet.withdraw': async (d, me, p, idem) => money(await d.economy.transfer(me.characterId, idem, { from: 'bank', amount: p.amount })),
   'shop.buyVehicle': async (d, me, p, idem) => money(await d.economy.buyVehicle(me.characterId, idem, p)),
   'shop.buyProperty': async (d, me, p, idem) => money(await d.economy.buyProperty(me.characterId, idem, p)),
+  'shop.sellProperty': async (d, me, p, idem) => money(await d.economy.sellProperty(me.characterId, idem, p)),
   'shop.buyWeapon': async (d, me, p, idem) => {
     const r = await d.economy.buyWeapon(me.characterId, idem, p);
     await me.syncInventory();
@@ -160,6 +162,7 @@ const HANDLERS: HandlerTable = {
   },
   'garage.insure': async (d, me, p, idem) => money(await d.economy.insureVehicle(me.characterId, idem, p)),
   'garage.claim': async (d, me, p, idem) => money(await d.economy.claimInsurance(me.characterId, idem, p)),
+  'garage.customise': async (d, me, p, idem) => money(await d.economy.customiseVehicle(me.characterId, idem, p)),
   'vehicle.enter': async (_d, me, p) => {
     requireSession(me);
     return me.enterVehicle(p.netId, p.seat);

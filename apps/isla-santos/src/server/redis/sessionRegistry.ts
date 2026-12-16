@@ -188,6 +188,37 @@ export class SessionRegistry {
   }
 
   /**
+   * Public sessions that are not draining, fullest first (the session browser). Cluster-wide
+   * with Redis, this process's own otherwise.
+   */
+  async openSessions(limit = 50): Promise<SessionAd[]> {
+    const l = this.link;
+    if (l?.available) {
+      try {
+        const ids = await l.client.zrevrange(l.key('sessions', 'open'), 0, Math.max(0, limit - 1));
+        if (ids.length === 0) return [];
+        const m = l.client.multi();
+        for (const id of ids) m.hgetall(l.key('session', id));
+        const rows = (await m.exec()) ?? [];
+        const out: SessionAd[] = [];
+        rows.forEach(([err, h], i) => {
+          if (err || !h) return;
+          const ad = hashToAd(ids[i]!, h as Record<string, string>);
+          if (ad && ad.type === 'public' && !ad.draining) out.push(ad);
+        });
+        return out;
+      } catch (err) {
+        this.log.debug({ err }, '[sessions] openSessions failed, local only');
+      }
+    }
+    return this.#localSessions
+      .values()
+      .filter((s) => s.type === 'public' && !s.draining)
+      .sort((a, b) => b.players - a.players)
+      .slice(0, limit);
+  }
+
+  /**
    * Find the fullest public session with a free seat (cluster-wide) and reserve the seat.
    * `excludeServerId` skips sessions of one server (e.g. a draining caller).
    */

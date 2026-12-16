@@ -146,7 +146,7 @@ export class App {
     this.game?.attach(this.http.server);
     registerRoutes(this.http, {
       cfg, auth: this.auth, characters: this.characters, economy: this.economy, missions: this.missions, friends: this.friends, limiter: this.limiter,
-      health: () => this.health(), metrics: () => this.metricsReport(),
+      registry: this.registry, health: () => this.health(), metrics: () => this.metricsReport(),
     });
   }
 

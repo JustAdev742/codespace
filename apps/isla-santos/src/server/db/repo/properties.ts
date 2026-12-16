@@ -42,3 +42,22 @@ export async function insertProperty(tx: Tx, characterId: string, propertyId: st
     throw err;
   }
 }
+
+/** Lock one owned property of the character (null if it is not theirs). */
+export async function lockProperty(tx: Tx, characterId: string, ownedPropertyId: string): Promise<OwnedProperty | null> {
+  const { rows } = await tx.query<Row>(
+    'SELECT id, character_id, property_id, purchase_price, purchased_at FROM owned_properties WHERE id = $1 AND character_id = $2 FOR UPDATE',
+    [ownedPropertyId, characterId],
+  );
+  return rows[0] ? toProperty(rows[0]) : null;
+}
+
+/** Vehicles kept in the property's garage (selling it is refused while any are). */
+export async function vehiclesInGarage(q: Queryable, ownedPropertyId: string): Promise<number> {
+  const { rows } = await q.query<{ n: string }>('SELECT count(*)::text AS n FROM owned_vehicles WHERE garage_property_id = $1', [ownedPropertyId]);
+  return Number(rows[0]?.n ?? 0);
+}
+
+export async function deleteProperty(tx: Tx, ownedPropertyId: string): Promise<void> {
+  await tx.query('DELETE FROM owned_properties WHERE id = $1', [ownedPropertyId]);
+}

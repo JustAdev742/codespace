@@ -3,16 +3,17 @@ import {
   type BusinessDef, type BusinessUpgradeId,
 } from '../../shared/services/catalog';
 import type { BalancesDto, BusinessDto, InventoryDto, PropertyDto, VehicleDto } from '../../shared/services/dto';
-import { businessSaleValue, insuranceDeductible, insurancePremium, repairPrice, saleXp, simulateBusiness } from '../../shared/services/rules';
+import { priceMods, type VehicleMods } from '../../shared/services/catalogMods';
+import { businessSaleValue, insuranceDeductible, insurancePremium, levelForXp, propertyResaleValue, repairPrice, saleXp, simulateBusiness } from '../../shared/services/rules';
 import { GameError, ErrorCode } from '../errors';
 import type { Db, Tx } from '../db/db';
 import { audit } from '../db/repo/audit';
-import { insertBusiness, listBusinesses, lockBusiness, updateBusiness, type Business } from '../db/repo/businesses';
+import { deleteBusiness, insertBusiness, listBusinesses, lockBusiness, lockBusinessOfProperty, updateBusiness, type Business } from '../db/repo/businesses';
 import { addReputation, getCharacter } from '../db/repo/characters';
 import { addAmmo, addItem, getInventory, insertWeapon } from '../db/repo/inventory';
 import { getBalances, runLedgerOp, statement, type Balances, type LedgerBodyResult, type LedgerOutcome, type LedgerStatementLine, type PostingLine } from '../db/repo/ledger';
-import { insertProperty, listProperties, type OwnedProperty } from '../db/repo/properties';
-import { insertVehicle, listVehicles, lockVehicle, occupiedSlots, repairVehicleRow, restoreDestroyedVehicle, setVehicleInsured, type OwnedVehicle, type SlotRef } from '../db/repo/vehicles';
+import { deleteProperty, insertProperty, listProperties, lockProperty, vehiclesInGarage, type OwnedProperty } from '../db/repo/properties';
+import { insertVehicle, listVehicles, lockVehicle, occupiedSlots, repairVehicleRow, restoreDestroyedVehicle, setVehicleInsured, setVehicleTuning, type OwnedVehicle, type SlotRef } from '../db/repo/vehicles';
 import type { Log } from '../log';
 
 /**
@@ -232,6 +233,63 @@ export class Economy {
       return {
         result: { property: propertyDto(property), business: business ? businessDto(business) : null, price: listing.price },
         lines: paymentLines(characterId, b, listing.price, pay),
+      };
+    });
+  }
+
+  /**
+   * Sell an owned property back for PROPERTY_RESALE_RATE of what was paid (cash, from
+   * system:vendor). Refused while vehicles are kept in its garage or its business holds stock;
+   * the business (supplies, upgrades) goes with the property.
+   */
+  async sellProperty(characterId: string, key: string, p: { ownedPropertyId: unknown }): Promise<EconomyResult<{ propertyId: string; refund: number }>> {
+    const ownedPropertyId = id(p.ownedPropertyId, 'ownedPropertyId');
+    return this.#op(characterId, 'sellProperty', key, 'property.sale', { ownedPropertyId }, async (tx) => {
+      const owned = await lockProperty(tx, characterId, ownedPropertyId);
+      if (!owned) throw new GameError(ErrorCode.NotFound, 'property not found');
+      if ((await vehiclesInGarage(tx, owned.id)) > 0) throw new GameError(ErrorCode.InvalidState, 'move the vehicles out of its garage first');
+      const biz = await lockBusinessOfProperty(tx, owned.id);
+      if (biz) {
+        const def = catalog.business(biz.type);
+        const state = def ? advance(def, biz, this.clock()) : biz;
+        if (state.stock > 0) throw new GameError(ErrorCode.InvalidState, 'sell the business stock first');
+        await deleteBusiness(tx, biz.id);
+      }
+      await deleteProperty(tx, owned.id);
+      const refund = propertyResaleValue(owned.purchasePrice);
+      await audit(tx, { action: 'economy.sale', characterId, details: { kind: 'property', id: owned.propertyId, ownedPropertyId: owned.id, refund } });
+      return {
+        result: { propertyId: owned.propertyId, refund },
+        lines: [{ system: 'system:vendor', amount: -refund }, { characterId, kind: 'cash', amount: refund }],
+      };
+    });
+  }
+
+  /**
+   * Fit cosmetic modifications (src/shared/services/catalogMods.ts). Options already fitted
+   * are skipped and free options cost nothing; the vehicle's tuning blob is updated in the
+   * same transaction as the payment.
+   */
+  async customiseVehicle(characterId: string, key: string, p: { vehicleId: unknown; mods: unknown; pay?: unknown }): Promise<EconomyResult<{ vehicle: VehicleDto; price: number }>> {
+    const vehicleId = id(p.vehicleId, 'vehicleId');
+    const pay = paySource(p.pay);
+    const mods = (p.mods && typeof p.mods === 'object' && !Array.isArray(p.mods) ? p.mods : {}) as VehicleMods;
+    return this.#op(characterId, 'customiseVehicle', key, 'vehicle.customise', { vehicleId, mods, pay }, async (tx, b) => {
+      const v = await lockVehicle(tx, characterId, vehicleId);
+      if (!v) throw new GameError(ErrorCode.NotFound, 'vehicle not found');
+      if (v.state === 'destroyed') throw new GameError(ErrorCode.InvalidState, 'a destroyed vehicle cannot be modified');
+      const c = await getCharacter(tx, characterId);
+      if (!c) throw new GameError(ErrorCode.NoCharacter, 'character not found');
+      const quote = priceMods(v.tuning, mods, levelForXp(c.repXp));
+      if (!quote.ok) throw new GameError(quote.error, quote.message);
+      if (quote.changes.length === 0) throw new GameError(ErrorCode.InvalidState, 'those modifications are already fitted');
+      const tuning: Record<string, unknown> = { ...v.tuning };
+      for (const o of quote.changes) tuning[o.slot] = o.id;
+      await setVehicleTuning(tx, characterId, v.id, tuning);
+      await audit(tx, { action: 'economy.customise', characterId, details: { vehicleId, mods: quote.changes.map((o) => o.id), price: quote.price } });
+      return {
+        result: { vehicle: vehicleDto({ ...v, tuning }), price: quote.price },
+        lines: paymentLines(characterId, b, quote.price, pay),
       };
     });
   }

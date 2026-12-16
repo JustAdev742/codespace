@@ -120,7 +120,7 @@ describe('LocalEconomy (single-player rules)', () => {
     const { eco, save } = economy(0, 50_000);
     const car = save.vehicles[0]!;
     const r = eco.customiseVehicle(car.id, { paint: 'paint:sunset_amber', wheels: 'wheels:split_5' });
-    expect(r.price).toBe(900 + 1_100);
+    expect(r.price).toBe(900 + 1_100 + 100);
     expect(r.vehicle.tuning).toEqual({ paint: 'paint:sunset_amber', wheels: 'wheels:split_5' });
     expect(code(() => eco.customiseVehicle(car.id, { paint: 'paint:sunset_amber' }))).toBe('invalid_state');
     expect(code(() => eco.customiseVehicle(car.id, { paint: 'paint:midnight_chrome' }))).toBe('forbidden');

@@ -58,6 +58,16 @@ export async function lockBusiness(tx: Tx, characterId: string, businessId: stri
   return rows[0] ? toBusiness(rows[0]) : null;
 }
 
+/** Lock the business that came with an owned property, if any. */
+export async function lockBusinessOfProperty(tx: Tx, ownedPropertyId: string): Promise<Business | null> {
+  const { rows } = await tx.query<Row>(`SELECT ${COLS} FROM businesses WHERE owned_property_id = $1 FOR UPDATE`, [ownedPropertyId]);
+  return rows[0] ? toBusiness(rows[0]) : null;
+}
+
+export async function deleteBusiness(tx: Tx, businessId: string): Promise<void> {
+  await tx.query('DELETE FROM businesses WHERE id = $1', [businessId]);
+}
+
 export async function insertBusiness(tx: Tx, b: { characterId: string; type: BusinessType; ownedPropertyId: string; at: Date }): Promise<Business> {
   const { rows } = await tx.query<Row>(
     `INSERT INTO businesses (character_id, business_type, owned_property_id, last_production_at) VALUES ($1, $2, $3, $4) RETURNING ${COLS}`,

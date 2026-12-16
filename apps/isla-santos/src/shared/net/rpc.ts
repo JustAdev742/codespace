@@ -24,6 +24,7 @@ const WeaponCat = z.string().regex(/^weapon:[a-z0-9_]{1,40}$/);
 const AmmoCat = z.string().regex(/^ammo:[a-z0-9_]{1,40}$/);
 const ItemCat = z.string().regex(/^item:[a-z0-9_]{1,40}$/);
 const MissionCat = z.string().regex(/^mission:[a-z0-9_]{1,60}$/);
+const ModId = z.string().regex(/^[a-z]{1,12}:[a-z0-9_]{1,40}$/);
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 const Empty = z.strictObject({});
 
@@ -35,6 +36,8 @@ export const RPC_METHODS = {
   'wallet.withdraw': { params: z.strictObject({ amount: z.number().int().min(1).max(1_000_000_000) }), idem: true },
   'shop.buyVehicle': { params: z.strictObject({ vehicleId: VehicleCat, pay: Pay }), idem: true },
   'shop.buyProperty': { params: z.strictObject({ propertyId: PropertyCat, pay: Pay }), idem: true },
+  /** Sell an owned property back (PROPERTY_RESALE_RATE of what was paid, in cash). */
+  'shop.sellProperty': { params: z.strictObject({ ownedPropertyId: DbId }), idem: true },
   'shop.buyWeapon': { params: z.strictObject({ weaponId: WeaponCat, pay: Pay }), idem: true },
   'shop.buyAmmo': { params: z.strictObject({ ammoId: AmmoCat, packs: z.number().int().min(1).max(100), pay: Pay }), idem: true },
   'shop.buyItem': { params: z.strictObject({ itemId: ItemCat, quantity: z.number().int().min(1).max(100), pay: Pay }), idem: true },
@@ -49,6 +52,15 @@ export const RPC_METHODS = {
   'garage.insure': { params: z.strictObject({ vehicleId: DbId, pay: Pay }), idem: true },
   /** Restore a destroyed, insured vehicle for the deductible. */
   'garage.claim': { params: z.strictObject({ vehicleId: DbId, pay: Pay }), idem: true },
+  /** Fit cosmetic modifications (src/shared/services/catalogMods.ts): slot -> option id. */
+  'garage.customise': {
+    params: z.strictObject({
+      vehicleId: DbId,
+      mods: z.strictObject({ paint: ModId.optional(), wheels: ModId.optional(), tint: ModId.optional(), plate: ModId.optional() }),
+      pay: Pay,
+    }),
+    idem: true,
+  },
   /** Enter a session vehicle by net id; seat 0 = driver (personal vehicles: owner only). */
   'vehicle.enter': { params: z.strictObject({ netId: U32, seat: z.number().int().min(0).max(15).optional() }), idem: false },
   'vehicle.exit': { params: Empty, idem: false },
@@ -87,6 +99,8 @@ export interface MoneyResult<T> {
 
 export interface CharacterState {
   character: { id: string; name: string; repXp: number; repLevel: number; nextLevelXp: number };
+  /** Career stats the server records (kills, deaths...). */
+  stats: Record<string, number>;
   balances: BalancesDto;
   inventory: InventoryDto;
   vehicles: VehicleDto[];

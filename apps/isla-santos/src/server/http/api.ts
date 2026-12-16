@@ -4,6 +4,7 @@ import type { AuthService, Principal, RequestContext } from '../auth/authService
 import type { ServerConfig } from '../config';
 import { ErrorCode, GameError } from '../errors';
 import type { RateLimiter } from '../redis/rateLimit';
+import type { SessionRegistry } from '../redis/sessionRegistry';
 import type { CharacterService } from '../services/characters';
 import type { Economy } from '../services/economy';
 import type { FriendService } from '../services/friends';
@@ -30,6 +31,8 @@ import { Reply, type HttpApi, type HttpRequest } from './http';
  *   GET  /characters/:id             (Bearer)    -> character, inventory, vehicles, properties,
  *                                                   businesses, mission progress
  *   GET  /characters/:id/statement?limit=50 (Bearer) -> {lines} (ledger history)
+ *   POST /characters/:id/appearance {appearance} (Bearer) -> {character}
+ *   GET  /sessions                   (Bearer)    -> {sessions} public sessions (session browser)
  *   GET  /friends                    (Bearer)    -> {friends (with online), incoming, outgoing}
  *   POST /friends/request {username} (Bearer)    -> {status: requested|accepted, accountId}
  *   POST /friends/respond {accountId, accept} (Bearer) -> {ok}
@@ -48,6 +51,8 @@ export interface ApiContext {
   missions: MissionService;
   friends: FriendService;
   limiter: RateLimiter;
+  /** Session browser source; absent = GET /sessions answers an empty list. */
+  registry?: SessionRegistry;
   health(): Promise<HealthReport>;
   metrics(): Promise<MetricsReport>;
 }
@@ -172,6 +177,22 @@ export function registerRoutes(http: HttpApi, c: ApiContext): void {
     await c.characters.get(p.accountId, id);
     const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50));
     return { lines: await c.economy.statement(id, limit) };
+  });
+
+  http.post('/characters/:id/appearance', async (req) => {
+    const p = await principal(req);
+    const id = characterId(req);
+    const b = await req.json();
+    return { character: await c.characters.setAppearance(p.accountId, id, b.appearance, { ip: req.ip }) };
+  });
+
+  // --- session browser -----------------------------------------------------------------------
+  http.get('/sessions', async (req) => {
+    await principal(req);
+    const ads = c.registry ? await c.registry.openSessions(50) : [];
+    return {
+      sessions: ads.map((a) => ({ sessionId: a.sessionId, type: a.type, players: a.players, capacity: a.capacity, serverId: a.serverId, full: a.players >= a.capacity })),
+    };
   });
 
   // --- friends -----------------------------------------------------------------------------

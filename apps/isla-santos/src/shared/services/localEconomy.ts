@@ -278,11 +278,11 @@ export class LocalEconomy {
     const quote = priceMods(v.tuning, mods, this.level);
     if (!quote.ok) return fail(quote.error, quote.message);
     if (quote.changes.length === 0) fail(ErrorCode.InvalidState, 'those modifications are already fitted');
-    const lines = quote.price > 0 ? this.#payment(quote.price, pay) : [];
+    const lines = this.#payment(quote.price, pay);
     const tuning = { ...v.tuning };
     for (const o of quote.changes) tuning[o.slot] = o.id;
     v.tuning = tuning;
-    if (lines.length) this.#post(lines, 'vehicle.customise');
+    this.#post(lines, 'vehicle.customise');
     return { vehicle: { ...v }, price: quote.price, balances: this.balances() };
   }
 
