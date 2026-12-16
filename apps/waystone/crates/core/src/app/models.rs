@@ -30,21 +30,31 @@ pub struct AppLauncher {
     pub extra_args: Vec<String>,
 }
 
+impl AppLauncher {
+    /// Host memory for an engine's prompt cache (lets a conversation resume without re-reading
+    /// its history): a sixteenth of RAM, from 64 MiB to 1 GiB.
+    fn cache_ram_mb(&self) -> u32 {
+        let ram_total_mb = self.hardware.read().unwrap_or_else(|e| e.into_inner()).ram_total_mb;
+        (ram_total_mb / 16).clamp(64, 1024) as u32
+    }
+}
+
 #[async_trait]
 impl Launcher for AppLauncher {
+    fn cache_mb(&self, spec: &LoadSpec) -> u64 {
+        if spec.embedding { 0 } else { self.cache_ram_mb() as u64 }
+    }
+
     async fn launch(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>> {
         let Some(binary) = &self.binary else {
             return Err(Error::Engine("the inference engine (llama-server) was not found. Reinstall Waystone, or set WAYSTONE_LLAMA_SERVER to the engine's path.".into()));
         };
-        let (threads, ram_total_mb) = {
+        let threads = {
             let hw = self.hardware.read().unwrap_or_else(|e| e.into_inner());
             let settings = self.settings.read().unwrap_or_else(|e| e.into_inner());
-            (settings.threads.unwrap_or_else(|| hw.engine_threads()), hw.ram_total_mb)
+            settings.threads.unwrap_or_else(|| hw.engine_threads())
         };
-        // Host memory for the engine's prompt cache (lets a conversation resume without
-        // re-reading its history): a sixteenth of RAM, within sensible bounds.
-        let cache_ram_mb = (ram_total_mb / 16).clamp(64, 1024) as u32;
-        let inner = LlamaLauncher { binary: binary.clone(), threads, cache_ram_mb, memory_limit_mb: None, extra_args: self.extra_args.clone(), repack: false };
+        let inner = LlamaLauncher { binary: binary.clone(), threads, cache_ram_mb: self.cache_ram_mb(), memory_limit_mb: None, extra_args: self.extra_args.clone(), repack: false };
         inner.launch(spec).await
     }
 }

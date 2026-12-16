@@ -9,6 +9,7 @@ use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
 use waystone_core::app::complete::CompletionRequest;
 use waystone_core::app::{App, AppConfig, AppEvent, VERSION};
+use waystone_core::catalog::{Fit, Role};
 use waystone_core::download::DownloadState;
 use waystone_core::engine::ChatMessage;
 use waystone_core::route::{Mode, TaskKind};
@@ -107,8 +108,14 @@ enum ModelAction {
     Remove { id: String },
 }
 
+/// Memory, in the binary gigabytes operating systems report.
 fn gb(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / (1u64 << 30) as f64)
+}
+
+/// File and download sizes, in the decimal gigabytes the model hosts list.
+fn file_gb(bytes: u64) -> String {
+    format!("{:.2} GB", bytes as f64 / 1e9)
 }
 
 fn open_browser(url: &str) {
@@ -215,9 +222,11 @@ async fn doctor(app: &App, as_json: bool) -> anyhow::Result<()> {
 }
 
 async fn list_models(app: &App) -> anyhow::Result<()> {
-    println!("{:<22} {:<16} {:>9}  {:<10} {:<9} {}", "ID", "NAME", "DOWNLOAD", "FIT", "SPEED", "STATE");
+    println!("{:<22} {:<18} {:>9}  {:<8} {:<9} {}", "ID", "NAME", "DOWNLOAD", "FIT", "SPEED", "STATE");
     for m in app.models().await? {
         let speed = match (m.assessment.est_tps, m.assessment.tps_is_measured) {
+            // An embedding model reads text; it never writes, so it has no writing speed.
+            _ if m.model.role != Role::Chat => "-".into(),
             (Some(t), true) => format!("{t:.1} t/s"),
             (Some(t), false) => format!("~{t:.0} t/s"),
             _ => "?".into(),
@@ -228,8 +237,12 @@ async fn list_models(app: &App) -> anyhow::Result<()> {
             (false, _, true) => "suggested for this device",
             _ => "",
         };
-        let fit = format!("{:?}", m.assessment.fit).to_lowercase();
-        println!("{:<22} {:<16} {:>9}  {:<10} {:<9} {}", m.model.id, m.model.name, gb(m.model.file.bytes), fit, speed, state);
+        let fit = match m.assessment.fit {
+            Fit::Good => "good",
+            Fit::Tight => "tight",
+            Fit::TooBig => "too big",
+        };
+        println!("{:<22} {:<18} {:>9}  {:<8} {:<9} {}", m.model.id, m.model.name, file_gb(m.model.file.bytes), fit, speed, state);
     }
     Ok(())
 }
@@ -246,7 +259,7 @@ async fn install_model(app: &App, id: &str) -> anyhow::Result<()> {
         match events.recv().await {
             Ok(AppEvent::Download { progress }) if progress.model_id == id => match progress.state {
                 DownloadState::Downloading => {
-                    print!("\r  {} of {} ({}/s)    ", gb(progress.received), gb(progress.total), gb(progress.bytes_per_sec));
+                    print!("\r  {} of {} ({}/s)    ", file_gb(progress.received), file_gb(progress.total), file_gb(progress.bytes_per_sec));
                     let _ = std::io::stdout().flush();
                 }
                 DownloadState::Verifying => print!("\r  verifying SHA-256…                         "),

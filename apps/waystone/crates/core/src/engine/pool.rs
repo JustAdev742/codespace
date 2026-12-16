@@ -57,6 +57,11 @@ pub fn kv_bytes_per_token(info: &crate::gguf::GgufInfo) -> u64 {
 #[async_trait]
 pub trait Launcher: Send + Sync {
     async fn launch(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>>;
+    /// Memory in MiB a model launched for `spec` may take beyond `LoadSpec::estimate_mb` while
+    /// it runs: the prompt cache the engine fills as it answers. The pool reserves it.
+    fn cache_mb(&self, _spec: &LoadSpec) -> u64 {
+        0
+    }
 }
 
 /// Something that can say how much memory is available right now (replaceable in tests).
@@ -89,11 +94,15 @@ pub struct LlamaLauncher {
 
 #[async_trait]
 impl Launcher for LlamaLauncher {
+    fn cache_mb(&self, spec: &LoadSpec) -> u64 {
+        if spec.embedding { 0 } else { self.cache_ram_mb as u64 }
+    }
+
     async fn launch(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>> {
         let mut cfg = LlamaServerConfig::new(&self.binary, &spec.path, &spec.model_id);
         cfg.ctx = spec.ctx;
         cfg.threads = self.threads;
-        cfg.cache_ram_mb = if spec.embedding { 0 } else { self.cache_ram_mb };
+        cfg.cache_ram_mb = self.cache_mb(spec) as u32;
         cfg.embedding = spec.embedding;
         cfg.use_gpu = spec.use_gpu;
         cfg.memory_limit_mb = self.memory_limit_mb;
@@ -189,11 +198,23 @@ impl EnginePool {
     }
 
     /// What the system reports as available, less the model-file pages that loaded models read
-    /// for every token (the system counts those as reclaimable cache). With `skip_idle`, idle
-    /// models are treated as already unloaded.
+    /// for every token (the system counts those as reclaimable cache) and less what their prompt
+    /// caches may still take. With `skip_idle`, idle models are treated as already unloaded.
     fn system_available_mb(&self, slots: &[Slot], skip_idle: bool) -> u64 {
-        let in_use: u64 = slots.iter().filter(|s| !(skip_idle && Arc::strong_count(&s.engine) == 1)).filter_map(|s| s.engine.mapped_mb()).sum();
-        self.memory.available_mb().saturating_sub(in_use)
+        let kept = || slots.iter().filter(|s| !(skip_idle && Arc::strong_count(&s.engine) == 1));
+        let in_use: u64 = kept().filter_map(|s| s.engine.mapped_mb()).sum();
+        let growth: u64 = kept()
+            .map(|s| match s.engine.held_mb() {
+                Some(held) => self.footprint_mb(&s.spec).saturating_sub(held),
+                None => self.launcher.cache_mb(&s.spec),
+            })
+            .sum();
+        self.memory.available_mb().saturating_sub(in_use).saturating_sub(growth)
+    }
+
+    /// Memory in MiB a model holds once its prompt cache has filled.
+    fn footprint_mb(&self, spec: &LoadSpec) -> u64 {
+        spec.estimate_mb() + self.launcher.cache_mb(spec)
     }
 
     /// Memory a new model may take right now, given what is loaded: the smaller of what the
@@ -203,7 +224,7 @@ impl EnginePool {
         match self.budget_mb() {
             None => system,
             Some(budget) => {
-                let held: u64 = slots.iter().filter(|s| !(skip_idle && Arc::strong_count(&s.engine) == 1)).map(|s| s.spec.estimate_mb()).sum();
+                let held: u64 = slots.iter().filter(|s| !(skip_idle && Arc::strong_count(&s.engine) == 1)).map(|s| self.footprint_mb(&s.spec)).sum();
                 system.min(budget.saturating_sub(held) + self.reserve_mb())
             }
         }
@@ -226,7 +247,7 @@ impl EnginePool {
                 return true;
             }
             let ceiling = self.budget_mb().map(|b| b + self.reserve_mb()).unwrap_or(u64::MAX);
-            return spec.estimate_mb() + self.reserve_mb() <= self.memory.available_mb().min(ceiling);
+            return self.footprint_mb(spec) + self.reserve_mb() <= self.memory.available_mb().min(ceiling);
         };
         if slots.iter().any(|s| s.spec.model_id == spec.model_id && s.spec.ctx >= spec.ctx && s.engine.is_alive()) {
             return true;
@@ -239,7 +260,7 @@ impl EnginePool {
             None => system,
             Some(_) => system.min(self.headroom_mb(&slots, true)),
         };
-        spec.estimate_mb() + self.reserve_mb() <= allowed
+        self.footprint_mb(spec) + self.reserve_mb() <= allowed
     }
 
     /// Would this model fit right now without unloading anything? Used for helpers (the
@@ -249,7 +270,7 @@ impl EnginePool {
         if slots.iter().any(|s| s.spec.model_id == spec.model_id && s.engine.is_alive()) {
             return true;
         }
-        spec.estimate_mb() + self.reserve_mb() <= self.headroom_mb(&slots, false)
+        self.footprint_mb(spec) + self.reserve_mb() <= self.headroom_mb(&slots, false)
     }
 
     /// Get a ready engine for `spec`, loading it (and unloading idle models) if needed.
@@ -279,7 +300,7 @@ impl EnginePool {
             let _ = self.events.send(PoolEvent::Unloaded { model_id: old.spec.model_id, reason: "reloading with a larger context".into() });
         }
 
-        let need = spec.estimate_mb();
+        let need = self.footprint_mb(spec);
         let reserve = self.reserve_mb();
         loop {
             let available = self.headroom_mb(&slots, false);
@@ -407,9 +428,15 @@ mod tests {
         memory: Arc<FakeMemory>,
         launched: std::sync::Mutex<Vec<String>>,
         mapped: bool,
+        /// Prompt-cache allowance per engine (filled lazily in reality; never filled here).
+        cache: u64,
     }
     #[async_trait]
     impl Launcher for FakeLauncher {
+        fn cache_mb(&self, _spec: &LoadSpec) -> u64 {
+            self.cache
+        }
+
         async fn launch(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>> {
             self.launched.lock().unwrap().push(spec.model_id.clone());
             let file = spec.bytes >> 20;
@@ -478,9 +505,34 @@ mod tests {
     }
 
     fn pool_with(available_mb: u64, mapped: bool) -> (EnginePool, Arc<FakeLauncher>, Arc<FakeMemory>) {
+        pool_full(available_mb, mapped, 0)
+    }
+
+    fn pool_full(available_mb: u64, mapped: bool, cache: u64) -> (EnginePool, Arc<FakeLauncher>, Arc<FakeMemory>) {
         let memory = Arc::new(FakeMemory { available: AtomicU64::new(available_mb) });
-        let launcher = Arc::new(FakeLauncher { memory: memory.clone(), launched: Default::default(), mapped });
+        let launcher = Arc::new(FakeLauncher { memory: memory.clone(), launched: Default::default(), mapped, cache });
         (EnginePool::new(launcher.clone(), memory.clone()), launcher, memory)
+    }
+
+    #[tokio::test]
+    async fn reserves_room_for_prompt_caches_to_fill() {
+        // A holds 3386 MiB once loaded; B needs 2362 MiB; 1024 MiB stay in reserve. Right after
+        // A has loaded, the system reports 4614 MiB free: enough for B, unless each engine's
+        // prompt cache (1000 MiB here) is expected to fill, A's and B's alike.
+        let (a, b) = (spec("a", 3), spec("b", 2));
+        let (pool, _, _) = pool_full(8000, false, 0);
+        drop(pool.acquire(&a).await.unwrap());
+        assert!(pool.fits_alongside(&b).await, "without prompt caches B fits next to A");
+
+        let (pool, launcher, memory) = pool_full(8000, false, 1000);
+        drop(pool.acquire(&a).await.unwrap());
+        assert_eq!(memory.available.load(Ordering::SeqCst), 8000 - a.estimate_mb());
+        assert!(!pool.fits_alongside(&b).await, "A's cache may still grow by 1000 MiB and B's by as much");
+        assert!(pool.could_fit(&b).await, "B fits once A is unloaded");
+        drop(pool.acquire(&b).await.unwrap());
+        let ids: Vec<String> = pool.loaded().await.into_iter().map(|l| l.model_id).collect();
+        assert_eq!(ids, ["b"], "A was unloaded to make room");
+        assert_eq!(launcher.launched.lock().unwrap().as_slice(), ["a", "b"]);
     }
 
     #[tokio::test]

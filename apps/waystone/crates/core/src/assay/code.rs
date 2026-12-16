@@ -230,6 +230,13 @@ fn inline_test_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^(?:assert\s+.+|[A-Za-z_][A-Za-z0-9_.]*\(.*\)\s*==\s*.+)$").unwrap())
 }
 
+/// A line of the request, outside code fences, that is itself an assert statement calling
+/// something: tests pasted as plain text ("Tests:\nassert f(2) == 4").
+fn bare_assert_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?m)^[ \t]*(assert[ \t]+[^\n`]*\([^\n`]*?)[ \t;]*$").unwrap())
+}
+
 /// Collect the tests a request carries. `lenient` also reads plain statements of behaviour
 /// ("`f(2)` returns `4`") as expectations. That is right when new code is being asked for; in
 /// a bug report the same words usually describe what goes wrong, so there only wording that
@@ -253,6 +260,14 @@ pub fn test_material(prompt: &str, lenient: bool) -> TestMaterial {
         let span = cap[1].trim();
         if inline_test_re().is_match(span) && m.spans.len() < 16 && !m.spans.iter().any(|x| x == span) {
             m.spans.push(span.to_string());
+        }
+    }
+    // Asserts pasted as plain lines. A line that only reads like one ("assert that it works")
+    // is left out; one that is not valid Python is skipped by the runner, never counted.
+    for cap in bare_assert_re().captures_iter(&prose) {
+        let line = cap[1].trim();
+        if !line.starts_with("assert that ") && inline_test_re().is_match(line) && m.spans.len() < 16 && !m.spans.iter().any(|x| x == line) {
+            m.spans.push(line.to_string());
         }
     }
     m
@@ -702,6 +717,11 @@ mod tests {
         assert_eq!(test_material(report, true).expectations.len(), 2);
         assert!(test_material("Explain what `len(x)` does. No tests here.", true).is_empty());
         assert!(test_material("```python\ndef f(x):\n    return x\n```", true).is_empty());
+        // Tests pasted as plain lines, without a fence.
+        let plain = "Write a Python function is_prime(n).\nTests:\nassert is_prime(7)\nassert not is_prime(9);\n\n  assert is_prime(2) == True\nassert that it rejects 1 (not prime).\nPlease assert nothing (this is prose).\n```python\nassert is_prime(3)\n```";
+        let m = test_material(plain, true);
+        assert_eq!(m.spans, ["assert is_prime(7)", "assert not is_prime(9)", "assert is_prime(2) == True"]);
+        assert_eq!(m.blocks, ["assert is_prime(3)\n"]);
     }
 
     #[tokio::test]

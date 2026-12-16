@@ -156,10 +156,13 @@ pub struct SpeedRef {
 }
 
 /// Fixed per-token cost that does not depend on model size (sampling, threading), in seconds.
-/// Fitted on the reference machine; see docs/MEASUREMENTS.md.
-const FIXED_S_PER_TOKEN: f64 = 0.020;
-/// Effective weight-streaming bandwidth as a fraction of the start-up copy-bandwidth probe.
-const PROBE_TO_EFFECTIVE: f64 = 0.55;
+/// Fitted on the reference machine with nothing else running: milliseconds per token =
+/// 2.1 + 58.9 x GiB read per token (docs/MEASUREMENTS.md, section 2.3).
+const FIXED_S_PER_TOKEN: f64 = 0.0021;
+/// Effective weight-streaming bandwidth as a fraction of the start-up copy-bandwidth probe:
+/// 17.0 GiB/s effective (the fit above) against a median probe of 31.8 GiB/s on the same
+/// quiet machine (docs/MEASUREMENTS.md, section 2.4).
+const PROBE_TO_EFFECTIVE: f64 = 0.53;
 
 /// Estimate CPU generation speed from the "bandwidth law": a token costs a fixed overhead plus
 /// one pass over the weights at the machine's effective memory bandwidth.
