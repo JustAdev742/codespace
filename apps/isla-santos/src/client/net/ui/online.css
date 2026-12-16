@@ -5,7 +5,7 @@
 
 /* --- hub layout ------------------------------------------------------------------------------- */
 .ol-tabs { position: absolute; left: var(--safe); top: calc(var(--safe) + 50px); }
-.ol-body { position: absolute; left: var(--safe); right: var(--safe); top: calc(var(--safe) + 104px); bottom: calc(var(--safe) + 44px); display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: clamp(20px, 3vw, 48px); }
+.ol-body { position: absolute; left: var(--safe); right: var(--safe); top: calc(var(--safe) + 104px); bottom: calc(var(--safe) + 44px); display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: clamp(20px, 3cqw, 48px); }
 .ol-body.single { grid-template-columns: minmax(0, 860px); }
 .ol-menu { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
 .ol-menu .menu-item { font-size: 30px; }
@@ -113,28 +113,28 @@
 .ol-net .sep { width: 1px; height: 12px; background: var(--line); }
 .ol-net .ms { font-variant-numeric: tabular-nums; color: var(--ink-100); }
 
-.ol-reconnect { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); width: min(440px, 86vw); padding: 22px 24px; text-align: left; border-radius: var(--radius); background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); animation: ol-rise 260ms var(--ease-out); }
+.ol-reconnect { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); width: min(440px, 86cqw); padding: 22px 24px; text-align: left; border-radius: var(--radius); background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); animation: ol-rise 260ms var(--ease-out); }
 .ol-reconnect h2 { margin: 0 0 8px; display: flex; align-items: center; gap: 12px; font: 800 26px/1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
 .ol-reconnect p { margin: 0; color: var(--ink-200); font-size: 14px; line-height: 1.5; }
 .ol-reconnect .meta { margin-top: 10px; color: var(--ink-300); font: 600 13px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; }
 .ol-reconnect .ol-actions { margin-top: 16px; }
 
-.ol-players { position: absolute; left: 50%; top: calc(var(--safe) + 44px); transform: translateX(-50%); width: min(520px, 90vw); padding: 16px 18px 12px; border-radius: var(--radius); background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); animation: fade-in 140ms ease-out; }
+.ol-players { position: absolute; left: 50%; top: calc(var(--safe) + 44px); transform: translateX(-50%); width: min(520px, 90cqw); padding: 16px 18px 12px; border-radius: var(--radius); background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); animation: fade-in 140ms ease-out; }
 .ol-players header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .ol-players header b { font: 800 22px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
 .ol-players header span { color: var(--ink-300); font: 600 14px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; }
-.ol-players ol { list-style: none; margin: 6px 0 0; padding: 0; max-height: 52vh; overflow: hidden; }
+.ol-players ol { list-style: none; margin: 6px 0 0; padding: 0; max-height: 52cqh; overflow: hidden; }
 .ol-players li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 4px; border-bottom: 1px solid rgba(230, 235, 240, 0.05); font: 600 17px/1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
 .ol-players li .rank { display: inline-grid; place-items: center; height: 22px; border-radius: 5px; background: var(--ink-700); color: var(--ink-200); font: 700 12px/1 var(--font-display); }
 .ol-players li.me { color: var(--amber); }
 .ol-players li .tag { color: var(--ink-300); font-size: 13px; letter-spacing: 0.14em; }
 
-.ol-feed { position: absolute; left: var(--safe); bottom: calc(var(--safe) + 296px); width: min(440px, 44vw); display: flex; flex-direction: column; gap: 3px; }
+.ol-feed { position: absolute; left: var(--safe); bottom: calc(var(--safe) + 296px); width: min(440px, 44cqw); display: flex; flex-direction: column; gap: 3px; }
 .ol-feed .line { padding: 4px 10px; border-radius: 6px; background: rgba(5, 7, 10, 0.5); font-size: 14px; line-height: 1.35; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); transition: opacity 600ms; animation: toast-in 260ms var(--ease-out); overflow-wrap: anywhere; }
 .ol-feed .line b { color: var(--amber); font-weight: 650; margin-right: 6px; }
 .ol-feed .line.system { color: var(--ink-300); font-style: italic; }
 .ol-feed .line.old { opacity: 0; }
-.ol-chat { position: absolute; left: var(--safe); bottom: calc(var(--safe) + 290px); width: min(440px, 44vw); pointer-events: auto; animation: fade-in 120ms ease-out; }
+.ol-chat { position: absolute; left: var(--safe); bottom: calc(var(--safe) + 290px); width: min(440px, 44cqw); pointer-events: auto; animation: fade-in 120ms ease-out; }
 .ol-chat .log { display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow: hidden; justify-content: flex-end; margin-bottom: 8px; }
 .ol-chat .log .line { padding: 4px 10px; border-radius: 6px; background: rgba(5, 7, 10, 0.62); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .ol-chat .log .line b { color: var(--amber); font-weight: 650; margin-right: 6px; }

@@ -7,8 +7,16 @@ Poly Haven. Nothing else may be added without recording it here (docs/CONVENTION
 
 ## Characters (Meshy)
 
-Six rigged characters in `public/models/characters/`, generated with [Meshy](https://www.meshy.ai)
-in December 2026 on the project owner's paid Meshy plan.
+Thirteen rigged characters in `public/models/characters/`, generated with [Meshy](https://www.meshy.ai)
+in December 2026 on the project owner's paid Meshy plan (Pro).
+
+**Where Meshy is used (the owner's decision, 16 December 2026).** Meshy is for main characters
+and for things that need it: story characters, hero props, vehicles and weapons. Everyone else,
+which means pedestrians, crowds and player avatars, comes from the customisable character system
+([below](#player-avatars-and-pedestrians-the-plan)), because a fixed set of generated people
+repeats on every street. The seven pedestrians and the second officer in the table were made
+before that decision and fill the streets until the character system replaces them. Do not
+generate more pedestrians with Meshy.
 
 **Licence.** On a paid plan the account holder owns the assets they generate and no attribution
 is required ([Meshy pricing](https://www.meshy.ai/pricing),
@@ -29,6 +37,22 @@ police badge is a plain star).
 | business-m | business-m.glb | Pedestrian, office worker | 20,096 | 1024 | 01a27c4e-3047-70a0-a17d-52cfa7ec35be | 01a27c4f-ed58-72c8-b272-827e8b0d0021 | 01a27c52-6c05-73dd-b9cb-2c67d208bdbc |
 | casual-f | casual-f.glb | Pedestrian, beach-goer | 20,304 | 1024 | 01a27c4e-37c7-7206-9b9f-81856f846773 | 01a27c4f-f327-723c-aae7-bde9d0d5de76 | 01a27c52-d67b-74db-a5c0-c56c9cbbcb51 |
 | street-m | street-m.glb | Pedestrian, street crew | 20,904 | 1024 | 01a27c4e-3f4c-747e-aa32-2ce183d5da66 | 01a27c4f-f977-7027-bce0-857c35823b8f | 01a27c52-6ee1-7725-aeff-a8bb312ac636 |
+| police-f | police-f.glb | Police officer | 20,841 | 1024 | 01a27e18-be6b-71e4-9942-8b4f9c3738c7 | 01a27e1a-66eb-7798-8852-3e7c77e9057e | 01a27e1c-3a6f-73a5-b4d3-c2ed3996f36b |
+| business-f | business-f.glb | Pedestrian, office worker | 20,645 | 1024 | 01a27e1a-6d04-77c2-b346-04d03d2098bf | 01a27e1b-1acd-764e-9904-31f31d83fc2b | 01a27e21-9345-7748-b09d-3a52c241fb2e |
+| senior-m | senior-m.glb | Pedestrian, retiree | 20,289 | 1024 | 01a27e1a-742c-741f-a5d6-003b3b67c62d | 01a27e1b-20cc-762a-85df-b209a11b9f6e | 01a27e21-9653-74d3-8f8b-730d3115e291 |
+| jogger-f | jogger-f.glb | Pedestrian, runner | 20,402 | 1024 | 01a27e18-98f5-7469-a4d9-283f3dcee2d3 | 01a27e1a-4724-751b-89ad-789b705524c7 | 01a27e1c-2d02-77e2-85e9-2b0d328bcfd9 |
+| worker-m | worker-m.glb | Pedestrian, construction worker | 21,031 | 1024 | 01a27e18-a1b2-7624-9526-c50ddc5e1170 | 01a27e1a-4dd8-769c-94f9-4fe731d37cef | 01a27e1c-3074-7167-90d6-d54e72aad140 |
+| street-f | street-f.glb | Pedestrian, street style | 20,600 | 1024 | 01a27e18-ad5e-7693-baba-69883316dc74 | 01a27e1a-54ee-745d-8ec8-9b3f3362ffa9 | 01a27e1c-33be-7365-a7c2-ec54fb9469ac |
+| tourist-m | tourist-m.glb | Pedestrian, tourist | 20,425 | 1024 | 01a27e18-b3d9-70b0-9935-63d5740d626e | 01a27e1a-5fb8-753b-a75a-b484e35f0e86 | 01a27e1c-36ce-76d3-a9dc-4372e955e951 |
+
+The last seven are the second batch (16 December 2026). Their rig checks were tasks
+01a27e1b-bb40-726c-a0df-1c4330efc8de (police-f), 01a27e21-3aa5-719c-8665-1d556766a811
+(business-f), 01a27e21-3be0-75c3-a232-2964dfbaa0f0 (senior-m),
+01a27e1b-b65b-71a0-826e-72f99e091e1c (jogger-f), 01a27e1b-b79b-7772-a67c-d9d0e7f3aa53
+(worker-m), 01a27e1b-b8cd-766d-9212-027f9057bbc0 (street-f) and
+01a27e1b-b9ff-737a-9625-e5cc36c44e8e (tourist-m). Two first pictures were rejected for a dark
+outline behind the figure and made again (business-f: 01a27e18-8930-77cc-a890-c0b0ee993b4a,
+senior-m: 01a27e18-90a0-7106-a964-94b5f9ab2c4b).
 
 ### How they were made
 
@@ -50,8 +74,9 @@ police badge is a plain star).
    character space and the procedural animator drives it through a retarget layer, so no
    animation clips ship with the models.
 
-Credits spent: 144 for pictures and models, 36 for rig checks and rigs (one rig check failed on
-Meshy's side and was resubmitted).
+Credits spent: first batch, 144 for pictures and models and 36 for rig checks and rigs (one rig
+check failed on Meshy's side and was resubmitted). Second batch, 228: nine pictures 81, seven
+models 105, seven rig checks 7, seven rigs 35.
 
 ### Prompts
 
@@ -84,6 +109,30 @@ props, no text, no logos."*
 - **street-m**: a young man in his early twenties with light olive skin, a short black buzz cut
   and a thin moustache, lean build; black hoodie with the hood down, grey jogger sweatpants, white
   high-top sneakers, gold chain necklace.
+- **police-f**: a female police officer in her thirties with dark-brown skin, black hair in a
+  tight low bun, athletic build; the same uniform as police-m; no hat, no lettering, no weapon.
+- **business-f**: a woman in her late thirties with East Asian features and light skin,
+  shoulder-length straight black hair, pearl stud earrings, slim build; cream silk blouse tucked
+  into high-waisted navy tailored trousers, thin tan belt, black low block-heel pumps, slim
+  silver watch.
+- **senior-m**: a man in his late sixties with brown skin and South Asian features, thinning
+  white hair combed back, a short white beard, a slight paunch; untucked short-sleeve pale-blue
+  checked shirt, khaki chinos, brown loafers, steel watch.
+- **jogger-f**: a woman in her early thirties with fair freckled skin and an auburn high
+  ponytail, athletic build; coral-pink racerback sports top, black three-quarter leggings, grey
+  and white running shoes, black fitness band.
+- **worker-m**: a construction worker, a man in his forties with deep-brown skin, a shaved head
+  and a short black beard, broad heavy build; plain orange hi-vis vest with two grey reflective
+  bands over a grey t-shirt, worn blue work jeans, tan work boots; no helmet, no tools.
+- **street-f**: a woman in her early twenties with medium-brown skin and Latina features, a
+  sleek dark-brown high bun, gold hoop earrings, slim build; oversized light-wash denim jacket
+  open over a black crop top, olive cargo trousers, chunky white sneakers.
+- **tourist-m**: a man in his fifties with pale sunburnt skin, thinning sandy-blond hair and a
+  round belly; teal camp-collar shirt with a large pale leaf pattern open over a white t-shirt,
+  beige cargo shorts, white ankle socks and brown sandals, aviator sunglasses.
+
+The two pictures that were made again put the T-pose sentence first and add *"clean edges with
+no outline, no halo and no drop shadow behind the figure"*.
 
 ### Adding a character
 
@@ -104,6 +153,11 @@ props, no text, no logos."*
   each hand's mesh ([player](PLAYER.md#hands)); the four fingers close together.
 - Base colour only: no normal or roughness maps. Faces are soft at close range.
 - No facial bones: no lip sync or expressions.
+- A watch or a band moves the rigger's wrist joint up the arm, so a hand can measure up to 14 %
+  of the height (jogger-f, senior-m). A loose cuff over the hand is skinned to the hand bone;
+  the thumb is told from it by lying wholly to one side of the fingers (street-f).
+- Thirteen people cannot fill a city: the same faces repeat. See the decision at the top of
+  this section.
 
 ## Vehicles (Meshy bodies, procedural wheels)
 
@@ -272,11 +326,13 @@ download them again from the task ids.
   hands.
 - The scope's lenses are opaque; aiming the Longreach draws a scope overlay on screen instead.
 
-## Player avatars: the plan
+## Player avatars and pedestrians: the plan
 
-Meshy characters are presets: a player can pick one but not change it. A creator with face and
-body sliders and swappable clothes needs one shared base body with separate clothing pieces. The
-options checked in December 2026:
+Meshy characters are presets: a player can pick one but not change it, and a street filled from
+a fixed set shows the same people again and again. Both problems have one answer: a shared base
+body with face and body sliders, skin tones, and hair and clothes as separate pieces. Players
+use it as a creator; the game uses it to make each pedestrian a different person. The options
+checked in December 2026:
 
 | Option | Status | Verdict |
 |---|---|---|
@@ -291,8 +347,9 @@ options checked in December 2026:
 Plan: presets now; then a base body imported from MakeHuman's CC0 data (morph targets for the
 sliders, skin tone in the shader) with hair and clothing as separate skinned pieces on the same
 skeleton, which the existing retarget layer animates; clothing becomes server-owned inventory.
-Meshy keeps story characters, crowds, police, props and vehicles, and can generate individual
-clothing pieces for the creator.
+Pedestrians are drawn from the same system with seeded random bodies, faces, skin, hair and
+outfits by district. Meshy keeps story characters, hero props, vehicles and weapons, and can
+generate individual clothing pieces for the creator.
 
 ## Terrain and road textures (Poly Haven, CC0)
 

@@ -51,6 +51,20 @@ src/client/ (browser)                     src/server/ (Node authoritative server
   factor for smoothing visuals between fixed steps.
 - `engine.timeScale` (slow motion) and `engine.paused` affect simulation only; rendering continues.
 
+## Input devices and the stage
+
+- Gameplay reads **actions and axes** from `core/input.ts` (`input.down('fire')`,
+  `input.axis('steer')`, `input.lookDelta()`), never a device. Keyboard and mouse, a gamepad and
+  the on-screen touch controls all feed the same actions; `input.lastDevice` says which was used
+  last, and the UI shows prompts and controls for it.
+- Touch is drawn and read by the UI (`ui/touch/`) and fed in through `setVirtual`,
+  `setVirtualStick` and `addLook`. No gameplay system knows about fingers.
+- Everything on the page (canvas, UI, loading screen) lives in `#stage`. On a phone held upright
+  the stage is turned a quarter turn so the game is played on the long edge. Styles measure the
+  stage (`cqw`, `cqh`, `@container stage`) and pointer code uses `localPoint` / `stageDelta`
+  (`core/device.ts`); the rules are in [conventions](CONVENTIONS.md#user-interface) and the
+  player-facing description in [controls](CONTROLS.md).
+
 ## Services, tokens and events
 
 - Services are published with typed tokens: `ctx.provide(PhysicsToken, physics)`; consumers

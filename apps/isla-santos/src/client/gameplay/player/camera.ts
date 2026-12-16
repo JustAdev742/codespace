@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { token, type Context } from '../../core/context';
 import { registerDebug } from '../../core/debug';
+import { fovForAspect } from '../../core/device';
 import { EventsToken, Phase, type System } from '../../core/engine';
 import { InputToken, type Input } from '../../core/input';
 import { SettingsToken, type Settings } from '../../core/settings';
@@ -189,8 +190,9 @@ export class ThirdPersonCamera implements System {
         this.yaw = wrap(this.yaw + wrap(t.heading - this.yaw) * (1 - Math.exp(-rate * dt)));
         this.pitch = damp(this.pitch, CAR_PITCH, settling ? 3 : 1, dt);
       }
-    } else if (input.lastDevice === 'gamepad' && t.speed > 1.2 && this.#idleLook > 1.2 && !t.swimming && aim < 0.05 && down < 0.05) {
-      // Drift back behind the player, faster at speed.
+    } else if (input.lastDevice !== 'keyboard' && t.speed > 1.2 && this.#idleLook > 1.2 && !t.swimming && aim < 0.05 && down < 0.05) {
+      // Drift back behind the player, faster at speed (a controller or a touch screen: the
+      // thumb that would turn the view is often busy; a mouse always has the view in hand).
       const rate = 0.6 + Math.min(1.4, t.speed * 0.2);
       this.yaw = wrap(this.yaw + wrap(t.heading - this.yaw) * (1 - Math.exp(-rate * dt)));
       this.pitch = damp(this.pitch, -0.2, 0.8, dt);
@@ -272,8 +274,10 @@ export class ThirdPersonCamera implements System {
       ? baseFov + 10 * clamp01((t.speed - 15) / 35)
       : aimFov + 5 * clamp01((t.speed - 4.5) / 2.5) * (1 - aim);
     this.#fov = this.#snap ? fov : damp(this.#fov, fov, aim > 0.01 || this.#fov < fov - 4 ? 14 : 3, dt);
-    if (Math.abs(cam.fov - this.#fov) > 0.01) {
-      cam.fov = this.#fov;
+    // An upright screen is narrow: widen the view so it still shows enough to the sides.
+    const shown = fovForAspect(this.#fov, cam.aspect);
+    if (Math.abs(cam.fov - shown) > 0.01) {
+      cam.fov = shown;
       cam.updateProjectionMatrix();
     }
     this.#snap = false;

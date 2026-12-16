@@ -18,6 +18,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "demo:build": "node tools/build-demo.mjs",
+    "demo:check": "node tools/check-demo.mjs",
     "services:up": "bash tools/dev-services.sh up",
     "services:down": "bash tools/dev-services.sh down",
     "map:render": "node tools/render-map.mjs"

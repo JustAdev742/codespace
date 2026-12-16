@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { WorldQueryToken } from '../../core/contracts';
+import { localPoint } from '../../core/device';
 import type { UiEnv } from '../env';
+import { BackButton } from '../menus/BackButton';
 import { uiSound } from '../sound';
+import { Icon } from '../touch/icons';
 import { BLIP_COLORS, drawMap, screenToWorld, type MapView } from './mapModel';
 
 /** Where the canonical reference image is served from in development (see docs/WORLD_SPEC.md). */
@@ -105,11 +108,12 @@ export function MapScreen({ env }: { env: UiEnv }) {
     let padA = false;
     const resize = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const rect = canvas.getBoundingClientRect();
-      view.current.width = Math.max(1, rect.width);
-      view.current.height = Math.max(1, rect.height);
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
+      // Layout size, not getBoundingClientRect(): that swaps the sides while the stage is turned.
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      view.current.width = Math.max(1, w);
+      view.current.height = Math.max(1, h);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
       clampView();
       dirty.current = true;
     };
@@ -222,31 +226,57 @@ export function MapScreen({ env }: { env: UiEnv }) {
     }
   };
 
-  // Pointer interaction: drag to pan (or move the reference image while calibrating), click to set a waypoint.
-  const drag = useRef<{ x: number; y: number; moved: boolean; id: number } | null>(null);
+  // Pointers: one drags to pan (or moves the reference image while calibrating) and, lifted
+  // without moving, sets a waypoint; two pinch to zoom about the point between them. Positions
+  // are the canvas's own (localPoint), so all of it also works while the stage is turned.
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ moved: boolean; tap: boolean; x0: number; y0: number } | null>(null);
+  const span = (): { d: number; mx: number; my: number } => {
+    const [a, b] = [...fingers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    return { d: Math.hypot(b.x - a.x, b.y - a.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
+  const describe = (sx: number, sy: number) => {
+    const [wx, wz] = screenToWorld(view.current, sx, sy);
+    const world = env.ctx.tryGet(WorldQueryToken);
+    setHover({ x: wx, z: wz, name: world?.locationName(wx, wz) ?? env.geo.locationName(wx, wz), h: world && env.geo.isLand(wx, wz) ? world.groundHeight(wx, wz) : null });
+  };
   const onPointerDown = (e: PointerEvent) => {
-    if (e.button === 2) {
+    if (e.pointerType === 'mouse' && e.button === 2) {
       if (env.ui.waypoint) uiSound('ui_back');
       env.hud.clearWaypoint();
       return;
     }
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
+    const p = localPoint(canvasRef.current!, e.clientX, e.clientY);
+    fingers.current.set(e.pointerId, { x: p.x, y: p.y });
+    if (fingers.current.size === 1) gesture.current = { moved: false, tap: true, x0: p.x, y0: p.y };
+    else if (gesture.current) gesture.current.tap = false; // a second finger: a pinch, never a waypoint
   };
   const onPointerMove = (e: PointerEvent) => {
-    const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
-    const d = drag.current;
-    if (d && d.id === e.pointerId) {
-      const dx = e.clientX - d.x, dy = e.clientY - d.y;
-      if (!d.moved && Math.hypot(dx, dy) > 4) {
-        d.moved = true;
+    const p = localPoint(canvasRef.current!, e.clientX, e.clientY);
+    const f = fingers.current.get(e.pointerId);
+    const g = gesture.current;
+    const v = view.current;
+    if (f && g && fingers.current.size >= 2) {
+      const before = span();
+      f.x = p.x;
+      f.y = p.y;
+      const after = span();
+      if (before.d > 12 && after.d > 12) zoomAt(after.mx, after.my, before.d / after.d);
+      v.cx -= (after.mx - before.mx) * v.mpp;
+      v.cz -= (after.my - before.my) * v.mpp;
+      clampView();
+      g.moved = true;
+      dirty.current = true;
+    } else if (f && g) {
+      // A finger wobbles more than a mouse before it means to drag.
+      if (!g.moved && Math.hypot(p.x - g.x0, p.y - g.y0) > (e.pointerType === 'mouse' ? 4 : 9)) {
+        g.moved = true;
         setDragging(true);
       }
-      if (d.moved) {
-        const v = view.current;
+      if (g.moved) {
+        const dx = p.x - f.x, dy = p.y - f.y;
         const r = refState.current;
         if (r.edit && r.place) setRef((s) => ({ ...s, place: { ...s.place!, x: s.place!.x + dx * v.mpp, z: s.place!.z + dy * v.mpp } }));
         else {
@@ -254,31 +284,43 @@ export function MapScreen({ env }: { env: UiEnv }) {
           v.cz -= dy * v.mpp;
           clampView();
         }
-        d.x = e.clientX;
-        d.y = e.clientY;
+        f.x = p.x;
+        f.y = p.y;
         dirty.current = true;
       }
     }
-    const [wx, wz] = screenToWorld(view.current, sx, sy);
-    const world = env.ctx.tryGet(WorldQueryToken);
-    setHover({ x: wx, z: wz, name: world?.locationName(wx, wz) ?? env.geo.locationName(wx, wz), h: world && env.geo.isLand(wx, wz) ? world.groundHeight(wx, wz) : null });
+    // The readout follows a mouse; under a finger it names the place last tapped.
+    if (e.pointerType === 'mouse') describe(p.x, p.y);
   };
   const onPointerUp = (e: PointerEvent) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    drag.current = null;
+    if (!fingers.current.delete(e.pointerId)) return;
+    const g = gesture.current;
+    if (!g) return;
+    if (fingers.current.size > 0) return; // the other finger of a pinch carries on as a drag
+    gesture.current = null;
     setDragging(false);
-    if (!d.moved) {
-      const rect = canvasRef.current!.getBoundingClientRect();
-      const [wx, wz] = screenToWorld(view.current, e.clientX - rect.left, e.clientY - rect.top);
+    if (!g.moved && g.tap && e.type !== 'pointercancel') {
+      const p = localPoint(canvasRef.current!, e.clientX, e.clientY);
+      const [wx, wz] = screenToWorld(view.current, p.x, p.y);
       toggleWaypoint(wx, wz);
+      describe(p.x, p.y);
     }
   };
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const rect = canvasRef.current!.getBoundingClientRect();
-    zoomAt(e.clientX - rect.left, e.clientY - rect.top, Math.exp(e.deltaY * 0.0015));
+    const p = localPoint(canvasRef.current!, e.clientX, e.clientY);
+    zoomAt(p.x, p.y, Math.exp(e.deltaY * 0.0015));
   };
+  const zoomStep = (factor: number) => zoomAt(view.current.width / 2, view.current.height / 2, factor);
+  const centreOnPlayer = () => {
+    view.current.cx = env.focus.x;
+    view.current.cz = env.focus.z;
+    clampView();
+    dirty.current = true;
+  };
+  const touch = env.ui.touch.value;
+  // Redraw the tools when the waypoint comes or goes (the waypoint itself is not a signal).
+  void env.ui.markersVersion.value;
 
   const calibJson = ref.place
     ? JSON.stringify({ originX: Math.round(ref.place.x), originZ: Math.round(ref.place.z), metresPerPixel: Number(ref.place.mpp.toFixed(4)), rotationDeg: Number(ref.place.rotationDeg.toFixed(2)) }, null, 2)
@@ -287,7 +329,7 @@ export function MapScreen({ env }: { env: UiEnv }) {
 
   return (
     <div class={dragging ? 'screen map-screen dragging' : 'screen map-screen'} data-screen="map">
-      <canvas ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()} aria-label="Map of Isla Santos" role="img" />
+      <canvas ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()} aria-label="Map of Isla Santos" role="img" />
       <div class="map-shade top" />
       <div class="map-shade bottom" />
       <div class="screen-header">
@@ -295,6 +337,31 @@ export function MapScreen({ env }: { env: UiEnv }) {
           ISLA <span>SANTOS</span>
         </div>
         <div class="map-title">Map</div>
+        <BackButton env={env} />
+      </div>
+      <div class="map-tools" role="group" aria-label="Map view">
+        <button type="button" class="map-tool" onClick={() => zoomStep(0.66)} aria-label="Zoom in">
+          <Icon name="plus" />
+        </button>
+        <button type="button" class="map-tool" onClick={() => zoomStep(1.5)} aria-label="Zoom out">
+          <Icon name="minus" />
+        </button>
+        <button type="button" class="map-tool" onClick={centreOnPlayer} aria-label="Centre on me">
+          <Icon name="locate" />
+        </button>
+        {env.ui.waypoint && (
+          <button
+            type="button"
+            class="map-tool clear"
+            onClick={() => {
+              uiSound('ui_back');
+              env.hud.clearWaypoint();
+            }}
+            aria-label="Clear the waypoint"
+          >
+            <Icon name="clear" />
+          </button>
+        )}
       </div>
       <div class="map-legend panel">
         <h3>Legend</h3>
@@ -355,7 +422,7 @@ export function MapScreen({ env }: { env: UiEnv }) {
       )}
       <div class="map-readout panel" aria-live="off">
         {hover ? hover.name : 'Isla Santos'}
-        <small>{hover ? `x ${Math.round(hover.x)} · z ${Math.round(hover.z)} m${hover.h !== null ? ` · ${Math.round(hover.h)} m elevation` : ''}` : 'Drag to pan · wheel to zoom'}</small>
+        <small>{hover ? `x ${Math.round(hover.x)} · z ${Math.round(hover.z)} m${hover.h !== null ? ` · ${Math.round(hover.h)} m elevation` : ''}` : touch ? 'Tap to set a waypoint · drag to pan · pinch to zoom' : 'Drag to pan · wheel to zoom'}</small>
       </div>
       <div class="footer-hints">
         <span>

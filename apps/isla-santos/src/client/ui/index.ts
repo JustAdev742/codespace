@@ -4,8 +4,9 @@ import type { BootOptions } from '../boot';
 import type { Context } from '../core/context';
 import { AudioToken, GameClockToken, HudToken, LocalPlayerToken, UiToken, WalletToken, WantedToken, WorldQueryToken, type HudApi, type UiApi } from '../core/contracts';
 import { registerDebug } from '../core/debug';
+import { canTurnStage, setStageSideways, wantsSideways } from '../core/device';
 import { Phase, type Engine, type System } from '../core/engine';
-import { BASE_MOUSE_SENSITIVITY, InputToken, type Input } from '../core/input';
+import { BASE_MOUSE_SENSITIVITY, BASE_TOUCH_SENSITIVITY, InputToken, type Input } from '../core/input';
 import { SettingsToken, type Settings } from '../core/settings';
 import { CameraToken, RenderSystemToken } from '../render/renderer';
 import { islaSantosGeo, islaSantosSpec } from '../../shared/world/mapData';
@@ -79,18 +80,22 @@ export async function registerUi(boot: BootOptions): Promise<void> {
     applyQuality: () => ctx.tryGet(RenderSystemToken)?.resize(),
   };
 
-  const system = new UiSystem(env, minimap, new StreetLocator(spec), boot.gameElement);
-  engine.add(system);
-
   const host = document.createElement('div');
   host.className = 'ui-layer';
   boot.uiElement.appendChild(host);
+  // `?touch=1` shows the on-screen controls whatever the device (tests, trying them with a mouse).
+  const system = new UiSystem(env, minimap, new StreetLocator(spec), boot.gameElement, host, boot.params.get('touch') === '1');
+  engine.add(system);
   render(h(App, { env, minimap, resume: () => system.resume() }), host);
 
   // Title screen on a normal launch; skipped when a mode is chosen in the URL or under automation.
   if (!boot.params.has('mode') && !automation && !boot.params.has('notitle')) ui.open('title');
 
   registerDebug('ui', () => ({
+    device: ui.device.value,
+    touch: ui.touch.value,
+    turn: ui.turn.value,
+    playerMode: ui.playerMode.value,
     screens: ui.screens.value,
     location: ui.location.value,
     toasts: ui.toasts.value.map((t) => t.text),
@@ -134,6 +139,10 @@ class UiSystem implements System {
     readonly minimap: MinimapRenderer,
     readonly streets: StreetLocator,
     readonly gameElement: HTMLElement,
+    /** The element all UI is drawn in: it carries the `touch` class while fingers play. */
+    readonly host: HTMLElement,
+    /** Show the on-screen controls whatever the device and the setting. */
+    readonly forceTouch = false,
   ) {
     this.#engine = env.engine;
     this.#ctx = env.ctx;
@@ -147,10 +156,48 @@ class UiSystem implements System {
     this.#engine.events.on('settings:changed', ({ key }) => this.#applySettings(key));
 
     const ui = this.env.ui;
+    this.#syncDevice();
+    this.#syncStage();
     ui.screens.subscribe((screens) => this.#onScreens(screens));
     document.addEventListener('pointerlockchange', this.#onLockChange);
     this.gameElement.addEventListener('mousedown', this.#onGameMouseDown);
     this.#updateLockHint();
+  }
+
+  /** Follow the device in use: a finger brings the on-screen controls, a key or a mouse takes them away. */
+  #syncDevice(): void {
+    const ui = this.env.ui;
+    const device = this.#input.lastDevice;
+    if (ui.device.value !== device) ui.device.value = device;
+    const pref = this.#settings.values.touchControls;
+    const touch = this.forceTouch || pref === 'on' || (pref === 'auto' && device === 'touch');
+    if (ui.touch.value === touch) return;
+    ui.touch.value = touch;
+    this.host.classList.toggle('touch', touch);
+    if (touch) {
+      // No pointer to capture on a touch screen: let go of it without that reading as Esc.
+      if (this.#input.pointerLocked) {
+        this.#expectUnlock = true;
+        this.#input.exitPointerLock();
+      }
+    }
+    this.#updateLockHint();
+  }
+
+  /**
+   * A touch screen held upright: turn the stage a quarter turn so the game is played sideways
+   * (core/device). A phone does by default, since many apps never rotate their pages; a tablet
+   * has room to play upright. The on-screen turn button and the setting override either.
+   */
+  #syncStage(): void {
+    const ui = this.env.ui;
+    const sideways = wantsSideways(this.#settings.values.sideways);
+    // Every finger position means something else after the turn: let go of them all.
+    if (setStageSideways(sideways)) this.#input.releaseVirtual();
+    const turn = !canTurnStage() ? 'none' : sideways ? 'sideways' : 'upright';
+    if (ui.turn.value === turn) return;
+    ui.turn.value = turn;
+    this.host.classList.toggle('turnable', turn !== 'none');
   }
 
   /** Close every screen and hand control back to the player (called from a click, so pointer lock may be re-acquired). */
@@ -175,6 +222,8 @@ class UiSystem implements System {
     this.#lastReal = nowMs;
     const ui = this.env.ui;
     const input = this.#input;
+    this.#syncDevice();
+    this.#syncStage();
 
     // --- global UI actions -----------------------------------------------------------
     if (input.pressed('debugOverlay')) ui.debugOverlay.value = !ui.debugOverlay.value;
@@ -252,6 +301,11 @@ class UiSystem implements System {
     const wv = { level: wanted?.level() ?? 0, searching: wanted?.searching() ?? false };
     if (wv.level !== ui.wanted.value.level || wv.searching !== ui.wanted.value.searching) ui.wanted.value = wv;
 
+    const playerMode = snap?.mode === 'vehicle' ? 'vehicle' : 'onfoot';
+    if (ui.playerMode.value !== playerMode) {
+      ui.playerMode.value = playerMode;
+      this.host.classList.toggle('driving', playerMode === 'vehicle');
+    }
     if (snap) {
       const vit = { health: snap.health / 100, armor: snap.armor / 100 };
       if (vit.health !== ui.vitals.value.health || vit.armor !== ui.vitals.value.armor) ui.vitals.value = vit;
@@ -272,6 +326,7 @@ class UiSystem implements System {
     const v = this.#settings.values;
     const all = key === '*';
     if (all || key === 'mouseSensitivity') this.#input.mouseSensitivity = BASE_MOUSE_SENSITIVITY * v.mouseSensitivity;
+    if (all || key === 'touchSensitivity') this.#input.touchSensitivity = BASE_TOUCH_SENSITIVITY * v.touchSensitivity;
     if (all || key === 'invertY') this.#input.invertY = v.invertY;
     if ((all || key === 'fov') && this.#camera) {
       this.#camera.fov = v.fov;
@@ -298,13 +353,13 @@ class UiSystem implements System {
         this.#expectUnlock = true;
         this.#input.exitPointerLock();
       }
-    } else if (!open && !this.env.automation && navigator.userActivation?.isActive) this.#input.requestPointerLock();
+    } else if (!open && !this.env.automation && !this.env.ui.touch.value && navigator.userActivation?.isActive) this.#input.requestPointerLock();
     this.#updateLockHint();
   }
 
   readonly #onLockChange = (): void => {
     const locked = this.#input.pointerLocked;
-    if (!locked && !this.#expectUnlock && !this.env.ui.screen && !this.env.automation) {
+    if (!locked && !this.#expectUnlock && !this.env.ui.screen && !this.env.automation && !this.env.ui.touch.value) {
       // The browser releases pointer lock on Esc without always delivering the key: treat it as pause.
       this.#open('pause');
       this.#ignorePauseUntil = performance.now() + 300;
@@ -314,11 +369,11 @@ class UiSystem implements System {
   };
 
   readonly #onGameMouseDown = (): void => {
-    if (!this.env.ui.screen && !this.#input.pointerLocked && !this.env.automation) this.#input.requestPointerLock();
+    if (!this.env.ui.screen && !this.#input.pointerLocked && !this.env.automation && !this.env.ui.touch.value) this.#input.requestPointerLock();
   };
 
   #updateLockHint(): void {
-    this.env.ui.lockHint.value = !this.env.automation && !this.#input.pointerLocked && !this.env.ui.screen;
+    this.env.ui.lockHint.value = !this.env.automation && !this.env.ui.touch.value && !this.#input.pointerLocked && !this.env.ui.screen;
   }
 }
 

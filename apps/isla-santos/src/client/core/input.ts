@@ -1,4 +1,5 @@
 import { token } from './context';
+import { touchFirstDevice } from './device';
 import { Phase, type System } from './engine';
 
 /**
@@ -14,6 +15,9 @@ import { Phase, type System } from './engine';
  * A press made while the game is paused or a menu owns the keyboard is never replayed later.
  * Axes: axis(name) in [-1, 1] (or [0, 1] for triggers), keyboard and gamepad merged.
  * Look: lookDelta() returns accumulated mouse/right-stick look this frame (radians-ish units).
+ *
+ * Touch screens have no keys: the UI draws a stick and buttons (ui/touch) and feeds them in here
+ * as a third device, through setVirtual / setVirtualStick / addLook. Readers see no difference.
  */
 export type Action =
   // on foot
@@ -58,6 +62,12 @@ export const DEFAULT_PAD: PadBindings = {
 const DEADZONE = 0.15;
 /** Radians of camera turn per mouse pixel at sensitivity 1.0 (UserSettings.mouseSensitivity scales it). */
 export const BASE_MOUSE_SENSITIVITY = 0.0022;
+/** Radians of camera turn per CSS pixel of a dragged finger at sensitivity 1.0: a thumb's sweep turns the view a quarter. */
+export const BASE_TOUCH_SENSITIVITY = 0.0052;
+/** Mouse events this soon after a touch were made up by the browser from that touch (ms). */
+const AFTER_TOUCH_MS = 900;
+
+export type InputDevice = 'keyboard' | 'gamepad' | 'touch';
 
 export class Input implements System {
   readonly name = 'input';
@@ -66,12 +76,13 @@ export class Input implements System {
   keys: KeyBindings = structuredClone(DEFAULT_KEYS);
   pad: PadBindings = structuredClone(DEFAULT_PAD);
   mouseSensitivity = BASE_MOUSE_SENSITIVITY;
+  touchSensitivity = BASE_TOUCH_SENSITIVITY;
   stickSensitivity = 2.6;
   invertY = false;
   /** Set false while a text field or menu owns the keyboard. */
   gameplayEnabled = true;
-  /** Which device produced the last input; UI uses it for button prompts. */
-  lastDevice: 'keyboard' | 'gamepad' = 'keyboard';
+  /** Which device produced the last input; UI uses it for button prompts and on-screen controls. */
+  lastDevice: InputDevice = 'keyboard';
 
   readonly #codesDown = new Set<string>();
   /** Edges for per-frame readers (update, lateUpdate): cleared at the end of every frame. */
@@ -96,13 +107,29 @@ export class Input implements System {
   #element: HTMLElement | null = null;
   #listeners: Array<() => void> = [];
   #padButtonValues: number[] = [];
+  /** The on-screen stick: x to the right, y forward. */
+  #stickX = 0;
+  #stickY = 0;
+  /** When a finger last touched the screen (performance.now()). */
+  #touchAt = -Infinity;
 
   attach(element: HTMLElement): void {
     this.#element = element;
+    if (touchFirstDevice()) this.lastDevice = 'touch';
     const on = <K extends keyof WindowEventMap>(t: K, fn: (e: WindowEventMap[K]) => void, opts?: AddEventListenerOptions) => {
       window.addEventListener(t, fn as EventListener, opts);
       this.#listeners.push(() => window.removeEventListener(t, fn as EventListener, opts));
     };
+    // A finger (or a pen) on the screen is the device in use. Browsers follow a touch with
+    // made-up mouse events for pages that know no better: those are not a mouse.
+    on('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      this.#touchAt = performance.now();
+      this.lastDevice = 'touch';
+    }, { capture: true });
+    on('touchend', () => {
+      this.#touchAt = performance.now();
+    }, { capture: true, passive: true });
     on('keydown', (e) => {
       if (isTextTarget(e.target)) return;
       if (!e.repeat) this.#press(e.code);
@@ -114,12 +141,16 @@ export class Input implements System {
       for (const c of [...this.#codesDown]) this.#release(c);
     });
     on('mousedown', (e) => {
+      if (this.#afterTouch()) return;
       if (e.target !== element && !element.contains(e.target as Node)) return;
       this.#press(`Mouse${e.button}`);
       this.lastDevice = 'keyboard';
     });
     on('mouseup', (e) => this.#release(`Mouse${e.button}`));
     on('mousemove', (e) => {
+      if (this.#afterTouch()) return;
+      // A mouse that really moves takes over from the touch screen (a laptop with both).
+      if (this.lastDevice === 'touch' && (e.movementX !== 0 || e.movementY !== 0)) this.lastDevice = 'keyboard';
       // A captured mouse looks freely. Where the host refuses the capture, holding a button on the
       // game view looks instead, so the camera is never stuck.
       if (document.pointerLockElement === element || (e.buttons !== 0 && this.#mouseHeldOnGame())) {
@@ -142,9 +173,16 @@ export class Input implements System {
     return false;
   }
 
+  #afterTouch(): boolean {
+    return performance.now() - this.#touchAt < AFTER_TOUCH_MS;
+  }
+
   requestPointerLock(): void {
-    if (this.#element && document.pointerLockElement !== this.#element) {
-      const p = this.#element.requestPointerLock() as unknown as Promise<void> | undefined;
+    const el = this.#element;
+    // A touch screen has no pointer to capture, and some phones have no such call at all.
+    if (!el || this.lastDevice === 'touch' || typeof el.requestPointerLock !== 'function') return;
+    if (document.pointerLockElement !== el) {
+      const p = el.requestPointerLock() as unknown as Promise<void> | undefined;
       if (p && typeof p.catch === 'function') p.catch(() => undefined);
     }
   }
@@ -157,13 +195,40 @@ export class Input implements System {
     return !!this.#element && document.pointerLockElement === this.#element;
   }
 
+  // --- on-screen controls (touch) --------------------------------------------------------------
+
+  /** An on-screen button for an action is held (true) or let go (false). */
+  setVirtual(a: Action, down: boolean): void {
+    if (down) {
+      this.#press(virtualCode(a));
+      this.lastDevice = 'touch';
+    } else this.#release(virtualCode(a));
+  }
+
+  /** The on-screen stick, each in [-1, 1]: x to the right, y forward. Moves on foot and steers. */
+  setVirtualStick(x: number, y: number): void {
+    this.#stickX = Math.max(-1, Math.min(1, x));
+    this.#stickY = Math.max(-1, Math.min(1, y));
+    if (x !== 0 || y !== 0) this.lastDevice = 'touch';
+  }
+
+  /** A finger dragged over the view turns the camera: the drag in CSS pixels. */
+  addLook(dx: number, dy: number): void {
+    this.#lookX += dx * this.touchSensitivity;
+    this.#lookY += dy * this.touchSensitivity * (this.invertY ? -1 : 1);
+  }
+
+  /** Let go of every on-screen control (the layer that draws them went away). */
+  releaseVirtual(): void {
+    for (const c of [...this.#codesDown]) if (c.startsWith(VIRTUAL)) this.#release(c);
+    this.#stickX = this.#stickY = 0;
+  }
+
   // --- queries -------------------------------------------------------------
 
   down(a: Action): boolean {
     if (!this.gameplayEnabled && !isUiAction(a)) return false;
-    for (const c of this.keys[a]) if (this.#codesDown.has(c)) return true;
-    for (const b of this.pad[a] ?? []) if (this.#padButtons[b]) return true;
-    return false;
+    return this.#codesAnyDown(a);
   }
 
   pressed(a: Action): boolean {
@@ -172,7 +237,7 @@ export class Input implements System {
     if (edges.size === 0) return false;
     for (const c of this.keys[a]) if (edges.has(c)) return true;
     for (const b of this.pad[a] ?? []) if (edges.has(padCode(b))) return true;
-    return false;
+    return edges.has(virtualCode(a));
   }
 
   released(a: Action): boolean {
@@ -180,7 +245,7 @@ export class Input implements System {
     if (edges.size === 0) return false;
     for (const c of this.keys[a]) if (edges.has(c)) return true;
     for (const b of this.pad[a] ?? []) if (edges.has(padCode(b))) return true;
-    return false;
+    return edges.has(virtualCode(a));
   }
 
   axis(ax: Axis): number {
@@ -193,13 +258,13 @@ export class Input implements System {
     const trig = (i: number) => (this.#padButtonValues[i] ?? 0);
     const clamp = (v: number) => Math.max(-1, Math.min(1, v));
     switch (ax) {
-      case 'moveX': return clamp(k('right', 'left') + stick(0));
-      case 'moveY': return clamp(k('forward', 'back') - stick(1));
-      case 'steer': return clamp(k('steerRight', 'steerLeft') + stick(0));
-      case 'throttle': return Math.max(this.down('throttle') && this.#codesAnyDown('throttle') ? 1 : 0, trig(7));
-      case 'brake': return Math.max(this.down('brake') && this.#codesAnyDown('brake') ? 1 : 0, trig(6));
-      case 'pitch': return clamp(k('forward', 'back') - stick(1));
-      case 'roll': return clamp(k('right', 'left') + stick(0));
+      case 'moveX': return clamp(k('right', 'left') + stick(0) + this.#stickX);
+      case 'moveY': return clamp(k('forward', 'back') - stick(1) + this.#stickY);
+      case 'steer': return clamp(k('steerRight', 'steerLeft') + stick(0) + this.#stickX);
+      case 'throttle': return Math.max(this.down('throttle') ? 1 : 0, trig(7));
+      case 'brake': return Math.max(this.down('brake') ? 1 : 0, trig(6));
+      case 'pitch': return clamp(k('forward', 'back') - stick(1) + this.#stickY);
+      case 'roll': return clamp(k('right', 'left') + stick(0) + this.#stickX);
       case 'yaw': return clamp(k('yawRight', 'yawLeft'));
       case 'lift': return clamp(k('ascend', 'descend') + trig(7) - trig(6));
       case 'lookX': return stick(2);
@@ -258,7 +323,7 @@ export class Input implements System {
   #codesAnyDown(a: Action): boolean {
     for (const c of this.keys[a]) if (this.#codesDown.has(c)) return true;
     for (const b of this.pad[a] ?? []) if (this.#padButtons[b]) return true;
-    return false;
+    return this.#codesDown.has(virtualCode(a));
   }
 
   #press(code: string): void {
@@ -313,6 +378,15 @@ const PAD_CODES: string[] = Array.from({ length: 32 }, (_, i) => `Pad${i}`);
 /** The edge-set name of a gamepad button, so pad and keyboard edges share one mechanism. */
 function padCode(button: number): string {
   return PAD_CODES[button] ?? `Pad${button}`;
+}
+
+/** Prefix of the made-up key codes that on-screen buttons hold down, one per action. */
+const VIRTUAL = 'Touch:';
+const VIRTUAL_CODES = new Map<Action, string>();
+function virtualCode(a: Action): string {
+  let c = VIRTUAL_CODES.get(a);
+  if (!c) VIRTUAL_CODES.set(a, (c = VIRTUAL + a));
+  return c;
 }
 
 function isUiAction(a: Action): boolean {

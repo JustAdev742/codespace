@@ -1,4 +1,5 @@
 import { token } from './context';
+import { touchFirstDevice } from './device';
 import type { EventBus } from './events';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
@@ -78,6 +79,12 @@ export interface UserSettings {
   units: 'metric' | 'imperial';
   cameraShake: number;
   motionBlur: boolean;
+  /** How far a dragged finger turns the camera, as a multiple of the standard. */
+  touchSensitivity: number;
+  /** On-screen stick and buttons: shown when a finger is in use, always, or never. */
+  touchControls: 'auto' | 'on' | 'off';
+  /** On a touch screen held upright, turn the game a quarter turn so it is played sideways: on a phone only (auto), always, or never. */
+  sideways: 'auto' | 'on' | 'off';
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -94,16 +101,38 @@ export const DEFAULT_SETTINGS: UserSettings = {
   units: 'metric',
   cameraShake: 1,
   motionBlur: false,
+  touchSensitivity: 1,
+  touchControls: 'auto',
+  sideways: 'auto',
 };
 
 const STORAGE_KEY = 'isla-santos.settings.v1';
 
+/**
+ * Screen pixels a level may draw. A phone has few CSS pixels and three device pixels to each:
+ * drawn at CSS size the picture is soft, and drawing it sharper costs less than a desktop
+ * window does. So on a phone or tablet a level may use more device pixels, up to this budget.
+ */
+const TOUCH_PIXEL_BUDGET: Record<QualityLevel, { ratio: number; pixels: number }> = {
+  low: { ratio: 1.5, pixels: 1.0e6 },
+  medium: { ratio: 2, pixels: 2.0e6 },
+  high: { ratio: 2.5, pixels: 3.2e6 },
+  ultra: { ratio: 3, pixels: 5.0e6 },
+};
+
 export class Settings {
   #values: UserSettings;
   #events: EventBus | null = null;
+  readonly #touchFirst = touchFirstDevice();
+  readonly #touchProfiles = new Map<QualityLevel, QualityProfile>();
+
+  /** The defaults on this device: a phone or tablet starts one level lower. */
+  static defaults(): UserSettings {
+    return touchFirstDevice() ? { ...DEFAULT_SETTINGS, quality: 'medium' } : { ...DEFAULT_SETTINGS };
+  }
 
   constructor() {
-    this.#values = { ...DEFAULT_SETTINGS, ...Settings.#load() };
+    this.#values = { ...Settings.defaults(), ...Settings.#load() };
     const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('quality');
     if (q && q in QUALITY_PROFILES) this.#values.quality = q as QualityLevel;
   }
@@ -117,7 +146,14 @@ export class Settings {
   }
 
   get quality(): QualityProfile {
-    return QUALITY_PROFILES[this.#values.quality];
+    const base = QUALITY_PROFILES[this.#values.quality];
+    if (!this.#touchFirst || typeof window === 'undefined') return base;
+    let q = this.#touchProfiles.get(base.level);
+    if (!q) this.#touchProfiles.set(base.level, (q = { ...base }));
+    const budget = TOUCH_PIXEL_BUDGET[base.level];
+    const css = Math.max(1, window.innerWidth * window.innerHeight);
+    q.maxPixelRatio = Math.max(base.maxPixelRatio, Math.min(budget.ratio, Math.sqrt(budget.pixels / css)));
+    return q;
   }
 
   set<K extends keyof UserSettings>(key: K, value: UserSettings[K]): void {
@@ -128,7 +164,7 @@ export class Settings {
   }
 
   reset(): void {
-    this.#values = { ...DEFAULT_SETTINGS };
+    this.#values = Settings.defaults();
     this.#save();
     this.#events?.emit('settings:changed', { key: '*' });
   }

@@ -3,7 +3,7 @@
  * Builds the single-player game as a folder that can be hosted anywhere, including hosts that
  * do not serve .glb files from the page's folder (a Claude artifact is one).
  *
- *   node tools/build-demo.mjs [--assets <map.json>]
+ *   node tools/build-demo.mjs [--assets <map.json> | --test-assets]
  *
  * Output:
  *   dist/demo/         the page: index.html, scripts, fonts, textures. Relative addresses only.
@@ -13,6 +13,9 @@
  * for an ordinary static host. With --assets, the models stay out and index.html gets
  * `window.__ISLA_ASSETS__` from the map (game path → address where that model is stored); see
  * src/client/core/assetUrl.ts. tools/demo-assets.json is the map for the published artifact.
+ * --test-assets makes up such a map (every model at /_blob/test-<file name>) and writes it to
+ * dist/demo-models/test-assets.json: tools/check-demo.mjs serves the models there to play the
+ * build the way that host would run it, without anything having been uploaded.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,7 +24,8 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const out = path.join(root, 'dist/demo'), models = path.join(root, 'dist/demo-models');
 const at = process.argv.indexOf('--assets');
-const mapFile = at >= 0 ? process.argv[at + 1] : null;
+const testAssets = process.argv.includes('--test-assets');
+let mapFile = at >= 0 ? process.argv[at + 1] : null;
 
 execFileSync('npx', ['vite', 'build', '--base=./', '--outDir', out, '--emptyOutDir'], { cwd: root, stdio: 'inherit' });
 for (const f of fs.readdirSync(path.join(out, 'assets'))) if (f.endsWith('.map')) fs.rmSync(path.join(out, 'assets', f));
@@ -42,11 +46,15 @@ const names = {};
   }
 })(path.join(out, 'models'));
 fs.writeFileSync(path.join(models, 'models.json'), JSON.stringify(names, null, 2));
+if (testAssets) {
+  mapFile = path.join(models, 'test-assets.json');
+  fs.writeFileSync(mapFile, JSON.stringify(Object.fromEntries(Object.entries(names).map(([file, game]) => [game, `/_blob/test-${file}`])), null, 2));
+}
 
 let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
 const title = '<title>Isla Santos</title>';
 if (!html.includes(title)) throw new Error('index.html: title not found');
-const search = 'Isla Santos is a single-player demo of an open-world 3D game that runs in the browser. You walk, run, swim, drive three cars and fire six weapons across a large island city with textured buildings, a HUD, a map and sound. It needs a keyboard and mouse or a gamepad. Third-person open-world sandbox, city driving game.';
+const search = 'Isla Santos is a single-player demo of an open-world 3D game that runs in the browser. You walk, run, swim, drive three cars and fire six weapons across a large island city with textured buildings, a HUD, a map and sound. It plays with a keyboard and mouse, a gamepad, or fingers on a phone or tablet (on-screen controls; a phone held upright shows the game turned sideways). Third-person open-world sandbox, city driving game.';
 let head = `${title}\n    <meta name="claude:search" content="${search}" />`;
 // Start options the address cannot carry on such a host: a demo (no mode switching, which
 // re-boots the page with a query string), armed, starting on Saltillo Avenue downtown (a wide,

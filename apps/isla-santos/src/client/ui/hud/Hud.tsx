@@ -115,6 +115,10 @@ function Speedo({ env }: { env: UiEnv }) {
         {v?.gear && <div class="gear">{v.gear}</div>}
         <div class="value">{v ? speedInUnits(v.speed, units) : 0}</div>
         <div class="unit">{units === 'metric' ? 'KM/H' : 'MPH'}</div>
+        {/* The rev counter as a bar: the compact readout on a touch screen has no dial. */}
+        <i class={rpm > 0.86 ? 'rpm-bar hot' : 'rpm-bar'}>
+          <b style={{ transform: `scaleX(${rpm.toFixed(3)})` }} />
+        </i>
       </div>
     </>
   );
@@ -125,16 +129,25 @@ function Messages({ env }: { env: UiEnv }) {
   const objective = env.ui.objective.value;
   const subtitle = env.ui.subtitle.value;
   const banner = env.ui.banner.value;
+  const touch = env.ui.touch.value ? env.ui.playerMode.value : null;
+  // On a touch screen the objective heads the column of messages at the top: the bottom of the
+  // screen is under the player's thumbs and the middle is where the action is.
+  const objectiveLine = objective && (
+    <div key="objective" class="hud-objective">
+      {rich(objective, env.input, touch)}
+    </div>
+  );
   return (
     <>
       <div class="hud-toasts" role="log" aria-live="polite">
+        {touch && objectiveLine}
         {toasts.map((t) => (
           <div key={t.id} class={`toast ${t.kind}${t.leaving ? ' leaving' : ''}`}>
-            {rich(t.text, env.input)}
+            {rich(t.text, env.input, touch)}
           </div>
         ))}
       </div>
-      {objective && <div class="hud-objective">{rich(objective, env.input)}</div>}
+      {!touch && objectiveLine}
       {subtitle && (
         <div class="hud-subtitle">
           <b>{subtitle.title}</b>

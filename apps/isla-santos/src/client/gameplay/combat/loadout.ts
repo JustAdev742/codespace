@@ -33,6 +33,8 @@ export const FISTS: WeaponDef = {
 
 /** Seconds a semi-automatic click waits for the cooldown. */
 const CLICK_BUFFER = 0.15;
+/** Seconds a click waits for a firearm that is still coming up from the carry (the click is what raises it). */
+const CLICK_RAISE = 0.6;
 /** A tube reload's first shell waits this long (the hand goes to the loading port). */
 const PER_ROUND_LEAD = 0.25;
 /** Holstering is quicker than drawing. */
@@ -89,6 +91,8 @@ export class Loadout {
   /** Weapon to draw once the current one is holstered. */
   #next: WeaponDef | null = null;
   #click = 0;
+  /** Seconds since the buffered click was made. */
+  #clickAge = 0;
   #dryLatched = false;
 
   constructor(readonly opts: LoadoutOptions = {}) {}
@@ -197,8 +201,18 @@ export class Loadout {
     // Only a cooldown that runs out during this step keeps its overshoot (so a held trigger
     // fires at exactly the catalogue rate); an expired one stays at zero.
     if (this.cooldown > 0) this.cooldown -= dt;
-    if (t.firePressed) this.#click = CLICK_BUFFER;
-    else this.#click = Math.max(0, this.#click - dt);
+    if (t.firePressed) {
+      this.#click = CLICK_BUFFER;
+      this.#clickAge = 0;
+    } else if (this.#click > 0) {
+      this.#clickAge += dt;
+      // A click made with the gun at the carry is the one that brings it up: it waits for the
+      // gun to be ready instead of running out on the way (at 14 frames a second the raise took
+      // exactly as long as the buffer, so the shot was lost). Otherwise the buffer runs down,
+      // by at most half of itself a step, so that a click outlives one slow frame.
+      const raising = this.state === 'idle' && !t.ready && this.current.hold !== 'melee' && this.#clickAge < CLICK_RAISE;
+      if (!raising) this.#click = Math.max(0, this.#click - Math.min(dt, CLICK_BUFFER / 2));
+    }
     if (!t.fire) this.#dryLatched = false;
 
     // Phases: holster → draw → idle; reloading.

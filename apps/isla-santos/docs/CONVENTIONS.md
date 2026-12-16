@@ -17,6 +17,22 @@
   JSON with a schema — not in `if` chains.
 - Log with a `[subsystem]` prefix. Errors that should never happen throw; recoverable ones log once.
 
+## User interface
+- The whole game lives in the `#stage` element (index.html), which on a phone held upright is
+  turned a quarter turn (see [controls](CONTROLS.md)). Two rules keep every screen working there:
+  - **Sizes come from the stage, never the window.** Use `cqw`, `cqh`, `cqmin` and
+    `@container stage (...)`; do not use `vw`, `vh`, `vmin` or size `@media` queries. Safe-area
+    insets are `var(--sa-t)`, `--sa-r`, `--sa-b`, `--sa-l`, not `env(...)`.
+  - **Pointer positions go through `localPoint(el, clientX, clientY)` and movements through
+    `stageDelta(dx, dy)`** (`core/device.ts`). Do not subtract `getBoundingClientRect()`, and take
+    an element's size from `clientWidth` / `clientHeight`.
+- A screen needs a way out for a finger: put `<BackButton env={env} />` in its header. Buttons a
+  finger must hit are at least 44 px.
+- HUD widgets must stay clear of the lower corners on a touch screen (`.ui-layer.touch`): the
+  thumbs are there. Top centre is for messages, top right for money and the weapon.
+- Text for prompts uses `[[action]]` chips (`ui/text.tsx`), which show a key, a gamepad button or
+  the on-screen button's icon as fits the device in use. Never write a key name into a string.
+
 ## Performance
 - Every visual system reads its budget from `Settings.quality` (QualityProfile) and must work at
   `low` through `ultra`.
