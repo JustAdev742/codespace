@@ -6,12 +6,13 @@
  * its node transforms. Instances share geometry and materials.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { weaponDef } from '../../../shared/content/weapons';
+import { assetUrl } from '../../core/assetUrl';
+import { createGltfLoader } from '../../core/gltf';
 
 export function weaponUrl(path: string, base: string = import.meta.env.BASE_URL): string {
-  return `${base.endsWith('/') ? base : `${base}/`}${path}`;
+  return assetUrl(path, base);
 }
 
 export class WeaponModels {
@@ -20,8 +21,7 @@ export class WeaponModels {
   readonly #ready = new Map<string, THREE.Object3D | null>();
 
   constructor(readonly base: string = import.meta.env.BASE_URL) {
-    this.#loader = new GLTFLoader();
-    this.#loader.setMeshoptDecoder(MeshoptDecoder);
+    this.#loader = createGltfLoader();
   }
 
   /** Start loading a weapon's model (no-op for melee or unknown ids). */

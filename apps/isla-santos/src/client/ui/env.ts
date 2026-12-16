@@ -25,6 +25,11 @@ export interface UiEnv {
   focus: { x: number; z: number; heading: number };
   /** True in automated runs (Playwright): no title screen, no pointer-lock prompts. */
   automation: boolean;
+  /**
+   * False where the page cannot be re-booted with other options (a hosted demo, whose address
+   * carries no query string): the menus then offer no Online entry and no return to the title.
+   */
+  canSwitchMode: boolean;
   /** Re-boot the page in a different game mode; null returns to the title screen. */
   switchMode(mode: GameMode | null): void;
   /** Apply a quality preset now (renderer resize etc.). */

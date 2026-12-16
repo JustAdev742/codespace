@@ -44,11 +44,15 @@ export function PauseMenu({ env, onResume }: { env: UiEnv; onResume: () => void 
     ...[...env.ui.registered.value.values()]
       .filter((r) => r.opts.menuEntry && (!r.opts.menuEntry.modes || r.opts.menuEntry.modes.includes(env.mode)))
       .map((r) => ({ label: r.opts.menuEntry!.label, detail: r.opts.menuEntry!.detail, action: () => env.ui.open(r.id) })),
-    env.mode === 'online'
-      ? { label: 'Leave Online', detail: 'Return to Free Roam', action: () => env.switchMode('freeroam') }
-      : { label: 'Go Online', detail: 'Join other players on the island', action: () => env.switchMode('online') },
   ];
-  if (!env.automation) items.push({ label: 'Title Screen', action: () => env.switchMode(null) });
+  if (env.canSwitchMode) {
+    items.push(
+      env.mode === 'online'
+        ? { label: 'Leave Online', detail: 'Return to Free Roam', action: () => env.switchMode('freeroam') }
+        : { label: 'Go Online', detail: 'Join other players on the island', action: () => env.switchMode('online') },
+    );
+    if (!env.automation) items.push({ label: 'Title Screen', action: () => env.switchMode(null) });
+  }
   return (
     <div class="screen screen-dim" data-screen="pause" ref={root}>
       <div class="screen-header">
@@ -78,7 +82,9 @@ export function TitleScreen({ env, onPlay }: { env: UiEnv; onPlay: () => void })
   useMenuNav(root);
   const items: Item[] = [
     { label: 'Free Roam', detail: 'The whole island, your rules', action: onPlay },
-    { label: 'Online', detail: 'Sessions, crews, businesses and races with other players', action: () => (env.mode === 'online' ? onPlay() : env.switchMode('online')) },
+    ...(env.canSwitchMode
+      ? [{ label: 'Online', detail: 'Sessions, crews, businesses and races with other players', action: () => (env.mode === 'online' ? onPlay() : env.switchMode('online')) }]
+      : []),
     { label: 'Settings', action: () => env.ui.open('settings') },
     { label: 'Controls', action: () => env.ui.open('controls') },
   ];

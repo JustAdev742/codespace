@@ -6,9 +6,9 @@
  * costs one set of GPU buffers.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { createGltfLoader } from '../../core/gltf';
 import { characterAsset, characterUrl } from './catalog';
 import { analyseSkeletal, SkeletalCharacter, type SkeletalTemplate } from './skeletal';
 
@@ -30,7 +30,7 @@ export class CharacterLibrary {
   readonly #ready = new Map<string, SkeletalTemplate>();
 
   constructor(private readonly url: (id: string) => string = (id) => characterUrl(id)) {
-    this.#loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    this.#loader = createGltfLoader();
   }
 
   /** Load (once) and analyse a model. */

@@ -69,6 +69,7 @@ export async function registerUi(boot: BootOptions): Promise<void> {
     model,
     focus: { x: 0, z: 0, heading: 0 },
     automation,
+    canSwitchMode: !boot.params.has('demo'),
     switchMode: (mode) => {
       const params = new URLSearchParams(location.search);
       if (mode) params.set('mode', mode);

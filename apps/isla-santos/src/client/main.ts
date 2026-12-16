@@ -18,6 +18,10 @@ import { registerWorld } from './world';
  */
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
+  // A page that cannot carry a query string (an embedded demo) may give start options as
+  // window.__ISLA_PARAMS__ = "vehicle=solano_vela"; anything in the address still wins.
+  const hosted = (globalThis as { __ISLA_PARAMS__?: unknown }).__ISLA_PARAMS__;
+  if (typeof hosted === 'string') for (const [k, v] of new URLSearchParams(hosted)) if (!params.has(k)) params.set(k, v);
   const mode = (params.get('mode') as GameMode | null) ?? 'freeroam';
   const gameElement = document.getElementById('game')!;
   const uiElement = document.getElementById('ui-root')!;

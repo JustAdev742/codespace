@@ -5,6 +5,7 @@
  * auto-rig on a Mixamo skeleton) and processed by tools/assets/process-character.mjs.
  * Provenance (Meshy task ids, prompts) and licensing: docs/ASSETS.md.
  */
+import { assetUrl } from '../../core/assetUrl';
 import type { CharacterAppearance } from '../../core/contracts';
 import type { SkeletalSpec } from './skeletal';
 
@@ -43,5 +44,5 @@ export function assetForAppearance(a: CharacterAppearance): CharacterAsset {
 
 /** URL of an asset's processed GLB. */
 export function characterUrl(id: string, base: string = import.meta.env.BASE_URL): string {
-  return `${base.endsWith('/') ? base : `${base}/`}models/characters/${id}.glb`;
+  return assetUrl(`models/characters/${id}.glb`, base);
 }

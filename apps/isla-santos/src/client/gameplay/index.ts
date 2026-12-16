@@ -53,12 +53,16 @@ export async function registerGameplay(boot: BootOptions): Promise<void> {
       void vehicles.spawn(id, { x, z: P.z, heading: P.heading, y: 0 });
     });
   }
-  const car = boot.params.get('vehicle');
-  if (car && vehicleDef(car)) {
-    // Beside the spawn, on the player's right, facing the same way.
-    const s = opts.spawn, side = 3.2;
-    void vehicles.spawn(car, { x: s.x + Math.cos(s.heading) * side, z: s.z + Math.sin(s.heading) * side, heading: s.heading });
-  }
+  // `?vehicle=a,b,c`: cars parked in a line beside the spawn, on the player's right, facing the
+  // same way; the first is level with the player and the rest are parked ahead of it.
+  const cars = (boot.params.get('vehicle') ?? '').split(',').filter((id) => !!vehicleDef(id));
+  cars.forEach((id, i) => {
+    const s = opts.spawn, side = 3.2, ahead = i * 11;
+    // For a heading clockwise from north (−z): right is (cos h, sin h), forward (sin h, −cos h).
+    const x = s.x + Math.cos(s.heading) * side + Math.sin(s.heading) * ahead;
+    const z = s.z + Math.sin(s.heading) * side - Math.cos(s.heading) * ahead;
+    void vehicles.spawn(id, { x, z, heading: s.heading });
+  });
 
   const library = ctx.provide(CharacterLibraryToken, new CharacterLibrary());
   // Start loading the player's model while the rest of the game boots.

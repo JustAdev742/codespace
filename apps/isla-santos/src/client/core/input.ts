@@ -106,7 +106,9 @@ export class Input implements System {
     });
     on('mouseup', (e) => this.#release(`Mouse${e.button}`));
     on('mousemove', (e) => {
-      if (document.pointerLockElement === element) {
+      // A captured mouse looks freely. Where the host refuses the capture, holding a button on the
+      // game view looks instead, so the camera is never stuck.
+      if (document.pointerLockElement === element || (e.buttons !== 0 && this.#mouseHeldOnGame())) {
         this.#lookX += e.movementX * this.mouseSensitivity;
         this.#lookY += e.movementY * this.mouseSensitivity * (this.invertY ? -1 : 1);
       }
@@ -119,6 +121,11 @@ export class Input implements System {
     on('contextmenu', (e) => {
       if (e.target === element) e.preventDefault();
     });
+  }
+
+  #mouseHeldOnGame(): boolean {
+    for (const c of this.#codesDown) if (c.startsWith('Mouse')) return true;
+    return false;
   }
 
   requestPointerLock(): void {

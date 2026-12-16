@@ -7,10 +7,11 @@
  * share all of that except the material, which each car clones for its own lamp state.
  */
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BodyDef, VehicleDef } from '../../../shared/content/vehicles';
+import { assetUrl } from '../../core/assetUrl';
+import { createGltfLoader } from '../../core/gltf';
 
 export interface VehicleTemplate {
   file: string;
@@ -25,7 +26,7 @@ export interface VehicleTemplate {
 
 /** URL of a body's processed GLB. */
 export function vehicleUrl(file: string, base: string = import.meta.env.BASE_URL): string {
-  return `${base.endsWith('/') ? base : `${base}/`}models/vehicles/${file}`;
+  return assetUrl(`models/vehicles/${file}`, base);
 }
 
 /**
@@ -80,7 +81,7 @@ export class VehicleLibrary {
   readonly #ready = new Map<string, VehicleTemplate>();
 
   constructor(private readonly url: (file: string) => string = (file) => vehicleUrl(file)) {
-    this.#loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    this.#loader = createGltfLoader();
   }
 
   /** Load (once) the body of a vehicle. */
