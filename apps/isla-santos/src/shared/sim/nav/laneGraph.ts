@@ -467,6 +467,34 @@ export class LaneGraph {
     return n;
   }
 
+  /**
+   * How far before the end of a lane (m) the painted stop line is. Lanes end one metre outside the
+   * junction box, which is right for crossing paths but is not where the street tells a driver to
+   * wait: an urban arm has a pedestrian crossing there, with the stop bar behind it. The numbers
+   * mirror the road painter (client/world/build/roadBuild.ts markParams and the marking shader:
+   * the ribbon starts at min(radius, 0.45 length) from the node, the crossing covers 0.4 to 3.4 m
+   * of it, the bar is centred 3.8 m in and 0.5 m wide), so a car stops where the paint says.
+   */
+  stopBack(lane: number): number {
+    const node = this.roads.nodes[this.laneEnd[lane]!]!;
+    if (node.kind !== 'junction' || node.edges.length < 3) return 0;
+    const e = this.roads.edges[this.laneEdge[lane]!]!;
+    const dir = this.laneDir[lane]!;
+    const urban = e.section.sidewalk > 0;
+    const ribbon = Math.min(node.radius, e.length * 0.45);
+    let ap: RoadNode['approaches'][number] | null = null;
+    for (const a of node.approaches) {
+      if (a.edge === e.id && a.dir === dir) {
+        ap = a;
+        break;
+      }
+    }
+    let line = 0;
+    if (ap && (node.control === 'signal' || ap.yields)) line = Math.max(ap.stopLine, ribbon + (urban ? 3.8 : 0.4)) + 0.25;
+    else if (urban) line = ribbon + 3.6;
+    return Math.max(0, line - (dir === 1 ? this.trimB[e.id]! : this.trimA[e.id]!));
+  }
+
   #nodeTrim(node: RoadNode, e: RoadEdge): number {
     const stop = Math.max(2, node.radius + 1);
     // A plain dead end (no turning circle) needs room for the U-turn loop before the road ends.
@@ -683,6 +711,8 @@ export class LaneGraph {
           }
         }
         need = need > 0 ? Math.min(pl.length, need + 1) : 0;
+        // Never past the painted stop bar, nor on the pedestrian crossing.
+        need = Math.max(need, Math.min(pl.length, this.stopBack(lane)));
         done.set(lane, need);
       }
       back[a] = need;
