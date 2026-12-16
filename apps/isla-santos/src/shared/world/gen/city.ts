@@ -71,6 +71,8 @@ export class CityPlan {
   readonly #siteGrid = new Map<number, BuildingPlan[]>();
   readonly #cache = new Map<number, BlockContents>();
   readonly #maxCorridor: number;
+  /** Paved turning circles of cul-de-sacs (centre, radius incl. sidewalk), by index cell. */
+  readonly #bulbGrid = new Map<number, Array<[number, number, number]>>();
   readonly #zonePolys: Array<{ poly: Vec2[]; box: [number, number, number, number]; bit: number }>;
 
   constructor(ctx: CityContext) {
@@ -81,6 +83,11 @@ export class CityPlan {
     let mc = 0;
     for (const e of ctx.net.edges) mc = Math.max(mc, e.corridorHalf);
     this.#maxCorridor = mc;
+    for (const n of ctx.net.nodes) {
+      if (!n.culDeSac || n.edges.length !== 1) continue;
+      const r = n.radius + ctx.net.edges[n.edges[0]!]!.section.sidewalk;
+      this.#addToGrid(this.#bulbGrid, [n.x - r, n.z - r, n.x + r, n.z + r], [n.x, n.z, r] as [number, number, number]);
+    }
     this.#zonePolys = ctx.spec.zones
       .map((z) => ({ poly: z.polygon as Vec2[], box: bboxOf(z.polygon), bit: zoneBit(z.kind) }))
       .filter((z) => z.bit !== 0);
@@ -250,7 +257,7 @@ export class CityPlan {
     const lots: Lot[] = [];
     const buildings: BuildingPlan[] = [];
     const inBlock = new Uint8Array(this.#ctx.net.edges.length);
-    for (const b of this.blocks) for (const e of b.faceEdges) inBlock[e] = 1;
+    for (const b of this.blocks) for (const e of b.faceEdges) if (e >= 0) inBlock[e] = 1;
     for (const e of this.#ctx.net.edges) {
       if (inBlock[e.id] || e.structure !== 'ground' || e.length < 120) continue;
       if (e.cls === 'freeway' || e.cls === 'ramp') continue;
@@ -312,6 +319,20 @@ export class CityPlan {
       if (Math.min(ax, bx) - need > x1 || Math.max(ax, bx) + need < x0 || Math.min(az, bz) - need > z1 || Math.max(az, bz) + need < z0) return;
       if (segPolyDist2(ax, az, bx, bz, poly) < need * need) ok = false;
     });
+    if (!ok) return false;
+    // Turning circles reach past the street's corridor at its end.
+    for (let kz = Math.floor(z0 / INDEX_CELL); kz <= Math.floor(z1 / INDEX_CELL) && ok; kz++) {
+      for (let kx = Math.floor(x0 / INDEX_CELL); kx <= Math.floor(x1 / INDEX_CELL) && ok; kx++) {
+        for (const [bx, bz, br] of this.#bulbGrid.get(cellKey(kx, kz)) ?? []) {
+          const need = br + margin;
+          if (bx + need < x0 || bx - need > x1 || bz + need < z0 || bz - need > z1) continue;
+          if (segPolyDist2(bx, bz, bx, bz, poly) < need * need) {
+            ok = false;
+            break;
+          }
+        }
+      }
+    }
     if (!ok) return false;
     const RR = 6 + 2 + margin;
     net.railIndex.query(x0 - RR, z0 - RR, x1 + RR, z1 + RR, (sg) => {

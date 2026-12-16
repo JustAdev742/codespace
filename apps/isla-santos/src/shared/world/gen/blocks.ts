@@ -12,7 +12,11 @@
  * the block is that ring inset by each side's corridor half-width (carriageway + sidewalk;
  * freeways and ramps get an extra verge and give no access). Dead-end streets inside a face
  * appear as out-and-back spikes; the inset turns them into a slot around the street with a
- * square turnaround (cul-de-sac bulb) at the tip. Where the raw offset crosses itself (a face
+ * square turnaround (cul-de-sac bulb) at the tip. Dead ends that face another road within
+ * BLOCK_PARAMS.closeReach are first closed onto it by a straight property line (the edge it lands
+ * on is split for tracing only), so a street that stops short of the next one, or of a freeway
+ * it was cut back from, still bounds two proper blocks instead of opening one comb-shaped face.
+ * Where the raw offset crosses itself (a face
  * pinched by a dead end reaching the next street) it is split into its counter-clockwise loops,
  * one block per loop, all sharing the face. Street components nested inside another
  * component's face (a loop reached only by a bridge) become holes of that face.
@@ -23,12 +27,21 @@ import type { Archetype } from '../spec';
 import { NO_ACCESS } from './lots';
 import { bboxOf, centroidOf, selfIntersects, signedArea } from './poly';
 import type { RoadEdge, RoadNode } from './roadTypes';
+import { segmentIntersection, SegmentGrid } from './spatial';
+
+/**
+ * Side codes (instead of a road edge id) of the property lines that close a dead-end street
+ * straight ahead onto the road it faces; the first stretch beside a turning circle keeps the
+ * bulb clear.
+ */
+export const SIDE_CLOSE = -10;
+export const SIDE_CLOSE_BULB = -11;
 
 export interface Block {
   id: number;
   /** Simplified centreline ring (CCW in x, z). */
   face: Vec2[];
-  /** Road edge id per side of `face`. */
+  /** Road edge id per side of `face` (SIDE_CLOSE / SIDE_CLOSE_BULB for closing lines). */
   faceEdges: number[];
   /** Buildable land: the face inset by the bounding corridors; null when the inset fails. */
   poly: Vec2[] | null;
@@ -52,6 +65,8 @@ export interface BlockStats {
   blocks: number;
   outerRings: number;
   insetFailed: number;
+  /** Dead ends closed onto the road ahead for face tracing. */
+  closingLines: number;
   /** Faces whose buildable land came out as several pieces (one block each). */
   splitFaces: number;
   large: number;
@@ -63,6 +78,10 @@ export interface BlockStats {
 export const BLOCK_PARAMS = {
   /** Douglas–Peucker tolerance per edge centreline (m). */
   simplify: 0.8,
+  /** A dead end is closed straight ahead onto a road at most this far (m). */
+  closeReach: 90,
+  /** Half-gap (m) kept along a closing line (a property line between two blocks). */
+  closeInset: 1,
   /** Extra verge beside freeways / ramps and beside highways and mountain roads (m). */
   freewayVerge: 5,
   ruralVerge: 2,
@@ -83,29 +102,7 @@ export function extractBlocks(nodes: readonly RoadNode[], edges: readonly RoadEd
   const E = edges.length;
   const ground = new Uint8Array(E);
   for (const e of edges) ground[e.id] = e.structure === 'ground' && e.a !== e.b ? 1 : 0;
-  // Outgoing half-edges per node in CCW order (node.edges is sorted by leave angle).
-  const out: number[][] = nodes.map(() => []);
-  const pos = new Int32Array(E * 2).fill(-1);
-  for (const n of nodes) {
-    const list = out[n.id]!;
-    for (const id of n.edges) {
-      if (!ground[id]) continue;
-      const e = edges[id]!;
-      const h = e.a === n.id ? id * 2 : id * 2 + 1;
-      pos[h] = list.length;
-      list.push(h);
-    }
-  }
-  const headOf = (h: number) => (h & 1 ? edges[h >> 1]!.a : edges[h >> 1]!.b);
-  const next = (h: number): number => {
-    const twin = h ^ 1;
-    const v = headOf(h);
-    const list = out[v]!;
-    const i = pos[twin]!;
-    return list[(i - 1 + list.length) % list.length]!;
-  };
-
-  // Simplified centreline per edge (a→b), reused for both directions.
+  // Simplified centreline per edge (a→b).
   const simp: Vec2[][] = new Array(E);
   for (const e of edges) {
     if (!ground[e.id]) continue;
@@ -115,8 +112,151 @@ export function extractBlocks(nodes: readonly RoadNode[], edges: readonly RoadEd
     simp[e.id] = dpOpen(pts, BLOCK_PARAMS.simplify);
   }
 
-  // Components (union-find over ground edges).
-  const parent = new Int32Array(nodes.length);
+  // ---- closing lines: every dead end is joined straight ahead to the road it faces ------------
+  const gdeg = new Int32Array(nodes.length);
+  for (const e of edges) if (ground[e.id]) {
+    gdeg[e.a]!++;
+    gdeg[e.b]!++;
+  }
+  const grid = new SegmentGrid(48, 4096);
+  for (const e of edges) {
+    if (!ground[e.id]) continue;
+    const p = simp[e.id]!;
+    for (let i = 0; i + 1 < p.length; i++) grid.add(e.id, i, p[i]![0], p[i]![1], p[i + 1]![0], p[i + 1]![1]);
+  }
+  const hits: Array<{ edge: number; f: number; x: number; z: number; node: number }> = [];
+  const closers: Array<{ from: number; hit: number; bulb: number }> = [];
+  const closeSegs: number[] = [];
+  const R = BLOCK_PARAMS.closeReach;
+  for (const n of nodes) {
+    if (gdeg[n.id] !== 1) continue;
+    const id = n.edges.find((k) => ground[k])!;
+    const e = edges[id]!;
+    const p = simp[id]!;
+    const atA = e.a === n.id;
+    const q0 = atA ? p[1]! : p[p.length - 2]!, q1 = atA ? p[0]! : p[p.length - 1]!;
+    let dx = q1[0] - q0[0], dz = q1[1] - q0[1];
+    const l = Math.hypot(dx, dz);
+    if (l < 1e-6) continue;
+    dx /= l;
+    dz /= l;
+    const sx = q1[0], sz = q1[1], ex = sx + dx * R, ez = sz + dz * R;
+    let best: { t: number; sg: number; u: number } | null = null;
+    grid.query(Math.min(sx, ex), Math.min(sz, ez), Math.max(sx, ex), Math.max(sz, ez), (sg) => {
+      if (grid.owner(sg) === id) return;
+      const h = segmentIntersection(sx, sz, ex, ez, grid.ax(sg), grid.az(sg), grid.bx(sg), grid.bz(sg));
+      if (!h || h[0] * R < 2) return;
+      if (!best || h[0] < best.t) best = { t: h[0], sg, u: h[1] };
+    });
+    const b = best as { t: number; sg: number; u: number } | null;
+    if (!b) continue;
+    const x = sx + (ex - sx) * b.t, z = sz + (ez - sz) * b.t;
+    // Closing lines never cross each other (the tracing graph must stay planar).
+    let crosses = false;
+    for (let k = 0; k < closeSegs.length && !crosses; k += 4) {
+      if (segmentIntersection(sx, sz, x, z, closeSegs[k]!, closeSegs[k + 1]!, closeSegs[k + 2]!, closeSegs[k + 3]!)) crosses = true;
+    }
+    if (crosses) continue;
+    closeSegs.push(sx, sz, x, z);
+    hits.push({ edge: grid.owner(b.sg), f: grid.index(b.sg) + b.u, x, z, node: -1 });
+    closers.push({ from: n.id, hit: hits.length - 1, bulb: n.culDeSac ? n.radius + e.section.sidewalk + 0.5 : 0 });
+  }
+
+  // ---- tracing graph: ground edges split where closing lines land, plus the closing lines -----
+  const T: Array<{ a: number; b: number; pts: Vec2[]; sides: number[] }> = [];
+  const npos: Vec2[] = nodes.map((n) => [n.x, n.z]);
+  const hitsOf = new Map<number, number[]>();
+  hits.forEach((h, k) => {
+    const list = hitsOf.get(h.edge);
+    if (list) list.push(k);
+    else hitsOf.set(h.edge, [k]);
+  });
+  for (const e of edges) {
+    if (!ground[e.id]) continue;
+    const p = simp[e.id]!;
+    const hs = (hitsOf.get(e.id) ?? []).sort((a, b) => hits[a]!.f - hits[b]!.f);
+    let curA = e.a;
+    let cur: Vec2[] = [p[0]!];
+    let vi = 1;
+    for (const hi of hs) {
+      const h = hits[hi]!;
+      const near = (q: Vec2) => Math.hypot(q[0] - h.x, q[1] - h.z) < 0.5;
+      if (near(p[0]!)) {
+        h.node = e.a;
+        continue;
+      }
+      if (near(p[p.length - 1]!)) {
+        h.node = e.b;
+        continue;
+      }
+      if (curA >= nodes.length && near(npos[curA]!)) {
+        h.node = curA;
+        continue;
+      }
+      const seg = Math.min(p.length - 2, Math.floor(h.f));
+      while (vi <= seg) cur.push(p[vi++]!);
+      const id = npos.length;
+      npos.push([h.x, h.z]);
+      h.node = id;
+      cur.push([h.x, h.z]);
+      T.push({ a: curA, b: id, pts: cur, sides: cur.slice(1).map(() => e.id) });
+      curA = id;
+      cur = [[h.x, h.z]];
+    }
+    while (vi < p.length) cur.push(p[vi++]!);
+    T.push({ a: curA, b: e.b, pts: cur, sides: cur.slice(1).map(() => e.id) });
+  }
+  let closing = 0;
+  for (const c of closers) {
+    const h = hits[c.hit]!;
+    if (h.node < 0 || h.node === c.from) continue;
+    const a = npos[c.from]!, b = npos[h.node]!;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 0.5) continue;
+    if (c.bulb > 0 && c.bulb < L - 1) {
+      const m: Vec2 = [a[0] + ((b[0] - a[0]) * c.bulb) / L, a[1] + ((b[1] - a[1]) * c.bulb) / L];
+      T.push({ a: c.from, b: h.node, pts: [a, m, b], sides: [SIDE_CLOSE_BULB, SIDE_CLOSE] });
+    } else T.push({ a: c.from, b: h.node, pts: [a, b], sides: [c.bulb > 0 ? SIDE_CLOSE_BULB : SIDE_CLOSE] });
+    closing++;
+  }
+  const NT = T.length;
+  const NN = npos.length;
+  // Outgoing half-edges per node, counter-clockwise by the direction ~10 m along each.
+  const lookAngle = (pts: readonly Vec2[], fromStart: boolean): number => {
+    const o = fromStart ? pts[0]! : pts[pts.length - 1]!;
+    let acc = 0;
+    let q = o;
+    for (let k = 1; k < pts.length; k++) {
+      const c = fromStart ? pts[k]! : pts[pts.length - 1 - k]!;
+      acc += Math.hypot(c[0] - q[0], c[1] - q[1]);
+      q = c;
+      if (acc >= 10) break;
+    }
+    return Math.atan2(q[1] - o[1], q[0] - o[0]);
+  };
+  const outLists: number[][] = Array.from({ length: NN }, () => []);
+  const ang = new Float64Array(NT * 2);
+  for (let k = 0; k < NT; k++) {
+    const t = T[k]!;
+    ang[k * 2] = lookAngle(t.pts, true);
+    ang[k * 2 + 1] = lookAngle(t.pts, false);
+    outLists[t.a]!.push(k * 2);
+    outLists[t.b]!.push(k * 2 + 1);
+  }
+  const pos = new Int32Array(NT * 2);
+  for (const list of outLists) {
+    list.sort((p, q) => ang[p]! - ang[q]!);
+    list.forEach((h, i) => (pos[h] = i));
+  }
+  const headOf = (h: number) => (h & 1 ? T[h >> 1]!.a : T[h >> 1]!.b);
+  const next = (h: number): number => {
+    const twin = h ^ 1;
+    const list = outLists[headOf(h)]!;
+    return list[(pos[twin]! - 1 + list.length) % list.length]!;
+  };
+
+  // Components (union-find over the tracing graph).
+  const parent = new Int32Array(NN);
   for (let i = 0; i < parent.length; i++) parent[i] = i;
   const find = (i: number): number => {
     while (parent[i] !== i) {
@@ -125,13 +265,13 @@ export function extractBlocks(nodes: readonly RoadNode[], edges: readonly RoadEd
     }
     return i;
   };
-  for (const e of edges) if (ground[e.id]) parent[find(e.a)] = find(e.b);
+  for (const t of T) parent[find(t.a)] = find(t.b);
 
   // Trace faces.
-  const seen = new Uint8Array(E * 2);
+  const seen = new Uint8Array(NT * 2);
   const faces: Array<{ ring: Vec2[]; sides: number[]; area: number; comp: number; halfEdges: number }> = [];
-  for (let h0 = 0; h0 < E * 2; h0++) {
-    if (seen[h0] || !ground[h0 >> 1]) continue;
+  for (let h0 = 0; h0 < NT * 2; h0++) {
+    if (seen[h0]) continue;
     const ring: Vec2[] = [];
     const sides: number[] = [];
     let h = h0;
@@ -140,26 +280,26 @@ export function extractBlocks(nodes: readonly RoadNode[], edges: readonly RoadEd
     do {
       seen[h] = 1;
       count++;
-      const id = h >> 1;
-      const p = simp[id]!;
+      const t = T[h >> 1]!;
+      const p = t.pts;
       if (h & 1) for (let i = p.length - 1; i >= 1; i--) {
         ring.push(p[i]!);
-        sides.push(id);
+        sides.push(t.sides[i - 1]!);
       }
       else for (let i = 0; i + 1 < p.length; i++) {
         ring.push(p[i]!);
-        sides.push(id);
+        sides.push(t.sides[i]!);
       }
       h = next(h);
       if (++guard > 200000) break;
     } while (h !== h0);
     if (ring.length < 2) continue;
-    faces.push({ ring, sides, area: signedArea(ring), comp: find(edges[h0 >> 1]!.a), halfEdges: count });
+    faces.push({ ring, sides, area: signedArea(ring), comp: find(T[h0 >> 1]!.a), halfEdges: count });
   }
 
   // Component sizes (by edge count) to tell outer rings from faces and to find nesting.
   const compEdges = new Map<number, number>();
-  for (const e of edges) if (ground[e.id]) compEdges.set(find(e.a), (compEdges.get(find(e.a)) ?? 0) + 1);
+  for (const t of T) compEdges.set(find(t.a), (compEdges.get(find(t.a)) ?? 0) + 1);
 
   const blocks: Block[] = [];
   let outerRings = 0, insetFailed = 0, large = 0, nested = 0, splitFaces = 0;
@@ -222,8 +362,15 @@ export function extractBlocks(nodes: readonly RoadNode[], edges: readonly RoadEd
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return {
     blocks,
-    stats: { faces: faces.length, blocks: blocks.length, outerRings, insetFailed, splitFaces, large, components: compEdges.size, nested, ms: t1 - t0 },
+    stats: { faces: faces.length, blocks: blocks.length, outerRings, insetFailed, closingLines: closing, splitFaces, large, components: compEdges.size, nested, ms: t1 - t0 },
   };
+}
+
+/** Inset distance and tag for a side fronting edge `id` (or a closing line). */
+function sideRuleOf(id: number, edges: readonly RoadEdge[], bulb: number): { d: number; tag: number } {
+  if (id === SIDE_CLOSE) return { d: BLOCK_PARAMS.closeInset, tag: NO_ACCESS };
+  if (id === SIDE_CLOSE_BULB) return { d: Math.max(BLOCK_PARAMS.closeInset, bulb), tag: NO_ACCESS };
+  return sideRule(edges[id]!);
 }
 
 /** Inset distance and tag for a side fronting edge `e`. */
@@ -256,7 +403,8 @@ export function insetFace(ring: readonly Vec2[], sides: readonly number[], edges
     const l = Math.hypot(dx, dz);
     dx /= l;
     dz /= l;
-    const r = sideRule(edges[S[i]!]!);
+    // A closing line beside a turning circle keeps the bulb (radius of the dead end it leaves) clear.
+    const r = sideRuleOf(S[i]!, edges, S[i] === SIDE_CLOSE_BULB ? bulbAt(P[i]!, S, i, P, edges, nodes) : 0);
     // Inward (left in x, z) normal of a CCW ring: (−dz, dx).
     L.push({ px: a[0] - dz * r.d, pz: a[1] + dx * r.d, dx, dz, d: r.d, tag: r.tag });
   }
@@ -271,9 +419,10 @@ export function insetFace(ring: readonly Vec2[], sides: readonly number[], edges
     const nx = -tz, nz = tx; // inward normal of L0 (left of a CCW ring)
     if (dot < -0.98) {
       // Dead-end tip: cap around v, sized for the turnaround bulb of a cul-de-sac.
-      const e = edges[S[i]!]!;
-      const node = nearestEnd(e, v, nodes);
-      const bulb = node && node.culDeSac ? node.radius + e.section.sidewalk + 0.5 : L0.d;
+      const sid = S[i]! >= 0 ? S[i]! : S[(i + n - 1) % n]!;
+      const e = sid >= 0 ? edges[sid]! : null;
+      const node = e ? nearestEnd(e, v, nodes) : null;
+      const bulb = e && node && node.culDeSac ? node.radius + e.section.sidewalk + 0.5 : L0.d;
       const R = Math.max(L0.d, bulb);
       if (R > L0.d + 0.5) {
         pts.push([v[0] - tx * R + nx * L0.d, v[1] - tz * R + nz * L0.d]);
@@ -466,6 +615,21 @@ function removeLocalLoops(pts: Vec2[], tags: number[], window: number): void {
   }
 }
 
+/** Bulb clearance for the closing line starting at P[i]: the turning circle of the dead end there. */
+function bulbAt(v: Vec2, S: readonly number[], i: number, P: readonly Vec2[], edges: readonly RoadEdge[], nodes: readonly RoadNode[]): number {
+  const n = S.length;
+  // The street that ends at v is the real side next to this closing line.
+  for (const j of [(i + n - 1) % n, (i + 1) % n]) {
+    const id = S[j]!;
+    if (id < 0) continue;
+    const e = edges[id]!;
+    const node = nearestEnd(e, v, nodes);
+    if (node && node.culDeSac) return node.radius + e.section.sidewalk + 0.5;
+  }
+  void P;
+  return BLOCK_PARAMS.closeInset;
+}
+
 function nearestEnd(e: RoadEdge, v: Vec2, nodes: readonly RoadNode[]): RoadNode | null {
   const A = nodes[e.a]!, B = nodes[e.b]!;
   const da = (A.x - v[0]) ** 2 + (A.z - v[1]) ** 2, db = (B.x - v[0]) ** 2 + (B.z - v[1]) ** 2;
@@ -491,7 +655,7 @@ function simplifyTagged(ring: readonly Vec2[], sides: readonly number[], edges: 
     let best = sides[i0 % n]!, bestW = -1;
     for (let i = i0; i < i1; i++) {
       const id = sides[i % n]!;
-      const w = edges[id]!.corridorHalf;
+      const w = id >= 0 ? edges[id]!.corridorHalf : id === SIDE_CLOSE_BULB ? 9 : BLOCK_PARAMS.closeInset;
       if (w > bestW) {
         bestW = w;
         best = id;
