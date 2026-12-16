@@ -6,8 +6,9 @@
  *
  * For each N:
  *   1. a throwaway schema in the TEST database (migrated) and a Redis key prefix (db 15);
- *   2. the real server (`node --import tsx src/server/main.ts`) on port 8791 with production
- *      rates (30 Hz tick, 20 Hz snapshots, interest 250 m / 900 m) and SESSION_CAPACITY 64;
+ *   2. the real server (`node --import tsx src/server/main.ts`, or with --server bundle the
+ *      deploy bundle dist/server/main.mjs) on port 8791 with production rates (30 Hz tick,
+ *      20 Hz snapshots, interest 250 m / 900 m) and SESSION_CAPACITY 64;
  *   3. N guests signed up over HTTP, their characters placed on the downtown street grid
  *      (saved position), N headless GameClients (real WebSockets, the real binary protocol)
  *      that say Hello and matchmake: they all land in one public session;
@@ -56,6 +57,8 @@ const { values: args } = parseArgs({
     capacity: { type: 'string', default: '64' },
     out: { type: 'string' },
     logs: { type: 'string', default: '/tmp/isla-load' },
+    /** tsx: src/server/main.ts through tsx; bundle: dist/server/main.mjs (node deploy/build-server.mjs first). */
+    server: { type: 'string', default: 'tsx' },
   },
 });
 
@@ -72,6 +75,8 @@ const SEED = Number(args.seed);
 const CAPACITY = Number(args.capacity);
 const OUT = args.out ?? join(APP_ROOT, 'tests', 'load', 'results', `bots-${LAYOUT}.json`);
 const LOG_DIR = args.logs;
+if (args.server !== 'tsx' && args.server !== 'bundle') throw new Error('--server must be tsx or bundle');
+const SERVER_CMD = args.server === 'bundle' ? ['--enable-source-maps', 'dist/server/main.mjs'] : ['--import', 'tsx', 'src/server/main.ts'];
 
 const MOVE_INTERVAL_MS = 50;
 const PISTOL = 'weapon:viper_9mm';
@@ -470,7 +475,7 @@ async function startServerProcess(env: TestDb, redis: TestRedis, logFile: string
     RL_GUEST_IP: '100000/1000000',
     RL_CONNECT_IP: '100000/1000000',
   });
-  const child = spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], { cwd: APP_ROOT, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, SERVER_CMD, { cwd: APP_ROOT, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
   const log = createWriteStream(logFile);
   child.stdout!.pipe(log);
   child.stderr!.pipe(log);
@@ -674,6 +679,7 @@ async function run(n: number): Promise<Record<string, unknown>> {
     const joinSorted = bots.map((b) => b.joinMs).sort((a, b) => a - b);
     const cpuSorted = [...cpuPerSecond].sort((a, b) => a - b);
     const result = {
+      server: args.server,
       bots: n,
       drivers,
       layout: LAYOUT,
@@ -765,6 +771,6 @@ process.stdout.write(`\n${table}\n`);
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(
   OUT,
-  `${JSON.stringify({ at: new Date().toISOString(), machine, args: { layout: LAYOUT, drivers: DRIVER_SHARE, warmupS: WARMUP_S, windowS: WINDOW_S, seed: SEED, capacity: CAPACITY }, results, table }, null, 2)}\n`,
+  `${JSON.stringify({ at: new Date().toISOString(), machine, args: { server: args.server, layout: LAYOUT, drivers: DRIVER_SHARE, warmupS: WARMUP_S, windowS: WINDOW_S, seed: SEED, capacity: CAPACITY }, results, table }, null, 2)}\n`,
 );
 process.stdout.write(`\n[load] wrote ${OUT}\n`);

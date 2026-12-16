@@ -49,9 +49,9 @@ Why this model and not server-side simulation with input upload:
   with server simulation every input would wait a round trip, or the client would need full
   rollback prediction of a physics engine whose results differ between machines.
 - **The server has no physics world.** The world, its terrain and its colliders are generated on
-  the client from the shared spec and seed; running a Rapier world per session (vehicles with
-  suspension, ragdolls) would cost far more CPU per player than validation (measured below:
-  64 players cost the whole process 7-8 % of one core).
+  the client from the shared spec and seed. A Rapier world per session (vehicles with
+  suspension, ragdolls) would add a physics step per session to every tick (not measured here);
+  validation alone keeps a session of 64 players at 7-8 % of one core (measured below).
 - **Cheating stays bounded.** A modified client can only move within the envelope the server
   enforces: top speed and acceleration per movement mode and vehicle class, climb and fall rates,
   clock speed, world bounds and the collision the provider knows. It cannot teleport, fly, speed
@@ -110,8 +110,9 @@ unbounded work.
   integer states, delta-encoded against the last frame sent to that client (the transport is
   reliable and ordered, so the client always holds it): new entities in full, changed entities
   only their changed field groups as zigzag varints, removed entities by id. Strings (weapon and
-  model ids) are interned per session. Measured average: 43 bytes with 8 players in view, 215 bytes
-  with 60 in view (load test below).
+  model ids) are interned per session. Measured averages: 43 bytes with 8 players in view, 215
+  bytes with 60 in view spread over downtown, 414 bytes with 64 in view all at full rate (load
+  test below).
 - Limits: client messages over 8 KiB are closed with 1009 by the ws layer; chat at most 200
   characters; RPC parameters are strict objects (unknown keys refused).
 
@@ -145,7 +146,7 @@ against the server's:
 | rise / fall | the same budget scheme for climbing; falling at most terminal velocity |
 | bounds | inside the provider's world volume (map bounds, altitude -80..2600 m) |
 | world | not deeper than 12 m under the known ground; the straight path not blocked by static geometry (provider) |
-| mode | claiming to drive without a seat, or to be alive while dead, is corrected |
+| mode | only the server seats players and kills them: reporting `vehicle` without a seat or `dead` is corrected; a dead player's reports are ignored until respawn |
 
 A rejected report produces a `Correction { id, seq, reason, p, v, h, mode, vehicle, seat }`. The
 client's next reports are discarded until one carries `correctionAck >= id`; the first report
@@ -199,7 +200,8 @@ point, headshot }`; the server counts the shot only if the weapon is owned, has 
 server counts rounds) and respects its fire interval, the muzzle is within reach of the shooter's
 validated position, the direction is a unit vector, the hit point lies on the ray within the
 weapon's range, the target's body contained the hit point at one of its positions over the last
-600 ms (lag compensation), and the static world does not block the line. Damage comes from the
+600 ms (lag compensation), and the static world (as far as the collision provider knows it) does
+not block the line. Damage comes from the
 catalogue (headshot multiplier, shotgun pellets with fall-off). Health and armor are replicated in
 snapshots; death and respawn (automatic after 6 s, at the nearest hospital) are events.
 
@@ -340,9 +342,16 @@ sessions of 64):
 | 128 | 2 | 3.30 / 4.59 / 5.59 / 8.2 | 12.4 % | 143 | 4,547 B/s | 837 B/s | 0 of 153,692 |
 | 256 | 4 | 4.93 / 7.81 / 9.97 / 14.7 | 22.8 % | 153 | 4,642 B/s | 837 B/s | 0 of 307,378 |
 
+**The deploy bundle** (`node deploy/build-server.mjs`, then `--server bundle`: the artifact the
+Docker image runs), 64 players downtown: tick 1.80 / 2.89 / 3.66 / 6.7 ms, 7.5 % CPU, RSS 135 MB
+(peak 137), 4,755 B/s down and 842 B/s up per client, 211-byte snapshots, 0 of 76,801 moves
+rejected: the same as under tsx within run-to-run variation.
+
 In every run: no late tick, no snapshot skipped for backpressure, no shot rejected, no RPC error,
-no bot disconnected, and not one correction of an honest bot (about 750,000 moves in total). The
-bot process stayed at or below 23 % of one core, so the load generator was not the bottleneck.
+no bot disconnected, and not one correction of an honest bot (about 826,000 moves in total).
+Hello to Joined through matchmaking took p50 21-36 ms and p95 at most 52 ms per bot (bots
+joining 8 at a time, loopback). The bot process stayed at or below 23 % of one core, so the load
+generator was not the bottleneck.
 
 What this supports, and what it does not:
 
