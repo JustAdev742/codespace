@@ -64,6 +64,21 @@ function conflictsInside(sim: TrafficSim, node: number): number {
   return n;
 }
 
+/**
+ * Distance from a car's nose to where it has to wait at the end of its lane: the painted stop bar
+ * behind the pedestrian crossing, or further back where junction arms overlap (LaneGraph.junction
+ * `back`). Negative once the nose is past it.
+ */
+function toHoldLine(g: LaneGraph, a: Agent): number {
+  const lane = a.link;
+  const back = g.outStart[lane + 1]! > g.outStart[lane]! ? (() => {
+    const c = g.outConn[g.outStart[lane]!]!;
+    const j = g.junction(g.connNode[c]!);
+    return j.back[c - j.base]!;
+  })() : 0;
+  return g.path(lane).length - back - a.s - a.front;
+}
+
 describe('car following', () => {
   it('keeps a platoon apart behind a slow leader and when it stops dead', () => {
     // One long road with a turning circle at each end.
@@ -139,7 +154,6 @@ describe('car following', () => {
     let lane = -1;
     for (let l = 0; l < g.laneCount; l++) if (g.laneEnd[l] === 0 && g.edgeOf(l).cls === 'local' && g.path(l).z[0]! < -50) lane = l;
     expect(lane).toBeGreaterThanOrEqual(0);
-    const path = g.path(lane);
     const cars: Agent[] = [];
     for (let i = 0; i < 6; i++) cars.push(sim.spawn(lane, 12 + i * 22, { seed: 77 + i })!);
     // Cross traffic on the collector so the platoon has gaps to wait for.
@@ -162,7 +176,7 @@ describe('car following', () => {
           continue;
         }
         harshest = Math.min(harshest, c.a);
-        const toLine = path.length - c.s - c.front;
+        const toLine = toHoldLine(g, c);
         // At the head of the queue and standing: nose behind the line, and close to it.
         if (c.v < 0.25 && toLine < 3.5) {
           expect(toLine).toBeGreaterThan(-0.05);
@@ -208,7 +222,7 @@ describe('a signal junction', () => {
         // Standing at a red: the nose is behind the line.
         if (a.link < L && g.laneEnd[a.link] === 0 && a.block === BLOCK.signal && a.v < 0.1) {
           waitedAtRed++;
-          expect(g.path(a.link).length - a.s - a.front).toBeGreaterThan(-0.05);
+          expect(toHoldLine(g, a)).toBeGreaterThan(-0.05);
         }
       }
     }
@@ -267,7 +281,7 @@ describe('an all-way stop', () => {
       // Who is standing at a line, and since when.
       for (const a of sim.agents) {
         if (!a.alive || a.link >= L || g.laneEnd[a.link] !== 0) continue;
-        const toLine = g.path(a.link).length - a.s - a.front;
+        const toLine = toHoldLine(g, a);
         if (a.v < 0.25 && toLine < 3.5 && !stoppedAt.has(a)) stoppedAt.set(a, t);
       }
       sim.step(DT, t);
