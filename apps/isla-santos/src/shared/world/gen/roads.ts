@@ -3,6 +3,7 @@
  *
  *   trunk.ts    spec freeways / highways / mountain roads / arterials / collectors as 3-D
  *               alignments (switchbacks, smoothed profiles, bridges, viaducts, tunnels)
+ *   interchanges.ts  diamond interchanges (on/off ramps) where freeways pass over major roads
  *   streets.ts  district street candidates by pattern (grid, organic, winding, rural, yards)
  *   graph.ts    planar junction graph (deconfliction, crossings, snapping, connectivity)
  *   lanes.ts    lanes, junction approaches, lane connections and control
@@ -16,6 +17,7 @@ import { clamp, type Vec2 } from '../../math/geom2d';
 import type { IslandGeo } from '../geo';
 import type { MapSpec } from '../spec';
 import { buildGraph, type GraphStats } from './graph';
+import { addInterchanges, type Interchange } from './interchanges';
 import { buildLanes, type LaneStats } from './lanes';
 import type { LandMask } from './mask';
 import { classifyStructures, coneMax, coneMin, S_GROUND, solveProfile } from './profile';
@@ -47,6 +49,8 @@ export interface RoadNetworkStats {
   graph: GraphStats;
   lanesInfo: LaneStats;
   streets: StreetStats;
+  /** Diamond interchanges built (freeway, crossing road, position, exit number, ramp lines). */
+  interchanges: Interchange[];
 }
 
 export class RoadNetwork {
@@ -146,6 +150,8 @@ export function buildRoadNetwork(spec: MapSpec, geo: IslandGeo, terrain: Terrain
   };
   const trunk = buildTrunk(spec, geo, terrain, mask);
   lap('trunk');
+  const interchanges = addInterchanges(trunk, spec, terrain, mask);
+  lap('interchanges');
   const streets = generateStreets({ spec, geo, terrain, mask, seed, trunk });
   lap('streets');
   const graph = buildGraph({ spec, geo, terrain, mask, trunk, streets: streets.lines });
@@ -158,7 +164,7 @@ export function buildRoadNetwork(spec: MapSpec, geo: IslandGeo, terrain: Terrain
   for (const e of graph.edges) lengthKm[e.cls] = (lengthKm[e.cls] ?? 0) + e.length / 1000;
   const stats: RoadNetworkStats = {
     nodes: graph.nodes.length, edges: graph.edges.length, lanes: lanes.lanes.length, lengthKm, graph: graph.stats,
-    lanesInfo: lanes.stats, streets: streets.stats,
+    lanesInfo: lanes.stats, streets: streets.stats, interchanges,
   };
   const net = new RoadNetwork(graph.nodes, graph.edges, lanes.lanes, rails, trunk, stats, timings);
   lap('index');

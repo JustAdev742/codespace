@@ -144,7 +144,7 @@ function trunkPhase(ctx: StreetContext, poly: readonly Vec2[], ax: number, az: n
   const bins = new Float64Array(Math.max(1, Math.round(spacing / 2)));
   let total = 0;
   for (const L of ctx.trunk.lines) {
-    if (L.cls === 'freeway') continue;
+    if (L.cls === 'freeway' || L.cls === 'ramp') continue;
     for (let i = 0; i + 1 < L.x.length; i += 2) {
       const x = L.x[i]!, z = L.z[i]!;
       if (!pointInPolygon(x, z, poly as Vec2[])) continue;
@@ -405,7 +405,7 @@ function ruralStreets(ctx: StreetContext, d: DistrictSpec, poly: Vec2[], names: 
   const grid = new SegmentGrid(64);
   let owner = 0;
   for (const L of ctx.trunk.lines) {
-    if (L.cls === 'freeway') continue;
+    if (L.cls === 'freeway' || L.cls === 'ramp') continue;
     for (let i = 0; i + 1 < L.x.length; i++) {
       if (L.structure[i] !== 0) continue;
       grid.add(owner, i, L.x[i]!, L.z[i]!, L.x[i + 1]!, L.z[i + 1]!);

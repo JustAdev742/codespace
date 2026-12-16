@@ -12,8 +12,13 @@
  * approach at a T) copies the movement of its nearest neighbour lane, and a leaving lane nobody
  * feeds (the middle lane after a turn) is fed by the movement into its nearest neighbour lane.
  *
+ * Freeway ↔ ramp movements (diverges and merges, interchanges.ts) run kerbside lane to kerbside
+ * lane only, and never across the median (the other carriageway cannot reach the ramp).
+ *
  * Control rules (by road rank, roadTypes.CLASS_PARAMS[cls].rank):
- *   freeway/ramp involved            → priority (the ramp or minor road yields)
+ *   freeway involved                 → priority (the ramp or minor road yields); the node is a
+ *                                      'merge' or 'diverge' when a ramp joins or leaves there
+ *   ramp terminal on a surface road  → signal (road phase, ramp phase)
  *   top rank ≥ arterial and the second ≥ collector → signal (phases by axis)
  *   one road clearly dominant         → stop for the minor approaches
  *   equal local roads, 4+ arms        → all-way stop
@@ -72,16 +77,23 @@ export function buildLanes(nodes: RoadNode[], edges: RoadEdge[]): { lanes: Lane[
         const ox = Math.cos(out.ang), oz = Math.sin(out.ang);
         const cross = inX * oz - inZ * ox, dot = inX * ox + inZ * oz;
         const deg = (Math.atan2(cross, dot) * 180) / Math.PI;
+        const m = out.outLanes.length;
+        const push = (from: number, to: number) => {
+          n.connections.push({ from: arm.inLanes[from]!, to: out.outLanes[to]!, turn });
+        };
         let turn: Turn;
+        if (!same && (arm.e.cls === 'ramp') !== (out.e.cls === 'ramp') && (arm.e.cls === 'freeway' || out.e.cls === 'freeway')) {
+          // Diverge onto / merge from a ramp: kerbside lanes only, never across the median.
+          if (Math.abs(deg) >= 40) continue;
+          turn = arm.e.cls === 'ramp' ? 'merge' : 'diverge';
+          push(0, 0);
+          continue;
+        }
         if (same) turn = 'uturn';
         else if (arms.length === 2 || Math.abs(deg) < 35) turn = 'straight';
         else if (Math.abs(deg) > 165) turn = 'uturn';
         else turn = deg > 0 ? 'right' : 'left';
         if (turn === 'uturn' && arms.length > 1) continue;
-        const m = out.outLanes.length;
-        const push = (from: number, to: number) => {
-          n.connections.push({ from: arm.inLanes[from]!, to: out.outLanes[to]!, turn });
-        };
         if (turn === 'right') push(0, 0);
         else if (turn === 'left' || turn === 'uturn') push(k - 1, m - 1);
         else for (let i = 0; i < k; i++) push(i, Math.min(i, m - 1));
@@ -94,12 +106,23 @@ export function buildLanes(nodes: RoadNode[], edges: RoadEdge[]): { lanes: Lane[
     const ranks = arms.map((a) => CLASS_PARAMS[a.e.cls].rank);
     const sorted = ranks.slice().sort((a, b) => b - a);
     const r1 = sorted[0]!, r2 = sorted[1]!;
-    const fast = arms.some((a) => a.e.cls === 'freeway' || a.e.cls === 'ramp');
+    const freeway = arms.some((a) => a.e.cls === 'freeway');
+    const ramp = arms.some((a) => a.e.cls === 'ramp');
     const approachArm = (ap: Approach) => arms.find((a) => a.e.id === ap.edge && a.dirIn === ap.dir)!;
-    if (fast) {
+    if (freeway) {
       n.control = 'priority';
       for (const ap of n.approaches) ap.yields = !(approachArm(ap).e.cls === 'freeway');
       stats.priority++;
+      if (ramp && arms.every((a) => a.e.cls === 'freeway' || a.e.cls === 'ramp')) {
+        n.kind = arms.some((a) => a.e.cls === 'ramp' && a.inLanes.length > 0) ? 'merge' : 'diverge';
+      }
+    } else if (ramp) {
+      // Diamond ramp terminal: the crossing road and the ramps take turns.
+      n.control = 'signal';
+      stats.signals++;
+      const a: number[] = [], b: number[] = [];
+      n.approaches.forEach((ap, i) => (approachArm(ap).e.cls === 'ramp' ? b : a).push(i));
+      n.phases = b.length ? [a, b] : [a];
     } else if (r1 >= 4 && r2 >= 3) {
       n.control = 'signal';
       stats.signals++;

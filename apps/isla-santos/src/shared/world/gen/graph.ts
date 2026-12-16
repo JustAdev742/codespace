@@ -25,7 +25,7 @@ import { clamp, type Vec2 } from '../../math/geom2d';
 import type { IslandGeo } from '../geo';
 import type { MapSpec } from '../spec';
 import type { LandMask } from './mask';
-import { S_GROUND, solveProfile } from './profile';
+import { S_GROUND, S_TUNNEL, solveProfile } from './profile';
 import {
   CLASS_PARAMS, carriagewayHalfWidth, corridorHalfWidth, STRUCTURES,
   type CrossSection, type NetClass, type NodeKind, type RoadEdge, type RoadNode, type Structure,
@@ -145,16 +145,23 @@ export function buildGraph(inp: GraphInput): RoadGraph {
     }, t);
   }
   const nTrunk = lines.length;
-  const isFreewayLine = (id: number) => id < nTrunk && lines[id]!.attrs.cls === 'freeway';
+  /** Freeways and their ramps: no at-grade street junctions, streets are cut where they are low. */
+  const isFreewayLine = (id: number) => id < nTrunk && isFast(lines[id]!.attrs.cls);
   /** Trunk sample index nearest to segment j's start (trunk lines are uniformly sampled). */
   const trunkStructure = (id: number, seg: number, t: number) => {
     const tl = lines[id]!.trunk!;
     return tl.structure[Math.min(tl.structure.length - 1, seg + (t > 0.5 ? 1 : 0))]!;
   };
+  /**
+   * A street cannot pass under this trunk sample: it is on earth (an embankment is solid, however
+   * high), or on a deck too low to clear traffic. Streets pass over tunnels.
+   */
   const trunkLow = (id: number, seg: number, t: number) => {
     const tl = lines[id]!.trunk!;
     const k = Math.min(tl.y.length - 1, seg + (t > 0.5 ? 1 : 0));
-    return tl.structure[k] === S_GROUND && tl.y[k]! - tl.ground[k]! < P.freewayClearance;
+    const st = tl.structure[k]!;
+    if (st === S_TUNNEL) return false;
+    return st === S_GROUND || tl.y[k]! - tl.ground[k]! < P.freewayClearance;
   };
 
   // ---- 1. street deconfliction --------------------------------------------------------------
@@ -188,7 +195,7 @@ export function buildGraph(inp: GraphInput): RoadGraph {
           let t = l2 > 0 ? ((x - ax) * ex + (z - az) * ez) / l2 : 0;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
           const d = Math.hypot(ax + ex * t - x, az + ez * t - z);
-          if (o < nTrunk && O.attrs.cls === 'freeway') {
+          if (o < nTrunk && isFast(O.attrs.cls)) {
             if (d < O.half + 6 && trunkLow(o, grid.index(sg), t)) ok = false;
             else if (d < half + O.half + P.parallelGap && Math.abs((dx * ex + dz * ez) / (Math.sqrt(l2) || 1)) > P.parallelCos && trunkLow(o, grid.index(sg), t)) ok = false;
             return;
@@ -299,7 +306,7 @@ export function buildGraph(inp: GraphInput): RoadGraph {
         const O = lines[o]!;
         const oi = grid.index(sg);
         if (o < nTrunk) {
-          if (O.attrs.cls === 'freeway') return;
+          if (isFast(O.attrs.cls)) return;
           if (trunkStructure(o, oi, hit[1]) !== S_GROUND) return;
         }
         const x = a[0] + (b[0] - a[0]) * hit[0], z = a[1] + (b[1] - a[1]) * hit[0];
@@ -1022,10 +1029,14 @@ function clearPath(
     if (o === self || o === target || lines[o]!.removed) return;
     const h = segmentIntersection(a[0], a[1], b[0], b[1], grid.ax(sg), grid.az(sg), grid.bx(sg), grid.bz(sg));
     if (!h || h[0] < 0.02 || h[0] > 0.98) return;
-    if (o < nTrunk && lines[o]!.attrs.cls === 'freeway' && !trunkLow(o, grid.index(sg), h[1])) return; // passes under
+    if (o < nTrunk && isFast(lines[o]!.attrs.cls) && !trunkLow(o, grid.index(sg), h[1])) return; // passes under
     crosses = true;
   });
   return !crosses;
+}
+
+function isFast(cls: NetClass): boolean {
+  return cls === 'freeway' || cls === 'ramp';
 }
 
 function nowMs(): number {

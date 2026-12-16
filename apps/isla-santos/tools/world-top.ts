@@ -210,6 +210,9 @@ const VIEWS: Record<string, View> = {
   airport: { name: 'airport', cx: -3300, cz: 5300, mpp: 2.8, w: 1600, h: 1300 },
   suburb: { name: 'suburb', cx: 4000, cz: -1500, mpp: 1.6, w: 1600, h: 1600 },
   richman: { name: 'richman', cx: -2400, cz: -3400, mpp: 2, w: 1600, h: 1600 },
+  /** Diamond interchanges: I-2 × Grand Meridian Ave (at grade) and I-3 × Santos Ave (viaduct). */
+  interchange: { name: 'interchange', cx: 3068, cz: 205, mpp: 0.6, w: 1600, h: 1600 },
+  'interchange-dt': { name: 'interchange-dt', cx: 0, cz: -818, mpp: 0.6, w: 1600, h: 1600 },
 };
 
 /**
