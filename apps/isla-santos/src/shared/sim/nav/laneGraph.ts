@@ -8,7 +8,12 @@
  *   lane link       one lane of one edge between its two junction boxes. Link id = lane id.
  *                   Its path is the edge centreline offset to the lane centre (mitred at bends,
  *                   sharp corners rounded) and trimmed by each end node's stop-line distance, so
- *                   the END OF A LANE LINK IS ITS STOP LINE.
+ *                   the END OF A LANE LINK IS ITS STOP LINE. The centreline is the generator's
+ *                   with its folds removed: about 2 % of the island's edges double back on
+ *                   themselves for a few metres where they were snapped to a node, and a car
+ *                   following that literally would reverse through the junction. Edges that are
+ *                   nothing but such a fold, and dead-end stubs too short to turn round in, are
+ *                   CLOSED: they keep their ids, but nothing is routed or spawned there.
  *   connector link  one movement through a junction, from the end of one lane link to the start
  *                   of another. Link id = laneCount + connector id. Its path is a cubic Bezier
  *                   whose handles make a circular arc when the geometry allows one (so a turn has
@@ -132,7 +137,11 @@ export class LaneGraph {
   readonly laneRight: Int32Array;
   /** Approximate length of the lane link (centreline length minus the trims). */
   readonly laneLength: Float32Array;
-  /** Distance trimmed off the edge at its a and b ends (m along the centreline). */
+  /** 1 = not for driving (see the module comment): never a successor, never a spawn point. */
+  readonly laneClosed: Uint8Array;
+  /** Length of each edge's centreline as driven (folds removed). */
+  readonly edgeLength: Float32Array;
+  /** Distance trimmed off the edge at its a and b ends (m along that centreline). */
   readonly trimA: Float32Array;
   readonly trimB: Float32Array;
   /** Connectors leaving the end of lane l: outConn[outStart[l] .. outStart[l + 1]). */
@@ -158,6 +167,8 @@ export class LaneGraph {
 
   readonly #paths: Array<LinkPath | undefined>;
   readonly #junctions = new Map<number, Junction>();
+  /** Cleaned centrelines of the edges that needed cleaning. */
+  readonly #centres = new Map<number, Centre>();
   #heightAt: ((x: number, z: number) => number) | null = null;
   readonly stats: GraphStats;
 
@@ -176,14 +187,24 @@ export class LaneGraph {
     this.laneLeft = new Int32Array(L).fill(-1);
     this.laneRight = new Int32Array(L).fill(-1);
     this.laneLength = new Float32Array(L);
+    this.laneClosed = new Uint8Array(L);
+    this.edgeLength = new Float32Array(edges.length);
     this.trimA = new Float32Array(edges.length);
     this.trimB = new Float32Array(edges.length);
+    const edgeClosed = new Uint8Array(edges.length);
 
-    // Trims: each end of an edge loses its node's stop-line distance. A short edge between two
-    // junction boxes keeps at least a quarter of its length as lane.
+    // Centrelines and trims: each end of an edge loses its node's stop-line distance. A short
+    // edge between two junction boxes keeps at least a quarter of its length as lane.
     for (const e of edges) {
+      const c = cleanCentre(e);
+      if (c) this.#centres.set(e.id, c);
+      const len = c ? c.length : e.length;
+      this.edgeLength[e.id] = len;
       let a = this.#nodeTrim(nodes[e.a]!, e), b = this.#nodeTrim(nodes[e.b]!, e);
-      const max = e.length * 0.75;
+      const deadEnd = nodes[e.a]!.edges.length === 1 || nodes[e.b]!.edges.length === 1;
+      // A dead end with nothing left to drive on, or with no room to turn round in.
+      if (deadEnd && (len < MIN_EDGE || len - a - b < MIN_STUB_LANE)) edgeClosed[e.id] = 1;
+      const max = len * 0.75;
       if (a + b > max) {
         const k = max / (a + b);
         a *= k;
@@ -201,7 +222,8 @@ export class LaneGraph {
       this.laneStart[l] = lane.dir === 1 ? e.a : e.b;
       this.laneEnd[l] = lane.dir === 1 ? e.b : e.a;
       this.laneSpeed[l] = e.speedKmh / 3.6;
-      this.laneLength[l] = Math.max(0.5, e.length - this.trimA[e.id]! - this.trimB[e.id]!);
+      this.laneLength[l] = Math.max(0.5, this.edgeLength[e.id]! - this.trimA[e.id]! - this.trimB[e.id]!);
+      this.laneClosed[l] = edgeClosed[e.id]!;
       const count = lane.dir === 1 ? e.lanesF : e.lanesB;
       const first = lane.dir === 1 ? e.firstLane : e.firstLane + e.lanesF;
       if (lane.index + 1 < count) this.laneLeft[l] = first + lane.index + 1;
@@ -258,12 +280,39 @@ export class LaneGraph {
       this.outConn[this.outStart[f]! + outFill[f]!++] = id;
       this.inConn[this.inStart[t]! + inFill[t]!++] = id;
     }
+    // A road that leads to nothing but closed stubs is a trap: close it too, until nothing
+    // changes. (One LANE whose movements all lead into a stub is not: cars change out of it;
+    // see laneExits.)
+    for (let changed = true; changed; ) {
+      changed = false;
+      // A lane with no way on and too short to change out of: nothing should turn into it.
+      for (let l = 0; l < L; l++) {
+        if (this.laneClosed[l] || this.laneLength[l]! >= MIN_CHANGE_LANE || this.laneExits(l)) continue;
+        this.laneClosed[l] = 1;
+        changed = true;
+      }
+      for (const e of edges) {
+        if (edgeClosed[e.id]) continue;
+        for (let dir = 0; dir < 2 && !edgeClosed[e.id]; dir++) {
+          const first = dir === 0 ? e.firstLane : e.firstLane + e.lanesF, count = dir === 0 ? e.lanesF : e.lanesB;
+          if (count === 0) continue;
+          let open = false;
+          for (let l = first; l < first + count && !open; l++) {
+            for (let i = this.outStart[l]!; i < this.outStart[l + 1]! && !open; i++) open = !this.laneClosed[this.connTo[this.outConn[i]!]!];
+          }
+          if (open) continue;
+          edgeClosed[e.id] = 1;
+          for (let k = 0; k < e.lanesF + e.lanesB; k++) this.laneClosed[e.firstLane + k] = 1;
+          changed = true;
+        }
+      }
+    }
     this.#paths = new Array<LinkPath | undefined>(this.linkCount);
     const bytes = (a: { byteLength: number }) => a.byteLength;
     this.stats = {
       lanes: L, connectors: C, buildMs: nowMs() - t0, pathsBuilt: 0, pathBytes: 0, junctionsBuilt: 0,
       topologyBytes: [this.laneEdge, this.laneDir, this.laneIndex, this.laneStart, this.laneEnd, this.laneSpeed, this.laneLeft, this.laneRight,
-        this.laneLength, this.trimA, this.trimB, this.outStart, this.outConn, this.inStart, this.inConn, this.connNode, this.connFrom,
+        this.laneLength, this.laneClosed, this.edgeLength, this.trimA, this.trimB, this.outStart, this.outConn, this.inStart, this.inConn, this.connNode, this.connFrom,
         this.connTo, this.connTurn, this.connApproach, this.connYields, this.connBase, this.nodeControl].reduce((s, a) => s + bytes(a), 0),
     };
   }
@@ -306,6 +355,12 @@ export class LaneGraph {
   carriageway(lane: number): { first: number; count: number } {
     const e = this.edgeOf(lane);
     return this.laneDir[lane] === 1 ? { first: e.firstLane, count: e.lanesF } : { first: e.firstLane + e.lanesF, count: e.lanesB };
+  }
+
+  /** True when at least one movement from the end of the lane leads somewhere open. */
+  laneExits(lane: number): boolean {
+    for (let i = this.outStart[lane]!; i < this.outStart[lane + 1]!; i++) if (!this.laneClosed[this.connTo[this.outConn[i]!]!]) return true;
+    return false;
   }
 
   /** True when the lane ends in a dead end (the only way on is to turn round). */
@@ -367,9 +422,10 @@ export class LaneGraph {
   #lanePath(l: number): LinkPath {
     const lane = this.roads.lanes[l]!;
     const e = this.roads.edges[lane.edge]!;
-    const p = e.pts, cum = e.cum, n = cum.length;
+    const centre = this.#centres.get(e.id);
+    const p = centre ? centre.pts : e.pts, cum = centre ? centre.cum : e.cum, n = cum.length;
     const o = lane.offset;
-    const sA = this.trimA[e.id]!, sB = e.length - this.trimB[e.id]!;
+    const sA = this.trimA[e.id]!, sB = this.edgeLength[e.id]! - this.trimB[e.id]!;
     const xs: number[] = [], ys: number[] = [], zs: number[] = [];
     // Unit direction of centreline segment i (i .. i+1).
     const dirX = (i: number) => (p[i * 3 + 3]! - p[i * 3]!) / (cum[i + 1]! - cum[i]! || 1);
@@ -500,7 +556,7 @@ export class LaneGraph {
         if (this.connFrom[base + a] === this.connFrom[base + b]) continue;
         const pb = this.path(this.laneCount + base + b);
         const merge = this.connTo[base + a] === this.connTo[base + b];
-        if (meet(pa, pb, merge ? 2.0 : 1.6, _meet)) {
+        if (meet(pa, pb, merge ? 2.0 : NEAR_MISS, _meet)) {
           at[a * k + b] = _meet.sa;
           at[b * k + a] = _meet.sb;
           conflicts[a]!++;
@@ -509,7 +565,8 @@ export class LaneGraph {
       }
     }
     // Hold-back: walk back along each arriving lane until a car there is clear of every movement
-    // from the other approaches (and of the first metres of the lanes they leave on).
+    // from the other approaches, and of the lanes they leave on (two arms that leave a junction
+    // at a sharp angle overlap well outside its box).
     const back = new Float32Array(k);
     const done = new Map<number, number>();
     for (let a = 0; a < k; a++) {
@@ -518,13 +575,17 @@ export class LaneGraph {
       if (need === undefined) {
         need = 0;
         const pl = this.path(lane);
-        const reach = Math.min(16, pl.length);
+        const reach = Math.min(HOLD_REACH, pl.length);
+        const edge = this.laneEdge[lane]!;
         for (let b = 0; b < k; b++) {
           if (this.connApproach[base + b] === this.connApproach[base + a]) continue;
-          const pb = this.path(this.laneCount + base + b), pt = this.path(this.connTo[base + b]!);
+          const pb = this.path(this.laneCount + base + b);
+          const to = this.connTo[base + b]!;
+          // The lane it leaves on, unless that is this road's own other carriageway.
+          const pt = this.laneEdge[to] === edge ? null : this.path(to);
           for (let d = reach; d > need; d -= 1) {
             const smp = samplePath(pl, pl.length - d, pl.n, _smp);
-            if (distToPath(pb, smp.x, smp.z, Infinity) < HOLD_CLEAR || distToPath(pt, smp.x, smp.z, 7) < HOLD_CLEAR) {
+            if ((d <= 16 && distToPath(pb, smp.x, smp.z, Infinity) < HOLD_CLEAR) || (pt && distToPath(pt, smp.x, smp.z, HOLD_REACH) < HOLD_CLEAR)) {
               need = d;
               break;
             }
@@ -553,7 +614,9 @@ export class LaneGraph {
     const e = this.roads.edges[near.edge]!;
     if (near.dist > e.halfWidth + maxDist) return null;
     const hx = heading === undefined ? 0 : Math.sin(heading), hz = heading === undefined ? 0 : -Math.cos(heading);
-    const inBox = near.s < this.trimA[e.id]! ? e.a : near.s > e.length - this.trimB[e.id]! ? e.b : -1;
+    // (near.s runs along the generator's centreline, the trims along the cleaned one: allow for it.)
+    const slack = e.length - this.edgeLength[e.id]! + 1;
+    const inBox = near.s < this.trimA[e.id]! + slack ? e.a : near.s > e.length - this.trimB[e.id]! - slack ? e.b : -1;
     let best: Located | null = null, bestScore = Infinity;
     const consider = (link: number) => {
       const p = this.path(link);
@@ -573,11 +636,79 @@ export class LaneGraph {
     };
     if (inBox >= 0) {
       const base = this.connBase[inBox]!, end = this.connBase[inBox + 1]!;
-      for (let c = base; c < end; c++) consider(this.laneCount + c);
+      for (let c = base; c < end; c++) if (!this.laneClosed[this.connFrom[c]!] && !this.laneClosed[this.connTo[c]!]) consider(this.laneCount + c);
     }
-    for (let i = 0; i < e.lanesF + e.lanesB; i++) consider(e.firstLane + i);
+    for (let i = 0; i < e.lanesF + e.lanesB; i++) if (!this.laneClosed[e.firstLane + i]) consider(e.firstLane + i);
     return best;
   }
+}
+
+/** An edge centreline as the graph drives it: [x, y, z] triples and cumulative horizontal length. */
+interface Centre {
+  pts: Float64Array;
+  cum: Float64Array;
+  length: number;
+}
+
+/** A centreline shorter than this (m) once its folds are gone is no road at all. */
+const MIN_EDGE = 8;
+/** A lane whose movements all lead into closed stubs needs this much length (m) to change out of. */
+const MIN_CHANGE_LANE = 45;
+/** A dead end keeps at least this much lane (m) between its junction box and its turnaround. */
+const MIN_STUB_LANE = 6;
+/** A vertex where the centreline turns by more than this (cos) is a fold, not a bend. */
+const FOLD_COS = Math.cos((100 * Math.PI) / 180);
+/** ... as is a turn of more than this next to a segment shorter than HOOK_LEN (a snapping hook). */
+const HOOK_COS = Math.cos((40 * Math.PI) / 180);
+const HOOK_LEN = 2;
+
+/**
+ * The centreline of an edge without its folds, or null when it has none (nearly always).
+ * Interior vertices are dropped, one at a time, while the line doubles back at them.
+ */
+function cleanCentre(e: RoadEdge): Centre | null {
+  const p = e.pts, n = p.length / 3;
+  const bad = (a: number, b: number, c: number): boolean => {
+    const ux = p[b * 3]! - p[a * 3]!, uz = p[b * 3 + 2]! - p[a * 3 + 2]!;
+    const vx = p[c * 3]! - p[b * 3]!, vz = p[c * 3 + 2]! - p[b * 3 + 2]!;
+    const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz);
+    if (lu < 0.05 || lv < 0.05) return true;
+    const cos = (ux * vx + uz * vz) / (lu * lv);
+    return cos < FOLD_COS || (cos < HOOK_COS && Math.min(lu, lv) < HOOK_LEN);
+  };
+  // Quick scan first (no square roots): nearly every edge passes it.
+  let dirty = false;
+  let ux = p[3]! - p[0]!, uz = p[5]! - p[2]!;
+  for (let i = 1; i + 1 < n && !dirty; i++) {
+    const vx = p[i * 3 + 3]! - p[i * 3]!, vz = p[i * 3 + 5]! - p[i * 3 + 2]!;
+    const dot = ux * vx + uz * vz, uu = ux * ux + uz * uz, vv = vx * vx + vz * vz;
+    dirty = uu < 0.0025 || vv < 0.0025 || dot < 0 || dot * dot < HOOK_COS * HOOK_COS * uu * vv;
+    ux = vx;
+    uz = vz;
+  }
+  if (!dirty) return null;
+  dirty = false;
+  for (let i = 1; i + 1 < n && !dirty; i++) dirty = bad(i - 1, i, i + 1);
+  if (!dirty) return null;
+  const keep: number[] = [];
+  for (let i = 0; i < n; i++) keep.push(i);
+  for (let k = 1; k + 1 < keep.length; ) {
+    if (bad(keep[k - 1]!, keep[k]!, keep[k + 1]!)) {
+      keep.splice(k, 1);
+      if (k > 1) k--;
+    } else k++;
+  }
+  const pts = new Float64Array(keep.length * 3), cum = new Float64Array(keep.length);
+  let length = 0;
+  for (let k = 0; k < keep.length; k++) {
+    const i = keep[k]! * 3;
+    pts[k * 3] = p[i]!;
+    pts[k * 3 + 1] = p[i + 1]!;
+    pts[k * 3 + 2] = p[i + 2]!;
+    if (k > 0) length += Math.hypot(pts[k * 3]! - pts[k * 3 - 3]!, pts[k * 3 + 2]! - pts[k * 3 - 1]!);
+    cum[k] = length;
+  }
+  return { pts, cum, length };
 }
 
 /** Radius of the U-turn loop at a dead end. */
@@ -585,8 +716,15 @@ function uturnRadius(node: RoadNode, e: RoadEdge): number {
   return node.culDeSac ? Math.max(5, Math.min(9, node.radius - 3.2)) : Math.max(4.6, Math.min(8, e.halfWidth - 2.2));
 }
 
+/**
+ * Two movements that pass closer than this (m) without crossing conflict all the same: two cars
+ * cannot be there side by side. (Lanes are 3 m wide or more, so parallel movements stay apart.)
+ */
+const NEAR_MISS = 2.2;
 /** Two car centre lines closer than this (m) are in each other's way. */
 const HOLD_CLEAR = 2.5;
+/** How far from a junction box (m) arms are checked for overlapping each other. */
+const HOLD_REACH = 30;
 const _meet = { sa: 0, sb: 0 };
 const _smp: PathSample = { x: 0, y: 0, z: 0, tx: 0, tz: 1, ty: 0, v: 0, seg: 0 };
 

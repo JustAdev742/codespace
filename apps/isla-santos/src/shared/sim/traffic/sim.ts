@@ -155,7 +155,7 @@ export class TrafficSim {
    */
   spawn(link: number, s: number, opts: SpawnOptions = {}): Agent | null {
     const g = this.graph;
-    if (link >= g.laneCount) return null;
+    if (link >= g.laneCount || g.laneClosed[link]) return null;
     const path = g.path(link);
     const shape = opts.shape ?? DEFAULT_SHAPE;
     s = Math.max(shape.wheelbase + shape.rear + 0.2, Math.min(path.length - shape.front - 1, s));
@@ -514,8 +514,9 @@ export class TrafficSim {
       dist += pk.length;
     }
     if (seqN === 1 && onLane) {
-      // Nowhere to go from here: stop at the end.
-      v0 = Math.min(v0, Math.sqrt(2 * B_PLAN * Math.max(0, remaining - 2)));
+      // Nowhere to go from this lane (its movements lead into a closed stub): stop short of the
+      // end, with room left to change into a lane that goes somewhere.
+      v0 = Math.min(v0, Math.sqrt(2 * B_PLAN * Math.max(0, remaining - (a.wantLane >= 0 ? 18 : 2))));
     }
     v0 *= pace;
     if (a.passLeft > 0 || (a.latU < 1 && a.latTo !== 0)) v0 = Math.min(v0, 5);
@@ -1174,9 +1175,16 @@ export class TrafficSim {
     if (early >= 0) a.next = early;
     else {
       const len = g.path(a.link).length - a.s;
-      const c = pickWander(g, a.link, len > 50, a.random());
+      const u = a.random();
+      let c = pickWander(g, a.link, len > 50, u);
+      // This lane goes nowhere: one of its neighbours has to.
+      if (c < 0) c = pickWander(g, a.link, true, u);
+      if (c >= 0 && g.connFrom[c] !== a.link) {
+        a.wantLane = g.connFrom[c]!;
+        // Until the change is made the car has no movement of its own (it may never make it).
+        if (!g.laneExits(a.link)) c = -1;
+      }
       a.next = c;
-      if (c >= 0 && g.connFrom[c] !== a.link) a.wantLane = g.connFrom[c]!;
     }
     this.#lookPast(a);
   }
@@ -1198,9 +1206,11 @@ export class TrafficSim {
       const adj = g.laneIndex[a.wantLane]! > g.laneIndex[a.link]! ? g.laneLeft[a.link]! : g.laneRight[a.link]!;
       if (adj >= 0 && remaining > 14 && this.#changeLane(a, adj, remaining < 60)) {
         if (a.link === a.wantLane) a.wantLane = -1;
+        // A car that had to leave a lane with no way on picks its movement now.
+        if (a.next < 0) this.#chooseNext(a);
         return;
       }
-      if (remaining < 22 + 6 * a.v * 0.3) {
+      if (remaining < 22 + 6 * a.v * 0.3 && g.laneExits(a.link)) {
         // Not going to make it: take a movement this lane has.
         const c = pickWander(g, a.link, false, a.random());
         a.next = c;
@@ -1250,20 +1260,27 @@ export class TrafficSim {
     const s = hit.s;
     if (s < a.wheelbase + a.rear || s > p.length - 8) return false;
     let gapF = Infinity, gapB = Infinity, vF = 0, vB = 0;
-    for (let i = this.#linkHead[adj]!; i >= 0; i = this.#linkNext[i]!) {
-      const b = agents[i]!;
-      if (!b.alive) continue;
-      if (b.s >= s) {
-        const gap = b.s - b.wheelbase - b.rear - s - a.front;
-        if (gap < gapF) {
-          gapF = gap;
-          vF = b.v;
-        }
-      } else {
-        const gap = s - a.wheelbase - a.rear - b.s - b.front;
-        if (gap < gapB) {
-          gapB = gap;
-          vB = b.v;
+    // Cars on the target lane. The lists are a step old: one that moved into the lane from its
+    // other side a moment ago is still on that neighbour's list, so look there as well.
+    const far = g.laneLeft[adj] === a.link ? g.laneRight[adj]! : g.laneLeft[adj]!;
+    for (let pass = 0; pass < 2; pass++) {
+      const list = pass === 0 ? adj : far;
+      if (list < 0) continue;
+      for (let i = this.#linkHead[list]!; i >= 0; i = this.#linkNext[i]!) {
+        const b = agents[i]!;
+        if (!b.alive || b.link !== adj || b === a) continue;
+        if (b.s >= s) {
+          const gap = b.s - b.wheelbase - b.rear - s - a.front;
+          if (gap < gapF) {
+            gapF = gap;
+            vF = b.v;
+          }
+        } else {
+          const gap = s - a.wheelbase - a.rear - b.s - b.front;
+          if (gap < gapB) {
+            gapB = gap;
+            vB = b.v;
+          }
         }
       }
     }
