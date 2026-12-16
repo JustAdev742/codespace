@@ -170,6 +170,19 @@ export async function markVehicleStored(q: Queryable, characterId: string, vehic
   return toVehicle(rows[0]);
 }
 
+/**
+ * Record the condition of a vehicle that is still out (autosave), so a crash of the hosting
+ * process - after which housekeeping returns the car with returnVehiclesOfSessions - does not
+ * hand it back in the condition it left the garage in. Returns false if it is not out.
+ */
+export async function saveOutVehicleCondition(q: Queryable, characterId: string, vehicleId: string, condition: number): Promise<boolean> {
+  const r = await q.query(
+    "UPDATE owned_vehicles SET condition = $3, updated_at = now() WHERE id = $1 AND character_id = $2 AND state = 'out'",
+    [vehicleId, characterId, clamp01(condition)],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
 /** out -> destroyed (it needs an insurance claim before it can be used again). */
 export async function markVehicleDestroyed(q: Queryable, characterId: string, vehicleId: string): Promise<OwnedVehicle> {
   const { rows } = await q.query<Row>(

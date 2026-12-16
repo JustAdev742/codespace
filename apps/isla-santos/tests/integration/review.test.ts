@@ -1,6 +1,6 @@
 import { connect as tcpConnect } from 'node:net';
 import { afterAll, describe, expect, it } from 'vitest';
-import { getVehicle } from '../../src/server/db/repo/vehicles';
+import { getVehicle, returnVehiclesOfSessions } from '../../src/server/db/repo/vehicles';
 import { GameClient } from '../../src/server/testing/gameClient';
 import { MsgType } from '../../src/shared/net/protocol';
 import { sleep, startServer, type TestServer } from './harness';
@@ -10,8 +10,8 @@ import { sleep, startServer, type TestServer } from './harness';
  * over real WebSockets against real PostgreSQL and Redis:
  *
  *   port 8804  MAX_CONNECTIONS_PER_IP = 3                         (R1-02)
- *   port 8805  RL_SESSION_CREATE 2/1, RL_JOIN_CODE 3/1, RL_JOIN_ACCOUNT 4/1
- *                                                                 (R1-01, R1-04, R1-05, R1-08)
+ *   port 8805  RL_SESSION_CREATE 2/1, RL_JOIN_CODE 3/1, RL_JOIN_ACCOUNT 4/1, autosave 1 s
+ *                                                                 (R1-01, R1-04, R1-05, R1-08, R1-10)
  *   port 8806  MAX_SESSIONS = 4: at most 3 non-public sessions    (R1-01)
  *
  * Every client connects from 127.0.0.1, so per-IP limits are shared by all tests of a server.
@@ -19,7 +19,7 @@ import { sleep, startServer, type TestServer } from './harness';
 
 const capped: TestServer | null = await startServer(8804, { maxConnectionsPerIp: 3 });
 const limited: TestServer | null = capped
-  ? await startServer(8805, {}, {}, {
+  ? await startServer(8805, {}, { autosaveMs: 1_000 }, {
     rateLimits: { sessionCreate: { burst: 2, perMinute: 1 }, joinCode: { burst: 3, perMinute: 1 }, joinAccount: { burst: 4, perMinute: 1 } },
   })
   : null;
@@ -181,6 +181,27 @@ describe.skipIf(!capped || !limited || !small)('security review regressions (por
       await s.app.housekeeping();
       const { rows } = await s.env.db.query<{ idempotency_key: string }>('SELECT idempotency_key FROM rpc_results WHERE character_id = $1', [a.characterId]);
       expect(rows.map((r) => r.idempotency_key)).toEqual([`${a.characterId}:item.use:new`]);
+    });
+  });
+
+  describe('R1-10 vehicle condition while out', () => {
+    it('autosaves the damage of a car that is out, so a server crash does not repair it', async () => {
+      const s = limited!;
+      const game = s.app.game!;
+      const p = await s.player();
+      const joined = await p.client.join({ mode: 'matchmake' });
+      const { vehicles } = await p.client.call<{ vehicles: Array<{ id: string }> }>('garage.list');
+      const vehicleId = vehicles[0]!.id;
+      const out = await p.client.call<{ netId: string }>('garage.retrieve', { vehicleId });
+      const v = game.sessions.get(joined.sessionId)!.vehicles.find((x) => x.netIdStr === out.netId)!;
+      v.damage = 153; // the car took a beating: condition 0.4
+      await until(async () => Math.abs((await getVehicle(s.env.db, p.characterId, vehicleId))!.condition - 0.4) < 0.01, 4_000, 'the autosaved condition');
+      // the process dies here; another one's housekeeping returns the car from the dead session
+      expect(await returnVehiclesOfSessions(s.env.db, [joined.sessionId])).toBe(1);
+      const back = (await getVehicle(s.env.db, p.characterId, vehicleId))!;
+      expect(back.state).toBe('stored');
+      expect(back.condition).toBeCloseTo(0.4, 2);
+      p.client.drop();
     });
   });
 

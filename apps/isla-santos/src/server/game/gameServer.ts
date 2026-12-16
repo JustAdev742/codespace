@@ -18,7 +18,9 @@ import { getCharacter, incrementStats, listCharacters, saveCharacterState, type 
 import { audit } from '../db/repo/audit';
 import { areFriends } from '../db/repo/friends';
 import { getInventory, spendAmmo } from '../db/repo/inventory';
-import { getVehicle, markVehicleDestroyed, markVehicleOut, markVehicleStored, outSessionIds, returnVehiclesOfSessions } from '../db/repo/vehicles';
+import {
+  getVehicle, markVehicleDestroyed, markVehicleOut, markVehicleStored, outSessionIds, returnVehiclesOfSessions, saveOutVehicleCondition,
+} from '../db/repo/vehicles';
 import { GameError, isUnavailableError } from '../errors';
 import type { Log } from '../log';
 import type { ServerMetrics } from '../metrics';
@@ -66,9 +68,10 @@ import { GameSession, type SessionHooks, type SessionOptions, type Spawn } from 
  *             removed. Leave removes at once.
  *
  * Persistence: position/health/armor autosave every AUTOSAVE_MS and on leave, rounds fired
- * flushed with it, personal vehicles stored back (with their condition) when their owner
- * leaves, missions' checkpoints written as they are reached. Housekeeping returns vehicles
- * of sessions whose server died.
+ * flushed with it, the condition of a personal vehicle that is out saved with it, personal
+ * vehicles stored back (with their condition) when their owner leaves, missions'
+ * checkpoints written as they are reached. Housekeeping returns vehicles of sessions whose
+ * server died (in their last autosaved condition).
  */
 
 export interface GameServerDeps {
@@ -798,9 +801,14 @@ export class GameServer implements GameHost {
     });
     await this.#flushAmmo(p);
     if (v?.ownedVehicleId && !v.destroyed) {
-      await markVehicleStored(db, p.characterId, v.ownedVehicleId, v.condition).catch((err: unknown) => {
-        if (!(err instanceof GameError)) throw err;
-      });
+      if (leaving) {
+        await markVehicleStored(db, p.characterId, v.ownedVehicleId, v.condition).catch((err: unknown) => {
+          if (!(err instanceof GameError)) throw err;
+        });
+      } else {
+        // still out: keep its damage on record in case this process dies before it is stored
+        await saveOutVehicleCondition(db, p.characterId, v.ownedVehicleId, v.condition);
+      }
     }
     p.lastSavedAt = this.#clock();
   }
@@ -881,7 +889,7 @@ export class GameServer implements GameHost {
       if (now - p.lastSavedAt >= this.#opts.autosaveMs) {
         p.lastSavedAt = now;
         void this.rpc
-          .serialize(p.characterId, () => this.#persist(p, s.id, null, false))
+          .serialize(p.characterId, () => this.#persist(p, s.id, s.personal.get(p.characterId) ?? null, false))
           .catch((err: unknown) => this.d.log.warn({ err: errText(err), characterId: p.characterId }, '[game] autosave failed'));
       }
       if (p.connected && now - p.lastPresenceAt >= PRESENCE_MS) void this.#setPresence(p, s).catch(() => undefined);
