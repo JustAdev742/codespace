@@ -149,6 +149,26 @@ describe('sky model', () => {
     expect(darkAmount(-6)).toBe(1);
   });
 
+  it('lights the streets with the city\'s own light from dusk, warm, and never by day', () => {
+    // None while the sun is up; rising without a dip through dusk; full and warm at night.
+    let prev = -1;
+    for (let h = 12; h <= 21; h += 0.05) {
+      const m = at(h);
+      const street = lum(m.streetLight);
+      if (m.frame.sunElevation > 6 * RAD) expect(street).toBe(0);
+      expect(street).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = street;
+    }
+    const night = at(22);
+    expect(lum(night.streetLight)).toBeGreaterThan(0.15);
+    expect(night.streetLight[0]).toBeGreaterThan(night.streetLight[2] * 1.5);
+    // Brighter on the street than what lights the rest of the town at night, so streets read
+    // and towers stay dark around their windows.
+    expect(lum(night.streetLight)).toBeGreaterThan(2 * lum(night.fillUp));
+    // Dawn hands back to daylight.
+    expect(lum(at(7.5).streetLight)).toBe(0);
+  });
+
   it('hands the shadow-casting light from the sun to the moon while it is dark', () => {
     const model = new SkyModel();
     const f = new SkyFrame();

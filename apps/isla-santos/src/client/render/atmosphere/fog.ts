@@ -162,10 +162,11 @@ export function installFogChunks(mieG: number): void {
 			vec4 city = uIslaFog[ ${CITY} ];
 			float area = mix( city.w, 1.0, 1.0 - smoothstep( 0.8, 1.7, length( p.xz - city.xy ) * city.z ) );
 			// Height above the street: the ground under the camera stands for it nearby, so
-			// beyond a few hundred metres (ground unknown) every height gets a mean.
+			// beyond a few hundred metres (ground unknown) every height gets a dim mean, which
+			// keeps distant towers dark around their lit windows.
 			float h = p.y - st.a;
 			float near = 1.0 - smoothstep( 350.0, 1000.0, length( vIslaFogDir.xz ) );
-			float height = mix( 0.45, 1.0 - 0.9 * smoothstep( 2.0, 26.0, h ), near );
+			float height = mix( 0.22, 1.0 - 0.9 * smoothstep( 2.0, 26.0, h ), near );
 			// Lamps shine down and out: full on the street, less on walls, little on undersides.
 			float up = dot( n, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 			return st.rgb * ( area * height * ( 0.6 + 0.4 * up ) );

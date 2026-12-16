@@ -100,7 +100,7 @@ export const DEFAULT_TUNING: SkyTuning = {
   air: CLEAR_AIR,
   mieG: 0.8,
   sunToa: [3.42, 3.6, 3.88],
-  moonToa: [0.135, 0.167, 0.225],
+  moonToa: [0.108, 0.136, 0.19],
   nightSky: [0.003, 0.0048, 0.011],
   cityFill: [0.035, 0.043, 0.065],
   streetLight: [0.3, 0.22, 0.135],
