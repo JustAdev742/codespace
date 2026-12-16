@@ -56,6 +56,8 @@ export interface AppOptions {
 }
 
 const HEALTH_CACHE_MS = 1_000;
+/** Sampling interval of the event-loop delay histogram; its samples include it, so it is subtracted. */
+const ELD_RESOLUTION_MS = 10;
 
 export class App {
   readonly db: Db;
@@ -77,7 +79,7 @@ export class App {
   #state: AppState = 'created';
   #stopping: Promise<void> | null = null;
   #timers: NodeJS.Timeout[] = [];
-  #eld: IntervalHistogram = monitorEventLoopDelay({ resolution: 10 });
+  #eld: IntervalHistogram = monitorEventLoopDelay({ resolution: ELD_RESOLUTION_MS });
   #pings: { at: number; value: Promise<[number | null, number | null]> } | null = null;
   #address: AddressInfo | null = null;
   #beat: Promise<void> = Promise.resolve();
@@ -160,7 +162,7 @@ export class App {
     }
     if (this.cfg.env === 'production' && !this.cfg.metricsToken) this.log.warn('[server] METRICS_TOKEN not set: /metrics is public');
     this.log.info(
-      { serverId: this.cfg.serverId, port: this.#address.port, redis: redisUp ? 'up' : 'down', startupMs: Math.round(performance.now() - t0), tickHz: this.cfg.game.tickHz },
+      { port: this.#address.port, redis: redisUp ? 'up' : 'down', startupMs: Math.round(performance.now() - t0), tickHz: this.cfg.game.tickHz },
       '[server] ready',
     );
     return this.#address;
@@ -229,7 +231,7 @@ export class App {
     const [dbMs, redisMs] = await this.#cachedPings();
     const m = this.metrics.snapshot();
     const cluster = await this.registry.clusterTotals();
-    const ms = (ns: number) => Math.round(ns / 1e4) / 100;
+    const ms = (ns: number) => Math.max(0, Math.round((ns / 1e6 - ELD_RESOLUTION_MS) * 100) / 100);
     return {
       serverId: this.cfg.serverId,
       at: new Date(this.#clock()).toISOString(),
