@@ -138,6 +138,7 @@ export class Parking {
     const sys = this.#sys, data = sys.data;
     this.#state[id] = DONE;
     this.#done.push(id);
+    this.edges = this.#done.length;
     const slots = this.#slots;
     slots.length = 0;
     if (parkingSlots(sys.graph, id, slots, WIDEST, data.seed) === 0) return;

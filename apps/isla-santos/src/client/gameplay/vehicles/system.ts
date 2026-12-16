@@ -489,6 +489,7 @@ export class VehicleSystem implements System {
       if (v.driver === 'local') this.#readDriver(v);
       else if (v.driver === null) Object.assign(v.input, NO_DRIVE);
       v.sim.gripScale = grip;
+      v.sim.parked = v.driver === null;
       v.sim.step(v.input, dt, v.driver !== null);
       if (!v.driver && v.engineOn && (v.idle += dt) > 45) v.engineOn = false;
     }

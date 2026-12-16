@@ -80,7 +80,10 @@ export class Population {
     this.#timer = CFG.populationPeriod;
     const sys = this.#sys, p = sys.player;
     if (!p.known) return;
-    this.warm = Math.max(0, this.warm - CFG.populationPeriod);
+    // The first fill waits for the car models: an empty street must not use up the grace period.
+    let ready = true;
+    for (let m = 0; m < MODELS.length && ready; m++) ready = sys.fleet.ready(m);
+    if (ready) this.warm = Math.max(0, this.warm - CFG.populationPeriod);
     // A jump: the player is suddenly somewhere else.
     if (Number.isFinite(this.#lastX) && Math.hypot(p.x - this.#lastX, p.z - this.#lastZ) > 45) {
       this.warm = 4;

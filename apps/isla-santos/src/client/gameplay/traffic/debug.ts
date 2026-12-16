@@ -13,6 +13,9 @@
  *   trafficPromote(id)             make a light-weight car a physics car
  *   trafficDisturb(x, z, r)        what an explosion does: every car within r becomes real
  *   trafficParking(scale)          scale kerb parking occupancy and stand the cars again
+ *   simulate(seconds)              run the whole game's simulation that long without drawing it
+ *                                  (software rendering manages a few fixed steps a second; tests
+ *                                  and screenshots that wait for a signal to change need this)
  *
  * Signal aspects come from shared/world/signals.ts with engine.simTime, as the drivers' do.
  */
@@ -206,6 +209,22 @@ export function registerTrafficDebug(sys: TrafficSystem): void {
     return null;
   });
   registerDebug('trafficDisturb', (x: unknown, z: unknown, r: unknown) => sys.disturb(Number(x), Number(z), r === undefined ? 12 : Number(r)));
+  registerDebug('simulate', (seconds: unknown) => {
+    // The engine's own frame loop with the renderer switched off: every system still runs its
+    // fixed steps and per-frame updates, nothing is drawn.
+    const engine = sys.engine;
+    const render = engine.find('render');
+    const was = render?.enabled;
+    if (render) render.enabled = false;
+    const frames = Math.max(1, Math.round((Number(seconds) || 0) * 12));
+    const t0 = engine.simTime;
+    try {
+      for (let i = 0; i < frames; i++) engine.step(5 / 60);
+    } finally {
+      if (render) render.enabled = was;
+    }
+    return round(engine.simTime - t0, 1000);
+  });
   registerDebug('trafficParking', (scale: unknown) => {
     const s = Number(scale);
     if (Number.isFinite(s) && s >= 0) sys.parking.scale = s;

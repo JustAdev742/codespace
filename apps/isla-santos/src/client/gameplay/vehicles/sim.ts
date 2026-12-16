@@ -140,6 +140,8 @@ export class VehicleSim {
   brake = 0;
   steer = 0;
   handbrake = false;
+  /** Nobody in it and left with the brakes on (set by the owner for driverless cars). */
+  parked = false;
   /** Grounded wheels after the last step. */
   grounded = 0;
   /** Seconds the car has been airborne. */
@@ -335,6 +337,8 @@ export class VehicleSim {
       // Reverse is limited well below what the gear could reach at the redline.
       throttleIn *= Math.min(1, Math.max(0, (REVERSE_LIMIT + speed) / 1.5));
     }
+    // Left parked: in gear with the handbrake on. Shoved, it drags its wheels instead of rolling away.
+    if (!occupied && this.parked) brakeIn = 1;
     const burnout = pt.gear >= 1 && throttleIn > 0.5 && brakeIn > 0.5 && Math.abs(speed) < 4;
     // Pedals ramp in (keyboards are on/off) and release faster.
     this.throttle = approach(this.throttle, throttleIn, throttleIn > this.throttle ? 4 : 8, dt);
