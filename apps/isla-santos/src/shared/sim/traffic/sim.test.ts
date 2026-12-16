@@ -218,7 +218,7 @@ describe('the driver pool', () => {
       if (i % 50 === 0) expect(sim.checkIndex()).toBeNull();
     }
     expect(overlaps(sim)).toBe(0);
-    expect(moved.v).toBeGreaterThan(0);
+    expect(other.v).toBeGreaterThan(0);
   });
 });
 
