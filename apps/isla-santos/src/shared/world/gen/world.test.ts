@@ -148,7 +148,7 @@ describe('generateWorld (Isla Santos, seed 1)', () => {
     const t = W.timings;
     console.info(
       `[world] generateWorld ${t.total!.toFixed(0)} ms: terrain ${t.terrain!.toFixed(0)}, roads ${t.roads!.toFixed(0)} ` +
-        `(trunk ${t['roads.trunk']!.toFixed(0)}, streets ${t['roads.streets']!.toFixed(0)}, graph ${t['roads.graph']!.toFixed(0)}, ` +
+        `(trunk ${t['roads.trunk']!.toFixed(0)}, interchanges ${t['roads.interchanges']!.toFixed(0)}, streets ${t['roads.streets']!.toFixed(0)}, graph ${t['roads.graph']!.toFixed(0)}, ` +
         `lanes ${t['roads.lanes']!.toFixed(0)}, rails ${t['roads.rails']!.toFixed(0)}), city ${t.city!.toFixed(0)} | ` +
         `${cells.length} land cells: per cell p50 ${quantile(cellMs, 0.5).toFixed(1)} ms, p95 ${quantile(cellMs, 0.95).toFixed(1)} ms, ` +
         `max ${Math.max(...cellMs).toFixed(1)} ms, sum ${cellMs.reduce((a, b) => a + b, 0).toFixed(0)} ms`,
@@ -335,6 +335,60 @@ describe('generateWorld (Isla Santos, seed 1)', () => {
       }
     }
     expect(largest).toBe(N);
+  });
+
+  it('builds diamond interchanges: kerbside diverges and merges, signalised ramp terminals', () => {
+    const { nodes, edges, lanes } = W.roads;
+    const ics = W.roads.stats.interchanges;
+    expect(ics.length).toBeGreaterThanOrEqual(8);
+    expect(ics.filter((ic) => ic.ramps.length === 4).length).toBeGreaterThanOrEqual(7);
+    const ramps = edges.filter((e) => e.cls === 'ramp');
+    for (const e of ramps) {
+      expect(e.oneWay).toBe(true);
+      expect(e.lanesF).toBe(1);
+    }
+    // Travel direction of a lane where it touches node n.
+    const dirAt = (laneId: number, n: number): [number, number] => {
+      const L = lanes[laneId]!;
+      const e = edges[L.edge]!;
+      const p = e.pts, k = p.length / 3;
+      const atA = e.a === n && !(e.b === n && L.dir === 1);
+      const i0 = atA ? 0 : k - 1, i1 = atA ? Math.min(k - 1, 3) : Math.max(0, k - 4);
+      const dx = p[i1 * 3]! - p[i0 * 3]!, dz = p[i1 * 3 + 2]! - p[i0 * 3 + 2]!;
+      const l = Math.hypot(dx, dz) || 1;
+      // (dx, dz) points away from the node; a lane arriving along the edge travels the other way.
+      const arrives = (L.dir === 1 ? e.b : e.a) === n;
+      return arrives ? [-dx / l, -dz / l] : [dx / l, dz / l];
+    };
+    let merges = 0, diverges = 0, terminals = 0;
+    for (const n of nodes) {
+      const cls = n.edges.map((id) => edges[id]!.cls);
+      if (!cls.includes('ramp')) continue;
+      if (cls.includes('freeway')) {
+        expect(['merge', 'diverge']).toContain(n.kind);
+        expect(n.control).toBe('priority');
+        if (n.kind === 'merge') merges++;
+        else diverges++;
+        for (const c of n.connections) {
+          const ef = edges[lanes[c.from]!.edge]!, et = edges[lanes[c.to]!.edge]!;
+          if ((ef.cls === 'ramp') === (et.cls === 'ramp')) continue;
+          // Kerbside lane to kerbside lane, in the same direction of travel (never across the median).
+          expect(c.turn).toBe(ef.cls === 'ramp' ? 'merge' : 'diverge');
+          expect(lanes[c.from]!.index).toBe(0);
+          expect(lanes[c.to]!.index).toBe(0);
+          const a = dirAt(c.from, n.id), b = dirAt(c.to, n.id);
+          expect(a[0] * b[0] + a[1] * b[1]).toBeGreaterThan(0.7);
+        }
+        // Ramp approaches yield, freeway approaches do not.
+        for (const ap of n.approaches) expect(ap.yields).toBe(edges[ap.edge]!.cls === 'ramp');
+      } else if (n.edges.length >= 3) {
+        terminals++;
+        expect(n.control).toBe('signal');
+      }
+    }
+    expect(merges + diverges).toBeGreaterThanOrEqual(30);
+    expect(merges).toBe(diverges);
+    expect(terminals).toBeGreaterThanOrEqual(15);
   });
 
   it('railway: grade limit and consistent crossings (level, or over / under with clearance)', () => {

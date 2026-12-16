@@ -9,8 +9,9 @@
  * embankment slope — cuttings and embankments that meet the natural ground where they would
  * cross it. Bridge, viaduct and tunnel edges do not grade (the ground passes under / over them).
  *
- * Cost: one grid lookup + a few point–segment distances (about 1 µs per query in dense
- * districts, measured in roads/world tests). No allocation per query.
+ * Cost: one grid lookup + a few point–segment distances plus the terrain sample: about 2.9 µs
+ * per query averaged over a 6 × 4 km grid through the city (Node, this container's CPU; see
+ * docs/WORLD_GENERATION.md). No allocation per query.
  */
 import { CLASS_PARAMS } from './roadTypes';
 import type { RoadNetwork } from './roads';
