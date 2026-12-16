@@ -209,13 +209,16 @@ describe.skipIf(!srv)('authoritative movement, vehicles and combat (port 8796)',
       await sleep(100);
       const seat = await a.client.call<{ seat: number }>('vehicle.enter', { netId });
       expect(seat.seat).toBe(0);
-      a.client.pos.x = vp.x;
-      a.client.pos.z = vp.z;
+      // the server pushed the seat change: the client now stands at the car's position
+      await a.client.waitFor(() => a.client.corrections.some((c) => c.reason === 'seat'), 2000, 'seat push');
+      expect(Math.hypot(a.client.pos.x - vp.x, a.client.pos.z - vp.z)).toBeLessThan(0.05);
       a.client.resetMoveClock();
       // drive north, 5 m/s^2 up to 20 m/s, for 3 s
       await accelerate(a.client, { dx: 0, dz: -1 }, 20, 5, 3000, true);
       await sleep(200);
-      expect(a.client.corrections).toEqual([]);
+      expect(a.client.rejections()).toEqual([]);
+      expect(a.client.corrections.map((c) => c.reason)).toEqual(['seat']);
+      expect(a.client.corrections[0]).toMatchObject({ mode: 'vehicle', vehicle: String(netId), seat: 0 });
       const v1 = b.client.vehicle(netId)!;
       expect(vp.z - v1.position.z).toBeGreaterThan(20);
       expect(Math.hypot(v1.velocity.x, v1.velocity.z)).toBeGreaterThan(15);
@@ -225,6 +228,7 @@ describe.skipIf(!srv)('authoritative movement, vehicles and combat (port 8796)',
       expect(pa.vehicle?.netId).toBe(String(netId));
       // a compact tops out at 50 m/s: pushing on to 90 m/s is corrected (stop at the first)
       const n = a.client.corrections.length;
+      a.client.resetMoveClock();
       await Promise.race([
         accelerate(a.client, { dx: 0, dz: -1 }, 90, 40, 4000, true),
         a.client.waitFor(() => a.client.corrections.length > n, 4000, 'vehicle speed correction'),

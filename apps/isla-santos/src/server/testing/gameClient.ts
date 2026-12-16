@@ -9,7 +9,7 @@ import {
   type ClientControlType, type ClientPayload, type Correction, type FireRequest, type Joined, type JoinRequest, type PlayerInfo,
   type ServerPayload, type Welcome,
 } from '../../shared/net/protocol';
-import { packQuat, qHeading, qPos, qSigned, qUnit, qVel } from '../../shared/net/quant';
+import { packQuat, qGait, qHeading, qPos, qSigned, qUnit, qVel } from '../../shared/net/quant';
 import type { RpcMethod, RpcParams } from '../../shared/net/rpc';
 import { SnapshotDecoder, emptyPlayer, emptyVehicle, modeIndex, type EntityFrame } from '../../shared/net/snapshot';
 
@@ -46,7 +46,7 @@ export interface MoveInput {
   /** undefined = unchanged, null = unarmed. */
   weapon?: string | null;
   /** Driver only: the vehicle's state (position defaults to the player's). */
-  vehicle?: { heading?: number; speed?: number; throttle?: number; steer?: number } | null;
+  vehicle?: { heading?: number; speed?: number; throttle?: number; steer?: number; damage?: number } | null;
 }
 
 type Waiter = { test: () => boolean; resolve: () => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
@@ -228,7 +228,8 @@ export class GameClient {
     mv.vy = qVel(vy);
     mv.vz = qVel(vz);
     mv.mode = modeIndex(m.mode ?? 'onfoot');
-    mv.gait = Math.max(0, Math.min(255, Math.round((m.gait ?? Math.min(1, Math.hypot(vx, vz) / 9)) * 255)));
+    const hs = Math.hypot(vx, vz);
+    mv.gait = qGait(m.gait ?? (hs < 0.2 ? 0 : hs < 2.5 ? 1 : hs < 6.5 ? 2 : 3));
     mv.flags = 0;
     mv.weapon = m.weapon;
     mv.hasVehicle = !!m.vehicle;
@@ -246,7 +247,7 @@ export class GameClient {
       mv.vBrake = 0;
       mv.vRpm = 100;
       mv.vFlags = 0;
-      mv.vDamage = 0;
+      mv.vDamage = qUnit(m.vehicle.damage ?? 0);
     }
     this.pos.x = m.x;
     this.pos.y = m.y;
@@ -300,6 +301,11 @@ export class GameClient {
     if (!f) return null;
     const i = f.findVehicle(netId);
     return i < 0 ? null : this.decoder.readVehicle(f, i, emptyVehicle());
+  }
+
+  /** Corrections that rejected a Move (not seat changes or respawns pushed by the server). */
+  rejections(): Correction[] {
+    return this.corrections.filter((c) => c.reason !== 'seat' && c.reason !== 'exit' && c.reason !== 'respawn');
   }
 
   eventsOf(kind: string): unknown[] {

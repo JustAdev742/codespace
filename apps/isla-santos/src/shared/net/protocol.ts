@@ -235,6 +235,11 @@ export const CorrectionSchema = z.strictObject({
   /** Vehicle netId the player is in (server truth), or null. */
   vehicle: z.string().nullable(),
   seat: z.number().int().min(0).max(15),
+  /**
+   * A movement verdict that rejected Move `seq` (speed, accel, teleport, rise, fall, bounds,
+   * under_world, collision, clock, mode), or a state change the server made: respawn, seat
+   * (seated in `vehicle`: drive or ride from here), exit (taken out of the vehicle).
+   */
   reason: z.string().max(48),
   snap: z.boolean(),
 });

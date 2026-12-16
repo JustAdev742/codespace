@@ -53,6 +53,7 @@ export async function startServer(
   game: Partial<ServerConfig['game']> = {},
   opts: Omit<GameServerOptions, 'collision' | 'clock'> = {},
   extra: Partial<ServerConfig> = {},
+  clock?: () => number,
 ): Promise<TestServer | null> {
   const env = await openTestDb();
   if (!env) return null;
@@ -73,7 +74,7 @@ export async function startServer(
     ...extra,
     game: { ...env.cfg.game, ...game },
   };
-  const app = new App(cfg, silentLogger(), { scrypt: FAST_SCRYPT, heartbeatMs: 1_000, game: opts });
+  const app = new App(cfg, silentLogger(), { scrypt: FAST_SCRYPT, heartbeatMs: 1_000, game: opts, clock });
   await app.start();
   const http = `http://127.0.0.1:${port}`;
   const ws = `ws://127.0.0.1:${port}${WS_PATH}`;

@@ -1063,7 +1063,7 @@ class PlayerPort implements RpcPlayer {
   exitVehicle(): void {
     const { p, s } = this.#live();
     if (!p.vehicle) throw new GameError(ErrorCode.InvalidState, 'not in a vehicle');
-    s.exitVehicle(p, this.srv.now());
+    s.exitVehicle(p, this.srv.now(), true);
   }
 
   respawn(): void {

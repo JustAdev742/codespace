@@ -190,7 +190,9 @@ export class GameSession {
     p.link = link;
     p.disconnectedAt = 0;
     p.resetReplication();
-    if (p.vehicle) this.exitVehicle(p, now);
+    // a new connection starts its correction acknowledgements from scratch; Joined carries the state
+    p.awaitingCorrection = 0;
+    if (p.vehicle) this.exitVehicle(p, now, false);
     const m = p.motion;
     m.reset(m.x, m.y, m.z, now, Resync.Near, 0);
     this.version++;
@@ -213,7 +215,7 @@ export class GameSession {
   remove(p: ServerPlayer, reason: string, now: number): void {
     const i = this.players.indexOf(p);
     if (i < 0) return;
-    if (p.vehicle) this.exitVehicle(p, now);
+    if (p.vehicle) this.exitVehicle(p, now, false);
     this.players.splice(i, 1);
     for (let k = i; k < this.players.length; k++) this.players[k]!.slot = k;
     this.byId.delete(p.id);
@@ -331,7 +333,7 @@ export class GameSession {
       if (p.vehicle) {
         if (m.mode !== Mode.vehicle) {
           // the client left the vehicle on its own: an exit is always allowed
-          this.exitVehicle(p, now);
+          this.exitVehicle(p, now, false);
           verdict = this.#moveOnFoot(p, m, recvAt);
         } else verdict = this.#moveSeated(p, m, recvAt, now);
       } else if (m.mode === Mode.vehicle || m.mode === Mode.dead) {
@@ -410,8 +412,6 @@ export class GameSession {
 
   /** Reject the client's state: send the authoritative one and wait for its acknowledgement. */
   correct(p: ServerPlayer, seq: number, reason: string, now: number, snap = false): void {
-    p.correctionId++;
-    p.awaitingCorrection = p.correctionId;
     if (reason !== 'respawn') {
       p.violations++;
       if (now - p.violationWindowAt > VIOLATION_WINDOW_MS) {
@@ -420,9 +420,22 @@ export class GameSession {
       }
       if (++p.windowViolations === VIOLATION_LIMIT) this.hooks.violations(p, reason, p.windowViolations);
     }
+    const body = p.vehicle ? p.vehicle.motion : p.motion;
+    body.reset(body.x, body.y, body.z, now, snap ? Resync.Snap : Resync.Strict, body.speed);
+    this.pushState(p, reason, seq, snap);
+    if (reason !== 'respawn') this.hooks.log.debug({ session: this.id, player: p.id, reason, violations: p.violations }, '[session] movement corrected');
+  }
+
+  /**
+   * Send the player its authoritative state (Correction) and discard its Moves until it
+   * acknowledges it (Move.correctionAck): after a rejection, and after server-side changes
+   * the client did not predict (seated in or taken out of a vehicle).
+   */
+  pushState(p: ServerPlayer, reason: string, seq = 0, snap = false): void {
+    p.correctionId++;
+    p.awaitingCorrection = p.correctionId;
     const v = p.vehicle;
     const body = v ? v.motion : p.motion;
-    body.reset(body.x, body.y, body.z, now, snap ? Resync.Snap : Resync.Strict, body.speed);
     const vx = v ? v.vx : p.vx;
     const vy = v ? v.vy : p.vy;
     const vz = v ? v.vz : p.vz;
@@ -430,7 +443,6 @@ export class GameSession {
       id: p.correctionId, seq, p: [body.x, body.y, body.z], v: [dqVel(vx), dqVel(vy), dqVel(vz)], h: p.headingRad(),
       mode: p.modeName(), vehicle: v ? v.netIdStr : null, seat: v ? p.seat : 0, reason, snap,
     });
-    if (reason !== 'respawn') this.hooks.log.debug({ session: this.id, player: p.id, reason, violations: p.violations }, '[session] movement corrected');
   }
 
   #checkMission(p: ServerPlayer, now: number): void {
@@ -511,7 +523,7 @@ export class GameSession {
   }
 
   #kill(victim: ServerPlayer, killer: ServerPlayer | null, weapon: string | null, cause: string, now: number): void {
-    if (victim.vehicle) this.exitVehicle(victim, now);
+    if (victim.vehicle) this.exitVehicle(victim, now, false);
     victim.mode = Mode.dead;
     victim.health = 0;
     victim.diedAt = now;
@@ -554,7 +566,7 @@ export class GameSession {
   }
 
   removeVehicle(v: ServerVehicle, now: number): void {
-    for (const occupant of v.seats) if (occupant) this.exitVehicle(occupant, now);
+    for (const occupant of v.seats) if (occupant) this.exitVehicle(occupant, now, true);
     const i = this.vehicles.indexOf(v);
     if (i >= 0) {
       this.vehicles.splice(i, 1);
@@ -586,11 +598,17 @@ export class GameSession {
     p.mode = Mode.vehicle;
     p.freeze();
     if (s === 0) v.motion.reset(v.x, v.y, v.z, now, Resync.Near, v.motion.speed);
+    // moves already in flight were predicted on foot: discard them until the client has this
+    this.pushState(p, 'seat');
     return { seat: s };
   }
 
-  /** Leave the vehicle (always allowed). The player stands where the vehicle is. */
-  exitVehicle(p: ServerPlayer, now: number): void {
+  /**
+   * Leave the vehicle (always allowed). The player stands where the vehicle is. `notify`: the
+   * server decided it (RPC, wreck, vehicle stored), so the client is told with a state push;
+   * false when the client's own Move left the vehicle, or Joined/death messages cover it.
+   */
+  exitVehicle(p: ServerPlayer, now: number, notify: boolean): void {
     const v = p.vehicle;
     if (!v) return;
     if (v.seats[p.seat] === p) v.seats[p.seat] = null;
@@ -603,13 +621,14 @@ export class GameSession {
     p.vy = v.vy;
     p.vz = v.vz;
     if (!v.driver) v.park();
+    if (notify) this.pushState(p, 'exit');
   }
 
   destroyVehicle(v: ServerVehicle, now: number): void {
     if (v.destroyed) return;
     v.destroyedAt = now;
     v.damage = 255;
-    for (const occupant of v.seats) if (occupant) this.exitVehicle(occupant, now);
+    for (const occupant of v.seats) if (occupant) this.exitVehicle(occupant, now, true);
     v.park();
     this.broadcast(MsgType.Event, { k: EventKind.VehicleDestroyed, d: { netId: v.netIdStr } });
     this.hooks.vehicleDestroyed(v);
