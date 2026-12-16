@@ -290,7 +290,8 @@ concurrent purchases that cannot double-spend, triggers that refuse tampering, a
   `/auth/logout-all` revokes every session of the account.
 - **Guests:** `POST /auth/guest` creates `guest_<10 hex>` without a password (the refresh token is
   the credential); `POST /auth/upgrade` gives it a username and password, keeping the account id
-  and everything it owns.
+  and everything it owns. The upgrade rotates the refresh token like a refresh does: the guest's
+  token is spent and must be replaced by the one in the response.
 - **Bans:** `accounts.banned_until` blocks login, refresh and every authenticated request.
 - **Rate limits:** token buckets per client IP for every auth call (`RL_AUTH_IP`), per username
   for logins (`RL_AUTH_ACCOUNT`, so a distributed guess at one account is throttled too), per IP

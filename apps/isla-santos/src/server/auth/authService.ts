@@ -8,8 +8,8 @@ import {
 } from '../db/repo/accounts';
 import { audit } from '../db/repo/audit';
 import {
-  activeAuthSessions, createAuthSession, insertRefreshToken, lockRefreshToken, markRefreshTokenUsed, revokeAllAuthSessions, revokeAuthSession,
-  touchAuthSession, type AuthSessionInfo,
+  activeAuthSessions, createAuthSession, insertRefreshToken, lockRefreshToken, markRefreshTokenUsed, retireRefreshTokens, revokeAllAuthSessions,
+  revokeAuthSession, touchAuthSession, type AuthSessionInfo,
 } from '../db/repo/authSessions';
 import type { Log } from '../log';
 import type { RateLimiter } from '../redis/rateLimit';
@@ -228,6 +228,8 @@ export class AuthService {
       if (!locked?.isGuest) throw new GameError(ErrorCode.InvalidState, 'not a guest account');
       const account = await convertGuest(tx, principal.accountId, name, hash);
       await audit(tx, { action: 'auth.upgrade', accountId: account.id, ip: ctx.ip, details: { username: name } });
+      // rotate like a refresh: the guest's refresh token is spent, the new pair replaces it
+      await retireRefreshTokens(tx, principal.authSessionId);
       return this.#issue(tx, account, principal.authSessionId);
     });
   }

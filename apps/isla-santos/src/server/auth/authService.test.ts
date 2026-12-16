@@ -133,6 +133,10 @@ describe.skipIf(!env)('auth flows (PostgreSQL)', () => {
     expect(up.account).toEqual({ id: g.account.id, username: name, guest: false });
     expect((await auth.login(name, 'a decent passphrase', ctx())).account.id).toBe(g.account.id);
     await expect(auth.upgradeGuest(await auth.authenticate(up.accessToken), uniqueName(), 'a decent passphrase', ctx())).rejects.toMatchObject({ code: 'invalid_state' });
+    // the upgrade rotated the refresh token: the guest's one is spent, the new one works
+    const next = await auth.refresh(up.refreshToken, ctx());
+    expect(next.account.username).toBe(name);
+    await expect(auth.refresh(g.refreshToken, ctx())).rejects.toMatchObject({ code: 'unauthorized', message: /already used/ });
   });
 
   it('rate-limits auth per IP, logins per username, and guest creation per IP', async () => {

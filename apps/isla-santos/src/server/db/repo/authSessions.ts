@@ -48,6 +48,15 @@ export async function markRefreshTokenUsed(tx: Tx, id: string): Promise<void> {
   await tx.query('UPDATE refresh_tokens SET used_at = now() WHERE id = $1', [id]);
 }
 
+/**
+ * Mark every live refresh token of a login session as used (the session's credentials were
+ * re-issued another way, e.g. a guest upgrade): presenting one of them later counts as reuse.
+ */
+export async function retireRefreshTokens(tx: Tx, sessionId: string): Promise<number> {
+  const r = await tx.query('UPDATE refresh_tokens SET used_at = now() WHERE session_id = $1 AND used_at IS NULL', [sessionId]);
+  return r.rowCount ?? 0;
+}
+
 export async function touchAuthSession(q: Queryable, sessionId: string, ip: string | null): Promise<void> {
   await q.query('UPDATE auth_sessions SET last_used_at = now(), ip = coalesce($2, ip) WHERE id = $1', [sessionId, ip]);
 }
