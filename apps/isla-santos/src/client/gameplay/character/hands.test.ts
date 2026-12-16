@@ -109,9 +109,10 @@ describe('hands (shipped Meshy assets)', () => {
         expect(palm.y * -1 + palm.x * medial * 0.5, `${label} palm faces down or in`).toBeGreaterThan(0.5);
         // Thumbs point ahead of the body (the character faces -z).
         expect(thumb.z, `${label} thumb forward`).toBeLessThan(-0.5);
-        // An adult hand is about 10.5 % of the height from the wrist to the fingertip.
+        // An adult hand is about 10.5 % of the height from the wrist to the fingertip. The
+        // rigger sets the wrist joint above a watch or a band, which adds up to 3 % (jogger-f).
         expect(h.length / a.height, `${label} length`).toBeGreaterThan(0.085);
-        expect(h.length / a.height, `${label} length`).toBeLessThan(0.125);
+        expect(h.length / a.height, `${label} length`).toBeLessThan(0.14);
         // Where both rules apply they agree on which way the palm faces.
         if (rep.agree !== null) expect(rep.agree, `${label}: pose and thumb agree`).toBe(true);
         // The fingers were found apart in the mesh: at least three of them, a believable length.

@@ -26,6 +26,13 @@ export const CHARACTER_ASSETS: readonly CharacterAsset[] = [
   { id: 'business-m', label: 'Office worker', role: 'pedestrian', height: 1.77, fem: 0, girth: 1.14, triangles: 20_096 },
   { id: 'casual-f', label: 'Beach-goer', role: 'pedestrian', height: 1.66, fem: 1, girth: 0.92, triangles: 20_304 },
   { id: 'street-m', label: 'Street crew', role: 'pedestrian', height: 1.76, fem: 0, girth: 0.98, triangles: 20_904 },
+  { id: 'police-f', label: 'Police officer', role: 'police', height: 1.7, fem: 1, girth: 0.97, triangles: 20_841 },
+  { id: 'business-f', label: 'Office worker', role: 'pedestrian', height: 1.68, fem: 1, girth: 0.92, triangles: 20_645 },
+  { id: 'senior-m', label: 'Retiree', role: 'pedestrian', height: 1.72, fem: 0, girth: 1.1, triangles: 20_289 },
+  { id: 'jogger-f', label: 'Runner', role: 'pedestrian', height: 1.69, fem: 1, girth: 0.9, triangles: 20_402 },
+  { id: 'worker-m', label: 'Construction worker', role: 'pedestrian', height: 1.81, fem: 0, girth: 1.18, triangles: 21_031 },
+  { id: 'street-f', label: 'Street style', role: 'pedestrian', height: 1.63, fem: 1, girth: 0.9, triangles: 20_600 },
+  { id: 'tourist-m', label: 'Tourist', role: 'pedestrian', height: 1.74, fem: 0, girth: 1.22, triangles: 20_425 },
 ];
 
 export function characterAsset(id: string): CharacterAsset {
