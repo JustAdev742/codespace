@@ -28,12 +28,12 @@
     "verilator": {
       "result": "PASS",
       "detail": "cycles=259351",
-      "seconds": 8.3
+      "seconds": 8.8
     },
     "icarus": {
       "result": "PASS",
       "detail": "cycles=259351",
-      "seconds": 45.3
+      "seconds": 44.5
     }
   },
   "firmware_console": [
@@ -55,19 +55,19 @@
     "router": "router1",
     "ternary_path": true,
     "synthesis_cells": {
-      "CCU2C": 6534,
-      "DP16KD": 18,
-      "LUT4": 40208,
-      "TRELLIS_FF": 7380
+      "CCU2C": 4383,
+      "DP16KD": 50,
+      "LUT4": 29427,
+      "TRELLIS_FF": 5856
     },
-    "fmax_mhz": 26.17,
+    "fmax_mhz": 31.7,
     "target_mhz": 25.0,
     "utilisation": {
-      "Total LUT4s": "56636/83640",
-      "Total DFFs": "7380/83640",
-      "DP16KD": "18/208",
+      "Total LUT4s": "43089/83640",
+      "Total DFFs": "5856/83640",
+      "DP16KD": "50/208",
       "MULT18X18D": "6/156",
-      "TRELLIS_COMB": "60568/83640"
+      "TRELLIS_COMB": "45901/83640"
     }
   }
 }

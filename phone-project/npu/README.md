@@ -208,9 +208,9 @@ golden model bit for bit, in Verilator and Icarus, at all five array sizes
 gearbox, scale-bank select, group mode off, result addressing, a code word changed in flash and a
 byte that is not a code word) each make the firmware report a failure. The Linux driver runs the
 same sweeps through `/dev/strata-wp` (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with
-the path places and routes at 26.2 MHz against its 25 MHz target; at 8 rows it needs 99% of the
-logic cells and does not fit (`documentation/prototype-roadmap.md`). Both figures predate the
-smaller rev B.1 unpacker and are to be measured again.
+the path places and routes at 31.7 MHz against its 25 MHz target, and the 8 × 2 build at 25.3 MHz
+in 75% of the logic cells (`documentation/prototype-roadmap.md`). Before the rev B.1 unpacker the
+8-row build needed 99% of the logic cells and did not fit.
 
 ## Known gaps
 

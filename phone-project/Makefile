@@ -92,8 +92,8 @@ fpga: ## place and route the prototype SoC (4 rows x 2 lanes, with the ternary p
 	$(PY) soc/run_proto.py --rows 4 --lanes 2 --fpga --build build/soc_fpga --out verification/results/prototype_soc_fpga.json
 fpga-large: ## the same for 8 rows x 2 lanes (the product's row count) without the ternary path, with nextpnr's faster router
 	$(PY) soc/run_proto.py --rows 8 --lanes 2 --no-ternary --fpga --router router2 --build build/soc_fpga_8x2 --out verification/results/prototype_soc_fpga_8x2.json
-fpga-large-ternary: ## 8 x 2 with the ternary path: records how full it packs (99% with the unpacker before rev B.1); place and route is stopped after 4 minutes
-	$(PY) soc/run_proto.py --rows 8 --lanes 2 --fpga --router router2 --pnr-timeout 240 --build build/soc_fpga_8x2t --out verification/results/prototype_soc_fpga_8x2_ternary.json
+fpga-large-ternary: ## 8 x 2 with the ternary path (router2): 75% of the logic cells, 25.3 MHz on the last run; about 20 minutes
+	$(PY) soc/run_proto.py --rows 8 --lanes 2 --fpga --router router2 --build build/soc_fpga_8x2t --out verification/results/prototype_soc_fpga_8x2_ternary.json
 xiangshan-rtl: ## clone XiangShan at the pinned commit into XS_HOME and generate the core's RTL (166 MB download plus mill's Scala libraries; about 10 GB of memory; 9 minutes on 4 cores)
 	$(SYSPY) verification/fetch.py xiangshan
 	test -d $(XS_HOME)/.git || { mkdir -p $(XS_HOME) && cd $(XS_HOME) && git init -q && git remote add origin https://github.com/OpenXiangShan/XiangShan && git fetch -q --depth 1 origin $(XS_COMMIT) && git checkout -q FETCH_HEAD; }

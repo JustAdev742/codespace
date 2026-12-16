@@ -108,7 +108,7 @@ All of this runs in software, and [Run it in software](#run-it-in-software) show
 | Page compressor | RTL against its golden model on 13 page types | Pass; 5 of 5 planted bugs. It loses to software lz4 (1.93× against 2.45×) and is kept as a negative result |
 | Integrated prototype SoC | A PicoRV32 control core running firmware, emulated flash, carousel, Lamina and the ternary path, in two simulators at five array sizes | Pass; 6 of 6 planted bugs |
 | XiangShan core | The generated core runs the same firmware with the weight path on its bus | 32 of 32 results equal the golden model |
-| FPGA fit | Yosys and nextpnr for a Lattice ECP5-85F | 4 × 2 with the ternary path: 68% of the LUTs, 26.2 MHz (with the unpacker before rev B.1, to be measured again). 8 × 2 without it: 51%, 28.85 MHz. Never loaded on a board |
+| FPGA fit | Yosys and nextpnr for a Lattice ECP5-85F | With the ternary path: 4 × 2 takes 55% of the logic cells at 31.7 MHz, and 8 × 2 (the product's row count) takes 75% at 25.3 MHz against a 25 MHz target. 8 × 2 without it: 51% of the LUTs, 28.85 MHz. Never loaded on a board |
 | Boot ROM | RFC 8554 test vectors, host tests, QEMU | 22 of 22; seven tampered images refused |
 | Linux boot | ROM → loader → OpenSBI 1.7 → Linux 6.17 in QEMU, 8 harts, APLIC and IMSIC interrupts | 8 of 8 checks |
 | Linux driver | Linux 6.17 in QEMU driving the RTL itself through a co-simulation bridge | 27 of 27 checks; 9 of 9 planted faults |
@@ -531,7 +531,6 @@ Each part has one command that re-checks it, so a change can be tested where it 
 | Drivers for display, cameras, modem, audio, power and clocks | Selected parts and their cores or models |
 | Android as a product | A device, the compatibility suites, and a certification path for RISC-V that is not public |
 | A board ready to make | Real parts for 47 placeholders, a third power layer or hand-drawn planes (four supply rails do not reach their regulator), NAND lanes matched to 3 ps (25–81 ps now), signal- and power-integrity simulation, RF design |
-| The 8-row FPGA build with the ternary path | A place-and-route run with the smaller rev B.1 unpacker; with the earlier one it packed to 99% of the ECP5-85F's logic cells |
 | Industrial design, tooling, drop and water testing | Designers, tool makers, test houses |
 | Supplier prices | Quotations |
 | A professional patent search | A patent attorney |

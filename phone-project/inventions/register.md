@@ -192,9 +192,9 @@ the approach works. It does not add a new class of memory.
 10. **Prototype pathway.** (a) Done: RTL chain on real weights in two simulators. (b) Done in the
     tools: the prototype SoC with the unpacker between carousel and Lamina and the scale stage after
     it runs its firmware on a real Bonsai 8B slice in two simulators and under the Linux driver, and
-    places and routes on an ECP5-85F at 4 rows × 2 lanes (68% of the LUTs, 26.2 MHz against
-    25 MHz); at 8 rows it needed 99% of the logic cells and did not fit. Both builds predate the
-    smaller rev B.1 unpacker and are to be run again. Not loaded on a board.
+    places and routes on an ECP5-85F at 4 rows × 2 lanes (55% of the logic cells, 31.7 MHz against
+    25 MHz) and at the product's 8 rows (75%, 25.3 MHz). With the unpacker before rev B.1 the
+    8-row build needed 99% of the logic cells and did not fit. Not loaded on a board.
     (c) The 28 nm test chip of INV-01.
 
 ## Ideas tested and rejected

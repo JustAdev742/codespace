@@ -67,13 +67,14 @@ scale-group size set by a register, scales loaded by firmware into the stage's t
 passes on a real Bonsai 8B slice give bit-exact FP32 results in both simulators at five array
 sizes, and six planted bugs (four in the RTL, two in the flash image) each make it fail
 (`verification/results/prototype_soc.json`). The Linux driver runs the same sweeps through a
-new ioctl (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with the path places and routes
+new ioctl (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with the path first placed and routed
 at 68% of the LUTs and 26.2 MHz against 25 MHz, after two fixes: the unpacker's multiplies by 171
 are written as shifts and adds (as `*` they took 518 of the device's 156 multiplier blocks), and
 the scale stage converts to FP32 one clock after its multiply-accumulate (in one clock the path
-took 58.7 ns). At 8 rows the path needs 99% of the logic cells and does not fit this FPGA. These builds predate
-the rev B.1 unpacker, which decodes bytes by table (block RAMs on an FPGA) and is to be placed and
-routed again.
+took 58.7 ns). At 8 rows that path needed 99% of the logic cells and did not fit this FPGA. The
+rev B.1 unpacker decodes bytes by table (block RAMs on an FPGA) and writes its slot buffer in place;
+with it the 4 × 2 build takes 55% of the logic cells at 31.7 MHz and the 8 × 2 build, the product's
+row count, fits at 75% and 25.3 MHz against the 25 MHz target (a 1% margin).
 
 Placement policy: a model whose weights fit in free DRAM runs from DRAM (8B ternary: 1.6 GB, 25
 sweeps/s); larger models stream from flash (27B: 3.1 sweeps/s), with the draft model for
