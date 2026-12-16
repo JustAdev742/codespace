@@ -4,10 +4,11 @@ Owner: Online & Infrastructure (Agent 2). Code: `src/server/**`, shared wire typ
 `src/shared/net/**`, server-side catalogues and rules in `src/shared/services/**`, deployment in
 `deploy/**`, load tools in `tests/load/**`.
 
-This document covers stage 1 of the online lane: the server process, PostgreSQL persistence,
-the money ledger, authentication, the Redis services and deployment. The real-time layer
-(WebSocket sessions, replication, vehicles, invites and matchmaking driven by players) builds on
-it and is documented in `docs/NETWORK.md` when it lands.
+This document covers the foundation of the online lane: the server process, PostgreSQL
+persistence, the money ledger, authentication, the Redis services and deployment. The real-time
+layer on top of it (WebSocket game sessions, replication, movement and combat validation,
+vehicles, matchmaking, invites, reconnection, the economy RPCs and the measured capacity) is
+documented in `docs/NETWORK.md`.
 
 ## What exists and what does not (yet)
 
@@ -26,12 +27,10 @@ Works and is tested against the real PostgreSQL 16 and Redis 7:
 - a self-contained server bundle, a Dockerfile, a compose file and a backup/restore procedure
   that was executed end to end (below).
 
-Not yet: there are no game sessions. `GameHost` is the seam (`src/server/game/loop.ts`); the
-stage-1 host (`IdleGameHost`) reports 0 sessions and 0 players, so the session/player counts and
-the network byte rates in `/metrics` are real but zero. Purchases and mission payouts exist as
-services with tests but are not reachable over the network until the real-time layer exposes them
-as validated RPCs (they need the player's server-side position and session).
-**No player capacity has been measured**; `SESSION_CAPACITY=32` is a placeholder default.
+Since stage 2 the process also hosts the real-time game server (`src/server/game`, see
+`docs/NETWORK.md`): the WebSocket endpoint, game sessions, replication, validation and the
+economy RPCs that make purchases, garages, businesses and missions reachable from the game. The
+player capacity measured on this machine is in `docs/NETWORK.md` ("Measured capacity").
 
 ## Layout
 
@@ -47,16 +46,26 @@ src/server/
   http/http.ts       node:http JSON layer: routes, bounded bodies, CORS, client IP, errors
   http/api.ts        the HTTP API routes
   game/loop.ts       fixed-rate tick loop and the GameHost interface
+  game/gameServer.ts WebSocket endpoint, Hello/auth, matchmaking and admission, reconnection,
+                     persistence of playing characters, housekeeping (docs/NETWORK.md)
+  game/session.ts    one game session: movement, vehicles, combat, replication
+  game/movement.ts   movement validation;  game/combat.ts  shot validation
+  game/interest.ts   spatial grid for interest management;  game/collision.ts  world providers
+  game/connection.ts one client socket: protocol state, rate limits, close codes
+  game/entities.ts   server-side player and vehicle state
   auth/              password.ts (scrypt), tokens.ts (access JWT, refresh tokens), authService.ts
   db/db.ts           pg pool, transactions with retry, ping, pool stats
   db/migrate.ts      migration runner;  db/migrations/*.sql  the schema
   db/cli.ts          migrate | status | verify | seed-demo
   db/repo/*.ts       typed repositories (one per table group)
   redis/*.ts         link, rate limits, presence, session registry, invites, reconnect tokens
-  services/*.ts      characters, economy (purchases, businesses, insurance), missions
-  testing/           test environment (throwaway schema / Redis prefix) and fixtures
+  services/*.ts      characters, economy (purchases, businesses, insurance), missions,
+                     rpc.ts (the game RPC router)
+  testing/           test environment (throwaway schema / Redis prefix), fixtures, and
+                     gameClient.ts (headless client speaking the real protocol)
 deploy/              build-server.mjs, Dockerfile.server, docker-compose.yml, gen-secrets.sh
-tests/load/          http-bench.ts, ledger-bench.ts
+tests/integration/   real server in-process + WebSocket clients (sessions, movement, economy, resilience)
+tests/load/          http-bench.ts, ledger-bench.ts, bots.ts (game-server load test)
 ```
 
 ## Local setup
@@ -87,7 +96,8 @@ npx vitest run src/server src/shared   # or: npm test (everything)
 
 When PostgreSQL or Redis is unreachable the affected test groups are skipped with one line such
 as `[test] PostgreSQL unavailable (...): skipping its tests. Start it with: bash tools/dev-services.sh up`.
-Tests that start servers use ports 8791-8794.
+Tests that start servers use ports 8791-8794 (unit tests), 8795-8800 (integration tests:
+`npx vitest run --config tests/integration/vitest.config.ts`) and 8791 (load test).
 
 ## Configuration
 
@@ -111,6 +121,12 @@ values (`KEY=`) mean "use the default". Highlights:
 | `ACCESS_TOKEN_TTL_S`, `REFRESH_TOKEN_TTL_S` | 900, 2592000 | |
 | `GUEST_ACCOUNTS` | true | allow `POST /auth/guest` |
 | `RL_AUTH_IP`, `RL_AUTH_ACCOUNT`, `RL_GUEST_IP`, `RL_CONNECT_IP`, `RL_RPC_ACCOUNT` | 20/30, 8/10, 5/3, 30/60, 40/240 | token buckets `<burst>/<refill per minute>` |
+| `TICK_HZ`, `SNAPSHOT_HZ` | 30, 20 | simulation and snapshot rates |
+| `SESSION_CAPACITY`, `MAX_SESSIONS` | 32, 64 | players per session (at most 128; 64 measured), sessions per process |
+| `INTEREST_NEAR_M`, `INTEREST_FAR_M`, `INTEREST_FAR_DIVISOR`, `BLIP_INTERVAL_MS` | 250, 900, 4, 2000 | interest management (`docs/NETWORK.md`) |
+| `RECONNECT_GRACE_S`, `INVITE_TTL_S` | 60, 600 | |
+| `RESPAWN_DELAY_MS`, `AUTOSAVE_S` | 6000, 30 | automatic respawn; position/vitals autosave |
+| `WORLD_COLLISION`, `WORLD_SEED` | map, 1337 | static collision for movement validation: `map` (bounds, water) or `terrain` (+ terrain height, same seed as the client) |
 
 Secrets: nothing secret is committed. Locally `tools/dev-services.sh` generates `.env`; for the
 compose deployment `deploy/gen-secrets.sh` generates `deploy/.env`. Without `TOKEN_SECRET` outside
@@ -194,9 +210,12 @@ curl -s localhost:8787/auth/me -H "authorization: Bearer $ACCESS_TOKEN"
 | `draining` | shutting down: take the process out of rotation | 503 |
 
 `/metrics` returns: `sessions` and `players` (this process, cluster totals from the Redis
-registry or null when Redis is down), `servers` (live processes), `tick` (hz, p50/p95/p99/mean/max
-milliseconds over the last 60 s of ticks, tick count, late ticks), `net` (WebSocket payload bytes
-and messages in/out per second over the last 5 complete seconds, plus totals), `http` (requests,
+registry or null when Redis is down), `servers` (live processes), `tick` (hz, p50/p95/p99/mean and
+`windowMaxMs` over the last 60 s of ticks, `maxMs` since start, tick count, late ticks), `net`
+(WebSocket payload bytes and messages in/out per second over the last 5 complete seconds, totals,
+open connections), `game` (snapshot build time percentiles, snapshots sent and skipped for
+backpressure, moves accepted and rejected, protocol errors, shots accepted and rejected, RPC calls
+and errors, chat messages, all since start), `http` (requests,
 4xx, 5xx, in flight), `db` (status, latency, pool total/idle/waiting/max, serialization retries),
 `redis` (status, latency, mode), `auth` (registrations, guests, logins, failures, refreshes,
 refresh reuse, logouts since start), `rateLimit` (allowed/limited per backend, Redis errors) and
@@ -235,6 +254,7 @@ node dist/server/db-cli.mjs migrate                   # same, from the deploy bu
 | `friendships` | requester, addressee, `pending`/`accepted`, one row per pair in either direction; at most 200 friends and 50 outgoing requests per account |
 | `mission_progress` | per character and mission: completions, best time, last completion, total earned |
 | `mission_attempts` | server-recorded attempts: status, checkpoints reached (server-observed positions), payout, XP, the ledger transaction that paid it; at most one active per character |
+| `rpc_results` | idempotency for game RPCs that change state without moving money (`item.use`): key, character, method, request hash, stored result; purged after a day |
 
 ### Invariants (enforced in SQL, not only in code)
 
@@ -314,6 +334,7 @@ process memory and `/health` says `degraded`.
 | `session:<id>`, `session:<id>:resv`, `sessions:open`, `sessioncode:<code>` | hash, zset, zset, string | 15 s | session registry, matchmaking index (fullest public session with room first), seat reservations (20 s) so concurrent matchmaking cannot overfill, private session codes | this process's sessions only |
 | `invite:<id>`, `invites:<account>` | hash, zset | `INVITE_TTL_S` | invites (max 20 pending per account), consumed atomically by a Lua script | per-process |
 | `reconnect:<token>` | string (JSON) | `RECONNECT_GRACE_S` | one-time reconnect grants (GETDEL), bound to the account | per-process; a token issued while Redis was up lives only in Redis, so it can never be used twice |
+| `admit:<sha256(ticket)>` | string (JSON) | 30 s | one-time admission tickets for a session on another process (Redirect), bound to account, session and seat reservation | per-process (a redirect then fails and the client matchmakes where it is) |
 
 The Lua scripts touch keys derived inside the script, so this requires a single Redis instance
 (or a primary with replicas), not Redis Cluster. Redis runs without persistence in both the dev
@@ -447,7 +468,8 @@ same 4 cores, so throughput figures are lower bounds for a dedicated server.
 | Shutdown | 1-2 ms from SIGTERM to "stopped" with no requests in flight | server logs |
 | Backup / restore | 64.6 KB dump, 84 ms; restore 99 ms (small database) | backup drill above |
 
-No player-capacity or bandwidth-per-player figure exists yet: there is no real-time traffic.
+Player capacity, tick time under load and bandwidth per player are measured with
+`tests/load/bots.ts` and reported in `docs/NETWORK.md` ("Measured capacity").
 
 ## Tests
 
@@ -461,11 +483,11 @@ No player-capacity or bandwidth-per-player figure exists yet: there is no real-t
 | `src/server/auth/authService.test.ts` | register/login, identical answers for unknown users and wrong passwords, expired access and refresh tokens, rotation, reuse detection revoking the family, concurrent refresh, logout and logout-all, bans, guests and upgrade, rate limits per IP, per username and for guests |
 | `src/server/redis/redis.test.ts` | token buckets (Redis, exact under concurrency, and the local fallback), presence ownership, matchmaking into the fullest session across servers, no overfilling when many servers matchmake at once, dead servers forgotten, invites delivered once before expiry, reconnect tokens usable once, by their account, on any server |
 | `src/server/http/http.test.ts` | the whole API over real HTTP on 8791 (auth, characters, friends with online status), Redis-backed 429 with `Retry-After`, body limits, CORS, 404/405, draining, degraded mode with Redis unreachable (8792), `main.ts` spawned on 8793 and stopped with SIGTERM, and 503 `unavailable` plus `/health` down with PostgreSQL unreachable (8794) |
+| `src/server/game/movement.test.ts` | movement validator (honest movement with jitter and hitches, speed hacks, teleports, clock dilation, vehicle classes, momentum, vertical limits, bounds, collision providers) and the interest grid |
+| `tests/integration/*.test.ts` | the game server end to end over WebSockets: see `docs/NETWORK.md` ("Tests") |
 
 ## Known limitations
 
-- No real-time layer yet (sessions, replication, RPCs, invites and matchmaking driven by players):
-  next stage. Session and player counts are honest zeros until then.
 - The Docker image and compose stack were not run (no Docker daemon here).
 - Redis Cluster is not supported (single instance or primary/replica only).
 - Process-local fallbacks are not merged back into Redis when it returns; rate limits are per
