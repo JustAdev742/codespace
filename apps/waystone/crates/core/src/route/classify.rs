@@ -201,7 +201,8 @@ pub fn classify(input: &ClassifyInput) -> Classification {
     let mut signals: Vec<String> = Vec::new();
     let mut note = |s: &str| signals.push(s.to_string());
 
-    let fenced = text.contains("```");
+    // A fenced block needs an opening and a closing fence; "reply in a ```python block" is not code.
+    let fenced = text.matches("```").count() >= 2;
     let code_lines = code_line().find_iter(text).count();
     let has_code = fenced || code_lines >= 2;
     let asks_code = write_code().is_match(&low) || (language_named().is_match(&low) && !has_code && chars < 600);

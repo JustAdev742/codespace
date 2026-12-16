@@ -5,6 +5,7 @@
 //! network listener of its own; `waystone` (the server crate) and the desktop shell call it.
 
 pub mod agent;
+pub mod calibrate;
 pub mod chat;
 pub mod code;
 pub mod complete;
@@ -201,6 +202,14 @@ pub enum AppEvent {
         id: String,
         decision: String,
     },
+    /// Progress of a calibration run: state is running, done, stopped or failed.
+    Calibration {
+        model_id: String,
+        done: u32,
+        total: u32,
+        state: String,
+        message: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -270,6 +279,8 @@ pub struct App {
     pub(crate) indexing: tokio::sync::Mutex<()>,
     /// Requests from the coding assistant that are waiting for the user's decision.
     pub(crate) approvals: Mutex<HashMap<String, code::Pending>>,
+    /// The model being calibrated, with the handle that stops it.
+    pub(crate) calibrating: Mutex<Option<(String, CancellationToken)>>,
 }
 
 fn make_private(dir: &Path) {
@@ -343,6 +354,7 @@ impl App {
             locks: Mutex::new(HashMap::new()),
             indexing: tokio::sync::Mutex::new(()),
             approvals: Mutex::new(HashMap::new()),
+            calibrating: Mutex::new(None),
         });
         app.spawn_background();
         Ok(app)

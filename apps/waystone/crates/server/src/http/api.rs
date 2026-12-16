@@ -36,6 +36,8 @@ pub fn routes() -> Router<ServerState> {
         .route("/models/{id}/load", post(load_model))
         .route("/models/{id}/unload", post(unload_model))
         .route("/models/{id}/measure", post(measure_model))
+        .route("/models/{id}/calibrate", post(calibrate_model).delete(stop_calibration))
+        .route("/calibration", get(calibration))
         .route("/projects", get(list_projects).post(create_project))
         .route("/projects/{id}", patch(update_project).delete(delete_project))
         .route("/conversations", get(list_conversations).post(create_conversation))
@@ -142,6 +144,20 @@ async fn unload_model(State(s): State<ServerState>, Path(id): Path<String>) -> i
 
 async fn measure_model(State(s): State<ServerState>, Path(id): Path<String>) -> ApiResult<impl IntoResponse> {
     Ok(Json(s.app.measure_speed(&id).await?))
+}
+
+/// Start measuring a model on the calibration tasks. Progress arrives as `calibration` events.
+async fn calibrate_model(State(s): State<ServerState>, Path(id): Path<String>) -> ApiResult<impl IntoResponse> {
+    let total = s.app.start_calibration(&id)?;
+    Ok((StatusCode::ACCEPTED, Json(json!({ "ok": true, "total": total }))))
+}
+
+async fn stop_calibration(State(s): State<ServerState>, Path(id): Path<String>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(json!({ "ok": true, "stopped": s.app.stop_calibration(&id) })))
+}
+
+async fn calibration(State(s): State<ServerState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.app.store.list_calibration()?))
 }
 
 // ---- projects ----

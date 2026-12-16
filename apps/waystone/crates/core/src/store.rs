@@ -825,6 +825,21 @@ impl Store {
         Ok(())
     }
 
+    /// Replace a model's measured results (everything but its usage counters) in one step.
+    pub fn replace_calibration(&self, model_id: &str, rows: &[CalibrationRow]) -> Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM calibration WHERE model_id = ?1 AND strategy NOT LIKE 'usage%'", [model_id])?;
+        for r in rows {
+            tx.execute(
+                "INSERT INTO calibration(model_id, kind, strategy, n, passed, mean_ms, measured_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![model_id, r.kind, r.strategy, r.n, r.passed, r.mean_ms, r.measured_at],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn list_calibration(&self) -> Result<Vec<CalibrationRow>> {
         let db = self.db();
         let mut st = db.prepare("SELECT model_id, kind, strategy, n, passed, mean_ms, measured_at FROM calibration ORDER BY model_id, kind, strategy")?;

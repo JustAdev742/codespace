@@ -135,22 +135,55 @@ pub struct Competence {
     graded: HashMap<(String, TaskKind), Stat>,
     /// (model, kind) -> how often answers passed their checks in real use.
     usage: HashMap<(String, TaskKind), Stat>,
+    /// kind -> wrong answers seen in calibration, and how many of them the checks caught.
+    caught: HashMap<TaskKind, Stat>,
+    /// kind -> right answers seen in calibration, and how many of them the checks rejected.
+    alarms: HashMap<TaskKind, Stat>,
 }
 
 /// Weight of the size-based prior, in pseudo-observations.
 const PRIOR_WEIGHT: f64 = 3.0;
+/// Weight of the built-in guess at how good the checks are, in pseudo-observations.
+const VERIFIER_PRIOR_WEIGHT: f64 = 4.0;
+
+/// Strategy keys of the rows that describe the checks rather than a model's answers.
+pub const CHECK_WRONG: &str = "check:wrong";
+pub const CHECK_RIGHT: &str = "check:right";
 
 impl Competence {
     pub fn from_rows(rows: &[CalibrationRow]) -> Competence {
         let mut c = Competence::default();
         for r in rows {
             let Some(kind) = TaskKind::parse(&r.kind) else { continue };
+            // How well the checks work is a property of the checks, so it is pooled over models.
+            if r.strategy == CHECK_WRONG || r.strategy == CHECK_RIGHT {
+                let s = if r.strategy == CHECK_WRONG { c.caught.entry(kind).or_default() } else { c.alarms.entry(kind).or_default() };
+                s.n += r.n as f64;
+                s.passed += r.passed as f64;
+                continue;
+            }
             let map = if r.strategy.starts_with("usage") { &mut c.usage } else { &mut c.graded };
             let s = map.entry((r.model_id.clone(), kind)).or_default();
             s.n += r.n as f64;
             s.passed += r.passed as f64;
         }
         c
+    }
+
+    /// How good the checks for this kind of task are at telling right from wrong: the built-in
+    /// guess, replaced by what calibration measured as observations accumulate.
+    pub fn verifier(&self, kind: TaskKind) -> Verifier {
+        let prior = verifier(kind);
+        let blend = |guess: f64, seen: Option<&Stat>| match seen {
+            Some(s) if s.n > 0.0 => (guess * VERIFIER_PRIOR_WEIGHT + s.passed) / (VERIFIER_PRIOR_WEIGHT + s.n),
+            _ => guess,
+        };
+        Verifier { detect: blend(prior.detect, self.caught.get(&kind)), false_alarm: blend(prior.false_alarm, self.alarms.get(&kind)) }
+    }
+
+    /// Observations behind `verifier(kind)`: (wrong answers seen, right answers seen).
+    pub fn verifier_evidence(&self, kind: TaskKind) -> (u32, u32) {
+        (self.caught.get(&kind).map(|s| s.n as u32).unwrap_or(0), self.alarms.get(&kind).map(|s| s.n as u32).unwrap_or(0))
     }
 
     pub fn record(&mut self, model_id: &str, kind: TaskKind, passed: bool) {
@@ -204,8 +237,9 @@ pub struct Verifier {
     pub false_alarm: f64,
 }
 
-/// Verifier quality per task kind. Measured on the development tasks (see
-/// docs/MEASUREMENTS.md); kinds without a mechanical check have none.
+/// Verifier quality per task kind before anything is measured on the device: a cautious guess
+/// (checks catch a minority of wrong answers and rarely reject right ones). Calibration
+/// replaces it through `Competence::verifier`. Kinds without a mechanical check have none.
 pub fn verifier(kind: TaskKind) -> Verifier {
     let (detect, false_alarm) = match kind {
         TaskKind::Code | TaskKind::Debug => (0.35, 0.03),
@@ -424,7 +458,7 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
             notes.push("The pinned model cannot be loaded right now, so the plan was made without it.".into());
         }
         let all: Vec<Rung> = usable.iter().map(|c| build(c)).collect();
-        let v = verifier(kind);
+        let v = input.competence.verifier(kind);
         let max_len = input.mode.max_rungs().min(all.len());
         let mut best: Option<(f64, Vec<usize>)> = None;
         // Candidates are few (the models installed on one device), so every ascending chain
@@ -450,7 +484,7 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
         picks.into_iter().map(|i| all[i].clone()).collect()
     };
 
-    let v = verifier(kind);
+    let v = input.competence.verifier(kind);
     let refs: Vec<&Rung> = rungs.iter().collect();
     let (expected_p, expected_seconds) = chain_value(&refs, v, &vec![None; refs.len()]);
     for entry in considered.iter_mut() {

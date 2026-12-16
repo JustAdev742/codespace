@@ -68,6 +68,14 @@ enum Command {
     },
     /// Measure a model's speed and memory use on this device.
     Measure { id: String },
+    /// Measure how well installed models do on each kind of task, so routing is based on
+    /// evidence from this device. With no model named, every installed chat model is measured.
+    Calibrate {
+        ids: Vec<String>,
+        /// Print the full report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -312,7 +320,58 @@ async fn main() -> anyhow::Result<()> {
             println!("{id}: {:.1} tokens/s generating, {:.0} tokens/s reading, loaded in {:.1} s, {} resident, context {} tokens, {} threads", s.gen_tps, s.prompt_tps, s.load_ms as f64 / 1000.0, s.rss_mb.map(|m| gb((m as u64) << 20)).unwrap_or_else(|| "?".into()), s.ctx, s.threads);
             Ok(())
         }
+        Command::Calibrate { ids, json } => calibrate(&app, ids, json).await,
     };
     app.shutdown().await;
     result
+}
+
+async fn calibrate(app: &Arc<App>, ids: Vec<String>, json: bool) -> anyhow::Result<()> {
+    let ids = if ids.is_empty() { app.chat_model_ids().await? } else { ids };
+    if ids.is_empty() {
+        anyhow::bail!("No model is installed yet. Install one with: waystone models install <id>");
+    }
+    let mut events = app.subscribe();
+    let printer = tokio::spawn(async move {
+        while let Ok(event) = events.recv().await {
+            if let AppEvent::Calibration { model_id, done, total, state, message } = event {
+                if state == "running" {
+                    eprint!("\r{model_id}: {done}/{total} {:<28}", message.unwrap_or_default());
+                    let _ = std::io::stderr().flush();
+                }
+            }
+        }
+    });
+    let cancel = CancellationToken::new();
+    let stopper = cancel.clone();
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            stopper.cancel();
+        }
+    });
+    let mut reports = Vec::new();
+    for id in &ids {
+        let report = app.calibrate(id, cancel.clone()).await?;
+        eprintln!("\r{:<70}", "");
+        if !json {
+            println!("{id}: {} of {} right in {:.0} s{}", report.right, report.done, report.seconds, if report.stopped { " (stopped early)" } else { "" });
+            for k in &report.by_kind {
+                let wrong = k.n - k.right;
+                println!("  {:<10} {}/{} right   checks caught {}/{} wrong, rejected {}/{} right", k.kind, k.right, k.n, k.caught, wrong, k.false_alarms, k.right);
+            }
+            if report.skipped > 0 {
+                println!("  {} tasks could not be graded on this device and were left out", report.skipped);
+            }
+        }
+        let stopped = report.stopped;
+        reports.push(report);
+        if stopped {
+            break;
+        }
+    }
+    printer.abort();
+    if json {
+        println!("{}", serde_json::to_string_pretty(&reports)?);
+    }
+    Ok(())
 }
