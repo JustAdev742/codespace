@@ -212,6 +212,30 @@ const VIEWS: Record<string, View> = {
   richman: { name: 'richman', cx: -2400, cz: -3400, mpp: 2, w: 1600, h: 1600 },
 };
 
+/**
+ * Railway in runs by structure: a dark bed (at least 3 px so it reads at island scale) with a
+ * dashed light centre; elevated runs get the bridge / viaduct casing colour, tunnels are faded.
+ */
+function drawRail(cv: Canvas, world: WorldData, v: View, elevated: boolean): void {
+  for (const r of world.roads.rails) {
+    const n = r.pts.length / 3;
+    let i0 = 0;
+    for (let i = 1; i <= n; i++) {
+      if (i < n && r.structure[i] === r.structure[i0]) continue;
+      const st = r.structure[i0]!;
+      const up = st === 1 || st === 2;
+      if (up === elevated) {
+        const xz: number[] = [];
+        for (let k = i0; k <= Math.min(n - 1, i); k++) xz.push(r.pts[k * 3]!, r.pts[k * 3 + 2]!);
+        if (up) cv.stroke(xz, r.halfWidth * 2 + 4 * v.mpp, 4, st === 1 ? [210, 40, 200] : [235, 110, 20], 0.95);
+        cv.stroke(xz, r.halfWidth * 2, 3, [62, 62, 70], st === 3 ? 0.45 : 0.95);
+        cv.stroke(xz, 1.4, 1, [225, 225, 230], st === 3 ? 0.4 : 0.95, Math.max(3, 8 / v.mpp));
+      }
+      i0 = i;
+    }
+  }
+}
+
 function render(world: WorldData, v: View): Canvas {
   const x0 = v.cx - (v.w / 2) * v.mpp, z0 = v.cz - (v.h / 2) * v.mpp;
   const cv = new Canvas(v.w, v.h, x0, z0, v.mpp);
@@ -279,12 +303,8 @@ function render(world: WorldData, v: View): Canvas {
       }
     }
   }
-  // ---- rail ----
-  for (const r of world.roads.rails) {
-    const xz = xzOf(r.pts);
-    cv.stroke(xz, r.halfWidth * 2, 1.5, [70, 70, 76], 0.9);
-    cv.stroke(xz, 1.4, 0.6, [190, 190, 196], 0.9, 6 / v.mpp > 2 ? 8 : 0);
-  }
+  // ---- rail at ground level and in tunnels (below the roads) ----
+  drawRail(cv, world, v, false);
   // ---- roads: casings first, then fills, minor classes first ----
   const order: NetClass[] = ['service', 'local', 'collector', 'mountain', 'arterial', 'highway', 'ramp', 'freeway'];
   const edges = world.roads.edges.slice().sort((a, b) => order.indexOf(a.cls) - order.indexOf(b.cls));
@@ -300,6 +320,8 @@ function render(world: WorldData, v: View): Canvas {
     const c = ROAD_COLOUR[e.cls];
     cv.stroke(xz, e.halfWidth * 2, e.cls === 'freeway' ? 2 : e.cls === 'local' || e.cls === 'service' ? 0.8 : 1.2, c, e.structure === 'tunnel' ? 0.35 : 1, e.structure === 'tunnel' ? 6 : 0);
   }
+  // ---- rail on bridges and viaducts (above the roads) ----
+  drawRail(cv, world, v, true);
   // ---- buildings (lower parts first, upper parts darker) ----
   if (city) {
     for (const b of city.buildingsIn(x0 - 200, z0 - 200, x1 + 200, z1 + 200)) {

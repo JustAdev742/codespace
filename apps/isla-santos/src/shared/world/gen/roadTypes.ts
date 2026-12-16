@@ -243,6 +243,25 @@ export interface RailLine {
   length: number;
   /** Structure per point (index into STRUCTURES). */
   structure: Uint8Array;
+  /** Every place a road crosses the line, in order along it. */
+  crossings: RailCrossing[];
+}
+
+/**
+ * A road crossing the railway: 'level' (at grade — the rail meets the road surface; gates and
+ * signals for trains belong here), 'over' (the rail bridges the road) or 'under' (the rail runs
+ * beneath the road in a short covered cutting or the road is elevated).
+ */
+export interface RailCrossing {
+  /** Arc length along the rail (m). */
+  s: number;
+  x: number;
+  z: number;
+  /** Road edge id. */
+  edge: number;
+  kind: 'level' | 'over' | 'under';
+  /** Rail height minus road height at the crossing (m). */
+  dy: number;
 }
 
 export const STRUCTURES: readonly Structure[] = ['ground', 'bridge', 'viaduct', 'tunnel'];

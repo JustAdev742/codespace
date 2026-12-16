@@ -85,7 +85,9 @@ export class RoadGrading {
       if (y - reach > lo) lo = y - reach;
       if (y + reach < hi) hi = y + reach;
     });
-    // Rail bed (same treatment, fixed half-width and a 0.6 embankment).
+    // Rail bed (same treatment, fixed half-width and a 0.6 embankment). A road corridor wins
+    // over the bed where both apply: at level crossings the road surface runs across the line.
+    let railD = Infinity, railY = 0;
     const ri = net.railIndex;
     ri.query(x - R, z - R, x + R, z + R, (sg) => {
       const r = net.rails[ri.owner(sg)]!;
@@ -101,9 +103,9 @@ export class RoadGrading {
       const d = Math.sqrt(ex * ex + ez * ez);
       const y = ay + (p[i * 3 + 4]! - ay) * t - 0.6;
       if (d <= RAIL_PARAMS.halfWidth) {
-        if (d < flatD) {
-          flatD = d;
-          flatY = y;
+        if (d < railD) {
+          railD = d;
+          railY = y;
         }
         return;
       }
@@ -112,6 +114,7 @@ export class RoadGrading {
       if (y + reach < hi) hi = y + reach;
     });
     if (flatD < Infinity) return flatY;
+    if (railD < Infinity) return railY;
     if (lo > hi) return (lo + hi) * 0.5;
     if (h < lo) h = lo;
     else if (h > hi) h = hi;
