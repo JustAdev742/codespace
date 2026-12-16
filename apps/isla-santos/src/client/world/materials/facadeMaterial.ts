@@ -123,10 +123,11 @@ void fLayer(int layer, vec2 uv, vec3 tint, vec3 T, vec3 Bt, vec3 N, float fade, 
   s.metal = uFacMetal[layer];
 }
 
-// The colour of a room's lamps, from cool white tubes (0) to warm bulbs (1). Stronger than real
-// lamps: the tone curve bleaches bright colours, and a night city should glow amber and white.
+// The colour of a room's lamps, from cool white tubes (0) to warm bulbs (1). More saturated
+// than real lamps: the tone curve bleaches bright colours towards white, and a night city should
+// glow amber and white, not beige.
 vec3 fLampColor(float warm) {
-  return mix(vec3(0.8, 0.93, 1.0), vec3(1.0, 0.54, 0.2), clamp(0.4 + 0.6 * warm, 0.0, 1.0));
+  return mix(vec3(0.78, 0.92, 1.05), vec3(1.2, 0.56, 0.16), clamp(0.4 + 0.6 * warm, 0.0, 1.0));
 }
 
 // The room behind a pane. q: where the ray enters, in the room's cross-section (m); cell: that

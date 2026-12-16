@@ -27,7 +27,7 @@ import { CameraToken, RendererToken, SceneToken } from '../renderer';
 import { EYE_ALT, type RGB } from '../sky/atmosphere';
 import { DEFAULT_START_HOUR, formatHours, GameClock, type ClockState } from '../sky/clock';
 import { DEFAULT_TUNING, luminance, SkyModel, type SkyTuning } from '../sky/skyModel';
-import { createAtmosphereFog, FOG_HEIGHTS, installFogChunks, writeFogLayers, writeFogRings, writeFogUnderwater } from './fog';
+import { createAtmosphereFog, FOG_HEIGHTS, installFogChunks, writeFogLayers, writeFogRings, writeFogUnderwater, writeStreetLight } from './fog';
 import { LightRig } from './lightRig';
 import { makeNoiseTexture } from './noise';
 import { SkyDome } from './skyDome';
@@ -103,6 +103,8 @@ const FAR_MELT_START = 0.68;
 const FAR_MELT_END = 0.93;
 /** Clouds move this much faster than the wind at the ground. */
 const WIND_ALOFT = 4;
+/** Share of the city's street-level light outside the built-up area (roads, villages, the port). */
+const STREET_LIGHT_OUTSIDE = 0.15;
 
 export class AtmosphereSystem implements System, AtmosphereApi {
   readonly name = 'atmosphere';
@@ -392,6 +394,11 @@ export class AtmosphereSystem implements System, AtmosphereApi {
     const e = model.skyIrradiance;
     this.groundLight.set(f.keyLight[0] * up + e[0] + fu[0], f.keyLight[1] * up + e[1] + fu[1], f.keyLight[2] * up + e[2] + fu[2]);
 
+    // The city's light at street level (lamps and shopfronts added up), around the camera's street.
+    const sl = model.streetLight, groundY = Number.isFinite(ground) ? ground : 0;
+    if (city) writeStreetLight(sl[0], sl[1], sl[2], groundY, city.x, city.z, city.radius, STREET_LIGHT_OUTSIDE);
+    else writeStreetLight(0, 0, 0, groundY, 0, 0, 1, 0);
+
     // Fog.
     writeFogLayers(model.fogBeta, camera.position.y, f.sunDir[0], f.sunDir[1], f.sunDir[2], camera.far * FAR_MELT_START, camera.far * FAR_MELT_END);
     const uw = u.uUnderwater.value;
@@ -430,7 +437,8 @@ export class AtmosphereSystem implements System, AtmosphereApi {
     const ambient = luminance(e[0], e[1], e[2]);
     const key = luminance(f.keyLight[0], f.keyLight[1], f.keyLight[2]) * Math.max(0, f.keyDir[1]);
 
-    if (!env.busy) {
+    // A clock jump starts over from the new sky even while a refresh is running (and finishes it below).
+    if (!env.busy || jumped) {
       const sunMoved = f.sunDir[0] * this.#envSunX + f.sunDir[1] * this.#envSunY + f.sunDir[2] * this.#envSunZ < 0.99966; // 1.5°
       const lightChanged = Math.abs(ambient - this.#envAmbient) > 0.04 * this.#envAmbient || Math.abs(key - this.#envKey) > 0.05 * Math.max(this.#envKey, 0.02);
       // Clouds drift even when the light holds still.
@@ -440,7 +448,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
         const g = this.groundLight;
         env.ground.set((GROUND_ALBEDO[0] * g.x) / Math.PI, (GROUND_ALBEDO[1] * g.y) / Math.PI, (GROUND_ALBEDO[2] * g.z) / Math.PI);
         env.camera.copy(this.#camera.position);
-        env.request();
+        env.request(jumped);
         this.#envSunX = f.sunDir[0];
         this.#envSunY = f.sunDir[1];
         this.#envSunZ = f.sunDir[2];
@@ -513,7 +521,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
         shadowRadius: round(this.rig.radius),
         shadowTexel: round(this.rig.texel),
       },
-      ambient: { skyIrradiance: r3(m.skyIrradiance), zenith: r3(m.zenith), horizon: r3(m.horizon), fillUp: r3(m.fillUp), fillDown: r3(m.fillDown), groundLight: r3(this.groundLight.toArray()), environmentIntensity: round(this.#envIntensity) },
+      ambient: { skyIrradiance: r3(m.skyIrradiance), zenith: r3(m.zenith), horizon: r3(m.horizon), fillUp: r3(m.fillUp), fillDown: r3(m.fillDown), streetLight: r3(m.streetLight), groundLight: r3(this.groundLight.toArray()), environmentIntensity: round(this.#envIntensity) },
       fog: {
         visibility: Math.round(m.visibility(this.#camera.position.y)),
         heights: [...FOG_HEIGHTS],

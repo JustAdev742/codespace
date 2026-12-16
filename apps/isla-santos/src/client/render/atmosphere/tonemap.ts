@@ -19,8 +19,8 @@
 import * as THREE from 'three';
 
 /** The look: contrast as a power in AgX's log-encoded space (1 = base AgX), and saturation (1 = base). */
-export const LOOK_POWER = 1.2;
-export const LOOK_SATURATION = 1.25;
+export const LOOK_POWER = 1.25;
+export const LOOK_SATURATION = 1.35;
 
 /** AgX's working range in stops around middle grey, as log2 of scene values (Three's constants). */
 const MIN_EV = -12.47393;

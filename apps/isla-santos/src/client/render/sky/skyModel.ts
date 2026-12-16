@@ -60,11 +60,17 @@ export interface SkyTuning {
   nightSky: RGB;
   /**
    * The city's own light: ambient irradiance on every surface once daylight has gone (it comes
-   * up as the sun sinks from 6° above to 6° below the horizon). Street lamps are local; this is
-   * what all the lit windows and lamps add up to, and what keeps streets readable on a moonless
-   * night. Diffuse light only: nothing mirrors it.
+   * up as the sun sinks from 6° above to 6° below the horizon): the light-polluted sky and the
+   * glow of the town at large. Diffuse light only: nothing mirrors it.
    */
   cityFill: RGB;
+  /**
+   * The city's light at street level once daylight has gone (same timing as cityFill):
+   * irradiance on the street from all the lamps, shopfronts and signs added up. The renderer
+   * fades it up the walls and out of the built-up area (render/atmosphere/fog.ts). It is what
+   * keeps streets readable and warm at night until street lamps are lights of their own.
+   */
+  streetLight: RGB;
   /**
    * Bounce light: share of the light the sun, the moon and the sky put on the surroundings that
    * comes back as ambient light on upward-facing surfaces (a renderer without global
@@ -94,11 +100,12 @@ export const DEFAULT_TUNING: SkyTuning = {
   air: CLEAR_AIR,
   mieG: 0.8,
   sunToa: [3.42, 3.6, 3.88],
-  moonToa: [0.18, 0.222, 0.294],
+  moonToa: [0.135, 0.167, 0.225],
   nightSky: [0.003, 0.0048, 0.011],
-  cityFill: [0.11, 0.13, 0.19],
-  bounce: 0.26,
-  bounceTint: [1, 0.93, 0.82],
+  cityFill: [0.035, 0.043, 0.065],
+  streetLight: [0.3, 0.22, 0.135],
+  bounce: 0.12,
+  bounceTint: [1, 0.95, 0.88],
   moonSky: 0.15,
   moonHaze: 0.4,
   steps: 20,
@@ -420,6 +427,8 @@ export class SkyModel {
    */
   readonly fillUp: RGB = [0, 0, 0];
   readonly fillDown: RGB = [0, 0, 0];
+  /** The city's light at street level now (SkyTuning.streetLight, 0 by day). */
+  readonly streetLight: RGB = [0, 0, 0];
   /** Exposure the scene wants now (before smoothing). */
   exposureTarget = 1;
   /** True for the update in which the keyframes were rebuilt at once (a start or a clock jump). */
@@ -527,6 +536,7 @@ export class SkyModel {
       // Undersides get the ground's light from the environment map already, and little of
       // the city's, which shines down from lamps and out of windows.
       this.fillDown[c] = 0.4 * bounce + 0.35 * city;
+      this.streetLight[c] = t.streetLight[c]! * f.dark;
     }
   }
 
