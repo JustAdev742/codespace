@@ -42,6 +42,7 @@ interface RemoteView {
   x: number;
   y: number;
   z: number;
+  mode: string;
   ageMs: number;
 }
 
@@ -52,10 +53,10 @@ interface NetState {
   you: number | null;
   remoteCount: number;
   players: RemoteView[];
-  local: { x: number; y: number; z: number; source: string } | null;
+  local: { x: number; y: number; z: number; heading: number; source: string } | null;
   wallet: { cash: number; bank: number };
   rttMs: number;
-  stats: { reconnects: number; snapshots: number; movesSent: number; kbpsIn: number; kbpsOut: number; bytesIn: number; bytesOut: number };
+  stats: { reconnects: number; snapshots: number; movesSent: number; kbpsIn: number; kbpsOut: number; bytesIn: number; bytesOut: number; corrections: number; lastCorrection: string | null };
   chat: Array<{ from: string; text: string; system: boolean }>;
 }
 
@@ -112,13 +113,13 @@ async function serverCharacter(page: Page, characterId: string): Promise<{ cash:
  * `walker` walks by (dx, dz); `observer` must see that remote player move through several
  * intermediate positions (interpolated, not teleported) and converge on where the walker is.
  */
-async function walkAndWatch(walker: Page, observer: Page, dx: number, dz: number): Promise<void> {
+async function walkAndWatch(walker: Page, observer: Page, dx: number, dz: number, how: 'netWalk' | 'netDrive' = 'netWalk', speed?: number): Promise<void> {
   const id = (await net(walker)).you;
   expect(id).not.toBeNull();
   const view = async () => (await net(observer)).players.find((p) => p.id === id) ?? null;
   const start = await view();
   expect(start, 'observer sees the walker before it moves').not.toBeNull();
-  expect(await call(walker, 'netWalk', dx, dz)).toBe(true);
+  expect(await call(walker, how, dx, dz, speed)).toBe(true);
   const dist = Math.hypot(dx, dz);
   const seen = new Set<string>();
   await expect
@@ -305,6 +306,21 @@ test('two players meet, chat, trade and reconnect in a public session', async ({
   expect((await net(a.page)).remoteCount).toBe(1);
   await walkAndWatch(b.page, a.page, -6, 4);
   await walkAndWatch(a.page, b.page, 4, 4);
+
+  // 9. Vehicles: A takes the starter car out of the garage (server-spawned, owner only) and
+  // drives 30 m straight ahead; B sees A in a vehicle and the car moving, interpolated.
+  const car = await call<{ netId?: string; model?: string; driving?: boolean; error?: string }>(a.page, 'netVehicle');
+  expect(car.driving, JSON.stringify(car)).toBe(true);
+  await expect.poll(async () => (await net(b.page)).players.find((p) => p.id === youA)?.mode ?? null).toBe('vehicle');
+  const heading = (await net(a.page)).local!.heading;
+  await walkAndWatch(a.page, b.page, Math.sin(heading) * 30, -Math.cos(heading) * 30, 'netDrive', 10);
+  const driven = await net(a.page);
+  expect(driven.stats.lastCorrection, 'the server accepted every driven move').toBe('seat');
+  expect(await call(b.page, 'netFace', 0)).toBe(true);
+  await b.page.waitForTimeout(1_200);
+  await b.page.screenshot({ path: join(SHOTS, 'online-vehicle.png') });
+  expect(await call(a.page, 'netExitVehicle')).toEqual({ exited: true });
+  await expect.poll(async () => (await net(b.page)).players.find((p) => p.id === youA)?.mode ?? null).toBe('onfoot');
 
   const finalA = await net(a.page);
   const finalB = await net(b.page);

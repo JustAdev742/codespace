@@ -206,7 +206,13 @@ export class NetReplication implements System, NetHandlers {
     if (c.snap) p.y = this.#groundY(p.x, p.z, p.y);
     const lp = this.localPlayer;
     if (lp) lp.teleport(p, c.h);
-    else this.fallback?.place(p.x, p.y, p.z, c.h);
+    else if (this.fallback) {
+      const f = this.fallback;
+      f.place(p.x, p.y, p.z, c.h);
+      // server truth for the seat: seated in `vehicle` (drive or ride from here) or on foot
+      const cur = f.snap.vehicle;
+      if ((cur?.netId ?? null) !== c.vehicle || (cur !== null && cur.seat !== c.seat)) f.seat(c.vehicle, c.seat);
+    }
     this.#move.correctionAck = c.id;
     this.stats.corrections++;
     this.stats.lastCorrection = c.reason;
@@ -369,6 +375,14 @@ export class NetReplication implements System, NetHandlers {
     const lp = this.localPlayer;
     if (!lp) return false;
     this.#scripted = { lp, dx, dz, speed, done: 0, total: Math.hypot(dx, dz) };
+    return true;
+  }
+
+  /** Scripted drive of the fallback player's vehicle (testing aid); false when not driving. */
+  drive(dx: number, dz: number, speed?: number): boolean {
+    const f = this.fallback;
+    if (this.localPlayer || !f?.driving) return false;
+    f.driveBy(dx, dz, speed);
     return true;
   }
 

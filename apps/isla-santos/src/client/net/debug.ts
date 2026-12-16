@@ -139,6 +139,25 @@ export function registerNetDebug(client: OnlineClient, rep: NetReplication, serv
   }));
   registerDebug('netChat', (text: string) => client.sendChat(text));
   registerDebug('netWalk', (dx: number, dz: number, speed?: number) => rep.walk(Number(dx), Number(dz), speed === undefined ? undefined : Number(speed)));
+  // vehicles: take the first garage vehicle out, get in (the server seats us with a correction)
+  registerDebug('netVehicle', safe(async () => {
+    const f = rep.fallback;
+    const vehicles = await services.garage.refresh();
+    const pick = vehicles.find((v) => v.state === 'out') ?? vehicles.find((v) => v.state === 'stored');
+    if (!pick) return { error: 'not_found', message: 'no vehicle in the garage' };
+    const r = await services.garage.retrieve(pick.id);
+    if (!r.netId) return { error: 'invalid_state', message: 'the vehicle was not spawned' };
+    f?.noteVehicle(r.netId, pick.catalogueId);
+    await client.rpc('vehicle.enter', { netId: Number(r.netId), seat: 0 });
+    const t0 = performance.now();
+    while (!(f?.driving && f.snap.vehicle?.netId === r.netId) && performance.now() - t0 < 5_000) await new Promise((res) => setTimeout(res, 50));
+    return { netId: r.netId, model: pick.catalogueId, driving: f?.driving ?? false };
+  }));
+  registerDebug('netDrive', (dx: number, dz: number, speed?: number) => rep.drive(Number(dx), Number(dz), speed === undefined ? undefined : Number(speed)));
+  registerDebug('netExitVehicle', safe(async () => {
+    await client.rpc('vehicle.exit');
+    return { exited: true };
+  }));
   registerDebug('netFace', (cameraOffset?: number) => rep.faceNearest(cameraOffset === undefined ? undefined : Number(cameraOffset)));
   registerDebug('netDrop', () => {
     client.conn.simulateDrop();

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import type { PlayerSnapshot } from '../core/contracts';
+import type { PlayerSnapshot, VehicleSnapshot } from '../core/contracts';
 import type { Input } from '../core/input';
-import { emptyPlayer } from '../../shared/net/snapshot';
+import { emptyPlayer, emptyVehicle } from '../../shared/net/snapshot';
+import { catalog } from '../../shared/services/catalog';
+import { VEHICLE_CLASSES, type VehicleClassLimits } from '../../shared/services/catalogVehicles';
 import type { CapsuleAvatar } from './avatars';
 
 /**
@@ -13,6 +15,10 @@ import type { CapsuleAvatar } from './avatars';
  * server's on-foot limit of 9 m/s), drawn as the same capsule other players see, with a
  * chase camera behind it (mouse look while the pointer is locked). Its state is what the
  * replication system publishes. A scripted walk (netWalk debug command) drives it in tests.
+ * Seated by the server in the driver's seat of a server vehicle (a 'seat' correction after
+ * garage.retrieve + vehicle.enter), it drives: W/S throttle and brake/reverse, A/D steer,
+ * kept well inside the vehicle class's speed and acceleration limits (VEHICLE_CLASSES), so
+ * the server accepts every move; its vehicle state is published with the Move.
  *
  * FallbackStage: when the scene has no lights and the world provides no ground, a neutral
  * proving ground (lit asphalt plane with a metre grid, sky colour, fog) so players are
@@ -23,8 +29,16 @@ import type { CapsuleAvatar } from './avatars';
 const WALK = 4.2;
 const RUN = 7;
 const TURN_RATE = 10;
+/** Fallback driving stays inside these shares of the class limits (server tolerances aside). */
+const DRIVE_SPEED_SHARE = 0.8;
+const DRIVE_ACCEL_SHARE = 0.6;
+const REVERSE_MAX = 8;
+/** Turning circle radius (m) at full steer; yaw rate = speed / radius. */
+const TURN_RADIUS = 7;
 const CAM_DIST = 7.5;
 const CAM_PITCH = 0.32;
+/** Chase distance behind a car (m). */
+const CAM_DIST_CAR = 10.5;
 
 export class FallbackPlayer {
   readonly snap: PlayerSnapshot = emptyPlayer();
@@ -34,6 +48,15 @@ export class FallbackPlayer {
   #walk: { x: number; z: number; speed: number } | null = null;
   #placed = false;
   readonly #tmp = new THREE.Vector3();
+  /** The server vehicle the player sits in (snap.vehicle points here while seated). */
+  readonly #vehicle: VehicleSnapshot = emptyVehicle();
+  #limits: VehicleClassLimits = VEHICLE_CLASSES.compact;
+  /** Signed speed along the heading (m/s) while driving. */
+  #speed = 0;
+  /** Scripted drive target (netDrive debug command). */
+  #driveTo: { x: number; z: number; speed: number } | null = null;
+  /** Catalogue ids of vehicles this client retrieved, by net id (the correction has no model). */
+  readonly #models = new Map<string, string>();
 
   constructor(readonly avatar: CapsuleAvatar | null) {
     this.snap.health = 100;
@@ -45,7 +68,55 @@ export class FallbackPlayer {
   }
 
   get walking(): boolean {
-    return this.#walk !== null;
+    return this.#walk !== null || this.#driveTo !== null;
+  }
+
+  /** True while seated in the driver's seat of a server vehicle. */
+  get driving(): boolean {
+    return this.snap.vehicle !== null && this.snap.vehicle.seat === 0;
+  }
+
+  /** Remember the catalogue id of a vehicle this client retrieved (for its class limits). */
+  noteVehicle(netId: string, catalogueId: string): void {
+    this.#models.set(netId, catalogueId);
+  }
+
+  /**
+   * Adopt the server's seat state (from a correction): in `netId` at `seat`, or on foot when
+   * netId is null. Position and heading come from the same correction (place()).
+   */
+  seat(netId: string | null, seat: number): void {
+    const s = this.snap;
+    this.#speed = 0;
+    this.#driveTo = null;
+    if (netId === null) {
+      s.mode = 'onfoot';
+      s.vehicle = null;
+      this.avatar?.apply(s);
+      return;
+    }
+    const v = this.#vehicle;
+    const model = this.#models.get(netId) ?? '';
+    this.#limits = catalog.vehicleLimits(model) ?? VEHICLE_CLASSES.compact;
+    v.netId = netId;
+    v.modelId = model;
+    v.seat = seat;
+    v.steer = v.throttle = v.brake = 0;
+    v.rpm = 800;
+    v.gear = 0;
+    v.damage = 0;
+    s.mode = 'vehicle';
+    s.vehicle = v;
+    s.gait = 0;
+    this.#syncVehicle();
+    this.avatar?.apply(s);
+  }
+
+  /** Drive to an offset from the current position (debug/testing), at most `speed` m/s. */
+  driveBy(dx: number, dz: number, speed = 12): void {
+    if (!this.driving) return;
+    const max = this.#limits.maxSpeed * DRIVE_SPEED_SHARE;
+    this.#driveTo = { x: this.snap.position.x + dx, z: this.snap.position.z + dz, speed: Math.min(max, Math.max(1, speed)) };
   }
 
   place(x: number, y: number, z: number, heading: number): void {
@@ -58,7 +129,10 @@ export class FallbackPlayer {
     s.gait = 0;
     this.yaw = heading;
     this.#walk = null;
+    this.#driveTo = null;
+    this.#speed = 0;
     this.#placed = true;
+    if (s.vehicle) this.#syncVehicle();
     this.avatar?.apply(s);
   }
 
@@ -69,6 +143,7 @@ export class FallbackPlayer {
 
   stop(): void {
     this.#walk = null;
+    this.#driveTo = null;
   }
 
   /** Turn towards a point; the camera yaw follows, offset by `cameraOffset` rad (debug/testing). */
@@ -85,6 +160,10 @@ export class FallbackPlayer {
   update(dt: number, input: Input | null, groundY: (x: number, z: number, y: number) => number): void {
     if (!this.#placed || dt <= 0) return;
     const s = this.snap;
+    if (s.vehicle) {
+      if (s.vehicle.seat === 0) this.#drive(dt, input, groundY);
+      return; // a passenger goes where the driver goes (server snapshots)
+    }
     let vx = 0;
     let vz = 0;
     if (this.#walk) {
@@ -133,6 +212,95 @@ export class FallbackPlayer {
     this.avatar?.apply(s);
   }
 
+  /** Simple arcade car: throttle/brake/steer to speed and yaw rate, inside the class limits. */
+  #drive(dt: number, input: Input | null, groundY: (x: number, z: number, y: number) => number): void {
+    const s = this.snap;
+    const v = this.#vehicle;
+    const lim = this.#limits;
+    const accel = lim.maxAccel * DRIVE_ACCEL_SHARE;
+    let throttle = 0;
+    let brake = 0;
+    let steer = 0;
+    let cap = lim.maxSpeed * DRIVE_SPEED_SHARE;
+    const t = this.#driveTo;
+    if (t) {
+      const dx = t.x - s.position.x;
+      const dz = t.z - s.position.z;
+      const d = Math.hypot(dx, dz);
+      let a = (Math.atan2(dx, -dz) - s.heading) % (Math.PI * 2);
+      if (a > Math.PI) a -= Math.PI * 2;
+      else if (a < -Math.PI) a += Math.PI * 2;
+      // arrived, or the target slipped behind the car close by: stop there
+      if (d < 0.6 || (Math.abs(a) > Math.PI / 2 && d < 4)) {
+        brake = Math.abs(this.#speed) > 0.05 ? 1 : 0;
+        if (Math.abs(this.#speed) < 0.3) {
+          this.#driveTo = null;
+          this.#speed = 0;
+          brake = 0;
+        }
+      } else {
+        // brake in time to stop at the target (v^2 = 2 a d, with margin), steer toward it
+        cap = Math.min(t.speed, Math.sqrt(2 * accel * 0.8 * Math.max(0, d - 0.2)));
+        steer = Math.max(-1, Math.min(1, a * 2));
+        if (this.#speed < cap) throttle = 1;
+        else brake = 1;
+      }
+    } else if (input) {
+      const my = input.axis('moveY');
+      steer = input.axis('moveX');
+      if (my > 0.05) throttle = my;
+      else if (my < -0.05) {
+        if (this.#speed > 0.5) brake = -my;
+        else throttle = my; // reverse
+      }
+    }
+    let target = this.#speed;
+    if (throttle > 0) target = Math.min(cap, this.#speed + accel * throttle * dt);
+    else if (throttle < 0) target = Math.max(-REVERSE_MAX, this.#speed + accel * throttle * dt);
+    if (brake > 0) target = this.#speed > 0 ? Math.max(0, this.#speed - accel * 1.4 * brake * dt) : Math.min(0, this.#speed + accel * 1.4 * brake * dt);
+    if (throttle === 0 && brake === 0) target = this.#speed * Math.exp(-0.25 * dt); // rolling resistance
+    if (Math.abs(target) < 0.05 && throttle === 0) target = 0;
+    this.#speed = target;
+    s.heading += (steer * this.#speed * dt) / TURN_RADIUS;
+    const fx = Math.sin(s.heading);
+    const fz = -Math.cos(s.heading);
+    s.velocity.x = fx * this.#speed;
+    s.velocity.y = 0;
+    s.velocity.z = fz * this.#speed;
+    s.position.x += s.velocity.x * dt;
+    s.position.z += s.velocity.z * dt;
+    s.position.y = groundY(s.position.x, s.position.z, s.position.y);
+    v.steer = steer;
+    v.throttle = Math.max(0, throttle);
+    v.brake = brake;
+    v.gear = this.#speed < -0.1 ? -1 : this.#speed > 0.1 ? 1 + Math.min(4, Math.floor((this.#speed / lim.maxSpeed) * 5)) : 0;
+    v.rpm = 800 + Math.min(1, Math.abs(this.#speed) / lim.maxSpeed) * 5200;
+    this.#syncVehicle();
+    // the chase camera swings in behind the car
+    let d = (s.heading - this.yaw) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    else if (d < -Math.PI) d += Math.PI * 2;
+    if (Math.abs(this.#speed) > 1) this.yaw += d * Math.min(1, 2.5 * dt);
+    this.avatar?.apply(s);
+  }
+
+  /** The vehicle sits where the player sits, facing its heading (as the reference client). */
+  #syncVehicle(): void {
+    const s = this.snap;
+    const v = this.#vehicle;
+    v.position.x = s.position.x;
+    v.position.y = s.position.y;
+    v.position.z = s.position.z;
+    v.velocity.x = s.velocity.x;
+    v.velocity.y = s.velocity.y;
+    v.velocity.z = s.velocity.z;
+    // yaw-only quaternion; heading is clockwise from north, three.js yaw counter-clockwise
+    v.rotation[0] = 0;
+    v.rotation[1] = Math.sin(-s.heading / 2);
+    v.rotation[2] = 0;
+    v.rotation[3] = Math.cos(-s.heading / 2);
+  }
+
   /** Chase camera; mouse look turns it while the pointer is locked. */
   updateCamera(camera: THREE.PerspectiveCamera, input: Input | null): void {
     if (!this.#placed) return;
@@ -142,10 +310,11 @@ export class FallbackPlayer {
       this.pitch = Math.min(1.2, Math.max(-0.1, this.pitch + look.y));
     }
     const p = this.avatar?.position ?? this.#tmp.set(this.snap.position.x, this.snap.position.y, this.snap.position.z);
-    const horiz = CAM_DIST * Math.cos(this.pitch);
+    const dist = this.snap.vehicle ? CAM_DIST_CAR : CAM_DIST;
+    const horiz = dist * Math.cos(this.pitch);
     camera.position.set(
       p.x - Math.sin(this.yaw) * horiz,
-      p.y + 1.6 + CAM_DIST * Math.sin(this.pitch),
+      p.y + 1.6 + dist * Math.sin(this.pitch),
       p.z + Math.cos(this.yaw) * horiz,
     );
     camera.lookAt(p.x, p.y + 1.4, p.z);

@@ -9,8 +9,12 @@ import type { CharacterAppearance, PlayerSnapshot, RemoteAvatar, RemoteAvatarFac
  * interpolation buffer already supplies smooth ~100 ms-delayed states, the easing only
  * hides frame-rate differences) and does no per-frame allocation.
  *
+ * A player driving a vehicle (PlayerSnapshot.vehicle, seat 0) is drawn as a plain car body
+ * in their outfit colour, placed and turned by the interpolated vehicle state; passengers are
+ * hidden inside (only their tag shows), so a shared car is drawn once, by its driver.
+ *
  * Geometry and the shared materials are created once per factory; each avatar adds one
- * material (its colours) and one name-tag texture.
+ * material (its colours), one car paint material when it first drives, and one tag texture.
  */
 
 const BODY_RADIUS = 0.3;
@@ -33,6 +37,8 @@ export class CapsuleAvatarFactory implements RemoteAvatarFactory {
   readonly #ring = new THREE.RingGeometry(0.42, 0.5, 32);
   readonly #visorMat = new THREE.MeshStandardMaterial({ color: 0x0b0f14, roughness: 0.25, metalness: 0.4 });
   readonly #ringMat = new THREE.MeshBasicMaterial({ color: 0xff9f43, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+  /** Car parts, shared by every avatar (built on first use). */
+  #car: CarParts | null = null;
   readonly avatars = new Set<CapsuleAvatar>();
 
   constructor(
@@ -54,8 +60,15 @@ export class CapsuleAvatarFactory implements RemoteAvatarFactory {
     for (const a of this.avatars) a.tick(dt);
   }
 
+  /** Shared car geometry and materials (lazily: most sessions start on foot). */
+  carParts(): CarParts {
+    if (!this.#car) this.#car = buildCarParts();
+    return this.#car;
+  }
+
   dispose(): void {
     for (const a of [...this.avatars]) a.dispose();
+    if (this.#car) for (const r of this.#car.disposables) r.dispose();
     this.#body.dispose();
     this.#visor.dispose();
     this.#ring.dispose();
@@ -75,6 +88,11 @@ export class CapsuleAvatar implements RemoteAvatar {
   #heading = 0;
   #placed = false;
   #name = '';
+  /** Capsule, visor and ground ring: hidden while seated in a vehicle. */
+  readonly #figure = new THREE.Group();
+  readonly #topColor: THREE.Color;
+  #car: THREE.Group | null = null;
+  #carMat: THREE.MeshStandardMaterial | null = null;
 
   constructor(
     private readonly factory: CapsuleAvatarFactory,
@@ -92,21 +110,23 @@ export class CapsuleAvatar implements RemoteAvatar {
     const hsl = { h: 0, s: 0, l: 0 };
     top.getHSL(hsl);
     if (hsl.l < 0.32) top.setHSL(hsl.h, hsl.s, 0.32);
+    this.#topColor = top;
     this.#mat = new THREE.MeshStandardMaterial({ color: top, roughness: 0.55, metalness: 0.05 });
     const mesh = new THREE.Mesh(body, this.#mat);
     mesh.position.y = HEIGHT / 2;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    this.root.add(mesh);
+    this.#figure.add(mesh);
     const v = new THREE.Mesh(visor, visorMat);
     v.position.set(0, HEIGHT - 0.32, -BODY_RADIUS + 0.02);
-    this.root.add(v);
+    this.#figure.add(v);
     if (!local) {
       const r = new THREE.Mesh(ring, ringMat);
       r.position.y = 0.03;
       r.renderOrder = 1;
-      this.root.add(r);
+      this.#figure.add(r);
     }
+    this.root.add(this.#figure);
     this.#canvas = document.createElement('canvas');
     this.#canvas.width = 512;
     this.#canvas.height = 128;
@@ -126,14 +146,21 @@ export class CapsuleAvatar implements RemoteAvatar {
   }
 
   apply(s: PlayerSnapshot): void {
-    let y = s.position.y;
+    const veh = s.mode === 'vehicle' ? s.vehicle : null;
+    const at = veh ? veh.position : s.position;
+    let y = at.y;
     const world = this.factory.world();
     if (world) {
-      const g = world.surfaceBelow(s.position.x, s.position.y + 1.5, s.position.z) ?? world.groundHeight(s.position.x, s.position.z);
+      const g = world.surfaceBelow(at.x, at.y + 1.5, at.z) ?? world.groundHeight(at.x, at.z);
       if (Number.isFinite(g) && Math.abs(g - y) < 3) y = g;
     }
-    this.#target.set(s.position.x, y, s.position.z);
-    this.#targetHeading = s.heading;
+    this.#target.set(at.x, y, at.z);
+    // a vehicle's yaw from its quaternion (heading is clockwise, three.js yaw counter-clockwise)
+    this.#targetHeading = veh ? -2 * Math.atan2(veh.rotation[1], veh.rotation[3]) : s.heading;
+    this.#figure.visible = veh === null;
+    const driving = veh !== null && veh.seat === 0;
+    if (driving && !this.#car) this.#buildCar();
+    if (this.#car) this.#car.visible = driving;
     if (!this.#placed) {
       this.#placed = true;
       this.root.position.copy(this.#target);
@@ -142,6 +169,40 @@ export class CapsuleAvatar implements RemoteAvatar {
     }
     this.#mat.opacity = s.mode === 'dead' ? 0.35 : 1;
     this.#mat.transparent = s.mode === 'dead';
+  }
+
+  #buildCar(): void {
+    const parts = this.factory.carParts();
+    const paint = this.#topColor.clone();
+    const hsl = { h: 0, s: 0, l: 0 };
+    paint.getHSL(hsl);
+    paint.setHSL(hsl.h, Math.min(1, hsl.s * 1.1), Math.min(0.6, Math.max(0.28, hsl.l)));
+    this.#carMat = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.32, metalness: 0.55 });
+    const car = new THREE.Group();
+    car.name = 'net-avatar-car';
+    const body = new THREE.Mesh(parts.body, this.#carMat);
+    body.position.y = 0.36 + CAR_BODY_H / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    car.add(body);
+    const cabin = new THREE.Mesh(parts.cabin, parts.glass);
+    cabin.position.set(0, 0.36 + CAR_BODY_H + CAR_CABIN_H / 2 - 0.02, 0.25);
+    cabin.castShadow = true;
+    car.add(cabin);
+    for (const [x, z] of WHEEL_SPOTS) {
+      const w = new THREE.Mesh(parts.wheel, parts.tyre);
+      w.position.set(x, WHEEL_R, z);
+      car.add(w);
+    }
+    const head = new THREE.Mesh(parts.lamp, parts.headlight);
+    head.position.set(0, 0.36 + CAR_BODY_H * 0.62, -CAR_LEN / 2 - 0.005);
+    car.add(head);
+    const tail = new THREE.Mesh(parts.lamp, parts.taillight);
+    tail.position.set(0, 0.36 + CAR_BODY_H * 0.62, CAR_LEN / 2 + 0.005);
+    car.add(tail);
+    car.visible = false;
+    this.root.add(car);
+    this.#car = car;
   }
 
   setDisplayName(name: string): void {
@@ -185,9 +246,51 @@ export class CapsuleAvatar implements RemoteAvatar {
     this.factory.avatars.delete(this);
     this.root.removeFromParent();
     this.#mat.dispose();
+    this.#carMat?.dispose();
     this.#tagTex.dispose();
     (this.#tag.material as THREE.SpriteMaterial).dispose();
   }
+}
+
+// --- fallback car -------------------------------------------------------------------------------
+
+/** Compact proportions (m): the starter cars are compacts. Front is -z, like the figure. */
+const CAR_LEN = 4.3;
+const CAR_W = 1.84;
+const CAR_BODY_H = 0.62;
+const CAR_CABIN_H = 0.55;
+const WHEEL_R = 0.34;
+const WHEEL_SPOTS: ReadonlyArray<readonly [number, number]> = [
+  [-CAR_W / 2 + 0.06, -1.36],
+  [CAR_W / 2 - 0.06, -1.36],
+  [-CAR_W / 2 + 0.06, 1.34],
+  [CAR_W / 2 - 0.06, 1.34],
+];
+
+interface CarParts {
+  body: THREE.BufferGeometry;
+  cabin: THREE.BufferGeometry;
+  wheel: THREE.BufferGeometry;
+  lamp: THREE.BufferGeometry;
+  glass: THREE.Material;
+  tyre: THREE.Material;
+  headlight: THREE.Material;
+  taillight: THREE.Material;
+  disposables: Array<{ dispose(): void }>;
+}
+
+function buildCarParts(): CarParts {
+  const body = new THREE.BoxGeometry(CAR_W, CAR_BODY_H, CAR_LEN);
+  // cabin: narrower, shorter, glass all round
+  const cabin = new THREE.BoxGeometry(CAR_W - 0.22, CAR_CABIN_H, CAR_LEN * 0.5);
+  const wheel = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.26, 18);
+  wheel.rotateZ(Math.PI / 2);
+  const lamp = new THREE.BoxGeometry(CAR_W - 0.3, 0.1, 0.02);
+  const glass = new THREE.MeshStandardMaterial({ color: 0x141b24, roughness: 0.08, metalness: 0.7 });
+  const tyre = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.9, metalness: 0 });
+  const headlight = new THREE.MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xfff0d0, emissiveIntensity: 1.6 });
+  const taillight = new THREE.MeshStandardMaterial({ color: 0x8a1010, emissive: 0xd11a1a, emissiveIntensity: 1.2 });
+  return { body, cabin, wheel, lamp, glass, tyre, headlight, taillight, disposables: [body, cabin, wheel, lamp, glass, tyre, headlight, taillight] };
 }
 
 function drawTag(canvas: HTMLCanvasElement, name: string): void {
