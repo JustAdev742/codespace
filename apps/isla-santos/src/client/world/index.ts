@@ -1,10 +1,105 @@
 import type { BootOptions } from '../boot';
+import { WorldQueryToken } from '../core/contracts';
+import { SettingsToken } from '../core/settings';
+import { PhysicsToken } from '../physics/physics';
+import { CameraToken, SceneToken } from '../render/renderer';
+import { TempLighting } from '../render/tempLighting';
+import { islaSantosGeo, islaSantosSpec } from '../../shared/world/mapData';
+import { generateWorld } from '../../shared/world/gen/world';
+import { registerWorldDebug } from './debugTools';
+import { FlyCam } from './flycam';
+import { createGroundMaterials } from './materials/groundMaterials';
+import { loadGroundTextures } from './materials/groundTextures';
+import { WorldQuery } from './query';
+import { createFarMask, createOverlay, WorldStreamer } from './streaming/streamer';
+import { CellWorkerPool } from './streaming/workerPool';
+import { WaterSystem } from './water';
+import { SPAWN, streamingConfig, WorldSystem } from './worldSystem';
 
 /**
  * WORLD team entry point (owner: World & Gameplay agent).
- * Registers terrain, water, roads, buildings, vegetation, sky/weather/time-of-day,
- * the render pipeline and world streaming.
+ *
+ * Start-up, in order (all measured; see `__ISLA__.worldInfo().startup`):
+ *   1. the cell worker pool starts — each worker generates the world itself, in parallel
+ *   2. the ground textures download and decode (in parallel)
+ *   3. the main thread generates the same world (synchronous queries need it: WorldQuery)
+ *   4. materials, streamer, temporary lighting, water, fly camera and WorldQuery are registered
+ *   5. the far terrain and overlay are built by workers, then the cells around the spawn
+ *      (Plaza de los Santos, Downtown) are streamed in — colliders first — before boot ends
  */
-export async function registerWorld(_boot: BootOptions): Promise<void> {
-  // Implemented by the World & Gameplay team.
+export async function registerWorld(boot: BootOptions): Promise<void> {
+  const { engine, params, progress } = boot;
+  const ctx = engine.ctx;
+  const settings = ctx.get(SettingsToken);
+  const q = settings.quality;
+  const startup: Record<string, number> = {};
+  const t0 = performance.now();
+  const seed = Number(params.get('seed') ?? 1) || 1;
+  const cores = navigator.hardwareConcurrency || 4;
+  const workers = Math.max(1, Math.min(4, Number(params.get('workers') ?? 0) || cores - 1));
+  const pool = new CellWorkerPool(workers, seed);
+  const textures = loadGroundTextures(import.meta.env.BASE_URL, q.anisotropy);
+
+  progress(0.05, 'Generating Isla Santos: terrain, roads and city');
+  await nextFrame();
+  let t = performance.now();
+  const world = generateWorld(islaSantosSpec(), islaSantosGeo(), seed);
+  startup.generateMain = performance.now() - t;
+
+  progress(0.06, 'Starting world streaming');
+  t = performance.now();
+  const [tex] = await Promise.all([textures, pool.ready]);
+  startup.waitWorkersAndTextures = performance.now() - t;
+  startup.texturesLoad = tex.loadMs;
+
+  const scene = ctx.get(SceneToken);
+  const camera = ctx.get(CameraToken);
+  const physics = ctx.tryGet(PhysicsToken) ?? null;
+  const mask = createFarMask();
+  const overlay = createOverlay(q.anisotropy);
+  const materials = createGroundMaterials(tex, mask, overlay);
+  const streamer = new WorldStreamer(world, pool, materials, mask, overlay, streamingConfig(q.viewDistance, q.lodBias), physics, engine.profiler);
+  scene.add(streamer.root);
+
+  const lighting = new TempLighting();
+  lighting.provide(ctx);
+  engine.add(lighting);
+  const flycam = new FlyCam();
+  flycam.bindEvents(engine.events);
+  engine.add(flycam);
+  const system = new WorldSystem(world, streamer, flycam);
+  system.bindEvents(engine.events);
+  engine.add(system);
+  engine.add(new WaterSystem(world, lighting));
+  const query = new WorldQuery(world, streamer);
+  ctx.provide(WorldQueryToken, query);
+  registerWorldDebug({ world, streamer, flycam, query, camera, scene, startup, workerGenerateMs: pool.generateMs });
+
+  progress(0.07, 'Building the island');
+  t = performance.now();
+  await streamer.loadFar(scene);
+  startup.farTerrain = performance.now() - t;
+
+  // Stream the spawn area (colliders and the finest LODs first) before the first frame.
+  progress(0.08, 'Streaming Downtown');
+  t = performance.now();
+  const focus = { x: SPAWN.x, z: SPAWN.z, height: 30, visual: true, physics: true, dirX: 0, dirZ: -1 };
+  const deadline = performance.now() + 30000;
+  while (performance.now() < deadline) {
+    streamer.update([focus], 40);
+    if (streamer.stats.pending === 0 && streamer.stats.inFlight === 0) break;
+    await sleep(8);
+  }
+  startup.spawnStream = performance.now() - t;
+  startup.total = performance.now() - t0;
+  engine.profiler.setCounter('world.startupMs', +startup.total.toFixed(0));
+  console.info('[world] ready', Object.fromEntries(Object.entries(startup).map(([k, v]) => [k, Math.round(v)])));
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
 }
