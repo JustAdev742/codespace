@@ -41,6 +41,8 @@ export interface System {
   update?(dt: number): void;
   /** After update; alpha in [0,1) is the interpolation factor between the last two fixed steps. */
   lateUpdate?(dt: number, alpha: number): void;
+  /** After every system's lateUpdate: per-frame state is reset here (input edges, counters). */
+  endFrame?(): void;
   dispose?(): void;
 }
 
@@ -195,6 +197,10 @@ export class Engine {
       prof.begin(s.name);
       s.lateUpdate(dt, this.alpha);
       prof.end(s.name);
+    }
+    for (const s of this.#systems) {
+      if (s.enabled === false || !s.endFrame) continue;
+      s.endFrame();
     }
     this.frame++;
     prof.endFrame(steps);

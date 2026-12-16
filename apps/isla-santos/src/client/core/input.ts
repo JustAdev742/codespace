@@ -5,9 +5,13 @@ import { Phase, type System } from './engine';
  * Action-based input. Gameplay never reads raw keys: it reads actions, which are bound to
  * keyboard/mouse and to the standard gamepad layout, and can be rebound from settings.
  *
- * Buttons: down(a) is the held state; pressed(a)/released(a) are edges that stay latched
- * until the end of the first frame in which at least one fixed step ran, so both
- * fixedUpdate and update consumers see every press exactly once per frame.
+ * Buttons: down(a) is the held state; pressed(a)/released(a) are edges. Every reader sees each
+ * edge exactly once, whichever engine callback it reads from:
+ *  - in update / lateUpdate: during the one frame that follows the press;
+ *  - in fixedUpdate: during the first fixed step after the press, however many frames pass
+ *    before that step runs (a display faster than the 60 Hz simulation has frames with none)
+ *    and however many steps a slow frame runs.
+ * A press made while the game is paused or a menu owns the keyboard is never replayed later.
  * Axes: axis(name) in [-1, 1] (or [0, 1] for triggers), keyboard and gamepad merged.
  * Look: lookDelta() returns accumulated mouse/right-stick look this frame (radians-ish units).
  */
@@ -70,10 +74,20 @@ export class Input implements System {
   lastDevice: 'keyboard' | 'gamepad' = 'keyboard';
 
   readonly #codesDown = new Set<string>();
-  readonly #codesPressed = new Set<string>();
-  readonly #codesReleased = new Set<string>();
+  /** Edges for per-frame readers (update, lateUpdate): cleared at the end of every frame. */
+  readonly #framePressed = new Set<string>();
+  readonly #frameReleased = new Set<string>();
+  /** Edges for fixed-step readers: kept until one fixed step has seen them. */
+  readonly #fixedPressed = new Set<string>();
+  readonly #fixedReleased = new Set<string>();
+  /** True while the engine runs the fixed steps of the current frame. */
+  #inFixed = false;
+  /** A fixed step ran in the current frame. */
+  #fixedRan = false;
+  #frameBegun = false;
+  /** The current frame advanced no game time (paused). */
+  #frozen = false;
   #padButtons: boolean[] = [];
-  #padPrev: boolean[] = [];
   #padAxes: number[] = [];
   #lookX = 0;
   #lookY = 0;
@@ -154,14 +168,18 @@ export class Input implements System {
 
   pressed(a: Action): boolean {
     if (!this.gameplayEnabled && !isUiAction(a)) return false;
-    for (const c of this.keys[a]) if (this.#codesPressed.has(c)) return true;
-    for (const b of this.pad[a] ?? []) if (this.#padButtons[b] && !this.#padPrev[b]) return true;
+    const edges = this.#inFixed ? this.#fixedPressed : this.#framePressed;
+    if (edges.size === 0) return false;
+    for (const c of this.keys[a]) if (edges.has(c)) return true;
+    for (const b of this.pad[a] ?? []) if (edges.has(padCode(b))) return true;
     return false;
   }
 
   released(a: Action): boolean {
-    for (const c of this.keys[a]) if (this.#codesReleased.has(c)) return true;
-    for (const b of this.pad[a] ?? []) if (!this.#padButtons[b] && this.#padPrev[b]) return true;
+    const edges = this.#inFixed ? this.#fixedReleased : this.#frameReleased;
+    if (edges.size === 0) return false;
+    for (const c of this.keys[a]) if (edges.has(c)) return true;
+    for (const b of this.pad[a] ?? []) if (edges.has(padCode(b))) return true;
     return false;
   }
 
@@ -196,8 +214,20 @@ export class Input implements System {
 
   // --- System --------------------------------------------------------------
 
+  // Input is the first system in every engine callback (phase 0), so these run before any reader.
+
+  fixedUpdate(): void {
+    if (!this.#frameBegun) this.#beginFrame();
+    // Every system saw the fixed edges during the frame's first step: later steps see none.
+    if (this.#fixedRan) this.#clearFixedEdges();
+    this.#fixedRan = true;
+    this.#inFixed = true;
+  }
+
   update(dt: number): void {
-    this.#pollGamepad();
+    if (!this.#frameBegun) this.#beginFrame();
+    this.#inFixed = false;
+    this.#frozen = dt === 0;
     const sx = this.axis('lookX');
     const sy = this.axis('lookY');
     this.#frameLookX = this.#lookX + sx * this.stickSensitivity * dt;
@@ -206,11 +236,16 @@ export class Input implements System {
     this.#lookY = 0;
   }
 
-  lateUpdate(): void {
-    // Edges are consumed by the end of the frame.
-    this.#codesPressed.clear();
-    this.#codesReleased.clear();
-    this.#padPrev = this.#padButtons.slice();
+  endFrame(): void {
+    this.#framePressed.clear();
+    this.#frameReleased.clear();
+    // Fixed-step readers keep their edges across frames that ran no fixed step. They lose them
+    // once a step has run, and also while nothing simulates or a menu owns the keyboard, so a key
+    // pressed in a menu does not fire when the game resumes.
+    if (this.#fixedRan || this.#frozen || !this.gameplayEnabled) this.#clearFixedEdges();
+    this.#fixedRan = false;
+    this.#frameBegun = false;
+    this.#inFixed = false;
   }
 
   dispose(): void {
@@ -227,28 +262,57 @@ export class Input implements System {
   }
 
   #press(code: string): void {
-    if (!this.#codesDown.has(code)) this.#codesPressed.add(code);
+    if (!this.#codesDown.has(code)) this.#edge(code, true);
     this.#codesDown.add(code);
   }
 
   #release(code: string): void {
-    if (this.#codesDown.delete(code)) this.#codesReleased.add(code);
+    if (this.#codesDown.delete(code)) this.#edge(code, false);
+  }
+
+  #edge(code: string, pressed: boolean): void {
+    (pressed ? this.#framePressed : this.#frameReleased).add(code);
+    (pressed ? this.#fixedPressed : this.#fixedReleased).add(code);
+  }
+
+  #clearFixedEdges(): void {
+    this.#fixedPressed.clear();
+    this.#fixedReleased.clear();
+  }
+
+  /** Start of a frame, before any reader: gamepad edges join the keyboard's. */
+  #beginFrame(): void {
+    this.#frameBegun = true;
+    this.#pollGamepad();
   }
 
   #pollGamepad(): void {
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = Array.from(pads).find((p): p is Gamepad => !!p && p.connected);
+    const prev = this.#padButtons;
     if (!gp) {
+      for (let i = 0; i < prev.length; i++) if (prev[i]) this.#edge(padCode(i), false);
       this.#padButtons = [];
       this.#padAxes = [];
       this.#padButtonValues = [];
       return;
     }
-    this.#padButtons = gp.buttons.map((b) => b.pressed);
+    const now = gp.buttons.map((b) => b.pressed);
+    for (let i = 0; i < Math.max(now.length, prev.length); i++) {
+      const was = prev[i] ?? false, is = now[i] ?? false;
+      if (was !== is) this.#edge(padCode(i), is);
+    }
+    this.#padButtons = now;
     this.#padButtonValues = gp.buttons.map((b) => b.value);
     this.#padAxes = gp.axes.slice();
     if (this.#padButtons.some(Boolean) || this.#padAxes.some((v) => Math.abs(v) > 0.3)) this.lastDevice = 'gamepad';
   }
+}
+
+const PAD_CODES: string[] = Array.from({ length: 32 }, (_, i) => `Pad${i}`);
+/** The edge-set name of a gamepad button, so pad and keyboard edges share one mechanism. */
+function padCode(button: number): string {
+  return PAD_CODES[button] ?? `Pad${button}`;
 }
 
 function isUiAction(a: Action): boolean {
@@ -256,7 +320,7 @@ function isUiAction(a: Action): boolean {
 }
 
 function isTextTarget(t: EventTarget | null): boolean {
-  if (!(t instanceof HTMLElement)) return false;
+  if (typeof HTMLElement === 'undefined' || !(t instanceof HTMLElement)) return false;
   return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable;
 }
 
