@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { Rng } from '../../../shared/math/rng';
-import { SIGN_COLS, SIGN_ROWS } from '../build/facadeStyles';
+import { SIGN_COLS, SIGN_COUNT, SIGN_ROWS } from '../build/facadeStyles';
 
 const NAMES = [
   'Marea', 'Brisa', 'Solano', 'Caracola', 'Vega', "Lupe's", 'Tidewater', 'Palmetto', 'Coral Key', 'La Garza', 'El Faro', 'Santos',
@@ -63,14 +63,19 @@ export interface SignSpec {
   border: number;
 }
 
-export const SIGN_COUNT = SIGN_COLS * SIGN_ROWS;
+export { SIGN_COUNT };
+
+/** The trade on sign number `i` (the word that says what the shop sells). */
+export function signTrade(i: number): string {
+  return TRADES[(i * 53 + 11) % TRADES.length]!;
+}
 
 /** What sign number `i` says and how it is lettered. Deterministic. */
 export function signSpec(i: number): SignSpec {
   const rng = new Rng(0x51c0de + i * 7919);
   // Coprime strides walk both lists without repeating a pair within the atlas.
   const name = NAMES[(i * 37 + 5) % NAMES.length]!;
-  const trade = TRADES[(i * 53 + 11) % TRADES.length]!;
+  const trade = signTrade(i);
   const pal = PALETTES[(i * 7 + rng.int(0, 2)) % PALETTES.length]!;
   const fontI = rng.int(0, FONTS.length - 1);
   const script = fontI === 3;

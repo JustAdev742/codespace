@@ -6,7 +6,7 @@
  *                   active or while there is no player; the spawn point until colliders exist
  *                   around it and a player has appeared (or 60 s have passed)
  *
- * Quality changes (viewDistance, lodBias) re-derive the LOD rings.
+ * Quality changes (viewDistance, lodBias) re-derive the LOD rings and the far city's distance.
  */
 import * as THREE from 'three';
 import type { Context } from '../core/context';
@@ -18,6 +18,7 @@ import { CameraToken } from '../render/renderer';
 import type { WorldData } from '../../shared/world/gen/world';
 import type { FlyCam } from './flycam';
 import { ringsFor, type Focus, type StreamingConfig } from './streaming/planner';
+import { farCityDistance, type FarCity } from './streaming/farCity';
 import { CELL_RANGE, type WorldStreamer } from './streaming/streamer';
 
 /** Plaza de los Santos (Downtown) — where a new game starts. */
@@ -36,6 +37,7 @@ export class WorldSystem implements System {
   readonly #world: WorldData;
   readonly #streamer: WorldStreamer;
   readonly #flycam: FlyCam;
+  readonly #farCity: FarCity | null;
   #camera!: THREE.PerspectiveCamera;
   #settings!: Settings;
   #ctx!: Context;
@@ -50,10 +52,11 @@ export class WorldSystem implements System {
   readonly #fSpawn: Focus = { x: SPAWN.x, z: SPAWN.z, height: 0, visual: false, physics: true };
   readonly #dir = new THREE.Vector3();
 
-  constructor(world: WorldData, streamer: WorldStreamer, flycam: FlyCam) {
+  constructor(world: WorldData, streamer: WorldStreamer, flycam: FlyCam, farCity: FarCity | null = null) {
     this.#world = world;
     this.#streamer = streamer;
     this.#flycam = flycam;
+    this.#farCity = farCity;
   }
 
   init(ctx: Context): void {
@@ -72,6 +75,7 @@ export class WorldSystem implements System {
     if (key === this.#viewKey) return;
     this.#viewKey = key;
     this.#streamer.setConfig(streamingConfig(q.viewDistance, q.lodBias));
+    if (this.#farCity) this.#farCity.distance = farCityDistance(q.viewDistance);
   }
 
   /**
@@ -125,5 +129,7 @@ export class WorldSystem implements System {
     this.#since += dt;
     if (this.#spawnFocus && ((this.#player && this.#streamer.isReady(SPAWN.x, SPAWN.z, 80)) || this.#since > 60)) this.#spawnFocus = false;
     this.#streamer.update(this.foci());
+    // After the streamer, so cell jobs take the free worker slots first.
+    this.#farCity?.update(this.#camera.position.x, this.#camera.position.z);
   }
 }

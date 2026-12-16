@@ -22,6 +22,8 @@
  *                             see materials/facadeNight.ts), with the daylight reaching rooms and the
  *                             sign glow; no argument hands them back to the clock
  *   groundHeight(x, z)        WorldQuery.groundHeight
+ *   farCity(on?, distance?)   the far city's counters; `on` shows or hides it, `distance` (m) sets
+ *                             how far buildings are drawn
  */
 import * as THREE from 'three';
 import { registerDebug } from '../core/debug';
@@ -34,6 +36,7 @@ import type { CityLights } from './cityLights';
 import type { FacadeMaterial } from './materials/facadeMaterial';
 import { litShare, ROOM_DAYLIGHT, SIGN_GLOW } from './materials/facadeNight';
 import type { GroundTextures } from './materials/groundTextures';
+import type { FarCity } from './streaming/farCity';
 import type { WorldStreamer } from './streaming/streamer';
 
 const DEG = Math.PI / 180;
@@ -41,6 +44,7 @@ const DEG = Math.PI / 180;
 export interface WorldDebugDeps {
   world: WorldData;
   streamer: WorldStreamer;
+  farCity: FarCity;
   flycam: FlyCam;
   query: WorldQueryApi;
   camera: THREE.PerspectiveCamera;
@@ -78,7 +82,7 @@ function centroid(poly: ReadonlyArray<readonly [number, number]>): { x: number; 
 }
 
 export function registerWorldDebug(d: WorldDebugDeps): void {
-  const { world, streamer, flycam, query, camera } = d;
+  const { world, streamer, farCity, flycam, query, camera } = d;
   let overlay: THREE.Group | null = null;
 
   registerDebug('flyCam', (on?: boolean) => {
@@ -202,6 +206,24 @@ export function registerWorldDebug(d: WorldDebugDeps): void {
     if (!v) throw new Error(`[world] no ground layer ${layer}`);
     v.set(r, g, b);
     return d.textures.tint.map((t) => [+t.x.toFixed(3), +t.y.toFixed(3), +t.z.toFixed(3)]);
+  });
+  registerDebug('farCity', (on?: boolean, distance?: number) => {
+    if (typeof on === 'boolean') farCity.enabled = on;
+    if (typeof distance === 'number' && distance > 0) farCity.distance = distance;
+    return { enabled: farCity.enabled, distance: farCity.distance, ...farCity.stats };
+  });
+  // Resolves once every far chunk within the far distance of the camera is built.
+  registerDebug('farCitySettle', (timeoutMs = 120_000) => {
+    const t0 = performance.now();
+    return new Promise((resolve) => {
+      const poll = (): void => {
+        const done = farCity.isLoaded(camera.position.x, camera.position.z, farCity.distance);
+        const elapsed = performance.now() - t0;
+        if (done || elapsed > timeoutMs) resolve({ settled: done, ms: Math.round(elapsed), ...farCity.stats });
+        else setTimeout(poll, 100);
+      };
+      poll();
+    });
   });
   registerDebug('worldSettle', (timeoutMs = 60_000) => {
     const t0 = performance.now();

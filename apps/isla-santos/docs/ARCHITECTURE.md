@@ -83,6 +83,16 @@ src/client/ (browser)                     src/server/ (Node authoritative server
    the same generators for validation and AI navigation.
 4. The client turns generated data into meshes per streaming cell and loads/unloads them
    around the camera within the active quality profile's budgets.
+5. Beyond the streamed cells, two whole-island layers keep the horizon full: the far terrain
+   (one mesh, 32 m grid, with the road overlay painted in) and the far city
+   (`world/build/farCityBuild.ts`, `world/materials/facadeFar.ts`, `world/streaming/farCity.ts`):
+   every building part as one instanced box of 64 bytes (72,840 boxes, 4.5 MB for the island),
+   built in 1024 m chunks by the cell workers, drawn out to five view distances with the facade
+   material's own fragment stage, so a far building has the walls, colours and lit windows it
+   has close up. A one-texel-per-cell mask (0 not drawn, 160 drawn without its buildings, 255
+   drawn with them) hides each far layer where the streamed cells draw their own. Far boxes are
+   placed in the vertex shader from instance data, so a pass that redraws the scene with an
+   override material (normals, depth, velocity) must skip them (`userData.farCity`).
 
 ## Modes
 

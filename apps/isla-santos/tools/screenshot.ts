@@ -80,7 +80,8 @@ try {
     if (step.shot) {
       const out = resolve(step.shot);
       mkdirSync(dirname(out), { recursive: true });
-      await page.screenshot({ path: out });
+      // Software rendering on a busy machine can take far longer than the 30 s default per frame.
+      await page.screenshot({ path: out, timeout: 240_000 });
       console.log(`saved ${out}`);
     }
   }

@@ -2,6 +2,7 @@
  * Messages between the main thread and the world cell workers. Every result is plain data
  * whose typed arrays are transferred (not copied) back to the main thread.
  */
+import type { FarChunkData } from '../build/farCityBuild';
 import type { MeshData } from '../build/meshBuilder';
 import type { FarTerrainData, HeightfieldData, TerrainCellData } from '../build/terrainBuild';
 
@@ -9,6 +10,7 @@ export type WorkerRequest =
   | { type: 'init'; seed: number }
   | { type: 'cell'; id: number; cx: number; cz: number; lod: number; physics: boolean }
   | { type: 'far'; id: number }
+  | { type: 'farCity'; id: number; kx: number; kz: number }
   | { type: 'overlay'; id: number };
 
 /** Static colliders of one cell. */
@@ -53,5 +55,6 @@ export type WorkerResponse =
   | { type: 'ready'; ms: number; timings: Record<string, number> }
   | { type: 'cell'; id: number; result: CellResult }
   | { type: 'far'; id: number; result: FarTerrainData; ms: number }
+  | { type: 'farCity'; id: number; result: FarChunkData }
   | { type: 'overlay'; id: number; result: Uint8Array; ms: number }
   | { type: 'error'; id: number; message: string };

@@ -25,8 +25,11 @@
  */
 import * as THREE from 'three';
 import { CLS, FACADE_LAYERS, LAYER, PATTERN, SHOPFRONT, SIGN_COLS, SIGN_ROWS } from '../build/facadeStyles';
+import { DETAIL_GLSL } from './facadeDetail';
+import { INTERIOR_DECLS, INTERIOR_GLSL } from './facadeInterior';
 import { OFF_SPREAD, OFF_START, ON_SPREAD, ON_START, ROOM_LAMP } from './facadeNight';
 import type { FacadeTextures } from './facadeTextures';
+import type { InteriorAtlas } from './interiorAtlas';
 
 const N_LAYERS = FACADE_LAYERS.length;
 
@@ -47,7 +50,7 @@ uniform vec3 uFacMean[${N_LAYERS}];
 uniform vec4 uFacNight;
 // x: radiance scale of room lights
 uniform vec4 uFacLamp;
-varying vec4 vFa;
+${INTERIOR_DECLS}varying vec4 vFa;
 // Constant across a face. Interpolating them would add rounding noise that the per-window
 // hashes amplify into speckle, so they are passed flat.
 flat varying vec4 vFb;
@@ -191,6 +194,7 @@ vec3 fRoom(vec2 q, vec2 cell, vec3 rd, float D, vec3 h, float kind, float lit, v
   return col * (day + on * pool * wash * lamp) + glow * on * lamp * 1.6;
 }
 
+${INTERIOR_GLSL}
 // A pane of glass at q (m, in the room's cross-section) with the room behind it.
 void fGlass(vec2 q, vec2 cell, vec2 win, vec2 id, vec3 rd, vec3 glassCol, float reflect, vec3 N, vec3 T, vec3 Bt, float kind, float share, float warm, float D, inout FSurf s) {
   q = clamp(q, vec2(0.0), cell);
@@ -214,6 +218,15 @@ void fGlass(vec2 q, vec2 cell, vec2 win, vec2 id, vec3 rd, vec3 glassCol, float 
   if (fy > 1.0 - blind) {
     float slat = mix(0.78 + 0.22 * step(0.5, fract(q.y / 0.055)), 0.89, smoothstep(0.008, 0.03, fPx.y));
     room = mix(vec3(0.8, 0.78, 0.72), vec3(0.62, 0.64, 0.66), h.z) * slat * (uFacNight.y * 1.5 + lit * 0.6 * lamp);
+  } else if (kind > 2.5) {
+    // Shop and lobby glass is clear: the room shows, and the street is only mirrored at a
+    // glancing angle (materials/facadeInterior.ts draws the room).
+    s.albedo = vec3(0.025);
+    // Negative: not a metal, and the material's last step gives it the reflection of two
+    // surfaces of glass.
+    s.metal = -1.0;
+    s.emit = fShop(q, cell, rd, D, h, kind - 3.0) * (1.0 - fres * 0.85);
+    return;
   } else {
     room = fRoom(q, cell, rd, D, h, kind, lit, lamp);
   }
@@ -266,6 +279,7 @@ float fGrid(float x, float w, float n) {
   return abs(fract(x / w * n + 0.5) - 0.5) * (w / n);
 }
 
+${DETAIL_GLSL}
 // The wall of a building: fa = (metres along the wall, metres above the ground line, wall
 // length), fb = (style, seed, ground floor height, floor height), fc = (bays, units, door,
 // use + 16 · facing).
@@ -311,6 +325,8 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
     wall.albedo *= mix(0.87, 1.05, fNoise(vec2(u * 0.11, y * 0.045) + vFb.y * 37.0));
     wall.albedo *= mix(0.8, 1.0, smoothstep(0.0, 1.0, y));
   }
+  // A glass tower stands on a stone base at street level (materials/facadeDetail.ts).
+  if (curtain && facing > 0 && y < vFb.z) fPodium(uv, T, Bt, N, texFade, wall);
   if (pattern == ${PATTERN.Containers}) {
     // One colour per container, dark joints between them.
     float bw0 = L / max(bays, 1.0);
@@ -375,12 +391,12 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
         frameCol = mix(vec3(0.03, 0.03, 0.035), vec3(0.45, 0.46, 0.47), step(0.6, fHash(id + vFb.y * 13.0)));
         kind = 3.0;
         roomD = 7.0;
-        // Fascia band: dark painted board; the sign, in the shop's colours, hangs on it.
-        if (y > top + 0.04 && y < gfH - 0.06 && x > 0.15 && x < uw - 0.15) {
-          wall.albedo = mix(vec3(0.035, 0.036, 0.04), frameCol, 0.5) * mix(0.85, 1.05, fNoise(uv * 2.0));
-          wall.rough = 0.6;
-          wall.normal = N;
-        }
+        fShopRow = fShopSign(k);
+        fShopDoor = xd;
+        fShopOff = 0.0;
+        fShopW = uw;
+        // Piers, riser and fascia: the building's wall or the shop's own paint.
+        fShopfront(x, uw, y, top, gfH, uv, frameCol, curtain, N, wall);
       } else if (use == 8) {
         // Loading door and a staff door.
         float dw = min(1.9, uw * 0.3);
@@ -410,6 +426,10 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
         frameW = 0.05;
         kind = 4.0;
         roomD = 9.0;
+        fShopRow = fLobbyRow(use);
+        fShopDoor = doorU >= 0.0 ? doorU - edge : -1.0;
+        fShopOff = k * uw;
+        fShopW = span;
       }
     }
   } else if (ground && facing == 1 && !home) {
@@ -634,6 +654,7 @@ fs.ao = 1.0;
   fGy = dFdy(vFa.xy);
   vec2 px = vec2(length(vec2(fGx.x, fGy.x)), length(vec2(fGx.y, fGy.y)));
   fPx = px;
+  fDist = dist;
   fTiny = smoothstep(0.02, 0.09, max(px.x, px.y));
   float texFade = smoothstep(70.0, 320.0, dist) * 0.75;
   int cls = int(vFa.w + 0.5);
@@ -737,7 +758,7 @@ export interface FacadeMaterial extends THREE.MeshStandardMaterial {
   lamp: THREE.Vector4;
 }
 
-export function createFacadeMaterial(tex: FacadeTextures, signs: THREE.Texture): FacadeMaterial {
+export function createFacadeMaterial(tex: FacadeTextures, signs: THREE.Texture, interior: InteriorAtlas): FacadeMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 }) as FacadeMaterial;
   m.name = 'facade';
   m.night = new THREE.Vector4(0, 0.22, 0, 0);
@@ -747,6 +768,8 @@ export function createFacadeMaterial(tex: FacadeTextures, signs: THREE.Texture):
     shader.uniforms.uFacNorm = { value: tex.normal };
     shader.uniforms.uStyleTex = { value: tex.styles };
     shader.uniforms.uSignTex = { value: signs };
+    shader.uniforms.uIntTex = { value: interior.texture };
+    shader.uniforms.uShopTex = { value: interior.table };
     shader.uniforms.uFacScale = { value: tex.scale };
     shader.uniforms.uFacRough = { value: tex.rough };
     shader.uniforms.uFacMetal = { value: tex.metal };
@@ -756,11 +779,11 @@ export function createFacadeMaterial(tex: FacadeTextures, signs: THREE.Texture):
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nattribute vec4 fa;\nattribute vec4 fb;\nattribute vec4 fc;\nattribute vec3 tint;\nvarying vec4 vFa;\nflat varying vec4 vFb;\nflat varying vec4 vFc;\nvarying vec3 vTint;\nvarying vec3 vFPos;\nvarying vec3 vFNrm;`,
+        `#include <common>\nattribute vec4 fa;\nattribute vec4 fb;\nattribute vec4 fc;\nattribute vec3 tint;\nvarying vec4 vFa;\nflat varying vec4 vFb;\nflat varying vec4 vFc;\nflat varying float vFSign;\nvarying vec3 vTint;\nvarying vec3 vFPos;\nvarying vec3 vFNrm;`,
       )
       .replace(
         '#include <begin_vertex>',
-        `#include <begin_vertex>\nvFa = fa;\nvFb = fb;\nvFc = fc;\nvTint = tint;\nvFPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvFNrm = normalize(mat3(modelMatrix) * objectNormal);`,
+        `#include <begin_vertex>\nvFa = fa;\nvFb = fb;\n// fc.w = use + 16 · facing + 64 · the sign number of the wall's first shop.\nvFSign = floor(fc.w / 64.0);\nvFc = vec4(fc.xyz, fc.w - vFSign * 64.0);\nvTint = tint;\nvFPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvFNrm = normalize(mat3(modelMatrix) * objectNormal);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}`)
@@ -769,6 +792,11 @@ export function createFacadeMaterial(tex: FacadeTextures, signs: THREE.Texture):
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(fs.metal, 0.0, 1.0);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fs.normal, 0.0)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fs.emit;')
+      // Clear glass (fs.metal < 0): a pane mirrors about a tenth of what faces it.
+      .replace(
+        '#include <lights_physical_fragment>',
+        '#include <lights_physical_fragment>\n{ vec3 f0 = vec3(0.1 * clamp(-fs.metal, 0.0, 1.0)); material.specularColor = max(material.specularColor, f0); material.specularColorBlended = max(material.specularColorBlended, f0); }',
+      )
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= fs.ao;\nreflectedLight.indirectSpecular *= mix(1.0, fs.ao, 0.7);\nreflectedLight.directDiffuse *= mix(1.0, fs.ao, 0.5);');
   };
   m.customProgramCacheKey = () => 'facade';

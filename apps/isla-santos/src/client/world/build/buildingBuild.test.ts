@@ -3,7 +3,7 @@ import type { BuildingPlan, Lot } from '../../../shared/world/gen/cityTypes';
 import { generateWorld, type WorldCell, type WorldData } from '../../../shared/world/gen/world';
 import { islaSantosGeo, islaSantosSpec } from '../../../shared/world/mapData';
 import { BUILDING_MAX_LOD, buildBuildings, wallFacing } from './buildingBuild';
-import { CLS, FACING, STYLE_IDS, USE_CODE } from './facadeStyles';
+import { CLS, FACING, SIGN_COUNT, signOf, STYLE_IDS, USE_CODE } from './facadeStyles';
 import type { MeshData } from './meshBuilder';
 
 type Vec2 = [number, number];
@@ -77,9 +77,14 @@ function check(m: MeshData): Map<number, number> {
       expect(fa[v * 4]!).toBeLessThanOrEqual(len + 1e-3);
       expect(Number.isInteger(fc[v * 4]!) && fc[v * 4]! >= 0).toBe(true);
       expect(Number.isInteger(fc[v * 4 + 1]!) && fc[v * 4 + 1]! >= 0).toBe(true);
+      // fc.w = use + 16 · facing + 64 · the sign number of the wall's first shop.
       const flags = fc[v * 4 + 3]!;
       expect(Number.isInteger(flags)).toBe(true);
-      expect([FACING.Party, FACING.Secondary, FACING.Street]).toContain(Math.floor(flags / 16));
+      const sign = Math.floor(flags / 64);
+      expect(sign).toBeGreaterThanOrEqual(0);
+      expect(sign).toBeLessThan(SIGN_COUNT);
+      expect([FACING.Party, FACING.Secondary, FACING.Street]).toContain(Math.floor((flags % 64) / 16));
+      expect(Object.values(USE_CODE)).toContain(flags % 16);
     }
   }
   // Every triangle is wound counter-clockwise seen from the side its normal points to.
@@ -148,7 +153,7 @@ describe('buildBuildings (synthetic)', () => {
       if (fa[v * 4 + 3] !== CLS.Wall) continue;
       const key = `${Math.round(nrm[v * 3]!)},${Math.round(nrm[v * 3 + 2]!)}`;
       const flags = fc[v * 4 + 3]!;
-      seen.set(key, { bays: fc[v * 4]!, units: fc[v * 4 + 1]!, door: fc[v * 4 + 2]!, facing: Math.floor(flags / 16), use: flags % 16 });
+      seen.set(key, { bays: fc[v * 4]!, units: fc[v * 4 + 1]!, door: fc[v * 4 + 2]!, facing: Math.floor((flags % 64) / 16), use: flags % 16 });
     }
     const street = seen.get('0,-1')!;
     expect(street.facing).toBe(FACING.Street);
@@ -190,9 +195,30 @@ describe('buildBuildings (synthetic)', () => {
     expect(signs(1)).toEqual(signs(0));
   });
 
-  it('keeps towers at the coarsest LOD', () => {
+  it('hangs over every shop the sign its wall announces to the material', () => {
+    // The material shows the shop that matches the sign: it gets the first unit's sign number
+    // in fc.w and derives the others with signOf(), so the boards must follow the same rule.
+    const m = buildBuildings(C, 0)!;
+    const fa = m.attributes.fa!.array, fc = m.attributes.fc!.array;
+    const announced = new Set<number>(), boards = new Set<number>();
+    for (let v = 0; v < m.vertexCount; v++) {
+      const cls = fa[v * 4 + 3]!;
+      if (cls === CLS.Sign) boards.add(fa[v * 4 + 2]!);
+      if (cls !== CLS.Wall) continue;
+      const units = fc[v * 4 + 1]!, flags = fc[v * 4 + 3]!;
+      if (Math.floor((flags % 64) / 16) !== FACING.Street) continue;
+      for (let k = 0; k < units; k++) announced.add(signOf(Math.floor(flags / 64), k));
+    }
+    expect(boards.size).toBeGreaterThan(0);
+    for (const b of boards) expect(announced.has(b), `sign ${b}`).toBe(true);
+    // Neighbouring shops never share a sign.
+    for (let first = 0; first < SIGN_COUNT; first += 17) expect(new Set(Array.from({ length: 12 }, (_, k) => signOf(first, k))).size).toBe(12);
+  });
+
+  it('leaves the coarsest cells to the far city, and keeps towers whole at the level before', () => {
     const tower = plan({ id: '1:0:1', kind: 'tower', styleId: 'glass_blue', footprint: rect(100, 100, 140, 130), height: 120, floors: 30, groundFloor: 'office_lobby', groundFloorH: 4.6, floorH: 3.9 });
-    const m = buildBuildings(cell([shop, tower], [L]), 3)!;
+    expect(buildBuildings(cell([shop, tower], [L]), 3)).toBeNull();
+    const m = buildBuildings(cell([shop, tower], [L]), 2)!;
     check(m);
     expect(m.maxY).toBeGreaterThan(tower.groundY + 119);
   });
