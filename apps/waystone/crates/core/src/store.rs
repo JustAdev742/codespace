@@ -76,6 +76,10 @@ CREATE TABLE IF NOT EXISTS calibration(
 CREATE TABLE IF NOT EXISTS model_speed(
   model_id TEXT PRIMARY KEY, gen_tps REAL NOT NULL, prompt_tps REAL NOT NULL, load_ms INTEGER NOT NULL,
   rss_mb INTEGER, ctx INTEGER NOT NULL, threads INTEGER NOT NULL, measured_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS speed_samples(
+  id INTEGER PRIMARY KEY, model_id TEXT NOT NULL, at INTEGER NOT NULL,
+  gen_tps REAL NOT NULL DEFAULT 0, prompt_tps REAL NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS speed_samples_model ON speed_samples(model_id, id);
 
 CREATE TABLE IF NOT EXISTS workspaces(
   id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
@@ -87,6 +91,20 @@ CREATE TABLE IF NOT EXISTS egress_log(
 CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, summary TEXT NOT NULL, decision TEXT NOT NULL);
 "#;
+
+/// Speed samples kept per model, and how many of the latest ones make up the typical speed.
+const SPEED_SAMPLES_KEPT: i64 = 12;
+const SPEED_SAMPLES_USED: i64 = 5;
+
+/// Median; for an even count, the geometric mean of the middle two (speeds are ratios).
+fn median(mut values: Vec<f64>) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(|a, b| a.total_cmp(b));
+    let mid = values.len() / 2;
+    Some(if values.len() % 2 == 1 { values[mid] } else { (values[mid - 1] * values[mid]).sqrt() })
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Project {
@@ -220,6 +238,9 @@ pub struct ModelSpeed {
     pub ctx: i64,
     pub threads: i64,
     pub measured_at: i64,
+    /// How many recent answers the generation speed is the median of (0: a single benchmark).
+    #[serde(default)]
+    pub samples: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -773,6 +794,7 @@ impl Store {
         db.execute("DELETE FROM models WHERE id = ?1", [id])?;
         db.execute("DELETE FROM calibration WHERE model_id = ?1", [id])?;
         db.execute("DELETE FROM model_speed WHERE model_id = ?1", [id])?;
+        db.execute("DELETE FROM speed_samples WHERE model_id = ?1", [id])?;
         Ok(())
     }
 
@@ -819,10 +841,46 @@ impl Store {
         Ok(())
     }
 
+    /// Record how fast one answer was. Zero means "not measured in this answer". Only the most
+    /// recent samples are kept.
+    pub fn add_speed_sample(&self, model_id: &str, gen_tps: f64, prompt_tps: f64, at: i64) -> Result<()> {
+        let db = self.db();
+        db.execute("INSERT INTO speed_samples(model_id, at, gen_tps, prompt_tps) VALUES (?1, ?2, ?3, ?4)", params![model_id, at, gen_tps, prompt_tps])?;
+        db.execute(
+            "DELETE FROM speed_samples WHERE model_id = ?1 AND id NOT IN (SELECT id FROM speed_samples WHERE model_id = ?1 ORDER BY id DESC LIMIT ?2)",
+            params![model_id, SPEED_SAMPLES_KEPT],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_speed_samples(&self, model_id: &str) -> Result<()> {
+        self.db().execute("DELETE FROM speed_samples WHERE model_id = ?1", params![model_id])?;
+        Ok(())
+    }
+
+    /// Typical recent speed of a model: the median of its latest generation samples and of its
+    /// latest prompt samples (each `None` when there are none). A median, because one answer
+    /// given while the device was busy must not colour every plan after it.
+    pub fn typical_speed(&self, model_id: &str) -> Result<(Option<f64>, Option<f64>)> {
+        let db = self.db();
+        let column = |name: &str| -> Result<Option<f64>> {
+            let mut st = db.prepare(&format!("SELECT {name} FROM speed_samples WHERE model_id = ?1 AND {name} > 0 ORDER BY id DESC LIMIT ?2"))?;
+            let values: Vec<f64> = st.query_map(params![model_id, SPEED_SAMPLES_USED], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            Ok(median(values))
+        };
+        Ok((column("gen_tps")?, column("prompt_tps")?))
+    }
+
     pub fn list_speed(&self) -> Result<Vec<ModelSpeed>> {
         let db = self.db();
-        let mut st = db.prepare("SELECT model_id, gen_tps, prompt_tps, load_ms, rss_mb, ctx, threads, measured_at FROM model_speed")?;
-        let rows = st.query_map([], |r| Ok(ModelSpeed { model_id: r.get(0)?, gen_tps: r.get(1)?, prompt_tps: r.get(2)?, load_ms: r.get(3)?, rss_mb: r.get(4)?, ctx: r.get(5)?, threads: r.get(6)?, measured_at: r.get(7)? }))?;
+        let mut st = db.prepare(
+            "SELECT model_id, gen_tps, prompt_tps, load_ms, rss_mb, ctx, threads, measured_at,
+                    (SELECT COUNT(*) FROM speed_samples s WHERE s.model_id = model_speed.model_id AND s.gen_tps > 0)
+             FROM model_speed",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(ModelSpeed { model_id: r.get(0)?, gen_tps: r.get(1)?, prompt_tps: r.get(2)?, load_ms: r.get(3)?, rss_mb: r.get(4)?, ctx: r.get(5)?, threads: r.get(6)?, measured_at: r.get(7)?, samples: r.get(8)? })
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -1021,7 +1079,7 @@ mod tests {
         s.upsert_model(&InstalledModel { bytes: 11, ..m.clone() }).unwrap();
         assert_eq!(s.list_models().unwrap()[0].bytes, 11);
         s.put_calibration(&CalibrationRow { model_id: "m1".into(), kind: "math".into(), strategy: "direct".into(), n: 4, passed: 3, mean_ms: 10.0, measured_at: 1 }).unwrap();
-        s.put_speed(&ModelSpeed { model_id: "m1".into(), gen_tps: 20.0, prompt_tps: 200.0, load_ms: 900, rss_mb: Some(600), ctx: 4096, threads: 4, measured_at: 1 }).unwrap();
+        s.put_speed(&ModelSpeed { model_id: "m1".into(), gen_tps: 20.0, prompt_tps: 200.0, load_ms: 900, rss_mb: Some(600), ctx: 4096, threads: 4, measured_at: 1, samples: 0 }).unwrap();
         assert_eq!(s.list_calibration().unwrap().len(), 1);
         s.remove_model("m1").unwrap();
         assert!(s.list_calibration().unwrap().is_empty() && s.list_speed().unwrap().is_empty());
@@ -1053,6 +1111,30 @@ mod tests {
         assert_eq!(fts_query("hello, World!", false).unwrap(), "\"hello\" AND \"world\"");
         assert_eq!(fts_query("a 7 b", true).unwrap(), "\"7\"");
         assert_eq!(fts_query("\"*^ -", true), None);
+    }
+
+    #[test]
+    fn typical_speed_is_a_median_of_recent_answers() {
+        let s = Store::in_memory().unwrap();
+        assert_eq!(s.typical_speed("m1").unwrap(), (None, None));
+        // One answer given while the device was busy, then normal ones.
+        s.add_speed_sample("m1", 0.3, 0.0, 1).unwrap();
+        assert_eq!(s.typical_speed("m1").unwrap().0, Some(0.3));
+        s.add_speed_sample("m1", 12.0, 150.0, 2).unwrap();
+        let (two, reading) = s.typical_speed("m1").unwrap();
+        assert!((two.unwrap() - (0.3f64 * 12.0).sqrt()).abs() < 1e-9, "even counts use the geometric mean of the middle two");
+        assert_eq!(reading, Some(150.0), "answers without a prompt figure are left out of the prompt median");
+        s.add_speed_sample("m1", 11.0, 0.0, 3).unwrap();
+        assert_eq!(s.typical_speed("m1").unwrap().0, Some(11.0), "the odd one out no longer matters");
+        // Only the latest samples count, and old ones are dropped.
+        for i in 0..20 {
+            s.add_speed_sample("m1", 20.0, 0.0, 10 + i).unwrap();
+        }
+        assert_eq!(s.typical_speed("m1").unwrap().0, Some(20.0));
+        let kept: i64 = s.db().query_row("SELECT COUNT(*) FROM speed_samples WHERE model_id = 'm1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(kept, SPEED_SAMPLES_KEPT);
+        s.clear_speed_samples("m1").unwrap();
+        assert_eq!(s.typical_speed("m1").unwrap(), (None, None));
     }
 
     #[test]

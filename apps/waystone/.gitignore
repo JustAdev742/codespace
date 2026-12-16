@@ -8,3 +8,5 @@ eval/results/*.tmp
 *.gguf
 *.gguf.part
 .DS_Store
+eval/results/queue.log
+eval/results/archive/

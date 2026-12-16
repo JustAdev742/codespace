@@ -536,7 +536,11 @@ impl App {
             ctx: engine.context_tokens() as i64,
             threads: threads as i64,
             measured_at: now_ms(),
+            samples: 1,
         };
+        // A deliberate benchmark replaces what everyday use had gathered.
+        self.store.clear_speed_samples(id)?;
+        self.store.add_speed_sample(id, speed.gen_tps, speed.prompt_tps, speed.measured_at)?;
         self.store.put_speed(&speed)?;
         Ok(speed)
     }
@@ -552,16 +556,13 @@ impl App {
                 continue;
             }
             let entry = updated.entry(stage.model_id.clone()).or_insert_with(|| {
-                speeds.get(&stage.model_id).cloned().unwrap_or(ModelSpeed { model_id: stage.model_id.clone(), gen_tps: 0.0, prompt_tps: 0.0, load_ms: 0, rss_mb: None, ctx: 0, threads, measured_at: 0 })
+                speeds.get(&stage.model_id).cloned().unwrap_or(ModelSpeed { model_id: stage.model_id.clone(), gen_tps: 0.0, prompt_tps: 0.0, load_ms: 0, rss_mb: None, ctx: 0, threads, measured_at: 0, samples: 0 })
             });
-            // Exponential average: recent behaviour counts most, one odd answer does not.
-            let blend = |old: f64, new: f64| if old > 0.0 { old * 0.7 + new * 0.3 } else { new };
-            if stage.completion_tokens >= 24 && stage.gen_tps > 0.0 {
-                entry.gen_tps = blend(entry.gen_tps, stage.gen_tps);
-                entry.measured_at = now_ms();
-            }
-            if stage.prompt_tokens.saturating_sub(stage.cached_tokens) >= 64 && stage.prompt_tps > 0.0 {
-                entry.prompt_tps = blend(entry.prompt_tps, stage.prompt_tps);
+            // Enough tokens to time, or the figure is noise.
+            let writing = if stage.completion_tokens >= 24 && stage.gen_tps > 0.0 { stage.gen_tps } else { 0.0 };
+            let reading = if stage.prompt_tokens.saturating_sub(stage.cached_tokens) >= 64 && stage.prompt_tps > 0.0 { stage.prompt_tps } else { 0.0 };
+            if writing > 0.0 || reading > 0.0 {
+                let _ = self.store.add_speed_sample(&stage.model_id, writing, reading, now_ms());
                 entry.measured_at = now_ms();
             }
             if stage.load_ms > 0 {
@@ -576,7 +577,13 @@ impl App {
                 let _ = self.store.bump_calibration(&stage.model_id, card.kind.as_str(), &format!("usage:{}", stage.strategy), passed, stage.ms as f64);
             }
         }
-        for speed in updated.into_values() {
+        for mut speed in updated.into_values() {
+            // The figures the planner uses are medians of the latest answers: recent behaviour
+            // counts, and one answer given while the device was busy does not colour the rest.
+            if let Ok((writing, reading)) = self.store.typical_speed(&speed.model_id) {
+                speed.gen_tps = writing.unwrap_or(speed.gen_tps);
+                speed.prompt_tps = reading.unwrap_or(speed.prompt_tps);
+            }
             if speed.measured_at > 0 && speed.gen_tps > 0.0 {
                 let _ = self.store.put_speed(&speed);
             }

@@ -94,6 +94,7 @@ Application-wide events, each with a `type`:
 | `conversation_changed` | `id` | Renamed or summarised in the background |
 | `calibration` | `model_id`, `done`, `total`, `state` (`running`, `done`, `failed`), `message` | Progress of a calibration run |
 | `approval` | `request: Approval` | The coding assistant is waiting for a decision |
+| `approval_resolved` | `id`, `decision` | A request was answered (`allow`, `deny`, `allow_always`) or `withdrawn` because the task was stopped |
 
 ## Models
 
@@ -145,8 +146,8 @@ Model names are roles (`Pebble`, `Cobble`, `Boulder`, `Summit`); `base`, `publis
 | `POST /api/models/{id}/load` | Load ahead of use. Returns `LoadedInfo`. |
 | `POST /api/models/{id}/unload` | Free its memory. |
 | `POST /api/models/{id}/measure` | Measure speed and memory here. Returns the `speed` object. |
-| `POST /api/models/{id}/calibrate` | Run the built-in calibration set in the background (202). Progress: `calibration` events. |
-| `GET /api/calibration` | Calibration rows: `{ model_id, kind, strategy, n, passed, mean_ms, measured_at }[]`. Rows whose strategy starts with `usage:` come from checks seen in real use. |
+| `POST /api/models/{id}/calibrate` | Run the built-in calibration set in the background (202). Progress: `calibration` events. *Not implemented yet.* |
+| `GET /api/calibration` | Calibration rows: `{ model_id, kind, strategy, n, passed, mean_ms, measured_at }[]`. Rows whose strategy starts with `usage:` come from checks seen in real use. *Not implemented yet.* |
 
 ## Projects, conversations, turns
 
@@ -183,7 +184,7 @@ Model names are roles (`Pebble`, `Cobble`, `Boulder`, `Summit`); `base`, `publis
 | Request | Effect |
 |---|---|
 | `GET /api/conversations?project=&studio=&limit=` | Newest first. |
-| `POST /api/conversations` `{ studio?, project_id?, title? }` | Create (201). |
+| `POST /api/conversations` `{ studio?, project_id?, title?, workspace_id? }` | Create (201). A `workspace_id` is only accepted for the `code` studio. |
 | `GET /api/conversations/{id}` | `{ conversation, messages, attachments: Document[], busy }` |
 | `PATCH /api/conversations/{id}` `{ title?, mode?, pinned_model?, project_id?, workspace_id? }` | `null` clears `mode`, `pinned_model`, `project_id`, `workspace_id`. |
 | `DELETE /api/conversations/{id}` | Delete. |
@@ -203,7 +204,8 @@ Model names are roles (`Pebble`, `Cobble`, `Boulder`, `Summit`); `base`, `publis
   "regenerate": false,            // answer the last user message again
   "edit_seq": null,               // replace the user message with this seq and everything after it
   "use_library": null,            // search the project library (default: on in research)
-  "agent": false }                // code studio with a workspace: let the assistant use tools
+  "agent": false }                // code studio with a workspace: let the assistant work on the
+                                  // project with tools. Refused (400) without a workspace.
 ```
 
 The answer is generated and stored even if the client disconnects. Events, in order:
@@ -211,17 +213,18 @@ The answer is generated and stored even if the client disconnects. Events, in or
 | `type` | Fields | Meaning |
 |---|---|---|
 | `user` | `message` | The user's message as stored. |
-| `retrieved` | `method`, `passages`, `documents` | Passages were looked up (`whole_document`, `keyword`, `hybrid`). |
+| `retrieved` | `method`, `passages`, `documents` | Passages were looked up (`whole_document`, `keyword`, `hybrid`), or, in a code conversation with a workspace, files the message names were read (`workspace_files`; `documents` holds their paths). |
 | `plan` | `card: RouteCard` | The plan, before any model runs (`stages` is still empty). |
 | `loading` | `model_id`, `name` | A model has to be loaded first. |
 | `stage` | `index`, `model_id`, `name`, `strategy`, `attempt` | A model starts generating. |
 | `reasoning` | `text` | Thinking tokens (a fragment). |
 | `text` | `text` | Answer tokens (a fragment). |
-| `reset` | `reason` | Discard the text shown so far: the draft failed a check and is being corrected or handed to a larger model. |
+| `reset` | `reason` | Discard the text shown so far. Either the draft failed a check and is being corrected or handed to a larger model, or (agent turns) the assistant is about to use a tool and `reason` says what it is doing, e.g. "Reading src/app.py". |
 | `check` | `check: { name, passed, detail }` | One verification result. |
 | `tool_call` | `name`, `arguments` | The model called a tool (the built-in calculator, or a workspace tool in agent turns). |
 | `tool_result` | `name`, `result` | What the tool returned. |
 | `approval` | `request: Approval` | Agent turns: waiting for the user's decision. |
+| `approval_resolved` | `id`, `decision` | Agent turns: the request was answered (`allow`, `deny`, `allow_always`) or `withdrawn`. |
 | `done` | `message: Message \| null`, `conversation` | Finished. `message` is null when the user stopped before anything was written. |
 | `error` | `code`, `message` | The turn failed. The user's message is kept and can be answered again. |
 
@@ -260,14 +263,22 @@ why, what each stage did, and whether the answer passed its checks.
   "dropped_turns": 0,                   // earlier turns that no longer fit the model's context
   "stopped": false,
   "local": true,                        // always true: there is no remote inference path
-  "agent": null                         // agent turns: { steps: AgentStep[], changed_files: string[] }
+  "agent": null                         // agent turns: { steps: AgentStep[], changed_files: string[],
+                                        //   rounds: number, hit_limit: boolean }
 }
 ```
 
 Strategies: `direct`, `calc` (calculator tool), `code_check` (code is run in the sandbox),
 `structured` (JSON validated or grammar-constrained), `grounded` (answer from numbered
-sources); `+think` is appended when a reasoning budget is used. Check names: `complete`,
-`arithmetic`, `runs`, `syntax`, `json`, `tool_call`, `citations`, `confidence`.
+sources), `agent` (one model works through a task with workspace tools); `+think` is
+appended when a reasoning budget is used. Check names: `complete`, `arithmetic`, `runs`,
+`syntax`, `json`, `tool_call`, `citations`, `confidence`, `tests`.
+
+An agent turn has one stage. Its `tests` check exists only when the assistant changed files
+and afterwards ran a build or test command: it passes when that command succeeded. `verified`
+is therefore `true` only when something the assistant ran confirms its final state, `false`
+when that run failed or the task ended at its step limit, and `null` otherwise (for example,
+files were changed but nothing was run; a note on the card says so).
 
 ## Memory
 
@@ -297,43 +308,58 @@ Only the extracted text is stored, split into passages; the original file is not
 
 ## Workspaces and the coding assistant
 
-> Status at this commit: specified here, not implemented yet. The same applies to
-> `POST /api/models/{id}/calibrate`, `GET /api/calibration` and the `agent` turn field.
-
 A workspace is a folder the user has authorised. The assistant can never read or write
-outside it, commands run in the sandbox without network access, and edits and commands need
-approval unless the user has allowed them for that workspace.
+outside it (symbolic links that lead out are refused too), commands run in the sandbox
+without network access, and edits and commands need approval unless the user has allowed
+them for that workspace. The file-system root, the home folder itself and Waystone's own
+data folder cannot be authorised.
 
 `Workspace`: `{ id, path, name, auto_edit, allowed_commands, created_at }`.
 
 | Request | Effect |
 |---|---|
 | `GET /api/workspaces` | List. |
-| `POST /api/workspaces` `{ path, name? }` | Authorise a folder (201). |
-| `PATCH /api/workspaces/{id}` `{ name?, auto_edit?, allowed_commands? }` | `auto_edit`: apply file edits without asking. `allowed_commands`: command prefixes that run without asking, e.g. `["pytest", "cargo test"]`. |
-| `DELETE /api/workspaces/{id}` | Forget it. Files are not touched. |
-| `GET /api/workspaces/{id}/tree?path=&depth=` | `{ entries: [{ path, name, dir, bytes }], truncated }`, ignoring what `.gitignore` ignores. |
-| `GET /api/workspaces/{id}/file?path=` | `{ path, text, bytes, truncated, language }` |
-| `PUT /api/workspaces/{id}/file` `{ path, text }` | Save a file from the editor (the user's own action). |
-| `POST /api/workspaces/{id}/run` `{ command }` | Run a command in the sandbox: `{ code, stdout, stderr, timed_out, truncated, duration_ms, isolation }`. |
-| `GET /api/workspaces/{id}/git` | `{ is_repo, branch, files: [{ path, state }], diff }` |
-| `POST /api/approvals/{id}` `{ decision }` | `allow`, `deny`, or `allow_always` (remember for this workspace). |
+| `POST /api/workspaces` `{ path, name? }` | Authorise a folder by its absolute path (201). Authorising the same folder again returns the existing workspace. |
+| `PATCH /api/workspaces/{id}` `{ name?, auto_edit?, allowed_commands? }` | `auto_edit`: apply file edits without asking. `allowed_commands`: command prefixes that run without asking, e.g. `["pytest", "cargo test"]`. Entries that could destroy work, or that are not a single plain command, are refused (400). |
+| `DELETE /api/workspaces/{id}` | Withdraw the authorisation. Files are not touched. |
+| `GET /api/workspaces/{id}/tree?path=&depth=` | `{ entries: [{ path, name, dir, bytes }], truncated }` in depth-first name order, leaving out what `.gitignore` ignores, `.git` and generated folders such as `node_modules`. Default depth 4. |
+| `GET /api/workspaces/{id}/file?path=` | `{ path, text, bytes, truncated, language }` (at most 512 KiB of text; binary files are refused). |
+| `PUT /api/workspaces/{id}/file` `{ path, text }` | Save a file from the editor (the user's own action): `{ path, created, bytes }`. Nothing is written inside `.git`. |
+| `POST /api/workspaces/{id}/run` `{ command, timeout_seconds? }` | Run a command the user typed, in the sandbox: `{ code, stdout, stderr, timed_out, truncated, duration_ms, isolation }`. Output arrives when the command ends (default limit 120 s, at most 600 s). |
+| `GET /api/workspaces/{id}/git` | `{ is_repo, branch, files: [{ path, state }], diff, truncated }`. `state`: `modified`, `added`, `deleted`, `renamed`, `untracked`, `conflict`. Read-only; nothing the repository configures is executed. |
+| `GET /api/approvals` | Requests waiting for a decision: `Approval[]` (for an interface that was reloaded mid-task). |
+| `POST /api/approvals/{id}` `{ decision }` | `allow`, `deny`, or `allow_always` (remember for this workspace). Returns `{ ok, decision }` with the decision that was applied: `allow_always` on a request marked `destructive` comes back as `allow`, because such requests are never remembered. 404 when the request is no longer waiting. |
 
 `Approval`:
 
 ```jsonc
 { "id": "apr_…", "conversation_id": "…", "workspace_id": "…",
   "kind": "edit",                 // edit | run
-  "title": "Edit src/app.py",
+  "title": "Edit src/app.py",     // or "Create …", "Run pytest -q"
   "path": "src/app.py",           // edits
   "diff": "--- a/src/app.py\n+++ b/src/app.py\n@@ …",
   "command": null,                // runs
-  "destructive": false,           // deletes or overwrites that cannot be undone, or pushes
+  "destructive": false,           // could delete or overwrite work, discard history, publish or
+                                  // raise privileges; also true for any command on a device
+                                  // without a file-confining sandbox. Never pre-approved.
   "reason": "The assistant wants to change this file." }
 ```
 
-`AgentStep`: `{ tool, arguments, result, ok, approval }` where `approval` is `null`,
-`"auto"`, `"allowed"` or `"denied"`.
+When the assistant asks:
+
+| Action | Runs without asking when | Always asks when |
+|---|---|---|
+| Read, list, search, `git_diff` | always (inside the workspace) | n/a |
+| Edit or create a file | `auto_edit` is on | the change empties a file or removes far more than it adds |
+| Run a command | it matches an `allowed_commands` prefix, is a single plain command, and the sandbox confines files | it deletes, moves or overwrites files, rewrites git history, pushes, uses the network, asks for administrator rights, refers to paths outside the workspace, or chains, pipes or redirects |
+
+Every decision, including automatic ones, is written to the audit ledger (`GET /api/privacy`).
+
+`AgentStep`: `{ tool, arguments, result, ok, approval, said? }` where `approval` is `null`
+(nothing needed approval), `"auto"`, `"allowed"` or `"denied"`, and `said` is what the
+assistant wrote before using the tool. Tools: `list_files`, `read_file`, `search`,
+`edit_file`, `write_file`, `run`, `git_diff`. A turn makes at most 8, 16 or 28 model calls
+in speed, balanced and max mode.
 
 ## Privacy
 

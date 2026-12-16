@@ -729,6 +729,11 @@ mod tests {
         assert_eq!(b["messages"][1]["tool_calls"][0]["function"]["name"], json!("calc"));
         assert_eq!(b["messages"][2]["tool_call_id"], json!("1"));
         assert_eq!(b["response_format"]["type"], json!("json_schema"));
-        assert_eq!(b["top_logprobs"], json!(1));
+        // The engine refuses log-probabilities together with tools on a streamed reply, so
+        // they are only asked for when no tools are offered.
+        assert!(b.get("logprobs").is_none() && b.get("top_logprobs").is_none());
+        req.tools.clear();
+        let b = LlamaServer::body(&req);
+        assert_eq!((b["logprobs"].clone(), b["top_logprobs"].clone()), (json!(true), json!(1)));
     }
 }

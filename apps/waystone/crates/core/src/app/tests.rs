@@ -13,6 +13,8 @@ use async_trait::async_trait;
 use std::sync::atomic::AtomicU64;
 use tokio::sync::mpsc::unbounded_channel;
 
+mod agent;
+
 const LITE: &str = "qwen3.5-0.8b-q4km";
 const PEBBLE: &str = "qwen3.5-2b-q4km";
 const COBBLE: &str = "qwen3.5-4b-q4km";

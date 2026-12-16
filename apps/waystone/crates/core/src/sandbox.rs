@@ -138,7 +138,7 @@ pub struct Sandbox {
 /// Credential locations that sandboxed programs have no business reading.
 fn default_hidden() -> Vec<PathBuf> {
     let Some(home) = dirs::home_dir() else { return Vec::new() };
-    [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".netrc", ".npmrc", ".pypirc", ".git-credentials", ".config/gh", ".config/gcloud", ".config/git", ".mozilla", ".config/google-chrome", ".config/chromium", ".password-store", "Library/Keychains", "Library/Cookies"]
+    [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".netrc", ".npmrc", ".pypirc", ".git-credentials", ".config/gh", ".config/gcloud", ".config/git/credentials", ".mozilla", ".config/google-chrome", ".config/chromium", ".password-store", "Library/Keychains", "Library/Cookies"]
         .iter()
         .map(|p| home.join(p))
         .collect()
@@ -211,6 +211,11 @@ impl Sandbox {
                     } else if h.is_file() {
                         cmd.arg("--ro-bind").arg("/dev/null").arg(h);
                     }
+                }
+                // The working folder must exist inside the sandbox even when it sits under a
+                // path that was replaced above (such as /tmp) and nothing is writable.
+                if !spec.writable.iter().any(|w| spec.cwd.starts_with(w)) {
+                    cmd.arg("--ro-bind").arg(&spec.cwd).arg(&spec.cwd);
                 }
                 for w in &spec.writable {
                     cmd.arg("--bind").arg(w).arg(w);
@@ -312,7 +317,15 @@ impl Sandbox {
         let err_task = tokio::spawn(read(child.stderr.take().map(|s| Box::new(s) as _)));
         let pid = child.id();
         let (status, timed_out) = match tokio::time::timeout(spec.timeout, child.wait()).await {
-            Ok(s) => (s.ok(), false),
+            Ok(s) => {
+                // Anything the program left running in its session is stopped with it.
+                #[cfg(unix)]
+                if let Some(pid) = pid {
+                    // SAFETY: signal the session we created with setsid; the leader has exited.
+                    unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
+                }
+                (s.ok(), false)
+            }
             Err(_) => {
                 #[cfg(unix)]
                 if let Some(pid) = pid {

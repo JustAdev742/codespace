@@ -85,6 +85,9 @@ pub enum Strategy {
     Structured,
     /// Answer from supplied passages with citations that are checked.
     Grounded,
+    /// One model works through a task in a workspace with tools (never chosen by the planner;
+    /// agent turns put it on their route card).
+    Agent,
 }
 
 impl Strategy {
@@ -95,6 +98,7 @@ impl Strategy {
             Strategy::CodeCheck => "code_check",
             Strategy::Structured => "structured",
             Strategy::Grounded => "grounded",
+            Strategy::Agent => "agent",
         }
     }
 }
@@ -413,7 +417,7 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
     }
 
     let rungs: Vec<Rung> = if let Some(pinned) = input.pinned.and_then(|id| usable.iter().find(|c| c.model_id == id)) {
-        notes.push(format!("{} is pinned for this conversation.", pinned.name));
+        notes.push(format!("{} was chosen by hand, so no other model is tried.", pinned.name));
         vec![build(pinned)]
     } else {
         if input.pinned.is_some() {

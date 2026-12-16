@@ -17,9 +17,11 @@ use tokio::sync::mpsc::unbounded_channel;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 use waystone_core::Error;
 use waystone_core::app::chat::{ChatEvent, TurnRequest};
+use waystone_core::app::code::WorkspacePatch;
 use waystone_core::context::Capsule;
 use waystone_core::ingest::MAX_FILE_BYTES;
 use waystone_core::route::Mode;
+use waystone_core::workspace::Decision;
 
 pub fn routes() -> Router<ServerState> {
     Router::new()
@@ -48,6 +50,14 @@ pub fn routes() -> Router<ServerState> {
         .route("/documents", get(list_documents).post(upload_document).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + (1 << 20))))
         .route("/documents/{id}", get(get_document).delete(delete_document))
         .route("/retrieve", post(retrieve))
+        .route("/workspaces", get(list_workspaces).post(add_workspace))
+        .route("/workspaces/{id}", patch(update_workspace).delete(remove_workspace))
+        .route("/workspaces/{id}/tree", get(workspace_tree))
+        .route("/workspaces/{id}/file", get(workspace_file).put(workspace_save).layer(DefaultBodyLimit::max(waystone_core::workspace::MAX_FILE_BYTES * 2)))
+        .route("/workspaces/{id}/run", post(workspace_run))
+        .route("/workspaces/{id}/git", get(workspace_git))
+        .route("/approvals", get(list_approvals))
+        .route("/approvals/{id}", post(decide_approval))
         .route("/privacy", get(privacy))
         .route("/privacy/erase", post(erase))
 }
@@ -183,6 +193,7 @@ struct NewConversation {
     project_id: Option<String>,
     studio: Option<String>,
     title: Option<String>,
+    workspace_id: Option<String>,
 }
 
 async fn create_conversation(State(s): State<ServerState>, ApiJson(body): ApiJson<NewConversation>) -> ApiResult<impl IntoResponse> {
@@ -193,7 +204,18 @@ async fn create_conversation(State(s): State<ServerState>, ApiJson(body): ApiJso
     if let Some(p) = &body.project_id {
         s.app.store.get_project(p)?;
     }
-    Ok((StatusCode::CREATED, Json(s.app.store.create_conversation(body.project_id.as_deref(), studio, body.title.as_deref().unwrap_or(""))?)))
+    if let Some(w) = &body.workspace_id {
+        if studio != "code" {
+            return Err(Error::Invalid("Only Code Studio conversations work in a folder.".into()).into());
+        }
+        s.app.workspace(w)?;
+    }
+    let mut conversation = s.app.store.create_conversation(body.project_id.as_deref(), studio, body.title.as_deref().unwrap_or(""))?;
+    if body.workspace_id.is_some() {
+        conversation.workspace_id = body.workspace_id;
+        s.app.store.save_conversation(&conversation)?;
+    }
+    Ok((StatusCode::CREATED, Json(conversation)))
 }
 
 async fn get_conversation(State(s): State<ServerState>, Path(id): Path<String>) -> ApiResult<impl IntoResponse> {
@@ -212,6 +234,8 @@ struct ConversationPatch {
     pinned_model: Option<Option<String>>,
     #[serde(default, deserialize_with = "nullable")]
     project_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    workspace_id: Option<Option<String>>,
 }
 
 async fn update_conversation(State(s): State<ServerState>, Path(id): Path<String>, ApiJson(body): ApiJson<ConversationPatch>) -> ApiResult<impl IntoResponse> {
@@ -242,6 +266,15 @@ async fn update_conversation(State(s): State<ServerState>, Path(id): Path<String
             s.app.store.get_project(p)?;
         }
         conversation.project_id = project;
+    }
+    if let Some(workspace) = body.workspace_id {
+        if let Some(w) = &workspace {
+            if conversation.studio != "code" {
+                return Err(Error::Invalid("Only Code Studio conversations work in a folder.".into()).into());
+            }
+            s.app.workspace(w)?;
+        }
+        conversation.workspace_id = workspace;
     }
     s.app.store.save_conversation(&conversation)?;
     Ok(Json(s.app.store.get_conversation(&id)?))
@@ -425,6 +458,89 @@ struct RetrieveBody {
 
 async fn retrieve(State(s): State<ServerState>, ApiJson(body): ApiJson<RetrieveBody>) -> ApiResult<impl IntoResponse> {
     Ok(Json(s.app.search_library(&body.query, &body.documents, body.project_id.as_deref(), body.limit.unwrap_or(8)).await?))
+}
+
+// ---- workspaces and approvals ----
+
+async fn list_workspaces(State(s): State<ServerState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.app.workspaces()?))
+}
+
+#[derive(Deserialize)]
+struct NewWorkspace {
+    path: String,
+    name: Option<String>,
+}
+
+async fn add_workspace(State(s): State<ServerState>, ApiJson(body): ApiJson<NewWorkspace>) -> ApiResult<impl IntoResponse> {
+    Ok((StatusCode::CREATED, Json(s.app.add_workspace(&body.path, body.name.as_deref())?)))
+}
+
+async fn update_workspace(State(s): State<ServerState>, Path(id): Path<String>, ApiJson(body): ApiJson<WorkspacePatch>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.app.update_workspace(&id, body)?))
+}
+
+async fn remove_workspace(State(s): State<ServerState>, Path(id): Path<String>) -> ApiResult<impl IntoResponse> {
+    s.app.remove_workspace(&id)?;
+    Ok(ok())
+}
+
+#[derive(Deserialize)]
+struct TreeQuery {
+    #[serde(default)]
+    path: String,
+    depth: Option<usize>,
+}
+
+async fn workspace_tree(State(s): State<ServerState>, Path(id): Path<String>, Query(q): Query<TreeQuery>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.app.workspace_tree(&id, &q.path, q.depth.unwrap_or(4)).await?))
+}
+
+#[derive(Deserialize)]
+struct FileQuery {
+    path: String,
+}
+
+async fn workspace_file(State(s): State<ServerState>, Path(id): Path<String>, Query(q): Query<FileQuery>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.app.workspace_file(&id, &q.path).await?))
+}
+
+#[derive(Deserialize)]
+struct SaveFile {
+    path: String,
+    text: String,
+}
+
+async fn workspace_save(State(s): State<ServerState>, Path(id): Path<String>, ApiJson(body): ApiJson<SaveFile>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.app.workspace_save(&id, &body.path, body.text).await?))
+}
+
+#[derive(Deserialize)]
+struct RunCommand {
+    command: String,
+    timeout_seconds: Option<u64>,
+}
+
+async fn workspace_run(State(s): State<ServerState>, Path(id): Path<String>, ApiJson(body): ApiJson<RunCommand>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.app.workspace_run(&id, &body.command, body.timeout_seconds).await?))
+}
+
+async fn workspace_git(State(s): State<ServerState>, Path(id): Path<String>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.app.workspace_git(&id).await?))
+}
+
+async fn list_approvals(State(s): State<ServerState>) -> impl IntoResponse {
+    Json(s.app.pending_approvals())
+}
+
+#[derive(Deserialize)]
+struct DecisionBody {
+    decision: Decision,
+}
+
+async fn decide_approval(State(s): State<ServerState>, Path(id): Path<String>, ApiJson(body): ApiJson<DecisionBody>) -> ApiResult<impl IntoResponse> {
+    // What was applied: "allow always" on something that cannot be remembered comes back as "allow".
+    Ok(Json(json!({"ok": true, "decision": s.app.decide(&id, body.decision)?})))
 }
 
 // ---- privacy ----

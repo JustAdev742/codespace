@@ -15,6 +15,7 @@ use crate::engine::{ChatMessage, ChatOutcome, ChatRequest, Confidence, Delta, En
 use crate::error::{Error, Result};
 use crate::retrieve::check_citations;
 use crate::route::{Answered, Classification, Plan, RouteCard, Rung, SourceRef, Stage, StageOutcome, Strategy, TaskKind};
+use crate::workspace::Approval;
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -50,6 +51,10 @@ pub enum TurnEvent {
     Check { check: Check },
     ToolCall { name: String, arguments: String },
     ToolResult { name: String, result: String },
+    /// Agent turns: the assistant is waiting for the user to allow or refuse an action.
+    Approval { request: Box<Approval> },
+    /// Agent turns: a pending request was answered (allow, deny, allow_always) or withdrawn.
+    ApprovalResolved { id: String, decision: String },
 }
 
 /// Mean-logprob floors below which a short answer counts as unsure, per model and kind.
@@ -218,7 +223,7 @@ impl TurnRunner {
     }
 
     /// One generation, streamed to the interface.
-    async fn chat(&self, engine: &dyn Engine, req: ChatRequest, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> Result<ChatOutcome> {
+    pub(crate) async fn chat(&self, engine: &dyn Engine, req: ChatRequest, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> Result<ChatOutcome> {
         let Some(events) = events else {
             return engine.chat(req, None, cancel.clone()).await;
         };

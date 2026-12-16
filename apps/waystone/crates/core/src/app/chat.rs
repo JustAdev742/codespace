@@ -1,5 +1,6 @@
 //! Conversations: one turn, from the user's message to the stored answer and its route card.
 
+use super::agent::AgentInput;
 use super::{App, AppEvent};
 use crate::context::{self, CAPSULE_FORMAT, Capsule, CapsuleTurn, Parts, Passage};
 use crate::engine::{ChatMessage, ChatRequest, Sampling, Thinking};
@@ -32,6 +33,9 @@ pub struct TurnRequest {
     pub edit_seq: Option<i64>,
     /// Search the project's library. Defaults to on in Research and off elsewhere.
     pub use_library: Option<bool>,
+    /// Code Studio conversations with a workspace: let the assistant work on the project with
+    /// tools (read, search, edit, run) instead of only answering.
+    pub agent: bool,
 }
 
 /// Events of one turn, as sent to the interface. Routing events come from the turn runner;
@@ -59,6 +63,15 @@ pub enum Frame {
 fn mentions_documents(text: &str) -> bool {
     let low = text.to_lowercase();
     ["document", "file", "report", "paper", "pdf", "article", "attached", "attachment", "the text", "the source", "according to", "chapter", "section", "page ", "above", "it say", "they say", "the author", "transcript", "contract", "notes"].iter().any(|w| low.contains(w))
+}
+
+/// An assistant message as later turns should see it. The files an agent turn changed are
+/// named, because the tool calls themselves are not part of the stored conversation.
+fn with_changed_files(m: &Message) -> String {
+    let changed: Vec<&str> = m.route.as_ref().and_then(|r| r.get("agent")).and_then(|a| a.get("changed_files")).and_then(|f| f.as_array()).map(|list| list.iter().filter_map(|v| v.as_str()).collect()).unwrap_or_default();
+    if changed.is_empty() { m.content.clone() } else { format!("{}
+
+(Files changed in the workspace during that step: {}.)", m.content.trim_end(), changed.join(", ")) }
 }
 
 /// A short title from the first message: its first line, trimmed to a readable length.
@@ -211,71 +224,23 @@ impl App {
             .filter(|m| m.seq > conv.summary_upto && !m.content.trim().is_empty())
             .filter_map(|m| match m.role.as_str() {
                 "user" => Some(ChatMessage::user(m.content.clone())),
-                "assistant" => Some(ChatMessage::assistant(m.content.clone())),
+                "assistant" => Some(ChatMessage::assistant(with_changed_files(m))),
                 _ => None,
             })
             .collect();
         let previous_user = earlier.iter().rev().find(|m| m.role == "user").map(|m| m.content.as_str());
         let previous_kind = earlier.iter().rev().find(|m| m.role == "assistant").and_then(|m| m.route.as_ref()).and_then(|r| r.get("kind")).and_then(|k| k.as_str()).and_then(TaskKind::parse);
-
-        // Which documents are in play. Files attached to this message always are. Files
-        // attached earlier stay in play for questions that could be about them, so that an
-        // unrelated request ("now write a limerick") is not answered from the documents.
-        let mut attached: Vec<String> = Vec::new();
-        for m in messages.iter().filter(|m| m.role == "user") {
-            for doc in &m.attachments {
-                if !attached.contains(doc) {
-                    attached.push(doc.clone());
-                }
-            }
-        }
-        let library = req.use_library.unwrap_or(conv.studio == "research") && self.store.count_library(conv.project_id.as_deref())? > 0;
-        let classify = |has_documents: bool| route::classify(&ClassifyInput { text: &text, has_documents, has_tools: false, has_schema: false, studio: &conv.studio, previous: previous_kind });
-        let plain = classify(false);
-        let about_documents = matches!(plain.kind, TaskKind::Chat | TaskKind::Factual | TaskKind::Grounded | TaskKind::Summarize | TaskKind::Extract | TaskKind::Reason) || mentions_documents(&text);
-        let in_play = !user_msg.attachments.is_empty() || library || (!attached.is_empty() && about_documents);
-        let classification = if in_play { classify(true) } else { plain };
-
-        // Plan first (it decides which model's context window the sources must fit), then retrieve.
         let mode = req.mode.or_else(|| conv.mode.as_deref().and_then(Mode::parse)).unwrap_or(settings.mode);
         let pinned = req.model.clone().or_else(|| conv.pinned_model.clone());
         let history_tokens: usize = history.iter().map(|m| estimate_tokens(&m.content) + 6).sum();
-        let fixed_tokens = 260 + estimate_tokens(&text) + if in_play { 1200 } else { 0 };
-        let Planned { plan, candidates } = self.plan_for(&classification, mode, pinned.as_deref(), fixed_tokens, history_tokens).await?;
-
-        let mut passages: Vec<Passage> = Vec::new();
-        let mut retrieval: Option<String> = None;
-        if in_play {
-            let first = plan.rungs.first();
-            let ctx = first.and_then(|r| candidates.iter().find(|c| c.model_id == r.model_id)).map(|c| c.ctx as usize).unwrap_or(4096);
-            let reserve = first.map(|r| (r.max_tokens + r.think_budget) as usize).unwrap_or(1024);
-            let room = ctx.saturating_sub(reserve + 300 + estimate_tokens(&text));
-            let budget = (room * 55 / 100).max(400);
-            let mut scope = attached.clone();
-            if library && !scope.is_empty() {
-                scope.extend(self.store.list_documents(conv.project_id.as_deref())?.into_iter().map(|d| d.id));
-                if conv.project_id.is_some() {
-                    scope.extend(self.store.list_documents(None)?.into_iter().filter(|d| d.project_id.is_none()).map(|d| d.id));
-                }
-                scope.dedup();
-            }
-            let query = retrieve::search_text(&text, previous_user);
-            let embedder = self.embedder().await;
-            let found = retrieve::retrieve(&self.store, embedder.as_ref(), &query, &scope, conv.project_id.as_deref(), 8, budget).await?;
-            let mut documents: Vec<String> = Vec::new();
-            for p in &found.passages {
-                if !documents.contains(&p.document) {
-                    documents.push(p.document.clone());
-                }
-            }
-            let _ = events.send(ChatEvent::Frame(Frame::Retrieved { method: found.method.as_str().to_string(), passages: found.passages.len(), documents }));
-            retrieval = Some(found.method.as_str().to_string());
-            passages = found.passages;
-        }
-
         let memory = if settings.memory_enabled { self.store.list_memory(Some(conv.project_id.as_deref()))? } else { Vec::new() };
         let instructions = project.map(|p| p.instructions).unwrap_or_default();
         let date = chrono::Local::now().format("%A %-d %B %Y").to_string();
+        // The folder this conversation works in, when it has one that is still authorised.
+        let workspace = match (&conv.workspace_id, conv.studio.as_str()) {
+            (Some(w), "code") => self.store.get_workspace(w).ok(),
+            _ => None,
+        };
 
         let (tx, mut rx) = unbounded_channel::<TurnEvent>();
         let out = events.clone();
@@ -286,29 +251,125 @@ impl App {
                 }
             }
         });
-        let input = TurnInput {
-            parts: Parts { studio: &conv.studio, kind: classification.kind, instructions: &instructions, memory: &memory, summary: &conv.summary, history: &history, user: &text, passages: &passages, date: &date, guidance: "" },
-            classification: classification.clone(),
-            plan,
-            tools: Vec::new(),
-            json_schema: None,
-            seed: None,
-            max_tokens: None,
-            retrieval,
-            floors: self.floors(),
-        };
-        let output = self.runner.run(input, Some(tx), cancel).await;
-        let _ = forward.await;
-        let output = output?;
 
-        self.record_stats(&output.card);
-        let answered_by = output.card.answered_by.as_ref().map(|a| a.model_id.clone());
-        let message = if output.content.trim().is_empty() {
+        let (content, reasoning, card) = if req.agent {
+            // The assistant works on the project itself: tools, approvals, one model throughout.
+            let Some(workspace) = workspace else {
+                return Err(Error::Invalid(match (&conv.workspace_id, conv.studio.as_str()) {
+                    (_, studio) if studio != "code" => "The coding assistant works in Code Studio conversations.".to_string(),
+                    (Some(_), _) => "This conversation's folder is no longer authorised. Choose a folder again.".to_string(),
+                    (None, _) => "Choose a project folder for this conversation first.".to_string(),
+                }));
+            };
+            let input = AgentInput { conv: &conv, workspace, text: &text, history: &history, previous_kind, mode, pinned: pinned.as_deref(), instructions: &instructions, memory: &memory, date: &date };
+            let output = self.agent_turn(input, &tx, &cancel).await;
+            drop(tx);
+            let _ = forward.await;
+            let output = output?;
+            (output.content, output.reasoning, output.card)
+        } else {
+            // Which documents are in play. Files attached to this message always are. Files
+            // attached earlier stay in play for questions that could be about them, so that an
+            // unrelated request ("now write a limerick") is not answered from the documents.
+            let mut attached: Vec<String> = Vec::new();
+            for m in messages.iter().filter(|m| m.role == "user") {
+                for doc in &m.attachments {
+                    if !attached.contains(doc) {
+                        attached.push(doc.clone());
+                    }
+                }
+            }
+            let library = req.use_library.unwrap_or(conv.studio == "research") && self.store.count_library(conv.project_id.as_deref())? > 0;
+            let classify = |has_documents: bool| route::classify(&ClassifyInput { text: &text, has_documents, has_tools: false, has_schema: false, studio: &conv.studio, previous: previous_kind });
+            let plain = classify(false);
+            let about_documents = matches!(plain.kind, TaskKind::Chat | TaskKind::Factual | TaskKind::Grounded | TaskKind::Summarize | TaskKind::Extract | TaskKind::Reason) || mentions_documents(&text);
+            let in_play = !user_msg.attachments.is_empty() || library || (!attached.is_empty() && about_documents);
+            let classification = if in_play { classify(true) } else { plain };
+
+            // Plan first (it decides which model's context window the sources must fit), then retrieve.
+            let fixed_tokens = 260 + estimate_tokens(&text) + if in_play { 1200 } else { 0 } + if workspace.is_some() { 900 } else { 0 };
+            let Planned { plan, candidates } = self.plan_for(&classification, mode, pinned.as_deref(), fixed_tokens, history_tokens).await?;
+            let first = plan.rungs.first();
+            let ctx = first.and_then(|r| candidates.iter().find(|c| c.model_id == r.model_id)).map(|c| c.ctx as usize).unwrap_or(4096);
+            let reserve = first.map(|r| (r.max_tokens + r.think_budget) as usize).unwrap_or(1024);
+            let room = ctx.saturating_sub(reserve + 300 + estimate_tokens(&text));
+
+            let mut passages: Vec<Passage> = Vec::new();
+            let mut retrieval: Option<String> = None;
+            if in_play {
+                let budget = (room * 55 / 100).max(400);
+                let mut scope = attached.clone();
+                if library && !scope.is_empty() {
+                    scope.extend(self.store.list_documents(conv.project_id.as_deref())?.into_iter().map(|d| d.id));
+                    if conv.project_id.is_some() {
+                        scope.extend(self.store.list_documents(None)?.into_iter().filter(|d| d.project_id.is_none()).map(|d| d.id));
+                    }
+                    scope.dedup();
+                }
+                let query = retrieve::search_text(&text, previous_user);
+                let embedder = self.embedder().await;
+                let found = retrieve::retrieve(&self.store, embedder.as_ref(), &query, &scope, conv.project_id.as_deref(), 8, budget).await?;
+                let mut documents: Vec<String> = Vec::new();
+                for p in &found.passages {
+                    if !documents.contains(&p.document) {
+                        documents.push(p.document.clone());
+                    }
+                }
+                let _ = events.send(ChatEvent::Frame(Frame::Retrieved { method: found.method.as_str().to_string(), passages: found.passages.len(), documents }));
+                retrieval = Some(found.method.as_str().to_string());
+                passages = found.passages;
+            }
+
+            // Project-aware chat: files of the workspace that the message names are put in
+            // front of the question, so "explain src/app.py" needs no copy and paste.
+            let mut asked = text.clone();
+            let mut guidance = String::new();
+            if let Some(ws) = &workspace {
+                let chars = (room * if in_play { 20 } else { 50 } / 100).max(300) * 3;
+                let (root, message) = (std::path::PathBuf::from(&ws.path), text.clone());
+                let brief = tokio::task::spawn_blocking(move || super::code::project_brief(&root, &message, chars)).await.map_err(Error::other)?;
+                if !brief.files.is_empty() {
+                    let names: Vec<String> = brief.files.iter().map(|(path, _)| path.clone()).collect();
+                    let _ = events.send(ChatEvent::Frame(Frame::Retrieved { method: "workspace_files".into(), passages: names.len(), documents: names }));
+                    let mut block = format!("Files from the project folder \"{}\":\n\n", ws.name);
+                    for (path, body) in &brief.files {
+                        block.push_str(&format!("{path}\n```{}\n{}\n```\n\n", crate::workspace::language_of(path), body.trim_end()));
+                    }
+                    asked = format!("{block}{text}");
+                }
+                if !brief.listing.is_empty() {
+                    guidance = format!("The user's project folder \"{}\" contains:\n{}You can only see files whose contents are included in the conversation.", ws.name, brief.listing);
+                }
+            }
+
+            let input = TurnInput {
+                parts: Parts { studio: &conv.studio, kind: classification.kind, instructions: &instructions, memory: &memory, summary: &conv.summary, history: &history, user: &asked, passages: &passages, date: &date, guidance: &guidance },
+                classification: classification.clone(),
+                plan,
+                tools: Vec::new(),
+                json_schema: None,
+                seed: None,
+                max_tokens: None,
+                retrieval,
+                floors: self.floors(),
+            };
+            let output = self.runner.run(input, Some(tx), cancel).await;
+            let _ = forward.await;
+            let output = output?;
+            (output.content, output.reasoning, output.card)
+        };
+
+        self.record_stats(&card);
+        let answered_by = card.answered_by.as_ref().map(|a| a.model_id.clone());
+        // An agent turn that did something is recorded even when the model wrote no closing
+        // words: the route card holds the steps taken and the files changed.
+        let acted = card.agent.as_ref().is_some_and(|a| !a.steps.is_empty());
+        let message = if content.trim().is_empty() && !acted {
             None
         } else {
-            let mut new = NewMessage::new("assistant", output.content);
-            new.reasoning = output.reasoning;
-            new.route = Some(serde_json::to_value(&output.card)?);
+            let mut new = NewMessage::new("assistant", content);
+            new.reasoning = reasoning;
+            new.route = Some(serde_json::to_value(&card)?);
             Some(self.store.append_message(id, new)?)
         };
         let mut conv = self.store.get_conversation(id)?;

@@ -4,7 +4,9 @@
 //! `App` owns the parts built elsewhere in this crate and wires them together. It has no
 //! network listener of its own; `waystone` (the server crate) and the desktop shell call it.
 
+pub mod agent;
 pub mod chat;
+pub mod code;
 pub mod complete;
 pub mod library;
 pub mod models;
@@ -192,7 +194,12 @@ pub enum AppEvent {
     },
     /// The coding assistant is waiting for the user to allow or refuse an action.
     Approval {
-        request: serde_json::Value,
+        request: crate::workspace::Approval,
+    },
+    /// A pending request was answered (allow, deny, allow_always) or withdrawn.
+    ApprovalResolved {
+        id: String,
+        decision: String,
     },
 }
 
@@ -261,6 +268,8 @@ pub struct App {
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Embedding work is done by one task at a time.
     pub(crate) indexing: tokio::sync::Mutex<()>,
+    /// Requests from the coding assistant that are waiting for the user's decision.
+    pub(crate) approvals: Mutex<HashMap<String, code::Pending>>,
 }
 
 fn make_private(dir: &Path) {
@@ -333,6 +342,7 @@ impl App {
             turns: Mutex::new(HashMap::new()),
             locks: Mutex::new(HashMap::new()),
             indexing: tokio::sync::Mutex::new(()),
+            approvals: Mutex::new(HashMap::new()),
         });
         app.spawn_background();
         Ok(app)

@@ -22,6 +22,7 @@ pub mod sandbox;
 pub mod store;
 pub mod turn;
 pub mod util;
+pub mod workspace;
 
 pub use error::{Error, Result};
 

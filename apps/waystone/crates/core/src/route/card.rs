@@ -65,6 +65,35 @@ pub struct Answered {
     pub publisher: String,
 }
 
+/// One tool use by the coding assistant.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AgentStep {
+    pub tool: String,
+    /// The arguments as the model gave them (the raw text when they were not valid JSON).
+    pub arguments: serde_json::Value,
+    /// What the tool returned, shortened.
+    pub result: String,
+    pub ok: bool,
+    /// `None`: nothing needed approval. "auto": allowed by the workspace's settings.
+    /// "allowed" or "denied": the user's decision.
+    pub approval: Option<String>,
+    /// What the assistant said before using the tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+}
+
+/// What the coding assistant did during an agent turn.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct AgentTrace {
+    pub steps: Vec<AgentStep>,
+    /// Files created or changed, relative to the workspace.
+    pub changed_files: Vec<String>,
+    /// Model calls made.
+    pub rounds: u32,
+    /// The task ended at the step limit instead of finishing by itself.
+    pub hit_limit: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RouteCard {
     pub kind: TaskKind,
@@ -95,6 +124,9 @@ pub struct RouteCard {
     pub stopped: bool,
     /// Everything ran on this device. Always true: Waystone has no remote inference path.
     pub local: bool,
+    /// Agent turns in the Code Studio: the tools used and the files changed.
+    #[serde(default)]
+    pub agent: Option<AgentTrace>,
 }
 
 impl RouteCard {
@@ -123,6 +155,7 @@ impl RouteCard {
             dropped_turns: 0,
             stopped: false,
             local: true,
+            agent: None,
         }
     }
 
