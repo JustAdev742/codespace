@@ -338,7 +338,22 @@ impl TurnRunner {
                     let source = code::extract_code(text, "python");
                     let hints = code::prompt_hints(input.parts.user);
                     match self.code.python_check(&source, &hints).await {
-                        Ok(run) if run.passed => checks.push(Check::new("runs", true, "the code loads and its smoke checks pass in the sandbox")),
+                        Ok(run) if run.passed => {
+                            checks.push(Check::new("runs", true, "the code loads and its smoke checks pass in the sandbox"));
+                            // Tests and examples the request itself states are the one exact check.
+                            let material = code::test_material(input.parts.user, kind == TaskKind::Code);
+                            if let Ok(Some(tests)) = self.code.python_user_tests(&source, &material).await {
+                                if tests.failures == 0 {
+                                    let what = if tests.ran == 1 { "the test given in the request".to_string() } else { format!("all {} tests given in the request", tests.ran) };
+                                    checks.push(Check::new("tests", true, format!("passes {what}")));
+                                } else {
+                                    let first: String = tests.failed.first().map(|f| f.chars().take(200).collect()).unwrap_or_default();
+                                    checks.push(Check::new("tests", false, format!("fails {} of {} tests given in the request: {first}", tests.failures, tests.ran)));
+                                    let list = tests.failed.iter().take(4).map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n");
+                                    feedback = Some(format!("Your code was run against the tests and examples in the request and {} of {} failed:\n{list}\nFix the code so that all of them pass and reply with the complete corrected code in one fenced block.", tests.failures, tests.ran));
+                                }
+                            }
+                        }
                         Ok(run) => {
                             let detail = if run.timed_out { "the code did not finish in the sandbox".to_string() } else { run.output.lines().last().unwrap_or("the code failed in the sandbox").chars().take(240).collect() };
                             checks.push(Check::new("runs", false, detail));

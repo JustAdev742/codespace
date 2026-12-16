@@ -27,6 +27,25 @@ pub struct CompletionRequest {
     pub model: Option<String>,
 }
 
+/// What Wayfinder would do with a request: how it is classified and the plan, with every
+/// model that was considered. Nothing is run.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Preview {
+    pub classification: route::Classification,
+    pub plan: route::Plan,
+    /// Per kind of check: the chance a wrong answer is caught and a right one rejected, and
+    /// how many calibration answers stand behind those figures.
+    pub checks: CheckQuality,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct CheckQuality {
+    pub detect: f64,
+    pub false_alarm: f64,
+    pub wrong_seen: u32,
+    pub right_seen: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Completion {
     pub content: String,
@@ -37,6 +56,20 @@ pub struct Completion {
 }
 
 impl App {
+    /// Classify a request and plan it without running anything. This is the planner the app
+    /// uses, on the models installed and the calibration stored on this device.
+    pub async fn preview(&self, text: &str, mode: Option<Mode>, model: Option<&str>, has_tools: bool) -> Result<Preview> {
+        let classification = route::classify(&ClassifyInput { text, has_documents: false, has_tools, has_schema: false, studio: "chat", previous: None });
+        let mode = mode.unwrap_or(self.settings().mode);
+        let Planned { plan, .. } = self.plan_for(&classification, mode, model, 220 + estimate_tokens(text), 0).await?;
+        let competence = self.hub.competence()?;
+        let runner = self.code_runner();
+        let can_run_code = self.settings().run_checks && runner.sandbox().isolation().confines_files();
+        let v = competence.verifier_for(&classification, can_run_code);
+        let (wrong_seen, right_seen) = competence.verifier_evidence_for(&classification, can_run_code);
+        Ok(Preview { classification, plan, checks: CheckQuality { detect: v.detect, false_alarm: v.false_alarm, wrong_seen, right_seen } })
+    }
+
     pub async fn complete(&self, req: CompletionRequest, events: Option<UnboundedSender<TurnEvent>>, cancel: CancellationToken) -> Result<Completion> {
         // System messages become the instructions; the rest is the conversation.
         let mut instructions = String::new();

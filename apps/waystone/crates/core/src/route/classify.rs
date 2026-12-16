@@ -132,6 +132,10 @@ pub struct Classification {
     pub only_json: bool,
     /// Programming language involved, when one can be told.
     pub language: Option<String>,
+    /// A coding request that states tests or examples its answer must satisfy, so the answer
+    /// can be checked exactly by running them.
+    #[serde(default)]
+    pub has_tests: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -287,7 +291,11 @@ pub fn classify(input: &ClassifyInput) -> Classification {
         Difficulty::Medium
     };
 
-    Classification { kind, difficulty, signals, wants_json, only_json: only, language }
+    let has_tests = matches!(kind, TaskKind::Code | TaskKind::Debug) && !crate::assay::code::test_material(text, kind == TaskKind::Code).is_empty();
+    if has_tests {
+        signals.push("the request states tests or examples the code must satisfy".into());
+    }
+    Classification { kind, difficulty, signals, wants_json, only_json: only, language, has_tests }
 }
 
 #[cfg(test)]

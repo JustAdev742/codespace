@@ -826,10 +826,19 @@ impl Store {
     }
 
     /// Replace a model's measured results (everything but its usage counters) in one step.
-    pub fn replace_calibration(&self, model_id: &str, rows: &[CalibrationRow]) -> Result<()> {
+    /// Store what a calibration run measured for a model, replacing what an earlier run
+    /// measured. With `kinds`, only those kinds of task were re-measured and only their rows
+    /// are replaced. What everyday use has added (`usage` rows) is kept either way.
+    pub fn replace_calibration(&self, model_id: &str, kinds: &[String], rows: &[CalibrationRow]) -> Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
-        tx.execute("DELETE FROM calibration WHERE model_id = ?1 AND strategy NOT LIKE 'usage%'", [model_id])?;
+        if kinds.is_empty() {
+            tx.execute("DELETE FROM calibration WHERE model_id = ?1 AND strategy NOT LIKE 'usage%'", [model_id])?;
+        } else {
+            for kind in kinds {
+                tx.execute("DELETE FROM calibration WHERE model_id = ?1 AND kind = ?2 AND strategy NOT LIKE 'usage%'", params![model_id, kind])?;
+            }
+        }
         for r in rows {
             tx.execute(
                 "INSERT INTO calibration(model_id, kind, strategy, n, passed, mean_ms, measured_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",

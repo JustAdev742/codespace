@@ -189,6 +189,294 @@ for _call in [{calls}]:
     )
 }
 
+/// Tests and examples a request carries about the code it wants: what the user themselves
+/// said must hold. Running them is the one check on code that is exact.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct TestMaterial {
+    /// Fenced blocks from the request that contain asserts, doctest examples or test functions.
+    pub blocks: Vec<String>,
+    /// Inline code that is itself a test: `assert f(1) == 2` or `f(1) == 2`.
+    pub spans: Vec<String>,
+    /// (call, expected value) pairs stated in prose: "`f(2)` should return `4`".
+    pub expectations: Vec<(String, String)>,
+}
+
+impl TestMaterial {
+    pub fn is_empty(&self) -> bool {
+        self.blocks.is_empty() && self.spans.is_empty() && self.expectations.is_empty()
+    }
+}
+
+fn test_block_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?m)^\s*(assert\s|>>> |def test_\w*\(|class \w+\((unittest\.)?TestCase\))").unwrap())
+}
+
+fn expectation_re(lenient: bool) -> &'static Regex {
+    static STRICT: OnceLock<Regex> = OnceLock::new();
+    static LENIENT: OnceLock<Regex> = OnceLock::new();
+    // A call in backticks, wording that states what it must evaluate to, a value in backticks.
+    let build = |verbs: &str| Regex::new(&format!(r"`([A-Za-z_][A-Za-z0-9_.]*\([^`\n]*\))`\s*(?:{verbs})\s*`([^`\n]+)`")).unwrap();
+    const STRICT_VERBS: &str = r"(?:should|must|has to|needs to|is expected to|is supposed to)\s+(?:return|give|be|equal|produce|yield|evaluate to|output)|→|->|=>|==";
+    if lenient {
+        LENIENT.get_or_init(|| build(&format!(r"{STRICT_VERBS}|returns|gives|yields|is|evaluates to|produces")))
+    } else {
+        STRICT.get_or_init(|| build(STRICT_VERBS))
+    }
+}
+
+fn inline_test_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^(?:assert\s+.+|[A-Za-z_][A-Za-z0-9_.]*\(.*\)\s*==\s*.+)$").unwrap())
+}
+
+/// Collect the tests a request carries. `lenient` also reads plain statements of behaviour
+/// ("`f(2)` returns `4`") as expectations. That is right when new code is being asked for; in
+/// a bug report the same words usually describe what goes wrong, so there only wording that
+/// states what should happen counts.
+pub fn test_material(prompt: &str, lenient: bool) -> TestMaterial {
+    let mut m = TestMaterial::default();
+    for b in extract_blocks(prompt) {
+        let python = matches!(b.lang.as_str(), "" | "python" | "py" | "python3" | "pycon" | "doctest" | "pytest");
+        if python && test_block_re().is_match(&b.code) && m.blocks.len() < 6 && b.code.len() <= 20_000 {
+            m.blocks.push(b.code);
+        }
+    }
+    let prose = fence_re().replace_all(prompt, " ");
+    for cap in expectation_re(lenient).captures_iter(&prose) {
+        let pair = (cap[1].trim().to_string(), cap[2].trim().to_string());
+        if m.expectations.len() < 16 && !m.expectations.contains(&pair) {
+            m.expectations.push(pair);
+        }
+    }
+    for cap in span_re().captures_iter(&prose) {
+        let span = cap[1].trim();
+        if inline_test_re().is_match(span) && m.spans.len() < 16 && !m.spans.iter().any(|x| x == span) {
+            m.spans.push(span.to_string());
+        }
+    }
+    m
+}
+
+/// The Python that runs a request's own tests against `solution.py`. It prints one line,
+/// `TESTS_MARK` followed by JSON: how many tests ran and what failed. A test that cannot be
+/// run for reasons that are not the solution's fault (it needs a fixture, a file, a name the
+/// request never defined) is left out rather than counted as a failure.
+fn user_tests_script() -> String {
+    format!(
+        r#"import ast as _ast, doctest as _doctest, json as _json, signal as _signal, sys as _sys, traceback as _tb, types as _types
+import solution as _sol
+_material = _json.load(open("material.json", encoding="utf-8"))
+_base = {{k: v for k, v in vars(_sol).items() if not k.startswith("__")}}
+_ran, _failed = 0, []
+
+def _alarm(*_):
+    raise TimeoutError("did not finish within 5 seconds")
+_signal.signal(_signal.SIGALRM, _alarm)
+
+def _from_solution(exc):
+    # Did the error come out of the code under test?
+    frames = _tb.extract_tb(exc.__traceback__)
+    return any(f.filename.endswith("solution.py") for f in frames)
+
+def _calls_solution(node):
+    for n in _ast.walk(node):
+        if isinstance(n, _ast.Call):
+            f = n.func
+            name = f.id if isinstance(f, _ast.Name) else (f.attr if isinstance(f, _ast.Attribute) else None)
+            if name in _base and callable(_base[name]):
+                return True
+    return False
+
+def _short(v):
+    r = repr(v)
+    return r if len(r) <= 160 else r[:157] + "..."
+
+def _run(label, fn):
+    # fn returns None when the test passes, or a message when it fails.
+    global _ran
+    _signal.alarm(5)
+    try:
+        msg = fn()
+    except AssertionError as e:
+        msg = label + " failed" + (": " + str(e) if str(e) else "")
+    except TimeoutError as e:
+        msg = label + " " + str(e)
+    except Exception as e:
+        if not _from_solution(e):
+            return
+        msg = label + " raised " + type(e).__name__ + ": " + str(e)
+    finally:
+        _signal.alarm(0)
+    _ran += 1
+    if msg:
+        _failed.append(msg[:400])
+
+def _compare(src_left, src_right, ns, label=None):
+    def go():
+        got = eval(src_left, ns)
+        want = eval(src_right, ns)
+        return None if got == want else src_left + " returned " + _short(got) + ", expected " + _short(want)
+    _run(label or src_left, go)
+
+def _assert_node(node, src, ns):
+    test = node.test
+    if isinstance(test, _ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], _ast.Eq):
+        left, right = _ast.get_source_segment(src, test.left), _ast.get_source_segment(src, test.comparators[0])
+        if left and right:
+            return _compare(left, right, ns)
+    code = compile(_ast.Module(body=[node], type_ignores=[]), "<test>", "exec")
+    _run((_ast.get_source_segment(src, node) or "assert").strip().splitlines()[0][:200], lambda: exec(code, ns))
+
+def _bind_imports(node, ns):
+    # Tests often import the code under another module name; point that name at the solution.
+    for alias in node.names:
+        if isinstance(node, _ast.Import):
+            try:
+                ns[(alias.asname or alias.name).split(".")[0]] = __import__(alias.name)
+            except Exception:
+                ns[alias.asname or alias.name.split(".")[0]] = _sol
+        else:
+            try:
+                mod = __import__(node.module or "", fromlist=[alias.name])
+                ns[alias.asname or alias.name] = getattr(mod, alias.name)
+            except Exception:
+                if alias.name in _base:
+                    ns[alias.asname or alias.name] = _base[alias.name]
+
+def _block(src):
+    ns = dict(_base)
+    examples = []
+    if ">>> " in src:
+        try:
+            examples = _doctest.DocTestParser().get_examples(src)
+        except Exception:
+            examples = []
+    if examples:
+        for ex in examples:
+            source, want = ex.source.strip(), ex.want.strip()
+            try:
+                tree = _ast.parse(source)
+            except SyntaxError:
+                return
+            if not want or want.startswith("Traceback"):
+                try:
+                    exec(compile(tree, "<example>", "exec"), ns)
+                except Exception:
+                    if want.startswith("Traceback"):
+                        continue
+                    return
+                continue
+            if len(tree.body) != 1 or not isinstance(tree.body[0], _ast.Expr) or not _calls_solution(tree):
+                continue
+            def go(source=source, want=want):
+                got = eval(source, ns)
+                if repr(got) == want or str(got) == want:
+                    return None
+                try:
+                    if got == _ast.literal_eval(want):
+                        return None
+                except Exception:
+                    pass
+                return source + " returned " + _short(got) + ", expected " + want[:160]
+            _run(source, go)
+        return
+    try:
+        tree = _ast.parse(src)
+    except SyntaxError:
+        return
+    for node in tree.body:
+        if isinstance(node, (_ast.Import, _ast.ImportFrom)):
+            _bind_imports(node, ns)
+        elif isinstance(node, _ast.Assert) and _calls_solution(node):
+            _assert_node(node, src, ns)
+        elif isinstance(node, _ast.FunctionDef) and node.name.startswith("test") and not node.args.args and _calls_solution(node):
+            code = compile(_ast.Module(body=[node], type_ignores=[]), "<test>", "exec")
+            scope = dict(ns)
+            try:
+                exec(code, scope)
+            except Exception:
+                continue
+            _run(node.name + "()", lambda f=scope[node.name]: f())
+        elif isinstance(node, _ast.ClassDef) and _calls_solution(node) and any("TestCase" in _ast.unparse(b) for b in node.bases):
+            import unittest
+            scope = dict(ns)
+            scope.setdefault("unittest", unittest)
+            scope.setdefault("TestCase", unittest.TestCase)
+            try:
+                exec(compile(_ast.Module(body=[node], type_ignores=[]), "<test>", "exec"), scope)
+                cls = scope[node.name]
+                names = unittest.defaultTestLoader.getTestCaseNames(cls)
+            except Exception:
+                continue
+            for name in names:
+                def go(name=name, cls=cls):
+                    case = cls(name)
+                    try:
+                        case.setUp()
+                        getattr(case, name)()
+                    finally:
+                        try:
+                            case.tearDown()
+                        except Exception:
+                            pass
+                    return None
+                _run(node.name + "." + name, go)
+
+for _src in _material.get("blocks", []):
+    try:
+        _block(_src)
+    except Exception:
+        pass
+for _call, _want in _material.get("expectations", []):
+    try:
+        _tree = _ast.parse(_call, mode="eval")
+        _ast.parse(_want, mode="eval")
+    except SyntaxError:
+        continue
+    if not _calls_solution(_tree):
+        continue
+    try:
+        eval(_want, dict(_base))
+    except Exception:
+        continue
+    _compare(_call, _want, dict(_base))
+for _span in _material.get("spans", []):
+    _text = _span if _span.startswith("assert") else "assert " + _span
+    try:
+        _tree = _ast.parse(_text)
+    except SyntaxError:
+        continue
+    _node = _tree.body[0]
+    if len(_tree.body) == 1 and isinstance(_node, _ast.Assert) and _calls_solution(_node):
+        _ns = dict(_base)
+        try:
+            # Both sides must be computable: `f(n) == f(n - 1) + 1` is a property, not a test.
+            for _name in {{n.id for n in _ast.walk(_node) if isinstance(n, _ast.Name)}}:
+                if _name not in _ns and not hasattr(__builtins__, _name):
+                    raise NameError(_name)
+        except NameError:
+            continue
+        _assert_node(_node, _text, _ns)
+
+print("{mark}" + _json.dumps({{"ran": _ran, "failed": _failed[:8], "failures": len(_failed)}}))
+"#,
+        mark = TESTS_MARK
+    )
+}
+
+/// Outcome of running a request's own tests.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UserTestRun {
+    /// Tests that could be run.
+    pub ran: u32,
+    /// How many of them failed.
+    pub failures: u32,
+    /// What failed, most useful first (at most eight).
+    pub failed: Vec<String>,
+    pub timed_out: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct TestRun {
     pub passed: bool,
@@ -207,6 +495,7 @@ pub struct CodeRunner {
 }
 
 const OK_MARK: &str = "TRAIL_OK";
+const TESTS_MARK: &str = "WAYSTONE_TESTS ";
 
 impl CodeRunner {
     pub fn new(sandbox: Sandbox) -> CodeRunner {
@@ -275,6 +564,32 @@ impl CodeRunner {
     /// Load the code and run the smoke checks a request implies (see [`prompt_hints`]).
     pub async fn python_check(&self, code: &str, hints: &PromptHints) -> Result<TestRun> {
         self.python_tests(code, &smoke_script(hints)).await
+    }
+
+    /// Run the tests a request carries (see [`test_material`]) against `code`. `None` when
+    /// none of them could be run, so there is nothing to report.
+    pub async fn python_user_tests(&self, code: &str, material: &TestMaterial) -> Result<Option<UserTestRun>> {
+        if material.is_empty() {
+            return Ok(None);
+        }
+        // The material travels as a data file, never as source text.
+        let payload = serde_json::to_string(material)?;
+        let script = user_tests_script();
+        let out = self.run_python(&[("solution.py", code), ("material.json", &payload), ("user_tests.py", &script)], "user_tests.py", Duration::from_secs(40)).await?;
+        if out.timed_out {
+            return Ok(Some(UserTestRun { ran: 1, failures: 1, failed: vec!["the tests did not finish in time".into()], timed_out: true }));
+        }
+        let Some(line) = out.stdout.lines().rev().find_map(|l| l.strip_prefix(TESTS_MARK)) else {
+            // The solution did not even import; the smoke check reports that.
+            return Ok(None);
+        };
+        let v: serde_json::Value = serde_json::from_str(line).map_err(Error::other)?;
+        let ran = v["ran"].as_u64().unwrap_or(0) as u32;
+        if ran == 0 {
+            return Ok(None);
+        }
+        let failed: Vec<String> = v["failed"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        Ok(Some(UserTestRun { ran, failures: v["failures"].as_u64().unwrap_or(failed.len() as u64) as u32, failed, timed_out: false }))
     }
 
     /// Can JavaScript be syntax-checked here?
@@ -372,6 +687,56 @@ mod tests {
             assert!(runner.javascript_syntax("export const f = (a) => a.map((x) => x * 2);").await.unwrap().passed);
             assert!(!runner.javascript_syntax("const f = (a => ;").await.unwrap().passed);
         }
+    }
+
+    #[test]
+    fn finds_the_tests_a_request_carries() {
+        let prompt = "Write `slugify(title)`. `slugify(\"Hello World\")` should return `\"hello-world\"` and `slugify(\"\")` -> `\"\"`.\nIt must also satisfy `slugify(\"A  B\") == \"a-b\"`.\n```python\nassert slugify(\"x\") == \"x\"\n```\n```bash\npip install nothing\n```";
+        let m = test_material(prompt, false);
+        assert_eq!(m.blocks.len(), 1);
+        assert_eq!(m.expectations, [("slugify(\"Hello World\")".to_string(), "\"hello-world\"".to_string()), ("slugify(\"\")".to_string(), "\"\"".to_string())]);
+        assert_eq!(m.spans, ["slugify(\"A  B\") == \"a-b\""]);
+        // A bug report says what goes wrong in the same words a specification uses for what is right.
+        let report = "`fib(0)` returns `1`, which is wrong. `fib(0)` should be `0`.";
+        assert_eq!(test_material(report, false).expectations, [("fib(0)".to_string(), "0".to_string())]);
+        assert_eq!(test_material(report, true).expectations.len(), 2);
+        assert!(test_material("Explain what `len(x)` does. No tests here.", true).is_empty());
+        assert!(test_material("```python\ndef f(x):\n    return x\n```", true).is_empty());
+    }
+
+    #[tokio::test]
+    async fn runs_the_tests_a_request_carries() {
+        let runner = CodeRunner::new(Sandbox::detect(&[]));
+        if let Some(why) = runner.python_unavailable() {
+            eprintln!("SKIPPED: {why}");
+            return;
+        }
+        let prompt = "`add(2, 3)` should return `5`. Also `add(-1, 1) == 0`.\n```python\nfrom calc import add\n\ndef add(a, b):\n    return a - b  # the reported bug\n\nassert add(10, 5) == 15\n\ndef test_zero():\n    assert add(0, 0) == 0\n\ndef test_needs_fixture(tmp_path):\n    assert add(1, 1) == 3\n```\n```\n>>> add(1, 2)\n3\n>>> add('a', 'b')\n'ab'\n```";
+        let material = test_material(prompt, false);
+        let good = "def add(a, b):\n    return a + b\n";
+        let run = runner.python_user_tests(good, &material).await.unwrap().expect("tests ran");
+        assert_eq!((run.ran, run.failures), (6, 0), "{run:?}");
+        // The block's own copy of the buggy function must not replace the code under test,
+        // and the test that needs a fixture is left out rather than counted.
+        let bad = "def add(a, b):\n    return a - b\n";
+        let run = runner.python_user_tests(bad, &material).await.unwrap().expect("tests ran");
+        assert_eq!(run.ran, 6);
+        assert_eq!(run.failures, 5, "{run:?}");
+        assert!(run.failed.iter().any(|f| f.contains("add(2, 3) returned -1, expected 5")), "{run:?}");
+        assert!(run.failed.iter().any(|f| f.contains("TypeError")), "{run:?}");
+        // Code that hangs fails its test instead of hanging the check.
+        let hangs = "def add(a, b):\n    while True:\n        pass\n";
+        let run = runner.python_user_tests(hangs, &test_material("`add(1, 1)` should be `2`.", false)).await.unwrap().expect("tests ran");
+        assert_eq!((run.ran, run.failures), (1, 1));
+        assert!(run.failed[0].contains("did not finish"), "{run:?}");
+        // Nothing runnable: nothing to report.
+        assert!(runner.python_user_tests(good, &test_material("`other(1)` should be `2`.", false)).await.unwrap().is_none());
+        // unittest classes work too.
+        let cls = "```python\nimport unittest\nclass T(unittest.TestCase):\n    def test_sum(self):\n        self.assertEqual(add(2, 2), 4)\n    def test_neg(self):\n        self.assertEqual(add(-2, 2), 0)\n```";
+        let run = runner.python_user_tests(bad, &test_material(cls, false)).await.unwrap().expect("tests ran");
+        assert_eq!((run.ran, run.failures), (2, 2), "{run:?}");
+        let run = runner.python_user_tests(good, &test_material(cls, false)).await.unwrap().expect("tests ran");
+        assert_eq!((run.ran, run.failures), (2, 0), "{run:?}");
     }
 
     #[tokio::test]

@@ -1,0 +1,60 @@
+{
+  "version": "0.1.0",
+  "hardware": {
+    "os": "linux",
+    "os_version": "Linux (Ubuntu 24.04)",
+    "arch": "x86_64",
+    "cpu_brand": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "physical_cores": 4,
+    "logical_cores": 4,
+    "simd": [
+      "sse4.2",
+      "avx",
+      "avx2",
+      "fma",
+      "f16c",
+      "avx512f",
+      "avx512vnni"
+    ],
+    "ram_total_mb": 16087,
+    "ram_available_mb": 14768,
+    "gpus": [],
+    "battery": null,
+    "disk_free_mb": 37870,
+    "mem_bandwidth_gibs": 19.7,
+    "class": "desktop"
+  },
+  "engine": {
+    "found": true,
+    "path": "/home/user/cairn-dev/llama-build/bin/llama-server",
+    "runtime": "llama.cpp (llama-server)"
+  },
+  "sandbox": {
+    "isolation": "bubblewrap",
+    "description": "Sandboxed with bubblewrap: no network, writes limited to the workspace, credential folders hidden.",
+    "runs_code": true
+  },
+  "offline": false,
+  "loaded": [],
+  "installed": 3,
+  "embeddings": false,
+  "recommended_tier": "boulder",
+  "data_dir": "/home/user/cairn-dev/data-eval",
+  "models_dir": "/home/user/cairn-dev/data-eval/models",
+  "busy": [],
+  "settings": {
+    "mode": "balanced",
+    "offline": false,
+    "memory_enabled": true,
+    "ctx_tokens": null,
+    "model_memory_mb": null,
+    "threads": null,
+    "use_gpu": true,
+    "idle_unload_minutes": 10,
+    "battery_aware": true,
+    "run_checks": true,
+    "show_reasoning": false,
+    "theme": "system",
+    "onboarded": false
+  }
+}

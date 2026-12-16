@@ -139,11 +139,24 @@ jobs:
           ./target/release/${{ matrix.binary }} doctor
 
       - name: Unit tests on this platform
-        # Not yet required outside Linux: the sandbox differs per system. The log shows
-        # what passes.
+        # Not yet required outside Linux: the sandbox differs per system. This step may fail
+        # without failing the build, so the next step puts what passed on the run's summary.
         if: runner.os != 'Linux'
         continue-on-error: true
-        run: cargo test --workspace --locked
+        run: |
+          set -o pipefail
+          cargo test --workspace --locked 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+
+      - name: Report unit tests
+        if: always() && runner.os != 'Linux'
+        run: |
+          {
+            echo "### Unit tests (${{ matrix.name }})"
+            echo
+            echo '```'
+            perl -pe 's/\e\[[0-9;]*m//g' "$RUNNER_TEMP/unit-tests.log" | grep -E '^test result:|\.\.\. FAILED$|^error' || echo "no test results were produced"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:

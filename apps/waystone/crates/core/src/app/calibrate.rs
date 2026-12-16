@@ -16,8 +16,8 @@ use crate::catalog::Role;
 use crate::engine::{ChatMessage, ToolSpec};
 use crate::error::{Error, Result};
 use crate::route::card::StageOutcome;
-use crate::route::plan::{CHECK_RIGHT, CHECK_WRONG};
-use crate::route::{Mode, TaskKind};
+use crate::route::plan::{CHECK_RIGHT, CHECK_TESTS_RIGHT, CHECK_TESTS_WRONG, CHECK_WRONG};
+use crate::route::{self, ClassifyInput, Mode, TaskKind};
 use crate::store::CalibrationRow;
 use crate::util::now_ms;
 use serde::{Deserialize, Serialize};
@@ -69,6 +69,12 @@ impl Task {
             .collect()
     }
 
+    /// Does the planner see this task as a coding request that carries its own tests?
+    fn has_tests(&self) -> bool {
+        let text = self.messages.iter().rev().find(|m| m.role == "user").map(|m| m.content.as_str()).unwrap_or("");
+        route::classify(&ClassifyInput { text, has_documents: false, has_tools: !self.tools.is_empty(), has_schema: false, studio: "chat", previous: None }).has_tests
+    }
+
     fn chat_messages(&self) -> Vec<ChatMessage> {
         self.messages
             .iter()
@@ -92,6 +98,8 @@ pub struct TaskResult {
     pub right: bool,
     /// The answer passed its checks (so it would have been shown without escalating).
     pub accepted: bool,
+    /// The request stated tests of its own, so the check was running them.
+    pub has_tests: bool,
     pub ms: u64,
     pub info: String,
 }
@@ -132,7 +140,13 @@ pub(crate) fn rows_from(model_id: &str, results: &[TaskResult], at: i64) -> Vec<
         graded.1 += i64::from(r.right);
         graded.2 += r.ms as f64;
         // Checks are judged on what they did with this answer: caught it, or let it through.
-        let (key, hit) = if r.right { (CHECK_RIGHT, !r.accepted) } else { (CHECK_WRONG, !r.accepted) };
+        let key = match (r.has_tests, r.right) {
+            (false, true) => CHECK_RIGHT,
+            (false, false) => CHECK_WRONG,
+            (true, true) => CHECK_TESTS_RIGHT,
+            (true, false) => CHECK_TESTS_WRONG,
+        };
+        let hit = !r.accepted;
         let check = table.entry((kind, key.to_string())).or_default();
         check.0 += 1;
         check.1 += i64::from(hit);
@@ -158,7 +172,8 @@ fn report_of(model_id: &str, total: u32, skipped: u32, results: Vec<TaskResult>,
 impl App {
     /// Measure one installed chat model on the calibration tasks and store what was learned.
     /// Progress is announced as `calibration` events. Stopping keeps what was measured so far.
-    pub async fn calibrate(&self, model_id: &str, cancel: CancellationToken) -> Result<CalibrationReport> {
+    /// With `kinds`, only tasks of those kinds are run and only their results are replaced.
+    pub async fn calibrate(&self, model_id: &str, kinds: &[TaskKind], cancel: CancellationToken) -> Result<CalibrationReport> {
         let (facts, installed) = self.hub.facts(model_id)?;
         if installed.is_none() {
             return Err(Error::NotFound(format!("The model \"{model_id}\" is not installed.")));
@@ -166,7 +181,10 @@ impl App {
         if facts.role != Role::Chat {
             return Err(Error::Invalid("Only chat models are calibrated.".into()));
         }
-        let set = tasks();
+        let set: Vec<&Task> = tasks().iter().filter(|t| kinds.is_empty() || TaskKind::parse(&t.kind).is_some_and(|k| kinds.contains(&k))).collect();
+        if set.is_empty() {
+            return Err(Error::Invalid("There are no calibration tasks of that kind.".into()));
+        }
         let total = set.len() as u32;
         let started = Instant::now();
         let progress = |done: u32, state: &str, message: String| {
@@ -233,6 +251,7 @@ impl App {
                 strategy: stage.strategy.clone(),
                 right: verdict.passed,
                 accepted: stage.outcome == StageOutcome::Accepted,
+                has_tests: task.has_tests(),
                 ms: task_started.elapsed().as_millis() as u64,
                 info: verdict.info,
             });
@@ -240,7 +259,11 @@ impl App {
 
         // Partial results are still observations; an empty run must not wipe an earlier one.
         if !results.is_empty() {
-            self.store.replace_calibration(model_id, &rows_from(model_id, &results, now_ms()))?;
+            // A stopped run replaces only the kinds it got to.
+            let mut replaced: Vec<String> = if kinds.is_empty() && !stopped && failure.is_none() { Vec::new() } else { results.iter().map(|r| r.kind.as_str().to_string()).collect() };
+            replaced.sort();
+            replaced.dedup();
+            self.store.replace_calibration(model_id, &replaced, &rows_from(model_id, &results, now_ms()))?;
         }
         let report = report_of(model_id, total, skipped, results, started.elapsed().as_secs_f64(), stopped);
         match failure {
@@ -277,7 +300,7 @@ impl App {
         let app = Arc::clone(self);
         let id = model_id.to_string();
         tokio::spawn(async move {
-            let _ = app.calibrate(&id, cancel).await;
+            let _ = app.calibrate(&id, &[], cancel).await;
             *app.calibrating.lock().unwrap_or_else(|e| e.into_inner()) = None;
         });
         Ok(tasks().len() as u32)
@@ -343,7 +366,7 @@ mod tests {
 
     #[test]
     fn results_become_planner_rows() {
-        let r = |id: &str, kind: TaskKind, right: bool, accepted: bool| TaskResult { task_id: id.into(), kind, strategy: "code_check".into(), right, accepted, ms: 1000, info: String::new() };
+        let r = |id: &str, kind: TaskKind, right: bool, accepted: bool| TaskResult { task_id: id.into(), kind, strategy: "code_check".into(), right, accepted, has_tests: false, ms: 1000, info: String::new() };
         let results = vec![
             r("a", TaskKind::Code, true, true),
             r("b", TaskKind::Code, true, false),  // a right answer the checks rejected
@@ -370,5 +393,25 @@ mod tests {
 
         let report = report_of("m", 5, 0, results, 1.0, false);
         assert_eq!((report.right, report.by_kind[0].caught, report.by_kind[0].false_alarms), (2, 1, 1));
+    }
+
+    #[test]
+    fn requests_that_state_their_own_tests_are_recognised() {
+        let carrying: Vec<&str> = tasks().iter().filter(|t| t.has_tests()).map(|t| t.id.as_str()).collect();
+        assert_eq!(carrying, ["code-07", "code-08", "debug-07", "debug-08"]);
+    }
+
+    #[test]
+    fn checks_that_run_the_requests_tests_are_measured_on_their_own() {
+        let r = |id: &str, right: bool, accepted: bool| TaskResult { task_id: id.into(), kind: TaskKind::Code, strategy: "code_check".into(), right, accepted, has_tests: true, ms: 1000, info: String::new() };
+        let rows = rows_from("m", &[r("a", false, false), r("b", false, false), r("c", true, true)], 5);
+        let get = |strategy: &str| rows.iter().find(|x| x.strategy == strategy).map(|x| (x.n, x.passed));
+        assert_eq!(get(CHECK_TESTS_WRONG), Some((2, 2)));
+        assert_eq!(get(CHECK_TESTS_RIGHT), Some((1, 0)));
+        // They say nothing about the smoke test that checks other code.
+        assert_eq!((get(CHECK_WRONG), get(CHECK_RIGHT)), (None, None));
+        let c = crate::route::plan::Competence::from_rows(&rows);
+        assert_eq!(c.verifier(TaskKind::Code), crate::route::plan::verifier(TaskKind::Code));
+        assert_eq!(c.expect("m", 2.0, TaskKind::Code).1, 3);
     }
 }

@@ -1,0 +1,528 @@
+[
+  {
+    "model_id": "qwen3.5-2b-q4km",
+    "total": 50,
+    "done": 50,
+    "right": 40,
+    "skipped": 0,
+    "by_kind": [
+      {
+        "kind": "code",
+        "n": 6,
+        "right": 4,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "debug",
+        "n": 6,
+        "right": 5,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "extract",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "factual",
+        "n": 4,
+        "right": 4,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "grounded",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 1
+      },
+      {
+        "kind": "instruct",
+        "n": 6,
+        "right": 2,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "math",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "reason",
+        "n": 6,
+        "right": 4,
+        "caught": 1,
+        "false_alarms": 0
+      },
+      {
+        "kind": "tools",
+        "n": 4,
+        "right": 3,
+        "caught": 0,
+        "false_alarms": 0
+      }
+    ],
+    "seconds": 1051.847054342,
+    "stopped": false,
+    "results": [
+      {
+        "task_id": "reason-01",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "ms": 59081,
+        "info": "got=mara"
+      },
+      {
+        "task_id": "reason-02",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "ms": 98075,
+        "info": "got=b"
+      },
+      {
+        "task_id": "reason-03",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": false,
+        "accepted": false,
+        "ms": 147776,
+        "info": "got=check: cleo (mon) -> ada (tue) -> ben (wed"
+      },
+      {
+        "task_id": "reason-04",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "ms": 144641,
+        "info": "got=hugo"
+      },
+      {
+        "task_id": "reason-05",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": false,
+        "accepted": true,
+        "ms": 65296,
+        "info": "got=yes"
+      },
+      {
+        "task_id": "reason-06",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "ms": 63082,
+        "info": "got=left"
+      },
+      {
+        "task_id": "math-01",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "ms": 7278,
+        "info": "got=9988062.0"
+      },
+      {
+        "task_id": "math-02",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "ms": 17800,
+        "info": "got=220.8"
+      },
+      {
+        "task_id": "math-03",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "ms": 34036,
+        "info": "got=12537.0"
+      },
+      {
+        "task_id": "math-04",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "ms": 24958,
+        "info": "got=20.0"
+      },
+      {
+        "task_id": "math-05",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "ms": 43788,
+        "info": "got=5624.32"
+      },
+      {
+        "task_id": "math-06",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "ms": 114587,
+        "info": "got=4.0"
+      },
+      {
+        "task_id": "code-01",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 11421,
+        "info": ""
+      },
+      {
+        "task_id": "code-02",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 7583,
+        "info": ""
+      },
+      {
+        "task_id": "code-03",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "ms": 14113,
+        "info": "    assert title_case(\"the lord of the rings\") == \"The Lord of the Rings\" |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "code-04",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 13029,
+        "info": ""
+      },
+      {
+        "task_id": "code-05",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "ms": 13085,
+        "info": "    rotated[j][rows - 1 - i] = matrix[i][j] |     ~~~~~~~^^^ | IndexError: list index out of range"
+      },
+      {
+        "task_id": "code-06",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 21654,
+        "info": ""
+      },
+      {
+        "task_id": "debug-01",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "ms": 5556,
+        "info": "    assert last_n([1, 2, 3], 0) == [] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "debug-02",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 3744,
+        "info": ""
+      },
+      {
+        "task_id": "debug-03",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 6390,
+        "info": ""
+      },
+      {
+        "task_id": "debug-04",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 7451,
+        "info": ""
+      },
+      {
+        "task_id": "debug-05",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 5627,
+        "info": ""
+      },
+      {
+        "task_id": "debug-06",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "ms": 3600,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-01",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 2363,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-02",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": false,
+        "accepted": true,
+        "ms": 1819,
+        "info": "equals(equals)"
+      },
+      {
+        "task_id": "instruct-03",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": false,
+        "accepted": true,
+        "ms": 944,
+        "info": "equals(equals)"
+      },
+      {
+        "task_id": "instruct-04",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": false,
+        "accepted": true,
+        "ms": 1170,
+        "info": "exact_words(words=7)"
+      },
+      {
+        "task_id": "instruct-05",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 4467,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-06",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": false,
+        "accepted": true,
+        "ms": 3222,
+        "info": "lines_equal(got=['1', '2', '3 fizz', '4', '5 buzz', '6', '7', '8', '9', '10', '11', '12'])"
+      },
+      {
+        "task_id": "extract-01",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "ms": 6326,
+        "info": ""
+      },
+      {
+        "task_id": "extract-02",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "ms": 4967,
+        "info": ""
+      },
+      {
+        "task_id": "extract-03",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "ms": 5091,
+        "info": ""
+      },
+      {
+        "task_id": "extract-04",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "ms": 3152,
+        "info": ""
+      },
+      {
+        "task_id": "extract-05",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "ms": 4655,
+        "info": ""
+      },
+      {
+        "task_id": "extract-06",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "ms": 5126,
+        "info": ""
+      },
+      {
+        "task_id": "grounded-01",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "ms": 4912,
+        "info": "got=pilar nakagawa"
+      },
+      {
+        "task_id": "grounded-02",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "ms": 4136,
+        "info": "got=14.0"
+      },
+      {
+        "task_id": "grounded-03",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "ms": 10593,
+        "info": "got=1475.0"
+      },
+      {
+        "task_id": "grounded-04",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": false,
+        "ms": 2967,
+        "info": "got=potatoes"
+      },
+      {
+        "task_id": "grounded-05",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "ms": 7882,
+        "info": "got=4800.0"
+      },
+      {
+        "task_id": "grounded-06",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "ms": 7344,
+        "info": "marker=True missing=[] forbidden=[]"
+      },
+      {
+        "task_id": "tools-01",
+        "kind": "tools",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 5598,
+        "info": "ok"
+      },
+      {
+        "task_id": "tools-02",
+        "kind": "tools",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 4987,
+        "info": "ok"
+      },
+      {
+        "task_id": "tools-03",
+        "kind": "tools",
+        "strategy": "direct",
+        "right": false,
+        "accepted": true,
+        "ms": 2420,
+        "info": "calls=['get_stock_level']"
+      },
+      {
+        "task_id": "tools-04",
+        "kind": "tools",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 4130,
+        "info": "ok"
+      },
+      {
+        "task_id": "factual-01",
+        "kind": "factual",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 1106,
+        "info": "got=canberra"
+      },
+      {
+        "task_id": "factual-02",
+        "kind": "factual",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 806,
+        "info": "got=jane austen"
+      },
+      {
+        "task_id": "factual-03",
+        "kind": "factual",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 5429,
+        "info": "marker=True missing=[] forbidden=[]"
+      },
+      {
+        "task_id": "factual-04",
+        "kind": "factual",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "ms": 12558,
+        "info": "marker=True missing=[] forbidden=[]"
+      }
+    ]
+  }
+]

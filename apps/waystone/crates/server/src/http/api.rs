@@ -38,6 +38,7 @@ pub fn routes() -> Router<ServerState> {
         .route("/models/{id}/measure", post(measure_model))
         .route("/models/{id}/calibrate", post(calibrate_model).delete(stop_calibration))
         .route("/calibration", get(calibration))
+        .route("/plan", post(plan_preview))
         .route("/projects", get(list_projects).post(create_project))
         .route("/projects/{id}", patch(update_project).delete(delete_project))
         .route("/conversations", get(list_conversations).post(create_conversation))
@@ -560,6 +561,23 @@ async fn decide_approval(State(s): State<ServerState>, Path(id): Path<String>, A
 }
 
 // ---- privacy ----
+
+#[derive(Deserialize)]
+struct PlanBody {
+    text: String,
+    mode: Option<Mode>,
+    model: Option<String>,
+    #[serde(default)]
+    has_tools: bool,
+}
+
+/// What Wayfinder would do with a request, without running a model.
+async fn plan_preview(State(s): State<ServerState>, ApiJson(body): ApiJson<PlanBody>) -> ApiResult<impl IntoResponse> {
+    if body.text.trim().is_empty() {
+        return Err(Error::Invalid("Send the request text as \"text\".".into()).into());
+    }
+    Ok(Json(s.app.preview(&body.text, body.mode, body.model.as_deref(), body.has_tools).await?))
+}
 
 async fn privacy(State(s): State<ServerState>) -> ApiResult<impl IntoResponse> {
     Ok(Json(s.app.privacy()?))

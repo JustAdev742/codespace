@@ -260,6 +260,11 @@ impl LlamaServer {
     }
 
     /// The last lines the worker printed.
+    /// Process id of the engine's worker (0 if the system did not report one).
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
+
     pub fn log_tail(&self, lines: usize) -> String {
         let l = self.log.lock().unwrap();
         l.iter().rev().take(lines).rev().cloned().collect::<Vec<_>>().join("\n")

@@ -93,6 +93,9 @@ pub struct RunOutput {
     pub stdout: String,
     pub stderr: String,
     pub timed_out: bool,
+    /// Stopped for going over its memory limit. Set where the limit is kept by watching the
+    /// program (macOS); elsewhere the system refuses the allocation and the program fails.
+    pub over_memory: bool,
     pub truncated: bool,
     pub duration_ms: u64,
     pub isolation: Isolation,
@@ -100,7 +103,7 @@ pub struct RunOutput {
 
 impl RunOutput {
     pub fn success(&self) -> bool {
-        self.code == Some(0) && !self.timed_out
+        self.code == Some(0) && !self.timed_out && !self.over_memory
     }
 
     /// Output as one block for showing to a model or a person: stdout, then stderr.
@@ -117,6 +120,9 @@ impl RunOutput {
         }
         if self.timed_out {
             s.push_str("\n[stopped: time limit reached]");
+        }
+        if self.over_memory {
+            s.push_str("\n[stopped: memory limit reached]");
         }
         // Keep the end of long output: errors and test summaries are printed last.
         let n = s.chars().count();
@@ -316,25 +322,38 @@ impl Sandbox {
         let out_task = tokio::spawn(read(child.stdout.take().map(|s| Box::new(s) as _)));
         let err_task = tokio::spawn(read(child.stderr.take().map(|s| Box::new(s) as _)));
         let pid = child.id();
-        let (status, timed_out) = match tokio::time::timeout(spec.timeout, child.wait()).await {
-            Ok(s) => {
-                // Anything the program left running in its session is stopped with it.
-                #[cfg(unix)]
-                if let Some(pid) = pid {
-                    // SAFETY: signal the session we created with setsid; the leader has exited.
-                    unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
+        // macOS does not enforce an address-space limit, so there the memory limit is kept by
+        // watching what the program's process group has resident and stopping it when that
+        // goes over. Everywhere else the limit set before exec does the work.
+        let watched = if cfg!(target_os = "macos") { spec.memory_mb.zip(pid) } else { None };
+        let deadline = tokio::time::sleep(spec.timeout);
+        tokio::pin!(deadline);
+        let mut tick = tokio::time::interval(MEMORY_WATCH_EVERY);
+        let ended = loop {
+            tokio::select! {
+                s = child.wait() => break Ended::Exited(s.ok()),
+                _ = &mut deadline => break Ended::TimedOut,
+                _ = tick.tick(), if watched.is_some() => {
+                    if let Some((limit_mb, pgid)) = watched
+                        && group_memory_mb(pgid).await.is_some_and(|mb| mb > limit_mb)
+                    {
+                        break Ended::OverMemory;
+                    }
                 }
-                (s.ok(), false)
             }
-            Err(_) => {
-                #[cfg(unix)]
-                if let Some(pid) = pid {
-                    // SAFETY: signal the whole session we created with setsid.
-                    unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
-                }
-                let _ = pid;
+        };
+        // Whatever is still running in the session we created with setsid is stopped: the
+        // program itself when a limit was reached, and anything it left behind otherwise.
+        #[cfg(unix)]
+        if let Some(pid) = pid {
+            // SAFETY: signals only the session this function created.
+            unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
+        }
+        let (status, timed_out, over_memory) = match ended {
+            Ended::Exited(status) => (status, false, false),
+            stopped => {
                 let _ = child.start_kill();
-                (child.wait().await.ok(), true)
+                (child.wait().await.ok(), matches!(stopped, Ended::TimedOut), matches!(stopped, Ended::OverMemory))
             }
         };
         let (stdout, t1) = tokio::time::timeout(Duration::from_secs(2), out_task).await.ok().and_then(|r| r.ok()).unwrap_or_default();
@@ -344,11 +363,48 @@ impl Sandbox {
             stdout,
             stderr,
             timed_out,
+            over_memory,
             truncated: t1 || t2,
             duration_ms: started.elapsed().as_millis() as u64,
             isolation: self.isolation,
         })
     }
+}
+
+/// How a sandboxed program's run ended.
+enum Ended {
+    Exited(Option<std::process::ExitStatus>),
+    TimedOut,
+    OverMemory,
+}
+
+/// How often the memory of a watched program is read.
+const MEMORY_WATCH_EVERY: Duration = Duration::from_millis(250);
+
+/// Resident memory, in MiB, of every process in a process group, as `ps` reports it. `None`
+/// when the group has no processes or `ps` cannot be run.
+#[cfg(unix)]
+async fn group_memory_mb(pgid: u32) -> Option<u64> {
+    let mut cmd = tokio::process::Command::new("ps");
+    // One `-o` per column: BSD `ps` reads everything after `=` as the column's heading.
+    cmd.args(["-A", "-o", "pgid=", "-o", "rss="]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+    let out = tokio::time::timeout(Duration::from_secs(2), cmd.output()).await.ok()?.ok()?;
+    let mut kib = 0u64;
+    let mut seen = false;
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let mut fields = line.split_whitespace();
+        let (Some(group), Some(rss)) = (fields.next(), fields.next()) else { continue };
+        if group.parse::<u32>().ok() == Some(pgid) {
+            kib += rss.parse::<u64>().unwrap_or(0);
+            seen = true;
+        }
+    }
+    seen.then_some(kib / 1024)
+}
+
+#[cfg(not(unix))]
+async fn group_memory_mb(_pgid: u32) -> Option<u64> {
+    None
 }
 
 #[cfg(all(test, unix))]
@@ -436,10 +492,41 @@ mod tests {
     async fn memory_limit_stops_a_runaway_program() {
         let dir = tempfile::tempdir().unwrap();
         let sb = Sandbox::detect(&[]);
-        let mut spec = RunSpec::new("python3", &["-c", "x = bytearray(900 * 1024 * 1024); print('allocated')"], dir.path());
+        // The memory is written to, not just reserved: only pages a program touches cost anything.
+        let program = "import time\nx = b'\\x01' * (900 * 1024 * 1024)\ntime.sleep(1.5)\nprint('allocated')";
+        let mut spec = RunSpec::new("python3", &["-c", program], dir.path());
         spec.memory_mb = Some(300);
         let out = sb.run(spec).await.unwrap();
         assert!(!out.success() && !out.stdout.contains("allocated"), "{out:?}");
+        assert_eq!(out.over_memory, cfg!(target_os = "macos"), "{out:?}");
+    }
+
+    #[tokio::test]
+    async fn memory_of_a_process_group_is_read() {
+        // What the macOS memory watch relies on. It has to work on every Unix.
+        let mut cmd = tokio::process::Command::new("sleep");
+        cmd.arg("5").kill_on_drop(true);
+        // SAFETY: setsid is async-signal-safe.
+        unsafe {
+            cmd.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+        let mut child = cmd.spawn().unwrap();
+        let pid = child.id().unwrap();
+        let mut seen = None;
+        for _ in 0..20 {
+            seen = group_memory_mb(pid).await;
+            if seen.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let _ = child.kill().await;
+        assert!(seen.is_some(), "ps did not list the program's process group");
+        assert!(seen.unwrap() < 200, "a sleeping program holds {seen:?} MiB?");
+        assert_eq!(group_memory_mb(u32::MAX - 7).await, None);
     }
 
     #[test]

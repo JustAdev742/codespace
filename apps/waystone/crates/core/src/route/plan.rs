@@ -139,6 +139,10 @@ pub struct Competence {
     caught: HashMap<TaskKind, Stat>,
     /// kind -> right answers seen in calibration, and how many of them the checks rejected.
     alarms: HashMap<TaskKind, Stat>,
+    /// The same two counts for coding requests that carried their own tests, where the check
+    /// is running those tests. Pooled over kinds: it is one check.
+    caught_tests: Stat,
+    alarms_tests: Stat,
 }
 
 /// Weight of the size-based prior, in pseudo-observations.
@@ -149,6 +153,13 @@ const VERIFIER_PRIOR_WEIGHT: f64 = 4.0;
 /// Strategy keys of the rows that describe the checks rather than a model's answers.
 pub const CHECK_WRONG: &str = "check:wrong";
 pub const CHECK_RIGHT: &str = "check:right";
+/// The same, for coding requests that stated tests of their own.
+pub const CHECK_TESTS_WRONG: &str = "check_tests:wrong";
+pub const CHECK_TESTS_RIGHT: &str = "check_tests:right";
+
+/// Before anything is measured: tests the user supplied catch most wrong code (not all, since
+/// they cover only the cases the user thought of) and rarely reject right code.
+const TESTS_VERIFIER: Verifier = Verifier { detect: 0.85, false_alarm: 0.03 };
 
 impl Competence {
     pub fn from_rows(rows: &[CalibrationRow]) -> Competence {
@@ -156,6 +167,12 @@ impl Competence {
         for r in rows {
             let Some(kind) = TaskKind::parse(&r.kind) else { continue };
             // How well the checks work is a property of the checks, so it is pooled over models.
+            if r.strategy == CHECK_TESTS_WRONG || r.strategy == CHECK_TESTS_RIGHT {
+                let s = if r.strategy == CHECK_TESTS_WRONG { &mut c.caught_tests } else { &mut c.alarms_tests };
+                s.n += r.n as f64;
+                s.passed += r.passed as f64;
+                continue;
+            }
             if r.strategy == CHECK_WRONG || r.strategy == CHECK_RIGHT {
                 let s = if r.strategy == CHECK_WRONG { c.caught.entry(kind).or_default() } else { c.alarms.entry(kind).or_default() };
                 s.n += r.n as f64;
@@ -184,6 +201,27 @@ impl Competence {
     /// Observations behind `verifier(kind)`: (wrong answers seen, right answers seen).
     pub fn verifier_evidence(&self, kind: TaskKind) -> (u32, u32) {
         (self.caught.get(&kind).map(|s| s.n as u32).unwrap_or(0), self.alarms.get(&kind).map(|s| s.n as u32).unwrap_or(0))
+    }
+
+    /// Is this request one whose answer is checked by running tests it supplied?
+    fn checked_by_tests(c: &Classification, can_run_code: bool) -> bool {
+        c.has_tests && can_run_code && matches!(c.kind, TaskKind::Code | TaskKind::Debug) && c.language.as_deref().is_none_or(|l| l == "python")
+    }
+
+    /// How good the checks are for this particular request. A coding request that states its
+    /// own tests is checked by running them, which is a different and much stronger check
+    /// than the smoke test other code gets.
+    pub fn verifier_for(&self, c: &Classification, can_run_code: bool) -> Verifier {
+        if !Self::checked_by_tests(c, can_run_code) {
+            return self.verifier(c.kind);
+        }
+        let blend = |guess: f64, seen: &Stat| if seen.n > 0.0 { (guess * VERIFIER_PRIOR_WEIGHT + seen.passed) / (VERIFIER_PRIOR_WEIGHT + seen.n) } else { guess };
+        Verifier { detect: blend(TESTS_VERIFIER.detect, &self.caught_tests), false_alarm: blend(TESTS_VERIFIER.false_alarm, &self.alarms_tests) }
+    }
+
+    /// Observations behind `verifier_for`: (wrong answers seen, right answers seen).
+    pub fn verifier_evidence_for(&self, c: &Classification, can_run_code: bool) -> (u32, u32) {
+        if Self::checked_by_tests(c, can_run_code) { (self.caught_tests.n as u32, self.alarms_tests.n as u32) } else { self.verifier_evidence(c.kind) }
     }
 
     pub fn record(&mut self, model_id: &str, kind: TaskKind, passed: bool) {
@@ -458,7 +496,7 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
             notes.push("The pinned model cannot be loaded right now, so the plan was made without it.".into());
         }
         let all: Vec<Rung> = usable.iter().map(|c| build(c)).collect();
-        let v = input.competence.verifier(kind);
+        let v = input.competence.verifier_for(input.classification, input.can_run_code);
         let max_len = input.mode.max_rungs().min(all.len());
         let mut best: Option<(f64, Vec<usize>)> = None;
         // Candidates are few (the models installed on one device), so every ascending chain
@@ -484,7 +522,7 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
         picks.into_iter().map(|i| all[i].clone()).collect()
     };
 
-    let v = input.competence.verifier(kind);
+    let v = input.competence.verifier_for(input.classification, input.can_run_code);
     let refs: Vec<&Rung> = rungs.iter().collect();
     let (expected_p, expected_seconds) = chain_value(&refs, v, &vec![None; refs.len()]);
     for entry in considered.iter_mut() {
@@ -601,6 +639,46 @@ mod tests {
 
         let none: Vec<Candidate> = cands.iter().cloned().map(|mut c| { c.fits = false; c }).collect();
         assert!(plan(&PlanInput { candidates: &none, ..base }).is_none());
+    }
+
+    #[test]
+    fn requests_with_their_own_tests_are_checked_by_running_them() {
+        let text = "Write a Python function `clamp(x, lo, hi)`.\n\n```python\nassert clamp(5, 0, 3) == 3\nassert clamp(-1, 0, 3) == 0\n```";
+        let cls = classify(&ClassifyInput { text, studio: "chat", ..Default::default() });
+        assert_eq!(cls.kind, TaskKind::Code);
+        assert!(cls.has_tests, "{:?}", cls.signals);
+        let mut plain = cls.clone();
+        plain.has_tests = false;
+
+        // Before anything is measured: the built-in guess for this stronger check.
+        let none = Competence::default();
+        assert_eq!(none.verifier_for(&cls, true), TESTS_VERIFIER);
+        assert_eq!(none.verifier_for(&plain, true), verifier(TaskKind::Code));
+        // Without a sandbox the tests cannot run, so the request gets no credit for them.
+        assert_eq!(none.verifier_for(&cls, false), verifier(TaskKind::Code));
+        // Code in another language is not run by this check.
+        let mut rust = cls.clone();
+        rust.language = Some("rust".into());
+        assert_eq!(none.verifier_for(&rust, true), verifier(TaskKind::Code));
+
+        // Measured results replace the guess, separately from the smoke test's.
+        let rows = vec![
+            CalibrationRow { model_id: "m".into(), kind: "code".into(), strategy: CHECK_TESTS_WRONG.into(), n: 4, passed: 4, mean_ms: 0.0, measured_at: 0 },
+            CalibrationRow { model_id: "m".into(), kind: "code".into(), strategy: CHECK_WRONG.into(), n: 6, passed: 0, mean_ms: 0.0, measured_at: 0 },
+        ];
+        let c = Competence::from_rows(&rows);
+        assert!((c.verifier_for(&cls, true).detect - (TESTS_VERIFIER.detect * 4.0 + 4.0) / 8.0).abs() < 1e-9);
+        assert!((c.verifier_for(&plain, true).detect - (verifier(TaskKind::Code).detect * 4.0) / 10.0).abs() < 1e-9);
+        assert_eq!(c.verifier_evidence_for(&cls, true), (4, 0));
+        assert_eq!(c.verifier_evidence_for(&plain, true), (6, 0));
+
+        // A check that catches more wrong answers makes trying the small model first worth more.
+        let comp = competence(&[("pebble", TaskKind::Code, 10, 4), ("cobble", TaskKind::Code, 10, 6), ("boulder", TaskKind::Code, 10, 8)]);
+        let cands = ladder();
+        let input = |c| PlanInput { classification: c, mode: Mode::Balanced, candidates: &cands, competence: &comp, prompt_tokens: 60, on_battery: false, battery_saver: false, pinned: None, can_run_code: true };
+        let with_tests = plan(&input(&cls)).unwrap();
+        let without = plan(&input(&plain)).unwrap();
+        assert!(with_tests.expected_p > without.expected_p, "{} vs {}", with_tests.expected_p, without.expected_p);
     }
 
     #[test]

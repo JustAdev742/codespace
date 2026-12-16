@@ -236,9 +236,70 @@ assert compare_versions("1.01", "1.1") == 0
 '''),
 ]
 
+# Requests that state tests or examples of their own. Waystone runs those against the answer,
+# so these measure how good that check is. The grader's tests include cases the request did
+# not show.
+SLUG_CHECKS = '''assert slugify("Hello, World!") == "hello-world"
+assert slugify("  Rock & Roll  ") == "rock-roll"
+assert slugify("already-a-slug") == "already-a-slug"
+assert slugify("") == ""'''
+
+CODE_TASKS_WITH_TESTS = [
+    ("code-07",
+     "Write a function `slugify(title: str) -> str` that turns a title into a URL slug: lower-case it, replace every "
+     "run of characters that are not ASCII letters or digits with one hyphen, and remove hyphens from both ends. "
+     "It has to satisfy these checks:\n\n```python\n" + SLUG_CHECKS + "\n```",
+     '''
+import re
+
+def slugify(title):
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+''',
+     SLUG_CHECKS,
+     '''
+assert slugify("C++ & C#: a tour") == "c-c-a-tour"
+assert slugify("--x--") == "x"
+assert slugify("2024: A Year") == "2024-a-year"
+assert slugify("MiXeD CaSe") == "mixed-case"
+'''),
+    ("code-08",
+     "Write a function `to_roman(n: int) -> str` that converts an integer from 1 to 3999 to a Roman numeral. "
+     "`to_roman(4)` returns `\"IV\"`, `to_roman(9)` returns `\"IX\"`, `to_roman(14)` returns `\"XIV\"` and "
+     "`to_roman(1994)` returns `\"MCMXCIV\"`.",
+     '''
+def to_roman(n):
+    pairs = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"),
+             (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+    out = []
+    for value, numeral in pairs:
+        while n >= value:
+            out.append(numeral)
+            n -= value
+    return "".join(out)
+''',
+     '''assert to_roman(4) == "IV"
+assert to_roman(9) == "IX"
+assert to_roman(14) == "XIV"
+assert to_roman(1994) == "MCMXCIV"''',
+     '''
+assert to_roman(1) == "I"
+assert to_roman(3) == "III"
+assert to_roman(40) == "XL"
+assert to_roman(90) == "XC"
+assert to_roman(400) == "CD"
+assert to_roman(2024) == "MMXXIV"
+assert to_roman(3999) == "MMMCMXCIX"
+'''),
+]
+
 
 def build_code():
     for cid, spec, ref, tests in CODE_TASKS:
+        ok, info = run_python_tests(ref, tests)
+        assert ok, f"reference solution for {cid} fails its own tests: {info}"
+        add(cid, "code", {"type": "python_tests", "tests": tests}, CODE_INTRO + spec)
+    for cid, spec, ref, shown, hidden in CODE_TASKS_WITH_TESTS:
+        tests = shown + "\n" + hidden
         ok, info = run_python_tests(ref, tests)
         assert ok, f"reference solution for {cid} fails its own tests: {info}"
         add(cid, "code", {"type": "python_tests", "tests": tests}, CODE_INTRO + spec)
@@ -374,12 +435,77 @@ assert merge_settings({}, {}) == {}
 ]
 
 
+MEDIAN_CHECKS = '''assert median([3, 1, 2]) == 2
+assert median([4, 1, 3, 2]) == 2.5'''
+
+DEBUG_TASKS_WITH_TESTS = [
+    ("debug-07",
+     "`median(values)` should return the middle value of the numbers once they are sorted, or the mean of the two "
+     "middle values when there is an even number of them. The second check below does not hold at the moment.\n\n"
+     "```python\n" + MEDIAN_CHECKS + "\n```",
+     '''
+def median(values):
+    values = sorted(values)
+    return values[len(values) // 2]
+''',
+     '''
+def median(values):
+    values = sorted(values)
+    n = len(values)
+    if n % 2:
+        return values[n // 2]
+    return (values[n // 2 - 1] + values[n // 2]) / 2
+''',
+     MEDIAN_CHECKS,
+     '''
+assert median([5]) == 5
+assert median([1, 2]) == 1.5
+assert median([7, 3, 9, 1, 5]) == 5
+assert median([10, 2, 8, 4]) == 6.0
+v = [3, 1, 2]
+median(v)
+assert v == [3, 1, 2], "the input list was reordered"
+'''),
+    ("debug-08",
+     "`dedupe(items)` should return the items in the order they first appear, with later repeats removed. "
+     "`dedupe([3, 1, 3, 2, 1])` should return `[3, 1, 2]`, but the order comes out wrong.",
+     '''
+def dedupe(items):
+    return sorted(set(items))
+''',
+     '''
+def dedupe(items):
+    seen = set()
+    out = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+''',
+     "assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]",
+     '''
+assert dedupe([]) == []
+assert dedupe(["b", "a", "b"]) == ["b", "a"]
+assert dedupe([1, 1, 1]) == [1]
+assert dedupe([2, 1]) == [2, 1]
+'''),
+]
+
+
 def build_debug():
     for did, symptom, buggy, fixed, tests in DEBUG_TASKS:
         ok, info = run_python_tests(fixed, tests)
         assert ok, f"fixed solution for {did} fails: {info}"
         bad, _ = run_python_tests(buggy, tests, timeout=10)
         assert not bad, f"buggy code for {did} unexpectedly passes its tests"
+        add(did, "debug", {"type": "python_tests", "tests": tests}, DEBUG_INTRO + symptom + "\n\n```python\n" + buggy.strip() + "\n```")
+    for did, symptom, buggy, fixed, shown, hidden in DEBUG_TASKS_WITH_TESTS:
+        tests = shown + "\n" + hidden
+        ok, info = run_python_tests(fixed, tests)
+        assert ok, f"fixed solution for {did} fails: {info}"
+        bad, _ = run_python_tests(buggy, shown, timeout=10)
+        assert not bad, f"buggy code for {did} passes the checks the request shows"
         add(did, "debug", {"type": "python_tests", "tests": tests}, DEBUG_INTRO + symptom + "\n\n```python\n" + buggy.strip() + "\n```")
 
 

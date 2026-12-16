@@ -279,6 +279,34 @@
    }
   },
   {
+   "id": "code-07",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `slugify(title: str) -> str` that turns a title into a URL slug: lower-case it, replace every run of characters that are not ASCII letters or digits with one hyphen, and remove hyphens from both ends. It has to satisfy these checks:\n\n```python\nassert slugify(\"Hello, World!\") == \"hello-world\"\nassert slugify(\"  Rock & Roll  \") == \"rock-roll\"\nassert slugify(\"already-a-slug\") == \"already-a-slug\"\nassert slugify(\"\") == \"\"\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert slugify(\"Hello, World!\") == \"hello-world\"\nassert slugify(\"  Rock & Roll  \") == \"rock-roll\"\nassert slugify(\"already-a-slug\") == \"already-a-slug\"\nassert slugify(\"\") == \"\"\n\nassert slugify(\"C++ & C#: a tour\") == \"c-c-a-tour\"\nassert slugify(\"--x--\") == \"x\"\nassert slugify(\"2024: A Year\") == \"2024-a-year\"\nassert slugify(\"MiXeD CaSe\") == \"mixed-case\"\n"
+   }
+  },
+  {
+   "id": "code-08",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `to_roman(n: int) -> str` that converts an integer from 1 to 3999 to a Roman numeral. `to_roman(4)` returns `\"IV\"`, `to_roman(9)` returns `\"IX\"`, `to_roman(14)` returns `\"XIV\"` and `to_roman(1994)` returns `\"MCMXCIV\"`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert to_roman(4) == \"IV\"\nassert to_roman(9) == \"IX\"\nassert to_roman(14) == \"XIV\"\nassert to_roman(1994) == \"MCMXCIV\"\n\nassert to_roman(1) == \"I\"\nassert to_roman(3) == \"III\"\nassert to_roman(40) == \"XL\"\nassert to_roman(90) == \"XC\"\nassert to_roman(400) == \"CD\"\nassert to_roman(2024) == \"MMXXIV\"\nassert to_roman(3999) == \"MMMCMXCIX\"\n"
+   }
+  },
+  {
    "id": "debug-01",
    "kind": "debug",
    "messages": [
@@ -360,6 +388,34 @@
    "grader": {
     "type": "python_tests",
     "tests": "\nd = {\"theme\": \"light\", \"size\": 12}\no = {\"size\": 14}\nm = merge_settings(d, o)\nassert m == {\"theme\": \"light\", \"size\": 14}\nassert d == {\"theme\": \"light\", \"size\": 12}, \"defaults were modified\"\nassert o == {\"size\": 14}\nassert merge_settings({}, {}) == {}\n"
+   }
+  },
+  {
+   "id": "debug-07",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`median(values)` should return the middle value of the numbers once they are sorted, or the mean of the two middle values when there is an even number of them. The second check below does not hold at the moment.\n\n```python\nassert median([3, 1, 2]) == 2\nassert median([4, 1, 3, 2]) == 2.5\n```\n\n```python\ndef median(values):\n    values = sorted(values)\n    return values[len(values) // 2]\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert median([3, 1, 2]) == 2\nassert median([4, 1, 3, 2]) == 2.5\n\nassert median([5]) == 5\nassert median([1, 2]) == 1.5\nassert median([7, 3, 9, 1, 5]) == 5\nassert median([10, 2, 8, 4]) == 6.0\nv = [3, 1, 2]\nmedian(v)\nassert v == [3, 1, 2], \"the input list was reordered\"\n"
+   }
+  },
+  {
+   "id": "debug-08",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`dedupe(items)` should return the items in the order they first appear, with later repeats removed. `dedupe([3, 1, 3, 2, 1])` should return `[3, 1, 2]`, but the order comes out wrong.\n\n```python\ndef dedupe(items):\n    return sorted(set(items))\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]\n\nassert dedupe([]) == []\nassert dedupe([\"b\", \"a\", \"b\"]) == [\"b\", \"a\"]\nassert dedupe([1, 1, 1]) == [1]\nassert dedupe([2, 1]) == [2, 1]\n"
    }
   },
   {

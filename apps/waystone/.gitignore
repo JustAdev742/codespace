@@ -10,3 +10,4 @@ eval/results/*.tmp
 .DS_Store
 eval/results/queue.log
 eval/results/archive/
+eval/results/.calibrate-*.log

@@ -11,7 +11,7 @@ use waystone_core::app::complete::CompletionRequest;
 use waystone_core::app::{App, AppConfig, AppEvent, VERSION};
 use waystone_core::download::DownloadState;
 use waystone_core::engine::ChatMessage;
-use waystone_core::route::Mode;
+use waystone_core::route::{Mode, TaskKind};
 use waystone_core::turn::TurnEvent;
 use waystone_core::util::random_token;
 use waystone_server::http;
@@ -66,12 +66,29 @@ enum Command {
         #[arg(long)]
         route: bool,
     },
+    /// Show how Waystone would handle a request, without running a model: what kind of task
+    /// it sees, which models it considered, and the route it would take.
+    Plan {
+        text: String,
+        /// speed, balanced or max.
+        #[arg(long)]
+        mode: Option<String>,
+        /// Plan as if this model had been chosen by hand.
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Measure a model's speed and memory use on this device.
     Measure { id: String },
     /// Measure how well installed models do on each kind of task, so routing is based on
     /// evidence from this device. With no model named, every installed chat model is measured.
     Calibrate {
         ids: Vec<String>,
+        /// Only these kinds of task, comma-separated (for example: code,debug). What was
+        /// measured for the other kinds is kept.
+        #[arg(long, value_delimiter = ',')]
+        kinds: Vec<String>,
         /// Print the full report as JSON.
         #[arg(long)]
         json: bool,
@@ -285,6 +302,61 @@ async fn ask(app: &App, text: String, mode: Option<String>, model: Option<String
     Ok(())
 }
 
+fn seconds_text(s: f64) -> String {
+    if s < 90.0 { format!("{:.0} s", s.max(1.0)) } else { format!("{:.1} min", s / 60.0) }
+}
+
+async fn plan(app: &App, text: String, mode: Option<String>, model: Option<String>, json: bool) -> anyhow::Result<()> {
+    let mode = match mode {
+        Some(m) => Some(Mode::parse(&m).context("the mode must be speed, balanced or max")?),
+        None => None,
+    };
+    let preview = app.preview(&text, mode, model.as_deref(), false).await?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&preview)?);
+        return Ok(());
+    }
+    let c = &preview.classification;
+    let p = &preview.plan;
+    println!("Task     {} ({:?} difficulty)", c.kind.label(), c.difficulty);
+    for signal in &c.signals {
+        println!("         - {signal}");
+    }
+    println!("Mode     {}", p.mode.as_str());
+    println!("Models considered");
+    for m in &p.considered {
+        let basis = if m.evidence > 0 { format!("{} calibration tasks", m.evidence) } else { "size estimate".to_string() };
+        let state = match (m.chosen, m.fits) {
+            (true, _) => "chosen",
+            (false, true) => "",
+            (false, false) => "does not fit",
+        };
+        println!("  {:<18} {:>3.0}% right ({basis}), about {:<8} {state}{}", m.name, m.p * 100.0, seconds_text(m.seconds), m.note.as_ref().map(|n| format!(" ({n})")).unwrap_or_default());
+    }
+    println!("Route");
+    for (i, r) in p.rungs.iter().enumerate() {
+        let think = if r.think_budget > 0 { format!(", up to {} reasoning tokens", r.think_budget) } else { String::new() };
+        let repairs = match r.repairs {
+            0 => String::new(),
+            1 => ", one repair if a check fails".to_string(),
+            n => format!(", {n} repairs if a check fails"),
+        };
+        println!("  {}. {} with the {} strategy{think}{repairs}", i + 1, r.name, r.strategy.as_str());
+    }
+    let q = &preview.checks;
+    if q.detect > 0.0 {
+        let basis = if q.wrong_seen + q.right_seen > 0 { format!("from {} wrong and {} right calibration answers", q.wrong_seen, q.right_seen) } else { "a built-in guess until calibration has run".to_string() };
+        println!("Checks   catch about {:.0}% of wrong answers and reject about {:.0}% of right ones ({basis})", q.detect * 100.0, q.false_alarm * 100.0);
+    } else {
+        println!("Checks   none that can tell right from wrong for this kind of task");
+    }
+    println!("Expect   about {:.0}% chance of a right answer in roughly {}", p.expected_p * 100.0, seconds_text(p.expected_seconds));
+    for note in &p.notes {
+        println!("         {note}");
+    }
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
@@ -315,18 +387,20 @@ async fn main() -> anyhow::Result<()> {
             }
         },
         Command::Ask { text, mode, model, route } => ask(&app, text, mode, model, route).await,
+        Command::Plan { text, mode, model, json } => plan(&app, text, mode, model, json).await,
         Command::Measure { id } => {
             let s = app.measure_speed(&id).await?;
             println!("{id}: {:.1} tokens/s generating, {:.0} tokens/s reading, loaded in {:.1} s, {} resident, context {} tokens, {} threads", s.gen_tps, s.prompt_tps, s.load_ms as f64 / 1000.0, s.rss_mb.map(|m| gb((m as u64) << 20)).unwrap_or_else(|| "?".into()), s.ctx, s.threads);
             Ok(())
         }
-        Command::Calibrate { ids, json } => calibrate(&app, ids, json).await,
+        Command::Calibrate { ids, kinds, json } => calibrate(&app, ids, kinds, json).await,
     };
     app.shutdown().await;
     result
 }
 
-async fn calibrate(app: &Arc<App>, ids: Vec<String>, json: bool) -> anyhow::Result<()> {
+async fn calibrate(app: &Arc<App>, ids: Vec<String>, kinds: Vec<String>, json: bool) -> anyhow::Result<()> {
+    let kinds: Vec<TaskKind> = kinds.iter().map(|k| TaskKind::parse(k.trim()).with_context(|| format!("\"{k}\" is not a kind of task"))).collect::<anyhow::Result<_>>()?;
     let ids = if ids.is_empty() { app.chat_model_ids().await? } else { ids };
     if ids.is_empty() {
         anyhow::bail!("No model is installed yet. Install one with: waystone models install <id>");
@@ -351,7 +425,7 @@ async fn calibrate(app: &Arc<App>, ids: Vec<String>, json: bool) -> anyhow::Resu
     });
     let mut reports = Vec::new();
     for id in &ids {
-        let report = app.calibrate(id, cancel.clone()).await?;
+        let report = app.calibrate(id, &kinds, cancel.clone()).await?;
         eprintln!("\r{:<70}", "");
         if !json {
             println!("{id}: {} of {} right in {:.0} s{}", report.right, report.done, report.seconds, if report.stopped { " (stopped early)" } else { "" });

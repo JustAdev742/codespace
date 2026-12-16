@@ -129,6 +129,7 @@ async fn tool_calls_json_schema_and_thinking_work() {
     engine.shutdown().await;
 }
 
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_killed_worker_is_reported_as_out_of_memory_not_a_hang() {
     let engine = LlamaServer::spawn(real_or_skip!()).await.expect("engine starts");
@@ -140,7 +141,9 @@ async fn a_killed_worker_is_reported_as_out_of_memory_not_a_hang() {
     let chat = tokio::spawn(async move { e2.chat(req, Some(tx), cancel).await });
     // Wait for generation to start, then kill the worker the way an OS low-memory killer would.
     let _ = tokio::time::timeout(Duration::from_secs(60), rx.recv()).await;
-    let pid = find_worker_pid().expect("worker pid");
+    // This engine's own worker: other tests run their engines at the same time.
+    let pid = engine.pid() as i32;
+    assert!(pid > 0, "worker pid");
     unsafe { libc_kill(pid) };
     let res = tokio::time::timeout(Duration::from_secs(20), chat).await.expect("chat must return, not hang").unwrap();
     match res {
@@ -167,24 +170,9 @@ async fn a_model_that_cannot_be_loaded_fails_cleanly() {
     assert!(matches!(LlamaServer::spawn(missing).await.err(), Some(Error::NotFound(_))));
 }
 
-// --- helpers (Linux only: the tests that need them are Linux tests) ---
+// --- helpers ---
 
-fn find_worker_pid() -> Option<i32> {
-    let me = std::process::id().to_string();
-    for e in std::fs::read_dir("/proc").ok()?.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        let Ok(pid) = name.parse::<i32>() else { continue };
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
-        // field 4 of /proc/<pid>/stat is the parent pid
-        let ppid = stat.rsplit(')').next().and_then(|r| r.split_whitespace().nth(1)).unwrap_or("");
-        if ppid == me && comm.trim().starts_with("llama-server") {
-            return Some(pid);
-        }
-    }
-    None
-}
-
+#[cfg(target_os = "linux")]
 unsafe fn libc_kill(pid: i32) {
     unsafe extern "C" {
         fn kill(pid: i32, sig: i32) -> i32;
