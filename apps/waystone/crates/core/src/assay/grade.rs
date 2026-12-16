@@ -135,7 +135,19 @@ pub fn word_count(s: &str) -> usize {
     word_re().find_iter(s).count()
 }
 
-/// Sentences, split after `.`, `!` or `?` followed by whitespace.
+/// A word ending in a dot that ends no sentence: a dotted abbreviation ("U.S.", "e.g.") or a
+/// title ("Dr."). Words that often do end one ("No.", "etc.") are deliberately not in this set.
+/// Kept identical to `ABBREV_RE` in eval/graders.py.
+fn is_abbreviation(word: &str) -> bool {
+    let w = word.trim_start_matches(|c: char| !c.is_alphanumeric());
+    if matches!(w, "Mr." | "Mrs." | "Ms." | "Dr.") {
+        return true;
+    }
+    let b = w.as_bytes();
+    b.len() >= 4 && b.len() % 2 == 0 && b.chunks(2).all(|p| p[0].is_ascii_alphabetic() && p[1] == b'.')
+}
+
+/// Sentences, split after `.`, `!` or `?` followed by whitespace, except after an abbreviation.
 pub fn sentences(s: &str) -> Vec<&str> {
     let s = s.trim();
     let mut out = Vec::new();
@@ -143,7 +155,12 @@ pub fn sentences(s: &str) -> Vec<&str> {
     let mut prev: Option<char> = None;
     let mut iter = s.char_indices().peekable();
     while let Some((i, c)) = iter.next() {
-        if c.is_whitespace() && matches!(prev, Some('.' | '!' | '?')) {
+        let ends = match prev {
+            Some('!' | '?') => true,
+            Some('.') => !is_abbreviation(s[start..i].rsplit(char::is_whitespace).next().unwrap_or("")),
+            _ => false,
+        };
+        if c.is_whitespace() && ends {
             out.push(&s[start..i]);
             let mut end = i + c.len_utf8();
             while let Some(&(j, d)) = iter.peek() {
@@ -704,7 +721,12 @@ mod tests {
         assert!(c("- a b\n- c", json!({"type": "each_line_startswith", "prefix": "- "})));
         assert!(!c("- a\n * b", json!({"type": "each_line_startswith", "prefix": "- "})));
         assert!(c("One. Two! Three?", json!({"type": "sentence_count", "n": 3})));
-        assert!(c("Dr. Who is here.", json!({"type": "sentence_count", "n": 2})));
+        assert!(c("Dr. Who is here.", json!({"type": "sentence_count", "n": 1})));
+        // Found by the Opus 5.5 reference run: "U.S." used to end a sentence.
+        assert!(c("Yes, it is a fruit. In 1893 the U.S. Supreme Court called it a vegetable.", json!({"type": "sentence_count", "n": 2})));
+        assert!(c("Use a fork, e.g. a small one. Dr. Lee agrees.", json!({"type": "sentence_count", "n": 2})));
+        assert!(c("No. Tomatoes are fruit.", json!({"type": "sentence_count", "n": 2})));
+        assert!(c("Apples, pears, etc. Then pay.", json!({"type": "sentence_count", "n": 2})));
         assert!(!c("lazy", json!({"type": "no_chars", "chars": "zZ"})));
         assert!(c("hello  world\n", json!({"type": "equals", "text": "hello world"})));
         assert!(c("b\na", json!({"type": "lines_equal", "lines": ["b", "a"]})));

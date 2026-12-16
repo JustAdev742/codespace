@@ -4,7 +4,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from graders import extract_code, extract_json, final_answer, grade, parse_number, run_python_tests, safe_eval
+from graders import extract_code, extract_json, final_answer, grade, parse_number, run_python_tests, safe_eval, sentences
 
 
 def r(content, calls=None):
@@ -61,6 +61,15 @@ def test_constraints():
     s = {"type": "constraints", "checks": [{"type": "sentence_count", "n": 2}, {"type": "no_chars", "chars": "zZ"}]}
     assert grade(r("Yes, it is. It grows from a flower."), s)[0]
     assert not grade(r("Yes. It is. Really."), s)[0]
+
+
+def test_sentences_survive_abbreviations():
+    # Found by the Opus 5.5 reference run: "U.S." used to end a sentence, so two sentences counted as three.
+    assert len(sentences("Yes, it is a fruit. In 1893 the U.S. Supreme Court called it a vegetable.")) == 2
+    assert len(sentences("Use a fork, e.g. a small one. Dr. Lee agrees.")) == 2
+    # Words that often do end a sentence still end it.
+    assert len(sentences("No. Tomatoes are fruit.")) == 2
+    assert len(sentences("Apples, pears, etc. Then pay.")) == 2
 
 
 def test_tools():

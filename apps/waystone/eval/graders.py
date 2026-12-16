@@ -54,9 +54,15 @@ def words(s: str):
     return re.findall(r"[A-Za-z0-9'’-]+", s)
 
 
+# Dotted abbreviations ("U.S.", "e.g.") and titles ("Dr.") end no sentence: their dots are masked
+# before splitting. Words that often do end one ("No.", "etc.") are deliberately not in the list.
+ABBREV_RE = re.compile(r"\b(?:[A-Za-z]\.){2,}|\b(?:Mr|Mrs|Ms|Dr)\.(?=\s)")
+
+
 def sentences(s: str):
-    parts = re.split(r"(?<=[.!?])\s+", s.strip())
-    return [p for p in parts if p.strip()]
+    masked = ABBREV_RE.sub(lambda m: m.group(0).replace(".", "\u2024"), s.strip())
+    parts = re.split(r"(?<=[.!?])\s+", masked)
+    return [p.replace("\u2024", ".") for p in parts if p.strip()]
 
 
 def extract_json(text: str):
@@ -240,6 +246,10 @@ class NoSandbox(RuntimeError):
     pass
 
 
+class SandboxError(RuntimeError):
+    """The sandbox could not start the test run. Never a verdict on the code."""
+
+
 def run_python_tests(code: str, tests: str, timeout: float = 25.0) -> tuple[bool, str]:
     """Run candidate code + tests in a throwaway directory with no network.
 
@@ -259,7 +269,9 @@ def run_python_tests(code: str, tests: str, timeout: float = 25.0) -> tuple[bool
             f.write("from solution import *\n" + tests + "\nprint('TRAIL_OK')\n")
         # -E/-s: ignore PYTHON* variables and user site-packages; the script
         # directory (the throwaway dir) stays importable so `solution` resolves.
-        cmd = [sys.executable, "-E", "-s", "-B", "test_solution.py"]
+        # The real interpreter, not a venv's link to it: the sandbox mounts an empty /tmp,
+        # so a venv kept under /tmp would vanish inside it.
+        cmd = [os.path.realpath(sys.executable), "-E", "-s", "-B", "test_solution.py"]
         if how == "bwrap":
             cmd = ["bwrap", "--die-with-parent", "--new-session", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev",
                    "--proc", "/proc", "--tmpfs", "/tmp", "--bind", d, d, "--chdir", d, "--"] + cmd
@@ -272,6 +284,10 @@ def run_python_tests(code: str, tests: str, timeout: float = 25.0) -> tuple[bool
                                preexec_fn=_limits, env={"PATH": "/usr/bin:/bin", "HOME": d})
         except subprocess.TimeoutExpired:
             return False, "timeout"
+        if how == "bwrap" and p.returncode != 0 and (p.stderr or "").startswith("bwrap: "):
+            # The sandbox itself failed to start: that is the harness's fault, not the model's,
+            # so it must not be scored as a wrong answer.
+            raise SandboxError(p.stderr.strip()[:300])
         ok = p.returncode == 0 and "TRAIL_OK" in p.stdout
         tail = (p.stderr or p.stdout).strip().splitlines()[-3:]
         return ok, " | ".join(tail)[:300]

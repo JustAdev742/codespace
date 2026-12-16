@@ -5,8 +5,9 @@
     python3 report.py q35-4b-q4km-direct waystone-balanced-3m     # these runs, in this order
     python3 report.py --compare q35-4b-q4km-direct waystone-max-3m
 
-Reads only what run_eval.py and run_product.py wrote. Nothing is recomputed or regraded, so
-a number in the report is a number some run produced. Intervals are Wilson 95% intervals;
+Reads only what run_eval.py, run_product.py and run_reference.py wrote. Nothing is recomputed,
+and a verdict is the run's own unless regrade.py re-applied a grader after a bug fix: such
+records keep the run's verdict in `pass_at_run`, and the report lists every one of them. Intervals are Wilson 95% intervals;
 --compare gives the exact McNemar test on the tasks where the two runs disagree.
 """
 from __future__ import annotations
@@ -75,13 +76,19 @@ def fmt_time(s):
 
 
 def describe(label, meta):
+    if meta.get("reference"):
+        served = ", ".join(meta.get("served_by") or [meta.get("model", "?")])
+        return (f"reference model on {meta.get('provider')}: `{served}`, effort `{meta.get('effort')}`, adaptive thinking "
+                f"(cannot be turned off), API version {meta.get('anthropic_version')}, {meta.get('concurrency')} requests at a time; "
+                f"{meta.get('input_tokens')} input and {meta.get('output_tokens')} output tokens, ${meta.get('cost_usd', 0):.2f} at list prices; "
+                f"times include the network round trip")
     if "route" in meta:
         st = meta.get("settings", {})
         models = ", ".join(meta.get("installed", []))
         return f"through Waystone, route `{meta['route']}`, mode setting `{st.get('mode')}`, installed: {models}"
     if "model" in meta:
         think = f"thinking up to {meta.get('budget')} tokens" if meta.get("think") else "no thinking"
-        return f"one model answering directly: {meta['model']}, {think}, context {meta.get('ctx')}, {meta.get('threads')} threads"
+        return f"one model answering directly on this machine: {meta['model']}, {think}, context {meta.get('ctx')}, {meta.get('threads')} threads"
     return "no description recorded"
 
 
@@ -202,8 +209,12 @@ def main():
             return 1
     if runs:
         print("### Runs\n")
-        for label, (_, meta) in runs.items():
+        for label, (rows, meta) in runs.items():
             print(f"- `{label}`: {describe(label, meta)}" + (f". {meta['note']}" if meta.get("note") else ""))
+            for r in rows.values():
+                if r.get("regraded"):
+                    print(f"  - `{r['id']}` regraded from {'pass' if r.get('pass_at_run') else 'fail'} to "
+                          f"{'pass' if r.get('pass') else 'fail'}: {r['regraded']}")
         print("\n### Results\n")
         print(summary_table(runs))
         print("\n### By category\n")
