@@ -1,0 +1,234 @@
+/**
+ * Aerial perspective for every material: distance and height fog applied in linear light,
+ * before tone mapping, whose colour is the sky's colour near the horizon in the direction of
+ * view. So far hills turn blue-grey by day, the skyline glows towards a low sun, and distant
+ * terrain, the ocean and the sky dome meet without a seam.
+ *
+ * HOW IT REACHES EVERY MATERIAL. Three.js builds its shaders from named chunks
+ * (THREE.ShaderChunk). This module replaces the fog chunks and the tone-mapping chunk once, at
+ * import, before any shader is compiled:
+ *   fog_pars_vertex / fog_vertex   also pass the world-space vector from the camera to the vertex
+ *   fog_pars_fragment              declare the shared data and islaFog()
+ *   tonemapping_fragment           apply islaFog() in linear light, then tone-map as before
+ *   fog_fragment                   Three's own fog, skipped while this fog is active
+ * The fog is active only while scene.fog is the FogExp2 made by createAtmosphereFog(), whose
+ * density is negative (a value Three's own fog never has). Scenes with an ordinary Fog or
+ * FogExp2 (the test range, the fallback scene) render exactly as before.
+ *
+ * THE DATA. One Float32Array of vec4s shared by reference by every material's uniforms
+ * (uIslaFog, added to THREE.UniformsLib.fog and to every ShaderLib entry that has fog):
+ *   0–15   horizon ring A: sky colour about 1° above the horizon at 16 compass bearings,
+ *          without the sun's haze lobe
+ *   16–31  the sun's haze near the horizon at those bearings, without its phase function
+ *   32–47  ring B: sky colour about 10° up (rgb); a = haze there relative to ring A's
+ *   48–50  three layers of air: rgb = extinction per metre at the camera's height,
+ *          a = 1 / scale height. Rayleigh (8 km), haze (1.2 km), ground mist (about 150 m)
+ *   51     xyz = direction to the sun
+ *   52     x = 1 under water, z and w = distances between which everything melts into the fog
+ *          colour (just inside the camera's far plane)
+ *   53     under water: rgb = colour, a = extinction per metre
+ * A ShaderMaterial with `fog: true` gets it by merging THREE.UniformsLib.fog into its uniforms
+ * and including Three's fog chunks, like any material that supports Three's fog.
+ */
+import * as THREE from 'three';
+
+export const FOG_RING = 16;
+const RING_A = 0;
+const RING_M = 16;
+const RING_B = 32;
+const LAYERS = 48;
+const SUN = 51;
+const PARAMS = 52;
+const WATER = 53;
+export const FOG_VEC4S = 54;
+
+/** The shared data (see the module comment for the layout). */
+export const fogData = new Float32Array(FOG_VEC4S * 4);
+
+/** Scale heights of the three layers (metres). */
+export const FOG_HEIGHTS = [8000, 1200, 150] as const;
+
+/** GLSL for the haze's phase function (Cornette–Shanks) with asymmetry g, as `float name(float cosAngle)`. */
+export function miePhaseGlsl(name: string, g: number): string {
+  const g2 = g * g;
+  const k = ((3 / (8 * Math.PI)) * (1 - g2)) / (2 + g2);
+  return /* glsl */ `float ${name}( float c ) { return ${k.toFixed(7)} * ( 1.0 + c * c ) / pow( max( ${(1 + g2).toFixed(5)} - ${(2 * g).toFixed(5)} * c, 1e-4 ), 1.5 ); }`;
+}
+
+let installed = false;
+
+/**
+ * Patch Three's shader chunks (see the module comment). Idempotent. `mieG` must be the sky
+ * model's haze asymmetry so the fog's glow towards the sun matches the sky's.
+ */
+export function installFogChunks(mieG: number): void {
+  if (installed) return;
+  installed = true;
+  const chunk = THREE.ShaderChunk;
+
+  chunk.fog_pars_vertex = /* glsl */ `
+#ifdef USE_FOG
+	varying float vFogDepth;
+	#ifdef FOG_EXP2
+		varying vec3 vIslaFogDir;
+	#endif
+#endif
+`;
+
+  chunk.fog_vertex = /* glsl */ `
+#ifdef USE_FOG
+	vFogDepth = - mvPosition.z;
+	#ifdef FOG_EXP2
+		// World-space vector from the camera to this vertex (the view matrix's rotation undone).
+		vIslaFogDir = mvPosition.xyz * mat3( viewMatrix );
+	#endif
+#endif
+`;
+
+  chunk.fog_pars_fragment = /* glsl */ `
+#ifdef USE_FOG
+	uniform vec3 fogColor;
+	varying float vFogDepth;
+	#ifdef FOG_EXP2
+		uniform float fogDensity;
+		#define ISLA_FOG
+		uniform vec4 uIslaFog[ ${FOG_VEC4S} ];
+		varying vec3 vIslaFogDir;
+		${miePhaseGlsl('islaFogMie', mieG)}
+		vec3 islaFog( vec3 color ) {
+			vec3 toFrag = vIslaFogDir;
+			float dist = length( toFrag );
+			vec3 dir = toFrag / max( dist, 1e-3 );
+			vec4 prm = uIslaFog[ ${PARAMS} ];
+			vec3 tau;
+			vec3 glow;
+			if ( prm.x > 0.5 ) {
+				tau = vec3( uIslaFog[ ${WATER} ].a * dist );
+				glow = uIslaFog[ ${WATER} ].rgb;
+			} else {
+				// Optical depth of each exponential layer along the ray: density at the camera
+				// times distance times ( 1 - exp( -x ) ) / x, x = height difference / scale height.
+				vec3 x = clamp( toFrag.y * vec3( uIslaFog[ ${LAYERS} ].a, uIslaFog[ ${LAYERS + 1} ].a, uIslaFog[ ${LAYERS + 2} ].a ), - 40.0, 40.0 );
+				x += step( abs( x ), vec3( 1e-3 ) ) * 2e-3;
+				vec3 f = ( 1.0 - exp( - x ) ) / x;
+				tau = ( uIslaFog[ ${LAYERS} ].rgb * f.x + uIslaFog[ ${LAYERS + 1} ].rgb * f.y + uIslaFog[ ${LAYERS + 2} ].rgb * f.z ) * dist;
+				// Its colour: the sky near the horizon at this bearing, a little higher for rays that climb.
+				float a = atan( dir.x, - dir.z ) * ${(FOG_RING / (Math.PI * 2)).toFixed(6)};
+				a += a < 0.0 ? ${FOG_RING}.0 : 0.0;
+				int i0 = int( a ) & ${FOG_RING - 1};
+				int i1 = ( i0 + 1 ) & ${FOG_RING - 1};
+				float t = fract( a );
+				vec3 sa = mix( uIslaFog[ i0 ].rgb, uIslaFog[ i1 ].rgb, t );
+				vec3 ma = mix( uIslaFog[ ${RING_M} + i0 ].rgb, uIslaFog[ ${RING_M} + i1 ].rgb, t );
+				vec4 sb = mix( uIslaFog[ ${RING_B} + i0 ], uIslaFog[ ${RING_B} + i1 ], t );
+				float up = smoothstep( 0.0, 0.19, dir.y );
+				glow = mix( sa, sb.rgb, up ) + ma * ( mix( 1.0, sb.a, up ) * islaFogMie( dot( dir, uIslaFog[ ${SUN} ].xyz ) ) );
+			}
+			vec3 through = exp( - tau ) * ( 1.0 - smoothstep( prm.z, prm.w, dist ) );
+			return color * through + glow * ( 1.0 - through );
+		}
+	#else
+		uniform float fogNear;
+		uniform float fogFar;
+	#endif
+#endif
+`;
+
+  chunk.tonemapping_fragment = /* glsl */ `
+#ifdef ISLA_FOG
+	if ( fogDensity < 0.0 ) gl_FragColor.rgb = islaFog( gl_FragColor.rgb );
+#endif
+#if defined( TONE_MAPPING )
+	gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
+#endif
+`;
+
+  chunk.fog_fragment = /* glsl */ `
+#ifdef USE_FOG
+	#ifdef FOG_EXP2
+		float fogFactor = fogDensity < 0.0 ? 0.0 : 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+	#else
+		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+	#endif
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+#endif
+`;
+
+  // Every built-in material copies its uniforms from ShaderLib; typed arrays are copied by
+  // reference, so all of them share fogData.
+  const libFog = THREE.UniformsLib.fog as Record<string, THREE.IUniform>;
+  libFog.uIslaFog = { value: fogData };
+  const lib = THREE.ShaderLib as Record<string, { uniforms?: Record<string, THREE.IUniform> }>;
+  for (const key of Object.keys(lib)) {
+    const u = lib[key]?.uniforms;
+    if (u && 'fogColor' in u) u.uIslaFog = { value: fogData };
+  }
+}
+
+/** The scene.fog that switches the atmosphere's fog on (see the module comment). */
+export function createAtmosphereFog(): THREE.FogExp2 {
+  const fog = new THREE.FogExp2(0x000000, -1);
+  fog.name = 'isla-atmosphere';
+  return fog;
+}
+
+/** Is `fog` the atmosphere's fog (as opposed to one of Three's own)? */
+export function isAtmosphereFog(fog: THREE.Scene['fog']): boolean {
+  return !!fog && (fog as THREE.FogExp2).isFogExp2 === true && (fog as THREE.FogExp2).density < 0;
+}
+
+/** What the fog needs from the sky and the air each frame. */
+export interface FogInput {
+  /** Horizon ring colours from the sky model (FOG_RING × rgb each). */
+  ringA: Float32Array;
+  ringM: Float32Array;
+  ringB: Float32Array;
+  /** Haze of ring B relative to ring A, per bearing. */
+  ringBHaze: Float32Array;
+}
+
+export function writeFogRings(input: FogInput): void {
+  for (let k = 0; k < FOG_RING; k++) {
+    fogData[(RING_A + k) * 4] = input.ringA[k * 3]!;
+    fogData[(RING_A + k) * 4 + 1] = input.ringA[k * 3 + 1]!;
+    fogData[(RING_A + k) * 4 + 2] = input.ringA[k * 3 + 2]!;
+    fogData[(RING_M + k) * 4] = input.ringM[k * 3]!;
+    fogData[(RING_M + k) * 4 + 1] = input.ringM[k * 3 + 1]!;
+    fogData[(RING_M + k) * 4 + 2] = input.ringM[k * 3 + 2]!;
+    fogData[(RING_B + k) * 4] = input.ringB[k * 3]!;
+    fogData[(RING_B + k) * 4 + 1] = input.ringB[k * 3 + 1]!;
+    fogData[(RING_B + k) * 4 + 2] = input.ringB[k * 3 + 2]!;
+    fogData[(RING_B + k) * 4 + 3] = input.ringBHaze[k]!;
+  }
+}
+
+/**
+ * The air for this frame. `beta` holds, per layer, the extinction per metre at sea level (rgb);
+ * `cameraY` is the camera's height above sea level.
+ */
+export function writeFogLayers(beta: Float32Array, cameraY: number, sunX: number, sunY: number, sunZ: number, fadeStart: number, fadeEnd: number): void {
+  for (let l = 0; l < 3; l++) {
+    const h = FOG_HEIGHTS[l]!;
+    const k = Math.exp(-Math.max(cameraY, -50) / h);
+    fogData[(LAYERS + l) * 4] = beta[l * 3]! * k;
+    fogData[(LAYERS + l) * 4 + 1] = beta[l * 3 + 1]! * k;
+    fogData[(LAYERS + l) * 4 + 2] = beta[l * 3 + 2]! * k;
+    fogData[(LAYERS + l) * 4 + 3] = 1 / h;
+  }
+  fogData[SUN * 4] = sunX;
+  fogData[SUN * 4 + 1] = sunY;
+  fogData[SUN * 4 + 2] = sunZ;
+  fogData[PARAMS * 4 + 2] = fadeStart;
+  fogData[PARAMS * 4 + 3] = fadeEnd;
+}
+
+/** Switch the under-water fog on (its colour and extinction per metre) or off. */
+export function writeFogUnderwater(on: boolean, r = 0, g = 0, b = 0, density = 0): void {
+  fogData[PARAMS * 4] = on ? 1 : 0;
+  if (on) {
+    fogData[WATER * 4] = r;
+    fogData[WATER * 4 + 1] = g;
+    fogData[WATER * 4 + 2] = b;
+    fogData[WATER * 4 + 3] = density;
+  }
+}

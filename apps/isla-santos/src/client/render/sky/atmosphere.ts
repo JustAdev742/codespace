@@ -27,11 +27,17 @@ export const RT = 6460;
 /** Scale heights (km). */
 const HR = 8;
 const HM = 1.2;
-/** Sea-level coefficients (1/km): Rayleigh scattering, Mie scattering and extinction, ozone absorption. */
+/** Sea-level coefficients (1/km): Rayleigh scattering, Mie scattering and extinction. */
 export const BETA_R: RGB = [5.802e-3, 13.558e-3, 33.1e-3];
 const BETA_M_SCA = 3.996e-3;
 const BETA_M_EXT = 4.4e-3;
-const BETA_O: RGB = [0.65e-3, 1.881e-3, 0.085e-3];
+/**
+ * Ozone. The usual table for 680, 550 and 440 nm is (0.65, 1.88, 0.085): with it the zenith
+ * turns purple at dusk, because 680 nm sits beside the Chappuis band while a display's red
+ * primary (about 610 nm) sits in the middle of it. Red therefore takes the band's peak value,
+ * which keeps the twilight zenith blue.
+ */
+const BETA_O: RGB = [2.0e-3, 1.881e-3, 0.085e-3];
 /** Altitude of the eye the sky is computed for (km). The game's altitude range changes little. */
 export const EYE_ALT = 0.1;
 /** Sine of the sun's angular radius: its light fades over that much as it sets behind the limb. */
