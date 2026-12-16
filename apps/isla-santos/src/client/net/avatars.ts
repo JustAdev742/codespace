@@ -176,7 +176,7 @@ export class CapsuleAvatar implements RemoteAvatar {
     const paint = this.#topColor.clone();
     const hsl = { h: 0, s: 0, l: 0 };
     paint.getHSL(hsl);
-    paint.setHSL(hsl.h, Math.min(1, hsl.s * 1.1), Math.min(0.6, Math.max(0.28, hsl.l)));
+    paint.setHSL(hsl.h, Math.min(1, hsl.s * 1.15), Math.min(0.62, Math.max(0.4, hsl.l)));
     this.#carMat = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.32, metalness: 0.55 });
     const car = new THREE.Group();
     car.name = 'net-avatar-car';
@@ -259,12 +259,13 @@ const CAR_LEN = 4.3;
 const CAR_W = 1.84;
 const CAR_BODY_H = 0.62;
 const CAR_CABIN_H = 0.55;
-const WHEEL_R = 0.34;
+const WHEEL_R = 0.36;
+/** Wheels stand a little proud of the body so they read from behind and from the side. */
 const WHEEL_SPOTS: ReadonlyArray<readonly [number, number]> = [
-  [-CAR_W / 2 + 0.06, -1.36],
-  [CAR_W / 2 - 0.06, -1.36],
-  [-CAR_W / 2 + 0.06, 1.34],
-  [CAR_W / 2 - 0.06, 1.34],
+  [-CAR_W / 2 + 0.02, -1.36],
+  [CAR_W / 2 - 0.02, -1.36],
+  [-CAR_W / 2 + 0.02, 1.34],
+  [CAR_W / 2 - 0.02, 1.34],
 ];
 
 interface CarParts {
@@ -283,11 +284,12 @@ function buildCarParts(): CarParts {
   const body = new THREE.BoxGeometry(CAR_W, CAR_BODY_H, CAR_LEN);
   // cabin: narrower, shorter, glass all round
   const cabin = new THREE.BoxGeometry(CAR_W - 0.22, CAR_CABIN_H, CAR_LEN * 0.5);
-  const wheel = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.26, 18);
+  const wheel = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.3, 18);
   wheel.rotateZ(Math.PI / 2);
   const lamp = new THREE.BoxGeometry(CAR_W - 0.3, 0.1, 0.02);
-  const glass = new THREE.MeshStandardMaterial({ color: 0x141b24, roughness: 0.08, metalness: 0.7 });
-  const tyre = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.9, metalness: 0 });
+  // no environment map in the fallback stage: metallic glass would render black, so slate tint
+  const glass = new THREE.MeshStandardMaterial({ color: 0x46586b, roughness: 0.18, metalness: 0.15 });
+  const tyre = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.85, metalness: 0 });
   const headlight = new THREE.MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xfff0d0, emissiveIntensity: 1.6 });
   const taillight = new THREE.MeshStandardMaterial({ color: 0x8a1010, emissive: 0xd11a1a, emissiveIntensity: 1.2 });
   return { body, cabin, wheel, lamp, glass, tyre, headlight, taillight, disposables: [body, cabin, wheel, lamp, glass, tyre, headlight, taillight] };

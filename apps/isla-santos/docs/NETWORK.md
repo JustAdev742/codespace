@@ -502,7 +502,13 @@ were: the server checks the target before giving up the current seat.
   "camera position" publisher made walkable (WASD relative to the camera, 4.2 m/s, Shift 7 m/s,
   inside the 9 m/s on-foot limit, chase camera with mouse look); `FallbackStage` lays a lit
   proving ground with a metre grid under the player when the scene has no lights and the world
-  gives no ground. Neither runs when gameplay provides `LocalPlayerToken`.
+  gives no ground. Neither runs when gameplay provides `LocalPlayerToken`. Seated by the server
+  in the driver's seat (a 'seat' correction after `garage.retrieve` + `vehicle.enter`), the
+  fallback player drives a simple car (W/S throttle, brake and reverse, A/D steer) kept at 80 % of
+  the class's top speed and 60 % of its acceleration, so the server accepts every move; an
+  'exit' correction puts it back on foot. Remote drivers are drawn as a placeholder car in their
+  outfit colour (body, cabin, wheels, lamps) turned by the interpolated vehicle rotation;
+  passengers are hidden inside, so a shared car is drawn once.
 
 ### Game services (every mode)
 
@@ -555,6 +561,7 @@ Through `window.__ISLA__.call(name, ...args)` (online mode unless noted):
 | `quickJoin()`, `netCreate(type, capacity?)`, `netJoinCode(code)`, `netJoinSession(id)`, `netLeave()` | session flow |
 | `netFriend(username)`, `netFriends()`, `netInvite(username)`, `netInvites()`, `netJoinFriend(username)` | friends and invites |
 | `netChat(text)`, `netWalk(dx, dz, speed?)`, `netFace(offset?)`, `netDrop()` | chat; scripted walk of the fallback player; face the nearest remote; drop the socket (simulated network loss) |
+| `netVehicle()`, `netDrive(dx, dz, speed?)`, `netExitVehicle()` | take the first garage vehicle out and get in (`{netId, model, driving}`); scripted drive to a point ahead (stops there); get out |
 | `netBuyProperty(id, pay?)` | server-validated purchase: `{price, balances}` or `{error, message}` |
 | `svcState()`, `svcPurchase(kind, id, n?)`, `svcDeposit(n)`, `svcWithdraw(n)` | every mode: the installed services |
 | `saveSlots()`, `saveNow(slot?)`, `saveLoad(slot)` | story and free roam: save slots |
@@ -597,7 +604,7 @@ Raw results: `tests/load/results/client-remotes.json`.
 | `src/client/net/interp.test.ts` | interpolation, heading wrap, extrapolation capped at 250 ms, late and duplicate samples, the ring, real snapshots encoded and decoded, repeated far-player states skipped |
 | `src/client/net/services/local.test.ts` | single-player defaults, purchases validated and autosaved, continuing after reopen, slots (save, load, create, delete refusing the current one), a corrupt slot falling back to its backup |
 | `src/shared/services/*.test.ts` | catalogues, rules, the single-player economy engine, save format and migrations |
-| `tests/e2e/online.spec.ts` | two browsers, two accounts (one signs up through the hub UI): both in one public session (joined from the session browser), each sees the other walk (positions change and converge), Tab list, chat both ways, a property bought through the Real Estate dialog updates the wallet from the server (checked against the database), a second purchase refused for insufficient funds with nothing changed, a dropped connection shows the reconnecting overlay and resumes the same session and character; then friends (request, accept), an invite-only session joined from the invites inbox, a private session joined by code (a wrong code shows an error and keeps the session), joining a friend's friends-only session, leave |
+| `tests/e2e/online.spec.ts` | two browsers, two accounts (one signs up through the hub UI): both in one public session (joined from the session browser), each sees the other walk (positions change and converge), Tab list, chat both ways, a property bought through the Real Estate dialog updates the wallet from the server (checked against the database), a second purchase refused for insufficient funds with nothing changed, a dropped connection shows the reconnecting overlay and resumes the same session and character, A takes the starter car out and drives 30 m while B watches it move (no correction of the driven moves), then gets out; then friends (request, accept), an invite-only session joined from the invites inbox, a private session joined by code (a wrong code shows an error and keeps the session), joining a friend's friends-only session, leave |
 | `tests/e2e/online-services.spec.ts` | free roam: single-player services through the HUD wallet, a purchase, a refused purchase, Real Estate statuses, saving to slot 2 from the pause menu and continuing it after a reload |
 
 ## Known limitations
@@ -615,12 +622,13 @@ Raw results: `tests/load/results/client-remotes.json`.
   ground and the capsule avatars. The code paths that use the gameplay tokens exist (publishing
   `LocalPlayerApi.snapshot()`, `teleport` for corrections, `setHealth`, ground placement) but
   have not run against the real controller.
-- Vehicles on the client: a remote player in a vehicle is drawn as their avatar at the seat
-  (the interpolated `PlayerSnapshot.vehicle` is handed to `RemoteAvatar.apply`, so a gameplay
-  avatar factory can draw the car; the capsule fallback does not). The client publishes the
-  vehicle state when `LocalPlayerApi` reports driving, but nothing in the client yet spawns a
-  server vehicle (`garage.retrieve`) and enters it (`vehicle.enter`): a car taken from the
-  street is not a server vehicle, so driving it online would be corrected to on-foot limits.
+- Vehicles on the client: the fallback player can take its own car out of the garage, drive it
+  and get out (`garage.retrieve`, `vehicle.enter`, `vehicle.exit`; tested end to end), and remote
+  drivers are drawn as a plain placeholder car. With gameplay's player, the client publishes the
+  vehicle state whenever `LocalPlayerApi` reports driving a server vehicle, but there is no
+  contract yet for gameplay to ask for a server vehicle or to be seated by a 'seat' correction:
+  a car taken from the street is not a server vehicle, so driving it online would be corrected.
+  Parked and empty server vehicles (snapshot vehicle entities without a driver) are not drawn.
 - Chat (T) and the player list (Tab) listen to raw key codes, not to input actions, so they are
   not rebindable and have no gamepad binding.
 - Client frame rate was not measured (no GPU here; SwiftShader); only CPU time per system,
