@@ -223,3 +223,142 @@ describe('Input gamepad', () => {
     expect(input.down('sprint')).toBe(false);
   });
 });
+
+describe('Input touch (the on-screen controls as a third device)', () => {
+  it('delivers a held on-screen button to every kind of reader, once', () => {
+    for (const dt of [FIXED_DT, 1 / 144, FIXED_DT * 2.5]) {
+      const { engine, input, probe } = rig('enterVehicle');
+      engine.step(dt);
+      input.setVirtual('enterVehicle', true);
+      for (let i = 0; i < 6; i++) engine.step(dt);
+      expect(input.down('enterVehicle')).toBe(true);
+      input.setVirtual('enterVehicle', false);
+      for (let i = 0; i < 6; i++) engine.step(dt);
+      expect(input.down('enterVehicle')).toBe(false);
+      expect([dt, probe.fixed, probe.frame, probe.late]).toEqual([dt, 1, 1, 1]);
+      expect(input.lastDevice).toBe('touch');
+    }
+  });
+
+  it('registers a tap: pressed and released by one event between two frames', () => {
+    // The weapon button presses and releases in the same call (ui/touch/controller.ts).
+    for (const dt of [FIXED_DT, 1 / 240]) {
+      const { engine, input, probe } = rig('nextWeapon');
+      engine.step(dt);
+      input.setVirtual('nextWeapon', true);
+      input.setVirtual('nextWeapon', false);
+      for (let i = 0; i < 8; i++) engine.step(dt);
+      expect(input.down('nextWeapon')).toBe(false);
+      expect([dt, probe.fixed, probe.frame, probe.late]).toEqual([dt, 1, 1, 1]);
+    }
+  });
+
+  it('reports the release of an on-screen button once per reader', () => {
+    const engine = new Engine();
+    const input = engine.add(new Input());
+    input.attach(element);
+    const seen = { fixed: 0, frame: 0 };
+    engine.add({
+      name: 'release-probe',
+      phase: Phase.Gameplay,
+      fixedUpdate: () => { if (input.released('fire')) seen.fixed++; },
+      lateUpdate: () => { if (input.released('fire')) seen.frame++; },
+    });
+    input.setVirtual('fire', true);
+    engine.step(FIXED_DT);
+    input.setVirtual('fire', false);
+    for (let i = 0; i < 6; i++) engine.step(1 / 200);
+    expect(seen).toEqual({ fixed: 1, frame: 1 });
+  });
+
+  it('keeps an action down while either the key or the on-screen button holds it', () => {
+    const { engine, input } = rig('sprint');
+    key('keydown', 'ShiftLeft');
+    input.setVirtual('sprint', true);
+    engine.step(FIXED_DT);
+    key('keyup', 'ShiftLeft');
+    engine.step(FIXED_DT);
+    expect(input.down('sprint')).toBe(true);
+    input.setVirtual('sprint', false);
+    engine.step(FIXED_DT);
+    expect(input.down('sprint')).toBe(false);
+  });
+
+  it('feeds the stick into movement and steering, kept within one', () => {
+    const { engine, input } = rig('jump');
+    input.setVirtualStick(0.4, -0.25);
+    engine.step(FIXED_DT);
+    expect(input.axis('moveX')).toBeCloseTo(0.4, 9);
+    expect(input.axis('moveY')).toBeCloseTo(-0.25, 9);
+    expect(input.axis('steer')).toBeCloseTo(0.4, 9);
+    expect(input.lastDevice).toBe('touch');
+    // With a key held the same way the sum still stays within one.
+    key('keydown', 'KeyD');
+    input.setVirtualStick(3, 5);
+    engine.step(FIXED_DT);
+    expect(input.axis('moveX')).toBe(1);
+    expect(input.axis('moveY')).toBe(1);
+    key('keyup', 'KeyD');
+    input.setVirtualStick(0, 0);
+    engine.step(FIXED_DT);
+    expect(input.axis('moveX')).toBe(0);
+    expect(input.axis('steer')).toBe(0);
+  });
+
+  it('reads the on-screen pedals as full throttle and full brake', () => {
+    const { engine, input } = rig('throttle');
+    engine.step(FIXED_DT);
+    expect(input.axis('throttle')).toBe(0);
+    input.setVirtual('throttle', true);
+    engine.step(FIXED_DT);
+    expect(input.axis('throttle')).toBe(1);
+    expect(input.axis('brake')).toBe(0);
+    input.setVirtual('throttle', false);
+    input.setVirtual('brake', true);
+    engine.step(FIXED_DT);
+    expect(input.axis('throttle')).toBe(0);
+    expect(input.axis('brake')).toBe(1);
+  });
+
+  it('turns a dragged finger into look, scaled by the touch sensitivity and inverted on request', () => {
+    const { engine, input } = rig('jump');
+    input.touchSensitivity = 0.01;
+    input.addLook(30, -10);
+    input.addLook(10, -10);
+    engine.step(FIXED_DT);
+    expect(input.lookDelta().x).toBeCloseTo(0.4, 9);
+    expect(input.lookDelta().y).toBeCloseTo(-0.2, 9);
+    // Look is per frame: nothing is left for the next one.
+    engine.step(FIXED_DT);
+    expect(input.lookDelta()).toEqual({ x: 0, y: 0 });
+    input.invertY = true;
+    input.addLook(0, 10);
+    engine.step(FIXED_DT);
+    expect(input.lookDelta().y).toBeCloseTo(-0.1, 9);
+  });
+
+  it('lets go of every on-screen control at once, and of nothing else', () => {
+    const { engine, input } = rig('fire');
+    key('keydown', 'KeyW');
+    input.setVirtual('fire', true);
+    input.setVirtual('aim', true);
+    input.setVirtualStick(1, 1);
+    engine.step(FIXED_DT);
+    input.releaseVirtual();
+    engine.step(FIXED_DT);
+    expect(input.down('fire')).toBe(false);
+    expect(input.down('aim')).toBe(false);
+    expect(input.axis('moveX')).toBe(0);
+    expect(input.down('forward')).toBe(true);
+  });
+
+  it('hands the screen back to a keyboard when a key is pressed', () => {
+    const { engine, input } = rig('jump');
+    input.setVirtual('jump', true);
+    engine.step(FIXED_DT);
+    expect(input.lastDevice).toBe('touch');
+    key('keydown', 'KeyW');
+    engine.step(FIXED_DT);
+    expect(input.lastDevice).toBe('keyboard');
+  });
+});

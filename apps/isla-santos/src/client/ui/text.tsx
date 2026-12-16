@@ -1,5 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import type { Action, Input } from '../core/input';
+import { touchIconFor } from './touch/buttons';
+import type { TouchMode } from './touch/controller';
+import { Icon } from './touch/icons';
 
 /** Short labels for KeyboardEvent.code values and the input layer's mouse/wheel codes. */
 export function keyLabel(code: string): string {
@@ -32,10 +35,11 @@ export function bindingLabel(input: Input | null, action: Action): string {
 
 /**
  * Minimal rich text for HUD strings written by gameplay code:
- *   [[action]] → a key chip with the player's current binding (keyboard or pad),
+ *   [[action]] → a key chip with the player's current binding (keyboard or pad), or the icon
+ *                of the on-screen button when `touch` says the game is played by touch,
  *   *text*     → highlighted (objective targets, place names).
  */
-export function rich(text: string, input: Input | null): ComponentChildren {
+export function rich(text: string, input: Input | null, touch: TouchMode | null = null): ComponentChildren {
   const out: ComponentChildren[] = [];
   const re = /\[\[([a-zA-Z]+)\]\]|\*([^*]+)\*/g;
   let last = 0;
@@ -43,7 +47,10 @@ export function rich(text: string, input: Input | null): ComponentChildren {
   let i = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
-    if (m[1]) out.push(<span class="key" key={i++}>{bindingLabel(input, m[1] as Action)}</span>);
+    if (m[1]) {
+      const icon = touch ? touchIconFor(m[1] as Action, touch) : null;
+      out.push(icon ? <span class="key icon" key={i++}><Icon name={icon} /></span> : <span class="key" key={i++}>{bindingLabel(input, m[1] as Action)}</span>);
+    }
     else out.push(<em key={i++}>{m[2]}</em>);
     last = m.index + m[0].length;
   }

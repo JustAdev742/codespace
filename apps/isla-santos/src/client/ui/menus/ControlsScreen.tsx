@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_KEYS, type Action, type Input, type KeyBindings } from '../../core/input';
 import type { UiEnv } from '../env';
 import { keyLabel, PAD_LABELS } from '../text';
+import { DRIVING, ON_FOOT } from '../touch/buttons';
+import { Icon, type TouchIcon } from '../touch/icons';
+import { BackButton } from './BackButton';
 import { useMenuNav } from './nav';
 
 const STORAGE_KEY = 'isla-santos.bindings.v1';
@@ -51,6 +54,43 @@ function saveBindings(input: Input): void {
   }
 }
 
+/** What each on-screen control does, for the top of the controls screen on a touch screen. */
+const TOUCH_HELP: Array<{ title: string; rows: Array<{ icon?: TouchIcon; what: string; how: string }> }> = [
+  {
+    title: 'Touch screen',
+    rows: [
+      { what: 'Move', how: 'Left thumb, anywhere in the lower left. Push past the ring to run.' },
+      { what: 'Look around', how: 'Drag anywhere else. Dragging from the fire or aim button turns the view too.' },
+      { icon: 'weapon', what: 'Weapons', how: 'Tap for the next one, swipe sideways for the previous or next, hold to put it away.' },
+      { icon: 'map', what: 'Map', how: 'Tap to set a waypoint, drag to pan, pinch to zoom.' },
+      { icon: 'turn', what: 'Turn the game', how: 'On an upright screen: play sideways or upright.' },
+    ],
+  },
+  { title: 'Touch · on foot', rows: ON_FOOT.map((b) => ({ icon: b.icon, what: b.label, how: b.kind === 'toggle' ? 'Tap on, tap off.' : 'Hold.' })) },
+  { title: 'Touch · driving', rows: [{ what: 'Steer', how: 'Left thumb, sideways.' }, ...DRIVING.map((b) => ({ icon: b.icon, what: b.label, how: 'Hold.' }))] },
+];
+
+function TouchHelp() {
+  return (
+    <>
+      {TOUCH_HELP.map((g) => (
+        <section key={g.title}>
+          <h3>{g.title}</h3>
+          {g.rows.map((r) => (
+            <div class="setting-row touch-help" key={r.what}>
+              <label>
+                <span class={r.icon ? 'key icon' : 'key icon blank'}>{r.icon ? <Icon name={r.icon} /> : null}</span>
+                {r.what}
+              </label>
+              <span class="how">{r.how}</span>
+            </div>
+          ))}
+        </section>
+      ))}
+    </>
+  );
+}
+
 export function ControlsScreen({ env }: { env: UiEnv }) {
   const input = env.input;
   const [capture, setCapture] = useState<Action | null>(null);
@@ -95,8 +135,10 @@ export function ControlsScreen({ env }: { env: UiEnv }) {
           ISLA <span>SANTOS</span>
         </div>
         <div class="map-title">Controls</div>
+        <BackButton env={env} />
       </div>
       <div class="settings panel controls">
+        {env.ui.touch.value && <TouchHelp />}
         {ACTION_GROUPS.map((g) => (
           <section key={g.title}>
             <h3>{g.title}</h3>

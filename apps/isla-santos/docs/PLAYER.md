@@ -100,7 +100,10 @@ frame, or `view=right|left|front|rear|above` from the character's side.
   looks over the right shoulder, pulls back as speed rises, and widens the view 5° at a sprint.
 - **Collision.** A 0.22 m sphere is swept from the pivot. The camera moves in at once when blocked
   and eases back out.
-- **Gamepad.** The camera drifts back behind a moving player when the stick is left alone.
+- **Gamepad and touch.** The camera drifts back behind a moving player when the view is left
+  alone (with a mouse the view is always in hand, so it stays put).
+- **Upright screens.** On a narrow view (a phone or tablet held upright) the field of view is
+  widened so at least 58° shows across (`fovForAspect`, `core/device.ts`).
 - **Swimming.** The camera looks at the head and stays 0.3 m above the water. There is no
   underwater view yet.
 - **Overrides.** It steps aside for any `camera:override` owner, such as photo mode or cutscenes.
@@ -115,6 +118,9 @@ frame, or `view=right|left|front|rear|above` from the character's side.
 | Walk | Left Alt (hold) | Light stick push |
 | Jump | Space | X |
 | Crouch (toggle) | Left Ctrl or C | Left stick click |
+
+On a touch screen: a stick under the left thumb (push past the ring to run), drag to look, and
+buttons for jump and crouch. All devices are listed in [controls](CONTROLS.md).
 
 F / Y gets in a car: see [vehicles](VEHICLES.md) for driving. Aiming, firing, reloading,
 punching and switching weapons are in [combat](COMBAT.md). Two more bindings are defined in

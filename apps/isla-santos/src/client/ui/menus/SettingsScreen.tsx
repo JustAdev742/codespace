@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { QUALITY_PROFILES, type QualityLevel, type UserSettings } from '../../core/settings';
 import type { UiEnv } from '../env';
+import { BackButton } from './BackButton';
 import { useMenuNav } from './nav';
 
 type NumKey = { [K in keyof UserSettings]: UserSettings[K] extends number ? K : never }[keyof UserSettings];
@@ -29,7 +30,7 @@ interface ToggleRow {
   label: string;
   hint?: string;
 }
-type Row = SegRow<'quality'> | SegRow<'units'> | RangeRow | ToggleRow;
+type Row = SegRow<'quality'> | SegRow<'units'> | SegRow<'touchControls'> | SegRow<'sideways'> | RangeRow | ToggleRow;
 
 interface Tab {
   id: string;
@@ -82,6 +83,29 @@ const TABS: Tab[] = [
       { kind: 'toggle', key: 'showFps', label: 'Frame rate counter' },
     ],
   },
+  {
+    id: 'touch',
+    label: 'Touch',
+    // Only where there is a touch screen to use them on.
+    available: (env) => env.ui.touch.value || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0),
+    rows: [
+      { kind: 'range', key: 'touchSensitivity', label: 'Look sensitivity', hint: 'How far a dragged finger turns the camera.', min: 0.3, max: 3, step: 0.05, format: (v) => `${v.toFixed(2)}×` },
+      {
+        kind: 'seg',
+        key: 'touchControls',
+        label: 'On-screen controls',
+        hint: 'Auto shows them while you play with a finger and hides them for a keyboard or a controller.',
+        options: [{ value: 'auto', label: 'Auto' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+      },
+      {
+        kind: 'seg',
+        key: 'sideways',
+        label: 'Play sideways',
+        hint: 'On an upright screen, turn the game a quarter turn so you hold the device on its side. Auto does this on a phone.',
+        options: [{ value: 'auto', label: 'Auto' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+      },
+    ],
+  },
 ];
 
 function QualityDetails({ level }: { level: QualityLevel }) {
@@ -132,6 +156,7 @@ export function SettingsScreen({ env }: { env: UiEnv }) {
             </button>
           ))}
         </div>
+        <BackButton env={env} />
       </div>
       <div class="settings panel" role="tabpanel" aria-label={current.label}>
         {current.rows.map((row) => (

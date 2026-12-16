@@ -6,6 +6,7 @@ import { MapScreen } from './map/MapScreen';
 import { ControlsScreen } from './menus/ControlsScreen';
 import { PauseMenu, TitleScreen } from './menus/Menus';
 import { SettingsScreen } from './menus/SettingsScreen';
+import { TouchControls } from './touch/TouchControls';
 
 export function App({ env, minimap, resume }: { env: UiEnv; minimap: MinimapRenderer; resume: () => void }) {
   const screen = env.ui.screen;
@@ -15,6 +16,7 @@ export function App({ env, minimap, resume }: { env: UiEnv; minimap: MinimapRend
     <>
       <Hud env={env} minimap={minimap} />
       {hudShown && env.ui.widgets.value.map((w) => <w.component key={w.id} />)}
+      {env.ui.touch.value && !screen && <TouchControls env={env} />}
       {screen === 'title' && <TitleScreen env={env} onPlay={resume} />}
       {screen === 'pause' && <PauseMenu env={env} onResume={resume} />}
       {screen === 'map' && <MapScreen env={env} />}

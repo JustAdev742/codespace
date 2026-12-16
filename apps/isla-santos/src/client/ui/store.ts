@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals';
 import type { ComponentType } from 'preact';
 import type { Blip, HudApi, UiScreenOptions, UiScreenProps } from '../core/contracts';
+import type { InputDevice } from '../core/input';
 import { uiSound } from './sound';
 
 /**
@@ -77,6 +78,17 @@ export class UiState {
   readonly fps = signal(0);
   /** Desktop hint shown while the pointer is not captured during gameplay. */
   readonly lockHint = signal(false);
+  /** The device in use: prompts name its buttons. */
+  readonly device = signal<InputDevice>('keyboard');
+  /** The game is being played with the on-screen touch controls: the HUD makes room for them. */
+  readonly touch = signal(false);
+  /** Whether the player drives or walks: the on-screen controls differ. */
+  readonly playerMode = signal<'onfoot' | 'vehicle'>('onfoot');
+  /**
+   * A touch screen held upright can show the game turned a quarter turn (core/device): 'sideways'
+   * while it is turned, 'upright' while it could be, 'none' where there is nothing to turn.
+   */
+  readonly turn = signal<'none' | 'upright' | 'sideways'>('none');
   /** Bumped whenever blips or the waypoint change, so canvases know to redraw. */
   readonly markersVersion = signal(0);
 

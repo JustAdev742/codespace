@@ -16,7 +16,7 @@ npx tsx tools/screenshot.ts --out shots/a.png   # screenshot the running game
 URL options: `?mode=freeroam|story|online`, `?quality=low|medium|high|ultra`,
 `?vehicle=<id>` (a car beside the spawn, e.g. `solano_vela`), `?weapons=all` (or a list such as
 `viper_9mm,tern_ar`), `?world=range` (the development test range with a car park and a firing
-range instead of the island).
+range instead of the island), `?touch=1` (the on-screen touch controls on any device).
 
 ## Controls
 
@@ -33,6 +33,10 @@ range instead of the island).
 | Horn / headlights / siren | H / L / G | Left stick click / D-pad down |
 | Map / pause | M / Esc | Back / Start |
 
+On a phone or tablet the game draws its own controls: a stick under the left thumb, drag to look,
+and buttons under the right thumb. A phone held upright shows the game turned sideways, to be
+played on its long edge. The full list, touch included, is in [controls](docs/CONTROLS.md).
+
 Details: [player](docs/PLAYER.md), [combat](docs/COMBAT.md), [vehicles](docs/VEHICLES.md).
 
 ## Documentation
@@ -40,6 +44,6 @@ Details: [player](docs/PLAYER.md), [combat](docs/COMBAT.md), [vehicles](docs/VEH
 [architecture](docs/ARCHITECTURE.md) · [engine decision](docs/ENGINE_DECISION.md) ·
 [world spec](docs/WORLD_SPEC.md) · [world generation](docs/WORLD_GENERATION.md) ·
 [conventions](docs/CONVENTIONS.md) · [assets and licences](docs/ASSETS.md) ·
-[player](docs/PLAYER.md) · [combat](docs/COMBAT.md) · [vehicles](docs/VEHICLES.md) ·
+[controls](docs/CONTROLS.md) · [player](docs/PLAYER.md) · [combat](docs/COMBAT.md) · [vehicles](docs/VEHICLES.md) ·
 [network](docs/NETWORK.md) · [backend](docs/BACKEND.md) ·
 [multiplayer setup](docs/MULTIPLAYER_SETUP.md)
