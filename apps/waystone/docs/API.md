@@ -92,7 +92,7 @@ Application-wide events, each with a `type`:
 | `settings_changed` | | Re-read settings |
 | `indexed` | `embedded` | Documents finished indexing for semantic search |
 | `conversation_changed` | `id` | Renamed or summarised in the background |
-| `calibration` | `model_id`, `done`, `total`, `state` (`running`, `done`, `failed`), `message` | Progress of a calibration run |
+| `calibration` | `model_id`, `done`, `total`, `state` (`running`, `done`, `stopped`, `failed`), `message` | Progress of a calibration run. `stopped`: the user stopped it and the results so far were kept |
 | `approval` | `request: Approval` | The coding assistant is waiting for a decision |
 | `approval_resolved` | `id`, `decision` | A request was answered (`allow`, `deny`, `allow_always`) or `withdrawn` because the task was stopped |
 
@@ -127,7 +127,7 @@ Every catalog model and every file the user added.
     "est_tps": 10.4, "tps_is_measured": true, "enough_disk": true,
     "reason": "Needs about 1.5 GB of this device's 16 GB of memory."
   },
-  "speed": { "model_id": "…", "gen_tps": 10.4, "prompt_tps": 71.0, "load_ms": 2100, "rss_mb": 2400, "ctx": 8192, "threads": 4, "measured_at": 0 } | null,
+  "speed": { "model_id": "…", "gen_tps": 10.4, "prompt_tps": 71.0, "load_ms": 2100, "rss_mb": 2400, "ctx": 8192, "threads": 4, "measured_at": 0, "samples": 5 } | null,
   "recommended": true,            // part of the set suggested for this device
   "source_url": "https://huggingface.co/…",
   "scores": [ { "kind": "math", "label": "calculation", "strategy": "calc", "n": 6, "passed": 4, "mean_ms": 8000 } ]
@@ -146,8 +146,9 @@ Model names are roles (`Pebble`, `Cobble`, `Boulder`, `Summit`); `base`, `publis
 | `POST /api/models/{id}/load` | Load ahead of use. Returns `LoadedInfo`. |
 | `POST /api/models/{id}/unload` | Free its memory. |
 | `POST /api/models/{id}/measure` | Measure speed and memory here. Returns the `speed` object. |
-| `POST /api/models/{id}/calibrate` | Run the built-in calibration set in the background (202). Progress: `calibration` events. *Not implemented yet.* |
-| `GET /api/calibration` | Calibration rows: `{ model_id, kind, strategy, n, passed, mean_ms, measured_at }[]`. Rows whose strategy starts with `usage:` come from checks seen in real use. *Not implemented yet.* |
+| `POST /api/models/{id}/calibrate` | Run the 50 built-in calibration tasks on this model in the background (202, `{ ok, total }`). Progress: `calibration` events. One model at a time: a second request while one runs is refused with 400. Takes minutes to tens of minutes on a CPU |
+| `DELETE /api/models/{id}/calibrate` | Stop the run for this model (`{ ok, stopped }`). What was measured so far is kept |
+| `GET /api/calibration` | Calibration rows: `{ model_id, kind, strategy, n, passed, mean_ms, measured_at }[]`. Three families of rows, told apart by `strategy`: a strategy name (`direct`, `direct+think`, `calc`, `code_check`, `structured`, `grounded`) counts graded calibration answers (`passed` = right); `usage:<strategy>` counts answers in everyday use (`passed` = passed their checks); `check:wrong` and `check:right` describe the checks themselves: of `n` wrong answers `passed` were caught, and of `n` right answers `passed` were wrongly rejected |
 
 ## Projects, conversations, turns
 
