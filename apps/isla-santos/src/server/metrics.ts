@@ -113,6 +113,8 @@ export class ServerMetrics {
   chatMessages = 0;
   /** WebSocket upgrades refused for too many connections from one IP or the connect rate. */
   upgradesRefused = 0;
+  /** Connections cut because they stopped reading (send buffer above MAX_BUFFERED_BYTES). */
+  slowConsumersCut = 0;
   readonly startedAt = Date.now();
   #cpuLast = process.cpuUsage();
   #cpuLastAt = performance.now();
@@ -167,6 +169,7 @@ export class ServerMetrics {
       rpcErrors: this.rpcErrors,
       chatMessages: this.chatMessages,
       upgradesRefused: this.upgradesRefused,
+      slowConsumersCut: this.slowConsumersCut,
       cpuPercent: Math.round(this.#cpuPercent * 10) / 10,
       memory: { rssMb: Math.round(mem.rss / 1048576), heapUsedMb: Math.round(mem.heapUsed / 1048576) },
       uptimeS: Math.round((Date.now() - this.startedAt) / 1000),
@@ -197,6 +200,7 @@ export interface MetricsTick {
   rpcErrors: number;
   chatMessages: number;
   upgradesRefused: number;
+  slowConsumersCut: number;
   cpuPercent: number;
   memory: { rssMb: number; heapUsedMb: number };
   uptimeS: number;

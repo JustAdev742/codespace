@@ -49,6 +49,13 @@ export const FLOOD_LIMIT = 300;
 /** Dropped messages are counted over this window, so rare bursts of an honest client never add up. */
 export const FLOOD_WINDOW_MS = 10_000;
 export const MAX_PROTOCOL_ERRORS = 20;
+/**
+ * A peer that stops reading lets the server's send buffer grow. Snapshots already pause at
+ * 256 KiB (session.ts); everything else (events, chat, RPC results, blips) would keep
+ * queueing in memory, so past this the connection is cut (the player is held for the
+ * reconnect grace like any other drop).
+ */
+export const MAX_BUFFERED_BYTES = 2 * 1024 * 1024;
 
 let nextConnId = 1;
 
@@ -104,6 +111,11 @@ export class ClientConnection implements PlayerLink {
 
   sendBytes(bytes: Uint8Array): void {
     if (!this.open) return;
+    if (this.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+      this.metrics.slowConsumersCut++;
+      this.ws.terminate();
+      return;
+    }
     this.ws.send(bytes, { binary: true });
     this.metrics.bytesOut.add(bytes.length);
     this.metrics.msgsOut.add(1);

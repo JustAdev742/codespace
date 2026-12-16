@@ -10,7 +10,7 @@ import { sleep, startServer, type TestServer } from './harness';
  * over real WebSockets against real PostgreSQL and Redis:
  *
  *   port 8804  MAX_CONNECTIONS_PER_IP = 3                         (R1-02)
- *   port 8805  RL_SESSION_CREATE 2/1, RL_JOIN_CODE 3/1            (R1-01, R1-04, R1-05)
+ *   port 8805  RL_SESSION_CREATE 2/1, RL_JOIN_CODE 3/1            (R1-01, R1-04, R1-05, R1-08)
  *   port 8806  MAX_SESSIONS = 4: at most 3 non-public sessions    (R1-01)
  *
  * Every client connects from 127.0.0.1, so per-IP limits are shared by all tests of a server.
@@ -151,6 +151,22 @@ describe.skipIf(!capped || !limited || !small)('security review regressions (por
       // the address has used its 3 tries: even the right code is refused now, for anyone here
       expect(await prober.client.join({ mode: 'code', code: room.code! }).catch(errorCode)).toBe('rate_limited');
       for (const p of [owner, guest, prober]) p.client.close();
+    });
+  });
+
+  describe('R1-08 housekeeping', () => {
+    it('purges idempotency records of non-ledger RPCs after a day', async () => {
+      const s = limited!;
+      const a = await s.account();
+      const hash = 'a'.repeat(64);
+      await s.env.db.query(
+        `INSERT INTO rpc_results (idempotency_key, character_id, method, request_hash, result, created_at)
+         VALUES ($1, $2, 'item.use', $3, '{}', now() - interval '25 hours'), ($4, $2, 'item.use', $3, '{}', now() - interval '1 hour')`,
+        [`${a.characterId}:item.use:old`, a.characterId, hash, `${a.characterId}:item.use:new`],
+      );
+      await s.app.housekeeping();
+      const { rows } = await s.env.db.query<{ idempotency_key: string }>('SELECT idempotency_key FROM rpc_results WHERE character_id = $1', [a.characterId]);
+      expect(rows.map((r) => r.idempotency_key)).toEqual([`${a.characterId}:item.use:new`]);
     });
   });
 

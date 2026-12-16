@@ -49,6 +49,8 @@ export interface MetricsReport {
     connections: number;
     /** WebSocket upgrades refused: too many sockets from one IP, or the per-IP connect rate. */
     upgradesRefused: number;
+    /** Connections cut because they stopped reading (send buffer above 2 MiB). */
+    slowConsumersCut: number;
   };
   /** Real-time layer counters since start (the load test reads these). */
   game: Pick<

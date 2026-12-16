@@ -7,6 +7,7 @@ import type { ServerConfig } from './config';
 import { Db } from './db/db';
 import { migrate, migrationStatus } from './db/migrate';
 import { purgeExpiredRefreshTokens } from './db/repo/authSessions';
+import { purgeRpcResults } from './db/repo/rpcResults';
 import { createCollisionProvider, type WorldCollisionProvider } from './game/collision';
 import { GameServer, type GameServerOptions } from './game/gameServer';
 import { TickLoop, type GameHost } from './game/loop';
@@ -67,6 +68,8 @@ export interface AppOptions {
 }
 
 const HEALTH_CACHE_MS = 1_000;
+/** rpc_results rows (idempotency of non-ledger RPCs such as item.use) are kept this long. */
+const RPC_RESULT_RETENTION_MS = 24 * 3600 * 1000;
 /** Sampling interval of the event-loop delay histogram; its samples include it, so it is subtracted. */
 const ELD_RESOLUTION_MS = 10;
 
@@ -187,9 +190,9 @@ export class App {
     this.loop.start();
     this.metrics.sampleCpu();
     void this.#heartbeat();
-    void this.#housekeeping();
+    void this.housekeeping();
     this.#every(this.#opts.heartbeatMs ?? 5_000, () => this.#heartbeat());
-    this.#every(60_000, () => this.#housekeeping());
+    this.#every(60_000, () => this.housekeeping());
     this.#state = 'running';
     if (this.cfg.auth.tokenSecretEphemeral) {
       this.log.warn('[server] TOKEN_SECRET not set: using a random per-process key (tokens die with this process; never do this in production)');
@@ -281,7 +284,7 @@ export class App {
       net: {
         bytesInPerSec: m.bytesInPerSec, bytesOutPerSec: m.bytesOutPerSec, msgsInPerSec: m.msgsInPerSec, msgsOutPerSec: m.msgsOutPerSec,
         bytesInTotal: m.bytesInTotal, bytesOutTotal: m.bytesOutTotal, connections: this.game?.connections.size ?? 0,
-        upgradesRefused: m.upgradesRefused,
+        upgradesRefused: m.upgradesRefused, slowConsumersCut: m.slowConsumersCut,
       },
       game: {
         snapshotMs: m.snapshotMs, snapshotsSent: m.snapshotsSent, snapshotsSkipped: m.snapshotsSkipped, movesAccepted: m.movesAccepted,
@@ -337,12 +340,16 @@ export class App {
     return this.#beat;
   }
 
-  /** Idempotent cleanup that any number of processes may run concurrently. */
-  async #housekeeping(): Promise<void> {
+  /** Idempotent cleanup that any number of processes may run concurrently (every 60 s; tests call it directly). */
+  async housekeeping(): Promise<void> {
     try {
       const purged = await purgeExpiredRefreshTokens(this.db, new Date(this.#clock()));
       const expired = await this.missions.expireStale();
-      if (purged || expired) this.log.info({ purgedRefreshTokens: purged, expiredMissionAttempts: expired }, '[server] housekeeping');
+      // idempotency records of non-ledger RPCs are for retries, not history (migration 0005)
+      const rpcResults = await purgeRpcResults(this.db, new Date(this.#clock() - RPC_RESULT_RETENTION_MS));
+      if (purged || expired || rpcResults) {
+        this.log.info({ purgedRefreshTokens: purged, expiredMissionAttempts: expired, purgedRpcResults: rpcResults }, '[server] housekeeping');
+      }
       this.#eld.reset();
     } catch (err) {
       this.log.warn({ err: err instanceof Error ? err.message : String(err) }, '[server] housekeeping failed');

@@ -884,7 +884,7 @@ export class GameServer implements GameHost {
     for (const s of this.sessions.values()) {
       const linger = s.type === 'public' ? this.#opts.emptySessionMs : Math.min(this.#opts.emptySessionMs, PRIVATE_EMPTY_MS);
       if (s.size === 0 && s.emptySince > 0 && now - s.emptySince >= linger) {
-        void this.#closeSession(s);
+        void this.#closeSession(s).catch((err: unknown) => this.d.log.warn({ err: errText(err), session: s.id }, '[game] closing session failed'));
         continue;
       }
       if (this.#published.get(s.id) !== s.version) void this.#publish(s);
