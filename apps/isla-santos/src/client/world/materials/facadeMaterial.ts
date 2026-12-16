@@ -175,7 +175,10 @@ vec3 fRoom(vec2 q, vec2 cell, vec3 rd, float D, vec3 h, float kind, float lit, v
   float day = uFacNight.y * mix(1.0, 0.22, deep);
   // Shops and lobbies keep their lights on through the day.
   float on = max(lit, kind > 2.5 ? 0.3 : 0.0);
-  return col * (day + on * 0.9 * lamp * mix(1.0, 0.7, deep)) + glow * on * lamp * 1.6;
+  // Lamps hang from the ceiling: the room is brightest under it and dims towards the floor and
+  // the back, which is what makes a lit window read as a room and not as a glowing panel.
+  float pool = mix(0.5, 1.15, smoothstep(0.0, 1.0, hit.y / max(cell.y, 0.1))) * mix(1.0, 0.55, deep);
+  return col * (day + on * pool * lamp) + glow * on * lamp * 1.6;
 }
 
 // A pane of glass at q (m, in the room's cross-section) with the room behind it.
@@ -525,6 +528,32 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
   return fMix(wall, op, fCover(p, rect, max(px, vec2(1e-4))));
 }
 
+// Lit windows at a distance: blocks of 2 x 2, 4 x 4 ... windows, each as bright as its windows
+// are on average (p is the share that is lit; the spread is that of the mean of n * n windows).
+float fFarBlock(vec2 id, float level, float p) {
+  float n = exp2(level);
+  float h = fHash(floor(id / n) * 1.91 + vec2(level * 17.0, vFb.y * 73.1));
+  return clamp(p + (h - 0.5) * 3.46 * sqrt(p * (1.0 - p)) / n, 0.0, 1.0);
+}
+
+// How lit the window cell 'id' (of size 'cell', m) looks from far away. While a window covers
+// about a pixel the real windows show, the same ones the near wall lights; beyond that, ever
+// larger blocks. So a far tower keeps a pattern of lights that neither shimmers nor melts into
+// an even glow.
+float fFarLit(vec2 id, vec2 cell, float share) {
+  float p = share * uFacNight.w;
+  float lod = max(log2(max(fPx.x / cell.x, fPx.y / cell.y) * 1.4), 0.0);
+  float l0 = floor(lod);
+  float a;
+  if (l0 < 0.5) {
+    vec3 h = fHash3(id * 1.37 + vFb.y * 91.7);
+    a = fLit(id, h.z, share) * mix(0.75, 1.3, h.y);
+  } else {
+    a = fFarBlock(id, l0, p);
+  }
+  return mix(a, fFarBlock(id, l0 + 1.0, p), lod - l0);
+}
+
 // What a wall looks like once its windows are too small to resolve.
 FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
   FSurf wall;
@@ -554,7 +583,16 @@ FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
   glass.metal = s3.a;
   glass.rough = 0.1;
   vec3 lamp = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 0.76, 0.48), s6.y);
-  glass.emit = vec3(0.3) * uFacNight.y * (1.0 - s3.a * 0.8) + lamp * (s6.x * uFacNight.w * uFacLamp.x * 0.55 * (1.0 - s3.a * 0.5));
+  // The window this pixel is in (the same grid as fWall) and how lit it is.
+  float gfH = vFb.z;
+  float bw = max(vFa.z - 2.0 * s0.z, 0.1) / max(vFc.x, 1.0);
+  bool groundFloor = vFa.y < gfH;
+  int use = flags - facing * 16;
+  vec2 id = vec2(clamp(floor((vFa.x - s0.z) / bw), 0.0, vFc.x - 1.0), groundFloor ? -1.0 : floor((vFa.y - gfH) / flH));
+  // Shopfronts and lobbies are all lit until late; everything else window by window.
+  bool front = groundFloor && facing == 2 && vFc.y > 0.5 && use != 4 && use != 0;
+  float lit = front ? uFacNight.w : fFarLit(id, vec2(bw, groundFloor ? gfH : flH), s6.x);
+  glass.emit = vec3(0.3) * uFacNight.y * (1.0 - s3.a * 0.8) + lamp * (lit * uFacLamp.x * 0.4 * (1.0 - s3.a * 0.5));
   if (curtain) {
     // The rest of a curtain wall is spandrel glass.
     wall.albedo = s4.rgb * 0.55;

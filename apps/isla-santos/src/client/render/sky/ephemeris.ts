@@ -3,12 +3,13 @@
  *
  * World axes: x east, y up, z south (north is −z). Directions are unit vectors towards the body.
  *
- * The season is frozen: the sun keeps one declination, a late spring day. It rises a little north
- * of east, climbs to 72° in the south and sets a little north of west, so its light comes down
- * into the street canyons and still falls across the city's north–south and east–west grid at
- * an angle for most of the day. (Further north in the sky and morning and evening light runs
- * along the east–west streets end-on, leaving their fronts flat; further south and tall
- * buildings keep those streets in shade all day.)
+ * The season is frozen: the sun keeps one declination, an early summer day. It rises north of
+ * east, stands a few degrees off due east at mid-morning and off due west in the afternoon,
+ * and passes 78° high in the south. The city's grid runs with the compass, so morning and
+ * afternoon light comes down the east–west avenues almost end-on and reaches their floors past
+ * the towers, with one pavement in shade; the north–south streets get it on their fronts. (A sun
+ * further south leaves the east–west canyons in shade all day; one further north lights them
+ * dead on, with no shade at all.)
  *
  * The clock is the civil clock: sunrise at SUNRISE, sunset at SUNSET, the sun on the meridian
  * half-way between (12:45, the way a clock on daylight-saving time runs). The sun follows its
@@ -34,7 +35,7 @@ const TAU = Math.PI * 2;
 /** Latitude of Isla Santos (degrees north). */
 export const LATITUDE = 24;
 /** The sun's declination (degrees): the frozen season. */
-export const SUN_DECLINATION = 6;
+export const SUN_DECLINATION = 12;
 /** Clock hours at which the sun's centre crosses the horizon. */
 export const SUNRISE = 6.25;
 export const SUNSET = 19.25;

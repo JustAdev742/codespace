@@ -73,6 +73,12 @@ export interface SkyTuning {
    */
   bounce: number;
   bounceTint: RGB;
+  /**
+   * How much of the moon's light the air scatters, relative to the physical amount. The moon is
+   * far brighter here than the real one so that it can light the streets; a sky lit in
+   * proportion would be a dusk-blue one with no stars.
+   */
+  moonSky: number;
   /** The moon's haze glow relative to the physical one (the full glow reads as a grey blob). */
   moonHaze: number;
   /** Steps of the ray march through the atmosphere per table texel. */
@@ -90,9 +96,10 @@ export const DEFAULT_TUNING: SkyTuning = {
   sunToa: [3.42, 3.6, 3.88],
   moonToa: [0.18, 0.222, 0.294],
   nightSky: [0.003, 0.0048, 0.011],
-  cityFill: [0.16, 0.22, 0.36],
-  bounce: 0.21,
+  cityFill: [0.11, 0.13, 0.19],
+  bounce: 0.26,
   bounceTint: [1, 0.93, 0.82],
+  moonSky: 0.15,
   moonHaze: 0.4,
   steps: 20,
   aerial: 2,
@@ -304,7 +311,8 @@ class Baker {
     const t = this.tuning;
     const sunOn = this.#sunRows > 0, moonOn = this.#moonRows > 0;
     const s0 = t.sunToa[0] * this.#sunScale, s1 = t.sunToa[1] * this.#sunScale, s2 = t.sunToa[2] * this.#sunScale;
-    const m0 = t.moonToa[0] * this.#moonScale, m1 = t.moonToa[1] * this.#moonScale, m2 = t.moonToa[2] * this.#moonScale;
+    const mk = this.#moonScale * t.moonSky;
+    const m0 = t.moonToa[0] * mk, m1 = t.moonToa[1] * mk, m2 = t.moonToa[2] * mk;
     const mh = t.moonHaze;
     const night = this.#night;
     const sunHalf = this.#sunHalf, moonHalf = this.#moonHalf;
@@ -509,8 +517,9 @@ export class SkyModel {
   /** Bounce light and the city's light for this instant (fillUp, fillDown). */
   #fill(): void {
     const f = this.frame, t = this.tuning, e = this.skyIrradiance;
-    // Sunlit and moonlit surroundings: level ground and walls both return light.
-    const ws = 0.4 + 0.6 * Math.max(0, f.sunDir[1]), wm = 0.4 + 0.6 * Math.max(0, f.moonDir[1]);
+    // Sunlit and moonlit surroundings: level ground returns the light of a high sun, walls
+    // that of a low one.
+    const ws = 0.5 + 0.5 * Math.max(0, f.sunDir[1]), wm = 0.5 + 0.5 * Math.max(0, f.moonDir[1]);
     for (let c = 0; c < 3; c++) {
       const bounce = t.bounce * t.bounceTint[c]! * (f.sunLight[c]! * ws + f.moonLight[c]! * wm + e[c]!);
       const city = t.cityFill[c]! * f.dark;
