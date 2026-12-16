@@ -388,7 +388,8 @@ runs in Web Workers; the main thread only plans, wraps transferred typed arrays 
 | `water.ts` | ocean, inland water bodies, underwater fog and audio space |
 | `query.ts` | `WorldQueryApi` implementation |
 | `flycam.ts`, `debugTools.ts` | free-fly camera (F4) and `__ISLA__` world commands |
-| `../render/tempLighting.ts` | temporary hemisphere + sun + fog + sky dome (one removable module) |
+| `cityLights.ts`, `materials/facadeNight.ts` | windows and signs by the clock (`docs/RENDERING.md`) |
+| `../render/atmosphere/` | sky, time of day, light, fog, reflections and exposure: `registerAtmosphere`, called from `index.ts` (`docs/RENDERING.md`) |
 
 ### Cells, LOD rings and priorities
 
@@ -553,12 +554,24 @@ sun glints, fragments discarded where the ground is above the surface (depth pre
 altitude). With the camera under the surface the fog turns to a short teal underwater fog and
 the audio space becomes `underwater`.
 
-### Lighting (temporary)
+### Lighting, sky and fog
 
-`render/tempLighting.ts` only: hemisphere light, a directional sun (elevation 52°, shadows
-following the camera, texel-snapped), exponential fog that thins with altitude, a gradient sky
-dome with a sun disc, and `SkyStateToken` for the water. Delete the module and its two lines in
-`index.ts` when the sky / time-of-day / weather system lands.
+Not part of the world module: `registerWorld` calls `registerAtmosphere` (`render/atmosphere/`,
+see `docs/RENDERING.md`) with the ground height under the camera and the city centre whose
+lights glow at night. The world's side of it:
+
+- `water.ts` takes its reflection, horizon and sun colours from the atmosphere's shared sky
+  uniforms and GLSL (`AtmosphereToken`), uses the same fog as every other material, and reports
+  the underwater colour and density to the atmosphere while the camera is submerged. The ocean
+  disc's centre sits a few metres to the side of the camera: directly under a level camera the
+  centre vertex of the fan would lie in the camera's own plane, which a software rasteriser
+  draws as a fan over the whole picture.
+- `cityLights.ts` writes `FacadeMaterial.night` from the clock every frame
+  (`materials/facadeNight.ts`: which share of the windows is on, when each switches on and goes
+  to bed, when the signs glow). The debug command `worldNight(phase?, rooms?, signs?)` overrides
+  it; `worldNight()` hands control back to the clock.
+- `streaming/streamer.ts`: terrain and buildings cast shadows at every level of detail; the far
+  mask mesh does not.
 
 ### WorldQuery (`query.ts`)
 

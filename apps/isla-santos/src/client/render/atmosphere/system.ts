@@ -11,7 +11,8 @@
  *     → renderer.toneMappingExposure (eye adaptation, smoothed in real time)
  *
  * It provides GameClockToken, EnvironmentToken and AtmosphereToken, and the debug commands
- * setTime, setTimeSpeed, environmentState and atmosphereTune. It knows nothing about the island:
+ * setTime, setTimeSpeed, environmentState, atmosphereTune and atmosphereShow (switch the dome,
+ * fog, shadows, fill light, key light or environment map off and on). It knows nothing about the island:
  * the ground height under the camera and the city whose lights glow at night come in as options.
  */
 import * as THREE from 'three';
