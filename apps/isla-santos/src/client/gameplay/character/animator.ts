@@ -20,6 +20,7 @@
  * about +y.
  */
 import * as THREE from 'three';
+import { HoldSolver, type HoldInput } from './hold';
 import { damp, frameRotation, smoothstep01, solveTwoBone, wrapAngle } from './ik';
 import { BindData, Pose } from './pose';
 import { BONE_INDEX as BI, type Rig } from './rig';
@@ -41,6 +42,8 @@ export interface LocomotionInput {
   lookPitch: number;
   /** Walkable height under a world point, or null when unknown (flat ground at position.y is assumed). */
   ground?: (x: number, z: number, yHint: number) => number | null;
+  /** Holding a weapon: the upper-body layer of hold.ts. */
+  hold?: HoldInput | null;
 }
 
 export interface FootstepEvent {
@@ -330,7 +333,36 @@ export class Animator {
     if (air < 1 && this.#swim < 0.999) this.#stepFeet(inp, g, dt, speed);
 
     this.#solve(inp, g, dt, air, H);
+    const hold = inp.hold;
+    this.#holding = !!hold && hold.weight > 0.001 && this.#swim < 0.5;
+    if (this.#holding) {
+      this.#holdSolver ??= new HoldSolver(this.rig, this.bind);
+      this.#holdSolver.solve(this.pose, hold!, this.#lean);
+    }
     return this.pose;
+  }
+
+  #holdSolver: HoldSolver | null = null;
+  #holding = false;
+
+  /** Weapon frame → character space while a weapon is held (see hold.ts), else null. */
+  get weapon(): THREE.Matrix4 | null {
+    return this.#holding ? this.#holdSolver!.weapon : null;
+  }
+
+  /**
+   * The held weapon's transform in the final pose (weapon frame → character space), following
+   * the right hand while the hold layer blends in or out. False when nothing is held.
+   */
+  weaponInHand(out: THREE.Matrix4): boolean {
+    if (!this.#holding) return false;
+    this.#holdSolver!.attach(this.pose, out);
+    return true;
+  }
+
+  /** The hold layer, for tests and debugging (null until a weapon is first held). */
+  get holdSolver(): HoldSolver | null {
+    return this.#holdSolver;
   }
 
   // --- feet ----------------------------------------------------------------------------

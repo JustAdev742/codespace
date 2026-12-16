@@ -25,6 +25,8 @@ export const MOVE = {
   crouchSprint: 2.2,
   swim: 1.4,
   swimSprint: 2.4,
+  /** Top speed while aiming a weapon (a steady jog; no sprinting with the gun up). */
+  aim: 2.9,
   /** Horizontal acceleration and braking on the ground, m/s². */
   accel: 9,
   decel: 14,
@@ -60,9 +62,15 @@ export interface MoveIntent {
   /** Edge-triggered: pressed this step. */
   jump: boolean;
   crouchToggle: boolean;
+  /**
+   * Aim heading (0 = north, clockwise) while aiming a weapon, else null or absent. The body
+   * turns to face it and travel strafes: the velocity follows the stick directly, sideways and
+   * backwards included, with no turning arcs and no skid.
+   */
+  face?: number | null;
 }
 
-export const NO_INTENT: Readonly<MoveIntent> = { x: 0, z: 0, sprint: false, walk: false, jump: false, crouchToggle: false };
+export const NO_INTENT: Readonly<MoveIntent> = { x: 0, z: 0, sprint: false, walk: false, jump: false, crouchToggle: false, face: null };
 
 /** What the physics and the world reported about the character's surroundings. */
 export interface MoveEnv {
@@ -123,6 +131,7 @@ export function targetSpeedFor(s: MoveState, intent: MoveIntent): number {
   const m = clamp01(Math.hypot(intent.x, intent.z));
   if (m < 0.08) return 0;
   if (s.swimming) return intent.sprint ? MOVE.swimSprint : MOVE.swim * Math.max(0.5, m);
+  if (intent.face != null) return (s.crouched ? MOVE.crouch : intent.walk ? MOVE.walk : MOVE.aim) * Math.max(0.4, m);
   if (s.crouched) return (intent.sprint ? MOVE.crouchSprint : MOVE.crouch) * Math.max(0.4, m);
   if (intent.sprint) return MOVE.sprint;
   if (intent.walk) return MOVE.walk * Math.max(0.5, m);
@@ -182,7 +191,29 @@ export function stepMovement(s: MoveState, intent: MoveIntent, env: MoveEnv, dt:
   s.targetSpeed = target;
   const m = Math.hypot(intent.x, intent.z);
   const control = s.grounded ? 1 : s.swimming ? 1 : 0;
-  if (m > 0.08) {
+  const strafe = intent.face != null && !s.swimming;
+  if (strafe && control > 0) {
+    // Aiming: steer the velocity vector straight at the stick, sideways and backwards alike.
+    const k = m > 0.08 ? target / m : 0;
+    const tx = intent.x * k, tz = intent.z * k;
+    let vx = s.dirX * s.speed, vz = s.dirZ * s.speed;
+    const ex = tx - vx, ez = tz - vz;
+    const err = Math.hypot(ex, ez);
+    const a = (Math.hypot(tx, tz) > s.speed ? MOVE.accel : MOVE.decel) * 1.25 * dt;
+    if (err <= a) {
+      vx = tx;
+      vz = tz;
+    } else {
+      vx += (ex / err) * a;
+      vz += (ez / err) * a;
+    }
+    const sp = Math.hypot(vx, vz);
+    if (sp > 1e-4) {
+      s.dirX = vx / sp;
+      s.dirZ = vz / sp;
+    }
+    s.speed = sp;
+  } else if (m > 0.08) {
     const ix = intent.x / m, iz = intent.z / m;
     const want = headingOf(ix, iz);
     const cur = headingOf(s.dirX, s.dirZ);
@@ -218,7 +249,12 @@ export function stepMovement(s: MoveState, intent: MoveIntent, env: MoveEnv, dt:
   s.vz = s.dirZ * s.speed;
 
   // --- facing ----------------------------------------------------------------------------
-  if (s.speed > 0.15 || m > 0.08) {
+  if (strafe) {
+    // Square up to the aim quickly; the spine and arms cover what is left (see hold.ts).
+    const diff = wrap(intent.face! - s.heading);
+    const rate = (s.grounded ? 16 : 8) * dt;
+    s.heading = wrap(s.heading + (Math.abs(diff) <= rate ? diff : Math.sign(diff) * rate));
+  } else if (s.speed > 0.15 || m > 0.08) {
     const want = m > 0.08 && s.speed < 0.4 ? headingOf(intent.x, intent.z) : headingOf(s.dirX, s.dirZ);
     const diff = wrap(want - s.heading);
     const rate = (s.swimming ? 4 : 13 - 5 * clamp01((s.speed - 2) / 5)) * dt;

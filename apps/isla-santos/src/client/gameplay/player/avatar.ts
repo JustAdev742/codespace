@@ -6,8 +6,10 @@
 import * as THREE from 'three';
 import type { Vec3Like } from '../../core/contracts';
 import { Animator, type FootstepEvent, type LocomotionInput } from '../character/animator';
+import type { HoldInput } from '../character/hold';
 import type { CharacterLibrary } from '../character/library';
 import type { SkeletalCharacter } from '../character/skeletal';
+import type { WeaponModels } from '../combat/weaponModels';
 
 export interface AvatarMotion {
   /** Feet position (bottom of the body). */
@@ -22,6 +24,10 @@ export interface AvatarMotion {
   /** Head look relative to the body (radians). */
   lookYaw: number;
   lookPitch: number;
+  /** Upper-body weapon layer (null or absent: arms swing with the gait). */
+  hold?: HoldInput | null;
+  /** Weapon id whose model is shown in the right hand while `hold` is active. */
+  weapon?: string | null;
 }
 
 export interface AvatarOptions {
@@ -30,6 +36,8 @@ export interface AvatarOptions {
   /** Footsteps and landings, with the surface under the foot. */
   onFootstep?: (e: FootstepEvent) => void;
   castShadow?: boolean;
+  /** Weapon models to show in the hands (none: weapons are invisible). */
+  weapons?: WeaponModels;
 }
 
 const _pos = new THREE.Vector3();
@@ -42,6 +50,8 @@ export class CharacterAvatar {
   anim: Animator | null = null;
   #disposed = false;
   #visible = true;
+  #weaponId: string | null = null;
+  #weaponObj: THREE.Object3D | null = null;
   readonly ready: Promise<void>;
 
   constructor(
@@ -106,14 +116,46 @@ export class CharacterAvatar {
       lookYaw: m.lookYaw,
       lookPitch: m.lookPitch,
       ground: this.opts.ground,
+      hold: m.hold ?? null,
     });
     model.applyPose(pose);
     model.root.position.set(m.position.x, anim.rootY, m.position.z);
     model.root.rotation.y = -m.heading;
+    this.#updateWeapon(m.weapon ?? null);
+  }
+
+  /** The weapon model in the right hand, placed by the hold layer (hidden when not held). */
+  #updateWeapon(id: string | null): void {
+    const anim = this.anim, model = this.model, lib = this.opts.weapons;
+    if (!anim || !model || !lib) return;
+    if (id !== this.#weaponId) {
+      this.#weaponObj?.removeFromParent();
+      this.#weaponObj = null;
+      this.#weaponId = id;
+    }
+    if (id && !this.#weaponObj) {
+      const obj = lib.instance(id);
+      if (obj) {
+        obj.matrixAutoUpdate = false;
+        model.root.add(obj);
+        this.#weaponObj = obj;
+      }
+    }
+    const obj = this.#weaponObj;
+    if (!obj) return;
+    obj.visible = anim.weaponInHand(obj.matrix);
+    if (obj.visible) obj.matrixWorldNeedsUpdate = true;
+  }
+
+  /** The held weapon model (character space under the model root), or null. */
+  get weaponObject(): THREE.Object3D | null {
+    return this.#weaponObj?.visible ? this.#weaponObj : null;
   }
 
   dispose(): void {
     this.#disposed = true;
+    this.#weaponObj?.removeFromParent();
+    this.#weaponObj = null;
     this.root.removeFromParent();
     this.model?.dispose();
     this.model = null;

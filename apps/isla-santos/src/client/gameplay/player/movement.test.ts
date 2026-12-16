@@ -190,4 +190,50 @@ describe('on-foot movement', () => {
     }
     expect(s.speed).toBeLessThan(0.5);
   });
+  describe('aiming (strafe)', () => {
+    const east: Partial<MoveIntent> = { x: 1, z: 0 };
+    it('keeps facing the aim while moving sideways, at aiming speed', () => {
+      const sim = new Sim(0);
+      sim.step({ ...east, face: 0, sprint: true }, 90);
+      expect(sim.s.heading).toBeCloseTo(0, 3);
+      expect(sim.s.speed).toBeCloseTo(MOVE.aim, 3);
+      expect(sim.s.vx).toBeGreaterThan(MOVE.aim * 0.99);
+      expect(Math.abs(sim.s.vz)).toBeLessThan(1e-3);
+    });
+
+    it('backs up without a skid or a turn', () => {
+      const sim = new Sim(0);
+      sim.step({ ...north, face: 0 }, 60);
+      sim.step({ x: 0, z: 1, face: 0 }, 60);
+      expect(sim.s.vz).toBeCloseTo(MOVE.aim, 2);
+      expect(sim.s.heading).toBeCloseTo(0, 3);
+    });
+
+    it('squares up to a new aim heading within a fraction of a second', () => {
+      const sim = new Sim(0);
+      sim.step({ face: Math.PI / 2 }, 6);
+      expect(sim.s.heading).toBeGreaterThan(1.2);
+      sim.step({ face: Math.PI / 2 }, 6);
+      expect(sim.s.heading).toBeCloseTo(Math.PI / 2, 3);
+    });
+
+    it('goes back to turn-to-travel once the gun is lowered', () => {
+      const sim = new Sim(0);
+      sim.step({ ...east, face: 0 }, 60);
+      sim.step(east, 60);
+      expect(sim.s.heading).toBeCloseTo(Math.PI / 2, 2);
+      expect(sim.s.speed).toBeGreaterThan(MOVE.aim);
+    });
+
+    it('crouch-walks while aiming crouched, and swimming ignores the aim', () => {
+      const sim = new Sim(0);
+      sim.step({ crouchToggle: true }, 1);
+      sim.step({ ...east, face: 0 }, 90);
+      expect(sim.s.speed).toBeCloseTo(MOVE.crouch, 3);
+      const swim = new Sim(0, () => -5, 0);
+      swim.y = -MOVE.floatDepth;
+      swim.step({ ...east, face: 0 }, 120);
+      expect(swim.s.heading).toBeGreaterThan(1.2);
+    });
+  });
 });
