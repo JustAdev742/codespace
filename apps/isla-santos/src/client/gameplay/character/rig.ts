@@ -56,6 +56,12 @@ export interface RigDims {
   hipHalfWidth: number;
   /** Lateral distance of each shoulder joint from the midline. */
   shoulderHalfWidth: number;
+  /**
+   * Measured from a mesh (generated assets): how far from the midline the widest hip or thigh
+   * surface sits where the hanging hands pass, per side (L, R). The animator spreads the arms
+   * just enough for the wrists to clear it. Absent for procedural bodies (built-in estimate).
+   */
+  handClear?: [number, number];
 }
 
 export interface Rig {
