@@ -238,6 +238,19 @@ export class WorldData {
   }
 
   /**
+   * Forget the cached plan of a cell (streaming workers keep only what they are building).
+   * The next cell() call re-plans it identically — plans depend only on (spec, seed, cell).
+   */
+  releaseCell(cx: number, cz: number): void {
+    this.#cells.delete((cx + 32768) * 65536 + (cz + 32768));
+  }
+
+  /** Number of cells currently cached. */
+  get cachedCells(): number {
+    return this.#cells.size;
+  }
+
+  /**
    * Graded heights on an n × n grid spanning the cell (edges included, spacing 256 / (n − 1)),
    * row-major in z then x — a ready-made heightfield for physics or meshing.
    */

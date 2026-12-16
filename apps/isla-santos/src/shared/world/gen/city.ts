@@ -127,11 +127,30 @@ export class CityPlan {
   /** Lots and buildings of one block (generated on first request, then cached). */
   blockContents(id: number): BlockContents {
     let c = this.#cache.get(id);
-    if (!c) {
-      c = this.#generateBlock(this.blocks[id]!);
-      this.#cache.set(id, c);
+    if (c) {
+      if (this.cacheLimit !== Infinity) {
+        // Least-recently-used order: move the hit to the end.
+        this.#cache.delete(id);
+        this.#cache.set(id, c);
+      }
+      return c;
     }
+    c = this.#generateBlock(this.blocks[id]!);
+    this.#cache.set(id, c);
+    while (this.#cache.size > this.cacheLimit) this.#cache.delete(this.#cache.keys().next().value!);
     return c;
+  }
+
+  /**
+   * Maximum number of blocks whose lots and buildings stay cached (least recently used are
+   * forgotten). Infinity by default; long-running streaming workers bound it. Contents depend
+   * only on (spec, seed, block), so a forgotten block regenerates identically.
+   */
+  cacheLimit = Infinity;
+
+  /** Number of blocks currently cached. */
+  get cachedBlocks(): number {
+    return this.#cache.size;
   }
 
   /** Lots whose centroid lies in [x0, x1) × [z0, z1). */

@@ -21,6 +21,21 @@ import type { TerrainModel } from './terrain';
 /** Search radius (m): the widest corridor half-width plus the longest embankment run. */
 export const GRADE_SEARCH = 52;
 
+/**
+ * Extra output of RoadGrading.info(): the graded height plus where the nearest ground-level road
+ * corridor is — terrain meshing uses it to tuck the ground just under road and sidewalk meshes.
+ */
+export interface GradeInfo {
+  /** Graded height (m), same as height(x, z). */
+  h: number;
+  /** Distance (m) beyond the nearest ground-level road corridor edge (≤ 0 inside a corridor). */
+  edgeDist: number;
+  /** Road surface height (m) at the nearest point of that corridor (NaN when none within reach). */
+  roadY: number;
+  /** Inside the rail bed (ground-level track). */
+  rail: boolean;
+}
+
 export class RoadGrading {
   readonly #net: RoadNetwork;
   readonly #terrain: TerrainModel;
@@ -48,11 +63,21 @@ export class RoadGrading {
     return this.gradeAt(x, z, this.#terrain.height(x, z));
   }
 
+  /** Graded height plus the nearest ground-level corridor (one pass; see GradeInfo). */
+  info(x: number, z: number, out: GradeInfo): GradeInfo {
+    out.edgeDist = Infinity;
+    out.roadY = NaN;
+    out.rail = false;
+    out.h = this.gradeAt(x, z, this.#terrain.height(x, z), out);
+    return out;
+  }
+
   /**
    * Grade a given natural height at (x, z). Returns the height unchanged where no road is
    * within reach. Deterministic: segments are applied in id order, the flat corridor last.
+   * With `info`, also records the nearest ground-level corridor (its edgeDist/roadY/rail).
    */
-  gradeAt(x: number, z: number, natural: number): number {
+  gradeAt(x: number, z: number, natural: number, info?: GradeInfo): number {
     const net = this.#net;
     const idx = net.index;
     const R = GRADE_SEARCH;
@@ -74,6 +99,10 @@ export class RoadGrading {
       const d = Math.sqrt(ex * ex + ez * ez);
       const y = ay + (p[i * 3 + 4]! - ay) * t;
       const half = this.#half[id]!;
+      if (info && d - half < info.edgeDist) {
+        info.edgeDist = d - half;
+        info.roadY = y;
+      }
       if (d <= half) {
         if (d < flatD) {
           flatD = d;
@@ -108,6 +137,7 @@ export class RoadGrading {
           railD = d;
           railY = y;
         }
+        if (info) info.rail = true;
         return;
       }
       const reach = coneReach(d - RAIL_PARAMS.halfWidth, 0.6, R - RAIL_PARAMS.halfWidth);
