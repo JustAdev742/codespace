@@ -35,7 +35,8 @@ const warned = new Set<string>();
 function skipNotice(service: string, reason: string): void {
   if (warned.has(service)) return;
   warned.add(service);
-  console.warn(`[test] ${service} unavailable (${reason}): skipping its tests. Start it with: bash tools/dev-services.sh up`);
+  // written to stderr directly: the test runner hides console output of passing/skipped files
+  process.stderr.write(`[test] ${service} unavailable (${reason}): skipping its tests. Start it with: bash tools/dev-services.sh up\n`);
 }
 
 export interface TestDb {
