@@ -1,0 +1,783 @@
+/**
+ * Lane graph for driving: what a driver (ambient traffic now, police and mission cars later, the
+ * server one day) needs to follow the road network lane by lane.
+ *
+ * The road data (shared/world/gen) already has lanes, junction approaches, lane-to-lane
+ * connections and junction control. This module turns it into LINKS a car can follow:
+ *
+ *   lane link       one lane of one edge between its two junction boxes. Link id = lane id.
+ *                   Its path is the edge centreline offset to the lane centre (mitred at bends,
+ *                   sharp corners rounded) and trimmed by each end node's stop-line distance, so
+ *                   the END OF A LANE LINK IS ITS STOP LINE.
+ *   connector link  one movement through a junction, from the end of one lane link to the start
+ *                   of another. Link id = laneCount + connector id. Its path is a cubic Bezier
+ *                   whose handles make a circular arc when the geometry allows one (so a turn has
+ *                   one radius and meets both lanes without a kink); the U-turn of a dead end is
+ *                   a teardrop round the turning circle.
+ *
+ * Topology (successors, predecessors, turn kinds, the approach index for signalAspect, speed
+ * limits, lane neighbours) is built eagerly: it is a handful of typed arrays and takes a few
+ * milliseconds for the whole island. Geometry is built lazily, link by link, the first time a
+ * car needs it, and cached; so are the conflict points of a junction (where two movements cross
+ * or merge). Start-up never waits for geometry nobody drives on.
+ *
+ * Every path carries a "safe speed" per point: the speed limit, lowered where the path curves
+ * (lateral acceleration A_LAT) and propagated backwards with a comfortable deceleration, so one
+ * lookup tells a driver how fast it may go here and still take every bend further down the link.
+ *
+ * Pure TypeScript: no DOM, no three.js. Runs in Node (tests, the server).
+ */
+import type { JunctionControl, Lane, RoadEdge, RoadNode } from '../../world/gen/roadTypes';
+
+/** The part of the road network the graph reads (RoadNetwork satisfies it). */
+export interface NavRoads {
+  readonly nodes: readonly RoadNode[];
+  readonly edges: readonly RoadEdge[];
+  readonly lanes: readonly Lane[];
+  nearestRoadPoint?(x: number, z: number, maxDist?: number, yHint?: number): { edge: number; s: number; dist: number; lateral: number; y: number } | null;
+}
+
+/** Turn kinds as small integers (index into TURN_NAMES). */
+export const TURN = { straight: 0, left: 1, right: 2, uturn: 3, merge: 4, diverge: 5 } as const;
+export const TURN_NAMES = ['straight', 'left', 'right', 'uturn', 'merge', 'diverge'] as const;
+
+/** Junction control as small integers (index into CONTROL_NAMES). */
+export const CONTROL = { none: 0, signal: 1, stop: 2, allway_stop: 3, yield: 4, priority: 5 } as const;
+export const CONTROL_NAMES: readonly JunctionControl[] = ['none', 'signal', 'stop', 'allway_stop', 'yield', 'priority'];
+
+/** Lateral acceleration (m/s²) a calm driver accepts in a bend; sets the safe speed of curves. */
+export const A_LAT = 2.3;
+/** No bend, however tight the junction, asks for less than this (m/s). */
+export const V_MIN_BEND = 2.6;
+/** Deceleration (m/s²) used to propagate a bend's speed back along the path. */
+export const B_PLAN = 1.8;
+
+/** Centre path of a link: a polyline with cumulative horizontal length and a safe speed. */
+export interface LinkPath {
+  /** Number of points. */
+  n: number;
+  x: Float32Array;
+  y: Float32Array;
+  z: Float32Array;
+  /** Horizontal arc length at each point (m). */
+  s: Float32Array;
+  /** Safe speed at each point (m/s) for a driver who keeps to the limit. */
+  v: Float32Array;
+  length: number;
+}
+
+/** Conflict points between the movements of one junction. */
+export interface Junction {
+  node: number;
+  /** First connector id of the node and how many it has. */
+  base: number;
+  k: number;
+  /**
+   * at[i * k + j]: arc length along connector (base + i) where its path meets the path of
+   * connector (base + j): where they cross, or where two movements into the same lane come
+   * together. -1 when the two never meet (or leave from the same lane, which is following, not
+   * a conflict).
+   */
+  at: Float32Array;
+  /** Number of other movements each connector meets. */
+  conflicts: Uint8Array;
+}
+
+export interface Located {
+  link: number;
+  /** Arc length along the link's path. */
+  s: number;
+  /** Signed distance from the path, positive to the right of travel. */
+  lat: number;
+}
+
+export interface GraphStats {
+  lanes: number;
+  connectors: number;
+  buildMs: number;
+  /** Bytes of the topology arrays. */
+  topologyBytes: number;
+  pathsBuilt: number;
+  pathBytes: number;
+  junctionsBuilt: number;
+}
+
+const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+export class LaneGraph {
+  readonly roads: NavRoads;
+  readonly laneCount: number;
+  readonly connCount: number;
+  /** laneCount + connCount. */
+  readonly linkCount: number;
+
+  // --- per lane ---------------------------------------------------------------------------
+  readonly laneEdge: Int32Array;
+  readonly laneDir: Int8Array;
+  /** 0 = kerbside. */
+  readonly laneIndex: Uint8Array;
+  /** Node at the start and at the end (the stop line) of the lane link. */
+  readonly laneStart: Int32Array;
+  readonly laneEnd: Int32Array;
+  /** Speed limit (m/s). */
+  readonly laneSpeed: Float32Array;
+  /** Neighbour lanes of the same carriageway: towards the median (left) and the kerb (right), or -1. */
+  readonly laneLeft: Int32Array;
+  readonly laneRight: Int32Array;
+  /** Approximate length of the lane link (centreline length minus the trims). */
+  readonly laneLength: Float32Array;
+  /** Distance trimmed off the edge at its a and b ends (m along the centreline). */
+  readonly trimA: Float32Array;
+  readonly trimB: Float32Array;
+  /** Connectors leaving the end of lane l: outConn[outStart[l] .. outStart[l + 1]). */
+  readonly outStart: Int32Array;
+  readonly outConn: Int32Array;
+  /** Connectors arriving at the start of lane l. */
+  readonly inStart: Int32Array;
+  readonly inConn: Int32Array;
+
+  // --- per connector ----------------------------------------------------------------------
+  readonly connNode: Int32Array;
+  readonly connFrom: Int32Array;
+  readonly connTo: Int32Array;
+  readonly connTurn: Uint8Array;
+  /** Index into RoadNode.approaches (the argument of signalAspect), or -1. */
+  readonly connApproach: Int16Array;
+  /** 1 when the approach must stop or give way (Approach.yields). */
+  readonly connYields: Uint8Array;
+  /** First connector id of every node (+ one past the end). */
+  readonly connBase: Int32Array;
+  /** Junction control per node (CONTROL). */
+  readonly nodeControl: Uint8Array;
+
+  readonly #paths: Array<LinkPath | undefined>;
+  readonly #junctions = new Map<number, Junction>();
+  #heightAt: ((x: number, z: number) => number) | null = null;
+  readonly stats: GraphStats;
+
+  constructor(roads: NavRoads) {
+    const t0 = nowMs();
+    this.roads = roads;
+    const { nodes, edges, lanes } = roads;
+    const L = lanes.length;
+    this.laneCount = L;
+    this.laneEdge = new Int32Array(L);
+    this.laneDir = new Int8Array(L);
+    this.laneIndex = new Uint8Array(L);
+    this.laneStart = new Int32Array(L);
+    this.laneEnd = new Int32Array(L);
+    this.laneSpeed = new Float32Array(L);
+    this.laneLeft = new Int32Array(L).fill(-1);
+    this.laneRight = new Int32Array(L).fill(-1);
+    this.laneLength = new Float32Array(L);
+    this.trimA = new Float32Array(edges.length);
+    this.trimB = new Float32Array(edges.length);
+
+    // Trims: each end of an edge loses its node's stop-line distance. A short edge between two
+    // junction boxes keeps at least a quarter of its length as lane.
+    for (const e of edges) {
+      let a = this.#nodeTrim(nodes[e.a]!, e), b = this.#nodeTrim(nodes[e.b]!, e);
+      const max = e.length * 0.75;
+      if (a + b > max) {
+        const k = max / (a + b);
+        a *= k;
+        b *= k;
+      }
+      this.trimA[e.id] = a;
+      this.trimB[e.id] = b;
+    }
+    for (let l = 0; l < L; l++) {
+      const lane = lanes[l]!;
+      const e = edges[lane.edge]!;
+      this.laneEdge[l] = lane.edge;
+      this.laneDir[l] = lane.dir;
+      this.laneIndex[l] = lane.index;
+      this.laneStart[l] = lane.dir === 1 ? e.a : e.b;
+      this.laneEnd[l] = lane.dir === 1 ? e.b : e.a;
+      this.laneSpeed[l] = e.speedKmh / 3.6;
+      this.laneLength[l] = Math.max(0.5, e.length - this.trimA[e.id]! - this.trimB[e.id]!);
+      const count = lane.dir === 1 ? e.lanesF : e.lanesB;
+      const first = lane.dir === 1 ? e.firstLane : e.firstLane + e.lanesF;
+      if (lane.index + 1 < count) this.laneLeft[l] = first + lane.index + 1;
+      if (lane.index > 0) this.laneRight[l] = first + lane.index - 1;
+    }
+
+    // Connectors: a global id per (node, connection index).
+    this.connBase = new Int32Array(nodes.length + 1);
+    let C = 0;
+    for (let n = 0; n < nodes.length; n++) {
+      this.connBase[n] = C;
+      C += nodes[n]!.connections.length;
+    }
+    this.connBase[nodes.length] = C;
+    this.connCount = C;
+    this.linkCount = L + C;
+    this.connNode = new Int32Array(C);
+    this.connFrom = new Int32Array(C);
+    this.connTo = new Int32Array(C);
+    this.connTurn = new Uint8Array(C);
+    this.connApproach = new Int16Array(C).fill(-1);
+    this.connYields = new Uint8Array(C);
+    this.nodeControl = new Uint8Array(nodes.length);
+    this.outStart = new Int32Array(L + 1);
+    this.inStart = new Int32Array(L + 1);
+    for (let n = 0; n < nodes.length; n++) {
+      const node = nodes[n]!;
+      this.nodeControl[n] = Math.max(0, CONTROL_NAMES.indexOf(node.control));
+      const base = this.connBase[n]!;
+      for (let i = 0; i < node.connections.length; i++) {
+        const c = node.connections[i]!;
+        const id = base + i;
+        this.connNode[id] = n;
+        this.connFrom[id] = c.from;
+        this.connTo[id] = c.to;
+        this.connTurn[id] = TURN[c.turn];
+        const from = lanes[c.from]!;
+        const ap = node.approaches.findIndex((a) => a.edge === from.edge && a.dir === from.dir);
+        this.connApproach[id] = ap;
+        this.connYields[id] = ap >= 0 && node.approaches[ap]!.yields ? 1 : 0;
+        this.outStart[c.from + 1]!++;
+        this.inStart[c.to + 1]!++;
+      }
+    }
+    for (let l = 0; l < L; l++) {
+      this.outStart[l + 1]! += this.outStart[l]!;
+      this.inStart[l + 1]! += this.inStart[l]!;
+    }
+    this.outConn = new Int32Array(C);
+    this.inConn = new Int32Array(C);
+    const outFill = new Int32Array(L), inFill = new Int32Array(L);
+    for (let id = 0; id < C; id++) {
+      const f = this.connFrom[id]!, t = this.connTo[id]!;
+      this.outConn[this.outStart[f]! + outFill[f]!++] = id;
+      this.inConn[this.inStart[t]! + inFill[t]!++] = id;
+    }
+    this.#paths = new Array<LinkPath | undefined>(this.linkCount);
+    const bytes = (a: { byteLength: number }) => a.byteLength;
+    this.stats = {
+      lanes: L, connectors: C, buildMs: nowMs() - t0, pathsBuilt: 0, pathBytes: 0, junctionsBuilt: 0,
+      topologyBytes: [this.laneEdge, this.laneDir, this.laneIndex, this.laneStart, this.laneEnd, this.laneSpeed, this.laneLeft, this.laneRight,
+        this.laneLength, this.trimA, this.trimB, this.outStart, this.outConn, this.inStart, this.inConn, this.connNode, this.connFrom,
+        this.connTo, this.connTurn, this.connApproach, this.connYields, this.connBase, this.nodeControl].reduce((s, a) => s + bytes(a), 0),
+    };
+  }
+
+  /**
+   * Ground height for junction interiors (connectors otherwise run straight between the heights
+   * of the two lane ends). Set before any path is built.
+   */
+  setHeightSource(fn: ((x: number, z: number) => number) | null): void {
+    this.#heightAt = fn;
+  }
+
+  isLane(link: number): boolean {
+    return link < this.laneCount;
+  }
+
+  /** Connector id of a connector link. */
+  conn(link: number): number {
+    return link - this.laneCount;
+  }
+
+  /** Link id of a connector. */
+  connLink(conn: number): number {
+    return conn + this.laneCount;
+  }
+
+  /** Speed limit of a link (m/s): the lane's, or the slower of the two lanes a connector joins. */
+  speedLimit(link: number): number {
+    if (link < this.laneCount) return this.laneSpeed[link]!;
+    const c = link - this.laneCount;
+    return Math.min(this.laneSpeed[this.connFrom[c]!]!, this.laneSpeed[this.connTo[c]!]!);
+  }
+
+  /** Edge of a lane link. */
+  edgeOf(lane: number): RoadEdge {
+    return this.roads.edges[this.laneEdge[lane]!]!;
+  }
+
+  /** First lane id and lane count of the carriageway a lane belongs to. */
+  carriageway(lane: number): { first: number; count: number } {
+    const e = this.edgeOf(lane);
+    return this.laneDir[lane] === 1 ? { first: e.firstLane, count: e.lanesF } : { first: e.firstLane + e.lanesF, count: e.lanesB };
+  }
+
+  /** True when the lane ends in a dead end (its only way on is the U-turn). */
+  isDeadEnd(lane: number): boolean {
+    const a = this.outStart[lane]!, b = this.outStart[lane + 1]!;
+    return b - a === 0 || (b - a === 1 && this.connTurn[this.outConn[a]!] === TURN.uturn);
+  }
+
+  // --- geometry ----------------------------------------------------------------------------
+
+  /** Centre path of a link, built on first use. */
+  path(link: number): LinkPath {
+    let p = this.#paths[link];
+    if (!p) {
+      p = link < this.laneCount ? this.#lanePath(link) : this.#connPath(link - this.laneCount);
+      this.#paths[link] = p;
+      this.stats.pathsBuilt++;
+      this.stats.pathBytes += p.n * 20 + 96;
+    }
+    return p;
+  }
+
+  hasPath(link: number): boolean {
+    return this.#paths[link] !== undefined;
+  }
+
+  /** Drop cached geometry further than `radius` from (x, z); returns how many paths went. */
+  evict(x: number, z: number, radius: number): number {
+    let n = 0;
+    const r2 = radius * radius;
+    for (let i = 0; i < this.#paths.length; i++) {
+      const p = this.#paths[i];
+      if (!p) continue;
+      const dx = p.x[0]! - x, dz = p.z[0]! - z;
+      if (dx * dx + dz * dz > r2) {
+        this.#paths[i] = undefined;
+        this.stats.pathsBuilt--;
+        this.stats.pathBytes -= p.n * 20 + 96;
+        n++;
+      }
+    }
+    for (const [id, j] of this.#junctions) {
+      const node = this.roads.nodes[j.node]!;
+      if ((node.x - x) ** 2 + (node.z - z) ** 2 > r2) {
+        this.#junctions.delete(id);
+        this.stats.junctionsBuilt--;
+      }
+    }
+    return n;
+  }
+
+  #nodeTrim(node: RoadNode, e: RoadEdge): number {
+    const stop = Math.max(2, node.radius + 1);
+    // A plain dead end (no turning circle) needs room for the U-turn loop before the road ends.
+    if (node.edges.length === 1 && !node.culDeSac) return Math.max(stop, 2 * uturnRadius(node, e) + 4);
+    return stop;
+  }
+
+  #lanePath(l: number): LinkPath {
+    const lane = this.roads.lanes[l]!;
+    const e = this.roads.edges[lane.edge]!;
+    const p = e.pts, cum = e.cum, n = cum.length;
+    const o = lane.offset;
+    const sA = this.trimA[e.id]!, sB = e.length - this.trimB[e.id]!;
+    const xs: number[] = [], ys: number[] = [], zs: number[] = [];
+    // Unit direction of centreline segment i (i .. i+1).
+    const dirX = (i: number) => (p[i * 3 + 3]! - p[i * 3]!) / (cum[i + 1]! - cum[i]! || 1);
+    const dirZ = (i: number) => (p[i * 3 + 5]! - p[i * 3 + 2]!) / (cum[i + 1]! - cum[i]! || 1);
+    const push = (x: number, y: number, z: number, tx: number, tz: number) => {
+      // Never step backwards along the road (the inside of a sharp bend at a large offset).
+      const k = xs.length;
+      if (k > 0 && (x - xs[k - 1]!) * tx + (z - zs[k - 1]!) * tz < 0.05) return;
+      xs.push(x);
+      ys.push(y);
+      zs.push(z);
+    };
+    const pointOn = (s: number) => {
+      let i = 0;
+      while (i < n - 2 && cum[i + 1]! <= s) i++;
+      const seg = cum[i + 1]! - cum[i]! || 1;
+      const t = Math.min(1, Math.max(0, (s - cum[i]!) / seg));
+      const tx = dirX(i), tz = dirZ(i);
+      push(p[i * 3]! + (p[i * 3 + 3]! - p[i * 3]!) * t - tz * o, p[i * 3 + 1]! + (p[i * 3 + 4]! - p[i * 3 + 1]!) * t, p[i * 3 + 2]! + (p[i * 3 + 5]! - p[i * 3 + 2]!) * t + tx * o, tx, tz);
+    };
+    pointOn(sA);
+    for (let i = 1; i < n - 1; i++) {
+      if (cum[i]! <= sA + 0.3 || cum[i]! >= sB - 0.3) continue;
+      // Mitre: offset along the bisector of the two segment normals, lengthened so both
+      // offset segments stay parallel to the centreline (capped at very sharp corners).
+      const ax = dirX(i - 1), az = dirZ(i - 1), bx = dirX(i), bz = dirZ(i);
+      let mx = -(az + bz), mz = ax + bx;
+      const ml = Math.hypot(mx, mz);
+      if (ml < 1e-6) {
+        mx = -az;
+        mz = ax;
+      } else {
+        mx /= ml;
+        mz /= ml;
+      }
+      const cos = Math.max(0.6, mx * -az + mz * ax);
+      const tl = Math.hypot(ax + bx, az + bz) || 1;
+      push(p[i * 3]! + (mx * o) / cos, p[i * 3 + 1]!, p[i * 3 + 2]! + (mz * o) / cos, (ax + bx) / tl, (az + bz) / tl);
+    }
+    pointOn(sB);
+    if (xs.length < 2) {
+      // Degenerate (a stub shorter than its trims): a straight piece along the edge.
+      const tx = dirX(0), tz = dirZ(0);
+      xs.length = ys.length = zs.length = 0;
+      const mid = (sA + sB) / 2;
+      for (const s of [mid - 0.25, mid + 0.25]) {
+        let i = 0;
+        while (i < n - 2 && cum[i + 1]! <= s) i++;
+        const t = Math.min(1, Math.max(0, (s - cum[i]!) / (cum[i + 1]! - cum[i]! || 1)));
+        xs.push(p[i * 3]! + (p[i * 3 + 3]! - p[i * 3]!) * t - tz * o);
+        ys.push(p[i * 3 + 1]! + (p[i * 3 + 4]! - p[i * 3 + 1]!) * t);
+        zs.push(p[i * 3 + 2]! + (p[i * 3 + 5]! - p[i * 3 + 2]!) * t + tx * o);
+      }
+    }
+    if (lane.dir === -1) {
+      xs.reverse();
+      ys.reverse();
+      zs.reverse();
+    }
+    roundCorners(xs, ys, zs);
+    return makePath(xs, ys, zs, this.laneSpeed[l]!);
+  }
+
+  #connPath(c: number): LinkPath {
+    const from = this.connFrom[c]!, to = this.connTo[c]!;
+    const A = this.path(from), B = this.path(to);
+    const node = this.roads.nodes[this.connNode[c]!]!;
+    const i0 = A.n - 1;
+    const x0 = A.x[i0]!, y0 = A.y[i0]!, z0 = A.z[i0]!;
+    let t0x = x0 - A.x[i0 - 1]!, t0z = z0 - A.z[i0 - 1]!;
+    let l = Math.hypot(t0x, t0z) || 1;
+    t0x /= l;
+    t0z /= l;
+    const x1 = B.x[0]!, y1 = B.y[0]!, z1 = B.z[0]!;
+    let t1x = B.x[1]! - x1, t1z = B.z[1]! - z1;
+    l = Math.hypot(t1x, t1z) || 1;
+    t1x /= l;
+    t1z /= l;
+    const xs: number[] = [], zs: number[] = [];
+    const sameEdge = this.laneEdge[from] === this.laneEdge[to];
+    if (this.connTurn[c] === TURN.uturn && sameEdge) {
+      teardrop(node, uturnRadius(node, this.edgeOf(from)), x0, z0, t0x, t0z, x1, z1, xs, zs);
+    } else {
+      const d = Math.hypot(x1 - x0, z1 - z0);
+      if (d < 0.6) {
+        xs.push(x0, x1);
+        zs.push(z0, z1);
+      } else {
+        // Handle length of the cubic that best matches a circular arc through this turn.
+        const delta = Math.acos(Math.max(-1, Math.min(1, t0x * t1x + t0z * t1z)));
+        const k = Math.min(0.8 * d, d / (3 * Math.cos(delta / 4) ** 2));
+        // Sample by length and by angle (no more than about 7 degrees between segments).
+        const count = Math.max(5, Math.ceil((d * (1 + 0.5 * delta)) / 1.2) + 1, Math.ceil(delta / 0.12) + 1);
+        bezier(x0, z0, x0 + t0x * k, z0 + t0z * k, x1 - t1x * k, z1 - t1z * k, x1, z1, Math.min(40, count), xs, zs);
+      }
+    }
+    // Heights: straight between the two lane ends, or the ground under a junction at grade.
+    const ys: number[] = new Array<number>(xs.length);
+    let total = 0;
+    const cumL: number[] = [0];
+    for (let i = 1; i < xs.length; i++) cumL.push((total += Math.hypot(xs[i]! - xs[i - 1]!, zs[i]! - zs[i - 1]!)));
+    const ground = this.#heightAt && this.edgeOf(from).structure === 'ground' && this.edgeOf(to).structure === 'ground' ? this.#heightAt : null;
+    for (let i = 0; i < xs.length; i++) {
+      const t = total > 0 ? cumL[i]! / total : 0;
+      const lerp = y0 + (y1 - y0) * t;
+      if (ground && i > 0 && i < xs.length - 1) {
+        // Blend towards the ends so the path meets both lanes exactly.
+        const g = ground(xs[i]!, zs[i]!);
+        const w = Math.min(1, Math.min(cumL[i]!, total - cumL[i]!) / 3);
+        ys[i] = Math.abs(g - lerp) < 1.5 ? lerp + (g - lerp) * w : lerp;
+      } else ys[i] = lerp;
+    }
+    return makePath(xs, ys, zs, this.speedLimit(c + this.laneCount));
+  }
+
+  // --- junctions ---------------------------------------------------------------------------
+
+  /** Conflict points of a node's movements, built on first use. */
+  junction(nodeId: number): Junction {
+    let j = this.#junctions.get(nodeId);
+    if (j) return j;
+    const base = this.connBase[nodeId]!, k = this.connBase[nodeId + 1]! - base;
+    const at = new Float32Array(k * k).fill(-1);
+    const conflicts = new Uint8Array(k);
+    for (let a = 0; a < k; a++) {
+      const pa = this.path(this.laneCount + base + a);
+      for (let b = a + 1; b < k; b++) {
+        if (this.connFrom[base + a] === this.connFrom[base + b]) continue;
+        const pb = this.path(this.laneCount + base + b);
+        const merge = this.connTo[base + a] === this.connTo[base + b];
+        if (meet(pa, pb, merge ? 2.0 : 1.6, _meet)) {
+          at[a * k + b] = _meet.sa;
+          at[b * k + a] = _meet.sb;
+          conflicts[a]!++;
+          conflicts[b]!++;
+        }
+      }
+    }
+    j = { node: nodeId, base, k, at, conflicts };
+    this.#junctions.set(nodeId, j);
+    this.stats.junctionsBuilt++;
+    return j;
+  }
+
+  // --- lookup ------------------------------------------------------------------------------
+
+  /**
+   * The link under a point: the lane whose centre is nearest, or inside a junction box the
+   * nearest movement (preferring one that runs along `heading` when given). Null off the road.
+   */
+  locate(x: number, z: number, yHint?: number, heading?: number, maxDist = 12): Located | null {
+    const near = this.roads.nearestRoadPoint?.(x, z, 40, yHint);
+    if (!near) return null;
+    const e = this.roads.edges[near.edge]!;
+    if (near.dist > e.halfWidth + maxDist) return null;
+    const hx = heading === undefined ? 0 : Math.sin(heading), hz = heading === undefined ? 0 : -Math.cos(heading);
+    const inBox = near.s < this.trimA[e.id]! ? e.a : near.s > e.length - this.trimB[e.id]! ? e.b : -1;
+    let best: Located | null = null, bestScore = Infinity;
+    const consider = (link: number) => {
+      const p = this.path(link);
+      const hit = projectOnPath(p, x, z, _proj);
+      let score = Math.abs(hit.lat);
+      if (heading !== undefined) {
+        const i = Math.min(p.n - 2, hit.seg);
+        const dx = p.x[i + 1]! - p.x[i]!, dz = p.z[i + 1]! - p.z[i]!;
+        const dl = Math.hypot(dx, dz) || 1;
+        score += 6 * (1 - (dx * hx + dz * hz) / dl);
+      }
+      if (hit.s <= 0 || hit.s >= p.length) score += 2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = { link, s: hit.s, lat: hit.lat };
+      }
+    };
+    if (inBox >= 0) {
+      const base = this.connBase[inBox]!, end = this.connBase[inBox + 1]!;
+      for (let c = base; c < end; c++) consider(this.laneCount + c);
+    }
+    for (let i = 0; i < e.lanesF + e.lanesB; i++) consider(e.firstLane + i);
+    return best;
+  }
+}
+
+/** Radius of the U-turn loop at a dead end. */
+function uturnRadius(node: RoadNode, e: RoadEdge): number {
+  return node.culDeSac ? Math.max(5, Math.min(9, node.radius - 3.2)) : Math.max(4.6, Math.min(8, e.halfWidth - 2.2));
+}
+
+const _meet = { sa: 0, sb: 0 };
+const _proj = { s: 0, lat: 0, seg: 0, d2: 0 };
+
+/** Cubic Bezier sampled into n points (appended to xs/zs). */
+function bezier(x0: number, z0: number, x1: number, z1: number, x2: number, z2: number, x3: number, z3: number, n: number, xs: number[], zs: number[]): void {
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), u = 1 - t;
+    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    xs.push(a * x0 + b * x1 + c * x2 + d * x3);
+    zs.push(a * z0 + b * z1 + c * z2 + d * z3);
+  }
+}
+
+/**
+ * The turnaround at a dead end: swing out to the right, round the turning circle to the left,
+ * and back into the opposite lane. (x0, z0) with direction t0 is the end of the arriving lane,
+ * (x1, z1) the start of the leaving one.
+ */
+function teardrop(node: RoadNode, R: number, x0: number, z0: number, fx: number, fz: number, x1: number, z1: number, xs: number[], zs: number[]): void {
+  // Right of the arriving direction.
+  const rx = -fz, rz = fx;
+  // Centre: the node for a turning circle, else far enough before the end of the road.
+  let cx = node.x, cz = node.z;
+  if (!node.culDeSac) {
+    cx -= fx * (R + 1.2);
+    cz -= fz * (R + 1.2);
+  }
+  const at = (deg: number): [number, number, number, number] => {
+    const a = (deg * Math.PI) / 180, co = Math.cos(a), si = Math.sin(a);
+    // Position on the circle and the direction of travel there (the angle runs down).
+    return [cx + R * (co * fx + si * rx), cz + R * (co * fz + si * rz), si * fx - co * rx, si * fz - co * rz];
+  };
+  const [ex, ez, etx, etz] = at(120);
+  const [qx, qz, qtx, qtz] = at(-120);
+  const k0 = Math.hypot(ex - x0, ez - z0) / 3;
+  bezier(x0, z0, x0 + fx * k0, z0 + fz * k0, ex - etx * k0, ez - etz * k0, ex, ez, 7, xs, zs);
+  for (let deg = 110; deg >= -110; deg -= 10) {
+    const [px, pz] = at(deg);
+    xs.push(px);
+    zs.push(pz);
+  }
+  const k1 = Math.hypot(x1 - qx, z1 - qz) / 3;
+  bezier(qx, qz, qx + qtx * k1, qz + qtz * k1, x1 + fx * k1, z1 + fz * k1, x1, z1, 7, xs, zs);
+}
+
+/**
+ * Round corners sharper than about 12 degrees with a short curve (radius up to 7 m, as far as
+ * the neighbouring segments allow), in place.
+ */
+function roundCorners(xs: number[], ys: number[], zs: number[]): void {
+  for (let i = xs.length - 2; i >= 1; i--) {
+    const ax = xs[i]! - xs[i - 1]!, az = zs[i]! - zs[i - 1]!;
+    const bx = xs[i + 1]! - xs[i]!, bz = zs[i + 1]! - zs[i]!;
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < 1e-3 || lb < 1e-3) continue;
+    const ang = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
+    if (ang < 0.21) continue;
+    const d = Math.min(0.45 * la, 0.45 * lb, 7 * Math.tan(Math.min(ang, 2.6) / 2));
+    if (d < 0.3) continue;
+    const px = xs[i]! - (ax / la) * d, pz = zs[i]! - (az / la) * d;
+    const qx = xs[i]! + (bx / lb) * d, qz = zs[i]! + (bz / lb) * d;
+    const y = ys[i]!, py = y + (ys[i - 1]! - y) * (d / la), qy = y + (ys[i + 1]! - y) * (d / lb);
+    const steps = Math.max(2, Math.min(8, Math.ceil(ang / 0.2)));
+    const nx: number[] = [], ny: number[] = [], nz: number[] = [];
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps, u = 1 - t;
+      nx.push(u * u * px + 2 * u * t * xs[i]! + t * t * qx);
+      ny.push(u * u * py + 2 * u * t * y + t * t * qy);
+      nz.push(u * u * pz + 2 * u * t * zs[i]! + t * t * qz);
+    }
+    xs.splice(i, 1, ...nx);
+    ys.splice(i, 1, ...ny);
+    zs.splice(i, 1, ...nz);
+  }
+}
+
+/** Typed path with arc lengths and safe speeds from plain point lists. */
+function makePath(xs: number[], ys: number[], zs: number[], limit: number): LinkPath {
+  // Drop points closer than 5 cm to the previous one (keep the last).
+  const keep: number[] = [0];
+  for (let i = 1; i < xs.length; i++) {
+    const k = keep[keep.length - 1]!;
+    if (Math.hypot(xs[i]! - xs[k]!, zs[i]! - zs[k]!) > 0.05) keep.push(i);
+    else if (i === xs.length - 1 && keep.length > 1) keep[keep.length - 1] = i;
+  }
+  if (keep.length < 2) keep.push(xs.length - 1);
+  const n = keep.length;
+  const p: LinkPath = { n, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), s: new Float32Array(n), v: new Float32Array(n), length: 0 };
+  for (let i = 0; i < n; i++) {
+    const k = keep[i]!;
+    p.x[i] = xs[k]!;
+    p.y[i] = ys[k]!;
+    p.z[i] = zs[k]!;
+    if (i > 0) p.s[i] = p.s[i - 1]! + Math.hypot(p.x[i]! - p.x[i - 1]!, p.z[i]! - p.z[i - 1]!);
+  }
+  p.length = p.s[n - 1]!;
+  // Curvature from three consecutive points (Menger); the ends take their neighbour's.
+  for (let i = 0; i < n; i++) p.v[i] = limit;
+  for (let i = 1; i < n - 1; i++) {
+    const ax = p.x[i]! - p.x[i - 1]!, az = p.z[i]! - p.z[i - 1]!;
+    const bx = p.x[i + 1]! - p.x[i]!, bz = p.z[i + 1]! - p.z[i]!;
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), lc = Math.hypot(ax + bx, az + bz);
+    if (la < 1e-4 || lb < 1e-4 || lc < 1e-4) continue;
+    const kappa = (2 * Math.abs(ax * bz - az * bx)) / (la * lb * lc);
+    if (kappa > 1e-4) p.v[i] = Math.min(limit, Math.max(V_MIN_BEND, Math.sqrt(A_LAT / kappa)));
+  }
+  if (n > 2) {
+    p.v[0] = Math.min(p.v[0]!, Math.max(p.v[1]!, 1));
+    p.v[n - 1] = Math.min(p.v[n - 1]!, Math.max(p.v[n - 2]!, 1));
+  }
+  // A bend must be reached at its speed: carry it back with a calm deceleration.
+  for (let i = n - 2; i >= 0; i--) {
+    const reach = Math.sqrt(p.v[i + 1]! ** 2 + 2 * B_PLAN * (p.s[i + 1]! - p.s[i]!));
+    if (reach < p.v[i]!) p.v[i] = reach;
+  }
+  return p;
+}
+
+/**
+ * Where two paths meet: the first crossing of their polylines, or (for movements into the same
+ * lane, and for movements that pass closer than `near` without crossing) the first point of each
+ * within `near` of the other. Writes the arc lengths into `out`.
+ */
+function meet(a: LinkPath, b: LinkPath, near: number, out: { sa: number; sb: number }): boolean {
+  let bestA = Infinity, bestB = 0;
+  const n2 = near * near;
+  for (let i = 0; i + 1 < a.n; i++) {
+    const ax = a.x[i]!, az = a.z[i]!, adx = a.x[i + 1]! - ax, adz = a.z[i + 1]! - az;
+    for (let j = 0; j + 1 < b.n; j++) {
+      const bx = b.x[j]!, bz = b.z[j]!, bdx = b.x[j + 1]! - bx, bdz = b.z[j + 1]! - bz;
+      const den = adx * bdz - adz * bdx;
+      if (Math.abs(den) > 1e-9) {
+        const t = ((bx - ax) * bdz - (bz - az) * bdx) / den;
+        const u = ((bx - ax) * adz - (bz - az) * adx) / den;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+          const sa = a.s[i]! + (a.s[i + 1]! - a.s[i]!) * t;
+          if (sa < bestA) {
+            bestA = sa;
+            bestB = b.s[j]! + (b.s[j + 1]! - b.s[j]!) * u;
+          }
+          continue;
+        }
+      }
+      // Not crossing here: are the two segment starts within reach of each other?
+      const dx = bx - ax, dz = bz - az;
+      if (dx * dx + dz * dz < n2 && a.s[i]! < bestA) {
+        bestA = a.s[i]!;
+        bestB = b.s[j]!;
+      }
+    }
+  }
+  if (bestA === Infinity) {
+    // The last points (lane starts of a merge) are not segment starts: check them too.
+    const dx = a.x[a.n - 1]! - b.x[b.n - 1]!, dz = a.z[a.n - 1]! - b.z[b.n - 1]!;
+    if (dx * dx + dz * dz >= n2) return false;
+    bestA = a.length;
+    bestB = b.length;
+  }
+  out.sa = bestA;
+  out.sb = bestB;
+  return true;
+}
+
+/**
+ * Closest point of a path to (x, z): arc length, signed lateral distance (positive to the right
+ * of travel) and segment index. Beyond either end the arc length runs past 0 / length.
+ */
+export function projectOnPath(p: LinkPath, x: number, z: number, out: { s: number; lat: number; seg: number; d2: number }): { s: number; lat: number; seg: number; d2: number } {
+  let best = Infinity;
+  for (let i = 0; i + 1 < p.n; i++) {
+    const ax = p.x[i]!, az = p.z[i]!, dx = p.x[i + 1]! - ax, dz = p.z[i + 1]! - az;
+    const l2 = dx * dx + dz * dz;
+    if (l2 < 1e-9) continue;
+    let t = ((x - ax) * dx + (z - az) * dz) / l2;
+    const raw = t;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = x - (ax + dx * t), ez = z - (az + dz * t);
+    const d2 = ex * ex + ez * ez;
+    if (d2 < best) {
+      best = d2;
+      const len = Math.sqrt(l2);
+      // Past the ends the arc length keeps counting along the end segment.
+      const tt = (i === 0 && raw < 0) || (i === p.n - 2 && raw > 1) ? raw : t;
+      out.s = p.s[i]! + len * tt;
+      out.lat = ((x - ax) * -dz + (z - az) * dx) / len;
+      out.seg = i;
+      out.d2 = d2;
+    }
+  }
+  return out;
+}
+
+/** Scratch for samplePath. */
+export interface PathSample {
+  x: number;
+  y: number;
+  z: number;
+  /** Unit direction of travel. */
+  tx: number;
+  tz: number;
+  /** Slope dy/ds. */
+  ty: number;
+  /** Safe speed here (m/s). */
+  v: number;
+  /** Segment index (pass it back as the next hint). */
+  seg: number;
+}
+
+/**
+ * Position, direction and safe speed at arc length s (clamped to the path). `hint` is a segment
+ * index near the answer (the value returned last time): the search walks from it.
+ */
+export function samplePath(p: LinkPath, s: number, hint: number, out: PathSample): PathSample {
+  let i = hint < 0 ? 0 : hint > p.n - 2 ? p.n - 2 : hint;
+  while (i > 0 && p.s[i]! > s) i--;
+  while (i < p.n - 2 && p.s[i + 1]! <= s) i++;
+  const s0 = p.s[i]!, len = p.s[i + 1]! - s0 || 1;
+  const t = s <= s0 ? 0 : s >= s0 + len ? 1 : (s - s0) / len;
+  const dx = p.x[i + 1]! - p.x[i]!, dz = p.z[i + 1]! - p.z[i]!, dy = p.y[i + 1]! - p.y[i]!;
+  out.x = p.x[i]! + dx * t;
+  out.y = p.y[i]! + dy * t;
+  out.z = p.z[i]! + dz * t;
+  out.tx = dx / len;
+  out.tz = dz / len;
+  out.ty = dy / len;
+  out.v = p.v[i]! + (p.v[i + 1]! - p.v[i]!) * t;
+  out.seg = i;
+  return out;
+}
