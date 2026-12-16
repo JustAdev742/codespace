@@ -6,7 +6,7 @@
  *
  *   islaSky( dir )        the atmosphere from the lookup table: gradient, glow around the sun
  *                         and the moon. Directions below the horizon get the horizon's colour.
- *   islaClouds( dir, col )  two cloud layers over `col`
+ *   islaClouds( dir, col, camera )  two cloud layers over `col`
  *   islaSunDisc / islaMoon / islaStars   the bodies (dome only)
  *
  * The lookup table's layout is described in sky/skyModel.ts.
@@ -43,7 +43,7 @@ export interface SkyUniforms {
   uCloudLightLow: { value: THREE.Vector3 };
   uCloudLightHigh: { value: THREE.Vector3 };
   uCloudLightDir: { value: THREE.Vector3 };
-  /** Light the clouds get from the rest of the sky, and from the city below (night). */
+  /** Light the clouds get from the rest of the sky, and from below: the city at night and the lit ground by day. */
   uCloudAmbient: { value: THREE.Vector3 };
   uCloudGlow: { value: THREE.Vector3 };
   /** City glow in the sky: xy = unit direction (x, z) towards the city, z = strength, w = how much of it is all around (0 far away, 1 in town). */
@@ -124,8 +124,24 @@ vec3 islaSky( vec3 dir ) {
 `;
 }
 
-/** Two cloud layers. `quality` 0 = one sample per layer, 1 = lit with a second sample towards the light. */
-export function skyCloudsGlsl(quality: 0 | 1): string {
+/** Vertical distance between the cumulus shells of the deep variant (metres). */
+const SHELL_SPACING = 210;
+
+/**
+ * Two cloud layers from the noise texture (noise.ts: R billows, G cells, B streaks, A slow
+ * fields), each on a spherical shell above the round planet.
+ *
+ * Cumulus are a height field, not a threshold: the noise above the cover level is rescaled to
+ * 0–1 so each cloud is a mound with a thick middle and thin edges, and small cells are carved
+ * out of the edges only. A second sample a short step towards the light gives the slope, which
+ * lights the near side and shades the far side (relief), and the height dims the base.
+ *
+ * `quality` 0 = one sample per layer and flat light (low quality, the environment cube, the
+ * water's reflection); 1 = lit; 2 = lit, three shells one above the other, so the clouds have
+ * bodies that shift against each other as the camera moves (settings.quality.volumetricClouds).
+ */
+export function skyCloudsGlsl(quality: 0 | 1 | 2): string {
+  const shells = quality === 2 ? 3 : 1;
   return /* glsl */ `
 uniform sampler2D uSkyNoise;
 uniform vec4 uCloud;
@@ -143,13 +159,26 @@ float islaShell( float sinEl, float h ) {
 	return ( 2.0 * R * h + h * h ) / ( sqrt( b * b + 2.0 * R * h + h * h ) + b );
 }
 
-float islaCumulus( vec2 uv ) {
-	vec4 n = texture2D( uSkyNoise, uv );
-	// Cloud fields: the cover itself varies slowly across the sky.
+// The slow fields, once per pixel: xy = a warp of the cloud shapes (so they do not look like
+// the noise's own grid), z = cover, which itself varies across the sky (cloud fields and gaps).
+vec3 islaCloudField( vec2 uv ) {
 	float field = texture2D( uSkyNoise, uv * 0.19 + vec2( 0.37, 0.11 ) ).a;
 	float cover = clamp( uCloud.x * ( 0.45 + 1.1 * field ), 0.0, 1.0 );
-	float shape = n.r - ( 1.0 - n.g ) * 0.16;
-	return smoothstep( 1.0 - cover, 1.0 - cover + 0.3, shape + 0.1 * cover );
+	${quality === 0 ? 'return vec3( 0.0, 0.0, cover );' : 'return vec3( ( texture2D( uSkyNoise, uv * 0.53 + 0.4 ).gb - 0.5 ) * 0.03, cover );'}
+}
+
+// Height of the cloud above its base, 0–1.
+float islaCumulus( vec2 uv, vec3 field, float bias ) {
+	float cover = clamp( field.z + bias, 0.0, 1.0 );
+	float shape = texture2D( uSkyNoise, uv * 2.1 + field.xy * 2.0 ).r * 0.72 + texture2D( uSkyNoise, uv + field.xy ).r * 0.28;
+	float h = clamp( ( shape - ( 1.0 - cover ) ) / max( cover, 0.05 ), 0.0, 1.0 );
+	${
+    quality === 0
+      ? 'return h;'
+      : /* glsl */ `vec4 fine = texture2D( uSkyNoise, uv * 6.93 + 0.23 );
+	float detail = fine.g * 0.65 + fine.r * 0.35;
+	return clamp( h - 0.38 * detail * ( 1.0 - h ) * smoothstep( 0.0, 0.5, h + 0.2 ), 0.0, 1.0 );`
+  }
 }
 
 vec3 islaClouds( vec3 dir, vec3 col, vec3 camera ) {
@@ -158,36 +187,54 @@ vec3 islaClouds( vec3 dir, vec3 col, vec3 camera ) {
 	float sinEl = max( dir.y, 0.004 );
 	float toLight = dot( dir, uCloudLightDir );
 
-	// High cirrus: thin streaks, lit from above, never dark.
-	float tHigh = islaShell( sinEl, ${CIRRUS_HEIGHT.toFixed(1)} - camera.y );
+	// High cirrus: fibres drawn out along the wind, in patches, lit from above, never dark.
+	float tHigh = islaShell( sinEl, max( ${CIRRUS_HEIGHT.toFixed(1)} - camera.y, 100.0 ) );
 	vec2 uvHigh = ( camera.xz + dir.xz * tHigh ) * ${(1 / CIRRUS_TILE).toExponential(6)} + uCloudOffset.zw;
-	float streak = texture2D( uSkyNoise, uvHigh * vec2( 1.0, 3.1 ) ).b * 0.65 + texture2D( uSkyNoise, uvHigh * vec2( 2.3, 6.3 ) + 0.31 ).b * 0.35;
-	float wisps = texture2D( uSkyNoise, uvHigh * 0.37 + 0.6 ).a;
-	float cirrus = smoothstep( 1.0 - uCloud.z, 1.0 - uCloud.z + 0.55, streak * ( 0.55 + 0.9 * wisps ) ) * uCloud.w;
-	cirrus *= exp( - tHigh * 6.0e-6 ) * above;
-	vec3 cirrusCol = uCloudLightHigh * ( 0.16 + 0.5 * pow( max( toLight, 0.0 ), 6.0 ) ) + uCloudAmbient * 0.55;
+	${
+    quality === 0
+      ? /* glsl */ `float fibres = texture2D( uSkyNoise, uvHigh * vec2( 1.0, 3.6 ) ).b;`
+      : /* glsl */ `vec2 q = uvHigh + ( texture2D( uSkyNoise, uvHigh * 0.29 + 0.15 ).rg - 0.5 ) * 0.07;
+	float fibres = texture2D( uSkyNoise, q * vec2( 1.0, 3.6 ) ).b * 0.6 + texture2D( uSkyNoise, q * vec2( 2.3, 9.0 ) + 0.31 ).b * 0.4;`
+  }
+	float patches = texture2D( uSkyNoise, uvHigh * 0.37 + 0.6 ).a;
+	float cirrus = smoothstep( 1.0 - uCloud.z, 1.0 - uCloud.z + 0.6, fibres * ( 0.45 + 1.1 * patches ) ) * uCloud.w * 1.3;
+	cirrus = min( cirrus * exp( - tHigh * 6.0e-6 ) * above, 0.9 );
+	vec3 cirrusCol = uCloudLightHigh * ( 0.2 + 0.5 * pow( max( toLight, 0.0 ), 6.0 ) ) + uCloudAmbient * 0.6;
 	col = mix( col, cirrusCol, cirrus );
 
-	// Cumulus.
-	float tLow = islaShell( sinEl, max( ${CUMULUS_HEIGHT.toFixed(1)} - camera.y, 50.0 ) );
-	vec2 uvLow = ( camera.xz + dir.xz * tLow ) * ${(1 / CUMULUS_TILE).toExponential(6)} + uCloudOffset.xy;
-	float dens = islaCumulus( uvLow );
-	${
-    quality === 1
-      ? /* glsl */ `// Thickness towards the light: the far side of a cloud is in its own shade.
-	vec2 toSun = uCloudLightDir.xz / max( uCloudLightDir.y, 0.3 ) * 0.017;
-	float thick = islaCumulus( uvLow + toSun ) * 0.6 + dens * 0.4;`
-      : /* glsl */ `float thick = dens;`
-  }
-	float shade = exp( - 2.4 * thick * uCloud.y );
+	// Cumulus, front to back.
+	float tBase = islaShell( sinEl, max( ${CUMULUS_HEIGHT.toFixed(1)} - camera.y, 50.0 ) );
+	vec3 field = islaCloudField( ( camera.xz + dir.xz * tBase ) * ${(1 / CUMULUS_TILE).toExponential(6)} + uCloudOffset.xy );
+	vec2 lightStep = uCloudLightDir.xz / max( uCloudLightDir.y, 0.35 ) * 0.008;
 	// Thin edges between the eye and the light shine (the silver lining).
-	float silver = pow( max( toLight, 0.0 ), 5.0 ) * ( 1.0 - dens ) * 2.2;
-	vec3 lit = uCloudLightLow * ( 0.045 + 0.3 * shade + 0.3 * silver );
-	vec3 cloudCol = lit + uCloudAmbient * ( 0.5 + 0.35 * shade ) + uCloudGlow * ( 0.3 + 0.7 * dens );
-	float alpha = smoothstep( 0.0, 0.4, dens ) * ( 0.55 + 0.45 * uCloud.y );
-	// Far clouds sink into the haze.
-	alpha *= exp( - tLow * 1.7e-5 ) * above;
-	return mix( col, cloudCol, alpha );
+	float lining = pow( max( toLight, 0.0 ), 8.0 ) * 0.9;
+	// The upper shells fade out towards the horizon, where they would show as stripes.
+	float upper = smoothstep( 0.07, 0.3, dir.y );
+	float trans = 1.0;
+	vec3 acc = vec3( 0.0 );
+	for ( int k = 0; k < ${shells}; k ++ ) {
+		float fk = float( k );
+		float tLow = islaShell( sinEl, max( ${CUMULUS_HEIGHT.toFixed(1)} + fk * ${SHELL_SPACING.toFixed(1)} - camera.y, 50.0 ) );
+		vec2 uv = ( camera.xz + dir.xz * tLow ) * ${(1 / CUMULUS_TILE).toExponential(6)} + uCloudOffset.xy;
+		float bias = - 0.07 * fk;
+		float dens = islaCumulus( uv, field, bias );
+		${
+      quality === 0
+        ? /* glsl */ `float relief = 0.62;`
+        : /* glsl */ `// Slopes that face the light are bright, the far slopes lie in the cloud's own shade.
+		float relief = clamp( 0.5 + ( dens - islaCumulus( uv + lightStep, field, bias ) ) * 3.5, 0.0, 1.0 );`
+    }
+		// The thick middle lets little light through to the base.
+		float thin = exp( - dens * 2.4 * ( 0.4 + uCloud.y ) );
+		float light = mix( 0.22, 1.0, relief ) * mix( 0.5, 1.0, thin )${shells > 1 ? ' * ( 0.8 + 0.2 * fk )' : ''};
+		float alpha = smoothstep( 0.0, 0.14, dens ) * ( 0.75 + 0.25 * uCloud.y );
+		// Far clouds sink into the haze.
+		alpha *= exp( - tLow * 1.7e-5 ) * above * ( k == 0 ? 1.0 : upper );
+		vec3 c = uCloudLightLow * ( 0.3 * light + 0.25 * lining * exp( - dens * 5.0 ) ) + uCloudAmbient * ( 0.5 + 0.5 * thin ) + uCloudGlow * ( 0.3 + 0.7 * dens );
+		acc += trans * alpha * c;
+		trans *= 1.0 - alpha;
+	}
+	return col * trans + acc;
 }
 `;
 }
