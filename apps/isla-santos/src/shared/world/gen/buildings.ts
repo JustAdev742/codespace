@@ -140,7 +140,7 @@ function tower(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
   }
   const use: GroundFloorUse = rng.pick(['office_lobby', 'office_lobby', 'office_lobby', 'shop', 'restaurant', 'bank', 'hotel_lobby'] as const);
   const style = rng.pick(['glass_blue', 'glass_green', 'glass_black', 'stone_deco', 'concrete_grid', 'glass_silver'] as const);
-  return [plan(lot, 0, 'tower', parts, g, floors, style, roof, use, null)];
+  return [plan(lot, 0, 'tower', parts, g, floors, style, roof, use, null, FLOOR.retail, FLOOR.office)];
 }
 
 function midrise(lot: Lot, ctx: BuildContext, rng: Rng, fr: [number, number]): BuildingPlan[] {
@@ -160,7 +160,7 @@ function midrise(lot: Lot, ctx: BuildContext, rng: Rng, fr: [number, number]): B
       ? rng.pick(['office_concrete', 'glass_blue', 'office_brick', 'medical_white'] as const)
       : rng.pick(['mid_brick', 'mid_stucco', 'mid_tile', 'mid_concrete'] as const);
   const parts: BuildingPart[] = [{ footprint: r.poly, y0: g.base, y1: top, roof: 'flat' }];
-  return [plan(lot, 0, 'midrise', parts, g, floors, style, 'flat', use, null)];
+  return [plan(lot, 0, 'midrise', parts, g, floors, style, 'flat', use, null, FLOOR.retail, office ? FLOOR.office : FLOOR.residential)];
 }
 
 function lowrise(lot: Lot, ctx: BuildContext, rng: Rng, fr: [number, number]): BuildingPlan[] {
@@ -173,7 +173,7 @@ function lowrise(lot: Lot, ctx: BuildContext, rng: Rng, fr: [number, number]): B
   const roof: RoofType = rng.chance(0.7) ? 'flat' : 'gable';
   const use: GroundFloorUse = busy && rng.chance(0.6) ? rng.pick(['shop', 'restaurant', 'shop'] as const) : 'residential';
   const style = rng.pick(['low_brick', 'low_stucco', 'low_painted', 'low_tile'] as const);
-  return [plan(lot, 0, 'lowrise', [{ footprint: r.poly, y0: g.base, y1: top, roof }], g, floors, style, roof, use, null)];
+  return [plan(lot, 0, 'lowrise', [{ footprint: r.poly, y0: g.base, y1: top, roof }], g, floors, style, roof, use, null, busy ? FLOOR.retail : FLOOR.residential, FLOOR.residential)];
 }
 
 function house(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
@@ -192,7 +192,7 @@ function house(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
   const style = lot.archetype === 'beachfront' || lot.archetype === 'marina'
     ? rng.pick(['beach_cottage', 'house_modern', 'house_spanish'] as const)
     : rng.pick(['house_ranch', 'house_spanish', 'house_craftsman', 'house_modern'] as const);
-  const out = [plan(lot, 0, 'house', [{ footprint: r.poly, y0: g.base, y1: top, roof }], g, floors, style, roof, 'residential', null)];
+  const out = [plan(lot, 0, 'house', [{ footprint: r.poly, y0: g.base, y1: top, roof }], g, floors, style, roof, 'residential', null, FLOOR.residential, FLOOR.residential)];
   // Garage beside the house when the lot is wide enough.
   const [u0, u1] = frameExtents(lot.poly, lot.ox, lot.oz, lot.ux, lot.uz);
   const side = r.u0 - u0 > u1 - r.u1 ? -1 : 1;
@@ -200,7 +200,7 @@ function house(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
   const gp = rectFromFrame(lot.ox, lot.oz, lot.ux, lot.uz, gu0, gu1, r.v0 + 1, r.v0 + 7);
   if (rng.chance(0.65) && polyInside(gp, lot.poly) && ctx.clear(gp, 0.3)) {
     const gg = ground(ctx, gp);
-    out.push(plan(lot, 1, 'garage', [{ footprint: gp, y0: gg.base, y1: gg.top + 3, roof: 'flat' }], gg, 1, style, 'flat', 'garage', null));
+    out.push(plan(lot, 1, 'garage', [{ footprint: gp, y0: gg.base, y1: gg.top + 3, roof: 'flat' }], gg, 1, style, 'flat', 'garage', null, 3, 3));
   }
   return out;
 }
@@ -235,7 +235,7 @@ function estate(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
     const wg = ground(ctx, wing);
     parts.push({ footprint: wing, y0: Math.min(wg.base, g.base), y1: g.top + 3.6, roof: 'flat' });
   }
-  out.push(plan(lot, 0, 'estate', parts, g, floors, style, roof, 'residential', driveway));
+  out.push(plan(lot, 0, 'estate', parts, g, floors, style, roof, 'residential', driveway, 3.6, 3.6));
   return out;
 }
 
@@ -247,13 +247,13 @@ function industrial(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
   const roof: RoofType = rng.pick(['flat', 'sawtooth', 'flat', 'gable'] as const);
   const style = lot.archetype === 'port' ? rng.pick(['warehouse_port', 'shed_metal'] as const) : rng.pick(['shed_metal', 'warehouse_concrete', 'shed_brick'] as const);
   const kind: BuildingKind = lot.archetype === 'airport' && rng.chance(0.4) ? 'hangar' : 'shed';
-  const out = [plan(lot, 0, kind, [{ footprint: r.poly, y0: g.base, y1: g.top + h, roof: kind === 'hangar' ? 'curved' : roof }], g, 1, style, roof, 'industrial', null)];
+  const out = [plan(lot, 0, kind, [{ footprint: r.poly, y0: g.base, y1: g.top + h, roof: kind === 'hangar' ? 'curved' : roof }], g, 1, style, roof, 'industrial', null, h, h)];
   // Front office in the yard.
   const ow = Math.min(14, r.w * 0.4);
   const op = rectFromFrame(lot.ox, lot.oz, lot.ux, lot.uz, r.u0, r.u0 + ow, r.v0 - 9, r.v0 - 1);
   if (r.v0 > 11 && polyInside(op, lot.poly) && ctx.clear(op, 0.5)) {
     const og = ground(ctx, op);
-    out.push(plan(lot, 1, 'office', [{ footprint: op, y0: og.base, y1: og.top + 7, roof: 'flat' }], og, 2, 'office_concrete', 'flat', 'office_lobby', null));
+    out.push(plan(lot, 1, 'office', [{ footprint: op, y0: og.base, y1: og.top + 7, roof: 'flat' }], og, 2, 'office_concrete', 'flat', 'office_lobby', null, 3.5, 3.5));
   }
   return out;
 }
@@ -263,12 +263,12 @@ function rural(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
   if (!r) return [];
   const g = ground(ctx, r.poly);
   const floors = rng.int(1, 2);
-  const out = [plan(lot, 0, 'farmhouse', [{ footprint: r.poly, y0: g.base, y1: g.top + floors * 3.2, roof: 'gable' }], g, floors, rng.pick(['farm_white', 'farm_timber'] as const), 'gable', 'residential', null)];
+  const out = [plan(lot, 0, 'farmhouse', [{ footprint: r.poly, y0: g.base, y1: g.top + floors * 3.2, roof: 'gable' }], g, floors, rng.pick(['farm_white', 'farm_timber'] as const), 'gable', 'residential', null, 3.2, 3.2)];
   const bu0 = r.u1 + 8;
   const bp = rectFromFrame(lot.ox, lot.oz, lot.ux, lot.uz, bu0, bu0 + 18, r.v0 + 4, r.v0 + 16);
   if (polyInside(bp, lot.poly) && ctx.clear(bp, 1)) {
     const bg = ground(ctx, bp);
-    out.push(plan(lot, 1, 'barn', [{ footprint: bp, y0: bg.base, y1: bg.top + 8, roof: 'gable' }], bg, 1, 'barn_red', 'gable', 'industrial', null));
+    out.push(plan(lot, 1, 'barn', [{ footprint: bp, y0: bg.base, y1: bg.top + 8, roof: 'gable' }], bg, 1, 'barn_red', 'gable', 'industrial', null, 8, 8));
   }
   return out;
 }
@@ -376,7 +376,7 @@ export function partBox(p: BuildingPart): BoxCollider {
 
 function plan(
   lot: Lot, k: number, kind: BuildingKind, parts: BuildingPart[], g: { base: number; top: number }, floors: number, styleId: string,
-  roof: RoofType, groundFloor: GroundFloorUse, driveway: Vec2[] | null,
+  roof: RoofType, groundFloor: GroundFloorUse, driveway: Vec2[] | null, groundFloorH: number, floorH: number,
 ): BuildingPlan {
   let top = -Infinity;
   for (const p of parts) top = Math.max(top, p.y1);
@@ -386,7 +386,7 @@ function plan(
   const um = (u0 + u1) / 2;
   return {
     id: `${lot.id}:${k}`, lot: lot.id, block: lot.block, district: lot.district, kind, footprint: f, baseY: g.base, groundY: g.top,
-    height: top - g.top, floors, styleId, roof, landmarkId: null, name: null, groundFloor, parts, boxes: parts.map(partBox), driveway,
+    height: top - g.top, floors, groundFloorH, floorH, styleId, roof, landmarkId: null, name: null, groundFloor, parts, boxes: parts.map(partBox), driveway,
     entrance: [lot.ox + lot.ux * um, lot.oz + lot.uz * um],
   };
 }

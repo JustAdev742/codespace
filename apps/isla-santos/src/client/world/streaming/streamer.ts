@@ -75,8 +75,8 @@ function layerMaterial(m: GroundMaterials, layer: string): THREE.Material {
       return m.ballast;
     case 'steel':
       return m.steel;
-    case 'mass':
-      return m.mass;
+    case 'building':
+      return m.building;
     default:
       return m.struct;
   }
@@ -331,7 +331,7 @@ export class WorldStreamer {
       const mesh = new THREE.Mesh(toGeometry(m), layerMaterial(this.#materials, layer));
       mesh.name = layer;
       mesh.receiveShadow = true;
-      mesh.castShadow = layer === 'struct' || layer === 'railStruct' || layer === 'walk' || (layer === 'mass' && r.lod <= 1);
+      mesh.castShadow = layer === 'struct' || layer === 'railStruct' || layer === 'walk' || (layer === 'building' && r.lod <= 1);
       g.add(mesh);
     }
     g.updateMatrixWorld(true);

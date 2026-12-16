@@ -83,6 +83,9 @@ export interface BuildingPlan {
   /** Height of the highest part's top above groundY (m). */
   height: number;
   floors: number;
+  /** Storey heights (m): the ground floor, then every floor above it. Floor lines sit at groundY + groundFloorH + k · floorH. */
+  groundFloorH: number;
+  floorH: number;
   /** Renderer style key (materials, window pattern), e.g. "glass_blue", "house_spanish". */
   styleId: string;
   roof: RoofType;

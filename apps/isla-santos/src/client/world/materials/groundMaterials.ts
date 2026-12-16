@@ -11,7 +11,6 @@
 import * as THREE from 'three';
 import { MARK } from '../build/roadBuild';
 import { LAYER_ASPHALT, LAYER_CONCRETE, LAYER_PAVEMENT, type GroundTextures } from './groundTextures';
-import { createMassMaterial } from './massMaterial';
 
 const COMMON = /* glsl */ `
 uniform highp sampler2DArray uGroundDiff;
@@ -388,11 +387,11 @@ export interface GroundMaterials {
   tube: THREE.MeshStandardMaterial;
   ballast: THREE.MeshStandardMaterial;
   steel: THREE.MeshStandardMaterial;
-  /** Placeholder building massing (massBuild.ts). */
-  mass: THREE.MeshStandardMaterial;
+  /** Buildings (buildingBuild.ts): the facade material, created by the caller. */
+  building: THREE.Material;
 }
 
-export function createGroundMaterials(tex: GroundTextures, mask: FarMask, overlay: OverlayInfo): GroundMaterials {
+export function createGroundMaterials(tex: GroundTextures, mask: FarMask, overlay: OverlayInfo, building: THREE.Material): GroundMaterials {
   const struct = createConcreteMaterial(tex, LAYER_CONCRETE, 0xd8d2c8, 'struct', 0.7);
   const tube = createConcreteMaterial(tex, LAYER_CONCRETE, 0x9a958c, 'tube', 0.7);
   return {
@@ -405,6 +404,6 @@ export function createGroundMaterials(tex: GroundTextures, mask: FarMask, overla
     tube,
     ballast: createConcreteMaterial(tex, 2, 0x8f8a84, 'ballast', 2.2),
     steel: new THREE.MeshStandardMaterial({ name: 'steel', color: 0x8a8580, metalness: 0.85, roughness: 0.38 }),
-    mass: createMassMaterial(tex),
+    building,
   };
 }

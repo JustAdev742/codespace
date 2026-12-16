@@ -382,8 +382,9 @@ runs in Web Workers; the main thread only plans, wraps transferred typed arrays 
 | `streaming/streamer.ts` | `WorldStreamer`: dispatch, apply (meshes, far-terrain mask, colliders), counters |
 | `build/terrainBuild.ts` | near-cell terrain LODs with skirts, splat weights, tunnel holes, 2 m collider; far terrain; road overlay raster |
 | `build/roadBuild.ts` | carriageways, junction surfaces, sidewalks and curbs, decks, parapets, piers, barriers, tunnel tubes, portals |
-| `build/pavementBuild.ts`, `build/railBuild.ts`, `build/massBuild.ts` | runways / taxiways / aprons / yards; railway; placeholder building massing |
-| `materials/` | ground texture arrays (Poly Haven, `docs/ASSETS.md`), terrain / road / concrete / facade shaders |
+| `build/pavementBuild.ts`, `build/railBuild.ts` | runways / taxiways / aprons / yards; railway |
+| `build/buildingBuild.ts`, `build/facadeStyles.ts` | buildings: walls, roofs, parapets, rooftop plant, awnings, sign boards, balconies; the facade style table |
+| `materials/` | ground and facade texture arrays (Poly Haven, `docs/ASSETS.md`), terrain / road / concrete shaders, the building material (`facadeMaterial.ts`), the shop sign atlas |
 | `water.ts` | ocean, inland water bodies, underwater fog and audio space |
 | `query.ts` | `WorldQueryApi` implementation |
 | `flycam.ts`, `debugTools.ts` | free-fly camera (F4) and `__ISLA__` world commands |
@@ -473,9 +474,56 @@ terrain arrays, mesh layers (`road`, `walk`, `struct`, `tube`, `pave`, `mass`, `
 - Pavements (`pavementBuild.ts`): runways (edge lines, centreline dashes, threshold bars,
   aiming points, touchdown zones), taxiways (yellow centre and edge lines), concrete aprons and
   quays, asphalt yards; polygons clipped to the cell and ear-clipped.
-- Building massing (`massBuild.ts`, placeholder for a later stage): building parts extruded with
-  flat roofs and a procedural facade (window grid by kind), LOD 0–2 all, LOD 3 only parts 25 m+
-  tall — so building colliders are never invisible.
+- Buildings (`buildingBuild.ts`): see "Buildings" below.
+
+### Buildings (`buildingBuild.ts`, `facadeStyles.ts`, `materials/facadeMaterial.ts`)
+
+One mesh per cell and LOD, one material for the whole city. The geometry is deliberately simple
+and the surface detail is drawn per pixel, so a cell of 40 buildings costs a few thousand
+triangles and still shows windows with depth, doors, shopfronts and rooms behind the glass.
+
+- **Geometry** (`buildBuildings(cell, lod)`): each building part is extruded from its footprint
+  as flat wall quads; roofs by type (flat with parapet and coping, gable, hip, pyramid,
+  sawtooth, curved vault, dome, spire, helipad); rooftop plant (stair and lift cores, air
+  handlers, tanks, antennas on the tallest towers); cornices; chimneys on houses; shop awnings,
+  one sign board per shop unit, entrance canopies; balconies on the street front of apartment
+  buildings. Footprints are normalised to counter-clockwise so normals always face out.
+- **Facing**: every wall is classed against its lot's sides as `Street` (faces a road), `Secondary`
+  (faces a cut or an open side) or `Party` (faces the neighbouring lot). Street walls get the
+  ground-floor use (shopfronts, lobbies, garage and loading doors, front doors), party walls
+  stay blank, secondary walls get plain windows and service doors.
+- **Vertex data**: `fa` (u along the wall in metres, v above the building's ground, a third
+  value, surface class), `fb` (style index, building seed, ground-floor height, upper-floor
+  height), `fc` (bays, shop units, door position, ground-floor use and facing), `tint`. The
+  floor lines the generator planned (`BuildingPlan.groundFloorH`, `floorH`) are the same ones
+  the shader draws, so windows always sit on real storeys.
+- **Styles** (`facadeStyles.ts`): a table of facade styles (wall, base, roof and trim layers;
+  window pattern: curtain wall, punched, ribbon, strip, containers; bay width, sill and head
+  heights, reveal depth, frame colour, glass tint and reflectance, blinds, balcony spacing,
+  cornice, parapet). It is uploaded as a small float texture; the shader reads the row named by
+  the vertex. Buildings name a style by id; unknown ids fall back by building kind.
+- **Material** (`facadeMaterial.ts`): `MeshStandardMaterial` extended in `onBeforeCompile`, so
+  lighting, shadows, fog and tone mapping are the engine's own. Per pixel it: samples the wall
+  layer from a 14-layer texture array (albedo divided by the layer's mean colour, times the
+  building's tint, with the layer's normal map); lays out the storey grid; cuts window openings
+  with parallax reveals, frames, mullions and sills; draws glass with a Fresnel sky reflection
+  and, behind it, an interior-mapped room (office, home, industrial, shop or lobby: back wall,
+  floor, ceiling lights, furniture blocks, blinds drawn by a per-window hash); and draws
+  shopfronts, lobby glazing with entrance doors, roller shutters, garage and loading doors,
+  service doors and front doors from the ground-floor use. Fine patterns fade to their average
+  as a storey shrinks towards a pixel (`fWallFar`), so distant towers do not shimmer.
+- **Signs** (`materials/signAtlas.ts`): 128 sign faces drawn on a canvas at start-up from
+  invented names and trades; each shop unit's board picks one by hash.
+- **Night**: `FacadeMaterial.night` (night amount, daylight reaching the rooms, sign glow, time)
+  turns on room lights per window by hash and makes signs emissive; the sky system drives it
+  (`worldNight` sets it by hand).
+- **LOD**: 0 = everything; 1 = walls, roofs, parapets, larger rooftop plant and sign faces (no
+  awnings, canopies, balconies, cornices or chimneys); 2 = walls and plain roofs; 3 = only parts
+  rising 25 m or more above their ground (the skyline). Random choices for roofs, plant and signs
+  use generators seeded by building id and part, and draw the same numbers at every LOD, so
+  nothing changes when a cell switches LOD. Buildings cast shadows at LOD 0 and 1.
+- **Cost** (Vitest, this machine, one core): LOD 0 build of 91 cells holding 3,268 buildings =
+  314,882 triangles (3,460 per cell), 1.54 ms per cell, worst cell 6.5 ms.
 
 ### Colliders
 
@@ -533,13 +581,33 @@ district, zone or water body id), `lookAt(x, y, z)`, `cameraPose()`, `worldInfo(
 LOD, colliders, queue, build timings per LOD, start-up timings), `worldOverlay(on?)` (district
 borders and the road graph by class), `worldReady(x, z, r)`, `groundHeight(x, z)`,
 `worldSettle(timeoutMs?)`, `worldRayLine(x0, z0, x1, z1, n?)`, `worldColliderAt(x, z)`,
-`worldTint(layer, r, g, b)`. Profiler counters: `world.cellsVisual`, `world.cellsPhysics`,
+`worldTint(layer, r, g, b)`, `worldNight(night?, rooms?, signs?)` (lit windows and glowing signs by hand, until the
+sky system drives them). Profiler counters: `world.cellsVisual`, `world.cellsPhysics`,
 `world.colliders`, `world.pending`, `world.inFlight`, `world.jobsDone`, `world.applyMs`,
 `world.applyMsMax`, `world.buildMs.lod0…3`, `world.buildMs.physics`, `world.startupMs`.
 
 ### Client measurements
 
-CLIENT_MEASUREMENTS
+Measured with `worldInfo()` in headless Chromium on the development container (4 cores, no GPU:
+WebGL runs on the SwiftShader software rasteriser, so frame rates here say nothing about a real
+machine and none are quoted). Quality `low`, seed 1, standing downtown, 2026-12-16:
+
+| What | Value |
+|---|---|
+| Start-up, total until the spawn area is streamed | 10.4 s |
+| — world generation on the main thread | 3.3 s |
+| — waiting for the 3 workers (each generates the world: 5.3–5.5 s) and textures | 5.9 s |
+| — ground textures / facade textures (decode + upload, in parallel) | 3.9 s / 3.8 s |
+| — far terrain / first cells around the spawn | 0.64 s / 0.44 s |
+| Cells shown (LOD 0 / 1 / 2) | 4 / 8 / 16 |
+| Physics cells / colliders | 17 / 796 |
+| Worker build per cell, LOD 0 | 81 ms average, 120 ms worst (14 cells) |
+| Worker build per cell, LOD 1 | 61 ms average, 108 ms worst (21 cells) |
+| Worker build per cell, LOD 2 | 12 ms average, 26 ms worst (54 cells) |
+| Main-thread apply of one finished cell | 30 ms worst |
+
+The worker times include terrain, roads, structures and buildings; the building part alone is
+1.5 ms per cell on average (see "Buildings").
 
 ### Client tests
 

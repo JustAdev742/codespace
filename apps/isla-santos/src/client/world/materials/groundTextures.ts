@@ -47,27 +47,28 @@ export interface GroundTextures {
 
 const SIZE = 1024;
 
-async function decode(url: string): Promise<Uint8ClampedArray> {
+/** Fetch an image and return its RGBA pixels at size × size. */
+export async function decode(url: string, size = SIZE): Promise<Uint8ClampedArray> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`[world] texture ${url}: HTTP ${res.status}`);
   const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const canvas = new OffscreenCanvas(SIZE, SIZE);
+  const canvas = new OffscreenCanvas(size, size);
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(bmp, 0, 0, SIZE, SIZE);
+  g.drawImage(bmp, 0, 0, size, size);
   bmp.close();
-  return g.getImageData(0, 0, SIZE, SIZE).data;
+  return g.getImageData(0, 0, size, size).data;
 }
 
 /** Mean linear colour of an sRGB RGBA8 image (every 16th pixel of every 16th row). */
-function meanLinear(px: Uint8ClampedArray, out: THREE.Vector3): void {
+export function meanLinear(px: Uint8ClampedArray, out: THREE.Vector3, size = SIZE): void {
   const lin = (v: number) => {
     const c = v / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
   let r = 0, g = 0, b = 0, k = 0;
-  for (let y = 0; y < SIZE; y += 16) {
-    for (let x = 0; x < SIZE; x += 16) {
-      const o = (y * SIZE + x) * 4;
+  for (let y = 0; y < size; y += 16) {
+    for (let x = 0; x < size; x += 16) {
+      const o = (y * size + x) * 4;
       r += lin(px[o]!);
       g += lin(px[o + 1]!);
       b += lin(px[o + 2]!);
@@ -97,26 +98,9 @@ export async function loadGroundTextures(base: string, anisotropy: number, onLay
       onLayer?.(++done, n);
     }),
   );
-  const make = (data: Uint8Array, srgb: boolean) => {
-    const t = new THREE.DataArrayTexture(data, SIZE, SIZE, n);
-    t.format = THREE.RGBAFormat;
-    t.type = THREE.UnsignedByteType;
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = anisotropy;
-    t.needsUpdate = true;
-    // The pixels live on the GPU after the first upload; drop the 40 MB CPU copy.
-    t.onUpdate = () => {
-      (t.image as { data: Uint8Array | null }).data = null;
-    };
-    return t;
-  };
   const out: GroundTextures = {
-    diffuse: make(diff, true),
-    normal: make(norm, false),
+    diffuse: makeArrayTexture(diff, SIZE, n, true, anisotropy),
+    normal: makeArrayTexture(norm, SIZE, n, false, anisotropy),
     scale: GROUND_LAYERS.map((l) => 1 / l.size),
     rough: GROUND_LAYERS.map((l) => l.rough),
     tint: GROUND_LAYERS.map((l) => new THREE.Vector3(...l.tint)),
@@ -125,4 +109,23 @@ export async function loadGroundTextures(base: string, anisotropy: number, onLay
     loadMs: performance.now() - t0,
   };
   return out;
+}
+
+/** A repeating, mip-mapped RGBA8 texture array of `layers` size × size images. */
+export function makeArrayTexture(data: Uint8Array, size: number, layers: number, srgb: boolean, anisotropy: number): THREE.DataArrayTexture {
+  const t = new THREE.DataArrayTexture(data, size, size, layers);
+  t.format = THREE.RGBAFormat;
+  t.type = THREE.UnsignedByteType;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = anisotropy;
+  t.needsUpdate = true;
+  // The pixels live on the GPU after the first upload; drop the CPU copy.
+  t.onUpdate = () => {
+    (t.image as { data: Uint8Array | null }).data = null;
+  };
+  return t;
 }

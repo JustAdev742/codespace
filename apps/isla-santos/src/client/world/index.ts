@@ -8,8 +8,11 @@ import { islaSantosGeo, islaSantosSpec } from '../../shared/world/mapData';
 import { generateWorld } from '../../shared/world/gen/world';
 import { registerWorldDebug } from './debugTools';
 import { FlyCam } from './flycam';
+import { createFacadeMaterial } from './materials/facadeMaterial';
+import { loadFacadeTextures } from './materials/facadeTextures';
 import { createGroundMaterials } from './materials/groundMaterials';
 import { loadGroundTextures } from './materials/groundTextures';
+import { createSignAtlas } from './materials/signAtlas';
 import { WorldQuery } from './query';
 import { createFarMask, createOverlay, WorldStreamer } from './streaming/streamer';
 import { CellWorkerPool } from './streaming/workerPool';
@@ -21,7 +24,7 @@ import { SPAWN, streamingConfig, WorldSystem } from './worldSystem';
  *
  * Start-up, in order (all measured; see `__ISLA__.worldInfo().startup`):
  *   1. the cell worker pool starts — each worker generates the world itself, in parallel
- *   2. the ground textures download and decode (in parallel)
+ *   2. the ground and facade textures download and decode (in parallel)
  *   3. the main thread generates the same world (synchronous queries need it: WorldQuery)
  *   4. materials, streamer, temporary lighting, water, fly camera and WorldQuery are registered
  *   5. the far terrain and overlay are built by workers, then the cells around the spawn
@@ -39,6 +42,9 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   const workers = Math.max(1, Math.min(4, Number(params.get('workers') ?? 0) || cores - 1));
   const pool = new CellWorkerPool(workers, seed);
   const textures = loadGroundTextures(import.meta.env.BASE_URL, q.anisotropy);
+  // Facade layers: 512 px on the two lower profiles (a quarter of the memory), 1024 px above.
+  const detailed = q.level === 'high' || q.level === 'ultra';
+  const facadeTextures = loadFacadeTextures(import.meta.env.BASE_URL, q.anisotropy, detailed ? 1024 : 512);
 
   progress(0.05, 'Generating Isla Santos: terrain, roads and city');
   await nextFrame();
@@ -48,16 +54,19 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
 
   progress(0.06, 'Starting world streaming');
   t = performance.now();
-  const [tex] = await Promise.all([textures, pool.ready]);
+  const [tex, facadeTex] = await Promise.all([textures, facadeTextures, pool.ready]);
   startup.waitWorkersAndTextures = performance.now() - t;
   startup.texturesLoad = tex.loadMs;
+  startup.facadeTexturesLoad = facadeTex.loadMs;
 
   const scene = ctx.get(SceneToken);
   const camera = ctx.get(CameraToken);
   const physics = ctx.tryGet(PhysicsToken) ?? null;
   const mask = createFarMask();
   const overlay = createOverlay(q.anisotropy);
-  const materials = createGroundMaterials(tex, mask, overlay);
+  const signs = createSignAtlas(q.level === 'low' ? 192 : detailed ? 384 : 256, q.anisotropy);
+  const facade = createFacadeMaterial(facadeTex, signs.texture);
+  const materials = createGroundMaterials(tex, mask, overlay, facade);
   const streamer = new WorldStreamer(world, pool, materials, mask, overlay, streamingConfig(q.viewDistance, q.lodBias), physics, engine.profiler);
   scene.add(streamer.root);
 
@@ -73,7 +82,7 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   engine.add(new WaterSystem(world, lighting));
   const query = new WorldQuery(world, streamer);
   ctx.provide(WorldQueryToken, query);
-  registerWorldDebug({ world, streamer, flycam, query, camera, scene, physics, textures: tex, startup, workerGenerateMs: pool.generateMs });
+  registerWorldDebug({ world, streamer, flycam, query, camera, scene, physics, textures: tex, facade, startup, workerGenerateMs: pool.generateMs });
 
   progress(0.07, 'Building the island');
   t = performance.now();

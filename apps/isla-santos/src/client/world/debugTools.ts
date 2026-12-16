@@ -17,6 +17,9 @@
  *                             physics rays straight down along a segment vs WorldQuery.surfaceBelow:
  *                             { samples, misses, maxErr, meanErr, over (> 0.35 m) } — colliders check
  *   worldTint(layer, r, g, b) colour grade of a ground texture layer (live; see GROUND_LAYERS)
+ *   worldNight(night?, rooms?, signs?)
+ *                             facade lighting: night 0–1 (share of lit windows), daylight reaching rooms,
+ *                             sign glow (until the sky system drives them)
  *   groundHeight(x, z)        WorldQuery.groundHeight
  */
 import * as THREE from 'three';
@@ -26,6 +29,7 @@ import { districtCells } from '../../shared/world/districtCells';
 import type { WorldData } from '../../shared/world/gen/world';
 import { interactionGroups, Layer, type PhysicsWorld } from '../physics/physics';
 import type { FlyCam } from './flycam';
+import type { FacadeMaterial } from './materials/facadeMaterial';
 import type { GroundTextures } from './materials/groundTextures';
 import type { WorldStreamer } from './streaming/streamer';
 
@@ -40,6 +44,7 @@ export interface WorldDebugDeps {
   scene: THREE.Scene;
   physics: PhysicsWorld | null;
   textures: GroundTextures;
+  facade: FacadeMaterial;
   /** Timings measured at start-up (ms). */
   startup: Record<string, number>;
   workerGenerateMs: number[];
@@ -141,6 +146,10 @@ export function registerWorldDebug(d: WorldDebugDeps): void {
   });
   registerDebug('worldReady', (x: number, z: number, r: number) => query.isReady?.(x, z, r) ?? false);
   registerDebug('groundHeight', (x: number, z: number) => query.groundHeight(x, z));
+  registerDebug('worldNight', (night = 1, rooms = 0.22 * (1 - night), signs = night) => {
+    d.facade.night.set(night, rooms, signs, 0);
+    return { night, rooms, signs };
+  });
   registerDebug('worldRayLine', (x0: number, z0: number, x1: number, z1: number, samples = 101) => {
     const P = d.physics;
     if (!P) throw new Error('[world] no physics world');

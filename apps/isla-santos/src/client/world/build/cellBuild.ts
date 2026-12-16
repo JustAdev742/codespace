@@ -1,13 +1,13 @@
 /**
  * Builds everything one streamed cell needs — terrain mesh, road / sidewalk / structure / rail
- * meshes and static colliders — from WorldData. Runs in the cell workers (and in Node tests);
+ * meshes, buildings and static colliders — from WorldData. Runs in the cell workers (and in Node tests);
  * the result is plain typed arrays listed in a transfer list.
  */
 import type { WorldData } from '../../../shared/world/gen/world';
 import type { CellColliders, CellResult } from '../streaming/protocol';
 import { STREAM_CELL } from '../streaming/planner';
 import { meshBuffers, type MeshData } from './meshBuilder';
-import { buildMassing, MASS_MAX_LOD } from './massBuild';
+import { buildBuildings, BUILDING_MAX_LOD } from './buildingBuild';
 import { buildPavements } from './pavementBuild';
 import { buildRoads, ROAD_MAX_LOD } from './roadBuild';
 import { buildRail, RAIL_MAX_LOD } from './railBuild';
@@ -22,7 +22,7 @@ function now(): number {
 /** Build cell (cx, cz) at visual `lod` (−1: none) with or without colliders. */
 export function buildCell(world: WorldData, cx: number, cz: number, lod: number, physics: boolean): CellResult {
   const t0 = now();
-  const plan = (lod >= 0 && lod <= Math.max(ROAD_MAX_LOD, MASS_MAX_LOD)) || physics ? world.cell(cx, cz) : null;
+  const plan = (lod >= 0 && lod <= Math.max(ROAD_MAX_LOD, BUILDING_MAX_LOD)) || physics ? world.cell(cx, cz) : null;
   const t1 = now();
   const { mesh: terrain, field, trimesh } = buildTerrainCell(world, cx, cz, lod, physics, scratch);
   const t2 = now();
@@ -50,8 +50,8 @@ export function buildCell(world: WorldData, cx: number, cz: number, lod: number,
     t4 = now();
   }
   if (plan && lod >= 0) {
-    const mass = buildMassing(plan, lod);
-    if (mass) meshes.mass = mass;
+    const facades = buildBuildings(plan, lod);
+    if (facades) meshes.building = facades;
   }
   let colliders: CellColliders | null = null;
   const t5 = now();

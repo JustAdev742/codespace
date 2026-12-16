@@ -323,8 +323,47 @@ Each prefix has two files: `<prefix>_diff_1k.jpg` (albedo, sRGB) and `<prefix>_n
 `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/<prefix>/<prefix>_diff_1k.jpg` (and
 `_nor_gl_1k.jpg`), as listed by `https://api.polyhaven.com/files/<prefix>`.
 
-Everything else the world draws (water normals, lane markings, rail, structures, sky) is
-procedural.
+## Building textures (Poly Haven, CC0)
+
+Twenty-eight files in `public/assets/textures/facade/`, used by the building material
+(`src/client/world/materials/facadeTextures.ts`, layer order in
+`src/client/world/build/facadeStyles.ts`).
+
+All from [Poly Haven](https://polyhaven.com), **CC0 1.0 Universal**
+(https://polyhaven.com/license). Fetched at 1k on 2026-12-16 with
+`tools/assets/fetch-textures.mjs`, which asks the Poly Haven API for each texture's 1k JPEG
+"Diffuse" and "nor_gl" maps, re-encodes them with sharp (metadata stripped; albedo JPEG quality
+86, normal maps quality 84 with 4:4:4 chroma) and writes nothing unprocessed to disk. The exact
+command is in the tool's header comment. Total on disk: 5.5 MB for 28 files.
+
+| File prefix | Used for | Real size | Author(s) | Source |
+|---|---|---|---|---|
+| `red_brick_03` | layer 0, red brick walls (sheds, low-rise, row houses) | 1 m | Rob Tuytel | https://polyhaven.com/a/red_brick_03 |
+| `whitewashed_brick` | layer 1, pale painted brick | 2 m | Charlotte Baglioni | https://polyhaven.com/a/whitewashed_brick |
+| `painted_plaster_wall` | layer 2, painted plaster (apartments, shops) | 2 m | Amal Kumar | https://polyhaven.com/a/painted_plaster_wall |
+| `white_stucco_02` | layer 3, stucco (houses, villas) | 1.8 m | Dimitrios Savva | https://polyhaven.com/a/white_stucco_02 |
+| `concrete_wall_008` | layer 4, concrete (towers, car parks, industrial) | 2.71 m | Dario Barresi, Charlotte Baglioni | https://polyhaven.com/a/concrete_wall_008 |
+| `exterior_wall_cladding_03` | layer 5, panel cladding (modern offices, malls) | 1.96 m | Charlotte Baglioni | https://polyhaven.com/a/exterior_wall_cladding_03 |
+| `white_sandstone_blocks_02` | layer 6, dressed stone (civic and older towers) | 2 m | Rob Tuytel | https://polyhaven.com/a/white_sandstone_blocks_02 |
+| `granite_tile_03` | layer 7, polished granite (tower bases, banks) | 1.8 m | Charlotte Baglioni | https://polyhaven.com/a/granite_tile_03 |
+| `corrugated_iron` | layer 8, corrugated metal (warehouses, hangars, roofs) | 1.12 m | Jenelle van Heerden, Dimitrios Savva | https://polyhaven.com/a/corrugated_iron |
+| `white_planks_clean` | layer 9, painted timber boards (beach houses) | 1.8 m | Rob Tuytel | https://polyhaven.com/a/white_planks_clean |
+| `clay_roof_tiles_02` | layer 10, clay roof tiles | 2.5 m | Amal Kumar | https://polyhaven.com/a/clay_roof_tiles_02 |
+| `roof_slates_02` | layer 11, roof slates | 3 m | Rob Tuytel | https://polyhaven.com/a/roof_slates_02 |
+| `bitumen` | layer 12, flat roof membrane | 20 m | Rob Tuytel | https://polyhaven.com/a/bitumen |
+| `painted_metal_shutter` | layer 13, roller shutters and garage doors | 2 m | Dario Barresi, Rico Cilliers, Charlotte Baglioni | https://polyhaven.com/a/painted_metal_shutter |
+
+"Real size" is Poly Haven's stated size of the scanned area; the game tiles each layer at the
+size listed in `FACADE_LAYERS` (a few are tiled slightly larger or smaller to suit a storey).
+As above, each prefix has `<prefix>_diff_1k.jpg` and `<prefix>_nor_gl_1k.jpg`. The colours of a
+building come from the texture divided by its mean colour and multiplied by the building's own
+tint, so one brick scan serves every brick colour in the city.
+
+Shop signs are **not** an asset: `src/client/world/materials/signAtlas.ts` draws 128 sign faces
+on a canvas at start-up from invented shop names and trades (system fonts only).
+
+Everything else the world draws (windows, doors, shopfronts and room interiors behind glass,
+water normals, lane markings, rail, structures, sky) is procedural.
 
 ## Build tools (not shipped)
 

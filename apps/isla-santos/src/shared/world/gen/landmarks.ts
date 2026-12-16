@@ -243,7 +243,8 @@ function makePlan(def: LandmarkDef, poi: PoiSpec, parts: BuildingPart[], base: n
   const c = centroidOf(f);
   return {
     id: def.id, lot: null, block: -1, district, kind: 'landmark', footprint: f, baseY: base, groundY, height: top - groundY,
-    floors: Math.max(1, Math.round((top - groundY) / 4)), styleId: def.style, roof: def.parts[def.parts.length - 1]!.roof,
+    floors: Math.max(1, Math.round((top - groundY) / 4)), groundFloorH: (top - groundY) / Math.max(1, Math.round((top - groundY) / 4)),
+    floorH: (top - groundY) / Math.max(1, Math.round((top - groundY) / 4)), styleId: def.style, roof: def.parts[def.parts.length - 1]!.roof,
     landmarkId: def.id, name: poi.name, groundFloor: def.ground, parts, boxes: parts.map(partBox), driveway: null, entrance: c,
   };
 }
@@ -433,7 +434,8 @@ function planDam(ctx: LandmarkContext, name: string | null): BuildingPlan | null
   const parts: BuildingPart[] = [{ footprint: fp, y0: Math.min(g.base, crest - 60), y1: crest, roof: 'flat' }];
   return {
     id: 'corona_dam', lot: null, block: -1, district: zone.districtId ?? 'monte_corona_range', kind: 'landmark', footprint: fp,
-    baseY: parts[0]!.y0, groundY: g.top, height: crest - g.top, floors: 1, styleId: 'dam_concrete', roof: 'flat', landmarkId: 'corona_dam', name,
+    baseY: parts[0]!.y0, groundY: g.top, height: crest - g.top, floors: 1, groundFloorH: Math.max(1, crest - g.top), floorH: Math.max(1, crest - g.top),
+    styleId: 'dam_concrete', roof: 'flat', landmarkId: 'corona_dam', name,
     groundFloor: 'none', parts, boxes: parts.map(partBox), driveway: null, entrance: [dx, dz],
   };
 }
@@ -489,7 +491,8 @@ function planPort(ctx: LandmarkContext, existing: readonly BuildingPlan[]): { pl
       onQuay++;
       plans.push({
         id, lot: null, block: -1, district: zone.districtId ?? '', kind: 'crane', footprint: legs, baseY: g.base, groundY: y, height: 63,
-        floors: 1, styleId: rng.pick(['crane_red', 'crane_blue'] as const), roof: 'flat', landmarkId: id, name: null, groundFloor: 'none', parts,
+        floors: 1, groundFloorH: 63, floorH: 63, styleId: rng.pick(['crane_red', 'crane_blue'] as const), roof: 'flat', landmarkId: id, name: null,
+        groundFloor: 'none', parts,
         boxes: parts.map(partBox), driveway: null, entrance: centroidOf(legs),
       });
     }
@@ -508,7 +511,8 @@ function planPort(ctx: LandmarkContext, existing: readonly BuildingPlan[]): { pl
         const parts: BuildingPart[] = [{ footprint: fp, y0: g.base, y1: g.top + tiers * 2.6, roof: 'flat' }];
         plans.push({
           id: `${zone.id}:stack:${k++}`, lot: null, block: -1, district: zone.districtId ?? '', kind: 'container_stack', footprint: fp,
-          baseY: g.base, groundY: g.top, height: tiers * 2.6, floors: tiers, styleId: 'containers', roof: 'flat', landmarkId: null, name: null,
+          baseY: g.base, groundY: g.top, height: tiers * 2.6, floors: tiers, groundFloorH: 2.6, floorH: 2.6, styleId: 'containers', roof: 'flat',
+          landmarkId: null, name: null,
           groundFloor: 'none', parts, boxes: parts.map(partBox), driveway: null, entrance: centroidOf(fp),
         });
       }
@@ -581,7 +585,7 @@ function planAirport(ctx: LandmarkContext, existing: readonly BuildingPlan[]): {
     const parts: BuildingPart[] = [{ footprint: fp, y0: g.base, y1: g.top + 22, roof: 'curved' }];
     plans.push({
       id: `isi_hangar_${k}`, lot: null, block: -1, district: zone.districtId ?? '', kind: 'hangar', footprint: fp, baseY: g.base, groundY: g.top,
-      height: 22, floors: 1, styleId: 'hangar_metal', roof: 'curved', landmarkId: null, name: null, groundFloor: 'industrial', parts,
+      height: 22, floors: 1, groundFloorH: 22, floorH: 22, styleId: 'hangar_metal', roof: 'curved', landmarkId: null, name: null, groundFloor: 'industrial', parts,
       boxes: parts.map(partBox), driveway: null, entrance: centroidOf(fp),
     });
   }
