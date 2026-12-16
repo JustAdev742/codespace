@@ -30,6 +30,10 @@ import type { WorldData } from '../../shared/world/gen/world';
 const UNDERWATER = new THREE.Color(0.03, 0.17, 0.2);
 const UNDERWATER_DENSITY = 0.045;
 
+/** Where the ocean disc's centre sits relative to the camera (metres): see update(). */
+const OCEAN_OFFSET_X = 3.7;
+const OCEAN_OFFSET_Z = 2.3;
+
 export class WaterSystem implements System {
   readonly name = 'water';
   readonly phase = Phase.World + 10;
@@ -96,7 +100,10 @@ export class WaterSystem implements System {
   update(dt: number): void {
     this.#time += dt;
     const c = this.#camera.position;
-    this.#ocean.position.set(c.x, 0, c.z);
+    // The disc is a fan of triangles around its centre. Directly under a level camera that
+    // centre lies in the camera's own plane (clip w = 0), and a software rasteriser then draws
+    // the whole fan over the picture: so the centre sits a few metres to one side.
+    this.#ocean.position.set(c.x + OCEAN_OFFSET_X, 0, c.z + OCEAN_OFFSET_Z);
     const hq = this.#settings.quality.waterQuality === 'high' ? 1 : 0;
     for (const child of this.group.children) {
       const u = ((child as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;

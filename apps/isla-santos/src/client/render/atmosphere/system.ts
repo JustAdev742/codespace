@@ -233,6 +233,18 @@ export class AtmosphereSystem implements System, AtmosphereApi {
     });
     registerDebug('environmentState', () => this.describe());
     registerDebug('atmosphereTune', (values: Record<string, unknown>) => this.tune(values));
+    // Switch parts of the picture off to see what each contributes: dome, fog, shadows, fill.
+    registerDebug('atmosphereShow', (part: string, on = true) => {
+      const show = !!on;
+      if (part === 'dome') this.#dome.mesh.visible = show;
+      else if (part === 'fog') this.#scene.fog = show ? this.fog : null;
+      else if (part === 'shadows') this.rig.light.castShadow = show && this.#settings.quality.shadows.enabled;
+      else if (part === 'fill') this.rig.fill.visible = show;
+      else if (part === 'key') this.rig.light.visible = show;
+      else if (part === 'environment') this.#scene.environment = show ? this.#env.texture : null;
+      else throw new Error(`[atmosphere] unknown part: ${part}`);
+      return { part, on: show };
+    });
     this.#started = true;
   }
 
