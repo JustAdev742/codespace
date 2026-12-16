@@ -226,7 +226,33 @@ or `environment`, and `worldNight(phase?, rooms?, signs?)` to override the city 
 
 ### Measured costs
 
-MEASUREMENTS_PLACEHOLDER
+Measured on 16 December in Chromium with SwiftShader (software WebGL2, no GPU) at
+`quality=high`, 1280 × 720, at the downtown reference spot (`spawn=156.2,-252.3,1.571`): 40
+consecutive frames per state after 12 warm-up frames, from the engine profiler's entries
+(`__ISLA__.call('stats')`, un-smoothed per frame; the browser's timer resolves 0.1 ms). Every
+frame advanced 1/12 s of simulated time (the engine's largest step under software rendering),
+so a machine drawing 60 frames a second spreads the same bake work over five times as many
+frames.
+
+| State | `atmosphere` CPU ms per frame: mean / median / max | Keyframes baked | Environment refreshes |
+|---|---|---|---|
+| Noon, clock at 1× | 0.80 / 0.5 / 4.5 | 0 (a bake in progress) | 3 |
+| Sunset (19:00), clock at 1× | 0.56 / 0.4 / 1.8 | 0 (a bake in progress) | 4 |
+| Noon, clock stopped | 0.30 / 0.2 / 2.1 | 0 | 3 (the 12 s timer) |
+| Sunset, clock at 20× | 1.70 / 1.9 / 3.8 | 4 | 6 |
+
+- One keyframe bake: 5.2 to 8.8 ms of CPU in the browser (`environmentState().cost.keyframeMs`),
+  spread over the frames of 80 % of the keyframe interval; 5 to 9 ms in Node (the unit tests
+  bake about 150 pairs in 2 s). At normal clock speed one keyframe is due every 8 s of play.
+- One environment refresh: 1.3 to 1.7 ms of CPU to submit all six steps
+  (`cost.envRefreshMs`; 6.8 ms the first time, when its shaders compile), one step per frame.
+  The GPU side cannot be measured on this machine (software rendering).
+- `water` 0.01 ms and `city-lights` under 0.01 ms per frame.
+- The scene at that spot: 178 to 231 draw calls and 1.19 to 1.36 million triangles per frame
+  including the shadow pass (buildings and terrain cast shadows at every level of detail), JS
+  heap 215 MB.
+- Per frame the system allocates nothing: vectors, colours and typed arrays are members.
+- Three's `PMREMGenerator` is not used at all, so its cost was not measured.
 
 ### What is approximated
 
