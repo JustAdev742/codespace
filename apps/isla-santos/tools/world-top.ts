@@ -15,6 +15,9 @@ import { deflateSync } from 'node:zlib';
 import { islaSantosGeo, islaSantosSpec } from '../src/shared/world/mapData';
 import { generateWorld, type WorldData } from '../src/shared/world/gen/world';
 import { STRUCTURES, type NetClass } from '../src/shared/world/gen/roadTypes';
+import { M_BEACH, M_PARK, M_PLAZA, M_RESTRICTED } from '../src/shared/world/gen/mask';
+import type { BuildingKind } from '../src/shared/world/gen/cityTypes';
+import type { Vec2 } from '../src/shared/math/geom2d';
 
 // ------------------------------------------------------------------------------------------------
 // PNG
@@ -212,7 +215,6 @@ const VIEWS: Record<string, View> = {
 function render(world: WorldData, v: View): Canvas {
   const x0 = v.cx - (v.w / 2) * v.mpp, z0 = v.cz - (v.h / 2) * v.mpp;
   const cv = new Canvas(v.w, v.h, x0, z0, v.mpp);
-  const geo = world.geo;
   // ---- terrain heights at pixel centres ----
   const H = new Float32Array(v.w * v.h);
   for (let y = 0; y < v.h; y++) {
@@ -241,24 +243,42 @@ function render(world: WorldData, v: View): Canvas {
         continue;
       }
       c = hypso(h);
-      const zone = geo.zonesAt(wx, z)[0];
-      if (zone?.kind === 'beach') c = [226, 210, 160];
-      else if (zone?.kind === 'park' || zone?.kind === 'golf') c = [104, 156, 88];
-      else if (zone?.kind === 'wetlands') c = [112, 146, 112];
-      else if (zone?.kind === 'airport' || zone?.kind === 'port' || zone?.kind === 'rail_yard') c = [166, 166, 160];
+      const m = world.mask.at(wx, z);
+      if (m & M_BEACH) c = [226, 210, 160];
+      else if (m & M_PARK) c = [104, 156, 88];
+      else if (m & M_PLAZA) c = [200, 196, 186];
+      else if (m & M_RESTRICTED) c = [176, 174, 164];
       cv.rgb[i * 3] = Math.min(255, c[0] * shade);
       cv.rgb[i * 3 + 1] = Math.min(255, c[1] * shade);
       cv.rgb[i * 3 + 2] = Math.min(255, c[2] * shade);
     }
   }
-  // ---- city layers (blocks, lots, buildings) ----
-  world.drawCity?.((kind, poly) => {
-    if (kind === 'block') cv.fillPoly(poly, [214, 206, 192], 0.35);
-    else if (kind === 'lot') cv.fillPoly(poly, [236, 230, 214], 0.35);
-    else if (kind === 'building') cv.fillPoly(poly, [120, 112, 108], 0.9);
-    else if (kind === 'landmark') cv.fillPoly(poly, [196, 52, 64], 0.95);
-    else if (kind === 'pavement') cv.fillPoly(poly, [118, 118, 122], 0.9);
-  }, { x0, z0, x1: x0 + v.w * v.mpp, z1: z0 + v.h * v.mpp });
+  // ---- city layers (pavements, blocks, lots) ----
+  const x1 = x0 + v.w * v.mpp, z1 = z0 + v.h * v.mpp;
+  const city = world.city;
+  if (city) {
+    for (const pv of city.pavements) {
+      const col: RGB = pv.kind === 'runway' ? [84, 86, 92] : pv.kind === 'taxiway' ? [112, 114, 120] : pv.kind === 'apron' ? [150, 150, 152] : [172, 168, 158];
+      cv.fillPoly(pv.poly, col, pv.kind === 'yard' ? 0.55 : 1);
+      if (pv.kind === 'runway') {
+        const [a, b, c, d] = pv.poly as [Vec2, Vec2, Vec2, Vec2];
+        cv.stroke([(a[0] + d[0]) / 2, (a[1] + d[1]) / 2, (b[0] + c[0]) / 2, (b[1] + c[1]) / 2], 1, 1, [240, 240, 240], 0.9, 30 / v.mpp);
+      }
+    }
+    for (const b of city.blocks) {
+      if (b.bbox[0] > x1 || b.bbox[2] < x0 || b.bbox[1] > z1 || b.bbox[3] < z0) continue;
+      if (b.poly) cv.fillPoly(b.poly, [226, 220, 206], 0.55);
+    }
+    if (v.mpp <= 2.5) {
+      for (const l of city.lotsIn(x0, z0, x1, z1)) {
+        if (l.use !== 'building') continue;
+        const xz: number[] = [];
+        for (const q of l.poly) xz.push(q[0], q[1]);
+        xz.push(l.poly[0]![0], l.poly[0]![1]);
+        cv.stroke(xz, 0.4, 0.7, [150, 140, 124], 0.55);
+      }
+    }
+  }
   // ---- rail ----
   for (const r of world.roads.rails) {
     const xz = xzOf(r.pts);
@@ -280,6 +300,31 @@ function render(world: WorldData, v: View): Canvas {
     const c = ROAD_COLOUR[e.cls];
     cv.stroke(xz, e.halfWidth * 2, e.cls === 'freeway' ? 2 : e.cls === 'local' || e.cls === 'service' ? 0.8 : 1.2, c, e.structure === 'tunnel' ? 0.35 : 1, e.structure === 'tunnel' ? 6 : 0);
   }
+  // ---- buildings (lower parts first, upper parts darker) ----
+  if (city) {
+    for (const b of city.buildingsIn(x0 - 200, z0 - 200, x1 + 200, z1 + 200)) {
+      const base = KIND_COLOUR[b.kind] ?? [140, 130, 120];
+      if (b.driveway) {
+        const xz: number[] = [];
+        for (const q of b.driveway) xz.push(q[0], q[1]);
+        cv.stroke(xz, 4, 1, [196, 190, 178], 0.9);
+      }
+      b.parts.forEach((p, k) => {
+        const t = Math.min(1, (p.y1 - b.groundY) / 250);
+        const shade = k === 0 ? 1 : 0.88 - 0.25 * t;
+        const col: RGB = b.kind === 'container_stack' ? STACK_COLOURS[hashId(b.id) % STACK_COLOURS.length]! : [base[0] * shade, base[1] * shade, base[2] * shade];
+        cv.fillPoly(p.footprint, col, 1);
+      });
+      // Outline for definition at high zoom.
+      if (v.mpp <= 1.6) {
+        const f = b.footprint;
+        const xz: number[] = [];
+        for (const q of f) xz.push(q[0], q[1]);
+        xz.push(f[0]![0], f[0]![1]);
+        cv.stroke(xz, 0.3, 0.6, [40, 36, 34], 0.6);
+      }
+    }
+  }
   // ---- nodes at high zoom ----
   if (v.mpp <= 1.5) {
     for (const n of world.roads.nodes) {
@@ -291,6 +336,19 @@ function render(world: WorldData, v: View): Canvas {
   // ---- POIs ----
   for (const p of world.spec.pois) cv.disc(p.position[0], p.position[1], 6, 3, [220, 30, 40], 1);
   return cv;
+}
+
+const KIND_COLOUR: Partial<Record<BuildingKind, RGB>> = {
+  tower: [92, 112, 146], midrise: [134, 124, 118], lowrise: [166, 142, 122], house: [196, 124, 96], garage: [170, 150, 130],
+  estate: [212, 170, 126], shed: [150, 158, 166], office: [128, 136, 146], barn: [168, 72, 56], farmhouse: [214, 206, 190],
+  hangar: [140, 152, 164], crane: [214, 64, 40], landmark: [196, 52, 64],
+};
+const STACK_COLOURS: RGB[] = [[180, 70, 50], [60, 110, 160], [70, 140, 90], [200, 150, 50], [150, 150, 150], [120, 70, 120]];
+
+function hashId(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
 }
 
 function xzOf(pts: Float64Array): number[] {
@@ -315,6 +373,7 @@ function main(): void {
   const t0 = performance.now();
   const world = generateWorld(islaSantosSpec(), islaSantosGeo(), seed);
   console.log(`[world-top] generated in ${(performance.now() - t0).toFixed(0)} ms`, JSON.stringify(world.timings));
+  if (world.city) console.log('[world-top] city', JSON.stringify(world.city.stats));
   const views: View[] = [];
   if (one('--view') === 'custom') {
     const [cx, cz] = one('--center', '0,0')!.split(',').map(Number) as [number, number];
