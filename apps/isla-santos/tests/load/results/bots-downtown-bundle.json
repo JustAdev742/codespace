@@ -1,0 +1,102 @@
+{
+  "at": "2026-12-16T02:20:31.481Z",
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "memGb": 16,
+    "os": "linux 6.18.44-fc-v2641",
+    "node": "v22.23.5"
+  },
+  "args": {
+    "server": "bundle",
+    "layout": "downtown",
+    "drivers": 0.4,
+    "warmupS": 15,
+    "windowS": 60,
+    "seed": 1,
+    "capacity": 64
+  },
+  "results": [
+    {
+      "server": "bundle",
+      "bots": 64,
+      "drivers": 26,
+      "layout": "downtown",
+      "sessions": 1,
+      "serverSessions": 1,
+      "serverPlayers": 64,
+      "setupS": 0.6,
+      "joinMs": {
+        "p50": 21,
+        "p95": 37,
+        "max": 44
+      },
+      "windowS": 60,
+      "tickMs": {
+        "p50": 1.796,
+        "p95": 2.89,
+        "p99": 3.663,
+        "mean": 1.433,
+        "max": 6.727,
+        "samples": 1800
+      },
+      "ticksInWindow": 1800,
+      "lateTicks": 0,
+      "snapshotBuildMs": {
+        "p50": 1.956,
+        "p95": 3.057,
+        "p99": 3.782
+      },
+      "serverCpuPercent": 7.5,
+      "serverCpuPeak1sPercent": 10,
+      "serverRssMb": {
+        "end": 135,
+        "peakInWindow": 135,
+        "hwm": 137
+      },
+      "serverHeapUsedMb": 35,
+      "eventLoopDelayMs": {
+        "p50": 0.32,
+        "p99": 2.71,
+        "max": 4.51
+      },
+      "serverPayloadOutBps": 298743,
+      "serverPayloadInBps": 46124,
+      "perClient": {
+        "downPayloadBps": 4668,
+        "upPayloadBps": 721,
+        "downTcpBps": {
+          "avg": 4755,
+          "min": 3606,
+          "max": 5692
+        },
+        "upTcpBps": 842,
+        "snapshotsPerS": 19.99,
+        "snapshotBytes": 211,
+        "movesPerS": 20
+      },
+      "visiblePlayersAvg": 59.8,
+      "movesAccepted": 76801,
+      "movesRejected": 0,
+      "snapshotsSent": 76800,
+      "snapshotsSkipped": 0,
+      "shotsFired": 330,
+      "shotsAccepted": 330,
+      "shotsRejected": 0,
+      "rpcCalls": 127,
+      "rpcErrors": 0,
+      "chatMessages": 95,
+      "protocolErrors": 0,
+      "botCorrections": {},
+      "botsDisconnected": 0,
+      "botProcessCpuPercent": 6.9,
+      "dbPool": {
+        "total": 10,
+        "idle": 10,
+        "waiting": 0,
+        "max": 10
+      }
+    }
+  ],
+  "table": "| bots | sessions | tick p50 ms | tick p95 ms | tick p99 ms | tick max ms | late ticks | server CPU % | RSS MB | peak RSS MB | heap MB | down B/s per client | up B/s per client | snapshots/s | snapshot B | visible players | moves rejected | bot corrections | bot process CPU % |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 64 | 1 | 1.796 | 2.89 | 3.663 | 6.727 | 0 | 7.5 | 135 | 137 | 35 | 4755 | 842 | 19.99 | 211 | 59.8 | 0/76801 | 0 | 6.9 |"
+}

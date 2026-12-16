@@ -5,9 +5,15 @@
 #   bash tools/dev-services.sh status   # report what is running and reachable
 #   bash tools/dev-services.sh down     # stop both
 #
-# On first run .env is created from .env.example with a random DB_PASSWORD and TOKEN_SECRET
+# On first run .env is created from .env.example with a DB_PASSWORD and a random TOKEN_SECRET
 # (nothing secret is committed). The role DB_USER and the databases DB_NAME and DB_NAME_TEST
 # are created if missing; the role's password is re-synced with .env on every `up`.
+#
+# The PostgreSQL cluster and its role are shared by every checkout on the machine (git
+# worktrees included), so the generated DB_PASSWORD is shared too: it is kept in
+# $ISLA_DEV_STATE/db-password (default ~/.local/state/isla-santos, mode 600) and copied into
+# each checkout's .env. Without this, every checkout generated its own password and each `up`
+# re-synced the shared role to it, locking the other checkouts out of the database.
 #
 # PostgreSQL: on Debian/Ubuntu the packaged cluster is driven with pg_ctlcluster
 # (PG_CLUSTER, default "16 main"). Elsewhere (macOS, other distros) a private cluster is
@@ -51,6 +57,28 @@ env_set() {
   rm -f "$tmp"
 }
 
+# One dev DB password per machine (see the header). An explicit DB_PASSWORD in the caller's
+# environment still wins for this run and is not recorded.
+ensure_shared_db_password() {
+  local dir="${ISLA_DEV_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/isla-santos}"
+  local file="$dir/db-password" shared current
+  [[ -n "${DB_PASSWORD:-}" ]] && return 0
+  current="$(env_get DB_PASSWORD)"
+  if [[ ! -s "$file" ]]; then
+    mkdir -p "$dir"
+    chmod 700 "$dir"
+    # adopt this checkout's password if it has one (it is what the role was last set to)
+    ( umask 077; printf '%s\n' "${current:-$(random_hex 24)}" >"$file" )
+    log "recorded the machine's shared dev DB password in $file"
+  fi
+  shared="$(head -n 1 "$file")"
+  if [[ "$current" != "$shared" ]]; then
+    env_set DB_PASSWORD "$shared"
+    if [[ -z "$current" ]]; then log "DB_PASSWORD in .env set to the machine's shared dev password"
+    else log "DB_PASSWORD in .env replaced by the machine's shared dev password ($file)"; fi
+  fi
+}
+
 ensure_env() {
   if [[ ! -f "$ENV_FILE" ]]; then
     [[ -f "$EXAMPLE_FILE" ]] || die "missing $EXAMPLE_FILE"
@@ -58,7 +86,7 @@ ensure_env() {
     chmod 600 "$ENV_FILE"
     log "created .env from .env.example"
   fi
-  if [[ -z "$(env_get DB_PASSWORD)" ]]; then env_set DB_PASSWORD "$(random_hex 24)"; log "generated DB_PASSWORD in .env"; fi
+  ensure_shared_db_password
   if [[ -z "$(env_get TOKEN_SECRET)" ]]; then env_set TOKEN_SECRET "$(random_hex 32)"; log "generated TOKEN_SECRET in .env"; fi
 
   DB_HOST="${DB_HOST:-$(env_get DB_HOST)}"

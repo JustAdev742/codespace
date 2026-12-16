@@ -1,5 +1,6 @@
 import type { BusinessDef, BusinessUpgradeId } from './catalogBusinesses';
 import type { MissionDef } from './catalogMissions';
+import { INSURANCE_PREMIUM_RATE } from './catalogVehicles';
 
 /**
  * Pure economy and progression rules shared by server (authoritative) and client (display
@@ -86,4 +87,34 @@ export function missionPayout(def: MissionDef, elapsedS: number): { cash: number
 /** Deductible to restore a destroyed insured vehicle. */
 export function insuranceDeductible(price: number, rate: number): number {
   return Math.max(250, Math.round(price * rate));
+}
+
+/** Repair price: this share of the list price per unit of missing condition, at least REPAIR_MIN. */
+export const REPAIR_RATE = 0.04;
+export const REPAIR_MIN = 50;
+/** Business sales earn 1 XP per this many dollars, capped per sale. */
+export const SALE_XP_PER_DOLLARS = 100;
+export const SALE_XP_MAX = 2_000;
+/** Selling a property back refunds this share of what was paid for it. */
+export const PROPERTY_RESALE_RATE = 0.5;
+
+/** Price to repair a vehicle of `listPrice` from `condition` (1 = pristine .. 0 = wrecked) to full. */
+export function repairPrice(listPrice: number, condition: number): number {
+  const missing = 1 - Math.min(1, Math.max(0, condition));
+  return Math.max(REPAIR_MIN, Math.round(listPrice * REPAIR_RATE * missing));
+}
+
+/** One-off insurance premium for a vehicle of `listPrice`. */
+export function insurancePremium(listPrice: number): number {
+  return Math.max(100, Math.round(listPrice * INSURANCE_PREMIUM_RATE));
+}
+
+/** Reputation XP earned by a business sale paying `payout`. */
+export function saleXp(payout: number): number {
+  return Math.min(SALE_XP_MAX, Math.floor(payout / SALE_XP_PER_DOLLARS));
+}
+
+/** Cash refunded when selling back a property bought for `purchasePrice`. */
+export function propertyResaleValue(purchasePrice: number): number {
+  return Math.round(purchasePrice * PROPERTY_RESALE_RATE);
 }

@@ -1,0 +1,13 @@
+# Build-context filter for deploy/Dockerfile.server (BuildKit reads <Dockerfile>.dockerignore).
+# Only what the build stage copies is sent; secrets and local state never are.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.server.json
+!src
+!data
+!deploy/build-server.mjs
+**/*.test.ts
+**/.env
+**/.env.*

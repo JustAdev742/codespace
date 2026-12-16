@@ -12,15 +12,20 @@ import {
  * - Every replicated entity has a fixed-layout integer state (PF / VF below) produced once per
  *   server tick by quantising the authoritative state.
  * - For each client the server builds a frame: the sorted set of entities that client is
- *   interested in, with their integer states. The frame is encoded as a delta against the
- *   newest frame the client has ACKNOWLEDGED (it echoes snapshot seqs in its Move messages):
- *   entities absent from the baseline are sent in full (delta from zero), changed entities
- *   send only changed field groups (positions/velocities as zigzag varint differences), and
- *   entities that left the frame are listed as removed. Unchanged entities cost nothing.
+ *   interested in, with their integer states. The frame is encoded as a delta against a
+ *   baseline frame the client already holds and names that baseline's seq. The game server
+ *   uses the last frame it SENT to that client: a WebSocket is reliable and ordered, so the
+ *   client has always decoded it before the next one arrives (a snapshot skipped because of
+ *   backpressure is simply not a baseline). Entities absent from the baseline are sent in
+ *   full (delta from zero), changed entities send only changed field groups
+ *   (positions/velocities as zigzag varint differences), and entities that left the frame
+ *   are listed as removed. Unchanged entities cost nothing. The client echoes the newest
+ *   decoded seq in Move.ackSnapshot (diagnostics, and what an unreliable transport would
+ *   need to pick acknowledged baselines).
  * - Strings (weapon ids, vehicle model ids, tuning JSON) are interned in a per-session table;
  *   a frame carries the definitions of ids the client has not been sent yet.
  *
- * The client keeps a ring of decoded frames so any acknowledged baseline can be rebuilt.
+ * The client keeps a ring of decoded frames so any recent baseline can be rebuilt.
  */
 
 export const PLAYER_MODES = ['onfoot', 'vehicle', 'swimming', 'falling', 'ragdoll', 'dead'] as const satisfies readonly PlayerMode[];
