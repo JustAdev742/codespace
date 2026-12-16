@@ -219,7 +219,7 @@ function estate(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
   const top = g.top + floors * 3.6;
   const style = rng.pick(lux ? (['estate_mediterranean', 'estate_modern', 'estate_tudor', 'estate_colonial'] as const) : (['estate_modern', 'estate_mediterranean', 'house_modern'] as const));
   const parts: BuildingPart[] = [{ footprint: r.poly, y0: g.base, y1: top, roof }];
-  // A lower wing on one side.
+  // A lower garage wing attached to one side (a part of the same building).
   const wingW = r.w * 0.45, wingD = r.d * 0.55;
   const wing = rng.chance(0.5)
     ? rectFromFrame(lot.ox, lot.oz, lot.ux, lot.uz, r.u1, r.u1 + wingW, r.v0 + r.d - wingD, r.v0 + r.d)
@@ -231,11 +231,11 @@ function estate(lot: Lot, ctx: BuildContext, rng: Rng): BuildingPlan[] {
     [lot.ox + lot.ux * mid - lot.uz * (r.v0 * 0.5), lot.oz + lot.uz * mid + lot.ux * (r.v0 * 0.5)],
     [lot.ox + lot.ux * mid - lot.uz * r.v0, lot.oz + lot.uz * mid + lot.ux * r.v0],
   ];
-  out.push(plan(lot, 0, 'estate', parts, g, floors, style, roof, 'residential', driveway));
   if (polyInside(wing, lot.poly) && ctx.clear(wing, 0.5)) {
     const wg = ground(ctx, wing);
-    out.push(plan(lot, 1, 'estate', [{ footprint: wing, y0: wg.base, y1: wg.top + 3.6, roof: 'flat' }], wg, 1, style, 'flat', 'garage', null));
+    parts.push({ footprint: wing, y0: Math.min(wg.base, g.base), y1: g.top + 3.6, roof: 'flat' });
   }
+  out.push(plan(lot, 0, 'estate', parts, g, floors, style, roof, 'residential', driveway));
   return out;
 }
 

@@ -24,9 +24,10 @@ import { groundRange, partBox, polyInside } from './buildings';
 import type { BuildingPart, BuildingPlan, GroundFloorUse, Pavement, RoofType } from './cityTypes';
 import { centroidOf, frameExtents, rectFromFrame, signedArea } from './poly';
 
+/** `rail: true` parts (platforms, canopies) are measured from the top of rail instead of the ground. */
 type PartDef =
-  | { shape: 'rect'; w: number; d: number; du?: number; dv?: number; h0: number; h1: number; roof: RoofType }
-  | { shape: 'ngon'; r: number; sides: number; du?: number; dv?: number; h0: number; h1: number; roof: RoofType };
+  | { shape: 'rect'; w: number; d: number; du?: number; dv?: number; h0: number; h1: number; roof: RoofType; rail?: boolean }
+  | { shape: 'ngon'; r: number; sides: number; du?: number; dv?: number; h0: number; h1: number; roof: RoofType; rail?: boolean };
 
 interface LandmarkDef {
   poi: string;
@@ -80,8 +81,10 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     parts: [
       { shape: 'rect', w: 120, d: 44, h0: 0, h1: 20, roof: 'curved' },
       { shape: 'rect', w: 11, d: 11, du: -52, dv: 14, h0: 0, h1: 48, roof: 'pyramid' },
-      // Platform canopy between the hall and the track.
-      { shape: 'rect', w: 150, d: 9, dv: -26.5, h0: 4.5, h1: 5.3, roof: 'flat' },
+      // Island platform beside the track (1 m above the rail head) and its canopy — at track
+      // level, so on an elevated stretch the platform is elevated with the line.
+      { shape: 'rect', w: 150, d: 9, dv: -26.5, h0: 0, h1: 1, roof: 'flat', rail: true },
+      { shape: 'rect', w: 150, d: 9, dv: -26.5, h0: 5.2, h1: 6, roof: 'flat', rail: true },
     ],
   },
   {
@@ -211,8 +214,8 @@ function extentOf(def: LandmarkDef): { w: number; d: number } {
   return { w: Math.max(-u0, u1) * 2, d: Math.max(-v0, v1) * 2 };
 }
 
-/** Build the plan's parts at centre (cx, cz), axis u, horizontal scale s. */
-function buildParts(def: LandmarkDef, cx: number, cz: number, ux: number, uz: number, s: number, groundY: number): BuildingPart[] {
+/** Build the plan's parts at centre (cx, cz), axis u, horizontal scale s (rail parts from `railY`). */
+function buildParts(def: LandmarkDef, cx: number, cz: number, ux: number, uz: number, s: number, groundY: number, railY = groundY): BuildingPart[] {
   const vx = -uz, vz = ux;
   return def.parts.map((p) => {
     const ox = cx + (ux * (p.du ?? 0) + vx * (p.dv ?? 0)) * s, oz = cz + (uz * (p.du ?? 0) + vz * (p.dv ?? 0)) * s;
@@ -226,7 +229,8 @@ function buildParts(def: LandmarkDef, cx: number, cz: number, ux: number, uz: nu
         footprint.push([ox + Math.cos(a) * p.r * s, oz + Math.sin(a) * p.r * s]);
       }
     }
-    return { footprint, y0: groundY + p.h0, y1: groundY + p.h1, roof: p.roof };
+    const base = p.rail ? railY : groundY;
+    return { footprint, y0: base + p.h0, y1: base + p.h1, roof: p.roof };
   });
 }
 
@@ -332,7 +336,8 @@ function placeByRail(def: LandmarkDef, poi: PoiSpec, ctx: LandmarkContext): Buil
   let vNear = Infinity;
   for (const p of def.parts) vNear = Math.min(vNear, (p.dv ?? 0) - (p.shape === 'rect' ? p.d / 2 : p.r));
   const allowed = new Set(def.zones ?? []);
-  const at = (s: number): [number, number, number, number] | null => {
+  /** Point, unit direction and rail-head height at arc length s. */
+  const at = (s: number): [number, number, number, number, number] | null => {
     if (s < 0 || s > R.length) return null;
     let i = k;
     while (i > 0 && R.cum[i]! > s) i--;
@@ -340,7 +345,8 @@ function placeByRail(def: LandmarkDef, poi: PoiSpec, ctx: LandmarkContext): Buil
     const ax = R.pts[i * 3]!, az = R.pts[i * 3 + 2]!, bx = R.pts[i * 3 + 3]!, bz = R.pts[i * 3 + 5]!;
     const l = Math.hypot(bx - ax, bz - az) || 1;
     const t = Math.max(0, Math.min(1, (s - R.cum[i]!) / l));
-    return [ax + (bx - ax) * t, az + (bz - az) * t, (bx - ax) / l, (bz - az) / l];
+    const y = R.pts[i * 3 + 1]! + (R.pts[i * 3 + 4]! - R.pts[i * 3 + 1]!) * t;
+    return [ax + (bx - ax) * t, az + (bz - az) * t, (bx - ax) / l, (bz - az) / l, y];
   };
   for (let sc = 1; sc >= 0.6 - 1e-9; sc -= 0.05) {
     for (let j = 0; j <= 30; j++) {
@@ -358,7 +364,7 @@ function placeByRail(def: LandmarkDef, poi: PoiSpec, ctx: LandmarkContext): Buil
         if (!zonesOk(ctx.spec, parts, allowed)) continue;
         const g = groundRange(ctx.heightAt, parts.flatMap((p) => p.footprint));
         const b = ctx.blockAt(cx, cz);
-        return makePlan(def, poi, buildParts(def, cx, cz, ux, uz, sc, g.top), g.base, g.top, b?.district ?? poi.districtId);
+        return makePlan(def, poi, buildParts(def, cx, cz, ux, uz, sc, g.top, Math.max(g.top - 1, f[4])), g.base, g.top, b?.district ?? poi.districtId);
       }
     }
   }
@@ -493,7 +499,7 @@ function planPort(ctx: LandmarkContext, existing: readonly BuildingPlan[]): { pl
     for (let v = 70; v + 15 < vmax - 30; v += 27) {
       for (let s = 30; s + 61 < ql - 30; s += 66) {
         const fp = rectFromFrame(a[0], a[1], ux, uz, s, s + 61, v, v + 14.6);
-        if (!fp.every((q) => pointInPolygon(q[0], q[1], ccw))) continue;
+        if (!fp.every((q) => pointInPolygon(q[0], q[1], ccw) && ctx.geo.isLand(q[0], q[1]))) continue;
         if (!insideBy(fp, ccw, 12)) continue;
         if (!ctx.roadClear(fp, 2)) continue;
         if (existing.some((e) => polysOverlap(e.footprint, fp))) continue;
@@ -569,7 +575,7 @@ function planAirport(ctx: LandmarkContext, existing: readonly BuildingPlan[]): {
   for (let k = 0; k < 5; k++) {
     const c0 = -460 - k * 95;
     const fp = rectFromFrame(tx, tz, ux, uz, c0 - 70, c0, sgn > 0 ? 70 : -150, sgn > 0 ? 150 : -70);
-    if (!fp.every((q) => pointInPolygon(q[0], q[1], poly))) continue;
+    if (!fp.every((q) => pointInPolygon(q[0], q[1], poly) && ctx.geo.isLand(q[0], q[1]))) continue;
     if (!ctx.roadClear(fp, 2) || existing.some((e) => polysOverlap(e.footprint, fp))) continue;
     const g = groundRange(ctx.heightAt, fp);
     const parts: BuildingPart[] = [{ footprint: fp, y0: g.base, y1: g.top + 22, roof: 'curved' }];

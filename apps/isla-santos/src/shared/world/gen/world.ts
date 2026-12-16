@@ -15,7 +15,7 @@
  * The queries every system shares:
  *   groundHeight(x, z)        graded terrain (terrain + road/rail cut and fill): rendering,
  *                             physics heightfields and gameplay all use this one function
- *   deckHeight(x, z)          top of a bridge / viaduct deck over (x, z), if any
+ *   deckHeight(x, z)          top of a road or rail bridge / viaduct deck over (x, z), if any
  *   surfaceBelow(x, y, z)     highest walkable surface at or below y (deck, tunnel floor, ground)
  *   surfaceType(x, z)         asphalt on carriageways and runways, concrete on sidewalks, else terrain
  *   streetName(x, z), nearestRoadPoint(x, z), locationName(x, z), waterLevel(x, z)
@@ -28,7 +28,7 @@ import type { BoxCollider, BuildingPlan, Lot, Pavement } from './cityTypes';
 import { RoadGrading } from './grading';
 import { LandMask } from './mask';
 import { buildRoadNetwork, type RoadNetwork, type RoadPoint } from './roads';
-import type { RoadEdge } from './roadTypes';
+import { STRUCTURES, type RoadEdge } from './roadTypes';
 import { SURFACE, TerrainModel } from './terrain';
 
 /** Streaming cell size (m). */
@@ -37,9 +37,11 @@ export const CELL_SIZE = 256;
 /** Ground surface classes (a subset of the client's Surface union). */
 export type GroundSurface = 'asphalt' | 'concrete' | 'grass' | 'dirt' | 'sand' | 'water';
 
-/** A straight piece of a bridge, viaduct or tunnel carriageway (static collision / meshing). */
+/** A straight piece of a bridge, viaduct or tunnel carriageway or track bed (static collision / meshing). */
 export interface DeckPiece {
+  /** Road edge id, or the rail line index when `rail` is true. */
   edge: number;
+  rail: boolean;
   structure: 'bridge' | 'viaduct' | 'tunnel';
   ax: number;
   ay: number;
@@ -62,7 +64,7 @@ export interface WorldCell {
   buildings: BuildingPlan[];
   /** One box per building part, tagged with its building id. */
   boxes: Array<BoxCollider & { building: string }>;
-  /** Bridge / viaduct / tunnel pieces whose midpoint lies in the cell. */
+  /** Road and rail bridge / viaduct / tunnel pieces whose midpoint lies in the cell. */
   decks: DeckPiece[];
   /** Road edges touching the cell. */
   edges: number[];
@@ -88,6 +90,8 @@ export class WorldData {
   readonly timings: Record<string, number>;
   readonly #cells = new Map<number, WorldCell>();
   readonly #maxCorridor: number;
+  /** Reused candidate buffer of #structureAt. */
+  readonly #cand: Array<{ id: number; d2: number; y: number; tunnel: boolean }> = [];
 
   constructor(spec: MapSpec, geo: IslandGeo, seed: number, terrain: TerrainModel, mask: LandMask, roads: RoadNetwork, grading: RoadGrading, city: CityPlan | null, timings: Record<string, number>) {
     this.spec = spec;
@@ -208,11 +212,25 @@ export class WorldData {
       const mx = (p[i * 3]! + p[i * 3 + 3]!) / 2, mz = (p[i * 3 + 2]! + p[i * 3 + 5]!) / 2;
       if (mx < x0 || mx >= x1 || mz < z0 || mz >= z1) return;
       decks.push({
-        edge: id, structure: e.structure, ax: p[i * 3]!, ay: p[i * 3 + 1]!, az: p[i * 3 + 2]!, bx: p[i * 3 + 3]!, by: p[i * 3 + 4]!,
+        edge: id, rail: false, structure: e.structure, ax: p[i * 3]!, ay: p[i * 3 + 1]!, az: p[i * 3 + 2]!, bx: p[i * 3 + 3]!, by: p[i * 3 + 4]!,
         bz: p[i * 3 + 5]!, halfWidth: e.corridorHalf,
       });
     });
-    decks.sort((a, b) => a.edge - b.edge || a.ax - b.ax || a.az - b.az);
+    const ri = this.roads.railIndex;
+    ri.query(x0, z0, x1, z1, (sg) => {
+      const r = ri.owner(sg), i = ri.index(sg);
+      const R = this.roads.rails[r]!;
+      const st = R.structure[i]!;
+      if (st === 0) return;
+      const p = R.pts;
+      const mx = (p[i * 3]! + p[i * 3 + 3]!) / 2, mz = (p[i * 3 + 2]! + p[i * 3 + 5]!) / 2;
+      if (mx < x0 || mx >= x1 || mz < z0 || mz >= z1) return;
+      decks.push({
+        edge: r, rail: true, structure: STRUCTURES[st] as DeckPiece['structure'], ax: p[i * 3]!, ay: p[i * 3 + 1]!, az: p[i * 3 + 2]!,
+        bx: p[i * 3 + 3]!, by: p[i * 3 + 4]!, bz: p[i * 3 + 5]!, halfWidth: R.halfWidth,
+      });
+    });
+    decks.sort((a, b) => Number(a.rail) - Number(b.rail) || a.edge - b.edge || a.ax - b.ax || a.az - b.az);
     c = { cx, cz, x0, z0, x1, z1, lots, buildings, boxes, decks, edges: [...edgeSet].sort((a, b) => a - b), ms: 0 };
     c.ms = now() - t;
     this.#cells.set(key, c);
@@ -232,9 +250,23 @@ export class WorldData {
     return out;
   }
 
+  /**
+   * The structure surface over (x, z): per road edge (or rail line) only its nearest segment
+   * counts — on a sloping deck a neighbouring segment within the corridor would otherwise
+   * report the height a few metres further along. Candidates go into a reused buffer.
+   */
   #structureAt(x: number, z: number, yHint: number | undefined, tunnels: boolean): { y: number; tunnel: boolean } | null {
-    let best: { y: number; tunnel: boolean } | null = null;
-    let bestScore = Infinity;
+    const C = this.#cand;
+    let n = 0;
+    const push = (id: number, d2: number, y: number, tunnel: boolean) => {
+      let c = C[n];
+      if (!c) C[n] = c = { id: 0, d2: 0, y: 0, tunnel: false };
+      c.id = id;
+      c.d2 = d2;
+      c.y = y;
+      c.tunnel = tunnel;
+      n++;
+    };
     const idx = this.roads.index;
     const R = this.#maxCorridor;
     idx.query(x - R, z - R, x + R, z + R, (sg) => {
@@ -248,13 +280,38 @@ export class WorldData {
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const d2 = (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2;
       if (d2 > e.corridorHalf * e.corridorHalf) return;
-      const y = p[i * 3 + 1]! + (p[i * 3 + 4]! - p[i * 3 + 1]!) * t;
-      const score = yHint === undefined ? -y : y <= yHint + 0.5 ? yHint - y : 1e6 + y;
+      push(e.id, d2, p[i * 3 + 1]! + (p[i * 3 + 4]! - p[i * 3 + 1]!) * t, e.structure === 'tunnel');
+    });
+    // Rail bridges and viaducts (track bed top = rail head − 0.6 m, as graded at ground level).
+    const ri = this.roads.railIndex;
+    ri.query(x - 8, z - 8, x + 8, z + 8, (sg) => {
+      const r = ri.owner(sg);
+      const L = this.roads.rails[r]!;
+      const i = ri.index(sg);
+      const st = L.structure[i]!;
+      if (st === 0 || (!tunnels && st === 3)) return;
+      const p = L.pts;
+      const ax = p[i * 3]!, az = p[i * 3 + 2]!, dx = p[i * 3 + 3]! - ax, dz = p[i * 3 + 5]! - az;
+      const l2 = dx * dx + dz * dz;
+      let t = l2 > 0 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d2 = (ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2;
+      if (d2 > L.halfWidth * L.halfWidth) return;
+      push(-1 - r, d2, p[i * 3 + 1]! + (p[i * 3 + 4]! - p[i * 3 + 1]!) * t - 0.6, st === 3);
+    });
+    let best: { y: number; tunnel: boolean } | null = null;
+    let bestScore = Infinity;
+    for (let a = 0; a < n; a++) {
+      const c = C[a]!;
+      let nearest = true;
+      for (let b = 0; b < n && nearest; b++) if (b !== a && C[b]!.id === c.id && (C[b]!.d2 < c.d2 || (C[b]!.d2 === c.d2 && b < a))) nearest = false;
+      if (!nearest) continue;
+      const score = yHint === undefined ? -c.y : c.y <= yHint + 0.5 ? yHint - c.y : 1e6 + c.y;
       if (score < bestScore) {
         bestScore = score;
-        best = { y, tunnel: e.structure === 'tunnel' };
+        best = { y: c.y, tunnel: c.tunnel };
       }
-    });
+    }
     return best;
   }
 }
