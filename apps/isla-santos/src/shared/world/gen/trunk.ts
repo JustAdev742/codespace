@@ -8,7 +8,9 @@
  *        mountain roads (and collectors/highways where the ground is too steep): the
  *        grade-constrained router between consecutive waypoints (waypoints stay as anchors),
  *        then filleted so switchbacks become hairpins.
- *      Road ends that stop just short of another (non-freeway) trunk road are extended onto it.
+ *      Road ends that stop just short of another (non-freeway) trunk road are extended onto it;
+ *      spec T-junctions whose host road was re-routed away from the shared waypoint (switchback
+ *      climbs only follow interior waypoints as a corridor) are routed onto the host's alignment.
  *   2. Generated connectors: dangling freeway termini and bridge ends get a routed arterial
  *      onto the nearest reachable trunk road, so the trunk network is one component.
  *   3. Crossings: every pair of trunk alignments is intersected. Freeways never cross anything
@@ -150,6 +152,8 @@ export function buildTrunk(spec: MapSpec, geo: IslandGeo, terrain: TerrainModel,
   const extended = extendEnds(spec);
   const drafts: Draft[] = spec.roads.map((r, i) => alignRoad(r, extended[i]!, i, terrain, mask));
   lap('align');
+  reattachEnds(spec, extended, drafts, terrain, mask);
+  lap('reattach');
 
   // ---- 2. Connectors for dangling freeway termini and bridge ends ------------------------------
   addConnectors(drafts, terrain, mask);
@@ -223,6 +227,67 @@ function alignRoad(r: RoadSpec, pts: Vec2[], order: number, terrain: TerrainMode
   }
   void P;
   return d;
+}
+
+/**
+ * A spec road that ends on another road keeps that junction even when the host was re-routed:
+ * switchback climbs follow interior waypoints only as a corridor, so the host can pass 100 m or
+ * more from the shared waypoint. The dangling end is routed (grade-limited) onto the host point
+ * that needs the least development — the smallest max(distance, height difference / grade).
+ */
+function reattachEnds(spec: MapSpec, extended: Vec2[][], drafts: Draft[], terrain: TerrainModel, mask: LandMask): void {
+  const macro = { height: (x: number, z: number) => terrain.macroHeight(x, z) };
+  const blocked = (x: number, z: number) => {
+    const m = mask.at(x, z);
+    return (m & M_LAND) === 0 || (m & M_NEAR_WATER) !== 0;
+  };
+  spec.roads.forEach((r, ri) => {
+    const d = drafts[ri]!;
+    if (d.cls === 'freeway') return;
+    const sp = extended[ri]!;
+    for (const atStart of [true, false]) {
+      const specEnd = atStart ? sp[0]! : sp[sp.length - 1]!;
+      const p = atStart ? d.pts[0]! : d.pts[d.pts.length - 1]!;
+      for (let oi = 0; oi < spec.roads.length; oi++) {
+        if (oi === ri || spec.roads[oi]!.class === 'freeway') continue;
+        if (distanceToPolyline(specEnd[0], specEnd[1], extended[oi]!) >= 2) continue;
+        const host = drafts[oi]!;
+        if (distanceToPolyline(p[0], p[1], host.pts) < 3) break;
+        const g = CLASS_PARAMS[d.cls].maxGrade * TRUNK_PARAMS.routeGradeFactor;
+        const hp = macro.height(p[0], p[1]);
+        let target: Vec2 | null = null;
+        let cost = Infinity;
+        for (const q of host.pts) {
+          const dist = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (dist > 900) continue;
+          const c = Math.max(dist, Math.abs(macro.height(q[0], q[1]) - hp) / g);
+          if (c < cost) {
+            cost = c;
+            target = q;
+          }
+        }
+        if (!target) break;
+        const res = routeGradeLimited(p[0], p[1], target[0], target[1], macro, {
+          cell: 20, maxGrade: g, margin: 300, blocked, turnCost: [0, 6, 20, 70, 200],
+        });
+        const link = res && polylineLength(res.points) < cost * 2.5 + 200 ? fillet(res.points, 80, 9, 4) : [p, target];
+        if (res) d.routeMs += res.ms;
+        link[0] = p;
+        link[link.length - 1] = target;
+        const linkPts = resampleKeepEnds(link, 6);
+        if (atStart) {
+          const shift = polylineLength(linkPts);
+          d.pts = [...linkPts.reverse(), ...d.pts.slice(1)];
+          for (const b of d.forcedBridges) {
+            b[0] += shift;
+            b[1] += shift;
+          }
+        } else d.pts = [...d.pts, ...linkPts.slice(1)];
+        d.routedSegments++;
+        break;
+      }
+    }
+  });
 }
 
 /** Would a straight (smoothed) alignment of this road need excessive cut/fill somewhere? */

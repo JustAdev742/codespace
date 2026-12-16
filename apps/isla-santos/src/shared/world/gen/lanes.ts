@@ -8,6 +8,9 @@
  *   left turns from the innermost lane into the target's innermost lane,
  *   straight on from every lane into the same index (extra lanes merge into the last one),
  *   U-turns only at dead ends (every turning circle connects back into the other direction).
+ * Then no lane is left out: an entering lane without a movement (the middle lane of a three-lane
+ * approach at a T) copies the movement of its nearest neighbour lane, and a leaving lane nobody
+ * feeds (the middle lane after a turn) is fed by the movement into its nearest neighbour lane.
  *
  * Control rules (by road rank, roadTypes.CLASS_PARAMS[cls].rank):
  *   freeway/ramp involved            → priority (the ramp or minor road yields)
@@ -84,6 +87,7 @@ export function buildLanes(nodes: RoadNode[], edges: RoadEdge[]): { lanes: Lane[
         else for (let i = 0; i < k; i++) push(i, Math.min(i, m - 1));
       }
     }
+    fillLaneGaps(n.connections, arms);
     stats.connections += n.connections.length;
     if (arms.length < 3) continue;
     // Control.
@@ -138,6 +142,46 @@ export function buildLanes(nodes: RoadNode[], edges: RoadEdge[]): { lanes: Lane[
     }
   }
   return { lanes, stats };
+}
+
+/**
+ * Give every lane of an approach a movement and every lane of an exit a feed, when some lane of
+ * that approach (exit) has one: a missing lane copies the movements of its nearest lane (ties go
+ * to the kerbside lane).
+ */
+function fillLaneGaps(conns: LaneConnection[], arms: ReadonlyArray<{ inLanes: number[]; outLanes: number[] }>): void {
+  if (!conns.length) return;
+  const n0 = conns.length;
+  const nearest = (lanes: number[], has: (l: number) => boolean, i: number): number => {
+    for (let d = 1; d < lanes.length; d++) {
+      if (i - d >= 0 && has(lanes[i - d]!)) return lanes[i - d]!;
+      if (i + d < lanes.length && has(lanes[i + d]!)) return lanes[i + d]!;
+    }
+    return -1;
+  };
+  const from = new Set<number>(), to = new Set<number>();
+  for (const c of conns) {
+    from.add(c.from);
+    to.add(c.to);
+  }
+  for (const arm of arms) {
+    arm.inLanes.forEach((lane, i) => {
+      if (from.has(lane)) return;
+      const src = nearest(arm.inLanes, (l) => from.has(l), i);
+      if (src < 0) return;
+      for (let c = 0; c < n0; c++) if (conns[c]!.from === src) conns.push({ from: lane, to: conns[c]!.to, turn: conns[c]!.turn });
+    });
+  }
+  const n1 = conns.length;
+  for (let c = n0; c < n1; c++) to.add(conns[c]!.to);
+  for (const arm of arms) {
+    arm.outLanes.forEach((lane, i) => {
+      if (to.has(lane)) return;
+      const src = nearest(arm.outLanes, (l) => to.has(l), i);
+      if (src < 0) return;
+      for (let c = 0; c < n1; c++) if (conns[c]!.to === src) conns.push({ from: conns[c]!.from, to: lane, turn: conns[c]!.turn });
+    });
+  }
 }
 
 /** Lane ids of an edge in one travel direction, kerbside first. */

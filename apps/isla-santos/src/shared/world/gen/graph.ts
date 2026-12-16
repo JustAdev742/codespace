@@ -25,7 +25,7 @@ import { clamp, type Vec2 } from '../../math/geom2d';
 import type { IslandGeo } from '../geo';
 import type { MapSpec } from '../spec';
 import type { LandMask } from './mask';
-import { maxGradeOf, S_GROUND, solveProfile } from './profile';
+import { S_GROUND, solveProfile } from './profile';
 import {
   CLASS_PARAMS, carriagewayHalfWidth, corridorHalfWidth, STRUCTURES,
   type CrossSection, type NetClass, type NodeKind, type RoadEdge, type RoadNode, type Structure,
@@ -91,6 +91,8 @@ export interface GraphStats {
   connectors: number;
   droppedComponents: number;
   droppedLength: number;
+  /** One-way street edges opened to two-way traffic so no junction traps vehicles. */
+  openedOneWays: number;
   ms: Record<string, number>;
 }
 
@@ -643,6 +645,7 @@ export function buildGraph(inp: GraphInput): RoadGraph {
     finalNodes[e.a]!.edges.push(e.id);
     if (e.b !== e.a) finalNodes[e.b]!.edges.push(e.id);
   }
+  const openedOneWays = repairOneWays(finalNodes, finalEdges);
   for (const n of finalNodes) {
     n.edges.sort((p, q) => leaveAngle(finalEdges[p]!, n.id) - leaveAngle(finalEdges[q]!, n.id));
     const deg = n.edges.length;
@@ -659,12 +662,61 @@ export function buildGraph(inp: GraphInput): RoadGraph {
     edges: finalEdges,
     stats: {
       streetCandidates: inp.streets.length, streetPieces: pieces, junctionRecords: jx.length, connectors,
-      droppedComponents, droppedLength, ms,
+      droppedComponents, droppedLength, openedOneWays, ms,
     },
   };
 }
 
 // ------------------------------------------------------------------------------------------------
+
+/**
+ * One-way streets must never trap traffic. At every node, each arm that brings traffic in needs
+ * another arm to leave by, and each arm that takes traffic out needs another arm to be fed from
+ * (U-turns are only built at dead ends). Where that fails (a one-way dead end, one-way streets
+ * that all point into one junction, a two-way street continuing as a one-way pointing at it), the
+ * node's one-way street edges are opened to two-way traffic, repeatedly until every node passes.
+ * Ramps and freeways keep their direction. Returns the number of edges opened.
+ */
+function repairOneWays(nodes: readonly RoadNode[], edges: readonly RoadEdge[]): number {
+  const enters = (e: RoadEdge, n: number) => (e.b === n && e.lanesF > 0) || (e.a === n && e.lanesB > 0);
+  const leaves = (e: RoadEdge, n: number) => (e.a === n && e.lanesF > 0) || (e.b === n && e.lanesB > 0);
+  let opened = 0;
+  for (let pass = 0; pass < 12; pass++) {
+    let changed = 0;
+    for (const n of nodes) {
+      const arms = n.edges;
+      let ok = true;
+      if (arms.length === 1) ok = enters(edges[arms[0]!]!, n.id) === leaves(edges[arms[0]!]!, n.id);
+      else {
+        for (let i = 0; i < arms.length && ok; i++) {
+          const e = edges[arms[i]!]!;
+          let otherIn = false, otherOut = false;
+          for (let j = 0; j < arms.length; j++) {
+            if (j === i) continue;
+            const o = edges[arms[j]!]!;
+            if (enters(o, n.id)) otherIn = true;
+            if (leaves(o, n.id)) otherOut = true;
+          }
+          if ((enters(e, n.id) && !otherOut) || (leaves(e, n.id) && !otherIn)) ok = false;
+        }
+      }
+      if (ok) continue;
+      for (const id of arms) {
+        const e = edges[id]!;
+        if (!e.oneWay || e.cls === 'ramp' || e.cls === 'freeway') continue;
+        const layout = { lanesF: e.lanesF, lanesB: e.lanesF, oneWay: false, section: e.section };
+        e.oneWay = false;
+        e.lanesB = e.lanesF;
+        e.halfWidth = carriagewayHalfWidth(layout);
+        e.corridorHalf = corridorHalfWidth(layout);
+        changed++;
+      }
+    }
+    opened += changed;
+    if (!changed) break;
+  }
+  return opened;
+}
 
 function makeEdge(id: number, L: Line, s0: number, s1: number, A: RoadNode, B: RoadNode, inp: GraphInput): RoadEdge {
   const P = GRAPH_PARAMS;
@@ -732,8 +784,29 @@ function makeEdge(id: number, L: Line, s0: number, s1: number, A: RoadNode, B: R
     district, structure, oneWay: attrs.oneWay, lanesF: attrs.lanes, lanesB: attrs.oneWay ? 0 : attrs.lanes, section,
     halfWidth: carriagewayHalfWidth(layout), corridorHalf: corridorHalfWidth(layout), speedKmh: attrs.speedKmh,
     pts, cum, length, firstLane: 0,
-    maxGrade: n >= 2 ? maxGradeOf(yArr, length / Math.max(1, n - 1), 20) : 0,
+    maxGrade: n >= 2 ? maxGradeAlong(yArr, cum, 20) : 0,
   };
+}
+
+/**
+ * Steepest grade over `window` metres of arc length (non-uniform samples: trunk edges start and
+ * end at junctions between profile samples). Shorter polylines report their end-to-end grade.
+ */
+export function maxGradeAlong(y: ArrayLike<number>, cum: ArrayLike<number>, window: number): number {
+  const n = y.length;
+  if (n < 2) return 0;
+  const total = cum[n - 1]!;
+  if (total <= window) return total > 1e-6 ? Math.abs(y[n - 1]! - y[0]!) / total : 0;
+  let best = 0;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    if (j < i) j = i;
+    while (j < n - 1 && cum[j]! - cum[i]! < window) j++;
+    const d = cum[j]! - cum[i]!;
+    if (d < window) break;
+    best = Math.max(best, Math.abs(y[j]! - y[i]!) / d);
+  }
+  return best;
 }
 
 function layoutOf(a: Attrs): { lanesF: number; lanesB: number; oneWay: boolean; section: CrossSection } {
