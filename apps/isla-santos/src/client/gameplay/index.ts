@@ -1,6 +1,6 @@
 import type { BootOptions } from '../boot';
 import { token } from '../core/context';
-import { LocalPlayerToken, RemoteAvatarFactoryToken, WorldQueryToken } from '../core/contracts';
+import { LocalPlayerToken, RemoteAvatarFactoryToken, WorldDataToken, WorldQueryToken } from '../core/contracts';
 import { PhysicsToken } from '../physics/physics';
 import { SceneToken } from '../render/renderer';
 import { CharacterLibrary } from './character/library';
@@ -12,6 +12,7 @@ import { FollowCameraToken, ThirdPersonCamera } from './player/camera';
 import { playerOptions, PlayerSystem } from './player/player';
 import { RemoteAvatarSystem } from './player/remote';
 import { TestRange } from './testRange';
+import { TrafficSystem } from './traffic/system';
 import { RANGE_FIXTURES } from './testRangeLayout';
 import { showroomModels, VehicleCapture, VehiclesToken, VehicleSystem } from './vehicles/system';
 import { nearestRespawn } from '../../shared/services/catalogSpawns';
@@ -21,13 +22,29 @@ import { vehicleDef } from '../../shared/content/vehicles';
 export const CharacterLibraryToken = token<CharacterLibrary>('character-library');
 /** On-foot combat: the player's loadout, the shot resolver NPC shooters share, the targets. */
 export const CombatToken = token<CombatSystem>('combat');
+/** Ambient traffic and parked cars (absent on the test range, with `traffic=off`, and online by default). */
+export const TrafficToken = token<TrafficSystem>('traffic');
+
+/**
+ * `?traffic=off` switches ambient traffic and parked cars off, `?traffic=<number>` scales how
+ * many cars are on the road. Online, traffic is off unless a number is given: each client would
+ * run a population of its own that the other players could not see (docs/LIVING_WORLD.md).
+ */
+function trafficMultiplier(boot: BootOptions): number | null {
+  const raw = boot.params.get('traffic');
+  if (raw === 'off' || raw === '0' || raw === 'false') return null;
+  const n = raw === null || raw === '' || raw === 'on' ? NaN : Number(raw);
+  if (Number.isFinite(n) && n > 0) return Math.min(4, n);
+  return boot.mode === 'online' ? null : 1;
+}
 
 /**
  * GAMEPLAY entry point. Registers vehicles, the player (controller, Meshy body, follow camera),
  * on-foot combat, remote player avatars, and, while no world system is registered, the test
  * range with a car park and a firing range. `?vehicle=<id>` puts a car beside the player's
  * spawn; `?weapons=all` (or a comma-separated list of weapon ids) arms the player on the island.
- * Traffic, pedestrians, police, missions and interiors register here too.
+ * On the island, ambient traffic and parked cars (`?traffic=off` or a multiplier).
+ * Pedestrians, police, missions and interiors register here too.
  */
 export async function registerGameplay(boot: BootOptions): Promise<void> {
   const { engine } = boot;
@@ -63,6 +80,10 @@ export async function registerGameplay(boot: BootOptions): Promise<void> {
     const z = s.z + Math.sin(s.heading) * side - Math.cos(s.heading) * ahead;
     void vehicles.spawn(id, { x, z, heading: s.heading });
   });
+
+  // Traffic after the vehicles (it turns its cars into Vehicles when something disturbs them).
+  const traffic = onRange || !ctx.has(WorldDataToken) ? null : trafficMultiplier(boot);
+  if (traffic !== null) ctx.provide(TrafficToken, engine.add(new TrafficSystem({ multiplier: traffic })));
 
   const library = ctx.provide(CharacterLibraryToken, new CharacterLibrary());
   // Start loading the player's model while the rest of the game boots.

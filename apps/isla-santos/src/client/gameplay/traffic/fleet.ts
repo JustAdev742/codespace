@@ -3,9 +3,12 @@
  * with instancing, so a street full of cars costs a handful of draw calls per model instead of a
  * scene graph of a dozen meshes per car.
  *
- * Per model there are two tiers of detail, as for single cars (VehicleVisual):
+ * Per model there are three tiers of detail:
  *   near   the full body, arch liners, full wheels (tyre, rim, brake) per axle
- *   far    the low-poly body and plain wheels
+ *   far    the low-poly body and plain wheels (these two as for single cars, VehicleVisual)
+ *   hull   beyond about 120 m, where a car is a few dozen pixels: a 36-triangle shape built from
+ *          the model's measurements (body, cabin with dark glass, a dark slab for the wheels) in
+ *          the car's colour. It is what lets a street stay lined with cars into the distance.
  * The owner calls begin(), add() for every car and end() each frame; add() culls the car against
  * the view, picks its tier, and writes the instance matrices of its body and four wheels (the
  * body leans on the wheels; front wheels steer; all four roll). Paint and lamps are per-instance
@@ -20,19 +23,22 @@
  * materials it clones.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { VehicleDef } from '../../../shared/content/vehicles';
 import { blinkOn, INDICATOR_COLOR, LampGlow } from '../vehicles/glow';
 import type { VehicleLibrary, VehicleTemplate } from '../vehicles/library';
 import { bodyMaterial } from '../vehicles/paint';
 import { brakeMaterial, linerMaterial, rimMaterial, tyreMaterial, wheelGeometries, wheelGeometriesLow } from '../vehicles/wheels';
+import type { TrafficModel } from './cars';
 
 /** Instances per model and tier (cars beyond this are not drawn; `dropped` counts them). */
 const CAP_NEAR = 40;
-const CAP_FAR = 288;
+const CAP_FAR = 160;
+const CAP_HULL = 640;
 /** Beyond this the low-poly tier is drawn (scaled by the quality profile's lodBias). */
 const NEAR_RANGE = 36;
-/** Beyond this wheels are not drawn at all (they are a pixel or two). */
-const WHEEL_RANGE = 230;
+/** Beyond this the hull is drawn (scaled by the square root of lodBias). */
+const FAR_RANGE = 120;
 /** Sphere around a car for view culling: generous, so shadows of cars just out of view stay. */
 const CULL_RADIUS = 7;
 const POOL_CAP = 128;
@@ -40,6 +46,7 @@ const POOL_CAP = 128;
 export interface FleetStats {
   near: number;
   far: number;
+  hull: number;
   culled: number;
   dropped: number;
   triangles: number;
@@ -82,8 +89,52 @@ interface Batch {
   rear: AxleSet;
   nNear: number;
   nFar: number;
-  nWheelNear: number;
-  nWheelFar: number;
+}
+
+/** The distant shape of a model: exists from the start (it needs no download). */
+interface Hull {
+  layer: Layer;
+  color: Float32Array;
+  colorAttr: THREE.InstancedBufferAttribute;
+  n: number;
+}
+
+/**
+ * A car as a few boxes, from its measurements: the body up to the belt line and the cabin above
+ * it (both a little narrower at the top), and a dark slab between the axles that stands for the
+ * wheels and the shade under the car. Vertex colours: 1 where the paint goes (multiplied by the
+ * instance colour), dark for glass and underside.
+ */
+function hullGeometry(def: VehicleDef): THREE.BufferGeometry {
+  const b = def.body;
+  const parts: THREE.BufferGeometry[] = [];
+  const box = (w: number, h: number, l: number, y: number, z: number, taperW: number, taperL: number, side: number, top: number) => {
+    const g = new THREE.BoxGeometry(w, h, l);
+    const pos = g.getAttribute('position'), nor = g.getAttribute('normal');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const c = nor.getY(i) > 0.5 ? top : side;
+      col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c;
+      if (pos.getY(i) > 0) {
+        pos.setX(i, pos.getX(i) * taperW);
+        pos.setZ(i, pos.getZ(i) * taperL);
+      }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.deleteAttribute('uv');
+    g.translate(0, y, z);
+    g.computeVertexNormals();
+    parts.push(g);
+  };
+  const y0 = b.clearance + 0.05, belt = b.hull.belt, roof = b.hull.roof;
+  // A van's upper half is bodywork, a car's is glass.
+  const glass = (roof - belt) / (roof - y0) > 0.45 || b.hull.cabinLength > b.length * 0.6 ? 0.8 : 0.05;
+  box(b.width, belt - y0, b.length, (belt + y0) / 2, 0, 0.93, 0.97, 1, 1);
+  box(b.hull.cabinWidth, roof - belt, b.hull.cabinLength, (roof + belt) / 2, b.hull.cabinZ, 0.86, 0.74, glass, 1);
+  box(b.width - 0.08, y0 + 0.12, b.rear.z - b.front.z + 2 * b.front.radius + 0.1, (y0 + 0.12) / 2, (b.rear.z + b.front.z) / 2, 1, 1, 0.02, 0.02);
+  const merged = mergeGeometries(parts, false)!;
+  for (const g of parts) g.dispose();
+  return merged;
 }
 
 const poolVertex = /* glsl */ `
@@ -115,13 +166,15 @@ void main() {
 
 export class Fleet {
   readonly glow = new LampGlow(2048);
-  readonly stats: FleetStats = { near: 0, far: 0, culled: 0, dropped: 0, triangles: 0 };
+  readonly stats: FleetStats = { near: 0, far: 0, hull: 0, culled: 0, dropped: 0, triangles: 0 };
   /** Scales the near range (quality profile lodBias). */
   lodBias = 1;
 
   readonly #scene: THREE.Scene;
   readonly #group = new THREE.Group();
   readonly #batches: (Batch | null)[];
+  readonly #hulls: Hull[];
+  readonly #hullMaterial = new THREE.MeshStandardMaterial({ name: 'car-hull', vertexColors: true, roughness: 0.42, metalness: 0.2 });
   readonly #planes = new Float64Array(24);
   /** Origin and the three axes (right, up, back) of the car whose lamps are being added. */
   readonly #basis = new Float64Array(12);
@@ -134,15 +187,22 @@ export class Fleet {
   #night = 0;
   #disposed = false;
 
-  constructor(scene: THREE.Scene, library: VehicleLibrary, readonly models: readonly VehicleDef[]) {
+  constructor(scene: THREE.Scene, library: VehicleLibrary, readonly models: readonly TrafficModel[]) {
     this.#scene = scene;
     this.#group.name = 'traffic-fleet';
     scene.add(this.#group, this.glow.points);
     this.#batches = models.map(() => null);
-    models.forEach((def, i) => {
-      library.load(def).then((t) => {
-        if (!this.#disposed) this.#batches[i] = this.#build(def, t);
-      }).catch((e: unknown) => console.error(`[traffic] ${def.body.file} failed to load`, e));
+    this.#hulls = models.map((m) => {
+      const layer = this.#layer(hullGeometry(m.def), this.#hullMaterial, CAP_HULL, `${m.id}:hull`, false);
+      const color = new Float32Array(CAP_HULL * 3);
+      const colorAttr = new THREE.InstancedBufferAttribute(color, 3).setUsage(THREE.DynamicDrawUsage);
+      layer.mesh.instanceColor = colorAttr;
+      return { layer, color, colorAttr, n: 0 };
+    });
+    models.forEach((m, i) => {
+      library.load(m.def).then((t) => {
+        if (!this.#disposed) this.#batches[i] = this.#build(m.def, t);
+      }).catch((e: unknown) => console.error(`[traffic] ${m.def.body.file} failed to load`, e));
     });
 
     // Headlight pools: a quad on the road ahead of each lit car.
@@ -231,7 +291,7 @@ export class Fleet {
       body1: t.lod1 ? this.#bodyLayer(t.lod1, material, CAP_FAR, `${id}:body-far`) : null,
       liners: this.#layer(t.liners, linerMaterial(), CAP_NEAR, `${id}:liners`, false),
       front: axle(true), rear: axle(false),
-      nNear: 0, nFar: 0, nWheelNear: 0, nWheelFar: 0,
+      nNear: 0, nFar: 0,
     };
   }
 
@@ -249,10 +309,11 @@ export class Fleet {
       const l = Math.hypot(a, b, c) || 1;
       p[i * 4] = a / l; p[i * 4 + 1] = b / l; p[i * 4 + 2] = c / l; p[i * 4 + 3] = d / l;
     }
-    for (const b of this.#batches) if (b) b.nNear = b.nFar = b.nWheelNear = b.nWheelFar = 0;
+    for (const b of this.#batches) if (b) b.nNear = b.nFar = 0;
+    for (const h of this.#hulls) h.n = 0;
     this.#nPool = 0;
     const s = this.stats;
-    s.near = s.far = s.culled = s.dropped = s.triangles = 0;
+    s.near = s.far = s.hull = s.culled = s.dropped = s.triangles = 0;
     this.glow.setView(viewHeightPx, camera.fov);
     this.glow.begin();
   }
@@ -280,8 +341,6 @@ export class Fleet {
     model: number, x: number, y: number, z: number, heading: number, pitch: number, leanPitch: number, leanRoll: number,
     steer: number, spin: number, paint: Float32Array, po: number, head: number, brake: number, blink: number,
   ): void {
-    const b = this.#batches[model];
-    if (!b) return;
     const s = this.stats;
     if (!this.inView(x, y + 0.8, z, CULL_RADIUS)) {
       s.culled++;
@@ -290,6 +349,38 @@ export class Fleet {
     const eye = this.#eye;
     const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
     const d2 = dx * dx + dy * dy + dz * dz;
+    const b = this.#batches[model];
+    const farR = FAR_RANGE * Math.sqrt(this.lodBias);
+
+    // Base frame of the car: yaw, then the road's slope. Columns: right, up, back.
+    const sh = Math.sin(heading), ch = Math.cos(heading);
+    const sp = Math.sin(pitch), cp = Math.cos(pitch);
+    const r0x = ch, r0y = 0, r0z = sh;
+    const r1x = -sh * sp, r1y = cp, r1z = ch * sp;
+    const r2x = -sh * cp, r2y = -sp, r2z = ch * cp;
+    const lit = head > 1.5;
+
+    if (d2 > farR * farR || !b) {
+      // The hull: one small shape in the car's colour.
+      const h = this.#hulls[model]!;
+      if (h.n >= CAP_HULL) {
+        s.dropped++;
+        return;
+      }
+      const i = h.n++;
+      s.hull++;
+      s.triangles += h.layer.triangles;
+      write(h.layer.matrix, i * 16, r0x, r0y, r0z, r1x, r1y, r1z, r2x, r2y, r2z, x, y, z);
+      const stock = this.models[model]!.stock, on = paint[po + 3]! > 0;
+      h.color[i * 3] = on ? paint[po]! : stock[0];
+      h.color[i * 3 + 1] = on ? paint[po + 1]! : stock[1];
+      h.color[i * 3 + 2] = on ? paint[po + 2]! : stock[2];
+      if ((lit || brake > 0.05) && d2 < 300 * 300) {
+        this.#glows(this.models[model]!.def, x, y, z, r0x, r0y, r0z, r1x, r1y, r1z, r2x, r2y, r2z, lit, brake > 0.05 ? 1 : 0, 0);
+      }
+      return;
+    }
+
     const nearR = NEAR_RANGE * this.lodBias;
     const near = d2 < nearR * nearR || !b.body1;
     const body = near ? b.body0 : b.body1!;
@@ -304,13 +395,6 @@ export class Fleet {
     else s.far++;
     s.triangles += body.triangles;
 
-    // Base frame of the car: yaw, then the road's slope. Columns: right, up, back.
-    const sh = Math.sin(heading), ch = Math.cos(heading);
-    const sp = Math.sin(pitch), cp = Math.cos(pitch);
-    const r0x = ch, r0y = 0, r0z = sh;
-    const r1x = -sh * sp, r1y = cp, r1z = ch * sp;
-    const r2x = -sh * cp, r2y = -sp, r2z = ch * cp;
-
     // The body leans on its wheels: extra pitch, then roll.
     const slp = Math.sin(leanPitch), clp = Math.cos(leanPitch), slr = Math.sin(leanRoll), clr = Math.cos(leanRoll);
     // Rx(leanPitch): up' = up cos + back sin; back' = -up sin + back cos.
@@ -323,7 +407,6 @@ export class Fleet {
     writeNode(body.matrix, i * 16, b0x, b0y, b0z, b1x, b1y, b1z, b2x, b2y, b2z, x, y, z, body.node);
     const k = i * 4;
     body.paint[k] = paint[po]!; body.paint[k + 1] = paint[po + 1]!; body.paint[k + 2] = paint[po + 2]!; body.paint[k + 3] = paint[po + 3]!;
-    const lit = head > 1.5;
     body.lamps[k] = head;
     body.lamps[k + 1] = (lit ? 0.35 : 0) + 0.75 * brake;
     body.lamps[k + 2] = 0;
@@ -331,10 +414,8 @@ export class Fleet {
     if (near) write(b.liners.matrix, i * 16, b0x, b0y, b0z, b1x, b1y, b1z, b2x, b2y, b2z, x, y, z);
 
     // Wheels: on the road (no lean), steered at the front, all rolling.
-    if (d2 < WHEEL_RANGE * WHEEL_RANGE) {
-      const wi = near ? b.nWheelNear : b.nWheelFar;
-      if (near) b.nWheelNear += 2;
-      else b.nWheelFar += 2;
+    {
+      const wi = i * 2;
       const ss = Math.sin(spin), cs = Math.cos(spin);
       for (let ax = 0; ax < 2; ax++) {
         const A = ax === 0 ? b.front : b.rear;
@@ -367,7 +448,7 @@ export class Fleet {
 
     // Lamps: halos, and at night a pool of light on the road.
     const blinking = blink !== 0 && blinkOn(this.#time + model * 0.37);
-    if ((lit || brake > 0.05 || blinking) && d2 < 260 * 260) {
+    if (lit || brake > 0.05 || blinking) {
       this.#glows(b.def, x, y, z, b0x, b0y, b0z, b1x, b1y, b1z, b2x, b2y, b2z, lit, brake > 0.05 ? 1 : 0, blinking ? blink : 0);
     }
     if (lit && this.#night > 0.2 && d2 < 150 * 150 && this.#nPool < POOL_CAP) {
@@ -430,8 +511,12 @@ export class Fleet {
       flushBody(b.body0, b.nNear);
       if (b.body1) flushBody(b.body1, b.nFar);
       flush(b.liners, b.nNear);
-      flushAxle(b.front, b.nWheelNear, b.nWheelFar);
-      flushAxle(b.rear, b.nWheelNear, b.nWheelFar);
+      flushAxle(b.front, b.nNear * 2, b.nFar * 2);
+      flushAxle(b.rear, b.nNear * 2, b.nFar * 2);
+    }
+    for (const h of this.#hulls) {
+      flush(h.layer, h.n);
+      if (h.n > 0) touch(h.colorAttr, h.n * 3);
     }
     this.#pool.count = this.#nPool;
     if (this.#nPool > 0) {
@@ -452,6 +537,11 @@ export class Fleet {
       for (const l of layers) l.mesh.dispose();
       b.material.dispose();
     }
+    for (const h of this.#hulls) {
+      h.layer.mesh.geometry.dispose();
+      h.layer.mesh.dispose();
+    }
+    this.#hullMaterial.dispose();
     this.#pool.geometry.dispose();
     (this.#pool.material as THREE.Material).dispose();
     this.#pool.dispose();

@@ -237,6 +237,11 @@ export class VehicleSystem implements System {
    * of a point into Vehicles, so that the player can get into them.
    */
   materialise: ((x: number, y: number, z: number, reach: number) => void) | null = null;
+  /**
+   * Set by the traffic system: a car has been put into the world by someone else (a start
+   * option, a mission, a debug command). Traffic clears its own light-weight cars out of the way.
+   */
+  onPlaced: ((v: Vehicle) => void) | null = null;
 
   #engine!: Engine;
   #input!: Input;
@@ -325,8 +330,16 @@ export class VehicleSystem implements System {
       if (g === null) return false;
       y = g;
     }
-    p.resolve(this.#create(def, { ...p.at, y }));
+    const v = this.#create(def, { ...p.at, y });
+    this.onPlaced?.(v);
+    p.resolve(v);
     return true;
+  }
+
+  /** Is a car that has been asked for, and is still waiting for its ground, going to stand within r of this point? */
+  reserved(x: number, z: number, r: number): boolean {
+    for (const p of this.#pending) if ((p.at.x - x) ** 2 + (p.at.z - z) ** 2 < r * r) return true;
+    return false;
   }
 
   #create(def: VehicleDef, at: Required<SpawnAt>): Vehicle {
