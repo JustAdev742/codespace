@@ -107,12 +107,14 @@ export class CityPlan {
   blockAt(x: number, z: number): Block | null {
     const ids = this.#blockGrid.get(cellKey(Math.floor(x / INDEX_CELL), Math.floor(z / INDEX_CELL)));
     if (!ids) return null;
+    let byFace: Block | null = null;
     for (const id of ids) {
       const b = this.blocks[id]!;
       if (x < b.bbox[0] || x > b.bbox[2] || z < b.bbox[1] || z > b.bbox[3]) continue;
-      if (pointInPolygon(x, z, b.face)) return b;
+      if (b.poly && pointInPolygon(x, z, b.poly)) return b;
+      if (!byFace && pointInPolygon(x, z, b.face)) byFace = b;
     }
-    return null;
+    return byFace;
   }
 
   /** Lots and buildings of one block (generated on first request, then cached). */
@@ -233,14 +235,12 @@ export class CityPlan {
     if (area <= 1) return null;
     const f = bestFrontage(tp);
     if (f.side < 0) return null;
-    const a = tp.pts[f.side]!, c = tp.pts[(f.side + 1) % tp.pts.length]!;
-    const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
     const [cx, cz] = centroidOf(tp.pts);
     const blocked = !this.#ctx.geo.isLand(cx, cz) || this.#zonePolys.some((z) => z.bit !== M_RESTRICTED && pointInPolygon(cx, cz, z.poly))
       || this.#zonePolys.some((z) => z.bit === M_RESTRICTED && pointInPolygon(cx, cz, z.poly));
     return {
       id: `${b.id}:${k}`, block: b.id, poly: tp.pts, tags: tp.tags, frontEdge: tp.tags[f.side]!, frontage: f.length,
-      ox: a[0], oz: a[1], ux: (c[0] - a[0]) / l, uz: (c[1] - a[1]) / l, district: b.district, archetype: b.archetype, wealth: b.wealth,
+      ox: f.ox, oz: f.oz, ux: f.ux, uz: f.uz, district: b.district, archetype: b.archetype, wealth: b.wealth,
       density: b.density, area, use: blocked ? 'open' : 'building',
     };
   }

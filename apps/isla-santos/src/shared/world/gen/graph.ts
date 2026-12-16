@@ -124,7 +124,10 @@ export function buildGraph(inp: GraphInput): RoadGraph {
   const lines: Line[] = [];
   const grid = new SegmentGrid(48, 1 << 16);
   const addLine = (pts: Vec2[], attrs: Attrs, tl: TrunkLine | null): Line => {
-    const cum = cumulative(pts);
+    // Trunk lines use the trunk's own arc-length parameter (sample i at i · ds), which is what
+    // trunk crossings, profiles and structures are indexed by; chord sums drift from it on
+    // winding roads (15 m over 20 km of switchbacks).
+    const cum = tl ? pts.map((_, i) => (i * tl.length) / Math.max(1, pts.length - 1)) : cumulative(pts);
     const half = corridorHalfWidth(layoutOf(attrs));
     const L: Line = { id: lines.length, pts, cum, length: cum[cum.length - 1]!, attrs, half, trunk: tl, cutS: [], cutJ: [], removed: false };
     lines.push(L);
@@ -356,12 +359,20 @@ export function buildGraph(inp: GraphInput): RoadGraph {
     const b = best as { t: number; sg: number; u: number } | null;
     if (!b) return false;
     const x = p[0] + (ex - p[0]) * b.t, z = p[1] + (ez - p[1]) * b.t;
-    // The extension must stay on allowed ground.
+    // The extension must stay on allowed ground and never cross a freeway at grade (the street
+    // was cut back from it on purpose).
     const n = Math.max(2, Math.ceil((b.t * reach) / 4));
     for (let k = 1; k < n; k++) {
       const t = k / n;
       if (!allowed(p[0] + (x - p[0]) * t, p[1] + (z - p[1]) * t)) return false;
     }
+    let throughFreeway = false;
+    grid.query(Math.min(p[0], x), Math.min(p[1], z), Math.max(p[0], x), Math.max(p[1], z), (sg) => {
+      if (throughFreeway || !isFreewayLine(grid.owner(sg))) return;
+      const h = segmentIntersection(p[0], p[1], x, z, grid.ax(sg), grid.az(sg), grid.bx(sg), grid.bz(sg));
+      if (h && trunkLow(grid.owner(sg), grid.index(sg), h[1])) throughFreeway = true;
+    });
+    if (throughFreeway) return false;
     const o = grid.owner(b.sg);
     const O = lines[o]!;
     const oi = grid.index(b.sg);
@@ -507,8 +518,9 @@ export function buildGraph(inp: GraphInput): RoadGraph {
     nodes.push({ id, x, y, z, kind, edges: [], control: 'none', radius: 0, culDeSac: false, approaches: [], connections: [], phases: [] });
     return id;
   };
-  // Junction node positions: on the most important trunk line through it, else the record mean.
-  const best = new Map<number, { rank: number; x: number; y: number; z: number }>();
+  // Junction node positions: on the most important trunk line through it (its cut nearest the
+  // mean of all the junction's records), else the record mean.
+  const best = new Map<number, { rank: number; x: number; y: number; z: number; d: number }>();
   const meanAcc = new Map<number, { x: number; z: number; n: number }>();
   for (const L of lines) {
     if (L.removed) continue;
@@ -520,11 +532,18 @@ export function buildGraph(inp: GraphInput): RoadGraph {
       m.z += p[1];
       m.n++;
       meanAcc.set(r, m);
-      if (L.trunk) {
-        const rank = CLASS_PARAMS[L.attrs.cls].rank;
-        const cur = best.get(r);
-        if (!cur || rank > cur.rank) best.set(r, { rank, x: p[0], y: trunkY(L, L.cutS[k]!), z: p[1] });
-      }
+    }
+  }
+  for (const L of lines) {
+    if (L.removed || !L.trunk) continue;
+    const rank = CLASS_PARAMS[L.attrs.cls].rank;
+    for (let k = 0; k < L.cutS.length; k++) {
+      const r = find(L.cutJ[k]!);
+      const p = pointAtS(L, L.cutS[k]!);
+      const m = meanAcc.get(r)!;
+      const d = Math.hypot(p[0] - m.x / m.n, p[1] - m.z / m.n);
+      const cur = best.get(r);
+      if (!cur || rank > cur.rank || (rank === cur.rank && d < cur.d)) best.set(r, { rank, x: p[0], y: trunkY(L, L.cutS[k]!), z: p[1], d });
     }
   }
   const nodeFor = (j: number): number => {
@@ -620,6 +639,31 @@ export function buildGraph(inp: GraphInput): RoadGraph {
       }
     }
     if (!removed) break;
+  }
+  // Street fragments the stub and duplicate removal cut off from the network go too.
+  {
+    const parent = new Int32Array(nodes.length);
+    for (let i = 0; i < parent.length; i++) parent[i] = i;
+    const root = (i: number): number => {
+      while (parent[i] !== i) {
+        parent[i] = parent[parent[i]!]!;
+        i = parent[i]!;
+      }
+      return i;
+    };
+    for (const e of edges) if (keep[e.id]) parent[root(e.a)] = root(e.b);
+    const size = new Map<number, number>();
+    for (const e of edges) if (keep[e.id]) size.set(root(e.a), (size.get(root(e.a)) ?? 0) + 1);
+    let main = -1, mainSize = -1;
+    for (const [r, n] of size) if (n > mainSize) {
+      main = r;
+      mainSize = n;
+    }
+    for (const e of edges) {
+      if (!keep[e.id] || e.trunk || root(e.a) === main) continue;
+      keep[e.id] = 0;
+      droppedLength += e.length;
+    }
   }
   const finalEdges: RoadEdge[] = [];
   for (const e of edges) {
@@ -839,7 +883,9 @@ function relaxNodeHeights(nodes: RoadNode[], pieces: readonly Piece[]): void {
     let worst = 0;
     for (const pc of street) {
       const A = nodes[pc.a]!, B = nodes[pc.b]!;
-      const lim = CLASS_PARAMS[pc.L.attrs.cls].maxGrade * 0.9 * (pc.s1 - pc.s0);
+      // The edge runs between the node positions, which can sit closer than the cut positions.
+      const run = Math.min(pc.s1 - pc.s0, Math.hypot(B.x - A.x, B.z - A.z));
+      const lim = CLASS_PARAMS[pc.L.attrs.cls].maxGrade * 0.9 * run;
       const d = B.y - A.y;
       const ex = Math.abs(d) - lim;
       if (ex <= 1e-3) continue;

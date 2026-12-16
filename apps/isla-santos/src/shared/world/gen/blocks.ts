@@ -12,7 +12,9 @@
  * the block is that ring inset by each side's corridor half-width (carriageway + sidewalk;
  * freeways and ramps get an extra verge and give no access). Dead-end streets inside a face
  * appear as out-and-back spikes; the inset turns them into a slot around the street with a
- * square turnaround (cul-de-sac bulb) at the tip. Street components nested inside another
+ * square turnaround (cul-de-sac bulb) at the tip. Where the raw offset crosses itself (a face
+ * pinched by a dead end reaching the next street) it is split into its counter-clockwise loops,
+ * one block per loop, all sharing the face. Street components nested inside another
  * component's face (a loop reached only by a bridge) become holes of that face.
  */
 import { pointInPolygon, type Vec2 } from '../../math/geom2d';
@@ -50,6 +52,8 @@ export interface BlockStats {
   blocks: number;
   outerRings: number;
   insetFailed: number;
+  /** Faces whose buildable land came out as several pieces (one block each). */
+  splitFaces: number;
   large: number;
   components: number;
   nested: number;
@@ -158,7 +162,7 @@ export function extractBlocks(nodes: readonly RoadNode[], edges: readonly RoadEd
   for (const e of edges) if (ground[e.id]) compEdges.set(find(e.a), (compEdges.get(find(e.a)) ?? 0) + 1);
 
   const blocks: Block[] = [];
-  let outerRings = 0, insetFailed = 0, large = 0, nested = 0;
+  let outerRings = 0, insetFailed = 0, large = 0, nested = 0, splitFaces = 0;
   const inner = faces.filter((f) => f.area > BLOCK_PARAMS.minArea);
   const outer = faces.filter((f) => f.area <= 0);
   outerRings = outer.length;
@@ -190,34 +194,35 @@ export function extractBlocks(nodes: readonly RoadNode[], edges: readonly RoadEd
   for (let k = 0; k < inner.length; k++) {
     const f = inner[k]!;
     const isLarge = f.area > BLOCK_PARAMS.largeArea || f.ring.length > BLOCK_PARAMS.largeVertices;
-    let poly: Vec2[] | null = null;
-    let tags: number[] = [];
+    let pieces: Array<{ pts: Vec2[]; tags: number[] }> | null = null;
     if (!isLarge) {
-      let res = insetFace(f.ring, f.sides, edges, nodes);
-      if (!res) {
+      pieces = insetFace(f.ring, f.sides, edges, nodes);
+      if (!pieces) {
         // Retry on a coarser ring: junction kinks of a few metres are what usually breaks it.
         const c = simplifyTagged(f.ring, f.sides, edges, 4);
-        if (c.ring.length >= 3) res = insetFace(c.ring, c.sides, edges, nodes);
+        if (c.ring.length >= 3) pieces = insetFace(c.ring, c.sides, edges, nodes);
       }
-      if (res) {
-        poly = res.pts;
-        tags = res.tags;
-      } else insetFailed++;
+      if (!pieces) insetFailed++;
+      else if (pieces.length > 1) splitFaces++;
     } else large++;
-    const ref = poly ?? f.ring;
-    const area = poly ? signedArea(poly) : f.area;
-    if (poly && area < BLOCK_PARAMS.minArea) continue;
-    const [cx, cz] = centroidOf(ref);
-    const d = geo.districtAt(cx, cz);
-    blocks.push({
-      id: blocks.length, face: f.ring, faceEdges: f.sides, poly, tags, holes: holesOf.get(k) ?? [], area, bbox: bboxOf(f.ring),
-      district: d.id, archetype: d.archetype, wealth: d.wealth, density: d.density, large: isLarge,
-    });
+    const bbox = bboxOf(f.ring);
+    const push = (poly: Vec2[] | null, tags: number[]) => {
+      const area = poly ? signedArea(poly) : f.area;
+      if (poly && area < BLOCK_PARAMS.minArea) return;
+      const [cx, cz] = centroidOf(poly ?? f.ring);
+      const d = geo.districtAt(cx, cz);
+      blocks.push({
+        id: blocks.length, face: f.ring, faceEdges: f.sides, poly, tags, holes: holesOf.get(k) ?? [], area, bbox,
+        district: d.id, archetype: d.archetype, wealth: d.wealth, density: d.density, large: isLarge,
+      });
+    };
+    if (pieces) for (const p of pieces) push(p.pts, p.tags);
+    else push(null, []);
   }
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return {
     blocks,
-    stats: { faces: faces.length, blocks: blocks.length, outerRings, insetFailed, large, components: compEdges.size, nested, ms: t1 - t0 },
+    stats: { faces: faces.length, blocks: blocks.length, outerRings, insetFailed, splitFaces, large, components: compEdges.size, nested, ms: t1 - t0 },
   };
 }
 
@@ -232,7 +237,7 @@ function sideRule(e: RoadEdge): { d: number; tag: number } {
  * Mitred inset of a face ring with per-side distances. Antiparallel consecutive sides (the tip
  * of a dead-end street) get a square cap around the tip sized for the turnaround bulb.
  */
-function insetFace(ring: readonly Vec2[], sides: readonly number[], edges: readonly RoadEdge[], nodes: readonly RoadNode[]): { pts: Vec2[]; tags: number[] } | null {
+export function insetFace(ring: readonly Vec2[], sides: readonly number[], edges: readonly RoadEdge[], nodes: readonly RoadNode[]): Array<{ pts: Vec2[]; tags: number[] }> | null {
   // Merge consecutive duplicate points.
   const P: Vec2[] = [];
   const S: number[] = [];
@@ -316,21 +321,103 @@ function insetFace(ring: readonly Vec2[], sides: readonly number[], edges: reado
     INSET_FAILS.area++;
     return null;
   }
-  const a = signedArea(pts);
-  if (!(a > 0)) {
+  // A raw offset of a complex face crosses itself where the face pinches (a cul-de-sac bulb
+  // reaching the next street, a narrow neck): split it at every crossing and keep the loops that
+  // run counter-clockwise (inverted loops are where the offset collapsed).
+  const loops = splitPositiveLoops(pts, tags);
+  const kept: Array<{ pts: Vec2[]; tags: number[] }> = [];
+  for (const l of loops) {
+    if (signedArea(l.pts) < BLOCK_PARAMS.minArea) continue;
+    if (l.pts.length <= 1200 && selfIntersects(l.pts)) {
+      INSET_FAILS.self++;
+      continue;
+    }
+    // Every inset vertex must stay inside the face (a narrow face collapses otherwise).
+    let inside = true;
+    for (const q of l.pts) if (!pointInPolygon(q[0], q[1], ring)) {
+      inside = false;
+      break;
+    }
+    if (!inside) {
+      INSET_FAILS.outside++;
+      continue;
+    }
+    kept.push(l);
+  }
+  if (!kept.length) {
     INSET_FAILS.area++;
     return null;
   }
-  if (pts.length <= 1200 && selfIntersects(pts)) {
-    INSET_FAILS.self++;
-    return null;
+  return kept;
+}
+
+/**
+ * Split a closed ring at its self-crossings into simple loops and keep the counter-clockwise
+ * ones. Side tags travel with the sides; the crossing point starts the remainder of the side it
+ * lies on.
+ */
+function splitPositiveLoops(pts0: Vec2[], tags0: number[]): Array<{ pts: Vec2[]; tags: number[] }> {
+  const out: Array<{ pts: Vec2[]; tags: number[] }> = [];
+  const stack: Array<{ pts: Vec2[]; tags: number[] }> = [{ pts: pts0, tags: tags0 }];
+  let guard = 0;
+  while (stack.length) {
+    const { pts, tags } = stack.pop()!;
+    const n = pts.length;
+    if (n < 3) continue;
+    if (++guard > 400) {
+      if (signedArea(pts) > 0) out.push({ pts, tags });
+      continue;
+    }
+    // Side bounding boxes for a cheap prefilter.
+    const bx0 = new Float64Array(n), bx1 = new Float64Array(n), bz0 = new Float64Array(n), bz1 = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = pts[i]!, b = pts[(i + 1) % n]!;
+      bx0[i] = Math.min(a[0], b[0]);
+      bx1[i] = Math.max(a[0], b[0]);
+      bz0[i] = Math.min(a[1], b[1]);
+      bz1[i] = Math.max(a[1], b[1]);
+    }
+    let hit: { i: number; j: number; P: Vec2 } | null = null;
+    for (let i = 0; i < n && !hit; i++) {
+      const a = pts[i]!, b = pts[(i + 1) % n]!;
+      for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        if (bx0[j]! > bx1[i]! || bx1[j]! < bx0[i]! || bz0[j]! > bz1[i]! || bz1[j]! < bz0[i]!) continue;
+        const c = pts[j]!, d = pts[(j + 1) % n]!;
+        const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1];
+        const den = rx * sz - rz * sx;
+        if (Math.abs(den) < 1e-12) continue;
+        const qx = c[0] - a[0], qz = c[1] - a[1];
+        const t = (qx * sz - qz * sx) / den, u = (qx * rz - qz * rx) / den;
+        if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) continue;
+        hit = { i, j, P: [a[0] + rx * t, a[1] + rz * t] };
+        break;
+      }
+    }
+    if (!hit) {
+      if (signedArea(pts) > 0) out.push({ pts, tags });
+      continue;
+    }
+    const { i, j, P } = hit;
+    // Loop A: i+1 .. j, then P (P continues side i). Loop B: j+1 .. i (cyclic), then P (side j).
+    const A: Vec2[] = [], At: number[] = [];
+    for (let k = i + 1; k <= j; k++) {
+      A.push(pts[k]!);
+      At.push(tags[k]!);
+    }
+    A.push(P);
+    At.push(tags[i]!);
+    const B: Vec2[] = [], Bt: number[] = [];
+    for (let k = (j + 1) % n; ; k = (k + 1) % n) {
+      B.push(pts[k]!);
+      Bt.push(tags[k]!);
+      if (k === i) break;
+    }
+    B.push(P);
+    Bt.push(tags[j]!);
+    stack.push({ pts: A, tags: At }, { pts: B, tags: Bt });
   }
-  // Every inset vertex must stay inside the face (a narrow face collapses otherwise).
-  for (const q of pts) if (!pointInPolygon(q[0], q[1], ring)) {
-    INSET_FAILS.outside++;
-    return null;
-  }
-  return { pts, tags };
+  return out;
 }
 
 /**

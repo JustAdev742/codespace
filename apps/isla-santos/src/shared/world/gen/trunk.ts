@@ -27,7 +27,7 @@ import type { MapSpec, RoadSpec } from '../spec';
 import { M_LAND, M_NEAR_WATER, type LandMask } from './mask';
 import { classifyStructures, maxGradeOf, S_BRIDGE, S_TUNNEL, S_VIADUCT, solveProfile } from './profile';
 import { CLASS_PARAMS, carriagewayHalfWidth, type NetClass } from './roadTypes';
-import { fillet, removeLoops, routeGradeLimited, smoothedTerrain, switchbackClimb } from './router';
+import { despike, fillet, removeLoops, routeGradeLimited, smoothedTerrain, switchbackClimb } from './router';
 import type { TerrainModel } from './terrain';
 
 /** Sample spacing (m) of trunk alignments. */
@@ -46,6 +46,8 @@ export const TRUNK_PARAMS = {
   navBase: 8,
   navSlope: 0.07,
   navMax: 42,
+  /** Surface junctions whose two profiles end up further apart than this (m) become overpasses. */
+  junctionMismatch: 2.5,
   /** Deck clearance over lakes and reservoirs. */
   lakeClearance: 3.5,
   /** Segments whose straight alignment would need more cut/fill than this are routed. */
@@ -215,7 +217,7 @@ function alignRoad(r: RoadSpec, pts: Vec2[], order: number, terrain: TerrainMode
   else if (cls === 'highway' && !needsRouting(pts, cls, terrain)) aligned = resampleKeepEnds(fillet(pts, 700, 60, 8), 8);
   else if (cls === 'mountain' || ((cls === 'collector' || cls === 'highway') && needsRouting(pts, cls, terrain))) {
     aligned = routeRoad(d, pts, terrain, mask);
-  } else aligned = smoothPolyline(pts, 8);
+  } else aligned = smoothPolyline(densifyMax(pts, 150), 8);
   d.pts = aligned;
   // Spec bridge flags are index ranges of the spec points; find their arc lengths on the alignment.
   if (r.bridges?.length) {
@@ -400,7 +402,7 @@ function routeRoad(d: Draft, pts: Vec2[], terrain: TerrainModel, mask: LandMask)
     i++;
   }
   const maxR = d.cls === 'mountain' ? 110 : d.cls === 'highway' ? 220 : 80;
-  return resampleKeepEnds(fillet(removeLoops(path), maxR, 9, 4), 6);
+  return resampleKeepEnds(fillet(despike(removeLoops(path)), maxR, 9, 4), 6);
 }
 
 /** Arc length on `line` of the point nearest to each waypoint (monotone along the line). */
@@ -701,6 +703,33 @@ function solveProfiles(lines: TrunkLine[], drafts: Draft[], crossings: TrunkCros
   }
   for (const li of surface) solve(li);
 
+  // Junctions the profiles could not honour (grade limits on steep ground pull the two roads
+  // apart): the roads pass each other instead, the higher one on a bridge with road clearance
+  // over the lower. A road end cannot pass over anything, so T-junctions stay at grade.
+  const lifted = new Set<number>();
+  for (const c of crossings) {
+    if (!c.atGrade) continue;
+    const A = lines[c.a]!, B = lines[c.b]!;
+    if (A.cls === 'freeway' || B.cls === 'freeway') continue;
+    if (c.sa < 1 || c.sa > A.length - 1 || c.sb < 1 || c.sb > B.length - 1) continue;
+    const ya = A.y[sampleOf(A, c.sa)]!, yb = B.y[sampleOf(B, c.sb)]!;
+    if (Math.abs(ya - yb) <= P.junctionMismatch) continue;
+    c.atGrade = false;
+    c.upper = ya > yb ? c.a : c.b;
+    const U = lines[c.upper]!, D = c.upper === c.a ? B : A;
+    const sU = c.upper === c.a ? c.sa : c.sb, sD = c.upper === c.a ? c.sb : c.sa;
+    const deck = D.y[sampleOf(D, sD)]! + P.overpassClearance;
+    const span = (D.halfWidth + 8) / Math.max(0.3, c.sin) + 6;
+    const BU = bounds[c.upper]!;
+    for (let i = sampleOf(U, sU - span); i <= sampleOf(U, sU + span); i++) {
+      BU.hi[i] = Infinity;
+      BU.lo[i] = Math.max(deck, U.water[i] ? BU.lo[i]! : -Infinity);
+      BU.force[i] = 1;
+    }
+    lifted.add(c.upper);
+  }
+  for (const li of lifted) solve(li);
+
   // Pass 3: freeways in spec order; later interstates go over earlier ones.
   const freeways = lines.map((_, i) => i).filter((i) => lines[i]!.cls === 'freeway').sort((p, q) => lines[p]!.order - lines[q]!.order);
   for (const li of freeways) {
@@ -821,6 +850,21 @@ function cumulative(pts: readonly Vec2[]): number[] {
 }
 
 /** Uniform resample at about `step` metres, keeping both endpoints exactly. */
+/**
+ * Split long segments so no segment exceeds `maxLen`. Catmull–Rom through waypoints with very
+ * unequal spacing overshoots (a 100 m stub next to a 2.6 km leg loops back on itself); evenly
+ * spaced control points keep the spline on the waypoint polyline.
+ */
+function densifyMax(pts: readonly Vec2[], maxLen: number): Vec2[] {
+  const out: Vec2[] = [pts[0]!];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i]!, b = pts[i + 1]!;
+    const k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / maxLen));
+    for (let j = 1; j <= k; j++) out.push([a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k]);
+  }
+  return out;
+}
+
 export function resampleKeepEnds(pts: readonly Vec2[], step: number): Vec2[] {
   if (pts.length < 2) return pts.slice();
   const cum = cumulative(pts);

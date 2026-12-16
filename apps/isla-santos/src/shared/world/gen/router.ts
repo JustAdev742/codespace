@@ -218,6 +218,48 @@ export function removeLoops(pts: Vec2[]): Vec2[] {
   return out;
 }
 
+/**
+ * Cut spikes out of a path: a vertex where the path turns by more than `maxTurnDeg` (a loop
+ * removal splice, two routed legs meeting head-on) is replaced, together with `cut` metres of path
+ * on either side, by a straight chord; repeated until no vertex turns that sharply, so the fillet
+ * can round every corner. Hairpin arcs (many vertices of a few tens of degrees each) are kept.
+ */
+export function despike(pts: readonly Vec2[], maxTurnDeg = 100, cut = 25): Vec2[] {
+  let out = pts.slice();
+  const cosMax = Math.cos((maxTurnDeg * Math.PI) / 180);
+  for (let guard = 0; guard < 200 && out.length >= 3; guard++) {
+    let worst = -1, worstCos = cosMax;
+    for (let i = 1; i + 1 < out.length; i++) {
+      const a = out[i - 1]!, b = out[i]!, c = out[i + 1]!;
+      const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
+      const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz);
+      if (lu < 1e-9 || lv < 1e-9) continue;
+      const cos = (ux * vx + uz * vz) / (lu * lv);
+      if (cos < worstCos) {
+        worstCos = cos;
+        worst = i;
+      }
+    }
+    if (worst < 0) return out;
+    const cum: number[] = [0];
+    for (let i = 1; i < out.length; i++) cum.push(cum[i - 1]! + Math.hypot(out[i]![0] - out[i - 1]![0], out[i]![1] - out[i - 1]![1]));
+    const total = cum[cum.length - 1]!;
+    const s0 = Math.max(0, cum[worst]! - cut), s1 = Math.min(total, cum[worst]! + cut);
+    const at = (s: number): Vec2 => {
+      let k = 0;
+      while (k + 2 < cum.length && cum[k + 1]! < s) k++;
+      const t = (s - cum[k]!) / Math.max(1e-9, cum[k + 1]! - cum[k]!);
+      return [out[k]![0] + (out[k + 1]![0] - out[k]![0]) * t, out[k]![1] + (out[k + 1]![1] - out[k]![1]) * t];
+    };
+    const next: Vec2[] = [];
+    for (let k = 0; k < out.length; k++) if (cum[k]! < s0 - 1e-6) next.push(out[k]!);
+    next.push(at(s0), at(s1));
+    for (let k = 0; k < out.length; k++) if (cum[k]! > s1 + 1e-6) next.push(out[k]!);
+    out = next;
+  }
+  return out;
+}
+
 /** Magnitude of the terrain gradient at a half-raster node (central differences). */
 function crossSlope(H: Float32Array, hx: number, hz: number, i: number, k: number, c: number): number {
   const i0 = i > 0 ? i - 1 : i, i1 = i < hx - 1 ? i + 1 : i;
