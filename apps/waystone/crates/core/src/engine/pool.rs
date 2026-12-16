@@ -29,12 +29,14 @@ pub struct LoadSpec {
 }
 
 impl LoadSpec {
-    /// Estimated memory in MiB that must stay resident once the model is loaded and warm.
+    /// Estimated memory in MiB the model holds while loaded: its weights, the KV cache, which
+    /// grows linearly with the context window, and roughly 250 MiB of fixed overhead.
     ///
-    /// Measured on this project's test machine (docs/MEASUREMENTS.md): the engine holds the
-    /// weights once in memory that cannot be paged out (it repacks 4-bit tensors into its own
-    /// buffers at load; the memory-mapped file pages are then reclaimable), plus the KV cache,
-    /// which grows linearly with the context window, plus roughly 250 MiB of fixed overhead.
+    /// Measured on this project's test machine (docs/MEASUREMENTS.md). Waystone runs the
+    /// engine with the weights read from the memory-mapped file, so they sit in the system's
+    /// file cache and only the KV cache and scratch space are private to the engine. With
+    /// llama.cpp's default repacking the weights are copied into private buffers instead and
+    /// the file's pages become a leftover of loading; the total held is the same either way.
     pub fn estimate_mb(&self) -> u64 {
         let weights = self.bytes >> 20;
         let per_token = if self.kv_bytes_per_token > 0 { self.kv_bytes_per_token } else { 48 << 10 };
@@ -81,6 +83,8 @@ pub struct LlamaLauncher {
     pub cache_ram_mb: u32,
     pub memory_limit_mb: Option<u64>,
     pub extra_args: Vec<String>,
+    /// See `LlamaServerConfig::repack`.
+    pub repack: bool,
 }
 
 #[async_trait]
@@ -94,6 +98,7 @@ impl Launcher for LlamaLauncher {
         cfg.use_gpu = spec.use_gpu;
         cfg.memory_limit_mb = self.memory_limit_mb;
         cfg.extra_args = self.extra_args.clone();
+        cfg.repack = self.repack;
         // Large models take longer to map and warm; allow 20 s per GiB on top of a base.
         cfg.startup_timeout = Duration::from_secs(60 + 20 * (spec.bytes >> 30));
         let engine: Arc<dyn Engine> = LlamaServer::spawn(cfg).await?;
@@ -120,7 +125,10 @@ pub enum PoolEvent {
 pub struct LoadedInfo {
     pub model_id: String,
     pub ctx: u32,
+    /// Resident memory, including cached pages of the model file the system can reclaim.
     pub rss_mb: Option<u64>,
+    /// Memory the model holds while loaded (see `Engine::held_mb`).
+    pub held_mb: Option<u64>,
     pub estimate_mb: u64,
     pub idle_s: u64,
     pub busy: bool,
@@ -148,6 +156,7 @@ fn describe(slots: &[Slot]) -> Vec<LoadedInfo> {
             model_id: s.spec.model_id.clone(),
             ctx: s.spec.ctx,
             rss_mb: s.engine.rss_mb(),
+            held_mb: s.engine.held_mb(),
             estimate_mb: s.spec.estimate_mb(),
             idle_s: s.last_used.elapsed().as_secs(),
             busy: Arc::strong_count(&s.engine) > 1,
@@ -179,10 +188,18 @@ impl EnginePool {
         *self.snapshot.lock().unwrap_or_else(|e| e.into_inner()) = describe(slots);
     }
 
+    /// What the system reports as available, less the model-file pages that loaded models read
+    /// for every token (the system counts those as reclaimable cache). With `skip_idle`, idle
+    /// models are treated as already unloaded.
+    fn system_available_mb(&self, slots: &[Slot], skip_idle: bool) -> u64 {
+        let in_use: u64 = slots.iter().filter(|s| !(skip_idle && Arc::strong_count(&s.engine) == 1)).filter_map(|s| s.engine.mapped_mb()).sum();
+        self.memory.available_mb().saturating_sub(in_use)
+    }
+
     /// Memory a new model may take right now, given what is loaded: the smaller of what the
-    /// system reports as available and what is left of the user's budget.
+    /// system can give and what is left of the user's budget.
     fn headroom_mb(&self, slots: &[Slot], skip_idle: bool) -> u64 {
-        let system = self.memory.available_mb();
+        let system = self.system_available_mb(slots, skip_idle);
         match self.budget_mb() {
             None => system,
             Some(budget) => {
@@ -214,8 +231,10 @@ impl EnginePool {
         if slots.iter().any(|s| s.spec.model_id == spec.model_id && s.spec.ctx >= spec.ctx && s.engine.is_alive()) {
             return true;
         }
-        let reclaimable: u64 = slots.iter().filter(|s| Arc::strong_count(&s.engine) == 1).map(|s| s.engine.rss_mb().unwrap_or_else(|| s.spec.estimate_mb())).sum();
-        let system = self.memory.available_mb() + reclaimable;
+        // Unloading an idle model gives back its private memory. The cached pages of its file
+        // are already part of what the system reports as available, so they are not added again.
+        let reclaimable: u64 = slots.iter().filter(|s| Arc::strong_count(&s.engine) == 1).map(|s| s.engine.private_mb().unwrap_or_else(|| s.spec.estimate_mb())).sum();
+        let system = self.system_available_mb(&slots, true) + reclaimable;
         let allowed = match self.budget_mb() {
             None => system,
             Some(_) => system.min(self.headroom_mb(&slots, true)),
@@ -381,18 +400,24 @@ mod tests {
     }
 
     /// Launches scripted engines and charges their estimated size against the fake memory.
+    /// With `mapped`, engines read their weights from the mapped model file the way the real
+    /// engine does by default: the system goes on counting those pages as available cache, so
+    /// only the rest is charged, and the engine reports the file as mapped.
     struct FakeLauncher {
         memory: Arc<FakeMemory>,
         launched: std::sync::Mutex<Vec<String>>,
+        mapped: bool,
     }
     #[async_trait]
     impl Launcher for FakeLauncher {
         async fn launch(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>> {
             self.launched.lock().unwrap().push(spec.model_id.clone());
-            self.memory.available.fetch_sub(spec.estimate_mb(), Ordering::SeqCst);
+            let file = spec.bytes >> 20;
+            let private = if self.mapped { spec.estimate_mb() - file } else { spec.estimate_mb() };
+            self.memory.available.fetch_sub(private, Ordering::SeqCst);
             let mut e = ScriptedEngine::new(&spec.model_id, |_| Scripted::text("ok")).with_ctx(spec.ctx);
             e.rss = Some(spec.estimate_mb());
-            Ok(Arc::new(Refund { inner: e, memory: self.memory.clone(), mb: spec.estimate_mb() }))
+            Ok(Arc::new(Refund { inner: e, memory: self.memory.clone(), mb: private, mapped: self.mapped.then_some(file) }))
         }
     }
 
@@ -400,7 +425,9 @@ mod tests {
     struct Refund {
         inner: ScriptedEngine,
         memory: Arc<FakeMemory>,
+        /// Private memory: what shutting the engine down gives back.
         mb: u64,
+        mapped: Option<u64>,
     }
     #[async_trait]
     impl Engine for Refund {
@@ -422,6 +449,12 @@ mod tests {
         fn rss_mb(&self) -> Option<u64> {
             self.inner.rss_mb()
         }
+        fn private_mb(&self) -> Option<u64> {
+            Some(self.mb)
+        }
+        fn mapped_mb(&self) -> Option<u64> {
+            self.mapped
+        }
         fn is_alive(&self) -> bool {
             self.inner.is_alive()
         }
@@ -441,9 +474,34 @@ mod tests {
     }
 
     fn pool(available_mb: u64) -> (EnginePool, Arc<FakeLauncher>, Arc<FakeMemory>) {
+        pool_with(available_mb, false)
+    }
+
+    fn pool_with(available_mb: u64, mapped: bool) -> (EnginePool, Arc<FakeLauncher>, Arc<FakeMemory>) {
         let memory = Arc::new(FakeMemory { available: AtomicU64::new(available_mb) });
-        let launcher = Arc::new(FakeLauncher { memory: memory.clone(), launched: Default::default() });
+        let launcher = Arc::new(FakeLauncher { memory: memory.clone(), launched: Default::default(), mapped });
         (EnginePool::new(launcher.clone(), memory.clone()), launcher, memory)
+    }
+
+    #[tokio::test]
+    async fn mapped_weights_in_use_are_not_counted_as_free() {
+        // 8000 MiB available, 1024 kept in reserve. A's weights stay in the system's file cache,
+        // which the system still reports as available memory.
+        let (pool, launcher, memory) = pool_with(8000, true);
+        let a = spec("a", 3);
+        drop(pool.acquire(&a).await.unwrap());
+        assert_eq!(memory.available.load(Ordering::SeqCst), 8000 - (a.estimate_mb() - 3072));
+        let loaded = pool.loaded().await;
+        assert_eq!(loaded[0].held_mb, Some(a.estimate_mb()), "held = private + mapped weights");
+        // B needs 4410 MiB + reserve. The system reports 7686 MiB free, but 3072 of that is A's
+        // weights: B fits only if A goes.
+        let b = spec("b", 4);
+        assert!(!pool.fits_alongside(&b).await);
+        assert!(pool.could_fit(&b).await, "fits once the idle model is unloaded");
+        drop(pool.acquire(&b).await.unwrap());
+        let ids: Vec<String> = pool.loaded().await.into_iter().map(|l| l.model_id).collect();
+        assert_eq!(ids, ["b"], "A was unloaded to make room");
+        assert_eq!(launcher.launched.lock().unwrap().as_slice(), ["a", "b"]);
     }
 
     #[tokio::test]

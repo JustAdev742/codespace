@@ -42,6 +42,12 @@ pub struct LlamaServerConfig {
     pub startup_timeout: Duration,
     /// Address-space cap for the worker in MiB (Unix). Used to exercise low-memory handling.
     pub memory_limit_mb: Option<u64>,
+    /// Let llama.cpp copy the weights into its own repacked buffers at load (its default).
+    /// Off by default: measured on this project's machine, the copy doubled the memory a
+    /// model holds while generating no faster for the 2B and 4B models (docs/MEASUREMENTS.md).
+    /// With it off the weights are read from the memory-mapped file, which the system can
+    /// share and reclaim instead of the process having to be killed under memory pressure.
+    pub repack: bool,
 }
 
 impl LlamaServerConfig {
@@ -58,6 +64,7 @@ impl LlamaServerConfig {
             extra_args: Vec::new(),
             startup_timeout: Duration::from_secs(180),
             memory_limit_mb: None,
+            repack: false,
         }
     }
 }
@@ -119,6 +126,9 @@ impl LlamaServer {
         }
         if cfg.embedding {
             cmd.arg("--embedding");
+        }
+        if !cfg.repack {
+            cmd.arg("--no-repack");
         }
         cmd.args(&cfg.extra_args);
         cmd.env("LLAMA_API_KEY", &key).env_remove("HF_TOKEN").env_remove("LLAMA_ARG_HF_REPO");
@@ -620,10 +630,7 @@ impl Engine for LlamaServer {
         }
         #[cfg(target_os = "linux")]
         {
-            let s = std::fs::read_to_string(format!("/proc/{}/status", self.pid)).ok()?;
-            let line = s.lines().find(|l| l.starts_with("VmRSS:"))?;
-            let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-            Some(kb >> 10)
+            proc_status_kb(self.pid, &["VmRSS"]).map(|kb| kb >> 10)
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -631,6 +638,47 @@ impl Engine for LlamaServer {
             let mut sys = sysinfo::System::new().ok()?;
             sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
             sys.process(pid).map(|p| p.memory() >> 20)
+        }
+    }
+
+    fn private_mb(&self) -> Option<u64> {
+        if self.pid == 0 || !self.is_alive() {
+            return None;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            proc_status_kb(self.pid, &["RssAnon", "RssShmem"]).map(|kb| kb >> 10)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            self.rss_mb()
+        }
+    }
+
+    fn mapped_mb(&self) -> Option<u64> {
+        if self.cfg.repack || self.pid == 0 || !self.is_alive() {
+            return None;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            proc_status_kb(self.pid, &["RssFile"]).map(|kb| kb >> 10)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            // Without a split from the system, assume the whole file is resident and in use.
+            std::fs::metadata(&self.cfg.model_path).ok().map(|m| m.len() >> 20)
+        }
+    }
+
+    fn held_mb(&self) -> Option<u64> {
+        #[cfg(target_os = "linux")]
+        {
+            self.private_mb().map(|p| p + self.mapped_mb().unwrap_or(0))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            // Resident memory already includes the mapped file there.
+            self.rss_mb()
         }
     }
 
@@ -663,6 +711,19 @@ impl Drop for LlamaServer {
     fn drop(&mut self) {
         self.stop.notify_one();
     }
+}
+
+
+/// Sum of the named fields of /proc/<pid>/status, in KiB. `None` if any is missing.
+#[cfg(target_os = "linux")]
+fn proc_status_kb(pid: u32, fields: &[&str]) -> Option<u64> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let mut total = 0u64;
+    for field in fields {
+        let line = status.lines().find(|l| l.split(':').next() == Some(*field))?;
+        total += line.split_whitespace().nth(1)?.parse::<u64>().ok()?;
+    }
+    Some(total)
 }
 
 #[cfg(test)]

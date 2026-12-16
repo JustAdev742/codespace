@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS calibration(
   mean_ms REAL NOT NULL DEFAULT 0, measured_at INTEGER NOT NULL, PRIMARY KEY(model_id, kind, strategy));
 CREATE TABLE IF NOT EXISTS model_speed(
   model_id TEXT PRIMARY KEY, gen_tps REAL NOT NULL, prompt_tps REAL NOT NULL, load_ms INTEGER NOT NULL,
-  rss_mb INTEGER, ctx INTEGER NOT NULL, threads INTEGER NOT NULL, measured_at INTEGER NOT NULL);
+  rss_mb INTEGER, ctx INTEGER NOT NULL, threads INTEGER NOT NULL, measured_at INTEGER NOT NULL, held_mb INTEGER);
 CREATE TABLE IF NOT EXISTS speed_samples(
   id INTEGER PRIMARY KEY, model_id TEXT NOT NULL, at INTEGER NOT NULL,
   gen_tps REAL NOT NULL DEFAULT 0, prompt_tps REAL NOT NULL DEFAULT 0);
@@ -234,7 +234,11 @@ pub struct ModelSpeed {
     pub gen_tps: f64,
     pub prompt_tps: f64,
     pub load_ms: i64,
+    /// Resident memory after the benchmark, including cached pages of the model file.
     pub rss_mb: Option<i64>,
+    /// Memory the model holds while loaded (see `Engine::held_mb`).
+    #[serde(default)]
+    pub held_mb: Option<i64>,
     pub ctx: i64,
     pub threads: i64,
     pub measured_at: i64,
@@ -387,6 +391,14 @@ impl Store {
 
     fn init(conn: Connection) -> Result<Store> {
         conn.execute_batch(SCHEMA)?;
+        // Columns added after the first release. CREATE TABLE IF NOT EXISTS leaves an older
+        // table as it was, so they are added here when missing.
+        for (table, column, kind) in [("model_speed", "held_mb", "INTEGER")] {
+            let present: bool = conn.query_row(&format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"), [column], |r| r.get::<_, i64>(0))? > 0;
+            if !present {
+                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+            }
+        }
         Ok(Store { conn: Mutex::new(conn) })
     }
 
@@ -858,9 +870,9 @@ impl Store {
 
     pub fn put_speed(&self, s: &ModelSpeed) -> Result<()> {
         self.db().execute(
-            "INSERT INTO model_speed(model_id, gen_tps, prompt_tps, load_ms, rss_mb, ctx, threads, measured_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-             ON CONFLICT(model_id) DO UPDATE SET gen_tps = excluded.gen_tps, prompt_tps = excluded.prompt_tps, load_ms = excluded.load_ms, rss_mb = excluded.rss_mb, ctx = excluded.ctx, threads = excluded.threads, measured_at = excluded.measured_at",
-            params![s.model_id, s.gen_tps, s.prompt_tps, s.load_ms, s.rss_mb, s.ctx, s.threads, s.measured_at],
+            "INSERT INTO model_speed(model_id, gen_tps, prompt_tps, load_ms, rss_mb, ctx, threads, measured_at, held_mb) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(model_id) DO UPDATE SET gen_tps = excluded.gen_tps, prompt_tps = excluded.prompt_tps, load_ms = excluded.load_ms, rss_mb = excluded.rss_mb, ctx = excluded.ctx, threads = excluded.threads, measured_at = excluded.measured_at, held_mb = excluded.held_mb",
+            params![s.model_id, s.gen_tps, s.prompt_tps, s.load_ms, s.rss_mb, s.ctx, s.threads, s.measured_at, s.held_mb],
         )?;
         Ok(())
     }
@@ -899,11 +911,11 @@ impl Store {
         let db = self.db();
         let mut st = db.prepare(
             "SELECT model_id, gen_tps, prompt_tps, load_ms, rss_mb, ctx, threads, measured_at,
-                    (SELECT COUNT(*) FROM speed_samples s WHERE s.model_id = model_speed.model_id AND s.gen_tps > 0)
+                    (SELECT COUNT(*) FROM speed_samples s WHERE s.model_id = model_speed.model_id AND s.gen_tps > 0), held_mb
              FROM model_speed",
         )?;
         let rows = st.query_map([], |r| {
-            Ok(ModelSpeed { model_id: r.get(0)?, gen_tps: r.get(1)?, prompt_tps: r.get(2)?, load_ms: r.get(3)?, rss_mb: r.get(4)?, ctx: r.get(5)?, threads: r.get(6)?, measured_at: r.get(7)?, samples: r.get(8)? })
+            Ok(ModelSpeed { model_id: r.get(0)?, gen_tps: r.get(1)?, prompt_tps: r.get(2)?, load_ms: r.get(3)?, rss_mb: r.get(4)?, held_mb: r.get(9)?, ctx: r.get(5)?, threads: r.get(6)?, measured_at: r.get(7)?, samples: r.get(8)? })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -1103,7 +1115,7 @@ mod tests {
         s.upsert_model(&InstalledModel { bytes: 11, ..m.clone() }).unwrap();
         assert_eq!(s.list_models().unwrap()[0].bytes, 11);
         s.put_calibration(&CalibrationRow { model_id: "m1".into(), kind: "math".into(), strategy: "direct".into(), n: 4, passed: 3, mean_ms: 10.0, measured_at: 1 }).unwrap();
-        s.put_speed(&ModelSpeed { model_id: "m1".into(), gen_tps: 20.0, prompt_tps: 200.0, load_ms: 900, rss_mb: Some(600), ctx: 4096, threads: 4, measured_at: 1, samples: 0 }).unwrap();
+        s.put_speed(&ModelSpeed { model_id: "m1".into(), gen_tps: 20.0, prompt_tps: 200.0, load_ms: 900, rss_mb: Some(600), held_mb: Some(350), ctx: 4096, threads: 4, measured_at: 1, samples: 0 }).unwrap();
         assert_eq!(s.list_calibration().unwrap().len(), 1);
         s.remove_model("m1").unwrap();
         assert!(s.list_calibration().unwrap().is_empty() && s.list_speed().unwrap().is_empty());

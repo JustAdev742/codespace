@@ -390,7 +390,15 @@ async fn main() -> anyhow::Result<()> {
         Command::Plan { text, mode, model, json } => plan(&app, text, mode, model, json).await,
         Command::Measure { id } => {
             let s = app.measure_speed(&id).await?;
-            println!("{id}: {:.1} tokens/s generating, {:.0} tokens/s reading, loaded in {:.1} s, {} resident, context {} tokens, {} threads", s.gen_tps, s.prompt_tps, s.load_ms as f64 / 1000.0, s.rss_mb.map(|m| gb((m as u64) << 20)).unwrap_or_else(|| "?".into()), s.ctx, s.threads);
+            let memory = match (s.held_mb, s.rss_mb) {
+                (Some(held), Some(rss)) if rss > held + 64 => {
+                    format!("holds {} (resident {}, of which {} is cached model file the system can reclaim)", gb((held as u64) << 20), gb((rss as u64) << 20), gb(((rss - held) as u64) << 20))
+                }
+                (Some(held), _) => format!("holds {}", gb((held as u64) << 20)),
+                (None, Some(rss)) => format!("{} resident", gb((rss as u64) << 20)),
+                (None, None) => "memory not reported".into(),
+            };
+            println!("{id}: {:.1} tokens/s generating, {:.0} tokens/s reading, loaded in {:.1} s, {memory}, context {} tokens, {} threads", s.gen_tps, s.prompt_tps, s.load_ms as f64 / 1000.0, s.ctx, s.threads);
             Ok(())
         }
         Command::Calibrate { ids, kinds, json } => calibrate(&app, ids, kinds, json).await,

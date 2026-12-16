@@ -44,7 +44,7 @@ impl Launcher for AppLauncher {
         // Host memory for the engine's prompt cache (lets a conversation resume without
         // re-reading its history): a sixteenth of RAM, within sensible bounds.
         let cache_ram_mb = (ram_total_mb / 16).clamp(64, 1024) as u32;
-        let inner = LlamaLauncher { binary: binary.clone(), threads, cache_ram_mb, memory_limit_mb: None, extra_args: self.extra_args.clone() };
+        let inner = LlamaLauncher { binary: binary.clone(), threads, cache_ram_mb, memory_limit_mb: None, extra_args: self.extra_args.clone(), repack: false };
         inner.launch(spec).await
     }
 }
@@ -533,6 +533,7 @@ impl App {
             prompt_tps: outcome.timings.prompt_tps,
             load_ms: engine.load_ms() as i64,
             rss_mb: engine.rss_mb().map(|m| m as i64),
+            held_mb: engine.held_mb().map(|m| m as i64),
             ctx: engine.context_tokens() as i64,
             threads: threads as i64,
             measured_at: now_ms(),
@@ -556,7 +557,7 @@ impl App {
                 continue;
             }
             let entry = updated.entry(stage.model_id.clone()).or_insert_with(|| {
-                speeds.get(&stage.model_id).cloned().unwrap_or(ModelSpeed { model_id: stage.model_id.clone(), gen_tps: 0.0, prompt_tps: 0.0, load_ms: 0, rss_mb: None, ctx: 0, threads, measured_at: 0, samples: 0 })
+                speeds.get(&stage.model_id).cloned().unwrap_or(ModelSpeed { model_id: stage.model_id.clone(), gen_tps: 0.0, prompt_tps: 0.0, load_ms: 0, rss_mb: None, held_mb: None, ctx: 0, threads, measured_at: 0, samples: 0 })
             });
             // Enough tokens to time, or the figure is noise.
             let writing = if stage.completion_tokens >= 24 && stage.gen_tps > 0.0 { stage.gen_tps } else { 0.0 };

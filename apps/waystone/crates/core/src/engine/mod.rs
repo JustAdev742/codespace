@@ -187,8 +187,28 @@ pub trait Engine: Send + Sync {
     async fn chat(&self, req: ChatRequest, sink: Option<UnboundedSender<Delta>>, cancel: CancellationToken) -> Result<ChatOutcome>;
     async fn count_tokens(&self, text: &str) -> Result<usize>;
     async fn embed(&self, inputs: &[String]) -> Result<Vec<Vec<f32>>>;
-    /// Resident memory of the engine in MiB, when the platform can tell.
+    /// Resident memory of the engine in MiB, when the platform can tell. Includes pages of the
+    /// model file the system keeps cached, which it can take back whenever it needs to.
     fn rss_mb(&self) -> Option<u64>;
+    /// Memory only unloading this engine gives back, in MiB: its private memory (weights it
+    /// copied into its own buffers, the KV cache, scratch space). Cached pages of the model
+    /// file are left out: the system already counts those as available. Platforms that cannot
+    /// tell the two apart report all resident memory.
+    fn private_mb(&self) -> Option<u64> {
+        self.rss_mb()
+    }
+    /// Resident pages of the model file this engine reads for every token, in MiB. The system
+    /// counts them as reclaimable cache, but reclaiming them would make the engine read its
+    /// weights from storage again. `None` when the engine does not keep its weights mapped.
+    fn mapped_mb(&self) -> Option<u64> {
+        None
+    }
+    /// Memory the model holds while loaded: what only unloading frees plus the model-file
+    /// pages it reads for every token. The same figure whether the weights were copied into
+    /// private buffers or are read from the mapped file.
+    fn held_mb(&self) -> Option<u64> {
+        self.private_mb().map(|p| p + self.mapped_mb().unwrap_or(0))
+    }
     fn is_alive(&self) -> bool;
     /// Wall-clock time the model took to become ready, in milliseconds.
     fn load_ms(&self) -> u64;
