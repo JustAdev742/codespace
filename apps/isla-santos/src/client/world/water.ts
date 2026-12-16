@@ -242,14 +242,15 @@ function makeWaterMaterial(height: THREE.Texture, rect: THREE.Vector4, texel: TH
         if (inside && ground > uLevel + 1.5) discard;
 
         float cosT = clamp(dot(N, V), 0.0, 1.0);
-        float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
+        // Capped so grazing views keep some of the water's own colour.
+        float F = min(0.02 + 0.98 * pow(1.0 - cosT, 5.0), 0.78);
         vec3 R = reflect(-V, N);
         R.y = abs(R.y);
         vec3 sky = mix(uHorizon, uZenith, pow(R.y, 0.6));
         vec3 body = mix(uShallow, uDeep, 1.0 - exp(-depth * 0.16));
         // Light scattered in the body (brighter where the sun is high).
         body *= 0.75 + 0.5 * max(uSunDir.y, 0.0);
-        vec3 col = mix(body, sky, F);
+        vec3 col = mix(body, sky * 0.9, F);
         vec3 H = normalize(uSunDir + V);
         float spec = pow(max(dot(N, H), 0.0), mix(900.0, 300.0, fade)) * mix(4.0, 0.6, fade);
         col += uSunColor * spec;
@@ -261,6 +262,8 @@ function makeWaterMaterial(height: THREE.Texture, rect: THREE.Vector4, texel: TH
         float foam = clamp(band * pulse * smoothstep(0.25, 0.6, n + band * 0.4), 0.0, 1.0);
         col = mix(col, vec3(0.92, 0.95, 0.95), foam * 0.85);
 
+        // The ocean disc's rim melts into the horizon colour (seen from altitude).
+        col = mix(col, uHorizon, smoothstep(13000.0, 22500.0, length(p.xz - cameraPosition.xz)));
         float alpha = clamp(0.35 + depth * 0.35 + F * 0.6, 0.0, 1.0);
         alpha = max(alpha, foam);
         if (!gl_FrontFacing) { col = mix(uShallow * 0.6, sky * 0.5, F); alpha = 0.9; }

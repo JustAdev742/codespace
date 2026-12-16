@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { MARK } from '../build/roadBuild';
 import { LAYER_ASPHALT, LAYER_CONCRETE, LAYER_PAVEMENT, type GroundTextures } from './groundTextures';
+import { createMassMaterial } from './massMaterial';
 
 const COMMON = /* glsl */ `
 uniform highp sampler2DArray uGroundDiff;
@@ -149,7 +150,8 @@ for (int k = 0; k < 8; k++) {
   float layer = float(k);
   vec3 c;
   vec3 pn;
-  if (k == 4 || (k == 3 && gN.y < 0.8)) {
+  bool triK = k == 4 || (k == 3 && gN.y < 0.8);
+  if (triK) {
     vec3 cx = textureGrad(uGroundDiff, vec3(gP.zy * sc, layer), gdx.zy * sc, gdy.zy * sc).rgb;
     vec3 cy = textureGrad(uGroundDiff, vec3(gP.xz * sc, layer), gdx.xz * sc, gdy.xz * sc).rgb;
     vec3 cz = textureGrad(uGroundDiff, vec3(gP.xy * sc, layer), gdx.xy * sc, gdy.xy * sc).rgb;
@@ -172,8 +174,9 @@ for (int k = 0; k < 8; k++) {
     pn = vec3(nn.x, 0.0, -nn.y);
   }
   // Far away a layer's detail (and with it any tiling) fades to the layer's mean colour.
-  float fd = smoothstep(uLayerFade[k].x, uLayerFade[k].y, gDist);
-  c = mix(c, uLayerMean[k], fd * 0.9);
+  // Triplanar faces have no second, larger-scale sample: they fade twice as early, fully.
+  float fd = smoothstep(uLayerFade[k].x, uLayerFade[k].y, gDist * (triK ? 2.0 : 1.0));
+  c = mix(c, uLayerMean[k], fd * (triK ? 1.0 : 0.9));
   c *= uLayerTint[k];
   if (k < 2) c *= gVeg;
   gCol += c * w;
@@ -385,6 +388,8 @@ export interface GroundMaterials {
   tube: THREE.MeshStandardMaterial;
   ballast: THREE.MeshStandardMaterial;
   steel: THREE.MeshStandardMaterial;
+  /** Placeholder building massing (massBuild.ts). */
+  mass: THREE.MeshStandardMaterial;
 }
 
 export function createGroundMaterials(tex: GroundTextures, mask: FarMask, overlay: OverlayInfo): GroundMaterials {
@@ -400,5 +405,6 @@ export function createGroundMaterials(tex: GroundTextures, mask: FarMask, overla
     tube,
     ballast: createConcreteMaterial(tex, 2, 0x8f8a84, 'ballast', 2.2),
     steel: new THREE.MeshStandardMaterial({ name: 'steel', color: 0x8a8580, metalness: 0.85, roughness: 0.38 }),
+    mass: createMassMaterial(tex),
   };
 }

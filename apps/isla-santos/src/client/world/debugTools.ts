@@ -147,6 +147,7 @@ export function registerWorldDebug(d: WorldDebugDeps): void {
     const groups = interactionGroups(0xffff, Layer.Terrain | Layer.Static);
     const n = Math.max(2, Math.floor(samples));
     let misses = 0, maxErr = 0, sum = 0, over = 0;
+    const worst: Array<{ x: number; z: number; want: number; hit: number | null; member: number }> = [];
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
@@ -154,14 +155,28 @@ export function registerWorldDebug(d: WorldDebugDeps): void {
       const hit = P.raycast({ x, y: want + 60, z }, { x: 0, y: -1, z: 0 }, 400, groups);
       if (!hit) {
         misses++;
+        if (worst.length < 8) worst.push({ x, z, want, hit: null, member: 0 });
         continue;
       }
       const err = Math.abs(hit.point.y - want);
       sum += err;
       if (err > maxErr) maxErr = err;
-      if (err > 0.35) over++;
+      if (err > 0.35) {
+        over++;
+        if (worst.length < 8) worst.push({ x: +x.toFixed(2), z: +z.toFixed(2), want: +want.toFixed(2), hit: +hit.point.y.toFixed(2), member: hit.collider.collisionGroups() >>> 16 });
+      }
     }
-    return { samples: n, misses, maxErr, meanErr: sum / Math.max(1, n - misses), over };
+    return { samples: n, misses, maxErr, meanErr: sum / Math.max(1, n - misses), over, worst };
+  });
+  registerDebug('worldColliderAt', (x: number, z: number, fromY = 2000) => {
+    const P = d.physics;
+    if (!P) throw new Error('[world] no physics world');
+    const hit = P.raycast({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }, fromY + 500, interactionGroups(0xffff, Layer.Terrain | Layer.Static));
+    if (!hit) return null;
+    const c = hit.collider;
+    const t = c.translation();
+    const he = (c as unknown as { halfExtents?: () => { x: number; y: number; z: number } }).halfExtents?.();
+    return { y: hit.point.y, member: c.collisionGroups() >>> 16, shape: c.shapeType(), at: [t.x, t.y, t.z].map((v) => +v.toFixed(2)), halfExtents: he ? [he.x, he.y, he.z] : null, surfaceBelow: query.surfaceBelow?.(x, 1e4, z), ground: query.groundHeight(x, z) };
   });
   registerDebug('worldTint', (layer: number, r: number, g: number, b: number) => {
     const v = d.textures.tint[layer];

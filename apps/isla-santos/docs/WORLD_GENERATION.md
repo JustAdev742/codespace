@@ -368,6 +368,190 @@ runs drawn above the roads with their structure casing); junction dots by contro
 signal, red stop or all-way stop, yellow priority); lot outlines, building footprints coloured
 by kind (towers blue-grey, mid-rise taupe, houses terracotta, sheds steel, ...), landmarks red.
 
+## Client: streaming and ground rendering (`src/client/world/`)
+
+The browser side turns `WorldData` into streamed meshes and Rapier colliders. Everything heavy
+runs in Web Workers; the main thread only plans, wraps transferred typed arrays in
+`BufferGeometry` objects (no copies) and creates colliders within a per-frame time budget.
+
+| Module | Role |
+|---|---|
+| `index.ts` | `registerWorld(boot)`: worker pool, textures, main-thread `generateWorld`, materials, streamer, systems, `WorldQueryToken`, debug commands, spawn preload |
+| `streaming/planner.ts` | pure `StreamingPlanner`: 256 m cells, LOD rings, physics ring, priorities, hysteresis (unit-tested) |
+| `streaming/workerPool.ts`, `cell.worker.ts`, `protocol.ts` | N module workers, each generating the world once, then building cells on request |
+| `streaming/streamer.ts` | `WorldStreamer`: dispatch, apply (meshes, far-terrain mask, colliders), counters |
+| `build/terrainBuild.ts` | near-cell terrain LODs with skirts, splat weights, tunnel holes, 2 m collider; far terrain; road overlay raster |
+| `build/roadBuild.ts` | carriageways, junction surfaces, sidewalks and curbs, decks, parapets, piers, barriers, tunnel tubes, portals |
+| `build/pavementBuild.ts`, `build/railBuild.ts`, `build/massBuild.ts` | runways / taxiways / aprons / yards; railway; placeholder building massing |
+| `materials/` | ground texture arrays (Poly Haven, `docs/ASSETS.md`), terrain / road / concrete / facade shaders |
+| `water.ts` | ocean, inland water bodies, underwater fog and audio space |
+| `query.ts` | `WorldQueryApi` implementation |
+| `flycam.ts`, `debugTools.ts` | free-fly camera (F4) and `__ISLA__` world commands |
+| `../render/tempLighting.ts` | temporary hemisphere + sun + fog + sky dome (one removable module) |
+
+### Cells, LOD rings and priorities
+
+Cells are the generator's 256 m cells. The planner keeps, per cell, the visual LOD it should
+show and whether it needs colliders:
+
+- **LOD rings** from `QualityProfile.viewDistance` and `lodBias`: base distances 220 / 480 /
+  900 m × lodBias, the last ring ending at viewDistance (high: 286 / 624 / 1,170 / 1,400 m;
+  low: 154 / 336 / 600 m and no LOD 3). The distance combines the camera's distance to the cell
+  rectangle with its height above the ground (hypot), so an aerial camera streams coarser cells
+  and from 5 km up none at all (the far terrain covers everything).
+- Grid resolution per LOD: 129 / 65 / 33 / 17 vertices per side (2 / 4 / 8 / 16 m).
+- **Physics ring**: 300 m around each physics focus — the local player, the camera while
+  free-flying (or while there is no player), and the spawn point during start-up.
+- **Priority**: missing cells and colliders before refinements, near before far, up to 35 %
+  closer when the cell is in the view direction; ties by cell key (deterministic).
+  A cell keeps its old LOD until the new one arrives (no holes while refining), and a cell is
+  only dropped or coarsened once it is 48 m past the ring edge (hysteresis).
+- Workers get at most 2 jobs each in flight. The streamer re-plans whenever a worker finishes
+  a job, not only once per frame, so workers do not idle during long frames.
+- Finished cells are applied within 4 ms per frame (at least one per frame; on very slow
+  frames the budget grows to 10 % of the frame, up to 30 ms).
+
+Start-up (`registerWorld`) streams the spawn (Plaza de los Santos, Downtown) — colliders and
+the finest LODs — before the first frame; the spawn stays a physics focus until a player
+exists and its colliders are ready (or 60 s).
+
+### Workers and transfer
+
+`CellWorkerPool` starts `min(4, cores − 1)` module workers (`?workers=N` overrides). Each runs
+`generateWorld` itself at start (in parallel with the main thread, which needs its own copy
+for synchronous queries), then builds cells: `buildCell(world, cx, cz, lod, physics)` →
+terrain arrays, mesh layers (`road`, `walk`, `struct`, `tube`, `pave`, `mass`, `ballast`,
+`steel`, `railStruct`), colliders and per-part timings. Every typed array is transferred.
+
+### Terrain
+
+- **Near cells**: graded heights (`grading.info`) on the LOD grid, with a one-sample ring for
+  normals. Next to ground-level road corridors the visual surface is tucked 6 / 15 / 35 / 60 cm
+  (by LOD) under the road so roads never z-fight; physics uses the untucked heights.
+- **No cracks**: every cell has skirts hanging 1.5 m + the far-terrain drop + 0.5 / 1 / 2.5 / 5 m
+  (by LOD) + 12 % of the edge relief below its edges, so neighbours at another LOD (or the far
+  terrain) never show a gap.
+- **Far terrain**: one 32 m grid mesh over the whole island (513 × 545, absolute coordinates,
+  2 m below the true surface, sea-floor quads below −24 m dropped) built by a worker at start.
+  Its shader discards fragments inside cells currently drawn as near cells, from a
+  one-texel-per-cell R8 mask texture the streamer updates. Mountains and coastline are therefore
+  always visible.
+- **Road overlay**: a 2048 × 2176 RGBA8 raster at 8 m per texel (R asphalt, G concrete:
+  sidewalks, aprons, quays; B rail ballast), anti-aliased, built by a worker; the far terrain
+  and LOD 3 cells paint roads from it (roads have meshes up to LOD 2).
+- **Splat material**: 8 layers from `TerrainModel.surfaceWeights` (grass, dry grass, dirt,
+  rock, cliff, sand, mud, urban) as two RGBA8 vertex attributes; gravel verges along rural
+  roads and the rail bed. Cliff (and steep rock) is triplanar; other layers blend a second,
+  rotated sample at 0.23× scale (more of it with distance); far away each layer fades to its
+  mean colour (15 → 70 tile sizes), plus value-noise macro brightness and a broad dry-gold /
+  green hue variation on the vegetation layers — no visible tiling at distance. Every layer has
+  a colour grade (`GROUND_LAYERS[].tint`, live via `worldTint`).
+- **Tunnel portals**: where the ground near a tunnel is lower than the tube roof + 1 m, the
+  quads over the tube (centre within the tube's outer half-width − 0.5 m, projecting between
+  the portals) are removed from LODs 0–1 and from the collider, which is then a trimesh for that
+  cell (Rapier heightfields cannot have holes). 16 cells on seed 1, 18–237 quads each.
+
+### Roads, structures, rail, pavements
+
+- Carriageway ribbons per edge segment with lane attributes (lateral offset, arc length) and
+  marking parameters; markings are drawn per fragment (`groundMaterials.ts`): dashed lane lines,
+  solid edge lines, double yellow centre lines (two-way highways, mountain roads, collectors),
+  painted medians with chevrons (arterials), yellow inner / white outer lines on one-way and
+  freeway carriageways, crosswalks at urban junctions and stop bars at signalled or yielding
+  approaches. No decal geometry, so nothing can z-fight.
+- Junctions: one polygon per node (arms sorted by angle, curb returns as quadratic Béziers),
+  fanned from the node, with curb faces and sidewalk corner pieces; cul-de-sac bulbs.
+- Sidewalks (urban sections): 15 cm curb face, top, outer face down below the terrain.
+- Bridges and viaducts: deck slab, parapets (1.05 m) with fascia, underside; piers every
+  34 m (viaduct) / 42 m (bridge) as cap beam + 1–3 columns down to the ground or the water bed.
+  Freeways: concrete median barrier.
+- Tunnels: tube (inner walls, ceiling, outer shell), wall-to-wall floor, portal headwalls where
+  a node joins tunnel and open edges.
+- Railway (`railBuild.ts`): ballast bed with shoulders, two tracks of rails at 1.435 m gauge,
+  sleepers every 0.65 m (LOD 0), decks with parapets on bridges and viaducts, piers every 30 m,
+  tunnel walls.
+- Pavements (`pavementBuild.ts`): runways (edge lines, centreline dashes, threshold bars,
+  aiming points, touchdown zones), taxiways (yellow centre and edge lines), concrete aprons and
+  quays, asphalt yards; polygons clipped to the cell and ear-clipped.
+- Building massing (`massBuild.ts`, placeholder for a later stage): building parts extruded with
+  flat roofs and a procedural facade (window grid by kind), LOD 0–2 all, LOD 3 only parts 25 m+
+  tall — so building colliders are never invisible.
+
+### Colliders
+
+Per streamed physics cell (created and destroyed with streaming, `Layer.Terrain` /
+`Layer.Static` from `physics.ts`):
+
+- terrain: Rapier heightfield 129 × 129 (2 m) of the graded ground, or a trimesh where the
+  cell has tunnel holes (`Layer.Terrain`, friction 0.9);
+- walkable extras as one trimesh: sidewalk tops and curb faces, deck and tunnel carriageways,
+  deck junctions, pavements (`Layer.Static`);
+- oriented boxes: building parts (from the city plan), parapets, median barriers, pier caps and
+  columns, tunnel walls and roofs, portal walls, rail decks and parapets (`Layer.Static`).
+
+Neighbouring heightfields share their border samples (both sample the same graded function at
+the same coordinates), so there is no seam; the e2e test casts rays straight down exactly on
+cell borders (401 rays on each border line through the spawn corner, more at 4 places) and
+requires every ray to hit within 0.35 m of `surfaceBelow`.
+
+### Water (`water.ts`)
+
+Ocean: a 23 km disc following the camera at y = 0 (harbour, marina and lagoon are at 0 and
+part of it); inland bodies with a surface above 0.05 m (Corona Reservoir 392 m, Lake Miramar
+42 m, Davios Lake 14 m, Wetlands channel 0.4 m) are triangulated from the spec polygons at their
+level. One shader: 6 directional waves for normals (3 on low quality), Fresnel reflection of
+the sky colours, depth colour from a half-float height texture of the terrain, shoreline foam,
+sun glints, fragments discarded where the ground is above the surface (depth precision at
+altitude). With the camera under the surface the fog turns to a short teal underwater fog and
+the audio space becomes `underwater`.
+
+### Lighting (temporary)
+
+`render/tempLighting.ts` only: hemisphere light, a directional sun (elevation 52°, shadows
+following the camera, texel-snapped), exponential fog that thins with altitude, a gradient sky
+dome with a sun disc, and `SkyStateToken` for the water. Delete the module and its two lines in
+`index.ts` when the sky / time-of-day / weather system lands.
+
+### WorldQuery (`query.ts`)
+
+| Member | Source |
+|---|---|
+| `groundHeight(x, z)` | graded terrain (`WorldData.groundHeight`), the function meshes and colliders use |
+| `surfaceBelow(x, y, z)` | highest walkable surface at or below y + 0.5: decks, tunnel floors, sidewalks (+15 cm), roofs of buildings in streamed cells, ground |
+| `waterLevel(x, z)` | water surface or null |
+| `locationName(x, z)` | water body / "Pacific Ocean" off land; zone + district on land |
+| `streetName(x, z)` | street within its corridor, or null |
+| `surfaceType(x, z)` | asphalt, concrete, grass, dirt, sand, water |
+| `isReady(x, z, r)` | colliders exist for every cell within r |
+
+### Debug commands (`window.__ISLA__.call(name, ...)`)
+
+`flyCam(on?)` (also F4: WASD, mouse look with pointer lock or right-drag, Shift ×6, Q/E down/up,
+wheel speed; emits `camera:override` { owner: 'flycam', active }), `teleport(x, y, z)`,
+`teleportGround(x, z, eye?, heading?, pitch?)`, `teleportTo(id, distance?, height?)` (POI,
+district, zone or water body id), `lookAt(x, y, z)`, `cameraPose()`, `worldInfo()` (cells by
+LOD, colliders, queue, build timings per LOD, start-up timings), `worldOverlay(on?)` (district
+borders and the road graph by class), `worldReady(x, z, r)`, `groundHeight(x, z)`,
+`worldSettle(timeoutMs?)`, `worldRayLine(x0, z0, x1, z1, n?)`, `worldColliderAt(x, z)`,
+`worldTint(layer, r, g, b)`. Profiler counters: `world.cellsVisual`, `world.cellsPhysics`,
+`world.colliders`, `world.pending`, `world.inFlight`, `world.jobsDone`, `world.applyMs`,
+`world.applyMsMax`, `world.buildMs.lod0…3`, `world.buildMs.physics`, `world.startupMs`.
+
+### Client measurements
+
+CLIENT_MEASUREMENTS
+
+### Client tests
+
+- `src/client/world/streaming/planner.test.ts` (Vitest): LOD rings and resolutions, ring
+  assignment and priorities, physics ring, keep-old-until-new, hysteresis, drops, capacity,
+  `isReady` bookkeeping, failure retry.
+- `tests/e2e/world.spec.ts` (Playwright): boots, checks the spawn is preloaded, casts rays on
+  the two cell borders through the spawn, teleports to Vespucci Pier, the airport terminal,
+  Corona Dam and the container terminal, waits for `isReady`, checks near cells streamed in,
+  sane ground heights and location names, and casts rays across each place and along the
+  nearest cell border.
+
 ## Map spec edits
 
 None. `data/world/isla-santos.map.json` is unchanged by this stage: no road waypoints or bridge
