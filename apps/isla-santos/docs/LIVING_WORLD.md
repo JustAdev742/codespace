@@ -221,10 +221,13 @@ are cleaned up.
 ## 6. Lights, grip and sound
 
 - **Conditions.** `conditions.ts` reads `GameClockToken` and `EnvironmentToken` through `tryGet`.
-  Without them it assumes 10:00, dry and clear.
-  - `trafficEnv(night, wet, hour, darken)` overrides night, wetness and hour.
-  - Its `darken` argument dims the scene by hand. It exists only to judge lamps before the sky
-    lane supplies real nights.
+  They come from the atmosphere system (`render/atmosphere`): the clock starts at 09:30 and runs a
+  day in 48 minutes; `?time=22` or `setTime(22)` sets the hour. Without them (the test range) it
+  assumes 10:00, dry and clear. The environment reports no rain yet (`wetness()` is 0).
+  - `trafficEnv(night, wet, hour, darken)` overrides night, wetness and hour. It is how wet grip
+    and wet braking are tested until there is weather.
+  - Its `darken` argument dims the scene by hand. It was made to judge lamps before real nights
+    existed; with the sky merged, `?time=22` is the honest way to see them.
 - **Lamps.**
   - Above `night() > 0.32`, every car's headlights and tail lights are on. Traffic draws them
     with per-instance emissive lamps, halos and an additive pool of light on the road ahead
