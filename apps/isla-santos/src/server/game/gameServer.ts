@@ -576,32 +576,45 @@ export class GameServer implements GameHost {
     return s;
   }
 
-  /** Seat the connection's character in a local session (reservation released after). */
+  /**
+   * Seat the connection's character in a local session. Joined goes out as the last step of
+   * the join (the client may send its next Join/Leave right after it); the registry ad,
+   * presence and the reservation release follow without holding the join.
+   */
   async #admit(conn: ClientConnection, s: GameSession, reservationId: string | null): Promise<void> {
+    const release = async () => {
+      if (reservationId) await this.d.registry.release(s.id, reservationId);
+    };
+    let p: ServerPlayer;
     try {
       if (s.closed || s.draining) throw new GameError(ErrorCode.Unavailable, 'that session is closing');
       if (s.full) throw new GameError(ErrorCode.SessionFull, 'that session is full');
-      const p = await this.#loadPlayer(conn, s);
-      if (conn.state !== 'lobby') return; // disconnected while loading
+      const stale = this.players.get(conn.principal!.accountId);
+      if (stale) await this.#removePlayer(stale, 'replaced');
+      p = await this.#loadPlayer(conn, s);
+      // re-check after the awaits: the connection or the session may be gone, the seat taken
+      if (conn.state !== 'lobby') throw new GameError(ErrorCode.InvalidState, 'connection closed while joining');
       if (s.closed || s.draining) throw new GameError(ErrorCode.Unavailable, 'that session is closing');
       if (s.full) throw new GameError(ErrorCode.SessionFull, 'that session is full');
-      const stale = this.players.get(p.accountId);
-      if (stale) await this.#removePlayer(stale, 'replaced');
-      const now = this.#clock();
-      this.players.set(p.accountId, p);
-      this.#sessionOf.set(p, s);
-      conn.player = p;
-      conn.session = s;
-      conn.state = 'session';
-      p.link = conn;
-      p.lastSavedAt = now;
-      s.add(p, this.#spawnFor(conn.character!), now);
-      this.d.log.info({ session: s.id, player: p.id, accountId: p.accountId, players: s.size }, '[game] player joined');
+    } catch (err) {
+      await release();
+      throw err;
+    }
+    const now = this.#clock();
+    this.players.set(p.accountId, p);
+    this.#sessionOf.set(p, s);
+    conn.player = p;
+    conn.session = s;
+    conn.state = 'session';
+    p.link = conn;
+    p.lastSavedAt = now;
+    s.add(p, this.#spawnFor(conn.character!), now);
+    this.d.log.info({ session: s.id, player: p.id, accountId: p.accountId, players: s.size }, '[game] player joined');
+    void (async () => {
       await this.#setPresence(p, s);
       await this.#publish(s);
-    } finally {
-      if (reservationId) await this.d.registry.release(s.id, reservationId);
-    }
+      await release();
+    })().catch((err: unknown) => this.d.log.warn({ err: errText(err), session: s.id }, '[game] post-join bookkeeping failed'));
   }
 
   async #loadPlayer(conn: ClientConnection, s: GameSession): Promise<ServerPlayer> {
