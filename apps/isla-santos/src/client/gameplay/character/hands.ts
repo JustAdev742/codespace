@@ -82,6 +82,10 @@ export interface HandBuild {
     fingers: number;
     /** Most separate fingers seen beyond one cut. */
     pieces: number;
+    /** The pose rule's score for the palm side: far from zero when the pose is plain. */
+    pose?: number;
+    /** Vertices in the piece read as the thumb (0: none found). */
+    thumbVertices?: number;
     reason?: string;
   };
 }
@@ -198,6 +202,11 @@ function estimateFrame(wrist: THREE.Vector3, elbow: THREE.Vector3, side: 0 | 1, 
 }
 
 /** A piece of the hand beyond a cut: its points and how far toward the fingertips it reaches. */
+/** A thumb's middle lies at least this far from the middle of the fingers, in half finger-block widths. */
+const THUMB_OUT = 0.5;
+/** At least this share of a thumb's points lies on its own side of the fingers' middle. */
+const THUMB_ONE_SIDED = 0.85;
+
 interface Piece {
   members: number[];
   reach: number;
@@ -349,14 +358,15 @@ export function buildHand(src: HandSource): HandBuild {
   let stamp = 0;
   /**
    * Walk back from the fingertips. `web` is the deepest cut that still has three fingers
-   * apart; `thumbPiece` the largest piece that never reaches the fingertips, at the deepest
-   * cut where it is still apart from the rest.
+   * apart; `thumbPiece` the piece that never reaches the fingertips and sticks out to one side
+   * of the fingers, at the deepest cut where it is still apart from the rest.
    */
   const read = () => {
     let web = -1, most = 0;
-    let thumbPiece: Piece | null = null;
-    let thumbCut = 0;
     let fingersSeen = false;
+    // Every piece that stays short of the fingertips, as it was at its deepest cut. A piece
+    // keeps its far end while the cut moves back, so that names it.
+    const short = new Map<number, { piece: Piece; cut: number }>();
     const step = 0.0125 * nominal;
     for (let back = step; back < 0.8 * tip; back += step) {
       const cut = tip - back;
@@ -370,11 +380,35 @@ export function buildHand(src: HandSource): HandBuild {
         fingersSeen = true;
         web = back;
       }
-      // Once the fingers have joined, a separate piece on its own is the thumb.
-      if (fingersSeen && fingers.length <= 2 && others.length > 0) {
-        const largest = others.reduce((a, b) => (b.members.length > a.members.length ? b : a));
-        thumbPiece = largest;
-        thumbCut = cut;
+      // Once the fingers have joined, a separate piece on its own may be the thumb.
+      if (fingersSeen && fingers.length <= 2) for (const p of others) short.set(Math.round(p.reach * 1e5), { piece: p, cut });
+    }
+    // The thumb lies wholly to one side of the fingers. A cuff, a watch or a bracelet also ends
+    // short of the fingertips, but it wraps the hand: its points sit on both sides of the
+    // middle (street-f's jacket cuff was once taken for her thumb, on both hands).
+    let thumbPiece: Piece | null = null;
+    let thumbCut = 0;
+    if (short.size > 0) {
+      const off = (i: number) => tmp.subVectors(points[i]!, wrist).dot(across);
+      // The fingers alone: beyond the reach of any thumb.
+      const fingerSide: number[] = [];
+      for (let i = 0; i < points.length; i++) if (weight[i]! >= 0.5 && s[i]! > 0.75 * tip) fingerSide.push(off(i));
+      if (fingerSide.length >= 12) {
+        const lo = quantile(fingerSide, 0.02), hi = quantile(fingerSide, 0.98);
+        const mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2, 1e-4);
+        let bestOut = THUMB_OUT;
+        for (const { piece, cut } of short.values()) {
+          let mean = 0;
+          for (const i of piece.members) mean += off(i);
+          mean = mean / piece.members.length - mid;
+          let same = 0;
+          for (const i of piece.members) if ((off(i) - mid) * mean > 0) same++;
+          const out = Math.abs(mean) / half;
+          if (same < THUMB_ONE_SIDED * piece.members.length || out <= bestOut) continue;
+          bestOut = out;
+          thumbPiece = piece;
+          thumbCut = cut;
+        }
       }
     }
     return { web, most, thumbPiece, thumbCut };
@@ -436,7 +470,7 @@ export function buildHand(src: HandSource): HandBuild {
     centre: v3(wrist.clone().addScaledVector(dir, 0.33 * tip).addScaledVector(palm, 0.012)), halfThickness: 0.007 * height,
     toKnuckles: GRIP_BEHIND * fingerLen, thumbFound: thumbSet.size > 0,
   };
-  const report: HandBuild['report'] = { vertices: samples.length, measured: true, agree, fingers: measuredFingers, pieces: found.most };
+  const report: HandBuild['report'] = { vertices: samples.length, measured: true, agree, fingers: measuredFingers, pieces: found.most, pose: poseScore, thumbVertices: thumbSet.size };
 
   // --- how much of each point is the thumb ----------------------------------------------------
   const tOf = (p: THREE.Vector3) => (p.x - wrist.x) * thumb.x + (p.y - wrist.y) * thumb.y + (p.z - wrist.z) * thumb.z;

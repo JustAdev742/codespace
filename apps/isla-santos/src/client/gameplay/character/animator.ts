@@ -129,8 +129,13 @@ interface Foot {
   lift: number;
   /** Seconds since landing. */
   stanceTime: number;
-  /** Phase-locked lift request deferred until the other foot lands (walking). */
-  pendingLift: boolean;
+  /** Index of the gait cycle whose swing this foot has taken (see #stepFeet). */
+  turn: number;
+  /** Its turn to swing has come and it waits for the other foot to land (walking). */
+  due: boolean;
+  /** Gait cycle this foot is in, counted from its lift time, and the share of it done. */
+  cycle: number;
+  u: number;
   /** Ankle (world) as last solved. */
   ankle: THREE.Vector3;
   /** Highest hips height (character space) at which this planted foot is still reachable. */
@@ -141,7 +146,7 @@ function makeFoot(side: -1 | 1): Foot {
   return {
     side, name: side < 0 ? 'L' : 'R', planted: true, origin: new THREE.Vector3(), yaw: 0, pitch: 0, slope: 0,
     from: new THREE.Vector3(), relFrom: new THREE.Vector3(), target: new THREE.Vector3(), fromYaw: 0, fromPitch: 0, t: 0, dur: 0.3, liftHeight: 0.05, kind: 'step', lift: 0,
-    stanceTime: 0, pendingLift: false, ankle: new THREE.Vector3(), room: Infinity,
+    stanceTime: 0, turn: -Infinity, due: false, cycle: 0, u: 0, ankle: new THREE.Vector3(), room: Infinity,
   };
 }
 
@@ -196,6 +201,8 @@ export class Animator {
 
   #initialized = false;
   #phase = 0;
+  /** Whole gait cycles completed since the character set off. */
+  #turns = 0;
   #moving = false;
   #time = 0;
   #speed = 0;
@@ -264,7 +271,7 @@ export class Animator {
       f.pitch = 0;
       f.slope = 0;
       f.stanceTime = 1;
-      f.pendingLift = false;
+      f.turn = -Infinity;
     }
     this.#heading = heading;
     this.#rootY = position.y;
@@ -421,34 +428,70 @@ export class Animator {
         const behindR = (R.origin.x - inp.position.x) * dirx + (R.origin.z - inp.position.z) * dirz;
         const first = behindL <= behindR ? L : R;
         this.#phase = first === L ? (beta / 2 + 0.5) % 1 : beta / 2;
-        if (first.planted && (first === L ? R : L).planted) this.#beginSwing(first, inp.position, Math.max(0.2, (0.5 - beta / 2) / g.cadence), g.lift, 'step');
+        this.#turns = 0;
+        L.turn = R.turn = -Infinity;
+        if (first.planted && (first === L ? R : L).planted) {
+          first.turn = Math.floor(this.#phase - beta - (first.side < 0 ? 0 : 0.5));
+          this.#beginSwing(first, inp.position, Math.max(0.2, (0.5 - beta / 2) / g.cadence), g.lift, 'step');
+        }
       }
-      const prev = this.#phase;
-      this.#phase = (this.#phase + g.cadence * dt) % 1;
-      for (const f of this.#feet) {
-        const liftAt = (beta + (f.side < 0 ? 0 : 0.5)) % 1;
-        if (crossed(prev, this.#phase, liftAt) && f.planted) f.pendingLift = true;
-      }
-    } else {
-      for (const f of this.#feet) f.pendingLift = false;
+      const next = this.#phase + g.cadence * dt;
+      this.#turns += Math.floor(next);
+      this.#phase = next % 1;
     }
     this.#moving = moving;
 
+    // Each foot swings for the first `window` of the cycle that starts at its lift time, and
+    // takes one swing a cycle. The rule is a state, not an event: a planted foot that is
+    // inside its window and has not taken that cycle's swing lifts, with the time the window
+    // has left. An event (the phase passing the lift time) is lost whenever the foot is in
+    // the air at that instant or the lift time moves with the speed, and a foot that misses
+    // its turn is dragged until it is left behind, steps late and misses the next turn as
+    // well: a limp that never ends.
+    //
+    // A frame is a coarse clock for this: at a run one frame moves the body 7 cm, and a foot
+    // kept on the ground for that long past its time pulls the hips down by as much. So the
+    // foot leaves on the last frame before its time, never on the first one after.
+    const window = 1 - beta;
+    const lead = moving ? g.cadence * dt : 0;
+    for (const f of this.#feet) {
+      const cycle = this.#turns + this.#phase - beta - (f.side < 0 ? 0 : 0.5);
+      f.cycle = Math.floor(cycle);
+      f.u = cycle - f.cycle;
+      // The window that opens before the next frame counts as open.
+      if (f.u >= 1 - lead) {
+        f.cycle++;
+        f.u -= 1;
+      }
+      f.due = false;
+    }
+    // Both feet down and both due (a landing from a jump during the run's flight phase): the
+    // one further into its window stays as the stance foot.
+    if (moving && L.planted && R.planted && L.u < window && R.u < window && L.turn < L.cycle && R.turn < R.cycle) {
+      const stays = L.u > R.u ? L : R;
+      stays.turn = stays.cycle;
+    }
     for (const f of this.#feet) {
       const other = f === L ? R : L;
-      if (f.planted) {
-        f.stanceTime += dt;
-        if (f.pendingLift && (beta < 0.5 || other.planted)) {
-          f.pendingLift = false;
-          this.#beginSwing(f, inp.position, (1 - beta) / g.cadence, g.lift, 'step');
+      if (!f.planted) continue;
+      f.stanceTime += dt;
+      const open = moving && f.u < window;
+      if (open && f.turn < f.cycle) {
+        if (beta < 0.5 || other.planted) {
+          f.turn = f.cycle;
+          // A late start lands late rather than rushing: never under 60 % of a full swing.
+          this.#beginSwing(f, inp.position, Math.max(window - f.u, 0.6 * window) / g.cadence, g.lift, 'step');
           continue;
         }
-        // Left behind (sudden starts, shoves, sharp turns at speed): the hips would have to
-        // sink too far to keep this foot, so it steps now.
-        if (f.room < this.bind.j('hips').y - 0.2 * this.legLength) {
-          f.pendingLift = false;
-          this.#beginSwing(f, inp.position, 0.2, Math.max(0.06, g.lift * 0.7), moving ? 'step' : 'scuff');
-        }
+        f.due = true;
+      }
+      // Left behind (sudden starts, shoves, sharp turns at speed): the hips would have to
+      // sink too far to keep this foot, so it steps now. Inside its window that is its
+      // swing; before it, the foot lands and takes its turn straight after, back in step.
+      if (f.room < this.bind.j('hips').y - 0.2 * this.legLength) {
+        if (open) f.turn = f.cycle;
+        f.due = false;
+        this.#beginSwing(f, inp.position, 0.2, Math.max(0.06, g.lift * 0.7), moving ? 'step' : 'scuff');
       }
     }
 
@@ -601,7 +644,7 @@ export class Animator {
       f.stanceTime = 0;
       f.pitch = 0;
       f.yaw = inp.heading;
-      f.pendingLift = false;
+      f.turn = -Infinity;
     }
   }
 
@@ -621,7 +664,7 @@ export class Animator {
       f.stanceTime = 0;
       f.pitch = 0;
       f.yaw = inp.heading;
-      f.pendingLift = false;
+      f.turn = -Infinity;
     }
     this.onFootstep?.({
       side: 'L',
@@ -836,7 +879,7 @@ export class Animator {
       // Runners come up onto the ball of the foot much earlier in the stance than walkers.
       const run = smoothstep01((g.speed - 2.4) / 1.4);
       if (this.#moving) {
-        const s = f.pendingLift ? 1 : Math.min(1, (f.stanceTime * g.cadence) / beta);
+        const s = f.due ? 1 : Math.min(1, (f.stanceTime * g.cadence) / beta);
         const rise = 0.55 - 0.25 * run;
         target = g.heel * (1 - smoothstep01(s / 0.2)) - g.toe * smoothstep01((s - rise) / (1 - rise));
       }
@@ -886,7 +929,3 @@ export class Animator {
 }
 
 /** True if a cyclic value moving from a to b (forward, wrapping at 1) passed c. */
-function crossed(a: number, b: number, c: number): boolean {
-  if (a <= b) return c > a && c <= b;
-  return c > a || c <= b;
-}
