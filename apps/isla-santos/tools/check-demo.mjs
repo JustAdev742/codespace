@@ -38,6 +38,13 @@ const site = path.join(root, 'dist/demo'), modelDir = path.join(root, 'dist/demo
 if (!argv.includes('--no-build')) execFileSync('node', [path.join(root, 'tools/build-demo.mjs'), '--test-assets'], { cwd: root, stdio: 'inherit' });
 
 const PREFIX = '/a/b/';
+/**
+ * How long a walk of 3 m may take (ms). Behaviour, not speed, is checked: under software
+ * rendering a frame takes 0.4 s or more (measured with and without the far city: 0.43 and 0.41 s
+ * at quality low), the game simulates at most five 1/60 s steps a frame, and other work on the
+ * machine slows it further, so 3 m of walking can take most of a minute.
+ */
+const WALK_WAIT = 90_000;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff': 'font/woff', '.woff2': 'font/woff2', '.json': 'application/json' };
 const POLICY = [
   "default-src 'none'", "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'",
@@ -135,7 +142,9 @@ try {
   const start = await until(() => call('player'), (p) => p.loaded && p.grounded && !p.settling, 120_000);
   check('the player stands on the ground with its model loaded', start.loaded && start.grounded && start.mode === 'onfoot', `mode ${start.mode}, y ${start.position.y.toFixed(1)}`);
   await page.keyboard.down('KeyW');
-  const walked = await until(() => call('player'), (p) => Math.hypot(p.position.x - start.position.x, p.position.z - start.position.z) > 3, 30_000);
+  // A generous wait: software rendering on a busy machine runs a frame in half a second or more,
+  // and the game simulates at most five steps a frame, so it runs slow motion here (WALK_WAIT).
+  const walked = await until(() => call('player'), (p) => Math.hypot(p.position.x - start.position.x, p.position.z - start.position.z) > 3, WALK_WAIT);
   await page.keyboard.up('KeyW');
   const stride = Math.hypot(walked.position.x - start.position.x, walked.position.z - start.position.z);
   check('W walks the player forward', stride > 3, `${stride.toFixed(1)} m`);
@@ -252,7 +261,7 @@ try {
   await fingers('touchStart', [glass(150, 290)]);
   await fingers('touchMove', [glass(150, 240)]);
   await fingers('touchMove', [glass(150, 180)]);
-  const walked = await until(() => call('player'), (p) => Math.hypot(p.position.x - start.position.x, p.position.z - start.position.z) > 3, 30_000);
+  const walked = await until(() => call('player'), (p) => Math.hypot(p.position.x - start.position.x, p.position.z - start.position.z) > 3, WALK_WAIT);
   await fingers('touchEnd', []);
   const stride = Math.hypot(walked.position.x - start.position.x, walked.position.z - start.position.z);
   check('phone: the stick moves the player', stride > 3, `${stride.toFixed(1)} m`);

@@ -1,334 +1,772 @@
 /**
- * The sky model: where the sun and the moon stand at a time of day, how much light the
- * atmosphere scatters towards the eye from any direction, and what each kind of weather does to
- * it. Pure arithmetic (no Three.js) so it runs in tests; skyDome.ts carries the same atmosphere
- * as GLSL, line for line, and draws it per pixel. The CPU copy here is what the lights, the fog
- * and the exposure are derived from, so they always agree with the sky on screen.
+ * The sky model: one description of the sky for a clock time, from which the dome's pixels, the
+ * sun's, moon's and sky's light, the fog colour and the exposure are all derived, so they always
+ * agree. Pure arithmetic on typed arrays (no Three.js): render/atmosphere/ draws with it.
  *
- * Atmosphere: single scattering through an exponential Rayleigh and Mie atmosphere on a round
- * planet, with ozone absorption on the sun's path. Sunlight reaching a point of the view ray is
- * attenuated with a closed-form Chapman function (Schüler, "An Approximation to the Chapman
- * Grazing-Incidence Function for Atmospheric Scattering", GPU Pro 3), which also yields the
- * planet's shadow: that is what turns the zenith deep blue and the horizon red at dusk, with no
- * colour keys. A small isotropic term stands in for multiple scattering.
+ * UNITS. Scene-referred linear light in which a white wall facing the noon sun has radiance of
+ * about 1 (the sun's irradiance on the ground at noon is about π). Emissive surfaces of about
+ * 0.2 read as a lit lamp at night.
  *
- * Units: radiance and irradiance are in scene units, in which a white surface facing the noon
- * sun is about 1. Directions are unit vectors in world axes (x east, y up, z south).
+ * THE LOOKUP. The physical atmosphere (atmosphere.ts) is too slow to evaluate per pixel, so the
+ * sky is baked into a small table over (compass azimuth, elevation): LUT_W × LUT_H texels, the
+ * rows crowding towards the horizon (elevation = 90° · v²) where the sky changes fastest. Three
+ * blocks of that size are stacked:
+ *   0  everything that varies slowly across the sky: Rayleigh and multiple scattering of the
+ *      sun's and the moon's light, and the night sky's own glow
+ *   1  the sun's light scattered once by haze, WITHOUT its phase function
+ *   2  the same for the moon
+ * so the sharp forward lobe of the haze (the glow around the sun) is applied per pixel:
+ *   radiance(v) = B0(v) + B1(v) · phase(v · sun) + B2(v) · phase(v · moon)
+ *
+ * KEYFRAMES. A table is baked for a moment in time (a keyframe). Three exist: the two the
+ * current table is blended from and the next one, baked a few rows per frame while the clock
+ * runs towards it. Clock jumps rebuild two keyframes at once. A stopped clock costs nothing.
+ *
+ * TWILIGHT. The real sky is ten thousand times darker at dusk than at noon and a million times
+ * darker under the moon; the eye adapts, a renderer with a few stops of exposure cannot. Part of
+ * that adaptation is therefore folded into the light itself: naturalGain() scales sunlight and
+ * the sunlit sky up as the sun sinks, the moon is far brighter than the real one, and exposure
+ * (exposureFor) only has to cover a factor of about five between noon and night. Everything that
+ * emits its own light (windows, lamps, signs) can then use one brightness all day.
  */
 
-export type RGB = [number, number, number];
-export type Vec = [number, number, number];
+import { Atmosphere, BETA_R, CLEAR_AIR, EYE_ALT, miePhase, type Air, type RGB } from './atmosphere';
+import { azimuth, elevation, moonDirection, moonElongation, moonIllumination, starRotation, sunDirection, type Vec3 } from './ephemeris';
 
-/** Latitude of the island and the sun's declination (degrees): a subtropical early summer. */
-const LATITUDE = 24;
-const DECLINATION = 14;
-const MOON_DECLINATION = -9;
+export const LUT_W = 64;
+export const LUT_H = 32;
+export const LUT_BLOCKS = 3;
+/** Floats in one table: three blocks of RGB. */
+export const LUT_FLOATS = LUT_W * LUT_H * LUT_BLOCKS * 3;
+/** Entries of the horizon ring the fog takes its colour from. */
+export const RING = 16;
+
+const TEX = LUT_W * LUT_H;
+/** Columns of the half table baked relative to the light source (0° to 180° away from it). */
+const HALF_W = 33;
 const RAD = Math.PI / 180;
+const TAU = Math.PI * 2;
 
-/** Planet radius and the eye's altitude (m). The game's altitude range changes nothing visible. */
-const R0 = 6360e3;
-const EYE = 300;
-const TOP = 60e3;
-/** Scale heights (m). */
-const HR = 8000;
-const HM = 1200;
-/** Sea-level scattering coefficients (1/m): Rayleigh per channel, Mie (scattering; extinction is 1/0.9 of it). */
-export const BETA_R: RGB = [5.802e-6, 13.558e-6, 33.1e-6];
-const BETA_M = 3.996e-6;
-/** Zenith optical depth of the ozone layer per channel. */
-const OZONE: RGB = [0.00975, 0.0282, 0.00128];
-const OZONE_ALT = 25e3;
-/** Sunlight above the atmosphere, scaled so the noon sun delivers about π on the ground. */
-export const SUN_E: RGB = [4.05, 3.97, 3.93];
-/** Moonlight relative to sunlight: far brighter than the real 2.5e-6, so nights stay readable. */
-export const MOON_K = 0.0105;
-/** Share of the scattered light scattered once more (stands in for multiple scattering). */
-const MULTI = 0.34;
-/** View samples of the march. skyDome.ts uses the same count. */
-export const SKY_STEPS = 12;
-
-/**
- * Direction to the sun at `hour` (0–24, local solar time): hour angle from noon, the island's
- * latitude and the declination give east, north and up; north is −z.
- */
-export function sunDirection(hour: number, out: Vec = [0, 0, 0], declination = DECLINATION): Vec {
-  const H = (hour - 12) * 15 * RAD, lat = LATITUDE * RAD, dec = declination * RAD;
-  const e = -Math.cos(dec) * Math.sin(H);
-  const n = Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(H);
-  const u = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H);
-  const l = Math.hypot(e, n, u) || 1;
-  out[0] = e / l;
-  out[1] = u / l;
-  out[2] = -n / l;
-  return out;
+/** Everything about the look that is a choice rather than physics. */
+export interface SkyTuning {
+  air: Air;
+  /** Asymmetry of the haze's phase function. */
+  mieG: number;
+  /** Sun irradiance above the atmosphere. Bluish, so that the noon sun reaches the ground warm white. */
+  sunToa: RGB;
+  /** Full-moon irradiance above the atmosphere: far above the real one (see TWILIGHT). */
+  moonToa: RGB;
+  /** Radiance of the moonless night sky at the zenith (airglow and scattered starlight). */
+  nightSky: RGB;
+  /**
+   * The city's own light: ambient irradiance on every surface once daylight has gone (it comes
+   * up as the sun sinks from 6° above to 6° below the horizon). Street lamps are local; this is
+   * what all the lit windows and lamps add up to, and what keeps streets readable on a moonless
+   * night. Diffuse light only: nothing mirrors it.
+   */
+  cityFill: RGB;
+  /**
+   * Bounce light: share of the light the sun, the moon and the sky put on the surroundings that
+   * comes back as ambient light on upward-facing surfaces (a renderer without global
+   * illumination has none, and its shadows go black), and its tint (the mean colour of what
+   * reflects it).
+   */
+  bounce: number;
+  bounceTint: RGB;
+  /**
+   * How much of the moon's light the air scatters, relative to the physical amount. The moon is
+   * far brighter here than the real one so that it can light the streets; a sky lit in
+   * proportion would be a dusk-blue one with no stars.
+   */
+  moonSky: number;
+  /** The moon's haze glow relative to the physical one (the full glow reads as a grey blob). */
+  moonHaze: number;
+  /** Steps of the ray march through the atmosphere per table texel. */
+  steps: number;
+  /** How much thicker than the real air the fog's air is: aerial perspective on an island 16 km wide. */
+  aerial: number;
+  /** Ground mist: extinction per metre at sea level at its morning peak, and all day. */
+  mistPeak: number;
+  mistBase: number;
 }
 
-/** Direction to the (always full) moon: opposite the sun in hour angle, on its own declination. */
-export function moonDirection(hour: number, out: Vec = [0, 0, 0]): Vec {
-  return sunDirection(hour + 12, out, MOON_DECLINATION);
-}
-
-/** Hours at which the sun's centre crosses the horizon: [sunrise, sunset]. */
-export function daylightHours(): [number, number] {
-  const h0 = Math.acos(-Math.tan(LATITUDE * RAD) * Math.tan(DECLINATION * RAD)) / RAD / 15;
-  return [12 - h0, 12 + h0];
-}
-
-/**
- * Chapman function: optical depth, in units of (scale height × sea-level density), from height
- * `h` (in scale heights) to space along a ray whose zenith cosine is `c`. `X` is the planet
- * radius in scale heights. Rays that dip below the surface return a huge depth: the planet's
- * shadow.
- */
-export function chapman(X: number, h: number, c: number): number {
-  const k = Math.sqrt(X + h);
-  if (c >= 0) return (k / (k * c + 1)) * Math.exp(-h);
-  const x0 = Math.sqrt(1 - c * c) * (X + h);
-  const k0 = Math.sqrt(x0);
-  return 2 * k0 * Math.exp(Math.min(X - x0, 50)) - (k / (1 - k * c)) * Math.exp(-h);
-}
-
-/** Atmosphere state that varies with the weather. */
-export interface Air {
-  /** Aerosol load: 1 is a clear day, 3 a hazy one. Scales Mie scattering. */
-  haze: number;
-  /** Mie phase asymmetry (0.76 clear – 0.6 humid, more forward glow when high). */
-  g: number;
-}
-
-const tmpT: RGB = [0, 0, 0];
-
-/**
- * Share of the light from direction `s` (a sun or a moon) that reaches a point at altitude
- * `alt` (m) above sea level, per channel.
- */
-export function transmittance(alt: number, s: Vec, air: Air, out: RGB = [0, 0, 0]): RGB {
-  const c = s[1];
-  const r = R0 + alt;
-  const dR = HR * chapman(R0 / HR, alt / HR, c);
-  const dM = HM * chapman(R0 / HM, alt / HM, c) * (BETA_M / 0.9) * air.haze;
-  // Ozone: a thin layer at 25 km; its slant path follows from the angle the ray crosses it at.
-  const sin2 = Math.max(0, 1 - c * c) * ((r * r) / ((R0 + OZONE_ALT) * (R0 + OZONE_ALT)));
-  const mO = Math.min(1 / Math.sqrt(Math.max(1 - sin2, 1e-4)), 14) * (c < 0 ? 2 : 1);
-  for (let k = 0; k < 3; k++) out[k] = Math.exp(-Math.min(BETA_R[k]! * dR + dM + OZONE[k]! * mO, 80));
-  return out;
-}
-
-/** Henyey–Greenstein phase function. */
-function phaseM(cos: number, g: number): number {
-  const g2 = g * g;
-  return ((1 - g2) / Math.pow(1 + g2 - 2 * g * cos, 1.5)) / (4 * Math.PI);
-}
-
-/**
- * Radiance of the clear sky in direction v (unit) lit from direction `s` with irradiance `E`
- * above the atmosphere. Directions below the horizon return the horizon's value.
- */
-export function skyRadiance(v: Vec, s: Vec, E: RGB, air: Air, out: RGB = [0, 0, 0]): RGB {
-  const r0 = R0 + EYE;
-  const mu = Math.max(v[1], 0.004);
-  // Renormalise the horizontal part so the direction stays a unit vector.
-  const hs = Math.sqrt(Math.max(0, 1 - mu * mu)) / (Math.hypot(v[0], v[2]) || 1);
-  const vx = v[0] * hs, vz = v[2] * hs;
-  const cosG = vx * s[0] + mu * s[1] + vz * s[2];
-  const rt = R0 + TOP;
-  const tTop = -r0 * mu + Math.sqrt(r0 * r0 * (mu * mu - 1) + rt * rt);
-  const pR = (3 / (16 * Math.PI)) * (1 + cosG * cosG);
-  const pM = phaseM(cosG, air.g);
-  const bM = BETA_M * air.haze, bMe = bM / 0.9;
-  let oR = 0, oM = 0;
-  out[0] = out[1] = out[2] = 0;
-  const N = SKY_STEPS;
-  for (let i = 0; i < N; i++) {
-    // Quadratic spacing: short steps near the eye, where the air is dense.
-    const a0 = i / N, a1 = (i + 1) / N, am = (i + 0.5) / N;
-    const t = tTop * am * am, dt = tTop * (a1 * a1 - a0 * a0);
-    const r = Math.sqrt(r0 * r0 + t * t + 2 * r0 * t * mu);
-    const h = Math.max(r - R0, 0);
-    const dR = Math.exp(-h / HR), dM = Math.exp(-h / HM);
-    oR += dR * dt * 0.5;
-    oM += dM * dt * 0.5;
-    // Zenith cosine of the light at the sample.
-    const c = (r0 * s[1] + t * cosG) / r;
-    transmittance(h, [Math.sqrt(Math.max(0, 1 - c * c)), c, 0], air, tmpT);
-    for (let k = 0; k < 3; k++) {
-      const view = Math.exp(-(BETA_R[k]! * oR + bMe * oM));
-      const sR = BETA_R[k]! * dR, sM = bM * dM;
-      out[k]! += E[k]! * view * dt * (tmpT[k]! * (sR * pR + sM * pM) + MULTI * (sR + sM) * multi(h, c, k) / (4 * Math.PI));
-    }
-    oR += dR * dt * 0.5;
-    oM += dM * dt * 0.5;
-  }
-  return out;
-}
-
-/**
- * Light scattered more than once: taken as the light that reaches 14 km above the sample (above
- * most of the planet's shadow), which is what keeps the twilight sky alight after sunset.
- */
-function multi(h: number, c: number, k: number): number {
-  const hh = (h + 14e3) / HR;
-  const d = HR * chapman(R0 / HR, hh, c);
-  return Math.exp(-Math.min(BETA_R[k]! * d * 1.6, 80));
-}
-
-// ---------------------------------------------------------------------------------------------
-// Weather
-// ---------------------------------------------------------------------------------------------
-
-export type WeatherId = 'clear' | 'cloudy' | 'overcast' | 'rain' | 'storm' | 'fog';
-
-export interface Weather {
-  /** Share of the sky covered by cloud, and how thick (dark underneath) the cloud is. */
-  cover: number;
-  thick: number;
-  /** Aerosol load (see Air.haze) and ground fog density relative to a clear day. */
-  haze: number;
-  fog: number;
-  /** Rain intensity 0–1 and wind speed (m/s). */
-  rain: number;
-  wind: number;
-  /** Share of the direct sunlight the cloud takes away. */
-  shade: number;
-  /** Lightning strikes per minute. */
-  lightning: number;
-}
-
-export const WEATHER: Record<WeatherId, Weather> = {
-  clear: { cover: 0.14, thick: 0.15, haze: 1, fog: 1, rain: 0, wind: 3, shade: 0, lightning: 0 },
-  cloudy: { cover: 0.5, thick: 0.35, haze: 1.3, fog: 1.15, rain: 0, wind: 5, shade: 0.25, lightning: 0 },
-  overcast: { cover: 0.93, thick: 0.6, haze: 1.8, fog: 1.7, rain: 0, wind: 6, shade: 0.86, lightning: 0 },
-  rain: { cover: 0.98, thick: 0.78, haze: 2.2, fog: 2.6, rain: 0.6, wind: 8, shade: 0.93, lightning: 0 },
-  storm: { cover: 1, thick: 0.95, haze: 2.4, fog: 3.4, rain: 1, wind: 16, shade: 0.97, lightning: 5 },
-  fog: { cover: 0.65, thick: 0.3, haze: 3.2, fog: 9, rain: 0, wind: 1, shade: 0.6, lightning: 0 },
+export const DEFAULT_TUNING: SkyTuning = {
+  air: CLEAR_AIR,
+  mieG: 0.8,
+  sunToa: [3.42, 3.6, 3.88],
+  moonToa: [0.18, 0.222, 0.294],
+  nightSky: [0.003, 0.0048, 0.011],
+  cityFill: [0.11, 0.13, 0.19],
+  bounce: 0.26,
+  bounceTint: [1, 0.93, 0.82],
+  moonSky: 0.15,
+  moonHaze: 0.4,
+  steps: 20,
+  aerial: 2,
+  mistPeak: 4.5e-4,
+  mistBase: 1.5e-5,
 };
 
-export const WEATHER_IDS = Object.keys(WEATHER) as WeatherId[];
-
-export function isWeather(id: string): id is WeatherId {
-  return id in WEATHER;
+function clamp01(x: number): number {
+  return x < 0 ? 0 : x > 1 ? 1 : x;
 }
 
-/** Move `cur` towards `target` by fraction k (0–1), field by field. */
-export function blendWeather(cur: Weather, target: Weather, k: number): void {
-  for (const key of Object.keys(cur) as Array<keyof Weather>) cur[key] += (target[key] - cur[key]) * k;
-}
-
-/**
- * What follows what: weights of the next weather given the current one. Fair weather dominates;
- * rain comes in through cloud and leaves through cloud; fog belongs to the early morning.
- */
-export function nextWeather(current: WeatherId, hour: number, rnd: number): WeatherId {
-  const morning = hour >= 4 && hour < 9;
-  const table: Record<WeatherId, Partial<Record<WeatherId, number>>> = {
-    clear: { clear: 5, cloudy: 3, fog: morning ? 1.5 : 0 },
-    cloudy: { clear: 4, cloudy: 2, overcast: 2.5 },
-    overcast: { cloudy: 3, overcast: 1.5, rain: 3 },
-    rain: { overcast: 3, rain: 1.5, storm: 1.5, cloudy: 1 },
-    storm: { rain: 4, overcast: 1 },
-    fog: { clear: 3, cloudy: 2, fog: morning ? 1 : 0 },
-  };
-  const row = table[current];
-  let total = 0;
-  for (const w of Object.values(row)) total += w ?? 0;
-  let r = rnd * total;
-  for (const [id, w] of Object.entries(row)) {
-    r -= w ?? 0;
-    if (r <= 0) return id as WeatherId;
-  }
-  return current;
-}
-
-// ---------------------------------------------------------------------------------------------
-// What the lights are derived from
-// ---------------------------------------------------------------------------------------------
-
-export interface SkyLight {
-  /** Direction to and irradiance of the light that casts shadows (the sun by day, the moon by night). */
-  dir: Vec;
-  light: RGB;
-  /** True when that light is the moon. */
-  moon: boolean;
-  sun: Vec;
-  moonDir: Vec;
-  /** Sky radiance straight up and averaged round the horizon. */
-  zenith: RGB;
-  horizon: RGB;
-  /** 0 by day, 1 at night (windows light up as it rises). */
-  night: number;
-  /** Exposure that keeps this light level readable. */
-  exposure: number;
-}
-
-const DIRS: Vec[] = [];
-for (let i = 0; i < 6; i++) DIRS.push([Math.cos((i / 6) * Math.PI * 2) * 0.9994, 0.035, Math.sin((i / 6) * Math.PI * 2) * 0.9994]);
-
-function lum(c: RGB): number {
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-}
-
-function smooth(a: number, b: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+function smoothstep(a: number, b: number, x: number): number {
+  const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 }
 
-/** Everything the lighting needs for `hour` under weather `w`. */
-export function skyLight(hour: number, w: Weather, out?: SkyLight): SkyLight {
-  const o: SkyLight = out ?? { dir: [0, 1, 0], light: [0, 0, 0], moon: false, sun: [0, 1, 0], moonDir: [0, 1, 0], zenith: [0, 0, 0], horizon: [0, 0, 0], night: 0, exposure: 1 };
-  sunDirection(hour, o.sun);
-  moonDirection(hour, o.moonDir);
-  const air: Air = { haze: w.haze, g: 0.76 - 0.05 * Math.min(3, w.haze - 1) };
-  // The sun casts the shadows until it is just under the horizon, then the moon takes over; each
-  // fades out towards the hand-over so the light never jumps.
-  const sunUp = smooth(-0.035, 0.03, o.sun[1]);
-  const moonUp = smooth(0.0, 0.12, o.moonDir[1]) * (1 - smooth(-0.11, -0.035, o.sun[1]));
-  const t: RGB = [0, 0, 0];
-  o.moon = sunUp <= 0;
-  if (!o.moon) {
-    transmittance(EYE, o.sun, air, t);
-    const k = sunUp * (1 - w.shade);
-    o.dir = [o.sun[0], o.sun[1], o.sun[2]];
-    o.light = [SUN_E[0] * t[0] * k, SUN_E[1] * t[1] * k, SUN_E[2] * t[2] * k];
-  } else {
-    transmittance(EYE, o.moonDir, air, t);
-    const k = moonUp * MOON_K * (1 - w.shade * 0.8);
-    o.dir = [o.moonDir[0], o.moonDir[1], o.moonDir[2]];
-    // Moonlight is sunlight; the eye reads it as blue at these levels, and so does the picture.
-    o.light = [SUN_E[0] * t[0] * k * 0.62, SUN_E[1] * t[1] * k * 0.8, SUN_E[2] * t[2] * k * 1.2];
-  }
-  // Sky colours: sun and moon both light the air; cloud greys and dims it.
-  const moonE: RGB = [SUN_E[0] * MOON_K * 0.62, SUN_E[1] * MOON_K * 0.8, SUN_E[2] * MOON_K * 1.2];
-  const a: RGB = [0, 0, 0], b: RGB = [0, 0, 0];
-  const sky = (v: Vec, dst: RGB): void => {
-    skyRadiance(v, o.sun, SUN_E, air, a);
-    skyRadiance(v, o.moonDir, moonE, air, b);
-    for (let k = 0; k < 3; k++) dst[k] = a[k]! + b[k]! + NIGHT_GLOW[k]!;
-  };
-  sky([0, 1, 0], o.zenith);
-  o.horizon = [0, 0, 0];
-  const h: RGB = [0, 0, 0];
-  for (const d of DIRS) {
-    sky(d, h);
-    for (let k = 0; k < 3; k++) o.horizon[k]! += h[k]! / DIRS.length;
-  }
-  // Under cloud the sky is the cloud: a grey as bright as the cloud deck lets through.
-  const deck = lum(o.horizon) * (1.1 - 0.75 * w.thick) + lum(o.zenith) * 0.6;
-  for (let k = 0; k < 3; k++) {
-    const grey = deck * (k === 2 ? 1.06 : k === 0 ? 0.96 : 1);
-    o.zenith[k] = o.zenith[k]! + (grey - o.zenith[k]!) * w.cover * 0.85;
-    o.horizon[k] = o.horizon[k]! + (grey - o.horizon[k]!) * w.cover * 0.7;
-  }
-  o.night = 1 - smooth(-0.1, 0.07, o.sun[1]);
-  // Exposure follows the light arriving on the ground: direct light on a level surface plus the sky.
-  const key = lum(o.light) * Math.max(o.dir[1], 0) / Math.PI + lum(o.horizon) * 0.6 + lum(o.zenith) * 0.4;
-  o.exposure = Math.min(EXPOSURE_MAX, Math.max(EXPOSURE_MIN, Math.pow(KEY_REF / Math.max(key, 1e-5), EXPOSURE_POWER)));
-  return o;
+export function luminance(r: number, g: number, b: number): number {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** Light of the stars, airglow and the city on the night sky. */
-export const NIGHT_GLOW: RGB = [0.00042, 0.00052, 0.0009];
-/** Exposure: the key (light on the ground) that needs none, how strongly it compensates, and its range. */
-const KEY_REF = 0.92;
-const EXPOSURE_POWER = 0.62;
-const EXPOSURE_MIN = 0.8;
-const EXPOSURE_MAX = 26;
+/** Gain table over sun elevation (degrees): natural logarithm of the gain. */
+const GAIN_EL = [-18, -14, -12, -10, -8, -6, -4, -2, 0, 2, 4, 8, 16];
+const GAIN_LN = [1200, 1200, 440, 200, 93, 35, 13, 6.7, 2.7, 2.0, 1.6, 1.25, 1].map((g) => Math.log(g));
+
+/**
+ * How much natural light is scaled up for a sun at `elDeg` degrees of elevation: 1 by day,
+ * rising through the golden hour and steeply through twilight (see TWILIGHT above).
+ */
+export function naturalGain(elDeg: number): number {
+  if (elDeg >= 16) return 1;
+  if (elDeg <= -18) return Math.exp(GAIN_LN[0]!);
+  let i = 1;
+  while (GAIN_EL[i]! < elDeg) i++;
+  const t = (elDeg - GAIN_EL[i - 1]!) / (GAIN_EL[i]! - GAIN_EL[i - 1]!);
+  return Math.exp(GAIN_LN[i - 1]! + (GAIN_LN[i]! - GAIN_LN[i - 1]!) * t);
+}
+
+/** Sunlit sky fades out completely between these sun elevations (degrees): nothing is baked below. */
+const TWILIGHT_END = -17;
+const TWILIGHT_FADE = -13;
+
+/** 0 by day, 1 at night, rising monotonically as the sun goes from 2° above to 8° below the horizon. */
+export function nightAmount(sunElDeg: number): number {
+  return smoothstep(2, -8, sunElDeg);
+}
+
+/** How much the city lives by its own light: 0 in daylight, rising as the sun sinks from 6° above to 6° below the horizon. */
+export function darkAmount(sunElDeg: number): number {
+  return smoothstep(6, -6, sunElDeg);
+}
+
+/** Share of the moon's light that counts, by the sun's elevation: none by day. */
+function moonGate(sunElDeg: number): number {
+  return smoothstep(-1.5, -7, sunElDeg);
+}
+
+/** What the sky is doing at one instant: cheap to compute, refreshed every frame. */
+export class SkyFrame {
+  /** Clock hours, day counter and days since the start of day 1. */
+  hours = 0;
+  day = 1;
+  days = 0;
+  /** Unit vectors towards the sun and the moon (world axes: x east, y up, z south). */
+  readonly sunDir: Vec3 = [0, 1, 0];
+  readonly moonDir: Vec3 = [0, 1, 0];
+  /** Radians. Azimuth is the compass bearing (0 north, clockwise). */
+  sunElevation = 0;
+  sunAzimuth = 0;
+  moonElevation = 0;
+  moonAzimuth = 0;
+  /** Lit share of the moon's disc (0 new, 1 full). */
+  moonPhase = 0;
+  /** Irradiance on a surface facing the sun and the moon, after the atmosphere. */
+  readonly sunLight: RGB = [0, 0, 0];
+  readonly moonLight: RGB = [0, 0, 0];
+  /** The one light that casts shadows: the sun by day, the moon by night, nothing in between. */
+  readonly keyDir: Vec3 = [0, 1, 0];
+  readonly keyLight: RGB = [0, 0, 0];
+  keyIsMoon = false;
+  /** 0 by day, 1 at night. */
+  night = 0;
+  /** 0 in daylight, 1 once the city lives by its own light (earlier than `night`: from the end of the golden hour). */
+  dark = 0;
+  /** How visible the stars are, 0–1. */
+  stars = 0;
+  /** naturalGain for the sun's elevation. */
+  gain = 1;
+  /** World to star-frame rotation, column-major mat3. */
+  readonly starMatrix = new Float32Array(9);
+}
+
+/** Elevation of each row of the table, and the solid angle of one of its texels. */
+const ROW_EL = new Float64Array(LUT_H);
+const ROW_SIN = new Float64Array(LUT_H);
+const ROW_COS = new Float64Array(LUT_H);
+const ROW_SOLID = new Float64Array(LUT_H);
+/** Compass direction of each column. */
+const COL_SIN = new Float64Array(LUT_W);
+const COL_COS = new Float64Array(LUT_W);
+for (let j = 0; j < LUT_H; j++) {
+  const v = (j + 0.5) / LUT_H;
+  ROW_EL[j] = (Math.PI / 2) * v * v;
+  ROW_SIN[j] = Math.sin(ROW_EL[j]!);
+  ROW_COS[j] = Math.cos(ROW_EL[j]!);
+  const e0 = (Math.PI / 2) * (j / LUT_H) ** 2, e1 = (Math.PI / 2) * ((j + 1) / LUT_H) ** 2;
+  ROW_SOLID[j] = (Math.sin(e1) - Math.sin(e0)) * (TAU / LUT_W);
+}
+for (let i = 0; i < LUT_W; i++) {
+  const az = ((i + 0.5) / LUT_W) * TAU;
+  COL_SIN[i] = Math.sin(az);
+  COL_COS[i] = Math.cos(az);
+}
+
+/** Elevation (radians) of row `j` of the table. */
+export function lutRowElevation(j: number): number {
+  return ROW_EL[j]!;
+}
+
+class Keyframe {
+  readonly lut = new Float32Array(LUT_FLOATS);
+  /** Absolute game hours: (day − 1) · 24 + hours. */
+  time = Number.NaN;
+}
+
+/** Bakes one keyframe, a few rows at a time. */
+class Baker {
+  target: Keyframe | null = null;
+  done = 0;
+  total = 0;
+  readonly #sunHalf = new Float32Array(HALF_W * LUT_H * 6);
+  readonly #moonHalf = new Float32Array(HALF_W * LUT_H * 6);
+  #sunSin = 0;
+  #moonSin = 0;
+  #sunAz = 0;
+  #moonAz = 0;
+  #sunRows = 0;
+  #moonRows = 0;
+  #sunScale = 0;
+  #moonScale = 0;
+  #night = 0;
+  readonly #s: RGB = [0, 0, 0];
+  readonly #m: RGB = [0, 0, 0];
+  readonly #dir: Vec3 = [0, 0, 0];
+
+  constructor(readonly atmosphere: Atmosphere, readonly tuning: SkyTuning) {}
+
+  begin(target: Keyframe, time: number): void {
+    this.target = target;
+    target.time = time;
+    const days = time / 24;
+    const hours = time - Math.floor(days) * 24;
+    const dir = this.#dir;
+    sunDirection(hours, dir);
+    const sunEl = elevation(dir) / RAD;
+    this.#sunSin = dir[1];
+    this.#sunAz = azimuth(dir);
+    moonDirection(hours, days, dir);
+    const moonEl = elevation(dir) / RAD;
+    this.#moonSin = dir[1];
+    this.#moonAz = azimuth(dir);
+    this.#sunScale = naturalGain(sunEl) * smoothstep(TWILIGHT_END, TWILIGHT_FADE, sunEl);
+    this.#moonScale = moonGate(sunEl) * smoothstep(-2.5, 1.5, moonEl) * moonPhaseFactor(moonIllumination(days));
+    this.#night = nightAmount(sunEl);
+    this.#sunRows = this.#sunScale > 0 ? LUT_H : 0;
+    this.#moonRows = this.#moonScale > 1e-4 ? LUT_H : 0;
+    this.done = 0;
+    this.total = this.#sunRows + this.#moonRows + COMPOSE_UNITS;
+  }
+
+  /** Do up to `units` rows of work. True when the keyframe is complete. */
+  work(units: number): boolean {
+    while (units > 0 && this.done < this.total) {
+      if (this.done < this.#sunRows) {
+        this.#bakeRow(this.#sunHalf, this.done, this.#sunSin);
+        this.done++;
+        units--;
+      } else if (this.done < this.#sunRows + this.#moonRows) {
+        this.#bakeRow(this.#moonHalf, this.done - this.#sunRows, this.#moonSin);
+        this.done++;
+        units--;
+      } else {
+        this.#compose();
+        this.done = this.total;
+        units -= COMPOSE_UNITS;
+      }
+    }
+    return this.done >= this.total;
+  }
+
+  #bakeRow(half: Float32Array, j: number, sourceSin: number): void {
+    const s = this.#s, m = this.#m;
+    const ce = ROW_COS[j]!, se = ROW_SIN[j]!;
+    const steps = this.tuning.steps;
+    for (let i = 0; i < HALF_W; i++) {
+      const a = (i / (HALF_W - 1)) * Math.PI;
+      this.atmosphere.skyRadiance(ce * Math.cos(a), se, ce * Math.sin(a), sourceSin, s, m, steps);
+      const o = (j * HALF_W + i) * 6;
+      half[o] = s[0];
+      half[o + 1] = s[1];
+      half[o + 2] = s[2];
+      half[o + 3] = m[0];
+      half[o + 4] = m[1];
+      half[o + 5] = m[2];
+    }
+  }
+
+  #compose(): void {
+    const lut = this.target!.lut;
+    const t = this.tuning;
+    const sunOn = this.#sunRows > 0, moonOn = this.#moonRows > 0;
+    const s0 = t.sunToa[0] * this.#sunScale, s1 = t.sunToa[1] * this.#sunScale, s2 = t.sunToa[2] * this.#sunScale;
+    const mk = this.#moonScale * t.moonSky;
+    const m0 = t.moonToa[0] * mk, m1 = t.moonToa[1] * mk, m2 = t.moonToa[2] * mk;
+    const mh = t.moonHaze;
+    const night = this.#night;
+    const sunHalf = this.#sunHalf, moonHalf = this.#moonHalf;
+    for (let j = 0; j < LUT_H; j++) {
+      // The night sky's own light: brighter towards the horizon (a longer path through the glowing layer).
+      const limb = 1 + 1.1 * (1 - ROW_SIN[j]!) ** 3;
+      const n0 = t.nightSky[0] * night * limb, n1 = t.nightSky[1] * night * limb, n2 = t.nightSky[2] * night * limb;
+      for (let i = 0; i < LUT_W; i++) {
+        const az = ((i + 0.5) / LUT_W) * TAU;
+        const o = (j * LUT_W + i) * 3;
+        let r = n0, g = n1, b = n2;
+        let ar = 0, ag = 0, ab = 0, br = 0, bg = 0, bb = 0;
+        if (sunOn) {
+          const x = relativeColumn(az, this.#sunAz);
+          const c = x | 0, f = x - c;
+          const p = (j * HALF_W + c) * 6, q = p + 6;
+          r += (sunHalf[p]! + (sunHalf[q]! - sunHalf[p]!) * f) * s0;
+          g += (sunHalf[p + 1]! + (sunHalf[q + 1]! - sunHalf[p + 1]!) * f) * s1;
+          b += (sunHalf[p + 2]! + (sunHalf[q + 2]! - sunHalf[p + 2]!) * f) * s2;
+          ar = (sunHalf[p + 3]! + (sunHalf[q + 3]! - sunHalf[p + 3]!) * f) * s0;
+          ag = (sunHalf[p + 4]! + (sunHalf[q + 4]! - sunHalf[p + 4]!) * f) * s1;
+          ab = (sunHalf[p + 5]! + (sunHalf[q + 5]! - sunHalf[p + 5]!) * f) * s2;
+        }
+        if (moonOn) {
+          const x = relativeColumn(az, this.#moonAz);
+          const c = x | 0, f = x - c;
+          const p = (j * HALF_W + c) * 6, q = p + 6;
+          r += (moonHalf[p]! + (moonHalf[q]! - moonHalf[p]!) * f) * m0;
+          g += (moonHalf[p + 1]! + (moonHalf[q + 1]! - moonHalf[p + 1]!) * f) * m1;
+          b += (moonHalf[p + 2]! + (moonHalf[q + 2]! - moonHalf[p + 2]!) * f) * m2;
+          br = (moonHalf[p + 3]! + (moonHalf[q + 3]! - moonHalf[p + 3]!) * f) * m0 * mh;
+          bg = (moonHalf[p + 4]! + (moonHalf[q + 4]! - moonHalf[p + 4]!) * f) * m1 * mh;
+          bb = (moonHalf[p + 5]! + (moonHalf[q + 5]! - moonHalf[p + 5]!) * f) * m2 * mh;
+        }
+        lut[o] = r;
+        lut[o + 1] = g;
+        lut[o + 2] = b;
+        lut[o + TEX * 3] = ar;
+        lut[o + TEX * 3 + 1] = ag;
+        lut[o + TEX * 3 + 2] = ab;
+        lut[o + TEX * 6] = br;
+        lut[o + TEX * 6 + 1] = bg;
+        lut[o + TEX * 6 + 2] = bb;
+      }
+    }
+  }
+}
+
+/** Rows of work the composing step counts as. */
+const COMPOSE_UNITS = 4;
+
+/** Column (fractional, 0 to HALF_W − 1, kept below the last so column + 1 exists) of azimuth `az` in a half table around `sourceAz`. */
+function relativeColumn(az: number, sourceAz: number): number {
+  let d = Math.abs(az - sourceAz) % TAU;
+  if (d > Math.PI) d = TAU - d;
+  const x = (d / Math.PI) * (HALF_W - 1);
+  return x > HALF_W - 1.0001 ? HALF_W - 1.0001 : x;
+}
+
+/** Moonlight by the lit share of the disc: a thin moon still gives some light. */
+function moonPhaseFactor(lit: number): number {
+  return 0.18 + 0.82 * lit;
+}
+
+/** Clock hour at which the morning mist is thickest (shortly after sunrise). */
+const MIST_HOUR = 6.4;
+/** Shortest game time between keyframes (hours): four minutes. */
+const MIN_INTERVAL = 4 / 60;
+/** A keyframe is never baked in less than this many real seconds of clock time. */
+const MIN_BAKE_SECONDS = 0.75;
+/** Share of the interval a bake is spread over. */
+const BAKE_SPAN = 0.8;
+/** The blended table is refreshed when the blend has moved by this much. */
+const BLEND_STEP = 1 / 32;
+
+export class SkyModel {
+  readonly atmosphere: Atmosphere;
+  readonly tuning: SkyTuning;
+  readonly frame = new SkyFrame();
+  /** The current table (see the module comment for the layout). */
+  readonly lut = new Float32Array(LUT_FLOATS);
+  /** Goes up whenever `lut` and what is derived from it have changed. */
+  lutVersion = 0;
+
+  /** Irradiance of the sky on level ground. */
+  readonly skyIrradiance: RGB = [0, 0, 0];
+  /** Mean radiance of the whole sky, and of the sky near the zenith and near the horizon. */
+  readonly skyMean: RGB = [0, 0, 0];
+  readonly zenith: RGB = [0, 0, 0];
+  readonly horizon: RGB = [0, 0, 0];
+  /** Horizon colours by compass bearing (RING entries of RGB): everything but the sun's haze, and the sun's haze without its phase function. */
+  readonly ringS = new Float32Array(RING * 3);
+  readonly ringM = new Float32Array(RING * 3);
+  /** The same about 10° up (rgb), and the sun's haze there relative to ringM (one number per bearing). */
+  readonly ringB = new Float32Array(RING * 3);
+  readonly ringBHaze = new Float32Array(RING);
+  /**
+   * The fog's air: extinction per metre at sea level (rgb) of three layers with the scale
+   * heights of fog.ts (Rayleigh 8 km, haze 1.2 km, ground mist 150 m).
+   */
+  readonly fogBeta = new Float32Array(9);
+  /**
+   * Ambient light on top of the sky's own, as irradiance on upward- and on downward-facing
+   * surfaces: bounce light and the city's light (see SkyTuning). Diffuse only.
+   */
+  readonly fillUp: RGB = [0, 0, 0];
+  readonly fillDown: RGB = [0, 0, 0];
+  /** Exposure the scene wants now (before smoothing). */
+  exposureTarget = 1;
+  /** True for the update in which the keyframes were rebuilt at once (a start or a clock jump). */
+  jumped = false;
+
+  /** Milliseconds spent baking during the last update, the cost of the last whole keyframe, and how many were baked. */
+  lastWorkMs = 0;
+  keyframeMs = 0;
+  keyframes = 0;
+
+  readonly #baker: Baker;
+  #k0 = new Keyframe();
+  #k1 = new Keyframe();
+  #pending = new Keyframe();
+  #valid = false;
+  #blend = -1;
+  #pendingMs = 0;
+  readonly #t: RGB = [0, 0, 0];
+
+  constructor(tuning: SkyTuning = DEFAULT_TUNING) {
+    this.tuning = { ...tuning, air: { ...tuning.air } };
+    this.atmosphere = new Atmosphere(this.tuning.air);
+    this.#baker = new Baker(this.atmosphere, this.tuning);
+  }
+
+  /** Throw the keyframes away (after changing the tuning or the air): the next update rebuilds them. */
+  invalidate(rebuildAtmosphere = false): void {
+    if (rebuildAtmosphere) this.atmosphere.rebuild(this.tuning.air);
+    this.#valid = false;
+  }
+
+  /**
+   * Bring the model to clock time (`hours`, `day`). `hoursPerSecond` is how fast the clock runs
+   * (game hours per real second): it sets how far apart keyframes are and how the baking is
+   * spread. Call once per frame.
+   */
+  update(hours: number, day: number, hoursPerSecond: number): void {
+    const time = (day - 1) * 24 + hours;
+    this.computeFrame(hours, day, this.frame);
+    const now = performance.now();
+    const interval = Math.max(MIN_INTERVAL, hoursPerSecond * MIN_BAKE_SECONDS);
+    let changed = false;
+    this.lastWorkMs = 0;
+    this.jumped = false;
+
+    if (!this.#valid || time < this.#k0.time - 1e-9 || time > this.#k1.time + (this.#k1.time - this.#k0.time)) {
+      // A fresh start or a jump of the clock: two keyframes at once.
+      this.#baker.begin(this.#k0, time);
+      this.#baker.work(Infinity);
+      this.#baker.begin(this.#k1, time + interval);
+      this.#baker.work(Infinity);
+      this.#baker.begin(this.#pending, time + interval * 2);
+      this.#pendingMs = 0;
+      this.#valid = true;
+      this.keyframes += 2;
+      this.lastWorkMs = performance.now() - now;
+      this.keyframeMs = this.lastWorkMs / 2;
+      changed = true;
+      this.jumped = true;
+    } else {
+      if (time >= this.#k1.time) {
+        // The clock has reached the next keyframe: move along and start baking the one after.
+        if (this.#baker.done < this.#baker.total) this.#baker.work(Infinity);
+        const old = this.#k0;
+        this.#k0 = this.#k1;
+        this.#k1 = this.#pending;
+        this.#pending = old;
+        this.#baker.begin(this.#pending, this.#k1.time + interval);
+        this.keyframes++;
+        this.keyframeMs = this.#pendingMs + (performance.now() - now);
+        this.#pendingMs = 0;
+        changed = true;
+      }
+      // Spread the pending bake over most of the interval.
+      const span = (this.#k1.time - this.#k0.time) * BAKE_SPAN;
+      const want = Math.ceil(clamp01((time - this.#k0.time) / span) * this.#baker.total);
+      if (want > this.#baker.done) this.#baker.work(want - this.#baker.done);
+      this.lastWorkMs = performance.now() - now;
+      this.#pendingMs += this.lastWorkMs;
+    }
+
+    const u = clamp01((time - this.#k0.time) / (this.#k1.time - this.#k0.time));
+    if (changed || Math.abs(u - this.#blend) >= BLEND_STEP) {
+      this.#blend = u;
+      const a = this.#k0.lut, b = this.#k1.lut, out = this.lut;
+      for (let i = 0; i < LUT_FLOATS; i++) out[i] = a[i]! + (b[i]! - a[i]!) * u;
+      this.#integrate();
+      this.lutVersion++;
+    }
+    this.#fill();
+    this.exposureTarget = this.#exposure();
+    this.#air(hours);
+  }
+
+  /** Bounce light and the city's light for this instant (fillUp, fillDown). */
+  #fill(): void {
+    const f = this.frame, t = this.tuning, e = this.skyIrradiance;
+    // Sunlit and moonlit surroundings: level ground returns the light of a high sun, walls
+    // that of a low one.
+    const ws = 0.5 + 0.5 * Math.max(0, f.sunDir[1]), wm = 0.5 + 0.5 * Math.max(0, f.moonDir[1]);
+    for (let c = 0; c < 3; c++) {
+      const bounce = t.bounce * t.bounceTint[c]! * (f.sunLight[c]! * ws + f.moonLight[c]! * wm + e[c]!);
+      const city = t.cityFill[c]! * f.dark;
+      this.fillUp[c] = bounce + city;
+      // Undersides get the ground's light from the environment map already, and little of
+      // the city's, which shines down from lamps and out of windows.
+      this.fillDown[c] = 0.4 * bounce + 0.35 * city;
+    }
+  }
+
+  /** The fog's air for a clock hour: clear air scaled for the island, plus mist that gathers before sunrise and burns off by mid-morning. */
+  #air(hours: number): void {
+    const t = this.tuning, b = this.fogBeta;
+    const k = t.aerial / 1000;
+    b[0] = BETA_R[0] * k;
+    b[1] = BETA_R[1] * k;
+    b[2] = BETA_R[2] * k;
+    b[3] = b[4] = b[5] = 4.4e-3 * t.air.haze * k;
+    const d = (hours - MIST_HOUR) / (hours < MIST_HOUR ? 2.2 : 1.5);
+    b[6] = b[7] = b[8] = t.mistBase + t.mistPeak * Math.exp(-d * d);
+  }
+
+  /** Meteorological visibility (metres) at height `y` above sea level: where contrast falls to 2 %. */
+  visibility(y: number): number {
+    const b = this.fogBeta;
+    const beta = b[1]! * Math.exp(-y / 8000) + b[4]! * Math.exp(-y / 1200) + b[7]! * Math.exp(-y / 150);
+    return 3.912 / Math.max(beta, 1e-7);
+  }
+
+  /** The instant state for a clock time. Independent of the keyframes: usable on its own. */
+  computeFrame(hours: number, day: number, f: SkyFrame): SkyFrame {
+    const t = this.tuning;
+    f.hours = hours;
+    f.day = day;
+    f.days = day - 1 + hours / 24;
+    sunDirection(hours, f.sunDir);
+    moonDirection(hours, f.days, f.moonDir);
+    f.sunElevation = elevation(f.sunDir);
+    f.sunAzimuth = azimuth(f.sunDir);
+    f.moonElevation = elevation(f.moonDir);
+    f.moonAzimuth = azimuth(f.moonDir);
+    f.moonPhase = moonIllumination(f.days);
+    starRotation(hours, f.starMatrix);
+    const sunEl = f.sunElevation / RAD, moonEl = f.moonElevation / RAD;
+    f.gain = naturalGain(sunEl);
+    f.night = nightAmount(sunEl);
+    f.dark = darkAmount(sunEl);
+    f.stars = smoothstep(-3, -11, sunEl);
+
+    const tr = this.#t;
+    this.atmosphere.sunTransmittance(EYE_ALT, f.sunDir[1], tr);
+    f.sunLight[0] = t.sunToa[0] * tr[0] * f.gain;
+    f.sunLight[1] = t.sunToa[1] * tr[1] * f.gain;
+    f.sunLight[2] = t.sunToa[2] * tr[2] * f.gain;
+    this.atmosphere.sunTransmittance(EYE_ALT, f.moonDir[1], tr);
+    const mk = moonGate(sunEl) * smoothstep(-0.6, 3, moonEl) * moonPhaseFactor(f.moonPhase);
+    f.moonLight[0] = t.moonToa[0] * tr[0] * mk;
+    f.moonLight[1] = t.moonToa[1] * tr[1] * mk;
+    f.moonLight[2] = t.moonToa[2] * tr[2] * mk;
+
+    // The shadow-casting light: the sun while any of it is left, then nothing, then the moon.
+    // The gap (the sun between about −0.6° and −1.5°) is where the direction changes hands.
+    const sunLeft = f.sunLight[0] + f.sunLight[1] + f.sunLight[2];
+    if (sunLeft > 1e-5) {
+      f.keyIsMoon = false;
+      f.keyDir[0] = f.sunDir[0];
+      f.keyDir[1] = f.sunDir[1];
+      f.keyDir[2] = f.sunDir[2];
+      f.keyLight[0] = f.sunLight[0];
+      f.keyLight[1] = f.sunLight[1];
+      f.keyLight[2] = f.sunLight[2];
+    } else {
+      f.keyIsMoon = true;
+      f.keyLight[0] = f.moonLight[0];
+      f.keyLight[1] = f.moonLight[1];
+      f.keyLight[2] = f.moonLight[2];
+      if (mk > 0 || f.keyDir[1] <= 0) {
+        f.keyDir[0] = f.moonDir[0];
+        f.keyDir[1] = f.moonDir[1];
+        f.keyDir[2] = f.moonDir[2];
+      }
+    }
+    return f;
+  }
+
+  /** Light of the sun at altitude `km` (clouds stay lit after the ground has lost the sun). */
+  sunLightAt(km: number, out: RGB): RGB {
+    const f = this.frame, t = this.tuning;
+    this.atmosphere.sunTransmittance(km, f.sunDir[1], out);
+    out[0] *= t.sunToa[0] * f.gain;
+    out[1] *= t.sunToa[1] * f.gain;
+    out[2] *= t.sunToa[2] * f.gain;
+    return out;
+  }
+
+  /**
+   * Radiance of the sky in a world direction, from the current table: what the dome draws
+   * without sun disc, moon, stars and clouds. For tests and tools; shaders do the same lookup.
+   */
+  radiance(x: number, y: number, z: number, out: RGB): RGB {
+    const len = Math.hypot(x, y, z) || 1;
+    x /= len;
+    y /= len;
+    z /= len;
+    const el = Math.asin(Math.max(0, Math.min(1, y)));
+    let az = Math.atan2(x, -z);
+    if (az < 0) az += TAU;
+    const fx = (az / TAU) * LUT_W - 0.5;
+    const fy = Math.min(LUT_H - 1, Math.max(0, Math.sqrt(el / (Math.PI / 2)) * LUT_H - 0.5));
+    const i0 = Math.floor(fx), tx = fx - i0;
+    const j0 = Math.min(LUT_H - 2, Math.floor(fy)), ty = fy - j0;
+    const c0 = ((i0 % LUT_W) + LUT_W) % LUT_W, c1 = (c0 + 1) % LUT_W;
+    const f = this.frame, g = this.tuning.mieG;
+    const ps = miePhase(x * f.sunDir[0] + y * f.sunDir[1] + z * f.sunDir[2], g);
+    const pm = miePhase(x * f.moonDir[0] + y * f.moonDir[1] + z * f.moonDir[2], g);
+    const lut = this.lut;
+    for (let k = 0; k < 3; k++) {
+      let v = 0;
+      for (let b = 0; b < 3; b++) {
+        const base = b * TEX * 3 + k;
+        const a00 = lut[base + (j0 * LUT_W + c0) * 3]!, a10 = lut[base + (j0 * LUT_W + c1) * 3]!;
+        const a01 = lut[base + ((j0 + 1) * LUT_W + c0) * 3]!, a11 = lut[base + ((j0 + 1) * LUT_W + c1) * 3]!;
+        const s = (a00 + (a10 - a00) * tx) * (1 - ty) + (a01 + (a11 - a01) * tx) * ty;
+        v += b === 0 ? s : b === 1 ? s * ps : s * pm;
+      }
+      out[k] = v;
+    }
+    return out;
+  }
+
+  /** Integrals of the current table: ambient light, mean colours and the fog's horizon ring. */
+  #integrate(): void {
+    const lut = this.lut, f = this.frame, g = this.tuning.mieG;
+    const sx = f.sunDir[0], sy = f.sunDir[1], sz = f.sunDir[2];
+    const mx = f.moonDir[0], my = f.moonDir[1], mz = f.moonDir[2];
+    let e0 = 0, e1 = 0, e2 = 0, a0 = 0, a1 = 0, a2 = 0, z0 = 0, z1 = 0, z2 = 0, h0 = 0, h1 = 0, h2 = 0;
+    let zw = 0, hw = 0;
+    for (let j = 0; j < LUT_H; j++) {
+      const se = ROW_SIN[j]!, ce = ROW_COS[j]!, w = ROW_SOLID[j]!;
+      const isZenith = j >= LUT_H - 8, isHorizon = j >= 2 && j < 7;
+      for (let i = 0; i < LUT_W; i++) {
+        // World direction of the texel: bearing 0 is north (−z), 90° east (+x).
+        const x = ce * COL_SIN[i]!, z = -ce * COL_COS[i]!;
+        // The lobe's peak is far narrower than a texel: cap it so one texel cannot dominate.
+        const ps = Math.min(miePhase(x * sx + se * sy + z * sz, g), 1.2);
+        const pm = Math.min(miePhase(x * mx + se * my + z * mz, g), 1.2);
+        const o = (j * LUT_W + i) * 3;
+        const r = lut[o]! + lut[o + TEX * 3]! * ps + lut[o + TEX * 6]! * pm;
+        const gg = lut[o + 1]! + lut[o + TEX * 3 + 1]! * ps + lut[o + TEX * 6 + 1]! * pm;
+        const b = lut[o + 2]! + lut[o + TEX * 3 + 2]! * ps + lut[o + TEX * 6 + 2]! * pm;
+        e0 += r * se * w;
+        e1 += gg * se * w;
+        e2 += b * se * w;
+        a0 += r * w;
+        a1 += gg * w;
+        a2 += b * w;
+        if (isZenith) {
+          z0 += r * w;
+          z1 += gg * w;
+          z2 += b * w;
+          zw += w;
+        } else if (isHorizon) {
+          h0 += r * w;
+          h1 += gg * w;
+          h2 += b * w;
+          hw += w;
+        }
+      }
+    }
+    this.skyIrradiance[0] = e0;
+    this.skyIrradiance[1] = e1;
+    this.skyIrradiance[2] = e2;
+    this.skyMean[0] = a0 / TAU;
+    this.skyMean[1] = a1 / TAU;
+    this.skyMean[2] = a2 / TAU;
+    this.zenith[0] = z0 / zw;
+    this.zenith[1] = z1 / zw;
+    this.zenith[2] = z2 / zw;
+    this.horizon[0] = h0 / hw;
+    this.horizon[1] = h1 / hw;
+    this.horizon[2] = h2 / hw;
+
+    // The fog's rings: the sky just above the horizon (rows 1–5, about 0.2° to 2.7°) and about
+    // 10° up (rows 10–11), at RING bearings.
+    const ringS = this.ringS, ringM = this.ringM, ringB = this.ringB;
+    for (let k = 0; k < RING; k++) {
+      const az = (k / RING) * TAU;
+      const fx = (az / TAU) * LUT_W - 0.5;
+      const i0 = Math.floor(fx), tx = fx - i0;
+      const c0 = ((i0 % LUT_W) + LUT_W) % LUT_W, c1 = (c0 + 1) % LUT_W;
+      const x = Math.sin(az), z = -Math.cos(az);
+      const pmA = Math.min(miePhase(x * mx * 0.9997 + 0.025 * my + z * mz * 0.9997, g), 1.2);
+      const pmB = Math.min(miePhase(x * mx * 0.983 + 0.185 * my + z * mz * 0.983, g), 1.2);
+      let hazeA = 0, hazeB = 0;
+      for (let c = 0; c < 3; c++) {
+        let s = 0, m = 0, sb = 0, mb = 0;
+        for (let j = 1; j <= 5; j++) {
+          const p = (j * LUT_W + c0) * 3 + c, q = (j * LUT_W + c1) * 3 + c;
+          s += lut[p]! + (lut[q]! - lut[p]!) * tx + (lut[p + TEX * 6]! + (lut[q + TEX * 6]! - lut[p + TEX * 6]!) * tx) * pmA;
+          m += lut[p + TEX * 3]! + (lut[q + TEX * 3]! - lut[p + TEX * 3]!) * tx;
+        }
+        for (let j = 10; j <= 11; j++) {
+          const p = (j * LUT_W + c0) * 3 + c, q = (j * LUT_W + c1) * 3 + c;
+          sb += lut[p]! + (lut[q]! - lut[p]!) * tx + (lut[p + TEX * 6]! + (lut[q + TEX * 6]! - lut[p + TEX * 6]!) * tx) * pmB;
+          mb += lut[p + TEX * 3]! + (lut[q + TEX * 3]! - lut[p + TEX * 3]!) * tx;
+        }
+        ringS[k * 3 + c] = s / 5;
+        ringM[k * 3 + c] = m / 5;
+        ringB[k * 3 + c] = sb / 2;
+        hazeA += m / 5;
+        hazeB += mb / 2;
+      }
+      this.ringBHaze[k] = hazeA > 1e-9 ? Math.min(4, hazeB / hazeA) : 1;
+    }
+  }
+
+  /**
+   * Exposure from the light the scene receives: what lights the shade (the sky and the fill)
+   * plus a grey card's share of the sun or the moon.
+   */
+  #exposure(): number {
+    const f = this.frame, e = this.skyIrradiance, u = this.fillUp;
+    const sun = luminance(f.sunLight[0], f.sunLight[1], f.sunLight[2]) * (0.3 + 0.7 * Math.max(0, f.sunDir[1]));
+    const moon = luminance(f.moonLight[0], f.moonLight[1], f.moonLight[2]) * (0.3 + 0.7 * Math.max(0, f.moonDir[1]));
+    const key = luminance(e[0] + u[0], e[1] + u[1], e[2] + u[2]) + sun + moon;
+    return exposureFor(key);
+  }
+}
+
+/** Light on a grey card at noon in clear weather, in the units of SkyModel's exposure key. */
+export const NOON_KEY = 3.8;
+/** Exposure at noon, and the most the eye opens up (dusk and night). */
+export const EXPOSURE_NOON = 1.25;
+export const EXPOSURE_MAX = 3.1;
+/** How fully the exposure follows the light while it is bright: 1 would hold a grey card constant. */
+const EXPOSURE_FOLLOW = 0.8;
+
+/**
+ * Exposure for a scene whose grey card receives `key` (see SkyModel's exposure). It follows the
+ * light closely from noon through the golden hour, so a street in the shade of a low sun stays
+ * readable, then levels off: dusk and night share one exposure and get their brightness from
+ * the scene itself (the sky's twilight gain, the moon, the city's light), so night still looks
+ * like night.
+ */
+export function exposureFor(key: number): number {
+  const x = EXPOSURE_NOON * Math.pow(NOON_KEY / Math.max(key, 1e-6), EXPOSURE_FOLLOW);
+  // A smooth minimum of x and the cap.
+  const soft = Math.pow(Math.pow(x, -4) + Math.pow(EXPOSURE_MAX, -4), -0.25);
+  return Math.max(EXPOSURE_NOON * 0.8, soft);
+}

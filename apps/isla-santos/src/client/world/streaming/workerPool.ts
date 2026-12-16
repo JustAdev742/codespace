@@ -3,6 +3,7 @@
  * with the main thread and the other workers), then takes jobs; at most `perWorker` jobs are
  * in flight per worker so the next job is already queued while a result is being posted.
  */
+import type { FarChunkData } from '../build/farCityBuild';
 import type { FarTerrainData } from '../build/terrainBuild';
 import type { CellResult, WorkerRequest, WorkerResponse } from './protocol';
 
@@ -79,6 +80,11 @@ export class CellWorkerPool {
     return this.#send((id) => ({ type: 'far', id }), true) as Promise<{ result: FarTerrainData; ms: number }>;
   }
 
+  /** The far city records of chunk (kx, kz). */
+  farCity(kx: number, kz: number): Promise<FarChunkData> {
+    return this.#send((id) => ({ type: 'farCity', id, kx, kz })) as Promise<FarChunkData>;
+  }
+
   overlay(): Promise<{ result: Uint8Array; ms: number }> {
     return this.#send((id) => ({ type: 'overlay', id }), true) as Promise<{ result: Uint8Array; ms: number }>;
   }
@@ -111,7 +117,7 @@ export class CellWorkerPool {
     this.#pending.delete(m.id);
     slot.inFlight = Math.max(0, slot.inFlight - 1);
     if (m.type === 'error') p.reject(new Error(m.message));
-    else if (m.type === 'cell') p.resolve(m.result);
+    else if (m.type === 'cell' || m.type === 'farCity') p.resolve(m.result);
     else p.resolve({ result: m.result, ms: m.ms });
   }
 }

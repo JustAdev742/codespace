@@ -13,24 +13,25 @@
  *                               above the building's ground line and w the wall length; for
  *                               other surfaces u, v are metres in the surface's own plane
  *   fb    style index, seed, ground floor height, upper floor height
- *   fc    bays, shop units, door position along the wall (−1: none), use + 16 · facing
+ *   fc    bays, shop units, door position along the wall (−1: none), use + 16 · facing + 64 ·
+ *         the sign number of the wall's first shop unit (unit k has number signOf(first, k))
  *   tint  linear RGB of the surface (wall, trim, roof, fabric)
  *
  * Detail by LOD: 0 everything; 1 walls, parapets, roofs, large rooftop plant and shop signs;
- * 2 walls and roofs; 3 walls and roofs of parts rising 25 m or more, so the skyline survives. Like the
- * other builders: plain typed arrays, no Three.js, so it runs in the cell workers and in Node.
+ * 2 walls and roofs. Coarser cells and everything beyond the view distance are drawn by the far
+ * city (farCityBuild.ts): one box per building part, with the same wall data. Like the other
+ * builders: plain typed arrays, no Three.js, so it runs in the cell workers and in Node.
  */
 import { hashString, Rng } from '../../../shared/math/rng';
 import type { BuildingPart, BuildingPlan, Lot } from '../../../shared/world/gen/cityTypes';
 import { insetPolygon } from '../../../shared/world/gen/poly';
 import type { WorldCell } from '../../../shared/world/gen/world';
-import { CLS, FACING, LAYER, linear, PATTERN, SHOPFRONT, SIGN_COLS, SIGN_ROWS, styleAt, styleIndex, USE_CODE, type FacadeStyle } from './facadeStyles';
+import { CLS, FACING, LAYER, linear, PATTERN, SHOPFRONT, SIGN_COUNT, signOf, styleAt, styleIndex, USE_CODE, type FacadeStyle } from './facadeStyles';
 import { MeshBuilder, type MeshData } from './meshBuilder';
 import { earClip } from './pavementBuild';
 
-export const BUILDING_MAX_LOD = 3;
-/** At the coarsest LOD only parts this tall (m above their ground) are kept. */
-const SKYLINE_MIN = 25;
+/** Cells coarser than this draw no buildings of their own: the far city (farCityBuild.ts) shows them. */
+export const BUILDING_MAX_LOD = 2;
 
 type V3 = [number, number, number];
 type RGB = [number, number, number];
@@ -151,12 +152,22 @@ class Emitter {
 
 export function buildBuildings(cell: WorldCell, lod: number): MeshData | null {
   if (lod < 0 || lod > BUILDING_MAX_LOD || !cell.buildings.length) return null;
+  return buildBuildingList(cell.buildings, lotsById(cell.lots), cell.x0, cell.z0, lod);
+}
+
+/** The lots of a cell by id (a building names its lot). */
+export function lotsById(lots: readonly Lot[]): Map<string, Lot> {
+  const out = new Map<string, Lot>();
+  for (const l of lots) out.set(l.id, l);
+  return out;
+}
+
+/** The mesh of a hand-picked list of buildings, with positions relative to (ox, oz). */
+export function buildBuildingList(buildings: readonly BuildingPlan[], lots: ReadonlyMap<string, Lot>, ox: number, oz: number, lod: number): MeshData | null {
   const E = new Emitter();
-  E.ox = cell.x0;
-  E.oz = cell.z0;
-  const lots = new Map<string, Lot>();
-  for (const l of cell.lots) lots.set(l.id, l);
-  for (const b of cell.buildings) emitBuilding(E, b, b.lot ? (lots.get(b.lot) ?? null) : null, lod);
+  E.ox = ox;
+  E.oz = oz;
+  for (const b of buildings) emitBuilding(E, b, b.lot ? (lots.get(b.lot) ?? null) : null, lod);
   return E.B.finish();
 }
 
@@ -164,7 +175,7 @@ export function buildBuildings(cell: WorldCell, lod: number): MeshData | null {
 // One building
 // ---------------------------------------------------------------------------------------------
 
-interface Tints {
+export interface Tints {
   wall: RGB;
   trim: RGB;
   roof: RGB;
@@ -172,30 +183,49 @@ interface Tints {
   metal: RGB;
 }
 
-function emitBuilding(E: Emitter, b: BuildingPlan, lot: Lot | null, lod: number): void {
-  const idx = styleIndex(b.styleId, b.kind);
-  const S = styleAt(idx);
+/** What every face of a building shares: its style, the numbers the material hashes, its colours. */
+export interface BuildingLook {
+  /** Index of the style (styleAt()). */
+  style: number;
+  S: FacadeStyle;
+  seed: number;
+  /** Ground floor and upper floor heights as the material uses them (m). */
+  gf: number;
+  fl: number;
+  tints: Tints;
+  /** USE_CODE of the ground floor. */
+  use: number;
+}
+
+/** The look of a building. The far city draws the same numbers, so a building keeps its colours at any distance. */
+export function buildingLook(b: BuildingPlan): BuildingLook {
+  const style = styleIndex(b.styleId, b.kind);
+  const S = styleAt(style);
   const rng = new Rng(hashString(b.id));
   // A multiple of 1/1024 survives the trip through a float attribute exactly, so the material
   // derives the same per-building choices (balcony columns) as this builder.
   const seed = Math.floor(rng.next() * 1024) / 1024;
-  E.style = idx;
-  E.seed = seed;
-  E.gf = Math.max(2.2, b.groundFloorH);
-  E.fl = Math.max(2.2, b.floorH);
-  E.ground = b.groundY;
   const shade = rng.range(0.93, 1.05);
   const pick = (list: readonly number[]): RGB => {
     const c = linear(list[Math.floor(rng.next() * list.length) % list.length]!);
     return [c[0] * shade, c[1] * shade, c[2] * shade];
   };
-  const T: Tints = { wall: pick(S.tints), trim: linear(S.trim), roof: pick(S.roofTints), pitched: pick(S.pitchedTints), metal: linear(S.metal) };
+  const tints: Tints = { wall: pick(S.tints), trim: linear(S.trim), roof: pick(S.roofTints), pitched: pick(S.pitchedTints), metal: linear(S.metal) };
+  return { style, S, seed, gf: Math.max(2.2, b.groundFloorH), fl: Math.max(2.2, b.floorH), tints, use: USE_CODE[b.groundFloor] ?? 0 };
+}
+
+function emitBuilding(E: Emitter, b: BuildingPlan, lot: Lot | null, lod: number): void {
+  const L = buildingLook(b);
+  const S = L.S, T = L.tints, use = L.use;
+  E.style = L.style;
+  E.seed = L.seed;
+  E.gf = L.gf;
+  E.fl = L.fl;
+  E.ground = b.groundY;
   const isCrane = b.kind === 'crane';
-  const use = USE_CODE[b.groundFloor] ?? 0;
   b.parts.forEach((part, pi) => {
     const fp = ccw(part.footprint);
     if (fp.length < 3 || part.y1 - part.y0 < 0.3) return;
-    if (lod >= 3 && part.y1 - b.groundY < SKYLINE_MIN) return;
     // A part standing on the ground carries the ground floor; one standing on another part
     // (a tower on its podium) does not.
     const grounded = part.y0 <= b.groundY + 0.6;
@@ -221,7 +251,7 @@ function emitBuilding(E: Emitter, b: BuildingPlan, lot: Lot | null, lod: number)
 }
 
 /** A footprint as a counter-clockwise ring in (x, z) (positive signed area). */
-function ccw(fp: ReadonlyArray<P2>): P2[] {
+export function ccw(fp: ReadonlyArray<P2>): P2[] {
   let a = 0;
   for (let i = 0; i < fp.length; i++) {
     const p = fp[i]!, q = fp[(i + 1) % fp.length]!;
@@ -274,6 +304,8 @@ interface Wall {
   bays: number;
   units: number;
   doorU: number;
+  /** Sign number of the wall's first shop unit; the others follow by signOf(). */
+  sign: number;
   /** Width of one bay / one shop unit (m). */
   bayW: number;
   unitW: number;
@@ -298,22 +330,33 @@ function unitTarget(use: number): number {
   }
 }
 
+/**
+ * How a wall `len` long (m) is divided: window bays between its solid ends, and ground floor
+ * units (shops, lobbies) where it is a street front standing on the ground.
+ */
+export function wallLayout(S: FacadeStyle, len: number, facing: number, grounded: boolean, use: number): { span: number; bays: number; units: number } {
+  const span = len - 2 * S.edge;
+  const bays = S.pattern === PATTERN.None || span < 1.2 ? 0 : Math.max(1, Math.round(span / S.bay));
+  const target = grounded && facing === FACING.Street ? unitTarget(use) : 0;
+  const units = target > 0 && span >= 2.4 ? Math.max(1, Math.round(span / target)) : use === USE_CODE.garage && grounded && facing === FACING.Street ? 1 : 0;
+  return { span, bays, units };
+}
+
 function emitWalls(E: Emitter, b: BuildingPlan, S: FacadeStyle, T: Tints, part: BuildingPart, fp: P2[], lot: Lot | null, grounded: boolean, use: number, first: boolean): Wall[] {
   const walls: Wall[] = [];
   const n = fp.length;
   // The wall that carries the entrance: the street wall of the first part nearest to it.
   let doorWall = -1, doorDist = Infinity, doorAt = -1;
+  const hb = hashString(b.id);
   for (let i = 0; i < n; i++) {
     const p = fp[i]!, q = fp[(i + 1) % n]!;
     const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
     if (len < 0.05) continue;
     const nr = outward(p, q);
     const facing = wallFacing(lot, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, nr[0], nr[2]);
-    const span = len - 2 * S.edge;
-    const bays = S.pattern === PATTERN.None || span < 1.2 ? 0 : Math.max(1, Math.round(span / S.bay));
-    const target = grounded && facing === FACING.Street ? unitTarget(use) : 0;
-    const units = target > 0 && span >= 2.4 ? Math.max(1, Math.round(span / target)) : use === USE_CODE.garage && grounded && facing === FACING.Street ? 1 : 0;
-    walls.push({ p, q, len, n: nr, facing, bays, units, doorU: -1, bayW: bays > 0 ? span / bays : 0, unitW: units > 0 ? span / units : 0 });
+    const { span, bays, units } = wallLayout(S, len, facing, grounded, use);
+    const sign = new Rng((hb ^ Math.imul(0x27d4eb2f, i + 1)) >>> 0).int(0, SIGN_COUNT - 1);
+    walls.push({ p, q, len, n: nr, facing, bays, units, doorU: -1, sign, bayW: bays > 0 ? span / bays : 0, unitW: units > 0 ? span / units : 0 });
     if (first && grounded && facing === FACING.Street && len >= 3) {
       const ux = (q[0] - p[0]) / len, uz = (q[1] - p[1]) / len;
       const u = (b.entrance[0] - p[0]) * ux + (b.entrance[1] - p[1]) * uz;
@@ -330,7 +373,7 @@ function emitWalls(E: Emitter, b: BuildingPlan, S: FacadeStyle, T: Tints, part: 
   const g = b.groundY;
   for (const w of walls) {
     const { p, q } = w;
-    const fc = [w.bays, w.units, w.doorU, use + 16 * w.facing] as const;
+    const fc = [w.bays, w.units, w.doorU, use + 16 * w.facing + 64 * w.sign] as const;
     const ux = (q[0] - p[0]) / w.len, uz = (q[1] - p[1]) / w.len;
     E.face(
       [[p[0], part.y0, p[1]], [q[0], part.y0, q[1]], [q[0], part.y1, q[1]], [p[0], part.y1, p[1]]], w.n, CLS.Wall, T.wall,
@@ -740,7 +783,7 @@ function emitStreetDetail(E: Emitter, b: BuildingPlan, S: FacadeStyle, T: Tints,
         const u0 = S.edge + k * w.unitW + SHOPFRONT.pier, u1 = S.edge + (k + 1) * w.unitW - SHOPFRONT.pier;
         if (u1 - u0 < 1.6) continue;
         const yTop = g + gf - SHOPFRONT.fascia;
-        const awning = rng.chance(S.awning), fabricI = rng.int(0, FABRICS.length - 1), sign = rng.int(0, SIGN_COLS * SIGN_ROWS - 1);
+        const awning = rng.chance(S.awning), fabricI = rng.int(0, FABRICS.length - 1), sign = signOf(w.sign, k);
         if (awning && lod === 0) {
           // Fabric awning with a valance; drawn from both sides (people walk under it).
           const fabric = linear(FABRICS[fabricI]!);

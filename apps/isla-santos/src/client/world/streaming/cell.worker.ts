@@ -1,6 +1,7 @@
 /**
  * World cell worker: generates the world once (deterministic for the seed, so every worker and
- * the main thread hold identical data), then builds cells, the far terrain and the far overlay
+ * the main thread hold identical data), then builds cells, the far terrain, the far overlay and
+ * far city chunks
  * on request. Results are transferred back without copying.
  *
  * The block-plan cache is bounded (CityPlan.cacheLimit) and each built cell is released from
@@ -9,6 +10,7 @@
 import { islaSantosGeo, islaSantosSpec } from '../../../shared/world/mapData';
 import { generateWorld, type WorldData } from '../../../shared/world/gen/world';
 import { buildCell, cellTransfers } from '../build/cellBuild';
+import { buildFarChunk, farChunkTransfers } from '../build/farCityBuild';
 import { buildFarOverlay, buildFarTerrain } from '../build/terrainBuild';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
@@ -48,6 +50,12 @@ scope.onmessage = (ev: MessageEvent<WorkerRequest>) => {
         post({ type: 'far', id: msg.id, result, ms: performance.now() - t }, [
           result.position.buffer, result.normal.buffer, result.splatA.buffer, result.splatB.buffer, result.index.buffer,
         ] as ArrayBuffer[]);
+        break;
+      }
+      case 'farCity': {
+        if (!world) throw new Error('world not initialised');
+        const result = buildFarChunk(world, msg.kx, msg.kz);
+        post({ type: 'farCity', id: msg.id, result }, farChunkTransfers(result));
         break;
       }
       case 'overlay': {

@@ -17,10 +17,13 @@
  *                             physics rays straight down along a segment vs WorldQuery.surfaceBelow:
  *                             { samples, misses, maxErr, meanErr, over (> 0.35 m) } — colliders check
  *   worldTint(layer, r, g, b) colour grade of a ground texture layer (live; see GROUND_LAYERS)
- *   worldNight(night?, rooms?, signs?)
- *                             facade lighting: night 0–1 (share of lit windows), daylight reaching rooms,
- *                             sign glow (until the sky system drives them)
+ *   worldNight(phase?, rooms?, signs?)
+ *                             hold the city's lights at an evening phase (0 day, 1 evening, 2.3 dawn;
+ *                             see materials/facadeNight.ts), with the daylight reaching rooms and the
+ *                             sign glow; no argument hands them back to the clock
  *   groundHeight(x, z)        WorldQuery.groundHeight
+ *   farCity(on?, distance?)   the far city's counters; `on` shows or hides it, `distance` (m) sets
+ *                             how far buildings are drawn
  */
 import * as THREE from 'three';
 import { registerDebug } from '../core/debug';
@@ -29,8 +32,11 @@ import { districtCells } from '../../shared/world/districtCells';
 import type { WorldData } from '../../shared/world/gen/world';
 import { interactionGroups, Layer, type PhysicsWorld } from '../physics/physics';
 import type { FlyCam } from './flycam';
+import type { CityLights } from './cityLights';
 import type { FacadeMaterial } from './materials/facadeMaterial';
+import { litShare, ROOM_DAYLIGHT, SIGN_GLOW } from './materials/facadeNight';
 import type { GroundTextures } from './materials/groundTextures';
+import type { FarCity } from './streaming/farCity';
 import type { WorldStreamer } from './streaming/streamer';
 
 const DEG = Math.PI / 180;
@@ -38,6 +44,7 @@ const DEG = Math.PI / 180;
 export interface WorldDebugDeps {
   world: WorldData;
   streamer: WorldStreamer;
+  farCity: FarCity;
   flycam: FlyCam;
   query: WorldQueryApi;
   camera: THREE.PerspectiveCamera;
@@ -45,6 +52,7 @@ export interface WorldDebugDeps {
   physics: PhysicsWorld | null;
   textures: GroundTextures;
   facade: FacadeMaterial;
+  cityLights: CityLights;
   /** Timings measured at start-up (ms). */
   startup: Record<string, number>;
   workerGenerateMs: number[];
@@ -74,7 +82,7 @@ function centroid(poly: ReadonlyArray<readonly [number, number]>): { x: number; 
 }
 
 export function registerWorldDebug(d: WorldDebugDeps): void {
-  const { world, streamer, flycam, query, camera } = d;
+  const { world, streamer, farCity, flycam, query, camera } = d;
   let overlay: THREE.Group | null = null;
 
   registerDebug('flyCam', (on?: boolean) => {
@@ -146,9 +154,15 @@ export function registerWorldDebug(d: WorldDebugDeps): void {
   });
   registerDebug('worldReady', (x: number, z: number, r: number) => query.isReady?.(x, z, r) ?? false);
   registerDebug('groundHeight', (x: number, z: number) => query.groundHeight(x, z));
-  registerDebug('worldNight', (night = 1, rooms = 0.22 * (1 - night), signs = night) => {
-    d.facade.night.set(night, rooms, signs, 0);
-    return { night, rooms, signs };
+  registerDebug('worldNight', (phase?: number | null, rooms?: number, signs?: number) => {
+    const lights = d.cityLights;
+    if (phase === undefined || phase === null) {
+      lights.hold = null;
+      return { held: false, ...lights.state };
+    }
+    const night = Math.min(1, Math.max(0, phase));
+    lights.hold = { phase, rooms: rooms ?? ROOM_DAYLIGHT * (1 - night), signs: signs ?? SIGN_GLOW * night, share: litShare(phase) };
+    return { held: true, ...lights.hold };
   });
   registerDebug('worldRayLine', (x0: number, z0: number, x1: number, z1: number, samples = 101) => {
     const P = d.physics;
@@ -192,6 +206,24 @@ export function registerWorldDebug(d: WorldDebugDeps): void {
     if (!v) throw new Error(`[world] no ground layer ${layer}`);
     v.set(r, g, b);
     return d.textures.tint.map((t) => [+t.x.toFixed(3), +t.y.toFixed(3), +t.z.toFixed(3)]);
+  });
+  registerDebug('farCity', (on?: boolean, distance?: number) => {
+    if (typeof on === 'boolean') farCity.enabled = on;
+    if (typeof distance === 'number' && distance > 0) farCity.distance = distance;
+    return { enabled: farCity.enabled, distance: farCity.distance, ...farCity.stats };
+  });
+  // Resolves once every far chunk within the far distance of the camera is built.
+  registerDebug('farCitySettle', (timeoutMs = 120_000) => {
+    const t0 = performance.now();
+    return new Promise((resolve) => {
+      const poll = (): void => {
+        const done = farCity.isLoaded(camera.position.x, camera.position.z, farCity.distance);
+        const elapsed = performance.now() - t0;
+        if (done || elapsed > timeoutMs) resolve({ settled: done, ms: Math.round(elapsed), ...farCity.stats });
+        else setTimeout(poll, 100);
+      };
+      poll();
+    });
   });
   registerDebug('worldSettle', (timeoutMs = 60_000) => {
     const t0 = performance.now();

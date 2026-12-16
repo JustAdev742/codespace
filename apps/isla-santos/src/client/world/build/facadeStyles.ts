@@ -101,6 +101,18 @@ export const SHOPFRONT = {
 /** Number of signs in the sign atlas (signAtlas.ts): columns × rows. */
 export const SIGN_COLS = 8;
 export const SIGN_ROWS = 16;
+export const SIGN_COUNT = SIGN_COLS * SIGN_ROWS;
+/** Step between the sign numbers of neighbouring shops; odd, so a wall never repeats a sign. */
+export const SIGN_STEP = 37;
+
+/**
+ * Sign number of shop unit `k` of a wall whose first unit has sign `first`. The builder puts
+ * that sign's board over the unit and the material shows the matching shop behind its glass
+ * (it gets `first` in fc.w and applies the same rule).
+ */
+export function signOf(first: number, k: number): number {
+  return (first + SIGN_STEP * k) % SIGN_COUNT;
+}
 
 export interface FacadeStyle {
   /** Wall texture layer. */
