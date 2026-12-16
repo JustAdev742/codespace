@@ -34,13 +34,14 @@ const BEDTIME_HOURS = 6;
 const OFF_BY_DAWN = 0.8;
 
 /**
- * Radiance of a lit room relative to the shader's own room model (whose surfaces are about 0.2
- * to 1): a lit window comes out near 0.1 to 0.5 in scene units. Under the night's exposure
- * that is the brightest thing in the street, as lit windows are, and still below the tone
- * curve's shoulder, where the lamps' colour and the room behind the glass would bleach out;
- * next to a sunlit wall (about 1) by day a shop's lights are merely visible.
+ * Radiance of a lit room relative to the shader's own room model (whose surfaces are about 0.1
+ * to 1): a lit window comes out near 0.04 to 0.2 in scene units, its light fittings near 0.6.
+ * Under the night's exposure that is the brightest thing in the street, as lit windows are, and
+ * still below the tone curve's shoulder, where the lamps' colour and the room behind the glass
+ * would bleach to a white panel; next to a sunlit wall (about 1) by day a shop's lights are
+ * merely visible.
  */
-export const ROOM_LAMP = 0.6;
+export const ROOM_LAMP = 0.42;
 /** Radiance of a lit sign's brightest colour at night. */
 export const SIGN_GLOW = 0.9;
 /** Share of the daylight outside that reaches the rooms behind the glass. */

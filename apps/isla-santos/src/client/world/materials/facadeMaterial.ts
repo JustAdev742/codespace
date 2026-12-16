@@ -143,10 +143,13 @@ vec3 fRoom(vec2 q, vec2 cell, vec3 rd, float D, vec3 h, float kind, float lit, v
   if (kind > 3.5) wallC = mix(vec3(0.78, 0.74, 0.66), vec3(0.5, 0.46, 0.42), h.x);
   vec3 col;
   float glow = 0.0;
+  float wash = 1.0;
   if (t >= tz) {
     // Back wall: furniture, shelves or a reception desk as flat shapes.
     vec2 f = hit.xy / cell;
     col = wallC;
+    // Downlights wash the wall in scallops under the ceiling.
+    wash = 1.0 + 0.3 * cos(f.x * 6.2832 * (2.0 + floor(h.y * 3.0))) * smoothstep(0.35, 0.9, f.y) * (1.0 - fTiny);
     if (kind > 2.5 && kind < 3.5) {
       // Shop: shelves of goods up to door height.
       vec2 g = vec2(hit.x / 0.28, hit.y / 0.42);
@@ -184,7 +187,7 @@ vec3 fRoom(vec2 q, vec2 cell, vec3 rd, float D, vec3 h, float kind, float lit, v
   // Lamps hang from the ceiling: the room is brightest under it and dims towards the floor and
   // the back, which is what makes a lit window read as a room and not as a glowing panel.
   float pool = mix(0.32, 1.0, smoothstep(0.0, 1.0, hit.y / max(cell.y, 0.1))) * mix(1.0, 0.5, deep);
-  return col * (day + on * pool * lamp) + glow * on * lamp * 1.6;
+  return col * (day + on * pool * wash * lamp) + glow * on * lamp * 1.6;
 }
 
 // A pane of glass at q (m, in the room's cross-section) with the room behind it.
