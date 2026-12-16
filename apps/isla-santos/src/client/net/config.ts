@@ -19,7 +19,8 @@ export const DEFAULT_SERVER_PORT = 8787;
 
 export function resolveNetConfig(params: URLSearchParams, loc: { protocol: string; hostname: string } = location): NetConfig {
   const fromEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GAME_SERVER;
-  const raw = params.get('server') ?? fromEnv ?? `${loc.protocol === 'https:' ? 'https:' : 'http:'}//${loc.hostname}:${DEFAULT_SERVER_PORT}`;
+  // blank values (`?server=`, `VITE_GAME_SERVER=`) mean "not set"
+  const raw = params.get('server') || fromEnv || `${loc.protocol === 'https:' ? 'https:' : 'http:'}//${loc.hostname}:${DEFAULT_SERVER_PORT}`;
   const http = raw.replace(/\/+$/, '');
   return { http, ws: wsUrlFor(http) };
 }

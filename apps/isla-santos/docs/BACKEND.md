@@ -30,7 +30,10 @@ Works and is tested against the real PostgreSQL 16 and Redis 7:
 Since stage 2 the process also hosts the real-time game server (`src/server/game`, see
 `docs/NETWORK.md`): the WebSocket endpoint, game sessions, replication, validation and the
 economy RPCs that make purchases, garages, businesses and missions reachable from the game. The
-player capacity measured on this machine is in `docs/NETWORK.md` ("Measured capacity").
+player capacity measured on this machine is in `docs/NETWORK.md` ("Measured capacity"). Since
+stage 3 the browser game is a client of all of it (`src/client/net`, `docs/NETWORK.md`, "The
+browser client"); running a server and several clients locally is described in
+`docs/MULTIPLAYER_SETUP.md`.
 
 ## Layout
 
@@ -61,11 +64,16 @@ src/server/
   redis/*.ts         link, rate limits, presence, session registry, invites, reconnect tokens
   services/*.ts      characters, economy (purchases, businesses, insurance), missions,
                      rpc.ts (the game RPC router)
-  testing/           test environment (throwaway schema / Redis prefix), fixtures, and
-                     gameClient.ts (headless client speaking the real protocol)
+  testing/           test environment (throwaway schema / Redis prefix), fixtures,
+                     gameClient.ts (headless client speaking the real protocol) and
+                     e2eServer.ts (a throwaway game server for browser tests, see
+                     docs/MULTIPLAYER_SETUP.md)
 deploy/              build-server.mjs, Dockerfile.server, docker-compose.yml, gen-secrets.sh
-tests/integration/   real server in-process + WebSocket clients (sessions, movement, economy, resilience)
-tests/load/          http-bench.ts, ledger-bench.ts, bots.ts (game-server load test)
+tests/integration/   real server in-process + WebSocket clients (sessions, movement, economy,
+                     resilience, cluster, services)
+tests/load/          http-bench.ts, ledger-bench.ts, bots.ts (game-server load test),
+                     client-remotes.ts (browser client cost with N remote players)
+tests/e2e/online*.spec.ts  browsers against a real server (docs/NETWORK.md, "Client tests")
 ```
 
 ## Local setup
@@ -96,8 +104,9 @@ npx vitest run src/server src/shared   # or: npm test (everything)
 
 When PostgreSQL or Redis is unreachable the affected test groups are skipped with one line such
 as `[test] PostgreSQL unavailable (...): skipping its tests. Start it with: bash tools/dev-services.sh up`.
-Tests that start servers use ports 8791-8794 (unit tests), 8795-8802 (integration tests:
-`npx vitest run --config tests/integration/vitest.config.ts`) and 8791 (load test).
+Tests that start servers use ports 8791-8794 (unit tests), 8795-8803 (integration tests:
+`npx vitest run --config tests/integration/vitest.config.ts`), 8791 (load test `bots.ts`, and
+the game server of the online e2e tests), 8792 (`tests/load/client-remotes.ts`).
 
 ## Configuration
 
@@ -173,7 +182,9 @@ Every response has `X-Request-Id`, `Cache-Control: no-store` and `X-Content-Type
 | `POST /characters` | Bearer | `{name, appearance}` | 201 `{character}` (starting funds and starter car included) |
 | `GET /characters/:id` | Bearer | | character, inventory, vehicles, properties, businesses, missions, activeMission |
 | `GET /characters/:id/statement?limit=50` | Bearer | | `{lines}` (ledger history, newest first) |
-| `GET /friends` | Bearer | | `{friends: [{accountId, username, since, online}], incoming, outgoing}` (online = presence) |
+| `POST /characters/:id/appearance` | Bearer | `{appearance}` | `{character}`; others see it from their next join |
+| `GET /sessions` | Bearer | | `{sessions: [{sessionId, type, players, capacity, serverId, full}]}`: open public sessions cluster-wide, fullest first, at most 50 (the session browser) |
+| `GET /friends` | Bearer | | `{friends: [{accountId, username, since, online, inSession}], incoming, outgoing}` (online = signed in, in the menus or a session; inSession = in a session, so joinable) |
 | `POST /friends/request` | Bearer | `{username}` | `{status: requested \| accepted, accountId}` (asking someone who already asked you accepts) |
 | `POST /friends/respond` | Bearer | `{accountId, accept}` | `{ok: true}`; 404 when there is no pending request |
 | `POST /friends/remove` | Bearer | `{accountId}` | `{removed}` (also cancels or declines a pending request) |
