@@ -245,6 +245,10 @@ export class GameServer implements GameHost {
     const p = conn.player;
     conn.player = null;
     conn.session = null;
+    if (accountId && !p && !this.players.has(accountId) && !this.#connOf.has(accountId)) {
+      // a lobby connection went away: no longer online (a held player keeps its presence)
+      void this.d.presence.clear(accountId, this.d.cfg.serverId).catch(() => undefined);
+    }
     if (!p || p.link !== conn || this.#draining) return;
     const s = this.#sessionOf.get(p);
     if (!s) return;
@@ -417,7 +421,21 @@ export class GameServer implements GameHost {
       serverTime: this.#clock(),
     });
     if (held) this.#resume(conn, held);
-    else if (redirect) conn.send(MsgType.Redirect, { url: redirect.url, sessionId: redirect.sessionId, ticket: null, reason: 'resume' });
+    else {
+      void this.#setLobbyPresence(conn).catch(() => undefined);
+      if (redirect) conn.send(MsgType.Redirect, { url: redirect.url, sessionId: redirect.sessionId, ticket: null, reason: 'resume' });
+    }
+  }
+
+  /**
+   * Presence of a signed-in connection that is in no session (the online lobby): friends see
+   * it online, "join friend" finds no session to join.
+   */
+  async #setLobbyPresence(conn: ClientConnection): Promise<void> {
+    const accountId = conn.principal?.accountId;
+    if (!accountId || conn.state !== 'lobby' || this.#connOf.get(accountId) !== conn) return;
+    conn.lobbyPresenceAt = this.#clock();
+    await this.d.presence.set({ accountId, serverId: this.d.cfg.serverId, sessionId: null, characterId: conn.character?.id ?? null, since: conn.lobbyPresenceAt });
   }
 
   /** Detach a connection that is being replaced: its player stays, held for the new one. */
@@ -448,26 +466,35 @@ export class GameServer implements GameHost {
     if (conn.joining) return conn.error(ErrorCode.InvalidState, 'a join is already in progress');
     if (this.#draining) return conn.error(ErrorCode.Unavailable, 'server is restarting');
     conn.joining = true;
+    // The current session is left only once the target has accepted the player (permission
+    // checked, slot reserved): a refused join (wrong code, expired invite, full or friends-only
+    // session) leaves the player where they were.
+    const current = conn.player && conn.session ? conn.session.id : null;
+    const leave = async (): Promise<void> => {
+      if (conn.player && conn.session) await this.#leave(conn, 'switched session');
+    };
+    const notCurrent = (sessionId: string): void => {
+      if (sessionId === current) throw new GameError(ErrorCode.InvalidState, 'already in that session');
+    };
     try {
-      if (conn.player && conn.session) {
-        if (req.mode === 'session' && req.sessionId === conn.session.id) throw new GameError(ErrorCode.InvalidState, 'already in that session');
-        await this.#leave(conn, 'switched session');
-      }
       switch (req.mode) {
         case 'matchmake':
+          await leave();
           await this.#serial(() => this.#matchmake(conn));
           break;
         case 'create': {
           const type = req.type;
           const capacity = type === 'solo' ? 1 : Math.min(req.capacity ?? this.d.cfg.game.sessionCapacity, this.d.cfg.game.sessionCapacity);
           const s = await this.#serial(() => this.#createSession(type, capacity, conn.principal!.accountId));
+          await leave();
           await this.#admit(conn, s, null);
           break;
         }
         case 'code': {
           const ad = await this.d.registry.byCode(req.code);
           if (!ad || ad.type !== 'private') throw new GameError(ErrorCode.NotFound, 'no session with that code');
-          await this.#enter(conn, ad, true, 'code');
+          notCurrent(ad.sessionId);
+          await this.#enter(conn, ad, true, 'code', leave);
           break;
         }
         case 'invite': {
@@ -475,11 +502,13 @@ export class GameServer implements GameHost {
           if (!inv) throw new GameError(ErrorCode.NotFound, 'that invite has expired or is not for you');
           const ad = await this.d.registry.get(inv.sessionId);
           if (!ad) throw new GameError(ErrorCode.NotFound, 'that session has ended');
-          await this.#enter(conn, ad, true, 'invite');
+          notCurrent(ad.sessionId);
+          await this.#enter(conn, ad, true, 'invite', leave);
           break;
         }
         case 'session':
-          await this.#joinSession(conn, req.sessionId, req.ticket ?? null);
+          notCurrent(req.sessionId);
+          await this.#joinSession(conn, req.sessionId, req.ticket ?? null, leave);
           break;
         case 'friend': {
           const me = conn.principal!.accountId;
@@ -488,7 +517,8 @@ export class GameServer implements GameHost {
           if (!pres?.sessionId) throw new GameError(ErrorCode.NotFound, 'your friend is not in a session');
           const ad = await this.d.registry.get(pres.sessionId);
           if (!ad) throw new GameError(ErrorCode.NotFound, 'your friend is not in a session');
-          await this.#enter(conn, ad, false, 'friend');
+          notCurrent(ad.sessionId);
+          await this.#enter(conn, ad, false, 'friend', leave);
           break;
         }
       }
@@ -521,14 +551,18 @@ export class GameServer implements GameHost {
     await this.#admit(conn, s, null);
   }
 
-  /** Join a session from its registry ad: `granted` = the caller already proved permission. */
-  async #enter(conn: ClientConnection, ad: SessionAd, granted: boolean, reason: string): Promise<void> {
+  /**
+   * Join a session from its registry ad: `granted` = the caller already proved permission.
+   * `leave` (leaving the current session) runs once a slot is reserved.
+   */
+  async #enter(conn: ClientConnection, ad: SessionAd, granted: boolean, reason: string, leave: () => Promise<void>): Promise<void> {
     const accountId = conn.principal!.accountId;
     if (!granted && !(await this.#mayJoin(accountId, ad))) throw new GameError(ErrorCode.Forbidden, `that session is ${ad.type === 'friends' ? 'friends only' : 'invite only'}`);
     const r = await this.d.registry.reserve(ad.sessionId);
     if (r === 'not_found') throw new GameError(ErrorCode.NotFound, 'that session has ended');
     if (r === 'full') throw new GameError(ErrorCode.SessionFull, 'that session is full');
     if (r === 'draining') throw new GameError(ErrorCode.Unavailable, 'that session is closing');
+    await leave();
     if (ad.serverId === this.d.cfg.serverId) {
       const s = this.sessions.get(ad.sessionId);
       if (!s) {
@@ -540,16 +574,19 @@ export class GameServer implements GameHost {
     return this.#redirect(conn, r.session, r.reservationId, reason);
   }
 
-  async #joinSession(conn: ClientConnection, sessionId: string, ticket: string | null): Promise<void> {
+  async #joinSession(conn: ClientConnection, sessionId: string, ticket: string | null, leave: () => Promise<void>): Promise<void> {
     const accountId = conn.principal!.accountId;
     const grant = ticket ? await this.d.tickets.consume(ticket, accountId, sessionId) : null;
     if (ticket && !grant) throw new GameError(ErrorCode.Forbidden, 'invalid or expired admission ticket');
     const s = this.sessions.get(sessionId);
-    if (s && grant) return this.#admit(conn, s, grant.reservationId);
+    if (s && grant) {
+      await leave();
+      return this.#admit(conn, s, grant.reservationId);
+    }
     if (grant?.reservationId) await this.d.registry.release(sessionId, grant.reservationId);
     const ad = await this.d.registry.get(sessionId);
     if (!ad) throw new GameError(ErrorCode.NotFound, 'that session has ended');
-    await this.#enter(conn, ad, false, 'session');
+    await this.#enter(conn, ad, false, 'session', leave);
   }
 
   /** May `accountId` join a session of this type without an invite, code or ticket? */
@@ -685,7 +722,9 @@ export class GameServer implements GameHost {
     } catch (err) {
       this.d.log.warn({ err: errText(err), characterId: p.characterId }, '[game] save on leave failed');
     }
-    await this.d.presence.clear(p.accountId, this.d.cfg.serverId);
+    const lobby = this.#connOf.get(p.accountId);
+    if (lobby && lobby.state === 'lobby') await this.#setLobbyPresence(lobby).catch(() => undefined);
+    else await this.d.presence.clear(p.accountId, this.d.cfg.serverId);
     await this.#publish(s);
   }
 
@@ -787,6 +826,9 @@ export class GameServer implements GameHost {
           .catch((err: unknown) => this.d.log.warn({ err: errText(err), characterId: p.characterId }, '[game] autosave failed'));
       }
       if (p.connected && now - p.lastPresenceAt >= PRESENCE_MS) void this.#setPresence(p, s).catch(() => undefined);
+    }
+    for (const c of this.connections) {
+      if (c.state === 'lobby' && c.principal && now - c.lobbyPresenceAt >= PRESENCE_MS) void this.#setLobbyPresence(c).catch(() => undefined);
     }
     for (const s of this.sessions.values()) {
       if (s.size === 0 && s.emptySince > 0 && now - s.emptySince >= this.#opts.emptySessionMs) {

@@ -249,6 +249,50 @@ describe.skipIf(!srv)('game sessions (port 8795)', () => {
     });
   });
 
+  describe('refused joins and presence', () => {
+    it('a refused join keeps the player in the session they are in', async () => {
+      const a = await s.player();
+      const b = await s.player();
+      const ja = await a.client.join({ mode: 'create', type: 'public' });
+      const jb = await b.client.join({ mode: 'session', sessionId: ja.sessionId });
+      const owner = await s.player();
+      const priv = await owner.client.join({ mode: 'create', type: 'friends' });
+      const lefts = b.client.lefts.length;
+      await expect(b.client.join({ mode: 'code', code: 'ZZZZZ9' })).rejects.toThrow(/not_found/);
+      await expect(b.client.join({ mode: 'session', sessionId: priv.sessionId })).rejects.toThrow(/forbidden/);
+      await expect(b.client.join({ mode: 'session', sessionId: ja.sessionId })).rejects.toThrow(/invalid_state/);
+      expect(b.client.lefts.length).toBe(lefts);
+      const info = await b.client.call<{ sessionId: string; players: number }>('session.info');
+      expect(info).toMatchObject({ sessionId: jb.sessionId, players: 2 });
+      for (const p of [a, b, owner]) p.client.close();
+    });
+
+    it('friends see a signed-in friend online in the lobby, in a session, and offline after', async () => {
+      const a = await s.player();
+      const b = await s.player();
+      await s.befriend(a, b);
+      const online = async () => {
+        const r = await fetch(`${s.http}/friends`, { headers: { authorization: `Bearer ${a.token}` } });
+        const body = (await r.json()) as { friends: Array<{ accountId: string; online: boolean }> };
+        return body.friends.find((f) => f.accountId === b.accountId)?.online;
+      };
+      expect(await online()).toBe(true); // connected, in no session
+      await b.client.join({ mode: 'matchmake' });
+      expect(await online()).toBe(true);
+      expect(await b.client.leave()).toBe('left');
+      expect(await online()).toBe(true); // back in the lobby
+      b.client.close();
+      await b.client.closed;
+      let off = false;
+      for (let i = 0; i < 20 && !off; i++) {
+        off = (await online()) === false;
+        if (!off) await sleep(100);
+      }
+      expect(off).toBe(true);
+      a.client.close();
+    });
+  });
+
   describe('chat', () => {
     it('delivers messages, strips control characters and enforces length and rate limits', async () => {
       const a = await s.player();

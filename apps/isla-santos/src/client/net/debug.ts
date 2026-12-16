@@ -25,6 +25,10 @@ import type { OnlineServices } from './services/online';
  *   netDrop()                          drop the socket like a network failure (resume test)
  *   netBuyProperty(propertyId, pay?)   property purchase through PropertyService (server-validated)
  *   netFriend(username)                send/accept a friend request
+ *   netFriends()                       friends, incoming and outgoing requests
+ *   netInvite(username)                invite a friend to the current session
+ *   netInvites()                       pending invites
+ *   netJoinFriend(username)            join the session a friend is in
  */
 
 export function registerNetDebug(client: OnlineClient, rep: NetReplication, services: OnlineServices): void {
@@ -148,6 +152,22 @@ export function registerNetDebug(client: OnlineClient, rep: NetReplication, serv
     const r = await client.http.friendRequest(username);
     await client.refreshFriends();
     return r;
+  }));
+  registerDebug('netFriends', safe(async () => client.refreshFriends()));
+  registerDebug('netInvite', safe(async (username: string) => {
+    const list = await client.refreshFriends();
+    const f = list.friends.find((x) => x.username.toLowerCase() === String(username).toLowerCase());
+    if (!f) return { error: 'not_friends', message: `${username} is not a friend` };
+    await client.invite(f.accountId);
+    return { invited: f.accountId };
+  }));
+  registerDebug('netInvites', () => client.invites.value.map((i) => ({ inviteId: i.inviteId, from: i.fromName, sessionId: i.sessionId })));
+  registerDebug('netJoinFriend', safe(async (username: string) => {
+    const list = await client.refreshFriends();
+    const f = list.friends.find((x) => x.username.toLowerCase() === String(username).toLowerCase());
+    if (!f) return { error: 'not_friends', message: `${username} is not a friend` };
+    await client.joinFriend(f.accountId);
+    return joined();
   }));
 }
 

@@ -315,3 +315,84 @@ test('two players meet, chat, trade and reconnect in a public session', async ({
   expect(a.errors).toEqual([]);
   expect(b.errors).toEqual([]);
 });
+
+test('friends, invite-only, private and friends-only sessions', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const stamp = Date.now().toString(36).slice(-6);
+  const userC = `cleo_${stamp}`;
+  const userD = `dev_${stamp}`;
+  const password = 'harbour-lights-42';
+  const c = await openClient(browser);
+  const d = await openClient(browser);
+  for (const [client, user, name] of [[c, userC, 'Cleo Marsh'], [d, userD, 'Dev Anand']] as const) {
+    expect(await call(client.page, 'onlineRegister', user, password)).toMatchObject({ connection: 'online' });
+    expect(await call(client.page, 'netCharacter', name)).toMatchObject({ name });
+  }
+
+  // Friends: C asks by username; D accepts in the hub's Friends tab.
+  expect(await call(c.page, 'netFriend', userD)).toMatchObject({ status: 'requested' });
+  const hubD = d.page.locator('[data-screen="online"]');
+  await expect(hubD).toBeVisible();
+  await hubD.getByRole('tab', { name: /Friends/ }).click();
+  await expect(hubD.locator('.ol-row', { hasText: userC })).toBeVisible();
+  await hubD.locator('.ol-row', { hasText: userC }).getByRole('button', { name: 'Accept' }).click();
+  await expect(hubD.locator('.ol-row', { hasText: userC }).locator('.sub')).toHaveText('Online now');
+  await d.page.screenshot({ path: join(SHOTS, 'online-friends.png') });
+  const friendsC = await call<{ friends: Array<{ username: string }> }>(c.page, 'netFriends');
+  expect(friendsC.friends.map((f) => f.username)).toContain(userD);
+
+  // Invite-only: C creates one in the hub, invites D; D accepts from the Invites tab.
+  const hubC = c.page.locator('[data-screen="online"]');
+  await hubC.getByRole('button', { name: /^Create Session/ }).click();
+  await hubC.getByRole('button', { name: 'Invite', exact: true }).click();
+  await hubC.getByRole('button', { name: '8', exact: true }).click();
+  await hubC.getByRole('button', { name: 'Create Invite Session' }).click();
+  await expect(hubC).toHaveCount(0);
+  const inviteSession = await net(c.page);
+  expect(inviteSession.sessionType).toBe('invite');
+  expect(await call(c.page, 'netInvite', userD)).toMatchObject({ invited: expect.any(String) });
+  await expect(hubD.getByRole('tab', { name: /Invites/ }).locator('.ol-badge')).toHaveText('1');
+  await hubD.getByRole('tab', { name: /Invites/ }).click();
+  await expect(hubD.locator('.ol-row', { hasText: 'Cleo Marsh' })).toBeVisible();
+  await d.page.screenshot({ path: join(SHOTS, 'online-invites.png') });
+  await hubD.locator('.ol-row', { hasText: 'Cleo Marsh' }).getByRole('button', { name: 'Join' }).click();
+  await expect(hubD).toHaveCount(0);
+  await expect.poll(async () => (await net(d.page)).sessionId).toBe(inviteSession.sessionId);
+  await expect.poll(async () => (await net(c.page)).remoteCount).toBe(1);
+
+  // Private: C opens one with a code; D joins by typing the code in the hub.
+  const priv = await call<{ sessionId: string; type: string; code: string | null }>(c.page, 'netCreate', 'private', 4);
+  expect(priv.type).toBe('private');
+  expect(priv.code).toMatch(/^[A-Z0-9]{6}$/);
+  await call(d.page, 'uiOpen', 'online');
+  await hubD.getByRole('button', { name: /^Join by Code/ }).click();
+  await hubD.locator('input[name="code"]').fill(priv.code!);
+  await hubD.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect(hubD).toHaveCount(0);
+  await expect.poll(async () => (await net(d.page)).sessionId).toBe(priv.sessionId);
+  // a wrong code is refused with a readable message
+  await call(d.page, 'uiOpen', 'online');
+  await hubD.getByRole('button', { name: /^Join by Code/ }).click();
+  await hubD.locator('input[name="code"]').fill('ZZZZZZ');
+  await hubD.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect(hubD.locator('.ol-error')).toBeVisible();
+  expect((await net(d.page)).sessionId).toBe(priv.sessionId);
+  await d.page.keyboard.press('Escape');
+
+  // Friends-only: D starts one; C joins it from the Friends tab (Join next to D's name).
+  const friendsOnly = await call<{ sessionId: string; type: string }>(d.page, 'netCreate', 'friends', 8);
+  expect(friendsOnly.type).toBe('friends');
+  await call(c.page, 'uiOpen', 'online');
+  await hubC.getByRole('tab', { name: /Friends/ }).click();
+  await hubC.locator('.ol-row', { hasText: userD }).getByRole('button', { name: 'Join' }).click();
+  await expect(hubC).toHaveCount(0);
+  await expect.poll(async () => (await net(c.page)).sessionId).toBe(friendsOnly.sessionId);
+  await expect.poll(async () => (await net(d.page)).remoteCount).toBe(1);
+
+  // Leaving: C is out of any session, D is alone again.
+  expect(await call(c.page, 'netLeave')).toEqual({ left: true });
+  expect((await net(c.page)).sessionId).toBeNull();
+  await expect.poll(async () => (await net(d.page)).remoteCount).toBe(0);
+  expect(c.errors).toEqual([]);
+  expect(d.errors).toEqual([]);
+});

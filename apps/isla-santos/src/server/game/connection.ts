@@ -66,6 +66,8 @@ export class ClientConnection implements PlayerLink {
   joining = false;
   /** Answered a WebSocket ping since the last keepalive round. */
   alive = true;
+  /** When lobby presence (online, in no session) was last written for this connection (ms). */
+  lobbyPresenceAt = 0;
   protocolErrors = 0;
   floodDrops = 0;
   floodWindowAt = 0;
