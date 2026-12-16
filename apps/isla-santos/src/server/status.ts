@@ -47,6 +47,8 @@ export interface MetricsReport {
   net: Pick<MetricsTick, 'bytesInPerSec' | 'bytesOutPerSec' | 'msgsInPerSec' | 'msgsOutPerSec' | 'bytesInTotal' | 'bytesOutTotal'> & {
     /** Open WebSocket connections (in a session or not). */
     connections: number;
+    /** WebSocket upgrades refused: too many sockets from one IP, or the per-IP connect rate. */
+    upgradesRefused: number;
   };
   /** Real-time layer counters since start (the load test reads these). */
   game: Pick<

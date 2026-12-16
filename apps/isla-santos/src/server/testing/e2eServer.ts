@@ -50,7 +50,12 @@ async function main(): Promise<void> {
     publicUrl: null,
     redis: redis.cfg.redis,
     corsOrigins: ['*'],
-    rateLimits: { ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED, authAccount: LIFTED },
+    rateLimits: {
+      ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED, authAccount: LIFTED, authAccountGlobal: LIFTED,
+      sessionCreate: LIFTED, joinCode: LIFTED,
+    },
+    // every browser of the e2e suite connects from 127.0.0.1
+    game: { ...env.cfg.game, maxConnectionsPerIp: 10_000 },
     economy: { startingCash: intEnv('STARTING_CASH', 2_500), startingBank: intEnv('STARTING_BANK', 12_500) },
   };
   const level = process.env.LOG_LEVEL || 'warn';

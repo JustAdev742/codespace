@@ -29,7 +29,11 @@ import { AccessTokens, hashRefreshToken, newRefreshToken, type AccessClaims } fr
  *   access tokens carry their session id, authenticate() rejects them as soon as the
  *   session is revoked or the account banned, without waiting for expiry.
  * - Rate limits (token buckets, shared through Redis): per client IP for every auth call,
- *   per username for logins, and a stricter per-IP budget for guest creation.
+ *   per (username, IP) and per username for password logins, and a stricter per-IP budget
+ *   for guest creation. The tight login budget is keyed by username AND IP, so somebody
+ *   hammering a player's name from elsewhere cannot lock that player out of their own
+ *   login; the looser per-username budget (RL_AUTH_ACCOUNT_GLOBAL) still bounds guessing
+ *   spread over many addresses.
  * - Unknown usernames cost the same scrypt time as wrong passwords, and both answer
  *   invalid_credentials, so responses do not reveal which usernames exist.
  */
@@ -101,7 +105,9 @@ export class AuthService {
     if (typeof username !== 'string' || typeof password !== 'string' || username.length > 64 || password.length > 1024) {
       throw new GameError(ErrorCode.BadRequest, 'username and password required');
     }
-    await this.limiter.enforce('auth:user', username.toLowerCase(), this.cfg.rateLimits.authAccount);
+    const name = username.normalize('NFKC').toLowerCase();
+    await this.limiter.enforce('auth:userip', `${name}|${ctx.ip ?? 'unknown'}`, this.cfg.rateLimits.authAccount);
+    await this.limiter.enforce('auth:user', name, this.cfg.rateLimits.authAccountGlobal);
     const account = Username.safeParse(username).success ? await findAccountByUsername(this.db, username) : null;
     let ok = false;
     if (account?.passwordHash) ok = await verifyPassword(password, account.passwordHash);

@@ -474,6 +474,8 @@ async function startServerProcess(env: TestDb, redis: TestRedis, logFile: string
     RL_AUTH_IP: '100000/1000000',
     RL_GUEST_IP: '100000/1000000',
     RL_CONNECT_IP: '100000/1000000',
+    // every bot connects from 127.0.0.1
+    MAX_CONNECTIONS_PER_IP: '100000',
   });
   const child = spawn(process.execPath, SERVER_CMD, { cwd: APP_ROOT, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
   const log = createWriteStream(logFile);

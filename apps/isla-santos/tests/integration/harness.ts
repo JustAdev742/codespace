@@ -44,6 +44,9 @@ export interface TestServer {
 const FAST_SCRYPT = { N: 2 ** 12, r: 8, p: 1, keyLen: 32, saltLen: 16 };
 const LIFTED = { burst: 100_000, perMinute: 1_000_000 };
 
+/** Config overrides: rate limits are merged into the (lifted) test defaults, the rest replaces. */
+export type ConfigOverrides = Partial<Omit<ServerConfig, 'rateLimits'>> & { rateLimits?: Partial<ServerConfig['rateLimits']> };
+
 /**
  * Start a server on `port` (8791+, never the dev server's), or null when PostgreSQL/Redis are
  * not running. `game` overrides cfg.game (radii, grace...), `opts` the GameServer timers.
@@ -52,7 +55,7 @@ export async function startServer(
   port: number,
   game: Partial<ServerConfig['game']> = {},
   opts: Omit<GameServerOptions, 'collision' | 'clock'> = {},
-  extra: Partial<ServerConfig> = {},
+  extra: ConfigOverrides = {},
   clock?: () => number,
 ): Promise<TestServer | null> {
   const env = await openTestDb();
@@ -104,10 +107,11 @@ async function serve(
   port: number,
   game: Partial<ServerConfig['game']>,
   opts: Omit<GameServerOptions, 'collision' | 'clock'>,
-  extra: Partial<ServerConfig>,
+  extra: ConfigOverrides,
   clock: (() => number) | undefined,
   ownsServices: boolean,
 ): Promise<TestServer> {
+  const { rateLimits: limits, ...rest } = extra;
   const cfg: ServerConfig = {
     ...env.cfg,
     host: '127.0.0.1',
@@ -117,11 +121,12 @@ async function serve(
     publicUrl: null,
     redis: redis.cfg.redis,
     corsOrigins: ['http://localhost:5173'],
-    rateLimits: { ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED },
+    rateLimits: { ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED, sessionCreate: LIFTED, joinCode: LIFTED, ...limits },
     economy: { startingCash: 2_500, startingBank: 12_500 },
-    ...extra,
+    ...rest,
     // tests create many short-lived sessions (empty ones linger 30 s): lift the per-process cap
-    game: { ...env.cfg.game, maxSessions: 64, ...game },
+    // every test client connects from 127.0.0.1
+    game: { ...env.cfg.game, maxSessions: 64, maxConnectionsPerIp: 10_000, ...game },
   };
   const app = new App(cfg, silentLogger(), { scrypt: FAST_SCRYPT, heartbeatMs: 1_000, game: opts, clock });
   await app.start();

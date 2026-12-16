@@ -44,13 +44,20 @@ import { GameSession, type SessionHooks, type SessionOptions, type Spawn } from 
  * persistence of players while they play, and the GameHost the tick loop drives.
  *
  * Connection flow:
- *   upgrade   path, Origin (CORS_ORIGINS), per-IP connect rate (RL_CONNECT_IP), capacity
+ *   upgrade   path, Origin (CORS_ORIGINS), capacity, simultaneous connections per IP
+ *             (MAX_CONNECTIONS_PER_IP), per-IP connect rate (RL_CONNECT_IP)
  *   Hello     protocol version, access token (AuthService.authenticate: signature, expiry,
  *             revoked login, ban), one connection per account (a newer one replaces the
  *             older, close 4004), character choice -> Welcome (+ reconnect token)
  *   Join      matchmake | create | code | invite | session (+ ticket) | friend:
  *             admission by session type, a seat reserved in the cluster registry, then
- *             Joined here, or Redirect to the server hosting the session with a ticket
+ *             Joined here, or Redirect to the server hosting the session with a ticket.
+ *             Session slots are a shared resource: creating one is rate-limited per
+ *             account (RL_SESSION_CREATE), non-public sessions may fill at most
+ *             privateSessionLimit() of the MAX_SESSIONS slots (the rest stay free for
+ *             matchmaking), and an empty non-public session closes after
+ *             PRIVATE_EMPTY_MS instead of lingering like a public one. Code joins are
+ *             rate-limited per account and per IP (RL_JOIN_CODE).
  *   play      Move/Fire/Chat/EnvDamage into the session, RPCs through RpcRouter
  *   drop      the player is held frozen in its session for RECONNECT_GRACE_S; a new
  *             connection of the same account (any character choice but a different one)
@@ -101,6 +108,17 @@ const KEEPALIVE_MS = 15_000;
 const REAUTH_MS = 60_000;
 const VEHICLE_HOUSEKEEPING_MS = 60_000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** An empty private/friends/invite/solo session closes after this long (nobody can matchmake into it). */
+export const PRIVATE_EMPTY_MS = 5_000;
+
+/**
+ * How many of `maxSessions` slots non-public sessions may occupy: a quarter (at least one)
+ * stays reserved for public matchmaking, so private/solo sessions alone cannot fill a
+ * process. With a single slot there is nothing to reserve.
+ */
+export function privateSessionLimit(maxSessions: number): number {
+  return maxSessions <= 1 ? maxSessions : maxSessions - Math.max(1, Math.floor(maxSessions / 4));
+}
 
 export class GameServer implements GameHost {
   readonly wss: WebSocketServer;
@@ -126,6 +144,8 @@ export class GameServer implements GameHost {
   #lastReauth = 0;
   #lastVehicleHousekeeping = 0;
   readonly #published = new Map<string, number>();
+  /** Open and upgrading sockets per client IP (released when the socket closes). */
+  readonly #ipSockets = new Map<string, number>();
 
   constructor(
     private readonly d: GameServerDeps,
@@ -199,9 +219,27 @@ export class GameServer implements GameHost {
     if (typeof origin === 'string' && !this.#cors.has('*') && !this.#cors.has(origin)) return rejectUpgrade(socket, 403, 'Forbidden');
     if (this.connections.size >= this.#opts.maxConnections) return rejectUpgrade(socket, 503, 'Service Unavailable');
     const ip = clientIp(req, this.d.cfg.trustProxy);
+    // Count the socket against its IP before the first await, so a burst of parallel
+    // upgrades cannot all pass the check; the count drops when the socket closes, whatever
+    // happens to it (refused below, handshake aborted by ws, or a WebSocket that ends).
+    const ipKey = ip ?? 'unknown';
+    const held = this.#ipSockets.get(ipKey) ?? 0;
+    if (held >= this.d.cfg.game.maxConnectionsPerIp) {
+      this.d.metrics.upgradesRefused++;
+      return rejectUpgrade(socket, 429, 'Too Many Requests', 10);
+    }
+    this.#ipSockets.set(ipKey, held + 1);
+    socket.once('close', () => {
+      const n = (this.#ipSockets.get(ipKey) ?? 1) - 1;
+      if (n > 0) this.#ipSockets.set(ipKey, n);
+      else this.#ipSockets.delete(ipKey);
+    });
     try {
       const rl = await this.d.limiter.take('connect', ip ?? 'unknown', this.d.cfg.rateLimits.connectIp);
-      if (!rl.allowed) return rejectUpgrade(socket, 429, 'Too Many Requests', Math.ceil(rl.retryAfterMs / 1000));
+      if (!rl.allowed) {
+        this.d.metrics.upgradesRefused++;
+        return rejectUpgrade(socket, 429, 'Too Many Requests', Math.ceil(rl.retryAfterMs / 1000));
+      }
     } catch {
       // the limiter degrades to process-local buckets itself; never block on it
     }
@@ -485,12 +523,17 @@ export class GameServer implements GameHost {
         case 'create': {
           const type = req.type;
           const capacity = type === 'solo' ? 1 : Math.min(req.capacity ?? this.d.cfg.game.sessionCapacity, this.d.cfg.game.sessionCapacity);
+          await this.d.limiter.enforce('session:create', conn.principal!.accountId, this.d.cfg.rateLimits.sessionCreate);
           const s = await this.#serial(() => this.#createSession(type, capacity, conn.principal!.accountId));
           await leave();
           await this.#admit(conn, s, null);
           break;
         }
         case 'code': {
+          // 32^6 codes: guessing one takes ~10^8 tries per live session, so bound tries per
+          // account and per IP (guest accounts are cheap, addresses less so)
+          await this.d.limiter.enforce('join:code', conn.principal!.accountId, this.d.cfg.rateLimits.joinCode);
+          await this.d.limiter.enforce('join:code:ip', conn.ip ?? 'unknown', this.d.cfg.rateLimits.joinCode);
           const ad = await this.d.registry.byCode(req.code);
           if (!ad || ad.type !== 'private') throw new GameError(ErrorCode.NotFound, 'no session with that code');
           notCurrent(ad.sessionId);
@@ -603,7 +646,15 @@ export class GameServer implements GameHost {
   }
 
   async #createSession(type: SessionType, capacity: number, ownerAccountId: string): Promise<GameSession> {
-    if (this.sessions.size >= this.d.cfg.game.maxSessions) throw new GameError(ErrorCode.Unavailable, 'this server is full, try again later');
+    const max = this.d.cfg.game.maxSessions;
+    if (this.sessions.size >= max) throw new GameError(ErrorCode.Unavailable, 'this server is full, try again later');
+    if (type !== 'public') {
+      let nonPublic = 0;
+      for (const x of this.sessions.values()) if (x.type !== 'public') nonPublic++;
+      if (nonPublic >= privateSessionLimit(max)) {
+        throw new GameError(ErrorCode.Unavailable, 'no room for another private session on this server, try again later or join a public one');
+      }
+    }
     let code: string | null = null;
     if (type === 'private') {
       for (let i = 0; i < 8 && code === null; i++) {
@@ -831,7 +882,8 @@ export class GameServer implements GameHost {
       if (c.state === 'lobby' && c.principal && now - c.lobbyPresenceAt >= PRESENCE_MS) void this.#setLobbyPresence(c).catch(() => undefined);
     }
     for (const s of this.sessions.values()) {
-      if (s.size === 0 && s.emptySince > 0 && now - s.emptySince >= this.#opts.emptySessionMs) {
+      const linger = s.type === 'public' ? this.#opts.emptySessionMs : Math.min(this.#opts.emptySessionMs, PRIVATE_EMPTY_MS);
+      if (s.size === 0 && s.emptySince > 0 && now - s.emptySince >= linger) {
         void this.#closeSession(s);
         continue;
       }
@@ -999,6 +1051,11 @@ export class GameServer implements GameHost {
     return this.#clock();
   }
 
+  /** @internal Is `p` (still) a player of session `s` on this process? */
+  hosts(p: ServerPlayer, s: GameSession): boolean {
+    return this.#sessionOf.get(p) === s && this.sessions.get(s.id) === s;
+  }
+
   /** @internal Reload the live player's weapons and ammunition after a purchase. */
   async reloadInventory(p: ServerPlayer): Promise<void> {
     await this.#flushAmmo(p);
@@ -1069,6 +1126,14 @@ class PlayerPort implements RpcPlayer {
     if (!listing || !cls) throw new GameError(ErrorCode.InvalidState, 'unknown vehicle model');
     if (current) await this.storeVehicle();
     const out = await markVehicleOut(db, p.characterId, vehicleId, s.id);
+    // The player may have left (Leave, a session switch, a kick, a drop past the grace) or
+    // the session may have closed while the row was being updated: the car must not appear
+    // in a session its owner is no longer in (it would stay 'out' there, and block every
+    // other retrieval, until that session ends). Put it back.
+    if (this.conn.player !== p || this.conn.session !== s || s.closed || !this.srv.hosts(p, s)) {
+      await markVehicleStored(db, p.characterId, vehicleId, out.condition);
+      throw new GameError(ErrorCode.NotInSession, 'you left the session before the vehicle arrived');
+    }
     // park it 4 m to the player's right, facing the same way
     const h = p.headingRad();
     const x = p.x + Math.cos(h) * 4;

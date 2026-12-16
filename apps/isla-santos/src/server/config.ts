@@ -74,6 +74,7 @@ const EnvSchema = z.object({
   SNAPSHOT_HZ: int(1, 120).default(20),
   SESSION_CAPACITY: int(1, 128).default(32),
   MAX_SESSIONS: int(1, 10_000).default(8),
+  MAX_CONNECTIONS_PER_IP: int(1, 1_000_000).default(16),
   INTEREST_NEAR_M: z.coerce.number().positive().default(250),
   INTEREST_FAR_M: z.coerce.number().positive().default(900),
   INTEREST_FAR_DIVISOR: int(1, 60).default(4),
@@ -88,9 +89,12 @@ const EnvSchema = z.object({
 
   RL_AUTH_IP: bucket.prefault('20/30'),
   RL_AUTH_ACCOUNT: bucket.prefault('8/10'),
+  RL_AUTH_ACCOUNT_GLOBAL: bucket.prefault('30/20'),
   RL_GUEST_IP: bucket.prefault('5/3'),
   RL_CONNECT_IP: bucket.prefault('30/60'),
   RL_RPC_ACCOUNT: bucket.prefault('40/240'),
+  RL_SESSION_CREATE: bucket.prefault('6/6'),
+  RL_JOIN_CODE: bucket.prefault('10/10'),
 });
 
 export type NodeEnv = 'development' | 'production' | 'test';
@@ -135,6 +139,11 @@ export interface ServerConfig {
     snapshotHz: number;
     sessionCapacity: number;
     maxSessions: number;
+    /**
+     * Simultaneous WebSocket connections one client IP may hold on this process (open or
+     * still upgrading). Behind a reverse proxy this needs TRUST_PROXY, like the rate limits.
+     */
+    maxConnectionsPerIp: number;
     reconnectGraceS: number;
     inviteTtlS: number;
     interestNearM: number;
@@ -153,10 +162,17 @@ export interface ServerConfig {
   economy: { startingCash: number; startingBank: number };
   rateLimits: {
     authIp: BucketSpec;
+    /** Password logins per (username, client IP): one IP cannot lock a player out elsewhere. */
     authAccount: BucketSpec;
+    /** Password logins per username from all IPs together (bounds distributed guessing). */
+    authAccountGlobal: BucketSpec;
     guestIp: BucketSpec;
     connectIp: BucketSpec;
     rpcAccount: BucketSpec;
+    /** Join { mode: 'create' } per account (each one takes a session slot). */
+    sessionCreate: BucketSpec;
+    /** Join { mode: 'code' } per account and per IP (private codes cannot be enumerated). */
+    joinCode: BucketSpec;
   };
 }
 
@@ -235,6 +251,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       snapshotHz: e.SNAPSHOT_HZ,
       sessionCapacity: e.SESSION_CAPACITY,
       maxSessions: e.MAX_SESSIONS,
+      maxConnectionsPerIp: e.MAX_CONNECTIONS_PER_IP,
       reconnectGraceS: e.RECONNECT_GRACE_S,
       inviteTtlS: e.INVITE_TTL_S,
       interestNearM: e.INTEREST_NEAR_M,
@@ -250,9 +267,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     rateLimits: {
       authIp: e.RL_AUTH_IP,
       authAccount: e.RL_AUTH_ACCOUNT,
+      authAccountGlobal: e.RL_AUTH_ACCOUNT_GLOBAL,
       guestIp: e.RL_GUEST_IP,
       connectIp: e.RL_CONNECT_IP,
       rpcAccount: e.RL_RPC_ACCOUNT,
+      sessionCreate: e.RL_SESSION_CREATE,
+      joinCode: e.RL_JOIN_CODE,
     },
   };
 }

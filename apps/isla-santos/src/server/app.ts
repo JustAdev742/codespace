@@ -281,6 +281,7 @@ export class App {
       net: {
         bytesInPerSec: m.bytesInPerSec, bytesOutPerSec: m.bytesOutPerSec, msgsInPerSec: m.msgsInPerSec, msgsOutPerSec: m.msgsOutPerSec,
         bytesInTotal: m.bytesInTotal, bytesOutTotal: m.bytesOutTotal, connections: this.game?.connections.size ?? 0,
+        upgradesRefused: m.upgradesRefused,
       },
       game: {
         snapshotMs: m.snapshotMs, snapshotsSent: m.snapshotsSent, snapshotsSkipped: m.snapshotsSkipped, movesAccepted: m.movesAccepted,

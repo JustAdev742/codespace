@@ -111,6 +111,8 @@ export class ServerMetrics {
   rpcCalls = 0;
   rpcErrors = 0;
   chatMessages = 0;
+  /** WebSocket upgrades refused for too many connections from one IP or the connect rate. */
+  upgradesRefused = 0;
   readonly startedAt = Date.now();
   #cpuLast = process.cpuUsage();
   #cpuLastAt = performance.now();
@@ -164,6 +166,7 @@ export class ServerMetrics {
       rpcCalls: this.rpcCalls,
       rpcErrors: this.rpcErrors,
       chatMessages: this.chatMessages,
+      upgradesRefused: this.upgradesRefused,
       cpuPercent: Math.round(this.#cpuPercent * 10) / 10,
       memory: { rssMb: Math.round(mem.rss / 1048576), heapUsedMb: Math.round(mem.heapUsed / 1048576) },
       uptimeS: Math.round((Date.now() - this.startedAt) / 1000),
@@ -193,6 +196,7 @@ export interface MetricsTick {
   rpcCalls: number;
   rpcErrors: number;
   chatMessages: number;
+  upgradesRefused: number;
   cpuPercent: number;
   memory: { rssMb: number; heapUsedMb: number };
   uptimeS: number;

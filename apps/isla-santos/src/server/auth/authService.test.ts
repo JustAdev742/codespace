@@ -139,18 +139,30 @@ describe.skipIf(!env)('auth flows (PostgreSQL)', () => {
     await expect(auth.refresh(g.refreshToken, ctx())).rejects.toMatchObject({ code: 'unauthorized', message: /already used/ });
   });
 
-  it('rate-limits auth per IP, logins per username, and guest creation per IP', async () => {
-    const auth = service({ authIp: { burst: 3, perMinute: 1 }, authAccount: { burst: 2, perMinute: 1 }, guestIp: { burst: 1, perMinute: 1 } });
+  it('rate-limits auth per IP, logins per username and IP and per username overall, and guest creation per IP', async () => {
+    const auth = service({
+      authIp: { burst: 3, perMinute: 1 }, authAccount: { burst: 2, perMinute: 1 }, authAccountGlobal: { burst: 4, perMinute: 1 }, guestIp: { burst: 1, perMinute: 1 },
+    });
+    const code = (e: { code: string }) => e.code;
     const ip = ctx();
     const outcomes = [];
-    for (let i = 0; i < 4; i++) outcomes.push(await auth.login(uniqueName(), 'whatever pass', ip).catch((e: { code: string }) => e.code));
+    for (let i = 0; i < 4; i++) outcomes.push(await auth.login(uniqueName(), 'whatever pass', ip).catch(code));
     expect(outcomes).toEqual(['invalid_credentials', 'invalid_credentials', 'invalid_credentials', 'rate_limited']);
 
-    // a distributed attack on one username from many IPs is stopped by the per-username bucket
+    // guessing a player's password from one address runs into the (username, IP) bucket...
     const victim = uniqueName('victim');
-    const perUser = [];
-    for (let i = 0; i < 3; i++) perUser.push(await auth.login(victim, 'guess number one', ctx()).catch((e: { code: string }) => e.code));
-    expect(perUser).toEqual(['invalid_credentials', 'invalid_credentials', 'rate_limited']);
+    await auth.register(victim, 'the real passphrase', ctx());
+    const attacker = ctx();
+    const fromOne = [];
+    for (let i = 0; i < 3; i++) fromOne.push(await auth.login(victim, 'guess number one', attacker).catch(code));
+    expect(fromOne).toEqual(['invalid_credentials', 'invalid_credentials', 'rate_limited']);
+    // ...which does not lock the player out of their own login from their address (review R1-03)
+    expect((await auth.login(victim, 'the real passphrase', ctx())).account.username).toBe(victim);
+    // guesses spread over many addresses are stopped by the per-username bucket (4 tokens:
+    // the attacker's 2 accepted guesses and the player's login took 3)
+    const spread = [];
+    for (let i = 0; i < 3; i++) spread.push(await auth.login(victim, 'guess number two', ctx()).catch(code));
+    expect(spread).toEqual(['invalid_credentials', 'rate_limited', 'rate_limited']);
 
     const gip = ctx();
     await auth.guest(gip);
