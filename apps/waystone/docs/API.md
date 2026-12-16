@@ -55,7 +55,13 @@ line. Comment lines (starting with `:`) are keep-alives.
 }
 ```
 
-`LoadedInfo`: `{ model_id, ctx, rss_mb, estimate_mb, idle_s, busy, load_ms, embedding }`.
+`LoadedInfo`: `{ model_id, ctx, rss_mb, held_mb, estimate_mb, idle_s, busy, load_ms, embedding }`.
+`rss_mb` is the engine's resident memory as the system reports it. `held_mb` is the memory
+the model holds: its private memory (context state, scratch space, prompt cache) plus the
+pages of the model file it reads for every token. It is the same figure whether the weights
+are memory-mapped (the default) or copied into private memory, so it is the one to compare
+with `estimate_mb`. `estimate_mb` leaves out the prompt cache, which can grow to 1/16 of the
+device's memory (64 MB to 1 GB) per chat model.
 
 ### `GET /api/settings`, `PATCH /api/settings`
 
@@ -127,7 +133,8 @@ Every catalog model and every file the user added.
     "est_tps": 10.4, "tps_is_measured": true, "enough_disk": true,
     "reason": "Needs about 1.5 GB of this device's 16 GB of memory."
   },
-  "speed": { "model_id": "…", "gen_tps": 10.4, "prompt_tps": 71.0, "load_ms": 2100, "rss_mb": 2400, "ctx": 8192, "threads": 4, "measured_at": 0, "samples": 5 } | null,
+  "speed": { "model_id": "…", "gen_tps": 10.4, "prompt_tps": 71.0, "load_ms": 2100, "rss_mb": 1520, "held_mb": 1520, "ctx": 8192, "threads": 4, "measured_at": 0, "samples": 5 } | null,
+                                  // a measurement replaces earlier samples; everyday answers then add to it
   "recommended": true,            // part of the set suggested for this device
   "source_url": "https://huggingface.co/…",
   "scores": [ { "kind": "math", "label": "calculation", "strategy": "calc", "n": 6, "passed": 4, "mean_ms": 8000 } ]
@@ -146,8 +153,9 @@ Model names are roles (`Pebble`, `Cobble`, `Boulder`, `Summit`); `base`, `publis
 | `POST /api/models/{id}/load` | Load ahead of use. Returns `LoadedInfo`. |
 | `POST /api/models/{id}/unload` | Free its memory. |
 | `POST /api/models/{id}/measure` | Measure speed and memory here. Returns the `speed` object. |
-| `POST /api/models/{id}/calibrate` | Run the 50 built-in calibration tasks on this model in the background (202, `{ ok, total }`). Progress: `calibration` events. One model at a time: a second request while one runs is refused with 400. Takes minutes to tens of minutes on a CPU |
+| `POST /api/models/{id}/calibrate` | Run the 54 built-in calibration tasks on this model in the background (202, `{ ok, total }`). Progress: `calibration` events. One model at a time: a second request while one runs is refused with 400. Takes minutes to tens of minutes on a CPU |
 | `DELETE /api/models/{id}/calibrate` | Stop the run for this model (`{ ok, stopped }`). What was measured so far is kept |
+| `POST /api/plan` `{ "text": "…", "mode"?: "speed" \| "balanced" \| "max", "model"?: "id", "has_tools"?: false }` | What Wayfinder would do with this request, without running a model: `{ classification, plan, checks }`. `classification` is `{ kind, difficulty, signals, wants_json, only_json, language, has_tests }`; `plan` has the `planned`/`considered`/`notes` fields of a `RouteCard` (as `rungs`, `considered`, `notes`, `expected_p`, `expected_seconds`); `checks` is the measured quality of the check that would run, `{ detect, false_alarm, wrong_seen, right_seen }` |
 | `GET /api/calibration` | Calibration rows: `{ model_id, kind, strategy, n, passed, mean_ms, measured_at }[]`. Three families of rows, told apart by `strategy`: a strategy name (`direct`, `direct+think`, `calc`, `code_check`, `structured`, `grounded`) counts graded calibration answers (`passed` = right); `usage:<strategy>` counts answers in everyday use (`passed` = passed their checks); `check:wrong` and `check:right` describe the checks themselves: of `n` wrong answers `passed` were caught, and of `n` right answers `passed` were wrongly rejected |
 
 ## Projects, conversations, turns

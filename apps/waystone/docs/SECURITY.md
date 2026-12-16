@@ -59,7 +59,10 @@ applies to every request:
 - `/api/*` and `/v1/*` need `Authorization: Bearer <token>`. The token is random per
   start (or `WAYSTONE_TOKEN`, at least 16 characters, for scripts), is handed to the
   interface in the URL fragment, which browsers never send to a server, and is compared in
-  constant time.
+  constant time. The interface takes it out of the address bar as soon as the page loads
+  and keeps it in that tab's session storage, which the browser clears when the tab closes.
+  It sends the token only in the `Authorization` header of its own requests, never in a
+  URL, and its requests refuse redirects.
 - The interface is served with a content security policy that allows its own files and
   its own server and nothing else: no remote scripts, fonts, images or requests.
   `X-Frame-Options: DENY`, `nosniff` and `no-referrer` are set on every response.
@@ -145,7 +148,7 @@ These are real and are not hidden behind the claims above.
 | No system-call filter (seccomp) on Linux | A kernel bug reachable from an unprivileged namespace is not mitigated | Add a seccomp filter and Landlock |
 | The sandbox can read (not write) files outside the workspace, apart from the hidden credential folders | A command can read other files in your home folder; it has no network to send them anywhere | Mount only the workspace and tool-chain folders |
 | The catalog is compiled into the program | A catalog update needs a program update | A signed catalog (minisign) fetched through the same gate |
-| The session token appears in the browser's address bar and history | Someone with access to your browser history during the same run could use it | The native shell passes the token without a URL |
+| The link that opens the interface carries the session token | The interface removes it from the address bar on load, but the link as first opened can stay in the browser's history; someone with access to that history during the same run could use it | The native shell passes the token without a URL |
 | Prompt injection is contained, not prevented | A document can still persuade a model to ask for a harmful action; you would see the request | Keep approvals mandatory for anything with consequences |
 | Android and iOS builds do not exist | None of the above has been exercised on a phone | See `ROADMAP.md` |
 

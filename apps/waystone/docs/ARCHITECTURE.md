@@ -82,8 +82,9 @@ where the constraints are memory, battery and seconds rather than dollars:
 What Waystone is **not**: it is not a new foundation model, and no language-model weights
 were trained for this milestone. The tier names are product roles filled by upstream models
 that are named and credited wherever they appear (section 3 and `docs/MODELS.md`). It does
-not match a frontier hosted model, and it does not claim to; `docs/MEASUREMENTS.md` states
-what was and was not compared.
+not match a frontier hosted model. On the same 101 Trail tasks Claude Opus 5.5 solved 99 to
+100 at each of three effort levels, against 76 for the best single local model
+(`docs/MEASUREMENTS.md`, section 5).
 
 ## 3. The model family
 
@@ -323,12 +324,15 @@ their own downloads, so a phone user is never made to fetch them.
 Two measured regularities drive the engineering.
 
 **The bandwidth law.** On a processor, generating one token reads every active weight once,
-so speed is set by memory bandwidth, not by arithmetic. On this machine (4 virtual cores)
-the three measured models fit
+so speed is set by memory bandwidth, not by arithmetic. On this machine (4 virtual cores,
+nothing else running) the three measured models fit
 
 ```
-milliseconds per token = 21 + 56 * (gigabytes of weights read per token)
+milliseconds per token = 2.1 + 58.9 * (GiB of weights read per token)
 ```
+
+that is, an effective 17 GiB/s, about 0.53 of what a short memory-copy probe reads at
+start-up (`docs/MEASUREMENTS.md`, sections 2.3 and 2.4).
 
 That is why quantisation matters twice (smaller download and faster generation), why a
 mixture-of-experts model is attractive on CPU, and why Waystone can predict the speed of a
@@ -337,8 +341,12 @@ by real measurements as soon as the model has answered a few times.
 
 **The memory model.** A loaded model needs its weights, a state that grows with the context
 window, and a fixed overhead. Waystone computes this before loading and shortens the context
-window rather than failing when memory is tight. `docs/MEASUREMENTS.md` compares the
-estimate with the resident memory the engine really used.
+window rather than failing when memory is tight. The weights stay memory-mapped from the
+model file instead of being copied into private memory: the total held is the same, loading
+is faster, and the system can reclaim the pages under pressure. Because the system then
+reports those pages as cache rather than as used, the pool subtracts the mapped weights of
+the models it keeps from the memory reported as available. `docs/MEASUREMENTS.md`
+(section 2.2) has the measurements.
 
 Other measures that are in place: prompt caching in the engine, so a conversation only pays
 for its new tokens; stable prompt prefixes so the cache hits; reasoning tokens off by
@@ -371,13 +379,15 @@ default context window; speeds marked *measured* were taken on this project's ma
 | Desktop, 24 GB graphics card | 32 GB | Boulder + Summit | 22.2 GB | |
 | Workstation | 64 GB | Boulder + Summit MoE | 27.8 GB | Mixture of experts suits CPU inference |
 
-The application itself is a 17 MB program plus the engine (about 10 MB for a CPU build),
-so the smallest useful installation, Waystone with Pebble Lite, is under 0.6 GB, and the
-default phone setup is 1.3 GB. Both are within the brief's "a few gigabytes, preferably
-substantially smaller".
+The application itself is a 19 MB program plus the engine (20.5 MB for the static CPU
+build used here), so the smallest useful installation, Waystone with Pebble Lite, is under
+0.6 GB, and the default phone setup is 1.3 GB. Both are within the brief's "a few
+gigabytes, preferably substantially smaller". These are desktop figures; the phone build
+does not exist yet (`docs/ROADMAP.md`).
 
-Measured generation speed on the development machine: Pebble Lite 21.9 tokens per second,
-Pebble 10.6, Cobble 5.6. Third-party measurements of the same engine on flagship phones
+Measured generation speed on the development machine, with nothing else running: Pebble
+Lite 30.1 tokens per second, Pebble 14.5, Cobble 6.8 (`docs/MEASUREMENTS.md`, section 2.1,
+which also explains why earlier drafts gave lower figures). Third-party measurements of the same engine on flagship phones
 report roughly 35 to 55 tokens per second for 1.5B to 2B models. That is a reference, not
 a measurement of this project: Waystone has not been run on a phone.
 

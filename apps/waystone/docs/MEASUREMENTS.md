@@ -102,7 +102,23 @@ loaded machine. The predictor's constants are refitted from these numbers; see s
 
 ### 2.4 Refitting the predictor
 
-*Filled in when the refit is done.*
+The predictor turns a start-up probe of memory-copy bandwidth into an effective
+weight-streaming bandwidth, `effective = probe x PROBE_TO_EFFECTIVE`, and estimates
+`tokens/s = 1 / (FIXED + GiB per token / effective)` (`crates/core/src/catalog.rs`).
+
+- **FIXED** is the intercept of the quiet fit: 2.1 ms per token (it was 20 ms, from the
+  loaded machine).
+- **PROBE_TO_EFFECTIVE**: the slope of the fit, 58.9 ms per GiB, is an effective bandwidth of
+  17.0 GiB/s. Ten probes on the quiet machine read 23.0, 30.3, 30.8, 31.4, 31.7, 31.8, 32.0,
+  32.3, 32.5 and 33.0 GiB/s; median 31.8. The ratio is 0.53 (it was 0.55).
+
+With the new constants and the median probe, the predictions for models that have not run
+yet are 31.6, 13.7 and 6.5 tokens per second for the 0.8B, 2B and 4B models, against 30.1 to
+30.7, 14.2 to 14.5 and 6.5 to 6.8 measured: within 5%. The old constants predicted 20.7,
+11.3 and 6.0, up to 32% low. The probe itself is the weak point: one reading in ten was 28%
+below the median, and an estimate made from such a reading is low by about as much. Once a
+model has answered, its measured speed replaces the estimate, and the speeds of the models
+that have not run are scaled from the nearest one that has.
 
 ## 3. Trail, the evaluation suite
 
@@ -240,7 +256,77 @@ model writes 16 to 21 per cent faster on the quiet machine).
 
 ## 6. Waystone: routing and checks
 
-*Running. Filled in when the run finishes.*
+The whole product, answering Trail through its own API (`eval/run_product.py`): Balanced
+mode, checks on, the three models installed with the calibration of section 7, weights
+memory-mapped, binary of commit `77efa23`, nothing else running on the machine. Raw records:
+`eval/results/waystone-balanced.jsonl`, each with its route card.
+
+| Run | Passed | 95% interval | Time for all tasks | Median per task |
+|---|---|---|---|---|
+| Qwen3.5 2B alone | 48 of 101 | 38–57% | 37 min (busy machine) | 8 s |
+| Qwen3.5 4B alone | 76 of 101 | 66–83% | 72 min (busy machine) | 23 s |
+| **Waystone, Balanced** | **68 of 101** | 58–76% | **34 min (quiet machine)** | 8 s |
+| Claude Opus 5.5, medium effort | 99 of 101 | 93–99% | 4 min of requests | 2 s |
+
+The single-model times were taken while the machine was also building software (section
+2.1). On a quiet machine the 4B writes 16 to 21% faster and the 2B about 37% faster, so their
+quiet totals would be roughly 60 and 27 minutes. That adjustment is an estimate, not a
+measurement.
+
+| Category | Tasks | 2B alone | 4B alone | Waystone | Opus 5.5 |
+|---|---|---|---|---|---|
+| reason | 14 | 7 | 11 | 10 | 14 |
+| math | 12 | 4 | 6 | **9** | 12 |
+| code | 14 | 4 | 9 | 4 | 14 |
+| debug | 8 | 2 | 6 | **7** | 8 |
+| instruct | 12 | 6 | 7 | 6 | 12 |
+| extract | 6 | 4 | 5 | 5 | 5 |
+| longdoc | 11 | 3 | 10 | 7 | 11 |
+| context | 6 | 4 | 6 | 4 | 6 |
+| tools | 8 | 7 | 7 | **8** | 8 |
+| uncertain | 10 | 7 | 9 | 8 | 9 |
+
+**Against the 2B alone**, in about the same time, Waystone solved 23 tasks the 2B missed and
+missed 3 it solved (exact McNemar test, p < 0.001). **Against the 4B alone** it solved 8 the
+4B missed and missed 16 it solved: 8 fewer in all, a difference within noise on this many
+tasks (p = 0.15), in about half the time (34 against roughly 60 minutes on a quiet machine).
+It did not reach the 4B's score, which is what Balanced mode is meant to approach at lower
+cost. Max mode, which gives the larger model a reasoning budget, was not run: at the 4B's
+6.8 tokens per second its budgets would take an estimated 3 to 4 hours for the suite.
+
+Who answered: the 2B 53 tasks (35 right), the 4B 31 (24 right), the 0.8B 17 (9 right). An
+answer was handed to a larger model 8 times (6 then right) and repaired by the same model 3
+times (2 then right). Wayfinder forecast 74.7 right answers and 37 minutes; the graders
+counted 68 and the run took 34 minutes. Its success forecasts were optimistic by 7 tasks.
+
+What worked:
+
+- **Maths: 9 of 12, more than either model alone (6 and 4).** Arithmetic written for the
+  calculator and recomputed sums fixed answers the models get wrong in their heads.
+- **Debugging 7 of 8 and tool calls 8 of 8**, one more than the 4B alone in each.
+
+What did not, with the cause found in the route cards:
+
+1. **Code: 4 of 14, against 9 for the 4B alone.** Wayfinder gave every coding task to the 2B.
+   Calibration had measured the 2B and the 4B as equally good at code (4 of 6 calibration
+   tasks each), so the 4B's extra time bought nothing in the planner's arithmetic. The code
+   check without tests then passed 10 of the 2B's 10 wrong programs, so nothing was handed
+   on. Trail's coding tasks are harder than calibration's, and harder tasks are where the
+   two models differ.
+2. **The calibration set is too easy to tell the 2B from the 4B.** They scored the same on
+   code, maths, extraction, documents and facts there (section 7). With equal measured
+   competence the planner always prefers the faster model. This is the main reason
+   Balanced fell short of the 4B.
+3. **Classification.** Five multi-step word problems were classified as conversation; four
+   of them went to the 0.8B with no check, and three of those were wrong. Six questions about
+   a long document were classified as requests for a summary; all six went to the 0.8B, which
+   got three wrong.
+4. **Half the answers had nothing to check.** For 51 of the 101 tasks no check applied beyond
+   "the answer is complete"; 34 of them were right.
+
+None of these were fixed before this run, and no setting was tuned on Trail. Fixing them
+now (harder calibration tasks, a better classifier) means that a later Trail run has seen
+these failures; it will be reported as such. `ROADMAP.md` lists the fixes in order.
 
 ## 7. Calibration on the device
 
@@ -258,12 +344,16 @@ uses those numbers. It ran on this machine with the 50-task version of the set (
 
 The times were taken on the loaded machine. On the 4B model the set nearly saturates (it
 missed one reasoning task, two code tasks and two instruction tasks, all genuine errors on
-review), so calibration separates the small models better than the large one.
+review), so calibration separates the small models better than the large one. Worse, it
+does not separate the 2B from the 4B: they scored the same in five of the nine kinds (code 4
+of 6 each; maths, extraction and documents 6 of 6; facts 4 of 4). Section 6 shows what that
+costs: with equal measured competence, Balanced mode chose the faster 2B for every coding
+task. The set needs harder tasks in each kind, enough that the models' scores differ.
 
 What calibration found about the checks: the smoke check on code (does it compile and run)
 caught **none** of the 14 wrong code answers across the three models. That led to the "tests"
-check: when a request states its own tests, Waystone runs them in the sandbox. Four tasks
-with stated tests were added to the set, which is now 54 tasks; calibration has not been
+check: when a request states its own tests, Waystone runs them in the sandbox. Four coding tasks
+were added to the set (two of them state their own tests), which is now 54 tasks; calibration has not been
 re-run on the new set yet.
 
 ## 8. What has not been measured
