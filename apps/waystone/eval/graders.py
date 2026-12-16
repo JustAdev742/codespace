@@ -205,28 +205,52 @@ def _limits():
     os.setsid()
 
 
-_UNSHARE = None
+_ISOLATION = None
 
 
-def _can_unshare() -> bool:
-    """True when a private network namespace can be created (needs privileges)."""
-    global _UNSHARE
-    if _UNSHARE is None:
-        _UNSHARE = False
-        if shutil.which("unshare") and os.environ.get("TRAIL_NO_UNSHARE") != "1":
-            try:
-                _UNSHARE = subprocess.run(["unshare", "-n", "--", "true"], capture_output=True, timeout=5).returncode == 0
-            except Exception:
-                _UNSHARE = False
-    return _UNSHARE
+def _works(cmd: list[str]) -> bool:
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=10).returncode == 0
+    except Exception:
+        return False
+
+
+def isolation() -> str:
+    """How candidate code is cut off from the network on this machine.
+
+    "bwrap": bubblewrap, no network and a read-only filesystem apart from the throwaway
+    folder. "userns" / "netns": a private network namespace through `unshare` (without or
+    with privileges). "none": nothing is available.
+    """
+    global _ISOLATION
+    if _ISOLATION is None:
+        _ISOLATION = "none"
+        if os.environ.get("TRAIL_NO_UNSHARE") == "1":
+            return _ISOLATION
+        if shutil.which("bwrap") and _works(["bwrap", "--unshare-all", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "true"]):
+            _ISOLATION = "bwrap"
+        elif shutil.which("unshare") and _works(["unshare", "-rn", "--", "true"]):
+            _ISOLATION = "userns"
+        elif shutil.which("unshare") and _works(["unshare", "-n", "--", "true"]):
+            _ISOLATION = "netns"
+    return _ISOLATION
+
+
+class NoSandbox(RuntimeError):
+    pass
 
 
 def run_python_tests(code: str, tests: str, timeout: float = 25.0) -> tuple[bool, str]:
     """Run candidate code + tests in a throwaway directory with no network.
 
-    The eval harness executes untrusted model output, so it is isolated with a
-    network namespace when `unshare` permits it, resource limits and a timeout.
+    The harness executes untrusted model output, so it refuses to run it at all when the
+    machine offers no way to cut the code off from the network. Set
+    TRAIL_ALLOW_UNSANDBOXED=1 to run it anyway on a machine you are prepared to lose.
     """
+    how = isolation()
+    if how == "none" and os.environ.get("TRAIL_ALLOW_UNSANDBOXED") != "1":
+        raise NoSandbox("No sandbox is available (install bubblewrap, or allow unprivileged user namespaces), "
+                        "so model-written code was not run. Set TRAIL_ALLOW_UNSANDBOXED=1 to run it unconfined.")
     d = tempfile.mkdtemp(prefix="trail-")
     try:
         with open(os.path.join(d, "solution.py"), "w") as f:
@@ -236,7 +260,12 @@ def run_python_tests(code: str, tests: str, timeout: float = 25.0) -> tuple[bool
         # -E/-s: ignore PYTHON* variables and user site-packages; the script
         # directory (the throwaway dir) stays importable so `solution` resolves.
         cmd = [sys.executable, "-E", "-s", "-B", "test_solution.py"]
-        if _can_unshare():
+        if how == "bwrap":
+            cmd = ["bwrap", "--die-with-parent", "--new-session", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev",
+                   "--proc", "/proc", "--tmpfs", "/tmp", "--bind", d, d, "--chdir", d, "--"] + cmd
+        elif how == "userns":
+            cmd = ["unshare", "-rn", "--"] + cmd
+        elif how == "netns":
             cmd = ["unshare", "-n", "--"] + cmd
         try:
             p = subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=timeout,
