@@ -2,7 +2,8 @@
  * Original street names for generated roads. Names are deterministic (seeded by district and
  * line index), unique within a district where the pools allow, and themed by the kind of street:
  * downtown numbered streets crossed by named avenues, leafy names in the suburbs, ridge/canyon
- * names in the hills, ranch and farm names in the country, dock names in the port.
+ * names in the hills, ranch and farm names in the country, dock names in the port, aviation
+ * names at the airport.
  *
  * All roots are invented or generic words chosen for this project (docs/CONVENTIONS.md: original
  * IP only — no street names from other games).
@@ -37,8 +38,9 @@ const ROOTS_RURAL = [
   'Rancho Seco', 'Bitterbrush', 'Cottonwood', 'Barley', 'Corral', 'Quarry', 'Spring Hollow', 'Lone Oak', 'Granary', 'Trailhead',
 ];
 const ROOTS_PORT = ['Dockside', 'Bollard', 'Hawser', 'Gantry', 'Pier', 'Berth', 'Capstan', 'Cargo', 'Keel', 'Ballast', 'Wharf', 'Drydock', 'Mooring', 'Tidewater'];
+const ROOTS_AIRPORT = ['Hangar', 'Apron', 'Runway View', 'Airfreight', 'Skyway', 'Jetstream', 'Beacon', 'Windsock', 'Tailwind', 'Concourse', 'Glidepath', 'Propeller', 'Radar', 'Airmail'];
 
-export type NameTheme = 'city' | 'leafy' | 'hill' | 'rural' | 'port';
+export type NameTheme = 'city' | 'leafy' | 'hill' | 'rural' | 'port' | 'airport';
 export type NameKind = 'avenue' | 'street' | 'lane' | 'court' | 'drive' | 'road' | 'numbered' | 'service';
 
 const SUFFIX: Record<NameKind, readonly string[]> = {
@@ -52,7 +54,9 @@ const SUFFIX: Record<NameKind, readonly string[]> = {
   service: ['Rd', 'Way', 'Ln'],
 };
 
-const POOLS: Record<NameTheme, readonly string[]> = { city: ROOTS_CITY, leafy: ROOTS_LEAFY, hill: ROOTS_HILL, rural: ROOTS_RURAL, port: ROOTS_PORT };
+const POOLS: Record<NameTheme, readonly string[]> = {
+  city: ROOTS_CITY, leafy: ROOTS_LEAFY, hill: ROOTS_HILL, rural: ROOTS_RURAL, port: ROOTS_PORT, airport: ROOTS_AIRPORT,
+};
 
 function ordinal(n: number): string {
   const v = n % 100;
@@ -81,7 +85,7 @@ export class NameAllocator {
   }
 
   next(kind: NameKind): string {
-    const pool = POOLS[kind === 'service' && this.#theme !== 'port' ? 'rural' : this.#theme];
+    const pool = POOLS[kind === 'service' && this.#theme !== 'port' && this.#theme !== 'airport' ? 'rural' : this.#theme];
     const suffixes = SUFFIX[kind];
     for (let attempt = 0; attempt < 400; attempt++) {
       const root = this.#rng.pick(pool);
@@ -107,8 +111,10 @@ export function themeOf(archetype: string): NameTheme {
       return 'hill';
     case 'mountain': case 'highlands': case 'rural_valley': case 'wetlands':
       return 'rural';
-    case 'port': case 'airport':
+    case 'port':
       return 'port';
+    case 'airport':
+      return 'airport';
     default:
       return 'city';
   }
