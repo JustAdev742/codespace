@@ -1,7 +1,7 @@
 import { MAX_ATTEMPTS } from '../connection';
 import { sessionLabel } from '../client';
 import { heldKeys, type OnlineUiCtx } from './context';
-import { useTicker } from './hooks';
+import { sentence, useTicker } from './hooks';
 
 /**
  * Online HUD widgets (online team), mounted through UiApi.registerHudWidget:
@@ -57,7 +57,7 @@ export function ReconnectOverlay({ o }: { o: OnlineUiCtx }) {
     return (
       <div class="ol-reconnect ui-interactive" role="alertdialog" data-widget="reconnect">
         <h2>Disconnected</h2>
-        <p>{o.client.statusReason.value || 'The connection to the server was lost.'}</p>
+        <p>{sentence(o.client.statusReason.value) || 'The connection to the server was lost.'}</p>
         <div class="ol-actions">
           <button class="btn primary" onClick={() => void o.client.connect().catch(() => undefined)}>
             Reconnect
@@ -76,7 +76,7 @@ export function ReconnectOverlay({ o }: { o: OnlineUiCtx }) {
         <span class="ol-spinner" />
         Reconnecting
       </h2>
-      <p>{o.client.statusReason.value || 'Connection lost'}. The server holds your character for 60 seconds, so you continue where you were.</p>
+      <p>{sentence(o.client.statusReason.value) || 'Connection lost.'} The server holds your character for 60 seconds, so you continue where you were.</p>
       <div class="meta">
         {wait > 0 ? `Next attempt in ${wait} s` : 'Connecting now'} · attempt {Math.max(1, conn.attempt)} of {MAX_ATTEMPTS}
       </div>

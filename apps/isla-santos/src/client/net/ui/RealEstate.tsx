@@ -87,6 +87,7 @@ export function RealEstate({ back, e }: UiScreenProps & { e: EstateCtx }) {
                 key={o.listing.id}
                 class="ol-offer"
                 data-property={o.listing.id}
+                data-status={o.status}
                 data-autofocus={i === 0 ? '' : undefined}
                 aria-current={selected?.listing.id === o.listing.id}
                 onFocus={() => setSelectedId(o.listing.id)}

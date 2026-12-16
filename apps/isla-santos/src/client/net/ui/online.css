@@ -129,12 +129,12 @@
 .ol-players li.me { color: var(--amber); }
 .ol-players li .tag { color: var(--ink-300); font-size: 13px; letter-spacing: 0.14em; }
 
-.ol-feed { position: absolute; left: var(--safe); bottom: calc(var(--safe) + 300px); width: min(440px, 44vw); display: flex; flex-direction: column; gap: 3px; }
+.ol-feed { position: absolute; left: var(--safe); bottom: calc(var(--safe) + 296px); width: min(440px, 44vw); display: flex; flex-direction: column; gap: 3px; }
 .ol-feed .line { padding: 4px 10px; border-radius: 6px; background: rgba(5, 7, 10, 0.5); font-size: 14px; line-height: 1.35; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); transition: opacity 600ms; animation: toast-in 260ms var(--ease-out); overflow-wrap: anywhere; }
 .ol-feed .line b { color: var(--amber); font-weight: 650; margin-right: 6px; }
 .ol-feed .line.system { color: var(--ink-300); font-style: italic; }
 .ol-feed .line.old { opacity: 0; }
-.ol-chat { position: absolute; left: var(--safe); bottom: calc(var(--safe) + 248px); width: min(440px, 44vw); pointer-events: auto; animation: fade-in 120ms ease-out; }
+.ol-chat { position: absolute; left: var(--safe); bottom: calc(var(--safe) + 290px); width: min(440px, 44vw); pointer-events: auto; animation: fade-in 120ms ease-out; }
 .ol-chat .log { display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow: hidden; justify-content: flex-end; margin-bottom: 8px; }
 .ol-chat .log .line { padding: 4px 10px; border-radius: 6px; background: rgba(5, 7, 10, 0.62); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .ol-chat .log .line b { color: var(--amber); font-weight: 650; margin-right: 6px; }

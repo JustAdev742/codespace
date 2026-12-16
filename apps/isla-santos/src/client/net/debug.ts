@@ -10,7 +10,8 @@ import type { OnlineServices } from './services/online';
  * and tools/screenshot.ts). Async commands resolve to JSON; failures resolve to
  * { error: code, message } instead of throwing, so a test can assert on refusals.
  *
- *   netState()                         connection, session, players with positions, RTT, traffic
+ *   netState()                         connection, session, players with positions, RTT, traffic,
+ *                                      wallet, the last chat lines
  *   onlineLogin(user, pass)            sign in and connect
  *   onlineRegister(user, pass)         create an account and connect
  *   onlineGuest()                      guest account
@@ -20,6 +21,7 @@ import type { OnlineServices } from './services/online';
  *   netJoinCode(code) / netJoinSession(id) / netLeave()
  *   netChat(text)                      send a chat line
  *   netWalk(dx, dz, speed?)            walk the local player by an offset (m)
+ *   netFace(cameraOffset?)             turn the stand-in player and camera to the nearest remote
  *   netDrop()                          drop the socket like a network failure (resume test)
  *   netBuyProperty(propertyId, pay?)   property purchase through PropertyService (server-validated)
  *   netFriend(username)                send/accept a friend request
@@ -85,6 +87,7 @@ export function registerNetDebug(client: OnlineClient, rep: NetReplication, serv
       wallet: services.economy.balances(),
       invites: client.invites.value.length,
       joining: client.joining.value,
+      chat: client.chat.value.slice(-8).map((l) => ({ from: l.name, text: l.text, system: l.system })),
     };
   };
 
@@ -132,6 +135,7 @@ export function registerNetDebug(client: OnlineClient, rep: NetReplication, serv
   }));
   registerDebug('netChat', (text: string) => client.sendChat(text));
   registerDebug('netWalk', (dx: number, dz: number, speed?: number) => rep.walk(Number(dx), Number(dz), speed === undefined ? undefined : Number(speed)));
+  registerDebug('netFace', (cameraOffset?: number) => rep.faceNearest(cameraOffset === undefined ? undefined : Number(cameraOffset)));
   registerDebug('netDrop', () => {
     client.conn.simulateDrop();
     return true;

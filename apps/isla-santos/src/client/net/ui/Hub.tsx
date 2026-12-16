@@ -6,7 +6,7 @@ import { uiSound } from '../../ui/sound';
 import type { SessionType } from '../../../shared/net/protocol';
 import { sessionLabel } from '../client';
 import type { PublicSession } from '../http';
-import { useAction, useTicker } from './hooks';
+import { sentence, useAction, useTicker } from './hooks';
 import type { OnlineUiCtx } from './context';
 
 /**
@@ -129,7 +129,9 @@ function StatusLabel({ o }: { o: OnlineUiCtx }) {
           ? 'Reconnecting'
           : s === 'failed'
             ? 'Disconnected'
-            : 'Offline';
+            : o.client.account.value
+              ? 'Offline'
+              : 'Not signed in';
   return (
     <span class="ol-header-status">
       <i class={`ol-dot${s === 'online' ? ' on' : ''}`} />
@@ -147,7 +149,7 @@ function SignIn({ o }: { o: OnlineUiCtx }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const failed = o.client.status.value === 'failed' ? o.client.statusReason.value : '';
+  const failed = o.client.status.value === 'failed' ? sentence(o.client.statusReason.value) : '';
   const act = useAction(async () => {
     if (mode === 'guest') return o.client.guest();
     if (!USERNAME_RE.test(username)) throw new Error('usernames are 3 to 20 letters, digits or underscores');
@@ -234,7 +236,7 @@ function Connecting({ o }: { o: OnlineUiCtx }) {
         </h2>
         <p class="ol-lede">
           {o.client.status.value === 'reconnecting'
-            ? `${o.client.statusReason.value || 'Connection lost'}. ${wait > 0 ? `Next attempt in ${wait} s` : 'Trying now'} (attempt ${conn.attempt}).`
+            ? `${sentence(o.client.statusReason.value) || 'Connection lost.'} ${wait > 0 ? `Next attempt in ${wait} s` : 'Trying now'} (attempt ${conn.attempt}).`
             : 'Signing in to the Isla Santos servers…'}
         </p>
         <div class="ol-actions">
@@ -250,7 +252,7 @@ function Connecting({ o }: { o: OnlineUiCtx }) {
 function Resume({ o }: { o: OnlineUiCtx }) {
   const account = o.client.account.value!;
   const act = useAction(() => o.client.connect());
-  const failed = o.client.status.value === 'failed' ? o.client.statusReason.value : null;
+  const failed = o.client.status.value === 'failed' ? sentence(o.client.statusReason.value) : null;
   return (
     <div class="ol-body">
       <nav class="ol-menu">

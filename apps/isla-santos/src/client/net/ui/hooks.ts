@@ -89,3 +89,11 @@ function capitalise(s: string): string {
   const out = t[0]!.toUpperCase() + t.slice(1);
   return /[.!?]$/.test(out) ? out : `${out}.`;
 }
+
+/** A status reason as a sentence: capitalised, ending with a full stop ('' stays ''). */
+export function sentence(s: string): string {
+  const t = s.trim();
+  if (!t) return '';
+  const c = t[0]!.toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(c) ? c : `${c}.`;
+}

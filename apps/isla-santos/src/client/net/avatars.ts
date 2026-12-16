@@ -20,6 +20,10 @@ const TAG_Y = HEIGHT + 0.45;
 /** Name tags fade out beyond this distance (m) and hide beyond TAG_HIDE_M. */
 const TAG_FADE_M = 90;
 const TAG_HIDE_M = 160;
+/** Height of the tag's lettering at scale 1 (m): 58 px of the 128 px canvas on a 0.6 m sprite. */
+const TAG_TEXT_M = 0.6 * (58 / 128);
+/** Beyond arm's length the lettering keeps this fraction of the view height (15 px at 720p). */
+const TAG_TEXT_SCREEN = 0.021;
 
 const tmpV = new THREE.Vector3();
 
@@ -165,10 +169,11 @@ export class CapsuleAvatar implements RemoteAvatar {
       const mat = this.#tag.material as THREE.SpriteMaterial;
       mat.opacity = dist > TAG_FADE_M ? Math.max(0, 1 - (dist - TAG_FADE_M) / (TAG_HIDE_M - TAG_FADE_M)) : 1;
       this.#tag.visible = dist < TAG_HIDE_M;
-      // keep the tag a readable size on screen without growing huge up close
-      const s = Math.min(1.8, Math.max(0.8, dist / 14));
+      // natural size up close; beyond that the lettering keeps TAG_TEXT_SCREEN of the view height
+      const fov = (cam as THREE.PerspectiveCamera).isPerspectiveCamera ? (cam as THREE.PerspectiveCamera).fov : 60;
+      const s = Math.max(1, (TAG_TEXT_SCREEN * 2 * dist * Math.tan((fov * Math.PI) / 360)) / TAG_TEXT_M);
       this.#tag.scale.set(2.4 * s, 0.6 * s, 1);
-      this.#tag.position.y = TAG_Y + (s - 1) * 0.25;
+      this.#tag.position.y = TAG_Y + 0.3 * (s - 1);
     }
   }
 

@@ -374,6 +374,28 @@ export class NetReplication implements System, NetHandlers {
 
   #scripted: { lp: LocalPlayerApi; dx: number; dz: number; speed: number; done: number; total: number } | null = null;
 
+  /**
+   * Debug/testing: turn the fallback player towards the nearest remote player, with the chase
+   * camera swung `cameraOffset` rad to the side so the two do not overlap on screen.
+   */
+  faceNearest(cameraOffset = 0.3): boolean {
+    const f = this.fallback;
+    if (this.localPlayer || !f?.placed) return false;
+    const me = f.snap.position;
+    let best: Remote | null = null;
+    let bestD = Infinity;
+    for (const r of this.remotes.values()) {
+      const d = Math.hypot(r.view.position.x - me.x, r.view.position.z - me.z);
+      if (d < bestD) {
+        bestD = d;
+        best = r;
+      }
+    }
+    if (!best) return false;
+    f.face(best.view.position.x, best.view.position.z, cameraOffset);
+    return true;
+  }
+
   // --- internals ------------------------------------------------------------------------------
 
   #publish(dt: number): void {

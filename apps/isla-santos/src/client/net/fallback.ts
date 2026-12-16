@@ -71,6 +71,17 @@ export class FallbackPlayer {
     this.#walk = null;
   }
 
+  /** Turn towards a point; the camera yaw follows, offset by `cameraOffset` rad (debug/testing). */
+  face(x: number, z: number, cameraOffset = 0): void {
+    const s = this.snap;
+    const dx = x - s.position.x;
+    const dz = z - s.position.z;
+    if (Math.hypot(dx, dz) < 0.01) return;
+    s.heading = Math.atan2(dx, -dz);
+    this.yaw = s.heading + cameraOffset;
+    this.avatar?.apply(s);
+  }
+
   update(dt: number, input: Input | null, groundY: (x: number, z: number, y: number) => number): void {
     if (!this.#placed || dt <= 0) return;
     const s = this.snap;
