@@ -56,6 +56,8 @@ export interface SessionHooks {
   checkpoint(p: ServerPlayer, index: number, atMs: number): void;
   death(victim: ServerPlayer, killer: ServerPlayer | null, weapon: string | null, cause: string): void;
   vehicleDestroyed(v: ServerVehicle): void;
+  /** A player was corrected VIOLATION_LIMIT times within VIOLATION_WINDOW_MS (cheating, or a hopeless connection). */
+  violations(p: ServerPlayer, reason: string, count: number): void;
 }
 
 export interface Spawn {
@@ -75,6 +77,14 @@ export const ENTER_DISTANCE_M = 6;
 /** Shots are announced to players within this distance (m). */
 export const SHOT_EVENT_RADIUS_M = 300;
 /** Chat: burst and refill (messages per second). */
+/**
+ * Movement corrections tolerated per window before the player is reported (and kicked by
+ * the server). Honest players on a bad link see a correction now and then; a speed hacker
+ * is corrected several times per second.
+ */
+export const VIOLATION_LIMIT = 25;
+export const VIOLATION_WINDOW_MS = 10_000;
+
 export const CHAT_BURST = 5;
 export const CHAT_PER_S = 0.5;
 /** Self-reported environmental damage budget: burst and refill (health points per second). */
@@ -325,7 +335,7 @@ export class GameSession {
           verdict = this.#moveOnFoot(p, m, recvAt);
         } else verdict = this.#moveSeated(p, m, recvAt, now);
       } else if (m.mode === Mode.vehicle || m.mode === Mode.dead) {
-        verdict = 'bounds';
+        // only the server seats players (vehicle.enter) and kills them
         this.correct(p, m.seq, 'mode', now);
         metrics.movesRejected++;
         continue;
@@ -402,10 +412,17 @@ export class GameSession {
   correct(p: ServerPlayer, seq: number, reason: string, now: number, snap = false): void {
     p.correctionId++;
     p.awaitingCorrection = p.correctionId;
-    p.violations++;
+    if (reason !== 'respawn') {
+      p.violations++;
+      if (now - p.violationWindowAt > VIOLATION_WINDOW_MS) {
+        p.violationWindowAt = now;
+        p.windowViolations = 0;
+      }
+      if (++p.windowViolations === VIOLATION_LIMIT) this.hooks.violations(p, reason, p.windowViolations);
+    }
     const v = p.vehicle;
     const body = v ? v.motion : p.motion;
-    body.reset(body.x, body.y, body.z, now, snap ? Resync.Snap : Resync.Near, body.speed);
+    body.reset(body.x, body.y, body.z, now, snap ? Resync.Snap : Resync.Strict, body.speed);
     const vx = v ? v.vx : p.vx;
     const vy = v ? v.vy : p.vy;
     const vz = v ? v.vz : p.vz;

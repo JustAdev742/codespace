@@ -15,6 +15,7 @@ import type { AuthService } from '../auth/authService';
 import type { ServerConfig } from '../config';
 import type { Db } from '../db/db';
 import { getCharacter, incrementStats, listCharacters, saveCharacterState, type Character } from '../db/repo/characters';
+import { audit } from '../db/repo/audit';
 import { areFriends } from '../db/repo/friends';
 import { getInventory, spendAmmo } from '../db/repo/inventory';
 import { getVehicle, markVehicleDestroyed, markVehicleOut, markVehicleStored, outSessionIds, returnVehiclesOfSessions } from '../db/repo/vehicles';
@@ -167,6 +168,8 @@ export class GameServer implements GameHost {
         if (killer) void incrementStats(d.db, killer.characterId, { kills: 1 }).catch(() => undefined);
       },
       vehicleDestroyed: (v) => this.#vehicleDestroyed(v),
+      // deferred: the session is iterating its players when this fires
+      violations: (p, reason, count) => void setImmediate(() => this.#kickForViolations(p, reason, count)),
     };
   }
 
@@ -696,11 +699,17 @@ export class GameServer implements GameHost {
     p.lastSavedAt = this.#clock();
   }
 
+  /** Write rounds fired since the last flush (kept in memory between saves) to the inventory. */
   async #flushAmmo(p: ServerPlayer): Promise<void> {
     for (const [ammoId, n] of p.ammoSpent) {
       if (n <= 0) continue;
       p.ammoSpent.set(ammoId, 0);
-      await spendAmmo(this.d.db, p.characterId, ammoId, n);
+      try {
+        await spendAmmo(this.d.db, p.characterId, ammoId, n);
+      } catch (err) {
+        p.ammoSpent.set(ammoId, (p.ammoSpent.get(ammoId) ?? 0) + n); // retried at the next save
+        throw err;
+      }
     }
   }
 
@@ -855,6 +864,25 @@ export class GameServer implements GameHost {
     }
   }
 
+  /** Too many movement corrections in a short window: audit, then disconnect (the player is removed at once). */
+  #kickForViolations(p: ServerPlayer, reason: string, count: number): void {
+    const s = this.#sessionOf.get(p);
+    if (!s) return; // already gone
+    const conn = this.#connOf.get(p.accountId);
+    this.d.log.warn({ session: s?.id, player: p.id, accountId: p.accountId, reason, count }, '[game] kicking player: repeated movement violations');
+    void audit(this.d.db, {
+      action: 'game.violation', accountId: p.accountId, characterId: p.characterId, sessionId: s?.id ?? null, ip: conn?.ip ?? null,
+      details: { reason, count, total: p.violations },
+    }).catch(() => undefined);
+    if (conn && conn.player === p) {
+      conn.error('kicked', 'disconnected: repeated movement violations', true);
+      this.#releaseLink(conn);
+      conn.close(CloseCode.Kicked, 'movement violations');
+    }
+    // no reconnect grace for a kicked player
+    void this.#removePlayer(p, 'kicked').catch(() => undefined);
+  }
+
   #vehicleDestroyed(v: ServerVehicle): void {
     const owner = v.ownerCharacterId;
     const rowId = v.ownedVehicleId;
@@ -928,7 +956,8 @@ export class GameServer implements GameHost {
     p.ownedWeapons.clear();
     for (const w of inv.weapons) p.ownedWeapons.add(w.id);
     p.ammo.clear();
-    for (const [k, n] of Object.entries(inv.ammo)) p.ammo.set(k, n);
+    // rounds fired while the inventory was being read are not in it yet
+    for (const [k, n] of Object.entries(inv.ammo)) p.ammo.set(k, Math.max(0, n - (p.ammoSpent.get(k) ?? 0)));
   }
 }
 
@@ -966,10 +995,14 @@ class PlayerPort implements RpcPlayer {
     return { health: c.health, armor: c.armor };
   }
 
-  applyItem(effect: { health?: number; armor?: number }): { health: number; armor: number } {
+  assertAlive(): void {
     const { p } = this.#live();
     if (p.dead) throw new GameError(ErrorCode.InvalidState, 'you are dead');
-    p.setVitals(p.health + (effect.health ?? 0), p.armor + (effect.armor ?? 0));
+  }
+
+  applyItem(effect: { health?: number; armor?: number }): { health: number; armor: number } {
+    const { p } = this.#live();
+    if (!p.dead) p.setVitals(p.health + (effect.health ?? 0), p.armor + (effect.armor ?? 0));
     return { health: p.health, armor: p.armor };
   }
 
@@ -1080,7 +1113,7 @@ class PlayerPort implements RpcPlayer {
     return m ? { attemptId: m.attemptId, missionId: m.def.id, checkpointsReached: m.next, startedAtMs: m.startedAtMs } : null;
   }
 
-  async inventoryChanged(): Promise<void> {
+  async syncInventory(): Promise<void> {
     const p = this.conn.player;
     if (p) await this.srv.reloadInventory(p);
   }

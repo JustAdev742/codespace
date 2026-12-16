@@ -35,9 +35,11 @@ import { UNDERGROUND_M, type WorldCollisionProvider } from './collision';
  *   world      not deep below the ground, path not through static solids (provider)
  *
  * After a spawn, respawn, seat change or correction the next report is a resync: it is
- * checked against a distance budget from the reset position (resyncM plus what the mode
- * allows for the server time elapsed since the reset) instead of the timing checks, and
- * ground-snapping spawns allow resyncSnapY of vertical settling.
+ * checked against a distance budget from the reset position (a margin plus what the mode
+ * allows for the server time elapsed since the reset) instead of the timing checks. The
+ * margin is resyncM after a seat change (the client puts the body beside the door), only
+ * 10 cm after a correction (Strict: being corrected over and over earns a speed hacker
+ * nothing), and ground-snapping spawns allow resyncSnapY of vertical settling.
  *
  * The validator allocates nothing per call.
  */
@@ -55,7 +57,7 @@ export const Mode = {
 } as const;
 
 /** What the next report is checked against after a reset. */
-export const Resync = { None: 0, Near: 1, Snap: 2 } as const;
+export const Resync = { None: 0, Near: 1, Snap: 2, Strict: 3 } as const;
 export type ResyncKind = (typeof Resync)[keyof typeof Resync];
 
 const FOOT_LIMITS: readonly MovementLimits[] = PLAYER_MODES.map((m) => (m === 'vehicle' ? MOVEMENT_LIMITS.onfoot : MOVEMENT_LIMITS[m as FootMode]));
@@ -124,6 +126,12 @@ export class Motion {
 }
 
 const MIN_SPEED_DT = 0.02;
+/**
+ * Margin of the first report after a correction (Strict). The client restarts from the exact
+ * corrected position, so only quantisation (1 cm) needs room; the elapsed-time allowance
+ * covers the movement since.
+ */
+const STRICT_MARGIN_M = 0.1;
 
 export class MovementValidator {
   /** Scratch for the union of two modes' limits across a mode change. */
@@ -152,13 +160,14 @@ export class MovementValidator {
 
     if (m.resync !== Resync.None) {
       const sinceS = Math.min(Math.max(0, recvAt - m.resyncAt), t.maxReportGapMs) / 1000;
-      const allowH = t.resyncM + Math.max(L.maxSpeed, m.speed) * t.speedFactor * sinceS;
+      const margin = m.resync === Resync.Strict ? STRICT_MARGIN_M : t.resyncM;
+      const allowH = margin + Math.max(L.maxSpeed, m.speed) * t.speedFactor * sinceS;
       if (d > allowH) return d > t.teleportM ? 'teleport' : 'speed';
       if (m.resync === Resync.Snap) {
         if (Math.abs(dy) > t.resyncSnapY) return dy > 0 ? 'rise' : 'fall';
       } else {
-        if (dy > t.resyncM + L.maxRise * t.speedFactor * sinceS) return 'rise';
-        if (-dy > t.resyncM + L.maxFall * t.speedFactor * sinceS) return 'fall';
+        if (dy > margin + L.maxRise * t.speedFactor * sinceS) return 'rise';
+        if (-dy > margin + L.maxFall * t.speedFactor * sinceS) return 'fall';
       }
       const w = this.#world(m, x, y, z, m.resync !== Resync.Snap);
       if (w !== 'ok') return w;

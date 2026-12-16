@@ -217,7 +217,10 @@ export class ServerPlayer {
   correctionId = 0;
   /** Correction the client has not acknowledged yet (0 = none): its moves are discarded. */
   awaitingCorrection = 0;
+  /** Movement corrections since joining, and within the current violation window. */
   violations = 0;
+  windowViolations = 0;
+  violationWindowAt = 0;
 
   // --- lag compensation history (positions at tick times) ---
   readonly histT = new Float64Array(HISTORY);

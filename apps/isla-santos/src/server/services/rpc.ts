@@ -1,7 +1,7 @@
 import type { RpcRequest, RpcResult } from '../../shared/net/protocol';
 import {
   RPC_METHODS, isRpcMethod,
-  type CharacterState, type InventoryDto, type MoneyResult, type RpcMethod, type RpcParams, type SessionInfo, type VehicleDto,
+  type CharacterState, type MoneyResult, type RpcMethod, type RpcParams, type SessionInfo, type VehicleDto,
 } from '../../shared/net/rpc';
 import { MISSIONS, catalog } from '../../shared/services/catalog';
 import { xpForLevel } from '../../shared/services/rules';
@@ -44,7 +44,9 @@ export interface RpcPlayer {
   /** Current session id, or null in the lobby. */
   readonly sessionId: string | null;
   vitals(): { health: number; armor: number };
-  /** Apply a consumable's effect to the live player (requires a session). */
+  /** Throws unless the player is in a session and alive (checked before consuming an item). */
+  assertAlive(): void;
+  /** Apply a consumable's effect to the live player (no effect if it died meanwhile). */
   applyItem(effect: { health?: number; armor?: number }): { health: number; armor: number };
   retrieveVehicle(vehicleId: string): Promise<{ netId: string; vehicle: VehicleDto }>;
   storeVehicle(): Promise<{ vehicle: VehicleDto }>;
@@ -62,8 +64,11 @@ export interface RpcPlayer {
   missionStarted(attemptId: string, missionId: string, startedAtMs: number): void;
   missionEnded(attemptId: string): void;
   missionState(): CharacterState['activeMission'];
-  /** Inventory changed (purchase): reload weapons and ammunition into the live player. */
-  inventoryChanged(): Promise<void>;
+  /**
+   * Write rounds fired so far to the database and reload weapons and ammunition into the live
+   * player (before reading the inventory, and after a purchase changed it).
+   */
+  syncInventory(): Promise<void>;
 }
 
 export interface RpcDeps {
@@ -88,12 +93,9 @@ function money<T>(r: EconomyResult<T>): MoneyResult<T> {
   return { result: r.result, balances: r.balances, replayed: r.replayed };
 }
 
-function inventoryDto(inv: Awaited<ReturnType<Economy['inventory']>>): InventoryDto {
-  return inv;
-}
-
 const HANDLERS: HandlerTable = {
   'character.state': async (d, me) => {
+    await me.syncInventory();
     const c = await getCharacter(d.db, me.characterId);
     if (!c) throw new GameError(ErrorCode.NoCharacter, 'character not found');
     const [balances, inventory, vehicles, properties, businesses] = [
@@ -103,7 +105,7 @@ const HANDLERS: HandlerTable = {
     const vit = me.sessionId ? me.vitals() : { health: c.health, armor: c.armor };
     const state: CharacterState = {
       character: { id: c.id, name: c.name, repXp: c.repXp, repLevel: c.repLevel, nextLevelXp: xpForLevel(c.repLevel + 1) },
-      balances, inventory: inventoryDto(inventory), vehicles, properties, businesses, health: vit.health, armor: vit.armor,
+      balances, inventory, vehicles, properties, businesses, health: vit.health, armor: vit.armor,
       activeMission: me.missionState(),
     };
     return state;
@@ -114,17 +116,19 @@ const HANDLERS: HandlerTable = {
   'shop.buyProperty': async (d, me, p, idem) => money(await d.economy.buyProperty(me.characterId, idem, p)),
   'shop.buyWeapon': async (d, me, p, idem) => {
     const r = await d.economy.buyWeapon(me.characterId, idem, p);
-    await me.inventoryChanged();
+    await me.syncInventory();
     return money(r);
   },
   'shop.buyAmmo': async (d, me, p, idem) => {
+    await me.syncInventory(); // the per-type cap applies to the rounds actually left
     const r = await d.economy.buyAmmo(me.characterId, idem, p);
-    await me.inventoryChanged();
+    await me.syncInventory();
     return money(r);
   },
   'shop.buyItem': async (d, me, p, idem) => money(await d.economy.buyItem(me.characterId, idem, p)),
   'item.use': async (d, me, p, idem) => {
     requireSession(me);
+    me.assertAlive();
     const item = catalog.item(p.itemId);
     if (!item) throw new GameError(ErrorCode.NotFound, 'no such item');
     const out = await runIdempotent(d.db, { key: `${me.characterId}:item.use:${idem}`, characterId: me.characterId, method: 'item.use', request: { itemId: item.id } }, async (tx) => {

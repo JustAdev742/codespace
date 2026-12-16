@@ -82,7 +82,7 @@ export class GameClient {
   readonly pos = { x: 0, y: 0, z: 0, heading: 0 };
   readonly move: MoveState = emptyMove();
   readonly #writer = new ByteWriter(128);
-  readonly #rpcs = new Map<number, (r: ServerPayload<typeof MsgType.RpcResult>) => void>();
+  readonly #rpcs = new Map<number, { done: (r: ServerPayload<typeof MsgType.RpcResult>) => void; fail: (e: Error) => void }>();
   readonly #waiters = new Set<Waiter>();
   readonly #t0 = performance.now();
   #rpcId = 0;
@@ -103,6 +103,8 @@ export class GameClient {
       this.ws.on('close', (code, reason) => {
         this.closeCode = code;
         this.closeReason = reason.toString();
+        for (const r of this.#rpcs.values()) r.fail(new Error(`connection closed (${code} ${this.closeReason})`));
+        this.#rpcs.clear();
         this.#poke();
         resolve(code);
       });
@@ -175,9 +177,15 @@ export class GameClient {
         this.#rpcs.delete(id);
         reject(new Error(`rpc ${m} timed out`));
       }, 10_000);
-      this.#rpcs.set(id, (r) => {
-        clearTimeout(timer);
-        resolve(r);
+      this.#rpcs.set(id, {
+        done: (r) => {
+          clearTimeout(timer);
+          resolve(r);
+        },
+        fail: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
       });
     });
     this.send(MsgType.Rpc, { id, m, idem, p: p as Record<string, unknown> | undefined });
@@ -371,7 +379,7 @@ export class GameClient {
       case MsgType.RpcResult: {
         const cb = this.#rpcs.get(msg.data.id);
         this.#rpcs.delete(msg.data.id);
-        cb?.(msg.data);
+        cb?.done(msg.data);
         break;
       }
       case MsgType.ChatMsg:
