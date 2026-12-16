@@ -78,11 +78,22 @@ single-player and a server-backed implementation online; gameplay code only sees
 
 ## Ownership (parallel development)
 
+Ownership moves with each round of work. Round 2 (now):
+
 | Area | Owner | Paths |
 |---|---|---|
-| Engine core, boot, UI, integration, docs | Principal | `src/client/core`, `src/client/main.ts`, `src/client/boot.ts`, `src/client/ui`, `src/client/physics`, `src/client/render/renderer.ts`, `docs/` (shared files), `package.json` |
-| World & gameplay | Agent 1 | `src/shared/world/gen/**`, `src/client/world/**`, `src/client/render/**` (except renderer.ts), `src/client/gameplay/**`, `src/client/audio/**`, `src/shared/content/**` |
-| Online & infrastructure | Agent 2 | `src/shared/net/**`, `src/shared/services/**`, `src/server/**`, `src/client/net/**`, `tools/dev-services.sh`, `deploy/**`, `tests/load/**` |
-| Map spec | Principal | `data/world/**`, `src/shared/world/{spec,geo,mapData}.ts` |
+| Engine core, boot, contracts, UI, audio, online client and server, integration, shared docs | Principal | `src/client/core`, `src/client/main.ts`, `src/client/boot.ts`, `src/client/ui`, `src/client/audio`, `src/client/physics`, `src/client/render/renderer.ts`, `src/client/net`, `src/server`, `src/shared/net`, `src/shared/services`, `src/shared/world/{spec,geo,mapData,signals}.ts`, `data/world`, `docs/` (shared files), `package.json` |
+| World look: sky, time of day, weather, lighting, post-processing, street dressing | Agent 1 | `src/client/render/**` (except `renderer.ts`), `src/client/world/**`, `public/assets/**`, `docs/RENDERING.md`, `docs/WORLD_GENERATION.md`, `tests/e2e/world*.spec.ts`; additive changes only in `src/shared/world/gen/**` |
+| Living world: traffic, parked cars, pedestrians, police and wanted level | Agent 2 | `src/client/gameplay/**`, `src/shared/sim/**`, `src/shared/content/**`, `docs/LIVING_WORLD.md`, `tests/e2e/{traffic,peds,police}*.spec.ts`; additive changes only in `src/shared/world/gen/**` |
+
+Round 1 was: world generation, streaming and ground rendering (Agent 1), backend, game server,
+services and online client (Agent 2), UI, audio, player, vehicles, combat and buildings (principal).
 
 Changes outside your paths go through the principal. Dependencies are added only by the principal.
+
+Contracts both lanes build on (`src/client/core/contracts.ts`): `WorldDataToken` (the generated
+island: road network with lanes, junction approaches, connections and control), `WorldQueryToken`,
+`GameClockToken`, `EnvironmentToken` (night, wetness, rain, visibility, light direction, wind),
+`WantedToken`, `HudToken`, `AudioToken`. Traffic signal timing is one shared pure function,
+`src/shared/world/signals.ts`: whatever draws the lamps and whatever obeys them call the same
+function with the same clock (`Engine.simTime`), so they agree without talking to each other.

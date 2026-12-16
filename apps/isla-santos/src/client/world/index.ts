@@ -1,5 +1,5 @@
 import type { BootOptions } from '../boot';
-import { WorldQueryToken } from '../core/contracts';
+import { WorldDataToken, WorldQueryToken } from '../core/contracts';
 import { SettingsToken } from '../core/settings';
 import { PhysicsToken } from '../physics/physics';
 import { CameraToken, SceneToken } from '../render/renderer';
@@ -82,6 +82,7 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   engine.add(new WaterSystem(world, lighting));
   const query = new WorldQuery(world, streamer);
   ctx.provide(WorldQueryToken, query);
+  ctx.provide(WorldDataToken, world);
   registerWorldDebug({ world, streamer, flycam, query, camera, scene, physics, textures: tex, facade, startup, workerGenerateMs: pool.generateMs });
 
   progress(0.07, 'Building the island');

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'preact';
+import type { WorldData } from '../../shared/world/gen/world';
 import { token } from './context';
 
 /**
@@ -125,6 +126,14 @@ export interface WorldQueryApi {
 }
 export const WorldQueryToken = token<WorldQueryApi>('world-query');
 
+/**
+ * The generated island itself: terrain model, road network (edges, lanes, junction approaches,
+ * lane connections and control), rail lines and city plans. Provided by the world team once the
+ * world exists; traffic, pedestrians, missions and navigation read it. Read-only for consumers.
+ * Signal timing for its junctions: src/shared/world/signals.ts.
+ */
+export const WorldDataToken = token<WorldData>('world-data');
+
 // --- HUD-facing providers (optional: the UI degrades gracefully when absent) ---------------
 
 /** Provided by the environment system (time of day / weather). */
@@ -135,8 +144,35 @@ export interface GameClockApi {
   day(): number;
   /** Current weather id, e.g. 'clear', 'rain'. */
   weather(): string;
+  /** Jump to a time of day (sleeping, missions). */
+  setTimeOfDay?(hours: number): void;
+  /** Hold a weather (missions); null returns to the forecast. */
+  setWeather?(id: string | null): void;
+  /** Game hours that pass per real second of play. */
+  hoursPerSecond?(): number;
 }
 export const GameClockToken = token<GameClockApi>('game-clock');
+
+/**
+ * Provided by the atmosphere system: what the light and the weather are doing right now, for
+ * anything that reacts to them (headlights and street lamps, how far AI can see, tyre grip,
+ * who is out on the street). Consumers use ctx.tryGet and assume a dry clear day without it.
+ */
+export interface EnvironmentApi {
+  /** 0 = full daylight .. 1 = full night; passes smoothly through dusk and dawn. */
+  night(): number;
+  /** 0 = dry .. 1 = soaked: how wet roads and pavements are. */
+  wetness(): number;
+  /** 0 = none .. 1 = downpour: rain falling right now. */
+  rain(): number;
+  /** How far things can be seen through haze, fog or rain, metres. */
+  visibility(): number;
+  /** Unit vector towards the main light: the sun by day, the moon at night. */
+  lightDirection(): Vec3Like;
+  /** Wind over the ground, m/s (x east, z south). */
+  wind(): { x: number; z: number };
+}
+export const EnvironmentToken = token<EnvironmentApi>('environment');
 
 /** Provided by the economy service (single-player or online). */
 export interface WalletApi {
