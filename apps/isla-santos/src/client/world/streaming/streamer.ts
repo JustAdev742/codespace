@@ -11,7 +11,8 @@
  * trimesh on Layer.Static).
  *
  * The far terrain (whole island) is one mesh whose shader discards fragments inside cells that
- * are drawn as near cells, driven by a one-texel-per-cell mask texture updated here.
+ * are drawn as near cells, driven by a one-texel-per-cell mask texture updated here. The same
+ * mask tells the far city (farCity.ts) which cells draw their own buildings.
  *
  * Counters go to the profiler (world.*), so `__ISLA__.stats().custom` shows them.
  */
@@ -22,6 +23,8 @@ import { interactionGroups, Layer, RAPIER, type PhysicsWorld } from '../../physi
 import type { WorldData } from '../../../shared/world/gen/world';
 import type { MeshData } from '../build/meshBuilder';
 import { FAR_GRID, OVERLAY, terrainIndex, type FarTerrainData } from '../build/terrainBuild';
+import { BUILDING_MAX_LOD } from '../build/buildingBuild';
+import { MASK_BUILDINGS, MASK_GROUND } from '../materials/facadeFar';
 import type { FarMask, GroundMaterials, OverlayInfo } from '../materials/groundMaterials';
 import { cellKey, LOD_COUNT, lodResolution, StreamingPlanner, STREAM_CELL, type CellJob, type Focus, type StreamingConfig } from './planner';
 import type { CellResult } from './protocol';
@@ -105,6 +108,8 @@ export class WorldStreamer {
   #lastUpdate = 0;
   #config: StreamingConfig;
   #jobs = 0;
+  /** Cell jobs in flight (the pool also runs far city jobs, which are not this streamer's). */
+  #flying = 0;
   #t0 = performance.now();
 
   constructor(world: WorldData, pool: CellWorkerPool, materials: GroundMaterials, mask: FarMask, overlay: OverlayInfo, config: StreamingConfig, physics: PhysicsWorld | null, profiler: Profiler | null) {
@@ -190,7 +195,7 @@ export class WorldStreamer {
       this.#maskDirty = false;
     }
     this.stats.pending = this.#pendingPlan + this.#done.length;
-    this.stats.inFlight = this.#pool.inFlight;
+    this.stats.inFlight = this.#flying;
     this.#publish();
   }
 
@@ -264,14 +269,17 @@ export class WorldStreamer {
 
   #dispatch(job: CellJob): void {
     this.#jobs++;
+    this.#flying++;
     this.#pool
       .buildCell(job.cx, job.cz, job.lod, job.physics)
       .then((r) => {
+        this.#flying--;
         this.#done.push(r);
         // Keep the workers busy between frames (planning is cheap: a few hundred cells).
         if (this.#foci.length) this.#plan();
       })
       .catch((err: unknown) => {
+        this.#flying--;
         console.error('[world] cell build failed', job.cx, job.cz, err);
         this.planner.fail(job.key);
       });
@@ -295,7 +303,7 @@ export class WorldStreamer {
       c.group = this.#buildGroup(r);
       c.lod = r.lod;
       this.root.add(c.group);
-      this.#setMask(r.cx, r.cz, true);
+      this.#setMask(r.cx, r.cz, r.lod);
     }
     if (keep.physics && r.colliders) {
       this.#removePhysics(c);
@@ -360,7 +368,7 @@ export class WorldStreamer {
     c.group.removeFromParent();
     c.group = null;
     c.lod = -1;
-    this.#setMask(c.cx, c.cz, false);
+    this.#setMask(c.cx, c.cz, -1);
   }
 
   #addPhysics(c: LiveCell, r: CellResult): void {
@@ -418,12 +426,16 @@ export class WorldStreamer {
     c.boxes = null;
   }
 
-  #setMask(cx: number, cz: number, on: boolean): void {
+  /**
+   * The mask texel of a cell: 0 not drawn (the far terrain shows), MASK_GROUND drawn without
+   * buildings (the far city shows them), MASK_BUILDINGS drawn with its own buildings.
+   */
+  #setMask(cx: number, cz: number, lod: number): void {
     const m = this.mask;
     const i = cx - m.originCx, j = cz - m.originCz;
     if (i < 0 || j < 0 || i >= m.width || j >= m.height) return;
     const data = m.texture.image.data as Uint8Array;
-    const v = on ? 255 : 0;
+    const v = lod < 0 ? 0 : lod <= BUILDING_MAX_LOD ? MASK_BUILDINGS : MASK_GROUND;
     if (data[j * m.width + i] !== v) {
       data[j * m.width + i] = v;
       this.#maskDirty = true;

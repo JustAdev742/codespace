@@ -215,9 +215,10 @@ describe('buildBuildings (synthetic)', () => {
     for (let first = 0; first < SIGN_COUNT; first += 17) expect(new Set(Array.from({ length: 12 }, (_, k) => signOf(first, k))).size).toBe(12);
   });
 
-  it('keeps towers at the coarsest LOD', () => {
+  it('leaves the coarsest cells to the far city, and keeps towers whole at the level before', () => {
     const tower = plan({ id: '1:0:1', kind: 'tower', styleId: 'glass_blue', footprint: rect(100, 100, 140, 130), height: 120, floors: 30, groundFloor: 'office_lobby', groundFloorH: 4.6, floorH: 3.9 });
-    const m = buildBuildings(cell([shop, tower], [L]), 3)!;
+    expect(buildBuildings(cell([shop, tower], [L]), 3)).toBeNull();
+    const m = buildBuildings(cell([shop, tower], [L]), 2)!;
     check(m);
     expect(m.maxY).toBeGreaterThan(tower.groundY + 119);
   });

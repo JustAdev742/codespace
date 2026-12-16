@@ -9,6 +9,7 @@ import { generateWorld } from '../../shared/world/gen/world';
 import { CityLights } from './cityLights';
 import { registerWorldDebug } from './debugTools';
 import { FlyCam } from './flycam';
+import { createFarFacadeMaterial } from './materials/facadeFar';
 import { createFacadeMaterial } from './materials/facadeMaterial';
 import { loadFacadeTextures } from './materials/facadeTextures';
 import { createGroundMaterials } from './materials/groundMaterials';
@@ -16,6 +17,7 @@ import { createInteriorAtlas } from './materials/interiorAtlas';
 import { loadGroundTextures } from './materials/groundTextures';
 import { createSignAtlas } from './materials/signAtlas';
 import { WorldQuery } from './query';
+import { FarCity, farCityDistance } from './streaming/farCity';
 import { createFarMask, createOverlay, WorldStreamer } from './streaming/streamer';
 import { CellWorkerPool } from './streaming/workerPool';
 import { WaterSystem } from './water';
@@ -31,7 +33,9 @@ import { SPAWN, streamingConfig, WorldSystem } from './worldSystem';
  *   4. materials, streamer, the atmosphere (render/atmosphere: sky, clock, light, fog), city
  *      lights, water, fly camera and WorldQuery are registered
  *   5. the far terrain and overlay are built by workers, then the cells around the spawn
- *      (Plaza de los Santos, Downtown) are streamed in — colliders first — before boot ends
+ *      (Plaza de los Santos, Downtown) are streamed in — colliders first — before boot ends;
+ *      the far city (every district's buildings beyond the streamed cells) fills in after that,
+ *      nearest chunk first
  */
 /** Radius (m) of the built-up area around the Plaza whose lights glow in the night sky. */
 const CITY_GLOW_RADIUS = 2200;
@@ -79,6 +83,10 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   const materials = createGroundMaterials(tex, mask, overlay, facade);
   const streamer = new WorldStreamer(world, pool, materials, mask, overlay, streamingConfig(q.viewDistance, q.lodBias), physics, engine.profiler);
   scene.add(streamer.root);
+  // Every district's buildings beyond the streamed cells, out to five view distances.
+  const farFacade = createFarFacadeMaterial(() => createFacadeMaterial(facadeTex, signs.texture, interior), facade, mask);
+  const farCity = new FarCity(pool, farFacade, facade, mask, farCityDistance(q.viewDistance), engine.profiler);
+  scene.add(farCity.root);
 
   // Sky, time of day, light, fog and reflections. The atmosphere knows nothing about the island:
   // it gets the ground under the camera (for the shadowed square) and the city whose lights
@@ -93,14 +101,14 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   const flycam = new FlyCam();
   flycam.bindEvents(engine.events);
   engine.add(flycam);
-  const system = new WorldSystem(world, streamer, flycam);
+  const system = new WorldSystem(world, streamer, flycam, farCity);
   system.bindEvents(engine.events);
   engine.add(system);
   engine.add(new WaterSystem(world, atmosphere));
   const query = new WorldQuery(world, streamer);
   ctx.provide(WorldQueryToken, query);
   ctx.provide(WorldDataToken, world);
-  registerWorldDebug({ world, streamer, flycam, query, camera, scene, physics, textures: tex, facade, cityLights, startup, workerGenerateMs: pool.generateMs });
+  registerWorldDebug({ world, streamer, farCity, flycam, query, camera, scene, physics, textures: tex, facade, cityLights, startup, workerGenerateMs: pool.generateMs });
 
   progress(0.07, 'Building the island');
   t = performance.now();
