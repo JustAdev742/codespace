@@ -49,6 +49,13 @@ export interface SkyUniforms {
   /** City glow in the sky: xy = unit direction (x, z) towards the city, z = strength, w = how much of it is all around (0 far away, 1 in town). */
   uCityGlow: { value: THREE.Vector4 };
   uCityColor: { value: THREE.Vector3 };
+  /** Camera under water: rgb = the water's colour in the distance, a = 1 (0 above water). */
+  uUnderwater: { value: THREE.Vector4 };
+  /** The sun or the moon, whichever lights the scene: direction to it and its irradiance on a surface facing it. */
+  uKeyDir: { value: THREE.Vector3 };
+  uKeyLight: { value: THREE.Vector3 };
+  /** Irradiance on level ground from the key light and the sky. */
+  uGroundLight: { value: THREE.Vector3 };
 }
 
 export function createSkyUniforms(): SkyUniforms {
@@ -71,6 +78,10 @@ export function createSkyUniforms(): SkyUniforms {
     uCloudGlow: { value: new THREE.Vector3() },
     uCityGlow: { value: new THREE.Vector4(1, 0, 0, 0) },
     uCityColor: { value: new THREE.Vector3(1, 0.62, 0.3) },
+    uUnderwater: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uKeyDir: { value: new THREE.Vector3(0, 1, 0) },
+    uKeyLight: { value: new THREE.Vector3() },
+    uGroundLight: { value: new THREE.Vector3() },
   };
 }
 

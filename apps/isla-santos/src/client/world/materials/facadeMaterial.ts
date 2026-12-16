@@ -25,6 +25,7 @@
  */
 import * as THREE from 'three';
 import { CLS, FACADE_LAYERS, LAYER, PATTERN, SHOPFRONT, SIGN_COLS, SIGN_ROWS } from '../build/facadeStyles';
+import { OFF_SPREAD, OFF_START, ON_SPREAD, ON_START, ROOM_LAMP } from './facadeNight';
 import type { FacadeTextures } from './facadeTextures';
 
 const N_LAYERS = FACADE_LAYERS.length;
@@ -38,8 +39,14 @@ uniform float uFacScale[${N_LAYERS}];
 uniform float uFacRough[${N_LAYERS}];
 uniform float uFacMetal[${N_LAYERS}];
 uniform vec3 uFacMean[${N_LAYERS}];
-// x: night (0 day, 1 night)  y: daylight reaching rooms  z: sign glow  w: time (s)
+// The city's lights (materials/facadeNight.ts writes them from the clock):
+// x: evening phase. 0 by day; 0 to 1 through dusk while windows switch on one by one; 1 through
+//    the evening; 1 to ${(1 + OFF_START + OFF_SPREAD).toFixed(2)} from late evening to dawn while they switch off
+// y: daylight reaching rooms   z: sign glow (radiance)   w: share of tonight's lit windows that
+//    are on right now (what distant walls show)
 uniform vec4 uFacNight;
+// x: radiance scale of room lights
+uniform vec4 uFacLamp;
 varying vec4 vFa;
 // Constant across a face. Interpolating them would add rounding noise that the per-window
 // hashes amplify into speckle, so they are passed flat.
@@ -69,6 +76,16 @@ vec3 fHash3(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   p3 += dot(p3, p3.yxz + 33.33);
   return fract((p3.xxy + p3.yzz) * p3.zyx);
+}
+
+// Is the light behind window 'id' on? Each window that is lit tonight (its hash under the
+// style's share) has its own switch-on time during dusk and its own bedtime.
+float fLit(vec2 id, float pick, float share) {
+  vec3 w = fHash3(id * 3.17 + vFb.y * 57.3 + 11.0);
+  float e = uFacNight.x;
+  float tOn = ${ON_START.toFixed(3)} + ${ON_SPREAD.toFixed(3)} * w.x;
+  float tOff = 1.0 + ${OFF_START.toFixed(3)} + ${OFF_SPREAD.toFixed(3)} * w.y;
+  return step(pick, share) * smoothstep(tOn, tOn + 0.03, e) * (1.0 - smoothstep(tOff, tOff + 0.03, e));
 }
 float fNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -171,12 +188,12 @@ void fGlass(vec2 q, vec2 cell, vec2 win, vec2 id, vec3 rd, vec3 glassCol, float 
   s.metal = reflect;
   s.rough = 0.06;
   s.ao = 1.0;
-  float lit = step(h.z, share * uFacNight.x);
+  float lit = fLit(id, h.z, share);
   float fres = pow(1.0 - clamp(rd.z, 0.0, 1.0), 4.0);
   // Dark and mirrored glass both hide the room.
   float body = dot(glassCol, vec3(0.3, 0.55, 0.15));
   float through = (1.0 - reflect * 0.8) * (1.0 - fres) * mix(0.4, 1.0, smoothstep(0.01, 0.12, body));
-  vec3 lamp = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 0.76, 0.48), warm) * mix(0.75, 1.3, h.y);
+  vec3 lamp = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 0.76, 0.48), warm) * ( mix(0.75, 1.3, h.y) * uFacLamp.x );
   // Blinds hang from the head of the window (win = its sill and head in the cell).
   float fy = (q.y - win.x) / max(win.y - win.x, 0.01);
   float blind = kind > 2.5 ? 0.0 : step(h.x, 0.4) * (0.2 + 0.65 * h.y);
@@ -537,7 +554,7 @@ FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
   glass.metal = s3.a;
   glass.rough = 0.1;
   vec3 lamp = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 0.76, 0.48), s6.y);
-  glass.emit = vec3(0.3) * uFacNight.y * (1.0 - s3.a * 0.8) + lamp * s6.x * uFacNight.x * 0.55 * (1.0 - s3.a * 0.5);
+  glass.emit = vec3(0.3) * uFacNight.y * (1.0 - s3.a * 0.8) + lamp * (s6.x * uFacNight.w * uFacLamp.x * 0.55 * (1.0 - s3.a * 0.5));
   if (curtain) {
     // The rest of a curtain wall is spandrel glass.
     wall.albedo = s4.rgb * 0.55;
@@ -662,14 +679,21 @@ diffuseColor.rgb = fs.albedo;
 `;
 
 export interface FacadeMaterial extends THREE.MeshStandardMaterial {
-  /** x: night (0–1), y: daylight reaching rooms, z: sign glow, w: time (s). Shared with the shader. */
+  /**
+   * The city's lights, shared with the shader: x evening phase, y daylight reaching rooms,
+   * z sign glow, w share of tonight's lit windows that are on. Written by CityLights
+   * (world/cityLights.ts) from materials/facadeNight.ts.
+   */
   night: THREE.Vector4;
+  /** x: radiance scale of room lights. */
+  lamp: THREE.Vector4;
 }
 
 export function createFacadeMaterial(tex: FacadeTextures, signs: THREE.Texture): FacadeMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 }) as FacadeMaterial;
   m.name = 'facade';
   m.night = new THREE.Vector4(0, 0.22, 0, 0);
+  m.lamp = new THREE.Vector4(ROOM_LAMP, 0, 0, 0);
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uFacDiff = { value: tex.diffuse };
     shader.uniforms.uFacNorm = { value: tex.normal };
@@ -680,6 +704,7 @@ export function createFacadeMaterial(tex: FacadeTextures, signs: THREE.Texture):
     shader.uniforms.uFacMetal = { value: tex.metal };
     shader.uniforms.uFacMean = { value: tex.mean };
     shader.uniforms.uFacNight = { value: m.night };
+    shader.uniforms.uFacLamp = { value: m.lamp };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',

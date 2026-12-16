@@ -6,6 +6,7 @@
  * same table's horizon colours (fog.ts), the horizon has no edge.
  */
 import * as THREE from 'three';
+import { FOG_VEC4S, fogData, fogGlowGlsl } from './fog';
 import { skyBodiesGlsl, skyCloudsGlsl, skyCommonGlsl, type SkyUniforms } from './skyShader';
 
 export class SkyDome {
@@ -17,7 +18,7 @@ export class SkyDome {
   constructor(uniforms: SkyUniforms, mieG: number, detail: 0 | 1) {
     this.material = new THREE.ShaderMaterial({
       name: 'sky-dome',
-      uniforms: { ...uniforms, uPixelAngle: this.#pixelAngle },
+      uniforms: { ...uniforms, uPixelAngle: this.#pixelAngle, uIslaFog: { value: fogData } },
       depthTest: true,
       depthWrite: false,
       depthFunc: THREE.LessEqualDepth,
@@ -32,17 +33,25 @@ export class SkyDome {
         }`,
       fragmentShader: /* glsl */ `
         uniform float uPixelAngle;
+        uniform vec4 uUnderwater;
+        uniform vec4 uIslaFog[ ${FOG_VEC4S} ];
         varying vec3 vDir;
         ${skyCommonGlsl(mieG)}
         ${skyCloudsGlsl(detail)}
         ${skyBodiesGlsl()}
+        ${fogGlowGlsl(mieG)}
         void main() {
           vec3 dir = normalize( vDir );
           vec3 col = islaSky( dir );
-          col += islaStars( dir, uPixelAngle, uSkyNoise );
-          col += islaMoon( dir, uSkyNoise );
-          col += islaSunDisc( dir );
+          // At and below the horizon: exactly the colour distant land and sea fade into (fog.ts),
+          // so there is no edge where the world ends.
+          col = mix( islaFogGlow( dir ), col, smoothstep( 0.0, 0.026, dir.y ) );
+          // The sun, the moon and the stars sink into the haze at the horizon.
+          vec3 bodies = islaStars( dir, uPixelAngle, uSkyNoise ) + islaMoon( dir, uSkyNoise ) + islaSunDisc( dir );
+          col += bodies * smoothstep( - 0.003, 0.004, dir.y );
           col = islaClouds( dir, col, cameraPosition );
+          // Under water nothing of the sky is seen: the water's own colour in the distance.
+          col = mix( col, uUnderwater.rgb, uUnderwater.a );
           gl_FragColor = vec4( col, 1.0 );
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

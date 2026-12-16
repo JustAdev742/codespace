@@ -55,6 +55,31 @@ export function miePhaseGlsl(name: string, g: number): string {
   return /* glsl */ `float ${name}( float c ) { return ${k.toFixed(7)} * ( 1.0 + c * c ) / pow( max( ${(1 + g2).toFixed(5)} - ${(2 * g).toFixed(5)} * c, 1e-4 ), 1.5 ); }`;
 }
 
+/**
+ * GLSL for the fog's colour in a direction, `vec3 islaFogGlow( vec3 dir )`: the sky near the
+ * horizon at that bearing, a little higher for rays that climb, plus the sun's haze lobe. Needs
+ * `uniform vec4 uIslaFog[ FOG_VEC4S ]` declared before it. The sky dome uses the same function
+ * at and below the horizon, so what distant land and sea melt into is exactly what is drawn
+ * behind them.
+ */
+export function fogGlowGlsl(mieG: number): string {
+  return /* glsl */ `
+		${miePhaseGlsl('islaFogMie', mieG)}
+		vec3 islaFogGlow( vec3 dir ) {
+			float a = atan( dir.x, - dir.z ) * ${(FOG_RING / (Math.PI * 2)).toFixed(6)};
+			a += a < 0.0 ? ${FOG_RING}.0 : 0.0;
+			int i0 = int( a ) & ${FOG_RING - 1};
+			int i1 = ( i0 + 1 ) & ${FOG_RING - 1};
+			float t = fract( a );
+			vec3 sa = mix( uIslaFog[ i0 ].rgb, uIslaFog[ i1 ].rgb, t );
+			vec3 ma = mix( uIslaFog[ ${RING_M} + i0 ].rgb, uIslaFog[ ${RING_M} + i1 ].rgb, t );
+			vec4 sb = mix( uIslaFog[ ${RING_B} + i0 ], uIslaFog[ ${RING_B} + i1 ], t );
+			float up = smoothstep( 0.0, 0.19, dir.y );
+			return mix( sa, sb.rgb, up ) + ma * ( mix( 1.0, sb.a, up ) * islaFogMie( dot( dir, uIslaFog[ ${SUN} ].xyz ) ) );
+		}
+`;
+}
+
 let installed = false;
 
 /**
@@ -94,7 +119,7 @@ export function installFogChunks(mieG: number): void {
 		#define ISLA_FOG
 		uniform vec4 uIslaFog[ ${FOG_VEC4S} ];
 		varying vec3 vIslaFogDir;
-		${miePhaseGlsl('islaFogMie', mieG)}
+		${fogGlowGlsl(mieG)}
 		vec3 islaFog( vec3 color ) {
 			vec3 toFrag = vIslaFogDir;
 			float dist = length( toFrag );
@@ -112,17 +137,7 @@ export function installFogChunks(mieG: number): void {
 				x += step( abs( x ), vec3( 1e-3 ) ) * 2e-3;
 				vec3 f = ( 1.0 - exp( - x ) ) / x;
 				tau = ( uIslaFog[ ${LAYERS} ].rgb * f.x + uIslaFog[ ${LAYERS + 1} ].rgb * f.y + uIslaFog[ ${LAYERS + 2} ].rgb * f.z ) * dist;
-				// Its colour: the sky near the horizon at this bearing, a little higher for rays that climb.
-				float a = atan( dir.x, - dir.z ) * ${(FOG_RING / (Math.PI * 2)).toFixed(6)};
-				a += a < 0.0 ? ${FOG_RING}.0 : 0.0;
-				int i0 = int( a ) & ${FOG_RING - 1};
-				int i1 = ( i0 + 1 ) & ${FOG_RING - 1};
-				float t = fract( a );
-				vec3 sa = mix( uIslaFog[ i0 ].rgb, uIslaFog[ i1 ].rgb, t );
-				vec3 ma = mix( uIslaFog[ ${RING_M} + i0 ].rgb, uIslaFog[ ${RING_M} + i1 ].rgb, t );
-				vec4 sb = mix( uIslaFog[ ${RING_B} + i0 ], uIslaFog[ ${RING_B} + i1 ], t );
-				float up = smoothstep( 0.0, 0.19, dir.y );
-				glow = mix( sa, sb.rgb, up ) + ma * ( mix( 1.0, sb.a, up ) * islaFogMie( dot( dir, uIslaFog[ ${SUN} ].xyz ) ) );
+				glow = islaFogGlow( dir );
 			}
 			vec3 through = exp( - tau ) * ( 1.0 - smoothstep( prm.z, prm.w, dist ) );
 			return color * through + glow * ( 1.0 - through );

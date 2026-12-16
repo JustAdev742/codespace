@@ -31,7 +31,7 @@ import { LightRig } from './lightRig';
 import { makeNoiseTexture } from './noise';
 import { SkyDome } from './skyDome';
 import { SkyEnvironment } from './skyEnvironment';
-import { createLutTexture, createSkyUniforms, CIRRUS_TILE, CUMULUS_HEIGHT, CIRRUS_HEIGHT, CUMULUS_TILE, skyCommonGlsl, writeLutTexture, type SkyUniforms } from './skyShader';
+import { createLutTexture, createSkyUniforms, CIRRUS_TILE, CUMULUS_HEIGHT, CIRRUS_HEIGHT, CUMULUS_TILE, skyCloudsGlsl, skyCommonGlsl, writeLutTexture, type SkyUniforms } from './skyShader';
 
 export interface AtmosphereOptions {
   /** Ground height (metres) under a point: the shadowed square sits on it. Flat ground at 0 without it. */
@@ -65,6 +65,8 @@ export interface AtmosphereApi {
   readonly skyUniforms: SkyUniforms;
   /** GLSL declaring those uniforms and `vec3 islaSky( vec3 dir )`. */
   readonly skyGlsl: string;
+  /** GLSL for `vec3 islaClouds( vec3 dir, vec3 behind, vec3 cameraPosition )` (the cheap variant), to follow skyGlsl. */
+  readonly cloudGlsl: string;
   readonly clouds: CloudState;
   /** Wind over the ground, m/s. */
   readonly wind: { x: number; z: number };
@@ -91,6 +93,12 @@ const SUN_DISC_GAIN = 42;
 const EXPOSURE_TIME = 1.6;
 /** Mean reflectance of the ground the sky is reflected over. */
 const GROUND_ALBEDO: RGB = [0.2, 0.185, 0.16];
+/**
+ * Everything melts into the horizon's colour between these shares of the camera's far distance:
+ * complete well inside the far plane and inside the rim of the ocean disc (23 km), so neither shows.
+ */
+const FAR_MELT_START = 0.68;
+const FAR_MELT_END = 0.93;
 /** Clouds move this much faster than the wind at the ground. */
 const WIND_ALOFT = 4;
 
@@ -101,9 +109,10 @@ export class AtmosphereSystem implements System, AtmosphereApi {
   readonly model: SkyModel;
   readonly skyUniforms: SkyUniforms = createSkyUniforms();
   readonly skyGlsl: string;
+  readonly cloudGlsl = skyCloudsGlsl(0);
   readonly clouds: CloudState = { cover: 0.34, density: 0.62, cirrus: 0.42, cirrusOpacity: 0.5 };
   readonly wind = { x: 2.8, z: -1.1 };
-  readonly groundLight = new THREE.Vector3();
+  readonly groundLight = this.skyUniforms.uGroundLight.value;
   readonly rig = new LightRig();
   readonly fog = createAtmosphereFog();
   /** Multiplies the adapted exposure (photo mode, tuning). */
@@ -332,25 +341,30 @@ export class AtmosphereSystem implements System, AtmosphereApi {
       u.uCloudGlow.value.set(u.uCityColor.value.x * g, u.uCityColor.value.y * g, u.uCityColor.value.z * g);
     }
 
-    // Fog.
-    writeFogLayers(model.fogBeta, camera.position.y, f.sunDir[0], f.sunDir[1], f.sunDir[2], camera.far * 0.8, camera.far * 0.97);
-    if (this.#underwater) {
-      // Under water the light is what reaches the surface, tinted by the water.
-      const k = Math.max(0.02, luminance(this.groundLight.x, this.groundLight.y, this.groundLight.z) / Math.PI);
-      writeFogUnderwater(true, this.#underwater.r * k, this.#underwater.g * k, this.#underwater.b * k, this.#underwaterDensity);
-    } else {
-      writeFogUnderwater(false);
-    }
-
     // The key light and its shadow.
     const ground = this.#options.groundHeight ? this.#options.groundHeight(camera.position.x, camera.position.z) : 0;
     this.rig.update(camera, f.keyDir, f.keyLight, Number.isFinite(ground) ? ground : 0);
     this.#lightDir.x = f.keyDir[0];
     this.#lightDir.y = f.keyDir[1];
     this.#lightDir.z = f.keyDir[2];
+    u.uKeyDir.value.set(f.keyDir[0], f.keyDir[1], f.keyDir[2]);
+    u.uKeyLight.value.set(f.keyLight[0], f.keyLight[1], f.keyLight[2]);
     const up = Math.max(0, f.keyDir[1]);
     const e = model.skyIrradiance;
     this.groundLight.set(f.keyLight[0] * up + e[0] + fill[0] * Math.PI * f.night, f.keyLight[1] * up + e[1] + fill[1] * Math.PI * f.night, f.keyLight[2] * up + e[2] + fill[2] * Math.PI * f.night);
+
+    // Fog.
+    writeFogLayers(model.fogBeta, camera.position.y, f.sunDir[0], f.sunDir[1], f.sunDir[2], camera.far * FAR_MELT_START, camera.far * FAR_MELT_END);
+    const uw = u.uUnderwater.value;
+    if (this.#underwater) {
+      // Under water the light is what reaches the surface, tinted by the water.
+      const k = Math.max(0.004, luminance(this.groundLight.x, this.groundLight.y, this.groundLight.z) / Math.PI);
+      uw.set(this.#underwater.r * k, this.#underwater.g * k, this.#underwater.b * k, 1);
+      writeFogUnderwater(true, uw.x, uw.y, uw.z, this.#underwaterDensity);
+    } else {
+      uw.w = 0;
+      writeFogUnderwater(false);
+    }
 
     // Exposure: follow the model's target smoothly in real time; jump with the clock.
     const target = model.exposureTarget;
