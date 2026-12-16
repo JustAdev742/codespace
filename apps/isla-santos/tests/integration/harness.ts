@@ -62,11 +62,59 @@ export async function startServer(
     await env.drop();
     return null;
   }
+  return serve(env, redis, port, game, opts, extra, clock, true);
+}
+
+export interface TestCluster {
+  servers: TestServer[];
+  stop(): Promise<void>;
+}
+
+/**
+ * Several servers sharing ONE database schema and ONE Redis key prefix, like processes of a
+ * cluster (each with its own server id and port), or null when PostgreSQL/Redis are down.
+ */
+export async function startCluster(
+  ports: number[],
+  game: Partial<ServerConfig['game']> = {},
+  opts: Omit<GameServerOptions, 'collision' | 'clock'> = {},
+): Promise<TestCluster | null> {
+  const env = await openTestDb();
+  if (!env) return null;
+  const redis: TestRedis | null = await openTestRedis();
+  if (!redis) {
+    await env.drop();
+    return null;
+  }
+  const servers: TestServer[] = [];
+  for (const port of ports) servers.push(await serve(env, redis, port, game, opts, {}, undefined, false));
+  return {
+    servers,
+    async stop() {
+      for (const s of servers) await s.stop();
+      await redis.drop();
+      await env.drop();
+    },
+  };
+}
+
+async function serve(
+  env: TestDb,
+  redis: TestRedis,
+  port: number,
+  game: Partial<ServerConfig['game']>,
+  opts: Omit<GameServerOptions, 'collision' | 'clock'>,
+  extra: Partial<ServerConfig>,
+  clock: (() => number) | undefined,
+  ownsServices: boolean,
+): Promise<TestServer> {
   const cfg: ServerConfig = {
     ...env.cfg,
     host: '127.0.0.1',
     port,
     serverId: `it-${port}`,
+    // each test server advertises its own address (not SERVER_PUBLIC_URL from .env)
+    publicUrl: null,
     redis: redis.cfg.redis,
     corsOrigins: ['http://localhost:5173'],
     rateLimits: { ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED },
@@ -115,8 +163,10 @@ export async function startServer(
     async stop() {
       for (const c of clients) c.drop();
       await app.stop('test');
-      await redis.drop();
-      await env.drop();
+      if (ownsServices) {
+        await redis.drop();
+        await env.drop();
+      }
     },
   };
   return server;

@@ -96,7 +96,7 @@ npx vitest run src/server src/shared   # or: npm test (everything)
 
 When PostgreSQL or Redis is unreachable the affected test groups are skipped with one line such
 as `[test] PostgreSQL unavailable (...): skipping its tests. Start it with: bash tools/dev-services.sh up`.
-Tests that start servers use ports 8791-8794 (unit tests), 8795-8800 (integration tests:
+Tests that start servers use ports 8791-8794 (unit tests), 8795-8802 (integration tests:
 `npx vitest run --config tests/integration/vitest.config.ts`) and 8791 (load test).
 
 ## Configuration

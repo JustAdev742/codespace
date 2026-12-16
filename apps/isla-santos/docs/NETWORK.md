@@ -376,7 +376,7 @@ What this supports, and what it does not:
 
 ```bash
 bash tools/dev-services.sh up
-npx vitest run --config tests/integration/vitest.config.ts     # 4 files, real server on 8795-8800
+npx vitest run --config tests/integration/vitest.config.ts     # 5 files, real servers on 8795-8802
 npx tsx tests/load/bots.ts --bots 8,16,32,64 --layout downtown  # about 6 minutes
 ```
 
@@ -386,6 +386,7 @@ npx tsx tests/load/bots.ts --bots 8,16,32,64 --layout downtown  # about 6 minute
 | `movement.test.ts` | honest running accepted, speed hack held to the envelope, kick after repeated violations, teleport, climb, bounds and mode corrections, unacknowledged moves ignored, vehicle ownership, seat push, replication, class top speed, store; combat damage, death and respawn, ammunition, refused shots, environmental damage |
 | `economy.test.ts` | garage and vehicle purchase, insufficient funds, idempotency (replay, five concurrent retries charged once, mismatch, missing key, injected price), deposit/withdraw, items, repair, insurance claim, business production over server time and sale, a mission verified from server-observed checkpoints paid once |
 | `resilience.test.ts` | reconnect within the grace (same session, entity and position), resume without a token, grace expiry saves and removes, malformed and oversized messages, flood, connect rate limit, drain on shutdown |
+| `cluster.test.ts` | two servers sharing PostgreSQL and Redis: matchmaking on one lands in the other's session through Redirect and a single-use admission ticket, the players see each other, cluster totals in `/metrics`; a reconnect token presented to the wrong server redirects to the holding server, which resumes the character |
 | `src/server/game/movement.test.ts` | validator and interest grid unit tests |
 
 ## Client integration (requests to the principal)
@@ -402,6 +403,8 @@ with `WORLD_COLLISION=terrain` and the same `WORLD_SEED`.
 - No server-side physics: inside the movement envelope the client is trusted (see above); with
   the default collision provider walls are not known to the server.
 - Measured on one machine over loopback only: no WAN latency, jitter or packet loss, no real
-  browsers, one server process (the cross-server redirect path is implemented and unit-tested in
-  the registry, but no load test ran two processes).
+  browsers, one server process under load (the cross-server redirect path is covered by
+  `cluster.test.ts` with two servers, but no load test ran two processes).
+- An admission ticket presented by the wrong account is refused and also used up (the intended
+  player then matchmakes again); tickets are 24 random bytes handed only to their player.
 - Chat strips Unicode format characters, which breaks some emoji sequences (joiners).
