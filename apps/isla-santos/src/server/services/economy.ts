@@ -1,9 +1,9 @@
 import {
-  BASE_GARAGE_SLOTS, INSURANCE_DEDUCTIBLE_RATE, INSURANCE_PREMIUM_RATE, PROPERTY_LIMITS, catalog,
+  BASE_GARAGE_SLOTS, INSURANCE_DEDUCTIBLE_RATE, PROPERTY_LIMITS, catalog,
   type BusinessDef, type BusinessUpgradeId,
 } from '../../shared/services/catalog';
 import type { BalancesDto, BusinessDto, InventoryDto, PropertyDto, VehicleDto } from '../../shared/services/dto';
-import { businessSaleValue, insuranceDeductible, simulateBusiness } from '../../shared/services/rules';
+import { businessSaleValue, insuranceDeductible, insurancePremium, repairPrice, saleXp, simulateBusiness } from '../../shared/services/rules';
 import { GameError, ErrorCode } from '../errors';
 import type { Db, Tx } from '../db/db';
 import { audit } from '../db/repo/audit';
@@ -33,12 +33,8 @@ import type { Log } from '../log';
 
 export type PaySource = 'cash' | 'bank' | 'auto';
 
-/** Repair price: this share of the list price per unit of missing condition, at least REPAIR_MIN. */
-export const REPAIR_RATE = 0.04;
-export const REPAIR_MIN = 50;
-/** Business sales earn 1 XP per this many dollars, capped per sale. */
-export const SALE_XP_PER_DOLLARS = 100;
-export const SALE_XP_MAX = 2_000;
+/** Repair, insurance and sale-XP rules live in src/shared/services/rules.ts (shared with the single-player economy). */
+export { REPAIR_MIN, REPAIR_RATE, SALE_XP_MAX, SALE_XP_PER_DOLLARS } from '../../shared/services/rules';
 const PAY_SOURCES: readonly PaySource[] = ['cash', 'bank', 'auto'];
 
 /** Client idempotency key format (the RPC envelope's `idem`). */
@@ -284,7 +280,7 @@ export class Economy {
       if (state.stock <= 0) throw new GameError(ErrorCode.InvalidState, 'nothing to sell yet');
       const payout = businessSaleValue(def, state.stock, state.upgrades);
       const updated = await updateBusiness(tx, biz.id, { ...state, stock: 0, earned: payout });
-      const xp = Math.min(SALE_XP_MAX, Math.floor(payout / SALE_XP_PER_DOLLARS));
+      const xp = saleXp(payout);
       const rep = await addReputation(tx, characterId, xp);
       await audit(tx, { action: 'economy.business', characterId, details: { op: 'sale', businessId, units: state.stock, payout, xp } });
       return {
@@ -317,7 +313,7 @@ export class Economy {
       if (v.state === 'out' && !live) throw new GameError(ErrorCode.InvalidState, 'vehicle is out in another session');
       const condition = v.state === 'out' && live ? live.condition : v.condition;
       if (condition >= 0.999) throw new GameError(ErrorCode.InvalidState, 'nothing to repair');
-      const price = Math.max(REPAIR_MIN, Math.round(listPrice(v) * REPAIR_RATE * (1 - condition)));
+      const price = repairPrice(listPrice(v), condition);
       const repaired = await repairVehicleRow(tx, v.id);
       await audit(tx, { action: 'economy.repair', characterId, details: { vehicleId, condition: Math.round(condition * 1000) / 1000, price } });
       return { result: { vehicle: vehicleDto(repaired), price }, lines: paymentLines(characterId, b, price, pay) };
@@ -334,7 +330,7 @@ export class Economy {
       const v = await lockVehicle(tx, characterId, vehicleId);
       if (!v) throw new GameError(ErrorCode.NotFound, 'vehicle not found');
       if (v.state === 'destroyed') throw new GameError(ErrorCode.InvalidState, 'a destroyed vehicle cannot be insured');
-      const premium = Math.max(100, Math.round(listPrice(v) * INSURANCE_PREMIUM_RATE));
+      const premium = insurancePremium(listPrice(v));
       await setVehicleInsured(tx, v.id);
       await audit(tx, { action: 'economy.insurance', characterId, details: { op: 'insure', vehicleId, premium } });
       return { result: { vehicle: vehicleDto({ ...v, insured: true }), premium }, lines: paymentLines(characterId, b, premium, pay) };
