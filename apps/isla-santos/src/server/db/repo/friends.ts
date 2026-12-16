@@ -97,11 +97,22 @@ export async function requestFriend(tx: Tx, fromId: string, toId: string): Promi
   return 'requested';
 }
 
-/** Accept or decline a pending request from `requesterId`. */
-export async function respondFriend(q: Queryable, accountId: string, requesterId: string, accept: boolean): Promise<void> {
+/**
+ * Accept or decline a pending request from `requesterId`. Locks both accounts in id order
+ * (the order requestFriend uses, so the two cannot deadlock) and enforces MAX_FRIENDS.
+ */
+export async function respondFriend(tx: Tx, accountId: string, requesterId: string, accept: boolean): Promise<void> {
+  await tx.query('SELECT id FROM accounts WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE', [[accountId, requesterId]]);
+  if (accept) {
+    const { rows } = await tx.query<{ n: string }>(
+      "SELECT count(*) AS n FROM friendships WHERE status = 'accepted' AND (requester_id = $1 OR addressee_id = $1)",
+      [accountId],
+    );
+    if (Number(rows[0]!.n) >= MAX_FRIENDS) throw new GameError(ErrorCode.LimitReached, 'friend list is full');
+  }
   const r = accept
-    ? await q.query("UPDATE friendships SET status = 'accepted', responded_at = now() WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending'", [requesterId, accountId])
-    : await q.query("DELETE FROM friendships WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending'", [requesterId, accountId]);
+    ? await tx.query("UPDATE friendships SET status = 'accepted', responded_at = now() WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending'", [requesterId, accountId])
+    : await tx.query("DELETE FROM friendships WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending'", [requesterId, accountId]);
   if (r.rowCount === 0) throw new GameError(ErrorCode.NotFound, 'no pending request from that player');
 }
 

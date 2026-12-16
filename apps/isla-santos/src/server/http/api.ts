@@ -6,6 +6,7 @@ import { ErrorCode, GameError } from '../errors';
 import type { RateLimiter } from '../redis/rateLimit';
 import type { CharacterService } from '../services/characters';
 import type { Economy } from '../services/economy';
+import type { FriendService } from '../services/friends';
 import type { MissionService } from '../services/missions';
 import type { HealthReport, MetricsReport } from '../status';
 import { Reply, type HttpApi, type HttpRequest } from './http';
@@ -29,6 +30,10 @@ import { Reply, type HttpApi, type HttpRequest } from './http';
  *   GET  /characters/:id             (Bearer)    -> character, inventory, vehicles, properties,
  *                                                   businesses, mission progress
  *   GET  /characters/:id/statement?limit=50 (Bearer) -> {lines} (ledger history)
+ *   GET  /friends                    (Bearer)    -> {friends (with online), incoming, outgoing}
+ *   POST /friends/request {username} (Bearer)    -> {status: requested|accepted, accountId}
+ *   POST /friends/respond {accountId, accept} (Bearer) -> {ok}
+ *   POST /friends/remove  {accountId} (Bearer)   -> {removed}
  *
  * Money and ownership never change through this API except character creation (starting
  * funds and starter car, server-defined). Purchases and payouts are game RPCs validated
@@ -41,6 +46,7 @@ export interface ApiContext {
   characters: CharacterService;
   economy: Economy;
   missions: MissionService;
+  friends: FriendService;
   limiter: RateLimiter;
   health(): Promise<HealthReport>;
   metrics(): Promise<MetricsReport>;
@@ -166,5 +172,30 @@ export function registerRoutes(http: HttpApi, c: ApiContext): void {
     await c.characters.get(p.accountId, id);
     const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50));
     return { lines: await c.economy.statement(id, limit) };
+  });
+
+  // --- friends -----------------------------------------------------------------------------
+  http.get('/friends', async (req) => {
+    const p = await principal(req);
+    return c.friends.list(p.accountId);
+  });
+
+  http.post('/friends/request', async (req) => {
+    const p = await principal(req);
+    const b = await req.json();
+    return c.friends.request(p.accountId, b.username, req.ip);
+  });
+
+  http.post('/friends/respond', async (req) => {
+    const p = await principal(req);
+    const b = await req.json();
+    await c.friends.respond(p.accountId, b.accountId, b.accept, req.ip);
+    return { ok: true };
+  });
+
+  http.post('/friends/remove', async (req) => {
+    const p = await principal(req);
+    const b = await req.json();
+    return { removed: await c.friends.remove(p.accountId, b.accountId, req.ip) };
   });
 }

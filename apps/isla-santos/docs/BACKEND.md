@@ -14,7 +14,7 @@ it and is documented in `docs/NETWORK.md` when it lands.
 Works and is tested against the real PostgreSQL 16 and Redis 7:
 
 - a server process with validated configuration, structured logs, an HTTP API (auth,
-  characters), `/health` and `/metrics`, a 30 Hz simulation loop, a registry heartbeat and
+  characters, friends), `/health` and `/metrics`, a 30 Hz simulation loop, a registry heartbeat and
   graceful shutdown on SIGTERM/SIGINT;
 - the schema for accounts, login sessions, characters, wallets and a double-entry ledger,
   inventory, vehicles, properties, businesses, friends, mission progress and an audit log, with
@@ -28,9 +28,9 @@ Works and is tested against the real PostgreSQL 16 and Redis 7:
 
 Not yet: there are no game sessions. `GameHost` is the seam (`src/server/game/loop.ts`); the
 stage-1 host (`IdleGameHost`) reports 0 sessions and 0 players, so the session/player counts and
-the network byte rates in `/metrics` are real but zero. Purchases, payouts and friend requests
-exist as services with tests but are not reachable over the network until the real-time layer
-exposes them as validated RPCs (they need the player's server-side position and session).
+the network byte rates in `/metrics` are real but zero. Purchases and mission payouts exist as
+services with tests but are not reachable over the network until the real-time layer exposes them
+as validated RPCs (they need the player's server-side position and session).
 **No player capacity has been measured**; `SESSION_CAPACITY=32` is a placeholder default.
 
 ## Layout
@@ -87,7 +87,7 @@ npx vitest run src/server src/shared   # or: npm test (everything)
 
 When PostgreSQL or Redis is unreachable the affected test groups are skipped with one line such
 as `[test] PostgreSQL unavailable (...): skipping its tests. Start it with: bash tools/dev-services.sh up`.
-Tests that start servers use ports 8791-8793.
+Tests that start servers use ports 8791-8794.
 
 ## Configuration
 
@@ -157,6 +157,10 @@ Every response has `X-Request-Id`, `Cache-Control: no-store` and `X-Content-Type
 | `POST /characters` | Bearer | `{name, appearance}` | 201 `{character}` (starting funds and starter car included) |
 | `GET /characters/:id` | Bearer | | character, inventory, vehicles, properties, businesses, missions, activeMission |
 | `GET /characters/:id/statement?limit=50` | Bearer | | `{lines}` (ledger history, newest first) |
+| `GET /friends` | Bearer | | `{friends: [{accountId, username, since, online}], incoming, outgoing}` (online = presence) |
+| `POST /friends/request` | Bearer | `{username}` | `{status: requested \| accepted, accountId}` (asking someone who already asked you accepts) |
+| `POST /friends/respond` | Bearer | `{accountId, accept}` | `{ok: true}`; 404 when there is no pending request |
+| `POST /friends/remove` | Bearer | `{accountId}` | `{removed}` (also cancels or declines a pending request) |
 
 `AuthResult` = `{account: {id, username, guest}, accessToken, accessExpiresAt, refreshToken,
 refreshExpiresAt}` (times in epoch milliseconds). Usernames are 3-20 letters, digits or `_`,
@@ -228,7 +232,7 @@ node dist/server/db-cli.mjs migrate                   # same, from the deploy bu
 | `owned_properties` | catalogue `property:` id (unique per character), purchase price |
 | `owned_vehicles` | catalogue `vehicle:` id, unique 8-character plate, tuning JSON, condition 0-1, state `stored`/`out`/`destroyed`/`impounded`, garage property + slot (unique per character, `NULLS NOT DISTINCT` so street parking is one slot too), insured flag, destroyed time, purchase price, the session it is out in; at most one vehicle out per character |
 | `businesses` | type (`nightclub`, `cargo_warehouse`, `vehicle_workshop`, `counterfeit_...`), linked owned property (unique, same owner enforced by a composite foreign key), supplies, stock, upgrades (`equipment`, `staff`, `security`), last production time, total earned |
-| `friendships` | requester, addressee, `pending`/`accepted`, one row per pair in either direction |
+| `friendships` | requester, addressee, `pending`/`accepted`, one row per pair in either direction; at most 200 friends and 50 outgoing requests per account |
 | `mission_progress` | per character and mission: completions, best time, last completion, total earned |
 | `mission_attempts` | server-recorded attempts: status, checkpoints reached (server-observed positions), payout, XP, the ledger transaction that paid it; at most one active per character |
 
@@ -455,7 +459,7 @@ No player-capacity or bandwidth-per-player figure exists yet: there is no real-t
 | `src/server/auth/tokens.test.ts` | token tampering, `alg: none`, foreign keys, strict claims, expiry, key rotation, refresh token format, password hashing and policy |
 | `src/server/auth/authService.test.ts` | register/login, identical answers for unknown users and wrong passwords, expired access and refresh tokens, rotation, reuse detection revoking the family, concurrent refresh, logout and logout-all, bans, guests and upgrade, rate limits per IP, per username and for guests |
 | `src/server/redis/redis.test.ts` | token buckets (Redis, exact under concurrency, and the local fallback), presence ownership, matchmaking into the fullest session across servers, no overfilling when many servers matchmake at once, dead servers forgotten, invites delivered once before expiry, reconnect tokens usable once, by their account, on any server |
-| `src/server/http/http.test.ts` | the whole API over real HTTP on 8791, Redis-backed 429 with `Retry-After`, body limits, CORS, 404/405, draining, degraded mode with Redis unreachable (8792), and `main.ts` spawned on 8793 and stopped with SIGTERM |
+| `src/server/http/http.test.ts` | the whole API over real HTTP on 8791 (auth, characters, friends with online status), Redis-backed 429 with `Retry-After`, body limits, CORS, 404/405, draining, degraded mode with Redis unreachable (8792), `main.ts` spawned on 8793 and stopped with SIGTERM, and 503 `unavailable` plus `/health` down with PostgreSQL unreachable (8794) |
 
 ## Known limitations
 

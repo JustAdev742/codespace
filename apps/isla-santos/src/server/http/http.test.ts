@@ -177,6 +177,36 @@ describe.skipIf(!env || !redis)('HTTP API (PostgreSQL + Redis, port 8791)', () =
     expect(foreign.headers.get('access-control-allow-origin')).toBeNull();
   });
 
+  it('handles friend requests, acceptance with online status, decline and removal', async () => {
+    const reg = async () => (await call('POST', '/auth/register', { body: { username: name(), password: 'a decent passphrase' } })).body;
+    const [a, b, c] = [await reg(), await reg(), await reg()];
+    const req = (who: typeof a, username: string) => call('POST', '/friends/request', { token: who.accessToken, body: { username } });
+    expect((await req(a, a.account.username)).status).toBe(400);
+    expect((await req(a, 'nobody_here_42')).status).toBe(404);
+    expect((await req(a, b.account.username)).body).toEqual({ status: 'requested', accountId: b.account.id });
+    expect((await req(a, b.account.username)).status).toBe(409);
+    expect((await call('GET', '/friends', { token: b.accessToken })).body.incoming.map((e: { accountId: string }) => e.accountId)).toEqual([a.account.id]);
+
+    const respond = (who: typeof a, accountId: string, accept: boolean) => call('POST', '/friends/respond', { token: who.accessToken, body: { accountId, accept } });
+    expect((await respond(b, a.account.id, true)).body).toEqual({ ok: true });
+    await app.presence.set({ accountId: a.account.id, serverId: 'srv-test', sessionId: 's1', characterId: null, since: Date.now() });
+    const bList = (await call('GET', '/friends', { token: b.accessToken })).body;
+    expect(bList.friends).toEqual([expect.objectContaining({ accountId: a.account.id, username: a.account.username, online: true })]);
+    expect(bList.incoming).toEqual([]);
+
+    // a request towards someone who already asked you accepts theirs
+    await req(c, a.account.username);
+    expect((await req(a, c.account.username)).body.status).toBe('accepted');
+    expect((await call('POST', '/friends/remove', { token: a.accessToken, body: { accountId: b.account.id } })).body).toEqual({ removed: true });
+    const aList = (await call('GET', '/friends', { token: a.accessToken })).body;
+    expect(aList.friends.map((f: { accountId: string; online: boolean }) => [f.accountId, f.online])).toEqual([[c.account.id, false]]);
+
+    await req(b, a.account.username);
+    expect((await respond(a, b.account.id, false)).body).toEqual({ ok: true });
+    expect((await respond(a, b.account.id, true)).status).toBe(404);
+    expect((await respond(a, 'x', true)).status).toBe(400);
+  });
+
   it('reports draining as soon as shutdown begins', async () => {
     const stopping = app.stop('test drain');
     expect((await app.health()).status).toBe('draining');
@@ -254,6 +284,28 @@ describe.skipIf(!env || !redis)('process entry point (main.ts on port 8793)', ()
       expect(lines.find((l) => l.msg === '[server] stopped')?.reason).toBe('SIGTERM');
     } finally {
       if (child.exitCode === null) child.kill('SIGKILL');
+    }
+  });
+});
+
+describe.skipIf(!env)('PostgreSQL unreachable (port 8794)', () => {
+  it('answers 503 unavailable for requests that need it and /health down', async () => {
+    // a pool aimed at a closed port: every query fails with ECONNREFUSED
+    const cfg: ServerConfig = { ...env!.cfg, host: '127.0.0.1', port: 8794, db: { ...env!.cfg.db, port: 1 }, redis: { url: 'redis://127.0.0.1:6390/15', keyPrefix: 'test:dbdown:' } };
+    const app = new App(cfg, silentLogger(), { scrypt: FAST, dbWaitMs: 200, redisWaitMs: 100 });
+    await expect(app.start()).rejects.toThrow(/PostgreSQL unreachable/);
+    await app.http.listen(8794, '127.0.0.1'); // serve anyway to observe the API's behaviour
+    try {
+      const call = client('http://127.0.0.1:8794');
+      const h = await call('GET', '/health');
+      expect(h.status).toBe(503);
+      expect(h.body).toMatchObject({ status: 'down', db: { status: 'down' } });
+      const login = await call('POST', '/auth/login', { body: { username: 'someone', password: 'whatever pass' } });
+      expect(login.status).toBe(503);
+      expect(login.body.error.code).toBe('unavailable');
+      expect(login.headers.get('retry-after')).toBe('5');
+    } finally {
+      await app.stop('test');
     }
   });
 });

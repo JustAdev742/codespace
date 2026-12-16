@@ -20,6 +20,7 @@ import { RedisLink } from './redis/redis';
 import { SessionRegistry } from './redis/sessionRegistry';
 import { CharacterService } from './services/characters';
 import { Economy } from './services/economy';
+import { FriendService } from './services/friends';
 import { MissionService } from './services/missions';
 import type { HealthReport, MetricsReport } from './status';
 
@@ -71,6 +72,7 @@ export class App {
   readonly characters: CharacterService;
   readonly economy: Economy;
   readonly missions: MissionService;
+  readonly friends: FriendService;
   readonly metrics: ServerMetrics;
   readonly http: HttpApi;
   readonly host: GameHost;
@@ -106,12 +108,13 @@ export class App {
     this.characters = new CharacterService(this.db, cfg.economy, log.child({ mod: 'characters' }));
     this.economy = new Economy(this.db, log.child({ mod: 'economy' }), this.#clock);
     this.missions = new MissionService(this.db, log.child({ mod: 'missions' }), this.#clock);
+    this.friends = new FriendService(this.db, this.presence, log.child({ mod: 'friends' }));
     this.metrics = new ServerMetrics(cfg.game.tickHz);
     this.host = opts.host ?? new IdleGameHost();
     this.loop = new TickLoop(cfg.game.tickHz, this.host, this.metrics, log.child({ mod: 'loop' }));
     this.http = new HttpApi({ corsOrigins: cfg.corsOrigins, trustProxy: cfg.trustProxy, log: log.child({ mod: 'http' }) });
     registerRoutes(this.http, {
-      cfg, auth: this.auth, characters: this.characters, economy: this.economy, missions: this.missions, limiter: this.limiter,
+      cfg, auth: this.auth, characters: this.characters, economy: this.economy, missions: this.missions, friends: this.friends, limiter: this.limiter,
       health: () => this.health(), metrics: () => this.metricsReport(),
     });
   }
