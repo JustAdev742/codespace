@@ -13,7 +13,8 @@
  *                               above the building's ground line and w the wall length; for
  *                               other surfaces u, v are metres in the surface's own plane
  *   fb    style index, seed, ground floor height, upper floor height
- *   fc    bays, shop units, door position along the wall (−1: none), use + 16 · facing
+ *   fc    bays, shop units, door position along the wall (−1: none), use + 16 · facing + 64 ·
+ *         the sign number of the wall's first shop unit (unit k has number signOf(first, k))
  *   tint  linear RGB of the surface (wall, trim, roof, fabric)
  *
  * Detail by LOD: 0 everything; 1 walls, parapets, roofs, large rooftop plant and shop signs;
@@ -24,7 +25,7 @@ import { hashString, Rng } from '../../../shared/math/rng';
 import type { BuildingPart, BuildingPlan, Lot } from '../../../shared/world/gen/cityTypes';
 import { insetPolygon } from '../../../shared/world/gen/poly';
 import type { WorldCell } from '../../../shared/world/gen/world';
-import { CLS, FACING, LAYER, linear, PATTERN, SHOPFRONT, SIGN_COLS, SIGN_ROWS, styleAt, styleIndex, USE_CODE, type FacadeStyle } from './facadeStyles';
+import { CLS, FACING, LAYER, linear, PATTERN, SHOPFRONT, SIGN_COUNT, signOf, styleAt, styleIndex, USE_CODE, type FacadeStyle } from './facadeStyles';
 import { MeshBuilder, type MeshData } from './meshBuilder';
 import { earClip } from './pavementBuild';
 
@@ -274,6 +275,8 @@ interface Wall {
   bays: number;
   units: number;
   doorU: number;
+  /** Sign number of the wall's first shop unit; the others follow by signOf(). */
+  sign: number;
   /** Width of one bay / one shop unit (m). */
   bayW: number;
   unitW: number;
@@ -303,6 +306,7 @@ function emitWalls(E: Emitter, b: BuildingPlan, S: FacadeStyle, T: Tints, part: 
   const n = fp.length;
   // The wall that carries the entrance: the street wall of the first part nearest to it.
   let doorWall = -1, doorDist = Infinity, doorAt = -1;
+  const hb = hashString(b.id);
   for (let i = 0; i < n; i++) {
     const p = fp[i]!, q = fp[(i + 1) % n]!;
     const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -313,7 +317,8 @@ function emitWalls(E: Emitter, b: BuildingPlan, S: FacadeStyle, T: Tints, part: 
     const bays = S.pattern === PATTERN.None || span < 1.2 ? 0 : Math.max(1, Math.round(span / S.bay));
     const target = grounded && facing === FACING.Street ? unitTarget(use) : 0;
     const units = target > 0 && span >= 2.4 ? Math.max(1, Math.round(span / target)) : use === USE_CODE.garage && grounded && facing === FACING.Street ? 1 : 0;
-    walls.push({ p, q, len, n: nr, facing, bays, units, doorU: -1, bayW: bays > 0 ? span / bays : 0, unitW: units > 0 ? span / units : 0 });
+    const sign = new Rng((hb ^ Math.imul(0x27d4eb2f, i + 1)) >>> 0).int(0, SIGN_COUNT - 1);
+    walls.push({ p, q, len, n: nr, facing, bays, units, doorU: -1, sign, bayW: bays > 0 ? span / bays : 0, unitW: units > 0 ? span / units : 0 });
     if (first && grounded && facing === FACING.Street && len >= 3) {
       const ux = (q[0] - p[0]) / len, uz = (q[1] - p[1]) / len;
       const u = (b.entrance[0] - p[0]) * ux + (b.entrance[1] - p[1]) * uz;
@@ -330,7 +335,7 @@ function emitWalls(E: Emitter, b: BuildingPlan, S: FacadeStyle, T: Tints, part: 
   const g = b.groundY;
   for (const w of walls) {
     const { p, q } = w;
-    const fc = [w.bays, w.units, w.doorU, use + 16 * w.facing] as const;
+    const fc = [w.bays, w.units, w.doorU, use + 16 * w.facing + 64 * w.sign] as const;
     const ux = (q[0] - p[0]) / w.len, uz = (q[1] - p[1]) / w.len;
     E.face(
       [[p[0], part.y0, p[1]], [q[0], part.y0, q[1]], [q[0], part.y1, q[1]], [p[0], part.y1, p[1]]], w.n, CLS.Wall, T.wall,
@@ -740,7 +745,7 @@ function emitStreetDetail(E: Emitter, b: BuildingPlan, S: FacadeStyle, T: Tints,
         const u0 = S.edge + k * w.unitW + SHOPFRONT.pier, u1 = S.edge + (k + 1) * w.unitW - SHOPFRONT.pier;
         if (u1 - u0 < 1.6) continue;
         const yTop = g + gf - SHOPFRONT.fascia;
-        const awning = rng.chance(S.awning), fabricI = rng.int(0, FABRICS.length - 1), sign = rng.int(0, SIGN_COLS * SIGN_ROWS - 1);
+        const awning = rng.chance(S.awning), fabricI = rng.int(0, FABRICS.length - 1), sign = signOf(w.sign, k);
         if (awning && lod === 0) {
           // Fabric awning with a valance; drawn from both sides (people walk under it).
           const fabric = linear(FABRICS[fabricI]!);

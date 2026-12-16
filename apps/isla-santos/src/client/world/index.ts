@@ -12,6 +12,7 @@ import { FlyCam } from './flycam';
 import { createFacadeMaterial } from './materials/facadeMaterial';
 import { loadFacadeTextures } from './materials/facadeTextures';
 import { createGroundMaterials } from './materials/groundMaterials';
+import { createInteriorAtlas } from './materials/interiorAtlas';
 import { loadGroundTextures } from './materials/groundTextures';
 import { createSignAtlas } from './materials/signAtlas';
 import { WorldQuery } from './query';
@@ -70,7 +71,11 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   const mask = createFarMask();
   const overlay = createOverlay(q.anisotropy);
   const signs = createSignAtlas(q.level === 'low' ? 192 : detailed ? 384 : 256, q.anisotropy);
-  const facade = createFacadeMaterial(facadeTex, signs.texture);
+  // What shows behind shop and lobby glass; half size on the low profile (phones).
+  t = performance.now();
+  const interior = createInteriorAtlas(q.level === 'low' ? 0.5 : 1, q.anisotropy);
+  startup.interiorAtlas = performance.now() - t;
+  const facade = createFacadeMaterial(facadeTex, signs.texture, interior);
   const materials = createGroundMaterials(tex, mask, overlay, facade);
   const streamer = new WorldStreamer(world, pool, materials, mask, overlay, streamingConfig(q.viewDistance, q.lodBias), physics, engine.profiler);
   scene.add(streamer.root);
