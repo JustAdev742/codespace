@@ -316,6 +316,7 @@ test('two players meet, chat, trade and reconnect in a public session', async ({
   await walkAndWatch(a.page, b.page, Math.sin(heading) * 30, -Math.cos(heading) * 30, 'netDrive', 10);
   const driven = await net(a.page);
   expect(driven.stats.lastCorrection, 'the server accepted every driven move').toBe('seat');
+  await a.page.screenshot({ path: join(SHOTS, 'online-vehicle-driver.png') });
   expect(await call(b.page, 'netFace', 0)).toBe(true);
   await b.page.waitForTimeout(1_200);
   await b.page.screenshot({ path: join(SHOTS, 'online-vehicle.png') });

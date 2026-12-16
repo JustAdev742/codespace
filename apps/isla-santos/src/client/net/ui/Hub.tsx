@@ -40,11 +40,23 @@ export function OnlineHub({ back, closeAll, o }: Props) {
   const invites = o.client.invites.value.length;
   const requests = o.client.friends.value.incoming.length;
 
+  // friend requests and presence are not pushed: refresh while the hub is open, and at once
+  // when the Friends or Invites tab is opened
   useEffect(() => {
     if (view !== 'lobby') return;
-    o.client.refreshFriends().catch(() => undefined);
-    o.client.refreshInvites().catch(() => undefined);
+    const refresh = () => {
+      o.client.refreshFriends().catch(() => undefined);
+      o.client.refreshInvites().catch(() => undefined);
+    };
+    refresh();
+    const id = setInterval(refresh, SOCIAL_REFRESH_MS);
+    return () => clearInterval(id);
   }, [view]);
+  useEffect(() => {
+    if (view !== 'lobby' || tab === 'play') return;
+    if (tab === 'friends') o.client.refreshFriends().catch(() => undefined);
+    else o.client.refreshInvites().catch(() => undefined);
+  }, [tab]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     // the game's input layer ignores keys typed into fields: Esc leaves the field first
@@ -143,6 +155,8 @@ function StatusLabel({ o }: { o: OnlineUiCtx }) {
 // --- sign-in -----------------------------------------------------------------------------------
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
+/** How often the open hub refreshes friends (requests, presence) and invites. */
+const SOCIAL_REFRESH_MS = 10_000;
 
 function SignIn({ o }: { o: OnlineUiCtx }) {
   const [mode, setMode] = useState<'login' | 'register' | 'guest'>('login');
