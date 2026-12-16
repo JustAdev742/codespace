@@ -648,10 +648,14 @@ export class GameServer implements GameHost {
     if (pos && pos.x > b.minX && pos.x < b.maxX && pos.z > b.minZ && pos.z < b.maxZ && pos.y > b.minY && pos.y < b.maxY) {
       return { x: pos.x, y: pos.y, z: pos.z, heading: pos.heading, snap: true };
     }
+    // New characters arrive at the downtown hub (the first arrival point), spread on rings
+    // so they do not stand inside each other and see other new arrivals straight away.
     let h = 0;
     for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    const sp = FIRST_SPAWNS[h % FIRST_SPAWNS.length]!;
-    return { x: sp.position[0], y: sp.yHint, z: sp.position[1], heading: sp.heading, snap: true };
+    const sp = FIRST_SPAWNS[0]!;
+    const angle = ((h % 12) / 12) * Math.PI * 2;
+    const r = 3 + ((h >>> 4) % 3) * 2;
+    return { x: sp.position[0] + Math.sin(angle) * r, y: sp.yHint, z: sp.position[1] - Math.cos(angle) * r, heading: sp.heading, snap: true };
   }
 
   async #leave(conn: ClientConnection, reason: string): Promise<void> {

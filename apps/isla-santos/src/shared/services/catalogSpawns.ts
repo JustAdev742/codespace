@@ -16,6 +16,11 @@ export interface SpawnPoint {
   heading: number;
 }
 
+/**
+ * Arrival points. The server puts every new character at the first one (the downtown hub,
+ * on rings a few metres apart) so new players meet; the others are kept for story starts and
+ * future arrival choices.
+ */
 export const FIRST_SPAWNS: readonly SpawnPoint[] = [
   { id: 'spawn:plaza', name: 'Plaza de los Santos', districtId: 'downtown', position: [60, 140], yHint: 40, heading: 0 },
   { id: 'spawn:little_seoul', name: 'Little Seoul market street', districtId: 'little_seoul', position: [-1700, 560], yHint: 30, heading: 1.57 },

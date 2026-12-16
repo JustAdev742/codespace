@@ -71,7 +71,6 @@ export class CapsuleAvatar implements RemoteAvatar {
   #heading = 0;
   #placed = false;
   #name = '';
-  #visible = true;
 
   constructor(
     private readonly factory: CapsuleAvatarFactory,
@@ -131,7 +130,6 @@ export class CapsuleAvatar implements RemoteAvatar {
     }
     this.#target.set(s.position.x, y, s.position.z);
     this.#targetHeading = s.heading;
-    this.#visible = s.mode !== 'dead' || true;
     if (!this.#placed) {
       this.#placed = true;
       this.root.position.copy(this.#target);
@@ -161,7 +159,6 @@ export class CapsuleAvatar implements RemoteAvatar {
     this.#heading += d * k;
     // heading 0 = north (-z), clockwise: three.js yaw is counter-clockwise around +y
     this.root.rotation.y = -this.#heading;
-    this.root.visible = this.#visible;
     const cam = this.factory.camera;
     if (cam && !this.local) {
       const dist = cam.getWorldPosition(tmpV).distanceTo(p);
