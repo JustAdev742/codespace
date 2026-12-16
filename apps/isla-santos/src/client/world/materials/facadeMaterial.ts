@@ -126,7 +126,7 @@ void fLayer(int layer, vec2 uv, vec3 tint, vec3 T, vec3 Bt, vec3 N, float fade, 
 // The colour of a room's lamps, from cool white tubes (0) to warm bulbs (1). Stronger than real
 // lamps: the tone curve bleaches bright colours, and a night city should glow amber and white.
 vec3 fLampColor(float warm) {
-  return mix(vec3(0.8, 0.93, 1.0), vec3(1.0, 0.6, 0.27), clamp(warm, 0.0, 1.0));
+  return mix(vec3(0.8, 0.93, 1.0), vec3(1.0, 0.54, 0.2), clamp(0.4 + 0.6 * warm, 0.0, 1.0));
 }
 
 // The room behind a pane. q: where the ray enters, in the room's cross-section (m); cell: that
@@ -186,7 +186,7 @@ vec3 fRoom(vec2 q, vec2 cell, vec3 rd, float D, vec3 h, float kind, float lit, v
   float on = max(lit, kind > 2.5 ? 0.3 : 0.0);
   // Lamps hang from the ceiling: the room is brightest under it and dims towards the floor and
   // the back, which is what makes a lit window read as a room and not as a glowing panel.
-  float pool = mix(0.32, 1.0, smoothstep(0.0, 1.0, hit.y / max(cell.y, 0.1))) * mix(1.0, 0.5, deep);
+  float pool = mix(0.45, 1.0, smoothstep(0.0, 1.0, hit.y / max(cell.y, 0.1))) * mix(1.0, 0.5, deep);
   return col * (day + on * pool * wash * lamp) + glow * on * lamp * 1.6;
 }
 
@@ -601,7 +601,7 @@ FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
   // Shopfronts and lobbies are all lit until late; everything else window by window.
   bool front = groundFloor && facing == 2 && vFc.y > 0.5 && use != 4 && use != 0;
   float lit = front ? uFacNight.w : fFarLit(id, vec2(bw, groundFloor ? gfH : flH), s6.x);
-  glass.emit = vec3(0.3) * uFacNight.y * (1.0 - s3.a * 0.8) + lamp * (lit * uFacLamp.x * 0.3 * (1.0 - s3.a * 0.5));
+  glass.emit = vec3(0.3) * uFacNight.y * (1.0 - s3.a * 0.8) + lamp * (lit * uFacLamp.x * 0.42 * (1.0 - s3.a * 0.5));
   if (curtain) {
     // The rest of a curtain wall is spandrel glass.
     wall.albedo = s4.rgb * 0.55;
