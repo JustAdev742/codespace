@@ -14,8 +14,10 @@
  * free port, opens it in Chromium as an ordinary browser (navigator.webdriver hidden, so the
  * title screen and mouse capture behave as they do for a person), then: Free Roam from the
  * title, walk, pause and resume, draw a weapon with the keyboard and fire it with the mouse,
- * holster, get into a car with F and drive it. Every step is checked through the game's debug
- * API; any failed request, script error or policy violation fails the run too.
+ * holster, get into a car with F and drive it. Then the same build on a phone held upright, with
+ * fingers only: the game turns sideways, Free Roam, the stick, a camera drag, the door button and
+ * the accelerator. Every step is checked through the game's debug API; any failed request, script
+ * error or policy violation fails the run too.
  *
  * Exit code 0 when every check passed, 1 otherwise. The pictures are software-rendered here, so
  * this proves behaviour, not frame rate.
@@ -73,17 +75,24 @@ const check = (name, pass, detail = '') => {
 };
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-blink-features=AutomationControlled', '--autoplay-policy=no-user-gesture-required'] });
-const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })).newPage();
 const failedRequests = [], scriptErrors = [], violations = new Set();
-await page.exposeFunction('__policyViolation', (v) => violations.add(v));
-await page.addInitScript((q) => {
-  document.addEventListener('securitypolicyviolation', (e) => window.__policyViolation(`${e.violatedDirective} blocked ${String(e.blockedURI).slice(0, 80)}`));
-  try { localStorage.setItem('isla-santos.settings.v1', JSON.stringify({ quality: q })); } catch { /* storage may be refused */ }
-}, quality);
-page.on('response', (r) => { if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`); });
-page.on('requestfailed', (r) => failedRequests.push(`${r.url().slice(0, 120)} ${r.failure()?.errorText ?? ''}`));
-page.on('pageerror', (e) => scriptErrors.push(e.message));
-page.on('console', (m) => { if (m.type() === 'error') scriptErrors.push(m.text().slice(0, 300)); });
+/** A page of a new browser context, with everything that goes wrong on it recorded. */
+async function open(options) {
+  const context = await browser.newContext({ deviceScaleFactor: 1, ...options });
+  const pg = await context.newPage();
+  await pg.exposeFunction('__policyViolation', (v) => violations.add(v));
+  await pg.addInitScript((q) => {
+    document.addEventListener('securitypolicyviolation', (e) => window.__policyViolation(`${e.violatedDirective} blocked ${String(e.blockedURI).slice(0, 80)}`));
+    try { localStorage.setItem('isla-santos.settings.v1', JSON.stringify({ quality: q })); } catch { /* storage may be refused */ }
+  }, quality);
+  pg.on('response', (r) => { if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`); });
+  pg.on('requestfailed', (r) => failedRequests.push(`${r.url().slice(0, 120)} ${r.failure()?.errorText ?? ''}`));
+  pg.on('pageerror', (e) => scriptErrors.push(e.message));
+  pg.on('console', (m) => { if (m.type() === 'error') scriptErrors.push(m.text().slice(0, 300)); });
+  return pg;
+}
+/** The page being played: the desktop one first, then the phone. */
+let page = await open({ viewport: { width: 1280, height: 720 } });
 
 const call = (name, ...args) => page.evaluate(([n, a]) => window.__ISLA__.call(n, ...a), [name, args]);
 const sleep = (ms) => page.waitForTimeout(ms);
@@ -189,6 +198,108 @@ try {
   check('models come from the separate store', modelFetches.size >= 10, `${modelFetches.size} of ${Object.keys(names).length} fetched`);
 } catch (e) {
   check('the play-through ran to the end', false, e instanceof Error ? e.message.split('\n')[0] : String(e));
+}
+await page.context().close();
+
+// ---------------------------------------------------------------------------------------------
+// The same build on a phone held upright, played with fingers only.
+// ---------------------------------------------------------------------------------------------
+const PHONE = { width: 390, height: 844 };
+try {
+  page = await open({ viewport: PHONE, hasTouch: true, isMobile: true });
+  const cdp = await page.context().newCDPSession(page);
+  /** Fingers on the glass, in window pixels; an empty list lifts them all. */
+  const fingers = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id = 0]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) });
+  /** A point of the turned game as a point on the glass: the game's top edge runs down the window's right edge. */
+  const glass = (x, y) => [PHONE.width - y, x];
+  const centre = async (selector) => {
+    const box = await page.locator(selector).first().boundingBox();
+    if (!box) throw new Error(`${selector} is not on the page`);
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  const press = async (selector, ms = 120) => {
+    await fingers('touchStart', [await centre(selector)]);
+    await sleep(ms);
+    await fingers('touchEnd', []);
+  };
+  const viewHeading = async () => {
+    const c = await call('camera');
+    return Math.atan2(c.pivot.x - c.position.x, -(c.pivot.z - c.position.z));
+  };
+
+  const t0 = Date.now();
+  await page.goto(`http://127.0.0.1:${port}${PREFIX}`);
+  await page.waitForFunction(() => window.__ISLA__ && (window.__ISLA__.ready === true || !!window.__ISLA__.error), null, { timeout: 600_000 });
+  const bootError = await page.evaluate(() => window.__ISLA__.error);
+  check('phone: the game starts', !bootError, bootError ? String(bootError).slice(0, 200) : `${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  if (bootError) throw new Error('boot failed on the phone');
+
+  await page.waitForSelector('[data-screen="title"]', { timeout: 60_000 });
+  const view = await page.evaluate(() => {
+    const c = document.querySelector('#game canvas');
+    return { w: c.clientWidth, h: c.clientHeight, sideways: document.getElementById('stage').classList.contains('sideways') };
+  });
+  check('phone: held upright, the game is turned to its long edge', view.sideways && view.w === PHONE.height && view.h === PHONE.width, `picture ${view.w} x ${view.h}`);
+  await shot('6-phone-title');
+  await press('[data-screen="title"] button:has-text("Free Roam")');
+  await until(() => page.$('[data-screen]'), (el) => !el, 20_000);
+  const report = await call('ui');
+  check('phone: a tap on Free Roam starts the game with on-screen controls', !(await page.$('[data-screen]')) && report.touch === true && report.turn === 'sideways' && (await page.locator('.touch-layer').isVisible()), `device ${report.device}, turn ${report.turn}`);
+  check('phone: the mouse is not captured', await page.evaluate(() => !document.pointerLockElement));
+
+  // The stick: a thumb in the lower left as the player sees it, pushed up past the ring.
+  const start = await until(() => call('player'), (p) => p.loaded && p.grounded && !p.settling, 120_000);
+  await fingers('touchStart', [glass(150, 290)]);
+  await fingers('touchMove', [glass(150, 240)]);
+  await fingers('touchMove', [glass(150, 180)]);
+  const walked = await until(() => call('player'), (p) => Math.hypot(p.position.x - start.position.x, p.position.z - start.position.z) > 3, 30_000);
+  await fingers('touchEnd', []);
+  const stride = Math.hypot(walked.position.x - start.position.x, walked.position.z - start.position.z);
+  check('phone: the stick moves the player', stride > 3, `${stride.toFixed(1)} m`);
+
+  // A drag anywhere else turns the view.
+  const h0 = await viewHeading();
+  await fingers('touchStart', [glass(480, 150)]);
+  for (const x of [520, 560, 600, 640]) {
+    await fingers('touchMove', [glass(x, 150)]);
+    await sleep(60);
+  }
+  await fingers('touchEnd', []);
+  await sleep(400);
+  const turned = Math.atan2(Math.sin((await viewHeading()) - h0), Math.cos((await viewHeading()) - h0));
+  check('phone: a drag to the right turns the view to the right', turned > 0.15, `${(turned * 180 / Math.PI).toFixed(0)} degrees`);
+  await shot('7-phone-street');
+
+  // A car: the door button, then the accelerator.
+  const cars = await until(() => call('vehicles'), (v) => v.length > 0 && v.every((c) => c.loaded), 120_000);
+  const car = cars[0];
+  if (car) {
+    const h = car.heading, left = { x: -Math.cos(h), z: -Math.sin(h) };
+    await call('teleport', car.position.x + left.x * 1.6, car.position.y + 0.15, car.position.z + left.z * 1.6, h + Math.PI / 2);
+    await until(() => call('player'), (p) => p.grounded && !p.settling, 30_000);
+    await sleep(600);
+    await press('.tc-door', 200);
+    const seated = await until(() => call('player'), (p) => p.mode === 'vehicle', 45_000);
+    check('phone: the door button gets into the car', seated.mode === 'vehicle', `mode ${seated.mode}`);
+    await until(() => page.$('.touch-layer.tc-vehicle'), (el) => !!el, 20_000);
+    await fingers('touchStart', [await centre('.tc-main')]);
+    const moving = await until(() => call('vehicles'), (v) => Math.abs(v.find((c) => c.id === car.id)?.speed ?? 0) > 3, 45_000);
+    await fingers('touchEnd', []);
+    const speed = Math.abs(moving.find((c) => c.id === car.id)?.speed ?? 0);
+    check('phone: the accelerator drives it', speed > 3, `${(speed * 3.6).toFixed(0)} km/h`);
+    await shot('8-phone-driving');
+  }
+
+  // The pause button opens the menu, and Resume closes it, under a finger.
+  await press('.tc-pause');
+  await page.waitForSelector('[data-screen="pause"]', { timeout: 20_000 }).catch(() => undefined);
+  const paused = !!(await page.$('[data-screen="pause"]'));
+  await shot('9-phone-pause');
+  if (paused) await press('[data-screen="pause"] button:has-text("Resume")');
+  await until(() => page.$('[data-screen]'), (el) => !el, 20_000);
+  check('phone: the pause button opens the menu and Resume closes it', paused && !(await page.$('[data-screen]')));
+} catch (e) {
+  check('phone: the play-through ran to the end', false, e instanceof Error ? e.message.split('\n')[0] : String(e));
 }
 
 check('no failed requests', failedRequests.length === 0, failedRequests.slice(0, 5).join(' ; '));

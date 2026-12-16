@@ -54,7 +54,7 @@ if (testAssets) {
 let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
 const title = '<title>Isla Santos</title>';
 if (!html.includes(title)) throw new Error('index.html: title not found');
-const search = 'Isla Santos is a single-player demo of an open-world 3D game that runs in the browser. You walk, run, swim, drive three cars and fire six weapons across a large island city with textured buildings, a HUD, a map and sound. It needs a keyboard and mouse or a gamepad. Third-person open-world sandbox, city driving game.';
+const search = 'Isla Santos is a single-player demo of an open-world 3D game that runs in the browser. You walk, run, swim, drive three cars and fire six weapons across a large island city with textured buildings, a HUD, a map and sound. It plays with a keyboard and mouse, a gamepad, or fingers on a phone or tablet (on-screen controls; a phone held upright shows the game turned sideways). Third-person open-world sandbox, city driving game.';
 let head = `${title}\n    <meta name="claude:search" content="${search}" />`;
 // Start options the address cannot carry on such a host: a demo (no mode switching, which
 // re-boots the page with a query string), armed, starting on Saltillo Avenue downtown (a wide,
