@@ -101,6 +101,86 @@ props, no text, no logos."*
 - Base colour only: no normal or roughness maps. Faces are soft at close range.
 - No facial bones: no lip sync or expressions.
 
+## Vehicles (Meshy bodies, procedural wheels)
+
+Seven car bodies in `public/models/vehicles/`, generated with Meshy in December 2026 on the same
+paid plan as the characters (so the project owner owns them; no attribution required). The game
+builds the wheels, tyres, brakes and wheel-well liners itself (`src/client/gameplay/vehicles/wheels.ts`,
+`library.ts`), so the bodies were asked for without wheels. Ten catalogue cars use them: three
+are variants (used Civica, Sereno LX, Vela R) with their own handling, rims and calipers.
+
+**Originality.** Each body is an original design described in words; the prompts name no real
+make or model and ask for no logos, badges, lettering or number plates. Brand and model names
+(Halden, Brisa, Vantor, Marlow, Solano, Atlas) are invented for Isla Santos.
+
+| id | File | Body | LOD0 / LOD1 triangles | KB (from ~6 MB) | Image task | 3D task |
+|---|---|---|---|---|---|---|
+| halden_civica | halden_civica.glb | Compact hatchback, teal | 28,862 / 6,347 | 786 | 01a27c90-b6c0-7748-910d-5767b72b1a89 | 01a27c92-885a-771c-a6f4-6eb20167713b |
+| brisa_sereno | brisa_sereno.glb | Mid-size saloon, silver | 25,109 / 5,518 | 951 | 01a27c92-9dba-708d-93ac-b2ca3990f3d0 | 01a27c95-ba51-7485-968d-cbc5bb3fceb6 |
+| vantor_ridgeback | vantor_ridgeback.glb | Mid-size SUV, forest green | 25,417 / 5,587 | 649 | 01a27c92-a464-7257-8869-711cf914087b | 01a27c95-c7be-7660-b6c6-790207d95937 |
+| marlow_stallion_gt | marlow_stallion_gt.glb | Muscle coupe, crimson with stripes | 26,605 / 5,852 | 728 | 01a27c92-b111-7762-a70f-08e41afeb2d5 | 01a27c95-d939-7559-8dd1-2b3e49dacd0a |
+| solano_vela | solano_vela.glb | Sports coupe, sunset orange | 28,269 / 6,218 | 879 | 01a27c92-b6ff-75fc-9f3d-18826ed1ad7b | 01a27c95-ec38-77c4-8397-df380e11d54c |
+| atlas_courier | atlas_courier.glb | Panel van, white | 26,216 / 5,766 | 979 | 01a27c92-be51-7530-85b4-e8210ea7f3d9 | 01a27c95-fcaf-72d7-b45b-e6467de81638 |
+| police_cruiser | police_cruiser.glb | Police saloon, black and white, light bar | 27,146 / 5,971 | 777 | 01a27c92-c4b6-77e0-84c2-3371a7ff3c0a | 01a27c96-0b08-729c-974e-3de4fef5715a |
+
+### How they were made
+
+1. **Reference picture**: Meshy `text_to_image` (default model), 4:3, a three-quarter front
+   product render on white. Every prompt ends: *"IMPORTANT: the car has NO wheels and NO tyres:
+   all four wheel arches are empty dark openings and the body rests on nothing. No logos, no
+   badges, no text, no number plates, no people."* The bodies described:
+   - **Civica**: a compact five-door hatchback city car, friendly rounded design, teal-blue
+     metallic, black window trim, LED headlights.
+   - **Sereno**: a mid-size four-door saloon, elegant conservative design, long roofline,
+     silver-grey metallic, chrome window trim, slim LED headlights.
+   - **Ridgeback**: a mid-size five-door SUV, tall and boxy, black wheel-arch cladding and lower
+     bumpers, roof rails, dark forest-green metallic.
+   - **Stallion GT**: a two-door muscle coupe, very long bonnet with a power bulge, short rear
+     deck, wide stance, fastback roof, slit headlights, deep crimson with two thin black stripes.
+   - **Vela**: a front-engine two-seat sports coupe, low and wide, cabin set far back, a single
+     side vent behind the front wheel, small rear spoiler lip, sunset-orange metallic, black
+     splitter.
+   - **Courier**: a panel delivery van, high flat roof, short sloping nose, sliding side door,
+     no windows behind the front doors, plain white.
+   - **Police cruiser**: a four-door patrol saloon, black body with white front doors and roof,
+     slim roof light bar with red and blue lenses, black push bar, spotlight by the driver's
+     mirror, and no lettering.
+2. **Model**: Meshy `image_to_3d`, geometry `meshy-t3-preview` (triangle topology,
+   `target_polycount` 30,000), texture `meshy-7` with PBR maps, and a short texture prompt
+   restating the paint, glass, trim and lamps.
+3. **Processing**: `tools/assets/process-vehicle.mjs` (its header documents every step): faces
+   the car to −z, scales it to its real length, finds the wheel arches and fits the wheels to
+   them, cuts away the wheel-well filler Meshy added despite the prompt, finds the head, tail
+   and light-bar lamps and writes a lamp mask, adds a LOD1 at 22 %, converts the textures to WebP
+   and compresses the mesh with meshopt. The report it prints is what `BODIES` in
+   `src/shared/content/vehicles.ts` copies. The commands used:
+
+   | id | Options |
+   |---|---|
+   | halden_civica | `--length 4.05 --tyre 0.195` |
+   | brisa_sereno | `--length 4.85 --tyre 0.215` |
+   | vantor_ridgeback | `--length 4.78 --tyre 0.245` |
+   | marlow_stallion_gt | `--length 4.9 --tyre 0.255` |
+   | solano_vela | `--length 4.5 --tyre 0.255` |
+   | atlas_courier | `--length 5.4 --tyre 0.215 --head 0.63,0.96,-2.45` |
+   | police_cruiser | `--length 5.05 --tyre 0.245 --lightbar --head 0.7,0.65,-2.3` |
+
+   The van's and the police car's headlamps are the same colour as their paint, so their lamp
+   search is centred on a point read off a front elevation (`--head`).
+4. **Checking**: `/lab/vehicle.html` (dev server) shows any car from any side, by day or night,
+   with lamps, wheels, steering, suspension and the lamp markers; `?mode=lineup` shows them all.
+
+Seven pictures and seven models were generated, with no retries. The source downloads (about
+6 MB each) are not committed; the account owner can download them again from the task ids.
+
+### Known limits
+
+- The bodies are single meshes: doors, bonnet and boot do not open and nothing deforms in a
+  crash.
+- The glass is opaque (part of the texture), so the driver is hidden rather than seen through
+  the windows.
+- Meshy bakes some lighting into the base colour; the paint cannot be recoloured per car yet.
+
 ## Player avatars: the plan
 
 Meshy characters are presets: a player can pick one but not change it. A creator with face and

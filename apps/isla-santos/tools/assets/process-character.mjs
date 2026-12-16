@@ -10,7 +10,7 @@
  * - EXT_meshopt_compression with quantised attributes (decoded by three's MeshoptDecoder)
  *
  * The source files are not committed (each is ~6 MB and re-downloadable by the account owner
- * from the Meshy task ids recorded in docs/assets.md).
+ * from the Meshy task ids recorded in docs/ASSETS.md).
  */
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';

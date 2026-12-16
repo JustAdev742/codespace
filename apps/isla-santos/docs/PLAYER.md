@@ -93,9 +93,9 @@ Measured results, in `motor.test.ts`, which runs against real Rapier:
 | Jump | Space | X |
 | Crouch (toggle) | Left Ctrl or C | Left stick click |
 
-Movement doesn't use the other on-foot bindings yet. They are defined in `core/input.ts`: interact
-E / Y, enter vehicle F / Y, aim and fire on the mouse buttons / LT and RT, reload R / B, melee
-Q / B, cover V / RB.
+F / Y gets in a car: see [vehicles](VEHICLES.md) for driving. The other on-foot bindings are
+defined in `core/input.ts` but not used yet: interact E / Y, aim and fire on the mouse buttons /
+LT and RT, reload R / B, melee Q / B, cover V / RB.
 
 ## Testing it
 

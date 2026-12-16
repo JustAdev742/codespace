@@ -7,12 +7,19 @@
  * positions and animate the body there, so motion is smooth at any display rate. On screen
  * the feet stand on the ground under the body's centre (the animator eases steps).
  *
+ * The enter key by a car's door gets in (VehicleSystem then reads the driving controls); in a
+ * car it brakes to a stop and gets out by the door, or the other one if that is blocked.
+ * While driving, the body is hidden, its collider is off and the camera follows the car.
+ *
  * Provides LocalPlayerApi: the HUD reads its snapshot, the online client sends it to the server
  * and applies the server's corrections through teleport().
  */
 import * as THREE from 'three';
 import type { BootOptions } from '../../boot';
-import { AudioToken, WorldQueryToken, type AudioApi, type LocalPlayerApi, type PlayerSnapshot, type Vec3Like, type WorldQueryApi } from '../../core/contracts';
+import {
+  AudioToken, WorldQueryToken,
+  type AudioApi, type LocalPlayerApi, type PlayerSnapshot, type Vec3Like, type VehicleSnapshot, type WorldQueryApi,
+} from '../../core/contracts';
 import type { Context } from '../../core/context';
 import { registerDebug } from '../../core/debug';
 import { EngineToken, Phase, type Engine, type System } from '../../core/engine';
@@ -22,14 +29,18 @@ import { SceneToken } from '../../render/renderer';
 import { FIRST_SPAWNS } from '../../../shared/services/catalogSpawns';
 import type { FootstepEvent } from '../character/animator';
 import type { CharacterLibrary } from '../character/library';
+import { VehiclesToken, type Vehicle, type VehicleSystem } from '../vehicles/system';
 import { CharacterAvatar } from './avatar';
 import { BODY } from './body';
-import type { ThirdPersonCamera } from './camera';
+import type { CameraTarget, ThirdPersonCamera, VehicleView } from './camera';
 import { CharacterMotor } from './motor';
 import { createMoveState, gaitOf, modeOf, type MoveIntent, type MoveState } from './movement';
 
 const GROUND_FILTER = interactionGroups(Layer.Character, Layer.Static | Layer.Terrain | Layer.Vehicle);
 const TAU = Math.PI * 2;
+/** Getting out: the car brakes until it is slower than this (m/s), or for this long (s). */
+const EXIT_SPEED = 1.2;
+const EXIT_WAIT = 4;
 const wrap = (a: number) => {
   a = (a + Math.PI) % TAU;
   return (a < 0 ? a + TAU : a) - Math.PI;
@@ -53,6 +64,8 @@ export function spawnFromParams(params: URLSearchParams): PlayerOptions['spawn']
   return { x: s.position[0], z: s.position[1], yHint: s.yHint, heading: s.heading };
 }
 
+const _fwd = new THREE.Vector3();
+
 export class PlayerSystem implements System, LocalPlayerApi {
   readonly name = 'player';
   readonly phase = Phase.PreSimulation;
@@ -66,7 +79,15 @@ export class PlayerSystem implements System, LocalPlayerApi {
   #physics!: PhysicsWorld;
   #world: WorldQueryApi | null = null;
   #audio: AudioApi | null = null;
+  #vehicles: VehicleSystem | null = null;
   #scene!: THREE.Scene;
+  /** The car the player is driving. */
+  #car: Vehicle | null = null;
+  #stopTime = 0;
+  #enterFrame = -1;
+  #enterRequest = false;
+  #carSnapshot: VehicleSnapshot | undefined;
+  readonly #carView: VehicleView = { length: 4.5, height: 1.5, lookBehind: false, body: null };
   readonly #prev = new THREE.Vector3();
   readonly #curr = new THREE.Vector3();
   readonly #render = new THREE.Vector3();
@@ -105,6 +126,7 @@ export class PlayerSystem implements System, LocalPlayerApi {
     this.#physics = ctx.get(PhysicsToken);
     this.#world = ctx.tryGet(WorldQueryToken) ?? null;
     this.#audio = ctx.tryGet(AudioToken) ?? null;
+    this.#vehicles = ctx.tryGet(VehiclesToken) ?? null;
     this.#scene = ctx.get(SceneToken);
 
     this.avatar = new CharacterAvatar(this.library, this.opts.modelId, {
@@ -127,6 +149,7 @@ export class PlayerSystem implements System, LocalPlayerApi {
       return true;
     });
     registerDebug('respawn', (x: number, z: number, heading?: number) => {
+      this.#abandonCar();
       this.#pendingSpawn = { x, y: null, z, heading: heading ?? this.move.heading };
       this.#settling = true;
       this.#settleTime = 0;
@@ -137,6 +160,16 @@ export class PlayerSystem implements System, LocalPlayerApi {
       this.#scripted = { x, z, sprint, frames, jump, crouch };
       return true;
     });
+    /** Press the enter key from tests: get in the nearest car, or out of this one. */
+    registerDebug('enterVehicle', () => {
+      this.#enterRequest = true;
+      return true;
+    });
+  }
+
+  /** The car the player drives, if any. */
+  get vehicle(): Vehicle | null {
+    return this.#car;
   }
 
   #scripted: { x: number; z: number; sprint: boolean; frames: number; jump: boolean; crouch: boolean } | null = null;
@@ -157,6 +190,12 @@ export class PlayerSystem implements System, LocalPlayerApi {
       this.#settle(dt);
       return;
     }
+    const enter = this.#enterPressed();
+    if (this.#car) {
+      this.#ride(enter, dt);
+      return;
+    }
+    if (enter && this.#tryEnter()) return;
     const s = this.move;
     this.#readIntent();
     const feet = motor.body.feet;
@@ -224,6 +263,88 @@ export class PlayerSystem implements System, LocalPlayerApi {
     if (intent.crouchToggle) this.#crouchFrame = frame;
   }
 
+  // --- vehicles --------------------------------------------------------------------------
+
+  /** The enter key, taken once per frame however many fixed steps the frame runs. */
+  #enterPressed(): boolean {
+    const input = this.#input, frame = this.#engine.frame;
+    let pressed = this.#enterRequest;
+    this.#enterRequest = false;
+    if (!pressed && this.#enterFrame !== frame && input.gameplayEnabled && !this.camera.overridden) pressed = input.pressed('enterVehicle');
+    if (pressed) this.#enterFrame = frame;
+    return pressed;
+  }
+
+  /** Get in the car whose door is within reach, if there is one. */
+  #tryEnter(): boolean {
+    const vehicles = this.#vehicles;
+    if (!vehicles || this.#health <= 0 || this.move.swimming) return false;
+    const f = this.motor!.body.feet;
+    const v = vehicles.nearestDoor(f.x, f.y, f.z);
+    if (!v) return false;
+    vehicles.enter(v);
+    this.#car = v;
+    this.#stopTime = 0;
+    this.#scripted = null;
+    const s = this.move;
+    s.vx = s.vy = s.vz = 0;
+    s.speed = 0;
+    s.crouched = false;
+    this.motor!.body.setEnabled(false);
+    this.avatar.setVisible(false);
+    this.#prev.copy(v.currPos);
+    this.#curr.copy(v.currPos);
+    return true;
+  }
+
+  /** A fixed step at the wheel: the car drives itself from the controls (VehicleSystem). */
+  #ride(enter: boolean, dt: number): void {
+    const v = this.#car!;
+    const vehicles = this.#vehicles!;
+    if (vehicles.driving !== v) {
+      // The car was taken away (despawned): stand where it was.
+      this.#car = null;
+      this.#standAt({ x: v.currPos.x, y: v.currPos.y, z: v.currPos.z, heading: v.heading });
+      return;
+    }
+    if (enter) v.stopping = true;
+    if (v.stopping) {
+      this.#stopTime += dt;
+      if (Math.abs(v.sim.speed) < EXIT_SPEED || this.#stopTime > EXIT_WAIT) {
+        const spot = vehicles.exitCar();
+        this.#car = null;
+        if (spot) this.#standAt(spot);
+        return;
+      }
+    }
+    // The player's position follows the car (world streaming, the network, the map).
+    this.#prev.copy(this.#curr);
+    this.#curr.copy(v.currPos);
+    if (v.currPos.y < -200) {
+      // Fell out of the world: leave the car behind and put the player back on the ground.
+      const { x, z } = v.currPos, heading = v.heading;
+      this.#abandonCar();
+      vehicles.despawn(v);
+      this.#pendingSpawn = { x, y: null, z, heading };
+      this.#settling = true;
+      this.#settleTime = 0;
+    }
+  }
+
+  /** On foot again at a point beside the car; the camera slides across rather than snapping. */
+  #standAt(p: { x: number; y: number; z: number; heading: number }): void {
+    this.motor!.body.setEnabled(true);
+    this.#place(p.x, p.y + 0.02, p.z, p.heading, false);
+  }
+
+  /** Out of the car at once, without placing the body (teleports and respawns place it). */
+  #abandonCar(): void {
+    if (!this.#car) return;
+    this.#vehicles?.exitCar();
+    this.#car = null;
+    this.motor?.body.setEnabled(true);
+  }
+
   /** Hold the player above the spawn until the world under it has colliders, then drop in. */
   #settle(dt: number): void {
     const p = this.#pendingSpawn;
@@ -250,14 +371,15 @@ export class PlayerSystem implements System, LocalPlayerApi {
     return hit ? hit.point.y : null;
   }
 
-  #place(x: number, y: number, z: number, heading: number): void {
+  #place(x: number, y: number, z: number, heading: number, snapCamera = true): void {
     this.motor!.place({ x, y, z }, heading);
     this.#prev.set(x, y, z);
     this.#curr.set(x, y, z);
+    this.#render.set(x, y, z);
     this.#prevHeading = heading;
     this.avatar.reset({ x, y, z }, heading);
     this.avatar.setVisible(true);
-    this.camera.snapBehind(heading);
+    if (snapCamera) this.camera.snapBehind(heading);
   }
 
   #respawnHere(): void {
@@ -271,6 +393,10 @@ export class PlayerSystem implements System, LocalPlayerApi {
 
   lateUpdate(dt: number, alpha: number): void {
     if (!this.motor) return;
+    if (this.#car) {
+      this.#followCar(this.#car);
+      return;
+    }
     const s = this.move;
     const r = this.#render.lerpVectors(this.#prev, this.#curr, this.#settling ? 1 : alpha);
     this.#crouch += ((s.crouched ? 1 : 0) - this.#crouch) * (1 - Math.exp(-10 * dt));
@@ -292,10 +418,40 @@ export class PlayerSystem implements System, LocalPlayerApi {
     this.#syncCameraTarget();
   }
 
-  #syncCameraTarget(): void {
-    const t = this.camera.target ?? {
-      position: new THREE.Vector3(), rootY: 0, heading: 0, speed: 0, crouch: 0, swimming: false, water: null, height: 1.8,
+  /**
+   * The camera follows the car as drawn this frame (VehicleSystem, registered before this
+   * system in the same phase, has already placed it).
+   */
+  #followCar(v: Vehicle): void {
+    const root = v.visual.root;
+    this.#render.copy(root.position);
+    const t = this.#cameraTarget();
+    t.position.copy(root.position);
+    t.rootY = root.position.y;
+    _fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+    t.heading = Math.atan2(_fwd.x, -_fwd.z);
+    t.speed = Math.abs(v.sim.speed);
+    t.crouch = 0;
+    t.swimming = false;
+    t.water = this.#world?.waterLevel(root.position.x, root.position.z) ?? null;
+    t.height = 1.8;
+    const view = this.#carView;
+    view.length = v.def.body.length;
+    view.height = v.def.body.height;
+    view.lookBehind = this.#input.gameplayEnabled && this.#input.down('lookBehind');
+    view.body = v.sim.body;
+    t.vehicle = view;
+    this.camera.target = t;
+  }
+
+  #cameraTarget(): CameraTarget {
+    return this.camera.target ?? {
+      position: new THREE.Vector3(), rootY: 0, heading: 0, speed: 0, crouch: 0, swimming: false, water: null, height: 1.8, vehicle: null,
     };
+  }
+
+  #syncCameraTarget(): void {
+    const t = this.#cameraTarget();
     t.position.copy(this.#render);
     t.rootY = this.avatar?.rootY(this.#render.y) ?? this.#render.y;
     t.heading = this.move.heading;
@@ -304,6 +460,7 @@ export class PlayerSystem implements System, LocalPlayerApi {
     t.swimming = this.move.swimming;
     t.water = this.#world?.waterLevel(this.#render.x, this.#render.z) ?? null;
     t.height = this.avatar?.height ?? 1.8;
+    t.vehicle = null;
     this.camera.target = t;
   }
 
@@ -319,6 +476,24 @@ export class PlayerSystem implements System, LocalPlayerApi {
   snapshot(): PlayerSnapshot {
     const s = this.move;
     const p = this.#snapshot;
+    const car = this.#car;
+    if (car && this.#vehicles) {
+      p.position.x = car.currPos.x;
+      p.position.y = car.currPos.y;
+      p.position.z = car.currPos.z;
+      p.heading = car.heading;
+      p.velocity.x = car.vel.x;
+      p.velocity.y = car.vel.y;
+      p.velocity.z = car.vel.z;
+      p.mode = this.#health <= 0 ? 'dead' : 'vehicle';
+      p.gait = 0;
+      p.crouched = false;
+      p.health = this.#health;
+      p.armor = this.#armor;
+      p.vehicle = this.#carSnapshot = this.#vehicles.snapshot(car, this.#carSnapshot);
+      return p;
+    }
+    p.vehicle = null;
     const f = this.motor?.body.feet ?? this.#curr;
     p.position.x = f.x;
     p.position.y = f.y;
@@ -336,6 +511,14 @@ export class PlayerSystem implements System, LocalPlayerApi {
   }
 
   teleport(position: Vec3Like, heading?: number): void {
+    const car = this.#car;
+    if (car) {
+      // Corrections and teleports while driving move the car.
+      car.place({ x: position.x, y: position.y, z: position.z, heading: heading ?? car.heading });
+      this.#prev.copy(car.currPos);
+      this.#curr.copy(car.currPos);
+      return;
+    }
     if (!this.motor) {
       this.#pendingSpawn = { x: position.x, y: position.y, z: position.z, heading: heading ?? this.move.heading };
       return;

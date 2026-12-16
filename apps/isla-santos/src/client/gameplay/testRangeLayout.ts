@@ -21,9 +21,12 @@ export const RANGE_FIXTURES = {
   wall: { x0: -26, x1: -14, z: -22, half: 0.3, height: 3 },
   /** A 4 m block, x −5..1, z −29..−23. */
   block: { x0: -5, x1: 1, z0: -29, z1: -23, height: 4 },
+  /** Car park: a row of cars facing south (open ground to drive on), 4.2 m apart. */
+  carPark: { z: 14, spacing: 4.2, heading: Math.PI },
 } as const;
 
-const HALF = 150;
+/** Half the ground's size: room to drive (the fog hides the edge). */
+const HALF = 400;
 
 export interface RangeBox {
   /** Centre and half extents (m); optional rotation about x (ramps). */
