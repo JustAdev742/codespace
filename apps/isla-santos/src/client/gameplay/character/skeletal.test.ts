@@ -109,16 +109,18 @@ describe('skeletal retarget (shipped Meshy assets)', () => {
     }
   });
 
-  it('reports pelvis height through the gaits', async () => {
-    for (const id of ['protag-f', 'protag-m', 'police-m']) {
-      const c = await load(id);
+  it('keeps the pelvis up through every gait on every model', async () => {
+    // Generated skeletons have shorter legs and higher ankles than the body the gait table
+    // was tuned on; the gait scales to the leg (Froude) and balances the stance so the hips
+    // never sink into a crouch. Lowest pelvis height over the cycle, as a share of standing.
+    for (const a of CHARACTER_ASSETS) {
+      const c = await load(a.id);
       const bind = c.rig.joints.hips[1];
-      const rows = [1.4, 2.2, 3.2, 4.4, 7].map((speed) => {
+      for (const speed of [1.4, 2.2, 3.2, 4.4, 7]) {
         const s = run(c, speed, 4).slice(90);
-        const min = Math.min(...s.map((x) => x.hips));
-        return `${speed}:${(min / bind).toFixed(3)}`;
-      });
-      console.log(`${id} min hips / bind: ${rows.join(' ')}`);
+        const min = Math.min(...s.map((x) => x.hips)) / bind;
+        expect(min, `${a.id} at ${speed} m/s`).toBeGreaterThan(speed > 4 ? 0.88 : 0.85);
+      }
     }
   });
 });

@@ -188,13 +188,19 @@ async function main(): Promise<void> {
     const frames = num('frames', 6);
     const sim = await addActor(preset, new THREE.Vector3(), heading);
     for (let f = 0; f < t / DT; f++) step(sim, DT, speed, 0, crouch);
-    const cycle = 1 / Math.max(0.5, 0.93 + (speed - 1.4) * 0.12);
     const spacing = 0.8;
     const snaps: { pose: Pose; rootY: number; pos: THREE.Vector3 }[] = [];
-    const frameStep = Math.max(1, Math.round(cycle / frames / DT));
+    // Follow the animator's own gait clock, so the strip spans exactly one cycle whatever
+    // the cadence (it differs per leg length).
+    let travelled = 0;
+    let prev = sim.anim.phase;
     for (let i = 0; i < frames; i++) {
+      for (let guard = 0; travelled < i / frames && guard < 600; guard++) {
+        step(sim, DT, speed, 0, crouch);
+        travelled += (sim.anim.phase - prev + 1) % 1;
+        prev = sim.anim.phase;
+      }
       snaps.push({ pose: new Pose().copy(sim.anim.pose), rootY: sim.anim.rootY, pos: sim.pos.clone() });
-      for (let f = 0; f < frameStep; f++) step(sim, DT, speed, 0, crouch);
     }
     scene.remove(sim.model.root);
     for (let i = 0; i < frames; i++) {

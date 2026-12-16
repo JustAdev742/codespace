@@ -71,6 +71,14 @@ const GAIT_TABLE: number[][] = [
   [9.5,  1.90, 0.20, 0.42, 0.045, -1.0, 0.28, 1.05, 1.60, 0.14, 0.03, 0.006, 0.38, 0.00, 1.10, 0.42, 0.10],
 ];
 
+/**
+ * Hip-to-ankle length of the rig the gait table was tuned on (procedural body, 1.78 m).
+ * Other legs move dynamically similarly (equal Froude number v²/gL): a shorter leg takes
+ * quicker, shorter steps at the same speed, so its knees bend as much as the reference's
+ * rather than sinking the pelvis to reach a stride sized for longer legs.
+ */
+const REF_LEG = 0.864;
+
 function gaitAt(speed: number, out: Gait): Gait {
   const t = GAIT_TABLE;
   let i = 0;
@@ -175,6 +183,8 @@ export class Animator {
   readonly #restX: number[];
   /** Resting arm abduction per side (rad): hands just clear the hips. */
   readonly #armRest: [number, number];
+  /** sqrt(REF_LEG / leg): time scale between this leg and the gait table's. */
+  readonly #froude: number;
 
   #initialized = false;
   #phase = 0;
@@ -228,6 +238,7 @@ export class Animator {
       return THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(need / reach, -1, 1)), 0.02, 0.4) + 0.015;
     }) as [number, number];
     this.#pelvisY = j('hips').y;
+    this.#froude = THREE.MathUtils.clamp(Math.sqrt(REF_LEG / this.#legLen), 0.8, 1.25);
   }
 
   /** Hip-to-ankle length of the shorter leg. */
@@ -286,7 +297,15 @@ export class Animator {
     this.#rootY = Math.abs(dy) > 0.6 ? inp.position.y : inp.position.y - dy * Math.exp(-18 * dt);
     this.#lastPos.copy(inp.position);
 
-    const g = gaitAt(this.#speed / (1 + this.#crouch * 0.35), this.#g);
+    // Look the gait up at the speed that is dynamically similar for the reference leg, then
+    // scale its times and lengths back to this leg.
+    const fr = this.#froude;
+    const g = gaitAt((this.#speed * fr) / (1 + this.#crouch * 0.35), this.#g);
+    g.cadence *= fr;
+    const lengthScale = 1 / (fr * fr);
+    g.lift *= lengthScale;
+    g.bob *= lengthScale;
+    g.sway *= lengthScale;
     if (this.#crouch > 0.01) {
       g.cadence *= 1 - 0.12 * this.#crouch;
       g.lift *= 1 - 0.3 * this.#crouch;
@@ -433,8 +452,14 @@ export class Animator {
       const stance = g.duty / g.cadence;
       const roll = this.#ankleLocal(-g.toe, _v4).z * -1 - this.#ankleLocal(g.heel, _v3).z * -1;
       const excursion = Math.max(0, speed * stance - roll);
+      // Running: split the ankle's travel past the hip so touchdown and toe-off need the
+      // same pelvis height. Feet whose ankle sits high or whose ball is close to the ankle
+      // gain little height rolling onto the toes, so they land further ahead instead of
+      // trailing far behind at toe-off.
+      const run = smoothstep01((g.speed - 2.4) / 1.4);
+      const bias = run > 0 ? THREE.MathUtils.lerp(g.landBias, this.#balancedLanding(excursion, g), run) : g.landBias;
       // Distance from the landing point to the hip, along the travel direction.
-      ahead = excursion * g.landBias + this.#ankleLocal(g.heel, _v3).z;
+      ahead = excursion * bias + this.#ankleLocal(g.heel, _v3).z;
       ahead = Math.min(ahead, this.legLength * 0.62);
     }
     const lateral = this.#restX[f.side < 0 ? 0 : 1]! * g.spread * (1 + 0.25 * this.#crouch);
@@ -446,6 +471,25 @@ export class Animator {
     );
     out.y = this.#groundAt(inp, out.x, out.z);
     return out;
+  }
+
+  /**
+   * Share of a stance's ankle travel (past the hip) that lies ahead of the hip at touchdown,
+   * chosen so the leg reaches the heel strike and the toe-off with the hips at one height.
+   */
+  #balancedLanding(excursion: number, g: Gait): number {
+    if (excursion < 1e-3) return g.landBias;
+    const L = this.legLength;
+    const aStrike = this.#ankleLocal(g.heel, _v3).y;
+    const aToeOff = this.#ankleLocal(-g.toe, _v3).y;
+    const reach = (d: number) => Math.sqrt(Math.max(0, L * L - d * d));
+    let lo = 0, hi = excursion;
+    for (let i = 0; i < 14; i++) {
+      const m = (lo + hi) / 2;
+      if (aStrike + reach(m) > aToeOff + reach(excursion - m)) lo = m;
+      else hi = m;
+    }
+    return THREE.MathUtils.clamp((lo + hi) / 2 / excursion, 0.3, 0.6);
   }
 
   #advanceSwing(f: Foot, inp: LocomotionInput, g: Gait, dt: number): void {
