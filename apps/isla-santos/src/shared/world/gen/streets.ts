@@ -28,7 +28,7 @@ import type { DistrictSpec, MapSpec } from '../spec';
 import { M_BEACH, M_LAKE, M_LAND, M_NEAR_WATER, M_PARK, M_PLAZA, M_RESTRICTED, type LandMask } from './mask';
 import { NameAllocator, themeOf, type NameKind } from './names';
 import { gradNoise, subSeed } from './noise';
-import { routeGradeLimited, smoothedTerrain, switchbackClimb, type RouteTerrain } from './router';
+import { despike, fillet, removeLoops, routeGradeLimited, smoothedTerrain, switchbackClimb, type RouteTerrain } from './router';
 import { SegmentGrid } from './spatial';
 import type { TerrainModel } from './terrain';
 import type { TrunkBuild } from './trunk';
@@ -380,7 +380,8 @@ function windingStreets(ctx: StreetContext, d: DistrictSpec, poly: Vec2[], names
         const lo = field.height(p[0], p[1]) <= field.height(qx, qz) ? p : q, hi = lo === p ? q : p;
         const r = switchbackClimb([lo, hi], field, { grade: 0.1, halfWidth: Math.max(60, dd * 0.6), hairpinRadius: 9, hairpinSearch: 60, blocked: (x, z) => !ok(x, z) });
         if (r.reached && polylineLength(r.points) < dd * 6) {
-          const pts = [...r.points, hi];
+          // Round the hand-over corner and any spike so the climb reads as a driven lane.
+          const pts = fillet(despike(removeLoops([...r.points, hi]), 100, 12), 30, 6, 4);
           path = lo === p ? pts : pts.reverse();
         }
       }
