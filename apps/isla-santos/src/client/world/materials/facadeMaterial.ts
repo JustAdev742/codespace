@@ -10,7 +10,8 @@
  *   reveal    the ray may hit the jamb, sill or head of the opening before it reaches the glass,
  *             so windows sit visibly inside the wall and their depth changes with the view
  *   glass     frames and mullions lie in the glass plane; each pane tilts a hair, which breaks
- *             up reflections the way real glazing does
+ *             up reflections the way real glazing does. Glass mirrors the street in front of it
+ *             (materials/facadeReflect.ts), not only the sky
  *   room      behind the glass the ray is intersected with a room the size of the bay (interior
  *             mapping): ceiling with light fittings, floor, side walls, a back wall with
  *             furniture; blinds are drawn in some windows. Rooms are dim by day and some are lit
@@ -26,6 +27,7 @@
 import * as THREE from 'three';
 import { CLS, FACADE_LAYERS, LAYER, PATTERN, SHOPFRONT, SIGN_COLS, SIGN_ROWS } from '../build/facadeStyles';
 import { DETAIL_GLSL } from './facadeDetail';
+import { REFLECT_APPLY, REFLECT_GLSL } from './facadeReflect';
 import { INTERIOR_DECLS, INTERIOR_GLSL } from './facadeInterior';
 import { OFF_SPREAD, OFF_START, ON_SPREAD, ON_START, ROOM_LAMP } from './facadeNight';
 import type { FacadeTextures } from './facadeTextures';
@@ -59,7 +61,8 @@ varying vec3 vTint;
 varying vec3 vFPos;
 varying vec3 vFNrm;
 
-struct FSurf { vec3 albedo; vec3 normal; float rough; float metal; vec3 emit; float ao; };
+// refl: how much of the street the surface mirrors in place of the environment's horizon (glass).
+struct FSurf { vec3 albedo; vec3 normal; float rough; float metal; vec3 emit; float ao; float refl; };
 
 // Texture gradients of the surface coordinates (per pixel), shared by every lookup so that
 // jumps in the looked-up position (reveals, rooms) cannot pick a wrong mip level.
@@ -69,6 +72,10 @@ vec2 fGy;
 // patterns (blind slats, shelves, light fittings) fade to their average as it rises.
 vec2 fPx;
 float fTiny;
+// For the mirrored street (materials/facadeReflect.ts): 1 where the building stands among towers,
+// and the angle one pixel spans (radians).
+float fMirrorTall;
+float fMirrorAngle;
 
 float fHash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -104,6 +111,7 @@ FSurf fMix(FSurf a, FSurf b, float t) {
   r.metal = mix(a.metal, b.metal, t);
   r.emit = mix(a.emit, b.emit, t);
   r.ao = mix(a.ao, b.ao, t);
+  r.refl = mix(a.refl, b.refl, t);
   return r;
 }
 
@@ -199,8 +207,11 @@ ${INTERIOR_GLSL}
 void fGlass(vec2 q, vec2 cell, vec2 win, vec2 id, vec3 rd, vec3 glassCol, float reflect, vec3 N, vec3 T, vec3 Bt, float kind, float share, float warm, float D, inout FSurf s) {
   q = clamp(q, vec2(0.0), cell);
   vec3 h = fHash3(id * 1.37 + vFb.y * 91.7);
-  vec2 tilt = (fHash3(id * 2.71 + 3.1).xy - 0.5) * 0.03;
+  // The tilt shows as a broken reflection while a pane spans a few pixels; smaller, it would
+  // only make the mirrored street sparkle.
+  vec2 tilt = (fHash3(id * 2.71 + 3.1).xy - 0.5) * 0.03 * (1.0 - smoothstep(0.04, 0.25, max(fPx.x, fPx.y)));
   s.normal = normalize(N + T * tilt.x + Bt * tilt.y);
+  s.refl = 1.0;
   s.albedo = glassCol * 0.55;
   s.metal = reflect;
   s.rough = 0.06;
@@ -287,6 +298,7 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
   FSurf wall;
   wall.emit = vec3(0.0);
   wall.ao = 1.0;
+  wall.refl = 0.0;
   int st = int(vFb.x + 0.5);
   vec4 s0 = texelFetch(uStyleTex, ivec2(0, st), 0);
   vec4 s1 = texelFetch(uStyleTex, ivec2(1, st), 0);
@@ -319,6 +331,7 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
     wall.metal = s3.a * 0.9;
     wall.rough = 0.09;
     wall.normal = N;
+    wall.refl = 1.0;
   } else {
     fLayer(curtain ? ${LAYER.Concrete} : wallLayer, uv, vTint, T, Bt, N, texFade, wall);
     // Weathering: broad blotches, and grime where rain splashes up from the pavement.
@@ -326,7 +339,10 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
     wall.albedo *= mix(0.8, 1.0, smoothstep(0.0, 1.0, y));
   }
   // A glass tower stands on a stone base at street level (materials/facadeDetail.ts).
-  if (curtain && facing > 0 && y < vFb.z) fPodium(uv, T, Bt, N, texFade, wall);
+  if (curtain && facing > 0 && y < vFb.z) {
+    fPodium(uv, T, Bt, N, texFade, wall);
+    wall.refl = 0.0;
+  }
   if (pattern == ${PATTERN.Containers}) {
     // One colour per container, dark joints between them.
     float bw0 = L / max(bays, 1.0);
@@ -496,6 +512,7 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
   bool entrance = content > 3.5 && doorU >= 0.0 && abs(u - doorU) < 1.9;
 
   FSurf op = wall;
+  op.refl = 0.0;
   vec2 q;
   vec2 sideN;
   float depth;
@@ -545,7 +562,7 @@ FSurf fWall(vec3 T, vec3 Bt, vec3 N, vec3 rd, float texFade, vec2 px) {
     glass.emit = vec3(0.0);
     vec2 pane = floor(vec2(rect.x < -100.0 ? q.x / cell.x : a.x / size.x, a.y / size.y) * vec2(panesX, panesY));
     fGlass(q, cell, rect.yw, id, rd, s3.rgb, content > 0.5 ? min(s3.a, 0.3) : s3.a, N, T, Bt, kind, content > 0.5 ? 1.0 : s6.x, s6.y, roomD, glass);
-    glass.normal = normalize(glass.normal + T * (fHash(pane + id * 7.0) - 0.5) * 0.012);
+    glass.normal = normalize(glass.normal + T * (fHash(pane + id * 7.0) - 0.5) * 0.012 * (1.0 - smoothstep(0.04, 0.25, max(px.x, px.y))));
     FSurf frame = op;
     frame.albedo = frameCol;
     frame.normal = N;
@@ -589,6 +606,7 @@ FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
   FSurf wall;
   wall.emit = vec3(0.0);
   wall.ao = 1.0;
+  wall.refl = 0.0;
   int st = int(vFb.x + 0.5);
   vec4 s0 = texelFetch(uStyleTex, ivec2(0, st), 0);
   vec4 s1 = texelFetch(uStyleTex, ivec2(1, st), 0);
@@ -612,6 +630,7 @@ FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
   glass.albedo = s3.rgb * 0.55;
   glass.metal = s3.a;
   glass.rough = 0.1;
+  glass.refl = 1.0;
   vec3 lamp = fLampColor(s6.y);
   // The window this pixel is in (the same grid as fWall) and how lit it is.
   float gfH = vFb.z;
@@ -628,6 +647,7 @@ FSurf fWallFar(vec3 N, vec3 T, vec3 Bt, float texFade) {
     wall.albedo = s4.rgb * 0.55;
     wall.metal = s3.a * 0.9;
     wall.rough = 0.1;
+    wall.refl = 1.0;
   }
   return fMix(wall, glass, ratio);
 }
@@ -638,6 +658,7 @@ const MAIN = /* glsl */ `
 FSurf fs;
 fs.emit = vec3(0.0);
 fs.ao = 1.0;
+fs.refl = 0.0;
 {
   vec3 N = normalize(vFNrm);
   vec3 T;
@@ -649,6 +670,7 @@ fs.ao = 1.0;
   vec3 V = vFPos - cameraPosition;
   float dist = length(V);
   V /= max(dist, 1e-4);
+  fMirrorAngle = length(fwidth(V)) * 0.7;
   vec3 rd = vec3(dot(V, T), dot(V, Bt), max(-dot(V, N), 0.0));
   fGx = dFdx(vFa.xy);
   fGy = dFdy(vFa.xy);
@@ -659,6 +681,8 @@ fs.ao = 1.0;
   float texFade = smoothstep(70.0, 320.0, dist) * 0.75;
   int cls = int(vFa.w + 0.5);
   int st = int(vFb.x + 0.5);
+  int pat0 = int(texelFetch(uStyleTex, ivec2(0, st), 0).y + 0.5);
+  fMirrorTall = pat0 == ${PATTERN.Curtain} || pat0 == ${PATTERN.Ribbon} || vFa.y > 45.0 ? 1.0 : 0.0;
   if (cls == ${CLS.Wall}) {
     float farK = smoothstep(0.3, 1.1, max(px.x, px.y));
     if (farK >= 1.0) fs = fWallFar(N, T, Bt, texFade);
@@ -738,6 +762,7 @@ fs.ao = 1.0;
       fs.metal = s3.a * 0.9;
       fs.rough = 0.1;
       fs.normal = N;
+      fs.refl = 1.0;
     } else {
       fLayer(int(s0.x + 0.5), vFa.xy, vTint, T, Bt, N, texFade, fs);
       fs.albedo *= mix(0.87, 1.05, fNoise(vec2(vFa.x * 0.11, vFa.y * 0.045) + vFb.y * 37.0));
@@ -792,6 +817,8 @@ export function createFacadeMaterial(tex: FacadeTextures, signs: THREE.Texture, 
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(fs.metal, 0.0, 1.0);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fs.normal, 0.0)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fs.emit;')
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n${REFLECT_GLSL}`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${REFLECT_APPLY}`)
       // Clear glass (fs.metal < 0): a pane mirrors about a tenth of what faces it.
       .replace(
         '#include <lights_physical_fragment>',
