@@ -8,7 +8,9 @@
  *                                  cars with a driver, or a tier: 'rail', 'parked', 'physics')
  *   trafficCar(id)                 one car in full (its junction, the signal aspect it faces)
  *   trafficSignals(x, z, r = 80)   signal junctions near a point with every approach's aspect
- *   trafficEnv(night, wet, hours)  force night (0..1), wetness (0..1), hour of day; null = real
+ *   trafficEnv(night, wet, hours, darken)  force night (0..1), wetness (0..1), hour of day; null =
+ *                                  real. `darken` also dims the scene's own lights and sky by hand,
+ *                                  to judge lamps before the sky system brings real nights
  *   trafficFill(n)                 exactly n cars on the road at once (null: back to normal)
  *   trafficTiming(reset)           exact mean cost per fixed step and per frame since the reset
  *   trafficPromote(id)             make a light-weight car a physics car
@@ -186,13 +188,20 @@ export function registerTrafficDebug(sys: TrafficSystem): void {
     }
     return out.sort((a, b) => (a.d as number) - (b.d as number));
   });
-  registerDebug('trafficEnv', (night: unknown, wetness: unknown, hours: unknown) => {
+  registerDebug('trafficEnv', (night: unknown, wetness: unknown, hours: unknown, darken: unknown) => {
     const o = sys.conditions.override;
     const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
     o.night = num(night);
     o.wetness = num(wetness);
     o.hours = num(hours);
-    return { hours: sys.conditions.hours(), night: sys.conditions.night(), wetness: sys.conditions.wetness() };
+    // Until the sky system brings real nights, lamps are judged in a scene darkened by hand.
+    const amount = darken ? Math.max(0, Math.min(1, o.night ?? 0)) : 0;
+    if (amount > 0) (sys.darkroom ??= new Darkroom(sys.ctx.get(SceneToken))).set(amount);
+    else if (sys.darkroom) {
+      sys.darkroom.set(0);
+      sys.darkroom = null;
+    }
+    return { hours: sys.conditions.hours(), night: sys.conditions.night(), wetness: sys.conditions.wetness(), darkened: amount };
   });
   registerDebug('trafficFill', (n: unknown) => {
     sys.forcedTarget = n === null || n === undefined ? null : Math.max(0, Math.floor(Number(n)));
@@ -236,6 +245,57 @@ export function registerTrafficDebug(sys: TrafficSystem): void {
     sys.parking.reset();
     return { scale: sys.parking.scale };
   });
+}
+
+// --- darkroom ------------------------------------------------------------------------------------
+
+const NIGHT_SKY = new THREE.Color(0.012, 0.016, 0.03);
+
+/**
+ * Debug only: dims every light in the scene that is not a car's, and the sky and haze with them.
+ * Nothing in the game uses it; night comes from EnvironmentToken.
+ */
+export class Darkroom {
+  readonly #scene: THREE.Scene;
+  readonly #lights = new Map<THREE.Light, number>();
+  readonly #hidden: THREE.Object3D[] = [];
+  #amount = 0;
+
+  constructor(scene: THREE.Scene) {
+    this.#scene = scene;
+  }
+
+  set(amount: number): void {
+    this.#amount = amount;
+    for (const o of this.#scene.children) {
+      const light = o as THREE.Light;
+      if (!light.isLight || light.name === 'headlights') continue;
+      if (!this.#lights.has(light)) this.#lights.set(light, light.intensity);
+    }
+    for (const [light, base] of this.#lights) light.intensity = base * (1 - 0.95 * amount);
+    if (amount <= 0) {
+      for (const o of this.#hidden) o.visible = true;
+      this.#hidden.length = 0;
+      this.#lights.clear();
+    }
+  }
+
+  /** Every frame, after the sky system has set its colours. */
+  apply(): void {
+    if (this.#amount <= 0) return;
+    const scene = this.#scene;
+    const fog = scene.fog as THREE.FogExp2 | null;
+    fog?.color.lerp(NIGHT_SKY, this.#amount);
+    if ((scene.background as THREE.Color | null)?.isColor) (scene.background as THREE.Color).lerp(NIGHT_SKY, this.#amount);
+    // A sky dome would shine through: hide it while it is dark.
+    for (const o of scene.children) {
+      const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (mat && mat.name === 'sky-dome' && this.#amount > 0.5 && o.visible) {
+        o.visible = false;
+        if (!this.#hidden.includes(o)) this.#hidden.push(o);
+      }
+    }
+  }
 }
 
 // --- overlay -------------------------------------------------------------------------------------

@@ -47,7 +47,7 @@ import { NO_DRIVE } from '../vehicles/sim';
 import { VehiclesToken, type EngineSource, type Vehicle, type VehicleSystem } from '../vehicles/system';
 import { Car, engineRpm, MODELS, TIER } from './cars';
 import { CFG } from './config';
-import { registerTrafficDebug, TrafficOverlay } from './debug';
+import { registerTrafficDebug, type Darkroom, type TrafficOverlay } from './debug';
 import { Fleet } from './fleet';
 import { Parking } from './parking';
 import { drive, report } from './pilot';
@@ -124,6 +124,8 @@ export class TrafficSystem implements System {
   /** Milliseconds: graph and index build, and smoothed costs per fixed step and per frame. */
   readonly timing = { buildMs: 0, fixedMs: 0, simMs: 0, frameMs: 0, fixedPeak: 0, sumFixed: 0, sumSim: 0, sumFrame: 0, nFixed: 0, nFrame: 0 };
   overlay: TrafficOverlay | null = null;
+  /** Debug: a scene darkened by hand to judge lamps in (debug.ts). */
+  darkroom: Darkroom | null = null;
 
   readonly #pool: Car[] = [];
   readonly #byVehicle = new Map<Vehicle, Car>();
@@ -925,6 +927,7 @@ export class TrafficSystem implements System {
     fleet.end();
     this.#sounds();
     this.overlay?.update();
+    this.darkroom?.apply();
     const T = this.timing;
     const ms = performance.now() - t0;
     T.frameMs += (ms - T.frameMs) * 0.05;
@@ -974,6 +977,7 @@ export class TrafficSystem implements System {
     this.vehicles.onPlaced = null;
     for (const list of [this.rail, this.parked, this.phys]) for (const car of [...list]) this.remove(car);
     this.overlay?.dispose();
+    this.darkroom?.set(0);
     this.fleet.dispose();
   }
 }
