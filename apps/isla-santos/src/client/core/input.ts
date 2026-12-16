@@ -42,8 +42,10 @@ export const DEFAULT_KEYS: KeyBindings = {
 };
 
 // Standard mapping: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back, 9 Start, 10 LS, 11 RS, 12-15 dpad U/D/L/R
+// On foot A sprints (held) and X jumps; B is melee, or reload with a gun out (combat picks by
+// context). In a vehicle A is the handbrake.
 export const DEFAULT_PAD: PadBindings = {
-  jump: [0], handbrake: [0], confirm: [0], enterVehicle: [3], interact: [3], cancel: [1], melee: [1], reload: [2],
+  jump: [2], handbrake: [0], confirm: [0], enterVehicle: [3], interact: [3], cancel: [1], melee: [1], reload: [1],
   crouch: [10], sprint: [0], cover: [5], aim: [6], fire: [7], brake: [6], throttle: [7], horn: [10],
   nextWeapon: [5], prevWeapon: [4], lookBehind: [11], cameraMode: [8], pause: [9], map: [8], phone: [12],
   radioNext: [15], radioPrev: [14], headlights: [13], ascend: [5], descend: [4],

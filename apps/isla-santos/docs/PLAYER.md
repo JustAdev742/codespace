@@ -1,0 +1,130 @@
+# Player: controller, body, animation and camera
+
+Code: `src/client/gameplay/player/` (controller, body, camera, remote players) and
+`src/client/gameplay/character/` (models, skeleton retarget, procedural animator).
+
+## How a step runs
+
+| Stage | File | What it does |
+|---|---|---|
+| Controls | `player.ts` | Reads the stick or WASD relative to the camera's view. Jump and crouch presses count once per rendered frame. |
+| Movement model | `movement.ts` | Turns intent into speed, travel direction, facing, jumps, crouch and swimming. Pure functions with no physics, unit-tested on their own. |
+| Body | `body.ts` | A kinematic cylinder (radius 0.3 m, height 1.8 m) moved by Rapier's character controller. |
+| Motor | `motor.ts` | The movement model and the body stepped together. Both the player and the physics tests use it. |
+| Avatar | `avatar.ts` | The Meshy model, posed by the procedural animator (`character/animator.ts`) at the interpolated position. |
+| Camera | `camera.ts` | Third-person orbit camera with collision. |
+
+The fixed step runs at 60 Hz before physics. Rendered frames interpolate between the last two
+fixed positions, so motion is smooth at any frame rate.
+
+## Movement feel
+
+| | Value |
+|---|---|
+| Walk / run / sprint | 1.6 / 4.2 / 7.0 m/s (a light stick push walks, a full push runs) |
+| Crouch / crouch sprint | 1.3 / 2.2 m/s |
+| Swim / swim sprint | 1.4 / 2.4 m/s |
+| Reach full speed / stop | about 0.5 s / 0.3 s |
+| Jump | 0.8 m apex. Coyote time 0.12 s, input buffer 0.14 s. |
+| Steps climbed without a jump | up to 0.36 m (kerbs, stairs). A 0.5 m crate needs a jump; a 1 m crate cannot be jumped onto. |
+| Slopes | Walkable up to 48°. Steeper slopes slide. |
+
+All top speeds stay under the online server's on-foot limits, so its movement validator never
+corrects an honest player.
+
+Other behaviours:
+
+- **Turning.** Turns are quick at low speed and arc wider at a sprint. Reversing at speed skids to a stop first.
+- **Walls.** Running into a wall head-on stops the body. A glancing wall is slid along.
+
+## Why the body is a cylinder, and moves in two passes
+
+The first version used a capsule and one combined move per step. It stopped on the first stair
+at walking pace. A headless Rapier study (stairs of 0.18 × 0.30 m, a 0.15 m kerb, a 0.5 m crate,
+20° and 55° ramps, speeds from 0.3 to 7 m/s) found two causes:
+
+1. **A capsule's round bottom perches on step edges.** A slow step-up then rides up the edge
+   instead of stepping, so the body stops. A flat bottom lands on the step's top face.
+2. **Rapier only steps up on a level move.** The small downward push that keeps the feet on
+   slopes pointed slow moves into the floor first, so the step was never tried.
+
+So a grounded move is now split into two passes:
+
+1. **Level.** Slides along walls and steps up kerbs and stairs. On the rare move where Rapier
+   refuses a step it should take, `body.ts` takes the step itself: rise, move forward at least
+   4 cm, land on a walkable top.
+2. **Down.** Moves down to the ground within 0.32 m, which follows slopes and stairs down. With no
+   ground in reach, the body starts to fall.
+
+In the air the body makes one combined move, with stepping off. Otherwise Rapier steps in mid-air
+too and pops a jump onto ledges up to 1.16 m high. Getting onto a ledge will be a climb move with
+its own animation.
+
+A flat bottom rests on its uphill rim on a slope, about 0.1 m above the slope at the centre on
+20°. On screen the feet therefore stand on the ground under the body's centre, found with a ray.
+
+Measured results, in `motor.test.ts`, which runs against real Rapier:
+
+- **Stairs.** The body climbs all ten steps at 0.58, 1.6, 4.2 and 7 m/s, never leaves the ground,
+  and loses at most 20 % of its speed.
+- **Stairs down at a run.** The body stays on its feet the whole way.
+- **Other fixtures.** The tests also cover the kerb, both crates, both ramps, the wall stop and
+  slide, the jump, a 1.8 m ledge drop, and wading into the pool and out again.
+
+## Camera
+
+- **Orbit and framing.** The camera orbits with the mouse or right stick (pitch −72° to +43°). It
+  looks over the right shoulder, pulls back as speed rises, and widens the view 5° at a sprint.
+- **Collision.** A 0.22 m sphere is swept from the pivot. The camera moves in at once when blocked
+  and eases back out.
+- **Gamepad.** The camera drifts back behind a moving player when the stick is left alone.
+- **Swimming.** The camera looks at the head and stays 0.3 m above the water. There is no
+  underwater view yet.
+- **Overrides.** It steps aside for any `camera:override` owner, such as photo mode or cutscenes.
+
+## Controls (on foot)
+
+| Action | Keyboard and mouse | Gamepad (standard mapping) |
+|---|---|---|
+| Move | W A S D / arrows | Left stick |
+| Look | Mouse | Right stick |
+| Sprint | Left Shift (hold) | A (hold) |
+| Walk | Left Alt (hold) | Light stick push |
+| Jump | Space | X |
+| Crouch (toggle) | Left Ctrl or C | Left stick click |
+
+Movement doesn't use the other on-foot bindings yet. They are defined in `core/input.ts`: interact
+E / Y, enter vehicle F / Y, aim and fire on the mouse buttons / LT and RT, reload R / B, melee
+Q / B, cover V / RB.
+
+## Testing it
+
+```bash
+npx vitest run src/client/gameplay/player       # movement model + motor against real Rapier
+npx playwright test tests/e2e/player.spec.ts     # the running game: walk, stairs, jump, swim
+```
+
+With no city loaded (the world lane is not merged on this branch), the game boots into the
+**test range**, a development level whose fixtures exercise all of the above. Its layout is in
+`src/client/gameplay/testRangeLayout.ts`. It is not part of Isla Santos.
+
+Debug commands, from the console or tests through `window.__ISLA__.call(...)`:
+
+| Command | What it does |
+|---|---|
+| `player` | Returns the snapshot plus grounded and settling. |
+| `teleport(x, y, z, heading?)` | Moves the player to a point. |
+| `respawn(x, z, heading?)` | Drops the player onto the ground at x, z. |
+| `playerIntent(x, z, sprint, frames, jump?, crouch?)` | Scripts movement in world space. |
+| `camera` | Returns the camera's position, pivot, yaw, pitch and distance. |
+| `advance(frames, dt)` | Runs fixed steps now. |
+
+## Known limits
+
+- **No climb, vault or ledge grab yet.** Ledges above a jump need them.
+- **No underwater view or diving.** Swimming stays at the surface.
+- **Crouching does not shrink the body.** Crouching under low obstacles does not work yet.
+- **No ragdoll, cover, aiming or combat stance yet.** These come with combat.
+- **No moving platforms.** Standing on a moving vehicle does not carry the player.
+- **Remote players are extrapolated from snapshots** (up to 0.25 s) and eased into place. They
+  have no lag compensation.

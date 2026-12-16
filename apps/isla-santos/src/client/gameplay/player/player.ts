@@ -1,0 +1,363 @@
+/**
+ * The local player: controls → movement model → physical body → animated Meshy body,
+ * followed by the third-person camera.
+ *
+ * Fixed steps (60 Hz, before physics): read the controls relative to the camera, advance the
+ * movement model, move the body. Rendered frames: interpolate between the last two fixed
+ * positions and animate the body there, so motion is smooth at any display rate. On screen
+ * the feet stand on the ground under the body's centre (the animator eases steps).
+ *
+ * Provides LocalPlayerApi: the HUD reads its snapshot, the online client sends it to the server
+ * and applies the server's corrections through teleport().
+ */
+import * as THREE from 'three';
+import type { BootOptions } from '../../boot';
+import { AudioToken, WorldQueryToken, type AudioApi, type LocalPlayerApi, type PlayerSnapshot, type Vec3Like, type WorldQueryApi } from '../../core/contracts';
+import type { Context } from '../../core/context';
+import { registerDebug } from '../../core/debug';
+import { EngineToken, Phase, type Engine, type System } from '../../core/engine';
+import { InputToken, type Input } from '../../core/input';
+import { interactionGroups, Layer, PhysicsToken, type PhysicsWorld } from '../../physics/physics';
+import { SceneToken } from '../../render/renderer';
+import { FIRST_SPAWNS } from '../../../shared/services/catalogSpawns';
+import type { FootstepEvent } from '../character/animator';
+import type { CharacterLibrary } from '../character/library';
+import { CharacterAvatar } from './avatar';
+import { BODY } from './body';
+import type { ThirdPersonCamera } from './camera';
+import { CharacterMotor } from './motor';
+import { createMoveState, gaitOf, modeOf, type MoveIntent, type MoveState } from './movement';
+
+const GROUND_FILTER = interactionGroups(Layer.Character, Layer.Static | Layer.Terrain | Layer.Vehicle);
+const TAU = Math.PI * 2;
+const wrap = (a: number) => {
+  a = (a + Math.PI) % TAU;
+  return (a < 0 ? a + TAU : a) - Math.PI;
+};
+
+export interface PlayerOptions {
+  /** Character model id (catalog.ts). */
+  modelId: string;
+  /** Spawn point (feet) and facing; y is a hint, the player settles onto the ground. */
+  spawn: { x: number; z: number; yHint: number; heading: number };
+}
+
+/** Spawn from `?spawn=x,z[,heading]`, else the first story spawn (Plaza de los Santos). */
+export function spawnFromParams(params: URLSearchParams): PlayerOptions['spawn'] {
+  const raw = params.get('spawn');
+  if (raw) {
+    const [x, z, h] = raw.split(',').map(Number);
+    if (Number.isFinite(x) && Number.isFinite(z)) return { x: x!, z: z!, yHint: 60, heading: Number.isFinite(h) ? h! : 0 };
+  }
+  const s = FIRST_SPAWNS[0]!;
+  return { x: s.position[0], z: s.position[1], yHint: s.yHint, heading: s.heading };
+}
+
+export class PlayerSystem implements System, LocalPlayerApi {
+  readonly name = 'player';
+  readonly phase = Phase.PreSimulation;
+
+  readonly move: MoveState;
+  avatar!: CharacterAvatar;
+  motor: CharacterMotor | null = null;
+
+  #engine!: Engine;
+  #input!: Input;
+  #physics!: PhysicsWorld;
+  #world: WorldQueryApi | null = null;
+  #audio: AudioApi | null = null;
+  #scene!: THREE.Scene;
+  readonly #prev = new THREE.Vector3();
+  readonly #curr = new THREE.Vector3();
+  readonly #render = new THREE.Vector3();
+  #prevHeading = 0;
+  #crouch = 0;
+  #health = 100;
+  #armor = 0;
+  /** Waiting for the world's colliders under the spawn before physics takes over. */
+  #settling = true;
+  #settleTime = 0;
+  #pendingSpawn: { x: number; y: number | null; z: number; heading: number } | null = null;
+  #jumpFrame = -1;
+  #crouchFrame = -1;
+  readonly #intent: MoveIntent = { x: 0, z: 0, sprint: false, walk: false, jump: false, crouchToggle: false };
+  readonly #snapshot: PlayerSnapshot = {
+    position: { x: 0, y: 0, z: 0 }, heading: 0, velocity: { x: 0, y: 0, z: 0 }, mode: 'onfoot', gait: 0,
+    crouched: false, aiming: false, weapon: null, health: 100, armor: 0, vehicle: null,
+  };
+
+  constructor(
+    readonly library: CharacterLibrary,
+    readonly camera: ThirdPersonCamera,
+    readonly opts: PlayerOptions,
+  ) {
+    this.move = createMoveState(opts.spawn.heading);
+    this.#pendingSpawn = { x: opts.spawn.x, y: null, z: opts.spawn.z, heading: opts.spawn.heading };
+    // Until the player is placed, the camera (and world streaming around it) look at the spawn.
+    this.#prev.set(opts.spawn.x, opts.spawn.yHint, opts.spawn.z);
+    this.#curr.copy(this.#prev);
+    this.#render.copy(this.#prev);
+  }
+
+  init(ctx: Context): void {
+    this.#engine = ctx.get(EngineToken);
+    this.#input = ctx.get(InputToken);
+    this.#physics = ctx.get(PhysicsToken);
+    this.#world = ctx.tryGet(WorldQueryToken) ?? null;
+    this.#audio = ctx.tryGet(AudioToken) ?? null;
+    this.#scene = ctx.get(SceneToken);
+
+    this.avatar = new CharacterAvatar(this.library, this.opts.modelId, {
+      ground: (x, z, yHint) => this.groundAt(x, z, yHint),
+      onFootstep: (e) => this.#footstep(e),
+    });
+    this.avatar.setVisible(false);
+    this.#scene.add(this.avatar.root);
+    const s = this.opts.spawn;
+    this.motor = new CharacterMotor(this.#physics, { x: s.x, y: s.yHint, z: s.z }, this.move);
+    this.camera.snapBehind(s.heading);
+    this.#syncCameraTarget();
+
+    registerDebug('player', () => {
+      const p = this.snapshot();
+      return { ...p, position: { ...p.position }, velocity: { ...p.velocity }, grounded: this.move.grounded, settling: this.#settling, model: this.opts.modelId, loaded: this.avatar.loaded };
+    });
+    registerDebug('teleport', (x: number, y: number, z: number, heading?: number) => {
+      this.teleport({ x, y, z }, heading);
+      return true;
+    });
+    registerDebug('respawn', (x: number, z: number, heading?: number) => {
+      this.#pendingSpawn = { x, y: null, z, heading: heading ?? this.move.heading };
+      this.#settling = true;
+      this.#settleTime = 0;
+      return true;
+    });
+    /** Drive the player from tests: intent in world space for `frames` fixed steps. */
+    registerDebug('playerIntent', (x: number, z: number, sprint = false, frames = 60, jump = false, crouch = false) => {
+      this.#scripted = { x, z, sprint, frames, jump, crouch };
+      return true;
+    });
+  }
+
+  #scripted: { x: number; z: number; sprint: boolean; frames: number; jump: boolean; crouch: boolean } | null = null;
+
+  /** Walkable height under (x, z), searching down from yHint. */
+  groundAt(x: number, z: number, yHint: number): number | null {
+    const hit = this.#physics.raycast({ x, y: yHint + 0.6, z }, { x: 0, y: -1, z: 0 }, 3, GROUND_FILTER, this.motor?.body.body);
+    if (hit) return hit.point.y;
+    return null;
+  }
+
+  // --- fixed step ------------------------------------------------------------------------
+
+  fixedUpdate(dt: number): void {
+    const motor = this.motor;
+    if (!motor) return;
+    if (this.#settling) {
+      this.#settle(dt);
+      return;
+    }
+    const s = this.move;
+    this.#readIntent();
+    const feet = motor.body.feet;
+    const water = this.#world?.waterLevel(feet.x, feet.z) ?? null;
+    this.#prev.copy(this.#curr);
+    this.#prevHeading = s.heading;
+    motor.step(this.#intent, water, dt);
+    this.#curr.set(feet.x, motor.body.grounded && !s.swimming ? this.#feetOnGround(feet) : feet.y, feet.z);
+    // Fell out of the world (no collider below): put the player back on the ground.
+    if (feet.y < -200) this.#respawnHere();
+  }
+
+  /**
+   * Where the feet stand on screen: the ground under the body's centre, which on a slope is
+   * a little below the flat-bottomed body (it rests on its uphill rim). Over an edge, with
+   * the ground far below the centre, the body's own height.
+   */
+  #feetOnGround(feet: Vec3Like): number {
+    const hit = this.#physics.raycast({ x: feet.x, y: feet.y + 0.3, z: feet.z }, { x: 0, y: -1, z: 0 }, 0.3 + BODY.snapDown, GROUND_FILTER, this.motor?.body.body);
+    return hit && hit.normal.y > 0.6 ? Math.min(feet.y, hit.point.y) : feet.y;
+  }
+
+  #readIntent(): void {
+    const intent = this.#intent;
+    const input = this.#input;
+    const frame = this.#engine.frame;
+    const scripted = this.#scripted;
+    if (scripted) {
+      intent.x = scripted.x;
+      intent.z = scripted.z;
+      intent.sprint = scripted.sprint;
+      intent.walk = false;
+      // Jump and crouch toggle fire on the first scripted step only.
+      intent.jump = scripted.jump;
+      intent.crouchToggle = scripted.crouch;
+      scripted.jump = scripted.crouch = false;
+      if (--scripted.frames <= 0) this.#scripted = null;
+      return;
+    }
+    if (this.camera.overridden || !input.gameplayEnabled) {
+      intent.x = intent.z = 0;
+      intent.sprint = intent.walk = intent.jump = intent.crouchToggle = false;
+      return;
+    }
+    const mx = input.axis('moveX'), my = input.axis('moveY');
+    // Camera-relative: forward is where the camera looks.
+    const yaw = this.camera.yaw;
+    const fx = Math.sin(yaw), fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw), rz = Math.sin(yaw);
+    let x = fx * my + rx * mx, z = fz * my + rz * mx;
+    const len = Math.hypot(x, z);
+    if (len > 1) {
+      x /= len;
+      z /= len;
+    }
+    intent.x = x;
+    intent.z = z;
+    intent.sprint = input.down('sprint');
+    intent.walk = input.down('walk');
+    // Edges are latched for the whole frame: take each press once even if the frame runs
+    // several fixed steps.
+    intent.jump = input.pressed('jump') && this.#jumpFrame !== frame;
+    if (intent.jump) this.#jumpFrame = frame;
+    intent.crouchToggle = input.pressed('crouch') && this.#crouchFrame !== frame;
+    if (intent.crouchToggle) this.#crouchFrame = frame;
+  }
+
+  /** Hold the player above the spawn until the world under it has colliders, then drop in. */
+  #settle(dt: number): void {
+    const p = this.#pendingSpawn;
+    if (!p) {
+      this.#settling = false;
+      return;
+    }
+    this.#settleTime += dt;
+    const world = this.#world;
+    const ready = !world?.isReady || world.isReady(p.x, p.z, 24) || this.#settleTime > 20;
+    if (!ready) return;
+    let y = p.y;
+    if (y === null) {
+      const top = (world?.groundHeight(p.x, p.z) ?? 0) + 60;
+      y = this.#rayDown(p.x, p.z, top) ?? world?.surfaceBelow(p.x, top, p.z) ?? world?.groundHeight(p.x, p.z) ?? 0;
+    }
+    this.#place(p.x, y + 0.02, p.z, p.heading);
+    this.#pendingSpawn = null;
+    this.#settling = false;
+  }
+
+  #rayDown(x: number, z: number, top: number): number | null {
+    const hit = this.#physics.raycast({ x, y: top, z }, { x: 0, y: -1, z: 0 }, 400, GROUND_FILTER, this.motor?.body.body);
+    return hit ? hit.point.y : null;
+  }
+
+  #place(x: number, y: number, z: number, heading: number): void {
+    this.motor!.place({ x, y, z }, heading);
+    this.#prev.set(x, y, z);
+    this.#curr.set(x, y, z);
+    this.#prevHeading = heading;
+    this.avatar.reset({ x, y, z }, heading);
+    this.avatar.setVisible(true);
+    this.camera.snapBehind(heading);
+  }
+
+  #respawnHere(): void {
+    const f = this.motor!.body.feet;
+    this.#pendingSpawn = { x: f.x, y: null, z: f.z, heading: this.move.heading };
+    this.#settling = true;
+    this.#settleTime = 0;
+  }
+
+  // --- rendered frame -------------------------------------------------------------------------
+
+  lateUpdate(dt: number, alpha: number): void {
+    if (!this.motor) return;
+    const s = this.move;
+    const r = this.#render.lerpVectors(this.#prev, this.#curr, this.#settling ? 1 : alpha);
+    this.#crouch += ((s.crouched ? 1 : 0) - this.#crouch) * (1 - Math.exp(-10 * dt));
+    const heading = this.#prevHeading + wrap(s.heading - this.#prevHeading) * alpha;
+    const look = this.camera.overridden ? { yaw: 0, pitch: 0 } : { yaw: wrap(this.camera.yaw - heading), pitch: this.camera.pitch * 0.6 };
+    if (!this.#settling) {
+      this.avatar.update(dt, {
+        position: r,
+        heading,
+        velocity: { x: s.vx, y: s.vy, z: s.vz },
+        grounded: s.grounded,
+        swimming: s.swimming,
+        crouch: this.#crouch,
+        // The head turns toward the camera's view only within a natural range.
+        lookYaw: Math.abs(look.yaw) < 1.9 ? look.yaw : 0,
+        lookPitch: look.pitch,
+      });
+    }
+    this.#syncCameraTarget();
+  }
+
+  #syncCameraTarget(): void {
+    const t = this.camera.target ?? {
+      position: new THREE.Vector3(), rootY: 0, heading: 0, speed: 0, crouch: 0, swimming: false, water: null, height: 1.8,
+    };
+    t.position.copy(this.#render);
+    t.rootY = this.avatar?.rootY(this.#render.y) ?? this.#render.y;
+    t.heading = this.move.heading;
+    t.speed = this.move.speed;
+    t.crouch = this.#crouch;
+    t.swimming = this.move.swimming;
+    t.water = this.#world?.waterLevel(this.#render.x, this.#render.z) ?? null;
+    t.height = this.avatar?.height ?? 1.8;
+    this.camera.target = t;
+  }
+
+  #footstep(e: FootstepEvent): void {
+    const audio = this.#audio;
+    if (!audio) return;
+    const surface = this.move.swimming ? 'water' : (this.#world?.surfaceType?.(e.position.x, e.position.z) ?? 'concrete');
+    audio.play(e.kind === 'land' ? 'land' : 'footstep', { position: e.position, surface, intensity: e.intensity });
+  }
+
+  // --- LocalPlayerApi -----------------------------------------------------------------------
+
+  snapshot(): PlayerSnapshot {
+    const s = this.move;
+    const p = this.#snapshot;
+    const f = this.motor?.body.feet ?? this.#curr;
+    p.position.x = f.x;
+    p.position.y = f.y;
+    p.position.z = f.z;
+    p.heading = s.heading;
+    p.velocity.x = s.vx;
+    p.velocity.y = s.grounded ? 0 : s.vy;
+    p.velocity.z = s.vz;
+    p.mode = this.#health <= 0 ? 'dead' : modeOf(s);
+    p.gait = gaitOf(s.speed);
+    p.crouched = s.crouched;
+    p.health = this.#health;
+    p.armor = this.#armor;
+    return p;
+  }
+
+  teleport(position: Vec3Like, heading?: number): void {
+    if (!this.motor) {
+      this.#pendingSpawn = { x: position.x, y: position.y, z: position.z, heading: heading ?? this.move.heading };
+      return;
+    }
+    this.#place(position.x, position.y, position.z, heading ?? this.move.heading);
+    this.#settling = false;
+    this.#pendingSpawn = null;
+  }
+
+  setHealth(health: number, armor?: number): void {
+    this.#health = Math.max(0, Math.min(100, health));
+    if (armor !== undefined) this.#armor = Math.max(0, Math.min(100, armor));
+  }
+
+  dispose(): void {
+    this.motor?.dispose();
+    this.motor = null;
+    this.avatar?.dispose();
+  }
+}
+
+/** Player options for this boot: model from `?character=<id>`, spawn from `?spawn=`. */
+export function playerOptions(boot: BootOptions): PlayerOptions {
+  return { modelId: boot.params.get('character') ?? 'protag-m', spawn: spawnFromParams(boot.params) };
+}

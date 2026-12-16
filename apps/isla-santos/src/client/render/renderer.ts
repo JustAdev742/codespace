@@ -46,7 +46,7 @@ export class RenderSystem implements System {
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.info.autoReset = true;
     this.renderer.domElement.id = 'game-canvas';
     this.renderer.domElement.tabIndex = 0;

@@ -17,4 +17,4 @@ URL options: `?mode=freeroam|story|online`, `?quality=low|medium|high|ultra`.
 
 Docs: [architecture](docs/ARCHITECTURE.md) · [engine decision](docs/ENGINE_DECISION.md) ·
 [world spec](docs/WORLD_SPEC.md) · [conventions](docs/CONVENTIONS.md) ·
-[assets and licences](docs/ASSETS.md)
+[assets and licences](docs/ASSETS.md) · [player](docs/PLAYER.md)

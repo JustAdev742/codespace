@@ -3,7 +3,7 @@
  *
  * Every model is an original design generated with Meshy (reference picture → image-to-3D →
  * auto-rig on a Mixamo skeleton) and processed by tools/assets/process-character.mjs.
- * Provenance (Meshy task ids, prompts) and licensing: docs/assets.md.
+ * Provenance (Meshy task ids, prompts) and licensing: docs/ASSETS.md.
  */
 import type { CharacterAppearance } from '../../core/contracts';
 import type { SkeletalSpec } from './skeletal';
