@@ -336,7 +336,7 @@ test('friends, invite-only, private and friends-only sessions', async ({ browser
   await hubD.getByRole('tab', { name: /Friends/ }).click();
   await expect(hubD.locator('.ol-row', { hasText: userC })).toBeVisible();
   await hubD.locator('.ol-row', { hasText: userC }).getByRole('button', { name: 'Accept' }).click();
-  await expect(hubD.locator('.ol-row', { hasText: userC }).locator('.sub')).toHaveText('Online now');
+  await expect(hubD.locator('.ol-row', { hasText: userC }).locator('.sub')).toHaveText('Online, in the menus');
   await d.page.screenshot({ path: join(SHOTS, 'online-friends.png') });
   const friendsC = await call<{ friends: Array<{ username: string }> }>(c.page, 'netFriends');
   expect(friendsC.friends.map((f) => f.username)).toContain(userD);
@@ -384,6 +384,7 @@ test('friends, invite-only, private and friends-only sessions', async ({ browser
   expect(friendsOnly.type).toBe('friends');
   await call(c.page, 'uiOpen', 'online');
   await hubC.getByRole('tab', { name: /Friends/ }).click();
+  await expect(hubC.locator('.ol-row', { hasText: userD }).locator('.sub')).toHaveText('Playing in a session');
   await hubC.locator('.ol-row', { hasText: userD }).getByRole('button', { name: 'Join' }).click();
   await expect(hubC).toHaveCount(0);
   await expect.poll(async () => (await net(c.page)).sessionId).toBe(friendsOnly.sessionId);

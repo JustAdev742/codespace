@@ -706,7 +706,7 @@ function FriendsTab({ o, closeAll }: { o: OnlineUiCtx; closeAll: () => void }) {
                 <i class={`ol-dot${f.online ? ' on' : ''}`} />
                 <div>
                   <div class="title">{f.username}</div>
-                  <div class="sub">{f.online ? 'Online now' : 'Offline'}</div>
+                  <div class="sub">{f.inSession ? 'Playing in a session' : f.online ? 'Online, in the menus' : 'Offline'}</div>
                 </div>
                 <div class="end">
                   {session && (session.type !== 'solo') && (
@@ -714,7 +714,7 @@ function FriendsTab({ o, closeAll }: { o: OnlineUiCtx; closeAll: () => void }) {
                       Invite
                     </button>
                   )}
-                  {f.online && (
+                  {f.inSession && (
                     <button class="btn small primary" disabled={joinFriend.pending} onClick={() => void joinFriend.run(f.accountId)}>
                       Join
                     </button>

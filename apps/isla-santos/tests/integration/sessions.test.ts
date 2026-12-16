@@ -271,24 +271,25 @@ describe.skipIf(!srv)('game sessions (port 8795)', () => {
       const a = await s.player();
       const b = await s.player();
       await s.befriend(a, b);
-      const online = async () => {
+      const status = async () => {
         const r = await fetch(`${s.http}/friends`, { headers: { authorization: `Bearer ${a.token}` } });
-        const body = (await r.json()) as { friends: Array<{ accountId: string; online: boolean }> };
-        return body.friends.find((f) => f.accountId === b.accountId)?.online;
+        const body = (await r.json()) as { friends: Array<{ accountId: string; online: boolean; inSession: boolean }> };
+        const f = body.friends.find((x) => x.accountId === b.accountId);
+        return f ? `${f.online ? 'online' : 'offline'}${f.inSession ? '+session' : ''}` : 'missing';
       };
-      expect(await online()).toBe(true); // connected, in no session
+      expect(await status()).toBe('online'); // connected, in no session
       await b.client.join({ mode: 'matchmake' });
-      expect(await online()).toBe(true);
+      expect(await status()).toBe('online+session');
       expect(await b.client.leave()).toBe('left');
-      expect(await online()).toBe(true); // back in the lobby
+      expect(await status()).toBe('online'); // back in the lobby
       b.client.close();
       await b.client.closed;
-      let off = false;
-      for (let i = 0; i < 20 && !off; i++) {
-        off = (await online()) === false;
-        if (!off) await sleep(100);
+      let last = '';
+      for (let i = 0; i < 20 && last !== 'offline'; i++) {
+        last = await status();
+        if (last !== 'offline') await sleep(100);
       }
-      expect(off).toBe(true);
+      expect(last).toBe('offline');
       a.client.close();
     });
   });

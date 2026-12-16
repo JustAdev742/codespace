@@ -14,8 +14,10 @@ import type { PresenceStore } from '../redis/presence';
  */
 
 export interface FriendView extends FriendEntry {
-  /** In a game session right now (presence), false when unknown. */
+  /** Connected to a game server right now (presence), false when unknown. */
   online: boolean;
+  /** In a game session (joinable with "join friend" if its type allows), not just the lobby. */
+  inSession: boolean;
 }
 
 export interface FriendListView {
@@ -34,7 +36,10 @@ export class FriendService {
   async list(accountId: string): Promise<FriendListView> {
     const l = await listFriends(this.db, accountId);
     const present = this.presence && l.friends.length ? await this.presence.getMany(l.friends.map((f) => f.accountId)) : new Map();
-    return { ...l, friends: l.friends.map((f) => ({ ...f, online: present.has(f.accountId) })) };
+    return {
+      ...l,
+      friends: l.friends.map((f) => ({ ...f, online: present.has(f.accountId), inSession: !!present.get(f.accountId)?.sessionId })),
+    };
   }
 
   /** Send a request to `username`; if they had already asked us, this accepts theirs. */

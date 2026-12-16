@@ -11,6 +11,7 @@ import { ChatFeed, ChatScreen } from './Chat';
 import { heldKeys, type OnlineUiCtx } from './context';
 import { OnlineHub } from './Hub';
 import { RealEstate, type EstateCtx } from './RealEstate';
+import { SavesScreen, type SavesCtx } from './Saves';
 import { ConnectionQuality, PlayerList, ReconnectOverlay } from './Widgets';
 import './online.css';
 
@@ -19,6 +20,7 @@ import './online.css';
  *
  * - every mode: the Real Estate screen ('properties', pause-menu entry), the property purchase
  *   dialog over whichever PropertyService is installed;
+ * - story / free roam: Save & Load ('saves', pause-menu entry): autosave and manual slots;
  * - online mode: the hub ('online', pause-menu entry, opened at boot), chat ('chat', T), and
  *   the HUD widgets: connection quality, reconnecting overlay, player list (hold Tab), chat
  *   feed. Session changes and invites are announced through HudToken.
@@ -40,6 +42,12 @@ export class ServicesUiSystem implements System {
     ui.registerScreen('properties', (p: UiScreenProps) => <RealEstate {...p} e={e} />, {
       menuEntry: { label: 'Real Estate', detail: 'Apartments, garages and businesses' },
     });
+    if (!this.online) {
+      const sv: SavesCtx = { services: this.services, hud: e.hud };
+      ui.registerScreen('saves', (p: UiScreenProps) => <SavesScreen {...p} s={sv} />, {
+        menuEntry: { label: 'Save & Load', detail: 'Save slots and autosave', modes: ['story', 'freeroam'] },
+      });
+    }
   }
 }
 

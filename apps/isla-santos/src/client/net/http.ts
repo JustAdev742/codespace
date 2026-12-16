@@ -31,7 +31,10 @@ export interface FriendEntry {
   accountId: string;
   username: string;
   since?: string | number | null;
+  /** Connected to a game server (friends list only). */
   online?: boolean;
+  /** In a game session, not just the online lobby (friends list only). */
+  inSession?: boolean;
 }
 
 export interface FriendsList {

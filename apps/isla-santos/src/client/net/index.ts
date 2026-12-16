@@ -6,6 +6,7 @@ import { EngineToken, Phase, type Engine, type System } from '../core/engine';
 import { OnlineClient } from './client';
 import { resolveNetConfig } from './config';
 import { registerNetDebug } from './debug';
+import { registerServicesDebug } from './servicesDebug';
 import { NetReplication } from './replication';
 import { openKv } from './save/idb';
 import { AUTOSAVE_SLOT, SaveStore } from './save/store';
@@ -57,6 +58,7 @@ export async function registerServices(boot: BootOptions): Promise<void> {
     engine.add(new LocalSaveSystem(local, boot.mode === 'freeroam'));
   }
   provideServices(ctx, services);
+  registerServicesDebug(services);
   engine.add(new ServicesUiSystem(services, boot.mode === 'online'));
   const economy = services.economy;
   const wallet: WalletApi = { cash: () => economy.balances().cash, bank: () => economy.balances().bank };
