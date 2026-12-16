@@ -140,13 +140,13 @@ export class HttpApi {
     this.counts.inFlight++;
     const method = req.method ?? 'GET';
     let path = '/';
+    res.setHeader('X-Request-Id', id);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
     try {
+      this.#applyCors(req, res);
       const url = new URL(req.url ?? '/', 'http://localhost');
       path = url.pathname;
-      res.setHeader('X-Request-Id', id);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'no-store');
-      this.#applyCors(req, res);
       if (method === 'OPTIONS') {
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
