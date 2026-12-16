@@ -1,0 +1,434 @@
+//! The engine pool: which models are loaded right now, and what may be loaded next.
+//!
+//! Memory is the scarce resource on every device Waystone targets, so loading is an admission
+//! decision. Before a model is started the pool estimates what it needs, compares that with
+//! what the operating system says is available, and unloads idle models (least recently used
+//! first) until it fits. If it cannot fit, the caller gets a memory error and the router falls
+//! back to a smaller model instead of letting the machine swap or the OS kill the app.
+
+use super::Engine;
+use super::llama_server::{LlamaServer, LlamaServerConfig};
+use crate::error::{Error, Result};
+use async_trait::async_trait;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::{Mutex, broadcast};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadSpec {
+    pub model_id: String,
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub ctx: u32,
+    pub embedding: bool,
+    /// Bytes of KV cache per context token, from the model's architecture (0 = unknown).
+    pub kv_bytes_per_token: u64,
+    pub use_gpu: Option<bool>,
+}
+
+impl LoadSpec {
+    /// Estimated memory in MiB that must stay resident once the model is loaded and warm.
+    ///
+    /// Measured on this project's test machine (docs/MEASUREMENTS.md): the engine holds the
+    /// weights once in memory that cannot be paged out (it repacks 4-bit tensors into its own
+    /// buffers at load; the memory-mapped file pages are then reclaimable), plus the KV cache,
+    /// which grows linearly with the context window, plus roughly 250 MiB of fixed overhead.
+    pub fn estimate_mb(&self) -> u64 {
+        let weights = self.bytes >> 20;
+        let per_token = if self.kv_bytes_per_token > 0 { self.kv_bytes_per_token } else { 48 << 10 };
+        let kv = (self.ctx as u64 * per_token) >> 20;
+        weights + kv + 250
+    }
+}
+
+/// Upper bound on KV-cache bytes per context token from GGUF metadata (f16 keys and values).
+/// Hybrid architectures that keep full attention in only some layers use less than this.
+pub fn kv_bytes_per_token(info: &crate::gguf::GgufInfo) -> u64 {
+    match (info.block_count, info.embedding_length, info.head_count, info.head_count_kv) {
+        (Some(blocks), Some(embd), Some(heads), Some(kv_heads)) if heads > 0 => blocks * 2 * (embd / heads) * kv_heads * 2,
+        _ => 0,
+    }
+}
+
+#[async_trait]
+pub trait Launcher: Send + Sync {
+    async fn launch(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>>;
+}
+
+/// Something that can say how much memory is available right now (replaceable in tests).
+pub trait MemoryProbe: Send + Sync {
+    fn available_mb(&self) -> u64;
+    fn total_mb(&self) -> u64;
+}
+
+pub struct SystemMemory;
+
+impl MemoryProbe for SystemMemory {
+    fn available_mb(&self) -> u64 {
+        sysinfo::System::new_all().map(|s| s.available_memory() >> 20).unwrap_or(0)
+    }
+    fn total_mb(&self) -> u64 {
+        sysinfo::System::new_all().map(|s| s.total_memory() >> 20).unwrap_or(0)
+    }
+}
+
+/// Launches real `llama-server` workers.
+pub struct LlamaLauncher {
+    pub binary: PathBuf,
+    pub threads: usize,
+    pub cache_ram_mb: u32,
+    pub memory_limit_mb: Option<u64>,
+    pub extra_args: Vec<String>,
+}
+
+#[async_trait]
+impl Launcher for LlamaLauncher {
+    async fn launch(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>> {
+        let mut cfg = LlamaServerConfig::new(&self.binary, &spec.path, &spec.model_id);
+        cfg.ctx = spec.ctx;
+        cfg.threads = self.threads;
+        cfg.cache_ram_mb = if spec.embedding { 0 } else { self.cache_ram_mb };
+        cfg.embedding = spec.embedding;
+        cfg.use_gpu = spec.use_gpu;
+        cfg.memory_limit_mb = self.memory_limit_mb;
+        cfg.extra_args = self.extra_args.clone();
+        // Large models take longer to map and warm; allow 20 s per GiB on top of a base.
+        cfg.startup_timeout = Duration::from_secs(60 + 20 * (spec.bytes >> 30));
+        let engine: Arc<dyn Engine> = LlamaServer::spawn(cfg).await?;
+        Ok(engine)
+    }
+}
+
+struct Slot {
+    engine: Arc<dyn Engine>,
+    spec: LoadSpec,
+    last_used: Instant,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum PoolEvent {
+    Loading { model_id: String },
+    Loaded { model_id: String, load_ms: u64 },
+    Unloaded { model_id: String, reason: String },
+    Failed { model_id: String, message: String },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LoadedInfo {
+    pub model_id: String,
+    pub ctx: u32,
+    pub rss_mb: Option<u64>,
+    pub estimate_mb: u64,
+    pub idle_s: u64,
+    pub busy: bool,
+    pub load_ms: u64,
+    pub embedding: bool,
+}
+
+pub struct EnginePool {
+    launcher: Arc<dyn Launcher>,
+    memory: Arc<dyn MemoryProbe>,
+    slots: Mutex<Vec<Slot>>,
+    events: broadcast::Sender<PoolEvent>,
+}
+
+impl EnginePool {
+    pub fn new(launcher: Arc<dyn Launcher>, memory: Arc<dyn MemoryProbe>) -> Self {
+        let (events, _) = broadcast::channel(64);
+        EnginePool { launcher, memory, slots: Mutex::new(Vec::new()), events }
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<PoolEvent> {
+        self.events.subscribe()
+    }
+
+    fn reserve_mb(&self) -> u64 {
+        (self.memory.total_mb() * 12 / 100).max(1024)
+    }
+
+    /// Would this model fit right now if every idle model were unloaded?
+    pub async fn could_fit(&self, spec: &LoadSpec) -> bool {
+        let slots = self.slots.lock().await;
+        if slots.iter().any(|s| s.spec.model_id == spec.model_id && s.spec.ctx >= spec.ctx && s.engine.is_alive()) {
+            return true;
+        }
+        let reclaimable: u64 = slots.iter().filter(|s| Arc::strong_count(&s.engine) == 1).map(|s| s.engine.rss_mb().unwrap_or_else(|| s.spec.estimate_mb())).sum();
+        spec.estimate_mb() + self.reserve_mb() <= self.memory.available_mb() + reclaimable
+    }
+
+    /// Get a ready engine for `spec`, loading it (and unloading idle models) if needed.
+    pub async fn acquire(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>> {
+        let mut slots = self.slots.lock().await;
+        // Forget workers that died (crash or OS kill) so they are relaunched on demand.
+        let mut i = 0;
+        while i < slots.len() {
+            if slots[i].engine.is_alive() {
+                i += 1;
+            } else {
+                let dead = slots.remove(i);
+                let _ = self.events.send(PoolEvent::Unloaded { model_id: dead.spec.model_id, reason: "stopped unexpectedly".into() });
+            }
+        }
+        if let Some(pos) = slots.iter().position(|s| s.spec.model_id == spec.model_id && s.spec.embedding == spec.embedding) {
+            if slots[pos].spec.ctx >= spec.ctx {
+                slots[pos].last_used = Instant::now();
+                return Ok(slots[pos].engine.clone());
+            }
+            // Loaded with a smaller context than this request needs: reload, unless it is busy.
+            if Arc::strong_count(&slots[pos].engine) > 1 {
+                return Err(Error::Engine("the model is busy with a smaller context window; try again when it finishes".into()));
+            }
+            let old = slots.remove(pos);
+            old.engine.shutdown().await;
+            let _ = self.events.send(PoolEvent::Unloaded { model_id: old.spec.model_id, reason: "reloading with a larger context".into() });
+        }
+
+        let need = spec.estimate_mb();
+        let reserve = self.reserve_mb();
+        loop {
+            let available = self.memory.available_mb();
+            if need + reserve <= available {
+                break;
+            }
+            // Evict the least recently used model that nobody is using.
+            let victim = slots.iter().enumerate().filter(|(_, s)| Arc::strong_count(&s.engine) == 1).min_by_key(|(_, s)| s.last_used).map(|(i, _)| i);
+            match victim {
+                Some(i) => {
+                    let v = slots.remove(i);
+                    v.engine.shutdown().await;
+                    let _ = self.events.send(PoolEvent::Unloaded { model_id: v.spec.model_id, reason: "making room".into() });
+                }
+                None => {
+                    let msg = format!(
+                        "{} needs about {:.1} GB but only {:.1} GB can be used right now",
+                        spec.model_id,
+                        need as f64 / 1024.0,
+                        available.saturating_sub(reserve) as f64 / 1024.0
+                    );
+                    let _ = self.events.send(PoolEvent::Failed { model_id: spec.model_id.clone(), message: msg.clone() });
+                    return Err(Error::Memory(msg));
+                }
+            }
+        }
+
+        let _ = self.events.send(PoolEvent::Loading { model_id: spec.model_id.clone() });
+        match self.launcher.launch(spec).await {
+            Ok(engine) => {
+                let _ = self.events.send(PoolEvent::Loaded { model_id: spec.model_id.clone(), load_ms: engine.load_ms() });
+                slots.push(Slot { engine: engine.clone(), spec: spec.clone(), last_used: Instant::now() });
+                Ok(engine)
+            }
+            Err(e) => {
+                let _ = self.events.send(PoolEvent::Failed { model_id: spec.model_id.clone(), message: e.to_string() });
+                Err(e)
+            }
+        }
+    }
+
+    pub async fn unload(&self, model_id: &str) -> bool {
+        let mut slots = self.slots.lock().await;
+        let mut any = false;
+        while let Some(pos) = slots.iter().position(|s| s.spec.model_id == model_id) {
+            let s = slots.remove(pos);
+            s.engine.shutdown().await;
+            let _ = self.events.send(PoolEvent::Unloaded { model_id: s.spec.model_id, reason: "unloaded".into() });
+            any = true;
+        }
+        any
+    }
+
+    pub async fn unload_all(&self) {
+        let mut slots = self.slots.lock().await;
+        for s in slots.drain(..) {
+            s.engine.shutdown().await;
+        }
+    }
+
+    /// Unload models that have not been used for `max_idle`. Returns the ids unloaded.
+    pub async fn reap_idle(&self, max_idle: Duration) -> Vec<String> {
+        let mut slots = self.slots.lock().await;
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < slots.len() {
+            if slots[i].last_used.elapsed() >= max_idle && Arc::strong_count(&slots[i].engine) == 1 {
+                let s = slots.remove(i);
+                s.engine.shutdown().await;
+                let _ = self.events.send(PoolEvent::Unloaded { model_id: s.spec.model_id.clone(), reason: "idle".into() });
+                out.push(s.spec.model_id);
+            } else {
+                i += 1;
+            }
+        }
+        out
+    }
+
+    pub async fn loaded(&self) -> Vec<LoadedInfo> {
+        let slots = self.slots.lock().await;
+        slots
+            .iter()
+            .filter(|s| s.engine.is_alive())
+            .map(|s| LoadedInfo {
+                model_id: s.spec.model_id.clone(),
+                ctx: s.spec.ctx,
+                rss_mb: s.engine.rss_mb(),
+                estimate_mb: s.spec.estimate_mb(),
+                idle_s: s.last_used.elapsed().as_secs(),
+                busy: Arc::strong_count(&s.engine) > 1,
+                load_ms: s.engine.load_ms(),
+                embedding: s.spec.embedding,
+            })
+            .collect()
+    }
+
+    pub async fn is_loaded(&self, model_id: &str) -> bool {
+        self.slots.lock().await.iter().any(|s| s.spec.model_id == model_id && s.engine.is_alive())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::scripted::{Scripted, ScriptedEngine};
+    use super::super::{CancellationToken, ChatOutcome, ChatRequest, Delta};
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct FakeMemory {
+        available: AtomicU64,
+    }
+    impl MemoryProbe for FakeMemory {
+        fn available_mb(&self) -> u64 {
+            self.available.load(Ordering::SeqCst)
+        }
+        fn total_mb(&self) -> u64 {
+            8192
+        }
+    }
+
+    /// Launches scripted engines and charges their estimated size against the fake memory.
+    struct FakeLauncher {
+        memory: Arc<FakeMemory>,
+        launched: std::sync::Mutex<Vec<String>>,
+    }
+    #[async_trait]
+    impl Launcher for FakeLauncher {
+        async fn launch(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>> {
+            self.launched.lock().unwrap().push(spec.model_id.clone());
+            self.memory.available.fetch_sub(spec.estimate_mb(), Ordering::SeqCst);
+            let mut e = ScriptedEngine::new(&spec.model_id, |_| Scripted::text("ok")).with_ctx(spec.ctx);
+            e.rss = Some(spec.estimate_mb());
+            Ok(Arc::new(Refund { inner: e, memory: self.memory.clone(), mb: spec.estimate_mb() }))
+        }
+    }
+
+    /// Gives the memory back when the engine is shut down.
+    struct Refund {
+        inner: ScriptedEngine,
+        memory: Arc<FakeMemory>,
+        mb: u64,
+    }
+    #[async_trait]
+    impl Engine for Refund {
+        fn model_id(&self) -> &str {
+            self.inner.model_id()
+        }
+        fn context_tokens(&self) -> u32 {
+            self.inner.context_tokens()
+        }
+        async fn chat(&self, r: ChatRequest, s: Option<tokio::sync::mpsc::UnboundedSender<Delta>>, c: CancellationToken) -> Result<ChatOutcome> {
+            self.inner.chat(r, s, c).await
+        }
+        async fn count_tokens(&self, t: &str) -> Result<usize> {
+            self.inner.count_tokens(t).await
+        }
+        async fn embed(&self, i: &[String]) -> Result<Vec<Vec<f32>>> {
+            self.inner.embed(i).await
+        }
+        fn rss_mb(&self) -> Option<u64> {
+            self.inner.rss_mb()
+        }
+        fn is_alive(&self) -> bool {
+            self.inner.is_alive()
+        }
+        fn load_ms(&self) -> u64 {
+            1
+        }
+        async fn shutdown(&self) {
+            if self.inner.is_alive() {
+                self.memory.available.fetch_add(self.mb, Ordering::SeqCst);
+            }
+            self.inner.shutdown().await;
+        }
+    }
+
+    fn spec(id: &str, gib: u64) -> LoadSpec {
+        LoadSpec { model_id: id.into(), path: PathBuf::from(id), bytes: gib << 30, ctx: 4096, embedding: false, kv_bytes_per_token: 16 << 10, use_gpu: None }
+    }
+
+    fn pool(available_mb: u64) -> (EnginePool, Arc<FakeLauncher>, Arc<FakeMemory>) {
+        let memory = Arc::new(FakeMemory { available: AtomicU64::new(available_mb) });
+        let launcher = Arc::new(FakeLauncher { memory: memory.clone(), launched: Default::default() });
+        (EnginePool::new(launcher.clone(), memory.clone()), launcher, memory)
+    }
+
+    #[tokio::test]
+    async fn reuses_a_loaded_model() {
+        let (pool, launcher, _) = pool(8000);
+        let a = pool.acquire(&spec("small", 1)).await.unwrap();
+        let b = pool.acquire(&spec("small", 1)).await.unwrap();
+        assert!(Arc::ptr_eq(&a, &b));
+        assert_eq!(launcher.launched.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn evicts_least_recently_used_idle_model_to_make_room() {
+        let (pool, _, _) = pool(6500);
+        drop(pool.acquire(&spec("a", 1)).await.unwrap());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        drop(pool.acquire(&spec("b", 1)).await.unwrap());
+        // A 3 GiB model needs ~3.5 GB plus the reserve; a and b together hold ~2.7 GB.
+        drop(pool.acquire(&spec("big", 3)).await.unwrap());
+        let loaded: Vec<String> = pool.loaded().await.into_iter().map(|l| l.model_id).collect();
+        assert!(loaded.contains(&"big".to_string()));
+        assert!(!loaded.contains(&"a".to_string()), "least recently used model should go first: {loaded:?}");
+    }
+
+    #[tokio::test]
+    async fn refuses_a_model_that_cannot_fit_and_keeps_busy_models() {
+        let (pool, _, _) = pool(4000);
+        let held = pool.acquire(&spec("a", 1)).await.unwrap();
+        let err = pool.acquire(&spec("huge", 6)).await.err().expect("must not fit");
+        assert!(matches!(err, Error::Memory(_)), "{err}");
+        assert!(held.is_alive(), "a model in use must never be evicted");
+        assert!(pool.is_loaded("a").await);
+        assert!(!pool.could_fit(&spec("huge", 6)).await);
+        assert!(pool.could_fit(&spec("a", 1)).await);
+    }
+
+    #[tokio::test]
+    async fn relaunches_a_dead_model_and_reloads_for_larger_context() {
+        let (pool, launcher, _) = pool(8000);
+        let e = pool.acquire(&spec("a", 1)).await.unwrap();
+        e.shutdown().await;
+        drop(e);
+        drop(pool.acquire(&spec("a", 1)).await.unwrap());
+        assert_eq!(launcher.launched.lock().unwrap().len(), 2);
+        let mut bigger = spec("a", 1);
+        bigger.ctx = 16384;
+        let e2 = pool.acquire(&bigger).await.unwrap();
+        assert_eq!(e2.context_tokens(), 16384);
+        assert_eq!(launcher.launched.lock().unwrap().len(), 3);
+        assert_eq!(pool.loaded().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn reaps_idle_models() {
+        let (pool, _, _) = pool(8000);
+        drop(pool.acquire(&spec("a", 1)).await.unwrap());
+        assert!(pool.reap_idle(Duration::from_secs(60)).await.is_empty());
+        assert_eq!(pool.reap_idle(Duration::ZERO).await, vec!["a".to_string()]);
+        assert!(pool.loaded().await.is_empty());
+    }
+}

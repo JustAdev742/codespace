@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+eval/results/.server-*.log
+eval/results/*.tmp
+*.gguf
+*.gguf.part
+.DS_Store
