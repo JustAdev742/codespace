@@ -28,7 +28,7 @@ export const FISTS: WeaponDef = {
   model: null, hold: 'melee', length: 0, magazine: 0, reload: 0, auto: false, draw: 0,
   spreadHip: 0, spreadAim: 0, spreadMove: 0, bloom: 0, bloomMax: 0, bloomRecover: 0,
   recoilPitch: 0, recoilYaw: 0, kick: 0, aimZoom: 0, sound: 'punch', tracerEvery: 0,
-  muzzle: [0, 0, 0], support: null, supportGrip: 'wrap', stock: null, reach: 1.4,
+  grip: { angle: 0.3, front: 0.015, half: 0.015 }, muzzle: [0, 0, 0], support: null, supportGrip: 'wrap', stock: null, reach: 1.4,
 };
 
 /** Seconds a semi-automatic click waits for the cooldown. */

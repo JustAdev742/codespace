@@ -297,7 +297,7 @@ class Sparring extends Dummy {
     const d = this.def;
     this.#hold = {
       style: d.hold === 'pistol' ? 'pistol' : 'rifle', weight: 1, raise: 0, yaw: 0, pitch: 0, kick: 0,
-      support: d.support, supportGrip: d.supportGrip, stock: d.stock,
+      grip: d.grip, support: d.support, supportGrip: d.supportGrip, stock: d.stock,
     };
     this.onHurt = () => {
       this.hot = true;

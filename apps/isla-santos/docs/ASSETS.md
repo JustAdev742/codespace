@@ -100,6 +100,8 @@ props, no text, no logos."*
 
 - Clothes, hair and body are one fused mesh with one texture, so these characters cannot be
   re-dressed or reshaped. Player customisation needs the modular creator described below.
+- The skeletons have no finger bones. The game adds finger joints at load time by measuring
+  each hand's mesh ([player](PLAYER.md#hands)); the four fingers close together.
 - Base colour only: no normal or roughness maps. Faces are soft at close range.
 - No facial bones: no lip sync or expressions.
 
@@ -237,7 +239,10 @@ Hornet, Breaker, Tern, Longreach) are invented for Isla Santos.
    (1024) and compresses the mesh with meshopt. It prints the anchors (muzzle, left hand,
    stock) that `HANDLING` in `src/shared/content/weapons.ts` copies. The grip, support and
    stock points were read off the side elevation the tool draws (`--elevation`, centimetre
-   grid; values are z,y in metres in its measuring frame). The commands used:
+   grid; values are z,y in metres in its measuring frame). `tools/assets/measure-grip.mjs`
+   then measures each processed model's grip (how far it leans, how far its front face is from
+   the grip point, its width) and prints the `grip` entry for the same table; the hold pose
+   lays the hand on the grip from those numbers. The commands used:
 
    | id | Options |
    |---|---|

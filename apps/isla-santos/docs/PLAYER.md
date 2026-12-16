@@ -71,6 +71,29 @@ Measured results, in `motor.test.ts`, which runs against real Rapier:
 - **Other fixtures.** The tests also cover the kerb, both crates, both ramps, the wall stop and
   slide, the jump, a 1.8 m ledge drop, and wading into the pool and out again.
 
+## Hands
+
+The Meshy skeletons stop at the wrist: the fingers are in the mesh but nothing can bend them.
+`character/hands.ts` fixes that when a model loads.
+
+1. **It measures each hand from its own vertices.** The longest axis of the hand runs along the
+   fingers and the shortest through the palm. Cutting the mesh across the fingers and counting
+   the separate pieces finds where the fingers join the palm and which piece is the thumb; the
+   thumb's side then says which way the palm faces. The result (`rig.hands`) does not depend on
+   the pose the model was built in. Five of the six characters stand with arms straight out and
+   palms down, one with arms lowered and palms in; all twelve hands measure correctly.
+2. **It adds joints.** Three across the four fingers (knuckles and the two finger joints) and
+   one at the base of the thumb, with the hand's skin weights shared out between them.
+3. **One number closes a hand** (`Pose.curl`: 0 flat as modelled, 1 a fist). The animator sets
+   it: about 0.24 hanging at rest, more when running, flat when swimming, 0.86 on a grip, 1 for
+   a punch.
+
+The hold pose uses the same measurements to place a hand on a weapon ([combat](COMBAT.md)).
+
+`/lab/character.html?model=protag-f&bind&cam=hand&view=palm&curl=1` (dev server) shows one hand
+close up at any curl: `hand=L|R`, `view=iso|back|palm|thumb|little|tip` in the hand's own
+frame, or `view=right|left|front|rear|above` from the character's side.
+
 ## Camera
 
 - **Orbit and framing.** The camera orbits with the mouse or right stick (pitch −72° to +43°). It
@@ -127,8 +150,9 @@ Debug commands, from the console or tests through `window.__ISLA__.call(...)`:
 - **No underwater view or diving.** Swimming stays at the surface.
 - **Crouching does not shrink the body.** Crouching under low obstacles does not work yet.
 - **No ragdoll or cover yet.** Going down is a posed fall ([combat](COMBAT.md)).
-- **Hands do not close.** The Meshy skeletons end at the hand; finger bones are being added at
-  load time.
+- **The four fingers close together.** They share three joints, so fingers modelled spread
+  apart stay spread, and one finger cannot move alone (no trigger finger, no pointing). The
+  thumb is one rigid piece that lies on the side of a fist instead of wrapping under it.
 - **No moving platforms.** Standing on a moving vehicle does not carry the player.
 - **Remote players are extrapolated from snapshots** (up to 0.25 s) and eased into place. They
   have no lag compensation.

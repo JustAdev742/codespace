@@ -409,6 +409,7 @@ export class CombatSystem implements System {
       h.raise = this.#raise;
       h.pitch = this.#aimPitch;
       h.kick = this.#kick;
+      h.grip = def.grip;
       h.support = def.support;
       h.supportGrip = def.supportGrip;
       h.stock = def.stock;

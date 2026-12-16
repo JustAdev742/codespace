@@ -64,12 +64,39 @@ export interface RigDims {
   handClear?: [number, number];
 }
 
+/** One hand in the bind pose (character space), measured from a mesh (hands.ts). */
+export interface HandFrame {
+  /** The wrist joint. */
+  wrist: V3;
+  /** Unit vector from the wrist along the fingers. */
+  dir: V3;
+  /** Unit vector out of the palm. */
+  palm: V3;
+  /** Unit vector toward the thumb's side, square to both. */
+  thumb: V3;
+  /** Wrist joint to the longest fingertip (m). */
+  length: number;
+  /**
+   * The middle of the palm, at half its thickness, just behind the knuckles: a held grip sits
+   * against the palm here and the closing fingers wrap its far side.
+   */
+  centre: V3;
+  /** Half the palm's thickness at `centre` (m). */
+  halfThickness: number;
+  /** From `centre` forward along `dir` to the line of the knuckles (m). */
+  toKnuckles: number;
+  /** The thumb was found standing out from the hand (otherwise its side comes from the pose). */
+  thumbFound: boolean;
+}
+
 export interface Rig {
   dims: RigDims;
   /** Bind-pose joint position of every bone (character space). */
   joints: Record<BoneName, V3>;
   /** End points of terminal bones (head top, hand tips, toe tips) for limb lengths. */
   tips: { head: V3; handL: V3; handR: V3; toeL: V3; toeR: V3 };
+  /** Left and right hand as modelled (generated assets); absent for procedural bodies. */
+  hands?: [HandFrame, HandFrame];
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

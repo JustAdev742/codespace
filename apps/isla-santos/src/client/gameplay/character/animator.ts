@@ -771,6 +771,8 @@ export class Animator {
       const hand = pose.rot[side < 0 ? BI.handL : BI.handR]!;
       _v3.copy(this.#wristHinge[s]!).applyQuaternion(fore);
       hand.copy(qAxis(_v3, 0.12 + 0.1 * move, _q2)).multiply(fore);
+      // Hands hang loosely curled, close up when running and open flat to swim.
+      pose.curl[s] = (0.24 + 0.26 * smoothstep01((this.#speed - 2.5) / 2) * move + 0.12 * air) * (1 - 0.85 * swim);
     }
 
     // --- legs ----------------------------------------------------------------------------

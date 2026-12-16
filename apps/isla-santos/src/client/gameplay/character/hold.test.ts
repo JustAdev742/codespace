@@ -13,7 +13,7 @@ function holdFor(id: string, over: Partial<HoldInput> = {}): HoldInput {
   const d = weaponDef(id)!;
   return {
     style: d.hold === 'pistol' ? 'pistol' : 'rifle', weight: 1, raise: 1, yaw: 0, pitch: 0, kick: 0,
-    support: d.support, supportGrip: d.supportGrip, stock: d.stock, ...over,
+    grip: d.grip, support: d.support, supportGrip: d.supportGrip, stock: d.stock, ...over,
   };
 }
 
@@ -100,6 +100,37 @@ describe('HoldSolver', () => {
     for (const q of anim.pose.rot) expect(Number.isFinite(q.x + q.y + q.z + q.w)).toBe(true);
     expect(anim.holdSolver!.miss[1]).toBeLessThan(0.01);
   });
+  it('hands hang loosely, close on a weapon by its weight, and make fists for a punch', () => {
+    const rig = buildRig(DEFAULT_APPEARANCE);
+    const base: LocomotionInput = { dt: DT, position: new THREE.Vector3(), heading: 0, velocity: new THREE.Vector3(), grounded: true, swimming: false, crouch: 0, lookYaw: 0, lookPitch: 0 };
+    const idle = new Animator(rig);
+    for (let i = 0; i < 30; i++) idle.update(base);
+    expect(idle.pose.curl[0]).toBeGreaterThan(0.15);
+    expect(idle.pose.curl[0]).toBeLessThan(0.35);
+    expect(idle.pose.curl[1]).toBeCloseTo(idle.pose.curl[0], 5);
+    // Running closes them further; swimming opens them flat.
+    const runner = new Animator(rig);
+    const pos = new THREE.Vector3();
+    for (let i = 0; i < 120; i++) runner.update({ ...base, position: pos.set(0, 0, -i * DT * 6), velocity: new THREE.Vector3(0, 0, -6) });
+    expect(runner.pose.curl[1]).toBeGreaterThan(idle.pose.curl[1] + 0.15);
+    const swimmer = new Animator(rig);
+    for (let i = 0; i < 120; i++) swimmer.update({ ...base, grounded: false, swimming: true });
+    expect(swimmer.pose.curl[1]).toBeLessThan(0.08);
+    // Holding: the right hand on the grip, the left by its kind of support; half drawn, halfway.
+    const held = run(holdFor('weapon:tern_ar')).anim.pose.curl;
+    expect(held[1]).toBeCloseTo(0.86, 2);
+    expect(held[0]).toBeCloseTo(0.62, 2);
+    expect(run(holdFor('weapon:hornet_smg')).anim.pose.curl[0]).toBeCloseTo(0.85, 2);
+    const half = run(holdFor('weapon:viper_9mm', { weight: 0.5 })).anim.pose.curl;
+    expect(half[1]).toBeGreaterThan(idle.pose.curl[1] + 0.2);
+    expect(half[1]).toBeLessThan(0.86 - 0.2);
+    // A punch at the moment of the strike: both fists.
+    const boxer = new Animator(rig);
+    boxer.update({ ...base, punch: 0.36 });
+    expect(boxer.pose.curl[0]).toBeCloseTo(1, 5);
+    expect(boxer.pose.curl[1]).toBeCloseTo(1, 5);
+  });
+
   it('weaponInHand matches the solver at full weight and stays in the hand while blending', () => {
     const { anim, joints } = run(holdFor('weapon:tern_ar'));
     const m = new THREE.Matrix4();

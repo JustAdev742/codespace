@@ -16,10 +16,14 @@ export class Pose {
   readonly rot: THREE.Quaternion[] = BONES.map(() => new THREE.Quaternion());
   /** Character-space position of the hips joint. */
   readonly hips = new THREE.Vector3();
+  /** How closed each hand is (left, right): 0 flat as modelled, 1 a fist. */
+  readonly curl: [number, number] = [0, 0];
 
   copy(o: Pose): this {
     for (let i = 0; i < BONE_COUNT; i++) this.rot[i]!.copy(o.rot[i]!);
     this.hips.copy(o.hips);
+    this.curl[0] = o.curl[0];
+    this.curl[1] = o.curl[1];
     return this;
   }
 
@@ -29,6 +33,8 @@ export class Pose {
     if (t >= 1) return this.copy(o);
     for (let i = 0; i < BONE_COUNT; i++) this.rot[i]!.slerp(o.rot[i]!, t);
     this.hips.lerp(o.hips, t);
+    this.curl[0] += (o.curl[0] - this.curl[0]) * t;
+    this.curl[1] += (o.curl[1] - this.curl[1]) * t;
     return this;
   }
 

@@ -19,7 +19,7 @@ crosshair is on the frame it is fired.
 | What it hits | `targets.ts`, `hitboxes.ts` | The nearest of the physics world (static world, terrain, vehicles, loose objects) and the registered targets. Characters are hit on capsules that follow the posed skeleton, so a crouched body is lower and a raised arm can take the bullet. |
 | Damage | `shared/content/weapons.ts` | The same rules as the online server: headshot multiplier, shotgun pellets falling off with distance, armor absorbed first. Limb hits do 75 %. |
 | Effects | `fx.ts` | Muzzle flash with a light, tracers, impact particles by surface (concrete, metal, dirt, wood, flesh, water, glass) and bullet holes. Four pooled draw calls; nothing is allocated per shot. |
-| Body | `character/hold.ts` | Two-bone arm IK brings the weapon to the eye line and aims it where the crosshair points. Pistols are held in both hands at eye level; long guns are shouldered. |
+| Body | `character/hold.ts` | Two-bone arm IK brings the weapon to the eye line and aims it where the crosshair points. Pistols are held in both hands at eye level; long guns are shouldered. Each hand closes on its grip: the palm on the grip's side, the knuckles along its front face, from the grip's measured shape and the hand's measured size ([player](PLAYER.md#hands)). |
 
 The body's pose follows the combat state one frame later, so the trigger is only live once the
 weapon is up *in the pose on screen*. A shot never leaves a lowered muzzle.
@@ -89,7 +89,8 @@ Until those exist, two URL options arm the player:
 
 `/lab/character.html?weapon=tern_ar&raise=1&aimPitch=0.2` (dev server) shows the hold pose of
 any weapon on any character, with `punch=<0..1>` and `down=<seconds>&supine=0|1` for the punch
-and the fall.
+and the fall. Add `cam=hand&view=right` (or `left`, `rear`, `above`; `hand=L` for the other
+hand) for a close look at a grip.
 
 ## For other systems
 
@@ -127,8 +128,8 @@ Debug commands, through `window.__ISLA__.call(...)`:
 
 ## Known limits
 
-- **Hands do not close.** The Meshy skeletons have no finger bones, so grips and fists show
-  open hands. Finger bones are being added at load time.
+- **The four fingers close together** ([player](PLAYER.md#hands)): no finger rests on the
+  trigger, and the default character's spread fingers stay spread on a grip.
 - **The rifle's optic sits below the eye line.** The stock is shouldered correctly but the
   head does not lean to the sight yet.
 - **Only the test range has anything to shoot at.** Pedestrians, police and gang members are

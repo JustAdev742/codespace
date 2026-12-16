@@ -7,7 +7,10 @@
  *   model=protag-m             Meshy model id (catalog.ts); preset=0..5 for procedural bodies
  *   mode=single|lineup|strip   one character / every model side by side / gait cycle strip
  *   speed=1.4  t=2.5  turn=0  crouch=0  heading=0   locomotion to simulate before the shot
- *   cam=threequarter|front|side|back|face|feet|top  quality=hero|standard|low (procedural)
+ *   cam=threequarter|front|side|back|face|feet|top|hand  quality=hero|standard|low (procedural)
+ *   cam=hand: hand=R|L  view=iso|back|palm|thumb|little|tip  dist=0.42   a close look at one hand,
+ *             or from the character's side: view=right|left|front|rear|above (rear is over the shoulder)
+ *   curl=0.8                   close both hands by that much (0 flat, 1 fist) whatever the pose asks
  *   frames=6 (strip copies)  live (keep animating in real time instead of a still)  bind (no pose)
  *   weapon=viper_9mm           hold a weapon: raise=1 weight=1 aimYaw=0 aimPitch=0 kick=0
  *   punch=0.35                 a punch at that phase (0..1)
@@ -26,8 +29,8 @@ import type { DownInput } from './down';
 import { CharacterFactory, type CharacterQuality } from './factory';
 import type { HoldInput } from './hold';
 import { CharacterLibrary } from './library';
-import { Pose } from './pose';
-import type { Rig } from './rig';
+import { BindData, makeJointArray, Pose, solveJoints } from './pose';
+import { BONE_INDEX, type Rig } from './rig';
 
 export const PRESETS: CharacterAppearance[] = [
   DEFAULT_APPEARANCE,
@@ -135,11 +138,12 @@ const weapon = weaponId ? weaponDef(weaponId) : undefined;
 const hold: HoldInput | null = weapon && weapon.hold !== 'melee'
   ? {
       style: weapon.hold === 'pistol' ? 'pistol' : 'rifle', weight: num('weight', 1), raise: num('raise', 1), yaw: num('aimYaw', 0), pitch: num('aimPitch', 0),
-      kick: num('kick', 0), support: weapon.support, supportGrip: weapon.supportGrip, stock: weapon.stock,
+      kick: num('kick', 0), grip: weapon.grip, support: weapon.support, supportGrip: weapon.supportGrip, stock: weapon.stock,
     }
   : null;
 const punch = q.has('punch') ? num('punch', 0.35) : null;
 const down: DownInput | null = q.has('down') ? { time: num('down', 0.72), supine: q.get('supine') !== '0' } : null;
+const curl = q.has('curl') ? num('curl', 0) : null;
 const hud = document.getElementById('hud')!;
 const DT = 1 / 60;
 
@@ -148,7 +152,14 @@ function step(a: Actor, dt: number, speed: number, turn: number, crouch: number)
   const v = new THREE.Vector3(Math.sin(a.heading), 0, -Math.cos(a.heading)).multiplyScalar(speed);
   a.pos.addScaledVector(v, dt);
   const pose = a.anim.update({ dt, position: a.pos, heading: a.heading, velocity: v, grounded: true, swimming: false, crouch, lookYaw: 0, lookPitch: 0, hold: down ? null : hold, punch: down ? null : punch, down });
-  if (!bindOnly) a.model.applyPose(pose);
+  if (bindOnly) {
+    // The pose as modelled: no rotations, hips where the asset has them.
+    for (const r of pose.rot) r.identity();
+    pose.hips.set(...a.model.rig.joints.hips);
+    pose.curl[0] = pose.curl[1] = 0;
+  }
+  if (curl !== null) pose.curl[0] = pose.curl[1] = curl;
+  a.model.applyPose(pose);
   if (a.weapon) a.weapon.visible = a.anim.weaponInHand(a.weapon.matrix);
   a.model.root.position.set(a.pos.x + a.offset.x, a.anim.rootY + a.offset.y, a.pos.z + a.offset.z);
   a.model.root.rotation.y = -a.heading;
@@ -200,6 +211,54 @@ function frameCamera(target: THREE.Vector3, height: number): void {
   controls.update();
 }
 
+/** Look closely at one hand of an actor, from a direction given in the hand's own frame. */
+function frameHand(a: Actor): void {
+  const side = q.get('hand') === 'L' ? 0 : 1;
+  const rig = a.model.rig;
+  const pose = a.anim.pose;
+  const joints = solveJoints(new BindData(rig), pose, makeJointArray());
+  const bone = side === 0 ? BONE_INDEX.handL : BONE_INDEX.handR;
+  const rot = pose.rot[bone]!;
+  const frame = rig.hands?.[side];
+  const v = (x: readonly number[] | undefined, d: [number, number, number]) => new THREE.Vector3(...((x as [number, number, number] | undefined) ?? d)).applyQuaternion(rot);
+  const dir = v(frame?.dir, [side === 0 ? -1 : 1, 0, 0]), palm = v(frame?.palm, [0, -1, 0]), thumb = v(frame?.thumb, [0, 0, -1]);
+  const length = frame?.length ?? rig.dims.hand;
+  a.model.root.updateMatrixWorld(true);
+  const world = (p: THREE.Vector3) => p.transformDirection(a.model.root.matrixWorld);
+  const centre = a.model.root.localToWorld(joints[bone]!.clone().addScaledVector(dir, length * 0.55));
+  const from = {
+    back: palm.clone().negate(),
+    palm: palm.clone(),
+    thumb: thumb.clone().addScaledVector(palm, -0.25),
+    little: thumb.clone().negate().addScaledVector(palm, -0.25),
+    tip: dir.clone().addScaledVector(palm, -0.3),
+    iso: thumb.clone().addScaledVector(palm, -0.8).addScaledVector(dir, 0.6),
+  }[q.get('view') ?? 'iso'] ?? palm.clone().negate();
+  camera.fov = 30;
+  camera.near = 0.02;
+  camera.updateProjectionMatrix();
+  // Views from the character's side keep the world upright (character space: x right, facing -z).
+  const body = {
+    right: new THREE.Vector3(1, 0.1, 0),
+    left: new THREE.Vector3(-1, 0.1, 0),
+    front: new THREE.Vector3(0, 0.1, -1),
+    rear: new THREE.Vector3(0.45, 0.35, 1),
+    above: new THREE.Vector3(0.05, 1, 0.25),
+  }[q.get('view') ?? ''];
+  if (body) {
+    camera.position.copy(centre).addScaledVector(world(body).normalize(), num('dist', 0.42));
+    controls.target.copy(centre);
+    controls.update();
+    return;
+  }
+  // Fingers point up the picture where the view allows it.
+  camera.up.copy(world(dir.clone())).normalize();
+  if (Math.abs(camera.up.dot(world(from.clone()).normalize())) > 0.9) camera.up.copy(world(palm.clone().negate()));
+  camera.position.copy(centre).addScaledVector(world(from).normalize(), num('dist', 0.42));
+  controls.target.copy(centre);
+  controls.update();
+}
+
 async function main(): Promise<void> {
   const preset: number | string = src === 'meshy' ? (q.get('model') ?? 'protag-m') : num('preset', 0);
   const cast: (number | string)[] = src === 'meshy' ? CHARACTER_ASSETS.map((c) => c.id) : PRESETS.map((_, i) => i);
@@ -242,8 +301,9 @@ async function main(): Promise<void> {
     camera.position.x *= 1.9;
   } else {
     const a = await addActor(preset, new THREE.Vector3(), heading);
-    for (let f = 0; f < t / DT; f++) step(a, DT, speed, turn, crouch);
-    frameCamera(a.model.root.position, a.model.rig.dims.height);
+    for (let f = 0; f < Math.max(1, t / DT); f++) step(a, DT, speed, turn, crouch);
+    if (camMode === 'hand') frameHand(a);
+    else frameCamera(a.model.root.position, a.model.rig.dims.height);
   }
   const buildMs = performance.now() - t0;
   sun.target.position.copy(controls.target);

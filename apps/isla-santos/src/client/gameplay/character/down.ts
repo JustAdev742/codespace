@@ -102,6 +102,9 @@ export function applyDown(pose: Pose, bind: BindData, d: DownInput): number {
     _q.copy(_base).multiply(_l);
     pose.rot[i]!.slerp(_q, w);
   }
+  // Hands let go: whatever they held, they end half open.
+  pose.curl[0] += (0.3 - pose.curl[0]) * w * relax;
+  pose.curl[1] += (0.35 - pose.curl[1]) * w * relax;
   // Hips: an arc about the feet whose radius shortens as the knees give way.
   const hipH = bind.joint[BI.hips]!.y;
   const r = hipH * (1 - 0.3 * Math.sin(Math.PI * Math.min(1, t * 1.15)));

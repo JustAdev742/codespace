@@ -17,6 +17,7 @@
  * space (see rig.ts).
  */
 import * as THREE from 'three';
+import { buildHand, poseHand, type HandBones, type HandBuild } from './hands';
 import { BONES, BONE_INDEX, type BoneName, type Rig, type RigDims, type V3 } from './rig';
 import type { Pose } from './pose';
 
@@ -45,7 +46,7 @@ export interface SkeletalSpec {
 
 /** Per-bone retarget plan; index-aligned with the skinned mesh's skeleton.bones. */
 interface BonePlan {
-  /** Animator bone driving this one, -1 none (keep bind local), -2 halfway spine→chest. */
+  /** Animator bone driving this one, -1 none (keep bind local), -2 halfway spine→chest, -3 a finger joint (posed by Pose.curl). */
   src: number;
   /** Index of the parent bone in skeleton.bones, or -1 when the parent is not a bone. */
   parent: number;
@@ -75,6 +76,10 @@ export interface SkeletalTemplate {
   /** Inverse of the hips' parent world matrix in character space. */
   readonly hipsParentInv: THREE.Matrix4;
   readonly triangles: number;
+  /** Finger joints added to the left and right hand (hands.ts); null where a hand kept its single bone. */
+  readonly hands: [HandBones | null, HandBones | null];
+  /** How each hand was measured (tests, debugging). */
+  readonly handReports: [HandBuild['report'], HandBuild['report']];
 }
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -98,17 +103,17 @@ export function analyseSkeletal(id: string, scene: THREE.Object3D, spec: Skeleta
   scene.updateMatrixWorld(true);
   const meshes = findSkinned(scene);
   if (meshes.length === 0) throw new Error(`${id}: no skinned mesh`);
-  const skeleton = meshes[0]!.skeleton;
-  const bones = skeleton.bones;
-  const byName = new Map(bones.map((b, i) => [baseBoneName(b.name), i]));
+  // The asset's own bones; the hands step below adds finger joints after them.
+  const assetBones = meshes[0]!.skeleton.bones;
+  const byName = new Map(assetBones.map((b, i) => [baseBoneName(b.name), i]));
   const boneOf = (b: BoneName): THREE.Bone => {
     const i = byName.get(MIXAMO_BONES[b]);
     if (i === undefined) throw new Error(`${id}: missing bone ${MIXAMO_BONES[b]}`);
-    return bones[i]!;
+    return assetBones[i]!;
   };
   const optional = (name: string): THREE.Bone | null => {
     const i = byName.get(name);
-    return i === undefined ? null : bones[i]!;
+    return i === undefined ? null : assetBones[i]!;
   };
 
   // Bind-pose mesh bounds in scene space (skinned positions).
@@ -190,7 +195,7 @@ export function analyseSkeletal(id: string, scene: THREE.Object3D, spec: Skeleta
   for (const name of ['LeftArm', 'RightArm']) {
     const top = optional(name);
     top?.traverse((o) => {
-      const i = bones.indexOf(o as THREE.Bone);
+      const i = assetBones.indexOf(o as THREE.Bone);
       if (i >= 0) armBones.add(i);
     });
   }
@@ -215,15 +220,42 @@ export function analyseSkeletal(id: string, scene: THREE.Object3D, spec: Skeleta
     }
   }
   dims.handClear = handClear;
-  const rig: Rig = { dims, joints, tips };
+
+  // --- hands -----------------------------------------------------------------------------
+  // Measure each hand from the mesh and give it finger joints. Only meshes on the first
+  // mesh's skeleton take part (every shipped asset has one mesh).
+  const skinned = meshes.filter((m) => m.skeleton === meshes[0]!.skeleton);
+  const builds = ([0, 1] as const).map((side) =>
+    buildHand({
+      id, side, meshes: skinned, hand: boneOf(side === 0 ? 'handL' : 'handR'), forearm: boneOf(side === 0 ? 'forearmL' : 'forearmR'),
+      frame: frameMatrix, rotation: rotY, height: H,
+    }),
+  ) as [HandBuild, HandBuild];
+  for (const side of [0, 1] as const) {
+    const f = builds[side].frame;
+    if (!builds[side].report.measured) continue;
+    // The measured fingertip replaces the asset's hand-end bone, which generators misplace.
+    const tip: V3 = [f.wrist[0] + f.dir[0] * f.length, f.wrist[1] + f.dir[1] * f.length, f.wrist[2] + f.dir[2] * f.length];
+    if (side === 0) tips.handL = tip;
+    else tips.handR = tip;
+  }
+  dims.hand = dist(joints.handL, tips.handL);
+  const rig: Rig = { dims, joints, tips, hands: [builds[0].frame, builds[1].frame] };
+  const fingerBones = new Set<number>();
+  for (const b of builds) {
+    if (!b.bones) continue;
+    for (const i of b.bones.finger) fingerBones.add(i);
+    if (b.bones.thumb >= 0) fingerBones.add(b.bones.thumb);
+  }
 
   // --- retarget plan ---------------------------------------------------------------------
+  const bones = meshes[0]!.skeleton.bones;
   const srcOf = new Map<THREE.Bone, number>();
   for (const b of BONES) srcOf.set(boneOf(b), BONE_INDEX[b]);
   const spine1 = optional('Spine1');
   const index = new Map(bones.map((b, i) => [b, i]));
   const tmpQ = new THREE.Quaternion();
-  const plans: BonePlan[] = bones.map((bone) => {
+  const plans: BonePlan[] = bones.map((bone, i) => {
     const parentIdx = bone.parent ? (index.get(bone.parent as THREE.Bone) ?? -1) : -1;
     const bindWorld = rotY.clone().multiply(bone.getWorldQuaternion(tmpQ));
     const parentStatic = new THREE.Quaternion();
@@ -231,6 +263,7 @@ export function analyseSkeletal(id: string, scene: THREE.Object3D, spec: Skeleta
     else if (parentIdx < 0) parentStatic.copy(rotY);
     let src = srcOf.get(bone) ?? -1;
     if (src < 0 && bone === spine1) src = -2;
+    if (fingerBones.has(i)) src = -3;
     return { src, parent: parentIdx, bindWorld, bindLocal: bone.quaternion.clone(), parentStatic };
   });
   // Parent-first order.
@@ -254,6 +287,7 @@ export function analyseSkeletal(id: string, scene: THREE.Object3D, spec: Skeleta
   return {
     id, scene, rig, spec, frame: { yaw, scale, offset }, sphere, plans, order,
     hipsIndex, hipsBind: hips.position.clone(), hipsParentInv, triangles,
+    hands: [builds[0].bones, builds[1].bones], handReports: [builds[0].report, builds[1].report],
   };
 }
 
@@ -306,6 +340,8 @@ export class SkeletalCharacter {
       const bone = this.bones[i]!;
       const parentWorld = plan.parent >= 0 ? _world[plan.parent]! : plan.parentStatic;
       const world = _world[i]!;
+      // Finger joints are set from Pose.curl after this pass; nothing below them is mapped.
+      if (plan.src === -3) continue;
       if (plan.src === -1) {
         world.multiplyQuaternions(parentWorld, plan.bindLocal);
         bone.quaternion.copy(plan.bindLocal);
@@ -318,6 +354,9 @@ export class SkeletalCharacter {
     }
     const hips = this.bones[this.template.hipsIndex]!;
     hips.position.copy(_hips.copy(pose.hips).applyMatrix4(this.template.hipsParentInv));
+    const hands = this.template.hands;
+    if (hands[0]) poseHand(this.bones, hands[0], pose.curl[0]);
+    if (hands[1]) poseHand(this.bones, hands[1], pose.curl[1]);
   }
 
   /** Bind pose (debug, thumbnails). */
