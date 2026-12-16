@@ -7,7 +7,9 @@ import type { ServerConfig } from './config';
 import { Db } from './db/db';
 import { migrate, migrationStatus } from './db/migrate';
 import { purgeExpiredRefreshTokens } from './db/repo/authSessions';
-import { IdleGameHost, TickLoop, type GameHost } from './game/loop';
+import { createCollisionProvider, type WorldCollisionProvider } from './game/collision';
+import { GameServer, type GameServerOptions } from './game/gameServer';
+import { TickLoop, type GameHost } from './game/loop';
 import { registerRoutes } from './http/api';
 import { HttpApi } from './http/http';
 import type { Log } from './log';
@@ -18,6 +20,7 @@ import { RateLimiter } from './redis/rateLimit';
 import { ReconnectTokens } from './redis/reconnect';
 import { RedisLink } from './redis/redis';
 import { SessionRegistry } from './redis/sessionRegistry';
+import { AdmissionTickets } from './redis/tickets';
 import { CharacterService } from './services/characters';
 import { Economy } from './services/economy';
 import { FriendService } from './services/friends';
@@ -26,8 +29,8 @@ import type { HealthReport, MetricsReport } from './status';
 
 /**
  * Composition root of one server process: builds the database pool, the Redis link and every
- * service on top of them, the HTTP API and the simulation loop, and owns the process
- * lifecycle.
+ * service on top of them, the HTTP API, the real-time GameServer (WebSocket on WS_PATH of the
+ * same HTTP server) and the simulation loop that ticks it, and owns the process lifecycle.
  *
  * start(): wait for PostgreSQL (up to dbWaitMs), apply or verify migrations, connect Redis
  * (non-fatal: the server runs degraded without it), listen, start the tick loop and the
@@ -46,8 +49,15 @@ export interface AppOptions {
   clock?: () => number;
   /** Password hashing cost (tests use a cheaper one). */
   scrypt?: ScryptParams;
-  /** The game layer; defaults to IdleGameHost until the real-time layer lands. */
+  /**
+   * Replace the game layer (tests of the HTTP shell). Default: the real-time GameServer on
+   * WS_PATH of the same HTTP server.
+   */
   host?: GameHost;
+  /** Static world collision for movement validation (default: WORLD_COLLISION / WORLD_SEED). */
+  collision?: WorldCollisionProvider;
+  /** Tuning of the default GameServer (tests use short timers). */
+  game?: Omit<GameServerOptions, 'collision' | 'clock'>;
   /** How long start() waits for PostgreSQL before giving up (ms). */
   dbWaitMs?: number;
   /** How long start() waits for Redis before continuing degraded (ms). */
@@ -68,6 +78,7 @@ export class App {
   readonly registry: SessionRegistry;
   readonly invites: InviteStore;
   readonly reconnect: ReconnectTokens;
+  readonly tickets: AdmissionTickets;
   readonly auth: AuthService;
   readonly characters: CharacterService;
   readonly economy: Economy;
@@ -76,6 +87,8 @@ export class App {
   readonly metrics: ServerMetrics;
   readonly http: HttpApi;
   readonly host: GameHost;
+  /** The real-time game server (null when a custom host was given). */
+  readonly game: GameServer | null;
   readonly loop: TickLoop;
   readonly startedAt: number;
   #state: AppState = 'created';
@@ -104,15 +117,33 @@ export class App {
     this.registry = new SessionRegistry(this.redis, rlog, 15, 20_000, this.#clock);
     this.invites = new InviteStore(this.redis, rlog, cfg.game.inviteTtlS, this.#clock);
     this.reconnect = new ReconnectTokens(this.redis, rlog, cfg.game.reconnectGraceS);
+    this.tickets = new AdmissionTickets(this.redis, rlog);
     this.auth = new AuthService(this.db, cfg, this.limiter, log.child({ mod: 'auth' }), this.#clock, { scrypt: opts.scrypt });
     this.characters = new CharacterService(this.db, cfg.economy, log.child({ mod: 'characters' }));
     this.economy = new Economy(this.db, log.child({ mod: 'economy' }), this.#clock);
     this.missions = new MissionService(this.db, log.child({ mod: 'missions' }), this.#clock);
     this.friends = new FriendService(this.db, this.presence, log.child({ mod: 'friends' }));
     this.metrics = new ServerMetrics(cfg.game.tickHz);
-    this.host = opts.host ?? new IdleGameHost();
+    this.game = opts.host
+      ? null
+      : new GameServer(
+          {
+            cfg, log: log.child({ mod: 'game' }), db: this.db, metrics: this.metrics, auth: this.auth, characters: this.characters, economy: this.economy,
+            missions: this.missions, limiter: this.limiter, presence: this.presence, registry: this.registry, invites: this.invites,
+            reconnect: this.reconnect, tickets: this.tickets, publicUrl: () => this.publicUrl,
+          },
+          {
+            ...opts.game,
+            collision: opts.collision ?? createCollisionProvider(cfg.game.worldCollision, cfg.game.worldSeed),
+            clock: this.#clock,
+            respawnDelayMs: opts.game?.respawnDelayMs ?? cfg.game.respawnDelayMs,
+            autosaveMs: opts.game?.autosaveMs ?? cfg.game.autosaveS * 1000,
+          },
+        );
+    this.host = opts.host ?? this.game!;
     this.loop = new TickLoop(cfg.game.tickHz, this.host, this.metrics, log.child({ mod: 'loop' }));
     this.http = new HttpApi({ corsOrigins: cfg.corsOrigins, trustProxy: cfg.trustProxy, log: log.child({ mod: 'http' }) });
+    this.game?.attach(this.http.server);
     registerRoutes(this.http, {
       cfg, auth: this.auth, characters: this.characters, economy: this.economy, missions: this.missions, friends: this.friends, limiter: this.limiter,
       health: () => this.health(), metrics: () => this.metricsReport(),
@@ -248,7 +279,12 @@ export class App {
       },
       net: {
         bytesInPerSec: m.bytesInPerSec, bytesOutPerSec: m.bytesOutPerSec, msgsInPerSec: m.msgsInPerSec, msgsOutPerSec: m.msgsOutPerSec,
-        bytesInTotal: m.bytesInTotal, bytesOutTotal: m.bytesOutTotal,
+        bytesInTotal: m.bytesInTotal, bytesOutTotal: m.bytesOutTotal, connections: this.game?.connections.size ?? 0,
+      },
+      game: {
+        snapshotMs: m.snapshotMs, snapshotsSent: m.snapshotsSent, snapshotsSkipped: m.snapshotsSkipped, movesAccepted: m.movesAccepted,
+        movesRejected: m.movesRejected, protocolErrors: m.protocolErrors, shotsAccepted: m.shotsAccepted, shotsRejected: m.shotsRejected,
+        rpcCalls: m.rpcCalls, rpcErrors: m.rpcErrors, chatMessages: m.chatMessages,
       },
       http: { ...this.http.counts },
       db: { status: dbMs === null ? 'down' : 'up', latencyMs: dbMs, pool: { ...this.db.poolStats(), max: this.cfg.db.poolMax }, txRetries: this.db.txRetries },

@@ -122,6 +122,15 @@ export class SessionRegistry {
     this.#localSessions = new LocalTtlMap<SessionAd>(10_000, clock);
   }
 
+  /**
+   * Whether a lookup that finds nothing means the session does not exist anywhere: true with
+   * a reachable Redis, and in single-process mode (no Redis configured); false while a
+   * configured Redis is down, when only this process's own sessions are known.
+   */
+  get authoritative(): boolean {
+    return this.link === null || this.link.available;
+  }
+
   /** Publish or refresh a session advertisement (call on change and on every heartbeat). */
   async publish(ad: SessionAd): Promise<void> {
     this.#localSessions.set(ad.sessionId, ad, this.ttlS * 1000);

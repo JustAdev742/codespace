@@ -99,6 +99,8 @@ export class GameSession {
   emptySince = 0;
   /** Bumped on every membership change (the server republishes the registry ad). */
   version = 0;
+  /** Throttles error logs of a failing tick (ms). */
+  lastErrorLogAt = 0;
 
   #nextPlayerId = 1;
   #nextNetId = 1;

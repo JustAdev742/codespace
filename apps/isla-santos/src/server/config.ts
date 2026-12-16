@@ -78,6 +78,10 @@ const EnvSchema = z.object({
   INTEREST_FAR_M: z.coerce.number().positive().default(900),
   INTEREST_FAR_DIVISOR: int(1, 60).default(4),
   BLIP_INTERVAL_MS: int(100, 60_000).default(2000),
+  RESPAWN_DELAY_MS: int(0, 120_000).default(6000),
+  AUTOSAVE_S: int(5, 3600).default(30),
+  WORLD_COLLISION: z.enum(['map', 'terrain']).default('map'),
+  WORLD_SEED: int(0, 2_147_483_647).default(1337),
 
   STARTING_CASH: int(0, 1_000_000_000).default(2500),
   STARTING_BANK: int(0, 1_000_000_000).default(12500),
@@ -137,6 +141,14 @@ export interface ServerConfig {
     interestFarM: number;
     interestFarDivisor: number;
     blipIntervalMs: number;
+    /** Dead players respawn automatically after this long (ms). */
+    respawnDelayMs: number;
+    /** Position, vitals and rounds fired are saved at least this often (s). */
+    autosaveS: number;
+    /** Static collision the movement validator uses: map bounds + water, or the procedural terrain. */
+    worldCollision: 'map' | 'terrain';
+    /** Seed of the procedural terrain; must match the client's (WORLD_COLLISION=terrain). */
+    worldSeed: number;
   };
   economy: { startingCash: number; startingBank: number };
   rateLimits: {
@@ -229,6 +241,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       interestFarM: e.INTEREST_FAR_M,
       interestFarDivisor: e.INTEREST_FAR_DIVISOR,
       blipIntervalMs: e.BLIP_INTERVAL_MS,
+      respawnDelayMs: e.RESPAWN_DELAY_MS,
+      autosaveS: e.AUTOSAVE_S,
+      worldCollision: e.WORLD_COLLISION,
+      worldSeed: e.WORLD_SEED,
     },
     economy: { startingCash: e.STARTING_CASH, startingBank: e.STARTING_BANK },
     rateLimits: {

@@ -41,7 +41,16 @@ export interface MetricsReport {
   players: { local: number; cluster: number | null; capacityPerSession: number };
   servers: number | null;
   tick: { hz: number; p50Ms: number; p95Ms: number; p99Ms: number; meanMs: number; maxMs: number; samples: number; ticks: number; late: number };
-  net: Pick<MetricsTick, 'bytesInPerSec' | 'bytesOutPerSec' | 'msgsInPerSec' | 'msgsOutPerSec' | 'bytesInTotal' | 'bytesOutTotal'>;
+  net: Pick<MetricsTick, 'bytesInPerSec' | 'bytesOutPerSec' | 'msgsInPerSec' | 'msgsOutPerSec' | 'bytesInTotal' | 'bytesOutTotal'> & {
+    /** Open WebSocket connections (in a session or not). */
+    connections: number;
+  };
+  /** Real-time layer counters since start (the load test reads these). */
+  game: Pick<
+    MetricsTick,
+    | 'snapshotMs' | 'snapshotsSent' | 'snapshotsSkipped' | 'movesAccepted' | 'movesRejected' | 'protocolErrors' | 'shotsAccepted' | 'shotsRejected'
+    | 'rpcCalls' | 'rpcErrors' | 'chatMessages'
+  >;
   http: { requests: number; status4xx: number; status5xx: number; inFlight: number };
   db: { status: 'up' | 'down'; latencyMs: number | null; pool: { total: number; idle: number; waiting: number; max: number }; txRetries: number };
   redis: { status: 'up' | 'down'; latencyMs: number | null; mode: 'shared' | 'local-fallback' };

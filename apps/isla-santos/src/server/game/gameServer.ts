@@ -724,7 +724,17 @@ export class GameServer implements GameHost {
 
   tick(_dtS: number, tickNo: number): void {
     const now = this.#clock();
-    for (const s of this.sessions.values()) s.tick(now, tickNo);
+    for (const s of this.sessions.values()) {
+      try {
+        s.tick(now, tickNo);
+      } catch (err) {
+        // one broken session must not stall the others; log at most once per second per session
+        if (now - s.lastErrorLogAt >= 1000) {
+          s.lastErrorLogAt = now;
+          this.d.log.error({ err, session: s.id }, '[game] session tick threw');
+        }
+      }
+    }
     if (now - this.#lastSecond >= 1000) {
       this.#lastSecond = now;
       this.#everySecond(now);
@@ -823,7 +833,7 @@ export class GameServer implements GameHost {
     const dead: string[] = [];
     for (const id of ids) {
       if (this.sessions.has(id)) continue;
-      if (!this.d.registry.available) continue; // without the registry we cannot tell
+      if (!this.d.registry.authoritative) return; // without the registry we cannot tell
       if (!(await this.d.registry.get(id))) dead.push(id);
     }
     if (dead.length) {
