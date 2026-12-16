@@ -61,8 +61,8 @@ export function buildMap(ui) {
   const canvas = h('canvas.base', { width: GRID_N, height: GRID_N, 'aria-hidden': 'true' });
   const pins = h('div.pins'), dyn = h('div.pins'), pings = h('div.pins');
   const title = h('h2', 'The valley'), timer = h('span.countdown'), note = h('p.hint');
-  const sheet = h('div.sheet', canvas, pins, pings, dyn, h('div.compass', h('b', 'N')));
-  const closeBtn = h('button.btn.small', { text: 'Fold the map (M)', onclick: () => api.close() });
+  const sheet = h('div.sheet', { dataset: { tap: '' } }, canvas, pins, pings, dyn, h('div.compass', h('b', 'N')));
+  const closeBtn = h('button.btn.small', { onclick: () => api.close() }, 'Fold the map', h('span.keyonly', ' (M)'));
   const panel = h('div.panel.mappanel', { tabIndex: -1 }, h('div.maphead', title, timer), sheet, h('div.mapfoot', note, closeBtn));
   const el = h('div.overlay.mapview', { hidden: true, role: 'dialog', 'aria-label': 'The valley map' }, panel);
   let drawn = false, mode = 'view', slow = 0;
@@ -110,7 +110,7 @@ export function buildMap(ui) {
     setText(timer, plan ? fmt((s.final ? 7 : state.rules.planTime || 25) - g.st) : '');
     setText(note, plan
       ? (s.final ? 'Every nest is raided. Only the Roost is left.' : state.you.team === TEAM.POSSE ? 'Pick a nest. Most votes wins; dense contour lines mean rough ground for the crate.' : 'Only the posse chooses the road.')
-      : 'Click the map to mark a spot for the posse. Cameras are landmarks worth a photograph.');
+      : `${ui.touch ? 'Tap' : 'Click'} the map to mark a spot for the posse. Cameras are landmarks worth a photograph.`);
     const options = plan ? s.options || [] : [];
     for (const [id, p] of nestPins) {
       const raided = (state.visited || []).includes(id);

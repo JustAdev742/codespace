@@ -9,7 +9,7 @@ this page it is not in the game.
 |---|---|---|---|
 | All 3D models, materials and textures: chameleons, bird gangs, Don Gallo, eggs, buggy, horses, plane, town, nests, landmarks, props, terrain, water, sky | Written for this project; generated in code at start-up (`src/client/src/render/`) | Original work, part of this repository | No downloaded meshes, textures or images. See `ART_DIRECTION.md`. |
 | All sound effects, ambience, voices and music | Written for this project; synthesised in WebAudio at runtime (`src/client/src/audio/`) | Original work, part of this repository | No samples and no audio files. See `AUDIO.md`. |
-| Interface, icons, map | Written for this project; DOM, CSS and canvas | Original work, part of this repository | Icons are drawn in code or are plain text. |
+| Interface, icons, map | Written for this project; DOM, CSS and canvas | Original work, part of this repository | Icons are drawn in code or are plain text. The home-screen icons (`src/client/icons/`, four PNGs) are the tab icon's egg (`src/client/favicon.svg`, drawn for this project) on dark wood, drawn by `tools/icons.mjs`. |
 | Rye (display typeface), latin and latin-ext, weight 400 | `@fontsource/rye` 5.3.1 | SIL Open Font License 1.1 | Shipped as woff2/woff, unmodified. |
 | Zilla Slab (text typeface), latin and latin-ext, weights 400 and 600 | `@fontsource/zilla-slab` 5.3.1 | SIL Open Font License 1.1 | Shipped as woff2/woff, unmodified. |
 | three.js 0.187.0 | npm `three` | MIT | Bundled into the client script. |

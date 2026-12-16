@@ -16,15 +16,16 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 ## 1. Automated tests
 
 ```bash
-npm test            # 275 tests: unit, simulation, room. About 70 s.
+npm test            # 282 tests: unit, simulation, room. About 70 s.
 npm run test:e2e    # 22 tests: a real server process and real WebSocket clients. About 70 s.
 npm run lint
 npm run a11y        # 59 checks in a browser: see section 8
+npm run touch       # 274 checks by touch on four emulated devices: see section 4a
 ```
 
 | Suite | Tests | What it holds the game to |
 |---|---|---|
-| `tests/unit` | 39 | Maths, the wire format, the valley laid out a slice at a time between other work (the same valley, field by field, as one laid out at once), whose address a visitor is behind proxies (ports, brackets and zones, a header sent twice, the IPv6 /64, /56 and /48 around an address), the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts; a focused button keeps Space and Enter; Tab walks the campfire's buttons), one-time hints (shown once, never late, never under a card) |
+| `tests/unit` | 46 | Maths, the wire format, the valley laid out a slice at a time between other work (the same valley, field by field, as one laid out at once), whose address a visitor is behind proxies (ports, brackets and zones, a header sent twice, the IPv6 /64, /56 and /48 around an address), the rules-and-modifiers system (every poll applies and reverses), tap-instead-of-hold, the keyboard and mouse reader (a tap that fits between two frames still counts; a focused button keeps Space and Enter; Tab walks the campfire's buttons), one-time hints (shown once, never late, never under a card), the touch controls (the stick's dead zone and direction, running past its ring and stopping without flicker, a gentle push that joins walking without a jump in speed whatever the rider carries, which button a touch belongs to, the buttons for every situation, a button cluster with no overlaps and no button under 44 px) |
 | `tests/sim/eggs` | 22 | One state per egg; pick up, hand over, stow, drop, toss, catch; cracks by impact speed, landing speed and crate stress; a named cause on every crack; the crate's books always balance |
 | `tests/sim/camo` | 14 | Paint samples the ground; the same coat on other ground gives you away; light, shade, motion, water; an egg cannot be hidden; the Cuckoo's coat is a shade off; how much of a still chameleon shows, and that its wearer is told |
 | `tests/sim/detection` | 25 | Sight cones, range, cover, hearing, suspicion, the squawk, the alarm; pebbles; how a raid ends; birds never notice the Cuckoo; the line the read-out calls Hidden is the line the birds keep; nobody is watched outside the nest, whatever the day's rule; every patrol beat can be walked without running into the furniture |
@@ -284,8 +285,10 @@ the title screen.
 UI, audio): 0.3 ms on the title screen, 0.9-1.6 ms in play. Submitting the draw calls takes a
 further 1.9-4.8 ms on this machine.
 
-**Download.** 365 KB of script with brotli (437 KB with gzip, 1.36 MB raw), 9 KB of CSS, 93 KB of
-fonts, six requests. Files are named after their contents and cached for good.
+**Download.** 386 KB of script with brotli (463 KB with gzip, 1.44 MB raw), 12 KB of CSS, 93 KB
+of fonts, six requests, and the web manifest for browsers that read it (measured on 16 December
+2026, with the touch controls in; it was 365 KB of script and 9 KB of CSS before). Files are
+named after their contents and cached for good.
 
 **Loading.** The title screen is up 3.8-4.5 s after navigation in the test browser, of which
 0.6-0.8 s is the shader rehearsal. This is a software rasteriser on a shared machine; a real one
@@ -295,6 +298,117 @@ has not been timed.
 work: draw calls and triangles within a few per cent of the table above at every stop, script
 time 0.25 ms on the title screen and 0.8-1.4 ms in play, 45 programs at the title screen and
 none compiled after it.
+
+## 4a. Touch: phones and tablets
+
+```bash
+npm run touch                     # two phones and an iPad held both ways, every step
+node tools/touch.mjs --device "Pixel 7 landscape" --steps raid,fight --shots out/touch
+```
+
+`tools/touch.mjs` starts its own server, opens the game in Chromium's emulation of each device
+(its screen, pixel density, touch screen and user agent) and plays a solo game with bots by
+touch: fingers put down, moved and lifted at points on the screen through the DevTools protocol,
+one or two at a time, never a click on an element. Each step checks what the game did, from the
+state the client holds and from the boxes of what is drawn on the page, and the run fails if any
+check does.
+
+| Step | What it checks |
+|---|---|
+| Stick | A thumb landing by the edge does not push the stick, and a slide then does; a second finger opens the map while a thumb holds the stick; losing the focus lets go of the stick and draws it at rest; a firm push walks, a push past the ring runs, and in a nest a gentle push creeps |
+| Look, jump | A drag on the right turns the camera; the big button says Jump on foot, and jumps |
+| Upright | A phone turned upright is asked to turn back by a card that holds the focus and puts the rest out of reach; the card goes when the phone turns; an upright tablet is not asked |
+| Buggy, horse, plane | **Use** names the vehicle beside the rider, holding it takes the seat, the stick drives the buggy and rides the horse, the plane takes off and climbs, and **Step down** puts the rider back on foot |
+| Raid, fight | In a nest the big button says Paint and holding it paints; in a fight it says Attack, and a tap attacks, even one too quick for a frame; an aimed ability dragged out and back onto its button is called off |
+| Chat, emotes, menu | Chat, typing and Send post a line; a tap on the valley puts the chat away and keeps what was typed; a tap on an emote sends it and closes the list; Settings has the size of the buttons |
+| Banner and tips | On the trail, in a nest and in a fight, the banner, the tip on screen and the longest tip there is cover no panel and no button |
+| Campfire | As the Cuckoo, at every stage: the stick is put away, the top buttons stay and can be tapped, nothing runs off the side and the stage's buttons show; the Cuckoo's card shows and covers nothing; a chat line can be read; the vote column shows on the sheet |
+
+**The last full run**, on 16 December 2026: 274 of 274 checks passed. One change came after it, to
+the campfire on an iPhone held upright (the last item below); the campfire step was run again with
+it on the Galaxy and the upright iPad, 54 of 54.
+
+| Device, in Chromium's emulation | Screen (CSS px) | Checks | Walk | Buggy | Horse | Plane |
+|---|---|---|---|---|---|---|
+| Galaxy S9+, on its side | 658x320 | 69 | 11.2 m | 19.5 m | 20.4 m | 85 m flown, 32 m up |
+| iPhone 13, on its side | 750x342 | 69 | 11.3 m | 19.4 m | 20.8 m | 88 m, 33 m up |
+| iPad (gen 7), on its side | 1080x810 | 68 | 7.2 m | 9.7 m | 12.6 m | 65 m, 21 m up |
+| iPad (gen 7), upright | 810x1080 | 68 | 7.9 m | 10.1 m | 14.0 m | 68 m, 23 m up |
+
+Each distance comes from one push of the stick: held 2 s on foot, 2.5 s on the buggy and the horse,
+4 s in the plane. The iPad covers less ground in the same time only because the software renderer
+draws its bigger screen, at medium quality, more slowly; a phone starts on the lowest setting. So
+the checks ask a vehicle only to move more than 4 m. On every device a drag of 120 px turned the
+camera 0.78 rad, and a thumb landing 6 px from the edge left the stick at rest until a slide pushed
+it (to 0.77 of a full push on a phone, 0.62 on the iPad).
+
+**Found by playing, and fixed**, before the review:
+
+- The route-planning map was taller than a phone on its side. On a short, wide screen its words
+  now stand beside the map.
+- At the campfire on a phone on its side, the tally sheet and the stage overlapped. The sheet now
+  runs down the left and the stage down the right, each scrolling inside the screen.
+- The onboarding tip was pinned a set distance from the bottom, so on a phone 320 px tall it
+  landed on the score, the boss bar or the eye. On a phone the tip, the toasts and the Cuckoo's
+  panel now sit in a column under the banner.
+- The plane's instruments sat under the buttons; on a touch screen they sit low in the middle,
+  between the thumbs.
+- On a phone held upright the banner was squeezed to a sliver between the corner panels; it now
+  runs under them, the full width of the screen.
+
+**Reviewed.** Two independent reviewers, one on input and one on layout, played the build in
+emulated devices and returned 20 findings, each with the steps to see it: 2 high, 8 medium and
+10 low. All 20 are fixed. The high ones: a thumb resting by the bottom or left edge made the stick
+walk without moving, and run in the corner (the stick now starts exactly under the thumb); and on
+an upright tablet or phone the Cuckoo's card covered the top buttons for the whole campfire. The
+medium ones: with a thumb on the stick, a tap on Map, Chat, Emote or the menu did nothing, because
+a browser makes no click for a second finger (the game now makes it); a quick tap on Attack in the
+top-down fight was lost if the finger lifted before the next frame; an aimed throw let go while the
+stick was pushed went along the stick; a desktop window 560 px tall or less lost the tally sheet's
+vote column off its right edge (that layout is now for touch screens only); on a phone on its side
+the column under the banner ran down behind the camouflage read-out; as the Cuckoo on a phone the
+stage was left about 108 px; chat lines at the campfire arrived under the tally sheet; and on an
+upright tablet the showdown score and the boss bar ran under the corner panels. The low ones: a
+phone turned with a thumb on the stick ran on under the card; the stick was drawn pushed after the
+page lost the focus; a tap on the valley did not close the chat; an aimed throw dragged back fired
+anyway; the first mouse click after touch was swallowed; the room kept for the banner was
+narrower than the top buttons; an upright phone's panels sat under the buttons; the card asking
+to turn the phone was not modal to a screen reader; the outer ring of buttons covered the crate
+panel on short phones; and some labels were as small as 7.8 px.
+
+The tool checks most of the fixes on every run. The rest were checked once by a scratch script:
+an aimed Yank let go with the stick pushed the other way went 0.01 rad off its aim (1.84 rad off
+the stick); a mouse click after touch took the mouse at once; the crowded ring hides the crate's
+note; a desktop window 1280x540 keeps the whole tally sheet, its vote buttons on it; and an
+iPhone held upright went through the campfire as the Cuckoo with the top buttons free, the
+stage's buttons in full and the card covering nothing.
+
+**Found while checking the fixes, and fixed:**
+
+- The fix for the banner kept the same room on both sides of it on a phone, as much as the top
+  buttons take: the banner was squeezed to about 204 px, and a raid tip ran into the camouflage
+  read-out. The banner now starts after the posse list and ends before the top buttons.
+- On a phone 320 px tall the sheet's vote column was below the bottom of the screen during the
+  talk. The sheet now turns to the table when the talk begins.
+- As the Cuckoo, it turned before the card was drawn, and the card pushed the table down again.
+  The card is now laid out first, and on a short screen it leaves the question to the stage, which
+  asks it anyway.
+- On the iPad on its side the poll's two cards ran 13 px off the screen; they now shrink.
+- The camouflage read-out's "you" and "ground" ran together on a phone once their type was made
+  larger; its columns now stand further apart.
+- The tool had never seen the Cuckoo's card. It turned Cuckoo after the fire was lit, and the card
+  is dealt as it is lit. It turns first now, and checks the card.
+- On an iPhone held upright the campfire kept clear the room that the corner panels take in play,
+  though they are not shown at the fire, and as the Cuckoo the poll's second card was left 35% on
+  the screen. At the fire the banner now comes up under the top buttons, and the cards below it
+  scroll if they must.
+
+**Not covered.** Safari: every browser on an iPhone or iPad is Safari underneath, and Chromium's
+emulation of one is still Chromium. Real devices: frame rate, heat, battery and a real thumb. The
+home-screen app, which should open full screen on its side under its own icon (the manifest and
+icons are served, but no device has opened them). Big text on a phone. The Roost and the getaway by
+touch: they use the fight's and the buggy's buttons, which are checked, but neither was played
+through. An upright phone plays, but cramped; the game asks for it on its side.
 
 ## 5. The network
 
@@ -504,6 +618,27 @@ copy of the game from before:
 On a cold server a posse now comes a second or two later than before, because the page and its
 files are served first. A visitor is still reading the menu by then.
 
+**A cold wake, live**, on 16 December 2026, with the port opened first. The service had been
+asleep since 07:50, stopped 15 minutes after its last caller. At 10:28:20 this workspace asked for
+the page, then the six files it names, then for a posse over a game line, and timed each answer;
+Render's log of the same wake sits alongside:
+
+| After the request | |
+|---|---|
+| 5.3 s | Render starts the server |
+| 7.3 s | its port is open |
+| 12.4 s | Render's health check calls it |
+| 13.9 s | the page arrives |
+| 15.3 s | and its six files |
+| 16.4 s | the game line is open |
+| 22.3 s | the posse: the valley was laid out 16.7 s after the server started, and the posse began in the same millisecond |
+
+The page comes 9 s sooner than the 22.8 s before the change, and the posse at about the time the
+page used to. Most of what is left is Render's: 5.3 s to start the server, then 5 s before its
+health check calls and the visitor is let through. The valley took 16.7 s here, against
+11.2-12.1 s on a server held to 0.15 of a processor in this workspace; two other wakes in the
+log that night, by visitors unknown, took 16.7 and 17.4 s.
+
 **Reviewed.** An independent review of the change, each finding checked by a second reviewer,
 confirmed two faults. A posse asked for while the valley was laid out switched the line's 10 s
 limit off for good, so a line refused once the valley was ready (the valley full), or whose
@@ -705,7 +840,8 @@ colour-vision deficiency has tried the camouflage read-out that was written for 
 - A bad connection. The hosted server has been played from one place, a data centre 257 ms
   away, by scripted riders who predict nothing (section 5c). Loss, jitter, a home or phone
   connection, and driving against a distant server are untested.
-- Firefox, Safari, mobile browsers, touch.
+- Firefox, Safari, and real phones and tablets: touch has run only in Chromium's emulation of
+  them, drawn by a software renderer (section 4a).
 - More than two posses at once under load, or two for longer than ten minutes (section 5c).
   The longest session played on the live server was 29 minutes.
 - A container runtime: the image has never been built (section 5a). Render builds the game

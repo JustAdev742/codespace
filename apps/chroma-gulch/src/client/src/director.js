@@ -132,7 +132,7 @@ export class Director {
       best = lm; bd = d;
     }
     this.photoTarget = best;
-    this.ui.hud.viewfinder(true, best ? `${best.name} — click to photograph` : 'Find a landmark and frame it');
+    this.ui.hud.viewfinder(true, best ? `${best.name} — ${this.ctx.input.touch.on ? 'press Snap' : 'click'} to photograph` : 'Find a landmark and frame it');
   }
 
   // --- per frame ---------------------------------------------------------------
@@ -174,10 +174,12 @@ export class Director {
     const blocked = ui.blocking;
     input.enabled = !blocked;
     input.tabWalks = ui.camp.wantsMouse;
-    input.wantLock = playing && lock && !ui.freeMouse;
+    const touch = input.touch.on; // a thumb turns the camera without the mouse being captured
+    this.lockable = playing && lock && !ui.freeMouse; // what a mouse would get (touch.js asks, when one takes over)
+    input.wantLock = this.lockable && !touch;
     if (!input.wantLock && input.locked) { this.releasedLock = true; input.releaseLock(); }
     const look = input.consumeLook();
-    if (blocked || (lock && !input.locked)) { look.x = 0; look.y = 0; look.wheel = 0; }
+    if (blocked || (lock && !input.locked && !touch)) { look.x = 0; look.y = 0; look.wheel = 0; }
     const f = this.focus, veh = L.vehicle;
     if (L.ok && playing) {
       f.x = L.x; f.y = L.y; f.z = L.z; f.yaw = L.yaw;
@@ -190,7 +192,7 @@ export class Director {
     if (mode === 'orbit') for (const v of entities.vehicles.values()) bl.push(v.pos.x, v.pos.y + (v.kind === MOUNT.PLANE ? 1.4 : 1), v.pos.z, v.kind === MOUNT.PLANE ? 3.2 : v.kind === MOUNT.BUGGY ? 1.9 : 1.25);
     camera.update(dt, f, look);
     if (this.debugCam) { const c = this.debugCam; camera.cam.position.set(c.x, c.y, c.z); camera.cam.lookAt(c.tx, c.ty, c.tz); camera.target.set(c.tx, c.ty, c.tz); if (c.fov) this.ctx.engine.setFov(c.fov); } // tooling: free camera
-    if (mode === 'top') camera.groundPoint(input.mouse.x, input.mouse.y, L.y, this.aim);
+    if (mode === 'top') { if (!(touch && playing && this.ctx.touch && this.ctx.touch.aimTop(L, this.aim))) camera.groundPoint(input.mouse.x, input.mouse.y, L.y, this.aim); }
     else if (playing) camera.aimPoint(this.aim, 60);
 
     // the painted ground and things in flight

@@ -73,8 +73,8 @@ const BAD_HELLOS = 6; // wrong codes one socket may try before it is hung up on
 // and one address in a while (its /56 and /48 twice and four times that): a code is four letters,
 // and the only key to a posse
 const WRONG_CODES = 20, WRONG_CODE_MS = 10 * 60 * 1000;
-const MIME = { '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.map': 'application/json' };
-const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
+const MIME = { '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.map': 'application/json', '.webmanifest': 'application/manifest+json' };
+const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.webmanifest']);
 
 // esbuild names the script, the stylesheet and the fonts after their contents, so a name that
 // has such a hash can be kept by the browser for good: a changed file is a new name

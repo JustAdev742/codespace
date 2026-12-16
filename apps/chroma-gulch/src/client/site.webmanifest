@@ -1,0 +1,16 @@
+{
+  "name": "Chroma Gulch",
+  "short_name": "Chroma Gulch",
+  "description": "A posse of chameleon outlaws, a crate of fragile eggs, and one of you is secretly a bird.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1a120d",
+  "theme_color": "#2b1a12",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -29,6 +29,7 @@ import { loadSettings, saveSettings, query } from './settings.js';
 import { createSound } from './sound.js';
 import { createAudio } from './audio/index.js';
 import { Director } from './director.js';
+import { TouchControls } from './touch.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const SESSION_KEY = 'chroma-gulch.seat.v1';
@@ -77,14 +78,16 @@ async function boot() {
   const input = new Input(canvas, settings);
   const net = new Net();
   const audio = createSound(settings, createAudio);
-  // Browsers only let sound start from a gesture: the first click or key anywhere wakes it, so
+  // Browsers only let sound start from a gesture: the first click, tap or key anywhere wakes it, so
   // the title screen already has its music and nothing has to be rendered when a round begins.
+  // A finger only counts once it lifts (a touch that might yet be a scroll is no gesture), hence
+  // the ups and the click as well as the downs.
+  const WAKE = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
   const wake = () => {
     audio.unlock();
-    if (audio.ready) { window.removeEventListener('pointerdown', wake, true); window.removeEventListener('keydown', wake, true); }
+    if (audio.ready) for (const ev of WAKE) window.removeEventListener(ev, wake, true);
   };
-  window.addEventListener('pointerdown', wake, true);
-  window.addEventListener('keydown', wake, true);
+  for (const ev of WAKE) window.addEventListener(ev, wake, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) audio.suspend(); else audio.resume(); });
   Object.assign(ctx, { world, engine, sky, terrain, water, scenery, state, entities, camera, fx, telegraphs, projectiles, input, net, audio });
   const director = new Director(ctx, ui);
@@ -95,6 +98,9 @@ async function boot() {
   await nextFrame();
   try { engine.rehearsal = await rehearse(ctx); } catch (err) { console.warn('the shader rehearsal failed; shaders will compile as they are first needed', err); }
   ui.mount();
+  const touch = new TouchControls(ctx, ui);
+  ctx.touch = touch;
+  touch.mount(ui.hud.el);
 
   // --- joining and leaving -----------------------------------------------------
   const remember = () => { try { if (net.token && !net.local) sessionStorage.setItem(SESSION_KEY, JSON.stringify({ room: net.room, token: net.token })); } catch { /* fine */ } };
@@ -176,7 +182,7 @@ async function boot() {
     if (!document.pointerLockElement && input.wantLock && !ui.blocking && !director.releasedLock) ui.pause();
     director.releasedLock = false;
   });
-  window.__cg = { ...ctx, ui, director };
+  window.__cg = { ...ctx, ui, director, touch };
 
   ui.setScreen('menu');
   // automation and returning players
@@ -216,6 +222,7 @@ async function boot() {
     entities.update(dt, playing ? acc / DT : 1);
     prof.mark('entities');
     director.frame(dt, playing);
+    touch.update(dt);
     prof.mark('director');
     const L = entities.local;
     focusVec.set(camera.target.x, camera.target.y, camera.target.z);

@@ -18,16 +18,18 @@ export function roleCard(ui, ev) {
       h('dt', `In a showdown: ${d.fight.name}`), h('dd', d.fight.text),
       h('dt', `Super: ${d.super.name}`), h('dd', d.super.text)));
   let side;
+  // on a touch screen the buttons carry these names; a keyboard has the letters
+  const key = (k, name) => (ui.touch ? [h('b', name)] : [h('kbd', k), ` ${name}`]);
   if (cuckoo) {
     side = h('div',
       h('h3', 'Your secret'),
       h('h2', 'You are the Cuckoo'),
       h('p', 'A bird in chameleon paint. Nobody else knows. Make sure the posse loses its eggs: an empty crate at any campfire, or a broken Golden Egg, and you win.'),
       h('dl.roledl',
-        h('dt', h('kbd', 'X'), ' Swap'), h('dd', 'Alone where you would lift the crate lid, trade a real egg for a fake. To anyone watching it is exactly a look in the crate. Fakes only show at the campfire.'),
-        h('dt', h('kbd', 'Z'), ' Whistle'), h('dd', 'Once a raid, tip off the gang. Nobody hears where it came from.'),
+        h('dt', key('X', 'Swap')), h('dd', 'Alone where you would lift the crate lid, trade a real egg for a fake. To anyone watching it is exactly a look in the crate. Fakes only show at the campfire.'),
+        h('dt', key('Z', 'Whistle')), h('dd', 'Once a raid, tip off the gang. Nobody hears where it came from.'),
         h('dt', 'Clumsy hands'), h('dd', 'Take the reins and find every rock. The road can take the blame.'),
-        h('dt', h('kbd', 'V'), ' Flinch · ', h('kbd', 'N'), ' Play dead'), h('dd', 'Birds will not hurt you. In a fight, wince and fall over now and then so nobody notices.')),
+        h('dt', key('V', 'Flinch'), ' · ', key('N', 'Play dead')), h('dd', 'Birds will not hurt you. In a fight, wince and fall over now and then so nobody notices.')),
       h('p.hint', 'Your paint is a shade off, and your votes are public. Be careful who is standing close.'));
   } else if (ev.posse >= CUCKOO_MIN_PLAYERS) {
     side = h('div', h('h3', 'Watch your back'), h('h2', 'One of you is a Cuckoo'),
@@ -50,6 +52,19 @@ const KEYS = [
   ['T', 'Camera: photograph a landmark'], ['M / Tab', 'Valley map'], ['L', 'Ready to ride out (at the buggy, on a raid)'], ['H', 'Haul the driver out of a stopped buggy or plane'], ['Q at the wheel', 'Horn. Near a nest, the birds will look'],
   ['Shift / Ctrl', 'Plane throttle · horse gallop and walk'], ['Enter', 'Chat'], ['B', 'Tip your hat (emotes)'], ['F1', 'This card'], ['Esc', 'Pause'],
 ];
+/** The same, for thumbs: the buttons change with what you are doing, so they are listed by what they say. */
+const THUMBS = [
+  ['Left side', 'Your stick, wherever the thumb lands: move, steer, fly. Push past its ring to run or gallop. On a raid, a gentle push creeps'],
+  ['Right side', 'Drag to look around · pinch to zoom'],
+  ['Use (hold)', 'Drive, pick up, stow, hand over, lift the crate lid. It says what it will do'],
+  ['Paint (hold)', 'Coat yourself in the colour of the ground'],
+  ['Attack', 'Hold to go for the nearest bird. In a fight seen from above, drag from it to aim; abilities that aim work the same way'],
+  ['Ability · Super', "Your chameleon's own: their buttons carry their names"],
+  ['Pebble · Toss', 'Throw a pebble where the dot in the middle points · toss your egg to a friend'],
+  ['Ride out', 'At the buggy on a raid: ready to leave'],
+  ['Brake · Horn · Throttle', 'At the wheel and the stick. Stick down lifts the plane’s nose'],
+  ['Map · Chat · Emote · ☰', 'Top right. ☰ pauses'],
+];
 
 export function helpPanel(ui, back = null) {
   const tap = !!ui.ctx.settings.holdToggle;
@@ -63,10 +78,10 @@ export function helpPanel(ui, back = null) {
         h('h3', 'Eggs are fragile'),
         h('p', 'They crack when the buggy is driven hard, when they are dropped, when a carrier lands badly or gets pecked. Watch the crate gauge: past the mark, something breaks.'),
         h('h3', 'Paint'),
-        h('p', `${ui.hold} right mouse to coat yourself in the colour under your feet. Matched, the birds look right through you. Step onto different ground and you stand out. Nobody can paint an egg: whoever carries one is in plain sight.`),
+        h('p', `${ui.hold} ${ui.touch ? 'Paint' : 'right mouse'} to coat yourself in the colour under your feet. Matched, the birds look right through you. Step onto different ground and you stand out. Nobody can paint an egg: whoever carries one is in plain sight.`),
         h('h3', 'The Cuckoo'),
         h('p', `With ${CUCKOO_MIN_PLAYERS} or more riders, one of you is secretly a bird, swapping real eggs for fakes. Talk it over at the campfire and vote.`)),
-      h('div', h('h3', 'Controls'), h('div.keys', KEYS.map(([k, t]) => [h('span', h('kbd', tap ? k.replace('(hold)', '(tap)') : k)), h('span', t)]))),
+      h('div', h('h3', 'Controls'), h('div.keys', (ui.touch ? THUMBS : KEYS).map(([k, t]) => [h('span', h(ui.touch ? 'b' : 'kbd', tap ? k.replace('(hold)', '(tap)') : k)), h('span', t)]))),
     ),
     h('div.row', close)), { focus: close, back });
 }
@@ -84,9 +99,11 @@ export function settingsPanel(ui, back = null) {
     const input = h('input', { type: 'checkbox', checked: !!settings[key], onchange: () => { settings[key] = input.checked; changed(); } });
     return h('label.set.chk', input, h('span', label, hint ? h('small', hint) : null));
   };
-  const quality = h('select', { 'aria-label': 'Graphics quality', onchange: () => { settings.quality = quality.value; changed(); note.hidden = false; } },
+  const quality = h('select', { 'aria-label': 'Graphics quality', onchange: () => { settings.quality = quality.value; settings.qualityChosen = true; changed(); note.hidden = false; } },
     ['low', 'medium', 'high'].map((q) => h('option', { value: q, selected: settings.quality === q, text: q[0].toUpperCase() + q.slice(1) })));
   const note = h('p.hint', { hidden: true, text: 'Graphics quality applies the next time the game loads.' });
+  const touchSize = h('select', { 'aria-label': 'Touch button size', onchange: () => { settings.touchSize = touchSize.value; changed(); ui.ctx.touch?.layout(); } },
+    ['small', 'medium', 'large'].map((q) => h('option', { value: q, selected: (settings.touchSize || 'medium') === q, text: q[0].toUpperCase() + q.slice(1) })));
   const close = h('button.btn.primary', { text: 'Done', onclick: () => ui.closeOverlay() });
   ui.overlay(h('div.panel.settings',
     h('h2', 'Settings'),
@@ -98,7 +115,8 @@ export function settingsPanel(ui, back = null) {
         slider('fov', 'Field of view', 45, 80, 1, (v) => `${v}°`),
         check('showFps', 'Show performance figures'),
         h('h3', 'Controls'),
-        slider('sensitivity', 'Mouse sensitivity', 0.3, 2.5, 0.05, (v) => `${v.toFixed(2)}×`),
+        slider('sensitivity', 'Look sensitivity', 0.3, 2.5, 0.05, (v) => `${v.toFixed(2)}×`),
+        touchable() ? h('label.set', h('span', 'Touch buttons'), touchSize, h('output', '')) : null,
         check('invertY', 'Invert vertical look'),
         check('holdToggle', 'Tap instead of hold', 'One tap paints, stows an egg or lifts the lid; no key to keep down')),
       h('div',
@@ -113,14 +131,28 @@ export function settingsPanel(ui, back = null) {
     h('div.row', close)), { focus: close, back });
 }
 
+/** Whether this device has a touch screen at all (the touch settings are no use without one). */
+const touchable = () => (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+/** Full screen, and on a phone the long way round. Browsers allow both only from a tap or a click. */
+export async function fullScreen(on = !document.fullscreenElement) {
+  try {
+    if (on) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      try { await screen.orientation.lock('landscape'); } catch { /* a desktop, or a phone that will not */ }
+    } else await document.exitFullscreen();
+  } catch { /* refused: the page carries on as it is */ }
+}
+
 export function pausePanel(ui) {
   const again = () => pausePanel(ui); // the cards opened from here come back here
   const resume = h('button.btn.primary', { text: 'Back to the valley', onclick: () => ui.closeOverlay() });
+  const full = document.fullscreenEnabled ? h('button.btn', { text: document.fullscreenElement ? 'Leave full screen' : 'Full screen', onclick: () => { ui.closeOverlay(true); fullScreen(); } }) : null;
   ui.overlay(h('div.panel.pause',
     h('h2', 'Hold your horses'),
     h('p.hint', 'The valley keeps moving while you are here.'),
     h('div.stack',
       resume,
+      full,
       h('button.btn', { text: 'How to play', onclick: () => helpPanel(ui, again) }),
       h('button.btn', { text: 'Settings', onclick: () => settingsPanel(ui, again) }),
       h('button.btn.ghost', { text: 'Leave the posse', onclick: () => leavePanel(ui, again) }))), { focus: resume });

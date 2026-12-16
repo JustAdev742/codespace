@@ -41,7 +41,8 @@ export function buildCampfire(ui) {
   const iVote = () => state.you.team === TEAM.POSSE;
 
   const sheetTitle = h('h3'), sheetOutcome = h('p.outcome'), sheetLines = h('ul.lines'), table = h('table.evidence'), sheetCrate = h('p.incrate');
-  const sheetBody = h('div.body', sheetOutcome, sheetLines, sheetCrate, h('h4', 'Who did what today'), table);
+  const whoHead = h('h4', 'Who did what today');
+  const sheetBody = h('div.body', sheetOutcome, sheetLines, sheetCrate, whoHead, table);
   const fold = h('button.fold', { type: 'button', 'aria-expanded': 'true', title: 'Fold the sheet away', text: '–', onclick: () => { const open = sheetBody.hidden; show(sheetBody, open); fold.textContent = open ? '–' : '+'; fold.setAttribute('aria-expanded', String(open)); } });
   const sheet = h('div.camp-sheet.panel', h('div.head', sheetTitle, fold), sheetBody);
   const stage = h('div.camp-stage.panel', { 'aria-live': 'polite' });
@@ -114,7 +115,7 @@ export function buildCampfire(ui) {
     const want = s.poll[card.want];
     if (secret._w !== want.label) {
       secret._w = want.label;
-      clear(secret).append(h('small', 'Your card — nobody else sees this'), h('p', 'Tonight’s question will be: ', h('em', s.poll.q)), h('p', 'Get ', h('b', `“${want.label}”`), ' chosen and you earn one more swap tomorrow. Votes are public: argue for it carefully.'));
+      clear(secret).append(h('small', 'Your card — nobody else sees this'), h('p.q', 'Tonight’s question will be: ', h('em', s.poll.q)), h('p', 'Get ', h('b', `“${want.label}”`), ' chosen and you earn one more swap tomorrow. Votes are public: argue for it carefully.'));
     }
   }
   const chip = (id) => { const c = h('span.vote-chip', dot(id), h('span', they(id))); chips.set(id, c); return c; };
@@ -167,7 +168,7 @@ export function buildCampfire(ui) {
     else if (s.votesLeft > 0) lines.push(h('p', `Anyone may call a vote to throw a rider out of the posse: use the sheet. ${s.votesLeft > 1 ? `${s.votesLeft} votes` : 'One vote'} left tonight.`));
     else lines.push(h('p', 'No more votes tonight.'));
     if (s.poll) lines.push(h('p.next', 'Then the posse decides: ', h('em', s.poll.q)));
-    clear(stage).append(h('div.head', h('h2', 'Talk it over'), timeEl), ...lines, h('div.row', readyBtn, h('span.hint', h('kbd', 'Enter'), ' to talk')), talkNote);
+    clear(stage).append(h('div.head', h('h2', 'Talk it over'), timeEl), ...lines, h('div.row', readyBtn, h('span.hint.keyonly', h('kbd', 'Enter'), ' to talk'), h('span.hint.touchonly', 'Chat, top right, to talk')), talkNote);
   }
   function updateTalk(s) {
     setText(timeEl, secs(s.talk));
@@ -184,8 +185,8 @@ export function buildCampfire(ui) {
     timeEl = h('span.countdown');
     chips = new Map();
     const voters = [...state.roster.values()].filter((r) => r.team === TEAM.POSSE);
-    yesBtn = h('button.btn.primary', { type: 'button', onclick: () => cast(true) }, 'Throw them out ', h('kbd', 'Y'));
-    noBtn = h('button.btn', { type: 'button', onclick: () => cast(false) }, 'Let them stay ', h('kbd', 'N'));
+    yesBtn = h('button.btn.primary', { type: 'button', onclick: () => cast(true) }, 'Throw them out ', h('kbd.keyonly', 'Y'));
+    noBtn = h('button.btn', { type: 'button', onclick: () => cast(false) }, 'Let them stay ', h('kbd.keyonly', 'N'));
     const mineTarget = v.target === state.myId;
     clear(stage).append(
       h('div.head', h('h2', `${name(v.by)} call${v.by === state.myId ? '' : 's'} a vote`), timeEl),
@@ -230,7 +231,7 @@ export function buildCampfire(ui) {
     const card = (side, key) => {
       const row = h('div.chips');
       const c = h('button.choice', { type: 'button', disabled: !iVote(), 'aria-pressed': 'false', onclick: () => { if (sub === 'poll') net.act('poll', { side }); } },
-        h('span.key', h('kbd', key)), h('span.lab', p[side].label), h('span.detail', p[side].detail), row);
+        h('span.key.keyonly', h('kbd', key)), h('span.lab', p[side].label), h('span.detail', p[side].detail), row);
       c._row = row;
       return c;
     };
@@ -276,6 +277,12 @@ export function buildCampfire(ui) {
     }
     if (sub !== 'tally' && !tallyDone) { tallyDone = true; crateLine(s); }
     refreshVoteButtons(s);
+    refreshSecret(s); // before the sheet is measured: the Cuckoo's card takes some of its height
+    // a sheet too short to hold it all (a phone) turns to the table once the talk begins: that is where a vote is called
+    if (sub === 'talk' && sheet.scrollHeight > sheet.clientHeight + 4) {
+      const top = sheet.scrollTop + whoHead.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 8;
+      sheet.scrollTo({ top, behavior: document.documentElement.classList.contains('calm') ? 'auto' : 'smooth' });
+    }
   }
 
   window.addEventListener('keydown', (e) => {

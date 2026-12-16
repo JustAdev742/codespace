@@ -39,14 +39,15 @@ export class UI {
     this.camp = buildCampfire(this); this.results = buildResults(this);
     this.layer = h('div.layer');
     this.tipEl = h('div.tip.plate', { hidden: true, role: 'status' });
-    this.emoteEl = h('div.emotes.plate', { hidden: true }, EMOTES.map(([, text], i) => h('span', h('kbd', String(i + 1)), ` ${text}`)));
+    // a number key or a tap: either sends it
+    this.emoteEl = h('div.emotes.plate', { hidden: true }, EMOTES.map(([k, text], i) => h('button.emote', { type: 'button', onclick: () => this.emote(k) }, h('kbd.keyonly', String(i + 1)), ` ${text}`)));
     this.hud.el.append(this.tipEl, this.emoteEl);
     this.root.append(this.menu.el, this.lobby.el, this.hud.el, this.camp.el, this.map.el, this.results.el, this.layer);
     window.addEventListener('keydown', (e) => this._key(e), true);
     // every control answers: a tick as the pointer finds it, a click as it is pressed
     const control = (e) => (e.target instanceof Element ? e.target.closest('button, .choice, [role="button"], summary, select, input[type="range"], input[type="checkbox"], .card') : null);
     let hovered = null;
-    this.root.addEventListener('pointerover', (e) => { const el = control(e); if (el === hovered) return; hovered = el; if (el && !el.disabled) this.ctx.audio?.play('ui.hover'); });
+    this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const el = control(e); if (el === hovered) return; hovered = el; if (el && !el.disabled) this.ctx.audio?.play('ui.hover'); }); // a finger has no hover
     this.root.addEventListener('click', (e) => { const el = control(e); if (!el || el.disabled) return; this._clickT = performance.now(); this.ctx.audio?.play('ui.click'); }, true);
   }
   applySettings() {
@@ -70,6 +71,10 @@ export class UI {
   }
   /** "Hold" or "Tap": what the hints call the gesture, by the player's own setting. */
   get hold() { return this.ctx.settings.holdToggle ? 'Tap' : 'Hold'; }
+  /** Whether the controls on screen are the touch ones (touch.js), so words name buttons, not keys. */
+  get touch() { return !!this.ctx.input?.touch.on; }
+  /** Touch went on or off, or the screen changed shape. */
+  onTouch() { this.hud?.layout(this.touch && document.documentElement.classList.contains('phone'), this.tipEl); }
   /** True while something on screen owns the mouse and keyboard. */
   get blocking() { return this.screen !== 'game' || !!this.modal || this.map.open || this.hud.chatOpen || this.results.open; }
   /** True while the mouse should be a cursor rather than the camera. */
@@ -111,10 +116,17 @@ export class UI {
    * of Tab, pointer and screen reader. Cheap enough to ask every frame.
    */
   syncInert() {
-    const top = this.modal ? this.layer : this.results && this.results.open ? this.results.el : this.map && this.map.open ? this.map.el : null;
+    const t = this.ctx.touch;
+    const top = this.modal ? this.layer : this.results && this.results.open ? this.results.el : this.map && this.map.open ? this.map.el : t && t.rotUp ? t.rot : null;
     if (top === this._top) return;
     this._top = top;
-    for (const el of this.root.children) el.inert = !!top && el !== top;
+    for (const el of this._inerted || []) el.inert = false;
+    const inerted = (this._inerted = []);
+    // beside the top card, at every level from it up to the root, nothing is in reach
+    if (top && this.root.contains(top)) for (let el = top; el !== this.root && el.parentElement; el = el.parentElement) {
+      for (const sib of el.parentElement.children) if (sib !== el) { sib.inert = true; inerted.push(sib); }
+      if (el.parentElement === this.root) break;
+    }
     this.ctx.canvas.inert = !!top;
   }
   openHelp() { helpPanel(this); }
@@ -126,16 +138,14 @@ export class UI {
     if (st.mounted === MOUNT.PLANE && st.rules.planeMap === false) { this.hud.toast('No map up here. You voted for that.', 'warn'); return; }
     this.map.show('view');
   }
-  toggleEmotes(on = this.emoteEl.hidden) { show(this.emoteEl, on); this.emoteT = on ? 4 : 0; }
+  toggleEmotes(on = this.emoteEl.hidden) { show(this.emoteEl, on); this.emoteT = on ? (this.touch ? 6 : 4) : 0; }
+  emote(k) { this.ctx.net.act('emote', { k }); this.toggleEmotes(false); }
   error(text) { this.setScreen('menu'); this.menu.setError(text); }
   onLobby(msg) { this.lobby.update(msg); }
 
   _key(e) {
     if (this.screen !== 'game') { if (e.key === 'Escape' && this.modal) this.closeOverlay(); return; }
-    if (!this.emoteEl.hidden && /^Digit[1-8]$/.test(e.code)) {
-      this.ctx.net.act('emote', { k: EMOTES[Number(e.code.slice(5)) - 1][0] });
-      this.toggleEmotes(false); e.preventDefault(); return;
-    }
+    if (!this.emoteEl.hidden && /^Digit[1-8]$/.test(e.code)) { this.emote(EMOTES[Number(e.code.slice(5)) - 1][0]); e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (this.hud.chatOpen) return;
       if (this.modal) this.closeOverlay();
@@ -184,39 +194,58 @@ export class UI {
   _contextTips(st, local) {
     const g = st.g, me = st.me, bird = st.you.team === TEAM.BIRD;
     const pr = me && me.pr;
+    const t = this.touch, hold = this.hold.toLowerCase();
+    // the same lesson in the words of the controls on screen; a touch lesson is taught under its own
+    // name, since knowing the keys is not knowing the buttons
+    const tip = (key, keys, thumbs, secs) => (t ? this.tip(`${key}.t`, thumbs, secs) : this.tip(key, keys, secs));
+    if (t && !st.mounted && g.ph === PHASE.TRAIL && g.sub === 'travel') this.tip('stick.t', 'Put your left thumb down anywhere on the left: that is your stick. Push past its ring to run. Drag on the right to look around.', 11);
     if (st.steering === MOUNT.PLANE) {
-      this.tip('plane', 'Shift opens the throttle, Ctrl closes it. Roll until the airspeed reads lift-off, then hold S to raise the nose. A and D bank. Land slow, wings level, throttle closed.', 14);
+      tip('plane', 'Shift opens the throttle, Ctrl closes it. Roll until the airspeed reads lift-off, then hold S to raise the nose. A and D bank. Land slow, wings level, throttle closed.',
+        'Hold Throttle + to open the throttle. Roll until the airspeed reads lift-off, then pull the stick down to raise the nose; push it sideways to bank. Land slow, wings level, throttle closed.', 14);
     } else if (st.steering === MOUNT.HORSE) {
-      this.tip('horse', 'A horse goes where you point it: Shift to gallop, Ctrl to walk. It cannot carry the crate, but it gets you ahead of the buggy to scout the road.', 11);
+      tip('horse', 'A horse goes where you point it: Shift to gallop, Ctrl to walk. It cannot carry the crate, but it gets you ahead of the buggy to scout the road.',
+        'A horse goes where you point the stick: push past the ring, or hold Gallop, to gallop. It cannot carry the crate, but it gets you ahead of the buggy to scout the road.', 11);
     }
     if (g.ph === PHASE.TRAIL && g.sub === 'travel') {
-      if (!st.mounted) this.tip('buggy', `The crate rides in the back of the buggy. Walk up beside it and ${this.hold.toLowerCase()} E to take the reins, or climb in the back to steady the eggs. From behind the tailgate, E lifts the crate lid instead.`);
-      else if (st.driving) this.tip('drive', 'W and S for the throttle, A and D to steer, Space for the handbrake. Watch the crate gauge, top right: keep it under the mark and nothing breaks.', 11);
-      else if (st.mounted === MOUNT.BUGGY) this.tip('ride', 'Riding in the back, your hands steady the crate. M opens the map; click it to mark a spot for the driver.');
-      if (g.st > 40) this.tip('photo', 'T raises your camera. Frame a landmark and click: each new one is a handful of straw for the crate.', 10);
+      if (!st.mounted) tip('buggy', `The crate rides in the back of the buggy. Walk up beside it and ${hold} E to take the reins, or climb in the back to steady the eggs. From behind the tailgate, E lifts the crate lid instead.`,
+        `The crate rides in the back of the buggy. Walk up beside it and ${hold} Use to take the reins, or climb in the back to steady the eggs. From behind the tailgate, Use lifts the crate lid instead.`);
+      else if (st.driving) tip('drive', 'W and S for the throttle, A and D to steer, Space for the handbrake. Watch the crate gauge, top right: keep it under the mark and nothing breaks.',
+        'Push the stick up to drive, down to back up, sideways to steer; Brake is the handbrake. Watch the crate gauge, top right: keep it under the mark and nothing breaks.', 11);
+      else if (st.mounted === MOUNT.BUGGY) tip('ride', 'Riding in the back, your hands steady the crate. M opens the map; click it to mark a spot for the driver.',
+        'Riding in the back, your hands steady the crate. Map opens the map; tap it to mark a spot for the driver.');
+      if (g.st > 40) tip('photo', 'T raises your camera. Frame a landmark and click: each new one is a handful of straw for the crate.',
+        'Camera raises your camera. Frame a landmark and press Snap: each new one is a handful of straw for the crate.', 10);
     } else if (g.ph === PHASE.RAID && g.sub === 'sneak') {
-      if (bird) this.tip('turncoat', 'You fly with the gang now. Find the posse and squawk (Q): any bird that hears you comes looking. Left click pecks.', 12);
+      if (bird) tip('turncoat', 'You fly with the gang now. Find the posse and squawk (Q): any bird that hears you comes looking. Left click pecks.',
+        'You fly with the gang now. Find the posse and press Squawk: any bird that hears you comes looking.', 12);
       else {
-        this.tip('paint', `${this.hold} the right mouse button to paint yourself the colour of the ground under your feet. Matched, the birds look right through you.`, 11);
-        if (me && me.pt > 0) this.tip('paint2', 'Paint only matches the ground you took it from: step onto a different colour and repaint. Movement shows through any coat, so keep still or creep (Ctrl) while a bird looks your way. G throws a pebble to turn heads.', 14);
-        if (me && me.ex) this.tip('carry', 'Nobody can paint an egg. While you carry one the birds can see you: keep cover between you and them, or hand it to a friend with E.', 11);
-        if ((g.s.banked || 0) > 0) this.tip('rideout', 'Got enough? Go back to the buggy and press L. When every rider is ready, the posse slips away unseen: a clean raid is worth extra.', 12);
+        tip('paint', `${this.hold} the right mouse button to paint yourself the colour of the ground under your feet. Matched, the birds look right through you.`,
+          `${this.hold} Paint to coat yourself the colour of the ground under your feet. Matched, the birds look right through you.`, 11);
+        if (me && me.pt > 0) tip('paint2', 'Paint only matches the ground you took it from: step onto a different colour and repaint. Movement shows through any coat, so keep still or creep (Ctrl) while a bird looks your way. G throws a pebble to turn heads.',
+          'Paint only matches the ground you took it from: step onto a different colour and repaint. Movement shows through any coat: keep still, or push the stick gently to creep, while a bird looks your way. Pebble turns heads.', 14);
+        if (me && me.ex) tip('carry', 'Nobody can paint an egg. While you carry one the birds can see you: keep cover between you and them, or hand it to a friend with E.',
+          'Nobody can paint an egg. While you carry one the birds can see you: keep cover between you and them, or hand it to a friend with Use.', 11);
+        if ((g.s.banked || 0) > 0) tip('rideout', 'Got enough? Go back to the buggy and press L. When every rider is ready, the posse slips away unseen: a clean raid is worth extra.',
+          'Got enough? Go back to the buggy and press Ride out. When every rider is ready, the posse slips away unseen: a clean raid is worth extra.', 12);
       }
     } else if (g.ph === PHASE.SHOWDOWN && g.sub === 'fight') {
-      if (bird) this.tip('showdownBird', 'Aim with the mouse, left click to peck. Knock the eggs out of their arms, pick them up and stash them at the hoard with E. Only the posse can hurt you.', 12);
+      if (bird) tip('showdownBird', 'Aim with the mouse, left click to peck. Knock the eggs out of their arms, pick them up and stash them at the hoard with E. Only the posse can hurt you.',
+        'Hold Peck to go for the nearest rider, or drag from it to aim. Knock the eggs out of their arms, pick them up and stash them at the hoard with Use. Only the posse can hurt you.', 12);
       else {
-        this.tip('showdown', 'Aim with the mouse, left click to attack, Q for your ability. Carry eggs to the crate: get enough of the clutch in there, keep it there, and the nest is yours.', 12);
-        if (me && me.su >= 1) this.tip('super', 'Your super is charged. R lets it go.', 7);
+        tip('showdown', 'Aim with the mouse, left click to attack, Q for your ability. Carry eggs to the crate: get enough of the clutch in there, keep it there, and the nest is yours.',
+          'Hold Attack to go for the nearest bird, or drag from it to aim; your ability aims the same way. Get enough of the clutch into the crate and keep it there: the nest is yours.', 12);
+        if (me && me.su >= 1) tip('super', 'Your super is charged. R lets it go.', `Your super is charged. ${(ROLE_DEFS[st.you.role] || ROLE_DEFS.tongue).super.name} lets it go.`, 7);
       }
     } else if (g.ph === PHASE.BOSS) {
-      if (bird) { if (g.sub === 'sneak') this.tip('roostBird', 'Don Gallo is asleep on the Golden Egg. Squawk (Q) to turn his sentries toward the posse: if they are seen before they reach him, he wakes ready for them.', 11); }
+      if (bird) { if (g.sub === 'sneak') tip('roostBird', 'Don Gallo is asleep on the Golden Egg. Squawk (Q) to turn his sentries toward the posse: if they are seen before they reach him, he wakes ready for them.', 'Don Gallo is asleep on the Golden Egg. Squawk to turn his sentries toward the posse: if they are seen before they reach him, he wakes ready for them.', 11); }
       else if (g.sub === 'sneak') this.tip('roost', 'Don Gallo is asleep on the Golden Egg. Paint up and creep in: reach him unseen and the posse gets the first blow in.', 11);
       else if (g.sub === 'fight') this.tip('gallo', 'Watch the ground: red shows where each attack lands. Sidestep his charge so he hits a pillar, then let him have it while he is dizzy.', 12);
     } else if (g.ph === PHASE.GETAWAY) {
       if (bird) this.tip('getawayBird', 'The Golden Egg takes three knocks, and whoever carries it cannot fight back. Peck it out of their arms before it reaches the plane. Once, you can put it back on its perch.', 14);
-      else this.tip('getaway', `The Golden Egg takes three knocks. Carry it to the plane, ${this.hold.toLowerCase()} E to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.`, 13);
+      else tip('getaway', `The Golden Egg takes three knocks. Carry it to the plane, ${hold} E to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.`,
+        `The Golden Egg takes three knocks. Carry it to the plane, ${hold} Use to strap it in, and fly west through Sundown Pass. Keep the birds off whoever has it.`, 13);
     }
-    if (pr && pr[0] === 'inspect') this.tip('inspect', `${this.hold} E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.`);
+    if (pr && pr[0] === 'inspect') tip('inspect', `${this.hold} E at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.`, `${this.hold} Use at the crate to lift the lid and count. Cracks show. Fakes do not, until the campfire.`);
     if (pr && pr[0] === 'locked') this.tip('sitter', 'A sitter is on the eggs. Knock her off the hoard and they are yours for the taking.', 8);
     void local;
   }
@@ -247,7 +276,7 @@ export class UI {
         hud.toast(`${name(ev.id)} photographed ${ev.name}.${ev.gain ? ' A handful of straw for the crate.' : ''}`, 'good', 6500);
         break;
       }
-      case 'overturn': hud.toast(`The buggy is on its side${ev.by ? ` — ${name(ev.by)} at the reins` : ''}. ${this.hold} E beside it to heave it upright.`, 'egg', 8000); break;
+      case 'overturn': hud.toast(`The buggy is on its side${ev.by ? ` — ${name(ev.by)} at the reins` : ''}. ${this.hold} ${this.touch ? 'Use' : 'E'} beside it to heave it upright.`, 'egg', 8000); break;
       case 'flipped': hud.toast('The buggy is back on its wheels.'); break;
       case 'rescued': hud.toast('The buggy was hauled out and set back on the road. That cost an egg.', 'warn', 7000); break;
       case 'spill': hud.toast(`${plural(ev.n, 'egg')} tumbled out of the crate!`, 'egg', 7000); break;
@@ -266,7 +295,7 @@ export class UI {
       case 'paintOff': hud.toast('Your paint has worn off.', 'warn'); break;
       case 'hurt': if (mine) hud.hurt(); break;
       case 'dazed': if (mine) hud.toast('Dazed! Shake it off…', 'warn', 3000); break;
-      case 'superReady': hud.toast(`${ROLE_DEFS[st.you.role].super.name} is ready. Press R.`, 'good', 6000); break;
+      case 'superReady': hud.toast(`${ROLE_DEFS[st.you.role].super.name} is ready. ${this.touch ? 'Its button is lit.' : 'Press R.'}`, 'good', 6000); break;
       case 'chat': {
         const r = st.roster.get(ev.id);
         hud.chatLine(st.name(ev.id), ev.text, r ? rgbToCss(ROLE_DEFS[r.role].skin) : null);
@@ -307,7 +336,7 @@ export class UI {
         break;
       }
       case 'swapped': hud.toast(`Done. ${plural(ev.fakes, 'fake')} in the crate; ${ev.left ? `${plural(ev.left, 'swap')} left today` : 'no swaps left today'}.`, 'secret', 6000); break;
-      case 'feint': { const now = performance.now(); if (now - (this._feintT || 0) > 5000) { this._feintT = now; hud.toast('That one would have hurt. Flinch! (V)', 'secret', 2200); } break; }
+      case 'feint': { const now = performance.now(); if (now - (this._feintT || 0) > 5000) { this._feintT = now; hud.toast(`That one would have hurt. Flinch!${this.touch ? '' : ' (V)'}`, 'secret', 2200); } break; }
 
       // --- the showdown ---
       case 'crateRaid': hud.toast('A bird is going for the crate!', 'warn', 3500); break;

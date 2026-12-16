@@ -298,9 +298,18 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .mapfoot { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.5rem; }
 .mapfoot .hint { margin: 0; }
 .mapfoot .btn { flex: none; white-space: nowrap; }
+/* a short, wide screen (a phone on its side): the words stand beside the map, not above and below it */
+@media (max-height: 560px) and (min-aspect-ratio: 5/4) {
+  .mappanel { display: grid; grid-template-columns: auto minmax(10rem, 15rem); grid-template-rows: auto 1fr; column-gap: 1rem; width: auto; padding: 0.7rem 0.9rem; }
+  .mappanel .sheet { grid-column: 1; grid-row: 1 / span 2; width: calc(94vh - 1.4rem - 16px); width: calc(94dvh - 1.4rem - 16px); }
+  .maphead { grid-column: 2; grid-row: 1; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+  .maphead h2 { margin: 0; }
+  .mapfoot { grid-column: 2; grid-row: 2; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+}
 
 /* ---------- cards ---------- */
 .layer { position: absolute; inset: 0; }
+#ui > .layer, #ui > .overlay { z-index: 5; } /* above what the HUD raises over the campfire: the touch bar, the chat */
 .rolecard { width: min(60rem, 94vw); }
 .rolecard .cols { display: grid; grid-template-columns: 1fr 1.15fr; gap: 0 2rem; }
 .rolecard .cols > div + div { border-left: 2px solid rgba(43, 26, 18, 0.25); padding-left: 2rem; }
@@ -331,7 +340,8 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 /* ---------- hints, emotes, camera ---------- */
 /* above the prompt and the camouflage read-out at the foot of the screen (4vh up and about
    7.5rem tall), however short the window */
-.tip { position: absolute; left: 50%; bottom: max(17vh, calc(4vh + 8.5rem)); transform: translateX(-50%); max-width: min(40rem, 86vw); padding: 0.5rem 0.95rem; font-size: 1rem; line-height: 1.35; text-align: center; border-color: var(--gold); animation: toast-in 0.3s var(--ease); }
+.tip { position: absolute; left: 50%; bottom: max(17vh, calc(4vh + 8.5rem)); transform: translateX(-50%); max-width: min(40rem, 86vw); padding: 0.5rem 0.95rem; font-size: 1rem; line-height: 1.35; text-align: center; border-color: var(--gold); animation: tip-in 0.3s var(--ease); }
+@keyframes tip-in { from { opacity: 0; transform: translate(-50%, 0.5rem); } to { opacity: 1; transform: translateX(-50%); } }
 .emotes { position: absolute; left: 50%; bottom: 25vh; transform: translateX(-50%); padding: 0.45rem 0.8rem; display: flex; gap: 0.9rem; flex-wrap: wrap; justify-content: center; max-width: 92vw; font-size: 0.95rem; }
 .finder { position: absolute; inset: 9vh 14vw; pointer-events: none; }
 .finder i { position: absolute; width: 2.4rem; height: 2.4rem; border: 4px solid rgba(255, 255, 255, 0.9); filter: drop-shadow(0 0 2px #000); }
@@ -445,7 +455,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .evidence .dot, .vote-chip .dot, .reveal .dot { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 2px solid var(--ink); flex: none; }
 .evidence td.top { font-weight: 600; background: rgba(181, 65, 47, 0.16); }
 .evidence tr.bird th span, .evidence tr.cuckoo th span { color: #6a2a86; } .evidence tr.ranger th span { color: #8a5a12; }
-.evidence tr.cuckoo { background: rgba(181, 111, 208, 0.16); }
+.evidence tr.cuckoo { --tint: rgba(181, 111, 208, 0.16); background: var(--tint); }
 .evidence .act { width: 1%; padding-right: 0; }
 
 .camp-bottom { position: absolute; left: calc(1.2vw + var(--sheet-w) + 1rem); right: 1.2vw; bottom: 3vh; display: grid; justify-items: center; }
@@ -476,8 +486,8 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .vote-chip.wait { opacity: 0.7; border-style: dashed; }
 .vote-chip.yes { background: var(--rust-deep); color: var(--paper); } .vote-chip.yes::after { content: 'out'; font-weight: 400; }
 .vote-chip.no { background: #d7ecc9; } .vote-chip.no::after { content: 'stay'; font-weight: 400; }
-.camp-stage .choices { align-items: stretch; grid-template-columns: 1fr auto 1fr; grid-auto-flow: unset; }
-.camp-stage .choice { display: grid; gap: 0.2rem; align-content: start; position: relative; padding-left: 2.6rem; }
+.camp-stage .choices { align-items: stretch; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-auto-flow: unset; } /* the cards give way: the stage's column is narrow on a screen about 1000px wide */
+.camp-stage .choice { display: grid; gap: 0.2rem; align-content: start; position: relative; padding-left: 2.6rem; min-width: 0; }
 .camp-stage .choice .key { position: absolute; left: 0.7rem; top: 0.7rem; }
 .camp-stage .choice .lab { font-family: var(--display); font-size: 1.15rem; line-height: 1.15; }
 .camp-stage .choice .detail { font-size: 0.9rem; line-height: 1.3; }
@@ -537,3 +547,177 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
   .camp-stage .or { justify-self: center; }
   .hud-topwrap { max-width: 92vw; } .hud-score, .hud-boss { width: 92vw; }
 }
+/* a touch screen held upright: the campfire's cards stack under the banner and the bar, the stage at the foot */
+@media (orientation: portrait) and (max-width: 900px) {
+  :root.touch .campui { display: flex; flex-direction: column; gap: 0.6rem; padding: var(--sheet-top) max(1.2vw, env(safe-area-inset-right)) max(2vh, env(safe-area-inset-bottom)) max(1.2vw, env(safe-area-inset-left)); overflow-y: auto; }
+  :root.touch .camp-secret { margin: 0; flex: none; }
+  :root.touch .camp-sheet { position: static; width: auto; max-height: none; flex: 0 1 auto; min-height: 4rem; }
+  :root.touch .camp-bottom { position: static; flex: none; }
+  :root.touch .camp-bottom > * { max-width: none; }
+  :root.touch.phone .campui { padding-top: calc(var(--sheet-top) + var(--tbar-h, 46px) + 8px); } /* the banner sits under the top buttons */
+}
+
+/* ---------- touch: phones and tablets (touch.js) ---------- */
+/* The pad under the HUD takes the stick and the camera; the buttons sit over everything. touch.js
+   sets --tc-w and --tc-h (how far the buttons reach in from the bottom-right corner), --ts-w and
+   --ts-h (the stick's corner, bottom-left), and the HUD keeps clear of both. */
+.touchpad, .touch-ui, .trotate { display: none; }
+:root.touch .touchpad { display: block; position: absolute; inset: 0; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+:root.touch .touch-ui { display: block; position: absolute; inset: 0; pointer-events: none; }
+.tcontrols { position: absolute; inset: 0; pointer-events: none; }
+.tprobe { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+.tb { --d: 56px; position: absolute; left: 0; top: 0; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); display: grid; place-items: center; border-radius: 50%; overflow: hidden; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  color: var(--paper); background: radial-gradient(circle at 50% 30%, rgba(92, 62, 42, 0.8), rgba(30, 18, 11, 0.82) 70%); border: 2px solid rgba(241, 224, 180, 0.6); box-shadow: 0 3px 0 rgba(12, 6, 2, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: scale 0.08s var(--ease), opacity 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.tb i { position: absolute; inset: 0; pointer-events: none; }
+.tb .fill { inset: auto 0 0 0; height: calc(var(--f, 0) * 100%); background: linear-gradient(0deg, rgba(233, 185, 58, 0.65), rgba(233, 185, 58, 0.22)); }
+.tb .cool { background: conic-gradient(rgba(8, 4, 2, 0.64) calc(var(--c, 0) * 360deg), transparent 0); }
+.tb .ring { border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--p, 0) * 360deg), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); }
+.tb .lab { position: relative; max-width: 92%; font-weight: 600; font-size: max(10px, calc(var(--d) * 0.215)); line-height: 1.02; letter-spacing: -0.01em; text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+.tb.big { border-width: 3px; }
+.tb.big .lab { font-size: calc(var(--d) * 0.19); }
+.tb.big:not(.long) .lab { font-family: var(--display); font-weight: 400; font-size: calc(var(--d) * 0.2); letter-spacing: 0.03em; }
+.tb.down { scale: 0.92; border-color: var(--paper); background: radial-gradient(circle at 50% 30%, rgba(146, 104, 70, 0.92), rgba(64, 40, 26, 0.92) 70%); }
+.tb.dim { opacity: 0.5; }
+.tb.cancel { opacity: 0.5; border-style: dashed; } /* an aimed throw dragged back onto its button: letting go throws nothing */
+.tb.on { border-color: #8ff0e2; background: radial-gradient(circle at 50% 30%, rgba(47, 143, 134, 0.88), rgba(16, 60, 56, 0.88) 70%); }
+.tb.ready { border-color: var(--gold); box-shadow: 0 3px 0 rgba(12, 6, 2, 0.45), 0 0 14px rgba(233, 185, 58, 0.7); }
+.tb.secret { border-color: #d9a6f2; background: radial-gradient(circle at 50% 30%, rgba(112, 52, 130, 0.88), rgba(46, 16, 56, 0.9) 70%); }
+.tb.secret.down { background: radial-gradient(circle at 50% 30%, rgba(164, 94, 184, 0.94), rgba(72, 30, 86, 0.94) 70%); }
+
+.tstick { --r: 56px; position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; transition: opacity 0.2s; }
+.tstick::before, .tstick .run, .tstick .knob { content: ''; position: absolute; border-radius: 50%; }
+.tstick::before { left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); background: radial-gradient(circle, rgba(28, 17, 11, 0.1) 40%, rgba(28, 17, 11, 0.42)); border: 2px solid rgba(241, 224, 180, 0.5); }
+.tstick .run { left: calc(var(--r) * -1.32); top: calc(var(--r) * -1.32); width: calc(var(--r) * 2.64); height: calc(var(--r) * 2.64); border: 2px dashed rgba(241, 224, 180, 0.32); transition: opacity 0.2s; }
+.tstick .knob { left: calc(var(--r) * -0.42); top: calc(var(--r) * -0.42); width: calc(var(--r) * 0.84); height: calc(var(--r) * 0.84); background: radial-gradient(circle at 50% 35%, #f6ead0, var(--paper-3) 75%); border: 2px solid var(--ink); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45); }
+.tstick.rest { opacity: 0.45; }
+.tstick.rest .run, .tstick.norun .run { opacity: 0; }
+.tstick.running .run { border-style: solid; border-color: var(--gold); box-shadow: 0 0 12px rgba(233, 185, 58, 0.5); }
+.tstick.running .knob { background: radial-gradient(circle at 50% 35%, #fff1c4, var(--gold) 75%); }
+.tstick.creeping::before { border-color: #6fd0a0; }
+.tstick.creeping .knob { background: radial-gradient(circle at 50% 35%, #e2f7ec, #6fd0a0 75%); }
+
+.tbar { position: absolute; z-index: 3; top: max(1.2vh, env(safe-area-inset-top)); right: max(1.2vw, env(safe-area-inset-right)); display: flex; gap: 5px; pointer-events: none; } /* above the campfire's cards, which come later in the page */
+.tsys { pointer-events: auto; touch-action: manipulation; min-width: 42px; height: 38px; padding: 0 0.6rem; border-radius: 8px; border: 2px solid var(--plate-line); background: var(--plate); color: var(--paper); font: 600 0.9rem/1 var(--body); letter-spacing: 0.02em; -webkit-tap-highlight-color: transparent; backdrop-filter: blur(3px); }
+.tsys:active { background: rgba(92, 62, 42, 0.92); border-color: var(--paper); }
+.tsys:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* held upright: the game is played sideways, one thumb a side */
+:root.touch .trotate { display: grid; position: absolute; inset: 0; z-index: 4; pointer-events: auto; place-content: center; justify-items: center; gap: 1rem; padding: 2rem 1.5rem; text-align: center; background: rgba(15, 8, 4, 0.9); }
+.trotate .glyph { width: 3rem; height: 5.2rem; border: 4px solid var(--paper); border-radius: 0.7rem; position: relative; animation: turn-phone 2.6s var(--ease) infinite; }
+.trotate .glyph::after { content: ''; position: absolute; left: 50%; bottom: 0.35rem; width: 0.9rem; height: 0.22rem; margin-left: -0.45rem; border-radius: 1px; background: var(--paper); }
+@keyframes turn-phone { 0%, 22% { transform: rotate(0); } 52%, 100% { transform: rotate(-90deg); } }
+.calm .trotate .glyph { animation: none; transform: rotate(-90deg); }
+.trotate h2 { font-family: var(--display); font-weight: 400; font-size: 1.6rem; margin: 0; }
+.trotate p { margin: 0; max-width: 21rem; line-height: 1.4; }
+.trotate .row { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; margin-top: 0.4rem; }
+@media (prefers-reduced-motion: reduce) { .trotate .glyph { animation: none !important; transform: rotate(-90deg); } }
+
+/* the HUD, out of the thumbs' way and inside the notch and the home bar */
+:root.touch .hud-posse { left: max(1.2vw, env(safe-area-inset-left)); top: max(1.4vh, env(safe-area-inset-top)); }
+:root.touch .hud-crate { right: max(1.2vw, env(safe-area-inset-right)); top: calc(max(1.2vh, env(safe-area-inset-top)) + 44px); }
+:root.touch .hud-topwrap { top: max(1.4vh, env(safe-area-inset-top)); }
+:root.touch .hud-abil { display: none; } /* the buttons wear their own cooldowns */
+:root.touch .hud-side { right: max(1.2vw, env(safe-area-inset-right)); bottom: max(calc(var(--tc-h, 3vh) + 6px), 3vh, env(safe-area-inset-bottom)); }
+:root.touch .hud-toasts { right: max(1.2vw, env(safe-area-inset-right)); }
+:root.touch .hud-left { left: 50%; bottom: max(1.6vh, env(safe-area-inset-bottom)); transform: translateX(-50%); justify-items: center; }
+:root.touch .hud-bottom { bottom: max(4vh, calc(env(safe-area-inset-bottom) + 0.5rem)); }
+:root.touch .hud.fighting .hud-bottom { bottom: calc(max(1.6vh, env(safe-area-inset-bottom)) + 2.5rem); }
+:root.touch .hud-chat { left: max(1.2vw, env(safe-area-inset-left)); bottom: calc(var(--ts-h, 13.5vh) + 6px); }
+:root.touch .hud-chat.open { top: max(1.2vh, env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); width: min(28rem, 66vw); }
+.chatrow { display: flex; gap: 0.4rem; }
+.chatrow input { flex: 1; min-width: 0; }
+:root.touch .hud-chat input { font-size: 16px; } /* any smaller and iOS zooms the page in to type */
+:root.touch .hud.camp .hud-chat { z-index: 2; } /* at the campfire the chat is the talk: over the tally sheet, not under it */
+:root.touch .hud.camp .hud-chat .line { justify-self: start; max-width: 100%; padding: 0.05rem 0.45rem 0.1rem; border-radius: 4px; background: rgba(20, 12, 8, 0.84); }
+:root.touch .tip, :root.touch .camo, :root.touch .prompt { max-width: max(15rem, calc(100vw - 2 * max(var(--tc-w, 0px), var(--ts-w, 0px)) - 12px)); }
+:root.touch .camo { min-width: 0; }
+:root.touch .prompt { white-space: normal; }
+.emotes .emote { pointer-events: auto; cursor: pointer; background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; padding: 0.3rem 0.45rem; }
+.emotes .emote:hover, .emotes .emote:active { background: rgba(241, 224, 180, 0.16); }
+:root.touch .emotes { bottom: auto; top: 28vh; gap: 0.25rem; }
+:root.touch .emotes .emote { min-height: 44px; padding: 0.3rem 0.75rem; }
+/* flying, on a touch screen: the instruments sit low in the middle, like a dashboard between the thumbs */
+:root.touch .hud[data-tmode="fly"] .hud-side { right: auto; left: 50%; transform: translateX(-50%); bottom: max(1.6vh, env(safe-area-inset-bottom)); justify-items: center; }
+:root.touch .hud[data-tmode="fly"] .hud-keys { text-align: center; }
+:root.touch .hud[data-tmode="fly"] .hud-bottom { bottom: calc(max(1.6vh, env(safe-area-inset-bottom)) + 6.5rem); }
+:root.touch .hud-plane { max-width: max(15rem, calc(100vw - 2 * max(var(--tc-w, 0px), var(--ts-w, 0px)) - 12px)); }
+:root.touch .hud-plane .note { max-width: 22rem; }
+:root.touch .keyonly { display: none !important; }
+:root:not(.touch) .touchonly { display: none !important; }
+
+/* a phone: smaller type, a tighter posse list, and the banner column holds what the right side has no room for */
+:root.touch.phone { font-size: 13px; }
+:root.touch.phone.big-text { font-size: 15.5px; }
+:root.touch.phone .hud-posse { width: 11rem; gap: 0.18rem; }
+:root.touch.phone .hud-posse:has(> .pl ~ .pl ~ .pl ~ .pl ~ .pl) { width: min(15rem, 27vw); grid-template-columns: 1fr 1fr; } /* five riders or more: two columns */
+:root.touch.phone .pl { grid-template-columns: 0.7rem minmax(0, 1fr); gap: 0 0.35rem; padding: 0.1rem 0.4rem 0.16rem; font-size: 0.8rem; }
+:root.touch.phone .pl .dot { width: 0.66rem; height: 0.66rem; }
+:root.touch.phone .pl .st { grid-column: 2; font-size: 0.68rem; line-height: 1.1; }
+:root.touch.phone .pl .st:empty { display: none; }
+:root.touch.phone .pl .bar { height: 3px; }
+:root.touch.phone .hud-crate { width: 10.5rem; padding: 0.35rem 0.55rem 0.45rem; }
+:root.touch.phone .hud-crate .count { font-size: 1.35rem; }
+:root.touch.phone .hud-crate .note { font-size: 0.74rem; }
+/* The banner column spans the gap between the posse list and the top buttons, which are wider: centred on the
+   screen it would get twice the narrower side. --tbar-w and --tbar-h are the bar as measured (Big text widens it). */
+:root.touch.phone .hud-topwrap { gap: 0.3rem; transform: none; width: auto; max-width: none;
+  left: calc(max(1.2vw, env(safe-area-inset-left)) + 11rem + 8px); right: calc(max(1.2vw, env(safe-area-inset-right)) + max(10.5rem, var(--tbar-w, 190px)) + 8px); }
+:root.touch.phone .hud:not(.camp):has(.hud-posse > .pl ~ .pl ~ .pl ~ .pl ~ .pl) .hud-topwrap { left: calc(max(1.2vw, env(safe-area-inset-left)) + min(15rem, 27vw) + 8px); }
+:root.touch.phone .hud.camp .hud-topwrap { left: calc(max(1.2vw, env(safe-area-inset-left)) + max(10.5rem, var(--tbar-w, 190px)) + 8px); } /* no posse list at the fire: centred */
+:root.touch.phone .hud-top { min-width: 0; max-width: 100%; padding: 0.3rem 0.8rem 0.35rem; }
+:root.touch.phone .hud-score, :root.touch.phone .hud-boss { width: 100%; max-width: 30rem; }
+:root.touch.phone .hud-topwrap > .hud-cuckoo { min-width: 0; padding: 0.25rem 0.6rem 0.3rem; font-size: 0.82rem; text-align: center; }
+:root.touch.phone .hud-topwrap > .hud-toasts { position: static; width: auto; max-width: 100%; justify-items: center; }
+:root.touch.phone .hud-topwrap > .hud-toasts > .toast:nth-last-child(n + 3) { display: none; } /* two at a time, so the column never reaches the bottom HUD */
+:root.touch.phone .hud-topwrap:has(> .tip:not([hidden])) > .hud-toasts > .toast:nth-last-child(n + 2) { display: none; } /* and one under a tip */
+:root.touch.phone .hud-eye { transform: scale(0.85); margin-top: -0.2rem; }
+:root.touch.phone .hud-topwrap > .tip { position: static; transform: none; max-width: min(100%, max(15rem, calc(100vw - 2 * max(var(--tc-w, 0px), var(--ts-w, 0px)) - 12px))); padding: 0.26rem 0.7rem 0.3rem; font-size: 0.84rem; line-height: 1.22; animation-name: tip-in-flow; }
+@keyframes tip-in-flow { from { opacity: 0; transform: translateY(-0.4rem); } to { opacity: 1; transform: none; } }
+/* a phone held upright anyway: the banner cannot fit between the corner panels, so it goes under them, full width */
+@media (orientation: portrait) {
+  :root.touch.phone .hud-topwrap, :root.touch.phone .hud:not(.camp):has(.hud-posse > .pl ~ .pl ~ .pl ~ .pl ~ .pl) .hud-topwrap { top: calc(max(1.4vh, env(safe-area-inset-top)) + 10.8rem); left: 0.5rem; right: 0.5rem; }
+  :root.touch.phone .hud.camp .hud-topwrap { top: calc(max(1.2vh, env(safe-area-inset-top)) + var(--tbar-h, 46px) + 8px); left: 0.5rem; right: 0.5rem; } /* no corner panels at the fire: just under the top buttons */
+  :root.touch.phone .hud-bottom, :root.touch.phone .hud-left, :root.touch.phone .hud.fighting .hud-bottom { bottom: calc(var(--tc-h, 0px) + 8px); }
+  :root.touch.phone .hud-posse:has(> .pl ~ .pl ~ .pl ~ .pl ~ .pl) { width: 11rem; grid-template-columns: 1fr; }
+}
+/* an upright tablet: the banner and the score fit between the corner panels instead of running under them */
+@media (orientation: portrait) and (max-width: 900px) {
+  :root.touch:not(.phone) .hud-topwrap { max-width: calc(100vw - 2 * (max(1.2vw, env(safe-area-inset-left), env(safe-area-inset-right)) + max(14.5rem, var(--tbar-w, 0px)) + 8px)); }
+  :root.touch:not(.phone) .hud-score, :root.touch:not(.phone) .hud-boss { width: calc(100vw - 2 * (max(1.2vw, env(safe-area-inset-left), env(safe-area-inset-right)) + max(14.5rem, var(--tbar-w, 0px)) + 8px)); }
+}
+:root.touch.phone .hud-plane { grid-template-columns: auto auto 5.5rem; gap: 0.1rem 0.8rem; padding: 0.3rem 0.6rem 0.35rem; }
+:root.touch.phone .hud-plane b { font-size: 1.05rem; }
+:root.touch.phone .hud-plane .note { font-size: 0.76rem; }
+:root.touch.phone.ring4 .hud-crate .note { display: none; } /* the outer ring's fourth button reaches up beside the crate panel */
+:root.touch.phone .camo .sw small, :root.touch.phone .hud-plane small, :root.touch.phone .pl .st, :root.touch.phone .mk { font-size: max(0.7rem, 10px); }
+:root.touch.phone .camo { column-gap: 1rem; } :root.touch.phone .camo .sw small { letter-spacing: 0.03em; } /* "ground", at that size, is wider than its swatch */
+
+/* a short, wide screen (a phone on its side) at the campfire: the tally sheet down the left, the
+   fire's business down the right, each scrolling inside the screen rather than off it */
+@media (max-height: 560px) and (min-aspect-ratio: 5/4) {
+  :root.touch { --sheet-w: min(24rem, 44vw); }
+  :root.touch .campui { display: grid; grid-template-columns: var(--sheet-w) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0 0.8rem; padding: var(--sheet-top) max(1.2vw, env(safe-area-inset-right)) max(2vh, env(safe-area-inset-bottom)) max(1.2vw, env(safe-area-inset-left)); }
+  /* the Cuckoo's card sits above the sheet, so the stage keeps the whole of its column */
+  :root.touch .camp-secret { position: static; grid-column: 1; grid-row: 1; width: auto; margin: 0 0 0.5rem; padding: 0.35rem 0.75rem 0.45rem; }
+  :root.touch .camp-secret .q { display: none; } /* the stage asks the question itself; the card keeps the side to argue for */
+  :root.touch .camp-secret p { font-size: 0.88rem; line-height: 1.3; }
+  :root.touch .camp-sheet { position: static; grid-column: 1; grid-row: 2; width: auto; max-height: 100%; align-self: start; padding: 0.6rem 0.8rem 0.7rem; }
+  :root.touch .camp-bottom { position: static; grid-column: 2; grid-row: 1 / span 2; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+  :root.touch .camp-bottom > * { max-width: none; }
+  :root.touch .camp-stage { flex: 0 1 auto; min-height: 0; max-height: 100%; overflow: auto; padding: 0.6rem 0.8rem 0.7rem; }
+  :root.touch .camp-stage .choices { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } /* side by side again: on a short screen the height is what runs out */
+  :root.touch .camp-stage .or { align-self: center; }
+  :root.touch .camp-stage .q { font-size: 1rem; margin-bottom: 0.45rem; }
+  :root.touch .camp-stage .choice { padding-top: 0.55rem; padding-bottom: 0.6rem; }
+  :root.touch .camp-stage .choice .detail { font-size: 0.84rem; }
+  :root.touch .hud.camp .hud-center { left: calc(var(--sheet-w) + 2rem); top: var(--sheet-top); }
+  /* the sheet is narrower than its table: the rider and the vote stay put while the counts scroll between them */
+  :root.touch .evidence tbody th, :root.touch .evidence thead th:first-child, :root.touch .evidence .act { position: sticky; z-index: 1; background: linear-gradient(var(--tint, transparent), var(--tint, transparent)) var(--paper); }
+  :root.touch .evidence tbody th, :root.touch .evidence thead th:first-child { left: 0; box-shadow: 5px 0 5px -5px rgba(43, 26, 18, 0.4); }
+  :root.touch .evidence .act { right: 0; padding-left: 0.3rem; box-shadow: -5px 0 5px -5px rgba(43, 26, 18, 0.4); } /* an edge for the counts to pass under */
+  /* the chat over the stage's column, where the talk is, clear of the stage's clock in its top corner */
+  :root.touch .hud.camp .hud-chat:not(.open) { left: calc(max(1.2vw, env(safe-area-inset-left)) + var(--sheet-w) + 0.8rem); right: auto; top: var(--sheet-top); bottom: auto; width: min(26rem, calc(100vw - var(--sheet-w) - 2 * max(1.2vw, env(safe-area-inset-left)) - 0.8rem - 3.4rem)); }
+}
+:root.touch .camp-stage .choice { padding-left: 0.85rem; } /* no key letter to make room for */

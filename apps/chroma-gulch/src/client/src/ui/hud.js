@@ -1,7 +1,7 @@
 // In-game HUD. Reads ClientState a few times a second; never owns game state.
 import { h, clear, setText, toggle, show } from './dom.js';
 import { ROLE_DEFS } from '../../../shared/roles.js';
-import { PHASE, EGG, TEAM, DAYS, MOUNT } from '../../../shared/constants.js';
+import { PHASE, EGG, TEAM, DAYS, MOUNT, BTN } from '../../../shared/constants.js';
 import { PF } from '../../../shared/protocol.js';
 import { rgbToCss, mixRgb, CAMO_HIDDEN } from '../../../shared/colors.js';
 import { GANGS, inNest } from '../../../shared/nests.js';
@@ -35,6 +35,7 @@ const _v = new THREE.Vector3(), _p = { x: 0, y: 0 }, _g = [0, 0, 0], _b = [0, 0,
 
 export function buildHud(ui) {
   const { state, world, engine, input } = ui.ctx;
+  const touchOn = () => !!input.touch.on;
   const phaseEl = h('span.phase'), pips = h('span.pips'), objEl = h('div.obj'), subEl = h('div.subobj'), modsEl = h('div.mods', { hidden: true });
   const top = h('div.hud-top.plate', h('div', pips, phaseEl), objEl, subEl, modsEl);
 
@@ -75,8 +76,10 @@ export function buildHud(ui) {
   const side = h('div.hud-side', instruments, cuckoo, keys);
   const toasts = h('div.hud-toasts', { role: 'log', 'aria-live': 'polite' });
   const center = h('div.hud-center');
-  const chatLog = h('div.log'), chatInput = h('input', { type: 'text', maxLength: 140, hidden: true, placeholder: 'Say something to the posse…', 'aria-label': 'Chat' });
-  const chat = h('div.hud-chat', chatLog, chatInput);
+  const chatLog = h('div.log'), chatInput = h('input', { type: 'text', maxLength: 140, hidden: true, placeholder: 'Say something to the posse…', 'aria-label': 'Chat', enterKeyHint: 'send' });
+  // a thumb has no Enter key in sight: Send keeps the field's focus (so the keyboard stays up) and sends
+  const chatSend = h('button.btn.small.touchonly', { type: 'button', hidden: true, text: 'Send', onpointerdown: (e) => e.preventDefault(), onclick: () => api.closeChat(true) });
+  const chat = h('div.hud-chat', chatLog, h('div.chatrow', chatInput, chatSend));
   const tags = h('div.tags');
   const marks = h('div.tags');
   const dmg = h('div.tags');
@@ -99,7 +102,7 @@ export function buildHud(ui) {
   const plRows = new Map();
   const tagEls = new Map();
   const markEls = new Map();
-  let slow = 0, lastCount = -1, hurtT = 0, chatOpen = false, keyText = '';
+  let slow = 0, lastCount = -1, hurtT = 0, chatOpen = false, keyText = '', tmode = '', draft = '';
 
   const fightPhase = (g) => g.ph === PHASE.SHOWDOWN || g.ph === PHASE.GETAWAY || (g.ph === PHASE.BOSS && g.sub !== 'sneak');
   const sneakPhase = (g) => g.ph === PHASE.RAID || (g.ph === PHASE.BOSS && g.sub === 'sneak');
@@ -258,6 +261,7 @@ export function buildHud(ui) {
     const active = (sneak || fight) && !!me;
     show(abil, active);
     show(hp, fight && !!me);
+    toggle(el, 'fighting', fight && !!me);
     if (!active) return;
     if (fight) {
       hpFill.style.width = `${Math.max(0, Math.min(100, (me.hp / (me.mh || 100)) * 100))}%`;
@@ -284,7 +288,8 @@ export function buildHud(ui) {
   function camouflage(local) {
     const me = state.me, g = state.g;
     const stealth = sneakPhase(g), bossFight = g.ph === PHASE.BOSS && g.sub === 'fight';
-    const on = !!me && (stealth || g.ph === PHASE.TRAIL || g.ph === PHASE.SHOWDOWN || bossFight) && state.you.team !== TEAM.BIRD && !state.mounted && (stealth || me.pt > 0 || input.mouse.right);
+    const brushing = input.mouse.right || (input.touch.held & BTN.PAINT) !== 0;
+    const on = !!me && (stealth || g.ph === PHASE.TRAIL || g.ph === PHASE.SHOWDOWN || bossFight) && state.you.team !== TEAM.BIRD && !state.mounted && (stealth || me.pt > 0 || brushing);
     show(camo, on);
     show(eye, !!me && stealth && g.sub === 'sneak' && state.you.team !== TEAM.BIRD);
     if (!me) return;
@@ -298,20 +303,21 @@ export function buildHud(ui) {
       // What it says is the reason first: an egg in the hands beats any coat, then the coat
       // itself. `seen` (a bird has a clear look at you this instant) turns the reason into a warning.
       const seen = !!me.ex, carrying = stealth && !!(me.c && me.c.length), hold = ui.hold.toLowerCase();
+      const brush = touchOn() ? `${hold} Paint` : `${hold} right mouse to paint`;
       // a gang guards its nest, not the road: off the painted floor nobody is looking, egg or no egg
       const nest = stealth && g.nest ? world.nests.find((n) => n.id === g.nest) : null;
       const outside = !!nest && !inNest(nest, local.x, local.z);
       let label, cls;
       if (outside) { label = 'Outside the nest — nobody is watching out here'; cls = 'good'; }
       else if (carrying) { label = seen ? 'Carrying an egg — the birds can see you' : 'Carrying an egg — paint cannot hide it'; cls = 'bad'; }
-      else if (me.pt <= 0) { label = seen ? `A bird can see you — ${hold} right mouse to paint` : `Unpainted — ${hold} right mouse to paint`; cls = seen ? 'bad' : 'warn'; }
+      else if (me.pt <= 0) { label = seen ? `A bird can see you — ${brush}` : `Unpainted — ${brush}`; cls = seen ? 'bad' : 'warn'; }
       else if (me.cm >= CAMO_HIDDEN) {
         // the coat is right, and held still that is the end of it; what shows now is movement
         // (`vs`: how much of you there is to see this instant, as the birds have it)
         const shows = stealth ? me.vs || 0 : 0;
         if (seen) { label = 'A bird can see you — running gives you away'; cls = 'bad'; }
         else if (shows > 0.3) { label = 'Running shows through any coat'; cls = 'warn'; }
-        else if (shows > 0.1) { label = 'Walking shows a little — creep, or keep still'; cls = 'warn'; }
+        else if (shows > 0.1) { label = touchOn() ? 'Walking shows a little — push gently to creep, or keep still' : 'Walking shows a little — creep, or keep still'; cls = 'warn'; }
         else { label = bossFight ? 'Hidden from the glare' : shows > 0.02 ? 'Hidden — creeping' : 'Hidden'; cls = 'good'; }
       }
       else if (me.cm > 0.3) { label = seen ? 'A bird can see you — wrong shade' : 'Half hidden — wrong shade'; cls = seen ? 'bad' : 'warn'; }
@@ -334,19 +340,25 @@ export function buildHud(ui) {
     const on = !!ck && state.you.team === TEAM.POSSE && g.ph !== PHASE.CAMPFIRE && g.ph !== PHASE.INTRO && g.ph !== PHASE.ENDING;
     show(cuckoo, on);
     if (!on) return;
-    setText(ckSwap, ck.sw > 0 ? (ck.can ? `Swap: ${ui.hold.toLowerCase()} X now (${ck.sw} left)` : `Swap ×${ck.sw} — X at the crate lid, alone`) : 'No swaps left today');
+    const t = touchOn();
+    setText(ckSwap, ck.sw > 0 ? (ck.can ? `Swap: ${ui.hold.toLowerCase()} ${t ? 'Swap' : 'X'} now (${ck.sw} left)` : `Swap ×${ck.sw} — ${t ? 'at' : 'X at'} the crate lid, alone`) : 'No swaps left today');
     toggle(ckSwap, 'go', ck.sw > 0 && !!ck.can);
     const sneak = sneakPhase(g) && g.sub === 'sneak';
     show(ckWhistle, sneak);
-    setText(ckWhistle, ck.wh ? 'Whistle: used' : 'Whistle: Z');
+    setText(ckWhistle, ck.wh ? 'Whistle: used' : t ? 'Whistle: ready' : 'Whistle: Z');
     const fight = fightPhase(g);
     show(ckExtra, fight);
-    setText(ckExtra, 'V flinch · N play dead');
+    setText(ckExtra, t ? 'Flinch · Play dead' : 'V flinch · N play dead');
   }
   function keyHints(local) {
     const g = state.g, s = g.s || {};
     let t = '';
-    if (state.steering === MOUNT.PLANE) t = 'Shift / Ctrl throttle · S nose up · W nose down · A D bank · Space brakes';
+    if (touchOn()) {
+      // the buttons say what they do; the stick does not
+      if (state.steering === MOUNT.PLANE) t = 'Stick down: nose up · sideways: bank';
+      else if (state.steering === MOUNT.HORSE) t = 'Push past the ring to gallop';
+      else if (state.steering === MOUNT.BUGGY) t = 'Stick up: go · down: back · sideways: steer';
+    } else if (state.steering === MOUNT.PLANE) t = 'Shift / Ctrl throttle · S nose up · W nose down · A D bank · Space brakes';
     else if (state.steering === MOUNT.HORSE) t = 'Shift gallop · Ctrl walk · E step down';
     else if (state.steering === MOUNT.BUGGY) t = 'W S throttle · A D steer · Space handbrake · Q horn · E step down';
     else if (state.mounted) t = 'E step down';
@@ -364,7 +376,7 @@ export function buildHud(ui) {
       insThr.style.width = `${Math.round((plane.thr || 0) * 100)}%`;
       let note = '';
       if (!plane.air && g.ph === PHASE.GETAWAY && s.egg && !s.egg[5]) note = 'Wheels chocked until the Golden Egg is aboard';
-      else if (!plane.air) note = sp < PLANE.V_ROTATE ? `Lift off at ${Math.round(PLANE.V_ROTATE * 3.6)} km/h: full throttle, then S` : 'Pull up — S';
+      else if (!plane.air) note = sp < PLANE.V_ROTATE ? `Lift off at ${Math.round(PLANE.V_ROTATE * 3.6)} km/h: full throttle, then ${touchOn() ? 'stick down' : 'S'}` : `Pull up — ${touchOn() ? 'stick down' : 'S'}`;
       else if ((plane.stall || 0) > 0.3) note = 'STALLING — nose down, throttle up';
       else if (alt < 14 && sp > 0) note = 'Landing: throttle down, wings level, ease it on';
       setText(insNote, note);
@@ -385,14 +397,15 @@ export function buildHud(ui) {
         setText(promptText, (PROMPTS[kind] || (() => kind))(pr[3]));
         ring.style.setProperty('--p', pr[2]);
         const locked = NO_HOLD.has(pr[0]);
-        show(promptKey, !locked); show(ring, !locked); toggle(prompt, 'locked', locked);
+        show(promptKey, !locked && !touchOn()); show(ring, !locked); toggle(prompt, 'locked', locked);
       }
       const c = g.crate;
       loadEl.style.width = `${Math.min(100, (c[2] / 3) * 100)}%`;
       stressEl.style.width = `${Math.min(100, c[3] * 100)}%`;
       hurtT = Math.max(0, hurtT - dt);
       toggle(vignette, 'hurt', hurtT > 0);
-      show(crosshair, input.locked && (g.ph === PHASE.RAID || g.ph === PHASE.TRAIL || g.ph === PHASE.GETAWAY || g.ph === PHASE.BOSS));
+      const aimable = input.locked || (touchOn() && (tmode === 'sneak' || tmode === 'walk' || tmode === 'brawl'));
+      show(crosshair, aimable && (g.ph === PHASE.RAID || g.ph === PHASE.TRAIL || g.ph === PHASE.GETAWAY || g.ph === PHASE.BOSS));
       api.tags();
       slow -= dt;
       if (slow > 0) return;
@@ -474,6 +487,16 @@ export function buildHud(ui) {
       api.slowmo(false);
     },
     get chatOpen() { return chatOpen; },
+    /** What the touch controls are for (touch.js): the HUD keeps their part of the screen clear. */
+    touchMode(mode) { tmode = mode; el.dataset.tmode = mode; },
+    /** A phone: the toasts and the Cuckoo's panel read better under the banner than down the side, where the buttons are,
+     *  and the onboarding tip goes under the banner too, where it cannot cover the score, the boss bar or the eye. */
+    layout(phone, tip) {
+      if (phone && toasts.parentNode !== topwrap) { topwrap.insertBefore(cuckoo, eye); topwrap.append(toasts); }
+      else if (!phone && toasts.parentNode !== el) { side.insertBefore(cuckoo, keys); el.insertBefore(toasts, chat); }
+      if (tip && phone && tip.parentNode !== topwrap) topwrap.insertBefore(tip, toasts);
+      else if (tip && !phone && tip.parentNode !== el) el.append(tip);
+    },
     crateBump() { lastCount = -1; },
     onEvent(ev) { if (ev.e === 'eggCrack' || ev.e === 'eggSmash' || ev.e === 'synced' || ev.e === 'pickup' || ev.e === 'crateStolen') lastCount = -1; },
     say(id, text, ms = 5000) {
@@ -518,14 +541,16 @@ export function buildHud(ui) {
     openChat() {
       if (chatOpen) return;
       chatOpen = true;
-      chatInput.hidden = false; chat.classList.add('open'); input.releaseLock(); input.keys.clear();
-      chatInput.value = ''; chatInput.focus();
+      chatInput.hidden = false; chatSend.hidden = false; chat.classList.add('open'); input.releaseLock(); input.keys.clear();
+      chatInput.value = draft; draft = ''; chatInput.focus();
     },
-    closeChat(send) {
+    /** keep: put away (a tap on the valley), not thrown away: what was typed comes back when the chat opens again */
+    closeChat(send, keep = false) {
       if (!chatOpen) return;
       chatOpen = false;
       const text = chatInput.value.trim();
-      chatInput.hidden = true; chat.classList.remove('open'); chatInput.blur();
+      draft = keep && !send ? chatInput.value : '';
+      chatInput.hidden = true; chatSend.hidden = true; chat.classList.remove('open'); chatInput.blur();
       if (send && text) ui.ctx.net.act('chat', { text });
     },
     causeText: (c) => CAUSES[c] || c,
@@ -535,5 +560,7 @@ export function buildHud(ui) {
     e.stopPropagation();
     if (e.key === 'Enter') api.closeChat(true); else if (e.key === 'Escape') api.closeChat(false);
   });
+  // on a touch screen, putting the keyboard away (or tapping the valley) is Esc
+  chatInput.addEventListener('blur', () => { if (chatOpen && touchOn()) api.closeChat(false); });
   return api;
 }

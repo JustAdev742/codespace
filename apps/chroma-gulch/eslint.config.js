@@ -33,6 +33,7 @@ export default [
   { files: ['tools/audio-check.mjs'], languageOptions: { globals: { ...globals.node, window: 'writable', OfflineAudioContext: 'readonly' } } },
   // the profiler and the accessibility walk drive a page: the functions they hand to page.evaluate run in the browser
   { files: ['tools/perf.mjs', 'tools/a11y.mjs'], languageOptions: { globals: { ...globals.node, window: 'readonly', document: 'readonly' } } },
+  { files: ['tools/touch.mjs'], languageOptions: { globals: { ...globals.node, window: 'readonly', document: 'readonly', getComputedStyle: 'readonly', innerWidth: 'readonly', innerHeight: 'readonly', requestAnimationFrame: 'readonly' } } },
   // the trailer: the stage, the clock and the shot list run in the page; the capture and the cut drive one
   { files: ['tools/trailer/*.js'], languageOptions: { globals: { ...globals.browser } } },
   { files: ['tools/trailer/*.mjs'], languageOptions: { globals: { ...globals.node, window: 'readonly', document: 'readonly', OfflineAudioContext: 'readonly' } } },

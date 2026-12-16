@@ -1,4 +1,4 @@
-// Keyboard, mouse and gamepad -> one input state per simulation tick.
+// Keyboard, mouse, gamepad and touch -> one input state per simulation tick.
 import { BTN } from '../../shared/constants.js';
 import { clamp } from '../../shared/math.js';
 
@@ -11,6 +11,8 @@ export const DEFAULT_KEYS = {
   leave: ['KeyL'], haul: ['KeyH'], help: ['F1'],
 };
 
+/** Radians of camera turn per CSS pixel a thumb drags, at a sensitivity of 1 (a phone's half-screen swipe is most of a turn). */
+export const TOUCH_LOOK = 0.0065;
 /** Keys that are buttons of the simulation, by action. */
 const KEY_BTN = { jump: BTN.JUMP, sprint: BTN.SPRINT, sneak: BTN.SNEAK, interact: BTN.INTERACT, ability: BTN.ABILITY, super: BTN.SUPER, swap: BTN.SWAP };
 
@@ -31,17 +33,15 @@ export class Input {
     this._codeToAction = new Map();
     this._rebuild();
     this.pad = { lx: 0, ly: 0, rx: 0, ry: 0, btn: 0 };
+    // written by TouchControls (touch.js): the stick (x right, z forward), the buttons its thumbs
+    // hold, and the look drag in CSS pixels since the last frame
+    this.touch = { on: false, x: 0, z: 0, held: 0, dx: 0, dy: 0, wheel: 0 };
 
     window.addEventListener('keydown', (e) => this._key(e, true));
     window.addEventListener('keyup', (e) => this._key(e, false));
     window.addEventListener('blur', () => { this.keys.clear(); this.mouse.left = this.mouse.right = false; this.struck = 0; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.keys.clear(); });
-    canvas.addEventListener('mousedown', (e) => {
-      if (!this.enabled) return;
-      if (e.button === 2) { this.mouse.right = true; this.struck |= BTN.PAINT; } // holding to paint works on the very click that captures the mouse
-      if (this.wantLock && !this.locked) { this.requestLock(); return; }
-      if (e.button === 0) { this.mouse.left = true; this.struck |= BTN.ATTACK; this.pressed.add('primary'); this.onAction('primary'); }
-    });
+    canvas.addEventListener('mousedown', (e) => this.mouseDown(e));
     window.addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.left = false; if (e.button === 2) this.mouse.right = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
@@ -54,6 +54,13 @@ export class Input {
   _rebuild() {
     this._codeToAction.clear();
     for (const [action, codes] of Object.entries(this.bindings)) for (const c of codes) this._codeToAction.set(c, action);
+  }
+  /** A mouse button pressed on the game (also from the touch pad, when a mouse takes over from a thumb). */
+  mouseDown(e) {
+    if (!this.enabled) return;
+    if (e.button === 2) { this.mouse.right = true; this.struck |= BTN.PAINT; } // holding to paint works on the very click that captures the mouse
+    if (this.wantLock && !this.locked) { this.requestLock(); return; }
+    if (e.button === 0) { this.mouse.left = true; this.struck |= BTN.ATTACK; this.pressed.add('primary'); this.onAction('primary'); }
   }
   requestLock() { if (this.canvas.requestPointerLock) { const r = this.canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } }
   releaseLock() { if (document.pointerLockElement) document.exitPointerLock(); }
@@ -93,8 +100,9 @@ export class Input {
   /** Raw movement axes: x = right(+)/left(-), z = forward(+)/back(-). */
   axes() {
     const pad = this._pollPad();
-    const x = (this.down('right') ? 1 : 0) - (this.down('left') ? 1 : 0) + pad.lx;
-    const z = (this.down('forward') ? 1 : 0) - (this.down('back') ? 1 : 0) - pad.ly;
+    const t = this.touch;
+    const x = (this.down('right') ? 1 : 0) - (this.down('left') ? 1 : 0) + pad.lx + t.x;
+    const z = (this.down('forward') ? 1 : 0) - (this.down('back') ? 1 : 0) - pad.ly + t.z;
     return { x: clamp(x, -1, 1), z: clamp(z, -1, 1) };
   }
   /**
@@ -106,7 +114,7 @@ export class Input {
     const struck = this.struck;
     this.struck = 0;
     if (!this.enabled) return 0;
-    let b = this.pad.btn | struck;
+    let b = this.pad.btn | struck | this.touch.held;
     if (this.down('jump')) b |= BTN.JUMP;
     if (this.down('sprint')) b |= BTN.SPRINT;
     if (this.down('sneak')) b |= BTN.SNEAK;
@@ -118,11 +126,12 @@ export class Input {
     if (this.mouse.left) b |= BTN.ATTACK;
     return b;
   }
-  /** Mouse look delta since the last call, scaled by sensitivity. */
+  /** Look delta since the last call (mouse, right stick, a thumb dragged across the screen), scaled by sensitivity. */
   consumeLook() {
-    const s = (this.settings.sensitivity ?? 1) * 0.0024;
-    const out = { x: this.mouse.dx * s + this.pad.rx * 0.045, y: this.mouse.dy * s * (this.settings.invertY ? -1 : 1) + this.pad.ry * 0.035, wheel: this.mouse.wheel };
+    const k = this.settings.sensitivity ?? 1, s = k * 0.0024, ts = k * TOUCH_LOOK, inv = this.settings.invertY ? -1 : 1, t = this.touch;
+    const out = { x: this.mouse.dx * s + this.pad.rx * 0.045 + t.dx * ts, y: (this.mouse.dy * s + t.dy * ts) * inv + this.pad.ry * 0.035, wheel: this.mouse.wheel + t.wheel };
     this.mouse.dx = 0; this.mouse.dy = 0; this.mouse.wheel = 0;
+    t.dx = 0; t.dy = 0; t.wheel = 0;
     return out;
   }
   consumePressed() { const p = this.pressed; this.pressed = new Set(); return p; }

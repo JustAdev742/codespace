@@ -68,7 +68,7 @@ async function licences(metafile) {
 // The server sends text compressed. Compressing it here, once and at the slowest, smallest
 // settings, spares the server doing it at every start: a few seconds of processor for the script
 // alone, which a small host would otherwise spend while its first visitor waits.
-const TEXT = /\.(?:html|js|css|json|svg|txt)$/;
+const TEXT = /\.(?:html|js|css|json|svg|txt|webmanifest)$/;
 async function precompress(dir) {
   let n = 0;
   for (const d of await readdir(dir, { withFileTypes: true })) {
@@ -83,9 +83,15 @@ async function precompress(dir) {
   return n;
 }
 const favicon = path.join(root, 'src/client/favicon.svg');
+// the icons a phone puts on its home screen, and the manifest that names them (tools/icons.mjs)
+async function homeScreen() {
+  await cp(path.join(root, 'src/client/site.webmanifest'), path.join(out, 'site.webmanifest'));
+  await cp(path.join(root, 'src/client/icons'), path.join(out, 'icons'), { recursive: true });
+}
 if (watch) {
   await cp(shell, path.join(out, 'index.html'));
   await cp(favicon, path.join(out, 'favicon.svg'));
+  await homeScreen();
   const ctx = await context(options);
   await ctx.watch();
   console.log('watching client...');
@@ -103,6 +109,7 @@ if (watch) {
   await writeFile(path.join(out, 'index.html'), html);
   await writeFile(path.join(out, LICENSES), await licences(metafile));
   await cp(favicon, path.join(out, 'favicon.svg'));
+  await homeScreen();
   const packed = await precompress(out);
   console.log(`client built in ${(performance.now() - t0).toFixed(0)} ms -> ${path.relative(root, out)} (${packed} files also compressed)`);
 }

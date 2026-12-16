@@ -8,10 +8,11 @@ What is built, what is not, and what is wrong with it. Written 15 December 2026.
 The whole game can be played from the title screen to the results, alone with bots or with four
 to eight people on one server: three days of trail, raid, showdown and campfire; the Cuckoo; the
 four chameleons; buggy, horses and plane; six would-you-rathers; the Roost, Don Gallo and the
-flight out. 275 automated tests and 22 end-to-end tests hold it to its rules. It is hosted at
+flight out. 282 automated tests and 22 end-to-end tests hold it to its rules. It plays by
+keyboard and mouse, gamepad, or touch on a phone or tablet. It is hosted at
 <https://chroma-gulch.onrender.com>, on Render's free plan, where scripted riders have played a
 whole session over the internet. It has **not** been played by a group of people or drawn by a
-real graphics card, so pacing, balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
+real graphics card or a real phone, so pacing, balance, frame rate and feel on a bad connection are unknown. Everything seen and heard is
 generated in code: nothing is a stand-in for an asset still to come, and that is also the ceiling
 on how it looks.
 
@@ -46,6 +47,7 @@ on how it looks.
 | Interface | Title, lobby (code, invite link, chameleon pick, ready, bot riders), HUD (crate, camouflage read-out, abilities, objectives, posse), valley map, role card, campfire, results, how-to-play, pause (leaving asks first), settings; one-time hints taught at the moment they matter | `hints`, by eye, in a scripted browser |
 | Accessibility | Seventeen states of the page, from title to results, pass an automated audit against the WCAG A and AA rules; menus, lobby, cards, the plan map, campfire votes, the poll and the results work from the keyboard alone, with the keyboard kept inside the card on top and handed back afterwards; screens scroll rather than clip in short windows and at 200% zoom | `input`, `npm run a11y` (59 checks; see `TESTING.md`, section 8) |
 | Comfort | Reduce motion, larger text, camouflage in words, tap instead of hold, camera shake off, field of view, sensitivity, invert look, four volumes, three quality levels, gamepad | `latch`, `input`, by eye |
+| Touch | A stick wherever the left thumb lands (past its ring runs, a gentle push creeps), drag to look, and buttons that change with what you are doing: on foot, in a nest, in a fight, at the reins, in the saddle, at the plane's stick, flying with the gang. Hold Attack for the nearest bird or drag from it to aim; the ability aims the same way. Chat, emotes, the map, menus and the campfire by tap. On a phone: a compact HUD, the lowest graphics setting to start with, a card asking to turn the phone on its side, full screen, and a home-screen icon that opens the game on its side | `touch` (unit); `npm run touch`, a script playing with real touch events in Chromium's emulation of two phones on their side and an iPad held both ways (`TESTING.md`, section 4a) |
 | Audio | 149 effects, 10 loops and a score in 14 states that follows the phase, all synthesised in code; positional | `tools/audio-check.mjs` (78 checks; see `docs/AUDIO.md`) |
 | Trailer | About 97 seconds at 1920x1080 (1 minute 44 with the studio ident the owner supplied in front of it), plus a lighter copy for phones, cut from the running game: 25 shots, each a moment of a seeded session with bots, staged with a scripted camera, captions and where needed a debug command to reach the moment, drawn a frame at a time; the soundtrack is the game's own effects and score, rendered offline from what the game played during the shots (quick repeats of one sound thinned) and mastered to -15.5 LUFS | `tools/trailer/` (README, "The trailer"); by eye, frame sheets and a level meter; the ident's join measured: each part's sound starts on its own first frame, to the sample, and the trailer's picture is as faithful to the captured frames as it was without the ident; an independent review of the result found five faults (in the ident's static, a bitrate that would stall a stream; an encoder level above what phones promise; no true black at either end; score.wav 3 ms late; chroma siting unlabelled), all fixed and measured again |
 
@@ -57,8 +59,7 @@ Asked for in the brief and absent. In rough order of how much each would be miss
 2. **Interiors.** Buildings are exteriors only.
 3. **Cinematics.** Phases open with a title card; there are no cut scenes.
 4. **Key rebinding.** The bindings are a table in `input.js`; there is no screen to change them.
-5. **Touch controls and small screens.** Keyboard and mouse or a gamepad are required.
-6. **Lobby chat and removing a rider.** Chat exists in play, not in the lobby; a host cannot kick.
+5. **Lobby chat and removing a rider.** Chat exists in play, not in the lobby; a host cannot kick.
 
 ## Not known
 
@@ -75,6 +76,9 @@ Each of these needs something this workspace does not have:
 - **How it sounds.** The audio has been measured (levels, spectra, timing, leaks) and never
   listened to. The picture has only been seen through a software rasteriser.
 - **Other browsers.** Only Chromium has run it.
+- **Real phones and tablets.** Touch has only run in Chromium's emulation of them, drawn by a
+  software renderer. Safari on an iPhone or iPad, a phone's frame rate and heat, and how the
+  buttons feel under real thumbs are untried.
 - **The container image.** It has never been built by Docker. Render builds the game from
   its source instead, and that is what is hosted.
 - **Whether the free plan's stalls are felt.** They are measured (below); whether a rider minds
@@ -125,5 +129,7 @@ Each of these needs something this workspace does not have:
 1. Play it: one evening with five or more people, on their own machines, at
    <https://chroma-gulch.onrender.com>. Nothing else on this page can be settled without that.
 2. Measure on real hardware (`npm run perf` works against any Chromium) and set frame-rate targets.
-3. Judge the Cuckoo's odds with people; the bots cannot settle it.
-4. Work down "Not built" from the top.
+3. Play it on a real phone and tablet, an iPhone in Safari above all: the touch controls have
+   only run in emulation.
+4. Judge the Cuckoo's odds with people; the bots cannot settle it.
+5. Work down "Not built" from the top.

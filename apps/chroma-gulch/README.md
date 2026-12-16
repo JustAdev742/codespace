@@ -9,7 +9,7 @@ fakes. Three days, three raids, three campfires, and then the Roost.
 
 It runs in a browser. One player starts a posse and shares a four-letter code. Play it at
 <https://chroma-gulch.onrender.com>; on the free plan the first visit after a quiet spell waits
-up to a minute while the server wakes.
+about 14 s for the page while the server wakes, and a posse is ready some 8 s after that.
 
 ## Run it
 
@@ -38,6 +38,7 @@ more one of them is the Cuckoo.
 | `npm run lint` | ESLint |
 | `npm run perf` | Drive the game through every phase in headless Chromium and report frame, draw-call and shader numbers; fails if a shader compiles after the title screen |
 | `npm run a11y` | One ride taken with the keyboard alone in headless Chromium: every screen audited against the WCAG A and AA rules, every card and vote worked without a mouse |
+| `npm run touch` | Play by touch in Chromium's emulation of two phones and an iPad: the stick, the buttons, the vehicles, a fight, chat and the campfire as the Cuckoo, with every panel checked for overlaps |
 | `npm run netbench` | Measure bytes on the wire, latency and server cost with real sockets |
 
 Server settings, all optional, all environment variables:
@@ -80,9 +81,10 @@ settings.
 What the free plan does to a game (measured 15 December 2026, `docs/TESTING.md`, section 5c):
 
 - **It sleeps.** Fifteen minutes after the last page with the game open is closed, Render puts it
-  to sleep, and the next visitor waits while it wakes: 23 s when measured. Most of that was the
-  server laying out the valley before it opened its port; it now opens the port first. Any page
-  with the game open keeps it awake, in a session or waiting in a lobby.
+  to sleep, and the next visitor waits while it wakes. Measured on 16 December: the page 13.9 s
+  after it was asked for, a posse 22.3 s after. The page used to take 22.8 s, while the server
+  laid out the valley before opening its port; it now opens the port first. Any page with the
+  game open keeps it awake, in a session or waiting in a lobby.
 - **Two posses at once.** The plan is 0.15 of a CPU and 512 MB. One posse of eight used a third
   of the processor on average, half of it in a raid, and about 60 MB by Render's meter (100 by the
   server's own count). Two at once, on a server here held to the same share, dropped nothing but
@@ -141,23 +143,35 @@ service was made through Render's API with the same settings, not from this file
 
 ## Play it
 
-| | Keyboard and mouse | Gamepad |
-|---|---|---|
-| Move, look | `W A S D`, mouse | Left stick, right stick |
-| Sprint, sneak, jump | `Shift`, `Ctrl` or `C`, `Space` | Left stick click, `B`, `A` |
-| Paint yourself the colour of the ground | Hold right mouse | Left bumper |
-| Pick up, stow, climb aboard, look in the crate, take an egg out of a rider's arms | `E` (hold where a ring shows) | `X` |
-| Attack, ability, super | Left mouse, `Q`, `R` | Right trigger, `Y`, right bumper |
-| Toss an egg, flick a pebble | `F`, `G` | |
-| Camera for landmark photos, map | `T`, `M` or `Tab` | |
-| Ready to ride out of a raid, haul a driver or pilot out of a seat that is standing still | `L`, `H` | |
-| Chat, emotes, help, pause | `Enter`, `B`, `F1`, `Esc` | |
+| | Keyboard and mouse | Gamepad | Touch |
+|---|---|---|---|
+| Move, look | `W A S D`, mouse | Left stick, right stick | A thumb down anywhere on the left is the stick; drag on the right to look |
+| Sprint, sneak, jump | `Shift`, `Ctrl` or `C`, `Space` | Left stick click, `B`, `A` | Push past the stick's ring; push it gently; **Jump** |
+| Paint yourself the colour of the ground | Hold right mouse | Left bumper | Hold **Paint** |
+| Pick up, stow, climb aboard, look in the crate, take an egg out of a rider's arms | `E` (hold where a ring shows) | `X` | **Use**, which names what it will do (hold where a ring shows) |
+| Attack, ability, super | Left mouse, `Q`, `R` | Right trigger, `Y`, right bumper | Hold **Attack** for the nearest bird, or drag from it to aim; the ability's button aims the same way; the super's button lights up when it is charged |
+| Toss an egg, flick a pebble | `F`, `G` | | **Toss**, **Pebble** |
+| Camera for landmark photos, map | `T`, `M` or `Tab` | | **Camera** then **Snap**; **Map** at the top |
+| Ready to ride out of a raid, haul a driver or pilot out of a seat that is standing still | `L`, `H` | | **Ride out**, **Haul out** |
+| Chat, emotes, help, pause | `Enter`, `B`, `F1`, `Esc` | | **Chat**, **Emote** and **☰** at the top; help is in the **☰** menu |
 
 Buggy: `W`/`S` throttle and reverse, `A`/`D` steer, `Space` handbrake, `Q` horn. Plane: `Shift`
 opens the throttle and `Ctrl` closes it, `S` raises the nose, `A`/`D` bank. The same card is in
 the game under **How to play** (`F1`). Settings has mouse sensitivity, field of view, three
 quality levels, volumes, and comfort options: reduced motion, larger text, a written camouflage
 read-out, and tap instead of hold.
+
+**On a phone or a tablet** the touch controls appear by themselves, and the buttons change with
+what you are doing: on foot, in a nest, in a fight, at the reins, in the saddle, at the stick of
+the plane, or flying with the gang. At the reins of the buggy the stick drives and steers, with
+**Brake** and **Horn** beside it; on a horse, **Gallop**; in the plane, hold **Throttle +**, pull
+the stick down to lift the nose and push it sideways to bank. A mouse click or a game key puts the keyboard controls back, and the
+next touch brings the buttons back. Play a phone on its side. Phones start on the lowest
+graphics setting, and Settings has the size of the buttons. For full screen, use **Full screen**
+in the **☰** menu where the browser has one (Android), or add the game to the home screen (on an
+iPhone or iPad: Safari's Share menu, then Add to Home Screen), where it opens full screen, on its
+side, under its own icon. Touch has only been tried in Chromium's emulation of phones and an
+iPad, not on a real device (`docs/TESTING.md`, section 4a).
 
 ## The trailer
 

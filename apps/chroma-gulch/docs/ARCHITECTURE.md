@@ -204,6 +204,13 @@ a raid that ended in an alarm leaves the next gang on edge for a day.
 
 - `main.js` boots, then runs one loop: input -> prediction -> `state` (interpolation) ->
   `entities` -> `director` (camera, light, music for the phase) -> render -> UI.
+- **Input** (`input.js`) reads keyboard, mouse and gamepad into one set of button bits and axes,
+  the same that go to the server. `touch.js` is a fourth reader feeding the same bits: a stick
+  where the left thumb lands, a look drag on the right, and a cluster of buttons chosen each frame
+  from what the rider is doing (`touchMode`: walk, sneak, fight, drive, ride, fly, bird...). It
+  decides nothing a key could not: a tap on **Swap** sends the bit `X` sends, and the server judges
+  it the same way.
+  On a phone it also sets the `phone` class, which compacts the HUD.
 - `render/engine.js`: three quality tiers (pixel ratio, shadow map, view distance, detail
   distance), optional dynamic resolution, and a frame profiler that `tools/perf.mjs` reads.
 - **World.** The terrain is the physics height field drawn as 16x16 chunks with distance LODs.
