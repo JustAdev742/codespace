@@ -29,7 +29,7 @@
 }
 :root.big-text { font-size: 19px; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #1a120d; color: var(--paper); font-family: var(--body); -webkit-font-smoothing: antialiased; user-select: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #1a120d; color: var(--paper); font-family: var(--body); -webkit-font-smoothing: antialiased; user-select: none; }
 canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .plate, .secret-card, .hud-chat, .results .banner.cuckoo, .results .banner.birds { --focus: var(--gold); }
@@ -37,6 +37,9 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .noscript { position: relative; padding: 2rem; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: none; }
+/* except the whole screens: the menus, the map and the end of the ride. A finger or a wheel on them scrolls them; without this the rule above
+   outranked their own, and a drag anywhere but on a button fell through to the valley behind */
+#ui > .screen, #ui > .overlay:not(.clear) { pointer-events: auto; }
 [hidden] { display: none !important; }
 button, input, select { font: inherit; color: inherit; }
 kbd { display: inline-block; min-width: 1.7em; padding: 0.05em 0.4em; border: 2px solid currentColor; border-bottom-width: 4px; border-radius: 6px; font-family: var(--body); font-weight: 600; font-size: 0.86em; text-align: center; line-height: 1.25; }
@@ -274,6 +277,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .mk.nest .lab b { display: block; font-family: var(--display); font-weight: 400; font-size: 0.95rem; text-shadow: 0 0 4px var(--paper), 0 0 4px var(--paper), 0 0 3px var(--paper); }
 .mk.nest .votes { display: flex; gap: 2px; justify-content: center; flex-wrap: wrap; max-width: 9rem; margin: 2px auto 0; }
 .mk.nest.raided { opacity: 0.55; } .mk.nest.raided .lab b { text-decoration: line-through; }
+.mapview:not(.plan) .mk.nest { pointer-events: none; } /* no vote to cast: a tap on a nest marks it for the posse, like a tap anywhere else */
 .mk.nest.open { cursor: pointer; animation: bob 1.4s ease-in-out infinite; }
 .mk.nest.open:hover, .mk.nest.open:focus-visible { background: rgba(255, 247, 223, 0.8); outline: 3px solid var(--focus); }
 .mk.nest.sel { background: #fff7df; outline: 3px solid var(--ink); animation: none; }
@@ -555,6 +559,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
   :root.touch .camp-bottom { position: static; flex: none; }
   :root.touch .camp-bottom > * { max-width: none; }
   :root.touch.phone .campui { padding-top: calc(var(--sheet-top) + var(--tbar-h, 46px) + 8px); } /* the banner sits under the top buttons */
+  :root.touch #ui > .campui { pointer-events: auto; } /* it scrolls: a finger between its cards moves it too, rather than falling through to the pad */
 }
 
 /* ---------- touch: phones and tablets (touch.js) ---------- */

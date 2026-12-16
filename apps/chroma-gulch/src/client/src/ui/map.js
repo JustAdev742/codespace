@@ -97,7 +97,8 @@ export function buildMap(ui) {
     }
   }
   sheet.addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
+    // while the posse picks a nest, a tap that misses one marks nothing for everyone else to see
+    if (mode === 'plan' || e.target.closest('button')) return;
     const r = sheet.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * WORLD_HALF * 2 - WORLD_HALF, z = ((e.clientY - r.top) / r.height) * WORLD_HALF * 2 - WORLD_HALF;
     net.act('ping', { x, z, k: 'look' });

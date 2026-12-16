@@ -3,7 +3,7 @@
 // once, and steer by it: the two must be the same valley to the last bit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { World, WORLD_SEED, getWorld, buildWorldSoon } from '../../src/shared/world.js';
+import { World, WORLD_SEED, getWorld, buildWorldSoon, worldReady } from '../../src/shared/world.js';
 
 /** Every field of the valley: arrays byte for byte, the rest written out (functions left aside). */
 function sameValley(a, b) {
@@ -38,15 +38,23 @@ test('a valley laid out a step at a time, with pauses, is the valley laid out at
 });
 
 test('the server\'s way: other work runs between the slices, and a posse started early finishes the valley', async () => {
-  let ticks = 0;
-  const tick = setInterval(() => { ticks++; }, 1);
-  const soon = buildWorldSoon(2);
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  assert.ok(ticks >= 3, `a timer ran only ${ticks} times while the valley was being laid out`);
-  const early = getWorld(); // a posse started before the slices are done: the rest is done now
-  clearInterval(tick);
-  assert.equal(await soon, early);
-  assert.equal(await buildWorldSoon(), early);
-  assert.equal(getWorld(), early);
-  sameValley(early, new World(WORLD_SEED));
+  let ticks = 0, thrice;
+  const third = new Promise((resolve) => { thrice = resolve; });
+  const tick = setInterval(() => { if (++ticks === 3) thrice(); }, 1);
+  try {
+    const soon = buildWorldSoon(2);
+    // a timer gets its turns between the slices: wait for its third or for the valley, whichever comes
+    // first. Not for a clock: on a busy machine 30 ms once held two turns, and the failure left this
+    // timer running and the whole run hung
+    await Promise.race([third, soon]);
+    assert.ok(ticks >= 3, `a timer ran only ${ticks} times while the valley was being laid out`);
+    assert.ok(!worldReady(), 'the valley was finished before a posse could be started early');
+    const early = getWorld(); // a posse started before the slices are done: the rest is done now
+    assert.equal(await soon, early);
+    assert.equal(await buildWorldSoon(), early);
+    assert.equal(getWorld(), early);
+    sameValley(early, new World(WORLD_SEED));
+  } finally {
+    clearInterval(tick);
+  }
 });

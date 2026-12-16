@@ -7,7 +7,7 @@
 // The rule audit is @accesslint/core, run inside the page: it finds what rules can find (names,
 // roles, contrast, landmarks). Everything else in this file is what rules cannot find: where
 // the keyboard is, where it is allowed to go, whether the control it lands on does its job,
-// and whether a small window can still reach every control.
+// and whether a small window can still reach every control, with the mouse wheel too.
 //
 // It starts its own server unless given --url, and fails the run if any check fails. The
 // phases between the stops are skipped with the debug commands; every choice a player makes
@@ -103,6 +103,26 @@ async function smallWindows(page, state) {
       return r;
     });
     check(`${state} at ${w}x${h} (${what}): ${m.tall > m.room ? 'scrolls' : 'fits'}, nothing clipped`, m.top >= 0 && m.under <= 1 && m.sideways <= 1 && m.page <= 1, JSON.stringify(m));
+    // a script can always scroll it; a player has the wheel, over the words rather than a button. A rule on #ui once let the
+    // wheel fall through those words to the valley behind, and the check above never noticed
+    if (m.tall > m.room + 1) {
+      const at = await page.evaluate(() => {
+        const el = window.__cg.ui[window.__cg.ui.screen].el;
+        el.scrollTop = 0;
+        const b = [...el.querySelectorAll('.panel h2, .panel h3, .panel p, .tagline')].map((k) => k.getBoundingClientRect()).find((r) => r.width > 0 && r.top >= 0 && r.bottom <= window.innerHeight);
+        if (!b) return null;
+        const x = b.x + Math.min(b.width / 2, 60), y = b.y + b.height / 2, e = document.elementFromPoint(x, y);
+        return { x, y, on: e ? e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? `.${e.className.trim().split(/\s+/).join('.')}` : '') : 'nothing' };
+      });
+      let y = 0;
+      if (at) {
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.wheel(0, 200);
+        await page.waitForFunction(() => window.__cg.ui[window.__cg.ui.screen].el.scrollTop > 0, null, { timeout: 2000 }).catch(() => {});
+        y = await page.evaluate(() => { const el = window.__cg.ui[window.__cg.ui.screen].el, t = el.scrollTop; el.scrollTop = 0; return t; });
+      }
+      check(`${state} at ${w}x${h}: the mouse wheel over its words scrolls it`, y > 0, at ? `${Math.round(y)} px; the wheel was over ${at.on}` : 'no words on screen to put the pointer on');
+    }
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(250);

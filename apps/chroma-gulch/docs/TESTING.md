@@ -19,8 +19,8 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 npm test            # 282 tests: unit, simulation, room. About 70 s.
 npm run test:e2e    # 22 tests: a real server process and real WebSocket clients. About 70 s.
 npm run lint
-npm run a11y        # 59 checks in a browser: see section 8
-npm run touch       # 274 checks by touch on four emulated devices: see section 4a
+npm run a11y        # 64 checks in a browser: see section 8
+npm run touch       # 286 checks by touch on four emulated devices: see section 4a
 ```
 
 | Suite | Tests | What it holds the game to |
@@ -54,6 +54,12 @@ The list in the brief, and where each item is held:
 | Voting consequences; the Lone Ranger | `campfire`, `eggs` (no crate for a Ranger), `secrecy` |
 | Consistent state for all players; simultaneous egg interactions; disconnects; votes; polls; vehicles; abilities | `net/room`, `session`, `e2e`, `vehicles` |
 | Days one to three; the boss; the Golden Egg; both victory conditions; sessions end | `session`, `roost`, `getaway`, `e2e` |
+
+One of them could hang the run. The test of the valley laid out a slice at a time counted the turns
+a timer took while it was laid out, and gave it 30 ms to take three; on a busy machine two came, the
+test failed, and the timer it never cleared kept the run going for 14 minutes. It now waits for the
+third turn however long it takes, and clears the timer however the test ends; given a valley laid
+out in one go, it still fails, at once.
 
 Several of these tests were checked against the bug they exist for: the fix was taken out, the
 test was seen to fail with the right message, and the fix was put back. The rules of the last
@@ -315,7 +321,8 @@ check does.
 
 | Step | What it checks |
 |---|---|
-| Stick | A thumb landing by the edge does not push the stick, and a slide then does; a second finger opens the map while a thumb holds the stick; losing the focus lets go of the stick and draws it at rest; a firm push walks, a push past the ring runs, and in a nest a gentle push creeps |
+| Title, lobby | A finger laid on the title or the lobby away from its buttons scrolls it, when it is taller than the screen |
+| Stick | A thumb landing by the edge does not push the stick, and a slide then does; a second finger opens the map while a thumb holds the stick, and a tap on the map away from the pins marks a spot for the posse; losing the focus lets go of the stick and draws it at rest; a firm push walks, a push past the ring runs, and in a nest a gentle push creeps |
 | Look, jump | A drag on the right turns the camera; the big button says Jump on foot, and jumps |
 | Upright | A phone turned upright is asked to turn back by a card that holds the focus and puts the rest out of reach; the card goes when the phone turns; an upright tablet is not asked |
 | Buggy, horse, plane | **Use** names the vehicle beside the rider, holding it takes the seat, the stick drives the buggy and rides the horse, the plane takes off and climbs, and **Step down** puts the rider back on foot |
@@ -324,16 +331,15 @@ check does.
 | Banner and tips | On the trail, in a nest and in a fight, the banner, the tip on screen and the longest tip there is cover no panel and no button |
 | Campfire | As the Cuckoo, at every stage: the stick is put away, the top buttons stay and can be tapped, nothing runs off the side and the stage's buttons show; the Cuckoo's card shows and covers nothing; a chat line can be read; the vote column shows on the sheet |
 
-**The last full run**, on 16 December 2026: 274 of 274 checks passed. One change came after it, to
-the campfire on an iPhone held upright (the last item below); the campfire step was run again with
-it on the Galaxy and the upright iPad, 54 of 54.
+**The last full run**, on 16 December 2026, with the fix for scrolling (below): 286 of 286 checks
+passed.
 
 | Device, in Chromium's emulation | Screen (CSS px) | Checks | Walk | Buggy | Horse | Plane |
 |---|---|---|---|---|---|---|
-| Galaxy S9+, on its side | 658x320 | 69 | 11.2 m | 19.5 m | 20.4 m | 85 m flown, 32 m up |
-| iPhone 13, on its side | 750x342 | 69 | 11.3 m | 19.4 m | 20.8 m | 88 m, 33 m up |
-| iPad (gen 7), on its side | 1080x810 | 68 | 7.2 m | 9.7 m | 12.6 m | 65 m, 21 m up |
-| iPad (gen 7), upright | 810x1080 | 68 | 7.9 m | 10.1 m | 14.0 m | 68 m, 23 m up |
+| Galaxy S9+, on its side | 658x320 | 72 | 11.1 m | 19.0 m | 20.6 m | 87 m flown, 32 m up |
+| iPhone 13, on its side | 750x342 | 72 | 11.3 m | 19.5 m | 21.0 m | 85 m, 32 m up |
+| iPad (gen 7), on its side | 1080x810 | 71 | 7.1 m | 9.5 m | 13.8 m | 63 m, 20 m up |
+| iPad (gen 7), upright | 810x1080 | 71 | 8.2 m | 9.4 m | 14.3 m | 71 m, 24 m up |
 
 Each distance comes from one push of the stick: held 2 s on foot, 2.5 s on the buggy and the horse,
 4 s in the plane. The iPad covers less ground in the same time only because the software renderer
@@ -341,6 +347,31 @@ draws its bigger screen, at medium quality, more slowly; a phone starts on the l
 the checks ask a vehicle only to move more than 4 m. On every device a drag of 120 px turned the
 camera 0.78 rad, and a thumb landing 6 px from the edge left the stick at rest until a slide pushed
 it (to 0.77 of a full push on a phone, 0.62 on the iPad).
+
+**Reported by a player, and fixed.** "I can't scroll down on the game." A rule meant to let
+touches and clicks through the empty parts of the interface to the valley outranked the rule that
+gave whole screens their pointer back, so on the title, the lobby, the map and the results a
+finger or a mouse wheel anywhere but on a button fell through to the valley, whose handler eats
+the wheel. Nothing could be scrolled but by the keyboard, and two more things were lost the same
+way: a tap on the map marking a spot for the posse, and the title's Licences link. The screens
+take the pointer themselves now. On the emulated phones a drag up the lobby moved it 0 px before
+(the touch landed on the valley) and 145 px after on the Galaxy, 156 px on the iPhone on its side
+and 317 px upright; the title moved 0 px before and 115 and 97 px after. This tool checks it on every device: the
+three checks above fail against the old style sheet (the title moved 0 px for a 97 px drag, the
+lobby 0 for 112, and the map took no mark) and pass against the new one. `npm run a11y` checks
+the wheel (section 8).
+
+An independent review of the fix found three more things, all fixed: while the posse chose a nest
+on the map, a tap that missed one marked a spot for everyone; on a phone held upright the
+campfire's column moved only under a finger on its words, not between its cards; and with the map
+open in the valley, a tap near a nest landed on that nest's (disabled) vote button and marked
+nothing. Two things it found were left as they are, being what any web page does: a pinch on a
+trackpad, or Ctrl with the wheel, over a menu zooms the page (Ctrl with minus, or the same over the
+pause card, zooms it back; letting it through over the valley would break the pinch that zooms the
+camera); and a right-click on the title or the lobby opens the browser's menu. A second pass tried
+every surface that can scroll, at 19 sizes and on the four devices (102 cases), and found the
+campfire's layout faults in small desktop windows, the chat log, the upright campfire's sideways
+drift and the map's footer listed under Known bugs in `STATUS.md`.
 
 **Found by playing, and fixed**, before the review:
 
@@ -766,7 +797,7 @@ Each of these was driven by a script and the result looked at, not asserted by a
 ## 8. Accessibility
 
 ```bash
-npm run a11y        # one ride with the keyboard alone: 59 checks, 17 states audited. About 90 s.
+npm run a11y        # one ride with the keyboard alone: 64 checks, 17 states audited. About 90 s.
 ```
 
 `tools/a11y.mjs` takes one ride from the title screen to the results in headless Chromium and
@@ -810,13 +841,17 @@ whether the control it lands on does its job:
 - **Sliders** say their value as it is written beside them: 59° for the field of view, a
   percentage for a volume, not a bare number.
 
-**Small windows (8 checks).** At 1280x577, 1366x641, 1024x600 and 640x360 (a 1280x720 window at
+**Small windows (13 checks).** At 1280x577, 1366x641, 1024x600 and 640x360 (a 1280x720 window at
 200% zoom) the title and the lobby either fit or scroll, with their top on screen, their last
 control reachable, and nothing off to the side. Before, the lobby's top was cut off in any
-window shorter than its content.
+window shorter than its content. Where one scrolls (the title at 640x360, the lobby at all four),
+the mouse wheel turned over its words must move it. That part came late: the check used to scroll
+the screen by script, which always works, and so it never saw that the wheel and every touch fell
+through the title and the lobby to the valley behind (section 4a). Against the old style sheet the
+five wheel checks fail, the wheel landing on the canvas; with the fix, none do.
 
 The tool was run once against a build with the old button colour and with the campfire's Tab
-rule taken out: 14 of the 59 checks failed (ten rule audits, four at the campfire). With both
+rule taken out: 14 of the 59 checks it had then failed (ten rule audits, four at the campfire). With both
 put back, none do.
 
 Looked at once, by hand, and not part of the tool:

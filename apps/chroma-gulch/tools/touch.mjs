@@ -4,7 +4,8 @@
 // a second finger works the top buttons while a thumb holds the stick; the buttons jump, paint,
 // attack (a tap too quick for a frame included), drive, ride and fly; an aimed throw dragged back
 // is called off; chat, emotes, the pause menu and the campfire work, and a tap on the valley puts
-// the chat away; an upright phone is asked to turn by a card that holds the focus; the banner and
+// the chat away; a finger on a title or lobby too tall for the screen scrolls it, wherever it lands
+// but a button, and a tap on the map marks a spot; an upright phone is asked to turn by a card that holds the focus; the banner and
 // the longest tips cover no panel and no button; and at the campfire, as the Cuckoo, the top
 // buttons, the chat, the vote and the stage's buttons can be seen and tapped.
 // It starts its own server unless given --url, and fails the run if any check fails.
@@ -95,6 +96,35 @@ async function play(devName, url) {
   const dbg = (cmd, data = {}) => ev(([cmd, data]) => window.__cg.net.act('dbg', { cmd, ...data }), [cmd, data]);
   const flat = (a, b) => (a && b ? Math.hypot(b[0] - a[0], b[2] - a[2]) : 0);
   const closeCards = () => ev(() => { const ui = window.__cg.ui; for (let i = 0; i < 5 && ui.modal; i++) ui.closeOverlay(true); });
+  // a screen too tall for the phone scrolls under a finger laid on its words, not only on a button: a rule on #ui once let
+  // every other touch fall through to the valley behind, and the title and lobby could not be scrolled at all
+  const fingerScroll = async (name) => {
+    const m = await ev((name) => {
+      const el = window.__cg.ui[name].el, H = innerHeight;
+      el.scrollTop = 0;
+      const tag = (e) => (e ? e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? `.${e.className.trim().split(/\s+/).join('.')}` : '') : 'nothing');
+      // a point on a panel, low enough for a long drag up, and clear of every control (a finger there is not a tap on anything)
+      const controls = [...el.querySelectorAll('button, input, select, textarea, a, label, .card, .choice')].map((k) => k.getBoundingClientRect()).filter((r) => r.width > 0);
+      const near = (x, y) => controls.some((r) => x > r.left - 8 && x < r.right + 8 && y > r.top - 8 && y < r.bottom + 8);
+      const spots = [];
+      for (const k of el.querySelectorAll('.panel, .tagline')) {
+        const r = k.getBoundingClientRect();
+        if (r.width) for (let fy = 0.05; fy < 1; fy += 0.1) for (let fx = 0.05; fx < 1; fx += 0.1) {
+          const x = r.left + r.width * fx, y = r.top + r.height * fy;
+          if (x > 4 && x < innerWidth - 4 && y > H * 0.3 && y < H * 0.9 && !near(x, y)) spots.push({ x, y });
+        }
+      }
+      spots.sort((a, b) => Math.abs(a.y - H * 0.65) - Math.abs(b.y - H * 0.65));
+      const at = spots[0] || null;
+      return { over: el.scrollHeight - el.clientHeight, at, on: at ? tag(document.elementFromPoint(at.x, at.y)) : '', H };
+    }, name);
+    if (m.over <= 1) { c(`the ${name} fits the screen`, true); return; }
+    const reach = m.at ? Math.min(m.at.y - 8, m.H * 0.35) : 0;
+    if (m.at) { await drag(5, m.at.x, m.at.y, m.at.x, m.at.y - reach, 300); await sleep(500); }
+    const y = await ev((name) => { const el = window.__cg.ui[name].el, t = el.scrollTop; el.scrollTop = 0; return t; }, name);
+    // it follows the finger (less the few pixels a browser waits before it calls a touch a scroll), or reaches the end
+    c(`a finger on the ${name} away from its buttons scrolls it`, m.at && y >= Math.min(m.over, reach * 0.4), m.at ? `${Math.round(y)} px for a ${Math.round(reach)} px drag, of ${m.over}; the finger was on ${m.on}` : 'no bare spot of a panel low enough to put a finger on');
+  };
   // what the tip (as shown, or holding the given text) overlaps
   const tipHits = (text) => ev((text) => {
     const t = window.__cg.ui.tipEl, was = [t.textContent, t.hidden];
@@ -163,8 +193,11 @@ async function play(devName, url) {
     c(phone ? 'the phone layout comes on' : 'no phone layout on a tablet', boot.phone === phone);
     c(phone ? 'a phone starts on low graphics' : 'a tablet keeps its graphics', phone ? boot.q === 'low' : boot.q !== 'low', boot.q);
     await shot('title');
+    await fingerScroll('menu');
     await page.getByRole('button', { name: 'Ride solo with bots' }).tap();
     await until(() => window.__cg.ui.screen === 'lobby', 20000, 'the lobby');
+    await sleep(300);
+    await fingerScroll('lobby');
     await ev(() => window.__cg.net.lobby('role', { role: 'tongue' })); // the Tongue's Yank is aimed and thrown, from above
     await sleep(300);
     await page.getByRole('button', { name: 'Ride out' }).tap();
@@ -209,6 +242,18 @@ async function play(devName, url) {
       c('then a slide right pushes it right', pushed > 0.3, pushed.toFixed(2));
       c('a second finger opens the map while a thumb holds the stick', mapped);
       c('losing the focus lets go of the stick and draws it at rest', rest);
+      // and a tap on the sheet away from the pins marks a spot for the posse (the same rule on #ui once swallowed it)
+      const spot = await ev(() => {
+        const sh = document.querySelector('.mapview .sheet'), r = sh.getBoundingClientRect();
+        for (let fy = 0.25; fy <= 0.75; fy += 0.05) for (let fx = 0.25; fx <= 0.75; fx += 0.05) {
+          const x = r.x + r.width * fx, y = r.y + r.height * fy, e = document.elementFromPoint(x, y);
+          if (y > 0 && y < innerHeight && e && sh.contains(e) && !e.closest('.mk, button')) return { x, y, n: sh.querySelectorAll('.mk.ping').length };
+        }
+        return null;
+      });
+      if (spot) await tapAt(spot.x, spot.y, 80);
+      const marked = spot ? await until((n) => document.querySelectorAll('.mapview .sheet .mk.ping').length > n, 4000, 'the mark', spot.n).catch(() => false) : false;
+      c('a tap on the map away from the pins marks a spot', marked, spot ? '' : 'no bare spot of the sheet under a finger');
       await ev(() => window.__cg.ui.map.close());
       await sleep(400);
       const p0 = (await status()).pos;
