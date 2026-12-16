@@ -1,0 +1,374 @@
+[
+ {
+  "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+  "repack": true,
+  "load_s": 1.13,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 429.300917348276,
+    "gen_n": 128,
+    "gen_tps": 32.37276293374723
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 415.11644051395507,
+    "gen_n": 128,
+    "gen_tps": 33.00956237637659
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 426.62672262309525,
+    "gen_n": 128,
+    "gen_tps": 31.852749005103206
+   }
+  ],
+  "mem": {
+   "VmRSS": 1262,
+   "RssAnon": 751,
+   "RssFile": 511,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+  "repack": false,
+  "load_s": 0.91,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 379.2258898609548,
+    "gen_n": 128,
+    "gen_tps": 30.812872696252523
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 390.311526913272,
+    "gen_n": 128,
+    "gen_tps": 30.641520031712762
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 381.4038120954869,
+    "gen_n": 128,
+    "gen_tps": 30.361884980573173
+   }
+  ],
+  "mem": {
+   "VmRSS": 762,
+   "RssAnon": 251,
+   "RssFile": 511,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+  "repack": false,
+  "load_s": 0.82,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 343.67248770451874,
+    "gen_n": 128,
+    "gen_tps": 30.793597065539927
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 360.3189158866384,
+    "gen_n": 128,
+    "gen_tps": 31.214139071032815
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 377.29153361641943,
+    "gen_n": 128,
+    "gen_tps": 29.56318187362601
+   }
+  ],
+  "mem": {
+   "VmRSS": 762,
+   "RssAnon": 251,
+   "RssFile": 510,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+  "repack": true,
+  "load_s": 1.03,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 423.4382031841978,
+    "gen_n": 128,
+    "gen_tps": 31.104237156337977
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 413.0530369917396,
+    "gen_n": 128,
+    "gen_tps": 31.560432263608636
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 422.61059984874987,
+    "gen_n": 128,
+    "gen_tps": 31.125658203510337
+   }
+  ],
+  "mem": {
+   "VmRSS": 1262,
+   "RssAnon": 751,
+   "RssFile": 511,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-2B-Q4_K_M.gguf",
+  "repack": true,
+  "load_s": 1.44,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 217.0831542735159,
+    "gen_n": 128,
+    "gen_tps": 14.31492220177931
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 202.81838354092662,
+    "gen_n": 128,
+    "gen_tps": 13.922263343447986
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 189.264797840132,
+    "gen_n": 128,
+    "gen_tps": 13.443785499003676
+   }
+  ],
+  "mem": {
+   "VmRSS": 2717,
+   "RssAnon": 1492,
+   "RssFile": 1224,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-2B-Q4_K_M.gguf",
+  "repack": false,
+  "load_s": 1.33,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 182.4047825357176,
+    "gen_n": 128,
+    "gen_tps": 14.18377142014732
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 197.70919159766146,
+    "gen_n": 128,
+    "gen_tps": 14.14482136371448
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 196.9033027603904,
+    "gen_n": 128,
+    "gen_tps": 14.415700445831076
+   }
+  ],
+  "mem": {
+   "VmRSS": 1493,
+   "RssAnon": 268,
+   "RssFile": 1224,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-2B-Q4_K_M.gguf",
+  "repack": false,
+  "load_s": 1.03,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 199.23566568728864,
+    "gen_n": 128,
+    "gen_tps": 14.208093981954827
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 186.3960622012204,
+    "gen_n": 128,
+    "gen_tps": 13.646689989970222
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 174.2659748494848,
+    "gen_n": 128,
+    "gen_tps": 13.734354866530728
+   }
+  ],
+  "mem": {
+   "VmRSS": 1493,
+   "RssAnon": 268,
+   "RssFile": 1224,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-2B-Q4_K_M.gguf",
+  "repack": true,
+  "load_s": 1.44,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 179.5251696421414,
+    "gen_n": 128,
+    "gen_tps": 13.280436066778215
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 192.21405792920518,
+    "gen_n": 128,
+    "gen_tps": 13.150103041929468
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 195.12149874512693,
+    "gen_n": 128,
+    "gen_tps": 12.315717590316394
+   }
+  ],
+  "mem": {
+   "VmRSS": 2717,
+   "RssAnon": 1492,
+   "RssFile": 1224,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-4B-Q4_K_M.gguf",
+  "repack": true,
+  "load_s": 2.36,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 74.09410832332203,
+    "gen_n": 128,
+    "gen_tps": 6.202543218539724
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 69.54801700183341,
+    "gen_n": 128,
+    "gen_tps": 6.127963358832255
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 81.09106443931036,
+    "gen_n": 128,
+    "gen_tps": 7.322228683464436
+   }
+  ],
+  "mem": {
+   "VmRSS": 5733,
+   "RssAnon": 3116,
+   "RssFile": 2617,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-4B-Q4_K_M.gguf",
+  "repack": false,
+  "load_s": 1.44,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 74.18308864879093,
+    "gen_n": 128,
+    "gen_tps": 6.489622939621365
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 78.37676790177275,
+    "gen_n": 128,
+    "gen_tps": 6.666960292896889
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 77.57441019082778,
+    "gen_n": 128,
+    "gen_tps": 6.56570711528265
+   }
+  ],
+  "mem": {
+   "VmRSS": 3087,
+   "RssAnon": 470,
+   "RssFile": 2617,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-4B-Q4_K_M.gguf",
+  "repack": false,
+  "load_s": 1.44,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 76.44238936845998,
+    "gen_n": 128,
+    "gen_tps": 6.467039511014411
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 70.53920093336895,
+    "gen_n": 128,
+    "gen_tps": 6.599024071888833
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 74.98876441687642,
+    "gen_n": 128,
+    "gen_tps": 6.427371411578298
+   }
+  ],
+  "mem": {
+   "VmRSS": 3087,
+   "RssAnon": 470,
+   "RssFile": 2617,
+   "RssShmem": 0
+  }
+ },
+ {
+  "model": "Qwen3.5-4B-Q4_K_M.gguf",
+  "repack": true,
+  "load_s": 2.16,
+  "runs": [
+   {
+    "prompt_n": 589,
+    "prompt_tps": 81.86240444753301,
+    "gen_n": 128,
+    "gen_tps": 6.106634141547163
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 79.73910556009005,
+    "gen_n": 128,
+    "gen_tps": 7.344898444633895
+   },
+   {
+    "prompt_n": 589,
+    "prompt_tps": 83.99981745370741,
+    "gen_n": 128,
+    "gen_tps": 7.126393890379789
+   }
+  ],
+  "mem": {
+   "VmRSS": 5733,
+   "RssAnon": 3116,
+   "RssFile": 2617,
+   "RssShmem": 0
+  }
+ }
+]
