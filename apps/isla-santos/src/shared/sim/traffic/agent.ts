@@ -203,3 +203,23 @@ export class Agent {
     return (x >>> 0) / 4294967296;
   }
 }
+
+/**
+ * Do the bodies of two cars overlap, seen from above (rectangles shrunk by `slack` metres, so
+ * that paint touching paint does not count)? Cars on different levels never do.
+ */
+export function carsOverlap(a: Agent, b: Agent, slack = 0.05): boolean {
+  const dx = b.px - a.px, dz = b.pz - a.pz;
+  if (dx * dx + dz * dz > 49 || Math.abs(a.py - b.py) > 3) return false;
+  const ax = Math.sin(a.heading), az = -Math.cos(a.heading), bx = Math.sin(b.heading), bz = -Math.cos(b.heading);
+  const ha = a.length / 2 - slack, wa = a.width / 2 - slack, hb = b.length / 2 - slack, wb = b.width / 2 - slack;
+  // Separating axes: the two sides of each rectangle.
+  for (let k = 0; k < 4; k++) {
+    const ux = k === 0 ? ax : k === 1 ? -az : k === 2 ? bx : -bz;
+    const uz = k === 0 ? az : k === 1 ? ax : k === 2 ? bz : bx;
+    const ra = ha * Math.abs(ax * ux + az * uz) + wa * Math.abs(-az * ux + ax * uz);
+    const rb = hb * Math.abs(bx * ux + bz * uz) + wb * Math.abs(-bz * ux + bx * uz);
+    if (Math.abs(dx * ux + dz * uz) > ra + rb) return false;
+  }
+  return true;
+}

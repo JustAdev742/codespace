@@ -75,11 +75,21 @@ export interface TrafficStats {
   laneChanges: number;
   /** Times a driver pulled round an obstacle. */
   passes: number;
-  /** Times a driver got pushy to break a wait. */
+  /** Times a driver, tired of waiting, started taking any gap it could find. */
   pushes: number;
+  /** Times a driver gave up on the rules and crept through (the last step before `stuck`). */
+  forced: number;
 }
 
 const B_MAX = 8;
+/** Seconds a driver wants between clearing a conflict point and the next car reaching it ... */
+const GAP_MARGIN = 1.6;
+/** ... and what it settles for once it has started to go. */
+const GAP_MARGIN_GOING = 0.5;
+/** Least clear distance behind a standing obstacle from which a car can pull out round it. */
+const PASS_ROOM = 1.5;
+/** The braking (m/s^2) an impatient driver is willing to force on traffic that has priority. */
+const PUSH_BRAKE = 3;
 const CELL = 32;
 const GRID = 4096;
 const SMOOTH = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
@@ -112,7 +122,7 @@ export class TrafficSim {
   removeStuck = false;
   /** Called when the simulation removes a car itself. */
   onRemove: ((a: Agent) => void) | null = null;
-  readonly stats: TrafficStats = { removedStuck: 0, laneChanges: 0, passes: 0, pushes: 0 };
+  readonly stats: TrafficStats = { removedStuck: 0, laneChanges: 0, passes: 0, pushes: 0, forced: 0 };
 
   readonly #free: number[] = [];
   #nextId = 1;
@@ -139,6 +149,7 @@ export class TrafficSim {
   // Scratch of the constraint search for the agent being decided.
   #acc = 0;
   #step = 0;
+  #gapMargin = GAP_MARGIN;
 
   constructor(graph: LaneGraph) {
     this.graph = graph;
@@ -231,7 +242,17 @@ export class TrafficSim {
     a.laneTimer = a.random();
     const smp = samplePath(path, s, 0, this.#S);
     a.seg = smp.seg;
-    a.v = opts.speed ?? smp.v * a.speedFactor * 0.9;
+    // A speed the driver could have arrived at: able to stop at the end of the lane (a red
+    // light, a stop sign) and behind the car ahead without braking harder than it likes to.
+    let v = opts.speed ?? smp.v * a.speedFactor * 0.9;
+    const ease = 0.8 * a.bComf;
+    if (this.graph.nodeControl[this.graph.laneEnd[link]!] !== CONTROL.none) v = Math.min(v, Math.sqrt(2 * ease * Math.max(0, path.length - s - a.front - 2)));
+    for (const b of this.agents) {
+      if (!b.alive || b === a || b.link !== link || b.s <= s) continue;
+      const gap = b.s - b.wheelbase - b.rear - s - a.front - a.gap0;
+      v = Math.min(v, Math.sqrt(b.v * b.v + 2 * ease * Math.max(0, gap)), b.v + Math.max(0, gap) / a.headway);
+    }
+    a.v = v;
     a.v0 = a.v;
     a.x = smp.x;
     a.y = smp.y;
@@ -553,12 +574,13 @@ export class TrafficSim {
     a.blinker = blink;
 
     // --- waiting, horn, getting round things, getting pushy -------------------------------------
+    const b = a.block, b0 = b;
+    // (Impatience lasts until the driver is through the junction that caused it: see #move.)
     if (a.v < 0.3) a.waitT += dt;
     else if (a.v > 1.2) {
       a.waitT = 0;
-      a.pushy = 0;
+      if (b0 !== BLOCK.cross && b0 !== BLOCK.gap && b0 !== BLOCK.exit && !a.granted) a.pushy = 0;
     }
-    const b = a.block;
     if ((b === BLOCK.obstacle || b === BLOCK.person) && a.v < 1 && a.hornCooldown <= 0 && a.waitT > (b === BLOCK.person ? 0.6 : 1.8)) {
       a.hornT = 0.35 + 0.6 * a.random();
       a.hornCooldown = 3 + 6 * a.random();
@@ -569,7 +591,7 @@ export class TrafficSim {
     if (b === BLOCK.cross || b === BLOCK.gap || b === BLOCK.exit) {
       if (a.waitT > 40 && a.pushy < 2) {
         a.pushy = 2;
-        this.stats.pushes++;
+        this.stats.forced++;
       } else if (a.waitT > 16 && a.pushy < 1) {
         a.pushy = 1;
         this.stats.pushes++;
@@ -609,7 +631,18 @@ export class TrafficSim {
     const gg = gap < 0.05 ? 0.05 : gap;
     const ratio = sStar / gg;
     const free = v <= a.v0 ? 1 - (v / Math.max(a.v0, 0.5)) ** 4 : 0;
-    const acc = aMax * (free - ratio * ratio);
+    let acc = aMax * (free - ratio * ratio);
+    if (vLead < 0.5) {
+      // Something standing (a stop line, the tail of a queue). The IDM overreacts when such a
+      // thing appears inside its desired gap (a light changing, a car pulling out): brake at the
+      // rate that stops the car short of it, and only a little harder, never as hard as the gap
+      // term alone asks. (The constant-acceleration heuristic of Kesting, Treiber and Helbing.)
+      const need = -(v * v) / (2 * Math.max(0.1, gap - 0.5 * s0));
+      if (acc < need) {
+        const soft = 0.35 * a.bComf;
+        acc = need + soft * Math.tanh((acc - need) / soft);
+      }
+    }
     if (acc < this.#acc) {
       this.#acc = acc;
       // Only something that really slows the car counts as what blocks it.
@@ -906,8 +939,11 @@ export class TrafficSim {
       if (c < 0) return;
       const node = g.connNode[c]!;
       this.#attend(a, node);
+      // A driver that has decided to go and is moving off does not change its mind for a
+      // gap that has become a little tight: only for one that is really closing.
+      this.#gapMargin = a.granted && a.v > 0.3 ? GAP_MARGIN_GOING : GAP_MARGIN;
       a.granted = false;
-      if (g.nodeControl[node] === CONTROL.none) {
+      if (!g.nodeManaged[node]) {
         a.granted = true;
         return;
       }
@@ -919,7 +955,7 @@ export class TrafficSim {
       // (Not for ever: two signals that never agree would starve the driver.)
       if (why === BLOCK.none && a.granted && !a.committed && a.next2 >= 0 && a.panicT <= 0 && a.pushy < 2 && a.waitT < 30) {
         const n2 = g.connNode[a.next2]!;
-        if (g.nodeControl[n2] !== CONTROL.none) {
+        if (g.nodeManaged[n2]) {
           const j2 = g.junction(n2);
           const between = g.path(g.connTo[c]!).length;
           if (between - j2.back[a.next2 - j2.base]! < a.length + 1.5) {
@@ -941,10 +977,11 @@ export class TrafficSim {
     // The next junction comes straight after a short lane: deal with it from here.
     if (a.next2 >= 0) {
       const node = g.connNode[a.next2]!;
-      if (g.nodeControl[node] === CONTROL.none) return;
+      if (!g.nodeManaged[node]) return;
       // Only once clear of the crossing movements of this one.
       if (stopAt < Infinity) return;
       this.#attend(a, node);
+      this.#gapMargin = a.granted && a.v > 0.3 ? GAP_MARGIN_GOING : GAP_MARGIN;
       a.granted = false;
       const jn = g.junction(node);
       const back = jn.back[a.next2 - jn.base]!;
@@ -962,16 +999,21 @@ export class TrafficSim {
   #approachLine(a: Agent, c: number, node: number, distLine: number, back: number): number {
     const g = this.graph;
     const ctl = g.nodeControl[node]!;
-    if (distLine < back + 8 && a.arriveT === Infinity) a.arriveT = this.time;
+    const mustStop = ctl === CONTROL.allway_stop || (ctl === CONTROL.stop && g.connYields[c] === 1);
+    // Order of arrival. At a stop sign that is the moment of standing at the line (the second car
+    // of a queue has not arrived yet, however long it has been waiting behind the first).
+    if (!mustStop && distLine < back + 8 && a.arriveT === Infinity) a.arriveT = this.time;
     // Too far away to matter yet.
     if (distLine - back > (a.v * a.v) / (2 * a.bComf) + a.v * 1.6 + 10) return BLOCK.none;
-    const mustStop = ctl === CONTROL.allway_stop || (ctl === CONTROL.stop && g.connYields[c] === 1);
-    if (mustStop && !a.stopDone && a.v < 0.25 && distLine < back + 3) a.stopDone = true;
+    if (mustStop && !a.stopDone && a.v < 0.25 && distLine < back + 3) {
+      a.stopDone = true;
+      a.arriveT = this.time;
+    }
     const why = a.committed ? BLOCK.none : this.#mayEnter(a, c, distLine);
     if (why === BLOCK.none) {
       a.granted = true;
       // Past the point where it could still stop: it goes whatever changes.
-      if (distLine - back < (a.v * a.v) / (2 * 4.5)) a.committed = true;
+      if (distLine - Math.max(0.5, back) < (a.v * a.v) / (2 * 4.5)) a.committed = true;
     }
     return why;
   }
@@ -1035,8 +1077,13 @@ export class TrafficSim {
         const bLine = this.#mLine;
         // About to cross the line with leave to go: as good as inside.
         if (b.jNode === node && b.granted && (b.committed || bLine < jn.back[bi]! + 2.5) && !(this.#waitsInside(cb) && this.#before(a, c, b, cb))) return BLOCK.cross;
-        if (waitInside || a.pushy >= 1) continue; // sort it out in the middle / take any gap
+        if (waitInside) continue; // sort it out in the middle
         if (!this.#before(b, cb, a, c)) continue;
+        if (a.pushy >= 1) {
+          // Tired of waiting: take any gap that the other can make room for without braking hard.
+          if (bLine + jn.zin[bi * k + ci]! < (b.v * b.v) / (2 * PUSH_BRAKE) + b.v * 0.7) return BLOCK.gap;
+          continue;
+        }
         if (b.block === BLOCK.leader && b.v < 2) continue; // stuck in a queue, not coming
         if (b.v < 0.5 && bLine < jn.back[bi]! + 6) {
           // Waiting at its line and ahead of me in the order. If it cannot go, I do not wait for it.
@@ -1046,7 +1093,7 @@ export class TrafficSim {
         // Gap acceptance: will it reach where we meet before I am clear?
         const tMe = timeToCover(a.v, distLine + jn.zout[ci * k + bi]! + a.length, a.aMax);
         const tB = (bLine + jn.zin[bi * k + ci]!) / Math.max(b.v, 2);
-        if (tB < tMe + 1.6) return BLOCK.gap;
+        if (tB < tMe + this.#gapMargin) return BLOCK.gap;
       }
     }
     // 3. Room beyond the junction (never block the box).
@@ -1136,8 +1183,12 @@ export class TrafficSim {
           continue;
         }
         // Approaching: only traffic that goes before me and is really coming.
-        if (!this.#allowed(b, cb) || !this.#before(b, cb, a, c) || a.pushy >= 1) continue;
+        if (!this.#allowed(b, cb) || !this.#before(b, cb, a, c)) continue;
         if (b.v < 2 && (b.block === BLOCK.leader || b.block === BLOCK.exit || b.block === BLOCK.cross)) continue;
+        if (a.pushy >= 1) {
+          if (this.#mLine + jn.zin[bi * k + ci]! < (b.v * b.v) / (2 * PUSH_BRAKE) + b.v * 0.7) stopAt = holdA;
+          continue;
+        }
         const tMe = timeToCover(a.v, jn.zout[ci * k + bi]! - a.s + a.wheelbase + a.rear, a.aMax);
         const tB = (this.#mLine + jn.zin[bi * k + ci]!) / Math.max(b.v, 2);
         if (tB < tMe + 1.6) stopAt = holdA;
@@ -1336,6 +1387,9 @@ export class TrafficSim {
     const across = halfW * Math.abs(cos) + halfL * Math.abs(sin);
     const extAlong = halfL * Math.abs(cos) + halfW * Math.abs(sin);
     const passDist = along + extAlong + a.wheelbase + a.rear + 2.5;
+    // Too close behind it to swing out without touching (a real driver would back up first).
+    const room = along - a.front - extAlong;
+    if (room < PASS_ROOM) return;
     // Must be done before the junction.
     if (passDist + 6 > g.path(a.link).length - a.s) return;
     const clear = a.width * 0.5 + across + 0.75;
@@ -1347,7 +1401,8 @@ export class TrafficSim {
       a.latFrom = a.lat;
       a.latTo = target;
       a.latU = 0;
-      a.latDist = Math.max(4.5, along - a.front - extAlong + 0.5);
+      // Out by the time the nose reaches it: on full lock when it stands close behind.
+      a.latDist = Math.max(2.4, room * 0.95);
       a.passLeft = passDist + a.latDist * 0.2;
       this.stats.passes++;
       return;
@@ -1438,8 +1493,11 @@ export class TrafficSim {
       a.link = nl;
       a.seg = 0;
       path = g.path(nl);
-      // Out of the junction: a fresh lane, a fresh decision.
-      if (nl < L) this.#chooseNext(a);
+      // Out of the junction: a fresh lane, a fresh decision, patience restored.
+      if (nl < L) {
+        a.pushy = 0;
+        this.#chooseNext(a);
+      }
     }
     if (a.external) return;
     const smp = samplePath(path, a.s, a.seg, this.#S);

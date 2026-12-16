@@ -180,6 +180,12 @@ export class LaneGraph {
   readonly connBase: Int32Array;
   /** Junction control per node (CONTROL). */
   readonly nodeControl: Uint8Array;
+  /**
+   * 1 where drivers have to sort out who goes first: every controlled junction, and the dead
+   * ends of roads with two or more lanes each way, whose turning loops cross one another.
+   * (Elsewhere, at the joints between two edges, cars simply follow the car ahead.)
+   */
+  readonly nodeManaged: Uint8Array;
 
   readonly #paths: Array<LinkPath | undefined>;
   readonly #junctions = new Map<number, Junction>();
@@ -264,11 +270,13 @@ export class LaneGraph {
     this.connYields = new Uint8Array(C);
     this.connClosed = new Uint8Array(C);
     this.nodeControl = new Uint8Array(nodes.length);
+    this.nodeManaged = new Uint8Array(nodes.length);
     this.outStart = new Int32Array(L + 1);
     this.inStart = new Int32Array(L + 1);
     for (let n = 0; n < nodes.length; n++) {
       const node = nodes[n]!;
       this.nodeControl[n] = Math.max(0, CONTROL_NAMES.indexOf(node.control));
+      this.nodeManaged[n] = this.nodeControl[n] !== CONTROL.none || (node.edges.length === 1 && node.connections.length > 1) ? 1 : 0;
       const base = this.connBase[n]!;
       for (let i = 0; i < node.connections.length; i++) {
         const c = node.connections[i]!;
@@ -355,7 +363,7 @@ export class LaneGraph {
       lanes: L, connectors: C, buildMs: nowMs() - t0, pathsBuilt: 0, pathBytes: 0, junctionsBuilt: 0, turnsCorrected: corrected,
       topologyBytes: [this.laneEdge, this.laneDir, this.laneIndex, this.laneStart, this.laneEnd, this.laneSpeed, this.laneLeft, this.laneRight,
         this.laneLength, this.laneClosed, this.edgeLength, this.trimA, this.trimB, this.outStart, this.outConn, this.inStart, this.inConn, this.connNode, this.connFrom,
-        this.connTo, this.connTurn, this.connApproach, this.connYields, this.connClosed, this.connBase, this.nodeControl].reduce((s, a) => s + bytes(a), 0),
+        this.connTo, this.connTurn, this.connApproach, this.connYields, this.connClosed, this.connBase, this.nodeControl, this.nodeManaged].reduce((s, a) => s + bytes(a), 0),
     };
   }
 
