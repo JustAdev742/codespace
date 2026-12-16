@@ -386,7 +386,7 @@ function plan(
   const um = (u0 + u1) / 2;
   return {
     id: `${lot.id}:${k}`, lot: lot.id, block: lot.block, district: lot.district, kind, footprint: f, baseY: g.base, groundY: g.top,
-    height: top - g.top, floors, styleId, roof, landmarkId: null, groundFloor, parts, boxes: parts.map(partBox), driveway,
+    height: top - g.top, floors, styleId, roof, landmarkId: null, name: null, groundFloor, parts, boxes: parts.map(partBox), driveway,
     entrance: [lot.ox + lot.ux * um, lot.oz + lot.uz * um],
   };
 }

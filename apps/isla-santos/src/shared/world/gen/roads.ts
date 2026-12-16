@@ -18,7 +18,7 @@ import type { MapSpec } from '../spec';
 import { buildGraph, type GraphStats } from './graph';
 import { buildLanes, type LaneStats } from './lanes';
 import type { LandMask } from './mask';
-import { classifyStructures, maxGradeOf, S_GROUND, solveProfile } from './profile';
+import { classifyStructures, coneMin, S_GROUND, solveProfile } from './profile';
 import type { Lane, RailLine, RoadEdge, RoadNode } from './roadTypes';
 import { fillet } from './router';
 import { SegmentGrid } from './spatial';
@@ -169,12 +169,30 @@ export function buildRoadNetwork(spec: MapSpec, geo: IslandGeo, terrain: Terrain
 // Railway
 // ------------------------------------------------------------------------------------------------
 
-export const RAIL_PARAMS = { maxGrade: 0.035, smoothWindow: 240, ds: 5, halfWidth: 6, overRoad: 7.5, above: 6, below: 18 } as const;
+export const RAIL_PARAMS = {
+  maxGrade: 0.035, smoothWindow: 240, ds: 5, halfWidth: 6, overRoad: 7.5, above: 6, below: 18,
+  /** A tail of the spec alignment whose ground rises this far (m) above the steepest climbable line is cut off. */
+  tailCut: 12,
+  /** Buffer-stop run-out kept before the cut (m). */
+  tailKeep: 40,
+} as const;
 
+/**
+ * The spec railway with its own vertical profile. The alignment is the spec polyline filleted to
+ * large radii; heights come from the same Lipschitz solver as the roads (3.5 % ruling grade),
+ * with decks over water and over the low trunk roads it crosses.
+ *
+ * Where the spec alignment runs into terrain a railway cannot climb (the north end of the main
+ * line ends on the flank of the Monte Corona range, ~300 m above Palomino Valley over 700 m),
+ * the line is cut back to a buffer stop at the foot of the slope — the reference map shows the
+ * line ending in the valley — instead of forcing an infeasible end height (which used to turn
+ * the whole profile into one straight ramp).
+ */
 function buildRails(spec: MapSpec, terrain: TerrainModel, mask: LandMask, trunk: TrunkBuild): RailLine[] {
   const out: RailLine[] = [];
   for (const r of spec.railways) {
-    const pts = resampleKeepEnds(fillet(r.points as Vec2[], 900, 200, 10), RAIL_PARAMS.ds);
+    let pts = resampleKeepEnds(fillet(r.points as Vec2[], 900, 200, 10), RAIL_PARAMS.ds);
+    pts = trimSteepTail(pts, terrain, mask);
     const n = pts.length;
     const ground = new Float64Array(n);
     const water = new Uint8Array(n);
@@ -228,10 +246,36 @@ function buildRails(spec: MapSpec, terrain: TerrainModel, mask: LandMask, trunk:
       p3[i * 3 + 2] = pts[i]![1];
       if (i) cum[i] = cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
     }
-    void maxGradeOf;
     out.push({ id: r.id, name: r.name, tracks: r.tracks, halfWidth: RAIL_PARAMS.halfWidth, pts: p3, cum, length: cum[n - 1]!, structure });
   }
   return out;
+}
+
+/**
+ * Cut an alignment's tail where the ground climbs faster than the ruling grade allows: U is the
+ * highest grade-limited line that never rises above the ground (coneMin of the ground); where
+ * the ground stands more than `tailCut` above U all the way to the end, the line would need a
+ * long tunnel or an impossible climb, so it ends `tailKeep` before that point. Same for the head.
+ */
+function trimSteepTail(pts: Vec2[], terrain: TerrainModel, mask: LandMask): Vec2[] {
+  const n = pts.length;
+  if (n < 3) return pts;
+  const ground = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const [x, z] = pts[i]!;
+    ground[i] = mask.isDry(x, z) ? terrain.height(x, z) : terrain.waterLevelAt(x, z) ?? terrain.height(x, z);
+  }
+  const ds = polylineLen(pts) / (n - 1);
+  const U = new Float64Array(ground);
+  coneMin(U, RAIL_PARAMS.maxGrade * ds);
+  const keep = Math.round(RAIL_PARAMS.tailKeep / ds);
+  let i1 = n - 1;
+  while (i1 > 0 && ground[i1]! - U[i1]! > RAIL_PARAMS.tailCut) i1--;
+  let i0 = 0;
+  while (i0 < i1 && ground[i0]! - U[i0]! > RAIL_PARAMS.tailCut) i0++;
+  if (i1 < n - 1) i1 = Math.max(i0 + 1, i1 - keep);
+  if (i0 > 0) i0 = Math.min(i1 - 1, i0 + keep);
+  return i0 === 0 && i1 === n - 1 ? pts : pts.slice(i0, i1 + 1);
 }
 
 function polylineLen(pts: readonly Vec2[]): number {

@@ -87,6 +87,8 @@ export interface BuildingPlan {
   styleId: string;
   roof: RoofType;
   landmarkId: string | null;
+  /** Display name (landmarks: the POI's name from the map spec), null for ordinary buildings. */
+  name: string | null;
   groundFloor: GroundFloorUse;
   parts: BuildingPart[];
   boxes: BoxCollider[];

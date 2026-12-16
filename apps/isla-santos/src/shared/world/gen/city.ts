@@ -95,7 +95,7 @@ export class CityPlan {
     const t1 = now();
     const lm = planLandmarks({
       spec: ctx.spec, geo: ctx.geo, blocks, blockAt: (x, z) => this.blockAt(x, z), heightAt: ctx.heightAt,
-      roadClear: (p, m) => this.#roadsClear(p, m), seed: ctx.seed,
+      roadClear: (p, m) => this.#roadsClear(p, m), rails: ctx.net.rails, seed: ctx.seed,
     });
     this.landmarks = lm.plans;
     this.pavements = lm.pavements;

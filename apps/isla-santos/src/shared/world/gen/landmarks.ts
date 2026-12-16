@@ -7,7 +7,9 @@
  * block's longest street front, scaled down horizontally if the block is smaller than the
  * design (heights are kept), and moved towards the block centre until they fit. Other
  * landmarks are placed at their POI, searching outwards in a deterministic spiral for a spot
- * clear of roads, rails and water.
+ * clear of roads, rails and water. The railway station is placed beside the track nearest its
+ * POI (platform canopy along the track, hall behind it), sliding along the line until it is clear.
+ * Display names come from the POI spec, so the map, the HUD and the plans agree.
  *
  * Special sites: gantry cranes along the quay of every port yard, stacked container blocks
  * behind them, and the airport's runways, taxiway, apron and hangars as pavements and plans.
@@ -17,6 +19,7 @@ import { hashString, Rng } from '../../math/rng';
 import type { IslandGeo } from '../geo';
 import type { MapSpec, PoiSpec, ZoneSpec } from '../spec';
 import type { Block } from './blocks';
+import type { RailLine } from './roadTypes';
 import { groundRange, partBox, polyInside } from './buildings';
 import type { BuildingPart, BuildingPlan, GroundFloorUse, Pavement, RoofType } from './cityTypes';
 import { centroidOf, frameExtents, rectFromFrame, signedArea } from './poly';
@@ -28,9 +31,11 @@ type PartDef =
 interface LandmarkDef {
   poi: string;
   id: string;
-  name: string;
-  /** 'block': fit into the city block containing the POI; 'free': place at the POI. */
-  fit: 'block' | 'free';
+  /**
+   * 'block': fit into the city block containing the POI; 'free': place at the POI;
+   * 'rail': beside the railway nearest the POI (local −v side faces the track).
+   */
+  fit: 'block' | 'free' | 'rail';
   style: string;
   ground: GroundFloorUse;
   parts: PartDef[];
@@ -41,9 +46,12 @@ interface LandmarkDef {
 }
 
 /** The landmark catalogue. Heights in metres above the ground floor. */
+/** Gantry cranes per container quay. */
+export const PORT_CRANES = 10;
+
 export const LANDMARKS: readonly LandmarkDef[] = [
   {
-    poi: 'meridian_tower', id: 'meridian_tower', name: 'Meridian Tower', fit: 'block', style: 'meridian_glass', ground: 'office_lobby',
+    poi: 'meridian_tower', id: 'meridian_tower', fit: 'block', style: 'meridian_glass', ground: 'office_lobby',
     parts: [
       { shape: 'rect', w: 64, d: 64, h0: 0, h1: 28, roof: 'flat' },
       { shape: 'rect', w: 40, d: 40, h0: 28, h1: 252, roof: 'flat' },
@@ -53,7 +61,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     ],
   },
   {
-    poi: 'city_hall', id: 'city_hall', name: 'Los Santos City Hall', fit: 'block', style: 'civic_beaux_arts', ground: 'civic',
+    poi: 'city_hall', id: 'city_hall', fit: 'block', style: 'civic_beaux_arts', ground: 'civic',
     parts: [
       { shape: 'rect', w: 86, d: 44, h0: 0, h1: 24, roof: 'flat' },
       { shape: 'rect', w: 24, d: 24, h0: 24, h1: 52, roof: 'flat' },
@@ -61,32 +69,34 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     ],
   },
   {
-    poi: 'pacific_trust_bank', id: 'pacific_trust_bank', name: 'Pacific Trust Bank', fit: 'block', style: 'neoclassical_bank', ground: 'bank',
+    poi: 'pacific_trust_bank', id: 'pacific_trust_bank', fit: 'block', style: 'neoclassical_bank', ground: 'bank',
     parts: [
       { shape: 'rect', w: 52, d: 40, h0: 0, h1: 34, roof: 'flat' },
       { shape: 'rect', w: 52, d: 6, dv: -22, h0: 0, h1: 16, roof: 'gable' },
     ],
   },
   {
-    poi: 'union_station_poi', id: 'santos_union_station', name: 'Santos Union Station', fit: 'block', style: 'station_mission', ground: 'transport',
+    poi: 'union_station_poi', id: 'santos_union_station', fit: 'rail', style: 'station_mission', ground: 'transport',
     parts: [
       { shape: 'rect', w: 120, d: 44, h0: 0, h1: 20, roof: 'curved' },
-      { shape: 'rect', w: 11, d: 11, du: -52, dv: -14, h0: 20, h1: 48, roof: 'pyramid' },
+      { shape: 'rect', w: 11, d: 11, du: -52, dv: 14, h0: 0, h1: 48, roof: 'pyramid' },
+      // Platform canopy between the hall and the track.
+      { shape: 'rect', w: 150, d: 9, dv: -26.5, h0: 4.5, h1: 5.3, roof: 'flat' },
     ],
   },
   {
-    poi: 'pillbox_medical', id: 'pillbox_medical_center', name: 'Pillbox Medical Center', fit: 'block', style: 'medical_white', ground: 'civic',
+    poi: 'pillbox_medical', id: 'pillbox_medical_center', fit: 'block', style: 'medical_white', ground: 'civic',
     parts: [
       { shape: 'rect', w: 80, d: 56, h0: 0, h1: 16, roof: 'flat' },
       { shape: 'rect', w: 52, d: 24, h0: 16, h1: 52, roof: 'helipad' },
     ],
   },
   {
-    poi: 'ispd_central', id: 'ispd_central', name: 'ISPD Central Station', fit: 'block', style: 'civic_concrete', ground: 'civic',
+    poi: 'ispd_central', id: 'ispd_central', fit: 'block', style: 'civic_concrete', ground: 'civic',
     parts: [{ shape: 'rect', w: 64, d: 40, h0: 0, h1: 26, roof: 'flat' }],
   },
   {
-    poi: 'corona_observatory', id: 'corona_observatory', name: 'Corona Observatory', fit: 'free', style: 'observatory_deco', ground: 'civic',
+    poi: 'corona_observatory', id: 'corona_observatory', fit: 'free', style: 'observatory_deco', ground: 'civic',
     zones: ['park'], orient: 'zone',
     parts: [
       { shape: 'rect', w: 44, d: 18, h0: 0, h1: 11, roof: 'flat' },
@@ -95,7 +105,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     ],
   },
   {
-    poi: 'oceanview_lighthouse', id: 'oceanview_lighthouse', name: 'Oceanview Lighthouse', fit: 'free', style: 'lighthouse_white', ground: 'none',
+    poi: 'oceanview_lighthouse', id: 'oceanview_lighthouse', fit: 'free', style: 'lighthouse_white', ground: 'none',
     zones: ['beach'], orient: 0,
     parts: [
       { shape: 'ngon', r: 4.5, sides: 16, h0: 0, h1: 30, roof: 'flat' },
@@ -104,7 +114,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     ],
   },
   {
-    poi: 'isi_terminal', id: 'isi_terminal', name: 'Isla Santos International — Terminal', fit: 'free', style: 'terminal_glass', ground: 'transport',
+    poi: 'isi_terminal', id: 'isi_terminal', fit: 'free', style: 'terminal_glass', ground: 'transport',
     zones: ['airport'], orient: 0,
     parts: [
       { shape: 'rect', w: 300, d: 80, h0: 0, h1: 22, roof: 'curved' },
@@ -112,7 +122,7 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     ],
   },
   {
-    poi: 'isi_tower', id: 'isi_control_tower', name: 'Isla Santos International — Control Tower', fit: 'free', style: 'tower_concrete', ground: 'transport',
+    poi: 'isi_tower', id: 'isi_control_tower', fit: 'free', style: 'tower_concrete', ground: 'transport',
     zones: ['airport'], orient: 0,
     parts: [
       { shape: 'rect', w: 24, d: 18, h0: 0, h1: 8, roof: 'flat' },
@@ -121,11 +131,11 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     ],
   },
   {
-    poi: 'marina_yacht_club', id: 'marina_yacht_club', name: 'Marina Yacht Club', fit: 'free', style: 'club_white', ground: 'restaurant',
+    poi: 'marina_yacht_club', id: 'marina_yacht_club', fit: 'free', style: 'club_white', ground: 'restaurant',
     parts: [{ shape: 'rect', w: 42, d: 24, h0: 0, h1: 9, roof: 'flat' }],
   },
   {
-    poi: 'wetlands_cannery', id: 'wetlands_cannery', name: 'Wetlands Cannery', fit: 'free', style: 'shed_brick', ground: 'industrial',
+    poi: 'wetlands_cannery', id: 'wetlands_cannery', fit: 'free', style: 'shed_brick', ground: 'industrial',
     zones: ['wetlands'],
     parts: [
       { shape: 'rect', w: 70, d: 34, h0: 0, h1: 13, roof: 'sawtooth' },
@@ -133,11 +143,11 @@ export const LANDMARKS: readonly LandmarkDef[] = [
     ],
   },
   {
-    poi: 'richman_country_club', id: 'richman_country_club', name: 'Richman Country Club', fit: 'free', style: 'estate_colonial', ground: 'restaurant',
+    poi: 'richman_country_club', id: 'richman_country_club', fit: 'free', style: 'estate_colonial', ground: 'restaurant',
     parts: [{ shape: 'rect', w: 56, d: 30, h0: 0, h1: 11, roof: 'hip' }],
   },
   {
-    poi: 'davios_stadium', id: 'davios_stadium', name: 'Davios Stadium', fit: 'free', style: 'stadium_concrete', ground: 'none',
+    poi: 'davios_stadium', id: 'davios_stadium', fit: 'free', style: 'stadium_concrete', ground: 'none',
     zones: ['park'], orient: 0,
     parts: [{ shape: 'ngon', r: 92, sides: 24, h0: 0, h1: 30, roof: 'none' }],
   },
@@ -151,6 +161,7 @@ export interface LandmarkContext {
   heightAt(x: number, z: number): number;
   /** Clear of road corridors (+ margin) and rail beds. */
   roadClear(poly: readonly Vec2[], margin: number): boolean;
+  rails: readonly RailLine[];
   seed: number;
 }
 
@@ -168,11 +179,14 @@ export function planLandmarks(ctx: LandmarkContext): LandmarkResult {
   for (const def of LANDMARKS) {
     const poi = pois.get(def.poi);
     if (!poi) continue;
-    const p = def.fit === 'block' ? placeInBlock(def, poi, ctx) ?? placeFree(def, poi, ctx) : placeFree(def, poi, ctx);
+    const p =
+      def.fit === 'block' ? placeInBlock(def, poi, ctx) ?? placeFree(def, poi, ctx)
+      : def.fit === 'rail' ? placeByRail(def, poi, ctx)
+      : placeFree(def, poi, ctx);
     if (p) plans.push(p);
     else failed.push(def.id);
   }
-  const dam = planDam(ctx);
+  const dam = planDam(ctx, pois.get('corona_dam_poi')?.name ?? null);
   if (dam) plans.push(dam);
   const port = planPort(ctx, plans);
   plans.push(...port.plans);
@@ -216,7 +230,7 @@ function buildParts(def: LandmarkDef, cx: number, cz: number, ux: number, uz: nu
   });
 }
 
-function makePlan(def: LandmarkDef, parts: BuildingPart[], base: number, groundY: number, district: string): BuildingPlan {
+function makePlan(def: LandmarkDef, poi: PoiSpec, parts: BuildingPart[], base: number, groundY: number, district: string): BuildingPlan {
   // Parts that start at ground level reach down to the lowest ground point.
   for (const p of parts) if (Math.abs(p.y0 - groundY) < 1e-6) p.y0 = base;
   let top = -Infinity;
@@ -226,7 +240,7 @@ function makePlan(def: LandmarkDef, parts: BuildingPart[], base: number, groundY
   return {
     id: def.id, lot: null, block: -1, district, kind: 'landmark', footprint: f, baseY: base, groundY, height: top - groundY,
     floors: Math.max(1, Math.round((top - groundY) / 4)), styleId: def.style, roof: def.parts[def.parts.length - 1]!.roof,
-    landmarkId: def.id, groundFloor: def.ground, parts, boxes: parts.map(partBox), driveway: null, entrance: c,
+    landmarkId: def.id, name: poi.name, groundFloor: def.ground, parts, boxes: parts.map(partBox), driveway: null, entrance: c,
   };
 }
 
@@ -258,7 +272,7 @@ function placeInBlock(def: LandmarkDef, poi: PoiSpec, ctx: LandmarkContext): Bui
       if (!parts.every((p) => ctx.roadClear(p.footprint, 1))) continue;
       const g = groundRange(ctx.heightAt, all);
       const placed = buildParts(def, cx, cz, ux, uz, s, g.top);
-      return makePlan(def, placed, g.base, g.top, b.district);
+      return makePlan(def, poi, placed, g.base, g.top, b.district);
     }
   }
   return null;
@@ -289,7 +303,63 @@ function placeFree(def: LandmarkDef, poi: PoiSpec, ctx: LandmarkContext): Buildi
       if (!zonesOk(ctx.spec, parts, allowed)) continue;
       const all = parts.flatMap((p) => p.footprint);
       const g = groundRange(ctx.heightAt, all);
-      return makePlan(def, buildParts(def, cx, cz, ux, uz, 1, g.top), g.base, g.top, poi.districtId);
+      return makePlan(def, poi, buildParts(def, cx, cz, ux, uz, 1, g.top), g.base, g.top, poi.districtId);
+    }
+  }
+  return null;
+}
+
+/**
+ * Beside the railway: the frame's u axis follows the track nearest the POI and the parts'
+ * −v side faces it, the nearest part edge kept just outside the rail bed. Tries offsets along
+ * the line (0, ±10 m, … ±150 m), both sides, then smaller horizontal scales down to 0.6.
+ */
+function placeByRail(def: LandmarkDef, poi: PoiSpec, ctx: LandmarkContext): BuildingPlan | null {
+  const [px, pz] = poi.position;
+  let R: RailLine | null = null, k = 0, best = Infinity;
+  for (const r of ctx.rails) {
+    for (let i = 0; i < r.pts.length / 3; i++) {
+      const d = Math.hypot(r.pts[i * 3]! - px, r.pts[i * 3 + 2]! - pz);
+      if (d < best) {
+        best = d;
+        R = r;
+        k = i;
+      }
+    }
+  }
+  if (!R || best > 200) return null;
+  const n = R.pts.length / 3;
+  let vNear = Infinity;
+  for (const p of def.parts) vNear = Math.min(vNear, (p.dv ?? 0) - (p.shape === 'rect' ? p.d / 2 : p.r));
+  const allowed = new Set(def.zones ?? []);
+  const at = (s: number): [number, number, number, number] | null => {
+    if (s < 0 || s > R.length) return null;
+    let i = k;
+    while (i > 0 && R.cum[i]! > s) i--;
+    while (i < n - 2 && R.cum[i + 1]! < s) i++;
+    const ax = R.pts[i * 3]!, az = R.pts[i * 3 + 2]!, bx = R.pts[i * 3 + 3]!, bz = R.pts[i * 3 + 5]!;
+    const l = Math.hypot(bx - ax, bz - az) || 1;
+    const t = Math.max(0, Math.min(1, (s - R.cum[i]!) / l));
+    return [ax + (bx - ax) * t, az + (bz - az) * t, (bx - ax) / l, (bz - az) / l];
+  };
+  for (let sc = 1; sc >= 0.6 - 1e-9; sc -= 0.05) {
+    for (let j = 0; j <= 30; j++) {
+      const off = (j & 1 ? 1 : -1) * Math.ceil(j / 2) * 10;
+      const f = at(R.cum[k]! + off);
+      if (!f) continue;
+      for (const side of [1, -1]) {
+        // v = (−uz, ux) must point away from the track: flip u for the other side.
+        const ux = f[2] * side, uz = f[3] * side;
+        const gap = R.halfWidth + 2 + 1.5 - vNear * sc;
+        const cx = f[0] + -uz * gap, cz = f[1] + ux * gap;
+        const parts = buildParts(def, cx, cz, ux, uz, sc, 0);
+        if (!parts.every((p) => ctx.roadClear(p.footprint, 1))) continue;
+        if (!parts.every((p) => p.footprint.every((q) => ctx.geo.isLand(q[0], q[1])))) continue;
+        if (!zonesOk(ctx.spec, parts, allowed)) continue;
+        const g = groundRange(ctx.heightAt, parts.flatMap((p) => p.footprint));
+        const b = ctx.blockAt(cx, cz);
+        return makePlan(def, poi, buildParts(def, cx, cz, ux, uz, sc, g.top), g.base, g.top, b?.district ?? poi.districtId);
+      }
     }
   }
   return null;
@@ -332,7 +402,7 @@ function cr(o: Vec2, a: Vec2, b: Vec2): number {
  * 4 m above the reservoir surface. The reservoir road crosses on its crest, so the dam is the
  * one plan allowed to overlap a road corridor.
  */
-function planDam(ctx: LandmarkContext): BuildingPlan | null {
+function planDam(ctx: LandmarkContext, name: string | null): BuildingPlan | null {
   const zone = ctx.spec.zones.find((z) => z.kind === 'dam');
   const lake = ctx.spec.waterBodies.filter((w) => w.surface > 1);
   if (!zone || !lake.length) return null;
@@ -357,7 +427,7 @@ function planDam(ctx: LandmarkContext): BuildingPlan | null {
   const parts: BuildingPart[] = [{ footprint: fp, y0: Math.min(g.base, crest - 60), y1: crest, roof: 'flat' }];
   return {
     id: 'corona_dam', lot: null, block: -1, district: zone.districtId ?? 'monte_corona_range', kind: 'landmark', footprint: fp,
-    baseY: parts[0]!.y0, groundY: g.top, height: crest - g.top, floors: 1, styleId: 'dam_concrete', roof: 'flat', landmarkId: 'corona_dam',
+    baseY: parts[0]!.y0, groundY: g.top, height: crest - g.top, floors: 1, styleId: 'dam_concrete', roof: 'flat', landmarkId: 'corona_dam', name,
     groundFloor: 'none', parts, boxes: parts.map(partBox), driveway: null, entrance: [dx, dz],
   };
 }
@@ -392,8 +462,9 @@ function planPort(ctx: LandmarkContext, existing: readonly BuildingPlan[]): { pl
     const a = ccw[qi]!, b = ccw[(qi + 1) % ccw.length]!;
     const ux = (b[0] - a[0]) / ql, uz = (b[1] - a[1]) / ql; // along the quay; v = (−uz, ux) points inland
     const [, , , vmax] = frameExtents(ccw, a[0], a[1], ux, uz);
-    // Gantry cranes, legs 6 m and 30 m inland from the quay edge, every 80 m.
-    for (let s = 70; s + 40 < ql && crane < 14; s += 80) {
+    // Gantry cranes, legs 6 m and 30 m inland from the quay edge, every 80 m (at most
+    // PORT_CRANES per quay).
+    for (let s = 70, onQuay = 0; s + 40 < ql && onQuay < PORT_CRANES; s += 80) {
       const legs: Vec2[] = rectFromFrame(a[0], a[1], ux, uz, s - 15, s + 15, 6, 30);
       if (!legs.every((q) => ctx.geo.isLand(q[0], q[1]))) continue;
       if (!ctx.roadClear(legs, 1)) continue;
@@ -409,9 +480,10 @@ function planPort(ctx: LandmarkContext, existing: readonly BuildingPlan[]): { pl
         { footprint: rectFromFrame(a[0], a[1], ux, uz, s - 6, s + 6, 18, 32), y0: y + 55, y1: y + 63, roof: 'flat' },
       ];
       const id = `container_crane_${crane++}`;
+      onQuay++;
       plans.push({
         id, lot: null, block: -1, district: zone.districtId ?? '', kind: 'crane', footprint: legs, baseY: g.base, groundY: y, height: 63,
-        floors: 1, styleId: rng.pick(['crane_red', 'crane_blue'] as const), roof: 'flat', landmarkId: id, groundFloor: 'none', parts,
+        floors: 1, styleId: rng.pick(['crane_red', 'crane_blue'] as const), roof: 'flat', landmarkId: id, name: null, groundFloor: 'none', parts,
         boxes: parts.map(partBox), driveway: null, entrance: centroidOf(legs),
       });
     }
@@ -430,7 +502,7 @@ function planPort(ctx: LandmarkContext, existing: readonly BuildingPlan[]): { pl
         const parts: BuildingPart[] = [{ footprint: fp, y0: g.base, y1: g.top + tiers * 2.6, roof: 'flat' }];
         plans.push({
           id: `${zone.id}:stack:${k++}`, lot: null, block: -1, district: zone.districtId ?? '', kind: 'container_stack', footprint: fp,
-          baseY: g.base, groundY: g.top, height: tiers * 2.6, floors: tiers, styleId: 'containers', roof: 'flat', landmarkId: null,
+          baseY: g.base, groundY: g.top, height: tiers * 2.6, floors: tiers, styleId: 'containers', roof: 'flat', landmarkId: null, name: null,
           groundFloor: 'none', parts, boxes: parts.map(partBox), driveway: null, entrance: centroidOf(fp),
         });
       }
@@ -503,7 +575,7 @@ function planAirport(ctx: LandmarkContext, existing: readonly BuildingPlan[]): {
     const parts: BuildingPart[] = [{ footprint: fp, y0: g.base, y1: g.top + 22, roof: 'curved' }];
     plans.push({
       id: `isi_hangar_${k}`, lot: null, block: -1, district: zone.districtId ?? '', kind: 'hangar', footprint: fp, baseY: g.base, groundY: g.top,
-      height: 22, floors: 1, styleId: 'hangar_metal', roof: 'curved', landmarkId: null, groundFloor: 'industrial', parts,
+      height: 22, floors: 1, styleId: 'hangar_metal', roof: 'curved', landmarkId: null, name: null, groundFloor: 'industrial', parts,
       boxes: parts.map(partBox), driveway: null, entrance: centroidOf(fp),
     });
   }
