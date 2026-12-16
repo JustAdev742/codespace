@@ -124,6 +124,18 @@ describe.skipIf(!env)('session registry and matchmaking (Redis)', () => {
     await otherLink.close();
   });
 
+  it('finds a seat behind more full sessions than it scans (review R1-14)', async () => {
+    const reg = new SessionRegistry(env!.link, log, 15);
+    for (let i = 0; i < 60; i++) await reg.publish(ad({ sessionId: `full-${i}`, serverId: 'srv-full', capacity: 4, players: 4 }));
+    await reg.publish(ad({ sessionId: 'roomy-1', serverId: 'srv-full', capacity: 4, players: 1 }));
+    expect((await reg.matchmake({ candidates: 50 }))?.session.sessionId).toBe('roomy-1');
+    // a full session that frees a seat is listed again on its next publish
+    await reg.publish(ad({ sessionId: 'full-7', serverId: 'srv-full', capacity: 4, players: 3 }));
+    expect((await reg.matchmake({ candidates: 50 }))?.session.sessionId).toBe('full-7');
+    for (let i = 0; i < 60; i++) await reg.remove(`full-${i}`);
+    await reg.remove('roomy-1');
+  });
+
   it('cannot overfill a session when many servers matchmake at once', async () => {
     const reg = new SessionRegistry(env!.link, log, 15);
     await reg.publish(ad({ sessionId: 'race-1', capacity: 5, players: 2 }));

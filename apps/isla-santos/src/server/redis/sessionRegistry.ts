@@ -139,7 +139,10 @@ export class SessionRegistry {
     try {
       const key = l.key('session', ad.sessionId);
       const m = l.client.multi().hset(key, adToHash(ad)).expire(key, this.ttlS);
-      if (ad.type === 'public' && !ad.draining) m.zadd(l.key('sessions', 'open'), ad.players, ad.sessionId);
+      // the open index only lists public sessions with a free seat: MATCHMAKE walks it fullest
+      // first and looks at a bounded number of candidates, so full sessions left in it would
+      // crowd out the ones with room once there are more of them than candidates
+      if (ad.type === 'public' && !ad.draining && ad.players < ad.capacity) m.zadd(l.key('sessions', 'open'), ad.players, ad.sessionId);
       else m.zrem(l.key('sessions', 'open'), ad.sessionId);
       if (ad.code) m.set(l.key('sessioncode', ad.code), ad.sessionId, 'EX', this.ttlS);
       await m.exec();
