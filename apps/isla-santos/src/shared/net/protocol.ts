@@ -280,11 +280,23 @@ export type ServerControlType = keyof typeof ServerSchemas;
 export type ClientPayload<T extends ClientControlType> = z.infer<(typeof ClientSchemas)[T]>;
 export type ServerPayload<T extends ServerControlType> = z.infer<(typeof ServerSchemas)[T]>;
 
-/** Error codes the server uses in Error messages and RPC failures. */
+/**
+ * Error codes the server uses in Error messages, RPC failures and HTTP API error bodies
+ * (`{ error: { code, msg } }`). Codes are plain strings on the wire: adding one does not
+ * change PROTOCOL_VERSION, and clients must treat unknown codes as a generic failure.
+ */
 export const ErrorCode = {
   BadRequest: 'bad_request',
   ProtocolMismatch: 'protocol_mismatch',
   Unauthorized: 'unauthorized',
+  /** Wrong username or password (deliberately not saying which). */
+  InvalidCredentials: 'invalid_credentials',
+  /** Access token past its expiry: refresh it. */
+  TokenExpired: 'token_expired',
+  Banned: 'banned',
+  /** Unique value already taken (username...). */
+  Conflict: 'conflict',
+  PayloadTooLarge: 'payload_too_large',
   RateLimited: 'rate_limited',
   NotFound: 'not_found',
   Forbidden: 'forbidden',
