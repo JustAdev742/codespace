@@ -25,7 +25,7 @@ import type { MapSpec, RoadSpec } from '../spec';
 import { M_LAND, M_NEAR_WATER, type LandMask } from './mask';
 import { classifyStructures, maxGradeOf, S_BRIDGE, S_TUNNEL, S_VIADUCT, solveProfile } from './profile';
 import { CLASS_PARAMS, carriagewayHalfWidth, type NetClass } from './roadTypes';
-import { fillet, routeGradeLimited } from './router';
+import { fillet, removeLoops, routeGradeLimited, smoothedTerrain, switchbackClimb } from './router';
 import type { TerrainModel } from './terrain';
 
 /** Sample spacing (m) of trunk alignments. */
@@ -50,6 +50,10 @@ export const TRUNK_PARAMS = {
   routeIfCutFill: 16,
   /** Search grade of the router as a fraction of the design grade. */
   routeGradeFactor: 0.85,
+  /** Leg grade of switchback climbs as a fraction of the design grade (slack absorbs hairpins). */
+  legGradeFactor: 0.62,
+  /** Blur (m) of the terrain the switchback walker follows. */
+  climbBlur: 30,
 } as const;
 
 export interface TrunkLine {
@@ -79,6 +83,8 @@ export interface TrunkLine {
 
 export interface TrunkInfo {
   routedSegments: number;
+  /** Hairpins built by the switchback walker. */
+  hairpins: number;
   routeMs: number;
   /** Steepest 20 m grade of the natural ground under the final alignment. */
   groundGrade: number;
@@ -125,6 +131,7 @@ interface Draft {
   /** Arc-length ranges forced to be bridges (spec flags). */
   forcedBridges: Array<[number, number]>;
   routedSegments: number;
+  hairpins: number;
   routeMs: number;
 }
 
@@ -196,7 +203,7 @@ function alignRoad(r: RoadSpec, pts: Vec2[], order: number, terrain: TerrainMode
   const cls = r.class as NetClass;
   const d: Draft = {
     id: r.id, name: r.name, ref: r.ref ?? null, cls, lanes: r.lanes, oneWay: r.oneWay ?? false, speedKmh: r.speedKmh,
-    fromSpec: true, order, pts: [], forcedBridges: [], routedSegments: 0, routeMs: 0,
+    fromSpec: true, order, pts: [], forcedBridges: [], routedSegments: 0, hairpins: 0, routeMs: 0,
   };
   const P = CLASS_PARAMS[cls];
   let aligned: Vec2[];
@@ -238,7 +245,13 @@ function segmentNeedsRouting(a: Vec2, b: Vec2, cls: NetClass, terrain: TerrainMo
   return worst > TRUNK_PARAMS.routeIfCutFill;
 }
 
-/** Route every waypoint-to-waypoint segment that needs it; fillet the joined path into curves. */
+/**
+ * Route every waypoint-to-waypoint segment that needs it; fillet the joined path into curves.
+ * Runs of consecutive climbs that need much more length than the distance (|Δh| / grade above
+ * 1.3 × distance, all in the same direction) are developed by the switchback walker on blurred
+ * terrain, from their low end, inside a corridor around the waypoints; the other segments go
+ * through the grade-constrained A* router (or stay straight where the ground allows).
+ */
 function routeRoad(d: Draft, pts: Vec2[], terrain: TerrainModel, mask: LandMask): Vec2[] {
   const P = CLASS_PARAMS[d.cls];
   const macro = { height: (x: number, z: number) => terrain.macroHeight(x, z) };
@@ -248,34 +261,81 @@ function routeRoad(d: Draft, pts: Vec2[], terrain: TerrainModel, mask: LandMask)
     const m = mask.at(x, z);
     return (m & M_LAND) === 0 || (m & M_NEAR_WATER) !== 0;
   };
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const a = pts[i]!, b = pts[i + 1]!;
-    const routeIt = d.cls === 'mountain' || segmentNeedsRouting(a, b, d.cls, terrain);
-    let seg: Vec2[] | null = null;
-    if (routeIt) {
-      const climb = Math.abs(terrain.height(b[0], b[1]) - terrain.height(a[0], a[1]));
-      const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const needLen = climb / (P.maxGrade * TRUNK_PARAMS.routeGradeFactor);
-      const margin = clamp((needLen - dist) * 0.3, 300, 1100);
-      const res = routeGradeLimited(a[0], a[1], b[0], b[1], macro, {
-        cell: d.cls === 'mountain' ? 30 : 20, maxGrade: P.maxGrade * TRUNK_PARAMS.routeGradeFactor, margin, blocked, startDir: dir,
-        maxExpansions: 1_500_000,
-      });
-      if (res) {
-        seg = res.points;
-        dir = res.endDir;
-        d.routedSegments++;
-        d.routeMs += res.ms;
+  const gR = P.maxGrade * TRUNK_PARAMS.routeGradeFactor;
+  const gLeg = P.maxGrade * TRUNK_PARAMS.legGradeFactor;
+  const H = pts.map((p) => macro.height(p[0], p[1]));
+  const segLen = (i: number) => Math.hypot(pts[i + 1]![0] - pts[i]![0], pts[i + 1]![1] - pts[i]![1]);
+  const steep = (i: number) => Math.abs(H[i + 1]! - H[i]!) / gR > 1.3 * segLen(i);
+  const astar = (a: Vec2, b: Vec2, startDir: number | undefined, margin: number): Vec2[] | null => {
+    const res = routeGradeLimited(a[0], a[1], b[0], b[1], macro, {
+      cell: d.cls === 'mountain' ? 30 : 20, maxGrade: gR, margin, blocked, startDir, maxExpansions: 1_500_000,
+    });
+    if (!res) return null;
+    d.routedSegments++;
+    d.routeMs += res.ms;
+    dir = res.endDir;
+    return res.points;
+  };
+  const push = (seg: readonly Vec2[]) => {
+    for (let k = 1; k < seg.length; k++) path.push(seg[k]!);
+  };
+  let i = 0;
+  while (i + 1 < pts.length) {
+    if (steep(i)) {
+      const up = H[i + 1]! > H[i]!;
+      let j = i;
+      while (j + 2 < pts.length && steep(j + 1) && H[j + 2]! > H[j + 1]! === up) j++;
+      const fwd = pts.slice(i, j + 2);
+      const guide = up ? fwd : fwd.slice().reverse();
+      const climb = Math.abs(H[j + 1]! - H[i]!);
+      const dist = polylineLength(guide);
+      const halfWidth = clamp((35 * climb) / gLeg / Math.max(dist, 1), 200, 650);
+      let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+      for (const p of guide) {
+        minX = Math.min(minX, p[0]);
+        maxX = Math.max(maxX, p[0]);
+        minZ = Math.min(minZ, p[1]);
+        maxZ = Math.max(maxZ, p[1]);
       }
+      const pad = halfWidth + TRUNK_PARAMS.climbBlur * 4 + 300;
+      const t0 = nowMs();
+      const field = smoothedTerrain(macro, minX - pad, minZ - pad, maxX + pad, maxZ + pad, 10, TRUNK_PARAMS.climbBlur);
+      const res = switchbackClimb(guide, field, {
+        grade: gLeg, halfWidth, hairpinRadius: d.cls === 'mountain' ? 12 : 11, blocked,
+      });
+      d.routeMs += nowMs() - t0;
+      if (res.reached) {
+        d.routedSegments += j - i + 1;
+        d.hairpins += res.hairpins;
+        // The walker hands over within grade reach of the high end; route that last stretch.
+        const top = guide[guide.length - 1]!;
+        const q = res.points[res.points.length - 1]!;
+        const gap = Math.hypot(top[0] - q[0], top[1] - q[1]);
+        const approach = gap > 40 ? astar(q, top, undefined, 250) : null;
+        const walk = [...res.points, ...(approach ?? [q, top]).slice(1)];
+        const seg = up ? walk : walk.reverse();
+        push(seg);
+        const n = seg.length;
+        dir = Math.atan2(seg[n - 1]![1] - seg[n - 2]![1], seg[n - 1]![0] - seg[n - 2]![0]);
+        i = j + 1;
+        continue;
+      }
+    }
+    const a = pts[i]!, b = pts[i + 1]!;
+    let seg: Vec2[] | null = null;
+    if (d.cls === 'mountain' || segmentNeedsRouting(a, b, d.cls, terrain)) {
+      const needLen = Math.abs(H[i + 1]! - H[i]!) / gR;
+      seg = astar(a, b, dir, clamp((needLen - segLen(i)) * 0.3, 300, 1100));
     }
     if (!seg) {
       seg = [a, b];
       dir = Math.atan2(b[1] - a[1], b[0] - a[0]);
     }
-    for (let k = 1; k < seg.length; k++) path.push(seg[k]!);
+    push(seg);
+    i++;
   }
   const maxR = d.cls === 'mountain' ? 110 : d.cls === 'highway' ? 220 : 80;
-  return resampleKeepEnds(fillet(path, maxR, 9, 4), 6);
+  return resampleKeepEnds(fillet(removeLoops(path), maxR, 9, 4), 6);
 }
 
 /** Arc length on `line` of the point nearest to each waypoint (monotone along the line). */
@@ -344,7 +404,7 @@ function addConnectors(drafts: Draft[], terrain: TerrainModel, mask: LandMask): 
         drafts.push({
           id: `conn:${n}`, name, ref: null, cls: 'arterial', lanes: 2, oneWay: false, speedKmh: 60, fromSpec: false,
           order: 1000 + n, pts: resampleKeepEnds(fillet(res.points, 160, 12, 5), 6), forcedBridges: [],
-          routedSegments: 1, routeMs: res.ms,
+          routedSegments: 1, hairpins: 0, routeMs: res.ms,
         });
         n++;
         break;
@@ -391,7 +451,7 @@ function sampleLine(d: Draft, geo: IslandGeo, terrain: TerrainModel, mask: LandM
   return {
     id: d.id, name: d.name, ref: d.ref, cls: d.cls, lanes: d.lanes, oneWay: d.oneWay, speedKmh: d.speedKmh, fromSpec: d.fromSpec,
     order: d.order, x, z, y: new Float64Array(ground), ground, water, structure: new Uint8Array(n), length: total, halfWidth: lanesHalf,
-    info: { routedSegments: d.routedSegments, routeMs: d.routeMs, groundGrade: maxGradeOf(ground, ds), grade: 0, maxCut: 0, maxFill: 0, bridgeM: 0, viaductM: 0, tunnelM: 0 },
+    info: { routedSegments: d.routedSegments, hairpins: d.hairpins, routeMs: d.routeMs, groundGrade: maxGradeOf(ground, ds), grade: 0, maxCut: 0, maxFill: 0, bridgeM: 0, viaductM: 0, tunnelM: 0 },
   };
 }
 

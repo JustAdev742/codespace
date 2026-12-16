@@ -83,8 +83,8 @@ export const CLASS_PARAMS: Record<NetClass, ClassParams> = {
   },
   mountain: {
     section: { laneWidth: 3.4, median: 0.3, innerShoulder: 0, outerShoulder: 1.2, sidewalk: 0 },
-    maxGrade: 0.1, smoothWindow: 50, speedKmh: 70, lanes: 1, embankment: 0.7, gradeReach: 45,
-    structureAbove: 7, tunnelBelow: 24, rank: 4,
+    maxGrade: 0.12, smoothWindow: 50, speedKmh: 70, lanes: 1, embankment: 0.7, gradeReach: 45,
+    structureAbove: 9, tunnelBelow: 26, rank: 4,
   },
   collector: {
     section: { laneWidth: 3.3, median: 0.3, innerShoulder: 0, outerShoulder: 2.2, sidewalk: 3 },

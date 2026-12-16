@@ -20,6 +20,7 @@
  * Deterministic: integer lattice, typed arrays, a binary heap with a stable tie-break.
  */
 import type { Vec2 } from '../../math/geom2d';
+import { boxBlur, makeGridSpec, sampleBilinear } from './raster';
 
 export interface RouteTerrain {
   height(x: number, z: number): number;
@@ -303,6 +304,10 @@ export function fillet(pts: readonly Vec2[], maxRadius: number, minRadius: numbe
   return out;
 }
 
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
 function clampInt(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
@@ -362,4 +367,237 @@ class StateHeap {
     }
     return top;
   }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Switchback climbs
+// ------------------------------------------------------------------------------------------------
+
+export interface ClimbOptions {
+  /** Grade the legs climb at (fraction): below the design grade, so hairpins can be absorbed. */
+  grade: number;
+  /** Half-width (m) of the corridor around the guide polyline; legs turn back at its edges. */
+  halfWidth: number;
+  /** Hairpin radius (m). */
+  hairpinRadius: number;
+  /** Past the corridor edge, look this far (m) for the gentlest spot to place the hairpin. */
+  hairpinSearch?: number;
+  /** Integration step (m). */
+  step?: number;
+  /** Gradient estimation half-distance (m). */
+  gradientReach?: number;
+  /** True where the road may not go; a leg turns back before such a point. */
+  blocked(x: number, z: number): boolean;
+}
+
+export interface ClimbResult {
+  /**
+   * From the guide's first (lower) point to the hand-over point, from which the target is
+   * within grade reach (or which a ridge separates from it): the caller routes the rest.
+   */
+  points: Vec2[];
+  hairpins: number;
+  /** False when the walk ran out of steps without getting within reach of the target. */
+  reached: boolean;
+  ms: number;
+}
+
+/**
+ * Switchback walker for climbs too steep to make directly (the needed length |Δh| / grade is well
+ * above the distance). `guide` runs from the low end to the high end through the spec
+ * waypoints. Starting at the low end the road traverses the slope at the leg grade — its heading
+ * is the contour direction tilted uphill by asin(grade / slope), so legs hug the mountainside
+ * into gullies and around spurs like a real mountain road — and turns back through a hairpin (a
+ * half circle on the uphill side) when it leaves the corridor around the guide, placed at the
+ * gentlest spot within `hairpinSearch` past the edge (real hairpins sit on spurs and benches).
+ * On gentle ground it heads for the target; at the target's height it follows the contour to it.
+ *
+ * Run it on smoothed terrain (smoothedTerrain): gullies narrower than the blur are crossed by
+ * the profile (cut, fill, short bridges) instead of being followed.
+ */
+export function switchbackClimb(guide: readonly Vec2[], terrain: RouteTerrain, o: ClimbOptions): ClimbResult {
+  const t0 = nowMs();
+  const step = o.step ?? 8;
+  const eps = o.gradientReach ?? 18;
+  const search = o.hairpinSearch ?? 220;
+  const g = o.grade;
+  const A = guide[0]!, B = guide[guide.length - 1]!;
+  const bx = B[0], bz = B[1];
+  const hb = terrain.height(bx, bz);
+  const pts: Vec2[] = [[A[0], A[1]]];
+  let px = A[0], pz = A[1];
+  let hairpins = 0;
+  let sign = 0;
+  const maxSteps = Math.ceil((Math.abs(hb - terrain.height(A[0], A[1])) / g) * 3 / step) + 400;
+  let reached = false;
+  const g1 = guide[1] ?? B;
+  let prevDx = g1[0] - A[0], prevDz = g1[1] - A[1];
+  const l0 = Math.hypot(prevDx, prevDz) || 1;
+  prevDx /= l0;
+  prevDz /= l0;
+  // Past the corridor edge: where the excursion started and its gentlest point so far.
+  let edge: { best: number; bestS: number; run: number } | null = null;
+  let traverseSteps = 0;
+  let bestDist = Infinity;
+  const grad = (x: number, z: number): [number, number] => [
+    (terrain.height(x + eps, z) - terrain.height(x - eps, z)) / (2 * eps),
+    (terrain.height(x, z + eps) - terrain.height(x, z - eps)) / (2 * eps),
+  ];
+  const hairpinAt = (dx: number, dz: number) => {
+    const [gx, gz] = grad(px, pz);
+    const side = dx * gz - dz * gx >= 0 ? 1 : -1; // +1: uphill is to the right of travel
+    const R = o.hairpinRadius;
+    const cx = px - dz * R * side, cz = pz + dx * R * side;
+    const a0 = Math.atan2(pz - cz, px - cx);
+    const n = Math.max(6, Math.ceil((Math.PI * R) / 5));
+    for (let k = 1; k <= n; k++) {
+      const ang = a0 + side * Math.PI * (k / n);
+      pts.push([cx + Math.cos(ang) * R, cz + Math.sin(ang) * R]);
+    }
+    const last = pts[pts.length - 1]!;
+    px = last[0];
+    pz = last[1];
+    prevDx = -dx;
+    prevDz = -dz;
+    sign = -sign;
+    hairpins++;
+    edge = null;
+  };
+  for (let it = 0; it < maxSteps; it++) {
+    const h = terrain.height(px, pz);
+    const toBx = bx - px, toBz = bz - pz;
+    const dist = Math.hypot(toBx, toBz);
+    if (dist < step * 2 || (dist < 600 && Math.abs(hb - h) <= 0.9 * g * dist)) {
+      reached = true;
+      break;
+    }
+    // Following the contour without getting closer (a ridge between us and the target): hand
+    // the last stretch to the caller's router.
+    if (it % 40 === 0) {
+      if (traverseSteps >= 80 && dist > bestDist - 20) {
+        reached = true;
+        break;
+      }
+      if (traverseSteps === 0 || it % 80 === 0) bestDist = dist;
+    }
+    const [gx, gz] = grad(px, pz);
+    const S = Math.hypot(gx, gz);
+    const tbx = toBx / dist, tbz = toBz / dist;
+    let dx: number, dz: number;
+    if (h >= hb - 0.5 * g * dist && S > 1e-6) {
+      // At the target's height: follow the contour towards it, holding the height.
+      const nx = gx / S, nz = gz / S;
+      let tx = -nz, tz = nx;
+      if (tx * tbx + tz * tbz < 0) {
+        tx = -tx;
+        tz = -tz;
+      }
+      const want = clamp((hb - h) / 40, -1, 1) * g;
+      const sinP = clamp(want / S, -0.9, 0.9), cosP = Math.sqrt(1 - sinP * sinP);
+      dx = tx * cosP + nx * sinP;
+      dz = tz * cosP + nz * sinP;
+      const w = clamp(1 - dist / 200, 0, 1);
+      dx = dx * (1 - w) + tbx * w;
+      dz = dz * (1 - w) + tbz * w;
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      edge = null;
+      traverseSteps++;
+    } else if (S <= g) {
+      dx = tbx;
+      dz = tbz;
+      edge = null;
+      traverseSteps = 0;
+    } else {
+      traverseSteps = 0;
+      const nx = gx / S, nz = gz / S; // uphill
+      let tx = -nz, tz = nx; // a contour direction
+      if (sign === 0) sign = tx * tbx + tz * tbz >= 0 ? 1 : -1;
+      tx *= sign;
+      tz *= sign;
+      const sinP = g / S, cosP = Math.sqrt(1 - sinP * sinP);
+      dx = tx * cosP + nx * sinP;
+      dz = tz * cosP + nz * sinP;
+      if (o.blocked(px + dx * step * 2, pz + dz * step * 2)) {
+        hairpinAt(prevDx, prevDz);
+        continue;
+      }
+      const dHere = distToGuide(guide, px, pz);
+      const outward = dHere > o.halfWidth && distToGuide(guide, px + dx * step, pz + dz * step) > dHere;
+      if (outward) {
+        if (!edge) edge = { best: pts.length - 1, bestS: S, run: 0 };
+        else {
+          edge.run += step;
+          if (S < edge.bestS) {
+            edge.best = pts.length - 1;
+            edge.bestS = S;
+          }
+        }
+        if (edge.run >= search || S < 0.3) {
+          // Back up to the gentlest spot of the excursion and turn there.
+          const keep = edge.best;
+          pts.length = keep + 1;
+          const p = pts[keep]!, q = pts[Math.max(0, keep - 1)]!;
+          px = p[0];
+          pz = p[1];
+          let ddx = p[0] - q[0], ddz = p[1] - q[1];
+          const l = Math.hypot(ddx, ddz);
+          if (l < 1e-6) {
+            ddx = prevDx;
+            ddz = prevDz;
+          } else {
+            ddx /= l;
+            ddz /= l;
+          }
+          hairpinAt(ddx, ddz);
+          continue;
+        }
+      } else edge = null;
+    }
+    // Limit the turn per step (≈ 20° per 8 m: a 23 m minimum radius between hairpins).
+    const cross = prevDx * dz - prevDz * dx, dot = prevDx * dx + prevDz * dz;
+    const ang = Math.atan2(cross, dot);
+    const lim = 0.35;
+    if (Math.abs(ang) > lim) {
+      const a2 = Math.atan2(prevDz, prevDx) + Math.sign(ang) * lim;
+      dx = Math.cos(a2);
+      dz = Math.sin(a2);
+    }
+    px += dx * step;
+    pz += dz * step;
+    prevDx = dx;
+    prevDz = dz;
+    pts.push([px, pz]);
+  }
+  return { points: pts, hairpins, reached, ms: nowMs() - t0 };
+}
+
+function distToGuide(guide: readonly Vec2[], x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < guide.length; i++) {
+    const a = guide[i]!, b = guide[i + 1]!;
+    const abx = b[0] - a[0], abz = b[1] - a[1];
+    const l2 = abx * abx + abz * abz;
+    let t = l2 > 0 ? ((x - a[0]) * abx + (z - a[1]) * abz) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const dx = x - (a[0] + abx * t), dz = z - (a[1] + abz * t);
+    const d = dx * dx + dz * dz;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+
+/**
+ * A blurred copy of the terrain over a rectangle, for routing on the large-scale landform:
+ * gullies and spurs narrower than about twice `blur` disappear (the profile cuts and fills or
+ * bridges them later), so switchbacks follow the mountainside rather than every ravine.
+ */
+export function smoothedTerrain(terrain: RouteTerrain, minX: number, minZ: number, maxX: number, maxZ: number, cell: number, blur: number): RouteTerrain {
+  const g = makeGridSpec(minX, minZ, maxX, maxZ, cell);
+  const data = new Float32Array(g.nx * g.nz);
+  for (let k = 0; k < g.nz; k++) for (let i = 0; i < g.nx; i++) data[k * g.nx + i] = terrain.height(g.x0 + i * cell, g.z0 + k * cell);
+  const r = Math.max(1, Math.round(blur / cell / 1.7));
+  if (blur > 0) boxBlur(data, g.nx, g.nz, r, 3);
+  return { height: (x: number, z: number) => sampleBilinear(g, data, x, z) };
 }
