@@ -120,6 +120,8 @@ export interface GraphStats {
   pathsBuilt: number;
   pathBytes: number;
   junctionsBuilt: number;
+  /** Movements whose turn kind was taken from the lanes instead of the road data. */
+  turnsCorrected: number;
 }
 
 const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -299,13 +301,25 @@ export class LaneGraph {
     // close together that its radius would be under MIN_TURN_RADIUS.
     const ends = new Float32Array(L * 8);
     for (let l = 0; l < L; l++) this.#laneEnds(l, ends, l * 8);
+    let corrected = 0;
     for (let c = 0; c < C; c++) {
-      if (this.connTurn[c] === TURN.uturn) continue;
+      const turn = this.connTurn[c]!;
+      if (turn !== TURN.left && turn !== TURN.right && turn !== TURN.straight) continue;
       const f = this.connFrom[c]! * 8 + 4, t = this.connTo[c]! * 8;
-      const d = Math.hypot(ends[t]! - ends[f]!, ends[t + 1]! - ends[f + 1]!);
-      if (d > 2 * MIN_TURN_RADIUS) continue;
       const cos = ends[f + 2]! * ends[t + 2]! + ends[f + 3]! * ends[t + 3]!;
-      if (cos > COS_40) continue;
+      // The road data names turns by the direction each edge leaves its node, which is wrong
+      // for the folded edges: where the lanes themselves plainly bend the other way, go by them.
+      // (Right is clockwise seen from above: x east, z south.)
+      const deg = (Math.atan2(ends[f + 2]! * ends[t + 3]! - ends[f + 3]! * ends[t + 2]!, cos) * 180) / Math.PI;
+      const fixed = turn === TURN.right ? (deg < -TURN_DOUBT ? TURN.left : turn)
+        : turn === TURN.left ? (deg > TURN_DOUBT ? TURN.right : turn)
+        : Math.abs(deg) > 75 && nodes[this.connNode[c]!]!.edges.length >= 3 ? (deg > 0 ? TURN.right : TURN.left) : turn;
+      if (fixed !== turn) {
+        this.connTurn[c] = fixed;
+        corrected++;
+      }
+      const d = Math.hypot(ends[t]! - ends[f]!, ends[t + 1]! - ends[f + 1]!);
+      if (d > 2 * MIN_TURN_RADIUS || cos > COS_40) continue;
       if (d / (2 * Math.sqrt((1 - cos) / 2)) < MIN_TURN_RADIUS) this.connClosed[c] = 1;
     }
     // A road that leads to nothing but closed stubs is a trap: close it too, until nothing
@@ -338,7 +352,7 @@ export class LaneGraph {
     this.#paths = new Array<LinkPath | undefined>(this.linkCount);
     const bytes = (a: { byteLength: number }) => a.byteLength;
     this.stats = {
-      lanes: L, connectors: C, buildMs: nowMs() - t0, pathsBuilt: 0, pathBytes: 0, junctionsBuilt: 0,
+      lanes: L, connectors: C, buildMs: nowMs() - t0, pathsBuilt: 0, pathBytes: 0, junctionsBuilt: 0, turnsCorrected: corrected,
       topologyBytes: [this.laneEdge, this.laneDir, this.laneIndex, this.laneStart, this.laneEnd, this.laneSpeed, this.laneLeft, this.laneRight,
         this.laneLength, this.laneClosed, this.edgeLength, this.trimA, this.trimB, this.outStart, this.outConn, this.inStart, this.inConn, this.connNode, this.connFrom,
         this.connTo, this.connTurn, this.connApproach, this.connYields, this.connClosed, this.connBase, this.nodeControl].reduce((s, a) => s + bytes(a), 0),
@@ -721,6 +735,8 @@ interface Centre {
 
 /** A centreline shorter than this (m) once its folds are gone is no road at all. */
 const MIN_EDGE = 8;
+/** A left/right label is overruled when the lanes bend the other way by more than this (degrees). */
+const TURN_DOUBT = 20;
 /** The tightest turn (m, at the path) a movement may ask of a car. */
 const MIN_TURN_RADIUS = 2.5;
 const COS_40 = Math.cos((40 * Math.PI) / 180);
@@ -978,12 +994,12 @@ function makePath(xs: number[], ys: number[], zs: number[], limit: number): Link
 }
 
 /**
- * Where two paths meet: the first crossing of their polylines, or (for movements into the same
- * lane, and for movements that pass closer than `near` without crossing) the first point of each
+ * Where two paths meet: the first crossing of their polylines; failing that (movements into the
+ * same lane, movements that pass closer than `near` without crossing) the first point of each
  * within `near` of the other. Writes the arc lengths into `out`.
  */
 function meet(a: LinkPath, b: LinkPath, near: number, out: { sa: number; sb: number }): boolean {
-  let bestA = Infinity, bestB = 0;
+  let crossA = Infinity, crossB = 0, nearA = Infinity, nearB = 0;
   const n2 = near * near;
   for (let i = 0; i + 1 < a.n; i++) {
     const ax = a.x[i]!, az = a.z[i]!, adx = a.x[i + 1]! - ax, adz = a.z[i + 1]! - az;
@@ -995,30 +1011,35 @@ function meet(a: LinkPath, b: LinkPath, near: number, out: { sa: number; sb: num
         const u = ((bx - ax) * adz - (bz - az) * adx) / den;
         if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
           const sa = a.s[i]! + (a.s[i + 1]! - a.s[i]!) * t;
-          if (sa < bestA) {
-            bestA = sa;
-            bestB = b.s[j]! + (b.s[j + 1]! - b.s[j]!) * u;
+          if (sa < crossA) {
+            crossA = sa;
+            crossB = b.s[j]! + (b.s[j + 1]! - b.s[j]!) * u;
           }
           continue;
         }
       }
       // Not crossing here: are the two segment starts within reach of each other?
       const dx = bx - ax, dz = bz - az;
-      if (dx * dx + dz * dz < n2 && a.s[i]! < bestA) {
-        bestA = a.s[i]!;
-        bestB = b.s[j]!;
+      if (dx * dx + dz * dz < n2 && a.s[i]! < nearA) {
+        nearA = a.s[i]!;
+        nearB = b.s[j]!;
       }
     }
   }
-  if (bestA === Infinity) {
+  if (crossA < Infinity) {
+    out.sa = crossA;
+    out.sb = crossB;
+    return true;
+  }
+  if (nearA === Infinity) {
     // The last points (lane starts of a merge) are not segment starts: check them too.
     const dx = a.x[a.n - 1]! - b.x[b.n - 1]!, dz = a.z[a.n - 1]! - b.z[b.n - 1]!;
     if (dx * dx + dz * dz >= n2) return false;
-    bestA = a.length;
-    bestB = b.length;
+    nearA = a.length;
+    nearB = b.length;
   }
-  out.sa = bestA;
-  out.sb = bestB;
+  out.sa = nearA;
+  out.sb = nearB;
   return true;
 }
 
