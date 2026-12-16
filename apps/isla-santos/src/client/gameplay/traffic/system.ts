@@ -118,6 +118,8 @@ export class TrafficSystem implements System {
   /** Density multiplier (start option, trafficDensity) and a forced car count (measurements). */
   multiplier: number;
   forcedTarget: number | null = null;
+  /** Physics cars with a driver stay physics cars (debug: to watch the pilot drive). */
+  keepPhysics = false;
   readonly counters: TrafficCounters = { spawned: 0, despawned: 0, promoted: 0, demoted: 0, reparked: 0, abandoned: 0, stuckRemoved: 0, taken: 0, parkedMade: 0 };
   /** Milliseconds: graph and index build, and smoothed costs per fixed step and per frame. */
   readonly timing = { buildMs: 0, fixedMs: 0, simMs: 0, frameMs: 0, fixedPeak: 0, sumFixed: 0, sumSim: 0, sumFrame: 0, nFixed: 0, nFrame: 0 };
@@ -733,7 +735,7 @@ export class TrafficSystem implements System {
     car.restT = 0;
     const calm = now - car.hitT > 2 && v.sim.grounded === 4 && Math.abs(a.lat) < 0.55 && along > 0.985 && !this.#threatened(v);
     car.calm = calm ? car.calm + dt : 0;
-    if (car.calm > CFG.calmSeconds) this.#demote(car);
+    if (car.calm > CFG.calmSeconds && !this.keepPhysics) this.#demote(car);
   }
 
   /** A driverless physics car: the player's once driven, back to its bay if never moved, gone when far and unseen. */

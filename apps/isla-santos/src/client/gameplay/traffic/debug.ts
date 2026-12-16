@@ -4,13 +4,15 @@
  *   traffic()                      counts by tier and state, population target, timings
  *   trafficDebug(on)               draw lanes, junction movements, each car's box, path and blocker
  *   trafficDensity(multiplier)     scale the population (0 empties the roads)
- *   trafficAt(x, z, radius = 40)   the cars near a point, nearest first
+ *   trafficAt(x, z, radius = 40, kind)   the cars near a point, nearest first (kind: 'traffic' for
+ *                                  cars with a driver, or a tier: 'rail', 'parked', 'physics')
  *   trafficCar(id)                 one car in full (its junction, the signal aspect it faces)
  *   trafficSignals(x, z, r = 80)   signal junctions near a point with every approach's aspect
  *   trafficEnv(night, wet, hours)  force night (0..1), wetness (0..1), hour of day; null = real
  *   trafficFill(n)                 exactly n cars on the road at once (null: back to normal)
  *   trafficTiming(reset)           exact mean cost per fixed step and per frame since the reset
  *   trafficPromote(id)             make a light-weight car a physics car
+ *   trafficHold(on)                driven physics cars stay physics cars (to watch the pilot)
  *   trafficDisturb(x, z, r)        what an explosion does: every car within r becomes real
  *   trafficParking(scale)          scale kerb parking occupancy and stand the cars again
  *   simulate(seconds)              run the whole game's simulation that long without drawing it
@@ -148,18 +150,20 @@ export function registerTrafficDebug(sys: TrafficSystem): void {
     if (Number.isFinite(m) && m >= 0) sys.multiplier = Math.min(4, m);
     return { multiplier: sys.multiplier, budget: sys.settings.quality.trafficBudget };
   });
-  registerDebug('trafficAt', (x: unknown, z: unknown, radius: unknown) => {
-    const px = Number(x), pz = Number(z), r = radius === undefined ? 40 : Number(radius);
+  registerDebug('trafficAt', (x: unknown, z: unknown, radius: unknown, kind: unknown) => {
+    const px = Number(x), pz = Number(z), r = radius === undefined || radius === null ? 40 : Number(radius);
     const found: { d: number; car: Car }[] = [];
     for (const list of [sys.rail, sys.parked, sys.phys]) {
       for (const car of list) {
+        // 'traffic': cars with a driver; a tier name: that tier; nothing: every car.
+        if (kind === 'traffic' ? !car.agent : typeof kind === 'string' && TIER_NAMES[car.tier] !== kind) continue;
         const p = car.vehicle ? car.vehicle.currPos : car;
         const d = Math.hypot(p.x - px, p.z - pz);
         if (d <= r) found.push({ d, car });
       }
     }
     found.sort((a, b) => a.d - b.d);
-    return found.slice(0, 60).map((f) => ({ d: round(f.d, 10), ...describe(sys, f.car) }));
+    return found.slice(0, 120).map((f) => ({ d: round(f.d, 10), ...describe(sys, f.car) }));
   });
   registerDebug('trafficCar', (id: unknown) => {
     for (const list of [sys.rail, sys.parked, sys.phys]) for (const car of list) if (car.id === Number(id)) return describe(sys, car);
@@ -208,6 +212,7 @@ export function registerTrafficDebug(sys: TrafficSystem): void {
     for (const list of [sys.rail, sys.parked]) for (const car of list) if (car.id === Number(id)) return sys.promote(car)?.id ?? null;
     return null;
   });
+  registerDebug('trafficHold', (on: unknown) => (sys.keepPhysics = !!on));
   registerDebug('trafficDisturb', (x: unknown, z: unknown, r: unknown) => sys.disturb(Number(x), Number(z), r === undefined ? 12 : Number(r)));
   registerDebug('simulate', (seconds: unknown) => {
     // The engine's own frame loop with the renderer switched off: every system still runs its

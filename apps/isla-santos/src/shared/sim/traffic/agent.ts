@@ -173,6 +173,8 @@ export class Agent {
 
   /** Pose comes from outside (a physics body driven through DriveInput); see TrafficSim.syncExternal. */
   external = false;
+  /** Lateral offset an externally driven car steers for (m, + right of its path): its controller's to set. */
+  latWant = 0;
   /** Distance and closing speed to whatever is ahead (for the external controller and debugging). */
   leadGap = Infinity;
   leadV = 0;

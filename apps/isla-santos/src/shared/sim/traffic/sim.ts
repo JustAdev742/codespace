@@ -239,6 +239,7 @@ export class TrafficSim {
     a.panicT = a.yieldT = 0;
     a.stuck = false;
     a.external = false;
+    a.latWant = 0;
     a.leadGap = Infinity;
     a.blocker = -1;
     a.iLink = a.iNode = a.iNode2 = a.iCell = -1;
@@ -399,7 +400,9 @@ export class TrafficSim {
       path = g.path(this.#seq[++k]!);
     }
     const smp = samplePath(path, Math.min(s, path.length), k === 0 ? a.seg : 0, this.#S);
-    const lat = this.#latAhead(a, lookahead);
+    // A car on rails eases along its lateral plan. A physics car's own offset is a measurement,
+    // not a plan: it steers for the offset its controller asks for (the lane centre by default).
+    const lat = a.external ? a.latWant : this.#latAhead(a, lookahead);
     out.x = smp.x - smp.tz * lat;
     out.y = smp.y;
     out.z = smp.z + smp.tx * lat;

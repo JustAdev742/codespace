@@ -11,11 +11,11 @@ export const CFG = {
   spawnMin: 95,
   spawnPerSpeed: 4.5,
   /** Furthest a car is put (m). */
-  spawnMax: 300,
+  spawnMax: 240,
   /** A car further than this from the player is taken away. */
-  despawn: 350,
+  despawn: 290,
   /** Beyond this an appearing or vanishing car is a few pixels: allowed in plain view. */
-  sight: 235,
+  sight: 200,
   /** The area cars are put in is centred this many seconds ahead of a moving player. */
   leadSeconds: 3.2,
   leadMax: 130,
@@ -23,7 +23,7 @@ export const CFG = {
   populationPeriod: 0.2,
   spawnPerPass: 2,
   /** Weighted lane-metres around the player at which the whole budget is on the road. */
-  fullArea: 9000,
+  fullArea: 5600,
 
   // --- colliders near the player --------------------------------------------------------------
   proxyRange: 62,
