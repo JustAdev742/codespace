@@ -12,6 +12,7 @@ test-util = []
 anyhow.workspace = true
 async-trait.workspace = true
 bytes.workspace = true
+chrono.workspace = true
 dirs.workspace = true
 futures-util.workspace = true
 ignore.workspace = true

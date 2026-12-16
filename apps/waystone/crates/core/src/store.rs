@@ -652,9 +652,23 @@ impl Store {
     /// Library documents (not chat attachments) for a project, or all when `project` is `None`.
     pub fn list_documents(&self, project: Option<&str>) -> Result<Vec<Document>> {
         let db = self.db();
-        let mut st = db.prepare(&format!("SELECT {DOC_COLS} FROM documents WHERE (?1 IS NULL OR project_id = ?1) ORDER BY created_at DESC"))?;
+        let mut st = db.prepare(&format!("SELECT {DOC_COLS} FROM documents WHERE conversation_id IS NULL AND (?1 IS NULL OR project_id = ?1) ORDER BY created_at DESC"))?;
         let rows = st.query_map(params![project], doc_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Documents attached to one conversation, oldest first.
+    pub fn list_attachments(&self, conversation_id: &str) -> Result<Vec<Document>> {
+        let db = self.db();
+        let mut st = db.prepare(&format!("SELECT {DOC_COLS} FROM documents WHERE conversation_id = ?1 ORDER BY created_at"))?;
+        let rows = st.query_map(params![conversation_id], doc_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Number of library documents in scope for a project (its own plus global ones).
+    pub fn count_library(&self, project: Option<&str>) -> Result<usize> {
+        let n: i64 = self.db().query_row("SELECT COUNT(*) FROM documents WHERE conversation_id IS NULL AND (project_id IS NULL OR project_id = ?1)", params![project], |r| r.get(0))?;
+        Ok(n as usize)
     }
 
     pub fn delete_document(&self, id: &str) -> Result<()> {
@@ -770,6 +784,22 @@ impl Store {
              ON CONFLICT(model_id, kind, strategy) DO UPDATE SET n = excluded.n, passed = excluded.passed, mean_ms = excluded.mean_ms, measured_at = excluded.measured_at",
             params![row.model_id, row.kind, row.strategy, row.n, row.passed, row.mean_ms, row.measured_at],
         )?;
+        Ok(())
+    }
+
+    /// Add one observation to a counter row (used for check results seen in real use).
+    pub fn bump_calibration(&self, model_id: &str, kind: &str, strategy: &str, passed: bool, ms: f64) -> Result<()> {
+        self.db().execute(
+            "INSERT INTO calibration(model_id, kind, strategy, n, passed, mean_ms, measured_at) VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6)
+             ON CONFLICT(model_id, kind, strategy) DO UPDATE SET mean_ms = (mean_ms * n + excluded.mean_ms) / (n + 1), n = n + 1, passed = passed + excluded.passed, measured_at = excluded.measured_at",
+            params![model_id, kind, strategy, passed as i64, ms, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// Forget measured results for a model (before measuring again), keeping usage counters.
+    pub fn clear_calibration(&self, model_id: &str) -> Result<()> {
+        self.db().execute("DELETE FROM calibration WHERE model_id = ?1 AND strategy NOT LIKE 'usage%'", [model_id])?;
         Ok(())
     }
 

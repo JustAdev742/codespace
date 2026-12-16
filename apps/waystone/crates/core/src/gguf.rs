@@ -6,7 +6,7 @@
 //! Only the metadata section is parsed; tensor data is never loaded here.
 
 use crate::error::{Error, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -14,7 +14,8 @@ use std::path::Path;
 const MAX_STRING: u64 = 16 << 20; // chat templates and token lists can be large, but not this large
 const MAX_KV: u64 = 100_000;
 
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct GgufInfo {
     pub version: u32,
     pub tensor_count: u64,

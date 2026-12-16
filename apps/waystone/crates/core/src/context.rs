@@ -199,8 +199,13 @@ pub fn render(parts: &Parts, identity: &Identity, ctx: u32, reserve: u32) -> Ren
 
     let mut messages = Vec::with_capacity(kept.len() + 2);
     messages.push(ChatMessage::system(system));
+    // When the caller is handing back tool results there is no new user message: the model
+    // continues from the results.
+    let continues_tools = parts.user.is_empty() && passages.is_empty() && kept.last().is_some_and(|m| m.role == "tool");
     messages.extend(kept);
-    messages.push(ChatMessage::user(user));
+    if !continues_tools {
+        messages.push(ChatMessage::user(user));
+    }
     Rendered { messages, tokens: used, dropped_turns: dropped, trimmed_passages: trimmed }
 }
 
@@ -266,6 +271,9 @@ pub struct Capsule {
     pub studio: String,
     pub mode: Option<String>,
     pub summary: String,
+    /// How many of the leading turns the summary covers.
+    #[serde(default)]
+    pub summarized_turns: usize,
     pub turns: Vec<CapsuleTurn>,
     /// Memory items the user chose to include.
     #[serde(default)]

@@ -53,6 +53,16 @@ pub enum Method {
     Hybrid,
 }
 
+impl Method {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Method::WholeDocument => "whole_document",
+            Method::Keyword => "keyword",
+            Method::Hybrid => "hybrid",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Retrieved {
     pub passages: Vec<Passage>,

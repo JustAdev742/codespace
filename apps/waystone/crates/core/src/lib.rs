@@ -5,6 +5,7 @@
 //! user interface and no network server; `waystone` (the server crate) and the app shells sit on
 //! top of it.
 
+pub mod app;
 pub mod assay;
 pub mod catalog;
 pub mod context;

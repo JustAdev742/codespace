@@ -4,10 +4,15 @@ description = "Waystone: a private, local-first AI workspace"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+build = "build.rs"
 
 [[bin]]
 name = "waystone"
 path = "src/main.rs"
+
+[lib]
+name = "waystone_server"
+path = "src/lib.rs"
 
 [dependencies]
 waystone-core = { path = "../core" }
@@ -16,11 +21,18 @@ axum.workspace = true
 bytes.workspace = true
 clap.workspace = true
 futures-util.workspace = true
-rand.workspace = true
+mime_guess.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+waystone-core = { path = "../core", features = ["test-util"] }
+async-trait.workspace = true
+reqwest.workspace = true
+tempfile.workspace = true

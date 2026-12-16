@@ -330,7 +330,9 @@ impl LlamaServer {
         if let Some(schema) = &req.json_schema {
             body["response_format"] = json!({"type": "json_schema", "json_schema": {"name": "reply", "strict": true, "schema": schema}});
         }
-        if req.logprobs {
+        // The engine cannot report token probabilities while streaming a reply that may
+        // contain tool calls, so confidence is only available for requests without tools.
+        if req.logprobs && req.tools.is_empty() {
             body["logprobs"] = json!(true);
             body["top_logprobs"] = json!(1);
         }

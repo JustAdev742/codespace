@@ -223,6 +223,16 @@ impl EnginePool {
         spec.estimate_mb() + self.reserve_mb() <= allowed
     }
 
+    /// Would this model fit right now without unloading anything? Used for helpers (the
+    /// embedding model) that should never push a chat model out of memory.
+    pub async fn fits_alongside(&self, spec: &LoadSpec) -> bool {
+        let Ok(slots) = self.slots.try_lock() else { return false };
+        if slots.iter().any(|s| s.spec.model_id == spec.model_id && s.engine.is_alive()) {
+            return true;
+        }
+        spec.estimate_mb() + self.reserve_mb() <= self.headroom_mb(&slots, false)
+    }
+
     /// Get a ready engine for `spec`, loading it (and unloading idle models) if needed.
     pub async fn acquire(&self, spec: &LoadSpec) -> Result<Arc<dyn Engine>> {
         let mut slots = self.slots.lock().await;
