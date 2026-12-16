@@ -7,6 +7,7 @@
  *   npx tsx tools/screenshot.ts --script shots/plan.json      # [{ "eval": "...", "wait": 2000, "shot": "a.png" }, ...]
  *
  * --step "name:a,b,c" calls window.__ISLA__.call(name, a, b, c) (numbers parsed, else strings).
+ * --path /lab/character.html opens a lab page instead of the game (same debug API).
  * Starts `vite` on :5173 if nothing is listening there. Software rendering (SwiftShader) is slow:
  * allow several seconds after teleports for streaming before shooting.
  */
@@ -25,6 +26,8 @@ const port = Number(one('--port', '5173'));
 const [w, h] = (one('--size', '1280x720') ?? '1280x720').split('x').map(Number) as [number, number];
 const query = one('--query', 'quality=high')!;
 const scale = Number(one('--scale', '1'));
+/** Page to open (the game by default; lab pages such as /lab/character.html for asset work). */
+const pagePath = one('--path', '/')!;
 
 function parseArgs(s: string): unknown[] {
   return s.length === 0 ? [] : s.split(',').map((v) => (v.trim() !== '' && !Number.isNaN(Number(v)) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v));
@@ -62,7 +65,7 @@ try {
   const logs: string[] = [];
   page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall due to ReadPixels')) logs.push(`[${m.type()}] ${m.text()}`); });
   page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
-  await page.goto(`http://localhost:${port}/?capture&${query}`);
+  await page.goto(`http://localhost:${port}${pagePath}?capture&${query}`);
   await page.waitForFunction(() => window.__ISLA__?.ready === true || !!window.__ISLA__?.error, undefined, { timeout: 240_000 });
   const err = await page.evaluate(() => window.__ISLA__.error);
   if (err) throw new Error(`Game failed to boot: ${err}`);
