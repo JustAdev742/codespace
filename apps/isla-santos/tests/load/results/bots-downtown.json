@@ -1,0 +1,337 @@
+{
+  "at": "2026-12-16T02:05:22.753Z",
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "memGb": 16,
+    "os": "linux 6.18.44-fc-v2641",
+    "node": "v22.23.5"
+  },
+  "args": {
+    "layout": "downtown",
+    "drivers": 0.4,
+    "warmupS": 15,
+    "windowS": 60,
+    "seed": 1,
+    "capacity": 64
+  },
+  "results": [
+    {
+      "bots": 8,
+      "drivers": 3,
+      "layout": "downtown",
+      "sessions": 1,
+      "serverSessions": 1,
+      "serverPlayers": 8,
+      "setupS": 0.2,
+      "joinMs": {
+        "p50": 27,
+        "p95": 35,
+        "max": 35
+      },
+      "windowS": 60,
+      "tickMs": {
+        "p50": 0.197,
+        "p95": 0.358,
+        "p99": 0.567,
+        "mean": 0.179,
+        "max": 1.893,
+        "samples": 1800
+      },
+      "ticksInWindow": 1800,
+      "lateTicks": 0,
+      "snapshotBuildMs": {
+        "p50": 0.213,
+        "p95": 0.426,
+        "p99": 0.662
+      },
+      "serverCpuPercent": 2.3,
+      "serverCpuPeak1sPercent": 6,
+      "serverRssMb": {
+        "end": 97,
+        "peakInWindow": 97,
+        "hwm": 127
+      },
+      "serverHeapUsedMb": 25,
+      "eventLoopDelayMs": {
+        "p50": 0.23,
+        "p99": 0.87,
+        "max": 2.8
+      },
+      "serverPayloadOutBps": 7445,
+      "serverPayloadInBps": 5622,
+      "perClient": {
+        "downPayloadBps": 931,
+        "upPayloadBps": 703,
+        "downTcpBps": {
+          "avg": 973,
+          "min": 934,
+          "max": 1021
+        },
+        "upTcpBps": 824,
+        "snapshotsPerS": 19.99,
+        "snapshotBytes": 43,
+        "movesPerS": 20
+      },
+      "visiblePlayersAvg": 7.9,
+      "movesAccepted": 9600,
+      "movesRejected": 0,
+      "snapshotsSent": 9600,
+      "snapshotsSkipped": 0,
+      "shotsFired": 42,
+      "shotsAccepted": 42,
+      "shotsRejected": 0,
+      "rpcCalls": 17,
+      "rpcErrors": 0,
+      "chatMessages": 12,
+      "protocolErrors": 0,
+      "botCorrections": {},
+      "botsDisconnected": 0,
+      "botProcessCpuPercent": 2.3,
+      "dbPool": {
+        "total": 9,
+        "idle": 9,
+        "waiting": 0,
+        "max": 10
+      }
+    },
+    {
+      "bots": 16,
+      "drivers": 6,
+      "layout": "downtown",
+      "sessions": 1,
+      "serverSessions": 1,
+      "serverPlayers": 16,
+      "setupS": 0.2,
+      "joinMs": {
+        "p50": 21,
+        "p95": 37,
+        "max": 37
+      },
+      "windowS": 60,
+      "tickMs": {
+        "p50": 0.352,
+        "p95": 0.632,
+        "p99": 0.901,
+        "mean": 0.303,
+        "max": 2.205,
+        "samples": 1800
+      },
+      "ticksInWindow": 1800,
+      "lateTicks": 0,
+      "snapshotBuildMs": {
+        "p50": 0.36,
+        "p95": 0.68,
+        "p99": 1.152
+      },
+      "serverCpuPercent": 3.2,
+      "serverCpuPeak1sPercent": 9,
+      "serverRssMb": {
+        "end": 97,
+        "peakInWindow": 127,
+        "hwm": 127
+      },
+      "serverHeapUsedMb": 27,
+      "eventLoopDelayMs": {
+        "p50": 0.26,
+        "p99": 1.17,
+        "max": 3.69
+      },
+      "serverPayloadOutBps": 21032,
+      "serverPayloadInBps": 11232,
+      "perClient": {
+        "downPayloadBps": 1315,
+        "upPayloadBps": 702,
+        "downTcpBps": {
+          "avg": 1357,
+          "min": 1069,
+          "max": 1572
+        },
+        "upTcpBps": 823,
+        "snapshotsPerS": 19.99,
+        "snapshotBytes": 60,
+        "movesPerS": 20
+      },
+      "visiblePlayersAvg": 14.8,
+      "movesAccepted": 19201,
+      "movesRejected": 0,
+      "snapshotsSent": 19200,
+      "snapshotsSkipped": 0,
+      "shotsFired": 84,
+      "shotsAccepted": 84,
+      "shotsRejected": 0,
+      "rpcCalls": 30,
+      "rpcErrors": 0,
+      "chatMessages": 21,
+      "protocolErrors": 0,
+      "botCorrections": {},
+      "botsDisconnected": 0,
+      "botProcessCpuPercent": 2.7,
+      "dbPool": {
+        "total": 10,
+        "idle": 10,
+        "waiting": 0,
+        "max": 10
+      }
+    },
+    {
+      "bots": 32,
+      "drivers": 13,
+      "layout": "downtown",
+      "sessions": 1,
+      "serverSessions": 1,
+      "serverPlayers": 32,
+      "setupS": 0.4,
+      "joinMs": {
+        "p50": 29,
+        "p95": 52,
+        "max": 61
+      },
+      "windowS": 60,
+      "tickMs": {
+        "p50": 0.6,
+        "p95": 1.189,
+        "p99": 1.816,
+        "mean": 0.529,
+        "max": 4.078,
+        "samples": 1800
+      },
+      "ticksInWindow": 1801,
+      "lateTicks": 0,
+      "snapshotBuildMs": {
+        "p50": 0.663,
+        "p95": 1.312,
+        "p99": 2.013
+      },
+      "serverCpuPercent": 4,
+      "serverCpuPeak1sPercent": 7,
+      "serverRssMb": {
+        "end": 107,
+        "peakInWindow": 107,
+        "hwm": 142
+      },
+      "serverHeapUsedMb": 28,
+      "eventLoopDelayMs": {
+        "p50": 0.27,
+        "p99": 1.1,
+        "max": 5.06
+      },
+      "serverPayloadOutBps": 84367,
+      "serverPayloadInBps": 22869,
+      "perClient": {
+        "downPayloadBps": 2636,
+        "upPayloadBps": 715,
+        "downTcpBps": {
+          "avg": 2698,
+          "min": 2072,
+          "max": 3210
+        },
+        "upTcpBps": 836,
+        "snapshotsPerS": 19.99,
+        "snapshotBytes": 120,
+        "movesPerS": 20
+      },
+      "visiblePlayersAvg": 30.6,
+      "movesAccepted": 38420,
+      "movesRejected": 0,
+      "snapshotsSent": 38400,
+      "snapshotsSkipped": 0,
+      "shotsFired": 165,
+      "shotsAccepted": 165,
+      "shotsRejected": 0,
+      "rpcCalls": 64,
+      "rpcErrors": 0,
+      "chatMessages": 48,
+      "protocolErrors": 0,
+      "botCorrections": {},
+      "botsDisconnected": 0,
+      "botProcessCpuPercent": 3.5,
+      "dbPool": {
+        "total": 10,
+        "idle": 10,
+        "waiting": 0,
+        "max": 10
+      }
+    },
+    {
+      "bots": 64,
+      "drivers": 26,
+      "layout": "downtown",
+      "sessions": 1,
+      "serverSessions": 1,
+      "serverPlayers": 64,
+      "setupS": 0.7,
+      "joinMs": {
+        "p50": 36,
+        "p95": 50,
+        "max": 54
+      },
+      "windowS": 60,
+      "tickMs": {
+        "p50": 1.645,
+        "p95": 3.116,
+        "p99": 3.783,
+        "mean": 1.407,
+        "max": 8.265,
+        "samples": 1800
+      },
+      "ticksInWindow": 1801,
+      "lateTicks": 0,
+      "snapshotBuildMs": {
+        "p50": 1.797,
+        "p95": 3.195,
+        "p99": 3.933
+      },
+      "serverCpuPercent": 7.4,
+      "serverCpuPeak1sPercent": 10,
+      "serverRssMb": {
+        "end": 139,
+        "peakInWindow": 139,
+        "hwm": 139
+      },
+      "serverHeapUsedMb": 47,
+      "eventLoopDelayMs": {
+        "p50": 0.31,
+        "p99": 2.93,
+        "max": 4.07
+      },
+      "serverPayloadOutBps": 304367,
+      "serverPayloadInBps": 46124,
+      "perClient": {
+        "downPayloadBps": 4756,
+        "upPayloadBps": 721,
+        "downTcpBps": {
+          "avg": 4843,
+          "min": 3695,
+          "max": 5800
+        },
+        "upTcpBps": 842,
+        "snapshotsPerS": 19.99,
+        "snapshotBytes": 215,
+        "movesPerS": 20
+      },
+      "visiblePlayersAvg": 59.8,
+      "movesAccepted": 76839,
+      "movesRejected": 0,
+      "snapshotsSent": 76800,
+      "snapshotsSkipped": 0,
+      "shotsFired": 330,
+      "shotsAccepted": 330,
+      "shotsRejected": 0,
+      "rpcCalls": 127,
+      "rpcErrors": 0,
+      "chatMessages": 95,
+      "protocolErrors": 0,
+      "botCorrections": {},
+      "botsDisconnected": 0,
+      "botProcessCpuPercent": 6.9,
+      "dbPool": {
+        "total": 10,
+        "idle": 10,
+        "waiting": 0,
+        "max": 10
+      }
+    }
+  ],
+  "table": "| bots | sessions | tick p50 ms | tick p95 ms | tick p99 ms | tick max ms | late ticks | server CPU % | RSS MB | peak RSS MB | heap MB | down B/s per client | up B/s per client | snapshots/s | snapshot B | visible players | moves rejected | bot corrections | bot process CPU % |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| 8 | 1 | 0.197 | 0.358 | 0.567 | 1.893 | 0 | 2.3 | 97 | 127 | 25 | 973 | 824 | 19.99 | 43 | 7.9 | 0/9600 | 0 | 2.3 |\n| 16 | 1 | 0.352 | 0.632 | 0.901 | 2.205 | 0 | 3.2 | 97 | 127 | 27 | 1357 | 823 | 19.99 | 60 | 14.8 | 0/19201 | 0 | 2.7 |\n| 32 | 1 | 0.6 | 1.189 | 1.816 | 4.078 | 0 | 4 | 107 | 142 | 28 | 2698 | 836 | 19.99 | 120 | 30.6 | 0/38420 | 0 | 3.5 |\n| 64 | 1 | 1.645 | 3.116 | 3.783 | 8.265 | 0 | 7.4 | 139 | 139 | 47 | 4843 | 842 | 19.99 | 215 | 59.8 | 0/76839 | 0 | 6.9 |"
+}
