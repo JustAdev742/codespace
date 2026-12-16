@@ -197,7 +197,7 @@ export class App {
     if (this.cfg.auth.tokenSecretEphemeral) {
       this.log.warn('[server] TOKEN_SECRET not set: using a random per-process key (tokens die with this process; never do this in production)');
     }
-    if (this.cfg.env === 'production' && !this.cfg.metricsToken) this.log.warn('[server] METRICS_TOKEN not set: /metrics is public');
+    if (this.cfg.env === 'production' && !this.cfg.metricsToken) this.log.warn('[server] METRICS_TOKEN not set: /metrics is refused (403) until it is');
     this.log.info(
       { port: this.#address.port, redis: redisUp ? 'up' : 'down', startupMs: Math.round(performance.now() - t0), tickHz: this.cfg.game.tickHz },
       '[server] ready',

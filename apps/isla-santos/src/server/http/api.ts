@@ -16,7 +16,8 @@ import { Reply, type HttpApi, type HttpRequest } from './http';
  * The HTTP API (JSON). Documented in docs/BACKEND.md ("HTTP API").
  *
  *   GET  /health                      liveness/readiness: 200 ok|degraded, 503 down|draining
- *   GET  /metrics                     load and capacity numbers (Bearer METRICS_TOKEN if set)
+ *   GET  /metrics                     load and capacity numbers (Bearer METRICS_TOKEN if set;
+ *                                     refused in production without one)
  *   POST /auth/register  {username,password}     -> 201 AuthResult
  *   POST /auth/login     {username,password}     -> AuthResult
  *   POST /auth/guest                              -> 201 AuthResult
@@ -90,6 +91,8 @@ export function registerRoutes(http: HttpApi, c: ApiContext): void {
   });
 
   http.get('/metrics', async (req) => {
+    // fail closed in production: load numbers, player counts and pool state are not public
+    if (!metricsKey && c.cfg.env === 'production') throw new GameError(ErrorCode.Forbidden, 'metrics are disabled until METRICS_TOKEN is set');
     if (metricsKey) {
       const h = req.headers.authorization;
       const given = typeof h === 'string' && h.startsWith('Bearer ') ? createHash('sha256').update(h.slice(7)).digest() : null;

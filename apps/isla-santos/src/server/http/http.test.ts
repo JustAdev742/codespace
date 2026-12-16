@@ -89,6 +89,18 @@ describe.skipIf(!env || !redis)('HTTP API (PostgreSQL + Redis, port 8791)', () =
     expect(m.body.db.pool.max).toBe(env!.cfg.db.poolMax);
   });
 
+  it('refuses /metrics in production when no METRICS_TOKEN is set (review R1-09)', async () => {
+    const prod = new App({ ...app.cfg, env: 'production', port: 8794, metricsToken: null, serverId: 'http-prod-8794' }, silentLogger(), { scrypt: FAST, heartbeatMs: 200 });
+    await prod.start();
+    try {
+      const r = await client('http://127.0.0.1:8794')('GET', '/metrics');
+      expect(r.status).toBe(403);
+      expect((await client('http://127.0.0.1:8794')('GET', '/health')).status).toBe(200);
+    } finally {
+      await prod.stop('test');
+    }
+  });
+
   it('runs the account and character flow', async () => {
     const username = name();
     const reg = await call('POST', '/auth/register', { body: { username, password: 'a decent passphrase' } });
