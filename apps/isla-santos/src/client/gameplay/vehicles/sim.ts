@@ -72,8 +72,17 @@ export interface WheelState {
   ground: RAPIER.Collider | null;
 }
 
-/** Collision groups: the chassis and its suspension rays. Characters are not pushed. */
-export const VEHICLE_GROUPS = interactionGroups(Layer.Vehicle, Layer.Static | Layer.Terrain | Layer.Vehicle | Layer.Debris);
+/**
+ * Collision groups of the chassis. Rapier tests a pair both ways (each side's membership against
+ * the other's filter), so the filter also names what may FIND a car: characters (the player's
+ * controller walks round cars and stands on them, the camera boom stops at them), people on foot
+ * and bullets. The player's own body collider leaves vehicles out of its filter (player/body.ts),
+ * so a car is never stopped dead by the kinematic capsule: characters are not pushed by contacts.
+ */
+export const VEHICLE_GROUPS = interactionGroups(
+  Layer.Vehicle,
+  Layer.Static | Layer.Terrain | Layer.Vehicle | Layer.Debris | Layer.Character | Layer.Npc | Layer.Projectile,
+);
 const RAY_GROUPS = interactionGroups(Layer.Vehicle, Layer.Static | Layer.Terrain | Layer.Vehicle | Layer.Debris);
 
 const ROLL_CENTRE = 0.45;
@@ -135,6 +144,8 @@ export class VehicleSim {
   grounded = 0;
   /** Seconds the car has been airborne. */
   airTime = 0;
+  /** Tyre grip on the road right now, relative to dry (rain: about 0.7). */
+  gripScale = 1;
 
   readonly #world: RAPIER.World;
   readonly #ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
@@ -248,6 +259,21 @@ export class VehicleSim {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.powertrain.select(1);
     this.#spinSpeed = 0;
+  }
+
+  /**
+   * Set the car moving as if it had been driving all along: velocity (world, m/s), yaw rate
+   * (rad/s, clockwise), wheels turning at road speed and the gearbox in the gear for that speed.
+   * Used when a car that was moved along its lane becomes a physics car.
+   */
+  launch(vx: number, vy: number, vz: number, yawRate = 0): void {
+    this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
+    this.body.setAngvel({ x: 0, y: -yawRate, z: 0 }, true);
+    rotate(this.body.rotation(), 0, 0, -1, this.#tmp);
+    const speed = vx * this.#tmp.x + vy * this.#tmp.y + vz * this.#tmp.z;
+    this.speed = speed;
+    for (const w of this.wheels) w.omega = speed / w.radius;
+    if (speed > 0.5) this.powertrain.engageAt(speed / this.wheels[2]!.radius);
   }
 
   /** Heading of the body (0 = north, clockwise). */
@@ -420,7 +446,7 @@ export class VehicleSim {
       const vl = pv.x * fx + pv.y * fy + pv.z * fz;
       const vs = pv.x * sx + pv.y * sy + pv.z * sz;
       const N = w.load;
-      const fmax = def.tyres.grip * w.grip * N;
+      const fmax = def.tyres.grip * w.grip * this.gripScale * N;
       const mL = this.#effectiveMass(w.contact, fx, fy, fz, ib) * share;
       const mS = this.#effectiveMass(w.contact, sx, sy, sz, ib) * share;
       const stopL = (-vl * mL) / dt; // force that would stop rolling this step

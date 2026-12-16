@@ -17,7 +17,7 @@
  * the network snapshot use.
  */
 import type { Vec3Like } from '../../core/contracts';
-import { interactionGroups, Layer, RAPIER, type PhysicsWorld } from '../../physics/physics';
+import { ALL_LAYERS, interactionGroups, Layer, RAPIER, type PhysicsWorld } from '../../physics/physics';
 
 export const BODY = {
   radius: 0.3,
@@ -69,7 +69,9 @@ export class CharacterBody {
     const w = physics.world;
     this.body = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(feet.x, feet.y + this.#half, feet.z));
     const desc = RAPIER.ColliderDesc.cylinder(this.#half, BODY.radius)
-      .setCollisionGroups(interactionGroups(Layer.Character))
+      // Everything but vehicles: a car must not be stopped dead by this kinematic capsule. The
+      // controller's own queries (BODY_FILTER) do see cars, so the player walks round them.
+      .setCollisionGroups(interactionGroups(Layer.Character, ALL_LAYERS & ~Layer.Vehicle))
       .setFriction(0);
     this.collider = w.createCollider(desc, this.body);
     const k = w.createCharacterController(BODY.skin);

@@ -33,6 +33,7 @@ import { signalAspect, signalPlan, type SignalPlan } from '../../world/signals';
 import { B_PLAN, CONTROL, TURN, samplePath, projectOnPath, type LaneGraph, type LinkPath, type PathSample } from '../nav/laneGraph';
 import { pickWander } from '../nav/route';
 import { Agent, BLOCK, DEFAULT_SHAPE, MODE, type CarShape } from './agent';
+import { hasKerbParking } from './parking';
 
 /** Something in the world that is not simulated traffic: the player, cars under physics, wrecks. */
 export interface Obstacle {
@@ -118,6 +119,8 @@ export class TrafficSim {
   obstacleCount = 0;
   readonly sirens: Siren[] = [];
   sirenCount = 0;
+  /** 0 dry .. 1 soaked: drivers take bends slower and leave more room on a wet road. */
+  wetness = 0;
   /** Remove stuck cars at once (headless runs). Otherwise they are only flagged (`stuck`). */
   removeStuck = false;
   /** Called when the simulation removes a car itself. */
@@ -523,7 +526,7 @@ export class TrafficSim {
 
     // --- target speed: the limit and the bends ahead, at this driver's pace ------------------
     const panic = a.panicT > 0;
-    const pace = a.speedFactor * (panic ? 1.45 : 1);
+    const pace = a.speedFactor * (panic ? 1.45 : 1) * (1 - 0.12 * this.wetness);
     const here = samplePath(path, a.s, a.seg, this.#S);
     a.seg = here.seg;
     let v0 = here.v;
@@ -627,7 +630,7 @@ export class TrafficSim {
     const v = a.v;
     const aMax = a.aMax;
     const dv = v - vLead;
-    const sStar = s0 + Math.max(0, v * a.headway + (v * dv) / (2 * Math.sqrt(aMax * a.bComf)));
+    const sStar = s0 + Math.max(0, v * a.headway * (1 + 0.3 * this.wetness) + (v * dv) / (2 * Math.sqrt(aMax * a.bComf)));
     const gg = gap < 0.05 ? 0.05 : gap;
     const ratio = sStar / gg;
     const free = v <= a.v0 ? 1 - (v / Math.max(a.v0, 0.5)) ** 4 : 0;
@@ -822,7 +825,9 @@ export class TrafficSim {
     const lane = g.roads.lanes[a.link]!;
     const e = g.edgeOf(a.link);
     const centre = lane.dir === 1 ? lane.offset : -lane.offset;
-    return e.halfWidth - centre - a.width * 0.5 - 0.3 - a.lat;
+    // The parking lane at the kerb is not room: cars stand there.
+    const kerb = hasKerbParking(e) ? e.section.outerShoulder : 0;
+    return e.halfWidth - kerb - centre - a.width * 0.5 - 0.3 - a.lat;
   }
 
   /** Free width (m) to the left: up to the median if there is one, else across the other lanes. */

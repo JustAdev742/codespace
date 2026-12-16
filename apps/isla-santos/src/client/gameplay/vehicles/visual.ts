@@ -16,12 +16,15 @@
  *           └ rim
  *
  * Lamps come from a mask the asset pipeline painted over the body texture (red = headlights,
- * green = tail lights, blue = roof light bar): a shader patch lights them from four uniforms.
+ * green = tail lights, blue = roof light bar): a shader patch lights them from four uniforms,
+ * and repaints the body in any colour (paint.ts). Turn indicators have no place in the mask:
+ * they are amber halos at the corners of the car (glow.ts).
  */
 import * as THREE from 'three';
 import type { VehicleDef } from '../../../shared/content/vehicles';
-import type { LampGlow } from './glow';
+import { blinkOn, INDICATOR_COLOR, type LampGlow } from './glow';
 import type { VehicleTemplate } from './library';
+import { bodyMaterial, setPaint, type BodyUniforms } from './paint';
 import { brakeMaterial, linerMaterial, rimMaterial, tyreMaterial, wheelGeometries, wheelGeometriesLow } from './wheels';
 
 export interface WheelPose {
@@ -44,6 +47,11 @@ export interface VehicleLook {
   /** Body-frame acceleration (m/s², x right, z backward) for the cosmetic lean. */
   accelX: number;
   accelZ: number;
+  /** Turn indicator: -1 left, 1 right, 0 off; `hazard` flashes both sides. */
+  indicator?: number;
+  hazard?: boolean;
+  /** 0 day .. 1 night: how far the lamps carry (halos grow in the dark). */
+  night?: number;
 }
 
 /** Extra roll and pitch per m/s² on top of the physics body's own (rad). */
@@ -54,32 +62,6 @@ const LEAN_PIVOT = 0.3;
 
 /** Near: full body and wheels; far: the low-poly body and plain wheels. */
 export type Detail = 'full' | 'far';
-
-/** Uniforms of one car's lamps: x head, y tail, z bar red, w bar blue. */
-type LampUniform = { value: THREE.Vector4 };
-
-function lampMaterial(base: THREE.MeshStandardMaterial): { material: THREE.MeshStandardMaterial; lamps: LampUniform } {
-  const material = base.clone();
-  const lamps: LampUniform = { value: new THREE.Vector4() };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uLamps = lamps;
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <emissivemap_pars_fragment>', '#include <emissivemap_pars_fragment>\nuniform vec4 uLamps;')
-      .replace('#include <emissivemap_fragment>', /* glsl */ `
-#ifdef USE_EMISSIVEMAP
-  // The lamp's own texture shows through: reflectors and LED strips light up brighter.
-  vec3 lampMask = texture2D( emissiveMap, vEmissiveMapUv ).rgb;
-  float lampLum = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-  float lampBlue = step( diffuseColor.r, diffuseColor.b );
-  totalEmissiveRadiance = lampMask.r * uLamps.x * vec3( 1.0, 0.92, 0.8 ) * ( 0.3 + 1.4 * lampLum )
-    + lampMask.g * uLamps.y * vec3( 1.0, 0.02, 0.01 ) * ( 0.35 + 1.3 * diffuseColor.r )
-    + lampMask.b * ( ( 1.0 - lampBlue ) * uLamps.z * vec3( 1.0, 0.05, 0.03 ) + lampBlue * uLamps.w * vec3( 0.08, 0.24, 1.0 ) );
-#endif`);
-  };
-  // Every car shares one program: the patch is the same, only the uniform values differ.
-  material.customProgramCacheKey = () => 'vehicle-lamps-1';
-  return { material, lamps };
-}
 
 interface Corner {
   corner: THREE.Object3D;
@@ -101,7 +83,8 @@ export class VehicleVisual {
   #body1: THREE.Mesh | null = null;
   #liners: THREE.Mesh | null = null;
   #material: THREE.MeshStandardMaterial | null = null;
-  #lamps: LampUniform | null = null;
+  #uniforms: BodyUniforms | null = null;
+  #paint: string | null = null;
   #detail: Detail = 'full';
   #roll = 0;
   #rollV = 0;
@@ -125,9 +108,10 @@ export class VehicleVisual {
   /** Attach the body once its model has loaded. */
   setTemplate(t: VehicleTemplate): void {
     if (this.#body0) return;
-    const { material, lamps } = lampMaterial(t.material);
+    const { material, uniforms } = bodyMaterial(t.material, t.file);
     this.#material = material;
-    this.#lamps = lamps;
+    this.#uniforms = uniforms;
+    setPaint(uniforms.paint.value, this.#paint);
     const make = (src: THREE.Mesh) => {
       const m = new THREE.Mesh(src.geometry, material);
       m.name = src.name;
@@ -146,6 +130,16 @@ export class VehicleVisual {
     this.#liners.name = 'arch-liners';
     this.#shell.add(this.#liners);
     this.setDetail(this.#detail, true);
+  }
+
+  /** Repaint the body (a CSS colour), or null for the colour the model was textured in. */
+  setPaint(css: string | null): void {
+    this.#paint = css;
+    if (this.#uniforms) setPaint(this.#uniforms.paint.value, css);
+  }
+
+  get paint(): string | null {
+    return this.#paint;
   }
 
   #buildWheels(): void {
@@ -248,11 +242,12 @@ export class VehicleVisual {
       red = on(0) ? 4 : 0.1;
       blue = on(0.5) ? 4 : 0.1;
     }
-    this.#lamps?.value.set(head, tail, red, blue);
-    if (glow && eye && (look.headlights || braking || look.siren)) this.#addGlows(glow, eye, look.headlights, braking, red, blue);
+    this.#uniforms?.lamps.value.set(head, tail, red, blue);
+    const blink = (look.hazard || !!look.indicator) && blinkOn(this.#time) ? (look.hazard ? 2 : look.indicator!) : 0;
+    if (glow && eye && (look.headlights || braking || look.siren || blink)) this.#addGlows(glow, eye, look.headlights, braking, red, blue, blink, look.night ?? 0);
   }
 
-  #addGlows(glow: LampGlow, eye: THREE.Vector3, headOn: boolean, braking: number, red: number, blue: number): void {
+  #addGlows(glow: LampGlow, eye: THREE.Vector3, headOn: boolean, braking: number, red: number, blue: number, blink: number, night: number): void {
     this.#shell.updateWorldMatrix(true, false);
     const m = this.#shell.matrixWorld.elements;
     const q = this.root.quaternion;
@@ -274,9 +269,25 @@ export class VehicleVisual {
       }
       glow.add(x, y, z, r * f, g * f, b * f, size);
     };
-    if (headOn) for (const p of lights.head) put(p, 1, 0.9, 0.8, 0.66, 0.6);
+    if (headOn) for (const p of lights.head) put(p, 1, 0.9, 0.8, 0.66, 0.6 + 0.5 * night);
     const t = 0.25 * (headOn ? 1 : 0) + 0.45 * braking;
-    if (t > 0) for (const p of lights.tail) put(p, -1, t, t * 0.02, t * 0.01, 0.5);
+    if (t > 0) for (const p of lights.tail) put(p, -1, t, t * 0.02, t * 0.01, 0.5 + 0.2 * night);
+    if (blink) {
+      // Amber at the corners of the side that is turning (2 = both: hazard lights).
+      const [r, g, b] = INDICATOR_COLOR;
+      for (let i = 0; i < lights.head.length; i++) {
+        const p = lights.head[i]!;
+        if (blink !== 2 && Math.sign(p[0]) !== blink) continue;
+        _lamp[0] = p[0] + Math.sign(p[0]) * 0.1; _lamp[1] = p[1] - 0.04; _lamp[2] = p[2] + 0.06;
+        put(_lamp, 1, r, g, b, 0.34);
+      }
+      for (let i = 0; i < lights.tail.length; i++) {
+        const p = lights.tail[i]!;
+        if (blink !== 2 && Math.sign(p[0]) !== blink) continue;
+        _lamp[0] = p[0] + Math.sign(p[0]) * 0.08; _lamp[1] = p[1] - 0.05; _lamp[2] = p[2] - 0.04;
+        put(_lamp, -1, r, g, b, 0.34);
+      }
+    }
     const bar = lights.bar;
     if (bar && red + blue > 0.5) {
       // This model's bar is red on the left, blue on the right.
@@ -291,3 +302,5 @@ export class VehicleVisual {
     this.#material?.dispose();
   }
 }
+
+const _lamp = [0, 0, 0];

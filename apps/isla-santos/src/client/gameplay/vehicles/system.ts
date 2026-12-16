@@ -8,7 +8,14 @@
  * any display rate, and pose wheels, lean bodies and light lamps.
  *
  * The local player gets in and out through enter() and exit() (PlayerSystem calls them on the
- * enter key); while driving, this system reads the driving controls itself.
+ * enter key); while driving, this system reads the driving controls itself. A car may also be
+ * driven by an AI (`driver: 'ai'`): whoever owns that driver writes `input` every fixed step
+ * (the traffic system's pilot), and this system leaves it alone.
+ *
+ * Ambient traffic keeps most of its cars out of this system (they are moved along their lanes
+ * and drawn instanced: gameplay/traffic). Such a car becomes a Vehicle here the moment something
+ * disturbs it (spawnNow + launch), and the traffic system is asked to do so for any car the
+ * player reaches for (the `materialise` hook in nearestDoor).
  */
 import * as THREE from 'three';
 import {
@@ -18,10 +25,12 @@ import {
 import { token, type Context } from '../../core/context';
 import { registerDebug } from '../../core/debug';
 import { EngineToken, Phase, type Engine, type System } from '../../core/engine';
+import type { EventBus } from '../../core/events';
 import { InputToken, type Input } from '../../core/input';
 import { interactionGroups, Layer, PhysicsToken, type PhysicsWorld } from '../../physics/physics';
 import { CameraToken, RendererToken, SceneToken } from '../../render/renderer';
 import { VEHICLES, vehicleDef, type VehicleDef } from '../../../shared/content/vehicles';
+import { Conditions, LIGHTS_ON } from '../conditions';
 import { LampGlow } from './glow';
 import { VehicleLibrary } from './library';
 import { NO_DRIVE, VehicleSim, type DriveInput } from './sim';
@@ -33,6 +42,40 @@ const FAR = 38;
 /** Running engines that get a voice (nearest first). */
 const MAX_VOICES = 4;
 const VOICE_RANGE = 70;
+/** Tyre grip lost on a soaked road (share of the dry grip). */
+const WET_GRIP_LOSS = 0.3;
+/** A car driven by someone else can be taken while it is slower than this (m/s). */
+const TAKE_SPEED = 7;
+
+/** Who is at the wheel: the local player, an AI driver (traffic, later police), or nobody. */
+export type Driver = 'local' | 'ai' | null;
+
+declare module '../../core/events' {
+  interface GameEvents {
+    /**
+     * The local player took a car an AI was driving. Emitted before the player is put in the
+     * seat; `side` is the door they came through (-1 the driver's side). The driver's owner lets
+     * go of the car here (and, once there are people, has the driver pulled out).
+     */
+    'vehicle:taken': { vehicle: Vehicle; side: -1 | 1 };
+    /** A car took a hard knock; `other` is the car it hit when it was one; strength 0..1. */
+    'vehicle:impact': { vehicle: Vehicle; other: Vehicle | null; strength: number };
+  }
+}
+
+/**
+ * A running engine that is not a Vehicle (a traffic car moved along its lane) and wants one of
+ * the few engine voices. Offered every frame through VehicleSystem.offerEngine.
+ */
+export interface EngineSource {
+  /** Stable identity while the car exists. */
+  key: object;
+  def: VehicleDef;
+  position: { x: number; y: number; z: number };
+  rpm: number;
+  throttle: number;
+  speed: number;
+}
 
 export interface SpawnAt {
   x: number;
@@ -46,7 +89,12 @@ export class Vehicle {
   readonly sim: VehicleSim;
   readonly visual: VehicleVisual;
   /** Who is at the wheel. */
-  driver: 'local' | null = null;
+  driver: Driver = null;
+  /** The local player has driven this car: nobody tidies it away. */
+  used = false;
+  /** Turn indicator (-1 left, 1 right) and hazard lights. */
+  indicator = 0;
+  hazard = false;
   engineOn = false;
   lights = false;
   siren = false;
@@ -130,6 +178,19 @@ export class Vehicle {
     this.#record(true);
   }
 
+  /**
+   * Put the car on a slope (pitch in rad, nose up) and set it moving (see VehicleSim.launch):
+   * how a car that was moved along its lane carries on as a physics car.
+   */
+  launchAt(x: number, y: number, z: number, heading: number, pitch: number, speed: number, yawRate: number): void {
+    _q.setFromAxisAngle(_v.set(0, 1, 0), -heading).multiply(_q2.setFromAxisAngle(_v.set(1, 0, 0), pitch));
+    this.sim.body.setTranslation({ x, y: y + 0.03, z }, true);
+    this.sim.body.setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }, true);
+    _v.set(0, 0, -speed).applyQuaternion(_q);
+    this.sim.launch(_v.x, _v.y, _v.z, yawRate);
+    this.#record(true);
+  }
+
   /** World position of a body-frame point, at the last physics step. */
   toWorld(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
     return out.set(x, y, z).applyQuaternion(this.currRot).add(this.currPos);
@@ -151,6 +212,7 @@ export class Vehicle {
 }
 
 const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 
 interface PendingSpawn {
@@ -168,6 +230,13 @@ export class VehicleSystem implements System {
   readonly vehicles: Vehicle[] = [];
   /** The car the local player drives. */
   driving: Vehicle | null = null;
+  /** Night, rain and the hour, as the living world sees them. */
+  conditions!: Conditions;
+  /**
+   * Set by the traffic system: turn any of its light-weight cars whose door is within `reach`
+   * of a point into Vehicles, so that the player can get into them.
+   */
+  materialise: ((x: number, y: number, z: number, reach: number) => void) | null = null;
 
   #engine!: Engine;
   #input!: Input;
@@ -185,6 +254,11 @@ export class VehicleSystem implements System {
   #sirenFrame = -1;
   #scripted: { input: DriveInput; frames: number } | null = null;
   #time = 0;
+  #events!: EventBus;
+  #lamp: THREE.SpotLight | null = null;
+  readonly #offered: EngineSource[] = [];
+  readonly #sourceVoices = new Map<object, EngineVoice>();
+  readonly #ranked: { d: number; v: Vehicle | null; s: EngineSource | null }[] = [];
 
   init(ctx: Context): void {
     this.#engine = ctx.get(EngineToken);
@@ -196,11 +270,20 @@ export class VehicleSystem implements System {
     this.#audio = ctx.tryGet(AudioToken) ?? null;
     this.#clock = ctx.tryGet(GameClockToken) ?? null;
     this.#world = ctx.tryGet(WorldQueryToken) ?? null;
+    this.#events = this.#engine.events;
+    this.conditions = new Conditions(ctx);
     this.#scene.add(this.glow.points);
     this.#physics.onContactForce((e) => this.#impact(e.collider1(), e.collider2(), e.maxForceMagnitude()));
+    // The driven car's headlights: one real spot light for the road ahead. It stays in the scene
+    // at zero intensity by day, because adding or removing a light recompiles every lit shader.
+    const lamp = new THREE.SpotLight(0xfff0d8, 0, 70, 0.62, 0.55, 1.4);
+    lamp.name = 'headlights';
+    lamp.castShadow = false;
+    this.#scene.add(lamp, lamp.target);
+    this.#lamp = lamp;
 
     registerDebug('vehicles', () => this.vehicles.map((v) => ({
-      id: v.id, model: v.def.id, driver: v.driver, speed: +v.sim.speed.toFixed(2), gear: v.sim.powertrain.gear,
+      id: v.id, model: v.def.id, driver: v.driver, used: v.used, paint: v.visual.paint, speed: +v.sim.speed.toFixed(2), gear: v.sim.powertrain.gear,
       rpm: Math.round(v.sim.powertrain.rpm), position: { x: +v.currPos.x.toFixed(2), y: +v.currPos.y.toFixed(2), z: +v.currPos.z.toFixed(2) },
       heading: +v.heading.toFixed(3), loaded: v.visual.loaded, lights: v.lights, damage: +v.damage.toFixed(2),
     })));
@@ -242,13 +325,34 @@ export class VehicleSystem implements System {
       if (g === null) return false;
       y = g;
     }
-    const v = new Vehicle(`v${this.#next++}`, def, this.#physics, { ...p.at, y });
+    p.resolve(this.#create(def, { ...p.at, y }));
+    return true;
+  }
+
+  #create(def: VehicleDef, at: Required<SpawnAt>): Vehicle {
+    const v = new Vehicle(`v${this.#next++}`, def, this.#physics, at);
     this.vehicles.push(v);
     for (let i = 0; i < v.sim.body.numColliders(); i++) this.#byCollider.set(v.sim.body.collider(i).handle, v);
     this.#scene.add(v.visual.root);
-    this.library.load(def).then((t) => v.visual.setTemplate(t)).catch((e: unknown) => console.error(`[vehicles] ${def.body.file} failed to load`, e));
-    p.resolve(v);
-    return true;
+    const t = this.library.loaded(def);
+    if (t) v.visual.setTemplate(t);
+    else this.library.load(def).then((tpl) => v.visual.setTemplate(tpl)).catch((e: unknown) => console.error(`[vehicles] ${def.body.file} failed to load`, e));
+    return v;
+  }
+
+  /**
+   * Add a car right now at a known height (the engine must be running; the ground must be
+   * there). For cars that already exist in some lighter form and have to become real at once.
+   */
+  spawnNow(modelId: string, at: Required<SpawnAt>): Vehicle {
+    const def = vehicleDef(modelId);
+    if (!def) throw new Error(`unknown vehicle ${modelId}`);
+    return this.#create(def, at);
+  }
+
+  /** The car a collider belongs to. */
+  byCollider(handle: number): Vehicle | null {
+    return this.#byCollider.get(handle) ?? null;
   }
 
   /** Highest ground under the car's four wheels, or null if there is none yet. */
@@ -283,11 +387,16 @@ export class VehicleSystem implements System {
     return v.toWorld(side * (v.def.body.width / 2 + 0.45), 0, seat.z, out);
   }
 
-  /** The car whose driver's door is nearest to a point, within reach. */
+  /**
+   * The car whose driver's door is nearest to a point, within reach: an empty one, or one an AI
+   * is driving slowly enough to be pulled open. Traffic's light-weight cars near the point are
+   * made into Vehicles first, so parked and passing cars can be found like any other.
+   */
   nearestDoor(x: number, y: number, z: number, reach = 2.6): Vehicle | null {
+    this.materialise?.(x, y, z, reach);
     let best: Vehicle | null = null, bestD = reach;
     for (const v of this.vehicles) {
-      if (v.driver) continue;
+      if (v.driver === 'local' || (v.driver === 'ai' && Math.abs(v.sim.speed) > TAKE_SPEED)) continue;
       for (const side of [-1, 1] as const) {
         const d = this.doorPoint(v, side, _v);
         const dist = Math.hypot(d.x - x, d.z - z);
@@ -300,12 +409,21 @@ export class VehicleSystem implements System {
     return best;
   }
 
-  enter(v: Vehicle): void {
+  /**
+   * The local player gets in. A car an AI was driving is taken from it: 'vehicle:taken' tells
+   * the driver's owner, which lets go of the controls (the car keeps rolling as it was).
+   */
+  enter(v: Vehicle, side: -1 | 1 = -1): void {
     if (this.driving) this.exitCar();
+    if (v.driver === 'ai') this.#events.emit('vehicle:taken', { vehicle: v, side });
     v.driver = 'local';
+    v.used = true;
     v.engineOn = true;
     v.idle = 0;
     v.stopping = false;
+    v.indicator = 0;
+    v.hazard = false;
+    Object.assign(v.input, NO_DRIVE);
     if (!v.lights) v.lights = this.#isNight();
     this.driving = v;
     this.#audio?.play('car_door', { position: this.doorPoint(v) });
@@ -353,9 +471,11 @@ export class VehicleSystem implements System {
         else i++;
       }
     }
+    const grip = 1 - WET_GRIP_LOSS * this.conditions.wetness();
     for (const v of this.vehicles) {
       if (v.driver === 'local') this.#readDriver(v);
-      else Object.assign(v.input, NO_DRIVE);
+      else if (v.driver === null) Object.assign(v.input, NO_DRIVE);
+      v.sim.gripScale = grip;
       v.sim.step(v.input, dt, v.driver !== null);
       if (!v.driver && v.engineOn && (v.idle += dt) > 45) v.engineOn = false;
     }
@@ -400,20 +520,30 @@ export class VehicleSystem implements System {
   }
 
   #isNight(): boolean {
-    const h = this.#clock?.timeOfDay();
-    return h !== undefined && (h < 6.5 || h > 19.5);
+    return this.conditions.night() > LIGHTS_ON;
   }
 
   /** A hard knock: sound, and a little damage. */
   #impact(c1: number, c2: number, force: number): void {
-    const v = this.#byCollider.get(c1) ?? this.#byCollider.get(c2);
-    if (!v || this.#time - v.lastImpact < 0.18) return;
+    const a = this.#byCollider.get(c1) ?? null, b = this.#byCollider.get(c2) ?? null;
+    const v = a ?? b;
+    if (!v) return;
+    // Both cars of a crash hear about it (the AI driver of either reacts), one sound for the pair.
+    const strength = Math.min(1, force / (v.def.mass * 250));
+    this.#events.emit('vehicle:impact', { vehicle: v, other: a && b ? b : null, strength });
+    if (a && b) this.#events.emit('vehicle:impact', { vehicle: b, other: a, strength });
+    if (this.#time - v.lastImpact < 0.18) return;
     v.lastImpact = this.#time;
     // Contact force events start at 25 g x mass; a wall at town speed is about 10x that.
-    const strength = Math.min(1, force / (v.def.mass * 250));
     v.damage = Math.min(1, v.damage + strength * 0.08);
+    if (a && b) b.damage = Math.min(1, b.damage + strength * 0.08);
     this.#audio?.play('impact', { position: v.currPos, intensity: 0.25 + 0.75 * strength });
     if (strength > 0.55) this.#audio?.play('glass', { position: v.currPos, volume: strength });
+  }
+
+  /** Offer a running engine that is not a Vehicle for one of the engine voices (every frame). */
+  offerEngine(s: EngineSource): void {
+    this.#offered.push(s);
   }
 
   // --- rendered frames -----------------------------------------------------------------------
@@ -425,6 +555,7 @@ export class VehicleSystem implements System {
   lateUpdate(dt: number, alpha: number): void {
     const cam = this.#camera.position;
     const glow = this.glow;
+    const night = this.conditions.night();
     glow.setView(this.#renderer?.domElement.height ?? 720, this.#camera.fov);
     glow.begin();
     for (const v of this.vehicles) {
@@ -445,23 +576,97 @@ export class VehicleSystem implements System {
       look.siren = v.siren;
       look.accelX = v.accel.x;
       look.accelZ = v.accel.z;
+      look.indicator = v.indicator;
+      look.hazard = v.hazard;
+      look.night = night;
       const dist = root.position.distanceTo(cam);
       v.visual.setDetail(dist > FAR ? 'far' : 'full');
       v.visual.update(dt, look, glow, cam);
     }
     glow.end();
+    this.#headlamp(night);
     this.#sounds();
+  }
+
+  /** The driven car's beam on the road: a real light, as strong as the night is dark. */
+  #headlamp(night: number): void {
+    const lamp = this.#lamp;
+    if (!lamp) return;
+    const v = this.driving;
+    const on = v && v.engineOn && v.lights ? Math.min(1, Math.max(0, (night - 0.15) / 0.5)) : 0;
+    lamp.intensity = 900 * on;
+    if (!v || on <= 0) return;
+    const root = v.visual.root, head = v.def.body.lights.head[0]!;
+    // Between the two lamps, shining ahead and a little down.
+    _v.set(0, head[1], head[2]).applyQuaternion(root.quaternion).add(root.position);
+    lamp.position.copy(_v);
+    _v.set(0, head[1] - 2.2, head[2] - 30).applyQuaternion(root.quaternion).add(root.position);
+    lamp.target.position.copy(_v);
+    lamp.target.updateMatrixWorld();
   }
 
   #sounds(): void {
     const audio = this.#audio;
-    if (!audio) return;
+    const offered = this.#offered;
+    if (!audio) {
+      offered.length = 0;
+      return;
+    }
     const cam = this.#camera.position;
-    // Voices for the nearest running engines; the driven car always has one.
-    const running = this.vehicles
-      .filter((v) => v.engineOn && (v === this.driving || v.currPos.distanceTo(cam) < VOICE_RANGE))
-      .sort((a, b) => (a === this.driving ? -1 : b === this.driving ? 1 : a.currPos.distanceTo(cam) - b.currPos.distanceTo(cam)))
-      .slice(0, MAX_VOICES);
+    // The few engine voices go to the engines nearest the listener, whether the car is a Vehicle
+    // or one of traffic's offered sources; the driven car always has one.
+    const ranked = this.#ranked;
+    let n = 0;
+    const rank = (d: number, v: Vehicle | null, s: EngineSource | null) => {
+      const r = ranked[n] ?? (ranked[n] = { d: 0, v: null, s: null });
+      r.d = d; r.v = v; r.s = s;
+      n++;
+    };
+    for (const v of this.vehicles) {
+      if (!v.engineOn) continue;
+      const d = v === this.driving ? -1 : v.currPos.distanceTo(cam);
+      if (d < VOICE_RANGE) rank(d, v, null);
+    }
+    for (const s of offered) {
+      const d = Math.hypot(s.position.x - cam.x, s.position.y - cam.y, s.position.z - cam.z);
+      if (d < VOICE_RANGE) rank(d, null, s);
+    }
+    // Partial selection sort: only the first MAX_VOICES matter.
+    const top = Math.min(MAX_VOICES, n);
+    for (let i = 0; i < top; i++) {
+      let m = i;
+      for (let k = i + 1; k < n; k++) if (ranked[k]!.d < ranked[m]!.d) m = k;
+      if (m !== i) {
+        const t = ranked[i]!;
+        ranked[i] = ranked[m]!;
+        ranked[m] = t;
+      }
+    }
+    const running: Vehicle[] = _running;
+    running.length = 0;
+    const live = _live;
+    live.clear();
+    for (let i = 0; i < top; i++) {
+      const r = ranked[i]!;
+      if (r.v) running.push(r.v);
+      else if (r.s) {
+        const s = r.s, e = s.def.engine;
+        live.add(s.key);
+        let voice = this.#sourceVoices.get(s.key);
+        if (!voice) {
+          voice = audio.engine({ kind: e.sound, cylinders: e.cylinders, idleRpm: e.idleRpm, redline: e.redlineRpm, volume: e.volume });
+          this.#sourceVoices.set(s.key, voice);
+        }
+        voice.update({ position: s.position, rpm: s.rpm, throttle: s.throttle, speed: s.speed, slip: 0 });
+      }
+    }
+    for (const [key, voice] of this.#sourceVoices) {
+      if (live.has(key)) continue;
+      voice.stop();
+      this.#sourceVoices.delete(key);
+    }
+    for (let i = 0; i < n; i++) ranked[i]!.v = ranked[i]!.s = null;
+    offered.length = 0;
     for (const v of this.vehicles) {
       const voiced = running.includes(v);
       if (!voiced && v.voice) {
@@ -527,9 +732,17 @@ export class VehicleSystem implements System {
 
   dispose(): void {
     for (const v of [...this.vehicles]) this.despawn(v);
+    for (const voice of this.#sourceVoices.values()) voice.stop();
+    this.#sourceVoices.clear();
+    this.#lamp?.removeFromParent();
+    this.#lamp?.target.removeFromParent();
+    this.#lamp?.dispose();
     this.glow.dispose();
   }
 }
+
+const _running: Vehicle[] = [];
+const _live = new Set<object>();
 
 /** Records every car's state after the physics step. */
 export class VehicleCapture implements System {
