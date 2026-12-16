@@ -44,6 +44,49 @@ describe('Loadout', () => {
     expect(shots(e)).toBeLessThanOrEqual(7);
   });
 
+  it('one click fires a pistol that has to come up from the carry first, at any frame rate', () => {
+    // The system reports `ready` only once the gun is up, a frame after its raise passes 0.72;
+    // the raise runs at 9 per second from the click.
+    for (const hz of [4, 5, 6, 7, 10, 12, 13, 13.5, 14, 15, 20, 30, 60, 144, 240]) {
+      const l = armed('weapon:viper_9mm');
+      const dt = 1 / hz;
+      const events: LoadoutEvent[] = [];
+      let raise = 0, shown = 0;
+      for (let i = 0; i * dt < 1; i++) {
+        const firePressed = i === 0;
+        if (firePressed || raise > 0) raise = Math.min(1, raise + dt * 9);
+        l.step(dt, { fire: i < 2, firePressed, reload: false, ready: shown > 0.72 }, events);
+        shown = raise;
+      }
+      expect(shots(events), `${hz} frames a second`).toBe(1);
+    }
+  });
+
+  it('a click is dropped when the gun does not come up, and a click during a switch still waits only for the buffer', () => {
+    const l = armed('weapon:viper_9mm');
+    const NOT_READY: TriggerInput = { fire: false, firePressed: false, reload: false, ready: false };
+    // The gun never becomes ready for a second: the click is forgotten, not fired late.
+    let events = run(l, 1, 60, (t, i) => ({ ...NOT_READY, firePressed: i === 0 }));
+    events.push(...run(l, 0.5, 60, () => IDLE));
+    expect(shots(events)).toBe(0);
+    // Ready again within the wait: it fires.
+    events = run(l, 0.3, 60, (t, i) => ({ ...NOT_READY, firePressed: i === 0 }));
+    events.push(...run(l, 0.2, 60, () => IDLE));
+    expect(shots(events)).toBe(1);
+    // A click early in a weapon switch does not fire the new weapon when it arrives.
+    const m = armed('weapon:viper_9mm');
+    m.give('weapon:hornet_smg', 100);
+    m.select('weapon:hornet_smg');
+    events = run(m, 2, 60, (t, i) => ({ ...IDLE, firePressed: i === 0 }));
+    expect(m.current.id).toBe('weapon:hornet_smg');
+    expect(shots(events)).toBe(0);
+    // Fists: a click during a punch (not ready) is not queued for longer than the buffer.
+    const f = new Loadout();
+    events = run(f, 0.5, 60, (t, i) => ({ ...NOT_READY, firePressed: i === 0 }));
+    events.push(...run(f, 0.2, 60, () => IDLE));
+    expect(events.filter((e) => e.kind === 'melee').length).toBe(0);
+  });
+
   it('an empty magazine clicks once, then reloads from the reserve', () => {
     const l = armed('weapon:viper_9mm', 20);
     const def = weaponDef('weapon:viper_9mm')!;
