@@ -1,0 +1,87 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type { Log } from '../log';
+import { LocalTtlMap } from './localTtl';
+import type { RedisLink } from './redis';
+
+/**
+ * Short-lived reconnect tokens. The server hands one to a client in Welcome; if the
+ * connection drops, the client presents it in its next Hello (with a valid access token for
+ * the same account) within RECONNECT_GRACE_S to resume its slot, character and entity in
+ * the same session instead of joining from scratch.
+ *
+ *   reconnect:<sha256(token)>  ->  JSON ReconnectGrant   (EX = grace period)
+ *
+ * Only the digest is used as the key, so someone able to read Redis cannot replay tokens.
+ * consume() is GETDEL: a token works once. Tokens are 192-bit random base64url strings.
+ */
+
+export interface ReconnectGrant {
+  accountId: string;
+  characterId: string | null;
+  sessionId: string;
+  serverId: string;
+  /** Session-local entity id the player had. */
+  entityId: number;
+}
+
+function digest(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export class ReconnectTokens {
+  readonly #local: LocalTtlMap<ReconnectGrant>;
+
+  constructor(
+    private readonly link: RedisLink | null,
+    private readonly log: Log,
+    readonly ttlS = 60,
+  ) {
+    this.#local = new LocalTtlMap<ReconnectGrant>(100_000);
+  }
+
+  async issue(grant: ReconnectGrant): Promise<string> {
+    const token = randomBytes(24).toString('base64url');
+    const key = digest(token);
+    if (this.link?.available) {
+      try {
+        // Redis is the single source of truth while it is up: no local copy, so a token
+        // used on another server cannot be used again here.
+        await this.link.client.set(this.link.key('reconnect', key), JSON.stringify(grant), 'EX', this.ttlS);
+        return token;
+      } catch (err) {
+        this.log.debug({ err }, '[reconnect] redis issue failed, token is local to this process');
+      }
+    }
+    this.#local.set(key, grant, this.ttlS * 1000);
+    return token;
+  }
+
+  /** The grant if the token is valid, unexpired, unused and belongs to `accountId`. */
+  async consume(token: string, accountId: string): Promise<ReconnectGrant | null> {
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(token)) return null;
+    const key = digest(token);
+    let grant: ReconnectGrant | null = null;
+    if (this.link?.available) {
+      try {
+        const raw = await this.link.client.getdel(this.link.key('reconnect', key));
+        if (raw) grant = JSON.parse(raw) as ReconnectGrant;
+      } catch (err) {
+        this.log.debug({ err }, '[reconnect] redis consume failed');
+      }
+    }
+    // tokens issued here during a Redis outage live only in this process
+    grant ??= this.#local.take(key) ?? null;
+    return grant && grant.accountId === accountId ? grant : null;
+  }
+
+  async revoke(token: string): Promise<void> {
+    const key = digest(token);
+    this.#local.delete(key);
+    if (!this.link?.available) return;
+    try {
+      await this.link.client.del(this.link.key('reconnect', key));
+    } catch {
+      // expires on its own
+    }
+  }
+}
