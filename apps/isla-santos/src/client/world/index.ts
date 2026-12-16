@@ -2,10 +2,11 @@ import type { BootOptions } from '../boot';
 import { WorldDataToken, WorldQueryToken } from '../core/contracts';
 import { SettingsToken } from '../core/settings';
 import { PhysicsToken } from '../physics/physics';
+import { registerAtmosphere } from '../render/atmosphere';
 import { CameraToken, SceneToken } from '../render/renderer';
-import { TempLighting } from '../render/tempLighting';
 import { islaSantosGeo, islaSantosSpec } from '../../shared/world/mapData';
 import { generateWorld } from '../../shared/world/gen/world';
+import { CityLights } from './cityLights';
 import { registerWorldDebug } from './debugTools';
 import { FlyCam } from './flycam';
 import { createFacadeMaterial } from './materials/facadeMaterial';
@@ -26,10 +27,14 @@ import { SPAWN, streamingConfig, WorldSystem } from './worldSystem';
  *   1. the cell worker pool starts — each worker generates the world itself, in parallel
  *   2. the ground and facade textures download and decode (in parallel)
  *   3. the main thread generates the same world (synchronous queries need it: WorldQuery)
- *   4. materials, streamer, temporary lighting, water, fly camera and WorldQuery are registered
+ *   4. materials, streamer, the atmosphere (render/atmosphere: sky, clock, light, fog), city
+ *      lights, water, fly camera and WorldQuery are registered
  *   5. the far terrain and overlay are built by workers, then the cells around the spawn
  *      (Plaza de los Santos, Downtown) are streamed in — colliders first — before boot ends
  */
+/** Radius (m) of the built-up area around the Plaza whose lights glow in the night sky. */
+const CITY_GLOW_RADIUS = 2200;
+
 export async function registerWorld(boot: BootOptions): Promise<void> {
   const { engine, params, progress } = boot;
   const ctx = engine.ctx;
@@ -70,20 +75,27 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   const streamer = new WorldStreamer(world, pool, materials, mask, overlay, streamingConfig(q.viewDistance, q.lodBias), physics, engine.profiler);
   scene.add(streamer.root);
 
-  const lighting = new TempLighting();
-  lighting.provide(ctx);
-  engine.add(lighting);
+  // Sky, time of day, light, fog and reflections. The atmosphere knows nothing about the island:
+  // it gets the ground under the camera (for the shadowed square) and the city whose lights
+  // glow in the night sky.
+  const atmosphere = registerAtmosphere(boot, {
+    groundHeight: (x, z) => world.groundHeight(x, z),
+    cityGlow: { x: SPAWN.x, z: SPAWN.z, radius: CITY_GLOW_RADIUS },
+    seed: 20231 + seed,
+  });
+  const cityLights = new CityLights(facade, atmosphere);
+  engine.add(cityLights);
   const flycam = new FlyCam();
   flycam.bindEvents(engine.events);
   engine.add(flycam);
   const system = new WorldSystem(world, streamer, flycam);
   system.bindEvents(engine.events);
   engine.add(system);
-  engine.add(new WaterSystem(world, lighting));
+  engine.add(new WaterSystem(world, atmosphere));
   const query = new WorldQuery(world, streamer);
   ctx.provide(WorldQueryToken, query);
   ctx.provide(WorldDataToken, world);
-  registerWorldDebug({ world, streamer, flycam, query, camera, scene, physics, textures: tex, facade, startup, workerGenerateMs: pool.generateMs });
+  registerWorldDebug({ world, streamer, flycam, query, camera, scene, physics, textures: tex, facade, cityLights, startup, workerGenerateMs: pool.generateMs });
 
   progress(0.07, 'Building the island');
   t = performance.now();
