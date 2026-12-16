@@ -56,10 +56,10 @@ Screenshots of this stage: `/tmp/claude-0/s/871260139195/scratchpad/shots/r2-wor
 is not permanent; reshoot with `tools/screenshot.ts --script` and `setTime` (wait about 9 s
 after a jump under software rendering).
 
-## Last checks (16 Dec, after merging the principal's branch at 3a343acf)
+## Last checks (16 Dec, after merging the principal's branch at 955ad8b9)
 
 `npm run typecheck` passes; `npm test` 49 files, 457 tests passed (50 skipped: PostgreSQL and
-Redis not running); browser tests (all but `online.spec.ts`) 11 passed in 11.2 min;
+Redis not running); browser tests (all but `online.spec.ts`) 11 passed in 10.0 min;
 `node tools/check-demo.mjs` all 28 checks passed.
 
 ## Known problems
@@ -73,6 +73,11 @@ Redis not running); browser tests (all but `online.spec.ts`) 11 passed in 11.2 m
   month at 01:00) there is no key light and no shadows.
 - Without bloom (next stage) lit windows seen from afar read as pale beige-white dots rather
   than glowing amber; the sun disc has no glare.
+- Glass that mirrors the street (principal's `facadeReflect.ts`, merged last) lights the
+  mirrored street and facades with the environment, the fill and the key light only, not with
+  the street-level city light, so at night mirrored lower floors are darker than the real
+  ones. Fix: give `fMirrorStreet` an `islaStreetLight` at the mirrored point (`fog.ts` would
+  need a variant that takes a world position).
 - Shop and lobby interiors (principal's `facadeInterior.ts`) stay bright white behind the glass
   at every hour (lobbies never close): plausible for lobbies, a little flat by day.
 - Lit rooms behind glass are flat-shaded boxes: readable, not rich. The room model lives in
