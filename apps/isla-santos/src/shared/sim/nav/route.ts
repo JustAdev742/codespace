@@ -26,7 +26,7 @@ const WANDER_TURN = [2.6, 0.9, 1.25, 1, 1, 0.55];
 
 /** Weight of taking connector `c` for a wandering car (0 = never). */
 export function wanderWeight(g: LaneGraph, c: number): number {
-  if (g.laneClosed[g.connTo[c]!]) return 0;
+  if (!g.usable(c)) return 0;
   const from = g.edgeOf(g.connFrom[c]!), to = g.edgeOf(g.connTo[c]!);
   let w = WANDER_CLASS[to.cls] * WANDER_TURN[g.connTurn[c]!]!;
   if (to.roadId === from.roadId) w *= 1.6;
@@ -131,7 +131,7 @@ export class RoutePlanner {
       const base = this.#cost[l]! + g.laneLength[l]! / g.laneSpeed[l]!;
       for (let i = g.outStart[l]!; i < g.outStart[l + 1]!; i++) {
         const c = g.outConn[i]!;
-        if (g.laneClosed[g.connTo[c]!]) continue;
+        if (!g.usable(c)) continue;
         open(g.connTo[c]!, base + TURN_COST[g.connTurn[c]!]! + CONTROL_COST[g.nodeControl[g.connNode[c]!]!]! * (g.connYields[c] || g.nodeControl[g.connNode[c]!] === CONTROL.signal ? 1 : 0.2), l, c);
       }
       // Lane changes need some road to happen on.

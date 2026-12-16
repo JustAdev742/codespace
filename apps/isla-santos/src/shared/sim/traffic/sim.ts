@@ -916,7 +916,8 @@ export class TrafficSim {
       let why = this.#approachLine(a, c, node, distLine, jn.back[c - jn.base]!);
       // Two junctions with no room for a car to wait between them are one manoeuvre: do not enter
       // the first unless the second can be entered too, or the car would stand across the first.
-      if (why === BLOCK.none && a.granted && !a.committed && a.next2 >= 0 && a.panicT <= 0 && a.pushy < 2) {
+      // (Not for ever: two signals that never agree would starve the driver.)
+      if (why === BLOCK.none && a.granted && !a.committed && a.next2 >= 0 && a.panicT <= 0 && a.pushy < 2 && a.waitT < 30) {
         const n2 = g.connNode[a.next2]!;
         if (g.nodeControl[n2] !== CONTROL.none) {
           const j2 = g.junction(n2);
@@ -936,7 +937,7 @@ export class TrafficSim {
     // Inside a junction: hold before a crossing movement that goes first.
     const c = a.link - L;
     const stopAt = this.#insideStop(a, c);
-    if (stopAt < Infinity) this.#constrain(a, stopAt - a.s - a.front - 2.6, 0, 0.3, BLOCK.cross, -1);
+    if (stopAt < Infinity) this.#constrain(a, stopAt - a.s - a.front - 0.4, 0, 0.3, BLOCK.cross, -1);
     // The next junction comes straight after a short lane: deal with it from here.
     if (a.next2 >= 0) {
       const node = g.connNode[a.next2]!;
@@ -1020,12 +1021,11 @@ export class TrafficSim {
             continue;
           }
           if (g.connFrom[cb] === from) continue;
-          const atB = jn.at[bi * k + ci]!;
-          if (atB < 0) continue;
-          // Clear once its tail is past where the paths meet, by half my width and a margin.
-          if (b.s - b.wheelbase - b.rear > atB + a.width * 0.5 + 1) continue;
+          if (jn.at[bi * k + ci]! < 0) continue;
+          // Clear once its tail is out of my way.
+          if (b.s - b.wheelbase - b.rear > jn.zout[bi * k + ci]!) continue;
           // A left-turner waiting in the middle for me to pass does not hold me up.
-          if (this.#waitsInside(cb) && b.s + b.front < atB - 1.2 && b.mode === MODE.drive && this.#before(a, c, b, cb)) continue;
+          if (this.#waitsInside(cb) && b.s + b.front < jn.zin[bi * k + ci]! + 0.6 && b.mode === MODE.drive && this.#before(a, c, b, cb)) continue;
           return BLOCK.cross;
         }
         if (g.connFrom[cb] === from) continue;
@@ -1044,8 +1044,8 @@ export class TrafficSim {
           return BLOCK.gap;
         }
         // Gap acceptance: will it reach where we meet before I am clear?
-        const tMe = timeToCover(a.v, distLine + atA + a.length + 1.5, a.aMax);
-        const tB = (bLine + jn.at[bi * k + ci]!) / Math.max(b.v, 2);
+        const tMe = timeToCover(a.v, distLine + jn.zout[ci * k + bi]! + a.length, a.aMax);
+        const tB = (bLine + jn.zin[bi * k + ci]!) / Math.max(b.v, 2);
         if (tB < tMe + 1.6) return BLOCK.gap;
       }
     }
@@ -1115,29 +1115,32 @@ export class TrafficSim {
         if (cb < 0 || cb === c || g.connFrom[cb] === from) continue;
         const bi = cb - jn.base;
         const atA = jn.at[ci * k + bi]!;
-        if (atA < 0 || nose > atA - 1 || atA >= stopAt) continue; // no conflict, or I am already there
+        if (atA < 0) continue;
+        // Where my nose has to stay to be out of its way. Past that already: keep going.
+        const holdA = jn.zin[ci * k + bi]!;
+        if (nose > holdA + 1 || holdA >= stopAt) continue;
         const atB = jn.at[bi * k + ci]!;
         if (this.#mInside) {
-          if (b.s - b.wheelbase - b.rear > atB + a.width * 0.5 + 1) continue; // it is clear of my path
-          if (b.s + b.front >= atB - 1) {
-            stopAt = atA; // it is on the crossing point
+          if (b.s - b.wheelbase - b.rear > jn.zout[bi * k + ci]!) continue; // it is clear of my path
+          if (b.s + b.front >= jn.zin[bi * k + ci]! + 0.6) {
+            stopAt = holdA; // it is in the way already
             continue;
           }
           // Both heading for the point: the higher rank goes; equals go by who is nearer in time.
           const rb = this.#rank(cb), ra = this.#rank(c);
-          if (rb > ra) stopAt = atA;
+          if (rb > ra) stopAt = holdA;
           else if (rb === ra) {
             const tb = (atB - b.s) / Math.max(b.v, 1), ta = (atA - a.s) / Math.max(a.v, 1);
-            if (tb < ta || (tb === ta && b.id < a.id)) stopAt = atA;
+            if (tb < ta || (tb === ta && b.id < a.id)) stopAt = holdA;
           }
           continue;
         }
         // Approaching: only traffic that goes before me and is really coming.
         if (!this.#allowed(b, cb) || !this.#before(b, cb, a, c) || a.pushy >= 1) continue;
         if (b.v < 2 && (b.block === BLOCK.leader || b.block === BLOCK.exit || b.block === BLOCK.cross)) continue;
-        const tMe = timeToCover(a.v, atA - a.s + a.wheelbase + a.rear + 1, a.aMax);
-        const tB = (this.#mLine + atB) / Math.max(b.v, 2);
-        if (tB < tMe + 1.6) stopAt = atA;
+        const tMe = timeToCover(a.v, jn.zout[ci * k + bi]! - a.s + a.wheelbase + a.rear, a.aMax);
+        const tB = (this.#mLine + jn.zin[bi * k + ci]!) / Math.max(b.v, 2);
+        if (tB < tMe + 1.6) stopAt = holdA;
       }
     }
     return stopAt;
