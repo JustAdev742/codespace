@@ -192,6 +192,7 @@ export class AuthService {
 
   /** Revoke the login session a refresh token belongs to (logout on this device). */
   async logout(refreshToken: unknown, ctx: RequestContext): Promise<boolean> {
+    await this.#limitIp(ctx);
     const hash = hashRefreshToken(refreshToken);
     if (!hash) throw new GameError(ErrorCode.Unauthorized, 'invalid refresh token');
     const revoked = await this.db.tx(async (tx) => {

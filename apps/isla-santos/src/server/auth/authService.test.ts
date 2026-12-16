@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import type { ServerConfig } from '../config';
 import { setBan } from '../db/repo/accounts';
 import { recentAudit } from '../db/repo/audit';
 import { silentLogger } from '../log';
@@ -22,7 +23,7 @@ describe.skipIf(!env)('auth flows (PostgreSQL)', () => {
   let ipCounter = 0;
   /** A fresh client IP per test so the per-IP buckets do not interfere. */
   const ctx = (): RequestContext => ({ ip: `10.0.0.${++ipCounter}`, userAgent: 'vitest' });
-  const service = (overrides: Partial<typeof env.cfg.rateLimits> = {}) => {
+  const service = (overrides: Partial<ServerConfig['rateLimits']> = {}) => {
     const cfg = { ...env!.cfg, rateLimits: { ...env!.cfg.rateLimits, ...overrides } };
     return new AuthService(env!.db, cfg, new RateLimiter(null, silentLogger(), () => now), silentLogger(), () => now, { scrypt: FAST });
   };

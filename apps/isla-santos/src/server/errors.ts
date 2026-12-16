@@ -60,3 +60,23 @@ export function httpStatus(code: ErrorCodeValue): number {
 }
 
 export { ErrorCode };
+
+/** Node socket errors and PostgreSQL codes that mean "a backend is down", not "a bug". */
+const UNAVAILABLE_NODE = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENOTFOUND', 'EPIPE', 'EAI_AGAIN']);
+const UNAVAILABLE_PG = new Set(['57P01', '57P02', '57P03', '53300', '08000', '08001', '08003', '08004', '08006']);
+
+/**
+ * True for failures caused by an unreachable or restarting database/Redis (connection refused,
+ * pool connect timeout, admin shutdown, too many connections...). Callers answer 503 instead of
+ * 500 so clients retry later.
+ */
+export function isUnavailableError(err: unknown): boolean {
+  if (err instanceof GameError) return err.code === ErrorCode.Unavailable;
+  if (typeof err !== 'object' || err === null) return false;
+  const code = (err as { code?: unknown }).code;
+  if (typeof code === 'string' && (UNAVAILABLE_NODE.has(code) || UNAVAILABLE_PG.has(code))) return true;
+  const msg = err instanceof Error ? err.message : '';
+  // pg-pool's connect timeout, a dead client, ioredis with its offline queue disabled
+  return /timeout exceeded when trying to connect|Connection terminated|Stream isn't writeable|Connection is closed|cannot use a pool after calling end/i.test(msg)
+    || (err instanceof AggregateError && err.errors.some(isUnavailableError));
+}
