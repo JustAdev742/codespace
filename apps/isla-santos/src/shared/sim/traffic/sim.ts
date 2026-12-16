@@ -242,7 +242,10 @@ export class TrafficSim {
     a.latWant = 0;
     a.leadGap = Infinity;
     a.blocker = -1;
-    a.iLink = a.iNode = a.iNode2 = a.iCell = -1;
+    // a.iLink, iNode, iNode2, iCell are left as they are: a driver taken off the road and put on
+    // again since the last step is still at the head of the lists it was in, and the next #index()
+    // clears those heads through these fields. Reset here, a stale head would survive and the
+    // driver, listed again on the same lane or cell, would point at itself (an endless walk).
     a.laneTimer = a.random();
     const smp = samplePath(path, s, 0, this.#S);
     a.seg = smp.seg;
@@ -450,6 +453,42 @@ export class TrafficSim {
       this.#gridNext[i] = this.#gridHead[cell]!;
       this.#gridHead[cell] = i;
     }
+  }
+
+  /**
+   * Rebuild the spatial lists and check them: every walk ends, and every living driver is in the
+   * list of its link and of its cell. Null when sound, else what is wrong. For tests: step() keeps
+   * the lists itself.
+   */
+  checkIndex(): string | null {
+    this.#index();
+    const agents = this.agents, n = agents.length;
+    // How often `want` is in the list at head[key]; -1 when the walk does not end, -2 when the
+    // list holds a driver that is gone or (link lists) is on another link.
+    const walk = (head: Int32Array, next: Int32Array, key: number, want: number, link: boolean): number => {
+      let steps = 0, seen = 0;
+      for (let i = head[key]!; i >= 0; i = next[i]!) {
+        if (++steps > n) return -1;
+        const b = agents[i]!;
+        if (!b.alive || (link && b.link !== key)) return -2;
+        if (i === want) seen++;
+      }
+      return seen;
+    };
+    for (let i = 0; i < n; i++) {
+      const a = agents[i]!;
+      if (!a.alive) continue;
+      const inLink = walk(this.#linkHead, this.#linkNext, a.link, i, true);
+      if (inLink === -1) return `endless list on link ${a.link}`;
+      if (inLink === -2) return `the list of link ${a.link} holds a driver that is not on it`;
+      if (inLink !== 1) return `driver ${a.id} listed ${inLink} times on link ${a.link}`;
+      const inCell = walk(this.#gridHead, this.#gridNext, a.iCell, i, false);
+      if (inCell === -1) return `endless list in cell ${a.iCell}`;
+      if (inCell !== 1) return `driver ${a.id} listed ${inCell} times in its cell`;
+      if (a.iNode >= 0 && walk(this.#nodeHead, this.#nodeNext, a.iNode, i, false) !== 1) return `driver ${a.id} not listed once at node ${a.iNode}`;
+      if (a.iNode2 >= 0 && walk(this.#node2Head, this.#node2Next, a.iNode2, i, false) !== 1) return `driver ${a.id} not listed once at node ${a.iNode2} ahead`;
+    }
+    return null;
   }
 
   /** Fill #seq with the links ahead of the driver: its own, then those it has decided on. */

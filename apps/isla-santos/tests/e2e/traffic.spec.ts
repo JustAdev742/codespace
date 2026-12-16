@@ -9,7 +9,10 @@ import { expect, test, type Page } from '@playwright/test';
  *
  * Software rendering manages a few frames a second, so the test advances the game with the
  * `simulate` debug command (the engine's own loop with the renderer switched off) instead of
- * waiting in real time. `traffic=3` puts the full sixty-car budget on the road at quality=low.
+ * waiting in real time. Once the player stands in the street the game is frozen between calls
+ * (time scale 0; `simulate` runs at normal speed regardless), so what happens does not depend on
+ * how many real frames a busy machine manages between two calls. `traffic=3` puts the full
+ * sixty-car budget on the road at quality=low.
  */
 
 interface Car {
@@ -60,6 +63,8 @@ test('traffic drives and obeys a signal; a parked car can be driven; a car that 
   await page.waitForFunction(() => window.__ISLA__?.ready === true || !!window.__ISLA__?.error, undefined, { timeout: 240_000 });
   expect(await page.evaluate(() => window.__ISLA__.error)).toBeNull();
   await expect.poll(async () => { const p = await player(page); return p.loaded && !p.settling; }, { timeout: 120_000 }).toBe(true);
+  // From here on the game moves only inside `simulate`.
+  await call(page, 'setTimeScale', 0);
 
   // --- traffic appears and moves ----------------------------------------------------------------
   await expect.poll(async () => { await simulate(page, 2); return (await traffic(page)).counts.rail; }, { timeout: 120_000 }).toBeGreaterThan(25);
@@ -69,8 +74,13 @@ test('traffic drives and obeys a signal; a parked car can be driven; a car that 
   expect(t0.counts.parked).toBeGreaterThan(60);
   expect(t0.drivers.moving).toBeGreaterThan(10);
   expect(t0.drivers.meanSpeed).toBeGreaterThan(2);
-  // Cars cover the ground their speed says they do, along their lanes.
-  const cruising = (await carsAt(page, SPAWN.x, SPAWN.z, 220, 'rail')).filter((c) => c.speed > 6 && c.block === 'none' && !c.inJunction).slice(0, 5);
+  // Cars cover the ground their speed says they do, along their lanes. (Downtown has a signal
+  // every block: wait for a moment when some car is cruising on an open lane.)
+  let cruising: Car[] = [];
+  for (let i = 0; i < 20 && cruising.length === 0; i++) {
+    if (i > 0) await simulate(page, 0.5);
+    cruising = (await carsAt(page, SPAWN.x, SPAWN.z, 220, 'rail')).filter((c) => c.speed > 6 && c.block === 'none' && !c.inJunction).slice(0, 5);
+  }
   expect(cruising.length).toBeGreaterThan(0);
   await simulate(page, 1);
   let checked = 0;

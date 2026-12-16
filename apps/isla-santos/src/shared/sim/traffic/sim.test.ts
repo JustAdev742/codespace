@@ -190,6 +190,38 @@ describe('car following', () => {
   });
 });
 
+describe('the driver pool', () => {
+  it('takes a driver off the road and puts it on again between steps without tangling the lists', () => {
+    // The client does this all the time: a car is taken away (the player's car is placed on it,
+    // or it went out of range) and the pooled driver is spawned again before the next step,
+    // sometimes on the same lane. A stale list head pointing at it made the walk endless.
+    const g = new LaneGraph(buildTestNet([{ x: 0, z: 0, culDeSac: true }, { x: 600, z: 0, culDeSac: true }], [{ a: 0, b: 1, cls: 'collector' }]));
+    const sim = new TrafficSim(g);
+    const lone = sim.spawn(0, 120, { seed: 7, speed: 8 })!;
+    const other = sim.spawn(1, 200, { seed: 8, speed: 8 })!;
+    expect(lone).not.toBeNull();
+    expect(other).not.toBeNull();
+    for (let i = 0; i < 10; i++) sim.step(DT, i * DT);
+    expect(sim.checkIndex()).toBeNull();
+    // Off, and straight back on the same lane a little further along (the same pooled driver).
+    sim.remove(lone);
+    const again = sim.spawn(0, 150, { seed: 9, speed: 8 });
+    expect(again).toBe(lone);
+    expect(sim.checkIndex()).toBeNull();
+    // And on a lane of its own: removed from one, spawned on another.
+    sim.remove(other);
+    const moved = sim.spawn(0, 40, { seed: 10, speed: 8 });
+    expect(moved).toBe(other);
+    expect(sim.checkIndex()).toBeNull();
+    for (let i = 10; i < 400; i++) {
+      sim.step(DT, i * DT);
+      if (i % 50 === 0) expect(sim.checkIndex()).toBeNull();
+    }
+    expect(overlaps(sim)).toBe(0);
+    expect(moved.v).toBeGreaterThan(0);
+  });
+});
+
 describe('a signal junction', () => {
   it('stops on red, goes on green and never has crossing movements inside together', () => {
     const roads = crossroads('arterial', 'collector', 220);

@@ -17,9 +17,10 @@
  *   trafficHold(on)                driven physics cars stay physics cars (to watch the pilot)
  *   trafficDisturb(x, z, r)        what an explosion does: every car within r becomes real
  *   trafficParking(scale)          scale kerb parking occupancy and stand the cars again
- *   simulate(seconds)              run the whole game's simulation that long without drawing it
- *                                  (software rendering manages a few fixed steps a second; tests
- *                                  and screenshots that wait for a signal to change need this)
+ *   simulate(seconds)              run the whole game's simulation that long without drawing it,
+ *                                  at normal speed whatever the time scale (software rendering
+ *                                  manages a few frames a second; tests and screenshots that wait
+ *                                  for a signal to change need this)
  *
  * Signal aspects come from shared/world/signals.ts with engine.simTime, as the drivers' do.
  */
@@ -225,16 +226,20 @@ export function registerTrafficDebug(sys: TrafficSystem): void {
   registerDebug('trafficDisturb', (x: unknown, z: unknown, r: unknown) => sys.disturb(Number(x), Number(z), r === undefined ? 12 : Number(r)));
   registerDebug('simulate', (seconds: unknown) => {
     // The engine's own frame loop with the renderer switched off: every system still runs its
-    // fixed steps and per-frame updates, nothing is drawn.
+    // fixed steps and per-frame updates, nothing is drawn. It runs at normal speed whatever the
+    // time scale, so a test can freeze the game between calls (setTimeScale(0)) and advance it
+    // only here: then nothing depends on how many real frames the machine manages meanwhile.
     const engine = sys.engine;
     const render = engine.find('render');
-    const was = render?.enabled;
+    const was = render?.enabled, scale = engine.timeScale;
     if (render) render.enabled = false;
+    engine.timeScale = 1;
     const frames = Math.max(1, Math.round((Number(seconds) || 0) * 12));
     const t0 = engine.simTime;
     try {
       for (let i = 0; i < frames; i++) engine.step(5 / 60);
     } finally {
+      engine.timeScale = scale;
       if (render) render.enabled = was;
     }
     return round(engine.simTime - t0, 1000);
