@@ -8,7 +8,7 @@ import {
 } from '../../shared/net/protocol';
 import { ServiceError } from '../../shared/services/api';
 import { Connection, type ConnState } from './connection';
-import { HttpApi, TokenStore, type AccountInfo } from './http';
+import { HttpApi, TokenStore, type AccountInfo, type FriendsList } from './http';
 import type { NetConfig } from './config';
 
 /**
@@ -72,6 +72,7 @@ export class OnlineClient {
   readonly joining = signal(false);
   /** Bumped on every chat line (HUD feed animation). */
   readonly chatVersion = signal(0);
+  readonly friends = signal<FriendsList>({ friends: [], incoming: [], outgoing: [] });
 
   handlers: NetHandlers | null = null;
   notify: Notify = () => undefined;
@@ -144,9 +145,24 @@ export class OnlineClient {
   /** Create the account's character and reconnect playing it. */
   async createCharacter(name: string, appearance: CharacterAppearance = DEFAULT_APPEARANCE): Promise<CharacterInfo> {
     const c = await this.http.createCharacter(name, appearance);
-    this.conn.character = c.id;
-    await this.conn.switchServer(this.conn.url);
+    await this.playCharacter(c.id);
     return c;
+  }
+
+  /** Reconnect playing another character of this account (leaves the current session). */
+  async playCharacter(characterId: string): Promise<void> {
+    this.leaveSilently();
+    this.conn.character = characterId;
+    await this.conn.switchServer(this.conn.url);
+  }
+
+  async refreshFriends(): Promise<FriendsList> {
+    this.friends.value = await this.http.friends();
+    return this.friends.value;
+  }
+
+  isFriend(accountId: string): boolean {
+    return this.friends.value.friends.some((f) => f.accountId === accountId);
   }
 
   // --- sessions --------------------------------------------------------------------------------
