@@ -201,7 +201,7 @@ function gridStreets(ctx: StreetContext, d: DistrictSpec, poly: Vec2[], names: N
     else name = names.next(isAvenue ? 'avenue' : 'street');
     const lanes = isAvenue && d.density >= 0.75 ? 2 : 1;
     const oneWay = cbd && !isAvenue;
-    for (const run of clipByMask(densify([seg[0], seg[1]], 20), allowed, 4, 40)) {
+    for (const run of clipByGrade(clipByMask(densify([seg[0], seg[1]], 20), allowed, 4, 40), ctx.terrain, STREET_MAX_TERRAIN_GRADE, 40)) {
       // Alternate one-way directions street by street.
       const pts = oneWay && k % 2 !== 0 ? run.reverse() : run;
       out.push({ pts, cls, kind, name, district: d.id, lanes, oneWay, speedKmh: service ? 30 : isAvenue ? 50 : 40, culDeSac: [false, false] });
@@ -237,7 +237,7 @@ function organicStreets(ctx: StreetContext, d: DistrictSpec, poly: Vec2[], names
   const add = (pts: Vec2[], kind: StreetKind, nameKind: NameKind, cul: [boolean, boolean], minLen = 40) => {
     const inside = clipPolylineConvex(pts, poly);
     for (const run0 of inside) {
-      const runs = clipByMask(run0, allowed, 4, minLen);
+      const runs = clipByGrade(clipByMask(run0, allowed, 4, minLen), ctx.terrain, STREET_MAX_TERRAIN_GRADE, minLen);
       const name = names.next(nameKind);
       for (const run of runs) {
         // A cul-de-sac flag survives only if the run still ends where the stub ended.
@@ -561,6 +561,44 @@ export function clipPolylineConvex(pts: readonly Vec2[], poly: readonly Vec2[]):
   }
   if (cur) runs.push(cur);
   return runs.filter((r) => r.length >= 2);
+}
+
+/**
+ * Grid and organic streets are laid on the terrain as they come: where the ground along a street
+ * is steeper than this (over 30 m), the street is cut — city grids stop at hillsides instead of
+ * running straight up them (the winding pattern handles hills).
+ */
+export const STREET_MAX_TERRAIN_GRADE = 0.16;
+
+/** Split runs where the terrain grade along them (over ±15 m) exceeds maxGrade; drop short pieces. */
+export function clipByGrade(runs: readonly Vec2[][], terrain: { height(x: number, z: number): number }, maxGrade: number, minLen: number): Vec2[][] {
+  const out: Vec2[][] = [];
+  for (const run of runs) {
+    const pts = densify(run, 10);
+    const n = pts.length;
+    const h = pts.map((q) => terrain.height(q[0], q[1]));
+    const cum: number[] = [0];
+    for (let i = 1; i < n; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+    const bad = new Uint8Array(n);
+    let j0 = 0, j1 = 0;
+    for (let i = 0; i < n; i++) {
+      while (cum[i]! - cum[j0]! > 15) j0++;
+      while (j1 + 1 < n && cum[j1 + 1]! - cum[i]! <= 15) j1++;
+      const span = cum[j1]! - cum[j0]!;
+      if (span > 5 && Math.abs(h[j1]! - h[j0]!) / span > maxGrade) bad[i] = 1;
+    }
+    let cur: Vec2[] = [];
+    const flush = () => {
+      if (cur.length >= 2 && polylineLength(cur) >= minLen) out.push(cur);
+      cur = [];
+    };
+    for (let i = 0; i < n; i++) {
+      if (bad[i]) flush();
+      else cur.push(pts[i]!);
+    }
+    flush();
+  }
+  return out;
 }
 
 /** Split a polyline into the runs where `ok` holds (sampled every `step` m); drop short runs. */

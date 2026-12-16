@@ -275,6 +275,8 @@ export function buildGraph(inp: GraphInput): RoadGraph {
     if (!c.atGrade) continue;
     const A = lines[c.a]!, B = lines[c.b]!;
     if (A.attrs.cls === 'freeway' && B.attrs.cls === 'freeway') continue;
+    // Profiles that could not meet (one road already on a bridge there) pass each other.
+    if (Math.abs(trunkY(A, c.sa) - trunkY(B, c.sb)) > 2.5) continue;
     const j = junction(c.x, c.z);
     cut(A, c.sa, j);
     cut(B, c.sb, j);
@@ -436,11 +438,33 @@ export function buildGraph(inp: GraphInput): RoadGraph {
         const s = atStart ? 0 : L.length;
         if (hasCutNear(L, s, 1.5)) continue;
         const p = atStart ? L.pts[0]! : L.pts[L.pts.length - 1]!;
-        const hit = grid.nearest(p[0], p[1], P.connectReach, (sg) => capable(sg, L.id) && lfind(grid.owner(sg)) === main);
+        // Candidates: closest points on main-component roads within reach, nearest first; the
+        // first that is clear of other roads and not too steep wins.
+        const cands: Array<{ sg: number; t: number; d2: number }> = [];
+        const R = P.connectReach;
+        grid.query(p[0] - R, p[1] - R, p[0] + R, p[1] + R, (sg) => {
+          if (!capable(sg, L.id) || lfind(grid.owner(sg)) !== main) return;
+          const ax = grid.ax(sg), az = grid.az(sg), dx = grid.bx(sg) - ax, dz = grid.bz(sg) - az;
+          const l2 = dx * dx + dz * dz;
+          let t = l2 > 0 ? ((p[0] - ax) * dx + (p[1] - az) * dz) / l2 : 0;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const d2 = (ax + dx * t - p[0]) ** 2 + (az + dz * t - p[1]) ** 2;
+          if (d2 <= R * R) cands.push({ sg, t, d2 });
+        });
+        cands.sort((u, v) => u.d2 - v.d2 || u.sg - v.sg);
+        let hit: { seg: number; t: number } | null = null;
+        let x = 0, z = 0;
+        for (const c of cands.slice(0, 16)) {
+          const cx = grid.ax(c.sg) + (grid.bx(c.sg) - grid.ax(c.sg)) * c.t;
+          const cz = grid.az(c.sg) + (grid.bz(c.sg) - grid.az(c.sg)) * c.t;
+          if (!connectorGradeOk(p, [cx, cz], inp.terrain)) continue;
+          if (!clearPath(p, [cx, cz], allowed, grid, lines, nTrunk, L.id, grid.owner(c.sg), trunkLow)) continue;
+          hit = { seg: c.sg, t: c.t };
+          x = cx;
+          z = cz;
+          break;
+        }
         if (!hit) continue;
-        const x = grid.ax(hit.seg) + (grid.bx(hit.seg) - grid.ax(hit.seg)) * hit.t;
-        const z = grid.az(hit.seg) + (grid.bz(hit.seg) - grid.az(hit.seg)) * hit.t;
-        if (!clearPath(p, [x, z], allowed, grid, lines, nTrunk, L.id, grid.owner(hit.seg), trunkLow)) continue;
         const C = addLine([p, [x, z]], { ...L.attrs, culDeSac: [false, false], roadId: `${L.attrs.roadId}:link` }, null);
         const O = lines[grid.owner(hit.seg)]!;
         const oi = grid.index(hit.seg);
@@ -517,6 +541,7 @@ export function buildGraph(inp: GraphInput): RoadGraph {
     return id;
   };
   const edges: RoadEdge[] = [];
+  const edgePieces: Piece[] = [];
   for (const L of lines) {
     if (L.removed) continue;
     // Cuts: junctions, plus structure joints for trunk lines.
@@ -554,9 +579,11 @@ export function buildGraph(inp: GraphInput): RoadGraph {
     for (let k = 0; k + 1 < clean.length; k++) {
       const c0 = clean[k]!, c1 = clean[k + 1]!;
       if (c0.node === c1.node || c1.s - c0.s < 1) continue;
-      edges.push(makeEdge(edges.length, L, c0.s, c1.s, nodes[c0.node]!, nodes[c1.node]!, inp));
+      edgePieces.push({ L, s0: c0.s, s1: c1.s, a: c0.node, b: c1.node });
     }
   }
+  relaxNodeHeights(nodes, edgePieces);
+  for (const pc of edgePieces) edges.push(makeEdge(edges.length, pc.L, pc.s0, pc.s1, nodes[pc.a]!, nodes[pc.b]!, inp));
   // Remove duplicate edges (same node pair, overlapping) keeping the most important.
   const pairSeen = new Map<string, number>();
   const keep = new Uint8Array(edges.length).fill(1);
@@ -573,6 +600,24 @@ export function buildGraph(inp: GraphInput): RoadGraph {
       keep[prev] = 0;
       pairSeen.set(k, e.id);
     } else keep[e.id] = 0;
+  }
+  // Drop dead-end stubs shorter than STUB_MIN (overshoots past a junction), repeatedly.
+  const STUB_MIN = 8;
+  for (let pass = 0; pass < 3; pass++) {
+    const deg = new Int32Array(nodes.length);
+    for (const e of edges) if (keep[e.id]) {
+      deg[e.a]!++;
+      deg[e.b]!++;
+    }
+    let removed = 0;
+    for (const e of edges) {
+      if (!keep[e.id] || e.length >= STUB_MIN) continue;
+      if ((deg[e.a] === 1) !== (deg[e.b] === 1)) {
+        keep[e.id] = 0;
+        removed++;
+      }
+    }
+    if (!removed) break;
   }
   const finalEdges: RoadEdge[] = [];
   for (const e of edges) {
@@ -643,6 +688,15 @@ function makeEdge(id: number, L: Line, s0: number, s1: number, A: RoadNode, B: R
     const span = s1 - s0;
     const total = cum[cum.length - 1]! || 1;
     y = pts2.map((_, k) => trunkY(L, s0 + (cum[k]! / total) * span));
+    // A junction shared with a more important road takes that road's height: blend the
+    // difference in over up to 80 m instead of a step in the last segment.
+    const d0 = A.y - y[0]!, d1 = B.y - y[y.length - 1]!;
+    const ramp = Math.min(80, total / 2);
+    for (let k = 0; k < y.length; k++) {
+      const c = cum[k]!;
+      if (c < ramp) y[k]! += d0 * (1 - c / ramp);
+      if (total - c < ramp) y[k]! += d1 * (1 - (total - c) / ramp);
+    }
     y[0] = A.y;
     y[y.length - 1] = B.y;
     const st = L.trunk.structure;
@@ -687,6 +741,47 @@ function layoutOf(a: Attrs): { lanesF: number; lanesB: number; oneWay: boolean; 
   // Local one-way streets have parking both sides; avenues with 2 lanes get a median.
   const section: CrossSection = a.cls === 'collector' && a.lanes >= 2 ? { ...base, median: 2.5 } : base;
   return { lanesF: a.lanes, lanesB: a.oneWay ? 0 : a.lanes, oneWay: a.oneWay, section };
+}
+
+interface Piece {
+  L: Line;
+  s0: number;
+  s1: number;
+  a: number;
+  b: number;
+}
+
+/**
+ * Street junction heights start on the terrain; where two junctions of a street piece differ
+ * more than the class's grade allows over its length (a side street meeting an arterial in a
+ * cutting, a short link up a bank), the free (non-trunk) ends are moved towards each other —
+ * Gauss–Seidel passes of a Lipschitz projection, trunk nodes fixed. The street profiles and the
+ * terrain grading then cut and fill to the new heights.
+ */
+function relaxNodeHeights(nodes: RoadNode[], pieces: readonly Piece[]): void {
+  const fixed = new Uint8Array(nodes.length);
+  for (const pc of pieces) if (pc.L.trunk) fixed[pc.a] = fixed[pc.b] = 1;
+  const street = pieces.filter((pc) => !pc.L.trunk);
+  for (let pass = 0; pass < 200; pass++) {
+    let worst = 0;
+    for (const pc of street) {
+      const A = nodes[pc.a]!, B = nodes[pc.b]!;
+      const lim = CLASS_PARAMS[pc.L.attrs.cls].maxGrade * 0.9 * (pc.s1 - pc.s0);
+      const d = B.y - A.y;
+      const ex = Math.abs(d) - lim;
+      if (ex <= 1e-3) continue;
+      worst = Math.max(worst, ex);
+      const sg = Math.sign(d);
+      if (fixed[pc.a] && fixed[pc.b]) continue;
+      if (fixed[pc.a]) B.y -= sg * ex;
+      else if (fixed[pc.b]) A.y += sg * ex;
+      else {
+        A.y += (sg * ex) / 2;
+        B.y -= (sg * ex) / 2;
+      }
+    }
+    if (worst < 0.01) break;
+  }
 }
 
 function trunkY(L: Line, s: number): number {
@@ -761,6 +856,33 @@ function pickAhead(e: RoadEdge, fromA: boolean): number {
   }
   for (let i = k - 2; i >= 0; i--) if (e.length - e.cum[i]! >= Math.min(10, e.length * 0.5)) return i;
   return 0;
+}
+
+/**
+ * A straight connector must be drivable: end-to-end grade within CONNECTOR_GRADE and no 30 m
+ * stretch of the ground under it steeper than twice that (the profile cuts and fills the rest).
+ */
+export const CONNECTOR_GRADE = 0.14;
+
+function connectorGradeOk(a: Vec2, b: Vec2, terrain: { height(x: number, z: number): number }): boolean {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (len < 1) return true;
+  const ha = terrain.height(a[0], a[1]), hb = terrain.height(b[0], b[1]);
+  if (Math.abs(hb - ha) / len > CONNECTOR_GRADE) return false;
+  const n = Math.max(1, Math.ceil(len / 10));
+  let prev = ha;
+  const step = len / n;
+  const win: number[] = [ha];
+  for (let k = 1; k <= n; k++) {
+    const t = k / n;
+    const h = terrain.height(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+    win.push(h);
+    const back = Math.max(0, win.length - 1 - Math.ceil(30 / step));
+    if (Math.abs(h - win[back]!) / (step * (win.length - 1 - back)) > 2 * CONNECTOR_GRADE) return false;
+    prev = h;
+  }
+  void prev;
+  return true;
 }
 
 /** A straight connector must stay on allowed ground and not cross any road (other than its ends). */
