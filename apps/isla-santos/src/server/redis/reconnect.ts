@@ -4,10 +4,13 @@ import { LocalTtlMap } from './localTtl';
 import type { RedisLink } from './redis';
 
 /**
- * Short-lived reconnect tokens. The server hands one to a client in Welcome; if the
- * connection drops, the client presents it in its next Hello (with a valid access token for
- * the same account) within RECONNECT_GRACE_S to resume its slot, character and entity in
- * the same session instead of joining from scratch.
+ * Short-lived reconnect tokens. The server hands one to a client in Welcome (mint()); when
+ * that connection drops while the player is in a session, the server stores where the
+ * player is held under the token (put()). The client presents the token in its next Hello
+ * (with a valid access token for the same account) within RECONNECT_GRACE_S: the server it
+ * reaches finds the grant and either resumes the player (it holds it) or redirects the client
+ * to the server that does. A server that holds a player also resumes it by account alone,
+ * so the token matters when a load balancer sends the reconnect to another process.
  *
  *   reconnect:<sha256(token)>  ->  JSON ReconnectGrant   (EX = grace period)
  *
@@ -39,21 +42,32 @@ export class ReconnectTokens {
     this.#local = new LocalTtlMap<ReconnectGrant>(100_000);
   }
 
+  /** A fresh token with nothing stored yet (handed out in Welcome). */
+  mint(): string {
+    return randomBytes(24).toString('base64url');
+  }
+
+  /** Mint a token and store its grant at once. */
   async issue(grant: ReconnectGrant): Promise<string> {
-    const token = randomBytes(24).toString('base64url');
+    const token = this.mint();
+    await this.put(token, grant);
+    return token;
+  }
+
+  /** Store (or replace) the grant behind a minted token for the grace period. */
+  async put(token: string, grant: ReconnectGrant): Promise<void> {
     const key = digest(token);
     if (this.link?.available) {
       try {
         // Redis is the single source of truth while it is up: no local copy, so a token
         // used on another server cannot be used again here.
         await this.link.client.set(this.link.key('reconnect', key), JSON.stringify(grant), 'EX', this.ttlS);
-        return token;
+        return;
       } catch (err) {
-        this.log.debug({ err }, '[reconnect] redis issue failed, token is local to this process');
+        this.log.debug({ err }, '[reconnect] redis put failed, token is local to this process');
       }
     }
     this.#local.set(key, grant, this.ttlS * 1000);
-    return token;
   }
 
   /** The grant if the token is valid, unexpired, unused and belongs to `accountId`. */

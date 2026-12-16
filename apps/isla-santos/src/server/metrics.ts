@@ -103,6 +103,14 @@ export class ServerMetrics {
   movesRejected = 0;
   movesAccepted = 0;
   protocolErrors = 0;
+  snapshotsSent = 0;
+  /** Snapshots not sent because the client's socket was backed up. */
+  snapshotsSkipped = 0;
+  shotsAccepted = 0;
+  shotsRejected = 0;
+  rpcCalls = 0;
+  rpcErrors = 0;
+  chatMessages = 0;
   readonly startedAt = Date.now();
   #cpuLast = process.cpuUsage();
   #cpuLastAt = performance.now();
@@ -146,6 +154,13 @@ export class ServerMetrics {
       movesAccepted: this.movesAccepted,
       movesRejected: this.movesRejected,
       protocolErrors: this.protocolErrors,
+      snapshotsSent: this.snapshotsSent,
+      snapshotsSkipped: this.snapshotsSkipped,
+      shotsAccepted: this.shotsAccepted,
+      shotsRejected: this.shotsRejected,
+      rpcCalls: this.rpcCalls,
+      rpcErrors: this.rpcErrors,
+      chatMessages: this.chatMessages,
       cpuPercent: Math.round(this.#cpuPercent * 10) / 10,
       memory: { rssMb: Math.round(mem.rss / 1048576), heapUsedMb: Math.round(mem.heapUsed / 1048576) },
       uptimeS: Math.round((Date.now() - this.startedAt) / 1000),
@@ -167,6 +182,13 @@ export interface MetricsTick {
   movesAccepted: number;
   movesRejected: number;
   protocolErrors: number;
+  snapshotsSent: number;
+  snapshotsSkipped: number;
+  shotsAccepted: number;
+  shotsRejected: number;
+  rpcCalls: number;
+  rpcErrors: number;
+  chatMessages: number;
   cpuPercent: number;
   memory: { rssMb: number; heapUsedMb: number };
   uptimeS: number;

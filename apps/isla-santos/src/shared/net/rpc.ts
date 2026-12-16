@@ -122,6 +122,8 @@ export const EventKind = {
   MissionCheckpoint: 'mission.checkpoint',
   /** To everyone: { netId } */
   VehicleDestroyed: 'vehicle.destroyed',
+  /** To players within 300 m of the shooter: { by: entity, w: weapon id, o: [x,y,z], d: [x,y,z] } */
+  Shot: 'shot',
   /** To everyone: { accountId, id } */
   SessionOwner: 'session.owner',
   /** To everyone: { reason } before the server closes the connection (code 1012). */

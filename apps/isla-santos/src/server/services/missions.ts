@@ -106,6 +106,24 @@ export class MissionService {
     });
   }
 
+  /**
+   * Record that the game simulation saw the player reach checkpoint `index` of the attempt
+   * (from its validated position) at `atMs`. Only the next checkpoint in order is recorded.
+   * Returns false if the attempt is not active or the index is not the next one.
+   */
+  async recordCheckpoint(characterId: string, attemptId: string, index: number, atMs: number): Promise<boolean> {
+    assertAttemptId(attemptId);
+    return this.db.tx(async (tx) => {
+      const attempt = await lockAttempt(tx, characterId, attemptId);
+      if (!attempt || attempt.status !== 'active') return false;
+      const def = catalog.mission(attempt.missionId);
+      if (!def || index !== attempt.checkpoints.length || index >= def.checkpoints.length) return false;
+      const t = Math.max(0, Math.round(atMs - attempt.startedAt.getTime()));
+      await setAttemptCheckpoints(tx, attempt.id, [...attempt.checkpoints, { i: index, t }]);
+      return true;
+    });
+  }
+
   async complete(characterId: string, attemptId: string): Promise<CompleteResult> {
     assertAttemptId(attemptId);
     const now = this.clock();

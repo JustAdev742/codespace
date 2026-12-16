@@ -8,11 +8,11 @@ import { GameError, ErrorCode } from '../errors';
 import type { Db, Tx } from '../db/db';
 import { audit } from '../db/repo/audit';
 import { insertBusiness, listBusinesses, lockBusiness, updateBusiness, type Business } from '../db/repo/businesses';
-import { getCharacter } from '../db/repo/characters';
+import { addReputation, getCharacter } from '../db/repo/characters';
 import { addAmmo, addItem, getInventory, insertWeapon } from '../db/repo/inventory';
 import { getBalances, runLedgerOp, statement, type Balances, type LedgerBodyResult, type LedgerOutcome, type LedgerStatementLine, type PostingLine } from '../db/repo/ledger';
 import { insertProperty, listProperties, type OwnedProperty } from '../db/repo/properties';
-import { insertVehicle, listVehicles, lockVehicle, occupiedSlots, restoreDestroyedVehicle, setVehicleInsured, type OwnedVehicle, type SlotRef } from '../db/repo/vehicles';
+import { insertVehicle, listVehicles, lockVehicle, occupiedSlots, repairVehicleRow, restoreDestroyedVehicle, setVehicleInsured, type OwnedVehicle, type SlotRef } from '../db/repo/vehicles';
 import type { Log } from '../log';
 
 /**
@@ -32,6 +32,13 @@ import type { Log } from '../log';
  */
 
 export type PaySource = 'cash' | 'bank' | 'auto';
+
+/** Repair price: this share of the list price per unit of missing condition, at least REPAIR_MIN. */
+export const REPAIR_RATE = 0.04;
+export const REPAIR_MIN = 50;
+/** Business sales earn 1 XP per this many dollars, capped per sale. */
+export const SALE_XP_PER_DOLLARS = 100;
+export const SALE_XP_MAX = 2_000;
 const PAY_SOURCES: readonly PaySource[] = ['cash', 'bank', 'auto'];
 
 /** Client idempotency key format (the RPC envelope's `idem`). */
@@ -265,22 +272,55 @@ export class Economy {
     });
   }
 
-  /** Sell all produced stock; the proceeds are paid in cash from system:mint. */
-  async sellStock(characterId: string, key: string, p: { businessId: unknown }): Promise<EconomyResult<{ business: BusinessDto; units: number; payout: number }>> {
+  /**
+   * Sell all produced stock; the proceeds are paid in cash from system:mint. Selling is a
+   * verified activity (the stock was produced by the server's own simulation): it earns
+   * reputation XP, one point per SALE_XP_PER_DOLLARS dollars, at most SALE_XP_MAX per sale.
+   */
+  async sellStock(characterId: string, key: string, p: { businessId: unknown }): Promise<EconomyResult<{ business: BusinessDto; units: number; payout: number; xp: number; repLevel: number }>> {
     const businessId = id(p.businessId, 'businessId');
     return this.#op(characterId, 'sellStock', key, 'business.sale', { businessId }, async (tx) => {
       const { biz, def, state } = await this.#lockBusiness(tx, characterId, businessId);
       if (state.stock <= 0) throw new GameError(ErrorCode.InvalidState, 'nothing to sell yet');
       const payout = businessSaleValue(def, state.stock, state.upgrades);
       const updated = await updateBusiness(tx, biz.id, { ...state, stock: 0, earned: payout });
-      await audit(tx, { action: 'economy.business', characterId, details: { op: 'sale', businessId, units: state.stock, payout } });
+      const xp = Math.min(SALE_XP_MAX, Math.floor(payout / SALE_XP_PER_DOLLARS));
+      const rep = await addReputation(tx, characterId, xp);
+      await audit(tx, { action: 'economy.business', characterId, details: { op: 'sale', businessId, units: state.stock, payout, xp } });
       return {
-        result: { business: businessDto(updated), units: state.stock, payout },
+        result: { business: businessDto(updated), units: state.stock, payout, xp, repLevel: rep.repLevel },
         lines: [
           { system: 'system:mint', amount: -payout },
           { characterId, kind: 'cash', amount: payout },
         ],
       };
+    });
+  }
+
+  // --- vehicle repair ----------------------------------------------------------------------
+
+  /**
+   * Repair a vehicle to full condition. The price is REPAIR_RATE of the list price per unit
+   * of missing condition (at least REPAIR_MIN). The condition is the garage's record, or
+   * `live.condition` when the vehicle is out in the caller's game session (the session's
+   * server-side damage, never a client value); the caller resets the live damage on success.
+   */
+  async repairVehicle(
+    characterId: string, key: string, p: { vehicleId: unknown; pay?: unknown }, live: { condition: number } | null = null,
+  ): Promise<EconomyResult<{ vehicle: VehicleDto; price: number }>> {
+    const vehicleId = id(p.vehicleId, 'vehicleId');
+    const pay = paySource(p.pay);
+    return this.#op(characterId, 'repairVehicle', key, 'vehicle.repair', { vehicleId, pay }, async (tx, b) => {
+      const v = await lockVehicle(tx, characterId, vehicleId);
+      if (!v) throw new GameError(ErrorCode.NotFound, 'vehicle not found');
+      if (v.state === 'destroyed') throw new GameError(ErrorCode.InvalidState, 'a destroyed vehicle needs an insurance claim');
+      if (v.state === 'out' && !live) throw new GameError(ErrorCode.InvalidState, 'vehicle is out in another session');
+      const condition = v.state === 'out' && live ? live.condition : v.condition;
+      if (condition >= 0.999) throw new GameError(ErrorCode.InvalidState, 'nothing to repair');
+      const price = Math.max(REPAIR_MIN, Math.round(listPrice(v) * REPAIR_RATE * (1 - condition)));
+      const repaired = await repairVehicleRow(tx, v.id);
+      await audit(tx, { action: 'economy.repair', characterId, details: { vehicleId, condition: Math.round(condition * 1000) / 1000, price } });
+      return { result: { vehicle: vehicleDto(repaired), price }, lines: paymentLines(characterId, b, price, pay) };
     });
   }
 

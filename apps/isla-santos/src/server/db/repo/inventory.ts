@@ -60,6 +60,20 @@ export async function consumeItem(q: Queryable, characterId: string, itemId: str
   return consumeQuantity(q, 'inventory_items', 'item_id', characterId, itemId, n);
 }
 
+/**
+ * Charge rounds fired in a game session (flushed in batches, so the count may already be
+ * lower after a purchase/refund race): never goes below zero. Returns the new quantity.
+ */
+export async function spendAmmo(q: Queryable, characterId: string, ammoId: string, n: number): Promise<number> {
+  if (!Number.isSafeInteger(n) || n <= 0) return 0;
+  const { rows } = await q.query<{ quantity: number }>(
+    `UPDATE inventory_ammo SET quantity = GREATEST(0, quantity - $3), updated_at = now()
+      WHERE character_id = $1 AND ammo_id = $2 RETURNING quantity`,
+    [characterId, ammoId, n],
+  );
+  return rows[0]?.quantity ?? 0;
+}
+
 type QtyTable = 'inventory_ammo' | 'inventory_items';
 type QtyCol = 'ammo_id' | 'item_id';
 

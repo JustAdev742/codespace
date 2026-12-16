@@ -192,6 +192,22 @@ export async function restoreDestroyedVehicle(tx: Tx, vehicleId: string): Promis
   return toVehicle(rows[0]);
 }
 
+/** Repair to full condition (inside the repair's ledger transaction). */
+export async function repairVehicleRow(tx: Tx, vehicleId: string): Promise<OwnedVehicle> {
+  const { rows } = await tx.query<Row>(
+    `UPDATE owned_vehicles SET condition = 1, updated_at = now() WHERE id = $1 AND state IN ('stored', 'out') RETURNING ${COLS}`,
+    [vehicleId],
+  );
+  if (!rows[0]) throw new GameError(ErrorCode.InvalidState, 'vehicle cannot be repaired');
+  return toVehicle(rows[0]);
+}
+
+/** Vehicles some game session has out, with the session ids (housekeeping of dead sessions). */
+export async function outSessionIds(q: Queryable): Promise<string[]> {
+  const { rows } = await q.query<{ out_session_id: string }>("SELECT DISTINCT out_session_id FROM owned_vehicles WHERE state = 'out' AND out_session_id IS NOT NULL");
+  return rows.map((r) => r.out_session_id);
+}
+
 export async function setVehicleInsured(tx: Tx, vehicleId: string): Promise<void> {
   const r = await tx.query('UPDATE owned_vehicles SET insured = true, updated_at = now() WHERE id = $1 AND NOT insured', [vehicleId]);
   if (r.rowCount === 0) throw new GameError(ErrorCode.InvalidState, 'vehicle is already insured');
