@@ -389,14 +389,17 @@ npx tsx tests/load/bots.ts --bots 8,16,32,64 --layout downtown  # about 6 minute
 | `cluster.test.ts` | two servers sharing PostgreSQL and Redis: matchmaking on one lands in the other's session through Redirect and a single-use admission ticket, the players see each other, cluster totals in `/metrics`; a reconnect token presented to the wrong server redirects to the holding server, which resumes the character |
 | `src/server/game/movement.test.ts` | validator and interest grid unit tests |
 
-## Client integration (requests to the principal)
+## Client integration (not done yet)
 
-The browser client must, in `src/client/net` (not written yet): follow the flow of
-`src/server/testing/gameClient.ts` (Hello with the access token, Join, Move at 20 Hz with the
-newest snapshot seq and correction id, adopt every Correction including `seat`/`exit`/`respawn`,
-decode snapshots with `SnapshotDecoder`); keep the character controller and vehicle physics inside
-`MOVEMENT_LIMITS` and `VEHICLE_CLASSES`; and, if it uses the procedural terrain, run the server
-with `WORLD_COLLISION=terrain` and the same `WORLD_SEED`.
+The browser client does not speak this protocol yet: `src/client/net/index.ts`
+(`registerServices`) is still a stub. The client side has to follow the flow of
+`src/server/testing/gameClient.ts`: Hello with the access token, Join, Move at 20 Hz with the
+newest snapshot seq and correction id, adopt every Correction including `seat`, `exit` and
+`respawn`, decode snapshots with `SnapshotDecoder`, call RPCs with idempotency keys. The
+character controller and the vehicle physics must stay inside `MOVEMENT_LIMITS` and
+`VEHICLE_CLASSES` (`src/shared/services`), or honest players get corrected. If the client walks on
+the procedural terrain, run the server with `WORLD_COLLISION=terrain` and the client's
+`WORLD_SEED`.
 
 ## Known limitations
 
