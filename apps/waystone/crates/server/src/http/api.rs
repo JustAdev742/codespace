@@ -101,7 +101,9 @@ async fn events(State(s): State<ServerState>) -> Sse<impl Stream<Item = Result<E
                 Err(RecvError::Closed) => return None,
             }
         }
-    });
+    })
+    // The stream never ends by itself; it must not hold the server open when told to stop.
+    .take_until(s.stop.clone().cancelled_owned());
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(20)))
 }
 
@@ -313,7 +315,7 @@ async fn turn(State(s): State<ServerState>, Path(id): Path<String>, ApiJson(req)
     tokio::spawn(async move {
         let _ = app.turn(&id, req, tx).await;
     });
-    let stream = UnboundedReceiverStream::new(rx).map(|event| Ok(sse_json(&event)));
+    let stream = UnboundedReceiverStream::new(rx).map(|event| Ok(sse_json(&event))).take_until(s.stop.clone().cancelled_owned());
     Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
 }
 

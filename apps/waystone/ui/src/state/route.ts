@@ -254,6 +254,7 @@ export function strategyLabel(strategy: string): string {
 const CHECK_LABEL: Record<string, string> = {
   complete: 'Complete',
   arithmetic: 'Arithmetic',
+  calculator: 'Calculator',
   runs: 'Code runs',
   tests: 'Build or tests',
   syntax: 'Syntax',

@@ -6,7 +6,7 @@ import * as ep from '../../api/endpoints';
 import type { DocumentInfo, Message } from '../../api/types';
 import { Dialog } from '../../components/overlay';
 import { CopyButton, ErrorNote, IconButton } from '../../components/ui';
-import { useAction } from '../../lib/hooks';
+import { useAction, useReducedMotion } from '../../lib/hooks';
 import { retrievalLabel } from '../../state/route';
 import { toast, useApp } from '../../state/app';
 import { announceBoundary, isAgentTurn, isFinished, type LiveTurn } from '../../state/turn';
@@ -243,6 +243,18 @@ export const AssistantMessage = memo(function AssistantMessage({ message, showRe
   const [workedOpen, setWorkedOpen] = useState(message.content.trim() === '');
   const bodyRef = useRef<HTMLDivElement>(null);
   const cardId = useId();
+  const cardRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+  // Opening the card scrolls it into view: below the last answer it would open under the composer.
+  const toggleCard = () => {
+    if (route.inPanel) {
+      route.select(message.seq, 'route');
+      return;
+    }
+    const opening = !open;
+    setOpen(opening);
+    if (opening) window.requestAnimationFrame(() => cardRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }));
+  };
   const card = message.route;
   const agent = card?.agent ?? null;
   const expanded = route.inPanel ? route.selected : open;
@@ -280,7 +292,7 @@ export const AssistantMessage = memo(function AssistantMessage({ message, showRe
       </div>
       <div className="msg__foot">
         {card ? (
-          <TrailBar card={card} expanded={expanded} controls={route.inPanel ? PANEL_ID : cardId} onToggle={() => (route.inPanel ? route.select(message.seq, 'route') : setOpen((value) => !value))} />
+          <TrailBar card={card} expanded={expanded} controls={route.inPanel ? PANEL_ID : cardId} onToggle={toggleCard} />
         ) : (
           <span className="msg__noroute">No route was recorded for this answer.</span>
         )}
@@ -297,7 +309,7 @@ export const AssistantMessage = memo(function AssistantMessage({ message, showRe
         </div>
       </div>
       {card && !route.inPanel && (
-        <div id={cardId} className="msg__card" hidden={!open}>
+        <div id={cardId} ref={cardRef} className="msg__card" hidden={!open}>
           {open && <RouteDetails card={card} focusSource={focusSource} />}
         </div>
       )}

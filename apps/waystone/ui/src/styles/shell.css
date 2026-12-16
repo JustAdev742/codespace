@@ -296,6 +296,9 @@
 }
 
 .device__loaded {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
   padding-left: var(--s-2);
   border-left: 1px solid var(--line-strong);
   color: var(--ink-3);
@@ -679,6 +682,7 @@
 .extlink {
   display: inline-flex;
   align-items: center;
+  min-block-size: 24px;
   gap: var(--s-1);
   font-size: var(--text-sm);
   font-weight: 600;

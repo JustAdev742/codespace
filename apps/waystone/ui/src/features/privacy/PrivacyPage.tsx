@@ -36,36 +36,36 @@ function words(value: string): string {
 function EgressTable({ rows }: { rows: EgressRow[] }) {
   return (
     <div className="tablewrap" tabIndex={0} role="region" aria-label="Network ledger">
-      <table className="table">
+      <table className="table table--stack" role="table">
         <caption className="sr-only">Every network request Waystone made, newest first</caption>
-        <thead>
-          <tr>
-            <th scope="col">When</th>
-            <th scope="col">Purpose</th>
-            <th scope="col">Where to</th>
-            <th scope="col">Outcome</th>
-            <th scope="col" className="num">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">When</th>
+            <th scope="col" role="columnheader">Purpose</th>
+            <th scope="col" role="columnheader">Where to</th>
+            <th scope="col" role="columnheader">Outcome</th>
+            <th scope="col" role="columnheader" className="num">
               Received
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => (
-            <tr key={row.id}>
-              <td className="nowrap tnum">{formatDateTime(row.ts)}</td>
-              <td>{words(row.purpose)}</td>
-              <td>
+            <tr key={row.id} role="row">
+              <td role="cell" data-label="When" className="nowrap tnum">{formatDateTime(row.ts)}</td>
+              <td role="cell" data-label="Purpose">{words(row.purpose)}</td>
+              <td role="cell" data-label="Where to">
                 <span className="mono break">{row.host}</span>
                 {row.path && <span className="table__sub mono break">{row.path}</span>}
               </td>
-              <td>
+              <td role="cell" data-label="Outcome">
                 {row.allowed ? (
                   <span className="badge badge--outline">Sent{row.status !== null ? ` · answered ${row.status}` : ' · no answer'}</span>
                 ) : (
                   <span className="badge badge--ochre">Blocked before it left</span>
                 )}
               </td>
-              <td className="num nowrap">{row.allowed ? formatBytes(row.bytes_received) : '—'}</td>
+              <td role="cell" data-label="Received" className="num nowrap">{row.allowed ? formatBytes(row.bytes_received) : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -77,23 +77,23 @@ function EgressTable({ rows }: { rows: EgressRow[] }) {
 function AuditTable({ rows }: { rows: AuditRow[] }) {
   return (
     <div className="tablewrap" tabIndex={0} role="region" aria-label="Permissions ledger">
-      <table className="table">
+      <table className="table table--stack" role="table">
         <caption className="sr-only">Every permission decision, newest first</caption>
-        <thead>
-          <tr>
-            <th scope="col">When</th>
-            <th scope="col">What</th>
-            <th scope="col">Details</th>
-            <th scope="col">Decision</th>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">When</th>
+            <th scope="col" role="columnheader">What</th>
+            <th scope="col" role="columnheader">Details</th>
+            <th scope="col" role="columnheader">Decision</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => (
-            <tr key={row.id}>
-              <td className="nowrap tnum">{formatDateTime(row.ts)}</td>
-              <td className="nowrap">{KIND_LABEL[row.kind] ?? words(row.kind)}</td>
-              <td className="break">{row.summary}</td>
-              <td>{decisionText(row.decision)}</td>
+            <tr key={row.id} role="row">
+              <td role="cell" data-label="When" className="nowrap tnum">{formatDateTime(row.ts)}</td>
+              <td role="cell" data-label="What" className="nowrap">{KIND_LABEL[row.kind] ?? words(row.kind)}</td>
+              <td role="cell" data-label="Details" className="break">{row.summary}</td>
+              <td role="cell" data-label="Decision">{decisionText(row.decision)}</td>
             </tr>
           ))}
         </tbody>

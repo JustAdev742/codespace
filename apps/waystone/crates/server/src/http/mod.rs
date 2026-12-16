@@ -22,7 +22,9 @@ use serde::de::DeserializeOwned;
 use serde_json::json;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
 use waystone_core::Error;
 use waystone_core::app::App;
 
@@ -31,6 +33,8 @@ pub struct ServerState {
     pub app: Arc<App>,
     token: Arc<str>,
     port: u16,
+    /// Cancelled when the server is told to stop: endless streams end on it.
+    pub stop: CancellationToken,
 }
 
 impl ServerState {
@@ -135,8 +139,8 @@ async fn guard(State(state): State<ServerState>, req: Request, next: Next) -> Re
     response
 }
 
-pub fn router(app: Arc<App>, token: &str, port: u16) -> Router {
-    let state = ServerState { app, token: Arc::from(token), port };
+pub fn router(app: Arc<App>, token: &str, port: u16, stop: CancellationToken) -> Router {
+    let state = ServerState { app, token: Arc::from(token), port, stop };
     Router::new().nest("/api", api::routes()).nest("/v1", openai::routes()).fallback(assets::serve).layer(middleware::from_fn_with_state(state.clone(), guard)).with_state(state)
 }
 
@@ -147,15 +151,59 @@ pub async fn bind(port: u16) -> std::io::Result<(TcpListener, u16)> {
     Ok((listener, port))
 }
 
-/// Serve until `shutdown` resolves.
+/// How long requests still open when the stop signal comes may take to finish.
+const STOP_GRACE: Duration = Duration::from_secs(5);
+
+/// Serve until `shutdown` resolves. Event streams end at once; any other request still open
+/// gets `STOP_GRACE` to finish. A graceful shutdown alone would wait for every connection, and
+/// an open browser tab's event stream never ends by itself.
 pub async fn serve(app: Arc<App>, listener: TcpListener, token: &str, shutdown: impl Future<Output = ()> + Send + 'static) -> std::io::Result<()> {
     let port = listener.local_addr()?.port();
-    axum::serve(listener, router(app, token, port)).with_graceful_shutdown(shutdown).await
+    let stop = CancellationToken::new();
+    let signal = {
+        let stop = stop.clone();
+        async move {
+            shutdown.await;
+            stop.cancel();
+        }
+    };
+    let server = axum::serve(listener, router(app, token, port, stop.clone())).with_graceful_shutdown(signal);
+    let deadline = async move {
+        stop.cancelled().await;
+        tokio::time::sleep(STOP_GRACE).await;
+    };
+    tokio::select! {
+        result = async move { server.await } => result,
+        () = deadline => {
+            tracing::warn!("requests were still open {} s after the stop signal; stopping anyway", STOP_GRACE.as_secs());
+            Ok(())
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn stopping_does_not_wait_for_an_open_event_stream() {
+        use waystone_core::app::AppConfig;
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::open(AppConfig::new(dir.path())).await.unwrap();
+        let (listener, port) = bind(0).await.unwrap();
+        let token = "stop-test-token-0123456789";
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(serve(app, listener, token, async move {
+            let _ = rx.await;
+        }));
+        // A browser tab keeps this stream open for as long as it is open.
+        let events = reqwest::Client::new().get(format!("http://127.0.0.1:{port}/api/events")).bearer_auth(token).send().await.unwrap();
+        assert!(events.status().is_success(), "{}", events.status());
+        tx.send(()).unwrap();
+        let stopped = tokio::time::timeout(Duration::from_secs(3), server).await;
+        assert!(stopped.is_ok(), "the server was still waiting for the event stream 3 s after the stop signal");
+        drop(events);
+    }
 
     #[test]
     fn tokens_are_compared_in_full() {

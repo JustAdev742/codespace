@@ -17,10 +17,11 @@ use crate::retrieve::check_citations;
 use crate::route::{Answered, Classification, Plan, RouteCard, Rung, SourceRef, Stage, StageOutcome, Strategy, TaskKind};
 use crate::workspace::Approval;
 use async_trait::async_trait;
+use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_util::sync::CancellationToken;
@@ -114,6 +115,37 @@ pub fn calculator_spec() -> ToolSpec {
     }
 }
 
+/// Whether `text` states the calculator result `result`: the same number (thousands commas and
+/// trailing zeros aside), or the result rounded to the decimals the text writes.
+fn states_number(text: &str, result: &str) -> bool {
+    static NUMBER: OnceLock<Regex> = OnceLock::new();
+    let re = NUMBER.get_or_init(|| Regex::new(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?").expect("number pattern"));
+    fn canonical(n: &str) -> String {
+        let n = n.trim_start_matches('-').replace(',', "");
+        if n.contains('.') { n.trim_end_matches('0').trim_end_matches('.').to_string() } else { n }
+    }
+    let want = canonical(result);
+    if want.is_empty() {
+        return false;
+    }
+    let exact: Option<f64> = want.parse().ok();
+    re.find_iter(text).any(|m| {
+        let got = canonical(m.as_str());
+        if got == want {
+            return true;
+        }
+        // Rounded: "33.33" for 33.3333…, but never a bare integer for a fraction.
+        let decimals = got.split_once('.').map_or(0, |(_, d)| d.len());
+        match (exact, got.parse::<f64>()) {
+            (Some(r), Ok(g)) if decimals > 0 => {
+                let scale = 10f64.powi(decimals as i32);
+                ((r.abs() * scale).round() / scale - g).abs() < 0.5 / scale
+            }
+            _ => false,
+        }
+    })
+}
+
 /// Run the calculator tool on raw JSON arguments. Errors come back as text for the model.
 pub fn run_calculator(arguments: &str) -> String {
     let expression = serde_json::from_str::<Value>(arguments).ok().and_then(|v| v.get("expression").and_then(|e| e.as_str()).map(str::to_string));
@@ -136,6 +168,8 @@ struct Draft {
     prompt_ms: f64,
     ms: u64,
     confidence: Option<Confidence>,
+    /// Expressions the calculator evaluated for this draft, with their exact results.
+    calculations: Vec<(String, String)>,
 }
 
 impl Draft {
@@ -285,6 +319,13 @@ impl TurnRunner {
             req.messages.push(ChatMessage::assistant_calls(said, calls.clone()));
             for call in &calls {
                 let result = run_calculator(&call.arguments);
+                if !result.starts_with("error") {
+                    let expression = serde_json::from_str::<Value>(&call.arguments)
+                        .ok()
+                        .and_then(|v| v.get("expression").and_then(|e| e.as_str()).map(str::to_string))
+                        .unwrap_or_default();
+                    draft.calculations.push((expression, result.clone()));
+                }
                 if let Some(ev) = events {
                     let _ = ev.send(TurnEvent::ToolCall { name: call.name.clone(), arguments: call.arguments.clone() });
                     let _ = ev.send(TurnEvent::ToolResult { name: call.name.clone(), result: result.clone() });
@@ -325,6 +366,12 @@ impl TurnRunner {
                     feedback = Some(format!("Some of the arithmetic in your answer is wrong: {}. Redo the working with the corrected values and give the complete corrected answer in the same format.", audit::describe(&a)));
                 }
             }
+        }
+
+        // A number the calculator computed, carried into the answer. One-sided: it says the
+        // arithmetic was exact, not that the right calculation was set up, and it never fails.
+        if let Some((expression, result)) = draft.calculations.iter().rev().find(|(_, r)| states_number(text, r)) {
+            checks.push(Check::new("calculator", true, format!("the answer gives the calculator's exact result {result} for {expression}")));
         }
 
         match kind {
@@ -758,6 +805,39 @@ mod tests {
         assert!(reqs[0].messages[0].content.contains("calculator tool is available"));
         assert_eq!(run_calculator("{\"expression\": \"2 +\"}").split(':').next(), Some("error"));
         assert!(run_calculator("not json").starts_with("error"));
+        // The card says the number came from the calculator.
+        let stage = &out.card.stages[0];
+        let calc = stage.checks.iter().find(|c| c.name == "calculator").expect("a calculator check");
+        assert!(calc.passed);
+        assert!(calc.detail.contains("432.9") && calc.detail.contains("18.5% of 2340"), "{}", calc.detail);
+    }
+
+    #[tokio::test]
+    async fn no_calculator_check_when_the_answer_drops_the_result() {
+        let user = "What is 18.5% of 2,340?";
+        let s = setup(user, Mode::Balanced, &[("pebble", 2.0)], false, false);
+        let m = models(vec![(
+            "pebble",
+            ScriptedEngine::new("pebble", |req| match req.messages.last() {
+                Some(last) if last.role == "tool" => Scripted::text("It is roughly four hundred."),
+                _ => Scripted::call("calculator", "{\"expression\": \"18.5% of 2340\"}"),
+            }),
+        )]);
+        let (out, _) = collect(&runner(m), input(&s, user, &[])).await;
+        assert!(out.card.stages[0].checks.iter().all(|c| c.name != "calculator"));
+    }
+
+    #[test]
+    fn a_stated_number_matches_the_calculators_result() {
+        assert!(states_number("The total is 1,560.", "1560"));
+        assert!(states_number("It is 156.", "156"));
+        assert!(states_number("It is 156.00 exactly.", "156"));
+        assert!(states_number("About 33.33 each.", "33.333333333333336"));
+        assert!(states_number("The change is -4 degrees.", "-4"));
+        assert!(!states_number("About 33 each.", "33.333333333333336"), "a bare integer is not a rounding of a fraction");
+        assert!(!states_number("It is 158.", "156"));
+        assert!(!states_number("It is 1156.", "156"));
+        assert!(!states_number("No numbers here.", "156"));
     }
 
     #[tokio::test]

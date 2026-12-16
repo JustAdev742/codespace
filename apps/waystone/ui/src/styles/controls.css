@@ -114,6 +114,8 @@
 }
 
 .linkbtn {
+  /* Inline padding grows the hit area to 24 px without moving the line. */
+  padding-block: 0.25em;
   color: var(--clay-ink);
   font-weight: 600;
   text-decoration: underline;
@@ -573,6 +575,54 @@
 .table .num {
   text-align: right;
   white-space: nowrap;
+}
+
+/* Narrow screens: each row becomes a small card of label and value. The table keeps its
+   semantics through explicit roles (display changes drop them in some browsers), and the
+   visible labels are hidden from assistive technology, which reads the real headers. */
+@media (max-width: 37.5rem) {
+  .table--stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table--stack,
+  .table--stack tbody,
+  .table--stack tr {
+    display: block;
+  }
+
+  .table--stack tr {
+    padding: var(--s-2) var(--s-3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .table--stack tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table--stack td,
+  .table--stack td.num {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--s-2);
+    padding: var(--s-1) 0;
+    border-bottom: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .table--stack td::before {
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    font-weight: 650;
+  }
 }
 
 /* ---- empty states ---- */

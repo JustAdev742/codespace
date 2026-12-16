@@ -70,7 +70,7 @@ function ChatEmpty() {
             <StoneGlyph tier="cobble" state="passed" scale={1.25} />
           </span>
           <span>
-            <strong>Checked.</strong> A mechanical check ran and passed: arithmetic recomputed, code run, JSON validated, or citations matched to your sources.
+            <strong>Checked.</strong> A mechanical check ran and passed: arithmetic recomputed or done by the calculator, code run, JSON validated, or citations matched to your sources.
           </span>
         </li>
         <li>

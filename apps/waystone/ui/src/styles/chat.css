@@ -333,6 +333,9 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Whatever is scrolled into view (a focused field, an opened card) stops clear of the
+     fade the composer draws over the thread's last few pixels. */
+  scroll-padding-bottom: var(--s-6);
 }
 
 .thread__inner {
