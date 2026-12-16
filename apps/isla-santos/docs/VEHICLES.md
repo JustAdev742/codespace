@@ -115,9 +115,14 @@ Still open with the online lane:
 ## Getting in and out
 
 - **Getting in.** Press F within 2.6 m of either front door of an empty car and the player takes
-  the driver's seat. Their body is hidden and its collider is off. The engine starts, and at night
-  the headlights come on, once a game clock exists. There is none yet, so they start off and L
-  turns them on.
+  the driver's seat. Their body is hidden and its collider is off. The engine starts, and the
+  headlights come on when `EnvironmentToken.night()` is above 0.32 (`gameplay/conditions.ts`;
+  without the environment lane it is always day). L switches them.
+- **Taking a car.** Parked cars and traffic cars can be entered too. Traffic is light-weight until
+  then; reaching for the door makes it a real `Vehicle` first (`VehicleSystem.materialise`,
+  docs/LIVING_WORLD.md). A car under AI control (`driver: 'ai'`) can be taken while it moves at up
+  to 7 m/s. `vehicle:taken` `{ vehicle, side }` is emitted and the AI lets go. The driver is
+  invisible in this round; the next stage pulls them out on `side`.
 - **Getting out.** Press F again: the car brakes to below 1.2 m/s (or for at most 4 s). The player
   then steps out at the driver's door, or the passenger's if something blocks the driver's side.
 - **Engine.** It switches off 45 s after the driver leaves.
@@ -201,13 +206,18 @@ Debug commands, from the console or tests through `window.__ISLA__.call(...)`:
 
 ## Known limits
 
-- **No traffic, and no parked cars in the city yet.** The city is not on this branch; traffic
-  comes after it.
+- **Traffic and parked cars** are in docs/LIVING_WORLD.md. Traffic cars are drawn instanced
+  (`gameplay/traffic/fleet.ts`) until something disturbs them; then they are ordinary `Vehicle`s
+  with `driver: 'ai'`.
 - **Other players' cars are not drawn yet.** The snapshot carries the car (`PlayerSnapshot.vehicle`),
   but remote players in a car are hidden.
 - **No animation to get in or out, no seated driver and no passengers.** The doors do not open.
 - **No damage.** Impacts add sound and a damage value (0–1) but nothing deforms, smokes or fails.
 - **No bailing out at speed.** F brakes to a stop first.
 - **No motorbikes, boats or aircraft.**
-- **The paint is baked into each model's texture.** Cars cannot be recoloured, and traffic will
-  need other bodies for variety.
+- **Paint.** The body colour is baked into each model's texture. `vehicles/paint.ts` repaints it in
+  the shader: texels close to the model's factory colour (`PAINT_KEYS`) take the new colour with
+  their shading kept, so trim, glass and lamps stay as they are. Traffic and parked cars get their
+  colours this way (`content/traffic.ts` `PAINTS`); `vehicle.visual.setPaint(css)` changes any
+  car's colour (null restores the factory one).
+  Models whose factory colour is close to trim colours can bleed slightly at the edges.

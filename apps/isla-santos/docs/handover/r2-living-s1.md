@@ -23,12 +23,19 @@ Branch `r2/living-s1`. Keep this file current. Design, measured costs and limits
   traffic (`offerEngine`).
 - Tests: `laneGraph.test.ts`, `sim.test.ts`, `soak.test.ts` (Node), `tests/e2e/traffic.spec.ts`.
 
-## In progress
-- docs/LIVING_WORLD.md with the measured costs (kinematic tier at 20/40/60/90 cars, physics car).
+- docs/LIVING_WORLD.md: design, measured costs (kinematic tier at 0/20/40/60/90 cars, a physics
+  car, lane graph build and memory, the soak), limits. docs/VEHICLES.md brought up to date.
 
-## Next
-- Visual review at junctions, night (trafficEnv darkroom until the sky lane is merged), rain.
-- Parked cars in estate driveways (plans have `driveway`); the plans have no car parks yet.
+## In progress
+- Finishing checks: full unit suite (passes), browser suite, tools/check-demo.mjs.
+
+## Next (stage 2 and later)
+- People: put each person's appearance behind a small description (body or model, clothing
+  colours per region, accessories, height, build) that the coming character system can fill;
+  never the same model with the same look twice in sight. Drivers get out on `vehicle:taken`.
+- Parked cars in estate driveways (plans have `BuildingPlan.driveway`, the client does not draw
+  driveways yet); the plans have no car parks.
+- Night and rain with the real sky lane once it is merged (until then `trafficEnv` darkroom).
 
 ## Known problems
 - About 0.3 % of connectors (tiny edges between overlapping junction boxes) meet their lanes at
