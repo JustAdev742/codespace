@@ -1,0 +1,75 @@
+# Isla Santos backend: PostgreSQL 16, Redis 7 and one game server process.
+#
+#   bash deploy/gen-secrets.sh                              # once: writes deploy/.env (gitignored)
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   curl -s localhost:8787/health
+#
+# Compose reads deploy/.env for the ${...} values below; the stack refuses to start while a
+# required secret is missing. Redis keeps no data on disk on purpose: it only holds
+# ephemeral state (presence, session registry, invites, rate limits, reconnect tokens);
+# everything durable lives in PostgreSQL (volume pgdata; back it up, see docs/BACKEND.md).
+name: isla-santos
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: isla_santos
+      POSTGRES_USER: isla_santos
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD is missing (run deploy/gen-secrets.sh)}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U isla_santos -d isla_santos"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    image: isla-santos-server:latest
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SERVER_PORT: "8787"
+      SERVER_PUBLIC_URL: ${SERVER_PUBLIC_URL:-ws://localhost:8787/ws}
+      SERVER_ID: ${SERVER_ID:-server-1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      SHUTDOWN_GRACE_MS: "10000"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: isla_santos
+      DB_USER: isla_santos
+      DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD is missing (run deploy/gen-secrets.sh)}"
+      DB_MIGRATE_ON_START: "true"
+      REDIS_URL: redis://redis:6379/0
+      TOKEN_SECRET: "${TOKEN_SECRET:?TOKEN_SECRET is missing (run deploy/gen-secrets.sh)}"
+      TOKEN_SECRET_PREVIOUS: ${TOKEN_SECRET_PREVIOUS:-}
+    ports:
+      - "${SERVER_BIND:-127.0.0.1}:8787:8787"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # SHUTDOWN_GRACE_MS + 5 s hard deadline in main.ts, plus margin
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
