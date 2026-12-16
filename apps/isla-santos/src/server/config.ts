@@ -93,6 +93,7 @@ const EnvSchema = z.object({
   RL_GUEST_IP: bucket.prefault('5/3'),
   RL_CONNECT_IP: bucket.prefault('30/60'),
   RL_RPC_ACCOUNT: bucket.prefault('40/240'),
+  RL_JOIN_ACCOUNT: bucket.prefault('12/30'),
   RL_SESSION_CREATE: bucket.prefault('6/6'),
   RL_JOIN_CODE: bucket.prefault('10/10'),
 });
@@ -169,6 +170,8 @@ export interface ServerConfig {
     guestIp: BucketSpec;
     connectIp: BucketSpec;
     rpcAccount: BucketSpec;
+    /** Every Join per account (each one is several database and Redis round trips). */
+    joinAccount: BucketSpec;
     /** Join { mode: 'create' } per account (each one takes a session slot). */
     sessionCreate: BucketSpec;
     /** Join { mode: 'code' } per account and per IP (private codes cannot be enumerated). */
@@ -271,6 +274,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       guestIp: e.RL_GUEST_IP,
       connectIp: e.RL_CONNECT_IP,
       rpcAccount: e.RL_RPC_ACCOUNT,
+      joinAccount: e.RL_JOIN_ACCOUNT,
       sessionCreate: e.RL_SESSION_CREATE,
       joinCode: e.RL_JOIN_CODE,
     },

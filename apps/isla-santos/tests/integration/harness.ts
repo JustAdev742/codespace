@@ -121,7 +121,7 @@ async function serve(
     publicUrl: null,
     redis: redis.cfg.redis,
     corsOrigins: ['http://localhost:5173'],
-    rateLimits: { ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED, sessionCreate: LIFTED, joinCode: LIFTED, ...limits },
+    rateLimits: { ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED, sessionCreate: LIFTED, joinCode: LIFTED, joinAccount: LIFTED, ...limits },
     economy: { startingCash: 2_500, startingBank: 12_500 },
     ...rest,
     // tests create many short-lived sessions (empty ones linger 30 s): lift the per-process cap

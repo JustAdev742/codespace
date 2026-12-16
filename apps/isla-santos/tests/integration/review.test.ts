@@ -10,7 +10,8 @@ import { sleep, startServer, type TestServer } from './harness';
  * over real WebSockets against real PostgreSQL and Redis:
  *
  *   port 8804  MAX_CONNECTIONS_PER_IP = 3                         (R1-02)
- *   port 8805  RL_SESSION_CREATE 2/1, RL_JOIN_CODE 3/1            (R1-01, R1-04, R1-05, R1-08)
+ *   port 8805  RL_SESSION_CREATE 2/1, RL_JOIN_CODE 3/1, RL_JOIN_ACCOUNT 4/1
+ *                                                                 (R1-01, R1-04, R1-05, R1-08)
  *   port 8806  MAX_SESSIONS = 4: at most 3 non-public sessions    (R1-01)
  *
  * Every client connects from 127.0.0.1, so per-IP limits are shared by all tests of a server.
@@ -18,7 +19,9 @@ import { sleep, startServer, type TestServer } from './harness';
 
 const capped: TestServer | null = await startServer(8804, { maxConnectionsPerIp: 3 });
 const limited: TestServer | null = capped
-  ? await startServer(8805, {}, {}, { rateLimits: { sessionCreate: { burst: 2, perMinute: 1 }, joinCode: { burst: 3, perMinute: 1 } } })
+  ? await startServer(8805, {}, {}, {
+    rateLimits: { sessionCreate: { burst: 2, perMinute: 1 }, joinCode: { burst: 3, perMinute: 1 }, joinAccount: { burst: 4, perMinute: 1 } },
+  })
   : null;
 const small: TestServer | null = limited ? await startServer(8806, { maxSessions: 4 }) : null;
 
@@ -96,6 +99,17 @@ describe.skipIf(!capped || !limited || !small)('security review regressions (por
       // the refused create left the player where they were
       const info = await p.client.call<{ type: string }>('session.info');
       expect(info.type).toBe('solo');
+      p.client.close();
+    });
+
+    it('rate-limits joins of any kind per account', async () => {
+      const s = limited!;
+      const p = await s.player();
+      for (let i = 0; i < 4; i++) {
+        const r = await p.client.join({ mode: 'matchmake' }).catch(errorCode);
+        expect(typeof r === 'object' || r === 'invalid_state').toBe(true); // joined, or already in it
+      }
+      expect(await p.client.join({ mode: 'matchmake' }).catch(errorCode)).toBe('rate_limited');
       p.client.close();
     });
 

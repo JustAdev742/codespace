@@ -52,7 +52,7 @@ async function main(): Promise<void> {
     corsOrigins: ['*'],
     rateLimits: {
       ...env.cfg.rateLimits, authIp: LIFTED, guestIp: LIFTED, connectIp: LIFTED, authAccount: LIFTED, authAccountGlobal: LIFTED,
-      sessionCreate: LIFTED, joinCode: LIFTED,
+      sessionCreate: LIFTED, joinCode: LIFTED, joinAccount: LIFTED,
     },
     // every browser of the e2e suite connects from 127.0.0.1
     game: { ...env.cfg.game, maxConnectionsPerIp: 10_000 },

@@ -57,7 +57,8 @@ import { GameSession, type SessionHooks, type SessionOptions, type Spawn } from 
  *             privateSessionLimit() of the MAX_SESSIONS slots (the rest stay free for
  *             matchmaking), and an empty non-public session closes after
  *             PRIVATE_EMPTY_MS instead of lingering like a public one. Code joins are
- *             rate-limited per account and per IP (RL_JOIN_CODE).
+ *             rate-limited per account and per IP (RL_JOIN_CODE), and every Join per
+ *             account (RL_JOIN_ACCOUNT).
  *   play      Move/Fire/Chat/EnvDamage into the session, RPCs through RpcRouter
  *   drop      the player is held frozen in its session for RECONNECT_GRACE_S; a new
  *             connection of the same account (any character choice but a different one)
@@ -504,6 +505,13 @@ export class GameServer implements GameHost {
     if (conn.joining) return conn.error(ErrorCode.InvalidState, 'a join is already in progress');
     if (this.#draining) return conn.error(ErrorCode.Unavailable, 'server is restarting');
     conn.joining = true;
+    try {
+      // a join is several database and Redis round trips (and a save of the session left)
+      await this.d.limiter.enforce('join', conn.principal!.accountId, this.d.cfg.rateLimits.joinAccount);
+    } catch (err) {
+      conn.joining = false;
+      return this.#fail(conn, err, false);
+    }
     // The current session is left only once the target has accepted the player (permission
     // checked, slot reserved): a refused join (wrong code, expired invite, full or friends-only
     // session) leaves the player where they were.
