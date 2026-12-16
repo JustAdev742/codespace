@@ -33,7 +33,7 @@ import type { CharacterService } from '../services/characters';
 import type { MissionService } from '../services/missions';
 import { RpcRouter, type RpcPlayer } from '../services/rpc';
 import { MapCollision, type WorldCollisionProvider } from './collision';
-import { ClientConnection, CloseCode, HELLO_TIMEOUT_MS, FLOOD_LIMIT, MAX_PROTOCOL_ERRORS } from './connection';
+import { ClientConnection, CloseCode, HELLO_TIMEOUT_MS, FLOOD_LIMIT, FLOOD_WINDOW_MS, MAX_PROTOCOL_ERRORS } from './connection';
 import { ServerPlayer, type ServerVehicle } from './entities';
 import type { GameHost } from './loop';
 import { GameSession, type SessionHooks, type SessionOptions, type Spawn } from './session';
@@ -263,6 +263,10 @@ export class GameServer implements GameHost {
     this.d.metrics.msgsIn.add(1, now);
     if (conn.state === 'closed') return;
     if (!conn.takeMessageToken(now)) {
+      if (now - conn.floodWindowAt > FLOOD_WINDOW_MS) {
+        conn.floodWindowAt = now;
+        conn.floodDrops = 0;
+      }
       if (++conn.floodDrops > FLOOD_LIMIT) {
         conn.error(ErrorCode.RateLimited, 'too many messages', true);
         conn.close(CloseCode.RateLimited, 'flood');

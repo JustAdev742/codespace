@@ -280,7 +280,7 @@ player is saved and removed (`PlayerLeft { reason: 'disconnected' }`). On shutdo
 - Authentication on connect (access JWT, 15 min) and re-checked every 60 s: a ban or a revoked
   login disconnects within a minute.
 - Origin allow-list for browsers, per-IP connect rate limit, process connection cap.
-- Per-connection message token bucket (burst 120, 60/s; 300 dropped messages close with 4008),
+- Per-connection message token bucket (burst 120, 60/s; 300 dropped messages within 10 s close with 4008),
   8 KiB frame limit (1009), 20 malformed messages close with 1008; malformed messages are
   answered with `Error bad_request` and never crash the process (tested with nine kinds of
   garbage, a text frame, an oversized frame and a flood).

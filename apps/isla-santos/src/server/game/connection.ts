@@ -17,8 +17,8 @@ import type { GameSession } from './session';
  *   closed
  *
  * Abuse control per connection: a message token bucket (MSG_BURST, MSG_PER_S; excess is
- * dropped and, past FLOOD_LIMIT drops, the connection is closed 4008), and a protocol error
- * counter (malformed messages are answered with Error bad_request; past
+ * dropped and, past FLOOD_LIMIT drops within FLOOD_WINDOW_MS, the connection is closed 4008),
+ * and a protocol error counter (malformed messages are answered with Error bad_request; past
  * MAX_PROTOCOL_ERRORS the connection is closed 1008). Frames above
  * LIMITS.maxClientMessageBytes never reach this code: ws closes them with 1009.
  *
@@ -46,6 +46,8 @@ export const HELLO_TIMEOUT_MS = 5_000;
 export const MSG_BURST = 120;
 export const MSG_PER_S = 60;
 export const FLOOD_LIMIT = 300;
+/** Dropped messages are counted over this window, so rare bursts of an honest client never add up. */
+export const FLOOD_WINDOW_MS = 10_000;
 export const MAX_PROTOCOL_ERRORS = 20;
 
 let nextConnId = 1;
@@ -66,6 +68,7 @@ export class ClientConnection implements PlayerLink {
   alive = true;
   protocolErrors = 0;
   floodDrops = 0;
+  floodWindowAt = 0;
   lastRecvAt: number;
   #tokens = MSG_BURST;
   #tokensAt: number;
