@@ -389,13 +389,15 @@ export class NetReplication implements System, NetHandlers {
   #scripted: { lp: LocalPlayerApi; dx: number; dz: number; speed: number; done: number; total: number } | null = null;
 
   /**
-   * Debug/testing: turn the fallback player towards the nearest remote player, with the chase
-   * camera swung `cameraOffset` rad to the side so the two do not overlap on screen.
+   * Debug/testing: turn the local player towards the nearest remote player. Gameplay's player
+   * turns in place and its own camera follows; the fallback player also swings its chase camera
+   * `cameraOffset` rad to the side so the two do not overlap on screen.
    */
   faceNearest(cameraOffset = 0.3): boolean {
+    const lp = this.localPlayer;
     const f = this.fallback;
-    if (this.localPlayer || !f?.placed) return false;
-    const me = f.snap.position;
+    const me = lp ? lp.snapshot().position : f?.placed ? f.snap.position : null;
+    if (!me) return false;
     let best: Remote | null = null;
     let bestD = Infinity;
     for (const r of this.remotes.values()) {
@@ -406,7 +408,9 @@ export class NetReplication implements System, NetHandlers {
       }
     }
     if (!best) return false;
-    f.face(best.view.position.x, best.view.position.z, cameraOffset);
+    const to = best.view.position;
+    if (lp) lp.teleport({ x: me.x, y: me.y, z: me.z }, Math.atan2(to.x - me.x, -(to.z - me.z)));
+    else f!.face(to.x, to.z, cameraOffset);
     return true;
   }
 

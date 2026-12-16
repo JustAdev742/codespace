@@ -1,0 +1,69 @@
+/* Combat HUD (gameplay/combat/hud.tsx). Tokens come from ui/styles.css. */
+.cb-root { position: absolute; inset: 0; pointer-events: none; }
+
+/* ---------- crosshair: four arms that open with the weapon's spread ---------- */
+.cb-cross { --gap: 8px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 1; transition: opacity 140ms var(--ease-out); }
+.cb-cross.none, .cb-cross.scope { opacity: 0; }
+.cb-cross i { position: absolute; background: rgba(244, 241, 234, 0.92); box-shadow: 0 0 0 1px rgba(5, 7, 10, 0.55); border-radius: 1px; }
+.cb-cross .n, .cb-cross .s { left: -1px; width: 2px; height: 9px; }
+.cb-cross .e, .cb-cross .w { top: -1px; height: 2px; width: 9px; }
+.cb-cross .n { top: calc(-9px - var(--gap)); }
+.cb-cross .s { top: var(--gap); }
+.cb-cross .w { left: calc(-9px - var(--gap)); }
+.cb-cross .e { left: var(--gap); }
+.cb-cross .dot { left: -1px; top: -1px; width: 2px; height: 2px; border-radius: 50%; }
+.cb-cross.hot i { background: var(--danger); }
+
+/* ---------- hit marker ---------- */
+.cb-hit { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: cb-hit 300ms var(--ease-out) forwards; }
+.cb-hit i { position: absolute; left: -1px; top: -17px; width: 2px; height: 9px; background: var(--paper); box-shadow: 0 0 0 1px rgba(5, 7, 10, 0.5); transform-origin: 1px 17px; }
+.cb-hit i:nth-child(1) { transform: rotate(45deg); }
+.cb-hit i:nth-child(2) { transform: rotate(135deg); }
+.cb-hit i:nth-child(3) { transform: rotate(225deg); }
+.cb-hit i:nth-child(4) { transform: rotate(315deg); }
+.cb-hit.head i { background: var(--amber); }
+.cb-hit.kill i { background: var(--danger); height: 12px; top: -20px; transform-origin: 1px 20px; }
+@keyframes cb-hit { from { opacity: 1; transform: scale(1.45); } 35% { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1); } }
+
+/* ---------- scope ---------- */
+.cb-scope { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 36vh, rgba(0, 0, 0, 0.5) 36.6vh, #000 38vh); animation: fade-in 120ms linear; }
+.cb-scope i { position: absolute; background: rgba(5, 7, 10, 0.9); }
+.cb-scope .h { left: calc(50% - 36vh); right: calc(50% - 36vh); top: calc(50% - 0.5px); height: 1px; }
+.cb-scope .v { top: calc(50% - 36vh); bottom: calc(50% - 36vh); left: calc(50% - 0.5px); width: 1px; }
+
+/* ---------- weapon and ammunition (bottom right; the speedometer has this corner in a car) ---------- */
+.cb-weapon { position: absolute; right: var(--safe); bottom: var(--safe); min-width: 190px; text-align: right; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85); animation: cb-weapon-in 260ms var(--ease-out); }
+@keyframes cb-weapon-in { from { opacity: 0; transform: translateY(8px); } }
+.cb-weapon .name { font: 700 18px/1 var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-100); }
+.cb-weapon .ammo { margin-top: 6px; display: flex; justify-content: flex-end; align-items: baseline; gap: 10px; font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.cb-weapon .mag { font-weight: 800; font-size: 58px; line-height: 0.9; color: var(--paper); }
+.cb-weapon .mag.low { color: var(--danger); }
+.cb-weapon .reserve { font-weight: 600; font-size: 24px; line-height: 1; color: var(--ink-200); min-width: 2ch; text-align: left; }
+.cb-weapon .bar { margin: 8px 0 0 auto; width: 150px; height: 3px; border-radius: 2px; background: rgba(230, 235, 240, 0.18); overflow: hidden; }
+.cb-weapon .bar i { display: block; width: 100%; height: 100%; background: var(--paper); transform-origin: 100% 50%; transition: transform 90ms linear; }
+.cb-weapon .bar.low i { background: var(--danger); }
+.cb-weapon .bar.reloading i { background: var(--amber); transform-origin: 0 50%; transition: none; }
+.cb-weapon .state { height: 14px; margin-top: 6px; font: 600 13px/14px var(--font-display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--amber); }
+.cb-weapon.switching .ammo, .cb-weapon.switching .bar { opacity: 0.35; }
+.cb-weapon.reloading .mag { color: var(--ink-300); }
+
+/* ---------- taking damage ---------- */
+.cb-pain { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(255, 77, 94, 0.2) 72%, rgba(190, 20, 40, 0.62) 100%); }
+.cb-hurt { position: absolute; left: 50%; top: 50%; width: 320px; height: 320px; margin: -160px 0 0 -160px; overflow: visible; animation: cb-hurt 1500ms ease-out forwards; }
+.cb-hurt path { fill: none; stroke: var(--danger); stroke-width: 9; stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(255, 77, 94, 0.7)); }
+@keyframes cb-hurt { from { opacity: 0; } 8% { opacity: 1; } 60% { opacity: 0.9; } to { opacity: 0; } }
+
+/* ---------- down ---------- */
+.cb-down { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: radial-gradient(ellipse at 50% 50%, rgba(5, 7, 10, 0.25) 0%, rgba(5, 7, 10, 0.82) 100%); backdrop-filter: grayscale(0.9) contrast(1.08); animation: cb-down-in 1600ms ease-out both; }
+.cb-down .title { font: 800 clamp(52px, 8vw, 104px)/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--coral); text-shadow: 0 6px 40px rgba(0, 0, 0, 0.8); animation: cb-down-title 900ms var(--ease-out) 700ms both; }
+.cb-down .sub { margin-top: 14px; font: 600 19px/1.2 var(--font-display); letter-spacing: 0.3em; text-transform: uppercase; color: var(--ink-100); animation: cb-down-title 900ms var(--ease-out) 1300ms both; }
+@keyframes cb-down-in { from { opacity: 0; } }
+@keyframes cb-down-title { from { opacity: 0; letter-spacing: 0.34em; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-hit { animation-duration: 200ms; }
+  .cb-hit, .cb-weapon, .cb-down, .cb-down .title, .cb-down .sub { animation-timing-function: linear; }
+  @keyframes cb-hit { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes cb-weapon-in { from { opacity: 0; } }
+  @keyframes cb-down-title { from { opacity: 0; } }
+}

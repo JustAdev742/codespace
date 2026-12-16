@@ -93,9 +93,9 @@ Measured results, in `motor.test.ts`, which runs against real Rapier:
 | Jump | Space | X |
 | Crouch (toggle) | Left Ctrl or C | Left stick click |
 
-F / Y gets in a car: see [vehicles](VEHICLES.md) for driving. The other on-foot bindings are
-defined in `core/input.ts` but not used yet: interact E / Y, aim and fire on the mouse buttons /
-LT and RT, reload R / B, melee Q / B, cover V / RB.
+F / Y gets in a car: see [vehicles](VEHICLES.md) for driving. Aiming, firing, reloading,
+punching and switching weapons are in [combat](COMBAT.md). Two more bindings are defined in
+`core/input.ts` but not used yet: interact E / Y and cover V / RB.
 
 ## Testing it
 
@@ -104,16 +104,18 @@ npx vitest run src/client/gameplay/player       # movement model + motor against
 npx playwright test tests/e2e/player.spec.ts     # the running game: walk, stairs, jump, swim
 ```
 
-With no city loaded (the world lane is not merged on this branch), the game boots into the
-**test range**, a development level whose fixtures exercise all of the above. Its layout is in
-`src/client/gameplay/testRangeLayout.ts`. It is not part of Isla Santos.
+`?world=range` boots the **test range** instead of the island: a development level whose
+fixtures (stairs, kerb, crates, ramps, a pool, a car park, a firing range) exercise all of the
+above. Its layout is in `src/client/gameplay/testRangeLayout.ts`. It is not part of Isla
+Santos; the e2e tests for the player, vehicles and combat run on it because it loads in seconds
+and never changes with the map.
 
 Debug commands, from the console or tests through `window.__ISLA__.call(...)`:
 
 | Command | What it does |
 |---|---|
 | `player` | Returns the snapshot plus grounded and settling. |
-| `teleport(x, y, z, heading?)` | Moves the player to a point. |
+| `teleport(x, y, z, heading?)` | Moves the player to a point. (The free-fly camera's own move is `flyTo`: see [world generation](WORLD_GENERATION.md).) |
 | `respawn(x, z, heading?)` | Drops the player onto the ground at x, z. |
 | `playerIntent(x, z, sprint, frames, jump?, crouch?)` | Scripts movement in world space. |
 | `camera` | Returns the camera's position, pivot, yaw, pitch and distance. |
@@ -124,7 +126,9 @@ Debug commands, from the console or tests through `window.__ISLA__.call(...)`:
 - **No climb, vault or ledge grab yet.** Ledges above a jump need them.
 - **No underwater view or diving.** Swimming stays at the surface.
 - **Crouching does not shrink the body.** Crouching under low obstacles does not work yet.
-- **No ragdoll, cover, aiming or combat stance yet.** These come with combat.
+- **No ragdoll or cover yet.** Going down is a posed fall ([combat](COMBAT.md)).
+- **Hands do not close.** The Meshy skeletons end at the hand; finger bones are being added at
+  load time.
 - **No moving platforms.** Standing on a moving vehicle does not carry the player.
 - **Remote players are extrapolated from snapshots** (up to 0.25 s) and eased into place. They
   have no lag compensation.

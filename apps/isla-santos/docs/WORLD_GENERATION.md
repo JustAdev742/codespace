@@ -527,7 +527,7 @@ dome with a sun disc, and `SkyStateToken` for the water. Delete the module and i
 ### Debug commands (`window.__ISLA__.call(name, ...)`)
 
 `flyCam(on?)` (also F4: WASD, mouse look with pointer lock or right-drag, Shift ×6, Q/E down/up,
-wheel speed; emits `camera:override` { owner: 'flycam', active }), `teleport(x, y, z)`,
+wheel speed; emits `camera:override` { owner: 'flycam', active }), `flyTo(x, y, z)`,
 `teleportGround(x, z, eye?, heading?, pitch?)`, `teleportTo(id, distance?, height?)` (POI,
 district, zone or water body id), `lookAt(x, y, z)`, `cameraPose()`, `worldInfo()` (cells by
 LOD, colliders, queue, build timings per LOD, start-up timings), `worldOverlay(on?)` (district

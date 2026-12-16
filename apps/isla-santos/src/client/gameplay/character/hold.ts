@@ -5,8 +5,8 @@
  * character aims (yaw and pitch relative to the body), the layer:
  * 1. turns the spine and chest toward the aim and steadies them against the gait's twist;
  * 2. places the weapon: a shouldered weapon (rifle style) puts its stock in the right
- *    shoulder pocket and points along the aim, a pistol is held out in both hands at
- *    shoulder height; lowered (raise 0), the muzzle drops to a ready position;
+ *    shoulder pocket and points along the aim, a pistol is held out in both hands with its
+ *    sights just under the line of sight; lowered (raise 0), the muzzle drops to a ready position;
  * 3. solves both arms with two-bone IK so the right hand holds the grip and the left
  *    hand the support point (wrapped over the right hand, a vertical foregrip, or under
  *    the handguard), with the elbows out and down;
@@ -77,6 +77,8 @@ export class HoldSolver {
   readonly #bindForeDir: THREE.Vector3[];
   readonly #bindHandDir: THREE.Vector3[];
   readonly #bindPalm: THREE.Vector3[];
+  /** Eye height above the shoulder line in the bind pose (m). */
+  readonly #eyeAboveShoulders: number;
 
   constructor(rig: Rig, readonly bind: BindData) {
     const j = (b: keyof typeof BI) => bind.joint[BI[b]]!;
@@ -84,6 +86,8 @@ export class HoldSolver {
       { up: j('upperArmL'), fore: j('forearmL'), hand: j('handL'), tip: new THREE.Vector3(...rig.tips.handL), medial: 1 },
       { up: j('upperArmR'), fore: j('forearmR'), hand: j('handR'), tip: new THREE.Vector3(...rig.tips.handR), medial: -1 },
     ];
+    // Eyes sit about 11.5 cm below the top of an adult's head.
+    this.#eyeAboveShoulders = rig.tips.head[1] - 0.115 * (rig.dims.height / 1.8) - (sides[0]!.up.y + sides[1]!.up.y) / 2;
     this.#upperLen = sides.map((s) => s.up.distanceTo(s.fore));
     this.#foreLen = sides.map((s) => s.fore.distanceTo(s.hand));
     this.#handLen = sides.map((s) => Math.max(0.12, s.hand.distanceTo(s.tip)));
@@ -158,10 +162,12 @@ export class HoldSolver {
       const st = h.stock ?? [0, 0, 0.3];
       _origin.copy(_pivot).addScaledVector(_wr, -st[0]).addScaledVector(_wu, -st[1]).addScaledVector(_wf, st[2]);
     } else {
-      // Both hands out in front at shoulder height; lowered, close to the chest pointing down.
+      // Both hands out in front with the sights just under the line of sight (a pistol's
+      // sights are about 9 cm above the middle of its grip); lowered, close to the chest
+      // pointing down.
       const reach = (this.#upperLen[1]! + this.#foreLen[1]!) * 0.8;
       _a.addVectors(_shoulder[0]!, _shoulder[1]!).multiplyScalar(0.5);
-      _origin.copy(_a).addScaledVector(_f, reach).addScaledVector(_u, -0.07).addScaledVector(_r, 0.03);
+      _origin.copy(_a).addScaledVector(_f, reach).addScaledVector(_u, this.#eyeAboveShoulders - 0.135).addScaledVector(_r, 0.03);
       _b.copy(_chestJ).addScaledVector(FWD, 0.3).addScaledVector(UP, -0.14).addScaledVector(X, 0.06);
       _origin.lerp(_b, lower * 0.85);
       rotateFrame(_wr, -0.95 * lower, _wf, _wu);
@@ -258,6 +264,56 @@ export class HoldSolver {
     pose.rot[upperB]!.copy(_locoUpper).slerp(upper, w);
     pose.rot[foreB]!.copy(_locoFore).slerp(fore, w);
     pose.rot[handB]!.copy(_locoHand).slerp(hand, w);
+  }
+
+  /**
+   * A straight right-hand punch on top of the locomotion pose; `phase` runs 0..1 over the
+   * whole punch (guard up, strike, back). The left hand stays up as a guard and the torso
+   * turns into the blow.
+   */
+  jab(pose: Pose, phase: number): void {
+    const p = THREE.MathUtils.clamp(phase, 0, 1);
+    if (p <= 0 || p >= 1) return;
+    const smooth = (x: number) => x * x * (3 - 2 * x);
+    const w = p < 0.14 ? smooth(p / 0.14) : p > 0.62 ? 1 - smooth((p - 0.62) / 0.38) : 1;
+    const strike = p < 0.16 ? 0 : p < 0.36 ? smooth((p - 0.16) / 0.2) : Math.max(0, 1 - smooth(Math.min(1, (p - 0.36) / 0.3)));
+    const bind = this.bind;
+    // Torso: right shoulder forward with the strike.
+    aimQuat(-0.42 * strike * w, -0.06 * w, _q);
+    const rSpine = pose.rot[BI.spine]!;
+    rSpine.premultiply(_q2.identity().slerp(_q, 0.4));
+    const rChest = pose.rot[BI.chest]!;
+    rChest.premultiply(_q);
+    const rHips = pose.rot[BI.hips]!;
+    _spineJ.copy(bind.offset[BI.spine]!).applyQuaternion(rHips).add(pose.hips);
+    _chestJ.copy(bind.offset[BI.chest]!).applyQuaternion(rSpine).add(_spineJ);
+    for (let s = 0; s < 2; s++) {
+      const clavB = s === 0 ? BI.clavicleL : BI.clavicleR;
+      const rClav = pose.rot[clavB]!;
+      rClav.slerp(rChest, w);
+      _clav[s]!.copy(bind.offset[clavB]!).applyQuaternion(rChest).add(_chestJ);
+      _shoulder[s]!.copy(bind.offset[s === 0 ? BI.upperArmL : BI.upperArmR]!).applyQuaternion(rClav).add(_clav[s]!);
+    }
+    // Aim frame of the turned chest.
+    _f.copy(FWD).applyQuaternion(rChest);
+    _f.y = 0;
+    _f.normalize();
+    _r.crossVectors(_f, UP).normalize();
+    const reach = (this.#upperLen[1]! + this.#foreLen[1]!) * 0.95;
+    // Right fist: from the guard beside the chin, straight out at chin height, and back.
+    _a.copy(_chestJ).addScaledVector(_r, 0.15).addScaledVector(UP, 0.11).addScaledVector(_f, 0.24);
+    _b.copy(_shoulder[1]!).addScaledVector(_r, -0.1).addScaledVector(UP, 0.03).addScaledVector(_f, reach);
+    _d.lerpVectors(_a, _b, strike);
+    _hand.copy(UP).multiplyScalar(0.8 * (1 - strike)).addScaledVector(_f, 0.6 + 0.4 * strike).normalize();
+    _palm.copy(_r).multiplyScalar(-(1 - strike)).addScaledVector(UP, -strike);
+    _palm.addScaledVector(_hand, -_palm.dot(_hand)).normalize();
+    this.#arm(pose, 1, _d, _hand, _palm, _pole.copy(_r).multiplyScalar(0.55).addScaledVector(UP, -0.8).normalize(), w);
+    // Left fist stays up.
+    _d.copy(_chestJ).addScaledVector(_r, -0.14).addScaledVector(UP, 0.1).addScaledVector(_f, 0.22);
+    _hand.copy(UP).multiplyScalar(0.8).addScaledVector(_f, 0.6).normalize();
+    _palm.copy(_r);
+    _palm.addScaledVector(_hand, -_palm.dot(_hand)).normalize();
+    this.#arm(pose, 0, _d, _hand, _palm, _pole.copy(_r).multiplyScalar(-0.55).addScaledVector(UP, -0.8).normalize(), w);
   }
 
   /**

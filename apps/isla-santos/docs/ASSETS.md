@@ -183,6 +183,90 @@ Seven pictures and seven models were generated, with no retries. The source down
   the windows.
 - Meshy bakes some lighting into the base colour; the paint cannot be recoloured per car yet.
 
+## Weapons (Meshy)
+
+Six firearm models in `public/models/weapons/`, generated with Meshy in December 2026 on the
+same paid plan as the characters (so the project owner owns them; no attribution required).
+The melee weapons (fists, the Leather Sap) are drawn without a model.
+
+**Originality.** Each weapon is an original design described in words: the prompts name no real
+manufacturer or model and ask for no logos, markings or lettering. The names (Viper, Warden,
+Hornet, Breaker, Tern, Longreach) are invented for Isla Santos.
+
+| id | File | Weapon | Triangles | KB (from MB) | Image task | 3D task |
+|---|---|---|---|---|---|---|
+| viper_9mm | viper_9mm.glb | Compact 9mm pistol, black | 7,757 | 272 (6.5) | 01a27d01-3468-76af-82c4-7a481b6f1ab3 | 01a27d03-ca10-71b9-aa60-5e3386a3061a |
+| warden_45 | warden_45.glb | Full-size .45 pistol, steel and walnut | 7,900 | 400 (7.0) | 01a27d01-3b7a-77ec-a16b-ea62b0368056 | 01a27d03-d04f-75cc-a4a9-ed5bcad9473e |
+| hornet_smg | hornet_smg.glb | Compact submachine gun, black | 9,452 | 340 (7.6) | 01a27d01-4b2e-762a-8c7f-341bc52a6636 | 01a27d03-d638-77c8-824d-198a5e3c456b |
+| breaker_12 | breaker_12.glb | Pump-action 12 gauge shotgun, black | 10,259 | 182 (5.0) | 01a27d01-555b-71aa-b08c-723898b25593 | 01a27d03-daf7-7491-8169-79071bfa33d0 |
+| tern_ar | tern_ar.glb | 5.56 carbine, tan and black, red dot | 12,107 | 536 (7.9) | 01a27d01-5f2d-75d3-aee4-aeead142ec70 | 01a27d03-e010-76b8-b66e-3a711b2c6ec7 |
+| longreach_308 | longreach_308.glb | Bolt-action .308 rifle, olive stock, scope | 10,990 | 335 (6.5) | 01a27d01-65fe-713e-81f0-8b231a3dc1d7 | 01a27d03-e507-75a9-a184-f9f1988f313e |
+
+### How they were made
+
+1. **Reference picture**: Meshy `text_to_image` (default model), 4:3 for the pistols, 3:2 for
+   the submachine gun, shotgun and carbine, 16:9 for the long rifle. Every prompt opens
+   *"Three-quarter side view of a ... of original design, muzzle pointing to the right"* and
+   ends *"the entire weapon visible and centered, isolated on a plain pure white background,
+   realistic product photograph, soft even studio lighting, sharp focus, no text, no logos, no
+   markings, no hands"*. The weapons described:
+   - **Viper 9mm**: a compact semi-automatic 9mm pistol, matte black steel slide with angular
+     front and rear serrations, dark graphite polymer frame with a textured grip, small
+     integrated trigger guard, low-profile sights.
+   - **Warden .45**: a full-size .45 caliber semi-automatic pistol, brushed stainless steel
+     slide and frame, dark walnut grip panels, exposed hammer, long straight trigger, classic
+     duty pistol proportions.
+   - **Hornet SMG**: a compact submachine gun, matte black receiver with a short shrouded
+     barrel, straight vertical box magazine in front of the trigger guard, pistol grip, short
+     vertical foregrip, slim folding stock, simple flip-up rear sight.
+   - **Breaker 12**: a 12 gauge pump-action shotgun, matte black receiver, black synthetic
+     full stock with a rubber recoil pad, ribbed black pump forend, tube magazine under the
+     barrel, bead front sight.
+   - **Tern AR-7**: a modern 5.56 carbine, desert tan and black two-tone finish, slim
+     free-float handguard with slots, compact red dot sight, curved polymer magazine, pistol
+     grip, adjustable collapsible stock, short muzzle brake.
+   - **Longreach .308**: a bolt-action .308 rifle, olive green synthetic stock with a
+     thumbhole grip and adjustable cheek rest, long heavy fluted black barrel, large black
+     telescopic scope, bolt handle on the near side, folded bipod under the forend.
+2. **Model**: Meshy `image_to_3d`, geometry `meshy-t3-preview` (triangle topology,
+   `target_polycount` 8,000 for the pistols, 10,000 for the submachine gun and shotgun, 12,000
+   for the rifles), texture `meshy-7` with PBR maps.
+3. **Processing**: `tools/assets/process-weapon.mjs` (its header documents every step) turns
+   the barrel to −z, scales the weapon to its real length, moves the origin to where the right
+   hand grips it, finds the muzzle from the barrel's end face, converts the textures to WebP
+   (1024) and compresses the mesh with meshopt. It prints the anchors (muzzle, left hand,
+   stock) that `HANDLING` in `src/shared/content/weapons.ts` copies. The grip, support and
+   stock points were read off the side elevation the tool draws (`--elevation`, centimetre
+   grid; values are z,y in metres in its measuring frame). The commands used:
+
+   | id | Options |
+   |---|---|
+   | viper_9mm | `--length 0.19 --grip 0.056,0.052` |
+   | warden_45 | `--length 0.216 --grip 0.068,0.052` |
+   | hornet_smg | `--length 0.55 --grip 0.025,0.115 --support -0.195,0.135 --stock 0.265,0.14` |
+   | breaker_12 | `--length 1.0 --grip 0.21,0.105 --support -0.18,0.125 --stock 0.495,0.085` |
+   | tern_ar | `--length 0.89 --grip 0.145,0.125 --support -0.20,0.225 --stock 0.44,0.19` |
+   | longreach_308 | `--length 1.15 --grip 0.25,0.065 --support -0.10,0.105 --stock 0.56,0.10` |
+
+4. **Runtime**: `WeaponModels` (`src/client/gameplay/combat/weaponModels.ts`) loads a file once
+   and hands out instances that share geometry and materials. The hold pose
+   (`src/client/gameplay/character/hold.ts`) places the weapon in the right hand and brings the
+   left hand to the support point.
+5. **Checking**: `/lab/character.html?weapon=<id>&raise=1` (dev server) shows any weapon held
+   by any character.
+
+Six pictures and six models were generated, with no retries: 174 credits (9 per picture, 20
+per model). The source downloads (5 to 8 MB each) are not committed; the account owner can
+download them again from the task ids.
+
+### Known limits
+
+- Each weapon is one rigid mesh: slides, bolts, pump forends and magazines do not move, and
+  nothing is ejected.
+- No separate magazines: a reload lowers the weapon for its duration and no magazine changes
+  hands.
+- The scope's lenses are opaque; aiming the Longreach draws a scope overlay on screen instead.
+
 ## Player avatars: the plan
 
 Meshy characters are presets: a player can pick one but not change it. A creator with face and

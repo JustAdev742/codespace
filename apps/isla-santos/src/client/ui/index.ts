@@ -254,7 +254,6 @@ class UiSystem implements System {
     if (snap) {
       const vit = { health: snap.health / 100, armor: snap.armor / 100 };
       if (vit.health !== ui.vitals.value.health || vit.armor !== ui.vitals.value.armor) ui.vitals.value = vit;
-      ui.reticle.value = snap.mode === 'onfoot' && snap.aiming;
       const v = snap.mode === 'vehicle' ? snap.vehicle : null;
       if (v) {
         const gear = v.gear === undefined ? '' : v.gear < 0 ? 'R' : v.gear === 0 ? 'N' : String(v.gear);

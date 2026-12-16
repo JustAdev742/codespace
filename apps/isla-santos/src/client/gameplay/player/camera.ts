@@ -12,6 +12,9 @@
  *   eases back out. It stays above the water (there is no underwater view yet).
  * - On a gamepad it drifts back behind a moving player when the stick is left alone.
  * - Getting in or out of a car blends the pivot across instead of jumping.
+ * - Aiming a weapon moves in over the right shoulder, narrows the view by the weapon's zoom and
+ *   slows the look to match; a telescopic sight goes all the way to the eye. Each shot kicks
+ *   the view up: part of the kick stays (the player pulls down against it), part settles back.
  * - Steps aside while any 'camera:override' owner (photo mode, cutscenes, debug fly cam)
  *   is active.
  */
@@ -52,6 +55,14 @@ export interface CameraTarget {
   height: number;
   /** Set while driving. */
   vehicle: VehicleView | null;
+  /** Aiming a weapon, 0..1 (eased by the combat system). */
+  aim?: number;
+  /** Degrees of field of view the weapon takes away at full aim. */
+  aimZoom?: number;
+  /** The weapon aims through a telescopic sight: the view goes to the eye. */
+  scope?: boolean;
+  /** The body is on the ground, 0..1: the view drops and pulls back. */
+  down?: number;
 }
 
 const BLOCK_FILTER = interactionGroups(Layer.Character, Layer.Static | Layer.Terrain | Layer.Vehicle);
@@ -93,6 +104,10 @@ export class ThirdPersonCamera implements System {
   readonly #blend = new THREE.Vector3();
   /** Seconds left of swinging behind the car after getting in. */
   #settleBehind = 0;
+  /** Recoil still to settle back (rad): added to the view, decays to zero. */
+  #recoilPitch = 0;
+  #recoilYaw = 0;
+  #right = 0.22;
 
   init(ctx: Context): void {
     this.#camera = ctx.get(CameraToken);
@@ -119,6 +134,17 @@ export class ThirdPersonCamera implements System {
     return this.#overrides.size > 0;
   }
 
+  /**
+   * A shot kicked the view: `pitch` up and `yaw` sideways (rad). 45% stays in the orbit, the
+   * rest springs back within a fraction of a second.
+   */
+  kick(pitch: number, yaw: number): void {
+    this.pitch = Math.min(0.75, this.pitch + pitch * 0.45);
+    this.yaw = wrap(this.yaw + yaw * 0.45);
+    this.#recoilPitch += pitch * 0.55;
+    this.#recoilYaw += yaw * 0.55;
+  }
+
   /** Put the camera behind a heading at once (spawns, teleports). */
   snapBehind(heading: number): void {
     this.yaw = heading;
@@ -137,9 +163,20 @@ export class ThirdPersonCamera implements System {
     this.#driving = !!car;
 
     // --- orbit ---------------------------------------------------------------------------
-    const look = input.gameplayEnabled ? input.lookDelta() : { x: 0, y: 0 };
+    const aim = car ? 0 : clamp01(t.aim ?? 0);
+    const scope = aim * (t.scope ? 1 : 0);
+    const down = car ? 0 : clamp01(t.down ?? 0);
+    const baseFov = this.#settings.values.fov;
+    const aimFov = Math.max(8, baseFov - (t.aimZoom ?? 0) * aim);
+    // Zoomed in, the same hand movement turns the view less, so the target moves the same on screen.
+    const sens = Math.tan(THREE.MathUtils.degToRad(aimFov) / 2) / Math.tan(THREE.MathUtils.degToRad(baseFov) / 2);
+    const raw = input.gameplayEnabled ? input.lookDelta() : { x: 0, y: 0 };
+    const look = { x: raw.x * sens, y: raw.y * sens };
     this.yaw = wrap(this.yaw + look.x);
-    this.pitch = THREE.MathUtils.clamp(this.pitch - look.y, car ? -0.95 : -1.25, car ? 0.45 : 0.75);
+    this.pitch = THREE.MathUtils.clamp(this.pitch - look.y, car ? -0.95 : -1.25, car ? 0.45 : aim > 0.5 ? 1.1 : 0.75);
+    const settle = Math.exp(-11 * dt);
+    this.#recoilPitch *= settle;
+    this.#recoilYaw *= settle;
     const looking = Math.abs(look.x) + Math.abs(look.y) > 1e-5;
     this.#idleLook = looking ? 0 : this.#idleLook + dt;
     if (car) {
@@ -152,7 +189,7 @@ export class ThirdPersonCamera implements System {
         this.yaw = wrap(this.yaw + wrap(t.heading - this.yaw) * (1 - Math.exp(-rate * dt)));
         this.pitch = damp(this.pitch, CAR_PITCH, settling ? 3 : 1, dt);
       }
-    } else if (input.lastDevice === 'gamepad' && t.speed > 1.2 && this.#idleLook > 1.2 && !t.swimming) {
+    } else if (input.lastDevice === 'gamepad' && t.speed > 1.2 && this.#idleLook > 1.2 && !t.swimming && aim < 0.05 && down < 0.05) {
       // Drift back behind the player, faster at speed.
       const rate = 0.6 + Math.min(1.4, t.speed * 0.2);
       this.yaw = wrap(this.yaw + wrap(t.heading - this.yaw) * (1 - Math.exp(-rate * dt)));
@@ -160,8 +197,8 @@ export class ThirdPersonCamera implements System {
     }
     // Looking behind turns the view for as long as it is held, without moving the orbit.
     const behind = !!car?.lookBehind;
-    const yaw = behind ? wrap(t.heading + Math.PI) : this.yaw;
-    const pitch = behind ? CAR_PITCH : this.pitch;
+    const yaw = behind ? wrap(t.heading + Math.PI) : wrap(this.yaw + this.#recoilYaw);
+    const pitch = behind ? CAR_PITCH : Math.min(1.2, this.pitch + this.#recoilPitch);
 
     // --- pivot ---------------------------------------------------------------------------
     const scale = t.height / 1.8;
@@ -172,11 +209,22 @@ export class ThirdPersonCamera implements System {
     } else {
       // Swimming, the body floats with the chest at the surface: look at the head, just above it.
       py = t.rootY + (t.swimming ? 1.73 : 1.58 - 0.5 * t.crouch) * scale;
+      // Through a sight the view sits at the eye; with the body on the ground it drops to it.
+      py += (0.04 - 0.02 * t.crouch) * scale * scope;
+      py += (0.55 - (py - t.rootY)) * down;
     }
     // The pivot follows the smoothed visual root, so stairs and bumps do not shake the view.
     this.#pivotY = this.#snap || switched || Number.isNaN(this.#pivotY) ? py : damp(this.#pivotY, py, car ? 10 : 14, dt);
-    const right = car ? 0 : 0.22;
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    // Over the right shoulder, further out while aiming (and at the eye through a sight); never
+    // through a wall the player is standing against.
+    let right = car ? 0 : (0.22 + 0.3 * aim) * (1 - 0.72 * scope) * (1 - down);
+    if (right > 0.05) {
+      const side = this.#physics.raycast({ x: t.position.x, y: this.#pivotY, z: t.position.z }, { x: cy, y: 0, z: sy }, right + 0.3, BLOCK_FILTER);
+      if (side) right = Math.max(0, Math.min(right, side.toi - 0.3));
+    }
+    this.#right = this.#snap ? right : right < this.#right ? right : damp(this.#right, right, 12, dt);
+    right = this.#right;
     this.#pivot.set(t.position.x + cy * right, this.#pivotY, t.position.z + sy * right);
     // Getting in or out: start from where the pivot was and slide across.
     if (switched) this.#blend.copy(oldPivot).sub(this.#pivot);
@@ -191,10 +239,14 @@ export class ThirdPersonCamera implements System {
     } else {
       const run = clamp01((t.speed - 1.6) / 5.4);
       want = (3.2 + 1.0 * run - 0.5 * t.crouch + (t.swimming ? 0.6 : 0)) * Math.max(0.85, scale);
+      // Aiming: in close behind the shoulder; a sight: at the eye. On the ground: back off.
+      want += (1.25 * Math.max(0.85, scale) - want) * aim;
+      want *= 1 - scope;
+      want += 1.6 * down;
     }
     // Looking down from above pulls in a little; looking up from below pushes out.
     want *= 1 - 0.15 * Math.max(0, -pitch - 0.6);
-    this.#distance = this.#snap ? want : damp(this.#distance, want, car ? 2 : 3, dt);
+    this.#distance = this.#snap ? want : damp(this.#distance, want, car ? 2 : aim > 0.01 || this.#distance < want - 1 ? 12 : 3, dt);
 
     // Direction from the pivot back to the camera.
     const cp = Math.cos(pitch), spch = Math.sin(pitch);
@@ -204,7 +256,7 @@ export class ThirdPersonCamera implements System {
       this.#pivot, { x: 0, y: 0, z: 0, w: 1 }, { x: -fx, y: -fy, z: -fz }, this.#ball,
       0, dist, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, BLOCK_FILTER, undefined, car?.body ?? undefined,
     );
-    const free = hit ? Math.max(0.35, hit.time_of_impact - 0.05) : dist;
+    const free = hit ? Math.max(Math.min(0.35, dist), hit.time_of_impact - 0.05) : dist;
     // Blocked: move in at once; clear: ease back out.
     this.#blockedDistance = this.#snap || free < this.#blockedDistance ? free : damp(this.#blockedDistance, free, 4, dt);
     const d = Math.min(dist, this.#blockedDistance);
@@ -216,11 +268,10 @@ export class ThirdPersonCamera implements System {
     cam.lookAt(this.#pivot.x + fx, this.#pivot.y + fy, this.#pivot.z + fz);
 
     // --- field of view ---------------------------------------------------------------------
-    const baseFov = this.#settings.values.fov;
     const fov = car
       ? baseFov + 10 * clamp01((t.speed - 15) / 35)
-      : baseFov + 5 * clamp01((t.speed - 4.5) / 2.5);
-    this.#fov = this.#snap ? fov : damp(this.#fov, fov, 3, dt);
+      : aimFov + 5 * clamp01((t.speed - 4.5) / 2.5) * (1 - aim);
+    this.#fov = this.#snap ? fov : damp(this.#fov, fov, aim > 0.01 || this.#fov < fov - 4 ? 14 : 3, dt);
     if (Math.abs(cam.fov - this.#fov) > 0.01) {
       cam.fov = this.#fov;
       cam.updateProjectionMatrix();

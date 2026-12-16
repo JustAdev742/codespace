@@ -38,6 +38,8 @@ export function registerDebug(name: string, fn: DebugFn): void {
   if (name === 'ready' || name === 'error' || name === 'call' || name === 'commands') {
     throw new Error(`Reserved debug name: ${name}`);
   }
+  // Two systems claiming one name is a bug that hides: the later one silently wins.
+  if (registry.has(name) && registry.get(name) !== fn) console.warn(`[debug] command "${name}" registered twice; the later one wins`);
   registry.set(name, fn);
   debugApi[name] = fn;
 }

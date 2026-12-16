@@ -23,6 +23,12 @@ export const RANGE_FIXTURES = {
   block: { x0: -5, x1: 1, z0: -29, z1: -23, height: 4 },
   /** Car park: a row of cars facing south (open ground to drive on), 4.2 m apart. */
   carPark: { z: 14, spacing: 4.2, heading: Math.PI },
+  /**
+   * Firing range west of the spawn: stand on the line (x −34, z −14..12) and shoot west. Target
+   * rows 12, 25 and 50 m out, a backstop behind them, and cover on the line: two low barriers
+   * (z −9 and 3) and a pillar (z 9).
+   */
+  firing: { lineX: -34, z0: -14, z1: 12, rows: [12, 25, 50], backstopX: -92, coverX: -36.5 },
 } as const;
 
 /** Half the ground's size: room to drive (the fog hides the edge). */
@@ -81,6 +87,12 @@ export function rangeBoxes(): RangeBox[] {
   out.push({ c: [(W.x0 + W.x1) / 2, W.height / 2, W.z], h: [(W.x1 - W.x0) / 2, W.height / 2, W.half], color: 0xb8b0a5 });
   out.push({ c: [(B.x0 + B.x1) / 2, B.height / 2, (B.z0 + B.z1) / 2], h: [(B.x1 - B.x0) / 2, B.height / 2, (B.z1 - B.z0) / 2], color: 0x7d7a74 });
   out.push({ c: [-6.5, 1, -26], h: [1.5, 1, 1.5], color: 0x8a5d39, surface: 'wood' });
+  // Firing range: earth backstop, two low barriers and a pillar on the line.
+  const F = RANGE_FIXTURES.firing;
+  out.push({ c: [F.backstopX - 1, 2.5, (F.z0 + F.z1) / 2], h: [1, 2.5, (F.z1 - F.z0) / 2 + 4], color: 0x6f5f4c, surface: 'dirt' });
+  out.push({ c: [F.coverX, 0.525, -9], h: [0.25, 0.525, 1.2], color: 0xb0aaa0 });
+  out.push({ c: [F.coverX, 0.525, 3], h: [0.25, 0.525, 1.2], color: 0xb0aaa0 });
+  out.push({ c: [F.coverX, 1.2, 9], h: [0.3, 1.2, 0.5], color: 0xa39d93 });
   return out;
 }
 

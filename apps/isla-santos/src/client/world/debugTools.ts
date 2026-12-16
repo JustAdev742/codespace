@@ -2,7 +2,7 @@
  * World inspection tools on window.__ISLA__ (see core/debug.ts):
  *
  *   flyCam(on?)               toggle (or set) the free-fly camera (also F4)
- *   teleport(x, y, z)         move the fly camera (enables it)
+ *   flyTo(x, y, z)            move the fly camera (enables it); `teleport` is the player's
  *   teleportGround(x, z, eye?, heading?, pitch?)
  *                             fly camera `eye` m (default 1.7) above the walkable surface at (x, z);
  *                             heading in degrees clockwise from north (-z), pitch in degrees
@@ -76,7 +76,7 @@ export function registerWorldDebug(d: WorldDebugDeps): void {
     flycam.setActive(on ?? !flycam.active);
     return flycam.active;
   });
-  registerDebug('teleport', (x: number, y: number, z: number) => {
+  registerDebug('flyTo', (x: number, y: number, z: number) => {
     flycam.setActive(true);
     flycam.setPose(x, y, z);
     return { x, y, z };

@@ -20,6 +20,7 @@
  * about +y.
  */
 import * as THREE from 'three';
+import { applyDown, type DownInput } from './down';
 import { HoldSolver, type HoldInput } from './hold';
 import { damp, frameRotation, smoothstep01, solveTwoBone, wrapAngle } from './ik';
 import { BindData, Pose } from './pose';
@@ -44,6 +45,10 @@ export interface LocomotionInput {
   ground?: (x: number, z: number, yHint: number) => number | null;
   /** Holding a weapon: the upper-body layer of hold.ts. */
   hold?: HoldInput | null;
+  /** A punch in progress, 0..1 through it (hold.ts jab); ignored while a weapon is held. */
+  punch?: number | null;
+  /** Falling down or lying on the ground (down.ts); overrides the layers above. */
+  down?: DownInput | null;
 }
 
 export interface FootstepEvent {
@@ -339,8 +344,16 @@ export class Animator {
       this.#holdSolver ??= new HoldSolver(this.rig, this.bind);
       this.#holdSolver.solve(this.pose, hold!, this.#lean);
     }
+    if (!this.#holding && inp.punch != null && inp.punch > 0 && inp.punch < 1 && this.#swim < 0.5) {
+      this.#holdSolver ??= new HoldSolver(this.rig, this.bind);
+      this.#holdSolver.jab(this.pose, inp.punch);
+    }
+    this.down = inp.down ? applyDown(this.pose, this.bind, inp.down) : 0;
     return this.pose;
   }
+
+  /** How far down the body is after the last update: 0 standing .. 1 lying at rest. */
+  down = 0;
 
   #holdSolver: HoldSolver | null = null;
   #holding = false;

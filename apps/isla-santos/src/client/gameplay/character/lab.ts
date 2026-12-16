@@ -9,15 +9,22 @@
  *   speed=1.4  t=2.5  turn=0  crouch=0  heading=0   locomotion to simulate before the shot
  *   cam=threequarter|front|side|back|face|feet|top  quality=hero|standard|low (procedural)
  *   frames=6 (strip copies)  live (keep animating in real time instead of a still)  bind (no pose)
+ *   weapon=viper_9mm           hold a weapon: raise=1 weight=1 aimYaw=0 aimPitch=0 kick=0
+ *   punch=0.35                 a punch at that phase (0..1)
+ *   down=0.72 supine=1         the fall at that time (s), on the back (1) or the face (0)
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { DEFAULT_APPEARANCE, type CharacterAppearance } from '../../core/contracts';
 import { debugApi, registerDebug } from '../../core/debug';
+import { weaponDef } from '../../../shared/content/weapons';
+import { WeaponModels } from '../combat/weaponModels';
 import { Animator } from './animator';
 import { CHARACTER_ASSETS } from './catalog';
+import type { DownInput } from './down';
 import { CharacterFactory, type CharacterQuality } from './factory';
+import type { HoldInput } from './hold';
 import { CharacterLibrary } from './library';
 import { Pose } from './pose';
 import type { Rig } from './rig';
@@ -116,11 +123,23 @@ interface Actor {
   pos: THREE.Vector3;
   heading: number;
   offset: THREE.Vector3;
+  weapon: THREE.Object3D | null;
 }
 const actors: Actor[] = [];
 const factory = new CharacterFactory();
 const library = new CharacterLibrary();
 const bindOnly = q.has('bind');
+const weaponModels = new WeaponModels();
+const weaponId = q.get('weapon') ? (q.get('weapon')!.startsWith('weapon:') ? q.get('weapon')! : `weapon:${q.get('weapon')}`) : null;
+const weapon = weaponId ? weaponDef(weaponId) : undefined;
+const hold: HoldInput | null = weapon && weapon.hold !== 'melee'
+  ? {
+      style: weapon.hold === 'pistol' ? 'pistol' : 'rifle', weight: num('weight', 1), raise: num('raise', 1), yaw: num('aimYaw', 0), pitch: num('aimPitch', 0),
+      kick: num('kick', 0), support: weapon.support, supportGrip: weapon.supportGrip, stock: weapon.stock,
+    }
+  : null;
+const punch = q.has('punch') ? num('punch', 0.35) : null;
+const down: DownInput | null = q.has('down') ? { time: num('down', 0.72), supine: q.get('supine') !== '0' } : null;
 const hud = document.getElementById('hud')!;
 const DT = 1 / 60;
 
@@ -128,8 +147,9 @@ function step(a: Actor, dt: number, speed: number, turn: number, crouch: number)
   a.heading += turn * dt;
   const v = new THREE.Vector3(Math.sin(a.heading), 0, -Math.cos(a.heading)).multiplyScalar(speed);
   a.pos.addScaledVector(v, dt);
-  const pose = a.anim.update({ dt, position: a.pos, heading: a.heading, velocity: v, grounded: true, swimming: false, crouch, lookYaw: 0, lookPitch: 0 });
+  const pose = a.anim.update({ dt, position: a.pos, heading: a.heading, velocity: v, grounded: true, swimming: false, crouch, lookYaw: 0, lookPitch: 0, hold: down ? null : hold, punch: down ? null : punch, down });
   if (!bindOnly) a.model.applyPose(pose);
+  if (a.weapon) a.weapon.visible = a.anim.weaponInHand(a.weapon.matrix);
   a.model.root.position.set(a.pos.x + a.offset.x, a.anim.rootY + a.offset.y, a.pos.z + a.offset.z);
   a.model.root.rotation.y = -a.heading;
 }
@@ -147,7 +167,16 @@ async function makeBody(which: number | string): Promise<Body> {
 async function addActor(which: number | string, offset: THREE.Vector3, heading: number): Promise<Actor> {
   const model = await makeBody(which);
   const anim = new Animator(model.rig);
-  const a: Actor = { model, anim, pos: new THREE.Vector3(), heading, offset };
+  const a: Actor = { model, anim, pos: new THREE.Vector3(), heading, offset, weapon: null };
+  if (weaponId && hold) {
+    await weaponModels.load(weaponId);
+    const obj = weaponModels.instance(weaponId);
+    if (obj) {
+      obj.matrixAutoUpdate = false;
+      model.root.add(obj);
+      a.weapon = obj;
+    }
+  }
   scene.add(model.root);
   actors.push(a);
   return a;

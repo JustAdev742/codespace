@@ -4,22 +4,30 @@ import { LocalPlayerToken, RemoteAvatarFactoryToken, WorldQueryToken } from '../
 import { PhysicsToken } from '../physics/physics';
 import { SceneToken } from '../render/renderer';
 import { CharacterLibrary } from './character/library';
+import { FiringRange } from './combat/range';
+import { CombatSystem } from './combat/system';
+import { CombatTargetsToken } from './combat/targets';
+import { WeaponModels } from './combat/weaponModels';
 import { FollowCameraToken, ThirdPersonCamera } from './player/camera';
 import { playerOptions, PlayerSystem } from './player/player';
 import { RemoteAvatarSystem } from './player/remote';
 import { TestRange } from './testRange';
 import { RANGE_FIXTURES } from './testRangeLayout';
 import { showroomModels, VehicleCapture, VehiclesToken, VehicleSystem } from './vehicles/system';
+import { nearestRespawn } from '../../shared/services/catalogSpawns';
 import { vehicleDef } from '../../shared/content/vehicles';
 
 /** Shared character templates (player, remote players, NPCs). */
 export const CharacterLibraryToken = token<CharacterLibrary>('character-library');
+/** On-foot combat: the player's loadout, the shot resolver NPC shooters share, the targets. */
+export const CombatToken = token<CombatSystem>('combat');
 
 /**
  * GAMEPLAY entry point. Registers vehicles, the player (controller, Meshy body, follow camera),
- * remote player avatars, and, while no world system is registered, the test range with a car
- * park. `?vehicle=<id>` puts a car beside the player's spawn.
- * Traffic, pedestrians, police, combat, missions and interiors register here too.
+ * on-foot combat, remote player avatars, and, while no world system is registered, the test
+ * range with a car park and a firing range. `?vehicle=<id>` puts a car beside the player's
+ * spawn; `?weapons=all` (or a comma-separated list of weapon ids) arms the player on the island.
+ * Traffic, pedestrians, police, missions and interiors register here too.
  */
 export async function registerGameplay(boot: BootOptions): Promise<void> {
   const { engine } = boot;
@@ -45,11 +53,11 @@ export async function registerGameplay(boot: BootOptions): Promise<void> {
       void vehicles.spawn(id, { x, z: P.z, heading: P.heading, y: 0 });
     });
   }
-  const asked = boot.params.get('vehicle');
-  if (asked && vehicleDef(asked)) {
+  const car = boot.params.get('vehicle');
+  if (car && vehicleDef(car)) {
     // Beside the spawn, on the player's right, facing the same way.
     const s = opts.spawn, side = 3.2;
-    void vehicles.spawn(asked, { x: s.x + Math.cos(s.heading) * side, z: s.z + Math.sin(s.heading) * side, heading: s.heading });
+    void vehicles.spawn(car, { x: s.x + Math.cos(s.heading) * side, z: s.z + Math.sin(s.heading) * side, heading: s.heading });
   }
 
   const library = ctx.provide(CharacterLibraryToken, new CharacterLibrary());
@@ -62,4 +70,24 @@ export async function registerGameplay(boot: BootOptions): Promise<void> {
   const player = engine.add(new PlayerSystem(library, camera, opts));
   ctx.provide(LocalPlayerToken, player);
   ctx.provide(RemoteAvatarFactoryToken, engine.add(new RemoteAvatarSystem(library)));
+
+  // Combat. On the range the player has every weapon and comes back at the range's spawn; on
+  // the island they start unarmed and wake up at the nearest hospital or clinic.
+  const weaponModels = new WeaponModels();
+  player.weapons = weaponModels;
+  const asked = boot.params.get('weapons');
+  const combat = engine.add(
+    new CombatSystem(player, camera, weaponModels, {
+      arsenal: onRange || asked === 'all' ? 'all' : asked ? asked.split(',').map((id) => (id.startsWith('weapon:') ? id : `weapon:${id}`)) : undefined,
+      respawn: onRange
+        ? () => ({ x: 0, z: 0, heading: 0, name: 'the firing line' })
+        : (x, z) => {
+            const r = nearestRespawn(x, z);
+            return { x: r.position[0], z: r.position[1], heading: r.heading, name: r.name };
+          },
+    }),
+  );
+  ctx.provide(CombatToken, combat);
+  ctx.provide(CombatTargetsToken, combat.targets);
+  if (onRange) engine.add(new FiringRange(combat, library, weaponModels));
 }

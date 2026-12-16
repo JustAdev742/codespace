@@ -20,12 +20,12 @@ const player = (page: Page) => call<PlayerState>(page, 'player');
 /** Run fixed steps now (the real-time loop keeps running too; assertions leave room for it). */
 const advance = (page: Page, frames: number) => call<number>(page, 'advance', frames, 1 / 60);
 
-// Without the city (world lane not merged on this branch) the game boots into the test range,
-// whose fixtures these positions refer to: src/client/gameplay/testRangeLayout.ts.
+// `?world=range` boots the gameplay test range instead of the island; these positions refer to
+// its fixtures: src/client/gameplay/testRangeLayout.ts.
 test('the player walks, climbs stairs, jumps and swims in the running game', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?quality=low');
+  await page.goto('/?quality=low&world=range');
   await page.waitForFunction(() => window.__ISLA__?.ready === true || !!window.__ISLA__?.error, null, { timeout: 150_000 });
   expect(await page.evaluate(() => window.__ISLA__.error)).toBeNull();
   await expect.poll(async () => {

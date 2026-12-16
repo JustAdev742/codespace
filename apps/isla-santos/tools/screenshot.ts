@@ -3,7 +3,7 @@
  *
  *   npx tsx tools/screenshot.ts --out shots/downtown.png
  *   npx tsx tools/screenshot.ts --query "quality=high" --size 1600x900 \
- *       --step "teleport:0,30,0" --step "setTime:18.5" --wait 4000 --out shots/dusk.png
+ *       --step "flyTo:0,30,0" --step "setTime:18.5" --wait 4000 --out shots/dusk.png
  *   npx tsx tools/screenshot.ts --script shots/plan.json      # [{ "eval": "...", "wait": 2000, "shot": "a.png" }, ...]
  *
  * --step "name:a,b,c" calls window.__ISLA__.call(name, a, b, c) (numbers parsed, else strings).

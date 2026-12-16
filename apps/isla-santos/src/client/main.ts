@@ -48,8 +48,13 @@ async function boot(): Promise<void> {
   render.provide(engine.ctx);
 
   const bootOpts: BootOptions = { engine, mode, params, gameElement, uiElement, progress };
-  progress(0.05, 'Generating Isla Santos');
-  await registerWorld(bootOpts);
+  // `?world=range` boots the gameplay test range instead of the island: a small flat arena with
+  // fixtures (stairs, ramps, a pool, a car park) that starts in seconds. Gameplay e2e tests and
+  // day-to-day work on characters, vehicles and combat use it; the island is the default.
+  if (params.get('world') !== 'range') {
+    progress(0.05, 'Generating Isla Santos');
+    await registerWorld(bootOpts);
+  }
   await registerServices(bootOpts);
   await registerAudio(bootOpts);
   await registerGameplay(bootOpts);

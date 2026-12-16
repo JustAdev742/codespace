@@ -28,12 +28,12 @@ const player = (page: Page) => call<PlayerState>(page, 'player');
 const cars = (page: Page) => call<CarState[]>(page, 'vehicles');
 const advance = (page: Page, frames: number) => call<number>(page, 'advance', frames, 1 / 60);
 
-// Without the city (world lane not merged on this branch) the game boots into the test range,
+// `?world=range` boots the gameplay test range instead of the island,
 // whose car park is a row of every catalogue car facing south: testRangeLayout.ts.
 test('the player gets in a car, drives it, and gets out', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?quality=low');
+  await page.goto('/?quality=low&world=range');
   await page.waitForFunction(() => window.__ISLA__?.ready === true || !!window.__ISLA__?.error, null, { timeout: 150_000 });
   expect(await page.evaluate(() => window.__ISLA__.error)).toBeNull();
   await expect.poll(async () => {
