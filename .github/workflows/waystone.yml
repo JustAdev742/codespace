@@ -1,0 +1,166 @@
+# Tests Waystone on Linux and builds the `waystone` program for Linux, Windows and macOS
+# whenever the app changes. Results: the run's Artifacts.
+#
+# The program this produces is the local server and command line. It needs a llama.cpp
+# `llama-server` next to it or on PATH to run models; see apps/waystone/docs/INSTALL.md.
+
+name: Waystone
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "apps/waystone/**"
+      - ".github/workflows/waystone.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: waystone-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  test:
+    name: Test (Linux)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/waystone
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sandbox for code checks
+        # The tests run model-written code in bubblewrap, as the app does. Hosted runners
+        # block unprivileged user namespaces by default, which bubblewrap needs.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --unshare-all --die-with-parent --ro-bind / / --dev /dev --proc /proc -- true && echo "bubblewrap works"
+
+      - name: Rust toolchain
+        run: rustup update stable && rustup default stable && rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/waystone/target
+          key: waystone-test-${{ runner.os }}-${{ hashFiles('apps/waystone/Cargo.lock') }}
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('apps/waystone/ui/package-lock.json') != ''
+        with:
+          node-version: "22"
+
+      - name: Interface (install, type-check, test, build)
+        if: hashFiles('apps/waystone/ui/package-lock.json') != ''
+        working-directory: apps/waystone/ui
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Evaluation suite (graders and task builders)
+        run: |
+          python3 eval/test_graders.py
+          python3 eval/build_tasks.py
+          python3 eval/build_calibration.py
+          git diff --exit-code -- eval/tasks crates/core/assets
+          python3 eval/model_cards.py --check
+
+      - name: Rust tests
+        run: cargo test --workspace --locked
+
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: Linux x86_64
+            artifact: waystone-linux-x86_64
+            binary: waystone
+          - os: windows-latest
+            name: Windows x86_64
+            artifact: waystone-windows-x86_64
+            binary: waystone.exe
+          - os: macos-latest
+            name: macOS arm64
+            artifact: waystone-macos-arm64
+            binary: waystone
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/waystone
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: rustup update stable && rustup default stable && rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/waystone/target
+          key: waystone-build-${{ runner.os }}-${{ hashFiles('apps/waystone/Cargo.lock') }}
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('apps/waystone/ui/package-lock.json') != ''
+        with:
+          node-version: "22"
+
+      - name: Build the interface
+        if: hashFiles('apps/waystone/ui/package-lock.json') != ''
+        working-directory: apps/waystone/ui
+        run: npm ci && npm run build
+
+      - name: Build
+        run: cargo build --release --locked -p waystone
+
+      - name: Smoke test
+        # No model and no engine are needed for this: it checks that the program starts,
+        # opens its storage and reports what it found on the machine.
+        run: |
+          export WAYSTONE_DATA="$RUNNER_TEMP/waystone-data"
+          ./target/release/${{ matrix.binary }} --version
+          ./target/release/${{ matrix.binary }} doctor
+
+      - name: Unit tests on this platform
+        # Not yet required outside Linux: the sandbox differs per system. This step may fail
+        # without failing the build, so the next step puts what passed on the run's summary.
+        if: runner.os != 'Linux'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cargo test --workspace --locked 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+
+      - name: Report unit tests
+        if: always() && runner.os != 'Linux'
+        run: |
+          {
+            echo "### Unit tests (${{ matrix.name }})"
+            echo
+            echo '```'
+            perl -pe 's/\e\[[0-9;]*m//g' "$RUNNER_TEMP/unit-tests.log" | grep -E '^test result:|\.\.\. FAILED$|^error' || echo "no test results were produced"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: apps/waystone/target/release/${{ matrix.binary }}
+          if-no-files-found: error

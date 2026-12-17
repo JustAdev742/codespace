@@ -1,0 +1,7 @@
+date,description,amount,shared_by,quantity,vat
+2026-03-01,Rent,1500.00,Alice Bob Cara,,
+2026-03-02,Groceries,48.20,Alice Bob Cara,,
+2026-03-05,Internet,39.99,Alice Bob Cara,,
+2026-03-09,Heating oil,1.0735,Alice Bob Cara,850,
+2026-03-14,Printer paper,4.10,Alice Cara,5,19
+2026-03-20,Pizza night,27.50,Bob Cara,,

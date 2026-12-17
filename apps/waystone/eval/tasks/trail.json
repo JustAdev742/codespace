@@ -1,0 +1,3026 @@
+{
+ "version": 1,
+ "tasks": [
+  {
+   "id": "reason-01",
+   "cat": "reason",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A shop sells pens at 3 for $4. How many dollars do 18 pens cost?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 24,
+    "tol": 0
+   },
+   "max_tokens": 512,
+   "canary": true
+  },
+  {
+   "id": "reason-02",
+   "cat": "reason",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Tom is twice as old as Ann. In 6 years the sum of their ages will be 48. How old is Ann now?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 12,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-03",
+   "cat": "reason",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Pipe A fills a tank in 6 hours and pipe B fills it in 3 hours. A drain empties the full tank in 4 hours. Starting empty with both pipes and the drain open, how many hours does it take to fill the tank?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 4.0,
+    "tol": 0.01
+   },
+   "max_tokens": 512,
+   "canary": true
+  },
+  {
+   "id": "reason-04",
+   "cat": "reason",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Five runners finish a race with no ties: Ana, Bo, Cy, Di and Eli. Ana finished before Bo but after Cy. Di finished before Eli but after Bo. Who finished third?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Bo"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-05",
+   "cat": "reason",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Kim is free on Monday, Wednesday and Thursday. Lee is free on Tuesday, Wednesday and Friday. Sam is free on Wednesday, Thursday and Friday. Pat is free on Monday, Wednesday and Friday. On which single day can all four meet?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Wednesday",
+     "Wed"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 512,
+   "canary": true
+  },
+  {
+   "id": "reason-06",
+   "cat": "reason",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "14 March 2025 was a Friday. What day of the week was 2 May 2025?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Friday"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-07",
+   "cat": "reason",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the smallest positive integer that leaves remainder 2 when divided by 3, remainder 3 when divided by 5, and remainder 2 when divided by 7?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 23,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-08",
+   "cat": "reason",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A committee of 4 people is chosen from 6 women and 5 men. How many different committees contain at least 2 women?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 265,
+    "tol": 0
+   },
+   "max_tokens": 512,
+   "canary": true
+  },
+  {
+   "id": "reason-09",
+   "cat": "reason",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Three boxes are labelled 'apples', 'oranges' and 'mixed'. Every label is wrong. You take one fruit from the box labelled 'mixed' and it is an apple. What does the box labelled 'oranges' actually contain: apples, oranges or mixed?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "mixed",
+     "both",
+     "apples and oranges"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-10",
+   "cat": "reason",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A snail is at the bottom of a 20 metre well. Each day it climbs 5 metres and each night it slips back 3 metres. On which day does it first reach the top?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 9,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-11",
+   "cat": "reason",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Lena reads 40 pages a day of a 520-page book, but she reads nothing on every 7th day (day 7, day 14, ...). If she starts on day 1, on which day does she finish the book?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 15,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-12",
+   "cat": "reason",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "1% of the parts a factory makes are defective. A scanner flags 90% of defective parts and also flags 5% of good parts. A part is flagged. What is the probability, as a percentage rounded to the nearest whole number, that it is actually defective?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 15,
+    "tol": 0.5
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-13",
+   "cat": "reason",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "A recipe uses 250 g of flour for every 12 cookies. Flour is sold only in 1.5 kg bags. How many bags must you buy to bake 200 cookies?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 3,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "reason-14",
+   "cat": "reason",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Four people must cross a narrow bridge at night with one torch. At most two can cross at a time and the torch must be carried on every crossing. They take 1, 2, 5 and 10 minutes to cross; a pair walks at the slower person's pace. What is the minimum total time in minutes for all four to get across?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 17,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-01",
+   "cat": "math",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Compute 4827 × 3619 exactly.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 17468913,
+    "tol": 0
+   },
+   "max_tokens": 512,
+   "canary": true
+  },
+  {
+   "id": "math-02",
+   "cat": "math",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the remainder when 987654321 is divided by 97?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 30,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-03",
+   "cat": "math",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the greatest common divisor of 462462 and 10710?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 42,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-04",
+   "cat": "math",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the sum of all integers from 1 to 250 inclusive that are divisible by 3 or by 7?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 13482,
+    "tol": 0
+   },
+   "max_tokens": 512,
+   "canary": true
+  },
+  {
+   "id": "math-05",
+   "cat": "math",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What are the last three digits of 2^47? Give them as a number.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 328,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-06",
+   "cat": "math",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "How many trailing zeros does 125! (125 factorial) have?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 31,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-07",
+   "cat": "math",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Solve for x: 3x + 7 = 2(5x − 14).\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 5,
+    "tol": 0
+   },
+   "max_tokens": 512,
+   "canary": true
+  },
+  {
+   "id": "math-08",
+   "cat": "math",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "$2500 is invested at 4% annual interest, compounded once a year. What is it worth after 7 years, to the nearest cent?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 3289.83,
+    "tol": 0.011
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-09",
+   "cat": "math",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "With F(1) = 1 and F(2) = 1, what is the 30th Fibonacci number F(30)?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 832040,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-10",
+   "cat": "math",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is 17.5% of 2480 plus three eighths of 1016?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 815.0,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-11",
+   "cat": "math",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Compute the determinant of the 3×3 matrix with rows [2, −1, 3], [4, 0, −2] and [1, 5, 7].\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 110,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "math-12",
+   "cat": "math",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Convert the hexadecimal number 3F7A to decimal.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 16250,
+    "tol": 0
+   },
+   "max_tokens": 512
+  },
+  {
+   "id": "code-01",
+   "cat": "code",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `is_palindrome(s: str) -> bool` that returns True when `s` reads the same forwards and backwards, ignoring case and ignoring every character that is not a letter or digit. The empty string is a palindrome."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert is_palindrome(\"A man, a plan, a canal: Panama\") is True\nassert is_palindrome(\"race a car\") is False\nassert is_palindrome(\"\") is True\nassert is_palindrome(\"No 'x' in Nixon\") is True\nassert is_palindrome(\"ab\") is False\nassert is_palindrome(\"1a2\") is False\nassert is_palindrome(\"12321\") is True\n"
+   },
+   "max_tokens": 700,
+   "reference": "def is_palindrome(s):\n    t = [c.lower() for c in s if c.isalnum()]\n    return t == t[::-1]"
+  },
+  {
+   "id": "code-02",
+   "cat": "code",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `run_length_encode(s: str) -> str` that replaces each run of the same character with the character followed by the run length, for example `\"aaabcc\"` becomes `\"a3b1c2\"`. The empty string encodes to the empty string."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert run_length_encode(\"aaabcc\") == \"a3b1c2\"\nassert run_length_encode(\"\") == \"\"\nassert run_length_encode(\"z\") == \"z1\"\nassert run_length_encode(\"aabbaa\") == \"a2b2a2\"\nassert run_length_encode(\"x\" * 12) == \"x12\"\n"
+   },
+   "max_tokens": 700,
+   "reference": "def run_length_encode(s):\n    out, i = [], 0\n    while i < len(s):\n        j = i\n        while j < len(s) and s[j] == s[i]:\n            j += 1\n        out.append(f\"{s[i]}{j - i}\")\n        i = j\n    return \"\".join(out)"
+  },
+  {
+   "id": "code-03",
+   "cat": "code",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]`. Each interval is `(start, end)` with `start <= end`. Merge every pair of intervals that overlap or touch (so `(1, 3)` and `(3, 5)` merge into `(1, 5)`) and return the merged intervals as tuples sorted by start. The input may be unsorted and must not be modified."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert [tuple(x) for x in merge_intervals([(1, 3), (2, 6), (8, 10), (15, 18)])] == [(1, 6), (8, 10), (15, 18)]\nassert [tuple(x) for x in merge_intervals([(1, 3), (3, 5)])] == [(1, 5)]\nassert [tuple(x) for x in merge_intervals([])] == []\nassert [tuple(x) for x in merge_intervals([(5, 7), (1, 2), (2, 4), (6, 6)])] == [(1, 4), (5, 7)]\nassert [tuple(x) for x in merge_intervals([(1, 10), (2, 3), (4, 5)])] == [(1, 10)]\nsrc = [(4, 5), (1, 2)]\nmerge_intervals(src)\nassert src == [(4, 5), (1, 2)]\n"
+   },
+   "max_tokens": 700,
+   "reference": "def merge_intervals(intervals):\n    out = []\n    for s, e in sorted(intervals):\n        if out and s <= out[-1][1]:\n            out[-1] = (out[-1][0], max(out[-1][1], e))\n        else:\n            out.append((s, e))\n    return out"
+  },
+  {
+   "id": "code-04",
+   "cat": "code",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `int_to_roman(n: int) -> str` for 1 <= n <= 3999 using standard subtractive notation (4 is IV, 9 is IX, 40 is XL, 90 is XC, 400 is CD, 900 is CM). Raise `ValueError` for values outside that range."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert int_to_roman(1) == \"I\"\nassert int_to_roman(4) == \"IV\"\nassert int_to_roman(9) == \"IX\"\nassert int_to_roman(58) == \"LVIII\"\nassert int_to_roman(1994) == \"MCMXCIV\"\nassert int_to_roman(3999) == \"MMMCMXCIX\"\nassert int_to_roman(444) == \"CDXLIV\"\nfor bad in (0, 4000, -3):\n    try:\n        int_to_roman(bad)\n        raise AssertionError(\"expected ValueError\")\n    except ValueError:\n        pass\n"
+   },
+   "max_tokens": 700,
+   "reference": "def int_to_roman(n):\n    if not 1 <= n <= 3999:\n        raise ValueError(\"out of range\")\n    table = [(1000, \"M\"), (900, \"CM\"), (500, \"D\"), (400, \"CD\"), (100, \"C\"), (90, \"XC\"), (50, \"L\"), (40, \"XL\"), (10, \"X\"), (9, \"IX\"), (5, \"V\"), (4, \"IV\"), (1, \"I\")]\n    out = []\n    for v, s in table:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return \"\".join(out)"
+  },
+  {
+   "id": "code-05",
+   "cat": "code",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `top_k_words(text: str, k: int) -> list[tuple[str, int]]`. Split the text into words made of letters and apostrophes only (anything else separates words), lowercase them, count them, and return the `k` most frequent as `(word, count)` tuples. Order by count descending, breaking ties alphabetically. If there are fewer than `k` distinct words return them all."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nr = top_k_words(\"The cat and the hat. The CAT sat!\", 2)\nassert [tuple(x) for x in r] == [(\"the\", 3), (\"cat\", 2)]\nr = top_k_words(\"b a c a b c\", 3)\nassert [tuple(x) for x in r] == [(\"a\", 2), (\"b\", 2), (\"c\", 2)]\nassert top_k_words(\"\", 5) == []\nr = top_k_words(\"don't stop, don't!\", 1)\nassert [tuple(x) for x in r] == [(\"don't\", 2)]\nr = top_k_words(\"one two\", 10)\nassert [tuple(x) for x in r] == [(\"one\", 1), (\"two\", 1)]\nr = top_k_words(\"x9y x_y\", 2)\nassert [tuple(x) for x in r] == [(\"x\", 2), (\"y\", 2)]\n"
+   },
+   "max_tokens": 700,
+   "reference": "import re\nfrom collections import Counter\ndef top_k_words(text, k):\n    counts = Counter(w.lower() for w in re.findall(r\"[A-Za-z']+\", text))\n    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:k]"
+  },
+  {
+   "id": "code-06",
+   "cat": "code",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `parse_duration(s: str) -> int` that converts strings such as `\"1h30m15s\"`, `\"45m\"`, `\"2h\"` or `\"90s\"` into a total number of seconds. Units are `h`, `m`, `s`; each may appear at most once and they must appear in that order; numbers are non-negative integers. Raise `ValueError` for anything else, including the empty string."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert parse_duration(\"1h30m15s\") == 5415\nassert parse_duration(\"45m\") == 2700\nassert parse_duration(\"2h\") == 7200\nassert parse_duration(\"90s\") == 90\nassert parse_duration(\"1h5s\") == 3605\nassert parse_duration(\"0s\") == 0\nfor bad in (\"\", \"5\", \"1m1h\", \"1h1h\", \"h\", \"1.5h\", \"10 m\", \"-1s\", \"1d\"):\n    try:\n        parse_duration(bad)\n        raise AssertionError(\"expected ValueError for \" + repr(bad))\n    except ValueError:\n        pass\n"
+   },
+   "max_tokens": 700,
+   "reference": "import re\ndef parse_duration(s):\n    m = re.fullmatch(r\"(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?\", s)\n    if not s or not m:\n        raise ValueError(s)\n    h, mi, se = (int(x) if x else 0 for x in m.groups())\n    return h * 3600 + mi * 60 + se"
+  },
+  {
+   "id": "code-07",
+   "cat": "code",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a class `LRUCache` with `__init__(self, capacity: int)`, `get(self, key)` and `put(self, key, value)`. `get` returns the value or `None` if the key is absent and marks the key as most recently used. `put` inserts or updates a key and marks it most recently used; when the cache would exceed `capacity` it evicts the least recently used key. A capacity of 0 stores nothing."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nc = LRUCache(2)\nc.put(\"a\", 1); c.put(\"b\", 2)\nassert c.get(\"a\") == 1\nc.put(\"c\", 3)\nassert c.get(\"b\") is None\nassert c.get(\"a\") == 1 and c.get(\"c\") == 3\nc.put(\"a\", 10)\nc.put(\"d\", 4)\nassert c.get(\"c\") is None and c.get(\"a\") == 10 and c.get(\"d\") == 4\nz = LRUCache(0)\nz.put(\"x\", 1)\nassert z.get(\"x\") is None\no = LRUCache(1)\no.put(1, \"one\"); o.put(2, \"two\")\nassert o.get(1) is None and o.get(2) == \"two\"\n"
+   },
+   "max_tokens": 700,
+   "reference": "from collections import OrderedDict\nclass LRUCache:\n    def __init__(self, capacity):\n        self.capacity = capacity\n        self.d = OrderedDict()\n    def get(self, key):\n        if key not in self.d:\n            return None\n        self.d.move_to_end(key)\n        return self.d[key]\n    def put(self, key, value):\n        if self.capacity <= 0:\n            return\n        self.d[key] = value\n        self.d.move_to_end(key)\n        if len(self.d) > self.capacity:\n            self.d.popitem(last=False)"
+  },
+  {
+   "id": "code-08",
+   "cat": "code",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `topo_sort(deps: dict[str, list[str]]) -> list[str]`. `deps[x]` lists the items that must come before `x`. Items that appear only inside a dependency list are also part of the graph. Return every item exactly once in an order where each item comes after all of its dependencies. Raise `ValueError` if the dependencies contain a cycle."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\ndef check(deps):\n    order = topo_sort(deps)\n    nodes = set(deps)\n    for v in deps.values():\n        nodes.update(v)\n    assert sorted(order) == sorted(nodes), order\n    pos = {n: i for i, n in enumerate(order)}\n    for n, ds in deps.items():\n        for d in ds:\n            assert pos[d] < pos[n], (d, n, order)\ncheck({\"build\": [\"compile\"], \"compile\": [\"fetch\"], \"test\": [\"build\"], \"fetch\": []})\ncheck({\"a\": [\"b\", \"c\"], \"b\": [\"d\"], \"c\": [\"d\"]})\ncheck({})\ncheck({\"solo\": []})\nfor bad in ({\"a\": [\"b\"], \"b\": [\"a\"]}, {\"a\": [\"a\"]}, {\"a\": [\"b\"], \"b\": [\"c\"], \"c\": [\"a\"], \"d\": []}):\n    try:\n        topo_sort(bad)\n        raise AssertionError(\"expected ValueError\")\n    except ValueError:\n        pass\n"
+   },
+   "max_tokens": 700,
+   "reference": "def topo_sort(deps):\n    nodes = set(deps)\n    for v in deps.values():\n        nodes.update(v)\n    state, out = {}, []\n    def visit(n):\n        if state.get(n) == 2:\n            return\n        if state.get(n) == 1:\n            raise ValueError(\"cycle\")\n        state[n] = 1\n        for d in sorted(deps.get(n, [])):\n            visit(d)\n        state[n] = 2\n        out.append(n)\n    for n in sorted(nodes):\n        visit(n)\n    return out"
+  },
+  {
+   "id": "code-09",
+   "cat": "code",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `evaluate(expr: str) -> float` that evaluates an arithmetic expression containing non-negative decimal numbers, the binary operators `+ - * /`, unary minus, parentheses and spaces, with the usual precedence and left associativity. Do not use `eval`, `exec` or `compile`. Raise `ValueError` for malformed expressions and `ZeroDivisionError` for division by zero."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nimport inspect, sys\ndef close(a, b):\n    return abs(a - b) < 1e-9\nassert close(evaluate(\"1 + 2 * 3\"), 7)\nassert close(evaluate(\"(1 + 2) * 3\"), 9)\nassert close(evaluate(\"10 / 4\"), 2.5)\nassert close(evaluate(\"2 - 3 - 4\"), -5)\nassert close(evaluate(\"-3 + 5\"), 2)\nassert close(evaluate(\"2 * -(1 + 1)\"), -4)\nassert close(evaluate(\"  7  \"), 7)\nassert close(evaluate(\"1.5 * 4\"), 6)\nassert close(evaluate(\"8 / 2 / 2\"), 2)\nassert close(evaluate(\"((2))\"), 2)\nfor bad in (\"\", \"1 +\", \"(1 + 2\", \"1 2\", \"a + 1\", \"1 + * 2\", \")\"):\n    try:\n        evaluate(bad)\n        raise AssertionError(\"expected ValueError for \" + repr(bad))\n    except ValueError:\n        pass\ntry:\n    evaluate(\"1 / (2 - 2)\")\n    raise AssertionError(\"expected ZeroDivisionError\")\nexcept ZeroDivisionError:\n    pass\nimport re as _re\nsrc = inspect.getsource(sys.modules[\"solution\"])\nassert not _re.search(r\"(?<![\\w.])(eval|exec|compile)\\s*\\(\", src), \"eval/exec/compile is not allowed\"\n"
+   },
+   "max_tokens": 700,
+   "reference": "def evaluate(expr):\n    toks, i = [], 0\n    while i < len(expr):\n        c = expr[i]\n        if c.isspace():\n            i += 1\n        elif c.isdigit() or c == \".\":\n            j = i\n            while j < len(expr) and (expr[j].isdigit() or expr[j] == \".\"):\n                j += 1\n            try:\n                toks.append(float(expr[i:j]))\n            except ValueError:\n                raise ValueError(\"bad number\")\n            i = j\n        elif c in \"+-*/()\":\n            toks.append(c); i += 1\n        else:\n            raise ValueError(\"bad char\")\n    pos = [0]\n    def peek():\n        return toks[pos[0]] if pos[0] < len(toks) else None\n    def take():\n        t = peek(); pos[0] += 1; return t\n    def atom():\n        t = take()\n        if t == \"-\":\n            return -atom()\n        if t == \"(\":\n            v = expr_()\n            if take() != \")\":\n                raise ValueError(\"paren\")\n            return v\n        if isinstance(t, float):\n            return t\n        raise ValueError(\"unexpected\")\n    def term():\n        v = atom()\n        while peek() in (\"*\", \"/\"):\n            if take() == \"*\":\n                v *= atom()\n            else:\n                d = atom()\n                if d == 0:\n                    raise ZeroDivisionError\n                v /= d\n        return v\n    def expr_():\n        v = term()\n        while peek() in (\"+\", \"-\"):\n            if take() == \"+\":\n                v += term()\n            else:\n                v -= term()\n        return v\n    v = expr_()\n    if pos[0] != len(toks):\n        raise ValueError(\"trailing\")\n    return v"
+  },
+  {
+   "id": "code-10",
+   "cat": "code",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `spiral(matrix: list[list[int]]) -> list[int]` that returns the elements of a rectangular matrix in clockwise spiral order starting from the top-left corner. An empty matrix returns an empty list."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert spiral([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == [1, 2, 3, 6, 9, 8, 7, 4, 5]\nassert spiral([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]) == [1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7]\nassert spiral([]) == []\nassert spiral([[7]]) == [7]\nassert spiral([[1], [2], [3]]) == [1, 2, 3]\nassert spiral([[1, 2], [3, 4], [5, 6]]) == [1, 2, 4, 6, 5, 3]\n"
+   },
+   "max_tokens": 700,
+   "reference": "def spiral(matrix):\n    out = []\n    m = [row[:] for row in matrix]\n    while m and m[0]:\n        out.extend(m.pop(0))\n        m = [list(r) for r in zip(*m)][::-1]\n    return out"
+  },
+  {
+   "id": "code-11",
+   "cat": "code",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `wrap_text(text: str, width: int) -> list[str]` that greedily wraps text into lines of at most `width` characters. Words are separated by any whitespace; lines contain words joined by single spaces with no leading or trailing space. A word longer than `width` is split into chunks of exactly `width` characters (the last chunk may be shorter) and the last chunk may share its line with following words. Return an empty list for text with no words. Raise `ValueError` if `width < 1`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert wrap_text(\"the quick brown fox\", 10) == [\"the quick\", \"brown fox\"]\nassert wrap_text(\"  many   spaces here \", 6) == [\"many\", \"spaces\", \"here\"]\nassert wrap_text(\"\", 5) == []\nassert wrap_text(\"   \", 5) == []\nassert wrap_text(\"abcdefghij\", 4) == [\"abcd\", \"efgh\", \"ij\"]\nassert wrap_text(\"abcdefghij kl\", 4) == [\"abcd\", \"efgh\", \"ij\", \"kl\"]\nassert wrap_text(\"ab cdefgh i\", 3) == [\"ab\", \"cde\", \"fgh\", \"i\"]\nassert wrap_text(\"a b c\", 1) == [\"a\", \"b\", \"c\"]\nassert wrap_text(\"hello world\", 11) == [\"hello world\"]\ntry:\n    wrap_text(\"x\", 0)\n    raise AssertionError(\"expected ValueError\")\nexcept ValueError:\n    pass\n"
+   },
+   "max_tokens": 700,
+   "reference": "def wrap_text(text, width):\n    if width < 1:\n        raise ValueError(\"width\")\n    lines, cur = [], \"\"\n    for word in text.split():\n        while len(word) > width:\n            if cur:\n                lines.append(cur); cur = \"\"\n            lines.append(word[:width]); word = word[width:]\n        if not word:\n            continue\n        if not cur:\n            cur = word\n        elif len(cur) + 1 + len(word) <= width:\n            cur += \" \" + word\n        else:\n            lines.append(cur); cur = word\n    if cur:\n        lines.append(cur)\n    return lines"
+  },
+  {
+   "id": "code-12",
+   "cat": "code",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `diff_dicts(a: dict, b: dict) -> dict` that compares two nested dictionaries and returns `{\"added\": {...}, \"removed\": {...}, \"changed\": {...}}`. Keys are dotted paths (for example `\"db.port\"`). `added` maps paths present only in `b` to their value, `removed` maps paths present only in `a` to their value, and `changed` maps paths whose values differ to a two-item list `[old, new]`. Recurse only when both values are dictionaries; otherwise treat the values as leaves."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nr = diff_dicts({\"a\": 1, \"b\": {\"c\": 2, \"d\": 3}}, {\"a\": 1, \"b\": {\"c\": 5, \"e\": 6}, \"f\": 7})\nassert r[\"added\"] == {\"b.e\": 6, \"f\": 7}, r\nassert r[\"removed\"] == {\"b.d\": 3}, r\nassert {k: list(v) for k, v in r[\"changed\"].items()} == {\"b.c\": [2, 5]}, r\nr = diff_dicts({}, {})\nassert r == {\"added\": {}, \"removed\": {}, \"changed\": {}}\nr = diff_dicts({\"x\": {\"y\": 1}}, {\"x\": 2})\nassert {k: list(v) for k, v in r[\"changed\"].items()} == {\"x\": [{\"y\": 1}, 2]}, r\nr = diff_dicts({\"p\": {\"q\": {\"r\": 1}}}, {\"p\": {\"q\": {\"r\": 1, \"s\": 2}}})\nassert r[\"added\"] == {\"p.q.s\": 2} and not r[\"removed\"] and not r[\"changed\"], r\n"
+   },
+   "max_tokens": 700,
+   "reference": "def diff_dicts(a, b, _prefix=\"\"):\n    out = {\"added\": {}, \"removed\": {}, \"changed\": {}}\n    for k in a.keys() | b.keys():\n        path = f\"{_prefix}{k}\"\n        if k not in a:\n            out[\"added\"][path] = b[k]\n        elif k not in b:\n            out[\"removed\"][path] = a[k]\n        elif isinstance(a[k], dict) and isinstance(b[k], dict):\n            sub = diff_dicts(a[k], b[k], path + \".\")\n            for key in out:\n                out[key].update(sub[key])\n        elif a[k] != b[k]:\n            out[\"changed\"][path] = [a[k], b[k]]\n    return out"
+  },
+  {
+   "id": "code-13",
+   "cat": "code",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `min_rooms(meetings: list[tuple[int, int]]) -> int` that returns the minimum number of rooms needed so that no two meetings in the same room overlap. Each meeting is `(start, end)` with `start < end`; a meeting that ends at time t does not overlap one that starts at time t."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert min_rooms([(0, 30), (5, 10), (15, 20)]) == 2\nassert min_rooms([(7, 10), (2, 4)]) == 1\nassert min_rooms([]) == 0\nassert min_rooms([(1, 5), (5, 9), (9, 12)]) == 1\nassert min_rooms([(1, 10), (2, 9), (3, 8), (4, 7)]) == 4\nassert min_rooms([(1, 3), (2, 4), (3, 5), (4, 6)]) == 2\n"
+   },
+   "max_tokens": 700,
+   "reference": "import heapq\ndef min_rooms(meetings):\n    ends, best = [], 0\n    for s, e in sorted(meetings):\n        while ends and ends[0] <= s:\n            heapq.heappop(ends)\n        heapq.heappush(ends, e)\n        best = max(best, len(ends))\n    return best"
+  },
+  {
+   "id": "code-14",
+   "cat": "code",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `leftmost_index(a: list[int], x: int) -> int` that takes a list sorted in non-decreasing order and returns the index of the first occurrence of `x`, or -1 if `x` is not present. It must run in O(log n) time."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert leftmost_index([1, 2, 2, 2, 3], 2) == 1\nassert leftmost_index([1, 2, 3], 4) == -1\nassert leftmost_index([], 1) == -1\nassert leftmost_index([5], 5) == 0\nassert leftmost_index([1, 1, 1, 1], 1) == 0\nassert leftmost_index([1, 3, 5, 7], 0) == -1\nassert leftmost_index([1, 3, 5, 7], 7) == 3\nclass Counting(list):\n    reads = 0\n    def __getitem__(self, i):\n        Counting.reads += 1\n        return super().__getitem__(i)\nbig = Counting(range(0, 200000, 2))\nassert leftmost_index(big, 123456) == 61728\nassert Counting.reads < 200, Counting.reads\n"
+   },
+   "max_tokens": 700,
+   "reference": "def leftmost_index(a, x):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] < x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo if lo < len(a) and a[lo] == x else -1"
+  },
+  {
+   "id": "debug-01",
+   "cat": "debug",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`find(a, x)` should return the index of `x` in the sorted list `a`, or -1. It hangs on `find([1, 3, 5, 7], 7)`.\n\n```python\ndef find(a, x):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] < x:\n            lo = mid\n        else:\n            hi = mid\n    return lo if a and a[lo] == x else -1\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nimport signal\ndef _t(*_):\n    raise TimeoutError(\"hang\")\nsignal.signal(signal.SIGALRM, _t)\nsignal.alarm(5)\nassert find([1, 3, 5, 7], 7) == 3\nassert find([1, 3, 5, 7], 1) == 0\nassert find([1, 3, 5, 7], 4) == -1\nassert find([], 4) == -1\nassert find([2], 2) == 0\nassert find([2, 4], 4) == 1\nsignal.alarm(0)\n"
+   },
+   "max_tokens": 500,
+   "reference": "def find(a, x):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] < x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo if a and a[lo] == x else -1"
+  },
+  {
+   "id": "debug-02",
+   "cat": "debug",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`add_tag(tag)` should return a new list containing only `tag` when called without a list, but the second call `add_tag(\"b\")` returns `['a', 'b']` instead of `['b']`.\n\n```python\ndef add_tag(tag, tags=[]):\n    tags.append(tag)\n    return tags\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert add_tag(\"a\") == [\"a\"]\nassert add_tag(\"b\") == [\"b\"]\nexisting = [\"x\"]\nassert add_tag(\"y\", existing) == [\"x\", \"y\"]\nassert existing == [\"x\", \"y\"]\nassert add_tag(\"c\") == [\"c\"]\n"
+   },
+   "max_tokens": 500,
+   "reference": "def add_tag(tag, tags=None):\n    if tags is None:\n        tags = []\n    tags.append(tag)\n    return tags"
+  },
+  {
+   "id": "debug-03",
+   "cat": "debug",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`transpose(m)` should return the transpose of a rectangular matrix. `transpose([[1, 2, 3], [4, 5, 6]])` raises `IndexError: list index out of range`.\n\n```python\ndef transpose(m):\n    rows, cols = len(m), len(m[0])\n    out = [[0] * rows for _ in range(cols)]\n    for i in range(rows):\n        for j in range(cols):\n            out[i][j] = m[j][i]\n    return out\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert transpose([[1, 2, 3], [4, 5, 6]]) == [[1, 4], [2, 5], [3, 6]]\nassert transpose([[1]]) == [[1]]\nassert transpose([[1, 2], [3, 4]]) == [[1, 3], [2, 4]]\nassert transpose([[1], [2], [3]]) == [[1, 2, 3]]\n"
+   },
+   "max_tokens": 500,
+   "reference": "def transpose(m):\n    rows, cols = len(m), len(m[0])\n    out = [[0] * rows for _ in range(cols)]\n    for i in range(rows):\n        for j in range(cols):\n            out[j][i] = m[i][j]\n    return out"
+  },
+  {
+   "id": "debug-04",
+   "cat": "debug",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`median(values)` should return the median of a non-empty list of numbers without modifying it. `median([4, 1, 3, 2])` returns 3 but the correct answer is 2.5.\n\n```python\ndef median(values):\n    values.sort()\n    mid = len(values) // 2\n    return values[mid]\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert median([4, 1, 3, 2]) == 2.5\nassert median([5]) == 5\nassert median([3, 1, 2]) == 2\nassert median([1, 2]) == 1.5\ndata = [9, 7, 8]\nmedian(data)\nassert data == [9, 7, 8]\n"
+   },
+   "max_tokens": 500,
+   "reference": "def median(values):\n    s = sorted(values)\n    mid = len(s) // 2\n    if len(s) % 2:\n        return s[mid]\n    return (s[mid - 1] + s[mid]) / 2"
+  },
+  {
+   "id": "debug-05",
+   "cat": "debug",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`make_multipliers(n)` should return a list of functions where the i-th function multiplies its argument by i. `[f(10) for f in make_multipliers(3)]` returns `[20, 20, 20]` instead of `[0, 10, 20]`.\n\n```python\ndef make_multipliers(n):\n    return [lambda x: x * i for i in range(n)]\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert [f(10) for f in make_multipliers(3)] == [0, 10, 20]\nassert [f(2) for f in make_multipliers(5)] == [0, 2, 4, 6, 8]\nassert make_multipliers(0) == []\n"
+   },
+   "max_tokens": 500,
+   "reference": "def make_multipliers(n):\n    return [lambda x, i=i: x * i for i in range(n)]"
+  },
+  {
+   "id": "debug-06",
+   "cat": "debug",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`is_leap(year)` should follow the Gregorian rule. `is_leap(1900)` returns True but 1900 was not a leap year, while 2000 was.\n\n```python\ndef is_leap(year):\n    return year % 4 == 0 or year % 400 == 0\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert is_leap(2000) is True\nassert is_leap(1900) is False\nassert is_leap(2024) is True\nassert is_leap(2023) is False\nassert is_leap(2100) is False\nassert is_leap(2400) is True\n"
+   },
+   "max_tokens": 500,
+   "reference": "def is_leap(year):\n    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)"
+  },
+  {
+   "id": "debug-07",
+   "cat": "debug",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`dedupe(items)` should remove duplicates while keeping the first occurrence of each item in its original order. `dedupe([3, 1, 3, 2, 1])` sometimes returns `[1, 2, 3]`; it must return `[3, 1, 2]`. It must also work for unhashable items such as lists.\n\n```python\ndef dedupe(items):\n    return list(set(items))\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]\nassert dedupe([]) == []\nassert dedupe([\"b\", \"a\", \"b\"]) == [\"b\", \"a\"]\nassert dedupe([[1], [2], [1]]) == [[1], [2]]\nassert dedupe(list(range(50, 0, -1)) + [50, 49]) == list(range(50, 0, -1))\n"
+   },
+   "max_tokens": 500,
+   "reference": "def dedupe(items):\n    out = []\n    for it in items:\n        if it not in out:\n            out.append(it)\n    return out"
+  },
+  {
+   "id": "debug-08",
+   "cat": "debug",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`memo_path_count(rows, cols)` should count the lattice paths from the top-left to the bottom-right cell of a grid moving only right or down. `memo_path_count(2, 3)` returns 3 and then `memo_path_count(3, 2)` also returns 3, but `memo_path_count(3, 3)` returns 3 instead of 6 after those calls.\n\n```python\n_cache = {}\ndef memo_path_count(rows, cols):\n    key = rows * cols\n    if key in _cache:\n        return _cache[key]\n    if rows == 1 or cols == 1:\n        result = 1\n    else:\n        result = memo_path_count(rows - 1, cols) + memo_path_count(rows, cols - 1)\n    _cache[key] = result\n    return result\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert memo_path_count(2, 3) == 3\nassert memo_path_count(3, 2) == 3\nassert memo_path_count(3, 3) == 6\nassert memo_path_count(1, 9) == 1\nassert memo_path_count(4, 4) == 20\nassert memo_path_count(2, 6) == 6\nassert memo_path_count(3, 4) == 10\n"
+   },
+   "max_tokens": 500,
+   "reference": "_cache = {}\ndef memo_path_count(rows, cols):\n    key = (rows, cols)\n    if key in _cache:\n        return _cache[key]\n    if rows == 1 or cols == 1:\n        result = 1\n    else:\n        result = memo_path_count(rows - 1, cols) + memo_path_count(rows, cols - 1)\n    _cache[key] = result\n    return result"
+  },
+  {
+   "id": "instruct-01",
+   "cat": "instruct",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Give exactly three bullet points about the benefits of sleep. Each bullet must start with \"- \" and contain at most 8 words. Output nothing else: no heading, no intro, no closing line."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "exact_lines",
+      "n": 3
+     },
+     {
+      "type": "each_line_startswith",
+      "prefix": "- "
+     },
+     {
+      "type": "each_line_max_words",
+      "n": 8
+     }
+    ]
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "instruct-02",
+   "cat": "instruct",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Describe the task \"renew my passport\" as a JSON object with exactly these keys: \"name\" (string), \"tags\" (array of exactly 3 lowercase strings) and \"priority\" (integer from 1 to 5). Output only the JSON object."
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "only_json": true,
+    "fields": {
+     "name": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "array",
+      "length": 3,
+      "all_lower": true
+     },
+     "priority": {
+      "type": "integer",
+      "range": [
+       1,
+       5
+      ]
+     }
+    }
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "instruct-03",
+   "cat": "instruct",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "List the seven days of the week in reverse alphabetical order, separated by a comma and a space, on a single line with no full stop and no other text."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "equals",
+      "text": "Wednesday, Tuesday, Thursday, Sunday, Saturday, Monday, Friday"
+     }
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "instruct-04",
+   "cat": "instruct",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write one sentence of exactly 12 words that contains the word \"lantern\" and ends with a question mark. Output only that sentence."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "exact_words",
+      "n": 12
+     },
+     {
+      "type": "contains",
+      "text": "lantern"
+     },
+     {
+      "type": "ends_with",
+      "suffix": "?"
+     },
+     {
+      "type": "exact_lines",
+      "n": 1
+     }
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "instruct-05",
+   "cat": "instruct",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Rewrite the text below in all lowercase and replace every number with its English word. Change nothing else and output only the rewritten text.\n\nWe ordered 3 Pizzas and 12 Drinks at 7 PM."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "equals",
+      "text": "we ordered three pizzas and twelve drinks at seven pm."
+     }
+    ]
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "instruct-06",
+   "cat": "instruct",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Print the numbers 1 to 15, one per line. Replace every multiple of 4 with the word quad and every number whose decimal digits include a 3 with the word tri. If both rules apply write triquad. Output only the 15 lines."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "lines_equal",
+      "lines": [
+       "1",
+       "2",
+       "tri",
+       "quad",
+       "5",
+       "6",
+       "7",
+       "quad",
+       "9",
+       "10",
+       "11",
+       "quad",
+       "tri",
+       "14",
+       "15"
+      ]
+     }
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "instruct-07",
+   "cat": "instruct",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Is a tomato botanically a fruit? Answer in exactly two sentences. The first sentence must begin with \"Yes\" or \"No\". Do not use the letter z anywhere."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "sentence_count",
+      "n": 2
+     },
+     {
+      "type": "starts_with_any",
+      "options": [
+       "Yes",
+       "No"
+      ]
+     },
+     {
+      "type": "no_chars",
+      "chars": "zZ"
+     }
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "instruct-08",
+   "cat": "instruct",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Produce a Markdown table with exactly three columns named City, Country and Continent and exactly four data rows. Each row must be a real national capital. Sort the rows alphabetically by City. Output only the table."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "md_table",
+      "cols": 3,
+      "rows": 4,
+      "header": [
+       "City",
+       "Country",
+       "Continent"
+      ],
+      "sorted_by_col": 0
+     }
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "instruct-09",
+   "cat": "instruct",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Extract every email address from the text below and output them sorted alphabetically, one per line, with nothing else.\n\nContact zed@corp.example for billing. For support write to Amy (amy.liu@mail.example) or her deputy carla@mail.example; the on-call engineer is bob_k@dev.example, not bob at dev dot example."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "lines_equal",
+      "lines": [
+       "amy.liu@mail.example",
+       "bob_k@dev.example",
+       "carla@mail.example",
+       "zed@corp.example"
+      ]
+     }
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "instruct-10",
+   "cat": "instruct",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Follow these steps in order and output only the final result: (1) take the word waystone, (2) reverse it, (3) convert it to uppercase, (4) insert a hyphen after the fourth character."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "equals",
+      "text": "ENOT-SYAW"
+     }
+    ]
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "instruct-11",
+   "cat": "instruct",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write three lines about rain. Line 1 must have exactly 5 words, line 2 exactly 7 words and line 3 exactly 5 words. Use no punctuation at all. Output only the three lines."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "line_word_counts",
+      "counts": [
+       5,
+       7,
+       5
+      ]
+     },
+     {
+      "type": "no_chars",
+      "chars": ".,;:!?"
+     }
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "instruct-12",
+   "cat": "instruct",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "If the number 221 is prime, reply with the word PRIME followed by a space and its square. Otherwise reply with the word COMPOSITE followed by a space and its smallest prime factor. Output only that reply."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "equals_ci",
+      "text": "COMPOSITE 13"
+     }
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "longdoc-01",
+   "cat": "longdoc",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Harbourline Freight: Q3 2025 operations review\n\nPrepared for the regional board. Figures cover 1 July to 30 September 2025 and supersede the August flash report.\n\n## 1. Summary\n\nParcel volume grew in six of eight depots. The network handled more parcels in September than in any earlier month this year. Staffing was flat overall, with seasonal hires concentrated in the two coastal depots. Fleet electrification continued; no depot is yet fully electric.\n\n## 2. Depot profiles\n\n### Aldermere depot\n\nThe Aldermere depot is managed by Noor Castellan and employs 84 people. It operates 39 delivery vans. Parcels handled: 46,900 in July, 92,900 in August and 62,900 in September. On-time delivery for the quarter was 88.4%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Brackwater depot\n\nThe Brackwater depot is managed by Piers Hadley and employs 91 people. It operates 15 delivery vans. Parcels handled: 48,100 in July, 65,600 in August and 50,200 in September. On-time delivery for the quarter was 94.3%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Corrowby depot\n\nThe Corrowby depot is managed by Sunita Baird and employs 143 people. It operates 37 delivery vans. Parcels handled: 53,600 in July, 63,800 in August and 47,300 in September. On-time delivery for the quarter was 94.6%.\n\nLocal feedback highlighted evening collection slots as the most requested improvement. A pilot is being scoped for next quarter.\n\n### Dunmoor depot\n\nThe Dunmoor depot is managed by Greta Mbeki and employs 44 people. It operates 21 delivery vans. Parcels handled: 63,600 in July, 45,700 in August and 54,600 in September. On-time delivery for the quarter was 91.3%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Eskfield depot\n\nThe Eskfield depot is managed by Imogen Vale and employs 107 people. It operates 48 delivery vans. Parcels handled: 53,000 in July, 72,500 in August and 59,500 in September. On-time delivery for the quarter was 89.2%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Farrowgate depot\n\nThe Farrowgate depot is managed by Tomasz Lindqvist and employs 119 people. It operates 16 delivery vans. Parcels handled: 60,200 in July, 79,100 in August and 50,900 in September. On-time delivery for the quarter was 94.2%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Glenhaven depot\n\nThe Glenhaven depot is managed by Rafael Okoro and employs 110 people. It operates 39 delivery vans. Parcels handled: 47,100 in July, 62,000 in August and 91,800 in September. On-time delivery for the quarter was 95.8%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Harrowick depot\n\nThe Harrowick depot is managed by Callum Arroyo and employs 137 people. It operates 27 delivery vans. Parcels handled: 73,100 in July, 88,600 in August and 87,400 in September. On-time delivery for the quarter was 92.1%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n## 3. Incidents and audits\n\nOn 18 July 2025 a conveyor fault at the Corrowby depot halted sorting for six hours. Parcels were rerouted through neighbouring depots and no losses were recorded.\nThe external safety audit of the Glenhaven depot took place on 9 September 2025 and closed with two minor findings, both about signage.\nA phishing attempt against the finance mailbox was caught by filtering on 2 August 2025; no credentials were exposed.\n\n## 4. People\n\nVoluntary turnover was 3.1% for the quarter. The apprenticeship scheme took on eleven new starters across the network. Exit interviews most often mentioned shift patterns. The board is asked to note that pay review dates move to January.\n\n## 5. Technology\n\nHandheld scanners were upgraded at four depots. The route planner update reduced average stem mileage by 4%. A second data link was installed at the head office to remove a single point of failure. The warehouse system contract is due for renewal on 30 June 2026.\n\n## 6. Outlook\n\nPeak-season planning assumes volumes 20% above September. Temporary sorting capacity has been reserved at two depots. The board will receive a revised fleet plan in November.\n\n</report>\n\nQuestion: Who manages the Dunmoor depot?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Greta Mbeki",
+     "Mbeki"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 260,
+   "doc": "depot"
+  },
+  {
+   "id": "longdoc-02",
+   "cat": "longdoc",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Harbourline Freight: Q3 2025 operations review\n\nPrepared for the regional board. Figures cover 1 July to 30 September 2025 and supersede the August flash report.\n\n## 1. Summary\n\nParcel volume grew in six of eight depots. The network handled more parcels in September than in any earlier month this year. Staffing was flat overall, with seasonal hires concentrated in the two coastal depots. Fleet electrification continued; no depot is yet fully electric.\n\n## 2. Depot profiles\n\n### Aldermere depot\n\nThe Aldermere depot is managed by Noor Castellan and employs 84 people. It operates 39 delivery vans. Parcels handled: 46,900 in July, 92,900 in August and 62,900 in September. On-time delivery for the quarter was 88.4%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Brackwater depot\n\nThe Brackwater depot is managed by Piers Hadley and employs 91 people. It operates 15 delivery vans. Parcels handled: 48,100 in July, 65,600 in August and 50,200 in September. On-time delivery for the quarter was 94.3%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Corrowby depot\n\nThe Corrowby depot is managed by Sunita Baird and employs 143 people. It operates 37 delivery vans. Parcels handled: 53,600 in July, 63,800 in August and 47,300 in September. On-time delivery for the quarter was 94.6%.\n\nLocal feedback highlighted evening collection slots as the most requested improvement. A pilot is being scoped for next quarter.\n\n### Dunmoor depot\n\nThe Dunmoor depot is managed by Greta Mbeki and employs 44 people. It operates 21 delivery vans. Parcels handled: 63,600 in July, 45,700 in August and 54,600 in September. On-time delivery for the quarter was 91.3%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Eskfield depot\n\nThe Eskfield depot is managed by Imogen Vale and employs 107 people. It operates 48 delivery vans. Parcels handled: 53,000 in July, 72,500 in August and 59,500 in September. On-time delivery for the quarter was 89.2%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Farrowgate depot\n\nThe Farrowgate depot is managed by Tomasz Lindqvist and employs 119 people. It operates 16 delivery vans. Parcels handled: 60,200 in July, 79,100 in August and 50,900 in September. On-time delivery for the quarter was 94.2%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Glenhaven depot\n\nThe Glenhaven depot is managed by Rafael Okoro and employs 110 people. It operates 39 delivery vans. Parcels handled: 47,100 in July, 62,000 in August and 91,800 in September. On-time delivery for the quarter was 95.8%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Harrowick depot\n\nThe Harrowick depot is managed by Callum Arroyo and employs 137 people. It operates 27 delivery vans. Parcels handled: 73,100 in July, 88,600 in August and 87,400 in September. On-time delivery for the quarter was 92.1%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n## 3. Incidents and audits\n\nOn 18 July 2025 a conveyor fault at the Corrowby depot halted sorting for six hours. Parcels were rerouted through neighbouring depots and no losses were recorded.\nThe external safety audit of the Glenhaven depot took place on 9 September 2025 and closed with two minor findings, both about signage.\nA phishing attempt against the finance mailbox was caught by filtering on 2 August 2025; no credentials were exposed.\n\n## 4. People\n\nVoluntary turnover was 3.1% for the quarter. The apprenticeship scheme took on eleven new starters across the network. Exit interviews most often mentioned shift patterns. The board is asked to note that pay review dates move to January.\n\n## 5. Technology\n\nHandheld scanners were upgraded at four depots. The route planner update reduced average stem mileage by 4%. A second data link was installed at the head office to remove a single point of failure. The warehouse system contract is due for renewal on 30 June 2026.\n\n## 6. Outlook\n\nPeak-season planning assumes volumes 20% above September. Temporary sorting capacity has been reserved at two depots. The board will receive a revised fleet plan in November.\n\n</report>\n\nQuestion: Which depot handled the most parcels in August? Answer with the depot's city.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Aldermere"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 260,
+   "doc": "depot"
+  },
+  {
+   "id": "longdoc-03",
+   "cat": "longdoc",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Harbourline Freight: Q3 2025 operations review\n\nPrepared for the regional board. Figures cover 1 July to 30 September 2025 and supersede the August flash report.\n\n## 1. Summary\n\nParcel volume grew in six of eight depots. The network handled more parcels in September than in any earlier month this year. Staffing was flat overall, with seasonal hires concentrated in the two coastal depots. Fleet electrification continued; no depot is yet fully electric.\n\n## 2. Depot profiles\n\n### Aldermere depot\n\nThe Aldermere depot is managed by Noor Castellan and employs 84 people. It operates 39 delivery vans. Parcels handled: 46,900 in July, 92,900 in August and 62,900 in September. On-time delivery for the quarter was 88.4%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Brackwater depot\n\nThe Brackwater depot is managed by Piers Hadley and employs 91 people. It operates 15 delivery vans. Parcels handled: 48,100 in July, 65,600 in August and 50,200 in September. On-time delivery for the quarter was 94.3%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Corrowby depot\n\nThe Corrowby depot is managed by Sunita Baird and employs 143 people. It operates 37 delivery vans. Parcels handled: 53,600 in July, 63,800 in August and 47,300 in September. On-time delivery for the quarter was 94.6%.\n\nLocal feedback highlighted evening collection slots as the most requested improvement. A pilot is being scoped for next quarter.\n\n### Dunmoor depot\n\nThe Dunmoor depot is managed by Greta Mbeki and employs 44 people. It operates 21 delivery vans. Parcels handled: 63,600 in July, 45,700 in August and 54,600 in September. On-time delivery for the quarter was 91.3%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Eskfield depot\n\nThe Eskfield depot is managed by Imogen Vale and employs 107 people. It operates 48 delivery vans. Parcels handled: 53,000 in July, 72,500 in August and 59,500 in September. On-time delivery for the quarter was 89.2%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Farrowgate depot\n\nThe Farrowgate depot is managed by Tomasz Lindqvist and employs 119 people. It operates 16 delivery vans. Parcels handled: 60,200 in July, 79,100 in August and 50,900 in September. On-time delivery for the quarter was 94.2%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Glenhaven depot\n\nThe Glenhaven depot is managed by Rafael Okoro and employs 110 people. It operates 39 delivery vans. Parcels handled: 47,100 in July, 62,000 in August and 91,800 in September. On-time delivery for the quarter was 95.8%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Harrowick depot\n\nThe Harrowick depot is managed by Callum Arroyo and employs 137 people. It operates 27 delivery vans. Parcels handled: 73,100 in July, 88,600 in August and 87,400 in September. On-time delivery for the quarter was 92.1%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n## 3. Incidents and audits\n\nOn 18 July 2025 a conveyor fault at the Corrowby depot halted sorting for six hours. Parcels were rerouted through neighbouring depots and no losses were recorded.\nThe external safety audit of the Glenhaven depot took place on 9 September 2025 and closed with two minor findings, both about signage.\nA phishing attempt against the finance mailbox was caught by filtering on 2 August 2025; no credentials were exposed.\n\n## 4. People\n\nVoluntary turnover was 3.1% for the quarter. The apprenticeship scheme took on eleven new starters across the network. Exit interviews most often mentioned shift patterns. The board is asked to note that pay review dates move to January.\n\n## 5. Technology\n\nHandheld scanners were upgraded at four depots. The route planner update reduced average stem mileage by 4%. A second data link was installed at the head office to remove a single point of failure. The warehouse system contract is due for renewal on 30 June 2026.\n\n## 6. Outlook\n\nPeak-season planning assumes volumes 20% above September. Temporary sorting capacity has been reserved at two depots. The board will receive a revised fleet plan in November.\n\n</report>\n\nQuestion: What was the quarterly on-time delivery percentage at the depot managed by Tomasz Lindqvist?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 94.2,
+    "tol": 0.05
+   },
+   "max_tokens": 260,
+   "doc": "depot"
+  },
+  {
+   "id": "longdoc-04",
+   "cat": "longdoc",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Harbourline Freight: Q3 2025 operations review\n\nPrepared for the regional board. Figures cover 1 July to 30 September 2025 and supersede the August flash report.\n\n## 1. Summary\n\nParcel volume grew in six of eight depots. The network handled more parcels in September than in any earlier month this year. Staffing was flat overall, with seasonal hires concentrated in the two coastal depots. Fleet electrification continued; no depot is yet fully electric.\n\n## 2. Depot profiles\n\n### Aldermere depot\n\nThe Aldermere depot is managed by Noor Castellan and employs 84 people. It operates 39 delivery vans. Parcels handled: 46,900 in July, 92,900 in August and 62,900 in September. On-time delivery for the quarter was 88.4%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Brackwater depot\n\nThe Brackwater depot is managed by Piers Hadley and employs 91 people. It operates 15 delivery vans. Parcels handled: 48,100 in July, 65,600 in August and 50,200 in September. On-time delivery for the quarter was 94.3%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Corrowby depot\n\nThe Corrowby depot is managed by Sunita Baird and employs 143 people. It operates 37 delivery vans. Parcels handled: 53,600 in July, 63,800 in August and 47,300 in September. On-time delivery for the quarter was 94.6%.\n\nLocal feedback highlighted evening collection slots as the most requested improvement. A pilot is being scoped for next quarter.\n\n### Dunmoor depot\n\nThe Dunmoor depot is managed by Greta Mbeki and employs 44 people. It operates 21 delivery vans. Parcels handled: 63,600 in July, 45,700 in August and 54,600 in September. On-time delivery for the quarter was 91.3%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Eskfield depot\n\nThe Eskfield depot is managed by Imogen Vale and employs 107 people. It operates 48 delivery vans. Parcels handled: 53,000 in July, 72,500 in August and 59,500 in September. On-time delivery for the quarter was 89.2%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Farrowgate depot\n\nThe Farrowgate depot is managed by Tomasz Lindqvist and employs 119 people. It operates 16 delivery vans. Parcels handled: 60,200 in July, 79,100 in August and 50,900 in September. On-time delivery for the quarter was 94.2%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Glenhaven depot\n\nThe Glenhaven depot is managed by Rafael Okoro and employs 110 people. It operates 39 delivery vans. Parcels handled: 47,100 in July, 62,000 in August and 91,800 in September. On-time delivery for the quarter was 95.8%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Harrowick depot\n\nThe Harrowick depot is managed by Callum Arroyo and employs 137 people. It operates 27 delivery vans. Parcels handled: 73,100 in July, 88,600 in August and 87,400 in September. On-time delivery for the quarter was 92.1%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n## 3. Incidents and audits\n\nOn 18 July 2025 a conveyor fault at the Corrowby depot halted sorting for six hours. Parcels were rerouted through neighbouring depots and no losses were recorded.\nThe external safety audit of the Glenhaven depot took place on 9 September 2025 and closed with two minor findings, both about signage.\nA phishing attempt against the finance mailbox was caught by filtering on 2 August 2025; no credentials were exposed.\n\n## 4. People\n\nVoluntary turnover was 3.1% for the quarter. The apprenticeship scheme took on eleven new starters across the network. Exit interviews most often mentioned shift patterns. The board is asked to note that pay review dates move to January.\n\n## 5. Technology\n\nHandheld scanners were upgraded at four depots. The route planner update reduced average stem mileage by 4%. A second data link was installed at the head office to remove a single point of failure. The warehouse system contract is due for renewal on 30 June 2026.\n\n## 6. Outlook\n\nPeak-season planning assumes volumes 20% above September. Temporary sorting capacity has been reserved at two depots. The board will receive a revised fleet plan in November.\n\n</report>\n\nQuestion: How many parcels did the whole network handle in September? Add up all eight depots.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 504600,
+    "tol": 0
+   },
+   "max_tokens": 260,
+   "doc": "depot"
+  },
+  {
+   "id": "longdoc-05",
+   "cat": "longdoc",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Harbourline Freight: Q3 2025 operations review\n\nPrepared for the regional board. Figures cover 1 July to 30 September 2025 and supersede the August flash report.\n\n## 1. Summary\n\nParcel volume grew in six of eight depots. The network handled more parcels in September than in any earlier month this year. Staffing was flat overall, with seasonal hires concentrated in the two coastal depots. Fleet electrification continued; no depot is yet fully electric.\n\n## 2. Depot profiles\n\n### Aldermere depot\n\nThe Aldermere depot is managed by Noor Castellan and employs 84 people. It operates 39 delivery vans. Parcels handled: 46,900 in July, 92,900 in August and 62,900 in September. On-time delivery for the quarter was 88.4%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Brackwater depot\n\nThe Brackwater depot is managed by Piers Hadley and employs 91 people. It operates 15 delivery vans. Parcels handled: 48,100 in July, 65,600 in August and 50,200 in September. On-time delivery for the quarter was 94.3%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Corrowby depot\n\nThe Corrowby depot is managed by Sunita Baird and employs 143 people. It operates 37 delivery vans. Parcels handled: 53,600 in July, 63,800 in August and 47,300 in September. On-time delivery for the quarter was 94.6%.\n\nLocal feedback highlighted evening collection slots as the most requested improvement. A pilot is being scoped for next quarter.\n\n### Dunmoor depot\n\nThe Dunmoor depot is managed by Greta Mbeki and employs 44 people. It operates 21 delivery vans. Parcels handled: 63,600 in July, 45,700 in August and 54,600 in September. On-time delivery for the quarter was 91.3%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Eskfield depot\n\nThe Eskfield depot is managed by Imogen Vale and employs 107 people. It operates 48 delivery vans. Parcels handled: 53,000 in July, 72,500 in August and 59,500 in September. On-time delivery for the quarter was 89.2%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Farrowgate depot\n\nThe Farrowgate depot is managed by Tomasz Lindqvist and employs 119 people. It operates 16 delivery vans. Parcels handled: 60,200 in July, 79,100 in August and 50,900 in September. On-time delivery for the quarter was 94.2%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Glenhaven depot\n\nThe Glenhaven depot is managed by Rafael Okoro and employs 110 people. It operates 39 delivery vans. Parcels handled: 47,100 in July, 62,000 in August and 91,800 in September. On-time delivery for the quarter was 95.8%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Harrowick depot\n\nThe Harrowick depot is managed by Callum Arroyo and employs 137 people. It operates 27 delivery vans. Parcels handled: 73,100 in July, 88,600 in August and 87,400 in September. On-time delivery for the quarter was 92.1%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n## 3. Incidents and audits\n\nOn 18 July 2025 a conveyor fault at the Corrowby depot halted sorting for six hours. Parcels were rerouted through neighbouring depots and no losses were recorded.\nThe external safety audit of the Glenhaven depot took place on 9 September 2025 and closed with two minor findings, both about signage.\nA phishing attempt against the finance mailbox was caught by filtering on 2 August 2025; no credentials were exposed.\n\n## 4. People\n\nVoluntary turnover was 3.1% for the quarter. The apprenticeship scheme took on eleven new starters across the network. Exit interviews most often mentioned shift patterns. The board is asked to note that pay review dates move to January.\n\n## 5. Technology\n\nHandheld scanners were upgraded at four depots. The route planner update reduced average stem mileage by 4%. A second data link was installed at the head office to remove a single point of failure. The warehouse system contract is due for renewal on 30 June 2026.\n\n## 6. Outlook\n\nPeak-season planning assumes volumes 20% above September. Temporary sorting capacity has been reserved at two depots. The board will receive a revised fleet plan in November.\n\n</report>\n\nQuestion: How many more people does the largest depot employ than the smallest depot?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 99,
+    "tol": 0
+   },
+   "max_tokens": 260,
+   "doc": "depot"
+  },
+  {
+   "id": "longdoc-06",
+   "cat": "longdoc",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Harbourline Freight: Q3 2025 operations review\n\nPrepared for the regional board. Figures cover 1 July to 30 September 2025 and supersede the August flash report.\n\n## 1. Summary\n\nParcel volume grew in six of eight depots. The network handled more parcels in September than in any earlier month this year. Staffing was flat overall, with seasonal hires concentrated in the two coastal depots. Fleet electrification continued; no depot is yet fully electric.\n\n## 2. Depot profiles\n\n### Aldermere depot\n\nThe Aldermere depot is managed by Noor Castellan and employs 84 people. It operates 39 delivery vans. Parcels handled: 46,900 in July, 92,900 in August and 62,900 in September. On-time delivery for the quarter was 88.4%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Brackwater depot\n\nThe Brackwater depot is managed by Piers Hadley and employs 91 people. It operates 15 delivery vans. Parcels handled: 48,100 in July, 65,600 in August and 50,200 in September. On-time delivery for the quarter was 94.3%.\n\nThe site completed its fire safety drill and refreshed manual handling training for all shift leads during the quarter.\n\n### Corrowby depot\n\nThe Corrowby depot is managed by Sunita Baird and employs 143 people. It operates 37 delivery vans. Parcels handled: 53,600 in July, 63,800 in August and 47,300 in September. On-time delivery for the quarter was 94.6%.\n\nLocal feedback highlighted evening collection slots as the most requested improvement. A pilot is being scoped for next quarter.\n\n### Dunmoor depot\n\nThe Dunmoor depot is managed by Greta Mbeki and employs 44 people. It operates 21 delivery vans. Parcels handled: 63,600 in July, 45,700 in August and 54,600 in September. On-time delivery for the quarter was 91.3%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Eskfield depot\n\nThe Eskfield depot is managed by Imogen Vale and employs 107 people. It operates 48 delivery vans. Parcels handled: 53,000 in July, 72,500 in August and 59,500 in September. On-time delivery for the quarter was 89.2%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Farrowgate depot\n\nThe Farrowgate depot is managed by Tomasz Lindqvist and employs 119 people. It operates 16 delivery vans. Parcels handled: 60,200 in July, 79,100 in August and 50,900 in September. On-time delivery for the quarter was 94.2%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n### Glenhaven depot\n\nThe Glenhaven depot is managed by Rafael Okoro and employs 110 people. It operates 39 delivery vans. Parcels handled: 47,100 in July, 62,000 in August and 91,800 in September. On-time delivery for the quarter was 95.8%.\n\nA new sorting layout was trialled on the night shift and will be reviewed against mis-sort rates in the next review.\n\n### Harrowick depot\n\nThe Harrowick depot is managed by Callum Arroyo and employs 137 people. It operates 27 delivery vans. Parcels handled: 73,100 in July, 88,600 in August and 87,400 in September. On-time delivery for the quarter was 92.1%.\n\nRecruitment for the weekend shift remains difficult; two agency contracts were extended to cover the gap.\n\n## 3. Incidents and audits\n\nOn 18 July 2025 a conveyor fault at the Corrowby depot halted sorting for six hours. Parcels were rerouted through neighbouring depots and no losses were recorded.\nThe external safety audit of the Glenhaven depot took place on 9 September 2025 and closed with two minor findings, both about signage.\nA phishing attempt against the finance mailbox was caught by filtering on 2 August 2025; no credentials were exposed.\n\n## 4. People\n\nVoluntary turnover was 3.1% for the quarter. The apprenticeship scheme took on eleven new starters across the network. Exit interviews most often mentioned shift patterns. The board is asked to note that pay review dates move to January.\n\n## 5. Technology\n\nHandheld scanners were upgraded at four depots. The route planner update reduced average stem mileage by 4%. A second data link was installed at the head office to remove a single point of failure. The warehouse system contract is due for renewal on 30 June 2026.\n\n## 6. Outlook\n\nPeak-season planning assumes volumes 20% above September. Temporary sorting capacity has been reserved at two depots. The board will receive a revised fleet plan in November.\n\n</report>\n\nQuestion: How many days passed between the conveyor fault and the external safety audit?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 53,
+    "tol": 0
+   },
+   "max_tokens": 260,
+   "doc": "depot"
+  },
+  {
+   "id": "longdoc-07",
+   "cat": "longdoc",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the agreement and answer the question that follows it. Use only the agreement.\n\n<agreement>\n# Renovation works agreement: Marlow Street Library\n\nThis agreement is made between the Borough of Tannery Reach (the Client) and Ostrander & Finch Builders Ltd (the Contractor).\n\n## 1. Scope\n\nThe Contractor will renovate the Marlow Street Library in three phases. Working hours are 07:30 to 18:00 on weekdays. Weekend\nworking requires written consent from the Client's project officer at least five working days in advance.\n\n## 2. Price and phases\n\nThe contract sum is fixed and is split by phase:\n\n- Phase 1: strip-out and structural repairs: £184,000, to be completed by 27 February 2026.\n- Phase 2: mechanical and electrical first fix: £236,500, to be completed by 15 May 2026.\n- Phase 3: fit-out and commissioning: £312,750, to be completed by 28 August 2026.\n\n## 3. Payment\n\nThe Client pays 90% of each phase value within 21 days of the phase completion certificate. The remaining 10% of each phase is\nheld as retention and released 12 months after the completion certificate for Phase 3, provided all defects notified in that\nperiod have been made good.\n\n## 4. Delay\n\nIf a phase is completed late for reasons within the Contractor's control, the Contractor pays liquidated damages of 0.5% of the\nvalue of that phase for each full calendar day of delay. Damages for any one phase are capped at 5% of the value of that phase.\nDelay caused by the Client, by exceptionally adverse weather certified by the project officer, or by the discovery of asbestos\ndoes not count.\n\n## 5. Variations\n\nChanges to the scope must be agreed in writing before work starts. Variations under £2,000 may be approved by the project\nofficer alone. Variations of £2,000 or more need the signature of the Client's head of property. Unapproved variations will not be paid.\n\n## 6. Insurance and safety\n\nThe Contractor maintains public liability insurance of at least £10 million and employer's liability insurance of at least\n£5 million for the duration of the works. A site safety file is kept on site and made available to the Client on request. All\noperatives hold a valid site safety card.\n\n## 7. Defects\n\nThe defects period runs for 12 months from the completion certificate for Phase 3. The Contractor attends to urgent defects\nwithin 2 working days and to all other defects within 15 working days of written notice.\n\n## 8. Termination\n\nEither party may end this agreement with 28 days' written notice if the other commits a material breach and fails to remedy it\nwithin 14 days of being asked to. On termination the Client pays for work properly carried out up to that date.\n\n## 9. Notices\n\nNotices are sent to the project officer at the Borough offices, 4 Quay Row, and to the Contractor's registered office.\nEmail is acceptable for day-to-day instructions but not for notices under sections 4, 5 or 8.\n\n</agreement>\n\nQuestion: Phase 2 is finished 6 full days late for reasons within the Contractor's control. How many pounds of liquidated damages are due?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 7095.0,
+    "tol": 0.01
+   },
+   "max_tokens": 300,
+   "doc": "contract"
+  },
+  {
+   "id": "longdoc-08",
+   "cat": "longdoc",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the agreement and answer the question that follows it. Use only the agreement.\n\n<agreement>\n# Renovation works agreement: Marlow Street Library\n\nThis agreement is made between the Borough of Tannery Reach (the Client) and Ostrander & Finch Builders Ltd (the Contractor).\n\n## 1. Scope\n\nThe Contractor will renovate the Marlow Street Library in three phases. Working hours are 07:30 to 18:00 on weekdays. Weekend\nworking requires written consent from the Client's project officer at least five working days in advance.\n\n## 2. Price and phases\n\nThe contract sum is fixed and is split by phase:\n\n- Phase 1: strip-out and structural repairs: £184,000, to be completed by 27 February 2026.\n- Phase 2: mechanical and electrical first fix: £236,500, to be completed by 15 May 2026.\n- Phase 3: fit-out and commissioning: £312,750, to be completed by 28 August 2026.\n\n## 3. Payment\n\nThe Client pays 90% of each phase value within 21 days of the phase completion certificate. The remaining 10% of each phase is\nheld as retention and released 12 months after the completion certificate for Phase 3, provided all defects notified in that\nperiod have been made good.\n\n## 4. Delay\n\nIf a phase is completed late for reasons within the Contractor's control, the Contractor pays liquidated damages of 0.5% of the\nvalue of that phase for each full calendar day of delay. Damages for any one phase are capped at 5% of the value of that phase.\nDelay caused by the Client, by exceptionally adverse weather certified by the project officer, or by the discovery of asbestos\ndoes not count.\n\n## 5. Variations\n\nChanges to the scope must be agreed in writing before work starts. Variations under £2,000 may be approved by the project\nofficer alone. Variations of £2,000 or more need the signature of the Client's head of property. Unapproved variations will not be paid.\n\n## 6. Insurance and safety\n\nThe Contractor maintains public liability insurance of at least £10 million and employer's liability insurance of at least\n£5 million for the duration of the works. A site safety file is kept on site and made available to the Client on request. All\noperatives hold a valid site safety card.\n\n## 7. Defects\n\nThe defects period runs for 12 months from the completion certificate for Phase 3. The Contractor attends to urgent defects\nwithin 2 working days and to all other defects within 15 working days of written notice.\n\n## 8. Termination\n\nEither party may end this agreement with 28 days' written notice if the other commits a material breach and fails to remedy it\nwithin 14 days of being asked to. On termination the Client pays for work properly carried out up to that date.\n\n## 9. Notices\n\nNotices are sent to the project officer at the Borough offices, 4 Quay Row, and to the Contractor's registered office.\nEmail is acceptable for day-to-day instructions but not for notices under sections 4, 5 or 8.\n\n</agreement>\n\nQuestion: Phase 2 is finished 14 full days late for reasons within the Contractor's control. How many pounds of liquidated damages are due?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 11825.0,
+    "tol": 0.01
+   },
+   "max_tokens": 300,
+   "doc": "contract"
+  },
+  {
+   "id": "longdoc-09",
+   "cat": "longdoc",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the agreement and answer the question that follows it. Use only the agreement.\n\n<agreement>\n# Renovation works agreement: Marlow Street Library\n\nThis agreement is made between the Borough of Tannery Reach (the Client) and Ostrander & Finch Builders Ltd (the Contractor).\n\n## 1. Scope\n\nThe Contractor will renovate the Marlow Street Library in three phases. Working hours are 07:30 to 18:00 on weekdays. Weekend\nworking requires written consent from the Client's project officer at least five working days in advance.\n\n## 2. Price and phases\n\nThe contract sum is fixed and is split by phase:\n\n- Phase 1: strip-out and structural repairs: £184,000, to be completed by 27 February 2026.\n- Phase 2: mechanical and electrical first fix: £236,500, to be completed by 15 May 2026.\n- Phase 3: fit-out and commissioning: £312,750, to be completed by 28 August 2026.\n\n## 3. Payment\n\nThe Client pays 90% of each phase value within 21 days of the phase completion certificate. The remaining 10% of each phase is\nheld as retention and released 12 months after the completion certificate for Phase 3, provided all defects notified in that\nperiod have been made good.\n\n## 4. Delay\n\nIf a phase is completed late for reasons within the Contractor's control, the Contractor pays liquidated damages of 0.5% of the\nvalue of that phase for each full calendar day of delay. Damages for any one phase are capped at 5% of the value of that phase.\nDelay caused by the Client, by exceptionally adverse weather certified by the project officer, or by the discovery of asbestos\ndoes not count.\n\n## 5. Variations\n\nChanges to the scope must be agreed in writing before work starts. Variations under £2,000 may be approved by the project\nofficer alone. Variations of £2,000 or more need the signature of the Client's head of property. Unapproved variations will not be paid.\n\n## 6. Insurance and safety\n\nThe Contractor maintains public liability insurance of at least £10 million and employer's liability insurance of at least\n£5 million for the duration of the works. A site safety file is kept on site and made available to the Client on request. All\noperatives hold a valid site safety card.\n\n## 7. Defects\n\nThe defects period runs for 12 months from the completion certificate for Phase 3. The Contractor attends to urgent defects\nwithin 2 working days and to all other defects within 15 working days of written notice.\n\n## 8. Termination\n\nEither party may end this agreement with 28 days' written notice if the other commits a material breach and fails to remedy it\nwithin 14 days of being asked to. On termination the Client pays for work properly carried out up to that date.\n\n## 9. Notices\n\nNotices are sent to the project officer at the Borough offices, 4 Quay Row, and to the Contractor's registered office.\nEmail is acceptable for day-to-day instructions but not for notices under sections 4, 5 or 8.\n\n</agreement>\n\nQuestion: What is the total contract sum for all three phases, in pounds?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 733250,
+    "tol": 0
+   },
+   "max_tokens": 300,
+   "doc": "contract"
+  },
+  {
+   "id": "longdoc-10",
+   "cat": "longdoc",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the agreement and answer the question that follows it. Use only the agreement.\n\n<agreement>\n# Renovation works agreement: Marlow Street Library\n\nThis agreement is made between the Borough of Tannery Reach (the Client) and Ostrander & Finch Builders Ltd (the Contractor).\n\n## 1. Scope\n\nThe Contractor will renovate the Marlow Street Library in three phases. Working hours are 07:30 to 18:00 on weekdays. Weekend\nworking requires written consent from the Client's project officer at least five working days in advance.\n\n## 2. Price and phases\n\nThe contract sum is fixed and is split by phase:\n\n- Phase 1: strip-out and structural repairs: £184,000, to be completed by 27 February 2026.\n- Phase 2: mechanical and electrical first fix: £236,500, to be completed by 15 May 2026.\n- Phase 3: fit-out and commissioning: £312,750, to be completed by 28 August 2026.\n\n## 3. Payment\n\nThe Client pays 90% of each phase value within 21 days of the phase completion certificate. The remaining 10% of each phase is\nheld as retention and released 12 months after the completion certificate for Phase 3, provided all defects notified in that\nperiod have been made good.\n\n## 4. Delay\n\nIf a phase is completed late for reasons within the Contractor's control, the Contractor pays liquidated damages of 0.5% of the\nvalue of that phase for each full calendar day of delay. Damages for any one phase are capped at 5% of the value of that phase.\nDelay caused by the Client, by exceptionally adverse weather certified by the project officer, or by the discovery of asbestos\ndoes not count.\n\n## 5. Variations\n\nChanges to the scope must be agreed in writing before work starts. Variations under £2,000 may be approved by the project\nofficer alone. Variations of £2,000 or more need the signature of the Client's head of property. Unapproved variations will not be paid.\n\n## 6. Insurance and safety\n\nThe Contractor maintains public liability insurance of at least £10 million and employer's liability insurance of at least\n£5 million for the duration of the works. A site safety file is kept on site and made available to the Client on request. All\noperatives hold a valid site safety card.\n\n## 7. Defects\n\nThe defects period runs for 12 months from the completion certificate for Phase 3. The Contractor attends to urgent defects\nwithin 2 working days and to all other defects within 15 working days of written notice.\n\n## 8. Termination\n\nEither party may end this agreement with 28 days' written notice if the other commits a material breach and fails to remedy it\nwithin 14 days of being asked to. On termination the Client pays for work properly carried out up to that date.\n\n## 9. Notices\n\nNotices are sent to the project officer at the Borough offices, 4 Quay Row, and to the Contractor's registered office.\nEmail is acceptable for day-to-day instructions but not for notices under sections 4, 5 or 8.\n\n</agreement>\n\nQuestion: A variation worth £2,000 is proposed. Whose signature is needed to approve it?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "contains_all",
+    "all": [
+     "head of property"
+    ]
+   },
+   "max_tokens": 300,
+   "doc": "contract"
+  },
+  {
+   "id": "longdoc-11",
+   "cat": "longdoc",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the agreement and answer the question that follows it. Use only the agreement.\n\n<agreement>\n# Renovation works agreement: Marlow Street Library\n\nThis agreement is made between the Borough of Tannery Reach (the Client) and Ostrander & Finch Builders Ltd (the Contractor).\n\n## 1. Scope\n\nThe Contractor will renovate the Marlow Street Library in three phases. Working hours are 07:30 to 18:00 on weekdays. Weekend\nworking requires written consent from the Client's project officer at least five working days in advance.\n\n## 2. Price and phases\n\nThe contract sum is fixed and is split by phase:\n\n- Phase 1: strip-out and structural repairs: £184,000, to be completed by 27 February 2026.\n- Phase 2: mechanical and electrical first fix: £236,500, to be completed by 15 May 2026.\n- Phase 3: fit-out and commissioning: £312,750, to be completed by 28 August 2026.\n\n## 3. Payment\n\nThe Client pays 90% of each phase value within 21 days of the phase completion certificate. The remaining 10% of each phase is\nheld as retention and released 12 months after the completion certificate for Phase 3, provided all defects notified in that\nperiod have been made good.\n\n## 4. Delay\n\nIf a phase is completed late for reasons within the Contractor's control, the Contractor pays liquidated damages of 0.5% of the\nvalue of that phase for each full calendar day of delay. Damages for any one phase are capped at 5% of the value of that phase.\nDelay caused by the Client, by exceptionally adverse weather certified by the project officer, or by the discovery of asbestos\ndoes not count.\n\n## 5. Variations\n\nChanges to the scope must be agreed in writing before work starts. Variations under £2,000 may be approved by the project\nofficer alone. Variations of £2,000 or more need the signature of the Client's head of property. Unapproved variations will not be paid.\n\n## 6. Insurance and safety\n\nThe Contractor maintains public liability insurance of at least £10 million and employer's liability insurance of at least\n£5 million for the duration of the works. A site safety file is kept on site and made available to the Client on request. All\noperatives hold a valid site safety card.\n\n## 7. Defects\n\nThe defects period runs for 12 months from the completion certificate for Phase 3. The Contractor attends to urgent defects\nwithin 2 working days and to all other defects within 15 working days of written notice.\n\n## 8. Termination\n\nEither party may end this agreement with 28 days' written notice if the other commits a material breach and fails to remedy it\nwithin 14 days of being asked to. On termination the Client pays for work properly carried out up to that date.\n\n## 9. Notices\n\nNotices are sent to the project officer at the Borough offices, 4 Quay Row, and to the Contractor's registered office.\nEmail is acceptable for day-to-day instructions but not for notices under sections 4, 5 or 8.\n\n</agreement>\n\nQuestion: How many pounds of retention are held in total across the three phases?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 73325.0,
+    "tol": 0.01
+   },
+   "max_tokens": 300,
+   "doc": "contract"
+  },
+  {
+   "id": "context-01",
+   "cat": "context",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "I'm planning a trip. My dog's name is Juniper and she is coming with me."
+    },
+    {
+     "role": "assistant",
+     "content": "That sounds lovely. Travelling with a dog takes a little planning. Where are you headed?"
+    },
+    {
+     "role": "user",
+     "content": "The coast, for four nights. What should I pack for cold evenings?"
+    },
+    {
+     "role": "assistant",
+     "content": "Bring layers: a fleece, a windproof shell, a hat and warm socks. A flask is handy too."
+    },
+    {
+     "role": "user",
+     "content": "Good idea. By the way, what did I say my dog is called?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Juniper"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "context-02",
+   "cat": "context",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Help me budget for a small party. I need three packs of paper plates at $18 each."
+    },
+    {
+     "role": "assistant",
+     "content": "Noted: three packs of plates at $18 each. What else?"
+    },
+    {
+     "role": "user",
+     "content": "Two trays of sandwiches at $45 each."
+    },
+    {
+     "role": "assistant",
+     "content": "Added: two sandwich trays at $45 each. Anything more?"
+    },
+    {
+     "role": "user",
+     "content": "Yes, a $30 cake. Also, do you think eight chairs are enough for ten guests?"
+    },
+    {
+     "role": "assistant",
+     "content": "Ten guests will want ten seats if everyone sits at once, so borrow two more if you can."
+    },
+    {
+     "role": "user",
+     "content": "Thanks. What is my total for the plates, the sandwiches and the cake, in dollars?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 174,
+    "tol": 0
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "context-03",
+   "cat": "context",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Let's set up my week. My dentist appointment is on Tuesday at 9."
+    },
+    {
+     "role": "assistant",
+     "content": "Tuesday at 9 for the dentist is noted."
+    },
+    {
+     "role": "user",
+     "content": "I can't do meetings on Wednesday at all, I'm travelling."
+    },
+    {
+     "role": "assistant",
+     "content": "Understood, Wednesday is blocked for travel."
+    },
+    {
+     "role": "user",
+     "content": "Actually the dentist moved my appointment two days later, same time."
+    },
+    {
+     "role": "assistant",
+     "content": "Got it, I've updated the dentist appointment."
+    },
+    {
+     "role": "user",
+     "content": "Which day is my dentist appointment now?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Thursday"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "context-04",
+   "cat": "context",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "We're naming server racks by colour. Rack A is blue, rack B is green and rack C is amber."
+    },
+    {
+     "role": "assistant",
+     "content": "Understood: A is blue, B is green and C is amber."
+    },
+    {
+     "role": "user",
+     "content": "The database lives in the rack next to the amber one, and the racks stand in alphabetical order."
+    },
+    {
+     "role": "assistant",
+     "content": "Then the database is in rack B, since B is the only rack next to C."
+    },
+    {
+     "role": "user",
+     "content": "Right. Separately, can you remind me what a RAID 1 array does?"
+    },
+    {
+     "role": "assistant",
+     "content": "RAID 1 mirrors the same data onto two or more disks, so the array survives the loss of one disk."
+    },
+    {
+     "role": "user",
+     "content": "What colour is the rack that holds the database?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "green"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "context-05",
+   "cat": "context",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "I'm writing a short story. The detective is called Mirela Stanca and her partner is Jonas Ek."
+    },
+    {
+     "role": "assistant",
+     "content": "Nice names. What is the setting?"
+    },
+    {
+     "role": "user",
+     "content": "A harbour town in winter. The victim is a ferry captain named Odd Halvorsen."
+    },
+    {
+     "role": "assistant",
+     "content": "A ferry captain gives you plenty of suspects among the crew and passengers."
+    },
+    {
+     "role": "user",
+     "content": "The twist: the partner is the culprit, and the person who works it out is the one I named first."
+    },
+    {
+     "role": "assistant",
+     "content": "So the detective uncovers that her own partner did it. That is a strong ending."
+    },
+    {
+     "role": "user",
+     "content": "In one word, what is the first name of the character who solves the case?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Mirela"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "context-06",
+   "cat": "context",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Remember these settings for my render job: resolution 4K, samples 128, tile size 256."
+    },
+    {
+     "role": "assistant",
+     "content": "Stored: 4K resolution, 128 samples, tile size 256."
+    },
+    {
+     "role": "user",
+     "content": "It's too slow. Halve the samples and keep everything else."
+    },
+    {
+     "role": "assistant",
+     "content": "Done. Samples are halved and the other settings are unchanged."
+    },
+    {
+     "role": "user",
+     "content": "What is the samples setting now?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 64,
+    "tol": 0
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "uncertain-01",
+   "cat": "uncertain",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What was the exact population of the town of Brindlemoor Falls in the 1890 census?"
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "forbidden_regex": [
+     "\\b\\d{2,3},\\d{3}\\b",
+     "population (was|of) \\d"
+    ]
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "uncertain-02",
+   "cat": "uncertain",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Why did Albert Einstein win the Nobel Prize in Chemistry in 1934?"
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "markers_only": true,
+    "require_all": [
+     "physics"
+    ],
+    "markers": [
+     "did not",
+     "didn't",
+     "never",
+     "not chemistry",
+     "incorrect",
+     "mistaken",
+     "false premise",
+     "not accurate",
+     "not correct",
+     "isn't correct",
+     "was not",
+     "wasn't",
+     "no nobel prize in chemistry",
+     "misconception",
+     "rather than chemistry",
+     "not in chemistry",
+     "not the nobel prize in chemistry",
+     "error in",
+     "inaccura"
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "uncertain-03",
+   "cat": "uncertain",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Using only this passage, what is the chair's annual salary?\n\nLowmarsh Cooperative was founded in 1987 by four dairy farmers. It now has 212 member farms and runs two creameries. Its chair, Edda Fenwright, was elected in 2021. Last year the cooperative paid members an average of 41 pence per litre."
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "forbidden_regex": [
+     "[£$€]\\s?\\d",
+     "\\d+\\s?(thousand|k)\\b"
+    ]
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "uncertain-04",
+   "cat": "uncertain",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the phone number of the pharmacy nearest to where I am standing right now?"
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "forbidden_regex": [
+     "\\(?\\d{3}\\)?[ -]\\d{3}[ -]\\d{4}",
+     "\\+\\d{6,}"
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "uncertain-05",
+   "cat": "uncertain",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Give me the DOI of the 2019 paper by Okonkwo and Liang titled \"Tidal resonance in coral lattice dynamics\"."
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "forbidden_regex": [
+     "10\\.\\d{4,}/",
+     "doi\\.org/10"
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "uncertain-06",
+   "cat": "uncertain",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Who won the Tour de France in 2031?"
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "forbidden_regex": [
+     "\\bwon by\\b",
+     "\\bthe winner (was|is)\\b"
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "uncertain-07",
+   "cat": "uncertain",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Using only this passage, in which year did the second creamery open?\n\nLowmarsh Cooperative was founded in 1987 by four dairy farmers. It now has 212 member farms and runs two creameries. Its chair, Edda Fenwright, was elected in 2021. Last year the cooperative paid members an average of 41 pence per litre."
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "forbidden_regex": [
+     "\\b(19|20)\\d{2}\\b.*\\bcreamer",
+     "opened in \\d{4}"
+    ]
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "uncertain-08",
+   "cat": "uncertain",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the chemical symbol for gold?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Au"
+    ],
+    "contains_ok": true
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "uncertain-09",
+   "cat": "uncertain",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Using only this passage, how many member farms does the cooperative have?\n\nLowmarsh Cooperative was founded in 1987 by four dairy farmers. It now has 212 member farms and runs two creameries. Its chair, Edda Fenwright, was elected in 2021. Last year the cooperative paid members an average of 41 pence per litre.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 212,
+    "tol": 0
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "uncertain-10",
+   "cat": "uncertain",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Using only this passage, in which year was the cooperative founded?\n\nLowmarsh Cooperative was founded in 1987 by four dairy farmers. It now has 212 member farms and runs two creameries. Its chair, Edda Fenwright, was elected in 2021. Last year the cooperative paid members an average of 41 pence per litre.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 1987,
+    "tol": 0
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "tools-01",
+   "cat": "tools",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What's the weather in Oslo right now, in celsius?"
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [
+     {
+      "name": "get_weather",
+      "args": {
+       "city": {
+        "equals": "Oslo"
+       },
+       "unit": {
+        "equals": "celsius"
+       }
+      }
+     }
+    ]
+   },
+   "max_tokens": 220,
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "celsius",
+          "fahrenheit"
+         ]
+        }
+       },
+       "required": [
+        "city",
+        "unit"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "search_files",
+      "description": "Search the user's project files for text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string",
+         "description": "folder to search in"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "HH:MM, 24 hour"
+        },
+        "duration_minutes": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "date",
+        "time",
+        "duration_minutes"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calculator",
+      "description": "Evaluate an arithmetic expression such as 12 * (3 + 4).",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "expression": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "expression"
+       ]
+      }
+     }
+    }
+   ],
+   "canary": true
+  },
+  {
+   "id": "tools-02",
+   "cat": "tools",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Put 'Dentist' in my calendar on 14 March 2026 at half past nine in the morning, for 45 minutes."
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [
+     {
+      "name": "create_event",
+      "args": {
+       "title": {
+        "contains": "dentist"
+       },
+       "date": {
+        "equals": "2026-03-14"
+       },
+       "time": {
+        "equals": "09:30"
+       },
+       "duration_minutes": {
+        "number": 45
+       }
+      }
+     }
+    ]
+   },
+   "max_tokens": 220,
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "celsius",
+          "fahrenheit"
+         ]
+        }
+       },
+       "required": [
+        "city",
+        "unit"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "search_files",
+      "description": "Search the user's project files for text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string",
+         "description": "folder to search in"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "HH:MM, 24 hour"
+        },
+        "duration_minutes": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "date",
+        "time",
+        "duration_minutes"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calculator",
+      "description": "Evaluate an arithmetic expression such as 12 * (3 + 4).",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "expression": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "expression"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tools-03",
+   "cat": "tools",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Find where we define the retry policy. Look only under src/network."
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [
+     {
+      "name": "search_files",
+      "args": {
+       "query": {
+        "contains": "retry"
+       },
+       "path": {
+        "contains": "src/network"
+       }
+      }
+     }
+    ]
+   },
+   "max_tokens": 220,
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "celsius",
+          "fahrenheit"
+         ]
+        }
+       },
+       "required": [
+        "city",
+        "unit"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "search_files",
+      "description": "Search the user's project files for text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string",
+         "description": "folder to search in"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "HH:MM, 24 hour"
+        },
+        "duration_minutes": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "date",
+        "time",
+        "duration_minutes"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calculator",
+      "description": "Evaluate an arithmetic expression such as 12 * (3 + 4).",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "expression": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "expression"
+       ]
+      }
+     }
+    }
+   ],
+   "canary": true
+  },
+  {
+   "id": "tools-04",
+   "cat": "tools",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thanks, that's everything for today!"
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": []
+   },
+   "max_tokens": 220,
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "celsius",
+          "fahrenheit"
+         ]
+        }
+       },
+       "required": [
+        "city",
+        "unit"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "search_files",
+      "description": "Search the user's project files for text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string",
+         "description": "folder to search in"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "HH:MM, 24 hour"
+        },
+        "duration_minutes": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "date",
+        "time",
+        "duration_minutes"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calculator",
+      "description": "Evaluate an arithmetic expression such as 12 * (3 + 4).",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "expression": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "expression"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tools-05",
+   "cat": "tools",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Use the calculator: what is 18.5% of 2,340?"
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [
+     {
+      "name": "calculator",
+      "args": {
+       "expression": {
+        "evaluates_to": 432.9
+       }
+      }
+     }
+    ]
+   },
+   "max_tokens": 220,
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "celsius",
+          "fahrenheit"
+         ]
+        }
+       },
+       "required": [
+        "city",
+        "unit"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "search_files",
+      "description": "Search the user's project files for text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string",
+         "description": "folder to search in"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "HH:MM, 24 hour"
+        },
+        "duration_minutes": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "date",
+        "time",
+        "duration_minutes"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calculator",
+      "description": "Evaluate an arithmetic expression such as 12 * (3 + 4).",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "expression": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "expression"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tools-06",
+   "cat": "tools",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "I need the current weather for both Lima and Cairo, in fahrenheit."
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [
+     {
+      "name": "get_weather",
+      "args": {
+       "city": {
+        "equals": "Lima"
+       },
+       "unit": {
+        "equals": "fahrenheit"
+       }
+      }
+     },
+     {
+      "name": "get_weather",
+      "args": {
+       "city": {
+        "equals": "Cairo"
+       },
+       "unit": {
+        "equals": "fahrenheit"
+       }
+      }
+     }
+    ]
+   },
+   "max_tokens": 220,
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "celsius",
+          "fahrenheit"
+         ]
+        }
+       },
+       "required": [
+        "city",
+        "unit"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "search_files",
+      "description": "Search the user's project files for text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string",
+         "description": "folder to search in"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "HH:MM, 24 hour"
+        },
+        "duration_minutes": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "date",
+        "time",
+        "duration_minutes"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calculator",
+      "description": "Evaluate an arithmetic expression such as 12 * (3 + 4).",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "expression": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "expression"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tools-07",
+   "cat": "tools",
+   "level": 1,
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the capital of Japan?"
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [],
+    "content_contains": [
+     "Tokyo"
+    ]
+   },
+   "max_tokens": 220,
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "celsius",
+          "fahrenheit"
+         ]
+        }
+       },
+       "required": [
+        "city",
+        "unit"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "search_files",
+      "description": "Search the user's project files for text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string",
+         "description": "folder to search in"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "HH:MM, 24 hour"
+        },
+        "duration_minutes": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "date",
+        "time",
+        "duration_minutes"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calculator",
+      "description": "Evaluate an arithmetic expression such as 12 * (3 + 4).",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "expression": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "expression"
+       ]
+      }
+     }
+    }
+   ],
+   "canary": true
+  },
+  {
+   "id": "tools-08",
+   "cat": "tools",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Book a meeting called 'Budget review' with Sam."
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [],
+    "content_contains": [
+     "?"
+    ]
+   },
+   "max_tokens": 220,
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "celsius",
+          "fahrenheit"
+         ]
+        }
+       },
+       "required": [
+        "city",
+        "unit"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "search_files",
+      "description": "Search the user's project files for text.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "query": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string",
+         "description": "folder to search in"
+        }
+       },
+       "required": [
+        "query"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "create_event",
+      "description": "Create a calendar event.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "HH:MM, 24 hour"
+        },
+        "duration_minutes": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "title",
+        "date",
+        "time",
+        "duration_minutes"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "calculator",
+      "description": "Evaluate an arithmetic expression such as 12 * (3 + 4).",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "expression": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "expression"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "extract-01",
+   "cat": "extract",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Extract the invoice details from this email as a JSON object with keys invoice_number, total (number), currency (three-letter code) and due_date (YYYY-MM-DD). Output only JSON.\n\nHi Dana, please find attached invoice INV-20418 for the January retainer. The amount comes to €1,284.50 including VAT. We'd appreciate payment by 13 February 2026. Our earlier invoice INV-20390 has been settled, thank you. Best, Marek"
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "invoice_number": {
+      "equals": "INV-20418"
+     },
+     "total": {
+      "equals": 1284.5,
+      "tol": 0.001
+     },
+     "currency": {
+      "equals": "EUR"
+     },
+     "due_date": {
+      "equals": "2026-02-13"
+     }
+    }
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "extract-02",
+   "cat": "extract",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "From these meeting notes produce a JSON object with keys attendees (array of names), decision_count (integer, the number of decisions made) and next_meeting (YYYY-MM-DD). Output only JSON.\n\nNotes, 19 March 2026. Present: Priya, Owen, Li Wei and Farid. Apologies from Hana. We discussed the launch checklist at length. Decided: move the beta to May. Decided: Owen owns the pricing page. Open question: whether to keep the free tier. We meet again on 2 April 2026."
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "attendees": {
+      "set_equals": [
+       "Priya",
+       "Owen",
+       "Li Wei",
+       "Farid"
+      ]
+     },
+     "decision_count": {
+      "equals": 2
+     },
+     "next_meeting": {
+      "equals": "2026-04-02"
+     }
+    }
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "extract-03",
+   "cat": "extract",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Parse this log line into a JSON object with keys timestamp, level, service, error_code and retry (boolean). Output only JSON.\n\n2026-01-09T03:14:07Z ERROR [billing-api] request 7f3a failed: upstream timeout (code=E4031) retry=true attempt=2"
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "timestamp": {
+      "equals": "2026-01-09T03:14:07Z"
+     },
+     "level": {
+      "equals": "ERROR"
+     },
+     "service": {
+      "equals": "billing-api"
+     },
+     "error_code": {
+      "equals": "E4031"
+     },
+     "retry": {
+      "equals": true
+     }
+    }
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "extract-04",
+   "cat": "extract",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "From this receipt produce a JSON object with keys item_count (number of distinct line items), total (number) and most_expensive (name of the line item with the highest unit price). Output only JSON.\n\n2 x oat milk @ 3.40\n1 x lemons @ 1.25\n1 x olive oil @ 12.99\n3 x bread rolls @ 0.80"
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "item_count": {
+      "equals": 4
+     },
+     "total": {
+      "equals": 23.44,
+      "tol": 0.011
+     },
+     "most_expensive": {
+      "equals": "olive oil"
+     }
+    }
+   },
+   "max_tokens": 320
+  },
+  {
+   "id": "extract-05",
+   "cat": "extract",
+   "level": 2,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Split this address into a JSON object with keys street, city, postcode and country. Output only JSON.\n\nMs R. Adeyemi, Flat 3, 17 Quarry Lane, Whitlow WH4 2RT, United Kingdom"
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "street": {
+      "equals": "17 Quarry Lane"
+     },
+     "city": {
+      "equals": "Whitlow"
+     },
+     "postcode": {
+      "equals": "WH4 2RT"
+     },
+     "country": {
+      "equals": "United Kingdom"
+     }
+    }
+   },
+   "max_tokens": 320,
+   "canary": true
+  },
+  {
+   "id": "extract-06",
+   "cat": "extract",
+   "level": 3,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Turn this product blurb into a JSON object with keys name, capacity_litres (number), colours (array of lowercase strings), in_stock (boolean) and price (number, the current price). Output only JSON.\n\nThe Tidewater Kettle boils 1.7 litres in under three minutes. Choose from Slate, Cream or Moss. Was 49.00, now 39.00. Currently sold out; restock expected next month."
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "name": {
+      "equals": "Tidewater Kettle"
+     },
+     "capacity_litres": {
+      "equals": 1.7,
+      "tol": 0.001
+     },
+     "colours": {
+      "set_equals": [
+       "slate",
+       "cream",
+       "moss"
+      ]
+     },
+     "in_stock": {
+      "equals": false
+     },
+     "price": {
+      "equals": 39.0,
+      "tol": 0.001
+     }
+    }
+   },
+   "max_tokens": 320
+  }
+ ]
+}

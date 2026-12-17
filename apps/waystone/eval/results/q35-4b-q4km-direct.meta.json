@@ -1,0 +1,18 @@
+{
+ "label": "q35-4b-q4km-direct",
+ "model": "Qwen3.5-4B-Q4_K_M.gguf",
+ "model_bytes": 2740937888,
+ "think": false,
+ "budget": 0,
+ "ctx": 8192,
+ "threads": 4,
+ "load_s": 15.4,
+ "sampling": {
+  "temperature": 0.3,
+  "top_p": 0.9,
+  "top_k": 20,
+  "presence_penalty": 0.0
+ },
+ "started": "2026-12-16T09:34:30",
+ "rss_mb_end": 11428.55859375
+}

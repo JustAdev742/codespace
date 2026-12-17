@@ -1,0 +1,28 @@
+{
+ "label": "gpt-oss-20b-mxfp4-low",
+ "model": "gpt-oss-20b-MXFP4.gguf",
+ "model_bytes": 12109566624,
+ "think": false,
+ "budget": 0,
+ "ctx": 8192,
+ "threads": 4,
+ "load_s": 2.18,
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 1.0,
+  "top_k": 0,
+  "presence_penalty": 0.0
+ },
+ "tasks": "trail.json",
+ "kwargs": {
+  "reasoning_effort": "low"
+ },
+ "extra_tokens": 1500,
+ "server_args": [
+  "--no-repack",
+  "--cache-ram",
+  "0"
+ ],
+ "started": "2026-12-17T03:24:53",
+ "rss_mb_end": 11294.34765625
+}

@@ -1,0 +1,696 @@
+{
+ "name": "dev-reason",
+ "note": "Build eval/tasks/dev-reason.json: logic puzzles with answers proved by exhaustive search.",
+ "tasks": [
+  {
+   "id": "dev-reason-order-01",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Vesna, Greta, Oksana, Tomas and Farid compare their ages; no two are the same. Farid is older than Vesna. Vesna is older than Oksana. Greta is younger than Oksana. Tomas is younger than Greta. Who is the third oldest?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Oksana"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-order-02",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Nnamdi, Vesna, Dalia, Bruno and Tomas compare their speeds; no two are the same. Bruno is slower than Dalia. Nnamdi is slower than Bruno. Tomas is faster than Bruno. Vesna is faster than Bruno. Who is the fourth fastest?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Bruno"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-order-03",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Soren, Saskia, Oksana, Nnamdi and Yuki compare their heights; no two are the same. Nnamdi is taller than Oksana. Yuki is shorter than Oksana. Soren is taller than Saskia. Saskia is taller than Nnamdi. Who is the third tallest?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Nnamdi"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-order-04",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Yuki, Oksana, Lior, Ugo, Greta and Emeka compare their ages; no two are the same. Lior is younger than Yuki. Oksana is older than Yuki. Lior is older than Emeka. Oksana is younger than Greta. Yuki is younger than Ugo. Who is the fifth oldest?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Lior"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-order-05",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Yuki, Nnamdi, Emeka, Tomas, Greta and Saskia compare their speeds; no two are the same. Nnamdi is faster than Tomas. Emeka is slower than Greta. Yuki is faster than Saskia. Tomas is faster than Yuki. Nnamdi is slower than Emeka. Who is the third fastest?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Nnamdi"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-order-06",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Soren, Vesna, Talia, Dalia, Tomas and Yuki compare their heights; no two are the same. Tomas is shorter than Yuki. Dalia is taller than Vesna. Talia is taller than Vesna. Vesna is taller than Soren. Tomas is taller than Talia. Who is the fifth tallest?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Vesna"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-seat-01",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Dalia, Soren, Oksana, Saskia and Farid sit in a row of 5 seats, numbered 1 to 5 from left to right, one person per seat. Saskia is not in seat 1. Dalia sits immediately to the left of Oksana. Dalia is not at either end. Dalia is not in seat 2. Soren sits somewhere to the left of Farid, but not next to them. Who sits in seat 2?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Saskia"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-seat-02",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Lior, Nnamdi, Soren, Bruno and Talia sit in a row of 5 seats, numbered 1 to 5 from left to right, one person per seat. Lior is not in seat 2. Soren is not at either end. Lior sits immediately to the left of Bruno. Nnamdi sits immediately to the left of Lior. Who sits in seat 2?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Soren"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-seat-03",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Farid, Yuki, Emeka and Oksana sit in a row of 4 seats, numbered 1 to 4 from left to right, one person per seat. Farid sits somewhere to the left of Oksana, but not next to them. Farid does not sit next to Yuki. Who sits in the leftmost seat (seat 1)?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Farid"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-seat-04",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Wren, Talia, Priya, Greta and Nnamdi sit in a row of 5 seats, numbered 1 to 5 from left to right, one person per seat. Priya is not in seat 5. Nnamdi sits immediately to the left of Talia. Nnamdi sits somewhere to the left of Priya, but not next to them. Wren is not at either end. Who sits in the leftmost seat (seat 1)?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Nnamdi"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-seat-05",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Ugo, Yuki, Saskia and Greta sit in a row of 4 seats, numbered 1 to 4 from left to right, one person per seat. Ugo is not in seat 4. Yuki sits somewhere to the left of Greta, but not next to them. Saskia is not in seat 3. Ugo is not in seat 3. Who sits in the rightmost seat (seat 4)?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Saskia"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-seat-06",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Wren, Lior, Saskia and Bruno sit in a row of 4 seats, numbered 1 to 4 from left to right, one person per seat. Saskia is not at either end. Saskia is not in seat 3. Who sits in seat 2?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Saskia"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-schedule-01",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Saskia, Dalia, Ugo and Emeka each give one talk, on Monday, Tuesday, Wednesday and Thursday, one talk per day. Dalia does not speak on Wednesday. Emeka speaks the day before Ugo. Ugo speaks the day before Dalia. On which day does Saskia speak?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Monday"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-schedule-02",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Greta, Saskia, Rhea and Tomas each give one talk, on Monday, Tuesday, Wednesday and Thursday, one talk per day. Greta speaks the day before Rhea. Saskia speaks on a later day than Tomas. Saskia does not speak on Tuesday. Tomas does not speak on Wednesday. On which day does Greta speak?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Tuesday"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-schedule-03",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Zane, Yuki, Emeka and Rhea each give one talk, on Monday, Tuesday, Wednesday and Thursday, one talk per day. Emeka does not speak on Thursday. Rhea speaks the day before Yuki. Yuki speaks on a later day than Zane. On which day does Rhea speak?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Wednesday"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-schedule-04",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Tomas, Talia, Dalia, Bruno and Lior each give one talk, on Monday, Tuesday, Wednesday, Thursday and Friday, one talk per day. Dalia speaks neither first nor last. Bruno speaks on a later day than Tomas. Lior does not speak on Monday. Talia speaks the day before Bruno. On which day does Tomas speak?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Monday"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-schedule-05",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Wren, Soren, Oksana and Talia each give one talk, on Monday, Tuesday, Wednesday and Thursday, one talk per day. Soren speaks on a later day than Oksana. Talia speaks the day before Wren. Oksana speaks neither first nor last. On which day does Oksana speak?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Wednesday"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-schedule-06",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Emeka, Talia, Saskia and Nnamdi each give one talk, on Monday, Tuesday, Wednesday and Thursday, one talk per day. Saskia speaks neither first nor last. Saskia speaks the day before Talia. Emeka speaks the day before Nnamdi. On which day does Emeka speak?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Monday"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-boxes-01",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A key is hidden in exactly one of 4 boxes, A, B, C and D. The label on box A reads \"The key is in this box\". The label on box B reads \"The key is not in box C\". The label on box C reads \"The key is not in this box\". The label on box D reads \"The key is not in box B\". Exactly one of the 4 labels is true. Which box holds the key?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "C",
+     "box C"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-boxes-02",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A key is hidden in exactly one of 3 boxes, A, B and C. The label on box A reads \"The key is in box B\". The label on box B reads \"The key is in box A\". The label on box C reads \"The key is not in box B\". Exactly two of the 3 labels are true. Which box holds the key?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "A",
+     "box A"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-boxes-03",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A ring is hidden in exactly one of 3 boxes, A, B and C. The label on box A reads \"The ring is not in this box\". The label on box B reads \"The ring is not in box A\". The label on box C reads \"The ring is in box A\". Exactly one of the 3 labels is true. Which box holds the ring?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "A",
+     "box A"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-boxes-04",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A ring is hidden in exactly one of 4 boxes, A, B, C and D. The label on box A reads \"The ring is in this box\". The label on box B reads \"The ring is not in box A\". The label on box C reads \"The ring is in box B\". The label on box D reads \"The ring is not in box C\". Exactly three of the 4 labels are true. Which box holds the ring?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "B",
+     "box B"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-boxes-05",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A coin is hidden in exactly one of 3 boxes, A, B and C. The label on box A reads \"The coin is not in box C\". The label on box B reads \"The coin is not in box C\". The label on box C reads \"The coin is in this box\". Exactly one of the 3 labels is true. Which box holds the coin?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "C",
+     "box C"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-boxes-06",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A ticket is hidden in exactly one of 3 boxes, A, B and C. The label on box A reads \"The ticket is not in box B\". The label on box B reads \"The ticket is not in this box\". The label on box C reads \"The ticket is in this box\". Exactly two of the 3 labels are true. Which box holds the ticket?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "A",
+     "box A"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-swap-01",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Four cards lie face down in a row, in positions first to fourth from the left; the ace is in the fourth position. First, the second and first cards swap places. Then, the first and fourth cards swap places. After that, the third and fourth cards swap places. Next, the first and fourth cards swap places. Then, the third and second cards swap places. Last, the second and first cards swap places. In which position is the ace now: first, second, third or fourth?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "fourth"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-swap-02",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A pea is under the left of three cups standing in a row: left, middle and right. First, the left and right cups swap places. Then, the left and middle cups swap places. After that, the middle and right cups swap places. Next, the middle and right cups swap places. Then, the middle and left cups swap places. Last, the middle and right cups swap places. Where is the pea now: left, middle or right?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "middle"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-swap-03",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A pea is under the left of three cups standing in a row: left, middle and right. First, the left and middle cups swap places. Then, the left and middle cups swap places. After that, the right and middle cups swap places. Next, the middle and left cups swap places. Last, the right and middle cups swap places. Where is the pea now: left, middle or right?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "right"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-swap-04",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A pea is under the left of three cups standing in a row: left, middle and right. First, the middle and right cups swap places. Then, the middle and left cups swap places. After that, the middle and right cups swap places. Last, the middle and right cups swap places. Where is the pea now: left, middle or right?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "middle"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-swap-05",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Four cards lie face down in a row, in positions first to fourth from the left; the ace is in the third position. First, the second and third cards swap places. Then, the first and fourth cards swap places. After that, the third and fourth cards swap places. Next, the first and fourth cards swap places. Last, the fourth and third cards swap places. In which position is the ace now: first, second, third or fourth?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "second"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-swap-06",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A pea is under the right of three cups standing in a row: left, middle and right. First, the right and middle cups swap places. Then, the right and left cups swap places. After that, the right and left cups swap places. Last, the left and right cups swap places. Where is the pea now: left, middle or right?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "middle"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-liars-01",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "On an island, every person either always tells the truth or always lies. You meet Dalia, Farid and Tomas. Farid says: \"Both Dalia and I are liars.\" Tomas says: \"Farid always tells the truth.\" Is Dalia a truth-teller or a liar?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "truth-teller"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-liars-02",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "On an island, every person either always tells the truth or always lies. You meet Rhea, Bruno and Yuki. Yuki says: \"Rhea is a liar.\" Bruno says: \"Rhea and Yuki are different kinds.\" Rhea says: \"Bruno always tells the truth.\" How many of the three tell the truth? Answer with a number.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "2"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-liars-03",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "On an island, every person either always tells the truth or always lies. You meet Pablo, Tomas and Soren. Tomas says: \"Exactly one of us three tells the truth.\" Pablo says: \"Exactly one of us three tells the truth.\" Soren says: \"Pablo always tells the truth.\" How many of the three tell the truth? Answer with a number.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "0"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-liars-04",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "On an island, every person either always tells the truth or always lies. You meet Nnamdi, Zane and Soren. Zane says: \"Nnamdi and Soren are different kinds.\" Nnamdi says: \"Both Zane and I are liars.\" How many of the three tell the truth? Answer with a number.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "2"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-liars-05",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "On an island, every person either always tells the truth or always lies. You meet Tomas, Soren and Talia. Talia says: \"Tomas and Soren are different kinds.\" Soren says: \"Talia always tells the truth.\" Tomas says: \"Soren always tells the truth.\" How many of the three tell the truth? Answer with a number.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "0"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "dev-reason-liars-06",
+   "cat": "reason",
+   "kind": "reason",
+   "level": "dev",
+   "messages": [
+    {
+     "role": "user",
+     "content": "On an island, every person either always tells the truth or always lies. You meet Zane, Yuki and Dalia. Yuki says: \"Zane is a liar.\" Dalia says: \"At least one of us three is a liar.\" Zane says: \"Dalia is a liar.\" Is Dalia a truth-teller or a liar?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "truth-teller"
+    ],
+    "contains_ok": true
+   }
+  }
+ ]
+}

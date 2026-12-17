@@ -1,0 +1,1250 @@
+{
+ "tasks": [
+  {
+   "id": "dev-code-01",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "string parsing: data sizes",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `parse_size(text: str) -> int` that converts a human-readable data size into a number of bytes. The text is a number, optionally followed by spaces and a unit, and whitespace around the whole text is ignored. The number is one or more digits, optionally followed by a decimal point and one or more further digits; there is no sign and no exponent. The units are `B` (one byte), `KB`, `MB` and `GB` (10^3, 10^6 and 10^9 bytes) and `KiB`, `MiB` and `GiB` (2^10, 2^20 and 2^30 bytes), matched without regard to case; a number with no unit is a count of bytes. The result must be exact, with no floating-point error: for example `\"0.3 KB\"` is 300 and `\"1.5KiB\"` is 1536. Raise ValueError when the text does not have this form, when the unit is unknown, and when the size is not a whole number of bytes."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert parse_size(\"512\") == 512\nassert parse_size(\"0.3 KB\") == 300\nassert parse_size(\"1.5KiB\") == 1536\nassert parse_size(\"  2 gib \") == 2 * 1024 ** 3\nassert parse_size(\"10 MB\") == 10_000_000\nassert parse_size(\"1.25 MiB\") == 1_310_720\nassert parse_size(\"4.1 GB\") == 4_100_000_000\nassert parse_size(\"2.01 kb\") == 2010\nassert parse_size(\"7 b\") == 7\nassert raises(ValueError, parse_size, \"1.5 B\")\nassert raises(ValueError, parse_size, \"12 XB\")\nassert all(raises(ValueError, parse_size, t) for t in [\"\", \"KB\", \"-3 KB\", \"1. KB\", \".5 KB\", \"1e3\", \"2 K B\"])\n"
+   },
+   "max_tokens": 900,
+   "reference": "import re\nfrom fractions import Fraction\n\n_UNITS = {\"b\": 1, \"kb\": 1000, \"mb\": 1000 ** 2, \"gb\": 1000 ** 3,\n          \"kib\": 1024, \"mib\": 1024 ** 2, \"gib\": 1024 ** 3}\n\n\ndef parse_size(text):\n    m = re.fullmatch(r\"\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]*)\\s*\", text)\n    if not m:\n        raise ValueError(f\"not a size: {text!r}\")\n    unit = m.group(2).lower() or \"b\"\n    if unit not in _UNITS:\n        raise ValueError(f\"unknown unit: {m.group(2)!r}\")\n    size = Fraction(m.group(1)) * _UNITS[unit]\n    if size.denominator != 1:\n        raise ValueError(\"not a whole number of bytes\")\n    return int(size)\n",
+   "mutants": [
+    {
+     "name": "float arithmetic, truncated",
+     "code": "import re\nfrom fractions import Fraction\n\n_UNITS = {\"b\": 1, \"kb\": 1000, \"mb\": 1000 ** 2, \"gb\": 1000 ** 3,\n          \"kib\": 1024, \"mib\": 1024 ** 2, \"gib\": 1024 ** 3}\n\n\ndef parse_size(text):\n    m = re.fullmatch(r\"\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]*)\\s*\", text)\n    if not m:\n        raise ValueError(f\"not a size: {text!r}\")\n    unit = m.group(2).lower() or \"b\"\n    if unit not in _UNITS:\n        raise ValueError(f\"unknown unit: {m.group(2)!r}\")\n    return int(float(m.group(1)) * _UNITS[unit])\n"
+    },
+    {
+     "name": "float arithmetic with a whole-number check",
+     "code": "import re\nfrom fractions import Fraction\n\n_UNITS = {\"b\": 1, \"kb\": 1000, \"mb\": 1000 ** 2, \"gb\": 1000 ** 3,\n          \"kib\": 1024, \"mib\": 1024 ** 2, \"gib\": 1024 ** 3}\n\n\ndef parse_size(text):\n    m = re.fullmatch(r\"\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]*)\\s*\", text)\n    if not m:\n        raise ValueError(f\"not a size: {text!r}\")\n    unit = m.group(2).lower() or \"b\"\n    if unit not in _UNITS:\n        raise ValueError(f\"unknown unit: {m.group(2)!r}\")\n    size = float(m.group(1)) * _UNITS[unit]\n    if not size.is_integer():\n        raise ValueError(\"not a whole number of bytes\")\n    return int(size)\n"
+    },
+    {
+     "name": "unit matched case-sensitively",
+     "code": "import re\nfrom fractions import Fraction\n\n_UNITS = {\"b\": 1, \"kb\": 1000, \"mb\": 1000 ** 2, \"gb\": 1000 ** 3,\n          \"kib\": 1024, \"mib\": 1024 ** 2, \"gib\": 1024 ** 3}\n\n\ndef parse_size(text):\n    m = re.fullmatch(r\"\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]*)\\s*\", text)\n    if not m:\n        raise ValueError(f\"not a size: {text!r}\")\n    unit = m.group(2) or \"b\"\n    if unit not in _UNITS:\n        raise ValueError(f\"unknown unit: {m.group(2)!r}\")\n    size = Fraction(m.group(1)) * _UNITS[unit]\n    if size.denominator != 1:\n        raise ValueError(\"not a whole number of bytes\")\n    return int(size)\n"
+    },
+    {
+     "name": "KB taken as 1024 bytes",
+     "code": "import re\nfrom fractions import Fraction\n\n_UNITS = {\"b\": 1, \"kb\": 1024, \"mb\": 1000 ** 2, \"gb\": 1000 ** 3,\n          \"kib\": 1024, \"mib\": 1024 ** 2, \"gib\": 1024 ** 3}\n\n\ndef parse_size(text):\n    m = re.fullmatch(r\"\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]*)\\s*\", text)\n    if not m:\n        raise ValueError(f\"not a size: {text!r}\")\n    unit = m.group(2).lower() or \"b\"\n    if unit not in _UNITS:\n        raise ValueError(f\"unknown unit: {m.group(2)!r}\")\n    size = Fraction(m.group(1)) * _UNITS[unit]\n    if size.denominator != 1:\n        raise ValueError(\"not a whole number of bytes\")\n    return int(size)\n"
+    },
+    {
+     "name": "decimal point with no digits after it accepted",
+     "code": "import re\nfrom fractions import Fraction\n\n_UNITS = {\"b\": 1, \"kb\": 1000, \"mb\": 1000 ** 2, \"gb\": 1000 ** 3,\n          \"kib\": 1024, \"mib\": 1024 ** 2, \"gib\": 1024 ** 3}\n\n\ndef parse_size(text):\n    m = re.fullmatch(r\"\\s*(\\d+(?:\\.\\d*)?)\\s*([A-Za-z]*)\\s*\", text)\n    if not m:\n        raise ValueError(f\"not a size: {text!r}\")\n    unit = m.group(2).lower() or \"b\"\n    if unit not in _UNITS:\n        raise ValueError(f\"unknown unit: {m.group(2)!r}\")\n    size = Fraction(m.group(1)) * _UNITS[unit]\n    if size.denominator != 1:\n        raise ValueError(\"not a whole number of bytes\")\n    return int(size)\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-02",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "tokenizer: expression language",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `tokenize(src: str) -> list` that splits a small expression language into tokens, returned as a list of `(kind, text)` tuples in order. Whitespace separates tokens and is otherwise skipped. The kinds are `\"NUM\"`: one or more digits, optionally followed by a decimal point and one or more digits; `\"NAME\"`: an ASCII letter or underscore followed by any number of ASCII letters, digits and underscores; `\"OP\"`: one of `**`, `//`, `==`, `!=`, `<=`, `>=`, `+`, `-`, `*`, `/`, `%`, `<`, `>` and `=`, where a two-character operator always wins over a one-character one at the same position; and `\"PUNCT\"`: one of `(`, `)` and `,`. A minus sign is always an operator, never part of a number. Raise ValueError when the text at some position does not start a token, which includes a decimal point that is not inside a number and an `!` that is not followed by `=`, and when a number is followed directly by a letter or an underscore."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert tokenize(\"x1 = 3.25*(y_2+10)\") == [(\"NAME\", \"x1\"), (\"OP\", \"=\"), (\"NUM\", \"3.25\"), (\"OP\", \"*\"), (\"PUNCT\", \"(\"), (\"NAME\", \"y_2\"), (\"OP\", \"+\"), (\"NUM\", \"10\"), (\"PUNCT\", \")\")]\nassert tokenize(\"a**b//c%d\") == [(\"NAME\", \"a\"), (\"OP\", \"**\"), (\"NAME\", \"b\"), (\"OP\", \"//\"), (\"NAME\", \"c\"), (\"OP\", \"%\"), (\"NAME\", \"d\")]\nassert tokenize(\"a<=b!=c>d==e\") == [(\"NAME\", \"a\"), (\"OP\", \"<=\"), (\"NAME\", \"b\"), (\"OP\", \"!=\"), (\"NAME\", \"c\"), (\"OP\", \">\"), (\"NAME\", \"d\"), (\"OP\", \"==\"), (\"NAME\", \"e\")]\nassert tokenize(\"\") == []\nassert tokenize(\" \\t\\n \") == []\nassert tokenize(\"f(_x, 2)\") == [(\"NAME\", \"f\"), (\"PUNCT\", \"(\"), (\"NAME\", \"_x\"), (\"PUNCT\", \",\"), (\"NUM\", \"2\"), (\"PUNCT\", \")\")]\nassert tokenize(\"1 - -2\") == [(\"NUM\", \"1\"), (\"OP\", \"-\"), (\"OP\", \"-\"), (\"NUM\", \"2\")]\nassert tokenize(\"x=-1.5\") == [(\"NAME\", \"x\"), (\"OP\", \"=\"), (\"OP\", \"-\"), (\"NUM\", \"1.5\")]\nassert tokenize(\"a = = b\") == [(\"NAME\", \"a\"), (\"OP\", \"=\"), (\"OP\", \"=\"), (\"NAME\", \"b\")]\nassert tokenize(\"2*(x)\") == [(\"NUM\", \"2\"), (\"OP\", \"*\"), (\"PUNCT\", \"(\"), (\"NAME\", \"x\"), (\"PUNCT\", \")\")]\nassert tokenize(\"x2y 007\") == [(\"NAME\", \"x2y\"), (\"NUM\", \"007\")]\nassert all(raises(ValueError, tokenize, s) for s in [\"2x\", \"3_\", \"3.\", \".5\", \"1.2.3\", \"a $ b\", \"!x\", \"a ! b\"])\n"
+   },
+   "max_tokens": 900,
+   "reference": "import re\n\n_TOKEN = re.compile(r\"\"\"\n    (?P<NUM>\\d+(?:\\.\\d+)?)\n  | (?P<NAME>[A-Za-z_][A-Za-z0-9_]*)\n  | (?P<OP>\\*\\*|//|==|!=|<=|>=|[-+*/%<>=])\n  | (?P<PUNCT>[(),])\n\"\"\", re.VERBOSE)\n\n\ndef tokenize(src):\n    tokens = []\n    i = 0\n    while i < len(src):\n        if src[i].isspace():\n            i += 1\n            continue\n        m = _TOKEN.match(src, i)\n        if not m:\n            raise ValueError(f\"unexpected {src[i]!r} at position {i}\")\n        end = m.end()\n        if m.lastgroup == \"NUM\" and end < len(src) and (src[end].isalpha() or src[end] == \"_\"):\n            raise ValueError(f\"number followed by a name at position {i}\")\n        tokens.append((m.lastgroup, m.group()))\n        i = end\n    return tokens\n",
+   "mutants": [
+    {
+     "name": "one-character operators tried first",
+     "code": "import re\n\n_TOKEN = re.compile(r\"\"\"\n    (?P<NUM>\\d+(?:\\.\\d+)?)\n  | (?P<NAME>[A-Za-z_][A-Za-z0-9_]*)\n  | (?P<OP>[-+*/%<>=]|\\*\\*|//|==|!=|<=|>=)\n  | (?P<PUNCT>[(),])\n\"\"\", re.VERBOSE)\n\n\ndef tokenize(src):\n    tokens = []\n    i = 0\n    while i < len(src):\n        if src[i].isspace():\n            i += 1\n            continue\n        m = _TOKEN.match(src, i)\n        if not m:\n            raise ValueError(f\"unexpected {src[i]!r} at position {i}\")\n        end = m.end()\n        if m.lastgroup == \"NUM\" and end < len(src) and (src[end].isalpha() or src[end] == \"_\"):\n            raise ValueError(f\"number followed by a name at position {i}\")\n        tokens.append((m.lastgroup, m.group()))\n        i = end\n    return tokens\n"
+    },
+    {
+     "name": "decimal point with no digits after it accepted",
+     "code": "import re\n\n_TOKEN = re.compile(r\"\"\"\n    (?P<NUM>\\d+(?:\\.\\d*)?)\n  | (?P<NAME>[A-Za-z_][A-Za-z0-9_]*)\n  | (?P<OP>\\*\\*|//|==|!=|<=|>=|[-+*/%<>=])\n  | (?P<PUNCT>[(),])\n\"\"\", re.VERBOSE)\n\n\ndef tokenize(src):\n    tokens = []\n    i = 0\n    while i < len(src):\n        if src[i].isspace():\n            i += 1\n            continue\n        m = _TOKEN.match(src, i)\n        if not m:\n            raise ValueError(f\"unexpected {src[i]!r} at position {i}\")\n        end = m.end()\n        if m.lastgroup == \"NUM\" and end < len(src) and (src[end].isalpha() or src[end] == \"_\"):\n            raise ValueError(f\"number followed by a name at position {i}\")\n        tokens.append((m.lastgroup, m.group()))\n        i = end\n    return tokens\n"
+    },
+    {
+     "name": "number followed by a name not rejected",
+     "code": "import re\n\n_TOKEN = re.compile(r\"\"\"\n    (?P<NUM>\\d+(?:\\.\\d+)?)\n  | (?P<NAME>[A-Za-z_][A-Za-z0-9_]*)\n  | (?P<OP>\\*\\*|//|==|!=|<=|>=|[-+*/%<>=])\n  | (?P<PUNCT>[(),])\n\"\"\", re.VERBOSE)\n\n\ndef tokenize(src):\n    tokens = []\n    i = 0\n    while i < len(src):\n        if src[i].isspace():\n            i += 1\n            continue\n        m = _TOKEN.match(src, i)\n        if not m:\n            raise ValueError(f\"unexpected {src[i]!r} at position {i}\")\n        end = m.end()\n        tokens.append((m.lastgroup, m.group()))\n        i = end\n    return tokens\n"
+    },
+    {
+     "name": "names may not start with an underscore",
+     "code": "import re\n\n_TOKEN = re.compile(r\"\"\"\n    (?P<NUM>\\d+(?:\\.\\d+)?)\n  | (?P<NAME>[A-Za-z][A-Za-z0-9_]*)\n  | (?P<OP>\\*\\*|//|==|!=|<=|>=|[-+*/%<>=])\n  | (?P<PUNCT>[(),])\n\"\"\", re.VERBOSE)\n\n\ndef tokenize(src):\n    tokens = []\n    i = 0\n    while i < len(src):\n        if src[i].isspace():\n            i += 1\n            continue\n        m = _TOKEN.match(src, i)\n        if not m:\n            raise ValueError(f\"unexpected {src[i]!r} at position {i}\")\n        end = m.end()\n        if m.lastgroup == \"NUM\" and end < len(src) and (src[end].isalpha() or src[end] == \"_\"):\n            raise ValueError(f\"number followed by a name at position {i}\")\n        tokens.append((m.lastgroup, m.group()))\n        i = end\n    return tokens\n"
+    },
+    {
+     "name": "minus sign folded into numbers",
+     "code": "import re\n\n_TOKEN = re.compile(r\"\"\"\n    (?P<NUM>-?\\d+(?:\\.\\d+)?)\n  | (?P<NAME>[A-Za-z_][A-Za-z0-9_]*)\n  | (?P<OP>\\*\\*|//|==|!=|<=|>=|[-+*/%<>=])\n  | (?P<PUNCT>[(),])\n\"\"\", re.VERBOSE)\n\n\ndef tokenize(src):\n    tokens = []\n    i = 0\n    while i < len(src):\n        if src[i].isspace():\n            i += 1\n            continue\n        m = _TOKEN.match(src, i)\n        if not m:\n            raise ValueError(f\"unexpected {src[i]!r} at position {i}\")\n        end = m.end()\n        if m.lastgroup == \"NUM\" and end < len(src) and (src[end].isalpha() or src[end] == \"_\"):\n            raise ValueError(f\"number followed by a name at position {i}\")\n        tokens.append((m.lastgroup, m.group()))\n        i = end\n    return tokens\n"
+    },
+    {
+     "name": "a lone ! accepted as an operator",
+     "code": "import re\n\n_TOKEN = re.compile(r\"\"\"\n    (?P<NUM>\\d+(?:\\.\\d+)?)\n  | (?P<NAME>[A-Za-z_][A-Za-z0-9_]*)\n  | (?P<OP>\\*\\*|//|==|!=|<=|>=|[-+*/%<>=!])\n  | (?P<PUNCT>[(),])\n\"\"\", re.VERBOSE)\n\n\ndef tokenize(src):\n    tokens = []\n    i = 0\n    while i < len(src):\n        if src[i].isspace():\n            i += 1\n            continue\n        m = _TOKEN.match(src, i)\n        if not m:\n            raise ValueError(f\"unexpected {src[i]!r} at position {i}\")\n        end = m.end()\n        if m.lastgroup == \"NUM\" and end < len(src) and (src[end].isalpha() or src[end] == \"_\"):\n            raise ValueError(f\"number followed by a name at position {i}\")\n        tokens.append((m.lastgroup, m.group()))\n        i = end\n    return tokens\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-03",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "intervals: free time in a calendar",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `free_slots(busy: list, start: int, end: int, min_length: int) -> list` that finds free time in a day. Times are minutes after midnight. `busy` is a list of `(a, b)` pairs with `a < b`, each a busy period from `a` up to `b`; the pairs may come in any order, may overlap or touch each other, and may reach outside the window from `start` to `end`. Return the free periods inside that window as `(a, b)` tuples in time order, keeping only those that last at least `min_length` minutes (`min_length` is at least 1). Busy periods that touch leave no gap between them. Do not modify `busy`. Raise ValueError when `start` is greater than `end`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert free_slots([(540, 600), (660, 720)], 480, 1020, 30) == [(480, 540), (600, 660), (720, 1020)]\nassert free_slots([(600, 700), (650, 660), (690, 750)], 540, 800, 1) == [(540, 600), (750, 800)]\nassert free_slots([(600, 630), (630, 660)], 600, 700, 1) == [(660, 700)]\nassert free_slots([(700, 720), (500, 530)], 480, 760, 1) == [(480, 500), (530, 700), (720, 760)]\nassert free_slots([(500, 520), (550, 600)], 480, 600, 30) == [(520, 550)]\nassert free_slots([(500, 520), (549, 600)], 480, 600, 30) == []\nassert free_slots([(400, 500), (590, 700)], 480, 600, 1) == [(500, 590)]\nassert free_slots([(0, 2000)], 480, 600, 1) == []\nassert free_slots([], 480, 600, 120) == [(480, 600)]\nassert free_slots([], 480, 600, 121) == []\nassert free_slots([(100, 200)], 300, 300, 1) == []\nb = [(700, 720), (500, 530)]\nfree_slots(b, 480, 760, 1)\nassert b == [(700, 720), (500, 530)]\nassert raises(ValueError, free_slots, [], 600, 480, 1)\n"
+   },
+   "max_tokens": 900,
+   "reference": "def free_slots(busy, start, end, min_length):\n    if start > end:\n        raise ValueError(\"start is after end\")\n    slots = []\n    cursor = start\n    for a, b in sorted(busy):\n        if a >= end:\n            break\n        if a - cursor >= min_length:\n            slots.append((cursor, a))\n        cursor = max(cursor, b)\n    if end - cursor >= min_length:\n        slots.append((cursor, end))\n    return slots\n",
+   "mutants": [
+    {
+     "name": "a gap must be longer than min_length",
+     "code": "def free_slots(busy, start, end, min_length):\n    if start > end:\n        raise ValueError(\"start is after end\")\n    slots = []\n    cursor = start\n    for a, b in sorted(busy):\n        if a >= end:\n            break\n        if a - cursor > min_length:\n            slots.append((cursor, a))\n        cursor = max(cursor, b)\n    if end - cursor >= min_length:\n        slots.append((cursor, end))\n    return slots\n"
+    },
+    {
+     "name": "a contained period moves the cursor back",
+     "code": "def free_slots(busy, start, end, min_length):\n    if start > end:\n        raise ValueError(\"start is after end\")\n    slots = []\n    cursor = start\n    for a, b in sorted(busy):\n        if a >= end:\n            break\n        if a - cursor >= min_length:\n            slots.append((cursor, a))\n        cursor = b\n    if end - cursor >= min_length:\n        slots.append((cursor, end))\n    return slots\n"
+    },
+    {
+     "name": "sorts the caller's list in place",
+     "code": "def free_slots(busy, start, end, min_length):\n    if start > end:\n        raise ValueError(\"start is after end\")\n    slots = []\n    cursor = start\n    busy.sort()\n    for a, b in busy:\n        if a >= end:\n            break\n        if a - cursor >= min_length:\n            slots.append((cursor, a))\n        cursor = max(cursor, b)\n    if end - cursor >= min_length:\n        slots.append((cursor, end))\n    return slots\n"
+    },
+    {
+     "name": "no error for a reversed window",
+     "code": "def free_slots(busy, start, end, min_length):\n    slots = []\n    cursor = start\n    for a, b in sorted(busy):\n        if a >= end:\n            break\n        if a - cursor >= min_length:\n            slots.append((cursor, a))\n        cursor = max(cursor, b)\n    if end - cursor >= min_length:\n        slots.append((cursor, end))\n    return slots\n"
+    },
+    {
+     "name": "periods that start before the window are skipped",
+     "code": "def free_slots(busy, start, end, min_length):\n    if start > end:\n        raise ValueError(\"start is after end\")\n    slots = []\n    cursor = start\n    for a, b in sorted(busy):\n        if a >= end:\n            break\n        if a < start:\n            continue\n        if a - cursor >= min_length:\n            slots.append((cursor, a))\n        cursor = max(cursor, b)\n    if end - cursor >= min_length:\n        slots.append((cursor, end))\n    return slots\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-04",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "ranges: page selection",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `parse_pages(spec: str, total: int) -> list` for the page-range box of a print dialog. `spec` holds parts separated by commas, and spaces around a part are ignored. A part is a page number `n`, a range `a-b` (pages `a` to `b` inclusive), `a-` (from page `a` to the last page) or `-b` (from the first page to page `b`). Pages are numbered from 1 to `total`. Return the selected pages as a sorted list without repeats; for example, with 11 pages `\"1-3, 5, 9-\"` selects `[1, 2, 3, 5, 9, 10, 11]`. Raise ValueError for an empty spec or an empty part, a part of any other form, a page outside 1 to `total`, and a range whose first page is greater than its last."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert parse_pages(\"1-3, 5, 9-\", 11) == [1, 2, 3, 5, 9, 10, 11]\nassert parse_pages(\"-2\", 5) == [1, 2]\nassert parse_pages(\"4-\", 4) == [4]\nassert parse_pages(\"3,1,3,2-3\", 5) == [1, 2, 3]\nassert parse_pages(\" 2 \", 2) == [2]\nassert parse_pages(\"7-7\", 9) == [7]\nassert parse_pages(\"1-5\", 5) == [1, 2, 3, 4, 5]\nassert parse_pages(\"2-, -1\", 3) == [1, 2, 3]\nassert raises(ValueError, parse_pages, \"0\", 5)\nassert raises(ValueError, parse_pages, \"6\", 5)\nassert raises(ValueError, parse_pages, \"2-6\", 5)\nassert raises(ValueError, parse_pages, \"3-2\", 5)\nassert all(raises(ValueError, parse_pages, s, 5) for s in [\"\", \"1,,2\", \"-\", \"1-2-3\", \"x\", \"2,\"])\n"
+   },
+   "max_tokens": 900,
+   "reference": "import re\n\n\ndef parse_pages(spec, total):\n    pages = set()\n    for part in spec.split(\",\"):\n        part = part.strip()\n        if re.fullmatch(r\"\\d+\", part):\n            first = last = int(part)\n        else:\n            m = re.fullmatch(r\"(\\d*)-(\\d*)\", part)\n            if not m or not (m.group(1) or m.group(2)):\n                raise ValueError(f\"bad part: {part!r}\")\n            first = int(m.group(1)) if m.group(1) else 1\n            last = int(m.group(2)) if m.group(2) else total\n        if not (1 <= first <= total and 1 <= last <= total):\n            raise ValueError(f\"page out of range in {part!r}\")\n        if first > last:\n            raise ValueError(f\"backwards range {part!r}\")\n        pages.update(range(first, last + 1))\n    return sorted(pages)\n",
+   "mutants": [
+    {
+     "name": "open range stops one page early",
+     "code": "import re\n\n\ndef parse_pages(spec, total):\n    pages = set()\n    for part in spec.split(\",\"):\n        part = part.strip()\n        if re.fullmatch(r\"\\d+\", part):\n            first = last = int(part)\n        else:\n            m = re.fullmatch(r\"(\\d*)-(\\d*)\", part)\n            if not m or not (m.group(1) or m.group(2)):\n                raise ValueError(f\"bad part: {part!r}\")\n            first = int(m.group(1)) if m.group(1) else 1\n            last = int(m.group(2)) if m.group(2) else total - 1\n        if not (1 <= first <= total and 1 <= last <= total):\n            raise ValueError(f\"page out of range in {part!r}\")\n        if first > last:\n            raise ValueError(f\"backwards range {part!r}\")\n        pages.update(range(first, last + 1))\n    return sorted(pages)\n"
+    },
+    {
+     "name": "backwards range selects nothing",
+     "code": "import re\n\n\ndef parse_pages(spec, total):\n    pages = set()\n    for part in spec.split(\",\"):\n        part = part.strip()\n        if re.fullmatch(r\"\\d+\", part):\n            first = last = int(part)\n        else:\n            m = re.fullmatch(r\"(\\d*)-(\\d*)\", part)\n            if not m or not (m.group(1) or m.group(2)):\n                raise ValueError(f\"bad part: {part!r}\")\n            first = int(m.group(1)) if m.group(1) else 1\n            last = int(m.group(2)) if m.group(2) else total\n        if not (1 <= first <= total and 1 <= last <= total):\n            raise ValueError(f\"page out of range in {part!r}\")\n        pages.update(range(first, last + 1))\n    return sorted(pages)\n"
+    },
+    {
+     "name": "repeats kept",
+     "code": "import re\n\n\ndef parse_pages(spec, total):\n    pages = []\n    for part in spec.split(\",\"):\n        part = part.strip()\n        if re.fullmatch(r\"\\d+\", part):\n            first = last = int(part)\n        else:\n            m = re.fullmatch(r\"(\\d*)-(\\d*)\", part)\n            if not m or not (m.group(1) or m.group(2)):\n                raise ValueError(f\"bad part: {part!r}\")\n            first = int(m.group(1)) if m.group(1) else 1\n            last = int(m.group(2)) if m.group(2) else total\n        if not (1 <= first <= total and 1 <= last <= total):\n            raise ValueError(f\"page out of range in {part!r}\")\n        if first > last:\n            raise ValueError(f\"backwards range {part!r}\")\n        pages.extend(range(first, last + 1))\n    return sorted(pages)\n"
+    },
+    {
+     "name": "a lone dash selects every page",
+     "code": "import re\n\n\ndef parse_pages(spec, total):\n    pages = set()\n    for part in spec.split(\",\"):\n        part = part.strip()\n        if re.fullmatch(r\"\\d+\", part):\n            first = last = int(part)\n        else:\n            m = re.fullmatch(r\"(\\d*)-(\\d*)\", part)\n            if not m:\n                raise ValueError(f\"bad part: {part!r}\")\n            first = int(m.group(1)) if m.group(1) else 1\n            last = int(m.group(2)) if m.group(2) else total\n        if not (1 <= first <= total and 1 <= last <= total):\n            raise ValueError(f\"page out of range in {part!r}\")\n        if first > last:\n            raise ValueError(f\"backwards range {part!r}\")\n        pages.update(range(first, last + 1))\n    return sorted(pages)\n"
+    },
+    {
+     "name": "page 0 accepted",
+     "code": "import re\n\n\ndef parse_pages(spec, total):\n    pages = set()\n    for part in spec.split(\",\"):\n        part = part.strip()\n        if re.fullmatch(r\"\\d+\", part):\n            first = last = int(part)\n        else:\n            m = re.fullmatch(r\"(\\d*)-(\\d*)\", part)\n            if not m or not (m.group(1) or m.group(2)):\n                raise ValueError(f\"bad part: {part!r}\")\n            first = int(m.group(1)) if m.group(1) else 1\n            last = int(m.group(2)) if m.group(2) else total\n        if not (0 <= first <= total and 0 <= last <= total):\n            raise ValueError(f\"page out of range in {part!r}\")\n        if first > last:\n            raise ValueError(f\"backwards range {part!r}\")\n        pages.update(range(first, last + 1))\n    return sorted(pages)\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-05",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "grids: box blur with edge handling",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `box_blur(grid: list, radius: int) -> list` for a greyscale image stored as a list of rows of integers from 0 to 255. Each pixel of the result is the mean of all pixels of `grid` whose row index and column index both differ from its own by at most `radius`; near the edges only the pixels that exist are counted. Round each mean to the nearest integer, rounding halves up. Return a new grid of the same shape and leave `grid` unchanged; an empty grid gives an empty list. Raise ValueError when `radius` is negative or when the rows are not all the same length."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert box_blur([[10, 20], [30, 40]], 0) == [[10, 20], [30, 40]]\nassert box_blur([[1, 4]], 1) == [[3, 3]]\nassert box_blur([[0, 0, 0], [0, 9, 0], [0, 0, 0]], 1) == [[2, 2, 2], [2, 1, 2], [2, 2, 2]]\nassert box_blur([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]], 1) == [[4, 4, 5, 6], [6, 6, 7, 8], [8, 8, 9, 10]]\nassert box_blur([[0, 0, 0, 0, 255]], 2) == [[0, 0, 51, 64, 85]]\nassert box_blur([[5], [6]], 3) == [[6], [6]]\nassert box_blur([], 2) == []\nassert box_blur([[7, 7, 7], [7, 7, 7]], 5) == [[7, 7, 7], [7, 7, 7]]\ng = [[1, 2], [3, 4]]\nassert box_blur(g, 1) == [[3, 3], [3, 3]] and g == [[1, 2], [3, 4]]\nsame = box_blur(g, 0)\nsame[0][0] = 99\nassert g == [[1, 2], [3, 4]]\nassert raises(ValueError, box_blur, [[1, 2], [3]], 1)\nassert raises(ValueError, box_blur, [[1]], -1)\n"
+   },
+   "max_tokens": 900,
+   "reference": "def box_blur(grid, radius):\n    if radius < 0:\n        raise ValueError(\"radius must not be negative\")\n    if any(len(row) != len(grid[0]) for row in grid):\n        raise ValueError(\"rows differ in length\")\n    h = len(grid)\n    w = len(grid[0]) if grid else 0\n    out = []\n    for r in range(h):\n        row = []\n        for c in range(w):\n            total = count = 0\n            for rr in range(max(0, r - radius), min(h, r + radius + 1)):\n                for cc in range(max(0, c - radius), min(w, c + radius + 1)):\n                    total += grid[rr][cc]\n                    count += 1\n            row.append((2 * total + count) // (2 * count))\n        out.append(row)\n    return out\n",
+   "mutants": [
+    {
+     "name": "Python's round, which sends halves to even",
+     "code": "def box_blur(grid, radius):\n    if radius < 0:\n        raise ValueError(\"radius must not be negative\")\n    if any(len(row) != len(grid[0]) for row in grid):\n        raise ValueError(\"rows differ in length\")\n    h = len(grid)\n    w = len(grid[0]) if grid else 0\n    out = []\n    for r in range(h):\n        row = []\n        for c in range(w):\n            total = count = 0\n            for rr in range(max(0, r - radius), min(h, r + radius + 1)):\n                for cc in range(max(0, c - radius), min(w, c + radius + 1)):\n                    total += grid[rr][cc]\n                    count += 1\n            row.append(round(total / count))\n        out.append(row)\n    return out\n"
+    },
+    {
+     "name": "mean truncated",
+     "code": "def box_blur(grid, radius):\n    if radius < 0:\n        raise ValueError(\"radius must not be negative\")\n    if any(len(row) != len(grid[0]) for row in grid):\n        raise ValueError(\"rows differ in length\")\n    h = len(grid)\n    w = len(grid[0]) if grid else 0\n    out = []\n    for r in range(h):\n        row = []\n        for c in range(w):\n            total = count = 0\n            for rr in range(max(0, r - radius), min(h, r + radius + 1)):\n                for cc in range(max(0, c - radius), min(w, c + radius + 1)):\n                    total += grid[rr][cc]\n                    count += 1\n            row.append(total // count)\n        out.append(row)\n    return out\n"
+    },
+    {
+     "name": "window one row short",
+     "code": "def box_blur(grid, radius):\n    if radius < 0:\n        raise ValueError(\"radius must not be negative\")\n    if any(len(row) != len(grid[0]) for row in grid):\n        raise ValueError(\"rows differ in length\")\n    h = len(grid)\n    w = len(grid[0]) if grid else 0\n    out = []\n    for r in range(h):\n        row = []\n        for c in range(w):\n            total = count = 0\n            for rr in range(max(0, r - radius), min(h, r + radius)):\n                for cc in range(max(0, c - radius), min(w, c + radius + 1)):\n                    total += grid[rr][cc]\n                    count += 1\n            row.append((2 * total + count) // (2 * count))\n        out.append(row)\n    return out\n"
+    },
+    {
+     "name": "divides by the full window size at the edges",
+     "code": "def box_blur(grid, radius):\n    if radius < 0:\n        raise ValueError(\"radius must not be negative\")\n    if any(len(row) != len(grid[0]) for row in grid):\n        raise ValueError(\"rows differ in length\")\n    h = len(grid)\n    w = len(grid[0]) if grid else 0\n    out = []\n    for r in range(h):\n        row = []\n        for c in range(w):\n            total = count = 0\n            for rr in range(max(0, r - radius), min(h, r + radius + 1)):\n                for cc in range(max(0, c - radius), min(w, c + radius + 1)):\n                    total += grid[rr][cc]\n                    count += 1\n            count = (2 * radius + 1) ** 2\n            row.append((2 * total + count) // (2 * count))\n        out.append(row)\n    return out\n"
+    },
+    {
+     "name": "radius 0 returns the input grid itself",
+     "code": "def box_blur(grid, radius):\n    if radius < 0:\n        raise ValueError(\"radius must not be negative\")\n    if radius == 0:\n        return grid\n    if any(len(row) != len(grid[0]) for row in grid):\n        raise ValueError(\"rows differ in length\")\n    h = len(grid)\n    w = len(grid[0]) if grid else 0\n    out = []\n    for r in range(h):\n        row = []\n        for c in range(w):\n            total = count = 0\n            for rr in range(max(0, r - radius), min(h, r + radius + 1)):\n                for cc in range(max(0, c - radius), min(w, c + radius + 1)):\n                    total += grid[rr][cc]\n                    count += 1\n            row.append((2 * total + count) // (2 * count))\n        out.append(row)\n    return out\n"
+    },
+    {
+     "name": "ragged rows not rejected",
+     "code": "def box_blur(grid, radius):\n    if radius < 0:\n        raise ValueError(\"radius must not be negative\")\n    h = len(grid)\n    w = len(grid[0]) if grid else 0\n    out = []\n    for r in range(h):\n        row = []\n        for c in range(w):\n            total = count = 0\n            for rr in range(max(0, r - radius), min(h, r + radius + 1)):\n                for cc in range(max(0, c - radius), min(w, c + radius + 1)):\n                    total += grid[rr][cc]\n                    count += 1\n            row.append((2 * total + count) // (2 * count))\n        out.append(row)\n    return out\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-06",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "validation: user-name rules",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `valid_handle(name: str) -> bool` that checks a user name for a chat service. A valid name is 3 to 20 characters long, starts with an ASCII letter, and contains only ASCII letters, ASCII digits, underscores and dots. It must not end with an underscore or a dot, and must not have two of those separators (underscore or dot, in any combination) next to each other. Finally, the names admin, root, support and system are reserved in any mix of upper and lower case. Return True for a valid name and False otherwise."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert valid_handle(\"ada\") is True\nassert valid_handle(\"Grace.Hopper_1906\") is True\nassert valid_handle(\"ab\") is False\nassert valid_handle(\"a\" * 20) is True and valid_handle(\"a\" * 21) is False\nassert valid_handle(\"9lives\") is False and valid_handle(\"_hidden\") is False\nassert valid_handle(\"jo_\") is False and valid_handle(\"jo.\") is False\nassert valid_handle(\"a.b_c\") is True\nassert valid_handle(\"a..b\") is False and valid_handle(\"a._b\") is False and valid_handle(\"a__b\") is False\nassert valid_handle(\"Admin\") is False and valid_handle(\"ROOT\") is False and valid_handle(\"administrator\") is True\nassert valid_handle(\"jos\\u00e9\") is False\nassert valid_handle(\"x\\u00b2y\") is False\nassert valid_handle(\"hi there\") is False and valid_handle(\"dash-y\") is False\n"
+   },
+   "max_tokens": 900,
+   "reference": "import string\n\n_ALLOWED = set(string.ascii_letters + string.digits + \"_.\")\n_RESERVED = {\"admin\", \"root\", \"support\", \"system\"}\n\n\ndef valid_handle(name):\n    if not 3 <= len(name) <= 20:\n        return False\n    if name[0] not in string.ascii_letters:\n        return False\n    if any(c not in _ALLOWED for c in name):\n        return False\n    if name[-1] in \"_.\":\n        return False\n    for a, b in zip(name, name[1:]):\n        if a in \"_.\" and b in \"_.\":\n            return False\n    return name.lower() not in _RESERVED\n",
+   "mutants": [
+    {
+     "name": "length limit off by one",
+     "code": "import string\n\n_ALLOWED = set(string.ascii_letters + string.digits + \"_.\")\n_RESERVED = {\"admin\", \"root\", \"support\", \"system\"}\n\n\ndef valid_handle(name):\n    if not 3 <= len(name) < 20:\n        return False\n    if name[0] not in string.ascii_letters:\n        return False\n    if any(c not in _ALLOWED for c in name):\n        return False\n    if name[-1] in \"_.\":\n        return False\n    for a, b in zip(name, name[1:]):\n        if a in \"_.\" and b in \"_.\":\n            return False\n    return name.lower() not in _RESERVED\n"
+    },
+    {
+     "name": "any Unicode letter or digit accepted",
+     "code": "import string\n\n_ALLOWED = set(string.ascii_letters + string.digits + \"_.\")\n_RESERVED = {\"admin\", \"root\", \"support\", \"system\"}\n\n\ndef valid_handle(name):\n    if not 3 <= len(name) <= 20:\n        return False\n    if name[0] not in string.ascii_letters:\n        return False\n    if any(not (c.isalnum() or c in \"_.\") for c in name):\n        return False\n    if name[-1] in \"_.\":\n        return False\n    for a, b in zip(name, name[1:]):\n        if a in \"_.\" and b in \"_.\":\n            return False\n    return name.lower() not in _RESERVED\n"
+    },
+    {
+     "name": "only identical separators rejected",
+     "code": "import string\n\n_ALLOWED = set(string.ascii_letters + string.digits + \"_.\")\n_RESERVED = {\"admin\", \"root\", \"support\", \"system\"}\n\n\ndef valid_handle(name):\n    if not 3 <= len(name) <= 20:\n        return False\n    if name[0] not in string.ascii_letters:\n        return False\n    if any(c not in _ALLOWED for c in name):\n        return False\n    if name[-1] in \"_.\":\n        return False\n    for a, b in zip(name, name[1:]):\n        if a in \"_.\" and a == b:\n            return False\n    return name.lower() not in _RESERVED\n"
+    },
+    {
+     "name": "reserved names checked case-sensitively",
+     "code": "import string\n\n_ALLOWED = set(string.ascii_letters + string.digits + \"_.\")\n_RESERVED = {\"admin\", \"root\", \"support\", \"system\"}\n\n\ndef valid_handle(name):\n    if not 3 <= len(name) <= 20:\n        return False\n    if name[0] not in string.ascii_letters:\n        return False\n    if any(c not in _ALLOWED for c in name):\n        return False\n    if name[-1] in \"_.\":\n        return False\n    for a, b in zip(name, name[1:]):\n        if a in \"_.\" and b in \"_.\":\n            return False\n    return name not in _RESERVED\n"
+    },
+    {
+     "name": "reserved names matched as prefixes",
+     "code": "import string\n\n_ALLOWED = set(string.ascii_letters + string.digits + \"_.\")\n_RESERVED = {\"admin\", \"root\", \"support\", \"system\"}\n\n\ndef valid_handle(name):\n    if not 3 <= len(name) <= 20:\n        return False\n    if name[0] not in string.ascii_letters:\n        return False\n    if any(c not in _ALLOWED for c in name):\n        return False\n    if name[-1] in \"_.\":\n        return False\n    for a, b in zip(name, name[1:]):\n        if a in \"_.\" and b in \"_.\":\n            return False\n    return not any(name.lower().startswith(r) for r in _RESERVED)\n"
+    },
+    {
+     "name": "trailing underscore accepted",
+     "code": "import string\n\n_ALLOWED = set(string.ascii_letters + string.digits + \"_.\")\n_RESERVED = {\"admin\", \"root\", \"support\", \"system\"}\n\n\ndef valid_handle(name):\n    if not 3 <= len(name) <= 20:\n        return False\n    if name[0] not in string.ascii_letters:\n        return False\n    if any(c not in _ALLOWED for c in name):\n        return False\n    if name[-1] == \".\":\n        return False\n    for a, b in zip(name, name[1:]):\n        if a in \"_.\" and b in \"_.\":\n            return False\n    return name.lower() not in _RESERVED\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-07",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "graphs: topological build order",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `build_order(deps: dict) -> list` that orders packages for building. `deps` maps a package name to the list of packages it depends on; a dependency that is not itself a key is a package with no dependencies. Return every package, keys and dependencies alike, exactly once, each one after all of its dependencies. Whenever more than one package could come next, take the one that comes first in alphabetical order. Raise ValueError when the dependencies form a cycle, which includes a package that depends on itself. Do not modify `deps`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert build_order({}) == []\nassert build_order({\"app\": [\"lib\", \"log\"], \"lib\": [\"core\"], \"log\": [\"core\"]}) == [\"core\", \"lib\", \"log\", \"app\"]\nassert build_order({\"b\": [], \"a\": [], \"c\": []}) == [\"a\", \"b\", \"c\"]\nassert build_order({\"z\": [\"y\"], \"y\": [], \"a\": [\"z\"]}) == [\"y\", \"z\", \"a\"]\nassert build_order({\"b\": [], \"c\": [\"b\"], \"a\": [\"b\"]}) == [\"b\", \"a\", \"c\"]\nassert build_order({\"web\": [\"api\", \"ui\"], \"api\": [\"db\"], \"ui\": [], \"db\": []}) == [\"db\", \"api\", \"ui\", \"web\"]\nassert build_order({\"a\": [\"x\"]}) == [\"x\", \"a\"]\nassert build_order({\"a\": [\"b\", \"b\"], \"b\": []}) == [\"b\", \"a\"]\nassert raises(ValueError, build_order, {\"a\": [\"b\"], \"b\": [\"a\"]})\nassert raises(ValueError, build_order, {\"a\": [\"a\"]})\nassert raises(ValueError, build_order, {\"a\": [], \"b\": [\"c\"], \"c\": [\"d\"], \"d\": [\"b\"]})\nd = {\"a\": [\"b\"], \"b\": []}\nbuild_order(d)\nassert d == {\"a\": [\"b\"], \"b\": []}\n"
+   },
+   "max_tokens": 900,
+   "reference": "import heapq\n\n\ndef build_order(deps):\n    nodes = set(deps)\n    for ds in deps.values():\n        nodes.update(ds)\n    waiting = {n: set() for n in nodes}\n    users = {n: [] for n in nodes}\n    for pkg, ds in deps.items():\n        for d in ds:\n            if d not in waiting[pkg]:\n                waiting[pkg].add(d)\n                users[d].append(pkg)\n    ready = [n for n in nodes if not waiting[n]]\n    heapq.heapify(ready)\n    order = []\n    while ready:\n        n = heapq.heappop(ready)\n        order.append(n)\n        for u in users[n]:\n            waiting[u].discard(n)\n            if not waiting[u]:\n                heapq.heappush(ready, u)\n    if len(order) != len(nodes):\n        raise ValueError(\"the dependencies contain a cycle\")\n    return order\n",
+   "mutants": [
+    {
+     "name": "ties broken by arrival order, not alphabetically",
+     "code": "import heapq\n\n\ndef build_order(deps):\n    nodes = set(deps)\n    for ds in deps.values():\n        nodes.update(ds)\n    waiting = {n: set() for n in nodes}\n    users = {n: [] for n in nodes}\n    for pkg, ds in deps.items():\n        for d in ds:\n            if d not in waiting[pkg]:\n                waiting[pkg].add(d)\n                users[d].append(pkg)\n    ready = [n for n in nodes if not waiting[n]]\n    ready.sort()\n    order = []\n    while ready:\n        n = ready.pop(0)\n        order.append(n)\n        for u in users[n]:\n            waiting[u].discard(n)\n            if not waiting[u]:\n                ready.append(u)\n    if len(order) != len(nodes):\n        raise ValueError(\"the dependencies contain a cycle\")\n    return order\n"
+    },
+    {
+     "name": "a package that depends on itself is ignored",
+     "code": "import heapq\n\n\ndef build_order(deps):\n    nodes = set(deps)\n    for ds in deps.values():\n        nodes.update(ds)\n    waiting = {n: set() for n in nodes}\n    users = {n: [] for n in nodes}\n    for pkg, ds in deps.items():\n        for d in ds:\n            if d != pkg and d not in waiting[pkg]:\n                waiting[pkg].add(d)\n                users[d].append(pkg)\n    ready = [n for n in nodes if not waiting[n]]\n    heapq.heapify(ready)\n    order = []\n    while ready:\n        n = heapq.heappop(ready)\n        order.append(n)\n        for u in users[n]:\n            waiting[u].discard(n)\n            if not waiting[u]:\n                heapq.heappush(ready, u)\n    if len(order) != len(nodes):\n        raise ValueError(\"the dependencies contain a cycle\")\n    return order\n"
+    },
+    {
+     "name": "a repeated dependency is counted twice",
+     "code": "import heapq\n\n\ndef build_order(deps):\n    nodes = set(deps)\n    for ds in deps.values():\n        nodes.update(ds)\n    waiting = {n: set() for n in nodes}\n    users = {n: [] for n in nodes}\n    for pkg, ds in deps.items():\n        for d in ds:\n            if True:\n                waiting[pkg].add(d)\n                users[d].append(pkg)\n    ready = [n for n in nodes if not waiting[n]]\n    heapq.heapify(ready)\n    order = []\n    while ready:\n        n = heapq.heappop(ready)\n        order.append(n)\n        for u in users[n]:\n            waiting[u].discard(n)\n            if not waiting[u]:\n                heapq.heappush(ready, u)\n    if len(order) != len(nodes):\n        raise ValueError(\"the dependencies contain a cycle\")\n    return order\n"
+    },
+    {
+     "name": "a cycle gives a partial order instead of an error",
+     "code": "import heapq\n\n\ndef build_order(deps):\n    nodes = set(deps)\n    for ds in deps.values():\n        nodes.update(ds)\n    waiting = {n: set() for n in nodes}\n    users = {n: [] for n in nodes}\n    for pkg, ds in deps.items():\n        for d in ds:\n            if d not in waiting[pkg]:\n                waiting[pkg].add(d)\n                users[d].append(pkg)\n    ready = [n for n in nodes if not waiting[n]]\n    heapq.heapify(ready)\n    order = []\n    while ready:\n        n = heapq.heappop(ready)\n        order.append(n)\n        for u in users[n]:\n            waiting[u].discard(n)\n            if not waiting[u]:\n                heapq.heappush(ready, u)\n    return order\n"
+    },
+    {
+     "name": "packages released level by level",
+     "code": "import heapq\n\n\ndef build_order(deps):\n    nodes = set(deps)\n    for ds in deps.values():\n        nodes.update(ds)\n    waiting = {n: set() for n in nodes}\n    users = {n: [] for n in nodes}\n    for pkg, ds in deps.items():\n        for d in ds:\n            if d not in waiting[pkg]:\n                waiting[pkg].add(d)\n                users[d].append(pkg)\n    ready = [n for n in nodes if not waiting[n]]\n    heapq.heapify(ready)\n    order = []\n    while ready:\n        level = sorted(ready)\n        ready = []\n        for n in level:\n            order.append(n)\n            for u in users[n]:\n                waiting[u].discard(n)\n                if not waiting[u]:\n                    ready.append(u)\n    if len(order) != len(nodes):\n        raise ValueError(\"the dependencies contain a cycle\")\n    return order\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-08",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "graphs: connected components",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `friend_groups(people: list, links: list) -> list`. `people` is a list of names and `links` is a list of `(a, b)` pairs, each saying that `a` and `b` know each other. Two people belong to the same group when a chain of links connects them. Return the groups as lists of names in alphabetical order, and order the groups by their first name; a person with no links is a group alone. A name that appears more than once in `people` is still one person. Raise ValueError when a link names someone who is not in `people`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert friend_groups([\"ann\", \"bob\", \"cy\", \"dee\"], [(\"ann\", \"cy\")]) == [[\"ann\", \"cy\"], [\"bob\"], [\"dee\"]]\nassert friend_groups([], []) == []\nassert friend_groups([\"x\"], []) == [[\"x\"]]\nassert friend_groups([\"a\", \"b\", \"c\", \"d\", \"e\"], [(\"a\", \"b\"), (\"d\", \"e\"), (\"b\", \"c\")]) == [[\"a\", \"b\", \"c\"], [\"d\", \"e\"]]\nassert friend_groups([\"e\", \"d\", \"c\", \"b\", \"a\"], [(\"e\", \"a\"), (\"c\", \"b\")]) == [[\"a\", \"e\"], [\"b\", \"c\"], [\"d\"]]\nassert friend_groups([\"a\", \"b\", \"c\"], [(\"a\", \"b\"), (\"c\", \"b\")]) == [[\"a\", \"b\", \"c\"]]\nassert friend_groups([\"a\", \"b\", \"c\", \"d\"], [(\"a\", \"b\"), (\"c\", \"d\"), (\"b\", \"c\")]) == [[\"a\", \"b\", \"c\", \"d\"]]\nassert friend_groups([\"m\", \"n\"], [(\"m\", \"m\")]) == [[\"m\"], [\"n\"]]\nassert friend_groups([\"p\", \"q\", \"p\"], [(\"p\", \"q\"), (\"q\", \"p\")]) == [[\"p\", \"q\"]]\nassert friend_groups([\"zed\", \"amy\", \"kim\"], [(\"zed\", \"amy\")]) == [[\"amy\", \"zed\"], [\"kim\"]]\nassert raises(ValueError, friend_groups, [\"a\"], [(\"a\", \"z\")])\nassert raises(ValueError, friend_groups, [\"a\", \"b\"], [(\"q\", \"b\")])\n"
+   },
+   "max_tokens": 900,
+   "reference": "def friend_groups(people, links):\n    parent = {p: p for p in people}\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    for a, b in links:\n        if a not in parent or b not in parent:\n            raise ValueError(f\"unknown name in link {(a, b)!r}\")\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n    groups = {}\n    for p in parent:\n        groups.setdefault(find(p), []).append(p)\n    return sorted(sorted(g) for g in groups.values())\n",
+   "mutants": [
+    {
+     "name": "a link moves one person instead of joining two groups",
+     "code": "def friend_groups(people, links):\n    parent = {p: p for p in people}\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    for a, b in links:\n        if a not in parent or b not in parent:\n            raise ValueError(f\"unknown name in link {(a, b)!r}\")\n        parent[b] = find(a)\n    groups = {}\n    for p in parent:\n        groups.setdefault(find(p), []).append(p)\n    return sorted(sorted(g) for g in groups.values())\n"
+    },
+    {
+     "name": "groups left in discovery order",
+     "code": "def friend_groups(people, links):\n    parent = {p: p for p in people}\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    for a, b in links:\n        if a not in parent or b not in parent:\n            raise ValueError(f\"unknown name in link {(a, b)!r}\")\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n    groups = {}\n    for p in parent:\n        groups.setdefault(find(p), []).append(p)\n    return [sorted(g) for g in groups.values()]\n"
+    },
+    {
+     "name": "people without links left out",
+     "code": "def friend_groups(people, links):\n    parent = {p: p for p in people}\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    for a, b in links:\n        if a not in parent or b not in parent:\n            raise ValueError(f\"unknown name in link {(a, b)!r}\")\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n    groups = {}\n    for p in {x for link in links for x in link}:\n        groups.setdefault(find(p), []).append(p)\n    return sorted(sorted(g) for g in groups.values())\n"
+    },
+    {
+     "name": "unknown names added instead of rejected",
+     "code": "def friend_groups(people, links):\n    parent = {p: p for p in people}\n\n    def find(x):\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n\n    for a, b in links:\n        if a not in parent or b not in parent:\n            parent.setdefault(a, a)\n            parent.setdefault(b, b)\n        ra, rb = find(a), find(b)\n        if ra != rb:\n            parent[ra] = rb\n    groups = {}\n    for p in parent:\n        groups.setdefault(find(p), []).append(p)\n    return sorted(sorted(g) for g in groups.values())\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-09",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "graphs: grid BFS with diagonal moves",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `fewest_moves(grid: list) -> int` for a map given as a list of strings of equal length, where `#` is a wall, `.` is open floor, `S` is the start and `G` is the goal; `S` and `G` are open floor too. A move goes from a cell to one of its eight neighbours, but never off the map or into a wall. A diagonal move, say from row `r`, column `c` to row `r + 1`, column `c + 1`, is allowed only when neither of the two cells it passes between, here `(r, c + 1)` and `(r + 1, c)`, is a wall. Return the smallest number of moves from `S` to `G`, or -1 when `G` cannot be reached. Raise ValueError unless the map contains exactly one `S` and exactly one `G`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert fewest_moves([\"S.G\"]) == 2\nassert fewest_moves([\"GS\"]) == 1\nassert fewest_moves([\"S#G\"]) == -1\nassert fewest_moves([\"S..\", \"...\", \"..G\"]) == 2\nassert fewest_moves([\"S.\", \".G\"]) == 1\nassert fewest_moves([\"S#\", \".G\"]) == 2\nassert fewest_moves([\"S#\", \"#G\"]) == -1\nassert fewest_moves([\"S#G\", \"...\", \"###\"]) == 4\nassert fewest_moves([\"S..#\", \"##.#\", \"G...\"]) == 6\nassert fewest_moves([\"S.#..\", \"..#.G\", \"..#..\"]) == -1\nassert all(raises(ValueError, fewest_moves, g) for g in [[\"..G\"], [\"S..\"], [\"SGG\"], [\"SG\", \"S.\"], [\"...\"]])\n"
+   },
+   "max_tokens": 900,
+   "reference": "from collections import deque\n\n\ndef fewest_moves(grid):\n    starts = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"S\"]\n    goals = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"G\"]\n    if len(starts) != 1 or len(goals) != 1:\n        raise ValueError(\"the map needs exactly one S and one G\")\n    h, w = len(grid), len(grid[0])\n\n    def open_(r, c):\n        return 0 <= r < h and 0 <= c < w and grid[r][c] != \"#\"\n\n    dist = {starts[0]: 0}\n    queue = deque([starts[0]])\n    while queue:\n        r, c = queue.popleft()\n        if (r, c) == goals[0]:\n            return dist[(r, c)]\n        for dr in (-1, 0, 1):\n            for dc in (-1, 0, 1):\n                if (dr or dc) and open_(r + dr, c + dc) and (not (dr and dc) or (open_(r + dr, c) and open_(r, c + dc))):\n                    nxt = (r + dr, c + dc)\n                    if nxt not in dist:\n                        dist[nxt] = dist[(r, c)] + 1\n                        queue.append(nxt)\n    return -1\n",
+   "mutants": [
+    {
+     "name": "corners may be cut",
+     "code": "from collections import deque\n\n\ndef fewest_moves(grid):\n    starts = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"S\"]\n    goals = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"G\"]\n    if len(starts) != 1 or len(goals) != 1:\n        raise ValueError(\"the map needs exactly one S and one G\")\n    h, w = len(grid), len(grid[0])\n\n    def open_(r, c):\n        return 0 <= r < h and 0 <= c < w and grid[r][c] != \"#\"\n\n    dist = {starts[0]: 0}\n    queue = deque([starts[0]])\n    while queue:\n        r, c = queue.popleft()\n        if (r, c) == goals[0]:\n            return dist[(r, c)]\n        for dr in (-1, 0, 1):\n            for dc in (-1, 0, 1):\n                if (dr or dc) and open_(r + dr, c + dc) and True:\n                    nxt = (r + dr, c + dc)\n                    if nxt not in dist:\n                        dist[nxt] = dist[(r, c)] + 1\n                        queue.append(nxt)\n    return -1\n"
+    },
+    {
+     "name": "a diagonal needs only one open side",
+     "code": "from collections import deque\n\n\ndef fewest_moves(grid):\n    starts = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"S\"]\n    goals = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"G\"]\n    if len(starts) != 1 or len(goals) != 1:\n        raise ValueError(\"the map needs exactly one S and one G\")\n    h, w = len(grid), len(grid[0])\n\n    def open_(r, c):\n        return 0 <= r < h and 0 <= c < w and grid[r][c] != \"#\"\n\n    dist = {starts[0]: 0}\n    queue = deque([starts[0]])\n    while queue:\n        r, c = queue.popleft()\n        if (r, c) == goals[0]:\n            return dist[(r, c)]\n        for dr in (-1, 0, 1):\n            for dc in (-1, 0, 1):\n                if (dr or dc) and open_(r + dr, c + dc) and (not (dr and dc) or (open_(r + dr, c) or open_(r, c + dc))):\n                    nxt = (r + dr, c + dc)\n                    if nxt not in dist:\n                        dist[nxt] = dist[(r, c)] + 1\n                        queue.append(nxt)\n    return -1\n"
+    },
+    {
+     "name": "only four directions",
+     "code": "from collections import deque\n\n\ndef fewest_moves(grid):\n    starts = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"S\"]\n    goals = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"G\"]\n    if len(starts) != 1 or len(goals) != 1:\n        raise ValueError(\"the map needs exactly one S and one G\")\n    h, w = len(grid), len(grid[0])\n\n    def open_(r, c):\n        return 0 <= r < h and 0 <= c < w and grid[r][c] != \"#\"\n\n    dist = {starts[0]: 0}\n    queue = deque([starts[0]])\n    while queue:\n        r, c = queue.popleft()\n        if (r, c) == goals[0]:\n            return dist[(r, c)]\n        for dr in (-1, 0, 1):\n            for dc in (-1, 0, 1):\n                if (dr or dc) and not (dr and dc) and open_(r + dr, c + dc) and (not (dr and dc) or (open_(r + dr, c) and open_(r, c + dc))):\n                    nxt = (r + dr, c + dc)\n                    if nxt not in dist:\n                        dist[nxt] = dist[(r, c)] + 1\n                        queue.append(nxt)\n    return -1\n"
+    },
+    {
+     "name": "a second goal is not an error",
+     "code": "from collections import deque\n\n\ndef fewest_moves(grid):\n    starts = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"S\"]\n    goals = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"G\"]\n    if not starts or not goals:\n        raise ValueError(\"the map needs exactly one S and one G\")\n    h, w = len(grid), len(grid[0])\n\n    def open_(r, c):\n        return 0 <= r < h and 0 <= c < w and grid[r][c] != \"#\"\n\n    dist = {starts[0]: 0}\n    queue = deque([starts[0]])\n    while queue:\n        r, c = queue.popleft()\n        if (r, c) == goals[0]:\n            return dist[(r, c)]\n        for dr in (-1, 0, 1):\n            for dc in (-1, 0, 1):\n                if (dr or dc) and open_(r + dr, c + dc) and (not (dr and dc) or (open_(r + dr, c) and open_(r, c + dc))):\n                    nxt = (r + dr, c + dc)\n                    if nxt not in dist:\n                        dist[nxt] = dist[(r, c)] + 1\n                        queue.append(nxt)\n    return -1\n"
+    },
+    {
+     "name": "counts cells on the path instead of moves",
+     "code": "from collections import deque\n\n\ndef fewest_moves(grid):\n    starts = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"S\"]\n    goals = [(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == \"G\"]\n    if len(starts) != 1 or len(goals) != 1:\n        raise ValueError(\"the map needs exactly one S and one G\")\n    h, w = len(grid), len(grid[0])\n\n    def open_(r, c):\n        return 0 <= r < h and 0 <= c < w and grid[r][c] != \"#\"\n\n    dist = {starts[0]: 0}\n    queue = deque([starts[0]])\n    while queue:\n        r, c = queue.popleft()\n        if (r, c) == goals[0]:\n            return dist[(r, c)] + 1\n        for dr in (-1, 0, 1):\n            for dc in (-1, 0, 1):\n                if (dr or dc) and open_(r + dr, c + dc) and (not (dr and dc) or (open_(r + dr, c) and open_(r, c + dc))):\n                    nxt = (r + dr, c + dc)\n                    if nxt not in dist:\n                        dist[nxt] = dist[(r, c)] + 1\n                        queue.append(nxt)\n    return -1\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-10",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "dates: adding calendar months",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `add_months(day: str, months: int) -> str`. `day` is a date written `YYYY-MM-DD`; return the date `months` calendar months later, or earlier when `months` is negative, in the same form. When the day of the month does not exist in the resulting month, use that month's last day instead: for example, one month after `\"2024-01-31\"` is `\"2024-02-29\"`, and one month after `\"2023-01-31\"` is `\"2023-02-28\"`. Raise ValueError when `day` is not a valid date and when the result would fall outside the years 1 to 9999."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert add_months(\"2024-01-31\", 1) == \"2024-02-29\"\nassert add_months(\"2023-01-31\", 1) == \"2023-02-28\"\nassert add_months(\"2024-03-15\", 0) == \"2024-03-15\"\nassert add_months(\"2024-11-30\", 3) == \"2025-02-28\"\nassert add_months(\"2025-03-31\", -1) == \"2025-02-28\"\nassert add_months(\"2025-01-15\", -1) == \"2024-12-15\"\nassert add_months(\"2024-12-31\", 1) == \"2025-01-31\"\nassert add_months(\"2024-02-29\", 12) == \"2025-02-28\"\nassert add_months(\"2024-05-31\", -15) == \"2023-02-28\"\nassert add_months(\"2020-08-31\", 25) == \"2022-09-30\"\nassert add_months(\"2024-07-31\", 1) == \"2024-08-31\"\nassert raises(ValueError, add_months, \"2023-02-29\", 1)\nassert raises(ValueError, add_months, \"9999-12-01\", 1) and raises(ValueError, add_months, \"0001-01-01\", -1)\n"
+   },
+   "max_tokens": 900,
+   "reference": "import calendar\nfrom datetime import date\n\n\ndef add_months(day, months):\n    d = date.fromisoformat(day)\n    index = d.year * 12 + (d.month - 1) + months\n    year, month0 = divmod(index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"the result is out of range\")\n    last = calendar.monthrange(year, month0 + 1)[1]\n    return date(year, month0 + 1, min(d.day, last)).isoformat()\n",
+   "mutants": [
+    {
+     "name": "day not clamped to the end of the month",
+     "code": "import calendar\nfrom datetime import date\n\n\ndef add_months(day, months):\n    d = date.fromisoformat(day)\n    index = d.year * 12 + (d.month - 1) + months\n    year, month0 = divmod(index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"the result is out of range\")\n    last = calendar.monthrange(year, month0 + 1)[1]\n    return date(year, month0 + 1, d.day).isoformat()\n"
+    },
+    {
+     "name": "February always has 28 days",
+     "code": "import calendar\nfrom datetime import date\n\n\ndef add_months(day, months):\n    d = date.fromisoformat(day)\n    index = d.year * 12 + (d.month - 1) + months\n    year, month0 = divmod(index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"the result is out of range\")\n    last = 28 if month0 == 1 else calendar.monthrange(year, month0 + 1)[1]\n    return date(year, month0 + 1, min(d.day, last)).isoformat()\n"
+    },
+    {
+     "name": "December wraps to month 0",
+     "code": "import calendar\nfrom datetime import date\n\n\ndef add_months(day, months):\n    d = date.fromisoformat(day)\n    year = d.year + (d.month + months) // 12\n    month0 = (d.month + months) % 12 - 1\n    if not 1 <= year <= 9999:\n        raise ValueError(\"the result is out of range\")\n    last = calendar.monthrange(year, month0 + 1)[1]\n    return date(year, month0 + 1, min(d.day, last)).isoformat()\n"
+    },
+    {
+     "name": "clamped to the length of the starting month",
+     "code": "import calendar\nfrom datetime import date\n\n\ndef add_months(day, months):\n    d = date.fromisoformat(day)\n    index = d.year * 12 + (d.month - 1) + months\n    year, month0 = divmod(index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"the result is out of range\")\n    last = calendar.monthrange(d.year, d.month)[1]\n    return date(year, month0 + 1, min(d.day, last)).isoformat()\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-11",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "dates: working minutes between two moments",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `working_minutes(start: str, end: str) -> int` that counts working time, in minutes, between two moments written `YYYY-MM-DD HH:MM`. Working time is Monday to Friday from 09:00 to 12:00 and from 13:00 to 17:00; evenings, nights, the lunch hour and weekends do not count. Count from `start` up to `end`, so two equal moments give 0. Raise ValueError when `end` is earlier than `start`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert working_minutes(\"2024-03-04 09:00\", \"2024-03-04 17:00\") == 420\nassert working_minutes(\"2024-03-04 10:30\", \"2024-03-04 11:15\") == 45\nassert working_minutes(\"2024-03-04 11:30\", \"2024-03-04 13:30\") == 60\nassert working_minutes(\"2024-03-04 12:10\", \"2024-03-04 12:50\") == 0\nassert working_minutes(\"2024-03-04 07:00\", \"2024-03-04 09:30\") == 30\nassert working_minutes(\"2024-03-04 16:00\", \"2024-03-05 10:00\") == 120\nassert working_minutes(\"2024-03-01 16:30\", \"2024-03-04 09:30\") == 60\nassert working_minutes(\"2024-03-02 08:00\", \"2024-03-03 20:00\") == 0\nassert working_minutes(\"2024-03-04 09:00\", \"2024-03-11 09:00\") == 5 * 420\nassert working_minutes(\"2024-03-04 10:00\", \"2024-03-04 10:00\") == 0\nassert working_minutes(\"2024-03-04 18:00\", \"2024-03-05 08:00\") == 0\nassert working_minutes(\"2024-02-28 16:00\", \"2024-03-01 10:00\") == 60 + 420 + 60\nassert raises(ValueError, working_minutes, \"2024-03-04 10:00\", \"2024-03-04 09:59\")\n"
+   },
+   "max_tokens": 900,
+   "reference": "from datetime import datetime, timedelta\n\n_PERIODS = [(9 * 60, 12 * 60), (13 * 60, 17 * 60)]\n\n\ndef working_minutes(start, end):\n    a = datetime.strptime(start, \"%Y-%m-%d %H:%M\")\n    b = datetime.strptime(end, \"%Y-%m-%d %H:%M\")\n    if b < a:\n        raise ValueError(\"end is before start\")\n    total = 0\n    day = a.date()\n    while day <= b.date():\n        if day.weekday() < 5:\n            midnight = datetime(day.year, day.month, day.day)\n            for p0, p1 in _PERIODS:\n                lo = max(a, midnight + timedelta(minutes=p0))\n                hi = min(b, midnight + timedelta(minutes=p1))\n                if hi > lo:\n                    total += int((hi - lo).total_seconds()) // 60\n        day += timedelta(days=1)\n    return total\n",
+   "mutants": [
+    {
+     "name": "no lunch break",
+     "code": "from datetime import datetime, timedelta\n\n_PERIODS = [(9 * 60, 17 * 60)]\n\n\ndef working_minutes(start, end):\n    a = datetime.strptime(start, \"%Y-%m-%d %H:%M\")\n    b = datetime.strptime(end, \"%Y-%m-%d %H:%M\")\n    if b < a:\n        raise ValueError(\"end is before start\")\n    total = 0\n    day = a.date()\n    while day <= b.date():\n        if day.weekday() < 5:\n            midnight = datetime(day.year, day.month, day.day)\n            for p0, p1 in _PERIODS:\n                lo = max(a, midnight + timedelta(minutes=p0))\n                hi = min(b, midnight + timedelta(minutes=p1))\n                if hi > lo:\n                    total += int((hi - lo).total_seconds()) // 60\n        day += timedelta(days=1)\n    return total\n"
+    },
+    {
+     "name": "Saturday counted as a working day",
+     "code": "from datetime import datetime, timedelta\n\n_PERIODS = [(9 * 60, 12 * 60), (13 * 60, 17 * 60)]\n\n\ndef working_minutes(start, end):\n    a = datetime.strptime(start, \"%Y-%m-%d %H:%M\")\n    b = datetime.strptime(end, \"%Y-%m-%d %H:%M\")\n    if b < a:\n        raise ValueError(\"end is before start\")\n    total = 0\n    day = a.date()\n    while day <= b.date():\n        if day.weekday() < 6:\n            midnight = datetime(day.year, day.month, day.day)\n            for p0, p1 in _PERIODS:\n                lo = max(a, midnight + timedelta(minutes=p0))\n                hi = min(b, midnight + timedelta(minutes=p1))\n                if hi > lo:\n                    total += int((hi - lo).total_seconds()) // 60\n        day += timedelta(days=1)\n    return total\n"
+    },
+    {
+     "name": "the last day is never counted",
+     "code": "from datetime import datetime, timedelta\n\n_PERIODS = [(9 * 60, 12 * 60), (13 * 60, 17 * 60)]\n\n\ndef working_minutes(start, end):\n    a = datetime.strptime(start, \"%Y-%m-%d %H:%M\")\n    b = datetime.strptime(end, \"%Y-%m-%d %H:%M\")\n    if b < a:\n        raise ValueError(\"end is before start\")\n    total = 0\n    day = a.date()\n    while day < b.date():\n        if day.weekday() < 5:\n            midnight = datetime(day.year, day.month, day.day)\n            for p0, p1 in _PERIODS:\n                lo = max(a, midnight + timedelta(minutes=p0))\n                hi = min(b, midnight + timedelta(minutes=p1))\n                if hi > lo:\n                    total += int((hi - lo).total_seconds()) // 60\n        day += timedelta(days=1)\n    return total\n"
+    },
+    {
+     "name": "a reversed range gives 0 instead of an error",
+     "code": "from datetime import datetime, timedelta\n\n_PERIODS = [(9 * 60, 12 * 60), (13 * 60, 17 * 60)]\n\n\ndef working_minutes(start, end):\n    a = datetime.strptime(start, \"%Y-%m-%d %H:%M\")\n    b = datetime.strptime(end, \"%Y-%m-%d %H:%M\")\n    total = 0\n    day = a.date()\n    while day <= b.date():\n        if day.weekday() < 5:\n            midnight = datetime(day.year, day.month, day.day)\n            for p0, p1 in _PERIODS:\n                lo = max(a, midnight + timedelta(minutes=p0))\n                hi = min(b, midnight + timedelta(minutes=p1))\n                if hi > lo:\n                    total += int((hi - lo).total_seconds()) // 60\n        day += timedelta(days=1)\n    return total\n"
+    },
+    {
+     "name": "whole hours only",
+     "code": "from datetime import datetime, timedelta\n\n_PERIODS = [(9 * 60, 12 * 60), (13 * 60, 17 * 60)]\n\n\ndef working_minutes(start, end):\n    a = datetime.strptime(start, \"%Y-%m-%d %H:%M\")\n    b = datetime.strptime(end, \"%Y-%m-%d %H:%M\")\n    if b < a:\n        raise ValueError(\"end is before start\")\n    total = 0\n    day = a.date()\n    while day <= b.date():\n        if day.weekday() < 5:\n            midnight = datetime(day.year, day.month, day.day)\n            for p0, p1 in _PERIODS:\n                lo = max(a, midnight + timedelta(minutes=p0))\n                hi = min(b, midnight + timedelta(minutes=p1))\n                if hi > lo:\n                    total += int((hi - lo).total_seconds()) // 3600 * 60\n        day += timedelta(days=1)\n    return total\n"
+    },
+    {
+     "name": "ISO weekday numbers used as if Monday were 0",
+     "code": "from datetime import datetime, timedelta\n\n_PERIODS = [(9 * 60, 12 * 60), (13 * 60, 17 * 60)]\n\n\ndef working_minutes(start, end):\n    a = datetime.strptime(start, \"%Y-%m-%d %H:%M\")\n    b = datetime.strptime(end, \"%Y-%m-%d %H:%M\")\n    if b < a:\n        raise ValueError(\"end is before start\")\n    total = 0\n    day = a.date()\n    while day <= b.date():\n        if day.isoweekday() < 5:\n            midnight = datetime(day.year, day.month, day.day)\n            for p0, p1 in _PERIODS:\n                lo = max(a, midnight + timedelta(minutes=p0))\n                hi = min(b, midnight + timedelta(minutes=p1))\n                if hi > lo:\n                    total += int((hi - lo).total_seconds()) // 60\n        day += timedelta(days=1)\n    return total\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-12",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "number formatting: base conversion",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `convert_base(digits: str, from_base: int, to_base: int) -> str` that rewrites a whole number from one base to another. Bases run from 2 to 36 and use the digits 0 to 9 followed by the letters a to z; the input may use upper or lower case letters, and the output uses lower case. The input may start with a minus sign. Leading zeros are allowed in the input, but the output has none, and zero is written `\"0\"`, never `\"-0\"`. For example, `convert_base(\"ff\", 16, 2)` returns `\"11111111\"` and `convert_base(\"-Z\", 36, 10)` returns `\"-35\"`. Raise ValueError when a base is outside 2 to 36, when the input has no digits, and when the input contains any character other than an optional leading minus sign and digits valid in `from_base`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert convert_base(\"ff\", 16, 2) == \"11111111\"\nassert convert_base(\"-Z\", 36, 10) == \"-35\"\nassert convert_base(\"0\", 10, 2) == \"0\"\nassert convert_base(\"-000\", 8, 16) == \"0\"\nassert convert_base(\"0017\", 10, 16) == \"11\"\nassert convert_base(\"255\", 10, 16) == \"ff\"\nassert convert_base(\"zz\", 36, 36) == \"zz\"\nassert convert_base(\"101\", 2, 36) == \"5\"\nassert convert_base(\"123456789\", 10, 36) == \"21i3v9\"\nassert raises(ValueError, convert_base, \"12\", 10, 37) and raises(ValueError, convert_base, \"12\", 1, 10)\nassert raises(ValueError, convert_base, \"178\", 8, 10)\nassert all(raises(ValueError, convert_base, s, 10, 2) for s in [\"\", \"-\", \"1_0\", \" 7\", \"+5\", \"1.5\", \"--1\"])\n"
+   },
+   "max_tokens": 900,
+   "reference": "_DIGITS = \"0123456789abcdefghijklmnopqrstuvwxyz\"\n\n\ndef convert_base(digits, from_base, to_base):\n    if not (2 <= from_base <= 36 and 2 <= to_base <= 36):\n        raise ValueError(\"base must be between 2 and 36\")\n    s = digits.lower()\n    negative = s.startswith(\"-\")\n    if negative:\n        s = s[1:]\n    if not s:\n        raise ValueError(\"no digits\")\n    value = 0\n    for ch in s:\n        d = _DIGITS.find(ch)\n        if d < 0 or d >= from_base:\n            raise ValueError(f\"{ch!r} is not a base-{from_base} digit\")\n        value = value * from_base + d\n    if value == 0:\n        return \"0\"\n    out = []\n    while value:\n        value, d = divmod(value, to_base)\n        out.append(_DIGITS[d])\n    return (\"-\" if negative else \"\") + \"\".join(reversed(out))\n",
+   "mutants": [
+    {
+     "name": "int() used to parse, which accepts underscores, spaces and plus signs",
+     "code": "_DIGITS = \"0123456789abcdefghijklmnopqrstuvwxyz\"\n\n\ndef convert_base(digits, from_base, to_base):\n    if not (2 <= from_base <= 36 and 2 <= to_base <= 36):\n        raise ValueError(\"base must be between 2 and 36\")\n    s = digits.lower()\n    negative = s.startswith(\"-\")\n    if negative:\n        s = s[1:]\n    if not s:\n        raise ValueError(\"no digits\")\n    value = int(s, from_base)\n    if value == 0:\n        return \"0\"\n    out = []\n    while value:\n        value, d = divmod(value, to_base)\n        out.append(_DIGITS[d])\n    return (\"-\" if negative else \"\") + \"\".join(reversed(out))\n"
+    },
+    {
+     "name": "negative zero kept",
+     "code": "_DIGITS = \"0123456789abcdefghijklmnopqrstuvwxyz\"\n\n\ndef convert_base(digits, from_base, to_base):\n    if not (2 <= from_base <= 36 and 2 <= to_base <= 36):\n        raise ValueError(\"base must be between 2 and 36\")\n    s = digits.lower()\n    negative = s.startswith(\"-\")\n    if negative:\n        s = s[1:]\n    if not s:\n        raise ValueError(\"no digits\")\n    value = 0\n    for ch in s:\n        d = _DIGITS.find(ch)\n        if d < 0 or d >= from_base:\n            raise ValueError(f\"{ch!r} is not a base-{from_base} digit\")\n        value = value * from_base + d\n    if value == 0:\n        return (\"-\" if negative else \"\") + \"0\"\n    out = []\n    while value:\n        value, d = divmod(value, to_base)\n        out.append(_DIGITS[d])\n    return (\"-\" if negative else \"\") + \"\".join(reversed(out))\n"
+    },
+    {
+     "name": "upper-case output",
+     "code": "_DIGITS = \"0123456789abcdefghijklmnopqrstuvwxyz\"\n\n\ndef convert_base(digits, from_base, to_base):\n    if not (2 <= from_base <= 36 and 2 <= to_base <= 36):\n        raise ValueError(\"base must be between 2 and 36\")\n    s = digits.lower()\n    negative = s.startswith(\"-\")\n    if negative:\n        s = s[1:]\n    if not s:\n        raise ValueError(\"no digits\")\n    value = 0\n    for ch in s:\n        d = _DIGITS.find(ch)\n        if d < 0 or d >= from_base:\n            raise ValueError(f\"{ch!r} is not a base-{from_base} digit\")\n        value = value * from_base + d\n    if value == 0:\n        return \"0\"\n    out = []\n    while value:\n        value, d = divmod(value, to_base)\n        out.append(_DIGITS[d].upper())\n    return (\"-\" if negative else \"\") + \"\".join(reversed(out))\n"
+    },
+    {
+     "name": "a digit equal to the base accepted",
+     "code": "_DIGITS = \"0123456789abcdefghijklmnopqrstuvwxyz\"\n\n\ndef convert_base(digits, from_base, to_base):\n    if not (2 <= from_base <= 36 and 2 <= to_base <= 36):\n        raise ValueError(\"base must be between 2 and 36\")\n    s = digits.lower()\n    negative = s.startswith(\"-\")\n    if negative:\n        s = s[1:]\n    if not s:\n        raise ValueError(\"no digits\")\n    value = 0\n    for ch in s:\n        d = _DIGITS.find(ch)\n        if d < 0 or d > from_base:\n            raise ValueError(f\"{ch!r} is not a base-{from_base} digit\")\n        value = value * from_base + d\n    if value == 0:\n        return \"0\"\n    out = []\n    while value:\n        value, d = divmod(value, to_base)\n        out.append(_DIGITS[d])\n    return (\"-\" if negative else \"\") + \"\".join(reversed(out))\n"
+    },
+    {
+     "name": "bases not checked",
+     "code": "_DIGITS = \"0123456789abcdefghijklmnopqrstuvwxyz\"\n\n\ndef convert_base(digits, from_base, to_base):\n    s = digits.lower()\n    negative = s.startswith(\"-\")\n    if negative:\n        s = s[1:]\n    if not s:\n        raise ValueError(\"no digits\")\n    value = 0\n    for ch in s:\n        d = _DIGITS.find(ch)\n        if d < 0 or d >= from_base:\n            raise ValueError(f\"{ch!r} is not a base-{from_base} digit\")\n        value = value * from_base + d\n    if value == 0:\n        return \"0\"\n    out = []\n    while value:\n        value, d = divmod(value, to_base)\n        out.append(_DIGITS[d])\n    return (\"-\" if negative else \"\") + \"\".join(reversed(out))\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-13",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "number formatting: compact counts",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `compact_count(n: int) -> str` that shortens a count for display, as social apps do. A count below 1000 is written in full. A larger count is divided by a thousand, a million or a billion, whichever is the largest that leaves a quotient of at least 1, and written with the suffix `K`, `M` or `B`. The quotient is cut, never rounded: to one decimal place when it is below 10 and to a whole number from 10 up, and a decimal `.0` is dropped. For example, 1250 is `\"1.2K\"`, 999999 is `\"999K\"` and 10500000 is `\"10M\"`. Counts of a trillion and more still use `B`. A negative count is written like its absolute value with a minus sign in front."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert compact_count(0) == \"0\"\nassert compact_count(999) == \"999\"\nassert compact_count(1000) == \"1K\"\nassert compact_count(1250) == \"1.2K\"\nassert compact_count(1999) == \"1.9K\"\nassert compact_count(1050) == \"1K\"\nassert compact_count(9999) == \"9.9K\"\nassert compact_count(10500) == \"10K\"\nassert compact_count(999999) == \"999K\"\nassert compact_count(1000000) == \"1M\"\nassert compact_count(10500000) == \"10M\"\nassert compact_count(2500000000) == \"2.5B\"\nassert compact_count(1234000000000) == \"1234B\"\nassert compact_count(-1250) == \"-1.2K\" and compact_count(-7) == \"-7\"\nassert compact_count(2300) == \"2.3K\" and compact_count(4100000) == \"4.1M\"\n"
+   },
+   "max_tokens": 900,
+   "reference": "def compact_count(n):\n    if n < 0:\n        return \"-\" + compact_count(-n)\n    if n < 1000:\n        return str(n)\n    for unit, suffix in ((10 ** 9, \"B\"), (10 ** 6, \"M\"), (10 ** 3, \"K\")):\n        if n >= unit:\n            break\n    tenths = n * 10 // unit\n    if tenths < 100:\n        whole, frac = divmod(tenths, 10)\n        return f\"{whole}.{frac}{suffix}\" if frac else f\"{whole}{suffix}\"\n    return f\"{n // unit}{suffix}\"\n",
+   "mutants": [
+    {
+     "name": "rounds instead of cutting",
+     "code": "def compact_count(n):\n    if n < 0:\n        return \"-\" + compact_count(-n)\n    if n < 1000:\n        return str(n)\n    for unit, suffix in ((10 ** 9, \"B\"), (10 ** 6, \"M\"), (10 ** 3, \"K\")):\n        if n >= unit:\n            break\n    tenths = (n * 10 + unit // 2) // unit\n    if tenths < 100:\n        whole, frac = divmod(tenths, 10)\n        return f\"{whole}.{frac}{suffix}\" if frac else f\"{whole}{suffix}\"\n    return f\"{n // unit}{suffix}\"\n"
+    },
+    {
+     "name": "keeps a trailing .0",
+     "code": "def compact_count(n):\n    if n < 0:\n        return \"-\" + compact_count(-n)\n    if n < 1000:\n        return str(n)\n    for unit, suffix in ((10 ** 9, \"B\"), (10 ** 6, \"M\"), (10 ** 3, \"K\")):\n        if n >= unit:\n            break\n    tenths = n * 10 // unit\n    if tenths < 100:\n        whole, frac = divmod(tenths, 10)\n        return f\"{whole}.{frac}{suffix}\"\n    return f\"{n // unit}{suffix}\"\n"
+    },
+    {
+     "name": "one decimal kept up to 100",
+     "code": "def compact_count(n):\n    if n < 0:\n        return \"-\" + compact_count(-n)\n    if n < 1000:\n        return str(n)\n    for unit, suffix in ((10 ** 9, \"B\"), (10 ** 6, \"M\"), (10 ** 3, \"K\")):\n        if n >= unit:\n            break\n    tenths = n * 10 // unit\n    if tenths < 1000:\n        whole, frac = divmod(tenths, 10)\n        return f\"{whole}.{frac}{suffix}\" if frac else f\"{whole}{suffix}\"\n    return f\"{n // unit}{suffix}\"\n"
+    },
+    {
+     "name": "moves to the next unit only above it",
+     "code": "def compact_count(n):\n    if n < 0:\n        return \"-\" + compact_count(-n)\n    if n < 1000:\n        return str(n)\n    for unit, suffix in ((10 ** 9, \"B\"), (10 ** 6, \"M\"), (10 ** 3, \"K\")):\n        if n > unit:\n            break\n    tenths = n * 10 // unit\n    if tenths < 100:\n        whole, frac = divmod(tenths, 10)\n        return f\"{whole}.{frac}{suffix}\" if frac else f\"{whole}{suffix}\"\n    return f\"{n // unit}{suffix}\"\n"
+    },
+    {
+     "name": "negative counts written in full",
+     "code": "def compact_count(n):\n    if n < 1000:\n        return str(n)\n    for unit, suffix in ((10 ** 9, \"B\"), (10 ** 6, \"M\"), (10 ** 3, \"K\")):\n        if n >= unit:\n            break\n    tenths = n * 10 // unit\n    if tenths < 100:\n        whole, frac = divmod(tenths, 10)\n        return f\"{whole}.{frac}{suffix}\" if frac else f\"{whole}{suffix}\"\n    return f\"{n // unit}{suffix}\"\n"
+    },
+    {
+     "name": "whole-number quotient rounded",
+     "code": "def compact_count(n):\n    if n < 0:\n        return \"-\" + compact_count(-n)\n    if n < 1000:\n        return str(n)\n    for unit, suffix in ((10 ** 9, \"B\"), (10 ** 6, \"M\"), (10 ** 3, \"K\")):\n        if n >= unit:\n            break\n    tenths = n * 10 // unit\n    if tenths < 100:\n        whole, frac = divmod(tenths, 10)\n        return f\"{whole}.{frac}{suffix}\" if frac else f\"{whole}{suffix}\"\n    return f\"{round(n / unit)}{suffix}\"\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-14",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "fractions: mixed numbers",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `to_mixed(numerator: int, denominator: int) -> str` that writes the fraction `numerator / denominator` in lowest terms as a mixed number. A whole number is written as just its digits; a value between 0 and 1 as `p/q`; any other value as its whole part, one space and the remaining proper fraction `p/q`. A negative value gets one minus sign at the very front, whichever argument carries the sign, and zero is `\"0\"`. Raise ZeroDivisionError when `denominator` is 0."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert to_mixed(7, 3) == \"2 1/3\"\nassert to_mixed(6, 3) == \"2\"\nassert to_mixed(2, 4) == \"1/2\"\nassert to_mixed(-7, 3) == \"-2 1/3\"\nassert to_mixed(7, -3) == \"-2 1/3\"\nassert to_mixed(-7, -3) == \"2 1/3\"\nassert to_mixed(-1, 2) == \"-1/2\"\nassert to_mixed(0, -5) == \"0\"\nassert to_mixed(10, 4) == \"2 1/2\"\nassert to_mixed(-12, 4) == \"-3\"\nassert to_mixed(1, 1) == \"1\" and to_mixed(5, 1) == \"5\"\nassert to_mixed(14, 21) == \"2/3\"\nassert raises(ZeroDivisionError, to_mixed, 3, 0)\n"
+   },
+   "max_tokens": 900,
+   "reference": "from math import gcd\n\n\ndef to_mixed(numerator, denominator):\n    if denominator == 0:\n        raise ZeroDivisionError(\"denominator is zero\")\n    sign = \"-\" if (numerator < 0) != (denominator < 0) and numerator != 0 else \"\"\n    n, d = abs(numerator), abs(denominator)\n    g = gcd(n, d)\n    n, d = n // g, d // g\n    whole, rest = divmod(n, d)\n    if rest == 0:\n        return f\"{sign}{whole}\"\n    if whole == 0:\n        return f\"{sign}{rest}/{d}\"\n    return f\"{sign}{whole} {rest}/{d}\"\n",
+   "mutants": [
+    {
+     "name": "sign taken from the numerator only",
+     "code": "from math import gcd\n\n\ndef to_mixed(numerator, denominator):\n    if denominator == 0:\n        raise ZeroDivisionError(\"denominator is zero\")\n    sign = \"-\" if numerator < 0 else \"\"\n    n, d = abs(numerator), abs(denominator)\n    g = gcd(n, d)\n    n, d = n // g, d // g\n    whole, rest = divmod(n, d)\n    if rest == 0:\n        return f\"{sign}{whole}\"\n    if whole == 0:\n        return f\"{sign}{rest}/{d}\"\n    return f\"{sign}{whole} {rest}/{d}\"\n"
+    },
+    {
+     "name": "not reduced to lowest terms",
+     "code": "from math import gcd\n\n\ndef to_mixed(numerator, denominator):\n    if denominator == 0:\n        raise ZeroDivisionError(\"denominator is zero\")\n    sign = \"-\" if (numerator < 0) != (denominator < 0) and numerator != 0 else \"\"\n    n, d = abs(numerator), abs(denominator)\n    whole, rest = divmod(n, d)\n    if rest == 0:\n        return f\"{sign}{whole}\"\n    if whole == 0:\n        return f\"{sign}{rest}/{d}\"\n    return f\"{sign}{whole} {rest}/{d}\"\n"
+    },
+    {
+     "name": "zero gets a minus sign",
+     "code": "from math import gcd\n\n\ndef to_mixed(numerator, denominator):\n    if denominator == 0:\n        raise ZeroDivisionError(\"denominator is zero\")\n    sign = \"-\" if (numerator < 0) != (denominator < 0) else \"\"\n    n, d = abs(numerator), abs(denominator)\n    g = gcd(n, d)\n    n, d = n // g, d // g\n    whole, rest = divmod(n, d)\n    if rest == 0:\n        return f\"{sign}{whole}\"\n    if whole == 0:\n        return f\"{sign}{rest}/{d}\"\n    return f\"{sign}{whole} {rest}/{d}\"\n"
+    },
+    {
+     "name": "a whole part of 0 is written out",
+     "code": "from math import gcd\n\n\ndef to_mixed(numerator, denominator):\n    if denominator == 0:\n        raise ZeroDivisionError(\"denominator is zero\")\n    sign = \"-\" if (numerator < 0) != (denominator < 0) and numerator != 0 else \"\"\n    n, d = abs(numerator), abs(denominator)\n    g = gcd(n, d)\n    n, d = n // g, d // g\n    whole, rest = divmod(n, d)\n    if rest == 0:\n        return f\"{sign}{whole}\"\n    return f\"{sign}{whole} {rest}/{d}\"\n"
+    },
+    {
+     "name": "ValueError instead of ZeroDivisionError",
+     "code": "from math import gcd\n\n\ndef to_mixed(numerator, denominator):\n    if denominator == 0:\n        raise ValueError(\"denominator is zero\")\n    sign = \"-\" if (numerator < 0) != (denominator < 0) and numerator != 0 else \"\"\n    n, d = abs(numerator), abs(denominator)\n    g = gcd(n, d)\n    n, d = n // g, d // g\n    whole, rest = divmod(n, d)\n    if rest == 0:\n        return f\"{sign}{whole}\"\n    if whole == 0:\n        return f\"{sign}{rest}/{d}\"\n    return f\"{sign}{whole} {rest}/{d}\"\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-15",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "rounding: splitting money by weights",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `split_amount(total: int, weights: list) -> list` that splits an amount of money, given in cents, into parts proportional to the integer `weights`, so that the parts add up to exactly `total`. Each part starts as its exact share rounded down. The cents still missing are then given out one at a time, to the parts whose exact shares lost the most in rounding down; between equal losses the earlier part comes first. For example, splitting 100 cents by the weights `[1, 1, 1]` gives `[34, 33, 33]`, and 10 cents by `[3, 1]` gives `[8, 2]`. Raise ValueError when `total` is negative, when `weights` is empty, when any weight is negative, and when all weights are 0."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert split_amount(100, [1, 1, 1]) == [34, 33, 33]\nassert split_amount(10, [3, 1]) == [8, 2]\nassert split_amount(0, [2, 5]) == [0, 0]\nassert split_amount(7, [0, 1, 0]) == [0, 7, 0]\nassert split_amount(100, [1, 2, 3, 4]) == [10, 20, 30, 40]\nassert split_amount(5, [1, 1, 1, 1, 1, 1]) == [1, 1, 1, 1, 1, 0]\nassert split_amount(101, [1, 1, 2]) == [25, 25, 51]\nassert split_amount(1000, [1, 3, 3]) == [143, 429, 428]\nassert split_amount(2, [5, 0, 5]) == [1, 0, 1]\nassert sum(split_amount(99999, [7, 11, 13, 17])) == 99999\nassert split_amount(1, [2, 3]) == [0, 1]\nassert all(raises(ValueError, split_amount, t, w) for t, w in [(-1, [1]), (5, []), (5, [1, -1]), (5, [0, 0])])\n"
+   },
+   "max_tokens": 900,
+   "reference": "def split_amount(total, weights):\n    if total < 0:\n        raise ValueError(\"total must not be negative\")\n    if not weights or any(w < 0 for w in weights):\n        raise ValueError(\"weights must be non-empty and non-negative\")\n    s = sum(weights)\n    if s == 0:\n        raise ValueError(\"all weights are zero\")\n    parts = [total * w // s for w in weights]\n    remainders = [total * w % s for w in weights]\n    missing = total - sum(parts)\n    order = sorted(range(len(weights)), key=lambda i: (-remainders[i], i))\n    for i in order[:missing]:\n        parts[i] += 1\n    return parts\n",
+   "mutants": [
+    {
+     "name": "missing cents go to the earliest parts",
+     "code": "def split_amount(total, weights):\n    if total < 0:\n        raise ValueError(\"total must not be negative\")\n    if not weights or any(w < 0 for w in weights):\n        raise ValueError(\"weights must be non-empty and non-negative\")\n    s = sum(weights)\n    if s == 0:\n        raise ValueError(\"all weights are zero\")\n    parts = [total * w // s for w in weights]\n    remainders = [total * w % s for w in weights]\n    missing = total - sum(parts)\n    order = list(range(len(weights)))\n    for i in order[:missing]:\n        parts[i] += 1\n    return parts\n"
+    },
+    {
+     "name": "missing cents all go to the last part",
+     "code": "def split_amount(total, weights):\n    if total < 0:\n        raise ValueError(\"total must not be negative\")\n    if not weights or any(w < 0 for w in weights):\n        raise ValueError(\"weights must be non-empty and non-negative\")\n    s = sum(weights)\n    if s == 0:\n        raise ValueError(\"all weights are zero\")\n    parts = [total * w // s for w in weights]\n    remainders = [total * w % s for w in weights]\n    missing = total - sum(parts)\n    order = sorted(range(len(weights)), key=lambda i: (-remainders[i], i))\n    parts[-1] += missing\n    return parts\n"
+    },
+    {
+     "name": "ties go to the later part",
+     "code": "def split_amount(total, weights):\n    if total < 0:\n        raise ValueError(\"total must not be negative\")\n    if not weights or any(w < 0 for w in weights):\n        raise ValueError(\"weights must be non-empty and non-negative\")\n    s = sum(weights)\n    if s == 0:\n        raise ValueError(\"all weights are zero\")\n    parts = [total * w // s for w in weights]\n    remainders = [total * w % s for w in weights]\n    missing = total - sum(parts)\n    order = sorted(range(len(weights)), key=lambda i: (-remainders[i], -i))\n    for i in order[:missing]:\n        parts[i] += 1\n    return parts\n"
+    },
+    {
+     "name": "shares rounded to nearest instead of down",
+     "code": "def split_amount(total, weights):\n    if total < 0:\n        raise ValueError(\"total must not be negative\")\n    if not weights or any(w < 0 for w in weights):\n        raise ValueError(\"weights must be non-empty and non-negative\")\n    s = sum(weights)\n    if s == 0:\n        raise ValueError(\"all weights are zero\")\n    parts = [round(total * w / s) for w in weights]\n    remainders = [total * w % s for w in weights]\n    missing = total - sum(parts)\n    order = sorted(range(len(weights)), key=lambda i: (-remainders[i], i))\n    for i in order[:missing]:\n        parts[i] += 1\n    return parts\n"
+    },
+    {
+     "name": "all-zero weights divide by zero",
+     "code": "def split_amount(total, weights):\n    if total < 0:\n        raise ValueError(\"total must not be negative\")\n    if not weights or any(w < 0 for w in weights):\n        raise ValueError(\"weights must be non-empty and non-negative\")\n    s = sum(weights)\n    parts = [total * w // s for w in weights]\n    remainders = [total * w % s for w in weights]\n    missing = total - sum(parts)\n    order = sorted(range(len(weights)), key=lambda i: (-remainders[i], i))\n    for i in order[:missing]:\n        parts[i] += 1\n    return parts\n"
+    },
+    {
+     "name": "negative total accepted",
+     "code": "def split_amount(total, weights):\n    if not weights or any(w < 0 for w in weights):\n        raise ValueError(\"weights must be non-empty and non-negative\")\n    s = sum(weights)\n    if s == 0:\n        raise ValueError(\"all weights are zero\")\n    parts = [total * w // s for w in weights]\n    remainders = [total * w % s for w in weights]\n    missing = total - sum(parts)\n    order = sorted(range(len(weights)), key=lambda i: (-remainders[i], i))\n    for i in order[:missing]:\n        parts[i] += 1\n    return parts\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-16",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "nested data: path lookup",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `get_path(data, path: str, default=None)` that looks up a value in nested dicts and lists, such as parsed JSON. A path is made of steps joined by dots; a step is a key, optionally followed by one or more list indexes in square brackets, and the first step may also be indexes alone. For example, `get_path(cfg, \"servers[1].ports[0]\")` returns `cfg[\"servers\"][1][\"ports\"][0]`. Keys are any text without dots or brackets, and indexes are non-negative whole numbers. Return `default` when a key is missing, when an index is out of range, and when a step meets a value of the wrong type: a key applied to something that is not a dict, or an index applied to something that is not a list. A value that is present is returned even when it is None. An empty path returns `data` itself. Raise ValueError when the path does not follow this form, which includes an empty step, a bracket that is not closed and an index that is not a non-negative whole number."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\ncfg = {\"servers\": [{\"host\": \"a\", \"ports\": [80, 443]}, {\"host\": \"b\", \"ports\": [8080]}], \"name\": \"prod\",\n       \"grid\": [[1, 2], [3, 4]], \"0\": \"zero\", \"none\": None}\nassert get_path(cfg, \"servers[1].ports[0]\") == 8080\nassert get_path(cfg, \"name\") == \"prod\"\nassert get_path(cfg, \"grid[1][0]\") == 3\nassert get_path(cfg, \"\") is cfg\nassert get_path(cfg, \"servers[2].host\") is None\nassert get_path(cfg, \"servers[0].missing\", \"?\") == \"?\"\nassert get_path(cfg, \"name.length\", 0) == 0\nassert get_path(cfg, \"servers.host\", \"no\") == \"no\"\nassert get_path(cfg, \"name[0]\", \"no\") == \"no\"\nassert get_path(cfg, \"0\") == \"zero\"\nassert get_path([{\"name\": \"x\"}, {\"name\": \"y\"}], \"[1].name\") == \"y\"\nassert get_path(cfg, \"none\", \"d\") is None\nassert all(raises(ValueError, get_path, cfg, p) for p in [\"a..b\", \"a[\", \"a[x]\", \"a[-1]\", \"name.\", \".name\", \"a.[0]\", \"a[1]b\", \"a]\"])\n"
+   },
+   "max_tokens": 900,
+   "reference": "import re\n\n_STEP = re.compile(r\"([^.\\[\\]]+)?((?:\\[\\d+\\])*)\")\n\n\ndef get_path(data, path, default=None):\n    if path == \"\":\n        return data\n    keys = []\n    for n, step in enumerate(path.split(\".\")):\n        m = _STEP.fullmatch(step)\n        if not step or not m or (n > 0 and m.group(1) is None):\n            raise ValueError(f\"malformed path: {path!r}\")\n        if m.group(1) is not None:\n            keys.append(m.group(1))\n        keys.extend(int(i) for i in re.findall(r\"\\d+\", m.group(2)))\n    current = data\n    for key in keys:\n        if isinstance(key, str):\n            if not isinstance(current, dict) or key not in current:\n                return default\n        elif not isinstance(current, list) or key >= len(current):\n            return default\n        current = current[key]\n    return current\n",
+   "mutants": [
+    {
+     "name": "an index works on any sized value, strings included",
+     "code": "import re\n\n_STEP = re.compile(r\"([^.\\[\\]]+)?((?:\\[\\d+\\])*)\")\n\n\ndef get_path(data, path, default=None):\n    if path == \"\":\n        return data\n    keys = []\n    for n, step in enumerate(path.split(\".\")):\n        m = _STEP.fullmatch(step)\n        if not step or not m or (n > 0 and m.group(1) is None):\n            raise ValueError(f\"malformed path: {path!r}\")\n        if m.group(1) is not None:\n            keys.append(m.group(1))\n        keys.extend(int(i) for i in re.findall(r\"\\d+\", m.group(2)))\n    current = data\n    for key in keys:\n        if isinstance(key, str):\n            if not isinstance(current, dict) or key not in current:\n                return default\n        elif not hasattr(current, \"__len__\") or key >= len(current):\n            return default\n        current = current[key]\n    return current\n"
+    },
+    {
+     "name": "a stored None is replaced by the default",
+     "code": "import re\n\n_STEP = re.compile(r\"([^.\\[\\]]+)?((?:\\[\\d+\\])*)\")\n\n\ndef get_path(data, path, default=None):\n    if path == \"\":\n        return data\n    keys = []\n    for n, step in enumerate(path.split(\".\")):\n        m = _STEP.fullmatch(step)\n        if not step or not m or (n > 0 and m.group(1) is None):\n            raise ValueError(f\"malformed path: {path!r}\")\n        if m.group(1) is not None:\n            keys.append(m.group(1))\n        keys.extend(int(i) for i in re.findall(r\"\\d+\", m.group(2)))\n    current = data\n    for key in keys:\n        if isinstance(key, str):\n            if not isinstance(current, dict) or key not in current:\n                return default\n        elif not isinstance(current, list) or key >= len(current):\n            return default\n        current = current[key]\n    return default if current is None else current\n"
+    },
+    {
+     "name": "empty steps skipped",
+     "code": "import re\n\n_STEP = re.compile(r\"([^.\\[\\]]+)?((?:\\[\\d+\\])*)\")\n\n\ndef get_path(data, path, default=None):\n    if path == \"\":\n        return data\n    keys = []\n    for n, step in enumerate(s for s in path.split(\".\") if s):\n        m = _STEP.fullmatch(step)\n        if not step or not m or (n > 0 and m.group(1) is None):\n            raise ValueError(f\"malformed path: {path!r}\")\n        if m.group(1) is not None:\n            keys.append(m.group(1))\n        keys.extend(int(i) for i in re.findall(r\"\\d+\", m.group(2)))\n    current = data\n    for key in keys:\n        if isinstance(key, str):\n            if not isinstance(current, dict) or key not in current:\n                return default\n        elif not isinstance(current, list) or key >= len(current):\n            return default\n        current = current[key]\n    return current\n"
+    },
+    {
+     "name": "an index past the end raises IndexError",
+     "code": "import re\n\n_STEP = re.compile(r\"([^.\\[\\]]+)?((?:\\[\\d+\\])*)\")\n\n\ndef get_path(data, path, default=None):\n    if path == \"\":\n        return data\n    keys = []\n    for n, step in enumerate(path.split(\".\")):\n        m = _STEP.fullmatch(step)\n        if not step or not m or (n > 0 and m.group(1) is None):\n            raise ValueError(f\"malformed path: {path!r}\")\n        if m.group(1) is not None:\n            keys.append(m.group(1))\n        keys.extend(int(i) for i in re.findall(r\"\\d+\", m.group(2)))\n    current = data\n    for key in keys:\n        if isinstance(key, str):\n            if not isinstance(current, dict) or key not in current:\n                return default\n        elif not isinstance(current, list) or key > len(current):\n            return default\n        current = current[key]\n    return current\n"
+    },
+    {
+     "name": "a missing key gives None instead of the default",
+     "code": "import re\n\n_STEP = re.compile(r\"([^.\\[\\]]+)?((?:\\[\\d+\\])*)\")\n\n\ndef get_path(data, path, default=None):\n    if path == \"\":\n        return data\n    keys = []\n    for n, step in enumerate(path.split(\".\")):\n        m = _STEP.fullmatch(step)\n        if not step or not m or (n > 0 and m.group(1) is None):\n            raise ValueError(f\"malformed path: {path!r}\")\n        if m.group(1) is not None:\n            keys.append(m.group(1))\n        keys.extend(int(i) for i in re.findall(r\"\\d+\", m.group(2)))\n    current = data\n    for key in keys:\n        if isinstance(key, str):\n            if not isinstance(current, dict):\n                return default\n            if key not in current:\n                return None\n        elif not isinstance(current, list) or key >= len(current):\n            return default\n        current = current[key]\n    return current\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-17",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "nested data: deep merge without aliasing",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `deep_merge(base: dict, override: dict) -> dict` that combines two configuration dicts into a new dict. Start from the entries of `base`, then apply each entry of `override` in turn: a value of `None` removes the key from the result, whether or not it was there; a dict value is merged by these same rules with the value `base` has under that key when that is a dict, and with an empty dict otherwise; any other value, lists included, replaces whatever was there. Neither argument may be modified, and the result must share no dict or list with them, so that changing the result later never changes `base` or `override`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "base = {\"db\": {\"host\": \"localhost\", \"port\": 5432, \"opts\": {\"ssl\": False}}, \"tags\": [\"a\"], \"debug\": False}\nover = {\"db\": {\"port\": 6543, \"opts\": {\"timeout\": 5}}, \"tags\": [\"b\"], \"debug\": None}\nm = deep_merge(base, over)\nassert m == {\"db\": {\"host\": \"localhost\", \"port\": 6543, \"opts\": {\"ssl\": False, \"timeout\": 5}}, \"tags\": [\"b\"]}\nassert base == {\"db\": {\"host\": \"localhost\", \"port\": 5432, \"opts\": {\"ssl\": False}}, \"tags\": [\"a\"], \"debug\": False}\nassert over == {\"db\": {\"port\": 6543, \"opts\": {\"timeout\": 5}}, \"tags\": [\"b\"], \"debug\": None}\nm[\"db\"][\"opts\"][\"ssl\"] = True\nm[\"tags\"].append(\"c\")\nassert base[\"db\"][\"opts\"][\"ssl\"] is False and over[\"tags\"] == [\"b\"]\nsrc = {\"keep\": {\"x\": [1]}}\nk = deep_merge(src, {})\nk[\"keep\"][\"x\"].append(2)\nassert src == {\"keep\": {\"x\": [1]}}\no = {\"new\": {\"list\": [1]}}\nr = deep_merge({}, o)\nr[\"new\"][\"list\"].append(9)\nassert o == {\"new\": {\"list\": [1]}}\nassert deep_merge({}, {\"a\": None}) == {}\nassert deep_merge({\"a\": 1}, {\"a\": {\"b\": 2, \"c\": None}}) == {\"a\": {\"b\": 2}}\nassert deep_merge({\"a\": {\"b\": 1}}, {\"a\": 5}) == {\"a\": 5}\nassert deep_merge({\"a\": {\"b\": 1, \"c\": 2}}, {\"a\": {\"c\": None}}) == {\"a\": {\"b\": 1}}\nassert deep_merge({\"a\": [1, 2]}, {\"a\": [3]}) == {\"a\": [3]}\nassert deep_merge({\"a\": 0, \"b\": \"\"}, {\"a\": False}) == {\"a\": False, \"b\": \"\"}\nassert deep_merge({\"a\": 1}, {\"b\": {}}) == {\"a\": 1, \"b\": {}}\n"
+   },
+   "max_tokens": 900,
+   "reference": "import copy\n\n\ndef deep_merge(base, override):\n    result = copy.deepcopy(base)\n    for key, value in override.items():\n        if value is None:\n            result.pop(key, None)\n        elif isinstance(value, dict):\n            inner = result.get(key)\n            result[key] = deep_merge(inner if isinstance(inner, dict) else {}, value)\n        else:\n            result[key] = copy.deepcopy(value)\n    return result\n",
+   "mutants": [
+    {
+     "name": "shallow copy of base",
+     "code": "import copy\n\n\ndef deep_merge(base, override):\n    result = dict(base)\n    for key, value in override.items():\n        if value is None:\n            result.pop(key, None)\n        elif isinstance(value, dict):\n            inner = result.get(key)\n            result[key] = deep_merge(inner if isinstance(inner, dict) else {}, value)\n        else:\n            result[key] = copy.deepcopy(value)\n    return result\n"
+    },
+    {
+     "name": "None stored instead of removing the key",
+     "code": "import copy\n\n\ndef deep_merge(base, override):\n    result = copy.deepcopy(base)\n    for key, value in override.items():\n        if isinstance(value, dict):\n            inner = result.get(key)\n            result[key] = deep_merge(inner if isinstance(inner, dict) else {}, value)\n        else:\n            result[key] = copy.deepcopy(value)\n    return result\n"
+    },
+    {
+     "name": "a dict in override replaces instead of merging",
+     "code": "import copy\n\n\ndef deep_merge(base, override):\n    result = copy.deepcopy(base)\n    for key, value in override.items():\n        if value is None:\n            result.pop(key, None)\n        elif isinstance(value, dict):\n            inner = result.get(key)\n            result[key] = copy.deepcopy(value)\n        else:\n            result[key] = copy.deepcopy(value)\n    return result\n"
+    },
+    {
+     "name": "None kept inside a dict that has nothing to merge with",
+     "code": "import copy\n\n\ndef deep_merge(base, override):\n    result = copy.deepcopy(base)\n    for key, value in override.items():\n        if value is None:\n            result.pop(key, None)\n        elif isinstance(value, dict):\n            inner = result.get(key)\n            result[key] = deep_merge(inner, value) if isinstance(inner, dict) else copy.deepcopy(value)\n        else:\n            result[key] = copy.deepcopy(value)\n    return result\n"
+    },
+    {
+     "name": "override values stored without copying",
+     "code": "import copy\n\n\ndef deep_merge(base, override):\n    result = copy.deepcopy(base)\n    for key, value in override.items():\n        if value is None:\n            result.pop(key, None)\n        elif isinstance(value, dict):\n            inner = result.get(key)\n            result[key] = deep_merge(inner if isinstance(inner, dict) else {}, value)\n        else:\n            result[key] = value\n    return result\n"
+    },
+    {
+     "name": "falsy values treated as None",
+     "code": "import copy\n\n\ndef deep_merge(base, override):\n    result = copy.deepcopy(base)\n    for key, value in override.items():\n        if not value:\n            result.pop(key, None)\n        elif isinstance(value, dict):\n            inner = result.get(key)\n            result[key] = deep_merge(inner if isinstance(inner, dict) else {}, value)\n        else:\n            result[key] = copy.deepcopy(value)\n    return result\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-18",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "stateful class: size-bounded LRU cache",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a class `SizedCache`, a cache with a budget on the total size of its entries that evicts the least recently used entries. `SizedCache(capacity: int)` makes an empty cache. `put(key, value, size: int)` stores `value` under `key` with the given size, replacing the value and size if the key is already present; then, while the total size of all entries is greater than `capacity`, it removes the least recently used entry. `get(key, default=None)` returns the value stored under `key`, or `default` when there is none. Both `put` and a successful `get` count as a use of the key. `keys()` returns the keys as a list from least to most recently used, `len(cache)` is the number of entries and the attribute `used` is their total size. Raise ValueError from the constructor when `capacity` is less than 1, and from `put` when `size` is less than 1 or greater than `capacity`; a `put` that raises leaves the cache unchanged."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nc = SizedCache(10)\nc.put(\"a\", 1, 4)\nc.put(\"b\", 2, 4)\nassert c.get(\"a\") == 1\nc.put(\"c\", 3, 4)\nassert c.keys() == [\"a\", \"c\"] and c.used == 8 and len(c) == 2\nassert c.get(\"b\", \"gone\") == \"gone\"\nc.put(\"a\", 10, 2)\nassert c.keys() == [\"c\", \"a\"] and c.used == 6\nassert c.get(\"a\") == 10\nc.put(\"d\", 4, 9)\nassert c.keys() == [\"d\"] and c.used == 9 and len(c) == 1\nassert raises(ValueError, c.put, \"e\", 5, 11) and raises(ValueError, c.put, \"e\", 5, 0)\nassert raises(ValueError, c.put, \"d\", 99, 11) and c.get(\"d\") == 4\nassert c.keys() == [\"d\"] and c.used == 9\nc2 = SizedCache(5)\nc2.put(\"x\", \"X\", 2)\nc2.put(\"y\", \"Y\", 2)\nc2.put(\"x\", \"XX\", 4)\nassert c2.keys() == [\"x\"] and c2.used == 4 and c2.get(\"x\") == \"XX\"\nc3 = SizedCache(6)\nc3.put(1, \"one\", 3)\nc3.put(2, \"two\", 3)\nassert len(c3) == 2 and c3.used == 6\nc3.get(1)\nc3.put(3, \"three\", 1)\nassert c3.keys() == [1, 3] and c3.get(2) is None\nassert raises(ValueError, SizedCache, 0)\n"
+   },
+   "max_tokens": 900,
+   "reference": "from collections import OrderedDict\n\n\nclass SizedCache:\n    def __init__(self, capacity):\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self.capacity = capacity\n        self.used = 0\n        self._items = OrderedDict()\n\n    def put(self, key, value, size):\n        if size < 1 or size > self.capacity:\n            raise ValueError(\"size must be between 1 and the capacity\")\n        if key in self._items:\n            self.used -= self._items.pop(key)[1]\n        self._items[key] = (value, size)\n        self.used += size\n        while self.used > self.capacity:\n            _, (_, old_size) = self._items.popitem(last=False)\n            self.used -= old_size\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        self._items.move_to_end(key)\n        return self._items[key][0]\n\n    def keys(self):\n        return list(self._items)\n\n    def __len__(self):\n        return len(self._items)\n",
+   "mutants": [
+    {
+     "name": "get does not refresh recency",
+     "code": "from collections import OrderedDict\n\n\nclass SizedCache:\n    def __init__(self, capacity):\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self.capacity = capacity\n        self.used = 0\n        self._items = OrderedDict()\n\n    def put(self, key, value, size):\n        if size < 1 or size > self.capacity:\n            raise ValueError(\"size must be between 1 and the capacity\")\n        if key in self._items:\n            self.used -= self._items.pop(key)[1]\n        self._items[key] = (value, size)\n        self.used += size\n        while self.used > self.capacity:\n            _, (_, old_size) = self._items.popitem(last=False)\n            self.used -= old_size\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        return self._items[key][0]\n\n    def keys(self):\n        return list(self._items)\n\n    def __len__(self):\n        return len(self._items)\n"
+    },
+    {
+     "name": "evicts the most recently used entry",
+     "code": "from collections import OrderedDict\n\n\nclass SizedCache:\n    def __init__(self, capacity):\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self.capacity = capacity\n        self.used = 0\n        self._items = OrderedDict()\n\n    def put(self, key, value, size):\n        if size < 1 or size > self.capacity:\n            raise ValueError(\"size must be between 1 and the capacity\")\n        if key in self._items:\n            self.used -= self._items.pop(key)[1]\n        self._items[key] = (value, size)\n        self.used += size\n        while self.used > self.capacity:\n            _, (_, old_size) = self._items.popitem()\n            self.used -= old_size\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        self._items.move_to_end(key)\n        return self._items[key][0]\n\n    def keys(self):\n        return list(self._items)\n\n    def __len__(self):\n        return len(self._items)\n"
+    },
+    {
+     "name": "a replaced key keeps its old size in the total",
+     "code": "from collections import OrderedDict\n\n\nclass SizedCache:\n    def __init__(self, capacity):\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self.capacity = capacity\n        self.used = 0\n        self._items = OrderedDict()\n\n    def put(self, key, value, size):\n        if size < 1 or size > self.capacity:\n            raise ValueError(\"size must be between 1 and the capacity\")\n        if key in self._items:\n            self._items.pop(key)\n        self._items[key] = (value, size)\n        self.used += size\n        while self.used > self.capacity:\n            _, (_, old_size) = self._items.popitem(last=False)\n            self.used -= old_size\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        self._items.move_to_end(key)\n        return self._items[key][0]\n\n    def keys(self):\n        return list(self._items)\n\n    def __len__(self):\n        return len(self._items)\n"
+    },
+    {
+     "name": "evicts at most one entry",
+     "code": "from collections import OrderedDict\n\n\nclass SizedCache:\n    def __init__(self, capacity):\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self.capacity = capacity\n        self.used = 0\n        self._items = OrderedDict()\n\n    def put(self, key, value, size):\n        if size < 1 or size > self.capacity:\n            raise ValueError(\"size must be between 1 and the capacity\")\n        if key in self._items:\n            self.used -= self._items.pop(key)[1]\n        self._items[key] = (value, size)\n        self.used += size\n        if self.used > self.capacity:\n            _, (_, old_size) = self._items.popitem(last=False)\n            self.used -= old_size\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        self._items.move_to_end(key)\n        return self._items[key][0]\n\n    def keys(self):\n        return list(self._items)\n\n    def __len__(self):\n        return len(self._items)\n"
+    },
+    {
+     "name": "a size above the capacity is accepted",
+     "code": "from collections import OrderedDict\n\n\nclass SizedCache:\n    def __init__(self, capacity):\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self.capacity = capacity\n        self.used = 0\n        self._items = OrderedDict()\n\n    def put(self, key, value, size):\n        if size < 1:\n            raise ValueError(\"size must be between 1 and the capacity\")\n        if key in self._items:\n            self.used -= self._items.pop(key)[1]\n        self._items[key] = (value, size)\n        self.used += size\n        while self.used > self.capacity:\n            _, (_, old_size) = self._items.popitem(last=False)\n            self.used -= old_size\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        self._items.move_to_end(key)\n        return self._items[key][0]\n\n    def keys(self):\n        return list(self._items)\n\n    def __len__(self):\n        return len(self._items)\n"
+    },
+    {
+     "name": "evicts when the total only reaches the capacity",
+     "code": "from collections import OrderedDict\n\n\nclass SizedCache:\n    def __init__(self, capacity):\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self.capacity = capacity\n        self.used = 0\n        self._items = OrderedDict()\n\n    def put(self, key, value, size):\n        if size < 1 or size > self.capacity:\n            raise ValueError(\"size must be between 1 and the capacity\")\n        if key in self._items:\n            self.used -= self._items.pop(key)[1]\n        self._items[key] = (value, size)\n        self.used += size\n        while self.used >= self.capacity:\n            _, (_, old_size) = self._items.popitem(last=False)\n            self.used -= old_size\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        self._items.move_to_end(key)\n        return self._items[key][0]\n\n    def keys(self):\n        return list(self._items)\n\n    def __len__(self):\n        return len(self._items)\n"
+    },
+    {
+     "name": "a replaced key keeps its old place in the recency order",
+     "code": "from collections import OrderedDict\n\n\nclass SizedCache:\n    def __init__(self, capacity):\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self.capacity = capacity\n        self.used = 0\n        self._items = OrderedDict()\n\n    def put(self, key, value, size):\n        if size < 1 or size > self.capacity:\n            raise ValueError(\"size must be between 1 and the capacity\")\n        if key in self._items:\n            self.used -= self._items[key][1]\n        self._items[key] = (value, size)\n        self.used += size\n        while self.used > self.capacity:\n            _, (_, old_size) = self._items.popitem(last=False)\n            self.used -= old_size\n\n    def get(self, key, default=None):\n        if key not in self._items:\n            return default\n        self._items.move_to_end(key)\n        return self._items[key][0]\n\n    def keys(self):\n        return list(self._items)\n\n    def __len__(self):\n        return len(self._items)\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-19",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "stateful class: sliding-window rate limiter",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a class `RateLimiter` that enforces a sliding-window limit. `RateLimiter(limit: int, window: float)` allows at most `limit` accepted calls within any `window` seconds. `allow(t: float) -> bool` is called with the current time in seconds. It returns True, and records the call, when fewer than `limit` accepted calls were made at times greater than `t - window`; otherwise it returns False and records nothing. Times passed to `allow` never go down: raise ValueError when `t` is smaller than the time of the previous call, accepted or not. Raise ValueError from the constructor when `limit` is less than 1 or `window` is not positive."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nr = RateLimiter(3, 10)\nassert [r.allow(t) for t in (0, 1, 2, 3)] == [True, True, True, False]\nassert r.allow(9.5) is False\nassert r.allow(10) is True\nassert r.allow(10.5) is False\nassert r.allow(11) is True\nr2 = RateLimiter(1, 5)\nassert r2.allow(100) is True and r2.allow(100) is False and r2.allow(104.5) is False and r2.allow(105) is True\nr3 = RateLimiter(2, 10)\nassert [r3.allow(t) for t in (0, 5, 6, 9, 10, 14, 15)] == [True, True, False, False, True, False, True]\nassert raises(ValueError, r3.allow, 14.5)\nassert r3.allow(15) is False\nr4 = RateLimiter(1, 10)\nassert r4.allow(0) is True and r4.allow(5) is False\nassert raises(ValueError, r4.allow, 3)\nassert raises(ValueError, RateLimiter, 0, 10) and raises(ValueError, RateLimiter, 1, 0) and raises(ValueError, RateLimiter, 1, -2)\n"
+   },
+   "max_tokens": 900,
+   "reference": "from collections import deque\n\n\nclass RateLimiter:\n    def __init__(self, limit, window):\n        if limit < 1 or window <= 0:\n            raise ValueError(\"limit must be at least 1 and window positive\")\n        self.limit = limit\n        self.window = window\n        self._accepted = deque()\n        self._last = None\n\n    def allow(self, t):\n        if self._last is not None and t < self._last:\n            raise ValueError(\"time went backwards\")\n        self._last = t\n        while self._accepted and self._accepted[0] <= t - self.window:\n            self._accepted.popleft()\n        if len(self._accepted) < self.limit:\n            self._accepted.append(t)\n            return True\n        return False\n",
+   "mutants": [
+    {
+     "name": "a call exactly one window old still counts",
+     "code": "from collections import deque\n\n\nclass RateLimiter:\n    def __init__(self, limit, window):\n        if limit < 1 or window <= 0:\n            raise ValueError(\"limit must be at least 1 and window positive\")\n        self.limit = limit\n        self.window = window\n        self._accepted = deque()\n        self._last = None\n\n    def allow(self, t):\n        if self._last is not None and t < self._last:\n            raise ValueError(\"time went backwards\")\n        self._last = t\n        while self._accepted and self._accepted[0] < t - self.window:\n            self._accepted.popleft()\n        if len(self._accepted) < self.limit:\n            self._accepted.append(t)\n            return True\n        return False\n"
+    },
+    {
+     "name": "rejected calls are recorded too",
+     "code": "from collections import deque\n\n\nclass RateLimiter:\n    def __init__(self, limit, window):\n        if limit < 1 or window <= 0:\n            raise ValueError(\"limit must be at least 1 and window positive\")\n        self.limit = limit\n        self.window = window\n        self._accepted = deque()\n        self._last = None\n\n    def allow(self, t):\n        if self._last is not None and t < self._last:\n            raise ValueError(\"time went backwards\")\n        self._last = t\n        while self._accepted and self._accepted[0] <= t - self.window:\n            self._accepted.popleft()\n        self._accepted.append(t)\n        return len(self._accepted) <= self.limit\n"
+    },
+    {
+     "name": "one call too many allowed",
+     "code": "from collections import deque\n\n\nclass RateLimiter:\n    def __init__(self, limit, window):\n        if limit < 1 or window <= 0:\n            raise ValueError(\"limit must be at least 1 and window positive\")\n        self.limit = limit\n        self.window = window\n        self._accepted = deque()\n        self._last = None\n\n    def allow(self, t):\n        if self._last is not None and t < self._last:\n            raise ValueError(\"time went backwards\")\n        self._last = t\n        while self._accepted and self._accepted[0] <= t - self.window:\n            self._accepted.popleft()\n        if len(self._accepted) <= self.limit:\n            self._accepted.append(t)\n            return True\n        return False\n"
+    },
+    {
+     "name": "time going backwards not detected",
+     "code": "from collections import deque\n\n\nclass RateLimiter:\n    def __init__(self, limit, window):\n        if limit < 1 or window <= 0:\n            raise ValueError(\"limit must be at least 1 and window positive\")\n        self.limit = limit\n        self.window = window\n        self._accepted = deque()\n        self._last = None\n\n    def allow(self, t):\n        self._last = t\n        while self._accepted and self._accepted[0] <= t - self.window:\n            self._accepted.popleft()\n        if len(self._accepted) < self.limit:\n            self._accepted.append(t)\n            return True\n        return False\n"
+    },
+    {
+     "name": "only accepted calls checked for going backwards",
+     "code": "from collections import deque\n\n\nclass RateLimiter:\n    def __init__(self, limit, window):\n        if limit < 1 or window <= 0:\n            raise ValueError(\"limit must be at least 1 and window positive\")\n        self.limit = limit\n        self.window = window\n        self._accepted = deque()\n        self._last = None\n\n    def allow(self, t):\n        if self._last is not None and t < self._last:\n            raise ValueError(\"time went backwards\")\n        while self._accepted and self._accepted[0] <= t - self.window:\n            self._accepted.popleft()\n        if len(self._accepted) < self.limit:\n            self._accepted.append(t)\n            self._last = t\n            return True\n        return False\n"
+    },
+    {
+     "name": "a zero-length window accepted",
+     "code": "from collections import deque\n\n\nclass RateLimiter:\n    def __init__(self, limit, window):\n        if limit < 1 or window < 0:\n            raise ValueError(\"limit must be at least 1 and window positive\")\n        self.limit = limit\n        self.window = window\n        self._accepted = deque()\n        self._last = None\n\n    def allow(self, t):\n        if self._last is not None and t < self._last:\n            raise ValueError(\"time went backwards\")\n        self._last = t\n        while self._accepted and self._accepted[0] <= t - self.window:\n            self._accepted.popleft()\n        if len(self._accepted) < self.limit:\n            self._accepted.append(t)\n            return True\n        return False\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-20",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "simulation: lift route",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `elevator_route(start: int, requests: list) -> tuple` for a simple lift. The lift waits at floor `start`, and `requests` lists the floors people have asked for, all known in advance. The lift first serves every requested floor at or above `start`, going up, and then every requested floor below `start`, going down; if no floor at or above `start` was requested it goes straight down. Each floor is visited once even when it was requested several times, and a request for `start` itself is served first, without moving. Return a pair: the list of floors in the order they are served, and the total number of floors travelled. For example, from floor 5 with requests `[8, 2, 6]` the lift serves `[6, 8, 2]` and travels 9 floors."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def route(start, requests):\n    floors, travelled = elevator_route(start, requests)\n    return list(floors), travelled\nassert route(5, [8, 2, 6]) == ([6, 8, 2], 9)\nassert route(0, []) == ([], 0)\nassert route(3, [3]) == ([3], 0)\nassert route(3, [1, 3]) == ([3, 1], 2)\nassert route(10, [4, 7, 1]) == ([7, 4, 1], 9)\nassert route(2, [5, 5, 3, 5]) == ([3, 5], 3)\nassert route(4, [9, 0, 6, 2, 9]) == ([6, 9, 2, 0], 14)\nassert route(-2, [-5, 0, -1]) == ([-1, 0, -5], 7)\nassert route(1, [1, 1, 0, 2]) == ([1, 2, 0], 3)\nassert route(6, [6, 6, 9]) == ([6, 9], 3)\n"
+   },
+   "max_tokens": 900,
+   "reference": "def elevator_route(start, requests):\n    floors = set(requests)\n    up = sorted(f for f in floors if f >= start)\n    down = sorted((f for f in floors if f < start), reverse=True)\n    route = up + down\n    travelled = 0\n    position = start\n    for f in route:\n        travelled += abs(f - position)\n        position = f\n    return route, travelled\n",
+   "mutants": [
+    {
+     "name": "the start floor is served on the way down",
+     "code": "def elevator_route(start, requests):\n    floors = set(requests)\n    up = sorted(f for f in floors if f > start)\n    down = sorted((f for f in floors if f <= start), reverse=True)\n    route = up + down\n    travelled = 0\n    position = start\n    for f in route:\n        travelled += abs(f - position)\n        position = f\n    return route, travelled\n"
+    },
+    {
+     "name": "repeated requests visited again",
+     "code": "def elevator_route(start, requests):\n    floors = list(requests)\n    up = sorted(f for f in floors if f >= start)\n    down = sorted((f for f in floors if f < start), reverse=True)\n    route = up + down\n    travelled = 0\n    position = start\n    for f in route:\n        travelled += abs(f - position)\n        position = f\n    return route, travelled\n"
+    },
+    {
+     "name": "distance measured from floor 0",
+     "code": "def elevator_route(start, requests):\n    floors = set(requests)\n    up = sorted(f for f in floors if f >= start)\n    down = sorted((f for f in floors if f < start), reverse=True)\n    route = up + down\n    travelled = 0\n    position = 0\n    for f in route:\n        travelled += abs(f - position)\n        position = f\n    return route, travelled\n"
+    },
+    {
+     "name": "goes down in increasing order",
+     "code": "def elevator_route(start, requests):\n    floors = set(requests)\n    up = sorted(f for f in floors if f >= start)\n    down = sorted(f for f in floors if f < start)\n    route = up + down\n    travelled = 0\n    position = start\n    for f in route:\n        travelled += abs(f - position)\n        position = f\n    return route, travelled\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-21",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "simulation: FIFO stock ledger",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `fifo_cost(events: list) -> tuple` for a stock ledger that uses first-in, first-out costing. Events are tuples handled in order. `(\"buy\", quantity, unit_cost)` adds `quantity` units bought at `unit_cost` each as a new lot at the back, except that when the newest lot still in stock has the same unit cost, the units are added to that lot instead. `(\"sell\", quantity)` takes `quantity` units from the oldest lots first, removing each lot that is used up. Return a pair: the total cost of all units sold, and the lots still in stock as a list of `(quantity, unit_cost)` tuples from oldest to newest. Quantities must be positive integers and unit costs non-negative integers (cents). Raise ValueError when a sale asks for more units than are in stock, when a quantity or unit cost is invalid, and for an event of any other form."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\ndef run(events):\n    cost, lots = fifo_cost(events)\n    return cost, [tuple(lot) for lot in lots]\nassert run([]) == (0, [])\nassert run([(\"buy\", 10, 100), (\"sell\", 4)]) == (400, [(6, 100)])\nassert run([(\"buy\", 5, 100), (\"buy\", 5, 120), (\"sell\", 7)]) == (740, [(3, 120)])\nassert run([(\"buy\", 5, 100), (\"buy\", 5, 120), (\"sell\", 5)]) == (500, [(5, 120)])\nassert run([(\"buy\", 2, 50), (\"buy\", 3, 50), (\"sell\", 1)]) == (50, [(4, 50)])\nassert run([(\"buy\", 2, 50), (\"buy\", 3, 70), (\"buy\", 1, 50)]) == (0, [(2, 50), (3, 70), (1, 50)])\nassert run([(\"buy\", 4, 10), (\"sell\", 4), (\"buy\", 1, 10)]) == (40, [(1, 10)])\nassert run([(\"buy\", 3, 0), (\"sell\", 3)]) == (0, [])\nevents = [(\"buy\", 1, 5), (\"buy\", 2, 6), (\"buy\", 3, 7), (\"sell\", 4), (\"sell\", 1)]\nassert run(events) == (31, [(1, 7)])\nassert events == [(\"buy\", 1, 5), (\"buy\", 2, 6), (\"buy\", 3, 7), (\"sell\", 4), (\"sell\", 1)]\nassert raises(ValueError, fifo_cost, [(\"buy\", 2, 10), (\"sell\", 3)])\nassert raises(ValueError, fifo_cost, [(\"sell\", 1)])\nassert all(raises(ValueError, fifo_cost, [e]) for e in [(\"buy\", 0, 10), (\"buy\", 2, -1), (\"sell\", 0), (\"refund\", 1),\n                                                        (\"buy\", 2), (\"sell\", 1, 5), (\"buy\", 1.5, 10), (\"buy\", 1, 2.5)])\n"
+   },
+   "max_tokens": 900,
+   "reference": "def fifo_cost(events):\n    lots = []  # [quantity, unit_cost], oldest first\n    sold = 0\n    for event in events:\n        if len(event) == 3 and event[0] == \"buy\":\n            _, qty, cost = event\n            if not isinstance(qty, int) or qty < 1 or not isinstance(cost, int) or cost < 0:\n                raise ValueError(f\"bad buy: {event!r}\")\n            if lots and lots[-1][1] == cost:\n                lots[-1][0] += qty\n            else:\n                lots.append([qty, cost])\n        elif len(event) == 2 and event[0] == \"sell\":\n            _, qty = event\n            if not isinstance(qty, int) or qty < 1:\n                raise ValueError(f\"bad sell: {event!r}\")\n            if qty > sum(q for q, _ in lots):\n                raise ValueError(\"not enough stock\")\n            while qty:\n                take = min(qty, lots[0][0])\n                sold += take * lots[0][1]\n                lots[0][0] -= take\n                qty -= take\n                if lots[0][0] == 0:\n                    lots.pop(0)\n        else:\n            raise ValueError(f\"unknown event: {event!r}\")\n    return sold, [tuple(lot) for lot in lots]\n",
+   "mutants": [
+    {
+     "name": "last in, first out",
+     "code": "def fifo_cost(events):\n    lots = []  # [quantity, unit_cost], oldest first\n    sold = 0\n    for event in events:\n        if len(event) == 3 and event[0] == \"buy\":\n            _, qty, cost = event\n            if not isinstance(qty, int) or qty < 1 or not isinstance(cost, int) or cost < 0:\n                raise ValueError(f\"bad buy: {event!r}\")\n            if lots and lots[-1][1] == cost:\n                lots[-1][0] += qty\n            else:\n                lots.append([qty, cost])\n        elif len(event) == 2 and event[0] == \"sell\":\n            _, qty = event\n            if not isinstance(qty, int) or qty < 1:\n                raise ValueError(f\"bad sell: {event!r}\")\n            if qty > sum(q for q, _ in lots):\n                raise ValueError(\"not enough stock\")\n            while qty:\n                take = min(qty, lots[-1][0])\n                sold += take * lots[-1][1]\n                lots[-1][0] -= take\n                qty -= take\n                if lots[-1][0] == 0:\n                    lots.pop()\n        else:\n            raise ValueError(f\"unknown event: {event!r}\")\n    return sold, [tuple(lot) for lot in lots]\n"
+    },
+    {
+     "name": "a buy at the same cost always starts a new lot",
+     "code": "def fifo_cost(events):\n    lots = []  # [quantity, unit_cost], oldest first\n    sold = 0\n    for event in events:\n        if len(event) == 3 and event[0] == \"buy\":\n            _, qty, cost = event\n            if not isinstance(qty, int) or qty < 1 or not isinstance(cost, int) or cost < 0:\n                raise ValueError(f\"bad buy: {event!r}\")\n            lots.append([qty, cost])\n        elif len(event) == 2 and event[0] == \"sell\":\n            _, qty = event\n            if not isinstance(qty, int) or qty < 1:\n                raise ValueError(f\"bad sell: {event!r}\")\n            if qty > sum(q for q, _ in lots):\n                raise ValueError(\"not enough stock\")\n            while qty:\n                take = min(qty, lots[0][0])\n                sold += take * lots[0][1]\n                lots[0][0] -= take\n                qty -= take\n                if lots[0][0] == 0:\n                    lots.pop(0)\n        else:\n            raise ValueError(f\"unknown event: {event!r}\")\n    return sold, [tuple(lot) for lot in lots]\n"
+    },
+    {
+     "name": "merged into any lot with the same cost",
+     "code": "def fifo_cost(events):\n    lots = []  # [quantity, unit_cost], oldest first\n    sold = 0\n    for event in events:\n        if len(event) == 3 and event[0] == \"buy\":\n            _, qty, cost = event\n            if not isinstance(qty, int) or qty < 1 or not isinstance(cost, int) or cost < 0:\n                raise ValueError(f\"bad buy: {event!r}\")\n            same = [lot for lot in lots if lot[1] == cost]\n            if same:\n                same[0][0] += qty\n            else:\n                lots.append([qty, cost])\n        elif len(event) == 2 and event[0] == \"sell\":\n            _, qty = event\n            if not isinstance(qty, int) or qty < 1:\n                raise ValueError(f\"bad sell: {event!r}\")\n            if qty > sum(q for q, _ in lots):\n                raise ValueError(\"not enough stock\")\n            while qty:\n                take = min(qty, lots[0][0])\n                sold += take * lots[0][1]\n                lots[0][0] -= take\n                qty -= take\n                if lots[0][0] == 0:\n                    lots.pop(0)\n        else:\n            raise ValueError(f\"unknown event: {event!r}\")\n    return sold, [tuple(lot) for lot in lots]\n"
+    },
+    {
+     "name": "an oversized sale sells what there is",
+     "code": "def fifo_cost(events):\n    lots = []  # [quantity, unit_cost], oldest first\n    sold = 0\n    for event in events:\n        if len(event) == 3 and event[0] == \"buy\":\n            _, qty, cost = event\n            if not isinstance(qty, int) or qty < 1 or not isinstance(cost, int) or cost < 0:\n                raise ValueError(f\"bad buy: {event!r}\")\n            if lots and lots[-1][1] == cost:\n                lots[-1][0] += qty\n            else:\n                lots.append([qty, cost])\n        elif len(event) == 2 and event[0] == \"sell\":\n            _, qty = event\n            if not isinstance(qty, int) or qty < 1:\n                raise ValueError(f\"bad sell: {event!r}\")\n            while qty and lots:\n                take = min(qty, lots[0][0])\n                sold += take * lots[0][1]\n                lots[0][0] -= take\n                qty -= take\n                if lots[0][0] == 0:\n                    lots.pop(0)\n        else:\n            raise ValueError(f\"unknown event: {event!r}\")\n    return sold, [tuple(lot) for lot in lots]\n"
+    },
+    {
+     "name": "a unit cost of 0 rejected",
+     "code": "def fifo_cost(events):\n    lots = []  # [quantity, unit_cost], oldest first\n    sold = 0\n    for event in events:\n        if len(event) == 3 and event[0] == \"buy\":\n            _, qty, cost = event\n            if not isinstance(qty, int) or qty < 1 or not isinstance(cost, int) or cost <= 0:\n                raise ValueError(f\"bad buy: {event!r}\")\n            if lots and lots[-1][1] == cost:\n                lots[-1][0] += qty\n            else:\n                lots.append([qty, cost])\n        elif len(event) == 2 and event[0] == \"sell\":\n            _, qty = event\n            if not isinstance(qty, int) or qty < 1:\n                raise ValueError(f\"bad sell: {event!r}\")\n            if qty > sum(q for q, _ in lots):\n                raise ValueError(\"not enough stock\")\n            while qty:\n                take = min(qty, lots[0][0])\n                sold += take * lots[0][1]\n                lots[0][0] -= take\n                qty -= take\n                if lots[0][0] == 0:\n                    lots.pop(0)\n        else:\n            raise ValueError(f\"unknown event: {event!r}\")\n    return sold, [tuple(lot) for lot in lots]\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-22",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "text layout: aligning on a separator",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `align_on(lines: list, sep: str) -> list` that lines up a separator across lines of text, the way code formatters align `=` signs. Every line that contains `sep` is split at the first occurrence of `sep` into a left part and a right part; spaces are removed from the end of the left part and from the start of the right part. The line is then rebuilt as the left part padded with spaces to the length of the longest left part among those lines, one space, `sep`, one space and the right part, and finally any spaces at the end are removed. Lines without `sep` are returned unchanged and do not count towards the padding. Do not modify `lines`. Raise ValueError when `sep` is empty."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert align_on([\"x = 1\", \"long_name = 2\", \"y=3\"], \"=\") == [\"x\" + \" \" * 9 + \"= 1\", \"long_name = 2\", \"y\" + \" \" * 9 + \"= 3\"]\nassert align_on([], \"=\") == []\nassert align_on([\"no sep here\", \"a = b\"], \"=\") == [\"no sep here\", \"a = b\"]\nassert align_on([\"a := 1\", \"bbb:=2\", \"c : 3\"], \":=\") == [\"a\" + \" \" * 3 + \":= 1\", \"bbb := 2\", \"c : 3\"]\nassert align_on([\"key: value: more\", \"k:v\"], \":\") == [\"key : value: more\", \"k\" + \" \" * 3 + \": v\"]\nassert align_on([\"  indent = 1\", \"x = 2\"], \"=\") == [\"  indent = 1\", \"x\" + \" \" * 8 + \"= 2\"]\nassert align_on([\"empty =\", \"a = 1\"], \"=\") == [\"empty =\", \"a\" + \" \" * 5 + \"= 1\"]\nassert align_on([\"= start\", \"ab = c\"], \"=\") == [\" \" * 3 + \"= start\", \"ab = c\"]\nassert align_on([\"a    =    b\"], \"=\") == [\"a = b\"]\nassert align_on([\"only one\"], \"=\") == [\"only one\"]\nassert raises(ValueError, align_on, [\"a\"], \"\")\nlines = [\"b = 2\", \"aa = 1\"]\nalign_on(lines, \"=\")\nassert lines == [\"b = 2\", \"aa = 1\"]\n"
+   },
+   "max_tokens": 900,
+   "reference": "def align_on(lines, sep):\n    if not sep:\n        raise ValueError(\"empty separator\")\n    split = []\n    for line in lines:\n        if sep in line:\n            left, right = line.split(sep, 1)\n            split.append((left.rstrip(\" \"), right.lstrip(\" \")))\n        else:\n            split.append(None)\n    width = max((len(p[0]) for p in split if p), default=0)\n    out = []\n    for line, p in zip(lines, split):\n        if p is None:\n            out.append(line)\n        else:\n            out.append(f\"{p[0].ljust(width)} {sep} {p[1]}\".rstrip(\" \"))\n    return out\n",
+   "mutants": [
+    {
+     "name": "lines without the separator count towards the padding",
+     "code": "def align_on(lines, sep):\n    if not sep:\n        raise ValueError(\"empty separator\")\n    split = []\n    for line in lines:\n        if sep in line:\n            left, right = line.split(sep, 1)\n            split.append((left.rstrip(\" \"), right.lstrip(\" \")))\n        else:\n            split.append(None)\n    width = max((len(p[0]) if p else len(line) for p, line in zip(split, lines)), default=0)\n    out = []\n    for line, p in zip(lines, split):\n        if p is None:\n            out.append(line)\n        else:\n            out.append(f\"{p[0].ljust(width)} {sep} {p[1]}\".rstrip(\" \"))\n    return out\n"
+    },
+    {
+     "name": "split at the last occurrence",
+     "code": "def align_on(lines, sep):\n    if not sep:\n        raise ValueError(\"empty separator\")\n    split = []\n    for line in lines:\n        if sep in line:\n            left, right = line.rsplit(sep, 1)\n            split.append((left.rstrip(\" \"), right.lstrip(\" \")))\n        else:\n            split.append(None)\n    width = max((len(p[0]) for p in split if p), default=0)\n    out = []\n    for line, p in zip(lines, split):\n        if p is None:\n            out.append(line)\n        else:\n            out.append(f\"{p[0].ljust(width)} {sep} {p[1]}\".rstrip(\" \"))\n    return out\n"
+    },
+    {
+     "name": "trailing space kept when the right part is empty",
+     "code": "def align_on(lines, sep):\n    if not sep:\n        raise ValueError(\"empty separator\")\n    split = []\n    for line in lines:\n        if sep in line:\n            left, right = line.split(sep, 1)\n            split.append((left.rstrip(\" \"), right.lstrip(\" \")))\n        else:\n            split.append(None)\n    width = max((len(p[0]) for p in split if p), default=0)\n    out = []\n    for line, p in zip(lines, split):\n        if p is None:\n            out.append(line)\n        else:\n            out.append(f\"{p[0].ljust(width)} {sep} {p[1]}\")\n    return out\n"
+    },
+    {
+     "name": "spaces before the separator kept",
+     "code": "def align_on(lines, sep):\n    if not sep:\n        raise ValueError(\"empty separator\")\n    split = []\n    for line in lines:\n        if sep in line:\n            left, right = line.split(sep, 1)\n            split.append((left, right.lstrip(\" \")))\n        else:\n            split.append(None)\n    width = max((len(p[0]) for p in split if p), default=0)\n    out = []\n    for line, p in zip(lines, split):\n        if p is None:\n            out.append(line)\n        else:\n            out.append(f\"{p[0].ljust(width)} {sep} {p[1]}\".rstrip(\" \"))\n    return out\n"
+    },
+    {
+     "name": "indentation stripped too",
+     "code": "def align_on(lines, sep):\n    if not sep:\n        raise ValueError(\"empty separator\")\n    split = []\n    for line in lines:\n        if sep in line:\n            left, right = line.split(sep, 1)\n            split.append((left.strip(\" \"), right.lstrip(\" \")))\n        else:\n            split.append(None)\n    width = max((len(p[0]) for p in split if p), default=0)\n    out = []\n    for line, p in zip(lines, split):\n        if p is None:\n            out.append(line)\n        else:\n            out.append(f\"{p[0].ljust(width)} {sep} {p[1]}\".rstrip(\" \"))\n    return out\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-23",
+   "kind": "code",
+   "cat": "code",
+   "level": 3,
+   "topic": "text layout: ls-style columns",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `columns(items: list, width: int) -> list` that lays out short strings in columns the way the `ls` command does. Items fill the first column from top to bottom, then the second column, and so on: with `r` rows, the first column holds the first `r` items, the second column the next `r`, and the last column whatever remains. Each column is as wide as its longest item, columns are separated by two spaces, and spaces at the end of a line are removed. Use the smallest number of rows for which no line is longer than `width` characters; when even a single column does not fit, put one item on each line. Return the lines as a list; no items give an empty list."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert columns([], 10) == []\nassert columns([\"a\", \"b\", \"c\"], 80) == [\"a  b  c\"]\nassert columns([\"one\", \"two\", \"three\", \"four\", \"five\"], 16) == [\"one  three  five\", \"two  four\"]\nassert columns([\"one\", \"two\", \"three\", \"four\", \"five\"], 15) == [\"one    four\", \"two    five\", \"three\"]\nassert columns(list(\"abcdefg\"), 9) == [\"a  d  g\", \"b  e\", \"c  f\"]\nassert columns([\"ab\", \"cd\"], 6) == [\"ab  cd\"]\nassert columns([\"ab\", \"cd\"], 5) == [\"ab\", \"cd\"]\nassert columns([\"a\", \"bbbb\", \"cc\", \"d\"], 10) == [\"a     cc\", \"bbbb  d\"]\nassert columns([\"abcdef\", \"x\"], 4) == [\"abcdef\", \"x\"]\nassert columns([\"solo\"], 2) == [\"solo\"]\nassert columns([\"x\", \"y\", \"z\", \"w\"], 7) == [\"x  z\", \"y  w\"]\n"
+   },
+   "max_tokens": 900,
+   "reference": "def columns(items, width):\n    n = len(items)\n    if n == 0:\n        return []\n    for rows in range(1, n + 1):\n        cols = [items[i:i + rows] for i in range(0, n, rows)]\n        widths = [max(len(s) for s in col) for col in cols]\n        if sum(widths) + 2 * (len(cols) - 1) <= width:\n            break\n    lines = []\n    for r in range(rows):\n        cells = [col[r].ljust(w) for col, w in zip(cols, widths) if r < len(col)]\n        lines.append(\"  \".join(cells).rstrip())\n    return lines\n",
+   "mutants": [
+    {
+     "name": "items fill rows first",
+     "code": "def columns(items, width):\n    n = len(items)\n    if n == 0:\n        return []\n    for rows in range(1, n + 1):\n        ncols = -(-n // rows)\n        cols = [items[c::ncols] for c in range(ncols)]\n        widths = [max(len(s) for s in col) for col in cols]\n        if sum(widths) + 2 * (len(cols) - 1) <= width:\n            break\n    lines = []\n    for r in range(rows):\n        cells = [col[r].ljust(w) for col, w in zip(cols, widths) if r < len(col)]\n        lines.append(\"  \".join(cells).rstrip())\n    return lines\n"
+    },
+    {
+     "name": "separator counted as one character",
+     "code": "def columns(items, width):\n    n = len(items)\n    if n == 0:\n        return []\n    for rows in range(1, n + 1):\n        cols = [items[i:i + rows] for i in range(0, n, rows)]\n        widths = [max(len(s) for s in col) for col in cols]\n        if sum(widths) + (len(cols) - 1) <= width:\n            break\n    lines = []\n    for r in range(rows):\n        cells = [col[r].ljust(w) for col, w in zip(cols, widths) if r < len(col)]\n        lines.append(\"  \".join(cells).rstrip())\n    return lines\n"
+    },
+    {
+     "name": "trailing spaces kept",
+     "code": "def columns(items, width):\n    n = len(items)\n    if n == 0:\n        return []\n    for rows in range(1, n + 1):\n        cols = [items[i:i + rows] for i in range(0, n, rows)]\n        widths = [max(len(s) for s in col) for col in cols]\n        if sum(widths) + 2 * (len(cols) - 1) <= width:\n            break\n    lines = []\n    for r in range(rows):\n        cells = [col[r].ljust(w) for col, w in zip(cols, widths) if r < len(col)]\n        lines.append(\"  \".join(cells))\n    return lines\n"
+    },
+    {
+     "name": "a line exactly `width` long rejected",
+     "code": "def columns(items, width):\n    n = len(items)\n    if n == 0:\n        return []\n    for rows in range(1, n + 1):\n        cols = [items[i:i + rows] for i in range(0, n, rows)]\n        widths = [max(len(s) for s in col) for col in cols]\n        if sum(widths) + 2 * (len(cols) - 1) < width:\n            break\n    lines = []\n    for r in range(rows):\n        cells = [col[r].ljust(w) for col, w in zip(cols, widths) if r < len(col)]\n        lines.append(\"  \".join(cells).rstrip())\n    return lines\n"
+    },
+    {
+     "name": "every column as wide as the widest item",
+     "code": "def columns(items, width):\n    n = len(items)\n    if n == 0:\n        return []\n    for rows in range(1, n + 1):\n        cols = [items[i:i + rows] for i in range(0, n, rows)]\n        widths = [max(len(s) for s in items)] * len(cols)\n        if sum(widths) + 2 * (len(cols) - 1) <= width:\n            break\n    lines = []\n    for r in range(rows):\n        cells = [col[r].ljust(w) for col, w in zip(cols, widths) if r < len(col)]\n        lines.append(\"  \".join(cells).rstrip())\n    return lines\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-code-24",
+   "kind": "code",
+   "cat": "code",
+   "level": 2,
+   "topic": "validation: ISBN checksums",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `isbn_kind(text: str) -> str` that recognises book numbers. Hyphens and spaces anywhere in `text` are ignored. What remains is a valid ISBN-10 when it is ten characters long, the first nine are digits and the last is a digit or an `X` in either case (standing for 10), and the sum of each character's value times its weight, with weights 10, 9, ..., 1 from the left, is divisible by 11. It is a valid ISBN-13 when it is thirteen digits starting with 978 or 979 and the sum of the digits, weighted 1, 3, 1, 3, ... from the left, is divisible by 10. Return `\"ISBN-10\"` or `\"ISBN-13\"` for a valid number and `\"invalid\"` for anything else."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert isbn_kind(\"0-306-40615-2\") == \"ISBN-10\"\nassert isbn_kind(\"0306406153\") == \"invalid\"\nassert isbn_kind(\"0-8044-2957-X\") == \"ISBN-10\"\nassert isbn_kind(\"080442957x\") == \"ISBN-10\"\nassert isbn_kind(\"0-3064X-615-7\") == \"invalid\"\nassert isbn_kind(\"978-0-306-40615-7\") == \"ISBN-13\"\nassert isbn_kind(\"978 0 306 40615 7\") == \"ISBN-13\"\nassert isbn_kind(\"979-10-90636-07-1\") == \"ISBN-13\"\nassert isbn_kind(\"9780306406158\") == \"invalid\"\nassert isbn_kind(\"9770306406158\") == \"invalid\"\nassert isbn_kind(\"97803064061X7\") == \"invalid\"\nassert isbn_kind(\"\") == \"invalid\" and isbn_kind(\"123\") == \"invalid\" and isbn_kind(\"978-0-306-40615-7a\") == \"invalid\"\n"
+   },
+   "max_tokens": 900,
+   "reference": "import re\n\n\ndef isbn_kind(text):\n    s = text.replace(\"-\", \"\").replace(\" \", \"\")\n    if re.fullmatch(r\"[0-9]{9}[0-9Xx]\", s):\n        values = [10 if c in \"Xx\" else int(c) for c in s]\n        if sum(v * w for v, w in zip(values, range(10, 0, -1))) % 11 == 0:\n            return \"ISBN-10\"\n    elif re.fullmatch(r\"97[89][0-9]{10}\", s):\n        if sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(s)) % 10 == 0:\n            return \"ISBN-13\"\n    return \"invalid\"\n",
+   "mutants": [
+    {
+     "name": "no 978/979 prefix check",
+     "code": "import re\n\n\ndef isbn_kind(text):\n    s = text.replace(\"-\", \"\").replace(\" \", \"\")\n    if re.fullmatch(r\"[0-9]{9}[0-9Xx]\", s):\n        values = [10 if c in \"Xx\" else int(c) for c in s]\n        if sum(v * w for v, w in zip(values, range(10, 0, -1))) % 11 == 0:\n            return \"ISBN-10\"\n    elif re.fullmatch(r\"[0-9]{13}\", s):\n        if sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(s)) % 10 == 0:\n            return \"ISBN-13\"\n    return \"invalid\"\n"
+    },
+    {
+     "name": "lower-case x rejected",
+     "code": "import re\n\n\ndef isbn_kind(text):\n    s = text.replace(\"-\", \"\").replace(\" \", \"\")\n    if re.fullmatch(r\"[0-9]{9}[0-9X]\", s):\n        values = [10 if c in \"Xx\" else int(c) for c in s]\n        if sum(v * w for v, w in zip(values, range(10, 0, -1))) % 11 == 0:\n            return \"ISBN-10\"\n    elif re.fullmatch(r\"97[89][0-9]{10}\", s):\n        if sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(s)) % 10 == 0:\n            return \"ISBN-13\"\n    return \"invalid\"\n"
+    },
+    {
+     "name": "spaces not ignored",
+     "code": "import re\n\n\ndef isbn_kind(text):\n    s = text.replace(\"-\", \"\")\n    if re.fullmatch(r\"[0-9]{9}[0-9Xx]\", s):\n        values = [10 if c in \"Xx\" else int(c) for c in s]\n        if sum(v * w for v, w in zip(values, range(10, 0, -1))) % 11 == 0:\n            return \"ISBN-10\"\n    elif re.fullmatch(r\"97[89][0-9]{10}\", s):\n        if sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(s)) % 10 == 0:\n            return \"ISBN-13\"\n    return \"invalid\"\n"
+    },
+    {
+     "name": "ISBN-13 weights start with 3",
+     "code": "import re\n\n\ndef isbn_kind(text):\n    s = text.replace(\"-\", \"\").replace(\" \", \"\")\n    if re.fullmatch(r\"[0-9]{9}[0-9Xx]\", s):\n        values = [10 if c in \"Xx\" else int(c) for c in s]\n        if sum(v * w for v, w in zip(values, range(10, 0, -1))) % 11 == 0:\n            return \"ISBN-10\"\n    elif re.fullmatch(r\"97[89][0-9]{10}\", s):\n        if sum(int(c) * (3 if i % 2 == 0 else 1) for i, c in enumerate(s)) % 10 == 0:\n            return \"ISBN-13\"\n    return \"invalid\"\n"
+    },
+    {
+     "name": "X accepted in any position",
+     "code": "import re\n\n\ndef isbn_kind(text):\n    s = text.replace(\"-\", \"\").replace(\" \", \"\")\n    if re.fullmatch(r\"[0-9Xx]{10}\", s):\n        values = [10 if c in \"Xx\" else int(c) for c in s]\n        if sum(v * w for v, w in zip(values, range(10, 0, -1))) % 11 == 0:\n            return \"ISBN-10\"\n    elif re.fullmatch(r\"97[89][0-9]{10}\", s):\n        if sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(s)) % 10 == 0:\n            return \"ISBN-13\"\n    return \"invalid\"\n"
+    }
+   ]
+  },
+  {
+   "id": "dev-debug-01",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 2,
+   "topic": "bug: mutable default argument (record validation)",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`validate_user(user)` should return the list of problems with one user record, or an empty list when the record is fine. When I check several records one after another, each result also contains the problems of the records checked before it.\n\n```python\ndef validate_user(user, problems=[]):\n    if not user.get(\"name\"):\n        problems.append(\"missing name\")\n    age = user.get(\"age\")\n    if not isinstance(age, int) or not 0 <= age <= 150:\n        problems.append(\"bad age\")\n    if \"@\" not in user.get(\"email\", \"\"):\n        problems.append(\"bad email\")\n    return problems\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert validate_user({\"name\": \"Ann\", \"age\": 30, \"email\": \"ann@example.com\"}) == []\nassert validate_user({\"name\": \"\", \"age\": 30, \"email\": \"x@y\"}) == [\"missing name\"]\nassert validate_user({\"name\": \"Bo\", \"age\": 200, \"email\": \"bo@b\"}) == [\"bad age\"]\nassert validate_user({\"name\": \"Cy\", \"age\": 40, \"email\": \"nope\"}) == [\"bad email\"]\nassert validate_user({}) == [\"missing name\", \"bad age\", \"bad email\"]\nassert validate_user({\"name\": \"Di\", \"age\": \"41\", \"email\": \"d@d\"}) == [\"bad age\"]\nassert validate_user({\"name\": \"Ed\", \"age\": 0, \"email\": \"e@e\"}) == []\nassert validate_user({\"name\": \"Fa\", \"age\": 150, \"email\": \"f@f\"}) == []\nfirst = validate_user({\"name\": \"Gu\", \"age\": -1, \"email\": \"g@g\"})\nsecond = validate_user({\"name\": \"Hu\", \"age\": 5, \"email\": \"h@h\"})\nassert first == [\"bad age\"] and second == []\n"
+   },
+   "max_tokens": 900,
+   "reference": "def validate_user(user, problems=None):\n    if problems is None:\n        problems = []\n    if not user.get(\"name\"):\n        problems.append(\"missing name\")\n    age = user.get(\"age\")\n    if not isinstance(age, int) or not 0 <= age <= 150:\n        problems.append(\"bad age\")\n    if \"@\" not in user.get(\"email\", \"\"):\n        problems.append(\"bad email\")\n    return problems\n",
+   "buggy": "def validate_user(user, problems=[]):\n    if not user.get(\"name\"):\n        problems.append(\"missing name\")\n    age = user.get(\"age\")\n    if not isinstance(age, int) or not 0 <= age <= 150:\n        problems.append(\"bad age\")\n    if \"@\" not in user.get(\"email\", \"\"):\n        problems.append(\"bad email\")\n    return problems\n"
+  },
+  {
+   "id": "dev-debug-02",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 2,
+   "topic": "bug: off-by-one (pagination)",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`page(items, number, size)` should return page `number` of a list split into pages of `size` items, counting pages from 1, and an empty list for a page past the end. The last page comes back empty whenever the number of items is not a multiple of the page size: for example, with 25 items and pages of 10, page 3 is empty instead of holding the last 5 items.\n\n```python\ndef page(items, number, size):\n    if number < 1 or size < 1:\n        raise ValueError(\"number and size must be at least 1\")\n    pages = len(items) // size\n    if number > pages:\n        return []\n    start = (number - 1) * size\n    return items[start:start + size]\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\ndata = list(range(1, 26))\nassert page(data, 1, 10) == list(range(1, 11))\nassert page(data, 3, 10) == [21, 22, 23, 24, 25]\nassert page(data, 4, 10) == []\nassert page(data, 1, 25) == data\nassert page(data, 2, 25) == []\nassert page([], 1, 5) == []\nassert page(list(\"abcdef\"), 2, 4) == [\"e\", \"f\"]\nassert page(list(\"abcdef\"), 2, 3) == [\"d\", \"e\", \"f\"]\nassert page(list(\"abc\"), 1, 5) == [\"a\", \"b\", \"c\"]\nassert raises(ValueError, page, data, 0, 10)\nassert raises(ValueError, page, data, 1, 0)\n"
+   },
+   "max_tokens": 900,
+   "reference": "def page(items, number, size):\n    if number < 1 or size < 1:\n        raise ValueError(\"number and size must be at least 1\")\n    pages = (len(items) + size - 1) // size\n    if number > pages:\n        return []\n    start = (number - 1) * size\n    return items[start:start + size]\n",
+   "buggy": "def page(items, number, size):\n    if number < 1 or size < 1:\n        raise ValueError(\"number and size must be at least 1\")\n    pages = len(items) // size\n    if number > pages:\n        return []\n    start = (number - 1) * size\n    return items[start:start + size]\n"
+  },
+  {
+   "id": "dev-debug-03",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 2,
+   "topic": "bug: wrong comparison operator (interval merging)",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`merge_bookings(bookings)` should combine room bookings, given as `(start, end)` pairs, that overlap into one booking, and return all bookings sorted by start. Bookings that only touch must stay apart, for example 9 to 10 and 10 to 11, but at the moment they are merged into one booking from 9 to 11.\n\n```python\ndef merge_bookings(bookings):\n    merged = []\n    for start, end in sorted(bookings):\n        if merged and start <= merged[-1][1]:\n            merged[-1] = (merged[-1][0], max(merged[-1][1], end))\n        else:\n            merged.append((start, end))\n    return merged\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert merge_bookings([(9, 10), (10, 11)]) == [(9, 10), (10, 11)]\nassert merge_bookings([(9, 11), (10, 12)]) == [(9, 12)]\nassert merge_bookings([]) == []\nassert merge_bookings([(13, 14), (9, 10)]) == [(9, 10), (13, 14)]\nassert merge_bookings([(9, 17), (10, 11), (12, 13)]) == [(9, 17)]\nassert merge_bookings([(9, 10), (10, 11), (10, 12)]) == [(9, 10), (10, 12)]\nassert merge_bookings([(1, 5), (2, 3), (5, 6)]) == [(1, 5), (5, 6)]\nassert merge_bookings([(1, 4), (3, 5), (5, 7)]) == [(1, 5), (5, 7)]\nb = [(3, 4), (1, 2)]\nmerge_bookings(b)\nassert b == [(3, 4), (1, 2)]\n"
+   },
+   "max_tokens": 900,
+   "reference": "def merge_bookings(bookings):\n    merged = []\n    for start, end in sorted(bookings):\n        if merged and start < merged[-1][1]:\n            merged[-1] = (merged[-1][0], max(merged[-1][1], end))\n        else:\n            merged.append((start, end))\n    return merged\n",
+   "buggy": "def merge_bookings(bookings):\n    merged = []\n    for start, end in sorted(bookings):\n        if merged and start <= merged[-1][1]:\n            merged[-1] = (merged[-1][0], max(merged[-1][1], end))\n        else:\n            merged.append((start, end))\n    return merged\n"
+  },
+  {
+   "id": "dev-debug-04",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 3,
+   "topic": "bug: aliasing through a shallow copy (nested data)",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\nEvery invoice made by `new_invoice` should start with no lines and no notes. After I add a line to one invoice, the next invoice I create already contains that line.\n\n```python\nTEMPLATE = {\"customer\": None, \"currency\": \"EUR\", \"lines\": [], \"notes\": []}\n\n\ndef new_invoice(customer, currency=\"EUR\"):\n    invoice = dict(TEMPLATE)\n    invoice[\"customer\"] = customer\n    invoice[\"currency\"] = currency\n    return invoice\n\n\ndef add_line(invoice, description, amount):\n    invoice[\"lines\"].append((description, amount))\n    return sum(a for _, a in invoice[\"lines\"])\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "a = new_invoice(\"Acme\")\nassert add_line(a, \"widgets\", 120) == 120\nassert add_line(a, \"bolts\", 30) == 150\nb = new_invoice(\"Bolt Ltd\", \"GBP\")\nassert b == {\"customer\": \"Bolt Ltd\", \"currency\": \"GBP\", \"lines\": [], \"notes\": []}\nassert add_line(b, \"service\", 99) == 99\nassert a[\"lines\"] == [(\"widgets\", 120), (\"bolts\", 30)]\na[\"notes\"].append(\"paid\")\nassert new_invoice(\"C\")[\"notes\"] == []\nassert new_invoice(\"D\") == {\"customer\": \"D\", \"currency\": \"EUR\", \"lines\": [], \"notes\": []}\nassert a[\"lines\"] is not b[\"lines\"] and a[\"notes\"] is not b[\"notes\"]\nassert b[\"notes\"] == []\n"
+   },
+   "max_tokens": 900,
+   "reference": "import copy\n\nTEMPLATE = {\"customer\": None, \"currency\": \"EUR\", \"lines\": [], \"notes\": []}\n\n\ndef new_invoice(customer, currency=\"EUR\"):\n    invoice = copy.deepcopy(TEMPLATE)\n    invoice[\"customer\"] = customer\n    invoice[\"currency\"] = currency\n    return invoice\n\n\ndef add_line(invoice, description, amount):\n    invoice[\"lines\"].append((description, amount))\n    return sum(a for _, a in invoice[\"lines\"])\n",
+   "buggy": "TEMPLATE = {\"customer\": None, \"currency\": \"EUR\", \"lines\": [], \"notes\": []}\n\n\ndef new_invoice(customer, currency=\"EUR\"):\n    invoice = dict(TEMPLATE)\n    invoice[\"customer\"] = customer\n    invoice[\"currency\"] = currency\n    return invoice\n\n\ndef add_line(invoice, description, amount):\n    invoice[\"lines\"].append((description, amount))\n    return sum(a for _, a in invoice[\"lines\"])\n"
+  },
+  {
+   "id": "dev-debug-05",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 2,
+   "topic": "bug: integer division order (text progress bar)",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`progress_bar(done, total, width)` should draw a bar `width` characters wide, with `#` for the finished share of the work, rounded down, and `-` for the rest; values of `done` outside 0 to `total` are clamped. The bar stays completely empty until the job is finished and then jumps straight to full.\n\n```python\ndef progress_bar(done, total, width=20):\n    if total <= 0:\n        raise ValueError(\"total must be positive\")\n    done = min(max(done, 0), total)\n    filled = done // total * width\n    return \"#\" * filled + \"-\" * (width - filled)\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def raises(exc, fn, *args, **kwargs):\n    try:\n        fn(*args, **kwargs)\n    except exc:\n        return True\n    except Exception:\n        return False\n    return False\nassert progress_bar(0, 10) == \"-\" * 20\nassert progress_bar(5, 10) == \"#\" * 10 + \"-\" * 10\nassert progress_bar(10, 10) == \"#\" * 20\nassert progress_bar(1, 3, 10) == \"###-------\"\nassert progress_bar(2, 3, 10) == \"######----\"\nassert progress_bar(15, 10, 4) == \"####\"\nassert progress_bar(-2, 10, 4) == \"----\"\nassert progress_bar(999, 1000, 10) == \"#########-\"\nassert progress_bar(1, 1000, 10) == \"-\" * 10\nassert raises(ValueError, progress_bar, 1, 0)\n"
+   },
+   "max_tokens": 900,
+   "reference": "def progress_bar(done, total, width=20):\n    if total <= 0:\n        raise ValueError(\"total must be positive\")\n    done = min(max(done, 0), total)\n    filled = done * width // total\n    return \"#\" * filled + \"-\" * (width - filled)\n",
+   "buggy": "def progress_bar(done, total, width=20):\n    if total <= 0:\n        raise ValueError(\"total must be positive\")\n    done = min(max(done, 0), total)\n    filled = done // total * width\n    return \"#\" * filled + \"-\" * (width - filled)\n"
+  },
+  {
+   "id": "dev-debug-06",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 3,
+   "topic": "bug: shadowed variable (order totals)",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`order_total(items, rate)` should return an order's total: each item's price times quantity plus that item's VAT, summed, with the order discount `rate` then taken off (0.25 means 25% off), rounded to cents. The totals are wrong whenever the items carry VAT: for example, one item at 100.00 with 20% VAT and a 10% discount should come to 108.00.\n\n```python\ndef order_total(items, rate):\n    \"\"\"items: (name, unit_price, quantity, vat_rate) tuples; rate: the discount on the whole order.\"\"\"\n    total = 0.0\n    for name, price, quantity, rate in items:\n        total += price * quantity * (1 + rate)\n    return round(total * (1 - rate), 2)\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert order_total([(\"lamp\", 100.0, 1, 0.2)], 0.1) == 108.0\nassert order_total([(\"pen\", 2.0, 5, 0.0)], 0.1) == 9.0\nassert order_total([(\"book\", 10.0, 1, 0.0), (\"lamp\", 20.0, 1, 0.25)], 0.5) == 17.5\nassert order_total([], 0.3) == 0.0\nassert order_total([(\"a\", 4.0, 3, 0.5)], 0.0) == 18.0\nassert order_total([(\"a\", 1.0, 1, 0.2)], 0.2) == 0.96\nassert order_total([(\"x\", 0.1, 3, 0.0)], 0.0) == 0.3\nassert order_total([(\"a\", 50.0, 2, 0.1), (\"b\", 10.0, 1, 0.0)], 0.25) == 90.0\nassert order_total([(\"a\", 19.99, 1, 0.0)], 0.0) == 19.99\nassert order_total([(\"a\", 5.0, 2, 0.2)], 1.0) == 0.0\n"
+   },
+   "max_tokens": 900,
+   "reference": "def order_total(items, rate):\n    \"\"\"items: (name, unit_price, quantity, vat_rate) tuples; rate: the discount on the whole order.\"\"\"\n    total = 0.0\n    for name, price, quantity, vat in items:\n        total += price * quantity * (1 + vat)\n    return round(total * (1 - rate), 2)\n",
+   "buggy": "def order_total(items, rate):\n    \"\"\"items: (name, unit_price, quantity, vat_rate) tuples; rate: the discount on the whole order.\"\"\"\n    total = 0.0\n    for name, price, quantity, rate in items:\n        total += price * quantity * (1 + rate)\n    return round(total * (1 - rate), 2)\n"
+  },
+  {
+   "id": "dev-debug-07",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 2,
+   "topic": "bug: missing edge cases (runs of integers)",
+   "examples": true,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`group_runs(nums)` should turn a sorted list of distinct integers into `(first, last)` pairs, one for each run of consecutive numbers; for example, `[1, 2, 3, 7, 8, 10]` should give `[(1, 3), (7, 8), (10, 10)]`. The last run is always missing from the result, and an empty list makes it crash.\n\n```python\ndef group_runs(nums):\n    runs = []\n    start = prev = nums[0]\n    for n in nums[1:]:\n        if n == prev + 1:\n            prev = n\n        else:\n            runs.append((start, prev))\n            start = prev = n\n    return runs\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert group_runs([1, 2, 3, 7, 8, 10]) == [(1, 3), (7, 8), (10, 10)]\nassert group_runs([]) == []\nassert group_runs([5]) == [(5, 5)]\nassert group_runs([1, 3, 5]) == [(1, 1), (3, 3), (5, 5)]\nassert group_runs([4, 5, 6]) == [(4, 6)]\nassert group_runs([-2, -1, 0, 2]) == [(-2, 0), (2, 2)]\nassert group_runs([0, 1, 3, 4]) == [(0, 1), (3, 4)]\nassert group_runs([10, 11, 12, 20, 21]) == [(10, 12), (20, 21)]\nassert group_runs([7, 8]) == [(7, 8)]\n"
+   },
+   "max_tokens": 900,
+   "reference": "def group_runs(nums):\n    if not nums:\n        return []\n    runs = []\n    start = prev = nums[0]\n    for n in nums[1:]:\n        if n == prev + 1:\n            prev = n\n        else:\n            runs.append((start, prev))\n            start = prev = n\n    runs.append((start, prev))\n    return runs\n",
+   "buggy": "def group_runs(nums):\n    runs = []\n    start = prev = nums[0]\n    for n in nums[1:]:\n        if n == prev + 1:\n            prev = n\n        else:\n            runs.append((start, prev))\n            start = prev = n\n    return runs\n"
+  },
+  {
+   "id": "dev-debug-08",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 3,
+   "topic": "bug: swallowed exception (config parsing)",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`parse_config(text)` should read `key = value` lines into a dict, skipping blank lines and lines that start with `#`, and turn values that are whole numbers into ints. Any other line is an error and should raise ValueError with a message that starts with `line N:`, as it already does for a line with an empty key. Instead, lines without an `=` are silently skipped.\n\n```python\ndef parse_config(text):\n    config = {}\n    for number, line in enumerate(text.splitlines(), 1):\n        line = line.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        try:\n            key, value = line.split(\"=\", 1)\n        except ValueError:\n            continue\n        key, value = key.strip(), value.strip()\n        if not key:\n            raise ValueError(f\"line {number}: missing key\")\n        try:\n            config[key] = int(value)\n        except ValueError:\n            config[key] = value\n    return config\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "def error_of(text):\n    try:\n        parse_config(text)\n    except ValueError as e:\n        return str(e)\n    return None\nassert parse_config(\"\") == {}\nassert parse_config(\"a = 1\\nb = hello\") == {\"a\": 1, \"b\": \"hello\"}\nassert parse_config(\"# comment\\n\\n  port=8080  \\n\") == {\"port\": 8080}\nassert parse_config(\"x = 1 = 2\") == {\"x\": \"1 = 2\"}\nassert parse_config(\"neg = -5\\nf = 2.5\") == {\"neg\": -5, \"f\": \"2.5\"}\nassert parse_config(\"a = 1\\na = 2\") == {\"a\": 2}\nassert parse_config(\"empty =\") == {\"empty\": \"\"}\nassert (error_of(\"a = 1\\n\\njust words\\nb = 2\") or \"\").startswith(\"line 3:\")\nassert (error_of(\"= 5\") or \"\").startswith(\"line 1:\")\nassert (error_of(\"ok = 1\\n# note\\nbroken\") or \"\").startswith(\"line 3:\")\nassert error_of(\"ok = 1\\n# fine = no\\n\") is None\n"
+   },
+   "max_tokens": 900,
+   "reference": "def parse_config(text):\n    config = {}\n    for number, line in enumerate(text.splitlines(), 1):\n        line = line.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        try:\n            key, value = line.split(\"=\", 1)\n        except ValueError:\n            raise ValueError(f\"line {number}: expected key = value\") from None\n        key, value = key.strip(), value.strip()\n        if not key:\n            raise ValueError(f\"line {number}: missing key\")\n        try:\n            config[key] = int(value)\n        except ValueError:\n            config[key] = value\n    return config\n",
+   "buggy": "def parse_config(text):\n    config = {}\n    for number, line in enumerate(text.splitlines(), 1):\n        line = line.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        try:\n            key, value = line.split(\"=\", 1)\n        except ValueError:\n            continue\n        key, value = key.strip(), value.strip()\n        if not key:\n            raise ValueError(f\"line {number}: missing key\")\n        try:\n            config[key] = int(value)\n        except ValueError:\n            config[key] = value\n    return config\n"
+  },
+  {
+   "id": "dev-debug-09",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 2,
+   "topic": "bug: iterator consumed twice (statistics)",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`summarize(readings)` should return the minimum, the maximum and the mean of the readings as a tuple, or `(None, None, None)` when there are none. It works when I pass a list, but when I pass a generator, such as readings streamed from a file, it raises an exception.\n\n```python\ndef summarize(readings):\n    if not readings:\n        return (None, None, None)\n    low = min(readings)\n    high = max(readings)\n    mean = sum(readings) / len(readings)\n    return (low, high, mean)\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert summarize([3, 1, 2]) == (1, 3, 2.0)\nassert summarize([]) == (None, None, None)\nassert summarize(x for x in [4, 8]) == (4, 8, 6.0)\nassert summarize(iter([])) == (None, None, None)\nassert summarize(range(1, 5)) == (1, 4, 2.5)\nassert summarize(v * 2 for v in [1, 2, 3]) == (2, 6, 4.0)\nassert summarize([5]) == (5, 5, 5.0)\nassert summarize(map(float, [\"1.5\", \"2.5\"])) == (1.5, 2.5, 2.0)\nassert summarize(()) == (None, None, None)\ndata = [9, 7]\nassert summarize(data) == (7, 9, 8.0) and data == [9, 7]\n"
+   },
+   "max_tokens": 900,
+   "reference": "def summarize(readings):\n    readings = list(readings)\n    if not readings:\n        return (None, None, None)\n    low = min(readings)\n    high = max(readings)\n    mean = sum(readings) / len(readings)\n    return (low, high, mean)\n",
+   "buggy": "def summarize(readings):\n    if not readings:\n        return (None, None, None)\n    low = min(readings)\n    high = max(readings)\n    mean = sum(readings) / len(readings)\n    return (low, high, mean)\n"
+  },
+  {
+   "id": "dev-debug-10",
+   "kind": "debug",
+   "cat": "debug",
+   "level": 3,
+   "topic": "bug: late-binding closures (validators)",
+   "examples": false,
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`make_validators(limits)` should return one check function for each `(field, low, high)` entry, and each check should tell whether `record[field]` lies between `low` and `high` inclusive. Every check behaves like the last one in the list.\n\n```python\ndef make_validators(limits):\n    checks = []\n    for field, low, high in limits:\n        checks.append(lambda record: low <= record[field] <= high)\n    return checks\n\n\ndef validate(record, limits):\n    return [check(record) for check in make_validators(limits)]\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "limits = [(\"age\", 0, 120), (\"height\", 50, 250), (\"score\", 0, 10)]\nchecks = make_validators(limits)\nassert len(checks) == 3\nassert [c({\"age\": 30, \"height\": 180, \"score\": 11}) for c in checks] == [True, True, False]\nassert validate({\"age\": 121, \"height\": 180, \"score\": 5}, limits) == [False, True, True]\nassert validate({\"age\": 0, \"height\": 50, \"score\": 10}, limits) == [True, True, True]\nassert validate({\"age\": -1, \"height\": 251, \"score\": 0}, limits) == [False, False, True]\nassert make_validators([]) == []\nsingle = make_validators([(\"x\", 1, 2)])\nassert single[0]({\"x\": 2}) is True and single[0]({\"x\": 3}) is False\ntwo = make_validators([(\"a\", 0, 0), (\"b\", 5, 5)])\nassert two[0]({\"a\": 0, \"b\": 0}) is True and two[1]({\"a\": 5, \"b\": 5}) is True\nassert two[0]({\"a\": 5, \"b\": 0}) is False\n"
+   },
+   "max_tokens": 900,
+   "reference": "def make_validators(limits):\n    checks = []\n    for field, low, high in limits:\n        checks.append(lambda record, field=field, low=low, high=high: low <= record[field] <= high)\n    return checks\n\n\ndef validate(record, limits):\n    return [check(record) for check in make_validators(limits)]\n",
+   "buggy": "def make_validators(limits):\n    checks = []\n    for field, low, high in limits:\n        checks.append(lambda record: low <= record[field] <= high)\n    return checks\n\n\ndef validate(record, limits):\n    return [check(record) for check in make_validators(limits)]\n"
+  }
+ ]
+}

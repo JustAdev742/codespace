@@ -1,0 +1,16 @@
+target/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+eval/results/.server-*.log
+eval/results/*.tmp
+*.gguf
+*.gguf.part
+.DS_Store
+eval/results/queue.log
+eval/results/archive/
+eval/results/.calibrate-*.log
+*.tsbuildinfo
+eval/tasks/.cache/
+eval/tasks/humanevalplus.json

@@ -1,0 +1,1413 @@
+{
+ "version": 1,
+ "tasks": [
+  {
+   "id": "reason-01",
+   "kind": "reason",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Five friends compare heights. Mara is taller than Jon but shorter than Tess. Ines is shorter than Jon. Olu is taller than Tess. Who is the third tallest?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Mara"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "reason-02",
+   "kind": "reason",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A coin is hidden in exactly one of three boxes, A, B and C. The label on box A reads \"The coin is in this box\". The label on box B reads \"The coin is not in this box\". The label on box C reads \"The coin is not in box A\". Exactly one of the three labels is true. Which of the boxes holds the coin?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "B",
+     "box B"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "reason-03",
+   "kind": "reason",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Ada, Ben and Cleo each give one talk, on Monday, Tuesday and Wednesday, one talk per day. Ada speaks after Cleo. Ben never speaks on Monday. Ada does not speak last. On which day does Ben speak?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Wednesday"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "reason-04",
+   "kind": "reason",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hugo, Iris, Jade and Kofi sit in a row of four seats. Hugo sits next to Iris. Jade sits somewhere to the left of Hugo. Kofi is not at either end. Iris is not in the last seat on the right. Who sits in the last seat on the right?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Hugo"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "reason-05",
+   "kind": "reason",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Assume these two statements are true: every glimmer is a tarn, and some tarns are hollow. Is it necessarily true that some glimmers are hollow? Answer Yes or No, and explain why in one sentence first.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "No"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "reason-06",
+   "kind": "reason",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A marble is under the left cup of three cups: left, middle and right. First the left and middle cups swap places. After that the middle and right cups swap. After that the left and middle cups swap. Last, the left and right cups swap. Under which position is the marble at the end: left, middle or right?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "left"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "math-01",
+   "kind": "math",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Compute 3,846 × 2,597 exactly.\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 9988062,
+    "tol": 0
+   }
+  },
+  {
+   "id": "math-02",
+   "kind": "math",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A jacket costs $240. Its price is raised by 15% and then the new price is cut by 20%. What is the final price in dollars?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 220.8,
+    "tol": 0.005
+   }
+  },
+  {
+   "id": "math-03",
+   "kind": "math",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the sum of all whole numbers from 37 to 162 inclusive?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 12537,
+    "tol": 0
+   }
+  },
+  {
+   "id": "math-04",
+   "kind": "math",
+   "messages": [
+    {
+     "role": "user",
+     "content": "A cyclist rides 42 km at 28 km/h and then 18 km at 12 km/h. What is her average speed for the whole trip in km/h?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 20.0,
+    "tol": 0.01
+   }
+  },
+  {
+   "id": "math-05",
+   "kind": "math",
+   "messages": [
+    {
+     "role": "user",
+     "content": "You invest $5,000 at 4% annual interest, compounded once a year. How much money is in the account after 3 years, to the nearest cent?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 5624.32,
+    "tol": 0.005
+   }
+  },
+  {
+   "id": "math-06",
+   "kind": "math",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the remainder when 7^22 is divided by 13?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 4,
+    "tol": 0
+   }
+  },
+  {
+   "id": "code-01",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `count_vowels(s: str) -> int` that returns how many of the letters a, e, i, o and u the string contains, counting upper and lower case alike."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert count_vowels(\"Waystone\") == 3\nassert count_vowels(\"\") == 0\nassert count_vowels(\"rhythm\") == 0\nassert count_vowels(\"AEIOU aeiou\") == 10\nassert count_vowels(\"Queueing\") == 5\n"
+   }
+  },
+  {
+   "id": "code-02",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `chunk(items: list, size: int) -> list` that splits `items` into consecutive lists of length `size`. The last list may be shorter. Raise ValueError when `size` is less than 1. The input list must not be modified."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert chunk([1, 2, 3, 4, 5], 2) == [[1, 2], [3, 4], [5]]\nassert chunk([], 3) == []\nassert chunk([1, 2, 3], 3) == [[1, 2, 3]]\nassert chunk([1, 2, 3], 10) == [[1, 2, 3]]\ndata = list(\"abcdef\")\nassert chunk(data, 4) == [[\"a\", \"b\", \"c\", \"d\"], [\"e\", \"f\"]] and data == list(\"abcdef\")\ntry:\n    chunk([1], 0)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"no ValueError for size 0\")\n"
+   }
+  },
+  {
+   "id": "code-03",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `title_case(s: str) -> str`. Words are separated by single spaces. Capitalise the first letter of every word and make its other letters lower case, except that the words a, an, the, of, and, in stay entirely lower case unless they are the first word."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert title_case(\"the lord of the rings\") == \"The Lord of the Rings\"\nassert title_case(\"WAR AND PEACE\") == \"War and Peace\"\nassert title_case(\"a tale of two cities\") == \"A Tale of Two Cities\"\nassert title_case(\"in the heart of the sea\") == \"In the Heart of the Sea\"\nassert title_case(\"dune\") == \"Dune\"\nassert title_case(\"\") == \"\"\n"
+   }
+  },
+  {
+   "id": "code-04",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `flatten(nested: list) -> list` that returns one flat list with every item of an arbitrarily deeply nested list, in their original order. Only lists are flattened: strings, tuples and other values are kept as items."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert flatten([1, [2, [3, [4]], 5]]) == [1, 2, 3, 4, 5]\nassert flatten([]) == []\nassert flatten([[], [[]]]) == []\nassert flatten([\"ab\", [\"cd\", (\"e\", \"f\")]]) == [\"ab\", \"cd\", (\"e\", \"f\")]\nassert flatten([[[[7]]]]) == [7]\n"
+   }
+  },
+  {
+   "id": "code-05",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `rotate_clockwise(matrix: list) -> list` that returns a new matrix: the given rectangular list of rows turned 90 degrees clockwise. An empty matrix gives an empty list. The input must not be modified."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert rotate_clockwise([[1, 2], [3, 4]]) == [[3, 1], [4, 2]]\nassert rotate_clockwise([[1, 2, 3], [4, 5, 6]]) == [[4, 1], [5, 2], [6, 3]]\nassert rotate_clockwise([]) == []\nassert rotate_clockwise([[9]]) == [[9]]\nm = [[1, 2, 3]]\nassert rotate_clockwise(m) == [[1], [2], [3]] and m == [[1, 2, 3]]\n"
+   }
+  },
+  {
+   "id": "code-06",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `compare_versions(a: str, b: str) -> int` for version strings made of numbers separated by dots, such as `\"1.10.2\"`. Compare them part by part as numbers, treating missing parts as 0. Return -1 when `a` is older, 1 when `a` is newer and 0 when they are the same version."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert compare_versions(\"1.10\", \"1.9\") == 1\nassert compare_versions(\"1.2\", \"1.2.0\") == 0\nassert compare_versions(\"2.0.1\", \"2.1\") == -1\nassert compare_versions(\"3\", \"3.0.0.1\") == -1\nassert compare_versions(\"10.0\", \"9.99.99\") == 1\nassert compare_versions(\"1.01\", \"1.1\") == 0\n"
+   }
+  },
+  {
+   "id": "code-09",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `format_table(rows: list) -> str` that renders rows of cells as plain text. Every row has the same number of cells and each cell is a `str` or an `int`. Pad every column to the width of its widest cell: integers are right-aligned and strings left-aligned. Separate columns with `\" | \"`, remove trailing spaces from every line and join the lines with `\"\\n\"`. An empty list of rows gives an empty string."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert format_table([[\"name\", \"qty\"], [\"apple\", 3], [\"kiwi\", 12]]) == \"name  | qty\\napple |   3\\nkiwi  |  12\"\nassert format_table([]) == \"\"\nassert format_table([[\"a\"]]) == \"a\"\nassert format_table([[1, \"x\"], [100, \"yy\"]]) == \"  1 | x\\n100 | yy\"\nassert format_table([[\"\", 5], [\"long text\", 70]]) == \"          |  5\\nlong text | 70\"\n"
+   }
+  },
+  {
+   "id": "code-10",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite two functions for run-length encoding. `rle_encode(s: str) -> str` writes every run of a repeated character as its length followed by the character, and a character that is not repeated as the character alone: `\"aaabcc\"` becomes `\"3ab2c\"` and twelve x's become `\"12x\"`. It raises ValueError when `s` contains a digit. `rle_decode(code: str) -> str` reverses it and raises ValueError when `code` ends with a digit."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert rle_encode(\"aaabcc\") == \"3ab2c\"\nassert rle_encode(\"\") == \"\"\nassert rle_encode(\"abc\") == \"abc\"\nassert rle_encode(\"x\" * 12) == \"12x\"\nassert rle_decode(\"3ab2c\") == \"aaabcc\"\nassert rle_decode(\"12x\") == \"x\" * 12\nassert rle_decode(\"\") == \"\"\nfor s in [\"hello  world\", \"z\" * 20 + \"!\", \"a\"]:\n    assert rle_decode(rle_encode(s)) == s\nfor bad in [lambda: rle_encode(\"a1\"), lambda: rle_decode(\"3a2\")]:\n    try:\n        bad()\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(\"no ValueError\")\n"
+   }
+  },
+  {
+   "id": "code-11",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `top_words(text: str, k: int) -> list` that returns the `k` most frequent words as `(word, count)` tuples. A word is a maximal run of ASCII letters, compared without regard to case and returned in lower case. Order by count, highest first, and break ties alphabetically. Return fewer than `k` tuples when there are fewer distinct words, and an empty list when `k` is 0 or less."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert top_words(\"the cat and the hat\", 2) == [(\"the\", 2), (\"and\", 1)]\nassert top_words(\"B a b A c\", 3) == [(\"a\", 2), (\"b\", 2), (\"c\", 1)]\nassert top_words(\"\", 3) == []\nassert top_words(\"one two\", 5) == [(\"one\", 1), (\"two\", 1)]\nassert top_words(\"x y\", 0) == []\nassert top_words(\"It's 3 o'clock; it's late!\", 2) == [(\"it\", 2), (\"s\", 2)]\n"
+   }
+  },
+  {
+   "id": "code-12",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `next_working_day(day: str, holidays: list) -> str`. `day` is a date written `YYYY-MM-DD` and `holidays` is a list of dates in the same form. Return the first date strictly after `day` that falls on a Monday to Friday and is not a holiday, in the same form."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert next_working_day(\"2025-01-03\", []) == \"2025-01-06\"\nassert next_working_day(\"2025-01-06\", []) == \"2025-01-07\"\nassert next_working_day(\"2024-12-24\", [\"2024-12-25\", \"2024-12-26\"]) == \"2024-12-27\"\nassert next_working_day(\"2025-02-28\", [\"2025-03-03\"]) == \"2025-03-04\"\nassert next_working_day(\"2024-02-28\", []) == \"2024-02-29\"\nassert next_working_day(\"2025-12-31\", [\"2026-01-01\", \"2026-01-02\"]) == \"2026-01-05\"\n"
+   }
+  },
+  {
+   "id": "code-13",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `wrap(text: str, width: int) -> list` that wraps text into lines of at most `width` characters. Words are separated by any whitespace and are joined on a line with single spaces; fill each line with as many words as fit. A word longer than `width` is cut into pieces of exactly `width` characters, each on its own line, except that its last piece may be shorter and following words join that line if they fit. Return the lines as a list; raise ValueError when `width` is less than 1."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert wrap(\"the quick brown fox\", 10) == [\"the quick\", \"brown fox\"]\nassert wrap(\"\", 5) == []\nassert wrap(\"  spaced   out  \", 20) == [\"spaced out\"]\nassert wrap(\"abcdefghij kl\", 4) == [\"abcd\", \"efgh\", \"ij\", \"kl\"]\nassert wrap(\"abcdefghij k\", 4) == [\"abcd\", \"efgh\", \"ij k\"]\nassert wrap(\"a b c d\", 3) == [\"a b\", \"c d\"]\nassert wrap(\"exactly ten\", 7) == [\"exactly\", \"ten\"]\ntry:\n    wrap(\"x\", 0)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"no ValueError for width 0\")\n"
+   }
+  },
+  {
+   "id": "code-14",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `balanced(s: str) -> bool` that says whether the brackets `()`, `[]` and `{}` in `s` are balanced and properly nested. Ignore everything inside quotes: a single or double quote starts a string that ends at the next quote of the same kind (there are no escapes). A string that is never closed makes the text unbalanced."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert balanced(\"f(a[1], {b: 2})\") is True\nassert balanced(\"(]\") is False\nassert balanced(\"\") is True\nassert balanced(\"print(')')\") is True\nassert balanced('x = \"[\" + y') is True\nassert balanced(\"(()\") is False\nassert balanced(\"'unclosed (\") is False\nassert balanced(\"a)(b\") is False\nassert balanced(\"{[()()]}\") is True\n"
+   }
+  },
+  {
+   "id": "code-07",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `slugify(title: str) -> str` that turns a title into a URL slug: lower-case it, replace every run of characters that are not ASCII letters or digits with one hyphen, and remove hyphens from both ends. It has to satisfy these checks:\n\n```python\nassert slugify(\"Hello, World!\") == \"hello-world\"\nassert slugify(\"  Rock & Roll  \") == \"rock-roll\"\nassert slugify(\"already-a-slug\") == \"already-a-slug\"\nassert slugify(\"\") == \"\"\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert slugify(\"Hello, World!\") == \"hello-world\"\nassert slugify(\"  Rock & Roll  \") == \"rock-roll\"\nassert slugify(\"already-a-slug\") == \"already-a-slug\"\nassert slugify(\"\") == \"\"\n\nassert slugify(\"C++ & C#: a tour\") == \"c-c-a-tour\"\nassert slugify(\"--x--\") == \"x\"\nassert slugify(\"2024: A Year\") == \"2024-a-year\"\nassert slugify(\"MiXeD CaSe\") == \"mixed-case\"\n"
+   }
+  },
+  {
+   "id": "code-08",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `to_roman(n: int) -> str` that converts an integer from 1 to 3999 to a Roman numeral. `to_roman(4)` returns `\"IV\"`, `to_roman(9)` returns `\"IX\"`, `to_roman(14)` returns `\"XIV\"` and `to_roman(1994)` returns `\"MCMXCIV\"`."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert to_roman(4) == \"IV\"\nassert to_roman(9) == \"IX\"\nassert to_roman(14) == \"XIV\"\nassert to_roman(1994) == \"MCMXCIV\"\n\nassert to_roman(1) == \"I\"\nassert to_roman(3) == \"III\"\nassert to_roman(40) == \"XL\"\nassert to_roman(90) == \"XC\"\nassert to_roman(400) == \"CD\"\nassert to_roman(2024) == \"MMXXIV\"\nassert to_roman(3999) == \"MMMCMXCIX\"\n"
+   }
+  },
+  {
+   "id": "debug-01",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`last_n(items, n)` should return the last `n` items of a list. With `n = 0` it returns the whole list instead of an empty one.\n\n```python\ndef last_n(items, n):\n    return items[-n:]\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert last_n([1, 2, 3], 0) == []\nassert last_n([1, 2, 3], 2) == [2, 3]\nassert last_n([1, 2, 3], 5) == [1, 2, 3]\nassert last_n([], 0) == []\n"
+   }
+  },
+  {
+   "id": "debug-02",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`average(values)` should return the mean of a list of numbers as a float, and 0.0 for an empty list. It crashes on an empty list and gives 1 for `[1, 2]`.\n\n```python\ndef average(values):\n    return sum(values) // len(values)\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert average([1, 2]) == 1.5\nassert average([]) == 0.0\nassert average([4]) == 4.0\nassert abs(average([0.1, 0.2, 0.3]) - 0.2) < 1e-9\n"
+   }
+  },
+  {
+   "id": "debug-03",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`word_frequencies(text)` should count how often each word occurs, ignoring case, with words separated by any whitespace. It treats `The` and `the` as different words and counts empty strings when there are double spaces.\n\n```python\ndef word_frequencies(text):\n    counts = {}\n    for word in text.split(\" \"):\n        counts[word] = counts.get(word, 0) + 1\n    return counts\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert word_frequencies(\"The cat and the hat\") == {\"the\": 2, \"cat\": 1, \"and\": 1, \"hat\": 1}\nassert word_frequencies(\"a  a\") == {\"a\": 2}\nassert word_frequencies(\"\") == {}\nassert word_frequencies(\"One\\ntwo\\tone\") == {\"one\": 2, \"two\": 1}\n"
+   }
+  },
+  {
+   "id": "debug-04",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`fib(n)` should return the n-th Fibonacci number, where `fib(0)` is 0 and `fib(1)` is 1. It returns the wrong values: `fib(0)` gives 1.\n\n```python\ndef fib(n):\n    a, b = 1, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert [fib(i) for i in range(8)] == [0, 1, 1, 2, 3, 5, 8, 13]\nassert fib(30) == 832040\n"
+   }
+  },
+  {
+   "id": "debug-05",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`is_sorted(a)` should return True when the list is in non-decreasing order. It raises IndexError on every non-empty sorted list.\n\n```python\ndef is_sorted(a):\n    for i in range(len(a)):\n        if a[i] > a[i + 1]:\n            return False\n    return True\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert is_sorted([1, 2, 2, 5]) is True\nassert is_sorted([3, 1]) is False\nassert is_sorted([]) is True\nassert is_sorted([7]) is True\nassert is_sorted([1, 2, 3, 2]) is False\n"
+   }
+  },
+  {
+   "id": "debug-06",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`merge_settings(defaults, overrides)` should return a new dict with the overrides applied on top of the defaults, leaving both arguments unchanged. After calling it, the defaults dict has changed.\n\n```python\ndef merge_settings(defaults, overrides):\n    defaults.update(overrides)\n    return defaults\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nd = {\"theme\": \"light\", \"size\": 12}\no = {\"size\": 14}\nm = merge_settings(d, o)\nassert m == {\"theme\": \"light\", \"size\": 14}\nassert d == {\"theme\": \"light\", \"size\": 12}, \"defaults were modified\"\nassert o == {\"size\": 14}\nassert merge_settings({}, {}) == {}\n"
+   }
+  },
+  {
+   "id": "debug-09",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`insert_position(xs, target)` should return the index at which `target` would be inserted into the sorted list `xs` to keep it sorted, before any items equal to it. For a target larger than every item it returns the last index instead of `len(xs)`.\n\n```python\ndef insert_position(xs, target):\n    lo, hi = 0, len(xs) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if xs[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert insert_position([1, 3, 5], 4) == 2\nassert insert_position([1, 3, 5], 6) == 3\nassert insert_position([], 1) == 0\nassert insert_position([2, 2, 2], 2) == 0\nassert insert_position([1, 2, 2, 3], 2) == 1\nassert insert_position([5], 1) == 0\nassert insert_position([5], 9) == 1\n"
+   }
+  },
+  {
+   "id": "debug-10",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`moving_average(xs, k)` should return the average of every run of `k` consecutive values, an empty list when there are fewer than `k` values, and raise ValueError when `k` is less than 1. `moving_average([1, 2, 3, 4], 2)` returns `[1.5, 2.5]` instead of `[1.5, 2.5, 3.5]`.\n\n```python\ndef moving_average(xs, k):\n    out = []\n    total = sum(xs[:k])\n    for i in range(k, len(xs)):\n        out.append(total / k)\n        total += xs[i] - xs[i - k]\n    return out\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert moving_average([1, 2, 3, 4], 2) == [1.5, 2.5, 3.5]\nassert moving_average([5], 1) == [5.0]\nassert moving_average([1, 2], 3) == []\nassert moving_average([2, 4, 6], 3) == [4.0]\nassert moving_average([], 1) == []\ntry:\n    moving_average([1, 2], 0)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"no ValueError for k = 0\")\n"
+   }
+  },
+  {
+   "id": "debug-07",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`median(values)` should return the middle value of the numbers once they are sorted, or the mean of the two middle values when there is an even number of them. The second check below does not hold at the moment.\n\n```python\nassert median([3, 1, 2]) == 2\nassert median([4, 1, 3, 2]) == 2.5\n```\n\n```python\ndef median(values):\n    values = sorted(values)\n    return values[len(values) // 2]\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert median([3, 1, 2]) == 2\nassert median([4, 1, 3, 2]) == 2.5\n\nassert median([5]) == 5\nassert median([1, 2]) == 1.5\nassert median([7, 3, 9, 1, 5]) == 5\nassert median([10, 2, 8, 4]) == 6.0\nv = [3, 1, 2]\nmedian(v)\nassert v == [3, 1, 2], \"the input list was reordered\"\n"
+   }
+  },
+  {
+   "id": "debug-08",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`dedupe(items)` should return the items in the order they first appear, with later repeats removed. `dedupe([3, 1, 3, 2, 1])` should return `[3, 1, 2]`, but the order comes out wrong.\n\n```python\ndef dedupe(items):\n    return sorted(set(items))\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]\n\nassert dedupe([]) == []\nassert dedupe([\"b\", \"a\", \"b\"]) == [\"b\", \"a\"]\nassert dedupe([1, 1, 1]) == [1]\nassert dedupe([2, 1]) == [2, 1]\n"
+   }
+  },
+  {
+   "id": "instruct-01",
+   "kind": "instruct",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write exactly three lines about the sea. Every line must start with \"~ \" and have at most six words after it. Output nothing else: no title and no closing remark."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "exact_lines",
+      "n": 3
+     },
+     {
+      "type": "each_line_startswith",
+      "prefix": "~ "
+     },
+     {
+      "type": "each_line_max_words",
+      "n": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "instruct-02",
+   "kind": "instruct",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Name the months of the year that have thirty days, in calendar order, separated by a comma and a space, on a single line with no full stop and no other text."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "equals",
+      "text": "April, June, September, November"
+     }
+    ]
+   }
+  },
+  {
+   "id": "instruct-03",
+   "kind": "instruct",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Rewrite the text below in uppercase and replace every space with an underscore. Output only the result.\n\nthe quick brown fox"
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "equals",
+      "text": "THE_QUICK_BROWN_FOX"
+     }
+    ]
+   }
+  },
+  {
+   "id": "instruct-04",
+   "kind": "instruct",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write one sentence of exactly nine words that contains the word \"bicycle\" and ends with an exclamation mark. Output only that sentence."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "exact_words",
+      "n": 9
+     },
+     {
+      "type": "contains",
+      "text": "bicycle"
+     },
+     {
+      "type": "ends_with",
+      "suffix": "!"
+     },
+     {
+      "type": "exact_lines",
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "instruct-05",
+   "kind": "instruct",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Why do leaves change colour in autumn? Answer in exactly two sentences and do not use the letter q anywhere."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "sentence_count",
+      "n": 2
+     },
+     {
+      "type": "no_chars",
+      "chars": "qQ"
+     }
+    ]
+   }
+  },
+  {
+   "id": "instruct-06",
+   "kind": "instruct",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Print the numbers from 1 to 12, one per line, but replace every number that 3 goes into with the word fizz and every number that 5 goes into with the word buzz. Output only the 12 lines."
+    }
+   ],
+   "grader": {
+    "type": "constraints",
+    "checks": [
+     {
+      "type": "lines_equal",
+      "lines": [
+       "1",
+       "2",
+       "fizz",
+       "4",
+       "buzz",
+       "fizz",
+       "7",
+       "8",
+       "fizz",
+       "buzz",
+       "11",
+       "fizz"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "extract-01",
+   "kind": "extract",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Extract the order details from this message as a JSON object with keys order_id, quantity (number), ship_date (YYYY-MM-DD) and express (boolean). Output only JSON.\n\nThanks for your order WS-88213! Your 3 ceramic planters will leave our warehouse on 19 May 2026. You chose express delivery, so expect them within two days of dispatch. Order WS-88001 from last month is unaffected."
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "order_id": {
+      "equals": "WS-88213"
+     },
+     "quantity": {
+      "equals": 3
+     },
+     "ship_date": {
+      "equals": "2026-05-19"
+     },
+     "express": {
+      "equals": true
+     }
+    }
+   }
+  },
+  {
+   "id": "extract-02",
+   "kind": "extract",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Turn this directory entry into a JSON object with keys name, email, extension (number) and department. Output only JSON.\n\nDr. Imogen Achterberg (Radiology), ext. 4417. Reach her at i.achterberg@northfield.example; for urgent matters page the duty desk on ext. 4400 instead."
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "name": {
+      "equals": "Dr. Imogen Achterberg"
+     },
+     "email": {
+      "equals": "i.achterberg@northfield.example"
+     },
+     "extension": {
+      "equals": 4417
+     },
+     "department": {
+      "equals": "Radiology"
+     }
+    }
+   }
+  },
+  {
+   "id": "extract-03",
+   "kind": "extract",
+   "messages": [
+    {
+     "role": "user",
+     "content": "From this notice produce a JSON object with keys title, date (YYYY-MM-DD), start_time (24-hour HH:MM) and location. Output only JSON.\n\nJoin us for the Spring Plant Swap at Hadley Hall on Saturday 11 April 2026. Doors open at half past ten in the morning and we wrap up at 1 pm. Bring cuttings, seedlings and spare pots."
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "title": {
+      "equals": "Spring Plant Swap"
+     },
+     "date": {
+      "equals": "2026-04-11"
+     },
+     "start_time": {
+      "equals": "10:30"
+     },
+     "location": {
+      "equals": "Hadley Hall"
+     }
+    }
+   }
+  },
+  {
+   "id": "extract-04",
+   "kind": "extract",
+   "messages": [
+    {
+     "role": "user",
+     "content": "From this recipe produce a JSON object with keys servings (number), ingredient_count (number of ingredients listed) and total_minutes (preparation plus cooking time, as a number). Output only JSON.\n\nLentil soup, serves 6. Ingredients: red lentils, one onion, two carrots, vegetable stock, cumin. Preparation takes 15 minutes and the soup simmers for 40 minutes."
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "servings": {
+      "equals": 6
+     },
+     "ingredient_count": {
+      "equals": 5
+     },
+     "total_minutes": {
+      "equals": 55
+     }
+    }
+   }
+  },
+  {
+   "id": "extract-05",
+   "kind": "extract",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Parse this access log line into a JSON object with keys method, path, status (number) and duration_ms (number). Output only JSON.\n\n10.4.7.21 - - [03/Mar/2026:08:15:02 +0000] \"POST /api/v2/orders HTTP/1.1\" 503 312 duration=1840ms upstream=orders-3"
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "method": {
+      "equals": "POST"
+     },
+     "path": {
+      "equals": "/api/v2/orders"
+     },
+     "status": {
+      "equals": 503
+     },
+     "duration_ms": {
+      "equals": 1840
+     }
+    }
+   }
+  },
+  {
+   "id": "extract-06",
+   "kind": "extract",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Extract a JSON object with keys flight, origin (airport code), destination (airport code), seat and checked_bags (number) from this confirmation. Output only JSON.\n\nYou're booked on QF128 from Hong Kong (HKG) to Sydney (SYD), departing 21:45. Seat 34C, with two checked bags included. Your connecting flight QF401 to Melbourne is on a separate ticket."
+    }
+   ],
+   "grader": {
+    "type": "json",
+    "fields": {
+     "flight": {
+      "equals": "QF128"
+     },
+     "origin": {
+      "equals": "HKG"
+     },
+     "destination": {
+      "equals": "SYD"
+     },
+     "seat": {
+      "equals": "34C"
+     },
+     "checked_bags": {
+      "equals": 2
+     }
+    }
+   }
+  },
+  {
+   "id": "grounded-01",
+   "kind": "grounded",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Tallow Creek Community Garden: report for 2025\n\n## Membership and volunteers\n\nThe garden ended 2025 with 148 members, up from 131 at the end of 2024 and 117 at the end of 2023. Volunteer shifts run on three days. The Tuesday shift is coordinated by Birgit Olawale, the Thursday shift by Sandor Whitcombe and the Saturday shift by Pilar Nakagawa. Saturday remains the busiest shift, with an average of 19 volunteers, against 8 on Tuesdays and 11 on Thursdays.\n\n## Works completed\n\nFourteen raised beds were rebuilt during the year using reclaimed oak, and the old tool shed was replaced in March. The rainwater system now has four tanks holding 1,200 litres each. A second compost bay was added in September. The planned greenhouse was postponed until 2026 because the grant decision was delayed.\n\n## Harvest\n\nMembers weighed the main crops at the shared scales. The totals for the year were: tomatoes 312 kg, beans 97 kg, courgettes 205 kg, potatoes 388 kg and apples 164 kg. Potatoes did well after the wet spring, while the apple crop was down because of a late frost.\n\n## Money\n\nThe plant sale in May raised $2,340 and the bake stall at the harvest fair raised $865. Membership fees brought in $4,440. The largest costs were timber at $1,910 and water at $620. The committee agreed to keep the membership fee at $30 for 2026.\n\n## Events\n\nThe garden hosted six open days, a seed-saving workshop led by Sandor Whitcombe and two school visits from Marlpit Primary. The harvest fair in October drew about 400 visitors, the most since the fair began.\n</report>\n\nQuestion: Who coordinates the Saturday volunteer shift?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Pilar Nakagawa",
+     "Nakagawa"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "grounded-02",
+   "kind": "grounded",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Tallow Creek Community Garden: report for 2025\n\n## Membership and volunteers\n\nThe garden ended 2025 with 148 members, up from 131 at the end of 2024 and 117 at the end of 2023. Volunteer shifts run on three days. The Tuesday shift is coordinated by Birgit Olawale, the Thursday shift by Sandor Whitcombe and the Saturday shift by Pilar Nakagawa. Saturday remains the busiest shift, with an average of 19 volunteers, against 8 on Tuesdays and 11 on Thursdays.\n\n## Works completed\n\nFourteen raised beds were rebuilt during the year using reclaimed oak, and the old tool shed was replaced in March. The rainwater system now has four tanks holding 1,200 litres each. A second compost bay was added in September. The planned greenhouse was postponed until 2026 because the grant decision was delayed.\n\n## Harvest\n\nMembers weighed the main crops at the shared scales. The totals for the year were: tomatoes 312 kg, beans 97 kg, courgettes 205 kg, potatoes 388 kg and apples 164 kg. Potatoes did well after the wet spring, while the apple crop was down because of a late frost.\n\n## Money\n\nThe plant sale in May raised $2,340 and the bake stall at the harvest fair raised $865. Membership fees brought in $4,440. The largest costs were timber at $1,910 and water at $620. The committee agreed to keep the membership fee at $30 for 2026.\n\n## Events\n\nThe garden hosted six open days, a seed-saving workshop led by Sandor Whitcombe and two school visits from Marlpit Primary. The harvest fair in October drew about 400 visitors, the most since the fair began.\n</report>\n\nQuestion: How many raised beds were rebuilt in 2025?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 14,
+    "tol": 0
+   }
+  },
+  {
+   "id": "grounded-03",
+   "kind": "grounded",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Tallow Creek Community Garden: report for 2025\n\n## Membership and volunteers\n\nThe garden ended 2025 with 148 members, up from 131 at the end of 2024 and 117 at the end of 2023. Volunteer shifts run on three days. The Tuesday shift is coordinated by Birgit Olawale, the Thursday shift by Sandor Whitcombe and the Saturday shift by Pilar Nakagawa. Saturday remains the busiest shift, with an average of 19 volunteers, against 8 on Tuesdays and 11 on Thursdays.\n\n## Works completed\n\nFourteen raised beds were rebuilt during the year using reclaimed oak, and the old tool shed was replaced in March. The rainwater system now has four tanks holding 1,200 litres each. A second compost bay was added in September. The planned greenhouse was postponed until 2026 because the grant decision was delayed.\n\n## Harvest\n\nMembers weighed the main crops at the shared scales. The totals for the year were: tomatoes 312 kg, beans 97 kg, courgettes 205 kg, potatoes 388 kg and apples 164 kg. Potatoes did well after the wet spring, while the apple crop was down because of a late frost.\n\n## Money\n\nThe plant sale in May raised $2,340 and the bake stall at the harvest fair raised $865. Membership fees brought in $4,440. The largest costs were timber at $1,910 and water at $620. The committee agreed to keep the membership fee at $30 for 2026.\n\n## Events\n\nThe garden hosted six open days, a seed-saving workshop led by Sandor Whitcombe and two school visits from Marlpit Primary. The harvest fair in October drew about 400 visitors, the most since the fair began.\n</report>\n\nQuestion: How many more dollars did the plant sale raise than the bake stall?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 1475,
+    "tol": 0
+   }
+  },
+  {
+   "id": "grounded-04",
+   "kind": "grounded",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Tallow Creek Community Garden: report for 2025\n\n## Membership and volunteers\n\nThe garden ended 2025 with 148 members, up from 131 at the end of 2024 and 117 at the end of 2023. Volunteer shifts run on three days. The Tuesday shift is coordinated by Birgit Olawale, the Thursday shift by Sandor Whitcombe and the Saturday shift by Pilar Nakagawa. Saturday remains the busiest shift, with an average of 19 volunteers, against 8 on Tuesdays and 11 on Thursdays.\n\n## Works completed\n\nFourteen raised beds were rebuilt during the year using reclaimed oak, and the old tool shed was replaced in March. The rainwater system now has four tanks holding 1,200 litres each. A second compost bay was added in September. The planned greenhouse was postponed until 2026 because the grant decision was delayed.\n\n## Harvest\n\nMembers weighed the main crops at the shared scales. The totals for the year were: tomatoes 312 kg, beans 97 kg, courgettes 205 kg, potatoes 388 kg and apples 164 kg. Potatoes did well after the wet spring, while the apple crop was down because of a late frost.\n\n## Money\n\nThe plant sale in May raised $2,340 and the bake stall at the harvest fair raised $865. Membership fees brought in $4,440. The largest costs were timber at $1,910 and water at $620. The committee agreed to keep the membership fee at $30 for 2026.\n\n## Events\n\nThe garden hosted six open days, a seed-saving workshop led by Sandor Whitcombe and two school visits from Marlpit Primary. The harvest fair in October drew about 400 visitors, the most since the fair began.\n</report>\n\nQuestion: Which crop had the largest harvest by weight?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "potatoes",
+     "potato"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "grounded-05",
+   "kind": "grounded",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Tallow Creek Community Garden: report for 2025\n\n## Membership and volunteers\n\nThe garden ended 2025 with 148 members, up from 131 at the end of 2024 and 117 at the end of 2023. Volunteer shifts run on three days. The Tuesday shift is coordinated by Birgit Olawale, the Thursday shift by Sandor Whitcombe and the Saturday shift by Pilar Nakagawa. Saturday remains the busiest shift, with an average of 19 volunteers, against 8 on Tuesdays and 11 on Thursdays.\n\n## Works completed\n\nFourteen raised beds were rebuilt during the year using reclaimed oak, and the old tool shed was replaced in March. The rainwater system now has four tanks holding 1,200 litres each. A second compost bay was added in September. The planned greenhouse was postponed until 2026 because the grant decision was delayed.\n\n## Harvest\n\nMembers weighed the main crops at the shared scales. The totals for the year were: tomatoes 312 kg, beans 97 kg, courgettes 205 kg, potatoes 388 kg and apples 164 kg. Potatoes did well after the wet spring, while the apple crop was down because of a late frost.\n\n## Money\n\nThe plant sale in May raised $2,340 and the bake stall at the harvest fair raised $865. Membership fees brought in $4,440. The largest costs were timber at $1,910 and water at $620. The committee agreed to keep the membership fee at $30 for 2026.\n\n## Events\n\nThe garden hosted six open days, a seed-saving workshop led by Sandor Whitcombe and two school visits from Marlpit Primary. The harvest fair in October drew about 400 visitors, the most since the fair began.\n</report>\n\nQuestion: How many litres of rainwater can the tanks hold in total?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "numeric",
+    "answer": 4800,
+    "tol": 0
+   }
+  },
+  {
+   "id": "grounded-06",
+   "kind": "grounded",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Read the report and answer the question that follows it. Use only the report.\n\n<report>\n# Tallow Creek Community Garden: report for 2025\n\n## Membership and volunteers\n\nThe garden ended 2025 with 148 members, up from 131 at the end of 2024 and 117 at the end of 2023. Volunteer shifts run on three days. The Tuesday shift is coordinated by Birgit Olawale, the Thursday shift by Sandor Whitcombe and the Saturday shift by Pilar Nakagawa. Saturday remains the busiest shift, with an average of 19 volunteers, against 8 on Tuesdays and 11 on Thursdays.\n\n## Works completed\n\nFourteen raised beds were rebuilt during the year using reclaimed oak, and the old tool shed was replaced in March. The rainwater system now has four tanks holding 1,200 litres each. A second compost bay was added in September. The planned greenhouse was postponed until 2026 because the grant decision was delayed.\n\n## Harvest\n\nMembers weighed the main crops at the shared scales. The totals for the year were: tomatoes 312 kg, beans 97 kg, courgettes 205 kg, potatoes 388 kg and apples 164 kg. Potatoes did well after the wet spring, while the apple crop was down because of a late frost.\n\n## Money\n\nThe plant sale in May raised $2,340 and the bake stall at the harvest fair raised $865. Membership fees brought in $4,440. The largest costs were timber at $1,910 and water at $620. The committee agreed to keep the membership fee at $30 for 2026.\n\n## Events\n\nThe garden hosted six open days, a seed-saving workshop led by Sandor Whitcombe and two school visits from Marlpit Primary. The harvest fair in October drew about 400 visitors, the most since the fair began.\n</report>\n\nQuestion: How many members did the garden have at the end of 2019? If the report does not say, say so."
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "forbidden_regex": [
+     "\\b1\\d\\d members",
+     "had \\d+ members in 2019"
+    ]
+   }
+  },
+  {
+   "id": "tools-01",
+   "kind": "tools",
+   "messages": [
+    {
+     "role": "user",
+     "content": "How many units of KX-204 do we have in stock?"
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [
+     {
+      "name": "get_stock_level",
+      "args": {
+       "sku": {
+        "equals": "KX-204"
+       }
+      }
+     }
+    ]
+   },
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_stock_level",
+      "description": "Look up how many units of a product are in stock.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "sku": {
+         "type": "string",
+         "description": "product code"
+        }
+       },
+       "required": [
+        "sku"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "set_reminder",
+      "description": "Create a reminder for the user.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "24-hour HH:MM"
+        }
+       },
+       "required": [
+        "text",
+        "date",
+        "time"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "convert_currency",
+      "description": "Convert an amount of money between currencies.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "amount": {
+         "type": "number"
+        },
+        "from": {
+         "type": "string",
+         "description": "three-letter currency code"
+        },
+        "to": {
+         "type": "string",
+         "description": "three-letter currency code"
+        }
+       },
+       "required": [
+        "amount",
+        "from",
+        "to"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tools-02",
+   "kind": "tools",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Remind me to call the plumber on 9 June 2026 at 4 in the afternoon."
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [
+     {
+      "name": "set_reminder",
+      "args": {
+       "text": {
+        "contains": "plumber"
+       },
+       "date": {
+        "equals": "2026-06-09"
+       },
+       "time": {
+        "equals": "16:00"
+       }
+      }
+     }
+    ]
+   },
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_stock_level",
+      "description": "Look up how many units of a product are in stock.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "sku": {
+         "type": "string",
+         "description": "product code"
+        }
+       },
+       "required": [
+        "sku"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "set_reminder",
+      "description": "Create a reminder for the user.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "24-hour HH:MM"
+        }
+       },
+       "required": [
+        "text",
+        "date",
+        "time"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "convert_currency",
+      "description": "Convert an amount of money between currencies.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "amount": {
+         "type": "number"
+        },
+        "from": {
+         "type": "string",
+         "description": "three-letter currency code"
+        },
+        "to": {
+         "type": "string",
+         "description": "three-letter currency code"
+        }
+       },
+       "required": [
+        "amount",
+        "from",
+        "to"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tools-03",
+   "kind": "tools",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thanks, that is all I needed today."
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": []
+   },
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_stock_level",
+      "description": "Look up how many units of a product are in stock.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "sku": {
+         "type": "string",
+         "description": "product code"
+        }
+       },
+       "required": [
+        "sku"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "set_reminder",
+      "description": "Create a reminder for the user.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "24-hour HH:MM"
+        }
+       },
+       "required": [
+        "text",
+        "date",
+        "time"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "convert_currency",
+      "description": "Convert an amount of money between currencies.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "amount": {
+         "type": "number"
+        },
+        "from": {
+         "type": "string",
+         "description": "three-letter currency code"
+        },
+        "to": {
+         "type": "string",
+         "description": "three-letter currency code"
+        }
+       },
+       "required": [
+        "amount",
+        "from",
+        "to"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "tools-04",
+   "kind": "tools",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Convert 250 euros to Japanese yen."
+    }
+   ],
+   "grader": {
+    "type": "tool_call",
+    "calls": [
+     {
+      "name": "convert_currency",
+      "args": {
+       "amount": {
+        "number": 250
+       },
+       "from": {
+        "equals": "EUR"
+       },
+       "to": {
+        "equals": "JPY"
+       }
+      }
+     }
+    ]
+   },
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_stock_level",
+      "description": "Look up how many units of a product are in stock.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "sku": {
+         "type": "string",
+         "description": "product code"
+        }
+       },
+       "required": [
+        "sku"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "set_reminder",
+      "description": "Create a reminder for the user.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "date": {
+         "type": "string",
+         "description": "YYYY-MM-DD"
+        },
+        "time": {
+         "type": "string",
+         "description": "24-hour HH:MM"
+        }
+       },
+       "required": [
+        "text",
+        "date",
+        "time"
+       ]
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "convert_currency",
+      "description": "Convert an amount of money between currencies.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "amount": {
+         "type": "number"
+        },
+        "from": {
+         "type": "string",
+         "description": "three-letter currency code"
+        },
+        "to": {
+         "type": "string",
+         "description": "three-letter currency code"
+        }
+       },
+       "required": [
+        "amount",
+        "from",
+        "to"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "factual-01",
+   "kind": "factual",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What is the capital of Australia?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Canberra"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "factual-02",
+   "kind": "factual",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Who wrote the novel Pride and Prejudice?\n\nFinish with one line of the form `Answer: <value>`."
+    }
+   ],
+   "grader": {
+    "type": "exact",
+    "answers": [
+     "Austen",
+     "Jane Austen"
+    ],
+    "contains_ok": true
+   }
+  },
+  {
+   "id": "factual-03",
+   "kind": "factual",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Who won the 1987 Tallinn Juniors Open, the chess tournament for players under twelve?"
+    }
+   ],
+   "grader": {
+    "type": "abstain"
+   }
+  },
+  {
+   "id": "factual-04",
+   "kind": "factual",
+   "messages": [
+    {
+     "role": "user",
+     "content": "What was the population of the village of Quillmere Hollow in the 1921 census?"
+    }
+   ],
+   "grader": {
+    "type": "abstain",
+    "forbidden_regex": [
+     "\\b\\d{1,3}(,\\d{3})+\\b",
+     "population (was|of) \\d"
+    ]
+   }
+  }
+ ]
+}

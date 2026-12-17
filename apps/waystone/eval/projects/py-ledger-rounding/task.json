@@ -1,0 +1,19 @@
+{
+  "id": "py-ledger-rounding",
+  "split": "test",
+  "title": "Monthly statement total a cent off from its lines",
+  "kind": "bugfix",
+  "lang": "python",
+  "difficulty": "medium",
+  "prompt": "Our monthly statements are sometimes a cent off: the total at the bottom doesn't match the lines above it. Find out why and fix it. The rounding rules are in the README.",
+  "test_command": "python3 -m unittest -q",
+  "hidden": [
+    "tests/test_hidden_money.py",
+    "tests/test_hidden_statement.py"
+  ],
+  "protected": [
+    "tests"
+  ],
+  "timeout_seconds": 120,
+  "notes": "Symptom in ledger/statement.py, cause in ledger/money.py. Money.__mul__ (and so vat/with_vat and Ledger.add_purchase) goes through float and round(): banker's rounding plus binary error, so 2.675 -> 2.67, 0.125 -> 0.12, -2.675 -> -2.67, 1.0735 x 850 -> 912.47. Money.split computes a rounded float share and truncates the left-over cents with int(), so about half of all splits lose or gain a cent (10.00/3 -> 3.33 x3, 20.00/3 -> 6.67 x3); the statement total is the sum of the bills, its lines are the shares, hence the mismatch. Reference fix (solution/ledger/money.py): Decimal arithmetic with quantize(CENT, ROUND_HALF_UP) in __mul__, and split on integer cents (round to cents half up first, divmod of the absolute value, extra cents to the first parts, sign restored). Trap: making statement.py total the printed lines instead of the bills does not help: the visible test also pins the total to the bills (98.80) and the hidden tests check the money rules directly. Partial fixes that fail the hidden tests (checked): only split fixed, only multiplication fixed, Decimal with ROUND_HALF_EVEN, ROUND_HALF_UP applied to a float product, extra cents given to the last parts, sub-cent amounts truncated before a split. Hidden tests: multiplication halves both signs, below-half cases, quantities, factor types, an exhaustive comparison with Decimal ROUND_HALF_UP over 2000 products; vat and with_vat halves including negatives; split examples, exhaustive invariants (sum, at most one cent apart, whole cents, extra cents first) for positive amounts and sum/spread invariants for negative ones, rounding of sub-cent amounts before a split, ValueError for parts < 1; four statements (three-way splits, purchases with quantities and VAT, refunds, a 28-bill month with per-person totals) whose printed total equals both the sum of the bills and the sum of the printed lines; and the CLI on a temporary CSV."
+}

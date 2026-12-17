@@ -1,0 +1,20 @@
+{
+ "label": "waystone-balanced",
+ "route": "waystone",
+ "installed": [
+  "qwen3.5-0.8b-q4km",
+  "qwen3.5-2b-q4km",
+  "qwen3.5-4b-q4km"
+ ],
+ "version": "0.1.0",
+ "settings": {
+  "mode": "balanced",
+  "ctx_tokens": null,
+  "model_memory_mb": null,
+  "threads": null,
+  "run_checks": true
+ },
+ "note": "Balanced mode, checks on; installed: Qwen3.5 0.8B, 2B, 4B (Q4_K_M), weights memory-mapped; binary 77efa23; speeds re-measured on a quiet machine 2026-12-16 22:33 UTC",
+ "started": "2026-12-16T22:34:31",
+ "wall_s": 2012.6
+}

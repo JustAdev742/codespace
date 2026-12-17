@@ -1,0 +1,14 @@
+== import 11:30:33
+Added Pebble Lite as "qwen3.5-0.8b-q4km" (matches the catalog, verified).
+Added Pebble as "qwen3.5-2b-q4km" (matches the catalog, verified).
+Added Cobble as "qwen3.5-4b-q4km" (matches the catalog, verified).
+== doctor 11:30:44
+== measure 11:30:44
+qwen3.5-0.8b-q4km: 21.9 tokens/s generating, 133 tokens/s reading, loaded in 2.1 s, 1.2 GB resident, context 4096 tokens, 4 threads
+qwen3.5-2b-q4km: 10.6 tokens/s generating, 118 tokens/s reading, loaded in 2.9 s, 2.7 GB resident, context 8192 tokens, 4 threads
+qwen3.5-4b-q4km: 5.6 tokens/s generating, 53 tokens/s reading, loaded in 4.2 s, 5.7 GB resident, context 8192 tokens, 4 threads
+== calibrate 11:31:37
+calibrated qwen3.5-0.8b-q4km at 11:39:14: 22 of 50 right, 0 skipped, 457 s
+calibrated qwen3.5-2b-q4km at 11:56:46: 40 of 50 right, 0 skipped, 1052 s
+calibrated qwen3.5-4b-q4km at 12:17:48: 45 of 50 right, 0 skipped, 1261 s
+== done 12:17:48
