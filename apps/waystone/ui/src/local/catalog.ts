@@ -72,7 +72,7 @@ export interface WebCatalog {
 export const PHONE_MODELS = ['qwen3.5-0.8b-q4km', 'bonsai2-2b-q2', 'qwen3.5-2b-q4km', 'bonsai2-4b-q2'] as const;
 
 /**
- * Models the web app offers that the desktop catalog does not list. Qwen4-35B-A3B in unsloth's 2-bit files: 22 GB, far
+ * Models the web app offers that the desktop catalog does not list. Qwen4-35B-A3B in unsloth's 2-bit files: 23 GB, far
  * more than a phone's memory, run by the expert-pager engine, which keeps the weights in the browser's storage and reads
  * each layer and expert as it is used. Measured in Chromium with Safari's engine build on one thread (docs/BIG-MODELS.md):
  * the page peaked at 1,404 MiB with a 2,048-token context; loading took 23 s, the first token about 2 minutes, then about
@@ -112,7 +112,7 @@ export const EXPERIMENTAL_MODELS: CatalogModel[] = [
     speed_factor: 0,
     measured_here: false,
     summary:
-      'A model far larger than this device\'s memory: its 22 GB stay in the browser\'s storage and each layer is read as it is used, by an engine built for Waystone. Very slow: on a test computer the first word took about 2 minutes and each word after it about 8 seconds. Not yet tried on an iPhone, where Safari may refuse to store 22 GB. Answers are kept short and it does not think first.',
+      'A model far larger than this device\'s memory: its 23 GB stay in the browser\'s storage and each layer is read as it is used, by an engine built for Waystone. Very slow: on a test computer the first word took about 2 minutes and each word after it about 8 seconds. Not yet tried on an iPhone, where Safari may refuse to store 23 GB. Answers are kept short and it does not think first.',
   },
 ];
 
