@@ -114,8 +114,8 @@ export function pickPaint(model: TrafficModelId, u: number): string | null {
 
 // --- how busy ------------------------------------------------------------------------------------
 
-/** Share of the traffic budget on the road at each hour: rush hours, a quiet night. */
-const HOURLY = [0.14, 0.09, 0.07, 0.06, 0.09, 0.2, 0.45, 0.85, 1, 0.9, 0.72, 0.7, 0.78, 0.75, 0.72, 0.8, 0.92, 1, 0.95, 0.75, 0.55, 0.45, 0.32, 0.2];
+/** Share of the traffic budget on the road at each hour: rush hours, a busy working day, a quiet night. */
+const HOURLY = [0.14, 0.09, 0.07, 0.06, 0.09, 0.2, 0.45, 0.85, 1, 0.92, 0.8, 0.78, 0.85, 0.82, 0.8, 0.86, 0.94, 1, 0.95, 0.75, 0.55, 0.45, 0.32, 0.2];
 
 /** Traffic level (0..1) at a time of day (hours 0..24), interpolated between the hours. */
 export function trafficLevel(hours: number): number {

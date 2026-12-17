@@ -7,13 +7,29 @@
  */
 export const CFG = {
   // --- population --------------------------------------------------------------------------
-  /** Nearest a car may appear to the player (m), plus `spawnPerSpeed` x the player's speed. */
-  spawnMin: 95,
+  /**
+   * Nearest a car may appear to the player (m), plus `spawnPerSpeed` x the player's speed. It
+   * appears only where the player cannot see it (out of view or behind a building) anyway.
+   */
+  spawnMin: 70,
   spawnPerSpeed: 4.5,
-  /** Furthest a car is put (m). */
-  spawnMax: 240,
-  /** A car further than this from the player is taken away. */
+  /** Furthest a car is put (m), from the centre of the area (which runs ahead of a moving player). */
+  spawnMax: 200,
+  /**
+   * Lanes this far from the centre of the area get half the share of new cars their length
+   * gives them, nearer ones more, further ones less (1 / (1 + (d / nearScale)^2)): measured
+   * downtown with the player on the pavement, the plain share left the 120 m around the player
+   * with a third of the density of the ring beyond it.
+   */
+  nearScale: 120,
+  /** A car further than this from the centre of the area is taken away. */
   despawn: 290,
+  /**
+   * ... and one further than this as soon as no one can see it. In a city the streets beyond
+   * the next block are hidden; cars there were budget spent where no one looks. Cars seen down a
+   * long avenue stay until `despawn`.
+   */
+  keepHidden: 215,
   /** Beyond this an appearing or vanishing car is a few pixels: allowed in plain view. */
   sight: 200,
   /** The area cars are put in is centred this many seconds ahead of a moving player. */
@@ -22,8 +38,8 @@ export const CFG = {
   /** Seconds between population passes, and cars added per pass at most. */
   populationPeriod: 0.2,
   spawnPerPass: 2,
-  /** Weighted lane-metres around the player at which the whole budget is on the road. */
-  fullArea: 5600,
+  /** Weighted lane-metres within `spawnMax` at which the whole budget is on the road (Downtown: 4400). */
+  fullArea: 3900,
 
   // --- colliders near the player --------------------------------------------------------------
   proxyRange: 62,

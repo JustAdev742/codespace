@@ -13,9 +13,11 @@
  * nearest distance grows with speed, so a fast drive down a freeway finds cars ahead in both
  * carriageways, and the ones left behind are taken away to pay for them.
  *
- * When they go. Beyond the area and out of sight; when there are more than the place and hour
- * call for (unseen); and when the simulation has flagged a car as stuck beyond recovery (unseen
- * as well: the player never watches a car vanish).
+ * When they go. Beyond the area and out of sight (a car still in sight down a long avenue keeps
+ * going until it is a few pixels); when there are more than the place and hour call for (unseen);
+ * and when the simulation has flagged a car as stuck beyond recovery (unseen as well: the player
+ * never watches a car vanish). Taking unseen cars away early and putting new ones in nearer, on
+ * streets close to the player, is what keeps the budget where it is seen.
  *
  * At the start and after a jump (respawn, debug teleport) the street is filled at once, without
  * regard to the view: the player has not seen the place yet.
@@ -125,31 +127,39 @@ export class Population {
     cum.length = 0;
     sys.grid.query(this.#cx, this.#cz, CFG.spawnMax, list);
     const r2 = CFG.spawnMax * CFG.spawnMax;
-    let total = 0;
+    let area = 0, total = 0;
     for (let i = 0; i < list.length; i++) {
       const e = edges[list[i]!]!;
       const cls = CLASS_DENSITY[e.cls];
       if (cls <= 0) continue;
       // The part of the edge that lies in the area, by its centreline points.
       const pts = e.pts;
-      let inside = 0, n = 0;
+      let inside = 0, n = 0, dsum = 0;
       for (let k = 0; k + 2 < pts.length; k += 3, n++) {
-        const dx = pts[k]! - this.#cx, dz = pts[k + 2]! - this.#cz;
-        if (dx * dx + dz * dz < r2) inside++;
+        const dx = pts[k]! - this.#cx, dz = pts[k + 2]! - this.#cz, d2 = dx * dx + dz * dz;
+        if (d2 < r2) {
+          inside++;
+          dsum += Math.sqrt(d2);
+        }
       }
       if (inside === 0) continue;
       const w = cls * districtTraffic(sys.data.geo.district(e.district).density) * e.length * (inside / n);
+      // Streets near the player get more of the new cars than their length alone gives them:
+      // that is where cars are seen. (How many there are still follows the whole area.)
+      const dm = dsum / inside / CFG.nearScale;
+      const near = w / (1 + dm * dm);
       const count = e.lanesF + e.lanesB;
       for (let k = 0; k < count; k++) {
         const lane = e.firstLane + k;
         if (g.laneClosed[lane] || g.laneLength[lane]! < 16) continue;
-        total += w;
+        area += w;
+        total += near;
         lanes.push(lane);
         cum.push(total);
       }
     }
     this.#total = total;
-    this.area = total;
+    this.area = area;
   }
 
   /** Take away cars that are out of the area, surplus or stuck - where no one is looking. */
@@ -167,6 +177,7 @@ export class Population {
       const dc = Math.hypot(car.x - this.#cx, car.z - this.#cz);
       let go = false;
       if (dc > CFG.despawn) go = d > CFG.sight || this.warm > 0 || sys.hidden(car.x, car.y + 0.8, car.z, d);
+      else if (dc > CFG.keepHidden) go = sys.hidden(car.x, car.y + 0.8, car.z, d);
       else if (a.stuck && d > 30 && sys.hidden(car.x, car.y + 0.8, car.z, d)) {
         go = true;
         sys.counters.stuckRemoved++;
