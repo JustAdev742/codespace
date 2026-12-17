@@ -493,6 +493,16 @@ pub struct UserTestRun {
 }
 
 #[derive(Debug, Clone)]
+pub struct ProgramRun {
+    /// Finished without an error.
+    pub ok: bool,
+    pub stdout: String,
+    /// The end of the error output, when it failed.
+    pub error: String,
+    pub timed_out: bool,
+}
+
+#[derive(Debug, Clone)]
 pub struct TestRun {
     pub passed: bool,
     /// Tail of the output: the failing assertion or traceback, or empty when everything passed.
@@ -621,6 +631,13 @@ impl CodeRunner {
             return Ok(super::probe::ProbeRun { load: Some(if why.is_empty() { "the program stopped the test run".into() } else { why }), results: Vec::new() });
         };
         serde_json::from_str(line).map_err(Error::other)
+    }
+
+    /// Run a program that works a problem out (see [`super::program`]) and return its output.
+    pub async fn python_program(&self, code: &str) -> Result<ProgramRun> {
+        let out = self.run_python(&[("program.py", code)], "program.py", Duration::from_secs(15)).await?;
+        let tail: Vec<&str> = out.stderr.trim().lines().rev().take(4).collect();
+        Ok(ProgramRun { ok: out.success() && !out.timed_out, stdout: out.stdout, error: tail.into_iter().rev().collect::<Vec<_>>().join("\n"), timed_out: out.timed_out })
     }
 
     /// Can JavaScript be syntax-checked here?

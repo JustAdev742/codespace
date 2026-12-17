@@ -320,6 +320,8 @@ fn one_sample() -> u8 {
 /// Versions of a program Max mode writes and compares. Measured on the dev set (see
 /// docs/MEASUREMENTS.md) against spending the same time on one longer-thought draft.
 pub const CODE_SAMPLES: u8 = 4;
+/// Typical length of the program that re-computes a quantitative answer.
+const PROGRAM_TOKENS: u32 = 200;
 
 impl Rung {
     /// Key under which results of this configuration are stored.
@@ -472,7 +474,10 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
         let samples = if kind == TaskKind::Code && input.mode == Mode::Max && strategy == Strategy::CodeCheck { CODE_SAMPLES } else { 1 };
         // Extra versions are written without thinking; the tests that judge them are about
         // as long as one answer.
-        let extra = typical * u32::from(samples.saturating_sub(1)) + if strategy == Strategy::CodeCheck && kind == TaskKind::Code { typical } else { 0 };
+        let extra = typical * u32::from(samples.saturating_sub(1))
+            + if strategy == Strategy::CodeCheck && kind == TaskKind::Code { typical } else { 0 }
+            // The program that works a quantitative answer out a second way.
+            + if kind == TaskKind::Math && input.can_run_code { PROGRAM_TOKENS } else { 0 };
         Rung {
             model_id: c.model_id.clone(),
             name: c.name.clone(),

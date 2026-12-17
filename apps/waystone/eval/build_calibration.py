@@ -236,6 +236,213 @@ assert compare_versions("1.01", "1.1") == 0
 '''),
 ]
 
+# Harder requests, of the size people actually ask for: several rules that interact and edge
+# cases the request states. The easy tasks above tell a 0.8B model from a 2B one; these are
+# what tell a 2B model from a 4B one, which the planner needs before it trusts the smaller.
+CODE_TASKS += [
+    ("code-09",
+     "Write a function `format_table(rows: list) -> str` that renders rows of cells as plain text. Every row has the "
+     "same number of cells and each cell is a `str` or an `int`. Pad every column to the width of its widest cell: "
+     "integers are right-aligned and strings left-aligned. Separate columns with `\" | \"`, remove trailing spaces "
+     "from every line and join the lines with `\"\\n\"`. An empty list of rows gives an empty string.",
+     """
+def format_table(rows):
+    if not rows:
+        return ""
+    widths = [max(len(str(row[i])) for row in rows) for i in range(len(rows[0]))]
+    lines = []
+    for row in rows:
+        cells = [str(v).rjust(w) if isinstance(v, int) else str(v).ljust(w) for v, w in zip(row, widths)]
+        lines.append(" | ".join(cells).rstrip())
+    return "\\n".join(lines)
+""",
+     """
+assert format_table([["name", "qty"], ["apple", 3], ["kiwi", 12]]) == "name  | qty\\napple |   3\\nkiwi  |  12"
+assert format_table([]) == ""
+assert format_table([["a"]]) == "a"
+assert format_table([[1, "x"], [100, "yy"]]) == "  1 | x\\n100 | yy"
+assert format_table([["", 5], ["long text", 70]]) == "          |  5\\nlong text | 70"
+"""),
+    ("code-10",
+     "Write two functions for run-length encoding. `rle_encode(s: str) -> str` writes every run of a repeated "
+     "character as its length followed by the character, and a character that is not repeated as the character "
+     "alone: `\"aaabcc\"` becomes `\"3ab2c\"` and twelve x's become `\"12x\"`. It raises ValueError when `s` contains "
+     "a digit. `rle_decode(code: str) -> str` reverses it and raises ValueError when `code` ends with a digit.",
+     """
+def rle_encode(s):
+    if any(c.isdigit() for c in s):
+        raise ValueError("digits cannot be encoded")
+    out = []
+    i = 0
+    while i < len(s):
+        j = i
+        while j < len(s) and s[j] == s[i]:
+            j += 1
+        out.append((str(j - i) if j - i > 1 else "") + s[i])
+        i = j
+    return "".join(out)
+
+
+def rle_decode(code):
+    out = []
+    count = ""
+    for c in code:
+        if c.isdigit():
+            count += c
+        else:
+            out.append(c * (int(count) if count else 1))
+            count = ""
+    if count:
+        raise ValueError("code ends with a count")
+    return "".join(out)
+""",
+     """
+assert rle_encode("aaabcc") == "3ab2c"
+assert rle_encode("") == ""
+assert rle_encode("abc") == "abc"
+assert rle_encode("x" * 12) == "12x"
+assert rle_decode("3ab2c") == "aaabcc"
+assert rle_decode("12x") == "x" * 12
+assert rle_decode("") == ""
+for s in ["hello  world", "z" * 20 + "!", "a"]:
+    assert rle_decode(rle_encode(s)) == s
+for bad in [lambda: rle_encode("a1"), lambda: rle_decode("3a2")]:
+    try:
+        bad()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("no ValueError")
+"""),
+    ("code-11",
+     "Write a function `top_words(text: str, k: int) -> list` that returns the `k` most frequent words as "
+     "`(word, count)` tuples. A word is a maximal run of ASCII letters, compared without regard to case and returned "
+     "in lower case. Order by count, highest first, and break ties alphabetically. Return fewer than `k` tuples when "
+     "there are fewer distinct words, and an empty list when `k` is 0 or less.",
+     """
+import re
+from collections import Counter
+
+
+def top_words(text, k):
+    if k <= 0:
+        return []
+    counts = Counter(re.findall(r"[a-z]+", text.lower()))
+    return sorted(counts.items(), key=lambda p: (-p[1], p[0]))[:k]
+""",
+     """
+assert top_words("the cat and the hat", 2) == [("the", 2), ("and", 1)]
+assert top_words("B a b A c", 3) == [("a", 2), ("b", 2), ("c", 1)]
+assert top_words("", 3) == []
+assert top_words("one two", 5) == [("one", 1), ("two", 1)]
+assert top_words("x y", 0) == []
+assert top_words("It's 3 o'clock; it's late!", 2) == [("it", 2), ("s", 2)]
+"""),
+    ("code-12",
+     "Write a function `next_working_day(day: str, holidays: list) -> str`. `day` is a date written `YYYY-MM-DD` and "
+     "`holidays` is a list of dates in the same form. Return the first date strictly after `day` that falls on a "
+     "Monday to Friday and is not a holiday, in the same form.",
+     """
+from datetime import date, timedelta
+
+
+def next_working_day(day, holidays):
+    d = date.fromisoformat(day)
+    off = set(holidays)
+    while True:
+        d += timedelta(days=1)
+        if d.weekday() < 5 and d.isoformat() not in off:
+            return d.isoformat()
+""",
+     """
+assert next_working_day("2025-01-03", []) == "2025-01-06"
+assert next_working_day("2025-01-06", []) == "2025-01-07"
+assert next_working_day("2024-12-24", ["2024-12-25", "2024-12-26"]) == "2024-12-27"
+assert next_working_day("2025-02-28", ["2025-03-03"]) == "2025-03-04"
+assert next_working_day("2024-02-28", []) == "2024-02-29"
+assert next_working_day("2025-12-31", ["2026-01-01", "2026-01-02"]) == "2026-01-05"
+"""),
+    ("code-13",
+     "Write a function `wrap(text: str, width: int) -> list` that wraps text into lines of at most `width` characters. "
+     "Words are separated by any whitespace and are joined on a line with single spaces; fill each line with as many "
+     "words as fit. A word longer than `width` is cut into pieces of exactly `width` characters, each on its own "
+     "line, except that its last piece may be shorter and following words join that line if they fit. Return the "
+     "lines as a list; raise ValueError when `width` is less than 1.",
+     """
+def wrap(text, width):
+    if width < 1:
+        raise ValueError("width must be at least 1")
+    lines = []
+    line = ""
+    for word in text.split():
+        while len(word) > width:
+            if line:
+                lines.append(line)
+                line = ""
+            lines.append(word[:width])
+            word = word[width:]
+        if not line:
+            line = word
+        elif len(line) + 1 + len(word) <= width:
+            line += " " + word
+        else:
+            lines.append(line)
+            line = word
+    if line:
+        lines.append(line)
+    return lines
+""",
+     """
+assert wrap("the quick brown fox", 10) == ["the quick", "brown fox"]
+assert wrap("", 5) == []
+assert wrap("  spaced   out  ", 20) == ["spaced out"]
+assert wrap("abcdefghij kl", 4) == ["abcd", "efgh", "ij", "kl"]
+assert wrap("abcdefghij k", 4) == ["abcd", "efgh", "ij k"]
+assert wrap("a b c d", 3) == ["a b", "c d"]
+assert wrap("exactly ten", 7) == ["exactly", "ten"]
+try:
+    wrap("x", 0)
+except ValueError:
+    pass
+else:
+    raise AssertionError("no ValueError for width 0")
+"""),
+    ("code-14",
+     "Write a function `balanced(s: str) -> bool` that says whether the brackets `()`, `[]` and `{}` in `s` are "
+     "balanced and properly nested. Ignore everything inside quotes: a single or double quote starts a string that "
+     "ends at the next quote of the same kind (there are no escapes). A string that is never closed makes the "
+     "text unbalanced.",
+     """
+def balanced(s):
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    quote = None
+    for c in s:
+        if quote:
+            if c == quote:
+                quote = None
+        elif c in "'\\"":
+            quote = c
+        elif c in "([{":
+            stack.append(c)
+        elif c in pairs:
+            if not stack or stack.pop() != pairs[c]:
+                return False
+    return not stack and quote is None
+""",
+     """
+assert balanced("f(a[1], {b: 2})") is True
+assert balanced("(]") is False
+assert balanced("") is True
+assert balanced("print(')')") is True
+assert balanced('x = "[" + y') is True
+assert balanced("(()") is False
+assert balanced("'unclosed (") is False
+assert balanced("a)(b") is False
+assert balanced("{[()()]}") is True
+"""),
+]
+
 # Requests that state tests or examples of their own. Waystone runs those against the answer,
 # so these measure how good that check is. The grader's tests include cases the request did
 # not show.
@@ -434,6 +641,83 @@ assert merge_settings({}, {}) == {}
 '''),
 ]
 
+
+DEBUG_TASKS += [
+    ("debug-09",
+     "`insert_position(xs, target)` should return the index at which `target` would be inserted into the sorted "
+     "list `xs` to keep it sorted, before any items equal to it. For a target larger than every item it returns the "
+     "last index instead of `len(xs)`.",
+     """
+def insert_position(xs, target):
+    lo, hi = 0, len(xs) - 1
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if xs[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+""",
+     """
+def insert_position(xs, target):
+    lo, hi = 0, len(xs)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if xs[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+""",
+     """
+assert insert_position([1, 3, 5], 4) == 2
+assert insert_position([1, 3, 5], 6) == 3
+assert insert_position([], 1) == 0
+assert insert_position([2, 2, 2], 2) == 0
+assert insert_position([1, 2, 2, 3], 2) == 1
+assert insert_position([5], 1) == 0
+assert insert_position([5], 9) == 1
+"""),
+    ("debug-10",
+     "`moving_average(xs, k)` should return the average of every run of `k` consecutive values, an empty list when "
+     "there are fewer than `k` values, and raise ValueError when `k` is less than 1. "
+     "`moving_average([1, 2, 3, 4], 2)` returns `[1.5, 2.5]` instead of `[1.5, 2.5, 3.5]`.",
+     """
+def moving_average(xs, k):
+    out = []
+    total = sum(xs[:k])
+    for i in range(k, len(xs)):
+        out.append(total / k)
+        total += xs[i] - xs[i - k]
+    return out
+""",
+     """
+def moving_average(xs, k):
+    if k < 1:
+        raise ValueError("k must be at least 1")
+    if len(xs) < k:
+        return []
+    total = sum(xs[:k])
+    out = [total / k]
+    for i in range(k, len(xs)):
+        total += xs[i] - xs[i - k]
+        out.append(total / k)
+    return out
+""",
+     """
+assert moving_average([1, 2, 3, 4], 2) == [1.5, 2.5, 3.5]
+assert moving_average([5], 1) == [5.0]
+assert moving_average([1, 2], 3) == []
+assert moving_average([2, 4, 6], 3) == [4.0]
+assert moving_average([], 1) == []
+try:
+    moving_average([1, 2], 0)
+except ValueError:
+    pass
+else:
+    raise AssertionError("no ValueError for k = 0")
+"""),
+]
 
 MEDIAN_CHECKS = '''assert median([3, 1, 2]) == 2
 assert median([4, 1, 3, 2]) == 2.5'''

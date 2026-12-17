@@ -129,10 +129,11 @@ def main():
     ap.add_argument("--cats", default="")
     ap.add_argument("--only-canary", action="store_true")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--tasks", default=os.path.join(HERE, "tasks", "trail.json"), help="task file; default Trail. tasks/dev.json is the development set")
     ap.add_argument("--server-arg", action="append", default=[])
     args = ap.parse_args()
 
-    tasks = json.load(open(os.path.join(HERE, "tasks", "trail.json")))["tasks"]
+    tasks = json.load(open(args.tasks))["tasks"]
     if args.cats:
         cats = set(args.cats.split(","))
         tasks = [t for t in tasks if t["cat"] in cats]
@@ -160,7 +161,7 @@ def main():
     srv = Server(args.binary, args.model, args.port, args.ctx, args.threads, extra)
     meta = {"label": args.label, "model": os.path.basename(args.model), "model_bytes": os.path.getsize(args.model),
             "think": args.think, "budget": args.budget if args.think else 0, "ctx": args.ctx, "threads": args.threads,
-            "load_s": round(srv.load_s, 2), "sampling": THINK if args.think else DIRECT, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+            "load_s": round(srv.load_s, 2), "sampling": THINK if args.think else DIRECT, "tasks": os.path.basename(args.tasks), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     try:
         with open(out_path, "a") as out:
             for i, task in enumerate(todo, 1):

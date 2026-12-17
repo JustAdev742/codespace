@@ -168,7 +168,7 @@ macro_rules! pattern {
 }
 
 pattern!(code_line, r"(?m)^\s*(def \w+\(|class \w+|import \w+|from [\w.]+ import|function \w*\(|const \w+ =|let \w+ =|var \w+ =|#include|public |private |fn \w+\(|func \w+\(|if \(|for \(|while \(|return\b|print\(|console\.log|println!|System\.out|SELECT .+ FROM|\}\s*$|\w+\(.*\);\s*$)");
-pattern!(write_code, r"\b(write|implement|create|build|make|code|generate|complete|finish|give me|provide|add|design)\b[^.?!\n]{0,80}\b(function|program|script|class|method|module|endpoint|component|query|regex|regular expression|algorithm|unit tests?|tests?|parser|cli|decorator|generator|iterator|struct|macro|snippet|implementation)\b");
+pattern!(write_code, r"\b(write|implement|create|build|make|code|generate|complete|finish|give me|provide|add|design)\b[^.?!\n]{0,80}\b(functions?|programs?|scripts?|class(?:es)?|methods?|modules?|endpoints?|components?|quer(?:y|ies)|regex(?:es)?|regular expressions?|algorithms?|unit tests?|tests?|parsers?|cli|decorators?|generators?|iterators?|structs?|macros?|snippets?|implementations?)\b");
 pattern!(language_named, r"\b(?:in|using|with) (python|javascript|typescript|rust|java|kotlin|swift|c\+\+|c#|go|golang|ruby|php|sql|bash|shell|html|css|react|flutter|dart|lua)\b");
 pattern!(error_words, r"\b(traceback|exception|stack trace|segfault|panicked|typeerror|valueerror|keyerror|indexerror|nameerror|attributeerror|syntaxerror|nullpointer|undefined is not|is not defined|off-by-one|infinite loop|wrong (output|result|answer)|incorrect (output|result)|returns? the wrong|doesn't work|does not work|not working|isn't working|fails?|failing|failed|bug|buggy|crash(es|ed|ing)?|broken)\b");
 pattern!(fix_words, r"\b(fix|debug|repair|correct|patch|find the (bug|error|mistake|problem)|what('s| is) wrong|why (does|is|do|doesn't|isn't)|spot the)\b");
@@ -461,6 +461,7 @@ mod tests {
     fn code_requests() {
         assert_eq!(kind("Write a Python function that merges two sorted lists."), TaskKind::Code);
         assert_eq!(kind("Implement an LRU cache class in TypeScript"), TaskKind::Code);
+        assert_eq!(kind("Write two functions that encode and decode base32, and reply with nothing else."), TaskKind::Code);
         let buggy = "This function returns the wrong result for empty lists, please fix it:\n```python\ndef mean(xs):\n    return sum(xs) / len(xs)\n```";
         let c = classify(&ClassifyInput { text: buggy, studio: "chat", ..Default::default() });
         assert_eq!(c.kind, TaskKind::Debug);

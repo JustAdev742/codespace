@@ -279,6 +279,90 @@
    }
   },
   {
+   "id": "code-09",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `format_table(rows: list) -> str` that renders rows of cells as plain text. Every row has the same number of cells and each cell is a `str` or an `int`. Pad every column to the width of its widest cell: integers are right-aligned and strings left-aligned. Separate columns with `\" | \"`, remove trailing spaces from every line and join the lines with `\"\\n\"`. An empty list of rows gives an empty string."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert format_table([[\"name\", \"qty\"], [\"apple\", 3], [\"kiwi\", 12]]) == \"name  | qty\\napple |   3\\nkiwi  |  12\"\nassert format_table([]) == \"\"\nassert format_table([[\"a\"]]) == \"a\"\nassert format_table([[1, \"x\"], [100, \"yy\"]]) == \"  1 | x\\n100 | yy\"\nassert format_table([[\"\", 5], [\"long text\", 70]]) == \"          |  5\\nlong text | 70\"\n"
+   }
+  },
+  {
+   "id": "code-10",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite two functions for run-length encoding. `rle_encode(s: str) -> str` writes every run of a repeated character as its length followed by the character, and a character that is not repeated as the character alone: `\"aaabcc\"` becomes `\"3ab2c\"` and twelve x's become `\"12x\"`. It raises ValueError when `s` contains a digit. `rle_decode(code: str) -> str` reverses it and raises ValueError when `code` ends with a digit."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert rle_encode(\"aaabcc\") == \"3ab2c\"\nassert rle_encode(\"\") == \"\"\nassert rle_encode(\"abc\") == \"abc\"\nassert rle_encode(\"x\" * 12) == \"12x\"\nassert rle_decode(\"3ab2c\") == \"aaabcc\"\nassert rle_decode(\"12x\") == \"x\" * 12\nassert rle_decode(\"\") == \"\"\nfor s in [\"hello  world\", \"z\" * 20 + \"!\", \"a\"]:\n    assert rle_decode(rle_encode(s)) == s\nfor bad in [lambda: rle_encode(\"a1\"), lambda: rle_decode(\"3a2\")]:\n    try:\n        bad()\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(\"no ValueError\")\n"
+   }
+  },
+  {
+   "id": "code-11",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `top_words(text: str, k: int) -> list` that returns the `k` most frequent words as `(word, count)` tuples. A word is a maximal run of ASCII letters, compared without regard to case and returned in lower case. Order by count, highest first, and break ties alphabetically. Return fewer than `k` tuples when there are fewer distinct words, and an empty list when `k` is 0 or less."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert top_words(\"the cat and the hat\", 2) == [(\"the\", 2), (\"and\", 1)]\nassert top_words(\"B a b A c\", 3) == [(\"a\", 2), (\"b\", 2), (\"c\", 1)]\nassert top_words(\"\", 3) == []\nassert top_words(\"one two\", 5) == [(\"one\", 1), (\"two\", 1)]\nassert top_words(\"x y\", 0) == []\nassert top_words(\"It's 3 o'clock; it's late!\", 2) == [(\"it\", 2), (\"s\", 2)]\n"
+   }
+  },
+  {
+   "id": "code-12",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `next_working_day(day: str, holidays: list) -> str`. `day` is a date written `YYYY-MM-DD` and `holidays` is a list of dates in the same form. Return the first date strictly after `day` that falls on a Monday to Friday and is not a holiday, in the same form."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert next_working_day(\"2025-01-03\", []) == \"2025-01-06\"\nassert next_working_day(\"2025-01-06\", []) == \"2025-01-07\"\nassert next_working_day(\"2024-12-24\", [\"2024-12-25\", \"2024-12-26\"]) == \"2024-12-27\"\nassert next_working_day(\"2025-02-28\", [\"2025-03-03\"]) == \"2025-03-04\"\nassert next_working_day(\"2024-02-28\", []) == \"2024-02-29\"\nassert next_working_day(\"2025-12-31\", [\"2026-01-01\", \"2026-01-02\"]) == \"2026-01-05\"\n"
+   }
+  },
+  {
+   "id": "code-13",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `wrap(text: str, width: int) -> list` that wraps text into lines of at most `width` characters. Words are separated by any whitespace and are joined on a line with single spaces; fill each line with as many words as fit. A word longer than `width` is cut into pieces of exactly `width` characters, each on its own line, except that its last piece may be shorter and following words join that line if they fit. Return the lines as a list; raise ValueError when `width` is less than 1."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert wrap(\"the quick brown fox\", 10) == [\"the quick\", \"brown fox\"]\nassert wrap(\"\", 5) == []\nassert wrap(\"  spaced   out  \", 20) == [\"spaced out\"]\nassert wrap(\"abcdefghij kl\", 4) == [\"abcd\", \"efgh\", \"ij\", \"kl\"]\nassert wrap(\"abcdefghij k\", 4) == [\"abcd\", \"efgh\", \"ij k\"]\nassert wrap(\"a b c d\", 3) == [\"a b\", \"c d\"]\nassert wrap(\"exactly ten\", 7) == [\"exactly\", \"ten\"]\ntry:\n    wrap(\"x\", 0)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"no ValueError for width 0\")\n"
+   }
+  },
+  {
+   "id": "code-14",
+   "kind": "code",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write Python 3 code (standard library only). Reply with a single ```python code block containing the complete solution and nothing else.\n\nWrite a function `balanced(s: str) -> bool` that says whether the brackets `()`, `[]` and `{}` in `s` are balanced and properly nested. Ignore everything inside quotes: a single or double quote starts a string that ends at the next quote of the same kind (there are no escapes). A string that is never closed makes the text unbalanced."
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert balanced(\"f(a[1], {b: 2})\") is True\nassert balanced(\"(]\") is False\nassert balanced(\"\") is True\nassert balanced(\"print(')')\") is True\nassert balanced('x = \"[\" + y') is True\nassert balanced(\"(()\") is False\nassert balanced(\"'unclosed (\") is False\nassert balanced(\"a)(b\") is False\nassert balanced(\"{[()()]}\") is True\n"
+   }
+  },
+  {
    "id": "code-07",
    "kind": "code",
    "messages": [
@@ -388,6 +472,34 @@
    "grader": {
     "type": "python_tests",
     "tests": "\nd = {\"theme\": \"light\", \"size\": 12}\no = {\"size\": 14}\nm = merge_settings(d, o)\nassert m == {\"theme\": \"light\", \"size\": 14}\nassert d == {\"theme\": \"light\", \"size\": 12}, \"defaults were modified\"\nassert o == {\"size\": 14}\nassert merge_settings({}, {}) == {}\n"
+   }
+  },
+  {
+   "id": "debug-09",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`insert_position(xs, target)` should return the index at which `target` would be inserted into the sorted list `xs` to keep it sorted, before any items equal to it. For a target larger than every item it returns the last index instead of `len(xs)`.\n\n```python\ndef insert_position(xs, target):\n    lo, hi = 0, len(xs) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if xs[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert insert_position([1, 3, 5], 4) == 2\nassert insert_position([1, 3, 5], 6) == 3\nassert insert_position([], 1) == 0\nassert insert_position([2, 2, 2], 2) == 0\nassert insert_position([1, 2, 2, 3], 2) == 1\nassert insert_position([5], 1) == 0\nassert insert_position([5], 9) == 1\n"
+   }
+  },
+  {
+   "id": "debug-10",
+   "kind": "debug",
+   "messages": [
+    {
+     "role": "user",
+     "content": "The Python code below has a bug. Fix it. Reply with a single ```python code block containing the complete corrected code and nothing else.\n\n`moving_average(xs, k)` should return the average of every run of `k` consecutive values, an empty list when there are fewer than `k` values, and raise ValueError when `k` is less than 1. `moving_average([1, 2, 3, 4], 2)` returns `[1.5, 2.5]` instead of `[1.5, 2.5, 3.5]`.\n\n```python\ndef moving_average(xs, k):\n    out = []\n    total = sum(xs[:k])\n    for i in range(k, len(xs)):\n        out.append(total / k)\n        total += xs[i] - xs[i - k]\n    return out\n```"
+    }
+   ],
+   "grader": {
+    "type": "python_tests",
+    "tests": "\nassert moving_average([1, 2, 3, 4], 2) == [1.5, 2.5, 3.5]\nassert moving_average([5], 1) == [5.0]\nassert moving_average([1, 2], 3) == []\nassert moving_average([2, 4, 6], 3) == [4.0]\nassert moving_average([], 1) == []\ntry:\n    moving_average([1, 2], 0)\nexcept ValueError:\n    pass\nelse:\n    raise AssertionError(\"no ValueError for k = 0\")\n"
    }
   },
   {

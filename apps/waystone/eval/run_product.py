@@ -78,10 +78,11 @@ def main():
     ap.add_argument("--label", required=True)
     ap.add_argument("--cats", default="")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--tasks", default=os.path.join(HERE, "tasks", "trail.json"), help="task file; default Trail. tasks/dev.json is the development set")
     ap.add_argument("--note", default="", help="free text stored with the run, e.g. which models were installed")
     args = ap.parse_args()
 
-    tasks = json.load(open(os.path.join(HERE, "tasks", "trail.json")))["tasks"]
+    tasks = json.load(open(args.tasks))["tasks"]
     if args.cats:
         cats = set(args.cats.split(","))
         tasks = [t for t in tasks if t["cat"] in cats]
@@ -107,7 +108,7 @@ def main():
     settings = http("GET", args.base + "/api/settings", token=args.token)
     meta = {"label": args.label, "route": args.route, "installed": installed, "version": status.get("version"),
             "settings": {k: settings.get(k) for k in ("mode", "ctx_tokens", "model_memory_mb", "threads", "run_checks")},
-            "note": args.note, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+            "note": args.note, "tasks": os.path.basename(args.tasks), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     t_start = time.time()
     with open(out_path, "a") as out:
         for i, task in enumerate(todo, 1):

@@ -74,6 +74,8 @@ export function stepTitle(tool: string, args: string): string {
       return 'Wrote tests from your request, without looking at the code';
     case 'write_version':
       return a.version && a.of ? `Wrote version ${String(a.version)} of ${String(a.of)} to compare` : 'Wrote another version to compare';
+    case 'write_program':
+      return 'Wrote a program to work the answer out a second way';
     default:
       return tool.replace(/_/g, ' ');
   }

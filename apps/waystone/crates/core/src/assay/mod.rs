@@ -11,6 +11,7 @@ pub mod calc;
 pub mod code;
 pub mod grade;
 pub mod probe;
+pub mod program;
 
 use serde::{Deserialize, Serialize};
 

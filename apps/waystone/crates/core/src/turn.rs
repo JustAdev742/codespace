@@ -10,6 +10,7 @@ use crate::assay::calc;
 use crate::assay::code::{self, CodeRunner};
 use crate::assay::grade::extract_json;
 use crate::assay::probe;
+use crate::assay::program;
 use crate::assay::Check;
 use crate::context::{self, Identity, Parts};
 use crate::engine::{ChatMessage, ChatOutcome, ChatRequest, Confidence, Delta, Engine, Finish, Sampling, Thinking, ToolCall, ToolSpec};
@@ -321,6 +322,44 @@ impl TurnRunner {
         (units >= 2).then_some(tests)
     }
 
+    /// Quantitative questions are worked out a second time by a program, when Python can run.
+    fn wants_program(&self, input: &TurnInput<'_>) -> bool {
+        input.classification.kind == TaskKind::Math && input.tools.is_empty() && self.code.python_unavailable().is_none()
+    }
+
+    /// Ask `engine` for a program that works the request out, run it in the sandbox and return
+    /// the answer it printed. `None` when no program came back or it failed.
+    async fn work_out_by_program(&self, engine: &dyn Engine, input: &TurnInput<'_>, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> Option<String> {
+        let (system, user) = program::writer_prompt(input.parts.user);
+        if let Some(ev) = events {
+            let _ = ev.send(TurnEvent::ToolCall { name: "write_program".into(), arguments: "{}".into() });
+        }
+        let mut req = ChatRequest::new(vec![ChatMessage::system(system), ChatMessage::user(user)]);
+        req.max_tokens = program::MAX_TOKENS;
+        req.sampling = Sampling::PRECISE;
+        req.thinking = Thinking::Off;
+        req.seed = input.seed;
+        let reply = self.chat(engine, req, &None, cancel).await.ok()?;
+        let source = code::extract_code(&reply.content, "python");
+        let (printed, result) = if source.trim().is_empty() {
+            (None, "no program came back".to_string())
+        } else {
+            match self.code.python_program(&source).await {
+                Ok(run) if run.ok => match program::printed_answer(&run.stdout) {
+                    Some(v) => (Some(v.clone()), format!("printed {v}")),
+                    None => (None, "the program printed nothing".to_string()),
+                },
+                Ok(run) if run.timed_out => (None, "the program did not finish".to_string()),
+                Ok(run) => (None, format!("the program failed: {}", run.error.lines().last().unwrap_or("error"))),
+                Err(e) => (None, format!("the program could not be run: {e}")),
+            }
+        };
+        if let Some(ev) = events {
+            let _ = ev.send(TurnEvent::ToolResult { name: "write_program".into(), result });
+        }
+        printed
+    }
+
     /// Run probes against `source` and record the outcome: crashes fail the check with
     /// feedback; disagreements fail it without feedback (the tests may be the ones at fault),
     /// which hands the task on rather than bending the code to a test.
@@ -567,6 +606,31 @@ impl TurnRunner {
                         checks.push(Check::new("syntax", run.passed, if run.passed { "the code parses".to_string() } else { run.output.lines().last().unwrap_or("syntax error").chars().take(240).collect() }));
                         if !run.passed {
                             feedback = Some(format!("Your code has a syntax error:\n```\n{}\n```\nFix it and reply with the complete corrected code in one fenced block.", run.output));
+                        }
+                    }
+                }
+            }
+            TaskKind::Math if self.wants_program(input) => {
+                if let Some(stated) = program::stated_answer(text) {
+                    // Written once per model, by the model that wrote the answer.
+                    if probing.slot.as_ref().is_none_or(|(by, _)| by != &rung.model_id) {
+                        let printed = self.work_out_by_program(probing.engine, input, probing.events, probing.cancel).await;
+                        *probing.slot = Some((rung.model_id.clone(), printed));
+                    }
+                    if let Some(computed) = probing.slot.as_ref().and_then(|(_, p)| p.as_deref()) {
+                        match program::agree(&stated, computed) {
+                            Some(true) => checks.push(Check::new("program", true, format!("a program written separately also got {computed}"))),
+                            Some(false) => {
+                                checks.push(Check::new("program", false, format!("a program written separately got {computed}, the answer says {stated}")));
+                                penalty += 2;
+                                // An exact arithmetic error found above is the more useful thing to say.
+                                feedback = feedback.or(Some(format!(
+                                    "A short program written separately to work this out printed {computed}, but your answer gives {stated}. One of them is wrong. \
+                                     Work through the problem again carefully, step by step, checking each fact you use against the question, and give the \
+                                     complete answer in the same format. If your answer was right, keep it."
+                                )));
+                            }
+                            None => {}
                         }
                     }
                 }
@@ -950,8 +1014,9 @@ mod tests {
         assert_eq!(out.card.verified, Some(true));
         assert_eq!(out.card.stages.iter().map(|s| s.outcome).collect::<Vec<_>>(), [StageOutcome::Repair, StageOutcome::Accepted]);
         assert!(events.iter().any(|e| matches!(e, TurnEvent::Reset { reason } if reason.contains("6 * 4 is 24, not 26"))));
+        // The repair request quotes the corrected step (a program may have been asked for first).
         let reqs = m.engines["pebble"].requests.lock().unwrap();
-        assert!(reqs[1].messages.last().unwrap().content.contains("6 * 4 is 24, not 26"));
+        assert!(reqs.iter().skip(1).any(|r| r.messages.last().unwrap().content.contains("6 * 4 is 24, not 26")));
     }
 
     #[tokio::test]
@@ -1081,6 +1146,66 @@ mod tests {
         assert!(writers[0].messages[1].content.contains("<request>") && !writers[0].messages[1].content.contains("def seconds"));
         assert!(reqs.last().unwrap().messages.last().unwrap().content.contains("NameError"));
         assert!(events.iter().any(|e| matches!(e, TurnEvent::ToolResult { name, result } if name == "write_tests" && result == "3 tests")));
+    }
+
+    #[tokio::test]
+    async fn a_program_that_works_the_problem_out_catches_a_slip_and_confirms_the_repair() {
+        let r0 = runner(models(vec![]));
+        if r0.code_runner().python_unavailable().is_some() {
+            return;
+        }
+        let user = "A tank holds 300 litres. A pump adds 25 litres a minute while a leak drains 5 litres a minute. How many minutes until the empty tank is full?";
+        let mut s = setup(user, Mode::Balanced, &[("pebble", 2.0)], false, false);
+        assert_eq!(s.classification.kind, TaskKind::Math);
+        s.plan.rungs = vec![Rung { model_id: "pebble".into(), name: "pebble".into(), strategy: Strategy::Direct, think_budget: 0, repairs: 1, max_tokens: 512, p: 0.5, evidence: 0, seconds: 10.0, samples: 1 }];
+        let m = models(vec![(
+            "pebble",
+            ScriptedEngine::new("pebble", |req| {
+                if req.messages[0].content.contains("short Python programs") {
+                    return Scripted::text("```python\nlevel, minutes = 0, 0\nwhile level < 300:\n    level += 25 - 5\n    minutes += 1\nprint(minutes)\n```");
+                }
+                if req.messages.last().is_some_and(|m| m.content.contains("written separately")) {
+                    return Scripted::text("The tank gains 25 - 5 = 20 litres a minute, so it takes 300 / 20 = 15 minutes.\n\nAnswer: 15");
+                }
+                // The first draft forgets the leak.
+                Scripted::text("The pump adds 25 litres a minute, so 300 / 25 = 12 minutes.\n\nAnswer: 12")
+            }),
+        )]);
+        let (out, events) = collect(&runner(m.clone()), input(&s, user, &[])).await;
+        assert!(out.content.contains("Answer: 15"), "{}", out.content);
+        assert_eq!(out.card.stages.iter().map(|s| s.outcome).collect::<Vec<_>>(), [StageOutcome::Repair, StageOutcome::Accepted]);
+        let first = out.card.stages[0].checks.iter().find(|c| c.name == "program").expect("a program check");
+        assert!(!first.passed && first.detail.contains("got 15") && first.detail.contains("says 12"), "{first:?}");
+        let last = out.card.stages[1].checks.iter().find(|c| c.name == "program").expect("a program check on the repair");
+        assert!(last.passed, "{last:?}");
+        // One program, written from the problem alone, and the repair was told what it printed.
+        let reqs = m.engines["pebble"].requests.lock().unwrap();
+        assert_eq!(reqs.iter().filter(|r| r.messages[0].content.contains("short Python programs")).count(), 1);
+        assert!(events.iter().any(|e| matches!(e, TurnEvent::ToolResult { name, result } if name == "write_program" && result == "printed 15")));
+    }
+
+    #[tokio::test]
+    async fn a_failing_program_is_no_evidence_either_way() {
+        let r0 = runner(models(vec![]));
+        if r0.code_runner().python_unavailable().is_some() {
+            return;
+        }
+        let user = "What is 17% of 2,340?";
+        let mut s = setup(user, Mode::Balanced, &[("pebble", 2.0)], false, false);
+        s.plan.rungs = vec![Rung { model_id: "pebble".into(), name: "pebble".into(), strategy: Strategy::Direct, think_budget: 0, repairs: 1, max_tokens: 512, p: 0.5, evidence: 0, seconds: 10.0, samples: 1 }];
+        let m = models(vec![(
+            "pebble",
+            ScriptedEngine::new("pebble", |req| {
+                if req.messages[0].content.contains("short Python programs") {
+                    return Scripted::text("```python\nprint(undefined_name)\n```");
+                }
+                Scripted::text("17% of 2,340 is 0.17 × 2,340 = 397.8.\n\nAnswer: 397.8")
+            }),
+        )]);
+        let (out, events) = collect(&runner(m), input(&s, user, &[])).await;
+        assert_eq!(out.card.stages.len(), 1);
+        assert!(out.card.stages[0].checks.iter().all(|c| c.name != "program"));
+        assert!(events.iter().any(|e| matches!(e, TurnEvent::ToolResult { name, result } if name == "write_program" && result.contains("NameError"))));
     }
 
     #[tokio::test]
