@@ -287,7 +287,7 @@
       "architecture": "Qwen3.6 mixture-of-experts transformer, 35B total with about 3B active per token",
       "context_max": 262144,
       "default_ctx": 8192,
-      "kv_bytes_per_token": 0,
+      "kv_bytes_per_token": 20480,
       "capabilities": [
         "tools",
         "thinking",
@@ -319,7 +319,7 @@
       "architecture": "Qwen3.8 27B transformer; weights constrained to {-1, 0, +1}",
       "context_max": 262144,
       "default_ctx": 8192,
-      "kv_bytes_per_token": 0,
+      "kv_bytes_per_token": 65536,
       "capabilities": [
         "tools",
         "thinking",
@@ -352,7 +352,7 @@
       "architecture": "Qwen3.8 27B transformer",
       "context_max": 262144,
       "default_ctx": 8192,
-      "kv_bytes_per_token": 0,
+      "kv_bytes_per_token": 69632,
       "capabilities": [
         "tools",
         "thinking",
@@ -385,7 +385,7 @@
       "architecture": "Qwen3.6 mixture-of-experts transformer, 35B total with about 3B active per token",
       "context_max": 262144,
       "default_ctx": 8192,
-      "kv_bytes_per_token": 0,
+      "kv_bytes_per_token": 20480,
       "capabilities": [
         "tools",
         "thinking",

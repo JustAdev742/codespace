@@ -31,6 +31,18 @@ pub struct GgufInfo {
     pub embedding_length: Option<u64>,
     pub head_count: Option<u64>,
     pub head_count_kv: Option<u64>,
+    /// Width of one attention head's keys and of its values, when the file states them
+    /// (they need not equal embedding_length / head_count).
+    pub key_length: Option<u64>,
+    pub value_length: Option<u64>,
+    /// Hybrid models: one layer in every `full_attention_interval` keeps full attention and
+    /// the rest are recurrent, with a state that does not grow with the context.
+    pub full_attention_interval: Option<u64>,
+    /// Hybrid models that list it per layer instead: how many layers are not recurrent.
+    pub attention_layers: Option<u64>,
+    /// Extra next-token-prediction layers at the end of the stack (MTP heads).
+    pub nextn_predict_layers: Option<u64>,
+    pub sliding_window: Option<u64>,
     pub has_chat_template: bool,
     pub vocab_size: Option<u64>,
 }
@@ -42,6 +54,8 @@ enum Value {
     Other,
     S(String),
     ArrayLen(u64),
+    /// An array of booleans: how many are false.
+    Bools { falses: u64 },
 }
 
 struct Rd<R: Read> {
@@ -109,6 +123,16 @@ impl<R: Read> Rd<R> {
             9 => {
                 let inner = self.u32()?;
                 let n = self.u64()?;
+                if inner == 7 && n <= 1 << 20 {
+                    // Per-layer flags (for example which layers are recurrent) are short.
+                    let mut falses = 0u64;
+                    for _ in 0..n {
+                        if self.bytes::<1>()?[0] == 0 {
+                            falses += 1;
+                        }
+                    }
+                    return Ok(Value::Bools { falses });
+                }
                 if let Some(sz) = Self::scalar_size(inner) {
                     self.skip(sz.checked_mul(n).ok_or_else(|| Error::Invalid("GGUF array too large".into()))?)?;
                 } else if inner == 8 {
@@ -184,6 +208,15 @@ pub fn read_info(path: &Path) -> Result<GgufInfo> {
         embedding_length: u(&format!("{a}.embedding_length")),
         head_count: u(&format!("{a}.attention.head_count")),
         head_count_kv: u(&format!("{a}.attention.head_count_kv")),
+        key_length: u(&format!("{a}.attention.key_length")),
+        value_length: u(&format!("{a}.attention.value_length")),
+        full_attention_interval: u(&format!("{a}.full_attention_interval")),
+        attention_layers: match kv.get(&format!("{a}.attention.recurrent_layers")) {
+            Some(Value::Bools { falses }) => Some(*falses),
+            _ => None,
+        },
+        nextn_predict_layers: u(&format!("{a}.nextn_predict_layers")),
+        sliding_window: u(&format!("{a}.attention.sliding_window")),
         has_chat_template: kv.contains_key("tokenizer.chat_template"),
         vocab_size: match kv.get("tokenizer.ggml.tokens") {
             Some(Value::ArrayLen(n)) => Some(*n),
@@ -241,6 +274,42 @@ mod tests {
         assert_eq!(info.vocab_size, Some(2));
         assert!(info.has_chat_template);
         assert_eq!(info.tensor_count, 7);
+    }
+
+    #[test]
+    fn reads_the_attention_layout_of_a_hybrid_model() {
+        let mut b = Vec::new();
+        b.extend_from_slice(b"GGUF");
+        b.extend_from_slice(&3u32.to_le_bytes());
+        b.extend_from_slice(&0u64.to_le_bytes());
+        b.extend_from_slice(&5u64.to_le_bytes());
+        put_str(&mut b, "general.architecture");
+        b.extend_from_slice(&8u32.to_le_bytes());
+        put_str(&mut b, "qwen4exp");
+        put_str(&mut b, "qwen4exp.attention.key_length");
+        b.extend_from_slice(&4u32.to_le_bytes());
+        b.extend_from_slice(&256u32.to_le_bytes());
+        put_str(&mut b, "qwen4exp.full_attention_interval");
+        b.extend_from_slice(&4u32.to_le_bytes());
+        b.extend_from_slice(&4u32.to_le_bytes());
+        put_str(&mut b, "qwen4exp.attention.recurrent_layers");
+        b.extend_from_slice(&9u32.to_le_bytes());
+        b.extend_from_slice(&7u32.to_le_bytes());
+        b.extend_from_slice(&5u64.to_le_bytes());
+        b.extend_from_slice(&[1, 1, 1, 0, 0]);
+        put_str(&mut b, "qwen4exp.attention.compress_ratios");
+        b.extend_from_slice(&9u32.to_le_bytes());
+        b.extend_from_slice(&4u32.to_le_bytes());
+        b.extend_from_slice(&2u64.to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(&4u32.to_le_bytes());
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        f.write_all(&b).unwrap();
+        let info = read_info(f.path()).unwrap();
+        assert_eq!(info.key_length, Some(256));
+        assert_eq!(info.value_length, None);
+        assert_eq!(info.full_attention_interval, Some(4));
+        assert_eq!(info.attention_layers, Some(2), "two layers are not recurrent");
     }
 
     #[test]

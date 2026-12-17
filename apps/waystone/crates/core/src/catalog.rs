@@ -288,6 +288,8 @@ mod tests {
             assert!(matches!(m.license.as_str(), "Apache-2.0" | "MIT"), "{} has licence {}", m.id, m.license);
             assert!(!m.base.is_empty() && !m.publisher.is_empty() && !m.packager.is_empty(), "{} must credit its source", m.id);
             assert!(m.default_ctx <= m.context_max);
+            // The planner sizes the context's memory from this; 0 would fall back to a guess.
+            assert!(m.role == Role::Embed || m.kv_bytes_per_token > 0, "{} does not state its KV cache size", m.id);
             assert!(c.url(m).starts_with("https://huggingface.co/"));
             assert!(c.url(m).contains(&m.file.revision));
         }

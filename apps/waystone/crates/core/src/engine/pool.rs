@@ -49,13 +49,37 @@ impl LoadSpec {
     }
 }
 
-/// Upper bound on KV-cache bytes per context token from GGUF metadata (f16 keys and values).
-/// Hybrid architectures that keep full attention in only some layers use less than this.
+/// KV-cache bytes per context token from GGUF metadata, for f16 keys and values (0 = unknown).
+///
+/// Only layers with full attention grow with the context:
+/// - hybrid models (Qwen3.5, Qwen3.6 and others) mark the rest recurrent, by a fixed interval
+///   or a per-layer list. Next-token-prediction layers are counted as attention layers, which
+///   errs on the high side;
+/// - gpt-oss alternates full and sliding-window attention, and a sliding window's cache is
+///   bounded by the window, not the context;
+/// - any other sliding-window pattern is counted in full, which overstates it.
+///
+/// Head widths come from the file's key and value lengths when it gives them; Qwen3.5's
+/// 256-wide heads are not embedding_length / head_count.
 pub fn kv_bytes_per_token(info: &crate::gguf::GgufInfo) -> u64 {
-    match (info.block_count, info.embedding_length, info.head_count, info.head_count_kv) {
-        (Some(blocks), Some(embd), Some(heads), Some(kv_heads)) if heads > 0 => blocks * 2 * (embd / heads) * kv_heads * 2,
-        _ => 0,
+    let (Some(blocks), Some(heads), Some(kv_heads)) = (info.block_count, info.head_count, info.head_count_kv) else {
+        return 0;
+    };
+    if heads == 0 {
+        return 0;
     }
+    let width = info.embedding_length.map(|e| e / heads);
+    let (Some(k), Some(v)) = (info.key_length.or(width), info.value_length.or(width)) else {
+        return 0;
+    };
+    let nextn = info.nextn_predict_layers.unwrap_or(0).min(blocks);
+    let attention_layers = match (info.attention_layers, info.full_attention_interval) {
+        (Some(n), _) => n.min(blocks),
+        (None, Some(every)) if every > 0 => (blocks - nextn) / every + nextn,
+        _ if info.architecture.as_deref() == Some("gpt-oss") && info.sliding_window.is_some() => blocks.div_ceil(2),
+        _ => blocks,
+    };
+    attention_layers * kv_heads * (k + v) * 2
 }
 
 #[async_trait]
@@ -413,6 +437,50 @@ mod tests {
     use super::super::{CancellationToken, ChatOutcome, ChatRequest, Delta};
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// Layouts copied from the headers of the real files (December 2026).
+    #[test]
+    fn kv_size_counts_only_the_layers_that_grow_with_the_context() {
+        use crate::gguf::GgufInfo;
+        let qwen35 = |blocks, embd, heads, kv, every, nextn| GgufInfo {
+            architecture: Some("qwen35".into()),
+            block_count: Some(blocks),
+            embedding_length: Some(embd),
+            head_count: Some(heads),
+            head_count_kv: Some(kv),
+            key_length: Some(256),
+            value_length: Some(256),
+            full_attention_interval: Some(every),
+            nextn_predict_layers: nextn,
+            ..Default::default()
+        };
+        // Qwen3.5-4B: 8 of 32 layers have attention, 4 KV heads 256 wide. Matches the catalog.
+        assert_eq!(kv_bytes_per_token(&qwen35(32, 2560, 16, 4, 4, None)), 32 << 10);
+        // Qwen3.6-35B-A3B (qwen35moe): 10 of 40 layers, 2 KV heads.
+        assert_eq!(kv_bytes_per_token(&qwen35(40, 2048, 16, 2, 4, None)), 20 << 10);
+        // Qwen3.8-27B: 16 of its 64 main layers plus the prediction layer, counted in full.
+        assert_eq!(kv_bytes_per_token(&qwen35(65, 5120, 24, 4, 4, Some(1))), 17 * 4096);
+        // A per-layer list of recurrent layers wins over the interval: 11 attention layers.
+        let listed = GgufInfo { attention_layers: Some(11), ..qwen35(41, 2048, 16, 2, 4, Some(1)) };
+        assert_eq!(kv_bytes_per_token(&listed), 11 * 2048);
+        // gpt-oss-20b: half its 24 layers use a 128-token window. Matches the catalog.
+        let gpt_oss = GgufInfo {
+            architecture: Some("gpt-oss".into()),
+            block_count: Some(24),
+            embedding_length: Some(2880),
+            head_count: Some(64),
+            head_count_kv: Some(8),
+            key_length: Some(64),
+            value_length: Some(64),
+            sliding_window: Some(128),
+            ..Default::default()
+        };
+        assert_eq!(kv_bytes_per_token(&gpt_oss), 24 << 10);
+        // A plain transformer that states no head width: every layer, width embedding / heads.
+        let plain = GgufInfo { block_count: Some(32), embedding_length: Some(4096), head_count: Some(32), head_count_kv: Some(8), ..Default::default() };
+        assert_eq!(kv_bytes_per_token(&plain), 32 * 8 * 256 * 2);
+        assert_eq!(kv_bytes_per_token(&GgufInfo::default()), 0);
+    }
 
     struct FakeMemory {
         available: AtomicU64,
