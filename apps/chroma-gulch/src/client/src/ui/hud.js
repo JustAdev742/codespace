@@ -559,31 +559,41 @@ export function buildHud(ui) {
       if (send && text) ui.ctx.net.act('chat', { text });
     },
     /** At the fire on a computer the chat moves into the room the campfire leaves it (campfire.js), and grows, shrinks
-     *  and scrolls with the panels there; null brings it home. Moving a node drops its focus, so an open chat keeps it. */
+     *  and scrolls with the panels there; null brings it home. Moving a node drops its focus and its scroll, so an open
+     *  chat keeps the one, and a reader scrolled back keeps their distance from the newest line. */
     placeChat(slot) {
       if (chat.parentNode === (slot || el)) return;
       const typing = document.activeElement === chatInput;
+      if (chatLog.clientHeight) back = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight; // a room already hidden: as last seen
+      moving = true; // the blur a move makes is not the player putting the keyboard away
       if (slot) slot.append(chat); else el.insertBefore(chat, center);
-      pinned = true; fitChat();
+      moving = false;
+      chatLog.scrollTop = chatLog.scrollHeight - chatLog.clientHeight - back; fitChat();
       if (typing) chatInput.focus({ preventScroll: true });
     },
+    /** The chat is open and its field has the keyboard: what is typed goes there, not to the game or the fire. */
+    get typing() { return chatOpen && document.activeElement === chatInput; },
     causeText: (c) => CAUSES[c] || c,
     gangName: (id) => (GANGS[id] ? GANGS[id].name : ''),
   };
   // The log sits on its newest line unless the player has scrolled back to read, through new lines, a resize and a
-  // move into the campfire's column; when it holds more than it shows, its oldest line fades out at the top.
-  let pinned = true;
+  // move into the campfire's column and out of it; when it holds more than it shows, its oldest line fades out at the top.
+  let pinned = true, back = 0, moving = false; // back: how far the reader is from the newest line, as last seen on screen
   function fitChat() {
     if (pinned || !chatOpen) chatLog.scrollTop = chatLog.scrollHeight;
     toggle(chatLog, 'more', chatLog.scrollHeight > chatLog.clientHeight + 1);
+    if (chatLog.clientHeight) back = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight;
   }
-  chatLog.addEventListener('scroll', () => { pinned = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 6; }, { passive: true });
+  chatLog.addEventListener('scroll', () => {
+    if (!chatLog.clientHeight) return;
+    back = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight; pinned = back < 6;
+  }, { passive: true });
   if (typeof ResizeObserver === 'function') new ResizeObserver(fitChat).observe(chatLog);
   chatInput.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Enter') api.closeChat(true); else if (e.key === 'Escape') api.closeChat(false);
   });
-  // on a touch screen, putting the keyboard away (or tapping the valley) is Esc
-  chatInput.addEventListener('blur', () => { if (chatOpen && touchOn()) api.closeChat(false); });
+  // on a touch screen, putting the keyboard away (or tapping the valley) is Esc; the chat changing places is not
+  chatInput.addEventListener('blur', () => { if (chatOpen && touchOn() && !moving) api.closeChat(false); });
   return api;
 }

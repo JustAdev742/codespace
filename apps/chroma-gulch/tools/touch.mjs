@@ -7,7 +7,8 @@
 // the chat away; a finger on a title or lobby too tall for the screen scrolls it, wherever it lands
 // but a button, and a tap on the map marks a spot; an upright phone is asked to turn by a card that holds the focus; the banner and
 // the longest tips cover no panel and no button; and at the campfire, as the Cuckoo, the top
-// buttons, the chat, the vote and the stage's buttons can be seen and tapped.
+// buttons, the chat, the vote and the stage's buttons can be seen and tapped, and a finger coming
+// back after the keyboard keeps the chat open with what was typed.
 // It starts its own server unless given --url, and fails the run if any check fails.
 //   node tools/touch.mjs                                            # two phones and an iPad held both ways, every step
 //   node tools/touch.mjs --device "Pixel 7 landscape" --steps raid,fight --shots out/touch
@@ -498,6 +499,19 @@ async function play(devName, url) {
             const votes = await reachable('.evidence .act button');
             // the column stays on the sheet however narrow it is (the rows below scroll up to it, as rows do)
             c('at the campfire the vote column shows on the sheet', votes.some((b) => b.ok), votes.map((b) => `${b.name}${b.ok ? '' : ` under ${b.over}`}`).join(', ') || 'no vote buttons');
+            // a keyboard on the same screen (a tablet's, a touchscreen laptop's): Enter opens the chat in the fire's column,
+            // and a finger scrolling the talk brings the touch layout back, which takes the chat home and must not drop what
+            // was being typed
+            await ev(() => document.activeElement && document.activeElement.blur());
+            await page.keyboard.press('Enter');
+            const keys = await until(() => window.__cg.ui.hud.chatOpen && !window.__cg.touch.on, 5000, 'the chat from the keyboard').then(() => true, () => false);
+            await page.keyboard.type('half a thought at the fire');
+            const talk = await ev(() => { const r = document.querySelector('.hud-chat').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+            await drag(3, talk.x, talk.y, talk.x, talk.y + 30, 240);
+            await frames(3);
+            const after = await ev(() => { const i = document.querySelector('.hud-chat input'); return { open: window.__cg.ui.hud.chatOpen, typing: document.activeElement === i, text: i.value, touch: window.__cg.touch.on }; });
+            await ev(() => window.__cg.ui.hud.closeChat(false));
+            c('at the campfire a finger after the keyboard keeps the chat open and what was typed', keys && after.open && after.typing && after.text === 'half a thought at the fire' && after.touch, JSON.stringify({ keys, ...after }));
           }
         }
         if (k < 3) await dbg('skip');

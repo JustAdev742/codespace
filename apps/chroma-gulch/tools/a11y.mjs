@@ -131,7 +131,9 @@ async function smallWindows(page, state) {
 /** At the campfire in the same small windows, and one held upright: no panel covers another (the tally sheet, the Cuckoo's
  *  card, the stage, the banner, the chat), with the column scrolled to its top and to its foot; nothing runs off the side;
  *  the mouse reaches every Vote button and every card on the stage; and the talk's newest line can be read. These panels
- *  once covered each other in any window under about 1000x600. The fire's clock stops while the window changes shape. */
+ *  once covered each other in any window under about 1000x600. Then: a new line in the talk moves nothing under the pointer,
+ *  the Vote column pinned to a narrow sheet stays under its own heading, the emote menu opens over the panels, and a window
+ *  held upright has the stage before the sheet in the page as on screen. The fire's clock stops while the window changes shape. */
 async function campfireWindows(page, state) {
   await page.evaluate(() => {
     window.__cg.net.local.stop();
@@ -186,11 +188,38 @@ async function campfireWindows(page, state) {
         read = !!e && line.contains(e) && r.top >= 0 && r.bottom <= window.innerHeight;
       }
       col.scrollTop = 0;
-      return { overlaps: [...overlaps], sideways, wide, buttons: buttons.length, missed, card: seen(els.card), read, inColumn: col.contains(els.chat) };
+      // a new line in the talk moves nothing under the pointer: in a window held upright each one once pushed the stage
+      // and the sheet down a line, under a click aimed at someone's Vote
+      const tops = () => [els.stage, els.sheet, q('.evidence .act button:not([hidden])')].map((k) => (k ? k.getBoundingClientRect().top : 0));
+      const was = tops();
+      window.__cg.ui.hud.chatLine('Hank', 'One more thing about that crate, and then I am done');
+      const still = tops().every((t, i) => Math.abs(t - was[i]) < 0.5);
+      // pinned to the side of a sheet narrower than its table, the Vote column stays under its own heading and at the
+      // sheet's edge, scrolled either way: no other heading over it, no count beside it
+      const act = q('.evidence tbody td.act'), vhead = q('.evidence thead th:last-child'), pinned = window.getComputedStyle(act).position === 'sticky';
+      let voteCol = true;
+      for (const x of [0, els.sheet.scrollWidth]) {
+        els.sheet.scrollLeft = x;
+        const a = act.getBoundingClientRect(), v = vhead.getBoundingClientRect(), edge = els.sheet.getBoundingClientRect().left + els.sheet.clientLeft + els.sheet.clientWidth;
+        if (Math.abs(a.left - v.left) > 1 || Math.abs(a.right - v.right) > 1 || (pinned && a.right < edge - 1)) voteCol = false;
+      }
+      els.sheet.scrollLeft = 0;
+      // held upright, the window draws the night's business above the sheet: the page, and so Tab, goes the same way
+      const upright = window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
+      const order = !!(els.stage.compareDocumentPosition(els.sheet) & window.Node.DOCUMENT_POSITION_FOLLOWING) && els.stage.getBoundingClientRect().top < els.sheet.getBoundingClientRect().top;
+      // the emote menu (B) opens over the fire's panels
+      window.__cg.ui.toggleEmotes(true);
+      const emotes = [...document.querySelectorAll('.emotes .emote')];
+      const hit = emotes.filter((k) => { const r = k.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === k || k.contains(e)); }).length;
+      window.__cg.ui.toggleEmotes(false);
+      return { overlaps: [...overlaps], sideways, wide, buttons: buttons.length, missed, card: seen(els.card), read, inColumn: col.contains(els.chat), still, voteCol, pinned, upright, order, emotes: `${hit}/${emotes.length}`, allEmotes: hit === emotes.length && hit > 0 };
     });
     check(`${state} at ${w}x${h} (${what}): no panel covers another${m.card ? ', the Cuckoo\'s card included' : ''}, nothing off the side, and the mouse reaches all ${m.buttons} of its buttons`,
       !m.overlaps.length && m.sideways <= 0 && m.wide <= 0 && !m.missed.length && m.buttons > 0, JSON.stringify(m));
     check(`${state} at ${w}x${h}: the talk's newest line can be read, in the campfire's column`, m.read && m.inColumn, JSON.stringify({ read: m.read, inColumn: m.inColumn }));
+    check(`${state} at ${w}x${h}: a new line in the talk moves nothing under the pointer, and the Vote column${m.pinned ? ', pinned to the side,' : ''} stays under its own heading`, m.still && m.voteCol, JSON.stringify({ still: m.still, voteCol: m.voteCol }));
+    check(`${state} at ${w}x${h}: the emote menu opens over the fire's panels, every emote in reach of the mouse`, m.allEmotes, m.emotes);
+    if (m.upright) check(`${state} at ${w}x${h}: the stage comes before the sheet in the page, as it is drawn, so Tab takes it first`, m.order);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(250);

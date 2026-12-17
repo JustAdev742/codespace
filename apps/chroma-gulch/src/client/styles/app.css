@@ -356,7 +356,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
    7.5rem tall), however short the window */
 .tip { position: absolute; left: 50%; bottom: max(17vh, calc(4vh + 8.5rem)); transform: translateX(-50%); max-width: min(40rem, 86vw); padding: 0.5rem 0.95rem; font-size: 1rem; line-height: 1.35; text-align: center; border-color: var(--gold); animation: tip-in 0.3s var(--ease); }
 @keyframes tip-in { from { opacity: 0; transform: translate(-50%, 0.5rem); } to { opacity: 1; transform: translateX(-50%); } }
-.emotes { position: absolute; left: 50%; bottom: 25vh; transform: translateX(-50%); padding: 0.45rem 0.8rem; display: flex; gap: 0.9rem; flex-wrap: wrap; justify-content: center; max-width: 92vw; font-size: 0.95rem; }
+.emotes { position: absolute; z-index: 3; left: 50%; bottom: 25vh; transform: translateX(-50%); padding: 0.45rem 0.8rem; display: flex; gap: 0.9rem; flex-wrap: wrap; justify-content: center; max-width: 92vw; font-size: 0.95rem; } /* over the campfire's cards, which come later in the page, as the touch bar is */
 .finder { position: absolute; inset: 9vh 14vw; pointer-events: none; }
 .finder i { position: absolute; width: 2.4rem; height: 2.4rem; border: 4px solid rgba(255, 255, 255, 0.9); filter: drop-shadow(0 0 2px #000); }
 .finder .c1 { left: 0; top: 0; border-right: 0; border-bottom: 0; } .finder .c2 { right: 0; top: 0; border-left: 0; border-bottom: 0; }
@@ -448,7 +448,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
    always has the whole of its column. Each keeps to its own box and scrolls inside it: in a small window nothing lies
    over anything else. */
 .campui { position: absolute; inset: 0; display: grid; grid-template-columns: var(--sheet-w) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 1rem; padding: var(--sheet-top) max(1.2vw, env(safe-area-inset-right)) max(3vh, env(safe-area-inset-bottom)) max(1.2vw, env(safe-area-inset-left)); }
-.campui .panel { pointer-events: auto; padding: 0.9rem 1.1rem 1rem; }
+.campui .panel { --pad-x: 1.1rem; pointer-events: auto; padding: 0.9rem var(--pad-x) 1rem; }
 .camp-sheet { position: relative; grid-column: 1; grid-row: 2; align-self: start; max-height: 100%; overflow: auto; font-size: 0.92rem; container-type: inline-size; } /* relative: its hidden "Vote" heading is placed against it, not the screen */
 .camp-sheet .head { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
 .camp-sheet .head h3 { margin: 0; }
@@ -465,11 +465,15 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .evidence th:first-child { text-align: left; }
 .evidence tbody tr { height: 2.15rem; } /* a row with a vote button and a row without one stand the same height */
 @container (max-width: 36.9rem) { .evidence th, .evidence td { padding-inline: 0.14rem; } .evidence thead th { letter-spacing: 0; } }
-/* narrower than its table: the rider and the vote stay put while the counts scroll between them */
+/* narrower than its table: the rider and the vote stay put while the counts scroll between them, each under a heading of
+   its own (the Vote column's is blank, and covers the headings passing under it). The table reaches out over the sheet's
+   side padding and pads its end cells instead, so the pinned columns stand at the sheet's edges: a count that has gone
+   under one does not show again beside it */
 @container (max-width: 31rem) {
-  .evidence tbody th, .evidence thead th:first-child, .evidence .act { position: sticky; z-index: 1; background: linear-gradient(var(--tint, transparent), var(--tint, transparent)) var(--paper); }
-  .evidence tbody th, .evidence thead th:first-child { left: 0; box-shadow: 5px 0 5px -5px rgba(43, 26, 18, 0.4); }
-  .evidence .act { right: 0; padding-left: 0.3rem; box-shadow: -5px 0 5px -5px rgba(43, 26, 18, 0.4); } /* an edge for the counts to pass under */
+  .evidence { width: calc(100% + 2 * var(--pad-x)); margin-inline: calc(-1 * var(--pad-x)); }
+  .evidence tbody th, .evidence thead th:first-child, .evidence thead th:last-child, .evidence .act { position: sticky; z-index: 1; background: linear-gradient(var(--tint, transparent), var(--tint, transparent)) var(--paper); }
+  .evidence tbody th, .evidence thead th:first-child { left: calc(-1 * var(--pad-x)); padding-left: var(--pad-x); box-shadow: 5px 0 5px -5px rgba(43, 26, 18, 0.4); }
+  .evidence thead th:last-child, .evidence td.act { right: calc(-1 * var(--pad-x)); padding-left: 0.3rem; padding-right: var(--pad-x); box-shadow: -5px 0 5px -5px rgba(43, 26, 18, 0.4); } /* an edge for the counts to pass under */
 } /* a narrow window holds the sheet under its width: the columns close up */
 .evidence .btn.small { padding: 0.12rem 0.55rem; border-width: 2px; font-size: 0.85rem; box-shadow: 0 2px 0 var(--ink); } /* slim enough to sit inside that row */
 .evidence tbody th { font-weight: 600; }
@@ -572,8 +576,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
    column scrolls. It starts below the banner, so what scrolls up goes out of sight rather than over the banner. */
 @media (orientation: portrait) and (max-width: 900px) {
   .campui { display: flex; flex-direction: column; gap: 0.6rem; top: var(--sheet-top); padding-top: 0; padding-bottom: max(2vh, env(safe-area-inset-bottom)); overflow-y: auto; }
-  .camp-talk { flex: none; min-height: 0; } /* the chat at its own height, in the column */
-  .camp-talk > .hud-chat .log { max-height: 22vh; }
+  .camp-talk { flex: none; height: calc(22vh + 2.4rem); min-height: 0; } /* the chat at a height of its own, in the column: a new line, or the chat opening, moves nothing under it */
   .camp-secret { width: auto; margin: 0; flex: none; }
   .camp-sheet { align-self: stretch; max-height: none; flex: 0 1 auto; min-height: 4rem; }
   .camp-bottom { flex: none; }
@@ -581,7 +584,8 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
   .camp-stage .choices { grid-template-columns: 1fr; }
   .camp-stage .or { justify-self: center; }
   .hud.camp .hud-center { left: 0; }
-  /* a window: the night's business first, under the card, and the whole sheet below it rather than a sliver of it */
+  /* a window: the night's business first, under the card, and the whole sheet below it rather than a sliver of it.
+     campfire.js puts the page in the same order, so Tab goes the way it is drawn */
   :root:not(.touch) .camp-bottom { order: 1; }
   :root:not(.touch) .camp-sheet { order: 2; flex: none; }
   :root.touch.phone .campui { top: calc(var(--sheet-top) + var(--tbar-h, 46px) + 8px); } /* the banner sits under the top buttons */

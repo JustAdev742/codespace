@@ -50,7 +50,7 @@ export function buildCampfire(ui) {
   const talk = h('div.camp-talk');
   const el = h('div.campui', { hidden: true }, sheet, secret, h('div.camp-bottom', talk, stage));
 
-  let active = false, sub = '', clock = 0, iAccused = false, cardWon = null;
+  let active = false, day = 0, sub = '', clock = 0, iAccused = false, cardWon = null;
   let voteButtons = [];
   // tally
   let eggEls = [], revealed = 0, counts = [0, 0, 0], tallyNote = null, tallyNums = null, tallyDone = false;
@@ -107,12 +107,15 @@ export function buildCampfire(ui) {
       show(btn, can && id !== state.myId && !!r && r.team === TEAM.POSSE);
     }
   }
-  /** The Cuckoo's card, on screen only for the Cuckoo, from the moment the fire is lit. */
+  /** The Cuckoo's card, on screen only for the Cuckoo, from the moment the fire is lit until it goes out: it comes and goes
+   *  with the fire, not with the talk, so the tally sheet under it never jumps. The room takes the card back as the poll is
+   *  settled; it stays up through the result all the same. */
   function refreshSecret(s) {
     const card = state.me && state.me.ck && state.me.ck.card;
-    const on = !!card && !!s.poll && card.poll === s.poll.id && sub !== 'result' && sub !== 'tally';
+    const on = !!card && !!s.poll && card.poll === s.poll.id;
+    if (!on && sub === 'result' && secret._w) return;
     show(secret, on);
-    if (!on) return;
+    if (!on) { secret._w = null; return; }
     const want = s.poll[card.want];
     if (secret._w !== want.label) {
       secret._w = want.label;
@@ -286,31 +289,50 @@ export function buildCampfire(ui) {
     }
   }
 
+  // Y, N, 1 and 2 work with the chat open too, once its field has let go of the keyboard (a click on the fire's buttons);
+  // a number the open emote menu has taken (ui.js) is not a vote as well
   window.addEventListener('keydown', (e) => {
-    if (!active || ui.hud.chatOpen || ui.modal || e.repeat || e.target.tagName === 'INPUT') return;
+    if (!active || ui.modal || e.repeat || e.defaultPrevented || e.target.tagName === 'INPUT') return;
     if (sub === 'vote') { if (e.code === 'KeyY') cast(true, true); else if (e.code === 'KeyN') cast(false, true); }
     else if (sub === 'poll' && iVote() && ui.emoteEl.hidden && (e.code === 'Digit1' || e.code === 'Digit2')) { net.act('poll', { side: e.code === 'Digit1' ? 'a' : 'b' }); audio()?.play('ui.click'); }
   });
 
   // At the fire the chat is the talk. On a computer it moves into the room the layout leaves it above the stage;
   // a touch screen's layout leaves none, and there the chat keeps its own place by the thumbs.
-  const placeChat = () => ui.hud.placeChat(active && !ui.touch ? talk : null);
+  // A window held upright (app.css) draws the night's business first and the tally sheet under it; every other layout
+  // draws the sheet first. The page follows the drawing, so Tab and a screen reader take them in the order they are seen.
+  const upright = window.matchMedia ? window.matchMedia('(orientation: portrait) and (max-width: 900px)') : { matches: false };
+  function place() {
+    ui.hud.placeChat(active && !ui.touch ? talk : null);
+    const last = upright.matches && !ui.touch;
+    if ((el.lastChild === sheet) === last) return;
+    const had = sheet.contains(document.activeElement) ? document.activeElement : null, { scrollTop, scrollLeft } = sheet;
+    if (last) el.append(sheet); else el.prepend(sheet);
+    sheet.scrollTop = scrollTop; sheet.scrollLeft = scrollLeft;
+    if (had) had.focus({ preventScroll: true });
+  }
+  function setActive(on) {
+    if (on === active) return;
+    active = on; show(el, on);
+    sub = ''; iAccused = false; cardWon = null; tallyDone = false; secret._w = null;
+    if (on) { day = state.g.day; show(sheetBody, true); }
+    else place(); // lit, the chat moves in at the end of update, once the stage is drawn and the chat's room has its size
+  }
 
   return {
     el,
     get wantsMouse() { return active; },
-    setActive(on) {
-      if (on === active) return;
-      active = on; show(el, on);
-      sub = ''; iAccused = false; cardWon = null; tallyDone = false; secret._w = null;
-      if (on) show(sheetBody, true);
-      placeChat();
-    },
-    hide() { active = false; sub = ''; show(el, false); placeChat(); },
+    setActive,
+    /** Into the layout of the moment: ui.js calls it as touch comes on or goes off, before that layout hides the field being typed in. */
+    place,
+    hide() { active = false; sub = ''; show(el, false); place(); },
     update(dt) {
-      if (active) placeChat(); // a finger or a mouse can take over mid-fire
       const g = state.g, s = g.s;
-      if (!active || g.ph !== PHASE.CAMPFIRE || !s || !s.tally) return;
+      // the snapshot's phase has the last word: a line that drops as the fire is lit or put out comes back to no 'phase'
+      // event, and one down for a whole day comes back to the next night's fire
+      const lit = g.ph === PHASE.CAMPFIRE;
+      if (lit !== active || (lit && g.day !== day)) { setActive(false); setActive(lit); }
+      if (!active || !s || !s.tally) { if (active) place(); return; }
       if (g.sub !== sub) {
         if (!sub) fillSheet(s);
         sub = g.sub; clock = g.st;
@@ -327,6 +349,7 @@ export function buildCampfire(ui) {
         default: break;
       }
       refreshSecret(s);
+      place(); // last, with the stage drawn; a finger or a mouse can take over mid-fire, and a window can be stood upright
     },
     onEvent(ev) {
       if (!active) return;

@@ -44,6 +44,7 @@ export class UI {
     this.hud.el.append(this.tipEl, this.emoteEl);
     this.root.append(this.menu.el, this.lobby.el, this.hud.el, this.camp.el, this.map.el, this.results.el, this.layer);
     window.addEventListener('keydown', (e) => this._key(e), true);
+    window.addEventListener('pointerdown', () => { this._pointed = true; }, true); // a click leaves the focus on what it pressed; Tab (_key) puts it there
     // every control answers: a tick as the pointer finds it, a click as it is pressed
     const control = (e) => (e.target instanceof Element ? e.target.closest('button, .choice, [role="button"], summary, select, input[type="range"], input[type="checkbox"], .card') : null);
     let hovered = null;
@@ -74,7 +75,10 @@ export class UI {
   /** Whether the controls on screen are the touch ones (touch.js), so words name buttons, not keys. */
   get touch() { return !!this.ctx.input?.touch.on; }
   /** Touch went on or off, or the screen changed shape. */
-  onTouch() { this.hud?.layout(this.touch && document.documentElement.classList.contains('phone'), this.tipEl); }
+  onTouch() {
+    this.camp?.place(); // now, not next frame: a touch layout hides the fire's column, and the field being typed in with it
+    this.hud?.layout(this.touch && document.documentElement.classList.contains('phone'), this.tipEl);
+  }
   /** True while something on screen owns the mouse and keyboard. */
   get blocking() { return this.screen !== 'game' || !!this.modal || this.map.open || this.hud.chatOpen || this.results.open; }
   /** True while the mouse should be a cursor rather than the camera. */
@@ -144,10 +148,19 @@ export class UI {
   onLobby(msg) { this.lobby.update(msg); }
 
   _key(e) {
+    if (e.key === 'Tab') this._pointed = false;
     if (this.screen !== 'game') { if (e.key === 'Escape' && this.modal) this.closeOverlay(); return; }
     if (!this.emoteEl.hidden && /^Digit[1-8]$/.test(e.code)) { this.emote(EMOTES[Number(e.code.slice(5)) - 1][0]); e.preventDefault(); return; }
+    // An open chat whose field has let go of the keyboard to a click (on the fire's buttons, say) keeps Enter: it sends
+    // what was typed, rather than pressing again the button the click left the focus on. A button Tab went to is pressed,
+    // as anywhere. Escape is as it is with the chat shut.
+    if (e.key === 'Enter' && this.hud.chatOpen && !this.hud.typing && (this._pointed || e.target === document.body) && !this.modal && !this.map.open && !this.results.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+      this.hud.closeChat(true);
+      e.preventDefault(); e.stopPropagation();
+      return;
+    }
     if (e.key === 'Escape') {
-      if (this.hud.chatOpen) return;
+      if (this.hud.typing) return; // the field's own: it shuts the chat
       if (this.modal) this.closeOverlay();
       else if (this.map.open && this.map.mode !== 'plan') this.map.close();
       else if (!this.results.open) this.pause();
