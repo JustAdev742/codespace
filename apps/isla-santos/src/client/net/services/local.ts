@@ -37,7 +37,12 @@ export const DEFAULT_SP_NAME = 'Player';
 /** Hooks into the running game that the save layer needs (position, vitals). */
 export interface LocalWorldHooks {
   /** Current position/heading and vitals to store, or null when there is no player yet. */
-  capture(): { position: { x: number; y: number; z: number; heading: number } | null; health: number; armor: number } | null;
+  capture(): {
+    position: { x: number; y: number; z: number; heading: number } | null;
+    health: number;
+    armor: number;
+    clock?: { hours: number; day: number };
+  } | null;
 }
 
 export class LocalServices implements GameServices {
@@ -127,6 +132,7 @@ export class LocalServices implements GameServices {
         if (cap.position) g.world.position = cap.position;
         g.world.health = Math.max(0, Math.min(100, cap.health));
         g.world.armor = Math.max(0, Math.min(100, cap.armor));
+        if (cap.clock) g.world.clock = { hours: Math.max(0, Math.min(24, cap.clock.hours)), day: Math.max(1, Math.floor(cap.clock.day)) };
       }
       this.#econ.businesses(); // persist production up to now
       g.savedAtMs = this.now();

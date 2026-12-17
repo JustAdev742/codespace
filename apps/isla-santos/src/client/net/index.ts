@@ -1,5 +1,5 @@
 import type { BootOptions } from '../boot';
-import { LocalPlayerToken, WalletToken, WorldQueryToken, type WalletApi } from '../core/contracts';
+import { GameClockToken, LocalPlayerToken, WalletToken, WorldQueryToken, type WalletApi } from '../core/contracts';
 import type { Context } from '../core/context';
 import { token } from '../core/context';
 import { EngineToken, Phase, type Engine, type System } from '../core/engine';
@@ -55,7 +55,8 @@ export async function registerServices(boot: BootOptions): Promise<void> {
   } else {
     const local = await LocalServices.open(new SaveStore(await openKv()));
     services = local;
-    engine.add(new LocalSaveSystem(local, boot.mode === 'freeroam'));
+    // The address bar's time= (tests, screenshots) wins over the save's clock.
+    engine.add(new LocalSaveSystem(local, boot.mode === 'freeroam', !boot.params.has('time')));
   }
   provideServices(ctx, services);
   registerServicesDebug(services);
@@ -79,8 +80,8 @@ function provideServices(ctx: Context, s: GameServices): void {
 
 /**
  * Single-player bookkeeping: play time (while not paused), the autosave timer, a save when
- * the tab is hidden, and — in free roam — putting the player back where the save left them
- * once the world around that spot is ready.
+ * the tab is hidden, the clock as the save left it, and — in free roam — putting the player
+ * back where the save left them once the world around that spot is ready.
  */
 class LocalSaveSystem implements System {
   readonly name = 'local-save';
@@ -90,12 +91,15 @@ class LocalSaveSystem implements System {
   #acc = 0;
   #restorePending: boolean;
   #restoreWaitS = 0;
+  #clockPending: boolean;
 
   constructor(
     readonly services: LocalServices,
     restorePosition: boolean,
+    private readonly restoreClock = true,
   ) {
     this.#restorePending = restorePosition && services.game.world.position !== null;
+    this.#clockPending = restoreClock && services.game.world.clock !== undefined;
   }
 
   init(ctx: Context): void {
@@ -106,12 +110,17 @@ class LocalSaveSystem implements System {
         const lp = ctx.tryGet(LocalPlayerToken);
         if (!lp) return null;
         const s = lp.snapshot();
-        return { position: { x: s.position.x, y: s.position.y, z: s.position.z, heading: s.heading }, health: s.health, armor: s.armor };
+        const clock = ctx.tryGet(GameClockToken);
+        return {
+          position: { x: s.position.x, y: s.position.y, z: s.position.z, heading: s.heading }, health: s.health, armor: s.armor,
+          ...(clock ? { clock: { hours: clock.timeOfDay(), day: clock.day() } } : {}),
+        };
       },
     };
     this.services.loaded.on((g) => {
       this.#restorePending = g.world.position !== null;
       this.#restoreWaitS = 0;
+      this.#clockPending = this.restoreClock && g.world.clock !== undefined;
     });
     document.addEventListener('visibilitychange', this.#onHidden);
   }
@@ -119,6 +128,11 @@ class LocalSaveSystem implements System {
   update(dt: number): void {
     if (!this.#engine.paused) this.services.addPlayTime(dt);
     if (this.#restorePending) this.#restore(dt);
+    if (this.#clockPending) {
+      this.#clockPending = false;
+      const saved = this.services.game.world.clock;
+      if (saved) this.#ctx.tryGet(GameClockToken)?.setClock?.(saved.hours, saved.day);
+    }
     const interval = this.services.save.autosaveIntervalS;
     if (interval <= 0) return;
     this.#acc += dt;

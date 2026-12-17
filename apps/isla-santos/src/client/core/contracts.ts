@@ -146,6 +146,8 @@ export interface GameClockApi {
   weather(): string;
   /** Jump to a time of day (sleeping, missions). */
   setTimeOfDay?(hours: number): void;
+  /** Set the clock exactly, day included (loading a save). */
+  setClock?(hours: number, day: number): void;
   /** Hold a weather (missions); null returns to the forecast. */
   setWeather?(id: string | null): void;
   /** Game hours that pass per real second of play. */

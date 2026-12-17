@@ -38,6 +38,8 @@ export interface SaveWorldState {
   position: { x: number; y: number; z: number; heading: number } | null;
   health: number;
   armor: number;
+  /** The game clock when saved (absent in saves made before it was kept). */
+  clock?: { hours: number; day: number };
 }
 
 export interface SaveGame {
@@ -127,6 +129,7 @@ export const SaveSchema = z.object({
     position: z.object({ x: z.number(), y: z.number(), z: z.number(), heading: z.number() }).nullable(),
     health: z.number().min(0).max(100),
     armor: z.number().min(0).max(100),
+    clock: z.object({ hours: z.number().min(0).max(24), day: z.number().int().min(1) }).optional(),
   }),
   playTimeS: z.number().min(0),
   savedAtMs: Ms,

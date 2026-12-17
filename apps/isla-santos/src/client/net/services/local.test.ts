@@ -73,11 +73,12 @@ describe('LocalServices', () => {
   it('keeps save slots: manual save, load, new character, delete', async () => {
     const store = new SaveStore(new MemoryKv());
     const s = await LocalServices.open(store, now);
-    s.hooks = { capture: () => ({ position: { x: 61, y: 12, z: 140, heading: 1 }, health: 80, armor: 10 }) };
+    s.hooks = { capture: () => ({ position: { x: 61, y: 12, z: 140, heading: 1 }, health: 80, armor: 10, clock: { hours: 21.5, day: 3 } }) };
     await s.save.save('slot1');
     clock += 60_000;
     expect((await s.save.slots()).map((x) => x.slot)).toEqual(['slot1']);
     expect((await store.read('slot1'))?.save.world.position).toEqual({ x: 61, y: 12, z: 140, heading: 1 });
+    expect((await store.read('slot1'))?.save.world.clock).toEqual({ hours: 21.5, day: 3 });
 
     // a second character goes to the next free slot and becomes the current game
     const c = await s.profile.create('Mara Quint', DEFAULT_APPEARANCE);

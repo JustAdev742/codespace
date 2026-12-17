@@ -181,6 +181,7 @@ export class AtmosphereSystem implements System, AtmosphereApi {
       // Clear skies until the weather stage; a held weather is remembered for it.
       weather: () => 'clear',
       setTimeOfDay: (hours) => this.clock.skipTo(hours),
+      setClock: (hours, day) => this.clock.set(hours, day),
       setWeather: (id) => {
         this.#heldWeather = id;
       },

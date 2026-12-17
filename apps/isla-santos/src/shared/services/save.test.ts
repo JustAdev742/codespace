@@ -12,6 +12,15 @@ describe('save format', () => {
     expect(back.vehicles).toHaveLength(1);
   });
 
+  it('keeps the clock, and loads saves made before it was kept', () => {
+    const s = newSave({ name: 'Rosa', nowMs: 1_000 });
+    expect(s.world.clock).toBeUndefined();
+    expect(loadSave(JSON.parse(JSON.stringify(s))).world.clock).toBeUndefined();
+    s.world.clock = { hours: 19.25, day: 4 };
+    expect(loadSave(JSON.parse(JSON.stringify(s))).world.clock).toEqual({ hours: 19.25, day: 4 });
+    expect(() => loadSave({ ...s, world: { ...s.world, clock: { hours: 30, day: 4 } } })).toThrow(SaveError);
+  });
+
   it('migrates a v1 document to the current version', () => {
     const v1 = { version: 1, name: 'Old Timer', cash: 900.7, bank: 4000, xp: 1200, vehicles: ['vehicle:halden_civica', 'vehicle:brisa_sereno'], position: [10, 2, -30], savedAtMs: 5_000, playTimeS: 600 };
     const s = loadSave(v1);
