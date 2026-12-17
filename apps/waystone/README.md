@@ -58,9 +58,9 @@ exact instructions and multi-step reasoning, and close to it on long documents, 
 context, tool calls, data extraction and saying "I don't know". Waystone in Balanced mode
 solves 20 more tasks than the 2B model in about the same time, and 8 fewer than the 4B in
 about half its time. Where a check or a tool applies it beats both: 9 of 12 maths tasks,
-against 6 and 4. Where the check is weak it does not: on code it trusted the smaller model
-and scored 4 of 14, against 9 for the 4B. Section 6 of `docs/MEASUREMENTS.md` has the causes
-and `docs/ROADMAP.md` the fixes.
+against 6 and 4 (`eval/results/waystone-balanced.jsonl`). Where the check is weak it does
+not: on code it trusted the smaller model and scored 4 of 14, against 9 for the 4B. Section 6
+of `docs/MEASUREMENTS.md` has the causes and `docs/ROADMAP.md` the fixes.
 
 On Trail's 22 coding and debugging tasks alone (section 4.1 of `docs/MEASUREMENTS.md`):
 
@@ -110,12 +110,14 @@ model. From the command line instead:
 ## On an iPhone
 
 The web app is the same interface, built for the browser, with llama.cpp compiled to
-WebAssembly. Open it in Safari, tap Share (on iOS 26, More first), then Add to Home Screen.
+WebAssembly. Open https://waystone-k5vs.onrender.com/ in Safari, tap Share (on iOS 26, More
+first), then Add to Home Screen.
 No Apple account or developer certificate is involved, and it updates itself: when a new
 version is published it says "Update ready" and switches when you tap Reload now. Install a
 model from the Home Screen app, not from the Safari tab, because the two keep separate
 storage. The phone catalog is the four models up to 1.3 GB, and everything works offline
-once a model is installed. Building, hosting on GitHub Pages and what has and has not been
+once a model is installed. On an iPhone the models run on the processor, because Safari's
+WebGPU cannot run this llama.cpp build. Building, publishing and what has and has not been
 verified are in `docs/WEB.md`.
 
 ## Privacy
