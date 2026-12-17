@@ -59,7 +59,7 @@ impl App {
     /// Classify a request and plan it without running anything. This is the planner the app
     /// uses, on the models installed and the calibration stored on this device.
     pub async fn preview(&self, text: &str, mode: Option<Mode>, model: Option<&str>, has_tools: bool) -> Result<Preview> {
-        let classification = route::classify(&ClassifyInput { text, has_documents: false, has_tools, has_schema: false, studio: "chat", previous: None });
+        let classification = route::classify(&ClassifyInput { text, has_documents: false, has_tools, has_schema: false, studio: "chat", previous: None, earlier: "" });
         let mode = mode.unwrap_or(self.settings().mode);
         let Planned { plan, .. } = self.plan_for(&classification, mode, model, 220 + estimate_tokens(text), 0).await?;
         let competence = self.hub.competence()?;
@@ -94,7 +94,8 @@ impl App {
             _ => return Err(Error::Invalid("The last message must come from the user or be a tool result.".into())),
         };
         let question = if user.is_empty() { history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default() } else { user.clone() };
-        let classification = route::classify(&ClassifyInput { text: &question, has_documents: false, has_tools: !req.tools.is_empty(), has_schema: req.json_schema.is_some(), studio: "chat", previous: None });
+        let earlier = route::earlier_user_text(history.iter().filter(|m| m.role == "user" && m.content != question).map(|m| m.content.as_str()));
+        let classification = route::classify(&ClassifyInput { text: &question, has_documents: false, has_tools: !req.tools.is_empty(), has_schema: req.json_schema.is_some(), studio: "chat", previous: None, earlier: &earlier });
 
         let settings = self.settings();
         let mode = req.mode.unwrap_or(settings.mode);

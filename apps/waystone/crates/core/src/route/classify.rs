@@ -152,6 +152,25 @@ pub struct ClassifyInput<'a> {
     pub studio: &'a str,
     /// Kind of the previous turn, for short follow-ups ("and in Rust?").
     pub previous: Option<TaskKind>,
+    /// Earlier user messages of the conversation, oldest first (see [`earlier_user_text`]):
+    /// a short question can rest on facts stated in them.
+    pub earlier: &'a str,
+}
+
+/// The earlier user messages worth reading for classification: the last three, at most
+/// 3,000 characters, oldest first.
+pub fn earlier_user_text<'m>(messages: impl DoubleEndedIterator<Item = &'m str>) -> String {
+    let mut picked: Vec<&str> = Vec::new();
+    let mut size = 0;
+    for m in messages.rev().take(3) {
+        if size + m.len() > 3000 {
+            break;
+        }
+        size += m.len();
+        picked.push(m);
+    }
+    picked.reverse();
+    picked.join("\n")
 }
 
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -182,14 +201,17 @@ pattern!(number, r"\d[\d,]*(?:\.\d+)?");
 pattern!(reason_words, r"\b(therefore|deduce|deduction|logic|logical|puzzle|riddle|must be|cannot be|can't be|exactly one|at least|at most|neither|either|taller|shorter|older|younger|heavier|lighter|faster|slower|left of|right of|next to|between|before|after|first|last|truth|lies?|liar|always|never|if and only if|implies|assume|contradiction|which of|who is|who was|who owns|whose|in what order|arrange|schedule|seating|sits|ranking|step by step|explain why|prove|conclude|valid|invalid|syllogism|necessarily|possible|impossible)\b");
 pattern!(instruct_words, r"\b(exactly \w+ (words?|lines?|sentences?|bullets?|bullet points?|items?|paragraphs?|characters?|letters?)|(no|not) more than \w+ (words?|lines?|sentences?)|at most \w+ (words?|lines?|sentences?)|in \w+ (words?|sentences?) or (less|fewer)|do not use|don't use|without using|avoid the (word|letter)|each line|every line|one per line|per line|must (start|begin|end)|(start|begin|end)s? with|in (uppercase|lowercase|all caps|capital letters)|as a (markdown )?table|markdown table|numbered list|bulleted list|nothing else|one word|single word|alphabetical(ly)? order|alphabetically|reverse order|separated by|comma-separated|no punctuation|respond with only|reply with only|answer with only|output only)\b");
 pattern!(create_words, r"\b(story|stories|poem|haiku|limerick|sonnet|lyrics|essay|blog post|brainstorm|ideas?|slogan|tagline|names? for|pitch|outline|speech|toast|email|letter|tweet|caption|dialogue|scene|character|plot|metaphor|joke|pun|rewrite|rephrase|paraphrase|draft|compose|product description|cover letter|press release)\b");
-pattern!(factual_lead, r"^(who|what|when|where|which|whose|how (old|tall|big|many people|long ago)|in (what|which) year|name the|is it true|did|does|was|were|is|are)\b");
+pattern!(factual_lead, r"^(who|what|when|where|which|whose|why (did|does|do|is|was|were|are|has|have)|how (old|tall|big|many people|long ago|did|does|do)|in (what|which) year|name the|is it true|did|does|was|were|is|are)\b");
+pattern!(personal, r"\b(my|our|me|mine|i|i'm|i've|we|we're|us|ours)\b");
+pattern!(passage_ref, r"\b(?:(?:using|based|relying)(?: only)? (?:on )?|only (?:using|from) |according to |from |in )(?:this|the|that) (?:passage|text|article|report|document|excerpt|paragraph|notes|memo|email|story|table|transcript)\b|\b(?:passage|text|article|excerpt|paragraph|table) (?:above|below)\b");
 pattern!(proper_noun, r"\b[A-Z][a-z]{2,}(?: [A-Z][a-z]+)*\b");
 pattern!(year, r"\b(1[5-9]\d{2}|20\d{2})\b");
 pattern!(summary_heading, r"(?m)^[ \t]*(?:#+[ \t]*)?(?:\*\*)?(?:executive |brief |short |one-line )?(?:summary|key points|main points|recap|tl;?dr|overview)(?:\*\*)?[ \t]*:?[ \t]*$");
 pattern!(open_tag, r"<([A-Za-z][\w-]*)(?:\s[^<>]*)?>");
-pattern!(definite_question, r"\b(?:(?:on|in|at|by|from|after|until|for) (?:which|what) \w+|which (?:single |one )?(?:day|date|time|hour|minute|week|month|year|number|amount|order|position|place|seat|floor|room|house|box|jar|bag|door|person|one|colou?r|pet|team|player|label|city|car|switch|card|coin|step)s?\b|how (?:many|much|long|far|old|often|fast|tall|heavy|high|deep)|who (?:is|was|sits|lives|owns|has|wins|won|must|could|can|did|will|ends|finishes|comes|gets|lied|lies)|whose|what (?:day|date|time|year|number|age|order|colou?r|position|place|percentage|fraction|share|is the (?:total|sum|difference|product|number|probability|chance|minimum|maximum|smallest|largest|least|most|value|remainder|answer))|what (?:does|do|did|must|will|should) .{1,60}(?:contain|hold|cost|weigh|be|say|ask|get|earn|pay|own|have)\b|in what order|is it possible|can (?:all|both|every))");
+pattern!(definite_question, r"\b(?:(?:on|in|at|by|from|after|until|for) (?:which|what) \w+|which (?:single |one )?(?:day|date|time|hour|minute|week|month|year|number|amount|order|position|place|seat|floor|room|house|box|jar|bag|door|person|one|colou?r|pet|team|player|label|city|car|switch|card|coin|step)s?\b|how (?:many|much|long|far|old|often|fast|tall|heavy|high|deep)|who (?:is|was|sits|lives|owns|has|wins|won|must|could|can|did|will|ends|finishes|comes|gets|lied|lies)|whose|what (?:day|date|time|year|number|age|order|colou?r|position|place|percentage|fraction|share|(?:is|was|are|were) (?:the|my|our|your|their|his|her) (?:total|sum|difference|product|number|probability|chance|minimum|maximum|smallest|largest|least|most|value|remainder|answer|bill|balance|change|cost|price|score|count))|what (?:does|do|did|must|will|should) .{1,60}(?:contain|hold|cost|weigh|be|say|ask|get|earn|pay|own|have)\b|in what order|is it possible|can (?:all|both|every))");
 pattern!(rule_words, r"\b(each|every|only|exactly|all|none|no one|nobody|both|neither|either|wrong|wrongly|true|false|truth|lies|lying|always|never|must|cannot|can't|at least|at most|more than|less than|fewer than|twice|half|same|different|directly|immediately|single)\b");
 pattern!(material_words, r"\b(according to|based on|using the|from the|in the (?:report|text|passage|document|notes|article|memo|email|letter|transcript|log|table|minutes)|(?:report|text|passage|document|notes|article|memo|transcript) (?:above|below)|list (?:every|all|each)|identify|which of the)\b");
+pattern!(number_word, r"\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|hundred|thousand|dozen|half|twice|double|triple|quarter)\b");
 pattern!(rate_words, r"\b(each|every|per|a|an) (day|night|hour|minute|second|week|month|year|turn|round|step|lap|page|mile|km|kilometre|kilometer|metre|meter)s?\b");
 
 fn detect_language(low: &str, text: &str) -> Option<String> {
@@ -314,12 +336,14 @@ fn stated_problem(text: &str) -> Option<bool> {
         return None;
     }
     let setup_low = setup.join(" ").to_lowercase();
-    let numbers = number().find_iter(&setup.join(" ")).count() + number().find_iter(&question).count();
+    let digits = number().find_iter(&setup.join(" ")).count() + number().find_iter(&question).count();
+    // "Delayed by one day" and "twice as many" state quantities too.
+    let numbers = digits + number_word().find_iter(&setup_low).count();
     let rules = rule_words().find_iter(&setup_low).count();
     let rates = rate_words().is_match(&setup_low) || rate_words().is_match(&question);
     let names = setup.iter().map(|s| names_inside(s)).sum::<usize>().max(distinct_names(&setup.join(" ")));
     let evidence = usize::from(setup.len() >= 2) + usize::from(numbers >= 2) + usize::from(rules >= 2) + usize::from(names >= 3) + usize::from(rates);
-    (evidence >= 2).then_some(numbers >= 2)
+    (evidence >= 2).then_some(digits >= 2)
 }
 
 /// Classify one request.
@@ -346,7 +370,14 @@ pub fn classify(input: &ClassifyInput) -> Classification {
     let question = text.contains('?');
     let instruction = instruction_part(text).to_lowercase();
     let summary_asked = asks_for_summary(&instruction);
-    let problem = if long_text || input.has_documents { None } else { stated_problem(text) };
+    let problem = if long_text || input.has_documents {
+        None
+    } else {
+        // A short question can rest on facts the asker gave in earlier messages.
+        stated_problem(text).or_else(|| (chars < 400 && !input.earlier.trim().is_empty()).then(|| stated_problem(&format!("{}\n{text}", input.earlier))).flatten())
+    };
+    // A question about supplied text; "rewrite the text below" is an instruction, not a question.
+    let about_a_passage = chars > 120 && instruction.contains('?') && passage_ref().is_match(&instruction);
 
     let wants_json = json || input.has_schema;
     let only = input.has_schema || (json && only_json().is_match(&low));
@@ -377,6 +408,9 @@ pub fn classify(input: &ClassifyInput) -> Classification {
     } else if long_text && (question || material_words().is_match(&instruction)) {
         note("long passage with a question");
         TaskKind::Grounded
+    } else if about_a_passage && !summary_asked {
+        note("a question about the passage supplied");
+        TaskKind::Grounded
     } else if (instruct_score >= 1 && math_score < 3) || instruct_score >= 2 {
         note("strict formatting rules");
         TaskKind::Instruct
@@ -395,7 +429,7 @@ pub fn classify(input: &ClassifyInput) -> Classification {
     } else if create_words().is_match(&low) {
         note("open-ended writing");
         TaskKind::Create
-    } else if chars < 220 && question && factual_lead().is_match(low.trim_start()) && (proper_noun().find_iter(text).count() >= 2 || year().is_match(text) || proper_noun().find_iter(text).skip(1).next().is_some()) {
+    } else if chars < 220 && question && !personal().is_match(&low) && factual_lead().is_match(low.trim_start()) && (proper_noun().find_iter(text).count() >= 2 || year().is_match(text) || proper_noun().find_iter(text).skip(1).next().is_some()) {
         note("a factual question with nothing to check against");
         TaskKind::Factual
     } else if chars < 60 && input.previous.is_some_and(|p| matches!(p, TaskKind::Code | TaskKind::Debug | TaskKind::Math | TaskKind::Reason | TaskKind::Grounded)) {
@@ -554,6 +588,47 @@ mod tests {
         assert_eq!(kind(&format!("{}\n\nSummarise the memo above in three bullet points.", memo("Notes"))), TaskKind::Summarize);
         assert_eq!(kind(&format!("Can you give me the gist of this?\n\n{}", memo("Notes"))), TaskKind::Summarize);
         assert_eq!(kind(&format!("TL;DR please:\n<memo>{}</memo>", memo("Summary"))), TaskKind::Summarize);
+    }
+
+    fn with_earlier(text: &str, earlier: &[&str]) -> TaskKind {
+        let earlier = earlier_user_text(earlier.iter().copied());
+        classify(&ClassifyInput { text, studio: "chat", earlier: &earlier, ..Default::default() }).kind
+    }
+
+    /// A short question can rest on facts given earlier in the conversation.
+    #[test]
+    fn questions_that_rest_on_earlier_messages() {
+        let shop = ["I bought 3 notebooks at $4 each for the kids.", "Then I picked up a pen for $2 and a ruler for $1.50."];
+        assert_eq!(with_earlier("What is my total so far?", &shop), TaskKind::Math);
+        let flight = ["My flight leaves on Tuesday at 9am from Leeds.", "The airline just told me it is delayed by one day, same time."];
+        assert!(matches!(with_earlier("Which day do I fly now?", &flight), TaskKind::Reason | TaskKind::Math));
+        assert_eq!(with_earlier("What should I pack?", &["I'm planning a trip to Japan in April."]), TaskKind::Chat);
+        assert_eq!(with_earlier("Thanks, that's helpful!", &shop), TaskKind::Chat);
+    }
+
+    /// Questions about the asker's own life cannot be world knowledge; "why did" questions
+    /// about named things can be.
+    #[test]
+    fn factual_means_about_the_world() {
+        assert_ne!(kind("When is my mother's birthday?"), TaskKind::Factual);
+        assert_ne!(kind("Which day is my interview with Harlow Ltd?"), TaskKind::Factual);
+        assert_eq!(kind("Why did Marie Curie win the Nobel Prize in Literature?"), TaskKind::Factual);
+        assert_eq!(kind("How did the Roman Empire fall?"), TaskKind::Factual);
+    }
+
+    /// A question about a short passage the request supplies is answered from the passage.
+    #[test]
+    fn questions_about_a_supplied_passage() {
+        let library = "Using only this passage, who founded the library? The Halden library opened in 1902 with 4,000 books. \
+                       It moved to the old corn exchange in 1931 and was extended in 1988, when the reading room was added.";
+        assert_eq!(kind(library), TaskKind::Grounded);
+        let club = "According to the text below, how many members does the club have?\n\nThe Riverside Chess Club meets on \
+                    Tuesdays and Thursdays. It was founded in 1974 and has 48 members, 12 of them juniors.";
+        assert_eq!(kind(club), TaskKind::Grounded);
+        assert_eq!(kind("Is the moon a planet? Answer in exactly two sentences, and do not use the letter q anywhere in either of them, please."), TaskKind::Instruct);
+        assert_eq!(kind("Rewrite the text below in uppercase and replace every space with an underscore. Output only the result.\n\nthe quick brown fox jumps"), TaskKind::Instruct);
+        // Without a reference to supplied text, the same numbers make a problem to work out.
+        assert_eq!(kind("A club has 48 members and 12 of them are juniors. How many members are not juniors?"), TaskKind::Math);
     }
 
     #[test]

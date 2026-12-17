@@ -230,6 +230,7 @@ impl App {
             .collect();
         let previous_user = earlier.iter().rev().find(|m| m.role == "user").map(|m| m.content.as_str());
         let previous_kind = earlier.iter().rev().find(|m| m.role == "assistant").and_then(|m| m.route.as_ref()).and_then(|r| r.get("kind")).and_then(|k| k.as_str()).and_then(TaskKind::parse);
+        let earlier_user = route::earlier_user_text(earlier.iter().filter(|m| m.role == "user").map(|m| m.content.as_str()));
         let mode = req.mode.or_else(|| conv.mode.as_deref().and_then(Mode::parse)).unwrap_or(settings.mode);
         let pinned = req.model.clone().or_else(|| conv.pinned_model.clone());
         let history_tokens: usize = history.iter().map(|m| estimate_tokens(&m.content) + 6).sum();
@@ -280,7 +281,7 @@ impl App {
                 }
             }
             let library = req.use_library.unwrap_or(conv.studio == "research") && self.store.count_library(conv.project_id.as_deref())? > 0;
-            let classify = |has_documents: bool| route::classify(&ClassifyInput { text: &text, has_documents, has_tools: false, has_schema: false, studio: &conv.studio, previous: previous_kind });
+            let classify = |has_documents: bool| route::classify(&ClassifyInput { text: &text, has_documents, has_tools: false, has_schema: false, studio: &conv.studio, previous: previous_kind, earlier: &earlier_user });
             let plain = classify(false);
             let about_documents = matches!(plain.kind, TaskKind::Chat | TaskKind::Factual | TaskKind::Grounded | TaskKind::Summarize | TaskKind::Extract | TaskKind::Reason) || mentions_documents(&text);
             let in_play = !user_msg.attachments.is_empty() || library || (!attached.is_empty() && about_documents);

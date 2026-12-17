@@ -568,7 +568,7 @@ impl App {
 
         // An agent turn is coding work whatever the wording; keep the classifier's reading of
         // it when that is already code or debugging.
-        let mut classification = route::classify(&ClassifyInput { text: input.text, has_documents: false, has_tools: false, has_schema: false, studio: "code", previous: input.previous_kind });
+        let mut classification = route::classify(&ClassifyInput { text: input.text, has_documents: false, has_tools: false, has_schema: false, studio: "code", previous: input.previous_kind, earlier: "" });
         if !matches!(classification.kind, TaskKind::Code | TaskKind::Debug) {
             classification.kind = TaskKind::Code;
         }

@@ -74,6 +74,8 @@ where the constraints are memory, battery and seconds rather than dollars:
 | On-device calibration: competence per kind of task and the quality of the checks, measured on the user's own hardware | Built |
 | Verification-first escalation with a visible route card | Built |
 | An arithmetic audit that recomputes sums a model wrote in prose | Built |
+| Tests written from the request alone, without seeing the code, run against every version; in Max mode the version that does best is kept (after CodeT) | Built |
+| A quantitative answer worked out a second time by a program the model writes, run in the sandbox (after PAL) | Built |
 | A speed predictor from one memory-bandwidth probe (the "bandwidth law") | Built, constant fitted on one machine |
 | Conversations stored independently of any model (Waypoint), so the model can change between two messages | Built |
 | A coding agent whose "verified" means a build or test succeeded after its last edit | Built |
@@ -144,7 +146,12 @@ Every request goes through the same five steps.
 reasoning, arithmetic, writing code, debugging, strict formatting, extraction to JSON,
 answering from documents, summarising, creative writing, factual questions, tool use) and
 one of three difficulty levels. It runs in microseconds and uses no model. Its reasons are
-listed on the route card.
+listed on the route card. Two rules matter more than the others. Words such as "summary" count
+only in the asker's own instruction, not in material the request supplies, so a question about
+a pasted report with a "Summary" heading is answered from the report. And a stated problem, a
+few sentences of facts followed by a question with one definite answer (a day, a number, a
+person), is filed as reasoning or arithmetic, never as conversation, which would send it to
+the smallest model.
 
 **2. Gather the candidates.** For each installed chat model: does it fit in memory right
 now (possibly after unloading an idle model), is it already loaded, how fast is it on this
@@ -190,8 +197,8 @@ This formula has consequences that a fixed "small model first" rule does not:
 | Strategy | Used for | What happens |
 |---|---|---|
 | direct | chat, writing, facts | Answer; reasoning tokens if the mode allows |
-| calc | arithmetic | The model is given an exact calculator and calls it for every operation |
-| code_check | writing code, debugging | The code is run in the sandbox with smoke checks derived from the request; a failure is sent back for one repair |
+| calc | arithmetic | The model is given an exact calculator and calls it for every operation. It also writes a short program that computes the answer from the request; the sandbox runs it and the two answers are compared |
+| code_check | writing code, debugging | The code is run in the sandbox: smoke checks derived from the request, the tests the request states, and otherwise tests the model writes from the request without seeing the code. A crash is sent back for repair; a disagreement with written tests, which may be wrong themselves, hands the task on. In Max mode four versions are written and the one that does best on the tests, and agrees most with the others, is kept |
 | structured | extraction | The reply must parse as JSON, and where a schema is supplied the engine constrains output to it |
 | grounded | documents | Passages are numbered; citations are checked against what was supplied |
 | agent | Code Studio | A loop with file and command tools (section 5) |
@@ -218,8 +225,10 @@ What the planner takes into account, against the list in the brief:
 | Privacy | There is no remote route to choose (section 8) |
 | Is a larger model necessary | The utility comparison itself |
 
-**Calibration.** `waystone calibrate`, or the Calibrate button in Models, runs 50 built-in
-tasks with known answers on a model, through this same pipeline. It stores the pass rate
+**Calibration.** `waystone calibrate`, or the Calibrate button in Models, runs 62 built-in
+tasks with known answers on a model, through this same pipeline. Fourteen of them are coding
+tasks and ten debugging tasks, eight of those at the size of real requests: easy tasks alone
+rated a 2B and a 4B model equal at coding, while the larger is far better on real requests. It stores the pass rate
 per kind and what the checks did with right and wrong answers. The calibration tasks are
 separate from Trail, and the builder refuses any overlap, so published scores are not
 measured on what the planner learned from. Everyday use adds to the picture: how fast each

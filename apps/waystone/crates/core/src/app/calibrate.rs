@@ -72,7 +72,7 @@ impl Task {
     /// Does the planner see this task as a coding request that carries its own tests?
     fn has_tests(&self) -> bool {
         let text = self.messages.iter().rev().find(|m| m.role == "user").map(|m| m.content.as_str()).unwrap_or("");
-        route::classify(&ClassifyInput { text, has_documents: false, has_tools: !self.tools.is_empty(), has_schema: false, studio: "chat", previous: None }).has_tests
+        route::classify(&ClassifyInput { text, has_documents: false, has_tools: !self.tools.is_empty(), has_schema: false, studio: "chat", previous: None, earlier: "" }).has_tests
     }
 
     fn chat_messages(&self) -> Vec<ChatMessage> {
@@ -341,7 +341,7 @@ mod tests {
         let mut wrong = Vec::new();
         for t in set {
             let text = &t.messages.last().unwrap().content;
-            let c = route::classify(&ClassifyInput { text, has_documents: false, has_tools: !t.tools.is_empty(), has_schema: false, studio: "chat", previous: None });
+            let c = route::classify(&ClassifyInput { text, has_documents: false, has_tools: !t.tools.is_empty(), has_schema: false, studio: "chat", previous: None, earlier: "" });
             if c.kind.as_str() != t.kind {
                 wrong.push(format!("{}: meant {}, classified {}", t.id, t.kind, c.kind.as_str()));
             }
