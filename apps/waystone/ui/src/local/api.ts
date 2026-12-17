@@ -3,7 +3,7 @@
 // Routes that need the desktop (folders, code execution, calibration, documents) answer as
 // "not in this build", which the interface already knows how to show.
 
-import type { AppEvent, Capabilities, Conversation, Hardware, Privacy, Status, Studio, TurnEvent, TurnRequest } from '../api/types';
+import type { AppEvent, Capabilities, Conversation, CustomApi, Hardware, Privacy, Status, Studio, TurnEvent, TurnRequest } from '../api/types';
 import { answer } from './answer';
 import type { WebCatalog } from './catalog';
 import type { Db } from './db';
@@ -13,6 +13,7 @@ import { EventBus } from './events';
 import type { ModelFiles } from './files';
 import { ApiFailure, attachment, eventStream, failure, json, ok, toFailure } from './http';
 import { ModelManager } from './models';
+import { RemoteApis, isApiId } from './remote';
 import { exportMarkdown } from './prompt';
 import { MemoryMarks, Queue, Runtime, type LoadMarks } from './runtime';
 import { LocalStore } from './store';
@@ -46,6 +47,8 @@ export const WEB_CAPABILITIES: Capabilities = {
   import_model: false,
   capsules: false,
   embeddings: false,
+  custom_models: true,
+  custom_apis: true,
 };
 
 type Handler = (match: RegExpExecArray, request: ParsedRequest) => Promise<Response> | Response;
@@ -64,6 +67,7 @@ export class LocalApi {
   readonly bus = new EventBus();
   readonly runtime: Runtime;
   readonly models: ModelManager;
+  readonly apis: RemoteApis;
   private readonly turns = new Map<string, AbortController>();
   private readonly queue = new Queue();
   private readonly routes: [string, RegExp, Handler][];
@@ -86,6 +90,7 @@ export class LocalApi {
       origin: deps.origin,
       now: this.now,
     });
+    this.apis = new RemoteApis(this.store, this.now);
     this.routes = this.table();
     this.ready = this.start(marks);
   }
@@ -155,6 +160,11 @@ export class LocalApi {
       // models
       ['GET', r('/api/models'), async () => json(await this.models.views())],
       ['POST', r('/api/models/import'), none],
+      ['POST', r('/api/models/custom/find'), async (_m, req) => json(await this.models.findCustom(String((req.body as { link?: unknown } | undefined)?.link ?? '')))],
+      ['POST', r('/api/models/custom'), (_m, req) => this.addCustomModel(req.body)],
+      ['GET', r('/api/apis'), async () => json(await this.apis.list())],
+      ['POST', r('/api/apis'), async (_m, req) => (await this.apis.add(req.body).then((api) => (this.bus.emit({ type: 'models_changed' }), json(api, 201))))],
+      ['DELETE', r(`/api/apis/${id}`), async (m) => (await this.apis.remove(param(m)), this.bus.emit({ type: 'models_changed' }), ok())],
       ['POST', r(`/api/models/${id}/install`), async (m) => (await this.models.install(param(m)), json({ ok: true }, 202))],
       ['POST', r(`/api/models/${id}/cancel`), (m) => (this.models.cancel(param(m)), ok())],
       ['POST', r(`/api/models/${id}/load`), (m) => this.load(param(m))],
@@ -347,7 +357,7 @@ export class LocalApi {
     if ('pinned_model' in b && b.pinned_model !== undefined) {
       if (b.pinned_model !== null) {
         const modelId = String(b.pinned_model);
-        if (!(await this.store.installedModel(modelId))) throw ApiFailure.notFound(`The model "${modelId}" is not installed.`);
+        if (isApiId(modelId) ? !(await this.apis.get(modelId)) : !(await this.store.installedModel(modelId))) throw ApiFailure.notFound(`The model "${modelId}" is not installed.`);
         conversation.pinned_model = modelId;
       } else {
         conversation.pinned_model = null;
@@ -388,6 +398,7 @@ export class LocalApi {
         store: this.store,
         runtime: this.runtime,
         models: this.models,
+        apis: this.apis,
         budget: () => this.budget(),
         today: this.deps.today ?? (() => new Date()),
         now: this.now,
@@ -436,11 +447,13 @@ export class LocalApi {
 
   // ---- privacy ----
 
-  privacyStatement(): string[] {
+  privacyStatement(apis: CustomApi[] = []): string[] {
     const origin = this.deps.origin;
     return [
-      'Every answer is generated on this device, inside this browser. Waystone has no remote inference path.',
-      `This app talks only to the site it came from (${origin}), which serves the app and its updates, and to Hugging Face (huggingface.co) only when you install a model. Hugging Face may send the file from its own download servers. Each download is listed here.`,
+      apis.length === 0
+        ? 'Every answer is generated on this device, inside this browser. You have not added a service (Models, Services you add), so nothing you write leaves this device.'
+        : `Answers are generated on this device, except in a conversation you set to use a service you added: ${apis.map((a) => `${a.name} (${a.host})`).join(', ')}. Those conversations send their messages to that service; saved memory is never sent. Each request is listed here.`,
+      `This app talks only to the site it came from (${origin}), which serves the app and its updates, and to Hugging Face (huggingface.co) only when you look up or install a model. Hugging Face may send the file from its own download servers. Each download is listed here.`,
       'There is no account, no analytics, no telemetry, no crash reporting and no third-party CDN: the app, its fonts and the llama.cpp engine all come from that same site.',
       `Conversations, memories, projects and settings are kept in this browser's IndexedDB, and models in its private file system, for ${origin} only. Nothing is synced to another device.`,
     ];
@@ -448,14 +461,23 @@ export class LocalApi {
 
   private async privacy(): Promise<Response> {
     const settings = await this.store.settings();
-    const report: Privacy = { offline: settings.offline, egress: await this.store.egress(), audit: await this.store.audit(), statement: this.privacyStatement() };
+    const report: Privacy = { offline: settings.offline, egress: await this.store.egress(), audit: await this.store.audit(), statement: this.privacyStatement(await this.apis.list()) };
     return json(report);
+  }
+
+  private async addCustomModel(body: unknown): Promise<Response> {
+    const b = (body ?? {}) as { repo?: unknown; revision?: unknown; file?: unknown };
+    if (typeof b.repo !== 'string' || typeof b.revision !== 'string' || typeof b.file !== 'string') throw ApiFailure.invalid('Send the repository, the commit and the file name from the list.');
+    const id = await this.models.addCustom(b.repo, b.revision, b.file);
+    return json({ id }, 202);
   }
 
   private async erase(body: unknown): Promise<Response> {
     if (!body || (body as { confirm?: unknown }).confirm !== 'erase') throw ApiFailure.invalid('To delete everything, send {"confirm": "erase"}.');
     for (const id of [...this.turns.keys()]) this.stop(id);
     await this.store.eraseUserData();
+    await this.apis.clear();
+    this.bus.emit({ type: 'models_changed' });
     return ok();
   }
 }

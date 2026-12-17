@@ -3,7 +3,7 @@
 // - the files it serves itself: llama.cpp's two WebAssembly builds, the phone catalog, the icons
 //   and the web app manifest;
 // - the tags that make it installable on an iPhone (Safari: Share, Add to Home Screen) and the
-//   Content-Security-Policy that keeps it talking only to its own site and Hugging Face;
+//   Content-Security-Policy that keeps it off plain-http hosts other than this device;
 // - the service worker, generated after the bundle is written, with the SHA-256 of every file it
 //   will store, so each version of the app is stored whole or not at all;
 // - 404.html, a copy of the page: static hosts such as Render and GitHub Pages answer an address
@@ -22,8 +22,13 @@ import type { PrecacheEntry, SwManifest } from '../src/web/sw-core.ts';
 
 const fromUi = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 
-/** The page may connect only to its own site and to Hugging Face (and its download servers). */
-export const CONNECT_POLICY = "connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co";
+/**
+ * Where the page may connect: its own site, Hugging Face (and its download servers), and, for the
+ * services a user adds themselves (src/local/remote.ts), any https address or a server on this
+ * device. The app sends nothing to a service until the user chooses it for a conversation; the
+ * policy cannot name hosts the user has not typed yet.
+ */
+export const CONNECT_POLICY = "connect-src 'self' https: http://localhost:* http://127.0.0.1:*";
 
 /** "/codespace/app" or "codespace/app/" → "/codespace/app/"; empty → "/". */
 export function sitePath(base: string | undefined): string {

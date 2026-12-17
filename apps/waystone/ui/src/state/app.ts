@@ -3,7 +3,7 @@
 
 import { ApiError, bootstrapToken, errorMessage, hasToken, isAbort, onUnauthorized } from '../api/client';
 import * as ep from '../api/endpoints';
-import type { AppEvent, Approval, CalibrationState, Capabilities, DownloadProgress, ModelView, Project, Settings, Status, Theme } from '../api/types';
+import type { AppEvent, Approval, CalibrationState, Capabilities, CustomApi, DownloadProgress, ModelView, Project, Settings, Status, Theme } from '../api/types';
 import { createStore, useStore } from '../lib/store';
 
 export type AuthState = 'checking' | 'ok' | 'missing' | 'unauthorized' | 'unreachable';
@@ -29,6 +29,8 @@ export interface AppState {
   status: Status | null;
   models: ModelView[] | null;
   modelsError: string | null;
+  /** Services the user added (web app); empty where there are none or the build has none. */
+  apis: CustomApi[];
   projects: Project[];
   /** The project new work goes into. Null means "no project". A per-device preference. */
   currentProjectId: string | null;
@@ -89,6 +91,7 @@ export const appStore = createStore<AppState>({
   status: null,
   models: null,
   modelsError: null,
+  apis: [],
   projects: [],
   currentProjectId: readLocal(PROJECT_KEY),
   downloads: {},
@@ -170,6 +173,13 @@ export async function refreshModels(): Promise<void> {
     appStore.set((state) => ({ ...state, models, modelsError: null, downloads: { ...downloads, ...activeOnly(state.downloads) } }));
   } catch (error) {
     appStore.patch({ modelsError: errorMessage(error) });
+  }
+  if (capabilitiesOf(appStore.get().status).custom_apis) {
+    try {
+      appStore.patch({ apis: await ep.listApis() });
+    } catch {
+      // Kept as it was; the models page shows its own errors.
+    }
   }
 }
 
@@ -472,7 +482,7 @@ export type Capability = Exclude<keyof Capabilities, 'platform'>;
 
 /** Whether this build of Waystone can do something (the web app cannot open folders, for one). */
 export function useCapability(name: Capability): boolean {
-  return useApp((state) => capabilitiesOf(state.status)[name]);
+  return useApp((state) => capabilitiesOf(state.status)[name] === true);
 }
 
 /** True in the web app, where models run in the browser on this device. */

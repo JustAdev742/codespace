@@ -1,7 +1,7 @@
 // The composer: a multiline message box with the choices that belong to a message (mode,
 // which model, what to attach) and the one primary action of the screen: Send.
 
-import { ArrowUp, Check, ChevronDown, FileText, Paperclip, Pin, Route as RouteIcon, Square, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, CloudUpload, FileText, Paperclip, Pin, Route as RouteIcon, Square, X } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { errorMessage, IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
@@ -60,6 +60,7 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
   const installed = useApp((state) => state.status?.installed ?? 0);
   const engineFound = useApp((state) => state.status?.engine.found ?? true);
   const models = useApp((state) => state.models);
+  const apis = useApp((state) => state.apis);
   // The web app has no document library and cannot open folders: no attachments, no agent.
   const documents = useCapability('documents');
   const workspaces = useCapability('workspaces');
@@ -88,7 +89,10 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
   const chat = installedChatModels(models);
   const mode: Mode = draft.mode ?? conversation?.mode ?? settings?.mode ?? 'balanced';
   const pinnedId = conversation ? conversation.pinned_model : draft.pin;
-  const pinned = pinnedId ? (chat.find((model) => model.id === pinnedId) ?? null) : null;
+  const pinnedModel = pinnedId ? (chat.find((model) => model.id === pinnedId) ?? null) : null;
+  // A service the user added and chose here: the only way a message leaves the device.
+  const pinnedApi = pinnedId ? (apis.find((api) => api.id === pinnedId) ?? null) : null;
+  const pinned = pinnedModel ?? pinnedApi;
   const uploading = draft.uploads.some((upload) => upload.error === null);
   const canSend = draft.text.trim() !== '' && !answering && !uploading;
   const agentOn = studio === 'code' && workspaces && draft.agent && !!hasWorkspace;
@@ -154,7 +158,7 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
     void ep.deleteDocument(id).catch(() => undefined);
   };
 
-  if (installed === 0) {
+  if (installed === 0 && apis.length === 0) {
     return (
       <div className="composer composer--blocked">
         <p>
@@ -306,7 +310,7 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
             label="Which model answers"
             trigger={(props) => (
               <button type="button" className="btn btn--sm btn--quiet composer__pin" {...props} title={pinned ? `${pinned.name} answers every message here; routing is off.` : 'Wayfinder picks the model for each message.'}>
-                {pinned ? <Pin className="icon icon--sm" aria-hidden /> : <RouteIcon className="icon icon--sm" aria-hidden />}
+                {pinnedApi ? <CloudUpload className="icon icon--sm" aria-hidden /> : pinned ? <Pin className="icon icon--sm" aria-hidden /> : <RouteIcon className="icon icon--sm" aria-hidden />}
                 <span className="truncate">{pinned ? pinned.name : 'Wayfinder'}</span>
                 <ChevronDown className="icon icon--sm" aria-hidden />
               </button>
@@ -330,6 +334,22 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
                 </span>
               </MenuItem>
             ))}
+            {apis.length > 0 && (
+              <>
+                <MenuSeparator />
+                <MenuLabel>Services you added: messages leave this device</MenuLabel>
+                {apis.map((api) => (
+                  <MenuItem key={api.id} checked={pinned?.id === api.id} onSelect={() => void setPin(api.id)} icon={pinned?.id === api.id ? <Check className="icon" aria-hidden /> : <CloudUpload className="icon" aria-hidden />}>
+                    <span className="menu__two">
+                      <span>Always {api.name}</span>
+                      <span className="menu__sub">
+                        {api.model} at {api.host}
+                      </span>
+                    </span>
+                  </MenuItem>
+                ))}
+              </>
+            )}
           </Menu>
 
           {studio === 'research' && documents && (
@@ -360,6 +380,14 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
         </div>
       </div>
       <div className="composer__under">
+        {pinnedApi && (
+          <p className="composer__remote" role="note">
+            <CloudUpload className="icon icon--sm" aria-hidden />
+            <span>
+              Messages here are sent to <strong>{pinnedApi.host}</strong> ({pinnedApi.model}), with this conversation so far. Choose Wayfinder to keep them on this device.
+            </span>
+          </p>
+        )}
         {note && <p className="composer__standing">{note}</p>}
         {!coarse && (
           <p className="composer__hint" id={hintId}>

@@ -38,6 +38,7 @@ function loadedSummary(loaded: LoadedInfo[], models: ModelView[] | null): { text
 
 function DeviceDetails({ status, downloads, models, connected, onNavigate }: { status: Status; downloads: DownloadProgress[]; models: ModelView[] | null; connected: boolean; onNavigate: () => void }) {
   const inBrowser = useInBrowser();
+  const apis = useApp((state) => state.apis);
   // Fixed at build time, so the desktop build carries none of the web app's wording.
   const web = IN_BROWSER && inBrowser;
   const [busy, setBusy] = useState<string | null>(null);
@@ -80,7 +81,11 @@ function DeviceDetails({ status, downloads, models, connected, onNavigate }: { s
 
   return (
     <div className="devicepanel">
-      <p className="devicepanel__lead">Every answer is generated on this device. Waystone has no remote inference path.</p>
+      <p className="devicepanel__lead">
+        {apis.length === 0
+          ? 'Every answer is generated on this device. Waystone has no remote inference path.'
+          : `Answers are generated on this device, except in a conversation you set to use a service you added (${apis.map((api) => api.host).join(', ')}).`}
+      </p>
 
       {!connected && (
         <div className="notice notice--caution" role="status">

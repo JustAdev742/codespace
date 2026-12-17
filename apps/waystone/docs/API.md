@@ -271,7 +271,7 @@ why, what each stage did, and whether the answer passed its checks.
   "retrieval": "whole_document" | null,
   "dropped_turns": 0,                   // earlier turns that no longer fit the model's context
   "stopped": false,
-  "local": true,                        // always true: there is no remote inference path
+  "local": true,                        // false only in the web app, for an answer from a service the user added
   "agent": null                         // agent turns: { steps: AgentStep[], changed_files: string[],
                                         //   rounds: number, hit_limit: boolean }
 }
