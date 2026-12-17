@@ -11,8 +11,8 @@ Confidence levels as everywhere: VERIFIED, IMPLEMENTABLE, EXPERIMENTAL, RESEARCH
 
 | | Rev A | **Rev B** | Rev B value |
 |---|---:|---:|---:|
-| Unit cost, 5 M units (range) | $460.65 (348–855) | **$465.32** (353–859) | **$383.26** (283–664) |
-| Unit cost, 10 k units | $681.61 | $705.98 | $600.16 |
+| Unit cost, 5 M units (range) | $467.35 (352–866) | **$472.02** (357–869) | **$389.96** (288–675) |
+| Unit cost, 10 k units | $698.22 | $722.58 | $616.77 |
 | SoC process, die | N6, 72 mm² | N4P, 57 mm² | N4P, 57 mm² |
 | DRAM / flash | 8 GB / 8 × 512 Gb | 8 GB / 8 × 512 Gb | 6 GB / 4 × 512 Gb |
 | 8B language model, flash-streamed (weight sweeps/s) | 4.07 (4-bit) | **10.6** (ternary) | 5.3 |
@@ -20,7 +20,7 @@ Confidence levels as everywhere: VERIFIED, IMPLEMENTABLE, EXPERIMENTAL, RESEARCH
 | 27B language model, flash-streamed | 1.3 (4-bit) | **3.1** (ternary) | 1.6 |
 | One CPU core, sustained clock at the same power | 1 | 1.13–1.28 | 1.13–1.28 |
 | GPU sustained throughput at the same 2.9 W | 1 | 1.42–1.63 | 1.42–1.63 |
-| Supply droop on a 5 A start, regulator loop modelled | 20.3 mV | **4.3 mV** | 4.3 mV |
+| Supply droop on a 5 A start, the board's regulator modelled from its datasheet | 20.3 mV | **6.4 mV** (11.5 mV at the worst tolerance corner) | the same |
 | 8B ternary: tokens per weight sweep, 8 lanes (measured acceptance) | — | 3.87 | 3.87 |
 | Genshin Impact, highest setting (SPECULATIVE, scaled) | 14–17–22 fps | 21–26–33 fps | as rev B |
 | Battery: reading / video / camera / LLM (hours) | 19.0 / 24.9 / 8.2 / 7.7 | 20.6 / 26.3 / 9.2 / 8.4 | as rev B |
@@ -57,16 +57,19 @@ The FP16 scale stage after Lamina is built (`npu/rtl/lamina_scale.v`): it multip
 integer partial sums by the group's scale into an exact fixed-point sum and rounds once to FP32,
 so every output is the correctly rounded value of the exact dot product. Chained after the
 unpacker and Lamina on real Bonsai 8B weights and their real scales, 16 of 16 outputs are exact
-in both simulators; 14 of 14 planted bugs caught in its own testbench (`verification/results/scale_stage.json`).
+in both simulators; 16 of 16 planted bugs caught in its own testbench (`verification/results/scale_stage.json`).
 Size for the product's 8 rows × 32 lanes: about 0.68 million NAND2-equivalents (upper bound), 18%
 of Lamina.
 
 The whole path also runs inside the integrated prototype SoC, under its firmware: packed bytes
 striped across the four flash tracks, a gearbox into the unpacker's 64-byte beats, Lamina with the
-scale-group size set by a register, scales loaded by firmware into the stage's two banks. Two
-passes on a real Bonsai 8B slice give bit-exact FP32 results in both simulators at five array
-sizes, and six planted bugs (four in the RTL, two in the flash image) each make it fail
-(`verification/results/prototype_soc.json`). The Linux driver runs the same sweeps through a
+scale-group size set by a register, and the stage's two banks refilled while a sweep runs: the
+weight stream waits at each row block until its bank is loaded, and an interrupt reports each
+bank as it frees. An abort stops the carousel and resets the datapath so that software can recover
+from a stalled or failed sweep. Two passes on a real Bonsai 8B slice (four row blocks) give
+bit-exact FP32 results in both simulators at five array sizes, the firmware's three aborts leave
+the block idle, and fifteen planted bugs (thirteen in the RTL, two in the flash image) each make
+it fail (`verification/results/prototype_soc.json`). The Linux driver runs the same sweeps through a
 new ioctl (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with the path first placed and routed
 at 68% of the LUTs and 26.2 MHz against 25 MHz, after two fixes: the unpacker's multiplies by 171
 are written as shifts and adds (as `*` they took 518 of the device's 156 multiplier blocks), and
@@ -74,7 +77,10 @@ the scale stage converts to FP32 one clock after its multiply-accumulate (in one
 took 58.7 ns). At 8 rows that path needed 99% of the logic cells and did not fit this FPGA. The
 rev B.1 unpacker decodes bytes by table (block RAMs on an FPGA) and writes its slot buffer in place;
 with it the 4 × 2 build takes 55% of the logic cells at 31.7 MHz and the 8 × 2 build, the product's
-row count, fits at 75% and 25.3 MHz against the 25 MHz target (a 1% margin).
+row count, fits at 75% and 25.3 MHz against the 25 MHz target (a 1% margin). The abort and the scale
+refill then cost that margin (24.7 MHz); a register in front of Lamina and the scale stage's factor
+and scale picked a clock ahead restored it, without changing any result or clock at the blocks'
+ports: 8 × 2 now reaches 26.6 MHz in 76% of the logic cells and 4 × 2 32.1 MHz in 55%.
 
 Placement policy: a model whose weights fit in free DRAM runs from DRAM (8B ternary: 1.6 GB, 25
 sweeps/s); larger models stream from flash (27B: 3.1 sweeps/s), with the draft model for
@@ -134,19 +140,22 @@ same power.
 
 ### B4. Start compute blocks on a ramp — IMPLEMENTABLE
 
-On the core-rail delivery network (`power/pdn`, its revision B), with the regulator modelled as an
-averaged 3-phase buck under closed-loop control (`power/pdn/vrm_loop.py`: values typical of a phone
-PMIC, assumed; tuned to a 200 kHz crossover with 57° phase margin), a 5 A step in one clock gives
-two dips: 20.3 mV within 3 ns from the package resonance, and 12.2 mV about 1.1 µs later while the
-regulator's current catches up. The first ramp, 8 stairs of 4 clocks (107 ns), removes only the
-first dip. `npu/rtl/lamina_ramp.v` now defaults to 32 stairs of 128 clocks (13.7 µs at 300 MHz),
-which the regulator can follow: 4.3 mV, for 1,984 lost beat slots (6.6 µs) per start against a
-weight sweep of about 94 ms. The 16 mV of margin no longer needed is about 4.2% of that rail's
-dynamic power. The figure depends on the regulator: with a 100 kHz loop the short ramp gains
-nothing and the long one reaches 14.1 mV; at 300 kHz, 2.2 mV (`power/README.md`). Both sizes are
-cycle-exact in two simulators, 3 of 3 planted bugs caught. The technique is not ours (US
-11,204,766 and others in `inventions/register.md`); the chosen PMIC's real loop must replace the
-assumed one, and the GPU rail needs the same from its vendor.
+On the core-rail delivery network (`power/pdn`, its revision C: the capacitors the board carries),
+with the regulator modelled as the part the board has on that rail (`power/pdn/vrm_loop.py`: an
+averaged model of a TI TPS62872 with the loop values its datasheet's procedure gives; crossover
+202 kHz, phase margin 77°; how fast its modulator responds is assumed), a 5 A step in one clock
+gives two dips: 20.3 mV within 3 ns from the package resonance, and 10.0 mV about 1.7 µs later
+while the regulator's current catches up (18.3 mV with the capacitors and loop at their weakest).
+The first ramp, 8 stairs of 4 clocks (107 ns), removes only the first dip. `npu/rtl/lamina_ramp.v`
+now defaults to 32 stairs of 128 clocks (13.7 µs at 300 MHz), which the regulator can follow:
+6.4 mV nominal and 11.5 mV at the worst tolerance corner, for 1,984 lost beat slots (6.6 µs) per
+start against a weight sweep of about 94 ms. The 14 mV of margin no longer needed at nominal is
+about 3.7% of that rail's dynamic power (2.4% at the worst corner). An earlier version of this
+study assumed a three-phase regulator and gave 4.3 mV; the figures here are for the single-phase
+part the board carries (`power/README.md`). Both ramp sizes are cycle-exact in two simulators, 3 of
+3 planted bugs caught. The technique is not ours (US 11,204,766 and others in
+`inventions/register.md`); the model is of the part's datasheet, not a measurement, and the GPU
+rail needs the same from its vendor.
 
 ### B5. The value configuration — IMPLEMENTABLE
 
@@ -189,9 +198,7 @@ The brief asked for new RAM and storage technology that makes the phone cheap. T
 ## Still not done
 
 The GPU licence (a configuration of the right width exists; whether an E-series one does, its
-royalty and the open driver's support do not); a chosen PMIC whose real control loop replaces the
-assumed one in the droop model; loading one row block's scales while the previous block streams
-(the two banks allow it; the driver loads both before a sweep, so a sweep covers at most two row
-blocks); the ternary path at 8 rows on an FPGA, which needs the larger device of P3; and
+royalty and the open driver's support do not); the vendor's simulation model or a bench
+measurement of the chosen regulator, to replace the assumed modulator speed in the droop model; and
 everything rev A also lacked: silicon, a board, and the read-disturb measurement that decides
 whether the flash weight tier lasts.

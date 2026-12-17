@@ -33,11 +33,13 @@ FREEROUTING ?= build/fetch/freerouting-2.1.0.jar
 FR_PASSES   ?= 2
 FR_SECONDS  ?= 3600
 GRID_SECONDS ?= 1500
+ROUTE_FIRST ?= lanes         # nets the board router routes first, alone: lanes, nand or nand+serial (route.py)
+ROUTE_THEN ?= none           # nets routed alone after them: none or serial
 
 # $(call need,FILE,HINT): stop with a hint when an input is missing
 need = @test -e "$(1)" || { echo "missing: $(1)"; echo "  $(2)"; exit 2; }
 
-.PHONY: help venv venv-locked fetch fetch-list fetch-check driver-deps xiangshan-rtl quick trit ternary-stats ramp scale fps droop silicon power-revb mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages fpga-large fpga-large-ternary
+.PHONY: ir-drop whole-model help venv venv-locked fetch fetch-list fetch-check driver-deps xiangshan-rtl quick trit ternary-stats ramp scale fps regulators droop silicon power-revb mech spec route tune route-plot autoroute driver flash flash-quick xiangshan-sim npu spc carousel soc fpga boot linux board impedance thermal power pdn tier cost dts dts-check drawing synth weights planes pages fpga-large fpga-large-ternary
 
 help:
 	@grep -E '^[a-z][a-z0-9-]*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
@@ -47,7 +49,7 @@ venv: ## create .venv and install Python dependencies (newest versions)
 venv-locked: ## the same with the exact versions the checks were last verified with (requirements.lock)
 	python3 -m venv .venv && .venv/bin/pip install -q -r requirements.lock
 
-quick: npu ramp scale spc carousel trit soc flash-quick boot tier thermal power pdn droop silicon power-revb fps impedance cost dts ## all checks without downloads (about 35 minutes on 4 cores)
+quick: npu ramp scale spc carousel trit soc flash-quick boot tier thermal power pdn regulators droop silicon power-revb fps impedance cost dts ## all checks without downloads (about 35 minutes on 4 cores)
 	@echo "make quick: every step passed. git status lists the result files it rewrote; git diff shows what changed."
 
 fetch: ## download inputs of the optional checks into build/fetch/, each checked against a pinned SHA-256 (WHAT= groups or items; default: linux synth model, 0.3 GB)
@@ -76,7 +78,9 @@ scale: ## rev B FP16 group-scale stage after Lamina, against an exact golden mod
 	$(PY) npu/tb/run_scale_tb.py
 fps: ## SPECULATIVE game frame rates, scaled from published results of the same-width GPU (no GPU exists)
 	$(PY) gpu/model/fps_model.py
-droop: ## rev B supply droop for abrupt and ramped load steps, regulator lumped and with its control loop (ngspice)
+regulators: ## the five core-rail regulators sized by the TPS6287x datasheet's procedure, with its worked example as the check
+	$(PY) power/pdn/tps6287x_design.py
+droop: ## supply droop for abrupt and ramped load steps, regulator lumped and as the board's part with its control loop (ngspice)
 	$(PY) power/pdn/droop_ramp.py
 power-revb: ## battery life with rev B's SoC energy per operation (x0.75, derated N4P) and the ternary 8B model
 	$(PY) power/power_model.py --soc-scale 0.75 --llm-model "8B ternary, base-3 (rev B)" --out power/results/power_revb.json
@@ -92,7 +96,7 @@ fpga: ## place and route the prototype SoC (4 rows x 2 lanes, with the ternary p
 	$(PY) soc/run_proto.py --rows 4 --lanes 2 --fpga --build build/soc_fpga --out verification/results/prototype_soc_fpga.json
 fpga-large: ## the same for 8 rows x 2 lanes (the product's row count) without the ternary path, with nextpnr's faster router
 	$(PY) soc/run_proto.py --rows 8 --lanes 2 --no-ternary --fpga --router router2 --build build/soc_fpga_8x2 --out verification/results/prototype_soc_fpga_8x2.json
-fpga-large-ternary: ## 8 x 2 with the ternary path (router2): 75% of the logic cells, 25.3 MHz on the last run; about 20 minutes
+fpga-large-ternary: ## 8 x 2 with the ternary path (router2): 76% of the logic cells, 26.6 MHz on the last run; about 20 minutes
 	$(PY) soc/run_proto.py --rows 8 --lanes 2 --fpga --router router2 --build build/soc_fpga_8x2t --out verification/results/prototype_soc_fpga_8x2_ternary.json
 xiangshan-rtl: ## clone XiangShan at the pinned commit into XS_HOME and generate the core's RTL (166 MB download plus mill's Scala libraries; about 10 GB of memory; 9 minutes on 4 cores)
 	$(SYSPY) verification/fetch.py xiangshan
@@ -126,14 +130,21 @@ spec: ## tokens per weight sweep with tree-speculative decoding: Ternary Bonsai 
 	$(call need,$(TARGET),run make fetch WHAT=spec first; or set DRAFT= and TARGET=)
 	$(PY) npu/model/spec_tree.py --draft $(DRAFT) --target $(TARGET) $(SPEC_FLAGS) --out build/spec_tree.json
 
-route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count, NAND lane serpentines (needs a C compiler; about 45 minutes on four cores)
+route: ## route the main board: plane vias, signals by gridroute.c, power planes, supply links, KiCad's DRC and count, NAND lane serpentines (needs a C compiler; about 25 minutes, most of it on one core)
 	$(SYSPY) motherboard/gen/route.py plan
-	$(SYSPY) motherboard/gen/route.py grid --seconds $(GRID_SECONDS)
+	$(SYSPY) motherboard/gen/route.py grid --seconds $(GRID_SECONDS) --first $(ROUTE_FIRST) --then $(ROUTE_THEN)
 	$(SYSPY) motherboard/gen/route.py finish
 	$(SYSPY) motherboard/gen/tune.py
 
 tune: ## match the routed board's NAND byte lanes in delay with serpentines (make route runs it; a tuned board is left alone)
 	$(SYSPY) motherboard/gen/tune.py
+
+ir-drop: ## DC voltage drop of the five core rails in the routed board's copper, regulator inductor to SoC balls (needs pcbnew; numpy and scipy in the venv)
+	$(SYSPY) motherboard/gen/ir_drop.py
+
+whole-model: ## Ternary Bonsai 1.7B end to end with the weight path's arithmetic against float and llama.cpp (make fetch WHAT=bonsai-1.7b; llama-cpp-python in the venv; about 4 minutes on 2 cores)
+	$(call need,$(DRAFT),run make fetch WHAT=bonsai-1.7b first; or set DRAFT=)
+	$(PY) -I npu/model/whole_model.py --model $(DRAFT)
 
 route-plot: ## draw the routed board's copper layers: motherboard/kicad/plots/routed-layers.png (needs kicad-cli, node with playwright, Pillow)
 	$(SYSPY) motherboard/gen/plot_routed.py

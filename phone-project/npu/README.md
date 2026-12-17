@@ -40,6 +40,7 @@ runs on the efficiency cores' vector units.
 | `rtl/lamina_scale.v` | Rev B: applies each group's FP16 scale to Lamina's integer partial sums and rounds each output once to FP32 |
 | `model/scale_model.py` | Exact golden model of the scale stage, itself checked against numpy and an exact rational search |
 | `tb/tb_lamina_scale.v`, `tb/run_scale_tb.py` | The scale stage against the model: 10 cases, error flags, two simulators, planted bugs |
+| `model/whole_model.py` | Rev B: a whole ternary model (Ternary Bonsai 1.7B) end to end with every ternary matrix in the weight path's arithmetic, against the float model and llama.cpp |
 
 ## Verification results (`verification/results/npu_gemv.json`)
 
@@ -155,8 +156,9 @@ parameter, so one engine serves both kinds of sweep (the prototype SoC sets it b
 
 At the flash's 19.2 GB/s of base-3 bytes (96 G trits a second) the engine needs 12 rows at 300 MHz
 or 8 rows at 400 MHz. `lamina_ramp.v` brings a start up over 32 stairs of 128 clocks (13.7 µs),
-slow enough for the regulator to follow: in ngspice, with the regulator's control loop modelled,
-the core rail's droop on a 5 A start falls from 20.3 to 4.3 mV, for 1,984 beat slots per start
+slow enough for the regulator to follow: in ngspice, with the board's regulator modelled from its
+datasheet, the core rail's droop on a 5 A start falls from 20.3 to 6.4 mV (11.5 mV at the worst
+tolerance corner), for 1,984 beat slots per start
 (`power/README.md`).
 
 ### The scale stage (`rtl/lamina_scale.v`)
@@ -176,15 +178,22 @@ result.
 | Check | Result |
 |---|---|
 | Golden model against numpy and an exact rational search | All 65,536 FP16 patterns decode; 13,563 roundings against numpy and 6,437 against the exact search agree; 5 hand-made edge cases |
-| Stage against the model, Verilator and Icarus (`run_scale_tb.py`) | 10 cases (1 to 4 steps a group, 1 to 16 groups, extreme values, non-finite scales, 4 error cases) pass; back-to-back blocks 40 beats in 406 cycles; 14 of 14 planted bugs caught |
+| Stage against the model, Verilator and Icarus (`run_scale_tb.py`) | 10 cases (1 to 4 steps a group, 1 to 16 groups, extreme values, non-finite scales, 4 error cases) pass; back-to-back blocks 40 beats in 406 cycles; 16 of 16 planted bugs caught |
 | Chained after the unpacker and Lamina (`memory/tb/run_trit_tb.py`) | Real Ternary Bonsai 8B weights (layer 21 `down_proj`) with their real FP16 scales: 16 of 16 outputs equal the correctly rounded FP32; 96 more on random blocks; 9 of 9 planted bugs caught |
-| Size (Yosys, Nangate 45 nm, upper bound) | 108,070 NAND2-equivalents for 8 multiply units serving 16 outputs; about 9,600 per unit. For the product's 8 rows × 32 lanes, about 0.68 million, 18% of Lamina's own 3.74 million |
+| Size (Yosys, Nangate 45 nm, upper bound) | 108,453 NAND2-equivalents for 8 multiply units serving 16 outputs; about 9,600 per unit. For the product's 8 rows × 32 lanes, about 0.68 million, 18% of Lamina's own 3.74 million |
 
 The multiply sits after the integer sums, so its cost is per group, not per weight: one multiply
 per 128 weights per output. The FP32 conversion runs one clock after the last multiply-accumulate
 of a block, on registered sums. In one clock, multiply, add and convert took 58.7 ns on the FPGA
 (17 MHz against its 25 MHz target); the chip gets the same two-step path at 3.3 ns a clock (no
-timing analysis for N4P has been run). The register costs 3.5% of the stage. Sharing the FP32 converters, or narrowing the accumulators to each
+timing analysis for N4P has been run). The register costs 3.5% of the stage. Each multiply
+unit's factor and scale are also chosen a clock ahead and registered, so no multiplexer sits in
+front of the multiplier: before that, the path from the step counter through the scale
+multiplexer into the multiplier held the 8-row FPGA build to 24.9 MHz; with it the build reaches
+26.6 MHz. Every test gives the same results in the same clocks as before, two more planted bugs
+cover the new registers, and in the 45 nm library the flip-flop count is unchanged (the registers
+replace the part of the active group's copy that only the first step read) while the area grows
+0.4%. Sharing the FP32 converters, or narrowing the accumulators to each
 row's known exponent range, would cut the size further; neither is built.
 
 ### In the integrated prototype (`soc/`)
@@ -197,25 +206,75 @@ The whole ternary path also runs inside the prototype SoC, under its firmware
 - a small gearbox joins carousel beats (ROWS × 8 bytes) into the unpacker's 64-byte beats;
 - Lamina runs in scale-group mode with the group size set by a register (`GROUP_RUNTIME`), so
   the same engine still serves bit-plane sweeps;
-- the firmware loads each row block's FP16 scales into the scale stage's two banks before a
-  sweep, and results land in a result memory split into as many banks as the scale stage writes
-  words per clock.
+- the scale stage's two banks are refilled while a sweep runs: the weight stream waits at the
+  start of each row block until that block's bank holds its FP16 scales, and an interrupt
+  (`SYS_IRQ_BANK`) reports each bank as it frees, so one sweep can cover any number of row blocks;
+- results land in a result memory split into as many banks as the scale stage writes words per
+  clock;
+- an abort (system control register, bit 0) stops the carousel after the pages already requested,
+  holds the unpacker, Lamina, the scale stage and the row-block gate in reset, clears result
+  capture and the pending events, and keeps status bit 1 high until it is over. Software uses it
+  to recover from a stalled or failed sweep; a start written during an abort is ignored.
 
-The firmware runs two passes over a real Ternary Bonsai 8B slice (8 rows × 1,024 inputs, 8 scale
-groups per row) with different activations, after the bit-plane test. Every FP32 result equals the
-golden model bit for bit, in Verilator and Icarus, at all five array sizes
-(`verification/results/prototype_soc.json`). The planted bugs checked there (beat order in the
-gearbox, scale-bank select, group mode off, result addressing, a code word changed in flash and a
-byte that is not a code word) each make the firmware report a failure. The Linux driver runs the
-same sweeps through `/dev/strata-wp` (`drivers/README.md`). On the ECP5-85F the 4 × 2 build with
-the path places and routes at 31.7 MHz against its 25 MHz target, and the 8 × 2 build at 25.3 MHz
-in 75% of the logic cells (`documentation/prototype-roadmap.md`). Before the rev B.1 unpacker the
-8-row build needed 99% of the logic cells and did not fit.
+The firmware runs two passes over a real Ternary Bonsai 8B slice (8 weight rows × 2,048 inputs,
+taken as 16 rows of 1,024 with 8 scale groups per row: four row blocks, in sweeps of three blocks
+and one) with different activations, after the bit-plane test. It also stalls a sweep and aborts
+it, aborts one in mid-stream, and aborts a ternary sweep held at a row block whose scales never
+came. Every FP32 result equals the golden model bit for bit, in Verilator and Icarus, at all five
+array sizes (`verification/results/prototype_soc.json`). Fifteen planted bugs each make the
+firmware report a failure: beat order in the gearbox, scale-bank select, group mode off, result
+addressing, the row-block gate removed, a bank not marked taken, the bank toggle removed, the
+bank-free interrupt removed, a start accepted while a sweep runs, an abort that does not reset
+the datapath, one that leaves the result count, one that does not end the sweep, a carousel
+that ignores the abort, a code word changed in flash and a byte that is not a code word. The Linux driver runs the
+same sweeps through `/dev/strata-wp` (`drivers/README.md`). One register sits between the stream
+multiplexers and Lamina, so a carousel FIFO read, the multiplexers and Lamina's add tree are no
+longer one clock path; it changes no result. On the ECP5-85F the 4 × 2 build with the path places
+and routes at 32.1 MHz against its 25 MHz target, and the 8 × 2 build at 26.6 MHz in 76% of the
+logic cells (`documentation/prototype-roadmap.md`). Before the rev B.1 unpacker the 8-row build
+needed 99% of the logic cells and did not fit.
+
+### A whole model on this arithmetic (`model/whole_model.py`)
+
+Ternary Bonsai 1.7B (Qwen3 layout, 28 layers) runs end to end with every one of its 197 ternary
+matrices, 1.72 billion weights including the tied output head, computed as the weight path
+computes them: each token's activations quantised to signed 8 bits with one scale, exact integer
+sums per group of 64 weights (one Q2_0 block, one FP16 scale), the scale stage's exact sum and one
+rounding to FP32, then the token's scale. Norms, attention, rotary positions and SiLU stay in
+float32, as they would on the phone's CPU. The same token ids also go through the same code with
+float32 activations, and through llama.cpp, which checks the model code itself
+(`verification/results/whole_model.json`; `make whole-model`, about 4 minutes on 2 cores):
+
+| | Weight path's arithmetic | Float32 activations | llama.cpp |
+|---|---:|---:|---:|
+| Perplexity, Gettysburg Address (170 tokens) | 23.18 | 23.05 | 23.03 |
+| Perplexity, a paragraph of this project (155 tokens), which the model cannot have seen | 72.76 | 73.39 | 73.57 |
+| Same next-token choice as float, over both texts | 94.1% and 96.1% | | 97.1% and 99.4% |
+| 24 tokens generated greedily from "The main parts of a smartphone are" | same as both | same | same |
+
+All three generate " the screen, the keyboard, the battery, the processor, and the camera. The
+screen is the main display, and". The difference from float comes from the 8-bit activations: the
+integer and scale arithmetic is exact. The run checks that three ways: the trit decoding equals
+ggml's own dequantiser, 144 real rows agree bit for bit with the scale stage's golden model before
+the run, and during it 4.47 million outputs are also computed group by group, as the hardware
+does, and agree bit for bit with the faster exact product the run uses. The largest group sum seen
+was 1,544, against 8,128 possible.
+
+Two facts about the model file it found: the file stores one FP16 scale per 64 weights, and in
+178 of its 13.4 million pairs of 64-weight blocks the two scales differ (by up to 0.8%), so the
+run keeps groups of 64 rather than merging them to 128; and a row's scales spread over at most 5
+binades.
+
+This is Python on an ordinary CPU, not the RTL, the driver or an FPGA: nothing here measures
+speed or energy. The ternary 8B model and the 27B one are the same arithmetic at larger sizes.
 
 ## Known gaps
 
-- No runtime. A Linux driver exists at prototype scale and is tested against the RTL
-  (`drivers/README.md`); nothing above it runs a model through it yet.
+- No runtime on the device. A Linux driver exists at prototype scale and is tested against the RTL
+  (`drivers/README.md`), and a whole ternary model (Ternary Bonsai 1.7B) runs end to end in a
+  Python model of the weight path's arithmetic (`model/whole_model.py`, below); nothing runs a
+  model through the driver or the RTL. A 1.7-billion-weight model is far beyond what the RTL
+  simulation can stream, so that step needs the FPGA (`documentation/prototype-roadmap.md`, P2).
 - Convolution and attention are not accelerated. Image and speech models with large dense layers
   benefit; others run on the CPU vector units or the GPU.
 - The measurement of what the lanes buy (section above) was repeated at the 8-billion-parameter

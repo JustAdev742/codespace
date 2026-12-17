@@ -10,7 +10,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "cycles=125 allowed=92",
-     "seconds": 3.1
+     "seconds": 2.6
     },
     "icarus": {
      "result": "PASS",
@@ -28,7 +28,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "cycles=125 allowed=114",
-     "seconds": 3.0
+     "seconds": 2.6
     },
     "icarus": {
      "result": "PASS",
@@ -46,7 +46,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "cycles=125 allowed=104",
-     "seconds": 2.8
+     "seconds": 2.6
     },
     "icarus": {
      "result": "PASS",
@@ -64,7 +64,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "cycles=6187 allowed=2694",
-     "seconds": 2.9
+     "seconds": 2.5
     },
     "icarus": {
      "result": "PASS",

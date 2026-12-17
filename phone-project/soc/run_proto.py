@@ -7,7 +7,9 @@ firmware, and runs the whole SoC in Verilator and Icarus. By default the SoC is
 built with the rev B ternary path (TERNARY = 1) and the firmware also runs ternary
 sweeps: a real Ternary-Bonsai-8B slice packed five trits per byte, striped across
 the flash tracks, unpacked, multiplied in Lamina's scale-group mode and scaled to
-FP32 by the FP16 group-scale stage, checked bit for bit. With --fpga it also
+FP32 by the FP16 group-scale stage, checked bit for bit. The firmware also aborts
+sweeps that cannot finish and refills the scale banks during sweeps of more than two
+row blocks; the planted bugs in those paths must each make it report a failure. With --fpga it also
 synthesises, places and routes the design for a Lattice ECP5-85F with the open
 Yosys/nextpnr flow and reports utilisation and timing. No bitstream has been
 loaded onto a physical board.
@@ -19,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 from fractions import Fraction
+import os
 import re
 import shutil
 import subprocess
@@ -47,9 +50,10 @@ ROWS, LANES, CHUNKS, NMAG, PAGE_BEATS, NPAGES_MIN, BASE0 = 4, 2, 16, 3, 8, 16, 2
 NPAGES = NPAGES_MIN                         # set per configuration in generate()
 OTHER_CONFIGS = [(1, 2), (2, 1), (8, 2), (4, 4)]   # rows x lanes also simulated on a default run
 CC = "riscv64-unknown-elf-gcc"
-# rev B ternary sweeps: a Ternary-Bonsai-8B slice of 8 rows x 1024 inputs with one FP16 scale per
-# row and 128 inputs, two passes with different activations (made by the firmware's xorshift32)
-T_ROWS, T_CHUNKS, T_GROUP, T_PASSES, T_SEED = 8, 16, 2, 2, 0x2545F491
+# rev B ternary sweeps: a Ternary-Bonsai-8B slice of 8 weight rows x 2048 inputs, taken as 16 rows of
+# 1024 inputs (each row's two halves, with their own FP16 scales: one per row and 128 inputs), two
+# passes with different activations (made by the firmware's xorshift32)
+T_ROWS, T_CHUNKS, T_GROUP, T_PASSES, T_SEED = 16, 16, 2, 2, 0x2545F491
 TERNARY = True                              # this script's own runs; other callers of generate() default to False
 FW_WORDS_MAX = 3584                         # 14 KiB of the 16 KiB RAM; the rest is stack
 
@@ -73,21 +77,24 @@ def firmware_acts(lanes: int, chunks: int, seed: int, passes: int) -> list[np.nd
 def ternary_sweeps(first_page: int, rng: np.random.Generator) -> dict:
     """Flash placement, scales and expected FP32 results of the ternary sweeps for the current ROWS x LANES.
 
-    Each sweep covers at most two row blocks (the scale stage has two banks, loaded before the
-    sweep starts). Its packed stream is cut into carousel beats of ROWS*8 bytes, GEAR of which
+    The scale stage has two banks, used in turn by the row blocks. With more than two row blocks
+    the first sweep takes three (banks 0, 1, 0: the firmware refills bank 0 while the sweep runs,
+    and the next sweep begins on bank 1) and the second takes the rest; with two, each is a sweep
+    of its own. A sweep's packed stream is cut into carousel beats of ROWS*8 bytes, GEAR of which
     make one 64-byte unpacker beat (first beat = lowest bytes), and dealt round-robin to the
     tracks in the order the carousel reads them; the last round is padded with random beats,
     which the hardware must drain without decoding."""
     z = np.load(ROOT / "memory/ternary/sample_trits_bonsai8b.npz")
-    t = z["trits"][:T_ROWS, :T_CHUNKS * 64].astype(np.int8)
-    ngroups = T_CHUNKS // T_GROUP
-    sc = z["scales_f16"][:T_ROWS, :ngroups].astype(np.uint16)
+    half, ngroups = T_CHUNKS * 64, T_CHUNKS // T_GROUP
+    t = np.concatenate([z["trits"][:, :half], z["trits"][:, half:2 * half]]).astype(np.int8)
+    sc = np.concatenate([z["scales_f16"][:, :ngroups], z["scales_f16"][:, ngroups:2 * ngroups]]).astype(np.uint16)
+    assert t.shape == (T_ROWS, half) and sc.shape == (T_ROWS, ngroups), "the sample does not hold the rows the test wants"
     n_blocks, ntr, bw_bytes = T_ROWS // ROWS, NMAG + 1, ROWS * 8
     gear = 1 if bw_bytes >= 64 else 64 // bw_bytes
     assert gear * bw_bytes == 64 and T_ROWS % ROWS == 0, "ternary path needs power-of-two ROWS <= 8"
-    sweeps, page = [], first_page
-    for b0 in range(0, n_blocks, 2):
-        blks = list(range(b0, min(b0 + 2, n_blocks)))
+    sweeps, page, b0 = [], first_page, 0
+    for nb in ([3, n_blocks - 3] if n_blocks > 3 else [1] * n_blocks):
+        blks, b0 = list(range(b0, b0 + nb)), b0 + nb
         seq = np.concatenate([tp.stream_order(t[b * ROWS:(b + 1) * ROWS]) for b in blks])
         n_in = -(-seq.size // 320)
         packed = tp.pack_base3(np.concatenate([seq, np.zeros(n_in * 320 - seq.size, np.int8)]))
@@ -188,29 +195,43 @@ def generate(d: Path, ternary: bool = False) -> dict:
     return {"weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude", "rows": ROWS, "lanes": LANES, "tracks": NMAG + 1,
             "row_blocks": n_blocks, "chunks": n_chunks, "pages_per_track": pages, "flash_pages_per_track": NPAGES,
             "firmware_bytes": len(blob),
-            **({"ternary": {"weights": "Ternary-Bonsai-8B slice, 8 rows x 1024 inputs, one FP16 scale per row and 128 inputs, "
-                                       "packed 5 trits per byte",
+            **({"ternary": {"weights": "Ternary-Bonsai-8B slice, 8 weight rows x 2048 inputs taken as 16 rows of 1024, one FP16 scale "
+                                       "per row and 128 inputs, packed 5 trits per byte",
                             "row_blocks": T_ROWS // ROWS, "sweeps_per_pass": len(tern["sweeps"]), "passes": T_PASSES,
+                            "row_blocks_per_sweep": [s["blocks"] for s in tern["sweeps"]],
                             "packed_bytes_per_pass": sum(s["packed_bytes"] for s in tern["sweeps"]),
                             "carousel_beats_per_track": [s["beats"] for s in tern["sweeps"]],
                             "padding_beats": [s["padding_beats"] for s in tern["sweeps"]],
                             "first_page": tern["sweeps"][0]["base"], "flash_pages": NPAGES}} if tern else {})}
 
 
-# Planted bugs in the ternary path (default 4 x 2 build, where the gearbox joins two carousel beats).
-# Each must make the firmware report a failure.
+# Planted bugs in the ternary path, the row-block gate and the abort (default 4 x 2 build, where the
+# gearbox joins two carousel beats and the first ternary sweep has three row blocks). Each must make
+# the firmware report a failure.
 RTL_MUTANTS = [
     ("strata_periph.v", "assign u_in_data   = {s_data, gbuf};", "assign u_in_data   = {gbuf, s_data};"),       # beat order
     ("strata_periph.v", ".sc_bank(sc_bank)", ".sc_bank(1'b0)"),                                                   # scale bank select
     ("strata_periph.v", ".cfg_group_chunks(tmode ? grp_chunks : 8'd0)", ".cfg_group_chunks(8'd0)"),             # no group mode
     ("strata_periph.v", "wire [RES_AW-1:0]  w_row = tmode ? zrow : (res_wp >> MB);",
      "wire [RES_AW-1:0]  w_row = tmode ? (zrow >> 1) : (res_wp >> MB);"),                                       # result rows
+    ("strata_periph.v", "assign gate_hold = tmode && !in_block && !sc_token[in_bank];", "assign gate_hold = 1'b0;"),   # no row-block gate
+    ("strata_periph.v", "if (!in_block) sc_token[in_bank] <= 1'b0;", ""),                                        # a publish is good for ever
+    ("strata_periph.v", "if (t_op == 2'd3) in_bank <= ~in_bank;", ""),                                           # the gate never changes bank
+    ("strata_periph.v", "if (|(sc_busy_q & ~t_sc_busy)) bank_evt <= 1'b1;", ""),                                 # no bank-free event
+    ("strata_periph.v", "if (addr[7:0] == 8'h00 && !abort_busy && !sweep_run) begin",
+     "if (addr[7:0] == 8'h00 && !abort_busy) begin"),                                                             # a start restarts a running sweep
+    ("strata_periph.v", "else        begin dp_rst_n <= !(car_abort || car_aborting);", "else        begin dp_rst_n <= 1'b1;"),   # abort leaves the engine as it was
+    ("strata_periph.v", "cap_left <= 8'd0; res_blocks <= 16'd0; res_wp <= {RES_AW{1'b0}}; zrow <= {RES_AW{1'b0}};",
+     "cap_left <= 8'd0; res_wp <= {RES_AW{1'b0}}; zrow <= {RES_AW{1'b0}};"),                                      # abort keeps the result count
+    ("strata_periph.v", "car_done_sticky <= 1'b0; sweep_run <= 1'b0; sweep_evt <= 1'b0; bank_evt <= 1'b0;",
+     "car_done_sticky <= 1'b0; sweep_evt <= 1'b0; bank_evt <= 1'b0;"),                                            # abort leaves the sweep "running"
+    ("strata_carousel.v", "else if (busy && abort) begin", "else if (1'b0) begin"),                               # the carousel ignores abort
 ]
 
 
 def mutations(d: Path, info: dict) -> list[dict]:
     """RTL mutants in Icarus, then two corrupted flash images on the built Verilator model."""
-    res = simlib.mutation_check("tb_proto_soc", [ROOT / "soc/tb/tb_proto_soc.v"], RTL, d, RTL_MUTANTS)
+    res = simlib.mutation_check("tb_proto_soc", [ROOT / "soc/tb/tb_proto_soc.v"], RTL, d, RTL_MUTANTS, jobs=len(os.sched_getaffinity(0)))
     lines = (d / "flash.hex").read_text().split()
     first = info["ternary"]["first_page"] * PAGE_BEATS            # track 0, first ternary beat
     w = int(lines[first], 16)
@@ -291,7 +312,7 @@ def main() -> None:
     args = ap.parse_args()
     ROWS, LANES, PNR_TIMEOUT, ROUTER = args.rows, args.lanes, args.pnr_timeout, args.router
     TERNARY = not args.no_ternary
-    d = Path(args.build)
+    d = Path(args.build).resolve()
     d.mkdir(parents=True, exist_ok=True)
     info = generate(d, TERNARY)
     sims = simlib.run_two_sims("tb_proto_soc", [ROOT / "soc/tb/tb_proto_soc.v", *RTL], d)
@@ -306,7 +327,8 @@ def main() -> None:
         killed = sum(m["killed"] for m in res["mutations"])
         print(f"planted bugs caught: {killed}/{len(res['mutations'])}")
         for m in res["mutations"]:
-            print(f"  {'caught' if m['killed'] else 'MISSED'}: {m['file']}: {m['to'][:70]}")
+            what = m["to"][:70] if m["to"] else "removed: " + m["from"][:60]
+            print(f"  {'caught' if m['killed'] else 'MISSED'}: {m['file']}: {what}")
         res["all_pass"] = res["all_pass"] and killed == len(res["mutations"])
     if not args.fpga and not args.no_other_configs:
         # the same firmware and RTL at other array sizes, so the parameterisation is tested and not only the default

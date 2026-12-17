@@ -3,7 +3,9 @@
 
 Each case lays a weight matrix out as one flash extent per bit-plane ("track"),
 streams it for several sweeps at a chosen precision and checks results, page
-read counts and read-disturb accounting. Verilator + Icarus + mutation check.
+read counts and read-disturb accounting, then aborts sweeps at random moments
+and checks the flash side, the counters and the sweep that follows.
+Verilator + Icarus + mutation check.
 
 Usage: run_carousel_tb.py [--out results.json] [--build DIR] [--only NAME]
 """
@@ -27,7 +29,7 @@ import simlib  # noqa: E402
 RTL = [ROOT / "memory/rtl/strata_fifo.v", ROOT / "memory/rtl/strata_carousel.v",
        ROOT / "npu/rtl/lamina_dot64.sv", ROOT / "npu/rtl/lamina_gemv.sv"]
 TB = [HERE / "tb_carousel.v", HERE / "nand_track_model.v"]
-PAGE_BEATS, FIFO_AW, BASE0, SWEEPS = 8, 4, 3, 5
+PAGE_BEATS, FIFO_AW, BASE0, SWEEPS, ABORTS = 8, 4, 3, 5, 12
 
 MUTATIONS = [
     ("strata_carousel.v", "wire             active = (t == 0) || (t <= cfg_planes);", "wire             active = 1'b1;"),
@@ -35,6 +37,14 @@ MUTATIONS = [
     ("strata_carousel.v", ".pop(fire && !commit && (pl == t)),", ".pop(fire && (pl == t)),"),
     ("strata_carousel.v", "if (chunk == cfg_chunks - 16'd1) commit <= 1'b1;", "if (chunk == cfg_chunks) commit <= 1'b1;"),
     ("strata_carousel.v", "page_ptr <= page_ptr + 1'b1;", "page_ptr <= page_ptr;"),
+    # abort: drain not waited for; start accepted during the drain; a page requested after the abort;
+    # a page read during the drain not counted; the fetchers stopped dead; done raised by an abort
+    ("strata_carousel.v", "if (aborting && !(|in_flight)) aborting <= 1'b0;", "if (aborting) aborting <= 1'b0;"),
+    ("strata_carousel.v", "wire                  go      = start && !busy && !aborting;", "wire                  go      = start && !busy;"),
+    ("strata_carousel.v", "if (busy && !abort && !waiting && !req_q", "if (busy && !waiting && !req_q"),
+    ("strata_carousel.v", "else if (req_q && rd_ack[t])   reads <= reads + 32'd1;", "else if (req_q && rd_ack[t] && busy) reads <= reads + 32'd1;"),
+    ("strata_carousel.v", "end else if (busy || aborting) begin", "end else if (busy) begin"),
+    ("strata_carousel.v", "busy <= 1'b0; commit <= 1'b0; aborting <= 1'b1;", "busy <= 1'b0; commit <= 1'b0; aborting <= 1'b1; done <= 1'b1;"),
 ]
 MUTATION_CASE = "rand_4bit_top2"
 
@@ -94,7 +104,7 @@ def simulate(case: dict, build: Path) -> dict:
     (d / "carousel.vh").write_text(
         f"`define TB_TRACKS {nmag + 1}\n`define TB_PAGE_BEATS {PAGE_BEATS}\n`define TB_FIFO_AW {FIFO_AW}\n"
         f"`define TB_NPAGES {npages}\n`define TB_K {k}\n`define TB_N_CHUNKS {q.shape[1] // 64}\n"
-        f"`define TB_PAGES {pages}\n`define TB_BUDGET {budget}\n`define TB_BASE0 {BASE0}\n`define TB_SWEEPS {SWEEPS}\n")
+        f"`define TB_PAGES {pages}\n`define TB_BUDGET {budget}\n`define TB_BASE0 {BASE0}\n`define TB_SWEEPS {SWEEPS}\n`define TB_ABORTS {ABORTS}\n")
     return {"case": case["name"], **info, "tracks": nmag + 1, "pages_per_track": pages, "sweeps": SWEEPS,
             "flash_pages_read_per_sweep": (k + 1) * pages, "flash_pages_if_full_precision": (nmag + 1) * pages,
             "simulators": simlib.run_two_sims("tb_carousel", [*TB, *RTL], d)}

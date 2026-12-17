@@ -9,22 +9,22 @@
     "chunks": 9,
     "pages_per_track": 5,
     "flash_pages_per_track": 16,
-    "firmware_bytes": 3748
+    "firmware_bytes": 5260
   },
   "build": {
     "verilate": "ok",
     "compile": "ok",
     "rtl_files": 1880,
-    "verilate_seconds": 166.3,
-    "compile_seconds": 277.3
+    "verilate_seconds": 191.3,
+    "compile_seconds": 606.2
   },
   "runs": {
     "hello": {
       "result": "PASS",
       "detail": "PASS cycles=14411",
       "cycles": 14411,
-      "seconds": 25.1,
-      "simulated_cycles_per_second": 574,
+      "seconds": 26.1,
+      "simulated_cycles_per_second": 552,
       "console": [
         "XiangShan MinimalConfig: hello",
         "checksum 0c4c3340ec41a45c",
@@ -33,10 +33,10 @@
     },
     "strata": {
       "result": "PASS",
-      "detail": "PASS cycles=77512",
-      "cycles": 77512,
-      "seconds": 126.3,
-      "simulated_cycles_per_second": 614,
+      "detail": "PASS cycles=120288",
+      "cycles": 120288,
+      "seconds": 202.7,
+      "simulated_cycles_per_second": 593,
       "console": [
         "Strata prototype SoC: flash tracks -> carousel -> Lamina NPU",
         "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
@@ -45,6 +45,10 @@
         "flash page reads per track: 15 15 15 10",
         "scrub requested for tracks (bitmask): 7",
         "plane word-sets consumed by the NPU: 396",
+        "sweep one page short of its stream stalled, then aborted: block idle, 4 page reads counted per track",
+        "sweep aborted in mid-stream after 18 page reads: block idle, the start written during the abort was ignored",
+        "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+        "longest wait: 9 polls of the 2000 allowed",
         "PROTOTYPE PASS"
       ]
     }

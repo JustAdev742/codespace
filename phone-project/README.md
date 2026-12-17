@@ -84,7 +84,7 @@ design; the drawing and [`mechanical/README.md`](mechanical/README.md) list what
 | Memory | 12 MB shared SRAM pool; 8 GB LPDDR5X (6 GB in the value configuration) | IMPLEMENTABLE |
 | Flash | 8 × 512 Gb NAND dies on 8 SoC-driven channels: weights in SLC mode at 19.2 GB/s, user storage on the same dies | EXPERIMENTAL; read disturb RESEARCH |
 | Secure boot | Hash-based signatures (RFC 8554) checked by a 4.7 KB mask ROM | VERIFIED in emulation |
-| Board | 56 × 69 mm, 10-layer any-layer HDI, 471 parts, modules on connectors | Placed and rule-checked; routed by machine as a study |
+| Board | 56 × 69 mm, 10-layer any-layer HDI, 539 parts, modules on connectors | Placed and rule-checked; routed by machine as a study |
 | Battery, charging | 25 Wh silicon-carbon cell; 45 W USB-PD | IMPLEMENTABLE |
 | Cooling | 114 × 53 mm vapour chamber and graphite | Model output |
 | Cameras | 50 MP 1/1.3-inch main with optical stabilisation, 50 MP ultrawide, 12 MP front | IMPLEMENTABLE (commodity) |
@@ -101,23 +101,24 @@ All of this runs in software, and [Run it in software](#run-it-in-software) show
 | Piece | Checked by | Result |
 |---|---|---|
 | Lamina NPU | RTL in Verilator and Icarus against a Python golden model, real SmolLM2 weights | 6 of 6 cases; 4 of 4 planted bugs caught |
-| Weight carousel | RTL against a behavioural flash model | 5 of 5 cases; 5 of 5 planted bugs |
+| Weight carousel | RTL against a behavioural flash model, with aborted sweeps | 5 of 5 cases; 11 of 11 planted bugs |
 | Ternary path (rev B) | Unpacker into Lamina on real Ternary Bonsai 8B weights | Bit-exact; 9 of 9 planted bugs |
-| FP16 scale stage (rev B) | Exact golden model, real Bonsai scales | 16 of 16 outputs correctly rounded; 14 of 14 planted bugs |
+| FP16 scale stage (rev B) | Exact golden model, real Bonsai scales | 16 of 16 outputs correctly rounded; 16 of 16 planted bugs |
 | Start-up current ramp (rev B) | Cycle-exact in two simulators | 4 of 4 cases; 3 of 3 planted bugs |
 | Page compressor | RTL against its golden model on 13 page types | Pass; 5 of 5 planted bugs. It loses to software lz4 (1.93× against 2.45×) and is kept as a negative result |
-| Integrated prototype SoC | A PicoRV32 control core running firmware, emulated flash, carousel, Lamina and the ternary path, in two simulators at five array sizes | Pass; 6 of 6 planted bugs |
-| XiangShan core | The generated core runs the same firmware with the weight path on its bus | 32 of 32 results equal the golden model |
-| FPGA fit | Yosys and nextpnr for a Lattice ECP5-85F | With the ternary path: 4 × 2 takes 55% of the logic cells at 31.7 MHz, and 8 × 2 (the product's row count) takes 75% at 25.3 MHz against a 25 MHz target. 8 × 2 without it: 51% of the LUTs, 28.85 MHz. Never loaded on a board |
+| Integrated prototype SoC | A PicoRV32 control core running firmware, emulated flash, carousel, Lamina and the ternary path, in two simulators at five array sizes, with three aborted sweeps | Pass; 15 of 15 planted bugs |
+| XiangShan core | The generated core runs the same firmware with the weight path on its bus | 32 of 32 results equal the golden model in each of 4 sweeps; 2 aborted sweeps recover |
+| FPGA fit | Yosys and nextpnr for a Lattice ECP5-85F | With the ternary path: 4 × 2 takes 55% of the logic cells at 32.1 MHz, and 8 × 2 (the product's row count) takes 76% at 26.6 MHz against a 25 MHz target. 8 × 2 without it: 51% of the LUTs, 28.85 MHz (run before the abort and the register in front of Lamina). Never loaded on a board |
 | Boot ROM | RFC 8554 test vectors, host tests, QEMU | 22 of 22; seven tampered images refused |
 | Linux boot | ROM → loader → OpenSBI 1.7 → Linux 6.17 in QEMU, 8 harts, APLIC and IMSIC interrupts | 8 of 8 checks |
-| Linux driver | Linux 6.17 in QEMU driving the RTL itself through a co-simulation bridge | 27 of 27 checks; 9 of 9 planted faults |
+| Linux driver | Linux 6.17 in QEMU driving the RTL itself through a co-simulation bridge | 43 of 43 checks, including recovery by abort; 17 of 17 planted faults |
+| A whole ternary model (rev B) | Ternary Bonsai 1.7B, all 197 ternary matrices in the weight path's arithmetic (a Python model of it, not the RTL), against the float model and llama.cpp | Same 24 generated tokens as both; perplexity within 1% of float; 4.47 million outputs recomputed group by group, as the hardware does, all bit-exact |
 | Flash management | Against a NAND simulator: power cuts, wear, 5 seeds, sanitizers | 12 of 12 tests; 8 of 8 planted faults |
-| Device tree | Linux 6.17's binding schemas | 0 errors over the 54 nodes with a compatible (4 placeholder blocks have no schema yet); 6 of 6 planted faults |
-| Main board | KiCad 9: electrical and design rules, netlist parity, fault injection | 459 of 459 nets match; 6 of 6 injected faults found. The machine-routed copy makes 98.8% of its connections |
+| Device tree | Linux 6.17's binding schemas | 0 errors over the 61 nodes with a compatible (4 placeholder blocks have no schema yet); the five core-rail regulators match their design; 9 of 9 planted faults |
+| Main board | KiCad 9: electrical and design rules, netlist parity, fault injection | 489 of 489 nets match; 6 of 6 injected faults found. The machine-routed copy makes 99.3% of its connections and joins every rail to its regulator |
 | Mechanical model | CadQuery: solid intersection of every touching pair | 0 interferences in 486 pairs |
 
-75 bugs and faults were planted on purpose across eleven of these tests, and every one made its
+103 bugs and faults were planted on purpose across eleven of these tests, and every one made its
 test fail. Planting them shows that a test can fail; it does not show that a test catches
 everything.
 
@@ -128,14 +129,14 @@ a script in this directory; none is a hardware measurement.
 
 | | Rev A | **Rev B** | Rev B value |
 |---|---:|---:|---:|
-| Cost per phone at 5 million units (range) | $460.65 (348–855) | **$465.32** (353–859) | **$383.26** (283–664) |
-| Cost per phone at 10 thousand units | $681.61 | $705.98 | $600.16 |
+| Cost per phone at 5 million units (range) | $467.35 (352–866) | **$472.02** (357–869) | **$389.96** (288–675) |
+| Cost per phone at 10 thousand units | $698.22 | $722.58 | $616.77 |
 | DRAM / flash | 8 GB / 512 GB | 8 GB / 512 GB | 6 GB / 256 GB |
 | 8B language model streamed from flash (weight sweeps/s) | 4.07 (4-bit) | **10.6** (ternary) | 5.3 |
 | 27B language model streamed from flash | 1.3 | **3.1** | 1.6 |
 | One CPU core: sustained clock at the same power | 1 | 1.13–1.28 | as rev B |
 | GPU: sustained throughput within the same 2.9 W | 1 | 1.42–1.63 | as rev B |
-| Supply droop on a 5 A start (ngspice, regulator loop modelled) | 20.3 mV | **4.3 mV** | 4.3 mV |
+| Supply droop on a 5 A start (ngspice, the board's regulator modelled from its datasheet) | 20.3 mV | **6.4 mV** (11.5 mV at the worst tolerance corner) | the same |
 | Battery: reading / video / 4K camera / gaming / AI generation (hours) | 19.0 / 24.9 / 8.2 / 4.5 / 7.7 | 20.6 / 26.3 / 9.2 / 4.5 / 8.4 | as rev B |
 
 - **Sustained power:** the skin-temperature model holds the SoC at 2.92 W with a 43 °C skin limit
@@ -147,6 +148,17 @@ a script in this directory; none is a hardware measurement.
 - **The value configuration** (6 GB of DRAM, four flash dies) costs US$82 less than rev B and still
   streams the 8B model faster than rev A did (5.3 sweeps a second against 4.07), because the model
   does not have to live in DRAM.
+- **A whole model on the weight path's arithmetic:** Ternary Bonsai 1.7B runs end to end with all
+  197 of its ternary matrices (1.72 billion weights) computed as the weight path computes them:
+  8-bit activations, exact integer sums per group of 64, FP16 scales and one rounding to FP32
+  (`make whole-model`, `verification/results/whole_model.json`). From "The main parts of a
+  smartphone are" it generates the same 24 tokens as the float model and as llama.cpp ("the screen,
+  the keyboard, the battery, the processor, and the camera. The screen is the main display, and").
+  Perplexity is 23.18 against float's 23.05 on the Gettysburg Address and 72.76 against 73.39 on a
+  paragraph of this project the model cannot have seen. The difference from float comes from the
+  8-bit activations; the integer and scale arithmetic is exact. This is a Python model of the
+  arithmetic, checked bit for bit against the scale stage's golden model; no RTL or driver ran a
+  model this size.
 
 ## Game frame rates (SPECULATIVE)
 
@@ -253,7 +265,7 @@ expected.
 | The XiangShan core running the firmware | `make xiangshan-rtl`, `make xiangshan-sim` ([below](#run-the-xiangshan-core)) | 9 minutes to generate, then 12 | 166 MB, plus mill's Scala libraries | A JDK (21 here), 10 GB of memory |
 | Flash management, full | `make flash` | 7 minutes | — | — |
 | Main board: generate and check | `make board` | about 1 minute | — | KiCad 9 |
-| Main board: route | `make route` (then `make route-plot`) | 45 minutes | — | KiCad 9, a C compiler; for the plot, Node with Playwright and Pillow |
+| Main board: route | `make route` (then `make route-plot`) | 25 minutes | — | KiCad 9, a C compiler; for the plot, Node with Playwright and Pillow |
 | The same board through Freerouting, for comparison | `make fetch WHAT=autoroute`, `make autoroute` | 30 minutes | 67 MB | KiCad 9, a JDK |
 | Mechanical model | [below](#mechanical-model) | about 1 minute | CadQuery 2.8 and its dependencies, 1.7 GB installed | — |
 | Weight statistics of a real model | `make fetch WHAT=model`, `make weights` (also `make planes`, 15 minutes) | 1 minute | 271 MB | — |
@@ -318,8 +330,9 @@ make driver-deps
 make driver
 ```
 
-It reports 27 checks, from `module loads` to `ternary pass 2: 16/16 FP32 results equal the golden
-model bit for bit`, then plants nine faults in copies of the driver and expects each to fail.
+It reports 43 checks, from `module loads` through ternary sweeps whose scales are refilled
+mid-sweep, a stalled sweep recovered by abort and a module reload, and then plants 17 faults in
+copies of the driver and expects each to fail.
 [`drivers/README.md`](drivers/README.md) explains the bridge.
 
 What this does not include: the S1's own peripherals (display, cameras, modem, audio, power) have
@@ -352,8 +365,9 @@ same as the recorded run's.
 
 `make xiangshan-sim` verilates the core, compiles it and runs two programs at
 550 to 600 cycles a second: `hello` (14,411 cycles) and the prototype firmware driving the carousel
-and Lamina on the core's bus (77,512 cycles, 32 of 32 results equal the golden model). On the fresh
-clone it took 12 minutes and gave the same cycle counts as the record.
+and Lamina on the core's bus (120,288 cycles: four sweeps with 32 of 32 results equal to the golden
+model, and two sweeps aborted on purpose). On the fresh clone it took 12 minutes and gave the same
+cycle counts as the record of that day; the firmware has since grown the two aborted sweeps.
 
 To use a XiangShan checkout of your own, set `XS_HOME=` for the first and `XS_RTL=` for the second.
 Upstream's full-size configuration needs on the order of 128 GB of memory and was not attempted.
@@ -530,7 +544,7 @@ Each part has one command that re-checks it, so a change can be tested where it 
 | A GPU with a graphics API | A licence and conformance runs |
 | Drivers for display, cameras, modem, audio, power and clocks | Selected parts and their cores or models |
 | Android as a product | A device, the compatibility suites, and a certification path for RISC-V that is not public |
-| A board ready to make | Real parts for 47 placeholders, a third power layer or hand-drawn planes (four supply rails do not reach their regulator), NAND lanes matched to 3 ps (25–81 ps now), signal- and power-integrity simulation, RF design |
+| A board ready to make | Real parts for 47 placeholders, hand layout to join the 20 pins the machine route leaves open (NAND control pins and the 1.8 V regulator's feedback among them), NAND lanes matched to 3 ps (1.6–16.6 ps now), signal- and power-integrity simulation, RF design |
 | Industrial design, tooling, drop and water testing | Designers, tool makers, test houses |
 | Supplier prices | Quotations |
 | A professional patent search | A patent attorney |
@@ -545,7 +559,7 @@ The full list, with what exists instead of each, is §10 of the
   than a 2026 flagship's, and the GPU sits well below a 2026 flagship's (about 1.4–1.9 times a 2020
   Snapdragon 865 in the speculative model). The platform aims to win on AI memory cost, sustained
   performance, repairability and software lifetime instead.
-- **Cost in absolute terms:** about US$465 a phone at scale (US$383 in the value configuration) is
+- **Cost in absolute terms:** about US$472 a phone at scale (US$390 in the value configuration) is
   not cheap, and the SoC is a US$150–400 million commitment.
 - **Novelty:** serving model weights from flash is published work. What may be new is the
   fixed-schedule streamer and how the engine is sized to it; the

@@ -18,23 +18,24 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
   feeds, measurements on real weights and real memory pages, and a quantified account of the one
   physical unknown — NAND read disturb — that decides whether it works. No new memory cell is proposed.
 - **It is not cheap in absolute terms.** The model puts large-scale manufacturing cost at about
-  US$461 per phone (envelope 348–855), of which memory and storage are 44% at December 2026 prices.
+  US$467 per phone (envelope 352–866), of which memory and storage are 43% at December 2026 prices.
   The architecture's saving against keeping the same model in DRAM is about US$88 per phone. The
   custom SoC costs about US$21 to make and US$150–400 million to create.
 - **Rev B (§11) is faster and, in one configuration, cheaper.** Ternary weights decoded in the
   flash stream raise the modelled weight-sweep rate of an 8-billion-parameter model from 4.07 to
   10.6 per second and bring a 27-billion-parameter model to 3.1; N4P and a GPU 1.5× wider at lower
   clock give an estimated 1.4–1.6× sustained GPU throughput at the same 2.9 W; a value configuration
-  (6 GB DRAM, 256 GB flash) costs about US$383 against rev A's US$461. Rev B with rev A's memory
-  costs US$465, because N4P wafers cost more.
+  (6 GB DRAM, 256 GB flash) costs about US$390 against rev A's US$467. Rev B with rev A's memory
+  costs US$472, because N4P wafers cost more.
 - **The cheapest experiment that could kill the idea costs about US$10–30 thousand** (a NAND
   characterisation rig) and is the recommended next step.
 - **Most of what could be finished without a factory, a laboratory or a licence has been done**
   (§4, §10): the processor core runs the firmware in simulation, a Linux
   driver drives the RTL, flash-management software passes power-cut and wear tests against a NAND
   simulator, a mechanical model of the whole phone has no interference, the board is routed by
-  machine to 98.8% of its connections, and the gain from the NPU's lanes is measured. §10 lists what is
-  still missing: what cannot be done here, and three pieces of software work that could be.
+  machine to 99.3% of its connections with every rail joined to its regulator, and the gain from the
+  NPU's lanes is measured. §10 lists what is still missing: what cannot be done here, and two pieces
+  of software work that could be.
 
 ## 2. Deliverables requested and where they are
 
@@ -44,7 +45,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
 | Custom processor design | `architecture/soc-architecture.md`, `cpu/README.md`, `cpu/sim/`, `operating-system/strata-s1.dtsi` | Architecture and block inventory; CPU foundation elaborated from source and simulated with the project's weight path on its bus; no full SoC RTL (no GPU, memory controller, display, modem interface) |
 | GPU and AI accelerator strategy | `gpu/strategy.md` (licensed, no API claimed); `npu/` (own RTL) | GPU: strategy only. NPU: verified RTL |
 | Innovative memory architecture | `memory/strata-architecture.md`, `memory/rtl`, `memory/model` | Architecture, verified RTL for two blocks, models, measurements |
-| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed and rule-checked; a machine-routed copy makes 98.8% of the connections with no design-rule violations, but four rails do not reach their regulator, the NAND lanes are matched only to 25–81 ps, and nothing is checked for impedance or current |
+| Complete motherboard design | `motherboard/` (KiCad 9 project generated from one design description) | Schematic complete at net level, board placed and rule-checked; a machine-routed copy makes 99.3% of the connections with no design-rule violations and every rail joined to its regulator, but 20 pins are open (a board made from it would not work), the NAND lanes are matched to 1.6–16.6 ps where 3 ps is needed, impedance is not controlled, and of current only the core rails' DC drop is checked |
 | Battery and cooling design | `thermal/`, `power/`, `research/06-battery-thermal-display-camera.md` | Models with results; unvalidated against hardware |
 | Software and firmware strategy | `operating-system/README.md`, `firmware/`, `drivers/`, `operating-system/flash/` | Boot chain runs to Linux in QEMU; one S1 driver written and tested against the RTL; flash-management core written and tested against a simulator; the other drivers are not written |
 | Physical design | `mechanical/` (generated CadQuery model, STEP file), `documentation/figures/` | Space-claim model with interference, envelope, height and mass checks; no industrial design |
@@ -65,7 +66,7 @@ reliable evidence), IMPLEMENTABLE, EXPERIMENTAL, RESEARCH, SPECULATIVE.
 | NPU | "Lamina": bit-plane streaming engine, 8 rows × 32 lanes, no multipliers | EXPERIMENTAL; RTL verified |
 | Memory | "Strata" tiers: 12 MB shared SRAM pool; 8 GB LPDDR5X; compressed pages in software; weights in SLC-mode raw NAND on 8 SoC-driven channels (19.2 GB/s modelled); user storage on the same dies | Tiers S, D, C: IMPLEMENTABLE. Weight tier: EXPERIMENTAL, disturb physics RESEARCH |
 | Secure boot | Hash-based signatures (RFC 8554) from a 4.7 KB mask ROM | VERIFIED in emulation |
-| Board | 56 × 69 mm, 10-layer any-layer HDI, 471 parts, modules on connectors | Placed and checked; routed by machine as a study (31 of 2,611 connections open) |
+| Board | 56 × 69 mm, 10-layer any-layer HDI, 539 parts, modules on connectors | Placed and checked; routed by machine as a study (20 of 2,740 connections open) |
 | Battery, charging | 25 Wh silicon-carbon cell; 45 W USB-PD | IMPLEMENTABLE |
 | Cooling | 114 × 53 mm vapour chamber and graphite; 2.9 W sustained SoC power at 43 °C skin (model) | Model output |
 | Display, cameras | 6.7-inch LTPO AMOLED 1–120 Hz; 50 MP main, 50 MP ultrawide, 12 MP front | IMPLEMENTABLE (commodity) |
@@ -80,7 +81,7 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Subject | Method | Result | Record |
 |---|---|---|---|
 | XiangShan Kunminghu V2 builds from source | Compile and elaborate `MinimalConfig` | 1,833 files, 1.63 M lines of SystemVerilog; first attempt killed for memory, second passed | `verification/results/xiangshan-elaboration.md` |
-| XiangShan core running the project's firmware | The generated core in Verilator with memory, a console and the weight path (`strata_periph`) on its AXI bus; the prototype's firmware rebuilt for RV64 | A hello program passes in 14,411 cycles; the weight-path firmware passes in 77,512 cycles with 32 of 32 results equal to the golden model in each of 3 sweeps. About 600 simulated cycles per second, so nothing larger was run | `xiangshan_sim.json` |
+| XiangShan core running the project's firmware | The generated core in Verilator with memory, a console and the weight path (`strata_periph`) on its AXI bus; the prototype's firmware rebuilt for RV64 | A hello program passes in 14,411 cycles; the weight-path firmware passes in 120,288 cycles with 32 of 32 results equal to the golden model in each of 4 sweeps, around two sweeps aborted on purpose (one stalled a page short, one in mid-stream). About 600 simulated cycles per second, so nothing larger was run | `xiangshan_sim.json` |
 | NPU RTL | 6 cases incl. real model weights, two simulators, mutation; the redesigned add unit against its original form on 20,532 vectors | All pass; 4 of 4 faults caught | `npu_gemv.json` |
 | Weight carousel RTL | 5 cases against behavioural flash, two simulators, mutation | All pass; 5 of 5 faults caught | `carousel.json` |
 | Page compressor RTL | 13 pages incl. real process memory, two simulators, mutation | All pass; 5 of 5 faults caught | `spc_rtl.json` |
@@ -89,15 +90,15 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Bit-plane sensitivity | Real 135 M-parameter model, 188 positions | Dropping low planes degrades output fast (top-4 of 7 planes: KL 0.28). **Plane truncation rejected as a speed knob.** Low planes tolerate far higher bit-error rates, which the protection scheme uses. | `plane_sensitivity.json` |
 | Memory tiers | Analytical model with tagged inputs | 8-billion-parameter 4-bit model: 4.07 weight sweeps per second from flash against 9.6 from DRAM, 0.99 from UFS 4.0; 0.30 J per sweep; 12.9-year life **if** a block survives 10⁶ reads, 1.3 years at 10⁵ | `memory_tier_model.json` |
 | Gate counts | Yosys, Nangate 45 nm | NPU add unit 5,735 NAND2 equivalents after a redesign (21,050 before, −73%); one row × lane at most 14,626; compressor 8,281 + 12,165; carousel control 47,934; rev B.1 trit unpacker (8 rows, 64 bytes a clock) at most 84,300 | `synthesis.json` |
-| Integrated prototype SoC | RISC-V control core + emulated flash + carousel + NPU, firmware-driven, two simulators, five array sizes; built with rev B's ternary path | "PROTOTYPE PASS": 3 bit-plane sweeps, 32 of 32 results each equal the golden model; then 2 passes of ternary sweeps on a real Ternary Bonsai 8B slice, 16 of 16 FP32 results bit-exact each; the four other sizes pass; 6 of 6 planted bugs in the ternary path caught (4 in the RTL, 2 in the flash image) | `prototype_soc.json` |
-| Prototype on FPGA | Open-source place and route for ECP5-85F | With the ternary path and the rev B.1 unpacker: 4 rows × 2 lanes take 55% of the logic cells at 31.7 MHz against a 25 MHz target, and 8 × 2 (the product's row count) takes 75% at 25.3 MHz, a 1% margin. With the unpacker before rev B.1 the 8 × 2 build packed to 99% and did not fit. Without the ternary path: 4 × 2 30% of the LUTs and 37.8 MHz, 8 × 2 51% and 28.9 MHz. 8 × 4 does **not** route on this device (92% full). The first RTL did not fit (124%); two faults were found and fixed, and two more when the ternary path went in: multiplies by a constant on multiplier blocks, and a 58.7 ns path in the scale stage (`documentation/prototype-roadmap.md`). Nothing was loaded on a board. | `prototype_soc_fpga.json`, `prototype_soc_fpga_8x2.json`, `prototype_soc_fpga_8x2_ternary.json` |
+| Integrated prototype SoC | RISC-V control core + emulated flash + carousel + NPU, firmware-driven, two simulators, five array sizes; built with rev B's ternary path | "PROTOTYPE PASS": 3 bit-plane sweeps, 32 of 32 results each equal the golden model; then 2 passes of ternary sweeps on a real Ternary Bonsai 8B slice (16 rows of 1,024 in four row blocks, the scale banks refilled during a sweep), 32 of 32 FP32 results bit-exact each; a stalled sweep and two running ones aborted and recovered; the four other sizes pass; 15 of 15 planted bugs caught (13 in the RTL, 2 in the flash image) | `prototype_soc.json` |
+| Prototype on FPGA | Open-source place and route for ECP5-85F | With the ternary path: 4 rows × 2 lanes take 55% of the logic cells at 32.1 MHz against a 25 MHz target, and 8 × 2 (the product's row count) takes 76% at 26.6 MHz, a 6% margin. The abort and the scale refill first cost the 8 × 2 build its margin (24.7 MHz); a register in front of Lamina and the scale stage's factor and scale picked a clock ahead restored it, changing no result and no clock at the blocks' ports. With the unpacker before rev B.1 the 8 × 2 build packed to 99% and did not fit. Without the ternary path: 4 × 2 30% of the LUTs and 37.8 MHz, 8 × 2 51% and 28.9 MHz (both run before this round's changes). 8 × 4 does **not** route on this device (92% full). The first RTL did not fit (124%); two faults were found and fixed, and two more when the ternary path went in: multiplies by a constant on multiplier blocks, and a 58.7 ns path in the scale stage (`documentation/prototype-roadmap.md`). Nothing was loaded on a board. | `prototype_soc_fpga.json`, `prototype_soc_fpga_8x2.json`, `prototype_soc_fpga_8x2_ternary.json` |
 | Boot ROM | RFC 8554 vectors; QEMU: one good image and seven kinds of bad image | 22 of 22 | `secure_boot.json` |
 | Verified boot to Linux | ROM → loader → OpenSBI 1.7 → unmodified Linux 6.17 on 8 harts, QEMU | 8 of 8, including refusal of a kernel with one flipped bit | `linux_boot.json` |
-| Linux driver for the weight path | Linux 6.17 in QEMU; a QEMU device forwards every register access to a Verilator build of the RTL, whose interrupt drives the guest | 27 of 27 checks (bit-plane sweeps and ternary sweeps through `/dev/strata-wp` equal the golden model, the ternary ones bit for bit in FP32; interrupt, time-out, bad-argument and unload paths); 9 of 9 planted faults caught | `linux_driver.json` |
+| Linux driver for the weight path | Linux 6.17 in QEMU; a QEMU device forwards every register access to a Verilator build of the RTL, whose interrupt drives the guest | 43 of 43 checks (bit-plane sweeps and ternary sweeps through `/dev/strata-wp` equal the golden model, the ternary ones bit for bit in FP32, with scale banks refilled during a sweep; interrupt, time-out, recovery by abort, bad-argument, unload and reload paths); 17 of 17 planted faults caught | `linux_driver.json` |
 | Flash-management layer | 12 tests against a NAND simulator with wear-out, bad blocks, read disturb and power loss during any program or erase; 5 seeds; address and undefined-behaviour sanitizers | All pass. 2,359 random power cuts and 840 cuts placed at every single NAND operation: no acknowledged write lost, no extent half-written, no block leaked. Write amplification 2.9–5.8. 8 of 8 planted faults caught | `flash_ftl.json` |
-| Device tree | `dtc`; dtschema 2026.12 against Linux 6.17's binding schemas, with 7 new bindings and a patch to 8 existing ones; 6 planted faults | Compiles without warnings; 54 nodes with a compatible, 0 errors; 8 of 8 binding examples pass; 6 of 6 faults caught. The check changed the CPU extension lists, the timer (now XiangShan's CLINT) and five compatibles | `dt_schema.json`, `operating-system/bindings/` |
-| Main board | KiCad ERC, netlist comparison, DRC with schematic parity, 6 injected faults | 0 errors; 459 of 459 nets identical to the design description; 0 violations; 6 of 6 faults caught | `motherboard.json` |
-| Main board routing | A grid router written here (any-layer vias, negotiated congestion) for the signals; power planes shaped around every via; supply links; KiCad's DRC and connectivity count | 2,580 of 2,611 connections made (98.8%): 4 signal and 27 power connections open; KiCad's DRC finds no rule violations and lists the 31 open connections as unconnected items. Four rails do not reach their regulator. NAND byte lanes, routed as delay-critical nets and given serpentines, still differ by 25–81 ps within a lane (3 ps needed). On an earlier revision, Freerouting 2.1.0 on the same plan, given 424 vias in the ball-grid pads and stopped after two passes (24 min) while still improving, left 273 of the 561 signal connections open, against 3. | `motherboard_routing.json`, `nand_length_matching.json`, `motherboard_routing_freerouting.json` |
+| Device tree | `dtc`; dtschema 2026.12 against Linux 6.17's binding schemas, with 7 new bindings and a patch to 8 existing ones; the regulator nodes compared with the regulator design; 9 planted faults | Compiles without warnings; 61 nodes with a compatible, 0 errors; the five core-rail regulators' parts, names and start-up voltages match the design; 8 of 8 binding examples pass; 9 of 9 faults caught. The check changed the CPU extension lists, the timer (now XiangShan's CLINT) and five compatibles | `dt_schema.json`, `operating-system/bindings/` |
+| Main board | KiCad ERC, netlist comparison, DRC with schematic parity, 6 injected faults | 0 errors; 489 of 489 nets identical to the design description; 0 violations; 6 of 6 faults caught | `motherboard.json` |
+| Main board routing | A grid router written here (any-layer vias, negotiated congestion) for the signals; power planes shaped around every via; supply links; KiCad's DRC and connectivity count | 2,720 of 2,740 connections made (99.3%): 10 signal and 10 supply pins open, every rail joined to its regulator (In3 carries rail islands in its ground); KiCad's DRC finds no rule violations and lists the 20 open connections as unconnected items. NAND byte lanes, routed alone first and given serpentines while the board is still empty, differ by 1.6–16.6 ps within a lane (3 ps needed; 2 of 8 lanes meet it). Core rails' DC drop from regulator to SoC balls: 7.5–16.5 mV mean, at most 3.0 mV between the balls of a rail. On an earlier revision, Freerouting 2.1.0 on the same plan, given 424 vias in the ball-grid pads and stopped after two passes (24 min) while still improving, left 273 of the 561 signal connections open, against 3. | `motherboard_routing.json`, `nand_length_matching.json`, `motherboard_ir_drop.json`, `motherboard_routing_freerouting.json` |
 | Trace impedance | Own 2-D field solver, validated against the exact stripline formula (error ≤ 0.11%) | 50 Ω at 40 µm in stripline; 90 Ω pairs only where one reference plane is cut; **100 Ω pairs not reachable in this stack-up** | `motherboard/si/results/impedance.json` |
 | Core power delivery | ngspice impedance sweep | Revision B meets 4.5 mΩ to 60.7 MHz; peak 12.3 mΩ at 92.6 MHz to be handled in the package | `power/results/pdn.json` |
 | Thermal | 3-layer finite-volume model, heat sources placed from the board | 2.9 W sustained with the vapour chamber, 2.1 W without; a phase-change buffer adds two to three minutes of burst and was rejected | `thermal/results/thermal.json` |
@@ -106,10 +107,11 @@ share no code; "mutation" means deliberate faults were injected to confirm the t
 | Battery life | Power model from estimated loads | Reading 19 h, video 25 h, gaming 4.5 h, continuous model generation 7.7 h | `power/results/power.json` |
 | Ternary weights (rev B) | Real checkpoints by HTTP range reads: Ternary Bonsai 8B (58.7 M weights sampled), BitNet b1.58 2B4T (416.8 M) | Every sampled weight rebuilds exactly from its trit and one FP16 scale per 128; zeros 37.3% and 41.4%; entropy 1.580 and 1.564 bits; five trits per byte (1.6 bits) within 1.3% and 2.3% of it. **A variable-rate code was rejected: it would gain almost nothing.** | `ternary_stats.json` |
 | Ternary unpacker into the NPU (rev B) | `strata_trit_unpack` feeding Lamina with scale groups; 5 cases incl. real Bonsai 8B weights and a corrupt byte; two simulators; mutation | All pass; one beat per clock (65 beats in 69 cycles); 9 of 9 faults caught | `trit_path.json` |
-| FP16 scale stage after the NPU (rev B) | `lamina_scale` against an exact golden model (itself checked on all 65,536 FP16 values and 20,000 roundings); 10 cases incl. non-finite scales and 4 error cases; two simulators; mutation | All pass; 14 of 14 faults caught; chained after the unpacker and Lamina on real Bonsai 8B weights and scales, 16 of 16 FP32 outputs correctly rounded (9 of 9 faults caught in the chain) | `scale_stage.json`, `trit_path.json` |
+| FP16 scale stage after the NPU (rev B) | `lamina_scale` against an exact golden model (itself checked on all 65,536 FP16 values and 20,000 roundings); 10 cases incl. non-finite scales and 4 error cases; two simulators; mutation | All pass; 16 of 16 faults caught; chained after the unpacker and Lamina on real Bonsai 8B weights and scales, 16 of 16 FP32 outputs correctly rounded (9 of 9 faults caught in the chain) | `scale_stage.json`, `trit_path.json` |
+| A whole ternary model on the weight path's arithmetic (rev B) | Ternary Bonsai 1.7B end to end, all 197 ternary matrices (1.72 billion weights) with 8-bit activations, exact group sums, FP16 scales and one rounding, in Python; against float32 activations and llama.cpp | The same 24 generated tokens in all three; perplexity 23.18 against float's 23.05 (Gettysburg Address) and 72.76 against 73.39 (unseen text); 4.47 million outputs also computed group by group, all bit-exact; not the RTL or the driver | `whole_model.json` |
 | Speculative decoding on the ternary models (rev B) | Ternary Bonsai 1.7B drafting for Ternary Bonsai 8B, 16 prompts, 2,560 tokens, greedy, halves swapped | 78.9% first-choice agreement; tokens per weight sweep 2.84 at 4 lanes, 3.87 at 8, 4.57 at 16, 5.42 at 32 | `spec_tree_bonsai8b.json` |
 | Start-up current ramp (rev B) | `lamina_ramp` against its specification, four sizes incl. the 32 × 128 default, two simulators, mutation | Cycle-exact; 3 of 3 faults caught | `lamina_ramp.json` |
-| Supply droop on a start (rev B) | ngspice transient on the core-rail network; regulator lumped, then as an averaged closed-loop 3-phase buck tuned to 100/200/300 kHz | At 200 kHz (57° margin): 20.3 mV for 5 A in one clock, 12.2 mV with the 107 ns ramp, **4.3 mV with the 13.7 µs ramp** (1,984 beat slots a start); with a 100 kHz regulator the short ramp gains nothing | `power/results/droop_ramp.json` |
+| Supply droop on a start (rev B) | ngspice transient on the core-rail network; regulator lumped, then as the board's TPS62872 with the loop values of its datasheet, at three tolerance corners and two assumed modulator speeds | Nominal (202 kHz crossover, 77° margin): 20.3 mV for 5 A in one clock, 10.0 mV with the 107 ns ramp, **6.4 mV with the 13.7 µs ramp** (1,984 beat slots a start); 11.5 mV at the worst corner. The earlier 4.3 mV came from an assumed three-phase regulator | `power/results/droop_ramp.json` |
 | Game frame rates (rev B) | **SPECULATIVE scaling**, not a test: published Pixel 10 Pro XL results scaled by power budget, node and clock, 20,000-sample Monte Carlo | Sustained 0.98 TFLOPS (0.83–1.13); Genshin Impact highest 21–26–33 fps, Wuthering Waves highest 27–34–41 fps; CPU not modelled | `fps_model.json` |
 | Process node and GPU width (rev B) | Alpha-power-law model under the 2.9 W cap; foundry claims taken as stated and derated | GPU 1.5× wide on N4P: 1.42–1.63× rev A's sustained throughput; one CPU core 13–28% more clock at the same power; die 57 mm² | `silicon_revb.json` |
 | Battery life, rev B | The same power model, SoC energy ×0.75, ternary 8B | Reading 20.6 h, video 26.3 h, camera 9.2 h, gaming 4.5 h, generation 8.4 h; 320,242 sweeps a charge against 112,820 | `power/results/power_revb.json` |
@@ -146,7 +148,7 @@ Ten further ideas were tested or analysed and rejected; the register lists each 
 | Storage performance | Raw NAND on 8 channels is faster than UFS 4.0 for sequential reads; it needs flash-management software, whose core is now written and tested against a simulator but has never met a NAND device |
 | Long-term software support | Mainline-first driver policy; open boot chain. Android certification path not found. |
 | Repairability | Modules on connectors, pull-tab battery, documented pin-outs |
-| Very low manufacturing cost | **Not met in absolute terms** at 2026 memory prices; a relative saving of about US$88 on memory. Rev B's value configuration: about US$383 (envelope 283–664). |
+| Very low manufacturing cost | **Not met in absolute terms** at 2026 memory prices; a relative saving of about US$88 on memory. Rev B's value configuration: about US$390 (envelope 288–675). |
 | New memory technology | No new device. A new arrangement of commodity memory with narrow novelty, and in rev B a ternary weight format decoded in the stream. Capacitor-less IGZO DRAM and 3-D DRAM are recorded as research paths with no checkable cost. |
 
 ## 7. Weak points a reviewer should press on
@@ -167,9 +169,9 @@ Ten further ideas were tested or analysed and rejected; the register lists each 
    small blocks on a research library.
 6. **Hot weather.** The 2.9 W sustained figure is for 25 °C. At 35 °C ambient the same model leaves
    0.37 W for the SoC under a 43 °C skin limit (`thermal/README.md`).
-7. **The board is routed only by machine**: 31 connections open, four rails cut off from their
-   regulator, NAND lanes matched only to 25–81 ps (the PHY's deskew is specified to take the rest),
-   and no impedance or current work. The ball map is preliminary, one
+7. **The board is routed only by machine**: 20 pins open, NAND control pins and the 1.8 V
+   regulator's feedback among them, NAND lanes matched only to 1.6–16.6 ps (the PHY's deskew is
+   specified to take the rest), no impedance control, and of current only the core rails' DC drop. The ball map is preliminary, one
    connector is under-rated for charging current and the 100 Ω camera and display pairs do not fit
    the stack-up (`motherboard/README.md`).
 8. **Android**: no production binary translator for ARM-only native code, no certification path.
@@ -207,6 +209,7 @@ Two pieces of software work could still be done here and are not; they follow th
 | Full SoC RTL | The licensed blocks above; XiangShan's memory compiler outputs for the target process | The CPU core simulated with the project's blocks on its bus |
 | Anything measured on hardware: NAND read disturb, energy per operation, core frequency, skin temperature, battery life, radio performance | The parts and a laboratory. The first of these, a NAND characterisation rig, is the cheapest (US$10–30 thousand) and decides whether the weight tier works | Models with their inputs tagged as published, reported or estimated |
 | A bitstream running on an FPGA board | A board | Place-and-route results; the same RTL passing in two simulators |
+| A language model running through the driver and the RTL | An FPGA board: in simulation the RTL streams tens of thousands of weights per run, and a 1.7-billion-weight model is far out of reach | The whole Ternary Bonsai 1.7B model in the weight path's arithmetic, bit-exact against the scale stage's golden model and generating the same text as float and llama.cpp; the driver tested on prototype-sized sweeps against the RTL |
 | A fabricated or fabricable board | Selected parts with real land patterns and pin-outs, package co-design for the SoC and NAND ball maps, signal- and power-integrity simulation with 3-D solvers, RF matching and antenna design, fabricator review | A placed, rule-checked board and a machine-routed variant with its open connections counted (`motherboard/README.md`) |
 | GPU with a graphics API | A licence, and conformance runs on the licensed configuration | A strategy; no API is claimed |
 | Drivers for display, cameras, modem, audio, power management, clocks | The selected parts and licensed cores, and hardware or vendor models to run against | A written plan with the state of each (`operating-system/README.md`) |
@@ -217,18 +220,18 @@ Two pieces of software work could still be done here and are not; they follow th
 
 Software work that could still be done here:
 
-- **Four rails cut off from their regulator.** Moving the platform PMIC to the bottom side, 17 mm
-  from the SoC's centre instead of 32 mm, joined VDD2L_0V9 and VDDQ_0V5 to it; VDD2H_1V05,
-  VDDA_0V8 and VDDA_1V8 still do not reach it, and on the final board VDD_AI's inductor is cut off
-  from the SoC (the previous board joined it). Which rails come out cut off changes with the signal
-  routing: two power layers are too few for 20 split rails under this package. The fix is a third
-  power layer or a plane plan made by hand (`motherboard/README.md`), a stack-up decision for a
-  layout engineer rather than more machine routing.
-- **NAND lanes to 3 ps.** The ball map now groups each byte lane, the router treats the lanes as
-  delay-critical and `tune.py` adds serpentines where there is room, which brought the lanes from
-  39–80 ps apart to 25–81 ps (median 30). Holding 3 ps needs room beside the lanes, which a hand
-  layout would leave; until then the channel PHY's per-bit deskew, specified in
-  `memory/strata-architecture.md` §3.1, has to absorb the rest.
+- **The 20 open pins.** Every rail now reaches its regulator: In3, a ground plane, carries the
+  memory, analog and peripheral rails as islands, which two power layers could not hold. Still
+  open are eight NAND control pins, two PCIe wires, three pull-ups, six decoupling positions and
+  the 1.8 V regulator's feedback pin (`motherboard/README.md` lists each and what it breaks).
+  Which nets are left open moves with the routing order; joining them needs neighbouring tracks
+  moved, which the router does not do. The feedback pin should get its own sense net, as the
+  memory rails' have; that changes the netlist and so needs a fresh route.
+- **NAND lanes to 3 ps.** Routed alone first and matched while the board is still empty, the
+  lanes are 1.6–16.6 ps apart (median 7.0; two of eight within 3 ps), against 25–81 ps when they
+  were matched after everything else was routed. Holding 3 ps everywhere needs more room beside
+  the lanes than the ball grids leave; until a hand layout finds it, the channel PHY's per-bit
+  deskew, specified in `memory/strata-architecture.md` §3.1, has to absorb the rest.
 
 ## 11. Rev B
 
@@ -240,8 +243,8 @@ The request after rev A was to make the phone cheaper, faster, lower in power an
 | Ternary weights, five to a byte, decoded in the flash stream | Real ternary models (Ternary Bonsai 8B and 27B, BitNet b1.58) store every weight as −1, 0 or +1 with a scale per group; at 1.6 bits a weight (1.73 with scales) the flash carries about 2.5 times the weights per second of 4-bit | IMPLEMENTABLE: unpacker, engine and FP16 scale stage verified on real weights and scales, every output correctly rounded |
 | SoC on N4P instead of N6 | Sustained speed is capped by the 2.9 W the phone can shed, so energy per operation decides | IMPLEMENTABLE; foundry claims derated to 75% energy per operation |
 | GPU 1.5× wider at lower clock | More units at lower voltage do more work under a power cap; gains taper beyond 2× | IMPLEMENTABLE; a configuration of this width ships (DXT-48-1536, Tensor G5); needs a licence. Game frame rates: a SPECULATIVE scaled estimate only |
-| Current ramp on starts | A 5 A step in one clock droops 20.3 mV; with the regulator's loop modelled, a 13.7 µs ramp in 32 stairs brings it to 4.3 mV | IMPLEMENTABLE; technique adopted from prior art |
-| Value configuration: 6 GB DRAM, 256 GB flash | Models no longer need to live in DRAM | IMPLEMENTABLE; US$383 a phone at 5 million units |
+| Current ramp on starts | A 5 A step in one clock droops 20.3 mV; with the board's regulator modelled from its datasheet, a 13.7 µs ramp in 32 stairs brings it to 6.4 mV (11.5 mV at the worst tolerance corner) | IMPLEMENTABLE; technique adopted from prior art |
+| Value configuration: 6 GB DRAM, 256 GB flash | Models no longer need to live in DRAM | IMPLEMENTABLE; US$390 a phone at 5 million units |
 
 What rev B does not change: the CPU core (no wider core makes one thread faster at this power), the
 board, the battery and the absence of hardware. Since rev B was first written, the scale stage
@@ -249,9 +252,14 @@ after the engine is built and verified, the droop model has the regulator's cont
 ramp was re-sized against it), speculative-decoding acceptance is measured on the ternary models,
 and a scaled, SPECULATIVE estimate of game frame rates exists (`gpu/strategy.md`). The ternary
 path now also runs inside the integrated prototype under its firmware (bit-exact FP32 on a real
-Bonsai 8B slice, five array sizes, six planted bugs caught) and under the Linux driver (27 of 27
-checks), and it places and routes on the ECP5-85F at 4 rows × 2 lanes (31.7 MHz against 25 MHz)
-and, with the rev B.1 unpacker, at the product's 8 rows (75% of the logic cells, 25.3 MHz).
-What is still not done: the GPU licence, a chosen PMIC to replace the assumed regulator loop, and the read-disturb
-measurement (P1) that decides whether the weight tier lasts — with a 27B model it rewrites 371 GB
-a day and lasts 9.4 years at the nominal limit.
+Bonsai 8B slice as four row blocks with scales refilled during the sweep, three aborted sweeps,
+five array sizes, 15 planted bugs caught) and under the Linux driver (43 of 43 checks, including
+recovery by abort), and it places and routes on the ECP5-85F at 4 rows × 2 lanes (32.1 MHz against
+25 MHz) and, with the rev B.1 unpacker, at the product's 8 rows (76% of the logic cells, 26.6 MHz).
+A whole ternary model, Ternary Bonsai 1.7B, runs end to end in the weight path's arithmetic and
+generates the same text as float and as llama.cpp (`npu/README.md`). The core rails have real
+regulators, TI's TPS6287x, whose datasheet loop the droop model uses. What is still not done: the
+GPU licence, the vendor's simulation model or a bench measurement of those regulators' loop (its
+modulator speed is still assumed), a model running through the driver on an FPGA board, and the
+read-disturb measurement (P1) that decides whether the weight tier lasts — with a 27B model it
+rewrites 371 GB a day and lasts 9.4 years at the nominal limit.

@@ -13,7 +13,7 @@ Excludes non-recurring cost (section 3) and the items listed in section 6.
 | SoC | 1,224 | 42.54 | 20.57 | 15.75 – 29.21 |
 | RAM | 120.00 | 100.00 | 80.00 | 62.40 – 168.00 |
 | Storage | 181.26 | 151.05 | 120.84 | 104.73 – 297.44 |
-| Motherboard | 207.90 | 47.38 | 21.64 | 13.98 – 36.02 |
+| Motherboard | 234.88 | 63.16 | 28.20 | 18.54 – 46.68 |
 | Display | 187.50 | 101.25 | 75.00 | 55.00 – 100.00 |
 | Battery | 22.50 | 12.15 | 9.00 | 6.00 – 13.00 |
 | Cameras | 75.99 | 41.13 | 30.45 | 21.30 – 44.80 |
@@ -23,11 +23,11 @@ Excludes non-recurring cost (section 3) and the items listed in section 6.
 | Sensors | 10.15 | 5.83 | 4.26 | 2.69 – 6.87 |
 | Audio and haptics | 11.69 | 6.62 | 4.85 | 3.25 – 8.00 |
 | Packaging | 7.50 | 4.05 | 3.00 | 2.00 – 5.00 |
-| **Components** | 2,203 | 603.53 | 435.94 | 330.82 – 811.89 |
+| **Components** | 2,230 | 619.30 | 442.50 | 335.38 – 822.55 |
 | Assembly | 400.00 | 35.00 | 12.00 | 8.00 – 20.00 |
 | Testing | 150.00 | 9.00 | 3.50 | 2.00 – 6.00 |
-| Yield loss (scrap and rework) | 688.19 | 34.08 | 9.21 | 6.96 – 17.10 |
-| **Unit manufacturing cost** | 3,441 | 681.61 | 460.65 | 347.78 – 854.99 |
+| Yield loss (scrap and rework) | 694.94 | 34.91 | 9.35 | 7.05 – 17.32 |
+| **Unit manufacturing cost** | 3,475 | 698.22 | 467.35 | 352.43 – 865.87 |
 
 The last column sets every input to its low or its high bound at once; it is an envelope, not a
 confidence interval.
@@ -57,7 +57,7 @@ costs more per unit used. The wafer price is third-party reporting; the die area
 | SoC mask set (reported range 3.50 M – 15.00 M) | 9.00 M | 9.00 M | 9.00 M |
 | SoC development programme (estimate 150.00 M – 400.00 M) | 250.00 M | 250.00 M | 250.00 M |
 | **All non-recurring cost per unit** | 2,591,500 | 26,020 | 53.60 |
-| **Unit cost including it** | 2,594,941 | 26,702 | 514.25 |
+| **Unit cost including it** | 2,594,975 | 26,718 | 520.95 |
 
 The custom SoC is only economic at large scale, or if its development cost is carried by something
 other than this one phone (other products, other customers, public funding). At 10,000 units the
@@ -67,12 +67,15 @@ development programme alone is tens of thousands of dollars per phone.
 
 | Evidence | US$ per unit | Share |
 |---|---:|---:|
-| VERIFIED | 80.56 | 17.5% |
-| REPORTED | 80.00 | 17.4% |
-| ESTIMATE | 300.09 | 65.1% |
+| VERIFIED | 80.56 | 17.2% |
+| REPORTED | 80.00 | 17.1% |
+| ESTIMATE | 306.79 | 65.6% |
 
 VERIFIED covers the NAND die spot price only. REPORTED is the DRAM contract range. Everything else,
 including every merchant chip, the display, cameras, battery and assembly, is an estimate with no quotation behind it.
+The five core regulators (TI TPS6287x) are the one exception with a published price: scenarios A and B use
+TI's own tier prices for 100 and 1,000 units (VERIFIED, read on ti.com), and scenario C takes 60% of the
+1,000-unit price, which is an estimate of a volume contract.
 
 ## 5. Two comparisons that decide whether the architecture pays
 
@@ -92,9 +95,9 @@ the weight tier working as modelled (`memory/strata-architecture.md`), which no 
 
 | NAND dies | Raw capacity | Weight-stream rate | Storage cost | Unit manufacturing cost (C) |
 |---:|---:|---:|---:|---:|
-| 8 | 512 GB | 19.2 GB/s | 120.84 | 460.65 |
-| 6 | 384 GB | 14.4 GB/s | 90.63 | 429.82 |
-| 4 | 256 GB | 9.6 GB/s | 60.42 | 399.00 |
+| 8 | 512 GB | 19.2 GB/s | 120.84 | 467.35 |
+| 6 | 384 GB | 14.4 GB/s | 90.63 | 436.52 |
+| 4 | 256 GB | 9.6 GB/s | 60.42 | 405.70 |
 
 **SoC.** Large-scale S1 unit cost with its mask set and development programme spread over 5,000,000 units: **US$72.37** (range 46.45 – 112.21), plus about US$18.00 for the discrete modem and transceiver.
 Reported price of a merchant flagship SoC with integrated modem: US$180–280
@@ -127,12 +130,12 @@ Reported price of a merchant flagship SoC with integrated modem: US$180–280
 | Cameras | Front camera module: 12 MP | 4.00 | ESTIMATE |
 | Cooling | Vapour chamber 114 x 53 x 0.30 mm | 3.50 | ESTIMATE |
 | Audio and haptics | Two speakers, linear resonant actuator, two more microphones | 3.40 | ESTIMATE |
-| Motherboard | 1 x PMIC-CORE | 3.20 | ESTIMATE |
 | RF | 1 x PAMiD-MHB | 3.00 | ESTIMATE |
 | RF | 1 x PAMiD-UHB | 3.00 | ESTIMATE |
 | RF | Antennas (frame feeds, flex antennas), coax, NFC coil | 3.00 | ESTIMATE |
 | Packaging | Retail box, USB-C cable, documents (no charger) | 3.00 | ESTIMATE |
 | Sensors | Fingerprint sensor (side), ambient light and proximity sensor | 2.60 | ESTIMATE |
+| Motherboard | Bottom daughter board with USB-C receptacle, flex to main board | 2.50 | ESTIMATE |
 
 ## 8. Revisions
 
@@ -142,6 +145,6 @@ lines are estimates.
 
 | Revision | SoC (C) | RAM (C) | Storage (C) | Unit cost, large scale (range) | Non-recurring per unit (C) | Unit cost, small scale (B) |
 |---|---:|---:|---:|---:|---:|---:|
-| Rev A (as built in this repository) | 20.57 | 80.00 | 120.84 | **460.65** (347.78 – 854.99) | 53.60 | 681.61 |
-| Rev B: SoC on N4P, ternary weight path; 8 GB DRAM, 8 NAND dies | 25.15 | 80.00 | 120.84 | **465.32** (352.74 – 858.59) | 54.20 | 705.98 |
-| Rev B value: as rev B with 6 GB DRAM and a 4-die NAND package (256 GB) | 25.15 | 60.00 | 60.42 | **383.26** (283.38 – 663.98) | 54.20 | 600.16 |
+| Rev A (as built in this repository) | 20.57 | 80.00 | 120.84 | **467.35** (352.43 – 865.87) | 53.60 | 698.22 |
+| Rev B: SoC on N4P, ternary weight path; 8 GB DRAM, 8 NAND dies | 25.15 | 80.00 | 120.84 | **472.02** (357.39 – 869.47) | 54.20 | 722.58 |
+| Rev B value: as rev B with 6 GB DRAM and a 4-die NAND package (256 GB) | 25.15 | 60.00 | 60.42 | **389.96** (288.04 – 674.86) | 54.20 | 616.77 |

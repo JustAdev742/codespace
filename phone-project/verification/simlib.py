@@ -57,12 +57,13 @@ def both_pass(sims: dict) -> bool:
 
 
 def mutation_check(top: str, tb: list[Path], rtl: list[Path], workdir: Path,
-                   mutations: list[tuple[str, str, str]]) -> list[dict]:
+                   mutations: list[tuple[str, str, str]], jobs: int = 1) -> list[dict]:
     """Each mutation is (rtl file name, exact text, replacement). The mutated
     design is simulated in Icarus with the unchanged testbench and vectors found
-    in `workdir`; a healthy testbench must report FAIL (or time out / error)."""
-    results = []
-    for n, (fname, old, new) in enumerate(mutations):
+    in `workdir`; a healthy testbench must report FAIL (or time out / error).
+    With jobs > 1 that many mutants are simulated at a time."""
+    def one(item):
+        n, (fname, old, new) = item
         mdir = workdir / f"mutant{n}"
         if mdir.exists():
             shutil.rmtree(mdir)
@@ -84,6 +85,11 @@ def mutation_check(top: str, tb: list[Path], rtl: list[Path], workdir: Path,
             except subprocess.TimeoutExpired:
                 out = "TB_RESULT FAIL simulation hung (timeout)"
         v = _verdict(out, t0)
-        results.append({"file": fname, "from": old, "to": new, "tb_result": v["result"],
-                        "killed": v["result"] != "PASS", "detail": v["detail"][:200]})
-    return results
+        return {"file": fname, "from": old, "to": new, "tb_result": v["result"],
+                "killed": v["result"] != "PASS", "detail": v["detail"][:200]}
+
+    if jobs > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(jobs) as ex:
+            return list(ex.map(one, enumerate(mutations)))
+    return [one(m) for m in enumerate(mutations)]

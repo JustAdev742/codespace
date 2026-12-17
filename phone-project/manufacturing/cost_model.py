@@ -98,6 +98,11 @@ def part_price(p: dict, sc_name: str, sc: dict, which: str) -> tuple[float, str]
         if sc_name == "B" and "dist_10k_usd" in p and which == "value":
             return p["dist_10k_usd"], p["dist_basis"].split(":")[0]
         return base * sc["passive_price_factor"], p["confidence"]
+    if p["kind"] == "ic" and which == "value":        # a supplier's tier price for the scenario's quantity, where read
+        if sc_name == "A" and "dist_a_usd" in p:
+            return p["dist_a_usd"], p["dist_basis"].split(":")[0]
+        if sc_name == "B" and "dist_b_usd" in p:
+            return p["dist_b_usd"], p["dist_basis"].split(":")[0]
     return base * sc["ic_price_factor"], p["confidence"]
 
 
@@ -248,7 +253,10 @@ def report(res: dict) -> str:
     soc_full = C["soc"]["unit_usd"] + (C["non_recurring"]["mask_set_usd"] + C["non_recurring"]["soc_programme_usd"]) / C["units"]
     soc_full_hi = hi["soc"]["unit_usd"] + (INP["silicon"]["mask_set_usd"]["high"] + INP["silicon"]["programme_nre_usd"]["high"]) / C["units"]
     L += ["", "VERIFIED covers the NAND die spot price only. REPORTED is the DRAM contract range. Everything else,",
-          "including every merchant chip, the display, cameras, battery and assembly, is an estimate with no quotation behind it.", "",
+          "including every merchant chip, the display, cameras, battery and assembly, is an estimate with no quotation behind it.",
+          "The five core regulators (TI TPS6287x) are the one exception with a published price: scenarios A and B use",
+          "TI's own tier prices for 100 and 1,000 units (VERIFIED, read on ti.com), and scenario C takes 60% of the",
+          "1,000-unit price, which is an estimate of a volume contract.", "",
           "## 5. Two comparisons that decide whether the architecture pays", "",
           "**Memory.** Strata keeps a large model's weights in SLC-mode raw NAND and 8 GB of DRAM. A conventional",
           "phone that holds the same model in memory needs about 16 GB of DRAM and managed flash of the same capacity.", "",

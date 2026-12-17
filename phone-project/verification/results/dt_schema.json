@@ -75,7 +75,7 @@
  "board": {
   "source": "operating-system/strata-one.dts",
   "dtc_warnings": "",
-  "nodes_with_a_compatible": 54,
+  "nodes_with_a_compatible": 61,
   "errors": [],
   "unmatched_compatibles": [
    {
@@ -102,9 +102,16 @@
      "strata,s1-vcodec-placeholder"
     ]
    }
-  ]
+  ],
+  "regulators_against_the_design": {
+   "design": "power/results/tps6287x_design.json",
+   "differences": []
+  }
  },
  "planted_faults": {
+  "a regulator mode the binding does not define": 1,
+  "a regulator at an address its strap does not give": 2,
+  "a regulator of another current rating": 1,
   "carousel without interrupt-names": 1,
   "an extension Linux 6.17 does not define": 3,
   "APLIC without its SoC-specific compatible": 2,

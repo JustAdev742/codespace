@@ -120,7 +120,7 @@ as solids and checks every part against every other for interference (none). Dra
    public path today.
 4. A custom N6 SoC costs US$150–400 M to develop (`research/04-process-and-silicon-cost.md`).
    The low unit cost in the bill of materials applies only at volume, after that investment.
-5. The manufacturing cost model (`manufacturing/cost-breakdown.md`) puts the phone at about US$461
-   per unit at five million units (envelope 348–855), 44% of it memory and storage at December 2026
+5. The manufacturing cost model (`manufacturing/cost-breakdown.md`) puts the phone at about US$467
+   per unit at five million units (envelope 352–866), 43% of it memory and storage at December 2026
    prices, and two thirds of the total resting on estimates rather than quotations.
 6. At 35 °C ambient the 43 °C skin limit leaves about 0.37 W for the SoC (`thermal/README.md`).

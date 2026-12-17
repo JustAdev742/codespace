@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Shape the split power planes of the main board from where each rail's pads are.
 
-Two inner layers carry power. Each has one board-wide rail (the 1.8 V rail on one, the
-battery-path rail on the other). Every other rail is put on one of the two layers and given
+Three inner layers carry power. Each has one board-wide net: the 1.8 V rail on one power layer, the
+battery-path rail on the other, and ground on a ground layer that takes a few rails as islands. Every
+other rail is put on one of the layers that may take it and given
 
   1. a small island round each of its pads;
   2. links between its islands: least-cost paths, LINK wide where that fits and NARROW where
      only the web between two via barrels is left, clear of every barrel that passes through
      the layer. A link prefers copper that is still the board-wide rail's; it may cut a channel
      through another rail's copper if that rail, and the board-wide rail, stay as connected as
-     they were;
+     they were. Links on one layer cannot cross, so the order decides who gets through: the
+     rails that carry amperes (pads.json "pour") go first, in the order given, which is by
+     current; the rest follow, the most scattered first. What is then cut off is a rail that
+     a track can carry;
   3. the free copper nearest its pads, up to REACH from them, where taking it does not split
      the board-wide rail.
 
@@ -34,9 +38,12 @@ from scipy.spatial import cKDTree
 
 RES = 0.05          # mm per cell
 REACH = 1.2         # mm: how far from its pads a rail claims copper
+REACH_POUR = 3.6    # mm: the same for a rail that carries amperes (pads.json "pour"), tried in steps of REACH_STEP
+REACH_STEP = 0.6
 SEED = 0.30         # mm: the island each pad gets before the links are drawn
 LINK = 0.25         # mm: width of a link between two pieces of a rail
 NARROW = 0.10       # mm: width where only the web between two via barrels is left
+POUR_LINKS = (1.5, 0.75)   # mm: a rail that carries amperes tries these widths before LINK
 CROSS = 25.0        # cost of a cell of another rail's copper, against 1 for free copper
 VIA_R, CLEAR = 0.10, 0.05
 
@@ -45,17 +52,24 @@ def cells(pts, nx, ny):
     return [(min(max(int(x / RES), 0), nx - 1), min(max(int(y / RES), 0), ny - 1)) for x, y in pts]
 
 
-def assign_layers(pads, wide):
-    """Greedy: biggest rails first, each to the layer where fewer competing pads sit close to its own."""
+def assign_layers(pads, wide, allowed=None, fixed=None):
+    """Greedy: biggest rails first, each to the layer where fewer competing pads sit close to its own. A layer named in
+    allowed takes only the rails listed for it (a ground layer that carries a few rails as islands); a rail named in
+    fixed goes to the layer given for it."""
+    allowed = allowed or {}
     by = defaultdict(list)
     for p in pads:
         by[p["net"]].append((p["x"], p["y"]))
     layer = {net: k for k, net in wide.items()}
     placed = {k: [np.array(by[net])] if net in by else [] for k, net in wide.items()}
+    for net, k in (fixed or {}).items():
+        if net in by:
+            layer[net] = k
+            placed[k].append(np.array(by[net]))
     for net in sorted((n for n in by if n not in layer), key=lambda n: -len(by[n])):
         pts = np.array(by[net])
         score = {}
-        for k in wide:
+        for k in (q for q in wide if q not in allowed or net in allowed[q]):
             other = np.vstack(placed[k]) if placed[k] else np.zeros((0, 2))
             score[k] = 0 if not len(other) else int(sum(len(h) for h in cKDTree(other).query_ball_point(pts, 1.5)))
         k = min(score, key=lambda q: (score[q], q))
@@ -77,7 +91,7 @@ def near(points, nx, ny, radius_mm):
     return ndimage.binary_dilation(m, structure=disk(int(round(radius_mm / RES)))) if m.any() else m
 
 
-def shape_layer(layer_name, names, by, wide_net, obstacles, w, h, stats):
+def shape_layer(layer_name, names, by, wide_net, obstacles, w, h, stats, pour=()):
     from skimage.graph import MCP_Geometric
 
     nx, ny = int(round(w / RES)), int(round(h / RES))
@@ -110,12 +124,14 @@ def shape_layer(layer_name, names, by, wide_net, obstacles, w, h, stats):
         comp, _ = ndimage.label((own == 0) & ~hole)
         return len({int(comp[c]) for c in pad_cells[wide_i]} - {0})
 
-    # step 2: links, the most scattered rails first, at full width where it fits and narrow where it does not.
-    # A link may cut a channel through another rail's copper, never through its barrels, and only if that
-    # rail and the board-wide rail each stay as connected as they were.
+    # step 2: links, the rails that carry amperes first and in their given order, then the most scattered, at
+    # full width where it fits and narrow where it does not. A link may cut a channel through another rail's
+    # copper, never through its barrels, and only if that rail and the board-wide rail each stay as connected
+    # as they were.
     rails = [i for i in range(1, len(names) + 1) if i != wide_i]
     wide_now = wide_pieces(owner)
-    for i in sorted(rails, key=lambda q: -len(pieces(q))):
+    order = list(pour)
+    for i in sorted(rails, key=lambda q: (order.index(names[q - 1]) if names[q - 1] in order else len(order), -len(pieces(q)))):
         net = names[i - 1]
         xs, ys = [c[0] for c in pad_cells[i]], [c[1] for c in pad_cells[i]]
         m = int(4.0 / RES)
@@ -126,8 +142,9 @@ def shape_layer(layer_name, names, by, wide_net, obstacles, w, h, stats):
         # a link's centre line keeps half its width plus the clearance from every barrel that is not its own;
         # for the narrow link that distance is cut to what KiCad's fill still joins
         own = near([(c[0] * RES + RES / 2 - x0 * RES, c[1] * RES + RES / 2 - y0 * RES) for c in pad_cells[i]], x1 - x0, y1 - y0, VIA_R + CLEAR)
-        barrel = {width: near(pts, x1 - x0, y1 - y0, VIA_R + CLEAR + width / 2 + (RES if width == LINK else -RES / 2)) & ~own
-                  for width in (LINK, NARROW)}                  # a pad next to a foreign barrel can still be left on its far side
+        widths = (POUR_LINKS if net in pour else ()) + (LINK, NARROW)
+        barrel = {width: near(pts, x1 - x0, y1 - y0, VIA_R + CLEAR + width / 2 + (-RES / 2 if width == NARROW else RES)) & ~own
+                  for width in widths}                          # a pad next to a foreign barrel can still be left on its far side
         avoid = np.zeros((x1 - x0, y1 - y0), dtype=bool)
         fails = 0
         while fails < 12:
@@ -138,7 +155,7 @@ def shape_layer(layer_name, names, by, wide_net, obstacles, w, h, stats):
             starts = [(c[0] - x0, c[1] - y0) for c in groups[main]]
             ends = [(c[0] - x0, c[1] - y0) for g, cs in groups.items() if g != main for c in cs[:1]]
             done = False
-            for width in (LINK, NARROW):
+            for width in widths:
                 sub = owner[win]
                 foreign = (sub != i) & (sub != 0)
                 side = disk(int(round((width / 2 + CLEAR) / RES)) + 1)
@@ -165,7 +182,8 @@ def shape_layer(layer_name, names, by, wide_net, obstacles, w, h, stats):
                     avoid |= line & (foreign | (sub == 0))     # that way splits a rail: do not go there again
                     continue
                 owner[:] = trial
-                stats["links" if width == LINK else "narrow_links"] += 1
+                stats["narrow_links" if width == NARROW else "links"] += 1
+                stats["wide_links"] += width > LINK
                 stats["channels"] += bool(hurt)
                 done = True
                 break
@@ -179,17 +197,25 @@ def shape_layer(layer_name, names, by, wide_net, obstacles, w, h, stats):
 
     # step 3: each rail takes the free copper nearest its pads, up to REACH, without touching another rail's
     # and without cutting the board-wide rail into more pieces
-    want = np.where(dist <= REACH, nearest, 0)
-    want[want == wide_i] = 0
+    # A rail that carries amperes reaches further, a step at a time, and keeps the last step that leaves the board-wide
+    # rail whole: its copper between the inductor, the capacitors and the balls is then an area, not a link.
     gap = disk(int(round(CLEAR * 2 / RES)) + 1)
     for i in rails:
-        grow = (owner == 0) & (want == i) & ~ndimage.binary_dilation((owner != 0) & (owner != i), structure=gap)
-        trial = owner.copy()
-        trial[grow] = i
-        if wide_pieces(trial) > wide_now:
+        net = names[i - 1]
+        reaches = [REACH] + ([round(REACH + REACH_STEP * k, 2) for k in range(1, int(round((REACH_POUR - REACH) / REACH_STEP)) + 1)] if net in pour else [])
+        reached = None
+        for reach in reaches:
+            grow = (owner == 0) & (nearest == i) & (dist <= reach) & ~ndimage.binary_dilation((owner != 0) & (owner != i), structure=gap)
+            trial = owner.copy()
+            trial[grow] = i
+            if wide_pieces(trial) > wide_now:
+                break
+            owner[:] = trial
+            reached = reach
+        if reached is None:
             stats["not_grown"] += 1
-            continue
-        owner[:] = trial
+        elif net in pour:
+            stats["pour_reach"][net] = reached
 
     if stats.get("dump"):
         np.savez_compressed(f"{stats['dump']}/{layer_name}.npz", owner=owner, names=np.array(names), wide=wide_i,
@@ -198,12 +224,26 @@ def shape_layer(layer_name, names, by, wide_net, obstacles, w, h, stats):
     edge = np.ones((3, 3), dtype=bool)
     for i in rails:
         net = names[i - 1]
-        mask = (owner == i) & ~ndimage.binary_dilation((owner != i) & (owner != 0), structure=edge)
+        mask = no_pinch((owner == i) & ~ndimage.binary_dilation((owner != i) & (owner != 0), structure=edge))
         comp, n = ndimage.label(mask)
         keep_ids = sorted({int(comp[c]) for c in cells(by[net], nx, ny) if comp[c]})
         for c in keep_ids:
             out += polygons(comp == c, net, layer_name)
     return out
+
+
+def no_pinch(mask):
+    """Clear one cell of every pair that touches by a corner only. Two pieces of a rail that meet at a point become
+    two zones, and KiCad counts zones of one priority that touch as intersecting."""
+    m = mask.copy()
+    while True:
+        a, b, c, e = m[:-1, :-1], m[1:, :-1], m[:-1, 1:], m[1:, 1:]
+        d1, d2 = a & e & ~b & ~c, b & c & ~a & ~e
+        if not (d1.any() or d2.any()):
+            return m
+        d1, d2 = d1.copy(), d2.copy()
+        m[:-1, :-1][d1] = False
+        m[1:, :-1][d2] = False
 
 
 def polygons(mask, net, layer_name):
@@ -235,7 +275,7 @@ def main() -> None:
     src = json.loads(open(src_path).read())
     wide = src["wide"]
     if mode == "assign":
-        layer, _ = assign_layers(src["pads"], wide)
+        layer, _ = assign_layers(src["pads"], wide, src.get("allowed"), src.get("fixed"))
         json.dump({"layer_of": layer}, open(out_path, "w"))
         print(f"{len(layer)} rails: " + ", ".join(f"{k} {sum(1 for v in layer.values() if v == k)}" for k in wide))
         return
@@ -243,19 +283,22 @@ def main() -> None:
     by = defaultdict(list)
     for p in src["pads"]:
         by[p["net"]].append((p["x"], p["y"]))
-    polys, stats = [], {"links": 0, "narrow_links": 0, "channels": 0, "not_grown": 0, "unlinked": {}, "dump": sys.argv[4] if len(sys.argv) > 4 else None}
+    polys, stats = [], {"links": 0, "narrow_links": 0, "wide_links": 0, "channels": 0, "not_grown": 0, "unlinked": {}, "pour_reach": {},
+                        "dump": sys.argv[4] if len(sys.argv) > 4 else None}
     for k, wide_net in wide.items():
         names = sorted(n for n, l in layer.items() if l == k and n in by)
-        polys += shape_layer(k, names, by, wide_net, [tuple(o) for o in src["obstacles"][k]], src["width"], src["height"], stats)
+        polys += shape_layer(k, names, by, wide_net, [tuple(o) for o in src["obstacles"][k]], src["width"], src["height"], stats,
+                             list(src.get("pour", [])))
     per = defaultdict(int)
     for p in polys:
         per[p["net"]] += 1
     json.dump({"polygons": polys, "links": stats["links"], "narrow_links": stats["narrow_links"],
                "links_through_another_rail": stats["channels"], "rails_not_grown": stats["not_grown"],
-               "rails_left_in_pieces": stats["unlinked"],
+               "rails_left_in_pieces": stats["unlinked"], "wide_links": stats["wide_links"], "pour_reach_mm": stats["pour_reach"],
                "reach_mm": REACH, "link_mm": LINK, "narrow_link_mm": NARROW, "cell_mm": RES}, open(out_path, "w"))
     print(f"{len(polys)} regions for {len(per)} rails, {stats['links']} links and {stats['narrow_links']} narrow ones, "
-          f"{stats['channels']} of them through another rail's copper; {stats['not_grown']} rails not grown; left in pieces: "
+          f"{stats['channels']} of them through another rail's copper, {stats['wide_links']} wider than {LINK} mm; "
+          f"reach of the high-current rails {stats['pour_reach']}; {stats['not_grown']} rails not grown; left in pieces: "
           + (", ".join(f"{n} (+{c})" for n, c in sorted(stats["unlinked"].items(), key=lambda kv: -kv[1])) or "none"))
 
 

@@ -102,7 +102,8 @@ board_parts:
   mlcc_0201_4u7:  {match: "MLCC 4.7uF .* 0201", usd: 0.006,  low: 0.004,  high: 0.012,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price",
                    dist_1k_usd: 0.064, dist_10k_usd: 0.047, dist_basis: "VERIFIED: Digi-Key UK, Murata GRM035R60G475ME15D, GBP 0.05035 at 1,000 (cut tape), GBP 0.03685 at 10,000 (reel)"}
   mlcc_01005_1u:  {match: "MLCC 1uF .* 01005",  usd: 0.004,  low: 0.0025, high: 0.008,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price"}
-  mlcc_01005_sm:  {match: "MLCC (100nF|220nF|47nF|12pF) .* 01005", usd: 0.0015, low: 0.0008, high: 0.003, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price",
+  mlcc_0603_22u:  {match: "MLCC 22uF 10V .* 0603", usd: 0.030, low: 0.018, high: 0.060, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price (the core regulators' input capacitors)"}
+  mlcc_01005_sm:  {match: "MLCC (100nF|220nF|47nF|12pF|3.9 nF|5.6 nF|8.2 nF|10 nF|10 pF) .* 01005", usd: 0.0015, low: 0.0008, high: 0.003, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price",
                    dist_1k_usd: 0.011, dist_basis: "REPORTED: Digi-Key listing, Murata GRM022R60J104ME15L 0.1 uF 01005, 0.01075 at 1,000 (currency of the listing not confirmed)"}
   res_01005:      {match: "Resistor .* 01005",  usd: 0.0008, low: 0.0004, high: 0.002,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price"}
   res_sense:      {match: "Current-sense resistor", usd: 0.03, low: 0.02, high: 0.06,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
@@ -110,7 +111,23 @@ board_parts:
   crystal_32k:    {match: "Tuning-fork crystal", usd: 0.08,  low: 0.05,   high: 0.15,   kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
   free_pad:       {match: "Test point|Spring-contact landing pad", usd: 0.0, low: 0.0, high: 0.0, kind: free, sub: Motherboard, confidence: VERIFIED, basis: "copper feature of the board, no part"}
   # ---- power and platform ICs ----
-  PMIC-CORE:      {usd: 3.20, low: 2.20, high: 4.50, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "9-phase core PMIC class"}
+  # Core rails: one TI TPS6287x converter each (rev B, power/pdn/tps6287x_design.py). TI's own store prices, read on
+  # ti.com on 2026-12-16, are VERIFIED for the 100-unit scenario (its 100-249 tier: two of each part a phone) and the
+  # 10,000-unit scenario (its largest public tier, 1,000 and up, an upper bound on a contract price). The 5-million-unit
+  # price is an ESTIMATE: the 1ku price times 0.6 (low 0.45, high 0.85), a guess at a volume contract's discount.
+  TPS62872Z0WRXSR: {usd: 1.49, low: 1.12, high: 2.11, kind: ic, sub: Motherboard, confidence: ESTIMATE,
+                    basis: "TI 1ku price US$2.487 (VERIFIED, ti.com, 2026-12-16) x 0.6 volume factor (ESTIMATE)",
+                    dist_a_usd: 3.731, dist_b_usd: 2.487, dist_basis: "VERIFIED: ti.com store, TPS62872Z0WRXSR, 2026-12-16: US$3.731 at 100-249, US$2.487 at 1,000 and up"}
+  TPS62871Z0WRXSR: {usd: 1.35, low: 1.01, high: 1.91, kind: ic, sub: Motherboard, confidence: ESTIMATE,
+                    basis: "TI 1ku price US$2.247 (VERIFIED, ti.com, 2026-12-16) x 0.6 volume factor (ESTIMATE)",
+                    dist_a_usd: 3.371, dist_b_usd: 2.247, dist_basis: "VERIFIED: ti.com store, TPS62871Z0WRXSR, 2026-12-16: US$3.371 at 100-249, US$2.247 at 1,000 and up"}
+  TPS62870Z0WRXSR: {usd: 1.32, low: 0.99, high: 1.87, kind: ic, sub: Motherboard, confidence: ESTIMATE,
+                    basis: "TI 1ku price US$2.205 (VERIFIED, ti.com, 2026-12-16) x 0.6 volume factor (ESTIMATE)",
+                    dist_a_usd: 3.308, dist_b_usd: 2.205, dist_basis: "VERIFIED: ti.com store, TPS62870Z0WRXSR, 2026-12-16: US$3.308 at 100-249, US$2.205 at 1,000 and up"}
+  # their 92 nH inductors (Coilcraft XEL4012-920NE): no supplier price could be read; a 4 x 4 mm, 24 A moulded part is
+  # far from the small-inductor class price below, so it gets its own estimate
+  92nH:           {usd: 0.30, low: 0.15, high: 0.60, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "4 x 4 mm high-current moulded inductor class; no supplier price obtained"}
+  PMIC-AON:       {usd: 1.00, low: 0.60, high: 1.60, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "always-on PMIC class: AON LDO, RTC, sequencer, ADC, SPMI (what is left of a phone core PMIC without its core bucks)"}
   PMIC-PLATFORM:  {usd: 2.40, low: 1.60, high: 3.50, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "6-buck 12-LDO PMIC class"}
   CHG-SC-2:1:     {usd: 1.10, low: 0.70, high: 1.80, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "switched-capacitor charger class"}
   CHG-BUCK-NVDC:  {usd: 0.90, low: 0.60, high: 1.50, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "buck charger class"}

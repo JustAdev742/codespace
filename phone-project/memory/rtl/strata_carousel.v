@@ -28,6 +28,15 @@
 // then arrives as PAGE_BEATS beats on rd_valid/rd_data. A page is requested
 // only when its FIFO has room for all of it, so the flash is never stalled.
 // NPU side: the lamina_gemv stream protocol (s_valid/s_ready/s_op/s_data).
+//
+// Abort
+//   `abort` (one clock) ends a sweep that cannot finish: the consumer stalled, or the
+//   stream was configured with fewer pages than it needs. The stream to the NPU stops at
+//   once and `done` is not raised. The flash side is left in order: a request already
+//   raised stays up until it is acknowledged, a page already on its way is taken in full
+//   and thrown away, and no new page is requested. `aborting` is high until the last
+//   such page has arrived; `start` is refused until then. Every page that was requested
+//   was read from the flash, so it counts in stat_reads whether or not it was used.
 `default_nettype none
 module strata_carousel #(
     parameter TRACKS     = 4,
@@ -47,8 +56,10 @@ module strata_carousel #(
     input  wire [31:0]                 cfg_budget,   // page reads per extent before scrub
 
     input  wire                        start,
+    input  wire                        abort,
     output reg                         busy,
     output reg                         done,
+    output reg                         aborting,
 
     output wire [TRACKS-1:0]           rd_req,
     output wire [TRACKS*PAGE_AW-1:0]   rd_page,
@@ -77,6 +88,8 @@ module strata_carousel #(
 
     wire [TRACKS-1:0]     f_empty;
     wire [TRACKS*BW-1:0]  f_dout;
+    wire [TRACKS-1:0]     in_flight;                 // a request raised or a page arriving
+    wire                  go      = start && !busy && !aborting;
     wire                  src_ok  = !f_empty[pl];
     wire                  last_pl = (pl == cfg_planes);
     assign s_valid = busy && (commit || src_ok);
@@ -87,10 +100,14 @@ module strata_carousel #(
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             busy <= 1'b0; done <= 1'b0; pl <= 3'd0; chunk <= 16'd0; block <= 24'd0; commit <= 1'b0;
+            aborting <= 1'b0;
         end else begin
             done <= 1'b0;
-            if (start && !busy) begin
+            if (aborting && !(|in_flight)) aborting <= 1'b0;
+            if (go) begin
                 busy <= 1'b1; pl <= 3'd0; chunk <= 16'd0; block <= 24'd0; commit <= 1'b0;
+            end else if (busy && abort) begin
+                busy <= 1'b0; commit <= 1'b0; aborting <= 1'b1;
             end else if (fire) begin
                 if (commit) begin
                     commit <= 1'b0;
@@ -127,13 +144,14 @@ module strata_carousel #(
             wire             room = (count + PAGE_BEATS <= DEPTH);
 
             assign rd_req[t]                     = req_q;
+            assign in_flight[t]                  = req_q || waiting;
             assign rd_page[t*PAGE_AW +: PAGE_AW] = page_ptr;
             assign stat_reads[t*32 +: 32]        = reads;
             assign scrub_req[t]                  = (reads >= cfg_budget);
 
             strata_fifo #(.W(BW), .AW(FIFO_AW)) u_fifo (
-                .clk(clk), .rst_n(rst_n), .clear(start && !busy),
-                .push(rd_valid[t]), .din(rd_data[t*BW +: BW]),
+                .clk(clk), .rst_n(rst_n), .clear(go),
+                .push(rd_valid[t] && busy), .din(rd_data[t*BW +: BW]),      // a page that lands during an abort is dropped
                 .pop(fire && !commit && (pl == t)),
                 .dout(f_dout[t*BW +: BW]), .empty(f_empty[t]), .count(count));
 
@@ -142,12 +160,12 @@ module strata_carousel #(
                     pages_left <= 32'd0; page_ptr <= {PAGE_AW{1'b0}}; waiting <= 1'b0;
                     req_q <= 1'b0; rx <= 16'd0; reads <= 32'd0;
                 end else begin
-                    if (start && !busy) begin
+                    if (go) begin
                         pages_left <= active ? cfg_pages : 32'd0;
                         page_ptr   <= cfg_base[t*PAGE_AW +: PAGE_AW];
                         waiting    <= 1'b0; req_q <= 1'b0; rx <= 16'd0;
-                    end else if (busy) begin
-                        if (!waiting && !req_q && (pages_left != 32'd0) && room) begin
+                    end else if (busy || aborting) begin
+                        if (busy && !abort && !waiting && !req_q && (pages_left != 32'd0) && room) begin
                             req_q <= 1'b1;
                         end
                         if (req_q && rd_ack[t]) begin

@@ -14,7 +14,7 @@ idea already published, the entry says so and the idea is listed as **adopted**,
 | INV-03 | Lamina lanes | Sizing a bit-serial engine's rows to storage bandwidth and spending the rest on lanes | **Low.** Bit-serial accelerators and batched inference are established | RTL verified, synthesised | IMPLEMENTABLE |
 | INV-04 | Commons | Lending last-level-cache ways as directly addressed accelerator scratch memory | **Low and unbuilt.** Shared system caches and way partitioning exist | Specification only | SPECULATIVE |
 | INV-05 | Ternary carousel path (rev B) | Decoding fixed-rate base-3 trits inside the flash-to-NPU stream, laid out to Lamina's plane beats, with scale-group results published in the same beat; the fixed-rate choice backed by measurement on two real model families | **Narrow.** Base-3 packing (TerEffic, llama.cpp TQ1_0), ternary accelerators (TeLLMe) and flash-resident weights are all published | RTL verified in two simulators on real Ternary Bonsai 8B weights; 7/7 planted bugs caught; synthesised | IMPLEMENTABLE |
-| — | Start-up current ramp (rev B) | Nothing: staggered ramp-up and di/dt throttling are patented (e.g. US 11,204,766) | **None (adopted)** | RTL cycle-exact in two simulators; with the regulator's loop modelled in ngspice, droop 20.3 → 4.3 mV for a 13.7 µs ramp in 32 stairs (the 107 ns ramp first sized reaches 12.2 mV) | IMPLEMENTABLE |
+| — | Start-up current ramp (rev B) | Nothing: staggered ramp-up and di/dt throttling are patented (e.g. US 11,204,766) | **None (adopted)** | RTL cycle-exact in two simulators; with the board's regulator modelled from its datasheet in ngspice, droop 20.3 → 6.4 mV for a 13.7 µs ramp in 32 stairs, 11.5 mV at the worst tolerance corner (the 107 ns ramp first sized reaches 10.0 mV) | IMPLEMENTABLE |
 | — | Strata Page Compressor | Nothing: WKdm-class compressor, known since 1999 | **None (adopted)** | RTL verified; measured 1.93× vs lz4 2.45× | VERIFIED as built; demoted |
 | — | HSS/LMS boot ROM | Nothing: RFC 8554 | **None (adopted)** | 22/22 tests incl. QEMU | VERIFIED in emulation |
 
@@ -192,8 +192,8 @@ the approach works. It does not add a new class of memory.
 10. **Prototype pathway.** (a) Done: RTL chain on real weights in two simulators. (b) Done in the
     tools: the prototype SoC with the unpacker between carousel and Lamina and the scale stage after
     it runs its firmware on a real Bonsai 8B slice in two simulators and under the Linux driver, and
-    places and routes on an ECP5-85F at 4 rows × 2 lanes (55% of the logic cells, 31.7 MHz against
-    25 MHz) and at the product's 8 rows (75%, 25.3 MHz). With the unpacker before rev B.1 the
+    places and routes on an ECP5-85F at 4 rows × 2 lanes (55% of the logic cells, 32.1 MHz against
+    25 MHz) and at the product's 8 rows (76%, 26.6 MHz). With the unpacker before rev B.1 the
     8-row build needed 99% of the logic cells and did not fit. Not loaded on a board.
     (c) The 28 nm test chip of INV-01.
 

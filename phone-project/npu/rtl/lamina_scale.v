@@ -34,7 +34,9 @@
 //   against the published group count and checks that y_end arrives with or after a block's
 //   last group. The pass of that last group stores the finished exact sums; the FP32
 //   conversion runs on them in the next clock, so the multiply-accumulate and the
-//   normalise-and-round logic sit in different clock cycles.
+//   normalise-and-round logic sit in different clock cycles. Each unit's factor and scale
+//   are selected a clock ahead and registered, so no multiplexer sits in front of the
+//   multiplier either; this changes no output and no timing seen at the ports.
 //
 // Results
 //   One row block gives NSTEP = ROWS*LANES/MACS beats on z: beat z_step carries items
@@ -184,19 +186,35 @@ module lamina_scale #(
     genvar j;
     generate
         for (j = 0; j < MACS; j = j + 1) begin : g_mac
+            // Unit j handles item s*MACS + j in step s. Its factor, scale and NaN flag are
+            // chosen one clock ahead and registered, so their multiplexers do not sit in front
+            // of the multiplier: after a move the next step is step 0 of the group just moved
+            // in, otherwise step a_step + 1 of the active group. Outside an active step the
+            // registers hold values that nothing reads.
             reg signed [IN_W-1:0] p_sel;
-            reg        [AX-1:0]   acc_sel;
             reg        [15:0]     sc_sel;
             reg                   nan_sel;
-            integer s;
-            always @(*) begin                    // item s*MACS + j in step s
-                p_sel = 0; acc_sel = 0; sc_sel = 0; nan_sel = 1'b0;
+            reg        [AX-1:0]   acc_sel;
+            integer s, t;
+            always @(posedge clk) begin
+                if (move) begin
+                    p_sel   <= p_data[j*IN_W +: IN_W];
+                    sc_sel  <= p_sc[(j / LANES)*16 +: 16];
+                    nan_sel <= nan_acc[j / LANES] | p_bad[j / LANES];
+                end else begin
+                    for (t = 1; t < NSTEP; t = t + 1)
+                        if (a_step + 1 == t) begin
+                            p_sel   <= a_data[(t*MACS + j)*IN_W +: IN_W];
+                            sc_sel  <= a_sc[((t*MACS + j) / LANES)*16 +: 16];
+                            nan_sel <= a_nan[(t*MACS + j) / LANES];
+                        end
+                end
+            end
+            always @(*) begin                    // this step's accumulator
+                acc_sel = 0;
                 for (s = 0; s < NSTEP; s = s + 1)
                     if (a_step == s) begin
-                        p_sel   = a_data[(s*MACS + j)*IN_W +: IN_W];
                         acc_sel = acc[(s*MACS + j)*AX +: AX];
-                        sc_sel  = a_sc[((s*MACS + j) / LANES)*16 +: 16];
-                        nan_sel = a_nan[(s*MACS + j) / LANES];
                     end
             end
             wire        sg = sc_sel[15];

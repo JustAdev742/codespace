@@ -179,7 +179,9 @@ FUNC_MUTATIONS = [
     ("lamina_scale.v", "sg ? -mag : mag", "mag"),                                            # sign of the scale
     ("lamina_scale.v", "a_last ? {AX{1'b0}} : mac_sum", "mac_sum"),                          # block not cleared
     ("lamina_scale.v", "cap_bank <= ~cap_bank;", "cap_bank <= cap_bank;"),                   # banks not alternated
-    ("lamina_scale.v", "if (a_step == s) begin", "if (a_step == 0) begin"),                  # steps not multiplexed
+    ("lamina_scale.v", "if (a_step == s) begin", "if (a_step == 0) begin"),                  # accumulators not multiplexed
+    ("lamina_scale.v", "if (a_step + 1 == t) begin", "if (a_step == t) begin"),              # look-ahead a step late
+    ("lamina_scale.v", "p_sel   <= p_data[j*IN_W +: IN_W];", "p_sel   <= a_data[j*IN_W +: IN_W];"),  # new group's first factor stale
 ]
 ERR_MUTATIONS = {
     "nonfinite_scale_nan_rows": [("lamina_scale.v", "nan_acc <= p_last ? {ROWS{1'b0}} : (nan_acc | p_bad);",

@@ -36,6 +36,10 @@ BIN = Path(sys.executable).parent                                             # 
 OURS = sorted(p for p in (HERE / "bindings").rglob("*.yaml"))
 DRIVER_BINDING = ROOT / "drivers" / "linux" / "strata,weight-path-proto.yaml"
 # Nodes for blocks whose supplier is not chosen: no binding can be written until it is.
+# The core-rail regulators: power/pdn/tps6287x_design.py decides part, bus and address; the board wires bus A to
+# PMA_SCL/SDA and bus B to PMB_SCL/SDA (motherboard/gen/design.py), which are these two controllers.
+REGULATOR_DESIGN = ROOT / "power" / "results" / "tps6287x_design.json"
+PM_BUS = {"A": "i2c@10025000", "B": "i2c@10026000"}
 PLACEHOLDERS = {"strata,s1-gpu-placeholder", "strata,s1-display-placeholder", "strata,s1-isp-placeholder",
                 "strata,s1-vcodec-placeholder"}
 
@@ -120,6 +124,51 @@ def dtc(src, dst, include=None):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+def children(listing, node):
+    """{child node name: {property: text of its value}} for the first node of this name in dtc's listing."""
+    start = listing.index(node + " {")
+    depth, out, cur = 0, {}, None
+    for ln in listing[start:].splitlines():
+        t = ln.strip()
+        if t.endswith("{"):
+            depth += 1
+            if depth == 2:
+                cur = out.setdefault(t[:-1].strip().split(":")[-1].strip(), {})
+        elif t.startswith("}"):
+            depth -= 1
+            if depth == 1:
+                cur = None
+            if depth == 0:
+                break
+        elif depth == 2 and cur is not None and t.endswith(";"):
+            k, _, v = t[:-1].partition("=")
+            cur[k.strip()] = v.strip()
+    return out
+
+
+def regulators_against_design(listing):
+    """Every difference between the regulator nodes of the device tree and the regulator design's result."""
+    design = json.loads(REGULATOR_DESIGN.read_text())
+    diffs = []
+    for bus, node in PM_BUS.items():
+        have = {k: v for k, v in children(listing, node).items() if k.startswith("regulator@")}
+        want = {f"regulator@{int(addr, 16):x}": rail for addr, rail in design["i2c"][bus].items()}
+        for name in sorted(set(have) | set(want)):
+            if name not in have or name not in want:
+                diffs.append(f"{node}/{name}: " + ("not in the device tree" if name in want else "not in the regulator design"))
+                continue
+            r, props = design["rails"][want[name]], have[name]
+            part = r["part"].lower().removesuffix("z0")
+            if props.get("compatible") != f'"ti,{part}"':
+                diffs.append(f"{node}/{name}: compatible {props.get('compatible')}, design has {part}")
+            if props.get("regulator-name") != f'"{want[name]}"':
+                diffs.append(f"{node}/{name}: named {props.get('regulator-name')}, design has {want[name]}")
+            lo, hi = (int(props.get(k, "<0>").strip("<>"), 16) for k in ("regulator-min-microvolt", "regulator-max-microvolt"))
+            if not lo <= round(r["startup_v"] * 1e6) <= hi:
+                diffs.append(f"{node}/{name}: start-up voltage {r['startup_v']} V of its strap is outside {lo}-{hi} uV")
+    return diffs
+
+
 def main():
     digest = fetch()
     bindings, changed, added = prepare()
@@ -161,6 +210,8 @@ def main():
                     "nodes_with_a_compatible": listing.count("compatible = "),
                     "errors": errors, "unmatched_compatibles": unmatched}
     unexpected = [u for u in unmatched if not set(u["compatible"]) & PLACEHOLDERS]
+    reg_diffs = regulators_against_design(listing)
+    res["board"]["regulators_against_the_design"] = {"design": str(REGULATOR_DESIGN.relative_to(ROOT)), "differences": reg_diffs}
 
     # 5. planted faults: each must produce at least one error the unchanged tree does not have
     src = (HERE / "strata-s1.dtsi").read_text()
@@ -172,7 +223,27 @@ def main():
         "mailbox with two cells": ("#mbox-cells = <1>;", "#mbox-cells = <2>;"),
         "engine without its streamer": ("\t\t\tstrata,stream = <&carousel>;\n", ""),
     }
+    board_src = (HERE / "strata-one.dts").read_text()
+    board_faults = {     # in the board file; the last two pass the schema and must be caught by the comparison with the design
+        "a regulator mode the binding does not define": ("regulator-boot-on;\n\t\tregulator-always-on;", "regulator-initial-mode = <3>;"),
+        "a regulator at an address its strap does not give": ("vdd_lit: regulator@43 {", "vdd_lit: regulator@44 {"),
+        "a regulator of another current rating": ('compatible = "ti,tps62871";', 'compatible = "ti,tps62873";'),
+    }
     caught = {}
+    for name, (old, new) in board_faults.items():
+        d = WORK / "faults" / re.sub(r"\W+", "-", name)
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True)
+        assert old in board_src, name
+        text = board_src.replace(old, new, 1)
+        if "regulator@44" in text:
+            text = text.replace("reg = <0x43>;", "reg = <0x44>;", 1)
+        (d / "strata-one.dts").write_text(text)
+        shutil.copy(HERE / "strata-s1.dtsi", d / "strata-s1.dtsi")
+        code, msg = dtc(d / "strata-one.dts", d / "f.dtb", d)
+        _, errs, _ = validate(d / "f.dtb", schema) if code == 0 else ([], [msg], 1)
+        diffs = regulators_against_design(run(["dtc", "-q", "-I", "dtb", "-O", "dts", d / "f.dtb"]).stdout) if code == 0 else []
+        caught[name] = len([e for e in errs if e not in errors]) + len(diffs)
     for name, (old, new) in faults.items():
         d = WORK / "faults" / re.sub(r"\W+", "-", name)
         shutil.rmtree(d, ignore_errors=True)
@@ -186,7 +257,7 @@ def main():
     res["planted_faults"] = caught
 
     ok = (not res["meta_schema_errors"] and all(e["compiles"] and not e["errors"] and not e["unmatched"] for e in examples)
-          and not errors and not unexpected and all(caught.values()))
+          and not errors and not unexpected and not reg_diffs and all(caught.values()))
     res["passed"] = ok
     out = ROOT / "verification" / "results" / "dt_schema.json"
     out.write_text(json.dumps(res, indent=1) + "\n")
@@ -195,7 +266,8 @@ def main():
           f"board: {res['board']['nodes_with_a_compatible']} nodes with a compatible, {len(errors)} errors, "
           f"{len(unmatched)} without a binding ({len(unmatched) - len(unexpected)} of them placeholders); "
           f"planted faults caught: {sum(1 for v in caught.values() if v)} of {len(caught)}")
-    for m in res["meta_schema_errors"] + errors + [str(u) for u in unexpected]:
+    print(f"regulators against {REGULATOR_DESIGN.relative_to(ROOT)}: {len(reg_diffs)} differences")
+    for m in res["meta_schema_errors"] + errors + [str(u) for u in unexpected] + reg_diffs:
         print("  ", m[:300])
     for e in examples:
         for m in e["errors"]:

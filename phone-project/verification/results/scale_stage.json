@@ -22,7 +22,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=10 blocks=10 err=00000 cycles=168",
-     "seconds": 5.1
+     "seconds": 3.7
     },
     "icarus": {
      "result": "PASS",
@@ -46,12 +46,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=40 blocks=10 err=00000 cycles=417",
-     "seconds": 3.4
+     "seconds": 2.6
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=40 blocks=10 err=00000 cycles=418",
-     "seconds": 0.1
+     "seconds": 0.0
     }
    }
   },
@@ -70,7 +70,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=16 blocks=8 err=00000 cycles=207",
-     "seconds": 3.3
+     "seconds": 2.5
     },
     "icarus": {
      "result": "PASS",
@@ -94,7 +94,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=24 blocks=12 err=00000 cycles=105",
-     "seconds": 4.9
+     "seconds": 3.7
     },
     "icarus": {
      "result": "PASS",
@@ -118,7 +118,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=00000 cycles=124",
-     "seconds": 4.5
+     "seconds": 3.4
     },
     "icarus": {
      "result": "PASS",
@@ -142,7 +142,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=01000 cycles=68",
-     "seconds": 4.9
+     "seconds": 3.5
     },
     "icarus": {
      "result": "PASS",
@@ -166,12 +166,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=0 blocks=0 err=00001 cycles=20040",
-     "seconds": 3.4
+     "seconds": 2.5
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=0 blocks=0 err=00001 cycles=20040",
-     "seconds": 0.1
+     "seconds": 0.2
     }
    }
   },
@@ -190,7 +190,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=15 blocks=15 err=00110 cycles=62",
-     "seconds": 4.4
+     "seconds": 3.3
     },
     "icarus": {
      "result": "PASS",
@@ -214,7 +214,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=00100 cycles=71",
-     "seconds": 4.7
+     "seconds": 3.3
     },
     "icarus": {
      "result": "PASS",
@@ -238,12 +238,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=10010 cycles=208",
-     "seconds": 4.9
+     "seconds": 3.4
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=10010 cycles=208",
-     "seconds": 0.1
+     "seconds": 0.0
     }
    }
   }
@@ -332,6 +332,22 @@
    "tb_result": "FAIL",
    "killed": true,
    "detail": "errors=40 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "if (a_step + 1 == t) begin",
+   "to": "if (a_step == t) begin",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=30 beats=40/40 blocks=10 err=00000"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "p_sel   <= p_data[j*IN_W +: IN_W];",
+   "to": "p_sel   <= a_data[j*IN_W +: IN_W];",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=10 beats=40/40 blocks=10 err=00000"
   },
   {
    "file": "lamina_scale.v",

@@ -20,13 +20,13 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=160 plane_word_sets=400",
-          "seconds": 5.3
+          "detail": "sweeps=5 results_checked=336 plane_word_sets=240 aborted=8 ended_before_abort=4 aimed_at_a_request=4",
+          "seconds": 14.5
         },
         "icarus": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=160 plane_word_sets=400",
-          "seconds": 21.2
+          "detail": "sweeps=5 results_checked=288 plane_word_sets=240 aborted=9 ended_before_abort=3 aimed_at_a_request=5",
+          "seconds": 42.5
         }
       }
     },
@@ -49,13 +49,13 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=320 plane_word_sets=300",
-          "seconds": 5.7
+          "detail": "sweeps=5 results_checked=640 plane_word_sets=120 aborted=9 ended_before_abort=3 aimed_at_a_request=4",
+          "seconds": 15.6
         },
         "icarus": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=320 plane_word_sets=300",
-          "seconds": 34.5
+          "detail": "sweeps=5 results_checked=624 plane_word_sets=120 aborted=9 ended_before_abort=3 aimed_at_a_request=5",
+          "seconds": 78.4
         }
       }
     },
@@ -78,13 +78,13 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=80 plane_word_sets=60",
-          "seconds": 5.4
+          "detail": "sweeps=5 results_checked=176 plane_word_sets=36 aborted=7 ended_before_abort=5 aimed_at_a_request=3",
+          "seconds": 13.3
         },
         "icarus": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=80 plane_word_sets=60",
-          "seconds": 4.6
+          "detail": "sweeps=5 results_checked=208 plane_word_sets=36 aborted=5 ended_before_abort=7 aimed_at_a_request=3",
+          "seconds": 12.1
         }
       }
     },
@@ -107,13 +107,13 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=160 plane_word_sets=300",
-          "seconds": 5.6
+          "detail": "sweeps=5 results_checked=328 plane_word_sets=180 aborted=8 ended_before_abort=4 aimed_at_a_request=4",
+          "seconds": 14.6
         },
         "icarus": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=160 plane_word_sets=300",
-          "seconds": 14.8
+          "detail": "sweeps=5 results_checked=328 plane_word_sets=180 aborted=8 ended_before_abort=4 aimed_at_a_request=4",
+          "seconds": 34.1
         }
       }
     },
@@ -136,13 +136,13 @@
       "simulators": {
         "verilator": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=160 plane_word_sets=360",
-          "seconds": 6.4
+          "detail": "sweeps=5 results_checked=320 plane_word_sets=216 aborted=8 ended_before_abort=4 aimed_at_a_request=4",
+          "seconds": 15.6
         },
         "icarus": {
           "result": "PASS",
-          "detail": "sweeps=5 results_checked=160 plane_word_sets=360",
-          "seconds": 36.4
+          "detail": "sweeps=5 results_checked=272 plane_word_sets=144 aborted=10 ended_before_abort=2 aimed_at_a_request=5",
+          "seconds": 76.8
         }
       }
     }
@@ -154,7 +154,7 @@
       "to": "wire             active = 1'b1;",
       "tb_result": "FAIL",
       "killed": true,
-      "detail": "errors=12"
+      "detail": "errors=14"
     },
     {
       "file": "strata_carousel.v",
@@ -162,7 +162,7 @@
       "to": "else if (req_q && rd_ack[t])   reads <= reads + 32'd2;",
       "tb_result": "FAIL",
       "killed": true,
-      "detail": "errors=15"
+      "detail": "errors=46"
     },
     {
       "file": "strata_carousel.v",
@@ -170,7 +170,7 @@
       "to": ".pop(fire && (pl == t)),",
       "tb_result": "FAIL",
       "killed": true,
-      "detail": "errors=15"
+      "detail": "errors=30"
     },
     {
       "file": "strata_carousel.v",
@@ -178,7 +178,7 @@
       "to": "if (chunk == cfg_chunks) commit <= 1'b1;",
       "tb_result": "FAIL",
       "killed": true,
-      "detail": "errors=15"
+      "detail": "errors=27"
     },
     {
       "file": "strata_carousel.v",
@@ -186,7 +186,55 @@
       "to": "page_ptr <= page_ptr;",
       "tb_result": "FAIL",
       "killed": true,
-      "detail": "errors=24"
+      "detail": "errors=37"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "if (aborting && !(|in_flight)) aborting <= 1'b0;",
+      "to": "if (aborting) aborting <= 1'b0;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=5"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "wire                  go      = start && !busy && !aborting;",
+      "to": "wire                  go      = start && !busy;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=44"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "if (busy && !abort && !waiting && !req_q",
+      "to": "if (busy && !waiting && !req_q",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=1"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "else if (req_q && rd_ack[t])   reads <= reads + 32'd1;",
+      "to": "else if (req_q && rd_ack[t] && busy) reads <= reads + 32'd1;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=9"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "end else if (busy || aborting) begin",
+      "to": "end else if (busy) begin",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=17"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "busy <= 1'b0; commit <= 1'b0; aborting <= 1'b1;",
+      "to": "busy <= 1'b0; commit <= 1'b0; aborting <= 1'b1; done <= 1'b1;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=1"
     }
   ]
 }

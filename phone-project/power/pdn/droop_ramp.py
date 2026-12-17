@@ -9,17 +9,18 @@ instead removes the high-frequency part of the step. This is a known technique (
 ramp-up, clock stretching, di/dt throttling: see power/README.md for the patents found); the
 point here is to size it for this phone's power-delivery network.
 
-Network: the rev B CPU core-rail model of power/pdn/pdn_sim.py (board capacitors, plane, balls,
-package capacitors, on-die capacitance), used as a stand-in for the GPU and NPU rails, which have
-the same structure and no extraction of their own yet. Load: 5 A, the rail's design step.
+Network: the core-rail model of power/pdn/pdn_sim.py (board capacitors, plane, balls, package
+capacitors, on-die capacitance), used as a stand-in for the GPU and NPU rails, which have the same
+structure and no extraction of their own yet. Load: 5 A, the rail's design step.
 
 Two passes:
-  1. lumped: the regulator as pdn_sim.py has it, an ideal source behind 1 mOhm and 1 nH (no
-     control loop). Kept as the earlier result.
-  2. with the regulator loop: power/pdn/vrm_loop.py, an averaged 3-phase buck with remote
-     sense, a PI voltage loop tuned to a 100, 200 or 300 kHz crossover, an inner current loop,
-     modulator delay and duty clamp. This pass sizes the ramp against the regulator as well as
-     against the package resonance, and sweeps ramps out to 13.7 us.
+  1. lumped, on revision B of the network: the regulator as pdn_sim.py had it, an ideal source
+     behind 1 mOhm and 1 nH (no control loop). Kept as the earlier result.
+  2. with the regulator loop, on revision C (the capacitors the board carries): power/pdn/
+     vrm_loop.py, an averaged model of the TPS62872 the board has on this rail, with the loop
+     values the datasheet's procedure gives (power/pdn/tps6287x_design.py). Run at the part's
+     tolerance corners and for two assumptions about its modulator; this pass sizes the ramp
+     against the regulator as well as against the package resonance, with ramps out to 13.7 us.
 
 The staircase cases are the current drawn under npu/rtl/lamina_ramp.v (8 steps of STEP_CYCLES
 clocks at 300 MHz), the RTL that gates the weight stream at start-up (npu/tb/run_ramp_tb.py
@@ -39,6 +40,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pdn_sim  # noqa: E402
 import vrm_loop  # noqa: E402
+import tps6287x_design as ti  # noqa: E402
 
 STEP_A = 5.0
 T0 = 100e-9
@@ -47,7 +49,9 @@ RAMP_STEPS, RAMP_STEP_CYCLES, CLK_HZ = 8, 4, 300e6
 LOOP_RISE_NS = [0.1, 1, 3, 10, 100, 1000, 3000, 10000]
 LOOP_STAIRCASES = [(8, 4), (8, 32), (8, 128), (8, 512), (32, 128)]   # (stairs, clocks each)
 RECOMMENDED = (32, 128)                        # 13.7 us: lamina_ramp.v's default
-LOOP_FC_HZ = [100e3, 200e3, 300e3]            # regulator crossover: slow, design, fast
+# (modulator assumption, tolerance corner) of power/pdn/vrm_loop.py; the first is the design case
+LOOP_CASES = [("fast", "nominal"), ("fast", "least capacitance, weakest loop"), ("fast", "least capacitance, strongest loop"),
+              ("slow", "nominal"), ("slow", "least capacitance, weakest loop"), ("slow", "least capacitance, strongest loop")]
 SETTLE = 15e-6
 
 
@@ -88,39 +92,42 @@ def power_saved(saved_v: float) -> float:
 
 
 def loop_study() -> dict:
-    p = dict(vrm_loop.REG)
     vin = vrm_loop.VIN_CASES["nominal battery, 3.8 V"]
-    out = {"note": "Averaged regulator model (power/pdn/vrm_loop.py); regulator values are assumptions "
-                   "typical of a phone PMIC buck, not a chosen part. Not a measurement.",
-           "regulator": {k: v for k, v in p.items()}, "crossover_cases": []}
-    for fc in LOOP_FC_HZ:
-        q = dict(p, f_cross=fc)
-        tuned = vrm_loop.tune(q, vin)
-        kp = tuned["kp_a_per_v"]
-        case = {"f_cross_khz": fc / 1e3, "loop": tuned, "staircases": []}
-        abrupt = vrm_loop.transient(q, vin, kp, [(0, 0), (T0, 0), (T0 + 0.1e-9, STEP_A)], T0 + SETTLE, T0 + 300e-9)
+    low = vrm_loop.VIN_CASES["low battery, 3.4 V"]
+    step = [(0, 0), (T0, 0), (T0 + 0.1e-9, STEP_A)]
+    release = [(0, STEP_A), (T0, STEP_A), (T0 + 0.1e-9, 0)]
+    out = {"note": "Averaged model of the regulator the board carries on this rail (power/pdn/vrm_loop.py): loop values "
+                   "from the datasheet's design procedure (power/pdn/tps6287x_design.py); how fast its modulator follows "
+                   "the current command is assumed, in two versions. A model of a datasheet, not a measurement.",
+           "network": f"power/pdn pdn_sim.py revision {vrm_loop.REVISION}", "rail": vrm_loop.RAIL,
+           "regulator": vrm_loop.regulator(vrm_loop.RAIL, "nominal", "fast", vin),
+           "modulator_assumptions": vrm_loop.MODULATOR, "corners": vrm_loop.CORNERS, "cases": []}
+    for mod, corner in LOOP_CASES:
+        q = vrm_loop.regulator(vrm_loop.RAIL, corner, mod, vin)
+        case = {"modulator": mod, "corner": corner, "loop": vrm_loop.margins(q, vin), "staircases": []}
+        abrupt = vrm_loop.transient(q, vin, step, T0 + SETTLE, T0 + 300e-9)
         case["abrupt"] = abrupt
         for steps, sc in LOOP_STAIRCASES:
             pwl, t_end = staircase(sc, steps)
-            r = vrm_loop.transient(q, vin, kp, pwl, t_end + SETTLE, T0 + 300e-9)
+            r = vrm_loop.transient(q, vin, pwl, t_end + SETTLE, T0 + 300e-9)
             case["staircases"].append({"steps": steps, "cycles_per_step": sc,
                                        "ramp_us": round((t_end - T0) * 1e6, 3),
                                        "beats_lost_per_start": beats_lost(sc, steps), **r})
-        if fc == 200e3:
+        case["release_abrupt"] = vrm_loop.transient(q, vin, release, T0 + SETTLE, T0 + 300e-9)
+        if (mod, corner) == LOOP_CASES[0]:
             sweep = []
             for tr in LOOP_RISE_NS:
                 t = tr * 1e-9
-                r = vrm_loop.transient(q, vin, kp, [(0, 0), (T0, 0), (T0 + t, STEP_A)], T0 + t + SETTLE,
+                r = vrm_loop.transient(q, vin, [(0, 0), (T0, 0), (T0 + t, STEP_A)], T0 + t + SETTLE,
                                        T0 + t + 300e-9, max_step=0.2e-9 if tr < 30 else 1e-9)
                 sweep.append({"rise_ns": tr, **r})
             case["rise_time_sweep"] = sweep
-            low = vrm_loop.VIN_CASES["low battery, 3.4 V"]
+        if corner != "least capacitance, strongest loop":
+            ql = vrm_loop.regulator(vrm_loop.RAIL, corner, mod, low)
             pwl, t_end = staircase(RECOMMENDED[1], RECOMMENDED[0])
             case["low_battery_3v4"] = {
-                "abrupt": vrm_loop.transient(q, low, kp, [(0, 0), (T0, 0), (T0 + 0.1e-9, STEP_A)], T0 + SETTLE, T0 + 300e-9),
-                "staircase_32x128": vrm_loop.transient(q, low, kp, pwl, t_end + SETTLE, T0 + 300e-9)}
-            case["release_abrupt"] = vrm_loop.transient(q, vin, kp, [(0, STEP_A), (T0, STEP_A), (T0 + 0.1e-9, 0)],
-                                                        T0 + SETTLE, T0 + 300e-9)
+                "abrupt": vrm_loop.transient(ql, low, step, T0 + SETTLE, T0 + 300e-9),
+                "staircase_32x128": vrm_loop.transient(ql, low, pwl, t_end + SETTLE, T0 + 300e-9)}
         g = lambda r: r["droop_mv"]
         first = next(s for s in case["staircases"] if (s["steps"], s["cycles_per_step"]) == (RAMP_STEPS, RAMP_STEP_CYCLES))
         rec = next(s for s in case["staircases"] if (s["steps"], s["cycles_per_step"]) == RECOMMENDED)
@@ -128,9 +135,14 @@ def loop_study() -> dict:
         case["dynamic_power_saved_fraction"] = {
             "ramp_8x4_0p11us": power_saved((g(abrupt) - g(first)) / 1e3),
             "ramp_32x128_13p7us": power_saved((g(abrupt) - g(rec)) / 1e3)}
-        out["crossover_cases"].append(case)
-        print(f"  regulator crossover {fc / 1e3:.0f} kHz (PM {tuned['phase_margin_deg']} deg): droop no ramp {g(abrupt)} mV, "
-              f"8 x 4 ramp (0.11 us) {g(first)} mV, 32 x 128 ramp (13.7 us) {g(rec)} mV")
+        out["cases"].append(case)
+        lp = case["loop"]
+        print(f"  modulator {mod}, {corner}: crossover {lp['crossover_khz']} kHz, PM {lp['phase_margin_deg']} deg, GM {lp['gain_margin_db']} dB; "
+              f"droop no ramp {g(abrupt)} mV, 8 x 4 ramp (0.11 us) {g(first)} mV, 32 x 128 ramp (13.7 us) {g(rec)} mV; "
+              f"rise on an instant release {case['release_abrupt']['overshoot_mv']} mV")
+    worst = lambda key: max(c["guardband_mv"][key] for c in out["cases"])
+    out["worst_over_all_cases_mv"] = {k: worst(k) for k in ("no_ramp", "ramp_8x4_0p11us", "ramp_32x128_13p7us")}
+    out["worst_rise_on_an_instant_release_mv"] = max(c["release_abrupt"]["overshoot_mv"] for c in out["cases"])
     return out
 
 
@@ -143,9 +155,8 @@ def plot(path: Path) -> None:
         print("  (matplotlib not installed: no plot)")
         return
     import numpy as np
-    p = dict(vrm_loop.REG)
     vin = vrm_loop.VIN_CASES["nominal battery, 3.8 V"]
-    kp = vrm_loop.tune(p, vin)["kp_a_per_v"]
+    p = vrm_loop.regulator(vrm_loop.RAIL, "nominal", "fast", vin)
     runs = [("5 A in one clock", [(0, 0), (T0, 0), (T0 + 0.1e-9, STEP_A)], T0 + SETTLE)]
     for (steps, sc), name in (((8, 4), "lamina_ramp 8 x 4 clocks (0.11 us)"),
                               (RECOMMENDED, "lamina_ramp 32 x 128 clocks (13.7 us)")):
@@ -155,18 +166,18 @@ def plot(path: Path) -> None:
     with tempfile.TemporaryDirectory() as d:
         for name, pwl, t_stop in runs:
             w = Path(d) / "w.txt"
-            vrm_loop.transient(p, vin, kp, pwl, t_stop, T0 + 300e-9, wave=w)
+            vrm_loop.transient(p, vin, pwl, t_stop, T0 + 300e-9, wave=w)
             a = np.loadtxt(w)
             t_us, v_mv = (a[:, 0] - T0) * 1e6, a[:, 1] * 1e3
             fast = t_us <= 0.3
             ax[0].plot(t_us[fast] * 1e3, v_mv[fast], label=name)
             ax[1].plot(t_us, v_mv, label=name)
     ax[0].set(xlabel="time after start (ns)", ylabel="die voltage - target (mV)", title="first 300 ns")
-    ax[1].set(xlabel="time after start (us)", title="with the regulator loop (200 kHz crossover)")
+    ax[1].set(xlabel="time after start (us)", title="with the regulator loop (TPS62872, nominal)")
     for a_ in ax:
         a_.grid(alpha=0.3)
     ax[1].legend(fontsize=8, loc="lower right")
-    fig.suptitle("Rev B rail, 5 A start: ngspice, averaged regulator model (not a measurement)", fontsize=10)
+    fig.suptitle("Core rail, 5 A start: ngspice, averaged model of the regulator's datasheet (not a measurement)", fontsize=10)
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     print(f"  plot -> {path}")

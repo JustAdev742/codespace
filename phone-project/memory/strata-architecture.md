@@ -46,13 +46,15 @@ Classification of the parts, as the brief requires:
   striped across the eight channels: track 0 holds every weight's sign bit, track 1 the most
   significant magnitude bit, and so on. One 8-bit scale per 32 weights is stored with the layer metadata.
 - **Channel timing.** At 2400 MT/s a bit lasts 417 ps. On the machine-routed board the members of
-  a byte lane still differ by 25–81 ps after serpentines (median 30 ps;
-  `verification/results/nand_length_matching.json`), against the ±3 ps a matched layout would hold,
-  and the package traces add an amount not yet known. The licensed channel PHY must therefore
-  deskew each DQ bit against its strobe, on read and on write: a range of at least 160 ps (twice
-  the worst board lane, leaving as much again for the packages) in steps no coarser than 1/64 of a
-  bit (6.5 ps), so that what is left after training is within the ±3 ps the board budget assumed;
-  trained at power-up and again as the temperature moves. Commercial ONFI PHYs list per-bit deskew
+  a byte lane still differ by 1.6–16.6 ps after serpentines (median 7.0 ps; two of the eight lanes
+  within 3 ps; `verification/results/nand_length_matching.json`), against the ±3 ps a matched
+  layout would hold, and the package traces add an amount not yet known. The licensed channel PHY
+  must therefore deskew each DQ bit against its strobe, on read and on write: a range of at least
+  160 ps in steps no coarser than 1/64 of a bit (6.5 ps), so that what is left after training is
+  within the ±3 ps the board budget assumed. The 160 ps was set when the lanes were 25–81 ps apart
+  (twice the worst lane, leaving as much again for the packages); it is kept because the packages'
+  share is still unknown, and the board now uses about 17 ps of it. The deskew is trained at
+  power-up and again as the temperature moves. Commercial ONFI PHYs list per-bit deskew
   on both paths ([M31's ONFI PHY](https://www.m31tech.com/product/onfi-phy/), for example); a
   particular PHY's range and step are in its datasheet, which this project has not seen.
   **IMPLEMENTABLE**, as a requirement on licensed IP. A hand layout with room for serpentines would
@@ -70,7 +72,11 @@ Verified in simulation (`verification/results/carousel.json`): five cases includ
 SmolLM2 weights and 8-bit weights at reduced precision, five consecutive sweeps each, in Verilator
 and Icarus, results equal to plain integer linear algebra; the flash model confirms every page of an
 active track is read exactly once per sweep and tracks beyond the requested precision are never
-read; 5 of 5 deliberately injected bugs are caught.
+read. Each case also aborts sweeps (seven to ten per case), every second one aimed at a clock in
+which a track would raise its next page request, found by looking inside the carousel: after each
+abort every request raised is answered and every page on its way taken in, no new page is
+requested, the read counts match the model with the aborted pages included, and the next sweep's
+results are exact. 11 of 11 deliberately injected bugs are caught, six of them in the abort.
 
 ### 3.3 What it buys — model, not measurement
 

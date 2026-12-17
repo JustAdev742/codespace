@@ -45,6 +45,18 @@ REVISIONS = {
         pkg=[(20, 0.47e-6, 12e-3, 0.04e-9, "0.47 uF land-side package capacitors")],
         vrm=(1.0e-3, 1.0e-9),
         die=(400e-9, 0.9e-3)),
+    "C": dict(
+        note="the VDD_BIG rail as the board carries it: one TI TPS62872 with a 92 nH inductor and the capacitors of "
+             "power/pdn/tps6287x_design.py, whose equation 15 raised the 22 uF count from 8 to 10",
+        board=[(10, 22e-6, 3.0e-3, 0.55e-9, "22 uF 0402 X5R, at the SoC's edge on the regulator's side"),
+               (16, 4.7e-6, 6.0e-3, 0.35e-9, "4.7 uF 0201, around the package"),
+               (36, 1.0e-6, 12e-3, 0.22e-9, "1 uF 0201, under the BGA on the opposite side")],
+        pkg=[(20, 0.47e-6, 12e-3, 0.04e-9, "0.47 uF land-side package capacitors")],
+        # The regulator below its crossover looks like 1 / kp (kp = tau / L * (1 + gm RZ) = 441.6 A/V, from the
+        # datasheet values) and stops holding the rail where the loop crosses unity, kp / (2 pi C) = 206 kHz with
+        # the nominal 340.6 uF: R = 1 / kp and the L that has R's reactance there. vrm_loop.py has the loop itself.
+        vrm=(2.26e-3, 1.75e-9),
+        die=(400e-9, 0.9e-3)),
 }
 PLANE_R, PLANE_L = 0.25e-3, 18e-12      # board plane from capacitors to the ball field
 BALL_R, BALL_L = 0.20e-3, 9e-12         # ball field + package vias (many in parallel)
@@ -114,7 +126,7 @@ def main() -> None:
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         fig, ax = plt.subplots(figsize=(7.5, 4.2), constrained_layout=True)
-        for (name, (f, z)), colour in zip(curves.items(), ("#8c8c8c", "#1f4e79")):
+        for (name, (f, z)), colour in zip(curves.items(), ("#b8b8b8", "#7a9cc0", "#1f4e79")):
             ax.loglog(f, z * 1e3, color=colour, lw=1.8, label=f"|Z| at the die, revision {name}")
         ax.axhline(Z_TARGET * 1e3, color="#b03a2e", ls="--", lw=1.2, label=f"target {Z_TARGET * 1e3:.1f} mΩ")
         ax.set_xlabel("frequency (Hz)"); ax.set_ylabel("impedance (mΩ)")

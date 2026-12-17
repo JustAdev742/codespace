@@ -20,19 +20,19 @@ From `cost-breakdown.md` (central inputs, US dollars per phone):
 | | A: prototype | B: small scale | C: large scale |
 |---|---:|---:|---:|
 | Units | 100 | 10,000 | 5,000,000 |
-| Components | 2,203 | 604 | 436 |
+| Components | 2,230 | 619 | 443 |
 | Assembly | 400 | 35 | 12 |
 | Testing | 150 | 9 | 3.50 |
 | Line yield assumed | 80% | 95% | 98% |
-| Yield loss | 688 | 34 | 9 |
-| **Unit manufacturing cost** | **3,441** | **682** | **461** (envelope 348 – 855) |
+| Yield loss | 695 | 35 | 9 |
+| **Unit manufacturing cost** | **3,475** | **698** | **467** (envelope 352 – 866) |
 | Tooling | 150 k | 1.2 M | 9 M |
 | SoC mask set + development programme | 259 M | 259 M | 259 M |
 | Non-recurring cost per unit | 2.6 M | 26,020 | 54 |
 
 Three things follow.
 
-1. **Memory is 44% of the large-scale bill** (RAM 80 + storage 121 of 461). That is the 2026 market,
+1. **Memory is 43% of the large-scale bill** (RAM 80 + storage 121 of 467). That is the 2026 market,
    not this design: analysts report DRAM overtaking the SoC as the most expensive part of a phone in
    2026. It is also why the architecture spends its effort on memory. Against a phone that keeps the
    same language model in DRAM (16 GB + managed flash), the model puts the saving at about US$88 per
@@ -41,8 +41,8 @@ Three things follow.
    about US$72 once its mask set and development are spread over five million units; uneconomic at ten
    thousand. Scenarios A and B only make sense as steps of a programme aiming at C, or if the SoC has
    other customers.
-3. **Two thirds of the total rests on estimates.** Only the NAND die price is a published price and
-   only the DRAM price is reported; merchant chips, display, cameras and assembly have no public unit
+3. **Two thirds of the total rests on estimates.** Only the NAND die and the five core regulators
+   (TI's own tier prices, used for scenarios A and B) have published prices, and only the DRAM price is reported; merchant chips, display, cameras and assembly have no public unit
    prices and no quotation was sought. The first act of a real programme is to replace them.
 
 Scenario A as costed needs S1 silicon. The prototypes that can be built *before* silicon (FPGA

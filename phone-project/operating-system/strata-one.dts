@@ -68,6 +68,80 @@
 	clock-frequency = <400000>;
 };
 
+&i2c5 {
+	/*
+	 * Power-management bus A (PMA_SCL, PMA_SDA on the main board): the regulators of the big cores,
+	 * the GPU and the small cores. One TI TPS6287x per core rail, each with its address and start-up
+	 * voltage set by a strap; Linux has the driver (drivers/regulator/tps6287x-regulator.c).
+	 * Parts, buses and addresses come from power/pdn/tps6287x_design.py, and
+	 * operating-system/check_dt_schema.py compares these nodes with that script's result.
+	 * 0.55 to 0.95 V is the range voltage scaling is planned to use; no operating points exist yet.
+	 */
+	status = "okay";
+	clock-frequency = <400000>;
+
+	vdd_gpu: regulator@40 {
+		compatible = "ti,tps62872";
+		reg = <0x40>;
+		regulator-name = "VDD_GPU";
+		regulator-min-microvolt = <550000>;
+		regulator-max-microvolt = <950000>;
+		regulator-boot-on;
+	};
+
+	vdd_big: regulator@41 {
+		compatible = "ti,tps62872";
+		reg = <0x41>;
+		regulator-name = "VDD_BIG";
+		regulator-min-microvolt = <550000>;
+		regulator-max-microvolt = <950000>;
+		regulator-boot-on;
+	};
+
+	vdd_lit: regulator@43 {
+		compatible = "ti,tps62871";
+		reg = <0x43>;
+		regulator-name = "VDD_LIT";
+		regulator-min-microvolt = <550000>;
+		regulator-max-microvolt = <950000>;
+		regulator-boot-on;
+	};
+};
+
+&i2c6 {
+	/* Power-management bus B (PMB_SCL, PMB_SDA): the SoC's logic rail and the AI engine's. */
+	status = "okay";
+	clock-frequency = <400000>;
+
+	vdd_ai: regulator@40 {
+		compatible = "ti,tps62870";
+		reg = <0x40>;
+		regulator-name = "VDD_AI";
+		regulator-min-microvolt = <550000>;
+		regulator-max-microvolt = <950000>;
+		regulator-boot-on;
+	};
+
+	vdd_soc: regulator@41 {
+		compatible = "ti,tps62870";
+		reg = <0x41>;
+		regulator-name = "VDD_SOC";
+		regulator-min-microvolt = <550000>;
+		regulator-max-microvolt = <950000>;
+		regulator-boot-on;
+		regulator-always-on;
+	};
+};
+
+&cpu0 { cpu-supply = <&vdd_big>; };
+&cpu1 { cpu-supply = <&vdd_big>; };
+&cpu2 { cpu-supply = <&vdd_lit>; };
+&cpu3 { cpu-supply = <&vdd_lit>; };
+&cpu4 { cpu-supply = <&vdd_lit>; };
+&cpu5 { cpu-supply = <&vdd_lit>; };
+&cpu6 { cpu-supply = <&vdd_lit>; };
+&cpu7 { cpu-supply = <&vdd_lit>; };
+
 &spi0 {
 	/* Fingerprint sensor on the side-key flex. */
 	status = "okay";

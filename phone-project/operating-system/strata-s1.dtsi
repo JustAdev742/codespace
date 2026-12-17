@@ -390,6 +390,30 @@
 			status = "disabled";
 		};
 
+		i2c5: i2c@10025000 {
+			compatible = "strata,s1-i2c", "sifive,i2c0";
+			reg = <0x0 0x10025000 0x0 0x1000>;
+			interrupts = <9 4>;
+			clocks = <&clk_uart>;
+			reg-shift = <2>;
+			reg-io-width = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c6: i2c@10026000 {
+			compatible = "strata,s1-i2c", "sifive,i2c0";
+			reg = <0x0 0x10026000 0x0 0x1000>;
+			interrupts = <10 4>;
+			clocks = <&clk_uart>;
+			reg-shift = <2>;
+			reg-io-width = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		spi0: spi@10030000 {
 			compatible = "strata,s1-spi", "sifive,spi0";
 			reg = <0x0 0x10030000 0x0 0x1000>;

@@ -20,6 +20,8 @@ def main():
         w = csv.writer(f)
         w.writerow(["item", "quantity", "references", "value", "description", "footprint", "status"])
         status = {"custom": "custom part defined by this project", "standard": "standard part, any qualified vendor",
+                  "selected": "part number selected; pins and land pattern from its datasheet",
+                  "approximate": "part number selected; generic land pattern, not the vendor's",
                   "placeholder": "NOT SELECTED - class of part only"}
         for k, ((value, desc, fp, level), refs) in enumerate(groups.items(), 1):
             w.writerow([k, len(refs), " ".join(refs), value, desc, fp, status[level]])

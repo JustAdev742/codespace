@@ -27,11 +27,15 @@ kernel.org's SHA-256), applies the patch, adds the files above, and then, as the
 2. compiles each binding's example and checks it against the processed schema;
 3. compiles `strata-one.dts` and checks it with `dt-validate -m`, which also reports every node whose
    compatible no schema matches;
-4. plants six faults in copies of the device tree and requires each to add at least one error.
+4. compares the five regulator nodes with `power/results/tps6287x_design.json`: the part, the rail
+   name, and that the start-up voltage of the part's strap lies inside the node's voltage range;
+5. plants nine faults in copies of the device tree and requires each to add at least one error.
+   Two of the three regulator faults (a strap address that is not the design's, a part of another
+   current rating) pass the schemas and are caught only by step 4.
 
 Result (`verification/results/dt_schema.json`, dtschema 2026.12, dtc 1.7.0): no meta-schema
-errors, 8 of 8 examples pass, 54 nodes with a compatible and no errors, 6 of 6 planted faults
-caught. Four nodes have no binding, by design: the GPU, display controller, ISP and video codec are
+errors, 8 of 8 examples pass, 61 nodes with a compatible and no errors, the regulator nodes match
+the design, 9 of 9 planted faults caught. Four nodes have no binding, by design: the GPU, display controller, ISP and video codec are
 disabled placeholders until their suppliers are chosen.
 
 ## What the check changed in the device tree

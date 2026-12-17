@@ -17,12 +17,12 @@
         "royalties_usd": 3.0,
         "unit_usd": 1224.31
       },
-      "board_part_count": 469,
+      "board_part_count": 537,
       "by_subsystem": {
         "SoC": 1224.31,
         "RAM": 120.0,
         "Storage": 181.26,
-        "Motherboard": 207.9,
+        "Motherboard": 234.88,
         "Display": 187.5,
         "Battery": 22.5,
         "Cameras": 75.99,
@@ -33,21 +33,21 @@
         "Audio and haptics": 11.69,
         "Packaging": 7.5
       },
-      "components_usd": 2202.77,
+      "components_usd": 2229.75,
       "assembly_usd": 400.0,
       "test_usd": 150.0,
       "line_yield": 0.8,
-      "yield_loss_usd": 688.19,
-      "unit_cost_usd": 3440.96,
+      "yield_loss_usd": 694.94,
+      "unit_cost_usd": 3474.69,
       "confidence_split_usd": {
-        "ESTIMATE": 3046.48,
-        "REPORTED": 270.51,
-        "VERIFIED": 123.98
+        "ESTIMATE": 3062.41,
+        "REPORTED": 270.73,
+        "VERIFIED": 141.55
       },
       "confidence_split_pct": {
-        "ESTIMATE": 88.5,
-        "REPORTED": 7.9,
-        "VERIFIED": 3.6
+        "ESTIMATE": 88.1,
+        "REPORTED": 7.8,
+        "VERIFIED": 4.1
       },
       "non_recurring": {
         "tooling_usd": 150000,
@@ -90,14 +90,74 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "22 x 22uF 4V",
-          "usd": 3.52,
+          "item": "1 x TPS62872Z0WRXSR",
+          "usd": 3.731,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 92nH",
+          "usd": 12.0,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "46 x 4.7uF 4V",
-          "usd": 2.944,
+          "item": "41 x 100nF 6.3V",
+          "usd": 0.451,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "10 x 22uF 10V",
+          "usd": 2.4,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.5k",
+          "usd": 0.0064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 3.9nF X7R",
+          "usd": 0.011,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 10pF C0G",
+          "usd": 0.055,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 6.2k 1%",
+          "usd": 0.032,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 0R",
+          "usd": 0.0128,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 15k",
+          "usd": 0.032,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "36 x 22uF 4V",
+          "usd": 5.76,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "48 x 4.7uF 4V",
+          "usd": 3.072,
           "confidence": "VERIFIED"
         },
         {
@@ -108,15 +168,87 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "13 x 10uF 4V",
-          "usd": 0.832,
+          "item": "1 x TPS62872Z0WRXSR",
+          "usd": 3.731,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.1k",
+          "usd": 0.0064,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "31 x 100nF 6.3V",
-          "usd": 0.341,
+          "item": "2 x 5.6nF X7R",
+          "usd": 0.022,
           "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 6.2k 1%",
+          "usd": 0.0128,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62870Z0WRXSR",
+          "usd": 3.308,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 360R",
+          "usd": 0.0064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 8.2nF X7R",
+          "usd": 0.011,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62871Z0WRXSR",
+          "usd": 3.371,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 750R",
+          "usd": 0.0064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10nF X7R",
+          "usd": 0.011,
+          "confidence": "REPORTED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 47k 1%",
+          "usd": 0.0064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62870Z0WRXSR",
+          "usd": 3.308,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 0R",
+          "usd": 0.0064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "13 x 10uF 4V",
+          "usd": 0.832,
+          "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
@@ -126,20 +258,26 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "1 x PMIC-CORE",
-          "usd": 7.04,
+          "item": "1 x PMIC-AON",
+          "usd": 2.2,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "9 x 0.22uH",
-          "usd": 2.52,
+          "item": "27 x 10uF 10V",
+          "usd": 1.728,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "31 x 10uF 10V",
-          "usd": 1.984,
+          "item": "16 x 2.2k",
+          "usd": 0.1024,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "16 x 100k",
+          "usd": 0.1024,
           "confidence": "ESTIMATE"
         },
         {
@@ -147,12 +285,6 @@
           "item": "2 x 12pF C0G",
           "usd": 0.022,
           "confidence": "REPORTED"
-        },
-        {
-          "subsystem": "Motherboard",
-          "item": "15 x 100k",
-          "usd": 0.096,
-          "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
@@ -164,12 +296,6 @@
           "subsystem": "Motherboard",
           "item": "1 x TCXO 38.4MHz",
           "usd": 0.99,
-          "confidence": "ESTIMATE"
-        },
-        {
-          "subsystem": "Motherboard",
-          "item": "12 x 2.2k",
-          "usd": 0.0768,
           "confidence": "ESTIMATE"
         },
         {
@@ -742,12 +868,12 @@
         "royalties_usd": 3.0,
         "unit_usd": 42.54
       },
-      "board_part_count": 469,
+      "board_part_count": 537,
       "by_subsystem": {
         "SoC": 42.54,
         "RAM": 100.0,
         "Storage": 151.05,
-        "Motherboard": 47.38,
+        "Motherboard": 63.16,
         "Display": 101.25,
         "Battery": 12.15,
         "Cameras": 41.13,
@@ -758,21 +884,21 @@
         "Audio and haptics": 6.62,
         "Packaging": 4.05
       },
-      "components_usd": 603.53,
+      "components_usd": 619.3,
       "assembly_usd": 35.0,
       "test_usd": 9.0,
       "line_yield": 0.95,
-      "yield_loss_usd": 34.08,
-      "unit_cost_usd": 681.61,
+      "yield_loss_usd": 34.91,
+      "unit_cost_usd": 698.22,
       "confidence_split_usd": {
-        "ESTIMATE": 478.6,
+        "ESTIMATE": 483.49,
         "REPORTED": 100.0,
-        "VERIFIED": 103.0
+        "VERIFIED": 114.73
       },
       "confidence_split_pct": {
-        "ESTIMATE": 70.2,
-        "REPORTED": 14.7,
-        "VERIFIED": 15.1
+        "ESTIMATE": 69.2,
+        "REPORTED": 14.3,
+        "VERIFIED": 16.4
       },
       "non_recurring": {
         "tooling_usd": 1200000,
@@ -815,14 +941,74 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "22 x 22uF 4V",
-          "usd": 1.76,
+          "item": "1 x TPS62872Z0WRXSR",
+          "usd": 2.487,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 92nH",
+          "usd": 6.0,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "46 x 4.7uF 4V",
-          "usd": 2.162,
+          "item": "41 x 100nF 6.3V",
+          "usd": 0.246,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "10 x 22uF 10V",
+          "usd": 1.2,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.5k",
+          "usd": 0.0032,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 3.9nF X7R",
+          "usd": 0.006,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 10pF C0G",
+          "usd": 0.03,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 6.2k 1%",
+          "usd": 0.016,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 0R",
+          "usd": 0.0064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 15k",
+          "usd": 0.016,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "36 x 22uF 4V",
+          "usd": 2.88,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "48 x 4.7uF 4V",
+          "usd": 2.256,
           "confidence": "VERIFIED"
         },
         {
@@ -833,14 +1019,86 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "13 x 10uF 4V",
-          "usd": 0.416,
+          "item": "1 x TPS62872Z0WRXSR",
+          "usd": 2.487,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.1k",
+          "usd": 0.0032,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "31 x 100nF 6.3V",
-          "usd": 0.186,
+          "item": "2 x 5.6nF X7R",
+          "usd": 0.012,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 6.2k 1%",
+          "usd": 0.0064,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62870Z0WRXSR",
+          "usd": 2.205,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 360R",
+          "usd": 0.0032,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 8.2nF X7R",
+          "usd": 0.006,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62871Z0WRXSR",
+          "usd": 2.247,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 750R",
+          "usd": 0.0032,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10nF X7R",
+          "usd": 0.006,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 47k 1%",
+          "usd": 0.0032,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62870Z0WRXSR",
+          "usd": 2.205,
+          "confidence": "VERIFIED"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 0R",
+          "usd": 0.0032,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "13 x 10uF 4V",
+          "usd": 0.416,
           "confidence": "ESTIMATE"
         },
         {
@@ -851,32 +1109,32 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "1 x PMIC-CORE",
-          "usd": 4.48,
+          "item": "1 x PMIC-AON",
+          "usd": 1.4,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "9 x 0.22uH",
-          "usd": 1.26,
+          "item": "27 x 10uF 10V",
+          "usd": 0.864,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "31 x 10uF 10V",
-          "usd": 0.992,
+          "item": "16 x 2.2k",
+          "usd": 0.0512,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "16 x 100k",
+          "usd": 0.0512,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
           "item": "2 x 12pF C0G",
           "usd": 0.012,
-          "confidence": "ESTIMATE"
-        },
-        {
-          "subsystem": "Motherboard",
-          "item": "15 x 100k",
-          "usd": 0.048,
           "confidence": "ESTIMATE"
         },
         {
@@ -889,12 +1147,6 @@
           "subsystem": "Motherboard",
           "item": "1 x TCXO 38.4MHz",
           "usd": 0.63,
-          "confidence": "ESTIMATE"
-        },
-        {
-          "subsystem": "Motherboard",
-          "item": "12 x 2.2k",
-          "usd": 0.0384,
           "confidence": "ESTIMATE"
         },
         {
@@ -1467,12 +1719,12 @@
         "royalties_usd": 3.0,
         "unit_usd": 20.57
       },
-      "board_part_count": 469,
+      "board_part_count": 537,
       "by_subsystem": {
         "SoC": 20.57,
         "RAM": 80.0,
         "Storage": 120.84,
-        "Motherboard": 21.64,
+        "Motherboard": 28.2,
         "Display": 75.0,
         "Battery": 9.0,
         "Cameras": 30.45,
@@ -1483,21 +1735,21 @@
         "Audio and haptics": 4.85,
         "Packaging": 3.0
       },
-      "components_usd": 435.94,
+      "components_usd": 442.5,
       "assembly_usd": 12.0,
       "test_usd": 3.5,
       "line_yield": 0.98,
-      "yield_loss_usd": 9.21,
-      "unit_cost_usd": 460.65,
+      "yield_loss_usd": 9.35,
+      "unit_cost_usd": 467.35,
       "confidence_split_usd": {
-        "ESTIMATE": 300.09,
+        "ESTIMATE": 306.79,
         "REPORTED": 80.0,
         "VERIFIED": 80.56
       },
       "confidence_split_pct": {
-        "ESTIMATE": 65.1,
-        "REPORTED": 17.4,
-        "VERIFIED": 17.5
+        "ESTIMATE": 65.6,
+        "REPORTED": 17.1,
+        "VERIFIED": 17.2
       },
       "non_recurring": {
         "tooling_usd": 9000000,
@@ -1540,14 +1792,74 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "22 x 22uF 4V",
-          "usd": 0.44,
+          "item": "1 x TPS62872Z0WRXSR",
+          "usd": 1.49,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "46 x 4.7uF 4V",
-          "usd": 0.276,
+          "item": "5 x 92nH",
+          "usd": 1.5,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "41 x 100nF 6.3V",
+          "usd": 0.0615,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "10 x 22uF 10V",
+          "usd": 0.3,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 1.5k",
+          "usd": 0.0008,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 3.9nF X7R",
+          "usd": 0.0015,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 10pF C0G",
+          "usd": 0.0075,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 6.2k 1%",
+          "usd": 0.004,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 0R",
+          "usd": 0.0016,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "5 x 15k",
+          "usd": 0.004,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "36 x 22uF 4V",
+          "usd": 0.72,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "48 x 4.7uF 4V",
+          "usd": 0.288,
           "confidence": "ESTIMATE"
         },
         {
@@ -1558,14 +1870,86 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "13 x 10uF 4V",
-          "usd": 0.104,
+          "item": "1 x TPS62872Z0WRXSR",
+          "usd": 1.49,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "31 x 100nF 6.3V",
-          "usd": 0.0465,
+          "item": "1 x 1.1k",
+          "usd": 0.0008,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 5.6nF X7R",
+          "usd": 0.003,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "2 x 6.2k 1%",
+          "usd": 0.0016,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62870Z0WRXSR",
+          "usd": 1.32,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 360R",
+          "usd": 0.0008,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 8.2nF X7R",
+          "usd": 0.0015,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62871Z0WRXSR",
+          "usd": 1.35,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 750R",
+          "usd": 0.0008,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 10nF X7R",
+          "usd": 0.0015,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 47k 1%",
+          "usd": 0.0008,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x TPS62870Z0WRXSR",
+          "usd": 1.32,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "1 x 0R",
+          "usd": 0.0008,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "13 x 10uF 4V",
+          "usd": 0.104,
           "confidence": "ESTIMATE"
         },
         {
@@ -1576,32 +1960,32 @@
         },
         {
           "subsystem": "Motherboard",
-          "item": "1 x PMIC-CORE",
-          "usd": 3.2,
+          "item": "1 x PMIC-AON",
+          "usd": 1.0,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "9 x 0.22uH",
-          "usd": 0.315,
+          "item": "27 x 10uF 10V",
+          "usd": 0.216,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
-          "item": "31 x 10uF 10V",
-          "usd": 0.248,
+          "item": "16 x 2.2k",
+          "usd": 0.0128,
+          "confidence": "ESTIMATE"
+        },
+        {
+          "subsystem": "Motherboard",
+          "item": "16 x 100k",
+          "usd": 0.0128,
           "confidence": "ESTIMATE"
         },
         {
           "subsystem": "Motherboard",
           "item": "2 x 12pF C0G",
           "usd": 0.003,
-          "confidence": "ESTIMATE"
-        },
-        {
-          "subsystem": "Motherboard",
-          "item": "15 x 100k",
-          "usd": 0.012,
           "confidence": "ESTIMATE"
         },
         {
@@ -1614,12 +1998,6 @@
           "subsystem": "Motherboard",
           "item": "1 x TCXO 38.4MHz",
           "usd": 0.45,
-          "confidence": "ESTIMATE"
-        },
-        {
-          "subsystem": "Motherboard",
-          "item": "12 x 2.2k",
-          "usd": 0.0096,
           "confidence": "ESTIMATE"
         },
         {
@@ -2194,12 +2572,12 @@
         "royalties_usd": 1.5,
         "unit_usd": 15.75
       },
-      "board_part_count": 469,
+      "board_part_count": 537,
       "by_subsystem": {
         "SoC": 15.75,
         "RAM": 62.4,
         "Storage": 104.73,
-        "Motherboard": 13.98,
+        "Motherboard": 18.54,
         "Display": 55.0,
         "Battery": 6.0,
         "Cameras": 21.3,
@@ -2210,21 +2588,21 @@
         "Audio and haptics": 3.25,
         "Packaging": 2.0
       },
-      "components_usd": 330.82,
+      "components_usd": 335.38,
       "assembly_usd": 8.0,
       "test_usd": 2.0,
       "line_yield": 0.98,
-      "yield_loss_usd": 6.96,
-      "unit_cost_usd": 347.78,
+      "yield_loss_usd": 7.05,
+      "unit_cost_usd": 352.43,
       "confidence_split_usd": {
-        "ESTIMATE": 204.82,
+        "ESTIMATE": 209.47,
         "REPORTED": 62.4,
         "VERIFIED": 80.56
       },
       "confidence_split_pct": {
-        "ESTIMATE": 58.9,
-        "REPORTED": 17.9,
-        "VERIFIED": 23.2
+        "ESTIMATE": 59.4,
+        "REPORTED": 17.7,
+        "VERIFIED": 22.9
       },
       "non_recurring": {
         "tooling_usd": 5000000,
@@ -2251,12 +2629,12 @@
         "royalties_usd": 6.0,
         "unit_usd": 29.21
       },
-      "board_part_count": 469,
+      "board_part_count": 537,
       "by_subsystem": {
         "SoC": 29.21,
         "RAM": 168.0,
         "Storage": 297.44,
-        "Motherboard": 36.02,
+        "Motherboard": 46.68,
         "Display": 100.0,
         "Battery": 13.0,
         "Cameras": 44.8,
@@ -2267,21 +2645,21 @@
         "Audio and haptics": 8.0,
         "Packaging": 5.0
       },
-      "components_usd": 811.89,
+      "components_usd": 822.55,
       "assembly_usd": 20.0,
       "test_usd": 6.0,
       "line_yield": 0.98,
-      "yield_loss_usd": 17.1,
-      "unit_cost_usd": 854.99,
+      "yield_loss_usd": 17.32,
+      "unit_cost_usd": 865.87,
       "confidence_split_usd": {
-        "ESTIMATE": 538.27,
+        "ESTIMATE": 549.15,
         "REPORTED": 168.0,
         "VERIFIED": 148.72
       },
       "confidence_split_pct": {
-        "ESTIMATE": 63.0,
-        "REPORTED": 19.6,
-        "VERIFIED": 17.4
+        "ESTIMATE": 63.4,
+        "REPORTED": 19.4,
+        "VERIFIED": 17.2
       },
       "non_recurring": {
         "tooling_usd": 18000000,
@@ -2321,21 +2699,21 @@
       "raw_capacity_gb": 512,
       "stream_gb_s": 19.2,
       "storage_usd": 120.84,
-      "unit_cost_usd": 460.65
+      "unit_cost_usd": 467.35
     },
     {
       "dies": 6,
       "raw_capacity_gb": 384,
       "stream_gb_s": 14.4,
       "storage_usd": 90.63,
-      "unit_cost_usd": 429.82
+      "unit_cost_usd": 436.52
     },
     {
       "dies": 4,
       "raw_capacity_gb": 256,
       "stream_gb_s": 9.6,
       "storage_usd": 60.42,
-      "unit_cost_usd": 399.0
+      "unit_cost_usd": 405.7
     }
   ],
   "revisions": {
@@ -2381,12 +2759,12 @@
             "royalties_usd": 3.0,
             "unit_usd": 2160.31
           },
-          "board_part_count": 469,
+          "board_part_count": 537,
           "by_subsystem": {
             "SoC": 2160.31,
             "RAM": 120.0,
             "Storage": 181.26,
-            "Motherboard": 207.9,
+            "Motherboard": 234.88,
             "Display": 187.5,
             "Battery": 22.5,
             "Cameras": 75.99,
@@ -2397,21 +2775,21 @@
             "Audio and haptics": 11.69,
             "Packaging": 7.5
           },
-          "components_usd": 3138.77,
+          "components_usd": 3165.75,
           "assembly_usd": 400.0,
           "test_usd": 150.0,
           "line_yield": 0.8,
-          "yield_loss_usd": 922.19,
-          "unit_cost_usd": 4610.96,
+          "yield_loss_usd": 928.94,
+          "unit_cost_usd": 4644.69,
           "confidence_split_usd": {
-            "ESTIMATE": 4216.48,
-            "REPORTED": 270.51,
-            "VERIFIED": 123.98
+            "ESTIMATE": 4232.41,
+            "REPORTED": 270.73,
+            "VERIFIED": 141.55
           },
           "confidence_split_pct": {
-            "ESTIMATE": 91.4,
-            "REPORTED": 5.9,
-            "VERIFIED": 2.7
+            "ESTIMATE": 91.1,
+            "REPORTED": 5.8,
+            "VERIFIED": 3.0
           },
           "non_recurring": {
             "tooling_usd": 150000,
@@ -2438,12 +2816,12 @@
             "royalties_usd": 3.0,
             "unit_usd": 65.69
           },
-          "board_part_count": 469,
+          "board_part_count": 537,
           "by_subsystem": {
             "SoC": 65.69,
             "RAM": 100.0,
             "Storage": 151.05,
-            "Motherboard": 47.38,
+            "Motherboard": 63.16,
             "Display": 101.25,
             "Battery": 12.15,
             "Cameras": 41.13,
@@ -2454,21 +2832,21 @@
             "Audio and haptics": 6.62,
             "Packaging": 4.05
           },
-          "components_usd": 626.68,
+          "components_usd": 642.45,
           "assembly_usd": 35.0,
           "test_usd": 9.0,
           "line_yield": 0.95,
-          "yield_loss_usd": 35.3,
-          "unit_cost_usd": 705.98,
+          "yield_loss_usd": 36.13,
+          "unit_cost_usd": 722.58,
           "confidence_split_usd": {
-            "ESTIMATE": 502.97,
+            "ESTIMATE": 507.86,
             "REPORTED": 100.0,
-            "VERIFIED": 103.0
+            "VERIFIED": 114.73
           },
           "confidence_split_pct": {
-            "ESTIMATE": 71.2,
-            "REPORTED": 14.2,
-            "VERIFIED": 14.6
+            "ESTIMATE": 70.3,
+            "REPORTED": 13.8,
+            "VERIFIED": 15.9
           },
           "non_recurring": {
             "tooling_usd": 1200000,
@@ -2495,12 +2873,12 @@
             "royalties_usd": 3.0,
             "unit_usd": 25.15
           },
-          "board_part_count": 469,
+          "board_part_count": 537,
           "by_subsystem": {
             "SoC": 25.15,
             "RAM": 80.0,
             "Storage": 120.84,
-            "Motherboard": 21.64,
+            "Motherboard": 28.2,
             "Display": 75.0,
             "Battery": 9.0,
             "Cameras": 30.45,
@@ -2511,21 +2889,21 @@
             "Audio and haptics": 4.85,
             "Packaging": 3.0
           },
-          "components_usd": 440.52,
+          "components_usd": 447.08,
           "assembly_usd": 12.0,
           "test_usd": 3.5,
           "line_yield": 0.98,
-          "yield_loss_usd": 9.31,
-          "unit_cost_usd": 465.32,
+          "yield_loss_usd": 9.44,
+          "unit_cost_usd": 472.02,
           "confidence_split_usd": {
-            "ESTIMATE": 304.76,
+            "ESTIMATE": 311.46,
             "REPORTED": 80.0,
             "VERIFIED": 80.56
           },
           "confidence_split_pct": {
-            "ESTIMATE": 65.5,
-            "REPORTED": 17.2,
-            "VERIFIED": 17.3
+            "ESTIMATE": 66.0,
+            "REPORTED": 16.9,
+            "VERIFIED": 17.1
           },
           "non_recurring": {
             "tooling_usd": 9000000,
@@ -2553,12 +2931,12 @@
           "royalties_usd": 1.5,
           "unit_usd": 20.61
         },
-        "board_part_count": 469,
+        "board_part_count": 537,
         "by_subsystem": {
           "SoC": 20.61,
           "RAM": 62.4,
           "Storage": 104.73,
-          "Motherboard": 13.98,
+          "Motherboard": 18.54,
           "Display": 55.0,
           "Battery": 6.0,
           "Cameras": 21.3,
@@ -2569,21 +2947,21 @@
           "Audio and haptics": 3.25,
           "Packaging": 2.0
         },
-        "components_usd": 335.68,
+        "components_usd": 340.24,
         "assembly_usd": 8.0,
         "test_usd": 2.0,
         "line_yield": 0.98,
-        "yield_loss_usd": 7.05,
-        "unit_cost_usd": 352.74,
+        "yield_loss_usd": 7.15,
+        "unit_cost_usd": 357.39,
         "confidence_split_usd": {
-          "ESTIMATE": 209.78,
+          "ESTIMATE": 214.43,
           "REPORTED": 62.4,
           "VERIFIED": 80.56
         },
         "confidence_split_pct": {
-          "ESTIMATE": 59.5,
-          "REPORTED": 17.7,
-          "VERIFIED": 22.8
+          "ESTIMATE": 60.0,
+          "REPORTED": 17.5,
+          "VERIFIED": 22.5
         },
         "non_recurring": {
           "tooling_usd": 5000000,
@@ -2610,12 +2988,12 @@
           "royalties_usd": 6.0,
           "unit_usd": 32.74
         },
-        "board_part_count": 469,
+        "board_part_count": 537,
         "by_subsystem": {
           "SoC": 32.74,
           "RAM": 168.0,
           "Storage": 297.44,
-          "Motherboard": 36.02,
+          "Motherboard": 46.68,
           "Display": 100.0,
           "Battery": 13.0,
           "Cameras": 44.8,
@@ -2626,21 +3004,21 @@
           "Audio and haptics": 8.0,
           "Packaging": 5.0
         },
-        "components_usd": 815.42,
+        "components_usd": 826.08,
         "assembly_usd": 20.0,
         "test_usd": 6.0,
         "line_yield": 0.98,
-        "yield_loss_usd": 17.17,
-        "unit_cost_usd": 858.59,
+        "yield_loss_usd": 17.39,
+        "unit_cost_usd": 869.47,
         "confidence_split_usd": {
-          "ESTIMATE": 541.87,
+          "ESTIMATE": 552.75,
           "REPORTED": 168.0,
           "VERIFIED": 148.72
         },
         "confidence_split_pct": {
-          "ESTIMATE": 63.1,
-          "REPORTED": 19.6,
-          "VERIFIED": 17.3
+          "ESTIMATE": 63.6,
+          "REPORTED": 19.3,
+          "VERIFIED": 17.1
         },
         "non_recurring": {
           "tooling_usd": 18000000,
@@ -2696,12 +3074,12 @@
             "royalties_usd": 3.0,
             "unit_usd": 2160.31
           },
-          "board_part_count": 469,
+          "board_part_count": 537,
           "by_subsystem": {
             "SoC": 2160.31,
             "RAM": 90.0,
             "Storage": 90.63,
-            "Motherboard": 207.9,
+            "Motherboard": 234.88,
             "Display": 187.5,
             "Battery": 22.5,
             "Cameras": 75.99,
@@ -2712,21 +3090,21 @@
             "Audio and haptics": 11.69,
             "Packaging": 7.5
           },
-          "components_usd": 3018.14,
+          "components_usd": 3045.12,
           "assembly_usd": 400.0,
           "test_usd": 150.0,
           "line_yield": 0.8,
-          "yield_loss_usd": 892.03,
-          "unit_cost_usd": 4460.17,
+          "yield_loss_usd": 898.78,
+          "unit_cost_usd": 4493.9,
           "confidence_split_usd": {
-            "ESTIMATE": 4156.11,
-            "REPORTED": 240.51,
-            "VERIFIED": 63.56
+            "ESTIMATE": 4172.04,
+            "REPORTED": 240.73,
+            "VERIFIED": 81.13
           },
           "confidence_split_pct": {
-            "ESTIMATE": 93.2,
+            "ESTIMATE": 92.8,
             "REPORTED": 5.4,
-            "VERIFIED": 1.4
+            "VERIFIED": 1.8
           },
           "non_recurring": {
             "tooling_usd": 150000,
@@ -2753,12 +3131,12 @@
             "royalties_usd": 3.0,
             "unit_usd": 65.69
           },
-          "board_part_count": 469,
+          "board_part_count": 537,
           "by_subsystem": {
             "SoC": 65.69,
             "RAM": 75.0,
             "Storage": 75.53,
-            "Motherboard": 47.38,
+            "Motherboard": 63.16,
             "Display": 101.25,
             "Battery": 12.15,
             "Cameras": 41.13,
@@ -2769,21 +3147,21 @@
             "Audio and haptics": 6.62,
             "Packaging": 4.05
           },
-          "components_usd": 526.15,
+          "components_usd": 541.93,
           "assembly_usd": 35.0,
           "test_usd": 9.0,
           "line_yield": 0.95,
-          "yield_loss_usd": 30.01,
-          "unit_cost_usd": 600.16,
+          "yield_loss_usd": 30.84,
+          "unit_cost_usd": 616.77,
           "confidence_split_usd": {
-            "ESTIMATE": 472.51,
+            "ESTIMATE": 477.39,
             "REPORTED": 75.0,
-            "VERIFIED": 52.65
+            "VERIFIED": 64.38
           },
           "confidence_split_pct": {
-            "ESTIMATE": 78.7,
-            "REPORTED": 12.5,
-            "VERIFIED": 8.8
+            "ESTIMATE": 77.4,
+            "REPORTED": 12.2,
+            "VERIFIED": 10.4
           },
           "non_recurring": {
             "tooling_usd": 1200000,
@@ -2810,12 +3188,12 @@
             "royalties_usd": 3.0,
             "unit_usd": 25.15
           },
-          "board_part_count": 469,
+          "board_part_count": 537,
           "by_subsystem": {
             "SoC": 25.15,
             "RAM": 60.0,
             "Storage": 60.42,
-            "Motherboard": 21.64,
+            "Motherboard": 28.2,
             "Display": 75.0,
             "Battery": 9.0,
             "Cameras": 30.45,
@@ -2826,21 +3204,21 @@
             "Audio and haptics": 4.85,
             "Packaging": 3.0
           },
-          "components_usd": 360.1,
+          "components_usd": 366.66,
           "assembly_usd": 12.0,
           "test_usd": 3.5,
           "line_yield": 0.98,
-          "yield_loss_usd": 7.67,
-          "unit_cost_usd": 383.26,
+          "yield_loss_usd": 7.8,
+          "unit_cost_usd": 389.96,
           "confidence_split_usd": {
-            "ESTIMATE": 282.98,
+            "ESTIMATE": 289.68,
             "REPORTED": 60.0,
             "VERIFIED": 40.28
           },
           "confidence_split_pct": {
-            "ESTIMATE": 73.8,
-            "REPORTED": 15.7,
-            "VERIFIED": 10.5
+            "ESTIMATE": 74.3,
+            "REPORTED": 15.4,
+            "VERIFIED": 10.3
           },
           "non_recurring": {
             "tooling_usd": 9000000,
@@ -2868,12 +3246,12 @@
           "royalties_usd": 1.5,
           "unit_usd": 20.61
         },
-        "board_part_count": 469,
+        "board_part_count": 537,
         "by_subsystem": {
           "SoC": 20.61,
           "RAM": 46.8,
           "Storage": 52.36,
-          "Motherboard": 13.98,
+          "Motherboard": 18.54,
           "Display": 55.0,
           "Battery": 6.0,
           "Cameras": 21.3,
@@ -2884,21 +3262,21 @@
           "Audio and haptics": 3.25,
           "Packaging": 2.0
         },
-        "components_usd": 267.72,
+        "components_usd": 272.28,
         "assembly_usd": 8.0,
         "test_usd": 2.0,
         "line_yield": 0.98,
-        "yield_loss_usd": 5.67,
-        "unit_cost_usd": 283.38,
+        "yield_loss_usd": 5.76,
+        "unit_cost_usd": 288.04,
         "confidence_split_usd": {
-          "ESTIMATE": 196.3,
+          "ESTIMATE": 200.96,
           "REPORTED": 46.8,
           "VERIFIED": 40.28
         },
         "confidence_split_pct": {
-          "ESTIMATE": 69.3,
-          "REPORTED": 16.5,
-          "VERIFIED": 14.2
+          "ESTIMATE": 69.8,
+          "REPORTED": 16.2,
+          "VERIFIED": 14.0
         },
         "non_recurring": {
           "tooling_usd": 5000000,
@@ -2925,12 +3303,12 @@
           "royalties_usd": 6.0,
           "unit_usd": 32.74
         },
-        "board_part_count": 469,
+        "board_part_count": 537,
         "by_subsystem": {
           "SoC": 32.74,
           "RAM": 126.0,
           "Storage": 148.72,
-          "Motherboard": 36.02,
+          "Motherboard": 46.68,
           "Display": 100.0,
           "Battery": 13.0,
           "Cameras": 44.8,
@@ -2941,21 +3319,21 @@
           "Audio and haptics": 8.0,
           "Packaging": 5.0
         },
-        "components_usd": 624.7,
+        "components_usd": 635.36,
         "assembly_usd": 20.0,
         "test_usd": 6.0,
         "line_yield": 0.98,
-        "yield_loss_usd": 13.28,
-        "unit_cost_usd": 663.98,
+        "yield_loss_usd": 13.5,
+        "unit_cost_usd": 674.86,
         "confidence_split_usd": {
-          "ESTIMATE": 463.62,
+          "ESTIMATE": 474.5,
           "REPORTED": 126.0,
           "VERIFIED": 74.36
         },
         "confidence_split_pct": {
-          "ESTIMATE": 69.8,
-          "REPORTED": 19.0,
-          "VERIFIED": 11.2
+          "ESTIMATE": 70.3,
+          "REPORTED": 18.7,
+          "VERIFIED": 11.0
         },
         "non_recurring": {
           "tooling_usd": 18000000,

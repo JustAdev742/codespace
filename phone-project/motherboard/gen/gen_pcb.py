@@ -4,6 +4,7 @@ placed and nets assigned. No copper is routed. Run with the system Python that s
 """
 from __future__ import annotations
 
+import collections
 import json
 import re
 import shutil
@@ -28,6 +29,9 @@ OUT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parent
 OX, OY = 100.0, 50.0                    # position of the board's top-left corner on the KiCad page
 KLIB = Path("/usr/share/kicad/footprints")
 MARGIN = 0.15                           # courtyard margin around generated footprints, mm
+
+
+AWAY = 100.0        # mm2 added to a capacitor's cost for a place under another rail's balls (see the spread groups)
 
 
 def xy(x, y):
@@ -57,11 +61,13 @@ def add_pad(fp, num, x, y, w, h, round_=False):
 
 
 def build_fp(board, part):
-    """Generated land patterns. Grids, connectors and contacts are placeholders unless the part is custom."""
+    """Generated land patterns. Grids, connectors and contacts are placeholders unless the part is custom; a
+    "lands" pattern is given pad by pad from the part's datasheet."""
     k = part.fp
     fp = pcbnew.FOOTPRINT(board)
     fp.SetFPID(pcbnew.LIB_ID("strata", d.fp_name(part).split(":")[1]))
     fp.SetAttributes(pcbnew.FP_SMD)
+    court = None
     if k[0] == "grid":
         _, rows, cols, pitch, pad, bw, bh = k
         names = d.ball_names(rows, cols)
@@ -101,8 +107,16 @@ def build_fp(board, part):
         add_pad(fp, "1", 0, 0, k[1], k[2])
         w, h = k[1], k[2]
         fp.SetLibDescription(f"Contact landing pad {k[1]}x{k[2]} mm")
+    elif k[0] == "lands":
+        _, name, pads, w, h = k
+        for num, x, y, pw, ph in pads:
+            add_pad(fp, num, x, y, pw, ph)
+        # the courtyard takes in the pads where they reach past the body
+        court = (max(w, 2 * max(abs(x) + pw / 2 for _, x, _, pw, _ in pads)), max(h, 2 * max(abs(y) + ph / 2 for _, _, y, _, ph in pads)))
+        fp.SetLibDescription(f"{name}: body {w}x{h} mm, {len({q[0] for q in pads})} pads, copper from the part's datasheet")
     add_rect(fp, pcbnew.F_Fab, w, h)
-    add_rect(fp, pcbnew.F_CrtYd, w + 2 * MARGIN, h + 2 * MARGIN)
+    cw, ch = court or (w, h)
+    add_rect(fp, pcbnew.F_CrtYd, cw + 2 * MARGIN, ch + 2 * MARGIN)
     return fp
 
 
@@ -235,8 +249,49 @@ def main():
         s["x"], s["rowh"], s["used"], s["n"] = s["x"] + w + gap, max(s["rowh"], h), s["used"] + w * h, s["n"] + 1
         return side, pos
 
+    # Spread groups: every part takes its own slot of a regular grid over the group's regions, each to the slot
+    # nearest the SoC balls of its rail, at the least total squared distance (d.assignment).
+    spread, away = set(), {}
+    for group in sorted(d.SPREAD, key=str):
+        members = [p for p in d.PARTS.values() if p.region == group]
+        sizes = {tuple(round(v, 3) for v in courtyard(fps[p.ref])) for p in members}
+        assert len(sizes) == 1, f"a spread group holds one part size: {group} has {sizes}"
+        assert all(p.ref in d.NEAR for p in members), f"every part of spread group {group} names its rail"
+        w, h = sizes.pop()
+        slots, gap = [], 0.02
+        for rname in ([group] if isinstance(group, str) else group):
+            side, x0, y0, x1, y1 = d.REGIONS[rname]
+            nx, ny = int((x1 - x0 + gap) / (w + gap) + 1e-6), int((y1 - y0 + gap) / (h + gap) + 1e-6)
+            slots += [(rname, side, x0 + (i + 0.5) * (x1 - x0) / nx, y0 + (j + 0.5) * (y1 - y0) / ny) for j in range(ny) for i in range(nx)]
+        if len(members) > len(slots):
+            overflow += [(str(group), p.ref) for p in members[len(slots):]]
+            continue
+        balls = {rail: d.rail_balls(rail) for rail in {d.NEAR[p.ref] for p in members}}
+        assert all(balls.values()), f"a rail of spread group {group} has no SoC ball: {[r for r, b in balls.items() if not b]}"
+        # The core rails share one plane layer and the I/O rails the others. A place whose nearest ball of a part's
+        # own kind (core or I/O) belongs to another rail is that rail's ground on the layer they share: a capacitor
+        # put there has its via in the middle of the other rail's copper, which then has to go round it. Such a
+        # place costs AWAY more, so a capacitor takes one only when its own rail's places have run out.
+        kinds = [[rail for rail, _ in d.CORE_RAILS], [rail for rail, _ in d.IO_RAILS]]
+        home = {}
+        for kind in kinds:
+            every = [(bx, by, rail) for rail in kind for bx, by in d.rail_balls(rail)]
+            owner = [min(every, key=lambda q: (sx - q[0]) ** 2 + (sy - q[1]) ** 2)[2] for _, _, sx, sy in slots]
+            home.update({rail: owner for rail in kind})
+        cost = [[min((sx - bx) ** 2 + (sy - by) ** 2 for bx, by in balls[d.NEAR[p.ref]]) + (0.0 if home[d.NEAR[p.ref]][j] == d.NEAR[p.ref] else AWAY)
+                 for j, (_, _, sx, sy) in enumerate(slots)] for p in members]
+        chosen = d.assignment(cost)
+        away[str(group)] = sum(1 for p, j in zip(members, chosen) if home[d.NEAR[p.ref]][j] != d.NEAR[p.ref])
+        for p, j in zip(members, chosen):
+            rname, side, sx, sy = slots[j]
+            p.side = side
+            put(p, sx, sy)
+            state[rname]["used"] += w * h
+            state[rname]["n"] += 1
+            spread.add(p.ref)
+
     for p in d.PARTS.values():
-        if not p.region:
+        if not p.region or p.ref in spread:
             continue
         w, h = courtyard(fps[p.ref])
         for rname in ([p.region] if isinstance(p.region, str) else p.region):
@@ -273,6 +328,8 @@ def main():
                "footprints": len(fps), "pads": sum(len(f.Pads()) for f in fps.values()), "nets": len(nets),
                "courtyard_area_mm2": {k: round(v, 1) for k, v in area.items()},
                "courtyard_fill": {k: round(v / board_area, 3) for k, v in area.items()}, "regions": usage,
+               "part_levels": dict(sorted(collections.Counter(p.level for p in d.PARTS.values()).items())),
+               "soc_capacitors_under_another_rails_balls": away,
                "generated_footprints": sorted(saved)}
     (OUT / "placement_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps({k: v for k, v in summary.items() if k not in ("regions", "generated_footprints")}))

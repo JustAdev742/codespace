@@ -26,12 +26,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=76",
-     "seconds": 6.3
+     "seconds": 22.4
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=76",
-     "seconds": 8.2
+     "seconds": 11.3
     }
    }
   },
@@ -60,12 +60,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=27",
-     "seconds": 5.8
+     "seconds": 13.5
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=27",
-     "seconds": 2.9
+     "seconds": 3.8
     }
    }
   },
@@ -94,12 +94,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=50",
-     "seconds": 5.1
+     "seconds": 13.0
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=50",
-     "seconds": 2.9
+     "seconds": 3.9
     }
    }
   },
@@ -128,12 +128,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=12",
-     "seconds": 5.7
+     "seconds": 13.3
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=12",
-     "seconds": 1.5
+     "seconds": 2.0
     }
    }
   },
@@ -157,12 +157,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=21 results=6 bad_bytes=1 cycles=27",
-     "seconds": 5.3
+     "seconds": 12.5
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=21 results=6 bad_bytes=1 cycles=27",
-     "seconds": 2.8
+     "seconds": 3.8
     }
    }
   }
@@ -176,7 +176,7 @@
   "icarus": {
    "result": "PASS",
    "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=70",
-   "seconds": 8.1
+   "seconds": 10.1
   }
  },
  "mutation_check": [

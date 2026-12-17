@@ -13,13 +13,23 @@ Fidelity levels (field `level` of every part):
                interface pins the design needs; the footprint is a pad grid of class-typical
                body size. Every placeholder land pattern must be replaced from the chosen
                part's datasheet before any layout work.
+  selected     a merchant part chosen by part number, with its pins and the copper of its land
+               pattern taken from its datasheet (the five TPS6287x core-rail regulators).
+  approximate  a merchant part chosen by part number whose land pattern is still a generic one
+               of the right body size (the regulators' inductor): replace it from the maker's
+               drawing before any layout work.
 
 Coordinates are millimetres, top view, origin at the board's top-left corner, y downwards.
 """
 from __future__ import annotations
 
 import math
+import sys
 from collections import OrderedDict, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "power" / "pdn"))
+import tps6287x_design as vrm  # noqa: E402  the core-rail regulators: part data and component values
 
 BOARD_W, BOARD_H = 56.0, 69.0
 NOTCH_W, NOTCH_H = 22.0, 24.0            # rear-camera cut-out, top-left corner in top view
@@ -28,6 +38,8 @@ ETYPE = {"i": "input", "o": "output", "b": "bidirectional", "p": "passive", "w":
 PARTS: "OrderedDict[str, Part]" = OrderedDict()
 REGIONS: dict[str, tuple] = {}           # name -> (side, x0, y0, x1, y1): passives are packed into these
 FLAGGED: dict[str, str] = {}             # nets that reach power pins through a passive, with the reason
+NEAR: dict[str, str] = {}                # part ref -> SoC rail: the part takes the slot of its region nearest that rail's balls
+SPREAD: set = set()                      # regions (or tuples of regions) filled by nearest slot instead of row by row
 _count: dict[str, int] = defaultdict(int)
 
 
@@ -81,6 +93,12 @@ def ic(ref, value, desc, body, pitch, spec, sheet, pos, side="F", rot=0, level="
                 parse(spec, ball_names(rows, cols)), sheet, level, pos, side, rot)
 
 
+def lands(ref, value, desc, name, pads, body, spec, sheet, pos, side="F", rot=0, level="selected"):
+    """A part with a land pattern given pad by pad: pads is ((number, x, y, w, h), ...) in mm, top view, y down."""
+    return Part(ref, value, desc, ("lands", name, tuple(pads), body[0], body[1]),
+                parse(spec, list(dict.fromkeys(q[0] for q in pads))), sheet, level, pos, side, rot)
+
+
 def two(prefix, value, desc, fp, a, b, sheet, region=None, level="standard", pos=None, side="F", rot=0):
     _count[prefix] += 1
     return Part(f"{prefix}{_count[prefix]}", value, desc, fp, [("1", "1", "passive", a), ("2", "2", "passive", b)],
@@ -88,16 +106,18 @@ def two(prefix, value, desc, fp, a, b, sheet, region=None, level="standard", pos
 
 
 CAP_FP = {"01005": ("lib", "Capacitor_SMD", "C_01005_0402Metric"), "0201": ("lib", "Capacitor_SMD", "C_0201_0603Metric"),
-          "0402": ("lib", "Capacitor_SMD", "C_0402_1005Metric")}
+          "0402": ("lib", "Capacitor_SMD", "C_0402_1005Metric"), "0603": ("lib", "Capacitor_SMD", "C_0603_1608Metric")}
 
 
-def C(net, n, value, size, sheet, region, other="GND"):
+def C(net, n, value, size, sheet, region, other="GND", near=None, pos=None, side="F", rot=0):
     for _ in range(n):
-        two("C", value, f"MLCC {value} X5R/X6S {size}", CAP_FP[size], net, other, sheet, region)
+        part = two("C", value, f"MLCC {value} X5R/X6S {size}", CAP_FP[size], net, other, sheet, region, pos=pos, side=side, rot=rot)
+        if near:
+            NEAR[part.ref] = near
 
 
-def R(a, b, value, sheet, region):
-    two("R", value, f"Resistor {value} 01005", ("lib", "Resistor_SMD", "R_01005_0402Metric"), a, b, sheet, region)
+def R(a, b, value, sheet, region, pos=None, side="F", rot=0):
+    two("R", value, f"Resistor {value} 01005", ("lib", "Resistor_SMD", "R_01005_0402Metric"), a, b, sheet, region, pos=pos, side=side, rot=rot)
 
 
 def L(a, b, value, sheet, region, size=(2.0, 1.6)):
@@ -141,6 +161,9 @@ def soc_signals():
     s += [("SPMI_CLK", "o"), ("SPMI_DATA", "b"), ("PS_HOLD", "o"), ("RESET_N", "i"), ("PMIC_IRQ_N", "i"),
           ("SLEEP_CLK_32K", "i"), ("THERM_TRIP_N", "o"), ("TDIODE_P", "p"), ("TDIODE_N", "p")]
     s += [(f"VSENSE_{r}_{p}", "p") for r in ("BIG", "LIT", "GPU", "SOC", "AI") for p in "PN"]
+    # Sense balls of the three memory rails, tied to the rail at the die: the platform PMIC's feedback pins come here.
+    # As pads of the rails themselves they hung on a plane island under the PMIC that nothing joined to the SoC.
+    s += [(f"VSENSE_{r}", "p") for r in ("2H", "2L", "Q")]
     for ch in range(8):                                   # NAND channels last: they take the west side, facing the SiP
         s += [(f"ND{ch}_DQ{b}", "b") for b in range(8)] + [(f"ND{ch}_DQS_P", "b"), (f"ND{ch}_DQS_N", "b"),
               (f"ND{ch}_RE_P", "o"), (f"ND{ch}_RE_N", "o"), (f"ND{ch}_WE_N", "o"), (f"ND{ch}_CLE", "o"),
@@ -153,11 +176,18 @@ GPIO_FUNCS = ["CAM_M_RST_N", "CAM_M_MCLK", "CAM_UW_RST_N", "CAM_UW_MCLK", "CAM_F
               "WL_WAKE_AP", "BT_WAKE_AP", "NFC_IRQ", "NFC_EN", "IMU_INT1", "IMU_INT2", "MAG_INT", "CHG_INT_N", "PD_INT_N",
               "FG_ALRT_N", "AMP_INT_N", "AMP_RST_N", "HAP_EN", "HAP_INT_N", "FLED_EN", "FLED_STROBE", "KEY_VOL_UP_N",
               "KEY_VOL_DN_N", "FP_INT", "FP_RST_N", "SIM1_DET", "HALL_INT_N", "SUB_ID0", "SUB_ID1", "DPM_EN", "USB_SBU_SEL",
-              "SC_CHG_EN", "ESIM_RST_N"]
+              "SC_CHG_EN", "ESIM_RST_N", "PMA_SCL", "PMA_SDA", "PMB_SCL", "PMB_SDA", "CORE_PG"]
 SOC_UNUSED = {"SPI1_SCLK", "SPI1_MOSI", "SPI1_MISO", "SPI1_CS_N"}
-CORE_RAILS = [("VDD_BIG", 24), ("VDD_GPU", 18), ("VDD_LIT", 14), ("VDD_SOC", 14), ("VDD_AI", 10), ("VDD_AON", 2)]
-IO_RAILS = [("VDD2H_1V05", 12), ("VDDQ_0V5", 12), ("VDD2L_0V9", 6), ("VDD_1V8", 14), ("VDD_1V2", 10), ("VDDA_0V8", 8),
-            ("VDDA_1V8", 6), ("VDD_USB_3V3", 2)]
+# Core rails take wedges of the inner disc of power balls, clockwise from CORE_START (0 = the north-west corner, 45 = north):
+# each wedge faces the side of the SoC where its regulator stands (VDD_BIG north, VDD_GPU east, VDD_SOC south,
+# VDD_LIT and VDD_AI west). The I/O rails take wedges of the ring round that disc: the 1.8 V rail, which has a
+# board-wide plane, to the north, the rest towards the platform PMIC on the south and west.
+CORE_RAILS = [("VDD_BIG", 24), ("VDD_GPU", 18), ("VDD_SOC", 14), ("VDD_LIT", 14), ("VDD_AI", 10), ("VDD_AON", 2)]
+CORE_START = 45.0 - 24 / 82 * 180
+CORE_HOLE = 2.0                                          # ball pitches: no supply ball this near the centre of the SoC
+IO_RAILS = [("VDD_1V8", 14), ("VDD_USB_3V3", 2), ("VDD2L_0V9", 6), ("VDDQ_0V5", 12), ("VDD2H_1V05", 12), ("VDD_1V2", 10),
+            ("VDDA_0V8", 8), ("VDDA_1V8", 6)]
+IO_START = 45.0 - 14 / 70 * 180
 
 
 def soc_pins():
@@ -178,12 +208,15 @@ def soc_pins():
         if nm in SOC_UNUSED:
             net = None
         pins[sig[int(k * step)]] = (nm, ETYPE[t], net)
-    pwr = sorted([p for p in name if ring(*p) >= 6 and (p[0] + p[1]) % 2 == 0],
+    # The wedges of the core rails meet at the centre, where each is narrower than the ball pitch: a rail's ball there
+    # sits among the others' and its copper has to thread between them. The middle of the grid (within CORE_HOLE
+    # pitches of the centre) is ground instead.
+    pwr = sorted([p for p in name if ring(*p) >= 6 and (p[0] + p[1]) % 2 == 0 and (p[0] - mid) ** 2 + (p[1] - mid) ** 2 > CORE_HOLE ** 2],
                  key=lambda p: (p[0] - mid) ** 2 + (p[1] - mid) ** 2)
     n_core = sum(c for _, c in CORE_RAILS)
     n_io = sum(c for _, c in IO_RAILS)
-    for group, rails in ((pwr[:n_core], CORE_RAILS), (pwr[n_core:n_core + n_io], IO_RAILS)):
-        it = iter(sorted(group, key=lambda p: ang(*p)))
+    for group, rails, start in ((pwr[:n_core], CORE_RAILS, CORE_START), (pwr[n_core:n_core + n_io], IO_RAILS, IO_START)):
+        it = iter(sorted(group, key=lambda p: (ang(*p) - start) % 360))
         for rail, cnt in rails:
             for _ in range(cnt):
                 pins[next(it)] = (rail, "power_in", rail)
@@ -299,12 +332,12 @@ REGIONS.update({
     "soc_ring_s": ("B", 31.5, 46.5, 47.0, 48.7), "soc_ring_e": ("B", 44.6, 33.7, 47.0, 46.3),
     "soc_series": ("B", 27.0, 33.8, 31.2, 46.2), "nand_C": ("B", 14.5, 49.0, 26.5, 52.0),
     "cam_C": ("B", 2.0, 29.2, 30.0, 31.4), "tp": ("B", 40.0, 50.0, 55.0, 56.0), "bot_misc": ("B", 2.6, 33.0, 13.0, 60.0),
-    "bulk_core": ("F", 23.6, 36.0, 31.2, 47.0), "pm1_L": ("F", 14.0, 30.8, 31.0, 35.3), "pm1_in": ("F", 13.0, 36.0, 17.5, 46.0),
-    "pm1_misc": ("F", 18.0, 41.5, 23.4, 47.0), "pm2_L": ("B", 33.0, 52.0, 39.6, 58.4), "pm2_C": ("B", 24.0, 58.6, 40.0, 62.6),
-    "chg_C": ("F", 27.0, 54.5, 45.0, 60.2), "dpm_L": ("F", 0.8, 60.0, 8.0, 64.4), "dpm_C": ("F", 0.8, 56.5, 9.0, 59.8),
+    "pm1_in": ("F", 13.0, 43.0, 18.8, 46.0),
+    "pm1_misc": ("F", 13.0, 35.0, 18.8, 39.2), "pm2_L": ("B", 33.0, 52.0, 39.6, 58.4), "pm2_C": ("B", 24.0, 58.6, 40.0, 62.6),
+    "chg_C": ("F", 27.0, 54.5, 40.6, 60.2), "dpm_L": ("F", 0.8, 60.0, 8.0, 64.4), "dpm_C": ("F", 0.8, 56.5, 9.0, 59.8),
     "io_misc": ("F", 9.5, 59.5, 26.0, 64.4), "mdm_C": ("F", 13.0, 29.0, 31.0, 30.7), "mpm_L": ("F", 19.0, 24.6, 31.0, 26.8),
     "mdm_bulk": ("F", 19.0, 27.0, 31.0, 28.9), "rf_C": ("F", 31.0, 17.5, 34.5, 31.0), "wl_C": ("F", 46.5, 31.6, 55.5, 33.7),
-    "sens_C": ("F", 46.0, 46.5, 55.5, 48.6),
+    "sens_C": ("F", 47.4, 46.7, 55.5, 48.8),
 })
 
 # --------------------------------------------------------------------------- parts
@@ -314,34 +347,140 @@ Part("U2", "Strata NAND SiP 8x512Gb", "8 raw 3D-NAND dies on 8 ONFI NV-LPDDR4 ch
      ("grid", 22, 18, 0.5, 0.27, 11.5, 13.0), nand_pins(), "memory", "custom", NAND_POS, "B")
 
 RING = ("soc_ring_n", "soc_ring_s", "soc_ring_e")      # a tuple of regions fills in order
-# Core-rail decoupling: VDD_BIG follows revision B of power/pdn/pdn_sim.py; the other rails are scaled by current.
-for rail, n22, n47, n1 in (("VDD_BIG", 8, 16, 36), ("VDD_GPU", 4, 8, 12), ("VDD_LIT", 4, 8, 12), ("VDD_SOC", 2, 6, 10), ("VDD_AI", 2, 4, 8)):
-    C(rail, n22, "22uF 4V", "0402", "soc_power", "bulk_core")
-    C(rail, n47, "4.7uF 4V", "0201", "soc_power", RING)
-    C(rail, n1, "1uF 4V", "01005", "soc_power", "soc_under")
-    FLAGGED[rail] = "buck converter output, reached through the phase inductors"
-C("VDD_AON", 2, "1uF 4V", "01005", "soc_power", "soc_under")
+SPREAD.update({"soc_under", RING})                     # the SoC's decoupling: each capacitor to the free place nearest its rail's balls
+
+# --------------------------------------------------------------------------- core rails: one TI TPS6287x each
+# Copper of TI's land pattern example for the RXS0016A package (drawing 4226093/E in the TPS6287x datasheet), top
+# view, SW (pad 7) at the bottom. Pads 1 and 13 are L-shaped: two rectangles each. Not drawn: the solder-mask-defined
+# openings of pads 6 to 8 and the paste apertures, which the assembler takes from TI's drawing.
+TPS6287X_PADS = (
+    ("1", -1.0, -1.675, 0.25, 0.6), ("1", -1.175, -1.5, 0.6, 0.25), ("2", -1.175, -1.0, 0.6, 0.25), ("3", -1.175, -0.5, 0.6, 0.25),
+    ("4", -1.175, 0.0, 0.6, 0.25), ("5", -1.175, 0.5, 0.6, 0.25), ("6", -1.175, 1.425, 0.6, 1.1), ("7", 0.0, 1.675, 1.25, 0.6),
+    ("8", 1.175, 1.425, 0.6, 1.1), ("9", 1.175, 0.5, 0.6, 0.25), ("10", 1.175, 0.0, 0.6, 0.25), ("11", 1.175, -0.5, 0.6, 0.25),
+    ("12", 1.175, -1.0, 0.6, 0.25), ("13", 1.0, -1.675, 0.25, 0.6), ("13", 1.175, -1.5, 0.6, 0.25), ("14", 0.5, -1.675, 0.25, 0.6),
+    ("15", 0.0, -1.675, 0.25, 0.6), ("16", -0.5, -1.675, 0.25, 0.6), ("17", 0.0, 0.0, 1.25, 2.25))
+# Each regulator stands outside the side of the SoC that its rail's ball wedge faces (CORE_RAILS above), with its SW
+# pad towards the SoC: regulator, inductor, then the rail's 22 uF capacitors along the SoC's edge, so the current
+# runs straight in. rail: (point on the SoC's edge, rotation of the regulator's footprint, where its six small parts
+# go, region of the 22 uF capacitors).
+V_L, V_REG = 4.6, 9.05                                   # mm from the SoC's edge to the inductor's and the regulator's centre
+CELLS = {
+    "VDD_BIG": ((40.0, 33.5), 0, "left", ("F", 35.1, 31.2, 44.9, 33.3)),
+    "VDD_GPU": ((44.5, 40.0), 270, "left", ("F", 44.75, 36.6, 46.75, 46.0)),
+    "VDD_SOC": ((44.6, 46.5), 180, "behind", ("F", 41.0, 46.75, 46.8, 48.85)),
+    "VDD_LIT": ((31.5, 44.7), 90, "behind", ("F", 29.25, 41.1, 31.25, 48.4)),
+    "VDD_AI": ((31.5, 36.9), 90, "behind", ("F", 29.25, 33.7, 31.25, 40.9)),
+}
+# The back of the board has no capacitor ring on the SoC's west side (the NAND's series parts are there). VDD_AI's balls
+# are on that side, and its 4.7 uF capacitors took ring places 7 mm away, in the middle of VDD_LIT's copper; they go
+# with its bulk capacitors at the SoC's west edge instead.
+EDGE_RING = {"VDD_AI"}
+STRAP = {"6.2k to GND": ("6.2k 1%", "GND"), "short to GND": ("0R", "GND"), "47k to VIN": ("47k 1%", "VPH_PWR"),
+         "short to VIN": ("0R", "VPH_PWR")}
+
+
+def turn(rot, x, y):
+    """A footprint point after KiCad's rotation: anticlockwise on the screen, y downwards."""
+    c, sn = round(math.cos(math.radians(rot))), round(math.sin(math.radians(rot)))
+    return x * c + y * sn, -x * sn + y * c
+
+
+def ohms(v):
+    return "0R" if v == 0 else f"{v / 1e3:g}k" if v >= 1e3 else f"{v:g}R"
+
+
+POURS = []        # (net, layer, corner points): copper areas on an outer layer, which route.py fills with the planes
+
+
+def core_cell(ref, rail):
+    """One regulator and its parts, in the regulator's own frame: x to its right, y towards the SoC (its SW side).
+    The input capacitors stand at the two VIN-GND pin pairs, the smaller one nearer, the same on both sides, as the
+    datasheet's layout guidelines ask; the compensation parts go between COMP and GOSNS.
+
+    Copper on the part side, as the same guidelines ask: at each pin pair one area joins the two capacitors' input
+    pads to the VIN pin and another their ground pads to the GND pin, so the switching current loop closes on one
+    layer; a third joins the SW pin to the inductor and no further. The output leaves the inductor's far pad
+    through a via array to the rail's plane."""
+    (ax, ay), rot, misc, bulk = CELLS[rail]
+    r, dsn, x = vrm.RAILS[rail], vrm.design(rail), rail[4:]
+    ox, oy = turn(rot, 0, -V_REG)
+    cx, cy = ax + ox, ay + oy
+
+    def at(lx, ly):
+        dx, dy = turn(rot, lx, ly)
+        return round(cx + dx, 4), round(cy + dy, 4)
+
+    up = (270 + rot) % 360                                 # a two-pad part with pad 1 away from the SoC
+    bus = f"PM{r['bus']}"
+    lands(ref, dsn["part"] + "WRXSR",
+          f"TI {dsn['part']}: {dsn['rated_a']} A buck, 2.7-6 V in, I2C address {dsn['i2c_address']} on {bus}, starts at {dsn['startup_v']} V; "
+          f"RXS0016A VQFN-FCRLF 2.55x3.55 mm; copper per TI's land pattern example",
+          "TPS6287x_RXS0016A", TPS6287X_PADS, (2.55, 3.55),
+          f"""COMP:p:COMP_{x}, GOSNS:i:VSENSE_{x}_N, VOSNS:i:VSENSE_{x}_P, EN:b:EN_{x}, VIN:w:VPH_PWR, GND:w, SW:W:SW_{x}, GND:w,
+          VIN:w:VPH_PWR, PG:c:CORE_PG, MODE:i:GND, SDA:b:{bus}_SDA, SCL:i:{bus}_SCL, SYNC_OUT:n:-, VSEL:i:VSEL_{x}, FSEL:i:FSEL_{x},
+          EP:w:GND""", "soc_power", (cx, cy), rot=rot)
+    ind = vrm.INDUCTOR
+    two("L", f"{ind['l'] * 1e9:g}nH", f"Power inductor {ind['l'] * 1e9:g} nH, {ind['isat']:g} A saturation, {ind['part']}, "
+        f"{ind['size_mm'][0]}x{ind['size_mm'][1]}x{ind['size_mm'][2]} mm (generic land pattern)", ("chip", 4.0, 4.0, 1.0),
+        f"SW_{x}", rail, "soc_power", level="approximate", pos=at(0, V_REG - V_L), rot=up)
+    def area(net, x0, y0, x1, y1):
+        POURS.append((net, "F.Cu", [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)]))
+
+    for sx in (-1, 1):                                     # at each VIN-GND pin pair: 100 nF, then 22 uF behind it
+        C("VPH_PWR", 1, "100nF 6.3V", "01005", "soc_power", None, pos=at(sx * 2.0, 0.96), rot=up)
+        C("VPH_PWR", 1, "22uF 10V", "0603", "soc_power", None, pos=at(sx * 3.105, 1.05), rot=up)
+        area("VPH_PWR", sx * 0.875, 0.375, sx * 3.58, 0.91)   # VIN pin, 100 nF and 22 uF input pads
+        area("GND", sx * 0.875, 1.01, sx * 3.58, 1.975)       # GND pin and the two capacitors' ground pads
+    area(f"SW_{x}", -0.625, 1.375, 0.625, V_REG - V_L - 1.0)   # SW pin to the inductor's near pad
+    r01005, c01005 = ("lib", "Resistor_SMD", "R_01005_0402Metric"), CAP_FP["01005"]
+    strap_v, strap_to = STRAP[r["vsel"]]
+    fsel_v, fsel_to = STRAP[vrm.FSEL]
+    small = [("R", ohms(dsn["rz_ohm"]), f"Resistor {ohms(dsn['rz_ohm'])} 1% 01005 (loop compensation RZ)", r01005, f"COMP_{x}", f"CZ_{x}"),
+             ("C", f"{dsn['cc_nf']:g}nF X7R", f"MLCC {dsn['cc_nf']:g} nF X7R 01005 (loop compensation CC)", c01005, f"VSENSE_{x}_N", f"CZ_{x}"),
+             ("C", f"{dsn['cc2_pf']}pF C0G", f"MLCC {dsn['cc2_pf']} pF C0G 01005 (loop compensation CC2)", c01005, f"COMP_{x}", f"VSENSE_{x}_N"),
+             ("R", fsel_v, f"Resistor {fsel_v} 01005 (FSEL strap: {vrm.DEVICE['fsel'][vrm.FSEL] / 1e6:g} MHz)", r01005, f"FSEL_{x}", fsel_to),
+             ("R", strap_v, f"Resistor {strap_v} 01005 (VSEL strap: {dsn['startup_v']} V, address {dsn['i2c_address']})", r01005, f"VSEL_{x}", strap_to),
+             ("R", "15k", "Resistor 15k 01005 (EN series resistor)", r01005, f"EN_{x}", "CORE_EN")]
+    for k, (prefix, value, desc, fp, a, b) in enumerate(small):      # pad 1 towards the regulator
+        if misc == "behind":
+            pos, prot = at(-1.775 + 0.71 * k, -2.79), (90 + rot) % 360
+        else:
+            pos, prot = at(-4.5, -1.775 + 0.71 * k), (180 + rot) % 360
+        two(prefix, value, desc, fp, a, b, "soc_power", pos=pos, rot=prot)
+    REGIONS[f"bulk_{x.lower()}"] = bulk
+    C(rail, r["n22"], "22uF 4V", "0402", "soc_power", f"bulk_{x.lower()}")
+    if rail in EDGE_RING:
+        C(rail, r["n4u7"], "4.7uF 4V", "0201", "soc_power", f"bulk_{x.lower()}")
+    else:
+        C(rail, r["n4u7"], "4.7uF 4V", "0201", "soc_power", RING, near=rail)
+    C(rail, r["n1u"], "1uF 4V", "01005", "soc_power", "soc_under", near=rail)
+    FLAGGED[rail] = "buck converter output, reached through the inductor"
+
+
+for _k, _rail in enumerate(CELLS):
+    core_cell(f"U{40 + _k}", _rail)
+C("VDD_AON", 2, "1uF 4V", "01005", "soc_power", "soc_under", near="VDD_AON")
 for rail, n10, n1 in (("VDD2H_1V05", 2, 4), ("VDDQ_0V5", 2, 4), ("VDD2L_0V9", 1, 2), ("VDD_1V8", 2, 6), ("VDD_1V2", 2, 6)):
     C(rail, n10, "10uF 4V", "0402", "soc_power", "pm2_C")
-    C(rail, n1, "1uF 4V", "01005", "soc_power", "soc_under")
+    C(rail, n1, "1uF 4V", "01005", "soc_power", "soc_under", near=rail)
     FLAGGED[rail] = "buck converter output, reached through the inductor"
 for rail in ("VDDA_0V8", "VDDA_1V8"):
-    C(rail, 1, "4.7uF 4V", "0201", "soc_power", RING)
-    C(rail, 2, "100nF 6.3V", "01005", "soc_power", "soc_under")
-C("VDD_USB_3V3", 1, "1uF 6.3V", "01005", "soc_power", "soc_under")
+    C(rail, 1, "4.7uF 4V", "0201", "soc_power", RING, near=rail)
+    C(rail, 2, "100nF 6.3V", "01005", "soc_power", "soc_under", near=rail)
+C("VDD_USB_3V3", 1, "1uF 6.3V", "01005", "soc_power", "soc_under", near="VDD_USB_3V3")
 
-ic("U3", "PMIC-CORE", "SoC core-rail PMIC: 3+2+2+1+1 phase bucks with DVFS, AON LDO, RTC, SPMI (merchant, not selected)",
-   (5.2, 5.2), 0.4, """VIN:w:VPH_PWR*9, SW_BIG1:o*3, SW_BIG2:o*3, SW_BIG3:o*3, SW_GPU1:o*3, SW_GPU2:o*3, SW_LIT1:o*3, SW_LIT2:o*3,
-   SW_SOC:o*3, SW_AI:o*3, PGND:w:GND*14, AGND:w:GND, VIN_LDO:w:VDD_1V2, LDO_AON:W:VDD_AON, VREF:p:PM1_VREF,
-   FB_BIG_P:i:VSENSE_BIG_P, FB_BIG_N:i:VSENSE_BIG_N, FB_GPU_P:i:VSENSE_GPU_P, FB_GPU_N:i:VSENSE_GPU_N,
-   FB_LIT_P:i:VSENSE_LIT_P, FB_LIT_N:i:VSENSE_LIT_N, FB_SOC_P:i:VSENSE_SOC_P, FB_SOC_N:i:VSENSE_SOC_N,
-   FB_AI_P:i:VSENSE_AI_P, FB_AI_N:i:VSENSE_AI_N, SPMI_CLK:i, SPMI_DATA:b, PS_HOLD:i, RESET_N:o, PMIC_IRQ_N:c,
-   SLEEP_CLK_32K:o, THERM_TRIP_N:i, XO_EN:o, KEY_PWR_N:i, XTAL32_IN:p:X32_IN, XTAL32_OUT:p:X32_OUT, ADC_TDP:p:TDIODE_P,
-   ADC_TDN:p:TDIODE_N, VBAT_SNS:i:VBAT""", "soc_power", (20.5, 38.3))
-for rail, phases in (("BIG", 3), ("GPU", 2), ("LIT", 2), ("SOC", 1), ("AI", 1)):
-    for ph in range(phases):
-        L(f"SW_{rail}{ph + 1}" if phases > 1 else f"SW_{rail}", f"VDD_{rail}", "0.22uH", "soc_power", "pm1_L")
-C("VPH_PWR", 6, "10uF 10V", "0402", "soc_power", "pm1_in")
+# The always-on functions that the core PMIC carried: with the core rails on discrete regulators, a small PMIC
+# (or the platform PMIC, if the part chosen has them) keeps the AON LDO, the clock, the sequencer and the ADC.
+# CORE_EN starts the five regulators through their 15 kohm resistors; CORE_PG is their open-drain power-good, wired together.
+ic("U3", "PMIC-AON", "Always-on PMIC: AON LDO, RTC, power sequencer, ADC, SPMI (merchant, not selected)",
+   (2.4, 2.4), 0.4, """VIN:w:VPH_PWR*2, GND:w*5, VIN_LDO:w:VDD_1V2, LDO_AON:W:VDD_AON, VREF:p:PM1_VREF, CORE_EN:o, CORE_PG:i,
+   SPMI_CLK:i, SPMI_DATA:b, PS_HOLD:i, RESET_N:o, PMIC_IRQ_N:c, SLEEP_CLK_32K:o, THERM_TRIP_N:i, XO_EN:o, KEY_PWR_N:i,
+   XTAL32_IN:p:X32_IN, XTAL32_OUT:p:X32_OUT, ADC_TDP:p:TDIODE_P, ADC_TDN:p:TDIODE_N, VBAT_SNS:i:VBAT""", "soc_power", (16.6, 41.0))
+C("VPH_PWR", 2, "10uF 10V", "0402", "soc_power", "pm1_in")
+for _bus in "AB":                                            # the two regulator I2C buses (four addresses each at most)
+    for _x in ("SCL", "SDA"):
+        R(f"PM{_bus}_{_x}", "VDD_1V8", "2.2k", "soc_power", "pm1_misc")
+R("CORE_PG", "VDD_1V8", "100k", "soc_power", "pm1_misc")
 C("PM1_VREF", 1, "100nF 6.3V", "01005", "soc_power", "pm1_misc")
 C("X32_IN", 1, "12pF C0G", "01005", "soc_power", "pm1_misc")
 C("X32_OUT", 1, "12pF C0G", "01005", "soc_power", "pm1_misc")
@@ -378,7 +517,7 @@ FLAGGED["VCC_NAND_2V5"] = "buck converter output, reached through the inductor"
 # ---- platform power
 ic("U4", "PMIC-PLATFORM", "Platform PMIC: 6 bucks, 12 LDOs, SPMI (merchant, not selected)", (4.8, 4.8), 0.4,
    """VIN:w:VPH_PWR*6, SW1:o:SW_1V8*2, SW2:o:SW_1V2*2, SW3:o:SW_2H*2, SW4:o:SW_2L*2, SW5:o:SW_Q*2, SW6:o:SW_2V5*2,
-   PGND:w:GND*9, FB1:i:VDD_1V8, FB2:i:VDD_1V2, FB3:i:VDD2H_1V05, FB4:i:VDD2L_0V9, FB5:i:VDDQ_0V5, FB6:i:VCC_NAND_2V5,
+   PGND:w:GND*9, FB1:i:VDD_1V8, FB2:i:VDD_1V2, FB3:i:VSENSE_2H, FB4:i:VSENSE_2L, FB5:i:VSENSE_Q, FB6:i:VCC_NAND_2V5,
    VIN_LDO_LV:w:VDD_1V2*2, VIN_LDO_HV:w:VPH_PWR*2, LDO1:W:VDDA_0V8, LDO2:W:VDDA_1V8, LDO3:W:VDD_USB_3V3,
    LDO4:W:CAM_M_AVDD_2V8, LDO5:W:CAM_M_DVDD_1V1, LDO6:W:CAM_UW_AVDD_2V8, LDO7:W:CAM_UW_DVDD_1V2, LDO8:W:CAM_F_AVDD_2V8,
    LDO9:W:CAM_F_DVDD_1V2, LDO10:W:CAM_AF_2V8, LDO11:W:DISP_VCI_3V0, LDO12:W:TP_AVDD_3V3, SPMI_CLK:i, SPMI_DATA:b,
@@ -401,7 +540,7 @@ for ph in (1, 2):
 ic("U6", "CHG-BUCK-NVDC", "Buck charger with power path, 3 A class (merchant, not selected)", (3.6, 3.6), 0.4,
    """VBUS:w*3, PMID:p:CHG_PMID*2, SW:o:CHG_SW*4, BTST:p:CHG_BTST, SYS:W:VPH_PWR*4, BAT:p:VBAT*4, PGND:w:GND*5,
    REGN:W:CHG_REGN, SCL:b:I2C0_SCL, SDA:b:I2C0_SDA, INT_N:c:CHG_INT_N, TS:i:BAT_NTC""", "platform_power", (35.0, 52.0))
-two("L", "1.0uH", "Power inductor 1.0 uH, 2.5x2.0 mm moulded", ("chip", 2.5, 2.0, 0.65), "CHG_SW", "VPH_PWR", "platform_power", level="standard", pos=(40.2, 52.0), side="F", rot=0)
+two("L", "1.0uH", "Power inductor 1.0 uH, 2.5x2.0 mm moulded", ("chip", 2.5, 2.0, 0.65), "CHG_SW", "VPH_PWR", "platform_power", level="standard", pos=(40.2, 51.85), side="F", rot=0)
 C("CHG_BTST", 1, "47nF 10V", "01005", "platform_power", "chg_C", other="CHG_SW")
 C("CHG_PMID", 2, "10uF 25V", "0402", "platform_power", "chg_C")
 C("CHG_REGN", 1, "4.7uF 6.3V", "0201", "platform_power", "chg_C")
@@ -520,7 +659,7 @@ C("WL_VDD_0V9", 4, "100nF 6.3V", "01005", "radio", "wl_C")
 C("VPH_PWR", 2, "4.7uF 6.3V", "0201", "radio", "wl_C")
 C("VDD_1V8", 2, "100nF 6.3V", "01005", "radio", "wl_C")
 ic("Y4", "XTAL 40MHz", "Wi-Fi reference crystal 2.0x1.6 mm (not selected)", (2.0, 1.6), 1.2,
-   "X1:p:WL_XTAL_P, GND:p, X2:p:WL_XTAL_N, GND2:p:GND", "radio", (54.4, 36.2))
+   "X1:p:WL_XTAL_P, GND:p, X2:p:WL_XTAL_N, GND2:p:GND", "radio", (54.75, 28.0))
 for ref, n, pos in (("U27", 0, (46.0, 23.0)), ("U28", 1, (53.6, 23.4))):
     ic(ref, f"WIFI-FEM-{n}", "Wi-Fi 2.4/5/6 GHz front-end module (merchant, not selected)", (2.5, 2.5), 0.5,
        f"VDD:w:VPH_PWR*2, VIO:w:VDD_1V8, GND:w*6, CTL:i:WF_FEM_CTL{n}, RF_IN:b:WF_RF{n}, ANT:b:ANT_WF{n}", "radio", pos)
@@ -539,7 +678,7 @@ Part("J8", "RF COAX", "Micro coaxial RF connector to the lower antenna (not sele
 Part("J9", "NANO-SIM", "Nano-SIM socket with card-detect switch", ("lib", "Connector_Card", "nanoSIM_GCT_SIM8060-6-1-14-00"), None,
      "radio", "standard", (44.0, 12.0), "B")
 ic("U30", "eSIM", "Embedded SIM, WLCSP (merchant, not selected)", (2.2, 2.2), 0.4,
-   "VCC:w:VDD_1V8, GND:w*2, RST:i:ESIM_RST_N, CLK:i:ESIM_CLK, IO:b:ESIM_IO", "radio", (52.0, 44.4))
+   "VCC:w:VDD_1V8, GND:w*2, RST:i:ESIM_RST_N, CLK:i:ESIM_CLK, IO:b:ESIM_IO", "radio", (52.0, 45.25))
 
 # ---- sensors and audio
 ic("U31", "IMU 6-AXIS", "Accelerometer + gyroscope, I3C (merchant, not selected)", (2.5, 3.0), 0.5,
@@ -582,7 +721,7 @@ def fp_name(p):
     k = p.fp
     return {"lib": lambda: f"{k[1]}:{k[2]}", "grid": lambda: f"strata:GRID_{k[1]}x{k[2]}_P{k[3]}_{k[5]}x{k[6]}",
             "chip": lambda: f"strata:CHIP_{k[1]}x{k[2]}_{k[3]}", "b2b": lambda: f"strata:B2B_{k[1]}P_P{k[2]}",
-            "batt": lambda: "strata:BATT_2P4S", "tp": lambda: f"strata:TP_D{k[1]}", "pad": lambda: f"strata:PAD_{k[1]}x{k[2]}"}[k[0]]()
+            "batt": lambda: "strata:BATT_2P4S", "tp": lambda: f"strata:TP_D{k[1]}", "pad": lambda: f"strata:PAD_{k[1]}x{k[2]}", "lands": lambda: f"strata:{k[1]}"}[k[0]]()
 
 
 SHEETS = ["soc", "soc_power", "memory", "platform_power", "connectors", "radio", "sensors_audio"]
@@ -594,9 +733,21 @@ RULES = {"min_clearance": 0.05, "min_track_width": 0.05, "min_via_diameter": 0.2
 # 10-layer stack: (name, kind, thickness mm). Total 0.65 mm.
 STACKUP = [("F.Cu", "copper", 0.020)] + [x for k in range(1, 9) for x in ((f"d{k}", "prepreg", 0.050 if k != 5 else 0.060), (f"In{k}.Cu", "copper", 0.015))] \
     + [("d9", "prepreg", 0.050), ("B.Cu", "copper", 0.020)]
-LAYER_USE = ["components + short escapes", "ground", "signal (high speed)", "ground", "power", "power", "ground", "signal (high speed)",
-             "ground", "components + short escapes"]
+LAYER_USE = ["components + short escapes", "ground", "signal (high speed)", "ground + islands of 14 small rails",
+             "1.8 V + other rails", "battery path + the five core rails", "ground", "signal (high speed)",
+             "ground", "components + short escapes"]   # route.py: WIDE, ISLAND_RAILS, FIXED_LAYER
 DIELECTRIC = {"material": "low-loss HDI prepreg (class of Panasonic R-1515 / EMC EM-526; not selected)", "epsilon_r": 3.6, "loss_tangent": 0.008}
+
+
+SOC_SUPPLY_RAILS = [rail for rail, _ in CORE_RAILS + IO_RAILS]    # every rail with balls in the SoC's power field
+
+
+def rail_balls(rail):
+    """Board positions of the SoC's balls on a rail."""
+    soc = PARTS["U1"]
+    _, rows, cols, pitch = soc.fp[:4]
+    idx = {b: divmod(k, cols) for k, b in enumerate(ball_names(rows, cols))}
+    return [grid_xy(soc.pos, soc.side, rows, cols, pitch, *idx[ball]) for ball, _, _, net in soc.pins if net == rail]
 
 
 def nets():

@@ -30,7 +30,7 @@
 #define NPU_TRUNC           0x00    /* left shift applied to magnitudes when low planes are skipped (NMAG - planes) */
 #define NPU_ACT_ADDR        0x04    /* activation write pointer: lane[23:16], chunk[15:8], word[3:0] (4 activations per word) */
 #define NPU_ACT_DATA        0x08    /* W: four signed 8-bit activations at the pointer */
-#define NPU_PLANE_WORDS     0x0C    /* R: plane word-sets consumed since reset (diagnostic) */
+#define NPU_PLANE_WORDS     0x0C    /* R: plane word-sets consumed since reset or the last abort (diagnostic) */
 #define NPU_RESULT_BLOCKS   0x10    /* R: row blocks whose results are captured.  W: any value restarts capture */
 /* rev B ternary path (present when SYS_CAPS2_TERNARY is set) */
 #define NPU_MODE            0x14    /* RW: NPU_MODE_TERNARY selects packed-trit sweeps; 0 = bit-plane sweeps */
@@ -42,7 +42,7 @@
 #define NPU_SCALE_CMD       0x28    /* W: write the staged scale word to (bank, group), or publish a bank */
 #define   NPU_SCALE_PUBLISH     (1u << 16)
 #define   NPU_SCALE_BANK(b)     ((unsigned)(b) << 8)
-#define NPU_SCALE_STATUS    0x2C    /* R: [1:0] scale banks still in use, [12:8] error flags (sticky) */
+#define NPU_SCALE_STATUS    0x2C    /* R: [1:0] scale banks still in use, [12:8] error flags (sticky until an abort) */
 #define   NPU_SCALE_BUSY(v)     ((v) & 3u)
 #define   NPU_SCALE_ERR(v)      (((v) >> 8) & 0x1fu)
 #define NPU_TRIT_BAD_BYTES  0x30    /* R: packed bytes that were not base-3 code words */
@@ -58,14 +58,23 @@
 #define   SYS_CAPS_ACT_CHUNKS(v) (((v) >> 20) & 0xff)   /* 64-activation chunks per lane */
 #define   SYS_CAPS_RES_AW(v)    (((v) >> 28) & 0xf)     /* log2 of result words */
 #define SYS_IRQ_EN          0x08    /* RW: which SYS_IRQ_* bits raise the interrupt line */
-#define SYS_IRQ_STATUS      0x0C    /* R: pending events.  W: 1 clears SYS_IRQ_SWEEP */
+#define SYS_IRQ_STATUS      0x0C    /* R: pending events.  W: 1 clears SYS_IRQ_SWEEP and SYS_IRQ_BANK */
 #define   SYS_IRQ_SWEEP         (1u << 0)   /* carousel finished and every result block is in the result memory */
 #define   SYS_IRQ_SCRUB         (1u << 1)   /* CAR_SCRUB is non-zero; cleared by acknowledging there */
-#define SYS_STATUS          0x10    /* R: bit 0 = a sweep is running */
-#define SYS_CAPS2           0x14    /* R: rev B capabilities */
+#define   SYS_IRQ_BANK          (1u << 2)   /* a scale bank became free: the next row block's scales can go in */
+#define SYS_STATUS          0x10    /* R */
+#define   SYS_STATUS_RUNNING    (1u << 0)   /* a sweep is running */
+#define   SYS_STATUS_ABORTING   (1u << 1)   /* an abort is in progress; a start is ignored until it clears */
+#define SYS_CAPS2           0x14    /* R: later capabilities; 0 on the first hardware */
 #define   SYS_CAPS2_TERNARY     (1u << 0)
+#define   SYS_CAPS2_ABORT       (1u << 1)   /* SYS_CTRL_ABORT and SYS_STATUS_ABORTING exist */
+#define   SYS_CAPS2_BLOCK_GATE  (1u << 2)   /* a ternary sweep may hold more row blocks than scale banks (SYS_IRQ_BANK) */
 #define   SYS_CAPS2_SCALE_UNITS(v) (((v) >> 8) & 0xff)
 #define   SYS_CAPS2_SCALE_NG_BITS(v) (((v) >> 16) & 0xf)
+#define SYS_CTRL            0x18    /* W */
+#define   SYS_CTRL_ABORT        (1u << 0)   /* end the sweep: the flash side drains, the engine and the scale banks are
+                                             * reset, results and pending sweep and bank events are dropped; activations,
+                                             * configuration and read counters stay */
 
 /* ---- result memory of the prototype: signed 32-bit dot products (FP32 bit patterns in ternary sweeps),
  *      index = (block * rows + row) * lanes + lane */

@@ -48,136 +48,67 @@
  "guardband_saved_mv": 7.55,
  "dynamic_power_saved_fraction": 0.02,
  "with_regulator_loop": {
-  "note": "Averaged regulator model (power/pdn/vrm_loop.py); regulator values are assumptions typical of a phone PMIC buck, not a chosen part. Not a measurement.",
+  "note": "Averaged model of the regulator the board carries on this rail (power/pdn/vrm_loop.py): loop values from the datasheet's design procedure (power/pdn/tps6287x_design.py); how fast its modulator follows the current command is assumed, in two versions. A model of a datasheet, not a measurement.",
+  "network": "power/pdn pdn_sim.py revision C",
+  "rail": "VDD_BIG",
   "regulator": {
-   "phases": 3,
-   "l_phase": 2.4e-07,
-   "r_phase": 0.03,
-   "fsw": 2400000.0,
-   "d_max": 0.85,
-   "i_limit": 18.0,
-   "f_current": 600000.0,
-   "t_mod": 1e-07,
-   "f_sense": 2000000.0,
-   "f_cross": 200000.0,
-   "zero_ratio": 5.0
+   "part": "TPS62872",
+   "rail": "VDD_BIG",
+   "corner": "nominal",
+   "modulator": "fast",
+   "k_cap": 1.0,
+   "l": 9.2e-08,
+   "r_series": 0.009872368421052631,
+   "fsw": 2250000.0,
+   "d_max": 1.0,
+   "i_max": 15,
+   "i_min": -7.5,
+   "rz": 1500.0,
+   "cc": 3.9e-09,
+   "kp": 441.57608695652175,
+   "wz": 118343.19526627219,
+   "f_sense": 10610329.539459689,
+   "f_current": 1125000.0,
+   "t_mod": 8.771929824561404e-08
   },
-  "crossover_cases": [
-   {
-    "f_cross_khz": 100.0,
-    "loop": {
-     "kp_a_per_v": 190.8,
-     "crossover_khz": 100.1,
-     "phase_margin_deg": 68.0,
-     "gain_margin_db": 26.8,
-     "dc_gain_db": 65.9
-    },
-    "staircases": [
-     {
-      "steps": 8,
-      "cycles_per_step": 4,
-      "ramp_us": 0.107,
-      "beats_lost_per_start": 14.0,
-      "droop_mv": 22.01,
-      "droop_at_us": 2.973,
-      "overshoot_mv": 0.36,
-      "overshoot_at_us": 0.108,
-      "slow_droop_mv": 22.01,
-      "slow_droop_at_us": 2.973,
-      "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 15.207,
-      "peak_inductor_current_a": 5.67
-     },
-     {
-      "steps": 8,
-      "cycles_per_step": 32,
-      "ramp_us": 0.853,
-      "beats_lost_per_start": 112.0,
-      "droop_mv": 21.95,
-      "droop_at_us": 3.322,
-      "overshoot_mv": 0.36,
-      "overshoot_at_us": 0.108,
-      "slow_droop_mv": 21.95,
-      "slow_droop_at_us": 3.322,
-      "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 0.428,
-      "peak_inductor_current_a": 5.67
-     },
-     {
-      "steps": 8,
-      "cycles_per_step": 128,
-      "ramp_us": 3.413,
-      "beats_lost_per_start": 448.0,
-      "droop_mv": 21.04,
-      "droop_at_us": 4.764,
-      "overshoot_mv": 0.36,
-      "overshoot_at_us": 0.108,
-      "slow_droop_mv": 21.04,
-      "slow_droop_at_us": 4.764,
-      "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 0.535,
-      "peak_inductor_current_a": 5.64
-     },
-     {
-      "steps": 8,
-      "cycles_per_step": 512,
-      "ramp_us": 13.653,
-      "beats_lost_per_start": 1792.0,
-      "droop_mv": 15.28,
-      "droop_at_us": 12.05,
-      "overshoot_mv": 0.36,
-      "overshoot_at_us": 0.108,
-      "slow_droop_mv": 15.28,
-      "slow_droop_at_us": 12.05,
-      "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 0.4,
-      "peak_inductor_current_a": 5.42
-     },
-     {
-      "steps": 32,
-      "cycles_per_step": 128,
-      "ramp_us": 13.653,
-      "beats_lost_per_start": 1984.0,
-      "droop_mv": 14.1,
-      "droop_at_us": 13.33,
-      "overshoot_mv": 0.09,
-      "overshoot_at_us": 0.108,
-      "slow_droop_mv": 14.1,
-      "slow_droop_at_us": 13.33,
-      "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 0.535,
-      "peak_inductor_current_a": 5.41
-     }
-    ],
-    "abrupt": {
-     "droop_mv": 22.01,
-     "droop_at_us": 2.926,
-     "overshoot_mv": 3.0,
-     "overshoot_at_us": 0.108,
-     "slow_droop_mv": 22.01,
-     "slow_droop_at_us": 2.926,
-     "slow_overshoot_mv": 0.0,
-     "slow_overshoot_at_us": 15.1,
-     "peak_inductor_current_a": 5.67
-    },
-    "guardband_mv": {
-     "no_ramp": 22.01,
-     "ramp_8x4_0p11us": 22.01,
-     "ramp_32x128_13p7us": 14.1
-    },
-    "dynamic_power_saved_fraction": {
-     "ramp_8x4_0p11us": 0.0,
-     "ramp_32x128_13p7us": 0.021
-    }
+  "modulator_assumptions": {
+   "fast": {
+    "f_current_of_fsw": 0.5,
+    "lag": "one on-time"
    },
+   "slow": {
+    "f_current_of_fsw": 0.25,
+    "lag": "half a switching period"
+   }
+  },
+  "corners": {
+   "nominal": {
+    "k_cap": 1.0,
+    "k_l": 1.0,
+    "k_tau": 1.0
+   },
+   "least capacitance, weakest loop": {
+    "k_cap": 0.6,
+    "k_l": 1.3,
+    "k_tau": 0.7
+   },
+   "least capacitance, strongest loop": {
+    "k_cap": 0.6,
+    "k_l": 0.7,
+    "k_tau": 1.3
+   }
+  },
+  "cases": [
    {
-    "f_cross_khz": 200.0,
+    "modulator": "fast",
+    "corner": "nominal",
     "loop": {
-     "kp_a_per_v": 388.6,
-     "crossover_khz": 199.8,
-     "phase_margin_deg": 57.4,
-     "gain_margin_db": 20.2,
-     "dc_gain_db": 78.1
+     "kp_a_per_v": 441.6,
+     "integrator_zero_khz": 18.83,
+     "crossover_khz": 202.4,
+     "phase_margin_deg": 76.7,
+     "gain_margin_db": 24.2,
+     "dc_gain_db": 71.7
     },
     "staircases": [
      {
@@ -185,100 +116,111 @@
       "cycles_per_step": 4,
       "ramp_us": 0.107,
       "beats_lost_per_start": 14.0,
-      "droop_mv": 12.15,
-      "droop_at_us": 1.251,
+      "droop_mv": 9.98,
+      "droop_at_us": 1.769,
       "overshoot_mv": 0.36,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 12.15,
-      "slow_droop_at_us": 1.251,
+      "slow_droop_mv": 9.98,
+      "slow_droop_at_us": 1.769,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.207,
-      "peak_inductor_current_a": 5.87
+      "peak_inductor_current_a": 5.35
      },
      {
       "steps": 8,
       "cycles_per_step": 32,
       "ramp_us": 0.853,
       "beats_lost_per_start": 112.0,
-      "droop_mv": 11.88,
-      "droop_at_us": 1.637,
+      "droop_mv": 9.93,
+      "droop_at_us": 2.178,
       "overshoot_mv": 0.36,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 11.88,
-      "slow_droop_at_us": 1.637,
+      "slow_droop_mv": 9.93,
+      "slow_droop_at_us": 2.178,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.953,
-      "peak_inductor_current_a": 5.85
+      "peak_inductor_current_a": 5.35
      },
      {
       "steps": 8,
       "cycles_per_step": 128,
       "ramp_us": 3.413,
       "beats_lost_per_start": 448.0,
-      "droop_mv": 11.29,
+      "droop_mv": 10.58,
       "droop_at_us": 3.09,
       "overshoot_mv": 0.36,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 11.29,
+      "slow_droop_mv": 10.58,
       "slow_droop_at_us": 3.09,
       "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 18.513,
-      "peak_inductor_current_a": 5.68
+      "slow_overshoot_at_us": 0.535,
+      "peak_inductor_current_a": 5.33
      },
      {
       "steps": 8,
       "cycles_per_step": 512,
       "ramp_us": 13.653,
       "beats_lost_per_start": 1792.0,
-      "droop_mv": 5.76,
+      "droop_mv": 7.78,
       "droop_at_us": 12.05,
       "overshoot_mv": 0.36,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 5.76,
+      "slow_droop_mv": 7.78,
       "slow_droop_at_us": 12.05,
       "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 28.753,
-      "peak_inductor_current_a": 5.28
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.21
      },
      {
       "steps": 32,
       "cycles_per_step": 128,
       "ramp_us": 13.653,
       "beats_lost_per_start": 1984.0,
-      "droop_mv": 4.34,
+      "droop_mv": 6.35,
       "droop_at_us": 13.33,
       "overshoot_mv": 0.09,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 4.34,
+      "slow_droop_mv": 6.35,
       "slow_droop_at_us": 13.33,
       "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 28.753,
-      "peak_inductor_current_a": 5.26
+      "slow_overshoot_at_us": 0.535,
+      "peak_inductor_current_a": 5.2
      }
     ],
     "abrupt": {
-     "droop_mv": 20.32,
+     "droop_mv": 20.33,
      "droop_at_us": 0.103,
-     "overshoot_mv": 3.0,
+     "overshoot_mv": 3.01,
      "overshoot_at_us": 0.108,
-     "slow_droop_mv": 12.15,
-     "slow_droop_at_us": 1.202,
+     "slow_droop_mv": 9.99,
+     "slow_droop_at_us": 1.718,
      "slow_overshoot_mv": 0.0,
      "slow_overshoot_at_us": 15.1,
-     "peak_inductor_current_a": 5.87
+     "peak_inductor_current_a": 5.35
+    },
+    "release_abrupt": {
+     "droop_mv": 3.01,
+     "droop_at_us": 0.108,
+     "overshoot_mv": 20.34,
+     "overshoot_at_us": 0.102,
+     "slow_droop_mv": 0.0,
+     "slow_droop_at_us": 15.1,
+     "slow_overshoot_mv": 10.0,
+     "slow_overshoot_at_us": 1.695,
+     "peak_inductor_current_a": 5.0
     },
     "rise_time_sweep": [
      {
       "rise_ns": 0.1,
-      "droop_mv": 20.32,
+      "droop_mv": 20.33,
       "droop_at_us": 0.103,
-      "overshoot_mv": 3.0,
+      "overshoot_mv": 3.01,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 12.15,
-      "slow_droop_at_us": 1.202,
+      "slow_droop_mv": 9.99,
+      "slow_droop_at_us": 1.718,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.1,
-      "peak_inductor_current_a": 5.87
+      "peak_inductor_current_a": 5.35
      },
      {
       "rise_ns": 1,
@@ -286,138 +228,129 @@
       "droop_at_us": 0.103,
       "overshoot_mv": 2.88,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 12.15,
-      "slow_droop_at_us": 1.202,
+      "slow_droop_mv": 9.99,
+      "slow_droop_at_us": 1.719,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.101,
-      "peak_inductor_current_a": 5.87
+      "peak_inductor_current_a": 5.35
      },
      {
       "rise_ns": 3,
       "droop_mv": 18.45,
       "droop_at_us": 0.104,
-      "overshoot_mv": 1.89,
+      "overshoot_mv": 1.9,
       "overshoot_at_us": 0.11,
-      "slow_droop_mv": 12.15,
-      "slow_droop_at_us": 1.203,
+      "slow_droop_mv": 9.99,
+      "slow_droop_at_us": 1.72,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.103,
-      "peak_inductor_current_a": 5.87
+      "peak_inductor_current_a": 5.35
      },
      {
       "rise_ns": 10,
-      "droop_mv": 12.15,
-      "droop_at_us": 1.207,
+      "droop_mv": 9.99,
+      "droop_at_us": 1.724,
       "overshoot_mv": 0.0,
       "overshoot_at_us": 0.1,
-      "slow_droop_mv": 12.15,
-      "slow_droop_at_us": 1.207,
+      "slow_droop_mv": 9.99,
+      "slow_droop_at_us": 1.724,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.11,
-      "peak_inductor_current_a": 5.87
+      "peak_inductor_current_a": 5.35
      },
      {
       "rise_ns": 100,
-      "droop_mv": 12.15,
-      "droop_at_us": 1.253,
+      "droop_mv": 9.98,
+      "droop_at_us": 1.772,
       "overshoot_mv": 0.0,
       "overshoot_at_us": 0.1,
-      "slow_droop_mv": 12.15,
-      "slow_droop_at_us": 1.253,
+      "slow_droop_mv": 9.98,
+      "slow_droop_at_us": 1.772,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.2,
-      "peak_inductor_current_a": 5.87
+      "peak_inductor_current_a": 5.35
      },
      {
       "rise_ns": 1000,
-      "droop_mv": 11.8,
-      "droop_at_us": 1.774,
+      "droop_mv": 9.91,
+      "droop_at_us": 2.321,
       "overshoot_mv": 0.0,
       "overshoot_at_us": 0.1,
-      "slow_droop_mv": 11.8,
-      "slow_droop_at_us": 1.774,
+      "slow_droop_mv": 9.91,
+      "slow_droop_at_us": 2.321,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 16.1,
-      "peak_inductor_current_a": 5.85
+      "peak_inductor_current_a": 5.35
      },
      {
       "rise_ns": 3000,
-      "droop_mv": 10.01,
-      "droop_at_us": 3.296,
+      "droop_mv": 9.41,
+      "droop_at_us": 3.728,
       "overshoot_mv": 0.0,
       "overshoot_at_us": 0.1,
-      "slow_droop_mv": 10.0,
-      "slow_droop_at_us": 3.401,
+      "slow_droop_mv": 9.41,
+      "slow_droop_at_us": 3.728,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 18.1,
-      "peak_inductor_current_a": 5.7
+      "peak_inductor_current_a": 5.33
      },
      {
       "rise_ns": 10000,
-      "droop_mv": 5.06,
+      "droop_mv": 6.92,
       "droop_at_us": 10.1,
       "overshoot_mv": 0.0,
       "overshoot_at_us": 0.1,
-      "slow_droop_mv": 4.87,
+      "slow_droop_mv": 6.85,
       "slow_droop_at_us": 10.4,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 25.1,
-      "peak_inductor_current_a": 5.35
+      "peak_inductor_current_a": 5.24
      }
     ],
     "low_battery_3v4": {
      "abrupt": {
-      "droop_mv": 20.32,
+      "droop_mv": 20.33,
       "droop_at_us": 0.103,
-      "overshoot_mv": 3.0,
+      "overshoot_mv": 3.01,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 12.15,
-      "slow_droop_at_us": 1.202,
+      "slow_droop_mv": 9.98,
+      "slow_droop_at_us": 1.718,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.1,
-      "peak_inductor_current_a": 5.87
+      "peak_inductor_current_a": 5.35
      },
      "staircase_32x128": {
-      "droop_mv": 4.34,
+      "droop_mv": 6.35,
       "droop_at_us": 13.33,
       "overshoot_mv": 0.09,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 4.34,
+      "slow_droop_mv": 6.35,
       "slow_droop_at_us": 13.33,
       "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 28.753,
-      "peak_inductor_current_a": 5.26
+      "slow_overshoot_at_us": 0.535,
+      "peak_inductor_current_a": 5.2
      }
     },
-    "release_abrupt": {
-     "droop_mv": 3.01,
-     "droop_at_us": 0.108,
-     "overshoot_mv": 20.33,
-     "overshoot_at_us": 0.103,
-     "slow_droop_mv": 0.0,
-     "slow_droop_at_us": 15.1,
-     "slow_overshoot_mv": 12.15,
-     "slow_overshoot_at_us": 1.202,
-     "peak_inductor_current_a": 5.0
-    },
     "guardband_mv": {
-     "no_ramp": 20.32,
-     "ramp_8x4_0p11us": 12.15,
-     "ramp_32x128_13p7us": 4.34
+     "no_ramp": 20.33,
+     "ramp_8x4_0p11us": 9.98,
+     "ramp_32x128_13p7us": 6.35
     },
     "dynamic_power_saved_fraction": {
-     "ramp_8x4_0p11us": 0.0217,
-     "ramp_32x128_13p7us": 0.0422
+     "ramp_8x4_0p11us": 0.0274,
+     "ramp_32x128_13p7us": 0.0369
     }
    },
    {
-    "f_cross_khz": 300.0,
+    "modulator": "fast",
+    "corner": "least capacitance, weakest loop",
     "loop": {
-     "kp_a_per_v": 610.7,
-     "crossover_khz": 302.4,
-     "phase_margin_deg": 46.6,
-     "gain_margin_db": 15.7,
-     "dc_gain_db": 85.6
+     "kp_a_per_v": 237.8,
+     "integrator_zero_khz": 18.83,
+     "crossover_khz": 183.1,
+     "phase_margin_deg": 75.6,
+     "gain_margin_db": 27.7,
+     "dc_gain_db": 70.7
     },
     "staircases": [
      {
@@ -425,98 +358,667 @@
       "cycles_per_step": 4,
       "ramp_us": 0.107,
       "beats_lost_per_start": 14.0,
-      "droop_mv": 9.19,
-      "droop_at_us": 0.775,
-      "overshoot_mv": 0.36,
+      "droop_mv": 18.28,
+      "droop_at_us": 2.053,
+      "overshoot_mv": 0.1,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 9.19,
-      "slow_droop_at_us": 0.775,
+      "slow_droop_mv": 18.28,
+      "slow_droop_at_us": 2.053,
       "slow_overshoot_mv": 0.0,
       "slow_overshoot_at_us": 15.207,
-      "peak_inductor_current_a": 6.58
+      "peak_inductor_current_a": 5.38
      },
      {
       "steps": 8,
       "cycles_per_step": 32,
       "ramp_us": 0.853,
       "beats_lost_per_start": 112.0,
-      "droop_mv": 9.48,
-      "droop_at_us": 0.85,
-      "overshoot_mv": 0.36,
+      "droop_mv": 18.19,
+      "droop_at_us": 2.423,
+      "overshoot_mv": 0.1,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 9.48,
-      "slow_droop_at_us": 0.85,
+      "slow_droop_mv": 18.19,
+      "slow_droop_at_us": 2.423,
       "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 15.953,
-      "peak_inductor_current_a": 6.4
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.38
      },
      {
       "steps": 8,
       "cycles_per_step": 128,
       "ramp_us": 3.413,
       "beats_lost_per_start": 448.0,
-      "droop_mv": 7.23,
-      "droop_at_us": 3.09,
-      "overshoot_mv": 0.36,
+      "droop_mv": 17.08,
+      "droop_at_us": 4.105,
+      "overshoot_mv": 0.1,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 7.23,
-      "slow_droop_at_us": 3.09,
+      "slow_droop_mv": 17.08,
+      "slow_droop_at_us": 4.105,
       "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 18.513,
-      "peak_inductor_current_a": 5.68
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.36
      },
      {
       "steps": 8,
       "cycles_per_step": 512,
       "ramp_us": 13.653,
       "beats_lost_per_start": 1792.0,
-      "droop_mv": 3.59,
+      "droop_mv": 12.42,
       "droop_at_us": 12.05,
-      "overshoot_mv": 0.36,
+      "overshoot_mv": 0.1,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 3.59,
+      "slow_droop_mv": 12.42,
       "slow_droop_at_us": 12.05,
       "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 28.753,
-      "peak_inductor_current_a": 5.28
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.23
      },
      {
       "steps": 32,
       "cycles_per_step": 128,
       "ramp_us": 13.653,
       "beats_lost_per_start": 1984.0,
-      "droop_mv": 2.16,
+      "droop_mv": 11.29,
       "droop_at_us": 13.33,
-      "overshoot_mv": 0.09,
+      "overshoot_mv": 0.03,
       "overshoot_at_us": 0.108,
-      "slow_droop_mv": 2.16,
+      "slow_droop_mv": 11.29,
       "slow_droop_at_us": 13.33,
       "slow_overshoot_mv": 0.0,
-      "slow_overshoot_at_us": 28.753,
-      "peak_inductor_current_a": 5.2
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.23
      }
     ],
     "abrupt": {
-     "droop_mv": 20.34,
+     "droop_mv": 20.38,
+     "droop_at_us": 0.103,
+     "overshoot_mv": 0.95,
+     "overshoot_at_us": 0.108,
+     "slow_droop_mv": 18.28,
+     "slow_droop_at_us": 2.004,
+     "slow_overshoot_mv": 0.0,
+     "slow_overshoot_at_us": 15.1,
+     "peak_inductor_current_a": 5.38
+    },
+    "release_abrupt": {
+     "droop_mv": 0.95,
+     "droop_at_us": 0.108,
+     "overshoot_mv": 20.38,
+     "overshoot_at_us": 0.102,
+     "slow_droop_mv": 0.0,
+     "slow_droop_at_us": 15.1,
+     "slow_overshoot_mv": 18.28,
+     "slow_overshoot_at_us": 2.004,
+     "peak_inductor_current_a": 5.0
+    },
+    "low_battery_3v4": {
+     "abrupt": {
+      "droop_mv": 20.38,
+      "droop_at_us": 0.103,
+      "overshoot_mv": 0.95,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 18.27,
+      "slow_droop_at_us": 2.005,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.1,
+      "peak_inductor_current_a": 5.38
+     },
+     "staircase_32x128": {
+      "droop_mv": 11.29,
+      "droop_at_us": 13.33,
+      "overshoot_mv": 0.03,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 11.29,
+      "slow_droop_at_us": 13.33,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.23
+     }
+    },
+    "guardband_mv": {
+     "no_ramp": 20.38,
+     "ramp_8x4_0p11us": 18.28,
+     "ramp_32x128_13p7us": 11.29
+    },
+    "dynamic_power_saved_fraction": {
+     "ramp_8x4_0p11us": 0.0056,
+     "ramp_32x128_13p7us": 0.0241
+    }
+   },
+   {
+    "modulator": "fast",
+    "corner": "least capacitance, strongest loop",
+    "loop": {
+     "kp_a_per_v": 820.1,
+     "integrator_zero_khz": 18.83,
+     "crossover_khz": 596.7,
+     "phase_margin_deg": 59.2,
+     "gain_margin_db": 16.9,
+     "dc_gain_db": 81.4
+    },
+    "staircases": [
+     {
+      "steps": 8,
+      "cycles_per_step": 4,
+      "ramp_us": 0.107,
+      "beats_lost_per_start": 14.0,
+      "droop_mv": 8.67,
+      "droop_at_us": 0.196,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 6.89,
+      "slow_droop_at_us": 0.565,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.207,
+      "peak_inductor_current_a": 5.71
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 32,
+      "ramp_us": 0.853,
+      "beats_lost_per_start": 112.0,
+      "droop_mv": 7.88,
+      "droop_at_us": 0.85,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 7.88,
+      "slow_droop_at_us": 0.85,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.953,
+      "peak_inductor_current_a": 5.29
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 128,
+      "ramp_us": 3.413,
+      "beats_lost_per_start": 448.0,
+      "droop_mv": 7.2,
+      "droop_at_us": 3.09,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 7.2,
+      "slow_droop_at_us": 3.09,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.535,
+      "peak_inductor_current_a": 5.19
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 512,
+      "ramp_us": 13.653,
+      "beats_lost_per_start": 1792.0,
+      "droop_mv": 5.17,
+      "droop_at_us": 12.05,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 5.17,
+      "slow_droop_at_us": 12.05,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 28.753,
+      "peak_inductor_current_a": 5.15
+     },
+     {
+      "steps": 32,
+      "cycles_per_step": 128,
+      "ramp_us": 13.653,
+      "beats_lost_per_start": 1984.0,
+      "droop_mv": 3.66,
+      "droop_at_us": 13.33,
+      "overshoot_mv": 0.03,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 3.66,
+      "slow_droop_at_us": 13.33,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.535,
+      "peak_inductor_current_a": 5.09
+     }
+    ],
+    "abrupt": {
+     "droop_mv": 20.38,
+     "droop_at_us": 0.103,
+     "overshoot_mv": 0.95,
+     "overshoot_at_us": 0.108,
+     "slow_droop_mv": 6.99,
+     "slow_droop_at_us": 0.518,
+     "slow_overshoot_mv": 0.0,
+     "slow_overshoot_at_us": 15.1,
+     "peak_inductor_current_a": 5.73
+    },
+    "release_abrupt": {
+     "droop_mv": 0.94,
+     "droop_at_us": 0.108,
+     "overshoot_mv": 20.38,
+     "overshoot_at_us": 0.102,
+     "slow_droop_mv": 0.0,
+     "slow_droop_at_us": 15.1,
+     "slow_overshoot_mv": 8.5,
+     "slow_overshoot_at_us": 0.522,
+     "peak_inductor_current_a": 5.0
+    },
+    "guardband_mv": {
+     "no_ramp": 20.38,
+     "ramp_8x4_0p11us": 8.67,
+     "ramp_32x128_13p7us": 3.66
+    },
+    "dynamic_power_saved_fraction": {
+     "ramp_8x4_0p11us": 0.031,
+     "ramp_32x128_13p7us": 0.0441
+    }
+   },
+   {
+    "modulator": "slow",
+    "corner": "nominal",
+    "loop": {
+     "kp_a_per_v": 441.6,
+     "integrator_zero_khz": 18.83,
+     "crossover_khz": 204.7,
+     "phase_margin_deg": 65.2,
+     "gain_margin_db": 14.7,
+     "dc_gain_db": 71.5
+    },
+    "staircases": [
+     {
+      "steps": 8,
+      "cycles_per_step": 4,
+      "ramp_us": 0.107,
+      "beats_lost_per_start": 14.0,
+      "droop_mv": 10.76,
+      "droop_at_us": 1.213,
+      "overshoot_mv": 0.36,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 10.76,
+      "slow_droop_at_us": 1.213,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.207,
+      "peak_inductor_current_a": 5.39
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 32,
+      "ramp_us": 0.853,
+      "beats_lost_per_start": 112.0,
+      "droop_mv": 10.6,
+      "droop_at_us": 1.689,
+      "overshoot_mv": 0.36,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 10.6,
+      "slow_droop_at_us": 1.689,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.953,
+      "peak_inductor_current_a": 5.38
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 128,
+      "ramp_us": 3.413,
+      "beats_lost_per_start": 448.0,
+      "droop_mv": 11.09,
+      "droop_at_us": 3.09,
+      "overshoot_mv": 0.36,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 11.09,
+      "slow_droop_at_us": 3.09,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.535,
+      "peak_inductor_current_a": 5.34
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 512,
+      "ramp_us": 13.653,
+      "beats_lost_per_start": 1792.0,
+      "droop_mv": 7.8,
+      "droop_at_us": 12.05,
+      "overshoot_mv": 0.36,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 7.8,
+      "slow_droop_at_us": 12.05,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 28.753,
+      "peak_inductor_current_a": 5.24
+     },
+     {
+      "steps": 32,
+      "cycles_per_step": 128,
+      "ramp_us": 13.653,
+      "beats_lost_per_start": 1984.0,
+      "droop_mv": 6.46,
+      "droop_at_us": 13.33,
+      "overshoot_mv": 0.09,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 6.46,
+      "slow_droop_at_us": 13.33,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.535,
+      "peak_inductor_current_a": 5.22
+     }
+    ],
+    "abrupt": {
+     "droop_mv": 20.33,
      "droop_at_us": 0.103,
      "overshoot_mv": 3.01,
      "overshoot_at_us": 0.108,
-     "slow_droop_mv": 9.21,
-     "slow_droop_at_us": 0.724,
+     "slow_droop_mv": 10.76,
+     "slow_droop_at_us": 1.162,
      "slow_overshoot_mv": 0.0,
      "slow_overshoot_at_us": 15.1,
-     "peak_inductor_current_a": 6.59
+     "peak_inductor_current_a": 5.39
+    },
+    "release_abrupt": {
+     "droop_mv": 3.01,
+     "droop_at_us": 0.108,
+     "overshoot_mv": 20.33,
+     "overshoot_at_us": 0.102,
+     "slow_droop_mv": 0.0,
+     "slow_droop_at_us": 15.1,
+     "slow_overshoot_mv": 10.76,
+     "slow_overshoot_at_us": 1.162,
+     "peak_inductor_current_a": 5.0
+    },
+    "low_battery_3v4": {
+     "abrupt": {
+      "droop_mv": 20.33,
+      "droop_at_us": 0.103,
+      "overshoot_mv": 3.01,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 10.76,
+      "slow_droop_at_us": 1.162,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.1,
+      "peak_inductor_current_a": 5.39
+     },
+     "staircase_32x128": {
+      "droop_mv": 6.46,
+      "droop_at_us": 13.33,
+      "overshoot_mv": 0.09,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 6.46,
+      "slow_droop_at_us": 13.33,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.535,
+      "peak_inductor_current_a": 5.22
+     }
     },
     "guardband_mv": {
-     "no_ramp": 20.34,
-     "ramp_8x4_0p11us": 9.19,
-     "ramp_32x128_13p7us": 2.16
+     "no_ramp": 20.33,
+     "ramp_8x4_0p11us": 10.76,
+     "ramp_32x128_13p7us": 6.46
     },
     "dynamic_power_saved_fraction": {
-     "ramp_8x4_0p11us": 0.0295,
-     "ramp_32x128_13p7us": 0.0479
+     "ramp_8x4_0p11us": 0.0254,
+     "ramp_32x128_13p7us": 0.0366
+    }
+   },
+   {
+    "modulator": "slow",
+    "corner": "least capacitance, weakest loop",
+    "loop": {
+     "kp_a_per_v": 237.8,
+     "integrator_zero_khz": 18.83,
+     "crossover_khz": 184.9,
+     "phase_margin_deg": 65.4,
+     "gain_margin_db": 13.3,
+     "dc_gain_db": 70.6
+    },
+    "staircases": [
+     {
+      "steps": 8,
+      "cycles_per_step": 4,
+      "ramp_us": 0.107,
+      "beats_lost_per_start": 14.0,
+      "droop_mv": 19.32,
+      "droop_at_us": 1.561,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 19.32,
+      "slow_droop_at_us": 1.561,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.207,
+      "peak_inductor_current_a": 5.42
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 32,
+      "ramp_us": 0.853,
+      "beats_lost_per_start": 112.0,
+      "droop_mv": 19.18,
+      "droop_at_us": 1.969,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 19.18,
+      "slow_droop_at_us": 1.969,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.41
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 128,
+      "ramp_us": 3.413,
+      "beats_lost_per_start": 448.0,
+      "droop_mv": 17.95,
+      "droop_at_us": 3.09,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 17.95,
+      "slow_droop_at_us": 3.09,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.38
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 512,
+      "ramp_us": 13.653,
+      "beats_lost_per_start": 1792.0,
+      "droop_mv": 12.49,
+      "droop_at_us": 12.05,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 12.49,
+      "slow_droop_at_us": 12.05,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.24
+     },
+     {
+      "steps": 32,
+      "cycles_per_step": 128,
+      "ramp_us": 13.653,
+      "beats_lost_per_start": 1984.0,
+      "droop_mv": 11.47,
+      "droop_at_us": 13.33,
+      "overshoot_mv": 0.03,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 11.47,
+      "slow_droop_at_us": 13.33,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.24
+     }
+    ],
+    "abrupt": {
+     "droop_mv": 20.38,
+     "droop_at_us": 0.103,
+     "overshoot_mv": 0.95,
+     "overshoot_at_us": 0.108,
+     "slow_droop_mv": 19.32,
+     "slow_droop_at_us": 1.515,
+     "slow_overshoot_mv": 0.0,
+     "slow_overshoot_at_us": 15.1,
+     "peak_inductor_current_a": 5.42
+    },
+    "release_abrupt": {
+     "droop_mv": 0.95,
+     "droop_at_us": 0.108,
+     "overshoot_mv": 20.38,
+     "overshoot_at_us": 0.103,
+     "slow_droop_mv": 0.0,
+     "slow_droop_at_us": 15.1,
+     "slow_overshoot_mv": 19.32,
+     "slow_overshoot_at_us": 1.515,
+     "peak_inductor_current_a": 5.0
+    },
+    "low_battery_3v4": {
+     "abrupt": {
+      "droop_mv": 20.38,
+      "droop_at_us": 0.103,
+      "overshoot_mv": 0.95,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 19.32,
+      "slow_droop_at_us": 1.515,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.1,
+      "peak_inductor_current_a": 5.42
+     },
+     "staircase_32x128": {
+      "droop_mv": 11.47,
+      "droop_at_us": 13.33,
+      "overshoot_mv": 0.03,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 11.47,
+      "slow_droop_at_us": 13.33,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.24
+     }
+    },
+    "guardband_mv": {
+     "no_ramp": 20.38,
+     "ramp_8x4_0p11us": 19.32,
+     "ramp_32x128_13p7us": 11.47
+    },
+    "dynamic_power_saved_fraction": {
+     "ramp_8x4_0p11us": 0.0028,
+     "ramp_32x128_13p7us": 0.0236
+    }
+   },
+   {
+    "modulator": "slow",
+    "corner": "least capacitance, strongest loop",
+    "loop": {
+     "kp_a_per_v": 820.1,
+     "integrator_zero_khz": 18.83,
+     "crossover_khz": 564.2,
+     "phase_margin_deg": 15.1,
+     "gain_margin_db": 3.2,
+     "dc_gain_db": 81.2
+    },
+    "staircases": [
+     {
+      "steps": 8,
+      "cycles_per_step": 4,
+      "ramp_us": 0.107,
+      "beats_lost_per_start": 14.0,
+      "droop_mv": 10.12,
+      "droop_at_us": 0.597,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 10.12,
+      "slow_droop_at_us": 0.597,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 14.791,
+      "peak_inductor_current_a": 8.09
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 32,
+      "ramp_us": 0.853,
+      "beats_lost_per_start": 112.0,
+      "droop_mv": 9.99,
+      "droop_at_us": 0.85,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 9.99,
+      "slow_droop_at_us": 0.85,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 15.953,
+      "peak_inductor_current_a": 6.95
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 128,
+      "ramp_us": 3.413,
+      "beats_lost_per_start": 448.0,
+      "droop_mv": 7.33,
+      "droop_at_us": 3.09,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 7.33,
+      "slow_droop_at_us": 3.09,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 18.513,
+      "peak_inductor_current_a": 5.31
+     },
+     {
+      "steps": 8,
+      "cycles_per_step": 512,
+      "ramp_us": 13.653,
+      "beats_lost_per_start": 1792.0,
+      "droop_mv": 5.38,
+      "droop_at_us": 12.05,
+      "overshoot_mv": 0.1,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 5.38,
+      "slow_droop_at_us": 12.05,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 1.403,
+      "peak_inductor_current_a": 5.97
+     },
+     {
+      "steps": 32,
+      "cycles_per_step": 128,
+      "ramp_us": 13.653,
+      "beats_lost_per_start": 1984.0,
+      "droop_mv": 3.72,
+      "droop_at_us": 13.33,
+      "overshoot_mv": 0.03,
+      "overshoot_at_us": 0.108,
+      "slow_droop_mv": 3.72,
+      "slow_droop_at_us": 13.33,
+      "slow_overshoot_mv": 0.0,
+      "slow_overshoot_at_us": 0.4,
+      "peak_inductor_current_a": 5.14
+     }
+    ],
+    "abrupt": {
+     "droop_mv": 20.38,
+     "droop_at_us": 0.103,
+     "overshoot_mv": 0.95,
+     "overshoot_at_us": 0.108,
+     "slow_droop_mv": 10.2,
+     "slow_droop_at_us": 0.543,
+     "slow_overshoot_mv": 0.0,
+     "slow_overshoot_at_us": 14.743,
+     "peak_inductor_current_a": 8.11
+    },
+    "release_abrupt": {
+     "droop_mv": 0.94,
+     "droop_at_us": 0.108,
+     "overshoot_mv": 20.38,
+     "overshoot_at_us": 0.102,
+     "slow_droop_mv": 0.0,
+     "slow_droop_at_us": 14.777,
+     "slow_overshoot_mv": 10.32,
+     "slow_overshoot_at_us": 0.552,
+     "peak_inductor_current_a": 5.0
+    },
+    "guardband_mv": {
+     "no_ramp": 20.38,
+     "ramp_8x4_0p11us": 10.12,
+     "ramp_32x128_13p7us": 3.72
+    },
+    "dynamic_power_saved_fraction": {
+     "ramp_8x4_0p11us": 0.0272,
+     "ramp_32x128_13p7us": 0.0439
     }
    }
-  ]
+  ],
+  "worst_over_all_cases_mv": {
+   "no_ramp": 20.38,
+   "ramp_8x4_0p11us": 19.32,
+   "ramp_32x128_13p7us": 11.47
+  },
+  "worst_rise_on_an_instant_release_mv": 20.38
  }
 }

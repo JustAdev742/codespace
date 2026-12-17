@@ -133,11 +133,11 @@
         "STEP_AW": 1
       },
       "mapping": "abc -fast (area upper bound)",
-      "cells": 71779,
+      "cells": 73295,
       "flip_flops": 3877,
-      "area_um2_nangate45": 86239.9,
-      "nand2_equivalents": 108070,
-      "seconds": 21.9
+      "area_um2_nangate45": 86545.2,
+      "nand2_equivalents": 108453,
+      "seconds": 57.5
     },
     {
       "block": "lamina_scale_r8_l2_m2",
@@ -150,11 +150,11 @@
         "STEP_AW": 3
       },
       "mapping": "abc -fast (area upper bound)",
-      "cells": 25842,
+      "cells": 26825,
       "flip_flops": 3250,
-      "area_um2_nangate45": 40240.7,
-      "nand2_equivalents": 50427,
-      "seconds": 8.8
+      "area_um2_nangate45": 40466.8,
+      "nand2_equivalents": 50710,
+      "seconds": 18.6
     },
     {
       "block": "lamina_scale_r8_l8_m16_in16",
@@ -168,11 +168,11 @@
         "STEP_AW": 2
       },
       "mapping": "abc -fast (area upper bound)",
-      "cells": 105011,
+      "cells": 105275,
       "flip_flops": 7966,
-      "area_um2_nangate45": 135551.7,
-      "nand2_equivalents": 169864,
-      "seconds": 41.1
+      "area_um2_nangate45": 136042.5,
+      "nand2_equivalents": 170479,
+      "seconds": 63.4
     }
   ],
   "derived": {

@@ -7,7 +7,7 @@
 	(property "Reference" "REF**"
 		(at 0 0 0)
 		(layer "F.SilkS")
-		(uuid "cade1869-d3f5-43f9-a0f5-1e29169ac971")
+		(uuid "87f73740-b4ae-4ab1-9f30-08675c72221f")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -18,7 +18,7 @@
 	(property "Value" "GRID_4x4_P0.5_2.0x2.0"
 		(at 0 0 0)
 		(layer "F.Fab")
-		(uuid "649fa8ce-4796-4e3e-b6a9-bc9b8d8951ae")
+		(uuid "e64b34b2-d24a-4906-8efe-2b23c38a55d2")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -30,7 +30,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "1565cd94-b80d-4961-93c3-ec274af3181f")
+		(uuid "a40b29db-8f88-46ee-bdbd-dca20048f2ef")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -42,7 +42,7 @@
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "7f0287e2-8f51-4666-ac3c-351260683930")
+		(uuid "f1a4bf5c-2796-4c7c-8ce0-4e651a83fae3")
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -60,7 +60,7 @@
 		)
 		(fill no)
 		(layer "F.CrtYd")
-		(uuid "8fd1b769-169a-4e5e-8f18-12191ddc5f4a")
+		(uuid "5a24985d-f5d8-4976-868c-8b137225c9ff")
 	)
 	(fp_rect
 		(start -1 -1)
@@ -71,103 +71,103 @@
 		)
 		(fill no)
 		(layer "F.Fab")
-		(uuid "98b322d8-e658-491c-af7c-d471dd0f2f82")
+		(uuid "8157f31b-1c74-4c56-b460-cb78378fad93")
 	)
 	(pad "A1" smd circle
 		(at -0.75 -0.75)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "bf312577-31a4-4f92-af1a-f8ccde5b3025")
+		(uuid "01b398e4-737a-4838-9872-ab0a8131ce61")
 	)
 	(pad "A2" smd circle
 		(at -0.25 -0.75)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "0cd5f816-18f5-48d7-8491-af41228f5c42")
+		(uuid "aa4bcb7c-d402-457d-90d7-f36ce23697c5")
 	)
 	(pad "A3" smd circle
 		(at 0.25 -0.75)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "d29b68d2-4643-4bb4-afef-78dba01b6b54")
+		(uuid "def311d6-f035-408e-a3c1-c6c0c4ccab3d")
 	)
 	(pad "A4" smd circle
 		(at 0.75 -0.75)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "3a9a1615-847d-4329-b02d-61af1efde789")
+		(uuid "a08b9c35-ae8e-4598-a105-667a63c95e35")
 	)
 	(pad "B1" smd circle
 		(at -0.75 -0.25)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "72d0c465-d764-425b-8488-7af111305933")
+		(uuid "dcf3465c-fa3e-4a61-b917-d589bba94af9")
 	)
 	(pad "B2" smd circle
 		(at -0.25 -0.25)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "594cf375-edce-4ba4-b3f7-14ece7d49f1b")
+		(uuid "4e9a28a9-528c-44c7-a25b-438b37dbb0f0")
 	)
 	(pad "B3" smd circle
 		(at 0.25 -0.25)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "a9f6e46e-7a31-4df9-bcf4-7b06f6af6a5d")
+		(uuid "d31ac36c-36d0-4200-893d-22790f519647")
 	)
 	(pad "B4" smd circle
 		(at 0.75 -0.25)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "5c4761ef-86ad-4df2-a1a3-92ea5315d466")
+		(uuid "b0bf87d7-2c7e-471e-9958-f0ecf9505189")
 	)
 	(pad "C1" smd circle
 		(at -0.75 0.25)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "1594db5a-68dd-4807-b85a-a2591ccd425f")
+		(uuid "fa1c5f94-36e9-47e9-ac74-cb89f0b05ceb")
 	)
 	(pad "C2" smd circle
 		(at -0.25 0.25)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "fc3fbbdd-bfe2-4f1c-bb49-fb4766e82fe8")
+		(uuid "446b3372-47e0-4d55-944a-4e19b2a0fdf9")
 	)
 	(pad "C3" smd circle
 		(at 0.25 0.25)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "50fa2929-945e-4fac-8607-bee8872d87b4")
+		(uuid "d74aa496-0a7d-4735-8fcd-348d39c0cab3")
 	)
 	(pad "C4" smd circle
 		(at 0.75 0.25)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "b35aea5f-8bdc-4853-8351-d040beb90692")
+		(uuid "da922128-0cc5-49c1-87ef-74dbe6042134")
 	)
 	(pad "D1" smd circle
 		(at -0.75 0.75)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "41e93a83-371d-46de-8e4e-dfe3ab6ba0a6")
+		(uuid "b643e13b-3425-41c9-86c8-be4b5e1b42e4")
 	)
 	(pad "D2" smd circle
 		(at -0.25 0.75)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "91c3e263-3b4c-43f5-a917-749842884b3d")
+		(uuid "69dcfe7d-bb7d-4169-860b-fe6b6dcf8db4")
 	)
 	(pad "D3" smd circle
 		(at 0.25 0.75)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "64989728-821f-4f2f-8023-6b732912733a")
+		(uuid "d311a0a3-2e45-455e-bc5d-b606f078124f")
 	)
 	(pad "D4" smd circle
 		(at 0.75 0.75)
 		(size 0.27 0.27)
 		(layers "F.Cu" "F.Mask" "F.Paste")
-		(uuid "12a28ee2-1c7e-4f52-85a9-614dfee18ca9")
+		(uuid "6b322f2f-82c1-4d85-abd2-6972d61a654f")
 	)
 	(embedded_fonts no)
 )

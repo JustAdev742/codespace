@@ -62,6 +62,35 @@
         }
       ],
       "on_die_capacitance_nf": 400.0
+    },
+    "C": {
+      "note": "the VDD_BIG rail as the board carries it: one TI TPS62872 with a 92 nH inductor and the capacitors of power/pdn/tps6287x_design.py, whose equation 15 raised the 22 uF count from 8 to 10",
+      "max_z_mohm_up_to_20mhz": 3.66,
+      "meets_target_up_to_20mhz": true,
+      "first_frequency_over_target_mhz": 60.72,
+      "resonance_peak_mohm": 12.34,
+      "resonance_frequency_mhz": 92.6,
+      "board_capacitors": [
+        {
+          "count": 10,
+          "label": "22 uF 0402 X5R, at the SoC's edge on the regulator's side"
+        },
+        {
+          "count": 16,
+          "label": "4.7 uF 0201, around the package"
+        },
+        {
+          "count": 36,
+          "label": "1 uF 0201, under the BGA on the opposite side"
+        }
+      ],
+      "package_capacitors": [
+        {
+          "count": 20,
+          "label": "0.47 uF land-side package capacitors"
+        }
+      ],
+      "on_die_capacitance_nf": 400.0
     }
   }
 }

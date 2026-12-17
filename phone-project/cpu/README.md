@@ -55,7 +55,7 @@ two bare-metal RV64 programs on it. Result: `verification/results/xiangshan_sim.
 | Program | What it shows | Result |
 |---|---|---|
 | `sim/fw/hello.c` | The core leaves reset, fetches from the AXI memory port, runs C, and prints through the AXI peripheral port; the program checks its own arithmetic | Pass, 14,411 cycles |
-| `soc/firmware/main.c` (the prototype SoC's firmware, recompiled for RV64) | The XiangShan core programs the weight carousel and the Lamina engine (`soc/rtl/strata_periph.v`) through its peripheral port, runs three sweeps and reads back the results | Pass, 77,512 cycles; 32 of 32 results match the golden model in every sweep |
+| `soc/firmware/main.c` (the prototype SoC's firmware, recompiled for RV64) | The XiangShan core programs the weight carousel and the Lamina engine (`soc/rtl/strata_periph.v`) through its peripheral port, runs four sweeps and reads back the results, and aborts two more (one stalled a page short of its stream, one in mid-stream) | Pass, 120,288 cycles; 32 of 32 results match the golden model in every completed sweep; after each abort the block is idle and the next sweep is exact |
 
 The bench is `sim/gen_tb.py` (wires `XSTop` to `sim/axi_ram256.sv` and `sim/axi_periph64.sv`;
 inputs it does not drive are tied low) with `sim/sim_main.cpp`. The build is 270 generated C++
