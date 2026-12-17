@@ -65,7 +65,13 @@ if (mapFile) {
   const missing = Object.values(names).filter((p) => !map[p]);
   if (missing.length) throw new Error(`no address in ${mapFile} for: ${missing.join(', ')}`);
   head += `\n    <script>window.__ISLA_ASSETS__ = ${JSON.stringify(map).replace(/</g, '\\u003c')};</script>`;
-  fs.rmSync(path.join(out, 'models'), { recursive: true });
+  // Only the .glb files leave the page folder: other files under models/ (the people kit's
+  // kit.json and textures) are served from it like any texture.
+  for (const p of Object.values(names)) fs.rmSync(path.join(out, p));
+  (function prune(dir) {
+    for (const f of fs.readdirSync(dir)) if (fs.statSync(path.join(dir, f)).isDirectory()) prune(path.join(dir, f));
+    if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+  })(path.join(out, 'models'));
 }
 fs.writeFileSync(path.join(out, 'index.html'), html.replace(title, head));
 

@@ -203,8 +203,14 @@ try {
     await shot('5-driving');
   }
 
-  // The player, three cars and six weapons at least.
-  check('models come from the separate store', modelFetches.size >= 10, `${modelFetches.size} of ${Object.keys(names).length} fetched`);
+  // The people kit: its two models from the store, kit.json and textures from the page folder.
+  const people = await call('peopleLineup', 4, 1, 'idle');
+  check('the people kit builds residents', people.people?.length === 4, `${people.people?.length ?? 0} people in ${people.ms} ms`);
+  await shot('6-people');
+  await call('peopleClear');
+
+  // The player, three cars, six weapons and the two people models at least.
+  check('models come from the separate store', modelFetches.size >= 12, `${modelFetches.size} of ${Object.keys(names).length} fetched`);
 } catch (e) {
   check('the play-through ran to the end', false, e instanceof Error ? e.message.split('\n')[0] : String(e));
 }

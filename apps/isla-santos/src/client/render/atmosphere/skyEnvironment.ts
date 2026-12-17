@@ -186,9 +186,9 @@ export class SkyEnvironment {
     return this.#step >= 0;
   }
 
-  /** Start a refresh (no effect while one is running). */
-  request(): void {
-    if (this.#step < 0) {
+  /** Start a refresh (no effect while one is running, unless `restart`: then it starts over from the current sky). */
+  request(restart = false): void {
+    if (this.#step < 0 || restart) {
       this.#step = 0;
       this.#ms = 0;
     }

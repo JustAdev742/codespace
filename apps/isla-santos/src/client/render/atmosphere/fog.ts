@@ -27,8 +27,18 @@
  *   52     x = 1 under water, z and w = distances between which everything melts into the fog
  *          colour (just inside the camera's far plane)
  *   53     under water: rgb = colour, a = extinction per metre
+ *   54     the city's light at street level: rgb = irradiance on the street (0 by day),
+ *          a = height of the street near the camera (the ground under it)
+ *   55     the built-up area: xy = centre (x, z), z = 1 / radius, w = share of the street light
+ *          outside it
  * A ShaderMaterial with `fog: true` gets it by merging THREE.UniformsLib.fog into its uniforms
  * and including Three's fog chunks, like any material that supports Three's fog.
+ *
+ * THE CITY'S LIGHT AT STREET LEVEL. Until street lamps exist as lights, what all the lamps,
+ * shopfronts and signs of a street add up to is one more ambient term, added to every lit
+ * material's indirect diffuse light (lights_fragment_maps): warm, strongest on the street and
+ * the lower floors, fading up the walls and out of the built-up area. So at night the street
+ * and the ground floors glow and the towers above are moonlit, with their windows lit.
  */
 import * as THREE from 'three';
 
@@ -40,7 +50,9 @@ const LAYERS = 48;
 const SUN = 51;
 const PARAMS = 52;
 const WATER = 53;
-export const FOG_VEC4S = 54;
+const STREET = 54;
+const CITY = 55;
+export const FOG_VEC4S = 56;
 
 /** The shared data (see the module comment for the layout). */
 export const fogData = new Float32Array(FOG_VEC4S * 4);
@@ -142,6 +154,23 @@ export function installFogChunks(mieG: number): void {
 			vec3 through = exp( - tau ) * ( 1.0 - smoothstep( prm.z, prm.w, dist ) );
 			return color * through + glow * ( 1.0 - through );
 		}
+		// The city's light at street level on a surface with view-space normal n (see the module comment).
+		vec3 islaStreetLight( vec3 n ) {
+			vec4 st = uIslaFog[ ${STREET} ];
+			if ( st.r + st.g + st.b <= 0.0 ) return vec3( 0.0 );
+			vec3 p = cameraPosition + vIslaFogDir;
+			vec4 city = uIslaFog[ ${CITY} ];
+			float area = mix( city.w, 1.0, 1.0 - smoothstep( 0.8, 1.7, length( p.xz - city.xy ) * city.z ) );
+			// Height above the street: the ground under the camera stands for it nearby, so
+			// beyond a few hundred metres (ground unknown) every height gets a dim mean, which
+			// keeps distant towers dark around their lit windows.
+			float h = p.y - st.a;
+			float near = 1.0 - smoothstep( 350.0, 1000.0, length( vIslaFogDir.xz ) );
+			float height = mix( 0.22, 1.0 - 0.9 * smoothstep( 2.0, 26.0, h ), near );
+			// Lamps shine down and out: full on the street, less on walls, little on undersides.
+			float up = dot( n, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+			return st.rgb * ( area * height * ( 0.6 + 0.4 * up ) );
+		}
 	#else
 		uniform float fogNear;
 		uniform float fogFar;
@@ -157,6 +186,13 @@ export function installFogChunks(mieG: number): void {
 	gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
 #endif
 `;
+
+  // The city's light at street level joins the ambient light of every lit material.
+  chunk.lights_fragment_maps = /* glsl */ `
+#if defined( RE_IndirectDiffuse ) && defined( ISLA_FOG )
+	if ( fogDensity < 0.0 ) irradiance += islaStreetLight( geometryNormal );
+#endif
+${chunk.lights_fragment_maps}`;
 
   chunk.fog_fragment = /* glsl */ `
 #ifdef USE_FOG
@@ -235,6 +271,22 @@ export function writeFogLayers(beta: Float32Array, cameraY: number, sunX: number
   fogData[SUN * 4 + 2] = sunZ;
   fogData[PARAMS * 4 + 2] = fadeStart;
   fogData[PARAMS * 4 + 3] = fadeEnd;
+}
+
+/**
+ * The city's light at street level (see the module comment): irradiance on the street (rgb,
+ * 0 by day), the street's height near the camera, and the built-up area (centre, radius, and
+ * the share of the light outside it).
+ */
+export function writeStreetLight(r: number, g: number, b: number, streetY: number, cityX: number, cityZ: number, cityRadius: number, outside: number): void {
+  fogData[STREET * 4] = r;
+  fogData[STREET * 4 + 1] = g;
+  fogData[STREET * 4 + 2] = b;
+  fogData[STREET * 4 + 3] = streetY;
+  fogData[CITY * 4] = cityX;
+  fogData[CITY * 4 + 1] = cityZ;
+  fogData[CITY * 4 + 2] = 1 / Math.max(cityRadius, 1);
+  fogData[CITY * 4 + 3] = outside;
 }
 
 /** Switch the under-water fog on (its colour and extinction per metre) or off. */

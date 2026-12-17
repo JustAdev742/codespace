@@ -1,9 +1,10 @@
 # Assets: provenance and licences
 
 Every file the game ships that was not written by hand in this repository is listed here, with
-where it came from, who owns it and how to rebuild it. Two sources are in use: models generated
-with Meshy on the project owner's paid plan (owned by the account holder), and CC0 textures from
-Poly Haven. Nothing else may be added without recording it here (docs/CONVENTIONS.md).
+where it came from, who owns it and how to rebuild it. Three sources are in use: models generated
+with Meshy on the project owner's paid plan (owned by the account holder), CC0 textures from
+Poly Haven, and the CC0 MakeHuman data behind the people kit. Nothing else may be added without
+recording it here (docs/CONVENTIONS.md).
 
 ## Characters (Meshy)
 
@@ -13,10 +14,10 @@ in December 2026 on the project owner's paid Meshy plan (Pro).
 **Where Meshy is used (the owner's decision, 16 December 2026).** Meshy is for main characters
 and for things that need it: story characters, hero props, vehicles and weapons. Everyone else,
 which means pedestrians, crowds and player avatars, comes from the customisable character system
-([below](#player-avatars-and-pedestrians-the-plan)), because a fixed set of generated people
-repeats on every street. The seven pedestrians and the second officer in the table were made
-before that decision and fill the streets until the character system replaces them. Do not
-generate more pedestrians with Meshy.
+([below](#people-the-customisable-character-system-makehuman-and-mpfb-cc0)), because a fixed set
+of generated people repeats on every street. The seven pedestrians and the second officer in the
+table were made before that decision and fill the streets until the character system replaces
+them. Do not generate more pedestrians with Meshy.
 
 **Licence.** On a paid plan the account holder owns the assets they generate and no attribution
 is required ([Meshy pricing](https://www.meshy.ai/pricing),
@@ -326,13 +327,64 @@ download them again from the task ids.
   hands.
 - The scope's lenses are opaque; aiming the Longreach draws a scope overlay on screen instead.
 
-## Player avatars and pedestrians: the plan
+## People: the customisable character system (MakeHuman and MPFB, CC0)
 
-Meshy characters are presets: a player can pick one but not change it, and a street filled from
-a fixed set shows the same people again and again. Both problems have one answer: a shared base
-body with face and body sliders, skin tones, and hair and clothes as separate pieces. Players
-use it as a creator; the game uses it to make each pedestrian a different person. The options
-checked in December 2026:
+Pedestrians, crowds and (next) the player's own character are built at run time from one kit
+in `public/models/humans/`, made by `tools/humans/build-kit.ts` from MakeHuman's CC0 data. Each
+person is a body shape (sex, age, build, ethnic face shape, height), a skin, an eye colour and a
+set of separate skinned pieces (hair, brows, lashes, clothes, shoes, hat) on one 22-bone
+Mixamo-named skeleton, so the game's animator drives them like any other character.
+`src/client/people/` turns a plain-data `PersonSpec` into a mesh; `randomPerson(kit, seed)` draws
+a resident, and a crowd passes the looks already in view so nobody in sight is dressed alike.
+
+| File | What it is | Size |
+|---|---|---|
+| `people-m.glb`, `people-f.glb` | Body (27,300 and 27,732 triangles), seven body morphs (age, heavy, thin, muscular, African, Asian, Caucasian), eyes, brows, lashes, clothes, shoes, hats and hair, all skinned to the skeleton | 3.9 MiB, 4.3 MiB |
+| `tex/` | 100 WebP textures: 18 skins (young, middle and old; three complexions; per sex), 6 eye colours, and a colour map and normal map per piece | 8.0 MiB |
+| `kit.json` | Every piece: slot, label, colours (its own, or tinted per person from a palette), pick weight and age limit, the body triangles it covers, the garments it is worn over, author and licence | 0.25 MiB |
+
+Pieces in the kit: men 10 outfits, 2 tops, 2 bottoms, 6 shoes, 1 hat, 6 hairstyles; women 5
+outfits, 4 tops, 5 bottoms, 3 dresses, 7 shoes, 9 hairstyles; both 4 brows and 2 lashes.
+
+**Sources and licence.** Everything comes from the MakeHuman project and is released under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); no attribution is required, but
+the authors are recorded. The program code of MakeHuman and MPFB (AGPL and GPL) is not used.
+`tools/humans/sources.ts` lists every download with its URL and SHA-256, and the build stops if a
+file changes upstream.
+
+| Source | Used for |
+|---|---|
+| MakeHuman 1.3.2 wheel (PyPI), `makehuman/data/targets.npz` | Body morph targets |
+| MPFB2 (`makehumancommunity/mpfb2`): `base.obj`, `rig.mixamo.json`, `weights.mixamo.json` | Base mesh hm08, skeleton placement, skin weights |
+| MakeHuman system assets (`makehuman_system_assets_cc0.zip`) | Body proxies, skins, eyes, brows, lashes, the casual, office, sports and work outfits, shoes, fedora, most hair |
+| Community packs (`shirts01`, `pants01`, `skirts01`, `dress01`, `suits01`, `shoes01`, `hair01`, each the `_cc0` release) | Tops, trousers and shorts, skirts, dresses, suits, ankle boots, messy hair and curled bob |
+
+Authors named in the pieces' own files: MRT (fifteen community pieces), Joel Palmius (women's
+T-shirt), MakeHuman edited by Elvaerwyn (men's T-shirt); the system assets name no author
+(MakeHuman team). **Licence check:** a piece whose own file names a licence other than CC0 is
+refused by the build. One hairstyle in `hair01` (`rehmanpolanski_hair_bun_brown`) says AGPL3
+although its pack is released as CC0, so it is left out.
+
+**What the build changes.** Positions are converted to metres and quantised; each piece is
+skinned through MakeHuman's proxy bindings; textures are resized and converted to WebP; tinted
+pieces are stored as shading only and coloured per person; texels no piece uses are filled with
+the mean colour; the MakeHuman logo on the system T-shirts and the site watermark in their
+texture corners are painted out with plain fabric copied from the same texture. Which body
+triangles each garment covers, and which garment triangles a top or skirt hides on the garment
+under it, are measured by casting rays from the inner surface.
+
+**Rebuild:** `npx tsx tools/humans/build-kit.ts` (about a minute; downloads go to `.cache/humans/`).
+
+**Known limits.**
+- Every person in a street-sized crowd gets a different body; a body is baked on first use
+  (about 40 ms) and the factory keeps 24 unused bodies for reuse.
+- A person costs about 8 draw calls and 40,000 to 60,000 triangles. There is no simplified
+  version for distant crowds yet, so the street should keep the nearest two dozen people as full
+  meshes.
+- One idle stance for everyone; no hat-over-hair fitting (only men draw the fedora).
+- The player's character creator, and clothing as server-owned inventory, are not built yet.
+
+Options checked before choosing MakeHuman (December 2026):
 
 | Option | Status | Verdict |
 |---|---|---|
@@ -343,13 +395,6 @@ checked in December 2026:
 | MakeHuman / MPFB2 | Open source; exported characters and bundled assets are CC0 | **Chosen base** |
 | Anny (NAVER LABS) | Apache-2.0 body model built on MakeHuman's CC0 assets | Alternative base |
 | Microsoft Rocketbox | 115 rigged avatars, MIT | Crowd filler at best; older art |
-
-Plan: presets now; then a base body imported from MakeHuman's CC0 data (morph targets for the
-sliders, skin tone in the shader) with hair and clothing as separate skinned pieces on the same
-skeleton, which the existing retarget layer animates; clothing becomes server-owned inventory.
-Pedestrians are drawn from the same system with seeded random bodies, faces, skin, hair and
-outfits by district. Meshy keeps story characters, hero props, vehicles and weapons, and can
-generate individual clothing pieces for the creator.
 
 ## Terrain and road textures (Poly Haven, CC0)
 
@@ -424,7 +469,7 @@ water normals, lane markings, rail, structures, sky) is procedural.
 
 ## Build tools (not shipped)
 
-Used only by `tools/assets/`, at development time.
+Used only by `tools/assets/` and `tools/humans/`, at development time.
 
 | Package | Version | Licence |
 |---|---|---|

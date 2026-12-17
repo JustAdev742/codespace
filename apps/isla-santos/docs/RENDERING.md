@@ -108,8 +108,9 @@ moon's direct light come from the transmittance table every frame.
 - **Environment cube.** Refreshed when the sun has moved 1.5°, the ambient or key light has
   changed by 4–5 %, the clock jumped, or 12 s have passed (clouds drift). A refresh is spread
   over 6 frames: two for the six faces of the sky (three faces each), then one per level of
-  the filtered chain. Between refreshes `scene.environmentIntensity` follows the ambient light, so the map
-  never lags the brightness.
+  the filtered chain. A clock jump runs a fresh refresh to the end in that frame, even if one
+  was under way (that one would show the sky from before the jump). Between refreshes
+  `scene.environmentIntensity` follows the ambient light, so the map never lags the brightness.
 - Exposure follows its target with a time constant of 1.6 s of real time, and jumps with the
   clock.
 
@@ -146,7 +147,8 @@ texture (R billows, G cells, B streaks, A slow fields), drifting with `Environme
 
 - **Key light.** One `DirectionalLight` with the one shadow map: the sun by day, the moon at
   night. Colour and intensity come from the transmittance table (white at noon, golden, then
-  red at the horizon; the moon blue-white, about 1/15 of the noon sun). The handover from sun
+  red at the horizon; the moon blue-white, a full moon high in the sky about 1/27 of the noon
+  sun). The handover from sun
   to moon happens while the light is dark (a unit test checks luminance below 0.002 at every
   handover of a month). The direction is quantised to 0.0007 rad and the shadow focus snapped
   to the shadow map's texels, so shadows do not crawl as the camera or the sun moves. The
@@ -154,10 +156,22 @@ texture (R billows, G cells, B streaks, A slow fields), drifting with `Environme
   × 0.5, 60, 260 m); from the air it grows, in quarter-octave steps so the texel size holds
   still, to cover the ground the camera looks at (up to 2.4 km away) with correspondingly
   coarser texels. Cascades are the next stage's work.
-- **Fill.** A `HemisphereLight`: from below, sunlight bounced off the ground (warm, 26 % of the
-  light on level ground) and, when it gets dark, the city's own light (`cityFill`), which keeps
-  night streets readable before street lamps exist. From above only a small share: the sky's
-  light already arrives through `scene.environment`.
+- **Fill.** A `HemisphereLight`: from below, sunlight bounced off the ground (warm, 12 % of the
+  light on level ground: kept low so that shade stays cool and deep instead of flat grey) and,
+  when it gets dark, a faint glow of the light-polluted sky (`cityFill`). From above only a
+  small share: the sky's light already arrives through `scene.environment`.
+- **Street light.** At night a city is lit from below: lamps, shopfronts and signs light the
+  street floor and the lower storeys, while the upper floors stay dark around their windows.
+  Until street lamps are lights of their own, `SkyTuning.streetLight` (warm, irradiance 0.3 /
+  0.22 / 0.135, coming up with `dark` as the sun sinks from +6° to −6°) is added to the indirect
+  diffuse light of every lit material (`islaStreetLight` in `fog.ts`, patched into
+  `lights_fragment_maps`, so terrain, roads, facades, the far city, cars and people all get
+  it). Within 350 m of the camera it fades up the walls from 2 m to 26 m above the ground under
+  the camera; beyond 1 km every surface gets a mean of 22 %; faces turned up get more than
+  walls. It is full within 0.8 × the `cityGlow` radius of its centre (2200 m around the
+  island's centre) and falls to 15 % beyond 1.7 × (roads, villages, the port). It is written
+  to fog data entries 54 and 55 (`writeStreetLight`), so a scene without the atmosphere's fog
+  has none.
 - **Sky ambient and reflections.** `scene.environment` (below).
 - All streamed buildings and terrain cast shadows at every level of detail
   (`world/streaming/streamer.ts`), so aerial views have shadows too. The far mask mesh does not.
@@ -199,10 +213,13 @@ hour. The water also takes its reflection and horizon colours from the same unif
 ### Exposure and tone curve
 
 `exposureFor(key)`: the scene key is the light on level ground (key light and sky). Exposure is
-1.18 at noon, about 1.55 at 09:00, 3.0 at sunset and capped at 3.1 at night, followed smoothly.
-It is written to `renderer.toneMappingExposure`; the next stage moves it into the pipeline.
+1.27 at solar noon, 1.69 at 09:00, 3.04 at 19:00 and capped at 3.1 from sunset to sunrise,
+followed smoothly. It is written to `renderer.toneMappingExposure`; the next stage moves it
+into the pipeline.
 
-The tone curve is AgX with a look (power 1.2, saturation 1.25) installed as Three's
+The tone curve is AgX with a look (power 1.25, saturation 1.35: AgX bleaches bright saturated
+colours towards white, so the look puts back the colour of sunlit walls and lit windows)
+installed as Three's
 `CustomToneMapping` (`tonemap.ts`; `toneMapGlsl()` gives the same function to a post-processing
 pipeline, `toneMap()` is the CPU reference used by tools). The renderer's own tone mapping is
 restored when the atmosphere is disposed.
@@ -213,9 +230,15 @@ restored when the atmosphere is disposed.
 through `facadeNight()`: an *evening phase* against which every window compares its own
 switch-on time (spread through dusk) and bedtime (spread from 23:00 to dawn; a fifth of the lit
 windows stay on all night). Signs come on early in the dusk. Far facades use the same pattern,
-averaged over blocks of windows by distance so it does not shimmer. Street and vehicle lamps
-are the next stage: they should read `EnvironmentToken.night()` (0 with the sun above +2°, 1
-below −8°) or the earlier `AtmosphereApi.model.frame.dark` (+6° to −6°).
+averaged over blocks of windows by distance so it does not shimmer. The far city
+(`world/streaming/farCity.ts`: every building beyond the streamed cells as instanced boxes)
+draws through the facade material's own fragment stage and shares its uniforms, so its windows
+follow the same clock, and as a `MeshStandardMaterial` it gets the fog, the key light and the
+street light like everything else. Window lamps are more saturated than real ones
+(`fLampColor` in `facadeMaterial.ts`) because the tone curve bleaches them towards beige.
+Street and vehicle lamps are the next stage: they should read `EnvironmentToken.night()` (0
+with the sun above +2°, 1 below −8°) or the earlier `AtmosphereApi.model.frame.dark` (+6° to
+−6°); once they exist, `SkyTuning.streetLight` should come down by what they add.
 
 ### Debug commands
 
@@ -226,31 +249,36 @@ or `environment`, and `worldNight(phase?, rooms?, signs?)` to override the city 
 
 ### Measured costs
 
-Measured on 16 December in Chromium with SwiftShader (software WebGL2, no GPU) at
-`quality=high`, 1280 × 720, at the downtown reference spot (`spawn=156.2,-252.3,1.571`): 40
-consecutive frames per state after 12 warm-up frames, from the engine profiler's entries
-(`__ISLA__.call('stats')`, un-smoothed per frame; the browser's timer resolves 0.1 ms). Every
-frame advanced 1/12 s of simulated time (the engine's largest step under software rendering),
-so a machine drawing 60 frames a second spreads the same bake work over five times as many
-frames.
+Measured in Chromium with SwiftShader (software WebGL2, no GPU) at `quality=high`, 1280 × 720,
+at the downtown reference spot (`spawn=156.2,-252.3,1.571`): 40 consecutive frames per state
+after 12 warm-up frames, from the engine profiler's entries (`__ISLA__.call('stats')`,
+un-smoothed per frame by inverting its exponential smoothing; the browser's timer resolves
+0.1 ms). Every frame advanced 1/12 s of simulated time (the engine's largest step under
+software rendering), so a machine drawing 60 frames a second spreads the same bake work over
+five times as many frames. The machine (4 cores) was shared with two other agents' browsers
+and servers, so single frames carry pauses that are not the system's own (the 13.4 ms maximum
+at noon fell on a frame in which `city-lights`, normally under 0.01 ms, also took 13.5 ms).
 
-| State | `atmosphere` CPU ms per frame: mean / median / max | Keyframes baked | Environment refreshes |
-|---|---|---|---|
-| Noon, clock at 1× | 0.80 / 0.5 / 4.5 | 0 (a bake in progress) | 3 |
-| Sunset (19:00), clock at 1× | 0.56 / 0.4 / 1.8 | 0 (a bake in progress) | 4 |
-| Noon, clock stopped | 0.30 / 0.2 / 2.1 | 0 | 3 (the 12 s timer) |
-| Sunset, clock at 20× | 1.70 / 1.9 / 3.8 | 4 | 6 |
+| State | `atmosphere` CPU ms per frame: mean / median / max (16 Dec, second run) | (first run) | Keyframes baked | Environment refreshes |
+|---|---|---|---|---|
+| Noon, clock at 1× | 1.20 / 0.4 / 13.4 | 0.80 / 0.5 / 4.5 | 0 (a bake in progress) | 3 |
+| Sunset (19:00), clock at 1× | 0.94 / 0.6 / 5.4 | 0.56 / 0.4 / 1.8 | 0 (a bake in progress) | 4 |
+| Noon, clock stopped | 0.23 / 0.2 / 1.7 | 0.30 / 0.2 / 2.1 | 0 | 3 (the 12 s timer) |
+| Sunset, clock at 20× | 2.59 / 2.1 / 8.7 | 1.70 / 1.9 / 3.8 | 4 | 6 |
 
-- One keyframe bake: 5.2 to 8.8 ms of CPU in the browser (`environmentState().cost.keyframeMs`),
-  spread over the frames of 80 % of the keyframe interval; 5 to 9 ms in Node (the unit tests
-  bake about 150 pairs in 2 s). At normal clock speed one keyframe is due every 8 s of play.
-- One environment refresh: 1.3 to 1.7 ms of CPU to submit all six steps
+- One keyframe bake: 5.2 to 16 ms of CPU in the browser (`environmentState().cost.keyframeMs`;
+  5.2 to 8.8 ms on a quiet machine), spread over the frames of 80 % of the keyframe interval;
+  5 to 9 ms in Node (the unit tests bake about 150 pairs in 2 s). At normal clock speed one
+  keyframe is due every 8 s of play.
+- One environment refresh: 1.0 to 3.8 ms of CPU to submit all six steps
   (`cost.envRefreshMs`; 6.8 ms the first time, when its shaders compile), one step per frame.
   The GPU side cannot be measured on this machine (software rendering).
-- `water` 0.01 ms and `city-lights` under 0.01 ms per frame.
-- The scene at that spot: 178 to 231 draw calls and 1.19 to 1.36 million triangles per frame
-  including the shadow pass (buildings and terrain cast shadows at every level of detail), JS
-  heap 215 MB.
+- `water` 0.01 to 0.02 ms and `city-lights` under 0.01 ms per frame (medians 0).
+- The street light adds a few arithmetic operations per frame on the CPU and one function per
+  lit pixel (two uniform reads, three smoothsteps).
+- The scene at that spot, far city included: 212 to 270 draw calls and 1.44 to 1.61 million
+  triangles per frame including the shadow pass (buildings and terrain cast shadows at every
+  level of detail), JS heap 215 MB.
 - Per frame the system allocates nothing: vectors, colours and typed arrays are members.
 - Three's `PMREMGenerator` is not used at all, so its cost was not measured.
 

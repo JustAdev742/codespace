@@ -23,8 +23,20 @@ Branch `r2/world-s1`. Design and measurements: `docs/RENDERING.md` (Atmosphere).
   and signs follow the clock (`world/cityLights.ts`, `materials/facadeNight.ts`, per-window
   switch-on time and bedtime in the facade shader, block-averaged for far facades); buildings
   and terrain cast shadows at every level of detail.
-- **Tests**: `src/client/render/sky/*.test.ts`, `src/client/world/materials/facadeNight.test.ts`
-  (30 tests), `tests/e2e/world-atmosphere.spec.ts`.
+- **Night look (second pass, after the far city merge)**: the city's light at street level
+  (`SkyTuning.streetLight`, `islaStreetLight` in `atmosphere/fog.ts`, added to the indirect
+  diffuse light of every lit material): warm street floors and lower storeys, upper floors dark
+  around their lit windows, from the air a lit carpet with dark towers. Much lower uniform city
+  fill, dimmer moon, saturated window lamps (`fLampColor`). By day: bounce fill 26 % → 12 % so
+  shade is cool and deep; tone look power 1.25, saturation 1.35. A clock jump restarts an
+  environment refresh that was under way (it used to finish the old sky: dark reflections after
+  a jump).
+- **Far city** (principal's, merged): its far buildings use the facade fragment stage and
+  uniforms, so their windows follow the clock and they get fog and street light; checked with
+  `farCity()` / `farCitySettle()` and aerial shots at 12, 19 and 22 h; its unit tests pass.
+- **Tests**: `src/client/render/sky/*.test.ts` (including the street light: off by day, rising
+  through dusk, warm), `src/client/world/materials/facadeNight.test.ts`,
+  `tests/e2e/world-atmosphere.spec.ts`.
 - **Docs**: `docs/RENDERING.md` (new), `docs/WORLD_GENERATION.md` (lighting section replaced).
 
 ## How to run and see it
@@ -38,17 +50,36 @@ Console: `__ISLA__.call('setTime', 19)`, `('setTimeSpeed', 60)`, `('environmentS
 `('atmosphereTune', { cover: 0.6 })`, `('atmosphereShow', 'fog', false)`,
 `('worldNight', 1)` / `('worldNight')`.
 
-Screenshots of this stage: `/tmp/claude-0/s/871260139195/scratchpad/shots/r2-world-s1/final-*.png`
-(the scratchpad is not permanent; reshoot with `tools/screenshot.ts` and `setTime`).
+Screenshots of this stage: `/tmp/claude-0/s/871260139195/scratchpad/shots/r2-world-s1/v3-downtown-*.png`
+(street, ten hours), `v1-skyline-*`, `v2-skyline-*`, `v2-high-*` (far city from the air),
+`v1-beach-*`, `v1-ocean-12`, `v1-corona-6_6`, `v2-low-downtown-*` (quality low). The scratchpad
+is not permanent; reshoot with `tools/screenshot.ts --script` and `setTime` (wait about 9 s
+after a jump under software rendering).
+
+## Last checks (16 Dec, after merging the principal's branch at 955ad8b9)
+
+`npm run typecheck` passes; `npm test` 49 files, 457 tests passed (50 skipped: PostgreSQL and
+Redis not running); browser tests (all but `online.spec.ts`) 11 passed in 10.0 min;
+`node tools/check-demo.mjs` all 28 checks passed.
 
 ## Known problems
 
 - Clouds are layered 2D (three shells on high and ultra), not ray-marched volumes: from below
   they read as flat-bottomed fields with some body, near the horizon as streaks. No cloud
   shadows on the ground.
-- Night streets have no street lamps yet (next stage): the street floor is lit only by the
-  moon and the city fill, so walls read blue-grey and the asphalt dark. On moonless nights
-  (about days 12 to 26 of the month at 01:00) there is no key light and no shadows.
+- Night streets have no street lamps yet (next stage): the street light is one even warm
+  light, no pools under lamps, no light from individual shopfronts. When lamps exist, lower
+  `SkyTuning.streetLight` by what they add. On moonless nights (about days 12 to 26 of the
+  month at 01:00) there is no key light and no shadows.
+- Without bloom (next stage) lit windows seen from afar read as pale beige-white dots rather
+  than glowing amber; the sun disc has no glare.
+- Glass that mirrors the street (principal's `facadeReflect.ts`, merged last) lights the
+  mirrored street and facades with the environment, the fill and the key light only, not with
+  the street-level city light, so at night mirrored lower floors are darker than the real
+  ones. Fix: give `fMirrorStreet` an `islaStreetLight` at the mirrored point (`fog.ts` would
+  need a variant that takes a world position).
+- Shop and lobby interiors (principal's `facadeInterior.ts`) stay bright white behind the glass
+  at every hour (lobbies never close): plausible for lobbies, a little flat by day.
 - Lit rooms behind glass are flat-shaded boxes: readable, not rich. The room model lives in
   `facadeMaterial.ts` (`fRoom`).
 - At 18:12 the reference street (east–west, towers on both sides) is entirely in shade: the low
