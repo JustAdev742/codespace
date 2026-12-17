@@ -249,7 +249,19 @@ export function presentEvent(dir, ev) {
     // --- the fire ---
     case 'accuse': play('camp.accuse'); entities.playPlayer(ev.by, 'emote', { k: 'accuse' }); break;
     case 'voteCast': play('camp.vote_cast'); entities.playPlayer(ev.id, 'vote'); break;
-    case 'verdict': play(!ev.out ? 'camp.verdict_safe' : ev.was === 'cuckoo' ? 'camp.reveal_cuckoo' : 'camp.verdict_out'); if (ev.out && ev.was === 'loyal') setTimeout(() => play('camp.reveal_ranger'), 2300); break;
+    case 'verdict': {
+      play(!ev.out ? 'camp.verdict_safe' : ev.was === 'cuckoo' ? 'camp.reveal_cuckoo' : 'camp.verdict_out');
+      if (ev.out && ev.was === 'loyal') setTimeout(() => play('camp.reveal_ranger'), 2300);
+      // the Cuckoo sheds the suit: a burst of black and white feathers as the bird steps out of it
+      const p = ev.out && ev.was === 'cuckoo' ? at(ev.target) : null;
+      if (p) {
+        fx.burst('poof', p.x, p.y + 0.9, p.z, { n: 18, scale: 1.5 });
+        fx.burst('feather', p.x, p.y + 1.1, p.z, { n: 22, scale: 1.4 });
+        fx.burst('feather', p.x, p.y + 1.1, p.z, { n: 10, scale: 1.2, color: 0xf2efe6 });
+        camera.shake(0.45);
+      }
+      break;
+    }
     case 'pollVote': play('ui.vote'); entities.playPlayer(ev.id, 'vote'); break;
     case 'pollResult': play('camp.poll_result'); break;
     case 'card': play(ev.won ? 'ui.reveal' : 'ui.error'); break;

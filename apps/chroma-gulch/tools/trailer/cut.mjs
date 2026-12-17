@@ -1,19 +1,30 @@
 #!/usr/bin/env node
 // Puts the trailer together from what capture.mjs left in the out folder:
 //
-//   1. the soundtrack: every sound call the game made during each shot (shots/<id>.json), played
-//      back shot after shot through the game's own audio engine in an OfflineAudioContext, with
-//      the music driven by the cue sheet below instead of the game's per-phase states, so the
-//      score carries across the cuts. Loops a shot started are stopped at its cut.
+//   1. the soundtrack, one of two ways:
+//      - a shots file with no score (shots.js): every sound call the game made during each shot
+//        (shots/<id>.json), played back shot after shot through the game's own audio engine in an
+//        OfflineAudioContext, the music driven by the cue sheet below instead of the game's
+//        per-phase states, so it carries across the cuts. Loops a shot started stop at its cut.
+//      - a shots file with a score (hype.js, window.__trMeta.score): three stems, each rendered in
+//        its own OfflineAudioContext and mixed in ffmpeg: the music (the score's own arrangement,
+//        composed to the cut), the game's sounds from every shot, and the designed hits (booms,
+//        risers, whooshes) placed on the marks the shots left. --stems music=1,sfx=0.75,hits=0.9
+//        reweights them.
+//      Post shots (a shot replayed backwards with a tape look, like the rewind) are made here from
+//      the frames of the shot they name.
 //   2. the picture: the shots' frames in the order the shots file gives them, at 30 fps.
-//   3. mastering: a gentle compressor, the gain for -15.5 LUFS, and a limiter at -1.5 dBFS (ffmpeg)
+//   3. mastering: a gentle compressor, the gain for the shots file's loudness (-15.5 LUFS unless
+//      it says otherwise), and a limiter at -1.5 dBFS (ffmpeg)
 //   4. the two together: out/chroma-gulch-trailer.mp4 (H.264 High at Level 4.1, AAC, about 8 Mbit/s),
 //      a lighter copy for phones, out/chroma-gulch-trailer-small.mp4 (about 3 Mbit/s), and out/score.wav.
+//      A shots file can name its film otherwise (window.__trMeta.name).
 //      --intro puts a studio ident first, fitted to the trailer's size, frame rate, colour and
 //      loudness, then half a second of black. The ident is not part of the repository.
 //
 //   node tools/trailer/cut.mjs [--out dist/trailer] [--file tools/trailer/shots.js] [--audio-only]
-//                              [--mix music=1,sfx=0.8,ambience=0.5] [--intro studio-ident.mp4]
+//                              [--mix music=1,sfx=0.8,ambience=0.5] [--stems music=1,sfx=0.75,hits=0.9]
+//                              [--intro studio-ident.mp4]
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { execFileSync, execSync, spawnSync } from 'node:child_process';
@@ -71,15 +82,50 @@ const MIN_GAP = 0.15;
 const DROP = new Set(['setMusic', 'setMusicParam']);
 
 // ------------------------------------------------------------------ the shots, in order
-function shotOrder() {
+// The shots file is read here for its order, its post shots and, when it has one, its score.
+function readShots() {
   const window = {};
   new Function('window', readFileSync(FILE, 'utf8'))(window);
-  return window.__trShots.map((s) => s.id);
+  return { defs: window.__trShots, meta: window.__trMeta || {} };
 }
-const order = shotOrder();
+const { defs, meta: META } = readShots();
+const SCORE = META.score || null;
+const pad5 = (n) => String(n).padStart(5, '0');
+
+// Shots made from other shots' frames. A rewind is the shot it names, from one of its marks back
+// to its first frame, run backwards at speed and dressed as a tape being spooled.
+const FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
+for (const d of defs.filter((x) => x.post)) {
+  const { reverse, to } = d.post;
+  const src = JSON.parse(readFileSync(path.join(OUT, 'shots', `${reverse}.json`), 'utf8'));
+  const fps = src.fps, n = Math.round(d.beats * (META.beat || 0.5) * fps);
+  const last = Math.min(src.frames - 1, Math.round((src.marks?.[to] ?? src.frames / fps) * fps));
+  const tmp = path.join(OUT, 'post-tmp'), dir = path.join(OUT, 'frames', d.id);
+  for (const x of [tmp, dir]) { rmSync(x, { recursive: true, force: true }); mkdirSync(x, { recursive: true }); }
+  for (let i = 0; i < n; i++) {
+    const f = Math.round(last * (1 - i / Math.max(1, n - 1)));
+    symlinkSync(path.join(OUT, 'frames', reverse, `${pad5(f)}.jpg`), path.join(tmp, `${pad5(i)}.jpg`));
+  }
+  const fs = Math.round(src.h * 0.1);
+  const look = [
+    'hue=s=0.3', 'eq=contrast=1.12:brightness=-0.02', 'colorbalance=bs=0.08:bm=0.04:rs=-0.03',
+    // the picture wobbles in the gate as a tape does at speed
+    'crop=w=iw*0.985:h=ih*0.985:x=(iw-ow)/2*(1+sin(n*2.3)):y=(ih-oh)/2*(1+sin(n*1.7))', `scale=${src.w}:${src.h}`,
+    'noise=alls=12:allf=t',
+    existsSync(FONT) ? `drawtext=fontfile=${FONT}:text='\u25C0\u25C0':fontsize=${fs}:x=${Math.round(src.w * 0.055)}:y=${Math.round(src.h * 0.07)}:fontcolor=white@0.9:shadowcolor=black@0.55:shadowx=3:shadowy=3` : null,
+    // the same JPEG layout as the captured frames (4:2:0). A change of layout mid-sequence makes
+    // ffmpeg rebuild its filters, which restarts every frame count a trim or a fade goes by.
+    'format=yuvj420p',
+  ].filter(Boolean).join(',');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(tmp, '%05d.jpg'), '-vf', look, '-q:v', '2', '-start_number', '0', path.join(dir, '%05d.jpg')]);
+  rmSync(tmp, { recursive: true, force: true });
+  writeFileSync(path.join(OUT, 'shots', `${d.id}.json`), JSON.stringify({ id: d.id, fps, frames: n, w: src.w, h: src.h, marks: {}, sounds: [] }));
+  say(`${d.id}: ${n} frames, ${reverse} from frame ${last} back to its first`);
+}
+
 const shots = [];
 let at = 0;
-for (const id of order) {
+for (const { id } of defs) {
   const f = path.join(OUT, 'shots', `${id}.json`);
   if (!existsSync(f)) throw new Error(`no capture of "${id}" in ${OUT}/shots: run capture.mjs first`);
   const s = JSON.parse(readFileSync(f, 'utf8'));
@@ -89,6 +135,8 @@ for (const id of order) {
 }
 const TOTAL = at;
 say(`${shots.length} shots, ${TOTAL.toFixed(2)} s`);
+// where each shot sits in the film (without any ident), for social.mjs
+writeFileSync(path.join(OUT, 'timeline.json'), JSON.stringify(shots.map((s) => ({ id: s.id, at: s.at, dur: s.dur, marks: s.marks })), null, 1));
 
 // the ident, looked at now so a bad one stops the cut before the long part
 let intro = null;
@@ -125,102 +173,148 @@ for (const s of shots) {
   // a cut ends whatever the shot left running
   for (const id of open) calls.push([s.at + s.dur, 'stopLoop', [id, 0.06]]);
 }
-for (const c of CUES) {
-  const s = shots.find((x) => x.id === c.shot);
-  if (!s) continue;
-  const t = s.at + Math.min(s.dur, typeof c.t === 'function' ? c.t(s.marks) : c.t);
-  if (c.music) calls.push([t, 'setMusic', [c.music, { immediate: c.immediate ?? true, intensity: c.intensity }]]);
-  if (c.danger !== undefined || c.param) calls.push([t, 'setMusicParam', [{ ...(c.param || {}), ...(c.danger !== undefined ? { danger: c.danger } : {}) }]]);
-  if (c.play) calls.push([t, 'play', [c.play, {}]]);
+if (!SCORE) {
+  for (const c of CUES) {
+    const s = shots.find((x) => x.id === c.shot);
+    if (!s) continue;
+    const t = s.at + Math.min(s.dur, typeof c.t === 'function' ? c.t(s.marks) : c.t);
+    if (c.music) calls.push([t, 'setMusic', [c.music, { immediate: c.immediate ?? true, intensity: c.intensity }]]);
+    if (c.danger !== undefined || c.param) calls.push([t, 'setMusicParam', [{ ...(c.param || {}), ...(c.danger !== undefined ? { danger: c.danger } : {}) }]]);
+    if (c.play) calls.push([t, 'play', [c.play, {}]]);
+  }
 }
 calls.sort((a, b) => a[0] - b[0]);
 say(`${calls.length} engine calls (${thinned} repeats thinned); mix ${JSON.stringify(SETTINGS)}`);
 
 // ------------------------------------------------------------------ the soundtrack
+// Without a score of its own, one render: the shots' sounds and the cue sheet's music together.
+// With one (the shots file's __trMeta.score), three stems that are balanced afterwards:
+//   music  the score's arrangement, alone, on the film's beat grid from its first frame
+//   sfx    every sound the game made in the shots, slow motion and all, without its music
+//   hits   the designed sounds (booms, risers, a scratch, a rewind) at the times the plan gives
+// The render runs in steps of Q samples, and a call lands on the first step at or after its time.
+// music.set() starts an immediate switch 30 ms after it is called, so the score is started on a
+// step at MUSIC_CALL and its stem is cut from MUSIC_AT: the arrangement's first beat is the
+// film's first frame.
+const SR = 48000, STEP = 768;
+const MUSIC_CALL = (29 * STEP) / SR, MUSIC_AT = MUSIC_CALL + 0.03;
+let stems;
+if (SCORE) {
+  const plan = SCORE.plan(shots.map((s) => ({ id: s.id, at: s.at, dur: s.dur, marks: s.marks })), TOTAL);
+  for (const h of plan.hits) if (typeof h[0] !== 'number' || !Number.isFinite(h[0])) throw new Error(`a hit without a time: ${JSON.stringify(h)}`);
+  stems = [
+    { name: 'music', settings: { master: SETTINGS.master, music: 1, sfx: 0, ambience: 0 }, offset: MUSIC_AT,
+      calls: [[0, 'setMusic', ['hush', { immediate: true }]], [MUSIC_CALL, 'setMusic', [SCORE.music, { immediate: true, intensity: 1 }]]] },
+    { name: 'sfx', settings: { ...SETTINGS, music: 0 }, offset: 0, calls },
+    { name: 'hits', settings: {}, offset: 0, calls: [], hits: plan.hits },
+  ];
+  say(`score: "${SCORE.music}" from ${rel(path.resolve(path.dirname(FILE), SCORE.entry))}, ${plan.hits.length} designed hits`);
+} else {
+  stems = [{ name: 'mix', settings: SETTINGS, offset: 0, calls }];
+}
+
 function loadPlaywright() {
   const require = createRequire(import.meta.url);
   try { return require('playwright'); } catch { /* fall through to the global install */ }
   return require(path.join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'playwright'));
 }
+/** A 32-bit float WAV, so a stem that peaks over full scale is not clipped before the mix. */
+function wavF32(data, channels = 2) {
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVE', 8); head.write('fmt ', 12);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(3, 20); head.writeUInt16LE(channels, 22); head.writeUInt32LE(SR, 24);
+  head.writeUInt32LE(SR * channels * 4, 28); head.writeUInt16LE(channels * 4, 32); head.writeUInt16LE(32, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+}
 mkdirSync(OUT, { recursive: true });
 const bundle = path.join(OUT, 'audio-bundle.js');
-await build({ entryPoints: [path.join(root, 'src/client/src/audio/index.js')], bundle: true, format: 'iife', globalName: 'ChromaAudio', target: 'es2022', outfile: bundle, logLevel: 'error' });
+const entry = SCORE ? path.resolve(path.dirname(FILE), SCORE.entry) : path.join(root, 'src/client/src/audio/index.js');
+await build({ entryPoints: [entry], bundle: true, format: 'iife', globalName: 'ChromaAudio', target: 'es2022', outfile: bundle, logLevel: 'error' });
 const { chromium } = loadPlaywright();
 const browser = await chromium.launch();
 const mixPath = path.join(OUT, 'score-mix.wav'), wavPath = path.join(OUT, 'score.wav');
+const stemPath = (name) => path.join(OUT, `stem-${name}.wav`);
 try {
-  const page = await browser.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); });
-  await page.setContent('<!doctype html><title>score</title>');
-  await page.addScriptTag({ content: readFileSync(bundle, 'utf8') });
-  const t0 = Date.now();
-  const info = await page.evaluate(async ({ calls, total, settings }) => {
-    const SR = 48000, Q = 128;
-    // the engine's per-play variation, from a fixed seed: the same soundtrack every run
-    let seed = 0x5eed;
-    Math.random = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const ctx = new OfflineAudioContext(2, Math.ceil((total + 0.5) * SR), SR);
-    const A = window.ChromaAudio.createAudio(settings, { context: ctx });
-    A.unlock();
-    let i = 0;
-    const run = (t) => { while (i < calls.length && calls[i][0] <= t) { const [, name, args] = calls[i++]; A[name](...args); } };
-    run(0);
-    const q = 6 * Q, n = Math.floor(((total + 0.5) * SR) / q);
-    for (let k = 1; k < n; k++) {
-      const t = (k * q) / SR;
-      ctx.suspend(t).then(() => { try { run(t); A.update(q / SR); } finally { ctx.resume(); } });
-    }
-    const buf = await ctx.startRendering();
-    window.__score = buf;
-    const L = buf.getChannelData(0), R = buf.getChannelData(1);
-    let peak = 0, s2 = 0, nan = 0;
-    for (let j = 0; j < L.length; j++) {
-      const a = L[j], b = R[j];
-      if (!Number.isFinite(a) || !Number.isFinite(b)) { nan++; continue; }
-      peak = Math.max(peak, Math.abs(a), Math.abs(b)); s2 += a * a + b * b;
-    }
-    return { len: L.length, peak, rms: Math.sqrt(s2 / (2 * L.length)), nan, played: i };
-  }, { calls, total: TOTAL, settings: SETTINGS });
-  say(`score: ${info.played}/${calls.length} calls, ${(info.len / 48000).toFixed(1)} s rendered in ${((Date.now() - t0) / 1000).toFixed(1)} s; peak ${info.peak.toFixed(3)}, rms ${info.rms.toFixed(4)}, nan ${info.nan}`);
-  if (info.nan) throw new Error('the score has NaN samples');
-  // level: peaks to -1 dBFS at most, a short fade in, and out with the picture's last fade
-  const gain = Math.min(1.6, 0.89 / Math.max(1e-6, info.peak));
-  const chunks = [];
-  for (let from = 0; from < info.len; from += 48000 * 10) {
-    chunks.push(Buffer.from(await page.evaluate(({ from, gain, total }) => {
-      const buf = window.__score, SR = 48000, L = buf.getChannelData(0), R = buf.getChannelData(1);
-      const to = Math.min(L.length, from + SR * 10), out = new Int16Array((to - from) * 2);
-      const end = Math.round(total * SR), fadeOut = Math.round(1.2 * SR), fadeIn = Math.round(0.25 * SR);
-      for (let j = from; j < to; j++) {
-        let g = gain;
-        if (j < fadeIn) g *= j / fadeIn;
-        if (j > end - fadeOut) g *= Math.max(0, (end - j) / fadeOut);
-        out[(j - from) * 2] = Math.max(-1, Math.min(1, L[j] * g)) * 32767;
-        out[(j - from) * 2 + 1] = Math.max(-1, Math.min(1, R[j] * g)) * 32767;
+  for (const stem of stems) {
+    // a fresh page each: nothing one stem's engine left behind reaches the next
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); });
+    await page.setContent('<!doctype html><title>score</title>');
+    await page.addScriptTag({ content: readFileSync(bundle, 'utf8') });
+    const t0 = Date.now(), len = TOTAL + stem.offset + 0.5;
+    const info = await page.evaluate(async ({ calls, hits, len, settings, step }) => {
+      const SR = 48000;
+      // the engine's per-play variation, from a fixed seed: the same soundtrack every run
+      let seed = 0x5eed;
+      Math.random = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const ctx = new OfflineAudioContext(2, Math.ceil(len * SR), SR);
+      let i = 0;
+      if (hits && hits.length) {
+        const out = ctx.createGain();
+        out.connect(ctx.destination);
+        for (const [t, kind, ...rest] of hits) window.ChromaAudio.designed[kind](ctx, out, t, ...rest);
       }
-      const bytes = new Uint8Array(out.buffer);
-      let bin = '';
-      for (let k = 0; k < bytes.length; k += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(k, k + 0x8000));
-      return btoa(bin);
-    }, { from, gain, total: TOTAL }), 'base64'));
+      if (calls.length) {
+        const A = window.ChromaAudio.createAudio(settings, { context: ctx });
+        A.unlock();
+        const run = (t) => { while (i < calls.length && calls[i][0] <= t) { const [, name, args] = calls[i++]; A[name](...args); } };
+        run(0);
+        const n = Math.floor((len * SR) / step);
+        for (let k = 1; k < n; k++) {
+          const t = (k * step) / SR;
+          ctx.suspend(t).then(() => { try { run(t); A.update(step / SR); } finally { ctx.resume(); } });
+        }
+      }
+      const buf = await ctx.startRendering();
+      window.__stem = buf;
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      let peak = 0, s2 = 0, nan = 0;
+      for (let j = 0; j < L.length; j++) {
+        const a = L[j], b = R[j];
+        if (!Number.isFinite(a) || !Number.isFinite(b)) { nan++; L[j] = 0; R[j] = 0; continue; }
+        peak = Math.max(peak, Math.abs(a), Math.abs(b)); s2 += a * a + b * b;
+      }
+      return { len: L.length, peak, rms: Math.sqrt(s2 / (2 * L.length)), nan, played: i };
+    }, { calls: stem.calls, hits: stem.hits || [], len, settings: stem.settings, step: STEP });
+    say(`${stem.name}: ${info.played}/${stem.calls.length} calls${stem.hits ? `, ${stem.hits.length} hits` : ''}, ${(info.len / SR).toFixed(1)} s rendered in ${((Date.now() - t0) / 1000).toFixed(1)} s; peak ${info.peak.toFixed(3)}, rms ${info.rms.toFixed(4)}, nan ${info.nan}`);
+    if (info.nan) throw new Error(`the ${stem.name} stem has NaN samples`);
+    // out of the page ten seconds at a time, interleaved float, from the stem's offset on
+    const chunks = [], from0 = Math.round(stem.offset * SR), end = from0 + Math.round((TOTAL + 0.5) * SR);
+    for (let from = from0; from < Math.min(end, info.len); from += SR * 10) {
+      chunks.push(Buffer.from(await page.evaluate(({ from, to }) => {
+        const buf = window.__stem, L = buf.getChannelData(0), R = buf.getChannelData(1);
+        const out = new Float32Array((to - from) * 2);
+        for (let j = from; j < to; j++) { out[(j - from) * 2] = L[j]; out[(j - from) * 2 + 1] = R[j]; }
+        const bytes = new Uint8Array(out.buffer);
+        let bin = '';
+        for (let k = 0; k < bytes.length; k += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(k, k + 0x8000));
+        return btoa(bin);
+      }, { from, to: Math.min(from + SR * 10, end, info.len) }), 'base64'));
+    }
+    writeFileSync(stemPath(stem.name), wavF32(Buffer.concat(chunks)));
+    if (errors.length) say(`  page said: ${[...new Set(errors)].slice(0, 8).join(' | ')}`);
+    await page.close();
   }
-  const data = Buffer.concat(chunks), head = Buffer.alloc(44);
-  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVE', 8); head.write('fmt ', 12);
-  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22); head.writeUInt32LE(48000, 24);
-  head.writeUInt32LE(48000 * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
-  writeFileSync(mixPath, Buffer.concat([head, data]));
-  say(`mixed (gain ${gain.toFixed(2)})`);
-  if (errors.length) say(`page said: ${[...new Set(errors)].slice(0, 8).join(' | ')}`);
 } finally {
   await browser.close();
+}
+// the stems together: each at its weight, a short fade in, and out with the picture's last fade
+const W8 = SCORE ? { music: 1, sfx: 0.75, hits: 0.9, ...(SCORE.mix || {}) } : { mix: 1 };
+for (const kv of (arg('stems', '') || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); W8[k] = Number(v); }
+{
+  const ins = stems.flatMap((st) => ['-i', stemPath(st.name)]);
+  const g = stems.map((st, i) => `[${i}:a]atrim=end=${(TOTAL + 0.3).toFixed(3)},volume=${W8[st.name] ?? 1}[s${i}]`);
+  g.push(`${stems.map((_, i) => `[s${i}]`).join('')}amix=inputs=${stems.length}:normalize=0:duration=longest,afade=t=in:d=0.25,afade=t=out:st=${(TOTAL - 1.2).toFixed(3)}:d=1.2[m]`);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...ins, '-filter_complex', g.join(';'), '-map', '[m]', '-c:a', 'pcm_f32le', mixPath]);
+  say(`mixed ${stems.map((st) => `${st.name} ${W8[st.name] ?? 1}`).join(', ')}`);
 }
 // ------------------------------------------------------------------ mastering
 // The game's mix is built to sit under play, and swings 12 LU from the trail to the fight; a
 // trailer wants it closer. Measure after the compressor, then make up to the target.
 const COMP = 'acompressor=threshold=0.05:ratio=2:attack=10:release=250:knee=4';
-const TARGET = -15.5;
+const TARGET = META.loudness ?? -15.5;
 const CEILING = 0.84; // the limiter's, -1.5 dBFS; latency=1 keeps its 3 ms lookahead from delaying the score
 const measure = (file, filters = '') => {
   const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', `${filters ? filters + ',' : ''}ebur128=peak=true`, '-f', 'null', '-'], { encoding: 'utf8' });
@@ -255,7 +349,7 @@ for (const s of shots) {
 // The change of standard goes through RGB. With ffmpeg's default rounding that step alone costs
 // 9 dB of PSNR. With accurate rounding and full-resolution chroma the whole encode costs 0.4 dB
 // (measured against the captured frames).
-const fps = shots[0].fps, W = shots[0].w, H = shots[0].h, SR = 48000;
+const fps = shots[0].fps, W = shots[0].w, H = shots[0].h;
 const samples = (n) => Math.round((n * SR) / fps); // the sound that lasts n frames
 const fit = (matrix, range) => `scale=${W}:${H}:force_original_aspect_ratio=decrease` +
   ':flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp' +
@@ -311,10 +405,11 @@ const encode = (out, crf, audioRate, maxMbit) => execFileSync('ffmpeg', ['-y', '
   '-chroma_sample_location', 'center',
   '-c:a', 'aac', '-b:a', audioRate, '-movflags', '+faststart', out], { stdio: 'inherit' });
 const mb = (f) => `${(statSync(f).size / 1e6).toFixed(0)} MB`;
-const mp4 = path.join(OUT, 'chroma-gulch-trailer.mp4');
+const NAME = META.name || 'chroma-gulch-trailer';
+const mp4 = path.join(OUT, `${NAME}.mp4`);
 encode(mp4, 17, '192k', 20);
 say(`wrote ${rel(mp4)}: ${frames} frames, ${(frames / fps).toFixed(2)} s, ${mb(mp4)}`);
 // the same frames and sound, lighter: the difference is hard to see, and it is well under half the size
-const small = path.join(OUT, 'chroma-gulch-trailer-small.mp4');
+const small = path.join(OUT, `${NAME}-small.mp4`);
 encode(small, 23, '160k', 8);
 say(`wrote ${rel(small)}: ${mb(small)}`);

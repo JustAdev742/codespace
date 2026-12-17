@@ -28,6 +28,10 @@ const _pose = { x: 0, y: 0, z: 0, yaw: 0 };
 const _vs = { p: [0, 0, 0], q: [0, 0, 0, 1] };
 const _bs = {};
 const _e = [0, 0, 0];
+// An egg taken into the arms from further off than a hand reaches (the Snatcher's tongue, a Reel)
+// waits where it was while the tongue goes out to it, then rides it back: timed to the snatch
+// clip, which plays slower the longer the reach (chameleon.js).
+const YANK_MIN = 2.3, YANK_HOLD = 0.44, YANK_FLY = 0.16;
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e3 = new THREE.Euler();
 const ANIM = () => ({ speed: 0, vy: 0, grounded: true, sneak: false, sprint: false, swim: false, carry: 0, painting: false, dazed: false, busy: false, brace: false, shield: false, seated: false, hurt: false, mount: 0, steer: 0, aim: 0, t: 0 });
 
@@ -355,7 +359,24 @@ export class Entities {
           hv.carryCount = n + 1;
           const an = hv.model.anchors;
           parent = n === 0 || !an.carry2 ? an.carry : an.carry2;
-          root.position.set(0, 0, 0); root.rotation.z = 0;
+          root.position.set(0, 0, 0); root.rotation.set(0, root.rotation.y, 0);
+          if (v.state === EGG.NEST || v.state === EGG.LOOSE || v.state === EGG.HOARD) {
+            parent.getWorldPosition(_v);
+            const d = v.pos.distanceTo(_v);
+            if (d > YANK_MIN) v.fly = { x: v.pos.x, y: v.pos.y, z: v.pos.z, t: 0, s: 0.75 + Math.min(28, d) / 28 * 0.75 };
+          }
+          if (v.fly) {
+            const f = v.fly, k = (f.t += dt) / f.s;
+            if (k >= YANK_HOLD + YANK_FLY) v.fly = null;
+            else {
+              // the hands are the target wherever they have got to; reeled in, so slow off the mark
+              parent.getWorldPosition(_v);
+              const u = Math.max(0, (k - YANK_HOLD) / YANK_FLY), w = u * u;
+              root.position.set(f.x + (_v.x - f.x) * w, f.y + (_v.y - f.y) * w + Math.sin(u * Math.PI) * 0.3, f.z + (_v.z - f.z) * w);
+              root.rotation.x = u * 7;
+              parent = this.scene;
+            }
+          }
           break;
         }
         case EGG.CRATE: {
@@ -393,6 +414,7 @@ export class Entities {
       root.scale.setScalar(e.state === EGG.LOOSE ? this.fightK : e.state === EGG.CRATE ? CRATE_PACK.scale : 1);
       root.visible = visible;
       if (visible) root.getWorldPosition(v.pos);
+      if (e.state !== EGG.CARRIED) v.fly = null;
       v.state = e.state;
     }
   }

@@ -46,6 +46,25 @@
     #tr .tr-poster .tr-crime { font-family: var(--display); font-size: 1.9rem; line-height: 1.1; }
     #tr .tr-poster .tr-fine { font-family: var(--body); font-size: 1.05rem; margin-top: 0.8rem; color: var(--ink-2); }
     #tr .logo { font-size: 9.6rem; }
+    #tr .tr-flash { position: absolute; inset: 0; background: #fff8ea; opacity: 0; }
+    #tr .tr-slam { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--display); color: var(--paper); line-height: 1; letter-spacing: 0.035em; opacity: 0;
+      text-shadow: 0 0.05em 0 var(--wood-2), 0 0.1em 0 rgba(0, 0, 0, 0.4), 0 0 0.45em rgba(0, 0, 0, 0.6); white-space: nowrap; }
+    #tr .tr-slam .tr-w { display: inline-block; will-change: transform, opacity; }
+    #tr .tr-slamrule { height: 0.11em; width: 100%; margin-top: 0.12em; border-radius: 0.05em; transform: scaleX(0); transform-origin: inherit; box-shadow: 0 0.04em 0 rgba(0, 0, 0, 0.4); }
+    #tr .tr-slamsub { font-family: var(--body); font-weight: 600; letter-spacing: 0.3em; text-transform: uppercase; margin-top: 0.8rem; opacity: 0;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6), 0 0 16px rgba(0, 0, 0, 0.8); }
+    #tr .tr-meme { position: absolute; left: 6%; right: 6%; text-align: center; font-family: var(--body); font-weight: 600; color: #fff; line-height: 1.15; opacity: 0;
+      text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 0 #000, 0 0 14px rgba(0, 0, 0, 0.85); }
+    #tr .tr-end { position: absolute; left: 0; right: 0; top: 50%; text-align: center; opacity: 0; }
+    #tr .tr-end .logo { font-size: 8.6rem; }
+    #tr .tr-endline { font-family: var(--body); font-weight: 600; color: var(--paper); font-size: 1.55rem; letter-spacing: 0.3em; text-transform: uppercase; margin-top: 1.2rem;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.7); }
+    #tr .tr-cta { display: inline-block; font-family: var(--display); color: var(--ink); background: var(--paper); font-size: 2.3rem; letter-spacing: 0.06em; padding: 0.55rem 1.6rem 0.45rem; margin-top: 2.1rem;
+      border-radius: 6px; box-shadow: 0 5px 0 var(--wood-2), 0 10px 30px rgba(0, 0, 0, 0.5); }
+    #tr .tr-url { font-family: var(--body); font-weight: 600; color: var(--paper); font-size: 2.4rem; letter-spacing: 0.04em; margin-top: 1.3rem;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.7); }
+    #tr .tr-endfoot { font-family: var(--body); font-weight: 600; color: var(--paper); font-size: 1.1rem; letter-spacing: 0.28em; text-transform: uppercase; margin-top: 1.1rem; opacity: 0.9;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.7); }
     #tr .tr-grain { position: absolute; inset: 0; opacity: 0.05; mix-blend-mode: overlay;
       background-image: repeating-radial-gradient(circle at 17% 32%, #fff 0 1px, transparent 1px 3px); }
   `;
@@ -67,7 +86,7 @@
   for (const name of logged) {
     pass[name] = audio[name];
     audio[name] = (...args) => {
-      if (rec.on && !(name === 'setListener' && rec.listener !== 'game')) rec.calls.push([+((vt.now - rec.t0) / 1000).toFixed(3), name, JSON.parse(JSON.stringify(args))]);
+      if (rec.on && !(name === 'setListener' && rec.listener !== 'game')) rec.calls.push([T.filmNow(), name, JSON.parse(JSON.stringify(args))]);
       return name === 'play' ? true : undefined;
     };
   }
@@ -94,7 +113,7 @@
         // a hand-held jolt: smooth noise, strongest just after the hit
         const k = T.trauma * T.trauma, n = (f, o) => Math.sin(T.t * f + o) * 0.6 + Math.sin(T.t * f * 2.3 + o * 1.7) * 0.4;
         c = { ...c, p: [c.p[0] + n(31, 1) * 0.35 * k, c.p[1] + n(37, 2) * 0.3 * k, c.p[2] + n(29, 3) * 0.35 * k], at: [c.at[0] + n(23, 4) * 0.5 * k, c.at[1] + n(27, 5) * 0.4 * k, c.at[2] + n(21, 6) * 0.5 * k] };
-        T.trauma = Math.max(0, T.trauma - dt * 1.4);
+        T.trauma = Math.max(0, T.trauma - (1 / T.fps) * 1.4);
       }
       director.debugCam = c ? { x: c.p[0], y: c.p[1], z: c.p[2], tx: c.at[0], ty: c.at[1], tz: c.at[2], fov: c.fov || 50 } : null;
       T.cam = c;
@@ -106,10 +125,16 @@
     origFrame(dt, playing);
     if (rec.on && rec.listener === 'camera') {
       const p = engine.camera.position, d = T.dir();
-      rec.calls.push([+((vt.now - rec.t0) / 1000).toFixed(3), 'setListener', [p.x, p.y, p.z, Math.atan2(d[0], d[2])]]);
+      rec.calls.push([T.filmNow(), 'setListener', [p.x, p.y, p.z, Math.atan2(d[0], d[2])]]);
     }
   };
   T.dir = () => { const e = engine.camera.matrixWorld.elements; return [-e[8], -e[9], -e[10]]; };
+  // what the game has told the page since the shot began, by name, so a shot can cue on it
+  // (the page hands each event on and forgets it in the same frame)
+  T.seen = [];
+  const origEvent = director.event.bind(director);
+  director.event = (ev) => { if (rec.on) T.seen.push({ e: ev.e, t: T.t }); origEvent(ev); };
+  T.saw = (name) => T.seen.some((x) => x.e === name);
 
   /** Catmull-Rom through keyed camera positions: keys [{t, p, at, fov}], times in seconds. */
   T.path = (keys, t, k = (x) => x) => {
@@ -364,6 +389,102 @@
     }
   };
 
+  // ---------------------------------------------------------------- film time and speed
+  // A shot may run the game slower than the film (slow motion) or stop it (a freeze the camera
+  // still moves through). Film time, T.t, always moves 1/fps a frame; the game's clock moves
+  // speed/fps. Sounds are stamped on film time, so the soundtrack stays with the pictures.
+  T.sp = 1; T.vAt = 0;
+  T.filmNow = () => {
+    const v = (vt.now - T.vAt) / 1000, k = T.sp > 1e-6 ? v / T.sp : 0;
+    return +(T.t + Math.min(1 / T.fps, Math.max(0, k))).toFixed(4);
+  };
+  /** Speed through keyed points [[t, speed], ...], eased between them: a speed ramp. */
+  T.ramp = (t, keys) => {
+    if (t <= keys[0][0]) return keys[0][1];
+    for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const [a, va] = keys[i - 1], [b, vb] = keys[i]; return lerp(va, vb, smooth((t - a) / (b - a))); }
+    return keys[keys.length - 1][1];
+  };
+
+  // ---------------------------------------------------------------- the look
+  // The picture goes through a filter of its own: a sideways blur for whip pans (an SVG blur
+  // with no vertical spread), and a grade (saturation, contrast, brightness, warmth). The
+  // interface goes through the same one; the trailer's words do not.
+  root.insertAdjacentHTML('beforeend', '<div class="tr-flash"></div><svg width="0" height="0" style="position:absolute" aria-hidden="true">' +
+    '<filter id="tr-whip" x="-3%" y="0" width="106%" height="100%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="0 0"/></filter></svg>');
+  const flashEl = root.querySelector('.tr-flash'), whip = root.querySelector('#tr-whip feGaussianBlur');
+  const view = document.getElementById('view');
+  T.look = (o = {}) => {
+    const blur = o.blur || 0, parts = [];
+    whip.setAttribute('stdDeviation', `${blur.toFixed(2)} ${(blur * 0.06).toFixed(2)}`);
+    if (blur > 0.05) parts.push('url(#tr-whip)');
+    if (o.sat !== undefined && o.sat !== 1) parts.push(`saturate(${o.sat.toFixed(3)})`);
+    if (o.con !== undefined && o.con !== 1) parts.push(`contrast(${o.con.toFixed(3)})`);
+    if (o.bri !== undefined && o.bri !== 1) parts.push(`brightness(${o.bri.toFixed(3)})`);
+    if (o.sepia) parts.push(`sepia(${o.sepia.toFixed(3)})`);
+    const f = parts.join(' ');
+    for (const n of [view, document.getElementById('ui')]) if (n) n.style.filter = f;
+  };
+  /** A white flash over everything but the words, 0..1. Used once or twice a trailer, never in a run. */
+  T.flash = (a) => { flashEl.style.opacity = String(clamp(a, 0, 1)); };
+
+  // ---------------------------------------------------------------- words that hit
+  const backOut = (k) => { const c = 1.9; k = clamp(k, 0, 1) - 1; return 1 + (c + 1) * k * k * k + c * k * k; };
+  const topOf = (at) => (at === 'mid' ? '50%' : at === 'high' ? '18%' : at === 'low' ? '76%' : at);
+  /**
+   * Words slammed onto the frame: in hard (scaled down from big, a touch of overshoot), out in a
+   * tenth of a second. words: a string, or [[text, at], ...] to land word by word on the beat
+   * (at: seconds from t0), all on one line.
+   */
+  T.slam = (words, t0, t1, o = {}) => {
+    const list = typeof words === 'string' ? [[words, 0]] : words;
+    // side: 'left' or 'right' sets the words against that edge of the frame, beside a face
+    const edge = o.side === 'left' ? 'text-align:left; left:7%; right:auto; transform-origin:0 50%;' : o.side === 'right' ? 'text-align:right; right:7%; left:auto; transform-origin:100% 50%;' : '';
+    const n = el(`<div class="tr-slam" style="top:${topOf(o.at || 'mid')}; font-size:${o.size || 7}rem; ${o.color ? `color:${o.color};` : ''} ${edge}">
+      ${list.map(([w]) => `<span class="tr-w">${w}</span>`).join(' ')}
+      ${o.rule ? `<div class="tr-slamrule" style="background:${o.rule}"></div>` : ''}
+      ${o.sub ? `<div class="tr-slamsub" style="font-size:${o.subSize || 1.5}rem">${o.sub}</div>` : ''}</div>`);
+    const spans = [...n.querySelectorAll('.tr-w')], sub = n.querySelector('.tr-slamsub'), rule = n.querySelector('.tr-slamrule');
+    const from = o.from ?? 1.7, tilt = o.tilt ?? 0;
+    return T.card(n, t0, t1, { fin: 0.001, fout: o.fout ?? 0.1, pose: (node, k, lt) => {
+      spans.forEach((s, i) => {
+        const u = lt - list[i][1];
+        if (u < 0) { s.style.opacity = '0'; return; }
+        const q = clamp(u / 0.11, 0, 1);
+        s.style.opacity = String(Math.min(1, u / 0.035));
+        s.style.transform = `scale(${(from + (1 - from) * backOut(q)).toFixed(4)})`;
+      });
+      if (sub) sub.style.opacity = String(smooth((lt - (o.subAt ?? 0.25)) / 0.2));
+      if (rule) rule.style.transform = `scaleX(${ease(clamp((lt - 0.06) / 0.25, 0, 1)).toFixed(4)})`;
+      // the whole line settles with a slow push, and a jolt the moment each word lands
+      const lastLand = Math.max(...list.map(([, a]) => a).filter((a) => a <= lt), 0), j = Math.max(0, 0.12 - (lt - lastLand)) / 0.12;
+      const jx = Math.sin(lt * 97) * 6 * j, jy = Math.cos(lt * 83) * 5 * j;
+      node.style.transform = `translate(${jx.toFixed(1)}px, calc(-50% + ${jy.toFixed(1)}px)) rotate(${tilt}deg) scale(${(1 + (o.push ?? 0.04) * (lt / Math.max(0.1, t1 - t0))).toFixed(4)})`;
+    } });
+  };
+  /** Plain white words with a black edge, lower middle: a meme's caption over a frozen frame. */
+  T.meme = (text, t0, t1, o = {}) => {
+    const n = el(`<div class="tr-meme" style="top:${topOf(o.at || '80%')}; font-size:${o.size || 3.2}rem">${text}</div>`);
+    return T.card(n, t0, t1, { fin: o.fin ?? 0.08, fout: o.fout ?? 0.12, pose: (node) => { node.style.transform = 'translateY(-50%)'; } });
+  };
+  /** The end card: the name, a line, and where to play. */
+  T.endcard = (o, t0, t1) => {
+    const n = el(`<div class="tr-end">
+      <h1 class="logo"><span class="chroma">Chroma</span> Gulch</h1>
+      ${o.line ? `<div class="tr-endline">${o.line}</div>` : ''}
+      ${o.cta ? `<div class="tr-cta">${o.cta}</div>` : ''}
+      ${o.url ? `<div class="tr-url">${o.url}</div>` : ''}
+      ${o.foot ? `<div class="tr-endfoot">${o.foot}</div>` : ''}</div>`);
+    const parts = [...n.children];
+    return T.card(n, t0, t1, { fin: 0.001, fout: o.fout ?? 0.6, pose: (node, k, lt) => {
+      parts.forEach((p, i) => {
+        const u = lt - (o.stagger ?? 0.22) * i, q = clamp(u / 0.35, 0, 1);
+        p.style.opacity = String(smooth(u / 0.18));
+        p.style.transform = i === 0 ? `scale(${(1.25 - 0.25 * backOut(clamp(u / 0.3, 0, 1))).toFixed(4)})` : `translateY(${((1 - ease(q)) * 18).toFixed(1)}px)`;
+      });
+      node.style.transform = `translateY(-50%) scale(${(1 + 0.025 * (lt / Math.max(0.1, t1 - t0))).toFixed(4)})`;
+    } });
+  };
+
   // ---------------------------------------------------------------- shots
   T.ui = (on) => document.documentElement.classList.toggle('tr-clean', !on);
   /** A push-in on the game's own interface: scale s about a point of the frame ('64%', '14%'). */
@@ -382,13 +503,13 @@
   /** Set up a shot (nothing captured). */
   T.begin = async (shot) => {
     T.shot = null; T.t = 0; T.cutAt = null; T.marks = {}; T.camState = {}; T.clearCards(); T.hideMe = false; T.puppet = false; T.inputHook = null; T.botHook = null; T.trauma = 0; T.cones = null; T.overrides.clear();
-    T.bars(0); T.fade(0); T.ui(false); T.uiZoom(1);
+    T.bars(0); T.fade(0); T.ui(false); T.uiZoom(1); T.look({}); T.flash(0); T.sp = 1;
     director.debugTime = null; director.debugCam = null;
     if (shot.setup) await shot.setup(T);
     T.shot = shot;
     if (shot.cards) shot.cards(T);
     rec.calls = []; rec.listener = shot.listener || (shot.camera ? 'camera' : 'game');
-    rec.t0 = vt.now; rec.on = true;
+    rec.t0 = vt.now; T.vAt = vt.now; rec.on = true; T.seen = [];
     if (shot.start) shot.start(T);
   };
   /** One captured frame: the shot's script for this moment, then 1/fps of game time. */
@@ -397,12 +518,24 @@
     if (T.cutAt !== null && T.t >= T.cutAt - 1e-6) return false;
     if (shot.frame) shot.frame(T, T.t, dt);
     poseCards();
-    stepAnimations(1000 / T.fps);
-    await vt.advance(1000 / T.fps);
+    // the game's clock for this frame: slower than the film's in slow motion, stopped in a freeze.
+    // The sound engine gets the game's own slow-motion treatment (deeper, duller, more room).
+    const sp = shot.speed ? Math.max(0, shot.speed(T, T.t)) : 1;
+    if (rec.on && shot.slowSound !== false && Math.abs(Math.max(0.35, Math.min(1, sp)) - Math.max(0.35, Math.min(1, T.sp))) > 0.01) {
+      rec.calls.push([+T.t.toFixed(4), 'setSlowMo', [sp >= 0.999 ? 1 : Math.max(0.35, sp)]]);
+    }
+    T.sp = sp; T.vAt = vt.now;
+    stepAnimations((1000 / T.fps) * sp);
+    await vt.advance((1000 / T.fps) * sp);
     T.t += dt; T.frameNo++;
     return T.t;
   };
-  T.end = () => { rec.on = false; const calls = rec.calls; rec.calls = []; T.shot = null; return calls; };
+  T.end = () => {
+    rec.on = false; const calls = rec.calls; rec.calls = []; T.shot = null;
+    if (T.sp < 0.999) calls.push([+T.t.toFixed(4), 'setSlowMo', [1]]);
+    T.sp = 1; T.look({}); T.flash(0);
+    return calls;
+  };
   T.errors = [];
   T.notes = [];
   T.note = (...a) => T.notes.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));

@@ -50,6 +50,7 @@ on how it looks.
 | Touch | A stick wherever the left thumb lands (past its ring runs, a gentle push creeps), drag to look, and buttons that change with what you are doing: on foot, in a nest, in a fight, at the reins, in the saddle, at the plane's stick, flying with the gang. Hold Attack for the nearest bird or drag from it to aim; the ability aims the same way. Chat, emotes, the map, menus and the campfire by tap; a title or lobby taller than the phone scrolls under a finger, so does the chat's log, and a tap on the map marks a spot for the posse. On a phone: a compact HUD, the lowest graphics setting to start with, a card asking to turn the phone on its side, full screen, and a home-screen icon that opens the game on its side | `touch` (unit); `npm run touch`, a script playing with real touch events in Chromium's emulation of two phones on their side and an iPad held both ways (`TESTING.md`, section 4a) |
 | Audio | 149 effects, 10 loops and a score in 14 states that follows the phase, all synthesised in code; positional | `tools/audio-check.mjs` (78 checks; see `docs/AUDIO.md`) |
 | Trailer | About 97 seconds at 1920x1080 (1 minute 44 with the studio ident the owner supplied in front of it), plus a lighter copy for phones, cut from the running game: 25 shots, each a moment of a seeded session with bots, staged with a scripted camera, captions and where needed a debug command to reach the moment, drawn a frame at a time; the soundtrack is the game's own effects and score, rendered offline from what the game played during the shots (quick repeats of one sound thinned) and mastered to -15.5 LUFS | `tools/trailer/` (README, "The trailer"); by eye, frame sheets and a level meter; the ident's join measured: each part's sound starts on its own first frame, to the sample, and the trailer's picture is as faithful to the captured frames as it was without the ident; an independent review of the result found five faults (in the ident's static, a bitrate that would stall a stream; an encoder level above what phones promise; no true black at either end; score.wav 3 ms late; chroma siting unlabelled), all fixed and measured again |
+| Launch trailer and social cuts | An 80-second launch trailer at 1920x1080 (87 s with the studio ident in front), and a lighter copy for phones: 34 shots from a seeded session with bots, cut to a score written for it at 120 beats a minute in the game's own synthesiser, with 29 designed hits on the cuts and the game's own sounds under it, mastered to -14 LUFS; a 32-second vertical teaser for short-video apps, six clips of 4-7 s for posts, and a thumbnail; `docs/LAUNCH.md` says where to post them and what to say | `tools/trailer/hype.js`, `hype-score.js`, `social.mjs` (README, "The trailer"); every shot looked at in frame sheets at 640x360 and again at 1920x1080; the score's stems measured: the music within 10 ms of the beat, each hit on its mark; a flash check: the trailer holds two flashes in a second at most, the studio ident four (see "Known bugs"); `TESTING.md`, section 7a |
 
 ## Not built
 
@@ -111,6 +112,10 @@ Each of these needs something this workspace does not have:
   a second in all but six minutes of 29, by 0.2-0.4 s as a raid or the Roost began, and once by
   two-thirds of a second, as the second raid began. The other riders jump; your own does not.
   Half a CPU, the smallest paid plan, had none in a ten-minute test (`TESTING.md`, section 5c).
+
+- The studio ident in front of the launch trailer, the owner's own film and left as they made it,
+  flashes four times in one second (5.6-6.0 s, in its static); the guideline for viewers with
+  photosensitive epilepsy allows three. The trailer after it holds two at most (`TESTING.md`, 7a).
 
 **Low**
 

@@ -355,6 +355,18 @@ const ARR = {
   },
 };
 
+/**
+ * Adds an arrangement of its own under a new name: the trailer's score is one (tools/trailer).
+ * The game never calls this. Pattern helpers come along for it to use.
+ */
+/** A new music state, for tools that score something other than the game (the trailer). */
+export function addArrangement(name, def) {
+  if (ARR[name] || name === 'silence') throw new Error(`music: an arrangement called "${name}" exists`);
+  ARR[name] = def;
+  MUSIC_STATES.push(name);
+}
+export const PATTERNS = { travis, roll, THEME, PROGS };
+
 // ------------------------------------------------------------------- one running state
 class Arr {
   constructor(M, name, def, t, fadeIn) {

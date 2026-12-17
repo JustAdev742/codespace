@@ -836,6 +836,37 @@ Each of these was driven by a script and the result looked at, not asserted by a
   posse is waiting for the rest; six seconds in, with the second still reading, the fire waits;
   the trail begins 45 ms after the second closes theirs.
 
+## 7a. The launch trailer and its social cuts
+
+Measured on the files `tools/trailer/` made (`dist/hype`, not committed), not asserted by a test:
+
+- Every one of the 34 shots looked at in frame sheets, first at 640x360 and again at 1920x1080.
+  Those that read badly at first were restaged and looked at again: the camera sat inside the
+  buggy's roll cage for the swap, the tossed egg left the frame, the accuser stood behind the
+  campfire's flame, the zoom on the Cuckoo's card landed on the wrong column, the tally sheet was
+  too small to read, and the horse, spotted and quick-draw shots were framed too wide.
+- The score rendered as three stems and measured: the music's onsets fall within 10 ms of the
+  eighth-note grid at 120 beats a minute; each of the 29 designed hits starts on the mark its shot
+  set (2.50, 7.96, 24.00, 31.43, 37.90, 41.99, 47.30, 50.33, 51.99, 59.43, 60.33, 68.00 and
+  73.59 s among them). The game's own sounds sat 19-26 dB under the music in the heist and were
+  raised by about 5 dB.
+- Loudness of the whole file, ident included: -14.1 LUFS, range 5.9 LU; the score's peak is
+  -1.3 dBFS. Streams: H.264 High at level 4.1, 1920x1080 at 30 frames a second, BT.709 at
+  limited range; AAC-LC at 48 kHz, stereo.
+- Flashes, by a check that follows WCAG 2.3.1 on an 8x4 grid of the frame (a flash is a pair of
+  opposing changes of 0.1 in relative luminance with the darker side under 0.8): the trailer holds
+  at most four changes, two flashes, in any one second. The studio ident in front holds eight,
+  four flashes, in the seconds that start between 5.63 and 6.03 s, over the limit of three. It is
+  the owner's film and left as they made it.
+- Found and fixed while cutting: the rewind's frames were saved with full colour resolution
+  (JPEG 4:4:4) and the rest at 4:2:0. ffmpeg rebuilds its filters when the format changes in the
+  middle of a sequence, and that restarts the frame counts its trims and fades go by: the vertical
+  teaser came out 24 s long, made of the wrong shots, and the trailer's fades would have landed
+  wrong. The rewind is now written at 4:2:0 like the rest, and the teaser runs its 32 s.
+- The vertical teaser (1080x1920, 32 s), the six clips and the thumbnail looked at frame by frame
+  in sheets. Over a bright shot (the tally's paper, the sky behind the horse) the words above and
+  below the film were hard to read; a dark band behind them fixed it.
+
 ## 8. Accessibility
 
 ```bash

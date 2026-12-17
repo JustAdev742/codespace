@@ -25,6 +25,10 @@ const root = path.resolve(here, '..', '..');
 const { chromium } = createRequire(import.meta.url)('playwright');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const W = Number(arg('w', 1920)), H = Number(arg('h', 1080)), Q = arg('q', 'high'), FPS = Number(arg('fps', 30));
+// The page is laid out as a window this wide (CSS pixels) and drawn at W x H device pixels, so the
+// HUD and the cards are the same size against the picture in a quick low-resolution check as in
+// the full render, and they read in a trailer the way they read in a 1280x720 window.
+const CSSW = Number(arg('cssw', 1280)), CSSH = Math.round((CSSW * H) / W), DPR = W / CSSW;
 const OUT = path.resolve(root, arg('out', 'dist/trailer'));
 const FILE = path.resolve(root, arg('file', 'tools/trailer/shots.js'));
 const STILLS = Number(arg('stills', 0));
@@ -48,7 +52,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 let failed = false;
 try {
   // the game's pages forbid inline scripts; the stage hand and the shots are added as such
-  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, bypassCSP: true });
+  const page = await browser.newPage({ viewport: { width: CSSW, height: CSSH }, deviceScaleFactor: DPR, bypassCSP: true });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('[trailer]')) errors.push(m.text()); });
@@ -60,15 +64,14 @@ try {
     const c = window.__cg;
     c.settings.dynamicRes = false; c.engine.scale = 1; c.engine.resize();
     c.settings.reduceMotion = false;
-    // the HUD and the words on screen keep the size they have at 1280x720, whatever the frame size
-    document.documentElement.style.fontSize = `${(16 * window.innerHeight) / 720}px`;
     window.__vt.start();
     window.__trFps = fps;
   }, FPS);
   await page.addScriptTag({ path: path.join(here, 'stage.js') });
   await page.addScriptTag({ path: FILE });
   await page.evaluate((fps) => { window.__tr.fps = fps; }, FPS);
-  const ids = await page.evaluate(() => window.__trShots.map((s) => s.id));
+  // shots made afterwards from other shots' frames (a rewind) are cut.mjs's to make, not drawn here
+  const ids = await page.evaluate(() => window.__trShots.filter((s) => !s.post).map((s) => s.id));
   const run = ONLY ? ids.filter((id) => ONLY.includes(id)) : ids;
   if (ONLY) for (const id of ONLY) if (!ids.includes(id)) throw new Error(`no shot called ${id} (there are: ${ids.join(', ')})`);
   mkdirSync(path.join(OUT, 'shots'), { recursive: true });

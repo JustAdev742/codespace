@@ -200,6 +200,29 @@ phones. The capture took about twenty minutes on four cores with the software re
 `node tools/trailer/cut.mjs --intro studio-ident.mp4` opens the trailer on a studio ident,
 fitted to its size, frame rate, colour and loudness. The ident is not in the repository.
 
+**The launch trailer** is a second shots file, `tools/trailer/hype.js`: 80 seconds cut to a beat
+sheet at 120 BPM, with its own score (`hype-score.js`). The score is an arrangement for the game's
+music engine, composed bar by bar against the cut, plus designed hits (booms, risers, a record
+scratch, a tape rewind) synthesised on the marks the shots leave. Music, game sounds and hits are
+rendered as three stems and mixed, then mastered to -14 LUFS:
+
+```bash
+node tools/trailer/capture.mjs --file tools/trailer/hype.js --out dist/hype
+```
+
+```bash
+node tools/trailer/cut.mjs --file tools/trailer/hype.js --out dist/hype --intro studio-ident.mp4
+```
+
+```bash
+node tools/trailer/social.mjs --out dist/hype
+```
+
+The film is `dist/hype/chroma-gulch-launch-trailer.mp4`, with a lighter `-small` copy.
+`social.mjs` recuts it for feeds, without the ident, into `dist/hype/social/`: a 1080x1920
+vertical teaser that opens on its hook, short 1280x720 loops, and a thumbnail. How to use them is
+in [`docs/LAUNCH.md`](docs/LAUNCH.md).
+
 ## Where things are
 
 - `docs/ARCHITECTURE.md` - how it is built and why
