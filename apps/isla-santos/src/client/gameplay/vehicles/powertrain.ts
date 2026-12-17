@@ -59,6 +59,18 @@ export class Powertrain {
     this.#inGear = 0;
   }
 
+  /** Straight into the gear a car already rolling at this wheel speed (rad/s) would be in. */
+  engageAt(wheelOmega: number): void {
+    const red = this.#def.engine.redlineRpm;
+    let g = 1;
+    while (g < this.gearCount && this.wheelRpm(wheelOmega, g) > red * 0.5) g++;
+    this.gear = g;
+    this.#nextGear = g;
+    this.shifting = 0;
+    this.#inGear = 0;
+    this.rpm = Math.max(this.#def.engine.idleRpm, Math.min(red, this.wheelRpm(wheelOmega, g)));
+  }
+
   /**
    * Advances the engine and gearbox one step and returns the total drive torque at the driven
    * wheels (N·m; negative in reverse).

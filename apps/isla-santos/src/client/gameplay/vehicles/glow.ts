@@ -3,6 +3,9 @@
  * one draw call. Cars add their lit lamps each frame (world position, colour times strength,
  * size in metres); the points are drawn additively, sized with distance like the lamp itself,
  * and hidden behind whatever stands in front of the lamp.
+ *
+ * Turn indicators are halos only (the body textures have no indicator lamps to light): amber,
+ * at the corners of the car, flashing in step with blinkOn().
  */
 import * as THREE from 'three';
 
@@ -30,6 +33,14 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+
+/** Colour times strength of a turn indicator's halo. */
+export const INDICATOR_COLOR: readonly [number, number, number] = [1.5, 0.62, 0.04];
+
+/** Is an indicator lit at time t (s)? 1.5 flashes a second, on for a little over half of each. */
+export function blinkOn(t: number): boolean {
+  return (t * 1.5) % 1 < 0.55;
+}
 
 export class LampGlow {
   readonly points: THREE.Points;
