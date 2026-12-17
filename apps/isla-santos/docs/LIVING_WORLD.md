@@ -256,8 +256,10 @@ are cleaned up.
     fanning out to most of the road, the kerb side reaching further), warm for halogen and cold
     for LED lamps by model (`TrafficModel.beam`), and culled on its own so a car just behind the
     camera still lights the road ahead of it. Traffic under physics keeps its pool. Under the
-    night exposure (3.1) a pool lifts dark asphalt from about 25 to 90 of 255; the first version
-    added 0.5 and painted white fans on the road.
+    night exposure (3.1) a pool lifted dark asphalt from about 25 to 90 of 255; the first version
+    added 0.5 and painted white fans on the road. With the street-level city light merged
+    (17 Dec), downtown at 21:30 the plain road is about 25–45 of 255 per channel (warm) and a
+    pool about 57–81, sampled from a screenshot of the Saltillo Avenue junction.
   - Brake lights follow the agent's deceleration.
   - Indicators blink before turns and lane changes (`glow.ts` `blinkOn`, INDICATOR_COLOR), and
     hazards blink after a crash.
