@@ -176,18 +176,22 @@ export class AudioSystem implements System, AudioApi {
     });
     this.#applyVolumes();
 
-    if (ctx.state !== 'running') {
-      // Browsers start audio only after a user gesture.
-      const unlock = () => {
-        void ctx.resume().then(() => {
-          if (ctx.state === 'running') for (const off of this.#unlockListeners.splice(0)) off();
-        });
-      };
-      for (const type of ['pointerdown', 'keydown', 'touchstart'] as const) {
-        window.addEventListener(type, unlock, { capture: true });
-        this.#unlockListeners.push(() => window.removeEventListener(type, unlock, { capture: true }));
-      }
+    // Browsers start audio only after a user gesture, and iOS stops it again ("interrupted") after
+    // a phone call, Siri or a visit to the home screen. So the listeners stay for the life of the
+    // system and resume the context on any later gesture while it is not running. Safari counts
+    // touchend and click as gestures but not touchstart, so all of them are listened for.
+    const unlock = (): void => {
+      if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
+    };
+    for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'] as const) {
+      window.addEventListener(type, unlock, { capture: true, passive: true });
+      this.#unlockListeners.push(() => window.removeEventListener(type, unlock, { capture: true }));
     }
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') unlock();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    this.#unlockListeners.push(() => document.removeEventListener('visibilitychange', onVisible));
   }
 
   #applyVolumes(): void {

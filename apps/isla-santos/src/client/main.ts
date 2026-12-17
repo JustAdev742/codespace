@@ -3,6 +3,7 @@ import type { BootOptions, GameMode } from './boot';
 import { debugApi, registerDebug } from './core/debug';
 import { setStageSideways, wantsSideways } from './core/device';
 import { Engine } from './core/engine';
+import { setModelTextureLimit } from './core/gltf';
 import { Input, InputToken } from './core/input';
 import { Settings, SettingsToken } from './core/settings';
 import { registerGameplay } from './gameplay';
@@ -38,6 +39,7 @@ async function boot(): Promise<void> {
   const engine = new Engine();
   const settings = engine.ctx.provide(SettingsToken, new Settings());
   settings.bindEvents(engine.events);
+  setModelTextureLimit(settings.quality.modelTextureSize);
   // A phone held upright plays sideways (core/device): turn the stage before anything is drawn
   // in it, the loading screen included. The UI keeps it in step from then on.
   setStageSideways(wantsSideways(settings.values.sideways));

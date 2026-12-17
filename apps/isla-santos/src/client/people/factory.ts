@@ -24,6 +24,7 @@
  */
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { LimitedTextureLoader } from '../core/gltf';
 import { analyseSkeletal, SkeletalCharacter, type SkeletalTemplate } from '../gameplay/character/skeletal';
 import { bakeJoints, bakePositions, smoothNormals, snapWeights, underClothWeights, visibleIndex, visibleLodIndex, visibleTriangles, type MorphWeights } from './bake';
 import type { ItemData, KitItemInfo, PeopleKit, Sex, SexKit, Slot } from './kit';
@@ -219,7 +220,7 @@ export class PeopleFactory {
   /** Every person made and not yet disposed. */
   readonly live = new Set<Person>();
   readonly #textures = new Map<string, THREE.Texture>();
-  readonly #loader = new THREE.TextureLoader();
+  readonly #loader = new LimitedTextureLoader();
   readonly #maxPresets: number;
   #clock = 0;
 

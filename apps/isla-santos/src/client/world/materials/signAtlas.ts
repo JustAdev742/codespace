@@ -169,5 +169,11 @@ export function createSignAtlas(cell: number, anisotropy: number): SignAtlas {
   texture.generateMipmaps = true;
   texture.anisotropy = Math.min(4, anisotropy);
   texture.needsUpdate = true;
+  // Drawn once: after the upload the canvas is only memory (several MB on a phone), so shrink it.
+  // Nothing uploads this texture again; a lost graphics context reloads the page.
+  texture.onUpdate = () => {
+    texture.onUpdate = null;
+    canvas.width = canvas.height = 1;
+  };
   return { texture, cell };
 }

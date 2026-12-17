@@ -47,16 +47,49 @@ export interface GroundTextures {
 
 const SIZE = 1024;
 
+/**
+ * Images decoding at once. Each holds its file, a decoded bitmap and its pixels read back; a
+ * few dozen at once (every ground and facade layer) made a phone's memory peak at start.
+ */
+const DECODES_AT_ONCE = 2;
+let decoding = 0;
+const waiting: (() => void)[] = [];
+/** One canvas per size, shared: drawing and reading back happen with nothing in between. */
+const canvases = new Map<number, CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D>();
+
+function canvas2d(size: number): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
+  let g = canvases.get(size);
+  if (!g) {
+    // OffscreenCanvas arrived in Safari 16.4; a page canvas does the same work before that.
+    const canvas = typeof OffscreenCanvas !== 'undefined'
+      ? new OffscreenCanvas(size, size)
+      : Object.assign(document.createElement('canvas'), { width: size, height: size });
+    const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    if (!ctx) throw new Error('[world] no 2D canvas to decode textures with');
+    canvases.set(size, (g = ctx));
+  }
+  return g;
+}
+
 /** Fetch an image and return its RGBA pixels at size × size. */
 export async function decode(url: string, size = SIZE): Promise<Uint8ClampedArray> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`[world] texture ${url}: HTTP ${res.status}`);
-  const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const canvas = new OffscreenCanvas(size, size);
-  const g = canvas.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(bmp, 0, 0, size, size);
-  bmp.close();
-  return g.getImageData(0, 0, size, size).data;
+  if (decoding >= DECODES_AT_ONCE) await new Promise<void>((go) => waiting.push(go));
+  decoding++;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`[world] texture ${url}: HTTP ${res.status}`);
+    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const g = canvas2d(size);
+    g.clearRect(0, 0, size, size);
+    g.drawImage(bmp, 0, 0, size, size);
+    bmp.close();
+    return g.getImageData(0, 0, size, size).data;
+  } finally {
+    decoding--;
+    waiting.shift()?.();
+    // The last decode lets the canvases go.
+    if (decoding === 0 && waiting.length === 0) canvases.clear();
+  }
 }
 
 /** Mean linear colour of an sRGB RGBA8 image (every 16th pixel of every 16th row). */
@@ -79,28 +112,28 @@ export function meanLinear(px: Uint8ClampedArray, out: THREE.Vector3, size = SIZ
 }
 
 /** Fetch and pack all layers. `base` is the public URL prefix (import.meta.env.BASE_URL). */
-export async function loadGroundTextures(base: string, anisotropy: number, onLayer?: (done: number, total: number) => void): Promise<GroundTextures> {
+export async function loadGroundTextures(base: string, anisotropy: number, size = SIZE, onLayer?: (done: number, total: number) => void): Promise<GroundTextures> {
   const t0 = performance.now();
   const n = GROUND_LAYERS.length;
-  const diff = new Uint8Array(SIZE * SIZE * 4 * n);
-  const norm = new Uint8Array(SIZE * SIZE * 4 * n);
+  const diff = new Uint8Array(size * size * 4 * n);
+  const norm = new Uint8Array(size * size * 4 * n);
   let done = 0;
   const mean = GROUND_LAYERS.map(() => new THREE.Vector3());
   await Promise.all(
     GROUND_LAYERS.map(async (l, i) => {
       const [d, nm] = await Promise.all([
-        decode(`${base}assets/textures/${l.file}_diff_1k.jpg`),
-        decode(`${base}assets/textures/${l.file}_nor_gl_1k.jpg`),
+        decode(`${base}assets/textures/${l.file}_diff_1k.jpg`, size),
+        decode(`${base}assets/textures/${l.file}_nor_gl_1k.jpg`, size),
       ]);
-      diff.set(d, i * SIZE * SIZE * 4);
-      norm.set(nm, i * SIZE * SIZE * 4);
-      meanLinear(d, mean[i]!);
+      diff.set(d, i * size * size * 4);
+      norm.set(nm, i * size * size * 4);
+      meanLinear(d, mean[i]!, size);
       onLayer?.(++done, n);
     }),
   );
   const out: GroundTextures = {
-    diffuse: makeArrayTexture(diff, SIZE, n, true, anisotropy),
-    normal: makeArrayTexture(norm, SIZE, n, false, anisotropy),
+    diffuse: makeArrayTexture(diff, size, n, true, anisotropy),
+    normal: makeArrayTexture(norm, size, n, false, anisotropy),
     scale: GROUND_LAYERS.map((l) => 1 / l.size),
     rough: GROUND_LAYERS.map((l) => l.rough),
     tint: GROUND_LAYERS.map((l) => new THREE.Vector3(...l.tint)),

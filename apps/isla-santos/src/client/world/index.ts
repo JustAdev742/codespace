@@ -49,12 +49,13 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   const t0 = performance.now();
   const seed = Number(params.get('seed') ?? 1) || 1;
   const cores = navigator.hardwareConcurrency || 4;
-  const workers = Math.max(1, Math.min(4, Number(params.get('workers') ?? 0) || cores - 1));
+  // Each worker generates its own copy of the island: a phone keeps one (settings.ts).
+  const workers = Math.max(1, Math.min(q.worldWorkers, Number(params.get('workers') ?? 0) || cores - 1));
   const pool = new CellWorkerPool(workers, seed);
-  const textures = loadGroundTextures(import.meta.env.BASE_URL, q.anisotropy);
-  // Facade layers: 512 px on the two lower profiles (a quarter of the memory), 1024 px above.
-  const detailed = q.level === 'high' || q.level === 'ultra';
-  const facadeTextures = loadFacadeTextures(import.meta.env.BASE_URL, q.anisotropy, detailed ? 1024 : 512);
+  // Texture layers decode one after another (ground first), so a phone never holds dozens of
+  // decoded images at once.
+  const textures = loadGroundTextures(import.meta.env.BASE_URL, q.anisotropy, q.groundTextureSize);
+  const facadeTextures = textures.then(() => loadFacadeTextures(import.meta.env.BASE_URL, q.anisotropy, q.facadeTextureSize));
 
   progress(0.05, 'Generating Isla Santos: terrain, roads and city');
   await nextFrame();
@@ -74,10 +75,10 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   const physics = ctx.tryGet(PhysicsToken) ?? null;
   const mask = createFarMask();
   const overlay = createOverlay(q.anisotropy);
-  const signs = createSignAtlas(q.level === 'low' ? 192 : detailed ? 384 : 256, q.anisotropy);
-  // What shows behind shop and lobby glass; half size on the low profile (phones).
+  const signs = createSignAtlas(q.signCell, q.anisotropy);
+  // What shows behind shop and lobby glass; half size on the low profile and on phones.
   t = performance.now();
-  const interior = createInteriorAtlas(q.level === 'low' ? 0.5 : 1, q.anisotropy);
+  const interior = createInteriorAtlas(q.interiorAtlasScale, q.anisotropy);
   startup.interiorAtlas = performance.now() - t;
   const facade = createFacadeMaterial(facadeTex, signs.texture, interior);
   const materials = createGroundMaterials(tex, mask, overlay, facade);

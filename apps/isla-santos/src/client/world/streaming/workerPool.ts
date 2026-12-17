@@ -45,6 +45,12 @@ export class CellWorkerPool {
               resolve();
               return;
             }
+            // The worker answers a failed `init` (it has no job id) with an error message rather
+            // than throwing, so without this the loading screen would wait for it forever.
+            if (m.type === 'error' && !slot.ready) {
+              reject(new Error(`[world] cell worker failed to start: ${m.message}`));
+              return;
+            }
             this.#onMessage(slot, m);
           };
           worker.onerror = (ev) => {

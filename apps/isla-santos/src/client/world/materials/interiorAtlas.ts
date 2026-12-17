@@ -1138,6 +1138,12 @@ export function createInteriorAtlas(scale: number, anisotropy: number): Interior
   texture.flipY = false;
   texture.premultiplyAlpha = false;
   texture.needsUpdate = true;
+  // Drawn once: after the upload the canvas is only memory (several MB on a phone), so shrink it.
+  // Nothing uploads this texture again; a lost graphics context reloads the page.
+  texture.onUpdate = () => {
+    texture.onUpdate = null;
+    canvas.width = canvas.height = 1;
+  };
   const table = new THREE.DataTexture(shopTable(), TABLE_W, TABLE_H, THREE.RGBAFormat, THREE.UnsignedByteType);
   table.magFilter = table.minFilter = THREE.NearestFilter;
   table.generateMipmaps = false;

@@ -127,7 +127,19 @@ interface CellState {
   busy: boolean;
   /** Last update stamp that wanted this cell. */
   stamp: number;
+  /** Failed jobs in a row, and how many more plans to wait before trying the cell again. */
+  failures: number;
+  cooldown: number;
 }
+
+/**
+ * A cell whose job failed waits 8, 16, 32... plans before it is tried again, up to about half a
+ * minute at 60 plans a second. Counting plans rather than time keeps the planner deterministic;
+ * a failure caused by memory pressure gets another chance, a cell that always fails stops
+ * flooding the workers and the console.
+ */
+const RETRY_FIRST = 8;
+const RETRY_MAX = 2048;
 
 /** Missing cells (nothing drawn) and missing colliders come before refinements of drawn cells. */
 const REFINE_PENALTY = 400;
@@ -286,7 +298,7 @@ export class StreamingPlanner {
     for (const [key, w] of want) {
       let c = this.#cells.get(key);
       if (!c) {
-        c = { key, cx: w.cx, cz: w.cz, shownLod: -1, physics: false, jobLod: -1, jobPhysics: false, busy: false, stamp };
+        c = { key, cx: w.cx, cz: w.cz, shownLod: -1, physics: false, jobLod: -1, jobPhysics: false, busy: false, stamp, failures: 0, cooldown: 0 };
         this.#cells.set(key, c);
       }
       c.stamp = stamp;
@@ -295,6 +307,10 @@ export class StreamingPlanner {
       if (!needVisual && !needPhysics) continue;
       pendingCount++;
       if (c.busy) continue;
+      if (c.cooldown > 0) {
+        c.cooldown--;
+        continue;
+      }
       candidates.push({ key, cx: c.cx, cz: c.cz, lod: needVisual ? w.lod : -1, physics: needPhysics, priority: w.priority });
     }
     candidates.sort((a, b) => a.priority - b.priority || a.key - b.key);
@@ -321,16 +337,20 @@ export class StreamingPlanner {
     const c = this.#cells.get(key);
     if (!c) return { visual: false, physics: false };
     c.busy = false;
+    c.failures = 0;
     const keep = { visual: lod >= 0 && c.stamp === this.#stamp, physics: physics && c.stamp === this.#stamp };
     if (keep.visual) c.shownLod = lod;
     if (keep.physics) c.physics = true;
     return keep;
   }
 
-  /** A job failed or was cancelled: the cell may be requested again. */
+  /** A job failed or was cancelled: the cell is requested again after a growing wait. */
   fail(key: number): void {
     const c = this.#cells.get(key);
-    if (c) c.busy = false;
+    if (!c) return;
+    c.busy = false;
+    c.failures++;
+    c.cooldown = Math.min(RETRY_MAX, RETRY_FIRST << Math.min(c.failures - 1, 16));
   }
 
   /** Forget everything (quality change or world reload); the caller must drop its own resources. */

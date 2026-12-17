@@ -46,6 +46,18 @@
         </div>
       </div>
     </div>
+    <script>
+      // Runs before the game's own code: if that fails to load or start (an old browser, a lost
+      // download), the loading screen says so instead of stopping where the bar was.
+      (function () {
+        function show(message) {
+          var el = document.getElementById('boot-error');
+          if (el && !el.textContent) el.textContent = String(message || 'The game could not start.');
+        }
+        window.addEventListener('error', function (e) { show(e.message || (e.error && e.error.message)); });
+        window.addEventListener('unhandledrejection', function (e) { var r = e.reason; show(r && r.message ? r.message : r); });
+      })();
+    </script>
     <script type="module" src="/src/client/main.ts"></script>
   </body>
 </html>

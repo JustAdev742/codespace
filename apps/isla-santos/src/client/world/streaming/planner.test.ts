@@ -168,13 +168,32 @@ describe('streaming planner', () => {
     expect(p.counts().tracked).toBe(0);
   });
 
-  it('allows a failed job to be retried', () => {
+  it('retries a failed job after a wait that doubles with each failure in a row', () => {
     const p = new StreamingPlanner(config());
     const j = p.update([cam(128, 128)], 1).jobs[0]!;
     expect(p.busy(j.cx, j.cz)).toBe(true);
+    /** Plans until the planner hands out this cell again (other cells get the slot meanwhile). */
+    const plansUntilRetry = (): number => {
+      for (let n = 1; n <= 100; n++) {
+        const jobs = p.update([cam(128, 128)], 1).jobs;
+        const mine = jobs.find((x) => x.key === j.key);
+        if (mine) return n;
+        for (const o of jobs) p.complete(o.key, o.lod, o.physics);
+      }
+      return -1;
+    };
     p.fail(j.key);
-    const again = p.update([cam(128, 128)], 1).jobs[0]!;
-    expect(again.key).toBe(j.key);
+    expect(p.busy(j.cx, j.cz)).toBe(false);
+    const first = plansUntilRetry();
+    p.fail(j.key);
+    const second = plansUntilRetry();
+    expect(first).toBeGreaterThan(1);
+    expect(second).toBe(2 * first - 1);
+    // A success clears the count: the next failure waits the first, short time again.
+    p.complete(j.key, 0, true);
+    p.update([cam(20_000, 20_000)], 0);
+    const k = p.update([cam(128, 128)], 1).jobs[0]!;
+    expect(k.key).toBe(j.key);
   });
 
   it('is deterministic for the same inputs', () => {

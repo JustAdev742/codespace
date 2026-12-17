@@ -1,5 +1,5 @@
 import { token } from './context';
-import { touchFirstDevice } from './device';
+import { phoneDevice, touchFirstDevice } from './device';
 import type { EventBus } from './events';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
@@ -31,6 +31,18 @@ export interface QualityProfile {
   reflections: 'off' | 'probe' | 'probe+ssr';
   volumetricClouds: boolean;
   waterQuality: 'low' | 'high';
+  /** Ground texture layers, px square (ten layers, colour and normal: 107 MB with mips at 1024). */
+  groundTextureSize: number;
+  /** Facade texture layers, px square. */
+  facadeTextureSize: number;
+  /** The shop interior atlas: 1 is 2048 px square. */
+  interiorAtlasScale: number;
+  /** Sign atlas cell, px. */
+  signCell: number;
+  /** Longest side of a model's texture, px: larger ones are scaled down as they load. */
+  modelTextureSize: number;
+  /** World cell workers at most. Each generates its own copy of the island (50-150 MB). */
+  worldWorkers: number;
 }
 
 export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
@@ -40,6 +52,7 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
     ambientOcclusion: 'off', bloom: false, antialias: 'fxaa', viewDistance: 600, lodBias: 0.7,
     vegetationDensity: 0.35, propDensity: 0.4, pedestrianBudget: 30, trafficBudget: 20, anisotropy: 2,
     reflections: 'off', volumetricClouds: false, waterQuality: 'low',
+    groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, worldWorkers: 4,
   },
   medium: {
     level: 'medium', renderScale: 1, maxPixelRatio: 1,
@@ -47,6 +60,7 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
     ambientOcclusion: 'low', bloom: true, antialias: 'smaa', viewDistance: 900, lodBias: 1,
     vegetationDensity: 0.6, propDensity: 0.7, pedestrianBudget: 60, trafficBudget: 40, anisotropy: 4,
     reflections: 'probe', volumetricClouds: false, waterQuality: 'high',
+    groundTextureSize: 1024, facadeTextureSize: 512, interiorAtlasScale: 1, signCell: 256, modelTextureSize: 4096, worldWorkers: 4,
   },
   high: {
     level: 'high', renderScale: 1, maxPixelRatio: 1.5,
@@ -54,6 +68,7 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
     ambientOcclusion: 'high', bloom: true, antialias: 'smaa', viewDistance: 1400, lodBias: 1.3,
     vegetationDensity: 0.85, propDensity: 1, pedestrianBudget: 100, trafficBudget: 60, anisotropy: 8,
     reflections: 'probe', volumetricClouds: true, waterQuality: 'high',
+    groundTextureSize: 1024, facadeTextureSize: 1024, interiorAtlasScale: 1, signCell: 384, modelTextureSize: 4096, worldWorkers: 4,
   },
   ultra: {
     level: 'ultra', renderScale: 1, maxPixelRatio: 2,
@@ -61,8 +76,21 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
     ambientOcclusion: 'high', bloom: true, antialias: 'smaa', viewDistance: 2200, lodBias: 1.7,
     vegetationDensity: 1, propDensity: 1, pedestrianBudget: 160, trafficBudget: 90, anisotropy: 16,
     reflections: 'probe+ssr', volumetricClouds: true, waterQuality: 'high',
+    groundTextureSize: 1024, facadeTextureSize: 1024, interiorAtlasScale: 1, signCell: 384, modelTextureSize: 4096, worldWorkers: 4,
   },
 };
+
+/**
+ * What a phone or tablet may hold at any level. iOS closes a browser tab that takes much more
+ * than a gigabyte or so (WebGL, decoded images, every worker's heap and the page's together),
+ * and measured on an iPhone profile the medium level peaked near 1.6 GB: four copies of the
+ * generated island (the page and three workers), 254-366 MB of textures and 48 images decoding
+ * at once. Each world worker is a full copy of the island, so a phone keeps one.
+ */
+const TOUCH_MEMORY = {
+  phone: { groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, worldWorkers: 1, shadowMapSize: 1024 },
+  tablet: { groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, worldWorkers: 2, shadowMapSize: 2048 },
+} as const;
 
 export interface UserSettings {
   quality: QualityLevel;
@@ -149,10 +177,7 @@ export class Settings {
     const base = QUALITY_PROFILES[this.#values.quality];
     if (!this.#touchFirst || typeof window === 'undefined') return base;
     let q = this.#touchProfiles.get(base.level);
-    if (!q) this.#touchProfiles.set(base.level, (q = { ...base }));
-    const budget = TOUCH_PIXEL_BUDGET[base.level];
-    const css = Math.max(1, window.innerWidth * window.innerHeight);
-    q.maxPixelRatio = Math.max(base.maxPixelRatio, Math.min(budget.ratio, Math.sqrt(budget.pixels / css)));
+    if (!q) this.#touchProfiles.set(base.level, (q = touchProfile(base)));
     return q;
   }
 
@@ -189,3 +214,26 @@ export class Settings {
 }
 
 export const SettingsToken = token<Settings>('settings');
+
+/**
+ * A level as a phone or tablet runs it: its pixel budget, and what it may hold (TOUCH_MEMORY).
+ * The screen's size, not the window's, sets the pixel ratio, so it does not step while the
+ * browser's toolbars slide or the phone turns; the ratio moves in quarter steps.
+ */
+function touchProfile(base: QualityProfile): QualityProfile {
+  const memory = phoneDevice() ? TOUCH_MEMORY.phone : TOUCH_MEMORY.tablet;
+  const budget = TOUCH_PIXEL_BUDGET[base.level];
+  const css = typeof screen !== 'undefined' && screen.width > 0 ? screen.width * screen.height : Math.max(1, window.innerWidth * window.innerHeight);
+  const ratio = Math.floor(Math.min(budget.ratio, Math.sqrt(budget.pixels / css)) * 4) / 4;
+  return {
+    ...base,
+    maxPixelRatio: Math.max(base.maxPixelRatio, ratio),
+    shadows: { ...base.shadows, mapSize: Math.min(base.shadows.mapSize, memory.shadowMapSize) },
+    groundTextureSize: Math.min(base.groundTextureSize, memory.groundTextureSize),
+    facadeTextureSize: Math.min(base.facadeTextureSize, memory.facadeTextureSize),
+    interiorAtlasScale: Math.min(base.interiorAtlasScale, memory.interiorAtlasScale),
+    signCell: Math.min(base.signCell, memory.signCell),
+    modelTextureSize: Math.min(base.modelTextureSize, memory.modelTextureSize),
+    worldWorkers: Math.min(base.worldWorkers, memory.worldWorkers),
+  };
+}

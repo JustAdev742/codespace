@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { token, type Context } from '../core/context';
 import { Phase, ProfilerToken, type System } from '../core/engine';
 import type { Profiler } from '../core/profiler';
-import { SettingsToken, type Settings } from '../core/settings';
+import { SettingsToken, type QualityLevel, type Settings } from '../core/settings';
 
 /**
  * A render pipeline turns (scene, camera) into pixels. The default draws straight to the
@@ -31,6 +31,8 @@ export class RenderSystem implements System {
   #settings!: Settings;
   #width = 1;
   #height = 1;
+  #pixelRatio = 0;
+  #resizeQueued = false;
   readonly #resizeObserver: ResizeObserver;
   /** Called after every rendered frame (screenshot hooks, UI sync). */
   readonly afterRender = new Set<() => void>();
@@ -55,9 +57,39 @@ export class RenderSystem implements System {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.2, 24000);
     this.camera.position.set(0, 60, 120);
 
-    this.#resizeObserver = new ResizeObserver(() => this.resize());
+    // A phone's toolbars slide and its screen turns in many small steps: resize once a frame.
+    this.#resizeObserver = new ResizeObserver(() => {
+      if (this.#resizeQueued) return;
+      this.#resizeQueued = true;
+      requestAnimationFrame(() => {
+        this.#resizeQueued = false;
+        this.resize();
+      });
+    });
     this.#resizeObserver.observe(container);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.#onContextLost);
   }
+
+  /**
+   * The browser took the graphics context away: iOS does it to a page whose graphics memory
+   * runs short, or after a switch to another app. The ground and facade layers keep no copy
+   * of their pixels once uploaded, so the game cannot rebuild them in place: it reloads (the
+   * autosave keeps the player's place), a quality level lower if it can, so a phone that ran
+   * out of memory does not run out again.
+   */
+  readonly #onContextLost = (event: Event): void => {
+    event.preventDefault();
+    const level = this.#settings?.values.quality;
+    const lower: Partial<Record<QualityLevel, QualityLevel>> = { ultra: 'high', high: 'medium', medium: 'low' };
+    const next = level ? lower[level] : undefined;
+    if (next) this.#settings.set('quality', next);
+    const note = document.createElement('div');
+    note.setAttribute('role', 'alert');
+    note.textContent = next ? `The graphics were reset. Reloading at ${next} quality…` : 'The graphics were reset. Reloading…';
+    note.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0b0d10;color:#e8e8e8;font:600 16px/1.4 system-ui,sans-serif;z-index:1000;text-align:center;padding:24px';
+    this.container.appendChild(note);
+    setTimeout(() => location.reload(), 1200);
+  };
 
   provide(ctx: Context): void {
     ctx.provide(RendererToken, this.renderer);
@@ -76,7 +108,7 @@ export class RenderSystem implements System {
   setPipeline(pipeline: RenderPipeline | null): void {
     this.#pipeline?.dispose();
     this.#pipeline = pipeline;
-    this.resize();
+    this.resize(true);
   }
 
   get pipeline(): RenderPipeline | null {
@@ -87,13 +119,17 @@ export class RenderSystem implements System {
     return { width: this.#width, height: this.#height };
   }
 
-  resize(): void {
+  /** Size the canvas and pipeline to the container; `force` even when nothing changed. */
+  resize(force = false): void {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
-    this.#width = w;
-    this.#height = h;
     const q = this.#settings?.quality;
     const pr = Math.min(window.devicePixelRatio || 1, q?.maxPixelRatio ?? 1) * (q?.renderScale ?? 1);
+    // Reallocating the drawing buffer and every render target costs a frame and memory churn.
+    if (!force && w === this.#width && h === this.#height && pr === this.#pixelRatio) return;
+    this.#width = w;
+    this.#height = h;
+    this.#pixelRatio = pr;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, true);
     this.camera.aspect = w / h;
@@ -117,6 +153,7 @@ export class RenderSystem implements System {
 
   dispose(): void {
     this.#resizeObserver.disconnect();
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.#onContextLost);
     this.#pipeline?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

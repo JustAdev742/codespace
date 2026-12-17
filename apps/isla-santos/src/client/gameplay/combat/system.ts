@@ -22,6 +22,7 @@ import {
   type AudioApi, type Surface, type Vec3Like, type WorldQueryApi,
 } from '../../core/contracts';
 import type { Context } from '../../core/context';
+import { touchFirstDevice } from '../../core/device';
 import { registerDebug } from '../../core/debug';
 import { EventsToken, Phase, type System } from '../../core/engine';
 import type { EventBus } from '../../core/events';
@@ -301,12 +302,17 @@ export class CombatSystem implements System {
 
   // --- inventory -----------------------------------------------------------------------------
 
-  /** Add a weapon with `rounds` in reserve (default: four magazines), loading its model. */
+  /**
+   * Add a weapon with `rounds` in reserve (default: four magazines). On a computer its model loads
+   * now, so drawing it never waits. A phone loads it the first time it is drawn instead
+   * (WeaponModels.instance): six preloaded weapons were 72 MB of decoded images at start and
+   * 96 MB of graphics memory, a large part of what made an iPhone close the page.
+   */
   give(id: string, rounds?: number): void {
     const def = weaponDef(id);
     if (!def) return;
     this.loadout.give(id, rounds ?? def.magazine * 4);
-    void this.models.load(id);
+    if (!touchFirstDevice()) void this.models.load(id);
   }
 
   giveAll(): void {
