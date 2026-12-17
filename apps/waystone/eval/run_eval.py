@@ -77,14 +77,18 @@ class Server:
         self.log.close()
 
 
-def run_task(srv, task, think, budget):
+def run_task(srv, task, think, budget, kwargs=None, extra_tokens=0, sampling=None):
     body = {"messages": task["messages"], "max_tokens": task["max_tokens"], "seed": 7, "logprobs": True, "top_logprobs": 1,
             "cache_prompt": True}
     body.update(THINK if think else DIRECT)
-    body["chat_template_kwargs"] = {"enable_thinking": bool(think)}
+    if sampling:
+        body.update(sampling)
+    body["chat_template_kwargs"] = {"enable_thinking": bool(think), **(kwargs or {})}
     if think:
         body["reasoning_budget_tokens"] = budget
         body["max_tokens"] = task["max_tokens"] + budget + 64
+    # Models that always reason before answering (gpt-oss) spend part of max_tokens on it.
+    body["max_tokens"] += extra_tokens
     if task.get("tools"):
         body["tools"] = task["tools"]
     t0 = time.time()
@@ -131,6 +135,9 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--tasks", default=os.path.join(HERE, "tasks", "trail.json"), help="task file; default Trail. tasks/dev.json is the development set")
     ap.add_argument("--server-arg", action="append", default=[])
+    ap.add_argument("--kwargs", default="", help='JSON merged into chat_template_kwargs, e.g. {"reasoning_effort": "low"}')
+    ap.add_argument("--extra-tokens", type=int, default=0, help="added to every task's max_tokens")
+    ap.add_argument("--sampling", default="", help='JSON overriding the sampling settings, e.g. {"temperature": 1.0, "top_p": 1.0}')
     args = ap.parse_args()
 
     tasks = json.load(open(args.tasks))["tasks"]
@@ -155,18 +162,21 @@ def main():
     if not todo:
         return
 
+    kwargs = json.loads(args.kwargs) if args.kwargs else {}
+    sampling = json.loads(args.sampling) if args.sampling else {}
     extra = []
     for a in args.server_arg:
         extra += a.split()
     srv = Server(args.binary, args.model, args.port, args.ctx, args.threads, extra)
     meta = {"label": args.label, "model": os.path.basename(args.model), "model_bytes": os.path.getsize(args.model),
             "think": args.think, "budget": args.budget if args.think else 0, "ctx": args.ctx, "threads": args.threads,
-            "load_s": round(srv.load_s, 2), "sampling": THINK if args.think else DIRECT, "tasks": os.path.basename(args.tasks), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+            "load_s": round(srv.load_s, 2), "sampling": {**(THINK if args.think else DIRECT), **sampling}, "tasks": os.path.basename(args.tasks),
+            "kwargs": kwargs, "extra_tokens": args.extra_tokens, "server_args": extra, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     try:
         with open(out_path, "a") as out:
             for i, task in enumerate(todo, 1):
                 try:
-                    r = run_task(srv, task, args.think, args.budget)
+                    r = run_task(srv, task, args.think, args.budget, kwargs, args.extra_tokens, sampling)
                 except Exception as e:  # keep the run alive and record the failure honestly
                     r = {"id": task["id"], "cat": task["cat"], "level": task["level"], "pass": False, "info": f"error: {e}"[:300], "error": True}
                 r["rss_mb"] = srv.rss_mb()

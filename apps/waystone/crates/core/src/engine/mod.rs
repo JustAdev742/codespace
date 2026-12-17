@@ -62,6 +62,39 @@ pub struct ToolSpec {
     pub parameters: serde_json::Value,
 }
 
+/// How a model is told how much to reason before it answers.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasoningControl {
+    /// Reasoning is switched on or off through the chat template and capped by a token budget
+    /// (Qwen3.5 and other hybrid models).
+    #[default]
+    Toggle,
+    /// The model always reasons before it answers, and its chat template takes an effort level
+    /// (low, medium or high) instead of an on/off switch (gpt-oss). Waystone's reasoning
+    /// budgets are mapped onto those levels.
+    Effort,
+}
+
+impl ReasoningControl {
+    /// The effort level for a reasoning budget in tokens; 0 asks for as little as the model allows.
+    pub fn effort(budget_tokens: u32) -> &'static str {
+        match budget_tokens {
+            0..=1024 => "low",
+            1025..=3072 => "medium",
+            _ => "high",
+        }
+    }
+}
+
+/// Room left for the reasoning a model with [`ReasoningControl::Effort`] does even when no
+/// reasoning was asked for: it reasons at its lowest level, and those tokens count against
+/// the reply's limit.
+pub const EFFORT_FLOOR_TOKENS: u32 = 1536;
+
+/// Typical length of that lowest-level reasoning, for estimating how long an answer will take.
+pub const EFFORT_TYPICAL_TOKENS: u32 = 500;
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Sampling {
     pub temperature: f32,

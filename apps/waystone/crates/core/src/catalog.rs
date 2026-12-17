@@ -69,11 +69,27 @@ pub struct CatalogModel {
     /// Whether this project has run the model on its own test hardware.
     pub measured_here: bool,
     pub summary: String,
+    /// How the model is told how much to reason (absent: an on/off switch with a budget).
+    #[serde(default)]
+    pub reasoning: crate::engine::ReasoningControl,
+    /// The publisher's recommended sampling, for models documented to need it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampling: Option<crate::engine::Sampling>,
 }
 
 impl CatalogModel {
     pub fn can(&self, capability: &str) -> bool {
         self.capabilities.iter().any(|c| c == capability)
+    }
+
+    /// Size for ordering models by capability before any are measured. A mixture-of-experts
+    /// model is counted as the geometric mean of its total and active parameters, a common
+    /// rule of thumb for the dense model it compares with; calibration replaces the guess.
+    pub fn effective_params_b(&self) -> f64 {
+        match self.active_params_b {
+            Some(active) if active > 0.0 && active < self.params_b => (active * self.params_b).sqrt(),
+            _ => self.params_b,
+        }
     }
 
     /// Bytes of weights streamed per generated token (smaller for mixture-of-experts models,

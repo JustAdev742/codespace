@@ -1003,7 +1003,7 @@ mod tests {
     }
 
     fn cand(id: &str, rank: f64) -> Candidate {
-        Candidate { model_id: id.into(), name: id.into(), rank, fits: true, fit_note: None, loaded: true, gen_tps: 20.0 / rank, prompt_tps: 200.0, load_s: 3.0, tools: true, thinking: true, ctx: 8192 }
+        Candidate { model_id: id.into(), name: id.into(), rank, fits: true, fit_note: None, loaded: true, gen_tps: 20.0 / rank, prompt_tps: 200.0, load_s: 3.0, tools: true, thinking: true, ctx: 8192, reasoning_floor: 0 }
     }
 
     struct Setup {

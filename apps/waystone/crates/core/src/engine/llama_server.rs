@@ -8,7 +8,7 @@
 //! The supervisor owns the child: it watches for exit, keeps the tail of the log for
 //! diagnostics, classifies out-of-memory deaths, and kills the worker when Waystone exits.
 
-use super::{ChatMessage, ChatOutcome, ChatRequest, Confidence, Delta, Engine, Finish, Thinking, Timings, ToolCall, Usage};
+use super::{ChatMessage, ChatOutcome, ChatRequest, Confidence, Delta, EFFORT_FLOOR_TOKENS, Engine, Finish, ReasoningControl, Sampling, Thinking, Timings, ToolCall, Usage};
 use crate::error::{Error, Result};
 use async_trait::async_trait;
 use futures_util::StreamExt;
@@ -48,6 +48,11 @@ pub struct LlamaServerConfig {
     /// With it off the weights are read from the memory-mapped file, which the system can
     /// share and reclaim instead of the process having to be killed under memory pressure.
     pub repack: bool,
+    /// How this model is told how much to reason.
+    pub reasoning: ReasoningControl,
+    /// The publisher's recommended sampling, used instead of Waystone's per-task settings for
+    /// models that are documented to need it.
+    pub sampling: Option<Sampling>,
 }
 
 impl LlamaServerConfig {
@@ -65,6 +70,8 @@ impl LlamaServerConfig {
             startup_timeout: Duration::from_secs(180),
             memory_limit_mb: None,
             repack: false,
+            reasoning: ReasoningControl::Toggle,
+            sampling: None,
         }
     }
 }
@@ -316,23 +323,33 @@ impl LlamaServer {
         v
     }
 
-    fn body(req: &ChatRequest) -> Value {
+    fn body(req: &ChatRequest, reasoning: ReasoningControl, model_sampling: Option<Sampling>) -> Value {
+        let sampling = model_sampling.unwrap_or(req.sampling);
         let mut body = json!({
             "messages": req.messages.iter().map(Self::message_json).collect::<Vec<_>>(),
             "max_tokens": req.max_tokens,
             "stream": true,
             "stream_options": {"include_usage": true},
             "cache_prompt": true,
-            "temperature": req.sampling.temperature,
-            "top_p": req.sampling.top_p,
-            "top_k": req.sampling.top_k,
-            "presence_penalty": req.sampling.presence_penalty,
+            "temperature": sampling.temperature,
+            "top_p": sampling.top_p,
+            "top_k": sampling.top_k,
+            "presence_penalty": sampling.presence_penalty,
         });
-        match req.thinking {
-            Thinking::Off => body["chat_template_kwargs"] = json!({"enable_thinking": false}),
-            Thinking::On { budget_tokens } => {
+        match (reasoning, req.thinking) {
+            (ReasoningControl::Toggle, Thinking::Off) => body["chat_template_kwargs"] = json!({"enable_thinking": false}),
+            (ReasoningControl::Toggle, Thinking::On { budget_tokens }) => {
                 body["chat_template_kwargs"] = json!({"enable_thinking": true});
                 body["reasoning_budget_tokens"] = json!(budget_tokens);
+            }
+            // The model reasons whatever is asked, so its lowest level stands in for "off" and
+            // the reasoning gets room of its own on top of the answer's.
+            (ReasoningControl::Effort, Thinking::Off) => {
+                body["chat_template_kwargs"] = json!({"reasoning_effort": ReasoningControl::effort(0)});
+                body["max_tokens"] = json!(req.max_tokens + EFFORT_FLOOR_TOKENS);
+            }
+            (ReasoningControl::Effort, Thinking::On { budget_tokens }) => {
+                body["chat_template_kwargs"] = json!({"reasoning_effort": ReasoningControl::effort(budget_tokens)});
             }
         }
         if !req.tools.is_empty() {
@@ -520,7 +537,7 @@ impl Engine for LlamaServer {
         self.in_flight.fetch_add(1, Ordering::SeqCst);
         let _guard = InFlight(&self.in_flight);
         let started = Instant::now();
-        let send = self.request(reqwest::Method::POST, "/v1/chat/completions").json(&Self::body(&req)).send();
+        let send = self.request(reqwest::Method::POST, "/v1/chat/completions").json(&Self::body(&req, self.cfg.reasoning, self.cfg.sampling)).send();
         let resp = tokio::select! {
             r = send => r,
             _ = cancel.cancelled() => return Ok(Accumulator::default().finish(true, started.elapsed().as_millis() as u64)),
@@ -782,13 +799,35 @@ mod tests {
     }
 
     #[test]
+    fn effort_models_get_an_effort_level_and_room_to_reason() {
+        let mut req = ChatRequest::new(vec![ChatMessage::user("hi")]);
+        req.max_tokens = 1000;
+        let gpt = Sampling { temperature: 1.0, top_p: 1.0, top_k: 0, presence_penalty: 0.0 };
+        let b = LlamaServer::body(&req, ReasoningControl::Effort, Some(gpt));
+        assert_eq!(b["chat_template_kwargs"], json!({"reasoning_effort": "low"}));
+        assert_eq!(b["max_tokens"], json!(1000 + EFFORT_FLOOR_TOKENS));
+        assert_eq!(b["temperature"], json!(1.0));
+        assert_eq!(b["top_k"], json!(0));
+        req.thinking = Thinking::On { budget_tokens: 1536 };
+        let b = LlamaServer::body(&req, ReasoningControl::Effort, None);
+        assert_eq!(b["chat_template_kwargs"], json!({"reasoning_effort": "medium"}));
+        assert_eq!(b["max_tokens"], json!(1000));
+        assert!(b.get("reasoning_budget_tokens").is_none());
+        assert!((b["temperature"].as_f64().unwrap() - 0.3).abs() < 1e-6);
+        assert_eq!(ReasoningControl::effort(8000), "high");
+        // A hybrid model keeps the on/off switch.
+        let b = LlamaServer::body(&req, ReasoningControl::Toggle, None);
+        assert_eq!(b["chat_template_kwargs"], json!({"enable_thinking": true}));
+    }
+
+    #[test]
     fn request_body_carries_thinking_tools_and_schema() {
         let mut req = ChatRequest::new(vec![ChatMessage::user("hi"), ChatMessage::assistant_calls("", vec![ToolCall { id: "1".into(), name: "calc".into(), arguments: "{}".into() }]), ChatMessage::tool("1", "4")]);
         req.thinking = Thinking::On { budget_tokens: 256 };
         req.tools.push(super::super::ToolSpec { name: "calc".into(), description: "d".into(), parameters: json!({"type": "object"}) });
         req.json_schema = Some(json!({"type": "object"}));
         req.logprobs = true;
-        let b = LlamaServer::body(&req);
+        let b = LlamaServer::body(&req, ReasoningControl::Toggle, None);
         assert_eq!(b["chat_template_kwargs"]["enable_thinking"], json!(true));
         assert_eq!(b["reasoning_budget_tokens"], json!(256));
         assert_eq!(b["tools"][0]["function"]["name"], json!("calc"));
@@ -799,7 +838,7 @@ mod tests {
         // they are only asked for when no tools are offered.
         assert!(b.get("logprobs").is_none() && b.get("top_logprobs").is_none());
         req.tools.clear();
-        let b = LlamaServer::body(&req);
+        let b = LlamaServer::body(&req, ReasoningControl::Toggle, None);
         assert_eq!((b["logprobs"].clone(), b["top_logprobs"].clone()), (json!(true), json!(1)));
     }
 }

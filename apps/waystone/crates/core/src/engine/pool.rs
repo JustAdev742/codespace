@@ -26,6 +26,10 @@ pub struct LoadSpec {
     /// Bytes of KV cache per context token, from the model's architecture (0 = unknown).
     pub kv_bytes_per_token: u64,
     pub use_gpu: Option<bool>,
+    /// How the model is told how much to reason (from its catalog entry).
+    pub reasoning: crate::engine::ReasoningControl,
+    /// The publisher's recommended sampling, when the catalog says the model needs it.
+    pub sampling: Option<crate::engine::Sampling>,
 }
 
 impl LoadSpec {
@@ -108,6 +112,8 @@ impl Launcher for LlamaLauncher {
         cfg.memory_limit_mb = self.memory_limit_mb;
         cfg.extra_args = self.extra_args.clone();
         cfg.repack = self.repack;
+        cfg.reasoning = spec.reasoning;
+        cfg.sampling = spec.sampling;
         // Large models take longer to map and warm; allow 20 s per GiB on top of a base.
         cfg.startup_timeout = Duration::from_secs(60 + 20 * (spec.bytes >> 30));
         let engine: Arc<dyn Engine> = LlamaServer::spawn(cfg).await?;
@@ -497,7 +503,7 @@ mod tests {
     }
 
     fn spec(id: &str, gib: u64) -> LoadSpec {
-        LoadSpec { model_id: id.into(), path: PathBuf::from(id), bytes: gib << 30, ctx: 4096, embedding: false, kv_bytes_per_token: 16 << 10, use_gpu: None }
+        LoadSpec { model_id: id.into(), path: PathBuf::from(id), bytes: gib << 30, ctx: 4096, embedding: false, kv_bytes_per_token: 16 << 10, use_gpu: None, reasoning: Default::default(), sampling: None }
     }
 
     fn pool(available_mb: u64) -> (EnginePool, Arc<FakeLauncher>, Arc<FakeMemory>) {

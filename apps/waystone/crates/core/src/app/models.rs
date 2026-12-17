@@ -140,6 +140,10 @@ pub fn imported_facts(m: &InstalledModel) -> CatalogModel {
         speed_factor: 1.0,
         measured_here: false,
         summary: "A model file you added. Waystone has not tested it; its description comes from the file itself.".into(),
+        // gpt-oss files always reason and take an effort level; every other file is treated as
+        // having no reasoning switch at all (thinking is not listed in its capabilities).
+        reasoning: if info.architecture.as_deref() == Some("gpt-oss") { crate::engine::ReasoningControl::Effort } else { Default::default() },
+        sampling: None,
     }
 }
 
@@ -195,6 +199,8 @@ impl ModelHub {
             embedding: m.role == Role::Embed,
             kv_bytes_per_token: m.kv_bytes_per_token,
             use_gpu: if self.settings().use_gpu { None } else { Some(false) },
+            reasoning: m.reasoning,
+            sampling: m.sampling,
         }
     }
 
@@ -317,7 +323,7 @@ impl ModelHub {
             out.push(Candidate {
                 model_id: m.id.clone(),
                 name: m.name.clone(),
-                rank: m.params_b,
+                rank: m.effective_params_b(),
                 fits: fit.is_some(),
                 fit_note,
                 loaded: is_loaded,
@@ -327,6 +333,7 @@ impl ModelHub {
                 tools: m.can("tools"),
                 thinking: m.can("thinking"),
                 ctx: fit.unwrap_or(wanted),
+                reasoning_floor: if m.reasoning == crate::engine::ReasoningControl::Effort { crate::engine::EFFORT_TYPICAL_TOKENS } else { 0 },
             });
         }
         Ok(out)

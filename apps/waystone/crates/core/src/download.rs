@@ -361,6 +361,8 @@ mod tests {
             speed_factor: 1.0,
             measured_here: false,
             summary: String::new(),
+            reasoning: Default::default(),
+            sampling: None,
         }
     }
 

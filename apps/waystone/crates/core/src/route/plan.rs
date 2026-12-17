@@ -120,6 +120,10 @@ pub struct Candidate {
     pub tools: bool,
     pub thinking: bool,
     pub ctx: u32,
+    /// Tokens of reasoning the model writes even when none is asked for (models that always
+    /// reason, at their lowest effort level); 0 for models with an off switch.
+    #[serde(default)]
+    pub reasoning_floor: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -489,7 +493,8 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
             max_tokens: answer_cap(kind, difficulty),
             p,
             evidence,
-            seconds: seconds(c, input.prompt_tokens, typical + extra, think_budget),
+            // A model that always reasons spends its lowest level's reasoning on every answer.
+            seconds: seconds(c, input.prompt_tokens, typical + extra + if think_budget == 0 { c.reasoning_floor } else { 0 }, think_budget),
             samples,
         }
     };
@@ -578,7 +583,7 @@ mod tests {
     use crate::route::classify::{ClassifyInput, classify};
 
     fn cand(id: &str, rank: f64, tps: f64) -> Candidate {
-        Candidate { model_id: id.into(), name: id.into(), rank, fits: true, fit_note: None, loaded: true, gen_tps: tps, prompt_tps: tps * 10.0, load_s: 4.0, tools: true, thinking: true, ctx: 8192 }
+        Candidate { model_id: id.into(), name: id.into(), rank, fits: true, fit_note: None, loaded: true, gen_tps: tps, prompt_tps: tps * 10.0, load_s: 4.0, tools: true, thinking: true, ctx: 8192, reasoning_floor: 0 }
     }
 
     fn ladder() -> Vec<Candidate> {
