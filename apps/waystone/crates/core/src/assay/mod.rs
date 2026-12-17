@@ -10,6 +10,7 @@ pub mod audit;
 pub mod calc;
 pub mod code;
 pub mod grade;
+pub mod probe;
 
 use serde::{Deserialize, Serialize};
 

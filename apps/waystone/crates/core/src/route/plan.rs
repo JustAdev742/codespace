@@ -307,7 +307,19 @@ pub struct Rung {
     pub evidence: u32,
     /// Expected seconds.
     pub seconds: f64,
+    /// Programs to write and compare by running them on tests written from the request
+    /// (Max mode, code). 1 means a single draft.
+    #[serde(default = "one_sample")]
+    pub samples: u8,
 }
+
+fn one_sample() -> u8 {
+    1
+}
+
+/// Versions of a program Max mode writes and compares. Measured on the dev set (see
+/// docs/MEASUREMENTS.md) against spending the same time on one longer-thought draft.
+pub const CODE_SAMPLES: u8 = 4;
 
 impl Rung {
     /// Key under which results of this configuration are stored.
@@ -457,6 +469,10 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
         let (strategy, think_budget, repairs) = configure(kind, input.mode, difficulty, c, input.can_run_code);
         let (p, evidence) = input.competence.expect(&c.model_id, c.rank, kind);
         let typical = kind.typical_output_tokens() * if difficulty == Difficulty::High { 2 } else { 1 };
+        let samples = if kind == TaskKind::Code && input.mode == Mode::Max && strategy == Strategy::CodeCheck { CODE_SAMPLES } else { 1 };
+        // Extra versions are written without thinking; the tests that judge them are about
+        // as long as one answer.
+        let extra = typical * u32::from(samples.saturating_sub(1)) + if strategy == Strategy::CodeCheck && kind == TaskKind::Code { typical } else { 0 };
         Rung {
             model_id: c.model_id.clone(),
             name: c.name.clone(),
@@ -466,7 +482,8 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
             max_tokens: answer_cap(kind, difficulty),
             p,
             evidence,
-            seconds: seconds(c, input.prompt_tokens, typical, think_budget),
+            seconds: seconds(c, input.prompt_tokens, typical + extra, think_budget),
+            samples,
         }
     };
 

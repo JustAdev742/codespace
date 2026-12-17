@@ -176,8 +176,8 @@ pattern!(json_words, r"\b(json|yaml)\b");
 pattern!(only_json, r"\b(only|just|nothing but|no other text|no explanation|no prose|and nothing else|valid json)\b");
 pattern!(extract_words, r"\b(extract|parse|pull out|structured|fields?|keys?|schema|object with)\b");
 pattern!(summary_words, r"\b(summari[sz]e|summary|tl;?dr|key points|main points|condense|recap|shorten|brief overview|gist)\b");
-pattern!(math_expr, r"\d\s*[+*×÷^]\s*\(?\d|\d\s+[-/]\s+\(?\d|\d\s*%|\d\s*(percent|per cent)\b");
-pattern!(math_words, r"\b(calculate|compute|evaluate|how much|how many|how long|how far|how fast|percentage|average|mean|median|sum|total|product|difference|interest|probability|ratio|proportion|square root|cube|squared|solve|equation|derivative|integral|remainder|divisible|prime|factorial|area|volume|perimeter|speed|per hour|km/h|mph|discount|profit|cost|price|costs?|convert|digits?|multiply|divide|plus|minus|times)\b");
+pattern!(math_expr, r"\d\s*[+*×÷^]\s*\(?\d|\d\s+[-/]\s+\(?\d|\d\s*%|\d\s*(percent|per cent)\b|\b[a-z]\(\s*[a-z0-9]{1,3}\s*\)\s*=|\b\d*[a-z]\s*[-+*/^]\s*\d+\s*=\s*-?\d|\b\d+(?:st|nd|rd|th) (?:term|prime|fibonacci|triangular|square|cube|digit|power)");
+pattern!(math_words, r"\b(calculate|compute|evaluate|how much|how many|how long|how far|how fast|percentage|average|mean|median|sum|total|product|difference|interest|probability|ratio|proportion|square root|cube|squared|solve|equation|derivative|integral|remainder|divisible|prime|factorial|area|volume|perimeter|speed|per hour|km/h|mph|discount|profit|cost|price|costs?|convert|digits?|multiply|divide|plus|minus|times|gcd|lcm|greatest common|least common|divisors?|prime factors?|factori[sz]\w*|multiples? of|fibonacci|sequence|arithmetic|geometric|modulo|logarithm|sqrt|triangle|angle|radius|diameter|circumference|hypotenuse|number of ways|permutations?|combinations?|binomial|day of the week|weekday|leap year)\b");
 pattern!(number, r"\d[\d,]*(?:\.\d+)?");
 pattern!(reason_words, r"\b(therefore|deduce|deduction|logic|logical|puzzle|riddle|must be|cannot be|can't be|exactly one|at least|at most|neither|either|taller|shorter|older|younger|heavier|lighter|faster|slower|left of|right of|next to|between|before|after|first|last|truth|lies?|liar|always|never|if and only if|implies|assume|contradiction|which of|who is|who was|who owns|whose|in what order|arrange|schedule|seating|sits|ranking|step by step|explain why|prove|conclude|valid|invalid|syllogism|necessarily|possible|impossible)\b");
 pattern!(instruct_words, r"\b(exactly \w+ (words?|lines?|sentences?|bullets?|bullet points?|items?|paragraphs?|characters?|letters?)|(no|not) more than \w+ (words?|lines?|sentences?)|at most \w+ (words?|lines?|sentences?)|in \w+ (words?|sentences?) or (less|fewer)|do not use|don't use|without using|avoid the (word|letter)|each line|every line|one per line|per line|must (start|begin|end)|(start|begin|end)s? with|in (uppercase|lowercase|all caps|capital letters)|as a (markdown )?table|markdown table|numbered list|bulleted list|nothing else|one word|single word|alphabetical(ly)? order|alphabetically|reverse order|separated by|comma-separated|no punctuation|respond with only|reply with only|answer with only|output only)\b");
@@ -185,6 +185,12 @@ pattern!(create_words, r"\b(story|stories|poem|haiku|limerick|sonnet|lyrics|essa
 pattern!(factual_lead, r"^(who|what|when|where|which|whose|how (old|tall|big|many people|long ago)|in (what|which) year|name the|is it true|did|does|was|were|is|are)\b");
 pattern!(proper_noun, r"\b[A-Z][a-z]{2,}(?: [A-Z][a-z]+)*\b");
 pattern!(year, r"\b(1[5-9]\d{2}|20\d{2})\b");
+pattern!(summary_heading, r"(?m)^[ \t]*(?:#+[ \t]*)?(?:\*\*)?(?:executive |brief |short |one-line )?(?:summary|key points|main points|recap|tl;?dr|overview)(?:\*\*)?[ \t]*:?[ \t]*$");
+pattern!(open_tag, r"<([A-Za-z][\w-]*)(?:\s[^<>]*)?>");
+pattern!(definite_question, r"\b(?:(?:on|in|at|by|from|after|until|for) (?:which|what) \w+|which (?:single |one )?(?:day|date|time|hour|minute|week|month|year|number|amount|order|position|place|seat|floor|room|house|box|jar|bag|door|person|one|colou?r|pet|team|player|label|city|car|switch|card|coin|step)s?\b|how (?:many|much|long|far|old|often|fast|tall|heavy|high|deep)|who (?:is|was|sits|lives|owns|has|wins|won|must|could|can|did|will|ends|finishes|comes|gets|lied|lies)|whose|what (?:day|date|time|year|number|age|order|colou?r|position|place|percentage|fraction|share|is the (?:total|sum|difference|product|number|probability|chance|minimum|maximum|smallest|largest|least|most|value|remainder|answer))|what (?:does|do|did|must|will|should) .{1,60}(?:contain|hold|cost|weigh|be|say|ask|get|earn|pay|own|have)\b|in what order|is it possible|can (?:all|both|every))");
+pattern!(rule_words, r"\b(each|every|only|exactly|all|none|no one|nobody|both|neither|either|wrong|wrongly|true|false|truth|lies|lying|always|never|must|cannot|can't|at least|at most|more than|less than|fewer than|twice|half|same|different|directly|immediately|single)\b");
+pattern!(material_words, r"\b(according to|based on|using the|from the|in the (?:report|text|passage|document|notes|article|memo|email|letter|transcript|log|table|minutes)|(?:report|text|passage|document|notes|article|memo|transcript) (?:above|below)|list (?:every|all|each)|identify|which of the)\b");
+pattern!(rate_words, r"\b(each|every|per|a|an) (day|night|hour|minute|second|week|month|year|turn|round|step|lap|page|mile|km|kilometre|kilometer|metre|meter)s?\b");
 
 fn detect_language(low: &str, text: &str) -> Option<String> {
     if let Some(lang) = crate::assay::code::guess_language(text) {
@@ -195,6 +201,125 @@ fn detect_language(low: &str, text: &str) -> Option<String> {
         "shell" => "bash".to_string(),
         other => other.to_string(),
     })
+}
+
+/// The part of a request that is the asker's own instruction, without the material it supplies:
+/// tagged blocks (`<report>…</report>`), fenced blocks and, for a long text, everything between
+/// its opening and closing stretch. A "Summary" heading inside a pasted report is part of the
+/// report, not a request for one.
+fn instruction_part(text: &str) -> String {
+    let mut out = String::with_capacity(text.len().min(4096));
+    let mut rest = text;
+    loop {
+        let fence = rest.find("```");
+        let tag = open_tag().captures(rest).and_then(|c| {
+            let whole = c.get(0)?;
+            let close = format!("</{}>", &c[1]);
+            let end = rest[whole.end()..].find(&close)? + whole.end() + close.len();
+            // Only blocks of real material are cut: a stray <b>word</b> is part of the sentence.
+            (end - whole.start() > 200).then_some((whole.start(), end))
+        });
+        let fence = fence.and_then(|start| rest[start + 3..].find("```").map(|len| (start, start + 3 + len + 3)));
+        let next = match (fence, tag) {
+            (Some(f), Some(t)) => Some(if f.0 <= t.0 { f } else { t }),
+            (f, t) => f.or(t),
+        };
+        match next {
+            Some((start, end)) => {
+                out.push_str(&rest[..start]);
+                out.push('\n');
+                rest = &rest[end..];
+            }
+            None => {
+                out.push_str(rest);
+                break;
+            }
+        }
+    }
+    let chars: Vec<char> = out.chars().collect();
+    if chars.len() > 1500 {
+        let head: String = chars[..500].iter().collect();
+        let tail: String = chars[chars.len() - 700..].iter().collect();
+        format!("{head}\n{tail}")
+    } else {
+        out
+    }
+}
+
+/// Whether the instruction asks for a summary, as opposed to a document that has a summary in it.
+fn asks_for_summary(instruction_low: &str) -> bool {
+    let without_headings = summary_heading().replace_all(instruction_low, "");
+    summary_words().is_match(&without_headings)
+}
+
+/// Sentences, split at `.`, `!` or `?` followed by a space or the end, and at line breaks; a
+/// decimal point is not a boundary.
+fn sentences(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let next = chars.peek().map(|&(_, n)| n);
+        let boundary = c == '\n' || (matches!(c, '.' | '!' | '?') && next.is_none_or(char::is_whitespace));
+        if boundary {
+            let end = i + c.len_utf8();
+            let piece = text[start..end].trim();
+            if piece.chars().any(char::is_alphanumeric) {
+                out.push(piece);
+            }
+            start = end;
+        }
+    }
+    let piece = text[start..].trim();
+    if piece.chars().any(char::is_alphanumeric) {
+        out.push(piece);
+    }
+    out
+}
+
+/// Capitalised words that are not the first word of a sentence: names, places, days.
+fn names_inside(sentence: &str) -> usize {
+    proper_noun().find_iter(sentence).filter(|m| m.start() > 0 && !sentence[..m.start()].trim_end().ends_with(['`', '"', '\'', '(', ':'])).count()
+}
+
+/// Distinct names in a text: capitalised words, wherever they stand, other than the words that
+/// start sentences in ordinary English.
+fn distinct_names(text: &str) -> usize {
+    const STARTERS: &[&str] = &[
+        "The", "This", "That", "These", "Those", "There", "Then", "Thanks", "Thank", "What", "Which", "Who", "Whom", "Whose", "When", "Where",
+        "Why", "How", "If", "In", "On", "At", "For", "From", "After", "Before", "Each", "Every", "All", "Both", "One", "Two", "Three", "Four",
+        "Five", "Six", "Can", "Could", "Should", "Would", "Will", "Does", "Did", "Are", "Was", "Were", "Has", "Have", "You", "Your", "Our",
+        "They", "She", "His", "Her", "Its", "And", "But", "Any", "Some", "Please", "Also", "Only", "Now", "Today", "Yes", "Not", "With",
+        "Without", "Starting", "Assume", "Suppose", "Given", "Let", "Find", "Answer", "Question", "Note", "Use",
+    ];
+    let mut seen: Vec<&str> = proper_noun().find_iter(text).map(|m| m.as_str().split(' ').next().unwrap_or("")).filter(|w| !STARTERS.contains(w)).collect();
+    seen.sort_unstable();
+    seen.dedup();
+    seen.len()
+}
+
+/// A stated problem: facts set out in sentences of their own, then a question that asks for one
+/// definite answer (a day, a number, a person, an order). Puzzles and word problems are written
+/// like this and conversation seldom is; read as chat, they would go to the smallest model.
+/// Returns whether the problem is quantitative, or None when the text is not a stated problem.
+fn stated_problem(text: &str) -> Option<bool> {
+    let parts = sentences(text);
+    let q = parts.iter().rposition(|s| s.ends_with('?'))?;
+    let question = parts[q].to_lowercase();
+    if !definite_question().is_match(&question) {
+        return None;
+    }
+    let setup: Vec<&str> = parts[..q].iter().copied().filter(|s| s.split_whitespace().count() >= 3).collect();
+    if setup.is_empty() {
+        return None;
+    }
+    let setup_low = setup.join(" ").to_lowercase();
+    let numbers = number().find_iter(&setup.join(" ")).count() + number().find_iter(&question).count();
+    let rules = rule_words().find_iter(&setup_low).count();
+    let rates = rate_words().is_match(&setup_low) || rate_words().is_match(&question);
+    let names = setup.iter().map(|s| names_inside(s)).sum::<usize>().max(distinct_names(&setup.join(" ")));
+    let evidence = usize::from(setup.len() >= 2) + usize::from(numbers >= 2) + usize::from(rules >= 2) + usize::from(names >= 3) + usize::from(rates);
+    (evidence >= 2).then_some(numbers >= 2)
 }
 
 /// Classify one request.
@@ -219,6 +344,9 @@ pub fn classify(input: &ClassifyInput) -> Classification {
     let instruct_score = instruct_words().find_iter(&low).count();
     let long_text = chars > 1500;
     let question = text.contains('?');
+    let instruction = instruction_part(text).to_lowercase();
+    let summary_asked = asks_for_summary(&instruction);
+    let problem = if long_text || input.has_documents { None } else { stated_problem(text) };
 
     let wants_json = json || input.has_schema;
     let only = input.has_schema || (json && only_json().is_match(&low));
@@ -240,16 +368,16 @@ pub fn classify(input: &ClassifyInput) -> Classification {
     } else if json && (extract_words().is_match(&low) || only || chars > 200) {
         note("asks for JSON");
         TaskKind::Extract
-    } else if summary_words().is_match(&low) && (long_text || input.has_documents) {
+    } else if summary_asked && (long_text || input.has_documents) {
         note("asks for a summary of supplied text");
         TaskKind::Summarize
     } else if input.has_documents {
         note("documents are in scope");
         TaskKind::Grounded
-    } else if long_text && question {
+    } else if long_text && (question || material_words().is_match(&instruction)) {
         note("long passage with a question");
         TaskKind::Grounded
-    } else if instruct_score >= 1 && math_score < 3 {
+    } else if (instruct_score >= 1 && math_score < 3) || instruct_score >= 2 {
         note("strict formatting rules");
         TaskKind::Instruct
     } else if math_score >= 3 || (math_score >= 2 && numbers >= 2) {
@@ -258,7 +386,10 @@ pub fn classify(input: &ClassifyInput) -> Classification {
     } else if reason_score >= 3 || (reason_score >= 2 && chars > 160) {
         note("multi-step reasoning");
         TaskKind::Reason
-    } else if summary_words().is_match(&low) {
+    } else if let Some(quantitative) = problem {
+        note("a stated problem with one definite answer");
+        if quantitative { TaskKind::Math } else { TaskKind::Reason }
+    } else if summary_asked {
         note("asks for a summary");
         TaskKind::Summarize
     } else if create_words().is_match(&low) {
@@ -342,6 +473,8 @@ mod tests {
     fn formats_documents_and_tools() {
         assert_eq!(kind("List three primary colours, one per line, in alphabetical order."), TaskKind::Instruct);
         assert_eq!(kind("Describe the ocean in exactly 12 words."), TaskKind::Instruct);
+        // Two or more formatting rules decide it even when the content is numbers.
+        assert_eq!(kind("Count from 1 to 12, one per line, writing every multiple of 3 as the word fizz. Output only the 12 lines."), TaskKind::Instruct);
         let c = classify(&ClassifyInput { text: "Extract the name and date from this note and return only JSON: Met Dana on 3 May.", studio: "chat", ..Default::default() });
         assert_eq!(c.kind, TaskKind::Extract);
         assert!(c.wants_json && c.only_json);
@@ -350,6 +483,84 @@ mod tests {
         assert_eq!(classify(&ClassifyInput { text: "What's the weather in Oslo?", has_tools: true, studio: "chat", ..Default::default() }).kind, TaskKind::Tools);
         let long = format!("{}\n\nAccording to the passage, what year did the harbour open?", "The harbour town grew slowly over the decades. ".repeat(40));
         assert_eq!(kind(&long), TaskKind::Grounded);
+    }
+
+    /// Puzzles and word problems written as a few sentences of facts and one question. None of
+    /// these may be taken for conversation, which would send them to the smallest model.
+    #[test]
+    fn stated_problems_are_not_conversation() {
+        let quantitative = [
+            "A train leaves at 09:40 and the trip takes 2 hours 35 minutes. It runs 12 minutes late. At what time does it arrive?",
+            "A tank holds 300 litres. A pump adds 25 litres a minute while a leak drains 5 litres a minute. How many minutes until it is full?",
+            "Mia saves 15 dollars every week but spends 20 dollars every fourth week. Starting from zero, in which week does she first have 100 dollars?",
+            "A frog is at the bottom of a 12 metre ditch. Every hour it jumps up 3 metres and slides back 1 metre. In which hour does it get out?",
+            "Raj types 60 words a minute and has a 1,500 word essay to copy. He stops for 5 minutes after every 20 minutes of typing. How long does the whole job take?",
+            "My son is 7 and my daughter is 4. In how many years will she be three quarters of his age?",
+            "3 March 2024 was a Sunday. What day of the week was 1 June 2024?",
+            "With a(1) = 2 and a(n) = 3a(n-1) - 1, what is a(6)?",
+            "What is the least common multiple of 84 and 90?",
+            "What is the 25th prime number?",
+            "Solve 3x + 4 = 19 for x.",
+        ];
+        for text in quantitative {
+            assert_eq!(kind(text), TaskKind::Math, "{text}");
+        }
+        let logical = [
+            "Four friends sit in a row. Ana is not at either end. Bo sits directly left of Cal. Dee sits at the right end. Who sits second from the left?",
+            "Each of three jars is labelled wrongly: 'tea', 'coffee' and 'both'. You draw one bean from the jar labelled 'both' and it is coffee. What does the jar labelled 'tea' hold?",
+            "Tom, Uma and Vik each own one pet: a cat, a dog or a fish. Tom is allergic to fur. Uma's pet barks. Which pet does Vik own?",
+            "Nina is free on Tuesday and Friday. Omar is free on Monday, Tuesday and Thursday. Pia is free on Tuesday and Thursday. Which day suits all three?",
+            "One of two guards always lies and the other always tells the truth. One door leads out and the other does not. You may ask one guard one question. What should you ask?",
+        ];
+        for text in logical {
+            assert_eq!(kind(text), TaskKind::Reason, "{text}");
+        }
+    }
+
+    /// Everyday messages that also have a few sentences and a question must stay conversation.
+    #[test]
+    fn everyday_messages_with_some_setup_stay_conversation() {
+        for text in [
+            "I just moved to Leeds. The flat has two bedrooms. What should I buy first?",
+            "My laptop is 4 years old and has 8 GB of RAM. Should I upgrade it or buy a new one?",
+            "We have 3 kids aged 5, 8 and 11. Which board game would they all enjoy?",
+            "I'm meeting Sam and Jo in London on Friday. Any tips for a relaxed evening?",
+            "Thanks! That worked. What else can I try?",
+            "Can you recommend a good book for a long flight?",
+        ] {
+            assert_eq!(kind(text), TaskKind::Chat, "{text}");
+        }
+        assert_eq!(kind("Who painted the Mona Lisa?"), TaskKind::Factual);
+        assert_eq!(kind("Write a story about a lighthouse keeper who finds a message in a bottle."), TaskKind::Create);
+    }
+
+    fn memo(heading: &str) -> String {
+        let body = "The Harlow site shipped 4,210 orders in May, up from 3,980 in April, while returns held at two per cent. \
+                    Staffing stayed at 31 people after two departures were replaced in the second week. ";
+        format!("{heading}\n{}", body.repeat(14))
+    }
+
+    /// A question about a long text is answered from it, even when the text has a summary of
+    /// its own; only a request for a summary is a summary.
+    #[test]
+    fn questions_about_a_long_text_are_grounded_even_when_it_has_a_summary() {
+        let tagged = format!("Read the memo and answer the question.\n\n<memo>\n{}\n</memo>\n\nQuestion: How many people worked at the Harlow site?", memo("Summary"));
+        assert_eq!(kind(&tagged), TaskKind::Grounded);
+        let untagged = format!("{}\n\nWhich month had more orders?", memo("Executive summary"));
+        assert_eq!(kind(&untagged), TaskKind::Grounded);
+        let markdown = format!("{}\n\nBased on the notes above, list every figure that went up.", memo("## Key points"));
+        assert_eq!(kind(&markdown), TaskKind::Grounded);
+        assert_eq!(kind(&format!("{}\n\nSummarise the memo above in three bullet points.", memo("Notes"))), TaskKind::Summarize);
+        assert_eq!(kind(&format!("Can you give me the gist of this?\n\n{}", memo("Notes"))), TaskKind::Summarize);
+        assert_eq!(kind(&format!("TL;DR please:\n<memo>{}</memo>", memo("Summary"))), TaskKind::Summarize);
+    }
+
+    #[test]
+    fn sentences_split_at_full_stops_but_not_decimals() {
+        assert_eq!(sentences("Flour is sold in 1.5 kg bags. How many bags?"), vec!["Flour is sold in 1.5 kg bags.", "How many bags?"]);
+        assert_eq!(sentences("One!\nTwo? three"), vec!["One!", "Two?", "three"]);
+        assert_eq!(names_inside("Nina is free on Tuesday and Friday."), 2);
+        assert_eq!(distinct_names("Tom, Uma and Vik each own one pet. Tom is allergic to fur. The dog barks."), 3);
     }
 
     #[test]

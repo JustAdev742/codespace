@@ -70,6 +70,10 @@ export function stepTitle(tool: string, args: string): string {
       return 'Checked the uncommitted changes';
     case 'calculator':
       return `Calculated ${clip(str(a.expression) || str(a.expr), 60)}`;
+    case 'write_tests':
+      return 'Wrote tests from your request, without looking at the code';
+    case 'write_version':
+      return a.version && a.of ? `Wrote version ${String(a.version)} of ${String(a.of)} to compare` : 'Wrote another version to compare';
     default:
       return tool.replace(/_/g, ' ');
   }

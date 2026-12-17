@@ -77,6 +77,8 @@ impl Sampling {
     pub const THINK: Sampling = Sampling { temperature: 0.6, top_p: 0.95, top_k: 20, presence_penalty: 0.0 };
     /// Everyday conversation and writing.
     pub const CHAT: Sampling = Sampling { temperature: 0.7, top_p: 0.9, top_k: 20, presence_penalty: 0.6 };
+    /// Further versions of checkable work, for comparing by results (Max mode, code).
+    pub const VARIED: Sampling = Sampling { temperature: 0.8, top_p: 0.95, top_k: 40, presence_penalty: 0.0 };
     /// Brainstorming and fiction.
     pub const CREATIVE: Sampling = Sampling { temperature: 1.0, top_p: 0.95, top_k: 40, presence_penalty: 0.8 };
 }

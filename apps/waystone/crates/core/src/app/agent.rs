@@ -588,7 +588,7 @@ impl App {
                 let Some(c) = best else {
                     return Err(Error::Invalid("None of the installed models can use tools, which the coding assistant needs. Install one of the catalog models.".into()));
                 };
-                Rung { model_id: c.model_id.clone(), name: c.name.clone(), strategy: Strategy::Agent, think_budget: 0, repairs: 0, max_tokens: 1536, p: 0.0, evidence: 0, seconds: 0.0 }
+                Rung { model_id: c.model_id.clone(), name: c.name.clone(), strategy: Strategy::Agent, think_budget: 0, repairs: 0, max_tokens: 1536, p: 0.0, evidence: 0, seconds: 0.0, samples: 1 }
             }
         };
 

@@ -9,6 +9,7 @@ use crate::assay::audit;
 use crate::assay::calc;
 use crate::assay::code::{self, CodeRunner};
 use crate::assay::grade::extract_json;
+use crate::assay::probe;
 use crate::assay::Check;
 use crate::context::{self, Identity, Parts};
 use crate::engine::{ChatMessage, ChatOutcome, ChatRequest, Confidence, Delta, Engine, Finish, Sampling, Thinking, ToolCall, ToolSpec};
@@ -203,10 +204,23 @@ impl Draft {
     }
 }
 
+/// What the code check needs to write probes on demand: the engine of the rung being
+/// checked, and the turn's probes so far (by which model, and the tests if any were usable).
+struct Probing<'a> {
+    engine: &'a dyn Engine,
+    slot: &'a mut Option<(String, Option<String>)>,
+    events: &'a Option<UnboundedSender<TurnEvent>>,
+    cancel: &'a CancellationToken,
+}
+
+#[derive(Default)]
 struct Verdict {
     checks: Vec<Check>,
     /// What to tell the model so it can correct the draft, when the failure is of that kind.
     feedback: Option<String>,
+    /// Finer than the failed-check count: probe crashes and disagreements, so that among
+    /// failed drafts the one that did better on the tests is kept.
+    penalty: i64,
 }
 
 impl Verdict {
@@ -280,6 +294,133 @@ impl TurnRunner {
         result
     }
 
+    /// Probes apply to Python code checked by running it, when the request carries no tests
+    /// of its own (those are exact, and are run instead).
+    fn wants_probes(&self, input: &TurnInput<'_>, rung: &Rung) -> bool {
+        input.classification.kind == TaskKind::Code && rung.strategy == Strategy::CodeCheck && self.code.python_unavailable().is_none()
+    }
+
+    /// Ask `engine` for tests written from the request alone. `None` when too few came back.
+    async fn write_probes(&self, engine: &dyn Engine, input: &TurnInput<'_>, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> Option<String> {
+        let hints = code::prompt_hints(input.parts.user);
+        let (system, user) = probe::writer_prompt(input.parts.user, &hints.names);
+        if let Some(ev) = events {
+            let _ = ev.send(TurnEvent::ToolCall { name: "write_tests".into(), arguments: "{}".into() });
+        }
+        let mut req = ChatRequest::new(vec![ChatMessage::system(system), ChatMessage::user(user)]);
+        req.max_tokens = 700;
+        req.sampling = Sampling::PRECISE;
+        req.thinking = Thinking::Off;
+        req.seed = input.seed;
+        let reply = self.chat(engine, req, &None, cancel).await.ok()?;
+        let tests = probe::parse_reply(&reply.content);
+        let units = probe::count_units(&tests);
+        if let Some(ev) = events {
+            let _ = ev.send(TurnEvent::ToolResult { name: "write_tests".into(), result: format!("{units} tests") });
+        }
+        (units >= 2).then_some(tests)
+    }
+
+    /// Run probes against `source` and record the outcome: crashes fail the check with
+    /// feedback; disagreements fail it without feedback (the tests may be the ones at fault),
+    /// which hands the task on rather than bending the code to a test.
+    async fn probe_check(&self, source: &str, probes: &str, checks: &mut Vec<Check>, feedback: &mut Option<String>, penalty: &mut i64) {
+        let Ok(run) = self.code.python_probes(source, probes).await else { return };
+        if !run.loaded() || run.valid() == 0 {
+            return;
+        }
+        let valid = run.valid();
+        *penalty = run.crashes() as i64 * 4 + run.disagreements() as i64;
+        if let Some(crash) = run.first_crash() {
+            let list = run.results.iter().filter(|o| matches!(o.status, probe::Status::Crash | probe::Status::Timeout)).take(4).map(|o| format!("- {}", o.detail)).collect::<Vec<_>>().join("\n");
+            checks.push(Check::new("examples", false, format!("fails with an error on {} of {valid} tests written from the request: {}", run.crashes(), crash.detail)));
+            *feedback = Some(format!("Your code was run on tests written from the request, and it stops with an error that a correct program would not raise:\n{list}\nFix the cause and reply with the complete corrected code in one fenced block."));
+        } else if run.disagreements() > 0 {
+            let first = run.results.iter().find(|o| matches!(o.status, probe::Status::Mismatch | probe::Status::Raised)).map(|o| o.detail.clone()).unwrap_or_default();
+            checks.push(Check::new(
+                "examples",
+                false,
+                format!("disagrees with {} of {valid} tests written from the request by a model, which may themselves be wrong: {first}", run.disagreements()),
+            ));
+        } else {
+            checks.push(Check::new("examples", true, format!("passes all {valid} tests written from the request")));
+        }
+    }
+
+    /// Max mode, code: write more versions of the program (sampled, not thought through, not
+    /// streamed), run every version on the turn's probes, and keep the one the vote ranks
+    /// first. Returns the chosen draft, carrying the cost of all versions, and a note for the
+    /// route card. The first draft is kept when the others cannot be compared.
+    #[allow(clippy::too_many_arguments)]
+    async fn vote(&self, engine: &dyn Engine, rung: &Rung, messages: &[ChatMessage], input: &TurnInput<'_>, first: Draft, probes: &str, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> (Draft, Option<String>) {
+        let total = rung.samples.max(1) as usize;
+        let mut drafts = vec![first];
+        for k in 1..total {
+            if cancel.is_cancelled() {
+                break;
+            }
+            if let Some(ev) = events {
+                let _ = ev.send(TurnEvent::ToolCall { name: "write_version".into(), arguments: json!({"version": k + 1, "of": total}).to_string() });
+            }
+            let mut req = ChatRequest::new(messages.to_vec());
+            req.max_tokens = input.max_tokens.unwrap_or(rung.max_tokens);
+            req.thinking = Thinking::Off;
+            req.sampling = Sampling::VARIED;
+            req.seed = Some(input.seed.unwrap_or(0).wrapping_add(7919 * k as u64));
+            match self.chat(engine, req, &None, cancel).await {
+                Ok(outcome) if outcome.finish != Finish::Cancelled => {
+                    let mut d = Draft::default();
+                    d.absorb(outcome);
+                    drafts.push(d);
+                }
+                _ => break,
+            }
+            if let Some(ev) = events {
+                let _ = ev.send(TurnEvent::ToolResult { name: "write_version".into(), result: format!("version {} of {total} written", k + 1) });
+            }
+        }
+        if drafts.len() < 2 {
+            return (drafts.swap_remove(0), None);
+        }
+        let mut runs = Vec::with_capacity(drafts.len());
+        for d in &drafts {
+            let source = code::extract_code(&d.content, "python");
+            let run = match self.code.python_probes(&source, probes).await {
+                Ok(run) => run,
+                Err(e) => probe::ProbeRun { load: Some(e.to_string()), results: Vec::new() },
+            };
+            runs.push(run);
+        }
+        let ranked = probe::select(&runs);
+        let top = &ranked[0];
+        let chosen = top.index;
+        let n = drafts.len();
+        let note = format!(
+            "Wrote {n} versions and ran each on the tests: version {} passed {} of {} and {}.",
+            chosen + 1,
+            top.passed,
+            runs[chosen].valid(),
+            match top.cluster.saturating_sub(1) {
+                0 => "no other version passed the same tests".to_string(),
+                1 => "one other version passed the same tests".to_string(),
+                k => format!("{k} other versions passed the same tests"),
+            }
+        );
+        // Every version's cost belongs to the answer.
+        let (tokens, gen_ms, ms): (u32, f64, u64) = drafts.iter().enumerate().filter(|(i, _)| *i != chosen).fold((0, 0.0, 0), |(t, g, m), (_, d)| (t + d.completion_tokens, g + d.gen_ms, m + d.ms));
+        let mut winner = drafts.swap_remove(chosen);
+        winner.completion_tokens += tokens;
+        winner.gen_ms += gen_ms;
+        winner.ms += ms;
+        if chosen != 0 {
+            if let Some(ev) = events {
+                let _ = ev.send(TurnEvent::Reset { reason: format!("Version {} of {n} did best on the tests, so it replaces the first.", chosen + 1) });
+                let _ = ev.send(TurnEvent::Text { text: winner.content.clone() });
+            }
+        }
+        (winner, Some(note))
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn generate(&self, engine: &dyn Engine, rung: &Rung, think_budget: u32, messages: &[ChatMessage], input: &TurnInput<'_>, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> Result<Draft> {
         let kind = input.classification.kind;
@@ -339,11 +480,12 @@ impl TurnRunner {
         Ok(draft)
     }
 
-    async fn verify(&self, input: &TurnInput<'_>, rung: &Rung, draft: &Draft) -> Verdict {
+    async fn verify(&self, input: &TurnInput<'_>, rung: &Rung, draft: &Draft, probing: Probing<'_>) -> Verdict {
         let kind = input.classification.kind;
         let text = draft.content.as_str();
         let mut checks: Vec<Check> = Vec::new();
         let mut feedback: Option<String> = None;
+        let mut penalty: i64 = 0;
 
         let empty = text.trim().is_empty() && draft.tool_calls.is_empty();
         if empty {
@@ -354,7 +496,7 @@ impl TurnRunner {
             checks.push(Check::new("complete", true, "the answer is complete"));
         }
         if empty {
-            return Verdict { checks, feedback };
+            return Verdict { checks, feedback, penalty: 0 };
         }
 
         // Arithmetic the model wrote down is re-computed, whatever the task.
@@ -389,7 +531,18 @@ impl TurnRunner {
                             checks.push(Check::new("runs", true, "the code loads and its smoke checks pass in the sandbox"));
                             // Tests and examples the request itself states are the one exact check.
                             let material = code::test_material(input.parts.user, kind == TaskKind::Code);
-                            if let Ok(Some(tests)) = self.code.python_user_tests(&source, &material).await {
+                            let own_tests = self.code.python_user_tests(&source, &material).await.ok().flatten();
+                            if own_tests.is_none() && self.wants_probes(input, rung) {
+                                // Written once the code at least runs, by the model that wrote it.
+                                if probing.slot.as_ref().is_none_or(|(by, _)| by != &rung.model_id) {
+                                    let written = self.write_probes(probing.engine, input, probing.events, probing.cancel).await;
+                                    *probing.slot = Some((rung.model_id.clone(), written));
+                                }
+                                if let Some(probes) = probing.slot.as_ref().and_then(|(_, p)| p.as_deref()) {
+                                    self.probe_check(&source, probes, &mut checks, &mut feedback, &mut penalty).await;
+                                }
+                            }
+                            if let Some(tests) = own_tests {
                                 if tests.failures == 0 {
                                     let what = if tests.ran == 1 { "the test given in the request".to_string() } else { format!("all {} tests given in the request", tests.ran) };
                                     checks.push(Check::new("tests", true, format!("passes {what}")));
@@ -468,7 +621,7 @@ impl TurnRunner {
                 checks.push(Check::new("confidence", sure, detail));
             }
         }
-        Verdict { checks, feedback }
+        Verdict { checks, feedback, penalty }
     }
 
     /// Walk the plan and return the answer with its route card.
@@ -486,9 +639,12 @@ impl TurnRunner {
         emit(TurnEvent::Plan { card: Box::new(card.clone()) });
 
         // The best draft so far: (score, draft, who wrote it, did its checks pass, kind-specific checks ran).
-        let mut best: Option<((bool, bool, i64, usize), Draft, Answered, Vec<Check>)> = None;
+        let mut best: Option<((bool, bool, i64, i64, usize), Draft, Answered, Vec<Check>)> = None;
         let mut last_error: Option<Error> = None;
         let rungs = &input.plan.rungs;
+        // Tests written from the request, by the model that wrote them. A stronger model
+        // that takes over writes its own.
+        let mut probes: Option<(String, Option<String>)> = None;
 
         'rungs: for (index, rung) in rungs.iter().enumerate() {
             if cancel.is_cancelled() {
@@ -556,7 +712,21 @@ impl TurnRunner {
                     }
                 };
                 let stopped = draft.finish == Some(Finish::Cancelled);
-                let verdict = if stopped { Verdict { checks: Vec::new(), feedback: None } } else { self.verify(&input, rung, &draft).await };
+                let mut draft = draft;
+                let mut verdict = if stopped { Verdict::default() } else { self.verify(&input, rung, &draft, Probing { engine: engine.as_ref(), slot: &mut probes, events: &events, cancel: &cancel }).await };
+                let mut vote_note: Option<String> = None;
+                // Max mode, code: once the first draft runs and tests exist, write more
+                // versions and keep the one that does best on the tests.
+                let runs_ok = verdict.checks.iter().any(|c| c.name == "runs" && c.passed);
+                let tests_here = probes.as_ref().filter(|(by, _)| by == &rung.model_id).and_then(|(_, p)| p.clone());
+                if !stopped && attempt == 0 && rung.samples > 1 && runs_ok {
+                    if let Some(tests) = tests_here {
+                        let (chosen, note) = self.vote(engine.as_ref(), rung, &messages, &input, draft, &tests, &events, &cancel).await;
+                        draft = chosen;
+                        vote_note = note;
+                        verdict = self.verify(&input, rung, &draft, Probing { engine: engine.as_ref(), slot: &mut probes, events: &events, cancel: &cancel }).await;
+                    }
+                }
                 for check in &verdict.checks {
                     emit(TurnEvent::Check { check: check.clone() });
                 }
@@ -593,13 +763,13 @@ impl TurnRunner {
                     confidence: draft.confidence,
                     checks: verdict.checks.clone(),
                     outcome,
-                    note: None,
+                    note: vote_note,
                 });
 
                 // Keep the best draft seen: complete beats cut off, fewer failed checks beat
                 // more, and a later (stronger) rung wins ties.
                 let failed = verdict.checks.iter().filter(|c| !c.passed).count() as i64;
-                let score = (!empty, accepted, -failed, index * 8 + attempt as usize);
+                let score = (!empty, accepted, -failed, -verdict.penalty, index * 8 + attempt as usize);
                 if best.as_ref().is_none_or(|(s, ..)| score >= *s) {
                     let answered = Answered { model_id: rung.model_id.clone(), name: identity.name.clone(), base_model: identity.base_model.clone(), publisher: identity.publisher.clone() };
                     best = Some((score, draft.clone(), answered, verdict.checks.clone()));
@@ -851,7 +1021,7 @@ mod tests {
         let mut s = setup(user, Mode::Balanced, &[("pebble", 2.0), ("cobble", 4.0)], false, false);
         assert_eq!(s.classification.kind, TaskKind::Code);
         // Force the two-rung chain regardless of how the planner would price it.
-        let all: Vec<Rung> = ["pebble", "cobble"].iter().map(|id| Rung { model_id: id.to_string(), name: id.to_string(), strategy: Strategy::CodeCheck, think_budget: 0, repairs: 1, max_tokens: 512, p: 0.5, evidence: 0, seconds: 10.0 }).collect();
+        let all: Vec<Rung> = ["pebble", "cobble"].iter().map(|id| Rung { model_id: id.to_string(), name: id.to_string(), strategy: Strategy::CodeCheck, think_budget: 0, repairs: 1, max_tokens: 512, p: 0.5, evidence: 0, seconds: 10.0, samples: 1 }).collect();
         s.plan.rungs = all;
         let m = models(vec![
             ("pebble", ScriptedEngine::new("pebble", |_| Scripted::text("```python\ndef double(x)\n    return x * 2\n```"))),
@@ -868,6 +1038,111 @@ mod tests {
         let reqs = m.engines["pebble"].requests.lock().unwrap();
         assert!(reqs[1].messages.last().unwrap().content.contains("SyntaxError"));
         assert!(events.iter().any(|e| matches!(e, TurnEvent::Reset { reason } if reason.contains("handing the task to cobble"))));
+    }
+
+    #[tokio::test]
+    async fn tests_written_from_the_request_catch_a_crash_and_drive_the_repair() {
+        let r0 = runner(models(vec![]));
+        if r0.code_runner().python_unavailable().is_some() {
+            return;
+        }
+        let user = "Write a Python function `seconds(s)` that turns durations such as \"1h30m\" or \"45s\" into a number of seconds. Raise ValueError for an empty string.";
+        let mut s = setup(user, Mode::Balanced, &[("pebble", 2.0)], false, false);
+        assert_eq!(s.classification.kind, TaskKind::Code);
+        s.plan.rungs = vec![Rung { model_id: "pebble".into(), name: "pebble".into(), strategy: Strategy::CodeCheck, think_budget: 0, repairs: 1, max_tokens: 512, p: 0.5, evidence: 0, seconds: 10.0, samples: 1 }];
+        const BODY: &str = "def seconds(s):\n    m = re.fullmatch(r'(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?', s)\n    if not s or not m:\n        raise ValueError(s)\n    h, mi, se = (int(g or 0) for g in m.groups())\n    return h * 3600 + mi * 60 + se\n";
+        let m = models(vec![(
+            "pebble",
+            ScriptedEngine::new("pebble", |req| {
+                if req.messages[0].content.contains("You write tests") {
+                    return Scripted::text("```python\nassert seconds('1h30m') == 5400\nassert seconds('45s') == 45\nassert raises(ValueError, seconds, '')\n```");
+                }
+                if req.messages.last().is_some_and(|m| m.content.contains("tests written from the request")) {
+                    return Scripted::text(format!("```python\nimport re\n{BODY}```"));
+                }
+                // The first draft forgot `import re`: it loads, then fails on every call.
+                Scripted::text(format!("```python\n{BODY}```"))
+            }),
+        )]);
+        let (out, events) = collect(&runner(m.clone()), input(&s, user, &[])).await;
+        assert!(out.content.contains("import re"), "{}", out.content);
+        assert_eq!(out.card.stages.iter().map(|s| s.outcome).collect::<Vec<_>>(), [StageOutcome::Repair, StageOutcome::Accepted]);
+        let first = &out.card.stages[0].checks;
+        assert!(first.iter().any(|c| c.name == "runs" && c.passed), "{first:?}");
+        let examples = first.iter().find(|c| c.name == "examples").expect("a probe check");
+        assert!(!examples.passed && examples.detail.contains("NameError"), "{examples:?}");
+        let last = out.card.stages[1].checks.iter().find(|c| c.name == "examples").expect("a probe check on the repair");
+        assert!(last.passed && last.detail.contains("all 3 tests"), "{last:?}");
+        assert_eq!(out.card.verified, Some(true));
+        // The tests were written once, from the request alone, and the repair quoted the crash.
+        let reqs = m.engines["pebble"].requests.lock().unwrap();
+        let writers: Vec<_> = reqs.iter().filter(|r| r.messages[0].content.contains("You write tests")).collect();
+        assert_eq!(writers.len(), 1);
+        assert!(writers[0].messages[1].content.contains("<request>") && !writers[0].messages[1].content.contains("def seconds"));
+        assert!(reqs.last().unwrap().messages.last().unwrap().content.contains("NameError"));
+        assert!(events.iter().any(|e| matches!(e, TurnEvent::ToolResult { name, result } if name == "write_tests" && result == "3 tests")));
+    }
+
+    #[tokio::test]
+    async fn a_disagreement_with_written_tests_hands_on_without_bending_the_code() {
+        let r0 = runner(models(vec![]));
+        if r0.code_runner().python_unavailable().is_some() {
+            return;
+        }
+        let user = "Write a Python function `double(x)` that returns twice its argument.";
+        let mut s = setup(user, Mode::Balanced, &[("pebble", 2.0), ("cobble", 4.0)], false, false);
+        s.plan.rungs = ["pebble", "cobble"].iter().map(|id| Rung { model_id: id.to_string(), name: id.to_string(), strategy: Strategy::CodeCheck, think_budget: 0, repairs: 1, max_tokens: 512, p: 0.5, evidence: 0, seconds: 10.0, samples: 1 }).collect();
+        let code = |req: &ChatRequest, tests: &'static str| {
+            if req.messages[0].content.contains("You write tests") { Scripted::text(tests) } else { Scripted::text("```python\ndef double(x):\n    return x * 2\n```") }
+        };
+        // Pebble's tests are wrong; cobble's are right.
+        let m = models(vec![
+            ("pebble", ScriptedEngine::new("pebble", move |req| code(req, "```python\nassert double(2) == 4\nassert double(3) == 7\n```"))),
+            ("cobble", ScriptedEngine::new("cobble", move |req| code(req, "```python\nassert double(2) == 4\nassert double(3) == 6\n```"))),
+        ]);
+        let (out, _) = collect(&runner(m.clone()), input(&s, user, &[])).await;
+        assert_eq!(out.card.stages.iter().map(|s| s.outcome).collect::<Vec<_>>(), [StageOutcome::Escalate, StageOutcome::Accepted], "no repair on a disagreement");
+        let soft = out.card.stages[0].checks.iter().find(|c| c.name == "examples").unwrap();
+        assert!(!soft.passed && soft.detail.contains("may themselves be wrong"), "{soft:?}");
+        assert_eq!(out.card.answered_by.as_ref().unwrap().model_id, "cobble");
+        assert_eq!(out.card.verified, Some(true));
+    }
+
+    #[tokio::test]
+    async fn max_mode_writes_versions_and_keeps_the_one_that_does_best() {
+        let r0 = runner(models(vec![]));
+        if r0.code_runner().python_unavailable().is_some() {
+            return;
+        }
+        let user = "Write a Python function `double(x)` that returns twice its argument.";
+        let mut s = setup(user, Mode::Max, &[("pebble", 2.0)], false, false);
+        s.plan.rungs = vec![Rung { model_id: "pebble".into(), name: "pebble".into(), strategy: Strategy::CodeCheck, think_budget: 0, repairs: 0, max_tokens: 512, p: 0.5, evidence: 0, seconds: 10.0, samples: 3 }];
+        let m = models(vec![(
+            "pebble",
+            ScriptedEngine::new("pebble", |req| {
+                if req.messages[0].content.contains("You write tests") {
+                    return Scripted::text("```python\nassert double(2) == 4\nassert double(5) == 10\nassert double(0) == 0\n```");
+                }
+                if req.sampling.temperature > 0.5 {
+                    return Scripted::text("```python\ndef double(x):\n    return x + x\n```");
+                }
+                // The greedy draft runs, and is wrong.
+                Scripted::text("```python\ndef double(x):\n    return x * 3\n```")
+            }),
+        )]);
+        let (out, events) = collect(&runner(m.clone()), input(&s, user, &[])).await;
+        assert!(out.content.contains("x + x"), "{}", out.content);
+        let stage = &out.card.stages[0];
+        assert_eq!(stage.outcome, StageOutcome::Accepted);
+        let note = stage.note.as_deref().unwrap_or("");
+        assert!(note.contains("Wrote 3 versions") && note.contains("passed 3 of 3") && note.contains("one other version"), "{note}");
+        assert!(stage.checks.iter().any(|c| c.name == "examples" && c.passed), "{:?}", stage.checks);
+        assert!(events.iter().any(|e| matches!(e, TurnEvent::Reset { reason } if reason.contains("replaces the first"))));
+        assert!(events.iter().any(|e| matches!(e, TurnEvent::Text { text } if text.contains("x + x"))));
+        // One draft, one set of tests, two more versions; the versions were not streamed.
+        let reqs = m.engines["pebble"].requests.lock().unwrap();
+        assert_eq!(reqs.len(), 4);
+        assert_eq!(reqs.iter().filter(|r| r.sampling.temperature > 0.5).map(|r| r.seed).collect::<std::collections::HashSet<_>>().len(), 2, "each version has its own seed");
     }
 
     #[tokio::test]
@@ -905,7 +1180,7 @@ mod tests {
         let passages = vec![Passage { n: 1, document_id: "d".into(), document: "q3.md".into(), chunk_id: 1, text: "Aldermere handled 41,200 parcels in August.".into(), score: 1.0 }];
         let mut s = setup(user, Mode::Balanced, &[("pebble", 2.0), ("cobble", 4.0)], true, false);
         assert_eq!(s.classification.kind, TaskKind::Grounded);
-        s.plan.rungs = ["pebble", "cobble"].iter().map(|id| Rung { model_id: id.to_string(), name: id.to_string(), strategy: Strategy::Grounded, think_budget: 0, repairs: 0, max_tokens: 256, p: 0.5, evidence: 0, seconds: 5.0 }).collect();
+        s.plan.rungs = ["pebble", "cobble"].iter().map(|id| Rung { model_id: id.to_string(), name: id.to_string(), strategy: Strategy::Grounded, think_budget: 0, repairs: 0, max_tokens: 256, p: 0.5, evidence: 0, seconds: 5.0, samples: 1 }).collect();
         let m = models(vec![
             ("pebble", ScriptedEngine::new("pebble", |_| Scripted::text("Tresco handled the most [3].").confident(-0.9))),
             ("cobble", ScriptedEngine::new("cobble", |_| Scripted::text("Aldermere, with 41,200 parcels [1].").confident(-0.05))),
@@ -924,7 +1199,7 @@ mod tests {
     async fn a_model_that_cannot_load_is_skipped_and_failures_surface() {
         let user = "Explain why the sky is blue, step by step, and which of the colours scatters most; assume a clear day.";
         let mut s = setup(user, Mode::Balanced, &[("pebble", 2.0), ("cobble", 4.0)], false, false);
-        s.plan.rungs = ["cobble", "pebble"].iter().map(|id| Rung { model_id: id.to_string(), name: id.to_string(), strategy: Strategy::Direct, think_budget: 0, repairs: 0, max_tokens: 256, p: 0.5, evidence: 0, seconds: 5.0 }).collect();
+        s.plan.rungs = ["cobble", "pebble"].iter().map(|id| Rung { model_id: id.to_string(), name: id.to_string(), strategy: Strategy::Direct, think_budget: 0, repairs: 0, max_tokens: 256, p: 0.5, evidence: 0, seconds: 5.0, samples: 1 }).collect();
         let m = models(vec![("pebble", ScriptedEngine::new("pebble", |_| Scripted::text("Blue light scatters most."))), ("cobble", ScriptedEngine::new("cobble", |_| Scripted::text("unused")))]);
         m.fail.lock().unwrap().push("cobble".into());
         let (out, _) = collect(&runner(m.clone()), input(&s, user, &[])).await;

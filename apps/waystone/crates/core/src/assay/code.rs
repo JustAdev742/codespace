@@ -511,6 +511,7 @@ pub struct CodeRunner {
 
 const OK_MARK: &str = "TRAIL_OK";
 const TESTS_MARK: &str = "WAYSTONE_TESTS ";
+const PROBES_MARK: &str = "WAYSTONE_PROBES ";
 
 impl CodeRunner {
     pub fn new(sandbox: Sandbox) -> CodeRunner {
@@ -605,6 +606,21 @@ impl CodeRunner {
         }
         let failed: Vec<String> = v["failed"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
         Ok(Some(UserTestRun { ran, failures: v["failures"].as_u64().unwrap_or(failed.len() as u64) as u32, failed, timed_out: false }))
+    }
+
+    /// Run probe statements (see [`super::probe`]) against `code`, one unit at a time.
+    pub async fn python_probes(&self, code: &str, probes: &str) -> Result<super::probe::ProbeRun> {
+        let script = super::probe::harness(PROBES_MARK);
+        let out = self.run_python(&[("solution.py", code), ("probes.py", probes), ("probe_runner.py", &script)], "probe_runner.py", Duration::from_secs(60)).await?;
+        if out.timed_out {
+            return Ok(super::probe::ProbeRun { load: Some("the tests did not finish within 60 seconds".into()), results: Vec::new() });
+        }
+        let Some(line) = out.stdout.lines().rev().find_map(|l| l.strip_prefix(PROBES_MARK)) else {
+            let tail: Vec<&str> = out.stderr.trim().lines().rev().take(6).collect();
+            let why = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+            return Ok(super::probe::ProbeRun { load: Some(if why.is_empty() { "the program stopped the test run".into() } else { why }), results: Vec::new() });
+        };
+        serde_json::from_str(line).map_err(Error::other)
     }
 
     /// Can JavaScript be syntax-checked here?
