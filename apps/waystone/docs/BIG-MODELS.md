@@ -178,7 +178,7 @@ not cross-origin isolated. Same prompt, greedy, 6 tokens:
   file the user picked, which the browser copies into JavaScript memory first. The app
   reads its own storage (OPFS) straight into the engine's memory. That path was not
   measured with Qwen4: this machine has no room for a 22 GB copy.
-- **What fills the 1,928 MiB process.** About 1.19 GB is the engine's own memory:
+- **What filled the 1,928 MiB process.** About 1.19 GB was the engine's own memory:
   - the model buffer, 611 MiB (the token table, 273 MiB, and the output head, 333 MiB);
   - the expert cache, 388 MiB: its pools must hold the 128 distinct experts a 16-token
     batch can choose in one layer;
@@ -187,12 +187,81 @@ not cross-origin isolated. Same prompt, greedy, 6 tokens:
 
   The rest is the browser page, the compiled engine and the copies of those reads.
 
+**Four more cuts.** Each row adds one change to the row above. Safari's engine in Chromium
+as before: one thread, not isolated, same prompt, greedy. "Engine memory" is the size of the
+engine's WebAssembly memory, which the engine now logs each time it grows; it never shrinks.
+
+| | Page's process, peak | All browser processes, peak | Engine memory, peak | Loading | First token |
+|---|---|---|---|---|---|
+| Streaming, 256 MiB asked (above) | 1,928 MiB | 2,429 MiB | not logged | 27.1 s | 89.9 s |
+| + the token table read by rows | 1,669 MiB | 2,190 MiB | not logged | 28.2 s | 88.8 s |
+| + 4-token batches, 128 MiB expert cache | 1,572 MiB | 2,129 MiB | 1,371 MiB | 27.2 s | 146.9 s |
+| + the scheduler's smaller reservation | 1,360 MiB | 1,917 MiB | 967 MiB | 28.5 s | 141.5 s |
+| + one context checkpoint (12 tokens) | 1,404 MiB | 1,963 MiB | 832 MiB | 23.3 s | 122.9 s |
+
+- **The answer did not change.** Every run wrote "The sky is blue because sunlight", and
+  the 12-token run "The sky is blue because sunlight, which contains all colors of the",
+  the same words as the desktop engine.
+- **The token table.** The model buffer went from 611 to 338 MiB. What is left in it is
+  the output head, 333 MiB.
+- **4-token batches.** The expert cache's minimum went from 388 MiB to 132 MiB, because a
+  batch of 4 tokens can choose at most 32 distinct experts in a layer. Reading the prompt
+  is slower: the first token came after 147 s instead of 89 s.
+- **The scheduler.** The engine's allocator showed 471 MiB allocated by one step: setting
+  up the scheduler, which reserved room for one split per graph node. With one backend it
+  now reserves 16 (`engine/README.md`).
+- **One checkpoint.** In the run before, the engine's allocator count grew by 127 MiB
+  while reading the prompt, close to two copies of Qwen4's 63 MiB recurrent state. llama.cpp's server keeps
+  up to 32 such checkpoints per conversation, and up to 8 GB of earlier conversations in
+  its prompt cache. The browser engine now keeps one checkpoint and no prompt cache when
+  the weights are read from storage. With that the engine's memory stayed at 832 MiB for
+  all 12 tokens.
+- **What fills the 832 MiB now.** The allocator counted 733 MiB in use after loading:
+  - the model buffer, 338 MiB, almost all of it the output head (333 MiB);
+  - the expert cache, 132 MiB;
+  - the streaming buffer, 72 MiB;
+  - the conversation state, 113 MiB;
+  - the compute buffers, 6 MiB;
+  - about 72 MiB of smaller tables, which were not broken down.
+
+  The other 99 MiB is memory the allocator holds free.
+- **The rest of the page's process,** 390 to 570 MiB in the last two runs, is Chromium's:
+  the compiled engine, JavaScript memory and the copies of the reads, which wait for
+  garbage collection. Safari's share is not measured.
+- **Writing:** 7.85 s per token in the 12-token run, reading through a file the user
+  picked (see above).
+
+**The same cuts in the desktop engine.** Same prompt and settings as the first table of
+this section, 32 tokens:
+
+| | Experts and dense layers from storage | + token table by rows | + the scheduler's smaller reservation |
+|---|---|---|---|
+| Memory after loading | 1,487 MiB | 1,214 MiB | 1,188 MiB |
+| Peak memory | 1,688 MiB | 1,415 MiB | 1,388 MiB |
+| Reading the prompt | 7.6 tokens/s | 7.03 tokens/s | 6.79 tokens/s |
+| Writing | 1.92 tokens/s | 1.64 tokens/s | 1.76 tokens/s |
+
+The answer was the same 32 tokens in all three. On a 64-bit desktop the scheduler's
+reservation was mostly never touched, so it saved only 26 MiB there.
+
+**A model whose output layer is its token table.** Qwen3.5-0.8B reuses its token table as
+the output layer, so the streamer reads that table whole for every token instead of by rows.
+Desktop engine, same prompt, 32 tokens:
+- **Memory after loading:** 870 MiB with everything in memory, 365 MiB streaming.
+- **Text:** identical to the engine with weight repacking off (`--no-repack`). The default
+  engine differs after about 20 tokens: it computes with rearranged weights.
+- **Writing:** 26.7 tokens/s in memory, 5.97 tokens/s streaming. Streaming costs speed, so
+  it is only for a model that does not fit.
+
 Logs and counters:
 - Safari's engine runs: `eval/results/web-qwen4-run-compat-1t.log` and
-  `web-qwen4-run-compat-1t-stream.log` (12 tokens), and `web-qwen4-mem-*.log` and
-  `web-qwen4-mem2-s1-c256.log` (memory);
-- the desktop counters: `eval/results/native-qwen4-layer-streamer-stats.json` and
-  `native-qwen4-layer-streamer-pager-stats.json`.
+  `web-qwen4-run-compat-1t-stream.log` (12 tokens), `web-qwen4-mem-*.log` and
+  `web-qwen4-mem2-s1-c256.log` (memory), and the four cuts:
+  `web-qwen4-mem3-token-rows.log`, `web-qwen4-mem4-ubatch4.log`,
+  `web-qwen4-mem7-sched-cap.log` and `web-qwen4-mem8-one-checkpoint.log`;
+- the desktop counters: `eval/results/native-qwen4-layer-streamer-stats.json`,
+  `native-qwen4-layer-streamer-pager-stats.json`, and the runs above in
+  `native-layer-streamer-cuts.json`.
 
 ## 4. Projection for the iPhone
 
@@ -210,7 +279,10 @@ measurements above):
   core may be faster; that is not measured.
 - **Reading from storage:** with a cache of about 256 MB, each token reads about 0.23 GB,
   about 0.16 s at 1.45 GB/s.
-- **Altogether:** about one token per second.
+- **Altogether:** about one token per second, with the dense weights in memory.
+- **With the layer streamer,** which a 1.5 GB page needs (section 3), each token also reads
+  the 1.36 GB of dense weights: about 0.94 s more at 1.45 GB/s, so roughly 1 to 2 seconds
+  per token. Not measured on a phone.
 - **Reading the prompt:** 5.25 × 0.085 ≈ 0.45 tokens/s, so a 150-token prompt waits about
   five minutes. Saving the processed system prompt would leave only each new message to
   read.
@@ -243,12 +315,13 @@ but each checked token still costs the computing, which is already 3 to 12 s per
    from byte ranges of the original files. It is not yet wired into the app's download.
 3. Done, differently from the first plan: the n-gram table is cut into 13 row ranges of
    about 0.85 GiB, not 16 tables by hash head. Row ranges need no change to the hashing.
-4. Done: what stays in memory went from 2.0 GB to about 1.2 GB with the layer streamer,
-   not by storing fewer bits. The page's process still peaked at 1.93 GB in Chromium.
-   Next:
-   - read the token table by rows (saves 273 MiB);
-   - smaller batches while reading the prompt, which lets the expert cache shrink;
-   - measure the app's own storage path, which skips the copies.
+4. Done: the engine's memory went from about 2.0 GB to 832 MiB, not by storing fewer bits:
+   the layer streamer, the token table read by rows, 4-token batches, the scheduler's
+   smaller reservation and one checkpoint. The page's process peaked at 1.36 to 1.40 GB in
+   Chromium, under the 1.5 GB of section 1, but Safari's own share is not measured. Next:
+   - measure the app's own storage path, which skips the copies;
+   - the output head, 333 MiB, is now the largest piece in memory;
+   - keep as many layers in memory as the device allows, and stream only the rest.
 5. Save the processed system prompt.
 6. Download 22 GB into the browser's storage. Safari allows a site a share of the disk, so
    the phone needs that much free space.

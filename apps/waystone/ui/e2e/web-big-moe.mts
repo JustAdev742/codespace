@@ -11,7 +11,8 @@
 // Safari's engine: WAYSTONE_E2E_COMPAT_WASM=/out/wllama-pager-compat.wasm hides JSPI from the page, so wllama loads the
 // compat (asyncify) build as it does in Safari, and WAYSTONE_E2E_NO_ISOLATION=1 serves the page without cross-origin
 // isolation, so the engine has one thread, as on an iPhone without it. WAYSTONE_E2E_STREAM_DENSE=1 marks the parts for the
-// layer streamer (wllama.stream_dense): each layer's dense weights are read from the files as the layer runs.
+// layer streamer (wllama.stream_dense): each layer's dense weights are read from the files as the layer runs, and the token
+// table by the rows a step needs. WAYSTONE_E2E_UBATCH sets the tokens per step (16).
 //
 // Prints each phase, every token as it arrives and a JSON summary: load time, first token, tokens per second, and the
 // peak resident memory of all the browser's processes. Measures the model's speed in this browser on this machine:
@@ -35,6 +36,8 @@ const WASM = process.env.WAYSTONE_E2E_PAGER_WASM ?? '';
 const COMPAT_WASM = process.env.WAYSTONE_E2E_COMPAT_WASM ?? '';
 const ISOLATED = process.env.WAYSTONE_E2E_NO_ISOLATION !== '1';
 const STREAM_DENSE = process.env.WAYSTONE_E2E_STREAM_DENSE === '1';
+// tokens per step when reading the prompt: the expert bank needs room for every expert a step can use, so fewer is less memory
+const UBATCH = Number(process.env.WAYSTONE_E2E_UBATCH ?? 16);
 if (FILES.length === 0 || !WASM) {
   console.error('Set WAYSTONE_E2E_MOE_FILES (the model files, comma-separated, in split order) and WAYSTONE_E2E_PAGER_WASM.');
   process.exit(2);
@@ -68,7 +71,7 @@ window.run = async (plan, opts) => {
   if (${COMPAT_WASM ? 'true' : 'false'}) w.setCompat({ wasm: '/wasm/wllama-pager-compat.wasm' });
   console.log('PHASE engine ' + (${COMPAT_WASM ? 'true' : 'false'} ? 'compat' : 'main') + ', crossOriginIsolated=' + self.crossOriginIsolated);
   const t0 = performance.now();
-  await w.loadModel(parts, { n_ctx: opts.ctx, n_threads: opts.threads, n_gpu_layers: 0, n_parallel: 1, jinja: true, moe_disk: true, moe_cache_mib: opts.cache, n_ubatch: 16, n_batch: 512 });
+  await w.loadModel(parts, { n_ctx: opts.ctx, n_threads: opts.threads, n_gpu_layers: 0, n_parallel: 1, jinja: true, moe_disk: true, moe_cache_mib: opts.cache, n_ubatch: opts.ubatch, n_batch: 512 });
   const loadMs = performance.now() - t0;
   console.log('PHASE loaded in ' + Math.round(loadMs) + ' ms, threads ' + w.getNumThreads());
   window.__w = w;
@@ -128,12 +131,12 @@ await page.setInputFiles('#f', FILES);
 const started = Date.now();
 let result;
 try {
-  result = await page.evaluate(([p, o]: [unknown, unknown]) => (window as unknown as { run: (a: unknown, b: unknown) => Promise<unknown> }).run(p, o), [plan, { cache: CACHE_MIB, threads: THREADS, ctx: CTX, maxTokens: MAX_TOKENS, turns: [PROMPT] }] as [unknown, unknown]);
+  result = await page.evaluate(([p, o]: [unknown, unknown]) => (window as unknown as { run: (a: unknown, b: unknown) => Promise<unknown> }).run(p, o), [plan, { cache: CACHE_MIB, threads: THREADS, ctx: CTX, ubatch: UBATCH, maxTokens: MAX_TOKENS, turns: [PROMPT] }] as [unknown, unknown]);
 } catch (e) {
   result = { error: String(e) };
 }
 clearInterval(sampler);
-const summary = { engine: COMPAT_WASM ? 'compat' : 'main', crossOriginIsolated: ISOLATED, streamDense: STREAM_DENSE, cacheMiB: CACHE_MIB, threads: THREADS, ctx: CTX, wallS: (Date.now() - started) / 1000, peakBrowserRssMiB: peak, peakProcessRssMiB: peakProcess, result, console: consoleLines.slice(-40) };
+const summary = { engine: COMPAT_WASM ? 'compat' : 'main', crossOriginIsolated: ISOLATED, streamDense: STREAM_DENSE, cacheMiB: CACHE_MIB, threads: THREADS, ctx: CTX, ubatch: UBATCH, wallS: (Date.now() - started) / 1000, peakBrowserRssMiB: peak, peakProcessRssMiB: peakProcess, result, console: consoleLines.slice(-40) };
 console.log(JSON.stringify(summary, null, 1));
 await browser.close();
 server.close();

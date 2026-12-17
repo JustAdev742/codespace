@@ -46,7 +46,23 @@ What the patch adds, against llama.cpp commit `3f4c934`:
   - **Cost:** every layer is read from storage once for each graph the model runs (once
     per batch of tokens).
   - **Stats:** the environment variable `LLAMA_LAYER_STREAMER_STATS=<path>` writes its
-    counters to a file.
+    counters to a file. In a browser build it also logs the WebAssembly memory, with the
+    allocator's count, each time that memory grows.
+  - **Kernels:** a streamed weight is used in the layout it has in the file. On a CPU where
+    llama.cpp would otherwise rearrange weights for faster kernels, the text can differ from
+    the default after a few dozen tokens. It matches `--no-repack` exactly: we checked this
+    with Qwen3.5-0.8B.
+- The token table read by rows. When `token_embd.weight` is in the file-backed buffer, each
+  batch reads only the rows of its own tokens (`build_inp_embd` in `llama-graph.cpp`), as with
+  Qwen4's n-gram table. For Qwen4 that is 273 MiB less memory. A model whose output layer is
+  the same weight as its token table needs the whole table for every token, so for those
+  models the streamer reads it whole instead.
+- A smaller reservation in the scheduler (`ggml-backend.cpp`). The scheduler reserved room for
+  one split per graph node, about 16 KB a node in 32-bit WebAssembly, so 470 MiB for Qwen4.
+  Splits come from copies between backends, so with a single backend (a CPU) a graph is one
+  split. It now reserves 16 in that case, and grows its node tables if a graph ever needs
+  more. On a 64-bit desktop most of that reservation was never touched; in a browser it was
+  memory.
 - A test hook, environment variable `LLAMA_FILE_BACKED=<regex>`, that puts the tensors
   the regex matches in that buffer.
 
@@ -80,6 +96,15 @@ What the flags do:
 - `--lazy-mode off`: otherwise the lazy loader takes the n-gram table before the override applies.
 - `--load-mode none`: reads the weights that stay in memory instead of mapping the whole 22 GB file.
 
+To stream the layers' weights and read the token table by rows as well, so that only the output
+layer, the caches and one layer's slot stay in memory:
+
+```bash
+LLAMA_FILE_BACKED='(_exps\.weight|per_layer_token_embd\.weight|^blk\.[0-9]+\..*\.weight|^token_embd\.weight)$' \
+  build/bin/llama-server -m Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf \
+  --fit off --lazy-mode off --load-mode none --moe-cache-mib 512 -ub 16 -b 512 -c 2048 -t 4
+```
+
 ## `wllama-pager.patch`: the same in the browser
 
 wllama is the WebAssembly build of llama.cpp that the web app runs. It already reads experts
@@ -93,9 +118,16 @@ from the model files for its GPU cache (`moe_disk`). This patch, against wllama 
   expert, which matters most in Safari's build, where each pause is expensive.
 
 - turns on the layer streamer for a model whose first file holds the key
-  `wllama.stream_dense = true`. All the layers' weights then go in the file-backed buffer.
-  The web app writes this key when it splits a model for a phone (`streamDense` in
-  `ui/src/local/gguf-resplit.ts`), because wllama's JavaScript has no option for it.
+  `wllama.stream_dense = true`. All the layers' weights and the token table then go in the
+  file-backed buffer. The web app writes this key when it splits a model for a phone
+  (`streamDense` in `ui/src/local/gguf-resplit.ts`), because wllama's JavaScript has no option
+  for it;
+- sets defaults that fit a browser, where llama.cpp's server defaults do not. The prompt cache
+  (earlier conversations' state kept in memory, up to 8 GB by default) is capped at 256 MiB,
+  and turned off when the weights are read from storage. With `moe_disk` the server also keeps
+  one context checkpoint instead of up to 32, unless the request sets `n_ctx_checkpoints`.
+  A checkpoint copies the state that cannot be rolled back, 63 MiB for Qwen4, and the newest
+  one, just before the answer, is the one the next turn of a chat continues from.
 
 With the llama.cpp patch applied as well, wllama's `moe_disk` option and a cache size turn on
 the pager in the browser.
