@@ -78,7 +78,7 @@ describe('local API: status and settings', () => {
     const h = harness();
     const { body: status } = await h.call<Status>('/api/status');
     expect(status.version).toBe('0.1.0-test');
-    expect(status.capabilities).toEqual({ platform: 'web', workspaces: false, run_code: false, calibration: false, measure: false, documents: false, import_model: false, capsules: false, embeddings: false });
+    expect(status.capabilities).toEqual({ platform: 'web', workspaces: false, run_code: false, calibration: false, measure: false, documents: false, import_model: false, capsules: false, embeddings: false, custom_models: true, custom_apis: true });
     expect(status.hardware).toMatchObject({ os: 'iOS', os_version: '18.2', arch: 'wasm32', class: 'phone', logical_cores: 6, ram_total_mb: 0, ram_available_mb: 2048, gpus: [] });
     expect(status.engine).toEqual({ found: true, path: 'Built into this app (WebAssembly)', runtime: 'fake engine' });
     expect(status.sandbox.runs_code).toBe(false);
@@ -767,8 +767,8 @@ describe('local API: privacy', () => {
     const h = harness();
     const privacy = (await h.call<Privacy>('/api/privacy')).body;
     expect(privacy.statement).toEqual([
-      'Every answer is generated on this device, inside this browser. Waystone has no remote inference path.',
-      'This app talks only to the site it came from (https://app.example), which serves the app and its updates, and to Hugging Face (huggingface.co) only when you install a model. Hugging Face may send the file from its own download servers. Each download is listed here.',
+      'Every answer is generated on this device, inside this browser. You have not added a service (Models, Services you add), so nothing you write leaves this device.',
+      'This app talks only to the site it came from (https://app.example), which serves the app and its updates, and to Hugging Face (huggingface.co) only when you look up or install a model. Hugging Face may send the file from its own download servers. Each download is listed here.',
       'There is no account, no analytics, no telemetry, no crash reporting and no third-party CDN: the app, its fonts and the llama.cpp engine all come from that same site.',
       "Conversations, memories, projects and settings are kept in this browser's IndexedDB, and models in its private file system, for https://app.example only. Nothing is synced to another device.",
     ]);

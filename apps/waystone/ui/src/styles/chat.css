@@ -1698,3 +1698,18 @@ details[open] > summary .thinking__chev {
 .diff__line--meta {
   color: var(--ink-3);
 }
+
+/* A conversation set to a service the user added: say so where the message is written. */
+.composer__remote {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-1);
+  color: var(--ink-2);
+}
+
+.composer__remote .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ochre);
+}

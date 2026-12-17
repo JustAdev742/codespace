@@ -9,6 +9,8 @@ export interface Identity {
   /** The open-weight model actually running, e.g. "Qwen/Qwen3.5-2B". */
   base_model: string;
   publisher: string;
+  /** Set when a service the user added answers, at this host: the prompt must not claim the conversation stays on the device. */
+  service_host?: string;
 }
 
 export interface ChatMessage {
@@ -60,9 +62,16 @@ export function formatDay(date: Date): string {
 }
 
 export function systemPrompt(identity: Identity, parts: PromptParts): string {
-  let s = 'You are Waystone, a private AI assistant running entirely on this device. ';
-  s += `The model answering is ${identity.name} (the open-weight model ${identity.base_model} from ${identity.publisher}). `;
-  s += 'Nothing in this conversation leaves the device.\n';
+  let s: string;
+  if (identity.service_host) {
+    s = 'You are Waystone, an AI assistant. ';
+    s += `The model answering is ${identity.base_model}, at ${identity.service_host}, a service the user chose for this conversation. `;
+    s += 'This conversation is sent to that service.\n';
+  } else {
+    s = 'You are Waystone, a private AI assistant running entirely on this device. ';
+    s += `The model answering is ${identity.name} (the open-weight model ${identity.base_model} from ${identity.publisher}). `;
+    s += 'Nothing in this conversation leaves the device.\n';
+  }
   s += `Today is ${parts.date} according to the device clock. `;
   s += 'You cannot browse the internet or look anything up. If you do not know something, or it is not in the material you were given, say so plainly instead of guessing.\n';
   switch (parts.studio) {

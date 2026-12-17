@@ -39,6 +39,14 @@ the processor. Waystone does not defend against those and no local application c
   (`*.huggingface.co`, `*.hf.co`), over HTTPS only. Redirects are checked against the same
   list; a redirect elsewhere fails the request.
 - Offline mode refuses every request before a connection is opened.
+- The web app (`docs/WEB.md`) adds two user-initiated destinations: Hugging Face's API, to
+  list a repository's files and read a file's header when the user adds a model from a
+  link, and an OpenAI-compatible service the user adds themselves, which receives a
+  conversation only after the user chooses it for that conversation. Both are in the
+  ledger and both stop in offline mode. Because a service can be at any address the user
+  types, the web app's connection policy allows `https:` (and plain http to localhost only);
+  the restriction to chosen destinations is the app's code, not the browser's policy. A
+  service's key is stored unencrypted in the browser's IndexedDB for the app's origin.
 - Every attempt, allowed or refused, is written to the egress ledger with its time, host,
   path and size. The ledger is shown under Privacy and at `GET /api/privacy`.
 - Requests carry no cookie, no account and no device identifier. The user agent is the

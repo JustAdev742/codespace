@@ -13,6 +13,7 @@ import { noteCalibration, refreshModels, refreshStatus, toast, useApp, useCapabi
 import { strategyLabel } from '../../state/route';
 import { StoneGlyph } from '../chat/Trail';
 import { Page, Section } from '../shell/Chrome';
+import { ApisSection, HuggingFaceForm } from './AddCustom';
 import { DeviceFacts, FitBadge, InstallControl, ModelInside, SourceLink, TIERS, VerifiedBadge, deviceClassLabel, isActiveDownload, speedLine, tierName, useDownload } from './parts';
 
 // ---- what was measured: calibration rows, sorted into their three families ----
@@ -309,6 +310,15 @@ function ModelCard({ model, status, measured, labels, calibration, calibrating, 
         )}
 
         {!model.installed && <InstallControl model={model} primary={model.recommended} />}
+        {!model.installed && !model.in_catalog && !isActiveDownload(download) && (
+          <div className="modelcard__actions">
+            <span className="grow" />
+            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setRemoving(true)}>
+              <Trash2 className="icon icon--sm" aria-hidden />
+              Remove from the list
+            </button>
+          </div>
+        )}
 
         {model.installed && (
           <div className="modelcard__actions">
@@ -496,6 +506,8 @@ export default function ModelsPage() {
   const web = IN_BROWSER && inBrowser;
   const canCalibrate = useCapability('calibration');
   const canImport = useCapability('import_model');
+  const canAddFromHub = useCapability('custom_models');
+  const canAddApis = useCapability('custom_apis');
   const models = useApp((state) => state.models);
   const modelsError = useApp((state) => state.modelsError);
   const calibration = useApp((state) => state.calibration);
@@ -615,13 +627,21 @@ export default function ModelsPage() {
             )}
           </Section>
 
-          <Section title="Add a model file of your own">
+          <Section title={canAddFromHub && !canImport ? 'Add a model from Hugging Face' : 'Add a model file of your own'}>
             {canImport ? (
               <ImportForm />
+            ) : canAddFromHub ? (
+              <HuggingFaceForm />
             ) : (
               <DesktopOnly title="Adding a model file of your own needs the desktop app.">The web app installs the catalog's models, each checked against its published SHA-256 while it downloads.</DesktopOnly>
             )}
           </Section>
+
+          {canAddApis && (
+            <Section title="Services you add">
+              <ApisSection />
+            </Section>
+          )}
         </>
       )}
     </Page>

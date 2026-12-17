@@ -30,11 +30,11 @@ nowhere else, and not once the app is installed. **Not now** hides the hint for 
 The Privacy page shows four statements. They come from the app itself (`privacyStatement()`
 in `ui/src/local/api.ts`), with the site's own address filled in:
 
-- Every answer is generated on this device, inside this browser. Waystone has no remote
-  inference path.
+- Every answer is generated on this device, inside this browser, unless you added a
+  service (below) and chose it for a conversation; the statement then names each service.
 - This app talks only to the site it came from, which serves the app and its updates, and
-  to Hugging Face (huggingface.co) only when you install a model. Hugging Face may send the
-  file from its own download servers. Each download is listed here.
+  to Hugging Face (huggingface.co) only when you look up or install a model. Hugging Face
+  may send the file from its own download servers. Each download is listed here.
 - There is no account, no analytics, no telemetry, no crash reporting and no third-party
   CDN: the app, its fonts and the llama.cpp engine all come from that same site.
 - Conversations, memories, projects and settings are kept in this browser's IndexedDB, and
@@ -42,9 +42,11 @@ in `ui/src/local/api.ts`), with the site's own address filled in:
 
 How this is enforced:
 
-- The page carries a Content-Security-Policy that allows connections only to its own site,
-  `huggingface.co` and Hugging Face's download hosts (`*.huggingface.co`, `*.hf.co`). The
-  service worker sends the same policy as a header with the pages and scripts it serves.
+- The page carries a Content-Security-Policy that allows connections to its own site, to
+  `https:` addresses and to `http://localhost` / `http://127.0.0.1` only. It cannot be
+  narrower, because a service you add can be at any address you type. The code sends
+  nothing to a service until you choose it for a conversation (below). The service worker
+  sends the same policy as a header with the pages and scripts it serves.
 - The download worker accepts only addresses on the app's own site or `https://huggingface.co`.
   It follows Hugging Face's redirect and records the final server in the egress ledger.
 - Both llama.cpp WebAssembly builds are files of the site. Without the second one
@@ -377,3 +379,39 @@ None of these timings says anything about an iPhone.
 | Real Hugging Face downloads (redirects, CORS, resume) | Not verified: the tests download from the test server |
 | Speed and memory on an iPhone 14 Pro | Unknown |
 | Android, Firefox | Not tested |
+
+## Models from Hugging Face, and services you add
+
+**A model from a Hugging Face link** (Models, Add a model from Hugging Face). Paste a
+repository page, a file's page, `owner/name` or `owner/name:Q4_K_M`. The app asks Hugging
+Face's API for the repository's GGUF files at the current commit, with each file's exact
+size and SHA-256, and lists them. Files a browser cannot run are listed but not offered:
+image adapters (`mmproj`), models split into several files, and files of 4 GB or more.
+When you choose one, the app asks Hugging Face again (the page never supplies a checksum),
+reads the file's GGUF header with a range request (usually a few megabytes) to learn its
+size, context length and the memory each token of context takes, and then downloads it the
+same way as the catalog's models: pinned to that commit, resumable, and checked against the
+SHA-256 before it can be used. A file the catalog already lists installs as that model.
+Removing a model added this way takes it off the list. Waystone has not tested these models.
+Private and gated repositories are not supported (they need a Hugging Face sign-in).
+
+**A service you add** (Models, Services you add). Any server that answers the
+OpenAI-compatible chat API (`POST {address}/chat/completions`) works: llama-server, Ollama
+or LM Studio on this device, or a hosted provider you choose. You give its address, the
+model name and, if it needs one, a key.
+
+- Nothing is sent to it until you choose it in a conversation's model menu, where services
+  are listed apart under "messages leave this device". Wayfinder never chooses one.
+- While a conversation uses it, the composer says so and names the host. Each message sends
+  the conversation so far, the project's instructions and Waystone's instructions, which
+  tell the model that the conversation goes to that service. Saved memory is never sent.
+- Every request is in the network ledger under Privacy. Offline mode stops them.
+- The key is kept in this browser's IndexedDB on this device, is sent only to that service,
+  and is never shown again. Erasing everything under Privacy deletes the services and keys.
+- The address must be `https://`, or `http://localhost` for a server on this device: a page
+  served over https cannot call plain http elsewhere, so a computer on your network needs
+  https. The service must also accept requests from web pages (CORS). OpenRouter does.
+  Anthropic does for its OpenAI-compatible address (`https://api.anthropic.com/v1`), and
+  the app sends the header and key form it requires for that host. Tested on 17 December
+  2026 in Chromium: a streamed reply from `claude-opus-5-5` through that address.
+- Removing a service returns its conversations to the models on this device.

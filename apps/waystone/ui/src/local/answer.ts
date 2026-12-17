@@ -13,6 +13,7 @@ import { CHAT, CREATIVE, MIN_CTX, PRECISE, THINK, chooseModel, contextFor, needM
 import { ApiFailure, toFailure } from './http';
 import type { ModelManager } from './models';
 import { formatDate, render, titleFrom, type ChatMessage, type Identity } from './prompt';
+import { hostOf, isApiId, streamChat, type RemoteApis, type StoredApi } from './remote';
 import type { Runtime } from './runtime';
 import { NEW_TITLE, type LocalStore } from './store';
 
@@ -20,6 +21,8 @@ export interface TurnDeps {
   store: LocalStore;
   runtime: Runtime;
   models: ModelManager;
+  /** Services the user added; only a conversation pinned to one sends anything to it. */
+  apis?: RemoteApis;
   budget: () => Promise<Budget>;
   /** Wall clock for the system prompt's date. */
   today: () => Date;
@@ -219,7 +222,7 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
     const project = conv.project_id ? await store.getProject(conv.project_id).catch(() => null) : null;
     const studio = studioOf(conv.studio);
     const mode: Mode = req.mode ?? conv.mode ?? settings.mode;
-    const pinned = req.model ?? conv.pinned_model;
+    let pinned = req.model ?? conv.pinned_model;
     const earlier = messages.filter((m) => m.seq < user.seq);
     const history: ChatMessage[] = earlier.filter((m) => m.seq > conv.summary_upto && m.content.trim() !== '').map((m) => ({ role: m.role, content: m.content }));
     const memory = settings.memory_enabled ? await store.memoryFor(conv.project_id) : [];
@@ -234,6 +237,14 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
     });
     const { kind, difficulty } = classification;
     const cap = answerCap(kind, difficulty);
+
+    // A conversation the user pinned to a service they added: the one way a message leaves the device.
+    if (isApiId(pinned)) {
+      const api = deps.apis ? await deps.apis.get(pinned) : null;
+      if (api) return answerRemote(deps, { id, user, conv, studio, project, history, classification, mode, api, offline: settings.offline, started, emit, signal });
+      // The service was removed: the conversation goes back to the models on this device.
+      pinned = null;
+    }
 
     const budget = await deps.budget();
     const choice = chooseModel(await store.installedModels(), budget, mode, pinned, await deps.models.crashed());
@@ -398,6 +409,124 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
     deps.runtime.scheduleIdle(settings.idle_unload_minutes);
     return finish(deps, id, user, chosen, card, started);
   });
+}
+
+interface RemoteTurn {
+  id: string;
+  user: Message;
+  conv: Conversation;
+  studio: Studio;
+  project: { instructions: string } | null;
+  history: ChatMessage[];
+  classification: Classification;
+  mode: Mode;
+  api: StoredApi;
+  offline: boolean;
+  started: number;
+  emit: (event: TurnEvent) => void;
+  signal: AbortSignal;
+}
+
+/**
+ * One answer from a service the user added and chose for this conversation. What is sent: this
+ * conversation's messages (and its summary, if it has one), the project's instructions and
+ * Waystone's own instructions. Saved memory is not sent. Every request is in the network ledger.
+ */
+async function answerRemote(deps: TurnDeps, t: RemoteTurn): Promise<{ message: Message | null; conversation: Conversation }> {
+  const { api, classification, emit, signal } = t;
+  const host = hostOf(api.base_url);
+  const path = `${new URL(api.base_url).pathname}/chat/completions`;
+  if (t.offline) {
+    await deps.store.logEgress({ purpose: 'message to a service you added', host, path, allowed: false, status: null, bytes_received: 0 });
+    throw ApiFailure.offline(`sending this message to ${host}`);
+  }
+  const { kind, difficulty } = classification;
+  const identity: Identity = { name: api.name, base_model: api.model, publisher: host, service_host: host };
+  const rendered = render(
+    { studio: t.studio, instructions: t.project?.instructions ?? '', memory: [], summary: t.conv.summary, history: t.history, user: t.user.content, date: formatDate(deps.today()), guidance: '' },
+    identity,
+    131072,
+    16384,
+  );
+  const card: RouteCard & { classified: boolean } = {
+    kind,
+    kind_label: KIND_LABEL[kind],
+    difficulty,
+    mode: t.mode,
+    signals: classification.signals,
+    planned: [{ model_id: api.id, name: api.name, strategy: 'service', think_budget: 0, repairs: 0, max_tokens: 0, p: 0, evidence: 0, seconds: 0 }],
+    considered: [],
+    notes: [`You chose ${api.name} (${api.model} at ${host}) for this conversation, so this message, the conversation before it and Waystone's instructions were sent to ${host}. Saved memory was not sent.`],
+    expected_p: 0,
+    expected_seconds: 0,
+    stages: [],
+    answered_by: null,
+    verified: null,
+    escalations: 0,
+    repairs: 0,
+    total_ms: 0,
+    prompt_tokens: 0,
+    completion_tokens: 0,
+    sources: [],
+    retrieval: null,
+    dropped_turns: rendered.dropped_turns,
+    stopped: false,
+    local: false,
+    agent: null,
+    classified: true,
+  };
+  emit({ type: 'plan', card: structuredClone(card) });
+  if (signal.aborted) {
+    card.stopped = true;
+    return finish(deps, t.id, t.user, null, card, t.started);
+  }
+  emit({ type: 'stage', index: 0, model_id: api.id, name: api.name, strategy: 'service', attempt: 0 });
+  let status: number | null = null;
+  let received = 0;
+  let draft;
+  try {
+    draft = await streamChat(
+      api,
+      rendered.messages.map((m) => ({ role: m.role, content: m.content })),
+      { signal, now: deps.now, onText: (text) => emit({ type: 'text', text }), onReasoning: (text) => emit({ type: 'reasoning', text }) },
+    );
+    status = draft.status;
+    received = draft.bytes_received;
+  } catch (error) {
+    await deps.store.logEgress({ purpose: 'message to a service you added', host, path, allowed: true, status, bytes_received: received }).catch(() => undefined);
+    throw error;
+  }
+  await deps.store.logEgress({ purpose: 'message to a service you added', host, path, allowed: true, status, bytes_received: received }).catch(() => undefined);
+  const stopped = draft.finish === 'cancelled';
+  const attempt: Attempt = { ...draft, calculations: [] };
+  const checks = stopped ? [] : verify(kind, attempt).checks;
+  for (const check of checks) emit({ type: 'check', check });
+  card.prompt_tokens = draft.prompt_tokens;
+  card.completion_tokens = draft.completion_tokens;
+  const stage: Stage = {
+    model_id: api.id,
+    name: api.name,
+    strategy: 'service',
+    attempt: 0,
+    think_budget: 0,
+    load_ms: 0,
+    ms: draft.ms,
+    prompt_tokens: draft.prompt_tokens,
+    cached_tokens: 0,
+    completion_tokens: draft.completion_tokens,
+    gen_tps: draft.gen_tps,
+    prompt_tps: 0,
+    confidence: null,
+    checks,
+    outcome: stopped ? 'stopped' : 'accepted',
+    note: `Answered by ${host}`,
+  };
+  card.stages.push(stage);
+  card.stopped = stopped;
+  card.verified = stopped ? null : checks.some((c) => !c.passed) ? false : checks.some((c) => c.name !== 'complete') ? true : null;
+  card.answered_by = { model_id: api.id, name: api.name, base_model: api.model, publisher: host };
+  card.total_ms = Math.max(0, deps.now() - t.started);
+  return finish(deps, t.id, t.user, attempt, card, t.started);
 }
 
 interface GenerateOptions {

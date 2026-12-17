@@ -4,6 +4,8 @@ import { api, apiDownload, apiStream } from './client';
 import type { SseSink } from './sse';
 import type {
   AppEvent,
+  CustomApi,
+  HfListing,
   Approval,
   ApprovalDecision,
   CalibrationRow,
@@ -56,6 +58,13 @@ export const listModels = () => api<ModelView[]>('/api/models');
 export const installModel = (id: string) => api<{ ok: boolean }>(`/api/models/${e(id)}/install`, { method: 'POST' });
 export const cancelInstall = (id: string) => api<{ ok: boolean }>(`/api/models/${e(id)}/cancel`, { method: 'POST' });
 export const importModel = (path: string) => api<ModelView>('/api/models/import', { method: 'POST', body: { path } });
+/** The GGUF files a Hugging Face link points at (web app). */
+export const findCustomModel = (link: string) => api<HfListing>('/api/models/custom/find', { method: 'POST', body: { link } });
+/** Adds one of those files and starts its download (web app). */
+export const addCustomModel = (repo: string, revision: string, file: string) => api<{ id: string }>('/api/models/custom', { method: 'POST', body: { repo, revision, file } });
+export const listApis = () => api<CustomApi[]>('/api/apis');
+export const addApi = (body: { name: string; base_url: string; model: string; api_key: string }) => api<CustomApi>('/api/apis', { method: 'POST', body });
+export const removeApi = (id: string) => api<{ ok: boolean }>(`/api/apis/${e(id)}`, { method: 'DELETE' });
 export const removeModel = (id: string) => api<{ ok: boolean }>(`/api/models/${e(id)}`, { method: 'DELETE' });
 export const loadModel = (id: string) => api<LoadedInfo>(`/api/models/${e(id)}/load`, { method: 'POST' });
 export const unloadModel = (id: string) => api<{ ok: boolean; unloaded: boolean }>(`/api/models/${e(id)}/unload`, { method: 'POST' });

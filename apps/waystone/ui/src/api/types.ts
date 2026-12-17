@@ -77,6 +77,37 @@ export interface Capabilities {
   /** Waypoint capsule export and import. */
   capsules: boolean;
   embeddings: boolean;
+  /** Adding a GGUF model from a Hugging Face link (web app). */
+  custom_models?: boolean;
+  /** Services the user adds that answer over the OpenAI-compatible API (web app). */
+  custom_apis?: boolean;
+}
+
+/** A service the user added. Its key is never sent back to the page. */
+export interface CustomApi {
+  id: string;
+  name: string;
+  base_url: string;
+  host: string;
+  model: string;
+  has_key: boolean;
+  created_at: number;
+}
+
+export interface HfFileChoice {
+  name: string;
+  bytes: number;
+  sha256: string;
+  /** Why it cannot be installed here, when it cannot. */
+  problem: string | null;
+}
+
+export interface HfListing {
+  repo: string;
+  /** The commit the files were read at: downloads are pinned to it. */
+  revision: string;
+  license: string | null;
+  files: HfFileChoice[];
 }
 
 export interface Status {

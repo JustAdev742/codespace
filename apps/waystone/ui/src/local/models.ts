@@ -3,7 +3,8 @@
 // crates/core/src/app/models.rs and download.rs where the browser allows.
 
 import type { DownloadProgress, LoadedInfo, ModelView, Speed } from '../api/types';
-import { allowedDownloadUrl, type WebCatalog, type WebCatalogModel } from './catalog';
+import { allowedDownloadUrl, huggingFaceUrl, type WebCatalog, type WebCatalogModel } from './catalog';
+import { customEntry, ggufFacts, listHfFiles, parseHfLink, readHfHeader, type HfListing } from './custom';
 import type { DownloadOutcome } from './download';
 import { assess, type Budget } from './engine';
 import type { EventBus } from './events';
@@ -31,9 +32,13 @@ export interface ModelManagerDeps {
   storage?: () => Promise<{ quota: number | null; usage: number | null }>;
   origin: string;
   now: () => number;
+  /** For Hugging Face lookups (tests pass their own). */
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>;
 }
 
 const CRASHED_KEY = 'crashed';
+/** Models the user added from a Hugging Face link: their entries, kept until removed. */
+const CUSTOM_KEY = 'custom_models';
 const MAX_SPEED_SAMPLES = 20;
 
 export class ModelManager {
@@ -59,10 +64,86 @@ export class ModelManager {
     const installed = await this.deps.store.installedModel(id);
     if (installed) return installed.entry;
     try {
-      return (await this.catalog()).models.find((m) => m.id === id) ?? null;
+      const listed = (await this.catalog()).models.find((m) => m.id === id);
+      if (listed) return listed;
     } catch {
-      return null;
+      // Offline before the catalog was read: models added by the user are still known.
     }
+    return (await this.customEntries()).find((m) => m.id === id) ?? null;
+  }
+
+  // ---- models added from a Hugging Face link ----
+
+  private async customEntries(): Promise<WebCatalogModel[]> {
+    return (await this.deps.store.metaValue<WebCatalogModel[]>(CUSTOM_KEY)) ?? [];
+  }
+
+  private async saveCustom(entries: WebCatalogModel[]): Promise<void> {
+    await this.deps.store.setMetaValue(CUSTOM_KEY, entries);
+  }
+
+  private fetcher(): (input: string, init?: RequestInit) => Promise<Response> {
+    return this.deps.fetch ?? ((input, init) => fetch(input, init));
+  }
+
+  private async lookup<T>(path: string, task: () => Promise<T>): Promise<T> {
+    const settings = await this.deps.store.settings();
+    if (settings.offline) {
+      await this.deps.store.logEgress({ purpose: 'model lookup', host: 'huggingface.co', path, allowed: false, status: null, bytes_received: 0 });
+      throw ApiFailure.offline('looking up a model on Hugging Face');
+    }
+    try {
+      const result = await task();
+      await this.deps.store.logEgress({ purpose: 'model lookup', host: 'huggingface.co', path, allowed: true, status: 200, bytes_received: 0 }).catch(() => undefined);
+      return result;
+    } catch (error) {
+      await this.deps.store.logEgress({ purpose: 'model lookup', host: 'huggingface.co', path, allowed: true, status: error instanceof ApiFailure ? error.status : null, bytes_received: 0 }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** The GGUF files a pasted Hugging Face link points at. Nothing is downloaded yet. */
+  async findCustom(text: string): Promise<HfListing> {
+    const link = parseHfLink(text);
+    if (!link) throw ApiFailure.invalid('Paste a Hugging Face model link, such as https://huggingface.co/unsloth/Qwen3.5-2B-GGUF, or its name, such as unsloth/Qwen3.5-2B-GGUF.');
+    return this.lookup(`/api/models/${link.repo}`, () => listHfFiles(this.fetcher(), link));
+  }
+
+  /**
+   * Adds one GGUF file from Hugging Face and starts its download. The size and SHA-256 come from
+   * Hugging Face (never from the page), pinned to a commit, and the file's header is read first
+   * to know how much memory it needs. A file the catalog already lists installs as that model.
+   */
+  async addCustom(repo: string, revision: string, name: string): Promise<string> {
+    const link = parseHfLink(repo);
+    if (!link || link.repo !== repo) throw ApiFailure.invalid('That is not a Hugging Face repository name.');
+    const listing = await this.findCustomFile(repo, revision, name);
+    const file = listing.files.find((f) => f.name === name)!;
+    if (file.problem) throw ApiFailure.invalid(file.problem);
+    let catalog: WebCatalogModel[] = [];
+    try {
+      catalog = (await this.catalog()).models;
+    } catch {
+      // Not needed to add a model.
+    }
+    const known = catalog.find((m) => m.file.sha256 === file.sha256);
+    if (known) {
+      await this.install(known.id);
+      return known.id;
+    }
+    const url = huggingFaceUrl({ repo: listing.repo, revision: listing.revision, name: file.name, bytes: file.bytes, sha256: file.sha256 });
+    const header = await this.lookup(`/${listing.repo}/resolve/${listing.revision}/${file.name} (header)`, () => readHfHeader(this.fetcher(), url));
+    const entry = customEntry(listing, file, ggufFacts(header));
+    const entries = (await this.customEntries()).filter((m) => m.id !== entry.id);
+    await this.saveCustom([...entries, entry]);
+    this.deps.bus.emit({ type: 'models_changed' });
+    await this.install(entry.id);
+    return entry.id;
+  }
+
+  private findCustomFile(repo: string, revision: string, name: string): Promise<HfListing> {
+    if (!/^[0-9a-f]{40}$/.test(revision)) throw ApiFailure.invalid('Choose a file from the list first.');
+    return this.lookup(`/api/models/${repo}`, () => listHfFiles(this.fetcher(), { repo, revision, path: name, tag: null }));
   }
 
   // ---- models that crashed the page while loading ----
@@ -108,10 +189,14 @@ export class ModelManager {
     } catch {
       // Offline before the catalog was ever read: installed models are still listed.
     }
+    const custom = await this.customEntries();
     const loaded = new Map<string, LoadedInfo>(this.deps.runtime.info().map((info) => [info.model_id, info]));
     const entries: { entry: WebCatalogModel; inCatalog: boolean }[] = catalog.map((entry) => ({ entry, inCatalog: true }));
     for (const model of installed) {
       if (!catalog.some((entry) => entry.id === model.id)) entries.push({ entry: model.entry, inCatalog: false });
+    }
+    for (const entry of custom) {
+      if (!entries.some((e) => e.entry.id === entry.id)) entries.push({ entry, inCatalog: false });
     }
     // What a download still has to store: a cancelled one keeps what it had (it resumes).
     const stored = new Map<string, number>();
@@ -162,7 +247,8 @@ export class ModelManager {
 
   async install(id: string): Promise<void> {
     const settings = await this.deps.store.settings();
-    const entry = (await this.catalog()).models.find((m) => m.id === id);
+    const custom = (await this.customEntries()).find((m) => m.id === id);
+    const entry = custom ?? (await this.catalog()).models.find((m) => m.id === id);
     if (!entry) throw ApiFailure.notFound(`There is no model called "${id}" in the catalog.`);
     const url = allowedDownloadUrl(entry.url, this.deps.origin);
     if (settings.offline) {
@@ -280,10 +366,15 @@ export class ModelManager {
     await this.settled(id);
     const record = await this.deps.store.installedModel(id);
     const partial = await this.deps.store.checkpoint(id);
-    if (!record && !partial) throw ApiFailure.notFound('That model is not installed.');
+    const custom = await this.customEntries();
+    const added = custom.some((m) => m.id === id);
+    if (!record && !partial && !added) throw ApiFailure.notFound('That model is not installed.');
     if (this.deps.runtime.loadedId() === id) await this.deps.runtime.unload('removed');
-    await this.deps.files.remove(id);
+    if (record || partial) await this.deps.files.remove(id);
     await this.deps.store.removeInstalled(id);
+    if (added) await this.deps.store.dropCheckpoint(id).catch(() => undefined);
+    // A model added by the user leaves the list with its file.
+    if (added) await this.saveCustom(custom.filter((m) => m.id !== id));
     this.deps.bus.emit({ type: 'models_changed' });
   }
 
