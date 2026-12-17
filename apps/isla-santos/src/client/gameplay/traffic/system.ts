@@ -912,17 +912,24 @@ export class TrafficSystem implements System {
       let dh = car.heading - car.pheading;
       if (dh > Math.PI) dh -= TAU;
       else if (dh < -Math.PI) dh += TAU;
-      fleet.add(
-        car.model,
-        car.px + (car.x - car.px) * alpha, car.py + (car.y - car.py) * alpha, car.pz + (car.z - car.pz) * alpha,
-        car.pheading + dh * alpha, car.ppitch + (car.pitch - car.ppitch) * alpha,
-        car.dive, car.roll, car.steer, car.spin, car.rgba, 0, lit ? 2.4 : 0.8, car.braking ? 1 : 0, car.blink,
-      );
+      const x = car.px + (car.x - car.px) * alpha, y = car.py + (car.y - car.py) * alpha, z = car.pz + (car.z - car.pz) * alpha;
+      const heading = car.pheading + dh * alpha, pitch = car.ppitch + (car.pitch - car.ppitch) * alpha;
+      fleet.add(car.model, x, y, z, heading, pitch, car.dive, car.roll, car.steer, car.spin, car.rgba, 0, lit ? 2.4 : 0.8, car.braking ? 1 : 0, car.blink);
+      if (lit) fleet.pool(car.model, x, y, z, heading, pitch);
     }
     const parked = this.parked;
     for (let i = 0; i < parked.length; i++) {
       const car = parked[i]!;
       fleet.add(car.model, car.x, car.y, car.z, car.heading, car.pitch, 0, 0, car.steer, 0, car.rgba, 0, 0, 0, 0);
+    }
+    // Traffic under physics keeps its beam on the road (its body and halos are VehicleVisual's).
+    const phys = this.phys;
+    for (let i = 0; i < phys.length; i++) {
+      const car = phys[i]!, v = car.vehicle;
+      if (!v || !v.lights || !v.engineOn || v.driver === 'local') continue;
+      const root = v.visual.root;
+      _fwd.set(0, 0, -1).applyQuaternion(root.quaternion);
+      fleet.pool(car.model, root.position.x, root.position.y, root.position.z, Math.atan2(_fwd.x, -_fwd.z), Math.asin(clamp(_fwd.y, -1, 1)));
     }
     fleet.end();
     this.#sounds();
@@ -983,6 +990,7 @@ export class TrafficSystem implements System {
 }
 
 const _v4 = new THREE.Vector4();
+const _fwd = new THREE.Vector3();
 const SIDES = [-1, 1] as const;
 
 function clamp(x: number, lo: number, hi: number): number {

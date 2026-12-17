@@ -52,6 +52,8 @@ const POOL_L = 26;
  * bumper, as dipped beams do; 0.5 painted a white fan on the road.
  */
 const POOL_STRENGTH = 0.038;
+/** Pools are laid only for cars nearer than this (m); they fade out over the last 40 m. */
+const POOL_RANGE = 150;
 
 export interface FleetStats {
   near: number;
@@ -461,27 +463,45 @@ export class Fleet {
       }
     }
 
-    // Lamps: halos, and at night a pool of light on the road.
+    // Lamps: halos (the pool of light on the road is pool()'s).
     const blinking = blink !== 0 && blinkOn(this.#time + model * 0.37);
     if (lit || brake > 0.05 || blinking) {
       this.#glows(this.models[model]!, x, y, z, b0x, b0y, b0z, b1x, b1y, b1z, b2x, b2y, b2z, lit, brake > 0.05 ? 1 : 0, blinking ? blink : 0);
     }
-    if (lit && this.#night > 0.2 && d2 < 150 * 150 && this.#nPool < POOL_CAP) {
-      const n = this.#nPool++;
-      const front = b.def.body.length / 2 - 0.2;
-      const W = POOL_W, L = POOL_L;
-      // Quad: x across, z along (it reaches from 0 to -1 ahead), lifted a little off the road.
-      const m = this.#pool.instanceMatrix.array as Float32Array, o = n * 16;
-      const ox = x - r2x * front + r1x * 0.07, oy = y - r2y * front + r1y * 0.07, oz = z - r2z * front + r1z * 0.07;
-      m[o] = r0x * W; m[o + 1] = r0y * W; m[o + 2] = r0z * W; m[o + 3] = 0;
-      m[o + 4] = r1x; m[o + 5] = r1y; m[o + 6] = r1z; m[o + 7] = 0;
-      m[o + 8] = r2x * L; m[o + 9] = r2y * L; m[o + 10] = r2z * L; m[o + 11] = 0;
-      m[o + 12] = ox; m[o + 13] = oy; m[o + 14] = oz; m[o + 15] = 1;
-      // Fades in with the dark and out with distance.
-      const d = Math.sqrt(d2);
-      this.#poolData[n * 2] = POOL_STRENGTH * Math.min(1, (this.#night - 0.2) / 0.5) * Math.min(1, (150 - d) / 40);
-      this.#poolData[n * 2 + 1] = this.models[model]!.beam;
-    }
+  }
+
+  /**
+   * At night, a lit car's pool of light on the road ahead: cars on rails and traffic under
+   * physics alike, so a car that is promoted keeps its beam. Culled on its own, not with the
+   * body: the beam of a car just behind the camera lies in view ahead of it.
+   * @param x,y,z    body origin; heading 0 = north, clockwise; pitch: nose up (rad)
+   */
+  pool(model: number, x: number, y: number, z: number, heading: number, pitch: number): void {
+    if (this.#night <= 0.2 || this.#nPool >= POOL_CAP) return;
+    const eye = this.#eye;
+    const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 > POOL_RANGE * POOL_RANGE) return;
+    // Columns of the car's frame as in add(): right, up, back.
+    const sh = Math.sin(heading), ch = Math.cos(heading), sp = Math.sin(pitch), cp = Math.cos(pitch);
+    const r0x = ch, r0y = 0, r0z = sh;
+    const r1x = -sh * sp, r1y = cp, r1z = ch * sp;
+    const r2x = -sh * cp, r2y = -sp, r2z = ch * cp;
+    const W = POOL_W, L = POOL_L;
+    const front = this.models[model]!.def.body.length / 2 - 0.2;
+    // Lifted a little off the road; the quad reaches from 0 to -1 along the back axis (ahead).
+    const ox = x - r2x * front + r1x * 0.07, oy = y - r2y * front + r1y * 0.07, oz = z - r2z * front + r1z * 0.07;
+    if (!this.inView(ox - r2x * L * 0.5, oy - r2y * L * 0.5, oz - r2z * L * 0.5, L * 0.5 + W * 0.5)) return;
+    const n = this.#nPool++;
+    const m = this.#pool.instanceMatrix.array as Float32Array, o = n * 16;
+    m[o] = r0x * W; m[o + 1] = r0y * W; m[o + 2] = r0z * W; m[o + 3] = 0;
+    m[o + 4] = r1x; m[o + 5] = r1y; m[o + 6] = r1z; m[o + 7] = 0;
+    m[o + 8] = r2x * L; m[o + 9] = r2y * L; m[o + 10] = r2z * L; m[o + 11] = 0;
+    m[o + 12] = ox; m[o + 13] = oy; m[o + 14] = oz; m[o + 15] = 1;
+    // Fades in with the dark and out with distance.
+    const d = Math.sqrt(d2);
+    this.#poolData[n * 2] = POOL_STRENGTH * Math.min(1, (this.#night - 0.2) / 0.5) * Math.min(1, (POOL_RANGE - d) / 40);
+    this.#poolData[n * 2 + 1] = this.models[model]!.beam;
   }
 
   #glows(
