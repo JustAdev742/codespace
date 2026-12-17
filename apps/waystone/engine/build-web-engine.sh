@@ -4,7 +4,7 @@
 #   bash build-web-engine.sh <work dir> <out dir>
 #
 # Writes <out dir>/wllama-pager.wasm (Chrome and other browsers with JSPI) and <out dir>/wllama-pager-compat.wasm
-# (Safari: asyncify, no JSPI), each a wasm file with its JS glue packed in, as wllama ships them, and prints their SHA-256.
+# (browsers without JSPI: asyncify), each a wasm file with its JS glue packed in, as wllama ships them, and prints their SHA-256.
 # Both are built without WebGPU: they are for models whose experts are read from storage on the processor.
 #
 # Needs git, cmake, ninja or make, python3, node and a C++ compiler (for wasm-opt). Downloads Emscripten 4.0.20 and

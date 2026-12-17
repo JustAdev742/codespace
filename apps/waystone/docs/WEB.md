@@ -435,8 +435,9 @@ What the app does differently for it:
 - **Loading.** The app reads each file's header, plans parts under 1.9 GiB with the
   planner of `ui/src/local/gguf-resplit.ts` (13 parts for Qwen4) and hands the engine
   those parts as slices of the stored files. Nothing is copied.
-- **Engine.** `wllama-pager.wasm` in Chrome and `wllama-pager-compat.wasm` in Safari, on
-  one thread with a 128 MiB expert cache and 4-token batches. The service worker fetches
+- **Engine.** `wllama-pager.wasm` where the browser has JSPI (Chrome, and WebKit 26.6 in
+  CI) and `wllama-pager-compat.wasm` where it does not, on one thread with a 128 MiB expert
+  cache and 4-token batches. The service worker fetches
   the engine only when this model first loads (about 8 and 14 MB).
 - **Choice.** Wayfinder never picks it. It answers only in a conversation pinned to it
   (the model button by the message box), and its answers are capped at 384 tokens, with
@@ -447,6 +448,6 @@ What was measured, and what was not:
 | | State |
 |---|---|
 | Qwen4 on the pager engine in a browser | Measured in Chromium on 4 processor cores with Safari's build (one thread), from files picked on disk: engine memory 832 MiB, page process peak 1,404 MiB, first word after 123 s, then 7.85 s per token. Details in `docs/BIG-MODELS.md`, section 3 |
-| The app's own path: download into the browser's storage, parts, load, pinned answer | Tested end to end in Chromium with the 0.8B test model cut into two files (`e2e/web-engine.spec.mjs`, step 7): both files stored and checked in 7.1 s, then "Hello!" on the pager engine's main build (first text after 63 s) and its compat build on one thread (75 s), against 7 s on the regular engine. The pager re-reads every layer from storage for each 4-token batch of the prompt, so a small model gains nothing from it. An unpinned conversation was refused with the experimental message. **Not** tested with Qwen4: this machine has about 5 GB of free disk |
+| The app's own path: download into the browser's storage, parts, load, pinned answer | Tested end to end in Chromium with the 0.8B test model cut into two files (`e2e/web-engine.spec.mjs`, step 7): both files stored and checked in 7.1 s, then "Hello!" on the pager engine's main build (first text after 63 s) and its compat build on one thread (75 s), against 7 s on the regular engine. The pager re-reads every layer from storage for each 4-token batch of the prompt, so a small model gains nothing from it. An unpinned conversation was refused with the experimental message. The same passed in CI in Chromium on Linux and in WebKit 26.6 on macOS (first text after 52 s on the main build, 59 s on the compat build). **Not** tested with Qwen4: this machine has about 5 GB of free disk |
 | Speed reading from the browser's storage instead of a picked file | Not measured |
 | Any of it on an iPhone | **Not tested.** Whether Safari lets a site store 23.4 GB, and whether iOS keeps a page with about 1.4 GB in memory alive, are unknown |

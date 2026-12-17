@@ -117,7 +117,7 @@ from the model files for its GPU cache (`moe_disk`). This patch, against wllama 
 - gives the buffer a batched read. A batch of ranges of one file is one call into JavaScript:
   from the web app's storage (OPFS) with its synchronous handle, or from a file the user picked
   with several reads in flight at once. The engine then pauses once per batch, not once per
-  expert, which matters most in Safari's build, where each pause is expensive.
+  expert, which matters most in the compat build (asyncify), where each pause is expensive.
 
 - turns on the layer streamer for a model whose first file holds the key
   `wllama.stream_dense = true`. All the layers' weights and the token table then go in the
@@ -141,8 +141,8 @@ bash build-web-engine.sh /path/to/work /path/to/out
 ```
 
 It builds both browser engines without WebGPU:
-- `wllama-pager.wasm`, for browsers with JSPI (Chrome);
-- `wllama-pager-compat.wasm`, for Safari.
+- `wllama-pager.wasm`, for browsers with JSPI (Chrome; WebKit 26.6 has it too);
+- `wllama-pager-compat.wasm`, for browsers without JSPI (asyncify).
 
 ### `web/`: the engines the web app ships
 
