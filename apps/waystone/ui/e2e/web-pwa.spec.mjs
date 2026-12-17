@@ -50,7 +50,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notFoundPage } from '../scripts/pages-site.mjs';
-import { BROWSER, CDP, installHint, launchBrowser, RUN_NAME, STRICT } from './browser.mjs';
+import { BROWSER, CDP, installHint, launchBrowser, OFFLINE_RELOAD, RUN_NAME, STRICT } from './browser.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiRoot = resolve(here, '..');
@@ -481,11 +481,15 @@ try {
   step('answered online', `${(first.ms / 1000).toFixed(1)} s: "${first.answer.split('\n')[0].slice(0, 60)}"`);
   await shot(page, '02-chat', 'A conversation');
 
-  // 4. Offline: the browser's offline mode, and a server that answers nothing.
-  await context.setOffline(true);
+  // 4. Offline: the browser's offline mode, and a server that answers nothing. Where a page cannot
+  // load in Playwright's offline mode at all (WebKit, see browser.mjs), the reload runs with the
+  // server down and offline mode is switched on after it, before the next question.
+  if (OFFLINE_RELOAD) await context.setOffline(true);
   offline = true;
   await page.goto(conversationUrl);
   await page.locator('article.msg--user').first().waitFor({ timeout: 30_000 });
+  if (!OFFLINE_RELOAD) await context.setOffline(true);
+  results.observations.offline_mode_during_reload = OFFLINE_RELOAD;
   const offlineView = await page.evaluate(() => ({
     online: navigator.onLine,
     controlled: !!navigator.serviceWorker.controller,
@@ -499,7 +503,7 @@ try {
   check(offlineView.controlled, 'The offline page is not served by the worker.');
   check(offlineView.user.some((text) => text.includes('Say hello in five words.')), `The question is not shown offline: ${JSON.stringify(offlineView.user)}`);
   check(offlineView.answers.length >= 1 && offlineView.answers[0].length > 0, 'The answer is not shown offline.');
-  step('offline: the conversation opens and reads as before', `crossOriginIsolated ${offlineView.isolated}, ${offlineView.user.length} question, ${offlineView.answers.length} answer`);
+  step('offline: the conversation opens and reads as before', `${OFFLINE_RELOAD ? '' : 'server down, offline mode on after the reload; '}crossOriginIsolated ${offlineView.isolated}, ${offlineView.user.length} question, ${offlineView.answers.length} answer`);
   await shot(page, '03-offline-chat', 'The same conversation, reloaded with no network');
   const second = await ask(page, 'Name one colour.');
   results.measurements.offline_answer = second;
@@ -682,12 +686,27 @@ try {
   check(landed.path.startsWith(BASE), `the app opened at ${landed.path}`);
   step("opened at an address inside the app with no worker yet: the site's 404 page starts the app, and the worker takes over", `status ${deepLink.status()}, then ${landed.path}${landed.isolated ? ', isolated' : ', not isolated'}`);
   await iphone.page.locator('.webbanner--install').waitFor({ timeout: 30_000 });
+  // Nothing stays hidden under the hint: scrolled to its end, the first-run screen's last button
+  // is clear of it and can be tapped.
+  await iphone.page.waitForTimeout(500);
+  await iphone.page.evaluate(() => {
+    const screen = document.querySelector('.setup');
+    screen.scrollTop = screen.scrollHeight;
+  });
+  await iphone.page.waitForTimeout(300);
+  const reach = await iphone.page.getByRole('button', { name: 'Look around without a model' }).evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return { reachable: !!hit && button.contains(hit), button_bottom: Math.round(box.bottom), hint_top: Math.round(document.querySelector('.webbanners').getBoundingClientRect().top) };
+  });
+  results.measurements.install_hint = reach;
+  check(reach.reachable, `the install hint covers the first-run screen's last button: ${JSON.stringify(reach)}`);
   await shot(iphone.page, '12-install-hint', 'Safari on an iPhone, not installed: the Add to Home Screen hint');
   await iphone.page.getByRole('button', { name: 'Not now' }).click();
   await iphone.page.reload();
   await iphone.page.locator('.setup__title').waitFor({ timeout: 30_000 });
   check((await iphone.page.locator('.webbanner--install').count()) === 0, 'The hint came back after "Not now".');
-  step('the install hint shows in Safari on an iPhone and stays away after "Not now"');
+  step('the install hint shows in Safari on an iPhone, covers nothing, and stays away after "Not now"', `last button ends at ${reach.button_bottom} px, the hint starts at ${reach.hint_top} px`);
 
   // A device with little memory and little storage left, simulated: the browser reports 1 GB of
   // memory (so a model may use 512 MB) and lets the site store 700 MB, then 400 MB. The Models
