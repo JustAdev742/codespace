@@ -8,6 +8,9 @@ const state = vi.hoisted(() => ({
   gpuFails: false,
   /** Every load fails. */
   allFail: false,
+  /** What createChatCompletion was asked, and the chunks it streams back. */
+  completions: [] as Record<string, unknown>[],
+  chunks: [] as unknown[],
 }));
 
 vi.mock('@wllama/wllama', () => {
@@ -37,6 +40,10 @@ vi.mock('@wllama/wllama', () => {
     isSupportWebGPU() {
       return true;
     }
+    async createChatCompletion(options: Record<string, unknown> & { onData: (chunk: unknown) => void }) {
+      state.completions.push(options);
+      for (const chunk of state.chunks) options.onData(chunk);
+    }
   }
   return { Wllama, WllamaAbortError };
 });
@@ -55,7 +62,7 @@ function engine(userAgent: string): WllamaEngine {
 const model = () => new Blob(['gguf']);
 
 afterEach(() => {
-  Object.assign(state, { loads: [], exits: 0, gpuFails: false, allFail: false });
+  Object.assign(state, { loads: [], exits: 0, gpuFails: false, allFail: false, completions: [], chunks: [] });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -97,5 +104,59 @@ describe('WllamaEngine.load', () => {
     expect(state.loads).toHaveLength(2);
     await expect(engine(SAFARI).load('pebble-lite', model(), gpuOn)).rejects.toThrow('out of memory');
     expect(state.loads).toHaveLength(3);
+  });
+});
+
+describe('WllamaEngine.generate', () => {
+  const request = (patch: Record<string, unknown> = {}) => ({
+    messages: [{ role: 'user' as const, content: 'What is 17 * 23?' }],
+    maxTokens: 256,
+    sampling: { temperature: 0.3, top_p: 0.9, top_k: 20, presence_penalty: 0 },
+    thinking: false,
+    signal: new AbortController().signal,
+    onText: () => {},
+    onReasoning: () => {},
+    ...patch,
+  });
+
+  it('offers tools in the OpenAI shape and rebuilds the calls the model streams in pieces', async () => {
+    const e = engine(CHROME);
+    await e.load('pebble', model(), { ctx: 4096, threads: 0, useGpu: false });
+    const delta = (d: Record<string, unknown>, finish: string | null = null) => ({ choices: [{ index: 0, delta: d, finish_reason: finish }] });
+    state.chunks = [
+      delta({ tool_calls: [{ index: 0, id: 'call_a', type: 'function', function: { name: 'calcu', arguments: '' } }] }),
+      delta({ tool_calls: [{ index: 0, function: { name: 'lator', arguments: '{"expression": ' } }] }),
+      delta({ tool_calls: [{ index: 0, function: { arguments: '"17 * 23"}' } }] }, 'tool_calls'),
+    ];
+    const tools = [{ name: 'calculator', description: 'exact', parameters: { type: 'object' as const, properties: { expression: { type: 'string' } }, required: ['expression'] } }];
+    const draft = await e.generate(request({ tools }));
+    expect(draft.tool_calls).toEqual([{ id: 'call_a', name: 'calculator', arguments: '{"expression": "17 * 23"}' }]);
+    expect(draft.content).toBe('');
+    expect(draft.finish).toBe('stop');
+    expect(state.completions[0]).toMatchObject({ tool_choice: 'auto', tools: [{ type: 'function', function: { name: 'calculator', description: 'exact', parameters: tools[0]!.parameters } }] });
+  });
+
+  it('sends tool calls and results back in the OpenAI shape, and offers no tools unless asked', async () => {
+    const e = engine(CHROME);
+    await e.load('pebble', model(), { ctx: 4096, threads: 0, useGpu: false });
+    state.chunks = [{ choices: [{ index: 0, delta: { content: '391' }, finish_reason: 'stop' }] }];
+    const draft = await e.generate(
+      request({
+        messages: [
+          { role: 'user', content: 'What is 17 * 23?' },
+          { role: 'assistant', content: '', tool_calls: [{ id: 'call_a', name: 'calculator', arguments: '{"expression": "17 * 23"}' }] },
+          { role: 'tool', content: '391', tool_call_id: 'call_a' },
+        ],
+      }),
+    );
+    expect(draft).toMatchObject({ content: '391', tool_calls: [] });
+    const sent = state.completions[0]!;
+    expect(sent).not.toHaveProperty('tools');
+    expect(sent).not.toHaveProperty('tool_choice');
+    expect(sent.messages).toEqual([
+      { role: 'user', content: 'What is 17 * 23?' },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'call_a', type: 'function', function: { name: 'calculator', arguments: '{"expression": "17 * 23"}' } }] },
+      { role: 'tool', content: '391', tool_call_id: 'call_a' },
+    ]);
   });
 });

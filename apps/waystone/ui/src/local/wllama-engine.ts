@@ -2,9 +2,9 @@
 // are served by this site: the main build, and the compat build that Safari needs (no JSPI, no
 // relaxed SIMD). wllama would otherwise fetch the compat build from a CDN; it never does here.
 
-import { Wllama, WllamaAbortError, type ChatCompletionChunk, type LoadModelParams } from '@wllama/wllama';
+import { Wllama, WllamaAbortError, type ChatCompletionChunk, type ChatCompletionMessage, type LoadModelParams } from '@wllama/wllama';
 import { isWebKit } from '../lib/webgpu';
-import type { Draft, Engine, GenerateRequest, LoadedModel, LoadOptions } from './engine';
+import type { Draft, Engine, EngineMessage, GenerateRequest, LoadedModel, LoadOptions } from './engine';
 
 export interface WasmAssets {
   /** URL of wllama's main build. */
@@ -113,6 +113,8 @@ export class WllamaEngine implements Engine {
     if (!wllama) throw new Error('No model is loaded.');
     let content = '';
     let reasoning = '';
+    // Streamed tool calls arrive in pieces, keyed by their index.
+    const calls: { id: string; name: string; arguments: string }[] = [];
     let finish: Draft['finish'] = 'stop';
     let usage: Usage | null = null;
     let timings: Timings | null = null;
@@ -121,7 +123,10 @@ export class WllamaEngine implements Engine {
     let firstToken = 0;
     try {
       await wllama.createChatCompletion({
-        messages: request.messages,
+        messages: request.messages.map(toWllama),
+        ...(request.tools && request.tools.length > 0
+          ? { tools: request.tools.map((tool) => ({ type: 'function' as const, function: { name: tool.name, description: tool.description, parameters: tool.parameters } })), tool_choice: 'auto' as const }
+          : {}),
         stream: true,
         abortSignal: request.signal,
         max_tokens: request.maxTokens,
@@ -133,7 +138,13 @@ export class WllamaEngine implements Engine {
         chat_template_kwargs: { enable_thinking: request.thinking },
         onData: (chunk: ChatCompletionChunk) => {
           const choice = chunk.choices?.[0];
-          const delta = choice?.delta as { content?: string | null; reasoning_content?: string | null } | undefined;
+          const delta = choice?.delta as { content?: string | null; reasoning_content?: string | null; tool_calls?: ChatCompletionChunk['choices'][number]['delta']['tool_calls'] } | undefined;
+          for (const piece of delta?.tool_calls ?? []) {
+            const call = (calls[piece.index] ??= { id: '', name: '', arguments: '' });
+            if (piece.id) call.id = piece.id;
+            if (piece.function?.name) call.name += piece.function.name;
+            if (piece.function?.arguments) call.arguments += piece.function.arguments;
+          }
           if (delta?.reasoning_content) {
             reasoning += delta.reasoning_content;
             request.onReasoning(delta.reasoning_content);
@@ -163,6 +174,7 @@ export class WllamaEngine implements Engine {
     return {
       content,
       reasoning,
+      tool_calls: calls.filter((c) => c.name).map((c, i) => ({ id: c.id || `call_${i}`, name: c.name, arguments: c.arguments })),
       finish,
       prompt_tokens: prompt,
       cached_tokens: u?.prompt_tokens_details?.cached_tokens ?? t?.cache_n ?? 0,
@@ -172,6 +184,15 @@ export class WllamaEngine implements Engine {
       prompt_tps: round1(t?.prompt_per_second ?? 0),
     };
   }
+}
+
+/** The engine's messages in the shape llama.cpp's chat completion takes. */
+function toWllama(message: EngineMessage): ChatCompletionMessage {
+  if (message.role === 'tool') return { role: 'tool', content: message.content, tool_call_id: message.tool_call_id };
+  if (message.role === 'assistant' && 'tool_calls' in message) {
+    return { role: 'assistant', content: message.content, tool_calls: message.tool_calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) };
+  }
+  return { role: message.role, content: message.content };
 }
 
 function round1(value: number): number {

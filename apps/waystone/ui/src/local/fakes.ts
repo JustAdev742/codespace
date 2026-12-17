@@ -135,6 +135,8 @@ export interface Script {
   finish?: 'stop' | 'length';
   /** Keep generating until stopped (after the tokens). */
   hang?: boolean;
+  /** Calls to the tools offered, made after the tokens. */
+  toolCalls?: { name: string; arguments: string }[];
 }
 
 export class FakeEngine implements Engine {
@@ -180,6 +182,7 @@ export class FakeEngine implements Engine {
     return {
       content,
       reasoning,
+      tool_calls: cancelled ? [] : (script.toolCalls ?? []).map((c, i) => ({ id: `call_${this.requests.length}_${i}`, ...c })),
       finish: cancelled ? 'cancelled' : (script.finish ?? 'stop'),
       prompt_tokens: 50,
       cached_tokens: 10,

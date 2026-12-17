@@ -1,10 +1,15 @@
-// One turn on this device: store the message, choose the model that fits, load it, stream the
-// answer, check that it is complete, store it with an honest route card. The events and their
-// order are the desktop's (crates/core/src/app/chat.rs and turn.rs), so the interface needs no
-// second code path; the card says what really happened here and claims no check that did not run.
+// One turn on this device: store the message, read what kind of request it is, choose the model
+// that fits, load it, stream the answer, check it, repair it once or twice when a check fails,
+// store it with an honest route card. The events, their order, the classifier, the strategy for
+// each kind of request and the checks are the desktop's (crates/core/src/turn.rs and route/), so
+// the interface needs no second code path and the phone answers the way the desktop would with
+// one model. The card says what really happened here and claims no check that did not run.
 
 import type { Check, Conversation, Message, Mode, RouteCard, Stage, StageOutcome, Studio, TurnEvent, TurnRequest } from '../api/types';
-import { CHAT, CREATIVE, MIN_CTX, PRECISE, THINK, chooseModel, contextFor, needMb, type Budget, type Draft, type Sampling } from './engine';
+import { audit, describe as describeAudit, repairFeedback, statesNumber } from './audit';
+import { evaluateToString } from './calc';
+import { KIND_LABEL, classify, earlierUserText, parseKind, type Classification, type Difficulty, type TaskKind } from './classify';
+import { CHAT, CREATIVE, MIN_CTX, PRECISE, THINK, chooseModel, contextFor, needMb, type Budget, type Draft, type Engine, type EngineMessage, type Sampling, type ToolSpec } from './engine';
 import { ApiFailure, toFailure } from './http';
 import type { ModelManager } from './models';
 import { formatDate, render, titleFrom, type ChatMessage, type Identity } from './prompt';
@@ -23,31 +28,145 @@ export interface TurnDeps {
   exclusive: <T>(task: () => Promise<T>) => Promise<T>;
 }
 
-/** Without a classifier on this device, the studio decides the kind of request. */
-const STUDIO_KIND: Record<Studio, { kind: string; label: string; cap: number }> = {
-  chat: { kind: 'chat', label: 'conversation', cap: 1024 },
-  code: { kind: 'code', label: 'writing code', cap: 2048 },
-  research: { kind: 'factual', label: 'factual recall', cap: 1024 },
-  create: { kind: 'create', label: 'creative writing', cap: 2048 },
-};
+/** How one model answers one kind of request: the desktop's strategies, less the ones a browser cannot run. */
+export interface Strategy {
+  /** `calc`: the model gets the exact calculator as a tool. */
+  name: 'direct' | 'calc';
+  /** Tokens the model may think for before answering (0: no thinking). */
+  think: number;
+  /** Corrections allowed after a check fails with something to say. */
+  repairs: number;
+}
 
-/** Max mode lets the model think first, with the desktop's budget for hard requests. */
-const THINK_BUDGET = 1024;
+/**
+ * The desktop's configure() (crates/core/src/route/plan.rs) for one model that cannot run code:
+ * a calculation gets the calculator and a second look, a puzzle gets time to think, a quick
+ * question gets a quick answer. Max mode thinks longer and allows more corrections.
+ */
+export function configure(kind: TaskKind, mode: Mode, difficulty: Difficulty, canThink: boolean, tools: boolean): Strategy {
+  const think = (tokens: number): number => (canThink ? tokens : 0);
+  const hard = difficulty === 'high';
+  switch (kind) {
+    case 'reason':
+      if (mode === 'speed') return { name: 'direct', think: 0, repairs: 0 };
+      if (mode === 'balanced') return { name: 'direct', think: think(hard ? 1024 : 640), repairs: 0 };
+      // Max gives a puzzle answer whose written arithmetic is wrong one more look.
+      return { name: 'direct', think: think(2048), repairs: 1 };
+    case 'math':
+      if (mode === 'speed') return { name: 'direct', think: 0, repairs: 0 };
+      if (mode === 'balanced') return tools ? { name: 'calc', think: 0, repairs: 1 } : { name: 'direct', think: think(640), repairs: 1 };
+      return tools ? { name: 'calc', think: think(1024), repairs: 2 } : { name: 'direct', think: think(2048), repairs: 2 };
+    case 'code':
+    case 'debug':
+      return { name: 'direct', think: mode === 'max' ? think(1536) : 0, repairs: 0 };
+    case 'grounded':
+      return { name: 'direct', think: mode === 'max' ? think(768) : 0, repairs: 0 };
+    case 'instruct':
+      return { name: 'direct', think: mode === 'max' ? think(512) : 0, repairs: 0 };
+    default:
+      return { name: 'direct', think: 0, repairs: 0 };
+  }
+}
 
-function samplingFor(kind: string, thinking: boolean): Sampling {
+/** The desktop's length limit for an answer (thinking comes on top). */
+export function answerCap(kind: TaskKind, difficulty: Difficulty): number {
+  const base: Record<TaskKind, number> = {
+    chat: 1024,
+    reason: 1024,
+    math: 1024,
+    code: 2048,
+    debug: 2048,
+    create: 2048,
+    instruct: 512,
+    factual: 512,
+    tools: 512,
+    extract: 1024,
+    grounded: 768,
+    summarize: 768,
+  };
+  return difficulty === 'high' ? (base[kind] * 3) / 2 : base[kind];
+}
+
+function samplingFor(kind: TaskKind, thinking: boolean): Sampling {
   if (kind === 'create') return CREATIVE;
   if (kind === 'chat') return CHAT;
   return thinking ? THINK : PRECISE;
 }
 
-function completeCheck(draft: Draft): Check {
-  if (!draft.content.trim()) return { name: 'complete', passed: false, detail: 'the model produced no answer' };
-  if (draft.finish === 'length') return { name: 'complete', passed: false, detail: 'the answer was cut off at the length limit' };
-  return { name: 'complete', passed: true, detail: 'the answer is complete' };
+/** The exact calculator offered to models for arithmetic: the desktop's calculator_spec. */
+export const CALCULATOR: ToolSpec = {
+  name: 'calculator',
+  description: "Evaluate an arithmetic expression exactly. Supports + - * / ^ %, parentheses, sqrt(), and percentages such as '18.5% of 2340'.",
+  parameters: {
+    type: 'object',
+    properties: { expression: { type: 'string', description: 'The expression to evaluate, for example (3 * 18) + 2 * 45' } },
+    required: ['expression'],
+  },
+};
+
+const CALC_GUIDANCE = 'A calculator tool is available. Use it for every calculation instead of doing arithmetic yourself, then state the result.';
+
+/** Rounds of calculator calls in one answer, as on the desktop. */
+const CALC_ROUNDS = 6;
+
+/** Run the calculator on the model's raw JSON arguments. Errors come back as text for the model. */
+export function runCalculator(args: string): { text: string; expression: string | null } {
+  let expression: unknown;
+  try {
+    expression = (JSON.parse(args) as { expression?: unknown } | null)?.expression;
+  } catch {
+    expression = undefined;
+  }
+  if (typeof expression !== 'string') return { text: 'error: pass the calculation as {"expression": "..."}', expression: null };
+  const r = evaluateToString(expression);
+  return r.ok ? { text: r.value, expression } : { text: `error: ${r.error}`, expression: null };
+}
+
+/** A draft and the calculations the calculator did for it. */
+interface Attempt extends Draft {
+  calculations: Array<[expression: string, result: string]>;
+}
+
+interface Verdict {
+  checks: Check[];
+  feedback: string | null;
+}
+
+/** Kinds whose answers are prose with working in it: their written arithmetic is re-computed (as on the desktop: not code, extraction, tools or creative writing). */
+const AUDITED: ReadonlySet<TaskKind> = new Set(['chat', 'reason', 'math', 'instruct', 'grounded', 'summarize', 'factual']);
+
+/** The desktop's checks that need nothing a browser lacks: complete, arithmetic, calculator. */
+export function verify(kind: TaskKind, draft: Pick<Attempt, 'content' | 'finish' | 'calculations'>): Verdict {
+  const text = draft.content;
+  const checks: Check[] = [];
+  let feedback: string | null = null;
+  const empty = !text.trim();
+  if (empty) checks.push({ name: 'complete', passed: false, detail: 'the model produced no answer' });
+  else if (draft.finish === 'length') checks.push({ name: 'complete', passed: false, detail: 'the answer was cut off at the length limit' });
+  else checks.push({ name: 'complete', passed: true, detail: 'the answer is complete' });
+  if (empty) return { checks, feedback };
+
+  // Arithmetic the model wrote down is re-computed, whatever the task.
+  if (AUDITED.has(kind)) {
+    const a = audit(text);
+    if (a.checked > 0) {
+      checks.push({ name: 'arithmetic', passed: a.mistakes.length === 0, detail: describeAudit(a) });
+      if (a.mistakes.length > 0) feedback = repairFeedback(a);
+    }
+  }
+  // A number the calculator computed, carried into the answer. One-sided: it says the arithmetic
+  // was exact, not that the right calculation was set up, and it never fails.
+  const stated = [...draft.calculations].reverse().find(([, result]) => statesNumber(text, result));
+  if (stated) checks.push({ name: 'calculator', passed: true, detail: `the answer gives the calculator's exact result ${stated[1]} for ${stated[0]}` });
+  return { checks, feedback };
 }
 
 function studioOf(value: string): Studio {
   return value === 'code' || value === 'research' || value === 'create' ? value : 'chat';
+}
+
+function times(n: number): string {
+  return n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
 }
 
 /**
@@ -99,13 +218,22 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
     const settings = await store.settings();
     const project = conv.project_id ? await store.getProject(conv.project_id).catch(() => null) : null;
     const studio = studioOf(conv.studio);
-    const { kind, label, cap } = STUDIO_KIND[studio];
     const mode: Mode = req.mode ?? conv.mode ?? settings.mode;
     const pinned = req.model ?? conv.pinned_model;
-    const history: ChatMessage[] = messages
-      .filter((m) => m.seq < user.seq && m.seq > conv.summary_upto && m.content.trim() !== '')
-      .map((m) => ({ role: m.role, content: m.content }));
+    const earlier = messages.filter((m) => m.seq < user.seq);
+    const history: ChatMessage[] = earlier.filter((m) => m.seq > conv.summary_upto && m.content.trim() !== '').map((m) => ({ role: m.role, content: m.content }));
     const memory = settings.memory_enabled ? await store.memoryFor(conv.project_id) : [];
+
+    // What kind of request this is, read from its text as the desktop reads it.
+    const previous = parseKind([...earlier].reverse().find((m) => m.role === 'assistant' && m.route)?.route?.kind);
+    const classification: Classification = classify({
+      text: user.content,
+      studio,
+      previous,
+      earlier: earlierUserText(earlier.filter((m) => m.role === 'user').map((m) => m.content)),
+    });
+    const { kind, difficulty } = classification;
+    const cap = answerCap(kind, difficulty);
 
     const budget = await deps.budget();
     const choice = chooseModel(await store.installedModels(), budget, mode, pinned, await deps.models.crashed());
@@ -117,23 +245,27 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
     const model = choice.model;
     const entry = model.entry;
     const identity: Identity = { name: entry.name, base_model: entry.base, publisher: entry.publisher };
-    const canThink = entry.capabilities.includes('thinking');
-    let thinkBudget = mode === 'max' && canThink ? THINK_BUDGET : 0;
+    const strategy = configure(kind, mode, difficulty, entry.capabilities.includes('thinking'), entry.capabilities.includes('tools'));
+    let thinkBudget = strategy.think;
     const ctx = contextFor(entry, budget, settings.ctx_tokens);
     const wanted = Math.max(MIN_CTX, Math.min(settings.ctx_tokens ?? entry.default_ctx, entry.context_max || Number.MAX_SAFE_INTEGER));
+    // The plan's key for the rung, as the desktop sends it with every stage event.
+    const rungKey = `${strategy.name}${thinkBudget > 0 ? '+think' : ''}`;
 
     const card: RouteCard & { classified: boolean } = {
       kind,
-      kind_label: label,
-      difficulty: 'medium',
+      kind_label: KIND_LABEL[kind],
+      difficulty,
       mode,
-      signals: [`${studio} studio`],
-      planned: [{ model_id: entry.id, name: entry.name, strategy: 'direct', think_budget: thinkBudget, repairs: 0, max_tokens: cap, p: 0, evidence: 0, seconds: 0 }],
+      signals: classification.signals,
+      planned: [{ model_id: entry.id, name: entry.name, strategy: rungKey, think_budget: thinkBudget, repairs: strategy.repairs, max_tokens: cap, p: 0, evidence: 0, seconds: 0 }],
       considered: [],
       notes: [
         ...choice.notes,
-        'One model writes each answer on this device. The only check here is whether the answer is complete; there is no larger model to hand it to.',
-        `Requests are not classified on this device: the ${studio} studio set the length limit and sampling.`,
+        'One model writes each answer on this device; there is no larger model to hand it to. Its answer is checked for completeness, and any arithmetic written in it is re-computed exactly.',
+        ...(strategy.name === 'calc' ? [`${entry.name} has an exact calculator for the arithmetic.`] : []),
+        ...(thinkBudget > 0 ? [`${entry.name} may think for up to ${thinkBudget} tokens before answering.`] : []),
+        ...(strategy.repairs > 0 ? [`If a check finds a mistake, ${entry.name} may correct its answer ${times(strategy.repairs)}.`] : []),
         ...(ctx < wanted ? [`${entry.name} runs with a ${ctx}-token context window here instead of ${wanted}, so that it fits in memory.`] : []),
       ],
       expected_p: 0,
@@ -152,7 +284,7 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
       stopped: false,
       local: true,
       agent: null,
-      classified: false,
+      classified: true,
     };
     emit({ type: 'plan', card: structuredClone(card) });
 
@@ -175,45 +307,45 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
     const engine = await deps.runtime.engineInstance();
 
     const rendered = render(
-      { studio, instructions: project?.instructions ?? '', memory, summary: conv.summary, history, user: user.content, date: formatDate(deps.today()), guidance: '' },
+      { studio, instructions: project?.instructions ?? '', memory, summary: conv.summary, history, user: user.content, date: formatDate(deps.today()), guidance: strategy.name === 'calc' ? CALC_GUIDANCE : '' },
       identity,
       loaded.loaded.ctx,
       cap + thinkBudget + 32,
     );
     card.dropped_turns = rendered.dropped_turns;
+    const base: EngineMessage[] = rendered.messages;
+    let prompt: EngineMessage[] = base;
 
-    // The plan's key for the rung, as the desktop sends it with every stage event.
-    const rungKey = thinkBudget > 0 ? 'direct+think' : 'direct';
-    let best: { draft: Draft; score: number[] } | null = null;
+    let best: { draft: Attempt; score: number[] } | null = null;
     let retriedPlain = false;
+    let fixes = 0;
     let attempt = 0;
     let stopped: boolean;
     for (;;) {
-      const strategy = thinkBudget > 0 ? 'direct+think' : 'direct';
       emit({ type: 'stage', index: 0, model_id: entry.id, name: entry.name, strategy: rungKey, attempt });
-      const draft = await deps.runtime.use(() =>
-        engine.generate({
-          messages: rendered.messages,
-          maxTokens: cap + thinkBudget,
-          sampling: samplingFor(kind, thinkBudget > 0),
-          thinking: thinkBudget > 0,
-          signal,
-          onText: (text) => emit({ type: 'text', text }),
-          onReasoning: (text) => emit({ type: 'reasoning', text }),
-        }),
-      );
+      const draft = await generate(deps, engine, {
+        messages: prompt,
+        maxTokens: cap + thinkBudget,
+        sampling: samplingFor(kind, thinkBudget > 0),
+        thinking: thinkBudget > 0,
+        calculator: strategy.name === 'calc',
+        signal,
+        emit,
+      });
       stopped = draft.finish === 'cancelled';
-      const checks = stopped ? [] : [completeCheck(draft)];
-      for (const check of checks) emit({ type: 'check', check });
+      const verdict: Verdict = stopped ? { checks: [], feedback: null } : verify(kind, draft);
+      for (const check of verdict.checks) emit({ type: 'check', check });
       const empty = !draft.content.trim();
-      const accepted = checks.length > 0 && checks.every((c) => c.passed);
-      const outcome: StageOutcome = stopped ? 'stopped' : accepted ? 'accepted' : empty && thinkBudget > 0 && !retriedPlain ? 'repair' : 'best_available';
+      const accepted = verdict.checks.length > 0 && verdict.checks.every((c) => c.passed);
+      const plainRetry = empty && thinkBudget > 0 && !retriedPlain;
+      const correct = !accepted && fixes < strategy.repairs && verdict.feedback !== null;
+      const outcome: StageOutcome = stopped ? 'stopped' : accepted ? 'accepted' : plainRetry || correct ? 'repair' : 'best_available';
       card.prompt_tokens += Math.max(0, draft.prompt_tokens - draft.cached_tokens);
       card.completion_tokens += draft.completion_tokens;
       const stage: Stage = {
         model_id: entry.id,
         name: entry.name,
-        strategy,
+        strategy: `${strategy.name}${thinkBudget > 0 ? '+think' : ''}`,
         attempt,
         think_budget: thinkBudget,
         load_ms: loadMs,
@@ -224,13 +356,15 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
         gen_tps: draft.gen_tps,
         prompt_tps: draft.prompt_tps,
         confidence: null,
-        checks,
+        checks: verdict.checks,
         outcome,
         note: null,
       };
       card.stages.push(stage);
       loadMs = 0;
-      const failed = checks.filter((c) => !c.passed).length;
+      // Keep the best draft seen: complete beats cut off, fewer failed checks beat more, and a
+      // later attempt wins ties.
+      const failed = verdict.checks.filter((c) => !c.passed).length;
       const score = [empty ? 0 : 1, accepted ? 1 : 0, -failed, attempt];
       if (!best || compare(score, best.score) >= 0) best = { draft, score };
       if (!stopped && draft.completion_tokens >= 8) {
@@ -238,27 +372,99 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
           .recordSpeed(entry.id, { gen_tps: draft.gen_tps, prompt_tps: draft.prompt_tps, load_ms: card.stages[0]!.load_ms, ctx: loaded.loaded.ctx, threads: loaded.loaded.threads, held_mb: needMb(entry.file.bytes, loaded.loaded.ctx, entry.kv_bytes_per_token) })
           .catch(() => undefined);
       }
-      if (outcome === 'repair') {
+      if (outcome !== 'repair') break;
+      card.repairs += 1;
+      attempt += 1;
+      if (plainRetry) {
         // The whole budget went into thinking: ask again without it, as the desktop does.
-        card.repairs += 1;
         retriedPlain = true;
         thinkBudget = 0;
-        attempt += 1;
         emit({ type: 'reset', reason: `${entry.name} used its whole budget thinking; asking again for a direct answer.` });
-        continue;
+      } else {
+        // A check found a mistake: show the model its answer and what is wrong with it.
+        fixes += 1;
+        const problem = verdict.checks.find((c) => !c.passed)?.detail ?? '';
+        prompt = [...base, { role: 'assistant', content: draft.content }, { role: 'user', content: verdict.feedback! }];
+        emit({ type: 'reset', reason: `A check failed (${problem}); ${entry.name} is correcting its answer.` });
       }
-      break;
     }
 
     const chosen = best!.draft;
-    const finalChecks = card.stages.at(-1)!.checks;
-    card.verified = finalChecks.some((c) => !c.passed) ? false : null;
+    const kept = verify(kind, chosen).checks;
+    card.verified = stopped ? null : kept.some((c) => !c.passed) ? false : kept.some((c) => c.name !== 'complete') ? true : null;
     card.stopped = stopped;
     card.answered_by = { model_id: entry.id, name: entry.name, base_model: entry.base, publisher: entry.publisher };
     card.total_ms = Math.max(0, deps.now() - started);
     deps.runtime.scheduleIdle(settings.idle_unload_minutes);
     return finish(deps, id, user, chosen, card, started);
   });
+}
+
+interface GenerateOptions {
+  messages: EngineMessage[];
+  maxTokens: number;
+  sampling: Sampling;
+  thinking: boolean;
+  calculator: boolean;
+  signal: AbortSignal;
+  emit: (event: TurnEvent) => void;
+}
+
+/**
+ * One draft. With the calculator, the model may call it several times: each call is evaluated
+ * exactly and the result handed back, and the draft is what the model says once it stops calling.
+ */
+async function generate(deps: TurnDeps, engine: Engine, o: GenerateOptions): Promise<Attempt> {
+  const run = (messages: EngineMessage[], tools: ToolSpec[] | undefined): Promise<Draft> =>
+    deps.runtime.use(() =>
+      engine.generate({
+        messages,
+        maxTokens: o.maxTokens,
+        sampling: o.sampling,
+        thinking: o.thinking,
+        ...(tools ? { tools } : {}),
+        signal: o.signal,
+        onText: (text) => o.emit({ type: 'text', text }),
+        onReasoning: (text) => o.emit({ type: 'reasoning', text }),
+      }),
+    );
+  if (!o.calculator) return { ...(await run(o.messages, undefined)), calculations: [] };
+
+  const messages = [...o.messages];
+  const calculations: Attempt['calculations'] = [];
+  let total: Attempt | null = null;
+  let genMs = 0;
+  for (let round = 0; round < CALC_ROUNDS; round++) {
+    const d = await run(messages, [CALCULATOR]);
+    if (d.gen_tps > 0) genMs += (d.completion_tokens * 1000) / d.gen_tps;
+    total = total
+      ? {
+          ...d,
+          reasoning: [total.reasoning, d.reasoning].filter(Boolean).join('\n'),
+          prompt_tokens: total.prompt_tokens + d.prompt_tokens,
+          cached_tokens: total.cached_tokens + d.cached_tokens,
+          completion_tokens: total.completion_tokens + d.completion_tokens,
+          ms: total.ms + d.ms,
+          calculations,
+        }
+      : { ...d, calculations };
+    const ours = d.tool_calls.filter((c) => c.name === CALCULATOR.name);
+    // Done, stopped, or a call to a tool that does not exist: hand back what was written.
+    if (d.finish === 'cancelled' || ours.length === 0 || ours.length !== d.tool_calls.length) break;
+    messages.push({ role: 'assistant', content: d.content, tool_calls: d.tool_calls });
+    for (const call of d.tool_calls) {
+      const result = runCalculator(call.arguments);
+      if (result.expression !== null) calculations.push([result.expression, result.text]);
+      o.emit({ type: 'tool_call', name: call.name, arguments: call.arguments });
+      o.emit({ type: 'tool_result', name: call.name, result: result.text });
+      messages.push({ role: 'tool', content: result.text, tool_call_id: call.id });
+    }
+  }
+  const draft = total!;
+  if (genMs > 0) draft.gen_tps = Math.round((draft.completion_tokens * 10000) / genMs) / 10;
+  // Calculator calls that were never answered are not part of the reply.
+  draft.tool_calls = draft.tool_calls.filter((c) => c.name !== CALCULATOR.name);
+  return draft;
 }
 
 function compare(a: number[], b: number[]): number {
