@@ -294,7 +294,7 @@ export type Surface = 'concrete' | 'asphalt' | 'tile' | 'grass' | 'dirt' | 'sand
 
 export type SoundId =
   | 'footstep' | 'land' | 'punch' | 'splash' | 'door' | 'car_door' | 'impact' | 'glass' | 'pickup'
-  | 'gunshot_pistol' | 'gunshot_smg' | 'gunshot_rifle' | 'gunshot_shotgun' | 'reload' | 'empty_click' | 'explosion'
+  | 'gunshot_pistol' | 'gunshot_smg' | 'gunshot_rifle' | 'gunshot_shotgun' | 'reload' | 'empty_click' | 'explosion' | 'thunder'
   | 'ui_move' | 'ui_select' | 'ui_back' | 'notify' | 'money' | 'checkpoint' | 'mission_passed' | 'mission_failed' | 'wanted_up';
 
 export interface PlayOptions {
@@ -306,7 +306,7 @@ export interface PlayOptions {
   pitch?: number;
   /** Footsteps / landings. */
   surface?: Surface;
-  /** 0..1 strength for impacts, landings, explosions. */
+  /** 0..1 strength for impacts, landings, explosions; for thunder, how close the strike is (1 overhead). */
   intensity?: number;
 }
 

@@ -224,6 +224,51 @@ function explosion(k: SynthKit, out: AudioNode, t: number, o: Resolved): number 
   return 3;
 }
 
+/**
+ * Thunder; `intensity` is how close the strike is (1 overhead, 0 on the horizon). A close one
+ * opens with a tearing crack and a deep blow; every strike then rolls for several seconds in a
+ * few swells, as the sound arrives from the different lengths of the bolt, and darkens as it
+ * goes. Far thunder is only the roll, deeper and softer.
+ */
+function thunder(k: SynthKit, out: AudioNode, t: number, o: Resolved): number {
+  const near = Math.min(1, Math.max(0, o.intensity));
+  const v = o.volume;
+  const sh = shaper(k);
+  chain(sh, out);
+  const dur = 5 + 3 * Math.random() + 2.5 * (1 - near);
+  let start = t + 0.3 * Math.random() * (1 - near);
+  if (near > 0.4) {
+    const tears = 3 + Math.round(3 * near);
+    let tt = t;
+    for (let i = 0; i < tears; i++) {
+      noiseHit(k, sh, tt, 'highpass', 700 + Math.random() * 1800, 0.6, (0.3 + 0.45 * near) * v * (1 - i / (tears + 1)), 0.002, 0.1 + Math.random() * 0.12);
+      tt += 0.025 + Math.random() * 0.06;
+    }
+    thump(k, sh, t, 80, 24, 1.1, 0.95 * near * v);
+    start = tt;
+  }
+  // The roll: dark noise (played slowly) through a low-pass that closes over its length.
+  const open = 220 + 1400 * near;
+  const lp = biquad(k, 'lowpass', open, 0.5);
+  lp.frequency.setValueAtTime(open, start);
+  lp.frequency.exponentialRampToValueAtTime(70 + 50 * near, t + dur);
+  const g = k.ctx.createGain();
+  g.gain.setValueAtTime(0.0001, start);
+  const rolls = 3 + Math.floor(Math.random() * 3);
+  let at = start;
+  for (let i = 0; i < rolls && at < t + dur - 0.6; i++) {
+    const peak = Math.max(0.0002, (1 - 0.55 * (i / rolls)) * (0.55 + 0.45 * Math.random()) * (0.45 + 0.55 * near) * v);
+    at += 0.15 + Math.random() * 0.45;
+    g.gain.exponentialRampToValueAtTime(peak, at);
+    at += ((dur - (at - t)) / (rolls - i)) * (0.6 + Math.random() * 0.5);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * (0.2 + 0.2 * Math.random())), Math.min(t + dur - 0.3, at));
+  }
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  chain(noise(k, start, t + dur - start, 0.45), lp, g, sh);
+  thump(k, sh, start, 46, 28, Math.min(2.5, dur * 0.4), 0.5 * (0.4 + 0.6 * near) * v);
+  return dur + 0.5;
+}
+
 function impact(k: SynthKit, out: AudioNode, t: number, o: Resolved): number {
   const i = Math.max(0.05, o.intensity);
   const v = o.volume;
@@ -364,7 +409,7 @@ export type Recipe = (k: SynthKit, out: AudioNode, t: number, o: Resolved) => nu
 export const RECIPES: Record<SoundId, Recipe> = {
   footstep, land, punch, splash, door, car_door: carDoor, impact, glass, pickup,
   gunshot_pistol: gunshot('gunshot_pistol'), gunshot_smg: gunshot('gunshot_smg'), gunshot_rifle: gunshot('gunshot_rifle'), gunshot_shotgun: gunshot('gunshot_shotgun'),
-  reload, empty_click: emptyClick, explosion,
+  reload, empty_click: emptyClick, explosion, thunder,
   ui_move: uiMove, ui_select: uiSelect, ui_back: uiBack, notify, money, checkpoint, mission_passed: missionPassed, mission_failed: missionFailed, wanted_up: wantedUp,
 };
 
@@ -386,6 +431,9 @@ export const SOUND_MIX: Record<SoundId, { bus: 'world' | 'ui'; ref: number; max:
   reload: { bus: 'world', ref: 1.5, max: 25, reverb: 0.03 },
   empty_click: { bus: 'world', ref: 1.5, max: 20, reverb: 0.02 },
   explosion: { bus: 'world', ref: 40, max: 2500, reverb: 0.7 },
+  // Thunder carries across the island: placed at a strike, it falls off as 1100 / distance,
+  // the same curve the weather uses for strikes too far away to place.
+  thunder: { bus: 'world', ref: 1100, max: 30000, reverb: 0.8 },
   ui_move: { bus: 'ui', ref: 1, max: 1, reverb: 0 },
   ui_select: { bus: 'ui', ref: 1, max: 1, reverb: 0 },
   ui_back: { bus: 'ui', ref: 1, max: 1, reverb: 0 },
