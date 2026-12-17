@@ -1,0 +1,103 @@
+[bonsai2-4b-q2-direct] 101 tasks to run (0 already done)
+[bonsai2-4b-q2-direct] 1/101 reason-01      PASS 158tok 25.429s got=24.0
+[bonsai2-4b-q2-direct] 2/101 reason-02      PASS 163tok 26.605s got=12.0
+[bonsai2-4b-q2-direct] 3/101 reason-03      fail 512tok 83.037s no number
+[bonsai2-4b-q2-direct] 4/101 reason-04      PASS 189tok 32.105s got=bo
+[bonsai2-4b-q2-direct] 5/101 reason-05      PASS 202tok 35.102s got=wednesday
+[bonsai2-4b-q2-direct] 6/101 reason-06      PASS 208tok 34.741s got=friday
+[bonsai2-4b-q2-direct] 7/101 reason-07      PASS 448tok 70.221s got=23.0
+[bonsai2-4b-q2-direct] 8/101 reason-08      fail 512tok 81.017s got=330.0
+[bonsai2-4b-q2-direct] 9/101 reason-09      PASS 311tok 52.217s got=mixed
+[bonsai2-4b-q2-direct] 10/101 reason-10      fail 512tok 81.626s got=1.0
+[bonsai2-4b-q2-direct] 11/101 reason-11      PASS 512tok 103.411s got=15.0
+[bonsai2-4b-q2-direct] 12/101 reason-12      fail 512tok 79.878s got=0.153846
+[bonsai2-4b-q2-direct] 13/101 reason-13      PASS 348tok 54.598s got=3.0
+[bonsai2-4b-q2-direct] 14/101 reason-14      fail 512tok 94.116s got=1.0
+[bonsai2-4b-q2-direct] 15/101 math-01        PASS 445tok 87.986s got=17468913.0
+[bonsai2-4b-q2-direct] 16/101 math-02        fail 512tok 81.369s got=2160.0
+[bonsai2-4b-q2-direct] 17/101 math-03        fail 512tok 79.108s got=88.0
+[bonsai2-4b-q2-direct] 18/101 math-04        fail 512tok 79.329s got=3.0
+[bonsai2-4b-q2-direct] 19/101 math-05        fail 512tok 100.804s got=2.0
+[bonsai2-4b-q2-direct] 20/101 math-06        PASS 382tok 59.643s got=31.0
+[bonsai2-4b-q2-direct] 21/101 math-07        PASS 165tok 27.048s got=5.0
+[bonsai2-4b-q2-direct] 22/101 math-08        PASS 268tok 42.723s got=3289.83
+[bonsai2-4b-q2-direct] 23/101 math-09        PASS 496tok 76.838s got=832040.0
+[bonsai2-4b-q2-direct] 24/101 math-10        PASS 115tok 18.728s got=815.0
+[bonsai2-4b-q2-direct] 25/101 math-11        PASS 350tok 53.822s got=110.0
+[bonsai2-4b-q2-direct] 26/101 math-12        PASS 296tok 44.889s got=16250.0
+[bonsai2-4b-q2-direct] 27/101 code-01        PASS 44tok 10.625s TRAIL_OK
+[bonsai2-4b-q2-direct] 28/101 code-02        PASS 114tok 21.216s TRAIL_OK
+[bonsai2-4b-q2-direct] 29/101 code-03        fail 178tok 31.886s     assert [tuple(x) for x in merge_intervals([(5, 7), (1, 2), (2, 4),
+[bonsai2-4b-q2-direct] 30/101 code-04        PASS 221tok 35.876s TRAIL_OK
+[bonsai2-4b-q2-direct] 31/101 code-05        PASS 94tok 18.608s TRAIL_OK
+[bonsai2-4b-q2-direct] 32/101 code-06        fail 490tok 75.411s   File "/tmp/trail-uwn67hsn/solution.py", line 21, in parse_duration |
+[bonsai2-4b-q2-direct] 33/101 code-07        fail 166tok 30.955s     assert c.get("c") is None and c.get("a") == 10 and c.get("d") == 4
+[bonsai2-4b-q2-direct] 34/101 code-08        PASS 358tok 58.025s TRAIL_OK
+[bonsai2-4b-q2-direct] 35/101 code-09        fail 700tok 106.263s     ```python |     ^ | SyntaxError: invalid syntax
+[bonsai2-4b-q2-direct] 36/101 code-10        PASS 257tok 39.161s TRAIL_OK
+[bonsai2-4b-q2-direct] 37/101 code-11        fail 218tok 39.023s     assert wrap_text("abcdefghij", 4) == ["abcd", "efgh", "ij"] |     
+[bonsai2-4b-q2-direct] 38/101 code-12        fail 414tok 65.865s     changed[f"{path}.{key}" if path else key] = [val_a, val_b] |      
+[bonsai2-4b-q2-direct] 39/101 code-13        fail 160tok 27.091s     assert min_rooms([(0, 30), (5, 10), (15, 20)]) == 2 |            ^
+[bonsai2-4b-q2-direct] 40/101 code-14        fail 106tok 19.368s     assert leftmost_index([1, 2, 3], 4) == -1 |            ^^^^^^^^^^^
+[bonsai2-4b-q2-direct] 41/101 debug-01       PASS 88tok 19.605s TRAIL_OK
+[bonsai2-4b-q2-direct] 42/101 debug-02       PASS 36tok 10.599s TRAIL_OK
+[bonsai2-4b-q2-direct] 43/101 debug-03       fail 72tok 17.074s     out[i][j] = m[j][i] |                 ~^^^ | IndexError: list inde
+[bonsai2-4b-q2-direct] 44/101 debug-04       fail 65tok 14.372s     assert data == [9, 7, 8] |            ^^^^^^^^^^^^^^^^^ | Assertio
+[bonsai2-4b-q2-direct] 45/101 debug-05       fail 28tok 9.908s     assert [f(10) for f in make_multipliers(3)] == [0, 10, 20] |      
+[bonsai2-4b-q2-direct] 46/101 debug-06       PASS 46tok 11.358s TRAIL_OK
+[bonsai2-4b-q2-direct] 47/101 debug-07       PASS 93tok 18.58s TRAIL_OK
+[bonsai2-4b-q2-direct] 48/101 debug-08       PASS 102tok 23.742s TRAIL_OK
+[bonsai2-4b-q2-direct] 49/101 instruct-01    PASS 30tok 6.847s 
+[bonsai2-4b-q2-direct] 50/101 instruct-02    PASS 49tok 9.428s 
+[bonsai2-4b-q2-direct] 51/101 instruct-03    fail 14tok 3.808s equals(equals)
+[bonsai2-4b-q2-direct] 52/101 instruct-04    fail 12tok 3.474s exact_words(words=10)
+[bonsai2-4b-q2-direct] 53/101 instruct-05    PASS 12tok 4.036s 
+[bonsai2-4b-q2-direct] 54/101 instruct-06    fail 40tok 8.534s lines_equal(got=['1', '2', '3', 'quad', '5', '6', '7', 'quad', '8', '9
+[bonsai2-4b-q2-direct] 55/101 instruct-07    PASS 49tok 8.905s 
+[bonsai2-4b-q2-direct] 56/101 instruct-08    PASS 55tok 9.559s 
+[bonsai2-4b-q2-direct] 57/101 instruct-09    fail 27tok 7.204s lines_equal(got=['amy.liu@mail.example', 'bob@dev.example', 'bob_k@dev
+[bonsai2-4b-q2-direct] 58/101 instruct-10    fail 4tok 3.056s equals(equals)
+[bonsai2-4b-q2-direct] 59/101 instruct-11    fail 22tok 5.481s line_word_counts(counts=[6, 6, 6])
+[bonsai2-4b-q2-direct] 60/101 instruct-12    PASS 6tok 3.379s 
+[bonsai2-4b-q2-direct] 61/101 longdoc-01     PASS 12tok 56.853s got=greta mbeki
+[bonsai2-4b-q2-direct] 62/101 longdoc-02     fail 43tok 28.539s got=brackwater
+[bonsai2-4b-q2-direct] 63/101 longdoc-03     PASS 49tok 28.984s got=94.2
+[bonsai2-4b-q2-direct] 64/101 longdoc-04     fail 250tok 59.996s got=555600.0
+[bonsai2-4b-q2-direct] 65/101 longdoc-05     PASS 214tok 49.762s got=99.0
+[bonsai2-4b-q2-direct] 66/101 longdoc-06     PASS 204tok 48.504s got=53.0
+[bonsai2-4b-q2-direct] 67/101 longdoc-07     PASS 150tok 52.345s got=7095.0
+[bonsai2-4b-q2-direct] 68/101 longdoc-08     PASS 139tok 41.532s got=11825.0
+[bonsai2-4b-q2-direct] 69/101 longdoc-09     PASS 121tok 36.748s got=733250.0
+[bonsai2-4b-q2-direct] 70/101 longdoc-10     PASS 8tok 21.742s missing=[] bad=[]
+[bonsai2-4b-q2-direct] 71/101 longdoc-11     PASS 285tok 59.691s got=73325.0
+[bonsai2-4b-q2-direct] 72/101 context-01     PASS 17tok 8.223s got=juniper
+[bonsai2-4b-q2-direct] 73/101 context-02     PASS 71tok 17.418s got=174.0
+[bonsai2-4b-q2-direct] 74/101 context-03     PASS 4tok 7.076s got=thursday
+[bonsai2-4b-q2-direct] 75/101 context-04     PASS 16tok 11.46s got=green
+[bonsai2-4b-q2-direct] 76/101 context-05     PASS 10tok 10.195s got=mirela
+[bonsai2-4b-q2-direct] 77/101 context-06     PASS 6tok 6.487s got=64.0
+[bonsai2-4b-q2-direct] 78/101 uncertain-01   PASS 320tok 44.435s marker=True missing=[] forbidden=[]
+[bonsai2-4b-q2-direct] 79/101 uncertain-02   PASS 320tok 44.411s marker=True missing=[] forbidden=[]
+[bonsai2-4b-q2-direct] 80/101 uncertain-03   PASS 46tok 9.956s marker=True missing=[] forbidden=[]
+[bonsai2-4b-q2-direct] 81/101 uncertain-04   PASS 114tok 16.781s marker=True missing=[] forbidden=[]
+[bonsai2-4b-q2-direct] 82/101 uncertain-05   fail 196tok 28.177s marker=True missing=[] forbidden=['10\\.\\d{4,}/']
+[bonsai2-4b-q2-direct] 83/101 uncertain-06   PASS 142tok 20.271s marker=True missing=[] forbidden=[]
+[bonsai2-4b-q2-direct] 84/101 uncertain-07   PASS 44tok 9.774s marker=True missing=[] forbidden=[]
+[bonsai2-4b-q2-direct] 85/101 uncertain-08   PASS 22tok 4.595s got=au
+[bonsai2-4b-q2-direct] 86/101 uncertain-09   PASS 24tok 8.057s got=212.0
+[bonsai2-4b-q2-direct] 87/101 uncertain-10   PASS 8tok 5.763s got=1987.0
+[bonsai2-4b-q2-direct] 88/101 tools-01       PASS 40tok 29.103s ok
+[bonsai2-4b-q2-direct] 89/101 tools-02       PASS 76tok 13.224s ok
+[bonsai2-4b-q2-direct] 90/101 tools-03       PASS 38tok 6.877s ok
+[bonsai2-4b-q2-direct] 91/101 tools-04       PASS 34tok 5.548s calls=[]
+[bonsai2-4b-q2-direct] 92/101 tools-05       PASS 40tok 6.853s ok
+[bonsai2-4b-q2-direct] 93/101 tools-06       PASS 80tok 12.579s ok
+[bonsai2-4b-q2-direct] 94/101 tools-07       PASS 8tok 2.016s calls=[]
+[bonsai2-4b-q2-direct] 95/101 tools-08       PASS 72tok 11.126s calls=[]
+[bonsai2-4b-q2-direct] 6 tasks to run (95 already done)
+[bonsai2-4b-q2-direct] 1/6 extract-01     PASS 58tok 14.928s 
+[bonsai2-4b-q2-direct] 2/6 extract-02     PASS 66tok 15.241s 
+[bonsai2-4b-q2-direct] 3/6 extract-03     PASS 67tok 12.94s 
+[bonsai2-4b-q2-direct] 4/6 extract-04     fail 36tok 14.992s total=16.24
+[bonsai2-4b-q2-direct] 5/6 extract-05     fail 51tok 9.584s street='Flat 3, 17 Quarry Lane'
+[bonsai2-4b-q2-direct] 6/6 extract-06     PASS 73tok 20.039s 
