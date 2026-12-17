@@ -166,12 +166,22 @@ texture (R billows, G cells, B streaks, A slow fields), drifting with `Environme
   0.22 / 0.135, coming up with `dark` as the sun sinks from +6° to −6°) is added to the indirect
   diffuse light of every lit material (`islaStreetLight` in `fog.ts`, patched into
   `lights_fragment_maps`, so terrain, roads, facades, the far city, cars and people all get
-  it). Within 350 m of the camera it fades up the walls from 2 m to 26 m above the ground under
-  the camera; beyond 1 km every surface gets a mean of 22 %; faces turned up get more than
-  walls. It is full within 0.8 × the `cityGlow` radius of its centre (2200 m around the
-  island's centre) and falls to 15 % beyond 1.7 × (roads, villages, the port). It is written
-  to fog data entries 54 and 55 (`writeStreetLight`), so a scene without the atmosphere's fog
-  has none.
+  it). The street's own surfaces define `ISLA_GROUND` as the share they get, at any distance
+  and on any slope: roads and pavements 1, the track bed 0.5, open ground (yards, lots, parks)
+  0.2, raised to 1 where the far terrain's overlay paints roads and pavements
+  (`gStreetLit`, `groundMaterials.ts`). Everything else takes its height above the street
+  from the ground under the camera: within 350 m of the camera walls fade from full at 2 m to
+  10 % at 26 m, and faces turned up (roofs) from full at 3 m to 3 % at 10 m, since the lamps
+  stand below them; beyond 1 km walls get a mean of 22 % and roofs 3 %. So from the air at
+  night roofs are moonlit and dark and the streets between them keep the city's light (before
+  16 Dec roofs got up to half of it and open ground a fifth: the low-rise city read as a lit
+  grey carpet with dark roads). Faces turned up get more than walls, undersides little. It is
+  full within 0.8 × the `cityGlow` radius of its centre (2200 m around the island's centre)
+  and falls to 15 % beyond 1.7 × (roads, villages, the port). `islaStreetLightAt()` gives the
+  same light at any point for shaders that light points they invent: the street mirrored in
+  glass (`facadeReflect.ts`) lights its mirrored pavement, road and facades with it. It is
+  written to fog data entries 54 and 55 (`writeStreetLight`), so a scene without the
+  atmosphere's fog has none.
 - **Sky ambient and reflections.** `scene.environment` (below).
 - All streamed buildings and terrain cast shadows at every level of detail
   (`world/streaming/streamer.ts`), so aerial views have shadows too. The far mask mesh does not.
@@ -275,7 +285,7 @@ at noon fell on a frame in which `city-lights`, normally under 0.01 ms, also too
   The GPU side cannot be measured on this machine (software rendering).
 - `water` 0.01 to 0.02 ms and `city-lights` under 0.01 ms per frame (medians 0).
 - The street light adds a few arithmetic operations per frame on the CPU and one function per
-  lit pixel (two uniform reads, three smoothsteps).
+  lit pixel (two uniform reads, four smoothsteps).
 - The scene at that spot, far city included: 212 to 270 draw calls and 1.44 to 1.61 million
   triangles per frame including the shadow pass (buildings and terrain cast shadows at every
   level of detail), JS heap 215 MB.
