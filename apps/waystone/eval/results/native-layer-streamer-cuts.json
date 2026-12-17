@@ -1,0 +1,94 @@
+{
+ "machine": "4 vCPU Xeon 2.1 GHz, no GPU; desktop engine (llama-server with engine/llama-expert-pager.patch), files in the OS page cache",
+ "prompt": "Explain in three sentences why the sky is blue.",
+ "settings": "--fit off --lazy-mode off --load-mode none -ub 16 -b 512 -c 2048 -t 4 -np 1 --jinja, temperature 0, top_k 1, thinking off",
+ "runs": [
+  {
+   "model": "Qwen4-35B-A3B UD-IQ2_XXS",
+   "label": "layers and token table from storage (token table by rows)",
+   "LLAMA_FILE_BACKED": "(_exps\\.weight|per_layer_token_embd\\.weight|^blk\\.[0-9]+\\..*\\.weight|^token_embd\\.weight)$",
+   "moe_cache_mib": 512,
+   "rss_after_load_mib": 1214,
+   "peak_rss_mib": 1415,
+   "prompt_tokens": 34,
+   "prompt_tokens_per_s": 7.03,
+   "tokens": 32,
+   "tokens_per_s": 1.64,
+   "answer": "The sky is blue because sunlight, which contains all colors of the visible spectrum, passes through Earth's atmosphere where tiny gas molecules scatter shorter wavelengths—like blue and",
+   "streamer_stats": {
+    "groups": 40,
+    "streamed_bytes": 1427174400,
+    "slot_bytes": 75813376,
+    "graphs": 37,
+    "loads": 1554,
+    "bytes_read": 56857688064,
+    "read_us": 8720845
+   }
+  },
+  {
+   "model": "Qwen4-35B-A3B UD-IQ2_XXS",
+   "label": "same, with the scheduler's smaller reservation for one backend",
+   "LLAMA_FILE_BACKED": "(_exps\\.weight|per_layer_token_embd\\.weight|^blk\\.[0-9]+\\..*\\.weight|^token_embd\\.weight)$",
+   "moe_cache_mib": 512,
+   "rss_after_load_mib": 1188,
+   "peak_rss_mib": 1388,
+   "prompt_tokens": 34,
+   "prompt_tokens_per_s": 6.79,
+   "tokens": 32,
+   "tokens_per_s": 1.76,
+   "answer": "The sky is blue because sunlight, which contains all colors of the visible spectrum, passes through Earth's atmosphere where tiny gas molecules scatter shorter wavelengths—like blue and",
+   "streamer_stats": {
+    "groups": 40,
+    "streamed_bytes": 1427174400,
+    "slot_bytes": 75813376,
+    "graphs": 37,
+    "loads": 1554,
+    "bytes_read": 56857688064,
+    "read_us": 8331001
+   }
+  },
+  {
+   "model": "Qwen3.5-0.8B Q4_K_M (output layer tied to the token table)",
+   "label": "everything in memory (default, weight repacking on)",
+   "moe_cache_mib": 0,
+   "rss_after_load_mib": 870,
+   "prompt_tokens": 23,
+   "prompt_tokens_per_s": 107.47,
+   "tokens": 32,
+   "tokens_per_s": 26.66,
+   "answer": "The sky appears blue because sunlight hits the Earth's atmosphere, where the shorter wavelengths of blue light scatter more efficiently than the longer wavelengths of red and orange light."
+  },
+  {
+   "model": "Qwen3.5-0.8B Q4_K_M (output layer tied to the token table)",
+   "label": "everything in memory, --no-repack",
+   "moe_cache_mib": 0,
+   "rss_after_load_mib": 664,
+   "prompt_tokens": 23,
+   "prompt_tokens_per_s": 96.31,
+   "tokens": 32,
+   "tokens_per_s": 24.73,
+   "answer": "The sky appears blue because sunlight hits the Earth's atmosphere, where the shorter wavelengths of blue light scatter more efficiently than longer wavelengths like red and orange. This scattering"
+  },
+  {
+   "model": "Qwen3.5-0.8B Q4_K_M (output layer tied to the token table)",
+   "label": "layers and token table from storage (token table streamed whole: tied)",
+   "LLAMA_FILE_BACKED": "(^blk\\.[0-9]+\\..*\\.weight|^token_embd\\.weight)$",
+   "moe_cache_mib": 0,
+   "rss_after_load_mib": 365,
+   "prompt_tokens": 23,
+   "prompt_tokens_per_s": 34.16,
+   "tokens": 32,
+   "tokens_per_s": 5.97,
+   "answer": "The sky appears blue because sunlight hits the Earth's atmosphere, where the shorter wavelengths of blue light scatter more efficiently than longer wavelengths like red and orange. This scattering",
+   "streamer_stats": {
+    "groups": 25,
+    "streamed_bytes": 521548800,
+    "slot_bytes": 208588800,
+    "graphs": 36,
+    "loads": 901,
+    "bytes_read": 18984345600,
+    "read_us": 4234738
+   }
+  }
+ ]
+}

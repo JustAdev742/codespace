@@ -1,0 +1,48 @@
+[2.0s] PHASE parts ready 13 sizesOk=true
+[66.5s] WARN srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+[66.5s] PHASE loaded in 64507 ms, threads 4
+[211.9s] PHASE first token after 145453 ms
+[211.9s] TOK 1 145456 "The"
+[229.8s] TOK 2 163260 " sky"
+[246.9s] TOK 3 180474 " is"
+[260.1s] TOK 4 193608 " blue"
+[272.9s] TOK 5 206417 " because"
+[287.1s] TOK 6 220654 " sunlight"
+[302.3s] TOK 7 235792 ","
+[308.1s] TOK 8 241593 " which"
+[318.5s] TOK 9 252054 " contains"
+[334.7s] TOK 10 268192 " all"
+[351.5s] TOK 11 285030 " colors"
+[367.4s] TOK 12 300870 " of"
+[382.3s] TOK 13 315813 " the"
+[401.8s] TOK 14 335303 " visible"
+[421.6s] TOK 15 355100 " spectrum"
+[438.6s] TOK 16 372108 ","
+{
+ "cacheMiB": 512,
+ "threads": 4,
+ "ctx": 2048,
+ "wallS": 438.296,
+ "peakBrowserRssMiB": 4063,
+ "result": {
+  "sizesOk": true,
+  "loadMs": 64507.02499999991,
+  "multithread": true,
+  "threads": 4,
+  "logs": [
+   "WARN srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)"
+  ],
+  "Explain in three sentences why the sky is blue.": {
+   "text": "The sky is blue because sunlight, which contains all colors of the visible spectrum,",
+   "chunks": 16,
+   "firstMs": 145453.2549999999,
+   "totalMs": 372111.48499999987,
+   "tokPerSec": 0.06617893380708038
+  }
+ },
+ "console": [
+  "WARN srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)",
+  "PHASE loaded in 64507 ms, threads 4",
+  "PHASE first token after 145453 ms",
+ ]
+}

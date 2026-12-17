@@ -1,0 +1,81 @@
+[2.2s] PHASE parts ready 13 sizesOk=true
+[2.2s] PHASE engine compat, crossOriginIsolated=false
+[5.5s] llama_model_loader: - kv  67:                        wllama.stream_dense bool             = true
+[6.2s] load_tensors:          CPU model buffer size =   610.54 MiB
+[6.2s] load_tensors:      MoEDisk model buffer size =   747.63 MiB
+[9.0s] llama_context:        CPU  output buffer size =     0.95 MiB
+[9.1s] llama_kv_cache:        CPU KV buffer size =    40.00 MiB
+[9.1s] llama_kv_cache: size =   40.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   20.00 MiB, V (f16):   20.00 MiB
+[9.2s] llama_memory_recurrent:        CPU RS buffer size =    63.09 MiB
+[9.2s] llama_memory_recurrent: size =   63.09 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.28 MiB
+[9.2s] llama_kv_cache:        CPU KV buffer size =    10.00 MiB
+[9.2s] llama_kv_cache: size =   10.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   10.00 MiB, V (f16):    0.00 MiB
+[9.2s] impl: 40 layers paged in 3 groups, 388.4 MiB of slots (7.4 slots per layer), ubatch up to 16
+[9.2s] impl:   group 0: 24 layers, 177 slots of 0.80 MiB, iq2_xs
+[9.2s] impl:   group 1: 8 layers, 128 slots of 0.90 MiB, iq2_s
+[9.2s] impl:   group 2: 8 layers, 128 slots of 1.02 MiB, iq3_xxs
+[9.2s] llama_layer_streamer: 696 weights in 40 groups (1361.1 MiB) are read from storage as they are used, through a slot of 72.3 MiB
+[9.4s] sched_reserve:        CPU compute buffer size =     5.65 MiB
+[38.9s] PHASE loaded in 36668 ms, threads 1
+[142.0s] PHASE first token after 103067 ms
+[142.0s] TOK 1 103067 "The"
+[149.9s] TOK 2 111022 " sky"
+[157.7s] TOK 3 118825 " is"
+[165.8s] TOK 4 126946 " blue"
+[174.2s] TOK 5 135298 " because"
+[182.4s] TOK 6 143499 " sunlight"
+{
+ "engine": "compat",
+ "crossOriginIsolated": false,
+ "streamDense": true,
+ "cacheMiB": 256,
+ "threads": 1,
+ "ctx": 2048,
+ "wallS": 182.215,
+ "peakBrowserRssMiB": 2429,
+ "peakProcessRssMiB": 1928,
+  "sizesOk": true,
+  "loadMs": 36667.700000000186,
+   "llama_model_loader: - kv  67:                        wllama.stream_dense bool             = true",
+   "load_tensors:          CPU model buffer size =   610.54 MiB",
+   "load_tensors:      MoEDisk model buffer size =   747.63 MiB",
+   "llama_context:        CPU  output buffer size =     0.95 MiB",
+   "llama_kv_cache:        CPU KV buffer size =    40.00 MiB",
+   "llama_kv_cache: size =   40.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   20.00 MiB, V (f16):   20.00 MiB",
+   "llama_memory_recurrent:        CPU RS buffer size =    63.09 MiB",
+   "llama_memory_recurrent: size =   63.09 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.28 MiB",
+   "llama_kv_cache:        CPU KV buffer size =    10.00 MiB",
+   "llama_kv_cache: size =   10.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   10.00 MiB, V (f16):    0.00 MiB",
+   "impl: 40 layers paged in 3 groups, 388.4 MiB of slots (7.4 slots per layer), ubatch up to 16",
+   "impl:   group 0: 24 layers, 177 slots of 0.80 MiB, iq2_xs",
+   "impl:   group 1: 8 layers, 128 slots of 0.90 MiB, iq2_s",
+   "impl:   group 2: 8 layers, 128 slots of 1.02 MiB, iq3_xxs",
+   "llama_layer_streamer: 696 weights in 40 groups (1361.1 MiB) are read from storage as they are used, through a slot of 72.3 MiB",
+   "sched_reserve:        CPU compute buffer size =     5.65 MiB",
+   "text": "The sky is blue because sunlight",
+   "firstMs": 103066.59999999963,
+   "totalMs": 143502,
+   "tokPerSec": 0.12365402592777502
+  "load_tensors:          CPU model buffer size =   610.54 MiB",
+  "load_tensors:      MoEDisk model buffer size =   747.63 MiB",
+  "llama_context:        CPU  output buffer size =     0.95 MiB",
+  "llama_kv_cache:        CPU KV buffer size =    40.00 MiB",
+  "llama_kv_cache: size =   40.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   20.00 MiB, V (f16):   20.00 MiB",
+  "llama_memory_recurrent:        CPU RS buffer size =    63.09 MiB",
+  "llama_memory_recurrent: size =   63.09 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.28 MiB",
+  "llama_kv_cache:        CPU KV buffer size =    10.00 MiB",
+  "llama_kv_cache: size =   10.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   10.00 MiB, V (f16):    0.00 MiB",
+  "impl: 40 layers paged in 3 groups, 388.4 MiB of slots (7.4 slots per layer), ubatch up to 16",
+  "impl:   group 0: 24 layers, 177 slots of 0.80 MiB, iq2_xs",
+  "impl:   group 1: 8 layers, 128 slots of 0.90 MiB, iq2_s",
+  "impl:   group 2: 8 layers, 128 slots of 1.02 MiB, iq3_xxs",
+  "llama_layer_streamer: 696 weights in 40 groups (1361.1 MiB) are read from storage as they are used, through a slot of 72.3 MiB",
+  "sched_reserve:        CPU compute buffer size =     5.65 MiB",
+  "PHASE loaded in 36668 ms, threads 1",
+  "PHASE first token after 103067 ms",
+  "TOK 1 103067 \"The\"",
+  "TOK 2 111022 \" sky\"",
+  "TOK 3 118825 \" is\"",
+  "TOK 4 126946 \" blue\"",
+  "TOK 5 135298 \" because\"",
+  "TOK 6 143499 \" sunlight\""

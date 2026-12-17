@@ -420,10 +420,11 @@ describe('local API: turns', () => {
     const user = events[0] as Extract<TurnEvent, { type: 'user' }>;
     expect(user.message).toMatchObject({ role: 'user', content: 'Say hello in five words.', seq: 1 });
     const plan = (events[1] as Extract<TurnEvent, { type: 'plan' }>).card;
-    expect(plan).toMatchObject({ kind: 'chat', kind_label: 'conversation', mode: 'balanced', local: true, classified: false, answered_by: null, stages: [], considered: [], expected_p: 0 });
+    expect(plan).toMatchObject({ kind: 'chat', kind_label: 'conversation', difficulty: 'low', mode: 'balanced', local: true, classified: true, answered_by: null, stages: [], considered: [], expected_p: 0 });
+    expect(plan.signals).toEqual(['everyday conversation']);
     expect(plan.planned).toEqual([{ model_id: 'small', name: 'Pebble Lite', strategy: 'direct', think_budget: 0, repairs: 0, max_tokens: 1024, p: 0, evidence: 0, seconds: 0 }]);
     expect(plan.notes[0]).toBe('Pebble Lite is the only model installed on this device.');
-    expect(plan.notes.join(' ')).toContain('The only check here is whether the answer is complete');
+    expect(plan.notes.join(' ')).toContain('there is no larger model to hand it to. Its answer is checked for completeness, and any arithmetic written in it is re-computed exactly.');
     expect(events[2]).toEqual({ type: 'loading', model_id: 'small', name: 'Pebble Lite' });
     expect(events[3]).toEqual({ type: 'stage', index: 0, model_id: 'small', name: 'Pebble Lite', strategy: 'direct', attempt: 0 });
     expect(events.slice(4, 7)).toEqual([
@@ -539,8 +540,9 @@ describe('local API: turns', () => {
   it('asks again without thinking when the thinking budget ate the whole answer', async () => {
     const { h, conversation, turn } = await ready();
     await h.call(`/api/conversations/${conversation.id}`, 'PATCH', { mode: 'max' });
-    h.engine.scripts.push({ reasoning: ['Let me think'], tokens: [], finish: 'length' }, { tokens: ['Paris', '.'] });
-    const events = await turn({ text: 'What is the capital of France?' });
+    h.engine.scripts.push({ reasoning: ['Let me think'], tokens: [], finish: 'length' }, { tokens: ['Dee', '.'] });
+    // A puzzle: in Max mode the desktop's strategy lets the model think first.
+    const events = await turn({ text: 'Ann is taller than Ben. Ben is taller than Cy. Dee is shorter than Cy. Who is the shortest, and who is exactly one place above them?' });
     expect(types(events)).toEqual(['user', 'plan', 'loading', 'stage', 'reasoning', 'check', 'reset', 'stage', 'text', 'text', 'check', 'done']);
     expect(events[3]).toMatchObject({ type: 'stage', strategy: 'direct+think', attempt: 0 });
     expect(events[5]).toEqual({ type: 'check', check: { name: 'complete', passed: false, detail: 'the model produced no answer' } });
@@ -548,18 +550,113 @@ describe('local API: turns', () => {
     expect(events[7]).toMatchObject({ type: 'stage', attempt: 1 });
     const card = (events.at(-1) as Done).message!.route!;
     expect(card.mode).toBe('max');
-    expect(card.planned[0]).toMatchObject({ strategy: 'direct', think_budget: 1024 });
+    expect(card.kind).toBe('reason');
+    expect(card.planned[0]).toMatchObject({ strategy: 'direct+think', think_budget: 2048, repairs: 1 });
     expect(card.repairs).toBe(1);
     expect(card.stages.map((s) => [s.strategy, s.think_budget, s.outcome])).toEqual([
-      ['direct+think', 1024, 'repair'],
+      ['direct+think', 2048, 'repair'],
       ['direct', 0, 'accepted'],
     ]);
     expect(card.verified).toBeNull();
-    expect((events.at(-1) as Done).message!.content).toBe('Paris.');
+    expect((events.at(-1) as Done).message!.content).toBe('Dee.');
     expect(h.engine.requests.map((r) => [r.thinking, r.maxTokens])).toEqual([
-      [true, 2048],
+      [true, 3072],
       [false, 1024],
     ]);
+    expect(h.engine.requests[0]!.sampling).toMatchObject({ temperature: 0.6, top_p: 0.95 });
+  });
+
+  it('gives a calculation the exact calculator and checks that the answer carries its result', async () => {
+    const { h, turn } = await ready();
+    h.engine.scripts.push({ tokens: [], toolCalls: [{ name: 'calculator', arguments: '{"expression": "18 / 3 * 4"}' }] }, { tokens: ['18 pens cost ', '$24.'] });
+    const events = await turn({ text: 'A shop sells pens at 3 for $4. How many dollars do 18 pens cost?' });
+    expect(types(events)).toEqual(['user', 'plan', 'loading', 'stage', 'tool_call', 'tool_result', 'text', 'text', 'check', 'check', 'done']);
+    const plan = (events[1] as Extract<TurnEvent, { type: 'plan' }>).card;
+    expect(plan).toMatchObject({ kind: 'math', kind_label: 'calculation', classified: true });
+    expect(plan.planned[0]).toMatchObject({ strategy: 'calc', think_budget: 0, repairs: 1, max_tokens: 1024 });
+    expect(plan.notes.join(' ')).toContain('Pebble Lite has an exact calculator for the arithmetic.');
+    expect(events[4]).toEqual({ type: 'tool_call', name: 'calculator', arguments: '{"expression": "18 / 3 * 4"}' });
+    expect(events[5]).toEqual({ type: 'tool_result', name: 'calculator', result: '24' });
+    expect(events[9]).toEqual({ type: 'check', check: { name: 'calculator', passed: true, detail: "the answer gives the calculator's exact result 24 for 18 / 3 * 4" } });
+
+    // The calculator was offered with the desktop's guidance, and its result handed back.
+    const [first, second] = h.engine.requests;
+    expect(first!.tools?.map((t) => t.name)).toEqual(['calculator']);
+    expect(first!.messages[0]!.content).toContain('A calculator tool is available. Use it for every calculation instead of doing arithmetic yourself, then state the result.');
+    expect(second!.messages.slice(-2)).toEqual([
+      { role: 'assistant', content: '', tool_calls: [{ id: 'call_1_0', name: 'calculator', arguments: '{"expression": "18 / 3 * 4"}' }] },
+      { role: 'tool', content: '24', tool_call_id: 'call_1_0' },
+    ]);
+    const done = events.at(-1) as Done;
+    expect(done.message!.content).toBe('18 pens cost $24.');
+    const card = done.message!.route!;
+    expect(card.verified).toBe(true);
+    expect(card.stages).toHaveLength(1);
+    expect(card.stages[0]).toMatchObject({ strategy: 'calc', outcome: 'accepted', completion_tokens: 2 });
+  });
+
+  it('hands the calculator\'s errors back to the model instead of failing', async () => {
+    const { h, turn } = await ready();
+    h.engine.scripts.push({ tokens: [], toolCalls: [{ name: 'calculator', arguments: '{"expression": "x + 1"}' }] }, { tokens: ['I cannot tell without the numbers.'] });
+    const events = await turn({ text: 'Calculate 17 * 23 + 4' });
+    const result = events.find((e) => e.type === 'tool_result') as Extract<TurnEvent, { type: 'tool_result' }>;
+    expect(result.result).toBe("error: unknown name 'x' (variables are not supported; write the numbers out)");
+    const card = (events.at(-1) as Done).message!.route!;
+    // No calculation succeeded, so no calculator check is claimed.
+    expect(card.stages[0]!.checks.map((c) => c.name)).toEqual(['complete']);
+  });
+
+  it('re-computes written arithmetic and has the model correct a wrong answer', async () => {
+    const { h, turn } = await ready();
+    h.engine.scripts.push({ tokens: ['18 / 3 = 6 groups, and 6 × 4 = 26. Answer: 26'] }, { tokens: ['18 / 3 = 6 groups, and 6 × 4 = 24. Answer: 24'] });
+    const events = await turn({ text: 'A shop sells pens at 3 for $4. How many dollars do 18 pens cost?' });
+    expect(types(events)).toEqual(['user', 'plan', 'loading', 'stage', 'text', 'check', 'check', 'reset', 'stage', 'text', 'check', 'check', 'done']);
+    expect(events[6]).toEqual({ type: 'check', check: { name: 'arithmetic', passed: false, detail: '6 * 4 is 24, not 26' } });
+    expect(events[7]).toEqual({ type: 'reset', reason: 'A check failed (6 * 4 is 24, not 26); Pebble Lite is correcting its answer.' });
+    expect(events[8]).toMatchObject({ type: 'stage', strategy: 'calc', attempt: 1 });
+    expect(events[11]).toEqual({ type: 'check', check: { name: 'arithmetic', passed: true, detail: '2 calculations re-computed, all correct' } });
+    // The correction request is the desktop's: the wrong answer, then what is wrong with it.
+    expect(h.engine.requests[1]!.messages.slice(-2)).toEqual([
+      { role: 'assistant', content: '18 / 3 = 6 groups, and 6 × 4 = 26. Answer: 26' },
+      {
+        role: 'user',
+        content: 'Some of the arithmetic in your answer is wrong: 6 * 4 is 24, not 26. Redo the working with the corrected values and give the complete corrected answer in the same format.',
+      },
+    ]);
+    const done = events.at(-1) as Done;
+    expect(done.message!.content).toBe('18 / 3 = 6 groups, and 6 × 4 = 24. Answer: 24');
+    const card = done.message!.route!;
+    expect(card.repairs).toBe(1);
+    expect(card.verified).toBe(true);
+    expect(card.stages.map((s) => [s.attempt, s.outcome])).toEqual([
+      [0, 'repair'],
+      [1, 'accepted'],
+    ]);
+  });
+
+  it('reports wrong arithmetic it may not correct, and keeps the answer', async () => {
+    const { h, turn } = await ready();
+    // Speed mode allows no corrections.
+    h.engine.scripts.push({ tokens: ['17 * 23 = 381, so 385.'] });
+    const events = await turn({ text: 'Calculate 17 * 23 + 4', mode: 'speed' });
+    expect(types(events)).toEqual(['user', 'plan', 'loading', 'stage', 'text', 'check', 'check', 'done']);
+    const card = (events.at(-1) as Done).message!.route!;
+    expect(card.planned[0]).toMatchObject({ strategy: 'direct', repairs: 0 });
+    expect(card.verified).toBe(false);
+    expect(card.stages[0]).toMatchObject({ outcome: 'best_available', checks: [{ name: 'complete', passed: true }, { name: 'arithmetic', passed: false, detail: '17 * 23 is 391, not 381' }] });
+    expect(h.engine.requests[0]!.tools).toBeUndefined();
+  });
+
+  it('reads a short follow-up as the same kind of task as the turn before', async () => {
+    const { h, turn } = await ready();
+    h.engine.scripts.push({ tokens: [], toolCalls: [{ name: 'calculator', arguments: '{"expression": "3 * 4 + 2 + 1.5"}' }] }, { tokens: ['That is 15.5 dollars.'] });
+    const first = await turn({ text: 'I bought 3 notebooks at $4 each, a pen for $2 and a ruler for $1.50. How much did I spend in total?' });
+    expect((first[1] as Extract<TurnEvent, { type: 'plan' }>).card.kind).toBe('math');
+    h.engine.scripts.push({ tokens: ['Yes.'] });
+    const events = await turn({ text: 'and with tax?' });
+    const plan = (events[1] as Extract<TurnEvent, { type: 'plan' }>).card;
+    expect(plan.kind).toBe('math');
+    expect(plan.signals).toEqual(['short follow-up to the previous task']);
   });
 
   it('marks an answer cut off at the length limit as not verified', async () => {

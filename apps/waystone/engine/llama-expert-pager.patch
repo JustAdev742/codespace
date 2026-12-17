@@ -1,0 +1,1604 @@
+diff --git a/common/common.cpp b/common/common.cpp
+index 5cd1fcb..9669200 100644
+--- a/common/common.cpp
++++ b/common/common.cpp
+@@ -1717,6 +1717,24 @@ struct llama_model_params common_model_params_to_llama(common_params & params) {
+         mparams.kv_overrides = params.kv_overrides.data();
+     }
+ 
++    // test hook: LLAMA_FILE_BACKED=<regex> keeps the matching tensors in the model files, read on demand (see llama_file_backed_buft_init)
++    if (const char * pat = getenv("LLAMA_FILE_BACKED")) {
++        static std::string pattern;
++        auto & ov = params.tensor_buft_overrides;
++        const bool added = !pattern.empty() && std::any_of(ov.begin(), ov.end(), [&](const llama_model_tensor_buft_override & o) { return o.pattern == pattern.c_str(); });
++        if (!added && !params.model.path.empty()) {
++            pattern = pat;
++            // the list can be pre-sized with empty entries: the first empty entry ends it
++            auto end = std::find_if(ov.begin(), ov.end(), [](const llama_model_tensor_buft_override & o) { return o.pattern == nullptr; });
++            const size_t at = end - ov.begin();
++            ov.insert(ov.begin() + at, { pattern.c_str(), llama_file_backed_buft_init(params.model.path.c_str()) });
++            if (at + 1 == ov.size()) {
++                ov.push_back({ nullptr, nullptr });
++            }
++            fprintf(stderr, "%s: LLAMA_FILE_BACKED: tensors matching %s are read from %s on demand\n", __func__, pattern.c_str(), params.model.path.c_str());
++        }
++    }
++
+     if (params.tensor_buft_overrides.empty()) {
+         mparams.tensor_buft_overrides = NULL;
+     } else {
+diff --git a/ggml/src/ggml-backend.cpp b/ggml/src/ggml-backend.cpp
+index 019f414..960316b 100644
+--- a/ggml/src/ggml-backend.cpp
++++ b/ggml/src/ggml-backend.cpp
+@@ -2036,6 +2036,17 @@ void ggml_backend_sched_split_graph(ggml_backend_sched_t sched, struct ggml_cgra
+     sched->prev_graph_size = sched->graph_size;
+     sched->graph_size = graph_size;
+ 
++    // the node backend ids of the graph copy: their capacity is smaller with a single backend (ggml_backend_sched_set_graph_size)
++    if ((size_t) graph_size > sched->nodes_capacity) {
++        int ** ids[] = { &sched->node_backend_ids, &sched->leaf_backend_ids, &sched->prev_node_backend_ids, &sched->prev_leaf_backend_ids };
++        for (int ** p : ids) {
++            *p = (int *) realloc(*p, graph_size * sizeof(int));
++            GGML_ASSERT(*p != NULL);
++            memset(*p + sched->nodes_capacity, 0, (graph_size - sched->nodes_capacity) * sizeof(int));
++        }
++        sched->nodes_capacity = graph_size;
++    }
++
+     if (sched->graph.size < graph_size) {
+         sched->graph.size = graph_size;
+         sched->graph.nodes = (ggml_tensor **) realloc(sched->graph.nodes, graph_size * sizeof(struct ggml_tensor *));
+@@ -2502,8 +2513,11 @@ static void ggml_backend_sched_set_graph_size(ggml_backend_sched_t sched, size_t
+     sched->hv_tensor_copies        = copies;
+     sched->hv_tensor_requires_copy = requires_copy;
+ 
+-    const size_t ggml_sched_max_splits = graph_size; // at most there is one split for each node in the graph
+-    const size_t nodes_size = graph_size + ggml_sched_max_splits*GGML_SCHED_MAX_SPLIT_INPUTS*2;
++    // at most there is one split for each node in the graph. A single backend has no copies between backends, so its graph is
++    // one split: do not reserve a split per node (16 KB a node in 32-bit WebAssembly, about 470 MB for a 30,000-node graph)
++    const size_t ggml_sched_max_splits = sched->n_backends > 1 ? graph_size : std::min<size_t>(graph_size, 16);
++    // never smaller than the capacity ggml_backend_sched_split_graph may have grown them to
++    const size_t nodes_size = std::max(graph_size + ggml_sched_max_splits*GGML_SCHED_MAX_SPLIT_INPUTS*2, sched->nodes_capacity);
+     int ** ids[] = { &sched->node_backend_ids, &sched->leaf_backend_ids, &sched->prev_node_backend_ids, &sched->prev_leaf_backend_ids };
+     for (int ** p : ids) {
+         *p = (int *) realloc(*p, nodes_size * sizeof(int));
+diff --git a/include/llama.h b/include/llama.h
+index 3fb2bb3..178bff1 100644
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -1694,6 +1694,12 @@ extern "C" {
+     //  Returns the split_prefix length.
+     LLAMA_API int32_t llama_split_prefix(char * split_prefix, size_t maxlen, const char * split_path, int32_t split_no, int32_t split_count);
+ 
++    /// @details A buffer type whose tensors hold no memory: they are read from the model files when used (pread), and the
++    ///          loader does not read them. Put the experts of a MoE model in it (tensor_buft_overrides) and set moe_cache_size
++    ///          on a CPU-only device to page them (see llama-expert-pager.h). path: the model file, or its first split.
++    ///          Not on Windows. [EXPERIMENTAL]
++    LLAMA_API ggml_backend_buffer_type_t llama_file_backed_buft_init(const char * path);
++
+     // Print system information
+     LLAMA_API const char * llama_print_system_info(void);
+ 
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 426c487..8c58477 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -29,6 +29,7 @@ set(LLAMA_CORE_SOURCES
+     llama-kv-cache-dsv4.cpp
+     llama-memory.cpp
+     llama-moe-cache.cpp
++    llama-expert-pager.cpp
+     llama-memory-hybrid.cpp
+     llama-memory-hybrid-iswa.cpp
+     llama-memory-hybrid-idx.cpp
+@@ -66,6 +67,9 @@ set_source_files_properties(${LLAMA_CORE_SOURCES} ../include/llama.h unicode.h
+ configure_file(llama-version.h.in ${CMAKE_CURRENT_BINARY_DIR}/llama-version.h @ONLY)
+ 
+ target_include_directories(llama PRIVATE . ${CMAKE_CURRENT_BINARY_DIR})
++
++# the expert pager defines a buffer type (llama_file_backed_buft_init)
++set_source_files_properties(llama-expert-pager.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/../ggml/src)
+ target_include_directories(llama PUBLIC ../include)
+ target_compile_features   (llama PRIVATE cxx_std_17) # don't bump
+ 
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index c556c7f..6e51b82 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -10,6 +10,7 @@
+ #include "llama-mmap.h"
+ #include "llama-model.h"
+ #include "llama-moe-cache.h"
++#include "llama-expert-pager.h"
+ #include "llama-ext.h"
+ #include "llama-sampler.h"
+ #include "llama.h"
+@@ -639,12 +640,32 @@ llama_context::llama_context(
+             LLAMA_LOG_INFO("%s: pipeline parallelism enabled\n", __func__);
+         }
+ 
+-        if (cparams.moe_cache_size > 0) {
++        bool has_gpu = false;
++        for (ggml_backend_t b : backend_ptrs) {
++            const auto t = ggml_backend_dev_type(ggml_backend_get_device(b));
++            has_gpu = has_gpu || t == GGML_BACKEND_DEVICE_TYPE_GPU || t == GGML_BACKEND_DEVICE_TYPE_IGPU;
++        }
++        if (cparams.moe_cache_size > 0 && !has_gpu && llama_expert_pager::required(model)) {
++            // no device for the MoE cache: page the experts into CPU memory instead
++            expert_pager = std::make_unique<llama_expert_pager>(model, cparams.moe_cache_size, cparams.n_ubatch);
++            if (expert_pager->max_ubatch() < cparams.n_ubatch) {
++                LLAMA_LOG_WARN("%s: n_ubatch = %u is too large for the expert pager, using %u\n", __func__, cparams.n_ubatch, expert_pager->max_ubatch());
++                cparams.n_ubatch = expert_pager->max_ubatch();
++            }
++        } else if (cparams.moe_cache_size > 0) {
+             moe_cache = std::make_unique<llama_moe_cache>(model, model.no_alloc(), backend_ptrs, backend_buft, cparams.moe_cache_size, cparams.moe_cache_cpu_share);
+         } else if (llama_moe_cache::required(model)) {
+             throw std::runtime_error("the experts that are not in host memory need a MoE cache (moe_cache_size > 0)");
+         }
+ 
++        if (!has_gpu && llama_layer_streamer::required(model)) {
++            // dense weights in a buffer that reads the model files: load each layer's into one slot as the graph reaches it
++            layer_streamer = std::make_unique<llama_layer_streamer>(model);
++            layer_streamer->set_user_callback(cparams.cb_eval, cparams.cb_eval_user_data);
++            cparams.cb_eval           = llama_layer_streamer::eval_callback;
++            cparams.cb_eval_user_data = layer_streamer.get();
++        }
++
+         sched_reserve();
+ 
+         if (!cparams.flash_attn) {
+@@ -3348,6 +3369,7 @@ llm_graph_params llama_context::graph_params(
+         /*.n_outputs   =*/ n_outputs,
+         /*.cb          =*/ graph_get_cb(),
+         /*.res         =*/ res,
++        /*.pager       =*/ expert_pager.get(),
+     };
+ }
+ 
+@@ -3394,6 +3416,10 @@ ggml_status llama_context::graph_compute(
+ 
+     copy_experts.reset();
+ 
++    if (layer_streamer) {
++        layer_streamer->plan(gf);
++    }
++
+     auto status = ggml_backend_sched_graph_compute_async(sched.get(), gf);
+     if (status != GGML_STATUS_SUCCESS) {
+         LLAMA_LOG_ERROR("%s: ggml_backend_sched_graph_compute_async failed with error %d\n", __func__, status);
+diff --git a/src/llama-context.h b/src/llama-context.h
+index 2fe0db3..00e7a48 100644
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -19,6 +19,8 @@
+ struct llama_model;
+ class llama_batch_allocr;
+ class llama_moe_cache;
++class llama_expert_pager;
++class llama_layer_streamer;
+ 
+ class llama_io_read_i;
+ class llama_io_write_i;
+@@ -359,6 +361,8 @@ private:
+ 
+     llama_memory_ptr memory;
+     llama_moe_cache_ptr moe_cache;
++    std::unique_ptr<llama_expert_pager> expert_pager;
++    std::unique_ptr<llama_layer_streamer> layer_streamer; // dense weights read from storage layer by layer
+ 
+     // decode output (2-dimensional array: [n_outputs][n_vocab])
+     buffer_view<float> logits = {nullptr, 0};
+diff --git a/src/llama-expert-pager.cpp b/src/llama-expert-pager.cpp
+new file mode 100644
+index 0000000..7348763
+--- /dev/null
++++ b/src/llama-expert-pager.cpp
+@@ -0,0 +1,959 @@
++#include "llama-expert-pager.h"
++
++#include "llama.h"
++#include "llama-impl.h"
++#include "llama-model.h"
++
++#include "ggml-backend-impl.h"
++
++#include "ggml-cpp.h"
++#include "gguf.h"
++
++#ifdef __EMSCRIPTEN__
++#include <malloc.h>
++#endif
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <map>
++#include <mutex>
++#include <stdexcept>
++#include <string>
++#include <thread>
++#include <unordered_map>
++#include <vector>
++
++#ifndef _WIN32
++#include <fcntl.h>
++#include <unistd.h>
++#endif
++
++// the roles of the expert tensors of a layer, in the order of llama_layer
++enum { PAGER_GATE_UP, PAGER_GATE, PAGER_UP, PAGER_DOWN, PAGER_N_ROLES };
++
++static std::array<ggml_tensor *, PAGER_N_ROLES> pager_layer_experts(const llama_layer & layer) {
++    return { layer.ffn_gate_up_exps, layer.ffn_gate_exps, layer.ffn_up_exps, layer.ffn_down_exps };
++}
++
++// a weight in a CPU buffer that is not host memory: the scheduler cannot read it, only get_tensor can
++static bool pager_needs_paging(const ggml_tensor * t) {
++    if (t == nullptr || t->buffer == nullptr || ggml_backend_buffer_is_host(t->buffer)) {
++        return false;
++    }
++    if (ggml_backend_buffer_get_usage(t->buffer) != GGML_BACKEND_BUFFER_USAGE_WEIGHTS) {
++        return false;
++    }
++    ggml_backend_dev_t dev = ggml_backend_buft_get_device(ggml_backend_buffer_get_type(t->buffer));
++    return dev == nullptr || ggml_backend_dev_type(dev) == GGML_BACKEND_DEVICE_TYPE_CPU;
++}
++
++struct llama_expert_pager::impl {
++    struct group {
++        std::array<ggml_tensor *, PAGER_N_ROLES> ref  = {}; // the experts of the first layer, for the layout
++        std::array<ggml_tensor *, PAGER_N_ROLES> bank = {}; // [ne0, ne1, n_slots] per role
++        int32_t n_slots  = 0;
++        int32_t n_layers = 0;
++        size_t  slot_bytes = 0; // all the roles of one expert
++
++        std::vector<int64_t>  key_of;   // [n_slots] layer*n_expert + expert, -1 if empty
++        std::vector<uint64_t> last_use; // [n_slots]
++        std::vector<uint64_t> stamp;    // [n_slots] the call that last selected the slot
++        uint64_t call = 0;
++    };
++
++    struct layer {
++        int32_t ig = -1;
++        std::array<ggml_tensor *, PAGER_N_ROLES> w = {};
++        std::vector<int32_t> slot_of; // [n_expert] -1 if not in the bank
++    };
++
++    // userdata of the lookup op of a layer
++    struct op_arg {
++        impl *  self;
++        int32_t il;
++    };
++
++    int32_t n_expert      = 0;
++    int32_t n_expert_used = 0;
++    uint32_t n_ubatch_max = 0;
++
++    std::vector<group>  groups;
++    std::vector<layer>  layers;
++    std::vector<op_arg> args;
++    std::unordered_map<const ggml_tensor *, ggml_tensor *> bank_of;
++
++    ggml_context_ptr        ctx;
++    ggml_backend_buffer_ptr buf;
++    size_t bytes_total = 0;
++
++    uint64_t clock = 0;
++
++    // stats
++    uint64_t n_calls = 0, n_calls_decode = 0;
++    uint64_t hits = 0, misses = 0, hits_decode = 0, misses_decode = 0;
++    uint64_t bytes_read = 0, bytes_read_decode = 0;
++    int64_t  t_read_us = 0;
++
++    FILE * trace = nullptr;
++    std::string stats_path;
++    std::mutex mutex;
++
++    impl(const llama_model & model, size_t budget, uint32_t n_ubatch) {
++        const auto & hp = model.hparams;
++        n_expert      = (int32_t) hp.n_expert;
++        n_expert_used = (int32_t) hp.n_expert_used_max();
++
++        layers.resize(model.layers.size());
++        for (size_t il = 0; il < model.layers.size(); ++il) {
++            const auto w = pager_layer_experts(model.layers[il]);
++            bool any = false, all = true;
++            for (ggml_tensor * t : w) {
++                if (t != nullptr) {
++                    any = true;
++                    all = all && pager_needs_paging(t);
++                }
++            }
++            if (!any || !all) {
++                continue;
++            }
++            // the layout: same types, shapes and strides for each role
++            int32_t ig = -1;
++            for (size_t g = 0; g < groups.size() && ig < 0; ++g) {
++                bool same = true;
++                for (int r = 0; r < PAGER_N_ROLES; ++r) {
++                    const ggml_tensor * a = groups[g].ref[r];
++                    const ggml_tensor * b = w[r];
++                    if ((a == nullptr) != (b == nullptr)) {
++                        same = false;
++                    } else if (a != nullptr && (a->type != b->type || !ggml_are_same_shape(a, b) || a->nb[2] != b->nb[2])) {
++                        same = false;
++                    }
++                }
++                if (same) {
++                    ig = (int32_t) g;
++                }
++            }
++            if (ig < 0) {
++                ig = (int32_t) groups.size();
++                groups.emplace_back();
++                groups.back().ref = w;
++                for (ggml_tensor * t : w) {
++                    if (t != nullptr) {
++                        GGML_ASSERT(t->ne[2] == n_expert);
++                        groups.back().slot_bytes += t->nb[2];
++                    }
++                }
++            }
++            groups[ig].n_layers++;
++            layers[il].ig = ig;
++            layers[il].w  = w;
++            layers[il].slot_of.assign(n_expert, -1);
++        }
++
++        if (groups.empty()) {
++            throw std::runtime_error("expert pager: no layer has its experts outside host memory");
++        }
++
++        // each layer gets about the same number of slots: a group gets slots in proportion to its layers
++        // a pool must hold the distinct experts that one ubatch selects in one layer
++        double per_layer_bytes = 0.0;
++        for (const group & g : groups) {
++            per_layer_bytes += (double) g.n_layers * g.slot_bytes;
++        }
++        const double slots_per_layer = (double) budget / per_layer_bytes;
++
++        // the largest ubatch the budget serves: its distinct experts must fit the smallest pool
++        n_ubatch_max = n_ubatch;
++        for (group & g : groups) {
++            int32_t n = (int32_t) (slots_per_layer * g.n_layers);
++            n = std::min(n, n_expert * g.n_layers); // no more than all the experts of its layers
++            // a group with few layers gets the minimum anyway: the budget is exceeded by a little, the ubatch stays
++            const int32_t need = std::min<int64_t>((int64_t) n_ubatch * n_expert_used, n_expert);
++            n = std::max(n, need);
++            g.n_slots = n;
++            g.key_of.assign(n, -1);
++            g.last_use.assign(n, 0);
++            g.stamp.assign(n, 0);
++        }
++
++        // the banks
++        size_t n_tensors = 0;
++        for (const group & g : groups) {
++            for (ggml_tensor * t : g.ref) {
++                n_tensors += t != nullptr;
++            }
++        }
++        ggml_init_params ip = { ggml_tensor_overhead()*(n_tensors + 1), nullptr, true };
++        ctx.reset(ggml_init(ip));
++        for (size_t ig = 0; ig < groups.size(); ++ig) {
++            group & g = groups[ig];
++            for (int r = 0; r < PAGER_N_ROLES; ++r) {
++                const ggml_tensor * ref = g.ref[r];
++                if (ref == nullptr) {
++                    continue;
++                }
++                ggml_tensor * b = ggml_new_tensor_3d(ctx.get(), ref->type, ref->ne[0], ref->ne[1], g.n_slots);
++                ggml_format_name(b, "pager_bank_g%d_r%d", (int) ig, r);
++                GGML_ASSERT(b->nb[2] == ref->nb[2]);
++                g.bank[r] = b;
++            }
++        }
++        buf.reset(ggml_backend_alloc_ctx_tensors_from_buft(ctx.get(), ggml_backend_cpu_buffer_type()));
++        if (!buf) {
++            throw std::runtime_error("expert pager: failed to allocate the banks");
++        }
++        ggml_backend_buffer_set_usage(buf.get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++        bytes_total = ggml_backend_buffer_get_size(buf.get());
++
++        for (size_t il = 0; il < layers.size(); ++il) {
++            const layer & l = layers[il];
++            if (l.ig < 0) {
++                continue;
++            }
++            for (int r = 0; r < PAGER_N_ROLES; ++r) {
++                if (l.w[r] != nullptr) {
++                    bank_of[l.w[r]] = groups[l.ig].bank[r];
++                }
++            }
++        }
++
++        args.resize(layers.size());
++        for (size_t il = 0; il < layers.size(); ++il) {
++            args[il] = { this, (int32_t) il };
++        }
++
++        if (const char * p = getenv("LLAMA_EXPERT_PAGER_TRACE")) {
++            trace = fopen(p, "wb");
++        }
++        if (const char * p = getenv("LLAMA_EXPERT_PAGER_STATS")) {
++            stats_path = p;
++        }
++
++        int32_t n_paged = 0;
++        for (const layer & l : layers) {
++            n_paged += l.ig >= 0;
++        }
++        LLAMA_LOG_INFO("%s: %d layers paged in %zu groups, %.1f MiB of slots (%.1f slots per layer), ubatch up to %u\n",
++                __func__, n_paged, groups.size(), bytes_total/1024.0/1024.0, slots_per_layer, n_ubatch_max);
++        for (size_t ig = 0; ig < groups.size(); ++ig) {
++            const group & g = groups[ig];
++            LLAMA_LOG_INFO("%s:   group %zu: %d layers, %d slots of %.2f MiB, %s\n", __func__, ig, g.n_layers, g.n_slots,
++                    g.slot_bytes/1024.0/1024.0, ggml_type_name(g.ref[PAGER_DOWN] ? g.ref[PAGER_DOWN]->type : g.ref[PAGER_GATE_UP]->type));
++        }
++    }
++
++    ~impl() {
++        if (trace) {
++            fclose(trace);
++        }
++    }
++
++    // the least recently used slot that this call has not selected
++    int32_t victim(group & g) const {
++        int32_t  best = -1;
++        uint64_t best_use = UINT64_MAX;
++        for (int32_t s = 0; s < g.n_slots; ++s) {
++            if (g.stamp[s] == g.call) {
++                continue;
++            }
++            if (g.key_of[s] < 0) {
++                return s;
++            }
++            if (g.last_use[s] < best_use) {
++                best_use = g.last_use[s];
++                best = s;
++            }
++        }
++        return best;
++    }
++
++    std::vector<const ggml_tensor *> rd_tensors;
++    std::vector<void *>              rd_dst;
++    std::vector<size_t>              rd_offsets;
++    std::vector<size_t>              rd_sizes;
++
++    void fill(int32_t il, const int32_t * ids, int64_t n_ids, int64_t n_tokens, int32_t * out) {
++        layer & l = layers[il];
++        group & g = groups[l.ig];
++        g.call++;
++        n_calls++;
++        const bool decode = n_tokens == 1;
++        n_calls_decode += decode;
++
++        if (trace) {
++            const int32_t hdr[2] = { il, (int32_t) n_ids };
++            fwrite(hdr, sizeof(int32_t), 2, trace);
++            fwrite(ids, sizeof(int32_t), n_ids, trace);
++        }
++
++        // the hits first, so that a miss does not evict an expert this call uses
++        for (int64_t k = 0; k < n_ids; ++k) {
++            const int32_t e = ids[k];
++            GGML_ASSERT(e >= 0 && e < n_expert);
++            const int32_t s = l.slot_of[e];
++            if (s >= 0 && g.stamp[s] != g.call) {
++                g.stamp[s]    = g.call;
++                g.last_use[s] = ++clock;
++                hits++;
++                hits_decode += decode;
++            }
++        }
++
++        // the misses get their slots first, then all their weights are read in one batched call:
++        // a file-backed buffer can then read them in parallel (one round trip in the browser)
++        rd_tensors.clear();
++        rd_dst.clear();
++        rd_offsets.clear();
++        rd_sizes.clear();
++        for (int64_t k = 0; k < n_ids; ++k) {
++            const int32_t e = ids[k];
++            if (l.slot_of[e] >= 0) {
++                continue;
++            }
++            const int32_t s = victim(g);
++            if (s < 0) {
++                GGML_ABORT("expert pager: layer %d selects more distinct experts than its group has slots (%d); use a smaller ubatch", il, g.n_slots);
++            }
++            if (g.key_of[s] >= 0) {
++                const int64_t key = g.key_of[s];
++                layers[key / n_expert].slot_of[key % n_expert] = -1;
++            }
++            for (int r = 0; r < PAGER_N_ROLES; ++r) {
++                const ggml_tensor * w = l.w[r];
++                if (w == nullptr) {
++                    continue;
++                }
++                ggml_tensor * b = g.bank[r];
++                rd_tensors.push_back(w);
++                rd_dst.push_back((char *) b->data + (size_t) s*b->nb[2]);
++                rd_offsets.push_back((size_t) e*w->nb[2]);
++                rd_sizes.push_back(w->nb[2]);
++                bytes_read += w->nb[2];
++                if (decode) {
++                    bytes_read_decode += w->nb[2];
++                }
++            }
++            l.slot_of[e]  = s;
++            g.key_of[s]   = (int64_t) il*n_expert + e;
++            g.stamp[s]    = g.call;
++            g.last_use[s] = ++clock;
++            misses++;
++            misses_decode += decode;
++        }
++        if (!rd_tensors.empty()) {
++            const int64_t t0 = ggml_time_us();
++            llama_tensors_read(rd_tensors, rd_dst, rd_offsets, rd_sizes);
++            t_read_us += ggml_time_us() - t0;
++        }
++
++        for (int64_t k = 0; k < n_ids; ++k) {
++            out[k] = l.slot_of[ids[k]];
++        }
++
++        if (!stats_path.empty() && n_calls % 40 == 0) {
++            write_stats();
++        }
++    }
++
++    void write_stats() const {
++        FILE * f = fopen(stats_path.c_str(), "w");
++        if (!f) {
++            return;
++        }
++        fprintf(f, "{\"calls\": %llu, \"calls_decode\": %llu, \"hits\": %llu, \"misses\": %llu, \"hits_decode\": %llu, \"misses_decode\": %llu, "
++                   "\"bytes_read\": %llu, \"bytes_read_decode\": %llu, \"read_us\": %lld, \"bank_bytes\": %zu}\n",
++                (unsigned long long) n_calls, (unsigned long long) n_calls_decode, (unsigned long long) hits, (unsigned long long) misses,
++                (unsigned long long) hits_decode, (unsigned long long) misses_decode,
++                (unsigned long long) bytes_read, (unsigned long long) bytes_read_decode, (long long) t_read_us, bytes_total);
++        fclose(f);
++    }
++
++    static void op(ggml_tensor * dst, int ith, int nth, void * userdata) {
++        GGML_UNUSED(nth);
++        if (ith != 0) {
++            return;
++        }
++        auto * a = (op_arg *) userdata;
++        const ggml_tensor * ids = dst->src[0];
++        GGML_ASSERT(ggml_is_contiguous(ids) && ids->type == GGML_TYPE_I32);
++        std::lock_guard<std::mutex> lock(a->self->mutex);
++        a->self->fill(a->il, (const int32_t *) ids->data, ggml_nelements(ids), ids->ne[1], (int32_t *) dst->data);
++    }
++};
++
++//
++// layer streamer
++//
++
++// a dense weight the streamer reads: in a buffer that reads the model files (not one that repacks weights, AMX), and not an expert (the pager reads those) nor
++// the token table is read by rows (build_inp_embd), unless the output layer is the same weight: then it is streamed whole
++static bool streamer_tok_rows(const llama_model & model) {
++    return model.output != nullptr && model.output != model.tok_embd && std::string(ggml_get_name(model.output)) != "token_embd.weight";
++}
++
++// experts go through the pager, and the tables read by rows (Qwen4's n-gram table, the token table) are not streamed
++static bool streamer_streams(const std::string & name, const ggml_tensor * t, bool tok_rows) {
++    if (t == nullptr || t->view_src != nullptr || t->buffer == nullptr || !llama_buft_is_file_backed(ggml_backend_buffer_get_type(t->buffer))) {
++        return false;
++    }
++    return name.find("_exps") == std::string::npos && name.rfind("per_layer_token_embd", 0) != 0 && !(tok_rows && name == "token_embd.weight");
++}
++
++// one group per layer, and one per weight outside the layers (output, token_embd)
++static std::string streamer_group_key(const std::string & name) {
++    int il = -1;
++    int n  = 0;
++    if (sscanf(name.c_str(), "blk.%d.%n", &il, &n) == 1 && n > 0) {
++        return "blk." + std::to_string(il);
++    }
++    return name;
++}
++
++static std::mutex s_streamed_models_mutex;
++static std::vector<const llama_model *> s_streamed_models;
++
++struct llama_layer_streamer::impl {
++    struct group {
++        std::string key;
++        std::vector<ggml_tensor *> tensors;
++        size_t bytes = 0; // read from storage
++        size_t span  = 0; // in the slot, with alignment
++    };
++
++    const llama_model * model = nullptr;
++    std::vector<group> groups;
++    std::unordered_map<const ggml_tensor *, int> group_of;
++    ggml_backend_buffer_t source = nullptr; // a buffer of the type that reads the files (it reads by tensor name)
++    ggml_backend_buffer_t slot   = nullptr;
++    int resident = -1;
++
++    // what the tensors were before the streamer moved them, restored when it is freed
++    struct moved {
++        ggml_tensor * t;
++        void * data;
++        ggml_backend_buffer_t buffer;
++    };
++    std::vector<moved> originals;
++
++    // the plan of the graph that runs: the group to load after a node, and the order of the nodes
++    std::unordered_map<const ggml_tensor *, int> load_after;
++    std::vector<const ggml_tensor *> order;
++    size_t pos = 0;
++
++    ggml_backend_sched_eval_callback user_cb = nullptr;
++    void * user_cb_data = nullptr;
++    std::unordered_map<const ggml_tensor *, bool> user_wants;
++
++    std::string last_plan; // the groups the last graph loads, in order, with the node that needs each (for the stats)
++
++    uint64_t n_graphs = 0;
++    uint64_t n_loads  = 0;
++    uint64_t n_bytes  = 0;
++    uint64_t read_us  = 0;
++
++    // the group whose weights a node reads, -1 for none
++    int needs(const ggml_tensor * node) const {
++        int g = -1;
++        auto check = [&](const ggml_tensor * src) {
++            if (src == nullptr) {
++                return;
++            }
++            const ggml_tensor * w = src->view_src ? src->view_src : src;
++            const auto it = group_of.find(w);
++            if (it == group_of.end()) {
++                return;
++            }
++            if (g >= 0 && g != it->second) {
++                GGML_ABORT("layer streamer: %s reads weights of %s and %s, one slot cannot hold both", ggml_get_name(node),
++                    groups[g].key.c_str(), groups[it->second].key.c_str());
++            }
++            g = it->second;
++        };
++        check(node->view_src);
++        for (int i = 0; i < GGML_MAX_SRC; ++i) {
++            check(node->src[i]);
++        }
++        return g;
++    }
++
++    void load(int g) {
++        if (g == resident) {
++            return;
++        }
++        const group & gr = groups[g];
++        const int64_t t0 = ggml_time_us();
++        const size_t n = gr.tensors.size();
++        std::vector<void *> dst(n);
++        std::vector<size_t> offs(n, 0);
++        std::vector<size_t> sizes(n);
++        for (size_t i = 0; i < n; ++i) {
++            dst[i]   = gr.tensors[i]->data;
++            sizes[i] = ggml_nbytes(gr.tensors[i]);
++        }
++        resident = -1; // the slot holds nothing whole while it is written
++        if (source->iface.get_tensor_n != nullptr) {
++            source->iface.get_tensor_n(source, (const ggml_tensor * const *) gr.tensors.data(), dst.data(), offs.data(), sizes.data(), n);
++        } else {
++            for (size_t i = 0; i < n; ++i) {
++                source->iface.get_tensor(source, gr.tensors[i], dst[i], 0, sizes[i]);
++            }
++        }
++        resident = g;
++        n_loads++;
++        n_bytes += gr.bytes;
++        read_us += (uint64_t) (ggml_time_us() - t0);
++    }
++};
++
++bool llama_layer_streamer::required(const llama_model & model) {
++    const bool tok_rows = streamer_tok_rows(model);
++    for (const auto & [name, t] : model.tensors_by_name) {
++        if (streamer_streams(name, t, tok_rows)) {
++            return true;
++        }
++    }
++    return false;
++}
++
++llama_layer_streamer::llama_layer_streamer(const llama_model & model) : pimpl(std::make_unique<impl>()) {
++    auto & p = *pimpl;
++    {
++        std::lock_guard<std::mutex> lock(s_streamed_models_mutex);
++        if (std::find(s_streamed_models.begin(), s_streamed_models.end(), &model) != s_streamed_models.end()) {
++            throw std::runtime_error("layer streamer: the model's weights are streamed by another context already");
++        }
++        s_streamed_models.push_back(&model);
++    }
++    p.model = &model;
++
++    ggml_backend_buffer_type_t cpu = ggml_backend_cpu_buffer_type();
++    const size_t align = ggml_backend_buft_get_alignment(cpu);
++
++    std::map<std::string, int> index;
++    std::vector<std::pair<ggml_tensor *, size_t>> placed; // tensor, offset in the slot
++    const bool tok_rows = streamer_tok_rows(model);
++    for (const auto & [name, t] : model.tensors_by_name) {
++        if (!streamer_streams(name, t, tok_rows)) {
++            continue;
++        }
++        if (p.source == nullptr) {
++            p.source = t->buffer;
++        } else if (ggml_backend_buffer_get_type(p.source) != ggml_backend_buffer_get_type(t->buffer)) {
++            throw std::runtime_error("layer streamer: the streamed weights are in two buffer types (" +
++                std::string(ggml_backend_buffer_name(p.source)) + ", " + ggml_backend_buffer_name(t->buffer) + ")");
++        }
++        const std::string key = streamer_group_key(name);
++        auto it = index.find(key);
++        if (it == index.end()) {
++            it = index.emplace(key, (int) p.groups.size()).first;
++            p.groups.push_back({ key, {}, 0, 0 });
++        }
++        auto & gr = p.groups[it->second];
++        const size_t off = GGML_PAD(gr.span, align);
++        gr.tensors.push_back(t);
++        gr.bytes += ggml_nbytes(t);
++        gr.span   = off + ggml_nbytes(t);
++        placed.emplace_back(t, off);
++        p.group_of[t] = it->second;
++    }
++    size_t slot_size = 0;
++    for (const auto & gr : p.groups) {
++        slot_size = std::max(slot_size, gr.span);
++    }
++    if (p.groups.empty()) {
++        return;
++    }
++    p.slot = ggml_backend_buft_alloc_buffer(cpu, slot_size);
++    if (p.slot == nullptr) {
++        throw std::runtime_error("layer streamer: failed to allocate " + std::to_string(slot_size) + " bytes for the slot");
++    }
++    ggml_backend_buffer_set_usage(p.slot, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++    char * base = (char *) ggml_backend_buffer_get_base(p.slot);
++    for (const auto & [t, off] : placed) {
++        p.originals.push_back({ t, t->data, t->buffer });
++        t->data   = base + off;
++        t->buffer = p.slot;
++    }
++    // the views of a streamed weight follow it
++    for (const auto & [name, t] : model.tensors_by_name) {
++        if (t->view_src != nullptr && p.group_of.count(t->view_src) > 0) {
++            p.originals.push_back({ t, t->data, t->buffer });
++            t->data   = (char *) t->view_src->data + t->view_offs;
++            t->buffer = p.slot;
++        }
++    }
++    size_t total = 0;
++    for (const auto & gr : p.groups) {
++        total += gr.bytes;
++    }
++    LLAMA_LOG_INFO("%s: %zu weights in %zu groups (%.1f MiB) are read from storage as they are used, through a slot of %.1f MiB\n",
++        __func__, placed.size(), p.groups.size(), total / 1048576.0, slot_size / 1048576.0);
++}
++
++llama_layer_streamer::~llama_layer_streamer() {
++    auto & p = *pimpl;
++    log_stats();
++    for (auto it = p.originals.rbegin(); it != p.originals.rend(); ++it) {
++        it->t->data   = it->data;
++        it->t->buffer = it->buffer;
++    }
++    if (p.slot != nullptr) {
++        ggml_backend_buffer_free(p.slot);
++    }
++    std::lock_guard<std::mutex> lock(s_streamed_models_mutex);
++    s_streamed_models.erase(std::remove(s_streamed_models.begin(), s_streamed_models.end(), p.model), s_streamed_models.end());
++}
++
++void llama_layer_streamer::set_user_callback(ggml_backend_sched_eval_callback cb, void * user_data) {
++    pimpl->user_cb      = cb;
++    pimpl->user_cb_data = user_data;
++}
++
++void llama_layer_streamer::plan(ggml_cgraph * gf) {
++    auto & p = *pimpl;
++    p.load_after.clear();
++    p.order.clear();
++    p.user_wants.clear();
++    p.pos = 0;
++    p.n_graphs++;
++#ifdef __EMSCRIPTEN__
++    {
++        // a browser's page is ended when its memory passes a limit (about 1.5 GB on most iPhones), and WebAssembly memory
++        // never shrinks: say each time it grows, so a run shows the engine's high-water mark
++        static size_t s_wasm_peak = 0;
++        const size_t now = (size_t) __builtin_wasm_memory_size(0) * 65536;
++        if (now > s_wasm_peak) {
++            s_wasm_peak = now;
++            const struct mallinfo mi = mallinfo();
++            LLAMA_LOG_INFO("llama_layer_streamer: WebAssembly memory %.1f MiB at graph %llu, malloc in use %.1f MiB\n", now / 1048576.0,
++                (unsigned long long) p.n_graphs, mi.uordblks / 1048576.0);
++        }
++    }
++#endif
++    const int n = ggml_graph_n_nodes(gf);
++    p.order.reserve(n);
++    int in_slot = p.resident;
++    int first   = -1;
++    p.last_plan.clear();
++    for (int i = 0; i < n; ++i) {
++        const ggml_tensor * node = ggml_graph_node(gf, i);
++        p.order.push_back(node);
++        const int g = p.needs(node);
++        if (g < 0 || g == in_slot) {
++            continue;
++        }
++        if (p.last_plan.size() < 8192) {
++            p.last_plan += (p.last_plan.empty() ? "" : " ") + p.groups[g].key + "@" + ggml_get_name(node);
++        }
++        if (i == 0) {
++            first = g;
++        } else {
++            p.load_after[p.order[i - 1]] = g;
++        }
++        in_slot = g;
++    }
++    if (first >= 0) {
++        p.load(first);
++    }
++}
++
++bool llama_layer_streamer::eval_callback(ggml_tensor * t, bool ask, void * user_data) {
++    auto & p = *((llama_layer_streamer *) user_data)->pimpl;
++    if (ask) {
++        if (p.pos >= p.order.size() || p.order[p.pos] != t) {
++            GGML_ABORT("layer streamer: the scheduler computes %s out of the planned order", ggml_get_name(t));
++        }
++        p.pos++;
++        bool need = p.load_after.count(t) > 0;
++        if (p.user_cb != nullptr && p.user_cb(t, true, p.user_cb_data)) {
++            p.user_wants[t] = true;
++            need = true;
++        }
++        return need;
++    }
++    const auto it = p.load_after.find(t);
++    if (it != p.load_after.end()) {
++        p.load(it->second);
++    }
++    if (p.user_cb != nullptr && p.user_wants.count(t) > 0) {
++        return p.user_cb(t, false, p.user_cb_data);
++    }
++    return true;
++}
++
++size_t llama_layer_streamer::slot_bytes() const {
++    return pimpl->slot ? ggml_backend_buffer_get_size(pimpl->slot) : 0;
++}
++
++void llama_layer_streamer::log_stats() const {
++    const auto & p = *pimpl;
++    if (p.n_graphs == 0) {
++        return;
++    }
++    // LLAMA_LAYER_STREAMER_STATS=<path>: the counters as JSON, for measurements
++    if (const char * path = getenv("LLAMA_LAYER_STREAMER_STATS")) {
++        if (FILE * f = fopen(path, "w")) {
++            size_t total = 0;
++            for (const auto & gr : p.groups) {
++                total += gr.bytes;
++            }
++            fprintf(f, "{\"groups\": %zu, \"streamed_bytes\": %zu, \"slot_bytes\": %zu, \"graphs\": %llu, \"loads\": %llu, \"bytes_read\": %llu, \"read_us\": %llu, \"last_plan\": \"%s\"}\n",
++                p.groups.size(), total, slot_bytes(), (unsigned long long) p.n_graphs, (unsigned long long) p.n_loads,
++                (unsigned long long) p.n_bytes, (unsigned long long) p.read_us, p.last_plan.c_str());
++            fclose(f);
++        }
++    }
++    LLAMA_LOG_INFO("%s: %llu graphs, %llu group loads, %.1f MiB read in %.2f s (%.1f MiB/s)\n", __func__,
++        (unsigned long long) p.n_graphs, (unsigned long long) p.n_loads, p.n_bytes / 1048576.0, p.read_us / 1e6,
++        p.read_us > 0 ? (p.n_bytes / 1048576.0) / (p.read_us / 1e6) : 0.0);
++}
++
++void llama_tensors_read(const std::vector<const ggml_tensor *> & tensors, const std::vector<void *> & dst,
++                        const std::vector<size_t> & offsets, const std::vector<size_t> & sizes) {
++    const size_t n = tensors.size();
++    GGML_ASSERT(dst.size() == n && offsets.size() == n && sizes.size() == n);
++    if (n == 0) {
++        return;
++    }
++    // get_n takes one base address and an offset from it for each destination
++    char * base = (char *) dst[0];
++    for (void * d : dst) {
++        base = std::min(base, (char *) d);
++    }
++    std::vector<size_t> data_offsets(n);
++    for (size_t i = 0; i < n; ++i) {
++        data_offsets[i] = (size_t) ((char *) dst[i] - base);
++    }
++    ggml_backend_tensor_get_n(tensors.data(), base, offsets.data(), sizes.data(), data_offsets.data(), n);
++}
++
++llama_expert_pager::llama_expert_pager(const llama_model & model, size_t budget, uint32_t n_ubatch)
++    : pimpl(std::make_unique<impl>(model, budget, n_ubatch)) {}
++
++llama_expert_pager::~llama_expert_pager() {
++    log_stats();
++}
++
++bool llama_expert_pager::required(const llama_model & model) {
++    for (const auto & layer : model.layers) {
++        for (ggml_tensor * t : pager_layer_experts(layer)) {
++            if (pager_needs_paging(t)) {
++                return true;
++            }
++        }
++    }
++    return false;
++}
++
++bool llama_expert_pager::covers(int32_t il) const {
++    return il >= 0 && il < (int32_t) pimpl->layers.size() && pimpl->layers[il].ig >= 0;
++}
++
++ggml_tensor * llama_expert_pager::build_lookup(ggml_context * ctx, int32_t il, ggml_tensor * selected_experts) const {
++    GGML_ASSERT(covers(il));
++    ggml_tensor * ids = selected_experts;
++    if (!ggml_is_contiguous(ids)) {
++        ids = ggml_cont(ctx, ids);
++    }
++    ggml_tensor * args[1] = { ids };
++    ggml_tensor * slots = ggml_custom_4d(ctx, GGML_TYPE_I32, selected_experts->ne[0], selected_experts->ne[1], 1, 1,
++            args, 1, impl::op, 1, &pimpl->args[il]);
++    ggml_format_name(slots, "ffn_moe_pager-%d", il);
++    return slots;
++}
++
++ggml_tensor * llama_expert_pager::get_bank(const ggml_tensor * w) const {
++    const auto it = pimpl->bank_of.find(w);
++    return it == pimpl->bank_of.end() ? nullptr : it->second;
++}
++
++uint32_t llama_expert_pager::max_ubatch() const {
++    return pimpl->n_ubatch_max;
++}
++
++size_t llama_expert_pager::bank_bytes() const {
++    return pimpl->bytes_total;
++}
++
++void llama_expert_pager::log_stats() const {
++    const auto & p = *pimpl;
++    if (!p.stats_path.empty()) {
++        p.write_stats();
++    }
++    const uint64_t n  = p.hits + p.misses;
++    const uint64_t nd = p.hits_decode + p.misses_decode;
++    LLAMA_LOG_INFO("%s: %llu lookups, hit rate %.1f%% (decode %.1f%%), %.1f MiB read (decode %.1f MiB) in %.2f s\n", __func__,
++            (unsigned long long) p.n_calls, n ? 100.0*p.hits/n : 0.0, nd ? 100.0*p.hits_decode/nd : 0.0,
++            p.bytes_read/1024.0/1024.0, p.bytes_read_decode/1024.0/1024.0, p.t_read_us/1e6);
++}
++
++//
++// file-backed buffer type
++//
++
++namespace {
++
++struct file_weight {
++    int    fd;
++    size_t offs;
++};
++
++struct file_backed_state {
++    std::map<std::string, file_weight> weights;
++    std::vector<int> fds;
++};
++
++static const uintptr_t FILE_BACKED_BASE = 0x1000;
++static const char *    FILE_BACKED_NAME = "MoEDisk"; // the name of the buffer type of the browser reader, so the loader treats both alike
++
++static file_backed_state & fb_state() {
++    static file_backed_state st;
++    return st;
++}
++
++static void fb_get_tensor(ggml_backend_buffer_t, const ggml_tensor * tensor, void * data, size_t offset, size_t size) {
++#ifdef _WIN32
++    GGML_UNUSED(tensor); GGML_UNUSED(data); GGML_UNUSED(offset); GGML_UNUSED(size);
++    GGML_ABORT("file-backed buffers are not implemented on Windows");
++#else
++    const auto it = fb_state().weights.find(ggml_get_name(tensor));
++    if (it == fb_state().weights.end()) {
++        GGML_ABORT("file-backed buffer: unknown tensor %s", ggml_get_name(tensor));
++    }
++    size_t done = 0;
++    while (done < size) {
++        const ssize_t n = pread(it->second.fd, (char *) data + done, size - done, (off_t) (it->second.offs + offset + done));
++        if (n <= 0) {
++            GGML_ABORT("file-backed buffer: failed to read %s", ggml_get_name(tensor));
++        }
++        done += (size_t) n;
++    }
++#endif
++}
++
++// a batch of reads (the misses of a layer, the n-gram rows of a ubatch) on several threads: an SSD serves parallel reads
++// much faster than one at a time
++static void fb_get_tensor_n(ggml_backend_buffer_t buf, const ggml_tensor * const * tensors, void * const * data, const size_t * offsets, const size_t * sizes, size_t n) {
++    size_t total = 0;
++    for (size_t i = 0; i < n; ++i) {
++        total += sizes[i];
++    }
++#ifdef __EMSCRIPTEN__
++    const size_t n_threads = 1; // the browser engine has its own buffer type (wllama's moe_disk), this one is for native tests
++#else
++    const size_t n_threads = std::min<size_t>(n, total < (1u << 20) ? 1 : 8);
++#endif
++    if (n_threads <= 1) {
++        for (size_t i = 0; i < n; ++i) {
++            fb_get_tensor(buf, tensors[i], data[i], offsets[i], sizes[i]);
++        }
++        return;
++    }
++#ifndef __EMSCRIPTEN__
++    std::atomic<size_t> next{0};
++    auto work = [&]() {
++        for (size_t i = next++; i < n; i = next++) {
++            fb_get_tensor(buf, tensors[i], data[i], offsets[i], sizes[i]);
++        }
++    };
++    std::vector<std::thread> threads;
++    threads.reserve(n_threads - 1);
++    for (size_t t = 1; t < n_threads; ++t) {
++        threads.emplace_back(work);
++    }
++    work();
++    for (auto & th : threads) {
++        th.join();
++    }
++#endif
++}
++
++} // namespace
++
++ggml_backend_buffer_type_t llama_file_backed_buft_init(const char * path) {
++#ifdef _WIN32
++    GGML_UNUSED(path);
++    throw std::runtime_error("file-backed buffers are not implemented on Windows");
++#else
++    auto & st = fb_state();
++    std::vector<std::string> paths = { path };
++    {
++        gguf_init_params gp = { true, nullptr };
++        gguf_context * gguf = gguf_init_from_file(path, gp);
++        if (!gguf) {
++            throw std::runtime_error(std::string("file-backed buffer: failed to read ") + path);
++        }
++        const int64_t kid = gguf_find_key(gguf, "split.count");
++        const int n_split = kid >= 0 ? (int) gguf_get_val_u16(gguf, kid) : 1;
++        gguf_free(gguf);
++        if (n_split > 1) {
++            char prefix[4096];
++            if (llama_split_prefix(prefix, sizeof(prefix), path, 0, n_split) == 0) { // split_no counts from 0
++                throw std::runtime_error(std::string("file-backed buffer: ") + path + " is not the first split");
++            }
++            for (int i = 2; i <= n_split; ++i) {
++                char p[4096];
++                llama_split_path(p, sizeof(p), prefix, i - 1, n_split);
++                paths.emplace_back(p);
++            }
++        }
++    }
++    for (const auto & p : paths) {
++        gguf_init_params gp = { true, nullptr };
++        gguf_context * gguf = gguf_init_from_file(p.c_str(), gp);
++        if (!gguf) {
++            throw std::runtime_error("file-backed buffer: failed to read " + p);
++        }
++        const int fd = open(p.c_str(), O_RDONLY);
++        if (fd < 0) {
++            gguf_free(gguf);
++            throw std::runtime_error("file-backed buffer: failed to open " + p);
++        }
++        st.fds.push_back(fd);
++        for (int64_t i = 0; i < gguf_get_n_tensors(gguf); i++) {
++            st.weights[gguf_get_tensor_name(gguf, i)] = { fd, gguf_get_data_offset(gguf) + gguf_get_tensor_offset(gguf, i) };
++        }
++        gguf_free(gguf);
++    }
++
++    static ggml_backend_buffer_i iface = {
++        /* .free_buffer   = */ nullptr,
++        /* .get_base      = */ [](ggml_backend_buffer_t) { return (void *) FILE_BACKED_BASE; },
++        /* .init_tensor   = */ nullptr,
++        /* .memset_tensor = */ [](ggml_backend_buffer_t, ggml_tensor *, uint8_t, size_t, size_t) {},
++        /* .set_tensor    = */ [](ggml_backend_buffer_t, ggml_tensor *, const void *, size_t, size_t) {},
++        /* .get_tensor    = */ fb_get_tensor,
++        /* .set_tensor_2d = */ nullptr,
++        /* .get_tensor_2d = */ nullptr,
++        /* .cpy_tensor    = */ nullptr,
++        /* .clear         = */ [](ggml_backend_buffer_t, uint8_t) {},
++        /* .reset         = */ nullptr,
++        /* .set_tensor_n  = */ nullptr,
++        /* .get_tensor_n  = */ fb_get_tensor_n,
++        /* .cpy_tensor_n  = */ nullptr,
++    };
++    static ggml_backend_buffer_type buft = {
++        /* .iface = */ {
++            /* .get_name         = */ [](ggml_backend_buffer_type_t) { return FILE_BACKED_NAME; },
++            /* .alloc_buffer     = */ [](ggml_backend_buffer_type_t buft, size_t size) { return ggml_backend_buffer_init(buft, iface, nullptr, size); },
++            /* .alloc_buffer_n   = */ nullptr,
++            /* .get_alignment    = */ [](ggml_backend_buffer_type_t) { return (size_t) 32; },
++            /* .get_max_size     = */ [](ggml_backend_buffer_type_t) { return (size_t) 1 << 30; },
++            /* .get_alloc_size   = */ nullptr,
++            /* .get_alloc_size_n = */ nullptr,
++            /* .is_host          = */ nullptr,
++        },
++        /* .device  = */ ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU),
++        /* .context = */ nullptr,
++    };
++    return &buft;
++#endif
++}
++
++bool llama_buft_is_file_backed(ggml_backend_buffer_type_t buft) {
++    return buft != nullptr && strcmp(ggml_backend_buft_name(buft), FILE_BACKED_NAME) == 0;
++}
+diff --git a/src/llama-expert-pager.h b/src/llama-expert-pager.h
+new file mode 100644
+index 0000000..19e91e9
+--- /dev/null
++++ b/src/llama-expert-pager.h
+@@ -0,0 +1,97 @@
++#pragma once
++
++// Expert pager: MoE experts read from storage on demand into a bank of slots in CPU memory.
++//
++// For a CPU-only device that cannot keep all the experts in memory (a phone browser: wasm has no mmap and at most 4 GiB),
++// the experts stay in a buffer type that reads them from the model files (ggml_backend_tensor_get), and each MoE layer
++// looks up its selected experts in a bank before its matmuls: a hit uses the expert in place, a miss reads it into the
++// least recently used slot. The lookup is a CPU op in the graph, so it needs no scheduler split and no GPU.
++//
++// The layers whose expert tensors have the same types and shapes share one pool of slots (a group). A pool must hold the
++// distinct experts that one ubatch selects in one layer, min(n_ubatch * n_expert_used, n_expert).
++
++#include "ggml.h"
++#include "ggml-backend.h"
++
++#include <cstdint>
++#include <memory>
++#include <vector>
++
++struct llama_model;
++
++class llama_expert_pager {
++public:
++    // budget: bytes of the banks, n_ubatch: the largest ubatch the graphs use
++    llama_expert_pager(const llama_model & model, size_t budget, uint32_t n_ubatch);
++    ~llama_expert_pager();
++
++    // the model has experts in CPU buffers that are not host memory, which only the pager (or the MoE cache) can read
++    static bool required(const llama_model & model);
++
++    // the experts of layer il are paged
++    bool covers(int32_t il) const;
++
++    // the slots of the selected experts, I32 [n_expert_used, n_tokens]; the op reads the missing experts when the graph runs
++    ggml_tensor * build_lookup(ggml_context * ctx, int32_t il, ggml_tensor * selected_experts) const;
++
++    // the bank that holds the paged experts of w, nullptr if w is not paged
++    ggml_tensor * get_bank(const ggml_tensor * w) const;
++
++    // the largest ubatch the pools can serve
++    uint32_t max_ubatch() const;
++
++    size_t bank_bytes() const;
++
++    void log_stats() const;
++
++    struct impl;
++
++private:
++    std::unique_ptr<impl> pimpl;
++};
++
++// Layer streamer: dense weights read from storage just before the layer that uses them runs.
++//
++// The weights of the model that ops read directly (attention, shared experts, router, norms) normally stay in memory. When
++// they too are in a buffer type that reads the model files (a phone browser's 32-bit wasm cannot hold them), the streamer
++// gives each group of them (one layer, or one tensor outside the layers) an address in one shared slot of host memory, and
++// the scheduler's eval callback loads a group into the slot just before the first node that reads it. Memory: the largest
++// group instead of all of them. Cost: every group is read from storage once per graph (per ubatch).
++//
++// The plan follows the graph's node order and checks it against the order the scheduler computes in: a node that reads
++// a group that is not the one in the slot can never run.
++
++class llama_layer_streamer {
++public:
++    explicit llama_layer_streamer(const llama_model & model);
++    ~llama_layer_streamer();
++
++    // the model has dense weights in a buffer type that reads the model files
++    static bool required(const llama_model & model);
++
++    // before a graph runs: plans the loads, and loads the group of the first node
++    void plan(ggml_cgraph * gf);
++
++    // the scheduler's eval callback (user_data: the streamer); it chains to the user's callback, if any
++    static bool eval_callback(ggml_tensor * t, bool ask, void * user_data);
++    void set_user_callback(ggml_backend_sched_eval_callback cb, void * user_data);
++
++    size_t slot_bytes() const;
++
++    void log_stats() const;
++
++    struct impl;
++
++private:
++    std::unique_ptr<impl> pimpl;
++};
++
++// reads ranges of tensors into memory, dst[i] <- tensors[i] bytes [offsets[i], offsets[i] + sizes[i]); when all the tensors are
++// in one buffer type it is one batched call (ggml_backend_tensor_get_n), which a buffer that reads files can serve in parallel
++void llama_tensors_read(const std::vector<const ggml_tensor *> & tensors, const std::vector<void *> & dst,
++                        const std::vector<size_t> & offsets, const std::vector<size_t> & sizes);
++
++// llama_file_backed_buft_init (llama.h): a buffer type whose tensors are read from the model files, for tests of the pager
++
++// the name of the buffer types that hold no data, so that the loader does not read the tensors they hold
++bool llama_buft_is_file_backed(ggml_backend_buffer_type_t buft);
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index cb3c929..e6a3544 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -3,6 +3,7 @@
+ #include "llama-impl.h"
+ #include "llama-model.h"
+ #include "llama-moe-cache.h"
++#include "llama-expert-pager.h"
+ #include "llama-batch.h"
+ #include "llama-cparams.h"
+ #include "llama-sampler.h"
+@@ -134,12 +135,34 @@ static llm_attn_mask build_attn_inp_attn_mask(
+ // impl
+ 
+ void llm_graph_input_embd::set_input(const llama_ubatch * ubatch) {
+-    if (ubatch->token) {
++    // with the token table read by rows, the token ids are only an input when something else uses them (a LoRA)
++    if (ubatch->token && (tok_gathered == nullptr || tokens->buffer != nullptr)) {
+         const int64_t n_tokens = ubatch->n_tokens;
+ 
+         ggml_backend_tensor_set(tokens, ubatch->token, 0, n_tokens*ggml_element_size(tokens));
+     }
+ 
++    if (ubatch->token && tok_gathered) {
++        // read only this ubatch's rows of the token table from the model files, in one batched read
++        const int64_t n_tokens = ubatch->n_tokens;
++        const size_t  row      = tok_table->nb[1];
++        tok_staging.resize(n_tokens*row);
++        std::vector<const ggml_tensor *> rows_t(n_tokens, tok_table);
++        std::vector<void *>              rows_dst(n_tokens);
++        std::vector<size_t>              rows_off(n_tokens);
++        std::vector<size_t>              rows_size(n_tokens, row);
++        std::vector<int32_t>             local(n_tokens);
++        for (int64_t k = 0; k < n_tokens; ++k) {
++            GGML_ASSERT(ubatch->token[k] >= 0 && ubatch->token[k] < tok_table->ne[1]);
++            rows_dst[k] = tok_staging.data() + k*row;
++            rows_off[k] = (size_t) ubatch->token[k]*row;
++            local[k]    = (int32_t) k;
++        }
++        llama_tensors_read(rows_t, rows_dst, rows_off, rows_size);
++        ggml_backend_tensor_set(tok_gathered, tok_staging.data(), 0, tok_staging.size());
++        ggml_backend_tensor_set(tok_local, local.data(), 0, local.size()*sizeof(int32_t));
++    }
++
+     if (ubatch->embd_row && embd_rows) {
+         const int64_t n_tokens = ubatch->n_tokens;
+ 
+@@ -1806,6 +1829,7 @@ llm_graph_context::llm_graph_context(const llm_graph_params & params) :
+     mctx             (params.mctx),
+     cross            (params.cross),
+     moe_cache        (params.moe_cache),
++    pager            (params.pager),
+     hdmd             (model.hdmd.rot.empty() ? nullptr : &model.hdmd),
+     layer_inp_dev    (params.layer_inp_dev),
+     layer_inp_src    (params.layer_inp_src),
+@@ -2012,13 +2036,16 @@ ggml_tensor * llm_graph_context::build_lora_mm_id(
+     // the experts in the MoE cache are selected by their slots
+     ggml_tensor * res = slots == nullptr ?
+         ggml_mul_mat_id_ext(ctx0, w, cur_mm, ids, w_s, x_s) :
++        (pager != nullptr && cached && pager->get_bank(w) != nullptr) ?
++        // the expert pager: the banks hold the selected experts, the weights are in host memory or not used
++        ggml_mul_mat_id_ext(ctx0, pager->get_bank(w), cur_mm, slots, w_s, x_s) :
+         ggml_mul_mat_id_ext(ctx0, cached ? moe_cache->get_experts(w) : w, cur_mm, slots,
+             w_s ? (cached ? moe_cache->get_scales(w, LLAMA_MOE_CACHE_SCALE_WEIGHT) : w_s) : nullptr,
+             x_s ? (cached ? moe_cache->get_scales(w, LLAMA_MOE_CACHE_SCALE_INPUT)  : x_s) : nullptr);
+ 
+     set_prec_mm_id(res, w);
+ 
+-    if (slots != nullptr && cached) {
++    if (slots != nullptr && cached && moe_cache != nullptr) {
+         moe_cache->set_matmul_backend(*this, res, w);
+     }
+ 
+@@ -2620,6 +2647,12 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+     const llama_moe_cache_lookup cache = moe_cache == nullptr ? llama_moe_cache_lookup{} :
+         moe_cache->build_lookup(*this, { il, up_exps, gate_exps, down_exps, gate_up_exps, weight_before_ffn, up_exps_b || gate_exps_b || gate_up_exps_b }, selected_experts);
+ 
++    // the expert pager reads the selected experts from storage into its banks (CPU-only devices, see llama-expert-pager.h)
++    ggml_tensor * pager_slots = nullptr;
++    if (cache.slots == nullptr && pager != nullptr && pager->covers(il)) {
++        pager_slots = pager->build_lookup(ctx0, il, selected_experts);
++    }
++
+     cur = ggml_reshape_3d(ctx0, cur, n_embd, 1, n_tokens);
+ 
+     if (weight_before_ffn) {
+@@ -2780,7 +2813,8 @@ ggml_tensor * llm_graph_context::build_moe_ffn(
+         return experts;
+     };
+ 
+-    ggml_tensor * experts = cache.slots == nullptr ?
++    ggml_tensor * experts = pager_slots != nullptr ? build_experts(cur, selected_experts, pager_slots, true) :
++        cache.slots == nullptr ?
+         build_experts(cur, selected_experts, nullptr, true) :
+         moe_cache->build_experts(*this, cache, cur, selected_experts,
+                 [](ggml_tensor * cur, ggml_tensor * ids, ggml_tensor * mm_ids, bool cached, void * user_data) {
+@@ -2861,7 +2895,10 @@ ggml_tensor * llm_graph_context::build_inp_embd(ggml_tensor * tok_embd, float to
+ 
+     // mixed path (ubatch.is_mixed()): set_rows the token rows into a copy of the embd rows, with its own inputs as select branches must not share tensors
+     // TODO: use inp->tokens and inp->embd once ggml_build_forward_select allows it
+-    const bool has_mixed = llm_arch_supports_mixed_batch(model.arch) && cparams.ctx_type == LLAMA_CONTEXT_TYPE_DEFAULT;
++    // a token table that stays in the model files is read by rows (set_input); the mixed path would need it whole
++    const bool tok_from_files = tok_embd->buffer != nullptr && llama_buft_is_file_backed(ggml_backend_buffer_get_type(tok_embd->buffer));
++
++    const bool has_mixed = llm_arch_supports_mixed_batch(model.arch) && cparams.ctx_type == LLAMA_CONTEXT_TYPE_DEFAULT && !tok_from_files;
+ 
+     const int64_t n_tok_rows = has_mixed ? llm_graph_n_tok_rows(ubatch) : 0;
+ 
+@@ -2895,7 +2932,16 @@ ggml_tensor * llm_graph_context::build_inp_embd(ggml_tensor * tok_embd, float to
+     // we use ggml_build_forward_order to make the GET_ROWS ops stick at the beginning of the compute graph
+     // this way the embeddings remain in the host buffer, and the GET_ROWS run before any other computations
+     {
+-        embd0 = ggml_get_rows(ctx0, tok_embd, inp->tokens);
++        if (tok_from_files) {
++            inp->tok_table = tok_embd;
++            inp->tok_gathered = ggml_new_tensor_2d(ctx0, tok_embd->type, tok_embd->ne[0], ubatch.n_tokens);
++            ggml_set_input(inp->tok_gathered);
++            inp->tok_local = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, ubatch.n_tokens);
++            ggml_set_input(inp->tok_local);
++            embd0 = ggml_get_rows(ctx0, inp->tok_gathered, inp->tok_local);
++        } else {
++            embd0 = ggml_get_rows(ctx0, tok_embd, inp->tokens);
++        }
+         ggml_build_forward_order(gf, embd0);
+ 
+         embd1 = inp->embd;
+diff --git a/src/llama-graph.h b/src/llama-graph.h
+index af382cc..094ae0c 100644
+--- a/src/llama-graph.h
++++ b/src/llama-graph.h
+@@ -24,6 +24,7 @@ struct llama_prec_policy;
+ struct llama_hadamard;
+ 
+ class llama_moe_cache;
++class llama_expert_pager;
+ struct llama_weight_scales;
+ 
+ struct llama_memory_context_i;
+@@ -149,6 +150,13 @@ public:
+     ggml_tensor * scale_rows   = nullptr; // F32 [1, n_batch], per-row scale: scale_tok for token rows, 1 for embd rows
+     ggml_tensor * embd_rows    = nullptr; // I32 [n_batch], embd row path: rows of ctx_other's layer input device buffer
+ 
++    // a token table that stays in the model files (llama_buft_is_file_backed): set_input reads the rows of the ubatch's
++    // tokens into tok_gathered, and the graph takes them in order through tok_local
++    const ggml_tensor * tok_table    = nullptr;
++    ggml_tensor *       tok_gathered = nullptr; // [n_embd, n_batch], the table's type
++    ggml_tensor *       tok_local    = nullptr; // I32 [n_batch], 0 .. n_batch - 1
++    std::vector<uint8_t> tok_staging;
++
+     float scale_tok = 1.0f;
+ 
+     const int64_t n_embd = 0;
+@@ -933,6 +941,9 @@ struct llm_graph_params {
+ 
+     llm_graph_result * res;
+ 
++    // the experts read from storage on a CPU-only device (see llama-expert-pager.h)
++    const llama_expert_pager * pager = nullptr;
++
+     // return true if the "other" params would result in a graph with the same topology as with the current params
+     //   having the same topology allows us to reuse the graph in some cases
+     bool allow_reuse(const llm_graph_params & other) const {
+@@ -1180,6 +1191,7 @@ struct llm_graph_context {
+     const llama_memory_context_i * mctx;
+     const llama_cross            * cross;
+     const llama_moe_cache        * moe_cache;
++    const llama_expert_pager     * pager;
+ 
+     const llama_hadamard * hdmd;
+ 
+diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
+index d076412..f8adc85 100644
+--- a/src/llama-model-loader.cpp
++++ b/src/llama-model-loader.cpp
+@@ -1,4 +1,5 @@
+ #include "llama-model-loader.h"
++#include "llama-expert-pager.h"
+ 
+ #include "ggml-alloc.h"
+ #include "ggml.h"
+@@ -561,6 +562,9 @@ llama_model_loader::llama_model_loader(
+     }
+ 
+     tensor_buft_overrides = param_tensor_buft_overrides_p;
++    for (const auto * o = tensor_buft_overrides; o && o->pattern != nullptr; ++o) {
++        LLAMA_LOG_INFO("%s: tensor override %s -> %s\n", __func__, o->pattern, o->buft ? ggml_backend_buft_name(o->buft) : "none");
++    }
+ 
+     this->use_mmap      = load_mode == LLAMA_LOAD_MODE_MMAP || load_mode == LLAMA_LOAD_MODE_MMAP_MLOCK || load_mode == LLAMA_LOAD_MODE_AUTO;
+     this->use_direct_io = load_mode == LLAMA_LOAD_MODE_DIRECT_IO;
+@@ -1881,6 +1885,12 @@ bool llama_model_loader::load_all_data(
+ 
+         size_t n_size = ggml_nbytes(cur);
+ 
++        // a file-backed buffer reads its tensors from the model files when they are used, nothing to load
++        if (cur->buffer && llama_buft_is_file_backed(ggml_backend_buffer_get_type(cur->buffer))) {
++            size_done += n_size;
++            continue;
++        }
++
+         const bool from_mapping = use_mmap || lazy.has(cur);
+ 
+         if (from_mapping) {
+diff --git a/src/llama-model.h b/src/llama-model.h
+index 17d2c03..54d4517 100644
+--- a/src/llama-model.h
++++ b/src/llama-model.h
+@@ -915,6 +915,10 @@ struct llama_model {
+     struct ggml_tensor * per_layer_tok_embd   = nullptr;
+     struct ggml_tensor * per_layer_tok_embd_s = nullptr; // optional scalar scale of an FP8 table
+     float per_layer_tok_embd_scale            = 1.0f;    // value of per_layer_tok_embd_s, read after load
++    // the same table stored as consecutive row ranges per_layer_token_embd.part0, .part1, ... (files that must stay under
++    // 4 GB, e.g. for a 32-bit browser build); per_layer_tok_embd is then part 0 and only gives the type and row size
++    std::vector<struct ggml_tensor *> per_layer_tok_embd_parts;
++    std::vector<int64_t>              per_layer_tok_embd_part_start; // first row of each part
+ 
+     // limite value embeddings
+     struct ggml_tensor * value_embd = nullptr;
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index f8b5b05..5b8a583 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -1,4 +1,5 @@
+ #include "models.h"
++#include "llama-expert-pager.h"
+ #include "llama-impl.h"
+ #include "llama-memory-hybrid-idx.h"
+ #include "llama-memory-recurrent.h"
+@@ -210,7 +211,29 @@ void llama_model_qwen4exp::load_arch_tensors(llama_model_loader & ml) {
+ 
+         // the converter pads the table; a model synthesised from metadata has no tensor to ask
+         const std::string ple_name = tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight").str();
+-        if (const auto * ple_w = ml.get_weight(ple_name.c_str())) {
++        const std::string part0    = tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "part0").str();
++        if (ml.get_weight(part0.c_str()) != nullptr) {
++            // the table in row ranges, see per_layer_tok_embd_parts
++            int64_t start = 0;
++            for (int i = 0; ; ++i) {
++                const std::string suffix = "part" + std::to_string(i);
++                const auto * w = ml.get_weight(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, suffix.c_str()).str().c_str());
++                if (w == nullptr) {
++                    break;
++                }
++                ggml_tensor * t = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, suffix.c_str()), { hparams.ple_head_dim, w->tensor->ne[1] }, 0);
++                if (!per_layer_tok_embd_parts.empty() && t->type != per_layer_tok_embd_parts[0]->type) {
++                    throw std::runtime_error(format("%s: the parts of the PLE table differ in type", t->name));
++                }
++                per_layer_tok_embd_parts.push_back(t);
++                per_layer_tok_embd_part_start.push_back(start);
++                start += w->tensor->ne[1];
++            }
++            if (start < ple_rows) {
++                throw std::runtime_error(format("the PLE table parts have %" PRId64 " rows, too few for the PLE head ranges (%" PRId64 ")", start, ple_rows));
++            }
++            per_layer_tok_embd = per_layer_tok_embd_parts[0];
++        } else if (const auto * ple_w = ml.get_weight(ple_name.c_str())) {
+             if (ple_w->tensor->ne[1] < ple_rows) {
+                 throw std::runtime_error(format("%s has %" PRId64 " rows, too few for the PLE head ranges (%" PRId64 ")",
+                                                 ple_name.c_str(), ple_w->tensor->ne[1], ple_rows));
+@@ -218,8 +241,10 @@ void llama_model_qwen4exp::load_arch_tensors(llama_model_loader & ml) {
+             ple_rows = ple_w->tensor->ne[1];
+         }
+ 
+-        per_layer_tok_embd = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"),
+-                                           { hparams.ple_head_dim, ple_rows }, TENSOR_READ_LAZY);
++        if (per_layer_tok_embd_parts.empty()) {
++            per_layer_tok_embd = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"),
++                                               { hparams.ple_head_dim, ple_rows }, TENSOR_READ_LAZY);
++        }
+         // an FP8 table keeps its checkpoint bytes, so its per-tensor scale is applied after the gather
+         per_layer_tok_embd_s = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "scale"), { 1 }, TENSOR_NOT_REQUIRED);
+         if (per_layer_tok_embd_s && per_layer_tok_embd_s->type != GGML_TYPE_F32) {
+@@ -1577,6 +1602,11 @@ public:
+ 
+     ggml_tensor * rows = nullptr;   // I32 [ple_n_heads * n_tokens]
+ 
++    // the table is not in host memory (read from the model files on demand, e.g. in a browser): the rows are read here into
++    // gathered [ple_head_dim, ple_n_heads * n_tokens] of the table's type, and rows holds 0..n-1 to dequantize them in order
++    ggml_tensor * gathered = nullptr;
++    std::vector<uint8_t> staging;
++
+     const llama_model & model;
+ 
+     // the predecessor tokens live in the attention KV cells (ext.tok), or in the ubatch if there is no memory
+@@ -1668,6 +1698,39 @@ void llm_graph_input_qwen4exp_ple::set_input(const llama_ubatch * ubatch) {
+         }
+     }
+ 
++    if (gathered != nullptr) {
++        // read only the rows of this ubatch from the table
++        const ggml_tensor * ple = model.per_layer_tok_embd;
++        const size_t row_size = ple->nb[1];
++        staging.resize(idx.size()*row_size);
++        const auto & parts = model.per_layer_tok_embd_parts;
++        const auto & start = model.per_layer_tok_embd_part_start;
++        // all the rows in one batched read, which a buffer that reads files can serve in parallel
++        std::vector<const ggml_tensor *> rows_t(idx.size());
++        std::vector<void *>              rows_dst(idx.size());
++        std::vector<size_t>              rows_off(idx.size());
++        std::vector<size_t>              rows_size(idx.size(), row_size);
++        for (size_t k = 0; k < idx.size(); ++k) {
++            rows_dst[k] = staging.data() + k*row_size;
++            if (parts.empty()) {
++                rows_t[k]   = ple;
++                rows_off[k] = (size_t) idx[k]*row_size;
++                continue;
++            }
++            // the part holding this row: the last one that starts at or before it
++            const size_t p = std::upper_bound(start.begin(), start.end(), (int64_t) idx[k]) - start.begin() - 1;
++            const int64_t local = idx[k] - start[p];
++            GGML_ASSERT(local < parts[p]->ne[1]);
++            rows_t[k]   = parts[p];
++            rows_off[k] = (size_t) local*row_size;
++        }
++        llama_tensors_read(rows_t, rows_dst, rows_off, rows_size);
++        ggml_backend_tensor_set(gathered, staging.data(), 0, staging.size());
++        for (size_t k = 0; k < idx.size(); ++k) {
++            idx[k] = (int32_t) k;
++        }
++    }
++
+     ggml_backend_tensor_set(rows, idx.data(), 0, idx.size()*ggml_element_size(rows));
+ }
+ 
+@@ -1722,10 +1785,18 @@ ggml_tensor * llama_model_qwen4exp::graph::build_inp_ple(
+     ple_inp->rows = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_heads * n_tokens);
+     ggml_set_input(ple_inp->rows);
+     ggml_tensor * rows = ple_inp->rows;
++
++    // a table outside host memory (only get_tensor reads it): its rows are read in set_input, see llm_graph_input_qwen4exp_ple
++    ggml_tensor * table = model.per_layer_tok_embd;
++    if (!model.per_layer_tok_embd_parts.empty() || (table->buffer != nullptr && !ggml_backend_buffer_is_host(table->buffer))) {
++        ple_inp->gathered = ggml_new_tensor_2d(ctx0, table->type, table->ne[0], n_heads * n_tokens);
++        ggml_set_input(ple_inp->gathered);
++        table = ple_inp->gathered;
++    }
+     res->add_input(std::move(ple_inp));
+ 
+     // gather then flatten the heads: get_rows lays the head dimension out slowest, as the reference does
+-    ggml_tensor * emb = ggml_get_rows(ctx0, model.per_layer_tok_embd, rows);
++    ggml_tensor * emb = ggml_get_rows(ctx0, table, rows);
+     if (model.per_layer_tok_embd_s) {
+         emb = ggml_scale(ctx0, emb, model.per_layer_tok_embd_scale);
+     }

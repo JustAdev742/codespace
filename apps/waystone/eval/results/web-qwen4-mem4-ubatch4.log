@@ -1,0 +1,177 @@
+[1.7s] PHASE parts ready 13 sizesOk=true
+[1.7s] PHASE engine compat, crossOriginIsolated=false
+[4.0s] llama_model_loader: - kv  67:                        wllama.stream_dense bool             = true
+[4.6s] WARN model has unused tensor blk.40.hc_attn_norm.weight (size = 32768 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.hc_attn_up.weight (size = 1179648 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.hc_attn_down_inject.weight (size = 1198080 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.hc_ffn_norm.weight (size = 32768 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.hc_ffn_up.weight (size = 1179648 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.hc_ffn_down_inject.weight (size = 1198080 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.attn_q.weight (size = 9437184 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.attn_k.weight (size = 589824 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.attn_v.weight (size = 589824 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.attn_output.weight (size = 4718592 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.attn_q_norm.weight (size = 1024 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.attn_k_norm.weight (size = 1024 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.indexer.q_proj.weight (size = 2097152 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.indexer.k_proj.weight (size = 524288 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.indexer.q_norm.weight (size = 512 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.indexer.k_norm.weight (size = 512 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.ffn_gate_inp.weight (size = 2097152 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.ffn_down_exps.weight (size = 150994944 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.ffn_gate_exps.weight (size = 150994944 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.ffn_up_exps.weight (size = 150994944 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.ffn_gate_shexp.weight (size = 589824 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.ffn_up_shexp.weight (size = 589824 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.ffn_down_shexp.weight (size = 589824 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.nextn.eh_proj.weight (size = 4718592 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1179648 bytes) -- ignoring
+[4.6s] WARN model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1179648 bytes) -- ignoring
+[4.6s] load_tensors:          CPU model buffer size =   337.73 MiB
+[4.6s] load_tensors:      MoEDisk model buffer size =  1020.45 MiB
+[5.8s] llama_context:        CPU  output buffer size =     0.95 MiB
+[5.9s] llama_kv_cache:        CPU KV buffer size =    40.00 MiB
+[5.9s] llama_kv_cache: size =   40.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   20.00 MiB, V (f16):   20.00 MiB
+[5.9s] llama_memory_recurrent:        CPU RS buffer size =    63.09 MiB
+[5.9s] llama_memory_recurrent: size =   63.09 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.28 MiB
+[5.9s] llama_kv_cache:        CPU KV buffer size =    10.00 MiB
+[5.9s] llama_kv_cache: size =   10.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   10.00 MiB, V (f16):    0.00 MiB
+[5.9s] impl: 40 layers paged in 3 groups, 132.3 MiB of slots (3.7 slots per layer), ubatch up to 4
+[5.9s] impl:   group 0: 24 layers, 88 slots of 0.80 MiB, iq2_xs
+[5.9s] impl:   group 1: 8 layers, 32 slots of 0.90 MiB, iq2_s
+[5.9s] impl:   group 2: 8 layers, 32 slots of 1.02 MiB, iq3_xxs
+[5.9s] llama_layer_streamer: 696 weights in 40 groups (1361.1 MiB) are read from storage as they are used, through a slot of 72.3 MiB
+[6.0s] sched_reserve:        CPU compute buffer size =     2.88 MiB
+[6.0s] llama_layer_streamer: WebAssembly memory 1211.5 MiB at graph 1
+[28.9s] WARN srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+[28.9s] PHASE loaded in 27244 ms, threads 1
+[86.2s] llama_layer_streamer: WebAssembly memory 1370.6 MiB at graph 7
+[175.8s] PHASE first token after 146872 ms
+[175.8s] TOK 1 146872 "The"
+[184.4s] TOK 2 155488 " sky"
+[193.1s] TOK 3 164130 " is"
+[202.0s] TOK 4 173057 " blue"
+[211.0s] TOK 5 182075 " because"
+[219.8s] TOK 6 190840 " sunlight"
+{
+ "engine": "compat",
+ "crossOriginIsolated": false,
+ "streamDense": true,
+ "cacheMiB": 128,
+ "threads": 1,
+ "ctx": 2048,
+ "ubatch": 4,
+ "wallS": 219.68,
+ "peakBrowserRssMiB": 2129,
+ "peakProcessRssMiB": 1572,
+ "result": {
+  "sizesOk": true,
+  "loadMs": 27244.300000000745,
+  "multithread": false,
+  "threads": 1,
+  "logs": [
+   "llama_model_loader: - kv  67:                        wllama.stream_dense bool             = true",
+   "WARN model has unused tensor blk.40.hc_attn_norm.weight (size = 32768 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.hc_attn_up.weight (size = 1179648 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.hc_attn_down_inject.weight (size = 1198080 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.hc_ffn_norm.weight (size = 32768 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.hc_ffn_up.weight (size = 1179648 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.hc_ffn_down_inject.weight (size = 1198080 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.attn_q.weight (size = 9437184 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.attn_k.weight (size = 589824 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.attn_v.weight (size = 589824 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.attn_output.weight (size = 4718592 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.attn_q_norm.weight (size = 1024 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.attn_k_norm.weight (size = 1024 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.indexer.q_proj.weight (size = 2097152 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.indexer.k_proj.weight (size = 524288 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.indexer.q_norm.weight (size = 512 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.indexer.k_norm.weight (size = 512 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.ffn_gate_inp.weight (size = 2097152 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.ffn_down_exps.weight (size = 150994944 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.ffn_gate_exps.weight (size = 150994944 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.ffn_up_exps.weight (size = 150994944 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.ffn_gate_shexp.weight (size = 589824 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.ffn_up_shexp.weight (size = 589824 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.ffn_down_shexp.weight (size = 589824 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.nextn.eh_proj.weight (size = 4718592 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1179648 bytes) -- ignoring",
+   "WARN model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1179648 bytes) -- ignoring",
+   "load_tensors:          CPU model buffer size =   337.73 MiB",
+   "load_tensors:      MoEDisk model buffer size =  1020.45 MiB",
+   "llama_context:        CPU  output buffer size =     0.95 MiB",
+   "llama_kv_cache:        CPU KV buffer size =    40.00 MiB",
+   "llama_kv_cache: size =   40.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   20.00 MiB, V (f16):   20.00 MiB",
+   "llama_memory_recurrent:        CPU RS buffer size =    63.09 MiB",
+   "llama_memory_recurrent: size =   63.09 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.28 MiB",
+   "llama_kv_cache:        CPU KV buffer size =    10.00 MiB",
+   "llama_kv_cache: size =   10.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   10.00 MiB, V (f16):    0.00 MiB",
+   "impl: 40 layers paged in 3 groups, 132.3 MiB of slots (3.7 slots per layer), ubatch up to 4",
+   "impl:   group 0: 24 layers, 88 slots of 0.80 MiB, iq2_xs",
+   "impl:   group 1: 8 layers, 32 slots of 0.90 MiB, iq2_s",
+   "impl:   group 2: 8 layers, 32 slots of 1.02 MiB, iq3_xxs",
+   "llama_layer_streamer: 696 weights in 40 groups (1361.1 MiB) are read from storage as they are used, through a slot of 72.3 MiB",
+   "sched_reserve:        CPU compute buffer size =     2.88 MiB",
+   "llama_layer_streamer: WebAssembly memory 1211.5 MiB at graph 1",
+   "WARN srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)",
+   "llama_layer_streamer: WebAssembly memory 1370.6 MiB at graph 7"
+  ],
+  "Explain in three sentences why the sky is blue.": {
+   "text": "The sky is blue because sunlight",
+   "chunks": 6,
+   "firstMs": 146871.59999999963,
+   "totalMs": 190843.8999999985,
+   "tokPerSec": 0.11370794795814927
+  }
+ },
+ "console": [
+  "WARN model has unused tensor blk.40.ffn_gate_inp.weight (size = 2097152 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.ffn_down_exps.weight (size = 150994944 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.ffn_gate_exps.weight (size = 150994944 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.ffn_up_exps.weight (size = 150994944 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.ffn_gate_shexp.weight (size = 589824 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.ffn_up_shexp.weight (size = 589824 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.ffn_down_shexp.weight (size = 589824 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.nextn.eh_proj.weight (size = 4718592 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1179648 bytes) -- ignoring",
+  "WARN model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1179648 bytes) -- ignoring",
+  "load_tensors:          CPU model buffer size =   337.73 MiB",
+  "load_tensors:      MoEDisk model buffer size =  1020.45 MiB",
+  "llama_context:        CPU  output buffer size =     0.95 MiB",
+  "llama_kv_cache:        CPU KV buffer size =    40.00 MiB",
+  "llama_kv_cache: size =   40.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   20.00 MiB, V (f16):   20.00 MiB",
+  "llama_memory_recurrent:        CPU RS buffer size =    63.09 MiB",
+  "llama_memory_recurrent: size =   63.09 MiB (     1 cells,  40 layers,  1 seqs  0 rs_seq), R (f32):    2.81 MiB, S (f32):   60.00 MiB, P (f32):    0.28 MiB",
+  "llama_kv_cache:        CPU KV buffer size =    10.00 MiB",
+  "llama_kv_cache: size =   10.00 MiB (  2048 cells,  10 layers,  1/1 seqs), K (f16):   10.00 MiB, V (f16):    0.00 MiB",
+  "impl: 40 layers paged in 3 groups, 132.3 MiB of slots (3.7 slots per layer), ubatch up to 4",
+  "impl:   group 0: 24 layers, 88 slots of 0.80 MiB, iq2_xs",
+  "impl:   group 1: 8 layers, 32 slots of 0.90 MiB, iq2_s",
+  "impl:   group 2: 8 layers, 32 slots of 1.02 MiB, iq3_xxs",
+  "llama_layer_streamer: 696 weights in 40 groups (1361.1 MiB) are read from storage as they are used, through a slot of 72.3 MiB",
+  "sched_reserve:        CPU compute buffer size =     2.88 MiB",
+  "llama_layer_streamer: WebAssembly memory 1211.5 MiB at graph 1",
+  "WARN srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)",
+  "PHASE loaded in 27244 ms, threads 1",
+  "llama_layer_streamer: WebAssembly memory 1370.6 MiB at graph 7",
+  "PHASE first token after 146872 ms",
+  "TOK 1 146872 \"The\"",
+  "TOK 2 155488 \" sky\"",
+  "TOK 3 164130 \" is\"",
+  "TOK 4 173057 \" blue\"",
+  "TOK 5 182075 \" because\"",
+  "TOK 6 190840 \" sunlight\""
+ ]
+}

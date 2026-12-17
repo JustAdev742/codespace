@@ -1,0 +1,45 @@
+[1.9s] PHASE parts ready 13 sizesOk=true
+[1.9s] PHASE engine compat, crossOriginIsolated=false
+[30.3s] PHASE loaded in 28489 ms, threads 1
+[96.0s] PHASE first token after 65726 ms
+[96.0s] TOK 1 65726 "The"
+[98.8s] TOK 2 68451 " sky"
+[101.7s] TOK 3 71401 " is"
+[104.6s] TOK 4 74272 " blue"
+[107.1s] TOK 5 76812 " because"
+[110.1s] TOK 6 79754 " sunlight"
+[113.0s] TOK 7 82692 ","
+[115.9s] TOK 8 85543 " which"
+[118.3s] TOK 9 87946 " contains"
+[121.1s] TOK 10 90740 " all"
+[123.7s] TOK 11 93409 " colors"
+[126.6s] TOK 12 96273 " of"
+{
+ "engine": "compat",
+ "crossOriginIsolated": false,
+ "cacheMiB": 512,
+ "threads": 1,
+ "ctx": 2048,
+ "wallS": 126.477,
+ "peakBrowserRssMiB": 4025,
+  "sizesOk": true,
+  "loadMs": 28489.10000000056,
+   "text": "The sky is blue because sunlight, which contains all colors of",
+   "firstMs": 65725.5,
+   "totalMs": 96276.40000000037,
+   "tokPerSec": 0.360054859267644
+  "PHASE loaded in 28489 ms, threads 1",
+  "PHASE first token after 65726 ms",
+  "TOK 1 65726 \"The\"",
+  "TOK 2 68451 \" sky\"",
+  "TOK 3 71401 \" is\"",
+  "TOK 4 74272 \" blue\"",
+  "TOK 5 76812 \" because\"",
+  "TOK 6 79754 \" sunlight\"",
+  "TOK 7 82692 \",\"",
+  "TOK 8 85543 \" which\"",
+  "TOK 9 87946 \" contains\"",
+  "TOK 10 90740 \" all\"",
+  "TOK 11 93409 \" colors\"",
+  "TOK 12 96273 \" of\""
+exit=0

@@ -22,11 +22,30 @@ export const CREATIVE: Sampling = { temperature: 1.0, top_p: 0.95, top_k: 40, pr
 
 export type Finish = 'stop' | 'length' | 'cancelled';
 
+/** A function the model may call, as llama.cpp's chat completion takes it. */
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: { type: 'object'; properties: Record<string, { type: string; description?: string }>; required?: string[] };
+}
+
+/** A call the model made: the arguments are the JSON text it wrote. */
+export interface ToolCallOut {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+/** The conversation as the engine reads it: the prompt's messages, plus tool calls and their results. */
+export type EngineMessage = ChatMessage | { role: 'assistant'; content: string; tool_calls: ToolCallOut[] } | { role: 'tool'; content: string; tool_call_id: string };
+
 export interface GenerateRequest {
-  messages: ChatMessage[];
+  messages: EngineMessage[];
   maxTokens: number;
   sampling: Sampling;
   thinking: boolean;
+  /** Functions offered to the model; it answers with calls instead of text when it uses one. */
+  tools?: ToolSpec[];
   signal: AbortSignal;
   onText(delta: string): void;
   onReasoning(delta: string): void;
@@ -35,6 +54,8 @@ export interface GenerateRequest {
 export interface Draft {
   content: string;
   reasoning: string;
+  /** Calls the model made to the tools offered (none when no tools were). */
+  tool_calls: ToolCallOut[];
   finish: Finish;
   prompt_tokens: number;
   cached_tokens: number;
