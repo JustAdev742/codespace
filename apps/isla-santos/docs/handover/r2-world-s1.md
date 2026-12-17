@@ -63,15 +63,17 @@ Screenshots of this stage: `/tmp/claude-0/s/871260139195/scratchpad/shots/r2-wor
 (street, ten hours), `v1-skyline-*`, `v2-skyline-*`, `v2-high-*` (far city from the air),
 `v1-beach-*`, `v1-ocean-12`, `v1-corona-6_6`, `v2-low-downtown-*` (quality low); after the
 third night pass `w2-downtown-22`, `w2-downtown-19_8`, `w2-aerial-22`, `w2-high-22`,
-`w1-skyline-22` (scripts in `scratchpad/r2ws1b/*.json`). The scratchpad
+`w3-skyline-6_2`, `w3-skyline-19_2`, `w3-skyline-22`, `w3-downtown-19_0`, `w3-downtown-5_5`
+(scripts in `scratchpad/r2ws1b/*.json`; `w1-*` are an intermediate state). The scratchpad
 is not permanent; reshoot with `tools/screenshot.ts --script` and `setTime` (wait about 9 s
 after a jump under software rendering).
 
-## Last checks (16 Dec, after merging the principal's branch at 955ad8b9)
+## Last checks (17 Dec, after merging the principal's branch at 0f8e9e91)
 
-`npm run typecheck` passes; `npm test` 49 files, 457 tests passed (50 skipped: PostgreSQL and
-Redis not running); browser tests (all but `online.spec.ts`) 11 passed in 10.0 min;
-`node tools/check-demo.mjs` all 28 checks passed.
+`npm run typecheck` passes; `npm test` 52 files, 477 tests passed (50 skipped: PostgreSQL and
+Redis not running); browser tests (all but `online.spec.ts`) 11 passed in 10.7 min;
+`node tools/check-demo.mjs` all 29 checks passed. The same four also passed before that merge
+(50 files / 460 tests, 11 browser tests in 12.2 min, 28 demo checks).
 
 ## Known problems
 
@@ -105,6 +107,8 @@ Redis not running); browser tests (all but `online.spec.ts`) 11 passed in 10.0 m
   reflections.
 - The test range (`world=range`) does not call `registerAtmosphere`; it keeps its own lights
   and fog. If the principal calls it there, remove the range's own lights, fog and environment.
+- Save games do not carry the clock yet: `AtmosphereSystem.getState()` / `setState()` exist
+  (through `AtmosphereToken`), the save format (principal's) does not call them.
 
 ## Next (stage 2 of the lane)
 
