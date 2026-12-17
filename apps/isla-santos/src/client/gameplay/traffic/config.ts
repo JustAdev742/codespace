@@ -22,6 +22,8 @@ export const CFG = {
    * with a third of the density of the ring beyond it.
    */
   nearScale: 120,
+  /** ... plus this many metres per m/s of the player's speed (at 30 m/s the bias is gone). */
+  nearScalePerSpeed: 30,
   /** A car further than this from the centre of the area is taken away. */
   despawn: 290,
   /**
@@ -30,6 +32,8 @@ export const CFG = {
    * long avenue stay until `despawn`.
    */
   keepHidden: 215,
+  /** ... plus this many metres per m/s of the player's speed (from 25 m/s it is `despawn`). */
+  keepHiddenPerSpeed: 3,
   /** Beyond this an appearing or vanishing car is a few pixels: allowed in plain view. */
   sight: 200,
   /** The area cars are put in is centred this many seconds ahead of a moving player. */

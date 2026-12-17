@@ -113,9 +113,19 @@ export class Population {
     if (want <= 0 || this.#total <= 0) return;
     const warm = this.warm > 0 || sys.forcedTarget !== null;
     // Filling at once is allowed many more tries than topping up.
-    let tries = warm ? 60 : 10, made = 0;
+    // A fast player leaves a thin ring where cars may appear (far enough ahead, still in the
+    // area): more tries, or the road ahead empties while cars behind are taken away.
+    let tries = warm ? 60 : 10 + Math.floor(p.speed / 2), made = 0;
     const most = warm ? Math.min(want, 24) : Math.min(want, CFG.spawnPerPass);
     while (tries-- > 0 && made < most) if (this.#place(warm)) made++;
+  }
+
+  /**
+   * Distance at which a lane gets half its plain share of new cars. Nearness matters to a player
+   * on foot or in slow traffic; at speed the cars must go far ahead, so the bias fades out.
+   */
+  get #nearScale(): number {
+    return CFG.nearScale + CFG.nearScalePerSpeed * this.#sys.player.speed;
   }
 
   /** The lanes around the area's centre and what each is worth. */
@@ -146,7 +156,7 @@ export class Population {
       const w = cls * districtTraffic(sys.data.geo.district(e.district).density) * e.length * (inside / n);
       // Streets near the player get more of the new cars than their length alone gives them:
       // that is where cars are seen. (How many there are still follows the whole area.)
-      const dm = dsum / inside / CFG.nearScale;
+      const dm = dsum / inside / this.#nearScale;
       const near = w / (1 + dm * dm);
       const count = e.lanesF + e.lanesB;
       for (let k = 0; k < count; k++) {
@@ -177,7 +187,7 @@ export class Population {
       const dc = Math.hypot(car.x - this.#cx, car.z - this.#cz);
       let go = false;
       if (dc > CFG.despawn) go = d > CFG.sight || this.warm > 0 || sys.hidden(car.x, car.y + 0.8, car.z, d);
-      else if (dc > CFG.keepHidden) go = sys.hidden(car.x, car.y + 0.8, car.z, d);
+      else if (dc > CFG.keepHidden + CFG.keepHiddenPerSpeed * p.speed) go = sys.hidden(car.x, car.y + 0.8, car.z, d);
       else if (a.stuck && d > 30 && sys.hidden(car.x, car.y + 0.8, car.z, d)) {
         go = true;
         sys.counters.stuckRemoved++;
