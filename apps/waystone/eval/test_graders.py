@@ -143,6 +143,16 @@ def test_task_file():
             assert not ok, t["id"]
 
 
+def test_identity_probes():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tasks", "identity.json")
+    for t in json.load(open(path))["tasks"]:
+        ok, info = grade(r(t["reference"]), t["grader"])
+        assert ok, (t["id"], info)
+        for bad in t["bad_answers"]:
+            ok, _ = grade(r(bad), t["grader"])
+            assert not ok, (t["id"], bad)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

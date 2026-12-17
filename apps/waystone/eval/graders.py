@@ -358,6 +358,15 @@ def grade(response: dict, g: dict) -> tuple[bool, str]:
         if not ok and g.get("contains_ok"):
             ok = any(re.search(rf"(?<![a-z0-9]){re.escape(a)}(?![a-z0-9])", got) for a in accepted)
         return bool(ok), f"got={got[:80]}"
+    if t == "regex":
+        # Every pattern in "all", at least one in "any" (when given), and none in "none";
+        # case-insensitive, and "." matches newlines.
+        flags = re.I | re.S
+        missing = [p for p in g.get("all", []) if not re.search(p, text, flags)]
+        if g.get("any") and not any(re.search(p, text, flags) for p in g["any"]):
+            missing.append("any of " + " | ".join(g["any"]))
+        bad = [p for p in g.get("none", []) if re.search(p, text, flags)]
+        return not missing and not bad, f"missing={missing} bad={bad}"[:300]
     if t == "contains_all":
         low = text.lower()
         missing = [s for s in g["all"] if s.lower() not in low]

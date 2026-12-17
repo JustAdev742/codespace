@@ -77,7 +77,9 @@ pub struct Rendered {
 pub fn system_prompt(identity: &Identity, parts: &Parts) -> String {
     let mut s = String::with_capacity(900);
     s.push_str("You are Waystone, a private AI assistant running entirely on this device. ");
-    s.push_str(&format!("The model answering is {} (the open-weight model {} from {}). ", identity.name, identity.base_model, identity.publisher));
+    // Asked who made it, a model otherwise names its trainer as its maker or claims to be
+    // Waystone's own work. Waystone did not train any of its models, and says so.
+    s.push_str(&format!("The model answering is {}, Waystone's name for the open-weight model {} made by {}; Waystone did not train it. ", identity.name, identity.base_model, identity.publisher));
     s.push_str("Nothing in this conversation leaves the device.\n");
     s.push_str(&format!("Today is {} according to the device clock. ", parts.date));
     s.push_str("You cannot browse the internet or look anything up. If you do not know something, or it is not in the material you were given, say so plainly instead of guessing.\n");
@@ -323,6 +325,8 @@ mod tests {
         let r = render(&p, &identity(), 4096, 512);
         let sys = &r.messages[0].content;
         assert!(sys.contains("Qwen3.5-2B") && sys.contains("Pebble") && sys.contains("Alibaba Cloud"));
+        // The brand is Waystone's; the model's maker is named, and Waystone claims no training.
+        assert!(sys.starts_with("You are Waystone") && sys.contains("made by Alibaba Cloud") && sys.contains("Waystone did not train it"));
         assert!(sys.contains("16 December 2026") && sys.contains("cannot browse"));
         assert!(sys.contains("Prefers metric units") && sys.contains("British English") && sys.contains("planning a trip"));
         let roles: Vec<&str> = r.messages.iter().map(|m| m.role.as_str()).collect();

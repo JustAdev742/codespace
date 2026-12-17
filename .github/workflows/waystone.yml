@@ -76,6 +76,7 @@ jobs:
           python3 eval/build_tasks.py
           python3 eval/build_calibration.py
           git diff --exit-code -- eval/tasks crates/core/assets
+          python3 eval/model_cards.py --check
 
       - name: Rust tests
         run: cargo test --workspace --locked
