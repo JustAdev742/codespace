@@ -14,10 +14,13 @@
  * free port, opens it in Chromium as an ordinary browser (navigator.webdriver hidden, so the
  * title screen and mouse capture behave as they do for a person), then: Free Roam from the
  * title, walk, pause and resume, draw a weapon with the keyboard and fire it with the mouse,
- * holster, get into a car with F and drive it. Then the same build on a phone held upright, with
- * fingers only: the game turns sideways, Free Roam, the stick, a camera drag, the door button and
- * the accelerator. Every step is checked through the game's debug API; any failed request, script
- * error or policy violation fails the run too.
+ * holster, get into a car with F and drive it. Then the same build on a phone, with fingers only:
+ * held upright it is asked to turn; turned, the page rotates and the game fills it (Free Roam and
+ * the stick there); upright again mid-game it is asked again; "Play this way" turns the game for
+ * a screen that will not rotate, either way round (the stick and a camera drag one way, the
+ * stick, the door button, the accelerator and the pause button the other). Every step is checked
+ * through the game's debug API; any failed request, script error or policy violation fails the
+ * run too.
  *
  * Exit code 0 when every check passed, 1 otherwise. The pictures are software-rendered here, so
  * this proves behaviour, not frame rate.
@@ -217,16 +220,25 @@ try {
 await page.context().close();
 
 // ---------------------------------------------------------------------------------------------
-// The same build on a phone held upright, played with fingers only.
+// The same build on a phone, played with fingers only.
 // ---------------------------------------------------------------------------------------------
 const PHONE = { width: 390, height: 844 };
+const WIDE = { width: PHONE.height, height: PHONE.width };
 try {
   page = await open({ viewport: PHONE, hasTouch: true, isMobile: true });
   const cdp = await page.context().newCDPSession(page);
   /** Fingers on the glass, in window pixels; an empty list lifts them all. */
   const fingers = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id = 0]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) });
-  /** A point of the turned game as a point on the glass: the game's top edge runs down the window's right edge. */
-  const glass = (x, y) => [PHONE.width - y, x];
+  /**
+   * A point of the game as a point on the glass, for each way the game can sit: the page rotated
+   * with the phone (no turn); turned clockwise, the game's top edge runs down the window's right
+   * edge; turned anticlockwise, up its left edge.
+   */
+  const GLASS = {
+    none: (x, y) => [x, y],
+    clockwise: (x, y) => [PHONE.width - y, x],
+    anticlockwise: (x, y) => [y, PHONE.height - x],
+  };
   const centre = async (selector) => {
     const box = await page.locator(selector).first().boundingBox();
     if (!box) throw new Error(`${selector} is not on the page`);
@@ -241,6 +253,23 @@ try {
     const c = await call('camera');
     return Math.atan2(c.pivot.x - c.position.x, -(c.pivot.z - c.position.z));
   };
+  /** How the game sits: the picture's own size (before any turn) and the stage's turn. */
+  const stage = () => page.evaluate(() => {
+    const c = document.querySelector('#game canvas'), st = document.getElementById('stage');
+    return { w: c.clientWidth, h: c.clientHeight, sideways: st.classList.contains('sideways'), flip: st.classList.contains('flip') };
+  });
+  const asked = async (timeout = 15_000) => !!(await until(() => page.$('[data-screen="turn"]'), (el) => !!el, timeout));
+  const answered = async (timeout = 15_000) => !(await until(() => page.$('[data-screen="turn"]'), (el) => !el, timeout));
+  /** A thumb in the lower left of the game, pushed up past the ring: the player walks 3 m. */
+  const walk = async (glass) => {
+    const from = await until(() => call('player'), (p) => p.loaded && p.grounded && !p.settling, 120_000);
+    await fingers('touchStart', [glass(150, 290)]);
+    await fingers('touchMove', [glass(150, 240)]);
+    await fingers('touchMove', [glass(150, 180)]);
+    const to = await until(() => call('player'), (p) => Math.hypot(p.position.x - from.position.x, p.position.z - from.position.z) > 3, WALK_WAIT);
+    await fingers('touchEnd', []);
+    return Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z);
+  };
 
   const t0 = Date.now();
   await page.goto(`http://127.0.0.1:${port}${PREFIX}`);
@@ -249,48 +278,76 @@ try {
   check('phone: the game starts', !bootError, bootError ? String(bootError).slice(0, 200) : `${((Date.now() - t0) / 1000).toFixed(0)} s`);
   if (bootError) throw new Error('boot failed on the phone');
 
-  await page.waitForSelector('[data-screen="title"]', { timeout: 60_000 });
-  const view = await page.evaluate(() => {
-    const c = document.querySelector('#game canvas');
-    return { w: c.clientWidth, h: c.clientHeight, sideways: document.getElementById('stage').classList.contains('sideways') };
-  });
-  check('phone: held upright, the game is turned to its long edge', view.sideways && view.w === PHONE.height && view.h === PHONE.width, `picture ${view.w} x ${view.h}`);
-  await shot('6-phone-title');
+  // Held upright: asked to turn, and nothing is turned behind the question.
+  const upright = await asked(60_000);
+  const v0 = await stage();
+  const askText = upright ? await page.locator('[data-screen="turn"]').innerText() : '';
+  check('phone: held upright, it is asked to turn sideways', upright && /turn your phone/i.test(askText) && !v0.sideways && v0.w === PHONE.width && v0.h === PHONE.height, `picture ${v0.w} x ${v0.h}`);
+  await shot('6-phone-turn');
+
+  // Turned: the page rotates with the phone, the question goes and the game fills the wide window.
+  await page.setViewportSize(WIDE);
+  const gone = await answered();
+  const v1 = await stage();
+  check('phone: turned sideways, the question goes and the game fills the screen unturned', gone && !v1.sideways && v1.w === WIDE.width && v1.h === WIDE.height && !!(await page.$('[data-screen="title"]')), `picture ${v1.w} x ${v1.h}`);
+  await shot('7-phone-title');
   await press('[data-screen="title"] button:has-text("Free Roam")');
   await until(() => page.$('[data-screen]'), (el) => !el, 20_000);
   const report = await call('ui');
-  check('phone: a tap on Free Roam starts the game with on-screen controls', !(await page.$('[data-screen]')) && report.touch === true && report.turn === 'sideways' && (await page.locator('.touch-layer').isVisible()), `device ${report.device}, turn ${report.turn}`);
+  check('phone: a tap on Free Roam starts the game with on-screen controls', !(await page.$('[data-screen]')) && report.touch === true && report.turn === 'none' && (await page.locator('.touch-layer').isVisible()), `device ${report.device}, turn ${report.turn}`);
   check('phone: the mouse is not captured', await page.evaluate(() => !document.pointerLockElement));
+  const strideWide = await walk(GLASS.none);
+  check('phone: the stick moves the player', strideWide > 3, `${strideWide.toFixed(1)} m`);
 
-  // The stick: a thumb in the lower left as the player sees it, pushed up past the ring.
-  const start = await until(() => call('player'), (p) => p.loaded && p.grounded && !p.settling, 120_000);
-  await fingers('touchStart', [glass(150, 290)]);
-  await fingers('touchMove', [glass(150, 240)]);
-  await fingers('touchMove', [glass(150, 180)]);
-  const walked = await until(() => call('player'), (p) => Math.hypot(p.position.x - start.position.x, p.position.z - start.position.z) > 3, WALK_WAIT);
-  await fingers('touchEnd', []);
-  const stride = Math.hypot(walked.position.x - start.position.x, walked.position.z - start.position.z);
-  check('phone: the stick moves the player', stride > 3, `${stride.toFixed(1)} m`);
+  // Upright again in the middle of play: asked again, and the game waits.
+  await page.setViewportSize(PHONE);
+  const again = await asked();
+  const r1 = await call('ui');
+  check('phone: held upright again mid-game, it is asked again and the controls step aside', again && r1.turn === 'upright' && !(await page.$('.touch-layer')), `screens ${r1.screens.join(', ')}`);
 
+  // The screen will not rotate (rotation lock): "Play this way" with the phone's top to the left.
+  await press('.turn-way-left');
+  const left = await answered();
+  const v2 = await stage();
+  const r2 = await call('ui');
+  check('phone: "Play this way" turns the game to the long edge for a screen that will not rotate', left && v2.sideways && !v2.flip && v2.w === WIDE.width && v2.h === WIDE.height && r2.turn === 'sideways' && (await page.locator('.touch-layer').isVisible()), `picture ${v2.w} x ${v2.h}, turn ${r2.turn}`);
+  const strideLeft = await walk(GLASS.clockwise);
+  check('phone: turned, the stick reads the thumb the way the player sees it', strideLeft > 3, `${strideLeft.toFixed(1)} m`);
   // A drag anywhere else turns the view.
   const h0 = await viewHeading();
-  await fingers('touchStart', [glass(480, 150)]);
+  await fingers('touchStart', [GLASS.clockwise(480, 150)]);
   for (const x of [520, 560, 600, 640]) {
-    await fingers('touchMove', [glass(x, 150)]);
+    await fingers('touchMove', [GLASS.clockwise(x, 150)]);
     await sleep(60);
   }
   await fingers('touchEnd', []);
   await sleep(400);
   const turned = Math.atan2(Math.sin((await viewHeading()) - h0), Math.cos((await viewHeading()) - h0));
   check('phone: a drag to the right turns the view to the right', turned > 0.15, `${(turned * 180 / Math.PI).toFixed(0)} degrees`);
-  await shot('7-phone-street');
+  await shot('8-phone-street');
+
+  // The page rotates after all: the turn is dropped. Upright again, the other way round.
+  await page.setViewportSize(WIDE);
+  await answered();
+  await sleep(600);
+  const v3 = await stage();
+  const dropped = !v3.sideways && v3.w === WIDE.width;
+  await page.setViewportSize(PHONE);
+  const askedAgain = await asked();
+  check('phone: a page that rotates by itself drops the turn, and upright is asked again', dropped && askedAgain, `picture ${v3.w} x ${v3.h}`);
+  await press('.turn-way-right');
+  const right = await answered();
+  const v4 = await stage();
+  check('phone: "Play this way" with the top to the right turns the game the other way', right && v4.sideways && v4.flip && v4.w === WIDE.width && v4.h === WIDE.height, `picture ${v4.w} x ${v4.h}`);
+  const strideRight = await walk(GLASS.anticlockwise);
+  check('phone: turned the other way, the stick still reads the thumb the way the player sees it', strideRight > 3, `${strideRight.toFixed(1)} m`);
 
   // A car: the door button, then the accelerator.
   const cars = await until(() => call('vehicles'), (v) => v.length > 0 && v.every((c) => c.loaded), 120_000);
   const car = cars[0];
   if (car) {
-    const h = car.heading, left = { x: -Math.cos(h), z: -Math.sin(h) };
-    await call('teleport', car.position.x + left.x * 1.6, car.position.y + 0.15, car.position.z + left.z * 1.6, h + Math.PI / 2);
+    const h = car.heading, side = { x: -Math.cos(h), z: -Math.sin(h) };
+    await call('teleport', car.position.x + side.x * 1.6, car.position.y + 0.15, car.position.z + side.z * 1.6, h + Math.PI / 2);
     await until(() => call('player'), (p) => p.grounded && !p.settling, 30_000);
     await sleep(600);
     await press('.tc-door', 200);
@@ -302,14 +359,14 @@ try {
     await fingers('touchEnd', []);
     const speed = Math.abs(moving.find((c) => c.id === car.id)?.speed ?? 0);
     check('phone: the accelerator drives it', speed > 3, `${(speed * 3.6).toFixed(0)} km/h`);
-    await shot('8-phone-driving');
+    await shot('9-phone-driving');
   }
 
   // The pause button opens the menu, and Resume closes it, under a finger.
   await press('.tc-pause');
   await page.waitForSelector('[data-screen="pause"]', { timeout: 20_000 }).catch(() => undefined);
   const paused = !!(await page.$('[data-screen="pause"]'));
-  await shot('9-phone-pause');
+  await shot('10-phone-pause');
   if (paused) await press('[data-screen="pause"] button:has-text("Resume")');
   await until(() => page.$('[data-screen]'), (el) => !el, 20_000);
   check('phone: the pause button opens the menu and Resume closes it', paused && !(await page.$('[data-screen]')));

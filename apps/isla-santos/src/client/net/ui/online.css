@@ -14,7 +14,7 @@
 .ol-menu .menu-item.danger { color: var(--ink-300); }
 .ol-menu .menu-item.danger:hover, .ol-menu .menu-item.danger:focus-visible { color: var(--coral); }
 .ol-menu .divider { height: 1px; margin: 10px 0; background: var(--line); width: 70%; }
-.ol-panel { align-self: start; max-height: 100%; overflow: auto; padding: 22px 24px 24px; animation: ol-rise 320ms var(--ease-out); }
+.ol-panel { align-self: start; max-height: 100%; overflow: auto; padding: 22px 24px 24px; animation: ol-rise 320ms var(--ease-out); touch-action: pan-x pan-y; overscroll-behavior: contain; }
 .ol-panel h2 { margin: 0 0 4px; font: 800 28px/1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
 .ol-panel h3 { margin: 22px 0 10px; font: 700 14px/1 var(--font-display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--amber); }
 .ol-panel h3:first-child { margin-top: 0; }

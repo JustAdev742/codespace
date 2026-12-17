@@ -11,7 +11,7 @@ import { uiSound } from './sound';
  */
 
 /** Built-in screens; other teams add more through UiApi.registerScreen. */
-export type BuiltinScreen = 'title' | 'pause' | 'map' | 'settings' | 'controls';
+export type BuiltinScreen = 'title' | 'pause' | 'map' | 'settings' | 'controls' | 'turn';
 export type ScreenId = BuiltinScreen | (string & {});
 
 export interface RegisteredScreen {
@@ -133,6 +133,12 @@ export class UiState {
   get hudShown(): boolean {
     const top = this.screen;
     return this.hudVisible.value && (top === null || this.options(top).showHud === true);
+  }
+
+  /** Close one screen wherever it is in the stack (the turn screen comes and goes with the phone). */
+  close(id: ScreenId): void {
+    const s = this.screens.value;
+    if (s.includes(id)) this.screens.value = s.filter((x) => x !== id);
   }
 
   /** Close the top screen (Back). */

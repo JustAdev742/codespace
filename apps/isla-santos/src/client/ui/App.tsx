@@ -6,6 +6,7 @@ import { MapScreen } from './map/MapScreen';
 import { ControlsScreen } from './menus/ControlsScreen';
 import { PauseMenu, TitleScreen } from './menus/Menus';
 import { SettingsScreen } from './menus/SettingsScreen';
+import { TurnScreen } from './menus/TurnScreen';
 import { TouchControls } from './touch/TouchControls';
 
 export function App({ env, minimap, resume }: { env: UiEnv; minimap: MinimapRenderer; resume: () => void }) {
@@ -22,6 +23,7 @@ export function App({ env, minimap, resume }: { env: UiEnv; minimap: MinimapRend
       {screen === 'map' && <MapScreen env={env} />}
       {screen === 'settings' && <SettingsScreen env={env} />}
       {screen === 'controls' && <ControlsScreen env={env} />}
+      {screen === 'turn' && <TurnScreen env={env} />}
       {custom && <custom.component key={custom.id} back={() => env.ui.back()} closeAll={resume} />}
       {env.ui.debugOverlay.value && <DebugOverlay env={env} />}
       {env.ui.showFps.value && <div class="fps-chip">{env.ui.fps.value} FPS</div>}

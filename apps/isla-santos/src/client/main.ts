@@ -1,7 +1,7 @@
 import { registerAudio } from './audio';
 import type { BootOptions, GameMode } from './boot';
 import { debugApi, registerDebug } from './core/debug';
-import { setStageSideways, wantsSideways } from './core/device';
+import { canTurnStage, phoneDevice, planStage, setStageTurn } from './core/device';
 import { Engine } from './core/engine';
 import { setModelTextureLimit } from './core/gltf';
 import { Input, InputToken } from './core/input';
@@ -19,7 +19,26 @@ import { registerWorld } from './world';
  *   core (settings, input, physics, renderer) → world → services → audio → gameplay → ui → init → start.
  * Teams add systems only through their register*() entry points.
  */
+/**
+ * iPhone Safari ignores user-scalable=no, and WebKit lets a pinch zoom the page from inside a
+ * scrolling list whatever its touch-action: a zoomed page then traps the player, because the game
+ * itself refuses the pinch that would undo it. Its own gesture events and two-finger moves are
+ * refused everywhere instead. Pointer events still arrive, so the map's pinch keeps working.
+ */
+function refusePageZoom(): void {
+  for (const type of ['gesturestart', 'gesturechange'])
+    document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.touches.length > 1) e.preventDefault();
+    },
+    { passive: false },
+  );
+}
+
 async function boot(): Promise<void> {
+  refusePageZoom();
   const params = new URLSearchParams(location.search);
   // A page that cannot carry a query string (an embedded demo) may give start options as
   // window.__ISLA_PARAMS__ = "vehicle=solano_vela"; anything in the address still wins.
@@ -40,9 +59,9 @@ async function boot(): Promise<void> {
   const settings = engine.ctx.provide(SettingsToken, new Settings());
   settings.bindEvents(engine.events);
   setModelTextureLimit(settings.quality.modelTextureSize);
-  // A phone held upright plays sideways (core/device): turn the stage before anything is drawn
-  // in it, the loading screen included. The UI keeps it in step from then on.
-  setStageSideways(wantsSideways(settings.values.sideways));
+  // A phone whose screen will not rotate may have chosen to play turned (core/device): turn the
+  // stage before anything is drawn in it, the loading screen included. The UI keeps it in step.
+  setStageTurn(planStage(settings.values.uprightPhone, canTurnStage(), phoneDevice()).turn);
 
   const input = engine.add(new Input());
   engine.ctx.provide(InputToken, input);

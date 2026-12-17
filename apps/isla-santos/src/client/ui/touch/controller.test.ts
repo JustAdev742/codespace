@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setStageSideways } from '../../core/device';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setStageSideways, setStageTurn } from '../../core/device';
 import type { Action } from '../../core/input';
 import { TouchController, type TouchMode } from './controller';
 import { steerCurve, STICK } from './stick';
@@ -72,6 +72,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   setStageSideways(false);
   for (const [n, d] of Object.entries(saved)) {
     if (d) Object.defineProperty(globalThis, n, d);
@@ -383,6 +384,90 @@ describe('touch controller: changes under the fingers', () => {
     t.move(1, 150, 200);
     expect(t.rec.stick).toEqual({ x: 0, y: 0 });
     expect(t.stick.classList.contains('held')).toBe(false);
+  });
+});
+
+describe('touch controller: the stage turns under the fingers', () => {
+  it('lets go of the stick when the stage turns under a resting thumb', () => {
+    const t = rig();
+    t.down(1, 150, 280);
+    setStageSideways(true);
+    t.root.rect = { left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844 };
+    // Read in the new frame, the resting thumb would be 130 px from where it landed: a full push and a sprint.
+    t.move(1, 151, 280);
+    expect(t.rec.stick).toEqual({ x: 0, y: 0 });
+    expect(t.rec.down.has('sprint')).toBe(false);
+    expect(t.stick.classList.contains('held')).toBe(false);
+    // The thumb lifts and lands again: the stick follows it as usual.
+    t.up(1, 151, 280);
+    t.down(2, ...([390 - 280, 150] as [number, number]));
+    expect(t.stick.classList.contains('held')).toBe(true);
+  });
+
+  it('aims again with one tap after the stage turned', () => {
+    const t = rig();
+    t.down(2, 700, 200, t.buttons.aim.icon);
+    t.up(2, 700, 200);
+    expect(t.buttons.aim.el.classList.contains('on')).toBe(true);
+    setStageSideways(true);
+    t.rec.down.clear(); // what UiSystem's releaseVirtual does on a turn
+    t.down(3, 700, 200, t.buttons.aim.icon);
+    t.up(3, 700, 200);
+    expect(t.rec.down.has('aim')).toBe(true);
+    expect(t.buttons.aim.el.classList.contains('on')).toBe(true);
+  });
+
+  it('lets go of a finger whose lift the browser never reported', () => {
+    vi.useFakeTimers();
+    const t = rig();
+    t.down(1, 150, 280);
+    t.move(1, 150, 280 - R);
+    expect(t.rec.stick.y).toBeCloseTo(1, 9);
+    // The glass reports no finger left, but no pointerup follows.
+    t.root.dispatchEvent(Object.assign(new Event('touchend'), { touches: [] }));
+    vi.advanceTimersByTime(119);
+    expect(t.stick.classList.contains('held')).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(t.rec.stick).toEqual({ x: 0, y: 0 });
+    expect(t.stick.classList.contains('held')).toBe(false);
+  });
+
+  it('keeps a finger that landed again before the wait ran out', () => {
+    vi.useFakeTimers();
+    const t = rig();
+    t.down(1, 150, 280);
+    t.root.dispatchEvent(Object.assign(new Event('touchend'), { touches: [] }));
+    t.root.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{}] }));
+    vi.advanceTimersByTime(500);
+    expect(t.stick.classList.contains('held')).toBe(true);
+  });
+});
+
+describe('touch controller: the stage turned the other way (phone held with its top to the right)', () => {
+  // The game is drawn turned a quarter turn anticlockwise, so the stage's top runs up the
+  // window's left edge. Stage (x, y) is window (y, 844 - x).
+  const win = (x: number, y: number): [number, number] => [y, 844 - x];
+
+  it('finds the stick corner and reads the thumb the way the player sees it', () => {
+    setStageTurn(-1);
+    const t = rig('onfoot', true);
+    t.down(1, ...win(150, 280));
+    expect(t.stick.classList.contains('held')).toBe(true);
+    expect(t.stick.style.transform).toBe(`translate3d(${(150 - R).toFixed(1)}px, ${(280 - R).toFixed(1)}px, 0)`);
+    t.move(1, ...win(150, 280 - R)); // up the stage: forward
+    expect(t.rec.stick.x).toBeCloseTo(0, 9);
+    expect(t.rec.stick.y).toBeCloseTo(1, 9);
+    t.move(1, ...win(150 + R, 280)); // along the stage: right
+    expect(t.rec.stick.x).toBeCloseTo(1, 9);
+    expect(t.rec.stick.y).toBeCloseTo(0, 9);
+  });
+
+  it('turns the camera the way the finger moves on the stage', () => {
+    setStageTurn(-1);
+    const t = rig('onfoot', true);
+    t.down(1, ...win(500, 150));
+    t.move(1, ...win(540, 130));
+    expect(t.rec.look).toEqual({ x: 40, y: -20 });
   });
 });
 

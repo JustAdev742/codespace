@@ -4,7 +4,7 @@ import type { BootOptions } from '../boot';
 import type { Context } from '../core/context';
 import { AudioToken, GameClockToken, HudToken, LocalPlayerToken, UiToken, WalletToken, WantedToken, WorldQueryToken, type HudApi, type UiApi } from '../core/contracts';
 import { registerDebug } from '../core/debug';
-import { canTurnStage, setStageSideways, wantsSideways } from '../core/device';
+import { canTurnStage, phoneDevice, planStage, setStageTurn } from '../core/device';
 import { Phase, type Engine, type System } from '../core/engine';
 import { BASE_MOUSE_SENSITIVITY, BASE_TOUCH_SENSITIVITY, InputToken, type Input } from '../core/input';
 import { SettingsToken, type Settings } from '../core/settings';
@@ -114,6 +114,8 @@ export async function registerUi(boot: BootOptions): Promise<void> {
 }
 
 const tmpDir = new THREE.Vector3();
+/** How long the window must keep one shape before the stage follows it (ms). */
+const STAGE_SETTLE_MS = 250;
 
 class UiSystem implements System {
   readonly name = 'ui';
@@ -133,6 +135,9 @@ class UiSystem implements System {
   #ignorePauseUntil = 0;
   #expectUnlock = false;
   #pausedByUi = false;
+  /** Pending stage check after the window changed shape (see #settleStage). */
+  #stageTimer: ReturnType<typeof setTimeout> | undefined;
+  #offStage: Array<() => void> = [];
 
   constructor(
     readonly env: UiEnv,
@@ -158,6 +163,14 @@ class UiSystem implements System {
     const ui = this.env.ui;
     this.#syncDevice();
     this.#syncStage();
+    // A turning phone sends several window sizes on the way round, and tilting near the diagonal
+    // can send it back and forth: the stage follows once the shape has held still.
+    const settle = () => this.#settleStage();
+    for (const [target, type] of [[window, 'resize'], [window, 'orientationchange'], [window.visualViewport, 'resize']] as const) {
+      if (!target) continue;
+      target.addEventListener(type, settle);
+      this.#offStage.push(() => target.removeEventListener(type, settle));
+    }
     ui.screens.subscribe((screens) => this.#onScreens(screens));
     document.addEventListener('pointerlockchange', this.#onLockChange);
     this.gameElement.addEventListener('mousedown', this.#onGameMouseDown);
@@ -184,20 +197,31 @@ class UiSystem implements System {
     this.#updateLockHint();
   }
 
+  /** Check the stage once the window has kept one shape for STAGE_SETTLE_MS. */
+  #settleStage(): void {
+    clearTimeout(this.#stageTimer);
+    this.#stageTimer = setTimeout(() => this.#syncStage(), STAGE_SETTLE_MS);
+  }
+
   /**
-   * A touch screen held upright: turn the stage a quarter turn so the game is played sideways
-   * (core/device). A phone does by default, since many apps never rotate their pages; a tablet
-   * has room to play upright. The on-screen turn button and the setting override either.
+   * A touch screen held upright (core/device planStage): a phone that has not chosen otherwise is
+   * asked to turn (the turn screen, which pauses play); a phone whose screen will not rotate may
+   * have the stage turned for it; a tablet plays upright. Runs at start, when the window has
+   * settled into a new shape and when the choice changes; never every frame.
    */
   #syncStage(): void {
     const ui = this.env.ui;
-    const sideways = wantsSideways(this.#settings.values.sideways);
+    const upright = canTurnStage();
+    const chosen = this.#settings.values.uprightPhone;
+    const plan = planStage(chosen, upright, phoneDevice());
+    // The page rotated by itself, so the phone's rotation lock is off: ask again next time.
+    if (plan.choice !== chosen) this.#settings.set('uprightPhone', plan.choice);
     // Every finger position means something else after the turn: let go of them all.
-    if (setStageSideways(sideways)) this.#input.releaseVirtual();
-    const turn = !canTurnStage() ? 'none' : sideways ? 'sideways' : 'upright';
-    if (ui.turn.value === turn) return;
-    ui.turn.value = turn;
-    this.host.classList.toggle('turnable', turn !== 'none');
+    if (setStageTurn(plan.turn)) this.#input.releaseVirtual();
+    const turn = !upright ? 'none' : plan.turn !== 0 ? 'sideways' : 'upright';
+    if (ui.turn.value !== turn) ui.turn.value = turn;
+    if (plan.ask) ui.open('turn');
+    else ui.close('turn');
   }
 
   /** Close every screen and hand control back to the player (called from a click, so pointer lock may be re-acquired). */
@@ -223,12 +247,12 @@ class UiSystem implements System {
     const ui = this.env.ui;
     const input = this.#input;
     this.#syncDevice();
-    this.#syncStage();
 
     // --- global UI actions -----------------------------------------------------------
     if (input.pressed('debugOverlay')) ui.debugOverlay.value = !ui.debugOverlay.value;
     const screen = ui.screen;
-    if (!ui.capturingKey) {
+    // The turn screen goes away when the phone turns or a choice is made there, not with a key.
+    if (!ui.capturingKey && screen !== 'turn') {
       if (input.pressed('pause') && nowMs >= this.#ignorePauseUntil) {
         if (!screen) this.#open('pause');
         else if (screen === 'pause') this.resume();
@@ -318,6 +342,8 @@ class UiSystem implements System {
   }
 
   dispose(): void {
+    clearTimeout(this.#stageTimer);
+    for (const off of this.#offStage.splice(0)) off();
     document.removeEventListener('pointerlockchange', this.#onLockChange);
     this.gameElement.removeEventListener('mousedown', this.#onGameMouseDown);
   }
@@ -334,6 +360,7 @@ class UiSystem implements System {
     }
     this.env.ui.subtitlesEnabled = v.subtitles;
     this.env.ui.showFps.value = v.showFps;
+    if (key === 'uprightPhone') this.#syncStage();
   }
 
   #onScreens(screens: ScreenId[]): void {

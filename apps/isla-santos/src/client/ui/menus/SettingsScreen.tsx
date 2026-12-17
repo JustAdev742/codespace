@@ -30,7 +30,7 @@ interface ToggleRow {
   label: string;
   hint?: string;
 }
-type Row = SegRow<'quality'> | SegRow<'units'> | SegRow<'touchControls'> | SegRow<'sideways'> | RangeRow | ToggleRow;
+type Row = SegRow<'quality'> | SegRow<'units'> | SegRow<'touchControls'> | SegRow<'uprightPhone'> | RangeRow | ToggleRow;
 
 interface Tab {
   id: string;
@@ -99,10 +99,10 @@ const TABS: Tab[] = [
       },
       {
         kind: 'seg',
-        key: 'sideways',
-        label: 'Play sideways',
-        hint: 'On an upright screen, turn the game a quarter turn so you hold the device on its side. Auto does this on a phone.',
-        options: [{ value: 'auto', label: 'Auto' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+        key: 'uprightPhone',
+        label: 'Phone held upright',
+        hint: 'Auto asks you to turn the phone. If its screen will not rotate, choose the side its top is on and the game turns instead; or play upright.',
+        options: [{ value: 'auto', label: 'Auto' }, { value: 'left', label: 'Top left' }, { value: 'right', label: 'Top right' }, { value: 'upright', label: 'Upright' }],
       },
     ],
   },

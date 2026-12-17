@@ -1,4 +1,4 @@
-import { localPoint, stageDelta, type Point } from '../../core/device';
+import { localPoint, stageDelta, stageTurn, type Point } from '../../core/device';
 import type { Action, Input } from '../../core/input';
 import { baseFor, runs, shapeStick, steerCurve, type StickOut } from './stick';
 
@@ -16,8 +16,10 @@ import { baseFor, runs, shapeStick, steerCurve, type StickOut } from './stick';
  * `data-ui`; the layer's component renders them and this class never creates any.
  * All drawing here is direct style changes: fingers move every few milliseconds.
  *
- * Finger positions are read through localPoint() and stageDelta() (core/device): on a phone held
- * upright the whole game is turned a quarter turn and window coordinates are not the layer's.
+ * Finger positions are read through localPoint() and stageDelta() (core/device): on a phone whose
+ * screen will not rotate the whole game can be turned a quarter turn, and window coordinates are
+ * then not the layer's. A turn while fingers are down moves every one of them on the layer, so the
+ * controller lets go of them all (#inStep) instead of reading a resting thumb as a full push.
  */
 
 export type TouchMode = 'onfoot' | 'vehicle';
@@ -42,6 +44,8 @@ export const STICK_ZONE = { right: 0.42, top: 0.3, topUpright: 0.5 };
 const WEAPON_SWIPE = 28;
 /** Holding the weapon button this long puts the weapon away (ms). */
 const WEAPON_HOLD_MS = 480;
+/** After the last finger lifts, a finger still tracked this much later lost its lift (ms). */
+const LOST_LIFT_MS = 120;
 
 export class TouchController {
   readonly #root: HTMLElement;
@@ -57,6 +61,8 @@ export class TouchController {
   #running = false;
   #stickPointer = -1;
   #off: Array<() => void> = [];
+  /** The stage's turn when the tracked fingers were read. */
+  #turn = stageTurn();
 
   constructor(root: HTMLElement, stick: HTMLElement, knob: HTMLElement, host: TouchHost, mode: TouchMode) {
     this.#root = root;
@@ -76,6 +82,22 @@ export class TouchController {
     // made-up mouse events after it.
     on('touchstart', (e) => e.preventDefault(), { passive: false });
     on('contextmenu', (e) => e.preventDefault());
+    // Should the browser ever drop a finger's pointerup or pointercancel, the stick would stay held
+    // and refuse a new thumb. When no finger is left on the glass, whatever is still tracked a
+    // moment later (after the lifts' own pointer events) is let go of.
+    let touches = 0;
+    on('touchstart', () => {
+      touches++;
+    });
+    const lifted = (e: TouchEvent) => {
+      if (e.touches.length > 0) return;
+      const at = ++touches;
+      setTimeout(() => {
+        if (at === touches && this.#tracks.size > 0) this.releaseAll();
+      }, LOST_LIFT_MS);
+    };
+    on('touchend', lifted);
+    on('touchcancel', lifted);
     // The layer changes size when the window does and when the stage is turned.
     const rest = () => this.#layout();
     if (typeof ResizeObserver === 'function') {
@@ -121,6 +143,18 @@ export class TouchController {
     this.#layout();
   }
 
+  /**
+   * False, after letting go of every finger, when the stage turned since the fingers were read:
+   * each finger now sits somewhere else on the layer.
+   */
+  #inStep(): boolean {
+    const turn = stageTurn();
+    if (turn === this.#turn) return true;
+    this.#turn = turn;
+    this.releaseAll();
+    return false;
+  }
+
   dispose(): void {
     this.releaseAll();
     for (const off of this.#off) off();
@@ -130,6 +164,8 @@ export class TouchController {
   // --- fingers -------------------------------------------------------------------------------
 
   readonly #down = (e: PointerEvent): void => {
+    // After a turn this finger starts afresh; the others were let go of.
+    this.#inStep();
     if (this.#tracks.has(e.pointerId)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const target = e.target instanceof Element ? (e.target.closest('[data-kind]') as HTMLElement | null) : null;
@@ -184,6 +220,7 @@ export class TouchController {
   }
 
   readonly #move = (e: PointerEvent): void => {
+    if (!this.#inStep()) return;
     const t = this.#tracks.get(e.pointerId);
     if (!t) return;
     if (t.kind === 'stick') {
@@ -199,6 +236,7 @@ export class TouchController {
   };
 
   readonly #up = (e: PointerEvent): void => {
+    if (!this.#inStep()) return;
     const t = this.#tracks.get(e.pointerId);
     if (!t) return;
     this.#tracks.delete(e.pointerId);
@@ -258,12 +296,13 @@ export class TouchController {
     this.#stick.style.transform = `translate3d(${(x - this.#radius).toFixed(1)}px, ${(y - this.#radius).toFixed(1)}px, 0)`;
   }
 
-  /** Size the stick for the screen and, while no thumb holds it, put it where a thumb rests. */
+  /** While no thumb holds the stick: size it for the screen and put it where a thumb rests. */
   #layout(): void {
+    // A thumb on the stick keeps the stick it pressed: the new size applies when it lifts.
+    if (this.#stickPointer >= 0 || !this.#inStep()) return;
     const w = this.#root.clientWidth, h = this.#root.clientHeight;
     this.#radius = Math.round(Math.max(44, Math.min(64, 0.15 * Math.min(w, h))));
     this.#stick.style.width = this.#stick.style.height = `${this.#radius * 2}px`;
-    if (this.#stickPointer >= 0) return;
     const [x, y] = baseFor(Math.max(this.#radius + 28, 0.14 * w), h - Math.max(this.#radius + 30, 0.25 * h), this.#radius, w, h);
     this.#placeStick(x, y);
     this.#knob.style.transform = 'translate3d(0px, 0px, 0)';

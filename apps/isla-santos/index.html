@@ -11,10 +11,12 @@
       body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #eef1f4; }
       input, textarea { -webkit-user-select: text; user-select: text; }
       /* The stage holds the whole game. Sizes inside it are measured against the stage (cqw, cqh,
-         @container stage), never the window, because on a phone held upright the stage is turned
-         a quarter turn so the game is played sideways (core/device.ts). */
+         @container stage), never the window, because on a phone whose screen will not rotate the
+         stage can be turned a quarter turn, either way, so the game is played sideways
+         (core/device.ts): .sideways turns it clockwise, .sideways.flip anticlockwise. */
       #stage { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; container: stage / size; --sa-t: env(safe-area-inset-top, 0px); --sa-r: env(safe-area-inset-right, 0px); --sa-b: env(safe-area-inset-bottom, 0px); --sa-l: env(safe-area-inset-left, 0px); }
       #stage.sideways { width: 100vh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); --sa-t: env(safe-area-inset-right, 0px); --sa-r: env(safe-area-inset-bottom, 0px); --sa-b: env(safe-area-inset-left, 0px); --sa-l: env(safe-area-inset-top, 0px); }
+      #stage.sideways.flip { transform: rotate(-90deg) translateX(-100%); --sa-t: env(safe-area-inset-left, 0px); --sa-r: env(safe-area-inset-top, 0px); --sa-b: env(safe-area-inset-right, 0px); --sa-l: env(safe-area-inset-bottom, 0px); }
       @supports (width: 100dvh) { #stage.sideways { width: 100dvh; height: 100dvw; } }
       #game { position: absolute; inset: 0; touch-action: none; }
       #game canvas { display: block; width: 100%; height: 100%; outline: none; }

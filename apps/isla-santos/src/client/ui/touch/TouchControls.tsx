@@ -34,9 +34,7 @@ export function TouchControls({ env }: { env: UiEnv }) {
         input: env.input,
         ui: (id) => {
           uiSound('ui_select');
-          // The turn button: play sideways, or upright again (UiSystem turns the stage).
-          if (id === 'turn') env.settings.set('sideways', env.ui.turn.value === 'sideways' ? 'off' : 'on');
-          else env.ui.open(id as ScreenId);
+          env.ui.open(id as ScreenId);
         },
       },
       modeRef.current,
@@ -48,10 +46,13 @@ export function TouchControls({ env }: { env: UiEnv }) {
     };
   }, [env]);
   useEffect(() => controller.current?.setMode(mode), [mode]);
+  // A turn of the stage moves every finger and resets the game's held buttons: let go of them
+  // all here too, so no toggle stays lit with its action off.
+  const turn = env.ui.turn.value;
+  useEffect(() => controller.current?.releaseAll(), [turn]);
 
   const buttons = mode === 'vehicle' ? DRIVING : ON_FOOT;
   const police = mode === 'vehicle' && /police/i.test(env.ui.vehicle.value?.name ?? '');
-  const turn = env.ui.turn.value;
   return (
     <div class={`touch-layer tc-${mode}`} ref={root} data-touch-mode={mode}>
       <div class="tc-stick" ref={stick}>
@@ -79,11 +80,6 @@ export function TouchControls({ env }: { env: UiEnv }) {
       <button type="button" tabIndex={-1} class="tc-btn tc-top tc-map" data-kind="ui" data-ui="map" aria-label="Map">
         <Icon name="map" />
       </button>
-      {turn !== 'none' && (
-        <button type="button" tabIndex={-1} class={turn === 'sideways' ? 'tc-btn tc-top tc-turn on' : 'tc-btn tc-top tc-turn'} data-kind="ui" data-ui="turn" aria-label={turn === 'sideways' ? 'Play upright' : 'Turn the game sideways'}>
-          <Icon name="turn" />
-        </button>
-      )}
     </div>
   );
 }

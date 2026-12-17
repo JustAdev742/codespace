@@ -20,6 +20,10 @@ export const SceneToken = token<THREE.Scene>('scene');
 export const CameraToken = token<THREE.PerspectiveCamera>('camera');
 export const RenderSystemToken = token<RenderSystem>('render-system');
 
+/** This tab's count of graphics resets in a row (sessionStorage), and how many reload by themselves. */
+const RESETS_KEY = 'isla-santos.graphics-resets';
+const RESETS_BEFORE_ASKING = 2;
+
 export class RenderSystem implements System {
   readonly name = 'render';
   readonly phase = Phase.Render;
@@ -32,7 +36,7 @@ export class RenderSystem implements System {
   #width = 1;
   #height = 1;
   #pixelRatio = 0;
-  #resizeQueued = false;
+  #resetsTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #resizeObserver: ResizeObserver;
   /** Called after every rendered frame (screenshot hooks, UI sync). */
   readonly afterRender = new Set<() => void>();
@@ -57,37 +61,64 @@ export class RenderSystem implements System {
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.2, 24000);
     this.camera.position.set(0, 60, 120);
 
-    // A phone's toolbars slide and its screen turns in many small steps: resize once a frame.
-    this.#resizeObserver = new ResizeObserver(() => {
-      if (this.#resizeQueued) return;
-      this.#resizeQueued = true;
-      requestAnimationFrame(() => {
-        this.#resizeQueued = false;
-        this.resize();
-      });
-    });
+    // Observations arrive at most once a frame, after layout and before paint: resizing here
+    // means the frame that shows a new shape (a turned stage, a toolbar sliding away) is drawn
+    // at that shape, not stretched from the last one. resize() skips sizes it already has.
+    this.#resizeObserver = new ResizeObserver(() => this.resize());
     this.#resizeObserver.observe(container);
     this.renderer.domElement.addEventListener('webglcontextlost', this.#onContextLost);
+    document.addEventListener('visibilitychange', this.#onVisibility);
   }
+
+  /**
+   * When the page was last hidden or shown again (ms, performance.now), to tell a trip to another
+   * app from a memory shortage: iOS often reports the loss only as the page comes back.
+   */
+  #visibilityAt = -Infinity;
+  readonly #onVisibility = (): void => {
+    this.#visibilityAt = performance.now();
+  };
 
   /**
    * The browser took the graphics context away: iOS does it to a page whose graphics memory
    * runs short, or after a switch to another app. The ground and facade layers keep no copy
    * of their pixels once uploaded, so the game cannot rebuild them in place: it reloads (the
-   * autosave keeps the player's place), a quality level lower if it can, so a phone that ran
-   * out of memory does not run out again.
+   * autosave keeps the player's place). After a shortage it reloads a quality level lower if
+   * it can, so a phone that ran out of memory does not run out again; a trip to another app
+   * keeps the quality. Resets in a row are counted for this tab: past RESETS_BEFORE_ASKING the
+   * game stops reloading by itself and asks, so a phone that cannot cope never loops.
    */
   readonly #onContextLost = (event: Event): void => {
     event.preventDefault();
+    const away = document.visibilityState === 'hidden' || performance.now() - this.#visibilityAt < 5000;
+    let resets = 0;
+    try {
+      resets = Number(sessionStorage.getItem(RESETS_KEY) ?? 0) + 1;
+      sessionStorage.setItem(RESETS_KEY, String(resets));
+    } catch {
+      /* storage refused: no count, so no loop guard either; the quality still steps down */
+    }
     const level = this.#settings?.values.quality;
     const lower: Partial<Record<QualityLevel, QualityLevel>> = { ultra: 'high', high: 'medium', medium: 'low' };
-    const next = level ? lower[level] : undefined;
+    const next = away || !level ? undefined : lower[level];
     if (next) this.#settings.set('quality', next);
     const note = document.createElement('div');
     note.setAttribute('role', 'alert');
-    note.textContent = next ? `The graphics were reset. Reloading at ${next} quality…` : 'The graphics were reset. Reloading…';
-    note.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0b0d10;color:#e8e8e8;font:600 16px/1.4 system-ui,sans-serif;z-index:1000;text-align:center;padding:24px';
+    note.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0b0d10;color:#e8e8e8;font:600 16px/1.4 system-ui,sans-serif;z-index:1000;text-align:center;padding:24px;cursor:pointer';
     this.container.appendChild(note);
+    if (!away && !next && resets > RESETS_BEFORE_ASKING) {
+      note.textContent = 'The graphics keep failing on this device. Close other tabs and apps, then tap here to try again.';
+      note.addEventListener('click', () => {
+        try {
+          sessionStorage.removeItem(RESETS_KEY);
+        } catch {
+          /* nothing to clear */
+        }
+        location.reload();
+      });
+      return;
+    }
+    note.textContent = next ? `The graphics were reset. Reloading at ${next} quality…` : 'The graphics were reset. Reloading…';
     setTimeout(() => location.reload(), 1200);
   };
 
@@ -103,6 +134,14 @@ export class RenderSystem implements System {
     this.#settings = ctx.get(SettingsToken);
     this.camera.fov = this.#settings.values.fov;
     this.resize();
+    // A minute without a reset ends a run of them.
+    this.#resetsTimer = setTimeout(() => {
+      try {
+        sessionStorage.removeItem(RESETS_KEY);
+      } catch {
+        /* nothing to clear */
+      }
+    }, 60_000);
   }
 
   setPipeline(pipeline: RenderPipeline | null): void {
@@ -154,6 +193,8 @@ export class RenderSystem implements System {
   dispose(): void {
     this.#resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('webglcontextlost', this.#onContextLost);
+    document.removeEventListener('visibilitychange', this.#onVisibility);
+    clearTimeout(this.#resetsTimer);
     this.#pipeline?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

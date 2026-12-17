@@ -1,5 +1,5 @@
 import { token } from './context';
-import { phoneDevice, touchFirstDevice } from './device';
+import { phoneDevice, touchFirstDevice, type UprightChoice } from './device';
 import type { EventBus } from './events';
 
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
@@ -111,8 +111,13 @@ export interface UserSettings {
   touchSensitivity: number;
   /** On-screen stick and buttons: shown when a finger is in use, always, or never. */
   touchControls: 'auto' | 'on' | 'off';
-  /** On a touch screen held upright, turn the game a quarter turn so it is played sideways: on a phone only (auto), always, or never. */
-  sideways: 'auto' | 'on' | 'off';
+  /**
+   * A touch screen held upright (core/device UprightChoice): ask a phone to be turned (auto), turn
+   * the game for a phone whose screen will not rotate, held top left or top right, or play upright.
+   * It replaced `sideways`, whose turned-by-default picture fought the page's own rotation; old
+   * saved values of that are ignored.
+   */
+  uprightPhone: UprightChoice;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -131,7 +136,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   motionBlur: false,
   touchSensitivity: 1,
   touchControls: 'auto',
-  sideways: 'auto',
+  uprightPhone: 'auto',
 };
 
 const STORAGE_KEY = 'isla-santos.settings.v1';

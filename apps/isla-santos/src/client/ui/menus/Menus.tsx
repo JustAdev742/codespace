@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { UiEnv } from '../env';
-import { Icon } from '../touch/icons';
 import { useMenuNav } from './nav';
 
 /**
@@ -106,24 +105,6 @@ export function PauseMenu({ env, onResume }: { env: UiEnv; onResume: () => void 
   );
 }
 
-/**
- * On a touch screen held upright the game plays turned sideways, or upright if the player prefers:
- * the choice is on the first screen, where a player wondering why the picture is on its side looks.
- */
-function TurnChoice({ env }: { env: UiEnv }) {
-  const turn = env.ui.turn.value;
-  if (turn === 'none') return null;
-  return (
-    <button type="button" class="turn-choice" onClick={() => env.settings.set('sideways', turn === 'sideways' ? 'off' : 'on')}>
-      <Icon name="turn" />
-      <span>
-        {turn === 'sideways' ? 'Turn your phone sideways' : 'Playing upright'}
-        <small>{turn === 'sideways' ? 'Tap here to play upright instead' : 'Tap here to play sideways'}</small>
-      </span>
-    </button>
-  );
-}
-
 export function TitleScreen({ env, onPlay }: { env: UiEnv; onPlay: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   useMenuNav(root);
@@ -143,7 +124,6 @@ export function TitleScreen({ env, onPlay }: { env: UiEnv; onPlay: () => void })
         </h1>
         <p>Everyone here is working an angle</p>
       </div>
-      <TurnChoice env={env} />
       <nav class="menu title-menu" aria-label="Main menu">
         {items.map((it, i) => (
           <button key={it.label} class="menu-item" data-autofocus={i === 0 ? '' : undefined} onClick={it.action}>

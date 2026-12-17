@@ -63,7 +63,7 @@ const TOUCH_HELP: Array<{ title: string; rows: Array<{ icon?: TouchIcon; what: s
       { what: 'Look around', how: 'Drag anywhere else. Dragging from the fire or aim button turns the view too.' },
       { icon: 'weapon', what: 'Weapons', how: 'Tap for the next one, swipe sideways for the previous or next, hold to put it away.' },
       { icon: 'map', what: 'Map', how: 'Tap to set a waypoint, drag to pan, pinch to zoom.' },
-      { icon: 'turn', what: 'Turn the game', how: 'On an upright screen: play sideways or upright.' },
+      { icon: 'turn', what: 'Phone upright', how: 'Turn it sideways to play. If the screen will not rotate, Settings › Phone held upright turns the game instead.' },
     ],
   },
   { title: 'Touch · on foot', rows: ON_FOOT.map((b) => ({ icon: b.icon, what: b.label, how: b.kind === 'toggle' ? 'Tap on, tap off.' : 'Hold.' })) },

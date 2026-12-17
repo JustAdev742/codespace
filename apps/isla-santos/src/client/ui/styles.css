@@ -123,7 +123,8 @@
 .tab[aria-selected='true']:focus-visible { border-bottom-color: var(--amber); }
 .seg button:focus-visible { outline: 2px solid var(--ink-200); outline-offset: -2px; }
 input[type='range']:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; border-radius: 4px; }
-.menu { position: absolute; left: var(--safe); top: 30%; display: flex; flex-direction: column; gap: 4px; min-width: 320px; }
+/* Lists scroll along either edge of the glass (the stage may be turned) and never zoom the page. */
+.menu { position: absolute; left: var(--safe); top: 30%; display: flex; flex-direction: column; gap: 4px; min-width: 320px; touch-action: pan-x pan-y; overscroll-behavior: contain; }
 .menu-item { appearance: none; border: 0; background: none; text-align: left; color: var(--ink-200); font: 800 34px/1.15 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 0 4px 0; cursor: pointer; transition: color 140ms, transform 200ms var(--ease-out); }
 .menu-item:focus-visible { outline: none; }
 .menu-item:hover, .menu-item:focus-visible, .menu-item.active { color: var(--ink-100); transform: translateX(8px); }
@@ -133,7 +134,7 @@ input[type='range']:focus-visible { outline: 2px solid var(--amber); outline-off
 .key { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; margin-right: 8px; border-radius: 5px; background: var(--ink-700); color: var(--ink-100); border: 1px solid var(--ink-600); font: 600 12px/1 var(--font-mono); letter-spacing: 0; }
 
 .panel { background: var(--glass-strong); border: 1px solid var(--line); border-radius: var(--radius); }
-.settings { position: absolute; left: var(--safe); top: 18%; bottom: 14%; width: min(720px, calc(100cqw - 2 * var(--safe))); overflow: auto; padding: 8px 0; }
+.settings { position: absolute; left: var(--safe); top: 18%; bottom: 14%; width: min(720px, calc(100cqw - 2 * var(--safe))); overflow: auto; padding: 8px 0; touch-action: pan-x pan-y; overscroll-behavior: contain; }
 .setting-row { display: grid; grid-template-columns: 1fr 280px; align-items: center; gap: 18px; padding: 12px 22px; border-bottom: 1px solid var(--line); }
 .setting-row label { font: 600 17px/1.2 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; }
 .setting-row .hint { display: block; font: 400 13px/1.35 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--ink-300); margin-top: 3px; }
@@ -203,9 +204,26 @@ input[type='range'] { width: 100%; accent-color: var(--amber); }
 .title-logo h1 span { color: var(--amber); display: block; }
 .title-logo p { margin: 18px 0 0; font: 600 16px/1 var(--font-display); letter-spacing: 0.4em; text-transform: uppercase; color: var(--ink-300); }
 .title-menu { top: auto; bottom: 18%; }
-.turn-choice { position: absolute; right: var(--safe); top: var(--safe); display: flex; align-items: center; gap: 10px; padding: 9px 14px 9px 11px; border: 1px solid var(--amber); border-radius: 999px; background: var(--glass); color: var(--ink-100); font: 700 14px/1.15 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; text-align: left; cursor: pointer; }
-.turn-choice svg { width: 22px; height: 22px; color: var(--amber); flex: none; }
-.turn-choice small { display: block; margin-top: 3px; font: 500 11px/1.2 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--ink-300); }
+/* The turn screen (menus/TurnScreen.tsx): a phone held upright is asked to turn. It is drawn upright. */
+.turn-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(18px, 6cqh, 48px); padding: max(20px, var(--sa-t, 0px)) var(--safe) max(20px, var(--sa-b, 0px)); background: rgba(5, 7, 10, 0.9); backdrop-filter: blur(6px) saturate(0.8); text-align: center; touch-action: none; }
+.turn-ask { display: flex; flex-direction: column; align-items: center; }
+.turn-phone { width: clamp(72px, 16cqh, 112px); height: clamp(72px, 16cqh, 112px); color: var(--amber); }
+.turn-phone-body { transform-box: view-box; transform-origin: 32px 28px; animation: turn-phone 2.6s var(--ease-out) infinite; }
+@keyframes turn-phone { 0%, 18% { transform: rotate(0deg); } 48%, 82% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+.turn-screen h2 { margin: 14px 0 8px; font: 800 30px/1.05 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-100); }
+.turn-screen p { margin: 0; max-width: 300px; font: 500 14px/1.4 var(--font-body); color: var(--ink-300); }
+.turn-locked { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.turn-locked > p { font: 700 13px/1.2 var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; }
+.turn-ways { display: flex; gap: 16px; }
+/* Each label runs along one long edge: the one that reads right with the phone on its side is that way up. */
+.turn-way { position: relative; width: 64px; height: clamp(150px, 28cqh, 196px); padding: 0; border: 1.5px solid rgba(230, 235, 240, 0.36); border-radius: 14px; background: rgba(9, 13, 18, 0.6); color: var(--ink-100); cursor: pointer; touch-action: manipulation; }
+/* The label is wider than the button: centred on the button's middle, then turned about its own. */
+.turn-way span { position: absolute; left: 50%; top: 50%; white-space: nowrap; font: 800 17px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; }
+.turn-way-left span { transform: translate(-50%, -50%) rotate(90deg); }
+.turn-way-right span { transform: translate(-50%, -50%) rotate(-90deg); }
+.turn-upright { min-height: 44px; padding: 10px 24px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink-200); font: 700 14px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; touch-action: manipulation; }
+.turn-way:active, .turn-upright:active { border-color: var(--amber); background: rgba(255, 159, 67, 0.25); }
+@media (prefers-reduced-motion: reduce) { .turn-phone-body { animation: none; } }
 
 /* Debug overlay */
 .debug-overlay { position: absolute; right: var(--safe); top: 120px; width: 330px; padding: 12px 14px; font: 11.5px/1.55 var(--font-mono); color: var(--ink-200); pointer-events: none; }
@@ -220,8 +238,7 @@ input[type='range'] { width: 100%; accent-color: var(--amber); }
  * with the weapon under them, objective and messages top centre, and only the speed readout and
  * subtitles at the bottom centre between the thumbs. Sizes come from the stage (index.html). */
 .hud-speedo .rpm-bar { display: none; }
-.ui-layer.touch { --hud-s: 0.62; --u: clamp(46px, 13cqmin, 76px); --top-btns: 100px; --hud-t: max(8px, var(--sa-t, 0px)); --hud-l: max(var(--safe), var(--sa-l, 0px)); --hud-r: max(var(--safe), var(--sa-r, 0px)); --hud-b: max(6px, var(--sa-b, 0px)); }
-.ui-layer.touch.turnable { --top-btns: 148px; }
+.ui-layer.touch { --hud-s: 0.62; --u: clamp(46px, 13cqmin, 76px); --top-btns: 104px; --hud-t: max(8px, var(--sa-t, 0px)); --hud-l: max(var(--safe), var(--sa-l, 0px)); --hud-r: max(var(--safe), var(--sa-r, 0px)); --hud-b: max(6px, var(--sa-b, 0px)); }
 @container stage (min-height: 560px) and (min-width: 560px) { .ui-layer.touch { --hud-s: 0.8; } }
 .ui-layer.touch .hud-minimap { left: var(--hud-l); top: var(--hud-t); bottom: auto; transform: scale(var(--hud-s)); transform-origin: 0 0; }
 .ui-layer.touch .hud-location { left: var(--hud-l); top: calc(var(--hud-t) + 216px * var(--hud-s) + 2px); bottom: auto; max-width: 34cqw; }
