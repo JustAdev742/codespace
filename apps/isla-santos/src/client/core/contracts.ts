@@ -206,6 +206,24 @@ export interface Blip {
   pinned?: boolean;
 }
 
+/** Who set the waypoint: the player (on the map) or a mission (its next stop). */
+export type WaypointKind = 'player' | 'mission';
+
+/** A line along the roads for the minimap and the map: points in metres, in driving order. */
+export interface RouteLine {
+  x: readonly number[];
+  z: readonly number[];
+}
+
+/** A countdown shown in the HUD's top-right column, e.g. a mission's time limit. */
+export interface HudTimer {
+  label: string;
+  /** Seconds left. */
+  seconds: number;
+  /** Below this many seconds it turns red (default 30). */
+  warnBelowS?: number;
+}
+
 /** Provided by the UI (principal). Gameplay and online systems push messages through it. */
 export interface HudApi {
   /** Short help/notification toast (top-left). */
@@ -219,10 +237,14 @@ export interface HudApi {
   /** Map/minimap markers. */
   setBlip(blip: Blip): void;
   removeBlip(id: string): void;
-  /** Player-placed or mission waypoint. */
-  setWaypoint(x: number, z: number): void;
+  /** Player-placed or mission waypoint (default kind: 'player'). */
+  setWaypoint(x: number, z: number, kind?: WaypointKind): void;
   clearWaypoint(): void;
-  waypoint(): { x: number; z: number } | null;
+  waypoint(): { x: number; z: number; kind: WaypointKind } | null;
+  /** The GPS line from the player to the waypoint (gameplay's GPS); null clears it. */
+  setRoute(route: RouteLine | null): void;
+  /** The HUD's countdown; null removes it. */
+  setTimer(timer: HudTimer | null): void;
 }
 export const HudToken = token<HudApi>('hud');
 

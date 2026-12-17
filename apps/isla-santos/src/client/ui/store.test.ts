@@ -43,12 +43,55 @@ describe('UiState', () => {
     hud.setBlip({ id: 'm1', x: 10, z: 20, icon: 'mission', label: 'Job' });
     hud.setWaypoint(5, 6);
     expect(ui.blips.get('m1')?.label).toBe('Job');
-    expect(hud.waypoint()).toEqual({ x: 5, z: 6 });
+    expect(hud.waypoint()).toEqual({ x: 5, z: 6, kind: 'player' });
+    // The same waypoint again changes nothing; a mission's at the same place is a new one.
+    hud.setWaypoint(5, 6);
+    expect(ui.markersVersion.value).toBe(v0 + 2);
+    hud.setWaypoint(5, 6, 'mission');
+    expect(hud.waypoint()).toEqual({ x: 5, z: 6, kind: 'mission' });
     hud.removeBlip('m1');
     hud.clearWaypoint();
     expect(ui.blips.size).toBe(0);
     expect(hud.waypoint()).toBeNull();
-    expect(ui.markersVersion.value).toBe(v0 + 4);
+    expect(ui.markersVersion.value).toBe(v0 + 5);
+  });
+
+  it('keeps the GPS line, redrawing the map only for a new line, not for trimming one', () => {
+    const ui = new UiState();
+    const hud = ui.createHudApi(() => 0);
+    hud.setWaypoint(100, 0);
+    const v0 = ui.markersVersion.value;
+    hud.setRoute({ x: [0, 50, 100], z: [0, 0, 0] });
+    expect(ui.route?.x).toEqual([0, 50, 100]);
+    expect(ui.markersVersion.value).toBe(v0 + 1);
+    // The player moves along it: the minimap follows, the map is not redrawn.
+    hud.setRoute({ x: [20, 50, 100], z: [0, 0, 0] });
+    expect(ui.route?.x[0]).toBe(20);
+    expect(ui.markersVersion.value).toBe(v0 + 1);
+    // A line of one point is no line.
+    hud.setRoute({ x: [100], z: [0] });
+    expect(ui.route).toBeNull();
+    expect(ui.markersVersion.value).toBe(v0 + 2);
+    hud.setRoute({ x: [0, 100], z: [0, 0] });
+    // Clearing the waypoint takes its line with it.
+    hud.clearWaypoint();
+    expect(ui.route).toBeNull();
+  });
+
+  it('shows a countdown in whole seconds and only changes when the shown time does', () => {
+    const ui = new UiState();
+    const hud = ui.createHudApi(() => 0);
+    hud.setTimer({ label: 'Time', seconds: 599.2 });
+    const shown = ui.timer.value;
+    expect(shown).toEqual({ label: 'Time', seconds: 600, warnBelowS: 30 });
+    hud.setTimer({ label: 'Time', seconds: 599.01 });
+    expect(ui.timer.value).toBe(shown);
+    hud.setTimer({ label: 'Time', seconds: 598.9 });
+    expect(ui.timer.value?.seconds).toBe(599);
+    hud.setTimer({ label: 'Time', seconds: -3 });
+    expect(ui.timer.value?.seconds).toBe(0);
+    hud.setTimer(null);
+    expect(ui.timer.value).toBeNull();
   });
 
   it('keeps a screen stack with back navigation', () => {

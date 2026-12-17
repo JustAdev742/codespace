@@ -37,13 +37,13 @@ On a phone or tablet the game draws its own controls: a stick under the left thu
 and buttons under the right thumb. A phone held upright shows the game turned sideways, to be
 played on its long edge. The full list, touch included, is in [controls](docs/CONTROLS.md).
 
-Details: [player](docs/PLAYER.md), [combat](docs/COMBAT.md), [vehicles](docs/VEHICLES.md).
+Details: [player](docs/PLAYER.md), [combat](docs/COMBAT.md), [vehicles](docs/VEHICLES.md), [missions and the GPS](docs/MISSIONS.md).
 
 ## Documentation
 
 [architecture](docs/ARCHITECTURE.md) · [engine decision](docs/ENGINE_DECISION.md) ·
 [world spec](docs/WORLD_SPEC.md) · [world generation](docs/WORLD_GENERATION.md) ·
 [conventions](docs/CONVENTIONS.md) · [assets and licences](docs/ASSETS.md) ·
-[controls](docs/CONTROLS.md) · [player](docs/PLAYER.md) · [combat](docs/COMBAT.md) · [vehicles](docs/VEHICLES.md) ·
+[controls](docs/CONTROLS.md) · [player](docs/PLAYER.md) · [combat](docs/COMBAT.md) · [vehicles](docs/VEHICLES.md) · [missions](docs/MISSIONS.md) ·
 [network](docs/NETWORK.md) · [backend](docs/BACKEND.md) ·
 [multiplayer setup](docs/MULTIPLAYER_SETUP.md)

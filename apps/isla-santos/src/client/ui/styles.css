@@ -65,6 +65,10 @@
 .hud-cash { font: 800 34px/1 var(--font-display); letter-spacing: 0.02em; color: var(--money); font-variant-numeric: tabular-nums; }
 .hud-bank { font: 600 16px/1 var(--font-display); letter-spacing: 0.08em; color: var(--ink-200); font-variant-numeric: tabular-nums; }
 .hud-wanted { display: flex; gap: 4px; height: 26px; }
+.hud-timer { margin-top: 4px; display: flex; align-items: baseline; gap: 10px; padding: 5px 10px 5px 12px; background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.5) 30%); border-radius: 4px; }
+.hud-timer .label { font: 600 13px/1 var(--font-display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-200); }
+.hud-timer .time { font: 800 28px/1 var(--font-display); color: var(--ink-100); font-variant-numeric: tabular-nums; }
+.hud-timer.warn .time { color: #ff5e62; }
 .hud-wanted .badge { width: 24px; height: 26px; opacity: 0.18; transition: opacity 200ms; }
 .hud-wanted .badge.on { opacity: 1; }
 .hud-wanted.searching .badge.on { animation: wanted-flash 0.8s steps(2, jump-none) infinite; }
@@ -250,6 +254,8 @@ input[type='range'] { width: 100%; accent-color: var(--amber); }
 .ui-layer.touch .hud-clock { font-size: 14px; }
 .ui-layer.touch .hud-cash { font-size: 24px; }
 .ui-layer.touch .hud-bank { font-size: 12px; }
+.ui-layer.touch .hud-timer .label { font-size: 10px; }
+.ui-layer.touch .hud-timer .time { font-size: 20px; }
 .ui-layer.touch .hud-wanted { height: 20px; }
 .ui-layer.touch .hud-wanted .badge { width: 18px; height: 20px; }
 .ui-layer.touch .hud-toasts { left: 50%; top: var(--hud-t); transform: translateX(-50%); width: min(340px, 38cqw); gap: 6px; align-items: stretch; }

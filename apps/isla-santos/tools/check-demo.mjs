@@ -13,7 +13,7 @@
  * What it does: builds the demo (tools/build-demo.mjs --test-assets), serves it that way on a
  * free port, opens it in Chromium as an ordinary browser (navigator.webdriver hidden, so the
  * title screen and mouse capture behave as they do for a person), then: Free Roam from the
- * title, walk, pause and resume, draw a weapon with the keyboard and fire it with the mouse,
+ * title, a job offered by its marker near the spawn, walk, pause and resume, draw a weapon with the keyboard and fire it with the mouse,
  * holster, get into a car with F and drive it. Then the same build on a phone, with fingers only:
  * held upright it is asked to turn; turned, the page rotates and the game fills it (Free Roam and
  * the stick there); upright again mid-game it is asked again; "Play this way" turns the game for
@@ -150,6 +150,8 @@ try {
   // Walk.
   const start = await until(() => call('player'), (p) => p.loaded && p.grounded && !p.settling, 120_000);
   check('the player stands on the ground with its model loaded', start.loaded && start.grounded && start.mode === 'onfoot', `mode ${start.mode}, y ${start.position.y.toFixed(1)}`);
+  const jobs = await call('missions').catch(() => null);
+  check('a job is offered by its marker near the spawn', !!jobs?.offered?.includes('mission:paper_trail') && jobs.markers.includes('job:mission:paper_trail'), jobs ? `offered ${jobs.offered.join(', ') || 'none'}` : 'no mission system');
   await page.keyboard.down('KeyW');
   // A generous wait: software rendering on a busy machine runs a frame in half a second or more,
   // and the game simulates at most five steps a frame, so it runs slow motion here (WALK_WAIT).

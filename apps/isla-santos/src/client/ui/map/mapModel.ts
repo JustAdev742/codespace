@@ -1,6 +1,7 @@
-import type { Blip, BlipIcon } from '../../core/contracts';
+import type { Blip, BlipIcon, RouteLine, WaypointKind } from '../../core/contracts';
 import { districtCells } from '../../../shared/world/districtCells';
 import type { IslandGeo } from '../../../shared/world/geo';
+import type { RoadEdge } from '../../../shared/world/gen/roadTypes';
 import type { MapSpec, RoadClass } from '../../../shared/world/spec';
 
 /**
@@ -97,7 +98,7 @@ export class MapModel {
     ];
   }
 
-  /** Add a road line (used for the trunk network now and the generated street graph later). */
+  /** Add a road line (the plan's trunk network, until the generated network replaces it). */
   addRoad(points: ReadonlyArray<readonly [number, number]>, cls: RoadClass | 'local', width: number): void {
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     for (const [x, z] of points) {
@@ -105,16 +106,60 @@ export class MapModel {
       minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
     }
     this.roads.push({ path: polyPath(points, false), cls, width, minX, minZ, maxX, maxZ });
-    const order: Array<RoadClass | 'local'> = ['local', 'service', 'collector', 'mountain', 'arterial', 'highway', 'freeway'];
-    this.roads.sort((a, b) => order.indexOf(a.cls) - order.indexOf(b.cls));
+    sortRoads(this.roads);
   }
+
+  /** True once useNetwork() has put the generated streets on the map. */
+  hasNetwork = false;
+
+  /**
+   * Replaces the plan's trunk roads with the generated road network: every street, at its real
+   * shape and carriageway width. Until then the map shows only the trunk roads of the plan,
+   * which leaves the city's own streets (most of downtown) off it.
+   */
+  useNetwork(edges: ReadonlyArray<Pick<RoadEdge, 'pts' | 'cls' | 'halfWidth'>>): void {
+    const lines: MapRoadLine[] = [];
+    for (const e of edges) {
+      const p = e.pts;
+      const n = p.length / 3;
+      if (n < 2) continue;
+      const path = new Path2D();
+      let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const x = p[i * 3]!, z = p[i * 3 + 2]!;
+        if (i === 0) path.moveTo(x, z);
+        else path.lineTo(x, z);
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      }
+      // A slip road is drawn like the highway it joins.
+      const cls = e.cls === 'ramp' ? 'highway' : e.cls;
+      lines.push({ path, cls, width: e.halfWidth * 2, minX, minZ, maxX, maxZ });
+    }
+    if (!lines.length) return;
+    this.roads.length = 0;
+    this.roads.push(...lines);
+    sortRoads(this.roads);
+    this.hasNetwork = true;
+  }
+}
+
+const ROAD_ORDER: ReadonlyArray<RoadClass | 'local'> = ['local', 'service', 'collector', 'mountain', 'arterial', 'highway', 'freeway'];
+
+/** Smaller roads first, so the bigger ones are drawn over them at junctions. */
+function sortRoads(roads: MapRoadLine[]): void {
+  roads.sort((a, b) => ROAD_ORDER.indexOf(a.cls) - ROAD_ORDER.indexOf(b.cls));
 }
 
 export interface DrawOptions {
   labels: boolean;
   blips: Iterable<Blip>;
   player: { x: number; z: number; heading: number } | null;
-  waypoint: { x: number; z: number } | null;
+  waypoint: { x: number; z: number; kind?: WaypointKind } | null;
+  /** The GPS line to the waypoint, drawn over the roads in the waypoint's colour. */
+  route?: RouteLine | null;
   /** Optional calibration overlay. */
   reference?: { image: CanvasImageSource; x: number; z: number; width: number; height: number; rotation: number; opacity: number } | null;
   /** Clip to a circle (minimap). */
@@ -224,6 +269,19 @@ export function drawMap(ctx: CanvasRenderingContext2D, model: MapModel, v: MapVi
     }
   }
 
+  if (o.route && o.route.x.length > 1) {
+    const { x, z } = o.route;
+    ctx.beginPath();
+    ctx.moveTo(x[0]!, z[0]!);
+    for (let i = 1; i < x.length; i++) ctx.lineTo(x[i]!, z[i]!);
+    ctx.lineWidth = 7.5 * px;
+    ctx.strokeStyle = 'rgba(12, 9, 16, 0.78)';
+    ctx.stroke();
+    ctx.lineWidth = 4.5 * px;
+    ctx.strokeStyle = waypointColor(o.waypoint?.kind);
+    ctx.stroke();
+  }
+
   if (o.reference) {
     const rf = o.reference;
     ctx.save();
@@ -327,7 +385,12 @@ const BLIP_GLYPH: Record<BlipIcon, string> = {
   vehicle: 'V', race: 'R', activity: 'A', friend: 'F', target: 'X', poi: '•',
 };
 
-function drawWaypoint(ctx: CanvasRenderingContext2D, v: MapView, w: { x: number; z: number }, circular: boolean): void {
+/** Violet for the player's own waypoint, the mission yellow for a mission's. */
+export function waypointColor(kind: WaypointKind | undefined): string {
+  return kind === 'mission' ? BLIP_COLORS.mission : '#c86bff';
+}
+
+function drawWaypoint(ctx: CanvasRenderingContext2D, v: MapView, w: { x: number; z: number; kind?: WaypointKind }, circular: boolean): void {
   let [sx, sy] = worldToScreen(v, w.x, w.z);
   if (circular) [sx, sy] = clampToCircle(v, sx, sy, 10);
   ctx.save();
@@ -337,7 +400,7 @@ function drawWaypoint(ctx: CanvasRenderingContext2D, v: MapView, w: { x: number;
   ctx.lineTo(-7, -14);
   ctx.arc(0, -15, 7, Math.PI, 0);
   ctx.closePath();
-  ctx.fillStyle = '#c86bff';
+  ctx.fillStyle = waypointColor(w.kind);
   ctx.strokeStyle = '#120a16';
   ctx.lineWidth = 2;
   ctx.fill();

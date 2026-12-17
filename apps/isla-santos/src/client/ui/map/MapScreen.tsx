@@ -187,6 +187,7 @@ export function MapScreen({ env }: { env: UiEnv }) {
         blips: env.ui.blips.values(),
         player: { x: env.focus.x, z: env.focus.z, heading: env.focus.heading },
         waypoint: env.ui.waypoint,
+        route: env.ui.route,
         reference:
           r.show && r.status === 'loaded' && r.image && r.place
             ? { image: r.image, x: r.place.x, z: r.place.z, width: r.image.naturalWidth * r.place.mpp, height: r.image.naturalHeight * r.place.mpp, rotation: (r.place.rotationDeg * Math.PI) / 180, opacity: r.opacity }

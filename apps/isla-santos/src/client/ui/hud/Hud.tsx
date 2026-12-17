@@ -72,6 +72,7 @@ function TopRight({ env }: { env: UiEnv }) {
   const clock = env.ui.clock.value;
   const wallet = env.ui.wallet.value;
   const wanted = env.ui.wanted.value;
+  const timer = env.ui.timer.value;
   return (
     <div class="hud-topright">
       {clock && (
@@ -89,8 +90,20 @@ function TopRight({ env }: { env: UiEnv }) {
       )}
       {wallet && <div class="hud-cash">{formatMoney(wallet.cash)}</div>}
       {wallet && <div class="hud-bank">BANK {formatMoney(wallet.bank)}</div>}
+      {timer && (
+        <div class={timer.seconds <= (timer.warnBelowS ?? 30) ? 'hud-timer warn' : 'hud-timer'} role="timer" aria-label={`${timer.label}: ${clockText(timer.seconds)} left`}>
+          <span class="label">{timer.label}</span>
+          <span class="time">{clockText(timer.seconds)}</span>
+        </div>
+      )}
     </div>
   );
+}
+
+/** 125 → "2:05". */
+function clockText(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 const SPEEDO = { cx: 105, cy: 146, r: 92, a0: -72, a1: 72 };

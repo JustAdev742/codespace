@@ -1,4 +1,4 @@
-import type { Blip } from '../../core/contracts';
+import type { Blip, RouteLine, WaypointKind } from '../../core/contracts';
 import { drawMap, type MapModel, type MapView } from '../map/mapModel';
 
 export const MINIMAP_CSS_SIZE = 188;
@@ -38,7 +38,7 @@ export class MinimapRenderer {
     }
   }
 
-  draw(f: MinimapFrame, blips: Iterable<Blip>, waypoint: { x: number; z: number } | null, dt: number): void {
+  draw(f: MinimapFrame, blips: Iterable<Blip>, waypoint: { x: number; z: number; kind?: WaypointKind } | null, route: RouteLine | null, dt: number): void {
     const ctx = this.#ctx;
     if (!ctx) return;
     // 2.2 m/px on foot (≈200 m radius) out to 5.5 m/px at 40 m/s.
@@ -50,6 +50,7 @@ export class MinimapRenderer {
       blips,
       player: { x: f.x, z: f.z, heading: f.heading },
       waypoint,
+      route,
       circular: true,
     });
     if (this.#north) {

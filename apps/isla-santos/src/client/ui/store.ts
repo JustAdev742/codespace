@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import type { ComponentType } from 'preact';
-import type { Blip, HudApi, UiScreenOptions, UiScreenProps } from '../core/contracts';
+import type { Blip, HudApi, HudTimer, RouteLine, UiScreenOptions, UiScreenProps, WaypointKind } from '../core/contracts';
 import type { InputDevice } from '../core/input';
 import { uiSound } from './sound';
 
@@ -97,7 +97,11 @@ export class UiState {
   readonly widgets = signal<readonly HudWidget[]>([]);
 
   readonly blips = new Map<string, Blip>();
-  waypoint: { x: number; z: number } | null = null;
+  waypoint: { x: number; z: number; kind: WaypointKind } | null = null;
+  /** The GPS line to the waypoint, drawn by the minimap and the map (not a signal: canvases poll it). */
+  route: RouteLine | null = null;
+  /** The countdown in the top-right column. */
+  readonly timer = signal<HudTimer | null>(null);
   subtitlesEnabled = true;
   /** True while the controls screen waits for a key, so Esc does not also close the screen. */
   capturingKey = false;
@@ -176,16 +180,34 @@ export class UiState {
       removeBlip: (id) => {
         if (this.blips.delete(id)) this.markersVersion.value++;
       },
-      setWaypoint: (x, z) => {
-        this.waypoint = { x, z };
+      setWaypoint: (x, z, kind = 'player') => {
+        const w = this.waypoint;
+        if (w && w.x === x && w.z === z && w.kind === kind) return;
+        this.waypoint = { x, z, kind };
         this.markersVersion.value++;
       },
       clearWaypoint: () => {
         if (!this.waypoint) return;
         this.waypoint = null;
+        this.route = null;
         this.markersVersion.value++;
       },
       waypoint: () => (this.waypoint ? { ...this.waypoint } : null),
+      setRoute: (route) => {
+        const before = this.route;
+        const next = route && route.x.length > 1 ? route : null;
+        if (!next && !before) return;
+        this.route = next;
+        // The map redraws on markersVersion: a new line, not the minimap's trimming as the player moves along it.
+        const end = (r: RouteLine | null) => (r ? `${r.x[r.x.length - 1]},${r.z[r.z.length - 1]}` : '');
+        if (!before || !next || end(before) !== end(next)) this.markersVersion.value++;
+      },
+      setTimer: (timer) => {
+        const t = this.timer.value;
+        const shown = timer ? { label: timer.label, seconds: Math.max(0, Math.ceil(timer.seconds)), warnBelowS: timer.warnBelowS ?? 30 } : null;
+        if (t === shown || (t && shown && t.label === shown.label && t.seconds === shown.seconds && t.warnBelowS === shown.warnBelowS)) return;
+        this.timer.value = shown;
+      },
     };
   }
 

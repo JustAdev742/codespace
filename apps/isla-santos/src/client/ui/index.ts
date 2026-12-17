@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { BootOptions } from '../boot';
 import { BUILD_LABEL } from '../core/build';
 import type { Context } from '../core/context';
-import { AudioToken, GameClockToken, HudToken, LocalPlayerToken, UiToken, WalletToken, WantedToken, WorldQueryToken, type HudApi, type UiApi } from '../core/contracts';
+import { AudioToken, GameClockToken, HudToken, LocalPlayerToken, UiToken, WalletToken, WantedToken, WorldDataToken, WorldQueryToken, type HudApi, type UiApi } from '../core/contracts';
 import { registerDebug } from '../core/debug';
 import { canTurnStage, phoneDevice, planStage, setStageTurn } from '../core/device';
 import { Phase, type Engine, type System } from '../core/engine';
@@ -252,6 +252,11 @@ class UiSystem implements System {
     const ui = this.env.ui;
     const input = this.#input;
     this.#syncDevice();
+    // The map and minimap show the plan's trunk roads until the generated streets exist.
+    if (!this.env.model.hasNetwork) {
+      const world = this.#ctx.tryGet(WorldDataToken);
+      if (world) this.env.model.useNetwork(world.roads.edges);
+    }
 
     // --- global UI actions -----------------------------------------------------------
     if (input.pressed('debugOverlay')) ui.debugOverlay.value = !ui.debugOverlay.value;
@@ -304,7 +309,7 @@ class UiSystem implements System {
     // --- minimap at ~30 Hz -------------------------------------------------------------
     this.#mapAcc += realDt;
     if (this.#mapAcc >= 1 / 30 && !screen) {
-      this.minimap.draw({ x: focus.x, z: focus.z, heading: focus.heading, cameraHeading: this.#camHeading, speed }, ui.blips.values(), ui.waypoint, this.#mapAcc);
+      this.minimap.draw({ x: focus.x, z: focus.z, heading: focus.heading, cameraHeading: this.#camHeading, speed }, ui.blips.values(), ui.waypoint, ui.route, this.#mapAcc);
       this.#mapAcc = 0;
     }
 

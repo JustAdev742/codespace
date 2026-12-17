@@ -21,6 +21,9 @@ finger and go away for a key or a controller.
 | Map / pause | M / Esc | Back / Start |
 | Performance overlay | F3 | |
 
+Jobs: walk into a yellow glowing cylinder on the street to take one (a car must roll to a stop in
+it); follow the yellow GPS line on the minimap to each stop. See [missions](MISSIONS.md).
+
 Keys can be rebound under Pause → Controls. Where the page cannot capture the mouse (an embedded
 demo), hold a mouse button on the game to look around.
 

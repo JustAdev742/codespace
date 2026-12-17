@@ -68,8 +68,9 @@ export const MISSIONS: readonly MissionDef[] = [
   mission({
     id: 'mission:paper_trail', name: 'Paper Trail', kind: 'job',
     summary: 'Collect a ledger from a nervous clerk behind Pacific Trust and drop it at a Mission Row laundromat before anyone notices it is gone.',
-    checkpoints: [cp('Pacific Trust loading bay', 'downtown', -180, 260), cp('Suds & Sons laundromat', 'mission_row', 1350, 1500)],
-    basePayout: 3_500, xp: 450, timeLimitS: 600, parS: 150, requires: [], minLevel: 1, cooldownS: 60,
+    // The bank's back apron on 13th St, and the shop facing Mission Avenue whose door is at (1329.9, 1493.8).
+    checkpoints: [cp('Pacific Trust loading bay', 'downtown', -180, 313), cp('Suds & Sons laundromat', 'mission_row', 1327.6, 1493.8)],
+    basePayout: 3_500, xp: 450, timeLimitS: 600, parS: 200, requires: [], minLevel: 1, cooldownS: 60,
   }),
   mission({
     id: 'mission:harbor_run', name: 'Harbor Run', kind: 'job',

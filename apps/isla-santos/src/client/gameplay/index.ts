@@ -8,6 +8,9 @@ import { FiringRange } from './combat/range';
 import { CombatSystem } from './combat/system';
 import { CombatTargetsToken } from './combat/targets';
 import { WeaponModels } from './combat/weaponModels';
+import { GpsSystem } from './gps/system';
+import { JOBS } from './missions/jobs';
+import { MissionSystem } from './missions/system';
 import { FollowCameraToken, ThirdPersonCamera } from './player/camera';
 import { playerOptions, PlayerSystem } from './player/player';
 import { RemoteAvatarSystem } from './player/remote';
@@ -43,8 +46,9 @@ function trafficMultiplier(boot: BootOptions): number | null {
  * on-foot combat, remote player avatars, and, while no world system is registered, the test
  * range with a car park and a firing range. `?vehicle=<id>` puts a car beside the player's
  * spawn; `?weapons=all` (or a comma-separated list of weapon ids) arms the player on the island.
- * On the island, ambient traffic and parked cars (`?traffic=off` or a multiplier).
- * Pedestrians, police, missions and interiors register here too.
+ * On the island, ambient traffic and parked cars (`?traffic=off` or a multiplier), the GPS line
+ * to the waypoint, and in single-player the jobs (missions/). Pedestrians, police and interiors
+ * register here too.
  */
 export async function registerGameplay(boot: BootOptions): Promise<void> {
   const { engine } = boot;
@@ -83,7 +87,9 @@ export async function registerGameplay(boot: BootOptions): Promise<void> {
 
   // Traffic after the vehicles (it turns its cars into Vehicles when something disturbs them).
   const traffic = onRange || !ctx.has(WorldDataToken) ? null : trafficMultiplier(boot);
-  if (traffic !== null) ctx.provide(TrafficToken, engine.add(new TrafficSystem({ multiplier: traffic })));
+  const trafficSystem = traffic !== null ? ctx.provide(TrafficToken, engine.add(new TrafficSystem({ multiplier: traffic }))) : null;
+  // The GPS line to the waypoint, along the roads (traffic's lane graph when it runs).
+  if (!onRange && ctx.has(WorldDataToken)) engine.add(new GpsSystem(() => trafficSystem?.graph ?? null));
 
   const library = ctx.provide(CharacterLibraryToken, new CharacterLibrary());
   // Start loading the player's model while the rest of the game boots.
@@ -115,4 +121,7 @@ export async function registerGameplay(boot: BootOptions): Promise<void> {
   ctx.provide(CombatToken, combat);
   ctx.provide(CombatTargetsToken, combat.targets);
   if (onRange) engine.add(new FiringRange(combat, library, weaponModels));
+
+  // Jobs on the island, in single-player (online, the server runs the missions: not yet here).
+  if (!onRange && boot.mode !== 'online') engine.add(new MissionSystem(JOBS));
 }
