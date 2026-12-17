@@ -49,7 +49,10 @@ Branch `r2/living-s1`. Keep this file current. Design, measured costs and limits
   never the same model with the same look twice in sight. Drivers get out on `vehicle:taken`.
 - Parked cars in estate driveways (plans have `BuildingPlan.driveway`, the client does not draw
   driveways yet); the plans have no car parks.
-- Night and rain with the real sky lane once it is merged (until then `trafficEnv` darkroom).
+- Rain: the sky lane's clock and night are real now (`setTime`), but `EnvironmentApi.wetness()`
+  is 0 until its weather stage; wet grip and wet driving are tested with `trafficEnv`.
+- Drivers and pedestrians from `src/client/people` (PeopleToken, merged 17 Dec): the nearest two
+  dozen as full people, a person costs about 8 draw calls and 40-60k triangles.
 
 ## Known problems
 - About 0.3 % of connectors (tiny edges between overlapping junction boxes) meet their lanes at
