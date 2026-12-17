@@ -95,32 +95,49 @@ product-level Trail score or time on the calibration set without hurting the oth
    MBR-exec idea of Shi et al., 2022); tests written by the model in a separate context
    (CodeT). Decision by catch rate and false-alarm rate on a development set of coding
    tasks.
-3. **Checks for exact instructions.** Word and sentence counts, forbidden letters, required
-   formats and lengths can be verified mechanically, the way Trail's own graders do. A failed
-   constraint then triggers a retry or the larger model instead of being delivered. Decision
-   by catch rate and false alarms on the calibration set's instruction tasks.
-4. **Classifying reasoning puzzles correctly.** In the product run (`MEASUREMENTS.md`,
-   section 6) several multi-step word problems were classified as general conversation and
-   answered by the smallest model without a check. The fix is to be developed on examples
-   written for the purpose, not on Trail's tasks, so that Trail stays a fair test.
-5. **Reasoning budgets per kind and model**, treated by the planner as alternatives with
+3. **Checks for exact instructions. Built.** Assay's instruction checker reads requirements a
+   request states plainly (counts of words, sentences, paragraphs, bullets and numbered items;
+   case; forbidden words and letters; no commas; required words; start and end; quotes,
+   titles, postscripts, highlights, placeholders; JSON only) and checks the reply; a broken
+   one goes back to the model with what was wrong. It refuses to judge what it cannot read
+   reliably (text in quotes or code, counts of parts, approximate counts, counts when the
+   request dictates an answer-line template). It is written from its own examples, not from
+   Trail's graders. Its catch and false-alarm rates are to be measured by calibration
+   (`MEASUREMENTS.md`, section 7). Not covered yet: line and character counts, response
+   language, named sections.
+4. **Classifying reasoning puzzles correctly. Done.** In the first product run several
+   multi-step word problems were classified as general conversation and answered by the
+   smallest model without a check. The classifier now weighs the facts a question states, the
+   conversation's earlier messages, and questions about a supplied passage; the rules were
+   written on examples made for the purpose, and Trail was used only to confirm that the
+   misread tasks are now read correctly (which means a later Trail run has seen them).
+5. **A second opinion from a program.** Built for maths: the model writes a short program
+   that computes the answer from the request, the sandbox runs it, and a disagreement sends the
+   answer back. Programs that print a value typed in by hand, print nothing, or fail are no
+   evidence. Built for logic puzzles, with a program that tries every arrangement; whether
+   it stays on is decided on `eval/tasks/dev-reason.json`, 36 generated puzzles whose answers
+   are proved unique by exhaustive search.
+6. **Reasoning budgets per kind and model**, treated by the planner as alternatives with
    measured cost and benefit, instead of fixed per mode, and majority voting over several
    short answers (self-consistency) where the answer is a number or a choice.
-6. **A learned classifier** trained on accumulated route cards, replacing the rules.
-7. **Adapters** (LoRA) for the small tiers, trained on transcripts that passed Assay's
+7. **A learned classifier** trained on accumulated route cards, replacing the rules.
+8. **Adapters** (LoRA) for the small tiers, trained on transcripts that passed Assay's
    checks: calculator use, repair after a traceback, strict JSON, tool calls. Described in
-   `MODELS.md`, section 5.
-8. **A support checker** for document answers: a small cross-encoder that scores whether
+   `MODELS.md`, section 5. Training on the device itself is not practical yet: the trainer in
+   the pinned llama.cpp (`examples/training`) does full-parameter training of FP32 models only
+   and is marked work in progress, so adapters need a graphics card and a separate training
+   tool, with the result shipped as a GGUF adapter.
+9. **A support checker** for document answers: a small cross-encoder that scores whether
    each sentence is backed by a cited passage.
-9. **Speculative decoding** on machines with a graphics card, where published gains exist.
-   On CPU it is expected not to help (both models compete for memory bandwidth); measure
-   before deciding.
-10. **Larger tiers.** Run Boulder and the Summit models through measurement, calibration
-   and Trail on hardware that fits them.
-11. **A harder Trail.** Claude Opus 5.5 solved 99 to 100 of the 101 tasks, so Trail can
-   show how far a local configuration is from that ceiling but cannot rank models near it.
-   Add multi-file coding tasks with hidden tests, longer chains of reasoning, and documents
-   longer than the default context.
+10. **Speculative decoding** on machines with a graphics card, where published gains exist.
+    On CPU it is expected not to help (both models compete for memory bandwidth); measure
+    before deciding.
+11. **Larger tiers.** Run Boulder and the Summit models through measurement, calibration
+    and Trail on hardware that fits them.
+12. **A harder Trail.** Claude Opus 5.5 solved 99 to 100 of the 101 tasks, so Trail can
+    show how far a local configuration is from that ceiling but cannot rank models near it.
+    Add multi-file coding tasks with hidden tests, longer chains of reasoning, and documents
+    longer than the default context.
 
 ## Performance: experiments queued
 

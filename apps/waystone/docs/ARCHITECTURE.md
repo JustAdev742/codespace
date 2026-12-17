@@ -64,7 +64,9 @@ None of the ingredients is new. Model cascades with a learned stopping rule were
 in FrugalGPT (Chen et al., 2023) and learned routers in RouteLLM (Ong et al., 2024).
 Offloading computation to an interpreter is the idea of PAL (Gao et al., 2023), selecting
 code by running it is CodeT (Chen et al., 2022), and sampling several answers is
-self-consistency (Wang et al., 2022). Those systems route between hosted models with
+self-consistency (Wang et al., 2022). Translating a puzzle into a program that a solver or a
+search settles is Logic-LM (Pan et al., 2023) and SatLM (Ye et al., 2023), and checking
+verifiable instructions mechanically is how IFEval (Zhou et al., 2023) grades them. Those systems route between hosted models with
 per-token prices. What this project contributes is the combination on a personal device,
 where the constraints are memory, battery and seconds rather than dollars:
 
@@ -76,6 +78,8 @@ where the constraints are memory, battery and seconds rather than dollars:
 | An arithmetic audit that recomputes sums a model wrote in prose | Built |
 | Tests written from the request alone, without seeing the code, run against every version; in Max mode the version that does best is kept (after CodeT) | Built |
 | A quantitative answer worked out a second time by a program the model writes, run in the sandbox (after PAL) | Built |
+| A logic puzzle solved a second time by a program that tries every arrangement against the stated facts (after Logic-LM and SatLM, without a solver library) | Built; default to be decided on a development set |
+| Requirements a request states exactly (counts, case, forbidden letters, endings, formats) checked mechanically, and a broken one sent back with what was wrong | Built |
 | A speed predictor from one memory-bandwidth probe (the "bandwidth law") | Built, constant fitted on one machine |
 | Conversations stored independently of any model (Waypoint), so the model can change between two messages | Built |
 | A coding agent whose "verified" means a build or test succeeded after its last edit | Built |
@@ -196,7 +200,7 @@ This formula has consequences that a fixed "small model first" rule does not:
 
 | Strategy | Used for | What happens |
 |---|---|---|
-| direct | chat, writing, facts | Answer; reasoning tokens if the mode allows |
+| direct | chat, writing, facts, reasoning | Answer; reasoning tokens if the mode allows. A reasoning puzzle with a short answer (a name, a day, a place) is also handed to a program that tries every arrangement, keeps those consistent with the stated facts and prints the answer they share; a search that finds none, or several answers, is no evidence. Requirements the request states exactly ("in exactly two sentences", "without the letter q", "end with a question mark") are checked on instruction, writing and summary requests; a broken one is sent back with what was wrong |
 | calc | arithmetic | The model is given an exact calculator and calls it for every operation. It also writes a short program that computes the answer from the request; the sandbox runs it and the two answers are compared. A program that fails, prints nothing, or prints a result typed into it rather than computed (the small models' habit is `print("Answer: 12557")` after working it out in comments) counts as no evidence, and one more program is asked for. Disagreement sends the answer back to be worked through again; it is never settled in the program's favour by itself |
 | code_check | writing code, debugging | The code is run in the sandbox: smoke checks derived from the request, the tests the request states, and otherwise tests the model writes from the request without seeing the code. A crash is sent back for repair; a disagreement with written tests, which may be wrong themselves, hands the task on. In Max mode four versions are written and the one that does best on the tests, and agrees most with the others, is kept |
 | structured | extraction | The reply must parse as JSON, and where a schema is supplied the engine constrains output to it |

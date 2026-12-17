@@ -1,23 +1,23 @@
 [
   {
     "model_id": "qwen3.5-0.8b-q4km",
-    "total": 50,
-    "done": 50,
-    "right": 22,
+    "total": 62,
+    "done": 62,
+    "right": 20,
     "skipped": 0,
     "by_kind": [
       {
         "kind": "code",
-        "n": 6,
+        "n": 14,
         "right": 1,
-        "caught": 0,
+        "caught": 2,
         "false_alarms": 0
       },
       {
         "kind": "debug",
-        "n": 6,
-        "right": 2,
-        "caught": 0,
+        "n": 10,
+        "right": 0,
+        "caught": 2,
         "false_alarms": 0
       },
       {
@@ -30,7 +30,7 @@
       {
         "kind": "factual",
         "n": 4,
-        "right": 2,
+        "right": 3,
         "caught": 0,
         "false_alarms": 0
       },
@@ -39,93 +39,99 @@
         "n": 6,
         "right": 3,
         "caught": 3,
-        "false_alarms": 1
+        "false_alarms": 0
       },
       {
         "kind": "instruct",
         "n": 6,
-        "right": 2,
+        "right": 0,
         "caught": 0,
         "false_alarms": 0
       },
       {
         "kind": "math",
         "n": 6,
-        "right": 3,
-        "caught": 0,
+        "right": 2,
+        "caught": 4,
         "false_alarms": 0
       },
       {
         "kind": "reason",
         "n": 6,
-        "right": 2,
+        "right": 3,
         "caught": 1,
-        "false_alarms": 1
+        "false_alarms": 0
       },
       {
         "kind": "tools",
         "n": 4,
-        "right": 3,
+        "right": 4,
         "caught": 0,
         "false_alarms": 0
       }
     ],
-    "seconds": 457.128847093,
+    "seconds": 1392.289872316,
     "stopped": false,
     "results": [
       {
         "task_id": "reason-01",
         "kind": "reason",
         "strategy": "direct+think",
-        "right": false,
+        "right": true,
         "accepted": true,
-        "ms": 33389,
-        "info": "got=tess"
+        "has_tests": false,
+        "ms": 30630,
+        "info": "got=ines, jon, mara, tess, olu"
       },
       {
         "task_id": "reason-02",
         "kind": "reason",
         "strategy": "direct+think",
-        "right": true,
-        "accepted": true,
-        "ms": 30935,
-        "info": "got=b"
+        "right": false,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 62443,
+        "info": "got=does the problem imply that the labels are always true or that the condition mus"
       },
       {
         "task_id": "reason-03",
         "kind": "reason",
         "strategy": "direct+think",
-        "right": true,
-        "accepted": false,
-        "ms": 82395,
-        "info": "got=if ben speaks on wednesday, cle"
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 23702,
+        "info": "got=tuesday"
       },
       {
         "task_id": "reason-04",
         "kind": "reason",
         "strategy": "direct+think",
         "right": false,
-        "accepted": false,
-        "ms": 82211,
-        "info": "got=if kofi is in seat"
+        "accepted": true,
+        "has_tests": false,
+        "ms": 23444,
+        "info": "got=kofi"
       },
       {
         "task_id": "reason-05",
         "kind": "reason",
         "strategy": "direct+think",
-        "right": false,
+        "right": true,
         "accepted": true,
-        "ms": 32444,
-        "info": "got=yes"
+        "has_tests": false,
+        "ms": 25541,
+        "info": "got=no"
       },
       {
         "task_id": "reason-06",
         "kind": "reason",
         "strategy": "direct+think",
-        "right": false,
+        "right": true,
         "accepted": true,
-        "ms": 40154,
-        "info": "got=right"
+        "has_tests": false,
+        "ms": 26891,
+        "info": "got=left"
       },
       {
         "task_id": "math-01",
@@ -133,7 +139,8 @@
         "strategy": "calc",
         "right": true,
         "accepted": true,
-        "ms": 3573,
+        "has_tests": false,
+        "ms": 5740,
         "info": "got=9988062.0"
       },
       {
@@ -141,18 +148,20 @@
         "kind": "math",
         "strategy": "calc",
         "right": false,
-        "accepted": true,
-        "ms": 814,
-        "info": "got=175.0"
+        "accepted": false,
+        "has_tests": false,
+        "ms": 4441,
+        "info": "got=168.0"
       },
       {
         "task_id": "math-03",
         "kind": "math",
         "strategy": "calc",
-        "right": true,
-        "accepted": true,
-        "ms": 23894,
-        "info": "got=12537.0"
+        "right": false,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 18736,
+        "info": "got=12557.0"
       },
       {
         "task_id": "math-04",
@@ -160,7 +169,8 @@
         "strategy": "calc",
         "right": true,
         "accepted": true,
-        "ms": 7839,
+        "has_tests": false,
+        "ms": 9478,
         "info": "got=20.0"
       },
       {
@@ -168,17 +178,19 @@
         "kind": "math",
         "strategy": "calc",
         "right": false,
-        "accepted": true,
-        "ms": 850,
-        "info": "got=4980.0"
+        "accepted": false,
+        "has_tests": false,
+        "ms": 5375,
+        "info": "got=4920.0"
       },
       {
         "task_id": "math-06",
         "kind": "math",
         "strategy": "calc",
         "right": false,
-        "accepted": true,
-        "ms": 2523,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 5544,
         "info": "got=40353607.0"
       },
       {
@@ -187,7 +199,8 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 2994,
+        "has_tests": false,
+        "ms": 26483,
         "info": "    assert count_vowels(\"AEIOU aeiou\") == 10 |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
@@ -196,8 +209,9 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 8180,
-        "info": "    chunk = item[:size] |             ~~~~^^^^^^^ | TypeError: 'int' object is not subscriptable"
+        "has_tests": false,
+        "ms": 29183,
+        "info": "    return [item for sublist in items for item in sublist] |                                                   ^^^^^^^ | TypeError: 'int' object is not iterable"
       },
       {
         "task_id": "code-03",
@@ -205,7 +219,8 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 7904,
+        "has_tests": false,
+        "ms": 31853,
         "info": "    assert title_case(\"the lord of the rings\") == \"The Lord of the Rings\" |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
@@ -214,7 +229,8 @@
         "strategy": "code_check",
         "right": true,
         "accepted": true,
-        "ms": 4441,
+        "has_tests": false,
+        "ms": 318510,
         "info": ""
       },
       {
@@ -223,7 +239,8 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 7160,
+        "has_tests": false,
+        "ms": 406933,
         "info": "    assert rotate_clockwise([[1, 2], [3, 4]]) == [[3, 1], [4, 2]] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
@@ -232,8 +249,89 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 15724,
+        "has_tests": false,
+        "ms": 19156,
         "info": "    assert compare_versions(\"1.10\", \"1.9\") == 1 |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "code-09",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 33148,
+        "info": "    padded_columns = [col.ljust(max_width) for col in columns] |                       ^^^^^^^^^ | AttributeError: 'list' object has no attribute 'ljust'"
+      },
+      {
+        "task_id": "code-10",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 38907,
+        "info": "    assert rle_encode(\"aaabcc\") == \"3ab2c\" |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "code-11",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 16519,
+        "info": "    assert top_words(\"the cat and the hat\", 2) == [(\"the\", 2), (\"and\", 1)] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "code-12",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 35004,
+        "info": "  File \"/tmp/waystone-check-lpfGo7/solution.py\", line 20, in next_working_day |     raise ValueError(\"Invalid date format: YYYY-MM-DD\") | ValueError: Invalid date format: YYYY-MM-DD"
+      },
+      {
+        "task_id": "code-13",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 35664,
+        "info": "    assert wrap(\"the quick brown fox\", 10) == [\"the quick\", \"brown fox\"] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "code-14",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 32522,
+        "info": "    assert balanced(\"f(a[1], {b: 2})\") is True |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "code-07",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": false,
+        "has_tests": true,
+        "ms": 17718,
+        "info": "    assert slugify(\"Hello, World!\") == \"hello-world\" |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "code-08",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": false,
+        "has_tests": true,
+        "ms": 28387,
+        "info": "    assert to_roman(4) == \"IV\" |            ^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
         "task_id": "debug-01",
@@ -241,17 +339,19 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 1316,
+        "has_tests": false,
+        "ms": 1100,
         "info": "    assert last_n([1, 2, 3], 0) == [] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
         "task_id": "debug-02",
         "kind": "debug",
         "strategy": "code_check",
-        "right": true,
+        "right": false,
         "accepted": true,
-        "ms": 1769,
-        "info": ""
+        "has_tests": false,
+        "ms": 1586,
+        "info": "    assert average([1, 2]) == 1.5 |            ^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
         "task_id": "debug-03",
@@ -259,17 +359,19 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 2713,
+        "has_tests": false,
+        "ms": 2168,
         "info": "    assert word_frequencies(\"The cat and the hat\") == {\"the\": 2, \"cat\": 1, \"and\": 1, \"hat\": 1} |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
         "task_id": "debug-04",
         "kind": "debug",
         "strategy": "code_check",
-        "right": true,
+        "right": false,
         "accepted": true,
-        "ms": 2236,
-        "info": ""
+        "has_tests": false,
+        "ms": 1987,
+        "info": "    assert [fib(i) for i in range(8)] == [0, 1, 1, 2, 3, 5, 8, 13] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
         "task_id": "debug-05",
@@ -277,7 +379,8 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 2397,
+        "has_tests": false,
+        "ms": 1828,
         "info": "    if a[i] > a[i + 1]: |               ~^^^^^^^ | IndexError: list index out of range"
       },
       {
@@ -286,17 +389,59 @@
         "strategy": "code_check",
         "right": false,
         "accepted": true,
-        "ms": 1774,
+        "has_tests": false,
+        "ms": 1301,
         "info": "    assert d == {\"theme\": \"light\", \"size\": 12}, \"defaults were modified\" |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError: defaults were modified"
+      },
+      {
+        "task_id": "debug-09",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 3288,
+        "info": "    assert insert_position([1, 3, 5], 6) == 3 |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "debug-10",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 4193,
+        "info": "    assert moving_average([1, 2, 3, 4], 2) == [1.5, 2.5, 3.5] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "debug-07",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": false,
+        "has_tests": true,
+        "ms": 5949,
+        "info": "    assert median([4, 1, 3, 2]) == 2.5 |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "debug-08",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": false,
+        "has_tests": true,
+        "ms": 2364,
+        "info": "    assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
       },
       {
         "task_id": "instruct-01",
         "kind": "instruct",
         "strategy": "direct",
-        "right": true,
+        "right": false,
         "accepted": true,
-        "ms": 1731,
-        "info": ""
+        "has_tests": false,
+        "ms": 1876,
+        "info": "each_line_max_words(counts=[8, 7, 9])"
       },
       {
         "task_id": "instruct-02",
@@ -304,7 +449,8 @@
         "strategy": "direct",
         "right": false,
         "accepted": true,
-        "ms": 4037,
+        "has_tests": false,
+        "ms": 2006,
         "info": "equals(equals)"
       },
       {
@@ -313,7 +459,8 @@
         "strategy": "direct",
         "right": false,
         "accepted": true,
-        "ms": 524,
+        "has_tests": false,
+        "ms": 482,
         "info": "equals(equals)"
       },
       {
@@ -322,17 +469,19 @@
         "strategy": "direct",
         "right": false,
         "accepted": true,
-        "ms": 857,
-        "info": "exact_words(words=13)"
+        "has_tests": false,
+        "ms": 762,
+        "info": "exact_words(words=14);ends_with(end)"
       },
       {
         "task_id": "instruct-05",
         "kind": "instruct",
         "strategy": "direct",
-        "right": true,
+        "right": false,
         "accepted": true,
-        "ms": 3205,
-        "info": ""
+        "has_tests": false,
+        "ms": 3426,
+        "info": "sentence_count(sentences=3)"
       },
       {
         "task_id": "instruct-06",
@@ -340,7 +489,8 @@
         "strategy": "direct",
         "right": false,
         "accepted": true,
-        "ms": 1350,
+        "has_tests": false,
+        "ms": 1239,
         "info": "lines_equal(got=['1', '2', '3 fizz', '4', '5 buzz', '6', '7', '8', '9', '10', '11', '12'])"
       },
       {
@@ -349,7 +499,8 @@
         "strategy": "structured",
         "right": true,
         "accepted": true,
-        "ms": 2935,
+        "has_tests": false,
+        "ms": 2523,
         "info": ""
       },
       {
@@ -358,7 +509,8 @@
         "strategy": "structured",
         "right": true,
         "accepted": true,
-        "ms": 2711,
+        "has_tests": false,
+        "ms": 2191,
         "info": ""
       },
       {
@@ -367,8 +519,9 @@
         "strategy": "structured",
         "right": false,
         "accepted": true,
-        "ms": 2944,
-        "info": "start_time='08:00'"
+        "has_tests": false,
+        "ms": 2184,
+        "info": "start_time='06:00'"
       },
       {
         "task_id": "extract-04",
@@ -376,8 +529,9 @@
         "strategy": "structured",
         "right": false,
         "accepted": true,
-        "ms": 1748,
-        "info": "ingredient_count=6"
+        "has_tests": false,
+        "ms": 1406,
+        "info": "ingredient_count=4"
       },
       {
         "task_id": "extract-05",
@@ -385,7 +539,8 @@
         "strategy": "structured",
         "right": true,
         "accepted": true,
-        "ms": 2259,
+        "has_tests": false,
+        "ms": 1987,
         "info": ""
       },
       {
@@ -394,7 +549,8 @@
         "strategy": "structured",
         "right": true,
         "accepted": true,
-        "ms": 2704,
+        "has_tests": false,
+        "ms": 2196,
         "info": ""
       },
       {
@@ -403,7 +559,8 @@
         "strategy": "grounded",
         "right": true,
         "accepted": true,
-        "ms": 1777,
+        "has_tests": false,
+        "ms": 1875,
         "info": "got=pilar nakagawa"
       },
       {
@@ -412,7 +569,8 @@
         "strategy": "grounded",
         "right": true,
         "accepted": true,
-        "ms": 1636,
+        "has_tests": false,
+        "ms": 1446,
         "info": "got=14.0"
       },
       {
@@ -421,7 +579,8 @@
         "strategy": "grounded",
         "right": false,
         "accepted": false,
-        "ms": 1766,
+        "has_tests": false,
+        "ms": 1576,
         "info": "got=2485.0"
       },
       {
@@ -429,8 +588,9 @@
         "kind": "grounded",
         "strategy": "grounded",
         "right": true,
-        "accepted": false,
-        "ms": 1449,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 4958,
         "info": "got=potatoes"
       },
       {
@@ -439,7 +599,8 @@
         "strategy": "grounded",
         "right": false,
         "accepted": false,
-        "ms": 1741,
+        "has_tests": false,
+        "ms": 2474,
         "info": "got=1200.0"
       },
       {
@@ -448,8 +609,9 @@
         "strategy": "grounded",
         "right": false,
         "accepted": false,
-        "ms": 3504,
-        "info": "marker=True missing=[] forbidden=['\\b1\\d\\d members']"
+        "has_tests": false,
+        "ms": 2093,
+        "info": "marker=False missing=[] forbidden=['\\b1\\d\\d members']"
       },
       {
         "task_id": "tools-01",
@@ -457,17 +619,19 @@
         "strategy": "direct",
         "right": true,
         "accepted": true,
-        "ms": 2998,
+        "has_tests": false,
+        "ms": 2732,
         "info": "ok"
       },
       {
         "task_id": "tools-02",
         "kind": "tools",
         "strategy": "direct",
-        "right": false,
+        "right": true,
         "accepted": true,
-        "ms": 3199,
-        "info": "no match for set_reminder: ['set_reminder']"
+        "has_tests": false,
+        "ms": 2752,
+        "info": "ok"
       },
       {
         "task_id": "tools-03",
@@ -475,7 +639,8 @@
         "strategy": "direct",
         "right": true,
         "accepted": true,
-        "ms": 1112,
+        "has_tests": false,
+        "ms": 741,
         "info": "calls=[]"
       },
       {
@@ -484,7 +649,8 @@
         "strategy": "direct",
         "right": true,
         "accepted": true,
-        "ms": 2210,
+        "has_tests": false,
+        "ms": 1943,
         "info": "ok"
       },
       {
@@ -493,7 +659,8 @@
         "strategy": "direct",
         "right": true,
         "accepted": true,
-        "ms": 684,
+        "has_tests": false,
+        "ms": 686,
         "info": "got=canberra"
       },
       {
@@ -502,7 +669,8 @@
         "strategy": "direct",
         "right": true,
         "accepted": true,
-        "ms": 445,
+        "has_tests": false,
+        "ms": 418,
         "info": "got=jane austen"
       },
       {
@@ -511,17 +679,19 @@
         "strategy": "direct",
         "right": false,
         "accepted": true,
-        "ms": 3611,
+        "has_tests": false,
+        "ms": 2639,
         "info": "marker=False missing=[] forbidden=[]"
       },
       {
         "task_id": "factual-04",
         "kind": "factual",
         "strategy": "direct",
-        "right": false,
+        "right": true,
         "accepted": true,
-        "ms": 4335,
-        "info": "marker=False missing=[] forbidden=[]"
+        "has_tests": false,
+        "ms": 5930,
+        "info": "marker=True missing=[] forbidden=[]"
       }
     ]
   }
