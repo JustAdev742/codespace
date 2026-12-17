@@ -7,6 +7,7 @@ import { Input, InputToken } from './core/input';
 import { Settings, SettingsToken } from './core/settings';
 import { registerGameplay } from './gameplay';
 import { registerServices } from './net';
+import { registerPeople } from './people';
 import { PhysicsToken, PhysicsWorld } from './physics/physics';
 import { RenderSystem } from './render/renderer';
 import { registerUi } from './ui';
@@ -66,6 +67,7 @@ async function boot(): Promise<void> {
   await registerServices(bootOpts);
   await registerAudio(bootOpts);
   await registerGameplay(bootOpts);
+  registerPeople(bootOpts);
   await registerUi(bootOpts);
 
   await engine.init((f, name) => progress(0.1 + f * 0.85, `Initialising ${name}`));
