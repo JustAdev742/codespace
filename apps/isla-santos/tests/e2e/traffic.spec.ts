@@ -220,6 +220,27 @@ test('traffic drives and obeys a signal; a parked car can be driven; a car that 
   expect(stopped.mode).toBe('halt');
   expect(Math.abs(stopped.speed)).toBeLessThan(0.5);
 
+  // --- a car with its driver can be taken: it leaves the traffic system and is the player's ---------
+  await call(page, 'enterVehicle');
+  await simulate(page, 2);
+  expect((await player(page)).mode).not.toBe('vehicle');
+  let queued: Car | null = null;
+  for (let i = 0; i < 60 && !queued; i++) {
+    await simulate(page, 1);
+    queued = (await carsAt(page, SPAWN.x, SPAWN.z, 220, 'rail')).find((q) => q.speed < 0.05 && (q.block === 'signal' || q.block === 'leader') && !q.inJunction) ?? null;
+  }
+  expect(queued, 'a traffic car standing in a queue').not.toBeNull();
+  const takenBefore = (await traffic(page)).counters.taken;
+  await getIn(page, queued!);
+  const driver = await player(page);
+  expect(driver.mode).toBe('vehicle');
+  expect(driver.vehicle?.modelId).toBe(queued!.model);
+  expect(await carById(page, queued!.id)).toBeNull();
+  expect((await traffic(page)).counters.taken).toBe(takenBefore + 1);
+  const mineNow = (await vehicles(page)).find((v) => v.driver === 'local')!;
+  expect(mineNow.paint).toBe(queued!.paint);
+  console.log(`took ${queued!.model} (car ${queued!.id}) from its driver while it waited (${queued!.block})`);
+
   const end = await traffic(page);
   console.log('at the end', JSON.stringify(end.counts), JSON.stringify(end.drivers), JSON.stringify(end.counters));
   expect(errors).toEqual([]);
