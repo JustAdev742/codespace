@@ -15,8 +15,9 @@
  * attributes of the body material (vehicles/paint.ts).
  *
  * Lit lamps add their halos to a glow batch of the fleet's own, and at night every car with its
- * lights on lays a pool of light on the road ahead: one more instanced quad, additive. That is
- * the cheap stand-in for headlights; only the car the player drives carries a real light.
+ * lights on lays a pool of light on the road ahead: one more instanced quad, additive, shaped
+ * like dipped beams and tinted by the model's lamps (halogen or LED). That is the cheap stand-in
+ * for headlights; only the car the player drives carries a real light.
  *
  * Nothing here allocates per frame. Geometry and base materials belong to the vehicle library
  * and the wheel caches; this class owns only its instanced meshes, attribute arrays and the
@@ -42,6 +43,15 @@ const FAR_RANGE = 120;
 /** Sphere around a car for view culling: generous, so shadows of cars just out of view stay. */
 const CULL_RADIUS = 7;
 const POOL_CAP = 128;
+/** Headlight pool: width and length of its quad (m), and its strength at the brightest point. */
+const POOL_W = 9;
+const POOL_L = 26;
+/**
+ * Scale of the radiance the pool adds (the shader's shape peaks at 0.67 of it). Under the night's
+ * exposure (3.1) that lifts dark asphalt from about 25 to 90 of 255 a few metres ahead of the
+ * bumper, as dipped beams do; 0.5 painted a white fan on the road.
+ */
+const POOL_STRENGTH = 0.038;
 
 export interface FleetStats {
   near: number;
@@ -138,28 +148,32 @@ function hullGeometry(def: VehicleDef): THREE.BufferGeometry {
 }
 
 const poolVertex = /* glsl */ `
-attribute float aStrength;
+attribute vec2 aPool;
 varying vec2 vUv;
-varying float vStrength;
+varying vec2 vPool;
 void main() {
   vUv = uv;
-  vStrength = aStrength;
+  vPool = aPool;
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4( position, 1.0 );
 }`;
 
 const poolFragment = /* glsl */ `
 varying vec2 vUv;
-varying float vStrength;
+varying vec2 vPool; // strength, lamp colour (0 halogen .. 1 LED)
 void main() {
-  // v runs away from the car: bright just ahead of the bumper, fading down the road; the beam
-  // widens as it goes and is soft at its edges.
+  // v runs from the bumper (0) down the road (1), u across it (0.5 on the car's axis). Dipped
+  // beams leave the first metre or two under the bonnet dark, are brightest a few metres ahead
+  // and fade towards their cut-off; they fan out from the width of the car to most of the road,
+  // with soft sides, and the kerb side (right) carries a little further.
   float along = vUv.y;
-  float width = mix( 0.34, 1.0, along );
-  float across = abs( vUv.x - 0.5 ) * 2.0 / width;
-  float side = 1.0 - smoothstep( 0.35, 1.0, across );
-  float reach = smoothstep( 0.0, 0.07, along ) * pow( 1.0 - along, 1.7 );
-  float a = side * reach * vStrength;
-  gl_FragColor = vec4( vec3( 1.0, 0.93, 0.78 ) * a, 1.0 );
+  float x = vUv.x - 0.5 - 0.04 * along;
+  float spread = mix( 0.1, 0.46, sqrt( along ) );
+  float across = x / spread;
+  float side = exp( -2.6 * across * across );
+  float reach = smoothstep( 0.02, 0.2, along ) * pow( 1.0 - along, 1.8 );
+  float a = side * reach * vPool.x;
+  vec3 tint = mix( vec3( 1.0, 0.85, 0.66 ), vec3( 0.9, 0.95, 1.0 ), vPool.y );
+  gl_FragColor = vec4( tint * a, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -180,7 +194,8 @@ export class Fleet {
   readonly #basis = new Float64Array(12);
   readonly #eye = new THREE.Vector3();
   readonly #pool: THREE.InstancedMesh;
-  readonly #poolStrength: Float32Array;
+  /** Per pool: strength and lamp colour. */
+  readonly #poolData: Float32Array;
   readonly #poolAttr: THREE.InstancedBufferAttribute;
   #nPool = 0;
   #time = 0;
@@ -209,9 +224,9 @@ export class Fleet {
     const quad = new THREE.PlaneGeometry(1, 1);
     quad.rotateX(-Math.PI / 2); // flat, +v towards -z (ahead of the car)
     quad.translate(0, 0, -0.5);
-    this.#poolStrength = new Float32Array(POOL_CAP);
-    this.#poolAttr = new THREE.InstancedBufferAttribute(this.#poolStrength, 1).setUsage(THREE.DynamicDrawUsage);
-    quad.setAttribute('aStrength', this.#poolAttr);
+    this.#poolData = new Float32Array(POOL_CAP * 2);
+    this.#poolAttr = new THREE.InstancedBufferAttribute(this.#poolData, 2).setUsage(THREE.DynamicDrawUsage);
+    quad.setAttribute('aPool', this.#poolAttr);
     const mat = new THREE.ShaderMaterial({
       name: 'headlight-pool', vertexShader: poolVertex, fragmentShader: poolFragment,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -376,7 +391,7 @@ export class Fleet {
       h.color[i * 3 + 1] = on ? paint[po + 1]! : stock[1];
       h.color[i * 3 + 2] = on ? paint[po + 2]! : stock[2];
       if ((lit || brake > 0.05) && d2 < 300 * 300) {
-        this.#glows(this.models[model]!.def, x, y, z, r0x, r0y, r0z, r1x, r1y, r1z, r2x, r2y, r2z, lit, brake > 0.05 ? 1 : 0, 0);
+        this.#glows(this.models[model]!, x, y, z, r0x, r0y, r0z, r1x, r1y, r1z, r2x, r2y, r2z, lit, brake > 0.05 ? 1 : 0, 0);
       }
       return;
     }
@@ -449,12 +464,12 @@ export class Fleet {
     // Lamps: halos, and at night a pool of light on the road.
     const blinking = blink !== 0 && blinkOn(this.#time + model * 0.37);
     if (lit || brake > 0.05 || blinking) {
-      this.#glows(b.def, x, y, z, b0x, b0y, b0z, b1x, b1y, b1z, b2x, b2y, b2z, lit, brake > 0.05 ? 1 : 0, blinking ? blink : 0);
+      this.#glows(this.models[model]!, x, y, z, b0x, b0y, b0z, b1x, b1y, b1z, b2x, b2y, b2z, lit, brake > 0.05 ? 1 : 0, blinking ? blink : 0);
     }
     if (lit && this.#night > 0.2 && d2 < 150 * 150 && this.#nPool < POOL_CAP) {
       const n = this.#nPool++;
       const front = b.def.body.length / 2 - 0.2;
-      const W = 6.5, L = 17;
+      const W = POOL_W, L = POOL_L;
       // Quad: x across, z along (it reaches from 0 to -1 ahead), lifted a little off the road.
       const m = this.#pool.instanceMatrix.array as Float32Array, o = n * 16;
       const ox = x - r2x * front + r1x * 0.07, oy = y - r2y * front + r1y * 0.07, oz = z - r2z * front + r1z * 0.07;
@@ -464,12 +479,13 @@ export class Fleet {
       m[o + 12] = ox; m[o + 13] = oy; m[o + 14] = oz; m[o + 15] = 1;
       // Fades in with the dark and out with distance.
       const d = Math.sqrt(d2);
-      this.#poolStrength[n] = 0.5 * Math.min(1, (this.#night - 0.2) / 0.5) * Math.min(1, (150 - d) / 40);
+      this.#poolData[n * 2] = POOL_STRENGTH * Math.min(1, (this.#night - 0.2) / 0.5) * Math.min(1, (150 - d) / 40);
+      this.#poolData[n * 2 + 1] = this.models[model]!.beam;
     }
   }
 
   #glows(
-    def: VehicleDef, x: number, y: number, z: number,
+    model: TrafficModel, x: number, y: number, z: number,
     b0x: number, b0y: number, b0z: number, b1x: number, b1y: number, b1z: number, b2x: number, b2y: number, b2z: number,
     headOn: boolean, braking: number, blink: number,
   ): void {
@@ -477,8 +493,12 @@ export class Fleet {
     B[0] = x; B[1] = y; B[2] = z;
     B[3] = b0x; B[4] = b0y; B[5] = b0z; B[6] = b1x; B[7] = b1y; B[8] = b1z; B[9] = b2x; B[10] = b2y; B[11] = b2z;
     const night = this.#night;
-    const lights = def.body.lights;
-    if (headOn) for (const p of lights.head) this.#lamp(p[0], p[1], p[2], 1, 0.9, 0.8, 0.66, 0.6 + 0.5 * night);
+    const lights = model.def.body.lights;
+    if (headOn) {
+      // Halogen warm, LED cold (TrafficModel.beam).
+      const k = model.beam, hr = 0.9 - 0.1 * k, hg = 0.8 + 0.06 * k, hb = 0.62 + 0.3 * k;
+      for (const p of lights.head) this.#lamp(p[0], p[1], p[2], 1, hr, hg, hb, 0.6 + 0.5 * night);
+    }
     const t = 0.25 * (headOn ? 1 : 0) + 0.45 * braking;
     if (t > 0) for (const p of lights.tail) this.#lamp(p[0], p[1], p[2], -1, t, t * 0.02, t * 0.01, 0.5 + 0.2 * night);
     if (blink) {
@@ -521,7 +541,7 @@ export class Fleet {
     this.#pool.count = this.#nPool;
     if (this.#nPool > 0) {
       touch(this.#pool.instanceMatrix, this.#nPool * 16);
-      touch(this.#poolAttr, this.#nPool);
+      touch(this.#poolAttr, this.#nPool * 2);
     }
     this.glow.end();
   }

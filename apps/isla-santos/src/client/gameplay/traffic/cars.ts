@@ -32,11 +32,21 @@ export interface TrafficModel {
   rearAxle: number;
   /** Linear rgb of the colour the model is textured in (for the distant hull). */
   stock: readonly [number, number, number];
+  /** Colour of its headlamps: 0 warm halogen .. 1 cool white LED. */
+  beam: number;
 }
 
 /** Factory colours as they look from afar (sRGB hex). */
 const STOCK: Record<TrafficModelId, number> = {
   halden_civica: 0x1e8fb4, brisa_sereno: 0xb4b8bd, vantor_ridgeback: 0x20452f, marlow_stallion_gt: 0xa8161c, solano_vela: 0xee6a12, atlas_courier: 0xe6e7e9,
+};
+
+/**
+ * Headlamp colour by model: the work van and the small hatchback have halogen bulbs, the newer
+ * and dearer cars LED units, so a street at night mixes warm and cold beams as a real one does.
+ */
+const BEAM: Record<TrafficModelId, number> = {
+  halden_civica: 0.15, brisa_sereno: 0.55, vantor_ridgeback: 0.8, marlow_stallion_gt: 0.9, solano_vela: 1, atlas_courier: 0,
 };
 
 const srgb = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -57,6 +67,7 @@ function model(id: TrafficModelId): TrafficModel {
   return {
     id, def, shape, halfL: b.length / 2, halfW: b.width / 2, frontAxle: -b.front.z, rearAxle: b.rear.z,
     stock: [srgb(((hex >> 16) & 255) / 255), srgb(((hex >> 8) & 255) / 255), srgb((hex & 255) / 255)],
+    beam: BEAM[id],
   };
 }
 
