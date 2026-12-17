@@ -304,6 +304,49 @@ task of it. Opus answered in about 2 seconds per task; the 4B model took a media
 seconds on these four cores, measured while they were also busy with other work (the 4B
 model writes 16 to 21 per cent faster on the quiet machine).
 
+### 5.1 HumanEval+: published coding problems
+
+Trail's 22 coding and debugging tasks no longer separate the frontier model from the larger
+local ones (section 4.1: Opus 22, Qwen3.6-35B-A3B 21, gpt-oss-20b 20). A second, larger set
+gives the coding comparison more room: HumanEval+ from EvalPlus, the 164 HumanEval problems
+with about 80 times as many test inputs per problem, built by `eval/build_humanevalplus.py`
+from a pinned revision of the dataset (SHA-256 checked). One problem is left out
+(HumanEval/32, whose test no program can pass), so the set has 163. Each problem asks for the
+function with EvalPlus's own instruction for chat models, and is graded by running the
+dataset's `check` function against the reply's code in the sandbox.
+
+**Caveat: these problems are public and five years old.** Every model measured may have seen
+them, or close variants, in training. A score here says how a model does on well-known
+function-level problems, not on new work; the agentic benchmark in preparation (Trail
+Projects, new multi-file tasks written for Waystone) is the test of new work.
+
+| Run | Passed | 95% interval | Output tokens | Cost at list price | Median time per task |
+|---|---|---|---|---|---|
+| Claude Opus 5.5, effort low (`eval/results/hep-ref-opus-5.5-low`) | 155 of 163 | 91–97% | 65,580 | $1.45 | 3.2 s |
+
+Run on 17 December 2026 between 04:04 and 04:07 UTC, three requests at a time, every reply
+served by `claude-opus-5-5`, with the same conditions as above (adaptive thinking, no system
+prompt, refusal fallbacks off). **Its eight misses are edge cases where the problem statement
+and the tests disagree or say nothing, not careless errors.** In each case the first failing
+input was run again in the sandbox to confirm the cause:
+
+- `HumanEval/22` and `HumanEval/151`: it treated `True` and `False` as integers, which they
+  are in Python; the tests expect booleans to be left out.
+- `HumanEval/99`: it computed the exact answer for a 19-digit decimal string
+  (-578000000007654321); the tests expect the value the reference solution gets by going
+  through a float (-578000000007654272).
+- `HumanEval/125`: splitting on commas, it dropped an empty string the tests keep.
+- `HumanEval/91`, `HumanEval/124`, `HumanEval/132` and `HumanEval/141`: it gave the opposite
+  verdict on an input whose answer the docstring does not settle (a sentence count of 1
+  against 0, `True` against `False`, "No" against "Yes"), following the docstring's wording
+  where the tests follow the reference implementation.
+
+About 95 per cent is therefore close to the ceiling a careful model can reach on this set
+without adopting the reference implementation's quirks. The local runs are queued: the 4B
+model alone, the two 35B-A3B mixture-of-experts models alone, and Waystone with the 4B model
+in Balanced mode, where the examples in each problem's docstring become tests that Assay runs
+before an answer is accepted.
+
 ## 6. Waystone: routing and checks
 
 The whole product, answering Trail through its own API (`eval/run_product.py`): Balanced
