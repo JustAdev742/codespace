@@ -257,6 +257,7 @@ const CHECK_LABEL: Record<string, string> = {
   calculator: 'Calculator',
   examples: 'Tests written from the request',
   program: 'Worked out again by a program',
+  instructions: 'Stated requirements',
   runs: 'Code runs',
   tests: 'Build or tests',
   syntax: 'Syntax',

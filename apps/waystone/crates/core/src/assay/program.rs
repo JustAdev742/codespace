@@ -35,20 +35,51 @@ if isinstance(last, ast.Expr) and not (isinstance(last.value, ast.Constant) and 
 exec(compile(tree, "program.py", "exec"), {"__name__": "__main__", "__file__": "program.py"})
 "#;
 
+/// How the program is to reach its answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Approach {
+    /// Compute a quantity from the facts: word problems, calendar and unit arithmetic.
+    Compute,
+    /// Try every possibility and keep those consistent with the facts: orderings, seatings,
+    /// schedules, truth-tellers and liars. Small models slip in long chains of deduction; an
+    /// exhaustive search over a few hundred arrangements does not.
+    Search,
+}
+
+/// Printed by a search program when the arrangements consistent with the facts disagree.
+pub const AMBIGUOUS: &str = "AMBIGUOUS";
+
 /// The prompt for the program: the request, quoted, and what to print.
-pub fn writer_prompt(request: &str) -> (String, String) {
+pub fn writer_prompt(request: &str, approach: Approach) -> (String, String) {
     let system = "You solve problems by writing short Python programs. A program computes the answer from the facts \
                   in the problem, step by step, and prints it."
         .to_string();
-    let user = format!(
-        "<problem>\n{}\n</problem>\n\nWrite a Python 3 program (standard library only) that works out the answer to this \
-         problem from the facts it gives and prints only the final answer on its last line: a number, or a single word \
-         or name when the answer is not a number. Let the program do every calculation: put the facts in as variables \
-         and compute from them, never type in a result you worked out yourself. Print nothing else and read no input. \
-         Reply with one ```python code block.",
-        request.trim()
-    );
+    let user = match approach {
+        Approach::Compute => format!(
+            "<problem>\n{}\n</problem>\n\nWrite a Python 3 program (standard library only) that works out the answer to this \
+             problem from the facts it gives and prints only the final answer on its last line: a number, or a single word \
+             or name when the answer is not a number. Let the program do every calculation: put the facts in as variables \
+             and compute from them, never type in a result you worked out yourself. Print nothing else and read no input. \
+             Reply with one ```python code block.",
+            request.trim()
+        ),
+        Approach::Search => format!(
+            "<problem>\n{}\n</problem>\n\nWrite a Python 3 program (standard library only) that solves this by trying every \
+             possibility: generate every possible arrangement or assignment (with itertools), keep only those that satisfy \
+             every fact stated in the problem, each written as a check in the program, and print the answer to the question \
+             from the arrangements that remain. If they do not all give the same answer, print the word {AMBIGUOUS}. Print \
+             only the final answer on the last line and read no input. Reply with one ```python code block.",
+            request.trim()
+        ),
+    };
     (system, user)
+}
+
+/// A printed value that answers nothing: a search that found no consistent arrangement, or
+/// several with different answers.
+pub fn inconclusive(printed: &str) -> bool {
+    let v = printed.trim().trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    v.is_empty() || matches!(v.as_str(), "ambiguous" | "none" | "null" | "no solution" | "unknown" | "nan")
 }
 
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -122,7 +153,7 @@ pub fn stated_answer(text: &str) -> Option<String> {
 /// What the program printed as its answer: its last line of output, without an "Answer:" or
 /// "The answer is" in front.
 pub fn printed_answer(stdout: &str) -> Option<String> {
-    let line: String = stdout.lines().map(str::trim).filter(|l| !l.is_empty()).last()?.chars().take(120).collect();
+    let line: String = stdout.lines().map(str::trim).filter(|l| !l.is_empty()).next_back()?.chars().take(120).collect();
     let value = if let Some(c) = answer_line().captures(&line) {
         c[1].to_string()
     } else if let Some(c) = answer_is().captures(&line) {
@@ -248,7 +279,13 @@ pub fn agree(stated: &str, computed: &str) -> Option<bool> {
         }
         (None, None) => {
             let norm = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric() || c.is_whitespace()).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
-            let (a, b) = (norm(stated), norm(computed));
+            // A program prints Python's True and False where the answer says yes or no.
+            let truth = |s: String| match s.as_str() {
+                "true" => "yes".to_string(),
+                "false" => "no".to_string(),
+                _ => s,
+            };
+            let (a, b) = (truth(norm(stated)), truth(norm(computed)));
             if a.is_empty() || b.is_empty() {
                 return None;
             }
@@ -333,10 +370,26 @@ mod tests {
 
     #[test]
     fn the_prompt_quotes_the_request_and_asks_for_one_printed_value() {
-        let (system, user) = writer_prompt("A snail climbs 3 m a day. When does it get out?");
+        let (system, user) = writer_prompt("A snail climbs 3 m a day. When does it get out?", Approach::Compute);
         assert!(system.contains("Python"));
         assert!(user.contains("<problem>\nA snail climbs 3 m a day. When does it get out?\n</problem>"));
         assert!(user.contains("prints only the final answer"));
         assert!(user.contains("never type in a result"));
+        let (_, search) = writer_prompt("Who sits on the left?", Approach::Search);
+        assert!(search.contains("trying every possibility") && search.contains(AMBIGUOUS));
+    }
+
+    #[test]
+    fn searches_that_settle_nothing_are_no_evidence() {
+        assert!(inconclusive("AMBIGUOUS"));
+        assert!(inconclusive("None"));
+        assert!(inconclusive("[]"));
+        assert!(!inconclusive("Wren"));
+        assert!(!inconclusive("0"));
+        // Python's booleans answer yes-or-no questions.
+        assert_eq!(agree("No", "False"), Some(true));
+        assert_eq!(agree("Yes", "False"), Some(false));
+        assert_eq!(agree("Box B", "B"), Some(true));
+        assert_eq!(agree("Wednesday", "['Wednesday']"), Some(true));
     }
 }

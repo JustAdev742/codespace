@@ -10,7 +10,7 @@ use crate::assay::calc;
 use crate::assay::code::{self, CodeRunner};
 use crate::assay::grade::extract_json;
 use crate::assay::probe;
-use crate::assay::program;
+use crate::assay::{instruct, program};
 use crate::assay::Check;
 use crate::context::{self, Identity, Parts};
 use crate::engine::{ChatMessage, ChatOutcome, ChatRequest, Confidence, Delta, Engine, Finish, Sampling, Thinking, ToolCall, ToolSpec};
@@ -329,16 +329,24 @@ impl TurnRunner {
         (units >= 2).then_some(tests)
     }
 
-    /// Quantitative questions are worked out a second time by a program, when Python can run.
-    fn wants_program(&self, input: &TurnInput<'_>) -> bool {
-        input.classification.kind == TaskKind::Math && input.tools.is_empty() && self.code.python_unavailable().is_none() && !experiment("no-program")
+    /// Quantitative questions are worked out a second time by a program, and logic puzzles
+    /// solved a second time by a program that searches every arrangement, when Python can run.
+    fn program_approach(&self, input: &TurnInput<'_>) -> Option<program::Approach> {
+        if !input.tools.is_empty() || self.code.python_unavailable().is_some() || experiment("no-program") {
+            return None;
+        }
+        match input.classification.kind {
+            TaskKind::Math => Some(program::Approach::Compute),
+            TaskKind::Reason if !experiment("no-search") => Some(program::Approach::Search),
+            _ => None,
+        }
     }
 
     /// Ask the model for a program that works the problem out, run it in the sandbox, and return
     /// what it printed. A program that fails, prints nothing, or prints a value typed into it
     /// rather than computed is no evidence; one more is asked for before giving up.
-    async fn work_out_by_program(&self, engine: &dyn Engine, input: &TurnInput<'_>, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> Option<String> {
-        let (system, user) = program::writer_prompt(input.parts.user);
+    async fn work_out_by_program(&self, engine: &dyn Engine, input: &TurnInput<'_>, approach: program::Approach, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> Option<String> {
+        let (system, user) = program::writer_prompt(input.parts.user, approach);
         for attempt in 0..program::ATTEMPTS {
             if cancel.is_cancelled() {
                 return None;
@@ -359,6 +367,7 @@ impl TurnRunner {
             } else {
                 match self.code.python_program(&source).await {
                     Ok(run) if run.ok => match program::printed_answer(&run.stdout) {
+                        Some(v) if program::inconclusive(&v) => (None, format!("the program settled nothing ({v})")),
                         Some(v) if program::typed_in(&source, &v, input.parts.user) => (None, format!("the program printed {v}, typed in rather than worked out")),
                         Some(v) => (Some(v.clone()), format!("printed {v}")),
                         None => (None, "the program printed nothing".to_string()),
@@ -577,6 +586,27 @@ impl TurnRunner {
             checks.push(Check::new("calculator", true, format!("the answer gives the calculator's exact result {result} for {expression}")));
         }
 
+        // Requirements the request states exactly (counts of words, sentences or bullets, a
+        // forbidden letter, a required ending...) are checked mechanically. The checker reads
+        // only plainly stated requirements and leaves anything else alone.
+        // Worked answers (maths, reasoning) and replies about a conversation have parts, and a
+        // stated count usually describes one part; they are left alone.
+        if matches!(kind, TaskKind::Instruct | TaskKind::Create | TaskKind::Summarize) && !experiment("no-instructions") {
+            let wanted = instruct::constraints(input.parts.user);
+            if !wanted.is_empty() {
+                let broken = instruct::check(text, &wanted);
+                if broken.is_empty() {
+                    let n = wanted.len();
+                    checks.push(Check::new("instructions", true, format!("meets the {n} stated requirement{}", if n == 1 { "" } else { "s" })));
+                } else {
+                    let detail = broken.iter().map(|v| v.detail.as_str()).collect::<Vec<_>>().join("; ");
+                    checks.push(Check::new("instructions", false, detail));
+                    penalty += broken.len() as i64;
+                    feedback = feedback.or(Some(instruct::feedback(&broken)));
+                }
+            }
+        }
+
         match kind {
             TaskKind::Code | TaskKind::Debug if rung.strategy == Strategy::CodeCheck => {
                 let blocks = code::extract_blocks(text);
@@ -632,25 +662,45 @@ impl TurnRunner {
                     }
                 }
             }
-            TaskKind::Math if self.wants_program(input) => {
-                if let Some(stated) = program::stated_answer(text) {
+            TaskKind::Math | TaskKind::Reason if self.program_approach(input).is_some() => {
+                let approach = self.program_approach(input).unwrap_or(program::Approach::Compute);
+                // A puzzle's answer is a name, a day, a place or a number; an explanation is not
+                // something a search can confirm.
+                let stated = program::stated_answer(text).filter(|v| approach == program::Approach::Compute || v.split_whitespace().count() <= 4);
+                if let Some(stated) = stated {
                     // Written once per model, by the model that wrote the answer.
                     if probing.slot.as_ref().is_none_or(|(by, _)| by != &rung.model_id) {
-                        let printed = self.work_out_by_program(probing.engine, input, probing.events, probing.cancel).await;
+                        let printed = self.work_out_by_program(probing.engine, input, approach, probing.events, probing.cancel).await;
                         *probing.slot = Some((rung.model_id.clone(), printed));
                     }
                     if let Some(computed) = probing.slot.as_ref().and_then(|(_, p)| p.as_deref()) {
-                        match program::agree(&stated, computed) {
-                            Some(true) => checks.push(Check::new("program", true, format!("a program written separately also got {computed}"))),
-                            Some(false) => {
-                                checks.push(Check::new("program", false, format!("a program written separately got {computed}, the answer says {stated}")));
-                                penalty += 2;
-                                // An exact arithmetic error found above is the more useful thing to say.
-                                feedback = feedback.or(Some(format!(
+                        let (agreed, disagreed, ask) = match approach {
+                            program::Approach::Compute => (
+                                format!("a program written separately also got {computed}"),
+                                format!("a program written separately got {computed}, the answer says {stated}"),
+                                format!(
                                     "A short program written separately to work this out printed {computed}, but your answer gives {stated}. One of them is wrong. \
                                      Work through the problem again carefully, step by step, checking each fact you use against the question, and give the \
                                      complete answer in the same format. If your answer was right, keep it."
-                                )));
+                                ),
+                            ),
+                            program::Approach::Search => (
+                                format!("a program that tried every possibility also found {computed}"),
+                                format!("a program that tried every possibility found {computed}, the answer says {stated}"),
+                                format!(
+                                    "A program that tried every possible arrangement against the stated facts found {computed}, but your answer gives {stated}. \
+                                     One of them is wrong. Check your answer against each fact in the question, one at a time, and give the complete answer \
+                                     in the same format. If your answer satisfies every fact, keep it."
+                                ),
+                            ),
+                        };
+                        match program::agree(&stated, computed) {
+                            Some(true) => checks.push(Check::new("program", true, agreed)),
+                            Some(false) => {
+                                checks.push(Check::new("program", false, disagreed));
+                                penalty += 2;
+                                // An exact arithmetic error found above is the more useful thing to say.
+                                feedback = feedback.or(Some(ask));
                             }
                             None => {}
                         }
@@ -1204,6 +1254,33 @@ mod tests {
         let reqs = m.engines["pebble"].requests.lock().unwrap();
         assert_eq!(reqs.iter().filter(|r| r.messages[0].content.contains("short Python programs")).count(), 1);
         assert!(events.iter().any(|e| matches!(e, TurnEvent::ToolResult { name, result } if name == "write_program" && result == "printed 15")));
+    }
+
+    #[tokio::test]
+    async fn a_broken_stated_requirement_is_sent_back_with_what_was_wrong() {
+        let user = "Why do leaves change colour in autumn? Answer in exactly two sentences and do not use the letter q anywhere.";
+        let mut s = setup(user, Mode::Balanced, &[("pebble", 2.0)], false, false);
+        assert_eq!(s.classification.kind, TaskKind::Instruct);
+        s.plan.rungs = vec![Rung { model_id: "pebble".into(), name: "pebble".into(), strategy: Strategy::Direct, think_budget: 0, repairs: 1, max_tokens: 512, p: 0.5, evidence: 0, seconds: 10.0, samples: 1 }];
+        let m = models(vec![(
+            "pebble",
+            ScriptedEngine::new("pebble", |req| {
+                if req.messages.len() > 2 {
+                    return Scripted::text("Shorter days make trees stop producing green chlorophyll. As it fades, yellow and orange pigments show through and red ones form.");
+                }
+                // Three sentences, and a q.
+                Scripted::text("Leaves change colour because of chlorophyll. In autumn it breaks down quickly. Other pigments then show.")
+            }),
+        )]);
+        let (out, _) = collect(&runner(m.clone()), input(&s, user, &[])).await;
+        assert_eq!(out.card.stages.iter().map(|s| s.outcome).collect::<Vec<_>>(), [StageOutcome::Repair, StageOutcome::Accepted]);
+        let first = out.card.stages[0].checks.iter().find(|c| c.name == "instructions").expect("an instructions check");
+        assert!(!first.passed && first.detail.contains("3 sentences") && first.detail.contains('q'), "{first:?}");
+        assert!(out.card.stages[1].checks.iter().any(|c| c.name == "instructions" && c.passed));
+        // The repair request says what was broken.
+        let reqs = m.engines["pebble"].requests.lock().unwrap();
+        let repair = reqs.last().unwrap().messages.last().unwrap().content.clone();
+        assert!(repair.contains("sentences"), "{repair}");
     }
 
     #[tokio::test]

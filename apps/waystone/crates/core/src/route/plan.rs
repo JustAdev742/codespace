@@ -478,7 +478,7 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
         let extra = typical * u32::from(samples.saturating_sub(1))
             + if strategy == Strategy::CodeCheck && kind == TaskKind::Code { typical } else { 0 }
             // The program that works a quantitative answer out a second way.
-            + if kind == TaskKind::Math && input.can_run_code { PROGRAM_TOKENS } else { 0 };
+            + if matches!(kind, TaskKind::Math | TaskKind::Reason) && input.can_run_code { PROGRAM_TOKENS } else { 0 };
         Rung {
             model_id: c.model_id.clone(),
             name: c.name.clone(),

@@ -197,7 +197,7 @@ This formula has consequences that a fixed "small model first" rule does not:
 | Strategy | Used for | What happens |
 |---|---|---|
 | direct | chat, writing, facts | Answer; reasoning tokens if the mode allows |
-| calc | arithmetic | The model is given an exact calculator and calls it for every operation. It also writes a short program that computes the answer from the request; the sandbox runs it and the two answers are compared |
+| calc | arithmetic | The model is given an exact calculator and calls it for every operation. It also writes a short program that computes the answer from the request; the sandbox runs it and the two answers are compared. A program that fails, prints nothing, or prints a result typed into it rather than computed (the small models' habit is `print("Answer: 12557")` after working it out in comments) counts as no evidence, and one more program is asked for. Disagreement sends the answer back to be worked through again; it is never settled in the program's favour by itself |
 | code_check | writing code, debugging | The code is run in the sandbox: smoke checks derived from the request, the tests the request states, and otherwise tests the model writes from the request without seeing the code. A crash is sent back for repair; a disagreement with written tests, which may be wrong themselves, hands the task on. In Max mode four versions are written and the one that does best on the tests, and agrees most with the others, is kept |
 | structured | extraction | The reply must parse as JSON, and where a schema is supplied the engine constrains output to it |
 | grounded | documents | Passages are numbered; citations are checked against what was supplied |

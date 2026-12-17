@@ -10,6 +10,7 @@ pub mod audit;
 pub mod calc;
 pub mod code;
 pub mod grade;
+pub mod instruct;
 pub mod probe;
 pub mod program;
 
