@@ -41,7 +41,10 @@ Branch `r2/living-s1`. Keep this file current. Design, measured costs and limits
 - The browser test now also takes a car from its driver while it waits in a queue.
 
 ## In progress
-- Final checks after the last merge of the principal's branch.
+- Nothing. Final checks on b813d322, after merging the principal's branch at 0f8e9e91 (people
+  kit, street light): typecheck; unit suite 497 passed, 50 skipped (no PostgreSQL or Redis);
+  browser suite without online.spec 12 passed (15.8 min); `tools/check-demo.mjs` all 29 checks
+  (a first run timed out clicking Free Roam with the machine at load 8.6; the re-run passed).
 
 ## Next (stage 2 and later)
 - People: put each person's appearance behind a small description (body or model, clothing
