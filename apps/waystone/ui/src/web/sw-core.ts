@@ -24,6 +24,9 @@ export interface SwManifest {
   shell: PrecacheEntry[];
   /** The two llama.cpp builds. A device stores the one it runs and fetches the other only if asked. */
   wasm: { main: PrecacheEntry; compat: PrecacheEntry };
+  /** The same two builds with the expert pager, for a model that reads its weights from storage. Stored only once a
+   *  page asks for one, and carried over to the next version when unchanged. */
+  pager?: { main: PrecacheEntry; compat: PrecacheEntry };
   /** Read from the network first and kept for offline use: the model catalog, and the images,
    *  which a CDN may re-encode. Not checked against a hash. */
   networkFirst: string[];
@@ -67,6 +70,10 @@ export function routeTable(manifest: SwManifest): Map<string, PrecacheEntry> {
   for (const entry of manifest.shell) table.set(entry.path, entry);
   table.set(manifest.wasm.main.path, manifest.wasm.main);
   table.set(manifest.wasm.compat.path, manifest.wasm.compat);
+  if (manifest.pager) {
+    table.set(manifest.pager.main.path, manifest.pager.main);
+    table.set(manifest.pager.compat.path, manifest.pager.compat);
+  }
   return table;
 }
 

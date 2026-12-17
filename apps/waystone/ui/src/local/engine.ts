@@ -70,7 +70,16 @@ export interface LoadOptions {
   /** Null: let the engine decide (half the logical cores, when the page is cross-origin isolated). */
   threads: number | null;
   useGpu: boolean;
+  /**
+   * A model that runs on the expert-pager engine (catalog `engine: 'pager'`): the files of all its parts, in order (the
+   * `file` given to `load` is the first), with the expert cache's size and the tokens per step.
+   */
+  pager?: { files: Blob[]; cacheMiB: number; ubatch: number };
 }
+
+/** The expert-pager engine's settings, as measured for Qwen4 in docs/BIG-MODELS.md: a 128 MiB expert cache and 4 tokens
+ *  per step, so that the cache need hold only the experts four tokens use. */
+export const PAGER_SETTINGS = { cacheMiB: 128, ubatch: 4 } as const;
 
 export interface LoadedModel {
   modelId: string;
@@ -102,6 +111,15 @@ export function needMb(bytes: number, ctx: number, kvBytesPerToken: number): num
   return Math.ceil(bytes / MiB + (ctx * kvBytesPerToken) / MiB + 250);
 }
 
+/**
+ * Memory a model needs with `ctx` tokens of context, in MiB: the desktop's estimate from the file size, or, for a model
+ * whose weights stay in storage, its measured figure plus the cache for any context beyond the one it was measured with.
+ */
+export function memoryMb(model: Pick<WebCatalogModel, 'file' | 'memory_mb' | 'default_ctx' | 'kv_bytes_per_token'>, ctx: number): number {
+  if (model.memory_mb !== undefined) return Math.ceil(model.memory_mb + (Math.max(0, ctx - model.default_ctx) * model.kv_bytes_per_token) / MiB);
+  return needMb(model.file.bytes, ctx, model.kv_bytes_per_token);
+}
+
 export interface Budget {
   /** Memory a loaded model may use in this browser tab. */
   mb: number;
@@ -112,8 +130,8 @@ export interface Budget {
 const gb = (mb: number) => `${(mb / 1024).toFixed(1)} GB`;
 
 export function assess(model: WebCatalogModel, budget: Budget, crashed: boolean): Assessment {
-  const need = needMb(model.file.bytes, model.default_ctx, model.kv_bytes_per_token);
-  const needMin = needMb(model.file.bytes, Math.min(MIN_CTX, model.default_ctx), model.kv_bytes_per_token);
+  const need = memoryMb(model, model.default_ctx);
+  const needMin = memoryMb(model, Math.min(MIN_CTX, model.default_ctx));
   let fit: Assessment['fit'];
   let reason: string;
   if (crashed) {
@@ -138,7 +156,7 @@ export function assess(model: WebCatalogModel, budget: Budget, crashed: boolean)
 /** The context to load with: the setting or the model's default, shortened until it fits. */
 export function contextFor(model: WebCatalogModel, budget: Budget, requested: number | null): number {
   let ctx = Math.max(MIN_CTX, Math.min(requested ?? model.default_ctx, model.context_max || Number.MAX_SAFE_INTEGER));
-  while (ctx > MIN_CTX && needMb(model.file.bytes, ctx, model.kv_bytes_per_token) > budget.mb) ctx = Math.max(MIN_CTX, Math.floor(ctx / 2));
+  while (ctx > MIN_CTX && memoryMb(model, ctx) > budget.mb) ctx = Math.max(MIN_CTX, Math.floor(ctx / 2));
   return ctx;
 }
 
@@ -162,15 +180,20 @@ export function chooseModel(installed: InstalledModel[], budget: Budget, mode: M
     if (!model) return { error: `The model this conversation is pinned to (${pinned}) is not installed on this device. Install it again or unpin it.` };
     return { model, notes: [`${model.entry.name} answered because this conversation is pinned to it.`] };
   }
+  // An experimental model answers only when the user picks it for a conversation.
+  const regular = chat.filter((m) => !m.entry.experimental);
+  if (regular.length === 0 && chat.length > 0) {
+    return { error: `The only model installed here, ${chat[0]!.entry.name}, is experimental: it answers only in a conversation you pin to it (the model button by the message box). Install another model to have one chosen for you.` };
+  }
   if (chat.length === 0) return { error: 'No model is installed on this device yet. Open Models and install one first.' };
-  const sized = chat
+  const sized = regular
     .map((m) => ({ model: m, fit: assess(m.entry, budget, crashed.has(m.id)).fit }))
     .sort((a, b) => a.model.entry.file.bytes - b.model.entry.file.bytes);
   const usable = sized.filter((s) => s.fit !== 'too_big');
   if (usable.length === 0) {
     const smallest = sized[0]!.model.entry;
     const basis = budget.basis.charAt(0).toLowerCase() + budget.basis.slice(1).replace(/\.$/, '');
-    return { error: `none of the installed models fits in this browser's memory (the smallest, ${smallest.name}, needs about ${gb(needMb(smallest.file.bytes, MIN_CTX, smallest.kv_bytes_per_token))}; ${basis}). Install a smaller model.` };
+    return { error: `none of the installed models fits in this browser's memory (the smallest, ${smallest.name}, needs about ${gb(memoryMb(smallest, MIN_CTX))}; ${basis}). Install a smaller model.` };
   }
   const good = usable.filter((s) => s.fit === 'good');
   let pick: (typeof usable)[number];
@@ -189,7 +212,7 @@ export function chooseModel(installed: InstalledModel[], budget: Budget, mode: M
     why = 'No installed model fits comfortably in memory, so balanced mode uses the smallest.';
   }
   const notes = [why];
-  if (usable.length === 1 && chat.length === 1) notes[0] = `${pick.model.entry.name} is the only model installed on this device.`;
+  if (usable.length === 1 && regular.length === 1) notes[0] = `${pick.model.entry.name} is the only model installed on this device${chat.length > 1 ? ' that is chosen automatically' : ''}.`;
   for (const s of sized) {
     if (s.model.id === pick.model.id) continue;
     if (s.fit === 'too_big') notes.push(`${s.model.entry.name} is installed but does not fit in memory here.`);

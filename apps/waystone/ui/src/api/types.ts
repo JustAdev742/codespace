@@ -190,7 +190,14 @@ export interface ModelView {
   default_ctx: number;
   kv_bytes_per_token: number;
   capabilities: string[];
+  /** For a model in parts: the first part, with `bytes` the size of all of them. */
   file: { repo: string; revision: string; name: string; bytes: number; sha256: string };
+  /** A model in parts (web app): each file it downloads. */
+  parts?: { repo: string; revision: string; name: string; bytes: number; sha256: string }[];
+  /** Web app: runs on the expert-pager engine, its weights read from storage as it writes. */
+  engine?: 'pager';
+  /** Web app: never chosen for a message unless the user picks it. */
+  experimental?: boolean;
   speed_factor: number;
   measured_here: boolean;
   summary: string;

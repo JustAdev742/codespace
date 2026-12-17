@@ -57,7 +57,11 @@ let engineLabel = `llama.cpp in WebAssembly (wllama ${WLLAMA_VERSION})`;
 async function createEngine(): Promise<Engine> {
   const { WllamaEngine } = await import('./wllama-engine');
   engineLabel = `llama.cpp ${WllamaEngine.version()} in WebAssembly (wllama ${WLLAMA_VERSION})`;
-  return new WllamaEngine({ main: siteUrl('wllama/wllama.wasm'), compat: siteUrl('wllama/wllama-compat.wasm') });
+  return new WllamaEngine({
+    main: siteUrl('wllama/wllama.wasm'),
+    compat: siteUrl('wllama/wllama-compat.wasm'),
+    pager: { main: siteUrl('wllama/wllama-pager.wasm'), compat: siteUrl('wllama/wllama-pager-compat.wasm') },
+  });
 }
 
 function noteCrash(model: { id: string; name: string }): void {

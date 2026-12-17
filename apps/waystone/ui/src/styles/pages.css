@@ -765,3 +765,11 @@
 .apiform__error {
   grid-column: 1 / -1;
 }
+
+/* What an experimental download asks the person to know first (Models, Install). */
+.confirm__list {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-2) 0 0;
+  padding-left: 1.25em;
+}

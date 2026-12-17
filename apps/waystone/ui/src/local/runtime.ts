@@ -4,8 +4,9 @@
 import type { LoadedInfo } from '../api/types';
 import type { EventBus } from './events';
 import type { Engine, LoadedModel, LoadOptions } from './engine';
-import { needMb } from './engine';
-import type { ModelFiles } from './files';
+import { memoryMb, PAGER_SETTINGS } from './engine';
+import { filesOf } from './catalog';
+import { storageId, type ModelFiles } from './files';
 import type { InstalledModel, LocalStore } from './store';
 
 /** Survives a crash of the tab: set before a load starts, cleared when it ends or the page closes normally. */
@@ -99,7 +100,7 @@ export class Runtime {
   info(): LoadedInfo[] {
     const c = this.current;
     if (!c) return [];
-    const need = needMb(c.model.entry.file.bytes, c.loaded.ctx, c.model.entry.kv_bytes_per_token);
+    const need = memoryMb(c.model.entry, c.loaded.ctx);
     return [
       {
         model_id: c.model.id,
@@ -132,7 +133,14 @@ export class Runtime {
     this.deps.marks.begin(model.id);
     try {
       const file = await this.deps.files.open(model.id);
-      const loaded = await engine.load(model.id, file, options);
+      let loadWith = options;
+      if (model.entry.engine === 'pager') {
+        // Every part, read where it is stored: the engine reads the weights from these files as it runs.
+        const files = [file];
+        for (let i = 1; i < filesOf(model.entry).length; i++) files.push(await this.deps.files.open(storageId(model.id, i)));
+        loadWith = { ...options, pager: { files, ...PAGER_SETTINGS } };
+      }
+      const loaded = await engine.load(model.id, file, loadWith);
       this.current = { model, loaded, options };
       this.lastUsed = this.deps.now();
       this.deps.bus.emit({ type: 'model', event: 'loaded', model_id: model.id, load_ms: loaded.loadMs });

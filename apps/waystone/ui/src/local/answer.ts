@@ -9,7 +9,7 @@ import type { Check, Conversation, Message, Mode, RouteCard, Stage, StageOutcome
 import { audit, describe as describeAudit, repairFeedback, statesNumber } from './audit';
 import { evaluateToString } from './calc';
 import { KIND_LABEL, classify, earlierUserText, parseKind, type Classification, type Difficulty, type TaskKind } from './classify';
-import { CHAT, CREATIVE, MIN_CTX, PRECISE, THINK, chooseModel, contextFor, needMb, type Budget, type Draft, type Engine, type EngineMessage, type Sampling, type ToolSpec } from './engine';
+import { CHAT, CREATIVE, MIN_CTX, PRECISE, THINK, chooseModel, contextFor, memoryMb, type Budget, type Draft, type Engine, type EngineMessage, type Sampling, type ToolSpec } from './engine';
 import { ApiFailure, toFailure } from './http';
 import type { ModelManager } from './models';
 import { formatDate, render, titleFrom, type ChatMessage, type Identity } from './prompt';
@@ -236,7 +236,7 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
       earlier: earlierUserText(earlier.filter((m) => m.role === 'user').map((m) => m.content)),
     });
     const { kind, difficulty } = classification;
-    const cap = answerCap(kind, difficulty);
+    let cap = answerCap(kind, difficulty);
 
     // A conversation the user pinned to a service they added: the one way a message leaves the device.
     if (isApiId(pinned)) {
@@ -247,16 +247,22 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
     }
 
     const budget = await deps.budget();
-    const choice = chooseModel(await store.installedModels(), budget, mode, pinned, await deps.models.crashed());
+    const installed = await store.installedModels();
+    const choice = chooseModel(installed, budget, mode, pinned, await deps.models.crashed());
     if ('error' in choice) {
       if (pinned) throw ApiFailure.notFound(choice.error);
-      if ((await store.installedModels()).length === 0) throw new ApiFailure(409, 'no_model', choice.error);
+      // Nothing installed, or only experimental models, which answer only when pinned: not a memory problem.
+      if (installed.every((m) => m.entry.experimental)) throw new ApiFailure(409, 'no_model', choice.error);
       throw ApiFailure.memory(choice.error);
     }
     const model = choice.model;
     const entry = model.entry;
     const identity: Identity = { name: entry.name, base_model: entry.base, publisher: entry.publisher };
     const strategy = configure(kind, mode, difficulty, entry.capabilities.includes('thinking'), entry.capabilities.includes('tools'));
+    // A model that reads its weights from storage writes a word every few seconds: one short attempt, no second look.
+    const slow = entry.engine === 'pager';
+    if (entry.max_answer_tokens) cap = Math.min(cap, entry.max_answer_tokens);
+    if (slow) strategy.repairs = 0;
     let thinkBudget = strategy.think;
     const ctx = contextFor(entry, budget, settings.ctx_tokens);
     const wanted = Math.max(MIN_CTX, Math.min(settings.ctx_tokens ?? entry.default_ctx, entry.context_max || Number.MAX_SAFE_INTEGER));
@@ -278,6 +284,7 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
         ...(thinkBudget > 0 ? [`${entry.name} may think for up to ${thinkBudget} tokens before answering.`] : []),
         ...(strategy.repairs > 0 ? [`If a check finds a mistake, ${entry.name} may correct its answer ${times(strategy.repairs)}.`] : []),
         ...(ctx < wanted ? [`${entry.name} runs with a ${ctx}-token context window here instead of ${wanted}, so that it fits in memory.`] : []),
+        ...(slow ? [`${entry.name} is experimental: its weights stay in this browser's storage and are read as it writes, so it is slow. Its answers are kept to ${cap} tokens. Stop it at any time.`] : []),
       ],
       expected_p: 0,
       expected_seconds: 0,
@@ -380,7 +387,7 @@ async function runTurn(deps: TurnDeps, id: string, req: TurnRequest, emit: (even
       if (!best || compare(score, best.score) >= 0) best = { draft, score };
       if (!stopped && draft.completion_tokens >= 8) {
         await deps.models
-          .recordSpeed(entry.id, { gen_tps: draft.gen_tps, prompt_tps: draft.prompt_tps, load_ms: card.stages[0]!.load_ms, ctx: loaded.loaded.ctx, threads: loaded.loaded.threads, held_mb: needMb(entry.file.bytes, loaded.loaded.ctx, entry.kv_bytes_per_token) })
+          .recordSpeed(entry.id, { gen_tps: draft.gen_tps, prompt_tps: draft.prompt_tps, load_ms: card.stages[0]!.load_ms, ctx: loaded.loaded.ctx, threads: loaded.loaded.threads, held_mb: memoryMb(entry, loaded.loaded.ctx) })
           .catch(() => undefined);
       }
       if (outcome !== 'repair') break;

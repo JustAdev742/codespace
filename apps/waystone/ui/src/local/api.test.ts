@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppEvent, Conversation, ConversationDetail, LoadedInfo, MemoryItem, ModelView, Privacy, Project, SearchHit, Settings, Status, TurnEvent } from '../api/types';
 import { bytesOf, catalogModel, harness, type Harness } from './fakes';
+import { sha256Hex } from './sha256';
 import { DEFAULT_SETTINGS } from './store';
 
 type Done = Extract<TurnEvent, { type: 'done' }>;
@@ -217,6 +218,121 @@ describe('local API: memory', () => {
     expect((await h.call<MemoryItem[]>('/api/memory')).body).toEqual([]);
     const audit = (await h.call<Privacy>('/api/privacy')).body.audit;
     expect(audit[0]).toMatchObject({ kind: 'memory', summary: 'All 1 saved memories were deleted.', decision: 'user' });
+  });
+});
+
+describe('local API: a model in parts (the expert-pager engine)', () => {
+  const PART1 = bytesOf(6000, 21);
+  const PART2 = bytesOf(5000, 22);
+  const part = (name: string, bytes: Uint8Array) => ({ repo: 'test/split', revision: 'abc', name, bytes: bytes.length, sha256: sha256Hex(bytes) });
+  const URLS = ['https://huggingface.co/test/split/resolve/abc/split-00001-of-00002.gguf', 'https://huggingface.co/test/split/resolve/abc/split-00002-of-00002.gguf'];
+  const SPLIT = catalogModel('split', PART1, {
+    name: 'Split (experimental)',
+    file: { ...part('split-00001-of-00002.gguf', PART1), bytes: PART1.length + PART2.length },
+    parts: [part('split-00001-of-00002.gguf', PART1), part('split-00002-of-00002.gguf', PART2)],
+    url: URLS[0]!,
+    part_urls: URLS,
+    engine: 'pager',
+    memory_mb: 900,
+    experimental: true,
+    max_answer_tokens: 300,
+    capabilities: ['chat'],
+  });
+  const served = (patch: { [url: string]: Partial<{ chunk: number; dropAfter: number; stallAfter: number }> } = {}) => ({
+    [URLS[0]!]: { bytes: PART1, ...patch[URLS[0]!] },
+    [URLS[1]!]: { bytes: PART2, ...patch[URLS[1]!] },
+  });
+
+  it('downloads every part in order, checks each, and loads them all on the pager engine only when pinned', async () => {
+    const h = harness({ models: [SMALL_MODEL, SPLIT], served: { ...served(), [SMALL_MODEL.url]: { bytes: SMALL } } });
+    const before = (await h.call<ModelView[]>('/api/models')).body.find((m) => m.id === 'split')!;
+    expect(before).toMatchObject({ experimental: true, engine: 'pager', file: { bytes: 11_000 } });
+    expect(before.assessment).toMatchObject({ need_mb: 900, fit: 'good' });
+    await h.installAndWait('split');
+    const view = (await h.call<ModelView[]>('/api/models')).body.find((m) => m.id === 'split')!;
+    expect(view).toMatchObject({ installed: true, download: { state: 'done', received: 11_000, total: 11_000 } });
+    expect(h.files.files.get('split')!.bytes()).toEqual(PART1);
+    expect(h.files.files.get('split.part2')!.bytes()).toEqual(PART2);
+    expect(h.server.requests.map((r) => r.url)).toEqual(URLS);
+    expect((await h.call<Privacy>('/api/privacy')).body.egress.map((e) => [e.path, e.bytes_received])).toEqual([
+      ['/test/split/resolve/abc/split-00002-of-00002.gguf', 5000],
+      ['/test/split/resolve/abc/split-00001-of-00002.gguf', 6000],
+    ]);
+
+    // Alone, it is not chosen for an unpinned message: the turn says why, and does not blame memory.
+    const alone = (await h.call<Conversation>('/api/conversations', 'POST', {})).body;
+    const refused = await h.stream<TurnEvent>(`/api/conversations/${alone.id}/turn`, { text: 'Hi' });
+    expect(refused.at(-1)).toMatchObject({ type: 'error', code: 'no_model' });
+    expect(JSON.stringify(refused.at(-1))).toMatch(/is experimental: it answers only in a conversation you pin to it/);
+    expect(h.engine.loads).toEqual([]);
+
+    // With another model installed it is never chosen for a message by itself...
+    await h.installAndWait('small');
+    const conversation = (await h.call<Conversation>('/api/conversations', 'POST', {})).body;
+    await h.stream<TurnEvent>(`/api/conversations/${conversation.id}/turn`, { text: 'Hi', mode: 'max' });
+    expect(h.engine.loads.map((l) => l.modelId)).toEqual(['small']);
+    // ...but answers when picked: both parts go to the engine, with the pager's settings, and the answer is kept short.
+    const events = await h.stream<TurnEvent>(`/api/conversations/${conversation.id}/turn`, { text: 'Explain why the sky is blue.', model: 'split' });
+    const load = h.engine.loads.at(-1)!;
+    expect(load.modelId).toBe('split');
+    expect(load.options.pager).toMatchObject({ cacheMiB: 128, ubatch: 4 });
+    expect(load.options.pager!.files.map((f) => f.size)).toEqual([6000, 5000]);
+    expect(h.engine.requests.at(-1)).toMatchObject({ maxTokens: 300, thinking: false });
+    const plan = events.find((e) => e.type === 'plan') as Extract<TurnEvent, { type: 'plan' }>;
+    expect(plan.card.notes.join(' ')).toMatch(/is experimental: its weights stay in this browser's storage .* kept to 300 tokens/);
+  });
+
+  it('is never recommended, even as the only model that fits', async () => {
+    const h = harness({ models: [SPLIT], served: served() });
+    const view = (await h.call<ModelView[]>('/api/models')).body.find((m) => m.id === 'split')!;
+    expect(view.assessment.fit).toBe('good');
+    expect(view.recommended).toBe(false);
+  });
+
+  it('keeps the parts already checked when the network drops, and continues from the part and byte it reached', async () => {
+    const h = harness({ models: [SPLIT], served: served({ [URLS[1]!]: { chunk: 1000, dropAfter: 3500 } }), checkpointEvery: 2048 });
+    await h.installAndWait('split');
+    const failed = (await h.call<ModelView[]>('/api/models')).body[0]!;
+    expect(failed.installed).toBe(false);
+    expect(failed.download).toMatchObject({ state: 'failed', received: 9500 });
+    expect(h.files.files.has('split')).toBe(true);
+    expect((await h.api.store.checkpoint('split.part2'))?.offset).toBe(3000);
+
+    await h.installAndWait('split');
+    expect((await h.call<ModelView[]>('/api/models')).body[0]!.installed).toBe(true);
+    expect(h.files.files.get('split.part2')!.bytes()).toEqual(PART2);
+    // The first part is not fetched again; the second resumes at its checkpoint.
+    expect(h.server.requests.map((r) => [r.url, r.range])).toEqual([
+      [URLS[0], null],
+      [URLS[1], null],
+      [URLS[1], 'bytes=3000-'],
+    ]);
+    expect(await h.api.store.checkpoint('split.part2')).toBeNull();
+  });
+
+  it('removes every part when cancelled or removed', async () => {
+    const h = harness({ models: [SPLIT], served: served({ [URLS[1]!]: { chunk: 500, stallAfter: 1500 } }) });
+    await h.call('/api/models/split/install', 'POST');
+    await until(() => (h.api.models.progress('split')?.received ?? 0) >= 7500, 'the second part');
+    await h.call('/api/models/split/cancel', 'POST');
+    expect(await h.api.models.settled('split')).toMatchObject({ state: 'cancelled' });
+    expect([...h.files.files.keys()]).toEqual([]);
+
+    const again = harness({ models: [SPLIT], served: served() });
+    await again.installAndWait('split');
+    expect([...again.files.files.keys()].sort()).toEqual(['split', 'split.part2']);
+    expect((await again.call('/api/models/split', 'DELETE')).body).toEqual({ ok: true });
+    expect([...again.files.files.keys()]).toEqual([]);
+    expect((await again.call<ModelView[]>('/api/models')).body[0]!.installed).toBe(false);
+  });
+
+  it('refuses to start when the browser says it cannot store the rest', async () => {
+    const h = harness({ models: [SPLIT], served: served(), storage: async () => ({ quota: 10_000, usage: 1000, persisted: null }) });
+    const refused = await h.call<ApiErrorBody>('/api/models/split/install', 'POST');
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(/needs 0\.0 GB of storage, and this browser lets Waystone store about 0\.0 GB more/);
+    expect(h.server.requests).toEqual([]);
+    expect((await h.call<ModelView[]>('/api/models')).body[0]!.assessment.enough_disk).toBe(false);
   });
 });
 

@@ -3,12 +3,12 @@
 // crates/core/src/app/models.rs and download.rs where the browser allows.
 
 import type { DownloadProgress, LoadedInfo, ModelView, Speed } from '../api/types';
-import { allowedDownloadUrl, huggingFaceUrl, type WebCatalog, type WebCatalogModel } from './catalog';
+import { allowedDownloadUrl, downloadsOf, huggingFaceUrl, type CatalogFile, type WebCatalog, type WebCatalogModel } from './catalog';
 import { customEntry, ggufFacts, listHfFiles, parseHfLink, readHfHeader, type HfListing } from './custom';
 import type { DownloadOutcome } from './download';
 import { assess, type Budget } from './engine';
 import type { EventBus } from './events';
-import type { ModelFiles } from './files';
+import { storageId, type ModelFiles } from './files';
 import { ApiFailure } from './http';
 import type { Runtime } from './runtime';
 import type { InstalledModel, LocalStore } from './store';
@@ -40,6 +40,9 @@ const CRASHED_KEY = 'crashed';
 /** Models the user added from a Hugging Face link: their entries, kept until removed. */
 const CUSTOM_KEY = 'custom_models';
 const MAX_SPEED_SAMPLES = 20;
+/** A model in parts: the SHA-256 of each part already downloaded and checked, kept until the model is installed. */
+const partsKey = (id: string) => `parts_done:${id}`;
+const GB = 1e9;
 
 export class ModelManager {
   private readonly jobs = new Map<string, Job>();
@@ -203,8 +206,7 @@ export class ModelManager {
     if (free !== null) {
       for (const { entry } of entries) {
         if (installed.some((m) => m.id === entry.id) || this.jobs.has(entry.id)) continue;
-        const checkpoint = await this.deps.store.checkpoint(entry.id);
-        stored.set(entry.id, checkpoint ? checkpoint.offset : 0);
+        stored.set(entry.id, await this.storedBytes(entry));
       }
     }
     const views = entries.map(({ entry, inCatalog }) => {
@@ -250,16 +252,24 @@ export class ModelManager {
     const custom = (await this.customEntries()).find((m) => m.id === id);
     const entry = custom ?? (await this.catalog()).models.find((m) => m.id === id);
     if (!entry) throw ApiFailure.notFound(`There is no model called "${id}" in the catalog.`);
-    const url = allowedDownloadUrl(entry.url, this.deps.origin);
+    const downloads = downloadsOf(entry).map((d) => ({ file: d.file, url: allowedDownloadUrl(d.url, this.deps.origin) }));
+    const url = downloads[0]!.url;
     if (settings.offline) {
       if (url) await this.deps.store.logEgress({ purpose: 'model download', host: url.host, path: url.pathname, allowed: false, status: null, bytes_received: 0 });
       throw ApiFailure.offline('model download');
     }
-    if (!url) throw ApiFailure.invalid(`The catalog lists a download address for ${entry.name} that Waystone does not allow. Model files may only come from huggingface.co.`);
+    if (downloads.some((d) => !d.url)) throw ApiFailure.invalid(`The catalog lists a download address for ${entry.name} that Waystone does not allow. Model files may only come from huggingface.co.`);
     if (await this.deps.store.installedModel(id)) return;
     if (this.jobs.has(id)) return; // already running
-    const resume = await this.deps.store.checkpoint(id);
-    const startReceived = resume && resume.url === url.href ? resume.offset : 0;
+    const startReceived = await this.storedBytes(entry);
+    if (downloads.length > 1) {
+      // Tens of gigabytes: refuse at the start what the browser says it cannot store, rather than an hour in.
+      const free = await this.freeBytes();
+      const need = entry.file.bytes - startReceived;
+      if (free !== null && need > free) {
+        throw ApiFailure.invalid(`${entry.name} needs ${(need / GB).toFixed(1)} GB of storage, and this browser lets Waystone store about ${(free / GB).toFixed(1)} GB more. Free some space on the device, or remove other models, and try again.`);
+      }
+    }
     const job: Job = {
       controller: new AbortController(),
       progress: { model_id: id, state: 'downloading', received: startReceived, total: entry.file.bytes, bytes_per_sec: 0, message: null },
@@ -275,7 +285,40 @@ export class ModelManager {
       this.persistAsked = true;
       void this.deps.files.persist().catch(() => null);
     }
-    void this.run(entry, url, job, resume);
+    void this.run(entry, downloads as { file: CatalogFile; url: URL }[], job);
+  }
+
+  /** Bytes of a model already in storage from an earlier attempt: its finished parts and the checkpoint of the next. */
+  private async storedBytes(entry: WebCatalogModel): Promise<number> {
+    const downloads = downloadsOf(entry);
+    const done = downloads.length > 1 ? await this.partsDone(entry.id) : [];
+    let bytes = 0;
+    for (let i = 0; i < downloads.length; i++) {
+      const { file, url } = downloads[i]!;
+      if (done.includes(file.sha256)) {
+        bytes += file.bytes;
+        continue;
+      }
+      const checkpoint = await this.deps.store.checkpoint(storageId(entry.id, i));
+      const resolved = allowedDownloadUrl(url, this.deps.origin);
+      if (checkpoint && resolved && checkpoint.url === resolved.href) bytes += checkpoint.offset;
+      break;
+    }
+    return bytes;
+  }
+
+  private async partsDone(id: string): Promise<string[]> {
+    return (await this.deps.store.metaValue<string[]>(partsKey(id))) ?? [];
+  }
+
+  /** Everything a model in parts left in storage: every part, its checkpoint and the list of finished parts. */
+  private async discardParts(entry: WebCatalogModel): Promise<void> {
+    const count = downloadsOf(entry).length;
+    for (let i = 0; i < count; i++) {
+      await this.deps.files.remove(storageId(entry.id, i)).catch(() => undefined);
+      await this.deps.store.dropCheckpoint(storageId(entry.id, i)).catch(() => undefined);
+    }
+    await this.deps.store.setMetaValue(partsKey(entry.id), []);
   }
 
   cancel(id: string): boolean {
@@ -298,50 +341,88 @@ export class ModelManager {
     }
   }
 
-  private async run(entry: WebCatalogModel, url: URL, job: Job, resume: Awaited<ReturnType<LocalStore['checkpoint']>>): Promise<void> {
+  private async run(entry: WebCatalogModel, downloads: { file: CatalogFile; url: URL }[], job: Job): Promise<void> {
     const { store, files } = this.deps;
-    const responses: { finalUrl: string; status: number | null }[] = [];
-    let outcome: DownloadOutcome;
-    try {
-      outcome = await files.download(
-        { modelId: entry.id, url: url.href, fileName: entry.file.name, bytes: entry.file.bytes, sha256: entry.file.sha256, resume },
-        {
-          onProgress: (received) => {
-            const seconds = Math.max(0.001, (this.deps.now() - job.startedAt) / 1000);
-            this.update(job, { received, bytes_per_sec: Math.round(Math.max(0, received - job.startReceived) / seconds) });
+    const inParts = downloads.length > 1;
+    const done = inParts ? await this.partsDone(entry.id) : [];
+    // The parts already in storage, then each part in order: one download each, every one checked against its SHA-256.
+    let before = 0;
+    let outcome: DownloadOutcome = { ok: false, reason: 'cancelled', received: 0 };
+    let failed = 0;
+    for (let i = 0; i < downloads.length; i++) {
+      const { file, url } = downloads[i]!;
+      if (inParts && done.includes(file.sha256)) {
+        before += file.bytes;
+        continue;
+      }
+      failed = i;
+      const id = storageId(entry.id, i);
+      const resume = await store.checkpoint(id);
+      const startOfPart = resume && resume.url === url.href ? resume.offset : 0;
+      const last = i === downloads.length - 1;
+      const responses: { finalUrl: string; status: number | null }[] = [];
+      try {
+        outcome = await files.download(
+          { modelId: id, url: url.href, fileName: file.name, bytes: file.bytes, sha256: file.sha256, resume },
+          {
+            onProgress: (received) => {
+              const seconds = Math.max(0.001, (this.deps.now() - job.startedAt) / 1000);
+              const total = before + received;
+              this.update(job, { received: total, bytes_per_sec: Math.round(Math.max(0, total - job.startReceived) / seconds) });
+            },
+            onCheckpoint: (checkpoint) => store.saveCheckpoint(checkpoint),
+            onVerifying: () => {
+              if (last) this.update(job, { state: 'verifying', received: entry.file.bytes }, true);
+            },
+            onResponse: (info) => {
+              responses.push({ finalUrl: info.finalUrl, status: info.status });
+            },
           },
-          onCheckpoint: (checkpoint) => store.saveCheckpoint(checkpoint),
-          onVerifying: () => this.update(job, { state: 'verifying', received: entry.file.bytes }, true),
-          onResponse: (info) => {
-            responses.push({ finalUrl: info.finalUrl, status: info.status });
-          },
-        },
-        job.controller.signal,
-      );
-    } catch (error) {
-      outcome = { ok: false, reason: 'storage', message: error instanceof Error ? error.message : String(error), received: job.progress.received, keep: false };
-    }
+          job.controller.signal,
+        );
+      } catch (error) {
+        outcome = { ok: false, reason: 'storage', message: error instanceof Error ? error.message : String(error), received: startOfPart, keep: false };
+      }
 
-    // The network ledger: the request to the catalog's address, and where it was redirected.
-    const received = outcome.ok ? outcome.bytes - outcome.resumedFrom : Math.max(0, outcome.received - job.startReceived);
-    const last = responses.at(-1);
-    await store.logEgress({ purpose: 'model download', host: url.host, path: url.pathname, allowed: true, status: last?.status ?? null, bytes_received: last && sameHost(last.finalUrl, url) ? received : 0 }).catch(() => undefined);
-    if (last?.finalUrl && !sameHost(last.finalUrl, url)) {
-      const final = new URL(last.finalUrl);
-      await store.logEgress({ purpose: `model download (redirected by ${url.host})`, host: final.host, path: final.pathname, allowed: true, status: last.status, bytes_received: received }).catch(() => undefined);
+      // The network ledger: the request to the catalog's address, and where it was redirected.
+      const received = outcome.ok ? outcome.bytes - outcome.resumedFrom : Math.max(0, outcome.received - startOfPart);
+      const response = responses.at(-1);
+      await store.logEgress({ purpose: 'model download', host: url.host, path: url.pathname, allowed: true, status: response?.status ?? null, bytes_received: response && sameHost(response.finalUrl, url) ? received : 0 }).catch(() => undefined);
+      if (response?.finalUrl && !sameHost(response.finalUrl, url)) {
+        const final = new URL(response.finalUrl);
+        await store.logEgress({ purpose: `model download (redirected by ${url.host})`, host: final.host, path: final.pathname, allowed: true, status: response.status, bytes_received: received }).catch(() => undefined);
+      }
+      if (!outcome.ok) {
+        // Where the whole download stands, not this part alone.
+        outcome = { ...outcome, received: before + outcome.received };
+        break;
+      }
+      before += file.bytes;
+      if (inParts) {
+        done.push(file.sha256);
+        await store.setMetaValue(partsKey(entry.id), [...done]);
+        await store.dropCheckpoint(id).catch(() => undefined);
+      }
     }
 
     let final: DownloadProgress;
     if (outcome.ok) {
-      const record: InstalledModel = { id: entry.id, entry, path: files.describe(entry.id), bytes: outcome.bytes, sha256: outcome.sha256, installed_at: this.deps.now() };
+      const record: InstalledModel = { id: entry.id, entry, path: files.describe(entry.id), bytes: entry.file.bytes, sha256: inParts ? entry.file.sha256 : outcome.sha256, installed_at: this.deps.now() };
       await store.saveInstalled(record);
+      if (inParts) await store.setMetaValue(partsKey(entry.id), []);
       await this.markCrashed(entry.id, false);
       final = { ...job.progress, state: 'done', received: entry.file.bytes, message: null };
     } else {
       const keep = outcome.reason !== 'cancelled' && outcome.reason !== 'mismatch' && 'keep' in outcome && outcome.keep;
       if (!keep) {
-        await files.remove(entry.id).catch(() => undefined);
-        await store.dropCheckpoint(entry.id).catch(() => undefined);
+        if (inParts && outcome.reason === 'cancelled') {
+          // Cancelled: the parts already stored go too, or they would fill the device unseen.
+          await this.discardParts(entry);
+        } else {
+          // The part that failed starts again; parts already checked are kept.
+          await files.remove(storageId(entry.id, failed)).catch(() => undefined);
+          await store.dropCheckpoint(storageId(entry.id, failed)).catch(() => undefined);
+        }
       }
       if (outcome.reason === 'cancelled') final = { ...job.progress, state: 'cancelled', received: outcome.received, message: null };
       else final = { ...job.progress, state: 'failed', received: outcome.received, message: outcome.message };
@@ -365,12 +446,15 @@ export class ModelManager {
     this.cancel(id);
     await this.settled(id);
     const record = await this.deps.store.installedModel(id);
-    const partial = await this.deps.store.checkpoint(id);
+    const entry = record?.entry ?? (await this.entry(id));
+    const inParts = !!entry && downloadsOf(entry).length > 1;
+    const partial = (await this.deps.store.checkpoint(id)) ?? (inParts && entry && (await this.storedBytes(entry)) > 0 ? true : null);
     const custom = await this.customEntries();
     const added = custom.some((m) => m.id === id);
     if (!record && !partial && !added) throw ApiFailure.notFound('That model is not installed.');
     if (this.deps.runtime.loadedId() === id) await this.deps.runtime.unload('removed');
-    if (record || partial) await this.deps.files.remove(id);
+    if (inParts && entry) await this.discardParts(entry);
+    else if (record || partial) await this.deps.files.remove(id);
     await this.deps.store.removeInstalled(id);
     if (added) await this.deps.store.dropCheckpoint(id).catch(() => undefined);
     // A model added by the user leaves the list with its file.
@@ -411,13 +495,13 @@ function sameHost(finalUrl: string, url: URL): boolean {
 }
 
 /** The desktop's suggestion: the largest regular model that fits comfortably (two at most); if
- *  none does, the smallest that fits at all. */
+ *  none does, the smallest that fits at all. Experimental models are never suggested. */
 export function recommended(views: ModelView[]): string[] {
-  const regular = views.filter((v) => v.in_catalog && v.role === 'chat' && v.quant.startsWith('Q4') && v.active_params_b === null && !v.name.includes(' ') && v.assessment.fit === 'good');
+  const regular = views.filter((v) => v.in_catalog && v.role === 'chat' && !v.experimental && v.quant.startsWith('Q4') && v.active_params_b === null && !v.name.includes(' ') && v.assessment.fit === 'good');
   regular.sort((a, b) => b.params_b - a.params_b);
   const out = regular.slice(0, 2).map((v) => v.id);
   if (out.length === 0) {
-    const fitting = views.filter((v) => v.in_catalog && v.role === 'chat' && v.assessment.fit !== 'too_big').sort((a, b) => a.file.bytes - b.file.bytes);
+    const fitting = views.filter((v) => v.in_catalog && v.role === 'chat' && !v.experimental && v.assessment.fit !== 'too_big').sort((a, b) => a.file.bytes - b.file.bytes);
     if (fitting[0]) out.push(fitting[0].id);
   }
   return out;

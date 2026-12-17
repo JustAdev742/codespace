@@ -103,6 +103,13 @@ async function install(): Promise<void> {
     }
   };
   await Promise.all([work(), work(), work(), work()]);
+  // The expert-pager build, if an earlier version stored it and it has not changed: a model that needs it keeps working
+  // offline after the update. Not fetched here: a device that never loads such a model never downloads it.
+  const pager = manifest.pager ? (compat ? manifest.pager.compat : manifest.pager.main) : null;
+  if (pager) {
+    const kept = await reuse(pager, older);
+    if (kept) await cache.put(at(pager.path), kept);
+  }
   // The catalog and the images, best effort: the app keeps the catalog it read last in
   // IndexedDB too, and an image missing offline only leaves an icon out.
   for (const path of manifest.networkFirst) {

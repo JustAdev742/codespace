@@ -1,9 +1,15 @@
 // The real engine: llama.cpp compiled to WebAssembly (@wllama/wllama 4.1.0). Both of its builds
 // are served by this site: the main build, and the compat build that Safari needs (no JSPI, no
 // relaxed SIMD). wllama would otherwise fetch the compat build from a CDN; it never does here.
+//
+// A model in the catalog with `engine: 'pager'` runs on the same two builds compiled with the
+// expert pager and the layer streamer (engine/): its files are re-split, without copying, into
+// parts a 32-bit engine can open (gguf-resplit.ts), and its experts, layers and token tables are
+// read from those files as the model runs.
 
 import { Wllama, WllamaAbortError, type ChatCompletionChunk, type ChatCompletionMessage, type LoadModelParams } from '@wllama/wllama';
 import { isWebKit } from '../lib/webgpu';
+import { parseGguf, planResplit } from './gguf-resplit';
 import type { Draft, Engine, EngineMessage, GenerateRequest, LoadedModel, LoadOptions } from './engine';
 
 export interface WasmAssets {
@@ -11,6 +17,24 @@ export interface WasmAssets {
   main: string;
   /** URL of the compat build (@wllama/wllama-compat, same release). */
   compat: string;
+  /** The two builds with the expert pager, for models that read their weights from storage. */
+  pager?: { main: string; compat: string };
+}
+
+/**
+ * A model's files as the parts the pager engine opens: each a new header and byte ranges of the files, as one `File`
+ * made of slices (the browser reads the slices from storage; nothing is copied). The first part says
+ * `wllama.stream_dense`, so the layers' weights stay in storage too.
+ */
+export async function pagerParts(files: Blob[]): Promise<File[]> {
+  const headers = [];
+  for (let i = 0; i < files.length; i++) {
+    const blob = files[i]!;
+    headers.push(await parseGguf(async (start, end) => new Uint8Array(await blob.slice(start, end).arrayBuffer()), i));
+  }
+  return planResplit(headers, 'model', { streamDense: true }).map(
+    (part) => new File([part.header as Uint8Array<ArrayBuffer>, ...part.pieces.map((piece) => ('zeros' in piece ? new Uint8Array(piece.zeros) : files[piece.file]!.slice(piece.start, piece.end)))], part.name),
+  );
 }
 
 const quiet = {
@@ -52,6 +76,7 @@ export class WllamaEngine implements Engine {
 
   async load(modelId: string, file: Blob, options: LoadOptions): Promise<LoadedModel> {
     await this.unload();
+    if (options.pager) return this.startPager(modelId, options, options.pager);
     const userAgent = typeof navigator !== 'undefined' ? (navigator.userAgent ?? '') : '';
     // WebKit's WebGPU cannot run this llama.cpp build (see isWebKit): the processor there.
     const gpu = options.useGpu && !isWebKit(userAgent);
@@ -97,6 +122,45 @@ export class WllamaEngine implements Engine {
       build: resources?.compat ? 'compat' : 'main',
       // WebGPU allowed and offered by the browser (llama.cpp still falls back to the CPU without an adapter).
       gpu: gpu && wllama.isSupportWebGPU(),
+    };
+    return this.current;
+  }
+
+  /** A model whose weights stay in storage: the pager builds, on the processor, with the experts read through a cache. */
+  private async startPager(modelId: string, options: LoadOptions, pager: NonNullable<LoadOptions['pager']>): Promise<LoadedModel> {
+    if (!this.assets.pager) throw new Error('this build of Waystone has no engine for models read from storage');
+    const started = performance.now();
+    const parts = await pagerParts(pager.files);
+    const wllama = new Wllama({ default: this.assets.pager.main }, { logger: quiet, suppressNativeLog: true });
+    wllama.setCompat({ wasm: this.assets.pager.compat });
+    const params: LoadModelParams = {
+      n_ctx: options.ctx,
+      n_parallel: 1,
+      jinja: true,
+      reasoning_format: 'deepseek',
+      n_gpu_layers: 0,
+      ...(options.threads ? { n_threads: options.threads } : {}),
+      moe_disk: true,
+      moe_cache_mib: pager.cacheMiB,
+      n_ubatch: pager.ubatch,
+      n_batch: 512,
+    };
+    try {
+      await wllama.loadModel(parts, params);
+    } catch (error) {
+      await wllama.exit().catch(() => undefined);
+      throw error;
+    }
+    const resources = (wllama as unknown as { getWorkerResources?: () => { compat?: boolean } }).getWorkerResources?.();
+    this.wllama = wllama;
+    this.current = {
+      modelId,
+      ctx: wllama.getLoadedContextInfo().n_ctx || options.ctx,
+      loadMs: Math.round(performance.now() - started),
+      threads: wllama.isMultithread() ? wllama.getNumThreads() : 1,
+      multithread: wllama.isMultithread(),
+      build: resources?.compat ? 'compat' : 'main',
+      gpu: false,
     };
     return this.current;
   }

@@ -263,6 +263,7 @@ function ModelCard({ model, status, measured, labels, calibration, calibrating, 
           </div>
           <div className="modelcard__badges">
             {model.recommended && !model.installed && <span className="badge badge--clay">Suggested for this device</span>}
+            {model.experimental && <span className="badge badge--outline">Experimental</span>}
             {loaded && <span className="badge badge--lichen">{loaded.busy ? 'Working now' : 'Loaded'}</span>}
             <VerifiedBadge model={model} />
             {!model.installed && <FitBadge assessment={model.assessment} />}

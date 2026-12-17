@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PHONE_MODELS, toWebCatalog, type CatalogModel, type WebCatalogModel } from './catalog';
+import { EXPERIMENTAL_MODELS, PHONE_MODELS, downloadsOf, parseWebCatalog, toWebCatalog, type CatalogModel, type WebCatalogModel } from './catalog';
 import { memoryBudget, parseUserAgent, type DeviceInfo } from './device';
-import { assess, chooseModel, contextFor, needMb } from './engine';
+import { assess, chooseModel, contextFor, memoryMb, needMb } from './engine';
 import { PHONE } from './fakes';
 import type { InstalledModel } from './store';
 
@@ -16,13 +16,59 @@ const phoneBudget = memoryBudget(PHONE, { model_memory_mb: null });
 
 describe('the web catalog', () => {
   it('offers the phone-sized models with the desktop catalog\u2019s pinned files and Hugging Face addresses', () => {
-    expect(catalog.models.map((m) => m.id)).toEqual(ALL);
-    for (const model of catalog.models) {
+    expect(catalog.models.map((m) => m.id)).toEqual([...ALL, ...EXPERIMENTAL_MODELS.map((m) => m.id)]);
+    for (const model of catalog.models.filter((m) => !m.experimental)) {
       const desktop = raw.models.find((m) => m.id === model.id)!;
       expect(model.file).toEqual(desktop.file);
       expect(model.url).toBe(`https://huggingface.co/${desktop.file.repo}/resolve/${desktop.file.revision}/${desktop.file.name}`);
       expect(model.file.bytes).toBeLessThan(1.5 * 1024 ** 3);
     }
+  });
+});
+
+describe('the experimental model in parts', () => {
+  const qwen4 = byId('qwen4-35b-a3b-iq2xxs');
+
+  it('downloads both files from the pinned commit, each with its own size and SHA-256', () => {
+    const downloads = downloadsOf(qwen4);
+    expect(downloads.map((d) => d.url)).toEqual([
+      'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf',
+      'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf',
+    ]);
+    expect(qwen4.file.bytes).toBe(23396782368);
+    expect(downloads.map((d) => d.file.sha256)).toEqual(['a3279790ac5ed52479275f9d7877f473f98261620541184d51a46d4414e2cc3b', '419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4']);
+    expect(qwen4).toMatchObject({ engine: 'pager', experimental: true, memory_mb: 1404 });
+    // A single-file model downloads from its one address.
+    expect(downloadsOf(byId('bonsai2-2b-q2')).map((d) => d.url)).toEqual([byId('bonsai2-2b-q2').url]);
+  });
+
+  it('survives the catalog check at run time, which drops an entry whose parts lack their addresses', () => {
+    expect(parseWebCatalog(JSON.parse(JSON.stringify(catalog))).models.map((m) => m.id)).toEqual(catalog.models.map((m) => m.id));
+    const { part_urls: _urls, ...broken } = qwen4;
+    void _urls;
+    expect(parseWebCatalog({ models: [broken] }).models).toEqual([]);
+  });
+
+  it('needs the memory measured for it, not its 22 GB, and more only for a longer context', () => {
+    expect(memoryMb(qwen4, 2048)).toBe(1404);
+    expect(memoryMb(qwen4, 4096)).toBe(1448);
+    expect(assess(qwen4, phoneBudget, false)).toMatchObject({ fit: 'good', need_mb: 1404 });
+    expect(assess(qwen4, { mb: 1500, basis: '' }, false).fit).toBe('tight');
+    expect(contextFor(qwen4, phoneBudget, 8192)).toBe(4096);
+    // Without a measured figure the file size counts, as before.
+    expect(memoryMb(byId('bonsai2-2b-q2'), 2048)).toBe(needMb(byId('bonsai2-2b-q2').file.bytes, 2048, byId('bonsai2-2b-q2').kv_bytes_per_token));
+  });
+
+  it('answers only when pinned', () => {
+    const both = installed('qwen3.5-0.8b-q4km', 'qwen4-35b-a3b-iq2xxs');
+    for (const mode of ['speed', 'balanced', 'max'] as const) {
+      const choice = chooseModel(both, phoneBudget, mode, null, new Set());
+      expect('model' in choice && choice.model.id).toBe('qwen3.5-0.8b-q4km');
+    }
+    const pinned = chooseModel(both, phoneBudget, 'balanced', 'qwen4-35b-a3b-iq2xxs', new Set());
+    expect('model' in pinned && pinned.model.id).toBe('qwen4-35b-a3b-iq2xxs');
+    const alone = chooseModel(installed('qwen4-35b-a3b-iq2xxs'), phoneBudget, 'balanced', null, new Set());
+    expect('error' in alone && alone.error).toMatch(/is experimental: it answers only in a conversation you pin to it/);
   });
 });
 

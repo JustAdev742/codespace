@@ -71,6 +71,14 @@ describe('web build: what the service worker stores', () => {
     expect(precacheManifest(icon, 'b', CONNECT_POLICY).version).not.toBe(before);
   });
 
+  it('lists the expert-pager builds apart from the shell, to be fetched only when a model needs them', () => {
+    const withPager = [...files, file('wllama/wllama-pager.wasm'), file('wllama/wllama-pager-compat.wasm')];
+    const manifest = precacheManifest(withPager, '0.1.0 (test)', CONNECT_POLICY);
+    expect(manifest.pager).toEqual({ main: expect.objectContaining({ path: 'wllama/wllama-pager.wasm' }), compat: expect.objectContaining({ path: 'wllama/wllama-pager-compat.wasm' }) });
+    expect(manifest.shell.map((entry) => entry.path)).toEqual(precacheManifest(files, '0.1.0 (test)', CONNECT_POLICY).shell.map((entry) => entry.path));
+    expect(precacheManifest(files, '0.1.0 (test)', CONNECT_POLICY).pager).toBeUndefined();
+  });
+
   it('refuses a build without the app page or the llama.cpp builds', () => {
     expect(() => precacheManifest(files.filter((f) => f.path !== 'index.html'), 'b', CONNECT_POLICY)).toThrow(/index.html/);
     expect(() => precacheManifest(files.filter((f) => !f.path.endsWith('compat.wasm')), 'b', CONNECT_POLICY)).toThrow(/WebAssembly/);

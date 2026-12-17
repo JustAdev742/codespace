@@ -77,7 +77,14 @@ class Reader {
   private base = 0; // file offset of buf[0]
   pos = 0; // absolute file offset
 
-  constructor(private read: ReadRange, private chunk: number) {}
+  // Plain fields rather than parameter properties: Node loads this module with its type stripping (e2e/web-engine.spec.mjs).
+  private readonly read: ReadRange;
+  private readonly chunk: number;
+
+  constructor(read: ReadRange, chunk: number) {
+    this.read = read;
+    this.chunk = chunk;
+  }
 
   private async need(n: number): Promise<void> {
     const end = this.pos + n;

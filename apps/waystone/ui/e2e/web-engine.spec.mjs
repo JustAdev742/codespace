@@ -19,6 +19,13 @@
 //   5. after a reload the conversation and the model are still there;
 //   6. the same two requests again as Safari on an iPhone runs them from a static host: the compat
 //      build (no JSPI), one thread (no cross-origin isolation). Skip with WAYSTONE_E2E_COMPAT=0.
+//   7. the same model published as two files, the way the catalog's experimental models are: with
+//      the regular copy removed (a temporary browser profile has room for about one), both files
+//      download and are checked, a conversation pinned to it is answered by the expert-pager
+//      engine, which reads the weights from the stored files as it runs (main build, then the
+//      compat build on one thread), and an unpinned one is refused. The two files are cut from the
+//      test model by the app's own src/local/gguf-resplit.ts and served without being written to
+//      disk. Skip with WAYSTONE_E2E_PAGER=0.
 //
 // In WebKit there is no JSPI, so steps 4 and 5 run the compat build as well; step 1 records
 // whether the page is cross-origin isolated instead of requiring it.
@@ -32,9 +39,10 @@
 
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { open as openFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
-import { Transform } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { BROWSER, installHint, launchBrowser, STRICT } from './browser.mjs';
 
@@ -52,6 +60,8 @@ const COUNT_PROMPT = 'Count from one to ten in words, separated by commas.';
 const COUNT_AGAIN = 'Write the whole list in one answer: one, two, three, and so on up to ten, in words, separated by commas.';
 const MODEL_PATH = resolve(process.env.WAYSTONE_E2E_MODEL ?? join(here, '.models', 'Qwen3.5-0.8B-Q4_K_M.gguf'));
 const RUN_COMPAT = process.env.WAYSTONE_E2E_COMPAT !== '0';
+const RUN_PAGER = process.env.WAYSTONE_E2E_PAGER !== '0';
+const SPLIT_ID = 'qwen3.5-0.8b-parts';
 const TURN_TIMEOUT_MS = Number(process.env.WAYSTONE_E2E_TURN_TIMEOUT_MS ?? 240_000);
 
 const results = { ok: false, browser: BROWSER, started: new Date().toISOString(), steps: [], measurements: {}, observations: {}, outside_requests: [], page_errors: [], console_errors: [] };
@@ -106,11 +116,77 @@ step('the test model is the catalog\u2019s pinned file', `${pinned.file.name}, $
 // One byte changed in the middle of the file: same size, different hash.
 const TAMPER_AT = Math.floor(size / 2) + 12_345;
 
+/** A part planned by gguf-resplit.ts, as bytes from `from` on: its new header, then ranges of the model file. */
+function partStream(part, from = 0) {
+  return Readable.from(
+    (async function* () {
+      let skip = from;
+      const segments = [{ bytes: Buffer.from(part.header) }, ...part.pieces];
+      for (const segment of segments) {
+        const length = segment.bytes ? segment.bytes.length : 'zeros' in segment ? segment.zeros : segment.end - segment.start;
+        if (skip >= length) {
+          skip -= length;
+          continue;
+        }
+        if (segment.bytes) yield segment.bytes.subarray(skip);
+        else if ('zeros' in segment) yield Buffer.alloc(length - skip);
+        else for await (const chunk of createReadStream(MODEL_PATH, { start: segment.start + skip, end: segment.end - 1, highWaterMark: 1 << 20 })) yield chunk;
+        skip = 0;
+      }
+    })(),
+  );
+}
+
+// 7. The test model as two files, cut by the app's own planner, each with its size and SHA-256.
+let split = null;
+if (RUN_PAGER) {
+  const { parseGguf, planResplit } = await import('../src/local/gguf-resplit.ts');
+  const handle = await openFile(MODEL_PATH, 'r');
+  const header = await parseGguf(async (start, end) => {
+    const buffer = Buffer.alloc(end - start);
+    const { bytesRead } = await handle.read(buffer, 0, end - start, start);
+    return new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead);
+  });
+  await handle.close();
+  const plan = planResplit([header], 'pebble-lite', { maxPartBytes: Math.ceil(size / 2) + (32 << 20) });
+  const parts = [];
+  for (const part of plan) {
+    const hash = createHash('sha256');
+    let bytes = 0;
+    for await (const chunk of partStream(part)) {
+      hash.update(chunk);
+      bytes += chunk.length;
+    }
+    check(bytes === part.size, `The planned part ${part.name} is ${bytes} bytes, not ${part.size}.`);
+    parts.push({ name: part.name, plan: part, bytes, sha256: hash.digest('hex') });
+  }
+  check(parts.length >= 2, `The test model was cut into ${parts.length} part(s), not two or more.`);
+  split = { parts, total: parts.reduce((sum, part) => sum + part.bytes, 0) };
+  step('the test model cut into files the way a model in parts is published', parts.map((part) => `${part.name} ${part.bytes} bytes`).join(', '));
+}
+
 const testCatalog = {
   ...shipped,
   models: [
     { ...pinned, url: '/test-models/pebble-lite.gguf' },
     { ...pinned, id: TAMPERED_ID, name: 'Pebble Lite (tampered copy)', url: '/test-models/pebble-lite-tampered.gguf' },
+    ...(split
+      ? [
+          {
+            ...pinned,
+            id: SPLIT_ID,
+            name: 'Pebble Lite in parts (experimental)',
+            file: { ...pinned.file, name: split.parts[0].name, bytes: split.total, sha256: split.parts[0].sha256 },
+            parts: split.parts.map((part) => ({ repo: pinned.file.repo, revision: pinned.file.revision, name: part.name, bytes: part.bytes, sha256: part.sha256 })),
+            url: `/test-models/parts/${split.parts[0].name}`,
+            part_urls: split.parts.map((part) => `/test-models/parts/${part.name}`),
+            engine: 'pager',
+            memory_mb: 900,
+            experimental: true,
+            max_answer_tokens: 64,
+          },
+        ]
+      : []),
   ],
 };
 
@@ -176,6 +252,20 @@ const server = createServer((req, res) => {
   }
   if (url.pathname === '/test-models/pebble-lite.gguf') return sendModel(req, res, headers, false);
   if (url.pathname === '/test-models/pebble-lite-tampered.gguf') return sendModel(req, res, headers, true);
+  const part = split?.parts.find((p) => url.pathname === `/test-models/parts/${p.name}`);
+  if (part) {
+    const match = req.headers.range ? /^bytes=(\d+)-$/.exec(req.headers.range) : null;
+    const start = match ? Number(match[1]) : 0;
+    if (start >= part.bytes) {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${part.bytes}` });
+      res.end();
+      return;
+    }
+    if (match) headers['Content-Range'] = `bytes ${start}-${part.bytes - 1}/${part.bytes}`;
+    res.writeHead(match ? 206 : 200, { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': String(part.bytes - start), 'Accept-Ranges': 'bytes' });
+    partStream(part.plan, start).pipe(res);
+    return;
+  }
   if (!url.pathname.startsWith(BASE)) {
     res.writeHead(404, headers);
     res.end('not found');
@@ -319,7 +409,7 @@ async function opfsFiles(page) {
       }
       return out;
     },
-    [`${MODEL_ID}.gguf`, `${TAMPERED_ID}.gguf`],
+    [`${MODEL_ID}.gguf`, `${TAMPERED_ID}.gguf`, `${SPLIT_ID}.gguf`, ...(split ? split.parts.slice(1).map((_, i) => `${SPLIT_ID}.part${i + 2}.gguf`) : [])],
   );
 }
 
@@ -344,7 +434,7 @@ async function storedRecord(page, id) {
 }
 
 /** One turn, read from the event stream as it arrives, with the time of each event. */
-async function turn(page, conversationId, text) {
+async function turn(page, conversationId, text, model = undefined) {
   const stopper = setTimeout(() => {
     console.log(`\n   (no answer after ${TURN_TIMEOUT_MS / 1000} s: stopping the turn)`);
     void call(page, `/api/conversations/${conversationId}/stop`, 'POST').catch(() => undefined);
@@ -352,10 +442,10 @@ async function turn(page, conversationId, text) {
   process.stdout.write('   answer: ');
   try {
     return await page.evaluate(
-      async ({ chunkUrl, conversationId, text }) => {
+      async ({ chunkUrl, conversationId, text, model }) => {
         const { localFetch } = await import(chunkUrl);
         const t0 = performance.now();
-        const response = await localFetch(`/api/conversations/${conversationId}/turn`, { method: 'POST', body: JSON.stringify({ text }) });
+        const response = await localFetch(`/api/conversations/${conversationId}/turn`, { method: 'POST', body: JSON.stringify(model ? { text, model } : { text }) });
         if (!response.ok || !response.body) return { status: response.status, events: [], error: await response.text() };
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -382,7 +472,7 @@ async function turn(page, conversationId, text) {
         }
         return { status: response.status, events };
       },
-      { chunkUrl, conversationId, text },
+      { chunkUrl, conversationId, text, model },
     );
   } finally {
     clearTimeout(stopper);
@@ -390,7 +480,7 @@ async function turn(page, conversationId, text) {
   }
 }
 
-function checkTurn(label, result, { minTexts = 1 } = {}) {
+function checkTurn(label, result, { minTexts = 1, modelId = MODEL_ID } = {}) {
   check(result.status === 200, `${label}: the turn answered ${result.status}: ${result.error ?? ''}`);
   const events = result.events;
   const types = events.map((e) => e.event.type);
@@ -413,7 +503,7 @@ function checkTurn(label, result, { minTexts = 1 } = {}) {
   const message = last.message;
   check(message && message.role === 'assistant' && message.content.trim().length > 0, `${label}: no answer was stored`);
   const card = message.route;
-  check(card?.answered_by?.model_id === MODEL_ID, `${label}: the route card does not name ${MODEL_ID}: ${JSON.stringify(card?.answered_by)}`);
+  check(card?.answered_by?.model_id === modelId, `${label}: the route card does not name ${modelId}: ${JSON.stringify(card?.answered_by)}`);
   // The phone app classifies each request (src/local/classify.ts) and says so on the card.
   check(card.local === true && card.classified === true && typeof card.kind === 'string', `${label}: the route card does not say it ran on this device after classifying the request: ${JSON.stringify({ local: card.local, classified: card.classified, kind: card.kind })}`);
   const stageInfo = card.stages.at(-1);
@@ -523,6 +613,7 @@ try {
   check(models.body.find((m) => m.id === MODEL_ID)?.installed, 'The model is not installed after the reload.');
   check(served.filter((s) => s.path.startsWith('/test-models/')).length === modelRequests, 'The reload downloaded the model again.');
   step('the conversation and the model are kept after a reload', `${kept.length} messages`);
+
   await page.close();
 
   // 6. As an iPhone runs it from a static host: compat build, one thread.
@@ -540,6 +631,55 @@ try {
     results.measurements.compat_single_thread = { runtime: phoneStatus.body.engine.runtime, hello, count: counted, count_attempts: compatAttempts.length };
     step('the compat build answers on one thread without cross-origin isolation', `"${hello.answer.trim()}", load ${hello.load_ms} ms; ${counted.completion_tokens} tokens at ${counted.gen_tps} tokens/s, prompt ${counted.prompt_tps} tokens/s`);
     await page.close();
+  }
+
+  // 7. The model in parts, on the expert-pager engine. The regular model is removed first: a
+  // browser's temporary profile lets a site store only about 1 GB (Chromium picks the figure at
+  // random), too little for both copies of the test model.
+  if (split) {
+    const pagerServed = () => served.filter((s) => s.path === `${BASE}wllama/wllama-pager.wasm` || s.path === `${BASE}wllama/wllama-pager-compat.wasm`).map((s) => s.path.split('/').pop());
+    page = await open(BASE);
+    await bootChecks(page, 'page for the model in parts');
+    const removed = await call(page, `/api/models/${MODEL_ID}`, 'DELETE');
+    check(removed.status === 200, `Removing the regular model answered ${removed.status}.`);
+    const listed = (await call(page, '/api/models')).body.find((m) => m.id === SPLIT_ID);
+    check(listed?.experimental === true && listed.engine === 'pager' && listed.file.bytes === split.total, `The model in parts is listed as ${JSON.stringify(listed && { experimental: listed.experimental, engine: listed.engine, bytes: listed.file.bytes })}.`);
+    const parts = await installAndWait(page, SPLIT_ID);
+    check(parts.view.installed, `The model in parts did not install: ${JSON.stringify(parts.view.download)}`);
+    const stored = await opfsFiles(page);
+    const names = [`${SPLIT_ID}.gguf`, ...split.parts.slice(1).map((_, i) => `${SPLIT_ID}.part${i + 2}.gguf`)];
+    names.forEach((name, i) => check(stored.find((f) => f.name === name)?.size === split.parts[i].bytes, `${name} is not stored with ${split.parts[i].bytes} bytes: ${JSON.stringify(stored)}`));
+    // 7a. A conversation pinned to it, on the main build where the browser has JSPI.
+    const before = pagerServed().length;
+    const conversationParts = await call(page, '/api/conversations', 'POST', { studio: 'chat' });
+    const pagerTurn = checkTurn('expert-pager engine', await turn(page, conversationParts.body.id, PROMPT, SPLIT_ID), { modelId: SPLIT_ID });
+    check(pagerTurn.loaded_in_turn, 'The turn pinned to the model in parts did not load it.');
+    check(pagerServed().length > before, 'The expert-pager build was not loaded.');
+    check(pagerTurn.notes.some((note) => /is experimental: its weights stay in this browser's storage/.test(note)), `The route card does not say the model is experimental: ${JSON.stringify(pagerTurn.notes)}`);
+    // An experimental model is never chosen by itself: alone, an unpinned conversation is told why.
+    const automatic = await call(page, '/api/conversations', 'POST', { studio: 'chat' });
+    const refused = await turn(page, automatic.body.id, PROMPT);
+    const refusal = refused.events.at(-1)?.event;
+    check(refusal?.type === 'error' && refusal.code === 'no_model' && /is experimental: it answers only in a conversation you pin to it/.test(refusal.message), `An unpinned turn with only the model in parts installed ended with ${JSON.stringify(refusal ?? refused).slice(0, 300)}`);
+    const pagerStatus = await call(page, '/api/status');
+    results.measurements.pager_main = { runtime: pagerStatus.body.engine.runtime, wasm: pagerServed().join(', '), download_seconds: parts.seconds, hello: pagerTurn };
+    step(
+      'a model in two files installs, and answers on the expert-pager engine with its weights read from storage',
+      `${split.parts.length} files in ${parts.seconds.toFixed(1)} s; "${pagerTurn.answer.trim()}", load ${pagerTurn.load_ms} ms, first text after ${pagerTurn.time_to_first_text_ms} ms, ${pagerTurn.completion_tokens} tokens at ${pagerTurn.gen_tps} tokens/s, ${pagerServed().at(-1)}; unpinned: refused, pinned only`,
+    );
+    await page.close();
+    // 7b. The same on the expert-pager engine's compat build, one thread: as an iPhone would run it.
+    if (RUN_COMPAT) {
+      page = await open(`${BASE}?coi=0`, { compat: true });
+      await bootChecks(page, 'compat page for the model in parts');
+      const compatBefore = served.filter((s) => s.path === `${BASE}wllama/wllama-pager-compat.wasm`).length;
+      const third = await call(page, '/api/conversations', 'POST', { studio: 'chat' });
+      const pagerHello = checkTurn('expert-pager engine, compat build', await turn(page, third.body.id, PROMPT, SPLIT_ID), { modelId: SPLIT_ID });
+      check(served.filter((s) => s.path === `${BASE}wllama/wllama-pager-compat.wasm`).length > compatBefore, 'The compat build of the expert-pager engine was not loaded.');
+      results.measurements.pager_compat_single_thread = { hello: pagerHello };
+      step('the expert-pager engine\u2019s compat build answers on one thread', `"${pagerHello.answer.trim()}", load ${pagerHello.load_ms} ms, first text after ${pagerHello.time_to_first_text_ms} ms, ${pagerHello.completion_tokens} tokens at ${pagerHello.gen_tps} tokens/s`);
+      await page.close();
+    }
   }
 
   check(results.outside_requests.length === 0, `The page tried to reach other hosts: ${results.outside_requests.join(', ')}`);

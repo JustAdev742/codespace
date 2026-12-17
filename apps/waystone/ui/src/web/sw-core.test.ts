@@ -57,6 +57,16 @@ describe('service worker: what it answers', () => {
     expect(compat).not.toContain('wllama/wllama.wasm');
     expect(main).not.toContain('catalog.json');
   });
+
+  it('serves the expert-pager builds checked against their hashes, but stores neither until a page asks', () => {
+    const pager = { main: entry('wllama/wllama-pager.wasm', 'd'.repeat(64)), compat: entry('wllama/wllama-pager-compat.wasm', 'e'.repeat(64)) };
+    const withPager: SwManifest = { ...MANIFEST, pager };
+    expect(route(get('/codespace/app/wllama/wllama-pager.wasm'), scope, withPager)).toEqual({ kind: 'precached', entry: pager.main });
+    expect(route(get('/codespace/app/wllama/wllama-pager-compat.wasm'), scope, withPager)).toEqual({ kind: 'precached', entry: pager.compat });
+    for (const compat of [false, true]) expect(precacheList(withPager, compat).map((e) => e.path).filter((p) => p.includes('pager'))).toEqual([]);
+    // A build without them leaves the requests to the network.
+    expect(route(get('/codespace/app/wllama/wllama-pager.wasm'), scope, MANIFEST).kind).toBe('pass');
+  });
 });
 
 describe('service worker: caches', () => {
