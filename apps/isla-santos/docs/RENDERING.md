@@ -269,12 +269,18 @@ five times as many frames. The machine (4 cores) was shared with two other agent
 and servers, so single frames carry pauses that are not the system's own (the 13.4 ms maximum
 at noon fell on a frame in which `city-lights`, normally under 0.01 ms, also took 13.5 ms).
 
-| State | `atmosphere` CPU ms per frame: mean / median / max (16 Dec, second run) | (first run) | Keyframes baked | Environment refreshes |
-|---|---|---|---|---|
-| Noon, clock at 1× | 1.20 / 0.4 / 13.4 | 0.80 / 0.5 / 4.5 | 0 (a bake in progress) | 3 |
-| Sunset (19:00), clock at 1× | 0.94 / 0.6 / 5.4 | 0.56 / 0.4 / 1.8 | 0 (a bake in progress) | 4 |
-| Noon, clock stopped | 0.23 / 0.2 / 1.7 | 0.30 / 0.2 / 2.1 | 0 | 3 (the 12 s timer) |
-| Sunset, clock at 20× | 2.59 / 2.1 / 8.7 | 1.70 / 1.9 / 3.8 | 4 | 6 |
+| State | `atmosphere` CPU ms per frame: mean / median / max (17 Dec) | (16 Dec, second run) | (16 Dec, first run) | Keyframes baked | Environment refreshes |
+|---|---|---|---|---|---|
+| Noon, clock at 1× | 1.97 / 0.5 / 22.8 | 1.20 / 0.4 / 13.4 | 0.80 / 0.5 / 4.5 | 0 (a bake in progress) | 3 |
+| Sunset (19:00), clock at 1× | 1.01 / 0.5 / 5.7 | 0.94 / 0.6 / 5.4 | 0.56 / 0.4 / 1.8 | 0 (a bake in progress) | 4 |
+| Noon, clock stopped | 0.45 / 0.2 / 4.3 | 0.23 / 0.2 / 1.7 | 0.30 / 0.2 / 2.1 | 0 | 3 (the 12 s timer) |
+| Sunset, clock at 20× | 3.13 / 2.4 / 10.3 | 2.59 / 2.1 / 8.7 | 1.70 / 1.9 / 3.8 | 4 | 6 |
+
+The 17 Dec run (after the street light pass, which changed shaders only) took about 1.9 s of
+wall time per frame on a machine shared with the other lane's and the principal's browsers
+and tests, so the means and maxima carry their pauses (the medians agree with the earlier
+runs). Keyframe bakes
+in that run: 5.4 to 12.5 ms.
 
 - One keyframe bake: 5.2 to 16 ms of CPU in the browser (`environmentState().cost.keyframeMs`;
   5.2 to 8.8 ms on a quiet machine), spread over the frames of 80 % of the keyframe interval;
