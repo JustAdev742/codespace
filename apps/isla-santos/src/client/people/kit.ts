@@ -36,12 +36,18 @@ export interface KitItemInfo {
   doubleSided: boolean;
   /** Body triangles this item covers: [first, count] runs. */
   hides?: [number, number][];
+  /** The body triangles to hide at the simpler levels (a wider margin: their surfaces move more). */
+  hidesFar?: [number, number][];
   /** How far the item reaches below the bare feet (m): shoes lift the wearer by it. */
   sole?: number;
   /** Garments this one is worn over, each with the runs of its triangles hidden under this one. */
   over?: Record<string, [number, number][]>;
+  /** The same for the simpler levels. */
+  overFar?: Record<string, [number, number][]>;
   vertices: number;
   triangles: number;
+  /** Simpler versions for distance: [triangles, error in metres] per level from 1. */
+  lods?: [number, number][];
 }
 
 interface KitSexJson {
@@ -74,6 +80,8 @@ export interface ItemData {
   skinIndex: Uint16Array;
   skinWeight: Float32Array;
   index: Uint32Array;
+  /** Triangles of each simpler level (level n at n - 1), over the same vertices. */
+  lods: Uint32Array[];
   /** Welded vertex of each vertex (vertices at one position share it). */
   weld: Uint32Array;
   weldCount: number;
@@ -175,12 +183,22 @@ async function loadSex(json: KitJson, sex: Sex, base: string): Promise<SexKit> {
     const skinIndex = new Uint16Array(si.count * 4);
     for (let i = 0; i < si.count; i++) for (let c = 0; c < 4; c++) skinIndex[i * 4 + c] = si.getComponent(i, c);
     const { weld, count } = weldOf(pos);
+    // Distance versions: nodes `<node>#lodN` sharing this mesh's vertices, triangles only.
+    const lods = (info.lods ?? []).map((_, k) => {
+      const name = `${info.node}#lod${k + 1}`;
+      const lod = meshes.get(sanitize(name)) ?? meshes.get(name);
+      if (!lod?.geometry.index) throw new Error(`${sj.glb}: no mesh ${name}`);
+      const tris = Uint32Array.from(lod.geometry.index.array as ArrayLike<number>);
+      lod.geometry.dispose();
+      return tris;
+    });
     const data: ItemData = {
       info, position, morphs,
       uv: floats(g.attributes.uv!),
       skinIndex,
       skinWeight: floats(g.attributes.skinWeight!),
       index: Uint32Array.from(g.index!.array as ArrayLike<number>),
+      lods,
       weld, weldCount: count,
     };
     items.set(info.id, data);

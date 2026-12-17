@@ -339,9 +339,9 @@ a resident, and a crowd passes the looks already in view so nobody in sight is d
 
 | File | What it is | Size |
 |---|---|---|
-| `people-m.glb`, `people-f.glb` | Body (27,300 and 27,732 triangles), seven body morphs (age, heavy, thin, muscular, African, Asian, Caucasian), eyes, brows, lashes, clothes, shoes, hats and hair, all skinned to the skeleton | 3.9 MiB, 4.3 MiB |
+| `people-m.glb`, `people-f.glb` | Body (27,300 and 27,732 triangles), seven body morphs (age, heavy, thin, muscular, African, Asian, Caucasian), eyes, brows, lashes, clothes, shoes, hats and hair, all skinned to the skeleton; every piece but brows and lashes also has simpler versions for distance (nodes `<node>#lod1` to `#lod3`, triangle lists over the piece's own vertices) | 4.2 MiB, 4.8 MiB |
 | `tex/` | 100 WebP textures: 18 skins (young, middle and old; three complexions; per sex), 6 eye colours, and a colour map and normal map per piece | 8.0 MiB |
-| `kit.json` | Every piece: slot, label, colours (its own, or tinted per person from a palette), pick weight and age limit, the body triangles it covers, the garments it is worn over, author and licence | 0.25 MiB |
+| `kit.json` | Every piece: slot, label, colours (its own, or tinted per person from a palette), pick weight and age limit, the body triangles it covers (near, and with a wider tolerance for the simpler versions), the garments it is worn over, its simpler versions' triangles and error in metres, author and licence | 0.43 MiB |
 
 Pieces in the kit: men 10 outfits, 2 tops, 2 bottoms, 6 shoes, 1 hat, 6 hairstyles; women 5
 outfits, 4 tops, 5 bottoms, 3 dresses, 7 shoes, 9 hairstyles; both 4 brows and 2 lashes.

@@ -76,6 +76,62 @@ export function visibleIndex(index: Uint32Array, runs: Iterable<readonly [number
   return out;
 }
 
+/**
+ * Per welded vertex, what lies around it: 1 when every full-detail triangle around it is
+ * hidden by the runs, 2 when none is, 3 on the edge of a hidden patch.
+ */
+function hiddenAround(full: Uint32Array, runs: Iterable<readonly [number, number]>, weld: Uint32Array, weldCount: number): Uint8Array {
+  const triangles = full.length / 3;
+  const hidden = new Uint8Array(triangles);
+  for (const [first, count] of runs) hidden.fill(1, first, Math.min(triangles, first + count));
+  const near = new Uint8Array(weldCount);
+  for (let t = 0; t < triangles; t++) {
+    const bit = hidden[t] ? 1 : 2;
+    near[weld[full[t * 3]!]!] |= bit;
+    near[weld[full[t * 3 + 1]!]!] |= bit;
+    near[weld[full[t * 3 + 2]!]!] |= bit;
+  }
+  return near;
+}
+
+/**
+ * A simpler level's triangles without those that lie under hidden ones. The runs hide
+ * full-detail triangles; a welded vertex is covered when every full-detail triangle around it
+ * is hidden, and a simpler triangle is dropped when its three corners are covered. Triangles
+ * along the edge of the hidden area stay, so nothing opens up where a garment ends.
+ */
+export function visibleLodIndex(
+  full: Uint32Array, lod: Uint32Array, runs: Iterable<readonly [number, number]>, weld: Uint32Array, weldCount: number,
+): Uint32Array {
+  const near = hiddenAround(full, runs, weld, weldCount);
+  const covered = (v: number) => near[weld[v]!] === 1;
+  const keep: number[] = [];
+  for (let t = 0; t < lod.length; t += 3) {
+    const a = lod[t]!, b = lod[t + 1]!, c = lod[t + 2]!;
+    if (covered(a) && covered(b) && covered(c)) continue;
+    keep.push(a, b, c);
+  }
+  return Uint32Array.from(keep);
+}
+
+/**
+ * How far under the garments each vertex lies, for the skin shader to draw it a little behind
+ * them: 255 when every triangle around it is hidden, 128 on the edge of a hidden patch, 0 in
+ * the open. Simpler levels keep the triangles along a garment's edge whole, and those can
+ * reach out through the cloth; pushed back, they stay under it.
+ */
+export function underClothWeights(
+  full: Uint32Array, vertexCount: number, runs: Iterable<readonly [number, number]>, weld: Uint32Array, weldCount: number,
+): Uint8Array {
+  const near = hiddenAround(full, runs, weld, weldCount);
+  const out = new Uint8Array(vertexCount);
+  for (let v = 0; v < vertexCount; v++) {
+    const n = near[weld[v]!];
+    out[v] = n === 1 ? 255 : n === 3 ? 128 : 0;
+  }
+  return out;
+}
+
 /** Body triangles left visible under a set of garments (each lists the runs it covers). */
 export function visibleTriangles(body: ItemData, covering: readonly ItemData[]): Uint32Array {
   return visibleIndex(body.index, covering.flatMap((c) => c.info.hides ?? []));

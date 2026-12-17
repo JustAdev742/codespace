@@ -144,4 +144,39 @@ describe.skipIf(!kit)('morphWeights and clothingKey (real kit)', () => {
     expect(a).not.toContain(hair.id);
     expect(a).not.toContain(shoes.id);
   });
+
+  it('has simpler levels for every mesh but brows and lashes, each coarser than the last', () => {
+    for (const sex of ['m', 'f'] as const) {
+      for (const item of k.sexes[sex]!.items) {
+        const lods = item.lods ?? [];
+        const want = item.slot === 'brows' || item.slot === 'lashes' ? 0 : item.slot === 'eyes' ? 2 : 3;
+        expect(lods.length, `${sex} ${item.id} levels`).toBe(want);
+        let triangles = item.triangles, error = 0;
+        for (const [n, e] of lods) {
+          expect(n, `${item.id} triangles`).toBeLessThanOrEqual(triangles);
+          expect(e, `${item.id} error`).toBeGreaterThanOrEqual(error);
+          expect(e, `${item.id} error`).toBeLessThanOrEqual(0.05);
+          triangles = n;
+          error = e;
+        }
+      }
+    }
+  });
+
+  it('draws a far resident in a few thousand triangles', () => {
+    // The coarsest level of everything a person wears, the body counted whole. A few items
+    // stall above their targets (seams and open borders are kept exactly): a pleated skirt,
+    // one bob haircut, the female body.
+    const counts: number[] = [];
+    for (let seed = 1; seed <= 200; seed++) {
+      const p = randomPerson(k, seed);
+      const body = k.sexes[p.sex]!.items.find((i) => i.slot === 'body')!;
+      let triangles = body.lods!.at(-1)![0];
+      for (const item of itemsOf(k, p)) if (item.lods?.length) triangles += item.lods.at(-1)![0];
+      counts.push(triangles);
+    }
+    const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
+    expect(mean, 'mean').toBeLessThan(3000);
+    expect(Math.max(...counts), 'worst').toBeLessThan(8000);
+  });
 });

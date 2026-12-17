@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakePositions, smoothNormals, snapWeights, visibleIndex } from './bake';
+import { bakePositions, smoothNormals, snapWeights, visibleIndex, visibleLodIndex } from './bake';
 import type { ItemData } from './kit';
 
 const MORPHS = ['old', 'heavy', 'thin', 'muscular', 'african', 'asian', 'caucasian'];
@@ -13,6 +13,35 @@ describe('visibleIndex', () => {
 
   it('keeps everything when nothing is hidden', () => {
     expect(Array.from(visibleIndex(index, []))).toEqual(Array.from(index));
+  });
+});
+
+describe('visibleLodIndex', () => {
+  // A 3 x 3 grid of vertices, two triangles per cell:
+  //   0 1 2
+  //   3 4 5
+  //   6 7 8
+  const full = Uint32Array.from([0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5, 3, 6, 4, 4, 6, 7, 4, 7, 5, 5, 7, 8]);
+  // The left column of cells hidden: vertices 0, 3 and 6 touch only hidden triangles.
+  const runs: [number, number][] = [[0, 2], [4, 2]];
+  const weld = Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+
+  it('drops simpler triangles whose corners are all covered, keeps those along the edge', () => {
+    const lod = Uint32Array.from([0, 3, 6, 0, 6, 8, 0, 8, 2]);
+    expect(Array.from(visibleLodIndex(full, lod, runs, weld, 9))).toEqual([0, 6, 8, 0, 8, 2]);
+  });
+
+  it('counts a vertex as shown when a seam twin at its position touches a shown triangle', () => {
+    // Vertex 9 sits where vertex 3 is (a texture seam) and belongs to a shown triangle.
+    const withTwin = Uint32Array.from([...full, 9, 4, 7]);
+    const twinWeld = Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 3]);
+    const lod = Uint32Array.from([0, 3, 6]);
+    expect(Array.from(visibleLodIndex(withTwin, lod, runs, twinWeld, 9))).toEqual([0, 3, 6]);
+  });
+
+  it('keeps every simpler triangle when nothing is hidden', () => {
+    const lod = Uint32Array.from([0, 3, 6, 0, 6, 8]);
+    expect(Array.from(visibleLodIndex(full, lod, [], weld, 9))).toEqual([0, 3, 6, 0, 6, 8]);
   });
 });
 

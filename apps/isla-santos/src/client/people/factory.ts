@@ -13,25 +13,147 @@
  * there are more than `maxPresets`, so a crowd that keeps changing does not grow memory.
  * Pedestrians snap their shape to a coarse grid so a crowd reuses presets; the player's own
  * character can ask for the exact shape.
+ *
+ * Distance: every mesh of a person has simpler levels in the kit (same vertices, fewer
+ * triangles). Person.setDetail takes the size of a pixel at the person and gives each mesh the
+ * coarsest level whose error stays within the budget, so a crowd across the street costs a
+ * fraction of the triangles; lashes and brows hide once they shrink below a pixel. The people
+ * service sets it every frame for everyone the factory has made (`live`). Simpler surfaces
+ * move by up to their error, so skin under clothes is drawn pushed back along the line of
+ * sight by a little more than the body's and clothes' errors together (CLOTH_PUSH).
  */
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { analyseSkeletal, SkeletalCharacter, type SkeletalTemplate } from '../gameplay/character/skeletal';
-import { bakeJoints, bakePositions, smoothNormals, snapWeights, visibleIndex, visibleTriangles, type MorphWeights } from './bake';
-import type { ItemData, KitItemInfo, PeopleKit, Sex, SexKit } from './kit';
+import { bakeJoints, bakePositions, smoothNormals, snapWeights, underClothWeights, visibleIndex, visibleLodIndex, visibleTriangles, type MorphWeights } from './bake';
+import type { ItemData, KitItemInfo, PeopleKit, Sex, SexKit, Slot } from './kit';
 import { morphWeights, type PersonSpec } from './person';
+
+/** One of a person's meshes and how it changes with distance. */
+export interface PersonPart {
+  readonly mesh: THREE.SkinnedMesh;
+  /** Error of each level in metres, from level 0 (exact). */
+  readonly errors: readonly number[];
+  /** Face details: hidden once a pixel spans more than `above` metres, or from level `from` when forced. */
+  readonly hide?: { above: number; from: number };
+  /** The mesh's geometry at a level (built on first use and shared). */
+  readonly geometry: (level: number) => THREE.BufferGeometry;
+  level: number;
+}
+
+/** Margin a level's error needs before a mesh goes coarser, so people at a threshold do not flicker. */
+const COARSER_MARGIN = 1.15;
+
+/**
+ * From this level on, what clothes hide uses the kit's wider cover (hidesFar, overFar): the
+ * simpler surfaces move by up to a few centimetres, enough for skin to show through cloth.
+ */
+const FAR_COVER_FROM = 2;
+
+/**
+ * Skin under clothes is drawn a little further from the camera than it is, along the line of
+ * sight, so it stays behind the cloth where a simpler level brings the two surfaces together
+ * (the outline on screen does not change). `ratio` is the push as a share of the distance,
+ * set each frame from the people on screen; `min` is the least push in metres. The shader
+ * scales both by the vertex's underCloth weight (bake.ts, underClothWeights).
+ */
+export const CLOTH_PUSH = { ratio: { value: 0 }, min: { value: 0.003 } };
+
+const CLOTH_PUSH_GLSL = /* glsl */ `
+if (underCloth > 0.0) {
+  float clothDistance = max(length(mvPosition.xyz), 0.05);
+  mvPosition.xyz *= 1.0 + underCloth * max(clothPushMin / clothDistance, clothPush);
+  gl_Position = projectionMatrix * mvPosition;
+}`;
+
+function pushSkinUnderCloth(material: THREE.MeshStandardMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.clothPush = CLOTH_PUSH.ratio;
+    shader.uniforms.clothPushMin = CLOTH_PUSH.min;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float underCloth;\nuniform float clothPush;\nuniform float clothPushMin;')
+      .replace('#include <project_vertex>', `#include <project_vertex>${CLOTH_PUSH_GLSL}`);
+  };
+  material.customProgramCacheKey = () => 'person-skin-cloth-push';
+}
+
+/** Triangles of a garment hidden under the ones worn over it, near and far. */
+interface Under {
+  key: string;
+  runs: [number, number][];
+  farRuns: [number, number][];
+}
 
 /** A person: a SkeletalCharacter that knows its spec and returns its preset when disposed. */
 export class Person extends SkeletalCharacter {
   #released = false;
+  #pixel = 0;
+  #gap = 0;
 
   constructor(
     template: SkeletalTemplate,
     scene: THREE.Object3D,
     readonly spec: PersonSpec,
+    /** The body first, then what they wear in the order of spec.wear. */
+    readonly parts: readonly PersonPart[],
     private readonly release: () => void,
   ) {
     super(template, scene);
+    // Face details are tiny and inside the head's outline: they cast no shadow.
+    for (const p of parts) if (p.hide || p.mesh.name.startsWith('eyes:')) p.mesh.castShadow = false;
+  }
+
+  /** Metres a pixel spans at this person, as last given to setDetail (0 before the first). */
+  get pixelSize(): number {
+    return this.#pixel;
+  }
+
+  /**
+   * Metres the body and the clothes over it may have moved apart at their current levels:
+   * the body's error plus the largest of the rest (0 at full detail).
+   */
+  get coverGap(): number {
+    return this.#gap;
+  }
+
+  /** The body's level: 0 up close, higher the further away the person is drawn. */
+  get lod(): number {
+    return this.parts[0]?.level ?? 0;
+  }
+
+  /**
+   * Give each mesh the coarsest level whose error stays within `budget` pixels, for a pixel
+   * spanning `pixel` metres at this person. `force` pins every mesh to one level instead (debug).
+   */
+  setDetail(pixel: number, budget = 1, force: number | null = null): void {
+    this.#pixel = pixel;
+    const allowed = pixel * budget;
+    for (const part of this.parts) {
+      if (part.hide) {
+        part.mesh.visible = force !== null ? force < part.hide.from : pixel <= part.hide.above * (part.mesh.visible ? COARSER_MARGIN : 1);
+        if (!part.mesh.visible) continue;
+      }
+      let level = 0;
+      if (force !== null) level = Math.min(force, part.errors.length - 1);
+      else {
+        for (let n = part.errors.length - 1; n > 0; n--) {
+          if (part.errors[n]! * (n > part.level ? COARSER_MARGIN : 1) <= allowed) {
+            level = n;
+            break;
+          }
+        }
+      }
+      if (level !== part.level) {
+        part.level = level;
+        part.mesh.geometry = part.geometry(level);
+      }
+    }
+    let worn = 0;
+    for (let i = 1; i < this.parts.length; i++) {
+      const part = this.parts[i]!;
+      if (!part.hide) worn = Math.max(worn, part.errors[part.level] ?? 0);
+    }
+    this.#gap = (this.parts[0]?.errors[this.parts[0].level] ?? 0) + worn;
   }
 
   override dispose(): void {
@@ -41,6 +163,12 @@ export class Person extends SkeletalCharacter {
     this.release();
   }
 }
+
+/** Face details hide with distance (metres per pixel) or, when levels are forced, from a level. */
+const FACE_DETAIL: Partial<Record<Slot, { above: number; from: number }>> = {
+  lashes: { above: 0.004, from: 1 },
+  brows: { above: 0.012, from: 2 },
+};
 
 interface Preset {
   key: string;
@@ -83,9 +211,13 @@ export class PeopleFactory {
   readonly #presets = new Map<string, Preset>();
   readonly #shared = new Map<string, ItemShared>();
   readonly #bodyIndex = new Map<string, THREE.BufferAttribute>();
+  /** The body's underCloth weights per set of covering garments, near and far. */
+  readonly #underCloth = new Map<string, THREE.BufferAttribute>();
   /** Garment indices without the triangles other garments hide (shared by every preset). */
   readonly #itemIndex = new Map<string, THREE.BufferAttribute>();
   readonly #materials = new Map<string, THREE.MeshStandardMaterial>();
+  /** Every person made and not yet disposed. */
+  readonly live = new Set<Person>();
   readonly #textures = new Map<string, THREE.Texture>();
   readonly #loader = new THREE.TextureLoader();
   readonly #maxPresets: number;
@@ -114,32 +246,48 @@ export class PeopleFactory {
     const scene = cloneSkinned(preset.template.scene);
     const bodyMesh = scene.getObjectByName(preset.bodyMesh.name) as THREE.SkinnedMesh | undefined;
     if (!bodyMesh?.isSkinnedMesh) throw new Error(`person ${preset.key}: no body in the template`);
-    bodyMesh.geometry = this.#bodyGeometry(preset, sexKit, worn.map((w) => w.item));
+    const wornItems = worn.map((w) => w.item);
+    bodyMesh.geometry = this.#bodyGeometry(preset, sexKit, wornItems, 0);
     bodyMesh.material = this.#skinMaterial(spec);
+    const parts: PersonPart[] = [{
+      mesh: bodyMesh, level: 0, errors: levelErrors(sexKit.body),
+      geometry: (n) => this.#bodyGeometry(preset, sexKit, wornItems, n),
+    }];
     // Garments worn over others hide what runs close under them (kit `over`).
     const wornIds = new Set(worn.map((w) => w.item.info.id));
-    const under = new Map<string, { key: string; runs: [number, number][] }>();
+    const under = new Map<string, Under>();
     for (const w of worn) {
-      for (const [inner, runs] of Object.entries(w.item.info.over ?? {})) {
+      const { over, overFar } = w.item.info;
+      for (const inner of new Set([...Object.keys(over ?? {}), ...Object.keys(overFar ?? {})])) {
         if (!wornIds.has(inner)) continue;
-        const u = under.get(inner) ?? { key: '', runs: [] };
+        const u = under.get(inner) ?? { key: '', runs: [], farRuns: [] };
         u.key += `${u.key ? '+' : ''}${w.item.info.id}`;
-        u.runs.push(...runs);
+        u.runs.push(...(over?.[inner] ?? []));
+        u.farRuns.push(...(overFar?.[inner] ?? over?.[inner] ?? []));
         under.set(inner, u);
       }
     }
     const parent = bodyMesh.parent!;
     for (const w of worn) {
-      const mesh = new THREE.SkinnedMesh(this.#itemGeometry(preset, w.item, under.get(w.item.info.id)), this.#itemMaterial(spec, w.item.info, w.colour));
+      const covered = under.get(w.item.info.id);
+      const mesh = new THREE.SkinnedMesh(this.#itemGeometry(preset, w.item, covered, 0), this.#itemMaterial(spec, w.item.info, w.colour));
       mesh.name = w.item.info.node;
       parent.add(mesh);
       mesh.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
+      const hide = FACE_DETAIL[w.item.info.slot];
+      parts.push({
+        mesh, level: 0, errors: levelErrors(w.item),
+        geometry: (n) => this.#itemGeometry(preset, w.item, covered, n),
+        ...(hide ? { hide } : {}),
+      });
     }
 
-    const person = new Person(preset.template, scene, spec, () => {
+    const person: Person = new Person(preset.template, scene, spec, parts, () => {
+      this.live.delete(person);
       preset.users--;
       this.#evict();
     });
+    this.live.add(person);
     // Shoes stand the body on their soles; height varies around the kit body.
     let sole = 0;
     for (const w of worn) sole = Math.max(sole, w.item.info.sole ?? 0);
@@ -154,6 +302,21 @@ export class PeopleFactory {
     let inUse = 0;
     for (const p of this.#presets.values()) if (p.users > 0) inUse++;
     return { presets: this.#presets.size, inUse, bodyIndices: this.#bodyIndex.size, materials: this.#materials.size, textures: this.#textures.size };
+  }
+
+  /** What the live people draw: people per body level, meshes shown and their triangles. */
+  drawStats(): { people: number; levels: number[]; meshes: number; triangles: number } {
+    const levels = [0, 0, 0, 0];
+    let meshes = 0, triangles = 0;
+    for (const person of this.live) {
+      levels[person.lod] = (levels[person.lod] ?? 0) + 1;
+      for (const part of person.parts) {
+        if (!part.mesh.visible) continue;
+        meshes++;
+        triangles += (part.mesh.geometry.index?.count ?? 0) / 3;
+      }
+    }
+    return { people: this.live.size, levels, meshes, triangles };
   }
 
   // --- shapes -------------------------------------------------------------------------------
@@ -201,7 +364,9 @@ export class PeopleFactory {
     // body's skinning attributes.
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(body.skinIndex.slice(), 4));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(body.skinWeight.slice(), 4));
-    geometry.setIndex(this.#bodyIndexFor(sexKit, []).attr);
+    const bare = this.#bodyIndexFor(sexKit, [], 0);
+    geometry.setIndex(bare.attr);
+    geometry.setAttribute('underCloth', bare.cloth);
     const mesh = new THREE.SkinnedMesh(geometry, this.#skinMaterial(spec));
     mesh.name = body.info.node;
     scene.add(mesh);
@@ -270,44 +435,64 @@ export class PeopleFactory {
     return s;
   }
 
-  /** Body triangles left visible by the covering garments, shared by every preset of a sex. */
-  #bodyIndexFor(sexKit: SexKit, covering: ItemData[]): { key: string; attr: THREE.BufferAttribute } {
-    const hiding = covering.filter((c) => c.info.hides?.length);
-    const key = `${sexKit.sex}:${hiding.map((c) => c.info.id).sort().join('+')}`;
+  /** Body triangles left visible by the covering garments at a level, shared by every preset of a sex. */
+  #bodyIndexFor(sexKit: SexKit, covering: ItemData[], level: number): { key: string; attr: THREE.BufferAttribute; cloth: THREE.BufferAttribute } {
+    const body = sexKit.body;
+    const lod = level > 0 ? body.lods[Math.min(level, body.lods.length) - 1] : undefined;
+    const far = lod !== undefined && level >= FAR_COVER_FROM;
+    const runsOf = (c: ItemData) => (far ? c.info.hidesFar ?? c.info.hides : c.info.hides) ?? [];
+    const hiding = covering.filter((c) => runsOf(c).length);
+    const ids = hiding.map((c) => c.info.id).sort().join('+');
+    const key = `${sexKit.sex}:${lod ? level : 0}:${ids}`;
     let attr = this.#bodyIndex.get(key);
     if (!attr) {
-      const tris = hiding.length ? visibleTriangles(sexKit.body, hiding) : sexKit.body.index;
-      const small = sexKit.body.position.length / 3 < 65536;
+      const tris = !lod
+        ? (hiding.length ? visibleTriangles(body, hiding) : body.index)
+        : (hiding.length ? visibleLodIndex(body.index, lod, hiding.flatMap(runsOf), body.weld, body.weldCount) : lod);
+      const small = body.position.length / 3 < 65536;
       attr = new THREE.BufferAttribute(small ? Uint16Array.from(tris) : tris, 1);
       this.#bodyIndex.set(key, attr);
     }
-    return { key, attr };
+    const clothKey = `${sexKit.sex}:${far ? 'far' : 'near'}:${ids}`;
+    let cloth = this.#underCloth.get(clothKey);
+    if (!cloth) {
+      cloth = new THREE.BufferAttribute(underClothWeights(body.index, body.position.length / 3, hiding.flatMap(runsOf), body.weld, body.weldCount), 1, true);
+      this.#underCloth.set(clothKey, cloth);
+    }
+    return { key, attr, cloth };
   }
 
-  #bodyGeometry(p: Preset, sexKit: SexKit, worn: ItemData[]): THREE.BufferGeometry {
-    const { key, attr: index } = this.#bodyIndexFor(sexKit, worn);
+  #bodyGeometry(p: Preset, sexKit: SexKit, worn: ItemData[], level: number): THREE.BufferGeometry {
+    const { key, attr: index, cloth } = this.#bodyIndexFor(sexKit, worn, level);
     let g = p.bodies.get(key);
     if (!g) {
       const src = p.bodyMesh.geometry;
       g = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) g.setAttribute(name, src.getAttribute(name));
+      g.setAttribute('underCloth', cloth);
       g.setIndex(index);
       p.bodies.set(key, g);
     }
     return g;
   }
 
-  /** An item baked to the preset's shape, without the triangles `under` other garments hide. */
-  #itemGeometry(p: Preset, item: ItemData, under?: { key: string; runs: [number, number][] }): THREE.BufferGeometry {
-    if (under) {
-      const key = `${item.info.id}|${under.key}`;
+  /**
+   * An item baked to the preset's shape at a level, without the triangles `under` other
+   * garments hide. Every level and cut shares the full item's vertices.
+   */
+  #itemGeometry(p: Preset, item: ItemData, under: Under | undefined, level: number): THREE.BufferGeometry {
+    const lod = level > 0 ? item.lods[Math.min(level, item.lods.length) - 1] : undefined;
+    const runs = !under ? [] : lod && level >= FAR_COVER_FROM ? under.farRuns : under.runs;
+    if (runs.length || lod) {
+      const key = `${item.info.id}|${runs.length ? under!.key : ''}|${lod ? level : 0}`;
       let v = p.items.get(key);
       if (!v) {
-        const base = this.#itemGeometry(p, item);
+        const base = this.#itemGeometry(p, item, undefined, 0);
         const ik = `${p.sex}:${key}`;
         let index = this.#itemIndex.get(ik);
         if (!index) {
-          const tris = visibleIndex(item.index, under.runs);
+          const tris = !lod ? visibleIndex(item.index, runs)
+            : runs.length ? visibleLodIndex(item.index, lod, runs, item.weld, item.weldCount) : lod;
           index = new THREE.BufferAttribute(item.position.length / 3 < 65536 ? Uint16Array.from(tris) : tris, 1);
           this.#itemIndex.set(ik, index);
         }
@@ -361,6 +546,7 @@ export class PeopleFactory {
         envMapIntensity: 0.7,
         ...(skin ? { map: this.#texture(skin.map, true) } : {}),
       });
+      pushSkinUnderCloth(m);
       this.#materials.set(key, m);
     }
     return m;
@@ -389,4 +575,9 @@ export class PeopleFactory {
     }
     return m;
   }
+}
+
+/** Error of each level of a kit mesh (metres), from 0 for the full mesh. */
+function levelErrors(item: ItemData): number[] {
+  return [0, ...item.lods.map((_, k) => item.info.lods?.[k]?.[1] ?? Infinity)];
 }

@@ -26,7 +26,7 @@ import { Document, NodeIO, type Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { dedup, prune, quantize } from '@gltf-transform/functions';
 import { unzipSync } from 'fflate';
-import { MeshoptEncoder } from 'meshoptimizer';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -454,6 +454,39 @@ async function writeTexture(src: Uint8Array, name: string, o: TexOptions): Promi
   return result;
 }
 
+// --- distance versions -----------------------------------------------------------------------------
+
+/**
+ * Levels of detail: each a triangle list over the item's own vertices, so the game swaps only
+ * the index. Each is simplified from the full mesh towards a share of its triangles, but stops
+ * early rather than move the surface by more than its error (metres), and kit.json records the
+ * error reached: the game picks, per mesh, the coarsest level whose error stays under a pixel at
+ * the wearer's distance. Texture seams and open edges (hems, cuffs, hair cards) only collapse
+ * along themselves, so garments keep their outline.
+ *
+ * Brows and lashes have no levels (the game hides them with distance) and eyes only two.
+ */
+const LOD_PLAN = [
+  { share: 0.25, error: 0.006 },
+  { share: 0.08, error: 0.02 },
+  { share: 0.025, error: 0.05 },
+];
+
+await MeshoptSimplifier.ready;
+
+function simplifyLods(slot: Slot, pos: Float32Array, index: Uint32Array): { index: Uint32Array; error: number }[] {
+  if (slot === 'brows' || slot === 'lashes') return [];
+  const plan = slot === 'eyes' ? LOD_PLAN.slice(0, 2) : LOD_PLAN;
+  return plan.map((l) => {
+    const target = Math.max(3, Math.floor((index.length / 3) * l.share) * 3);
+    // Seams kept exactly. Letting collapses cross them (meshopt's Permissive mode) reached
+    // every target, but smeared the textures of hair and printed cloth, even far away. A few
+    // meshes stop well above their targets instead: the female body, a pleated skirt, a bob.
+    const [lod, error] = MeshoptSimplifier.simplify(index, pos, 3, target, l.error, ['ErrorAbsolute']);
+    return { index: lod, error };
+  });
+}
+
 // --- per sex -------------------------------------------------------------------------------------
 
 interface KitItem {
@@ -471,12 +504,18 @@ interface KitItem {
   doubleSided: boolean;
   /** Body triangles this item covers: [first, count] runs, ascending. */
   hides?: [number, number][];
+  /** The same for the simpler levels, with the wider tolerance (FAR_COVER_*). */
+  hidesFar?: [number, number][];
   /** How far the item reaches below the bare feet (m): shoes lift the wearer by it. */
   sole?: number;
   /** Garments this one is worn over, each with the runs of its triangles hidden under this one. */
   over?: Record<string, [number, number][]>;
+  /** The same for the simpler levels. */
+  overFar?: Record<string, [number, number][]>;
   vertices: number;
   triangles: number;
+  /** Simpler versions for distance: [triangles, error in metres] per level (nodes `<node>#lod1`, ...). */
+  lods?: [number, number][];
   author: string | null;
   license: string | null;
   source: string;
@@ -502,7 +541,13 @@ const startedAt = performance.now();
  * vertices to delete, and skin then shows through the cloth.
  */
 const COVER_IN = 0.012, COVER_OUT = 0.04, COVER_CELL = 0.03;
-function geometricCover(body: Built, cloth: Built, alpha: AlphaMap | null): Uint8Array {
+/**
+ * The same test for the game's simpler levels, which move surfaces by up to a few centimetres:
+ * a simplified garment can dip under a simplified body where the two run close, so far away a
+ * body vertex counts as covered when the garment lies anywhere from 3 cm inside it to 15 cm out.
+ */
+const FAR_COVER_IN = 0.03, FAR_COVER_OUT = 0.15;
+function geometricCover(body: Built, cloth: Built, alpha: AlphaMap | null, inside = COVER_IN, outside = COVER_OUT): Uint8Array {
   const P = body.shapes[0]!, N = body.normals[0]!, C = cloth.shapes[0]!;
   const vt = cloth.obj.vt;
   const tri: number[] = [], triT: number[] = [], triN: number[] = [];
@@ -542,8 +587,8 @@ function geometricCover(body: Built, cloth: Built, alpha: AlphaMap | null): Uint
   const stamp = new Int32Array(nt).fill(-1);
   for (let i = 0; i < nv; i++) {
     const nx = N[i * 3]!, ny = N[i * 3 + 1]!, nz = N[i * 3 + 2]!;
-    const ax = P[i * 3]! - nx * COVER_IN, ay = P[i * 3 + 1]! - ny * COVER_IN, az = P[i * 3 + 2]! - nz * COVER_IN;
-    const dx = nx * (COVER_IN + COVER_OUT), dy = ny * (COVER_IN + COVER_OUT), dz = nz * (COVER_IN + COVER_OUT);
+    const ax = P[i * 3]! - nx * inside, ay = P[i * 3 + 1]! - ny * inside, az = P[i * 3 + 2]! - nz * inside;
+    const dx = nx * (inside + outside), dy = ny * (inside + outside), dz = nz * (inside + outside);
     const lo = [cell(Math.min(ax, ax + dx)), cell(Math.min(ay, ay + dy)), cell(Math.min(az, az + dz))];
     const hi = [cell(Math.max(ax, ax + dx)), cell(Math.max(ay, ay + dy)), cell(Math.max(az, az + dz))];
     search: for (let x = lo[0]!; x <= hi[0]!; x++) for (let y = lo[1]!; y <= hi[1]!; y++) for (let z = lo[2]!; z <= hi[2]!; z++) {
@@ -683,10 +728,11 @@ for (const sex of SEXES) {
   // Body triangles each garment covers: a body vertex is covered when its main binding
   // reference is one the garment deletes, or when the garment's surface lies just over it
   // (geometricCover); a polygon is covered when all its corners are.
-  function hides(b: Built, alpha: AlphaMap | null): [number, number][] {
+  function hides(b: Built, alpha: AlphaMap | null, far = false): [number, number][] {
     const cloth = b.binding;
     const n = body.binding.ref.length / 3;
-    const covered = COVER_SLOTS.has(b.def.slot) ? geometricCover(body, b, alpha) : new Uint8Array(n);
+    const covered = !COVER_SLOTS.has(b.def.slot) ? new Uint8Array(n)
+      : far ? geometricCover(body, b, alpha, FAR_COVER_IN, FAR_COVER_OUT) : geometricCover(body, b, alpha);
     for (let i = 0; i < n; i++) {
       let best = 0;
       for (let k = 1; k < 3; k++) if (body.binding.weight[i * 3 + k]! > body.binding.weight[i * 3 + best]!) best = k;
@@ -731,6 +777,7 @@ for (const sex of SEXES) {
   };
 
   const kitItems: KitItem[] = [];
+  const pendingLods: { nodeName: string; vertices: number; lods: { index: Uint32Array }[] }[] = [];
   for (const b of built) {
     const g = b.gpu;
     const nv = g.map.length;
@@ -758,6 +805,8 @@ for (const sex of SEXES) {
     const nodeName = `${b.def.slot}:${b.def.id}`;
     const mesh = doc.createMesh(nodeName).addPrimitive(prim).setWeights(MORPHS.map(() => 0)).setExtras({ targetNames: MORPHS.map((m) => m.name) });
     scene.addChild(doc.createNode(nodeName).setMesh(mesh).setSkin(skin));
+    const lods = simplifyLods(b.def.slot, pos0, g.index);
+    if (lods.length) pendingLods.push({ nodeName, vertices: nv, lods });
 
     // Textures (bodies wear the skins, written below; eyes take their colour per person).
     let map: string | null = null, normalMap: string | null = null, alpha = false;
@@ -786,7 +835,10 @@ for (const sex of SEXES) {
     if (b.binding.license && !/cc0/i.test(b.binding.license)) {
       throw new Error(`${b.def.id} (${b.def.src}:${b.def.dir}) says "license ${b.binding.license}": only CC0 items may ship`);
     }
-    const runs = b.def.slot !== 'body' && (b.binding.deleteVerts.size > 0 || COVER_SLOTS.has(b.def.slot)) ? hides(b, alpha ? alphaMaps.get(b.def.id) ?? null : null) : [];
+    const hiding = b.def.slot !== 'body' && (b.binding.deleteVerts.size > 0 || COVER_SLOTS.has(b.def.slot));
+    const itemAlpha = alpha ? alphaMaps.get(b.def.id) ?? null : null;
+    const runs = hiding ? hides(b, itemAlpha) : [];
+    const farRuns = hiding && COVER_SLOTS.has(b.def.slot) ? hides(b, itemAlpha, true) : [];
     const covers = runs.length ? runs : undefined;
     kitItems.push({
       id: b.def.id, slot: b.def.slot, label: b.def.label, node: nodeName, colour: b.def.colour,
@@ -796,8 +848,10 @@ for (const sex of SEXES) {
       map, normalMap, alpha,
       doubleSided: b.material.get('backfaceCull')?.toLowerCase() === 'false' || b.def.slot === 'hair',
       ...(covers ? { hides: covers } : {}),
+      ...(farRuns.length ? { hidesFar: farRuns } : {}),
       ...(sole !== undefined ? { sole } : {}),
       vertices: nv, triangles: g.index.length / 3,
+      ...(lods.length ? { lods: lods.map((l) => [l.index.length / 3, +l.error.toFixed(4)] as [number, number]) } : {}),
       author: b.binding.author, license: b.binding.license ?? 'CC0 (MakeHuman asset pack)', source: `${b.def.src}:${b.def.dir}`,
     });
   }
@@ -813,7 +867,10 @@ for (const sex of SEXES) {
     for (const bt of bottoms) {
       const [outer, inner] = t.def.tucked ? [bt, t] : [t, bt];
       const e = entries.get(outer.def.id)!;
-      const runs = facesToRuns(inner, geometricCover(inner, outer, e.alpha ? alphaMaps.get(outer.def.id) ?? null : null));
+      const outerAlpha = e.alpha ? alphaMaps.get(outer.def.id) ?? null : null;
+      const runs = facesToRuns(inner, geometricCover(inner, outer, outerAlpha));
+      const farRuns = facesToRuns(inner, geometricCover(inner, outer, outerAlpha, FAR_COVER_IN, FAR_COVER_OUT));
+      if (farRuns.length) (e.overFar ??= {})[inner.def.id] = farRuns;
       if (!runs.length) continue;
       (e.over ??= {})[inner.def.id] = runs;
       layered += runs.reduce((n, r) => n + r[1], 0);
@@ -831,6 +888,26 @@ for (const sex of SEXES) {
     dedup(), prune(),
     quantize({ quantizationVolume: 'scene', quantizePosition: 16, quantizeNormal: 10, quantizeTexcoord: 12, quantizeWeight: 8 }),
   );
+  // Distance versions go in after quantize, which would otherwise compact a primitive that uses
+  // few of its vertices and renumber them. Each shares the item's quantised attributes and skin.
+  const nodes = new Map(doc.getRoot().listNodes().map((n) => [n.getName(), n]));
+  let lodTriangles = 0;
+  for (const p of pendingLods) {
+    // Quantize moves the grid into the inverse bind matrices of a new skin: use the node's own.
+    const node = nodes.get(p.nodeName);
+    const prim = node?.getMesh()?.listPrimitives()[0];
+    const itemSkin = node?.getSkin();
+    if (!prim || !itemSkin) throw new Error(`${p.nodeName}: no primitive or skin after quantize`);
+    p.lods.forEach((l, k) => {
+      const lp = doc.createPrimitive();
+      for (const semantic of prim.listSemantics()) lp.setAttribute(semantic, prim.getAttribute(semantic));
+      lp.setIndices(acc('SCALAR', p.vertices < 65536 ? Uint16Array.from(l.index) : l.index));
+      const name = `${p.nodeName}#lod${k + 1}`;
+      scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(lp)).setSkin(itemSkin));
+      lodTriangles += l.index.length / 3;
+    });
+  }
+  console.log(`  distance versions: ${pendingLods.length} items, ${lodTriangles} triangles in all`);
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
   const glb = `people-${sex}.glb`;
