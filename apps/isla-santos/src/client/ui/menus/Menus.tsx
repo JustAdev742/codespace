@@ -124,6 +124,14 @@ export function TitleScreen({ env, onPlay }: { env: UiEnv; onPlay: () => void })
         </h1>
         <p>Everyone here is working an angle</p>
       </div>
+      {env.start.safe && (
+        <p class="title-note" role="status">
+          {env.start.reason === 'asked'
+            ? 'Started with lighter graphics, as you asked.'
+            : 'The game closed unexpectedly last time, so it started lighter: low graphics, one parked car and fewer cars on the road. You can raise the graphics in Settings.'}
+        </p>
+      )}
+      <p class="title-build">Build {env.build}</p>
       <nav class="menu title-menu" aria-label="Main menu">
         {items.map((it, i) => (
           <button key={it.label} class="menu-item" data-autofocus={i === 0 ? '' : undefined} onClick={it.action}>

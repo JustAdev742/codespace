@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { token, type Context } from '../core/context';
 import { Phase, ProfilerToken, type System } from '../core/engine';
 import type { Profiler } from '../core/profiler';
-import { SettingsToken, type QualityLevel, type Settings } from '../core/settings';
+import type { BootJournal } from '../core/bootJournal';
+import type { QualityLevel, Settings } from '../core/settings';
 
 /**
  * A render pipeline turns (scene, camera) into pixels. The default draws straight to the
@@ -32,7 +33,8 @@ export class RenderSystem implements System {
   readonly camera: THREE.PerspectiveCamera;
   #pipeline: RenderPipeline | null = null;
   #profiler!: Profiler;
-  #settings!: Settings;
+  readonly #settings: Settings;
+  readonly #journal: BootJournal | null;
   #width = 1;
   #height = 1;
   #pixelRatio = 0;
@@ -41,7 +43,13 @@ export class RenderSystem implements System {
   /** Called after every rendered frame (screenshot hooks, UI sync). */
   readonly afterRender = new Set<() => void>();
 
-  constructor(readonly container: HTMLElement) {
+  /**
+   * The settings come before init: a graphics context lost while the island loads still steps
+   * the quality down. The journal hears of every reset (core/bootJournal).
+   */
+  constructor(readonly container: HTMLElement, settings: Settings, journal: BootJournal | null = null) {
+    this.#settings = settings;
+    this.#journal = journal;
     this.renderer = new THREE.WebGLRenderer({
       antialias: false, // AA is done in post (SMAA/FXAA) so it composes with the render scale
       powerPreference: 'high-performance',
@@ -90,6 +98,7 @@ export class RenderSystem implements System {
    */
   readonly #onContextLost = (event: Event): void => {
     event.preventDefault();
+    this.#journal?.contextLost();
     const away = document.visibilityState === 'hidden' || performance.now() - this.#visibilityAt < 5000;
     let resets = 0;
     try {
@@ -98,7 +107,7 @@ export class RenderSystem implements System {
     } catch {
       /* storage refused: no count, so no loop guard either; the quality still steps down */
     }
-    const level = this.#settings?.values.quality;
+    const level = this.#settings.values.quality;
     const lower: Partial<Record<QualityLevel, QualityLevel>> = { ultra: 'high', high: 'medium', medium: 'low' };
     const next = away || !level ? undefined : lower[level];
     if (next) this.#settings.set('quality', next);
@@ -107,13 +116,10 @@ export class RenderSystem implements System {
     note.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:#0b0d10;color:#e8e8e8;font:600 16px/1.4 system-ui,sans-serif;z-index:1000;text-align:center;padding:24px;cursor:pointer';
     this.container.appendChild(note);
     if (!away && !next && resets > RESETS_BEFORE_ASKING) {
-      note.textContent = 'The graphics keep failing on this device. Close other tabs and apps, then tap here to try again.';
+      note.textContent = 'The graphics keep failing on this device. Close other tabs and apps, then tap here to try again with lighter graphics.';
+      // Try again in the safe profile, keeping the count: one more reset asks again at once.
       note.addEventListener('click', () => {
-        try {
-          sessionStorage.removeItem(RESETS_KEY);
-        } catch {
-          /* nothing to clear */
-        }
+        this.#journal?.safeNext();
         location.reload();
       });
       return;
@@ -131,7 +137,6 @@ export class RenderSystem implements System {
 
   init(ctx: Context): void {
     this.#profiler = ctx.get(ProfilerToken);
-    this.#settings = ctx.get(SettingsToken);
     this.camera.fov = this.#settings.values.fov;
     this.resize();
     // A minute without a reset ends a run of them.

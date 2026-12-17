@@ -1,6 +1,7 @@
 import { h, render } from 'preact';
 import * as THREE from 'three';
 import type { BootOptions } from '../boot';
+import { BUILD_LABEL } from '../core/build';
 import type { Context } from '../core/context';
 import { AudioToken, GameClockToken, HudToken, LocalPlayerToken, UiToken, WalletToken, WantedToken, WorldQueryToken, type HudApi, type UiApi } from '../core/contracts';
 import { registerDebug } from '../core/debug';
@@ -78,6 +79,8 @@ export async function registerUi(boot: BootOptions): Promise<void> {
       location.search = params.toString();
     },
     applyQuality: () => ctx.tryGet(RenderSystemToken)?.resize(),
+    start: boot.start,
+    build: BUILD_LABEL,
   };
 
   const host = document.createElement('div');
@@ -172,6 +175,8 @@ class UiSystem implements System {
       this.#offStage.push(() => target.removeEventListener(type, settle));
     }
     ui.screens.subscribe((screens) => this.#onScreens(screens));
+    window.addEventListener('popstate', this.#onBack);
+    this.#offStage.push(() => window.removeEventListener('popstate', this.#onBack));
     document.addEventListener('pointerlockchange', this.#onLockChange);
     this.gameElement.addEventListener('mousedown', this.#onGameMouseDown);
     this.#updateLockHint();
@@ -363,8 +368,38 @@ class UiSystem implements System {
     if (key === 'uprightPhone') this.#syncStage();
   }
 
+  /** Whether the page holds a history entry of its own (#guardBack). */
+  #backGuarded = false;
+
+  /**
+   * A swipe from the left edge of an iPhone's screen, or a back button, would leave the game in
+   * the middle of play. While playing, the page keeps one history entry of its own: going back
+   * to it opens the pause menu instead. Back again from there leaves, as a player expects.
+   */
+  #guardBack(): void {
+    if (this.#backGuarded || this.env.automation) return;
+    try {
+      history.pushState({ isla: 'playing' }, '');
+      this.#backGuarded = true;
+    } catch {
+      /* a sandboxed page may refuse: back then leaves, as it would anyway */
+    }
+  }
+
+  readonly #onBack = (e: PopStateEvent): void => {
+    // Forward again, onto the page's own entry: the guard holds once more.
+    if ((e.state as { isla?: string } | null)?.isla === 'playing') {
+      this.#backGuarded = true;
+      return;
+    }
+    if (!this.#backGuarded) return;
+    this.#backGuarded = false;
+    if (!this.env.ui.screen) this.#open('pause');
+  };
+
   #onScreens(screens: ScreenId[]): void {
     const open = screens.length > 0;
+    if (!open) this.#guardBack();
     this.#input.gameplayEnabled = !open;
     // Single-player pauses under menus (except the live title backdrop and screens that opt
     // out, such as chat); online never pauses.

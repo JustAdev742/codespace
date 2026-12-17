@@ -18,9 +18,11 @@
  * held upright it is asked to turn; turned, the page rotates and the game fills it (Free Roam and
  * the stick there); upright again mid-game it is asked again; "Play this way" turns the game for
  * a screen that will not rotate, either way round (the stick and a camera drag one way, the
- * stick, the door button, the accelerator and the pause button the other). Every step is checked
- * through the game's debug API; any failed request, script error or policy violation fails the
- * run too.
+ * stick, the door button, the accelerator and the pause button the other); a back swipe opens the
+ * pause menu instead of leaving. The phone builds the city on the page's own thread (no second
+ * copy of the island in a worker), and the browser's memory (page and graphics processes) is
+ * sampled through the phone pass: past PHONE_MEMORY_MB it fails. Every step is checked through
+ * the game's debug API; any failed request, script error or policy violation fails the run too.
  *
  * Exit code 0 when every check passed, 1 otherwise. The pictures are software-rendered here, so
  * this proves behaviour, not frame rate.
@@ -116,10 +118,14 @@ async function until(read, done, timeoutMs, everyMs = 500) {
   }
   return v;
 }
+/**
+ * A picture for --shots. Software rendering can take longer than a minute over a busy frame
+ * (traffic and people in view); a picture that does not come is noted, not a failed check.
+ */
 const shot = async (name) => {
   if (!shots) return;
   fs.mkdirSync(shots, { recursive: true });
-  await page.screenshot({ path: path.join(shots, `${name}.png`) });
+  await page.screenshot({ path: path.join(shots, `${name}.png`), timeout: 120_000 }).catch((e) => console.log(`note no picture ${name}: ${String(e?.message ?? e).split('\n')[0]}`));
 };
 const buttons = (screen) => page.$$eval(`[data-screen="${screen}"] button`, (bs) => bs.map((b) => b.childNodes[0]?.textContent?.trim() ?? ''));
 
@@ -224,8 +230,49 @@ await page.context().close();
 // ---------------------------------------------------------------------------------------------
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: PHONE.height, height: PHONE.width };
+/**
+ * The phone pass's ceiling for the page and graphics processes together (anonymous memory, MB,
+ * from /proc): iOS closes a tab that holds much more than a gigabyte. On 17 Dec this pass
+ * (quality low, 1x pixels) peaked at 817 MB, and the audit at the phone's own settings at
+ * 803 MB (docs/PERFORMANCE.md); the build that crashed measured 1,068 MB. The ceiling sits
+ * between, with room for the spread from run to run.
+ */
+const PHONE_MEMORY_MB = 900;
+
+/** Anonymous memory (MB) of this run's Chromium page and GPU processes, from /proc (Linux only). */
+function browserMemory() {
+  if (process.platform !== 'linux') return null;
+  const kids = new Map();
+  for (const pid of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+    try {
+      const ppid = Number(fs.readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').split(' ')[1]);
+      if (!kids.has(ppid)) kids.set(ppid, []);
+      kids.get(ppid).push(Number(pid));
+    } catch { /* gone */ }
+  }
+  const mine = [], stack = [process.pid];
+  while (stack.length) for (const k of kids.get(stack.pop()) ?? []) (mine.push(k), stack.push(k));
+  let renderer = 0, gpu = 0;
+  for (const pid of mine) {
+    try {
+      const cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+      const anon = Number(/RssAnon:\s+(\d+)/.exec(fs.readFileSync(`/proc/${pid}/status`, 'utf8'))?.[1] ?? 0) / 1024;
+      if (cmd.includes('--type=renderer')) renderer += anon;
+      else if (cmd.includes('--type=gpu-process')) gpu += anon;
+    } catch { /* gone */ }
+  }
+  return { renderer, gpu, sum: renderer + gpu };
+}
+/** The phone pass's peak, sampled every second. */
+let phonePeak = null;
+const sampler = setInterval(() => {
+  if (!phonePeak) return;
+  const m = browserMemory();
+  if (m && m.sum > phonePeak.sum) Object.assign(phonePeak, m);
+}, 1000);
 try {
   page = await open({ viewport: PHONE, hasTouch: true, isMobile: true });
+  phonePeak = { renderer: 0, gpu: 0, sum: 0 };
   const cdp = await page.context().newCDPSession(page);
   /** Fingers on the glass, in window pixels; an empty list lifts them all. */
   const fingers = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id = 0]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) });
@@ -258,6 +305,8 @@ try {
     const c = document.querySelector('#game canvas'), st = document.getElementById('stage');
     return { w: c.clientWidth, h: c.clientHeight, sideways: st.classList.contains('sideways'), flip: st.classList.contains('flip') };
   });
+  /** The stage once the picture has taken the long edge: the canvas is resized at the next frame, seconds away here. */
+  const turnedStage = () => until(stage, (s) => s.sideways && s.w === WIDE.width && s.h === WIDE.height, 20_000);
   const asked = async (timeout = 15_000) => !!(await until(() => page.$('[data-screen="turn"]'), (el) => !!el, timeout));
   const answered = async (timeout = 15_000) => !(await until(() => page.$('[data-screen="turn"]'), (el) => !el, timeout));
   /** A thumb in the lower left of the game, pushed up past the ring: the player walks 3 m. */
@@ -276,6 +325,10 @@ try {
   await page.waitForFunction(() => window.__ISLA__ && (window.__ISLA__.ready === true || !!window.__ISLA__.error), null, { timeout: 600_000 });
   const bootError = await page.evaluate(() => window.__ISLA__.error);
   check('phone: the game starts', !bootError, bootError ? String(bootError).slice(0, 200) : `${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  const startup = (await call('worldInfo')).startup ?? {};
+  check('phone: the city is built on the page\'s own thread, with no second copy of the island', startup.worldWorkers === 0, `world workers ${startup.worldWorkers}`);
+  const label = await page.evaluate(() => document.getElementById('boot-build')?.textContent ?? '');
+  check('phone: the loading screen names the build', /^Build \S+/.test(label), label);
   if (bootError) throw new Error('boot failed on the phone');
 
   // Held upright: asked to turn, and nothing is turned behind the question.
@@ -308,7 +361,7 @@ try {
   // The screen will not rotate (rotation lock): "Play this way" with the phone's top to the left.
   await press('.turn-way-left');
   const left = await answered();
-  const v2 = await stage();
+  const v2 = await turnedStage();
   const r2 = await call('ui');
   check('phone: "Play this way" turns the game to the long edge for a screen that will not rotate', left && v2.sideways && !v2.flip && v2.w === WIDE.width && v2.h === WIDE.height && r2.turn === 'sideways' && (await page.locator('.touch-layer').isVisible()), `picture ${v2.w} x ${v2.h}, turn ${r2.turn}`);
   const strideLeft = await walk(GLASS.clockwise);
@@ -337,8 +390,8 @@ try {
   check('phone: a page that rotates by itself drops the turn, and upright is asked again', dropped && askedAgain, `picture ${v3.w} x ${v3.h}`);
   await press('.turn-way-right');
   const right = await answered();
-  const v4 = await stage();
-  check('phone: "Play this way" with the top to the right turns the game the other way', right && v4.sideways && v4.flip && v4.w === WIDE.width && v4.h === WIDE.height, `picture ${v4.w} x ${v4.h}`);
+  const v4 = await turnedStage();
+  check('phone: "Play this way" with the top to the right turns the game the other way', right && v4.sideways && v4.flip && v4.w === WIDE.width && v4.h === WIDE.height, `picture ${v4.w} x ${v4.h}${v4.sideways ? ', turned' : ''}${v4.flip ? ', flipped' : ''}`);
   const strideRight = await walk(GLASS.anticlockwise);
   check('phone: turned the other way, the stick still reads the thumb the way the player sees it', strideRight > 3, `${strideRight.toFixed(1)} m`);
 
@@ -370,10 +423,22 @@ try {
   if (paused) await press('[data-screen="pause"] button:has-text("Resume")');
   await until(() => page.$('[data-screen]'), (el) => !el, 20_000);
   check('phone: the pause button opens the menu and Resume closes it', paused && !(await page.$('[data-screen]')));
+
+  // A back swipe (iPhone Safari's edge swipe, a back button) mid-game opens the pause menu.
+  const where = page.url();
+  await page.goBack({ timeout: 10_000 }).catch(() => undefined);
+  const backPaused = !!(await until(() => page.$('[data-screen="pause"]'), (el) => !!el, 20_000));
+  check('phone: going back mid-game opens the pause menu and stays in the game', backPaused && page.url() === where, page.url());
+  if (backPaused) await press('[data-screen="pause"] button:has-text("Resume")');
+  await until(() => page.$('[data-screen]'), (el) => !el, 20_000);
 } catch (e) {
   check('phone: the play-through ran to the end', false, e instanceof Error ? e.message.split('\n')[0] : String(e));
 }
 
+clearInterval(sampler);
+if (phonePeak && phonePeak.sum > 0) {
+  check(`phone: the page and graphics stay under ${PHONE_MEMORY_MB} MB`, phonePeak.sum <= PHONE_MEMORY_MB, `peak ${phonePeak.sum.toFixed(0)} MB (page ${phonePeak.renderer.toFixed(0)}, graphics ${phonePeak.gpu.toFixed(0)})`);
+}
 check('no failed requests', failedRequests.length === 0, failedRequests.slice(0, 5).join(' ; '));
 check('no script errors', scriptErrors.length === 0, [...new Set(scriptErrors)].slice(0, 5).join(' ; '));
 // A validation library probes for eval once inside a try/catch and carries on without it.

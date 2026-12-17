@@ -24,6 +24,8 @@ import { CELL_RANGE, type WorldStreamer } from './streaming/streamer';
 /** Plaza de los Santos (Downtown) — where a new game starts. */
 export const SPAWN = { x: 0, z: 0 };
 export const PHYSICS_RADIUS = 300;
+/** The player is held until there are colliders this far around them (player.ts). */
+const PLAYER_GROUND_RADIUS = 24;
 /** The renderer's default near plane (m). */
 const BASE_NEAR = 0.2;
 
@@ -42,6 +44,7 @@ export class WorldSystem implements System {
   #settings!: Settings;
   #ctx!: Context;
   #player: LocalPlayerApi | null = null;
+  #builder: { pace: 'boot' | 'play' } | null = null;
   #spawnFocus = true;
   #since = 0;
   #viewKey = '';
@@ -123,12 +126,25 @@ export class WorldSystem implements System {
     return out;
   }
 
+  /**
+   * Cells built on the page's own thread (phones): set its pace each frame. Job after job while
+   * the player waits for the ground under them (player.ts holds them until it is there), else
+   * at a pace that keeps the frame rate.
+   */
+  setLocalBuilder(builder: { pace: 'boot' | 'play' } | null): void {
+    this.#builder = builder;
+  }
+
   update(dt: number): void {
     this.#syncConfig();
     this.#adaptNearPlane();
     this.#since += dt;
     if (this.#spawnFocus && ((this.#player && this.#streamer.isReady(SPAWN.x, SPAWN.z, 80)) || this.#since > 60)) this.#spawnFocus = false;
     this.#streamer.update(this.foci());
+    if (this.#builder) {
+      const p = this.#fPlayer;
+      this.#builder.pace = this.#player && !this.#flycam.active && !this.#streamer.isReady(p.x, p.z, PLAYER_GROUND_RADIUS) ? 'boot' : 'play';
+    }
     // After the streamer, so cell jobs take the free worker slots first.
     this.#farCity?.update(this.#camera.position.x, this.#camera.position.z);
   }

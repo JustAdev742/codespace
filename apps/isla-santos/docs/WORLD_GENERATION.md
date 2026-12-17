@@ -425,6 +425,19 @@ for synchronous queries), then builds cells: `buildCell(world, cx, cz, lod, phys
 terrain arrays, mesh layers (`road`, `walk`, `struct`, `tube`, `pave`, `mass`, `ballast`,
 `steel`, `railStruct`), colliders and per-part timings. Every typed array is transferred.
 
+**Phones have no world worker** (`worldWorkers: 0` in the phone profile, `?workers=0`
+anywhere). A worker is a whole second island, about 250 MB at peak in Chrome and more in
+Safari's engine, and iOS closes a tab that holds much more than a gigabyte. `LocalCellPool`
+(`streaming/localPool.ts`) builds the same jobs on the page's thread from the island the page
+already generated, behind the same `CellPool` interface (`streaming/pool.ts`), so the streamer
+and the far city cannot tell the difference (a unit test compares its results with a separately
+generated island's, as a worker would build them). Jobs run one at a time, each a task of its
+own; cells, the far terrain and the overlay go before far city chunks. While loading, or while
+the player waits for the ground under them, jobs run back to back; otherwise each job is
+followed by a rest of 1.5 times its length, so building takes at most 40 % of the thread. The
+block cache is bounded at 600 blocks, as in a worker. Measured on an emulated iPhone 14 Pro
+(Chromium, software rendering, so frame times are not a phone's): see docs/PERFORMANCE.md.
+
 ### Terrain
 
 - **Near cells**: graded heights (`grading.info`) on the LOD grid, with a one-sample ring for

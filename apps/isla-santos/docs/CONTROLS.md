@@ -40,16 +40,24 @@ demo), hold a mouse button on the game to look around.
 Several fingers work at once: move, look and fire together. Prompts ("Press … to get in") show the
 on-screen button's icon in place of a key.
 
-**Sideways.** A phone held upright shows the game turned a quarter turn, so you hold the phone on
-its long edge even inside an app that never rotates its pages. The title screen and the turn
-button (top right, next to the map) switch between sideways and upright; a tablet starts upright.
-When the window itself is wide (the device and the app both rotated), nothing is turned.
+**Sideways.** The game plays on the long edge of the screen. A phone held upright is asked to
+turn (play pauses meanwhile); turned, the page rotates with it and the game fills the screen.
+A phone whose screen will not rotate (rotation lock on, or an app that never rotates its pages)
+can choose "Play this way" with the top of the game to the left or to the right, and the game is
+turned a quarter turn inside the upright page; "Play upright" keeps it upright. A tablet plays
+upright. The choice is under Settings → Touch → Phone held upright (auto, top left, top right,
+upright); the page rotating by itself resets it to auto.
 
-**Settings → Touch**: look sensitivity, on-screen controls (auto, on, off), play sideways (auto,
-on, off). Pause → Full Screen fills the display where the browser allows it (not on an iPhone).
+**Back.** A swipe from the left edge of an iPhone's screen, or a back button, opens the pause
+menu during play instead of leaving the game; back again from the pause menu leaves.
 
-A phone starts on the `medium` quality preset; lower it under Settings → Graphics if the game
-runs slowly.
+**Settings → Touch**: look sensitivity, on-screen controls (auto, on, off), phone held upright.
+Pause → Full Screen fills the display where the browser allows it (not on an iPhone).
+
+A phone starts on the `medium` quality preset (capped to a phone's memory: docs/PERFORMANCE.md);
+lower it under Settings → Graphics if the game runs slowly. If the game closed unexpectedly, the
+next start is lighter (low quality, one parked car, fewer cars on the road) and the title screen
+says so; the loading and title screens show the build's label.
 
 `?touch=1` shows the on-screen controls on any device, for trying them with a mouse.
 

@@ -19,6 +19,8 @@ import { createSignAtlas } from './materials/signAtlas';
 import { WorldQuery } from './query';
 import { FarCity, farCityDistance } from './streaming/farCity';
 import { createFarMask, createOverlay, WorldStreamer } from './streaming/streamer';
+import type { LocalCellPool } from './streaming/localPool';
+import { worldWorkers, type CellPool } from './streaming/pool';
 import { CellWorkerPool } from './streaming/workerPool';
 import { WaterSystem } from './water';
 import { SPAWN, streamingConfig, WorldSystem } from './worldSystem';
@@ -27,7 +29,9 @@ import { SPAWN, streamingConfig, WorldSystem } from './worldSystem';
  * WORLD team entry point (owner: World & Gameplay agent).
  *
  * Start-up, in order (all measured; see `__ISLA__.worldInfo().startup`):
- *   1. the cell worker pool starts — each worker generates the world itself, in parallel
+ *   1. the cell worker pool starts — each worker generates the world itself, in parallel (a
+ *      phone has no world worker: it builds cells on its own thread from the page's island,
+ *      streaming/localPool.ts, so it holds one copy of the island instead of two)
  *   2. the ground and facade textures download and decode (in parallel)
  *   3. the main thread generates the same world (synchronous queries need it: WorldQuery)
  *   4. materials, streamer, the atmosphere (render/atmosphere: sky, clock, light, fog), city
@@ -48,10 +52,10 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   const startup: Record<string, number> = {};
   const t0 = performance.now();
   const seed = Number(params.get('seed') ?? 1) || 1;
-  const cores = navigator.hardwareConcurrency || 4;
-  // Each worker generates its own copy of the island: a phone keeps one (settings.ts).
-  const workers = Math.max(1, Math.min(q.worldWorkers, Number(params.get('workers') ?? 0) || cores - 1));
-  const pool = new CellWorkerPool(workers, seed);
+  // Each worker generates its own copy of the island; a phone has none and builds cells on the
+  // page's thread (settings.ts). `?workers=n` overrides, 0 included.
+  const workers = worldWorkers(q.worldWorkers, params.get('workers'), navigator.hardwareConcurrency || 4);
+  const workerPool = workers > 0 ? new CellWorkerPool(workers, seed) : null;
   // Texture layers decode one after another (ground first), so a phone never holds dozens of
   // decoded images at once.
   const textures = loadGroundTextures(import.meta.env.BASE_URL, q.anisotropy, q.groundTextureSize);
@@ -62,6 +66,10 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   let t = performance.now();
   const world = generateWorld(islaSantosSpec(), islaSantosGeo(), seed);
   startup.generateMain = performance.now() - t;
+  let local: LocalCellPool | null = null;
+  if (!workerPool) local = new (await import('./streaming/localPool')).LocalCellPool(world);
+  const pool: CellPool = workerPool ?? local!;
+  startup.worldWorkers = workers;
 
   progress(0.06, 'Starting world streaming');
   t = performance.now();
@@ -87,6 +95,8 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   // Every district's buildings beyond the streamed cells, out to five view distances.
   const farFacade = createFarFacadeMaterial(() => createFacadeMaterial(facadeTex, signs.texture, interior), facade, mask);
   const farCity = new FarCity(pool, farFacade, facade, mask, farCityDistance(q.viewDistance), engine.profiler);
+  // A safe start after a crash (main.ts) keeps the skyline nearer: fewer chunks to build and hold.
+  if (boot.start.safe) farCity.scale = 0.5;
   scene.add(farCity.root);
 
   // Sky, time of day, light, fog and reflections. The atmosphere knows nothing about the island:
@@ -103,6 +113,7 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   flycam.bindEvents(engine.events);
   engine.add(flycam);
   const system = new WorldSystem(world, streamer, flycam, farCity);
+  system.setLocalBuilder(local);
   system.bindEvents(engine.events);
   engine.add(system);
   engine.add(new WaterSystem(world, atmosphere));
@@ -128,6 +139,9 @@ export async function registerWorld(boot: BootOptions): Promise<void> {
   }
   startup.spawnStream = performance.now() - t;
   startup.total = performance.now() - t0;
+  // From here the game is playing: cells built on the page's thread rest between jobs, unless
+  // the player is waiting for the ground under them (WorldSystem sets the pace each frame).
+  if (local) local.pace = 'play';
   engine.profiler.setCounter('world.startupMs', +startup.total.toFixed(0));
   console.info('[world] ready', Object.fromEntries(Object.entries(startup).map(([k, v]) => [k, Math.round(v)])));
 }

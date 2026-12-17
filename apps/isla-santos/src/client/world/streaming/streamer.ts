@@ -28,7 +28,7 @@ import { MASK_BUILDINGS, MASK_GROUND } from '../materials/facadeFar';
 import type { FarMask, GroundMaterials, OverlayInfo } from '../materials/groundMaterials';
 import { cellKey, LOD_COUNT, lodResolution, StreamingPlanner, STREAM_CELL, type CellJob, type Focus, type StreamingConfig } from './planner';
 import type { CellResult } from './protocol';
-import type { CellWorkerPool } from './workerPool';
+import type { CellPool } from './pool';
 
 /** The cell range that holds world (far grid extent). */
 export const CELL_RANGE = {
@@ -96,7 +96,7 @@ export class WorldStreamer {
   /** Applied per frame at most (ms); cells always apply at least one per frame. */
   budgetMs = 4;
   readonly #world: WorldData;
-  readonly #pool: CellWorkerPool;
+  readonly #pool: CellPool;
   readonly #materials: GroundMaterials;
   readonly #physics: PhysicsWorld | null;
   readonly #profiler: Profiler | null;
@@ -112,7 +112,7 @@ export class WorldStreamer {
   #flying = 0;
   #t0 = performance.now();
 
-  constructor(world: WorldData, pool: CellWorkerPool, materials: GroundMaterials, mask: FarMask, overlay: OverlayInfo, config: StreamingConfig, physics: PhysicsWorld | null, profiler: Profiler | null) {
+  constructor(world: WorldData, pool: CellPool, materials: GroundMaterials, mask: FarMask, overlay: OverlayInfo, config: StreamingConfig, physics: PhysicsWorld | null, profiler: Profiler | null) {
     this.#world = world;
     this.#pool = pool;
     this.#materials = materials;
@@ -153,7 +153,14 @@ export class WorldStreamer {
     const t = performance.now();
     const ov = this.#pool.overlay().then(({ result }) => {
       const tex = this.overlay.texture;
-      (tex.image as { data: Uint8Array }).data = result;
+      const image = tex.image as { data: Uint8Array | null };
+      image.data = result;
+      // The pixels live on the GPU after the upload; drop the CPU copy (17 MB). Nothing uploads
+      // the overlay again, and a lost graphics context reloads the page (render/renderer.ts).
+      tex.onUpdate = () => {
+        image.data = null;
+        tex.onUpdate = null;
+      };
       tex.needsUpdate = true;
       this.stats.overlayReadyMs = performance.now() - t;
     });
@@ -505,14 +512,16 @@ export function createFarMask(): FarMask {
   return { texture, originCx: CELL_RANGE.minCx, originCz: CELL_RANGE.minCz, width, height };
 }
 
-/** The (initially empty) far overlay texture; filled when the worker delivers it. */
+/**
+ * The far overlay texture, without pixels until they are built (loadFar, before the first
+ * frame): an empty 17 MB array would only be thrown away.
+ */
 export function createOverlay(anisotropy: number): OverlayInfo {
-  const texture = new THREE.DataTexture(new Uint8Array(OVERLAY.w * OVERLAY.h * 4), OVERLAY.w, OVERLAY.h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const texture = new THREE.DataTexture(null, OVERLAY.w, OVERLAY.h, THREE.RGBAFormat, THREE.UnsignedByteType);
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = true;
   texture.anisotropy = anisotropy;
-  texture.needsUpdate = true;
   return { texture, x0: OVERLAY.x0, z0: OVERLAY.z0, sizeX: OVERLAY.w * OVERLAY.texel, sizeZ: OVERLAY.h * OVERLAY.texel };
 }
 

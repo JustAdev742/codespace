@@ -1,4 +1,5 @@
 import type { GameMode } from '../boot';
+import type { StartPlan } from '../core/bootJournal';
 import type { Context } from '../core/context';
 import type { HudApi } from '../core/contracts';
 import type { Engine } from '../core/engine';
@@ -34,4 +35,8 @@ export interface UiEnv {
   switchMode(mode: GameMode | null): void;
   /** Apply a quality preset now (renderer resize etc.). */
   applyQuality(): void;
+  /** How this start was planned (a safe start after a crash shows a note on the title). */
+  start: StartPlan;
+  /** This build's label (core/build.ts). */
+  build: string;
 }

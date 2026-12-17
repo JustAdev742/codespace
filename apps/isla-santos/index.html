@@ -32,6 +32,7 @@
       #boot .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ff9f43, #ff5e62); transition: width 200ms ease; }
       #boot .label { margin-top: 10px; font-size: 12px; color: #6f7a85; min-height: 1.2em; font-variant-numeric: tabular-nums; }
       #boot .error { margin-top: 16px; color: #ff7070; font-size: 13px; white-space: pre-wrap; }
+      #boot .build { position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); color: #4f5963; font-size: 11px; letter-spacing: 0.04em; }
     </style>
   </head>
   <body>
@@ -46,6 +47,7 @@
           <div class="label" id="boot-label"></div>
           <div class="error" id="boot-error"></div>
         </div>
+        <div class="build" id="boot-build"></div>
       </div>
     </div>
     <script>

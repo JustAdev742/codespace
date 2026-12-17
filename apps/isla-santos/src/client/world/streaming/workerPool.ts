@@ -5,6 +5,7 @@
  */
 import type { FarChunkData } from '../build/farCityBuild';
 import type { FarTerrainData } from '../build/terrainBuild';
+import type { CellPool } from './pool';
 import type { CellResult, WorkerRequest, WorkerResponse } from './protocol';
 
 interface Slot {
@@ -16,7 +17,7 @@ interface Slot {
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; slot: Slot };
 
-export class CellWorkerPool {
+export class CellWorkerPool implements CellPool {
   readonly size: number;
   readonly perWorker = 2;
   readonly ready: Promise<void>;

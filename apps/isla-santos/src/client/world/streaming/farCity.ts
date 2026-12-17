@@ -17,7 +17,7 @@ import type { Profiler } from '../../core/profiler';
 import { FAR_CHUNK, FAR_CHUNKS, farChunkOrigin, type FarChunkData } from '../build/farCityBuild';
 import { createFarBox, makeFarChunkMesh, makeFarExtraMesh, MASK_BUILDINGS, type FarBox } from '../materials/facadeFar';
 import type { FarMask } from '../materials/groundMaterials';
-import type { CellWorkerPool } from './workerPool';
+import type { CellPool } from './pool';
 
 /** The far distance (m) for a view distance: buildings stay visible this far. */
 export function farCityDistance(viewDistance: number): number {
@@ -82,13 +82,15 @@ export function nextFarChunk(x: number, z: number, reach: number, missing: (inde
 export class FarCity {
   readonly root = new THREE.Group();
   readonly stats: FarCityStats = { chunks: FAR_CHUNKS.nx * FAR_CHUNKS.nz, loaded: 0, shown: 0, instances: 0, instancesShown: 0, buildings: 0, extras: 0, bytes: 0, buildMsAvg: 0, buildMsMax: 0, inFlight: 0 };
-  /** Buildings are drawn out to this distance (m). */
+  /** Buildings are drawn out to this distance (m), times `scale`. */
   distance: number;
+  /** Scales the distance (a safe start after a crash keeps the skyline nearer: main.ts). */
+  scale = 1;
   /** Debug: hide the far city without unloading it. */
   enabled = true;
   /** Jobs in flight at most. */
   maxInFlight = 2;
-  readonly #pool: CellWorkerPool;
+  readonly #pool: CellPool;
   readonly #material: THREE.Material;
   readonly #plain: THREE.Material;
   readonly #mask: FarMask;
@@ -105,7 +107,7 @@ export class FarCity {
    * `material` is the far facade material (instanced boxes), `plain` the facade material itself
    * (the few buildings that are not boxes).
    */
-  constructor(pool: CellWorkerPool, material: THREE.Material, plain: THREE.Material, mask: FarMask, distance: number, profiler: Profiler | null) {
+  constructor(pool: CellPool, material: THREE.Material, plain: THREE.Material, mask: FarMask, distance: number, profiler: Profiler | null) {
     this.#pool = pool;
     this.#material = material;
     this.#plain = plain;
@@ -136,7 +138,7 @@ export class FarCity {
       if (c.state !== 'ready') continue;
       // 128 m of hysteresis: a chunk on the edge does not flicker as the camera moves.
       const d = chunkDistance(x, z, c.x0, c.z0);
-      c.shown = this.enabled && d <= this.distance + (c.shown ? 128 : 0);
+      c.shown = this.enabled && d <= this.distance * this.scale + (c.shown ? 128 : 0);
       if (c.mesh) {
         c.mesh.visible = c.shown;
         if (c.shown) instances += (c.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount;
@@ -159,7 +161,7 @@ export class FarCity {
     if (this.#disposed || !this.#started) return;
     // Chunks are requested a little beyond the far distance so they are there before they show.
     while (this.stats.inFlight < this.maxInFlight && this.#pool.freeSlots() > 0) {
-      const next = nextFarChunk(this.#x, this.#z, this.distance + FAR_CHUNK / 2, (i) => this.#chunks[i]!.state === 'none');
+      const next = nextFarChunk(this.#x, this.#z, this.distance * this.scale + FAR_CHUNK / 2, (i) => this.#chunks[i]!.state === 'none');
       if (next < 0) break;
       this.#load(this.#chunks[next]!);
     }
