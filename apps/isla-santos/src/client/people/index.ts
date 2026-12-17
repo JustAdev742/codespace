@@ -28,7 +28,7 @@ import { Phase, type System } from '../core/engine';
 import { Animator } from '../gameplay/character/animator';
 import { CameraToken, RendererToken, SceneToken } from '../render/renderer';
 import { CLOTH_PUSH, PeopleFactory, type Person } from './factory';
-import { loadPeopleKit } from './kit';
+import { loadPeopleKit, type Sex } from './kit';
 import { looksOf, randomPerson, rng, type PersonSpec } from './person';
 
 export { PeopleFactory, Person } from './factory';
@@ -86,11 +86,22 @@ export class PeopleService implements System {
     }
   }
 
-  /** The factory, loading the kit on first use. */
-  factory(): Promise<PeopleFactory> {
-    this.#factory ??= loadPeopleKit().then((kit) => (this.#ready = new PeopleFactory(kit)));
-    this.#factory.catch(() => (this.#factory = null));
-    return this.#factory;
+  /**
+   * The factory, once the kit's meshes for `sexes` (both by default) have loaded: a story
+   * character asks for theirs alone, so a phone that meets only one carries one sex's meshes.
+   */
+  factory(sexes: readonly Sex[] = ['m', 'f']): Promise<PeopleFactory> {
+    if (!this.#factory) {
+      const f = loadPeopleKit(undefined, []).then((kit) => (this.#ready = new PeopleFactory(kit)));
+      f.catch(() => {
+        if (this.#factory === f) this.#factory = null;
+      });
+      this.#factory = f;
+    }
+    return this.#factory.then(async (f) => {
+      for (const s of sexes) if (f.kit.json.sexes[s]) await f.kit.load(s);
+      return f;
+    });
   }
 
   /** The factory if the kit has loaded. */

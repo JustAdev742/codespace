@@ -23,6 +23,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 
 let modelTextureLimit = Infinity;
 let detailTextureLimit = Infinity;
+let personTextureLimit = Infinity;
+let personDetailTextureLimit = Infinity;
 
 /**
  * The longest side, in px, a model texture keeps, and a detail map (normal, roughness,
@@ -31,6 +33,17 @@ let detailTextureLimit = Infinity;
 export function setModelTextureLimit(px: number, detailPx = px): void {
   modelTextureLimit = px > 0 ? px : Infinity;
   detailTextureLimit = Math.min(modelTextureLimit, detailPx > 0 ? detailPx : Infinity);
+}
+
+/** The same for the people kit's textures (src/client/people), colour and normal maps. */
+export function setPersonTextureLimit(px: number, detailPx = px): void {
+  personTextureLimit = px > 0 ? px : Infinity;
+  personDetailTextureLimit = Math.min(personTextureLimit, detailPx > 0 ? detailPx : Infinity);
+}
+
+/** The person texture limit for a colour map or a detail map (px, Infinity for none). */
+export function personTextureLimitFor(detail: boolean): number {
+  return detail ? personDetailTextureLimit : personTextureLimit;
 }
 
 /** Material slots whose textures carry no colour the player sees directly. */
@@ -89,15 +102,34 @@ export function limitTextureSize(texture: Texture, limit = modelTextureLimit): v
   texture.needsUpdate = true;
 }
 
-/** A TextureLoader whose textures keep to the model texture limit. */
+/** A TextureLoader whose textures keep to a size limit: the model texture limit unless given one. */
 export class LimitedTextureLoader extends TextureLoader {
+  constructor(manager?: ConstructorParameters<typeof TextureLoader>[0], readonly limit: () => number = () => modelTextureLimit) {
+    super(manager);
+  }
+
   // The image may become a canvas; three uploads either the same way.
   override load(url: string, onLoad?: (data: Texture<HTMLImageElement>) => void, onProgress?: (event: ProgressEvent) => void, onError?: (err: unknown) => void): Texture<HTMLImageElement> {
     return super.load(url, (texture) => {
-      limitTextureSize(texture);
+      limitTextureSize(texture, this.limit());
       onLoad?.(texture);
     }, onProgress, onError);
   }
+}
+
+/**
+ * Lets go of one texture's picture once it is on the graphics card (see releaseAfterUpload),
+ * for a texture the caller owns alone and never uploads again.
+ */
+export function releaseOnUpload(texture: Texture): void {
+  if (texture.userData.releasesPicture) return;
+  texture.userData.releasesPicture = true;
+  const before = texture.onUpdate;
+  texture.onUpdate = (t: Texture) => {
+    before?.call(t, t);
+    t.onUpdate = before;
+    releasePicture(t);
+  };
 }
 
 /** The textures a material uses (any property holding one: map, normalMap, roughnessMap...). */

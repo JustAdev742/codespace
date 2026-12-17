@@ -24,7 +24,7 @@
  */
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { LimitedTextureLoader } from '../core/gltf';
+import { LimitedTextureLoader, personTextureLimitFor, releaseOnUpload } from '../core/gltf';
 import { analyseSkeletal, SkeletalCharacter, type SkeletalTemplate } from '../gameplay/character/skeletal';
 import { bakeJoints, bakePositions, smoothNormals, snapWeights, underClothWeights, visibleIndex, visibleLodIndex, visibleTriangles, type MorphWeights } from './bake';
 import type { ItemData, KitItemInfo, PeopleKit, Sex, SexKit, Slot } from './kit';
@@ -220,7 +220,9 @@ export class PeopleFactory {
   /** Every person made and not yet disposed. */
   readonly live = new Set<Person>();
   readonly #textures = new Map<string, THREE.Texture>();
-  readonly #loader = new LimitedTextureLoader();
+  /** Colour maps and normal maps, each drawn down to its person texture limit as it loads. */
+  readonly #colourLoader = new LimitedTextureLoader(undefined, () => personTextureLimitFor(false));
+  readonly #detailLoader = new LimitedTextureLoader(undefined, () => personTextureLimitFor(true));
   readonly #maxPresets: number;
   #clock = 0;
 
@@ -525,10 +527,12 @@ export class PeopleFactory {
   #texture(path: string, colour: boolean): THREE.Texture {
     let t = this.#textures.get(path);
     if (!t) {
-      t = this.#loader.load(this.kit.url(path));
+      t = (colour ? this.#colourLoader : this.#detailLoader).load(this.kit.url(path));
       t.flipY = false;
       t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.anisotropy = 4;
+      // Kept for the factory's life and never changed: the page needs no copy once it is uploaded.
+      releaseOnUpload(t);
       this.#textures.set(path, t);
     }
     return t;

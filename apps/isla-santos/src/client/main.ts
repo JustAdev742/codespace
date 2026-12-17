@@ -5,7 +5,7 @@ import { BUILD_LABEL } from './core/build';
 import { debugApi, registerDebug } from './core/debug';
 import { canTurnStage, phoneDevice, planStage, setStageTurn } from './core/device';
 import { Engine } from './core/engine';
-import { setModelTextureLimit } from './core/gltf';
+import { setModelTextureLimit, setPersonTextureLimit } from './core/gltf';
 import { Input, InputToken } from './core/input';
 import { Settings, SettingsToken } from './core/settings';
 import { registerGameplay } from './gameplay';
@@ -86,6 +86,7 @@ async function boot(): Promise<void> {
     console.info('[boot] safe start', journal.plan.reason, journal.plan.previous);
   }
   setModelTextureLimit(settings.quality.modelTextureSize, settings.quality.modelDetailTextureSize);
+  setPersonTextureLimit(settings.quality.personTextureSize, settings.quality.personDetailTextureSize);
   // A phone whose screen will not rotate may have chosen to play turned (core/device): turn the
   // stage before anything is drawn in it, the loading screen included. The UI keeps it in step.
   setStageTurn(planStage(settings.values.uprightPhone, canTurnStage(), phoneDevice()).turn);

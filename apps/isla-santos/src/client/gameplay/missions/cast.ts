@@ -113,7 +113,7 @@ export class MissionCast {
     // Wait for the ground under them, so nobody stands in the air or under a pavement.
     if (ground === null) return;
     a.loading = true;
-    people.factory().then(
+    people.factory([a.member.spec.sex]).then(
       (f) => {
         a.loading = false;
         // Let go of before the kit was ready (or replaced by a newer entry of the same name).

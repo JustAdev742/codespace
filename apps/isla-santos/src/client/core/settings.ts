@@ -47,6 +47,13 @@ export interface QualityProfile {
    */
   modelDetailTextureSize: number;
   /**
+   * Longest side of a person's textures (the people kit's are 1024 px), and of their normal
+   * maps: people are small on a phone's screen, and each 1024 px texture is 5 MB of graphics
+   * memory with its mipmaps.
+   */
+  personTextureSize: number;
+  personDetailTextureSize: number;
+  /**
    * World cell workers at most. Each generates its own copy of the island (250-400 MB at peak);
    * 0 builds cells on the page's own thread from the island the page already holds.
    */
@@ -60,7 +67,7 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
     ambientOcclusion: 'off', bloom: false, antialias: 'fxaa', viewDistance: 600, lodBias: 0.7,
     vegetationDensity: 0.35, propDensity: 0.4, pedestrianBudget: 30, trafficBudget: 20, anisotropy: 2,
     reflections: 'off', volumetricClouds: false, waterQuality: 'low',
-    groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, modelDetailTextureSize: 1024, worldWorkers: 4,
+    groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, modelDetailTextureSize: 1024, personTextureSize: 1024, personDetailTextureSize: 1024, worldWorkers: 4,
   },
   medium: {
     level: 'medium', renderScale: 1, maxPixelRatio: 1,
@@ -68,7 +75,7 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
     ambientOcclusion: 'low', bloom: true, antialias: 'smaa', viewDistance: 900, lodBias: 1,
     vegetationDensity: 0.6, propDensity: 0.7, pedestrianBudget: 60, trafficBudget: 40, anisotropy: 4,
     reflections: 'probe', volumetricClouds: false, waterQuality: 'high',
-    groundTextureSize: 1024, facadeTextureSize: 512, interiorAtlasScale: 1, signCell: 256, modelTextureSize: 4096, modelDetailTextureSize: 4096, worldWorkers: 4,
+    groundTextureSize: 1024, facadeTextureSize: 512, interiorAtlasScale: 1, signCell: 256, modelTextureSize: 4096, modelDetailTextureSize: 4096, personTextureSize: 1024, personDetailTextureSize: 1024, worldWorkers: 4,
   },
   high: {
     level: 'high', renderScale: 1, maxPixelRatio: 1.5,
@@ -76,7 +83,7 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
     ambientOcclusion: 'high', bloom: true, antialias: 'smaa', viewDistance: 1400, lodBias: 1.3,
     vegetationDensity: 0.85, propDensity: 1, pedestrianBudget: 100, trafficBudget: 60, anisotropy: 8,
     reflections: 'probe', volumetricClouds: true, waterQuality: 'high',
-    groundTextureSize: 1024, facadeTextureSize: 1024, interiorAtlasScale: 1, signCell: 384, modelTextureSize: 4096, modelDetailTextureSize: 4096, worldWorkers: 4,
+    groundTextureSize: 1024, facadeTextureSize: 1024, interiorAtlasScale: 1, signCell: 384, modelTextureSize: 4096, modelDetailTextureSize: 4096, personTextureSize: 1024, personDetailTextureSize: 1024, worldWorkers: 4,
   },
   ultra: {
     level: 'ultra', renderScale: 1, maxPixelRatio: 2,
@@ -84,7 +91,7 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
     ambientOcclusion: 'high', bloom: true, antialias: 'smaa', viewDistance: 2200, lodBias: 1.7,
     vegetationDensity: 1, propDensity: 1, pedestrianBudget: 160, trafficBudget: 90, anisotropy: 16,
     reflections: 'probe+ssr', volumetricClouds: true, waterQuality: 'high',
-    groundTextureSize: 1024, facadeTextureSize: 1024, interiorAtlasScale: 1, signCell: 384, modelTextureSize: 4096, modelDetailTextureSize: 4096, worldWorkers: 4,
+    groundTextureSize: 1024, facadeTextureSize: 1024, interiorAtlasScale: 1, signCell: 384, modelTextureSize: 4096, modelDetailTextureSize: 4096, personTextureSize: 1024, personDetailTextureSize: 1024, worldWorkers: 4,
   },
 };
 
@@ -97,8 +104,8 @@ export const QUALITY_PROFILES: Record<QualityLevel, QualityProfile> = {
  * cells on the page's thread (world/streaming/localPool.ts).
  */
 const TOUCH_MEMORY = {
-  phone: { groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, modelDetailTextureSize: 512, worldWorkers: 0, shadowMapSize: 1024 },
-  tablet: { groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, modelDetailTextureSize: 512, worldWorkers: 2, shadowMapSize: 2048 },
+  phone: { groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, modelDetailTextureSize: 512, personTextureSize: 512, personDetailTextureSize: 256, worldWorkers: 0, shadowMapSize: 1024 },
+  tablet: { groundTextureSize: 512, facadeTextureSize: 512, interiorAtlasScale: 0.5, signCell: 192, modelTextureSize: 1024, modelDetailTextureSize: 512, personTextureSize: 512, personDetailTextureSize: 512, worldWorkers: 2, shadowMapSize: 2048 },
 } as const;
 
 export interface UserSettings {
@@ -249,6 +256,8 @@ function touchProfile(base: QualityProfile): QualityProfile {
     signCell: Math.min(base.signCell, memory.signCell),
     modelTextureSize: Math.min(base.modelTextureSize, memory.modelTextureSize),
     modelDetailTextureSize: Math.min(base.modelDetailTextureSize, memory.modelDetailTextureSize),
+    personTextureSize: Math.min(base.personTextureSize, memory.personTextureSize),
+    personDetailTextureSize: Math.min(base.personDetailTextureSize, memory.personDetailTextureSize),
     worldWorkers: Math.min(base.worldWorkers, memory.worldWorkers),
   };
 }

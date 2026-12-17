@@ -103,9 +103,15 @@ export interface SexKit {
 
 export interface PeopleKit {
   json: KitJson;
+  /** The sexes whose meshes have loaded (see load). */
   sexes: Partial<Record<Sex, SexKit>>;
   /** URL of a kit-relative file (textures). */
   url(path: string): string;
+  /**
+   * Loads a sex's meshes if they have not been: one GLB at a time, so the two files' parsing
+   * never stacks up (each turns a 4-5 MB file into some 20 MB of arrays, more while parsing).
+   */
+  load(sex: Sex): Promise<SexKit>;
 }
 
 export const KIT_PATH = 'models/humans/';
@@ -212,15 +218,33 @@ async function loadSex(json: KitJson, sex: Sex, base: string): Promise<SexKit> {
   return { sex, height: sj.height, joints, jointDeltas, parents, body, items };
 }
 
-/** Load kit.json and the GLB of each sex it lists. */
-export async function loadPeopleKit(base: string = import.meta.env.BASE_URL): Promise<PeopleKit> {
+/**
+ * Load kit.json, then the GLB of each sex asked for (by default every sex it lists), one after
+ * another. Others load later through `load`.
+ */
+export async function loadPeopleKit(base: string = import.meta.env.BASE_URL, only?: readonly Sex[]): Promise<PeopleKit> {
   const res = await fetch(assetUrl(`${KIT_PATH}kit.json`, base));
   if (!res.ok) throw new Error(`people kit: HTTP ${res.status}`);
   const json = (await res.json()) as KitJson;
   if (json.version !== 1) throw new Error(`people kit version ${json.version} not supported`);
   const sexes: Partial<Record<Sex, SexKit>> = {};
-  await Promise.all((Object.keys(json.sexes) as Sex[]).map(async (s) => {
-    sexes[s] = await loadSex(json, s, base);
-  }));
-  return { json, sexes, url: (path) => assetUrl(`${KIT_PATH}${path}`, base) };
+  const loading = new Map<Sex, Promise<SexKit>>();
+  let queue: Promise<unknown> = Promise.resolve();
+  const kit: PeopleKit = {
+    json, sexes,
+    url: (path) => assetUrl(`${KIT_PATH}${path}`, base),
+    load(sex) {
+      let p = loading.get(sex);
+      if (!p) {
+        // After whatever is loading now; a failure lets a later call try again.
+        p = queue.catch(() => undefined).then(() => loadSex(json, sex, base)).then((k) => (sexes[sex] = k));
+        queue = p;
+        loading.set(sex, p);
+        p.catch(() => loading.delete(sex));
+      }
+      return p;
+    },
+  };
+  for (const s of only ?? (Object.keys(json.sexes) as Sex[])) await kit.load(s);
+  return kit;
 }
