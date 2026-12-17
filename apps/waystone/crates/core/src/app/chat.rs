@@ -8,7 +8,7 @@ use crate::error::{Error, Result};
 use crate::retrieve;
 use crate::route::{self, Candidate, Classification, ClassifyInput, Mode, PlanInput, TaskKind};
 use crate::store::{Conversation, Message, NewMessage};
-use crate::turn::{Floors, TurnEvent, TurnInput};
+use crate::turn::{FLOORS_SETTING, Floors, TurnEvent, TurnInput};
 use crate::util::{clip, estimate_tokens, now_ms};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -107,7 +107,7 @@ pub(crate) struct Planned {
 
 impl App {
     pub(crate) fn floors(&self) -> Floors {
-        Floors(self.store.get_setting::<HashMap<String, f64>>("floors").ok().flatten().unwrap_or_default())
+        Floors(self.store.get_setting::<HashMap<String, Option<f64>>>(FLOORS_SETTING).ok().flatten().unwrap_or_default())
     }
 
     /// Build the plan for a classified request. `fixed_tokens` is what must be sent whatever

@@ -452,7 +452,12 @@ async fn calibrate(app: &Arc<App>, ids: Vec<String>, kinds: Vec<String>, json: b
             println!("{id}: {} of {} right in {:.0} s{}", report.right, report.done, report.seconds, if report.stopped { " (stopped early)" } else { "" });
             for k in &report.by_kind {
                 let wrong = k.n - k.right;
-                println!("  {:<10} {}/{} right   checks caught {}/{} wrong, rejected {}/{} right", k.kind, k.right, k.n, k.caught, wrong, k.false_alarms, k.right);
+                let confidence = match (k.floor, k.confidence_off) {
+                    (_, true) => "   confidence check off for this model".to_string(),
+                    (Some(floor), _) => format!("   confidence floor {floor}"),
+                    _ => String::new(),
+                };
+                println!("  {:<10} {}/{} right   checks caught {}/{} wrong, rejected {}/{} right{confidence}", k.kind, k.right, k.n, k.caught, wrong, k.false_alarms, k.right);
             }
             if report.skipped > 0 {
                 println!("  {} tasks could not be graded on this device and were left out", report.skipped);

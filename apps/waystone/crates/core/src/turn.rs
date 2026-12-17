@@ -60,23 +60,36 @@ pub enum TurnEvent {
     ApprovalResolved { id: String, decision: String },
 }
 
-/// Mean-logprob floors below which a short answer counts as unsure, per model and kind.
+/// Mean-logprob floors below which an answer counts as unsure, per model and kind. A model's
+/// calibration can switch the check off for a kind (stored as `null`); a kind it has not
+/// decided on uses the default.
 #[derive(Debug, Clone, Default)]
-pub struct Floors(pub HashMap<String, f64>);
+pub struct Floors(pub HashMap<String, Option<f64>>);
+
+/// The setting the floors are stored under.
+pub const FLOORS_SETTING: &str = "floors";
 
 impl Floors {
     pub fn key(model_id: &str, kind: TaskKind) -> String {
         format!("{model_id}|{}", kind.as_str())
     }
 
-    /// The calibrated floor for this model, or the default for the kind. Only kinds where
-    /// token confidence was found to track correctness have one (see docs/MEASUREMENTS.md).
-    pub fn get(&self, model_id: &str, kind: TaskKind) -> Option<f64> {
-        self.0.get(&Self::key(model_id, kind)).copied().or(match kind {
+    /// The default floor for a kind. Only kinds where token confidence was found to track
+    /// correctness have one; the values were measured on the Qwen3.5 models.
+    pub fn default_for(kind: TaskKind) -> Option<f64> {
+        match kind {
             TaskKind::Grounded => Some(-0.25),
             TaskKind::Extract => Some(-0.08),
             _ => None,
-        })
+        }
+    }
+
+    /// The floor for this model and kind: what its calibration decided, or the default.
+    pub fn get(&self, model_id: &str, kind: TaskKind) -> Option<f64> {
+        match self.0.get(&Self::key(model_id, kind)) {
+            Some(decided) => *decided,
+            None => Self::default_for(kind),
+        }
     }
 }
 
