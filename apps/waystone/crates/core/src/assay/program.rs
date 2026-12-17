@@ -14,6 +14,27 @@ use std::sync::OnceLock;
 /// Tokens a program is allowed; programs for word problems are short.
 pub const MAX_TOKENS: u32 = 600;
 
+/// Programs asked for before giving up: a second one is written only when the first gave no
+/// evidence (it failed, printed nothing, or printed a value typed in rather than computed).
+pub const ATTEMPTS: usize = 2;
+
+/// Runs `program.py` in the sandbox. A program that ends in a bare expression, as people write
+/// in a notebook (`sum(range(37, 163))`), has that value printed, unless it is `None` (a
+/// `main()` that printed already) or a string.
+pub const RUNNER: &str = r#"import ast
+src = open("program.py", encoding="utf-8").read()
+tree = ast.parse(src, "program.py")
+last = tree.body[-1] if tree.body else None
+if isinstance(last, ast.Expr) and not (isinstance(last.value, ast.Constant) and isinstance(last.value.value, str)):
+    value = last.value
+    printing = isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "print"
+    if not printing:
+        tree.body[-1] = ast.Assign(targets=[ast.Name("__value__", ast.Store())], value=value)
+        tree.body.append(ast.parse("if __value__ is not None:\n    print(__value__)").body[0])
+        ast.fix_missing_locations(tree)
+exec(compile(tree, "program.py", "exec"), {"__name__": "__main__", "__file__": "program.py"})
+"#;
+
 /// The prompt for the program: the request, quoted, and what to print.
 pub fn writer_prompt(request: &str) -> (String, String) {
     let system = "You solve problems by writing short Python programs. A program computes the answer from the facts \
@@ -22,7 +43,9 @@ pub fn writer_prompt(request: &str) -> (String, String) {
     let user = format!(
         "<problem>\n{}\n</problem>\n\nWrite a Python 3 program (standard library only) that works out the answer to this \
          problem from the facts it gives and prints only the final answer on its last line: a number, or a single word \
-         or name when the answer is not a number. Print nothing else and read no input. Reply with one ```python code block.",
+         or name when the answer is not a number. Let the program do every calculation: put the facts in as variables \
+         and compute from them, never type in a result you worked out yourself. Print nothing else and read no input. \
+         Reply with one ```python code block.",
         request.trim()
     );
     (system, user)
@@ -80,7 +103,9 @@ pub fn stated_answer(text: &str) -> Option<String> {
             return Some(v);
         }
     }
-    let tail: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).rev().take(2).collect();
+    // The closing lines, without asides such as "(This assumes 30-day months.)".
+    let aside = |l: &str| l.starts_with('(') || l.to_lowercase().starts_with("note") || l.to_lowercase().starts_with("assum");
+    let tail: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !aside(l)).rev().take(2).collect();
     for line in &tail {
         if let Some(c) = bold().captures_iter(line).last() {
             return Some(clean(&c[1]));
@@ -94,9 +119,92 @@ pub fn stated_answer(text: &str) -> Option<String> {
     None
 }
 
-/// What the program printed as its answer: its last line of output.
+/// What the program printed as its answer: its last line of output, without an "Answer:" or
+/// "The answer is" in front.
 pub fn printed_answer(stdout: &str) -> Option<String> {
-    stdout.lines().map(str::trim).filter(|l| !l.is_empty()).last().map(|l| clean(&l.chars().take(120).collect::<String>())).filter(|v| !v.is_empty())
+    let line: String = stdout.lines().map(str::trim).filter(|l| !l.is_empty()).last()?.chars().take(120).collect();
+    let value = if let Some(c) = answer_line().captures(&line) {
+        c[1].to_string()
+    } else if let Some(c) = answer_is().captures(&line) {
+        c[1].to_string()
+    } else {
+        line
+    };
+    Some(clean(&value)).filter(|v| !v.is_empty())
+}
+
+/// A line of Python without its comment: from the first `#` outside a string literal.
+fn strip_comment(line: &str) -> &str {
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (i, c) in line.char_indices() {
+        match quote {
+            Some(q) => {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c == '#' => return &line[..i],
+            None => {}
+        }
+    }
+    line
+}
+
+fn code_number() -> &'static Regex {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    re(&CELL, r"\b\d[\d_]*(?:\.\d+)?(?:[eE][-+]?\d+)?\b")
+}
+
+fn whole_assignment() -> &'static Regex {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    re(&CELL, r"^[A-Za-z_]\w*\s*=\s*-?(\d[\d_]*(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*$")
+}
+
+fn string_literal() -> &'static Regex {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    re(&CELL, r#""([^"\n]*)"|'([^'\n]*)'"#)
+}
+
+fn same_value(x: f64, y: f64) -> bool {
+    (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0)
+}
+
+/// Did the program print a value typed into it rather than one it computed? A model short of
+/// a method writes its own mental arithmetic into `print("Answer: 12557")`, which is no second
+/// opinion. A number counts as typed in when a `print` line or a bare assignment
+/// (`answer = 12557`) holds it and the problem does not state it; 0 and 1 are let through as
+/// starting values. A word counts when a `print` line holds it in a string.
+pub fn typed_in(source: &str, printed: &str, problem: &str) -> bool {
+    let lines: Vec<&str> = source.lines().map(|l| strip_comment(l).trim()).filter(|l| !l.is_empty()).collect();
+    let printing = |l: &str| l.starts_with("print(") || l.starts_with("print (");
+    match as_number(printed) {
+        Some((value, _, _)) => {
+            let given = number().find_iter(problem).any(|m| m.as_str().replace(',', "").parse::<f64>().is_ok_and(|v| same_value(v, value)));
+            if given {
+                return false;
+            }
+            let holds = |l: &str| code_number().find_iter(l).any(|m| m.as_str().replace('_', "").parse::<f64>().is_ok_and(|v| same_value(v, value)));
+            let printed_literal = lines.iter().any(|l| printing(l) && holds(l));
+            let assigned_literal = !same_value(value, 0.0) && !same_value(value, 1.0) && lines.iter().any(|l| whole_assignment().is_match(l) && holds(l));
+            printed_literal || assigned_literal
+        }
+        None => {
+            let word = printed.to_lowercase();
+            lines.iter().filter(|l| printing(l)).any(|l| {
+                string_literal().captures_iter(l).any(|c| {
+                    let text = c.get(1).or_else(|| c.get(2)).map(|m| m.as_str().to_lowercase()).unwrap_or_default();
+                    // An f-string's text outside its {fields}: "Answer: {day}" holds no answer.
+                    text.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).any(|w| w == word)
+                })
+            })
+        }
+    }
 }
 
 /// A value as a number, when it is one: commas, currency signs, percent signs and a trailing
@@ -164,6 +272,7 @@ mod tests {
         assert_eq!(stated_answer("First 3 + 4 = 7, then 7 × 6 = 42.").as_deref(), Some("42"));
         assert_eq!(stated_answer("<think>maybe 41</think>\nIt is 42.").as_deref(), Some("42"));
         assert_eq!(stated_answer("I am not sure how to approach this."), None);
+        assert_eq!(stated_answer("She pays 1,240 in total.\n(This assumes 30-day months.)").as_deref(), Some("1,240"));
     }
 
     #[test]
@@ -171,6 +280,32 @@ mod tests {
         assert_eq!(printed_answer("debug 1\n\n42\n").as_deref(), Some("42"));
         assert_eq!(printed_answer("Friday.\n").as_deref(), Some("Friday"));
         assert_eq!(printed_answer("  \n"), None);
+        // Seen from the 0.8B: the program prints the answer the way the reply would.
+        assert_eq!(printed_answer("Answer: 12537\n").as_deref(), Some("12537"));
+        assert_eq!(printed_answer("The answer is 42.\n").as_deref(), Some("42"));
+        assert_eq!(agree("12437.5", &printed_answer("Answer: 12537").unwrap()), Some(false));
+    }
+
+    #[test]
+    fn a_typed_in_answer_is_no_evidence() {
+        let problem = "What is the sum of all whole numbers from 37 to 162 inclusive?";
+        // Seen from the 0.8B: the working is in comments and the result typed into print().
+        let typed = "# Number of terms = 162 - 37 + 1 = 126\n# Sum = 126 * 199 / 2 = 12557\n\nprint(\"Answer: 12557\")\n";
+        assert!(typed_in(typed, "12557", problem));
+        assert!(typed_in("answer = 12557  # by the formula\nprint(answer)\n", "12557", problem));
+        let computed = "def total(a, b):\n    t = 0\n    for n in range(a, b + 1):\n        t += n\n    return t\n\nprint(f\"Answer: {total(37, 162)}\")\n";
+        assert!(!typed_in(computed, "12537", problem));
+        assert!(!typed_in("print(126 * 199 // 2)\n", "12537", problem));
+        // A value the problem states may be printed as it is.
+        assert!(!typed_in("speed = 60\nprint(speed)\n", "60", "A train goes 60 km in an hour. How fast is it?"));
+        // A counter that starts at 0 and stays there was still computed.
+        assert!(!typed_in("count = 0\nfor x in []:\n    count += 1\nprint(count)\n", "0", problem));
+        // A '#' inside a string is not a comment.
+        assert!(typed_in("print(\"#1 is 12557\")\n", "12557", problem));
+        // Words: a name looked up is computed, a name printed in a string is typed in.
+        assert!(!typed_in("days = ['Monday', 'Friday']\nprint(days[1])\n", "Friday", "Which day?"));
+        assert!(typed_in("print('Friday')\n", "Friday", "Which day?"));
+        assert!(!typed_in("print(f'Answer: {day}')\n", "Friday", "Which day?"));
     }
 
     #[test]
@@ -202,5 +337,6 @@ mod tests {
         assert!(system.contains("Python"));
         assert!(user.contains("<problem>\nA snail climbs 3 m a day. When does it get out?\n</problem>"));
         assert!(user.contains("prints only the final answer"));
+        assert!(user.contains("never type in a result"));
     }
 }

@@ -207,6 +207,13 @@ impl Draft {
 
 /// What the code check needs to write probes on demand: the engine of the rung being
 /// checked, and the turn's probes so far (by which model, and the tests if any were usable).
+/// Development switch for measuring what one check is worth: `WAYSTONE_EXPERIMENT` holds
+/// comma-separated flags (`no-probes`, `no-program`) that turn a check off for A/B runs. Unset
+/// in normal use.
+fn experiment(flag: &str) -> bool {
+    std::env::var("WAYSTONE_EXPERIMENT").is_ok_and(|v| v.split(',').any(|f| f.trim() == flag))
+}
+
 struct Probing<'a> {
     engine: &'a dyn Engine,
     slot: &'a mut Option<(String, Option<String>)>,
@@ -298,7 +305,7 @@ impl TurnRunner {
     /// Probes apply to Python code checked by running it, when the request carries no tests
     /// of its own (those are exact, and are run instead).
     fn wants_probes(&self, input: &TurnInput<'_>, rung: &Rung) -> bool {
-        input.classification.kind == TaskKind::Code && rung.strategy == Strategy::CodeCheck && self.code.python_unavailable().is_none()
+        input.classification.kind == TaskKind::Code && rung.strategy == Strategy::CodeCheck && self.code.python_unavailable().is_none() && !experiment("no-probes")
     }
 
     /// Ask `engine` for tests written from the request alone. `None` when too few came back.
@@ -324,40 +331,55 @@ impl TurnRunner {
 
     /// Quantitative questions are worked out a second time by a program, when Python can run.
     fn wants_program(&self, input: &TurnInput<'_>) -> bool {
-        input.classification.kind == TaskKind::Math && input.tools.is_empty() && self.code.python_unavailable().is_none()
+        input.classification.kind == TaskKind::Math && input.tools.is_empty() && self.code.python_unavailable().is_none() && !experiment("no-program")
     }
 
-    /// Ask `engine` for a program that works the request out, run it in the sandbox and return
-    /// the answer it printed. `None` when no program came back or it failed.
+    /// Ask the model for a program that works the problem out, run it in the sandbox, and return
+    /// what it printed. A program that fails, prints nothing, or prints a value typed into it
+    /// rather than computed is no evidence; one more is asked for before giving up.
     async fn work_out_by_program(&self, engine: &dyn Engine, input: &TurnInput<'_>, events: &Option<UnboundedSender<TurnEvent>>, cancel: &CancellationToken) -> Option<String> {
         let (system, user) = program::writer_prompt(input.parts.user);
-        if let Some(ev) = events {
-            let _ = ev.send(TurnEvent::ToolCall { name: "write_program".into(), arguments: "{}".into() });
-        }
-        let mut req = ChatRequest::new(vec![ChatMessage::system(system), ChatMessage::user(user)]);
-        req.max_tokens = program::MAX_TOKENS;
-        req.sampling = Sampling::PRECISE;
-        req.thinking = Thinking::Off;
-        req.seed = input.seed;
-        let reply = self.chat(engine, req, &None, cancel).await.ok()?;
-        let source = code::extract_code(&reply.content, "python");
-        let (printed, result) = if source.trim().is_empty() {
-            (None, "no program came back".to_string())
-        } else {
-            match self.code.python_program(&source).await {
-                Ok(run) if run.ok => match program::printed_answer(&run.stdout) {
-                    Some(v) => (Some(v.clone()), format!("printed {v}")),
-                    None => (None, "the program printed nothing".to_string()),
-                },
-                Ok(run) if run.timed_out => (None, "the program did not finish".to_string()),
-                Ok(run) => (None, format!("the program failed: {}", run.error.lines().last().unwrap_or("error"))),
-                Err(e) => (None, format!("the program could not be run: {e}")),
+        for attempt in 0..program::ATTEMPTS {
+            if cancel.is_cancelled() {
+                return None;
             }
-        };
-        if let Some(ev) = events {
-            let _ = ev.send(TurnEvent::ToolResult { name: "write_program".into(), result });
+            if let Some(ev) = events {
+                let _ = ev.send(TurnEvent::ToolCall { name: "write_program".into(), arguments: "{}".into() });
+            }
+            let mut req = ChatRequest::new(vec![ChatMessage::system(system.clone()), ChatMessage::user(user.clone())]);
+            req.max_tokens = program::MAX_TOKENS;
+            req.sampling = Sampling::PRECISE;
+            req.thinking = Thinking::Off;
+            req.seed = input.seed.map(|s| s.wrapping_add(attempt as u64));
+            let reply = self.chat(engine, req, &None, cancel).await.ok()?;
+            let source = code::extract_code(&reply.content, "python");
+            let mut retry = true;
+            let (printed, result) = if source.trim().is_empty() {
+                (None, "no program came back".to_string())
+            } else {
+                match self.code.python_program(&source).await {
+                    Ok(run) if run.ok => match program::printed_answer(&run.stdout) {
+                        Some(v) if program::typed_in(&source, &v, input.parts.user) => (None, format!("the program printed {v}, typed in rather than worked out")),
+                        Some(v) => (Some(v.clone()), format!("printed {v}")),
+                        None => (None, "the program printed nothing".to_string()),
+                    },
+                    Ok(run) if run.timed_out => (None, "the program did not finish".to_string()),
+                    Ok(run) => (None, format!("the program failed: {}", run.error.lines().last().unwrap_or("error"))),
+                    Err(e) => {
+                        // Programs cannot run here at all: another would fare no better.
+                        retry = false;
+                        (None, format!("the program could not be run: {e}"))
+                    }
+                }
+            };
+            if let Some(ev) = events {
+                let _ = ev.send(TurnEvent::ToolResult { name: "write_program".into(), result });
+            }
+            if printed.is_some() || !retry {
+                return printed;
+            }
         }
-        printed
+        None
     }
 
     /// Run probes against `source` and record the outcome: crashes fail the check with

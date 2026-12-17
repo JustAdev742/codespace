@@ -320,8 +320,9 @@ fn one_sample() -> u8 {
 /// Versions of a program Max mode writes and compares. Measured on the dev set (see
 /// docs/MEASUREMENTS.md) against spending the same time on one longer-thought draft.
 pub const CODE_SAMPLES: u8 = 4;
-/// Typical length of the program that re-computes a quantitative answer.
-const PROGRAM_TOKENS: u32 = 200;
+/// Typical length of the program that re-computes a quantitative answer, with an allowance for
+/// the second program written when the first gives no evidence.
+const PROGRAM_TOKENS: u32 = 260;
 
 impl Rung {
     /// Key under which results of this configuration are stored.

@@ -635,7 +635,7 @@ impl CodeRunner {
 
     /// Run a program that works a problem out (see [`super::program`]) and return its output.
     pub async fn python_program(&self, code: &str) -> Result<ProgramRun> {
-        let out = self.run_python(&[("program.py", code)], "program.py", Duration::from_secs(15)).await?;
+        let out = self.run_python(&[("program.py", code), ("run_program.py", super::program::RUNNER)], "run_program.py", Duration::from_secs(15)).await?;
         let tail: Vec<&str> = out.stderr.trim().lines().rev().take(4).collect();
         Ok(ProgramRun { ok: out.success() && !out.timed_out, stdout: out.stdout, error: tail.into_iter().rev().collect::<Vec<_>>().join("\n"), timed_out: out.timed_out })
     }
@@ -710,6 +710,26 @@ mod tests {
         assert!(literal_args("'a, b', [1, 2], {\"k\": None}, -3.5, True"));
         assert!(!literal_args("x, 1") && !literal_args("__import__('os')"));
         assert_eq!(prompt_hints("Write `wrap_text(text: str, width: int) -> list[str]` please").names, ["wrap_text"]);
+    }
+
+    #[tokio::test]
+    async fn programs_print_a_closing_expression() {
+        let runner = CodeRunner::new(Sandbox::detect(&[]));
+        if let Some(why) = runner.python_unavailable() {
+            eprintln!("SKIPPED: {why}");
+            return;
+        }
+        // Seen from the 0.8B: the answer is computed and left as a bare expression.
+        let run = runner.python_program("sum(range(37, 163))\n").await.unwrap();
+        assert!(run.ok, "{}", run.error);
+        assert_eq!(run.stdout.trim(), "12537");
+        // A main() that prints and returns None prints once.
+        let run = runner.python_program("def main():\n    print(7 * 6)\n\nmain()\n").await.unwrap();
+        assert_eq!(run.stdout.trim(), "42");
+        let run = runner.python_program("x = 3\nif __name__ == '__main__':\n    print(x + 1)\n").await.unwrap();
+        assert_eq!(run.stdout.trim(), "4");
+        let broken = runner.python_program("print(1 +)\n").await.unwrap();
+        assert!(!broken.ok && broken.error.contains("SyntaxError"), "{}", broken.error);
     }
 
     #[tokio::test]
