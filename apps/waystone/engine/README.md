@@ -33,6 +33,20 @@ What the patch adds, against llama.cpp commit `3f4c934`:
   n-gram table for all the rows of a batch in one call (`ggml_backend_tensor_get_n`). The
   file-backed buffer serves a batch with several reads in parallel, which an SSD does much
   faster than one read at a time.
+- A layer streamer, `llama_layer_streamer` in the same files. The cache above handles the
+  experts. The layer streamer handles the rest of each layer: attention, the shared expert,
+  the router and the norms. When those weights are in the file-backed buffer too, the
+  streamer gives each layer's weights an address in one shared buffer the size of the
+  largest layer (72 MiB for Qwen4). Then the scheduler's evaluation callback reads a
+  layer's weights into it just before the first operation that uses them.
+  - **Checks:** the streamer plans the reads from the graph's order of operations, and
+    stops with an error if the scheduler runs them in any other order, or if one operation
+    needs two layers at once.
+  - **Memory:** for Qwen4, one 72 MiB buffer instead of 1.36 GiB.
+  - **Cost:** every layer is read from storage once for each graph the model runs (once
+    per batch of tokens).
+  - **Stats:** the environment variable `LLAMA_LAYER_STREAMER_STATS=<path>` writes its
+    counters to a file.
 - A test hook, environment variable `LLAMA_FILE_BACKED=<regex>`, that puts the tensors
   the regex matches in that buffer.
 
@@ -77,6 +91,11 @@ from the model files for its GPU cache (`moe_disk`). This patch, against wllama 
   from the web app's storage (OPFS) with its synchronous handle, or from a file the user picked
   with several reads in flight at once. The engine then pauses once per batch, not once per
   expert, which matters most in Safari's build, where each pause is expensive.
+
+- turns on the layer streamer for a model whose first file holds the key
+  `wllama.stream_dense = true`. All the layers' weights then go in the file-backed buffer.
+  The web app writes this key when it splits a model for a phone (`streamDense` in
+  `ui/src/local/gguf-resplit.ts`), because wllama's JavaScript has no option for it.
 
 With the llama.cpp patch applied as well, wllama's `moe_disk` option and a cache size turn on
 the pager in the browser.

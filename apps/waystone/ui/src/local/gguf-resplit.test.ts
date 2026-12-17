@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGguf, partName, planResplit, tensorBytes, type GgufHeader, type PlannedPart } from './gguf-resplit';
+import { parseGguf, partName, planResplit, STREAM_DENSE_KEY, tensorBytes, type GgufHeader, type PlannedPart } from './gguf-resplit';
 
 // A small GGUF writer for the tests: enough of the format to build files the planner must read.
 const enc = new TextEncoder();
@@ -157,11 +157,43 @@ describe('gguf-resplit', () => {
     expect(h.tensors.map((t) => t.name)).toEqual(['token_embd.weight', 'per_layer_token_embd.weight', 'blk.0.attn_q.weight', 'output.weight']);
   });
 
+  it('writes the stream-dense key into the first part only, and replaces one the source has', async () => {
+    const src = await sources();
+    const plan = planResplit(src, 'phone', { maxPartBytes: 4096, maxTensorBytes: 1000, streamDense: true });
+    expect(plan.length).toBeGreaterThan(1);
+    const h0 = await parseGguf(reader(assemble(plan[0], [file0, file1])), 0, 16);
+    expect(kvValue(h0, STREAM_DENSE_KEY)).toEqual(new Uint8Array([1]));
+    expect(h0.kvs.filter((k) => k.key === STREAM_DENSE_KEY).length).toBe(1);
+    expect(kvValue(h0, 'general.architecture')).toBeDefined();
+    for (let i = 1; i < plan.length; i++) {
+      const h = await parseGguf(reader(assemble(plan[i], [file0, file1])), 0, 16);
+      expect(kvValue(h, STREAM_DENSE_KEY)).toBeUndefined();
+    }
+    // a source that already carries the key gets the new value, once
+    const off = planResplit([{ ...src[0], kvs: [...src[0].kvs, ...h0.kvs.filter((k) => k.key === STREAM_DENSE_KEY)] }, src[1]], 'off', { streamDense: false });
+    const h = await parseGguf(reader(assemble(off[0], [file0, file1])), 0, 16);
+    expect(h.kvs.filter((k) => k.key === STREAM_DENSE_KEY).length).toBe(1);
+    expect(kvValue(h, STREAM_DENSE_KEY)).toEqual(new Uint8Array([0]));
+    // without the option the parts carry no key
+    const none = planResplit(src, 'plain');
+    expect(kvValue(await parseGguf(reader(assemble(none[0], [file0, file1])), 0, 16), STREAM_DENSE_KEY)).toBeUndefined();
+  });
+
   it('refuses a tensor it cannot place or cut', async () => {
     const src = await sources();
     expect(() => planResplit(src, 'm', { maxPartBytes: 200, maxTensorBytes: 10_000 })).toThrow('does not fit in one part');
-    const cube = await parseGguf(reader(gguf([kvU32('general.alignment', 32)], [{ name: 'x.weight', dims: [32, 4, 4], type: F32, data: bytes(2048, 9) }])));
+    const cube = await parseGguf(reader(gguf([kvU32('general.alignment', 32)], [{ name: 'per_layer_token_embd.weight', dims: [32, 4, 4], type: F32, data: bytes(2048, 9) }])));
     expect(() => planResplit([cube], 'm', { maxTensorBytes: 1024 })).toThrow('only a 2-D tensor');
+  });
+
+  it('cuts only the tensors the engine reads in row ranges', async () => {
+    const src = await sources();
+    // output.weight (640 bytes) is over the cap but the engine cannot read it in parts: it stays whole
+    const plan = planResplit(src, 'm', { maxTensorBytes: 600 });
+    const names = (await Promise.all(plan.map((p) => parseGguf(reader(assemble(p, [file0, file1])), 0, 16)))).flatMap((h) => h.tensors.map((t) => t.name));
+    expect(names).toContain('output.weight');
+    expect(names).not.toContain('per_layer_token_embd.weight');
+    expect(names).toContain(partName('per_layer_token_embd.weight', 0));
   });
 
   it('knows the sizes of the quantised types the models use', () => {

@@ -129,6 +129,71 @@ the log is `eval/results/web-qwen4-pager-chromium.log`.
 - **Not measured:** an iPhone's own speed. Its storage is far faster than this machine's
   disk. Section 4's projection stands until a phone is measured.
 
+### Layer streaming: one layer of dense weights in memory
+
+The expert cache leaves the dense weights in memory: attention, the shared expert, the
+router and the norms, 1.36 GiB for Qwen4. That is more than an iPhone page may use by
+itself.
+
+The layer streamer (`engine/README.md`) keeps them in the files too. It reads each layer's
+dense weights into one 72 MiB buffer just before the layer runs. Every graph (each token
+while writing, each 16-token batch while reading the prompt) reads all 40 layers again.
+
+**The desktop engine on this machine, files in the operating system's cache.** Same
+prompt, greedy, 512 MiB expert cache, 4 threads:
+
+| | Experts from storage | Experts and dense layers from storage |
+|---|---|---|
+| Memory after loading | 3,039 MiB | 1,487 MiB |
+| Peak memory | | 1,688 MiB |
+| Reading the prompt | 13.5 tokens/s | 7.6 tokens/s |
+| Writing | 5.98 tokens/s | 1.92 tokens/s |
+| Answer, 32 tokens | | "The sky is blue because sunlight, which contains all colors of the visible spectrum, passes through Earth's atmosphere where tiny gas molecules scatter shorter wavelengths—like blue and" |
+
+- **The answer is the same, word for word.** The first 16 tokens match the experts-only
+  engine and the browser runs.
+- **What streaming read.** The counters (`LLAMA_LAYER_STREAMER_STATS`): 40 groups,
+  1,361 MiB streamed, a 72.3 MiB slot.
+- **42 loads per graph, not 40.** One operation of layer 1 runs before layer 0 has
+  finished, so layers 0 and 1 are each read twice, about 7% more reading.
+- **Read speed.** From the operating system's cache the reads ran at about 7 GB/s; an
+  iPhone's storage is about 1.45 GB/s (section 1).
+
+**Safari's engine in Chromium.** Run as an iPhone runs it: the compat build, one thread,
+not cross-origin isolated. Same prompt, greedy, 6 tokens:
+
+| | Dense in memory, 512 MiB experts | Streaming, 512 MiB experts | Streaming, 256 MiB asked (388 MiB minimum) |
+|---|---|---|---|
+| Engine's model buffer in memory | 1,972 MiB | 611 MiB | 611 MiB |
+| Expert cache | 531 MiB | 531 MiB | 388 MiB |
+| Peak memory of the page's process | 3,528 MiB | 2,280 MiB | 1,928 MiB |
+| Peak memory of all browser processes | 4,058 MiB | 2,802 MiB | 2,429 MiB |
+| Loading | 20.6 s | 24.0 s | 27.1 s |
+| First token | 67.8 s | 89.5 s | 89.9 s |
+| Answer | "The sky is blue because sunlight" | the same | the same |
+
+- **Speed.** A 12-token run wrote at 2.8 s per token with the dense weights in memory and
+  6.7 s per token streaming.
+- **Why streaming was slower here.** In this test every read goes through a slice of a
+  file the user picked, which the browser copies into JavaScript memory first. The app
+  reads its own storage (OPFS) straight into the engine's memory. That path was not
+  measured with Qwen4: this machine has no room for a 22 GB copy.
+- **What fills the 1,928 MiB process.** About 1.19 GB is the engine's own memory:
+  - the model buffer, 611 MiB (the token table, 273 MiB, and the output head, 333 MiB);
+  - the expert cache, 388 MiB: its pools must hold the 128 distinct experts a 16-token
+    batch can choose in one layer;
+  - the streaming buffer, 72 MiB;
+  - the conversation state, 113 MiB.
+
+  The rest is the browser page, the compiled engine and the copies of those reads.
+
+Logs and counters:
+- Safari's engine runs: `eval/results/web-qwen4-run-compat-1t.log` and
+  `web-qwen4-run-compat-1t-stream.log` (12 tokens), and `web-qwen4-mem-*.log` and
+  `web-qwen4-mem2-s1-c256.log` (memory);
+- the desktop counters: `eval/results/native-qwen4-layer-streamer-stats.json` and
+  `native-qwen4-layer-streamer-pager-stats.json`.
+
 ## 4. Projection for the iPhone
 
 **The browser's speed relative to native.** The same 0.8B model was measured on this
@@ -178,17 +243,28 @@ but each checked token still costs the computing, which is already 3 to 12 s per
    from byte ranges of the original files. It is not yet wired into the app's download.
 3. Done, differently from the first plan: the n-gram table is cut into 13 row ranges of
    about 0.85 GiB, not 16 tables by hash head. Row ranges need no change to the hashing.
-4. Bring what stays in memory from 2.0 GB to about 1.2 GB:
+4. Done: what stays in memory went from 2.0 GB to about 1.2 GB with the layer streamer,
+   not by storing fewer bits. The page's process still peaked at 1.93 GB in Chromium.
+   Next:
    - read the token table by rows (saves 273 MiB);
-   - store the large dense matrices at about 4 bits (saves about 400 MiB). The quality cost
-     has to be measured on Trail.
+   - smaller batches while reading the prompt, which lets the expert cache shrink;
+   - measure the app's own storage path, which skips the copies.
 5. Save the processed system prompt.
 6. Download 22 GB into the browser's storage. Safari allows a site a share of the disk, so
    the phone needs that much free space.
 
-**Qwen3.8-27B and the four large models** would need layer streaming: reading each layer's
-weights from storage, every token, while the previous layer computes. It is not built.
-Section 4 puts them at 3 to 25 seconds per token even then. On a computer with enough
+**Qwen3.8-27B and the four large models** need what is now built:
+- the expert cache, for the four mixtures of experts;
+- the layer streamer, for everything else, Qwen3.8-27B's dense layers included.
+
+Memory then holds one layer, the token table and the output head. What stops them is
+storage and computing:
+- **Storage:** 93 to 233 GB for the four large ones.
+- **Time:** every token computes 3 to 12 times Qwen4's active weights, about 3 to 25 seconds
+  per token by section 4.
+
+The streamer reads a layer when the graph reaches it. Reading the next layer while the
+current one computes is not built. On a computer with enough
 memory for their every-token weights (6 to 15 GB) and a fast SSD, the expert patch of
 section 3 is the approach that applies. This machine has about 8 GB of free disk, so none
 of their files could be tried here.

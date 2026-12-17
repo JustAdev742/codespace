@@ -1,17 +1,45 @@
 diff --git a/cpp/wllama-context.h b/cpp/wllama-context.h
-index 11f336b..fb4af3f 100644
+index 11f336b..f1734d4 100644
 --- a/cpp/wllama-context.h
 +++ b/cpp/wllama-context.h
-@@ -1167,7 +1167,8 @@ struct wllama_context
+@@ -750,6 +750,18 @@ struct wllama_context
+ 
+   // llama.cpp keeps the token embedding on the CPU for the input lookup, even if the output layer is on the GPU
+   // put it on the GPU instead, if the GPU can do the lookup: this saves its size in page memory
++  // a bool in the metadata of a model file, false if it is not there
++  static bool gguf_bool(const std::string &path, const char *key)
++  {
++    gguf_context *gguf = gguf_init_from_file(path.c_str(), {/*.no_alloc =*/true, /*.ctx =*/nullptr});
++    if (!gguf)
++      return false;
++    const int64_t i = gguf_find_key(gguf, key);
++    const bool value = i >= 0 && gguf_get_kv_type(gguf, i) == GGUF_TYPE_BOOL && gguf_get_val_bool(gguf, i);
++    gguf_free(gguf);
++    return value;
++  }
++
+   void keep_tok_embd_on_gpu(const std::vector<std::string> &model_paths)
+   {
+     ggml_backend_dev_t gpu = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
+@@ -1167,8 +1179,16 @@ struct wllama_context
        if (moe_disk)
        {
          // weights only, the cache does not hold the biases (gpt-oss)
 -        static const std::string pattern = std::string(LLM_FFN_EXPS_REGEX) + "\\.weight$";
+-        params.tensor_buft_overrides.push_back({pattern.c_str(), wllama_moe_disk_buft(model_paths)});
 +        // Qwen4's n-gram table, stored in row ranges (per_layer_token_embd.partN), is read by rows from the files too
 +        static const std::string pattern = "(" + std::string(LLM_FFN_EXPS_REGEX) + "\\.weight|per_layer_token_embd\\.part[0-9]+)$";
-         params.tensor_buft_overrides.push_back({pattern.c_str(), wllama_moe_disk_buft(model_paths)});
++        // a model whose first file says wllama.stream_dense = true (the app writes it when it splits a model for a phone):
++        // the layers' dense weights stay in the files too, and llama.cpp's layer streamer reads each layer's into one slot
++        // just before the layer runs (llama-expert-pager.h)
++        static const std::string pattern_dense = "(" + std::string(LLM_FFN_EXPS_REGEX) + "\\.weight|per_layer_token_embd\\.part[0-9]+|^blk\\.[0-9]+\\..*\\.weight)$";
++        const bool stream_dense = gguf_bool(params.model.path, "wllama.stream_dense");
++        if (stream_dense)
++          LOG_INF("%s: wllama.stream_dense: the layers' dense weights are read from the model files as they are used\n", __func__);
++        params.tensor_buft_overrides.push_back({(stream_dense ? pattern_dense : pattern).c_str(), wllama_moe_disk_buft(model_paths)});
        }
        else if (moe_cpu)
+         params.tensor_buft_overrides.push_back(llm_ffn_exps_cpu_override());
 diff --git a/cpp/wllama-patch.cpp b/cpp/wllama-patch.cpp
 index f892d32..b6725a5 100644
 --- a/cpp/wllama-patch.cpp

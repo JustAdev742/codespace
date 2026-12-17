@@ -26,6 +26,18 @@ const TYPE_SIZES: Record<number, [number, number]> = {
 const GGUF_MAGIC = 0x46554747; // "GGUF" little-endian
 const SPLIT_KEYS = new Set(['split.no', 'split.count', 'split.tensors.count']);
 
+/**
+ * Written by the planner when asked: the browser engine then reads the layers' dense weights from the files as each layer
+ * runs (llama.cpp's layer streamer, engine/llama-expert-pager.patch), so the model needs one layer of them in memory.
+ */
+export const STREAM_DENSE_KEY = 'wllama.stream_dense';
+
+/**
+ * The tensors the engine can read as row ranges `<name>.partN` (llama-expert-pager.patch): Qwen4's n-gram table. Any other
+ * tensor stays whole, and a part must be large enough to hold it.
+ */
+export const CUTTABLE = new Set(['per_layer_token_embd.weight']);
+
 export type ReadRange = (start: number, end: number) => Promise<Uint8Array>;
 
 export interface GgufTensor {
@@ -195,8 +207,10 @@ export interface PlannedPart {
 export interface ResplitOptions {
   /** Largest part, in bytes (default 1.9 GiB). */
   maxPartBytes?: number;
-  /** Tensors larger than this are cut into row ranges named `<name>.partN` (default 900 MiB). */
+  /** Tensors in CUTTABLE larger than this are cut into row ranges named `<name>.partN` (default 900 MiB). */
   maxTensorBytes?: number;
+  /** Write `wllama.stream_dense` with this value into the first part (left out when undefined). */
+  streamDense?: boolean;
 }
 
 function u64(n: number): Uint8Array {
@@ -226,6 +240,10 @@ function kvU16(key: string, v: number): Uint8Array {
   return concat([gstr(key), u32(2), b]);
 }
 
+function kvBool(key: string, v: boolean): Uint8Array {
+  return concat([gstr(key), u32(7), new Uint8Array([v ? 1 : 0])]);
+}
+
 function kvI32(key: string, v: number): Uint8Array {
   const b = new Uint8Array(4);
   new DataView(b.buffer).setInt32(0, v, true);
@@ -246,11 +264,11 @@ export function planResplit(sources: GgufHeader[], base: string, opts: ResplitOp
   const maxTensor = opts.maxTensorBytes ?? 900 * 2 ** 20;
   const alignment = sources[0].alignment;
 
-  // the tensors in order, with the large ones cut into row ranges
+  // the tensors in order, with the large ones the engine reads in row ranges cut into them
   const tensors: GgufTensor[] = [];
   for (const src of sources) {
     for (const t of src.tensors) {
-      if (t.nbytes <= maxTensor) {
+      if (t.nbytes <= maxTensor || !CUTTABLE.has(t.name)) {
         tensors.push(t);
         continue;
       }
@@ -266,8 +284,9 @@ export function planResplit(sources: GgufHeader[], base: string, opts: ResplitOp
   }
 
   const tensorInfoSize = (t: GgufTensor) => 8 + new TextEncoder().encode(t.name).length + 4 + 8 * t.dims.length + 4 + 8;
-  const kvs = sources[0].kvs.filter((kv) => !SPLIT_KEYS.has(kv.key));
-  const firstKvBytes = kvs.reduce((a, kv) => a + kv.bytes.length, 0);
+  const extra = opts.streamDense === undefined ? [] : [kvBool(STREAM_DENSE_KEY, opts.streamDense)];
+  const kvs = sources[0].kvs.filter((kv) => !SPLIT_KEYS.has(kv.key) && kv.key !== STREAM_DENSE_KEY);
+  const firstKvBytes = kvs.reduce((a, kv) => a + kv.bytes.length, 0) + extra.reduce((a, b) => a + b.length, 0);
   const splitKvBytes = kvU16('split.no', 0).length + kvU16('split.count', 0).length + kvI32('split.tensors.count', 0).length;
 
   // greedy: fill each part up to maxPart, counting its header
@@ -296,9 +315,9 @@ export function planResplit(sources: GgufHeader[], base: string, opts: ResplitOp
   const pad = (k: number) => String(k).padStart(5, '0');
   return groups.map((g, i) => {
     const kvParts: Uint8Array[] = [];
-    if (i === 0) kvParts.push(...kvs.map((kv) => kv.bytes));
+    if (i === 0) kvParts.push(...kvs.map((kv) => kv.bytes), ...extra);
     kvParts.push(kvU16('split.no', i), kvU16('split.count', n), kvI32('split.tensors.count', tensors.length));
-    const nKv = (i === 0 ? kvs.length : 0) + 3;
+    const nKv = (i === 0 ? kvs.length + extra.length : 0) + 3;
     const infoParts: Uint8Array[] = [];
     const pieces: PlannedPart['pieces'] = [];
     let off = 0;

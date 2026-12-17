@@ -67,7 +67,7 @@ index 426c487..8c58477 100644
  target_compile_features   (llama PRIVATE cxx_std_17) # don't bump
  
 diff --git a/src/llama-context.cpp b/src/llama-context.cpp
-index c556c7f..35709fc 100644
+index c556c7f..6e51b82 100644
 --- a/src/llama-context.cpp
 +++ b/src/llama-context.cpp
 @@ -10,6 +10,7 @@
@@ -78,7 +78,7 @@ index c556c7f..35709fc 100644
  #include "llama-ext.h"
  #include "llama-sampler.h"
  #include "llama.h"
-@@ -639,7 +640,19 @@ llama_context::llama_context(
+@@ -639,12 +640,32 @@ llama_context::llama_context(
              LLAMA_LOG_INFO("%s: pipeline parallelism enabled\n", __func__);
          }
  
@@ -99,7 +99,20 @@ index c556c7f..35709fc 100644
              moe_cache = std::make_unique<llama_moe_cache>(model, model.no_alloc(), backend_ptrs, backend_buft, cparams.moe_cache_size, cparams.moe_cache_cpu_share);
          } else if (llama_moe_cache::required(model)) {
              throw std::runtime_error("the experts that are not in host memory need a MoE cache (moe_cache_size > 0)");
-@@ -3348,6 +3361,7 @@ llm_graph_params llama_context::graph_params(
+         }
+ 
++        if (!has_gpu && llama_layer_streamer::required(model)) {
++            // dense weights in a buffer that reads the model files: load each layer's into one slot as the graph reaches it
++            layer_streamer = std::make_unique<llama_layer_streamer>(model);
++            layer_streamer->set_user_callback(cparams.cb_eval, cparams.cb_eval_user_data);
++            cparams.cb_eval           = llama_layer_streamer::eval_callback;
++            cparams.cb_eval_user_data = layer_streamer.get();
++        }
++
+         sched_reserve();
+ 
+         if (!cparams.flash_attn) {
+@@ -3348,6 +3369,7 @@ llm_graph_params llama_context::graph_params(
          /*.n_outputs   =*/ n_outputs,
          /*.cb          =*/ graph_get_cb(),
          /*.res         =*/ res,
@@ -107,32 +120,45 @@ index c556c7f..35709fc 100644
      };
  }
  
+@@ -3394,6 +3416,10 @@ ggml_status llama_context::graph_compute(
+ 
+     copy_experts.reset();
+ 
++    if (layer_streamer) {
++        layer_streamer->plan(gf);
++    }
++
+     auto status = ggml_backend_sched_graph_compute_async(sched.get(), gf);
+     if (status != GGML_STATUS_SUCCESS) {
+         LLAMA_LOG_ERROR("%s: ggml_backend_sched_graph_compute_async failed with error %d\n", __func__, status);
 diff --git a/src/llama-context.h b/src/llama-context.h
-index 2fe0db3..bddd2de 100644
+index 2fe0db3..00e7a48 100644
 --- a/src/llama-context.h
 +++ b/src/llama-context.h
-@@ -19,6 +19,7 @@
+@@ -19,6 +19,8 @@
  struct llama_model;
  class llama_batch_allocr;
  class llama_moe_cache;
 +class llama_expert_pager;
++class llama_layer_streamer;
  
  class llama_io_read_i;
  class llama_io_write_i;
-@@ -359,6 +360,7 @@ private:
+@@ -359,6 +361,8 @@ private:
  
      llama_memory_ptr memory;
      llama_moe_cache_ptr moe_cache;
 +    std::unique_ptr<llama_expert_pager> expert_pager;
++    std::unique_ptr<llama_layer_streamer> layer_streamer; // dense weights read from storage layer by layer
  
      // decode output (2-dimensional array: [n_outputs][n_vocab])
      buffer_view<float> logits = {nullptr, 0};
 diff --git a/src/llama-expert-pager.cpp b/src/llama-expert-pager.cpp
 new file mode 100644
-index 0000000..c19f1ec
+index 0000000..85d9f85
 --- /dev/null
 +++ b/src/llama-expert-pager.cpp
-@@ -0,0 +1,628 @@
+@@ -0,0 +1,934 @@
 +#include "llama-expert-pager.h"
 +
 +#include "llama.h"
@@ -516,6 +542,312 @@ index 0000000..c19f1ec
 +    }
 +};
 +
++//
++// layer streamer
++//
++
++// a dense weight the streamer reads: in a buffer that reads the model files (not one that repacks weights, AMX), and not an expert (the pager reads those) nor
++// Qwen4's n-gram table (read by rows)
++static bool streamer_streams(const std::string & name, const ggml_tensor * t) {
++    if (t == nullptr || t->view_src != nullptr || t->buffer == nullptr || !llama_buft_is_file_backed(ggml_backend_buffer_get_type(t->buffer))) {
++        return false;
++    }
++    return name.find("_exps") == std::string::npos && name.rfind("per_layer_token_embd", 0) != 0;
++}
++
++// one group per layer, and one per weight outside the layers (output, token_embd)
++static std::string streamer_group_key(const std::string & name) {
++    int il = -1;
++    int n  = 0;
++    if (sscanf(name.c_str(), "blk.%d.%n", &il, &n) == 1 && n > 0) {
++        return "blk." + std::to_string(il);
++    }
++    return name;
++}
++
++static std::mutex s_streamed_models_mutex;
++static std::vector<const llama_model *> s_streamed_models;
++
++struct llama_layer_streamer::impl {
++    struct group {
++        std::string key;
++        std::vector<ggml_tensor *> tensors;
++        size_t bytes = 0; // read from storage
++        size_t span  = 0; // in the slot, with alignment
++    };
++
++    const llama_model * model = nullptr;
++    std::vector<group> groups;
++    std::unordered_map<const ggml_tensor *, int> group_of;
++    ggml_backend_buffer_t source = nullptr; // a buffer of the type that reads the files (it reads by tensor name)
++    ggml_backend_buffer_t slot   = nullptr;
++    int resident = -1;
++
++    // what the tensors were before the streamer moved them, restored when it is freed
++    struct moved {
++        ggml_tensor * t;
++        void * data;
++        ggml_backend_buffer_t buffer;
++    };
++    std::vector<moved> originals;
++
++    // the plan of the graph that runs: the group to load after a node, and the order of the nodes
++    std::unordered_map<const ggml_tensor *, int> load_after;
++    std::vector<const ggml_tensor *> order;
++    size_t pos = 0;
++
++    ggml_backend_sched_eval_callback user_cb = nullptr;
++    void * user_cb_data = nullptr;
++    std::unordered_map<const ggml_tensor *, bool> user_wants;
++
++    std::string last_plan; // the groups the last graph loads, in order, with the node that needs each (for the stats)
++
++    uint64_t n_graphs = 0;
++    uint64_t n_loads  = 0;
++    uint64_t n_bytes  = 0;
++    uint64_t read_us  = 0;
++
++    // the group whose weights a node reads, -1 for none
++    int needs(const ggml_tensor * node) const {
++        int g = -1;
++        auto check = [&](const ggml_tensor * src) {
++            if (src == nullptr) {
++                return;
++            }
++            const ggml_tensor * w = src->view_src ? src->view_src : src;
++            const auto it = group_of.find(w);
++            if (it == group_of.end()) {
++                return;
++            }
++            if (g >= 0 && g != it->second) {
++                GGML_ABORT("layer streamer: %s reads weights of %s and %s, one slot cannot hold both", ggml_get_name(node),
++                    groups[g].key.c_str(), groups[it->second].key.c_str());
++            }
++            g = it->second;
++        };
++        check(node->view_src);
++        for (int i = 0; i < GGML_MAX_SRC; ++i) {
++            check(node->src[i]);
++        }
++        return g;
++    }
++
++    void load(int g) {
++        if (g == resident) {
++            return;
++        }
++        const group & gr = groups[g];
++        const int64_t t0 = ggml_time_us();
++        const size_t n = gr.tensors.size();
++        std::vector<void *> dst(n);
++        std::vector<size_t> offs(n, 0);
++        std::vector<size_t> sizes(n);
++        for (size_t i = 0; i < n; ++i) {
++            dst[i]   = gr.tensors[i]->data;
++            sizes[i] = ggml_nbytes(gr.tensors[i]);
++        }
++        resident = -1; // the slot holds nothing whole while it is written
++        if (source->iface.get_tensor_n != nullptr) {
++            source->iface.get_tensor_n(source, (const ggml_tensor * const *) gr.tensors.data(), dst.data(), offs.data(), sizes.data(), n);
++        } else {
++            for (size_t i = 0; i < n; ++i) {
++                source->iface.get_tensor(source, gr.tensors[i], dst[i], 0, sizes[i]);
++            }
++        }
++        resident = g;
++        n_loads++;
++        n_bytes += gr.bytes;
++        read_us += (uint64_t) (ggml_time_us() - t0);
++    }
++};
++
++bool llama_layer_streamer::required(const llama_model & model) {
++    for (const auto & [name, t] : model.tensors_by_name) {
++        if (streamer_streams(name, t)) {
++            return true;
++        }
++    }
++    return false;
++}
++
++llama_layer_streamer::llama_layer_streamer(const llama_model & model) : pimpl(std::make_unique<impl>()) {
++    auto & p = *pimpl;
++    {
++        std::lock_guard<std::mutex> lock(s_streamed_models_mutex);
++        if (std::find(s_streamed_models.begin(), s_streamed_models.end(), &model) != s_streamed_models.end()) {
++            throw std::runtime_error("layer streamer: the model's weights are streamed by another context already");
++        }
++        s_streamed_models.push_back(&model);
++    }
++    p.model = &model;
++
++    ggml_backend_buffer_type_t cpu = ggml_backend_cpu_buffer_type();
++    const size_t align = ggml_backend_buft_get_alignment(cpu);
++
++    std::map<std::string, int> index;
++    std::vector<std::pair<ggml_tensor *, size_t>> placed; // tensor, offset in the slot
++    for (const auto & [name, t] : model.tensors_by_name) {
++        if (!streamer_streams(name, t)) {
++            continue;
++        }
++        if (p.source == nullptr) {
++            p.source = t->buffer;
++        } else if (ggml_backend_buffer_get_type(p.source) != ggml_backend_buffer_get_type(t->buffer)) {
++            throw std::runtime_error("layer streamer: the streamed weights are in two buffer types (" +
++                std::string(ggml_backend_buffer_name(p.source)) + ", " + ggml_backend_buffer_name(t->buffer) + ")");
++        }
++        const std::string key = streamer_group_key(name);
++        auto it = index.find(key);
++        if (it == index.end()) {
++            it = index.emplace(key, (int) p.groups.size()).first;
++            p.groups.push_back({ key, {}, 0, 0 });
++        }
++        auto & gr = p.groups[it->second];
++        const size_t off = GGML_PAD(gr.span, align);
++        gr.tensors.push_back(t);
++        gr.bytes += ggml_nbytes(t);
++        gr.span   = off + ggml_nbytes(t);
++        placed.emplace_back(t, off);
++        p.group_of[t] = it->second;
++    }
++    size_t slot_size = 0;
++    for (const auto & gr : p.groups) {
++        slot_size = std::max(slot_size, gr.span);
++    }
++    if (p.groups.empty()) {
++        return;
++    }
++    p.slot = ggml_backend_buft_alloc_buffer(cpu, slot_size);
++    if (p.slot == nullptr) {
++        throw std::runtime_error("layer streamer: failed to allocate " + std::to_string(slot_size) + " bytes for the slot");
++    }
++    ggml_backend_buffer_set_usage(p.slot, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++    char * base = (char *) ggml_backend_buffer_get_base(p.slot);
++    for (const auto & [t, off] : placed) {
++        p.originals.push_back({ t, t->data, t->buffer });
++        t->data   = base + off;
++        t->buffer = p.slot;
++    }
++    // the views of a streamed weight follow it
++    for (const auto & [name, t] : model.tensors_by_name) {
++        if (t->view_src != nullptr && p.group_of.count(t->view_src) > 0) {
++            p.originals.push_back({ t, t->data, t->buffer });
++            t->data   = (char *) t->view_src->data + t->view_offs;
++            t->buffer = p.slot;
++        }
++    }
++    size_t total = 0;
++    for (const auto & gr : p.groups) {
++        total += gr.bytes;
++    }
++    LLAMA_LOG_INFO("%s: %zu weights in %zu groups (%.1f MiB) are read from storage as they are used, through a slot of %.1f MiB\n",
++        __func__, placed.size(), p.groups.size(), total / 1048576.0, slot_size / 1048576.0);
++}
++
++llama_layer_streamer::~llama_layer_streamer() {
++    auto & p = *pimpl;
++    log_stats();
++    for (auto it = p.originals.rbegin(); it != p.originals.rend(); ++it) {
++        it->t->data   = it->data;
++        it->t->buffer = it->buffer;
++    }
++    if (p.slot != nullptr) {
++        ggml_backend_buffer_free(p.slot);
++    }
++    std::lock_guard<std::mutex> lock(s_streamed_models_mutex);
++    s_streamed_models.erase(std::remove(s_streamed_models.begin(), s_streamed_models.end(), p.model), s_streamed_models.end());
++}
++
++void llama_layer_streamer::set_user_callback(ggml_backend_sched_eval_callback cb, void * user_data) {
++    pimpl->user_cb      = cb;
++    pimpl->user_cb_data = user_data;
++}
++
++void llama_layer_streamer::plan(ggml_cgraph * gf) {
++    auto & p = *pimpl;
++    p.load_after.clear();
++    p.order.clear();
++    p.user_wants.clear();
++    p.pos = 0;
++    p.n_graphs++;
++    const int n = ggml_graph_n_nodes(gf);
++    p.order.reserve(n);
++    int in_slot = p.resident;
++    int first   = -1;
++    p.last_plan.clear();
++    for (int i = 0; i < n; ++i) {
++        const ggml_tensor * node = ggml_graph_node(gf, i);
++        p.order.push_back(node);
++        const int g = p.needs(node);
++        if (g < 0 || g == in_slot) {
++            continue;
++        }
++        if (p.last_plan.size() < 8192) {
++            p.last_plan += (p.last_plan.empty() ? "" : " ") + p.groups[g].key + "@" + ggml_get_name(node);
++        }
++        if (i == 0) {
++            first = g;
++        } else {
++            p.load_after[p.order[i - 1]] = g;
++        }
++        in_slot = g;
++    }
++    if (first >= 0) {
++        p.load(first);
++    }
++}
++
++bool llama_layer_streamer::eval_callback(ggml_tensor * t, bool ask, void * user_data) {
++    auto & p = *((llama_layer_streamer *) user_data)->pimpl;
++    if (ask) {
++        if (p.pos >= p.order.size() || p.order[p.pos] != t) {
++            GGML_ABORT("layer streamer: the scheduler computes %s out of the planned order", ggml_get_name(t));
++        }
++        p.pos++;
++        bool need = p.load_after.count(t) > 0;
++        if (p.user_cb != nullptr && p.user_cb(t, true, p.user_cb_data)) {
++            p.user_wants[t] = true;
++            need = true;
++        }
++        return need;
++    }
++    const auto it = p.load_after.find(t);
++    if (it != p.load_after.end()) {
++        p.load(it->second);
++    }
++    if (p.user_cb != nullptr && p.user_wants.count(t) > 0) {
++        return p.user_cb(t, false, p.user_cb_data);
++    }
++    return true;
++}
++
++size_t llama_layer_streamer::slot_bytes() const {
++    return pimpl->slot ? ggml_backend_buffer_get_size(pimpl->slot) : 0;
++}
++
++void llama_layer_streamer::log_stats() const {
++    const auto & p = *pimpl;
++    if (p.n_graphs == 0) {
++        return;
++    }
++    // LLAMA_LAYER_STREAMER_STATS=<path>: the counters as JSON, for measurements
++    if (const char * path = getenv("LLAMA_LAYER_STREAMER_STATS")) {
++        if (FILE * f = fopen(path, "w")) {
++            size_t total = 0;
++            for (const auto & gr : p.groups) {
++                total += gr.bytes;
++            }
++            fprintf(f, "{\"groups\": %zu, \"streamed_bytes\": %zu, \"slot_bytes\": %zu, \"graphs\": %llu, \"loads\": %llu, \"bytes_read\": %llu, \"read_us\": %llu, \"last_plan\": \"%s\"}\n",
++                p.groups.size(), total, slot_bytes(), (unsigned long long) p.n_graphs, (unsigned long long) p.n_loads,
++                (unsigned long long) p.n_bytes, (unsigned long long) p.read_us, p.last_plan.c_str());
++            fclose(f);
++        }
++    }
++    LLAMA_LOG_INFO("%s: %llu graphs, %llu group loads, %.1f MiB read in %.2f s (%.1f MiB/s)\n", __func__,
++        (unsigned long long) p.n_graphs, (unsigned long long) p.n_loads, p.n_bytes / 1048576.0, p.read_us / 1e6,
++        p.read_us > 0 ? (p.n_bytes / 1048576.0) / (p.read_us / 1e6) : 0.0);
++}
++
 +void llama_tensors_read(const std::vector<const ggml_tensor *> & tensors, const std::vector<void *> & dst,
 +                        const std::vector<size_t> & offsets, const std::vector<size_t> & sizes) {
 +    const size_t n = tensors.size();
@@ -763,10 +1095,10 @@ index 0000000..c19f1ec
 +}
 diff --git a/src/llama-expert-pager.h b/src/llama-expert-pager.h
 new file mode 100644
-index 0000000..07e6f8a
+index 0000000..19e91e9
 --- /dev/null
 +++ b/src/llama-expert-pager.h
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,97 @@
 +#pragma once
 +
 +// Expert pager: MoE experts read from storage on demand into a bank of slots in CPU memory.
@@ -810,6 +1142,42 @@ index 0000000..07e6f8a
 +    uint32_t max_ubatch() const;
 +
 +    size_t bank_bytes() const;
++
++    void log_stats() const;
++
++    struct impl;
++
++private:
++    std::unique_ptr<impl> pimpl;
++};
++
++// Layer streamer: dense weights read from storage just before the layer that uses them runs.
++//
++// The weights of the model that ops read directly (attention, shared experts, router, norms) normally stay in memory. When
++// they too are in a buffer type that reads the model files (a phone browser's 32-bit wasm cannot hold them), the streamer
++// gives each group of them (one layer, or one tensor outside the layers) an address in one shared slot of host memory, and
++// the scheduler's eval callback loads a group into the slot just before the first node that reads it. Memory: the largest
++// group instead of all of them. Cost: every group is read from storage once per graph (per ubatch).
++//
++// The plan follows the graph's node order and checks it against the order the scheduler computes in: a node that reads
++// a group that is not the one in the slot can never run.
++
++class llama_layer_streamer {
++public:
++    explicit llama_layer_streamer(const llama_model & model);
++    ~llama_layer_streamer();
++
++    // the model has dense weights in a buffer type that reads the model files
++    static bool required(const llama_model & model);
++
++    // before a graph runs: plans the loads, and loads the group of the first node
++    void plan(ggml_cgraph * gf);
++
++    // the scheduler's eval callback (user_data: the streamer); it chains to the user's callback, if any
++    static bool eval_callback(ggml_tensor * t, bool ask, void * user_data);
++    void set_user_callback(ggml_backend_sched_eval_callback cb, void * user_data);
++
++    size_t slot_bytes() const;
 +
 +    void log_stats() const;
 +
