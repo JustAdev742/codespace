@@ -50,7 +50,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notFoundPage } from '../scripts/pages-site.mjs';
-import { BROWSER, CDP, installHint, launchBrowser, OFFLINE_RELOAD, RUN_NAME, STRICT } from './browser.mjs';
+import { BROWSER, CDP, installHint, launchBrowser, OFFLINE_MODE, RUN_NAME, STRICT } from './browser.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiRoot = resolve(here, '..');
@@ -481,15 +481,13 @@ try {
   step('answered online', `${(first.ms / 1000).toFixed(1)} s: "${first.answer.split('\n')[0].slice(0, 60)}"`);
   await shot(page, '02-chat', 'A conversation');
 
-  // 4. Offline: the browser's offline mode, and a server that answers nothing. Where a page cannot
-  // load in Playwright's offline mode at all (WebKit, see browser.mjs), the reload runs with the
-  // server down and offline mode is switched on after it, before the next question.
-  if (OFFLINE_RELOAD) await context.setOffline(true);
+  // 4. Offline: a server that answers nothing, and the browser's offline mode where the tests can
+  // use it (not in WebKit, see browser.mjs).
+  if (OFFLINE_MODE) await context.setOffline(true);
   offline = true;
   await page.goto(conversationUrl);
   await page.locator('article.msg--user').first().waitFor({ timeout: 30_000 });
-  if (!OFFLINE_RELOAD) await context.setOffline(true);
-  results.observations.offline_mode_during_reload = OFFLINE_RELOAD;
+  results.observations.browser_offline_mode = OFFLINE_MODE;
   const offlineView = await page.evaluate(() => ({
     online: navigator.onLine,
     controlled: !!navigator.serviceWorker.controller,
@@ -503,7 +501,7 @@ try {
   check(offlineView.controlled, 'The offline page is not served by the worker.');
   check(offlineView.user.some((text) => text.includes('Say hello in five words.')), `The question is not shown offline: ${JSON.stringify(offlineView.user)}`);
   check(offlineView.answers.length >= 1 && offlineView.answers[0].length > 0, 'The answer is not shown offline.');
-  step('offline: the conversation opens and reads as before', `${OFFLINE_RELOAD ? '' : 'server down, offline mode on after the reload; '}crossOriginIsolated ${offlineView.isolated}, ${offlineView.user.length} question, ${offlineView.answers.length} answer`);
+  step('offline: the conversation opens and reads as before', `${OFFLINE_MODE ? '' : "server refusing every connection, without Playwright's offline mode; "}crossOriginIsolated ${offlineView.isolated}, ${offlineView.user.length} question, ${offlineView.answers.length} answer`);
   await shot(page, '03-offline-chat', 'The same conversation, reloaded with no network');
   const second = await ask(page, 'Name one colour.');
   results.measurements.offline_answer = second;
@@ -514,7 +512,7 @@ try {
   check(appHits.length === 0, `requests reached the server while offline: ${appHits.join(', ')}`);
   results.measurements.offline_requests_tried = results.offline_server_hits.length;
   offline = false;
-  await context.setOffline(false);
+  if (OFFLINE_MODE) await context.setOffline(false);
 
   // 5. A new version is deployed; the app finds it, offers it, and switches when asked.
   await page.goto(`${appUrl}settings`);

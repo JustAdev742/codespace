@@ -45,6 +45,11 @@ const TAMPERED_ID = 'qwen3.5-0.8b-q4km-tampered';
 const PROMPT = 'Say hello in five words.';
 // Long enough to watch the answer stream, short enough to keep the test quick.
 const COUNT_PROMPT = 'Count from one to ten in words, separated by commas.';
+// The retry spells out the answer it wants. Asked the same way again, a model that answered "1"
+// tends to go on with "2", then "3", as if taking turns to count: with the 0.8B model, after an
+// answer of "1", the same request got the whole list in 1 of 20 samples, this one in 17 of 20
+// (the other 3 were the digits 1 to 10, long enough as well).
+const COUNT_AGAIN = 'Write the whole list in one answer: one, two, three, and so on up to ten, in words, separated by commas.';
 const MODEL_PATH = resolve(process.env.WAYSTONE_E2E_MODEL ?? join(here, '.models', 'Qwen3.5-0.8B-Q4_K_M.gguf'));
 const RUN_COMPAT = process.env.WAYSTONE_E2E_COMPAT !== '0';
 const TURN_TIMEOUT_MS = Number(process.env.WAYSTONE_E2E_TURN_TIMEOUT_MS ?? 240_000);
@@ -435,18 +440,19 @@ function checkTurn(label, result, { minTexts = 1 } = {}) {
 
 /** Ask for the count until the answer is long enough to show streaming (at most three times):
  *  the 0.8B model, sampling as the desktop does, sometimes answers it with a single word. Every
- *  attempt stays in the conversation, so the caller gets them all. */
+ *  attempt stays in the conversation, so the caller gets them all, each with what was asked. */
 async function countTurn(page, conversationId, label) {
   const attempts = [];
   for (let i = 0; i < 3; i++) {
-    const result = await turn(page, conversationId, COUNT_PROMPT);
+    const prompt = i === 0 ? COUNT_PROMPT : COUNT_AGAIN;
+    const result = await turn(page, conversationId, prompt);
     try {
       const checked = checkTurn(label, result, { minTexts: 8 });
-      attempts.push(checked);
+      attempts.push({ prompt, answer: checked.answer });
       return { count: checked, attempts };
     } catch (error) {
       const short = result.events.at(-1)?.event?.message?.content ?? '';
-      attempts.push({ answer: short, failed: String(error instanceof Error ? error.message : error) });
+      attempts.push({ prompt, answer: short, failed: String(error instanceof Error ? error.message : error) });
       if (i === 2) throw error;
       console.log(`   (too short to show streaming: "${short.trim()}"; asking again)`);
     }
@@ -509,7 +515,7 @@ try {
   check(list.body.some((c) => c.id === conversation.body.id && c.title === PROMPT), 'The conversation is not listed after the reload.');
   const detail = await call(page, `/api/conversations/${conversation.body.id}`);
   const kept = detail.body.messages.map((m) => [m.role, m.content]);
-  const expected = [['user', PROMPT], ['assistant', first.answer], ...countAttempts.flatMap((attempt) => [['user', COUNT_PROMPT], ['assistant', attempt.answer]])];
+  const expected = [['user', PROMPT], ['assistant', first.answer], ...countAttempts.flatMap((attempt) => [['user', attempt.prompt], ['assistant', attempt.answer]])];
   check(JSON.stringify(kept) === JSON.stringify(expected), `The conversation after the reload: ${JSON.stringify(kept)}`);
   check(detail.body.messages[1].route?.answered_by?.model_id === MODEL_ID, 'The stored answer lost its route card.');
   const models = await call(page, '/api/models');

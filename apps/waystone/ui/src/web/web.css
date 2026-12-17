@@ -84,8 +84,9 @@ html[data-web][data-keyboard] .webbanners {
 
   /* While a notice shows, the screen ends above it (WebBanners.tsx sets --webbanners-space to its
      height), so what is under it stays within reach: the composer sits above the notice, and a
-     page or the first-run screen scrolls its last lines clear of it. */
-  html[data-web] .app[data-layout='phone'] .app__body {
+     page or the first-run screen scrolls its last lines clear of it. The room is kept inside the
+     screen itself, so it has the screen's own background behind the notice. */
+  html[data-web] .app[data-layout='phone'] .app__screen > * {
     padding-bottom: var(--webbanners-space, 0px);
   }
 
