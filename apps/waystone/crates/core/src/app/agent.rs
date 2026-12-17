@@ -199,6 +199,12 @@ struct Agent<'a> {
 /// At most this many times per turn is the assistant sent back to check its change.
 const MAX_NUDGES: u32 = 2;
 
+/// Evaluation switch: `WAYSTONE_EXPERIMENT_NO_FINISH_CHECK=1` turns the finish check off, so
+/// its effect can be measured with the same build and everything else unchanged.
+fn finish_check_enabled() -> bool {
+    std::env::var("WAYSTONE_EXPERIMENT_NO_FINISH_CHECK").map_or(true, |v| v.is_empty() || v == "0")
+}
+
 /// What to say when the assistant wants to finish but nothing confirms its change: it
 /// changed files and ran no build or test since, or the last one failed. None when the
 /// change is confirmed, nothing was changed, the user declined running commands, or the
@@ -684,6 +690,7 @@ impl App {
         let mut messages = rendered.messages;
         let base_len = messages.len();
 
+        let finish_check = finish_check_enabled();
         let mut agent = Agent {
             app: self,
             conversation_id: &input.conv.id,
@@ -765,7 +772,7 @@ impl App {
                 // Wanting to finish with an unconfirmed change: send it back once to check,
                 // while there are rounds enough to run something, fix it and report.
                 let complete = !outcome.content.trim().is_empty() && outcome.finish != Finish::Length;
-                if complete && agent.trace.nudges < MAX_NUDGES && max_rounds - round > 3 {
+                if complete && finish_check && agent.trace.nudges < MAX_NUDGES && max_rounds - round > 3 {
                     if let Some((failed, ask)) = agent.unchecked_ask() {
                         agent.trace.nudges += 1;
                         agent.nudged.push((failed, agent.edits));
