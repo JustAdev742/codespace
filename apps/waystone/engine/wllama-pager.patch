@@ -1,0 +1,119 @@
+diff --git a/cpp/wllama-context.h b/cpp/wllama-context.h
+index 11f336b..fb4af3f 100644
+--- a/cpp/wllama-context.h
++++ b/cpp/wllama-context.h
+@@ -1167,7 +1167,8 @@ struct wllama_context
+       if (moe_disk)
+       {
+         // weights only, the cache does not hold the biases (gpt-oss)
+-        static const std::string pattern = std::string(LLM_FFN_EXPS_REGEX) + "\\.weight$";
++        // Qwen4's n-gram table, stored in row ranges (per_layer_token_embd.partN), is read by rows from the files too
++        static const std::string pattern = "(" + std::string(LLM_FFN_EXPS_REGEX) + "\\.weight|per_layer_token_embd\\.part[0-9]+)$";
+         params.tensor_buft_overrides.push_back({pattern.c_str(), wllama_moe_disk_buft(model_paths)});
+       }
+       else if (moe_cpu)
+diff --git a/cpp/wllama-patch.cpp b/cpp/wllama-patch.cpp
+index f892d32..b6725a5 100644
+--- a/cpp/wllama-patch.cpp
++++ b/cpp/wllama-patch.cpp
+@@ -153,6 +153,50 @@ EM_JS(double, js_file_read_sync_impl, (const char *path_ptr, double offset, doub
+   return _wllama_js_file_read_sync(UTF8ToString(Number(path_ptr)), offset, req_size, out_ptr);
+ });
+ 
++// Reads n ranges of one file into the heap in one call: offsets, sizes and destinations are arrays of doubles in the heap.
++// A file in the OPFS cache is read with its sync access handle; a Blob is read by the worker itself, several ranges in
++// flight at once (a File given to the worker can be sliced there), and one range at a time through the main thread if
++// that fails. Returns n, or -1 when a range cannot be read whole.
++EM_ASYNC_JS(double, js_file_readv_impl, (const char *path_ptr, double n_d, double offs_ptr, double sizes_ptr, double dsts_ptr), {
++  const path = UTF8ToString(Number(path_ptr));
++  const name = _stripModelsPrefix(path);
++  const n = Number(n_d);
++  const arr = (p) => new Float64Array(getHeapU8().buffer, Number(p), n).slice();
++  const offs = arr(offs_ptr), sizes = arr(sizes_ptr), dsts = arr(dsts_ptr);
++  const first = await opfsRead(name, offs[0], sizes[0], dsts[0]);
++  if (first >= 0) {
++    if (first !== sizes[0]) return -1;
++    for (let i = 1; i < n; i++) {
++      if ((await opfsRead(name, offs[i], sizes[i], dsts[i])) !== sizes[i]) return -1;
++    }
++    return n;
++  }
++  const blob = fsFiles[name] ? fsFiles[name].blob : null;
++  if (blob) {
++    try {
++      const IN_FLIGHT = 64;
++      for (let i = 0; i < n; i += IN_FLIGHT) {
++        const end = Math.min(n, i + IN_FLIGHT);
++        const reads = [];
++        for (let k = i; k < end; k++) reads.push(blob.slice(offs[k], offs[k] + sizes[k]).arrayBuffer());
++        const bufs = await Promise.all(reads);
++        for (let k = i; k < end; k++) {
++          const b = bufs[k - i];
++          if (b.byteLength !== sizes[k]) return -1;
++          getHeapU8().set(new Uint8Array(b), dsts[k]);
++        }
++      }
++      return n;
++    } catch (err) {
++      msg({ verb: 'console.warn', args: [`Cannot read ${name} in the worker, reading it through the main thread: ${err}`] });
++    }
++  }
++  for (let i = 0; i < n; i++) {
++    if ((await _wllama_js_file_read(path, offs[i], sizes[i], dsts[i])) !== sizes[i]) return -1;
++  }
++  return n;
++});
++
+ // -1 if JS does not have this file
+ EM_JS(double, js_file_size_impl, (const char *path_ptr), {
+   return _wllama_js_file_size(UTF8ToString(Number(path_ptr)));
+@@ -342,6 +386,40 @@ static void moe_disk_get_tensor(ggml_backend_buffer_t, const ggml_tensor *tensor
+   }
+ }
+ 
++// several ranges in one call (ggml_backend_tensor_get_n: the expert pager reads all the misses of a layer at once, the
++// n-gram table all the rows of a ubatch), so that the browser reads them in parallel and the wasm suspends once per file
++static void moe_disk_get_tensor_n(ggml_backend_buffer_t, const ggml_tensor *const *tensors, void *const *data, const size_t *offsets, const size_t *sizes, size_t n)
++{
++  std::map<std::string, std::vector<size_t>> by_path;
++  for (size_t i = 0; i < n; i++)
++  {
++    auto it = s_moe_disk_weights.find(ggml_get_name(tensors[i]));
++    if (it == s_moe_disk_weights.end())
++      GGML_ABORT("moe_disk: unknown tensor %s", ggml_get_name(tensors[i]));
++    by_path[it->second.path].push_back(i);
++  }
++  for (const auto &[path, idx] : by_path)
++  {
++    if (!wllama_fs::use_async)
++    {
++      for (size_t i : idx)
++        moe_disk_get_tensor(nullptr, tensors[i], data[i], offsets[i], sizes[i]);
++      continue;
++    }
++    std::vector<double> offs(idx.size()), szs(idx.size()), dsts(idx.size());
++    for (size_t k = 0; k < idx.size(); k++)
++    {
++      const size_t i = idx[k];
++      offs[k] = (double)(s_moe_disk_weights[ggml_get_name(tensors[i])].offs + offsets[i]);
++      szs[k] = (double)sizes[i];
++      dsts[k] = (double)(uintptr_t)data[i];
++    }
++    const double r = js_file_readv_impl(path.c_str(), (double)idx.size(), (double)(uintptr_t)offs.data(), (double)(uintptr_t)szs.data(), (double)(uintptr_t)dsts.data());
++    if (r != (double)idx.size())
++      GGML_ABORT("moe_disk: failed to read %zu ranges of %s", idx.size(), path.c_str());
++  }
++}
++
+ ggml_backend_buffer_type *wllama_moe_disk_buft(const std::vector<std::string> &model_paths)
+ {
+   s_moe_disk_weights.clear();
+@@ -369,7 +447,7 @@ ggml_backend_buffer_type *wllama_moe_disk_buft(const std::vector<std::string> &m
+       /* .clear         = */ [](ggml_backend_buffer_t, uint8_t) {},
+       /* .reset         = */ nullptr,
+       /* .set_tensor_n  = */ nullptr,
+-      /* .get_tensor_n  = */ nullptr,
++      /* .get_tensor_n  = */ moe_disk_get_tensor_n,
+       /* .cpy_tensor_n  = */ nullptr,
+   };
+   static ggml_backend_buffer_type buft = {

@@ -129,10 +129,10 @@ index 2fe0db3..bddd2de 100644
      buffer_view<float> logits = {nullptr, 0};
 diff --git a/src/llama-expert-pager.cpp b/src/llama-expert-pager.cpp
 new file mode 100644
-index 0000000..a6f813c
+index 0000000..c19f1ec
 --- /dev/null
 +++ b/src/llama-expert-pager.cpp
-@@ -0,0 +1,553 @@
+@@ -0,0 +1,628 @@
 +#include "llama-expert-pager.h"
 +
 +#include "llama.h"
@@ -146,6 +146,7 @@ index 0000000..a6f813c
 +
 +#include <algorithm>
 +#include <array>
++#include <atomic>
 +#include <cstdio>
 +#include <cstdlib>
 +#include <cstring>
@@ -153,6 +154,7 @@ index 0000000..a6f813c
 +#include <mutex>
 +#include <stdexcept>
 +#include <string>
++#include <thread>
 +#include <unordered_map>
 +#include <vector>
 +
@@ -400,6 +402,11 @@ index 0000000..a6f813c
 +        return best;
 +    }
 +
++    std::vector<const ggml_tensor *> rd_tensors;
++    std::vector<void *>              rd_dst;
++    std::vector<size_t>              rd_offsets;
++    std::vector<size_t>              rd_sizes;
++
 +    void fill(int32_t il, const int32_t * ids, int64_t n_ids, int64_t n_tokens, int32_t * out) {
 +        layer & l = layers[il];
 +        group & g = groups[l.ig];
@@ -427,6 +434,12 @@ index 0000000..a6f813c
 +            }
 +        }
 +
++        // the misses get their slots first, then all their weights are read in one batched call:
++        // a file-backed buffer can then read them in parallel (one round trip in the browser)
++        rd_tensors.clear();
++        rd_dst.clear();
++        rd_offsets.clear();
++        rd_sizes.clear();
 +        for (int64_t k = 0; k < n_ids; ++k) {
 +            const int32_t e = ids[k];
 +            if (l.slot_of[e] >= 0) {
@@ -440,26 +453,32 @@ index 0000000..a6f813c
 +                const int64_t key = g.key_of[s];
 +                layers[key / n_expert].slot_of[key % n_expert] = -1;
 +            }
-+            const int64_t t0 = ggml_time_us();
 +            for (int r = 0; r < PAGER_N_ROLES; ++r) {
 +                const ggml_tensor * w = l.w[r];
 +                if (w == nullptr) {
 +                    continue;
 +                }
 +                ggml_tensor * b = g.bank[r];
-+                ggml_backend_tensor_get(w, (char *) b->data + (size_t) s*b->nb[2], (size_t) e*w->nb[2], w->nb[2]);
++                rd_tensors.push_back(w);
++                rd_dst.push_back((char *) b->data + (size_t) s*b->nb[2]);
++                rd_offsets.push_back((size_t) e*w->nb[2]);
++                rd_sizes.push_back(w->nb[2]);
 +                bytes_read += w->nb[2];
 +                if (decode) {
 +                    bytes_read_decode += w->nb[2];
 +                }
 +            }
-+            t_read_us += ggml_time_us() - t0;
 +            l.slot_of[e]  = s;
 +            g.key_of[s]   = (int64_t) il*n_expert + e;
 +            g.stamp[s]    = g.call;
 +            g.last_use[s] = ++clock;
 +            misses++;
 +            misses_decode += decode;
++        }
++        if (!rd_tensors.empty()) {
++            const int64_t t0 = ggml_time_us();
++            llama_tensors_read(rd_tensors, rd_dst, rd_offsets, rd_sizes);
++            t_read_us += ggml_time_us() - t0;
 +        }
 +
 +        for (int64_t k = 0; k < n_ids; ++k) {
@@ -496,6 +515,25 @@ index 0000000..a6f813c
 +        a->self->fill(a->il, (const int32_t *) ids->data, ggml_nelements(ids), ids->ne[1], (int32_t *) dst->data);
 +    }
 +};
++
++void llama_tensors_read(const std::vector<const ggml_tensor *> & tensors, const std::vector<void *> & dst,
++                        const std::vector<size_t> & offsets, const std::vector<size_t> & sizes) {
++    const size_t n = tensors.size();
++    GGML_ASSERT(dst.size() == n && offsets.size() == n && sizes.size() == n);
++    if (n == 0) {
++        return;
++    }
++    // get_n takes one base address and an offset from it for each destination
++    char * base = (char *) dst[0];
++    for (void * d : dst) {
++        base = std::min(base, (char *) d);
++    }
++    std::vector<size_t> data_offsets(n);
++    for (size_t i = 0; i < n; ++i) {
++        data_offsets[i] = (size_t) ((char *) dst[i] - base);
++    }
++    ggml_backend_tensor_get_n(tensors.data(), base, offsets.data(), sizes.data(), data_offsets.data(), n);
++}
 +
 +llama_expert_pager::llama_expert_pager(const llama_model & model, size_t budget, uint32_t n_ubatch)
 +    : pimpl(std::make_unique<impl>(model, budget, n_ubatch)) {}
@@ -601,6 +639,43 @@ index 0000000..a6f813c
 +#endif
 +}
 +
++// a batch of reads (the misses of a layer, the n-gram rows of a ubatch) on several threads: an SSD serves parallel reads
++// much faster than one at a time
++static void fb_get_tensor_n(ggml_backend_buffer_t buf, const ggml_tensor * const * tensors, void * const * data, const size_t * offsets, const size_t * sizes, size_t n) {
++    size_t total = 0;
++    for (size_t i = 0; i < n; ++i) {
++        total += sizes[i];
++    }
++#ifdef __EMSCRIPTEN__
++    const size_t n_threads = 1; // the browser engine has its own buffer type (wllama's moe_disk), this one is for native tests
++#else
++    const size_t n_threads = std::min<size_t>(n, total < (1u << 20) ? 1 : 8);
++#endif
++    if (n_threads <= 1) {
++        for (size_t i = 0; i < n; ++i) {
++            fb_get_tensor(buf, tensors[i], data[i], offsets[i], sizes[i]);
++        }
++        return;
++    }
++#ifndef __EMSCRIPTEN__
++    std::atomic<size_t> next{0};
++    auto work = [&]() {
++        for (size_t i = next++; i < n; i = next++) {
++            fb_get_tensor(buf, tensors[i], data[i], offsets[i], sizes[i]);
++        }
++    };
++    std::vector<std::thread> threads;
++    threads.reserve(n_threads - 1);
++    for (size_t t = 1; t < n_threads; ++t) {
++        threads.emplace_back(work);
++    }
++    work();
++    for (auto & th : threads) {
++        th.join();
++    }
++#endif
++}
++
 +} // namespace
 +
 +ggml_backend_buffer_type_t llama_file_backed_buft_init(const char * path) {
@@ -662,7 +737,7 @@ index 0000000..a6f813c
 +        /* .clear         = */ [](ggml_backend_buffer_t, uint8_t) {},
 +        /* .reset         = */ nullptr,
 +        /* .set_tensor_n  = */ nullptr,
-+        /* .get_tensor_n  = */ nullptr,
++        /* .get_tensor_n  = */ fb_get_tensor_n,
 +        /* .cpy_tensor_n  = */ nullptr,
 +    };
 +    static ggml_backend_buffer_type buft = {
@@ -688,10 +763,10 @@ index 0000000..a6f813c
 +}
 diff --git a/src/llama-expert-pager.h b/src/llama-expert-pager.h
 new file mode 100644
-index 0000000..0b3e9e1
+index 0000000..07e6f8a
 --- /dev/null
 +++ b/src/llama-expert-pager.h
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,61 @@
 +#pragma once
 +
 +// Expert pager: MoE experts read from storage on demand into a bank of slots in CPU memory.
@@ -709,6 +784,7 @@ index 0000000..0b3e9e1
 +
 +#include <cstdint>
 +#include <memory>
++#include <vector>
 +
 +struct llama_model;
 +
@@ -742,6 +818,11 @@ index 0000000..0b3e9e1
 +private:
 +    std::unique_ptr<impl> pimpl;
 +};
++
++// reads ranges of tensors into memory, dst[i] <- tensors[i] bytes [offsets[i], offsets[i] + sizes[i]); when all the tensors are
++// in one buffer type it is one batched call (ggml_backend_tensor_get_n), which a buffer that reads files can serve in parallel
++void llama_tensors_read(const std::vector<const ggml_tensor *> & tensors, const std::vector<void *> & dst,
++                        const std::vector<size_t> & offsets, const std::vector<size_t> & sizes);
 +
 +// llama_file_backed_buft_init (llama.h): a buffer type whose tensors are read from the model files, for tests of the pager
 +
@@ -871,11 +952,76 @@ index d076412..f8adc85 100644
          const bool from_mapping = use_mmap || lazy.has(cur);
  
          if (from_mapping) {
+diff --git a/src/llama-model.h b/src/llama-model.h
+index 17d2c03..54d4517 100644
+--- a/src/llama-model.h
++++ b/src/llama-model.h
+@@ -915,6 +915,10 @@ struct llama_model {
+     struct ggml_tensor * per_layer_tok_embd   = nullptr;
+     struct ggml_tensor * per_layer_tok_embd_s = nullptr; // optional scalar scale of an FP8 table
+     float per_layer_tok_embd_scale            = 1.0f;    // value of per_layer_tok_embd_s, read after load
++    // the same table stored as consecutive row ranges per_layer_token_embd.part0, .part1, ... (files that must stay under
++    // 4 GB, e.g. for a 32-bit browser build); per_layer_tok_embd is then part 0 and only gives the type and row size
++    std::vector<struct ggml_tensor *> per_layer_tok_embd_parts;
++    std::vector<int64_t>              per_layer_tok_embd_part_start; // first row of each part
+ 
+     // limite value embeddings
+     struct ggml_tensor * value_embd = nullptr;
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index f8b5b05..c4d7d33 100644
+index f8b5b05..5b8a583 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
-@@ -1577,6 +1577,11 @@ public:
+@@ -1,4 +1,5 @@
+ #include "models.h"
++#include "llama-expert-pager.h"
+ #include "llama-impl.h"
+ #include "llama-memory-hybrid-idx.h"
+ #include "llama-memory-recurrent.h"
+@@ -210,7 +211,29 @@ void llama_model_qwen4exp::load_arch_tensors(llama_model_loader & ml) {
+ 
+         // the converter pads the table; a model synthesised from metadata has no tensor to ask
+         const std::string ple_name = tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight").str();
+-        if (const auto * ple_w = ml.get_weight(ple_name.c_str())) {
++        const std::string part0    = tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "part0").str();
++        if (ml.get_weight(part0.c_str()) != nullptr) {
++            // the table in row ranges, see per_layer_tok_embd_parts
++            int64_t start = 0;
++            for (int i = 0; ; ++i) {
++                const std::string suffix = "part" + std::to_string(i);
++                const auto * w = ml.get_weight(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, suffix.c_str()).str().c_str());
++                if (w == nullptr) {
++                    break;
++                }
++                ggml_tensor * t = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, suffix.c_str()), { hparams.ple_head_dim, w->tensor->ne[1] }, 0);
++                if (!per_layer_tok_embd_parts.empty() && t->type != per_layer_tok_embd_parts[0]->type) {
++                    throw std::runtime_error(format("%s: the parts of the PLE table differ in type", t->name));
++                }
++                per_layer_tok_embd_parts.push_back(t);
++                per_layer_tok_embd_part_start.push_back(start);
++                start += w->tensor->ne[1];
++            }
++            if (start < ple_rows) {
++                throw std::runtime_error(format("the PLE table parts have %" PRId64 " rows, too few for the PLE head ranges (%" PRId64 ")", start, ple_rows));
++            }
++            per_layer_tok_embd = per_layer_tok_embd_parts[0];
++        } else if (const auto * ple_w = ml.get_weight(ple_name.c_str())) {
+             if (ple_w->tensor->ne[1] < ple_rows) {
+                 throw std::runtime_error(format("%s has %" PRId64 " rows, too few for the PLE head ranges (%" PRId64 ")",
+                                                 ple_name.c_str(), ple_w->tensor->ne[1], ple_rows));
+@@ -218,8 +241,10 @@ void llama_model_qwen4exp::load_arch_tensors(llama_model_loader & ml) {
+             ple_rows = ple_w->tensor->ne[1];
+         }
+ 
+-        per_layer_tok_embd = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"),
+-                                           { hparams.ple_head_dim, ple_rows }, TENSOR_READ_LAZY);
++        if (per_layer_tok_embd_parts.empty()) {
++            per_layer_tok_embd = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"),
++                                               { hparams.ple_head_dim, ple_rows }, TENSOR_READ_LAZY);
++        }
+         // an FP8 table keeps its checkpoint bytes, so its per-tensor scale is applied after the gather
+         per_layer_tok_embd_s = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "scale"), { 1 }, TENSOR_NOT_REQUIRED);
+         if (per_layer_tok_embd_s && per_layer_tok_embd_s->type != GGML_TYPE_F32) {
+@@ -1577,6 +1602,11 @@ public:
  
      ggml_tensor * rows = nullptr;   // I32 [ple_n_heads * n_tokens]
  
@@ -887,7 +1033,7 @@ index f8b5b05..c4d7d33 100644
      const llama_model & model;
  
      // the predecessor tokens live in the attention KV cells (ext.tok), or in the ubatch if there is no memory
-@@ -1668,6 +1673,20 @@ void llm_graph_input_qwen4exp_ple::set_input(const llama_ubatch * ubatch) {
+@@ -1668,6 +1698,39 @@ void llm_graph_input_qwen4exp_ple::set_input(const llama_ubatch * ubatch) {
          }
      }
  
@@ -896,9 +1042,28 @@ index f8b5b05..c4d7d33 100644
 +        const ggml_tensor * ple = model.per_layer_tok_embd;
 +        const size_t row_size = ple->nb[1];
 +        staging.resize(idx.size()*row_size);
++        const auto & parts = model.per_layer_tok_embd_parts;
++        const auto & start = model.per_layer_tok_embd_part_start;
++        // all the rows in one batched read, which a buffer that reads files can serve in parallel
++        std::vector<const ggml_tensor *> rows_t(idx.size());
++        std::vector<void *>              rows_dst(idx.size());
++        std::vector<size_t>              rows_off(idx.size());
++        std::vector<size_t>              rows_size(idx.size(), row_size);
 +        for (size_t k = 0; k < idx.size(); ++k) {
-+            ggml_backend_tensor_get(ple, staging.data() + k*row_size, (size_t) idx[k]*row_size, row_size);
++            rows_dst[k] = staging.data() + k*row_size;
++            if (parts.empty()) {
++                rows_t[k]   = ple;
++                rows_off[k] = (size_t) idx[k]*row_size;
++                continue;
++            }
++            // the part holding this row: the last one that starts at or before it
++            const size_t p = std::upper_bound(start.begin(), start.end(), (int64_t) idx[k]) - start.begin() - 1;
++            const int64_t local = idx[k] - start[p];
++            GGML_ASSERT(local < parts[p]->ne[1]);
++            rows_t[k]   = parts[p];
++            rows_off[k] = (size_t) local*row_size;
 +        }
++        llama_tensors_read(rows_t, rows_dst, rows_off, rows_size);
 +        ggml_backend_tensor_set(gathered, staging.data(), 0, staging.size());
 +        for (size_t k = 0; k < idx.size(); ++k) {
 +            idx[k] = (int32_t) k;
@@ -908,14 +1073,14 @@ index f8b5b05..c4d7d33 100644
      ggml_backend_tensor_set(rows, idx.data(), 0, idx.size()*ggml_element_size(rows));
  }
  
-@@ -1722,10 +1741,18 @@ ggml_tensor * llama_model_qwen4exp::graph::build_inp_ple(
+@@ -1722,10 +1785,18 @@ ggml_tensor * llama_model_qwen4exp::graph::build_inp_ple(
      ple_inp->rows = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_heads * n_tokens);
      ggml_set_input(ple_inp->rows);
      ggml_tensor * rows = ple_inp->rows;
 +
 +    // a table outside host memory (only get_tensor reads it): its rows are read in set_input, see llm_graph_input_qwen4exp_ple
 +    ggml_tensor * table = model.per_layer_tok_embd;
-+    if (table->buffer != nullptr && !ggml_backend_buffer_is_host(table->buffer)) {
++    if (!model.per_layer_tok_embd_parts.empty() || (table->buffer != nullptr && !ggml_backend_buffer_is_host(table->buffer))) {
 +        ple_inp->gathered = ggml_new_tensor_2d(ctx0, table->type, table->ne[0], n_heads * n_tokens);
 +        ggml_set_input(ple_inp->gathered);
 +        table = ple_inp->gathered;

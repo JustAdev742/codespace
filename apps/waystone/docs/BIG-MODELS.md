@@ -95,6 +95,40 @@ So a 35-billion-parameter model whose file is 22 GB answers at 5.5 tokens/s on t
 in about 3 GB of memory. On a computer that is usable now. The desktop app does not use the
 patch yet.
 
+### In the browser
+
+The same patch, with `engine/wllama-pager.patch`, runs in wllama, the web app's engine. Test:
+Chromium (headless) on this machine, the Chrome build (JSPI), 4 threads, cross-origin isolated.
+The two 11 GB files went into a file input. The page built the 13 parts of
+`gguf-resplit.ts` from header bytes and slices of those files, copying nothing. wllama loaded
+them with `moe_disk`, a 512 MiB expert cache and 16-token batches. Prompt: "Explain in three
+sentences why the sky is blue.", greedy, thinking off. The script is `ui/e2e/web-big-moe.mts`;
+the log is `eval/results/web-qwen4-pager-chromium.log`.
+
+| | Result |
+|---|---|
+| Parts accepted by the loader | 13 of 13 |
+| Loading | 64.5 s |
+| First token | 145 s |
+| Writing | about 15 s per token |
+| Peak memory of all browser processes | 4,063 MiB |
+| Answer, 16 tokens | "The sky is blue because sunlight, which contains all colors of the visible spectrum," |
+
+- **It works, and it is the right model's answer.** A 57-billion-parameter model ran in a
+  browser's 32-bit WebAssembly. Its experts and n-gram table were read from the files as
+  needed.
+- **The speed is this machine's disk, not the engine.** The section 3 runs had the 22 GB
+  files in the operating system's cache. Here the browser and another job competed for this
+  machine's 16 GB of memory, so the expert reads went to the disk. The disk reads about
+  5 MB/s in random 1 MB reads, and at about 140 MB a token that alone is about 15 to 30 s.
+- **Batched reads were tried.** One read per expert piece became one batch per layer, read
+  in parallel. The answer stayed the same. The speed did not improve, because the disk
+  serves parallel reads no faster.
+- **The batches are kept,** because they cut the engine's pauses from one per expert piece
+  to one per batch, and in Safari's build each pause is costly.
+- **Not measured:** an iPhone's own speed. Its storage is far faster than this machine's
+  disk. Section 4's projection stands until a phone is measured.
+
 ## 4. Projection for the iPhone
 
 **The browser's speed relative to native.** The same 0.8B model was measured on this
@@ -136,16 +170,14 @@ but each checked token still costs the computing, which is already 3 to 12 s per
 
 ## 5. What it would take on the iPhone
 
-**Qwen4-35B-A3B** (the next step, not started):
+**Qwen4-35B-A3B.** Steps 1 to 3 are done and tested in Chromium (section 3):
 
-1. Port the patch to the llama.cpp inside wllama, Waystone's browser engine. Its
-   `MoEDisk` buffer already reads experts from the model files; what it lacks is the
-   processor-only cache.
-2. Keep each model file under 4 GB. In 32-bit memory, offsets past 4 GB overflow. The app
-   would cut the files into parts while downloading them, writing a new header for each
-   part.
-3. Store the 10.7 GiB n-gram table as 16 tables of about 0.7 GB, one per hash head, so
-   each fits in 32-bit sizes.
+1. Done: the patch is ported to the llama.cpp inside wllama, Waystone's browser engine, and
+   its file reads are batched (`engine/wllama-pager.patch`).
+2. Done: `ui/src/local/gguf-resplit.ts` plans parts under 1.9 GiB, each with a new header,
+   from byte ranges of the original files. It is not yet wired into the app's download.
+3. Done, differently from the first plan: the n-gram table is cut into 13 row ranges of
+   about 0.85 GiB, not 16 tables by hash head. Row ranges need no change to the hashing.
 4. Bring what stays in memory from 2.0 GB to about 1.2 GB:
    - read the token table by rows (saves 273 MiB);
    - store the large dense matrices at about 4 bits (saves about 400 MiB). The quality cost

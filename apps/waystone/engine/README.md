@@ -25,9 +25,18 @@ What the patch adds, against llama.cpp commit `3f4c934`:
   It is named `MoEDisk`, the same name as the buffer wllama, the browser build, already uses
   for this, so the cache works with either.
 - Qwen4's n-gram table (`per_layer_token_embd`, 10.7 GiB in the file we use) can stay in
-  the file too. Each token reads only the rows it needs.
+  the file too. Each token reads only the rows it needs. The table may also come as
+  consecutive row ranges, `per_layer_token_embd.part0`, `.part1` and so on, which the model
+  reads as one table. That is how a 32-bit browser build holds it: no buffer there can be
+  larger than 1 GiB, and the table is ten times that.
+- Batched reads. The cache asks for all the experts a layer is missing in one call, and the
+  n-gram table for all the rows of a batch in one call (`ggml_backend_tensor_get_n`). The
+  file-backed buffer serves a batch with several reads in parallel, which an SSD does much
+  faster than one read at a time.
 - A test hook, environment variable `LLAMA_FILE_BACKED=<regex>`, that puts the tensors
   the regex matches in that buffer.
+
+The same patch applies to llama.cpp commit `08c00f2`, the one wllama 4.1.0 builds on.
 
 The cache turns on when `--moe-cache-mib` is set, no GPU is present, and the experts are
 in the file-backed buffer.
@@ -56,5 +65,41 @@ What the flags do:
 - `--fit off`: the memory fit step expects a GPU when a cache size is set.
 - `--lazy-mode off`: otherwise the lazy loader takes the n-gram table before the override applies.
 - `--load-mode none`: reads the weights that stay in memory instead of mapping the whole 22 GB file.
+
+## `wllama-pager.patch`: the same in the browser
+
+wllama is the WebAssembly build of llama.cpp that the web app runs. It already reads experts
+from the model files for its GPU cache (`moe_disk`). This patch, against wllama 4.1.0:
+
+- also puts the n-gram table's row ranges (`per_layer_token_embd.partN`) in that buffer, so
+  Qwen4's table is read from storage, row by row;
+- gives the buffer a batched read. A batch of ranges of one file is one call into JavaScript:
+  from the web app's storage (OPFS) with its synchronous handle, or from a file the user picked
+  with several reads in flight at once. The engine then pauses once per batch, not once per
+  expert, which matters most in Safari's build, where each pause is expensive.
+
+With the llama.cpp patch applied as well, wllama's `moe_disk` option and a cache size turn on
+the pager in the browser.
+
+### Build
+
+```bash
+bash build-web-engine.sh /path/to/work /path/to/out
+```
+
+It builds both browser engines without WebGPU:
+- `wllama-pager.wasm`, for browsers with JSPI (Chrome);
+- `wllama-pager-compat.wasm`, for Safari.
+
+## Files for a 32-bit browser
+
+`ui/src/local/gguf-resplit.ts` plans a new split of a model whose files or tensors are too
+large for 32-bit WebAssembly. Every new part is a fresh GGUF header followed by byte ranges of
+the original files, so nothing is converted again. Tensors over 900 MiB are cut into row
+ranges.
+
+For Qwen4-35B-A3B (two files of about 11 GB) it plans 13 parts, all under 1.9 GiB. The n-gram
+table becomes 13 row ranges. llama.cpp's own GGUF reader accepts all 13 headers: 924 tensors,
+21.78 GiB.
 
 The measurements are in `docs/BIG-MODELS.md`.
