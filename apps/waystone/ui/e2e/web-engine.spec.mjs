@@ -414,7 +414,8 @@ function checkTurn(label, result, { minTexts = 1 } = {}) {
   check(message && message.role === 'assistant' && message.content.trim().length > 0, `${label}: no answer was stored`);
   const card = message.route;
   check(card?.answered_by?.model_id === MODEL_ID, `${label}: the route card does not name ${MODEL_ID}: ${JSON.stringify(card?.answered_by)}`);
-  check(card.local === true && card.classified === false, `${label}: the route card does not say it ran on this device without a classifier`);
+  // The phone app classifies each request (src/local/classify.ts) and says so on the card.
+  check(card.local === true && card.classified === true && typeof card.kind === 'string', `${label}: the route card does not say it ran on this device after classifying the request: ${JSON.stringify({ local: card.local, classified: card.classified, kind: card.kind })}`);
   const stageInfo = card.stages.at(-1);
   check(stageInfo.gen_tps > 0 && stageInfo.completion_tokens > 0, `${label}: the route card has no speed: ${JSON.stringify(stageInfo)}`);
   const loadingEvent = types.includes('loading');

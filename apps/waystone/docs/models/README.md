@@ -12,7 +12,7 @@ Downloads are in GB of 10^9 bytes; memory is in GB of 2^30 bytes, as operating s
 | [Pebble](qwen3.5-2b-q4km.md) | Pebble | Qwen/Qwen3.5-2B (Alibaba Cloud (Qwen team)) | 1.28 GB | 1.5 GB | 1 evaluation run, calibration, speed |
 | [Pebble Ternary](bonsai2-2b-q2.md) | Pebble | Qwen/Qwen3.5-2B (PrismML (ternary re-training of Qwen3.5-2B)) | 0.55 GB | 0.8 GB | speed |
 | [Cobble](qwen3.5-4b-q4km.md) | Cobble | Qwen/Qwen3.5-4B (Alibaba Cloud (Qwen team)) | 2.74 GB | 3.0 GB | 1 evaluation run, calibration, speed |
-| [Cobble Ternary](bonsai2-4b-q2.md) | Cobble | Qwen/Qwen3.5-4B (PrismML (ternary re-training of Qwen3.5-4B)) | 1.21 GB | 1.6 GB | speed |
+| [Cobble Ternary](bonsai2-4b-q2.md) | Cobble | Qwen/Qwen3.5-4B (PrismML (ternary re-training of Qwen3.5-4B)) | 1.21 GB | 1.6 GB | 1 evaluation run, speed |
 | [Boulder](qwen3.5-9b-q4km.md) | Boulder | Qwen/Qwen3.5-9B (Alibaba Cloud (Qwen team)) | 5.68 GB | 5.8 GB | speed |
 | [Boulder Ternary](bonsai2-9b-q2.md) | Boulder | Qwen/Qwen3.5-9B (PrismML (ternary re-training of Qwen3.5-9B)) | 2.56 GB | 2.9 GB | speed |
 | [Flint](gpt-oss-20b-mxfp4.md) | Boulder | openai/gpt-oss-20b (OpenAI) | 12.11 GB | 11.7 GB | 1 evaluation run, calibration, speed |

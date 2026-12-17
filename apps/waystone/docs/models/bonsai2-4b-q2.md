@@ -31,7 +31,11 @@ What Waystone adds is the work around the model: choosing which installed model 
 
 Four CPU cores of a cloud Xeon, 16 GB of memory, no graphics card. These are the model's own answers ("direct": no Waystone checks), graded by the evaluation suite in `eval/`; `docs/MEASUREMENTS.md` has the method and the comparisons.
 
-Nothing yet. Until it has been measured here, the app treats this model's accuracy as unknown and estimates its speed from its size.
+| Date | Tasks | Setting | Solved | By category | Median time per task | Writing speed |
+|---|---|---|---|---|---|---|
+| 2026-12-17 | Trail | direct (no thinking) | 70/101 | reason 9/14, math 8/12, code 6/14, debug 5/8, instruct 6/12, extract 4/6, tools 8/8, longdoc 9/11, context 6/6, uncertain 9/10 | 22 s | 7.3 tokens/s |
+
+Raw results: `eval/results/bonsai2-4b-q2-direct.jsonl`.
 
 ## Limits
 
