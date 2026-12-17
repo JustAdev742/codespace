@@ -111,6 +111,8 @@ pub struct TaskResult {
     pub confidence: Option<f64>,
     /// The checks the final answer failed.
     pub failed: Vec<String>,
+    /// What those checks said, for reading the report.
+    pub failed_detail: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -333,6 +335,7 @@ impl App {
                 // As the confidence check sees it: a short answer or a tool call is not judged.
                 confidence: stage.confidence.filter(|c| c.tokens >= 2 && completion.tool_calls.is_empty()).map(|c| c.mean_logprob),
                 failed: stage.checks.iter().filter(|c| !c.passed).map(|c| c.name.clone()).collect(),
+                failed_detail: stage.checks.iter().filter(|c| !c.passed).map(|c| c.detail.chars().take(300).collect()).collect(),
             });
         }
 
@@ -451,7 +454,7 @@ mod tests {
 
     #[test]
     fn results_become_planner_rows() {
-        let r = |id: &str, kind: TaskKind, right: bool, accepted: bool| TaskResult { task_id: id.into(), kind, strategy: "code_check".into(), right, accepted, has_tests: false, ms: 1000, info: String::new(), confidence: None, failed: Vec::new() };
+        let r = |id: &str, kind: TaskKind, right: bool, accepted: bool| TaskResult { task_id: id.into(), kind, strategy: "code_check".into(), right, accepted, has_tests: false, ms: 1000, info: String::new(), confidence: None, failed: Vec::new(), failed_detail: Vec::new() };
         let results = vec![
             r("a", TaskKind::Code, true, true),
             r("b", TaskKind::Code, true, false),  // a right answer the checks rejected
@@ -488,7 +491,7 @@ mod tests {
 
     #[test]
     fn checks_that_run_the_requests_tests_are_measured_on_their_own() {
-        let r = |id: &str, right: bool, accepted: bool| TaskResult { task_id: id.into(), kind: TaskKind::Code, strategy: "code_check".into(), right, accepted, has_tests: true, ms: 1000, info: String::new(), confidence: None, failed: Vec::new() };
+        let r = |id: &str, right: bool, accepted: bool| TaskResult { task_id: id.into(), kind: TaskKind::Code, strategy: "code_check".into(), right, accepted, has_tests: true, ms: 1000, info: String::new(), confidence: None, failed: Vec::new(), failed_detail: Vec::new() };
         let rows = rows_from("m", &[r("a", false, false), r("b", false, false), r("c", true, true)], 5);
         let get = |strategy: &str| rows.iter().find(|x| x.strategy == strategy).map(|x| (x.n, x.passed));
         assert_eq!(get(CHECK_TESTS_WRONG), Some((2, 2)));
@@ -512,6 +515,7 @@ mod tests {
             info: String::new(),
             confidence: Some(confidence),
             failed: failed.iter().map(|s| s.to_string()).collect(),
+            failed_detail: Vec::new(),
         }
     }
 
