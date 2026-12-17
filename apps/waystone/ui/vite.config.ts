@@ -40,8 +40,9 @@ export default defineConfig(({ mode }) => {
   // `vite build --mode web` or VITE_WAYSTONE_TARGET=web: the installable web app.
   const target = process.env.VITE_WAYSTONE_TARGET === 'web' || mode === 'web' ? 'web' : 'desktop';
   const web = target === 'web';
-  // The desktop server serves the app at its root; the web app can live under a sub-path, e.g.
-  // VITE_BASE=/codespace/app/ for GitHub Pages (WAYSTONE_WEB_BASE is the older name).
+  // The desktop server serves the app at its root. The web app is published at the root of a host
+  // name of its own (VITE_BASE=/), and can also live under a sub-path, e.g.
+  // VITE_BASE=/codespace/app/ (WAYSTONE_WEB_BASE is the older name).
   const base = web ? sitePath(process.env.VITE_BASE ?? process.env.WAYSTONE_WEB_BASE) : '/';
   // A label for this particular build (CI passes the commit), shown in Settings.
   const buildId = web ? (process.env.WAYSTONE_BUILD_ID ?? '').trim() : '';

@@ -3,6 +3,7 @@
 // relaxed SIMD). wllama would otherwise fetch the compat build from a CDN; it never does here.
 
 import { Wllama, WllamaAbortError, type ChatCompletionChunk, type LoadModelParams } from '@wllama/wllama';
+import { isWebKit } from '../lib/webgpu';
 import type { Draft, Engine, GenerateRequest, LoadedModel, LoadOptions } from './engine';
 
 export interface WasmAssets {
@@ -51,6 +52,20 @@ export class WllamaEngine implements Engine {
 
   async load(modelId: string, file: Blob, options: LoadOptions): Promise<LoadedModel> {
     await this.unload();
+    const userAgent = typeof navigator !== 'undefined' ? (navigator.userAgent ?? '') : '';
+    // WebKit's WebGPU cannot run this llama.cpp build (see isWebKit): the processor there.
+    const gpu = options.useGpu && !isWebKit(userAgent);
+    if (!gpu) return this.start(modelId, file, options, false);
+    try {
+      return await this.start(modelId, file, options, true);
+    } catch (error) {
+      // A browser's WebGPU can fail where its processor works: try once more without it.
+      console.warn('[llama.cpp] Loading with WebGPU failed; loading on the processor instead.', error);
+      return this.start(modelId, file, options, false);
+    }
+  }
+
+  private async start(modelId: string, file: Blob, options: LoadOptions, gpu: boolean): Promise<LoadedModel> {
     const wllama = new Wllama({ default: this.assets.main }, { logger: quiet, suppressNativeLog: true });
     // Never the CDN: the compat build is a file of this site.
     wllama.setCompat({ wasm: this.assets.compat });
@@ -61,7 +76,8 @@ export class WllamaEngine implements Engine {
       jinja: true,
       reasoning_format: 'deepseek',
       ...(options.threads ? { n_threads: options.threads } : {}),
-      ...(options.useGpu ? {} : { n_gpu_layers: 0 }),
+      // No layers on the GPU also keeps wllama from starting WebGPU at all.
+      ...(gpu ? {} : { n_gpu_layers: 0 }),
     };
     const started = performance.now();
     try {
@@ -80,7 +96,7 @@ export class WllamaEngine implements Engine {
       multithread: wllama.isMultithread(),
       build: resources?.compat ? 'compat' : 'main',
       // WebGPU allowed and offered by the browser (llama.cpp still falls back to the CPU without an adapter).
-      gpu: options.useGpu && wllama.isSupportWebGPU(),
+      gpu: gpu && wllama.isSupportWebGPU(),
     };
     return this.current;
   }

@@ -6,6 +6,7 @@ import type { Mode, Settings, Theme } from '../../api/types';
 import { ErrorNote, Segmented, ToggleRow } from '../../components/ui';
 import { formatMb } from '../../lib/format';
 import { linkProps } from '../../lib/router';
+import { webGpuState } from '../../lib/webgpu';
 import { toastError, updateSettings, useApp, useCapability, useInBrowser } from '../../state/app';
 import { Page, Section } from '../shell/Chrome';
 
@@ -155,7 +156,7 @@ export default function SettingsPage() {
   const settings = status.settings;
   const hardware = status.hardware;
   const hasGpu = hardware.gpus.length > 0;
-  const webgpu = web && typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const webgpu = web ? webGpuState(typeof navigator !== 'undefined' ? navigator : undefined) : 'none';
   const isolated = typeof window !== 'undefined' && window.crossOriginIsolated;
 
   return (
@@ -236,7 +237,12 @@ export default function SettingsPage() {
       <Section title="Performance">
         {web ? (
           <ToggleRow title="Use the graphics processor" checked={settings.use_gpu} onChange={(use_gpu) => change({ use_gpu })}>
-            Lets the engine use the graphics processor through WebGPU. {webgpu ? 'This browser offers WebGPU; where the engine cannot use it, models run on the processor.' : 'This browser offers no WebGPU, so this changes nothing here.'}
+            Lets the engine use the graphics processor through WebGPU.{' '}
+            {webgpu === 'usable'
+              ? 'This browser offers WebGPU; where the engine cannot use it, models run on the processor.'
+              : webgpu === 'webkit'
+                ? 'The engine cannot use WebGPU in WebKit browsers such as Safari yet, so this changes nothing here.'
+                : 'This browser offers no WebGPU, so this changes nothing here.'}
           </ToggleRow>
         ) : (
           <ToggleRow title="Use the graphics processor" checked={settings.use_gpu} onChange={(use_gpu) => change({ use_gpu })}>

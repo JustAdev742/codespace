@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// Puts the web app into the repository's GitHub Pages site, for .github/workflows/waystone-web.yml:
+// Puts the web app into a GitHub Pages site, under a sub-path of that site. No workflow runs it: the
+// published copy is a Render static site at the root of a host name of its own
+// (apps/waystone/docs/WEB.md, "Publish it"). The end-to-end test uses its 404 page when the app is
+// built for a sub-path.
 //
 //   node scripts/pages-site.mjs --site _site --app dist-web --out pages --site-base /codespace/ [--app-dir app]
 //

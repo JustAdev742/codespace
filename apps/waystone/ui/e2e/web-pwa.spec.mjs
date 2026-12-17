@@ -2,14 +2,14 @@
 // End-to-end check of the installable web app in a real Chromium or WebKit: the manifest and
 // icons, the service worker (offline, cross-origin isolation, updates) and the phone layout.
 //
-//   VITE_BASE=/codespace/app/ npm run build:web
+//   VITE_BASE=/ npm run build:web   (or a sub-path, such as VITE_BASE=/codespace/app/)
 //   WAYSTONE_E2E_MODEL=/path/to/Qwen3.5-0.8B-Q4_K_M.gguf npm run test:e2e:pwa
 //   WAYSTONE_E2E_BROWSER=webkit … npm run test:e2e:pwa   (Safari's engine; see e2e/browser.mjs)
 //
 // The server behaves like GitHub Pages: static files under the base path, Cache-Control
 // max-age=600 with ETags, no COOP/COEP headers, and the site's 404 page, with status 404, for an
 // address that has no file. When the app lives in a sub-folder of a site (/codespace/app/), that
-// is the site's own 404.html as the Pages workflow writes it (scripts/pages-site.mjs), which
+// is the site's own 404.html as scripts/pages-site.mjs writes it, which
 // sends addresses inside the app to the app's start page; at a site's root it is the app's
 // 404.html. The script:
 //
@@ -94,7 +94,7 @@ setTimeout(() => {
 // ---- preconditions ----
 
 if (!existsSync(join(v1Root, 'index.html')) || !existsSync(join(v1Root, 'sw.js'))) {
-  fail(`${v1Root} has no web build with a service worker. Run "VITE_BASE=/codespace/app/ npm run build:web" first.`);
+  fail(`${v1Root} has no web build with a service worker. Run "VITE_BASE=/ npm run build:web" first.`);
   process.exit(1);
 }
 const v1Html = readFileSync(join(v1Root, 'index.html'), 'utf8');
@@ -117,7 +117,7 @@ check(size === pinned.file.bytes, `${MODEL_PATH} is ${size} bytes; the catalog l
 const testCatalog = { ...shipped, models: [{ ...pinned, url: '/test-models/pebble-lite.gguf' }] };
 
 // The site around the app. GitHub Pages answers a missing address with the 404.html at the root
-// of the whole site: for an app in a sub-folder (/codespace/app/), the page the Pages workflow
+// of the whole site: for an app in a sub-folder (/codespace/app/), the page scripts/pages-site.mjs
 // writes for the site (/codespace/); for an app at the root of its site, the app's own copy.
 const SITE_BASE = BASE === '/' ? '/' : BASE.replace(/[^/]+\/$/, '');
 const site404 = BASE === '/' ? null : Buffer.from(notFoundPage({ siteBase: SITE_BASE, appBase: BASE }));
@@ -447,8 +447,32 @@ try {
   results.measurements.install_ms = Date.now() - installStarted;
   step('installed the model from the first-run screen', `${(size / 1e6).toFixed(0)} MB in ${(results.measurements.install_ms / 1000).toFixed(1)} s, checked against the pinned SHA-256`);
   await page.getByRole('button', { name: 'Start using Waystone' }).click();
-  // The first-run screen closes once the choice is stored.
+  // The first-run screen closes as soon as the choice is shown, which is before the browser's
+  // database has stored it; leaving the page in between would lose it. Wait for both.
   await page.locator('.setup__title').waitFor({ state: 'detached', timeout: 30_000 });
+  await settle(
+    page,
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('waystone');
+        open.onerror = () => resolve(false);
+        open.onsuccess = () => {
+          const db = open.result;
+          try {
+            const get = db.transaction('meta', 'readonly').objectStore('meta').get('settings');
+            get.onsuccess = () => resolve(get.result?.value?.onboarded === true);
+            get.onerror = () => resolve(false);
+          } catch {
+            resolve(false);
+          } finally {
+            db.close();
+          }
+        };
+      }),
+    null,
+    30_000,
+    'the first-run choice to be stored',
+  );
   await page.goto(`${appUrl}chat/new`);
   const first = await ask(page, 'Say hello in five words.');
   const conversationUrl = page.url();

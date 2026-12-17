@@ -14,7 +14,7 @@ import { CRASH_NOTICE_KEY } from '../web/keys';
 
 const WLLAMA_VERSION = '4.1.0';
 
-/** A file of this site, wherever the app is hosted (GitHub Pages serves it under a sub-path). */
+/** A file of this site, wherever the app is hosted: at the root of a host name or under a sub-path. */
 function siteUrl(path: string): string {
   return new URL(`${import.meta.env.BASE_URL}${path}`, window.location.href).href;
 }
