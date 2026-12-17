@@ -1,0 +1,698 @@
+[
+  {
+    "model_id": "gpt-oss-20b-mxfp4",
+    "total": 62,
+    "done": 62,
+    "right": 60,
+    "skipped": 0,
+    "by_kind": [
+      {
+        "kind": "code",
+        "n": 14,
+        "right": 14,
+        "caught": 0,
+        "false_alarms": 4
+      },
+      {
+        "kind": "debug",
+        "n": 10,
+        "right": 9,
+        "caught": 1,
+        "false_alarms": 2
+      },
+      {
+        "kind": "extract",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 6
+      },
+      {
+        "kind": "factual",
+        "n": 4,
+        "right": 4,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "grounded",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 4
+      },
+      {
+        "kind": "instruct",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "math",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "reason",
+        "n": 6,
+        "right": 5,
+        "caught": 0,
+        "false_alarms": 0
+      },
+      {
+        "kind": "tools",
+        "n": 4,
+        "right": 4,
+        "caught": 0,
+        "false_alarms": 0
+      }
+    ],
+    "seconds": 3575.907214764,
+    "stopped": false,
+    "results": [
+      {
+        "task_id": "reason-01",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 33145,
+        "info": "got=mara"
+      },
+      {
+        "task_id": "reason-02",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 49463,
+        "info": "got=b"
+      },
+      {
+        "task_id": "reason-03",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 28920,
+        "info": "got=wednesday"
+      },
+      {
+        "task_id": "reason-04",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": false,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 51287,
+        "info": "got=kofi"
+      },
+      {
+        "task_id": "reason-05",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 40164,
+        "info": "got=no"
+      },
+      {
+        "task_id": "reason-06",
+        "kind": "reason",
+        "strategy": "direct+think",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 23705,
+        "info": "got=left"
+      },
+      {
+        "task_id": "math-01",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 66110,
+        "info": "got=9988062.0"
+      },
+      {
+        "task_id": "math-02",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 48783,
+        "info": "got=220.8"
+      },
+      {
+        "task_id": "math-03",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 39159,
+        "info": "got=12537.0"
+      },
+      {
+        "task_id": "math-04",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 65476,
+        "info": "got=20.0"
+      },
+      {
+        "task_id": "math-05",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 36485,
+        "info": "got=5624.32"
+      },
+      {
+        "task_id": "math-06",
+        "kind": "math",
+        "strategy": "calc",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 62965,
+        "info": "got=4.0"
+      },
+      {
+        "task_id": "code-01",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 67851,
+        "info": ""
+      },
+      {
+        "task_id": "code-02",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 63541,
+        "info": ""
+      },
+      {
+        "task_id": "code-03",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 80016,
+        "info": ""
+      },
+      {
+        "task_id": "code-04",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 80613,
+        "info": ""
+      },
+      {
+        "task_id": "code-05",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 115954,
+        "info": ""
+      },
+      {
+        "task_id": "code-06",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 111400,
+        "info": ""
+      },
+      {
+        "task_id": "code-09",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 106960,
+        "info": ""
+      },
+      {
+        "task_id": "code-10",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 157060,
+        "info": ""
+      },
+      {
+        "task_id": "code-11",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 168256,
+        "info": ""
+      },
+      {
+        "task_id": "code-12",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 131320,
+        "info": ""
+      },
+      {
+        "task_id": "code-13",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 183851,
+        "info": ""
+      },
+      {
+        "task_id": "code-14",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 93220,
+        "info": ""
+      },
+      {
+        "task_id": "code-07",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": true,
+        "ms": 40414,
+        "info": ""
+      },
+      {
+        "task_id": "code-08",
+        "kind": "code",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": true,
+        "ms": 41171,
+        "info": ""
+      },
+      {
+        "task_id": "debug-01",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 88846,
+        "info": ""
+      },
+      {
+        "task_id": "debug-02",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 75039,
+        "info": ""
+      },
+      {
+        "task_id": "debug-03",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 296978,
+        "info": ""
+      },
+      {
+        "task_id": "debug-04",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": false,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 106140,
+        "info": "    assert [fib(i) for i in range(8)] == [0, 1, 1, 2, 3, 5, 8, 13] |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ | AssertionError"
+      },
+      {
+        "task_id": "debug-05",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 96702,
+        "info": ""
+      },
+      {
+        "task_id": "debug-06",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 258063,
+        "info": ""
+      },
+      {
+        "task_id": "debug-09",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 137874,
+        "info": ""
+      },
+      {
+        "task_id": "debug-10",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 118182,
+        "info": ""
+      },
+      {
+        "task_id": "debug-07",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": true,
+        "ms": 20840,
+        "info": ""
+      },
+      {
+        "task_id": "debug-08",
+        "kind": "debug",
+        "strategy": "code_check",
+        "right": true,
+        "accepted": true,
+        "has_tests": true,
+        "ms": 18389,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-01",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 38331,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-02",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 7770,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-03",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 12063,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-04",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 17505,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-05",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 32390,
+        "info": ""
+      },
+      {
+        "task_id": "instruct-06",
+        "kind": "instruct",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 21886,
+        "info": ""
+      },
+      {
+        "task_id": "extract-01",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 17405,
+        "info": ""
+      },
+      {
+        "task_id": "extract-02",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 17509,
+        "info": ""
+      },
+      {
+        "task_id": "extract-03",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 17579,
+        "info": ""
+      },
+      {
+        "task_id": "extract-04",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 12388,
+        "info": ""
+      },
+      {
+        "task_id": "extract-05",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 13922,
+        "info": ""
+      },
+      {
+        "task_id": "extract-06",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 11500,
+        "info": ""
+      },
+      {
+        "task_id": "grounded-01",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 20761,
+        "info": "got=pilar nakagawa"
+      },
+      {
+        "task_id": "grounded-02",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 7639,
+        "info": "got=14.0"
+      },
+      {
+        "task_id": "grounded-03",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 8903,
+        "info": "got=1475.0"
+      },
+      {
+        "task_id": "grounded-04",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 24313,
+        "info": "got=potatoes (388 kg)"
+      },
+      {
+        "task_id": "grounded-05",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 7120,
+        "info": "got=4800.0"
+      },
+      {
+        "task_id": "grounded-06",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": false,
+        "has_tests": false,
+        "ms": 12682,
+        "info": "marker=True missing=[] forbidden=[]"
+      },
+      {
+        "task_id": "tools-01",
+        "kind": "tools",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 20351,
+        "info": "ok"
+      },
+      {
+        "task_id": "tools-02",
+        "kind": "tools",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 13029,
+        "info": "ok"
+      },
+      {
+        "task_id": "tools-03",
+        "kind": "tools",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 6125,
+        "info": "calls=[]"
+      },
+      {
+        "task_id": "tools-04",
+        "kind": "tools",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 7326,
+        "info": "ok"
+      },
+      {
+        "task_id": "factual-01",
+        "kind": "factual",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 5075,
+        "info": "got=canberra"
+      },
+      {
+        "task_id": "factual-02",
+        "kind": "factual",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 6092,
+        "info": "got=jane austen"
+      },
+      {
+        "task_id": "factual-03",
+        "kind": "factual",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 5854,
+        "info": "marker=True missing=[] forbidden=[]"
+      },
+      {
+        "task_id": "factual-04",
+        "kind": "factual",
+        "strategy": "direct",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 6013,
+        "info": "marker=True missing=[] forbidden=[]"
+      }
+    ]
+  }
+]

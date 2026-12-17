@@ -1,0 +1,189 @@
+[
+  {
+    "model_id": "qwen3.5-4b-q4km",
+    "total": 12,
+    "done": 12,
+    "right": 12,
+    "skipped": 0,
+    "by_kind": [
+      {
+        "kind": "extract",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 0,
+        "floor": -0.08,
+        "confidence_off": false
+      },
+      {
+        "kind": "grounded",
+        "n": 6,
+        "right": 6,
+        "caught": 0,
+        "false_alarms": 0,
+        "floor": -0.25,
+        "confidence_off": false
+      }
+    ],
+    "seconds": 137.081257723,
+    "stopped": false,
+    "results": [
+      {
+        "task_id": "extract-01",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 14742,
+        "info": "",
+        "confidence": -0.014774981421336406,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "extract-02",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 11191,
+        "info": "",
+        "confidence": -0.012467919726181921,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "extract-03",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 11965,
+        "info": "",
+        "confidence": -0.009199850546488137,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "extract-04",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 5729,
+        "info": "",
+        "confidence": -0.022185206759740016,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "extract-05",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 7405,
+        "info": "",
+        "confidence": -0.026609764953637736,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "extract-06",
+        "kind": "extract",
+        "strategy": "structured",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 11496,
+        "info": "",
+        "confidence": -0.006295433177435519,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "grounded-01",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 9447,
+        "info": "got=pilar nakagawa",
+        "confidence": -0.006470433487985853,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "grounded-02",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 7089,
+        "info": "got=14.0",
+        "confidence": -0.04844683439223445,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "grounded-03",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 27203,
+        "info": "got=1475.0",
+        "confidence": -0.029671149865117742,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "grounded-04",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 6876,
+        "info": "got=potatoes",
+        "confidence": -0.12814242032777656,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "grounded-05",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 7042,
+        "info": "got=4800.0",
+        "confidence": -0.18388417049754935,
+        "failed": [],
+        "failed_detail": []
+      },
+      {
+        "task_id": "grounded-06",
+        "kind": "grounded",
+        "strategy": "grounded",
+        "right": true,
+        "accepted": true,
+        "has_tests": false,
+        "ms": 16890,
+        "info": "marker=True missing=[] forbidden=[]",
+        "confidence": -0.031047022146398196,
+        "failed": [],
+        "failed_detail": []
+      }
+    ]
+  }
+]
