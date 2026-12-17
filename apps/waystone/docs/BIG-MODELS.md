@@ -312,7 +312,8 @@ but each checked token still costs the computing, which is already 3 to 12 s per
 1. Done: the patch is ported to the llama.cpp inside wllama, Waystone's browser engine, and
    its file reads are batched (`engine/wllama-pager.patch`).
 2. Done: `ui/src/local/gguf-resplit.ts` plans parts under 1.9 GiB, each with a new header,
-   from byte ranges of the original files. It is not yet wired into the app's download.
+   from byte ranges of the original files. The web app now uses it when it loads Qwen4
+   (`docs/WEB.md`, "Qwen4 35B-A3B, experimental").
 3. Done, differently from the first plan: the n-gram table is cut into 13 row ranges of
    about 0.85 GiB, not 16 tables by hash head. Row ranges need no change to the hashing.
 4. Done: the engine's memory went from about 2.0 GB to 832 MiB, not by storing fewer bits:
@@ -323,8 +324,11 @@ but each checked token still costs the computing, which is already 3 to 12 s per
    - the output head, 333 MiB, is now the largest piece in memory;
    - keep as many layers in memory as the device allows, and stream only the rest.
 5. Save the processed system prompt.
-6. Download 22 GB into the browser's storage. Safari allows a site a share of the disk, so
-   the phone needs that much free space.
+6. Built, not tried with Qwen4: the web app downloads both files (23.4 GB) into the
+   browser's storage, resumably, and refuses when the browser says they will not fit.
+   Safari allows a site a share of the disk, so the phone needs that much free space. The
+   path was tested in Chromium with a small model cut into two files; this machine has no
+   room for Qwen4's files twice.
 
 **Qwen3.8-27B and the four large models** need what is now built:
 - the expert cache, for the four mixtures of experts;

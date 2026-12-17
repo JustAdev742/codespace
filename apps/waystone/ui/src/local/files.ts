@@ -17,6 +17,14 @@ export interface ModelFiles {
 
 export const MODEL_DIR = 'models';
 
+/**
+ * The id a model's file is stored under, for `ModelFiles` and download checkpoints: the model's id for its one file or
+ * first part, and `<id>.partN` for part N (counted from 1) of a model in parts.
+ */
+export function storageId(modelId: string, part: number): string {
+  return part === 0 ? modelId : `${modelId}.part${part + 1}`;
+}
+
 export function modelFileName(modelId: string): string {
   // Ids come from the catalog; never trust them as path components.
   return `${modelId.replace(/[^A-Za-z0-9._-]/g, '_')}.gguf`;

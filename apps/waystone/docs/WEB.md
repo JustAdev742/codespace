@@ -415,3 +415,38 @@ model name and, if it needs one, a key.
   the app sends the header and key form it requires for that host. Tested on 17 December
   2026 in Chromium: a streamed reply from `claude-opus-5-5` through that address.
 - Removing a service returns its conversations to the models on this device.
+
+## Qwen4 35B-A3B, experimental
+
+The catalog lists one experimental model: Qwen4-35B-A3B (Qwen, Apache-2.0), Unsloth's
+`UD-IQ2_XXS` files from `unsloth/Qwen4-35B-A3B-GGUF`, pinned to commit `3260a77`. It is
+the one model in the catalog that does not fit a phone's memory the usual way: its two
+files are 23.4 GB. It runs on a different engine, the expert pager of `engine/`, which
+keeps the weights in the browser's storage and reads each layer, and the 8 of 256 experts
+each token uses, as it writes.
+
+What the app does differently for it:
+
+- **Download.** Both files come from huggingface.co, one after the other, each pinned to
+  the commit and checked against its SHA-256. A finished file stays if the second one is
+  interrupted, and Resume download continues where it stopped. Before it starts, the app
+  asks the browser how much more it may store and refuses with a message if 23.4 GB do not
+  fit. A dialog says how big and how slow the model is before anything is downloaded.
+- **Loading.** The app reads each file's header, plans parts under 1.9 GiB with the
+  planner of `ui/src/local/gguf-resplit.ts` (13 parts for Qwen4) and hands the engine
+  those parts as slices of the stored files. Nothing is copied.
+- **Engine.** `wllama-pager.wasm` in Chrome and `wllama-pager-compat.wasm` in Safari, on
+  one thread with a 128 MiB expert cache and 4-token batches. The service worker fetches
+  the engine only when this model first loads (about 8 and 14 MB).
+- **Choice.** Wayfinder never picks it. It answers only in a conversation pinned to it
+  (the model button by the message box), and its answers are capped at 384 tokens, with
+  no second pass. The answer card says it is experimental and slow.
+
+What was measured, and what was not:
+
+| | State |
+|---|---|
+| Qwen4 on the pager engine in a browser | Measured in Chromium on 4 processor cores with Safari's build (one thread), from files picked on disk: engine memory 832 MiB, page process peak 1,404 MiB, first word after 123 s, then 7.85 s per token. Details in `docs/BIG-MODELS.md`, section 3 |
+| The app's own path: download into the browser's storage, parts, load, pinned answer | Tested end to end in Chromium with the 0.8B test model cut into two files (`e2e/web-engine.spec.mjs`, step 7): both files stored and checked in 7.1 s, then "Hello!" on the pager engine's main build (first text after 63 s) and its compat build on one thread (75 s), against 7 s on the regular engine. The pager re-reads every layer from storage for each 4-token batch of the prompt, so a small model gains nothing from it. An unpinned conversation was refused with the experimental message. **Not** tested with Qwen4: this machine has about 5 GB of free disk |
+| Speed reading from the browser's storage instead of a picked file | Not measured |
+| Any of it on an iPhone | **Not tested.** Whether Safari lets a site store 23.4 GB, and whether iOS keeps a page with about 1.4 GB in memory alive, are unknown |

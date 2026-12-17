@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { errorMessage, IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { Assessment, DownloadProgress, Hardware, ModelView, Tier } from '../../api/types';
-import { Progress } from '../../components/ui';
+import { ConfirmDialog, Progress } from '../../components/ui';
 import { formatBytes, formatMb, formatParams, formatTps, plural, shortBase } from '../../lib/format';
 import { webGpuState } from '../../lib/webgpu';
 import { refreshModels, useApp, useInBrowser } from '../../state/app';
@@ -112,6 +112,7 @@ export function InstallControl({ model, primary }: { model: ModelView; primary?:
   const web = IN_BROWSER && inBrowser;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   const act = async (what: 'install' | 'cancel') => {
     setBusy(true);
@@ -160,11 +161,38 @@ export function InstallControl({ model, primary }: { model: ModelView; primary?:
   return (
     <div className="install">
       <div className="install__line">
-        <button type="button" className={`btn${primary && !tooBig ? ' btn--primary' : ''}`} onClick={() => void act('install')} disabled={busy || offline || noDisk}>
+        <button
+          type="button"
+          className={`btn${primary && !tooBig ? ' btn--primary' : ''}`}
+          onClick={() => (model.experimental && !partial ? setConfirming(true) : void act('install'))}
+          disabled={busy || offline || noDisk}
+        >
           <ArrowDownToLine className="icon" aria-hidden />
           {partial ? 'Resume download' : 'Install'} · {formatBytes(model.file.bytes)}
         </button>
       </div>
+      {model.experimental && (
+        <ConfirmDialog
+          open={confirming}
+          onClose={() => setConfirming(false)}
+          title={`Download ${model.name}?`}
+          confirmLabel={`Download ${formatBytes(model.file.bytes)}`}
+          onConfirm={() => act('install')}
+        >
+          <p>This model is an experiment. Before you start:</p>
+          <ul className="confirm__list">
+            <li>
+              It downloads {formatBytes(model.file.bytes)}
+              {model.parts && model.parts.length > 1 ? ` in ${model.parts.length} files` : ''} from huggingface.co into this browser's storage. The device needs that much free space, and the browser may refuse to store this much.
+            </li>
+            <li>Keep Waystone open, on Wi-Fi, until it finishes. If the phone locks or you switch apps, the download stops; press Resume download to carry on from where it stopped.</li>
+            <li>
+              It is slow. On a test computer the first word took about 2 minutes and each word after it about 8 seconds. It has not been measured on an iPhone yet, and the browser may close Waystone if the phone runs short of memory.
+            </li>
+            <li>It answers only in conversations you choose it for, with the model button by the message box.</li>
+          </ul>
+        </ConfirmDialog>
+      )}
       {offline && <p className="install__detail">Offline mode is on, so nothing can be downloaded. Switch it off in Privacy to install models.</p>}
       {!offline && noDisk && (web ? <BrowserStorageNote model={model} /> : <p className="install__detail">There is not enough free storage for this file.</p>)}
       {web && !noDisk && tooBig && (

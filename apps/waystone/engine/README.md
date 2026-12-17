@@ -1,7 +1,9 @@
 # Engine patches
 
 Waystone runs models with llama.cpp. This folder holds the changes Waystone makes to it.
-Nothing here is part of the shipped app yet.
+
+The web app ships the browser build of these patches (`web/`, below) for one experimental
+model, Qwen4-35B-A3B. The desktop app does not use them yet.
 
 ## `llama-expert-pager.patch`: experts read from storage, without a GPU
 
@@ -141,6 +143,32 @@ bash build-web-engine.sh /path/to/work /path/to/out
 It builds both browser engines without WebGPU:
 - `wllama-pager.wasm`, for browsers with JSPI (Chrome);
 - `wllama-pager-compat.wasm`, for Safari.
+
+### `web/`: the engines the web app ships
+
+`web/wllama-pager.wasm.br` and `web/wllama-pager-compat.wasm.br` are those two files,
+compressed with brotli so the repository stays small (about 4.7 MB for both). The web app's
+build (`ui/build/web-app.ts`) decompresses them into `wllama/` of the site. The app loads
+them only for a model marked `engine: 'pager'` in its catalog; every other model uses the
+standard wllama build from npm. The service worker does not store them with the app: it
+fetches one the first time such a model loads, checks it against the SHA-256 in its
+manifest, and keeps it.
+
+They are build outputs committed as binaries. To check them, rebuild with the script above
+and compare the SHA-256 of the decompressed files:
+
+| File | SHA-256 of the `.wasm` |
+|---|---|
+| `wllama-pager.wasm` | `c8d9330ae57c2a1b414eb008041afeb6db4bf23affa73cc2900a86ee18e7b982` |
+| `wllama-pager-compat.wasm` | `10b8b1ed25790a05f6d809a01e972f6379de6f7069e6008987e3d989ec1fe31e` |
+
+Whether a rebuild on another machine gives the same bytes has not been checked.
+
+### A dense model on the pager engine
+
+With no experts to read from storage (a dense model, as in the app's own end-to-end test)
+the engine now uses the layer streamer alone. Before, a cache size made llama.cpp ask for
+its GPU expert cache and fail to load ("MoE cache requires a GPU backend").
 
 ## Files for a 32-bit browser
 

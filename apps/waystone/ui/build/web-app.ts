@@ -1,7 +1,8 @@
 // The web build's extras (vite build --mode web):
 //
-// - the files it serves itself: llama.cpp's two WebAssembly builds, the phone catalog, the icons
-//   and the web app manifest;
+// - the files it serves itself: llama.cpp's two WebAssembly builds, the two builds with the
+//   expert pager (engine/web, for models read from storage), the phone catalog, the icons and the
+//   web app manifest;
 // - the tags that make it installable on an iPhone (Safari: Share, Add to Home Screen) and the
 //   Content-Security-Policy that keeps it off plain-http hosts other than this device;
 // - the service worker, generated after the bundle is written, with the SHA-256 of every file it
@@ -14,6 +15,7 @@
 
 import { createHash } from 'node:crypto';
 import { copyFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { brotliDecompressSync } from 'node:zlib';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, type Plugin } from 'vite';
@@ -74,6 +76,9 @@ export function webManifest(base: string, colours: Colours): Record<string, unkn
   };
 }
 
+/** Where the build serves the expert-pager engine, relative to the base. */
+export const PAGER_WASM = { main: 'wllama/wllama-pager.wasm', compat: 'wllama/wllama-pager-compat.wasm' } as const;
+
 const ICONS = ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png'];
 
 /** Files the web build serves itself, by path under the base. */
@@ -82,6 +87,10 @@ function webFiles(base: string, colours: Colours): Record<string, () => Buffer |
     'wllama/wllama.wasm': () => readFileSync(fromUi('node_modules/@wllama/wllama/esm/wasm/wllama.wasm')),
     // The build Safari needs; without this file wllama would fetch it from a CDN.
     'wllama/wllama-compat.wasm': () => readFileSync(fromUi('node_modules/@wllama/wllama-compat/wasm/wllama.wasm')),
+    // The same two builds with the expert pager and the layer streamer (engine/build-web-engine.sh), stored compressed in
+    // the repository. Only a model that reads its weights from storage (catalog `engine: 'pager'`) loads them.
+    [PAGER_WASM.main]: () => brotliDecompressSync(readFileSync(fromUi('../engine/web/wllama-pager.wasm.br'))),
+    [PAGER_WASM.compat]: () => brotliDecompressSync(readFileSync(fromUi('../engine/web/wllama-pager-compat.wasm.br'))),
     'catalog.json': () => {
       const raw = JSON.parse(readFileSync(fromUi('../models/catalog.json'), 'utf8')) as { version?: number; updated?: string; models: CatalogModel[] };
       return `${JSON.stringify(toWebCatalog(raw), null, 2)}\n`;
@@ -126,14 +135,18 @@ export function precacheManifest(files: { path: string; sha256: string; bytes: n
   const main = byPath.get('wllama/wllama.wasm');
   const compat = byPath.get('wllama/wllama-compat.wasm');
   if (!main || !compat) throw new Error('The web build has no llama.cpp WebAssembly files.');
+  // Fetched (and checked) only when a model needs it, then kept: most devices never load it.
+  const pagerMain = byPath.get(PAGER_WASM.main);
+  const pagerCompat = byPath.get(PAGER_WASM.compat);
+  const pager = pagerMain && pagerCompat ? { main: pagerMain, compat: pagerCompat } : undefined;
   if (!byPath.has('index.html')) throw new Error('The web build has no index.html.');
   const networkFirst = ['catalog.json', ...keep.filter((file) => REENCODED.test(file.path)).map((file) => file.path)].filter((path) => byPath.has(path));
-  const shell: PrecacheEntry[] = keep.filter((file) => file !== main && file !== compat && !networkFirst.includes(file.path));
+  const shell: PrecacheEntry[] = keep.filter((file) => file !== main && file !== compat && file !== pagerMain && file !== pagerCompat && !networkFirst.includes(file.path));
   const version = createHash('sha256')
     .update(JSON.stringify({ build: buildLabel, files: keep.map((file) => [file.path, file.sha256]) }))
     .digest('hex')
     .slice(0, 16);
-  return { version, build: buildLabel, shell, wasm: { main, compat }, networkFirst, csp };
+  return { version, build: buildLabel, shell, wasm: { main, compat }, ...(pager ? { pager } : {}), networkFirst, csp };
 }
 
 export interface WebAppOptions {

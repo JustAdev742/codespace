@@ -103,7 +103,7 @@ index 426c487..8c58477 100644
  target_compile_features   (llama PRIVATE cxx_std_17) # don't bump
  
 diff --git a/src/llama-context.cpp b/src/llama-context.cpp
-index c556c7f..6e51b82 100644
+index c556c7f..760b2f6 100644
 --- a/src/llama-context.cpp
 +++ b/src/llama-context.cpp
 @@ -10,6 +10,7 @@
@@ -114,7 +114,7 @@ index c556c7f..6e51b82 100644
  #include "llama-ext.h"
  #include "llama-sampler.h"
  #include "llama.h"
-@@ -639,12 +640,32 @@ llama_context::llama_context(
+@@ -639,12 +640,35 @@ llama_context::llama_context(
              LLAMA_LOG_INFO("%s: pipeline parallelism enabled\n", __func__);
          }
  
@@ -131,8 +131,11 @@ index c556c7f..6e51b82 100644
 +                LLAMA_LOG_WARN("%s: n_ubatch = %u is too large for the expert pager, using %u\n", __func__, cparams.n_ubatch, expert_pager->max_ubatch());
 +                cparams.n_ubatch = expert_pager->max_ubatch();
 +            }
-+        } else if (cparams.moe_cache_size > 0) {
++        } else if (cparams.moe_cache_size > 0 && (has_gpu || llama_moe_cache::required(model))) {
              moe_cache = std::make_unique<llama_moe_cache>(model, model.no_alloc(), backend_ptrs, backend_buft, cparams.moe_cache_size, cparams.moe_cache_cpu_share);
++        } else if (cparams.moe_cache_size > 0) {
++            // no GPU and no experts to page (a dense model, or experts in memory): the layer streamer, if any, is enough
++            LLAMA_LOG_INFO("%s: no experts to read from storage, the MoE cache is not used\n", __func__);
          } else if (llama_moe_cache::required(model)) {
              throw std::runtime_error("the experts that are not in host memory need a MoE cache (moe_cache_size > 0)");
          }
@@ -148,7 +151,7 @@ index c556c7f..6e51b82 100644
          sched_reserve();
  
          if (!cparams.flash_attn) {
-@@ -3348,6 +3369,7 @@ llm_graph_params llama_context::graph_params(
+@@ -3348,6 +3372,7 @@ llm_graph_params llama_context::graph_params(
          /*.n_outputs   =*/ n_outputs,
          /*.cb          =*/ graph_get_cb(),
          /*.res         =*/ res,
@@ -156,7 +159,7 @@ index c556c7f..6e51b82 100644
      };
  }
  
-@@ -3394,6 +3416,10 @@ ggml_status llama_context::graph_compute(
+@@ -3394,6 +3419,10 @@ ggml_status llama_context::graph_compute(
  
      copy_experts.reset();
  
