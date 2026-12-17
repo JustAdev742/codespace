@@ -67,6 +67,9 @@ export interface OverlayInfo {
   sizeZ: number;
 }
 
+/** Share of the city's light at street level on open ground (yards, lots, parks), away from the lamps. */
+const TERRAIN_STREET_LIT = 0.2;
+
 export interface TerrainMaterialOptions {
   /** Discard fragments inside cells drawn as near cells (the far terrain). */
   mask?: FarMask;
@@ -77,7 +80,10 @@ export interface TerrainMaterialOptions {
 export function createTerrainMaterial(tex: GroundTextures, opts: TerrainMaterialOptions = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
   m.name = opts.mask ? 'terrain-far' : opts.overlay ? 'terrain-overlay' : 'terrain';
-  m.defines = { ...(opts.mask ? { FAR_MASK: '' } : {}), ...(opts.overlay ? { ROAD_OVERLAY: '' } : {}) };
+  // ISLA_GROUND: the street's own surface, lit by the city at night at any distance (fog.ts);
+  // its value is the share of the street's light it gets: gStreetLit (TERRAIN_FRAG), full on
+  // the roads and pavements the overlay paints, little in yards, lots and parks.
+  m.defines = { ISLA_GROUND: 'gStreetLit', ...(opts.mask ? { FAR_MASK: '' } : {}), ...(opts.overlay ? { ROAD_OVERLAY: '' } : {}) };
   m.onBeforeCompile = (shader) => {
     bindCommon(shader, tex);
     if (opts.mask) {
@@ -118,6 +124,9 @@ uniform vec2 uOverlaySize;
 
 const TERRAIN_FRAG = /* glsl */ `
 vec3 gP = vGPos;
+// Share of the city's street-level light (fog.ts, ISLA_GROUND): the lamps line the streets, so
+// yards, lots and parks get little of it; roads and pavements painted by the overlay get it all.
+float gStreetLit = ${TERRAIN_STREET_LIT.toFixed(3)};
 #ifdef FAR_MASK
 {
   vec2 mc = floor(gP.xz / 256.0) - uMaskOrigin;
@@ -193,6 +202,7 @@ float gPertK = 0.9 * (1.0 - gFar * 0.6);
   gCol = mix(gCol, vec3(0.32, 0.31, 0.29), ov.g * (1.0 - ov.r));
   gCol = mix(gCol, vec3(0.17, 0.16, 0.15), ov.b * (1.0 - ov.r));
   gPertK *= 1.0 - max(ov.r, ov.g);
+  gStreetLit = mix(gStreetLit, 1.0, max(ov.r, ov.g));
   gRough = mix(gRough, 0.85, max(ov.r, ov.g));
 }
 #endif
@@ -207,6 +217,7 @@ vec3 gNP = normalize(gN + gPert * gPertK);
 export function createRoadMaterial(tex: GroundTextures): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0 });
   m.name = 'road';
+  m.defines = { ISLA_GROUND: '1.0' };
   m.polygonOffset = true;
   m.polygonOffsetFactor = -2;
   m.polygonOffsetUnits = -4;
@@ -338,10 +349,15 @@ vec3 rNP = normalize(rN + vec3(rn.x, 0.0, -rn.y) * 0.6 * (1.0 - rPaintA));
 // Concrete (sidewalks, structures), ballast, steel
 // ---------------------------------------------------------------------------------------------
 
-/** Biplanar-textured material (dominant-axis projection) using one ground layer. */
-export function createConcreteMaterial(tex: GroundTextures, layer: number, tint: THREE.ColorRepresentation, name: string, scale = 1): THREE.MeshStandardMaterial {
+/**
+ * Biplanar-textured material (dominant-axis projection) using one ground layer. `streetLit`:
+ * for the street's own surface (pavements, track bed), the share of the city's light at street
+ * level it gets at night, at any distance (fog.ts).
+ */
+export function createConcreteMaterial(tex: GroundTextures, layer: number, tint: THREE.ColorRepresentation, name: string, scale = 1, streetLit?: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.9, metalness: 0 });
   m.name = name;
+  if (streetLit !== undefined) m.defines = { ISLA_GROUND: streetLit.toFixed(3) };
   m.onBeforeCompile = (shader) => {
     bindCommon(shader, tex);
     shader.vertexShader = shader.vertexShader
@@ -399,10 +415,10 @@ export function createGroundMaterials(tex: GroundTextures, mask: FarMask, overla
     terrainOverlay: createTerrainMaterial(tex, { overlay }),
     far: createTerrainMaterial(tex, { mask, overlay }),
     road: createRoadMaterial(tex),
-    walk: createConcreteMaterial(tex, LAYER_PAVEMENT, 0xffffff, 'walk'),
+    walk: createConcreteMaterial(tex, LAYER_PAVEMENT, 0xffffff, 'walk', 1, 1),
     struct,
     tube,
-    ballast: createConcreteMaterial(tex, 2, 0x8f8a84, 'ballast', 2.2),
+    ballast: createConcreteMaterial(tex, 2, 0x8f8a84, 'ballast', 2.2, 0.5),
     steel: new THREE.MeshStandardMaterial({ name: 'steel', color: 0x8a8580, metalness: 0.85, roughness: 0.38 }),
     building,
   };
