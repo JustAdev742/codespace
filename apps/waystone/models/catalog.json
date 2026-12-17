@@ -191,7 +191,7 @@
         "bytes": 5680522464,
         "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
       },
-      "summary": "Desktop model for 16 GB machines: the strongest model measured on this project's test hardware.",
+      "summary": "Desktop model for machines with 16 GB of memory: the largest Qwen3.5 model in the family, at about half Cobble's speed. Waystone has timed it on its test machine but not yet measured its accuracy.",
       "measured_here": true,
       "speed_factor": 1.0,
       "active_params_b": null
@@ -256,8 +256,8 @@
         "bytes": 12109566624,
         "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901"
       },
-      "measured_here": false,
-      "summary": "Reasoning model for code and maths on machines with 16 GB of memory: OpenAI's open-weight gpt-oss-20b, 21B parameters of which 3.6B work on each token. It always thinks before it answers; Waystone chooses how hard. Use is also subject to OpenAI's gpt-oss usage policy.",
+      "measured_here": true,
+      "summary": "Coding and maths model for machines with 16 GB of memory: OpenAI's open-weight gpt-oss-20b, 21B parameters of which 3.6B work on each token. On Waystone's 22 coding and debugging tasks it solved 20, on four CPU cores without a graphics card. It always reasons before it answers; Waystone chooses how hard. Use is also subject to OpenAI's gpt-oss usage policy.",
       "speed_factor": 1.0,
       "reasoning": "effort",
       "sampling": {

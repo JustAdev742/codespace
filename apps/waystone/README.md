@@ -9,8 +9,9 @@ once a model is downloaded, everything runs offline.
 
 **Status: research prototype.** It runs on Linux, where it was built, tested and measured.
 Windows and macOS builds come out of CI but have not been used interactively. There is no
-phone build yet. Nothing here is a trained model: the language models are unmodified
-open-weight releases, credited by name. `docs/ROADMAP.md` says what is done, half done and
+phone build yet. Nothing here is a trained model: the language models are open-weight
+releases, used as their publishers or packagers distribute them (mostly 4-bit quantised
+files) and credited by name. `docs/ROADMAP.md` says what is done, half done and
 planned.
 
 ## How it works
@@ -29,7 +30,8 @@ did, which checks ran and whether they passed.
 The model family is a set of roles filled by open-weight models (all Apache-2.0), from
 Pebble Lite (Qwen3.5 0.8B, a 0.53 GB download) through Pebble (2B), Cobble (4B) and Boulder
 (9B) to the Summit models (27B dense, 35B mixture of experts), with ternary variants at half
-the download. `docs/MODELS.md` lists them with sizes, memory needs and measured speeds.
+the download. Flint (OpenAI's gpt-oss-20b) is a coding and maths specialist for machines with
+16 GB of memory. `docs/MODELS.md` lists them with sizes, memory needs and measured speeds.
 
 ## Measured
 
@@ -57,6 +59,18 @@ about half its time. Where a check or a tool applies it beats both: 9 of 12 math
 against 6 and 4. Where the check is weak it does not: on code it trusted the smaller model
 and scored 4 of 14, against 9 for the 4B. Section 6 of `docs/MEASUREMENTS.md` has the causes
 and `docs/ROADMAP.md` the fixes.
+
+On Trail's 22 coding and debugging tasks alone (section 4.1 of `docs/MEASUREMENTS.md`):
+
+| Model | Code and debugging, passed of 22 | Median time per task |
+|---|---|---|
+| Cobble (Qwen3.5 4B) | 15 | 28 s |
+| **Flint (gpt-oss-20b), on the same four CPU cores** | **20** | 59 s |
+| Claude Opus 5.5, hosted, effort low | 22 | 2 s |
+
+Twenty-two tasks are too few to call either gap significant, and these are single functions
+that state their own examples; harder coding work has not been measured. Flint has not yet
+been calibrated or run inside Waystone's routing.
 
 ## Quick start
 

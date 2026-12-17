@@ -24,6 +24,7 @@ All entries are Apache-2.0 and need no sign-up to download. The catalog is
 | Cobble Ternary | Ternary Bonsai 2 4B, Q2_0 | PrismML | 4B | Ternary | 262k / 8k | 1.21 GB | 1.6 GB | Speed only |
 | Boulder | Qwen3.5-9B, Q4_K_M | Alibaba Qwen team (Unsloth) | 9B | As Pebble | 262k / 8k | 5.68 GB | 5.8 GB | Speed only |
 | Boulder Ternary | Ternary Bonsai 2 9B, Q2_0 | PrismML | 9B | Ternary | 262k / 8k | 2.56 GB | 2.9 GB | Speed only |
+| Flint | gpt-oss-20b, MXFP4 | OpenAI (ggml-org) | 21B, 3.6B active per token | Mixture of experts: 24 layers, 32 experts with 4 active per token, attention alternating between full and a 128-token window; always reasons, at an effort level Waystone sets | 131k / 8k | 12.11 GB | 11.7 GB | Trail code and debugging, speed |
 | Summit Ternary | Ternary Bonsai 2.5 27B, Q2_0 | PrismML (ternary re-training of Qwen3.8-27B) | 27B | Dense transformer, ternary | 262k / 8k | 7.67 GB | 7.8 GB or more | Catalogued only |
 | Summit | Qwen3.8-27B, UD-Q4_K_M | Alibaba Qwen team (Unsloth) | 27B | Dense transformer | 262k / 8k | 16.56 GB | 16.0 GB or more | Catalogued only |
 | Summit MoE | Qwen3.6-35B-A3B, UD-Q4_K_M | Alibaba Qwen team (Unsloth) | 35B, about 3B active per token | Mixture of experts | 262k / 8k | 22.13 GB | 21.2 GB or more | Catalogued only |
@@ -36,7 +37,8 @@ the real figure may be higher, hence "or more". On a graphics card the same figu
 memory needed; nothing has been measured on one.
 
 "Trail, calibration, speed" means the model went through the evaluation suite and the
-on-device calibration and its speed was measured (`docs/MEASUREMENTS.md`). "Speed only"
+on-device calibration and its speed was measured (`docs/MEASUREMENTS.md`). "Trail code and
+debugging" means only those 22 tasks (section 4.1 there). "Speed only"
 models were downloaded and timed but not evaluated for accuracy. "Catalogued only" models are
 listed with their publisher's facts; the larger ones do not fit the 16 GB test machine.
 

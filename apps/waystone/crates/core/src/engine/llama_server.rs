@@ -345,11 +345,11 @@ impl LlamaServer {
             // The model reasons whatever is asked, so its lowest level stands in for "off" and
             // the reasoning gets room of its own on top of the answer's.
             (ReasoningControl::Effort, Thinking::Off) => {
-                body["chat_template_kwargs"] = json!({"reasoning_effort": ReasoningControl::effort(0)});
+                body["chat_template_kwargs"] = json!({"reasoning_effort": ReasoningControl::effort(0), "model_identity": MODEL_IDENTITY});
                 body["max_tokens"] = json!(req.max_tokens + EFFORT_FLOOR_TOKENS);
             }
             (ReasoningControl::Effort, Thinking::On { budget_tokens }) => {
-                body["chat_template_kwargs"] = json!({"reasoning_effort": ReasoningControl::effort(budget_tokens)});
+                body["chat_template_kwargs"] = json!({"reasoning_effort": ReasoningControl::effort(budget_tokens), "model_identity": MODEL_IDENTITY});
             }
         }
         if !req.tools.is_empty() {
@@ -374,6 +374,12 @@ impl LlamaServer {
         body
     }
 }
+
+/// The first line of the system turn for models whose chat template writes an identity of
+/// its own there. gpt-oss's template otherwise opens every conversation with "You are
+/// ChatGPT, a large language model trained by OpenAI." and moves Waystone's system prompt,
+/// which names the model actually answering and its publisher, into a developer turn below.
+const MODEL_IDENTITY: &str = "You are Waystone, a private AI assistant that runs entirely on this device.";
 
 /// Accumulates the pieces of a streamed chat completion.
 #[derive(Default)]
@@ -804,13 +810,14 @@ mod tests {
         req.max_tokens = 1000;
         let gpt = Sampling { temperature: 1.0, top_p: 1.0, top_k: 0, presence_penalty: 0.0 };
         let b = LlamaServer::body(&req, ReasoningControl::Effort, Some(gpt));
-        assert_eq!(b["chat_template_kwargs"], json!({"reasoning_effort": "low"}));
+        assert_eq!(b["chat_template_kwargs"], json!({"reasoning_effort": "low", "model_identity": MODEL_IDENTITY}));
         assert_eq!(b["max_tokens"], json!(1000 + EFFORT_FLOOR_TOKENS));
         assert_eq!(b["temperature"], json!(1.0));
         assert_eq!(b["top_k"], json!(0));
         req.thinking = Thinking::On { budget_tokens: 1536 };
         let b = LlamaServer::body(&req, ReasoningControl::Effort, None);
-        assert_eq!(b["chat_template_kwargs"], json!({"reasoning_effort": "medium"}));
+        assert_eq!(b["chat_template_kwargs"], json!({"reasoning_effort": "medium", "model_identity": MODEL_IDENTITY}));
+        assert!(!MODEL_IDENTITY.contains("ChatGPT"));
         assert_eq!(b["max_tokens"], json!(1000));
         assert!(b.get("reasoning_budget_tokens").is_none());
         assert!((b["temperature"].as_f64().unwrap() - 0.3).abs() < 1e-6);

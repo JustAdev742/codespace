@@ -24,6 +24,7 @@ is, how far the models on this device can take it, and it shows the route it too
 |---|---|
 | **Waystone** | The product and the application |
 | **Pebble, Cobble, Boulder, Summit** | Model tiers: phone, laptop, desktop, workstation |
+| **Flint** | A specialist at Boulder size for code and maths: a model that reasons before it answers |
 | **Wayfinder** | The routing engine: classifies the request and plans which models to use |
 | **Assay** | The verification engine: mechanical checks on answers, repairs, escalation |
 | **Quarry** | Local retrieval over the user's documents |
@@ -78,7 +79,8 @@ where the constraints are memory, battery and seconds rather than dollars:
 | An arithmetic audit that recomputes sums a model wrote in prose | Built |
 | Tests written from the request alone, without seeing the code, run against every version; in Max mode the version that does best is kept (after CodeT) | Built |
 | A quantitative answer worked out a second time by a program the model writes, run in the sandbox (after PAL) | Built |
-| A logic puzzle solved a second time by a program that tries every arrangement against the stated facts (after Logic-LM and SatLM, without a solver library) | Built; default to be decided on a development set |
+| A logic puzzle solved a second time by a program that tries every arrangement against the stated facts (after Logic-LM and SatLM, without a solver library) | Built, off by default: on 18 development puzzles it contradicted the 4B model twice and was wrong both times |
+| Checks taken from the request itself: a call the request gives as a valid example must not raise; after a bug fix, the call the report quotes must not fail the same way again; a test the model writes that restates an example from the request counts as firm evidence, not as an opinion | Built. The first two raised no false alarm on the development set's 34 reference solutions, and caught none of its 137 known-wrong versions, because its requests rarely quote a call; the third is being measured |
 | Requirements a request states exactly (counts, case, forbidden letters, endings, formats) checked mechanically, and a broken one sent back with what was wrong | Built |
 | A speed predictor from one memory-bandwidth probe (the "bandwidth law") | Built, constant fitted on one machine |
 | Conversations stored independently of any model (Waypoint), so the model can change between two messages | Built |
@@ -95,13 +97,14 @@ not match a frontier hosted model. On the same 101 Trail tasks Claude Opus 5.5 s
 ## 3. The model family
 
 A Waystone tier is a **role with a contract**, filled by an open-weight model that is
-downloaded unmodified from its publisher's or packager's repository, pinned to a revision
-and a SHA-256. The contract is what lets the rest of the system treat models as
+downloaded unmodified from its publisher's or packager's repository (usually as a 4-bit
+quantised file the packager made), pinned to a revision and a SHA-256. The contract is what lets the rest of the system treat models as
 interchangeable:
 
 - a chat template the engine can render, with system, user, assistant and tool turns;
 - tool calls in a format the engine parses into structured calls;
-- optional reasoning tokens that can be switched off and capped;
+- optional reasoning tokens that can be switched off and capped, or, for a model that always
+  reasons, a reasoning effort Waystone sets;
 - output constrained to a JSON schema on request;
 - token log-probabilities.
 
@@ -112,13 +115,16 @@ interchangeable:
 | Pebble Ternary | Phones short on storage | Ternary Bonsai 2 2B (PrismML), Q2_0 | 0.55 GB | Apache-2.0 |
 | Cobble | Laptops | Qwen3.5-4B, Q4_K_M | 2.74 GB | Apache-2.0 |
 | Boulder | Desktops, 16 GB laptops | Qwen3.5-9B, Q4_K_M | 5.68 GB | Apache-2.0 |
+| Flint | Code and maths on 16 GB machines | gpt-oss-20b (OpenAI; mixture of experts, 3.6B of 21B parameters active per token), MXFP4 | 12.1 GB | Apache-2.0, plus OpenAI's one-line usage policy |
 | Summit | Workstations, 24 GB graphics cards | Qwen3.8-27B, Q4_K_M | 16.6 GB | Apache-2.0 |
 | Summit MoE | Workstations with 32 GB of memory | Qwen3.6-35B-A3B (mixture of experts, about 3B active per token), Q4_K_M | 22.1 GB | Apache-2.0 |
 | Quarry Embeddings | Semantic search (optional) | EmbeddingGemma 2, Q8_0 | 0.31 GB | Apache-2.0 |
 
 Ternary variants of Cobble, Boulder and Summit are also in the catalog. Of all these,
-Pebble Lite, Pebble and Cobble were run through the full evaluation here; the others are
-listed with their published facts and marked as not measured by this project.
+Pebble Lite, Pebble and Cobble were run through the full evaluation here, and Flint through
+its coding and debugging tasks (20 of 22, against 15 for Cobble and 22 for Claude Opus 5.5;
+`docs/MEASUREMENTS.md` section 4.1). The others are listed with their published facts and
+marked as not measured by this project.
 
 Why this family and not another:
 
@@ -202,7 +208,7 @@ This formula has consequences that a fixed "small model first" rule does not:
 |---|---|---|
 | direct | chat, writing, facts, reasoning | Answer; reasoning tokens if the mode allows. A reasoning puzzle with a short answer (a name, a day, a place) is also handed to a program that tries every arrangement, keeps those consistent with the stated facts and prints the answer they share; a search that finds none, or several answers, is no evidence. Requirements the request states exactly ("in exactly two sentences", "without the letter q", "end with a question mark") are checked on instruction, writing and summary requests; a broken one is sent back with what was wrong |
 | calc | arithmetic | The model is given an exact calculator and calls it for every operation. It also writes a short program that computes the answer from the request; the sandbox runs it and the two answers are compared. A program that fails, prints nothing, or prints a result typed into it rather than computed (the small models' habit is `print("Answer: 12557")` after working it out in comments) counts as no evidence, and one more program is asked for. Disagreement sends the answer back to be worked through again; it is never settled in the program's favour by itself |
-| code_check | writing code, debugging | The code is run in the sandbox: smoke checks derived from the request, the tests the request states, and otherwise tests the model writes from the request without seeing the code. A crash is sent back for repair; a disagreement with written tests, which may be wrong themselves, hands the task on. In Max mode four versions are written and the one that does best on the tests, and agrees most with the others, is kept |
+| code_check | writing code, debugging | The code is run in the sandbox: smoke checks derived from the request, the tests the request states, and otherwise tests the model writes from the request without seeing the code. Firm failures are sent back for repair: a crash, a failed stated test, an exception from a call the request gives as a valid example, a bug report's failure that recurs after the fix, and a written test that restates the request's own example. A disagreement with other written tests, which may be wrong themselves, hands the task on. In Max mode four versions are written and the one that does best on the tests, and agrees most with the others, is kept |
 | structured | extraction | The reply must parse as JSON, and where a schema is supplied the engine constrains output to it |
 | grounded | documents | Passages are numbered; citations are checked against what was supplied |
 | agent | Code Studio | A loop with file and command tools (section 5) |

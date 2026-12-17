@@ -178,6 +178,45 @@ The 4B model is better than the 2B on 29 tasks and worse on 1 (exact McNemar tes
 p < 0.001). Size buys a great deal for code, maths and long documents, and nothing for tool
 calls or for admitting ignorance.
 
+### 4.1 A coding tier: gpt-oss-20b (Flint)
+
+Code and debugging are where the 4B model trails Opus 5.5 most, so a larger model that still
+fits a 16 GB machine was tried on Trail's 22 coding and debugging tasks: OpenAI's open-weight
+gpt-oss-20b (21B parameters, 3.6B of them used per token), the MXFP4 file ggml-org publishes,
+pinned in the catalog as Flint. Conditions as above except where the model needs otherwise:
+it always reasons, so it ran at its lowest reasoning effort ("low") with 1,500 tokens of room
+for the reasoning on top of the 700-token answer cap, and with the sampling OpenAI recommends
+for it (temperature 1.0, top-p 1.0, no top-k). Weights memory-mapped, 4 threads, no system
+prompt. Run on 17 December 2026, 03:24 to 03:49 UTC, while other work shared the machine.
+Raw records: `eval/results/gpt-oss-20b-mxfp4-low.jsonl`.
+
+| Run | Code (14) | Debugging (8) | Both | Median per task | Time for the 22 |
+|---|---|---|---|---|---|
+| Qwen3.5-2B (Pebble) | 4 | 2 | 6 | 16 s | 7 min |
+| Qwen3.5-4B (Cobble) | 9 | 6 | 15 | 28 s | 16 min |
+| **gpt-oss-20b (Flint), effort low** | **12** | **8** | **20** | 59 s | 24 min |
+| Waystone Balanced (section 6, before Flint was installed) | 4 | 7 | 11 | | |
+| Claude Opus 5.5, effort low (section 5) | 14 | 8 | 22 | 1.8 s | under 1 min |
+
+Paired on the same tasks: Flint solved 5 that the 4B missed and missed none that it solved
+(exact McNemar test, p = 0.06); Opus solved 2 that Flint missed, and Flint none that Opus
+missed (p = 0.5). With 22 tasks neither difference is statistically established. The two
+tasks Flint missed (an expression evaluator and a word wrapper) are the two the 4B also
+missed; both of Flint's programs gave a wrong result for an example the task itself states.
+
+Notes on the comparison:
+
+- **Answer length.** The 4B's run capped answers at 700 tokens, which cut off three of its
+  code answers. Flint's longest reply, reasoning included, was 614 tokens, so the cap did not
+  bind it. At effort low it reasoned briefly: a median of 89 characters before answering.
+- **Speed and memory.** Flint wrote a median 5.0 tokens per second and read prompts at 22
+  tokens per second, about a third of the 4B's prompt speed, which is typical of
+  mixture-of-experts models on a CPU. It loaded in 2.2 s from the page cache. The process's
+  resident memory peaked at 11.9 GB, most of it pages of the memory-mapped file.
+- **What Trail can and cannot show.** Trail's coding tasks are single Python functions whose
+  requests state examples. Opus solves all of them (section 5), so they show how much of the
+  gap a local model closes on tasks of this size, not how the two compare on harder work.
+
 ## 5. Reference: Claude Opus 5.5
 
 To put the local numbers next to a frontier model, the same 101 tasks were sent to Claude
@@ -362,8 +401,10 @@ re-run on the new set yet.
   architecture covers them; the measurements do not.
 - **Windows and macOS performance.** Continuous integration builds Waystone and runs its unit
   tests on both, and both pass; no speed or accuracy was measured there.
-- **The larger tiers.** Boulder (9B), Summit (27B and 35B-A3B) and the ternary models are in
-  the catalog with their published facts only.
+- **The larger tiers.** Boulder (9B) has been timed but not evaluated. Flint (gpt-oss-20b) has
+  run Trail's coding and debugging tasks only (section 4.1) and has not yet been calibrated or
+  run inside Waystone. Summit (27B and 35B-A3B) and the ternary models are in the catalog with
+  their published facts only.
 - **Battery use**, long contexts beyond 8,192 tokens, and voice or images.
 - **The coding agent at scale.** It fixed planted bugs in one multi-file project and ran its
   tests; that is a demonstration, not a benchmark.
