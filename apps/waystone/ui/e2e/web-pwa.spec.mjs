@@ -60,6 +60,8 @@ const MODEL_PATH = resolve(process.env.WAYSTONE_E2E_MODEL ?? join(here, '.models
 const TURN_TIMEOUT_MS = Number(process.env.WAYSTONE_E2E_TURN_TIMEOUT_MS ?? 240_000);
 const SCREENS = join(here, 'results', RUN_NAME === 'chromium' ? 'screens' : `screens-${RUN_NAME}`);
 const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+// Appended to every PNG the test server sends: bytes after the image's end, which decoders ignore.
+const REENCODED = Buffer.from('re-encoded by the test server, as a CDN may');
 const INSETS = { top: 47, bottom: 34, left: 0, right: 0 };
 
 const results = { ok: false, browser: BROWSER, started: new Date().toISOString(), steps: [], skipped: [], measurements: {}, observations: {}, screens: [], outside_requests: [], page_errors: [], console_errors: [], offline_server_hits: [] };
@@ -204,7 +206,9 @@ function handle(req, res) {
   if (rel === '' || rel.endsWith('/')) rel += 'index.html';
   const path = normalize(join(siteRoot, rel));
   if (!path.startsWith(siteRoot + sep) || !existsSync(path) || statSync(path).isDirectory()) return sitePage404();
-  const body = rel === 'catalog.json' ? Buffer.from(JSON.stringify(testCatalog)) : readFileSync(path);
+  // PNG files go out changed, as Render's CDN sends them (Cloudflare Polish recompresses them):
+  // the worker must install a version whose images are not the build's bytes.
+  const body = rel === 'catalog.json' ? Buffer.from(JSON.stringify(testCatalog)) : rel.endsWith('.png') ? Buffer.concat([readFileSync(path), REENCODED]) : readFileSync(path);
   const etag = `"${createHash('sha1').update(body).digest('hex')}"`;
   const headers = { 'Cache-Control': 'max-age=600', ETag: etag, 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream' };
   if (req.headers['if-none-match'] === etag) {
@@ -437,7 +441,7 @@ try {
   } else {
     skip("Chromium's installability check", 'needs the DevTools protocol');
   }
-  step('manifest, icons and iPhone tags load from the base path', `${BASE}manifest.webmanifest: start_url and scope ${manifest.start_url}, display ${manifest.display}; ${icons.length} PNG icons at their sizes; ${installable}`);
+  step('manifest, icons and iPhone tags load from the base path', `${BASE}manifest.webmanifest: start_url and scope ${manifest.start_url}, display ${manifest.display}; ${icons.length} PNG icons at their sizes, sent changed as a CDN may; ${installable}`);
   await shot(page, '01-first-run', 'First-run screen, 390x844, safe-area insets 47/34');
 
   // 3. Install the model through the first-run screen, then ask in the composer.
@@ -506,9 +510,9 @@ try {
   const second = await ask(page, 'Name one colour.');
   results.measurements.offline_answer = second;
   step('offline: answered a new question with the stored model and engine', `${(second.ms / 1000).toFixed(1)} s: "${second.answer.split('\n')[0].slice(0, 60)}"`);
-  // Network-first files (the catalog) and the browser's own check of sw.js are tried and fail;
-  // nothing else may go to the network.
-  const appHits = results.offline_server_hits.filter((path) => path !== `${BASE}catalog.json` && path !== `${BASE}sw.js`);
+  // Network-first files (the catalog and the icons) and the browser's own check of sw.js are
+  // tried and fail; nothing else may go to the network.
+  const appHits = results.offline_server_hits.filter((path) => path !== `${BASE}catalog.json` && path !== `${BASE}sw.js` && !(path.startsWith(`${BASE}icons/`) && path.endsWith('.png')));
   check(appHits.length === 0, `requests reached the server while offline: ${appHits.join(', ')}`);
   results.measurements.offline_requests_tried = results.offline_server_hits.length;
   offline = false;

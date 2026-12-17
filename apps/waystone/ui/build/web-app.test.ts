@@ -38,6 +38,8 @@ describe('web build: what the service worker stores', () => {
     file('catalog.json'),
     file('manifest.webmanifest'),
     file('icons/apple-touch-icon.png'),
+    file('favicon.svg'),
+    file('icons/icon-512.png'),
     file('wllama/wllama.wasm'),
     file('wllama/wllama-compat.wasm'),
     file('.vite/manifest.json'),
@@ -46,12 +48,13 @@ describe('web build: what the service worker stores', () => {
     file('assets/index-abc.js.map'),
   ];
 
-  it('stores the whole app but not the build manifest, itself, the 404 copy or source maps; the catalog network-first', () => {
+  it('stores the whole app but not the build manifest, itself, the 404 copy or source maps; the catalog and images network-first', () => {
     const manifest = precacheManifest(files, '0.1.0 (test)', CONNECT_POLICY);
-    expect(manifest.shell.map((entry) => entry.path)).toEqual(['index.html', 'assets/index-abc.js', 'assets/local-def.js', 'manifest.webmanifest', 'icons/apple-touch-icon.png']);
+    expect(manifest.shell.map((entry) => entry.path)).toEqual(['index.html', 'assets/index-abc.js', 'assets/local-def.js', 'manifest.webmanifest', 'favicon.svg']);
     expect(manifest.wasm.main.path).toBe('wllama/wllama.wasm');
     expect(manifest.wasm.compat.path).toBe('wllama/wllama-compat.wasm');
-    expect(manifest.networkFirst).toEqual(['catalog.json']);
+    // A CDN may re-encode images (Render's recompresses PNG files), so none is checked against a hash.
+    expect(manifest.networkFirst).toEqual(['catalog.json', 'icons/apple-touch-icon.png', 'icons/icon-512.png']);
     expect(manifest.csp).toBe(CONNECT_POLICY);
     expect(manifest.version).toMatch(/^[0-9a-f]{16}$/);
   });
@@ -63,6 +66,9 @@ describe('web build: what the service worker stores', () => {
     expect(precacheManifest(changed, 'b', CONNECT_POLICY).version).not.toBe(before);
     const mapOnly = files.map((f) => (f.path.endsWith('.map') ? { ...f, sha256: 'e'.repeat(64) } : f));
     expect(precacheManifest(mapOnly, 'b', CONNECT_POLICY).version).toBe(before);
+    // A new icon is a new version too, though the worker does not check images.
+    const icon = files.map((f) => (f.path === 'icons/icon-512.png' ? { ...f, sha256: 'e'.repeat(64) } : f));
+    expect(precacheManifest(icon, 'b', CONNECT_POLICY).version).not.toBe(before);
   });
 
   it('refuses a build without the app page or the llama.cpp builds', () => {

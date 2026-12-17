@@ -108,7 +108,13 @@ export function listFiles(dir: string): string[] {
   return out.sort();
 }
 
-/** What the service worker stores: everything the app needs, nothing it does not. */
+/** Raster images. A CDN may re-encode them: Render's CDN (Cloudflare Polish) recompresses PNG
+ *  files after their first requests, so the bytes a device gets need not be the build's. */
+const REENCODED = /\.(?:png|jpe?g|gif|webp|avif)$/i;
+
+/** What the service worker stores: everything the app needs, nothing it does not. Images are
+ *  network-first, like the catalog: checked against a hash, one re-encoded icon would keep
+ *  every device from installing the version. */
 export function precacheManifest(files: { path: string; sha256: string; bytes: number }[], buildLabel: string, csp: string): SwManifest {
   const keep = files.filter((file) => !file.path.startsWith('.vite/') && file.path !== 'sw.js' && file.path !== '404.html' && !file.path.endsWith('.map'));
   const byPath = new Map(keep.map((file) => [file.path, file]));
@@ -116,7 +122,7 @@ export function precacheManifest(files: { path: string; sha256: string; bytes: n
   const compat = byPath.get('wllama/wllama-compat.wasm');
   if (!main || !compat) throw new Error('The web build has no llama.cpp WebAssembly files.');
   if (!byPath.has('index.html')) throw new Error('The web build has no index.html.');
-  const networkFirst = ['catalog.json'].filter((path) => byPath.has(path));
+  const networkFirst = ['catalog.json', ...keep.filter((file) => REENCODED.test(file.path)).map((file) => file.path)].filter((path) => byPath.has(path));
   const shell: PrecacheEntry[] = keep.filter((file) => file !== main && file !== compat && !networkFirst.includes(file.path));
   const version = createHash('sha256')
     .update(JSON.stringify({ build: buildLabel, files: keep.map((file) => [file.path, file.sha256]) }))
