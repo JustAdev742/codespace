@@ -143,8 +143,10 @@ def card(m: dict, runs: list[dict], cal: dict | None) -> str:
         f"| Architecture | {m.get('architecture', '-')} |",
         f"| Context window | up to {m['context_max']:,} tokens; Waystone starts it at {m.get('default_ctx', 8192):,} |",
         f"| Download | {gb(f['bytes'])}, SHA-256 `{f['sha256']}` |",
-        f"| Memory needed | about {mib * 1048576 / 1e9:.1f} GB at the starting context (weights, context and working space; the app's own estimate) |",
+        f"| Memory needed | about {mib / 1024:.1f} GB at the starting context (weights, context and working space; the app's own estimate) |",
         f"| Can do | {', '.join(m.get('capabilities', [])) or 'text'} |",
+        "",
+        "Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.",
         "",
         "## What Waystone did, and did not do",
         "",
@@ -212,6 +214,8 @@ def index(models: list[dict], runs: dict[str, list[dict]]) -> str:
         "Pebble or Boulder instead of file names. The names say what the model is for; each card says what it is "
         "based on, who made it, and what was measured. Waystone has not trained any of these models.",
         "",
+        "Downloads are in GB of 10^9 bytes; memory is in GB of 2^30 bytes, as operating systems report it.",
+        "",
         "| Model | Tier | Based on | Download | Memory needed | Measured here |",
         "|---|---|---|---|---|---|",
     ]
@@ -226,7 +230,7 @@ def index(models: list[dict], runs: dict[str, list[dict]]) -> str:
             parts.append("speed")
         measured = ", ".join(parts) or "not yet"
         lines.append(f"| [{m['name']}]({m['id']}.md) | {m.get('tier', '').capitalize()} | {m.get('base', '')} ({m['publisher']}) "
-                     f"| {gb(f['bytes'])} | {mib * 1048576 / 1e9:.1f} GB | {measured} |")
+                     f"| {gb(f['bytes'])} | {mib / 1024:.1f} GB | {measured} |")
     lines.append("")
     return "\n".join(lines)
 

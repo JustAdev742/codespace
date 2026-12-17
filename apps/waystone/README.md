@@ -66,12 +66,12 @@ On Trail's 22 coding and debugging tasks alone (section 4.1 of `docs/MEASUREMENT
 |---|---|---|
 | Cobble (Qwen3.5 4B) | 15 | 28 s |
 | **Flint (gpt-oss-20b), on the same four CPU cores** | **20** | 59 s |
-| **Qwen3.6-35B-A3B in a 2-bit, 12.3 GB file (not yet in the catalog), same cores** | **21** | 29 s |
+| **Boulder MoE (Qwen3.6-35B-A3B in a 2-bit, 12.3 GB file), same cores** | **21** | 29 s |
 | Claude Opus 5.5, hosted, effort low | 22 | 2 s |
 
 Twenty-two tasks are too few to call either gap significant, and these are single functions
-that state their own examples; harder coding work has not been measured. Neither model has yet
-been calibrated or run inside Waystone's routing.
+that state their own examples; harder coding work has not been measured. Boulder MoE is now in
+the catalog; neither it nor Flint has yet been calibrated or run inside Waystone's routing.
 
 ## Quick start
 

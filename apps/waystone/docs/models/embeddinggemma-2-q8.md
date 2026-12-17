@@ -16,8 +16,10 @@ Optional: adds meaning-based search to the keyword index for your documents.
 | Architecture | EmbeddingGemma 2 text-embedding encoder |
 | Context window | up to 2,048 tokens; Waystone starts it at 2,048 |
 | Download | 0.31 GB, SHA-256 `2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135` |
-| Memory needed | about 0.7 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 0.6 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | embeddings |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 

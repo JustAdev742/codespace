@@ -16,8 +16,10 @@ Desktop model for machines with 16 GB of memory: the largest Qwen3.5 model in th
 | Architecture | Qwen3.5 hybrid transformer (gated linear-attention layers with full attention every fourth layer), text + optional vision projector |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 5.68 GB, SHA-256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` |
-| Memory needed | about 6.2 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 5.8 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 

@@ -16,8 +16,10 @@ Laptop model: stronger reasoning and coding, longer documents.
 | Architecture | Qwen3.5 hybrid transformer (gated linear-attention layers with full attention every fourth layer), text + optional vision projector |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 2.74 GB, SHA-256 `00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4` |
-| Memory needed | about 3.3 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 3.0 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 

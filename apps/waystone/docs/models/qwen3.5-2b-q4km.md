@@ -16,8 +16,10 @@ Default phone model: chat, writing, summaries, light coding.
 | Architecture | Qwen3.5 hybrid transformer (gated linear-attention layers with full attention every fourth layer), text + optional vision projector |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 1.28 GB, SHA-256 `aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223` |
-| Memory needed | about 1.6 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 1.5 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 

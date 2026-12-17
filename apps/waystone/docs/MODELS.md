@@ -14,6 +14,9 @@ Units: downloads are in GB of 10^9 bytes, as the hosting site lists them; memory
 
 All entries are Apache-2.0 and need no sign-up to download. The catalog is
 `models/catalog.json`; `waystone models list` shows it with this device's fit and speed.
+Every model also has a card in `docs/models/`, written from the catalog and the measured
+results by `eval/model_cards.py`: what it is based on, who made it, its file and checksum,
+and what was measured here.
 
 | Tier | Model | Publisher (packager) | Parameters | Architecture | Context: max / default | Download | Memory it needs | Status here |
 |---|---|---|---|---|---|---|---|---|
@@ -25,6 +28,7 @@ All entries are Apache-2.0 and need no sign-up to download. The catalog is
 | Boulder | Qwen3.5-9B, Q4_K_M | Alibaba Qwen team (Unsloth) | 9B | As Pebble | 262k / 8k | 5.68 GB | 5.8 GB | Speed only |
 | Boulder Ternary | Ternary Bonsai 2 9B, Q2_0 | PrismML | 9B | Ternary | 262k / 8k | 2.56 GB | 2.9 GB | Speed only |
 | Flint | gpt-oss-20b, MXFP4 | OpenAI (ggml-org) | 21B, 3.6B active per token | Mixture of experts: 24 layers, 32 experts with 4 active per token, attention alternating between full and a 128-token window; always reasons, at an effort level Waystone sets | 131k / 8k | 12.11 GB | 11.7 GB | Trail code and debugging, speed |
+| Boulder MoE | Qwen3.6-35B-A3B, UD-Q2_K_XL | Alibaba Qwen team (Unsloth) | 35B, about 3B active per token | Mixture of experts, same family as Summit MoE, in Unsloth's dynamic 2-bit file | 262k / 8k | 12.29 GB | 12.1 GB | Trail code and debugging, speed |
 | Summit Ternary | Ternary Bonsai 2.5 27B, Q2_0 | PrismML (ternary re-training of Qwen3.8-27B) | 27B | Dense transformer, ternary | 262k / 8k | 7.67 GB | 7.8 GB or more | Catalogued only |
 | Summit | Qwen3.8-27B, UD-Q4_K_M | Alibaba Qwen team (Unsloth) | 27B | Dense transformer | 262k / 8k | 16.56 GB | 16.0 GB or more | Catalogued only |
 | Summit MoE | Qwen3.6-35B-A3B, UD-Q4_K_M | Alibaba Qwen team (Unsloth) | 35B, about 3B active per token | Mixture of experts | 262k / 8k | 22.13 GB | 21.2 GB or more | Catalogued only |

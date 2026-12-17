@@ -16,8 +16,10 @@ A 4B model in a 1.2 GB download for devices short on storage or RAM.
 | Architecture | Qwen3.5 hybrid transformer (gated linear-attention layers with full attention every fourth layer), text + optional vision projector; weights constrained to {-1, 0, +1} |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 1.21 GB, SHA-256 `64a5183b44921bdb5ac4a6f5f92007821d6ebe5c66997d3c147fd214ab9433d4` |
-| Memory needed | about 1.7 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 1.6 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 

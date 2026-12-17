@@ -363,6 +363,7 @@ mod tests {
             summary: String::new(),
             reasoning: Default::default(),
             sampling: None,
+            variant: None,
         }
     }
 

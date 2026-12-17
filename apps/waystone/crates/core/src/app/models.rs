@@ -144,6 +144,7 @@ pub fn imported_facts(m: &InstalledModel) -> CatalogModel {
         // having no reasoning switch at all (thinking is not listed in its capabilities).
         reasoning: if info.architecture.as_deref() == Some("gpt-oss") { crate::engine::ReasoningControl::Effort } else { Default::default() },
         sampling: None,
+        variant: None,
     }
 }
 
@@ -399,7 +400,7 @@ pub struct ModelView {
 /// The set suggested for a device: the largest regular model that fits comfortably, plus the
 /// regular model one tier below it so that easy requests have somewhere fast to go.
 fn recommended_set(views: &[ModelView], tier: Tier) -> Vec<String> {
-    let regular = |v: &&ModelView| v.in_catalog && v.model.role == Role::Chat && v.model.quant.starts_with("Q4") && v.model.active_params_b.is_none() && !v.model.name.contains(' ');
+    let regular = |v: &&ModelView| v.in_catalog && v.model.role == Role::Chat && v.model.variant.is_none();
     let mut fitting: Vec<&ModelView> = views.iter().filter(regular).filter(|v| v.assessment.fit == Fit::Good && v.model.tier <= tier).collect();
     fitting.sort_by(|a, b| b.model.params_b.total_cmp(&a.model.params_b));
     let mut out: Vec<String> = fitting.iter().take(2).map(|v| v.model.id.clone()).collect();

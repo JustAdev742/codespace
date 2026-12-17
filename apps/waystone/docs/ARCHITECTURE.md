@@ -116,6 +116,7 @@ interchangeable:
 | Cobble | Laptops | Qwen3.5-4B, Q4_K_M | 2.74 GB | Apache-2.0 |
 | Boulder | Desktops, 16 GB laptops | Qwen3.5-9B, Q4_K_M | 5.68 GB | Apache-2.0 |
 | Flint | Code and maths on 16 GB machines | gpt-oss-20b (OpenAI; mixture of experts, 3.6B of 21B parameters active per token), MXFP4 | 12.1 GB | Apache-2.0, plus OpenAI's one-line usage policy |
+| Boulder MoE | Code on 16 GB machines | Qwen3.6-35B-A3B (mixture of experts, about 3B active per token), Unsloth UD-Q2_K_XL | 12.3 GB | Apache-2.0 |
 | Summit | Workstations, 24 GB graphics cards | Qwen3.8-27B, Q4_K_M | 16.6 GB | Apache-2.0 |
 | Summit MoE | Workstations with 32 GB of memory | Qwen3.6-35B-A3B (mixture of experts, about 3B active per token), Q4_K_M | 22.1 GB | Apache-2.0 |
 | Quarry Embeddings | Semantic search (optional) | EmbeddingGemma 2, Q8_0 | 0.31 GB | Apache-2.0 |

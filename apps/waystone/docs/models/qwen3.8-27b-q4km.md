@@ -16,8 +16,10 @@ For 24 GB GPUs or 32 GB of RAM. Catalogued from its publisher's files; not yet m
 | Architecture | Qwen3.8 27B transformer |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 16.56 GB, SHA-256 `1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529` |
-| Memory needed | about 17.2 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 16.0 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 

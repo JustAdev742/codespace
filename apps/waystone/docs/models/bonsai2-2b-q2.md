@@ -16,8 +16,10 @@ A 2B model in a 0.55 GB download. Slower to read long prompts on today's CPU ker
 | Architecture | Qwen3.5 hybrid transformer (gated linear-attention layers with full attention every fourth layer), text + optional vision projector; weights constrained to {-1, 0, +1} |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 0.55 GB, SHA-256 `c2893fa6f951daee8b7263d5f49b455e57989ef56417a22125b03566dc560650` |
-| Memory needed | about 0.9 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 0.8 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 

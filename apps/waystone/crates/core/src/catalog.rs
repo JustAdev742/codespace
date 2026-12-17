@@ -75,6 +75,11 @@ pub struct CatalogModel {
     /// The publisher's recommended sampling, for models documented to need it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sampling: Option<crate::engine::Sampling>,
+    /// Set for a model beside its tier's main line: "lite", "ternary", "moe" or "reasoning".
+    /// The set suggested for a device is drawn from the main line only, so what a model is
+    /// called never decides what the app recommends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
 }
 
 impl CatalogModel {
@@ -287,6 +292,21 @@ mod tests {
             assert!(c.url(m).contains(&m.file.revision));
         }
         assert!(c.models.iter().any(|m| m.role == Role::Embed));
+        // The main line, which recommendations come from: one dense 4-bit chat model per tier.
+        let mut main_tiers = HashSet::new();
+        for m in &c.models {
+            match m.variant.as_deref() {
+                None if m.role == Role::Chat => {
+                    assert!(m.quant.starts_with("Q4") && m.active_params_b.is_none(), "{} is on the main line but is not a dense 4-bit model", m.id);
+                    assert!(main_tiers.insert(format!("{:?}", m.tier)), "two main-line models in the tier of {}", m.id);
+                }
+                None => {}
+                Some(v) => assert!(matches!(v, "lite" | "ternary" | "moe" | "reasoning"), "{} has unknown variant {v}", m.id),
+            }
+            if m.active_params_b.is_some() {
+                assert!(m.variant.is_some(), "{} is a mixture of experts, so it is not on the main line", m.id);
+            }
+        }
         assert!(c.get("nope").is_err());
         let first = &c.models[0];
         assert_eq!(c.by_sha256(&first.file.sha256.to_uppercase()).unwrap().id, first.id);

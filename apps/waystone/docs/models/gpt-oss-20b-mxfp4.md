@@ -16,8 +16,10 @@ Coding and maths model for machines with 16 GB of memory: OpenAI's open-weight g
 | Architecture | Mixture-of-experts transformer: 24 layers, 32 experts with 4 active per token, attention alternating between full and a 128-token sliding window |
 | Context window | up to 131,072 tokens; Waystone starts it at 8,192 |
 | Download | 12.11 GB, SHA-256 `27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901` |
-| Memory needed | about 12.6 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 11.7 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 

@@ -19,6 +19,8 @@ Smallest starter model. Fast everyday chat on phones with 4 GB of RAM.
 | Memory needed | about 0.8 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
 
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
+
 ## What Waystone did, and did not do
 
 Waystone did not train, fine-tune, merge or otherwise change this model. Pebble Lite is Waystone's name for the file above, used as Unsloth published it. The app downloads that exact revision, refuses the file unless its SHA-256 matches the one on this card, and runs it with llama.cpp on the device.

@@ -16,8 +16,10 @@ Mixture-of-experts: large-model knowledge with small-model compute per token. Ne
 | Architecture | Qwen3.6 mixture-of-experts transformer, 35B total with about 3B active per token |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 22.13 GB, SHA-256 `ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61` |
-| Memory needed | about 22.8 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 21.2 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
+
+Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.
 
 ## What Waystone did, and did not do
 
