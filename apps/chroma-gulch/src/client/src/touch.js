@@ -175,9 +175,32 @@ export class TouchControls {
     this.pad.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // the first touch says this is a touch screen; a real mouse or a game key says it is not
+    let keepChat = false, eatClick = 0;
+    const control = (n) => (n instanceof Element && n.closest('button, a[href], input, select, textarea, label, [role="button"], [tabindex]')) || n;
     window.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch' || e.pointerType === 'pen') this.setOn(true);
-      else if (e.pointerType === 'mouse') this.setOn(false);
+      eatClick = 0;
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        if (this.on) return;
+        this.setOn(true);
+        // The touch layout can put another control under the finger (a window held upright stacks the fire's panels
+        // another way), and the browser gives the tap's click to whatever is there when the finger lifts: a vote called
+        // on another rider. The tap that brings the layout in does nothing else then.
+        if (control(document.elementFromPoint(e.clientX, e.clientY)) !== control(e.target)) eatClick = performance.now() + 1500;
+      } else if (e.pointerType === 'mouse') {
+        keepChat = this.on && !!this.ui.hud && this.ui.hud.typing && this.ui.hud.inChat(e.target);
+        this.setOn(false);
+      }
+    }, true);
+    window.addEventListener('click', (e) => {
+      if (performance.now() < eatClick) { e.preventDefault(); e.stopImmediatePropagation(); }
+      eatClick = 0;
+    }, true);
+    // A mouse press on the chat being typed in, at the fire: the switch to the mouse's layout moves the chat out from under
+    // the pointer, and the browser gives the press to what it left behind, which would take the keyboard from the field.
+    // (Its click goes nowhere: the browser clicks only what the press and the release both found.)
+    window.addEventListener('mousedown', (e) => {
+      if (keepChat) e.preventDefault();
+      keepChat = false;
     }, true);
     // A tap with a second finger: a browser makes a click of a lone finger's tap only, so with a
     // thumb on the stick the map, chat and menu buttons would not answer. The click is made here.

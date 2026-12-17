@@ -24,7 +24,7 @@
   --shadow: 0 10px 30px rgba(20, 10, 4, 0.45);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sheet-w: clamp(min(24rem, 44vw), calc(97.6vw - 27rem), 37rem); /* the campfire's tally sheet: its whole table where the window leaves the stage 26rem beside it, narrower (the counts then scroll) where it does not; in rem so Big text grows it too */
-  --sheet-top: max(9vh, calc(1.4vh + 5.6rem)); /* and it starts below the HUD banner, even when a poll rule gives that a third line */
+  --sheet-top: max(9vh, calc(1.4vh + max(5.6rem, var(--banner-h, 0px) + 0.5rem))); /* and it starts below the HUD banner, even when a poll rule gives that a third line or a narrow window wraps it (hud.js measures it) */
   font-size: 16px;
 }
 :root.big-text { font-size: 19px; }
@@ -208,7 +208,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .hud-chat { position: absolute; left: 1.2vw; bottom: 13.5vh; width: 21rem; display: grid; gap: 0.2rem; }
 .hud-chat .log { display: flex; flex-direction: column; gap: 0.15rem; max-height: 22vh; overflow: hidden; } /* hud.js holds it at the newest line */
 .hud-chat.open .log { overflow-y: auto; pointer-events: auto; overscroll-behavior: contain; touch-action: pan-y; } /* open, it scrolls back through the night */
-.hud-chat .line { font-size: 0.95rem; text-shadow: 0 1px 3px #000, 0 0 2px #000; animation: toast-in 0.2s; }
+.hud-chat .line { font-size: 0.95rem; text-shadow: 0 1px 3px #000, 0 0 2px #000; animation: toast-in 0.2s; overflow-wrap: anywhere; } /* a word as long as the line breaks, rather than push the log sideways */
 .hud-chat .line b { font-weight: 600; }
 .hud-chat .line.old { opacity: 0; transition: opacity 1.2s; }
 .hud-chat input { pointer-events: auto; width: 100%; padding: 0.35rem 0.6rem; border-radius: 6px; border: 2px solid var(--plate-line); background: var(--plate); color: var(--paper); user-select: text; }
@@ -576,10 +576,11 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
    column scrolls. It starts below the banner, so what scrolls up goes out of sight rather than over the banner. */
 @media (orientation: portrait) and (max-width: 900px) {
   .campui { display: flex; flex-direction: column; gap: 0.6rem; top: var(--sheet-top); padding-top: 0; padding-bottom: max(2vh, env(safe-area-inset-bottom)); overflow-y: auto; }
-  /* the chat at a height of its own, in the column: a new line, or the chat opening, moves nothing under it. It gives up
-     room to the sheet below it, down to a few lines, rather than push the Vote buttons out of the window: its height
-     follows the window and the other cards, never what is said */
-  .camp-talk, .camp-talk:has(> .hud-chat.open) { flex: 0 1 calc(22vh + 2.4rem); min-height: 7rem; }
+  /* the chat at a height of its own, in the column, that follows the window alone: a new line, the chat opening, the
+     sheet folding or the stage growing moves nothing above or below it. Low enough to leave the Vote buttons room, tall
+     enough for the newest line at its longest (140 letters) and the line being typed. Scrolling the column never picks
+     a chat line to hold still, or each new line would move the column, and a click on a Vote button land on another */
+  .camp-talk { flex: none; height: max(7.5rem, calc(12vh + 2.4rem)); min-height: 0; overflow-anchor: none; }
   .camp-secret { width: auto; margin: 0; flex: none; }
   .camp-sheet { align-self: stretch; max-height: none; flex: 0 1 auto; min-height: 4rem; }
   .camp-bottom { flex: none; }
@@ -589,9 +590,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
   .hud.camp .hud-center { left: 0; }
   /* a window: the night's business first, under the card, and the whole sheet below it rather than a sliver of it.
      campfire.js puts the page in the same order, so Tab goes the way it is drawn */
-  :root:not(.touch) .camp-bottom { display: contents; } /* its talk and stage stand in the column themselves, so the talk can make room */
-  :root:not(.touch) .camp-talk, :root:not(.touch) .camp-stage { order: 1; }
-  :root:not(.touch) .camp-stage { flex: none; }
+  :root:not(.touch) .camp-bottom { order: 1; }
   :root:not(.touch) .camp-sheet { order: 2; flex: none; }
   :root.touch.phone .campui { top: calc(var(--sheet-top) + var(--tbar-h, 46px) + 8px); } /* the banner sits under the top buttons */
   #ui > .campui { pointer-events: auto; } /* it scrolls: a finger or a wheel between its cards moves it too, rather than falling through to the valley */

@@ -573,6 +573,8 @@ export function buildHud(ui) {
     },
     /** The chat is open and its field has the keyboard: what is typed goes there, not to the game or the fire. */
     get typing() { return chatOpen && document.activeElement === chatInput; },
+    /** node is part of the chat: its lines, its field or its Send button */
+    inChat: (node) => chat.contains(node),
     causeText: (c) => CAUSES[c] || c,
     gangName: (id) => (GANGS[id] ? GANGS[id].name : ''),
   };
@@ -593,7 +595,15 @@ export function buildHud(ui) {
     e.stopPropagation();
     if (e.key === 'Enter') api.closeChat(true); else if (e.key === 'Escape') api.closeChat(false);
   });
-  // on a touch screen, putting the keyboard away (or tapping the valley) is Esc; the chat changing places is not
-  chatInput.addEventListener('blur', () => { if (chatOpen && touchOn() && !moving) api.closeChat(false); });
+  // on a touch screen, putting the keyboard away (or a tap anywhere else) puts the chat away, and what was typed waits for it
+  // to open again; the chat changing places does not
+  chatInput.addEventListener('blur', () => { if (chatOpen && touchOn() && !moving) api.closeChat(false, true); });
+  // the banner's height, for what must start below it (app.css --sheet-top): a narrow window wraps it to more lines.
+  // Set only when it changes: a clock in the banner changes its width every second, and a change at the root restyles the page
+  let bannerH = -1;
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => {
+    const px = Math.ceil(top.offsetHeight);
+    if (px !== bannerH) { bannerH = px; document.documentElement.style.setProperty('--banner-h', `${px}px`); }
+  }).observe(top);
   return api;
 }

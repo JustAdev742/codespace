@@ -134,13 +134,51 @@ async function smallWindows(page, state) {
  *  once covered each other in any window under about 1000x600. Then: a new line in the talk moves nothing under the pointer,
  *  the Vote column pinned to a narrow sheet stays under its own heading, the emote menu opens over the panels, and a window
  *  held upright has the stage before the sheet in the page as on screen. The fire's clock stops while the window changes shape. */
+/** Held upright, the fire's panels stand in one column that scrolls. Scrolled down to the sheet, with the talk across the
+ *  column's top and the chat full (each new line drops the oldest), new lines move nothing: the browser once held a chat
+ *  line still on screen by scrolling the whole column, a line at a time, under a click aimed at a Vote button. And a click
+ *  on the fold of the tally sheet leaves the fold under the pointer, so a second click folds it back. */
+async function campfireColumn(page, where) {
+  const m = await page.evaluate(async () => {
+    const q = (sel) => document.querySelector(sel), col = q('.campui'), talk = q('.camp-talk'), hud = window.__cg.ui.hud;
+    const frame = () => new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    for (let i = 0; i < 32; i++) hud.chatLine('Rusty', `Line ${i}: I saw somebody by the crate`);
+    await frame();
+    const t = talk.getBoundingClientRect(), c = col.getBoundingClientRect();
+    col.scrollTop += t.top - c.top + t.height / 2;
+    await frame();
+    const scrolled = col.scrollTop, mark = () => [q('.camp-stage'), q('.camp-sheet'), q('.evidence .act button:not([hidden])')].map((k) => (k ? k.getBoundingClientRect().top : 0)), was = mark();
+    for (let i = 0; i < 3; i++) { hud.chatLine('Marge', `And another thing, ${i}`); await frame(); }
+    const now = mark(), out = { scrolled, after: col.scrollTop, moved: Math.max(...now.map((y, i) => Math.abs(y - was[i]))) };
+    col.scrollTop = 0;
+    const f = q('.camp-sheet .fold');
+    f.scrollIntoView({ block: 'nearest' });
+    const r = f.getBoundingClientRect();
+    out.fold = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return out;
+  });
+  check(`${where}: scrolled to the sheet, new chat lines move nothing`, m.scrolled > 0 && m.after === m.scrolled && m.moved < 0.5, JSON.stringify({ scrolled: m.scrolled, after: m.after, moved: m.moved }));
+  const fold = () => page.evaluate(([x, y]) => {
+    const f = document.querySelector('.camp-sheet .fold'), e = document.elementFromPoint(x, y);
+    return { open: f.getAttribute('aria-expanded'), under: !!e && (e === f || f.contains(e)) };
+  }, [m.fold.x, m.fold.y]);
+  await page.mouse.click(m.fold.x, m.fold.y);
+  await page.waitForTimeout(150);
+  const folded = await fold();
+  await page.mouse.click(m.fold.x, m.fold.y);
+  await page.waitForTimeout(150);
+  const back = await fold();
+  check(`${where}: the tally sheet's fold stays under the pointer, and a second click opens the sheet again`, folded.open === 'false' && folded.under && back.open === 'true' && back.under, JSON.stringify({ folded, back }));
+  await page.evaluate(() => { document.querySelector('.campui').scrollTop = 0; });
+}
+
 async function campfireWindows(page, state) {
   await page.evaluate(() => {
     window.__cg.net.local.stop();
     const hud = window.__cg.ui.hud;
     hud.chatLine('Rusty', 'I saw somebody by the crate before the birds came'); hud.chatLine('Marge', 'Not me. I was on the horse the whole way');
   });
-  for (const [w, h, what] of [...SIZES, [600, 800, 'a window held upright']]) {
+  for (const [w, h, what] of [...SIZES, [600, 800, 'a window held upright'], [360, 640, 'a phone-sized window held upright']]) {
     await page.setViewportSize({ width: w, height: h });
     await page.waitForTimeout(250);
     const m = await page.evaluate(() => {
@@ -220,6 +258,7 @@ async function campfireWindows(page, state) {
     check(`${state} at ${w}x${h}: a new line in the talk moves nothing under the pointer, and the Vote column${m.pinned ? ', pinned to the side,' : ''} stays under its own heading`, m.still && m.voteCol, JSON.stringify({ still: m.still, voteCol: m.voteCol }));
     check(`${state} at ${w}x${h}: the emote menu opens over the fire's panels, every emote in reach of the mouse`, m.allEmotes, m.emotes);
     if (m.upright) check(`${state} at ${w}x${h}: the stage comes before the sheet in the page, as it is drawn, so Tab takes it first`, m.order);
+    if (m.upright) await campfireColumn(page, `${state} at ${w}x${h}`);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(250);

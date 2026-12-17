@@ -7,8 +7,10 @@
 // the chat away; a finger on a title or lobby too tall for the screen scrolls it, wherever it lands
 // but a button, and a tap on the map marks a spot; an upright phone is asked to turn by a card that holds the focus; the banner and
 // the longest tips cover no panel and no button; and at the campfire, as the Cuckoo, the top
-// buttons, the chat, the vote and the stage's buttons can be seen and tapped, and a finger coming
-// back after the keyboard keeps the chat open with what was typed.
+// buttons, the chat, the vote and the stage's buttons can be seen and tapped, a finger coming
+// back after the keyboard keeps the chat open with what was typed, a mouse after the finger keeps
+// the keyboard in the chat, and the finger's first tap after the mouse clicks nothing the touch
+// layout moved under it.
 // It starts its own server unless given --url, and fails the run if any check fails.
 //   node tools/touch.mjs                                            # two phones and an iPad held both ways, every step
 //   node tools/touch.mjs --device "Pixel 7 landscape" --steps raid,fight --shots out/touch
@@ -510,8 +512,47 @@ async function play(devName, url) {
             await drag(3, talk.x, talk.y, talk.x, talk.y + 30, 240);
             await frames(3);
             const after = await ev(() => { const i = document.querySelector('.hud-chat input'); return { open: window.__cg.ui.hud.chatOpen, typing: document.activeElement === i, text: i.value, touch: window.__cg.touch.on }; });
-            await ev(() => window.__cg.ui.hud.closeChat(false));
             c('at the campfire a finger after the keyboard keeps the chat open and what was typed', keys && after.open && after.typing && after.text === 'half a thought at the fire' && after.touch, JSON.stringify({ keys, ...after }));
+            // a mouse after the finger: a press on the chat being typed in takes it back into the fire's column, keyboard and all
+            const field = await ev(() => { const r = document.querySelector('.hud-chat input').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+            await page.mouse.click(field.x, field.y);
+            await frames(3);
+            await page.keyboard.type(' and more');
+            const mouse = await ev(() => { const i = document.querySelector('.hud-chat input'); return { touch: window.__cg.touch.on, open: window.__cg.ui.hud.chatOpen, typing: document.activeElement === i, text: i.value, inColumn: !!i.closest('.campui') }; });
+            c('at the campfire a mouse on the chat after a finger keeps the keyboard in it', !mouse.touch && mouse.open && mouse.typing && mouse.text === 'half a thought at the fire and more' && mouse.inColumn, JSON.stringify(mouse));
+            // then a finger again, on a rider's Vote button: the tap that brings the touch layout back clicks nothing that
+            // layout put under the finger (held upright, it moves the sheet to the top of the column), and the chat it puts
+            // away keeps what was typed. What the tap asks of the game is held back, and only looked at.
+            const aim = await ev(() => {
+              for (const b of document.querySelectorAll('.evidence .act button')) {
+                if (b.hidden) continue;
+                b.scrollIntoView({ block: 'center', inline: 'nearest' });
+                const r = b.getBoundingClientRect();
+                if (r.width > 0 && r.top > 0 && r.bottom < innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b) return { x: r.left + r.width / 2, y: r.top + r.height / 2, name: b.getAttribute('aria-label') };
+              }
+              return null;
+            });
+            if (aim) {
+              await ev(() => {
+                const n = window.__cg.net;
+                window.__held = { acts: [], clicks: [] }; n.__act = n.act; n.act = (a) => window.__held.acts.push(a);
+                window.__heldClick = (e) => { const b = e.target.closest && e.target.closest('button'); window.__held.clicks.push(b ? b.getAttribute('aria-label') || b.textContent.trim().slice(0, 28) : e.target.tagName); };
+                document.addEventListener('click', window.__heldClick, true);
+              });
+              await tapAt(aim.x, aim.y, 80);
+              await frames(4);
+              await sleep(300);
+              const held = await ev(() => {
+                const n = window.__cg.net; n.act = n.__act; delete n.__act;
+                document.removeEventListener('click', window.__heldClick, true);
+                return { ...window.__held, touch: window.__cg.touch.on, open: window.__cg.ui.hud.chatOpen };
+              });
+              c('at the campfire the first tap after the mouse clicks nothing the touch layout moved under it', held.touch && held.clicks.every((n) => n === aim.name), JSON.stringify({ aimed: aim.name, ...held }));
+              await ev(() => window.__cg.ui.hud.openChat());
+              const back = await ev(() => document.querySelector('.hud-chat input').value);
+              c('at the campfire that tap puts the chat away and keeps what was typed', !held.open && back === 'half a thought at the fire and more', JSON.stringify({ open: held.open, back }));
+            } else c('at the campfire a Vote button to tap after the mouse', false, 'none in view');
+            await ev(() => { window.__cg.ui.hud.closeChat(false); window.__cg.touch.setOn(true); }); // the touch layout, for the steps after
           }
         }
         if (k < 3) await dbg('skip');
