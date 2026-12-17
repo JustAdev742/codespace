@@ -178,28 +178,39 @@ are cleaned up.
 - **How many.** The target is:
 
   `trafficBudget` (quality: low 20, medium 40, high 60, ultra 90) × multiplier (`?traffic=`,
-  `trafficDensity`) × `trafficLevel(hour)` × min(1, area / 5600)
+  `trafficDensity`) × `trafficLevel(hour)` × min(1, area / 3900)
 
-  - The hour curve runs from 1.0 in the rush hours (08:00, 17:00) to 0.06 at 03:00.
-  - *Area* is the lane-metres within reach of the player, each weighted by road class
-    (`CLASS_DENSITY`: freeway 1.5, arterial 1.35, highway 1.1, collector 0.85, local 0.36) and
-    by district density (`districtTraffic`).
-  - Downtown reaches the full budget. A country road at the same hour carries a handful of cars.
+  - The hour curve runs from 1.0 in the rush hours (08:00, 17:00) through 0.78–0.86 in the
+    working day to 0.06 at 03:00.
+  - *Area* is the lane-metres within 200 m of the centre of the area, each weighted by road
+    class (`CLASS_DENSITY`: freeway 1.5, arterial 1.35, highway 1.1, collector 0.85, local 0.36)
+    and by district density (`districtTraffic`).
+  - Downtown reaches the full budget (area about 4400). A country road at the same hour carries
+    a handful of cars.
 - **Which.** The six civilian models are weighted by district archetype and wealth
   (`modelWeights`): vans in industry and the port, the GT and the sports car in rich districts,
   small cars where money is short. Paint is weighted per model from realistic palettes (`PAINTS`):
   white, silver, grey and black dominate, with some colour, and the showy cars get showy colours.
   No police cars.
 - **Where.**
-  - Cars spawn on a lane picked by the same weights.
-  - The spawn distance is between 95 m + 4.5 s × the player's speed and 240 m.
+  - Cars spawn on a lane picked by the same weights, times a nearness factor
+    1 / (1 + (d / 120 m)²) of the lane's distance from the centre of the area: the budget goes
+    where it is seen.
+  - The spawn distance is at least 70 m + 4.5 s × the player's speed from the player and at
+    most 200 m from the centre of the area.
   - A car is placed only if the point is outside the view frustum, behind a building (raycast),
     or beyond 200 m, where a car is a few pixels.
   - The spawn area is centred 3.2 s ahead of a moving player (at most 130 m), so a fast drive
     finds cars ahead in both carriageways, freeways included.
-  - Cars are removed beyond 290 m and out of sight, or when there are more than the place and hour
-    call for (unseen).
+  - Cars are removed beyond 215 m from the centre of the area as soon as they are out of sight
+    (in a city the streets beyond the next block are hidden, and cars there were budget spent
+    where no one looks), beyond 290 m in any case, and when there are more than the place and
+    hour call for (unseen).
   - At start and after a jump, the street is filled at once.
+  - Measured downtown with the player on the pavement of Saltillo Avenue (quality high, 10:00,
+    four samples 30 s apart): cars within 150 m of the player went from 3–11 (mean 8.5) with
+    the plain share and the 240/290 m radii to 10–18 (mean 13) with the nearness factor and the
+    early recycling, for the same 43–46 cars in all.
 
 ## 5. Parked cars (`src/shared/sim/traffic/parking.ts`, `traffic/parking.ts`)
 
@@ -231,7 +242,12 @@ are cleaned up.
 - **Lamps.**
   - Above `night() > 0.32`, every car's headlights and tail lights are on. Traffic draws them
     with per-instance emissive lamps, halos and an additive pool of light on the road ahead
-    (`fleet.ts`).
+    (`fleet.ts`): shaped like dipped beams (dark under the bonnet, brightest a few metres ahead,
+    fanning out to most of the road, the kerb side reaching further), warm for halogen and cold
+    for LED lamps by model (`TrafficModel.beam`), and culled on its own so a car just behind the
+    camera still lights the road ahead of it. Traffic under physics keeps its pool. Under the
+    night exposure (3.1) a pool lifts dark asphalt from about 25 to 90 of 255; the first version
+    added 0.5 and painted white fans on the road.
   - Brake lights follow the agent's deceleration.
   - Indicators blink before turns and lane changes (`glow.ts` `blinkOn`, INDICATOR_COLOR), and
     hazards blink after a crash.

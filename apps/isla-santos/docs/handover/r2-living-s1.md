@@ -26,8 +26,18 @@ Branch `r2/living-s1`. Keep this file current. Design, measured costs and limits
 - docs/LIVING_WORLD.md: design, measured costs (kinematic tier at 0/20/40/60/90 cars, a physics
   car, lane graph build and memory, the soak), limits. docs/VEHICLES.md brought up to date.
 
+## Since the restart (17 Dec)
+- Checked the saved state: typecheck, unit suite (479 passed, 50 skipped without PostgreSQL),
+  browser suite (12 passed, 15 min) and `tools/check-demo.mjs` (28 checks) all pass.
+- Night: headlight pools were white fans under the real night exposure; now dipped-beam shaped,
+  a fifteenth as bright, halogen or LED colour per model, culled on their own, and kept by
+  traffic under physics.
+- Population: new cars favour streets near the player and unseen cars beyond 215 m are recycled,
+  so the budget is where it is seen (cars within 150 m downtown: mean 8.5 -> 13 of 43-46).
+  Working-day traffic level raised (0.70-0.78 -> 0.78-0.86).
+
 ## In progress
-- Finishing checks: full unit suite (passes), browser suite, tools/check-demo.mjs.
+- Final checks after the last merge of the principal's branch.
 
 ## Next (stage 2 and later)
 - People: put each person's appearance behind a small description (body or model, clothing
