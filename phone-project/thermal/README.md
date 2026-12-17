@@ -11,7 +11,10 @@ a physical phone.** Results: `results/thermal.json`, `results/skin_temperature.p
 The heat sources sit where the board puts them: the SoC, charger and radio footprints are read
 from the board placement through `mechanical/params.py`, the same file the mechanical model uses.
 (An earlier version placed the SoC by hand, 9 mm from where the board has it; the results moved by
-a few percent when that was corrected.)
+a few percent when that was corrected.) The 0.35 W of the power ICs is spread over the five
+core-rail regulators round the SoC (U40–U44, TI TPS6287x) as well as the always-on and platform
+PMICs and the two chargers; before the core rails had their own regulators it sat on the PMICs
+alone, and moving it changed the results by at most 0.01 W and 2 seconds.
 
 ## Sustained SoC power at a 43 °C skin limit
 
@@ -20,7 +23,7 @@ The rest of the phone is assumed to dissipate 1.7 W.
 | Ambient | Graphite only | With the 114 × 53 mm vapour chamber |
 |---|---:|---:|
 | 25 °C | 2.1 W | **2.9 W** |
-| 35 °C | 0.15 W | 0.37 W |
+| 35 °C | 0.16 W | 0.38 W |
 
 The second row is the uncomfortable one: in a 35 °C room a hand-held phone that must stay under
 43 °C at the skin has almost no budget for the SoC, with or without a vapour chamber. Every phone
@@ -31,9 +34,9 @@ project is a 25 °C figure.
 
 | | 6 W | 8 W |
 |---|---:|---:|
-| Graphite only | 53 | 28 |
+| Graphite only | 53 | 29 |
 | Vapour chamber | 335 | 211 |
-| Vapour chamber + 600 J phase-change buffer | 501 | 336 |
+| Vapour chamber + 600 J phase-change buffer | 501 | 337 |
 
 The phase-change buffer buys about two minutes and no steady-state gain for roughly 3 cm³ that the
 battery could use instead; it was rejected.

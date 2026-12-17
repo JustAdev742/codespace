@@ -168,7 +168,7 @@ Ten further ideas were tested or analysed and rejected; the register lists each 
 5. **Area, frequency and power of the SoC** are budgets. The only synthesis was of the project's own
    small blocks on a research library.
 6. **Hot weather.** The 2.9 W sustained figure is for 25 °C. At 35 °C ambient the same model leaves
-   0.37 W for the SoC under a 43 °C skin limit (`thermal/README.md`).
+   0.38 W for the SoC under a 43 °C skin limit (`thermal/README.md`).
 7. **The board is routed only by machine**: 20 pins open, NAND control pins and the 1.8 V
    regulator's feedback among them, NAND lanes matched only to 1.6–16.6 ps (the PHY's deskew is
    specified to take the rest), no impedance control, and of current only the core rails' DC drop. The ball map is preliminary, one

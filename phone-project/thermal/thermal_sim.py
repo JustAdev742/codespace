@@ -68,8 +68,10 @@ def on_board(ref: str, margin_mm: float = 0.0):
 SOC = on_board("U1")                       # 13 x 13 mm package, where the board places it
 OTHER_SOURCES = {                           # W, spread evenly over the listed footprints
     "display": (0.9, [(0.0, LX, 0.0, LY)], "front"),
-    # core and platform power ICs and the two chargers, each with the inductors around it
-    "pmic_charger": (0.35, [on_board(r, 2.0) for r in ("U3", "U4", "U5", "U6")], "mid"),
+    # the five core-rail regulators (U40-U44, TI TPS6287x, round the SoC), the always-on and
+    # platform PMICs and the two chargers, each with the inductors around it
+    "pmic_charger": (0.35, [on_board(r, 2.0) for r in ("U40", "U41", "U42", "U43", "U44",
+                                                         "U3", "U4", "U5", "U6")], "mid"),
     # modem baseband, transceiver and the three power-amplifier modules
     "modem_rf": (0.45, [on_board(r, 1.0) for r in ("U12", "U14", "U16", "U17", "U18")], "mid"),
 }

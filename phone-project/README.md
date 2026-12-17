@@ -139,8 +139,8 @@ a script in this directory; none is a hardware measurement.
 | Supply droop on a 5 A start (ngspice, the board's regulator modelled from its datasheet) | 20.3 mV | **6.4 mV** (11.5 mV at the worst tolerance corner) | the same |
 | Battery: reading / video / 4K camera / gaming / AI generation (hours) | 19.0 / 24.9 / 8.2 / 4.5 / 7.7 | 20.6 / 26.3 / 9.2 / 4.5 / 8.4 | as rev B |
 
-- **Sustained power:** the skin-temperature model holds the SoC at 2.92 W with a 43 °C skin limit
-  in a 25 °C room, and at 0.37 W in a 35 °C room (`thermal/results/thermal.json`).
+- **Sustained power:** the skin-temperature model holds the SoC at 2.93 W with a 43 °C skin limit
+  in a 25 °C room, and at 0.38 W in a 35 °C room (`thermal/results/thermal.json`).
 - **Cost:** two thirds of the large-scale total rests on estimates
   ([`manufacturing/cost-breakdown.md`](manufacturing/cost-breakdown.md)). Making one rev B SoC costs
   about US$25 (rev A's: US$21); creating it costs US$150–400 million. Rev B with rev A's memory costs
