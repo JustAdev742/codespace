@@ -405,6 +405,75 @@ fn bare_assert_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?m)^[ \t]*(assert[ \t]+[^\n`]*\([^\n`]*?)[ \t;]*$").unwrap())
 }
 
+fn defined_function_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?m)^[ \t]*(?:async[ \t]+)?def[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(").unwrap())
+}
+
+/// A docstring line giving an example in one of the forms people write besides doctest:
+/// `f(2) == 4`, `f(2) ➞ 4`, `f(2) => 4`, `f(2) -> 4`, `f(2) ==> 4`, `f(2) → 4`.
+fn docstring_example_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^[ \t]*([A-Za-z_][A-Za-z0-9_]*)(\(.*\))[ \t]*(?:==>|==|➞|=>|->|→)[ \t]*(.+?)[ \t]*$").unwrap())
+}
+
+/// The expected value of a docstring example, cleaned of what is not Python: an explanation
+/// before the result ("1 + 9 + 0 = 10" keeps "10"), a comment, a closing full stop, and
+/// lower-case `true`, `false` and `null`. A value the runner still cannot evaluate is skipped
+/// there, never counted.
+fn example_value(raw: &str) -> Option<String> {
+    let mut v = raw.trim();
+    if let Some(i) = v.find(" #") {
+        v = v[..i].trim();
+    }
+    if !v.contains('"') && !v.contains('\'') {
+        // The last `=` that is not part of `==`, `<=`, `>=` or `!=` starts the result.
+        let b = v.as_bytes();
+        let last = (0..b.len()).rev().find(|&i| b[i] == b'=' && (i == 0 || !b"=<>!".contains(&b[i - 1])) && b.get(i + 1) != Some(&b'='));
+        if let Some(i) = last {
+            v = v[i + 1..].trim();
+        }
+    }
+    v = v.trim_end_matches([',', ';']);
+    if v.ends_with('.') && !v[..v.len() - 1].ends_with(|c: char| c.is_ascii_digit()) {
+        v = &v[..v.len() - 1];
+    }
+    let v = match v.to_ascii_lowercase().as_str() {
+        "true" => "True",
+        "false" => "False",
+        "null" | "none" => "None",
+        _ => v,
+    };
+    (!v.is_empty()).then(|| v.to_string())
+}
+
+/// Examples in a code stub's docstring, as (call, expected value) pairs. Only calls to a
+/// function the block itself defines count, so an arrow in other text is not read as a test;
+/// doctest lines (`>>>`) are left to the doctest runner.
+fn docstring_examples(code: &str) -> Vec<(String, String)> {
+    let names: Vec<&str> = defined_function_re().captures_iter(code).map(|c| c.get(1).unwrap().as_str()).collect();
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for line in code.lines() {
+        // An example can share its line with the docstring's opening quotes.
+        let line = line.trim_start().trim_start_matches("\"\"\"").trim_start_matches("'''");
+        if line.starts_with(">>>") {
+            continue;
+        }
+        if let Some(c) = docstring_example_re().captures(line) {
+            if !names.contains(&&c[1]) {
+                continue;
+            }
+            if let Some(want) = example_value(&c[3]) {
+                out.push((format!("{}{}", &c[1], c[2].trim_end()), want));
+            }
+        }
+    }
+    out
+}
+
 /// Collect the tests a request carries. `lenient` also reads plain statements of behaviour
 /// ("`f(2)` returns `4`") as expectations. That is right when new code is being asked for; in
 /// a bug report the same words usually describe what goes wrong, so there only wording that
@@ -413,6 +482,15 @@ pub fn test_material(prompt: &str, lenient: bool) -> TestMaterial {
     let mut m = TestMaterial::default();
     for b in extract_blocks(prompt) {
         let python = matches!(b.lang.as_str(), "" | "python" | "py" | "python3" | "pycon" | "doctest" | "pytest");
+        if python && lenient {
+            // A stub for new code whose docstring states examples: the user's own tests. In a
+            // bug report the quoted code is the buggy one, so its docstring is left alone.
+            for pair in docstring_examples(&b.code) {
+                if m.expectations.len() < 16 && !m.expectations.contains(&pair) {
+                    m.expectations.push(pair);
+                }
+            }
+        }
         if python && test_block_re().is_match(&b.code) && m.blocks.len() < 6 && b.code.len() <= 20_000 {
             m.blocks.push(b.code);
         }
@@ -495,11 +573,25 @@ def _run(label, fn):
     if msg:
         _failed.append(msg[:400])
 
-def _compare(src_left, src_right, ns, label=None):
+def _same(got, want, loose):
+    if got == want:
+        return True
+    if not loose:
+        return False
+    # Examples written in prose or a docstring are informal about containers: `[1, 2]` for a
+    # tuple, `("Venus")` for a one-item tuple. A real assert keeps Python's own equality.
+    seq = (list, tuple)
+    if isinstance(got, seq) and isinstance(want, seq):
+        return list(got) == list(want)
+    if isinstance(got, seq) and len(got) == 1 and not isinstance(want, seq):
+        return got[0] == want
+    return False
+
+def _compare(src_left, src_right, ns, label=None, loose=False):
     def go():
         got = eval(src_left, ns)
         want = eval(src_right, ns)
-        return None if got == want else src_left + " returned " + _short(got) + ", expected " + _short(want)
+        return None if _same(got, want, loose) else src_left + " returned " + _short(got) + ", expected " + _short(want)
     _run(label or src_left, go)
 
 def _assert_node(node, src, ns):
@@ -538,6 +630,11 @@ def _block(src):
     if examples:
         for ex in examples:
             source, want = ex.source.strip(), ex.want.strip()
+            # Parsed from the whole stub, the last example of a docstring takes the closing
+            # quotes as part of its output; they are the docstring's, not the example's.
+            for _q in ('\"\"\"', "'''"):
+                if want.endswith(_q):
+                    want = want[: -len(_q)].rstrip()
             try:
                 tree = _ast.parse(source)
             except SyntaxError:
@@ -623,7 +720,7 @@ for _call, _want in _material.get("expectations", []):
         eval(_want, dict(_base))
     except Exception:
         continue
-    _compare(_call, _want, dict(_base))
+    _compare(_call, _want, dict(_base), loose=True)
 for _span in _material.get("spans", []):
     _text = _span if _span.startswith("assert") else "assert " + _span
     try:
@@ -1058,6 +1155,75 @@ mod tests {
         assert_eq!((run.ran, run.failures), (2, 2), "{run:?}");
         let run = runner.python_user_tests(good, &test_material(cls, false)).await.unwrap().expect("tests ran");
         assert_eq!((run.ran, run.failures), (2, 0), "{run:?}");
+    }
+
+    #[test]
+    fn reads_examples_from_a_stubs_docstring() {
+        let stub = concat!(
+            "Write this function:\n```python\n",
+            "def will_it_fly(q, w):\n    '''\n    Example:\n",
+            "    will_it_fly([1, 2], 5) \u{279e} False\n",
+            "    will_it_fly([3], 5) \u{279e} True\n    '''\n\n",
+            "def fruit(s, n):\n    \"\"\"fruit(\"5 apples and 6 oranges\", 19) ->19 - 5 - 6 = 8\n",
+            "    fruit(\"2 apples\", 3) == 1.\n",
+            "    is_power(1, 4) => true\n",
+            "    other(2) == 3\n",
+            "    >>> fruit(\"0 apples\", 1)\n    1\n    \"\"\"\n```"
+        );
+        let m = test_material(stub, true);
+        let pairs: Vec<(&str, &str)> = m.expectations.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        assert_eq!(
+            pairs,
+            [("will_it_fly([1, 2], 5)", "False"), ("will_it_fly([3], 5)", "True"), ("fruit(\"5 apples and 6 oranges\", 19)", "8"), ("fruit(\"2 apples\", 3)", "1.")],
+            "only calls to functions the stub defines, cleaned to Python values; doctest lines are left to the doctest runner"
+        );
+        // The doctest line still makes the block itself test material.
+        assert_eq!(m.blocks.len(), 1);
+        // In a bug report the quoted code is the buggy one: its docstring is not read as tests.
+        assert!(test_material(stub, false).expectations.is_empty());
+        assert_eq!(example_value("1 + 9 + 0 + 0 = 10").as_deref(), Some("10"));
+        assert_eq!(example_value("x <= 3").as_deref(), Some("x <= 3"));
+        assert_eq!(example_value("\"a = b\"").as_deref(), Some("\"a = b\""));
+        assert_eq!(example_value("[1, 2]  # sorted").as_deref(), Some("[1, 2]"));
+        // A full stop after a number is kept: `1.` is the float 1.0, which equals 1.
+        assert_eq!(example_value("True.").as_deref(), Some("True"));
+    }
+
+    #[tokio::test]
+    async fn docstring_examples_judge_a_solution() {
+        let runner = CodeRunner::new(Sandbox::detect(&[]));
+        if let Some(why) = runner.python_unavailable() {
+            eprintln!("SKIPPED: {why}");
+            return;
+        }
+        let stub = concat!(
+            "```python\ndef double_the_difference(lst):\n    '''\n",
+            "    double_the_difference([1, 3, 2, 0]) == 1 + 9 + 0 + 0 = 10\n",
+            "    double_the_difference([-1, -2, 0]) == 0\n",
+            "    double_the_difference([9, -2]) == 81\n",
+            "    is_happy(a) => False\n    '''\n```"
+        );
+        let material = test_material(stub, true);
+        let good = "def double_the_difference(lst):\n    return sum(x * x for x in lst if isinstance(x, int) and x > 0 and x % 2 == 1)\n";
+        let run = runner.python_user_tests(good, &material).await.unwrap().expect("tests ran");
+        // `is_happy(a)` calls nothing the stub defines: it is not read as a test at all.
+        assert_eq!((run.ran, run.failures), (3, 0), "{run:?}");
+        // A doctest that ends its docstring: the closing quotes are not part of its output.
+        let doctests = test_material("```python\ndef inc(x):\n    \"\"\"\n    >>> inc(1)\n    2\n    >>> inc(2)\n    3\n    \"\"\"\n\ndef dec(x):\n    '''\n    >>> dec(3)\n    2'''\n```", true);
+        let run = runner.python_user_tests("def inc(x):\n    return x + 1\n\ndef dec(x):\n    return x - 1\n", &doctests).await.unwrap().expect("tests ran");
+        assert_eq!((run.ran, run.failures), (3, 0), "{run:?}");
+        // Informal containers in a stated example: `(\"Venus\")` for a one-item tuple, a list for a tuple.
+        let planets = test_material("```python\ndef bf(a, b):\n    '''\n    bf(\"Earth\", \"Mercury\") ==> (\"Venus\")\n    bf(\"Mars\", \"Earth\") ==> [\"Mars\"]\n    '''\n```", true);
+        let tuple_fn = "def bf(a, b):\n    return ('Venus',) if a == 'Earth' else ('Mars',)\n";
+        let run = runner.python_user_tests(tuple_fn, &planets).await.unwrap().expect("tests ran");
+        assert_eq!((run.ran, run.failures), (2, 0), "{run:?}");
+        let exact = test_material("```python\nassert bf('Earth', 'Mercury') == ['Venus']\n```", false);
+        let run = runner.python_user_tests(tuple_fn, &exact).await.unwrap().expect("tests ran");
+        assert_eq!((run.ran, run.failures), (1, 1), "a written assert keeps Python's equality: {run:?}");
+        let bad = "def double_the_difference(lst):\n    return sum(x * x for x in lst)\n";
+        let run = runner.python_user_tests(bad, &material).await.unwrap().expect("tests ran");
+        assert_eq!((run.ran, run.failures), (3, 3), "{run:?}");
+        assert!(run.failed.iter().any(|f| f.contains("double_the_difference([1, 3, 2, 0]) returned 14, expected 10")), "{run:?}");
     }
 
     #[tokio::test]
