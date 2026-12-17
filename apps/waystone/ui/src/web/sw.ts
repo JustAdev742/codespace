@@ -103,7 +103,8 @@ async function install(): Promise<void> {
     }
   };
   await Promise.all([work(), work(), work(), work()]);
-  // The catalog, best effort: the app also keeps the copy it read last in IndexedDB.
+  // The catalog and the images, best effort: the app keeps the catalog it read last in
+  // IndexedDB too, and an image missing offline only leaves an icon out.
   for (const path of manifest.networkFirst) {
     try {
       const response = await fetch(at(path), { cache: 'no-cache', credentials: 'same-origin' });

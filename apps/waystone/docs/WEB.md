@@ -58,9 +58,10 @@ request to any other host fails the test.
 - **Who controls the code.** The app's code comes from the site that serves it. Whoever can
   publish to that site can change the app, and installed copies offer that version as an
   update. For the published copy, that is anyone who can push to the repository's `main`
-  branch or change the Render service that builds it ("Publish it" below). The SHA-256 list in `sw.js` keeps each version whole and uncorrupted, but it is
-  not a signature, because it comes from the same site. You choose when to reload into an
-  update, but nothing reviews it for you.
+  branch or change the Render service that builds it ("Publish it" below). The SHA-256 list
+  in `sw.js` keeps each version whole and uncorrupted (the catalog and the images aside, see
+  "Offline"), but it is not a signature, because it comes from the same site. You choose when
+  to reload into an update, but nothing reviews it for you.
 - **Who can read the data.** Browsers keep IndexedDB, the private file system and the
   cache per *origin*: scheme plus host, without the path. The published copy has a host name
   of its own, so no other page can read its conversations, memories and models. A copy under
@@ -104,7 +105,11 @@ In offline mode Waystone does not look for updates itself. The browser may still
 
 After the first visit the service worker has stored the app, and it opens with no network.
 Conversations are in the browser, so they read as before, and an installed model can answer.
-Only the model catalog is fetched network-first; offline, the stored copy is used.
+The model catalog and the images (the Home Screen icons) are fetched network-first, and the
+stored copy is used offline. They are not checked against a hash: the catalog changes on its
+own, and Render's network recompresses PNG files (Cloudflare Polish; the response says
+`cf-polished`). When the worker still checked the icons, that kept it from installing at all,
+so the published app had no offline use and one thread.
 
 ## Several threads on a static host
 
@@ -230,12 +235,17 @@ Render builds it from this repository's `main` branch, with root directory
 npm ci --include=dev && WAYSTONE_BUILD_ID="$(git log -1 --format=%h --abbrev=12 -- . ../models/catalog.json 2>/dev/null || printf %.12s "$RENDER_GIT_COMMIT")" npm run build:web
 ```
 
-- Render builds and publishes every commit to `main` that changes a file under
-  `apps/waystone/ui`. A commit that changes only `apps/waystone/models/catalog.json` is
-  outside that folder and starts no build: deploy by hand in Render after one.
+- Render is not told about pushes to this repository (its GitHub app is not installed on
+  it), so every deploy is started by hand: in Render, **Manual Deploy**, then **Deploy latest
+  commit**. With the app installed, Render would build each commit to `main` that changes a
+  file under `apps/waystone/ui`; a commit that changes only
+  `apps/waystone/models/catalog.json` would still need a deploy by hand.
 - Render clones only the latest commit, so the label in Settings is the commit it built.
 - Render's network keeps a copy of each file for up to five minutes (`s-maxage=300`), so a
   new version can take that long to reach installed copies, which then offer the update.
+- Render's network recompresses PNG files after their first requests, so the icons a device
+  gets are not the build's bytes. The worker does not check images for that reason
+  ("Offline").
 - `.github/workflows/waystone-web.yml` checks every change to the app: lint, types, unit
   tests, the build, and both browser tests, in Chromium on Linux and WebKit on macOS. It
   publishes nothing. The repository's GitHub Pages site serves other projects and is left
@@ -256,8 +266,9 @@ WAYSTONE_E2E_MODEL=/path/to/Qwen3.5-0.8B-Q4_K_M.gguf npm run test:e2e:pwa
 ```
 
 builds a second version of the app, then drives Chromium (Playwright) at 390 by 844 pixels
-with an iPhone's safe areas. The test server behaves like GitHub Pages: no custom headers,
-ten-minute caching, and the site's `404.html` for unknown addresses. The test:
+with an iPhone's safe areas. The test server behaves like a static host such as Render or
+GitHub Pages: no custom headers, ten-minute caching, the site's `404.html` for unknown
+addresses, and PNG files changed on the way, as Render's network changes them. The test:
 
 1. opens the app once: the manifest, icons and iPhone tags load from the base path,
    Chromium finds the app installable, and the worker stores the version;
@@ -348,6 +359,7 @@ None of these timings says anything about an iPhone.
 | Manifest, icons, iPhone tags, at the root of a host name and under a sub-path | Verified in Chromium and in WebKit 26.6; Chromium reports the app installable |
 | A model loads and answers in WebKit, Safari's engine | Verified in WebKit 26.6 on macOS, on the processor: the main build on 2 threads and the compat build on one |
 | Service worker: stores the version whole, serves offline, updates on request | Verified in Chromium and in WebKit 26.6 (offline in WebKit: the test server refusing every connection) |
+| The worker installs when the host's network changes PNG files, as Render's does | Verified in Chromium, along both its own and WebKit's paths; the unchanged worker never installed in that test |
 | Models and conversations survive an update | Verified in Chromium and in WebKit 26.6 |
 | Reload now waits for a new worker that is slow to take over | Verified in Chromium (old worker kept busy for 8 s); WebKit 26.6 did the same, recorded rather than required |
 | Messages for a model too large for memory and for too little storage | Verified in Chromium and in WebKit 26.6, with the reported memory and storage set by the test |

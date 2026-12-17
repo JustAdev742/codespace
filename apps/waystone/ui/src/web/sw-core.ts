@@ -3,7 +3,8 @@
 //
 // The worker serves one version of the app at a time from one cache. Every file of that
 // version is listed with its SHA-256 by the build (build/web-app.ts) and checked when it is
-// stored, so a device never mixes files of two versions. Model files are not here: they live
+// stored, so a device never mixes files of two versions. The catalog and the images are the
+// exceptions: read from the network first, kept for offline use, not checked. Model files are not here: they live
 // in the origin private file system, which the worker never touches, so they survive updates.
 
 /** One file of the build, relative to the app's base path. */
@@ -23,7 +24,8 @@ export interface SwManifest {
   shell: PrecacheEntry[];
   /** The two llama.cpp builds. A device stores the one it runs and fetches the other only if asked. */
   wasm: { main: PrecacheEntry; compat: PrecacheEntry };
-  /** Read from the network first and kept for offline use (the model catalog). Not checked against a hash. */
+  /** Read from the network first and kept for offline use: the model catalog, and the images,
+   *  which a CDN may re-encode. Not checked against a hash. */
   networkFirst: string[];
   /** The page's Content-Security-Policy, sent again as a header so workers get it too. */
   csp: string;
@@ -50,7 +52,7 @@ export type Route =
   | { kind: 'index' }
   /** A file of this version: from the cache, checked against its hash when first stored. */
   | { kind: 'precached'; entry: PrecacheEntry }
-  /** The catalog: the network when it answers, the stored copy when not. */
+  /** The catalog and the images: the network when it answers, the stored copy when not. */
   | { kind: 'network-first'; path: string };
 
 const PASS: Route = { kind: 'pass' };
