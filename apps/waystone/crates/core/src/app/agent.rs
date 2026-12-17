@@ -190,6 +190,45 @@ struct Agent<'a> {
     /// Longest tool result passed back to the model, in characters.
     result_chars: usize,
     command_timeout: Duration,
+    /// The user declined a command: the assistant is not sent back to run one.
+    declined_run: bool,
+    /// Reasons it was sent back to check its change: (the last check failed, edits made then).
+    nudged: Vec<(bool, usize)>,
+}
+
+/// At most this many times per turn is the assistant sent back to check its change.
+const MAX_NUDGES: u32 = 2;
+
+/// What to say when the assistant wants to finish but nothing confirms its change: it
+/// changed files and ran no build or test since, or the last one failed. None when the
+/// change is confirmed, nothing was changed, the user declined running commands, or the
+/// same reason was already given for the same state.
+fn unchecked_ask(edits: usize, declined_run: bool, last_check: Option<&(String, bool, Option<i32>, usize)>, nudged: &[(bool, usize)]) -> Option<(bool, String)> {
+    if edits == 0 || declined_run {
+        return None;
+    }
+    let (failed, ask) = match last_check {
+        Some((_, true, _, edits_before)) if *edits_before == edits => return None,
+        Some((command, false, _, edits_before)) if *edits_before == edits => (
+            true,
+            format!(
+                "Before you finish: the last check you ran after your change, `{}`, failed. Fix the cause and run it again. \
+                 Then reply with your full summary: what you changed and what you checked. If it cannot pass, say why.",
+                clip(command, 120)
+            ),
+        ),
+        _ => (
+            false,
+            "Before you finish: you changed files, but nothing has been run since your last change to show that it works. \
+             If the project has tests or a build, run them now with the run tool and fix anything that fails. \
+             Then reply with your full summary: what you changed and what you checked. If there is nothing to run, repeat your summary and say so."
+                .to_string(),
+        ),
+    };
+    if nudged.contains(&(failed, edits)) {
+        return None;
+    }
+    Some((failed, ask))
 }
 
 impl Agent<'_> {
@@ -464,7 +503,10 @@ impl Agent<'_> {
             };
             match self.approve(request, &summary).await {
                 Ok(word) => word,
-                Err(used) => return used,
+                Err(used) => {
+                    self.declined_run |= used.approval == Some("denied");
+                    return used;
+                }
             }
         };
         let run = workspace::run_command(self.app.sandbox(), &self.root, &command, self.command_timeout);
@@ -491,6 +533,10 @@ impl Agent<'_> {
             }
             Err(e) => Used { approval: Some(approval), ..Used::error(e) },
         }
+    }
+
+    fn unchecked_ask(&self) -> Option<(bool, String)> {
+        unchecked_ask(self.edits, self.declined_run, self.last_check.as_ref(), &self.nudged)
     }
 
     async fn git_diff(&self) -> Used {
@@ -650,6 +696,8 @@ impl App {
             last_check: None,
             result_chars: (budget * 3 / 4).clamp(1200, 8000),
             command_timeout,
+            declined_run: false,
+            nudged: Vec::new(),
         };
 
         let mut stage = Stage {
@@ -694,7 +742,7 @@ impl App {
             }
         };
 
-        'rounds: for _round in 0..max_rounds {
+        'rounds: for round in 0..max_rounds {
             if cancel.is_cancelled() {
                 stopped = true;
                 break;
@@ -714,6 +762,19 @@ impl App {
                 break;
             }
             if outcome.tool_calls.is_empty() {
+                // Wanting to finish with an unconfirmed change: send it back once to check,
+                // while there are rounds enough to run something, fix it and report.
+                let complete = !outcome.content.trim().is_empty() && outcome.finish != Finish::Length;
+                if complete && agent.trace.nudges < MAX_NUDGES && max_rounds - round > 3 {
+                    if let Some((failed, ask)) = agent.unchecked_ask() {
+                        agent.trace.nudges += 1;
+                        agent.nudged.push((failed, agent.edits));
+                        emit(TurnEvent::Reset { reason: if failed { "The last check failed; asking the assistant to fix it before finishing.".into() } else { "Asking the assistant to check its change before finishing.".into() } });
+                        messages.push(ChatMessage::assistant(outcome.content.clone()));
+                        messages.push(ChatMessage::user(ask));
+                        continue;
+                    }
+                }
                 content = outcome.content;
                 cut_off = outcome.finish == Finish::Length;
                 finished = !content.trim().is_empty();
@@ -856,6 +917,30 @@ mod tests {
         // Every call still has its result, in order.
         let ids: Vec<String> = messages.iter().filter(|m| m.role == "tool").filter_map(|m| m.tool_call_id.clone()).collect();
         assert_eq!(ids, vec!["c0", "c1", "c2", "c3", "c4"]);
+    }
+
+    #[test]
+    fn an_unconfirmed_change_is_sent_back_once_for_each_reason() {
+        let check = |ok: bool, edits_before: usize| ("python -m pytest -q".to_string(), ok, Some(i32::from(!ok)), edits_before);
+        // Nothing changed, or the user declined running commands: finish as asked.
+        assert_eq!(unchecked_ask(0, false, None, &[]), None);
+        assert_eq!(unchecked_ask(2, true, None, &[]), None);
+        // Changed, and nothing run since: ask for a check.
+        let (failed, ask) = unchecked_ask(2, false, None, &[]).unwrap();
+        assert!(!failed && ask.contains("run them now"), "{ask}");
+        let older = check(true, 1);
+        assert_eq!(unchecked_ask(2, false, Some(&older), &[]).map(|(f, _)| f), Some(false));
+        // Confirmed after the last change: nothing to ask.
+        let passed = check(true, 2);
+        assert_eq!(unchecked_ask(2, false, Some(&passed), &[]), None);
+        // Failed after the last change: ask for a fix, naming the command.
+        let failing = check(false, 2);
+        let (failed, ask) = unchecked_ask(2, false, Some(&failing), &[]).unwrap();
+        assert!(failed && ask.contains("`python -m pytest -q`"), "{ask}");
+        // The same reason is not given twice for the same state, but new edits reopen it.
+        assert_eq!(unchecked_ask(2, false, Some(&failing), &[(true, 2)]), None);
+        assert_eq!(unchecked_ask(2, false, None, &[(false, 2)]), None);
+        assert!(unchecked_ask(3, false, None, &[(false, 2)]).is_some());
     }
 
     #[test]

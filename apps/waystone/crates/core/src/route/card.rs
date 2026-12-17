@@ -92,6 +92,9 @@ pub struct AgentTrace {
     pub rounds: u32,
     /// The task ended at the step limit instead of finishing by itself.
     pub hit_limit: bool,
+    /// Times the assistant was sent back to check its change before finishing.
+    #[serde(default)]
+    pub nudges: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

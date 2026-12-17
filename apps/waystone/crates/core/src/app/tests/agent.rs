@@ -464,3 +464,58 @@ async fn ordinary_code_turns_see_the_files_the_message_names() {
     r.say(&chat.id, "What is wrong with src/app.py?").await;
     assert!(!r.last_request(COBBLE).messages.last().unwrap().content.contains("def add"));
 }
+
+/// Read, fix, and report without running anything; when sent back, do as `after_nudge` says.
+fn hasty(after_nudge: fn(usize) -> Scripted) -> Script {
+    Arc::new(move |req: &ChatRequest| {
+        let nudged = req.messages.iter().rev().find(|m| m.role == "user").is_some_and(|m| m.content.starts_with("Before you finish"));
+        if nudged {
+            return after_nudge(step(req));
+        }
+        match step(req) {
+            0 => call("read_file", serde_json::json!({"path": "src/app.py"})),
+            1 => call("edit_file", serde_json::json!({"path": "src/app.py", "old_text": "    return a - b", "new_text": "    return a + b"})),
+            _ => Scripted::text("I fixed add()."),
+        }
+    })
+}
+
+#[tokio::test]
+async fn an_unconfirmed_change_is_sent_back_to_be_checked_before_the_turn_ends() {
+    if !has_python() {
+        eprintln!("SKIPPED: python3 is not installed");
+        return;
+    }
+    let dir = project();
+    let r = rig(&[(COBBLE, hasty(|s| if s == 0 { call("run", serde_json::json!({"command": TESTS})) } else { Scripted::text("add() subtracted; it now adds, and the test passes.") }))], 6000).await;
+    let (conv, _) = code_conversation(&r, dir.path());
+    let out = work(&r, &conv, "Fix the add function in src/app.py.", &[Decision::Allow, Decision::Allow]).await;
+
+    assert_eq!(std::fs::read_to_string(dir.path().join("src/app.py")).unwrap(), FIX);
+    let route = out.route();
+    assert_eq!(route["agent"]["nudges"], 1);
+    let checks: Vec<(&str, bool)> = route["stages"][0]["checks"].as_array().unwrap().iter().map(|c| (c["name"].as_str().unwrap(), c["passed"].as_bool().unwrap())).collect();
+    assert_eq!(checks, vec![("complete", true), ("tests", true)]);
+    assert_eq!(route["verified"], true);
+    // The reply is the one written after checking, and the model saw its first one.
+    assert_eq!(out.message().content, "add() subtracted; it now adds, and the test passes.");
+    let req = r.last_request(COBBLE);
+    let n = req.messages.len();
+    let asked = req.messages.iter().rposition(|m| m.role == "user").unwrap();
+    assert!(req.messages[asked - 1].role == "assistant" && req.messages[asked - 1].content == "I fixed add().", "{:?}", &req.messages[asked - 1..n]);
+    assert!(out.kinds().iter().any(|k| k == "reset"));
+}
+
+#[tokio::test]
+async fn the_assistant_is_sent_back_only_once_when_it_says_there_is_nothing_to_run() {
+    let dir = project();
+    let r = rig(&[(COBBLE, hasty(|_| Scripted::text("There are no tests I can run here.")))], 6000).await;
+    let (conv, _) = code_conversation(&r, dir.path());
+    let out = work(&r, &conv, "Fix the add function in src/app.py.", &[Decision::Allow]).await;
+
+    let route = out.route();
+    assert_eq!(route["agent"]["nudges"], 1);
+    assert_eq!(out.message().content, "There are no tests I can run here.");
+    // Nothing confirms the change, and the card says so.
+    assert!(route["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().starts_with("No build or test command was run")), "{route}");
+}

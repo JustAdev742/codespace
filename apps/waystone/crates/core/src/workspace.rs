@@ -622,7 +622,21 @@ pub fn is_check_command(command: &str) -> bool {
         " yarn build", " bun test", " npx jest", " npx vitest", " npx tsc", " jest ", " vitest ", " tsc ", " go test", " go vet", " go build", " make ", " make test", " make check", " ctest", " cmake --build", " mvn ", " gradle ", " ./gradlew ", " dotnet test", " dotnet build", " swift test", " swift build", " flutter test", " flutter analyze",
         " dart test", " dart analyze", " ruff ", " mypy ", " pyright", " eslint", " rspec", " phpunit", " node --test", " deno test",
     ];
-    MARKERS.iter().any(|m| c.contains(m))
+    if MARKERS.iter().any(|m| c.contains(m)) {
+        return true;
+    }
+    // A test script run directly: `python tests/test_app.py`, `node test.js`, `sh run-tests.sh`.
+    const RUNNERS: &[&str] = &["python", "python3", "py", "node", "deno", "bun", "ruby", "php", "perl", "bash", "sh"];
+    c.split(['&', '|', ';']).any(|part| {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        let Some((first, rest)) = words.split_first() else { return false };
+        let runner = first.rsplit('/').next().unwrap_or(first);
+        RUNNERS.contains(&runner)
+            && rest.iter().any(|w| {
+                let name = w.rsplit('/').next().unwrap_or(w);
+                !w.starts_with('-') && (name.starts_with("test") || name.contains("_test") || name.contains("-test") || name.contains(".test.") || w.starts_with("tests/") || w.starts_with("test/"))
+            })
+    })
 }
 
 /// Run a command line in the workspace through the sandbox: no network, writes confined to
@@ -981,6 +995,13 @@ mod tests {
         }
         assert!(!is_check_command("ls -la"));
         assert!(!is_check_command("git status"));
+        // Test scripts run directly count; other scripts and reading a test file do not.
+        for cmd in ["python tests/test_app.py", "python3 test_ledger.py", "node test.js", "cd app && node tests/run.js", "bash run-tests.sh", "python3 run_tests.py -v"] {
+            assert!(is_check_command(cmd), "{cmd}");
+        }
+        for cmd in ["python app.py", "cat tests/test_app.py", "node server.js", "python -c 'print(1)'", "grep -r test src"] {
+            assert!(!is_check_command(cmd), "{cmd}");
+        }
     }
 
     #[cfg(unix)]
