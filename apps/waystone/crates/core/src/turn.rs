@@ -251,10 +251,21 @@ fn sampling_for(kind: TaskKind, thinking: bool) -> Sampling {
     }
 }
 
+/// Rules for code that will be run, which keep small models from spending their length budget
+/// (and the user's time: a 4B model writes about 7 tokens a second on a laptop CPU) on
+/// docstrings, narrated reasoning and usage examples. Experimental (`WAYSTONE_EXPERIMENT=lean-code`)
+/// until an A/B on the coding development set shows it does not cost correctness.
+pub const LEAN_CODE: &str = "Keep the code lean: no docstrings, no comments that explain your reasoning, and no example calls, print() or input() unless they are asked for. Keep the names and parameters the request gives.";
+
 fn guidance_for(rung: &Rung, classification: &Classification, base: &str) -> String {
+    let code_rules = if experiment("lean-code") {
+        format!("Code you write will be run to check it: give complete code in one fenced block with a language tag. {LEAN_CODE}")
+    } else {
+        "Code you write will be run to check it: give complete code in one fenced block with a language tag.".to_string()
+    };
     let extra = match rung.strategy {
         Strategy::Calc => "A calculator tool is available. Use it for every calculation instead of doing arithmetic yourself, then state the result.",
-        Strategy::CodeCheck => "Code you write will be run to check it: give complete code in one fenced block with a language tag.",
+        Strategy::CodeCheck => code_rules.as_str(),
         Strategy::Structured if classification.only_json => "Reply with the JSON only: no explanation and no code fence.",
         _ => "",
     };
@@ -302,10 +313,15 @@ impl TurnRunner {
         result
     }
 
-    /// Probes apply to Python code checked by running it, when the request carries no tests
-    /// of its own (those are exact, and are run instead).
+    /// Probes apply to Python code checked by running it, new code or a fix, when the request
+    /// carries no tests of its own (those are exact, and are run instead).
     fn wants_probes(&self, input: &TurnInput<'_>, rung: &Rung) -> bool {
-        input.classification.kind == TaskKind::Code && rung.strategy == Strategy::CodeCheck && self.code.python_unavailable().is_none() && !experiment("no-probes")
+        matches!(input.classification.kind, TaskKind::Code | TaskKind::Debug) && rung.strategy == Strategy::CodeCheck && self.code.python_unavailable().is_none() && !experiment("no-probes")
+    }
+
+    /// The code a bug report quotes, which checks compare a fix against.
+    fn original_code(input: &TurnInput<'_>) -> Option<String> {
+        (input.classification.kind == TaskKind::Debug).then(|| code::request_code(input.parts.user)).flatten()
     }
 
     /// Ask `engine` for tests written from the request alone. `None` when too few came back.
@@ -329,15 +345,20 @@ impl TurnRunner {
         (units >= 2).then_some(tests)
     }
 
-    /// Quantitative questions are worked out a second time by a program, and logic puzzles
-    /// solved a second time by a program that searches every arrangement, when Python can run.
+    /// Quantitative questions are worked out a second time by a program when Python can run.
+    ///
+    /// Logic puzzles can also be solved a second time by a program that searches every
+    /// arrangement, but that is off unless the `search` experiment is set: on the 18 puzzles of
+    /// the reasoning development set the 4B model's complete answers were all right, the search
+    /// confirmed 9 of them, contradicted 2 (wrongly both times), settled nothing on 6 and cost
+    /// about 80 seconds a puzzle (docs/MEASUREMENTS.md).
     fn program_approach(&self, input: &TurnInput<'_>) -> Option<program::Approach> {
         if !input.tools.is_empty() || self.code.python_unavailable().is_some() || experiment("no-program") {
             return None;
         }
         match input.classification.kind {
             TaskKind::Math => Some(program::Approach::Compute),
-            TaskKind::Reason if !experiment("no-search") => Some(program::Approach::Search),
+            TaskKind::Reason if experiment("search") => Some(program::Approach::Search),
             _ => None,
         }
     }
@@ -391,20 +412,26 @@ impl TurnRunner {
         None
     }
 
-    /// Run probes against `source` and record the outcome: crashes fail the check with
-    /// feedback; disagreements fail it without feedback (the tests may be the ones at fault),
-    /// which hands the task on rather than bending the code to a test.
-    async fn probe_check(&self, source: &str, probes: &str, checks: &mut Vec<Check>, feedback: &mut Option<String>, penalty: &mut i64) {
-        let Ok(run) = self.code.python_probes(source, probes).await else { return };
+    /// Run probes against `source` and record the outcome. Firm failures (crashes, hangs,
+    /// results that contradict an example the request states, errors on inputs it gives as
+    /// valid) fail the check with feedback; disagreements fail it without feedback (the tests
+    /// may be the ones at fault), which hands the task on rather than bending the code to a test.
+    async fn probe_check(&self, source: &str, probes: &str, context: code::ProbeContext<'_>, checks: &mut Vec<Check>, feedback: &mut Option<String>, penalty: &mut i64) {
+        let Ok(run) = self.code.python_probes(source, probes, context).await else { return };
         if !run.loaded() || run.valid() == 0 {
             return;
         }
         let valid = run.valid();
-        *penalty = run.crashes() as i64 * 4 + run.disagreements() as i64;
-        if let Some(crash) = run.first_crash() {
-            let list = run.results.iter().filter(|o| matches!(o.status, probe::Status::Crash | probe::Status::Timeout)).take(4).map(|o| format!("- {}", o.detail)).collect::<Vec<_>>().join("\n");
-            checks.push(Check::new("examples", false, format!("fails with an error on {} of {valid} tests written from the request: {}", run.crashes(), crash.detail)));
-            *feedback = Some(format!("Your code was run on tests written from the request, and it stops with an error that a correct program would not raise:\n{list}\nFix the cause and reply with the complete corrected code in one fenced block."));
+        *penalty = run.firm_failures() as i64 * 4 + run.disagreements() as i64;
+        if let Some(first) = run.first_firm() {
+            let list = run.results.iter().filter(|o| o.is_firm()).take(4).map(|o| format!("- {}", o.detail)).collect::<Vec<_>>().join("\n");
+            let stated = run.results.iter().any(|o| o.is_firm() && matches!(o.status, probe::Status::Mismatch | probe::Status::Raised));
+            checks.push(Check::new("examples", false, format!("fails {} of {valid} tests written from the request in a way a correct program would not: {}", run.firm_failures(), first.detail)));
+            *feedback = Some(if stated {
+                format!("Your code was run on tests written from the request. It fails these, and the request itself states the right behaviour:\n{list}\nFix the cause and reply with the complete corrected code in one fenced block.")
+            } else {
+                format!("Your code was run on tests written from the request, and it stops with an error that a correct program would not raise:\n{list}\nFix the cause and reply with the complete corrected code in one fenced block.")
+            });
         } else if run.disagreements() > 0 {
             let first = run.results.iter().find(|o| matches!(o.status, probe::Status::Mismatch | probe::Status::Raised)).map(|o| o.detail.clone()).unwrap_or_default();
             checks.push(Check::new(
@@ -453,9 +480,11 @@ impl TurnRunner {
             return (drafts.swap_remove(0), None);
         }
         let mut runs = Vec::with_capacity(drafts.len());
+        let original = Self::original_code(input);
+        let context = code::ProbeContext { request: input.parts.user, original: original.as_deref() };
         for d in &drafts {
             let source = code::extract_code(&d.content, "python");
-            let run = match self.code.python_probes(&source, probes).await {
+            let run = match self.code.python_probes(&source, probes, context).await {
                 Ok(run) => run,
                 Err(e) => probe::ProbeRun { load: Some(e.to_string()), results: Vec::new() },
             };
@@ -617,7 +646,8 @@ impl TurnRunner {
                 if !blocks.is_empty() && is_python && self.code.python_unavailable().is_none() {
                     let source = code::extract_code(text, "python");
                     let hints = code::prompt_hints(input.parts.user);
-                    match self.code.python_check(&source, &hints).await {
+                    let original = Self::original_code(input);
+                    match self.code.python_check(&source, &hints, original.as_deref()).await {
                         Ok(run) if run.passed => {
                             checks.push(Check::new("runs", true, "the code loads and its smoke checks pass in the sandbox"));
                             // Tests and examples the request itself states are the one exact check.
@@ -630,7 +660,8 @@ impl TurnRunner {
                                     *probing.slot = Some((rung.model_id.clone(), written));
                                 }
                                 if let Some(probes) = probing.slot.as_ref().and_then(|(_, p)| p.as_deref()) {
-                                    self.probe_check(&source, probes, &mut checks, &mut feedback, &mut penalty).await;
+                                    let context = code::ProbeContext { request: input.parts.user, original: original.as_deref() };
+                                    self.probe_check(&source, probes, context, &mut checks, &mut feedback, &mut penalty).await;
                                 }
                             }
                             if let Some(tests) = own_tests {

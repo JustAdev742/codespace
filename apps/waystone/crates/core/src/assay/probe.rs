@@ -16,6 +16,15 @@
 //!   used to choose between programs: the candidates whose results agree with the tests and
 //!   with each other win ([`select`], after CodeT's dual execution agreement).
 //! * A probe whose own expected value cannot be computed is **invalid** and is ignored.
+//!
+//! Some probes are more than a guess. When a test restates an example the request itself
+//! gives, its input and its result quoted there, right after one another and in one clause
+//! with no "but" or "instead" in it, it is **grounded**: nobody had to predict the result, so
+//! a program that returns something else is wrong whoever wrote the test. When only the input
+//! is quoted, in a clause that says nothing about errors, the input is a valid example and an
+//! error on it is firm too. In a bug report the original code is run as well: a grounded test
+//! counts only if the original fails it (it reproduces the report), and an error on a quoted
+//! input counts only if the original also failed there (the reported failure recurs).
 
 use serde::{Deserialize, Serialize};
 
@@ -102,6 +111,25 @@ pub struct Outcome {
     /// One line for a person: the call and what happened.
     #[serde(default)]
     pub detail: String,
+    /// The test restates an example the request gives, input and result: a different result
+    /// is firm evidence.
+    #[serde(default)]
+    pub grounded: bool,
+    /// The test's input is quoted in the request as a valid example: an error on it is firm.
+    #[serde(default)]
+    pub input_grounded: bool,
+}
+
+impl Outcome {
+    /// Is this a failure whatever the test's author may have got wrong?
+    pub fn is_firm(&self) -> bool {
+        match self.status {
+            Status::Crash | Status::Timeout => true,
+            Status::Mismatch => self.grounded,
+            Status::Raised => self.grounded || self.input_grounded,
+            Status::Pass | Status::Invalid => false,
+        }
+    }
 }
 
 /// One program's results on a probe set.
@@ -121,13 +149,18 @@ impl ProbeRun {
     pub fn passed(&self) -> usize {
         self.count(&[Status::Pass])
     }
-    /// Firm failures: bugs whatever the specification says.
+    /// Crashes and hangs: bugs whatever the specification says.
     pub fn crashes(&self) -> usize {
         self.count(&[Status::Crash, Status::Timeout])
     }
-    /// Soft failures: disagreements with the probe's author.
+    /// Firm failures: crashes, hangs, results that contradict an example the request states,
+    /// and errors on inputs it gives as valid.
+    pub fn firm_failures(&self) -> usize {
+        self.results.iter().filter(|o| o.is_firm()).count()
+    }
+    /// Soft failures: disagreements with the probe's author, who may be wrong.
     pub fn disagreements(&self) -> usize {
-        self.count(&[Status::Mismatch, Status::Raised])
+        self.results.iter().filter(|o| matches!(o.status, Status::Mismatch | Status::Raised) && !o.is_firm()).count()
     }
     /// Units that were valid tests.
     pub fn valid(&self) -> usize {
@@ -136,9 +169,13 @@ impl ProbeRun {
     pub fn loaded(&self) -> bool {
         self.load.is_none()
     }
-    /// The first firm failure, for feedback.
+    /// The first crash or hang.
     pub fn first_crash(&self) -> Option<&Outcome> {
         self.results.iter().find(|o| matches!(o.status, Status::Crash | Status::Timeout))
+    }
+    /// The first firm failure, for feedback.
+    pub fn first_firm(&self) -> Option<&Outcome> {
+        self.results.iter().find(|o| o.is_firm())
     }
 }
 
@@ -148,7 +185,7 @@ pub fn harness(mark: &str) -> String {
     HARNESS.replace("@@MARK@@", mark)
 }
 
-const HARNESS: &str = r#"import ast, json, math, signal, sys
+const HARNESS: &str = r#"import ast, json, math, os, re, signal, sys
 
 STRUCTURAL = {"NameError", "UnboundLocalError", "TypeError", "AttributeError", "IndexError", "KeyError",
               "ZeroDivisionError", "RecursionError", "ImportError", "ModuleNotFoundError", "SyntaxError",
@@ -205,6 +242,208 @@ def _same(a, b):
     if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
         return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
     return False
+
+_FENCE = re.compile(r"(?s)```[A-Za-z0-9_+-]*[ \t]*\n.*?```")
+_SPAN = re.compile(r"`([^`\n]{1,300})`")
+_NUM = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w])")
+_QUOTED = re.compile(r'"([^"\n`]{0,200})"')
+_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+_WORDNUM = re.compile(r"(?i)\b(" + "|".join(_WORDS) + r")\b")
+_ABBR = re.compile(r"(?i)(?:^|[^a-z0-9])(?:e\.g|i\.e|etc|vs|cf|approx)$")
+_ERRWORDS = re.compile(r"(?i)\b(?:rais(?:e|es|ed|ing)|throw(?:s|n|ing)?|threw|errors?|exceptions?|invalid|reject(?:s|ed|ing)?|fail(?:s|ed|ing|ures?)?|crash(?:es|ed|ing)?|illegal|not allowed|must not|cannot|can't)\b|\b[A-Z][A-Za-z]*(?:Error|Exception)\b")
+# Wording that puts a wrong value next to a right one ("returns X but should return Y").
+_CONTRAST = re.compile(r"(?i)\b(?:not|never|instead|but|wrong|wrongly|incorrect(?:ly)?|rather|bug|buggy|broken|should have|whereas|although|however|unlike)\b|n't\b")
+
+
+def prose_of(request):
+    return _FENCE.sub(" ", request)
+
+
+def sentences(prose):
+    out, start, code = [], 0, False
+    n = len(prose)
+    for i, c in enumerate(prose):
+        end = False
+        if c == "`":
+            code = not code
+        elif c == "\n":
+            code = False
+            end = True
+        elif not code and (c == ";" or (c == ":" and (i + 1 == n or prose[i + 1].isspace()))):
+            end = True
+        elif not code and c in ".?!" and (i + 1 == n or prose[i + 1].isspace()) and not _ABBR.search(prose[start:i]):
+            end = True
+        if end:
+            out.append((start, i + 1))
+            start = i + 1
+    if start < n:
+        out.append((start, n))
+    return out
+
+
+def kind(v):
+    if isinstance(v, bool) or v is None:
+        return "flag"
+    if isinstance(v, (int, float)):
+        return "num"
+    return type(v).__name__
+
+
+def same(a, b):
+    if kind(a) != kind(b):
+        return False
+    if kind(a) == "num":
+        return a == b or (isinstance(a, float) or isinstance(b, float)) and math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-12)
+    return repr(a) == repr(b)
+
+
+def _node_literals(node):
+    try:
+        return [(node.col_offset, ast.literal_eval(node))]
+    except Exception:
+        pass
+    found = []
+    if isinstance(node, ast.Call):
+        for a in list(node.args) + [k.value for k in node.keywords]:
+            found += _node_literals(a)
+    elif isinstance(node, ast.Compare):
+        for part in [node.left] + list(node.comparators):
+            found += _node_literals(part)
+    return found
+
+
+def literals(prose):
+    lits, spans = [], []
+    for m in _SPAN.finditer(prose):
+        spans.append((m.start(), m.end()))
+        src = m.group(1)
+        lead = len(src) - len(src.lstrip())
+        try:
+            node = ast.parse(src.strip(), mode="eval").body
+        except SyntaxError:
+            continue
+        for off, v in _node_literals(node):
+            lits.append((m.start() + 1 + lead + off, v))
+    inside = lambda p: any(a <= p < b for a, b in spans)
+    quoted = []
+    for m in _QUOTED.finditer(prose):
+        if not inside(m.start()):
+            quoted.append((m.start(), m.end()))
+            lits.append((m.start(), m.group(1)))
+    for m in _NUM.finditer(prose):
+        if inside(m.start()) or any(a <= m.start() < b for a, b in quoted):
+            continue
+        t = m.group(0)
+        lits.append((m.start(), float(t) if "." in t else int(t)))
+    for m in _WORDNUM.finditer(prose):
+        if not inside(m.start()) and not any(a <= m.start() < b for a, b in quoted):
+            lits.append((m.start(), _WORDS.index(m.group(1).lower())))
+    lits.sort(key=lambda x: x[0])
+    return lits
+
+
+def distinctive(v):
+    if kind(v) == "flag":
+        return False
+    if isinstance(v, int):
+        return not -12 <= v <= 12
+    if isinstance(v, float):
+        return True
+    try:
+        return len(v) > 0
+    except Exception:
+        return False
+
+
+def _expected_forms(node):
+    try:
+        whole = ast.literal_eval(node)
+    except Exception:
+        return []
+    if kind(whole) == "flag":
+        return []
+    forms = [[whole]]
+    if isinstance(node, ast.Tuple) and len(node.elts) > 1:
+        parts = [ast.literal_eval(e) for e in node.elts]
+        if all(kind(p) != "flag" for p in parts):
+            forms.append(parts)
+    return forms
+
+
+class Grounding:
+    def __init__(self, request):
+        self.prose = prose_of(request or "")
+        self.sents = sentences(self.prose)
+        self.lits = literals(self.prose)
+
+    def check(self, test):
+        """(grounded, input_grounded) for an `assert call(...) == expected` node."""
+        if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)):
+            return False, False
+        call = test.left
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
+            return False, False
+        args = []
+        for a in list(call.args) + [k.value for k in call.keywords]:
+            try:
+                args.append(ast.literal_eval(a))
+            except Exception:
+                return False, False
+        # Every argument must be stated in the same clause (True, False and None excepted).
+        anchors = [v for v in args if kind(v) != "flag"]
+        forms = _expected_forms(test.comparators[0])
+        # Small numbers and empty values are everywhere: something stated must be distinctive.
+        if not anchors or not (any(distinctive(v) for v in args) or any(distinctive(x) for f in forms for x in f)):
+            return False, False
+        grounded = input_grounded = False
+        for s0, s1 in self.sents:
+            text = self.prose[s0:s1]
+            if _CONTRAST.search(text):
+                continue
+            here = [(p, v) for p, v in self.lits if s0 <= p < s1]
+            if not all(any(same(a, v) for p, v in here) for a in anchors):
+                continue
+            if not _ERRWORDS.search(text) and any(distinctive(v) for v in args):
+                input_grounded = True
+            for parts in forms:
+                if self._ordered(here, anchors, parts):
+                    grounded = True
+        return grounded, input_grounded
+
+    @staticmethod
+    def _ordered(here, anchors, parts):
+        """Is there a statement of `parts` right after every argument, in order?"""
+        groups = {}
+        for a in anchors:
+            groups.setdefault(kind(a), []).append(a)
+        first = parts[0]
+        for q, v in here:
+            if not same(first, v):
+                continue
+            before = [(p, x) for p, x in here if p < q]
+            # The arguments of each kind are the last values of that kind before the result,
+            # in the order of the call: an example is not stitched together from two others.
+            m, ok = -1, True
+            for k, want in groups.items():
+                seen = [(p, x) for p, x in before if kind(x) == k]
+                if len(seen) < len(want) or not all(same(a, x) for a, (p, x) in zip(want, seen[-len(want):])):
+                    ok = False
+                    break
+                m = max(m, seen[-len(want)][0], seen[-1][0])
+            if not ok or any(m < p < q and kind(x) == kind(first) for p, x in here):
+                continue
+            # Further parts of a returned tuple follow, each the next value of its kind.
+            prev = q
+            for want in parts[1:]:
+                nxt = next(((p, x) for p, x in here if p > prev and kind(x) == kind(want)), None)
+                if nxt is None or not same(want, nxt[1]):
+                    ok = False
+                    break
+                prev = nxt[0]
+            if ok:
+                return True
+        return False
+
 
 def raises(exc, fn, *args, **kwargs):
     try:
@@ -310,6 +549,60 @@ def _run_unit(node):
         signal.alarm(0)
     return rec
 
+# The request, to tell which tests restate its own examples, and for a bug report the
+# original code, to tell which of those reproduce what was reported.
+_grounding = None
+_original = None
+if os.path.exists("request.txt"):
+    try:
+        _grounding = Grounding(open("request.txt", encoding="utf-8").read())
+    except Exception:
+        _grounding = None
+if _grounding is not None and os.path.exists("original.py"):
+    _original = {"raises": raises, "pytest": pytest, "__name__": "original"}
+    try:
+        signal.alarm(10)
+        exec(compile(open("original.py", encoding="utf-8").read(), "original.py", "exec"), _original)
+    except BaseException:
+        _original = None
+    finally:
+        signal.alarm(0)
+
+def _on_original(test):
+    try:
+        expected = eval(compile(ast.Expression(test.comparators[0]), "<probe>", "eval"), _original)
+    except BaseException:
+        return "invalid"
+    try:
+        signal.alarm(3)
+        actual = eval(compile(ast.Expression(test.left), "<probe>", "eval"), _original)
+    except _Timeout:
+        return "timeout"
+    except BaseException as e:
+        return "crash" if type(e).__name__ in STRUCTURAL else "raised"
+    finally:
+        signal.alarm(0)
+    return "pass" if _same(actual, expected) else "mismatch"
+
+def _ground(node, rec):
+    if _grounding is None or rec["status"] == "invalid":
+        return
+    try:
+        g, ig = _grounding.check(node.test)
+    except Exception:
+        return
+    if (g or ig) and _original is not None:
+        before = _on_original(node.test)
+        if before == "pass":
+            g = False
+        if before not in ("raised", "crash", "timeout"):
+            ig = False
+    rec["grounded"], rec["input_grounded"] = g, ig
+    if g and rec["status"] == "mismatch":
+        rec["detail"] = rec["detail"].replace(", the test expected ", ", but the request says ")
+    elif (g or ig) and rec["status"] == "raised":
+        rec["detail"] += " (the request gives this input as a valid example)"
+
 if out["load"] is None:
     try:
         tree = ast.parse(open("probes.py", encoding="utf-8").read())
@@ -318,7 +611,10 @@ if out["load"] is None:
         out["probe_error"] = "the tests do not parse: " + str(e)[:200]
     for node in (tree.body if tree else []):
         if isinstance(node, (ast.Assert, ast.With)) or (isinstance(node, ast.FunctionDef) and node.name.startswith("test")):
-            out["results"].append(_run_unit(node))
+            rec = _run_unit(node)
+            if isinstance(node, ast.Assert):
+                _ground(node, rec)
+            out["results"].append(rec)
             continue
         if isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef)):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -352,14 +648,15 @@ pub struct Ranked {
     /// Candidates (itself included) that passed exactly the same tests.
     pub cluster: usize,
     pub passed: usize,
+    /// Firm failures (crashes, hangs, contradicted examples); `usize::MAX` when it did not load.
     pub crashes: usize,
     /// Others that produced the same value on every valid unit.
     pub agree: usize,
     pub score: f64,
 }
 
-/// Rank candidates by their probe runs, best first. A program that failed to load or
-/// crashed ranks below every program that did not; among the rest the score is
+/// Rank candidates by their probe runs, best first. A program that failed to load or has a
+/// firm failure ranks below every program that has none; among the rest the score is
 /// `cluster × passed` (the CodeT dual agreement), ties broken by output agreement and then
 /// by the earlier candidate (the greedy one comes first).
 pub fn select(runs: &[ProbeRun]) -> Vec<Ranked> {
@@ -373,7 +670,7 @@ pub fn select(runs: &[ProbeRun]) -> Vec<Ranked> {
             let cluster = (0..n).filter(|&j| runs[j].loaded() && pass_set(&runs[j]) == mine).count();
             let agree = (0..n).filter(|&j| j != i && runs[j].loaded() && values(&runs[j]) == values(r)).count();
             let passed = r.passed();
-            let crashes = if r.loaded() { r.crashes() } else { usize::MAX };
+            let crashes = if r.loaded() { r.firm_failures() } else { usize::MAX };
             let score = if r.loaded() { (cluster * passed) as f64 } else { -1.0 };
             Ranked { index: i, cluster, passed, crashes, agree, score }
         })
@@ -396,7 +693,7 @@ mod tests {
     use super::*;
 
     fn run(statuses: &[(Status, &str)]) -> ProbeRun {
-        ProbeRun { load: None, results: statuses.iter().map(|(s, v)| Outcome { status: *s, value: v.to_string(), detail: String::new() }).collect() }
+        ProbeRun { load: None, results: statuses.iter().map(|(s, v)| Outcome { status: *s, value: v.to_string(), detail: String::new(), grounded: false, input_grounded: false }).collect() }
     }
 
     #[test]
@@ -452,25 +749,69 @@ mod tests {
         let no_import = right.replacen("import re\n", "", 1);
         // Accepts the empty string: a soft disagreement, not a crash.
         let lenient = right.replace("if not s or not m:", "if not m:");
-        let ok = runner.python_probes(right, &probes).await.unwrap();
+        let ok = runner.python_probes(right, &probes, Default::default()).await.unwrap();
         assert!(ok.loaded(), "{ok:?}");
         let statuses: Vec<Status> = ok.results.iter().map(|o| o.status).collect();
         assert_eq!(statuses, [Status::Pass, Status::Pass, Status::Pass, Status::Pass, Status::Invalid, Status::Pass], "{ok:?}");
         assert_eq!(ok.results[0].value, "5400");
-        let crash = runner.python_probes(&no_import, &probes).await.unwrap();
+        let crash = runner.python_probes(&no_import, &probes, Default::default()).await.unwrap();
         assert!(crash.crashes() >= 3, "{crash:?}");
         assert!(crash.first_crash().unwrap().detail.contains("NameError"), "{crash:?}");
-        let soft = runner.python_probes(&lenient, &probes).await.unwrap();
+        let soft = runner.python_probes(&lenient, &probes, Default::default()).await.unwrap();
         assert_eq!((soft.crashes(), soft.disagreements(), soft.passed()), (0, 1, 4), "{soft:?}");
         // The vote prefers the right program over both broken ones.
         let ranked = select(&[crash, soft, ok]);
         assert_eq!(ranked[0].index, 2, "{ranked:?}");
         // A program that never loads.
-        let broken = runner.python_probes("def seconds(:\n", &probes).await.unwrap();
+        let broken = runner.python_probes("def seconds(:\n", &probes, Default::default()).await.unwrap();
         assert!(!broken.loaded() && broken.load.as_deref().unwrap_or("").contains("SyntaxError"), "{broken:?}");
         // A hang is a timeout, and the run still finishes.
-        let hang = runner.python_probes("def seconds(s):\n    while True:\n        pass\nclass Counter: pass\n", "assert seconds('1h') == 3600\n").await.unwrap();
+        let hang = runner.python_probes("def seconds(s):\n    while True:\n        pass\nclass Counter: pass\n", "assert seconds('1h') == 3600\n", Default::default()).await.unwrap();
         assert_eq!(hang.results.first().map(|o| o.status), Some(Status::Timeout), "{hang:?}");
+    }
+
+    #[tokio::test]
+    async fn tests_that_restate_the_requests_examples_are_firm() {
+        use crate::assay::code::{CodeRunner, ProbeContext};
+        use crate::sandbox::Sandbox;
+        let runner = CodeRunner::new(Sandbox::detect(&[]));
+        if let Some(why) = runner.python_unavailable() {
+            eprintln!("SKIPPED: {why}");
+            return;
+        }
+        let request = "Write `parse_size(text)` that converts a size to bytes. Units are KB (1000) and KiB (1024). For example `\"0.3 KB\"` is 300 and `\"1.5KiB\"` is 1536. Raise ValueError for an unknown unit.";
+        let context = ProbeContext { request, original: None };
+        // Restated examples (grounded), a guessed case (not grounded), a cross-wired example.
+        let probes = "assert parse_size(\"0.3 KB\") == 300\nassert parse_size(\"1.5KiB\") == 1536\nassert parse_size(\"2 KB\") == 2000\nassert parse_size(\"0.3 KB\") == 1536\n";
+        // Treats KB as 1024 bytes.
+        let binary = "def parse_size(text):\n    t = text.strip().upper()\n    for unit in ('KIB', 'KB'):\n        if t.endswith(unit):\n            return float(t[:-len(unit)]) * 1024\n    raise ValueError(text)\n";
+        let run = runner.python_probes(binary, probes, context).await.unwrap();
+        let flags: Vec<(Status, bool)> = run.results.iter().map(|o| (o.status, o.grounded)).collect();
+        assert_eq!(flags, [(Status::Mismatch, true), (Status::Pass, true), (Status::Mismatch, false), (Status::Mismatch, false)], "{run:?}");
+        // Contradicting a stated example is firm; the guessed and cross-wired tests stay soft.
+        assert_eq!((run.firm_failures(), run.disagreements()), (1, 2), "{run:?}");
+        assert!(run.first_firm().unwrap().detail.contains("returned 307.2, but the request says 300"), "{run:?}");
+        // Without the request nothing is grounded and the same failure stays soft.
+        let blind = runner.python_probes(binary, probes, ProbeContext::default()).await.unwrap();
+        assert_eq!((blind.firm_failures(), blind.disagreements()), (0, 3), "{blind:?}");
+        // An error on an input the request gives as a valid example is firm.
+        let picky = "def parse_size(text):\n    if ' ' in text:\n        raise ValueError(text)\n    return 1536\n";
+        let run = runner.python_probes(picky, "assert parse_size(\"0.3 KB\") == 307\n", context).await.unwrap();
+        assert_eq!((run.results[0].status, run.results[0].input_grounded, run.firm_failures()), (Status::Raised, true, 1), "{run:?}");
+        // In a bug report a stated example counts only if the original code fails it.
+        let report = "`group_runs(nums)` should turn a sorted list into runs; for example, `[1, 2, 3, 7, 8, 10]` should give `[(1, 3), (7, 8), (10, 10)]`. The last run is always missing.\n```python\ndef group_runs(nums):\n    runs = []\n    start = prev = nums[0]\n    for n in nums[1:]:\n        if n == prev + 1:\n            prev = n\n        else:\n            runs.append((start, prev))\n            start = prev = n\n    return runs\n```";
+        let original = crate::assay::code::request_code(report);
+        let context = ProbeContext { request: report, original: original.as_deref() };
+        let probes = "assert group_runs([1, 2, 3, 7, 8, 10]) == [(1, 3), (7, 8), (10, 10)]\n";
+        let unfixed = original.clone().unwrap();
+        let run = runner.python_probes(&unfixed, probes, context).await.unwrap();
+        assert_eq!((run.results[0].status, run.results[0].grounded), (Status::Mismatch, true), "{run:?}");
+        let fixed = unfixed.replace("    return runs\n", "    runs.append((start, prev))\n    return runs\n");
+        assert_eq!(runner.python_probes(&fixed, probes, context).await.unwrap().passed(), 1);
+        // A restated value the original already produces is no evidence about the fix.
+        let anchor = "assert group_runs([1, 2, 3, 7, 8, 10]) == [(1, 3), (7, 8)]\n";
+        let run = runner.python_probes(&fixed, anchor, context).await.unwrap();
+        assert!(!run.results[0].grounded && run.firm_failures() == 0, "{run:?}");
     }
 
     #[test]

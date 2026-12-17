@@ -77,8 +77,17 @@ class Server:
         self.log.close()
 
 
-def run_task(srv, task, think, budget, kwargs=None, extra_tokens=0, sampling=None):
-    body = {"messages": task["messages"], "max_tokens": task["max_tokens"], "seed": 7, "logprobs": True, "top_logprobs": 1,
+def with_system(messages, system):
+    """Put `system` first: before the task's own system message, or as a new one."""
+    if not system:
+        return messages
+    if messages and messages[0]["role"] == "system":
+        return [{"role": "system", "content": system + "\n" + messages[0]["content"]}] + messages[1:]
+    return [{"role": "system", "content": system}] + messages
+
+
+def run_task(srv, task, think, budget, kwargs=None, extra_tokens=0, sampling=None, system=""):
+    body = {"messages": with_system(task["messages"], system), "max_tokens": task["max_tokens"], "seed": 7, "logprobs": True, "top_logprobs": 1,
             "cache_prompt": True}
     body.update(THINK if think else DIRECT)
     if sampling:
@@ -138,6 +147,7 @@ def main():
     ap.add_argument("--kwargs", default="", help='JSON merged into chat_template_kwargs, e.g. {"reasoning_effort": "low"}')
     ap.add_argument("--extra-tokens", type=int, default=0, help="added to every task's max_tokens")
     ap.add_argument("--sampling", default="", help='JSON overriding the sampling settings, e.g. {"temperature": 1.0, "top_p": 1.0}')
+    ap.add_argument("--system", default="", help="a system message put before every task's messages (for prompt A/B tests)")
     args = ap.parse_args()
 
     tasks = json.load(open(args.tasks))["tasks"]
@@ -171,12 +181,12 @@ def main():
     meta = {"label": args.label, "model": os.path.basename(args.model), "model_bytes": os.path.getsize(args.model),
             "think": args.think, "budget": args.budget if args.think else 0, "ctx": args.ctx, "threads": args.threads,
             "load_s": round(srv.load_s, 2), "sampling": {**(THINK if args.think else DIRECT), **sampling}, "tasks": os.path.basename(args.tasks),
-            "kwargs": kwargs, "extra_tokens": args.extra_tokens, "server_args": extra, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+            "kwargs": kwargs, "extra_tokens": args.extra_tokens, "server_args": extra, "system": args.system, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     try:
         with open(out_path, "a") as out:
             for i, task in enumerate(todo, 1):
                 try:
-                    r = run_task(srv, task, args.think, args.budget, kwargs, args.extra_tokens, sampling)
+                    r = run_task(srv, task, args.think, args.budget, kwargs, args.extra_tokens, sampling, args.system)
                 except Exception as e:  # keep the run alive and record the failure honestly
                     r = {"id": task["id"], "cat": task["cat"], "level": task["level"], "pass": False, "info": f"error: {e}"[:300], "error": True}
                 r["rss_mb"] = srv.rss_mb()

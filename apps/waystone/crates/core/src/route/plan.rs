@@ -394,9 +394,9 @@ fn configure(kind: TaskKind, mode: Mode, difficulty: Difficulty, c: &Candidate, 
     let hard = difficulty == Difficulty::High;
     match (kind, mode) {
         (TaskKind::Reason, Mode::Speed) => (Strategy::Direct, 0, 0),
-        // A puzzle answer that a search program contradicts gets one more look by the same model.
-        (TaskKind::Reason, Mode::Balanced) => (Strategy::Direct, think(if hard { 1024 } else { 640 }), u8::from(can_run_code)),
-        (TaskKind::Reason, Mode::Max) => (Strategy::Direct, think(2048), u8::from(can_run_code)),
+        // Max gives a puzzle answer whose written arithmetic is wrong one more look.
+        (TaskKind::Reason, Mode::Balanced) => (Strategy::Direct, think(if hard { 1024 } else { 640 }), 0),
+        (TaskKind::Reason, Mode::Max) => (Strategy::Direct, think(2048), 1),
 
         (TaskKind::Math, Mode::Speed) => (Strategy::Direct, 0, 0),
         (TaskKind::Math, Mode::Balanced) if c.tools => (Strategy::Calc, 0, 1),

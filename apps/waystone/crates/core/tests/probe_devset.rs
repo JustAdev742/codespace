@@ -22,7 +22,15 @@ fn verdict(run: &probe::ProbeRun) -> Option<bool> {
     if !run.loaded() || run.valid() == 0 {
         return None;
     }
-    Some(run.crashes() > 0 || run.disagreements() > 0)
+    Some(run.firm_failures() > 0 || run.disagreements() > 0)
+}
+
+/// The same for firm failures only: the ones that send code back for repair.
+fn firm(run: &probe::ProbeRun) -> Option<bool> {
+    if !run.loaded() || run.valid() == 0 {
+        return None;
+    }
+    Some(run.firm_failures() > 0)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -45,6 +53,7 @@ async fn measure_probes_on_the_dev_set() {
     let tasks: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(devset).unwrap()).unwrap();
     let mut rows = Vec::new();
     let (mut caught, mut wrong_seen, mut false_alarms, mut refs_seen, mut silent) = (0, 0, 0, 0, 0);
+    let (mut firm_caught, mut firm_false_alarms, mut grounded_units) = (0, 0, 0);
     for t in tasks["tasks"].as_array().unwrap() {
         let id = t["id"].as_str().unwrap();
         let request = t["messages"].as_array().unwrap().iter().rev().find(|m| m["role"] == "user").unwrap()["content"].as_str().unwrap();
@@ -69,7 +78,10 @@ async fn measure_probes_on_the_dev_set() {
             continue;
         }
         let reference = t["reference"].as_str().unwrap();
-        let on_ref = runner.python_probes(reference, &tests).await.expect("probes run");
+        // The product compares a fix with the code the bug report quotes.
+        let original = (t["kind"] == "debug").then(|| code::request_code(request)).flatten();
+        let context = code::ProbeContext { request, original: original.as_deref() };
+        let on_ref = runner.python_probes(reference, &tests, context).await.expect("probes run");
         let ref_verdict = verdict(&on_ref);
         if let Some(fails) = ref_verdict {
             refs_seen += 1;
@@ -77,13 +89,19 @@ async fn measure_probes_on_the_dev_set() {
                 false_alarms += 1;
             }
         }
+        let ref_firm = firm(&on_ref);
+        if ref_firm == Some(true) {
+            firm_false_alarms += 1;
+        }
+        grounded_units += on_ref.results.iter().filter(|o| o.grounded || o.input_grounded).count();
         let wrong: Vec<String> = match t["kind"].as_str() {
             Some("debug") => vec![t["buggy"].as_str().unwrap().to_string()],
             _ => t["mutants"].as_array().map(|m| m.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         };
         let mut outcomes = Vec::new();
+        let mut firm_outcomes = Vec::new();
         for w in &wrong {
-            let run = runner.python_probes(w, &tests).await.expect("probes run");
+            let run = runner.python_probes(w, &tests, context).await.expect("probes run");
             let v = verdict(&run);
             if v.is_some() {
                 wrong_seen += 1;
@@ -91,7 +109,11 @@ async fn measure_probes_on_the_dev_set() {
             if v == Some(true) {
                 caught += 1;
             }
+            if firm(&run) == Some(true) {
+                firm_caught += 1;
+            }
             outcomes.push(serde_json::json!(v));
+            firm_outcomes.push(serde_json::json!(firm(&run)));
         }
         println!(
             "{id:16} {units:2} tests  reference {}  wrong versions caught {}/{}",
@@ -100,6 +122,9 @@ async fn measure_probes_on_the_dev_set() {
             wrong.len()
         );
         row["reference"] = serde_json::json!(ref_verdict);
+        row["reference_firm"] = serde_json::json!(ref_firm);
+        row["wrong_firm"] = firm_outcomes.into();
+        row["grounded"] = serde_json::json!(on_ref.results.iter().map(|o| (o.grounded, o.input_grounded)).collect::<Vec<_>>());
         row["reference_crashes"] = on_ref.crashes().into();
         row["reference_disagreements"] = on_ref.disagreements().into();
         row["wrong"] = outcomes.into();
@@ -110,7 +135,8 @@ async fn measure_probes_on_the_dev_set() {
     println!(
         "\nprobes: catch {caught} of {wrong_seen} wrong versions with a verdict; false alarm on {false_alarms} of {refs_seen} references; {silent} tasks with too few tests"
     );
+    println!("firm failures only: catch {firm_caught}; false alarm on {firm_false_alarms} references; {grounded_units} grounded tests on the references");
     if let Some(out) = std::env::var_os("WAYSTONE_PROBE_OUT") {
-        std::fs::write(out, serde_json::to_string_pretty(&serde_json::json!({"rows": rows, "caught": caught, "wrong_seen": wrong_seen, "false_alarms": false_alarms, "refs_seen": refs_seen, "silent": silent})).unwrap()).unwrap();
+        std::fs::write(out, serde_json::to_string_pretty(&serde_json::json!({"rows": rows, "caught": caught, "wrong_seen": wrong_seen, "false_alarms": false_alarms, "refs_seen": refs_seen, "silent": silent, "firm_caught": firm_caught, "firm_false_alarms": firm_false_alarms, "grounded_units": grounded_units})).unwrap()).unwrap();
     }
 }

@@ -109,6 +109,103 @@ pub struct PromptHints {
     pub names: Vec<String>,
     /// Complete calls with literal arguments, e.g. `find([1, 3, 5], 5)`.
     pub calls: Vec<String>,
+    /// The same calls, each with what the sentence quoting it says about errors.
+    pub quoted: Vec<QuotedCall>,
+}
+
+/// A call a request quotes, and what the sentence that quotes it says about errors.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct QuotedCall {
+    pub call: String,
+    /// The sentence says nothing of errors, raising, failure or invalid input, so the call is
+    /// a valid example and any exception from it is a failure.
+    pub valid: bool,
+    /// Exceptions the sentence says should or may be raised.
+    pub expected: Vec<String>,
+}
+
+/// Words that put a call among the ones that may fail on purpose.
+fn error_words_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)\b(?:rais(?:e|es|ed|ing)|throw(?:s|n|ing)?|threw|errors?|exceptions?|invalid|reject(?:s|ed|ing)?|fail(?:s|ed|ing|ures?)?|crash(?:es|ed|ing)?|illegal|not allowed|must not|cannot|can't)\b").unwrap()
+    })
+}
+
+fn exception_name_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"\b([A-Z][A-Za-z]*(?:Error|Exception))\b").unwrap())
+}
+
+/// "should raise", "may throw", "is expected to raise", or a sentence that starts "Raise": an
+/// error the request asks for.
+fn expected_error_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)(?:\b(?:should|must|may|might|can|has to|have to|needs? to|ought to|is (?:expected|supposed|allowed) to)\s+(?:\w+\s+){0,2}?|^\s*|[.;:]\s+)(?:rais|throw)\w*").unwrap()
+    })
+}
+
+/// The exception names a verb such as "should raise" governs: the one right after it, and any
+/// joined to it by "or", "and", "/" or a comma.
+fn governed_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^\W{0,3}(?:an?\s+)?`?[A-Z]\w*(?:Error|Exception)`?(?:\s*(?:,|or|and|/)\s*`?[A-Z]\w*(?:Error|Exception)`?)*").unwrap())
+}
+
+/// Exceptions a sentence says should or may be raised. "It raises IndexError; it should raise
+/// ValueError" asks for ValueError only.
+fn expected_errors(sentence: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for m in expected_error_re().find_iter(sentence) {
+        if let Some(g) = governed_re().find(&sentence[m.end()..]) {
+            for c in exception_name_re().captures_iter(g.as_str()) {
+                if !out.iter().any(|n| n == &c[1]) {
+                    out.push(c[1].to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+fn ends_with_abbreviation(s: &str) -> bool {
+    let low = s.to_ascii_lowercase();
+    ["e.g", "i.e", "etc", "vs", "cf", "approx"].iter().any(|a| low.ends_with(a) && low[..low.len() - a.len()].chars().last().is_none_or(|c| !c.is_ascii_alphanumeric()))
+}
+
+/// The clauses of `prose` as byte ranges: split at full stops, question and exclamation marks,
+/// semicolons, colons and line breaks, but not inside inline code, in a number such as 0.5, or
+/// after an abbreviation such as "e.g.".
+pub fn clause_ranges(prose: &str) -> Vec<(usize, usize)> {
+    let b = prose.as_bytes();
+    let mut out = Vec::new();
+    let (mut start, mut code) = (0usize, false);
+    for i in 0..b.len() {
+        let followed_by_space = i + 1 == b.len() || b[i + 1].is_ascii_whitespace();
+        let end = match b[i] {
+            b'`' => {
+                code = !code;
+                false
+            }
+            b'\n' => {
+                code = false;
+                true
+            }
+            b';' => !code,
+            b':' => !code && followed_by_space,
+            b'.' | b'?' | b'!' => !code && followed_by_space && !ends_with_abbreviation(&prose[start..i]),
+            _ => false,
+        };
+        if end {
+            out.push((start, i + 1));
+            start = i + 1;
+        }
+    }
+    if start < b.len() {
+        out.push((start, b.len()));
+    }
+    out
 }
 
 fn span_re() -> &'static Regex {
@@ -137,8 +234,10 @@ fn literal_args(args: &str) -> bool {
 /// only what the user wrote about the code in prose counts.
 pub fn prompt_hints(prompt: &str) -> PromptHints {
     let prose = fence_re().replace_all(prompt, " ");
+    let clauses = clause_ranges(&prose);
     let mut hints = PromptHints::default();
     for cap in span_re().captures_iter(&prose) {
+        let at = cap.get(0).map_or(0, |m| m.start());
         let span = cap[1].trim();
         let head = span.split('(').next().unwrap_or("");
         if span.contains('(') && !head.is_empty() && head.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !head.starts_with(|c: char| c.is_ascii_digit()) {
@@ -148,46 +247,115 @@ pub fn prompt_hints(prompt: &str) -> PromptHints {
         }
         if let Some(call) = call_re().captures(span) {
             if literal_args(&call[2]) && !hints.calls.iter().any(|c| c == span) && hints.calls.len() < 8 {
+                // The whole sentence decides, not the clause: "`f(x)` returns 1; `f(y)` raises
+                // ValueError" is read as a sentence that talks about errors, for both calls.
+                let (s, e) = sentence_around(&prose, &clauses, at);
+                let sentence = &prose[s..e];
+                let valid = !error_words_re().is_match(sentence) && !exception_name_re().is_match(sentence);
+                let expected = expected_errors(sentence);
                 hints.calls.push(span.to_string());
+                hints.quoted.push(QuotedCall { call: span.to_string(), valid, expected });
             }
         }
     }
     hints
 }
 
-/// The Python that turns hints into a smoke test. Structural failures (a missing name, a
-/// crash on a quoted call, a hang) fail it; errors such as ValueError do not, because a
-/// request may ask for exactly that.
-fn smoke_script(hints: &PromptHints) -> String {
-    let list = |items: &[String]| items.iter().map(|i| format!("{i:?}")).collect::<Vec<_>>().join(", ");
-    format!(
-        r#"import builtins as _b, re as _re, signal as _signal
+/// The sentence (not just the clause) around byte `at`: clauses joined up to the nearest full
+/// stop, question mark, exclamation mark or line break.
+fn sentence_around(prose: &str, clauses: &[(usize, usize)], at: usize) -> (usize, usize) {
+    let Some(i) = clauses.iter().position(|(s, e)| *s <= at && at < *e) else { return (0, prose.len()) };
+    let ends_sentence = |(_, e): (usize, usize)| matches!(prose.as_bytes()[e - 1], b'.' | b'?' | b'!' | b'\n');
+    let mut first = i;
+    while first > 0 && !ends_sentence(clauses[first - 1]) {
+        first -= 1;
+    }
+    let mut last = i;
+    while last + 1 < clauses.len() && !ends_sentence(clauses[last]) {
+        last += 1;
+    }
+    (clauses[first].0, clauses[last].1)
+}
+
+/// The code a request quotes: its longest Python (or untagged) fenced block. In a bug report
+/// that is the code to fix.
+pub fn request_code(request: &str) -> Option<String> {
+    extract_blocks(request)
+        .into_iter()
+        .filter(|b| matches!(b.lang.as_str(), "" | "python" | "py" | "python3"))
+        .max_by_key(|b| b.code.chars().count())
+        .map(|b| b.code)
+        .filter(|c| !c.trim().is_empty())
+}
+
+/// The smoke test, which reads its calls from `smoke.json`. Structural failures (a missing
+/// name, a crash on a quoted call, a hang) always fail it. Other errors, such as ValueError,
+/// fail it only where the request presents the call as a valid example, or where a bug report
+/// quotes a call on which the original code failed and the new code still fails the same way.
+const SMOKE: &str = r#"import builtins as _b, json as _json, re as _re, signal as _signal
+_spec = _json.load(open("smoke.json", encoding="utf-8"))
 _src = open("solution.py", encoding="utf-8").read()
-for _name in [{names}]:
+for _name in _spec["names"]:
     if hasattr(_b, _name):
         continue
     _defined = _re.search(r"\b(def|class)\s+" + _re.escape(_name) + r"\b", _src) or _re.search(r"(?m)^" + _re.escape(_name) + r"\s*=", _src)
     assert _defined, "the code does not define " + _name
+
+class _Hang(BaseException):
+    pass
+
 def _alarm(*_):
-    raise TimeoutError("did not finish within 5 seconds")
+    raise _Hang()
 _signal.signal(_signal.SIGALRM, _alarm)
-for _call in [{calls}]:
-    if not _re.search(r"\bdef\s+" + _re.escape(_call.split("(")[0]) + r"\b", _src):
+_STRUCTURAL = (NameError, TypeError, AttributeError, RecursionError, SyntaxError, ImportError, UnboundLocalError)
+# Errors that mean a call broke, rather than that it turned its input down on purpose.
+_BROKE = {"IndexError", "KeyError", "ZeroDivisionError", "StopIteration", "OverflowError", "RuntimeError", "AssertionError"}
+
+# A bug report's original code, run on the quoted calls first: what did it do?
+_before = {}
+if _spec.get("original"):
+    _orig = {"__name__": "original"}
+    _signal.alarm(5)
+    try:
+        exec(compile(open("original.py", encoding="utf-8").read(), "original.py", "exec"), _orig)
+    except BaseException:
+        _orig = None
+    finally:
+        _signal.alarm(0)
+    for _c in _spec["calls"] if _orig is not None else []:
+        _signal.alarm(2)
+        try:
+            eval(_c["call"], _orig)
+            _before[_c["call"]] = ""
+        except _Hang:
+            _before[_c["call"]] = "hang"
+        except BaseException as _e:
+            _before[_c["call"]] = type(_e).__name__
+        finally:
+            _signal.alarm(0)
+
+for _c in _spec["calls"]:
+    _call = _c["call"]
+    # Only calls to a function the code defines at the top level: `keys()` may be a method.
+    if not _re.search(r"(?m)^(?:async\s+)?def\s+" + _re.escape(_call.split("(")[0]) + r"\b", _src):
         continue
     _signal.alarm(5)
     try:
         eval(_call)
-    except (NameError, TypeError, AttributeError, RecursionError, TimeoutError, SyntaxError, ImportError, UnboundLocalError) as _e:
+    except _Hang:
+        raise AssertionError(_call + " did not finish within 5 seconds") from None
+    except _STRUCTURAL as _e:
         raise AssertionError(_call + " failed: " + type(_e).__name__ + ": " + str(_e)) from None
-    except Exception:
-        pass
+    except Exception as _e:
+        _n = type(_e).__name__
+        if _n not in _c["expected"]:
+            if _c["valid"]:
+                raise AssertionError(_call + " raised " + _n + ": " + str(_e) + ", but the request gives this call as a valid example") from None
+            if _before.get(_call) == _n and _n in _BROKE:
+                raise AssertionError(_call + " still raises " + _n + ": " + str(_e) + ", the failure the request reports") from None
     finally:
         _signal.alarm(0)
-"#,
-        names = list(&hints.names),
-        calls = list(&hints.calls)
-    )
-}
+"#;
 
 /// Tests and examples a request carries about the code it wants: what the user themselves
 /// said must hold. Running them is the one check on code that is exact.
@@ -511,6 +679,14 @@ pub struct TestRun {
     pub duration_ms: u64,
 }
 
+/// What probes may be compared with: the request, to tell which tests restate its own
+/// examples, and for a bug report the original code it quotes.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ProbeContext<'a> {
+    pub request: &'a str,
+    pub original: Option<&'a str>,
+}
+
 #[derive(Debug, Clone)]
 pub struct CodeRunner {
     sandbox: Sandbox,
@@ -573,8 +749,15 @@ impl CodeRunner {
 
     /// Run `code` as `solution.py` against `tests` (plain asserts that import `*` from it).
     pub async fn python_tests(&self, code: &str, tests: &str) -> Result<TestRun> {
+        self.python_tests_with(code, tests, &[]).await
+    }
+
+    /// [`Self::python_tests`] with data files placed next to the code.
+    async fn python_tests_with(&self, code: &str, tests: &str, data: &[(&str, &str)]) -> Result<TestRun> {
         let test_file = format!("from solution import *\n{tests}\nprint('{OK_MARK}')\n");
-        let out = self.run_python(&[("solution.py", code), ("test_solution.py", &test_file)], "test_solution.py", Duration::from_secs(25)).await?;
+        let mut files: Vec<(&str, &str)> = vec![("solution.py", code), ("test_solution.py", &test_file)];
+        files.extend_from_slice(data);
+        let out = self.run_python(&files, "test_solution.py", Duration::from_secs(25)).await?;
         let passed = out.success() && out.stdout.contains(OK_MARK);
         let source = if out.stderr.trim().is_empty() { &out.stdout } else { &out.stderr };
         let tail: Vec<&str> = source.trim().lines().rev().take(12).collect();
@@ -587,9 +770,18 @@ impl CodeRunner {
         self.python_tests(code, "").await
     }
 
-    /// Load the code and run the smoke checks a request implies (see [`prompt_hints`]).
-    pub async fn python_check(&self, code: &str, hints: &PromptHints) -> Result<TestRun> {
-        self.python_tests(code, &smoke_script(hints)).await
+    /// Load the code and run the smoke checks a request implies (see [`prompt_hints`]). For a
+    /// bug report, `original` is the code it quotes: a quoted call on which the original broke
+    /// must not break the same way in the new code.
+    pub async fn python_check(&self, code: &str, hints: &PromptHints, original: Option<&str>) -> Result<TestRun> {
+        // The calls travel as a data file, never as source text.
+        let spec = serde_json::json!({"names": hints.names, "calls": hints.quoted, "original": original.is_some()});
+        let spec = serde_json::to_string(&spec)?;
+        let mut data: Vec<(&str, &str)> = vec![("smoke.json", &spec)];
+        if let Some(orig) = original {
+            data.push(("original.py", orig));
+        }
+        self.python_tests_with(code, SMOKE, &data).await
     }
 
     /// Run the tests a request carries (see [`test_material`]) against `code`. `None` when
@@ -618,10 +810,18 @@ impl CodeRunner {
         Ok(Some(UserTestRun { ran, failures: v["failures"].as_u64().unwrap_or(failed.len() as u64) as u32, failed, timed_out: false }))
     }
 
-    /// Run probe statements (see [`super::probe`]) against `code`, one unit at a time.
-    pub async fn python_probes(&self, code: &str, probes: &str) -> Result<super::probe::ProbeRun> {
+    /// Run probe statements (see [`super::probe`]) against `code`, one unit at a time. With the
+    /// request in `context`, tests that restate its own examples are marked as grounded.
+    pub async fn python_probes(&self, code: &str, probes: &str, context: ProbeContext<'_>) -> Result<super::probe::ProbeRun> {
         let script = super::probe::harness(PROBES_MARK);
-        let out = self.run_python(&[("solution.py", code), ("probes.py", probes), ("probe_runner.py", &script)], "probe_runner.py", Duration::from_secs(60)).await?;
+        let mut files: Vec<(&str, &str)> = vec![("solution.py", code), ("probes.py", probes), ("probe_runner.py", &script)];
+        if !context.request.trim().is_empty() {
+            files.push(("request.txt", context.request));
+            if let Some(orig) = context.original {
+                files.push(("original.py", orig));
+            }
+        }
+        let out = self.run_python(&files, "probe_runner.py", Duration::from_secs(60)).await?;
         if out.timed_out {
             return Ok(super::probe::ProbeRun { load: Some("the tests did not finish within 60 seconds".into()), results: Vec::new() });
         }
@@ -712,6 +912,54 @@ mod tests {
         assert_eq!(prompt_hints("Write `wrap_text(text: str, width: int) -> list[str]` please").names, ["wrap_text"]);
     }
 
+    #[test]
+    fn clauses_and_what_a_sentence_says_about_errors() {
+        let prose = "Write `f(x)`, e.g. `f(0.5)` is `1.0`. Then: a list; done\nnext line";
+        let parts: Vec<&str> = clause_ranges(prose).iter().map(|(s, e)| prose[*s..*e].trim()).collect();
+        assert_eq!(parts, ["Write `f(x)`, e.g. `f(0.5)` is `1.0`.", "Then:", "a list;", "done", "next line"]);
+        let h = prompt_hints("`parse(\"5m\")` returns 300. `parse(\"x\")` should raise `ValueError`. It hangs on `parse(\"\")`; fix it.");
+        let summary: Vec<(&str, bool, Vec<String>)> = h.quoted.iter().map(|q| (q.call.as_str(), q.valid, q.expected.clone())).collect();
+        assert_eq!(
+            summary,
+            [("parse(\"5m\")", true, vec![]), ("parse(\"x\")", false, vec!["ValueError".to_string()]), ("parse(\"\")", true, vec![])]
+        );
+        assert_eq!(expected_errors("`f([])` raises IndexError; it should raise `ValueError` instead."), ["ValueError"]);
+        assert_eq!(expected_errors("Raise ValueError or TypeError when the input is bad."), ["ValueError", "TypeError"]);
+        assert!(expected_errors("It raises KeyError for a missing key.").is_empty());
+        assert_eq!(request_code("Fix this:\n```python\ndef f():\n    return 1\n```\n```bash\nrun it with a much longer shell line here\n```").as_deref(), Some("def f():\n    return 1\n"));
+        assert_eq!(request_code("no code here"), None);
+    }
+
+    #[tokio::test]
+    async fn quoted_valid_calls_must_not_raise_and_reported_failures_must_not_recur() {
+        let runner = CodeRunner::new(Sandbox::detect(&[]));
+        if let Some(why) = runner.python_unavailable() {
+            eprintln!("SKIPPED: {why}");
+            return;
+        }
+        // A valid example that raises ValueError fails; the error case may raise it.
+        let hints = prompt_hints("Write `duration(text)`. For example `duration(\"45m\")` is 2700. `duration(\"x\")` must raise `ValueError`.");
+        let narrow = "def duration(text):\n    if not text.endswith('h'):\n        raise ValueError(text)\n    return int(text[:-1]) * 3600\n";
+        let run = runner.python_check(narrow, &hints, None).await.unwrap();
+        assert!(!run.passed && run.output.contains("valid example"), "{}", run.output);
+        let right = "def duration(text):\n    units = {'h': 3600, 'm': 60}\n    if not text or text[-1] not in units or not text[:-1].isdigit():\n        raise ValueError(text)\n    return int(text[:-1]) * units[text[-1]]\n";
+        assert!(runner.python_check(right, &hints, None).await.unwrap().passed);
+        // A bug report: the quoted call broke the original with IndexError. A fix that still
+        // breaks that way fails; one that raises the error the report asks for passes.
+        let report = "`last_item([])` raises IndexError on an empty list; it should raise `ValueError` instead.\n```python\ndef last_item(items):\n    return items[-1]\n```";
+        let hints = prompt_hints(report);
+        let original = request_code(report);
+        let same = "def last_item(items):\n    return items[len(items) - 1]\n";
+        let run = runner.python_check(same, &hints, original.as_deref()).await.unwrap();
+        assert!(!run.passed && run.output.contains("still raises IndexError"), "{}", run.output);
+        let fixed = "def last_item(items):\n    if not items:\n        raise ValueError('empty')\n    return items[-1]\n";
+        assert!(runner.python_check(fixed, &hints, original.as_deref()).await.unwrap().passed);
+        // Code that swallows ordinary exceptions still cannot hide a hang.
+        let hides = "def last_item(items):\n    while True:\n        try:\n            pass\n        except Exception:\n            pass\n";
+        let run = runner.python_check(hides, &hints, original.as_deref()).await.unwrap();
+        assert!(!run.passed && run.output.contains("did not finish"), "{}", run.output);
+    }
+
     #[tokio::test]
     async fn programs_print_a_closing_expression() {
         let runner = CodeRunner::new(Sandbox::detect(&[]));
@@ -741,15 +989,15 @@ mod tests {
         }
         let hints = prompt_hints("`find(a, x)` returns the index of `x` or -1. It hangs on `find([1, 3, 5, 7], 7)`. `find([], 1)` may raise `ValueError`.");
         let good = "def find(a, x):\n    if not a:\n        raise ValueError('empty')\n    return a.index(x) if x in a else -1\n";
-        assert!(runner.python_check(good, &hints).await.unwrap().passed);
+        assert!(runner.python_check(good, &hints, None).await.unwrap().passed);
         let renamed = "def search(a, x):\n    return -1\n";
-        let run = runner.python_check(renamed, &hints).await.unwrap();
+        let run = runner.python_check(renamed, &hints, None).await.unwrap();
         assert!(!run.passed && run.output.contains("does not define find"), "{}", run.output);
         let hangs = "def find(a, x):\n    while True:\n        pass\n";
-        let run = runner.python_check(hangs, &hints).await.unwrap();
+        let run = runner.python_check(hangs, &hints, None).await.unwrap();
         assert!(!run.passed && run.output.contains("did not finish"), "{}", run.output);
         let crashes = "def find(a):\n    return 0\n";
-        let run = runner.python_check(crashes, &hints).await.unwrap();
+        let run = runner.python_check(crashes, &hints, None).await.unwrap();
         assert!(!run.passed && run.output.contains("TypeError"), "{}", run.output);
         if runner.can_check_javascript() {
             assert!(runner.javascript_syntax("export const f = (a) => a.map((x) => x * 2);").await.unwrap().passed);
