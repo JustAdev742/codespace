@@ -8,6 +8,8 @@ product (routing, checks, repairs, tools), not one bare model.
 
 --route is the model name sent to /v1/chat/completions: waystone (the mode in settings),
 waystone-speed, waystone-balanced, waystone-max, or an installed model id (no routing).
+--mode sets the mode separately, so `--route qwen3.5-4b-q4km --mode max` measures Waystone's
+checks, repairs and voting on one fixed model, against that model's direct run.
 Tasks, graders and the seed are the ones run_eval.py uses for the direct baselines. The
 answer-length cap is left to Waystone. Results are appended to results/<label>.jsonl and a
 run can be resumed. Nothing here leaves the machine: the server is on the loopback interface.
@@ -37,8 +39,10 @@ def http(method, url, body=None, token=None, timeout=3600):
         return json.load(r)
 
 
-def run_task(base, token, route, task):
+def run_task(base, token, route, task, mode=""):
     body = {"model": route, "messages": task["messages"], "seed": 7}
+    if mode:
+        body["waystone"] = {"mode": mode}
     if task.get("tools"):
         body["tools"] = task["tools"]
     t0 = time.time()
@@ -80,6 +84,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--tasks", default=os.path.join(HERE, "tasks", "trail.json"), help="task file; default Trail. tasks/dev.json is the development set")
     ap.add_argument("--note", default="", help="free text stored with the run, e.g. which models were installed")
+    ap.add_argument("--mode", default="", choices=["", "speed", "balanced", "max"], help="the mode for every task (with a model id as --route: no routing, but the mode's checks)")
     args = ap.parse_args()
 
     tasks = json.load(open(args.tasks))["tasks"]
@@ -106,14 +111,14 @@ def main():
     models = http("GET", args.base + "/api/models", token=args.token)
     installed = [m["id"] for m in models if m.get("installed")]
     settings = http("GET", args.base + "/api/settings", token=args.token)
-    meta = {"label": args.label, "route": args.route, "installed": installed, "version": status.get("version"),
+    meta = {"label": args.label, "route": args.route, "mode": args.mode or None, "installed": installed, "version": status.get("version"),
             "settings": {k: settings.get(k) for k in ("mode", "ctx_tokens", "model_memory_mb", "threads", "run_checks")},
             "note": args.note, "tasks": os.path.basename(args.tasks), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     t_start = time.time()
     with open(out_path, "a") as out:
         for i, task in enumerate(todo, 1):
             try:
-                r = run_task(args.base, args.token, args.route, task)
+                r = run_task(args.base, args.token, args.route, task, args.mode)
             except urllib.error.HTTPError as e:  # keep the run alive and record the failure honestly
                 r = {"id": task["id"], "cat": task["cat"], "level": task["level"], "pass": False, "info": f"error: {e.code} {e.read()[:200]!r}", "error": True}
             except Exception as e:
