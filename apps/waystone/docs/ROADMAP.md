@@ -146,16 +146,13 @@ product-level Trail score or time on the calibration set without hurting the oth
 3. Idle and background policy tuned by measured energy, once there is a device with a
    battery to measure on.
 
-## Open question for the owner
-
-An opt-in escalation to a hosted frontier model, with the user's own key: offered only when
-local models and checks have failed, never automatic, and shown on every answer that used
-it. It is the only route to frontier-level answers on the hardest questions, and it gives up
-the two things Waystone is built around for those questions: that nothing leaves the device
-and that nothing costs money. It is not built unless the owner decides it should be.
-
 ## Not planned
 
+- Sending requests to a hosted model, even as an opt-in for the hardest tasks. The owner
+  decided on 17 December 2026 that Waystone stays local only: every answer comes from a
+  model on the user's own device, and the hardest questions get more local computing
+  (larger local models, more checks, more attempts) instead. The comparisons with Claude
+  Opus 5.5 in `MEASUREMENTS.md` are measurements the project made, not a feature.
 - A hosted Waystone service. The product must work with no service at all. A user may
   later point Waystone at a machine they operate themselves; that would be opt-in, shown
   on every answer, and is not built.
