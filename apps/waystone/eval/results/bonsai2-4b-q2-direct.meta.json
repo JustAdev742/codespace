@@ -1,0 +1,23 @@
+{
+ "label": "bonsai2-4b-q2-direct",
+ "model": "Ternary-Bonsai-2-4B-Q2_0.gguf",
+ "model_bytes": 1212103520,
+ "think": false,
+ "budget": 0,
+ "ctx": 8192,
+ "threads": 4,
+ "load_s": 1.77,
+ "sampling": {
+  "temperature": 0.3,
+  "top_p": 0.9,
+  "top_k": 20,
+  "presence_penalty": 0.0
+ },
+ "tasks": "trail.json",
+ "kwargs": {},
+ "extra_tokens": 0,
+ "server_args": [],
+ "system": "",
+ "started": "2026-12-17T09:41:22",
+ "rss_mb_end": 2198.984375
+}

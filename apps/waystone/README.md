@@ -141,6 +141,7 @@ the llama.cpp engine and the fonts are files of the same site.
 | `docs/MEASUREMENTS.md` | Every measurement, how it was made, and its limits |
 | `docs/INSTALL.md` | Installing, running, the command line |
 | `docs/WEB.md` | The web app: installing it on an iPhone, updates, offline use, building and testing it |
+| `docs/BIG-MODELS.md` | Six large open models on a phone: sizes, what was measured, projections, what it would take |
 | `docs/API.md` | The local HTTP API and the OpenAI-compatible endpoint |
 | `docs/SECURITY.md` | Threat model, sandboxing, known gaps |
 | `docs/ROADMAP.md` | What is done, half done and next |
