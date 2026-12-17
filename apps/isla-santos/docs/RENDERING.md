@@ -166,12 +166,22 @@ texture (R billows, G cells, B streaks, A slow fields), drifting with `Environme
   0.22 / 0.135, coming up with `dark` as the sun sinks from +6° to −6°) is added to the indirect
   diffuse light of every lit material (`islaStreetLight` in `fog.ts`, patched into
   `lights_fragment_maps`, so terrain, roads, facades, the far city, cars and people all get
-  it). Within 350 m of the camera it fades up the walls from 2 m to 26 m above the ground under
-  the camera; beyond 1 km every surface gets a mean of 22 %; faces turned up get more than
-  walls. It is full within 0.8 × the `cityGlow` radius of its centre (2200 m around the
-  island's centre) and falls to 15 % beyond 1.7 × (roads, villages, the port). It is written
-  to fog data entries 54 and 55 (`writeStreetLight`), so a scene without the atmosphere's fog
-  has none.
+  it). The street's own surfaces define `ISLA_GROUND` as the share they get, at any distance
+  and on any slope: roads and pavements 1, the track bed 0.5, open ground (yards, lots, parks)
+  0.2, raised to 1 where the far terrain's overlay paints roads and pavements
+  (`gStreetLit`, `groundMaterials.ts`). Everything else takes its height above the street
+  from the ground under the camera: within 350 m of the camera walls fade from full at 2 m to
+  10 % at 26 m, and faces turned up (roofs) from full at 3 m to 3 % at 10 m, since the lamps
+  stand below them; beyond 1 km walls get a mean of 22 % and roofs 3 %. So from the air at
+  night roofs are moonlit and dark and the streets between them keep the city's light (before
+  16 Dec roofs got up to half of it and open ground a fifth: the low-rise city read as a lit
+  grey carpet with dark roads). Faces turned up get more than walls, undersides little. It is
+  full within 0.8 × the `cityGlow` radius of its centre (2200 m around the island's centre)
+  and falls to 15 % beyond 1.7 × (roads, villages, the port). `islaStreetLightAt()` gives the
+  same light at any point for shaders that light points they invent: the street mirrored in
+  glass (`facadeReflect.ts`) lights its mirrored pavement, road and facades with it. It is
+  written to fog data entries 54 and 55 (`writeStreetLight`), so a scene without the
+  atmosphere's fog has none.
 - **Sky ambient and reflections.** `scene.environment` (below).
 - All streamed buildings and terrain cast shadows at every level of detail
   (`world/streaming/streamer.ts`), so aerial views have shadows too. The far mask mesh does not.
@@ -259,12 +269,18 @@ five times as many frames. The machine (4 cores) was shared with two other agent
 and servers, so single frames carry pauses that are not the system's own (the 13.4 ms maximum
 at noon fell on a frame in which `city-lights`, normally under 0.01 ms, also took 13.5 ms).
 
-| State | `atmosphere` CPU ms per frame: mean / median / max (16 Dec, second run) | (first run) | Keyframes baked | Environment refreshes |
-|---|---|---|---|---|
-| Noon, clock at 1× | 1.20 / 0.4 / 13.4 | 0.80 / 0.5 / 4.5 | 0 (a bake in progress) | 3 |
-| Sunset (19:00), clock at 1× | 0.94 / 0.6 / 5.4 | 0.56 / 0.4 / 1.8 | 0 (a bake in progress) | 4 |
-| Noon, clock stopped | 0.23 / 0.2 / 1.7 | 0.30 / 0.2 / 2.1 | 0 | 3 (the 12 s timer) |
-| Sunset, clock at 20× | 2.59 / 2.1 / 8.7 | 1.70 / 1.9 / 3.8 | 4 | 6 |
+| State | `atmosphere` CPU ms per frame: mean / median / max (17 Dec) | (16 Dec, second run) | (16 Dec, first run) | Keyframes baked | Environment refreshes |
+|---|---|---|---|---|---|
+| Noon, clock at 1× | 1.97 / 0.5 / 22.8 | 1.20 / 0.4 / 13.4 | 0.80 / 0.5 / 4.5 | 0 (a bake in progress) | 3 |
+| Sunset (19:00), clock at 1× | 1.01 / 0.5 / 5.7 | 0.94 / 0.6 / 5.4 | 0.56 / 0.4 / 1.8 | 0 (a bake in progress) | 4 |
+| Noon, clock stopped | 0.45 / 0.2 / 4.3 | 0.23 / 0.2 / 1.7 | 0.30 / 0.2 / 2.1 | 0 | 3 (the 12 s timer) |
+| Sunset, clock at 20× | 3.13 / 2.4 / 10.3 | 2.59 / 2.1 / 8.7 | 1.70 / 1.9 / 3.8 | 4 | 6 |
+
+The 17 Dec run (after the street light pass, which changed shaders only) took about 1.9 s of
+wall time per frame on a machine shared with the other lane's and the principal's browsers
+and tests, so the means and maxima carry their pauses (the medians agree with the earlier
+runs). Keyframe bakes
+in that run: 5.4 to 12.5 ms.
 
 - One keyframe bake: 5.2 to 16 ms of CPU in the browser (`environmentState().cost.keyframeMs`;
   5.2 to 8.8 ms on a quiet machine), spread over the frames of 80 % of the keyframe interval;
@@ -275,7 +291,7 @@ at noon fell on a frame in which `city-lights`, normally under 0.01 ms, also too
   The GPU side cannot be measured on this machine (software rendering).
 - `water` 0.01 to 0.02 ms and `city-lights` under 0.01 ms per frame (medians 0).
 - The street light adds a few arithmetic operations per frame on the CPU and one function per
-  lit pixel (two uniform reads, three smoothsteps).
+  lit pixel (two uniform reads, four smoothsteps).
 - The scene at that spot, far city included: 212 to 270 draw calls and 1.44 to 1.61 million
   triangles per frame including the shadow pass (buildings and terrain cast shadows at every
   level of detail), JS heap 215 MB.

@@ -37,8 +37,15 @@
  * THE CITY'S LIGHT AT STREET LEVEL. Until street lamps exist as lights, what all the lamps,
  * shopfronts and signs of a street add up to is one more ambient term, added to every lit
  * material's indirect diffuse light (lights_fragment_maps): warm, strongest on the street and
- * the lower floors, fading up the walls and out of the built-up area. So at night the street
- * and the ground floors glow and the towers above are moonlit, with their windows lit.
+ * the lower floors, fading up the walls and out of the built-up area; roofs above the lamps
+ * get almost none. So at night the street and the ground floors glow and the towers above are
+ * moonlit, with their windows lit, and from the air the streets are a lit grid between dark
+ * roofs. Materials that are the street itself (terrain, roads, pavements) define ISLA_GROUND
+ * as the share of it they get (1 on roads and pavements, little in yards and parks, away from
+ * the lamps), at any distance and on any slope; for everything else the height above the
+ * street is taken from the ground under the camera, which holds nearby.
+ * islaStreetLightAt() gives the same light at any point, for shaders that light a point they
+ * invent (the street mirrored in glass, facadeReflect.ts).
  */
 import * as THREE from 'three';
 
@@ -154,22 +161,39 @@ export function installFogChunks(mieG: number): void {
 			vec3 through = exp( - tau ) * ( 1.0 - smoothstep( prm.z, prm.w, dist ) );
 			return color * through + glow * ( 1.0 - through );
 		}
-		// The city's light at street level on a surface with view-space normal n (see the module comment).
-		vec3 islaStreetLight( vec3 n ) {
+		// The city's light at street level at the world point p (see the module comment). h: its
+		// height above the street; up: the vertical part of its world normal; ground: 1 for the
+		// street itself (terrain, roads, pavements), whose height above the street is zero
+		// wherever it is; known: 1 when h is exact however far p is from the camera.
+		vec3 islaStreetLightAt( vec3 p, float h, float up, float ground, float known ) {
 			vec4 st = uIslaFog[ ${STREET} ];
 			if ( st.r + st.g + st.b <= 0.0 ) return vec3( 0.0 );
-			vec3 p = cameraPosition + vIslaFogDir;
 			vec4 city = uIslaFog[ ${CITY} ];
 			float area = mix( city.w, 1.0, 1.0 - smoothstep( 0.8, 1.7, length( p.xz - city.xy ) * city.z ) );
-			// Height above the street: the ground under the camera stands for it nearby, so
-			// beyond a few hundred metres (ground unknown) every height gets a dim mean, which
-			// keeps distant towers dark around their lit windows.
-			float h = p.y - st.a;
-			float near = 1.0 - smoothstep( 350.0, 1000.0, length( vIslaFogDir.xz ) );
-			float height = mix( 0.22, 1.0 - 0.9 * smoothstep( 2.0, 26.0, h ), near );
+			// Nearby the ground under the camera stands for the street; beyond a few hundred
+			// metres (ground unknown) every height gets a dim mean, which keeps distant towers
+			// dark around their lit windows.
+			float near = max( known, 1.0 - smoothstep( 350.0, 1000.0, length( p.xz - cameraPosition.xz ) ) );
+			// Walls: full at the street, fading up to the fourth floor or so.
+			float wall = mix( 0.22, 1.0 - 0.9 * smoothstep( 2.0, 26.0, h ), near );
+			// Tops: the lamps stand 6 to 9 m tall, so a roof above them gets almost nothing, and
+			// from the air the lit streets stand out between dark roofs.
+			float top = mix( 0.03, 1.0 - 0.97 * smoothstep( 3.0, 10.0, h ), near );
+			float height = mix( mix( wall, top, max( up, 0.0 ) ), 1.0, ground );
 			// Lamps shine down and out: full on the street, less on walls, little on undersides.
-			float up = dot( n, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 			return st.rgb * ( area * height * ( 0.6 + 0.4 * up ) );
+		}
+		// The same for this fragment, whose view-space normal is n. Materials that are the
+		// street itself define ISLA_GROUND as the share of the street's light they get, an
+		// expression evaluated in main() (1 on roads and pavements, less where lamps are far).
+		vec3 islaStreetLight( vec3 n ) {
+			vec3 p = cameraPosition + vIslaFogDir;
+			float up = dot( n, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+			#ifdef ISLA_GROUND
+				return islaStreetLightAt( p, 0.0, up, 1.0, 1.0 );
+			#else
+				return islaStreetLightAt( p, p.y - uIslaFog[ ${STREET} ].a, up, 0.0, 0.0 );
+			#endif
 		}
 	#else
 		uniform float fogNear;
@@ -190,7 +214,11 @@ export function installFogChunks(mieG: number): void {
   // The city's light at street level joins the ambient light of every lit material.
   chunk.lights_fragment_maps = /* glsl */ `
 #if defined( RE_IndirectDiffuse ) && defined( ISLA_FOG )
-	if ( fogDensity < 0.0 ) irradiance += islaStreetLight( geometryNormal );
+	#ifdef ISLA_GROUND
+		if ( fogDensity < 0.0 ) irradiance += islaStreetLight( geometryNormal ) * ( ISLA_GROUND );
+	#else
+		if ( fogDensity < 0.0 ) irradiance += islaStreetLight( geometryNormal );
+	#endif
 #endif
 ${chunk.lights_fragment_maps}`;
 

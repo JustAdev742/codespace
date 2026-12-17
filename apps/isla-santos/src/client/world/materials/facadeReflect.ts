@@ -13,8 +13,9 @@
  * moves, every pane along one street mirrors the same row, and nothing swims. A row is a run of
  * lots, each with its own height, wall, windows, shopfronts and, after dark, its own lit rooms;
  * glass towers stand across streets of towers, lower buildings across lower streets. They are
- * lit like the rest of the scene: the environment's diffuse light, the fill light and the sun or
- * moon (without shadows; lower floors are taken to be partly shaded by the street).
+ * lit like the rest of the scene: the environment's diffuse light, the fill light, the sun or
+ * moon (without shadows; lower floors are taken to be partly shaded by the street) and, after
+ * dark, the city's light at street level (fog.ts), so mirrored lower floors glow like real ones.
  *
  * Fine detail (window grids, mullions, lamp pools, the centre line) fades to its average once it
  * is smaller than a pixel, measured from the pixel's angle and the length of the ray, so a far
@@ -43,6 +44,16 @@ vec3 fMirrorLight(vec3 n, float sunShare) {
   e += directionalLights[0].color * max(dot(nv, directionalLights[0].direction), 0.0) * sunShare;
   #endif
   return e;
+}
+
+// The city's light at street level (fog.ts) at a mirrored point p, h metres above its street,
+// whose world normal has vertical part up; ground: 1 for the street itself. Zero by day and
+// when the atmosphere's fog is off.
+vec3 fMirrorCity(vec3 p, float h, float up, float ground) {
+  #ifdef ISLA_FOG
+  if (fogDensity < 0.0) return islaStreetLightAt(p, h, up, ground, 1.0);
+  #endif
+  return vec3(0.0);
 }
 
 // The environment in direction d (world), as a mirror sees it.
@@ -93,7 +104,7 @@ vec4 fMirrorStreet(vec3 P, vec3 R, vec3 N, float ground, float tall, float hp, f
     vec3 alb = mix(vec3(0.3, 0.29, 0.27), vec3(0.075, 0.076, 0.08), road);
     float dash = mix(step(0.5, fract(s / 6.0)), 0.5, smoothstep(1.0, 4.0, fp));
     alb = mix(alb, vec3(0.62, 0.5, 0.15), fBand(across - W * 0.5, 0.08, fp) * dash * road);
-    vec3 col = alb / PI * fMirrorLight(vec3(0.0, 1.0, 0.0), 0.55);
+    vec3 col = alb / PI * (fMirrorLight(vec3(0.0, 1.0, 0.0), 0.55) + fMirrorCity(G, 0.0, 1.0, 1.0));
     float ls = s - 28.0 * floor(s / 28.0 + 0.5);
     float pool = exp(-(ls * ls + (kerb - 3.8) * (kerb - 3.8)) / 50.0);
     col += lamp * 0.06 * lampsOn * mix(pool, 0.2, smoothstep(4.0, 24.0, fp));
@@ -119,7 +130,7 @@ vec4 fMirrorStreet(vec3 P, vec3 R, vec3 N, float ground, float tall, float hp, f
 
   bool glassy = tall > 0.5 && hl.z < 0.5;
   vec3 nO = -N;
-  vec3 E = fMirrorLight(nO, mix(0.35, 1.0, smoothstep(2.0, 30.0, h)));
+  vec3 E = fMirrorLight(nO, mix(0.35, 1.0, smoothstep(2.0, 30.0, h))) + fMirrorCity(X, h, 0.0, 0.0);
   // Glass across the street mirrors the sky above this side.
   vec3 back = reflect(R, nO);
   back.y = max(back.y, 0.04);
