@@ -8,6 +8,7 @@ import * as ep from '../../api/endpoints';
 import type { Assessment, DownloadProgress, Hardware, ModelView, Tier } from '../../api/types';
 import { Progress } from '../../components/ui';
 import { formatBytes, formatMb, formatParams, formatTps, plural, shortBase } from '../../lib/format';
+import { webGpuState } from '../../lib/webgpu';
 import { refreshModels, useApp, useInBrowser } from '../../state/app';
 
 export const TIERS: { tier: Exclude<Tier, 'tool'>; name: string; device: string; text: string }[] = [
@@ -216,7 +217,7 @@ export function deviceClassLabel(hardware: Hardware): string {
 /** What the browser says about this device. It says less than the desktop app can find out:
  *  Safari reports no memory size at all, and a page cannot see the processor's name. */
 function BrowserFacts({ hardware }: { hardware: Hardware }) {
-  const webgpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const webgpu = webGpuState(typeof navigator !== 'undefined' ? navigator : undefined);
   return (
     <dl className="facts">
       <dt>Browser</dt>
@@ -228,7 +229,13 @@ function BrowserFacts({ hardware }: { hardware: Hardware }) {
         {hardware.ram_total_mb > 0 ? `The browser reports ${formatMb(hardware.ram_total_mb)}. ` : 'The browser does not say how much this device has. '}A model may use up to {formatMb(hardware.ram_available_mb)} here; Settings can change that.
       </dd>
       <dt>Graphics</dt>
-      <dd>{webgpu ? 'This browser offers WebGPU, which the engine can use when the graphics processor is switched on in Settings.' : 'This browser offers no WebGPU, so models run on the processor.'}</dd>
+      <dd>
+        {webgpu === 'usable'
+          ? 'This browser offers WebGPU, which the engine can use when the graphics processor is switched on in Settings.'
+          : webgpu === 'webkit'
+            ? 'This browser offers WebGPU, but the engine cannot use it in WebKit browsers such as Safari yet, so models run on the processor.'
+            : 'This browser offers no WebGPU, so models run on the processor.'}
+      </dd>
       <dt>Storage</dt>
       <dd>{hardware.disk_free_mb > 0 ? `About ${formatMb(hardware.disk_free_mb)} more that this browser lets Waystone store` : 'The browser does not say how much Waystone may store.'}</dd>
       <dt>System</dt>

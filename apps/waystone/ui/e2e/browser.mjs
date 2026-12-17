@@ -15,6 +15,10 @@
 // - Each WebKit context is a fresh persistent profile in a temporary folder, as an app added to
 //   the Home Screen has storage of its own that lasts; Playwright's default WebKit contexts are
 //   private (ephemeral) sessions.
+// - Playwright's offline mode for WebKit fails every load, even of a page or file the service
+//   worker answers, and of blob: addresses ("WebKit encountered an internal error", WebKit 26.6),
+//   so it cannot show what works offline. In WebKit the offline steps run with the test server
+//   refusing every connection, without Playwright's offline mode.
 //
 // WAYSTONE_E2E_PORTABLE=1 runs Chromium the way WebKit runs (no DevTools steps, observations
 // instead of the Chromium-only requirements), to try the WebKit paths of the tests without WebKit.
@@ -31,6 +35,9 @@ const PORTABLE = process.env.WAYSTONE_E2E_PORTABLE === '1';
 export const CDP = BROWSER === 'chromium' && !PORTABLE;
 /** Behaviours verified in Chromium are required there; other browsers record what they do. */
 export const STRICT = BROWSER === 'chromium' && !PORTABLE;
+/** Whether the tests use Playwright's offline mode as well as a server that refuses every
+ *  connection (see above). */
+export const OFFLINE_MODE = BROWSER === 'chromium' && !PORTABLE;
 /** A name for this kind of run, for folders of results: chromium, chromium-portable or webkit. */
 export const RUN_NAME = PORTABLE ? `${BROWSER}-portable` : BROWSER;
 

@@ -3,7 +3,7 @@
  * The page is sized to what is visible (--vvh, --vvt, --vvb from src/web/viewport.ts), so the
  * on-screen keyboard never covers the composer; nothing sits under the status bar, the Dynamic
  * Island or the home indicator; and the notices (update ready, install, a model that did not fit)
- * float over the screen without moving it. */
+ * float over the screen. On a phone the screen ends above them while they show. */
 
 html[data-web] body {
   position: fixed;
@@ -80,6 +80,18 @@ html[data-web][data-keyboard] .webbanners {
 
   .app[data-layout='phone'] ~ .webbanners {
     bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + var(--s-3));
+  }
+
+  /* While a notice shows, the screen ends above it (WebBanners.tsx sets --webbanners-space to its
+     height), so what is under it stays within reach: the composer sits above the notice, and a
+     page or the first-run screen scrolls its last lines clear of it. The room is kept inside the
+     screen itself, so it has the screen's own background behind the notice. */
+  html[data-web] .app[data-layout='phone'] .app__screen > * {
+    padding-bottom: var(--webbanners-space, 0px);
+  }
+
+  html[data-web] .setup__inner {
+    padding-bottom: calc(var(--s-16) + var(--webbanners-space, 0px));
   }
 }
 

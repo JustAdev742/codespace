@@ -3,7 +3,7 @@
 // Only in the web build (App.tsx loads this module lazily).
 
 import { Ellipsis, MemoryStick, RefreshCw, Share, SquarePlus, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { linkProps } from '../lib/router';
 import { activeDownloads, useApp } from '../state/app';
 import { CRASH_NOTICE_KEY, INSTALL_HINT_KEY } from './keys';
@@ -167,8 +167,26 @@ function CrashBanner() {
 }
 
 export default function WebBanners() {
+  const ref = useRef<HTMLDivElement>(null);
+  // On a phone the notices float over the bottom of the screen. While one shows, the screen keeps
+  // that much room free at its end (web.css), so nothing stays hidden under it.
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(element.getBoundingClientRect().height);
+      if (height > 0) root.style.setProperty('--webbanners-space', `calc(${height}px + var(--s-3))`);
+      else root.style.removeProperty('--webbanners-space');
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--webbanners-space');
+    };
+  }, []);
   return (
-    <div className="webbanners">
+    <div className="webbanners" ref={ref}>
       <CrashBanner />
       <UpdateBanner />
       <InstallHint />

@@ -2,14 +2,14 @@
 // End-to-end check of the installable web app in a real Chromium or WebKit: the manifest and
 // icons, the service worker (offline, cross-origin isolation, updates) and the phone layout.
 //
-//   VITE_BASE=/codespace/app/ npm run build:web
+//   VITE_BASE=/ npm run build:web   (or a sub-path, such as VITE_BASE=/codespace/app/)
 //   WAYSTONE_E2E_MODEL=/path/to/Qwen3.5-0.8B-Q4_K_M.gguf npm run test:e2e:pwa
 //   WAYSTONE_E2E_BROWSER=webkit … npm run test:e2e:pwa   (Safari's engine; see e2e/browser.mjs)
 //
 // The server behaves like GitHub Pages: static files under the base path, Cache-Control
 // max-age=600 with ETags, no COOP/COEP headers, and the site's 404 page, with status 404, for an
 // address that has no file. When the app lives in a sub-folder of a site (/codespace/app/), that
-// is the site's own 404.html as the Pages workflow writes it (scripts/pages-site.mjs), which
+// is the site's own 404.html as scripts/pages-site.mjs writes it, which
 // sends addresses inside the app to the app's start page; at a site's root it is the app's
 // 404.html. The script:
 //
@@ -50,7 +50,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notFoundPage } from '../scripts/pages-site.mjs';
-import { BROWSER, CDP, installHint, launchBrowser, RUN_NAME, STRICT } from './browser.mjs';
+import { BROWSER, CDP, installHint, launchBrowser, OFFLINE_MODE, RUN_NAME, STRICT } from './browser.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiRoot = resolve(here, '..');
@@ -94,7 +94,7 @@ setTimeout(() => {
 // ---- preconditions ----
 
 if (!existsSync(join(v1Root, 'index.html')) || !existsSync(join(v1Root, 'sw.js'))) {
-  fail(`${v1Root} has no web build with a service worker. Run "VITE_BASE=/codespace/app/ npm run build:web" first.`);
+  fail(`${v1Root} has no web build with a service worker. Run "VITE_BASE=/ npm run build:web" first.`);
   process.exit(1);
 }
 const v1Html = readFileSync(join(v1Root, 'index.html'), 'utf8');
@@ -117,7 +117,7 @@ check(size === pinned.file.bytes, `${MODEL_PATH} is ${size} bytes; the catalog l
 const testCatalog = { ...shipped, models: [{ ...pinned, url: '/test-models/pebble-lite.gguf' }] };
 
 // The site around the app. GitHub Pages answers a missing address with the 404.html at the root
-// of the whole site: for an app in a sub-folder (/codespace/app/), the page the Pages workflow
+// of the whole site: for an app in a sub-folder (/codespace/app/), the page scripts/pages-site.mjs
 // writes for the site (/codespace/); for an app at the root of its site, the app's own copy.
 const SITE_BASE = BASE === '/' ? '/' : BASE.replace(/[^/]+\/$/, '');
 const site404 = BASE === '/' ? null : Buffer.from(notFoundPage({ siteBase: SITE_BASE, appBase: BASE }));
@@ -447,8 +447,32 @@ try {
   results.measurements.install_ms = Date.now() - installStarted;
   step('installed the model from the first-run screen', `${(size / 1e6).toFixed(0)} MB in ${(results.measurements.install_ms / 1000).toFixed(1)} s, checked against the pinned SHA-256`);
   await page.getByRole('button', { name: 'Start using Waystone' }).click();
-  // The first-run screen closes once the choice is stored.
+  // The first-run screen closes as soon as the choice is shown, which is before the browser's
+  // database has stored it; leaving the page in between would lose it. Wait for both.
   await page.locator('.setup__title').waitFor({ state: 'detached', timeout: 30_000 });
+  await settle(
+    page,
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('waystone');
+        open.onerror = () => resolve(false);
+        open.onsuccess = () => {
+          const db = open.result;
+          try {
+            const get = db.transaction('meta', 'readonly').objectStore('meta').get('settings');
+            get.onsuccess = () => resolve(get.result?.value?.onboarded === true);
+            get.onerror = () => resolve(false);
+          } catch {
+            resolve(false);
+          } finally {
+            db.close();
+          }
+        };
+      }),
+    null,
+    30_000,
+    'the first-run choice to be stored',
+  );
   await page.goto(`${appUrl}chat/new`);
   const first = await ask(page, 'Say hello in five words.');
   const conversationUrl = page.url();
@@ -457,11 +481,13 @@ try {
   step('answered online', `${(first.ms / 1000).toFixed(1)} s: "${first.answer.split('\n')[0].slice(0, 60)}"`);
   await shot(page, '02-chat', 'A conversation');
 
-  // 4. Offline: the browser's offline mode, and a server that answers nothing.
-  await context.setOffline(true);
+  // 4. Offline: a server that answers nothing, and the browser's offline mode where the tests can
+  // use it (not in WebKit, see browser.mjs).
+  if (OFFLINE_MODE) await context.setOffline(true);
   offline = true;
   await page.goto(conversationUrl);
   await page.locator('article.msg--user').first().waitFor({ timeout: 30_000 });
+  results.observations.browser_offline_mode = OFFLINE_MODE;
   const offlineView = await page.evaluate(() => ({
     online: navigator.onLine,
     controlled: !!navigator.serviceWorker.controller,
@@ -475,7 +501,7 @@ try {
   check(offlineView.controlled, 'The offline page is not served by the worker.');
   check(offlineView.user.some((text) => text.includes('Say hello in five words.')), `The question is not shown offline: ${JSON.stringify(offlineView.user)}`);
   check(offlineView.answers.length >= 1 && offlineView.answers[0].length > 0, 'The answer is not shown offline.');
-  step('offline: the conversation opens and reads as before', `crossOriginIsolated ${offlineView.isolated}, ${offlineView.user.length} question, ${offlineView.answers.length} answer`);
+  step('offline: the conversation opens and reads as before', `${OFFLINE_MODE ? '' : "server refusing every connection, without Playwright's offline mode; "}crossOriginIsolated ${offlineView.isolated}, ${offlineView.user.length} question, ${offlineView.answers.length} answer`);
   await shot(page, '03-offline-chat', 'The same conversation, reloaded with no network');
   const second = await ask(page, 'Name one colour.');
   results.measurements.offline_answer = second;
@@ -486,7 +512,7 @@ try {
   check(appHits.length === 0, `requests reached the server while offline: ${appHits.join(', ')}`);
   results.measurements.offline_requests_tried = results.offline_server_hits.length;
   offline = false;
-  await context.setOffline(false);
+  if (OFFLINE_MODE) await context.setOffline(false);
 
   // 5. A new version is deployed; the app finds it, offers it, and switches when asked.
   await page.goto(`${appUrl}settings`);
@@ -658,12 +684,27 @@ try {
   check(landed.path.startsWith(BASE), `the app opened at ${landed.path}`);
   step("opened at an address inside the app with no worker yet: the site's 404 page starts the app, and the worker takes over", `status ${deepLink.status()}, then ${landed.path}${landed.isolated ? ', isolated' : ', not isolated'}`);
   await iphone.page.locator('.webbanner--install').waitFor({ timeout: 30_000 });
+  // Nothing stays hidden under the hint: scrolled to its end, the first-run screen's last button
+  // is clear of it and can be tapped.
+  await iphone.page.waitForTimeout(500);
+  await iphone.page.evaluate(() => {
+    const screen = document.querySelector('.setup');
+    screen.scrollTop = screen.scrollHeight;
+  });
+  await iphone.page.waitForTimeout(300);
+  const reach = await iphone.page.getByRole('button', { name: 'Look around without a model' }).evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return { reachable: !!hit && button.contains(hit), button_bottom: Math.round(box.bottom), hint_top: Math.round(document.querySelector('.webbanners').getBoundingClientRect().top) };
+  });
+  results.measurements.install_hint = reach;
+  check(reach.reachable, `the install hint covers the first-run screen's last button: ${JSON.stringify(reach)}`);
   await shot(iphone.page, '12-install-hint', 'Safari on an iPhone, not installed: the Add to Home Screen hint');
   await iphone.page.getByRole('button', { name: 'Not now' }).click();
   await iphone.page.reload();
   await iphone.page.locator('.setup__title').waitFor({ timeout: 30_000 });
   check((await iphone.page.locator('.webbanner--install').count()) === 0, 'The hint came back after "Not now".');
-  step('the install hint shows in Safari on an iPhone and stays away after "Not now"');
+  step('the install hint shows in Safari on an iPhone, covers nothing, and stays away after "Not now"', `last button ends at ${reach.button_bottom} px, the hint starts at ${reach.hint_top} px`);
 
   // A device with little memory and little storage left, simulated: the browser reports 1 GB of
   // memory (so a model may use 512 MB) and lets the site store 700 MB, then 400 MB. The Models

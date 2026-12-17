@@ -1,29 +1,29 @@
 # Waystone for iPhone, iPad and Android: the installable web app (apps/waystone/ui, web target).
 #
-# On a push or pull request that changes the app, this workflow checks it and builds it, then runs
-# its end-to-end tests with the real Qwen3.5-0.8B model, downloaded from the address and checked
-# against the SHA-256 pinned in apps/waystone/models/catalog.json: in Chromium on Linux, and in
-# WebKit, Safari's engine, on macOS. On the default branch (or when run by hand there) it then
-# publishes the repository's GitHub Pages site with the app added at <site>/app/, today
-# https://joviangame.me/codespace/app/.
+# On a push or pull request that changes the app, this workflow checks it and builds it as it is
+# published, at the root of a host name of its own (VITE_BASE=/). It then runs its end-to-end tests
+# with the real Qwen3.5-0.8B model, downloaded from the address and checked against the SHA-256
+# pinned in apps/waystone/models/catalog.json: in Chromium on Linux, and in WebKit, Safari's
+# engine, on macOS.
 #
-# PUBLISHING NEEDS ONE REPOSITORY SETTING, made once by the owner: Settings > Pages > Build and
-# deployment > Source: "GitHub Actions". While the source is "Deploy from a branch", GitHub goes
-# on publishing the branch with its own Jekyll build, and the two publications replace each other.
-# Once the source is "GitHub Actions", GitHub no longer builds the branch, so this workflow builds
-# the existing Jekyll site itself on every push to the default branch, whether or not the app
-# changed, and puts the app beside it.
+# This workflow publishes nothing. The app is served by a Render static site, "waystone"
+# (https://waystone-k5vs.onrender.com/), which builds the default branch itself whenever a commit
+# changes apps/waystone/ui (apps/waystone/docs/WEB.md, "Publish it"). The repository's GitHub
+# Pages site belongs to other projects and is left alone.
 #
-# Every action is pinned to a full commit SHA, with its release tag in the comment. The workflow
-# uses no secrets; each job gets only the permissions it needs.
+# Every step runs in bash with pipefail, so a test that fails fails its step even when its output
+# is piped through tee. Every action is pinned to a full commit SHA, with its release tag in the
+# comment. The workflow uses no secrets; each job gets only the permissions it needs.
 
 name: Waystone web app
 
 on:
   push:
-    # No path filter: on the default branch every push republishes the site (see above). The
-    # "scope" job ends a run early when a push does not change the app.
     branches: [main, "claude/**"]
+    paths:
+      - "apps/waystone/ui/**"
+      - "apps/waystone/models/catalog.json"
+      - ".github/workflows/waystone-web.yml"
   pull_request:
     paths:
       - "apps/waystone/ui/**"
@@ -32,88 +32,27 @@ on:
   workflow_dispatch:
     inputs:
       webkit:
-        description: Test in WebKit too, and require it to pass before publishing. Untick only when WebKit fails for a reason that is not the app's.
+        description: Test in WebKit too. Untick only when WebKit fails for a reason that is not the app's.
         type: boolean
         default: true
 
 permissions: {}
 
 concurrency:
-  # A newer push cancels an older run, except on the default branch, where runs finish in turn.
+  # A newer push replaces an older run of the same branch.
   group: waystone-web-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  cancel-in-progress: true
 
 jobs:
-  scope:
-    name: What to run
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      app: ${{ steps.scope.outputs.app }}
-      deploy: ${{ steps.scope.outputs.deploy }}
-      build-id: ${{ steps.scope.outputs.build-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-
-      - id: scope
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-          REF: ${{ github.ref }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          # What the web app is built from (the build ID names the last commit that changed it),
-          # and what decides whether its tests run.
-          sources=(apps/waystone/ui apps/waystone/models/catalog.json)
-          watched=("${sources[@]}" .github/workflows/waystone-web.yml)
-
-          app=true
-          if [ "$EVENT" = push ]; then
-            if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-              from=$BEFORE
-            else
-              # A new branch: compare it with where it left the default branch.
-              from=$(git merge-base "origin/$DEFAULT_BRANCH" HEAD 2>/dev/null || true)
-            fi
-            if [ -n "$from" ] && git diff --quiet "$from" HEAD -- "${watched[@]}"; then app=false; fi
-          fi
-
-          deploy=false
-          if { [ "$EVENT" = push ] || [ "$EVENT" = workflow_dispatch ]; } && [ "$REF" = "refs/heads/$DEFAULT_BRANCH" ]; then deploy=true; fi
-
-          # The same sources give the same build, and the same service worker version, so a push
-          # that does not change the app does not offer phones an update.
-          build_id=$(git log -1 --format=%h --abbrev=12 -- "${sources[@]}")
-          [ -n "$build_id" ] || build_id=$(git rev-parse --short=12 HEAD)
-
-          {
-            echo "app=$app"
-            echo "deploy=$deploy"
-            echo "build-id=$build_id"
-          } >> "$GITHUB_OUTPUT"
-          {
-            echo "### Waystone web app"
-            echo "- Check, build and test the app: **$app** (event: $EVENT)"
-            echo "- Publish to GitHub Pages: **$deploy**"
-            echo "- Build ID: \`$build_id\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
   check:
     name: Check and build
-    needs: scope
-    if: needs.scope.outputs.app == 'true' || needs.scope.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
     defaults:
       run:
+        shell: bash
         working-directory: apps/waystone/ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,13 +85,10 @@ jobs:
             exit 1
           fi
 
-      - name: Build the web app for /codespace/app/
+      - name: Build the web app as it is published (the root of its own host name)
         env:
-          # The site's path on GitHub Pages plus app/. The "pages" job refuses to publish a build
-          # made for another path.
-          VITE_BASE: /codespace/app/
-          WAYSTONE_BUILD_ID: ${{ needs.scope.outputs.build-id }}
-        run: npm run build:web
+          VITE_BASE: /
+        run: WAYSTONE_BUILD_ID="$(git rev-parse --short=12 HEAD)" npm run build:web
 
       - name: Upload the built app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -166,8 +102,7 @@ jobs:
 
   e2e:
     name: End-to-end, ${{ matrix.browser == 'webkit' && 'WebKit on macOS' || 'Chromium on Linux' }}
-    needs: [scope, check]
-    if: needs.scope.outputs.app == 'true'
+    needs: check
     strategy:
       fail-fast: false
       matrix:
@@ -178,6 +113,7 @@ jobs:
       contents: read
     defaults:
       run:
+        shell: bash
         working-directory: apps/waystone/ui
     env:
       WAYSTONE_E2E_BROWSER: ${{ matrix.browser }}
@@ -275,82 +211,3 @@ jobs:
           path: apps/waystone/ui/e2e/results
           if-no-files-found: ignore
           retention-days: 14
-
-  pages:
-    name: Assemble the Pages site
-    needs: [scope, check, e2e]
-    # Only on the default branch, after the app's checks passed, and its end-to-end tests too when
-    # the app changed (when it did not, the build is the one tested before).
-    if: >-
-      ${{ !cancelled()
-      && needs.scope.outputs.deploy == 'true'
-      && needs.check.result == 'success'
-      && (needs.e2e.result == 'success' || (needs.e2e.result == 'skipped' && needs.scope.outputs.app == 'false')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      pages: read # configure-pages reads the site's address
-    outputs:
-      app-url: ${{ steps.site.outputs.base_url }}/app/
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - id: site
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
-      # The site Pages serves today: the repository built with Jekyll, as Pages builds a branch.
-      - name: Build the existing site
-        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1.0.13
-        with:
-          source: ./
-          destination: ./_site
-
-      - name: Download the built app
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: waystone-web-app
-          path: ${{ runner.temp }}/waystone-web-app
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-          package-manager-cache: false
-
-      # Copies the site, puts the app in app/, and adds to the site's 404 page the redirect that
-      # opens the app for an address inside it. Refuses an app built for another path.
-      - name: Put the app at <site>/app/
-        env:
-          SITE_BASE: ${{ steps.site.outputs.base_path }}/
-          APP: ${{ runner.temp }}/waystone-web-app
-          OUT: ${{ runner.temp }}/pages
-          SITE_URL: ${{ steps.site.outputs.base_url }}
-        run: |
-          node apps/waystone/ui/scripts/pages-site.mjs --site _site --app "$APP" --out "$OUT" --site-base "$SITE_BASE"
-          echo "The app's address: $SITE_URL/app/" >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: ${{ runner.temp }}/pages
-
-  deploy:
-    name: Publish to GitHub Pages
-    needs: pages
-    if: ${{ !cancelled() && needs.pages.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Needs the repository's Pages source set to "GitHub Actions" (see the top of this file).
-    permissions:
-      pages: write # publish the site
-      id-token: write # prove to Pages that the publication comes from this workflow
-    environment:
-      name: github-pages
-      url: ${{ needs.pages.outputs.app-url }}
-    concurrency:
-      group: waystone-web-pages
-      cancel-in-progress: false
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

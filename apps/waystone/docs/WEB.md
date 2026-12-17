@@ -6,15 +6,13 @@ the browser, and nothing you type leaves the device. It installs from Safari wit
 Home Screen. That needs no App Store, no Apple account, no developer certificate and no
 re-signing every seven days. It updates itself.
 
-**Status: built and tested in Chromium on Linux, at an iPhone's screen size. It has not
-been run on an iPhone or in Safari yet.** The table at the end lists what was verified and
-what was not.
+**Status: published at https://waystone-k5vs.onrender.com/. Tested in Chromium on Linux at an
+iPhone's screen size, and in WebKit, Safari's engine, on macOS. It has not been run on an
+iPhone yet.** The table at the end lists what was verified and what was not.
 
 ## Install it on an iPhone
 
-1. Open the app's address in **Safari**: `https://joviangame.me/codespace/app/`. It is
-   **not published yet**: `.github/workflows/waystone-web.yml` publishes it from the default
-   branch once the repository's Pages source is set to "GitHub Actions".
+1. Open **https://waystone-k5vs.onrender.com/** in **Safari**.
 2. Tap the **Share** button in Safari's toolbar. On iOS 26 it can be hidden: tap **More**
    (the three dots) first. Choose **Add to Home Screen**, then **Add**. If a switch called
    **Open as Web App** appears, leave it on.
@@ -58,16 +56,17 @@ request to any other host fails the test.
 ## Security
 
 - **Who controls the code.** The app's code comes from the site that serves it. Whoever can
-  publish to that site (for GitHub Pages: push to the repository's published branch, or run
-  its Pages workflow) can change the app, and installed copies offer that version as an
-  update. The SHA-256 list in `sw.js` keeps each version whole and uncorrupted, but it is
+  publish to that site can change the app, and installed copies offer that version as an
+  update. For the published copy, that is anyone who can push to the repository's `main`
+  branch or change the Render service that builds it ("Publish it" below). The SHA-256 list in `sw.js` keeps each version whole and uncorrupted, but it is
   not a signature, because it comes from the same site. You choose when to reload into an
   update, but nothing reviews it for you.
 - **Who can read the data.** Browsers keep IndexedDB, the private file system and the
-  cache per *origin*: scheme plus host, without the path. On GitHub Pages under a custom
-  domain such as `joviangame.me`, every project of that account shares one origin. Any page
-  published under that domain can therefore read Waystone's conversations, memories and
-  models. Publish only trusted pages there, or give Waystone a host name of its own.
+  cache per *origin*: scheme plus host, without the path. The published copy has a host name
+  of its own, so no other page can read its conversations, memories and models. A copy under
+  a shared host has no such protection: on GitHub Pages under a custom domain, for example,
+  every project of that account shares one origin, and any page published there could read
+  Waystone's data. Give every copy a host name of its own.
 - **Models.** Each model's SHA-256 is pinned in the catalog built into the app. A
   downloaded file is checked before it is used and deleted if it does not match.
 - **No code is run.** The web app never executes code a model wrote, so it needs no sandbox.
@@ -107,12 +106,13 @@ After the first visit the service worker has stored the app, and it opens with n
 Conversations are in the browser, so they read as before, and an installed model can answer.
 Only the model catalog is fetched network-first; offline, the stored copy is used.
 
-## Several threads on GitHub Pages
+## Several threads on a static host
 
 llama.cpp runs several threads only on a page that is *cross-origin isolated*, which needs
 two response headers (`Cross-Origin-Opener-Policy: same-origin`,
-`Cross-Origin-Embedder-Policy: require-corp`). GitHub Pages cannot send custom headers.
-The service worker adds them, with `Cross-Origin-Resource-Policy: same-origin`, to every
+`Cross-Origin-Embedder-Policy: require-corp`). GitHub Pages cannot send custom headers, and
+the Render site is set up without any, so the app does not rely on them. The service worker
+adds them, with `Cross-Origin-Resource-Policy: same-origin`, to every
 response it serves.
 
 The very first page load comes from the site, before the worker exists, so it is not
@@ -123,8 +123,19 @@ the app remembers it for this browser version and does not try again. It then ru
 on one thread. Settings, This app, shows which case applies.
 
 In Chromium this works: the reloaded page is isolated and llama.cpp gets several threads.
-Whether Safari on iOS honours headers that a service worker adds is **not verified**. If
-it does not, the iPhone runs the single-threaded build, which is slower.
+It works in WebKit on macOS too (CI). Whether Safari on iOS honours headers that a service
+worker adds is **not verified**. If it does not, the iPhone runs the single-threaded build,
+which is slower.
+
+## The graphics processor
+
+wllama can run llama.cpp on the graphics processor through WebGPU. Safari offers WebGPU, but
+rejects how this llama.cpp build sets up a model's memory on it: in WebKit 26.6 on macOS,
+loading a model failed with `GPUBindGroupEntry.resource is required`. Every browser on an
+iPhone or iPad is WebKit, so there the engine never starts WebGPU and models run on the
+processor; Settings and the Models page say so. In other browsers the engine uses WebGPU
+when Settings allows it, and if a model fails to load that way, it loads the model again on
+the processor (`ui/src/lib/webgpu.ts`, `ui/src/local/wllama-engine.ts`).
 
 ## On the iPhone screen
 
@@ -135,6 +146,9 @@ it does not, the iPhone runs the single-threaded build, which is slower.
   Viewport API). While the keyboard is open, the composer sits directly above it, the newest
   message stays in view and the bottom navigation is hidden. Dialogs and notices move up
   with it.
+- **Notices.** Update ready, the install hint and the note about a model that did not fit
+  float at the bottom of the screen, above the navigation. While one shows, the screen ends
+  above it, so the composer and a page's last buttons stay within reach.
 - **Opened from the Home Screen or in a tab.** Settings, This app, says which. Only the
   installed app asks the browser to keep its data when space runs low
   (`navigator.storage.persist`). In a tab, Settings has a button to ask.
@@ -170,10 +184,12 @@ cd ui && npm ci
 ```
 
 ```bash
-VITE_BASE=/codespace/app/ WAYSTONE_BUILD_ID=$(git rev-parse --short HEAD) npm run build:web
+VITE_BASE=/ WAYSTONE_BUILD_ID=$(git rev-parse --short HEAD) npm run build:web
 ```
 
-The app goes to `ui/dist-web`. `VITE_BASE` is the path it is served under (default `/`).
+The app goes to `ui/dist-web`. `VITE_BASE` is the path it is served under (default `/`): the
+published copy is at the root of its host name, and a sub-path such as `/codespace/app/`
+works too.
 `WAYSTONE_BUILD_ID` labels the build in Settings. The build writes:
 
 - `sw.js`, the service worker, left unminified so anyone can read what it does;
@@ -183,11 +199,12 @@ The app goes to `ui/dist-web`. `VITE_BASE` is the path it is served under (defau
 - `catalog.json`, the phone catalog;
 - `404.html`, a copy of the page.
 
-GitHub Pages answers an address it has no file for (such as `/codespace/app/chat/abc`,
-opened before the service worker is installed) with the site's `404.html`. With this copy
-there, the app opens instead of an error page. A project site uses the `404.html` at the
-root of what it publishes, so a deployment that puts the app in a sub-folder must copy the
-file there too.
+Static hosts such as Render and GitHub Pages answer an address they have no file for (such
+as `/chat/abc`, opened before the service worker is installed) with the site's `404.html`,
+with status 404. With this copy there, the app opens instead of an error page. GitHub Pages
+uses only the `404.html` at the root of what it publishes, so an app in a sub-folder of a
+Pages site needs the site's 404 page to send such addresses to it;
+`ui/scripts/pages-site.mjs` puts the app into a Pages site that way.
 
 The icons are drawn as SVG in `ui/web/` from the brand mark and rasterised with Chromium:
 
@@ -201,6 +218,28 @@ circle.
 
 The desktop build (`npm run build`) contains none of this: no wllama, no in-browser API, no
 service worker and no manifest.
+
+## Publish it
+
+The published copy is a Render static site, `waystone`, at https://waystone-k5vs.onrender.com/.
+Render builds it from this repository's `main` branch, with root directory
+`apps/waystone/ui`, publish directory `dist-web`, the environment `VITE_BASE=/` and
+`NODE_VERSION=22`, and this build command:
+
+```bash
+npm ci --include=dev && WAYSTONE_BUILD_ID="$(git log -1 --format=%h --abbrev=12 -- . ../models/catalog.json 2>/dev/null || printf %.12s "$RENDER_GIT_COMMIT")" npm run build:web
+```
+
+- Render builds and publishes every commit to `main` that changes a file under
+  `apps/waystone/ui`. A commit that changes only `apps/waystone/models/catalog.json` is
+  outside that folder and starts no build: deploy by hand in Render after one.
+- Render clones only the latest commit, so the label in Settings is the commit it built.
+- Render's network keeps a copy of each file for up to five minutes (`s-maxage=300`), so a
+  new version can take that long to reach installed copies, which then offer the update.
+- `.github/workflows/waystone-web.yml` checks every change to the app: lint, types, unit
+  tests, the build, and both browser tests, in Chromium on Linux and WebKit on macOS. It
+  publishes nothing. The repository's GitHub Pages site serves other projects and is left
+  alone.
 
 ## Test it
 
@@ -227,7 +266,9 @@ ten-minute caching, and the site's `404.html` for unknown addresses. The test:
 3. installs the 0.8B model through the first-run screen, checked against its SHA-256, and
    asks a question in the composer;
 4. cuts the network (the browser's offline mode and a server that refuses every
-   connection), reloads the conversation's address, reads it, and asks another question;
+   connection), reloads the conversation's address, reads it, and asks another question. In
+   WebKit only the server is cut: Playwright's offline mode there also fails what the service
+   worker serves, even `blob:` addresses, so it cannot show what works offline;
 5. publishes the second version, presses **Check for updates**, then **Reload now** while
    the old worker is kept busy for 8 seconds (the server holds one of its requests), and
    checks the result: the page reloaded only once the new worker served it, the new version
@@ -237,8 +278,9 @@ ten-minute caching, and the site's `404.html` for unknown addresses. The test:
 7. crashes the page's renderer while the model loads, as iOS ends a tab that asks for too
    much memory, and checks that the next start says the model did not fit;
 8. as Safari on an iPhone, opens an address inside the app with no worker yet: it is
-   answered by `404.html` and starts, and the Add to Home Screen hint shows and stays
-   away after **Not now**;
+   answered by `404.html` and starts; the Add to Home Screen hint shows, covers nothing (the
+   first-run screen's last button, scrolled to, is clear of it) and stays away after
+   **Not now**;
 9. makes the browser report 1 GB of memory and 700 MB, then 400 MB, of storage, and checks
    that the Models page explains each before a download: a model that may not fit in memory
    gets a caution, and one that does not fit in the storage left cannot be installed;
@@ -246,8 +288,9 @@ ten-minute caching, and the site's `404.html` for unknown addresses. The test:
 
 `WAYSTONE_E2E_OUT=e2e/results/web-pwa.json` writes the measurements.
 
-Last run on this project's 4-core Linux machine, under `nice -n 19` while another
-measurement kept it busy (`ui/e2e/results/web-pwa.json`):
+A run on this project's 4-core Linux machine, with the app built for `/codespace/app/` and
+under `nice -n 19` while another measurement kept the machine busy
+(`ui/e2e/results/web-pwa.json`):
 
 | Step | Result |
 |---|---|
@@ -269,12 +312,17 @@ old version just as the new worker deleted its files, and the page came up blank
 8-second step was added for it. With the old code put back it fails that way; with the fix
 it passed in each of the five runs since.
 
+The latest run, of the app as published (built for `/`, with the Safari change), on the same
+machine with nothing else running, passed every step: the model installed in 6.9 s, the
+online answer took 8.1 s with the model load, the offline answer 7.2 s, and the update
+fetched 18 changed files (1.20 MB) without the llama.cpp build.
+
 The engine has its own end-to-end test, `npm run test:e2e:web`. It calls the in-browser API
 directly: a copy with one byte changed is refused by the SHA-256 check and deleted, the real
 file installs, answers stream, everything is still there after a reload, and both llama.cpp
 builds answer. The 0.8B model sometimes answers the counting request with one word; the test
-then asks again, up to three times, because it needs a long answer to see streaming. Its last
-run, on the same busy machine (`ui/e2e/results/web-engine.json`):
+then asks again, at most twice, spelling out the list it wants, because it needs a long answer
+to see streaming. A run on the same busy machine (`ui/e2e/results/web-engine.json`):
 
 | | Main build, 2 threads, isolated | Safari's (compat) build, 1 thread, not isolated |
 |---|---|---|
@@ -283,7 +331,13 @@ run, on the same busy machine (`ui/e2e/results/web-engine.json`):
 | Writing the answer | 12.2 tokens/s | 4.5 tokens/s |
 | First text after sending, first message | 11.3 s | 20.2 s |
 
-The first message waits mostly for the 147-token system prompt to be read.
+The first message waits mostly for the 147-token system prompt to be read. In the latest
+run, with nothing else running, the main build loaded the model in 2.6 s, read prompts at 28
+to 29 tokens/s and wrote 12.6 tokens/s; the compat build loaded it in 3.3 s and wrote
+4.3 tokens/s.
+
+In WebKit 26.6 on a GitHub-hosted macOS runner (CI), the main build loaded the model in 4.1 s
+and wrote 16.3 tokens/s; the compat build loaded it in 6.4 s and wrote 6.5 tokens/s.
 
 None of these timings says anything about an iPhone.
 
@@ -291,16 +345,20 @@ None of these timings says anything about an iPhone.
 
 | | State |
 |---|---|
-| Manifest, icons, iPhone tags under a sub-path | Verified in Chromium; Chromium reports the app installable |
-| Service worker: stores the version whole, serves offline, updates on request | Verified in Chromium |
-| Models and conversations survive an update | Verified in Chromium |
-| Reload now waits for a new worker that is slow to take over | Verified in Chromium (old worker kept busy for 8 s) |
-| Messages for a model too large for memory and for too little storage | Verified in Chromium with the reported memory and storage set by the test |
-| Isolation (several threads) through the worker's headers | Verified in Chromium. **Not verified in Safari on iOS** |
+| Manifest, icons, iPhone tags, at the root of a host name and under a sub-path | Verified in Chromium and in WebKit 26.6; Chromium reports the app installable |
+| A model loads and answers in WebKit, Safari's engine | Verified in WebKit 26.6 on macOS, on the processor: the main build on 2 threads and the compat build on one |
+| Service worker: stores the version whole, serves offline, updates on request | Verified in Chromium and in WebKit 26.6 (offline in WebKit: the test server refusing every connection) |
+| Models and conversations survive an update | Verified in Chromium and in WebKit 26.6 |
+| Reload now waits for a new worker that is slow to take over | Verified in Chromium (old worker kept busy for 8 s); WebKit 26.6 did the same, recorded rather than required |
+| Messages for a model too large for memory and for too little storage | Verified in Chromium and in WebKit 26.6, with the reported memory and storage set by the test |
+| Notices leave the end of the screen free | The test checks the first-run screen in Chromium and WebKit 26.6; all nine screens checked in Chromium at 393 by 852 with the install hint showing |
+| Isolation (several threads) through the worker's headers | Verified in Chromium and in WebKit 26.6 on macOS. **Not verified in Safari on iOS** |
+| The graphics processor (WebGPU) | Off in WebKit browsers. Not tested on a graphics processor: the test machines have none |
+| The published copy, https://waystone-k5vs.onrender.com/ | Checked with Chromium at an iPhone's screen size: the page, worker and manifest load, one reload into isolation, offline reload, an address inside the app answered by `404.html`, every request to the site itself |
 | Add to Home Screen, opening from the Home Screen, standalone mode | **Not verified**: no iPhone was available |
-| "Did not fit in memory" after the page is killed while a model loads | Verified in Chromium by crashing the renderer. Whether iOS ends the page that way, and at what size, is not verified |
+| "Did not fit in memory" after the page is killed while a model loads | Verified in Chromium by crashing the renderer (the test cannot crash WebKit). Whether iOS ends the page that way, and at what size, is not verified |
 | Safe areas and status bar on a real notch or Dynamic Island | Emulated in Chromium only |
-| On-screen keyboard | Simulated in Chromium only (the visible height was set by the test) |
+| On-screen keyboard | Simulated in Chromium and WebKit 26.6 (the visible height was set by the test) |
 | Home Screen storage kept apart from Safari's | Apple's documented behaviour; not observed here |
 | `navigator.storage.persist` on iOS | Not verified |
 | Install-hint wording against Safari's menus on iOS 26 | Not verified |

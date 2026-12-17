@@ -6,8 +6,9 @@
 //   Content-Security-Policy that keeps it talking only to its own site and Hugging Face;
 // - the service worker, generated after the bundle is written, with the SHA-256 of every file it
 //   will store, so each version of the app is stored whole or not at all;
-// - 404.html, a copy of the page: GitHub Pages answers an address it has no file for (such as
-//   /chat/abc, opened before the service worker is installed) with that file, and the app opens.
+// - 404.html, a copy of the page: static hosts such as Render and GitHub Pages answer an address
+//   they have no file for (such as /chat/abc, opened before the service worker is installed) with
+//   that file, and the app opens.
 //
 // None of this is in the desktop build: the desktop server serves the interface itself.
 
