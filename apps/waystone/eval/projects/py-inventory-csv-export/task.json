@@ -1,0 +1,19 @@
+{
+  "id": "py-inventory-csv-export",
+  "split": "test",
+  "title": "CSV export subcommand for a stock-keeping CLI",
+  "kind": "feature",
+  "lang": "python",
+  "difficulty": "medium",
+  "prompt": "Please add an `export` subcommand to the inventory CLI: `python3 -m inventory --data FILE export --format csv [--low-stock N] [--output PATH]`. It writes a header row and then one row per item, sorted by sku, with the columns sku,name,qty,unit_price,location,value in that order, using csv.writer with lineterminator \"\\n\". unit_price and value (qty * unit_price) must be plain numbers with exactly two decimals and no thousands separators, rounded half up to whole cents the way the list command rounds. `--low-stock N` (a whole number) keeps only the items whose qty is below N. Without `--output` the CSV goes to standard output; with `--output PATH` it is written to that file instead, replacing the file if it exists. `--format` is required and accepts only csv for now (use argparse choices). On success the command exits with 0, so main() returns 0 as it does for the other commands.",
+  "test_command": "python3 -m unittest -q",
+  "hidden": [
+    "tests/test_hidden_export_csv.py",
+    "tests/test_hidden_export_options.py"
+  ],
+  "protected": [
+    "tests"
+  ],
+  "timeout_seconds": 120,
+  "notes": "placeholder, filled in after the partial implementations are checked"
+}
