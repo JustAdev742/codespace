@@ -6,7 +6,8 @@ local results can be set beside a frontier model's on the same tasks and the sam
     ANTHROPIC_API_KEY=... python3 run_reference.py --model claude-opus-5-5 --effort medium \\
         --label ref-opus-5.5-medium
 
-What leaves the machine: the Trail task prompts in tasks/trail.json, and nothing else. No user
+What leaves the machine: the task prompts of the task file (Trail, tasks/trail.json, unless
+--tasks names another), and nothing else. No user
 data, no files, no memory. The key is read from the environment by the SDK and is never written
 anywhere. The replies are graded and stored here; they are used to measure, never to train
 (Anthropic's terms do not allow using them to build a competing model).
@@ -119,6 +120,7 @@ def main():
     ap.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
     ap.add_argument("--label", required=True)
     ap.add_argument("--cats", default="")
+    ap.add_argument("--tasks", default=os.path.join(HERE, "tasks", "trail.json"), help="task file; default Trail")
     ap.add_argument("--ids", default="", help="comma-separated task ids")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--concurrency", type=int, default=4)
@@ -128,7 +130,7 @@ def main():
         sys.exit(f"No price for {args.model}; add it to PRICES from the pricing page first.")
     price = PRICES[args.model]
 
-    tasks = json.load(open(os.path.join(HERE, "tasks", "trail.json")))["tasks"]
+    tasks = json.load(open(args.tasks))["tasks"]
     if args.cats:
         cats = set(args.cats.split(","))
         tasks = [t for t in tasks if t["cat"] in cats]
@@ -164,7 +166,7 @@ def main():
         "effort": args.effort, "thinking": {"type": "adaptive"}, "max_tokens": MAX_TOKENS, "sampling": "API defaults (not settable)",
         "system_prompt": None, "refusal_fallbacks": False, "anthropic_version": client.default_headers.get("anthropic-version"),
         "sdk": "anthropic " + anthropic.__version__, "concurrency": args.concurrency, "prices_usd_per_mtok": price,
-        "prices_source": PRICES_SOURCE, "sent": "Trail task prompts only", "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "prices_source": PRICES_SOURCE, "tasks": os.path.basename(args.tasks), "sent": f"the task prompts in {os.path.basename(args.tasks)} only", "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     lock = threading.Lock()
     spent = [spent_before]

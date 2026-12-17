@@ -12,3 +12,5 @@ eval/results/queue.log
 eval/results/archive/
 eval/results/.calibrate-*.log
 *.tsbuildinfo
+eval/tasks/.cache/
+eval/tasks/humanevalplus.json

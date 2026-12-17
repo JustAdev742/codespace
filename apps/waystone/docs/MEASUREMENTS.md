@@ -178,10 +178,10 @@ The 4B model is better than the 2B on 29 tasks and worse on 1 (exact McNemar tes
 p < 0.001). Size buys a great deal for code, maths and long documents, and nothing for tool
 calls or for admitting ignorance.
 
-### 4.1 A coding tier: gpt-oss-20b (Flint)
+### 4.1 Larger models for code: gpt-oss-20b and Qwen3.6-35B-A3B
 
-Code and debugging are where the 4B model trails Opus 5.5 most, so a larger model that still
-fits a 16 GB machine was tried on Trail's 22 coding and debugging tasks: OpenAI's open-weight
+Code and debugging are where the 4B model trails Opus 5.5 most, so larger models that still
+fit a 16 GB machine were tried on Trail's 22 coding and debugging tasks. The first was OpenAI's open-weight
 gpt-oss-20b (21B parameters, 3.6B of them used per token), the MXFP4 file ggml-org publishes,
 pinned in the catalog as Flint. Conditions as above except where the model needs otherwise:
 it always reasons, so it ran at its lowest reasoning effort ("low") with 1,500 tokens of room
@@ -195,6 +195,7 @@ Raw records: `eval/results/gpt-oss-20b-mxfp4-low.jsonl`.
 | Qwen3.5-2B (Pebble) | 4 | 2 | 6 | 16 s | 7 min |
 | Qwen3.5-4B (Cobble) | 9 | 6 | 15 | 28 s | 16 min |
 | **gpt-oss-20b (Flint), effort low** | **12** | **8** | **20** | 59 s | 24 min |
+| **Qwen3.6-35B-A3B, UD-Q2_K_XL (12.3 GB), no reasoning** | **13** | **8** | **21** | 29 s | 13 min |
 | Waystone Balanced (section 6, before Flint was installed) | 4 | 7 | 11 | | |
 | Claude Opus 5.5, effort low (section 5) | 14 | 8 | 22 | 1.8 s | under 1 min |
 
@@ -203,6 +204,16 @@ Paired on the same tasks: Flint solved 5 that the 4B missed and missed none that
 missed (p = 0.5). With 22 tasks neither difference is statistically established. The two
 tasks Flint missed (an expression evaluator and a word wrapper) are the two the 4B also
 missed; both of Flint's programs gave a wrong result for an example the task itself states.
+
+A second candidate ran the same tasks right after: Qwen3.6-35B-A3B, a 35-billion-parameter
+mixture of experts with about 3 billion parameters active per token, in Unsloth's 2-bit
+UD-Q2_K_XL file (12.3 GB, the largest of their files under 12.5 GB), answering directly
+without reasoning, with the same settings as the Qwen3.5 runs above. It solved 21 of 22, in
+half Flint's time: it writes 6.8 tokens per second and reads prompts at 40, because it
+spends no tokens reasoning and its active weights are smaller. Its one miss was the
+expression evaluator again, cut off at the 700-token cap. Against the 4B it solved 6 more
+and none fewer (p = 0.03); against Flint, 1 more (p = 1). It loaded in 20 s from disk and its
+resident memory peaked at 11.9 GB. Raw records: `eval/results/q36-35b-a3b-q2kxl-direct.jsonl`.
 
 Notes on the comparison:
 

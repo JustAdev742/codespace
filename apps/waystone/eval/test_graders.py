@@ -4,7 +4,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from graders import extract_code, extract_json, final_answer, grade, parse_number, run_python_tests, safe_eval, sentences
+from graders import extract_code, extract_json, final_answer, grade, parse_number, run_python_tests, safe_eval, sanitize_definitions, sentences
 
 
 def r(content, calls=None):
@@ -109,6 +109,26 @@ def test_python_runner():
     assert not ok
     ok, _ = run_python_tests("import urllib.request\ndef f():\n    return urllib.request.urlopen('http://example.com', timeout=3).status\n", "assert f() == 200", timeout=8)
     assert not ok, "candidate code must not reach the network"
+
+
+def test_evalplus_grader():
+    code = (
+        "import math\nfrom typing import List\n\nLIMIT = 10\nname = input()\n\n"
+        "def add(a: int, b: int) -> int:\n    return a + b\n\n"
+        "print(add(1, 2))\nassert add(2, 2) == 4\nfor i in range(3):\n    print(i)\n\n"
+        "if __name__ == '__main__':\n    add(int(input()), 1)\n"
+    )
+    kept = sanitize_definitions(code)
+    assert "def add" in kept and "import math" in kept and "LIMIT = 10" in kept
+    assert "input" not in kept and "print" not in kept and "__main__" not in kept and "for i" not in kept
+    assert sanitize_definitions("def broken(:\n") == "def broken(:\n"
+    g = {"type": "evalplus", "entry_point": "add", "prompt": "def add(a: int, b: int) -> int:\n    \"\"\"Add two numbers.\"\"\"\n",
+         "tests": "def check(candidate):\n    for a, b in [(1, 2), (-3, 3), (10**12, 1)]:\n        assert candidate(a, b) == a + b\n"}
+    # A correct function surrounded by demonstration code that reads input passes.
+    assert grade(r("Here:\n```python\n" + code + "```"), g)[0]
+    assert not grade(r("```python\ndef add(a, b):\n    return a - b\n```"), g)[0]
+    # A reply that only repeats the prompt's stub returns None and fails.
+    assert not grade(r("```python\n" + g["prompt"] + "```"), g)[0]
 
 
 def test_task_file():

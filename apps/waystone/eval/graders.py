@@ -203,8 +203,8 @@ def norm_ws(s: str) -> str:
 
 
 # ---------- python test execution ----------
-def _limits():
-    resource.setrlimit(resource.RLIMIT_CPU, (20, 20))
+def _limits(cpu_s: int = 20):
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_s, cpu_s))
     resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
     resource.setrlimit(resource.RLIMIT_FSIZE, (16 << 20, 16 << 20))
     resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
@@ -250,7 +250,7 @@ class SandboxError(RuntimeError):
     """The sandbox could not start the test run. Never a verdict on the code."""
 
 
-def run_python_tests(code: str, tests: str, timeout: float = 25.0) -> tuple[bool, str]:
+def run_python_tests(code: str, tests: str, timeout: float = 25.0, cpu_s: int = 20) -> tuple[bool, str]:
     """Run candidate code + tests in a throwaway directory with no network.
 
     The harness executes untrusted model output, so it refuses to run it at all when the
@@ -281,7 +281,8 @@ def run_python_tests(code: str, tests: str, timeout: float = 25.0) -> tuple[bool
             cmd = ["unshare", "-n", "--"] + cmd
         try:
             p = subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=timeout,
-                               preexec_fn=_limits, env={"PATH": "/usr/bin:/bin", "HOME": d})
+                               preexec_fn=lambda: _limits(cpu_s),
+                               env={"PATH": "/usr/bin:/bin", "HOME": d, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"})
         except subprocess.TimeoutExpired:
             return False, "timeout"
         if how == "bwrap" and p.returncode != 0 and (p.stderr or "").startswith("bwrap: "):
@@ -293,6 +294,35 @@ def run_python_tests(code: str, tests: str, timeout: float = 25.0) -> tuple[bool
         return ok, " | ".join(tail)[:300]
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+# Top-level statements kept from a reply's code before it is graded against EvalPlus tests.
+_KEEP = (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Assign, ast.AnnAssign)
+_UNSAFE_CALLS = {"input", "print", "open", "exit", "quit"}
+
+
+def sanitize_definitions(code: str) -> str:
+    """The definitions in a reply's code, without its demonstration: imports, functions,
+    classes and assignments are kept; top-level calls, prints, loops, asserts and
+    `if __name__ == "__main__":` blocks are dropped, as EvalPlus's sanitizer does, so that
+    example code that reads input or prints cannot fail a correct function. Code that does
+    not parse is returned unchanged and fails on its own."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return code
+    body = []
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            calls = {c.func.id for c in ast.walk(node) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)}
+            if calls & _UNSAFE_CALLS:
+                continue
+        if isinstance(node, _KEEP):
+            body.append(node)
+        elif (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+              and ast.unparse(node.value.func) == "sys.setrecursionlimit"):
+            body.append(node)
+    return ast.unparse(ast.Module(body=body, type_ignores=[]))
 
 
 # ---------- top-level ----------
@@ -424,4 +454,10 @@ def grade(response: dict, g: dict) -> tuple[bool, str]:
     if t == "python_tests":
         code = extract_code(text)
         return run_python_tests(code, g["tests"])
+    if t == "evalplus":
+        # HumanEval+ (build_humanevalplus.py): the problem's own prompt (its imports and helper
+        # functions) followed by the reply's definitions, then EvalPlus's check(). Eval-only:
+        # the Rust port in assay/grade.rs does not need it.
+        code = g["prompt"] + "\n\n" + sanitize_definitions(extract_code(text))
+        return run_python_tests(code, g["tests"] + f"\ncheck({g['entry_point']})\n", timeout=120.0, cpu_s=90)
     raise ValueError(f"unknown grader {t}")

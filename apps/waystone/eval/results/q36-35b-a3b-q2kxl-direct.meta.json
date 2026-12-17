@@ -1,0 +1,27 @@
+{
+ "label": "q36-35b-a3b-q2kxl-direct",
+ "model": "Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf",
+ "model_bytes": 12290628576,
+ "think": false,
+ "budget": 0,
+ "ctx": 8192,
+ "threads": 4,
+ "load_s": 20.14,
+ "sampling": {
+  "temperature": 0.3,
+  "top_p": 0.9,
+  "top_k": 20,
+  "presence_penalty": 0.0
+ },
+ "tasks": "trail.json",
+ "kwargs": {},
+ "extra_tokens": 0,
+ "server_args": [
+  "--no-repack",
+  "--cache-ram",
+  "0"
+ ],
+ "system": "",
+ "started": "2026-12-17T03:49:34",
+ "rss_mb_end": 11901.546875
+}
