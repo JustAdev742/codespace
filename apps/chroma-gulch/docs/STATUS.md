@@ -45,9 +45,9 @@ on how it looks.
 | Multiplayer | One authoritative server; posses by four-letter code; per-player snapshots with secrets only where they belong; reconnection by token; a bot keeps an absent rider's saddle; limits on rooms, sockets, rates and message sizes; a tick that throws ends one room, not the server; a server told to stop tells its riders why and leaves cleanly | `net/room`, `secrecy`, `e2e` |
 | Bots | Play every role including the Cuckoo, fill empty saddles, and can be invited by the host to make a posse of five or more; they read where each bird will look next and cross a nest from shade to shade, so a raid with bots is a raid and not a brawl (seen in 11 of 192 raids); on the mesa they take the egg from a rider who will not move it, haul out a pilot who will not fly, and will not load it behind a rider most of them would have voted out | `bots`, `getaway`, `session` |
 | Interface | Title, lobby (code, invite link, chameleon pick, ready, bot riders), HUD (crate, camouflage read-out, abilities, objectives, posse), valley map, role card, campfire, results, how-to-play, pause (leaving asks first), settings; one-time hints taught at the moment they matter | `hints`, by eye, in a scripted browser |
-| Accessibility | Seventeen states of the page, from title to results, pass an automated audit against the WCAG A and AA rules; menus, lobby, cards, the plan map, campfire votes, the poll and the results work from the keyboard alone, with the keyboard kept inside the card on top and handed back afterwards; screens scroll rather than clip in short windows and at 200% zoom, under the mouse wheel as well as the keyboard | `input`, `npm run a11y` (64 checks; see `TESTING.md`, section 8) |
+| Accessibility | Seventeen states of the page, from title to results, pass an automated audit against the WCAG A and AA rules; menus, lobby, cards, the plan map, campfire votes, the poll and the results work from the keyboard alone, with the keyboard kept inside the card on top and handed back afterwards; screens scroll rather than clip in short windows and at 200% zoom, under the mouse wheel as well as the keyboard; at the campfire no panel covers another, from 640x360 up and in a window held upright, and the talk has its own room above the stage | `input`, `npm run a11y` (84 checks; see `TESTING.md`, section 8) |
 | Comfort | Reduce motion, larger text, camouflage in words, tap instead of hold, camera shake off, field of view, sensitivity, invert look, four volumes, three quality levels, gamepad | `latch`, `input`, by eye |
-| Touch | A stick wherever the left thumb lands (past its ring runs, a gentle push creeps), drag to look, and buttons that change with what you are doing: on foot, in a nest, in a fight, at the reins, in the saddle, at the plane's stick, flying with the gang. Hold Attack for the nearest bird or drag from it to aim; the ability aims the same way. Chat, emotes, the map, menus and the campfire by tap; a title or lobby taller than the phone scrolls under a finger, and a tap on the map marks a spot for the posse. On a phone: a compact HUD, the lowest graphics setting to start with, a card asking to turn the phone on its side, full screen, and a home-screen icon that opens the game on its side | `touch` (unit); `npm run touch`, a script playing with real touch events in Chromium's emulation of two phones on their side and an iPad held both ways (`TESTING.md`, section 4a) |
+| Touch | A stick wherever the left thumb lands (past its ring runs, a gentle push creeps), drag to look, and buttons that change with what you are doing: on foot, in a nest, in a fight, at the reins, in the saddle, at the plane's stick, flying with the gang. Hold Attack for the nearest bird or drag from it to aim; the ability aims the same way. Chat, emotes, the map, menus and the campfire by tap; a title or lobby taller than the phone scrolls under a finger, so does the chat's log, and a tap on the map marks a spot for the posse. On a phone: a compact HUD, the lowest graphics setting to start with, a card asking to turn the phone on its side, full screen, and a home-screen icon that opens the game on its side | `touch` (unit); `npm run touch`, a script playing with real touch events in Chromium's emulation of two phones on their side and an iPad held both ways (`TESTING.md`, section 4a) |
 | Audio | 149 effects, 10 loops and a score in 14 states that follows the phase, all synthesised in code; positional | `tools/audio-check.mjs` (78 checks; see `docs/AUDIO.md`) |
 | Trailer | About 97 seconds at 1920x1080 (1 minute 44 with the studio ident the owner supplied in front of it), plus a lighter copy for phones, cut from the running game: 25 shots, each a moment of a seeded session with bots, staged with a scripted camera, captions and where needed a debug command to reach the moment, drawn a frame at a time; the soundtrack is the game's own effects and score, rendered offline from what the game played during the shots (quick repeats of one sound thinned) and mastered to -15.5 LUFS | `tools/trailer/` (README, "The trailer"); by eye, frame sheets and a level meter; the ident's join measured: each part's sound starts on its own first frame, to the sample, and the trailer's picture is as faithful to the captured frames as it was without the ident; an independent review of the result found five faults (in the ident's static, a bitrate that would stall a stream; an encoder level above what phones promise; no true black at either end; score.wav 3 ms late; chroma siting unlabelled), all fixed and measured again |
 
@@ -90,14 +90,7 @@ Each of these needs something this workspace does not have:
 
 **Critical** (cannot play, or the session is corrupted): none known.
 
-**High** (an important system is broken)
-
-- The campfire in a desktop window narrower than about 1000 px or shorter than about 600: the
-  stage lies over the tally sheet or the Cuckoo's card, and in the poll at 720x405 and smaller it
-  runs off the top of the window. At 800x450 and smaller the mouse cannot reach the sheet's Vote
-  buttons (the keyboard can). In a window narrower than 900 px the Cuckoo's card lies over the
-  banner. And at 1280x720 and smaller the chat sits under the tally sheet: its lines cannot be
-  seen, and at 1280x577 and smaller neither can the box you type in.
+**High** (an important system is broken): none known.
 
 **Medium**
 
@@ -119,14 +112,12 @@ Each of these needs something this workspace does not have:
   two-thirds of a second, as the second raid began. The other riders jump; your own does not.
   Half a CPU, the smallest paid plan, had none in a ten-minute test (`TESTING.md`, section 5c).
 
-- The chat keeps the last seven lines, but on a phone or in a short window it shows three to five,
-  and the rest cannot be scrolled back to.
-- On a phone held upright, the campfire's column can be dragged 23 px sideways (54-100 px with
-  Larger text): the sheet's hidden "Vote" heading is placed against the column, not the sheet.
-
 **Low**
 
-- With Larger text in a 1280x577 window, the map's footer hint is cut off by 7 px.
+- In a window of 1024x600 or smaller (1280x577 with Larger text), the campfire poll's two cards and
+  its rule can be taller than the room the stage has, and the stage scrolls inside its panel: by
+  up to 62 px at 1024x600 and 210-300 px at 640x360, depending on the question, and by about 100-460 px
+  with Larger text. Both cards can always be reached and picked.
 - A yellow-green patch shows on the rim of a mesa west of Bonewash Canyon.
 - The red-dust paint board at Bonewash Canyon is close in colour to the desert around it.
 - No message is shown when a bot takes over the wheel of a stopped buggy.

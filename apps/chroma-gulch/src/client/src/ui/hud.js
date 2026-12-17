@@ -31,6 +31,7 @@ const BOSS_MOVES = {
 };
 const fmtTime = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const CHAT_KEEP = 30; // lines the chat holds: the newest show, and the open log scrolls back through the rest
 const _v = new THREE.Vector3(), _p = { x: 0, y: 0 }, _g = [0, 0, 0], _b = [0, 0, 0];
 
 export function buildHud(ui) {
@@ -493,7 +494,7 @@ export function buildHud(ui) {
      *  and the onboarding tip goes under the banner too, where it cannot cover the score, the boss bar or the eye. */
     layout(phone, tip) {
       if (phone && toasts.parentNode !== topwrap) { topwrap.insertBefore(cuckoo, eye); topwrap.append(toasts); }
-      else if (!phone && toasts.parentNode !== el) { side.insertBefore(cuckoo, keys); el.insertBefore(toasts, chat); }
+      else if (!phone && toasts.parentNode !== el) { side.insertBefore(cuckoo, keys); el.insertBefore(toasts, chat.parentNode === el ? chat : center); }
       if (tip && phone && tip.parentNode !== topwrap) topwrap.insertBefore(tip, toasts);
       else if (tip && !phone && tip.parentNode !== el) el.append(tip);
     },
@@ -533,9 +534,11 @@ export function buildHud(ui) {
     crateHit() { crate.classList.remove('hit'); void crate.offsetWidth; crate.classList.add('hit'); lastCount = -1; },
     hurt() { hurtT = 0.25; },
     chatLine(name, text, color) {
+      pinned = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 6;
       const line = h('div.line', h('b', { style: { color: color || '#ffd98a' }, text: `${name}: ` }), text);
       chatLog.append(line);
-      while (chatLog.children.length > 7) chatLog.firstChild.remove();
+      while (chatLog.children.length > CHAT_KEEP) chatLog.firstChild.remove();
+      fitChat();
       setTimeout(() => line.classList.add('old'), 9000);
     },
     openChat() {
@@ -543,6 +546,7 @@ export function buildHud(ui) {
       chatOpen = true;
       chatInput.hidden = false; chatSend.hidden = false; chat.classList.add('open'); input.releaseLock(); input.keys.clear();
       chatInput.value = draft; draft = ''; chatInput.focus();
+      pinned = true; fitChat();
     },
     /** keep: put away (a tap on the valley), not thrown away: what was typed comes back when the chat opens again */
     closeChat(send, keep = false) {
@@ -551,11 +555,30 @@ export function buildHud(ui) {
       const text = chatInput.value.trim();
       draft = keep && !send ? chatInput.value : '';
       chatInput.hidden = true; chatSend.hidden = true; chat.classList.remove('open'); chatInput.blur();
+      pinned = true; fitChat();
       if (send && text) ui.ctx.net.act('chat', { text });
+    },
+    /** At the fire on a computer the chat moves into the room the campfire leaves it (campfire.js), and grows, shrinks
+     *  and scrolls with the panels there; null brings it home. Moving a node drops its focus, so an open chat keeps it. */
+    placeChat(slot) {
+      if (chat.parentNode === (slot || el)) return;
+      const typing = document.activeElement === chatInput;
+      if (slot) slot.append(chat); else el.insertBefore(chat, center);
+      pinned = true; fitChat();
+      if (typing) chatInput.focus({ preventScroll: true });
     },
     causeText: (c) => CAUSES[c] || c,
     gangName: (id) => (GANGS[id] ? GANGS[id].name : ''),
   };
+  // The log sits on its newest line unless the player has scrolled back to read, through new lines, a resize and a
+  // move into the campfire's column; when it holds more than it shows, its oldest line fades out at the top.
+  let pinned = true;
+  function fitChat() {
+    if (pinned || !chatOpen) chatLog.scrollTop = chatLog.scrollHeight;
+    toggle(chatLog, 'more', chatLog.scrollHeight > chatLog.clientHeight + 1);
+  }
+  chatLog.addEventListener('scroll', () => { pinned = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 6; }, { passive: true });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(fitChat).observe(chatLog);
   chatInput.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Enter') api.closeChat(true); else if (e.key === 'Escape') api.closeChat(false);

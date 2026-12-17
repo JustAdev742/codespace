@@ -128,6 +128,75 @@ async function smallWindows(page, state) {
   await page.waitForTimeout(250);
 }
 
+/** At the campfire in the same small windows, and one held upright: no panel covers another (the tally sheet, the Cuckoo's
+ *  card, the stage, the banner, the chat), with the column scrolled to its top and to its foot; nothing runs off the side;
+ *  the mouse reaches every Vote button and every card on the stage; and the talk's newest line can be read. These panels
+ *  once covered each other in any window under about 1000x600. The fire's clock stops while the window changes shape. */
+async function campfireWindows(page, state) {
+  await page.evaluate(() => {
+    window.__cg.net.local.stop();
+    const hud = window.__cg.ui.hud;
+    hud.chatLine('Rusty', 'I saw somebody by the crate before the birds came'); hud.chatLine('Marge', 'Not me. I was on the horse the whole way');
+  });
+  for (const [w, h, what] of [...SIZES, [600, 800, 'a window held upright']]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(250);
+    const m = await page.evaluate(() => {
+      const q = (sel) => document.querySelector(sel), col = q('.campui');
+      const els = { sheet: q('.camp-sheet'), card: q('.camp-secret'), stage: q('.camp-stage'), banner: q('.hud-topwrap'), chat: q('.hud-chat') };
+      const seen = (k) => !!k && k.getClientRects().length > 0;
+      // what is drawn of a panel: its box, cut by every ancestor that clips it (a sheet that scrolls, the column)
+      const drawn = (k) => {
+        if (!seen(k)) return null;
+        const r = k.getBoundingClientRect(); let l = r.left, t = r.top, rr = r.right, b = r.bottom;
+        for (let a = k.parentElement; a; a = a.parentElement) {
+          const cs = window.getComputedStyle(a);
+          if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const ar = a.getBoundingClientRect(); l = Math.max(l, ar.left); t = Math.max(t, ar.top); rr = Math.min(rr, ar.right); b = Math.min(b, ar.bottom); }
+        }
+        return rr - l >= 1 && b - t >= 1 ? { l, t, r: rr, b } : null;
+      };
+      const names = Object.keys(els), overlaps = new Set();
+      for (const end of [0, 1]) {
+        col.scrollTop = end ? col.scrollHeight : 0;
+        const bx = names.map((n) => drawn(els[n]));
+        for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+          const a = bx[i], b = bx[j];
+          if (a && b && Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1) overlaps.add(`${names[i]} and ${names[j]}`);
+        }
+      }
+      col.scrollTop = 0;
+      const sideways = col.scrollWidth - col.clientWidth, wide = document.documentElement.scrollWidth - window.innerWidth;
+      const reach = (k) => {
+        k.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const r = k.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 12));
+        return !!e && (e === k || k.contains(e));
+      };
+      const buttons = [...document.querySelectorAll('.evidence .act button, .camp-stage .choice, .camp-stage .btn')].filter(seen);
+      const missed = buttons.filter((k) => !reach(k)).map((k) => (k.getAttribute('aria-label') || k.textContent).trim().slice(0, 32));
+      els.sheet.scrollTop = 0; els.sheet.scrollLeft = 0; els.stage.scrollTop = 0; col.scrollTop = 0;
+      // a line takes no pointer, so give it one for the test: whatever the point then finds is what is drawn over it
+      const line = q('.hud-chat .log').lastElementChild;
+      let read = false;
+      if (line) {
+        line.scrollIntoView({ block: 'nearest' });
+        const r = line.getBoundingClientRect();
+        line.style.pointerEvents = 'auto';
+        const e = document.elementFromPoint(r.left + 8, r.top + r.height / 2);
+        line.style.pointerEvents = '';
+        read = !!e && line.contains(e) && r.top >= 0 && r.bottom <= window.innerHeight;
+      }
+      col.scrollTop = 0;
+      return { overlaps: [...overlaps], sideways, wide, buttons: buttons.length, missed, card: seen(els.card), read, inColumn: col.contains(els.chat) };
+    });
+    check(`${state} at ${w}x${h} (${what}): no panel covers another${m.card ? ', the Cuckoo\'s card included' : ''}, nothing off the side, and the mouse reaches all ${m.buttons} of its buttons`,
+      !m.overlaps.length && m.sideways <= 0 && m.wide <= 0 && !m.missed.length && m.buttons > 0, JSON.stringify(m));
+    check(`${state} at ${w}x${h}: the talk's newest line can be read, in the campfire's column`, m.read && m.inColumn, JSON.stringify({ read: m.read, inColumn: m.inColumn }));
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(250);
+  await page.evaluate(() => window.__cg.net.local.start());
+}
+
 const server = arg('url', '') ? { url: arg('url', ''), stop() {} } : await boot();
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
@@ -269,9 +338,12 @@ try {
 
   // --- the campfire ----------------------------------------------------------------------------
   stop('Campfire');
+  // ride this fire as the Cuckoo: the Cuckoo's own card is the panel most likely to crowd the others
+  await dbg(page, 'cuckoo');
   await dbg(page, 'win'); await phase(page, 'campfire', 'talk');
   await page.waitForTimeout(600);
   await audit(page, 'campfire, talking');
+  await campfireWindows(page, 'the campfire talk');
   f = await tabTo(page, (x) => x.name.startsWith('Call a vote on '));
   check('Tab reaches a "Call a vote on ..." button', f, 'the game kept Tab for itself');
   await press(page, 'Enter');
@@ -288,6 +360,7 @@ try {
   await phase(page, 'campfire', 'poll');
   await page.waitForTimeout(600);
   await audit(page, 'campfire, the poll');
+  await campfireWindows(page, 'the campfire poll');
   f = await tabTo(page, (x) => x.cls.includes('choice'));
   await press(page, 'Enter', 500);
   const side = await page.evaluate(() => (window.__cg.state.g.s.pollVotes || {})[window.__cg.state.myId] ?? null);

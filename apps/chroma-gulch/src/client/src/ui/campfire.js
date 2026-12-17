@@ -47,7 +47,8 @@ export function buildCampfire(ui) {
   const sheet = h('div.camp-sheet.panel', h('div.head', sheetTitle, fold), sheetBody);
   const stage = h('div.camp-stage.panel', { 'aria-live': 'polite' });
   const secret = h('div.camp-secret.secret-card', { hidden: true });
-  const el = h('div.campui', { hidden: true }, sheet, secret, h('div.camp-bottom', stage));
+  const talk = h('div.camp-talk');
+  const el = h('div.campui', { hidden: true }, sheet, secret, h('div.camp-bottom', talk, stage));
 
   let active = false, sub = '', clock = 0, iAccused = false, cardWon = null;
   let voteButtons = [];
@@ -291,6 +292,10 @@ export function buildCampfire(ui) {
     else if (sub === 'poll' && iVote() && ui.emoteEl.hidden && (e.code === 'Digit1' || e.code === 'Digit2')) { net.act('poll', { side: e.code === 'Digit1' ? 'a' : 'b' }); audio()?.play('ui.click'); }
   });
 
+  // At the fire the chat is the talk. On a computer it moves into the room the layout leaves it above the stage;
+  // a touch screen's layout leaves none, and there the chat keeps its own place by the thumbs.
+  const placeChat = () => ui.hud.placeChat(active && !ui.touch ? talk : null);
+
   return {
     el,
     get wantsMouse() { return active; },
@@ -299,9 +304,11 @@ export function buildCampfire(ui) {
       active = on; show(el, on);
       sub = ''; iAccused = false; cardWon = null; tallyDone = false; secret._w = null;
       if (on) show(sheetBody, true);
+      placeChat();
     },
-    hide() { active = false; sub = ''; show(el, false); },
+    hide() { active = false; sub = ''; show(el, false); placeChat(); },
     update(dt) {
+      if (active) placeChat(); // a finger or a mouse can take over mid-fire
       const g = state.g, s = g.s;
       if (!active || g.ph !== PHASE.CAMPFIRE || !s || !s.tally) return;
       if (g.sub !== sub) {

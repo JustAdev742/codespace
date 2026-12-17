@@ -23,7 +23,7 @@
   --body: 'Zilla Slab', 'Georgia', serif;
   --shadow: 0 10px 30px rgba(20, 10, 4, 0.45);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --sheet-w: min(37rem, 60vw); /* the campfire's tally sheet: its narrowest table is ~36.3rem, in rem so Big text grows it too */
+  --sheet-w: clamp(min(24rem, 44vw), calc(97.6vw - 27rem), 37rem); /* the campfire's tally sheet: its whole table where the window leaves the stage 26rem beside it, narrower (the counts then scroll) where it does not; in rem so Big text grows it too */
   --sheet-top: max(9vh, calc(1.4vh + 5.6rem)); /* and it starts below the HUD banner, even when a poll rule gives that a third line */
   font-size: 16px;
 }
@@ -206,12 +206,21 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 @keyframes card-in { from { opacity: 0; transform: scale(1.12); letter-spacing: 0.2em; } to { opacity: 1; transform: none; } }
 
 .hud-chat { position: absolute; left: 1.2vw; bottom: 13.5vh; width: 21rem; display: grid; gap: 0.2rem; }
-.hud-chat .log { display: grid; gap: 0.15rem; max-height: 22vh; overflow: hidden; align-content: end; }
+.hud-chat .log { display: flex; flex-direction: column; gap: 0.15rem; max-height: 22vh; overflow: hidden; } /* hud.js holds it at the newest line */
+.hud-chat.open .log { overflow-y: auto; pointer-events: auto; overscroll-behavior: contain; touch-action: pan-y; } /* open, it scrolls back through the night */
 .hud-chat .line { font-size: 0.95rem; text-shadow: 0 1px 3px #000, 0 0 2px #000; animation: toast-in 0.2s; }
 .hud-chat .line b { font-weight: 600; }
 .hud-chat .line.old { opacity: 0; transition: opacity 1.2s; }
 .hud-chat input { pointer-events: auto; width: 100%; padding: 0.35rem 0.6rem; border-radius: 6px; border: 2px solid var(--plate-line); background: var(--plate); color: var(--paper); user-select: text; }
 .hud-chat.open .line.old { opacity: 0.85; }
+.hud-chat:not(.open) .log.more { -webkit-mask-image: linear-gradient(transparent, #000 1.4rem); mask-image: linear-gradient(transparent, #000 1.4rem); } /* more said than shown: the oldest line fades rather than being cut */
+/* At the fire on a computer the chat is the talk: it moves into the room the layout leaves it above the stage
+   (campfire.js, hud.js), shrinks to fit it, and the night's lines stay up while the fire burns */
+.camp-talk > .hud-chat { position: relative; left: auto; bottom: auto; width: min(26rem, 100%); min-height: 0; display: flex; flex-direction: column; }
+.camp-talk > .hud-chat .log { flex: 0 1 auto; min-height: 0; max-height: none; }
+.camp-talk > .hud-chat .chatrow { flex: none; }
+.camp-talk > .hud-chat .line { align-self: flex-start; max-width: 100%; padding: 0.05rem 0.45rem 0.1rem; border-radius: 4px; background: rgba(20, 12, 8, 0.84); text-shadow: none; }
+.camp-talk > .hud-chat .line.old { opacity: 0.85; }
 
 .tags { position: absolute; inset: 0; overflow: hidden; }
 .tag { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap; font-size: 0.86rem; font-weight: 600; text-shadow: 0 1px 3px #000, 0 0 3px #000; text-align: center; will-change: transform; }
@@ -260,7 +269,8 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01s !important; transition-duration: 0.01s !important; } }
 
 /* ---------- map ---------- */
-.mapview { background: rgba(15, 8, 4, 0.55); }
+.mapview { background: rgba(15, 8, 4, 0.55); overflow-y: auto; } /* a map taller than the window (big text in a short one) scrolls, rather than lose its foot */
+.mapview > .mappanel { max-height: none; align-self: start; margin-block: auto; } /* centred while it fits, from the top once it does not */
 .mappanel:focus-visible, .lobby h2:focus-visible { outline: none; } /* focused so the keys reach the map, not because it is a control */
 .mappanel { padding: 1rem 1.1rem 0.9rem; width: min(92vw, calc(92vh - 6.5rem)); max-width: none !important; overflow: visible !important; }
 .maphead { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
@@ -434,9 +444,12 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .vignette.slow { background: radial-gradient(ellipse at 50% 50%, rgba(233, 185, 58, 0.06) 30%, rgba(40, 18, 60, 0.6) 100%); box-shadow: inset 0 9vh 0 rgba(8, 4, 2, 0.82), inset 0 -9vh 0 rgba(8, 4, 2, 0.82); transition: box-shadow 0.25s var(--ease); }
 
 /* ---------- the campfire ---------- */
-.campui { position: absolute; inset: 0; }
+/* The Cuckoo's card and the tally sheet down the left; the talk and the stage down the right, so the night's business
+   always has the whole of its column. Each keeps to its own box and scrolls inside it: in a small window nothing lies
+   over anything else. */
+.campui { position: absolute; inset: 0; display: grid; grid-template-columns: var(--sheet-w) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 1rem; padding: var(--sheet-top) max(1.2vw, env(safe-area-inset-right)) max(3vh, env(safe-area-inset-bottom)) max(1.2vw, env(safe-area-inset-left)); }
 .campui .panel { pointer-events: auto; padding: 0.9rem 1.1rem 1rem; }
-.camp-sheet { position: absolute; left: 1.2vw; top: var(--sheet-top); width: var(--sheet-w); max-height: calc(97vh - var(--sheet-top)); overflow: auto; font-size: 0.92rem; container-type: inline-size; }
+.camp-sheet { position: relative; grid-column: 1; grid-row: 2; align-self: start; max-height: 100%; overflow: auto; font-size: 0.92rem; container-type: inline-size; } /* relative: its hidden "Vote" heading is placed against it, not the screen */
 .camp-sheet .head { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
 .camp-sheet .head h3 { margin: 0; }
 .camp-sheet .fold { pointer-events: auto; cursor: pointer; width: 1.7rem; height: 1.7rem; border: 2px solid var(--ink); border-radius: 5px; background: transparent; font-weight: 600; line-height: 1; }
@@ -451,7 +464,13 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .evidence thead th { font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; cursor: help; }
 .evidence th:first-child { text-align: left; }
 .evidence tbody tr { height: 2.15rem; } /* a row with a vote button and a row without one stand the same height */
-@container (max-width: 36.9rem) { .evidence th, .evidence td { padding-inline: 0.14rem; } .evidence thead th { letter-spacing: 0; } } /* a narrow window holds the sheet under its width: the columns close up */
+@container (max-width: 36.9rem) { .evidence th, .evidence td { padding-inline: 0.14rem; } .evidence thead th { letter-spacing: 0; } }
+/* narrower than its table: the rider and the vote stay put while the counts scroll between them */
+@container (max-width: 31rem) {
+  .evidence tbody th, .evidence thead th:first-child, .evidence .act { position: sticky; z-index: 1; background: linear-gradient(var(--tint, transparent), var(--tint, transparent)) var(--paper); }
+  .evidence tbody th, .evidence thead th:first-child { left: 0; box-shadow: 5px 0 5px -5px rgba(43, 26, 18, 0.4); }
+  .evidence .act { right: 0; padding-left: 0.3rem; box-shadow: -5px 0 5px -5px rgba(43, 26, 18, 0.4); } /* an edge for the counts to pass under */
+} /* a narrow window holds the sheet under its width: the columns close up */
 .evidence .btn.small { padding: 0.12rem 0.55rem; border-width: 2px; font-size: 0.85rem; box-shadow: 0 2px 0 var(--ink); } /* slim enough to sit inside that row */
 .evidence tbody th { font-weight: 600; }
 .evidence tbody th .who { display: inline-flex; align-items: center; gap: 0.4rem; }
@@ -462,16 +481,19 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .evidence tr.cuckoo { --tint: rgba(181, 111, 208, 0.16); background: var(--tint); }
 .evidence .act { width: 1%; padding-right: 0; }
 
-.camp-bottom { position: absolute; left: calc(1.2vw + var(--sheet-w) + 1rem); right: 1.2vw; bottom: 3vh; display: grid; justify-items: center; }
-.camp-bottom > * { max-width: 46rem; }
-.camp-stage { width: 100%; }
+.camp-bottom { grid-column: 2; grid-row: 1 / -1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.camp-bottom > * { width: 100%; max-width: 46rem; }
+.camp-talk { flex: 1 1 0; min-height: min(4.5rem, 12vh); display: flex; flex-direction: column; justify-content: flex-end; } /* the talk's room, above the stage: the chat moves in */
+.camp-talk:has(> .hud-chat.open) { min-height: max(min(4.5rem, 12vh), 3rem); } /* open, it holds at least the line being typed */
+:root.touch .camp-talk { display: none; } /* a touch screen keeps the chat where the thumbs are */
+.camp-stage { flex: 0 1 auto; min-height: 0; overflow-y: auto; } /* taller than its room, it scrolls, rather than climb over the card */
 .camp-stage .head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .camp-stage h2 { margin: 0 0 0.35rem; }
 .camp-stage .countdown { font-family: var(--display); font-size: 1.5rem; }
 .camp-stage .q { font-size: 1.15rem; margin: 0.1rem 0 0.6rem; }
 .camp-stage .next { font-size: 0.95rem; color: var(--ink-2); }
 .camp-stage .hint kbd { font-size: 0.8em; }
-.camp-secret { position: absolute; right: 1.2vw; top: 9vh; width: min(23rem, 30vw); pointer-events: auto; border-radius: 6px; padding: 0.5rem 0.9rem 0.6rem; box-shadow: var(--shadow); }
+.camp-secret { grid-column: 1; grid-row: 1; margin-bottom: 0.7rem; pointer-events: auto; border-radius: 6px; padding: 0.5rem 0.9rem 0.6rem; box-shadow: var(--shadow); }
 .camp-secret small { font-size: 0.7rem; letter-spacing: 0.18em; text-transform: uppercase; color: #d9a6f2; }
 .camp-secret p { margin: 0.15rem 0 0; line-height: 1.35; font-size: 0.95rem; }
 .cstrip { display: flex; flex-wrap: wrap; gap: 0.35rem; min-height: 2.1rem; margin: 0.2rem 0 0.5rem; }
@@ -543,23 +565,27 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .results .actions { position: sticky; bottom: 0; margin: 1rem 0 0 !important; padding: 0.8rem 1.5rem 1rem; background: linear-gradient(180deg, rgba(230, 207, 150, 0), var(--paper-2) 30%); }
 
 @media (max-width: 900px) {
-  .camp-sheet { width: min(37rem, 94vw); max-height: 34vh; }
-  .camp-bottom { left: 1.2vw; }
-  .hud.camp .hud-center { left: 0; top: calc(var(--sheet-top) + 34vh + 0.5rem); } .hud.camp .titlecard .sub { display: none; } /* between the sheet and the panel; the banner says the rest */
-  .camp-secret { position: static; width: auto; margin: 0 1.2vw; }
-  .camp-stage .choices { grid-template-columns: 1fr; }
-  .camp-stage .or { justify-self: center; }
+  .hud.camp .titlecard .sub { display: none; } /* the banner says the rest */
   .hud-topwrap { max-width: 92vw; } .hud-score, .hud-boss { width: 92vw; }
 }
-/* a touch screen held upright: the campfire's cards stack under the banner and the bar, the stage at the foot */
+/* a window or a touch screen held upright: the campfire's cards stack under the banner, the stage at the foot, and the
+   column scrolls. It starts below the banner, so what scrolls up goes out of sight rather than over the banner. */
 @media (orientation: portrait) and (max-width: 900px) {
-  :root.touch .campui { display: flex; flex-direction: column; gap: 0.6rem; padding: var(--sheet-top) max(1.2vw, env(safe-area-inset-right)) max(2vh, env(safe-area-inset-bottom)) max(1.2vw, env(safe-area-inset-left)); overflow-y: auto; }
-  :root.touch .camp-secret { margin: 0; flex: none; }
-  :root.touch .camp-sheet { position: static; width: auto; max-height: none; flex: 0 1 auto; min-height: 4rem; }
-  :root.touch .camp-bottom { position: static; flex: none; }
-  :root.touch .camp-bottom > * { max-width: none; }
-  :root.touch.phone .campui { padding-top: calc(var(--sheet-top) + var(--tbar-h, 46px) + 8px); } /* the banner sits under the top buttons */
-  :root.touch #ui > .campui { pointer-events: auto; } /* it scrolls: a finger between its cards moves it too, rather than falling through to the pad */
+  .campui { display: flex; flex-direction: column; gap: 0.6rem; top: var(--sheet-top); padding-top: 0; padding-bottom: max(2vh, env(safe-area-inset-bottom)); overflow-y: auto; }
+  .camp-talk { flex: none; min-height: 0; } /* the chat at its own height, in the column */
+  .camp-talk > .hud-chat .log { max-height: 22vh; }
+  .camp-secret { width: auto; margin: 0; flex: none; }
+  .camp-sheet { align-self: stretch; max-height: none; flex: 0 1 auto; min-height: 4rem; }
+  .camp-bottom { flex: none; }
+  .camp-bottom > * { max-width: none; }
+  .camp-stage .choices { grid-template-columns: 1fr; }
+  .camp-stage .or { justify-self: center; }
+  .hud.camp .hud-center { left: 0; }
+  /* a window: the night's business first, under the card, and the whole sheet below it rather than a sliver of it */
+  :root:not(.touch) .camp-bottom { order: 1; }
+  :root:not(.touch) .camp-sheet { order: 2; flex: none; }
+  :root.touch.phone .campui { top: calc(var(--sheet-top) + var(--tbar-h, 46px) + 8px); } /* the banner sits under the top buttons */
+  #ui > .campui { pointer-events: auto; } /* it scrolls: a finger or a wheel between its cards moves it too, rather than falling through to the valley */
 }
 
 /* ---------- touch: phones and tablets (touch.js) ---------- */
@@ -635,7 +661,7 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .chatrow input { flex: 1; min-width: 0; }
 :root.touch .hud-chat input { font-size: 16px; } /* any smaller and iOS zooms the page in to type */
 :root.touch .hud.camp .hud-chat { z-index: 2; } /* at the campfire the chat is the talk: over the tally sheet, not under it */
-:root.touch .hud.camp .hud-chat .line { justify-self: start; max-width: 100%; padding: 0.05rem 0.45rem 0.1rem; border-radius: 4px; background: rgba(20, 12, 8, 0.84); }
+:root.touch .hud.camp .hud-chat .line { align-self: flex-start; max-width: 100%; padding: 0.05rem 0.45rem 0.1rem; border-radius: 4px; background: rgba(20, 12, 8, 0.84); }
 :root.touch .tip, :root.touch .camo, :root.touch .prompt { max-width: max(15rem, calc(100vw - 2 * max(var(--tc-w, 0px), var(--ts-w, 0px)) - 12px)); }
 :root.touch .camo { min-width: 0; }
 :root.touch .prompt { white-space: normal; }
@@ -699,30 +725,20 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 :root.touch.phone .camo .sw small, :root.touch.phone .hud-plane small, :root.touch.phone .pl .st, :root.touch.phone .mk { font-size: max(0.7rem, 10px); }
 :root.touch.phone .camo { column-gap: 1rem; } :root.touch.phone .camo .sw small { letter-spacing: 0.03em; } /* "ground", at that size, is wider than its swatch */
 
-/* a short, wide screen (a phone on its side) at the campfire: the tally sheet down the left, the
-   fire's business down the right, each scrolling inside the screen rather than off it */
+/* a short, wide screen (a phone on its side, or a small window) at the campfire: everything a little tighter */
 @media (max-height: 560px) and (min-aspect-ratio: 5/4) {
   :root.touch { --sheet-w: min(24rem, 44vw); }
-  :root.touch .campui { display: grid; grid-template-columns: var(--sheet-w) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0 0.8rem; padding: var(--sheet-top) max(1.2vw, env(safe-area-inset-right)) max(2vh, env(safe-area-inset-bottom)) max(1.2vw, env(safe-area-inset-left)); }
-  /* the Cuckoo's card sits above the sheet, so the stage keeps the whole of its column */
-  :root.touch .camp-secret { position: static; grid-column: 1; grid-row: 1; width: auto; margin: 0 0 0.5rem; padding: 0.35rem 0.75rem 0.45rem; }
-  :root.touch .camp-secret .q { display: none; } /* the stage asks the question itself; the card keeps the side to argue for */
-  :root.touch .camp-secret p { font-size: 0.88rem; line-height: 1.3; }
-  :root.touch .camp-sheet { position: static; grid-column: 1; grid-row: 2; width: auto; max-height: 100%; align-self: start; padding: 0.6rem 0.8rem 0.7rem; }
-  :root.touch .camp-bottom { position: static; grid-column: 2; grid-row: 1 / span 2; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; }
-  :root.touch .camp-bottom > * { max-width: none; }
-  :root.touch .camp-stage { flex: 0 1 auto; min-height: 0; max-height: 100%; overflow: auto; padding: 0.6rem 0.8rem 0.7rem; }
-  :root.touch .camp-stage .choices { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); } /* side by side again: on a short screen the height is what runs out */
-  :root.touch .camp-stage .or { align-self: center; }
-  :root.touch .camp-stage .q { font-size: 1rem; margin-bottom: 0.45rem; }
-  :root.touch .camp-stage .choice { padding-top: 0.55rem; padding-bottom: 0.6rem; }
-  :root.touch .camp-stage .choice .detail { font-size: 0.84rem; }
-  :root.touch .hud.camp .hud-center { left: calc(var(--sheet-w) + 2rem); top: var(--sheet-top); }
-  /* the sheet is narrower than its table: the rider and the vote stay put while the counts scroll between them */
-  :root.touch .evidence tbody th, :root.touch .evidence thead th:first-child, :root.touch .evidence .act { position: sticky; z-index: 1; background: linear-gradient(var(--tint, transparent), var(--tint, transparent)) var(--paper); }
-  :root.touch .evidence tbody th, :root.touch .evidence thead th:first-child { left: 0; box-shadow: 5px 0 5px -5px rgba(43, 26, 18, 0.4); }
-  :root.touch .evidence .act { right: 0; padding-left: 0.3rem; box-shadow: -5px 0 5px -5px rgba(43, 26, 18, 0.4); } /* an edge for the counts to pass under */
+  .campui { gap: 0 0.8rem; padding-bottom: max(2vh, env(safe-area-inset-bottom)); }
+  .camp-secret { margin-bottom: 0.5rem; padding: 0.35rem 0.75rem 0.45rem; }
+  .camp-secret .q { display: none; } /* the stage asks the question itself; the card keeps the side to argue for */
+  .camp-secret p { font-size: 0.88rem; line-height: 1.3; }
+  .camp-sheet, .camp-stage { padding: 0.6rem 0.8rem 0.7rem; }
+  .camp-stage .q { font-size: 1rem; margin-bottom: 0.45rem; }
+  .camp-stage .choice { padding-top: 0.55rem; padding-bottom: 0.6rem; }
+  .camp-stage .choice .detail { font-size: 0.84rem; }
+  .hud.camp .hud-center { top: var(--sheet-top); }
   /* the chat over the stage's column, where the talk is, clear of the stage's clock in its top corner */
   :root.touch .hud.camp .hud-chat:not(.open) { left: calc(max(1.2vw, env(safe-area-inset-left)) + var(--sheet-w) + 0.8rem); right: auto; top: var(--sheet-top); bottom: auto; width: min(26rem, calc(100vw - var(--sheet-w) - 2 * max(1.2vw, env(safe-area-inset-left)) - 0.8rem - 3.4rem)); }
 }
+
 :root.touch .camp-stage .choice { padding-left: 0.85rem; } /* no key letter to make room for */

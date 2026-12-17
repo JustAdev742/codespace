@@ -19,7 +19,7 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 npm test            # 282 tests: unit, simulation, room. About 70 s.
 npm run test:e2e    # 22 tests: a real server process and real WebSocket clients. About 70 s.
 npm run lint
-npm run a11y        # 64 checks in a browser: see section 8
+npm run a11y        # 84 checks in a browser: see section 8
 npm run touch       # 286 checks by touch on four emulated devices: see section 4a
 ```
 
@@ -331,22 +331,22 @@ check does.
 | Banner and tips | On the trail, in a nest and in a fight, the banner, the tip on screen and the longest tip there is cover no panel and no button |
 | Campfire | As the Cuckoo, at every stage: the stick is put away, the top buttons stay and can be tapped, nothing runs off the side and the stage's buttons show; the Cuckoo's card shows and covers nothing; a chat line can be read; the vote column shows on the sheet |
 
-**The last full run**, on 16 December 2026, with the fix for scrolling (below): 286 of 286 checks
-passed.
+**The last full run**, on 17 December 2026, with the fix for scrolling and the campfire's new
+layout (below): 286 of 286 checks passed.
 
 | Device, in Chromium's emulation | Screen (CSS px) | Checks | Walk | Buggy | Horse | Plane |
 |---|---|---|---|---|---|---|
-| Galaxy S9+, on its side | 658x320 | 72 | 11.1 m | 19.0 m | 20.6 m | 87 m flown, 32 m up |
-| iPhone 13, on its side | 750x342 | 72 | 11.3 m | 19.5 m | 21.0 m | 85 m, 32 m up |
-| iPad (gen 7), on its side | 1080x810 | 71 | 7.1 m | 9.5 m | 13.8 m | 63 m, 20 m up |
-| iPad (gen 7), upright | 810x1080 | 71 | 8.2 m | 9.4 m | 14.3 m | 71 m, 24 m up |
+| Galaxy S9+, on its side | 658x320 | 72 | 11.1 m | 19.8 m | 20.8 m | 90 m flown, 34 m up |
+| iPhone 13, on its side | 750x342 | 72 | 11.4 m | 20.5 m | 21.3 m | 88 m, 33 m up |
+| iPad (gen 7), on its side | 1080x810 | 71 | 7.3 m | 9.5 m | 13.2 m | 62 m, 19 m up |
+| iPad (gen 7), upright | 810x1080 | 71 | 7.9 m | 10.2 m | 14.5 m | 71 m, 24 m up |
 
 Each distance comes from one push of the stick: held 2 s on foot, 2.5 s on the buggy and the horse,
 4 s in the plane. The iPad covers less ground in the same time only because the software renderer
 draws its bigger screen, at medium quality, more slowly; a phone starts on the lowest setting. So
 the checks ask a vehicle only to move more than 4 m. On every device a drag of 120 px turned the
 camera 0.78 rad, and a thumb landing 6 px from the edge left the stick at rest until a slide pushed
-it (to 0.77 of a full push on a phone, 0.62 on the iPad).
+it (to 0.77 of a full push on the Galaxy, 0.62 on the iPhone and the iPad).
 
 **Reported by a player, and fixed.** "I can't scroll down on the game." A rule meant to let
 touches and clicks through the empty parts of the interface to the valley outranked the rule that
@@ -369,9 +369,51 @@ nothing. Two things it found were left as they are, being what any web page does
 trackpad, or Ctrl with the wheel, over a menu zooms the page (Ctrl with minus, or the same over the
 pause card, zooms it back; letting it through over the valley would break the pinch that zooms the
 camera); and a right-click on the title or the lobby opens the browser's menu. A second pass tried
-every surface that can scroll, at 19 sizes and on the four devices (102 cases), and found the
-campfire's layout faults in small desktop windows, the chat log, the upright campfire's sideways
-drift and the map's footer listed under Known bugs in `STATUS.md`.
+every surface that can scroll, at 19 sizes and on the four devices (102 cases), and found four
+more faults, fixed next.
+
+**The campfire in small windows, the chat and the map, fixed.** In any desktop window narrower
+than about 1000 px or shorter than about 600 the campfire's panels covered each other: the stage
+lay over the tally sheet and the Cuckoo's card, the card over the banner, and the chat under the
+sheet from 1280x720 down, so its lines could not be read and at 1280x577 and below neither could
+the box being typed in. At 800x450 and below the mouse could not reach the sheet's Vote buttons,
+and the poll ran off the top of the window at 720x405 (by 15 px) and 640x360 (58 px). The fire is
+laid out again: in a window on its side, two columns, the Cuckoo's card above the sheet on the
+left and on the right the talk above the stage, which scrolls in its own panel when it has more
+than its room; in a window held upright, one column below the banner (card, talk and stage, then
+the whole sheet) that scrolls, so what scrolls up goes out of sight rather than over the banner.
+On a computer the chat moves into the talk's room and scrolls with the panels; a touch screen
+keeps its chat by the thumbs.
+
+A script measured the fire in 14 windows from 1920x1080 to 640x360, two of them upright, at the
+talk, the vote and the poll, playing the Cuckoo with seven lines of chat said and the chat open:
+whether one panel covers another (each panel cut to what scrolls it, with its column at the top
+and at the foot), whether one runs off the window where scrolling cannot bring it back, whether
+the column drifts sideways, whether the mouse reaches every Vote button and stage card, and how
+many lines of the talk can be read. Against the build before the fix it finds a fault in 30 of the
+42 cases: every case in a window smaller than 1024x768, the chat under the sheet at 1280x720 and
+1280x577, and the poll's stage over the Cuckoo's card at 1024x768. With the fix, all 42 come back
+clean, and 42 of 42 with Larger text.
+The one case Larger text had found first, the open chat at 640x360, overlapped the stage by a pixel
+until the talk's room was made to hold at least the line being typed. Where the poll's cards do
+not fit, the stage scrolls inside its panel (`STATUS.md`, Known bugs, Low).
+
+The chat kept seven lines and showed three to five; it keeps thirty now, and an open log scrolls
+back through them. Its newest line stays at the foot through a resize and a move into the fire's
+column, and when it holds more than it shows its oldest line fades at the top rather than being
+cut. A script checked it on the emulated iPhone 13 and iPad held upright and in a 1280x720 window,
+with and without Larger text, 23 checks each run, all passed: the open log holds more than it
+shows and sits on its newest line, a finger (or the wheel) scrolls it back, a new line leaves the
+reader where they are, closing it goes back to the newest line, and so does a resize. The same
+script found the upright campfire's column no wider than the phone or the tablet (it had drifted
+23 px sideways, 54-100 px with Larger text, because the sheet's hidden "Vote" heading was placed
+against the column rather than the sheet) and a sideways finger drag moving nothing. On a phone
+the script first taps "Play upright anyway": until then the card asking to turn the phone covers
+the screen, as it should.
+
+The map, with Larger text in a 1280x577 window, cut its footer hint by 7 px; it scrolls now, and
+at 1280x577, 1366x641, 1024x600, 960x540 and 640x360 its footer can be reached and its top is on
+screen. `npm run a11y` now checks the campfire in five windows (section 8).
 
 **Found by playing, and fixed**, before the review:
 
@@ -797,12 +839,12 @@ Each of these was driven by a script and the result looked at, not asserted by a
 ## 8. Accessibility
 
 ```bash
-npm run a11y        # one ride with the keyboard alone: 64 checks, 17 states audited. About 90 s.
+npm run a11y        # one ride with the keyboard alone: 84 checks, 17 states audited. About 95 s.
 ```
 
 `tools/a11y.mjs` takes one ride from the title screen to the results in headless Chromium and
 fails if any check does. The phases between the stops are skipped with the debug commands;
-every choice a player makes on the way is made by pressing keys. It checks three things.
+every choice a player makes on the way is made by pressing keys. It checks four things.
 
 **The rules (17 checks).** Seventeen states of the page are audited against the WCAG A and AA
 rules with AccessLint (`@accesslint/core` 0.21, run inside the page, each state at rest): title,
@@ -849,6 +891,17 @@ the mouse wheel turned over its words must move it. That part came late: the che
 the screen by script, which always works, and so it never saw that the wheel and every touch fell
 through the title and the lobby to the valley behind (section 4a). Against the old style sheet the
 five wheel checks fail, the wheel landing on the canvas; with the fix, none do.
+
+**The campfire in small windows (20 checks).** The walk rides its campfire as the Cuckoo, whose
+card is the panel most likely to crowd the others, and stops the fire's clock while it tries the
+four windows above and one held upright (600x800), at the talk and at the poll. In each, no panel
+may cover another (the tally sheet, the Cuckoo's card, the stage, the banner, the chat; each cut
+to whatever scrolls it, with the campfire's column at its top and at its foot), nothing may run
+off the side, the mouse must reach every Vote button and every card on the stage, and the talk's
+newest line must be readable, in the campfire's column. Run against the build before the fix, all
+twenty fail and the other 64 checks pass: the chat lies under the sheet at 1280x577, 1366x641 and
+1024x600; at 640x360 the card, sheet, stage and banner cover each other and four Vote buttons
+cannot be clicked; held upright, the card lies over the banner. With the fix, none fail.
 
 The tool was run once against a build with the old button colour and with the campfire's Tab
 rule taken out: 14 of the 59 checks it had then failed (ten rule audits, four at the campfire). With both
