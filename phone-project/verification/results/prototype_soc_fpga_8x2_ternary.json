@@ -1,0 +1,84 @@
+{
+  "all_pass": true,
+  "weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude",
+  "rows": 8,
+  "lanes": 2,
+  "tracks": 4,
+  "row_blocks": 2,
+  "chunks": 9,
+  "pages_per_track": 3,
+  "flash_pages_per_track": 16,
+  "firmware_bytes": 8108,
+  "ternary": {
+    "weights": "Ternary-Bonsai-8B slice, 8 weight rows x 2048 inputs taken as 16 rows of 1024, one FP16 scale per row and 128 inputs, packed 5 trits per byte",
+    "row_blocks": 2,
+    "sweeps_per_pass": 2,
+    "passes": 2,
+    "row_blocks_per_sweep": [
+      1,
+      1
+    ],
+    "packed_bytes_per_pass": 3328,
+    "carousel_beats_per_track": [
+      7,
+      7
+    ],
+    "padding_beats": [
+      2,
+      2
+    ],
+    "first_page": 8,
+    "flash_pages": 16
+  },
+  "simulators": {
+    "verilator": {
+      "result": "PASS",
+      "detail": "cycles=296896",
+      "seconds": 12.4
+    },
+    "icarus": {
+      "result": "PASS",
+      "detail": "cycles=296896",
+      "seconds": 79.5
+    }
+  },
+  "firmware_console": [
+    "Strata prototype SoC: flash tracks -> carousel -> Lamina NPU",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 2 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "flash page reads per track: 9 9 9 6",
+    "scrub requested for tracks (bitmask): 7",
+    "plane word-sets consumed by the NPU: 198",
+    "sweep one page short of its stream stalled, then aborted: block idle, 2 page reads counted per track",
+    "sweep aborted in mid-stream; the abort had ended before the next start",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "ternary sweep aborted in mid-stream: scale banks empty",
+    "ternary pass 1: 32/32 FP32 results equal the golden model bit for bit",
+    "ternary pass 2: 32/32 FP32 results equal the golden model bit for bit",
+    "scale stage errors: 0, banks in use: 0, bad trit bytes: 0",
+    "longest wait: 11 polls of the 2000 allowed",
+    "PROTOTYPE PASS"
+  ],
+  "fpga": {
+    "status": "placed and routed (no bitstream loaded on hardware)",
+    "device": "Lattice ECP5 LFE5U-85F CABGA381",
+    "router": "router2",
+    "ternary_path": true,
+    "synthesis_cells": {
+      "CCU2C": 7640,
+      "DP16KD": 59,
+      "LUT4": 36819,
+      "TRELLIS_FF": 9605
+    },
+    "fmax_mhz": 26.56,
+    "target_mhz": 25.0,
+    "utilisation": {
+      "Total LUT4s": "58627/83640",
+      "Total DFFs": "9605/83640",
+      "DP16KD": "59/208",
+      "MULT18X18D": "10/156",
+      "TRELLIS_COMB": "63627/83640"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/cache/strata,commons-v1.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Strata Commons shared SRAM pool controller
+
+maintainers:
+  - Strata One project <strata-one@example.invalid>
+
+description:
+  Register block of the Commons pool, the SRAM that serves as the L3 cache. It lends whole ways
+  to the NPU or ISP as directly addressed scratch memory and takes them back. The way count is
+  read from the block's capability register, so it is not a property here.
+
+properties:
+  compatible:
+    const: strata,commons-v1
+
+  reg:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    cache-controller@20021000 {
+        compatible = "strata,commons-v1";
+        reg = <0x20021000 0x1000>;
+    };

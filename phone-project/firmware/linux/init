@@ -1,0 +1,15 @@
+#!/bin/busybox sh
+# First userspace process of the verified-boot demonstration. Prints what it finds and powers off.
+bb=/bin/busybox
+$bb mkdir -p /proc /sys /dev
+$bb mount -t proc proc /proc
+$bb mount -t sysfs sysfs /sys
+$bb mount -t devtmpfs dev /dev 2>/dev/null
+echo "STRATA-LINUX: userspace reached"
+echo "STRATA-LINUX: kernel $($bb uname -r) machine $($bb uname -m)"
+echo "STRATA-LINUX: harts online $($bb grep -c '^processor' /proc/cpuinfo)"
+echo "STRATA-LINUX: $($bb grep -m1 '^isa' /proc/cpuinfo)"
+echo "STRATA-LINUX: memory $($bb grep MemTotal /proc/meminfo)"
+echo "STRATA-LINUX: interrupt controllers: $($bb grep -o -i -E 'imsic|aplic|sifive-plic' /proc/interrupts | $bb sort | $bb uniq -c | $bb tr '\n' ' ')"
+echo "STRATA-LINUX: done"
+$bb poweroff -f

@@ -1,0 +1,4 @@
+build/
+*.vvp
+obj_dir/
+*.log

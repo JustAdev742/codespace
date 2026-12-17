@@ -1,0 +1,430 @@
+{
+ "router": "gridroute.c (this repository)",
+ "board": "motherboard/kicad/routed/strata-one-mainboard-routed.kicad_pcb",
+ "connections_total": 2740,
+ "connections_made": 2720,
+ "connections_open": 20,
+ "copper_pieces_reaching_no_pad": 0,
+ "supply_connections_total": 2137,
+ "signal_connections_total": 603,
+ "open_after_signal_routing_only": 2102,
+ "open_power_and_ground": 10,
+ "open_signal": 10,
+ "nets_with_open_connections": 16,
+ "open_by_net": {
+  "VDD_1V8": 4,
+  "VDD_AI": 2,
+  "VDD_SOC": 1,
+  "VDD_BIG": 1,
+  "VDD2H_1V05": 1,
+  "ND3_RB_N": 1,
+  "ND3_CLE": 1,
+  "ND3_ALE": 1,
+  "ND3_CE_N": 1,
+  "ND1_WE_N": 1,
+  "ND1_CLE": 1,
+  "ND0_CLE": 1,
+  "PCIE0_TX_P": 1,
+  "PCIE1_RX_N": 1,
+  "VDD_GPU": 1,
+  "ND5_CE_N": 1
+ },
+ "pads_left_apart_by_net": {
+  "ND0_CLE": [
+   [
+    "U2.AA14"
+   ]
+  ],
+  "ND1_CLE": [
+   [
+    "U2.AA16"
+   ]
+  ],
+  "ND1_WE_N": [
+   [
+    "U2.W12"
+   ]
+  ],
+  "ND3_ALE": [
+   [
+    "U2.P15"
+   ]
+  ],
+  "ND3_CE_N": [
+   [
+    "U2.R16"
+   ]
+  ],
+  "ND3_CLE": [
+   [
+    "U2.M16"
+   ]
+  ],
+  "ND3_RB_N": [
+   [
+    "U2.N15"
+   ]
+  ],
+  "ND5_CE_N": [
+   [
+    "U2.D9"
+   ]
+  ],
+  "PCIE0_TX_P": [
+   [
+    "C232.1"
+   ]
+  ],
+  "PCIE1_RX_N": [
+   [
+    "C239.2"
+   ]
+  ],
+  "VDD2H_1V05": [
+   [
+    "C189.1",
+    "C190.1"
+   ]
+  ],
+  "VDD_1V8": [
+   [
+    "U4.C4"
+   ],
+   [
+    "R37.2"
+   ],
+   [
+    "R46.2"
+   ],
+   [
+    "R34.2"
+   ]
+  ],
+  "VDD_AI": [
+   [
+    "C180.1"
+   ],
+   [
+    "C181.1"
+   ]
+  ],
+  "VDD_BIG": [
+   [
+    "C66.1"
+   ]
+  ],
+  "VDD_GPU": [
+   [
+    "C95.1"
+   ]
+  ],
+  "VDD_SOC": [
+   [
+    "C126.1"
+   ]
+  ]
+ },
+ "track_segments": 12985,
+ "track_length_mm": 10688.8,
+ "signal_vias": 1776,
+ "signal_vias_by_span": {
+  "F.Cu-In2.Cu": 585,
+  "In7.Cu-B.Cu": 357,
+  "In2.Cu-In7.Cu": 356,
+  "F.Cu-In7.Cu": 244,
+  "In2.Cu-B.Cu": 176,
+  "F.Cu-B.Cu": 58
+ },
+ "router_stats": {
+  "nets": 365,
+  "connections": 562,
+  "open": 10,
+  "rounds": 113,
+  "conflicts_left": 0,
+  "nets_taken_out": 11,
+  "nets_put_back": 3,
+  "segments": 10541,
+  "vias": 1571,
+  "seconds": 877,
+  "pads_with_no_free_grid_point": 0,
+  "stopped_by_time_limit": 0,
+  "critical_nets": 0
+ },
+ "router_open_by_net": {
+  "PCIE0_TX_P": 1,
+  "ND5_CE_N": 1,
+  "PCIE1_RX_N": 1,
+  "ND3_CE_N": 1,
+  "ND3_ALE": 1,
+  "ND3_RB_N": 1,
+  "ND3_CLE": 1,
+  "ND1_WE_N": 1,
+  "ND1_CLE": 1,
+  "ND0_CLE": 1
+ },
+ "lane_nets_routed_again_shorter": [],
+ "nand_channels_routed_first": {
+  "nets": 96,
+  "other_nets_with_them": 0,
+  "first_set": "lanes",
+  "second_pass": null,
+  "stats": {
+   "nets": 96,
+   "connections": 96,
+   "open": 0,
+   "rounds": 17,
+   "conflicts_left": 0,
+   "nets_taken_out": 0,
+   "nets_put_back": 0,
+   "segments": 1047,
+   "vias": 205,
+   "seconds": 3,
+   "pads_with_no_free_grid_point": 0,
+   "stopped_by_time_limit": 0,
+   "critical_nets": 96
+  },
+  "open": {},
+  "tuned_alone": {
+   "byte_lanes": 8,
+   "byte_lanes_within_3ps": 2,
+   "worst_byte_lane_spread_before_ps": 25.0,
+   "worst_byte_lane_spread_after_ps": 16.64,
+   "read_enable_pairs_within_1ps": 8,
+   "bumps": 153,
+   "added_mm": 72.39,
+   "spread_by_group_ps": {
+    "ND0 byte lane": [
+     17.59,
+     16.64
+    ],
+    "ND1 byte lane": [
+     25.0,
+     14.87
+    ],
+    "ND2 byte lane": [
+     16.05,
+     6.28
+    ],
+    "ND3 byte lane": [
+     9.0,
+     8.62
+    ],
+    "ND4 byte lane": [
+     5.45,
+     1.75
+    ],
+    "ND5 byte lane": [
+     5.57,
+     5.29
+    ],
+    "ND6 byte lane": [
+     8.92,
+     1.57
+    ],
+    "ND7 byte lane": [
+     10.93,
+     7.79
+    ],
+    "ND0 read-enable pair": [
+     16.35,
+     0.0
+    ],
+    "ND1 read-enable pair": [
+     13.11,
+     0.0
+    ],
+    "ND2 read-enable pair": [
+     1.74,
+     0.0
+    ],
+    "ND3 read-enable pair": [
+     2.81,
+     0.0
+    ],
+    "ND4 read-enable pair": [
+     11.99,
+     0.07
+    ],
+    "ND5 read-enable pair": [
+     1.94,
+     0.0
+    ],
+    "ND6 read-enable pair": [
+     14.57,
+     0.0
+    ],
+    "ND7 read-enable pair": [
+     16.24,
+     0.0
+    ]
+   }
+  }
+ },
+ "supply_links": {
+  "rails_open_before": {
+   "VDD2H_1V05": 1,
+   "VDDA_0V8": 2,
+   "VDDA_1V8": 1,
+   "VDD_1V2": 2,
+   "VDD_1V8": 8,
+   "VDD_AI": 3,
+   "VDD_BIG": 10,
+   "VDD_GPU": 1,
+   "VDD_LIT": 1,
+   "VDD_SOC": 3
+  },
+  "tracks": 189,
+  "vias": 30,
+  "length_mm": 156.3,
+  "passes": [
+   {
+    "width_mm": 0.1,
+    "vias": "outer layer pairs only",
+    "rails": 10,
+    "connections": 32,
+    "made": 18,
+    "open_by_rail": {
+     "VDD_AI": 3,
+     "VDD_SOC": 2,
+     "VDD_GPU": 1,
+     "VDDA_0V8": 2,
+     "VDD_BIG": 1,
+     "VDDA_1V8": 1,
+     "VDD_1V8": 4
+    },
+    "kicad_open_before": 42,
+    "kicad_open_after": 24,
+    "rounds": 5,
+    "seconds": 45,
+    "stopped_by_time_limit": false,
+    "kept": true
+   },
+   {
+    "width_mm": 0.05,
+    "vias": "outer layer pairs only",
+    "rails": 7,
+    "connections": 14,
+    "made": 3,
+    "open_by_rail": {
+     "VDD_AI": 2,
+     "VDD_SOC": 1,
+     "VDD_GPU": 1,
+     "VDDA_0V8": 2,
+     "VDD_BIG": 1,
+     "VDD_1V8": 4
+    },
+    "kicad_open_before": 24,
+    "kicad_open_after": 21,
+    "rounds": 1,
+    "seconds": 11,
+    "stopped_by_time_limit": false,
+    "kept": true
+   },
+   {
+    "width_mm": 0.05,
+    "vias": "any two signal layers",
+    "rails": 6,
+    "connections": 11,
+    "made": 2,
+    "open_by_rail": {
+     "VDD_AI": 2,
+     "VDD_SOC": 1,
+     "VDD_GPU": 1,
+     "VDD_BIG": 1,
+     "VDD_1V8": 4
+    },
+    "kicad_open_before": 21,
+    "kicad_open_after": 20,
+    "rounds": 1,
+    "seconds": 15,
+    "stopped_by_time_limit": false,
+    "kept": true
+   }
+  ]
+ },
+ "vias_in_pads_to_planes": 2328,
+ "vias_placed_off_centre": 6,
+ "pads_without_a_via": {
+  "VDD_BIG": 10,
+  "VDD_1V8": 5,
+  "VDD_AI": 3,
+  "VDD_SOC": 3,
+  "VDD_GPU": 1,
+  "VDD_LIT": 1
+ },
+ "large_pads_with_a_via_array": 31,
+ "vias_in_arrays_planned": 273,
+ "rails_routed_as_tracks": [
+  "CAM_AF_2V8",
+  "CAM_F_AVDD_2V8",
+  "CAM_F_DVDD_1V2",
+  "CAM_M_AVDD_2V8",
+  "CAM_M_DVDD_1V1",
+  "CAM_UW_AVDD_2V8",
+  "CAM_UW_DVDD_1V2",
+  "CHG_REGN",
+  "DISP_AVDD",
+  "DISP_VCI_3V0",
+  "TP_AVDD_3V3",
+  "VDD_AON",
+  "VDD_SIM1",
+  "VDD_USB_3V3"
+ ],
+ "nets_joined_by_a_copper_area_alone": [
+  "SW_AI",
+  "SW_BIG",
+  "SW_GPU",
+  "SW_LIT",
+  "SW_SOC"
+ ],
+ "copper_areas_on_the_part_side": 25,
+ "plane_regions": 25,
+ "plane_links": 259,
+ "plane_links_narrow": 1,
+ "plane_links_through_another_rail": 10,
+ "rails_left_in_pieces_by_the_shaper": {
+  "VDD_1V2": 2,
+  "VDDA_1V8": 1,
+  "VDDA_0V8": 2
+ },
+ "plane_links_wider_than_0.25_mm": 73,
+ "plane_reach_of_the_high_current_rails_mm": {
+  "VDD2L_0V9": 3.6,
+  "VBAT": 3.6,
+  "VDDQ_0V5": 3.6,
+  "VDD_AI": 3.6,
+  "VDD_BIG": 3.6,
+  "VDD_GPU": 3.6,
+  "VDD_LIT": 3.6,
+  "VDD_SOC": 3.6
+ },
+ "power_layer_of_rail": {
+  "GND": "In3.Cu",
+  "VDD_1V8": "In4.Cu",
+  "VPH_PWR": "In5.Cu",
+  "VDD_BIG": "In5.Cu",
+  "VDD_GPU": "In5.Cu",
+  "VDD_SOC": "In5.Cu",
+  "VDD_LIT": "In5.Cu",
+  "VDD_AI": "In5.Cu",
+  "VDD_1V2": "In3.Cu",
+  "VCC_NAND_2V5": "In4.Cu",
+  "MDM_VDD_1V2": "In3.Cu",
+  "VBUS": "In3.Cu",
+  "MDM_VDD_0V8": "In4.Cu",
+  "VDDQ_0V5": "In4.Cu",
+  "VDD2H_1V05": "In3.Cu",
+  "VBAT": "In4.Cu",
+  "VDDA_0V8": "In4.Cu",
+  "WL_VDD_0V9": "In3.Cu",
+  "VDDA_1V8": "In3.Cu",
+  "VDD2L_0V9": "In3.Cu",
+  "ET_VCC": "In3.Cu",
+  "ELVDD": "In3.Cu",
+  "ELVSS": "In4.Cu"
+ },
+ "drc_violations": {},
+ "drc_violation_count": 0,
+ "drc_unconnected_items": 20,
+ "drc_note": "KiCad's report lists rule violations and, apart from them, every open connection as an unconnected item (an error in its report); it stops listing a kind at a few hundred entries, so the connection counts above come from the connectivity, not from these lists"
+}

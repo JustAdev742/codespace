@@ -1,0 +1,77 @@
+{
+ "draft": "smollm2-135m-f16.gguf",
+ "draft_sha256": "f535f83ec568d040f88ddc04a199fa6da90923bbb41d4dcaed02caa924d6ef57",
+ "target": "smollm2-1.7b-instruct-q4_k_m.gguf",
+ "target_sha256": "decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33",
+ "prompts": 16,
+ "target_tokens": 2355,
+ "tokens_per_prompt_limit": 160,
+ "continuations_start": [
+  "A refrigerator works by using a refrigeration cycle to transfer heat from the interior of the refrigerator to the surrounding air. This is",
+  "```python\ndef fibonacci(n):\n    \"\"\"\n    Returns the n-th Fibonacci number.\n\n    Args:",
+  "Sure, here's a packing list for a three-day hiking trip in autumn:\n\n1. Hiking boots or",
+  "The First World War was caused by a complex combination of factors, including the rise of nationalism, militarism, and imperialism",
+  "The lighthouse keeper, a grizzled old man with a bushy beard and a heart of gold, stood at the top",
+  "A virus and a bacterium are two different types of microorganisms that can cause infections in humans. The main difference between a virus",
+  "1. Remove the wheel from the bicycle.\n2. Loosen the wheel's quick-release skewer or remove",
+  "Subject: Request for Repair of Broken Heater\n\nDear [Landlord's Name],\n\nI hope this message",
+  "A binary search is a fast and efficient algorithm used to find an item from a sorted list of items. It works by",
+  "1. Maintain a consistent sleep schedule: This helps regulate your body's internal clock and improves the quality of your sleep.",
+  "To find the duration of the journey, we need to subtract the time the train left from the time it arrived.\n",
+  "'Je serais all\u00e9 si j'avais le savoir'\n\nThe sentence 'I would have gone",
+  "Electric cars and petrol cars are both suitable for daily driving, but they have different characteristics that make them more or less suitable",
+  "Here's a C function that reverses a string in place:\n\n```c\nvoid reverse_string(char",
+  "Adopting a dog is a big decision, and there are many things to consider before bringing a new furry friend into your",
+  "Imagine you have $100 to spend on toys, games, or candy at the store. You really want a"
+ ],
+ "decoding": "greedy; a node is accepted only if it is the target's own choice",
+ "draft_rank_of_target_token": {
+  "1": 0.7571,
+  "2": 0.1036,
+  "3": 0.0463,
+  "4": 0.0195,
+  "5": 0.0132,
+  "6": 0.0098,
+  "7": 0.0072,
+  "8": 0.0068
+ },
+ "draft_rank_beyond_8": 0.0365,
+ "lanes": {
+  "1": {
+   "tokens_per_sweep_tree": 1.0,
+   "tokens_per_sweep_chain": 1.0,
+   "draft_runs_per_sweep_tree": 0,
+   "tree_depth": 0
+  },
+  "2": {
+   "tokens_per_sweep_tree": 1.751,
+   "tokens_per_sweep_chain": 1.751,
+   "draft_runs_per_sweep_tree": 1,
+   "tree_depth": 1
+  },
+  "4": {
+   "tokens_per_sweep_tree": 2.707,
+   "tokens_per_sweep_chain": 2.707,
+   "draft_runs_per_sweep_tree": 3,
+   "tree_depth": 3
+  },
+  "8": {
+   "tokens_per_sweep_tree": 3.494,
+   "tokens_per_sweep_chain": 3.494,
+   "draft_runs_per_sweep_tree": 7,
+   "tree_depth": 7
+  },
+  "16": {
+   "tokens_per_sweep_tree": 4.176,
+   "tokens_per_sweep_chain": 3.873,
+   "draft_runs_per_sweep_tree": 12,
+   "tree_depth": 10
+  },
+  "32": {
+   "tokens_per_sweep_tree": 4.806,
+   "tokens_per_sweep_chain": 3.992,
+   "draft_runs_per_sweep_tree": 23,
+   "tree_depth": 12
+  }
+ }
+}

@@ -1,0 +1,537 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Strata S1 system-on-chip. Mirrors section 4 of architecture/soc-architecture.md.
+ *
+ * Status: a description of a chip that does not exist yet. Nodes with "strata," compatibles need
+ * new drivers (operating-system/README.md, section 3). Nodes for blocks not yet chosen are disabled
+ * placeholders until the vendor and its binding are known. Checked against the Linux 6.17 binding
+ * schemas with the additions in operating-system/bindings/ (make dts-check).
+ */
+/dts-v1/;
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "strata,s1";
+
+	/*
+	 * The cores implement the RVA23 profile. Linux 6.17's binding (riscv/extensions.yaml) wants C
+	 * also listed as zca and zcd when zcb and zcmop are, and B as zba, zbb and zbs. These RVA23 names
+	 * are left out because that binding does not define them: ziccif, ziccamoa, zicclsm, za64rs,
+	 * zic64b, supm, ssu64xl, sstvala, sstvecd, sscounterenw, svbare, ssccptr, sscsrind, sdtrig.
+	 */
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <10000000>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "xiangshan,kunminghu-v2", "riscv";
+			reg = <0>;
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
+			mmu-type = "riscv,sv48";
+			riscv,cbom-block-size = <64>;
+			riscv,cbop-block-size = <64>;
+			riscv,cboz-block-size = <64>;
+			i-cache-size = <65536>;
+			d-cache-size = <65536>;
+			next-level-cache = <&l2_0>;
+			/* Relative capacity for the scheduler. PLACEHOLDER until measured on silicon. */
+			capacity-dmips-mhz = <1024>;
+			cpu0_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+			l2_0: l2-cache {
+				compatible = "cache";
+				cache-level = <2>;
+				cache-unified;
+				cache-size = <1048576>;
+				next-level-cache = <&commons_l3>;
+			};
+		};
+		cpu1: cpu@1 {
+			device_type = "cpu";
+			compatible = "xiangshan,kunminghu-v2", "riscv";
+			reg = <1>;
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
+			mmu-type = "riscv,sv48";
+			riscv,cbom-block-size = <64>;
+			riscv,cbop-block-size = <64>;
+			riscv,cboz-block-size = <64>;
+			i-cache-size = <65536>;
+			d-cache-size = <65536>;
+			next-level-cache = <&l2_1>;
+			/* Relative capacity for the scheduler. PLACEHOLDER until measured on silicon. */
+			capacity-dmips-mhz = <1024>;
+			cpu1_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+			l2_1: l2-cache {
+				compatible = "cache";
+				cache-level = <2>;
+				cache-unified;
+				cache-size = <1048576>;
+				next-level-cache = <&commons_l3>;
+			};
+		};
+		cpu2: cpu@2 {
+			device_type = "cpu";
+			compatible = "xiangshan,nanhu-v5", "riscv";
+			reg = <2>;
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
+			mmu-type = "riscv,sv48";
+			riscv,cbom-block-size = <64>;
+			riscv,cbop-block-size = <64>;
+			riscv,cboz-block-size = <64>;
+			i-cache-size = <32768>;
+			d-cache-size = <32768>;
+			next-level-cache = <&l2_2>;
+			/* Relative capacity for the scheduler. PLACEHOLDER until measured on silicon. */
+			capacity-dmips-mhz = <600>;
+			cpu2_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+			l2_2: l2-cache {
+				compatible = "cache";
+				cache-level = <2>;
+				cache-unified;
+				cache-size = <524288>;
+				next-level-cache = <&commons_l3>;
+			};
+		};
+		cpu3: cpu@3 {
+			device_type = "cpu";
+			compatible = "xiangshan,nanhu-v5", "riscv";
+			reg = <3>;
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
+			mmu-type = "riscv,sv48";
+			riscv,cbom-block-size = <64>;
+			riscv,cbop-block-size = <64>;
+			riscv,cboz-block-size = <64>;
+			i-cache-size = <32768>;
+			d-cache-size = <32768>;
+			next-level-cache = <&l2_3>;
+			/* Relative capacity for the scheduler. PLACEHOLDER until measured on silicon. */
+			capacity-dmips-mhz = <600>;
+			cpu3_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+			l2_3: l2-cache {
+				compatible = "cache";
+				cache-level = <2>;
+				cache-unified;
+				cache-size = <524288>;
+				next-level-cache = <&commons_l3>;
+			};
+		};
+		cpu4: cpu@4 {
+			device_type = "cpu";
+			compatible = "xiangshan,nanhu-v5", "riscv";
+			reg = <4>;
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
+			mmu-type = "riscv,sv48";
+			riscv,cbom-block-size = <64>;
+			riscv,cbop-block-size = <64>;
+			riscv,cboz-block-size = <64>;
+			i-cache-size = <32768>;
+			d-cache-size = <32768>;
+			next-level-cache = <&l2_4>;
+			/* Relative capacity for the scheduler. PLACEHOLDER until measured on silicon. */
+			capacity-dmips-mhz = <600>;
+			cpu4_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+			l2_4: l2-cache {
+				compatible = "cache";
+				cache-level = <2>;
+				cache-unified;
+				cache-size = <524288>;
+				next-level-cache = <&commons_l3>;
+			};
+		};
+		cpu5: cpu@5 {
+			device_type = "cpu";
+			compatible = "xiangshan,nanhu-v5", "riscv";
+			reg = <5>;
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
+			mmu-type = "riscv,sv48";
+			riscv,cbom-block-size = <64>;
+			riscv,cbop-block-size = <64>;
+			riscv,cboz-block-size = <64>;
+			i-cache-size = <32768>;
+			d-cache-size = <32768>;
+			next-level-cache = <&l2_5>;
+			/* Relative capacity for the scheduler. PLACEHOLDER until measured on silicon. */
+			capacity-dmips-mhz = <600>;
+			cpu5_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+			l2_5: l2-cache {
+				compatible = "cache";
+				cache-level = <2>;
+				cache-unified;
+				cache-size = <524288>;
+				next-level-cache = <&commons_l3>;
+			};
+		};
+		cpu6: cpu@6 {
+			device_type = "cpu";
+			compatible = "xiangshan,nanhu-v5", "riscv";
+			reg = <6>;
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
+			mmu-type = "riscv,sv48";
+			riscv,cbom-block-size = <64>;
+			riscv,cbop-block-size = <64>;
+			riscv,cboz-block-size = <64>;
+			i-cache-size = <32768>;
+			d-cache-size = <32768>;
+			next-level-cache = <&l2_6>;
+			/* Relative capacity for the scheduler. PLACEHOLDER until measured on silicon. */
+			capacity-dmips-mhz = <600>;
+			cpu6_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+			l2_6: l2-cache {
+				compatible = "cache";
+				cache-level = <2>;
+				cache-unified;
+				cache-size = <524288>;
+				next-level-cache = <&commons_l3>;
+			};
+		};
+		cpu7: cpu@7 {
+			device_type = "cpu";
+			compatible = "xiangshan,nanhu-v5", "riscv";
+			reg = <7>;
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zca", "zcd", "zba", "zbb", "zbs", "v", "h", "zicsr", "zifencei", "zicntr", "zihpm", "ziccrse", "zihintpause", "zihintntl", "zicbom", "zicbop", "zicboz", "zfhmin", "zkt", "zvfhmin", "zvbb", "zvkt", "zicond", "zimop", "zcmop", "zcb", "zfa", "zawrs", "svpbmt", "svinval", "svnapot", "sstc", "sscofpmf", "ssnpm", "svade", "smaia", "ssaia";
+			mmu-type = "riscv,sv48";
+			riscv,cbom-block-size = <64>;
+			riscv,cbop-block-size = <64>;
+			riscv,cboz-block-size = <64>;
+			i-cache-size = <32768>;
+			d-cache-size = <32768>;
+			next-level-cache = <&l2_7>;
+			/* Relative capacity for the scheduler. PLACEHOLDER until measured on silicon. */
+			capacity-dmips-mhz = <600>;
+			cpu7_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+			l2_7: l2-cache {
+				compatible = "cache";
+				cache-level = <2>;
+				cache-unified;
+				cache-size = <524288>;
+				next-level-cache = <&commons_l3>;
+			};
+		};
+
+		commons_l3: l3-cache {
+			/* "Commons": 12 MB shared pool, all 16 ways lent to the cache by default. */
+			compatible = "cache";
+			cache-level = <3>;
+			cache-unified;
+			cache-size = <12582912>;
+		};
+
+		cpu-map {
+			cluster0 {
+				core0 { cpu = <&cpu0>; };
+				core1 { cpu = <&cpu1>; };
+			};
+			cluster1 {
+				core0 { cpu = <&cpu2>; };
+				core1 { cpu = <&cpu3>; };
+				core2 { cpu = <&cpu4>; };
+				core3 { cpu = <&cpu5>; };
+				core4 { cpu = <&cpu6>; };
+				core5 { cpu = <&cpu7>; };
+			};
+		};
+	};
+
+	clk_ref: clock-ref {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <38400000>;
+	};
+
+	clk_uart: clock-uart {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <48000000>;
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		interrupt-parent = <&aplic_s>;
+
+		/*
+		 * The CLINT XiangShan's generator emits (rocket-chip's, register-compatible with SiFive's):
+		 * machine timer and software interrupts, for OpenSBI. Linux uses sstc for its timer and the
+		 * IMSIC for inter-processor interrupts.
+		 */
+		clint: timer@2000000 {
+			compatible = "strata,s1-clint", "sifive,clint0";
+			reg = <0x0 0x02000000 0x0 0x10000>;
+			interrupts-extended = <&cpu0_intc 3>, <&cpu0_intc 7>, <&cpu1_intc 3>, <&cpu1_intc 7>, <&cpu2_intc 3>, <&cpu2_intc 7>, <&cpu3_intc 3>, <&cpu3_intc 7>, <&cpu4_intc 3>, <&cpu4_intc 7>, <&cpu5_intc 3>, <&cpu5_intc 7>, <&cpu6_intc 3>, <&cpu6_intc 7>, <&cpu7_intc 3>, <&cpu7_intc 7>;
+		};
+
+		aplic_m: interrupt-controller@c000000 {
+			compatible = "strata,s1-aplic", "riscv,aplic";
+			reg = <0x0 0x0c000000 0x0 0x8000>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			msi-parent = <&imsic_m>;
+			riscv,num-sources = <160>;
+			riscv,children = <&aplic_s>;
+			riscv,delegation = <&aplic_s 1 160>;
+		};
+
+		aplic_s: interrupt-controller@d000000 {
+			compatible = "strata,s1-aplic", "riscv,aplic";
+			reg = <0x0 0x0d000000 0x0 0x8000>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			msi-parent = <&imsic_s>;
+			riscv,num-sources = <160>;
+		};
+
+		imsic_m: interrupt-controller@24000000 {
+			compatible = "strata,s1-imsics", "riscv,imsics";
+			reg = <0x0 0x24000000 0x0 0x8000>;
+			interrupt-controller;
+			#interrupt-cells = <0>;
+			msi-controller;
+			#msi-cells = <0>;
+			riscv,num-ids = <255>;
+			interrupts-extended = <&cpu0_intc 11>, <&cpu1_intc 11>, <&cpu2_intc 11>, <&cpu3_intc 11>, <&cpu4_intc 11>, <&cpu5_intc 11>, <&cpu6_intc 11>, <&cpu7_intc 11>;
+		};
+
+		imsic_s: interrupt-controller@28000000 {
+			compatible = "strata,s1-imsics", "riscv,imsics";
+			reg = <0x0 0x28000000 0x0 0x8000>;
+			interrupt-controller;
+			#interrupt-cells = <0>;
+			msi-controller;
+			#msi-cells = <0>;
+			riscv,num-ids = <255>;
+			interrupts-extended = <&cpu0_intc 9>, <&cpu1_intc 9>, <&cpu2_intc 9>, <&cpu3_intc 9>, <&cpu4_intc 9>, <&cpu5_intc 9>, <&cpu6_intc 9>, <&cpu7_intc 9>;
+		};
+
+		uart0: serial@10000000 {
+			compatible = "ns16550a";
+			reg = <0x0 0x10000000 0x0 0x1000>;
+			interrupts = <1 4>;
+			clocks = <&clk_uart>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+		};
+
+		/* Low-speed peripherals use the open SiFive / OpenCores blocks, which have mainline drivers. */
+		uart1: serial@10010000 {
+			compatible = "ns16550a";
+			reg = <0x0 0x10010000 0x0 0x1000>;
+			interrupts = <2 4>;
+			clocks = <&clk_uart>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			status = "disabled";
+		};
+
+		i2c0: i2c@10020000 {
+			compatible = "strata,s1-i2c", "sifive,i2c0";
+			reg = <0x0 0x10020000 0x0 0x1000>;
+			interrupts = <4 4>;
+			clocks = <&clk_uart>;
+			reg-shift = <2>;
+			reg-io-width = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c4: i2c@10024000 {
+			compatible = "strata,s1-i2c", "sifive,i2c0";
+			reg = <0x0 0x10024000 0x0 0x1000>;
+			interrupts = <8 4>;
+			clocks = <&clk_uart>;
+			reg-shift = <2>;
+			reg-io-width = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c5: i2c@10025000 {
+			compatible = "strata,s1-i2c", "sifive,i2c0";
+			reg = <0x0 0x10025000 0x0 0x1000>;
+			interrupts = <9 4>;
+			clocks = <&clk_uart>;
+			reg-shift = <2>;
+			reg-io-width = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c6: i2c@10026000 {
+			compatible = "strata,s1-i2c", "sifive,i2c0";
+			reg = <0x0 0x10026000 0x0 0x1000>;
+			interrupts = <10 4>;
+			clocks = <&clk_uart>;
+			reg-shift = <2>;
+			reg-io-width = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		spi0: spi@10030000 {
+			compatible = "strata,s1-spi", "sifive,spi0";
+			reg = <0x0 0x10030000 0x0 0x1000>;
+			interrupts = <12 4>;
+			clocks = <&clk_uart>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		gpio: gpio@10040000 {
+			compatible = "strata,s1-gpio", "sifive,gpio0";
+			reg = <0x0 0x10040000 0x0 0x1000>;
+			interrupts = <16 4>, <17 4>, <18 4>, <19 4>;
+			clocks = <&clk_uart>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			ngpios = <4>;
+			status = "disabled";
+		};
+
+		sysctl: system-controller@10100000 {
+			/* Clocks, resets, power domains, PVT sensors. Needs new clk, reset, genpd, cpufreq and thermal drivers. */
+			compatible = "strata,s1-sysctl", "syscon";
+			reg = <0x0 0x10100000 0x0 0x100000>;
+			interrupts = <24 4>;
+		};
+
+		security: mailbox@10200000 {
+			compatible = "strata,s1-security-mailbox";
+			reg = <0x0 0x10200000 0x0 0x10000>;
+			interrupts = <25 4>;
+			#mbox-cells = <1>;
+		};
+
+		carousel: flash-stream@20000000 {
+			/* Tier W: bit-plane weight streamer over 8 raw-NAND channels. RTL: memory/rtl/strata_carousel.v */
+			compatible = "strata,carousel-v1";
+			reg = <0x0 0x20000000 0x0 0x10000>;
+			interrupts = <32 4>, <33 4>;
+			interrupt-names = "done", "scrub";
+			/* 8 channels and 8 tracks, read from the capability register. */
+		};
+
+		lamina: npu@20010000 {
+			/* Bit-plane matrix-vector engine. RTL: npu/rtl/lamina_gemv.sv */
+			compatible = "strata,lamina-v1";
+			reg = <0x0 0x20010000 0x0 0x10000>;
+			interrupts = <34 4>;
+			/* 8 rows by 32 lanes, read from the capability register. */
+			strata,stream = <&carousel>;
+		};
+
+		spc: compressor@20020000 {
+			/* Optional page compressor (Tier C). RTL: memory/rtl/spc_compress.v */
+			compatible = "strata,spc-v1";
+			reg = <0x0 0x20020000 0x0 0x1000>;
+			interrupts = <35 4>;
+			status = "disabled";
+		};
+
+		commons: cache-controller@20021000 {
+			compatible = "strata,commons-v1";
+			reg = <0x0 0x20021000 0x0 0x1000>;
+			/* 16 ways, read from the capability register. */
+		};
+
+		pcie: pcie@30000000 {
+			/* Two root ports (modem, Wi-Fi). ECAM in the first 16 MB, 32-bit memory window above it. */
+			compatible = "pci-host-ecam-generic";
+			device_type = "pci";
+			reg = <0x0 0x30000000 0x0 0x01000000>;
+			bus-range = <0x0 0xf>;
+			#address-cells = <3>;
+			#size-cells = <2>;
+			ranges = <0x02000000 0x0 0x31000000 0x0 0x31000000 0x0 0x0f000000>;
+			msi-parent = <&imsic_s>;
+			status = "disabled";
+		};
+
+		gpu: gpu@40000000 {
+			/* Licensed PowerVR-class core. The compatible string depends on the licensed configuration. */
+			compatible = "strata,s1-gpu-placeholder";
+			reg = <0x0 0x40000000 0x0 0x01000000>;
+			interrupts = <48 4>;
+			status = "disabled";
+		};
+
+		display: display@41000000 {
+			/* In-house or licensed is not decided (architecture/soc-architecture.md, section 2). */
+			compatible = "strata,s1-display-placeholder";
+			reg = <0x0 0x41000000 0x0 0x100000>;
+			interrupts = <50 4>;
+			status = "disabled";
+		};
+
+		isp: isp@41100000 {
+			compatible = "strata,s1-isp-placeholder";
+			reg = <0x0 0x41100000 0x0 0x100000>;
+			interrupts = <52 4>;
+			status = "disabled";
+		};
+
+		codec: video-codec@41200000 {
+			compatible = "strata,s1-vcodec-placeholder";
+			reg = <0x0 0x41200000 0x0 0x100000>;
+			interrupts = <54 4>;
+			status = "disabled";
+		};
+
+		usb: usb@42000000 {
+			compatible = "snps,dwc3";
+			reg = <0x0 0x42000000 0x0 0x100000>;
+			interrupts = <56 4>;
+			dr_mode = "otg";
+			status = "disabled";
+		};
+	};
+};

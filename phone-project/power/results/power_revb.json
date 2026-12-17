@@ -1,0 +1,52 @@
+{
+  "battery_usable_wh": 23.75,
+  "conversion_efficiency": 0.88,
+  "scenarios": {
+    "standby_screen_off": {
+      "load_w": 0.033,
+      "battery_w": 0.037,
+      "hours": 633.3,
+      "largest_load": "cellular_idle"
+    },
+    "reading_web_60hz": {
+      "load_w": 1.012,
+      "battery_w": 1.151,
+      "hours": 20.6,
+      "largest_load": "display"
+    },
+    "video_playback_1080p": {
+      "load_w": 0.795,
+      "battery_w": 0.903,
+      "hours": 26.3,
+      "largest_load": "display"
+    },
+    "video_call_5g": {
+      "load_w": 2.337,
+      "battery_w": 2.656,
+      "hours": 8.9,
+      "largest_load": "cellular_active"
+    },
+    "camera_4k60_recording": {
+      "load_w": 2.263,
+      "battery_w": 2.571,
+      "hours": 9.2,
+      "largest_load": "soc_isp_encode"
+    },
+    "gaming_sustained_120hz": {
+      "load_w": 4.6,
+      "battery_w": 5.227,
+      "hours": 4.5,
+      "largest_load": "soc_at_thermal_ceiling"
+    },
+    "llm_generation_8b_tier_w": {
+      "load_w": 2.5,
+      "battery_w": 2.841,
+      "hours": 8.4,
+      "largest_load": "tier_w_flash_8_dies"
+    }
+  },
+  "llm_model": "8B ternary, base-3 (rev B)",
+  "soc_scale": 0.75,
+  "llm_sweeps_per_charge": 320242,
+  "llm_joule_per_sweep_whole_phone": 0.27
+}

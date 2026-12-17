@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "strata")(type "KiCad")(uri "${KIPRJMOD}/strata.kicad_sym")(options "")(descr "Generated symbols"))
+)

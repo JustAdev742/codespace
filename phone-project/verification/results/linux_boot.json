@@ -1,0 +1,72 @@
+{
+  "all_pass": true,
+  "checks": {
+    "ROM accepts the second-stage loader": true,
+    "second-stage loader accepts the Linux image": true,
+    "OpenSBI starts": true,
+    "kernel starts": true,
+    "userspace reached": true,
+    "8 harts online": true,
+    "clean power-off": true,
+    "one flipped kernel bit: loader refuses, kernel never starts": true
+  },
+  "machine": "-machine virt,aia=aplic-imsic -cpu max -smp 8 -m 2G",
+  "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+  "packages": {
+    "kernel": "linux-image-6.17.0-38-generic_6.17.0-38.38.1~24.04.1_riscv64.deb",
+    "busybox": "busybox-static_1.36.1-6ubuntu3.1_riscv64.deb",
+    "opensbi": "opensbi_1.7-1~24.04.1_all.deb"
+  },
+  "kernel_command_line": "earlycon=sbi console=ttyS0 rdinit=/init",
+  "sizes_bytes": {
+    "second_stage_loader": 4664,
+    "opensbi": 273064,
+    "kernel_image": 43740032,
+    "kernel_memory": 43646976,
+    "device_tree": 26908,
+    "initial_ram_disk": 1062076,
+    "signed_image": 50346524
+  },
+  "seconds_to_power_off_emulated_host": 8.0,
+  "exit_code": 0,
+  "console_excerpt": [
+    "ROM: Strata verified boot stage, HSS/LMS-SHA256",
+    "ROM: image version 00000003, payload 00001238 bytes",
+    "ROM: signature valid",
+    "ROM: payload hash valid, entering next stage at 0000000080400000",
+    "SBL: Strata verified boot stage, HSS/LMS-SHA256",
+    "SBL: image version 00000001, payload 030034bc bytes",
+    "SBL: signature valid",
+    "SBL: payload hash valid, entering next stage at 0000000081000000",
+    "OpenSBI v1.7",
+    "Platform Name               : riscv-virtio,qemu",
+    "Boot HART ISA Extensions    : smaia,smepmp,smstateen,sscofpmf,sstc,zicntr,zihpm,zkr,zicboz,zicbom,svpbmt,sdtrig,svadu,ssstateen",
+    "[    0.000000] Linux version 6.17.0-38-generic (buildd@bos03-riscv64-029) (riscv64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #38.1~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Sat Jun  6 13:52:48 UTC (Ubuntu 6.17.0-38.38.1~24.04.1-generic 6.17.13)",
+    "[    0.000000] SBI specification v3.0 detected",
+    "[    0.000000] riscv-imsic: imsics@28000000: providing IPIs using interrupt 1",
+    "[    0.118025] smp: Brought up 1 node, 8 CPUs",
+    "[    1.055482] riscv-imsic: imsics@28000000:  hart-index-bits: 3,  guest-index-bits: 0",
+    "[    1.055733] riscv-imsic: imsics@28000000: group-index-bits: 0, group-index-shift: 24",
+    "[    1.055931] riscv-imsic: imsics@28000000: per-CPU IDs 255 at base address 0x0000000028000000",
+    "[    1.056277] riscv-imsic: imsics@28000000: total 2032 interrupts available",
+    "[    1.376350] riscv-aplic d000000.aplic: 96 interrupts forwarded to MSI base 0x0000000028000000",
+    "STRATA-LINUX: userspace reached",
+    "STRATA-LINUX: kernel 6.17.0-38-generic machine riscv64",
+    "STRATA-LINUX: harts online 8",
+    "STRATA-LINUX: isa\t\t: rv64imafdcvh_zicbom_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zaamo_zalrsc_zawrs_zfa_zfh_zfhmin_zca_zcb_zcd_zba_zbb_zbc_zbkb_zbkc_zbkx_zbs_zknd_zkne_zknh_zkr_zkt_zksed_zksh_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_sstc_svadu_svinval_svnapot_svpbmt",
+    "STRATA-LINUX: memory MemTotal:        2002000 kB",
+    "STRATA-LINUX: interrupt controllers:       2 APLIC       2 aplic",
+    "STRATA-LINUX: done"
+  ],
+  "tamper_console_excerpt": [
+    "ROM: Strata verified boot stage, HSS/LMS-SHA256",
+    "ROM: image version 00000003, payload 00001238 bytes",
+    "ROM: signature valid",
+    "ROM: payload hash valid, entering next stage at 0000000080400000",
+    "SBL: Strata verified boot stage, HSS/LMS-SHA256",
+    "SBL: image version 00000001, payload 030034bc bytes",
+    "SBL: signature valid",
+    "SBL: REFUSED - payload hash does not match the signed header",
+    "SBL: halting; no code from the image was executed"
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "all_pass": true,
+  "weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude",
+  "rows": 8,
+  "lanes": 2,
+  "tracks": 4,
+  "row_blocks": 2,
+  "chunks": 9,
+  "pages_per_track": 3,
+  "flash_pages_per_track": 16,
+  "firmware_bytes": 5260,
+  "simulators": {
+    "verilator": {
+      "result": "PASS",
+      "detail": "cycles=84151",
+      "seconds": 10.9
+    },
+    "icarus": {
+      "result": "PASS",
+      "detail": "cycles=84151",
+      "seconds": 48.8
+    }
+  },
+  "firmware_console": [
+    "Strata prototype SoC: flash tracks -> carousel -> Lamina NPU",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 2 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "flash page reads per track: 9 9 9 6",
+    "scrub requested for tracks (bitmask): 7",
+    "plane word-sets consumed by the NPU: 198",
+    "sweep one page short of its stream stalled, then aborted: block idle, 2 page reads counted per track",
+    "sweep aborted in mid-stream; the abort had ended before the next start",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "longest wait: 11 polls of the 2000 allowed",
+    "PROTOTYPE PASS"
+  ],
+  "fpga": {
+    "status": "placed and routed (no bitstream loaded on hardware)",
+    "device": "Lattice ECP5 LFE5U-85F CABGA381",
+    "router": "router2",
+    "ternary_path": false,
+    "synthesis_cells": {
+      "CCU2C": 6713,
+      "DP16KD": 24,
+      "LUT4": 23427,
+      "TRELLIS_FF": 5602
+    },
+    "fmax_mhz": 31.73,
+    "target_mhz": 25.0,
+    "utilisation": {
+      "Total LUT4s": "41653/83640",
+      "Total DFFs": "5602/83640",
+      "DP16KD": "24/208",
+      "MULT18X18D": "0/156",
+      "TRELLIS_COMB": "46209/83640"
+    }
+  }
+}

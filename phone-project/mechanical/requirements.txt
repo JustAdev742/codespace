@@ -1,0 +1,4 @@
+# For mechanical/build_cad.py only; kept out of the project virtualenv because the CAD kernel is large.
+#   python3 -m venv cadvenv && cadvenv/bin/pip install -r mechanical/requirements.txt
+cadquery==2.8.0
+pillow

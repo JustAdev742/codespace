@@ -1,0 +1,220 @@
+# Inputs to manufacturing/cost_model.py. Collected 2026-12-14.
+#
+# Every price carries a confidence tag:
+#   VERIFIED  a published list or spot price that can be looked up (source named)
+#   REPORTED  press or analyst reporting of a price that the seller does not publish
+#   ESTIMATE  this project's engineering estimate; no quotation exists. Replace before any decision.
+# `usd` is the value used at large scale (scenario C); `low`/`high` bound it.
+# Nothing here is a quotation from a supplier to this project. No part has been ordered.
+
+meta:
+  date: 2026-12-14
+  usd_per_eur: {value: 1.08, confidence: ESTIMATE, basis: "assumed exchange rate"}
+  usd_per_gbp: {value: 1.27, confidence: ESTIMATE, basis: "assumed exchange rate"}
+
+scenarios:
+  A:
+    name: "Experimental prototype (engineering build)"
+    units: 100
+    note: "Needs S1 engineering silicon: a full mask set and one engineering lot. Hand-assisted assembly."
+    wafer_price_factor: 1.3
+    wafers_started: 12
+    defect_density_per_cm2: 0.30
+    package_usd: 25.0
+    final_test_usd: 10.0
+    line_yield: 0.80
+    ic_price_factor: 2.2
+    passive_price_factor: 8.0
+    module_price_factor: 2.5
+    memory_price_factor: 1.5
+    pcb_usd: {value: 150.0, low: 80.0, high: 450.0, confidence: REPORTED, basis: "fabricator price guides for 10-layer any-layer HDI at <=100 pieces; the guides disagree with each other"}
+    assembly_usd: {value: 400.0, low: 200.0, high: 800.0, confidence: ESTIMATE, basis: "prototype SMT line set-up share plus hand assembly, about 6 technician-hours per unit"}
+    test_usd: {value: 150.0, low: 80.0, high: 400.0, confidence: ESTIMATE, basis: "bench bring-up and manual calibration, engineer time"}
+    tooling_usd: {value: 150000, low: 60000, high: 400000, confidence: ESTIMATE, basis: "machined housings, stencils, bring-up fixtures, socketed test boards, prototype NAND SiP substrate"}
+  B:
+    name: "Small-scale manufacturing"
+    units: 10000
+    note: "One wafer lot. Contract manufacturer, single line. Distributor or small-contract component pricing."
+    wafer_price_factor: 1.3
+    wafers_started: 25
+    defect_density_per_cm2: 0.20
+    package_usd: 7.0
+    final_test_usd: 3.0
+    line_yield: 0.95
+    ic_price_factor: 1.4
+    passive_price_factor: 4.0
+    module_price_factor: 1.35
+    memory_price_factor: 1.25
+    pcb_usd: {value: 14.0, low: 8.0, high: 25.0, confidence: ESTIMATE, basis: "any-layer HDI at 10k pieces; no quotation"}
+    assembly_usd: {value: 35.0, low: 20.0, high: 60.0, confidence: ESTIMATE, basis: "contract manufacturer fee at 10k units; published per-unit figures for high volume range from $5 to $30"}
+    test_usd: {value: 9.0, low: 5.0, high: 18.0, confidence: ESTIMATE, basis: "semi-automatic board test, RF and camera calibration, leak test"}
+    tooling_usd: {value: 1200000, low: 600000, high: 2500000, confidence: ESTIMATE, basis: "single-cavity moulds, frame machining fixtures, antenna tooling, one test line, SoC load board and probe card"}
+  C:
+    name: "Large-scale manufacturing"
+    units: 5000000
+    note: "Contract pricing. Multiple lines. Mature silicon yield."
+    wafer_price_factor: 1.0
+    wafers_started: 0          # computed from units
+    defect_density_per_cm2: 0.09
+    package_usd: 4.0
+    final_test_usd: 1.5
+    line_yield: 0.98
+    ic_price_factor: 1.0
+    passive_price_factor: 1.0
+    module_price_factor: 1.0
+    memory_price_factor: 1.0
+    pcb_usd: {value: 4.5, low: 3.0, high: 8.0, confidence: ESTIMATE, basis: "56 x 69 mm 10-layer any-layer HDI in panel volume; no quotation"}
+    assembly_usd: {value: 12.0, low: 8.0, high: 20.0, confidence: ESTIMATE, basis: "SMT + final assembly + pack-out; public estimates for flagship phones range from about $5 to $30"}
+    test_usd: {value: 3.5, low: 2.0, high: 6.0, confidence: ESTIMATE, basis: "automated board test, RF calibration, camera calibration, audio, leak test"}
+    tooling_usd: {value: 9000000, low: 5000000, high: 18000000, confidence: ESTIMATE, basis: "multi-cavity tooling, several assembly and test lines, automated calibration stations"}
+
+silicon:
+  die_area_mm2: {value: 72.0, low: 62.0, high: 90.0, confidence: ESTIMATE, basis: "architecture/soc-architecture.md area budget; no physical design"}
+  wafer_diameter_mm: 300
+  edge_exclusion_mm: 3
+  wafer_price_usd: {value: 9500, low: 8100, high: 10900, confidence: REPORTED, basis: "TSMC N7/N6 wafer, siliconanalysts.com tracker (research/04)"}
+  package_yield: {value: 0.98, confidence: ESTIMATE, basis: "assembly and final-test yield"}
+  package_basis: "961-ball flip-chip package-on-package, 13 x 13 mm, 4-layer substrate: ESTIMATE, no OSAT quotation"
+  royalties_usd: {value: 3.0, low: 1.5, high: 6.0, confidence: ESTIMATE, basis: "per-unit royalties on licensed GPU, ISP, codec and interface IP; terms are confidential and negotiated"}
+  mask_set_usd: {value: 9.0e+6, low: 3.5e+6, high: 15.0e+6, confidence: REPORTED, basis: "7 nm-class full mask set; public sources disagree by 4x (research/04)"}
+  programme_nre_usd: {value: 250.0e+6, low: 150.0e+6, high: 400.0e+6, confidence: ESTIMATE, basis: "licences, EDA, verification, 150-300 engineers for 2-3 years (research/04); includes neither modem nor carrier certification"}
+  test_chip_28nm_eur: {value: 93319, confidence: VERIFIED, basis: "Europractice 2026 list: 10,609 first mm2 + 919 per further 0.1 mm2, for 10 mm2 (arithmetic on a published price)"}
+  reference_merchant_soc_usd: {value: 260.0, low: 180.0, high: 280.0, confidence: REPORTED, basis: "leak/analyst estimates: Snapdragon 8 Elite Gen 5 $240-280, Dimensity 9500 $180-200 (wccftech, Oct 2025). Includes modem; a much faster CPU and GPU than the S1."}
+
+memory:
+  dram_gb: 8
+  dram_usd_per_gb: {value: 10.0, low: 7.8, high: 21.0, confidence: REPORTED, basis: "mobile DRAM long-term agreements $7.8-21/GB (wccftech citing supply-chain reports, May 2026); TrendForce 4Q26 mobile DRAM contract report (2026-10-30) expects smartphone contracts flat to slightly up"}
+  nand_dies: 8
+  nand_die_usd: {value: 10.07, low: 10.07, high: 18.59, confidence: VERIFIED, basis: "512 Gb TLC wafer spot per die, TrendForce 2026-12-07 ($10.069, down 20% in a week); high = spot on 2026-10-21. Spot, not contract."}
+  nand_sip_adder: {value: 1.5, low: 1.3, high: 2.0, confidence: ESTIMATE, basis: "known-good-die test, 8-die stack, substrate, package, final test (multiplier on die price)"}
+  # A conventional phone holding the same model in DRAM, for comparison only:
+  conventional_dram_gb: 16
+  managed_flash_adder: {value: 1.6, low: 1.4, high: 2.0, confidence: ESTIMATE, basis: "UFS controller, firmware, package and vendor margin over raw die price"}
+
+# Parts on the main board, matched to manufacturing/bom/mainboard_bom.csv.
+# key: exact BOM `value`, or a class name matched by `match` (regular expression on the description).
+# sub: cost category in the report.  kind: ic | passive | conn | free
+board_parts:
+  # ---- passives (classes) ----
+  mlcc_0402_22u:  {match: "MLCC 22uF .* 0402",  usd: 0.020,  low: 0.012,  high: 0.040,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price"}
+  mlcc_0402_10u25: {match: "MLCC 10uF 25V .* 0402", usd: 0.020, low: 0.012, high: 0.040, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price"}
+  mlcc_0402_10u:  {match: "MLCC 10uF (4|6.3|10)V .* 0402", usd: 0.008, low: 0.005, high: 0.015, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price"}
+  mlcc_0201_4u7:  {match: "MLCC 4.7uF .* 0201", usd: 0.006,  low: 0.004,  high: 0.012,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price",
+                   dist_1k_usd: 0.064, dist_10k_usd: 0.047, dist_basis: "VERIFIED: Digi-Key UK, Murata GRM035R60G475ME15D, GBP 0.05035 at 1,000 (cut tape), GBP 0.03685 at 10,000 (reel)"}
+  mlcc_01005_1u:  {match: "MLCC 1uF .* 01005",  usd: 0.004,  low: 0.0025, high: 0.008,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price"}
+  mlcc_0603_22u:  {match: "MLCC 22uF 10V .* 0603", usd: 0.030, low: 0.018, high: 0.060, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price (the core regulators' input capacitors)"}
+  mlcc_01005_sm:  {match: "MLCC (100nF|220nF|47nF|12pF|3.9 nF|5.6 nF|8.2 nF|10 nF|10 pF) .* 01005", usd: 0.0015, low: 0.0008, high: 0.003, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price",
+                   dist_1k_usd: 0.011, dist_basis: "REPORTED: Digi-Key listing, Murata GRM022R60J104ME15L 0.1 uF 01005, 0.01075 at 1,000 (currency of the listing not confirmed)"}
+  res_01005:      {match: "Resistor .* 01005",  usd: 0.0008, low: 0.0004, high: 0.002,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "volume contract class price"}
+  res_sense:      {match: "Current-sense resistor", usd: 0.03, low: 0.02, high: 0.06,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
+  inductor:       {match: "Power inductor",     usd: 0.035,  low: 0.020,  high: 0.060,  kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "moulded metal-alloy inductor, volume class price"}
+  crystal_32k:    {match: "Tuning-fork crystal", usd: 0.08,  low: 0.05,   high: 0.15,   kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
+  free_pad:       {match: "Test point|Spring-contact landing pad", usd: 0.0, low: 0.0, high: 0.0, kind: free, sub: Motherboard, confidence: VERIFIED, basis: "copper feature of the board, no part"}
+  # ---- power and platform ICs ----
+  # Core rails: one TI TPS6287x converter each (rev B, power/pdn/tps6287x_design.py). TI's own store prices, read on
+  # ti.com on 2026-12-16, are VERIFIED for the 100-unit scenario (its 100-249 tier: two of each part a phone) and the
+  # 10,000-unit scenario (its largest public tier, 1,000 and up, an upper bound on a contract price). The 5-million-unit
+  # price is an ESTIMATE: the 1ku price times 0.6 (low 0.45, high 0.85), a guess at a volume contract's discount.
+  TPS62872Z0WRXSR: {usd: 1.49, low: 1.12, high: 2.11, kind: ic, sub: Motherboard, confidence: ESTIMATE,
+                    basis: "TI 1ku price US$2.487 (VERIFIED, ti.com, 2026-12-16) x 0.6 volume factor (ESTIMATE)",
+                    dist_a_usd: 3.731, dist_b_usd: 2.487, dist_basis: "VERIFIED: ti.com store, TPS62872Z0WRXSR, 2026-12-16: US$3.731 at 100-249, US$2.487 at 1,000 and up"}
+  TPS62871Z0WRXSR: {usd: 1.35, low: 1.01, high: 1.91, kind: ic, sub: Motherboard, confidence: ESTIMATE,
+                    basis: "TI 1ku price US$2.247 (VERIFIED, ti.com, 2026-12-16) x 0.6 volume factor (ESTIMATE)",
+                    dist_a_usd: 3.371, dist_b_usd: 2.247, dist_basis: "VERIFIED: ti.com store, TPS62871Z0WRXSR, 2026-12-16: US$3.371 at 100-249, US$2.247 at 1,000 and up"}
+  TPS62870Z0WRXSR: {usd: 1.32, low: 0.99, high: 1.87, kind: ic, sub: Motherboard, confidence: ESTIMATE,
+                    basis: "TI 1ku price US$2.205 (VERIFIED, ti.com, 2026-12-16) x 0.6 volume factor (ESTIMATE)",
+                    dist_a_usd: 3.308, dist_b_usd: 2.205, dist_basis: "VERIFIED: ti.com store, TPS62870Z0WRXSR, 2026-12-16: US$3.308 at 100-249, US$2.205 at 1,000 and up"}
+  # their 92 nH inductors (Coilcraft XEL4012-920NE): no supplier price could be read; a 4 x 4 mm, 24 A moulded part is
+  # far from the small-inductor class price below, so it gets its own estimate
+  92nH:           {usd: 0.30, low: 0.15, high: 0.60, kind: passive, sub: Motherboard, confidence: ESTIMATE, basis: "4 x 4 mm high-current moulded inductor class; no supplier price obtained"}
+  PMIC-AON:       {usd: 1.00, low: 0.60, high: 1.60, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "always-on PMIC class: AON LDO, RTC, sequencer, ADC, SPMI (what is left of a phone core PMIC without its core bucks)"}
+  PMIC-PLATFORM:  {usd: 2.40, low: 1.60, high: 3.50, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "6-buck 12-LDO PMIC class"}
+  CHG-SC-2:1:     {usd: 1.10, low: 0.70, high: 1.80, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "switched-capacitor charger class"}
+  CHG-BUCK-NVDC:  {usd: 0.90, low: 0.60, high: 1.50, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "buck charger class"}
+  FUEL-GAUGE:     {usd: 0.55, low: 0.35, high: 0.90, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "fuel gauge class"}
+  USB-PD:         {usd: 0.80, low: 0.50, high: 1.30, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "Type-C PD controller class"}
+  SBU-SWITCH:     {usd: 0.25, low: 0.15, high: 0.45, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "analogue switch class"}
+  AMOLED-PMIC:    {usd: 0.60, low: 0.40, high: 1.00, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "AMOLED bias supply class"}
+  FLASH-LED-DRV:  {usd: 0.30, low: 0.20, high: 0.50, kind: ic, sub: Cameras, confidence: ESTIMATE, basis: "flash driver class"}
+  FLASH LED:      {usd: 0.15, low: 0.10, high: 0.30, kind: ic, sub: Cameras, confidence: ESTIMATE, basis: "flash LED class"}
+  TCXO 38.4MHz:   {usd: 0.45, low: 0.30, high: 0.80, kind: ic, sub: Motherboard, confidence: ESTIMATE, basis: "TCXO class"}
+  eSIM:           {usd: 0.60, low: 0.40, high: 1.00, kind: ic, sub: RF, confidence: ESTIMATE, basis: "eUICC class"}
+  # ---- cellular, Wi-Fi, NFC ----
+  5G-MODEM-BB:    {usd: 14.0, low: 9.0,  high: 22.0, kind: ic, sub: RF, confidence: ESTIMATE, basis: "discrete sub-6 GHz modem; merchant modem prices are not public"}
+  MODEM-PMIC:     {usd: 1.00, low: 0.70, high: 1.60, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  XTAL 76.8MHz:   {usd: 0.10, low: 0.06, high: 0.20, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  RF-TRANSCEIVER: {usd: 4.00, low: 2.50, high: 6.00, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  ENVELOPE-TRACKER: {usd: 1.00, low: 0.60, high: 1.60, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  PAMiD-LB:       {usd: 2.20, low: 1.50, high: 3.50, kind: ic, sub: RF, confidence: ESTIMATE, basis: "PA module with duplexers, class price"}
+  PAMiD-MHB:      {usd: 3.00, low: 2.00, high: 4.50, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  PAMiD-UHB:      {usd: 3.00, low: 2.00, high: 4.50, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  DRX-MODULE-1:   {usd: 1.20, low: 0.80, high: 2.00, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  DRX-MODULE-2:   {usd: 1.20, low: 0.80, high: 2.00, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  GNSS-LNA:       {usd: 0.20, low: 0.12, high: 0.35, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  ANT-TUNER:      {usd: 0.20, low: 0.12, high: 0.35, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  WIFI7-BT:       {usd: 4.50, low: 3.00, high: 7.00, kind: ic, sub: RF, confidence: ESTIMATE, basis: "Wi-Fi 7 2x2 combo class"}
+  XTAL 40MHz:     {usd: 0.10, low: 0.06, high: 0.20, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  WIFI-FEM-0:     {usd: 0.70, low: 0.45, high: 1.10, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  WIFI-FEM-1:     {usd: 0.70, low: 0.45, high: 1.10, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  NFC:            {usd: 0.90, low: 0.60, high: 1.40, kind: ic, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  RF COAX:        {usd: 0.08, low: 0.05, high: 0.15, kind: conn, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  NANO-SIM:       {usd: 0.25, low: 0.15, high: 0.45, kind: conn, sub: RF, confidence: ESTIMATE, basis: "class price"}
+  # ---- sensors, audio ----
+  IMU 6-AXIS:     {usd: 0.90, low: 0.60, high: 1.50, kind: ic, sub: Sensors, confidence: ESTIMATE, basis: "class price"}
+  MAGNETOMETER:   {usd: 0.25, low: 0.15, high: 0.45, kind: ic, sub: Sensors, confidence: ESTIMATE, basis: "class price"}
+  BAROMETER:      {usd: 0.45, low: 0.30, high: 0.80, kind: ic, sub: Sensors, confidence: ESTIMATE, basis: "class price"}
+  HALL:           {usd: 0.06, low: 0.04, high: 0.12, kind: ic, sub: Sensors, confidence: ESTIMATE, basis: "class price"}
+  SMART-AMP:      {usd: 0.70, low: 0.45, high: 1.20, kind: ic, sub: "Audio and haptics", confidence: ESTIMATE, basis: "class price"}
+  HAPTIC-DRV:     {usd: 0.45, low: 0.30, high: 0.80, kind: ic, sub: "Audio and haptics", confidence: ESTIMATE, basis: "class price"}
+  MEMS-MIC PDM:   {usd: 0.30, low: 0.20, high: 0.50, kind: ic, sub: "Audio and haptics", confidence: ESTIMATE, basis: "class price"}
+  # ---- connectors ----
+  BATTERY:        {usd: 0.20, low: 0.12, high: 0.35, kind: conn, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
+  DISPLAY 60P:    {usd: 0.22, low: 0.14, high: 0.40, kind: conn, sub: Motherboard, confidence: ESTIMATE, basis: "0.35 mm board-to-board, class price"}
+  SUB-BOARD 60P:  {usd: 0.22, low: 0.14, high: 0.40, kind: conn, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
+  CAMERA-M 40P:   {usd: 0.16, low: 0.10, high: 0.30, kind: conn, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
+  CAMERA-UW 30P:  {usd: 0.14, low: 0.09, high: 0.26, kind: conn, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
+  CAMERA-F 24P:   {usd: 0.12, low: 0.08, high: 0.22, kind: conn, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
+  KEYS/FP 16P:    {usd: 0.10, low: 0.06, high: 0.18, kind: conn, sub: Motherboard, confidence: ESTIMATE, basis: "class price"}
+
+# Everything that is not on the main board.
+modules:
+  - {name: "Display module: 6.7 in LTPO AMOLED 1260x2800, touch, cover glass, laminated", sub: Display, usd: 75.0, low: 55.0, high: 100.0, confidence: ESTIMATE,
+     basis: "anchors (REPORTED): TD Cowen put the iPhone 16 Pro Max display at $80 (2024); a panel vendor guide lists 6.7 in FHD+ at $72-128 above 10k units (Panox Display, unverified, LTPO not stated)"}
+  - {name: "Battery pack: 25.0 Wh silicon-carbon pouch cell, protection circuit, connector", sub: Battery, usd: 9.0, low: 6.0, high: 13.0, confidence: ESTIMATE,
+     basis: "floor (VERIFIED arithmetic): 25 Wh x $80/kWh average cell price (BloombergNEF 2026 survey, vehicle and storage cells) = $2.00; small consumer pouch cells with silicon-carbon anodes cost several times that per Wh; no quotation"}
+  - {name: "Main camera module: 50 MP 1/1.3 in, OIS, lens, actuator", sub: Cameras, usd: 18.0, low: 13.0, high: 26.0, confidence: ESTIMATE,
+     basis: "no public unit prices for sensors or modules; upper anchor (REPORTED): TD Cowen $80 for the iPhone 16 Pro Max three-camera rear system with periscope"}
+  - {name: "Ultrawide camera module: 50 MP, autofocus", sub: Cameras, usd: 8.0, low: 5.0, high: 12.0, confidence: ESTIMATE, basis: "class estimate"}
+  - {name: "Front camera module: 12 MP", sub: Cameras, usd: 4.0, low: 3.0, high: 6.0, confidence: ESTIMATE, basis: "class estimate"}
+  - {name: "Mid-frame (aluminium), back glass, buttons, SIM tray, camera cover", sub: Chassis, usd: 17.0, low: 12.0, high: 25.0, confidence: ESTIMATE,
+     basis: "anchor (REPORTED): TD Cowen $19 for the titanium iPhone 16 Pro Max frame alone"}
+  - {name: "Vapour chamber 114 x 53 x 0.30 mm", sub: Cooling, usd: 3.5, low: 2.0, high: 6.0, confidence: ESTIMATE, basis: "no public unit price found"}
+  - {name: "Graphite sheets, thermal interface material, shield cans", sub: Cooling, usd: 1.8, low: 1.0, high: 3.0, confidence: ESTIMATE, basis: "class estimate"}
+  - {name: "Bottom daughter board with USB-C receptacle, flex to main board", sub: Motherboard, usd: 2.5, low: 1.5, high: 4.0, confidence: ESTIMATE, basis: "class estimate"}
+  - {name: "Antennas (frame feeds, flex antennas), coax, NFC coil", sub: RF, usd: 3.0, low: 2.0, high: 5.0, confidence: ESTIMATE, basis: "class estimate"}
+  - {name: "Two speakers, linear resonant actuator, two more microphones", sub: "Audio and haptics", usd: 3.4, low: 2.3, high: 5.5, confidence: ESTIMATE, basis: "class estimate"}
+  - {name: "Fingerprint sensor (side), ambient light and proximity sensor", sub: Sensors, usd: 2.6, low: 1.6, high: 4.0, confidence: ESTIMATE, basis: "class estimate"}
+  - {name: "Gaskets, adhesives, screws, labels", sub: Chassis, usd: 1.5, low: 1.0, high: 2.5, confidence: ESTIMATE, basis: "class estimate"}
+  - {name: "Retail box, USB-C cable, documents (no charger)", sub: "Packaging", usd: 3.0, low: 2.0, high: 5.0, confidence: ESTIMATE, basis: "class estimate"}
+
+not_included:
+  - "Cellular standard-essential patent royalties and codec licences (percent of selling price; negotiated)"
+  - "Modem and carrier certification, regulatory approvals (research/04 estimates US$5-20 M for a carrier-certified product)"
+  - "Software development, long-term update engineering, warranty reserve, logistics, duties, sales margin"
+
+# ---------------------------------------------------------------------------------------------
+# Rev B (2026-12-15). The phone, board and modules are unchanged; what changes is listed here and
+# argued in architecture/rev-b.md. Keys are dotted paths into this file; values replace rev A's.
+revisions:
+  B:
+    name: "Rev B: SoC on N4P, ternary weight path; 8 GB DRAM, 8 NAND dies"
+    overrides:
+      silicon.die_area_mm2: {value: 57.0, low: 50.0, high: 66.0, confidence: ESTIMATE, basis: "soc/model/silicon_revb.py: rev A's blocks rescaled to N4P by type (logic x0.61, SRAM x0.78, analogue and I/O x1.0) with rev A's 15% contingency = 54.0 mm2, plus 2.9 mm2 for a GPU 1.5x wider at lower clock"}
+      silicon.wafer_price_usd: {value: 17000, low: 16000, high: 18500, confidence: REPORTED, basis: "TSMC N5/N4-family wafer, $16,000-18,500 (research/04: siliconanalysts.com tracker and press)"}
+      silicon.mask_set_usd: {value: 12.0e+6, low: 5.0e+6, high: 20.0e+6, confidence: REPORTED, basis: "5 nm-class mask set $5-8 M and up (research/04); sources disagree, range widened"}
+  B_value:
+    name: "Rev B value: as rev B with 6 GB DRAM and a 4-die NAND package (256 GB)"
+    inherits: [B]
+    overrides:
+      memory.dram_gb: 6
+      memory.nand_dies: 4

@@ -1,0 +1,215 @@
+{
+  "all_pass": true,
+  "pages": [
+    {
+      "page": "all_zero",
+      "compressed_words": 64,
+      "ratio": 16.0,
+      "tags_zero_exact_partial_miss": [
+        1024,
+        0,
+        0,
+        0
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "incompressible",
+      "compressed_words": 1088,
+      "ratio": 0.941,
+      "tags_zero_exact_partial_miss": [
+        0,
+        0,
+        0,
+        1024
+      ],
+      "stored_raw": true
+    },
+    {
+      "page": "pointer_like",
+      "compressed_words": 370,
+      "ratio": 2.768,
+      "tags_zero_exact_partial_miss": [
+        327,
+        1,
+        695,
+        1
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "small_ints",
+      "compressed_words": 470,
+      "ratio": 2.179,
+      "tags_zero_exact_partial_miss": [
+        0,
+        137,
+        887,
+        0
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "zeros_then_miss",
+      "compressed_words": 65,
+      "ratio": 15.754,
+      "tags_zero_exact_partial_miss": [
+        1023,
+        0,
+        0,
+        1
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "miss_then_zeros",
+      "compressed_words": 65,
+      "ratio": 15.754,
+      "tags_zero_exact_partial_miss": [
+        1023,
+        0,
+        0,
+        1
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "mixed_collisions",
+      "compressed_words": 752,
+      "ratio": 1.362,
+      "tags_zero_exact_partial_miss": [
+        232,
+        0,
+        185,
+        607
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "real_native_0",
+      "compressed_words": 520,
+      "ratio": 1.969,
+      "tags_zero_exact_partial_miss": [
+        0,
+        221,
+        666,
+        137
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "real_native_1",
+      "compressed_words": 510,
+      "ratio": 2.008,
+      "tags_zero_exact_partial_miss": [
+        0,
+        256,
+        631,
+        137
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "real_native_2",
+      "compressed_words": 521,
+      "ratio": 1.965,
+      "tags_zero_exact_partial_miss": [
+        0,
+        219,
+        668,
+        137
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "real_native_3",
+      "compressed_words": 437,
+      "ratio": 2.343,
+      "tags_zero_exact_partial_miss": [
+        395,
+        138,
+        241,
+        250
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "real_native_4",
+      "compressed_words": 512,
+      "ratio": 2.0,
+      "tags_zero_exact_partial_miss": [
+        393,
+        97,
+        175,
+        359
+      ],
+      "stored_raw": false
+    },
+    {
+      "page": "real_native_5",
+      "compressed_words": 389,
+      "ratio": 2.632,
+      "tags_zero_exact_partial_miss": [
+        388,
+        177,
+        279,
+        180
+      ],
+      "stored_raw": false
+    }
+  ],
+  "simulators": {
+    "verilator": {
+      "result": "PASS",
+      "detail": "pages=13 compressed_words_checked=5763 page_words_checked=13312",
+      "seconds": 3.0
+    },
+    "icarus": {
+      "result": "PASS",
+      "detail": "pages=13 compressed_words_checked=5763 page_words_checked=13312",
+      "seconds": 0.2
+    }
+  },
+  "mutation_check": [
+    {
+      "file": "spc_compress.v",
+      "from": "wire [5:0]  flen  = is_zero ? 6'd2 : is_exact ? 6'd6 : is_partial ? 6'd16 : 6'd34;",
+      "to": "wire [5:0]  flen  = is_zero ? 6'd2 : is_exact ? 6'd6 : is_partial ? 6'd16 : 6'd32;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "timeout"
+    },
+    {
+      "file": "spc_compress.v",
+      "from": "if (is_partial || is_miss) dict[idx] <= in_data;",
+      "to": "if (is_miss) dict[idx] <= in_data;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=4154"
+    },
+    {
+      "file": "spc_compress.v",
+      "from": "wire        last_full = emit && flushing && (nbits == 7'd32);",
+      "to": "wire        last_full = 1'b0;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=5"
+    },
+    {
+      "file": "spc_decompress.v",
+      "from": "if (tag == 2'b10) dict[fidx] <= w_dec;",
+      "to": "",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=579"
+    },
+    {
+      "file": "spc_decompress.v",
+      "from": "(tag == 2'b10) ? {dval[31:10], acc[15:6]} :",
+      "to": "(tag == 2'b10) ? {dval[31:10], acc[14:5]} :",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "errors=5122"
+    }
+  ]
+}

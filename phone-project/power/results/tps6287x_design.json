@@ -1,0 +1,364 @@
+{
+ "note": "Component values by the procedure of the part's datasheet. Load steps and peak currents are estimates and capacitor derating is an assumption (see the module's docstring). Not a measurement.",
+ "datasheet": "TI SLVSGC5E, TPS62870/TPS62871/TPS62872/TPS62873, January 2023, revised October 2025",
+ "inductor": {
+  "part": "Coilcraft XEL4012-920NE",
+  "l": 9.2e-08,
+  "tol": 0.3,
+  "dcr": 0.0052,
+  "isat": 24.0,
+  "size_mm": [
+   4.0,
+   4.0,
+   1.2
+  ]
+ },
+ "vin": {
+  "min": 3.4,
+  "nom": 3.8,
+  "max": 4.5
+ },
+ "vout": 0.75,
+ "tol_vout": 0.03,
+ "capacitor_derating_assumed": {
+  "least": 0.6,
+  "most": 1.2
+ },
+ "datasheet_example_check": {
+  "delta_v_mv": {
+   "datasheet": 17.25,
+   "computed": 17.25
+  },
+  "il_pp_a": {
+   "datasheet": 2.342,
+   "computed": 2.3416
+  },
+  "rz_ohm": {
+   "datasheet": 2244,
+   "computed": 2244.1015
+  },
+  "rz_e24_ohm": {
+   "datasheet": 2400,
+   "computed": 2400.0
+  },
+  "cout_min_reg_uf": {
+   "datasheet": 203.2,
+   "computed": 203.2413
+  },
+  "cout_min_sat_uf": {
+   "datasheet": 122.7,
+   "computed": 122.6714
+  },
+  "bw_inner_khz": {
+   "datasheet": 45,
+   "computed": 44.5463
+  },
+  "cc_nf": {
+   "datasheet": 1.638,
+   "computed": 1.6374
+  },
+  "cc_e12_nf": {
+   "datasheet": 1.8,
+   "computed": 1.8
+  }
+ },
+ "i2c": {
+  "A": {
+   "0x40": "VDD_GPU",
+   "0x41": "VDD_BIG",
+   "0x43": "VDD_LIT"
+  },
+  "B": {
+   "0x40": "VDD_AI",
+   "0x41": "VDD_SOC"
+  }
+ },
+ "rails": {
+  "VDD_BIG": {
+   "part": "TPS62872Z0",
+   "rated_a": 12,
+   "load": "2 Kunminghu cores",
+   "side_of_soc": "north",
+   "i2c_bus": "A",
+   "i2c_address": "0x41",
+   "vsel_strap": "short to GND",
+   "startup_v": 0.75,
+   "fsel_strap": "6.2k to GND",
+   "fsw_mhz": 2.25,
+   "load_step_a_estimate": 5.0,
+   "peak_load_a_estimate": 7.0,
+   "delta_v_mv": 15.0,
+   "ripple_a_at_vin_max": 3.019,
+   "rz_ohm": 1500.0,
+   "cc_nf": 3.9,
+   "cc2_pf": 10,
+   "capacitors": {
+    "22uF": 10,
+    "4.7uF": 16,
+    "1uF": 36,
+    "0.47uF on the package": 20
+   },
+   "cout_nominal_uf": 340.6,
+   "cout_least_uf": 204.4,
+   "cout_most_uf": 408.7,
+   "cout_min_in_regulation_uf": 179.4,
+   "cout_min_saturated_instant_step_uf": 225.3,
+   "step_time_for_saturated_case_us": 0.096,
+   "bw_inner_khz_at_most_c": 52.9,
+   "loop": {
+    "kp_a_per_v": 441.6,
+    "zero_khz": 18.83,
+    "crossover_khz_at_least_c": 343.9,
+    "crossover_khz_at_most_c": 171.9,
+    "crossover_limit_khz": 562.5
+   },
+   "peak_inductor_current_a": 8.51,
+   "current_limit_a_min_typ_max": [
+    15,
+    20,
+    22
+   ],
+   "inductor_isat_a": 24.0,
+   "conduction_loss_w_at_peak_load": 0.484,
+   "checks": {
+    "in regulation: least capacitance >= equation 15": true,
+    "datasheet minimum of 40 uF effective": true,
+    "inductance within the part's range": true,
+    "peak inductor current below the least current limit": true,
+    "greatest current limit below the inductor's saturation current": true,
+    "peak load within the rating": true,
+    "input voltage within the part's range": true
+   },
+   "saturated_case_met_for_an_instant_step": false
+  },
+  "VDD_GPU": {
+   "part": "TPS62872Z0",
+   "rated_a": 12,
+   "load": "GPU",
+   "side_of_soc": "east",
+   "i2c_bus": "A",
+   "i2c_address": "0x40",
+   "vsel_strap": "6.2k to GND",
+   "startup_v": 0.8,
+   "fsel_strap": "6.2k to GND",
+   "fsw_mhz": 2.25,
+   "load_step_a_estimate": 4.0,
+   "peak_load_a_estimate": 7.0,
+   "delta_v_mv": 15.0,
+   "ripple_a_at_vin_max": 3.019,
+   "rz_ohm": 1100.0,
+   "cc_nf": 5.6,
+   "cc2_pf": 10,
+   "capacitors": {
+    "22uF": 9,
+    "4.7uF": 10,
+    "1uF": 12,
+    "0.47uF on the package": 12
+   },
+   "cout_nominal_uf": 262.6,
+   "cout_least_uf": 157.6,
+   "cout_most_uf": 315.2,
+   "cout_min_in_regulation_uf": 146.3,
+   "cout_min_saturated_instant_step_uf": 161.4,
+   "step_time_for_saturated_case_us": 0.022,
+   "bw_inner_khz_at_most_c": 68.6,
+   "loop": {
+    "kp_a_per_v": 360.1,
+    "zero_khz": 16.09,
+    "crossover_khz_at_least_c": 363.6,
+    "crossover_khz_at_most_c": 181.8,
+    "crossover_limit_khz": 562.5
+   },
+   "peak_inductor_current_a": 8.51,
+   "current_limit_a_min_typ_max": [
+    15,
+    20,
+    22
+   ],
+   "inductor_isat_a": 24.0,
+   "conduction_loss_w_at_peak_load": 0.484,
+   "checks": {
+    "in regulation: least capacitance >= equation 15": true,
+    "datasheet minimum of 40 uF effective": true,
+    "inductance within the part's range": true,
+    "peak inductor current below the least current limit": true,
+    "greatest current limit below the inductor's saturation current": true,
+    "peak load within the rating": true,
+    "input voltage within the part's range": true
+   },
+   "saturated_case_met_for_an_instant_step": false
+  },
+  "VDD_LIT": {
+   "part": "TPS62871Z0",
+   "rated_a": 9,
+   "load": "6 Nanhu cores",
+   "side_of_soc": "west",
+   "i2c_bus": "A",
+   "i2c_address": "0x43",
+   "vsel_strap": "47k to VIN",
+   "startup_v": 0.8,
+   "fsel_strap": "6.2k to GND",
+   "fsw_mhz": 2.25,
+   "load_step_a_estimate": 3.0,
+   "peak_load_a_estimate": 4.0,
+   "delta_v_mv": 15.0,
+   "ripple_a_at_vin_max": 3.019,
+   "rz_ohm": 750.0,
+   "cc_nf": 10.0,
+   "cc2_pf": 10,
+   "capacitors": {
+    "22uF": 7,
+    "4.7uF": 8,
+    "1uF": 12,
+    "0.47uF on the package": 12
+   },
+   "cout_nominal_uf": 209.2,
+   "cout_least_uf": 125.5,
+   "cout_most_uf": 251.1,
+   "cout_min_in_regulation_uf": 117.3,
+   "cout_min_saturated_instant_step_uf": 108.1,
+   "step_time_for_saturated_case_us": 0.0,
+   "bw_inner_khz_at_most_c": 86.1,
+   "loop": {
+    "kp_a_per_v": 288.7,
+    "zero_khz": 11.23,
+    "crossover_khz_at_least_c": 366.0,
+    "crossover_khz_at_most_c": 183.0,
+    "crossover_limit_khz": 562.5
+   },
+   "peak_inductor_current_a": 5.51,
+   "current_limit_a_min_typ_max": [
+    12,
+    16,
+    18
+   ],
+   "inductor_isat_a": 24.0,
+   "conduction_loss_w_at_peak_load": 0.158,
+   "checks": {
+    "in regulation: least capacitance >= equation 15": true,
+    "datasheet minimum of 40 uF effective": true,
+    "inductance within the part's range": true,
+    "peak inductor current below the least current limit": true,
+    "greatest current limit below the inductor's saturation current": true,
+    "peak load within the rating": true,
+    "input voltage within the part's range": true
+   },
+   "saturated_case_met_for_an_instant_step": true
+  },
+  "VDD_SOC": {
+   "part": "TPS62870Z0",
+   "rated_a": 6,
+   "load": "interconnect, memory controllers, ISP, codec, display",
+   "side_of_soc": "south",
+   "i2c_bus": "B",
+   "i2c_address": "0x41",
+   "vsel_strap": "short to GND",
+   "startup_v": 0.75,
+   "fsel_strap": "6.2k to GND",
+   "fsw_mhz": 2.25,
+   "load_step_a_estimate": 2.0,
+   "peak_load_a_estimate": 3.0,
+   "delta_v_mv": 15.0,
+   "ripple_a_at_vin_max": 3.019,
+   "rz_ohm": 360.0,
+   "cc_nf": 8.2,
+   "cc2_pf": 10,
+   "capacitors": {
+    "22uF": 5,
+    "4.7uF": 6,
+    "1uF": 10,
+    "0.47uF on the package": 8
+   },
+   "cout_nominal_uf": 152.0,
+   "cout_least_uf": 91.2,
+   "cout_most_uf": 182.4,
+   "cout_min_in_regulation_uf": 85.0,
+   "cout_min_saturated_instant_step_uf": 65.5,
+   "step_time_for_saturated_case_us": 0.0,
+   "bw_inner_khz_at_most_c": 118.6,
+   "loop": {
+    "kp_a_per_v": 209.2,
+    "zero_khz": 18.91,
+    "crossover_khz_at_least_c": 365.2,
+    "crossover_khz_at_most_c": 182.6,
+    "crossover_limit_khz": 562.5
+   },
+   "peak_inductor_current_a": 4.51,
+   "current_limit_a_min_typ_max": [
+    9,
+    12,
+    14
+   ],
+   "inductor_isat_a": 24.0,
+   "conduction_loss_w_at_peak_load": 0.089,
+   "checks": {
+    "in regulation: least capacitance >= equation 15": true,
+    "datasheet minimum of 40 uF effective": true,
+    "inductance within the part's range": true,
+    "peak inductor current below the least current limit": true,
+    "greatest current limit below the inductor's saturation current": true,
+    "peak load within the rating": true,
+    "input voltage within the part's range": true
+   },
+   "saturated_case_met_for_an_instant_step": true
+  },
+  "VDD_AI": {
+   "part": "TPS62870Z0",
+   "rated_a": 6,
+   "load": "Lamina and the weight path",
+   "side_of_soc": "west",
+   "i2c_bus": "B",
+   "i2c_address": "0x40",
+   "vsel_strap": "6.2k to GND",
+   "startup_v": 0.8,
+   "fsel_strap": "6.2k to GND",
+   "fsw_mhz": 2.25,
+   "load_step_a_estimate": 1.0,
+   "peak_load_a_estimate": 2.0,
+   "delta_v_mv": 15.0,
+   "ripple_a_at_vin_max": 3.019,
+   "rz_ohm": 0.0,
+   "cc_nf": 5.6,
+   "cc2_pf": 10,
+   "capacitors": {
+    "22uF": 3,
+    "4.7uF": 4,
+    "1uF": 8,
+    "0.47uF on the package": 8
+   },
+   "cout_nominal_uf": 96.6,
+   "cout_least_uf": 57.9,
+   "cout_most_uf": 115.9,
+   "cout_min_in_regulation_uf": 55.2,
+   "cout_min_saturated_instant_step_uf": 33.5,
+   "step_time_for_saturated_case_us": 0.0,
+   "bw_inner_khz_at_most_c": 186.6,
+   "loop": {
+    "kp_a_per_v": 135.9,
+    "zero_khz": 42.63,
+    "crossover_khz_at_least_c": 373.2,
+    "crossover_khz_at_most_c": 186.6,
+    "crossover_limit_khz": 562.5
+   },
+   "peak_inductor_current_a": 3.51,
+   "current_limit_a_min_typ_max": [
+    9,
+    12,
+    14
+   ],
+   "inductor_isat_a": 24.0,
+   "conduction_loss_w_at_peak_load": 0.039,
+   "checks": {
+    "in regulation: least capacitance >= equation 15": true,
+    "datasheet minimum of 40 uF effective": true,
+    "inductance within the part's range": true,
+    "peak inductor current below the least current limit": true,
+    "greatest current limit below the inductor's saturation current": true,
+    "peak load within the rating": true,
+    "input voltage within the part's range": true
+   },
+   "saturated_case_met_for_an_instant_step": true
+  }
+ },
+ "all_checks_pass": true
+}

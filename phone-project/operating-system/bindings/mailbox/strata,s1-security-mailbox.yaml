@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mailbox/strata,s1-security-mailbox.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Strata S1 security island mailbox
+
+maintainers:
+  - Strata One project <strata-one@example.invalid>
+
+description:
+  The only path from the application cores to the security island, which holds the keys and
+  the one-time-programmable fuses. The cell selects a channel.
+
+properties:
+  compatible:
+    const: strata,s1-security-mailbox
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  "#mbox-cells":
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - "#mbox-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    mailbox@10200000 {
+        compatible = "strata,s1-security-mailbox";
+        reg = <0x10200000 0x10000>;
+        interrupts = <25 4>;
+        #mbox-cells = <1>;
+    };
