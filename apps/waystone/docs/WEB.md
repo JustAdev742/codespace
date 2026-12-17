@@ -359,7 +359,7 @@ None of these timings says anything about an iPhone.
 | Manifest, icons, iPhone tags, at the root of a host name and under a sub-path | Verified in Chromium and in WebKit 26.6; Chromium reports the app installable |
 | A model loads and answers in WebKit, Safari's engine | Verified in WebKit 26.6 on macOS, on the processor: the main build on 2 threads and the compat build on one |
 | Service worker: stores the version whole, serves offline, updates on request | Verified in Chromium and in WebKit 26.6 (offline in WebKit: the test server refusing every connection) |
-| The worker installs when the host's network changes PNG files, as Render's does | Verified in Chromium, along both its own and WebKit's paths; the unchanged worker never installed in that test |
+| The worker installs when the host's network changes PNG files, as Render's does | Verified in Chromium and in WebKit 26.6 on macOS (CI); the worker before this change never installed in that test |
 | Models and conversations survive an update | Verified in Chromium and in WebKit 26.6 |
 | Reload now waits for a new worker that is slow to take over | Verified in Chromium (old worker kept busy for 8 s); WebKit 26.6 did the same, recorded rather than required |
 | Messages for a model too large for memory and for too little storage | Verified in Chromium and in WebKit 26.6, with the reported memory and storage set by the test |
