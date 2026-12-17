@@ -4,8 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
  * Ambient traffic and parked cars end to end, on the island at the downtown reference spot
  * (Saltillo Avenue): cars appear and drive, a car waits at a red signal and sets off on green
  * (the aspect comes from shared/world/signals.ts through the traffic debug commands, exactly as
- * the drivers read it), a parked car can be entered and driven away, and a traffic car that is
- * hit while moving becomes a physics car whose driver stops.
+ * the drivers read it), a parked car can be entered and driven away, a traffic car that is
+ * hit while moving becomes a physics car whose driver stops, and a car waiting in a queue can be
+ * taken from its driver (it leaves the traffic system and is the player's).
  *
  * Software rendering manages a few frames a second, so the test advances the game with the
  * `simulate` debug command (the engine's own loop with the renderer switched off) instead of
