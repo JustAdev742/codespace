@@ -19,8 +19,8 @@ Chromium drawing through SwiftShader, a software rasteriser. There is no GPU in 
 npm test            # 282 tests: unit, simulation, room. About 70 s.
 npm run test:e2e    # 22 tests: a real server process and real WebSocket clients. About 70 s.
 npm run lint
-npm run a11y        # 124 checks in a browser: see section 8
-npm run touch       # 302 checks by touch on four emulated devices: see section 4a
+npm run a11y        # 147 checks in a browser: see section 8
+npm run touch       # 314 checks by touch on four emulated devices: see section 4a
 ```
 
 | Suite | Tests | What it holds the game to |
@@ -327,26 +327,26 @@ check does.
 | Upright | A phone turned upright is asked to turn back by a card that holds the focus and puts the rest out of reach; the card goes when the phone turns; an upright tablet is not asked |
 | Buggy, horse, plane | **Use** names the vehicle beside the rider, holding it takes the seat, the stick drives the buggy and rides the horse, the plane takes off and climbs, and **Step down** puts the rider back on foot |
 | Raid, fight | In a nest the big button says Paint and holding it paints; in a fight it says Attack, and a tap attacks, even one too quick for a frame; an aimed ability dragged out and back onto its button is called off |
-| Chat, emotes, menu | Chat, typing and Send post a line; a tap on the valley puts the chat away and keeps what was typed; at the campfire, a finger after the keyboard leaves the chat open with what was typed, a mouse after the finger keeps the keyboard in the chat, and the finger's first tap after the mouse presses nothing the touch layout moved under it and puts the chat away with what was typed kept; a tap on an emote sends it and closes the list; Settings has the size of the buttons |
+| Chat, emotes, menu | Chat, typing and Send post a line; a tap on the valley puts the chat away and keeps what was typed; at the campfire, a finger after the keyboard leaves the chat open with what was typed, a mouse after the finger keeps the keyboard in the chat, and the finger's first tap after the mouse presses nothing the touch layout moved under it and puts the chat away with what was typed kept; a mouse press on Send leaves the next finger free to put the chat away, with what was typed kept; a first tap just past a Vote button's edge presses it when the browser gives it the finger and the button has not moved, and nothing when the touch layout moved it; a first finger that drags leaves Enter on a focused button working; a tap on an emote sends it and closes the list; Settings has the size of the buttons |
 | Banner and tips | On the trail, in a nest and in a fight, the banner, the tip on screen and the longest tip there is cover no panel and no button |
 | Campfire | As the Cuckoo, at every stage: the stick is put away, the top buttons stay and can be tapped, nothing runs off the side and the stage's buttons show; the Cuckoo's card shows and covers nothing; a chat line can be read; the vote column shows on the sheet |
 
-**The last full run**, on 17 December 2026, after the campfire's third review (section 7b):
-302 of 302 checks passed.
+**The last full run**, on 17 December 2026, after the campfire's fourth review (section 7b):
+314 of 314 checks passed.
 
 | Device, in Chromium's emulation | Screen (CSS px) | Checks | Walk | Buggy | Horse | Plane |
 |---|---|---|---|---|---|---|
-| Galaxy S9+, on its side | 658x320 | 76 | 11.0 m | 19.1 m | 21.0 m | 87 m flown, 33 m up |
-| iPhone 13, on its side | 750x342 | 76 | 11.3 m | 19.3 m | 20.7 m | 87 m, 33 m up |
-| iPad (gen 7), on its side | 1080x810 | 75 | 7.4 m | 9.6 m | 13.0 m | 66 m, 21 m up |
-| iPad (gen 7), upright | 810x1080 | 75 | 8.3 m | 11.9 m | 14.7 m | 74 m, 26 m up |
+| Galaxy S9+, on its side | 658x320 | 79 | 11.2 m | 18.9 m | 20.6 m | 85 m flown, 32 m up |
+| iPhone 13, on its side | 750x342 | 79 | 11.4 m | 19.3 m | 20.9 m | 88 m, 33 m up |
+| iPad (gen 7), on its side | 1080x810 | 78 | 7.8 m | 9.2 m | 13.2 m | 66 m, 21 m up |
+| iPad (gen 7), upright | 810x1080 | 78 | 8.4 m | 10.8 m | 14.6 m | 70 m, 23 m up |
 
 Each distance comes from one push of the stick: held 2 s on foot, 2.5 s on the buggy and the horse,
 4 s in the plane. The iPad covers less ground in the same time only because the software renderer
 draws its bigger screen, at medium quality, more slowly; a phone starts on the lowest setting. So
 the checks ask a vehicle only to move more than 4 m. On every device a drag of 120 px turned the
 camera 0.78 rad, and a thumb landing 6 px from the edge left the stick at rest until a slide pushed
-it (to 0.77 of a full push on the Galaxy, 0.62 on the iPhone and the iPad).
+it (to 0.77 of a full push on the phones, 0.62 on the iPad).
 
 **Reported by a player, and fixed.** "I can't scroll down on the game." A rule meant to let
 touches and clicks through the empty parts of the interface to the valley outranked the rule that
@@ -906,6 +906,11 @@ window):
 | 900x900, in the posse | 791 px, 164 px | 677 px, 49 px | 701 px, 74 px |
 | 600x800, as the Cuckoo | 952 px, 423 px | 817 px, 288 px | 872 px, 343 px |
 
+Measured again after the fourth review's fixes below (the talk now keeps a line for riders who are
+ready), the first Vote button starts at 740 px at 760x1000 in the posse (the column 16 px past the
+window), 838 px there as the Cuckoo (114 px), 825 px at 900x900 as the Cuckoo (198 px) and 855 px at
+600x800 as the Cuckoo (327 px).
+
 The giving-up chat put the first Vote button 24-55 px higher in three of the four windows; that is
 traded for a layout in which nothing moves under the pointer. In each window, through new lines,
 the chat opening and the sheet folding, the chat, the stage, the sheet and the Vote buttons stayed
@@ -938,10 +943,48 @@ these. Run against the code before these fixes, they fail: the column scrolling 
 the fold and the banner in `npm run a11y`, and on all four devices the mouse, the draft and (on the
 phones and the upright iPad) the first tap in `npm run touch`.
 
+A fourth reviewer, who had made none of these fixes, then tried to break them, with the earlier
+reviewers' scripts and 29 of its own. New chat lines, the chat opening, the banner's place, one very
+long word and the draft kept on a tap all held. It found nine faults, four of them clicks that
+landed on the wrong control. Five came in with the fixes above (one of those four, and four smaller
+faults); the other four were older. Each was shown in a browser, fixed, and the reviewer's own
+scripts run again on the fix:
+
+| Fault | Before | After |
+|---|---|---|
+| Held upright, the "Ready to move on" line came up under the talk as riders got ready | every Vote button moved about 26 px down, and a click aimed at one rider called the vote on the rider above | the line is always there, with room for every name; through seven riders getting ready nothing moved, and the click called the vote on the rider aimed at |
+| Poll cards stacked upright grew and shrank as picks came in | with Larger text, a pointer resting on card A ended up over card B, and the click picked B | each card keeps room for every rider's pick, shown in seating order; the click picks the card aimed at |
+| A vote being called put "Let them stay" where "I've said my piece" had been | a click aimed at the Ready button voted | a button that has just come up ignores a mouse click or a tap for a second; a key is answered at once |
+| Folding the tally sheet with the column scrolled down to its end | the column was pulled back to its new end: the fold moved 282-432 px and the second click picked a poll card | the fold stays under the pointer, and a second click opens the sheet again |
+| The chat opened from the keyboard with its field out of sight (upright) | the column scrolled to the field and stayed there after sending, the pointer over something else | it scrolls back to where it was as the chat closes |
+| The first finger after the mouse, when it dragged | for 1.5 s it swallowed Enter or Space on the focused button | only a tap's own click is held back |
+| A first tap just past a button's edge, which Chrome moves onto the button | pressed nothing (7 of 7 on an iPad on its side) | presses it, when the button has not moved |
+| A mouse press on Send, then a finger | the finger could not put the chat away | it can, and what was typed is kept |
+| Phone-sized windows and Larger text: the banner was taller at the talk than the rest of the night | the column jumped 18-23 px about 0.1 s after the talk began or ended | the banner keeps the height of its longest line all night, and the column is placed under it in the same frame; Chrome's record of layout shifts shows none at the fire's start |
+
+Two more turned up while the fold was checked. Chrome's own scroll anchoring answered the fold
+too, and the two together overshot by the column's 10 px gap. And at the talk, where what was left
+after folding was shorter than the window, the blank kept at the column's foot was too short, and
+the fold still moved 208 px. Both are fixed: the reviewer's fold script passes at the talk and the
+poll, from 380 px down and from the end, as the Cuckoo and with Larger text, and scrolling back up
+afterwards moves nothing in sight while the blank goes.
+
+What this costs: a quick second click may be needed right after a vote is called or a poll comes
+up; held upright, the ready line and the poll's cards take room for every rider's name; in narrow
+windows the banner keeps a line it does not always need.
+
+Twenty-three checks in `npm run a11y` and twelve in `npm run touch` (three on each device) now
+cover these, and pass. Run against the code before these fixes, the fold from just above the sheet
+and from the column's end, and the ready line, fail at 600x800 and 360x640; in `npm run touch` the
+press on Send fails on all four devices, and the edge tap on the iPad on its side. The others have
+not yet been shown to fail there: the walk on that code stopped at the vote, and the touch check for
+a drag then Enter looked for the ready button by a name only the fix gives it (it now finds it by
+its label).
+
 ## 8. Accessibility
 
 ```bash
-npm run a11y        # one ride with the keyboard alone: 124 checks, 17 states audited. About 95 s.
+npm run a11y        # one ride with the keyboard alone: 147 checks, 17 states audited. About 105 s.
 ```
 
 `tools/a11y.mjs` takes one ride from the title screen to the results in headless Chromium and
@@ -1007,7 +1050,7 @@ twenty fail and the other 64 checks pass: the chat lies under the sheet at 1280x
 cannot be clicked; held upright, the card lies over the banner. With the fix, none fail. At
 360x640 the banner wraps to three lines and, before the third review, covered the card.
 
-**The campfire held still (36 checks).** In the same six windows, at the talk and at the poll:
+**The campfire held still (59 checks).** In the same six windows, at the talk and at the poll:
 a new line in the talk must move neither the stage, the sheet nor any Vote button; where the
 sheet is too narrow for its table, the Vote column must stay under its own heading at both ends
 of its scroll and stand at the sheet's edge; and each of the emote menu's eight buttons must be
@@ -1015,9 +1058,16 @@ the thing under the mouse at its centre. In the window held upright, the stage m
 before the sheet in the page, as it is drawn, so Tab takes it first. Held upright, the column is
 then scrolled to put the talk across its top, with the chat full (each new line drops the oldest),
 and three new lines must move neither the column nor the panels; and a real click on the tally
-sheet's fold must leave the fold under the pointer, so that a second click opens the sheet again.
-Against the build before the second review's fixes (section 7b) the first of these fail, and
-against the build before the third review's the last two do.
+sheet's fold must leave the fold under the pointer, so that a second click opens the sheet again,
+from the column's top, from just above the sheet and from the column's end. Riders saying they are
+ready, and picks coming in at the poll and changing sides, must move nothing under the pointer; the
+chat opened from the keyboard with its field out of sight must show it, and closing it must put
+the column back; the banner must be as tall at the poll as at the talk, in all six windows; and a
+mouse click the moment a vote comes up, where the talk's buttons were, must change nothing.
+Against the build before the second review's fixes (section 7b) the first of these fail, against
+the build before the third review's the next two do, and against the build before the fourth
+review's the fold from just above the sheet and from the column's end, and the ready line, do (the
+rest have not yet been run against it; section 7b).
 
 The tool was run once against a build with the old button colour and with the campfire's Tab
 rule taken out: 14 of the 59 checks it had then failed (ten rule audits, four at the campfire). With both

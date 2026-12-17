@@ -32,13 +32,18 @@ const BOSS_MOVES = {
 const fmtTime = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const CHAT_KEEP = 30; // lines the chat holds: the newest show, and the open log scrolls back through the rest
+const CAMP_OBJ = { tally: 'Counting the crate…', talk: 'Talk it over. Anyone can call a vote.', vote: 'A vote has been called.', verdict: 'The posse has spoken.', poll: 'Would you rather…', result: 'Tomorrow is settled.' };
+const CAMP_ALTS = Object.values(CAMP_OBJ), NO_ALTS = [];
 const _v = new THREE.Vector3(), _p = { x: 0, y: 0 }, _g = [0, 0, 0], _b = [0, 0, 0];
 
 export function buildHud(ui) {
   const { state, world, engine, input } = ui.ctx;
   const touchOn = () => !!input.touch.on;
   const phaseEl = h('span.phase'), pips = h('span.pips'), objEl = h('div.obj'), subEl = h('div.subobj'), modsEl = h('div.mods', { hidden: true });
-  const top = h('div.hud-top.plate', h('div', pips, phaseEl), objEl, subEl, modsEl);
+  // under the line, hidden, every line the phase can show: the banner keeps the height of the longest through the phase,
+  // and the campfire's column, which starts below it (app.css --sheet-top), does not move as the night goes on
+  const objSizer = h('div.obj.sizer', { 'aria-hidden': 'true' });
+  const top = h('div.hud-top.plate', h('div', pips, phaseEl), h('div.objwrap', objEl, objSizer), subEl, modsEl);
 
   // the showdown: two piles and a clock
   const scP = h('b', '0'), scB = h('b', '0'), scNeed = h('span.need'), scTime = h('span.time'), scField = h('span.field2');
@@ -103,7 +108,7 @@ export function buildHud(ui) {
   const plRows = new Map();
   const tagEls = new Map();
   const markEls = new Map();
-  let slow = 0, lastCount = -1, hurtT = 0, chatOpen = false, keyText = '', tmode = '', draft = '';
+  let slow = 0, lastCount = -1, hurtT = 0, chatOpen = false, keyText = '', tmode = '', draft = '', phaseKey = '';
 
   const fightPhase = (g) => g.ph === PHASE.SHOWDOWN || g.ph === PHASE.GETAWAY || (g.ph === PHASE.BOSS && g.sub !== 'sneak');
   const sneakPhase = (g) => g.ph === PHASE.RAID || (g.ph === PHASE.BOSS && g.sub === 'sneak');
@@ -157,7 +162,7 @@ export function buildHud(ui) {
   function banner() {
     const g = state.g, s = g.s || {}, nest = g.nest ? world.nests.find((n) => n.id === g.nest) : null;
     const bird = state.you.team === TEAM.BIRD, ranger = state.you.team === TEAM.RANGER;
-    let ph = '', obj = '', sub = '';
+    let ph = '', obj = '', sub = '', alts = NO_ALTS;
     switch (g.ph) {
       case PHASE.INTRO: ph = 'Dusty Fork'; obj = state.introRead ? 'Waiting for the rest of the posse to read their cards.' : 'The posse gathers. Read your card.'; break;
       case PHASE.TRAIL:
@@ -186,7 +191,7 @@ export function buildHud(ui) {
         else if (g.sub === 'lost') obj = `Run off the nest${s.lost ? ` — the gang took back ${plural(s.lost, 'egg')}` : ''}.`;
         else obj = bird ? `Get ${s.target ?? 10} eggs back on the hoard and keep them there` : `Get ${s.target ?? 10} eggs into the crate and hold them ${state.rules.holdTime ?? 15} seconds`;
         break;
-      case PHASE.CAMPFIRE: ph = `Campfire · Night ${g.day}`; obj = ({ tally: 'Counting the crate…', talk: 'Talk it over. Anyone can call a vote.', vote: 'A vote has been called.', verdict: 'The posse has spoken.', poll: 'Would you rather…', result: 'Tomorrow is settled.' })[g.sub] || ''; break;
+      case PHASE.CAMPFIRE: ph = `Campfire · Night ${g.day}`; obj = CAMP_OBJ[g.sub] || ''; alts = CAMP_ALTS; break;
       case PHASE.BOSS:
         ph = 'The Roost';
         if (g.sub === 'sneak') { obj = bird ? 'Wake him before they get close.' : `Creep up on Don Gallo — ${fmtTime((s.limit || 0) - g.st)}`; sub = 'Reach him unseen and the posse strikes first.'; }
@@ -202,6 +207,8 @@ export function buildHud(ui) {
       default: break;
     }
     setText(phaseEl, ph); setText(objEl, obj); setText(subEl, sub); show(subEl, !!sub);
+    if (objSizer._k !== alts) { objSizer._k = alts; clear(objSizer).append(...alts.map((t) => h('span', t))); }
+    fitBanner(); // now, not when the resize observer next reports: the campfire's column is laid out below it this frame
     [...pips.children].forEach((p, i) => toggle(p, 'on', i < g.day));
     const mods = (state.modLabels || []).join(' · ');
     show(modsEl, !!mods && g.ph !== PHASE.CAMPFIRE && g.ph !== PHASE.INTRO && g.ph !== PHASE.ENDING);
@@ -408,6 +415,10 @@ export function buildHud(ui) {
       const aimable = input.locked || (touchOn() && (tmode === 'sneak' || tmode === 'walk' || tmode === 'brawl'));
       show(crosshair, aimable && (g.ph === PHASE.RAID || g.ph === PHASE.TRAIL || g.ph === PHASE.GETAWAY || g.ph === PHASE.BOSS));
       api.tags();
+      // the banner at once when the phase or its part changes, in the frame the campfire redraws its stage: what starts
+      // below it moves with the rest, not a few frames later on its own
+      const pk = `${g.ph}/${g.sub}`;
+      if (pk !== phaseKey) { phaseKey = pk; slow = 0; }
       slow -= dt;
       if (slow > 0) return;
       slow = 0.12;
@@ -545,7 +556,11 @@ export function buildHud(ui) {
       if (chatOpen) return;
       chatOpen = true;
       chatInput.hidden = false; chatSend.hidden = false; chat.classList.add('open'); input.releaseLock(); input.keys.clear();
+      const sc = scrollerOf(chat), was = sc ? sc.scrollTop : 0;
       chatInput.value = draft; draft = ''; chatInput.focus();
+      // the focus scrolled a column (the campfire's, held upright) to bring the field into sight: where it was, to go back
+      // to when the chat closes, so the pointer is over what it was over before Enter was pressed
+      lift = sc && Math.abs(sc.scrollTop - was) > 1 ? { sc, was, at: sc.scrollTop } : null;
       pinned = true; fitChat();
     },
     /** keep: put away (a tap on the valley), not thrown away: what was typed comes back when the chat opens again */
@@ -555,6 +570,8 @@ export function buildHud(ui) {
       const text = chatInput.value.trim();
       draft = keep && !send ? chatInput.value : '';
       chatInput.hidden = true; chatSend.hidden = true; chat.classList.remove('open'); chatInput.blur();
+      if (lift && lift.sc.isConnected && Math.abs(lift.sc.scrollTop - lift.at) <= 1) lift.sc.scrollTop = lift.was; // unless scrolled since
+      lift = null;
       pinned = true; fitChat();
       if (send && text) ui.ctx.net.act('chat', { text });
     },
@@ -581,6 +598,15 @@ export function buildHud(ui) {
   // The log sits on its newest line unless the player has scrolled back to read, through new lines, a resize and a
   // move into the campfire's column and out of it; when it holds more than it shows, its oldest line fades out at the top.
   let pinned = true, back = 0, moving = false; // back: how far the reader is from the newest line, as last seen on screen
+  let lift = null; // the column the field's focus scrolled when the chat opened: { sc, was, at }
+  /** the nearest box around n that scrolls, and has more than it shows */
+  function scrollerOf(n) {
+    for (let p = n.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY;
+      if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p;
+    }
+    return null;
+  }
   function fitChat() {
     if (pinned || !chatOpen) chatLog.scrollTop = chatLog.scrollHeight;
     toggle(chatLog, 'more', chatLog.scrollHeight > chatLog.clientHeight + 1);
@@ -601,9 +627,10 @@ export function buildHud(ui) {
   // the banner's height, for what must start below it (app.css --sheet-top): a narrow window wraps it to more lines.
   // Set only when it changes: a clock in the banner changes its width every second, and a change at the root restyles the page
   let bannerH = -1;
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => {
+  function fitBanner() {
     const px = Math.ceil(top.offsetHeight);
     if (px !== bannerH) { bannerH = px; document.documentElement.style.setProperty('--banner-h', `${px}px`); }
-  }).observe(top);
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(fitBanner).observe(top); // a window resized, the text made larger
   return api;
 }

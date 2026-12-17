@@ -10,7 +10,9 @@
 // buttons, the chat, the vote and the stage's buttons can be seen and tapped, a finger coming
 // back after the keyboard keeps the chat open with what was typed, a mouse after the finger keeps
 // the keyboard in the chat, and the finger's first tap after the mouse clicks nothing the touch
-// layout moved under it.
+// layout moved under it, but does press a button it lands just past the edge of; a first finger
+// that drags leaves a key free to press what has the focus, and a mouse press on Send leaves a
+// finger free to put the chat away.
 // It starts its own server unless given --url, and fails the run if any check fails.
 //   node tools/touch.mjs                                            # two phones and an iPad held both ways, every step
 //   node tools/touch.mjs --device "Pixel 7 landscape" --steps raid,fight --shots out/touch
@@ -552,6 +554,74 @@ async function play(devName, url) {
               const back = await ev(() => document.querySelector('.hud-chat input').value);
               c('at the campfire that tap puts the chat away and keeps what was typed', !held.open && back === 'half a thought at the fire and more', JSON.stringify({ open: held.open, back }));
             } else c('at the campfire a Vote button to tap after the mouse', false, 'none in view');
+            await ev(() => window.__cg.ui.hud.closeChat(false));
+            // What the game is asked to do in the next steps is held back, and only looked at.
+            const hold = () => ev(() => { const n = window.__cg.net; window.__held = []; n.__act = n.act; n.act = (a) => window.__held.push(a); });
+            const release = () => ev(() => { const n = window.__cg.net; n.act = n.__act; delete n.__act; return window.__held; });
+            // The first tap after the mouse, just past the edge of a rider's Vote button: the browser gives a finger a little
+            // reach past a control's edge, and gives this one the button. Where the touch layout leaves the button where it
+            // was, the tap presses it; where it moves it, the tap presses nothing at all.
+            await ev(() => window.__cg.touch.setOn(false));
+            await frames(3);
+            const edge = await ev(() => {
+              for (const b of document.querySelectorAll('.evidence .act button')) {
+                if (b.hidden) continue;
+                b.scrollIntoView({ block: 'center', inline: 'nearest' });
+                const was = b.getBoundingClientRect();
+                if (!(was.width > 0 && was.top > 40 && was.bottom < innerHeight - 40)) continue;
+                const t = window.__cg.touch; t.setOn(true); const moved = b.getBoundingClientRect(); t.setOn(false);
+                b.scrollIntoView({ block: 'center', inline: 'nearest' });
+                const r = b.getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.bottom + 3, name: b.getAttribute('aria-label'), stays: Math.abs(moved.left - was.left) < 1 && Math.abs(moved.top - was.top) < 1 };
+              }
+              return null;
+            });
+            if (edge) {
+              await hold();
+              await tapAt(edge.x, edge.y, 80);
+              await frames(3); await sleep(300);
+              const acts = await release();
+              c(`at the campfire a first tap just past a Vote button's edge ${edge.stays ? 'presses it, as the browser gave it the finger' : 'presses nothing, as the touch layout moved it'}`,
+                edge.stays ? acts.length === 1 && acts[0] === 'accuse' : acts.length === 0, JSON.stringify({ aimed: edge.name, stays: edge.stays, acts }));
+            } else c('at the campfire a Vote button to tap past the edge of', false, 'none in view');
+            // A first finger that drags the column, and makes no click, then Enter on the focused "I've said my piece": the
+            // key presses it (the tap that brings the touch layout in does nothing else, and a drag is no tap)
+            await ev(() => window.__cg.touch.setOn(false));
+            await frames(3);
+            const from = await ev(() => {
+              const b = [...document.querySelectorAll('.evidence .act button')].find((k) => !k.hidden && k.getBoundingClientRect().width > 0);
+              if (!b) return null;
+              b.scrollIntoView({ block: 'center', inline: 'nearest' });
+              const r = b.getBoundingClientRect();
+              return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            });
+            if (from) {
+              await hold();
+              await drag(4, from.x, from.y, from.x, Math.max(20, from.y - 140), 300);
+              await sleep(150);
+              const focused = await ev(() => { const b = [...document.querySelectorAll('.camp-stage button')].find((k) => /said my piece/.test(k.textContent)); if (b) b.focus(); return !!b && document.activeElement === b; });
+              await page.keyboard.press('Enter');
+              await sleep(300);
+              const acts = await release();
+              c('at the campfire a first finger that drags, then Enter on the focused ready button: the key presses it', focused && acts.includes('campReady'), JSON.stringify({ focused, acts }));
+            } else c('at the campfire a Vote button to drag from', false, 'none in view');
+            // A mouse press on the chat's Send button (it takes no mousedown, so the field keeps the keyboard), then a finger
+            // away from the chat: the finger puts the chat away, and what was typed waits for it to open again
+            await ev(() => { window.__cg.touch.setOn(true); window.__cg.ui.hud.openChat(); });
+            await frames(3);
+            await page.keyboard.type('keep me');
+            const send = await ev(() => { const b = document.querySelector('.hud-chat .chatrow button'); const r = b && b.getBoundingClientRect(); return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; });
+            if (send) {
+              await page.mouse.move(send.x, send.y); await page.mouse.down(); await sleep(60); await page.mouse.up();
+              await frames(3); await sleep(300);
+              const bare = await ev(() => { const t = document.querySelector('.camp-sheet h3'); t.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = t.getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height / 2 }; });
+              await tapAt(bare.x, bare.y, 80);
+              await frames(3); await sleep(300);
+              const after = await ev(() => ({ open: window.__cg.ui.hud.chatOpen, typing: window.__cg.ui.hud.typing, touch: window.__cg.touch.on }));
+              await ev(() => window.__cg.ui.hud.openChat());
+              const draft = await ev(() => document.querySelector('.hud-chat input').value);
+              c('at the campfire a mouse press on Send, then a finger away from the chat: the finger puts the chat away and keeps what was typed', !after.open && !after.typing && after.touch && draft === 'keep me', JSON.stringify({ ...after, draft }));
+            } else c('at the campfire the chat\'s Send button to press', false, 'not shown');
             await ev(() => { window.__cg.ui.hud.closeChat(false); window.__cg.touch.setOn(true); }); // the touch layout, for the steps after
           }
         }

@@ -120,10 +120,15 @@ Each of these needs something this workspace does not have:
 **Low**
 
 - In a window held upright, the tally sheet's Vote buttons can start below the window when the
-  talk begins: the campfire's column ran 74-343 px past the window in the runs measured from
-  900x900 down to 600x800 (none at 760x1000 in the posse, 109 px there as the Cuckoo), 599 px at
-  360x640 and 935 px there with Larger text. The column scrolls to them. The chat above them keeps
+  talk begins: the campfire's column runs past the window by 16 px at 760x1000 in the posse and
+  114 px there as the Cuckoo, 198 px at 900x900 and 327 px at 600x800 as the Cuckoo, and 508 px at
+  360x640 in the posse, 755 px there with Larger text. The column scrolls to them. The chat above them keeps
   a height set by the window alone, so that nothing moves under the pointer (`TESTING.md`, 7b).
+- At the campfire, a button that has just come up (the talk's as it begins, a vote's Yes and No, a
+  poll's cards) ignores a mouse click or a tap for one second; a key is answered at once. A click aimed at what was there a moment before no longer presses what took its place, and a
+  quick player may need a second click. Held upright, the "Ready to move on" line and the poll's
+  cards keep room for every rider's name, and in narrow windows the banner keeps the height of its
+  longest line all night, so that nothing moves under the pointer (`TESTING.md`, 7b).
 - In a window of 1024x600 or smaller (1280x577 with Larger text), the campfire poll's two cards and
   its rule can be taller than the room the stage has, and the stage scrolls inside its panel: by
   up to 62 px at 1024x600 and 210-300 px at 640x360, depending on the question, and by about 100-460 px

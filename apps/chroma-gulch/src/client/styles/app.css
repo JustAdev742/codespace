@@ -134,6 +134,9 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .hud-top .mods { font-size: 0.8rem; margin-top: 0.3rem; padding-top: 0.25rem; border-top: 1px solid var(--plate-line); color: var(--gold); }
 .hud-top .phase { font-family: var(--display); font-size: 1.2rem; letter-spacing: 0.06em; }
 .hud-top .obj { font-size: 0.98rem; opacity: 0.95; margin-top: 0.1rem; }
+.hud-top .objwrap { display: grid; } /* the line, over the hidden lines the phase can show (hud.js): it keeps the longest one's height */
+.hud-top .objwrap > *, .hud-top .obj.sizer > * { grid-area: 1 / 1; }
+.hud-top .obj.sizer { display: grid; visibility: hidden; }
 .hud-top .timer { font-variant-numeric: tabular-nums; font-weight: 600; }
 .hud-top .pips { display: inline-flex; gap: 0.3rem; margin-right: 0.55rem; vertical-align: 0.12em; }
 .hud-top .pip { width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 2px solid var(--paper); }
@@ -516,6 +519,22 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
 .vote-chip.wait { opacity: 0.7; border-style: dashed; }
 .vote-chip.yes { background: var(--rust-deep); color: var(--paper); } .vote-chip.yes::after { content: 'out'; font-weight: 400; }
 .vote-chip.no { background: #d7ecc9; } .vote-chip.no::after { content: 'stay'; font-weight: 400; }
+/* the word a vote gives a chip has its room from the start, so a vote coming in never widens a chip and wraps the row anew */
+.vote-chip.wait::after { content: '…'; font-weight: 400; }
+.vote-chip.wait::after, .vote-chip.yes::after, .vote-chip.no::after { min-width: 2.3em; }
+/* a line that keeps the height of the longest thing it can say (campfire.js slot), and a button the width of the longer of
+   its two labels: what is below or beside them never moves as they change */
+.slot { display: grid; }
+.slot > *, .slot > .sizer > * { grid-area: 1 / 1; }
+.slot > .sizer { display: grid; visibility: hidden; }
+.btn.swap { display: inline-grid; }
+.btn.swap > * { grid-area: 1 / 1; }
+.btn.swap > .off { visibility: hidden; }
+/* a poll card's chips, over a hidden row of every voter's that sizes the card: held upright only, where the cards stack
+   (side by side they grow together, and the one under the pointer stays under it) */
+.camp-stage .choice .tray { display: grid; }
+.camp-stage .choice .tray > * { grid-area: 1 / 1; }
+.camp-stage .choice .tray > .sizer { display: none; visibility: hidden; }
 .camp-stage .choices { align-items: stretch; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-auto-flow: unset; } /* the cards give way: the stage's column is narrow on a screen about 1000px wide */
 .camp-stage .choice { display: grid; gap: 0.2rem; align-content: start; position: relative; padding-left: 2.6rem; min-width: 0; }
 .camp-stage .choice .key { position: absolute; left: 0.7rem; top: 0.7rem; }
@@ -586,7 +605,9 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
   .camp-bottom { flex: none; }
   .camp-bottom > * { max-width: none; }
   .camp-stage .choices { grid-template-columns: 1fr; }
+  .camp-stage .choice .tray > .sizer { display: flex; }
   .camp-stage .or { justify-self: center; }
+  .camp-pad { flex: none; order: 3; } /* the room a folded sheet gave up, kept at the foot while it is in sight (campfire.js) */
   .hud.camp .hud-center { left: 0; }
   /* a window: the night's business first, under the card, and the whole sheet below it rather than a sliver of it.
      campfire.js puts the page in the same order, so Tab goes the way it is drawn */

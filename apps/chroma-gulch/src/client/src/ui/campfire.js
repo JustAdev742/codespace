@@ -30,6 +30,20 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const secs = (s) => `${Math.max(0, Math.ceil(s))}`;
 /** Says which of a pair of buttons is the one chosen, to those who cannot see which is lit. */
 const pressed = (el, on) => { if (el._p !== on) { el._p = on; el.setAttribute('aria-pressed', String(on)); } };
+// A button that has just come up takes no click from a pointer for a moment: a pointer resting where the last one was
+// would press what took its place (the vote's "Let them stay" lands where "I've said my piece" was). A key, or a screen
+// reader, presses what has the focus, and a new button has to be reached first, so their clicks (detail 0) go through.
+const SETTLE_MS = 1000;
+const now = () => performance.now();
+/** A line of text that keeps the height of the longest it can say, so what is under it never moves as it changes. */
+function slot(cls, ...alts) {
+  const live = h('span'), sizer = h('span.sizer', { 'aria-hidden': 'true' });
+  const el = h(`p.slot${cls}`, live, sizer);
+  el._live = live;
+  el._alts = (texts) => { const k = texts.join('\n'); if (sizer._k !== k) { sizer._k = k; clear(sizer).append(...texts.map((t) => h('span', t))); } };
+  el._alts(alts);
+  return el;
+}
 
 export function buildCampfire(ui) {
   const { state, net } = ui.ctx;
@@ -43,19 +57,53 @@ export function buildCampfire(ui) {
   const sheetTitle = h('h3'), sheetOutcome = h('p.outcome'), sheetLines = h('ul.lines'), table = h('table.evidence'), sheetCrate = h('p.incrate');
   const whoHead = h('h4', 'Who did what today');
   const sheetBody = h('div.body', sheetOutcome, sheetLines, sheetCrate, whoHead, table);
-  const fold = h('button.fold', { type: 'button', 'aria-expanded': 'true', title: 'Fold the sheet away', text: '–', onclick: () => { const open = sheetBody.hidden; show(sheetBody, open); fold.textContent = open ? '–' : '+'; fold.setAttribute('aria-expanded', String(open)); } });
+  const fold = h('button.fold', { type: 'button', 'aria-expanded': 'true', title: 'Fold the sheet away', text: '–', onclick: () => foldSheet(sheetBody.hidden) });
   const sheet = h('div.camp-sheet.panel', h('div.head', sheetTitle, fold), sheetBody);
   const stage = h('div.camp-stage.panel', { 'aria-live': 'polite' });
   const secret = h('div.camp-secret.secret-card', { hidden: true });
   const talk = h('div.camp-talk');
-  const el = h('div.campui', { hidden: true }, sheet, secret, h('div.camp-bottom', talk, stage));
+  const pad = h('div.camp-pad', { 'aria-hidden': 'true', hidden: true });
+  const el = h('div.campui', { hidden: true }, sheet, secret, h('div.camp-bottom', talk, stage), pad);
+  // A window held upright scrolls the whole column (app.css), the sheet at its foot. Folding the sheet there takes away
+  // what was below the fold, and a column scrolled down would be pulled down to its new end, the fold with it, and a
+  // second click would land on whatever came up under the pointer. So the room the fold took away stays, as a blank at the
+  // foot of the column, until the column is scrolled back up past it or the sheet unfolds.
+  let padPx = 0;
+  const setPad = (px) => {
+    padPx = Math.max(0, Math.ceil(px)); pad.style.height = `${padPx}px`;
+    // the column's gap before it is taken back, so the blank adds exactly its own height to how far the column scrolls
+    if (padPx && !pad.style.marginTop) pad.style.marginTop = `-${parseFloat(getComputedStyle(el).rowGap) || 0}px`;
+    show(pad, padPx > 0);
+  };
+  function foldSheet(open) {
+    const col = upright.matches ? el : null, y0 = fold.getBoundingClientRect().top, s0 = col ? col.scrollTop : 0;
+    // the browser's own scroll anchoring would answer the column being pulled down too, and the two together overshoot
+    if (col) { col.style.overflowAnchor = 'none'; requestAnimationFrame(() => { col.style.overflowAnchor = ''; }); }
+    show(sheetBody, open); fold.textContent = open ? '–' : '+'; fold.setAttribute('aria-expanded', String(open));
+    if (open || !col) { setPad(0); return; }
+    if (fold.getBoundingClientRect().top - y0 <= 0.5) return; // the column still reaches as far as it was scrolled
+    // It was pulled back to its new end. A blank at the foot just tall enough lets it scroll back to where it was: given
+    // ample room first, then trimmed by what it can scroll past that (the column may now be shorter than the screen).
+    setPad(s0 + col.clientHeight);
+    setPad(padPx - (col.scrollHeight - col.clientHeight - s0));
+    col.scrollTop = s0;
+  }
+  el.addEventListener('scroll', () => {
+    if (!padPx) return;
+    // as much of the blank as keeps the column scrolling this far; at the top none is (and then this sum would not hold)
+    const need = el.scrollTop < 1 ? 0 : el.scrollTop + el.clientHeight - (el.scrollHeight - padPx);
+    if (need < padPx) setPad(need); // scrolled up: the blank goes as it leaves the screen, so nothing in sight moves
+  }, { passive: true });
 
-  let active = false, day = 0, sub = '', clock = 0, iAccused = false, cardWon = null;
+  let active = false, day = 0, sub = '', clock = 0, iAccused = false, cardWon = null, settleAt = 0;
   let voteButtons = [];
+  /** A click that may press el: not a pointer's on a button that came up a moment ago (SETTLE_MS) */
+  const settled = (e, el) => !e || e.detail === 0 || now() >= Math.max(settleAt, (el && el._settleAt) || 0);
   // tally
   let eggEls = [], revealed = 0, counts = [0, 0, 0], tallyNote = null, tallyNums = null, tallyDone = false;
   // talk / vote / poll
   let timeEl = null, readyBtn = null, talkNote = null, chips = new Map(), cardA = null, cardB = null, pollNote = null, yesBtn = null, noBtn = null;
+  let seat = new Map(); // a rider's place in the roster: chips keep that order, so a card's row of them only ever fills in
 
   function fillSheet(s) {
     const r = s.report || {};
@@ -80,7 +128,7 @@ export function buildCampfire(ui) {
     for (const row of rows) {
       const id = row[0], ro = state.roster.get(id);
       if (!ro) continue;
-      const btn = h('button.btn.small', { type: 'button', text: 'Vote', 'aria-label': `Call a vote on ${ro.name}`, hidden: true, onclick: () => { net.act('accuse', { target: id }); } });
+      const btn = h('button.btn.small', { type: 'button', text: 'Vote', 'aria-label': `Call a vote on ${ro.name}`, hidden: true, onclick: (e) => { if (settled(e, e.currentTarget)) net.act('accuse', { target: id }); } });
       voteButtons.push({ id, btn });
       body.append(h('tr', { class: ro.team === TEAM.BIRD ? 'bird' : ro.team === TEAM.RANGER ? 'ranger' : '' },
         h('th', { scope: 'row' }, h('span.who', dot(id), h('span', ro.name + (id === state.myId ? ' (you)' : '')), ro.team === TEAM.BIRD ? h('em', 'with the birds') : ro.team === TEAM.RANGER ? h('em', 'lone ranger') : null)),
@@ -103,8 +151,9 @@ export function buildCampfire(ui) {
   function refreshVoteButtons(s) {
     const can = sub === 'talk' && iVote() && !iAccused && s.votesLeft > 0 && posseSize() > MIN_POSSE;
     for (const { id, btn } of voteButtons) {
-      const r = state.roster.get(id);
-      show(btn, can && id !== state.myId && !!r && r.team === TEAM.POSSE);
+      const r = state.roster.get(id), on = can && id !== state.myId && !!r && r.team === TEAM.POSSE;
+      if (on && btn.hidden) btn._settleAt = now() + SETTLE_MS; // it comes up where the pointer may already be
+      show(btn, on);
     }
   }
   /** The Cuckoo's card, on screen only for the Cuckoo, from the moment the fire is lit until it goes out: it comes and goes
@@ -122,7 +171,8 @@ export function buildCampfire(ui) {
       clear(secret).append(h('small', 'Your card — nobody else sees this'), h('p.q', 'Tonight’s question will be: ', h('em', s.poll.q)), h('p', 'Get ', h('b', `“${want.label}”`), ' chosen and you earn one more swap tomorrow. Votes are public: argue for it carefully.'));
     }
   }
-  const chip = (id) => { const c = h('span.vote-chip', dot(id), h('span', they(id))); chips.set(id, c); return c; };
+  const chipEl = (id) => h('span.vote-chip', dot(id), h('span', they(id)));
+  const chip = (id) => { const c = chipEl(id); c._id = id; chips.set(id, c); return c; };
 
   // --- the count ---------------------------------------------------------------
   function buildTally(s) {
@@ -163,8 +213,11 @@ export function buildCampfire(ui) {
   // --- talk --------------------------------------------------------------------
   function buildTalk(s) {
     timeEl = h('span.countdown');
-    readyBtn = h('button.btn.primary', { type: 'button', text: 'I’ve said my piece', onclick: () => { const on = !(s.ready || []).includes(state.myId); net.act('campReady', { on }); } });
-    talkNote = h('p.hint');
+    // both its labels are in it, one hidden, so it keeps the width of the longer: pressing it moves nothing beside or below it
+    readyBtn = h('button.btn.primary.swap', { type: 'button', onclick: (e) => { if (!settled(e)) return; const on = !((state.g.s && state.g.s.ready) || []).includes(state.myId); net.act('campReady', { on }); } },
+      h('span', 'I’ve said my piece'), h('span.off', 'Wait, one more thing'));
+    // who is ready, in a line as tall as the whole roster's names would make it: the Vote buttons below it never move
+    talkNote = slot('.hint', 'Ready to move on: nobody yet', `Ready to move on: ${[...state.roster.values()].map((r) => r.name).join(', ')}`);
     const lines = [];
     if (state.you.team === TEAM.RANGER) lines.push(h('p', 'You ride alone now: you can talk, but you have no vote at this fire.'));
     else if (state.you.team === TEAM.BIRD) lines.push(h('p', 'You are with the gang now. Listen in. They cannot stop you.'));
@@ -176,10 +229,10 @@ export function buildCampfire(ui) {
   }
   function updateTalk(s) {
     setText(timeEl, secs(s.talk));
-    const ready = s.ready || [];
-    toggle(readyBtn, 'down', ready.includes(state.myId));
-    setText(readyBtn, ready.includes(state.myId) ? 'Wait, one more thing' : 'I’ve said my piece');
-    setText(talkNote, ready.length ? `Ready to move on: ${ready.map(they).join(', ')}` : '');
+    const ready = s.ready || [], mine = ready.includes(state.myId);
+    toggle(readyBtn, 'down', mine);
+    toggle(readyBtn.firstChild, 'off', mine); toggle(readyBtn.lastChild, 'off', !mine);
+    setText(talkNote._live, `Ready to move on: ${ready.length ? ready.map(they).join(', ') : 'nobody yet'}`);
   }
 
   // --- the vote ----------------------------------------------------------------
@@ -189,8 +242,8 @@ export function buildCampfire(ui) {
     timeEl = h('span.countdown');
     chips = new Map();
     const voters = [...state.roster.values()].filter((r) => r.team === TEAM.POSSE);
-    yesBtn = h('button.btn.primary', { type: 'button', onclick: () => cast(true) }, 'Throw them out ', h('kbd.keyonly', 'Y'));
-    noBtn = h('button.btn', { type: 'button', onclick: () => cast(false) }, 'Let them stay ', h('kbd.keyonly', 'N'));
+    yesBtn = h('button.btn.primary', { type: 'button', onclick: (e) => { if (settled(e)) cast(true); } }, 'Throw them out ', h('kbd.keyonly', 'Y'));
+    noBtn = h('button.btn', { type: 'button', onclick: (e) => { if (settled(e)) cast(false); } }, 'Let them stay ', h('kbd.keyonly', 'N'));
     const mineTarget = v.target === state.myId;
     clear(stage).append(
       h('div.head', h('h2', `${name(v.by)} call${v.by === state.myId ? '' : 's'} a vote`), timeEl),
@@ -232,15 +285,19 @@ export function buildCampfire(ui) {
     const p = s.poll;
     timeEl = h('span.countdown');
     chips = new Map();
+    const voters = [...state.roster.values()].filter((r) => r.team === TEAM.POSSE);
+    seat = new Map(voters.map((r, i) => [r.id, i]));
     const card = (side, key) => {
-      const row = h('div.chips');
-      const c = h('button.choice', { type: 'button', disabled: !iVote(), 'aria-pressed': 'false', onclick: () => { if (sub === 'poll') net.act('poll', { side }); } },
-        h('span.key.keyonly', h('kbd', key)), h('span.lab', p[side].label), h('span.detail', p[side].detail), row);
+      // the chips of those who pick it, over a hidden row of every voter's: the card is as tall as it can ever get from
+      // the start, so a pick landing in A never pushes B (under A, held upright) out from under the pointer
+      const row = h('span.chips'), tray = h('span.tray', row, h('span.chips.sizer', { 'aria-hidden': 'true' }, voters.map((r) => chipEl(r.id))));
+      const c = h('button.choice', { type: 'button', disabled: !iVote(), 'aria-pressed': 'false', onclick: (e) => { if (sub === 'poll' && settled(e)) net.act('poll', { side }); } },
+        h('span.key.keyonly', h('kbd', key)), h('span.lab', p[side].label), h('span.detail', p[side].detail), tray);
       c._row = row;
       return c;
     };
     cardA = card('a', '1'); cardB = card('b', '2');
-    pollNote = h('p.hint');
+    pollNote = slot('.hint', 'You have no vote at this fire.', 'Votes are public. You can change yours until the time runs out.', 'Votes are public. A tie goes to whoever carried the most eggs today.');
     clear(stage).append(h('div.head', h('h2', 'Would you rather…'), timeEl), h('p.q', p.q), h('div.choices', cardA, h('span.or', 'or'), cardB), pollNote);
     audio()?.play('camp.poll_open');
   }
@@ -251,12 +308,14 @@ export function buildCampfire(ui) {
       let c = chips.get(id);
       if (!c) c = chip(id);
       const row = side === 'a' ? cardA._row : cardB._row;
-      if (c.parentNode !== row) row.append(c);
+      if (c.parentNode === row) continue;
+      const at = seat.has(id) ? seat.get(id) : Infinity; // in roster order, as in the hidden row that sizes the card
+      row.insertBefore(c, [...row.children].find((k) => (seat.has(k._id) ? seat.get(k._id) : Infinity) > at) || null);
     }
     const mine = votes[state.myId];
     toggle(cardA, 'picked', mine === 'a'); toggle(cardB, 'picked', mine === 'b');
     pressed(cardA, mine === 'a'); pressed(cardB, mine === 'b');
-    setText(pollNote, !iVote() ? 'You have no vote at this fire.' : mine ? 'Votes are public. You can change yours until the time runs out.' : 'Votes are public. A tie goes to whoever carried the most eggs today.');
+    setText(pollNote._live, !iVote() ? 'You have no vote at this fire.' : mine ? 'Votes are public. You can change yours until the time runs out.' : 'Votes are public. A tie goes to whoever carried the most eggs today.');
   }
   function buildResult(s) {
     const r = s.result;
@@ -270,6 +329,7 @@ export function buildCampfire(ui) {
   }
 
   function enterSub(s) {
+    settleAt = now() + SETTLE_MS;
     switch (sub) {
       case 'tally': buildTally(s); break;
       case 'talk': buildTalk(s); break;
@@ -304,18 +364,19 @@ export function buildCampfire(ui) {
   const upright = window.matchMedia ? window.matchMedia('(orientation: portrait) and (max-width: 900px)') : { matches: false };
   function place() {
     ui.hud.placeChat(active && !ui.touch ? talk : null);
+    if (padPx && !upright.matches) setPad(0);
     const last = upright.matches && !ui.touch;
-    if ((el.lastChild === sheet) === last) return;
+    if ((pad.previousSibling === sheet) === last) return;
     const had = sheet.contains(document.activeElement) ? document.activeElement : null, { scrollTop, scrollLeft } = sheet;
-    if (last) el.append(sheet); else el.prepend(sheet);
+    if (last) el.insertBefore(sheet, pad); else el.prepend(sheet);
     sheet.scrollTop = scrollTop; sheet.scrollLeft = scrollLeft;
     if (had) had.focus({ preventScroll: true });
   }
   function setActive(on) {
     if (on === active) return;
     active = on; show(el, on);
-    sub = ''; iAccused = false; cardWon = null; tallyDone = false; secret._w = null;
-    if (on) { day = state.g.day; show(sheetBody, true); }
+    sub = ''; iAccused = false; cardWon = null; tallyDone = false; secret._w = null; setPad(0);
+    if (on) { day = state.g.day; foldSheet(true); }
     else place(); // lit, the chat moves in at the end of update, once the stage is drawn and the chat's room has its size
   }
 

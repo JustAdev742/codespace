@@ -158,20 +158,71 @@ async function campfireColumn(page, where) {
     return out;
   });
   check(`${where}: scrolled to the sheet, new chat lines move nothing`, m.scrolled > 0 && m.after === m.scrolled && m.moved < 0.5, JSON.stringify({ scrolled: m.scrolled, after: m.after, moved: m.moved }));
-  const fold = () => page.evaluate(([x, y]) => {
-    const f = document.querySelector('.camp-sheet .fold'), e = document.elementFromPoint(x, y);
-    return { open: f.getAttribute('aria-expanded'), under: !!e && (e === f || f.contains(e)) };
-  }, [m.fold.x, m.fold.y]);
-  await page.mouse.click(m.fold.x, m.fold.y);
-  await page.waitForTimeout(150);
-  const folded = await fold();
-  await page.mouse.click(m.fold.x, m.fold.y);
-  await page.waitForTimeout(150);
-  const back = await fold();
-  check(`${where}: the tally sheet's fold stays under the pointer, and a second click opens the sheet again`, folded.open === 'false' && folded.under && back.open === 'true' && back.under, JSON.stringify({ folded, back }));
+  // the fold, from the top of the column, from a column scrolled down to it and from one scrolled to its end: folding there
+  // takes away what was below the fold, and the column was once pulled down under the pointer, the second click landing on
+  // a poll card (and later only part of the way back, when what was left was shorter than the screen)
+  for (const from of ['top', 'scrolled', 'end']) {
+    const at = await page.evaluate((from) => {
+      const col = document.querySelector('.campui'), f = document.querySelector('.camp-sheet .fold');
+      col.scrollTop = 0;
+      if (from === 'scrolled') col.scrollTop += f.getBoundingClientRect().top - col.getBoundingClientRect().top - 12;
+      else if (from === 'end') col.scrollTop = col.scrollHeight;
+      else f.scrollIntoView({ block: 'nearest' });
+      const r = f.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, scrollTop: col.scrollTop };
+    }, from);
+    const fold = () => page.evaluate(([x, y]) => {
+      const f = document.querySelector('.camp-sheet .fold'), e = document.elementFromPoint(x, y);
+      return { open: f.getAttribute('aria-expanded'), under: !!e && (e === f || f.contains(e)), scrollTop: document.querySelector('.campui').scrollTop };
+    }, [at.x, at.y]);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(150);
+    const folded = await fold();
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(150);
+    const back = await fold();
+    check(`${where}: the tally sheet's fold stays under the pointer${{ top: '', scrolled: ' with the column scrolled down to it', end: ' with the column scrolled to its end' }[from]}, and a second click opens the sheet again`,
+      folded.open === 'false' && folded.under && back.open === 'true' && back.under, JSON.stringify({ scrolledTo: at.scrollTop, folded, back }));
+    // the sheet left open, whatever the clicks did, so that a fold that failed here does not hide the Vote buttons from what follows
+    await page.evaluate(() => { const f = document.querySelector('.camp-sheet .fold'); if (f.getAttribute('aria-expanded') === 'false') f.click(); });
+  }
+  // the chat opened from the keyboard with its field out of sight: the column scrolls to show it, and goes back when the
+  // chat closes, so the pointer is over what it was over before Enter
+  const end = await page.evaluate(() => { const col = document.querySelector('.campui'); if (document.activeElement) document.activeElement.blur(); col.scrollTop = col.scrollHeight; return col.scrollTop; });
+  await press(page, 'Enter', 200);
+  const opened = await page.evaluate(() => ({ open: window.__cg.ui.hud.chatOpen, scrollTop: document.querySelector('.campui').scrollTop }));
+  await page.keyboard.type('just looking');
+  await press(page, 'Escape', 200);
+  const closed = await page.evaluate(() => ({ open: window.__cg.ui.hud.chatOpen, scrollTop: document.querySelector('.campui').scrollTop }));
+  check(`${where}: the chat opened with the column scrolled to its foot shows its field, and closing it puts the column back`,
+    opened.open && !closed.open && Math.abs(closed.scrollTop - end) <= 1, JSON.stringify({ end, opened, closed }));
+  // what the fire shows changing under a resting pointer: riders saying they are ready in the talk, picks coming in at the
+  // poll. Each once pushed the rest of the column down a line or more, and a click aimed at one rider's Vote, or at the
+  // second card, landed on the rider above, or on the first card
+  const still = await page.evaluate(async () => {
+    const st = window.__cg.state, s = st.g.s, me = st.myId;
+    const frame = () => new Promise((r) => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
+    const tops = () => [...document.querySelectorAll('.camp-sheet .fold, .evidence .act button:not([hidden]), .camp-stage .choice, .camp-stage .slot')].map((k) => k.getBoundingClientRect().top);
+    const others = [...st.roster.values()].filter((r) => r.id !== me && (st.g.sub === 'talk' || r.team === 'posse')).map((r) => r.id); // only the posse picks
+    const was = tops();
+    let moved = 0, steps = 0;
+    const look = async () => { await frame(); steps++; moved = Math.max(moved, ...tops().map((y, i) => Math.abs(y - was[i]))); };
+    if (st.g.sub === 'talk') {
+      const saved = s.ready;
+      for (let i = 1; i <= others.length; i++) { s.ready = others.slice(0, i); await look(); }
+      s.ready = saved; await frame();
+      return { sub: 'talk', moved, steps };
+    }
+    const saved = s.pollVotes, votes = {};
+    for (const side of ['a', 'b']) for (const id of others) { votes[id] = side; s.pollVotes = { ...saved, ...votes }; await look(); }
+    s.pollVotes = saved; await frame();
+    return { sub: 'poll', moved, steps };
+  });
+  check(`${where}: ${still.sub === 'talk' ? 'riders saying they are ready move' : 'picks coming in, and changing sides, move'} nothing under the pointer`, still.steps > 0 && still.moved < 0.5, JSON.stringify(still));
   await page.evaluate(() => { document.querySelector('.campui').scrollTop = 0; });
 }
 
+const bannerAt = new Map(); // window size -> the banner's height at the talk
 async function campfireWindows(page, state) {
   await page.evaluate(() => {
     window.__cg.net.local.stop();
@@ -257,6 +308,11 @@ async function campfireWindows(page, state) {
     check(`${state} at ${w}x${h}: the talk's newest line can be read, in the campfire's column`, m.read && m.inColumn, JSON.stringify({ read: m.read, inColumn: m.inColumn }));
     check(`${state} at ${w}x${h}: a new line in the talk moves nothing under the pointer, and the Vote column${m.pinned ? ', pinned to the side,' : ''} stays under its own heading`, m.still && m.voteCol, JSON.stringify({ still: m.still, voteCol: m.voteCol }));
     check(`${state} at ${w}x${h}: the emote menu opens over the fire's panels, every emote in reach of the mouse`, m.allEmotes, m.emotes);
+    // the banner says what part of the night it is, and the column starts below it: it keeps one height all night
+    const banner = await page.evaluate(() => Math.round(document.querySelector('.hud-top').getBoundingClientRect().height * 10) / 10);
+    const key = `${w}x${h}`;
+    if (!bannerAt.has(key)) bannerAt.set(key, banner);
+    else check(`${state} at ${w}x${h}: the banner is as tall as it was at the talk, so nothing below it has moved`, Math.abs(banner - bannerAt.get(key)) < 0.5, `talk ${bannerAt.get(key)} px, now ${banner} px`);
     if (m.upright) check(`${state} at ${w}x${h}: the stage comes before the sheet in the page, as it is drawn, so Tab takes it first`, m.order);
     if (m.upright) await campfireColumn(page, `${state} at ${w}x${h}`);
   }
@@ -416,6 +472,17 @@ try {
   check('Tab reaches a "Call a vote on ..." button', f, 'the game kept Tab for itself');
   await press(page, 'Enter');
   const called = await phase(page, 'campfire', 'vote', 8000).then(() => true, () => false);
+  // the moment the vote comes up, a click from a pointer left resting where the talk's buttons were presses nothing:
+  // the vote's own buttons take the place of the talk's, and a click meant for "I've said my piece" cast a vote. The
+  // rider who calls a vote has voted to throw out, so a click on "Let them stay" that got through would show
+  const fresh = await (await page.waitForFunction(() => {
+    const b = [...document.querySelectorAll('.camp-stage .btn')].find((k) => /Let them stay/.test(k.textContent)), r = b && b.getBoundingClientRect();
+    return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  }, null, { timeout: 3000 })).jsonValue();
+  await page.mouse.click(fresh.x, fresh.y);
+  await page.waitForTimeout(300);
+  const early = await page.evaluate(() => { const v = window.__cg.state.g.s.vote; return v ? v.votes[window.__cg.state.myId] ?? null : 'the vote is over'; });
+  check('A click the moment the vote comes up changes nothing: a pointer resting there was aiming at the talk', early === 1, `my vote: ${early} (1 is the caller's own, to throw out)`);
   check('Enter calls the vote, and does not open the chat box', called && (await focus(page)).tag !== 'input', JSON.stringify(await focus(page)));
   await page.waitForTimeout(400);
   await audit(page, 'campfire, voting');

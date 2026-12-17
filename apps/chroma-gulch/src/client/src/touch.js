@@ -176,25 +176,38 @@ export class TouchControls {
 
     // the first touch says this is a touch screen; a real mouse or a game key says it is not
     let keepChat = false, eatClick = 0;
-    const control = (n) => (n instanceof Element && n.closest('button, a[href], input, select, textarea, label, [role="button"], [tabindex]')) || n;
+    const PRESSABLE = 'button, a[href], input, select, textarea, label, [role="button"], [tabindex]';
+    const control = (n) => (n instanceof Element && n.closest(PRESSABLE)) || n;
+    const pressable = (n) => n instanceof Element && !!n.closest(PRESSABLE);
     window.addEventListener('pointerdown', (e) => {
-      eatClick = 0;
+      eatClick = 0; keepChat = false;
       if (e.pointerType === 'touch' || e.pointerType === 'pen') {
         if (this.on) return;
-        this.setOn(true);
         // The touch layout can put another control under the finger (a window held upright stacks the fire's panels
         // another way), and the browser gives the tap's click to whatever is there when the finger lifts: a vote called
-        // on another rider. The tap that brings the layout in does nothing else then.
-        if (control(document.elementFromPoint(e.clientX, e.clientY)) !== control(e.target)) eatClick = performance.now() + 1500;
+        // on another rider. The tap that brings the layout in does nothing else then. What the browser gave the finger
+        // reaches a little past a control's edge (it allows for the finger's width): that stands if the layout left it
+        // where it was, under the finger, and put nothing else that can be pressed there.
+        const aim = control(e.target), was = aim instanceof Element ? aim.getBoundingClientRect() : null;
+        this.setOn(true);
+        const at = control(document.elementFromPoint(e.clientX, e.clientY));
+        const r = was && aim.isConnected ? aim.getBoundingClientRect() : null, reach = Math.max(4, (e.width || 0) / 2, (e.height || 0) / 2);
+        const kept = !!r && Math.abs(r.left - was.left) < 1 && Math.abs(r.top - was.top) < 1 && r.width > 0
+          && e.clientX >= r.left - reach && e.clientX <= r.right + reach && e.clientY >= r.top - reach && e.clientY <= r.bottom + reach;
+        if (at !== aim && !(kept && !pressable(at))) eatClick = performance.now() + 1500;
       } else if (e.pointerType === 'mouse') {
         keepChat = this.on && !!this.ui.hud && this.ui.hud.typing && this.ui.hud.inChat(e.target);
         this.setOn(false);
       }
     }, true);
+    // Only that tap's click: one from a key (detail 0) presses what has the focus, wherever the finger went, and a finger
+    // that became a drag or a scroll (cancelled) makes no click at all
     window.addEventListener('click', (e) => {
-      if (performance.now() < eatClick) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (e.detail > 0 && performance.now() < eatClick) { e.preventDefault(); e.stopImmediatePropagation(); }
       eatClick = 0;
     }, true);
+    window.addEventListener('pointercancel', () => { eatClick = 0; keepChat = false; }, true);
+    window.addEventListener('pointerup', () => { keepChat = false; }, true); // a press that made no mousedown (Send's) leaves nothing set
     // A mouse press on the chat being typed in, at the fire: the switch to the mouse's layout moves the chat out from under
     // the pointer, and the browser gives the press to what it left behind, which would take the keyboard from the field.
     // (Its click goes nowhere: the browser clicks only what the press and the release both found.)
