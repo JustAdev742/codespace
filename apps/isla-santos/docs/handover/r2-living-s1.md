@@ -35,6 +35,10 @@ Branch `r2/living-s1`. Keep this file current. Design, measured costs and limits
 - Population: new cars favour streets near the player and unseen cars beyond 215 m are recycled,
   so the budget is where it is seen (cars within 150 m downtown: mean 8.5 -> 13 of 43-46).
   Working-day traffic level raised (0.70-0.78 -> 0.78-0.86).
+- At speed the nearness bias and the early recycling fade out and each pass tries harder, so a
+  freeway drive at 37 m/s keeps its cars (42-48 of 42-49, 11-24 ahead in the same carriageway;
+  it fell to 26 of 46 before).
+- The browser test now also takes a car from its driver while it waits in a queue.
 
 ## In progress
 - Final checks after the last merge of the principal's branch.

@@ -194,23 +194,33 @@ are cleaned up.
   No police cars.
 - **Where.**
   - Cars spawn on a lane picked by the same weights, times a nearness factor
-    1 / (1 + (d / 120 m)²) of the lane's distance from the centre of the area: the budget goes
-    where it is seen.
+    1 / (1 + (d / s)²) of the lane's distance from the centre of the area: the budget goes
+    where it is seen. The scale s is 120 m plus 30 m per m/s of the player's speed, so the bias
+    is strong on foot and in slow traffic and gone at freeway speed, where new cars must go far
+    ahead.
   - The spawn distance is at least 70 m + 4.5 s × the player's speed from the player and at
     most 200 m from the centre of the area.
   - A car is placed only if the point is outside the view frustum, behind a building (raycast),
     or beyond 200 m, where a car is a few pixels.
   - The spawn area is centred 3.2 s ahead of a moving player (at most 130 m), so a fast drive
     finds cars ahead in both carriageways, freeways included.
-  - Cars are removed beyond 215 m from the centre of the area as soon as they are out of sight
-    (in a city the streets beyond the next block are hidden, and cars there were budget spent
-    where no one looks), beyond 290 m in any case, and when there are more than the place and
-    hour call for (unseen).
+  - Cars are removed beyond 215 m (plus 3 m per m/s of the player's speed) from the centre of
+    the area as soon as they are out of sight (in a city the streets beyond the next block are
+    hidden, and cars there were budget spent where no one looks), beyond 290 m in any case, and
+    when there are more than the place and hour call for (unseen).
+  - A moving player leaves a thin ring where cars may appear (far enough ahead and still in the
+    area), so each pass gets 10 + speed / 2 tries instead of 10.
   - At start and after a jump, the street is filled at once.
   - Measured downtown with the player on the pavement of Saltillo Avenue (quality high, 10:00,
     four samples 30 s apart): cars within 150 m of the player went from 3–11 (mean 8.5) with
     the plain share and the 240/290 m radii to 10–18 (mean 13) with the nearness factor and the
     early recycling, for the same 43–46 cars in all.
+  - Measured on the western freeway (edge 34, a straight 1.7 km with 4 + 4 lanes; quality high,
+    320×180 window, the player's GT held at 36.7 m/s by a scripted driver, 2.5 s samples):
+    before the speed terms, the population fell to 26–27 of a target of 45–47 and only 2–5
+    oncoming cars were within 450 m ahead. With them it held 42–48 cars of a target of 42–49,
+    with 11–24 cars ahead in the player's carriageway, 4–6 oncoming and 13–21 within 150 m.
+    The scripted drive clipped one car (damage 0.07); the population did not cause it.
 
 ## 5. Parked cars (`src/shared/sim/traffic/parking.ts`, `traffic/parking.ts`)
 
