@@ -18,6 +18,7 @@ const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA foreign_keys = ON;
+PRAGMA secure_delete = ON;
 
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
@@ -406,6 +407,21 @@ impl Store {
         self.conn.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// Finish a deletion the user asked for, so the deleted text is no longer anywhere in the
+    /// database files. `secure_delete` (set when the database is opened) has already overwritten
+    /// the freed rows with zeros; this merges the full-text indexes named in `fts`, which keep a
+    /// deleted row's words until their segments are merged, and checkpoints the write-ahead log,
+    /// which still holds older copies of the changed pages, truncating it to nothing.
+    fn scrub(db: &Connection, fts: &[&str]) -> Result<()> {
+        for table in fts {
+            db.execute_batch(&format!("INSERT INTO {table}({table}) VALUES ('optimize');"))?;
+        }
+        // Busy only while another connection reads, which Waystone does not do; then the next
+        // automatic checkpoint finishes the job.
+        let _ = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+        Ok(())
+    }
+
     // ---- settings ----
 
     pub fn get_setting<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
@@ -463,8 +479,10 @@ impl Store {
     }
 
     pub fn delete_project(&self, id: &str) -> Result<()> {
-        self.db().execute("DELETE FROM projects WHERE id = ?1", [id])?;
-        Ok(())
+        let db = self.db();
+        // Its memory and documents go with it (cascade); its conversations stay.
+        db.execute("DELETE FROM projects WHERE id = ?1", [id])?;
+        Self::scrub(&db, &["chunks_fts"])
     }
 
     // ---- conversations ----
@@ -519,8 +537,10 @@ impl Store {
     }
 
     pub fn delete_conversation(&self, id: &str) -> Result<()> {
-        self.db().execute("DELETE FROM conversations WHERE id = ?1", [id])?;
-        Ok(())
+        let db = self.db();
+        // Its messages and the documents attached to it go with it (cascade).
+        db.execute("DELETE FROM conversations WHERE id = ?1", [id])?;
+        Self::scrub(&db, &["messages_fts", "chunks_fts"])
     }
 
     // ---- messages ----
@@ -635,12 +655,16 @@ impl Store {
     }
 
     pub fn delete_memory(&self, id: &str) -> Result<()> {
-        self.db().execute("DELETE FROM memory WHERE id = ?1", [id])?;
-        Ok(())
+        let db = self.db();
+        db.execute("DELETE FROM memory WHERE id = ?1", [id])?;
+        Self::scrub(&db, &[])
     }
 
     pub fn clear_memory(&self) -> Result<usize> {
-        Ok(self.db().execute("DELETE FROM memory", [])?)
+        let db = self.db();
+        let n = db.execute("DELETE FROM memory", [])?;
+        Self::scrub(&db, &[])?;
+        Ok(n)
     }
 
     // ---- documents and chunks ----
@@ -705,8 +729,9 @@ impl Store {
     }
 
     pub fn delete_document(&self, id: &str) -> Result<()> {
-        self.db().execute("DELETE FROM documents WHERE id = ?1", [id])?;
-        Ok(())
+        let db = self.db();
+        db.execute("DELETE FROM documents WHERE id = ?1", [id])?;
+        Self::scrub(&db, &["chunks_fts"])
     }
 
     pub fn document_chunks(&self, document_id: &str) -> Result<Vec<Chunk>> {
@@ -1005,7 +1030,8 @@ impl Store {
              DELETE FROM projects; DELETE FROM workspaces; DELETE FROM egress_log; DELETE FROM audit_log;
              INSERT INTO messages_fts(messages_fts) VALUES ('rebuild'); INSERT INTO chunks_fts(chunks_fts) VALUES ('rebuild'); VACUUM;",
         )?;
-        Ok(())
+        // VACUUM writes the new pages through the write-ahead log, which still holds the old ones.
+        Self::scrub(&self.db(), &[])
     }
 }
 
@@ -1053,6 +1079,62 @@ mod tests {
         s.delete_conversation(&c.id).unwrap();
         assert!(matches!(s.get_conversation(&c.id), Err(Error::NotFound(_))));
         assert!(s.list_messages(&c.id).unwrap().is_empty());
+    }
+
+    /// Every file of the database (main, write-ahead log, shared memory), concatenated.
+    fn database_bytes(path: &Path) -> Vec<u8> {
+        let mut all = Vec::new();
+        for suffix in ["", "-wal", "-shm"] {
+            let mut name = path.as_os_str().to_owned();
+            name.push(suffix);
+            if let Ok(b) = std::fs::read(std::path::PathBuf::from(name)) {
+                all.extend_from_slice(&b);
+            }
+        }
+        all
+    }
+
+    fn contains(haystack: &[u8], needle: &str) -> bool {
+        haystack.windows(needle.len()).any(|w| w == needle.as_bytes())
+    }
+
+    #[test]
+    fn deleted_content_is_scrubbed_from_the_database_files() {
+        let dir = std::env::temp_dir().join(format!("waystone-scrub-{}", new_id("t")));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("waystone.db");
+        let s = Store::open(&path).unwrap();
+        // Kept content around the deleted content, so the pages stay in use.
+        let keep = s.create_conversation(None, "chat", "Kept").unwrap();
+        for i in 0..40 {
+            s.append_message(&keep.id, NewMessage::new("user", &format!("ordinary kept message number {i} about the garden"))).unwrap();
+        }
+        s.add_memory(None, "kept memory: prefers metric units", "user").unwrap();
+
+        let mem = s.add_memory(None, "secret memory quokkazebra4417 lives here", "user").unwrap();
+        let c = s.create_conversation(None, "chat", "Private").unwrap();
+        s.append_message(&c.id, NewMessage::new("user", "my private note narwhalfjord8812 for later")).unwrap();
+        let doc = s.add_document(None, None, "notes.txt", "text", 40, "0", 40, &[(0, "document text pangolinmesa3307 inside".to_string())]).unwrap();
+        let p = s.create_project("Side project", "").unwrap();
+        s.add_memory(Some(&p.id), "project memory axolotlridge5523", "user").unwrap();
+        s.add_document(Some(&p.id), None, "plan.txt", "text", 40, "1", 40, &[(0, "project document okapidelta9046 text".to_string())]).unwrap();
+        let markers = ["quokkazebra4417", "narwhalfjord8812", "pangolinmesa3307", "axolotlridge5523", "okapidelta9046"];
+        let before = database_bytes(&path);
+        assert!(markers.iter().all(|m| contains(&before, m)), "the test must first see every marker in the files");
+
+        s.delete_memory(&mem.id).unwrap();
+        s.delete_conversation(&c.id).unwrap();
+        s.delete_document(&doc.id).unwrap();
+        s.delete_project(&p.id).unwrap();
+        let after = database_bytes(&path);
+        for m in markers {
+            assert!(!contains(&after, m), "{m} is still in the database files after it was deleted");
+        }
+        assert!(contains(&after, "ordinary kept message number 39"), "kept content must survive");
+        assert!(s.search_messages("garden", 50).unwrap().len() == 40);
+        assert!(s.search_messages("narwhalfjord8812", 5).unwrap().is_empty());
+        drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

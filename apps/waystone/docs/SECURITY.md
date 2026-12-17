@@ -127,6 +127,14 @@ that it will run with your permissions.
   deleted one by one or all at once, and one switch stops them from being used.
 - Conversations, documents and projects can be deleted; deletion removes their passages
   and index entries too.
+- Deleted text does not linger in the database files. SQLite normally only marks deleted
+  rows as free space, and its write-ahead log and full-text index keep older copies, so
+  "deleted" text could be recovered from the files with a hex editor. Waystone turns on
+  `secure_delete` (freed space is overwritten with zeros), merges the full-text indexes and
+  empties the write-ahead log after every deletion you make. A test writes marked text,
+  deletes it and searches the raw files, including the log, for every marker
+  (`store::tests::deleted_content_is_scrubbed_from_the_database_files`). Without these steps,
+  five copies of one deleted line stayed in the files.
 - The data folder is created with owner-only permissions (`0700`), the database with
   `0600`.
 
