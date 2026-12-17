@@ -16,7 +16,7 @@ A 27B model in 7.7 GB. Catalogued from its publisher's files; not yet measured b
 | Architecture | Qwen3.8 27B transformer; weights constrained to {-1, 0, +1} |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 7.67 GB, SHA-256 `84496171ca79d4d33fb45612a2afd8303ec494baf916281023b7dc9cb3b3b9fa` |
-| Memory needed | about 7.8 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 7.9 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
 
 Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.

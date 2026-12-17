@@ -15,9 +15,9 @@ Downloads are in GB of 10^9 bytes; memory is in GB of 2^30 bytes, as operating s
 | [Cobble Ternary](bonsai2-4b-q2.md) | Cobble | Qwen/Qwen3.5-4B (PrismML (ternary re-training of Qwen3.5-4B)) | 1.21 GB | 1.6 GB | speed |
 | [Boulder](qwen3.5-9b-q4km.md) | Boulder | Qwen/Qwen3.5-9B (Alibaba Cloud (Qwen team)) | 5.68 GB | 5.8 GB | speed |
 | [Boulder Ternary](bonsai2-9b-q2.md) | Boulder | Qwen/Qwen3.5-9B (PrismML (ternary re-training of Qwen3.5-9B)) | 2.56 GB | 2.9 GB | speed |
-| [Flint](gpt-oss-20b-mxfp4.md) | Boulder | openai/gpt-oss-20b (OpenAI) | 12.11 GB | 11.7 GB | 1 evaluation run, speed |
-| [Boulder MoE](qwen3.6-35b-a3b-q2kxl.md) | Boulder | Qwen/Qwen3.6-35B-A3B (Alibaba Cloud (Qwen team)) | 12.29 GB | 12.1 GB | 1 evaluation run, speed |
-| [Summit Ternary](bonsai2.5-27b-q2.md) | Summit | Qwen/Qwen3.8-27B (PrismML (ternary re-training of Qwen3.8-27B)) | 7.67 GB | 7.8 GB | not yet |
-| [Summit](qwen3.8-27b-q4km.md) | Summit | Qwen/Qwen3.8-27B (Alibaba Cloud (Qwen team)) | 16.56 GB | 16.0 GB | not yet |
-| [Summit MoE](qwen3.6-35b-a3b-q4km.md) | Summit | Qwen/Qwen3.6-35B-A3B (Alibaba Cloud (Qwen team)) | 22.13 GB | 21.2 GB | not yet |
+| [Flint](gpt-oss-20b-mxfp4.md) | Boulder | openai/gpt-oss-20b (OpenAI) | 12.11 GB | 11.7 GB | 1 evaluation run, calibration, speed |
+| [Boulder MoE](qwen3.6-35b-a3b-q2kxl.md) | Boulder | Qwen/Qwen3.6-35B-A3B (Alibaba Cloud (Qwen team)) | 12.29 GB | 11.8 GB | 1 evaluation run, speed |
+| [Summit Ternary](bonsai2.5-27b-q2.md) | Summit | Qwen/Qwen3.8-27B (PrismML (ternary re-training of Qwen3.8-27B)) | 7.67 GB | 7.9 GB | not yet |
+| [Summit](qwen3.8-27b-q4km.md) | Summit | Qwen/Qwen3.8-27B (Alibaba Cloud (Qwen team)) | 16.56 GB | 16.2 GB | not yet |
+| [Summit MoE](qwen3.6-35b-a3b-q4km.md) | Summit | Qwen/Qwen3.6-35B-A3B (Alibaba Cloud (Qwen team)) | 22.13 GB | 21.0 GB | not yet |
 | [Quarry Embeddings](embeddinggemma-2-q8.md) | Tool | google/embeddinggemma-2 (Google) | 0.31 GB | 0.6 GB | speed |

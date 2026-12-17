@@ -16,7 +16,7 @@ Coding model for machines with 16 GB of memory: Qwen3.6-35B-A3B, 35B parameters 
 | Architecture | Qwen3.6 mixture-of-experts transformer, 35B total with about 3B active per token |
 | Context window | up to 262,144 tokens; Waystone starts it at 8,192 |
 | Download | 12.29 GB, SHA-256 `96b9c0af5c77a4ecaabe3983175112b5ece763261c1ece12b2494b692a70dad7` |
-| Memory needed | about 12.1 GB at the starting context (weights, context and working space; the app's own estimate) |
+| Memory needed | about 11.8 GB at the starting context (weights, context and working space; the app's own estimate) |
 | Can do | tools, thinking, json |
 
 Downloads are in GB of 10^9 bytes, as the hosting site lists them; memory is in GB of 2^30 bytes, as operating systems report it.

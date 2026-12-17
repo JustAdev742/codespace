@@ -37,6 +37,8 @@ Four CPU cores of a cloud Xeon, 16 GB of memory, no graphics card. These are the
 
 Raw results: `eval/results/gpt-oss-20b-mxfp4-low.jsonl`.
 
+On-device calibration, which the router learns from: 60 of 62 right (code 14/14, debug 9/10, extract 6/6, factual 4/4, grounded 6/6, instruct 6/6, math 6/6, reason 5/6, tools 4/4). Calibration runs the model through Waystone's checks, so it measures something different from the table above.
+
 ## Limits
 
 - Small open models make mistakes that frontier models do not, and they state wrong things as confidently as right ones. Check anything that matters.

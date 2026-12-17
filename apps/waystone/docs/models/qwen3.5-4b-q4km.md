@@ -37,7 +37,7 @@ Four CPU cores of a cloud Xeon, 16 GB of memory, no graphics card. These are the
 
 Raw results: `eval/results/q35-4b-q4km-direct.jsonl`.
 
-On-device calibration, which the router learns from: 45 of 50 right (code 4/6, debug 6/6, extract 6/6, factual 4/4, grounded 6/6, instruct 4/6, math 6/6, reason 5/6, tools 4/4). Calibration runs the model through Waystone's checks, so it measures something different from the table above.
+On-device calibration, which the router learns from: 57 of 62 right (code 11/14, debug 10/10, extract 6/6, factual 4/4, grounded 6/6, instruct 4/6, math 6/6, reason 6/6, tools 4/4). Calibration runs the model through Waystone's checks, so it measures something different from the table above.
 
 ## Limits
 
