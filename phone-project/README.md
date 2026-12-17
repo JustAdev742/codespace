@@ -108,7 +108,7 @@ All of this runs in software, and [Run it in software](#run-it-in-software) show
 | Page compressor | RTL against its golden model on 13 page types | Pass; 5 of 5 planted bugs. It loses to software lz4 (1.93× against 2.45×) and is kept as a negative result |
 | Integrated prototype SoC | A PicoRV32 control core running firmware, emulated flash, carousel, Lamina and the ternary path, in two simulators at five array sizes, with three aborted sweeps | Pass; 15 of 15 planted bugs |
 | XiangShan core | The generated core runs the same firmware with the weight path on its bus | 32 of 32 results equal the golden model in each of 4 sweeps; 2 aborted sweeps recover |
-| FPGA fit | Yosys and nextpnr for a Lattice ECP5-85F | With the ternary path: 4 × 2 takes 55% of the logic cells at 32.1 MHz, and 8 × 2 (the product's row count) takes 76% at 26.6 MHz against a 25 MHz target. 8 × 2 without it: 51% of the LUTs, 28.85 MHz (run before the abort and the register in front of Lamina). Never loaded on a board |
+| FPGA fit | Yosys and nextpnr for a Lattice ECP5-85F | With the ternary path: 4 × 2 takes 55% of the logic cells at 32.1 MHz, and 8 × 2 (the product's row count) takes 76% at 26.6 MHz against a 25 MHz target. 8 × 2 without it: 55% of the logic cells, 31.7 MHz. Never loaded on a board |
 | Boot ROM | RFC 8554 test vectors, host tests, QEMU | 22 of 22; seven tampered images refused |
 | Linux boot | ROM → loader → OpenSBI 1.7 → Linux 6.17 in QEMU, 8 harts, APLIC and IMSIC interrupts | 8 of 8 checks |
 | Linux driver | Linux 6.17 in QEMU driving the RTL itself through a co-simulation bridge | 43 of 43 checks, including recovery by abort; 17 of 17 planted faults |

@@ -8,17 +8,17 @@
   "chunks": 9,
   "pages_per_track": 3,
   "flash_pages_per_track": 16,
-  "firmware_bytes": 3748,
+  "firmware_bytes": 5260,
   "simulators": {
     "verilator": {
       "result": "PASS",
-      "detail": "cycles=59069",
-      "seconds": 7.5
+      "detail": "cycles=84151",
+      "seconds": 10.9
     },
     "icarus": {
       "result": "PASS",
-      "detail": "cycles=59069",
-      "seconds": 25.3
+      "detail": "cycles=84151",
+      "seconds": 48.8
     }
   },
   "firmware_console": [
@@ -29,6 +29,10 @@
     "flash page reads per track: 9 9 9 6",
     "scrub requested for tracks (bitmask): 7",
     "plane word-sets consumed by the NPU: 198",
+    "sweep one page short of its stream stalled, then aborted: block idle, 2 page reads counted per track",
+    "sweep aborted in mid-stream; the abort had ended before the next start",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "longest wait: 11 polls of the 2000 allowed",
     "PROTOTYPE PASS"
   ],
   "fpga": {
@@ -39,17 +43,17 @@
     "synthesis_cells": {
       "CCU2C": 6713,
       "DP16KD": 24,
-      "LUT4": 24243,
-      "TRELLIS_FF": 5083
+      "LUT4": 23427,
+      "TRELLIS_FF": 5602
     },
-    "fmax_mhz": 28.85,
+    "fmax_mhz": 31.73,
     "target_mhz": 25.0,
     "utilisation": {
-      "Total LUT4s": "42469/83640",
-      "Total DFFs": "5083/83640",
+      "Total LUT4s": "41653/83640",
+      "Total DFFs": "5602/83640",
       "DP16KD": "24/208",
       "MULT18X18D": "0/156",
-      "TRELLIS_COMB": "47025/83640"
+      "TRELLIS_COMB": "46209/83640"
     }
   }
 }

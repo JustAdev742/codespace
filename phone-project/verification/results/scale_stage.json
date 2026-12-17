@@ -22,7 +22,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=10 blocks=10 err=00000 cycles=168",
-     "seconds": 3.7
+     "seconds": 4.1
     },
     "icarus": {
      "result": "PASS",
@@ -46,12 +46,12 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=40 blocks=10 err=00000 cycles=417",
-     "seconds": 2.6
+     "seconds": 3.0
     },
     "icarus": {
      "result": "PASS",
      "detail": "beats=40 blocks=10 err=00000 cycles=418",
-     "seconds": 0.0
+     "seconds": 0.1
     }
    }
   },
@@ -70,7 +70,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=16 blocks=8 err=00000 cycles=207",
-     "seconds": 2.5
+     "seconds": 2.8
     },
     "icarus": {
      "result": "PASS",
@@ -118,7 +118,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=00000 cycles=124",
-     "seconds": 3.4
+     "seconds": 3.6
     },
     "icarus": {
      "result": "PASS",
@@ -142,7 +142,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=01000 cycles=68",
-     "seconds": 3.5
+     "seconds": 3.6
     },
     "icarus": {
      "result": "PASS",
@@ -166,7 +166,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=0 blocks=0 err=00001 cycles=20040",
-     "seconds": 2.5
+     "seconds": 2.9
     },
     "icarus": {
      "result": "PASS",
@@ -190,7 +190,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=15 blocks=15 err=00110 cycles=62",
-     "seconds": 3.3
+     "seconds": 3.7
     },
     "icarus": {
      "result": "PASS",
@@ -214,7 +214,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=00100 cycles=71",
-     "seconds": 3.3
+     "seconds": 3.8
     },
     "icarus": {
      "result": "PASS",
@@ -238,7 +238,7 @@
     "verilator": {
      "result": "PASS",
      "detail": "beats=3 blocks=3 err=10010 cycles=208",
-     "seconds": 3.4
+     "seconds": 4.0
     },
     "icarus": {
      "result": "PASS",
@@ -252,7 +252,7 @@
   "verilator": {
    "result": "PASS",
    "detail": "beats=40 blocks=10 err=00000 cycles=406",
-   "seconds": 0.0
+   "seconds": 0.1
   },
   "icarus": {
    "result": "PASS",

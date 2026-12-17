@@ -62,7 +62,8 @@ in both simulators.
 | 4 × 2 with the ternary path | Scale stage multiplying, adding and converting to FP32 in one clock | 39,814 LUT4, 6,534 carry cells, 7,227 flip-flops, 18 block RAMs | Routed at 67%, but 17.0 MHz: that one-clock path took 58.7 ns |
 | 4 × 2 with the ternary path | Unpacker's constant multiplies written with `*` | 31,768 LUT4, 518 multiplier blocks | **Failed:** synthesis put the 512 multiplies by 171 on multiplier blocks, 518 against the device's 156 |
 | 4 × 2, bit-plane path only | Before the ternary path (run on 2026-12-15) | 14,493 LUT4, 544 RAM cells (16 × 4), 3,515 flip-flops, 17 block RAMs | Routed: 25,231 of 83,640 LUT4 (30%); 37.8 MHz against the 25 MHz target |
-| **8 × 2** (the product's row count), bit-plane path only | Before the abort and the register in front of Lamina | 24,243 LUT4, 6,713 carry cells, 800 RAM cells, 5,083 flip-flops, 24 block RAMs | **Routed: 42,469 of 83,640 LUT4 (51%); 28.9 MHz against 25 MHz.** Needs nextpnr's `router2` (132 s): on the first run the default router had not finished after 20 minutes of routing |
+| **8 × 2** (the product's row count), bit-plane path only | **Current** | 23,427 LUT4, 6,713 carry cells, 800 RAM cells, 5,602 flip-flops, 24 block RAMs | **Routed: 41,653 of 83,640 LUT4 (50%; 55% of logic cells); 31.7 MHz against 25 MHz.** `router2`, 5.7 minutes; placement 1.6 minutes; slowest path: from the NPU's chunk register into its activation store (31.5 ns, 24.2 of it routing) |
+| 8 × 2, bit-plane path only | Before the abort and the register in front of Lamina | 24,243 LUT4, 6,713 carry cells, 800 RAM cells, 5,083 flip-flops, 24 block RAMs | **Routed: 42,469 of 83,640 LUT4 (51%); 28.9 MHz against 25 MHz.** Needs nextpnr's `router2` (132 s): on the first run the default router had not finished after 20 minutes of routing |
 | 8 × 2 with the ternary path | Unpacker before rev B.1 | 51,694 LUT4, 9,902 carry cells, 11,628 flip-flops, 27 block RAMs, 10 multiplier blocks | **Did not fit:** packed to 82,662 of 83,640 logic cells (99%); the placer was stopped after 4 minutes, still far from a legal placement |
 | 8 × 4 | Current | 36,845 LUT4, 12,549 carry cells, 1,056 RAM cells, 7,190 flip-flops, 24 block RAMs | **Does not route.** It packs to 92% of the logic cells; the default router was far from finishing after 19 minutes of routing, and `router2` stalled at about 19,000 overused wires after 20 passes and was stopped. This size passes in simulation; on an FPGA it needs a larger device |
 | 4 × 2 | Single-tree add unit, memories still in flip-flops | 67,911 LUT4, 36,277 flip-flops, 17 block RAMs | 90% of the LUT4s; stopped when the synthesis log showed the cause |
@@ -109,9 +110,10 @@ registered scale (8 × 2, 37.7 ns) and its FP32 conversion (4 × 2, 31.2 ns); in
 delay is routing. Place and route is not deterministic to a few per cent (see below), so the 6%
 margin is a margin, not a guarantee.
 
-The 8 × 2 build without the ternary path was run again on the final
-RTL: 28.9 MHz, where the run before gave 26.8 and the one before that 28.6, so place and route is
-not deterministic to that precision. The 8 × 4 row was not run again.
+The 8 × 2 build without the ternary path was run again on the current RTL: 31.7 MHz in 50% of the
+LUTs, where the runs before the register in front of Lamina gave 28.9, 26.8 and 28.6 MHz. Some of
+that gain may be place and route's own spread, which is a few per cent from run to run; the 8 × 4
+row was not run again.
 
 What the failed attempts found, in order of effect:
 
@@ -126,8 +128,10 @@ What the failed attempts found, in order of effect:
    emulated flash, so the 1 × 2 run failed in simulation. The flash is now sized from the
    configuration, and `soc/run_proto.py` simulates four other array sizes on every run.
 
-The critical path runs from a FIFO read pointer through the RAM read and the add tree to the
-first pipeline register, which is where a faster build would add a register stage.
+Without the ternary path the critical path used to run from a FIFO read pointer through the RAM
+read and the add tree to the first pipeline register. The register in front of Lamina now splits
+it, and the slowest path runs from the NPU's chunk register into its activation store (31.5 ns,
+24.2 ns of it routing).
 
 What this means for P2 and P3: an ECP5-85F is enough for the carousel, the control core and an
 8-row, 2-lane engine, the product's row count, with the ternary path at 25 MHz (76% of the logic

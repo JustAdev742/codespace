@@ -16,12 +16,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 5.2
+          "seconds": 10.7
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 3.6
+          "seconds": 4.7
         }
       }
     },
@@ -40,12 +40,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=48",
-          "seconds": 4.0
+          "seconds": 4.7
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=48",
-          "seconds": 3.0
+          "seconds": 3.3
         }
       }
     },
@@ -64,12 +64,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=32",
-          "seconds": 3.9
+          "seconds": 5.0
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=32",
-          "seconds": 2.5
+          "seconds": 2.9
         }
       }
     },
@@ -88,12 +88,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 3.7
+          "seconds": 5.3
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=64",
-          "seconds": 3.0
+          "seconds": 3.3
         }
       }
     },
@@ -112,12 +112,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=16",
-          "seconds": 4.5
+          "seconds": 5.4
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=16",
-          "seconds": 1.8
+          "seconds": 2.0
         }
       }
     },
@@ -136,12 +136,12 @@
         "verilator": {
           "result": "PASS",
           "detail": "checked=32 plane_words=72",
-          "seconds": 4.6
+          "seconds": 5.1
         },
         "icarus": {
           "result": "PASS",
           "detail": "checked=32 plane_words=72",
-          "seconds": 7.7
+          "seconds": 8.7
         }
       }
     }
@@ -155,7 +155,7 @@
     "icarus": {
       "result": "PASS",
       "detail": "checked=20532",
-      "seconds": 166.1
+      "seconds": 182.4
     }
   },
   "mutation_check": [
