@@ -119,6 +119,10 @@ Each of these needs something this workspace does not have:
 
 **Low**
 
+- In a window held upright and 800 px tall or less, or with Larger text, the tally sheet's Vote
+  buttons start below the window when the talk begins (in the runs measured, the campfire's
+  column ran 50-370 px past the window). The column scrolls to them, and the chat has already
+  given up all the room it can (`TESTING.md`, 7b).
 - In a window of 1024x600 or smaller (1280x577 with Larger text), the campfire poll's two cards and
   its rule can be taller than the room the stage has, and the stage scrolls inside its panel: by
   up to 62 px at 1024x600 and 210-300 px at 640x360, depending on the question, and by about 100-460 px

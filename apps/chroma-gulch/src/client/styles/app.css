@@ -576,7 +576,10 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
    column scrolls. It starts below the banner, so what scrolls up goes out of sight rather than over the banner. */
 @media (orientation: portrait) and (max-width: 900px) {
   .campui { display: flex; flex-direction: column; gap: 0.6rem; top: var(--sheet-top); padding-top: 0; padding-bottom: max(2vh, env(safe-area-inset-bottom)); overflow-y: auto; }
-  .camp-talk { flex: none; height: calc(22vh + 2.4rem); min-height: 0; } /* the chat at a height of its own, in the column: a new line, or the chat opening, moves nothing under it */
+  /* the chat at a height of its own, in the column: a new line, or the chat opening, moves nothing under it. It gives up
+     room to the sheet below it, down to a few lines, rather than push the Vote buttons out of the window: its height
+     follows the window and the other cards, never what is said */
+  .camp-talk, .camp-talk:has(> .hud-chat.open) { flex: 0 1 calc(22vh + 2.4rem); min-height: 7rem; }
   .camp-secret { width: auto; margin: 0; flex: none; }
   .camp-sheet { align-self: stretch; max-height: none; flex: 0 1 auto; min-height: 4rem; }
   .camp-bottom { flex: none; }
@@ -586,7 +589,9 @@ label.lbl { display: block; font-size: 0.78rem; letter-spacing: 0.16em; text-tra
   .hud.camp .hud-center { left: 0; }
   /* a window: the night's business first, under the card, and the whole sheet below it rather than a sliver of it.
      campfire.js puts the page in the same order, so Tab goes the way it is drawn */
-  :root:not(.touch) .camp-bottom { order: 1; }
+  :root:not(.touch) .camp-bottom { display: contents; } /* its talk and stage stand in the column themselves, so the talk can make room */
+  :root:not(.touch) .camp-talk, :root:not(.touch) .camp-stage { order: 1; }
+  :root:not(.touch) .camp-stage { flex: none; }
   :root:not(.touch) .camp-sheet { order: 2; flex: none; }
   :root.touch.phone .campui { top: calc(var(--sheet-top) + var(--tbar-h, 46px) + 8px); } /* the banner sits under the top buttons */
   #ui > .campui { pointer-events: auto; } /* it scrolls: a finger or a wheel between its cards moves it too, rather than falling through to the valley */
