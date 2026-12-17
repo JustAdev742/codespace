@@ -16,8 +16,12 @@ import './styles/pages.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { IN_BROWSER } from './api/client';
 import { App } from './App';
 import { startApp } from './state/app';
+
+// The web app's phone layout, service worker and updates. Not in the desktop bundle.
+if (IN_BROWSER) void import('./web').then((web) => web.startWeb());
 
 void startApp();
 

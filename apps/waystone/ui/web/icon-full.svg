@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Full-bleed square for platforms that cut their own shape: the iPhone's Home Screen
+       (apple-touch-icon) and Android's maskable icons. The stones are drawn smaller (scale set by
+       scripts/web-icons.mjs) so they stay inside the safe zone, a circle of 80% of the width. -->
+  <rect width="32" height="32" fill="#EFE9DD"/>
+  <g id="stones" transform="translate(16 16.9) scale(SCALE) translate(-16 -16.9)">
+    <path d="M6.5 25.2c0-2.3 2.6-3.7 9.6-3.7s9.4 1.5 9.4 3.6c0 1.6-2.4 2.4-9.5 2.4s-9.5-.8-9.5-2.3Z" fill="#6B6456"/>
+    <path d="M9.4 17.6c0-2.2 2.2-3.5 6.8-3.5s6.6 1.4 6.6 3.4c0 1.7-2 2.7-6.7 2.7s-6.7-1-6.7-2.6Z" fill="#8A7F6C"/>
+    <path d="M12 10.5c0-2.3 1.6-4.3 4.3-4.3s4 2 4 4.1c0 1.7-1.5 2.6-4.2 2.6S12 12 12 10.5Z" fill="#A2472A"/>
+  </g>
+</svg>

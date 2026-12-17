@@ -10,8 +10,8 @@ import { Dialog, Menu, MenuItem, MenuLabel, MenuSeparator } from '../../componen
 import { ConfirmDialog, Empty, ErrorNote, Spinner } from '../../components/ui';
 import { formatDate, formatTime, groupByRecency, recencyGroup } from '../../lib/format';
 import { useAction, useDebounced, useLoad } from '../../lib/hooks';
-import { linkProps, navigate, pathFor } from '../../lib/router';
-import { bumpConversations, setCurrentProject, toast, toastError, useApp } from '../../state/app';
+import { linkProps, navigate, pathFor, urlFor } from '../../lib/router';
+import { bumpConversations, setCurrentProject, toast, toastError, useApp, useCapability } from '../../state/app';
 import { forgetChat, setConversation } from '../../state/chat';
 
 const STUDIO_NOUN: Record<Studio, string> = { chat: 'conversation', research: 'research thread', create: 'piece', code: 'coding session' };
@@ -287,6 +287,8 @@ export function ConversationList({ studio, currentId, onNavigate }: Conversation
   const projects = useApp((state) => state.projects);
   const rev = useApp((state) => state.conversationsRev);
   const busy = useApp((state) => state.status?.busy);
+  // Waypoint capsules are a desktop feature; Markdown export works everywhere.
+  const capsules = useCapability('capsules');
   const [query, setQuery] = useState('');
   const debounced = useDebounced(query.trim(), 250);
   const list = useLoad(() => ep.listConversations({ studio, project: projectId, limit: 200 }), [studio, projectId, rev]);
@@ -364,7 +366,7 @@ export function ConversationList({ studio, currentId, onNavigate }: Conversation
                     <li key={hit.message_id}>
                       <a
                         className="convitem convitem--hit"
-                        href={pathFor('chat', hit.conversation_id)}
+                        href={urlFor(pathFor('chat', hit.conversation_id))}
                         onClick={(event) => {
                           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                           event.preventDefault();
@@ -443,9 +445,11 @@ export function ConversationList({ studio, currentId, onNavigate }: Conversation
                           <MenuItem onSelect={() => void exportMarkdown(conversation)} icon={<Download className="icon" aria-hidden />}>
                             Export as Markdown
                           </MenuItem>
-                          <MenuItem onSelect={() => setExporting(conversation)} icon={<Download className="icon" aria-hidden />}>
-                            Export as a capsule
-                          </MenuItem>
+                          {capsules && (
+                            <MenuItem onSelect={() => setExporting(conversation)} icon={<Download className="icon" aria-hidden />}>
+                              Export as a capsule
+                            </MenuItem>
+                          )}
                           <MenuSeparator />
                           <MenuItem danger onSelect={() => setDeleting(conversation)} icon={<Trash2 className="icon" aria-hidden />}>
                             Delete
@@ -461,12 +465,14 @@ export function ConversationList({ studio, currentId, onNavigate }: Conversation
         )}
       </div>
 
-      <div className="convlist__foot">
-        <button type="button" className="btn btn--ghost btn--sm btn--block" onClick={() => setImporting(true)}>
-          <Upload className="icon icon--sm" aria-hidden />
-          Open a capsule
-        </button>
-      </div>
+      {capsules && (
+        <div className="convlist__foot">
+          <button type="button" className="btn btn--ghost btn--sm btn--block" onClick={() => setImporting(true)}>
+            <Upload className="icon icon--sm" aria-hidden />
+            Open a capsule
+          </button>
+        </div>
+      )}
 
       <RenameDialog conversation={renaming} onClose={() => setRenaming(null)} />
       <MoveDialog conversation={moving} onClose={() => setMoving(null)} />

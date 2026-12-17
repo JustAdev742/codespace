@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, CircleAlert, Copy, Info, X } from 'lucide-react';
+import { Check, CircleAlert, Copy, Info, Monitor, X } from 'lucide-react';
 import { dismissToast, useApp } from '../state/app';
 import { useAction, useCopied } from '../lib/hooks';
 import { Dialog } from './overlay';
@@ -141,6 +141,20 @@ export function UnavailableNote({ what }: { what: string }) {
     <div className="notice" role="status">
       <Info className="icon" aria-hidden />
       <div>{what} is not available in this build of Waystone. The rest of the interface works as usual.</div>
+    </div>
+  );
+}
+
+/** Where a feature needs the desktop app (the web app cannot open folders or run code): what
+ *  it is and why, in place of a control that would fail. */
+export function DesktopOnly({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="notice notice--desktop" role="note">
+      <Monitor className="icon" aria-hidden />
+      <div>
+        <strong>{title}</strong>
+        {children ? <> {children}</> : null}
+      </div>
     </div>
   );
 }

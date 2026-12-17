@@ -944,9 +944,9 @@ details[open] > summary .thinking__chev {
 }
 
 @media (max-width: 699px) {
+  /* The bottom navigation below keeps clear of the home indicator. */
   .composer {
     padding: 0 var(--s-3) var(--s-2);
-    padding-bottom: max(var(--s-2), env(safe-area-inset-bottom));
   }
 
   .composer__sendlabel {

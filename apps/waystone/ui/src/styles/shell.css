@@ -973,6 +973,10 @@
   line-height: var(--leading-snug);
 }
 
+.install__detail--caution {
+  color: var(--ochre-ink);
+}
+
 .install--active {
   padding: var(--s-3);
   border: 1px solid var(--ochre);

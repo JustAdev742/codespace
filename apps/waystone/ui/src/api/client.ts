@@ -1,7 +1,18 @@
 // Same-origin access to the local API. Nothing in this file (or anywhere in the app) talks
 // to another host: every request goes to the server that served this page.
+//
+// The web build (VITE_WAYSTONE_TARGET=web) has no server: the same API is answered inside this
+// browser by src/local, which is loaded on first use. The desktop build never includes it.
 
 import { readSse, type SseSink } from './sse';
+
+/** True in the web build: the API runs in this browser instead of on a local server. */
+export const IN_BROWSER = import.meta.env.VITE_WAYSTONE_TARGET === 'web';
+
+function transport(path: string, init: RequestInit): Promise<Response> {
+  if (IN_BROWSER) return import('../local').then((local) => local.localFetch(path, init));
+  return fetch(path, init);
+}
 
 const TOKEN_KEY = 'waystone.token';
 
@@ -60,7 +71,8 @@ function safeDecode(value: string): string {
 }
 
 export function hasToken(): boolean {
-  return !!token;
+  // The web build has no server to authenticate to.
+  return IN_BROWSER || !!token;
 }
 
 export function forgetToken(): void {
@@ -157,7 +169,7 @@ async function send(path: string, options: RequestOptions, accept: string): Prom
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(options.body);
   }
-  const response = await fetch(path, {
+  const response = await transport(path, {
     method: options.method ?? 'GET',
     headers,
     body,

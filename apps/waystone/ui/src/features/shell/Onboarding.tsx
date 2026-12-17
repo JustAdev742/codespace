@@ -2,13 +2,13 @@
 
 import { Check } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { errorMessage } from '../../api/client';
+import { errorMessage, IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { ModelView } from '../../api/types';
 import { ErrorNote, Spinner } from '../../components/ui';
 import { useAction } from '../../lib/hooks';
 import { navigate } from '../../lib/router';
-import { chatModels, dismissSetup, refreshModels, refreshStatus, updateSettings, useApp } from '../../state/app';
+import { chatModels, dismissSetup, refreshModels, refreshStatus, updateSettings, useApp, useCapability, useInBrowser } from '../../state/app';
 import { StoneGlyph, TierScale, Waymark } from '../chat/Trail';
 import { DeviceFacts, FitBadge, InstallControl, ModelInside, SourceLink, VerifiedBadge, deviceClassLabel, sizeLine, speedLine, tierName } from '../models/parts';
 
@@ -88,6 +88,10 @@ function ImportByPath() {
 
 export function Onboarding() {
   const status = useApp((state) => state.status);
+  const inBrowser = useInBrowser();
+  // Fixed at build time, so the desktop build carries none of the web app's wording.
+  const web = IN_BROWSER && inBrowser;
+  const canImport = useCapability('import_model');
   const models = useApp((state) => state.models);
   const modelsError = useApp((state) => state.modelsError);
   const [error, setError] = useState<string | null>(null);
@@ -126,10 +130,16 @@ export function Onboarding() {
             <span className="brandname brandname--lg">Waystone</span>
           </div>
           <h1 className="setup__title">Answers made on this device, and checked where they can be.</h1>
-          <p className="setup__lede">
-            Waystone runs open language models entirely on this device, with no account, no cloud and no telemetry. For each request it starts with the smallest model likely to get it right, checks the draft where a check exists, and moves to a
-            larger model only when a check fails.
-          </p>
+          {web ? (
+            <p className="setup__lede">
+              Waystone runs open language models entirely on this device, inside this browser, with no account, no cloud and no telemetry. One model answers each message: the one your answer mode and this device's memory allow.
+            </p>
+          ) : (
+            <p className="setup__lede">
+              Waystone runs open language models entirely on this device, with no account, no cloud and no telemetry. For each request it starts with the smallest model likely to get it right, checks the draft where a check exists, and moves to a
+              larger model only when a check fails.
+            </p>
+          )}
         </header>
 
         <section className="setup__section" aria-labelledby="setup-device">
@@ -157,9 +167,16 @@ export function Onboarding() {
           <h2 id="setup-models" className="setup__h">
             Models for this device
           </h2>
-          <p className="setup__note">
-            The names are roles. Each card says which open model is inside. Installing downloads the file from huggingface.co; that is the only time Waystone uses the network, and every request is listed under Privacy.
-          </p>
+          {web ? (
+            <p className="setup__note">
+              The names are roles. Each card says which open model is inside. Installing downloads the file from huggingface.co into this browser's storage. Apart from loading the app itself from its own site, that is the only time Waystone uses
+              the network, and every download is listed under Privacy.
+            </p>
+          ) : (
+            <p className="setup__note">
+              The names are roles. Each card says which open model is inside. Installing downloads the file from huggingface.co; that is the only time Waystone uses the network, and every request is listed under Privacy.
+            </p>
+          )}
           {models === null && !modelsError && <Spinner label="Reading the model catalog" />}
           {modelsError && <ErrorNote onRetry={() => void refreshModels()}>{modelsError}</ErrorNote>}
           {installed.length > 0 && (
@@ -184,8 +201,12 @@ export function Onboarding() {
               </ul>
             </>
           )}
-          {models !== null && installed.length === 0 && recommended.length === 0 && <p className="setup__note">The catalog has no recommendation for this device. You can add a model file of your own below, or choose from the full list under Models later.</p>}
-          <ImportByPath />
+          {models !== null && installed.length === 0 && recommended.length === 0 && (
+            <p className="setup__note">
+              {canImport ? 'The catalog has no recommendation for this device. You can add a model file of your own below, or choose from the full list under Models later.' : 'The catalog has no recommendation for this device. You can choose from the full list under Models.'}
+            </p>
+          )}
+          {canImport && <ImportByPath />}
         </section>
 
         <footer className="setup__foot">

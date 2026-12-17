@@ -3,13 +3,13 @@
 
 import { CircleStop, Gauge, Power, PowerOff, Target, Trash2 } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
-import { errorMessage } from '../../api/client';
+import { errorMessage, IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { CalibrationRow, LoadedInfo, ModelView, Status, Tier } from '../../api/types';
-import { ConfirmDialog, Empty, ErrorNote, Progress, Spinner, UnavailableNote } from '../../components/ui';
+import { ConfirmDialog, DesktopOnly, Empty, ErrorNote, Progress, Spinner, UnavailableNote } from '../../components/ui';
 import { capitalize, formatBytes, formatDate, formatDuration, formatMb, formatParamCount, heldMb, formatTps, plural } from '../../lib/format';
 import { useAction, useLoad } from '../../lib/hooks';
-import { noteCalibration, refreshModels, refreshStatus, toast, useApp, type CalibrationProgress } from '../../state/app';
+import { noteCalibration, refreshModels, refreshStatus, toast, useApp, useCapability, useInBrowser, type CalibrationProgress } from '../../state/app';
 import { strategyLabel } from '../../state/route';
 import { StoneGlyph } from '../chat/Trail';
 import { Page, Section } from '../shell/Chrome';
@@ -221,6 +221,9 @@ interface ModelCardProps {
 
 function ModelCard({ model, status, measured, labels, calibration, calibrating, calibrationUnavailable, heading: Heading }: ModelCardProps) {
   const loadingNow = useApp((state) => state.loadingModels.includes(model.id));
+  const canMeasure = useCapability('measure');
+  // Files the app downloaded itself are deleted with the model; a file added from a path stays.
+  const ownsFile = !useCapability('import_model') || Boolean(model.path && status.models_dir && model.path.startsWith(status.models_dir));
   const download = useDownload(model);
   const [removing, setRemoving] = useState(false);
   const headingId = useId();
@@ -320,7 +323,7 @@ function ModelCard({ model, status, measured, labels, calibration, calibrating, 
                 {load.busy || loadingNow ? 'Loading…' : 'Load now'}
               </button>
             )}
-            {model.role === 'chat' && (
+            {model.role === 'chat' && canMeasure && (
               <button type="button" className="btn btn--sm" onClick={() => void measure.run()} disabled={busy}>
                 <Gauge className="icon icon--sm" aria-hidden />
                 {measure.busy ? 'Measuring…' : model.assessment.tps_is_measured ? 'Measure again' : 'Measure speed'}
@@ -363,9 +366,7 @@ function ModelCard({ model, status, measured, labels, calibration, calibrating, 
           await Promise.all([refreshModels(), refreshStatus().catch(() => undefined)]);
         }}
       >
-        {model.path && status.models_dir && model.path.startsWith(status.models_dir)
-          ? `The file (${formatBytes(model.file.bytes)}) is deleted from this device. You can download it again later.`
-          : 'Waystone forgets this file. The file itself stays where it is on this device.'}
+        {ownsFile ? `The file (${formatBytes(model.file.bytes)}) is deleted from this device. You can download it again later.` : 'Waystone forgets this file. The file itself stays where it is on this device.'}
         {loaded ? ' The model is loaded now; it is unloaded first.' : ''}
       </ConfirmDialog>
     </li>
@@ -490,6 +491,11 @@ const TIER_ORDER: Tier[] = ['pebble', 'cobble', 'boulder', 'summit', 'tool'];
 
 export default function ModelsPage() {
   const status = useApp((state) => state.status);
+  const inBrowser = useInBrowser();
+  // Fixed at build time, so the desktop build carries none of the web app's wording.
+  const web = IN_BROWSER && inBrowser;
+  const canCalibrate = useCapability('calibration');
+  const canImport = useCapability('import_model');
   const models = useApp((state) => state.models);
   const modelsError = useApp((state) => state.modelsError);
   const calibration = useApp((state) => state.calibration);
@@ -518,7 +524,7 @@ export default function ModelsPage() {
       labels={labels}
       calibration={calibration[model.id] ?? null}
       calibrating={calibrating}
-      calibrationUnavailable={rows.unavailable}
+      calibrationUnavailable={rows.unavailable || !canCalibrate}
     />
   );
 
@@ -552,7 +558,14 @@ export default function ModelsPage() {
       </Section>
 
       <Section title="The family of sizes">
-        <p className="section__lede">For each request the router starts with the smallest model that is likely to succeed, checks the draft, and moves up a size only when a check fails.</p>
+        {web ? (
+          <p className="section__lede">
+            In the web app one model answers each message: Speed mode uses the smallest installed model, Balanced the largest that fits comfortably in memory, and Max the largest that fits at all. Checking a draft and moving up a size when the
+            check fails, measuring speed and calibration need the desktop app.
+          </p>
+        ) : (
+          <p className="section__lede">For each request the router starts with the smallest model that is likely to succeed, checks the draft, and moves up a size only when a check fails.</p>
+        )}
         <ul className="tiers">
           {TIERS.map((entry) => (
             <li key={entry.tier} className={`tier${entry.tier === status.recommended_tier ? ' tier--here' : ''}`}>
@@ -570,7 +583,7 @@ export default function ModelsPage() {
 
       {modelsError && !models && <ErrorNote onRetry={() => void refreshModels()}>{modelsError}</ErrorNote>}
       {!models && !modelsError && <Spinner label="Reading the model list" />}
-      {rows.unavailable && models && <UnavailableNote what="Calibration" />}
+      {rows.unavailable && canCalibrate && models && <UnavailableNote what="Calibration" />}
 
       {models && (
         <>
@@ -603,7 +616,11 @@ export default function ModelsPage() {
           </Section>
 
           <Section title="Add a model file of your own">
-            <ImportForm />
+            {canImport ? (
+              <ImportForm />
+            ) : (
+              <DesktopOnly title="Adding a model file of your own needs the desktop app.">The web app installs the catalog's models, each checked against its published SHA-256 while it downloads.</DesktopOnly>
+            )}
           </Section>
         </>
       )}

@@ -250,10 +250,22 @@ export function RouteDetails({ card, focusSource, passages = false }: { card: Ro
             <dd>{by}</dd>
           </>
         )}
-        <dt>Read as</dt>
-        <dd>
-          {card.kind_label} · {difficultyLabel(card.difficulty).toLowerCase()} · {modeLabel(card.mode)} mode
-        </dd>
+        {card.classified === false ? (
+          <>
+            {/* Not classified (the web app): the kind comes from the studio, and no difficulty was judged. */}
+            <dt>Treated as</dt>
+            <dd>
+              {card.kind_label}, from the studio it was asked in · {modeLabel(card.mode)} mode
+            </dd>
+          </>
+        ) : (
+          <>
+            <dt>Read as</dt>
+            <dd>
+              {card.kind_label} · {difficultyLabel(card.difficulty).toLowerCase()} · {modeLabel(card.mode)} mode
+            </dd>
+          </>
+        )}
         <dt>Took</dt>
         <dd className="num">
           {formatDuration(card.total_ms)} · {tokenLine(card)}
@@ -284,12 +296,12 @@ export function RouteDetails({ card, focusSource, passages = false }: { card: Ro
         ) : (
           <p className="routecard__muted">The router left no notes for this plan.</p>
         )}
-        {card.expected_p > 0 && (
+        {card.classified !== false && card.expected_p > 0 && (
           <p className="routecard__muted num">
             Before starting, the plan was expected to succeed about {formatPercent(card.expected_p)} of the time in roughly {formatSeconds(card.expected_seconds)}.
           </p>
         )}
-        {card.considered.length > 0 && (
+        {card.classified !== false && card.considered.length > 0 && (
           <>
             <p className="routecard__label" id={consideredId}>
               Models considered

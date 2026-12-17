@@ -23,7 +23,8 @@ it is expected to pay off. "Done" means it ran and was tested or measured. Numbe
 | Interface | See `MEASUREMENTS.md` for what was verified in a browser | One responsive web build |
 | Windows and macOS | Prototype | Built and smoke-tested in CI; not used interactively; no Windows sandbox |
 | Native desktop window (Tauri 2) | Planned | The program already has the flag the shell needs to own its lifetime |
-| Android, iOS | Planned | Not built; see "Mobile" below |
+| Web app for phones (iPhone via Add to Home Screen) | Prototype | llama.cpp in WebAssembly, offline, updates itself; tested in Chromium only, not on a phone (`WEB.md`) |
+| Native Android and iOS apps | Planned | Not built; see "Mobile" below |
 | GPU acceleration | Prototype | The engine supports it and Waystone passes the setting through; not measured here (no graphics card) |
 | Encryption at rest | Planned | |
 | Voice, images, video | Planned | Optional model roles; nothing built |
@@ -49,7 +50,14 @@ it is expected to pay off. "Done" means it ran and was tested or measured. Numbe
 
 ## Mobile
 
-The mobile build is a port, not a repackaging. The plan, in order:
+The web app (`WEB.md`) is what runs on phones today: the same interface, with llama.cpp
+compiled to WebAssembly in the browser. It is limited to models up to 1.3 GB and to the
+completeness check, and it has not been measured on a phone. The first step for it is to
+run it on an iPhone 14 Pro: installation, threads (whether Safari honours the isolation
+headers the service worker adds), load time, tokens per second and memory, and what
+happens when a model does not fit.
+
+The native mobile build is a port, not a repackaging. The plan, in order:
 
 1. **Engine in-process.** Implement the `Engine` trait over llama.cpp as a linked library
    (the `llama-cpp-2` crate). Android does not let an application execute a downloaded

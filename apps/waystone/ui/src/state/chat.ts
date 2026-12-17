@@ -306,6 +306,15 @@ export function clearDraft(key: string): void {
   draftStore(key).set((draft) => ({ ...draft, text: '', attachments: [], notes: [], pin: null, uploads: [] }));
 }
 
+/** Whether any composer holds text or attachments not sent yet (a reload would lose them). */
+export function hasUnsentDrafts(): boolean {
+  for (const store of drafts.values()) {
+    const draft = store.get();
+    if (draft.text.trim() !== '' || draft.attachments.length > 0) return true;
+  }
+  return false;
+}
+
 export function moveDraft(from: string, to: string): void {
   const draft = draftStore(from).get();
   draftStore(to).set(draft);

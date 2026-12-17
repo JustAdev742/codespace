@@ -11,7 +11,8 @@ What exists and what does not:
 | Linux x86_64 | Built, tested and measured by this project |
 | Windows x86_64 | Built by CI; the program starts and reports the hardware on a CI machine. Not used interactively by this project. No sandbox yet, so model-written code is not executed for checks and every agent command asks |
 | macOS arm64 | Built by CI; the program starts and reports the hardware on a CI machine. Not used interactively by this project |
-| Android, iOS | Not built. See `ROADMAP.md` |
+| iPhone, iPad (web app) | Installs from Safari with Add to Home Screen; the models run in the browser. Tested in Chromium at phone size, not on a device. See `WEB.md` |
+| Android | No native app. The web app should work in Chrome but has not been tested there |
 
 There are no installers yet. You build the program, or take it from the Artifacts of the
 "Waystone" workflow run for a commit.

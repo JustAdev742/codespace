@@ -1,0 +1,174 @@
+/* The web app on a phone. Only in the web build: src/web/index.ts sets html[data-web].
+ *
+ * The page is sized to what is visible (--vvh, --vvt, --vvb from src/web/viewport.ts), so the
+ * on-screen keyboard never covers the composer; nothing sits under the status bar, the Dynamic
+ * Island or the home indicator; and the notices (update ready, install, a model that did not fit)
+ * float over the screen without moving it. */
+
+html[data-web] body {
+  position: fixed;
+  inset: 0;
+}
+
+html[data-web] #root {
+  position: fixed;
+  top: var(--vvt, 0px);
+  right: 0;
+  left: 0;
+  height: var(--vvh, 100%);
+  /* The status bar's area takes the top bar's colour. */
+  padding-top: env(safe-area-inset-top);
+  background: var(--surface);
+}
+
+/* ---- while the on-screen keyboard is open ---- */
+
+/* The bottom navigation steps aside, so the composer sits right above the keyboard. */
+html[data-web][data-keyboard] .bottomnav,
+html[data-web][data-keyboard] .webbanners {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  /* Sheets and dialogs rise from the keyboard's edge, not from behind it. */
+  html[data-web][data-keyboard] .dialog,
+  html[data-web][data-keyboard] .sheet--bottom {
+    bottom: var(--vvb, 0px);
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    padding-bottom: 0;
+  }
+
+  html[data-web][data-keyboard] .sheet--left,
+  html[data-web][data-keyboard] .sheet--right {
+    top: var(--vvt, 0px);
+    bottom: var(--vvb, 0px);
+  }
+
+  html[data-web][data-keyboard] .toasts {
+    bottom: calc(var(--vvb, 0px) + var(--s-3));
+  }
+}
+
+/* ---- notices ---- */
+
+.webbanners {
+  position: fixed;
+  z-index: var(--z-banner);
+  top: calc(env(safe-area-inset-top) + var(--topbar-h) + var(--s-3));
+  right: max(var(--s-4), env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  width: min(26rem, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.webbanners:empty {
+  display: none;
+}
+
+/* On a phone they sit at the bottom, over the navigation's edge: within reach of a thumb, and
+   near Safari's toolbar, which the install steps point to. */
+@media (max-width: 699px) {
+  .webbanners {
+    top: auto;
+    right: max(var(--s-3), env(safe-area-inset-right));
+    bottom: calc(env(safe-area-inset-bottom) + var(--s-3));
+    left: max(var(--s-3), env(safe-area-inset-left));
+    width: auto;
+  }
+
+  .app[data-layout='phone'] ~ .webbanners {
+    bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + var(--s-3));
+  }
+}
+
+.webbanner {
+  position: relative;
+  display: flex;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-overlay);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  pointer-events: auto;
+  animation: toast-in var(--dur-3) var(--ease-out);
+}
+
+.webbanner--caution {
+  border-color: transparent;
+  background: var(--ochre-wash);
+}
+
+.webbanner__icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--clay-ink);
+}
+
+.webbanner--caution .webbanner__icon {
+  color: var(--ochre-ink);
+}
+
+.webbanner__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.webbanner--install .webbanner__body {
+  padding-right: var(--s-8);
+}
+
+.webbanner__title {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: var(--leading-snug);
+}
+
+.webbanner__text {
+  color: var(--ink-2);
+}
+
+.webbanner--caution .webbanner__text {
+  color: var(--ink);
+}
+
+.webbanner__steps {
+  display: grid;
+  gap: var(--s-1);
+  padding-left: 1.25em;
+  list-style: decimal;
+}
+
+/* Safari's own button, drawn inside the sentence that names it. */
+.webbanner__glyph {
+  display: inline-block;
+  vertical-align: -2px;
+  margin: 0 0.125em;
+}
+
+.webbanner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.webbanner__close {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .webbanner {
+    animation: none;
+  }
+}

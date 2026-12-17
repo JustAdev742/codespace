@@ -8,6 +8,7 @@ import type { DocumentInfo, Message, Studio } from '../../api/types';
 import { CloseButton } from '../../components/overlay';
 import { Empty, Spinner, Tabs, tabPanelProps, type TabItem } from '../../components/ui';
 import { formatBytes, formatTime, plural } from '../../lib/format';
+import { useCapability } from '../../state/app';
 import type { ChatState } from '../../state/chat';
 import { DocumentPreview } from '../library/DocumentPreview';
 import { RouteDetails, SourcesList } from './RouteCard';
@@ -51,6 +52,8 @@ const TABS: Record<Studio, TabItem<PanelTab>[]> = {
     { id: 'route', label: 'Route' },
   ],
 };
+
+const FOLDER_TABS: readonly PanelTab[] = ['tree', 'run', 'changes'];
 
 export function defaultPanelTab(studio: Studio): PanelTab {
   return TABS[studio][0]!.id;
@@ -119,7 +122,10 @@ export interface PanelProps {
 
 export function Panel({ studio, chat, state, onChange, onClose, workspaceId }: PanelProps) {
   const idBase = useId();
-  const tabs = TABS[studio];
+  const documents = useCapability('documents');
+  const workspaces = useCapability('workspaces');
+  // Without a library there are no sources or attached files; without folders, no folder tabs.
+  const tabs = TABS[studio].filter((item) => (documents || (item.id !== 'sources' && item.id !== 'files')) && (workspaces || !FOLDER_TABS.includes(item.id)));
   const tab = tabs.some((item) => item.id === state.tab) ? state.tab : tabs[0]!.id;
   const messages = chat?.messages ?? [];
   const answers = messages.filter((message) => message.role === 'assistant');

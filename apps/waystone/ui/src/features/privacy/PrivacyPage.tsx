@@ -3,12 +3,13 @@
 
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
+import { IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { AuditRow, EgressRow } from '../../api/types';
 import { ConfirmDialog, Empty, ErrorNote, Spinner, ToggleRow } from '../../components/ui';
 import { capitalize, formatBytes, formatDateTime } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
-import { activeDownloads, bumpConversations, refreshProjects, refreshStatus, setCurrentProject, toast, toastError, updateSettings, useApp } from '../../state/app';
+import { activeDownloads, bumpConversations, refreshProjects, refreshStatus, setCurrentProject, toast, toastError, updateSettings, useApp, useInBrowser } from '../../state/app';
 import { forgetAllChats } from '../../state/chat';
 import { Page, Section } from '../shell/Chrome';
 
@@ -102,7 +103,23 @@ function AuditTable({ rows }: { rows: AuditRow[] }) {
   );
 }
 
+// The web app's wording: it runs in a browser, has no documents, and the browser itself loads
+// and updates the app from its site, which Waystone's ledger cannot see.
+const WEB = {
+  intro: 'Waystone runs on this device, inside this browser. There is no account and nothing is sent anywhere to produce an answer. This page shows what it promises and gives you the records to check it.',
+  offlineOn: 'It is on: Waystone downloads nothing and does not check for app updates. Your browser may still ask this site for a newer version of the app when you open it.',
+  offlineOff: 'It is off: apart from this site, which serves the app and its updates, the only requests Waystone makes are model downloads from huggingface.co, and only when you press Install.',
+  egress: 'Every model download Waystone started, the server Hugging Face sent it on to, and every download it blocked. Loading and updating the app from its own site is done by the browser and is not listed.',
+  audit: 'Decisions recorded in this browser: offline mode switched on or off, memories cleared, a model the browser could not load, and deleting everything, with who decided.',
+  erase: 'Deletes every conversation, project and memory, and both ledgers above, from this browser. Installed models and your settings are kept; remove models one by one under Models.',
+  confirm: 'All conversations, projects, memories and both ledgers will be deleted. Models and settings stay. This cannot be undone.',
+  done: 'Conversations, projects, memories and both ledgers were deleted.',
+};
+
 export default function PrivacyPage() {
+  const inBrowser = useInBrowser();
+  // Fixed at build time, so the desktop build carries none of the web app's wording.
+  const web = IN_BROWSER && inBrowser;
   const offline = useApp((state) => state.status?.offline ?? false);
   const downloading = useApp((state) => activeDownloads(state).length);
   const approvals = useApp((state) => state.approvals.length);
@@ -117,12 +134,12 @@ export default function PrivacyPage() {
     bumpConversations();
     await Promise.all([refreshProjects(), refreshStatus().catch(() => undefined)]);
     privacy.reload();
-    toast('Conversations, projects, documents, memories and both ledgers were deleted.', 'success');
+    toast(web ? WEB.done : 'Conversations, projects, documents, memories and both ledgers were deleted.', 'success');
   };
 
   const data = privacy.data;
   return (
-    <Page title="Privacy" intro={<p>Waystone runs on this device. There is no account and nothing is sent anywhere to produce an answer. This page shows what it promises and gives you the records to check it.</p>}>
+    <Page title="Privacy" intro={<p>{web ? WEB.intro : 'Waystone runs on this device. There is no account and nothing is sent anywhere to produce an answer. This page shows what it promises and gives you the records to check it.'}</p>}>
       <Section title="What Waystone does and does not do">
         {privacy.error && !data && <ErrorNote onRetry={privacy.reload}>{privacy.error}</ErrorNote>}
         {!data && !privacy.error && <Spinner label="Reading the privacy record" />}
@@ -140,7 +157,13 @@ export default function PrivacyPage() {
 
       <Section title="Network">
         <ToggleRow title="Offline mode" checked={offline} onChange={(next) => updateSettings({ offline: next }).catch(toastError)}>
-          Blocks every network request, including model downloads you start yourself. {offline ? 'It is on: nothing can leave this device through Waystone.' : 'It is off: the only requests Waystone makes are model downloads from huggingface.co, and only when you press Install.'}
+          {web ? (
+            <>Blocks model downloads and the app's own update checks. {offline ? WEB.offlineOn : WEB.offlineOff}</>
+          ) : (
+            <>
+              Blocks every network request, including model downloads you start yourself. {offline ? 'It is on: nothing can leave this device through Waystone.' : 'It is off: the only requests Waystone makes are model downloads from huggingface.co, and only when you press Install.'}
+            </>
+          )}
         </ToggleRow>
       </Section>
 
@@ -153,7 +176,7 @@ export default function PrivacyPage() {
           </button>
         }
       >
-        <p className="section__lede">Every request Waystone made to the network, and every one it blocked. Requests between this page and Waystone on this device are not network traffic and are not listed.</p>
+        <p className="section__lede">{web ? WEB.egress : 'Every request Waystone made to the network, and every one it blocked. Requests between this page and Waystone on this device are not network traffic and are not listed.'}</p>
         {data &&
           (data.egress.length === 0 ? (
             <Empty title="No network request has been made" left>
@@ -165,7 +188,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="Permissions ledger">
-        <p className="section__lede">Every decision about what Waystone may touch: model files you added, folders you authorised, and each edit or command the coding assistant asked for, with who decided.</p>
+        <p className="section__lede">{web ? WEB.audit : 'Every decision about what Waystone may touch: model files you added, folders you authorised, and each edit or command the coding assistant asked for, with who decided.'}</p>
         {data &&
           (data.audit.length === 0 ? (
             <Empty title="No decision has been recorded" left>
@@ -180,7 +203,7 @@ export default function PrivacyPage() {
       <Section title="Delete everything">
         <div className="dangerzone">
           <div className="grow">
-            <p>Deletes every conversation, project, document and memory, and both ledgers above, from this device. Installed models and your settings are kept.</p>
+            <p>{web ? WEB.erase : 'Deletes every conversation, project, document and memory, and both ledgers above, from this device. Installed models and your settings are kept.'}</p>
             <p className="muted">There is no copy anywhere else, so this cannot be undone. Export any conversation you want to keep first.</p>
           </div>
           <button type="button" className="btn btn--danger" onClick={() => setErasing(true)}>
@@ -190,7 +213,7 @@ export default function PrivacyPage() {
       </Section>
 
       <ConfirmDialog open={erasing} onClose={() => setErasing(false)} title="Delete everything on this device?" confirmLabel="Delete everything" danger typed="erase" onConfirm={erase}>
-        All conversations, projects, documents, memories and both ledgers will be deleted. Models and settings stay. This cannot be undone.
+        {web ? WEB.confirm : 'All conversations, projects, documents, memories and both ledgers will be deleted. Models and settings stay. This cannot be undone.'}
       </ConfirmDialog>
     </Page>
   );

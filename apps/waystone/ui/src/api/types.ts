@@ -61,6 +61,24 @@ export interface Settings {
   onboarded: boolean;
 }
 
+/** What this build of Waystone can do. Desktop servers that predate this field can do everything. */
+export interface Capabilities {
+  /** Where the API runs: the desktop app's server, or inside this browser (the web app). */
+  platform: 'desktop' | 'web';
+  /** Project folders, Code Studio's coding assistant and approvals. */
+  workspaces: boolean;
+  run_code: boolean;
+  calibration: boolean;
+  /** The "Measure speed" action (the web app measures speed from real answers instead). */
+  measure: boolean;
+  /** The document library, uploads and retrieval. */
+  documents: boolean;
+  import_model: boolean;
+  /** Waypoint capsule export and import. */
+  capsules: boolean;
+  embeddings: boolean;
+}
+
 export interface Status {
   version: string;
   hardware: Hardware;
@@ -75,6 +93,8 @@ export interface Status {
   models_dir: string;
   busy: string[];
   settings: Settings;
+  /** Absent from desktop servers: they can do everything. */
+  capabilities?: Capabilities;
 }
 
 export type DownloadState = 'downloading' | 'verifying' | 'done' | 'failed' | 'cancelled';
@@ -321,6 +341,9 @@ export interface RouteCard {
   stopped: boolean;
   local: boolean;
   agent?: AgentRun | null;
+  /** False when the request was not classified (the web app): kind_label then comes from the
+   *  studio and `difficulty` is a placeholder that should not be shown. Absent means classified. */
+  classified?: boolean;
 }
 
 export interface MemoryItem {

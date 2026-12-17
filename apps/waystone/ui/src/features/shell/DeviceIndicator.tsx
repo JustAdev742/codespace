@@ -4,6 +4,7 @@
 
 import { ArrowDownToLine, HardDrive, Unplug, WifiOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { DownloadProgress, LoadedInfo, ModelView, Status } from '../../api/types';
 import { Popover, Sheet, type TriggerProps } from '../../components/overlay';
@@ -11,7 +12,7 @@ import { Progress, Switch } from '../../components/ui';
 import { formatDuration, formatMb, heldMb } from '../../lib/format';
 import { useLayout } from '../../lib/hooks';
 import { linkProps } from '../../lib/router';
-import { refreshModels, refreshStatus, toastError, updateSettings, useApp } from '../../state/app';
+import { refreshModels, refreshStatus, toastError, updateSettings, useApp, useInBrowser } from '../../state/app';
 import { StoneGlyph } from '../chat/Trail';
 import { downloadFraction, downloadLine, isActiveDownload } from '../models/parts';
 
@@ -36,6 +37,9 @@ function loadedSummary(loaded: LoadedInfo[], models: ModelView[] | null): { text
 }
 
 function DeviceDetails({ status, downloads, models, connected, onNavigate }: { status: Status; downloads: DownloadProgress[]; models: ModelView[] | null; connected: boolean; onNavigate: () => void }) {
+  const inBrowser = useInBrowser();
+  // Fixed at build time, so the desktop build carries none of the web app's wording.
+  const web = IN_BROWSER && inBrowser;
   const [busy, setBusy] = useState<string | null>(null);
   const name = (id: string) => models?.find((model) => model.id === id)?.name ?? id;
   const unload = async (id: string) => {
@@ -67,7 +71,12 @@ function DeviceDetails({ status, downloads, models, connected, onNavigate }: { s
     };
   };
   const hw = status.hardware;
-  const used = hw.ram_total_mb > 0 ? 1 - hw.ram_available_mb / hw.ram_total_mb : 0;
+  // The web app knows only its own budget (Safari does not report the device's memory), so the
+  // meter shows how much of that budget the loaded models hold.
+  const held = status.loaded.reduce((sum, info) => sum + (heldMb(info) ?? info.estimate_mb), 0);
+  const used = web ? (hw.ram_available_mb > 0 ? held / hw.ram_available_mb : 0) : hw.ram_total_mb > 0 ? 1 - hw.ram_available_mb / hw.ram_total_mb : 0;
+  const ramLine = web ? `${formatMb(held)} of the ${formatMb(hw.ram_available_mb)} a model may use in this browser` : `${formatMb(hw.ram_available_mb)} of ${formatMb(hw.ram_total_mb)} free on this device`;
+  const ramLabel = web ? `Models hold ${ramLine}` : `${formatMb(hw.ram_total_mb - hw.ram_available_mb)} of ${formatMb(hw.ram_total_mb)} of this device's memory is in use`;
 
   return (
     <div className="devicepanel">
@@ -85,7 +94,15 @@ function DeviceDetails({ status, downloads, models, connected, onNavigate }: { s
           Network
         </h3>
         {downloads.length === 0 ? (
-          <p className="devicepanel__text">{status.offline ? 'Offline mode is on. Waystone makes no network requests at all.' : 'Nothing is being downloaded. Waystone only uses the network for model downloads that you start.'}</p>
+          <p className="devicepanel__text">
+            {web
+              ? status.offline
+                ? 'Offline mode is on. Waystone downloads nothing and does not check for app updates.'
+                : 'Nothing is being downloaded. Apart from loading and updating the app from its own site, Waystone only uses the network for model downloads that you start.'
+              : status.offline
+                ? 'Offline mode is on. Waystone makes no network requests at all.'
+                : 'Nothing is being downloaded. Waystone only uses the network for model downloads that you start.'}
+          </p>
         ) : (
           <ul className="devicepanel__list">
             {downloads.map((progress) => (
@@ -109,7 +126,7 @@ function DeviceDetails({ status, downloads, models, connected, onNavigate }: { s
             <div className="setting__title" id="dp-offline">
               Offline mode
             </div>
-            <div className="setting__desc">Block every network request, model downloads included.</div>
+            <div className="setting__desc">{web ? 'Block model downloads and update checks.' : 'Block every network request, model downloads included.'}</div>
           </div>
           <Switch checked={status.offline} onChange={(next) => void updateSettings({ offline: next }).catch(toastError)} labelledBy="dp-offline" />
         </div>
@@ -146,12 +163,10 @@ function DeviceDetails({ status, downloads, models, connected, onNavigate }: { s
           </ul>
         )}
         <div className="devicepanel__ram">
-          <div className="meter" role="img" aria-label={`${formatMb(hw.ram_total_mb - hw.ram_available_mb)} of ${formatMb(hw.ram_total_mb)} of this device's memory is in use`}>
+          <div className="meter" role="img" aria-label={ramLabel}>
             <div className="meter__fill" style={{ transform: `scaleX(${Math.min(1, Math.max(0, used))})` }} />
           </div>
-          <span className="devicepanel__meta num">
-            {formatMb(hw.ram_available_mb)} of {formatMb(hw.ram_total_mb)} free on this device
-          </span>
+          <span className="devicepanel__meta num">{ramLine}</span>
         </div>
       </section>
 

@@ -8,8 +8,10 @@ measured odds say it should. It needs no account, no subscription and no hosted 
 once a model is downloaded, everything runs offline.
 
 **Status: research prototype.** It runs on Linux, where it was built, tested and measured.
-Windows and macOS builds come out of CI but have not been used interactively. There is no
-phone build yet. Nothing here is a trained model: the language models are open-weight
+Windows and macOS builds come out of CI but have not been used interactively. For phones
+there is a web app that installs on an iPhone from Safari, with no App Store, and runs the
+models in the browser; it has been tested in Chromium at phone size, not yet on an iPhone
+(`docs/WEB.md`). Nothing here is a trained model: the language models are open-weight
 releases, used as their publishers or packagers distribute them (mostly 4-bit quantised
 files) and credited by name. `docs/ROADMAP.md` says what is done, half done and
 planned.
@@ -105,6 +107,17 @@ model. From the command line instead:
 ./target/release/waystone ask "What is 17% of 2,340?" --route
 ```
 
+## On an iPhone
+
+The web app is the same interface, built for the browser, with llama.cpp compiled to
+WebAssembly. Open it in Safari, tap Share (on iOS 26, More first), then Add to Home Screen.
+No Apple account or developer certificate is involved, and it updates itself: when a new
+version is published it says "Update ready" and switches when you tap Reload now. Install a
+model from the Home Screen app, not from the Safari tab, because the two keep separate
+storage. The phone catalog is the four models up to 1.3 GB, and everything works offline
+once a model is installed. Building, hosting on GitHub Pages and what has and has not been
+verified are in `docs/WEB.md`.
+
 ## Privacy
 
 Waystone makes one kind of network request: a model download from the catalog's pinned
@@ -112,6 +125,10 @@ repository, checked against its SHA-256, and listed in an egress log you can rea
 mode blocks even that. Model-written code runs only in a sandbox without network. The
 server listens on the loopback interface only and needs a per-session token.
 `docs/SECURITY.md` describes the threat model and lists the known gaps.
+
+The web app talks only to the site it is served from (the app and its updates) and to
+Hugging Face when you install a model. It has no analytics and uses no third-party CDN:
+the llama.cpp engine and the fonts are files of the same site.
 
 ## Documents
 
@@ -121,6 +138,7 @@ server listens on the loopback interface only and needs a per-session token.
 | `docs/MODELS.md` | The model catalog, sizes per quantisation, memory, speed, planned training |
 | `docs/MEASUREMENTS.md` | Every measurement, how it was made, and its limits |
 | `docs/INSTALL.md` | Installing, running, the command line |
+| `docs/WEB.md` | The web app: installing it on an iPhone, updates, offline use, building and testing it |
 | `docs/API.md` | The local HTTP API and the OpenAI-compatible endpoint |
 | `docs/SECURITY.md` | Threat model, sandboxing, known gaps |
 | `docs/ROADMAP.md` | What is done, half done and next |

@@ -3,14 +3,15 @@
 
 import { PanelLeft, PanelRight, SquarePen } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { Message, Studio as StudioKind, TurnRequest } from '../../api/types';
 import { Sheet } from '../../components/overlay';
-import { Empty, ErrorNote, IconButton, Spinner } from '../../components/ui';
+import { DesktopOnly, Empty, ErrorNote, IconButton, Spinner } from '../../components/ui';
 import { plural } from '../../lib/format';
 import { useLayout, useLoad, useMediaQuery } from '../../lib/hooks';
 import { linkProps, navigate, pathFor } from '../../lib/router';
-import { bumpConversations, toastError, useApp } from '../../state/app';
+import { bumpConversations, toastError, useApp, useCapability, useInBrowser } from '../../state/app';
 import { clearDraft, draftKey, getDraft, isAnswering, loadConversation, moveDraft, primeChat, sendTurn, setConversation, stopTurn, useOptionalChat } from '../../state/chat';
 import type { Stone } from '../../state/route';
 import { CodeEmpty, WorkspaceMenu, getPendingWorkspace, setPendingWorkspace, usePendingWorkspace } from '../code/Workspaces';
@@ -28,6 +29,9 @@ const STUDIO_NAME: Record<StudioKind, string> = { chat: 'Chat', code: 'Code', re
 const NEW_TITLE: Record<StudioKind, string> = { chat: 'New conversation', research: 'New research thread', create: 'New piece', code: 'New coding session' };
 
 export const BROWSING_NOTE = 'Waystone answers from your documents and from what the model already knows. It cannot browse the web.';
+
+/** Research where there is no library (the web app). */
+const NO_LIBRARY_NOTE = 'Waystone answers from what the model already knows and from anything you paste into your message. It cannot browse the web.';
 
 function panelPreference(studio: StudioKind): boolean {
   try {
@@ -55,7 +59,35 @@ const LEGEND_STEP: Stone[] = [
   { key: 'b', modelId: '', name: 'A larger model', tier: 'cobble', level: 1, state: 'passed', passed: 1, failed: 0, repair: false, answered: true, withdrawn: false },
 ];
 
+/** The web app: one model per message and no mechanical checks, so the legend says only that. */
+function ChatEmptyInBrowser() {
+  return (
+    <div className="welcome">
+      <Waymark size={44} />
+      <h2 className="welcome__title">Ask, and see how the answer was made</h2>
+      <p className="welcome__lede">
+        Waystone answers on this device, inside this browser, with one model: the one your answer mode and this device's memory allow. Nothing you type leaves the device.
+      </p>
+      <h3 className="welcome__h">Under every answer there is a trail</h3>
+      <ul className="legend">
+        <li>
+          <span className="legend__glyph">
+            <StoneGlyph tier="cobble" state="plain" scale={1.25} />
+          </span>
+          <span>
+            <strong>Unchecked.</strong> This app does not recompute sums, run code or match citations; the desktop app does. Read the answer as you would any unverified text.
+          </span>
+        </li>
+      </ul>
+      <p className="welcome__lede">Open the trail to see which model answered, why that one, and how long it took.</p>
+    </div>
+  );
+}
+
 function ChatEmpty() {
+  const web = useInBrowser();
+  // IN_BROWSER is fixed at build time, so the desktop bundle carries none of the web wording.
+  if (IN_BROWSER && web) return <ChatEmptyInBrowser />;
   return (
     <div className="welcome">
       <Waymark size={44} />
@@ -142,6 +174,32 @@ function ResearchEmpty() {
   );
 }
 
+/** Research in a build without the document library (the web app). */
+function ResearchEmptyWithoutLibrary() {
+  return (
+    <div className="welcome welcome--left">
+      <h2 className="welcome__title">Ask about a text you paste in</h2>
+      <p className="welcome__lede">{NO_LIBRARY_NOTE}</p>
+      <DesktopOnly title="Searching a library of your documents needs the desktop app.">
+        The desktop app reads your files, splits them into passages and searches them for each question. This app keeps no documents.
+      </DesktopOnly>
+    </div>
+  );
+}
+
+/** Code in a build that cannot open folders or run code (the web app). */
+function CodeEmptyWithoutFolders() {
+  return (
+    <div className="codeempty">
+      <h2 className="starters__title">Ask about code</h2>
+      <p className="starters__lede">Paste code into a message to have it explained, reviewed or changed. The answer is written on this device.</p>
+      <DesktopOnly title="Project folders, running code and the coding agent need the desktop app.">
+        A browser cannot open a folder on this device or run programs in a sandbox, so code in an answer here is shown as written, without a check.
+      </DesktopOnly>
+    </div>
+  );
+}
+
 // ---- the studio ----
 
 export function Studio({ studio, id }: { studio: StudioKind; id: string | null }) {
@@ -154,6 +212,8 @@ export function Studio({ studio, id }: { studio: StudioKind; id: string | null }
   const projects = useApp((state) => state.projects);
   const changed = useApp((state) => state.changedConversation);
   const pendingWorkspace = usePendingWorkspace();
+  const workspaces = useCapability('workspaces');
+  const documents = useCapability('documents');
 
   const [listOpen, setListOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(() => panelPreference(studio));
@@ -292,11 +352,11 @@ export function Studio({ studio, id }: { studio: StudioKind; id: string | null }
   } else if (conversationId && chat && chat.load === 'error') {
     empty = <ErrorNote onRetry={() => void loadConversation(conversationId)}>{chat.error ?? 'The conversation could not be opened.'}</ErrorNote>;
   } else if (studio === 'research') {
-    empty = <ResearchEmpty />;
+    empty = documents ? <ResearchEmpty /> : <ResearchEmptyWithoutLibrary />;
   } else if (studio === 'create') {
     empty = <Starters onSend={sendText} />;
   } else if (studio === 'code') {
-    empty = <CodeEmpty currentId={workspaceId} onPick={(next) => void pickWorkspace(next)} />;
+    empty = workspaces ? <CodeEmpty currentId={workspaceId} onPick={(next) => void pickWorkspace(next)} /> : <CodeEmptyWithoutFolders />;
   } else {
     empty = <ChatEmpty />;
   }
@@ -331,7 +391,7 @@ export function Studio({ studio, id }: { studio: StudioKind; id: string | null }
           }
           actions={
             <>
-              {studio === 'code' && <WorkspaceMenu currentId={workspaceId} onPick={(next) => void pickWorkspace(next)} compact={layout === 'phone'} />}
+              {studio === 'code' && workspaces && <WorkspaceMenu currentId={workspaceId} onPick={(next) => void pickWorkspace(next)} compact={layout === 'phone'} />}
               {compact && (
                 <IconButton label="New conversation" onClick={() => navigate(pathFor(studio, 'new'))}>
                   <SquarePen className="icon" aria-hidden />
@@ -361,7 +421,7 @@ export function Studio({ studio, id }: { studio: StudioKind; id: string | null }
               onStop={stop}
               ensureConversation={ensureConversation}
               hasWorkspace={workspaceId !== null}
-              note={studio === 'research' ? BROWSING_NOTE : undefined}
+              note={studio === 'research' ? (documents ? BROWSING_NOTE : NO_LIBRARY_NOTE) : undefined}
             />
           )}
         </main>

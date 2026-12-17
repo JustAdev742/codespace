@@ -3,7 +3,7 @@
 
 import { ArrowUp, Check, ChevronDown, FileText, Paperclip, Pin, Route as RouteIcon, Square, X } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { errorMessage } from '../../api/client';
+import { errorMessage, IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { Conversation, Mode, Studio, TurnRequest } from '../../api/types';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '../../components/overlay';
@@ -11,7 +11,7 @@ import { Segmented, Switch } from '../../components/ui';
 import { formatBytes } from '../../lib/format';
 import { useLayout, useMediaQuery } from '../../lib/hooks';
 import { linkProps } from '../../lib/router';
-import { installedChatModels, toastError, useApp } from '../../state/app';
+import { installedChatModels, toastError, useApp, useCapability, useInBrowser } from '../../state/app';
 import { setConversation, setDraft, updateDraft, useDraft } from '../../state/chat';
 import { shortBase } from '../../lib/format';
 
@@ -19,6 +19,13 @@ const MODES: { value: Mode; label: string; title: string }[] = [
   { value: 'speed', label: 'Speed', title: 'Speed: the smallest model that is likely to manage, with the fewest corrections.' },
   { value: 'balanced', label: 'Balanced', title: 'Balanced: start small, check the draft, hand up when a check fails.' },
   { value: 'max', label: 'Max', title: 'Max: prefer the most capable model that fits, and spend more time checking.' },
+];
+
+/** In the web app one model answers each message; the mode chooses which. */
+const MODES_WEB: { value: Mode; label: string; title: string }[] = [
+  { value: 'speed', label: 'Speed', title: 'Speed: the smallest installed model. Quickest.' },
+  { value: 'balanced', label: 'Balanced', title: 'Balanced: the largest installed model that fits comfortably in memory.' },
+  { value: 'max', label: 'Max', title: 'Max: the largest model that fits at all, reasoning before it answers. Slowest.' },
 ];
 
 const PLACEHOLDER: Record<Studio, string> = {
@@ -53,6 +60,13 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
   const installed = useApp((state) => state.status?.installed ?? 0);
   const engineFound = useApp((state) => state.status?.engine.found ?? true);
   const models = useApp((state) => state.models);
+  // The web app has no document library and cannot open folders: no attachments, no agent.
+  const documents = useCapability('documents');
+  const workspaces = useCapability('workspaces');
+  const inBrowser = useInBrowser();
+  // IN_BROWSER is fixed at build time, so the desktop bundle carries none of the web wording.
+  const web = IN_BROWSER && inBrowser;
+  const modes = web ? MODES_WEB : MODES;
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const keyRef = useRef(draftKey);
@@ -77,7 +91,7 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
   const pinned = pinnedId ? (chat.find((model) => model.id === pinnedId) ?? null) : null;
   const uploading = draft.uploads.some((upload) => upload.error === null);
   const canSend = draft.text.trim() !== '' && !answering && !uploading;
-  const agentOn = studio === 'code' && draft.agent && !!hasWorkspace;
+  const agentOn = studio === 'code' && workspaces && draft.agent && !!hasWorkspace;
 
   const send = () => {
     if (!canSend) return;
@@ -160,13 +174,13 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
         trigger={(props) => (
           <button type="button" className="btn btn--sm btn--quiet" {...props} disabled={!!pinned}>
             <span className="sr-only">Mode: </span>
-            {MODES.find((item) => item.value === mode)?.label}
+            {modes.find((item) => item.value === mode)?.label}
             <ChevronDown className="icon icon--sm" aria-hidden />
           </button>
         )}
       >
         <MenuLabel>Mode for this message</MenuLabel>
-        {MODES.map((item) => (
+        {modes.map((item) => (
           <MenuItem key={item.value} checked={item.value === mode} onSelect={() => setDraft(draftKey, { mode: item.value })} icon={item.value === mode ? <Check className="icon" aria-hidden /> : <span className="icon" />}>
             <span className="menu__two">
               <span>{item.label}</span>
@@ -176,7 +190,7 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
         ))}
       </Menu>
     ) : (
-      <Segmented value={mode} options={MODES} onChange={(value) => setDraft(draftKey, { mode: value })} label="Mode for this message" disabled={!!pinned} />
+      <Segmented value={mode} options={modes} onChange={(value) => setDraft(draftKey, { mode: value })} label="Mode for this message" disabled={!!pinned} />
     );
 
   return (
@@ -187,10 +201,10 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
         send();
       }}
       onDragOver={(event) => {
-        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+        if (documents && event.dataTransfer.types.includes('Files')) event.preventDefault();
       }}
       onDrop={(event) => {
-        if (event.dataTransfer.files.length === 0) return;
+        if (!documents || event.dataTransfer.files.length === 0) return;
         event.preventDefault();
         void addFiles(Array.from(event.dataTransfer.files));
       }}
@@ -262,27 +276,31 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
           }}
           onPaste={(event) => {
             const files = Array.from(event.clipboardData.files);
-            if (files.length > 0) {
+            if (documents && files.length > 0) {
               event.preventDefault();
               void addFiles(files);
             }
           }}
         />
         <div className="composer__bar">
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            tabIndex={-1}
-            onChange={(event) => {
-              void addFiles(Array.from(event.target.files ?? []));
-              event.target.value = '';
-            }}
-          />
-          <button type="button" className="btn btn--ghost btn--icon btn--sm" onClick={() => fileRef.current?.click()} aria-label="Attach files" title="Attach text, Markdown, code, HTML or PDF files. Only their text is kept.">
-            <Paperclip className="icon" aria-hidden />
-          </button>
+          {documents && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                hidden
+                tabIndex={-1}
+                onChange={(event) => {
+                  void addFiles(Array.from(event.target.files ?? []));
+                  event.target.value = '';
+                }}
+              />
+              <button type="button" className="btn btn--ghost btn--icon btn--sm" onClick={() => fileRef.current?.click()} aria-label="Attach files" title="Attach text, Markdown, code, HTML or PDF files. Only their text is kept.">
+                <Paperclip className="icon" aria-hidden />
+              </button>
+            </>
+          )}
           {modeControl}
           <Menu
             label="Which model answers"
@@ -298,7 +316,7 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
             <MenuItem checked={!pinned} onSelect={() => void setPin(null)} icon={!pinned ? <Check className="icon" aria-hidden /> : <span className="icon" />}>
               <span className="menu__two">
                 <span>Wayfinder chooses</span>
-                <span className="menu__sub">Smallest model likely to succeed, checked, handed up if needed</span>
+                <span className="menu__sub">{web ? 'The model your answer mode and the memory allow' : 'Smallest model likely to succeed, checked, handed up if needed'}</span>
               </span>
             </MenuItem>
             <MenuSeparator />
@@ -314,13 +332,13 @@ export function Composer({ studio, conversation, draftKey, answering, onSend, on
             ))}
           </Menu>
 
-          {studio === 'research' && (
+          {studio === 'research' && documents && (
             <span className="composer__toggle">
               <Switch checked={draft.useLibrary ?? true} onChange={(next) => setDraft(draftKey, { useLibrary: next })} labelledBy={libraryId} />
               <span id={libraryId}>Use library</span>
             </span>
           )}
-          {studio === 'code' && (
+          {studio === 'code' && workspaces && (
             <span className="composer__toggle" title={hasWorkspace ? 'Let the assistant read, edit and run things in the folder. Edits and commands ask first.' : 'Choose a folder first.'}>
               <Switch checked={agentOn} onChange={(next) => setDraft(draftKey, { agent: next })} labelledBy={agentId} disabled={!hasWorkspace} />
               <span id={agentId}>Agent</span>

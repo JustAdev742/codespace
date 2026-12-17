@@ -7,11 +7,11 @@ import { errorMessage } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { DocumentInfo, Project, RetrieveResult } from '../../api/types';
 import { Dialog } from '../../components/overlay';
-import { ConfirmDialog, Empty, ErrorNote, Spinner } from '../../components/ui';
+import { ConfirmDialog, DesktopOnly, Empty, ErrorNote, Spinner } from '../../components/ui';
 import { formatBytes, formatDate, plural } from '../../lib/format';
 import { useAction, useLoad } from '../../lib/hooks';
 import { linkProps } from '../../lib/router';
-import { bumpConversations, refreshProjects, setCurrentProject, useApp } from '../../state/app';
+import { bumpConversations, refreshProjects, setCurrentProject, useApp, useCapability } from '../../state/app';
 import { forgetAllChats } from '../../state/chat';
 import { retrievalLabel } from '../../state/route';
 import { Page, Section } from '../shell/Chrome';
@@ -88,6 +88,7 @@ function ProjectDialog({ project, open, onClose }: { project: Project | null; op
 }
 
 function Projects({ projects, currentId }: { projects: Project[]; currentId: string | null }) {
+  const documents = useCapability('documents');
   const [editing, setEditing] = useState<Project | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Project | null>(null);
@@ -107,7 +108,7 @@ function Projects({ projects, currentId }: { projects: Project[]; currentId: str
               </span>
             )}
           </p>
-          <p className="projectrow__text">{project ? project.instructions || 'No standing instructions.' : 'Conversations, documents and memories that belong to no project.'}</p>
+          <p className="projectrow__text">{project ? project.instructions || 'No standing instructions.' : documents ? 'Conversations, documents and memories that belong to no project.' : 'Conversations and memories that belong to no project.'}</p>
         </div>
         <div className="projectrow__actions">
           {!current && (
@@ -157,7 +158,7 @@ function Projects({ projects, currentId }: { projects: Project[]; currentId: str
           bumpConversations();
         }}
       >
-        The project is deleted together with its conversations, its documents and its memories. This cannot be undone.
+        {documents ? 'The project is deleted together with its conversations, its documents and its memories.' : 'The project is deleted together with its conversations and its memories.'} This cannot be undone.
       </ConfirmDialog>
     </>
   );
@@ -417,6 +418,7 @@ export default function LibraryPage() {
   const currentId = useApp((state) => state.currentProjectId);
   const current = projects.find((project) => project.id === currentId) ?? null;
   const where = current ? `the project “${current.name}”` : 'the library outside any project';
+  const documents = useCapability('documents');
 
   useEffect(() => {
     void refreshProjects();
@@ -426,20 +428,34 @@ export default function LibraryPage() {
     <Page
       title="Library"
       intro={
-        <p>
-          Documents Waystone can draw on, kept on this device. A project groups conversations, documents and memories and can carry standing instructions; the project you work in decides which documents a question searches and where new conversations go.
-        </p>
+        documents ? (
+          <p>
+            Documents Waystone can draw on, kept on this device. A project groups conversations, documents and memories and can carry standing instructions; the project you work in decides which documents a question searches and where new conversations go.
+          </p>
+        ) : (
+          <p>A project groups conversations and memories and can carry standing instructions. The project you work in decides where new conversations go.</p>
+        )
       }
     >
       <Section title="Projects" aside={<span className="section__count num">{plural(projects.length, 'project')}</span>}>
         <Projects projects={projects} currentId={current ? current.id : null} />
       </Section>
-      <Section title={current ? `Documents in “${current.name}”` : 'Documents outside any project'}>
-        <Documents projectId={current ? current.id : null} where={where} />
-      </Section>
-      <Section title="See what a search finds">
-        <SearchLibrary projectId={current ? current.id : null} where={where} />
-      </Section>
+      {documents ? (
+        <>
+          <Section title={current ? `Documents in “${current.name}”` : 'Documents outside any project'}>
+            <Documents projectId={current ? current.id : null} where={where} />
+          </Section>
+          <Section title="See what a search finds">
+            <SearchLibrary projectId={current ? current.id : null} where={where} />
+          </Section>
+        </>
+      ) : (
+        <Section title="Documents">
+          <DesktopOnly title="A library of documents needs the desktop app.">
+            It reads your files, splits them into passages and searches them for every question. Here, paste the text you want to ask about into your message.
+          </DesktopOnly>
+        </Section>
+      )}
     </Page>
   );
 }

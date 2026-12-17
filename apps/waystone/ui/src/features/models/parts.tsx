@@ -3,12 +3,12 @@
 
 import { ArrowDownToLine, BadgeCheck, ExternalLink, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
-import { errorMessage } from '../../api/client';
+import { errorMessage, IN_BROWSER } from '../../api/client';
 import * as ep from '../../api/endpoints';
 import type { Assessment, DownloadProgress, Hardware, ModelView, Tier } from '../../api/types';
 import { Progress } from '../../components/ui';
-import { formatBytes, formatMb, formatParams, formatTps, shortBase } from '../../lib/format';
-import { refreshModels, useApp } from '../../state/app';
+import { formatBytes, formatMb, formatParams, formatTps, plural, shortBase } from '../../lib/format';
+import { refreshModels, useApp, useInBrowser } from '../../state/app';
 
 export const TIERS: { tier: Exclude<Tier, 'tool'>; name: string; device: string; text: string }[] = [
   { tier: 'pebble', name: 'Pebble', device: 'Phone-class', text: 'The smallest and quickest. Tried first for most requests.' },
@@ -91,10 +91,24 @@ export function downloadLine(progress: DownloadProgress): string {
   return parts.join(' · ');
 }
 
+/** The web app's storage is what the browser allows this site: say how much, and what to do. */
+function BrowserStorageNote({ model }: { model: ModelView }) {
+  const free = useApp((state) => state.status?.hardware.disk_free_mb ?? 0);
+  return (
+    <p className="install__detail install__detail--caution" role="note">
+      Not enough storage: this file needs {formatBytes(model.file.bytes)}
+      {free > 0 ? ` and the browser lets Waystone store about ${formatMb(free)} more` : ''}. Remove a model you do not use, or free space on this device, then try again.
+    </p>
+  );
+}
+
 /** Install, with progress while the file arrives and a way to cancel. */
 export function InstallControl({ model, primary }: { model: ModelView; primary?: boolean }) {
   const progress = useDownload(model);
   const offline = useApp((state) => state.status?.offline ?? false);
+  const inBrowser = useInBrowser();
+  // Fixed at build time, so the desktop build carries none of the web app's wording.
+  const web = IN_BROWSER && inBrowser;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -151,7 +165,12 @@ export function InstallControl({ model, primary }: { model: ModelView; primary?:
         </button>
       </div>
       {offline && <p className="install__detail">Offline mode is on, so nothing can be downloaded. Switch it off in Privacy to install models.</p>}
-      {!offline && noDisk && <p className="install__detail">There is not enough free storage for this file.</p>}
+      {!offline && noDisk && (web ? <BrowserStorageNote model={model} /> : <p className="install__detail">There is not enough free storage for this file.</p>)}
+      {web && !noDisk && tooBig && (
+        <p className="install__detail install__detail--caution" role="note">
+          This model is probably too large for this device: the browser may close Waystone while loading it. A smaller model is the safer choice.
+        </p>
+      )}
       {progress?.state === 'failed' && progress.message && (
         <p className="field__error" role="alert">
           {progress.message}
@@ -194,8 +213,36 @@ export function deviceClassLabel(hardware: Hardware): string {
   return CLASS_LABEL[hardware.class] ?? 'this device';
 }
 
+/** What the browser says about this device. It says less than the desktop app can find out:
+ *  Safari reports no memory size at all, and a page cannot see the processor's name. */
+function BrowserFacts({ hardware }: { hardware: Hardware }) {
+  const webgpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  return (
+    <dl className="facts">
+      <dt>Browser</dt>
+      <dd>
+        {hardware.cpu_brand} · {plural(hardware.logical_cores, 'processor thread')} offered to web pages
+      </dd>
+      <dt>Memory</dt>
+      <dd>
+        {hardware.ram_total_mb > 0 ? `The browser reports ${formatMb(hardware.ram_total_mb)}. ` : 'The browser does not say how much this device has. '}A model may use up to {formatMb(hardware.ram_available_mb)} here; Settings can change that.
+      </dd>
+      <dt>Graphics</dt>
+      <dd>{webgpu ? 'This browser offers WebGPU, which the engine can use when the graphics processor is switched on in Settings.' : 'This browser offers no WebGPU, so models run on the processor.'}</dd>
+      <dt>Storage</dt>
+      <dd>{hardware.disk_free_mb > 0 ? `About ${formatMb(hardware.disk_free_mb)} more that this browser lets Waystone store` : 'The browser does not say how much Waystone may store.'}</dd>
+      <dt>System</dt>
+      <dd>{systemLine(hardware)}</dd>
+    </dl>
+  );
+}
+
 /** What this device is, straight from the status report. */
 export function DeviceFacts({ hardware }: { hardware: Hardware }) {
+  const inBrowser = useInBrowser();
+  // Fixed at build time, so the desktop build carries none of the web app's wording.
+  const web = IN_BROWSER && inBrowser;
+  if (web) return <BrowserFacts hardware={hardware} />;
   const threads = hardware.logical_cores !== hardware.physical_cores ? `, ${hardware.logical_cores} threads` : '';
   return (
     <dl className="facts">

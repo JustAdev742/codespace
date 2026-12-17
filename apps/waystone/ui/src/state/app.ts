@@ -3,7 +3,7 @@
 
 import { ApiError, bootstrapToken, errorMessage, hasToken, isAbort, onUnauthorized } from '../api/client';
 import * as ep from '../api/endpoints';
-import type { AppEvent, Approval, CalibrationState, DownloadProgress, ModelView, Project, Settings, Status, Theme } from '../api/types';
+import type { AppEvent, Approval, CalibrationState, Capabilities, DownloadProgress, ModelView, Project, Settings, Status, Theme } from '../api/types';
 import { createStore, useStore } from '../lib/store';
 
 export type AuthState = 'checking' | 'ok' | 'missing' | 'unauthorized' | 'unreachable';
@@ -450,6 +450,35 @@ export async function connect(): Promise<void> {
 }
 
 // ---- selectors ----
+
+/** What desktop servers can do: everything. They do not send the field. */
+export const ALL_CAPABILITIES: Capabilities = {
+  platform: 'desktop',
+  workspaces: true,
+  run_code: true,
+  calibration: true,
+  measure: true,
+  documents: true,
+  import_model: true,
+  capsules: true,
+  embeddings: true,
+};
+
+export function capabilitiesOf(status: Status | null): Capabilities {
+  return status?.capabilities ?? ALL_CAPABILITIES;
+}
+
+export type Capability = Exclude<keyof Capabilities, 'platform'>;
+
+/** Whether this build of Waystone can do something (the web app cannot open folders, for one). */
+export function useCapability(name: Capability): boolean {
+  return useApp((state) => capabilitiesOf(state.status)[name]);
+}
+
+/** True in the web app, where models run in the browser on this device. */
+export function useInBrowser(): boolean {
+  return useApp((state) => capabilitiesOf(state.status).platform === 'web');
+}
 
 export function activeDownloads(state: AppState): DownloadProgress[] {
   return Object.values(state.downloads).filter((progress) => progress.state === 'downloading' || progress.state === 'verifying');

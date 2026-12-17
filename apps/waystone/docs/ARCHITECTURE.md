@@ -312,6 +312,7 @@ small native window around it.
 | macOS | same | same, Metal build of the engine | Compiles in CI; **not run on a Mac by this project** |
 | Android | Tauri 2 mobile shell or native Compose shell around the same interface | llama.cpp linked in-process (Android forbids executing downloaded programs) | **Planned.** Not built, not tested on a device |
 | iOS, iPadOS | Tauri 2 mobile shell | llama.cpp linked in-process, Metal | **Planned** |
+| Any current browser; iPhone through Add to Home Screen | The same interface as an installable web app, with a service worker for offline use and updates (`WEB.md`) | llama.cpp compiled to WebAssembly (wllama), inside the page | **Built**; tested in Chromium at phone size, **not on a phone** |
 
 The mobile ports are real work, not packaging. The platform research for this project
 found the constraints that shape them: Android applications that target current API levels
