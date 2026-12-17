@@ -495,13 +495,13 @@ function sameHost(finalUrl: string, url: URL): boolean {
 }
 
 /** The desktop's suggestion: the largest regular model that fits comfortably (two at most); if
- *  none does, the smallest that fits at all. */
+ *  none does, the smallest that fits at all. Experimental models are never suggested. */
 export function recommended(views: ModelView[]): string[] {
-  const regular = views.filter((v) => v.in_catalog && v.role === 'chat' && v.quant.startsWith('Q4') && v.active_params_b === null && !v.name.includes(' ') && v.assessment.fit === 'good');
+  const regular = views.filter((v) => v.in_catalog && v.role === 'chat' && !v.experimental && v.quant.startsWith('Q4') && v.active_params_b === null && !v.name.includes(' ') && v.assessment.fit === 'good');
   regular.sort((a, b) => b.params_b - a.params_b);
   const out = regular.slice(0, 2).map((v) => v.id);
   if (out.length === 0) {
-    const fitting = views.filter((v) => v.in_catalog && v.role === 'chat' && v.assessment.fit !== 'too_big').sort((a, b) => a.file.bytes - b.file.bytes);
+    const fitting = views.filter((v) => v.in_catalog && v.role === 'chat' && !v.experimental && v.assessment.fit !== 'too_big').sort((a, b) => a.file.bytes - b.file.bytes);
     if (fitting[0]) out.push(fitting[0].id);
   }
   return out;

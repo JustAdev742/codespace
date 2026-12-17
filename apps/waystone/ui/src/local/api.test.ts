@@ -282,6 +282,13 @@ describe('local API: a model in parts (the expert-pager engine)', () => {
     expect(plan.card.notes.join(' ')).toMatch(/is experimental: its weights stay in this browser's storage .* kept to 300 tokens/);
   });
 
+  it('is never recommended, even as the only model that fits', async () => {
+    const h = harness({ models: [SPLIT], served: served() });
+    const view = (await h.call<ModelView[]>('/api/models')).body.find((m) => m.id === 'split')!;
+    expect(view.assessment.fit).toBe('good');
+    expect(view.recommended).toBe(false);
+  });
+
   it('keeps the parts already checked when the network drops, and continues from the part and byte it reached', async () => {
     const h = harness({ models: [SPLIT], served: served({ [URLS[1]!]: { chunk: 1000, dropAfter: 3500 } }), checkpointEvery: 2048 });
     await h.installAndWait('split');

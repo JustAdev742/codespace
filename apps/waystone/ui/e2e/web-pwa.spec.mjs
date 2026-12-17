@@ -690,11 +690,19 @@ try {
   await iphone.page.locator('.webbanner--install').waitFor({ timeout: 30_000 });
   // Nothing stays hidden under the hint: scrolled to its end, the first-run screen's last button
   // is clear of it and can be tapped.
-  await iphone.page.waitForTimeout(500);
-  await iphone.page.evaluate(() => {
-    const screen = document.querySelector('.setup');
-    screen.scrollTop = screen.scrollHeight;
-  });
+  // The screen grows as the catalog and the device's details arrive: scroll to the end until it
+  // stops growing (a single scroll after a fixed wait raced it in WebKit).
+  let lastHeight = -1;
+  for (let i = 0; i < 20; i += 1) {
+    await iphone.page.waitForTimeout(300);
+    const height = await iphone.page.evaluate(() => {
+      const screen = document.querySelector('.setup');
+      screen.scrollTop = screen.scrollHeight;
+      return screen.scrollHeight;
+    });
+    if (height === lastHeight) break;
+    lastHeight = height;
+  }
   await iphone.page.waitForTimeout(300);
   const reach = await iphone.page.getByRole('button', { name: 'Look around without a model' }).evaluate((button) => {
     const box = button.getBoundingClientRect();
