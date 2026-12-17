@@ -18,7 +18,8 @@
 //! ```
 //!
 //! `price` is what a second of waiting costs in expected success: high in Speed mode, low in
-//! Max, raised on battery and raised for conversational requests, where waiting is felt most. Where no check exists (`d = 0`) the best chain is a single
+//! Max, raised on battery and raised for conversational requests, where waiting is felt most,
+//! and halved for code, where a wrong program costs more than the wait. Where no check exists (`d = 0`) the best chain is a single
 //! rung and the formula reduces to choosing the model with the best accuracy/time trade-off.
 
 use super::classify::{Classification, Difficulty, TaskKind};
@@ -455,10 +456,13 @@ pub fn plan(input: &PlanInput) -> Option<Plan> {
     let difficulty = input.classification.difficulty;
     let mut notes: Vec<String> = Vec::new();
     // Waiting is felt most in conversation, least while a hard problem is being worked on.
+    // Code is the other way round: a program that looks right and is not costs the user more
+    // time to find and fix than the wait for a stronger model, so a second counts for half.
     let urgency = match kind {
         TaskKind::Chat => 3.0,
         TaskKind::Factual | TaskKind::Instruct => 2.0,
         TaskKind::Create | TaskKind::Summarize => 1.5,
+        TaskKind::Code | TaskKind::Debug => 0.5,
         _ => 1.0,
     };
     let mut price = input.mode.time_price() * urgency * if difficulty == Difficulty::Low { 1.5 } else { 1.0 };
@@ -641,6 +645,23 @@ mod tests {
         assert_eq!(p.rungs[0].strategy, Strategy::CodeCheck);
         assert!(p.notes.iter().any(|n| n.contains("If a check fails")));
         assert!(p.expected_p >= p.rungs[0].p);
+    }
+
+    #[test]
+    fn balanced_code_waits_for_a_much_better_model_where_chat_would_not() {
+        // As measured on a four-core CPU: a small model right 40% of the time on code, a large
+        // one right 93% of the time at about four times the wait; both right on simple facts.
+        let comp = competence(&[("pebble", TaskKind::Code, 14, 6), ("boulder", TaskKind::Code, 14, 13), ("pebble", TaskKind::Factual, 12, 11), ("boulder", TaskKind::Factual, 12, 12)]);
+        let cands = vec![cand("pebble", 2.0, 11.0), cand("boulder", 20.0, 3.0)];
+        let code = make("Write a Python function that merges overlapping intervals.", Mode::Balanced, &cands, &comp);
+        assert_eq!(code.kind, TaskKind::Code);
+        assert!(code.expected_p > 0.85, "{:#?}", code.rungs);
+        assert_eq!(code.rungs.last().map(|r| r.model_id.as_str()), Some("boulder"));
+        let fact = make("What is the capital of Australia?", Mode::Balanced, &cands, &comp);
+        assert_eq!(fact.rungs[0].model_id, "pebble");
+        // Speed mode still prefers the quick answer for code.
+        let quick = make("Write a Python function that merges overlapping intervals.", Mode::Speed, &cands, &comp);
+        assert_eq!(quick.rungs[0].model_id, "pebble");
     }
 
     #[test]
