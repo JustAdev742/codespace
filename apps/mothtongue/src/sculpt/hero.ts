@@ -136,7 +136,7 @@ export function heroFigure(): Figure & { seam: P3[] } {
     neck(F, felted('madderDeep')),
   ];
 
-  const face = head(r, F, { skin: 'skinTan', width: 0.95, jaw: 0.96, chin: 1, cheeks: 0.98, nose: 1.05, noseWide: 0.92, brow: 1, browColor: 'bark', browTilt: -0.15, blush: 0.9 });
+  const face = head(r, F, { skin: 'skinTan', width: 0.95, jaw: 0.96, chin: 1, cheeks: 0.98, nose: 1.05, noseWide: 0.92, brow: 1, browColor: 'bark', browTilt: -0.15, blush: 0.9, ears: 0, chinLight: 1.22 });
   // Hair that has given up on the hood.
   const hair = straws('bark', 0.75);
   face.push(
@@ -147,7 +147,8 @@ export function heroFigure(): Figure & { seam: P3[] } {
   );
 
   const whole = fieldOf(body);
-  const seam = SEAM.map((y) => onto(whole, [0, y, -0.8], [0, 0, 1]));
+  // Just to one side of the split up the back, or the lowest one falls through it.
+  const seam = SEAM.map((y): P3 => [0, y, onto(whole, [0.035, y, -0.8], [0, 0, 1])[2]]);
   return {
     frame: F,
     rest: r,

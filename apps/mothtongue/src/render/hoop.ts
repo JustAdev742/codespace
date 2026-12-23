@@ -127,8 +127,9 @@ export class Hoop {
   private pop = 0;
   private readonly wide = { m: 3, y: 1.2 };
   private boil = -1;
-  /** Hangs the ring key off the bottom of it. */
-  readonly tag = new THREE.Group();
+  /** A scrap of cloth pinned to the bottom of it, with the key that rings the Tongue. */
+  private readonly tag = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 4), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35 }));
+  private tagOn = false;
 
   constructor(wood: THREE.Mesh) {
     wood.layers.set(GOLD_LAYER);
@@ -144,9 +145,26 @@ export class Hoop {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.5, 56), this.pic);
     disc.layers.set(GOLD_LAYER);
     disc.position.z = 0.012;
+    this.tag.layers.set(GOLD_LAYER);
+    this.tag.visible = false;
     this.group.add(wood, disc, this.tag);
     this.group.visible = false;
     this.cam.layers.set(0);
+  }
+
+  /** Pins a label on, or takes it off. */
+  label(cloth: HTMLCanvasElement | null): void {
+    this.tagOn = cloth !== null;
+    if (!cloth) return;
+    const m = this.tag.material;
+    m.map?.dispose();
+    m.map = new THREE.CanvasTexture(cloth);
+    m.map.colorSpace = THREE.SRGBColorSpace;
+    m.map.anisotropy = 4;
+    m.color.setScalar(0.92);
+    m.needsUpdate = true;
+    const h = 0.36;
+    this.tag.scale.set((h * cloth.width) / cloth.height, h, 1);
   }
 
   /** It came true: the picture jumps out of its frame. */
@@ -222,6 +240,9 @@ export class Hoop {
     g.rotateY(-this.side * 0.16 * (1 - b) + 0.04 * Math.sin(t * 1.1));
     g.rotateZ(0.05 * Math.sin(t * 1.4) - this.side * 0.04);
     g.scale.setScalar(size);
+    this.tag.visible = this.tagOn && this.cry !== null && this.pop === 0 && this.out > 0.5;
+    this.tag.position.set(0.02 * Math.sin(t * 2.1), -0.66, 0.05);
+    this.tag.rotation.z = 0.07 * Math.sin(t * 2.1 + 0.6);
     g.updateMatrixWorld(true);
     this.pic.uniforms.uDone!.value = this.pop > 0 ? smooth(this.pop) : this.done;
     this.pic.uniforms.uRows!.value = 52 + 24 * b;

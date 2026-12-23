@@ -1,0 +1,131 @@
+// What people say, on plain cloth tape, pinned over whoever is saying it.
+
+import { INK, PALE, INDIGO, tape, type TapeStyle } from './sewn.ts';
+import { wrapLines } from './font.ts';
+
+export type How = 'shout' | 'talk' | 'mutter' | 'hero';
+
+interface Caption {
+  who: number;
+  how: How;
+  el: HTMLCanvasElement;
+  w: number;
+  h: number;
+  t: number;
+  life: number;
+  x: number;
+  y: number;
+  side: number;
+  placed: boolean;
+  lean: number;
+}
+
+export interface Spot {
+  x: number;
+  y: number;
+  /** Behind the camera. */
+  behind: boolean;
+}
+
+const MOST = 4;
+
+export class Captions {
+  readonly el = document.createElement('div');
+  /** The same words for anybody who has the screen read to them. */
+  private readonly live = document.createElement('div');
+  private list: Caption[] = [];
+  private n = 0;
+  /** What the player has asked for. */
+  scale = 1;
+  on = true;
+  private readonly name: (who: number) => string;
+
+  constructor(name: (who: number) => string) {
+    this.name = name;
+    this.el.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2';
+    this.live.setAttribute('aria-live', 'polite');
+    this.live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+    this.el.append(this.live);
+  }
+
+  say(who: number, text: string, how: How, big = false): void {
+    this.live.textContent = `${this.name(who)}: ${text.replaceAll('*', '')}`;
+    if (!this.on) return;
+    for (const c of this.list.filter((c) => c.who === who)) this.drop(c);
+    const base = Math.max(12.5, Math.min(26, innerHeight * 0.0168)) * this.scale;
+    const size = base * (big ? 1.95 : how === 'shout' ? 1.22 : how === 'mutter' ? 0.92 : how === 'hero' ? 1.25 : 1);
+    const max = (Math.min(innerWidth * (big ? 0.5 : 0.3), size * 21) * 14) / size;
+    const style: TapeStyle = { size, thread: how === 'hero' ? PALE : INK, cloth: how === 'hero' ? INDIGO : undefined };
+    const seed = ++this.n * 7 + who;
+    const el = tape(wrapLines(text, max), style, Math.min(2, devicePixelRatio), seed);
+    el.style.position = 'absolute';
+    el.style.left = '0';
+    el.style.top = '0';
+    el.style.willChange = 'transform, opacity';
+    el.style.transformOrigin = '50% 100%';
+    el.style.opacity = '0';
+    this.el.append(el);
+    const plain = text.replaceAll('*', '').length;
+    this.list.push({ who, how, el, w: parseFloat(el.style.width), h: parseFloat(el.style.height), t: 0, life: (big ? 2 : 1.25) + plain * 0.052, x: 0, y: 0, side: 0, placed: false, lean: ((seed * 37) % 100) / 100 - 0.5 });
+    // Three people can talk at once and be followed; five can't.
+    while (this.list.length > MOST) this.drop([...this.list].sort((a, b) => Number(a.how === 'shout') - Number(b.how === 'shout') || b.t / b.life - a.t / a.life)[0] as Caption);
+  }
+
+  private drop(c: Caption): void {
+    c.el.remove();
+    this.list = this.list.filter((o) => o !== c);
+  }
+
+  /** `at` says where on the screen somebody's head is. */
+  update(dt: number, at: (who: number) => Spot | null): void {
+    const W = innerWidth;
+    const H = innerHeight;
+    const pad = 10;
+    const boxes: { x: number; y: number; w: number; h: number }[] = [];
+    for (const c of [...this.list].sort((a, b) => Number(b.how === 'shout') - Number(a.how === 'shout') || a.who - b.who)) {
+      c.t += dt;
+      if (c.t > c.life) {
+        this.drop(c);
+        continue;
+      }
+      const s = at(c.who);
+      let x = s ? s.x : W / 2;
+      let y = s ? s.y : H * 0.3;
+      if (s?.behind) {
+        // Somebody behind you: the words come in from the side they are on.
+        c.side ||= x < W / 2 ? -1 : 1;
+        x = c.side < 0 ? 0 : W;
+        y = H * 0.55;
+      } else c.side = 0;
+      x = Math.max(c.w / 2 + pad, Math.min(W - c.w / 2 - pad, x));
+      y = Math.max(c.h + pad, Math.min(H - H * 0.07, y));
+      // Not on top of one another.
+      for (let i = 0; i < 4; i++) {
+        const hit = boxes.find((b) => Math.abs(b.x - x) < (b.w + c.w) / 2 + 2 && y > b.y - b.h - 3 && y - c.h < b.y + 3);
+        if (!hit) break;
+        y = hit.y - hit.h - 5 > c.h + pad ? hit.y - hit.h - 5 : hit.y + c.h + 5;
+      }
+      if (!c.placed) {
+        c.x = x;
+        c.y = y;
+        c.placed = true;
+      }
+      const k = 1 - Math.exp(-dt * 14);
+      c.x += (x - c.x) * k;
+      c.y += (y - c.y) * k;
+      boxes.push({ x: c.x, y: c.y, w: c.w, h: c.h });
+      const up = Math.min(1, c.t / 0.13);
+      const go = Math.min(1, (c.life - c.t) / 0.22);
+      const loud = c.how === 'shout' ? 1 : 0;
+      const pop = 0.8 + 0.2 * (1 - (1 - up) ** 3) + loud * 0.09 * Math.max(0, 1 - c.t / 0.28);
+      const shake = loud * Math.max(0, 1 - c.t / 0.4) * 2.2;
+      const a = c.lean * 2.6 + shake * Math.sin(c.t * 70);
+      c.el.style.opacity = String(Math.min(up * 2, go).toFixed(3));
+      c.el.style.transform = `translate(${(c.x - c.w / 2).toFixed(1)}px, ${(c.y - c.h + (1 - go) * -8).toFixed(1)}px) rotate(${a.toFixed(2)}deg) scale(${pop.toFixed(3)})`;
+    }
+  }
+
+  clear(): void {
+    for (const c of [...this.list]) this.drop(c);
+  }
+}

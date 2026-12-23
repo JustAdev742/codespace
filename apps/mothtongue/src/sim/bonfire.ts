@@ -177,6 +177,8 @@ export function makePerson(id: number, kind: Person['kind'], x: number, z: numbe
     freeze: 0,
     target: 0,
     errand: null,
+    stuck: 0,
+    round: null,
     hush: 0,
     knocks: 0,
     owes: null,

@@ -192,7 +192,8 @@ export function gable(): Lump[] {
   l.push(stick([-1.9, 2.95, 0.1], [-1.9, 2.95, 0.72], 0.1, 0.09, 3, timber('bark', 0.8)));
   l.push(stick([2.0, 2.92, 0.1], [2.02, 2.9, 0.58], 0.1, 0.085, 4, timber('bark', 0.8)));
   for (let i = 0; i < 9; i++) l.push(lump(worn(egg([span(i, -3.4, 3.4), 0.05, 0.5 + span(i + 4, 0, 0.7)], [span(i + 1, 0.14, 0.3), span(i + 2, 0.1, 0.2), 0.18], [0, i, 0]), 0.04, 5, i), 0, tinted(rock('stone'), span(i, 0.6, 1.05)), 0.02));
-  l.push(lump((x, y, z) => 0.1 + noise3(x * 1.7, y * 1.9, z * 2) * 0.6 + Math.max(0, y - 0.3) * 0.12 - Math.max(0, y - edge(x) + 0.5) * 0.5, 0, felted('moss', 0.55), 0, { dab: true }));
+  // Damp has crept up it from the grass, and moss along the top.
+  l.push(lump((x, y, z) => 0.05 + noise3(x * 1.7, y * 2.4, z * 2) * 0.42 + noise3(x * 5, y * 5, 3) * 0.1 + Math.max(0, y - 0.1) * 0.62 - Math.max(0, y - edge(x) + 0.42) * 0.7, 0, felted('moss', 0.7), 0, { dab: true }));
   return l;
 }
 
@@ -331,7 +332,7 @@ export function crow(): Lump[] {
     }
     l.push(lump(limb([m * 0.04, 0.03, 0.06], [m * 0.3, 0.028, 0.075], 0.026, 0.016), m < 0 ? 1 : 2, black, 0.02));
   }
-  for (const m of [-1, 1]) l.push(lump(ball([m * 0.036, 0.075, 0.165], 0.013), 0, { ...glass('bone', 0.9) }, 0.002));
+  for (const m of [-1, 1]) l.push(lump(ball([m * 0.037, 0.075, 0.165], 0.0095), 0, { ...glass('goldDeep', 0.8) }, 0.002));
   return l;
 }
 
@@ -486,7 +487,7 @@ const ALL = {
   hay: { make: hay, cell: 0.085 },
   bale: { make: bale, cell: 0.05, box: 1 },
   thorn: { make: thorn, cell: 0.055 },
-  gable: { make: gable, cell: 0.11 },
+  gable: { make: gable, cell: 0.08 },
   wall0: { make: () => wall(0), cell: 0.115 },
   wall1: { make: () => wall(1), cell: 0.115 },
   wall2: { make: () => wall(2), cell: 0.115 },

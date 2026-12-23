@@ -2,7 +2,8 @@
 // stone, lit softly the way wool is, with the night air between it and the eye.
 
 import * as THREE from 'three';
-import { LAYER, stuff } from './textures.ts';
+import { stuff } from './stuff.ts';
+import { LAYER } from './textures.ts';
 
 /** Values every material shares. Change them here and the whole night changes. */
 export const night = {

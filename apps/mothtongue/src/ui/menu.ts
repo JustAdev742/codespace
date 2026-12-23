@@ -1,0 +1,283 @@
+// Menus: strips of tape with words sewn on them, and a gold thread run under the one you are on.
+
+import type { Nav } from '../input/input.ts';
+import { INK, RED, sew, tape, wideOf } from './sewn.ts';
+
+export type Item =
+  | { kind: 'go'; label: string; act: () => void }
+  | { kind: 'dial'; label: string; value: number; set: (v: number) => void }
+  | { kind: 'flip'; label: string; on: boolean; yes: string; no: string; set: (v: boolean) => void };
+
+export interface Page {
+  /** For anybody having the screen read to them. */
+  name: string;
+  items: Item[];
+  /** Something to look at above the items. */
+  top?: HTMLElement;
+  back?: () => void;
+  at?: 'low' | 'middle';
+  /** Side by side rather than one under another. */
+  across?: boolean;
+  first?: number;
+}
+
+const px = (): number => Math.min(2, devicePixelRatio);
+export const capSize = (): number => Math.max(15, Math.min(34, Math.min(innerHeight * 0.0262, innerWidth * 0.0165)));
+
+const CSS = `
+.sheet { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; pointer-events: none; opacity: 0; transition: opacity .22s ease; }
+.sheet.on { opacity: 1; }
+.sheet.low { justify-content: flex-end; padding-bottom: 7.5vh; }
+.sheet.middle { justify-content: center; }
+.sheet .items { display: flex; flex-direction: column; align-items: center; gap: .55vh; margin: 0; padding: 0; list-style: none; }
+.sheet .items.across { flex-direction: row; gap: 1.4vw; }
+.sheet button, .sheet [role=slider] { position: relative; display: block; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; outline: none; transition: transform .16s cubic-bezier(.2,.9,.3,1.2); touch-action: manipulation; }
+.sheet button canvas, .sheet [role=slider] canvas { display: block; }
+.sheet .hot { position: absolute; inset: 0; opacity: 0; }
+.sheet .run { position: absolute; left: 50%; bottom: -.35em; transform: translateX(-50%); opacity: 0; clip-path: inset(0 100% 0 0); transition: clip-path .26s ease-out, opacity .08s; pointer-events: none; }
+.sheet :focus .hot { opacity: 1; }
+.sheet :focus .run { opacity: 1; clip-path: inset(0 0 0 0); }
+.sheet :focus { transform: scale(1.05); }
+.sheet :active { transform: scale(1.015); transition-duration: .05s; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet * { transition-duration: .01s !important; } }
+`;
+
+/** A twist of gold with a knot in the end of it. */
+function goldThread(w: number): HTMLCanvasElement {
+  const h = 16;
+  const c = document.createElement('canvas');
+  const k = px();
+  c.width = Math.ceil(w * k);
+  c.height = h * k;
+  c.style.width = `${w}px`;
+  c.style.height = `${h}px`;
+  c.className = 'run';
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.scale(k, k);
+  const y = (x: number): number => h / 2 + Math.sin(x * 0.043 + w) * 1.7;
+  const line = (dx: number, dy: number, width: number, color: string): void => {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.lineCap = 'round';
+    g.beginPath();
+    for (let x = 6; x <= w - 5; x += 3) g[x === 6 ? 'moveTo' : 'lineTo'](x + dx, y(x) + dy);
+    g.stroke();
+  };
+  line(0.6, 1.5, 3.4, 'rgba(6,5,12,0.5)');
+  line(0, 0, 3.2, '#9c6d1c');
+  line(-0.2, -0.5, 1.7, '#e3ab3d');
+  g.strokeStyle = 'rgba(70,40,8,0.75)';
+  g.lineWidth = 0.9;
+  g.beginPath();
+  for (let x = 8; x < w - 6; x += 4.2) {
+    g.moveTo(x - 1.4, y(x) + 1.7);
+    g.lineTo(x + 1.4, y(x) - 1.7);
+  }
+  g.stroke();
+  for (const x of [7, w - 7]) {
+    g.fillStyle = '#7b5213';
+    g.beginPath();
+    g.ellipse(x, y(x) + 0.4, 4.4, 4, 0.4, 0, 7);
+    g.fill();
+    g.fillStyle = '#f0c05c';
+    g.beginPath();
+    g.ellipse(x - 1, y(x) - 0.9, 2.3, 1.7, 0.4, 0, 7);
+    g.fill();
+  }
+  return c;
+}
+
+let styled = false;
+
+export class Menu {
+  readonly el = document.createElement('div');
+  /** Heard every time the thread moves, and when something is chosen. */
+  onMove: () => void = () => undefined;
+  onPick: () => void = () => undefined;
+  private page: Page | null = null;
+  private rows: HTMLElement[] = [];
+  private at = 0;
+  private sheet: HTMLElement | null = null;
+
+  constructor() {
+    if (!styled) {
+      const s = document.createElement('style');
+      s.textContent = CSS;
+      document.head.append(s);
+      styled = true;
+    }
+    window.addEventListener('keydown', (e) => {
+      if (!this.page || e.metaKey || e.ctrlKey || e.altKey) return;
+      const n = ({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back' } as Record<string, Nav | undefined>)[e.code];
+      if (!n || (n === 'ok' && e.repeat)) return;
+      e.preventDefault();
+      this.nav(n);
+    });
+    window.addEventListener('resize', () => {
+      if (this.page) this.open({ ...this.page, first: this.at });
+    });
+  }
+
+  get isOpen(): boolean {
+    return this.page !== null;
+  }
+
+  open(p: Page): void {
+    this.close();
+    this.page = p;
+    const sheet = document.createElement('div');
+    sheet.className = `sheet ${p.at ?? 'middle'}`;
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', p.name);
+    if (p.top) sheet.append(p.top);
+    const list = document.createElement('div');
+    list.className = `items${p.across ? ' across' : ''}`;
+    this.rows = p.items.map((it, i) => this.row(it, i));
+    list.append(...this.rows);
+    sheet.append(list);
+    this.el.append(sheet);
+    this.sheet = sheet;
+    requestAnimationFrame(() => sheet.classList.add('on'));
+    this.at = Math.min(p.first ?? 0, this.rows.length - 1);
+    this.rows[this.at]?.focus({ preventScroll: true });
+  }
+
+  close(): void {
+    this.page = null;
+    this.rows = [];
+    const old = this.sheet;
+    this.sheet = null;
+    if (!old) return;
+    old.classList.remove('on');
+    old.inert = true;
+    setTimeout(() => old.remove(), 240);
+  }
+
+  private draw(it: Item, hot: boolean): HTMLCanvasElement {
+    const size = capSize();
+    if (it.kind === 'go') return tape([it.label], { size, thread: hot ? { ...RED, weight: 2.15 } : INK, padX: size * 1.25 }, px(), it.label.length * 7 + 3);
+    const end = it.kind === 'dial' ? size * 9.4 : Math.max(wideOf(it.yes, size), wideOf(it.no, size));
+    const gap = size * 1.5;
+    const wide = Math.max(wideOf(it.label, size), size * 8.2);
+    const c = tape([''], { size, padX: size * 1.25, min: wide + gap + end }, px(), it.label.length * 5 + 1);
+    const g = c.getContext('2d') as CanvasRenderingContext2D;
+    const x0 = size * 1.25;
+    const y = size * 1.62;
+    sew(g, it.label, x0, y, size, hot ? { ...RED, weight: 2.15 } : INK, 5);
+    const x = x0 + wide + gap;
+    if (it.kind === 'flip') sew(g, it.on ? it.yes : it.no, x, y, size, INK, 9);
+    else {
+      // A length of thread with a bead on it.
+      const mid = y - size * 0.44;
+      const at = x + (it.value / 10) * end;
+      const run = (a: number, b: number, color: string, w: number, dy: number): void => {
+        g.strokeStyle = color;
+        g.lineWidth = w;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(a, mid + dy);
+        g.lineTo(b, mid + dy);
+        g.stroke();
+      };
+      run(x, x + end, 'rgba(40,25,10,0.32)', size * 0.16, size * 0.07);
+      run(x, x + end, '#8d8267', size * 0.11, 0);
+      if (it.value > 0) {
+        run(x, at, '#8c2119', size * 0.19, 0);
+        run(x, at, '#d4614c', size * 0.06, -size * 0.05);
+      }
+      for (let i = 0; i <= 10; i++) {
+        g.fillStyle = 'rgba(30,20,10,0.55)';
+        g.fillRect(x + (i / 10) * end - 0.7, mid - size * 0.17, 1.4, size * 0.34);
+      }
+      const r = size * 0.36;
+      g.fillStyle = 'rgba(30,18,8,0.4)';
+      g.beginPath();
+      g.arc(at + r * 0.18, mid + r * 0.32, r, 0, 7);
+      g.fill();
+      const glow = g.createRadialGradient(at - r * 0.35, mid - r * 0.4, r * 0.1, at, mid, r);
+      glow.addColorStop(0, '#ffe3a0');
+      glow.addColorStop(0.45, '#d79a2e');
+      glow.addColorStop(1, '#6f4a12');
+      g.fillStyle = glow;
+      g.beginPath();
+      g.arc(at, mid, r, 0, 7);
+      g.fill();
+    }
+    return c;
+  }
+
+  private row(it: Item, i: number): HTMLElement {
+    const b = document.createElement(it.kind === 'dial' ? 'div' : 'button');
+    if (b instanceof HTMLButtonElement) b.type = 'button';
+    b.tabIndex = 0;
+    const paint = (): void => {
+      const plain = this.draw(it, false);
+      const hot = this.draw(it, true);
+      hot.classList.add('hot');
+      b.replaceChildren(plain, hot, goldThread(parseFloat(plain.style.width) * 0.86));
+      if (it.kind === 'go') b.setAttribute('aria-label', it.label);
+      if (it.kind === 'flip') b.setAttribute('aria-label', `${it.label}: ${it.on ? it.yes : it.no}`);
+      if (it.kind === 'dial') {
+        b.setAttribute('role', 'slider');
+        b.setAttribute('aria-label', it.label);
+        b.setAttribute('aria-valuemin', '0');
+        b.setAttribute('aria-valuemax', '10');
+        b.setAttribute('aria-valuenow', String(it.value));
+      }
+    };
+    paint();
+    b.addEventListener('pointerenter', () => b.focus({ preventScroll: true }));
+    b.addEventListener('focus', () => {
+      if (this.at !== i) this.onMove();
+      this.at = i;
+    });
+    const change = (by: number): void => {
+      if (it.kind === 'dial') {
+        const v = Math.max(0, Math.min(10, it.value + by));
+        if (v === it.value) return;
+        it.value = v;
+        it.set(v);
+      } else if (it.kind === 'flip') {
+        it.on = !it.on;
+        it.set(it.on);
+      }
+      this.onMove();
+      paint();
+    };
+    b.onclick = (e: MouseEvent) => {
+      if (it.kind === 'go') {
+        this.onPick();
+        it.act();
+      } else if (it.kind === 'dial') {
+        const r = b.getBoundingClientRect();
+        const size = capSize();
+        const end = size * 9.4;
+        const x = r.right - (size * 1.25 + size * 0.42 + 4) - end;
+        if (e.clientX > x - size) change(Math.round(Math.max(0, Math.min(1, (e.clientX - x) / end)) * 10) - it.value);
+      } else change(1);
+    };
+    (b as unknown as { nudge: (by: number) => void }).nudge = change;
+    return b;
+  }
+
+  nav(n: Nav): void {
+    const p = this.page;
+    if (!p) return;
+    const go = (d: number): void => {
+      this.rows[(this.at + d + this.rows.length) % this.rows.length]?.focus({ preventScroll: true });
+    };
+    const it = p.items[this.at];
+    const row = this.rows[this.at];
+    if (n === 'back' || n === 'pause') {
+      if (p.back) {
+        this.onPick();
+        p.back();
+      }
+    } else if (n === 'ok') {
+      if (it?.kind !== 'dial') row?.click();
+    } else if (n === 'up' || (n === 'left' && p.across)) go(-1);
+    else if (n === 'down' || (n === 'right' && p.across)) go(1);
+    else if (it && it.kind !== 'go') (row as unknown as { nudge: (by: number) => void }).nudge(n === 'left' ? -1 : 1);
+  }
+}

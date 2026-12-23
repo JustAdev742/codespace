@@ -4,11 +4,14 @@
 // one after another, and each of them will only fall for a given thing once in a night.
 
 import { BELIEF_JUMP, BELIEF_TIME, CRIES, EARSHOT, HOLD, SHY, TONGUE_CARRIES } from './cries.ts';
-import { emit, outOfIt, say, setState, standing } from './harm.ts';
+import { courage, emit, outOfIt, say, setState, standing } from './harm.ts';
 import { ASTONISHED, CATCH, DOUBT, FIZZLE, take } from './lines.ts';
 import { eyeOf, knotFor, whoWouldShout, type Onlooker } from './knots.ts';
 import type { Hero, Person, World } from './types.ts';
 import { flat, yawTo } from './vec.ts';
+
+/** How much of their courage comes back when they find out it was only a coat. */
+const SHAME = 0.42;
 
 const believes = (p: Person, h: Hero): boolean =>
   p.belief !== null && p.belief.hero === h.id && p.belief.cry === h.cry?.id;
@@ -35,6 +38,8 @@ export function doubt(world: World, p: Person, told: boolean): void {
   p.belief = null;
   emit(world, { type: 'doubt', who: p.id, cry, told });
   if (p.state === 'believe') setState(p, 'watch');
+  // Nobody is braver than somebody who has just been made to look a fool.
+  if (p.kind === 'recruit' && !outOfIt(p) && world.phase === 'fight') p.nerve = Math.max(p.nerve, SHAME * p.bold * courage(standing(world).length));
   p.settle = Math.min(p.settle, 0.3);
   if (p.hush <= 0 && world.rng.chance(told ? 0.25 : 0.4)) say(world, p.id, take(world, DOUBT, p.id), 'mutter');
 }

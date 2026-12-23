@@ -23,6 +23,8 @@ export class Print {
     uDrain: { value: 0 },
     uFade: { value: 0 },
     uFadeTo: { value: new THREE.Color('#d8cfb8') },
+    /** Whatever is nearer than this lies on top of the cloth. */
+    uKeep: { value: 0 },
     uGlowAmount: { value: 0.09 },
     uAspect: { value: 16 / 9 },
     uStuff: { value: null as THREE.Texture | null },
@@ -95,7 +97,7 @@ varying vec2 vUv;
 uniform sampler2D uScene; uniform sampler2D uDepth; uniform sampler2D uGlow; uniform sampler2D uSoft;
 uniform sampler2DArray uStuff;
 uniform vec2 uTexel;
-uniform float uTime, uNear, uFar, uFocus, uDeep, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect;
+uniform float uTime, uNear, uFar, uFocus, uDeep, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uKeep;
 uniform vec3 uFadeTo;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float depthAt(vec2 uv) { float z = texture2D(uDepth, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -132,8 +134,23 @@ void main() {
     vec3 cloth = pow(uFadeTo, vec3(1.0)) * (0.52 + 0.62 * w.w) * (0.9 + 0.2 * ragged);
     float edge = smoothstep(1.02 - uLinen * 0.55, 1.3 - uLinen * 0.42, d + (ragged - 0.5) * 0.55 + (w.z - 0.5) * 0.35);
     float all = smoothstep(0.0, 1.0, uFade * 1.9 - ragged * 0.55 - (1.0 - w.z) * 0.35);
+    float keep = 0.0;
+    if (uKeep > 0.0) {
+      for (int i = 0; i < 5; i++) {
+        vec2 o = vec2(i == 1 ? 0.5 : i == 2 ? -0.5 : 0.0, i == 3 ? 0.5 : i == 4 ? -0.5 : 0.0) * uTexel;
+        keep += (1.0 - smoothstep(uKeep, uKeep + 0.1, depthAt(vUv + o))) * 0.2;
+      }
+      // Whatever is sewn on it sits a thread's thickness above it.
+      float under = 0.0;
+      for (int i = 0; i < 12; i++) {
+        float a = float(i) * 2.39996;
+        vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 12.0) * 0.0062 + vec2(-0.0035, 0.0055);
+        under += step(depthAt(vUv + o * vec2(1.0 / uAspect, 1.0)), uKeep);
+      }
+      cloth *= 1.0 - 0.055 * under;
+    }
     c = mix(c, cloth * (0.35 + 0.65 * uFade), max(edge * step(0.001, uLinen), 0.0) * (1.0 - uFade));
-    c = mix(c, cloth, all);
+    c = mix(c, cloth, all * (1.0 - keep));
   }
   float grain = hash(floor(vUv / uTexel * 0.75) + floor(uTime * 24.0) * 17.3) - 0.5;
   c += grain * (0.0012 + 0.014 * t * (1.0 - t));

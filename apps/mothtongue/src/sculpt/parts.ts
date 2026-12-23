@@ -146,6 +146,8 @@ export interface Face {
   browTilt?: number;
   lips?: number;
   ears?: number;
+  /** Lifts the mouth and chin out of the shade. */
+  chinLight?: number;
   eye?: number;
   age?: number;
   blush?: number;
@@ -162,6 +164,8 @@ export function head(r: Rest, f: Frame, o: Face): Lump[] {
   const jaw = o.jaw ?? 1;
   const cheeks = o.cheeks ?? 1;
   const skin = flesh(o.skin, o.light ?? 1);
+  // A deep hood puts the bottom of a face in the dark, and the dark looks like a beard.
+  const lower = flesh(o.skin, (o.light ?? 1) * (o.chinLight ?? 1));
   const warm: Skin = { ...skin, color: skin.color.map((v, i) => v * ([1.12, 0.74, 0.7][i] as number)) as unknown as Rgb };
   const dark: Skin = { ...leather('madderDeep', 0.35), rough: 0.4 };
   const H = BONE.head;
@@ -178,10 +182,10 @@ export function head(r: Rest, f: Frame, o: Face): Lump[] {
     lump(egg(at(0.185 * wide, 0.36, 0.2), [s(0.13) * cheeks, s(0.125) * cheeks, s(0.12)]), H, skin, s(0.12)),
     lump(egg(at(-0.185 * wide, 0.36, 0.2), [s(0.13) * cheeks, s(0.125) * cheeks, s(0.12)]), H, skin, s(0.12)),
     // The jaw, which moves.
-    lump(egg(at(0, 0.13, 0.12), [s(0.215) * jaw, s(0.12), s(0.2)]), BONE.jaw, skin, s(0.12)),
-    lump(ball(at(0, 0.07, 0.24), s(0.085) * (o.chin ?? 1)), BONE.jaw, skin, s(0.1)),
+    lump(egg(at(0, 0.13, 0.12), [s(0.215) * jaw, s(0.12), s(0.2)]), BONE.jaw, lower, s(0.12)),
+    lump(ball(at(0, 0.07, 0.24), s(0.085) * (o.chin ?? 1)), BONE.jaw, lower, s(0.1)),
     // Upper lip and lower.
-    lump(limb(at(-0.1 * mw, 0.235, 0.315), at(0.1 * mw, 0.235, 0.315), s(0.036), s(0.036)), H, skin, s(0.07)),
+    lump(limb(at(-0.1 * mw, 0.235, 0.315), at(0.1 * mw, 0.235, 0.315), s(0.036), s(0.036)), H, lower, s(0.07)),
     lump(limb(at(-0.085 * mw, 0.155, 0.31), at(0.085 * mw, 0.155, 0.31), s(0.042), s(0.042)), BONE.jaw, { ...warm, color: warm.color.map((v) => v * 0.86) as unknown as Rgb }, s(0.045)),
     // Nose.
     lump(limb(at(0, 0.52, 0.31), at(0, 0.38 - drop * 0.1, 0.36 + nose * 0.09), s(0.045), s(0.062) * nw), H, skin, s(0.055)),
@@ -199,7 +203,7 @@ export function head(r: Rest, f: Frame, o: Face): Lump[] {
     lump(egg(at(0, 0.195, 0.19), [s(0.13) * mw, s(0.03), s(0.125)]), H, dark, 0, { dab: true }),
   ];
   const ear = o.ears ?? 1;
-  for (const m of [1, -1]) {
+  for (const m of ear > 0 ? [1, -1] : []) {
     const c0 = at(0.345 * wide * m, 0.43, -0.03);
     list.push(lump(egg(c0, [s(0.045), s(0.105) * ear, s(0.072) * ear], [0, m * 0.45, m * -0.12]), H, warm, s(0.03)));
     list.push(lump(egg(add(c0, [m * s(0.045), 0.002, s(0.012)]), [s(0.03), s(0.062) * ear, s(0.036) * ear], [0, m * 0.45, 0]), H, warm, s(0.02), { cut: true }));

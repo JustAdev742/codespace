@@ -565,7 +565,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
           knock(p, Math.sin(a), Math.cos(a), 5, 'toss', 5.6);
           p.freeze = 0.05;
           h.freeze = 0.04;
-          scare(world, p, 0.2 + 0.58 * k, h);
+          scare(world, p, 0.26 + 0.64 * k, h);
           emit(world, { type: 'blow', blow: 0, who: p.id });
         } else if (p.kind === 'recruit') knock(p, Math.sin(a), Math.cos(a), 3, 'stagger');
       }

@@ -2,7 +2,9 @@
 // Everything here is allowed to fail: a private window simply sculpts again.
 
 import version from 'virtual:clay';
-import type { Made } from './jobs.ts';
+import type { Made, Paint } from './jobs.ts';
+
+type Any = Made | Paint;
 
 const NAME = 'mothtongue-clay';
 
@@ -18,10 +20,10 @@ const open = (): Promise<IDBDatabase | null> =>
     }
   });
 
-const whole = (m: unknown): m is Made => typeof m === 'object' && m !== null && 'skin' in m && 'shade' in m;
+const whole = (m: unknown): m is Any => typeof m === 'object' && m !== null && (('skin' in m && 'shade' in m) || 'paint' in m);
 
 /** Everything on the shelf with these names, or nothing where there is a gap. */
-export async function fetchMade(names: readonly string[]): Promise<(Made | null)[]> {
+export async function fetchMade(names: readonly string[]): Promise<(Any | null)[]> {
   const db = await open();
   if (!db) return names.map(() => null);
   try {
@@ -29,7 +31,7 @@ export async function fetchMade(names: readonly string[]): Promise<(Made | null)
     return await Promise.all(
       names.map(
         (n) =>
-          new Promise<Made | null>((resolve) => {
+          new Promise<Any | null>((resolve) => {
             const r = store.get(`${version}/${n}`);
             r.onsuccess = () => resolve(whole(r.result) ? r.result : null);
             r.onerror = () => resolve(null);
@@ -44,7 +46,7 @@ export async function fetchMade(names: readonly string[]): Promise<(Made | null)
 }
 
 /** Puts these away, and throws out anything made to an older pattern. */
-export async function keepMade(list: readonly (readonly [string, Made])[]): Promise<void> {
+export async function keepMade(list: readonly (readonly [string, Any])[]): Promise<void> {
   const db = await open();
   if (!db) return;
   try {

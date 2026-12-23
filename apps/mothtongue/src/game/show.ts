@@ -78,7 +78,6 @@ export class Show {
     r.shadowMap.type = THREE.PCFShadowMap;
     r.info.autoReset = false;
     this.print = new Print(r, w, h, samples);
-    this.print.uniforms.uStuff.value = night.uStuff.value;
     this.cam.aspect = w / h;
     this.set = new FieldSet(cast.things);
     this.scene.add(this.set.group);
@@ -97,6 +96,8 @@ export class Show {
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? []);
     this.scene.add(this.gold.group, this.hoop.group, this.fx.group);
     this.gold.warm();
+    // Whoever mixed the paint has mixed it by now.
+    this.print.uniforms.uStuff.value = night.uStuff.value;
   }
 
   resize(w: number, h: number): void {
@@ -157,6 +158,23 @@ export class Show {
     return out;
   }
 
+  /** Where somebody's head is in the picture, as fractions of it. Heroes are −1, −2. */
+  headOf(who: number): { x: number; y: number; behind: boolean } | null {
+    const a = who < 0 ? this.heroes[-1 - who] : this.folk[who];
+    if (!a) return null;
+    const p = a.body.joint(BONE.head, this.spot2);
+    if (p.lengthSq() < 1e-9) return null;
+    p.y += 0.42;
+    const v = p.applyMatrix4(this.cam.matrixWorldInverse);
+    const behind = v.z > -0.3;
+    const side = v.x;
+    p.applyMatrix4(this.cam.projectionMatrix);
+    if (behind) return { x: side < 0 ? 0 : 1, y: 0.5, behind };
+    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, behind: p.x < -1.25 || p.x > 1.25 };
+  }
+
+  private readonly spot2 = new THREE.Vector3();
+
   /** Puts the camera where the eye is. */
   look(eye: Eye): void {
     const c = this.cam;
@@ -184,6 +202,9 @@ export class Show {
       if (!a || !t) return;
       this.heroAt(i, alpha, at);
       a.update(world, h, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, dt, this.wind);
+      // Backed right up against something: she thins out too, rather than fill the picture with coat.
+      const near = this.cam.position.distanceTo(this.spot.set(at.x, at.y + 1.2, at.z));
+      (a.body.mesh.material as THREE.Material).userData.worn.value = 0.9 * smooth(clamp((1.7 - near) / 0.7, 0, 1));
       const told = this.told[i];
       if (told) {
         told.view = h.view;
@@ -208,6 +229,7 @@ export class Show {
       at.z = lerp(t.pz, t.z, alpha);
       f.body.shade.visible = true;
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
+      this.wear(f, this.cam.position, dt);
     }
     this.set.update(world, dt, new THREE.Vector3());
     const h = world.heroes[0];
@@ -219,7 +241,7 @@ export class Show {
   }
 
   /** Somebody standing between the camera and her gets holes in them. */
-  private wear(f: FolkActor, from: THREE.Vector3): void {
+  private wear(f: FolkActor, from: THREE.Vector3, dt: number): void {
     const at = f.body.pos;
     const to = night.uSeen.value;
     const dx = to.x - from.x;
@@ -230,7 +252,7 @@ export class Show {
     const near = Math.hypot(at.x - from.x, at.z - from.z);
     const want = near < 1.5 ? 1 : t > 0 && t < len - 0.7 ? 0.8 * smooth(clamp((0.95 - off) / 0.4, 0, 1)) : 0;
     const w = (f.body.mesh.material as THREE.Material).userData.worn as { value: number };
-    w.value += (want - w.value) * 0.16;
+    w.value += (want - w.value) * (1 - Math.exp(-dt * 10));
   }
 
   /** The stitched picture wants taking again. */
@@ -256,7 +278,6 @@ export class Show {
     for (const f of this.folk) {
       if (!f.body.shade.visible) continue;
       f.body.show(true, f.body.pos.distanceTo(c.position));
-      this.wear(f, c.position);
     }
     this.r.setRenderTarget(this.print.target);
     this.r.clear();

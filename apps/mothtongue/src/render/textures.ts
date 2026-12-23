@@ -3,7 +3,6 @@
 // Every one is drawn here, in code, as a height field that tiles. Red and green hold its slope, blue
 // its height and alpha how much of a hollow it is.
 
-import * as THREE from 'three';
 import { hash, tile2, tileFbm } from './noise.ts';
 
 export const LAYER = { felt: 0, clay: 1, weave: 2, wood: 3, stone: 4, straw: 5, knit: 6, brush: 7 } as const;
@@ -181,41 +180,31 @@ function brush(h: Float32Array): void {
 /** How steep each material's slopes come out. */
 const DEPTH = [2.4, 2.6, 3.1, 2.5, 2.8, 3.4, 3.4, 1.4];
 
-let made: THREE.DataArrayTexture | null = null;
+const DRAW = [felt, clay, weave, wood, stone, straw, knit, brush];
+export const LAYERS = DRAW.length;
+/** How many texels along one side. */
+export const SIDE = N;
 
-export function stuff(): THREE.DataArrayTexture {
-  if (made) return made;
-  const draw = [felt, clay, weave, wood, stone, straw, knit, brush];
-  const data = new Uint8Array(N * N * 4 * draw.length);
-  draw.forEach((paint, layer) => {
-    const h = new Float32Array(N * N);
-    paint(h);
-    // A blurred copy tells hollows from bumps.
-    const soft = blur(h, 7);
-    const deep = DEPTH[layer] as number;
-    const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
-    for (let y = 0; y < N; y++)
-      for (let x = 0; x < N; x++) {
-        const at = (dx: number, dy: number): number => h[mod(y + dy) * N + mod(x + dx)] as number;
-        const i = y * N + x;
-        const o = (layer * N * N + i) * 4;
-        data[o] = byte(0.5 + (at(1, 0) - at(-1, 0)) * deep);
-        data[o + 1] = byte(0.5 + (at(0, 1) - at(0, -1)) * deep);
-        data[o + 2] = byte(h[i] as number);
-        data[o + 3] = byte(0.62 + ((h[i] as number) - (soft[i] as number)) * 1.9);
-      }
-  });
-  const t = new THREE.DataArrayTexture(data, N, N, draw.length);
-  t.format = THREE.RGBAFormat;
-  t.type = THREE.UnsignedByteType;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  made = t;
-  return t;
+/** One material, finished: slope across, slope up, height, and how open to the light it is. */
+export function layerOf(layer: number): Uint8Array<ArrayBuffer> {
+  const data = new Uint8Array(N * N * 4);
+  const h = new Float32Array(N * N);
+  (DRAW[layer] as (h: Float32Array) => void)(h);
+  // A blurred copy tells hollows from bumps.
+  const soft = blur(h, 7);
+  const deep = DEPTH[layer] as number;
+  const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const at = (dx: number, dy: number): number => h[mod(y + dy) * N + mod(x + dx)] as number;
+      const i = y * N + x;
+      const o = i * 4;
+      data[o] = byte(0.5 + (at(1, 0) - at(-1, 0)) * deep);
+      data[o + 1] = byte(0.5 + (at(0, 1) - at(0, -1)) * deep);
+      data[o + 2] = byte(h[i] as number);
+      data[o + 3] = byte(0.62 + ((h[i] as number) - (soft[i] as number)) * 1.9);
+    }
+  return data;
 }
 
 function blur(src: Float32Array, r: number): Float32Array {

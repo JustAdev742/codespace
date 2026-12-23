@@ -189,7 +189,9 @@ export class Fx {
     const front = flameFront();
     for (let i = 0; i < 2; i++) {
       const rig = new Rig(Array.from({ length: FRONT }, (): P3 => [0, 0, 0]));
-      this.waves.push({ rig, e: this.hide(new Embroidery(front, rig.skeleton, GOLD_LAYER, { shadow: false })), t: 9, b: null, k: 1 });
+      const e = this.hide(new Embroidery(front, rig.skeleton, GOLD_LAYER, { shadow: false }));
+      e.fly.value = 0.55;
+      this.waves.push({ rig, e, t: 9, b: null, k: 1 });
     }
     const make = (name: string, c: readonly Rgb[], glow: number, n: number): void => {
       const p = ripple(c, glow);
@@ -440,7 +442,6 @@ export class Fx {
     this.rings.update(real);
     this.moths.update(real);
     const at = new V();
-    const m = new THREE.Matrix4();
     for (const w of this.waves) {
       w.t += dt;
       const b = w.b;
@@ -455,7 +456,7 @@ export class Fx {
         const z = b.z + Math.cos(a) * r;
         w.rig.at(i).makeRotationY(a).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(ground(x, z), b.y - 0.4), z);
       }
-      w.e.update(dt, w.t < 0.5 ? 1 : 0, 12, 1.9, 1.7);
+      w.e.update(dt, w.t < 0.46 ? 1 : 0, 12, 2.9, 1.7);
       if (w.t > 0.6 && !w.e.group.visible) w.b = null;
     }
     for (const list of this.ripples.values())
@@ -481,12 +482,16 @@ export class Fx {
       this.trail += dt;
       if (h.state === 'charge' && this.trail > 0.045) {
         this.trail = 0;
-        for (const q of [1, -1]) this.puffs.puff(h.pos.x + Math.cos(h.yaw) * 0.2 * q, h.pos.y + 0.08, h.pos.z - Math.sin(h.yaw) * 0.2 * q, { v: [-Math.sin(h.yaw) * 1.4, 0.7, -Math.cos(h.yaw) * 1.4], size: 0.17, life: 0.6 });
+        for (const q of [1, -1]) {
+            const j = hash(world.clock * 3 + q) - 0.5;
+            const side = 0.24 * q + j * 0.5;
+            this.puffs.puff(h.pos.x + Math.cos(h.yaw) * side, h.pos.y + 0.08, h.pos.z - Math.sin(h.yaw) * side, { v: [-Math.sin(h.yaw) * 1.4 + j * 2.4, 0.5 + 0.9 * hash(world.clock + q), -Math.cos(h.yaw) * 1.4 - j * 1.8], size: 0.11 + 0.13 * hash(world.clock * 7 + q), life: 0.55 });
+          }
       }
     });
     const h = world.heroes[0];
     this.flinch = Math.max(0, this.flinch - real * 2.2);
-    const thin = h ? ([1.25, 0.72, 0.34, 0.1, 0, 0][h.stitches] ?? 0) : 0;
+    const thin = h ? ([1.25, 0.56, 0.27, 0.08, 0, 0][h.stitches] ?? 0) : 0;
     const want = h && (h.state === 'down' || h.stitches === 0) ? 1.35 : thin;
     this.linen += (want + 0.35 * this.flinch - this.linen) * (1 - Math.exp(-real * (want > this.linen ? 7 : 2.4)));
 
@@ -511,7 +516,6 @@ export class Fx {
       own.size = lerp(0.06, 0.17, clamp(f.t * 2, 0, 1)) * (1 + f.t * 0.06);
       this.moths.own[0] = own;
     }
-    void m;
   }
 
   /** Where the story has got to, if it is on its way. */

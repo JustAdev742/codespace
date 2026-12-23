@@ -47,6 +47,9 @@ export class Tester {
   private scan = 1;
   private bored = 0;
   private bias = 0;
+  /** Where it was a moment ago, and which way it is going round something. */
+  private step = { x: 0, z: 0, at: 0 };
+  private round: { by: number; until: number } | null = null;
   private was: { legend: CryId | null; at: number } = { legend: null, at: 0 };
   private waiting: { promised: CryId; until: number; heard: number } | null = null;
   /** Every time it did what the picture said, and what came of it. */
@@ -228,7 +231,16 @@ export class Tester {
   /** Pushes the stick towards a bearing in the world, and brings the camera round behind it. */
   private toward(p: Percept, a: number, m: number): Intent {
     this.view = turn(this.view, a, Math.max(0.006, Math.abs(wrap(a - this.view)) * 0.055));
-    const world = a + this.bias;
+    // Pushing at something that isn't going to move. Hop, and try to one side.
+    if (this.t - this.step.at > 0.45) {
+      if (this.t - this.step.at < 0.6 && m > 0.5 && p.free && Math.hypot(p.x - this.step.x, p.z - this.step.z) < 0.35) {
+        this.round = { by: (this.rng.chance(0.5) ? 1 : -1) * 1.5, until: this.t + 0.7 };
+        this.press.jump = 0.12;
+      }
+      this.step = { x: p.x, z: p.z, at: this.t };
+    }
+    if (this.round && this.t > this.round.until) this.round = null;
+    const world = a + this.bias + (this.round?.by ?? 0);
     // The bonfire is in the way more often than you would think.
     const f = forward(world);
     const r = rightOf(world);

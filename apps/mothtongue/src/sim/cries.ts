@@ -34,7 +34,7 @@ export const SHY = 3.4;
 
 /** How much of a legend this many believers make: a flicker, solid, magnificent. */
 export function might(believers: number): number {
-  const steps = [0, 0.18, 0.3, 0.48, 0.64, 0.74, 0.82, 0.88, 0.93, 0.97, 1];
+  const steps = [0, 0.14, 0.24, 0.38, 0.52, 0.62, 0.71, 0.8, 0.88, 0.95, 1];
   if (believers >= 10) return 1 + Math.min(0.1, (believers - 10) * 0.03);
   const i = Math.floor(believers);
   const a = steps[i] ?? 0;

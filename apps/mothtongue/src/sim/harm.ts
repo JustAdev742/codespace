@@ -28,7 +28,7 @@ const FINISHED = new Set<Person['state']>(['flee', 'gone', 'released', 'cold', '
 export const outOfIt = (p: Person): boolean => FINISHED.has(p.state);
 
 /** How much of their courage a crowd this size can lend each other. */
-export const courage = (left: number): number => 0.5 + 0.5 * Math.min(1, left / 9);
+export const courage = (left: number): number => 0.36 + 0.64 * Math.min(1, left / 9);
 
 export function rout(world: World, p: Person, hero: Hero): void {
   setState(p, 'flee');

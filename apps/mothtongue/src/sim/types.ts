@@ -189,6 +189,9 @@ export interface Person {
   freeze: number;
   target: number;
   errand: string | null;
+  /** How long they have been walking into something, and the way round it once they have noticed. */
+  stuck: number;
+  round: { a: number; t: number } | null;
   /** Seconds before this person may speak again. */
   hush: number;
   /** Times the Herald has been silenced. */

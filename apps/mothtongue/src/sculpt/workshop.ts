@@ -1,27 +1,31 @@
 // Several pairs of hands. Falls back to one if the browser won't lend any.
 
 import * as THREE from 'three';
-import type { Baked, Job, Made, Puppet } from './jobs.ts';
+import type { Baked, Job, Made, Paint, Puppet } from './jobs.ts';
 import { fetchMade, keepMade } from './shelf.ts';
 
-const nameOf = (j: Job): string => (j.kind === 'hero' ? 'hero' : j.kind === 'folk' ? `folk${j.id}` : j.name);
+const nameOf = (j: Job): string => (j.kind === 'hero' ? 'hero' : j.kind === 'folk' ? `folk${j.id}` : j.kind === 'paint' ? `paint${j.layer}` : j.name);
 
 /** Everything asked for, off the shelf where it can be and sculpted where it can't. */
-export async function sculptAll(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<Made[]> {
-  const out = await fetchMade(jobs.map(nameOf));
+async function finish<T extends Made | Paint>(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<T[]> {
+  const out = (await fetchMade(jobs.map(nameOf))) as (T | null)[];
   const missing = jobs.map((job, n) => ({ job, n })).filter(({ n }) => !out[n]);
   const have = jobs.length - missing.length;
   if (have > 0) onEach?.(have, jobs.length);
   if (missing.length > 0) {
     const made = await sculptNow(missing.map((m) => m.job), (done) => onEach?.(have + done, jobs.length));
-    missing.forEach(({ n }, i) => (out[n] = made[i] as Made));
-    void keepMade(missing.map(({ job }, i) => [nameOf(job), made[i] as Made] as const));
+    missing.forEach(({ n }, i) => (out[n] = made[i] as T));
+    void keepMade(missing.map(({ job }, i) => [nameOf(job), made[i] as T] as const));
   }
-  return out as Made[];
+  return out as T[];
 }
 
-async function sculptNow(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<Made[]> {
-  const out: Made[] = [];
+export const sculptAll = (jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<Made[]> => finish<Made>(jobs, onEach);
+
+export const mixPaint = async (layers: number): Promise<Uint8Array[]> => (await finish<Paint>(Array.from({ length: layers }, (_, layer): Job => ({ kind: 'paint', layer })))).map((p) => p.paint);
+
+async function sculptNow(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<(Made | Paint)[]> {
+  const out: (Made | Paint)[] = [];
   let next = 0;
   let done = 0;
   const hands = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1, jobs.length));
@@ -58,7 +62,7 @@ async function sculptNow(jobs: readonly Job[], onEach?: (done: number, of: numbe
             mine = next++;
             worker.postMessage({ n: mine, job: jobs[mine] });
           };
-          worker.onmessage = (e: MessageEvent<{ n: number; made: Made }>) => {
+          worker.onmessage = (e: MessageEvent<{ n: number; made: Made | Paint }>) => {
             out[e.data.n] = e.data.made;
             onEach?.(++done, jobs.length);
             give();

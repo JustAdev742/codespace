@@ -63,15 +63,15 @@ export function cast(world: World, h: Hero, yaw: number): number {
   switch (c.id) {
     case 'fire':
       act('wave');
-      throwBlow(world, h, 'wave', { yaw, spread: 48 * DEG, reach: 3.6 + 4.6 * k, delay: 0.12, speed: 16, power: 0.14 + 0.46 * k, toss: 1.2 });
+      throwBlow(world, h, 'wave', { yaw, spread: 48 * DEG, reach: 3.6 + 4.6 * k, delay: 0.12, speed: 16, power: 0.16 + 0.52 * k, toss: 1.2 });
       return 0.62;
     case 'wings':
       act('gust');
-      throwBlow(world, h, 'gust', { yaw, spread: 44 * DEG, reach: 4 + 3.6 * k, delay: 0.14, speed: 20, power: 0.13 + 0.42 * k, toss: 3.4 });
+      throwBlow(world, h, 'gust', { yaw, spread: 44 * DEG, reach: 4 + 3.6 * k, delay: 0.14, speed: 20, power: 0.16 + 0.52 * k, toss: 3.4 });
       return 0.6;
     case 'horns':
       act('toss');
-      throwBlow(world, h, 'stoop', { yaw, spread: 70 * DEG, reach: 1.9 + 0.7 * k, delay: 0.1, power: 0.2 + 0.58 * k, toss: 5.5 });
+      throwBlow(world, h, 'stoop', { yaw, spread: 74 * DEG, reach: 2 + 0.8 * k, delay: 0.1, power: 0.32 + 0.7 * k, toss: 5.5 });
       return 0.5;
     case 'giant': {
       const p = nearestBeliever(world, h, yaw, 6 + 6 * k, 55 * DEG);
@@ -80,13 +80,13 @@ export function cast(world: World, h: Hero, yaw: number): number {
       const x = p ? p.pos.x + p.vel.x * 0.3 : h.pos.x + f.x * reach;
       const z = p ? p.pos.z + p.vel.z * 0.3 : h.pos.z + f.z * reach;
       act('slam');
-      throwBlow(world, h, 'slam', { x, z, reach: 1.5 + 1.5 * k, delay: 0.44, power: 0.25 + 0.7 * k, toss: 5 });
+      throwBlow(world, h, 'slam', { x, z, reach: 1.5 + 1.4 * k, delay: 0.44, power: 0.2 + 0.52 * k, toss: 5 });
       return 0.86;
     }
     case 'arms':
       act('flurry');
       for (let i = 0; i < 3; i++)
-        throwBlow(world, h, 'flurry', { reach: 2.1 + 0.9 * k, delay: 0.08 + i * 0.15, power: 0.08 + 0.22 * k, toss: i === 2 ? 2.4 : 0.6 });
+        throwBlow(world, h, 'flurry', { reach: 2.2 + 1.1 * k, delay: 0.08 + i * 0.15, power: 0.13 + 0.34 * k, toss: i === 2 ? 2.4 : 0.6 });
       return 0.56;
     case 'crows': {
       act('peck');

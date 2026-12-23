@@ -26,8 +26,12 @@ export class Eye {
   private side = 0.34;
   /** Looks up a little when there is something enormous to look at. */
   private tip = 0;
+  /** Raised to see over something. */
+  private lift = 0;
   /** Seconds since the player last moved the camera themselves. */
   private idle = 9;
+  /** Drift round behind her as she runs, for anybody without a hand on the mouse. */
+  helps = false;
   private started = false;
   /** An angle the story would like, and how much. */
   private hint: { yaw: number; pull: number; left: number } | null = null;
@@ -77,6 +81,13 @@ export class Eye {
       if (this.hint.left <= 0) this.hint = null;
     }
 
+    const pace = Math.hypot(h.vel.x, h.vel.z);
+    if (this.helps && !this.hint && this.idle > 0.9 && pace > 2 && h.state !== 'dodge') {
+      const d = wrap(Math.atan2(h.vel.x, h.vel.z) - this.yaw);
+      this.yaw = wrap(this.yaw + Math.sin(d) * 1.05 * dt * Math.min(1, this.idle - 0.9) * (Math.abs(d) > 2.5 ? 0 : 1));
+      this.pitch += (0.17 - this.pitch) * (1 - Math.exp(-dt * 0.7));
+    }
+
     // Further back while something is true, so that the people believing it are in the picture.
     let want = BACK;
     let fov = FOV;
@@ -100,23 +111,30 @@ export class Eye {
     this.side += (side - this.side) * k(3);
     this.fov += (fov - this.fov) * k(3);
 
-    const pitch = Math.max(-0.32, this.pitch + this.tip);
-    const cp = Math.cos(pitch);
     const f = forward(this.yaw);
     const r = rightOf(this.yaw);
-        this.look.x = this.at.x + r.x * this.side;
+    this.look.x = this.at.x + r.x * this.side;
     this.look.z = this.at.z + r.z * this.side;
     this.look.y = this.at.y + HIGH - this.tip * 9;
+    // Nothing to stand on back there? Then up, and look over the top of it, before coming in close.
+    const enough = Math.min(this.want, 3.9);
+    let lift = 0;
+    let free = 0;
+    for (const more of [0, 0.22, 0.44, 0.66, 0.88]) {
+      const got = this.reach(world, f, Math.min(1.25, this.pitch + this.tip + more));
+      if (got > free + 0.35) {
+        free = got;
+        lift = more;
+      }
+      if (free >= enough) break;
+    }
+    this.lift += (lift - this.lift) * k(lift > this.lift ? 7 : 2.2);
+    const pitch = clamp(this.pitch + this.tip + this.lift, -0.32, 1.25);
+    const cp = Math.cos(pitch);
     const bx = -f.x * cp;
     const by = Math.sin(pitch);
     const bz = -f.z * cp;
-    let free = this.want;
-    for (let d = 0.5; d <= this.want + 0.001; d += 0.14) {
-      if (this.solid(world, this.look.x + bx * d, this.look.y + by * d, this.look.z + bz * d)) {
-        free = Math.max(0.7, d - 0.24);
-        break;
-      }
-    }
+    free = this.reach(world, f, pitch);
     this.room += (free - this.room) * (free < this.room ? k(30) : k(3.2));
     this.dist = Math.min(this.room, this.want);
     this.pos.x = this.look.x + bx * this.dist;
@@ -136,6 +154,15 @@ export class Eye {
     }
     this.focus = Math.hypot(this.pos.x - this.at.x, this.pos.y - this.at.y - 1, this.pos.z - this.at.z);
     this.started = true;
+  }
+
+  /** How far back the camera can go at this angle before it meets something. */
+  private reach(world: World, f: { x: number; z: number }, pitch: number): number {
+    const p = Math.max(-0.32, pitch);
+    const cp = Math.cos(p);
+    const sp = Math.sin(p);
+    for (let d = 0.5; d <= this.want + 0.001; d += 0.14) if (this.solid(world, this.look.x - f.x * cp * d, this.look.y + sp * d, this.look.z - f.z * cp * d)) return Math.max(0.9, d - 0.24);
+    return this.want;
   }
 
   private solid(world: World, x: number, y: number, z: number): boolean {

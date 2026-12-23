@@ -4,7 +4,7 @@ import { courage, emit, jostle, knock, outOfIt, rout, say, scare, setState, stan
 import { hurt } from './hero.ts';
 import { eyeOf } from './knots.ts';
 import { glimpse } from './glimpse.ts';
-import { ALONE, BEATEN, CHARGE_YELL, LAST_YELL, MISSED, TAUNT, take } from './lines.ts';
+import { ALONE, BACK_AGAIN, BEATEN, CHARGE_YELL, LAST_YELL, MISSED, TAUNT, take } from './lines.ts';
 import { mightOf, topple } from './powers.ts';
 import { clear, floorAt, keepIn, pushOut } from './solids.ts';
 import type { AttackKind, Hero, Person, World } from './types.ts';
@@ -482,7 +482,10 @@ export function stepPerson(world: World, p: Person, dt: number): void {
     case 'return': {
       const left = walkTo(world, p, h.pos.x, h.pos.z, 3.4, dt);
       face(p, h.pos, 6, dt);
-      if (left < 8) setState(p, 'watch');
+      if (left < 8) {
+        setState(p, 'watch');
+        say(world, p.id, take(world, BACK_AGAIN, p.id), 'talk');
+      }
       break;
     }
     case 'flee':
@@ -517,6 +520,17 @@ export function stepPerson(world: World, p: Person, dt: number): void {
       break;
   }
 
+  const walking = ON_FOOT.has(p.state);
+  if (p.round) {
+    p.round.t -= dt;
+    if (p.round.t <= 0 || !walking) p.round = null;
+    else {
+      const v = Math.max(2.6, Math.hypot(p.vel.x, p.vel.z));
+      p.vel.x = Math.sin(p.round.a) * v;
+      p.vel.z = Math.cos(p.round.a) * v;
+    }
+  }
+  const from = { x: p.pos.x, z: p.pos.z };
   p.pos.x += p.vel.x * dt;
   p.pos.z += p.vel.z * dt;
   if (p.state !== 'flee' && p.state !== 'released') {
@@ -524,6 +538,29 @@ export function stepPerson(world: World, p: Person, dt: number): void {
   }
   pushOut(world, p.pos, RADIUS);
   if (p.state !== 'tossed') p.pos.y = floorAt(world, p.pos.x, p.pos.z, Math.min(p.pos.y, world.ground(p.pos.x, p.pos.z) + 0.3));
+
+  const meant = Math.hypot(p.vel.x, p.vel.z) * dt;
+  const went = Math.hypot(p.pos.x - from.x, p.pos.z - from.z);
+  p.stuck = walking && meant > 0.7 * dt && went < meant * 0.4 ? p.stuck + dt : Math.max(0, p.stuck - dt);
+  if (p.stuck > 0.25 && !p.round) wayRound(world, p);
+}
+
+/** States in which somebody's feet are their own. */
+const ON_FOOT = new Set<Person['state']>(['watch', 'approach', 'believe', 'awed', 'errand', 'return', 'flee', 'released', 'leave']);
+
+/** Walked into a corner. Back out of it by whichever side is clear. */
+function wayRound(world: World, p: Person): void {
+  const a = Math.atan2(p.vel.x, p.vel.z);
+  p.stuck = 0;
+  for (const deg of [65, 100, 140])
+    for (const s of p.id % 2 ? [1, -1] : [-1, 1]) {
+      const b = a + s * deg * DEG;
+      const far = [0.6, 1.2, 1.8].every((d) => clear(world, p.pos.x + Math.sin(b) * d, p.pos.z + Math.cos(b) * d, p.pos.y, RADIUS));
+      if (!far) continue;
+      p.round = { a: b, t: 0.6 };
+      return;
+    }
+  p.round = { a: a + Math.PI, t: 0.5 };
 }
 
 /** Nobody stands inside anybody else. */
