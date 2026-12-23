@@ -28,11 +28,13 @@ struct FlexNode {                               // what a node does per unit of 
     return o;
   }
 };
+struct FlexStrain { Vec6 d[6]; };                // of one member: its deformation per unit of each mode
 struct FlexDef {
   Array<FlexNode> node; int n = 0;              // modes in use, 0: the frame counts as rigid
   Vec6 k, c, rest;                              // stiffness w^2, damping 2 zeta w, amplitudes when the car stands on flat ground
+  Array<FlexStrain> strain; float calm = 0;     // with less energy in the modes than this no member is anywhere near its strength [J]
   float part = 0;                               // of how far the frame gives way under steady loads at its mounts, the share that these modes account for
-  explicit FlexDef(const Allocator* al) : node(al) { k.zero(); c.zero(); rest.zero(); }
+  explicit FlexDef(const Allocator* al) : node(al), strain(al) { k.zero(); c.zero(); rest.zero(); }
 };
 
 struct Model;

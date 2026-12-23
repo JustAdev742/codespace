@@ -8,7 +8,7 @@
 // which couplings slip, so a locked differential, a grabbing clutch or a brake
 // holding a car on a hill are all stable at large time steps.
 #pragma once
-#include "mem.h"
+#include "blocksolver.h"
 
 namespace sh {
 
@@ -32,7 +32,7 @@ struct Coupling {
   v3 ax[3];                             // about this axis (see Housings)
   int16_t axle = -1;
 };
-struct CouplingState { float th; float tau; int32_t flags; };  // twist, last torque; bit0 slipping, bit1 broken
+struct CouplingState { float th; float tau; int32_t flags; float held, eased; };  // twist, last torque; bit0 slipping, bit1 broken; what else changed its housings' rate in the last step [rad/s]; share of its stiffness lost, see kFollow
 
 struct DriveNode {
   float J = 1;                          // inertia [kg m^2]
@@ -126,7 +126,26 @@ struct PowerCommand {
 // What carries the driveline: housing 0 is engine and gearbox, 1 + i the differential (and motor) of axle i, and each brake sits
 // on a wheel carrier. Shaft speeds count from the world, so gears, clutches and brakes see them relative to their housing, and
 // the torque they pass on pushes back on it. In: how fast the housings turn; out: the torque on them, both in their own axes.
-struct Housings { v3 rate[1 + 8]; float hub[kMaxWheels] = {}; v3 torque[1 + 8]; float brake[kMaxWheels] = {}; };
+// give: inverse inertia of what the housing sits on [1/(kg m^2)]. Next to a whole car it is nothing, but an engine
+// on the last bit of a torn frame turns with every torque it puts out, and the couplings have to know that within the step.
+// bend: the same for a frame that flexes under it, per axis of the housing and mode: turn per unit of the mode, times the square root
+// of how the mode gives way within a step. The frame of a kart gives way thirty times more in this way than by turning as a whole.
+// A brake that holds makes one body of wheel and hub, so it is part of the equations of the car: when a hub turns by u faster than
+// at first, its brake pulls with wish - hold u, but never with more than `most`, and the wheel follows. hold is the stiffness of the
+// brake in series with the wheel on its tire; wish is what the brake would pull with if it could not slip.
+struct Housings {
+  int on[1 + 8] = {0, 1, 2, 3, 4, 5, 6, 7, 8};                                  // the first housing on the same part
+  v3 rate[1 + 8]; float hub[kMaxWheels] = {}; v3 give[1 + 8]; Vec6 bend[1 + 8][3] = {}; bool bends = false; v3 torque[1 + 8]; float brake[kMaxWheels] = {};
+  float wish[kMaxWheels] = {}, hold[kMaxWheels] = {}, most[kMaxWheels] = {}, eased[kMaxWheels] = {};       // [N m], [N m s], [N m]; by how much more than `brake` it did pull [N m]
+  float start[kMaxWheels] = {}, end[kMaxWheels] = {}, spin[kMaxWheels] = {}; bool followed = false, slips[kMaxWheels] = {};       // twist of the brakes before the step; if the impact solver has followed them also after it, with the speeds of the wheels
+  float light[kMaxWheels] = {};                 // by how much faster a wheel ends the step per N m, turning on its tire [rad/s / (N m)]
+  float grip(int wheel) const { return hold[wheel] * minf(1, most[wheel] / maxf(absf(wish[wheel]), 1e-6f)); }      // slope of the pull; of a brake that slips from here to where it would stop slipping
+  float gave[kMaxCouplings] = {}, yield[kMaxCouplings] = {}; v3 arm[kMaxCouplings][3];      // for Powertrain::follow(): twist put down to the housings [rad], how they give way, and what one unit of their rate adds
+};
+
+// A shaft that is wound up against a housing which hangs on a bit of torn frame makes that swing faster than one step can follow. So
+// its spring gets softer, with the same energy in it, until the swing is this slow [(rad per step)^2].
+constexpr float kFollow = 0.25f;
 
 struct Powertrain {
   PowertrainDef def;
@@ -149,6 +168,8 @@ struct Powertrain {
   // Matches every shaft and the engine to wheels already turning (a rolling start). Returns the gear.
   int rolling(PowertrainState& s) const;
   // Advances all rotating parts by dt.
+  double twistEnergy(const PowertrainState& s) const;
+  double follow(PowertrainState&, const Housings&, const float* w0, const v3* more, const float* hubMore, float dt) const;
   void step(PowertrainState& s, const PowerCommand& cmd, const WheelLoad* wl, float dt, float airSpeed, float ambient,
             Housings& housings, float& power, double* heatLoss) const;
   float engineTorque(const PowertrainState& s, float w, float throttle, float& slope) const;
@@ -156,7 +177,7 @@ struct Powertrain {
   // differential hands the other wheel only what its clutches or its lock can carry.
   int cutWheel(const PowertrainState& s, const Coupling& c) const { if (c.kind != kDiff || !s.cut) return 0; for (int k = 1; k < 3; ++k) if (c.n[k] >= 0 && s.cut >> c.n[k] & 1) return k; return 0; }
   float weight(const PowertrainState& s, const Coupling& c, int k) const { const int gone = cutWheel(s, c); return !gone || !k ? c.g[k] : k == gone ? 0.0f : 2 * c.g[k]; }
-  float stiffness(const PowertrainState& s, int c) const { return cutWheel(s, coup[c]) ? 0.5f * coup[c].k : coup[c].k; }
+  float stiffness(const PowertrainState& s, int c) const { return (cutWheel(s, coup[c]) ? 0.5f : 1.0f) * coup[c].k * (1 - s.cs[c].eased); }
   float ratioOf(int gear) const { return gear == 0 ? 0 : (gear < 0 ? def.box.reverse : def.box.ratio[gear - 1]); }
 };
 

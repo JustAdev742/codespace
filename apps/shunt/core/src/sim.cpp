@@ -57,6 +57,9 @@ void Sim::setDetail(int id, int level) { if (Vehicle* v = get(id)) { level = cla
 bool Sim::calm(const Vehicle& v, const int32_t* id, int n, bool bodies) const {
   const VehicleState& S = *v.s; if (v.nAwake || v.con.n || S.wanting || len2(S.chassis().w) > 9) return false;
   for (int c = 1; c < kMaxClusters; ++c) if (S.cl[c].alive) return false;
+  // Bent running gear shakes, on a flat tire all the more, which long steps cannot follow.
+  for (int i = 0; i < v.m->wheels.n; ++i) if (v.tire[i].flags) return false;
+  for (int i = 0; i < v.m->links.n; ++i) if (v.link[i].broken || absf(v.link[i].L0 - v.link[i].made) > 0.002f) return false;
   const float T = 4 * (float)dt, own = len(S.chassis().v);
   for (int k = 0; k < n; ++k) if (const Vehicle* o = slots[id[k]].v; o && o != &v && !isHitched(v, *o)) {
     const v3 shift = tof(o->s->origin - S.origin), lo = o->s->boxLo + shift, hi = o->s->boxHi + shift; const float pad = 0.3f + T * (20 + 2 * (own + len(o->s->chassis().v)));
@@ -66,6 +69,11 @@ bool Sim::calm(const Vehicle& v, const int32_t* id, int n, bool bodies) const {
     const v3 p = tof(b.pos - S.origin); const float r = len(b.half) + 0.3f + T * (20 + 2 * (own + len(b.vel)));
     if (S.boxLo.x - r < p.x && S.boxHi.x + r > p.x && S.boxLo.y - r < p.y && S.boxHi.y + r > p.y && S.boxLo.z - r < p.z && S.boxHi.z + r > p.z) return false;
   }
+  // Nor may a wheel run into a kerb or the like: in one long step it would be past the edge before it feels it.
+  const v3 ahead = S.chassis().v * T, up = rotate(S.chassis().q, {0, 0, 1}); v3 lo{1e9f, 1e9f, 1e9f}, hi = -lo;
+  for (const WheelDef& W : v.m->wheels) { const BodyState& c = v.carrier[W.carrier]; const v3 p = c.p + rotate(c.q, W.r); const float R = v.m->tires[W.tire].R0 + 0.05f; const v3 q{R, R, R}; lo = vmin(lo, vmin(p, p + ahead) - q); hi = vmax(hi, vmax(p, p + ahead) + q); }
+  SoupOf<64> near; near.reset(); world.gather(S.origin, S.origin + (lo + hi) * 0.5f, (hi - lo) * 0.5f, near); if (near.full) return false;
+  for (int i = 0; i < near.n; ++i) if (dot(near.t[i].n, up) < 0.9f) return false;
   return true;
 }
 // How many steps each car takes now. A train keeps together: it goes by its most detailed vehicle. Cars take turns, so that not all of
@@ -150,7 +158,7 @@ void Sim::stepCars(const int32_t* id, int n, int at, int nth, uint64_t step, boo
   pull(id, n); rouse(id, n, spread); pace(id, n, step, spread); if (begins) for (int i = 0; i < n; ++i) if (slots[id[i]].v) keep(slots[id[i]]);
   J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; if (Vehicle* v = c.S.slots[c.id[i]].v) { if (v->s->asleep) v->doze(c.S.world, (float)c.S.dt); else if (v->stride) v->begin(c.S.world, (float)(c.S.dt * v->stride)); } }, &c);
   J.each(groupCars(id, n, at, nth), [](void* p, int g) { Ctx& c = *(Ctx*)p; const int32_t* f = c.S.first.d + c.at + c.nth + g; Vehicle** v = c.S.order.d + c.at + f[0]; stepGroup(c.S.world, v, f[1] - f[0], (float)(c.S.dt * v[0]->stride)); }, &c);
-  if (ends) J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; Slot& s = c.S.slots[c.id[i]]; if (s.v && !s.v->s->asleep) c.S.sample(s); }, &c);
+  if (ends) J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; Slot& s = c.S.slots[c.id[i]]; if (s.v && (!s.v->s->asleep || s.v->coasts())) c.S.sample(s); }, &c);
 }
 
 // Reactions on host bodies are merged in a fixed order, so threads cannot change them.

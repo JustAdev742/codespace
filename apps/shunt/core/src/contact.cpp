@@ -29,8 +29,7 @@ void addPoint(Block6& B, const m3& K, v3 ra, v3 rb, float s) {
 
 // Barycentric test with a little slack; q is measured from the triangle's first corner and lies in its plane.
 bool inside(const Tri& T, v3 q, float slack) {
-  const float a = dot(T.e1, T.e1), b = dot(T.e1, T.e2), c = dot(T.e2, T.e2), x = dot(q, T.e1), y = dot(q, T.e2);
-  const float den = a * c - b * b, u = c * x - b * y, v = a * y - b * x, tol = -slack * den;
+  const v3 n = cross(T.e1, T.e2); const float den = dot(n, n), u = dot(cross(q, T.e2), n), v = dot(cross(T.e1, q), n), tol = -slack * den;      // products of lengths alone lose long thin triangles to rounding
   return u >= tol && v >= tol && u + v <= den - tol;
 }
 
@@ -71,7 +70,7 @@ Contact* Vehicle::newContact(ContactKind kind, int id, v3 n, v3 at) {
 // Where a contact starts the step. The spring may only hold what was put into it: when the surfaces overlap by more than they
 // were pressed into each other (structure that wakes up inside a wall, a point that slides onto the next triangle, a member
 // that turns), the rest of the overlap is taken as given and pushes nobody. `pressed` is updated in finishContact().
-void Vehicle::rest(Contact& c, float distance, float* pressed) const { c.pressed = pressed; c.x0 = maxf(distance, -*pressed); }
+void Vehicle::rest(Contact& c, float distance, float* pressed) const { c.pressed = pressed; c.x0 = maxf(distance, pressed ? -*pressed : 0.0f); }
 
 // Positions of all skin points in the middle of the step, and of awake structure nodes behind them, as spheres.
 void Vehicle::placeSkin() {
@@ -214,16 +213,25 @@ void Vehicle::touchWorld(const World& w) {
   for (int16_t id : farPt) farOut[slotOf(id)] = 0;
 }
 
+// Notes which moving body of the world a contact is with.
+void Vehicle::onBody(Contact& c, const World& w, const Tri& T) const {
+  if (T.body < 0) return; const Body& B = w.bodies[T.body]; c.body = (int16_t)T.body; c.arm = c.at - tof(B.pos - s->origin); c.light = B.invMass > 0;
+}
+void Vehicle::pushBody(int id, v3 f, v3 t) {
+  for (int i = 0; i < nPush; ++i) if (push[i].body == id) { push[i].f += f; push[i].t += t; return; }
+  if (nPush < kMaxPush) push[nPush++] = {id, f, t};
+}
+
 bool Vehicle::skinHit(const World& w, int i, v3 p, int tri, float gap, bool second) {
   const SkinPoint& q = m->frame.skin[i]; const Tri& T = triAt(tri); const float kc = 7e5f * wk.strong; Contact* o = newContact(kSkinWorld, i, T.n, p); if (!o) return false;
-  o->v0 = holdSkin(i, p, o->a, o->asleep) - surfaceVelocity(w, *s, T, p); o->tri = (int16_t)tri;
+  o->v0 = holdSkin(i, p, o->a, o->asleep) - surfaceVelocity(w, *s, T, p); o->tri = (int16_t)tri; onBody(*o, w, T);
   const float vn = dot(o->v0, T.n); rest(*o, second ? gap : gap - vn * wk.h, &pressed[i]); o->second = second;
   o->k = kc; o->Fy = q.Fy * paneLeft(i); o->room = q.depth - len(dent[i]);     // the panel gives way until it rests on the frame behind it
   o->damp = kc * (o->asleep ? (vn < 0 ? 0.004f : 0.014f) : 0.0003f); o->mu = 0.45f * grip(w, T); return true;
 }
 bool Vehicle::nodeHit(const World& w, int n, v3 p, float radius, int tri, float gap, bool second) {
   const Tri& T = triAt(tri); NodeState& N = node[n]; const v3 at = p - T.n * radius; Contact* o = newContact(kNodeWorld, n, T.n, at); if (!o) return false;
-  const Body3 b = bodyOf(n); const v3 r = at - b.p; o->a.add(b.blk, r, 1); o->v0 = b.v + cross(b.w, r) - surfaceVelocity(w, *s, T, at); o->tri = (int16_t)tri; rest(*o, second ? gap : gap - dot(o->v0, T.n) * wk.h, &N.pressed); o->second = second;
+  const Body3 b = bodyOf(n); const v3 r = at - b.p; o->a.add(b.blk, r, 1); o->v0 = b.v + cross(b.w, r) - surfaceVelocity(w, *s, T, at); o->tri = (int16_t)tri; onBody(*o, w, T); rest(*o, second ? gap : gap - dot(o->v0, T.n) * wk.h, &N.pressed); o->second = second;
   o->k = 2.5e6f * wk.strong; o->Fy = 1.6e5f * wk.strong; o->room = 0.4f * m->frame.nodes[n].r - N.crush; o->hard = kSolid * wk.strong; o->from = o->Fy / o->k; o->asleep = N.cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = 0.45f * grip(w, T);
   if (const float mass = lump[b.blk].mass; mass > 0) o->damp = maxf(o->damp, 0.6f * std::sqrt(o->k * mass));      // bounces back at about a third of its speed
   return true;
@@ -277,8 +285,6 @@ bool Vehicle::touchAlone(const World& w, int id) {
   return touchAt(w, id, p, r, first, hit, gap, next, gap2);
 }
 
-// Wheels against walls, and wheels lying on their side: a cylinder with a soft tread around a hard rim. The tread model
-// covers the ground within 75 degrees of straight down.
 // The feet of a trailer that stands on its own. The ground under each is found by a ray, because they stand still.
 void Vehicle::touchLegs(const World& w) {
   const LegDef& L = m->legs; if (!L.n || s->legs < 1 || s->towedBy) return;
@@ -290,25 +296,38 @@ void Vehicle::touchLegs(const World& w) {
   }
 }
 
+// Wheels against walls, and wheels lying on their side: a cylinder with a soft tread around a hard rim. The tread model
+// covers the ground within 75 degrees of straight down. There only a rim that is about to be flattened is met here.
+constexpr float kRimBend = 0.03f;                // [m]
 void Vehicle::touchWheels(const World& w) {
   const Model& M = *m;
   for (int i = 0; i < M.wheels.n; ++i) {
     const WheelDef& W = M.wheels[i]; const TireDef& td = M.tires[W.tire]; const Pose& C = wk.P[W.carrier]; const v3 a = wk.axis[i], rh = C.R * W.r, hub = C.p + rh;
     const v3 below = carrierLoose(W.carrier) ? wk.below : -wk.up, down = norm(below - a * dot(below, a), {0, 0, -1}); const float hw = td.width * 0.5f;
-    const TriSoup& soup = soupOf(i); const int first = partOf(i) < 0 ? 0 : TriSoup::kMax + kStrayMax * partOf(i);
+    const TriSoup& soup = soupOf(i); const int first = partOf(i) < 0 ? 0 : TriSoup::kMax + kStrayMax * partOf(i); Sunk was[2][4]; int kept[2] = {0, 0};
+    std::memcpy(was, tire[i].sunk, sizeof was); for (auto& layer : tire[i].sunk) for (Sunk& q : layer) q = {0, 0, {0, 0, 0}};
+    // What a point had pressed in belongs to the surface that faces the same way, else to the next one it meets. Never to two.
+    auto memory = [&](int layer, int k, v3 n) -> float* {
+      if (kept[layer] == 4) return nullptr;
+      Sunk &to = tire[i].sunk[layer][kept[layer]++], *from = nullptr; float best = -2; to = {0, k, n};
+      for (Sunk& q : was[layer]) if (q.depth > 0 && q.point == k) { const float same = dot(q.n, n); if (same > best) { best = same; from = &q; } }
+      if (from) { to.depth = from->depth; from->depth = 0; } return &to.depth;
+    };
     for (int t = 0; t < soup.n; ++t) {
-      const Tri& T = soup.t[t]; const float d = dot(T.n, hub - T.a); if (d > td.R0 + 0.3f + wk.fling || d < -0.1f || dot(T.n, down) < -0.26f) continue;
+      const Tri& T = soup.t[t]; const float d = dot(T.n, hub - T.a); if (d > td.R0 + 0.3f + wk.fling || d < -0.1f) continue;
+      const bool under = dot(T.n, down) < -0.26f; if (under && d > td.rimR + 0.05f + wk.fling) continue;
       const float na = dot(T.n, a); v3 u = T.n - a * na, pt[3]; const float lu = len(u); const bool tread = lu > 0.35f; int np = 2;
-      if (tread) { u = u * (-td.R0 / lu); pt[0] = u + a * hw; pt[1] = u - a * hw; }
+      if (under) { u = u * ((kRimBend - td.rimR) / maxf(lu, 1e-3f)); pt[0] = u + a * hw; pt[1] = u - a * hw; }
+      else if (tread) { u = u * (-td.R0 / lu); pt[0] = u + a * hw; pt[1] = u - a * hw; }
       else { const v3 f = cross(down, a), face = a * (-signf(na) * hw); pt[0] = face + down * td.R0; pt[1] = face - down * (0.5f * td.R0) + f * (0.866f * td.R0); pt[2] = face - down * (0.5f * td.R0) - f * (0.866f * td.R0); np = 3; }
-      const float soft = tread ? 0.8f * (td.R0 - td.rimR) : 0.02f;
+      const float soft = under ? 0.0f : tread ? 0.8f * (td.R0 - td.rimR) : 0.02f;
       for (int k = 0; k < np; ++k) {
         const v3 r = rh + pt[k], p = C.p + r, v = C.v + cross(C.w, r) - surfaceVelocity(w, *s, T, p); const float x = dot(T.n, p - T.a), x0 = x - dot(v, T.n) * wk.h;
         if (minf(x0, 2 * x - x0) > wk.fling || !inside(T, p - T.n * x - T.a, 0)) continue;
-        for (int layer = 0; layer < 2; ++layer) {
+        for (int layer = under; layer < 2; ++layer) {
           if (layer && minf(x0, 2 * x - x0) + soft > wk.fling) break;                 // the rim is not reached
           Contact* o = newContact(kWheelWorld, i, T.n, p); if (!o) return;
-          o->a.add(W.carrier, r, 1); o->v0 = v; o->tri = (int16_t)(first + t); o->x0 = x0 + (layer ? soft : 0.0f);
+          o->a.add(W.carrier, r, 1); o->v0 = v; o->tri = (int16_t)(first + t); onBody(*o, w, T); rest(*o, x0 + (layer ? soft : 0.0f), memory(layer, k, T.n));
           o->k = layer ? 1.2e6f * wk.strong : 1.6e5f; if (layer) { o->hard = kSolid * wk.strong; o->from = 0.03f; } o->damp = o->k * 0.002f; o->mu = (tread ? 0.7f : 0.45f) * grip(w, T);
         }
       }
@@ -455,9 +474,7 @@ void Vehicle::applyContact(const Contact& c, float fn, float give, v3 impulse, f
   if (w) for (int i = 0; i < c.a.n; ++i) lump[c.a.blk[i]].load += fn * wk.dt * absf(c.a.w[i]);
   if (c.asleep && fn > 9000 * wk.strong && vn < -0.3f) { if (c.kind == kSkinWorld) wakeSkin(c.id); else if (c.kind == kNodeWorld) rouse(c.id); }
   if (c.kind == kWheelWorld && c.k > 1e6f * 0.12f && fn > 4e4f * wk.strong) cutTire(c.id);
-  if (w && c.tri >= 0 && triAt(c.tri).body >= 0 && nPush < kMaxPush) {
-    const int id = triAt(c.tri).body; const Body& B = w->bodies[id]; push[nPush++] = {id, -impulse, cross(c.at - tof(B.pos - S.origin), -impulse)};
-  }
+  if (w && c.body >= 0) pushBody(c.body, -impulse, cross(c.arm, -impulse));
 }
 
 // A lump of torn metal lies on its corners and edges, which its few contact points do not have: the ground pushes back off its
@@ -512,6 +529,7 @@ void Vehicle::finishContacts(const World& w) {
   for (const Contact& c : con) {
     const v3 v = c.v0 + c.a.velocity(sys.x.d); const float vn = dot(v, c.n), e = c.Fy * c.give; if (c.pressed) *c.pressed = maxf(-(c.x0 + vn * dt) - c.give, c.second ? *c.pressed : 0.0f);
     S.led.contactDamping -= (double)(c.fn - c.el) * vn * dt; S.led.contactSpring -= (double)c.el * vn * dt + e; S.led.contactFriction -= (double)dot(c.F - c.n * c.fn, v) * dt; S.led.plastic += e; S.crashEnergy += e;
+    if (c.body >= 0) { const Body& B = w.bodies[c.body]; S.led.host -= (double)dot(c.F, B.vel + cross(B.ang, c.arm)) * dt; }
     if (c.fn > 0) applyContact(c, c.fn, c.give, c.F * dt, vn, &w);
   }
 }

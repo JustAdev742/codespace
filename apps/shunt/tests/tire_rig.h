@@ -37,11 +37,13 @@ struct TireRig {
     if (!heat) { for (int r = 0; r < 3; ++r) { s.Tsurf[r] = keep.Tsurf[r]; s.wear[r] = keep.wear[r]; } s.Tcore = keep.Tcore; s.Tgas = keep.Tgas; }
     x += Vx * dt; y += Vy * dt; if (absf(x) > 400) x = 0;
   }
+  // The rig moves the hub without passing through the heights between; the tire is then put down anew, as in tireInit().
+  void putDown() { for (int r = 0; r < 3; ++r) { s.deep[r] = 1; s.skip[r] = 0; } }
   // Find the hub height that carries load Fz.
   void setLoad(float Fz) {
     float lo = d.R0 - 0.09f, hi = d.R0;
     for (int i = 0; i < 40; ++i) {
-      z = 0.5f * (lo + hi); soup.n = 0; w.gather({0, 0, 0}, {x, y, z}, {0.5f, 0.5f, 0.5f}, soup);
+      z = 0.5f * (lo + hi); putDown(); soup.n = 0; w.gather({0, 0, 0}, {x, y, z}, {0.5f, 0.5f, 0.5f}, soup);
       tireContact(d, s, input(), w, soup, {0, 0, 0}, o);
       if (o.Fz > Fz) lo = z; else hi = z;
     }

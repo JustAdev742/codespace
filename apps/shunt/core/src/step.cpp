@@ -11,6 +11,8 @@ namespace {
 // Hub bearings and pads that rub on the disc: 1 to 5 N m on a car's wheel whose brakes hold 1500 to 3000 N m.
 constexpr float kSwing = 0.06f;                // a wheel carrier that turns by more than this against the car in one step needs shorter ones [rad]
 constexpr float kHubDrag = 0.0012f;
+v3 diagonal(const m3& I) { return {I.c0.x, I.c1.y, I.c2.z}; }
+v3 inverse(v3 I) { return {1 / maxf(I.x, 1e-6f), 1 / maxf(I.y, 1e-6f), 1 / maxf(I.z, 1e-6f)}; }
 m3 worldInertia(const m3& R, const m3& I) { return R * I * transpose(R); }
 }  // namespace
 
@@ -118,7 +120,8 @@ void Vehicle::drive(const World&) {
     sn.roll = fasin(clampf(-C.R.c1.z, -1.0f, 1.0f)); if (C.R.c2.z < 0) sn.roll = signf(sn.roll) * kPi - sn.roll; sn.rollRate = -spin.x; sn.pitchRate = -spin.y;
     float now = 0, usual = 1; for (int i = 0; i < nw; ++i) if (corner[i] < 2) { now += S.tel.Fz[i]; usual += M.totalMass * kGravity * 0.5f; } sn.frontLoad = now / usual;
   }
-  driverStep(M.driver, assists, S.drv, controls, sn, wk.dt, wk.cmd);
+  const float was = S.drv.steer; driverStep(M.driver, assists, S.drv, controls, sn, wk.dt, wk.cmd);
+  if (M.steerAxles && S.drv.steer != was) { const float now = S.drv.steer; const double after = tieEnergy(); S.drv.steer = was; S.led.steer += after - tieEnergy(); S.drv.steer = now; }      // the rack moves first, then the wheels follow
   if (wk.cmd.balance != 0) { const v3 T = C.R.c0 * -wk.cmd.balance; addWrench(clBlk[0], {0, 0, 0}, T); S.led.engine += (double)dot(T, C.w) * wk.dt; }
 }
 
@@ -176,18 +179,22 @@ void Vehicle::beginTires(const World& w) {
 
   PowerCommand pc; pc.throttle = dr.throttle; pc.clutchPedal = dr.clutchPedal; pc.gear = dr.gear; pc.ignition = controls.ignition != 0; pc.starter = dr.starter; pc.activeDiff = dr.activeDiff; pc.release = dr.release;
   // Housings: the engine on its mounts, each differential on the structure it is bolted to or on its solid axle, brakes on the carriers.
-  Housings H; double loss = 0; wk.power = 0; int seat[1 + 8]; m3 frame[1 + 8]; const int seats = 1 + M.pt.axles;
+  // A solid axle winds up under its own torque, far quicker than one step can follow. The shaft goes by the turning of the chassis then.
+  Housings& H = wk.house; H = Housings{}; double loss = 0; wk.power = 0; int seat[1 + 8]; m3 frame[1 + 8]; const int seats = 1 + M.pt.axles;
   for (int i = 0; i < seats; ++i) {
     Attach a; a.node = i ? M.diffNode[i - 1] : M.engineNode; if (i && a.node < 0) a.body = M.wheels[M.pt.axle[i - 1].left].carrier;
-    quat q; v3 spin; spinAt(a, q, spin); frame[i] = tomat(q); H.rate[i] = tmul(frame[i], spin); seat[i] = a.body >= 0 ? a.body : a.node >= 0 ? nodeBlk[a.node] : clBlk[0];
+    const bool axle = a.body >= 0 && !carrierLoose(a.body); quat q; v3 own; spinAt(a, q, own); const v3 spin = axle ? wk.CP[0].w : own; frame[i] = tomat(q); H.rate[i] = tmul(frame[i], spin); seat[i] = a.body >= 0 ? a.body : a.node >= 0 ? nodeBlk[a.node] : clBlk[0]; wk.react[i] = {{0, 0, 0}, spin - own, seat[i], frame[i], axle};
+    const bool alone = a.body < 0 && a.node >= 0 && node[a.node].cluster < 0; const float J = alone ? M.frame.nodes[a.node].J : 0; H.give[i] = inverse(alone ? v3{J, J, J} : a.body >= 0 && !axle ? M.carriers[a.body].inertia : diagonal(S.cl[a.node >= 0 ? node[a.node].cluster : 0].I)); H.on[i] = 0; while (seat[H.on[i]] != seat[i]) ++H.on[i];
+    if (flexBlk >= 0 && a.node >= 0 && node[a.node].cluster == 0) {
+      const FlexDef& X = M.flex; H.bends = true;
+      for (int k = 0; k < kModes; ++k) { const float soft = std::sqrt(1 / (1 + 0.5f * dt * (X.c[k] + 0.5f * dt * X.k[k]))); for (int j = 0; j < 3; ++j) H.bend[i][j][k] = X.node[a.node].t[j][k] * soft; }
+    }
   }
-  // A brake holds its wheel far harder than a light carrier could follow within a step, so it goes by the turning of the chassis.
-  // On a corner that came off only the bearing drags.
-  for (int i = 0; i < nw; ++i) { const int c = M.wheels[i].carrier; H.hub[i] = dot(carrierLoose(c) ? wk.P[c].w : wk.CP[0].w, wk.axis[i]); }
+  for (int i = 0; i < nw; ++i) H.hub[i] = dot(wk.P[M.wheels[i].carrier].w, wk.axis[i]);
   M.power.step(S.pt, pc, wl, dt, maxf(dot(wk.fwd, wk.CP[0].v), 0.0f), w.ambientC, H, wk.power, &loss);
   S.led.engine += (double)wk.power * dt; S.led.brake += loss;
   for (int i = 0; i < seats; ++i) {
-    const v3 T = frame[i] * H.torque[i]; const int nd = i ? M.diffNode[i - 1] : M.engineNode; addWrench(seat[i], {0, 0, 0}, T);
+    const v3 T = frame[i] * H.torque[i]; const int nd = i ? M.diffNode[i - 1] : M.engineNode; addWrench(seat[i], {0, 0, 0}, T); wk.react[i].T = T;
     if (flexBlk >= 0 && nd >= 0 && node[nd].cluster == 0) { const Vec6 e = M.flex.node[nd].load({0, 0, 0}, tmul(wk.CP[0].R, T)); addWrench(flexBlk, e.lin(), e.ang()); }
   }
 
@@ -197,12 +204,9 @@ void Vehicle::beginTires(const World& w) {
     const v3 r = C.R * W.r, spin = wk.axis[i] * (W.J * 0.5f * (wk.w0[i] + S.pt.w[i])), dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX * wk.along, t.visY};     // spin momentum: gyroscopic torque
     if (t.contact) { v3 f{0, 0, 0}; for (int k = 1; k < 3; ++k) f += dir[k] * ((k == 1 ? t.visX : t.visY) * dot(dir[k], wk.ti[i].lead)); t.force += f; t.moment += across(cross(t.p, f), wk.axis[i]); }
     addWrench(W.carrier, t.force, t.moment + cross(r, t.force) + wk.axis[i] * H.brake[i] - cross(C.w, spin));
+    if (H.hold[i] > 0) { Row row; row.put(W.carrier, {0, 0, 0}, wk.axis[i]); addStiffness(row, row, H.grip(i)); }      // see Housings
     if (!t.contact) continue;
     for (int k = 0; k < 3; ++k) { Row row; row.patch(W.carrier, r, t.p, dir[k], wk.axis[i]); addStiffness(row, row, vis[k]); }
-    for (int k = 0; k < 3; ++k) if (t.rib[k].on && t.rib[k].body >= 0 && nPush < kMaxPush) {   // push back on moving bodies
-      const RibContact& c = t.rib[k]; const Body& B = w.bodies[c.body]; const v3 f = (c.n * c.load + t.fwd * (t.Fx / 3) + t.lat * (t.Fy / 3)) * -dt;
-      push[nPush++] = {c.body, f, cross(wk.ti[i].hub + c.p - tof(B.pos - S.origin), f)};
-    }
   }
 }
 
@@ -222,22 +226,40 @@ void Vehicle::beginAero(const World& w) {
   for (int k = 0; k < nAwake; ++k) if (const Lump& l = lump[nodeBlk[awake[k]]]; l.area > 0) brake(nodeBlk[awake[k]], l.area, l.mass, node[awake[k]].b.v);
 }
 
+// The powertrain counts its work against housings that turn as it assumed. How they did turn is known now.
+void Vehicle::bookDrive() {
+  Housings& H = wk.house; v3 turned[1 + 8]; float hub[kMaxWheels];
+  for (int i = 0; i < 1 + m->pt.axles; ++i) {
+    const StepWork::Reaction& r = wk.react[i]; const int nd = i ? m->diffNode[i - 1] : m->engineNode; v3 more = sys.x[r.blk].ang() - r.ahead;
+    if (flexBlk >= 0 && nd >= 0 && node[nd].cluster == 0) more += wk.CP[0].R * m->flex.node[nd].turn(sys.x[flexBlk]);      // the frame twists under it
+    s->led.brake -= (double)dot(r.T, more) * wk.dt; turned[i] = tmul(r.R, r.axle ? sys.x[clBlk[0]].ang() : more);
+  }
+  H.followed = wk.impact;
+  for (int i = 0; i < m->wheels.n; ++i) {
+    hub[i] = dot(sys.x[m->wheels[i].carrier].ang(), wk.axis[i]); H.eased[i] = -H.grip(i) * hub[i];
+    if (wk.impact) { const int k = m->power.twin[i] < 0 ? i : m->power.twin[i]; WheelLoad& l = wk.wl[i]; l.T0 -= l.dT * (H.hold[k] > 0 ? brakeEase[k].faster : s->pt.w[k] - wk.w0[k]); l.dT = 0; }      // the mean torque of the tire
+    if (wk.impact && H.hold[i] > 0) { const BrakeEase& e = brakeEase[i]; H.eased[i] = -e.sum / wk.dt; H.spin[i] = e.spin; H.end[i] = e.twist; H.slips[i] = e.slips; s->led.brake += (double)e.work - (double)(e.sum * (H.hub[i] + hub[i])); }
+  }
+  s->led.brake -= m->power.follow(s->pt, H, wk.w0, turned, hub, wk.dt);
+}
+
 // ---- second half ---------------------------------------------------------------------------------------------
 
 void Vehicle::finish(const World& w) {
-  VehicleState& S = *s; const Model& M = *m; const float dt = wk.dt; BodyState& B0 = S.chassis(); const v3 before = wk.v0;
+  VehicleState& S = *s; const Model& M = *m; const float dt = wk.dt; BodyState& B0 = S.chassis(); const v3 before = wk.v0; bookDrive();
   if (!wk.impact) { finishSuspension(); finishContacts(w); shiftSkinMarks(); }
   // Angular momentum is carried along exactly. For a wheel carrier (c >= 0) it includes the spin of its wheels: the solver has
   // seen their gyroscopic torque at the predicted spin, which is replaced here by the real change. A part that tumbles (more than
-  // a hundredth of a radian per step) turns freely between two half kicks, in steps of at most a tenth of a radian.
+  // a hundredth of a radian per step) turns freely between two half kicks, in steps of at most a tenth of a radian. A carrier on its
+  // suspension does not: that holds it against the pull of its spinning wheel, which alone would swing it round many times faster.
   auto advance = [&](BodyState& b, const Vec6& y, const m3& Imid, const m3& I, int c) {
-    const m3 R0 = tomat(b.q), J = inverse(I); v3 spin{0, 0, 0}, kick = Imid * (y.ang() * 2.0f), w = b.w + y.ang();
-    for (int i = 0; c >= 0 && i < M.wheels.n; ++i) if (M.wheels[i].carrier == c) {
+    const m3 R0 = tomat(b.q), J = inverse(I); v3 spin{0, 0, 0}, kick = Imid * (y.ang() * 2.0f), w = b.w + y.ang(); const bool slow = len2(w) * dt * dt < sq(0.01f), held = c >= 0 && !carrierLoose(c);
+    for (int i = 0; c >= 0 && (slow || !held) && i < M.wheels.n; ++i) if (M.wheels[i].carrier == c) {
       const float H = M.wheels[i].J * 0.5f * (wk.w0[i] + S.pt.w[i]); spin += S.steered[i] * H; kick += cross(wk.P[c].w, wk.axis[i]) * (H * dt);
     }
     const v3 L = R0 * (I * tmul(R0, b.w) + spin); b.p += (b.v + y.lin()) * dt; b.v += y.lin() * 2.0f;
     const auto rate = [&](const quat& q, v3 all) { return rotate(q, J * (unrotate(q, all) - spin)); };
-    if (len2(w) * dt * dt < sq(0.01f)) b.q = integrate(b.q, w * dt);
+    if (slow || held) b.q = integrate(b.q, w * dt);
     else {
       const v3 half = L + kick * 0.5f; const int n = mini(1 + (int)(len(rate(b.q, half)) * dt / 0.1f), 64);
       for (int i = 0; i < n; ++i) turnFree(b.q, half, spin, J, dt / n);
@@ -249,7 +271,7 @@ void Vehicle::finish(const World& w) {
     finishFlex(); nodesAdvance(dt); if (nLive) beamFinish(dt);
     for (int i = 0; i < M.carriers.n; ++i) { const CarrierDef& c = M.carriers[i]; advance(carrier[i], sys.x[i], wk.IK[i], mdiag(c.inertia.x, c.inertia.y, c.inertia.z), i); }
   }
-  finishTires(w); if (S.loose) calmLoose(w); scrape(); rubJoints(); tearSuspension(); levelAir(); damage(dt);
+  strainFlex(); finishTires(w); if (S.loose) calmLoose(w); scrape(); rubJoints(); tearSuspension(); levelAir(); damage(dt);
 
   Telemetry& T = S.tel; S.accel = (B0.v - before) * (1 / dt);
   const v3 g = tmul(wk.CP[0].R, S.accel - w.gravity); const float lp = minf(dt * 60, 1.0f);
@@ -282,7 +304,12 @@ void Vehicle::finishTires(const World& w) {
       work += wk.impact ? wheelWork[i] / dt : dot(t.force, vm + cross(wm, rh)) + dot(t.moment, wm) - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * wk.along * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
       S.Re[i] = t.R_e;
     }
-    S.led.tireSlip -= work * dt + (tire[i].E - held);
+    if (t.contact) for (int k = 0; k < 3; ++k) if (t.rib[k].on && t.rib[k].body >= 0) {   // push back on moving bodies, with the mean force that the car has felt
+      const RibContact& c = t.rib[k]; const Body& B = w.bodies[c.body]; v3 felt = t.force;
+      if (wk.impact) felt += wheelPush[i] * (1 / dt); else felt -= t.n * (t.visN * dot(dv, t.n)) + t.fwd * (t.visX * wk.along * dot(dv, t.fwd)) + t.lat * (t.visY * dot(dv, t.lat));
+      const v3 f = felt * (-dt * c.load / maxf(t.Fz, 1e-3f)), arm = in.hub + c.p - tof(B.pos - S.origin); pushBody(c.body, f, cross(arm, f)); const double given = dot(f, B.vel + cross(B.ang, arm)); S.led.host += given; S.led.tireSlip -= given;
+    }
+    S.led.tireSlip -= work * dt + (tire[i].E - held) - t.raised; S.led.projection -= t.raised;
     S.spin[i] += 0.5f * (wk.w0[i] + S.pt.w[i]) * dt; if (absf(S.spin[i]) > kPi) S.spin[i] -= signf(S.spin[i]) * 2 * kPi;
 
     T.Fz[i] = t.contact ? t.Fz : 0; T.Fx[i] = t.contact ? t.Fx : 0; T.Fy[i] = t.contact ? t.Fy : 0; T.Mz[i] = t.contact ? t.Mz : 0;

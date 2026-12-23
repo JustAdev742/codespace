@@ -7,11 +7,13 @@ namespace sh {
 static const float kXi[8] = {0.875f, 0.625f, 0.375f, 0.125f, -0.125f, -0.375f, -0.625f, -0.875f};
 static const float gShape[8] = {0.0638372f, 0.1307246f, 0.1512126f, 0.1542256f, 0.1542256f, 0.1512126f, 0.1307246f, 0.0638372f};
 
+static constexpr float kMakeGood = 0.1f;                     // [m/s], see TireState::skip
+
 void tireInit(const TireDef& d, TireState& s, float ambient) {
   s = TireState{};
   for (int r = 0; r < 3; ++r) s.Tsurf[r] = ambient + 25;   // rolled out of a garage, not stone cold
   s.Tcore = ambient + 25; s.Tgas = ambient + 15;
-  s.air = 1;
+  s.air = 1; for (float& x : s.deep) x = 1;                 // a car may be put down anywhere
 }
 
 float tirePressure(const TireDef& d, const TireState& s, float ambient) {
@@ -58,7 +60,8 @@ static void rays4(const f4v3& o, const f4v3& d, const TriSoup& s, const int* lis
 
 void tireContact(const TireDef& d, TireState& s, const TireInput& in, const World& w, const TriSoup& soup, d3 origin, TireWork& o) {
   for (auto& r : o.rib) r = RibContact{};
-  o.contact = false; o.Fz = 0; o.R_l = o.R_e = d.R0;
+  o.contact = false; o.Fz = 0; o.R_l = o.R_e = d.R0; o.raised = 0;
+  float before[3], skipped[3], press[3]; for (int r = 0; r < 3; ++r) { before[r] = s.deep[r]; skipped[r] = s.skip[r]; press[r] = s.press[r]; s.deep[r] = s.skip[r] = s.press[r] = 0; }
   if (s.flags & kTireGone) return;
 
   // Triangles near this wheel.
@@ -121,7 +124,8 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
   // the load acts along that normal through the deepest point. So the load and its moment about the hub are exactly the slope
   // of the stored energy at any camber. Taking the deflection in the plane of the wheel instead makes energy at large camber.
   // A rib that follows the lean moves along the crown as the wheel leans, which adds a couple: `side` is how far beside the
-  // rib its load acts because of it (next to the deepest point of the crown).
+  // rib its load acts because of it (next to the deepest point of the crown). At the face of a kerb that would be far beside the
+  // tire, so it is kept within the tread.
   for (int r = 0; r < 3; ++r) {
     RibContact& c = o.rib[r];
     v3 q = in.hub + a * yr[r];
@@ -177,20 +181,26 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
       delta += sf.rough * (0.7f * noise2((float)g.x * il, (float)g.y * il) + 0.3f * noise2((float)g.x * il * 3.1f, (float)g.y * il * 3.1f));
       if (delta <= 0) continue;
     }
+    if (T.body >= 0) { const Body& B = w.bodies[T.body]; c.vg = B.vel + cross(B.ang, in.hub + radial * Rr[r] - tof(B.pos - origin)); } else c.vg = v3{0, 0, 0};
+    // A tire holds what was pressed into it. A rib that turns up deep in the ground, because the wheel lay on its side before or
+    // because something else let go of it, starts from there, and so does one that meets the edge of a kerb between two steps; what it
+    // skips is made good slowly.
+    s.press[r] = maxf(-dot(in.vel + cross(in.angvel, a * yr[r] + radial * Rr[r] + n * delta) - c.vg, n), 0.0f);
+    s.deep[r] = delta; const float good = minf(skipped[r], kMakeGood * in.dt), more = maxf(delta - before[r] - 1.2f * maxf(press[r], s.press[r]) * in.dt - 0.003f, 0.0f);
+    s.skip[r] = minf(skipped[r] - good + more, delta); delta -= s.skip[r]; if (delta <= 0) continue;
     c.on = true; c.delta = delta; c.n = n;
     c.p = a * yr[r] + radial * Rr[r] + n * delta;
     c.fwd = norm(cross(a, n), fw); c.lat = cross(n, c.fwd);
     const float an = dot(a, n), ln = std::sqrt(maxf(1 - an * an, 0.0f));
-    c.side = follows && absf(yr[r]) < hw * 0.94f ? d.crown * ln * (-yr[r] * ln / std::sqrt(maxf(sq(d.crown) - sq(yr[r]), 1e-6f)) - an) : 0.0f;
+    c.side = follows && absf(yr[r]) < hw * 0.94f ? clampf(d.crown * ln * (-yr[r] * ln / std::sqrt(maxf(sq(d.crown) - sq(yr[r]), 1e-6f)) - an), -hw - yr[r], hw - yr[r]) : 0.0f;
     float k1 = d.k1 * pr / 3, k2 = d.k2 * pr / 3;
     float F = delta * (k1 + k2 * delta); c.kz = k1 + 2 * k2 * delta;
     if (delta > deltaRim) {                                  // tire crushed against the rim
       const float kr = 1.0e6f; F += kr * (delta - deltaRim); c.kz += kr;
       s.flags |= kRimContact;
     }
+    o.raised += F * good;
     c.spring = delta * delta * (0.5f * k1 + k2 * delta * (1.0f / 3)) + (delta > deltaRim ? 0.5e6f * sq(delta - deltaRim) : 0.0f);
-    c.vg = v3{0, 0, 0};
-    if (T.body >= 0) { const Body& B = w.bodies[T.body]; v3 rb = in.hub + c.p - tof(B.pos - origin); c.vg = B.vel + cross(B.ang, rb); }
     v3 vp = in.vel + cross(in.angvel, c.p) - c.vg;
     float vn = dot(vp, n) + dot(in.angvel, c.fwd) * c.side;
     c.load = maxf(F - d.cz / 3 * vn, 0.0f);

@@ -47,6 +47,9 @@ struct TireDef {
   float mudGrip = 0.0f;      // 0 road tread .. 1 aggressive off-road tread
 };
 
+// One point of a wheel (0 to 2) that is pressed into a surface with this normal: how far [m]. Between kerb and road it meets two at once.
+struct Sunk { float depth; int32_t point; v3 n; };
+
 // Persistent state (part of vehicle snapshots).
 struct alignas(16) TireState {
   float u[3][2][8];          // tread deflection [rib][x,y][cell], cell 0 at the leading edge of forward motion
@@ -61,6 +64,10 @@ struct alignas(16) TireState {
   float rimDamage;           // accumulated rim bending energy [J]
   float slipSpeed, slidePower;  // telemetry and effects
   float E;                   // elastic energy held by casing, carcass and tread [J]
+  Sunk sunk[2][4];           // tread and rim against walls, or on the ground when the wheel lies on its side
+  float deep[3];             // how far each rib reached into the ground in the last step [m]
+  float press[3];            // speed at which the wheel pressed each rib into the ground then [m/s]
+  float skip[3];             // the part of it that no motion has pressed in, and which therefore pushes nobody [m]
 };
 enum { kPuncture = 1, kDebeaded = 2, kRimContact = 4, kTireGone = 8 };
 
@@ -101,6 +108,7 @@ struct TireWork {
   float spinTorque = 0;      // about the axle, from the ground
   float dTdw = 0;            // -d(spinTorque)/d(omega) [N m s/rad]
   float slideW = 0;          // sliding power [W]
+  float raised = 0;          // energy given by making good what a rib had skipped [J], see TireState::skip
   float slip[2] = {0, 0};    // patch slip velocity
 };
 

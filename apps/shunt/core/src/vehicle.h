@@ -105,8 +105,9 @@ struct Model {
 };
 
 struct Ledger {                                            // cumulative energy bookkeeping [J]
-  double engine = 0, tireSlip = 0, brake = 0, damper = 0, bushing = 0, aero = 0, contactFriction = 0, contactDamping = 0, plastic = 0, fracture = 0, projection = 0, material = 0, contactSpring = 0, numerical = 0;
-  // contactSpring: held by contacts that are pressed in right now. numerical (audit only): work done on the frame elements that
+  double engine = 0, tireSlip = 0, brake = 0, damper = 0, bushing = 0, aero = 0, contactFriction = 0, contactDamping = 0, plastic = 0, fracture = 0, projection = 0, material = 0, contactSpring = 0, host = 0, steer = 0, numerical = 0;
+  // contactSpring: held by contacts that are pressed in right now. host: work done on moving bodies of the world.
+  // steer: work the driver has done on the rack. numerical (audit only): work done on the frame elements that
   // neither the material law nor the elastic energy accounts for, because a step has a finite length. It shrinks with the step.
 
 };
@@ -130,6 +131,7 @@ constexpr int kMaxPresses = 192, kMaxOwnPresses = 128;
 constexpr float kSkinTears = 0.5f;             // a panel is torn when what holds it has moved this far apart [m]
 struct MemberPress { uint64_t key; float depth; };         // a member of this car pressed into one of another car: who, and how far [m]
 
+struct PairPress { float depth, k; };                      // the same in the course of a step, with the spring that held them last [N/m], 0: the full one
 struct PartPress { int32_t pair; float depth; };            // two parts of this car pressed into each other: index in Structure::pairs, and how far [m]
 
 struct VehicleState {                                      // one memcpy-able block
@@ -175,13 +177,13 @@ struct SliderState { float off[2]; int32_t broken; };      // how far the strut 
 struct BushState { v3 off, turn; int32_t broken; };        // permanent displacement [m] and rotation
 struct StrutState { int32_t broken; float free, set, low; };    // set: permanent change of length [m]; low: how much an air spring has sagged lately [m]
 
-// One scalar spring-damper row acting on up to four bodies.
+// One scalar spring-damper row acting on up to five bodies.
 // The part of a turning rate or torque that is not about the axle. A wheel turns freely on its carrier, so its contact patch neither
 // feels the carrier turn about the axle nor passes it a torque there.
 SH_INLINE v3 across(v3 a, v3 axle) { return a - axle * dot(a, axle); }
 
 struct Row {
-  int n = 0; int blk[4]; Vec6 J[4];
+  int n = 0; int blk[5]; Vec6 J[5];                        // an anti-roll bar may join four bodies, one of which flexes
   void end(int b, v3 r, v3 dir, float sgn) { v3 d = dir * sgn; put(b, d, cross(r, d)); }      // r: lever arm from the body's reference point, world axes
   void patch(int b, v3 hub, v3 p, v3 dir, v3 axle) { put(b, dir, cross(hub, dir) + across(cross(p, dir), axle)); }      // p: contact patch from the hub
   void put(int b, v3 d, v3 t) {
@@ -234,7 +236,7 @@ struct Vehicle {
   struct Stress { float s[6], rate[6]; };
   Array<NodeMid> mid; Array<int16_t> touched; int nTouched = 0; Array<BeamEval> evals; Array<Stress> assumed;
   Array<Block6> A0; Array<Vec6> b0, y0, dy; int newton = 0;   // Newton iterations in the last step
-  Array<float> sk[3], sp[4], skBest, skGap, skGap2; Array<int16_t> skTri, skTri2; v3 liveLo, liveHi;   // bounds of awake structure
+  Array<float> sk[3], sp[4], skBest, skGap, skGap2, beamLength; Array<int16_t> skTri, skTri2; v3 liveLo, liveHi;   // bounds of awake structure
   v3 skinLo, skinHi; bool skinPlaced = false;              // bounds of the skin in model axes; whether sp[] holds the points of this step
   Array<SuspRow> ap; Array<Contact> con; Array<CarContact> bumps;   // bumps: contacts with cars that come later in the group
   struct Pose { v3 p; quat q; m3 R; v3 v, w; };            // a body in the middle of the step
@@ -251,11 +253,12 @@ struct Vehicle {
     v3 L0[kMaxWheels]; uint32_t shoved;                    // angular momentum of loose carriers when the step began; bit per carrier that another car pushed
     DriverOut cmd; bool impact; float sub;                 // whether the step goes through impact.cpp, and its substep
     Vec6 fq;                                               // amplitudes of the frame's vibrations at the time of the poses
+    struct Reaction { v3 T, ahead; int blk; m3 R; bool axle; } react[1 + 8]; Housings house;      // what the powertrain does to the parts that hold it
     float along;                                           // 2: the force along a tire belongs to the end of the step, 1: to its middle
   } wk;
   // Impact solver (impact.cpp).
-  Array<ImpactBody> ib; Array<Vec6> ext, iu, iu0, ig, im; Array<NodeRow> rows; Array<BeamBatch> batch; Array<int16_t> rowIx, pairNear; Array<float> pairDepth; Array<Contact> own;
-  Array<Capsule> caps; Array<int16_t> capUsed; Array<FramePair> near_; float wheelWork[kMaxWheels]; v3 tireF[kMaxWheels], tireV[kMaxWheels][3], hubArm[kMaxWheels]; int kicks = 0; float swung = 0;
+  Array<ImpactBody> ib; Array<Vec6> ext, iu, iu0, ig, im; Array<Pull> pull; Array<NodeRow> rows; Array<BeamBatch> batch; Array<int16_t> rowIx, pairNear; Array<PairPress> pairDepth; Array<Contact> own;
+  Array<Capsule> caps; Array<int16_t> capUsed; Array<FramePair> near_; float wheelWork[kMaxWheels]; BrakeEase brakeEase[kMaxWheels]; v3 wheelPush[kMaxWheels], tireF[kMaxWheels], tireV[kMaxWheels][3], hubArm[kMaxWheels]; int kicks = 0; float swung = 0;
   Array<MemberPress> pressOld; int slot = 0;               // slot: index in the simulation
   int group = 0, first = 0;                                        // used by stepGroup()
   bool topoDirty = true, topoWanted = false, skinDirty = true, audit = false;
@@ -275,7 +278,7 @@ struct Vehicle {
   static constexpr int kMaxPush = 96;
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), skTri(&al), skTri2(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
+  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), skTri(&al), skTri2(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)
@@ -306,27 +309,30 @@ struct Vehicle {
   void addWrench(int b, v3 f, v3 t);
   Body3 bodyOf(int node) const; v3 nodeAt(int node) const; Joint onNode(int node, v3 X, bool flexed = true) const; Joint jointAt(const Attach& a, bool flexed = true) const; void spinAt(const Attach& a, quat& q, v3& w) const; m3 axesAt(const Attach& a) const;
   // Suspension (suspension.cpp).
-  void beginSuspension(); void finishSuspension(); void levelAir(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); void rubJoints(); double suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
+  void beginSuspension(); void finishSuspension(); void levelAir(); void giveWay(SuspRow& a, float by, double work); double relaxSuspension(); void trimSuspension(); void tearSuspension(); void rubJoints(); double tieEnergy() const, suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
   void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); bool holdsWheel(const SuspRow& a); void spreadWheels(); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
   bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
   // Consequences (damage.cpp).
   // Rest (rest.cpp).
   float fastest() const;                                    // speed of its fastest part [m/s]
   void watchRest(); bool mayRest(); void fallAsleep(); void doze(const World& w, float dt);
+  bool coasts(int wheel) const; bool coasts() const;             // turning in the air while the car sleeps
   void damage(float dt); int panelState(int panel) const; AirLoad airLoad(bool now) const; v3 hungPoint(const int16_t* node, const float* w, v3 X) const;
   // Contacts (contact.cpp).
   void placeBox(v3 lo, v3 hi); void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); bool touchAlone(const World& w, int id);
   v3 nearest(const World& w, int id, const TriSoup& soup, float r, int& hit, float& gap, int& next, float& gap2) const; bool touchAt(const World& w, int id, v3 p, float r, int first, int hit, float gap, int next, float gap2);
   bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void touchLegs(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
+  void onBody(Contact& c, const World& w, const Tri& T) const; void pushBody(int id, v3 f, v3 t);
   Contact* newContact(ContactKind kind, int id, v3 n, v3 at); void rest(Contact& c, float distance, float* pressed) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const; v3 holdTriangle(const SkinTri& t, const float w[3], v3 p, ContactSide& side) const;
   float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }
   float paneLeft(int i) const { const int p = m->frame.skin[i].panel; return isPane(p) && s->glass >> p & 1 ? 0.15f : 1.0f; }   // what a broken pane still resists
   void cutTire(int wheel) { TireState& t = tire[wheel]; if (!(t.flags & kPuncture)) { t.flags |= kPuncture; t.leak = 2.5f; } }
   void wakeSkin(int i) { const SkinPoint& p = m->frame.skin[i]; for (int k = 0; k < 3; ++k) if (p.w[k] > 0) rouse(p.node[k]); }
   // One car's share of a step cut into substeps (impact.cpp).
-  void impactBegin(float h); void impactMove(float h); void impactForces(float h); void impactKick(float h); void impactBook(float h); void impactEnd(float h);
+  void bookDrive(); void strainFlex();
+  void impactBegin(float h); void impactMove(float h); void impactForces(float h, struct HostBody* hosts); void impactKick(float h); void impactBook(float h, const struct HostBody* hosts); void impactEnd(float h);
   v3 impactAt(int blk, v3 local) const { const ImpactBody& b = ib[blk]; return b.round ? b.p : b.p + b.R * local; }
-  void beamsLoad(); void beamsStore(); void rowsBegin(float h); void rowsForce(float h, bool last); void rowsEnd(); void relink(float h); float swing() const; void bodiesBack(); void tiresForce(float h, bool last);
+  void beamsLoad(); void beamsStore(); void rowsBegin(float h); void rowsForce(float h, bool last); void rowsEnd(); void relink(float h); float swing() const; void bodiesBack(); void tiresForce(float h, bool last); void brakesForce(float h, bool last);
   // Newton's method for one car on its own (solve.cpp).
   bool rough() const; bool solve(); bool newtonSolve(); void keepSystem(); void solveBegin(); void solveEvaluate(const Vec6* y, bool freshen); void solveAssemble(); void solveModel(double& before, double& model); double solveSlope() const;
   void solveMismatch(float& worst, double& power) const; double solveCurvature() const;

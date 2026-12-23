@@ -1,4 +1,5 @@
 #include "structure.h"
+#include "pull.h"
 
 namespace sh {
 
@@ -104,6 +105,24 @@ void Structure::limit(float h, const Hung* hung, int nHung, Hanger* hanger, int 
     for (int i = 0; i < beams.n; ++i) {
       BeamStiffness& k = beams[i].k; const int o = other[i]; k.a *= by(3 * i, 3 * o); k.t *= by(3 * i + 1, 3 * o + 1); const float b = by(3 * i + 2, 3 * o + 2); k.ya *= b; k.yb *= b; k.yc *= b; k.za *= b; k.zb *= b; k.zc *= b;
     }
+  }
+  // The same for the bound that keeps a bent frame stable (see beamsLoad()): what holds as built is not softened when it wakes up.
+  // Here the carriers count as well, with their struts drawn out as far as they go.
+  const auto im = [&](int i) { return 1 / (i < nodes.n ? nodes[i].m : hung[i - nodes.n].m); };
+  const auto J = [&](int i) { return i < nodes.n ? v3{nodes[i].J, nodes[i].J, nodes[i].J} : hung[i - nodes.n].J; }; const auto ij = [&](int i) { const v3 I = J(i); return 1 / minf(I.x, minf(I.y, I.z)); };
+  Array<Pull> pull(nodes.al); Array<float> size(nodes.al); pull.resize(nb); size.resize(nb);
+  for (int pass = 0; pass < 200; ++pass) {
+    for (Pull& p : pull) p = Pull{}; bool done = true;
+    for (const BeamDef& d : beams) { const v3 c = nodes[d.b].x - nodes[d.a].x; const float iL = 1 / len(c); addPulls(pull[d.a], pull[d.b], d.k, 1, c * iL, iL); }
+    for (int i = 0; i < nHanger; ++i) {
+      const Hanger& g = hanger[i]; const v3 far = g.rb + g.slide, none{0, 0, 0};
+      for (int e = 0; e < 2; ++e) { const int b = e ? g.b : g.a; const v3 a = g.turns ? g.d : cross(e ? (len2(far) > len2(g.rb) ? far : g.rb) : g.ra, g.d), I = J(b); addSpring(pull[b], g.turns ? none : g.d, a, g.k, im(b), ij(b), a.x * a.x / I.x + a.y * a.y / I.y + a.z * a.z / I.z); }
+    }
+    for (int i = 0; i < nb; ++i) size[i] = topOf(pull[i], im(i), ij(i));
+    const auto keep = [&](int a, int b) { const float q = 0.995f * sq(kStable / h) / (size[a] + size[b]); if (q >= 0.995f) return 1.0f; done = false; return q; };
+    for (BeamDef& d : beams) { const float q = keep(d.a, d.b); BeamStiffness& k = d.k; k.a *= q; k.t *= q; k.ya *= q; k.yb *= q; k.yc *= q; k.za *= q; k.zb *= q; k.zc *= q; }
+    for (int i = 0; i < nHanger; ++i) hanger[i].k *= keep(hanger[i].a, hanger[i].b);
+    if (done) break;
   }
 }
 
@@ -215,6 +234,7 @@ bool beamReturn(const BeamStiffness& k, const BeamLimits& l, float ahead, const 
   return true;
 }
 
+static void finishFlow(BeamState& S, const float dp[6]) { S.L0 = maxf(S.L0 + dp[0], 0.01f); S.fold = maxf(S.fold - dp[0], 0.0f); }
 void beamFlow(BeamState& S, const float d[6], const float dp[6], v3 e, quat qa, quat qb) {
   // Each section turns by the smallest rotation after which the chord e has exactly the elastic part of the bending
   // measures, whatever the size of the flow. (d2, d3) are the components of e along the section's z and -y axes, for a stub
@@ -230,7 +250,12 @@ void beamFlow(BeamState& S, const float d[6], const float dp[6], v3 e, quat qa, 
   const quat fa = qa * S.qa, fb = qb * S.qb; const v3 t = (cross(rotate(fb, {0, 1, 0}), rotate(fa, {0, 0, 1})) - cross(rotate(fb, {0, 0, 1}), rotate(fa, {0, 1, 0}))) * 0.5f, tw = t * (0.5f * dp[1] / maxf(len2(t), 0.1f));
   S.qa = qnorm(conj(qa) * integrate(fa, tw)); S.qb = qnorm(conj(qb) * integrate(fb, -tw));
   S.turnA += bend(S.qa, qa, d[2] - dp[2], -(d[3] - dp[3])); S.turnB += bend(S.qb, qb, d[4] - dp[4], -(d[5] - dp[5]));
-  S.L0 = maxf(S.L0 + dp[0], 0.01f); S.fold = maxf(S.fold - dp[0], 0.0f);
+  // Two sections that turn a long way about different axes also end up twisted against each other. Half each about the chord,
+  // which leaves the bending as it is, brings the twist back to its elastic part.
+  const quat ga = qa * S.qa, gb = qb * S.qb; const v3 Ay = rotate(ga, {0, 1, 0}), Az = rotate(ga, {0, 0, 1}), By = rotate(gb, {0, 1, 0}), Bz = rotate(gb, {0, 0, 1});
+  float s = 0.5f * (dot(Az, By) - dot(Ay, Bz)), c = 0.5f * (dot(Ay, By) + dot(Az, Bz)); const float m = std::sqrt(s * s + c * c), want = clampf(d[1] - dp[1], -0.9f, 0.9f), cw = std::sqrt(1 - want * want); if (m < 1e-3f) return finishFlow(S, dp);
+  s /= m; c /= m; float sn = s * cw - c * want, cs = c * cw + s * want; for (int k = 0; k < 2; ++k) { const float r = 1 / std::sqrt(maxf(sq(1 + cs) + sn * sn, 1e-12f)); cs = (1 + cs) * r; sn *= r; }
+  S.qa = qnorm(conj(qa) * (quat{e.x * sn, e.y * sn, e.z * sn, cs} * ga)); S.qb = qnorm(conj(qb) * (quat{-e.x * sn, -e.y * sn, -e.z * sn, cs} * gb)); finishFlow(S, dp);
 }
 
 }  // namespace sh

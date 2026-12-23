@@ -62,7 +62,7 @@ TEST(tire, load_is_the_slope_of_the_stored_energy) {
   for (int probes = 0; probes < 2; ++probes) {                                   // a second plane 3 mm lower makes the tire probe the ground ray by ray
     WarmRig r; if (probes) { addPlane(r.w, 400, kAsphalt); r.w.meshes[1]->origin.z = -0.003; } const float hw = r.d.width / 2; double lift = 0, turn = 0;
     const auto at = [&](float z, float g, float& Fz, float& Mx) {
-      r.z = z; r.camber = g; r.soup.n = 0; r.w.gather({0, 0, 0}, {0, 0, z}, {0.5f, 0.5f, 0.5f}, r.soup); tireContact(r.d, r.s, r.input(), r.w, r.soup, {0, 0, 0}, r.o);
+      r.z = z; r.camber = g; r.putDown(); r.soup.n = 0; r.w.gather({0, 0, 0}, {0, 0, z}, {0.5f, 0.5f, 0.5f}, r.soup); tireContact(r.d, r.s, r.input(), r.w, r.soup, {0, 0, 0}, r.o);
       double E = 0; Fz = Mx = 0; for (const RibContact& c : r.o.rib) if (c.on) { E += c.spring; Fz += c.n.z * c.load; Mx += (cross(c.p, c.n * c.load) + c.fwd * (c.load * c.side)).x; } return E;
     };
     for (float deg = 0; deg <= 75; deg += 5) {

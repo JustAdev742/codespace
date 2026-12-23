@@ -73,7 +73,7 @@ struct PaneDef { int16_t panel; int16_t node[4][3]; float w[4][3]; v3 x[4]; floa
 struct NodePair { int16_t a, b; float gap; };   // nodes that may collide; gap = distance at contact
 
 struct Hung { v3 x; float m; v3 J; };          // place, mass and moments of inertia about the model axes
-struct Hanger { int a, b; v3 ra, rb, d; bool turns; float k; };   // from a to b (nodes, then hung bodies), arms, direction; whether it resists turning about d
+struct Hanger { int a, b; v3 ra, rb, d; bool turns; float k; v3 slide; };   // from a to b (nodes, then hung bodies), arms, direction; whether it resists turning about d; how far its point on b may travel along
 
 struct Structure {
   Array<NodeDef> nodes; Array<BeamDef> beams; Array<SkinPoint> skin; Array<SkinTri> tris; Array<PaneDef> panes; Array<NodePair> pairs;

@@ -13,20 +13,25 @@ namespace sh {
 namespace {
 
 struct Framer : FrameKit {
-  using FrameKit::FrameKit;
+  Array<float> lever;                             // of each node, to the farthest thing bolted to it, squared [m^2]
+  Framer(const Spec& spec, Model& model) : FrameKit(spec, model), lever(&model.al) {}
 
   void unibody() {
-    const float W = b.W, H = b.H, c = b.c, xf = b.xf, xr = b.xr, wb = s.wheelbase, st = std::sqrt(k); auto belt = [&](float x) { return b.beltAt(x); };
+    const float W = b.W, H = b.H, c = b.c, xf = b.xf, xr = b.xr, wb = s.wheelbase, st = fpow(k, 0.6f); auto belt = [&](float x) { return b.beltAt(x); };
     const bool truck = b.bed; const float zb = truck ? c + 0.36f : c + 0.29f, yr = 0.54f * W, R = m.tires[0].R0;
     float zt = R + 0.50f; for (auto& q : m.struts) if (q.a.body < 0 && absf(q.a.r.x) < 0.4f) zt = maxf(zt, q.a.r.z); zt = minf(zt, belt(0) - 0.04f);
+    // The crushing force of a box section goes with the 5/3 power of its wall (Wierzbicki and Abramowicz, J. Appl. Mech. 50, 1983), and
+    // a car twice as heavy needs twice the force to stop within the same length: so walls go with the mass to the power 0.6.
     // ---- nodes: left of each pair first. Weights are relative and are fitted to the car's mass later.
+    // No member may be much shorter than its section is high: where the nose or the roof is short, the nodes move apart.
+    const float x2nd = minf(0.22f * R / 0.32f, xf - 0.45f), x1st = maxf(xf - 0.30f, x2nd + 0.20f);
     int fb = pair(xf - 0.155f, yr, zb, 3.5f, kNodeBumper, kBumperF, kBumperF), fc = node({xf - 0.10f, 0, zb}, 4.5f, kNodeBumper, kBumperF);
-    int r0 = pair(xf - 0.30f, yr, zb, 7), r2 = pair(0.22f * R / 0.32f, yr, zb, 13), r1 = pair(0.5f * (F.nodes[r0].x.x + F.nodes[r2].x.x), yr, zb, 8), r3 = pair(-0.42f, 0.50f * W, c + 0.14f, 14);
+    int r0 = pair(x1st, yr, zb, 7), r2 = pair(x2nd, yr, zb, 13), r1 = pair(0.5f * (F.nodes[r0].x.x + F.nodes[r2].x.x), yr, zb, 8), r3 = pair(-0.42f, 0.50f * W, c + 0.14f, 14);
     int tw = pair(-0.05f, 0.64f * W, zt, 12), u0 = pair(xf - 0.28f, 0.62f * W, belt(xf - 0.28f) - 0.05f, 6);
     int ab = pair(b.xCowl + 0.02f, b.wBelt - 0.04f, belt(b.xCowl) - 0.02f, 15), sf = pair(b.door[0] - 0.06f, W - 0.11f, c + 0.07f, 13);
     float xB = b.door[1], xS = -wb + 0.40f * R / 0.32f; int sb = pair(xB, W - 0.11f, c + 0.07f, 17), sr = pair(minf(xS, xB - 0.25f), W - 0.12f, c + 0.09f, 14);
-    int bm = pair(xB, b.wBelt + 0.02f, belt(xB) - 0.05f, 9), bt = pair(xB - 0.02f, b.wRoof + 0.01f, H - 0.075f, 9), rf = pair(b.xHeadF - 0.10f, b.wRoof - 0.01f, H - 0.085f, 9);
-    float xRR = minf(b.xHeadR + 0.06f, xB - 0.12f), xCB = b.tall ? minf(-wb - 0.05f, xr + 0.40f) : b.xDeck + 0.12f; int rr = pair(xRR, b.wRoof - 0.01f, H - 0.09f, 8), cb = pair(xCB, 0.90f * b.wBelt, belt(xCB) - 0.03f, 11);
+    int bm = pair(xB, b.wBelt + 0.02f, belt(xB) - 0.05f, 9), bt = pair(minf(xB - 0.02f, b.xHeadF - 0.32f), b.wRoof + 0.01f, H - 0.075f, 9), rf = pair(b.xHeadF - 0.10f, b.wRoof - 0.01f, H - 0.085f, 9);
+    float xRR = minf(b.xHeadR + 0.06f, F.nodes[bt].x.x - 0.10f), xCB = b.tall ? minf(-wb - 0.05f, xr + 0.40f) : b.xDeck + 0.12f; int rr = pair(xRR, b.wRoof - 0.01f, H - 0.09f, 8), cb = pair(xCB, 0.90f * b.wBelt, belt(xCB) - 0.03f, 11);
     int q1 = pair(-wb + 0.05f, 0.50f * W, c + 0.26f, 15), q3 = pair(xr + 0.26f, 0.54f * W, zb, 8), q2 = pair(0.5f * (-wb + 0.05f + xr + 0.26f), 0.52f * W, 0.5f * (c + 0.26f + zb), 8);
     float ztr = minf(R + 0.48f, belt(-wb) - 0.05f); int qt = pair(-wb - 0.02f, 0.62f * W, ztr, 9), tt = pair(xr + 0.14f, 0.74f * W, belt(xr) - 0.06f, 7);
     int rb = pair(xr + 0.155f, 0.54f * W, zb, 3.5f, kNodeBumper, kBumperR, kBumperR), rc = node({xr + 0.11f, 0, zb}, 4.5f, kNodeBumper, kBumperR);
@@ -67,7 +72,7 @@ struct Framer : FrameKit {
 
     // ---- bonnet: three rows, hinged at the cowl, latched at the front. Its crown makes it fold upwards.
     const Sec skinB = boxSec(0.022f, 0.30f, 0.0008f); auto cap = [&](float x) { return belt(x) + 0.045f; };
-    float x0 = xf - 0.20f, x2 = b.xCowl + 0.12f, x1 = 0.52f * (x0 + x2), yh = 0.52f * W;
+    const float nose = xf - b.xCowl; float x0 = xf - minf(0.20f, 0.22f * nose), x2 = b.xCowl + minf(0.12f, 0.16f * nose), x1 = 0.52f * (x0 + x2), yh = 0.52f * W;
     int h0 = pair(x0, yh, cap(x0) - 0.015f, 2.6f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f), h1 = pair(x1, yh, cap(x1) + 0.012f, 3.4f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.12f), h2 = pair(x2, yh, cap(x2) - 0.01f, 3.0f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f);
     names({{h0, "bonnetFront"}, {h1, "bonnetMiddle"}, {h2, "bonnetRear"}}); sides(h0, h1, skinB, 170e6f); sides(h1, h2, skinB, 170e6f); beam(h0, h0 + 1, skinB, 170e6f); beam(h1, h1 + 1, skinB, 170e6f); beam(h2, h2 + 1, skinB, 170e6f); brace(h0, h1 + 1, 0.15f, sheet); brace(h0 + 1, h1, 0.15f, sheet); brace(h1, h2 + 1, 0.15f, sheet); brace(h1 + 1, h2, 0.15f, sheet);
     for (int sd = 0; sd < 2; ++sd) { BeamDef& d = joint(h2 + sd, ab + sd, kHinge, 2.5e6f, 900, 13e3f); d.up = {0, 0, 1}; releaseA_y(d.k); joint(h0 + sd, u0 + sd, kLatch, 2e6f, 250, 9e3f); }
@@ -93,11 +98,12 @@ struct Framer : FrameKit {
 
   // Kart: a flat frame of steel tubes with the driver in the middle and the engine beside.
   void tubes() {
-    float W = b.W * 0.62f, z = s.clearance + 0.03f, xf = b.xf - 0.06f, xr = b.xr + 0.06f, wb = s.wheelbase; const Sec tb = tubeSec(0.032f, 0.002f); const float sy = 450e6f;
+    float W = b.W * 0.62f, z = s.clearance + 0.03f, xf = b.xf - 0.06f, xr = b.xr + 0.06f, wb = s.wheelbase; const Sec tb = tubeSec(0.032f, 0.002f), tray = tubeSec(0.016f, 0.0015f); const float sy = 600e6f;      // 25CrMo4 tube, quenched and tempered
     int a = pair(xf, W * 0.75f, z, 2, kNodeBumper, kBumperF, kBumperF, 0.03f), c = pair(0, W * 0.72f, z, 3, kNodeBody, kShell, kShell, 0.03f), d = pair(-0.5f * wb, W, z, 3, kNodeBody, kShell, kShell, 0.03f), e = pair(-wb, W, z, 4, kNodeBody, kShell, kShell, 0.03f), f = pair(xr, W * 0.9f, z + 0.02f, 2, kNodeBumper, kBumperR, kBumperR, 0.03f);
     int seat = node({-0.62f * wb, 0, z + 0.30f}, minf(75.0f, 0.5f * m.mass), kNodeBody, kShell, 0.18f, 4.0f), en = node({-0.80f * wb, -W * 1.05f, z + 0.10f}, minf(22.0f, 0.2f * m.mass), kNodeEngine, kShell, 0.10f, 0.2f); F.anchor = seat; m.engineNode = en;
     names({{a, "frontBumper"}, {c, "frontRail"}, {d, "middleRail"}, {e, "rearRail"}, {f, "rearBumper"}, {seat, "seat"}, {en, "engine"}});
     sides(a, c, tb, sy); sides(c, d, tb, sy); sides(d, e, tb, sy); sides(e, f, tb, sy); beam(a, a + 1, tb, sy); beam(c, c + 1, tb, sy); beam(d, d + 1, tb, sy); beam(e, e + 1, tb, sy); beam(f, f + 1, tb, sy);
+    beam(c, d + 1, tray, sy); beam(c + 1, d, tray, sy);                         // the floor tray, which keeps the front of the frame square
     for (int i : {d, d + 1, e, e + 1}) beam(seat, i, tb, sy); joint(en, d + 1, kMount, 1e6f, 500, 9e3f); joint(en, e + 1, kMount, 1e6f, 500, 9e3f);
   }
 
@@ -109,7 +115,7 @@ struct Framer : FrameKit {
   void masses() {
     const int n = F.nodes.n; float tot = 0, fixed = 0; for (auto& d : F.nodes) { if (d.own) fixed += d.m; else tot += d.m; }
     const float sc = (m.mass - fixed) / tot; Array<float> w0(F.nodes.al); w0.resize(n);
-    for (int i = 0; i < n; ++i) { NodeDef& d = F.nodes[i]; if (!d.own) d.m *= sc; if (d.J < 0) d.J = 0.012f * d.m; else if (d.kind == kNodePanel) d.J *= sc; w0[i] = d.m; }
+    for (int i = 0; i < n; ++i) { NodeDef& d = F.nodes[i]; if (!d.own) d.m *= sc; if (d.J < 0) d.J = d.m * maxf(0.012f, lever[i] / 3); else if (d.kind == kNodePanel) d.J *= sc; w0[i] = d.m; }
     v3 I{m.inertia.c0.x, m.inertia.c1.y, m.inertia.c2.z}; float Jt = 0; for (auto& d : F.nodes) Jt += d.J;
     const double want[6] = {m.mass, 0, 0, 0.5 * (I.y + I.z - I.x - Jt), 0.5 * (I.x + I.z - I.y - Jt), 0.5 * (I.x + I.y - I.z - Jt)}, scale[6] = {m.mass, 0.5 * m.mass, 0.2 * m.mass, want[3], want[4], want[5]};
     double l[6] = {}, soft[6] = {0, 1e-3, 1e-3, 0.35, 0.35, 0.35}; constexpr float kLeast = 0.5f;
@@ -148,24 +154,36 @@ struct Framer : FrameKit {
     auto closest = [&](Attach& a, float z) { const v3 r{a.r.x, a.r.y, z}; int best = 0; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) if (F.nodes[i].kind == kNodeBody) { const float d = len2(F.nodes[i].x - r); if (d < bd) { bd = d; best = i; } } a.node = best; };
     for (HitchDef* h : {&m.hitch, &m.drawbar}) if (h->type) closest(h->at, h->at.r.z);
     for (int i = 0; i < m.legs.n; ++i) closest(m.legs.at[i], m.drawbar.at.r.z);
+    // A long bracket is a bigger piece of the frame: a rod that reaches from the node to what is bolted to it resists turning by m r^2 / 3.
+    lever.resize(F.nodes.n); for (float& r : lever) r = 0;
+    auto reach = [&](const Attach& a) { if (a.body < 0 && a.node >= 0) lever[a.node] = maxf(lever[a.node], len2(a.r - F.nodes[a.node].x)); };
+    for (auto& e : m.links) { reach(e.a); reach(e.b); } for (auto& e : m.sliders) reach(e.a); for (auto& e : m.bushes) { reach(e.a); reach(e.b); }
   }
 
   // Members and suspension joints no stiffer than the substeps of the impact solver can follow.
   void stiffness() {
     const int nn = F.nodes.n; Array<Hung> hung(F.nodes.al); Array<Hanger> g(F.nodes.al); for (auto& c : m.carriers) hung.push({c.x, c.mass, c.inertia});
-    auto add = [&](const Attach& a, const Attach& b, v3 d, bool turns, float k) {
+    auto add = [&](const Attach& a, const Attach& b, v3 d, bool turns, float k, v3 slide = {0, 0, 0}) {
       auto body = [&](const Attach& q) { return q.body >= 0 ? nn + q.body : (int)q.node; }; auto arm = [&](const Attach& q) { return q.body >= 0 ? q.r : q.r - F.nodes[q.node].x; };
-      g.push({body(a), body(b), arm(a), arm(b), d, turns, k});
+      g.push({body(a), body(b), arm(a), arm(b), d, turns, k, slide});
+    };
+    // In a wreck the parts at a joint turn any way about each other, so its strongest direction may come to work on the longest arm.
+    auto worst = [&](int e) {
+      float light = 0; for (int s = 0; s < 2; ++s) {
+        const int b = s ? g[e].b : g[e].a; const v3 r = s ? g[e].rb : g[e].ra, J = b >= nn ? hung[b - nn].J : v3{F.nodes[b].J, F.nodes[b].J, F.nodes[b].J};
+        light += 1 / (b >= nn ? hung[b - nn].m : F.nodes[b].m) + len2(r) / minf(J.x, minf(J.y, J.z));
+      }
+      return sq(1.6f / kSubstep) / light;
     };
     auto at = [&](const Attach& q) { return q.body >= 0 ? m.carriers[q.body].x + q.r : q.r; }; auto less = [&](float& k, float& c, float to) { c *= to / k; k = to; };
     const v3 axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     for (auto& l : m.links) add(l.a, l.b, norm(at(l.b) - at(l.a)), false, l.k);
-    for (auto& l : m.sliders) { Attach b; b.body = l.body; b.r = l.body >= 0 ? at(l.a) - m.carriers[l.body].x : l.a.r; if (l.body < 0) b.node = l.a.node; const v3 u = perp(l.axis); add(l.a, b, u, false, l.k); add(l.a, b, cross(l.axis, u), false, l.k); }
-    for (auto& l : m.bushes) for (int k = 0; k < 3; ++k) { add(l.a, l.b, axis[k], false, l.k[k]); add(l.a, l.b, axis[k], true, l.kr[k]); }
+    for (auto& l : m.sliders) { Attach b; b.body = l.body; b.r = l.body >= 0 ? at(l.a) - m.carriers[l.body].x : l.a.r; if (l.body < 0) b.node = l.a.node; const v3 u = perp(l.axis); float out = 0.1f; for (auto& q : m.struts) if (q.corner == l.corner && q.b.body == l.body) out = q.droopGap; add(l.a, b, u, false, l.k, l.axis * out); add(l.a, b, cross(l.axis, u), false, l.k, l.axis * out); }
+    for (auto& l : m.bushes) { const float most = maxf(l.k.x, maxf(l.k.y, l.k.z)); for (int k = 0; k < 3; ++k) { add(l.a, l.b, axis[k], false, most); add(l.a, l.b, axis[k], true, l.kr[k]); } }
     F.limit(kSubstep, hung.d, hung.n, g.d, g.n);
-    int i = 0; for (auto& l : m.links) less(l.k, l.c, g[i++].k);
-    for (auto& l : m.sliders) { less(l.k, l.c, minf(g[i].k, g[i + 1].k)); i += 2; }
-    for (auto& l : m.bushes) for (int k = 0; k < 3; ++k) { if (l.k[k] > 0) less(l.k[k], l.c[k], g[i].k); if (l.kr[k] > 0) less(l.kr[k], l.cr[k], g[i + 1].k); i += 2; }
+    int i = 0; for (auto& l : m.links) { less(l.k, l.c, minf(g[i].k, worst(i))); ++i; }
+    for (auto& l : m.sliders) { less(l.k, l.c, minf(minf(g[i].k, g[i + 1].k), worst(i))); i += 2; }
+    for (auto& l : m.bushes) { const float most = maxf(l.k.x, maxf(l.k.y, l.k.z)), by = most > 0 ? minf(minf(g[i].k, minf(g[i + 2].k, g[i + 4].k)), worst(i)) / most : 1; l.k *= by; l.c *= by; for (int k = 0; k < 3; ++k) { if (l.kr[k] > 0) less(l.kr[k], l.cr[k], g[i + 1].k); i += 2; } }
   }
 
   // ---- skin: a box of points shrunk onto the body surface by casting rays towards the car's spine -------------
@@ -244,7 +262,7 @@ bool generateFrame(const Spec& s, Model& m, ErrorList& e) {
   Framer f(s, m);
   if (s.style == kKartBody) f.tubes(); else if (s.style == kBuggy) cageFrame(f); else if (s.style == kMotorcycle) bikeFrame(f); else if (s.style == kTruck || s.style == kBus || s.style == kTrailer) ladderFrame(f); else f.unibody();
   Overrides(s, m).frame(f); if (e.count) return false;
-  f.masses(); f.mounts(); m.frame.finish(); f.stiffness(); f.wheelPairs();
+  f.mounts(); f.masses(); m.frame.finish(); f.stiffness(); f.wheelPairs();
   BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body); f.panes(body); f.shafts();
   Vehicle probe(m.al); probe.m = &m; m.air = probe.airLoad(false); return true;
 }

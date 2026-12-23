@@ -41,11 +41,11 @@ SH_INLINE void scatter(NodeRow* r, const int16_t* i, RowField f, const f4v3& v) 
 
 // Turns a section frame by `twist`, then by the smallest rotation after which the chord e has the elastic part (ez, ey) of the
 // bending measures. The same as beamFlow(), for four elements. Returns the hinge angle.
-SH_INLINE f4 flowEnd(f4q& q, const f4q& node, const f4q& sec, const f4v3& X, const f4v3& Y, const f4v3& Z, const f4v3& e, f4 ez, f4 ey, const f4v3& twist, f4 mask) {
+SH_INLINE f4 flowEnd(f4q& out, const f4q& sec, const f4v3& X, const f4v3& Y, const f4v3& Z, const f4v3& e, f4 ez, f4 ey, const f4v3& twist, f4 mask) {
   const f4 l2 = ey * ey + ez * ez, over = lt(splat(0.81f), l2), c0 = select4(over, splat(0.9f) / sqrt4(max4(l2, splat(1e-12f))), splat(1)); ey = ey * c0; ez = ez * c0;
   const f4v3 h = twist * splat(0.5f), t0 = X * sqrt4(splat(1) - ey * ey - ez * ez) + Y * ey + Z * ez, t = t0 + cross(h, t0 + cross(h, t0)) * (splat(2) / (splat(1) + dot(h, h))), x = cross(t, e); const f4 c = max4(splat(1) + dot(t, e), splat(1e-3f));
   const f4q turn = f4q{x.x, x.y, x.z, c} * f4q{h.x, h.y, h.z, splat(1)};
-  q = pick(mask, unit(conj(node) * (turn * sec)), q);
+  out = unit(turn * sec);
   return select4(mask, splat(2) * sqrt4(dot(x, x)) / max4(c, splat(0.5f)), zero4());
 }
 
@@ -53,6 +53,7 @@ SH_INLINE f4 flowEnd(f4q& q, const f4q& node, const f4q& sec, const f4v3& X, con
 // Spring and damper of the material sit side by side, in series with the part that flows: s = C (d - p) + beta C (r - p / h).
 // The work of the damping in one substep is known at the next, when both velocities are; `last` asks for that alone.
 constexpr float kThinnest = 0.01f;             // a member is never crushed to less than this [m]
+constexpr float kFrameSpring = 1.2e6f, kOwnSpring = 2.5e6f;     // between members of two cars, and between parts of one, for a car of 1300 kg [N/m]
 constexpr float kBlockSpring = 0.25f, kBlockDamper = 0.35f;      // of a block, over what would stop its ends within a substep
 SH_INLINE f4 sq4(f4 a) { return a * a; }
 
@@ -117,8 +118,13 @@ void beamsForce(BeamBatch& B, NodeRow* nr, float beta_, float h_, bool first, bo
     // The flow happened between the last evaluation and this one, against the mean of the two elastic stresses.
     law(x, damp); for (int i = 0; i < 6; ++i) { B.flow[i] = dp[i]; work = work + (first ? s[i] : s[i] + half * (was[i] - damp[i])) * dp[i]; damp[i] = s[i] - damp[i]; }
     const f4v3 tw = t * (half * dp[1] / max4(dot(t, t), splat(0.1f))); const f4 longer = iL / iR; const f4v3 Ax = cross(Ay, Az), Bx = cross(By, Bz);
-    B.turnA = B.turnA + flowEnd(B.qa, na, fa, Ax, Ay, Az, e, x[2] * longer, zero4() - x[3] * longer, tw, yields);
-    B.turnB = B.turnB + flowEnd(B.qb, nb, fb, Bx, By, Bz, e, x[4] * longer, zero4() - x[5] * longer, f4v3{} - tw, yields);
+    f4q ga, gb; B.turnA = B.turnA + flowEnd(ga, fa, Ax, Ay, Az, e, x[2] * longer, zero4() - x[3] * longer, tw, yields);
+    B.turnB = B.turnB + flowEnd(gb, fb, Bx, By, Bz, e, x[4] * longer, zero4() - x[5] * longer, f4v3{} - tw, yields);
+    // What the two turns have twisted the sections against each other is taken back, half each about the chord.
+    const f4v3 Gy = axisY(ga), Gz = axisZ(ga), Hy = axisY(gb), Hz = axisZ(gb); f4 sn = half * (dot(Gz, Hy) - dot(Gy, Hz)), cs = half * (dot(Gy, Hy) + dot(Gz, Hz)); const f4 size = sqrt4(sn * sn + cs * cs), fine = lt(splat(1e-3f), size);
+    const f4 want = max4(min4(x[1], splat(0.9f)), splat(-0.9f)), cw = sqrt4(one - want * want), il = one / max4(size, splat(1e-3f)); { const f4 s0 = sn * il, c0 = cs * il; sn = s0 * cw - c0 * want; cs = c0 * cw + s0 * want; }
+    for (int k = 0; k < 2; ++k) { const f4 r = one / sqrt4(max4((one + cs) * (one + cs) + sn * sn, splat(1e-12f))); cs = select4(fine, (one + cs) * r, one); sn = and4(fine, sn * r); }
+    B.qa = pick(yields, unit(conj(na) * (f4q{e.x * sn, e.y * sn, e.z * sn, cs} * ga)), B.qa); B.qb = pick(yields, unit(conj(nb) * (f4q{zero4() - e.x * sn, zero4() - e.y * sn, zero4() - e.z * sn, cs} * gb)), B.qb);
     B.L0 = max4(B.L0 + dp[0], floor); B.fold = max4(B.fold - dp[0], zero4()); B.room = max4(B.room + min4(dp[0], zero4()), zero4());
     const f4 shut = andnot4(lt(zero4(), B.room), lt(zero4(), B.fold)); if (any(shut)) {
       const f4 k = select4(shut, max4(B.k0, min4(B.k0 * sq4((B.L0 + B.fold) / B.L0), splat(kBlockSpring) * B.stop / h)), B.ka), el0 = L - B.L0, q0 = one - B.ka / k;      // the same force, held by the stiffer spring
@@ -139,22 +145,41 @@ SH_INLINE float lane(const f4& x, int i) { float t[4]; store4(t, x); return t[i]
 
 // ---- contacts ---------------------------------------------------------------------------------------------------
 
+}  // namespace
+// A moving body of the world that cars touch in this step. It gives way to them from substep to substep; the host learns the whole
+// impulse afterwards and moves the body by it.
+struct HostBody {
+  int32_t id = -1, busy = 0, now = 0; float im = 0; m3 W; v3 v, w, dv, dw, f, t;      // inverse mass and inertia; change of velocity since the step began and in the last substep; force and torque in this one
+  v3 at(v3 arm) const { return v + cross(w, arm); }
+  v3 mean(v3 arm) const { return at(arm) - (dv + cross(dw, arm)) * 0.5f; }       // over the last kick
+};
+namespace {
+
 // Inverse of the mass that one side of a contact feels, an upper bound. Contacts that share a body share
 // its mass as well, or together they would do more than stop it.
 struct Light { float n = 0, any = 0; };                        // against a push along n, and in any direction
 Light operator+(Light a, Light b) { return {a.n + b.n, a.any + b.any}; }
 Light lightness(const ContactSide& s, ImpactBody* b, v3 n) {
-  Light o; for (int i = 0; i < s.n; ++i) { ImpactBody& q = b[s.blk[i]]; ++q.now; const float w = absf(s.w[i]) * (float)maxi(q.busy, 1); o.n += w * (q.im + len2(cross(s.r[i], n)) * q.ij); o.any += w * (q.im + len2(s.r[i]) * q.ij); }
+  Light o; for (int i = 0; i < s.n; ++i) { ImpactBody& q = b[s.blk[i]]; ++q.now; const float w = absf(s.w[i]) * (float)maxi(q.busy, 1); const v3 a = cross(s.r[i], n); o.n += w * (q.im + (q.round ? len2(a) * q.ij : dot(a, q.W * a))); o.any += w * (q.im + len2(s.r[i]) * q.ij); }
   return o;
+}
+
+Light lightness(HostBody& q, v3 r, v3 n) {
+  const v3 a = cross(r, n); ++q.now; const float share = (float)maxi(q.busy, 1), tr = q.W.c0.x + q.W.c1.y + q.W.c2.z; return {share * (q.im + dot(a, q.W * a)), share * (q.im + len2(r) * tr)};
 }
 
 // Force of a contact pressed in by -x0 whose sides part at v. light: inverse mass of the pair. Damper and friction can at
 // most bring the two sides to rest within a few substeps.
 void pushApart(Contact& c, v3 v, Light light, float h) {
   c.el = c.fn = c.give = 0; c.F = {0, 0, 0}; float e = -c.x0; if (e <= 0) return;
-  const float most = 0.4f / (h * h * light.n), k = minf(c.k, most), stop = 0.4f / (h * light.n), grab = 0.4f / (h * light.any), vn = dot(v, c.n);
+  const float most = 0.4f / (h * h * light.n), k = minf(c.k, most), hard = minf(c.hard, most - k), stop = 0.4f / (h * light.n), grab = 0.4f / (h * light.any), vn = dot(v, c.n);
+  if (c.was > 0 && (k != c.was || hard != c.wasHard)) { e = Contact::depthOf(Contact::energyAt(e, c.was, c.wasHard, c.from), k, hard, c.from); c.x0 = -e; }
+  c.was = k; c.wasHard = hard;
   if (k * e > c.Fy && c.room > 0) { c.give = minf(e - c.Fy / k, c.room); c.room -= c.give; c.x0 += c.give; e -= c.give; }
-  float damp = c.damp; c.el = k * e; if (e > c.from) { const float hard = minf(c.hard, most - k); c.el += hard * (e - c.from); damp += 0.8f * std::sqrt(hard / light.n); }      // such a blow is mostly inelastic
+  float damp = c.damp; c.el = k * e; if (e > c.from) { c.el += hard * (e - c.from); damp += 0.8f * std::sqrt(hard / light.n); }      // such a blow is mostly inelastic
+  // The force acts over half the travel before and half the travel after this moment. Where a side only touches down or lets go on
+  // the way, the spring works over the part in touch alone, or it would give more than it held.
+  if (const float way = absf(vn) * h; way > e) c.el *= 0.5f + 0.5f * e / way;
   c.fn = maxf(c.el - minf(damp, stop) * vn, 0.0f);
   const v3 vt = v - c.n * vn; const float vs = len(vt);
   c.F = c.n * c.fn; if (vs > 1e-6f) c.F -= vt * (minf(c.mu * c.fn, grab * vs) / vs);
@@ -177,6 +202,16 @@ void Vehicle::beamsLoad() {
   const Structure& F = m->frame; nTouched = 0; for (int i = 0; i < F.nodes.n; ++i) rowIx[i] = -1;
   auto row = [&](int n) { if (rowIx[n] < 0) { rowIx[n] = (int16_t)nTouched; touched[nTouched++] = (int16_t)n; } return rowIx[n]; };
   batch.n = (nLive + 3) / 4; rows.n = F.nodes.n + 2; const int16_t idle = (int16_t)F.nodes.n;       // two more rows for empty places
+  // Structure::limit() fits the members to the substep as they are built. A crash may bring them into line, so that they add up
+  // in one direction, or fold them up, and a short member resists its ends moving sideways far more than a long one: see pull.h.
+  std::memset((void*)pull.d, 0, sizeof(Pull) * (size_t)ib.n);
+  for (int q = 0; q < nLive; ++q) {
+    const BeamDef& D = F.beams[live[q]]; const BeamState& S = beam[live[q]]; const BeamStiffness& k = D.k; const v3 c = nodeWorld(D.b).p - nodeWorld(D.a).p; const float l2 = maxf(len2(c), 1e-6f), iL = 1 / std::sqrt(l2), iR = 1 / std::sqrt(l2 + sq(stubOf(S)));
+    addPulls(pull[nodeBlk[D.a]], pull[nodeBlk[D.b]], k, S.soft, c * iL, iR);
+  }
+  for (const SuspRow& a : ap) for (int i = 0; i < a.r.n; ++i) if (const int b = a.r.blk[i]; ib[b].round && b != flexBlk) addSpring(pull[b], a.r.J[i].lin(), a.r.J[i].ang(), a.kh / wk.h, ib[b].im, ib[b].ij, len2(a.r.J[i].ang()) * ib[b].ij);
+  for (int b = 0; b < ib.n; ++b) pull[b].t[0] = ib[b].round ? topOf(pull[b], ib[b].im, ib[b].ij) : topOf(pull[b], 1);
+  auto pulled = [&](int n) { const int b = nodeBlk[n]; const float r2 = node[n].cluster < 0 ? 0.0f : len2(node[n].b.p - s->cl[node[n].cluster].ref); return ib[b].round ? pull[b].t[0] : pull[b].t[0] * (ib[b].im + r2 * ib[b].ij); };
   NodeRow blank{}; blank.q[3] = 1; rows[idle] = rows[idle + 1] = blank; rows[idle + 1].p[0] = 1;
   for (int k = 0; k < batch.n; ++k) {
     BeamBatch& B = batch[k]; std::memset((void*)&B, 0, sizeof B); B.n = mini(4, nLive - 4 * k);
@@ -189,11 +224,17 @@ void Vehicle::beamsLoad() {
         if (keep < 1) { const double was = beamStored(id); S.soft *= keep; s->led.material += was - beamStored(id); K = stiffnessOf(D, S); }
       }
       const BeamLimits q = beamLimits(D, S);
+      { // A member in line with too many others gets a softer spring, which takes over what the stiffer one held.
+        const float most = sq(kStable / wk.sub), share = minf(1.0f, most / (pulled(D.a) + pulled(D.b))), hard = S.fold > 0 && S.hard > 1 ? S.hard : share;
+        const float bends = maxf(K.ya + K.yb + 2 * K.yc, K.za + K.zb + 2 * K.zc) * (ba.im + bb.im) / (len2(c) + sq(stubOf(S))) + maxf(K.ya, K.za) * ba.ij + maxf(K.yb, K.zb) * bb.ij;
+        if (S.fold > 0 && share < 1 && bends > 0.1f * most) { const double was = beamStored(id); S.soft *= maxf(share, 0.1f * most / bends); s->led.material += was - beamStored(id); K = stiffnessOf(D, S); }
+        if (hard != S.hard) { const float x = len(c) - S.L0, to = x * std::sqrt(S.hard / hard); S.L0 += x - to; S.fold = maxf(S.fold - (x - to), 0.0f); S.hard = hard; K = stiffnessOf(D, S); }
+      }
       // A block that is too stiff for this substep gets a softer spring, pressed in until it pushes as hard.
-      const float stop = 1 / (wk.sub * (ba.im + bb.im)), k0 = maxf(D.k.a, minf(K.a, kBlockSpring * stop / wk.sub)), x = len(c) - S.L0, N = K.a * x, shift = x * (1 - K.a / k0); s->led.material += 0.5 * (double)(N * x) * (1 - K.a / k0);
+      const float stop = 1 / (wk.sub * (ba.im + bb.im)), k0 = maxf(minf(D.k.a, K.a), minf(K.a, kBlockSpring * stop / wk.sub)), x = len(c) - S.L0, N = K.a * x, shift = x * (1 - K.a / k0); s->led.material += 0.5 * (double)(N * x) * (1 - K.a / k0);
       put(B.qa.x, l, S.qa.x); put(B.qa.y, l, S.qa.y); put(B.qa.z, l, S.qa.z); put(B.qa.w, l, S.qa.w); put(B.qb.x, l, S.qb.x); put(B.qb.y, l, S.qb.y); put(B.qb.z, l, S.qb.z); put(B.qb.w, l, S.qb.w);
       put(B.c.x, l, c.x); put(B.c.y, l, c.y); put(B.c.z, l, c.z); put(B.side, l, 1); put(B.L0, l, S.L0 + shift); put(B.fold, l, S.fold - shift); put(B.soft, l, S.soft); put(B.room, l, q.room); put(B.turnA, l, S.turnA); put(B.turnB, l, S.turnB);
-      put(B.ka, l, k0); put(B.k0, l, D.k.a); put(B.beta, l, q.room > 0 ? F.beta : kBlockDamper * stop / k0); put(B.kt, l, K.t); put(B.ya, l, K.ya); put(B.yb, l, K.yb); put(B.yc, l, K.yc); put(B.za, l, K.za); put(B.zb, l, K.zb); put(B.zc, l, K.zc);
+      put(B.ka, l, k0); put(B.k0, l, minf(D.k.a, K.a)); put(B.beta, l, q.room > 0 ? F.beta : kBlockDamper * stop / k0); put(B.kt, l, K.t); put(B.ya, l, K.ya); put(B.yb, l, K.yb); put(B.yc, l, K.yc); put(B.za, l, K.za); put(B.zb, l, K.zb); put(B.zc, l, K.zc);
       put(B.Nt, l, q.Nt); put(B.Nc, l, q.room > 0 ? q.Nc : D.Nc); put(B.s[0], l, minf(N, 0.0f)); put(B.stop, l, stop); put(B.jA, l, ba.ij); put(B.jB, l, bb.ij); put(B.wT, l, 1 / sq(q.T)); put(B.wYa, l, 1 / sq(q.My[0])); put(B.wYb, l, 1 / sq(q.My[1])); put(B.wZa, l, 1 / sq(q.Mz[0])); put(B.wZb, l, 1 / sq(q.Mz[1]));
     }
   }
@@ -209,8 +250,9 @@ void Vehicle::beamsStore() {
     // The ends have moved on by half a substep since the last force; a member at its limit has flowed on with them.
     const float ka = lane(B.ka, l), side = lane(B.side, l), now = len(nodeWorld(D.b).p - nodeWorld(D.a).p); float x = side * now - S.L0, late = 0;
     { const float most = (x > 0 ? lane(B.Nt, l) : lane(B.room, l) > 0 ? lane(B.Nc, l) : lane(B.Nt, l) * (S.L0 + S.fold) / S.L0) / ka, dp = x - clampf(x, -most, most); if (S.L0 + dp > kThinnest) { late = absf(dp) * most * ka; x -= dp; S.L0 += dp; S.fold = maxf(S.fold - dp, 0.0f); } }
-    S.hard = ka / D.k.a;
-    if (side < 0) { const float to = maxf(now, kThinnest), y = now - to; s->led.material += 0.5 * (double)(ka * (x * x - y * y)); S.fold += S.L0 - to; S.L0 = to; }      // pressed right through itself: a flat piece now
+    S.hard = D.k.a > 0 ? ka / D.k.a : 1.0f;
+    if (side < 0) { S.qa = S.qa * quat{0, 1, 0, 0}; S.qb = S.qb * quat{0, 1, 0, 0}; for (int i : {1, 3, 5}) S.rest[i] = -S.rest[i];      // the chord points the other way from now on
+      const float to = maxf(now, kThinnest), y = now - to; s->led.material += 0.5 * (double)(ka * (x * x - y * y)); S.fold += S.L0 - to; S.L0 = to; }      // pressed right through itself: a flat piece now
     S.soft = lane(B.soft, l); S.turnA = lane(B.turnA, l); S.turnB = lane(B.turnB, l); s->led.material += lane(B.heat, l);
     const float work = lane(B.work, l) + late; if (work > 0) yielded(D, work);
     const BeamLimits lim = beamLimits(D, S); float st[6], more[6]; for (int i = 0; i < 6; ++i) { st[i] = lane(B.s[i], l); more[i] = st[i] - S.rest[i]; }
@@ -226,7 +268,7 @@ void Vehicle::impactBegin(float h) {
   VehicleState& S = *s; const Model& M = *m; const Structure& F = M.frame; const int nc = M.carriers.n, nb = sys.n; wk.impact = true; wk.along = 1; wk.sub = h;
   ib.n = iu.n = iu0.n = ig.n = im.n = nb; kicks = 0;
   auto body = [&](int b, const BodyState& q, float mass, const m3& I, v3 spin) {
-    ImpactBody& o = ib[b]; o.p = q.p; o.q = q.q; o.im = 1 / mass; o.round = false; o.busy = o.now = 0; o.R = tomat(q.q); o.iI = inverse(I); o.ij = maxf(o.iI.c0.x, maxf(o.iI.c1.y, o.iI.c2.z)); o.spin = spin; o.L = o.R * (I * tmul(o.R, q.w) + spin); iu[b].set(q.v, q.w);
+    ImpactBody& o = ib[b]; o.p = q.p; o.q = q.q; o.im = 1 / mass; o.round = false; o.busy = o.now = 0; o.R = tomat(q.q); o.iI = inverse(I); o.W = o.R * o.iI * transpose(o.R); o.ij = maxf(o.iI.c0.x, maxf(o.iI.c1.y, o.iI.c2.z)); o.spin = spin; o.L = o.R * (I * tmul(o.R, q.w) + spin); iu[b].set(q.v, q.w);
   };
   for (int c = 0; c < kMaxClusters; ++c) if (S.cl[c].alive) body(clBlk[c], S.cl[c].b, S.cl[c].mass, S.cl[c].I, {0, 0, 0});
   for (int c = 0; c < nc; ++c) {
@@ -240,8 +282,12 @@ void Vehicle::impactBegin(float h) {
   std::memcpy((void*)iu0.d, iu.d, sizeof(Vec6) * (size_t)nb); std::memset((void*)im.d, 0, sizeof(Vec6) * (size_t)nb);
   beamsLoad();
   rowsBegin(h); swung = swing() * wk.ahead;      // the rows belong to where the bodies were expected half a step later
-  for (int i = 0; i < M.wheels.n; ++i) { wheelWork[i] = 0; hubArm[i] = wk.P[M.wheels[i].carrier].R * M.wheels[i].r; tireF[i] = {0, 0, 0}; for (v3& v : tireV[i]) v = {0, 0, 0}; }
-  for (Contact& c : con) { c.other = c.a.velocity(iu0.d) - c.v0; c.moved = 0.5f * h; c.sum = {0, 0, 0}; c.all = c.push = 0; }
+  for (int i = 0; i < M.wheels.n; ++i) { wheelWork[i] = 0; brakeEase[i] = {}; wheelPush[i] = {0, 0, 0}; hubArm[i] = wk.P[M.wheels[i].carrier].R * M.wheels[i].r; tireF[i] = {0, 0, 0}; for (v3& v : tireV[i]) v = {0, 0, 0}; }
+  for (Contact& c : con) {
+    if (c.pressed && *c.pressed > 0 && c.x0 < 0) { c.was = c.k; c.wasHard = c.hard; }
+    c.other = c.a.velocity(iu0.d) - c.v0; c.moved = 0.5f * h; c.sum = {0, 0, 0}; c.all = c.push = 0;
+    if (c.x0 + dot(c.v0, c.n) * c.moved < 0) for (int i = 0; i < c.a.n; ++i) ++ib[c.a.blk[i]].busy;       // those that push in the first substep, see lightness()
+  }
   // Parts of the car that could meet within this step.
   pairNear.n = pairDepth.n = 0; own.n = 0;
   if (nAwake) {
@@ -252,7 +298,7 @@ void Vehicle::impactBegin(float h) {
       const v3 xa = q.a < 0 ? wk.P[-1 - q.a].p : x[q.a], va = q.a < 0 ? wk.P[-1 - q.a].v : v[q.a];
       if (len2(x[q.b] - xa) < sq(q.gap + 0.03f + len(v[q.b] - va) * wk.dt)) {
         while (known < S.ownPresses && S.ownPress[known].pair < i) ++known;
-        pairNear.d[pairNear.n++] = (int16_t)i; pairDepth.d[pairDepth.n++] = known < S.ownPresses && S.ownPress[known].pair == i ? S.ownPress[known].depth : 0;
+        pairNear.d[pairNear.n++] = (int16_t)i; pairDepth.d[pairDepth.n++] = {known < S.ownPresses && S.ownPress[known].pair == i ? S.ownPress[known].depth : 0.0f, 0};
       }
     }
   }
@@ -319,17 +365,16 @@ void Vehicle::relink(float h) {
 // `last`: only book the last substep.
 void Vehicle::rowsForce(float h, bool last) {
   const float ahead = wk.ahead;                                                // el and d belong to the poses in wk
-  for (SuspRow& a : ap) { const float q = rowRate(a.r, iu.d); a.damped -= a.fd * (0.5f * (a.q + q) * h - a.flow); a.q = q; if (!last) a.x = rowRate(a.r, im.d); }
+  for (SuspRow& a : ap) { const float q = rowRate(a.r, iu.d); a.damped -= a.fd * 0.5f * (a.q + q) * h; a.q = q; a.x = rowRate(a.r, im.d); }
   if (last) return;
   auto stretch = [&](const SuspRow& a) { return a.rate * ahead - (a.x - a.x0) + a.bent; };
   for (int i = 0; i < ap.n; ++i) {
     SuspRow& a = ap[i]; const float k = a.kh / wk.h; float el = a.el + k * stretch(a); a.fd = a.d - a.c * (a.q - a.rate);
     if (a.pair) { const SuspRow& b = ap[i + a.pair]; el += a.kx / wk.h * stretch(b); a.fd -= a.cx * (b.q - b.rate); }
-    a.fd *= a.soft; a.flow = 0; float f = el + a.fd;
-    if (absf(f) > a.cap) {                                                     // spring and damper in series with the part that bends, as in beamsForce()
-      const float sg = signf(f); if (k > 0) { const float over = (absf(f) - a.cap) / (k + a.c * a.soft / h); a.flow = -sg * over; a.bent += a.flow; el -= sg * k * over; a.plastic += a.cap * over; }
-      f = sg * a.cap; a.fd = f - el;
-    }
+    // The spring holds no more than the part can take, the rest is bending. A part that bends at a steady rate leaves the damper
+    // nothing to do, so the damper gets what room the spring leaves.
+    a.flow = 0; if (k > 0 && absf(el) > a.cap) { const float sg = signf(el), over = (absf(el) - a.cap) / k; a.flow = -sg * over; a.bent += a.flow; el = sg * a.cap; a.plastic += a.cap * over; }
+    const float f = clampf(el + a.fd * a.soft, -a.cap, a.cap); a.fd = f - el;
     rowPush(a.r, f, ig.d);
   }
 }
@@ -343,11 +388,30 @@ void Vehicle::tiresForce(float h, bool last) {
     const v3 dv = vc - u0.lin() - cross(u0.ang(), rh) - cross(across(u0.ang(), ax), t.p), dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX, t.visY};
     // Each may at most bring the part of the carrier that it meets to rest within a substep or two.
     v3 f{0, 0, 0}; for (int k = 0; k < 3; ++k) { const v3 a = cross(rh, dir[k]) + across(cross(t.p, dir[k]), ax); f -= dir[k] * (minf(vis[k], 0.6f / (h * (ib[c].im + dot(a, ib[c].W * a)))) * dot(dir[k], dv)); }
-    tireF[i] = f; tireV[i][0] = vh; tireV[i][1] = w; tireV[i][2] = vc; const v3 tq = cross(rh, f) + across(cross(t.p, f), ax); float* x = ig[c].v; x[0] += f.x; x[1] += f.y; x[2] += f.z; x[3] += tq.x; x[4] += tq.y; x[5] += tq.z;
+    wheelPush[i] += f * h; tireF[i] = f; tireV[i][0] = vh; tireV[i][1] = w; tireV[i][2] = vc; const v3 tq = cross(rh, f) + across(cross(t.p, f), ax); float* x = ig[c].v; x[0] += f.x; x[1] += f.y; x[2] += f.z; x[3] += tq.x; x[4] += tq.y; x[5] += tq.z;
   }
 }
 
-void Vehicle::impactForces(float h) {
+// Brakes follow their hub through the substeps, since a light hub on stiff arms may swing back and forth within one step. Everything
+// else that acts on the wheel is taken as the driveline has found it, but for the tire, which pulls less the faster the wheel turns.
+// Backward Euler as there, and the hub gives way as well:
+//     t = k (twist + h r) + c r,   r = spin' - w - h (t - what it was) / I_hub,   J (spin' - spin) / h = T - D spin' - t,   |t| <= what the pads hold
+void Vehicle::brakesForce(float h, bool last) {
+  const Housings& H = wk.house;
+  for (int i = 0; i < m->wheels.n; ++i) if (H.hold[i] > 0) {
+    const int c = m->wheels[i].carrier; const v3 ax = wk.axis[i]; const float w = dot(iu[c].ang(), ax); BrakeEase& e = brakeEase[i];
+    if (kicks) { e.sum += e.now * h; e.work += e.now * 0.5f * (w + e.w) * h; } if (last) continue;
+    const Powertrain& P = m->power; const Coupling& K = P.coup[P.cBrake[i]]; const float J = P.node[i].J, on = K.k * h + K.c;
+    if (!kicks) { e.spin = wk.w0[i]; e.twist = H.start[i]; }
+    const float all = 1 / H.light[i], D = maxf(all - J / wk.dt, 0.0f), light = 1 / (J / h + D), T = all * (s->pt.w[i] - wk.w0[i]) + H.brake[i], free = e.spin + light * (T - D * (e.spin - wk.w0[i]));
+    const float Y = h * dot(ax, ib[c].W * ax), was = kicks ? H.brake[i] - e.now : K.k * e.twist;            // all else that acts on the hub held it against that
+    float t = (K.k * e.twist + on * (free - w + Y * was)) / (1 + on * (light + Y)); e.slips = absf(t) > H.most[i]; t = clampf(t, -H.most[i], H.most[i]);
+    e.spin = free - light * t; e.faster += (e.spin - wk.w0[i]) * (h / wk.dt); e.twist = e.slips ? t / K.k : e.twist + h * (t - K.k * e.twist) / on; e.w = w; e.now = H.brake[i] - t;
+    float* x = ig[c].v; x[3] -= ax.x * e.now; x[4] -= ax.y * e.now; x[5] -= ax.z * e.now;
+  }
+}
+
+void Vehicle::impactForces(float h, HostBody* hosts) {
   const Structure& F = m->frame; const float strong = wk.strong; std::memcpy((void*)ig.d, ext.d, sizeof(Vec6) * (size_t)ig.n);
   if (flexBlk >= 0) { float* g = ig[flexBlk].v; for (int k = 0; k < kModes; ++k) g[k] -= m->flex.k[k] * fnow[k] + m->flex.c[k] * iu[flexBlk][k]; }
   for (BeamBatch& B : batch) beamsForce(B, rows.d, F.beta, h, kicks == 0, false);
@@ -355,21 +419,25 @@ void Vehicle::impactForces(float h) {
     const NodeRow& r = rows[i]; const int n = touched[i], b = nodeBlk[n]; const v3 f{r.f[0], r.f[1], r.f[2]}; v3 t{r.t[0], r.t[1], r.t[2]}; if (node[n].cluster >= 0) t += cross(v3{r.p[0], r.p[1], r.p[2]} - ib[b].p, f);
     float* x = ig[b].v; x[0] += f.x; x[1] += f.y; x[2] += f.z; x[3] += t.x; x[4] += t.y; x[5] += t.z;
   }
-  rowsForce(h, false); tiresForce(h, false);
+  rowsForce(h, false); brakesForce(h, false); tiresForce(h, false);
   for (Contact& c : con) {
-    c.rel = c.a.velocity(iu.d) - c.other; c.x0 += dot(c.rel, c.n) * c.moved; if (c.x0 < 0) { pushApart(c, c.rel, lightness(c.a, ib.d, c.n), h); spread(ig.d, c.a, c.F); } else c.fn = c.give = 0;
+    HostBody* H = c.host >= 0 ? hosts + c.host : nullptr; c.rel = c.a.velocity(iu.d) - c.other; if (H) c.rel -= H->at(c.arm);
+    c.x0 += dot(c.rel, c.n) * c.moved; if (c.x0 >= 0) { c.fn = c.give = 0; continue; }
+    Light light = lightness(c.a, ib.d, c.n); if (H) light = light + lightness(*H, c.arm, c.n);
+    pushApart(c, c.rel, light, h); spread(ig.d, c.a, c.F); if (H) { H->f -= c.F; H->t -= cross(c.arm, c.F); }
   }
   own.n = 0;
   auto place = [&](int n) { return n < 0 ? ib[-1 - n].p : impactAt(nodeBlk[n], node[n].cluster < 0 ? v3{0, 0, 0} : node[n].b.p - s->cl[node[n].cluster].ref); };
   for (int k = 0; k < pairNear.n; ++k) {
-    const int i = pairNear[k]; float& pressed = pairDepth[k]; const NodePair& q = F.pairs[i]; const v3 xa = place(q.a), xb = place(q.b); v3 d = xb - xa; const float gap = q.gap - (q.a >= 0 ? node[q.a].crush : 0.0f) - node[q.b].crush, l2 = len2(d); if (l2 >= sq(gap)) pressed = 0; if (l2 >= sq(gap) || own.n >= own.cap) continue;
+    const int i = pairNear[k]; PairPress& pp = pairDepth[k]; float& pressed = pp.depth; const NodePair& q = F.pairs[i]; const v3 xa = place(q.a), xb = place(q.b); v3 d = xb - xa; const float gap = q.gap - (q.a >= 0 ? node[q.a].crush : 0.0f) - node[q.b].crush, l2 = len2(d); if (l2 >= sq(gap)) pressed = 0; if (l2 >= sq(gap) || own.n >= own.cap) continue;
     const float l = std::sqrt(l2); Contact& c = own.d[own.n++]; c = Contact{}; c.kind = kOwnParts; c.id = (int16_t)i; c.n = d * (1 / maxf(l, 1e-4f)); c.at = (xa + xb) * 0.5f; c.mu = 0.3f;
     const int ba = q.a < 0 ? -1 - q.a : nodeBlk[q.a], bb = nodeBlk[q.b]; c.a.add(bb, c.at - ib[bb].p, 1); c.a.add(ba, c.at - ib[ba].p, -1);
-    const float ra = q.a >= 0 ? crushRoom(q.a) : 0.0f, rb = crushRoom(q.b); c.k = 2.5e6f * strong; c.Fy = 1.6e5f * strong; c.room = ra + rb; c.damp = c.k * 0.0006f;
+    const float ra = q.a >= 0 ? crushRoom(q.a) : 0.0f, rb = crushRoom(q.b); c.k = kOwnSpring * strong; c.Fy = 1.6e5f * strong; c.room = ra + rb; c.damp = c.k * 0.0006f;
     // As between two cars, the spring only holds what was pressed into it. Parts that have ended up inside each other while
     // nothing kept them apart (between two blows, or inside one cluster that has just come to pieces) push nobody.
-    c.rel = c.a.velocity(iu.d); c.x0 = maxf(l - gap, -(pressed + maxf(-dot(c.rel, c.n), 0.0f) * h));
-    pushApart(c, c.rel, lightness(c.a, ib.d, c.n), h); pressed = maxf(-c.x0, 0.0f); spread(ig.d, c.a, c.F);
+    if (pressed > 0) c.was = pp.k > 0 ? pp.k : c.k;
+    c.rel = c.a.velocity(iu.d); c.x0 = maxf(l - gap, minf(dot(c.rel, c.n) * h - pressed, 0.0f));
+    pushApart(c, c.rel, lightness(c.a, ib.d, c.n), h); pressed = maxf(-c.x0, 0.0f); pp.k = c.was; spread(ig.d, c.a, c.F);
     if (c.give > 0) { const float sa = c.give * ra / (ra + rb); if (q.a >= 0) node[q.a].crush += sa; node[q.b].crush += c.give - sa; }
     if (c.give > 0 || (c.fn > 0 && dot(c.rel, c.n) < -0.3f)) { if (q.a >= 0) rouse(q.a); rouse(q.b); }       // parts that merely lie jammed against each other may sleep
     if (q.a < 0 && c.fn > 3e4f * strong) for (int j = 0; j < m->wheels.n; ++j) if (m->wheels[j].carrier == -1 - q.a) cutTire(j);     // jammed against torn metal
@@ -385,11 +453,13 @@ void Vehicle::impactKick(float h) {
   }
 }
 
-void Vehicle::impactBook(float h) {
+void Vehicle::impactBook(float h, const HostBody* hosts) {
   Ledger& led = s->led;
   for (Contact& c : con) {
     c.moved = h; if (c.fn <= 0 && c.give <= 0) continue;
-    book(led, c, (c.rel + c.a.velocity(iu.d) - c.other) * 0.5f, h); c.sum += c.F * h; c.push += c.fn * h; c.all += c.give; s->crashEnergy += c.Fy * c.give;
+    const v3 mine = c.a.velocity(iu.d), other = c.host >= 0 ? c.other + hosts[c.host].at(c.arm) : c.other, rel = (c.rel + mine - other) * 0.5f;
+    book(led, c, rel, h); c.sum += c.F * h; c.push += c.fn * h; c.all += c.give; s->crashEnergy += c.Fy * c.give;
+    if (c.body >= 0) led.host -= (double)dot(c.F, c.host >= 0 ? c.other + hosts[c.host].mean(c.arm) : other) * h;
   }
   for (Contact& c : own) { book(led, c, (c.rel + c.a.velocity(iu.d)) * 0.5f, h); s->crashEnergy += c.Fy * c.give; if (c.give > 0) ++s->shape; }
 }
@@ -397,12 +467,12 @@ void Vehicle::impactBook(float h) {
 // Hands the car back to the rest of the step. h: the substep.
 void Vehicle::impactEnd(float h) {
   const int nc = m->carriers.n; const float dt = wk.dt;
-  impactMove(0.5f * h); rowsForce(h, true); tiresForce(h, true); for (BeamBatch& B : batch) beamsForce(B, rows.d, m->frame.beta, h, false, true);
+  impactMove(0.5f * h); rowsForce(h, true); brakesForce(h, true); tiresForce(h, true); for (BeamBatch& B : batch) beamsForce(B, rows.d, m->frame.beta, h, false, true);
   bodiesBack();
   for (int k = 0; k < nAwake; ++k) { NodeState& N = node[awake[k]]; N.u = im[nc + k].lin() * (1 / dt); N.o = im[nc + k].ang() * (1 / dt); }
   for (int b = 0; b < ib.n; ++b) sys.x[b].set(im[b].lin() * (1 / dt) - iu0[b].lin(), im[b].ang() * (1 / dt) - iu0[b].ang());      // mean change of velocity, as the implicit solver leaves it
   beamsStore(); rowsEnd();
-  s->ownPresses = 0; for (int k = 0; k < pairNear.n; ++k) if (pairDepth[k] > 0 && s->ownPresses < kMaxOwnPresses) s->ownPress[s->ownPresses++] = {pairNear[k], pairDepth[k]};
+  s->ownPresses = 0; for (int k = 0; k < pairNear.n; ++k) if (const PairPress& p = pairDepth[k]; p.depth > 0 && s->ownPresses < kMaxOwnPresses) s->ownPress[s->ownPresses++] = {pairNear[k], p.depth * (p.k > 0 ? std::sqrt(p.k / (kOwnSpring * wk.strong)) : 1.0f)};
 }
 
 // ---- several cars ---------------------------------------------------------------------------------------------------------
@@ -453,7 +523,7 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift, const Pin* pin) {
     if (gap > look || (pin && pin->holds(lerp(p.p0, p.p1, s) - d * 0.5f))) continue;
     if (dot(d, rel) < -1.2f * len(d)) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
     if (gap > reach || a.near_.n >= a.near_.cap) continue;
-    FramePair& f = a.near_.d[a.near_.n++]; f = FramePair{ia[x], ib[y], 0, 0, {0, 0, 0}}; const uint64_t key = pairKey(b, p, q); for (const MemberPress& m : a.pressOld) if (m.key == key) { f.pressed = m.depth; break; }
+    FramePair& f = a.near_.d[a.near_.n++]; f = FramePair{ia[x], ib[y], 0, 0, {0, 0, 0}, 0}; const uint64_t key = pairKey(b, p, q); for (const MemberPress& m : a.pressOld) if (m.key == key) { f.pressed = m.depth; break; }
     if (!p.used) { p.used = true; a.capUsed.d[a.capUsed.n++] = ia[x]; }
     if (!q.used) { q.used = true; b.capUsed.d[b.capUsed.n++] = ib[y]; }
     }
@@ -461,6 +531,21 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift, const Pin* pin) {
   return a.near_.n > had;
 }
 void placeMembers(Vehicle& c) { for (int16_t i : c.capUsed) { Capsule& q = c.caps[i]; q.p0 = c.impactAt(q.b0, q.l0); q.p1 = c.impactAt(q.b1, q.l1); } }
+
+// Where two members come closest, seen from a's origin.
+struct Closest { v3 pa, pb, d; float s, t, ra, rb, l, gap; };
+Closest closest(const Meeting& g, const Capsule& p, const Capsule& q) {
+  Closest o; closest(p.p0, p.p1, q.p0 + g.shift, q.p1 + g.shift, o.s, o.t);
+  const auto radius = [](const Vehicle& v, const Capsule& c, float x) { return c.n0 < 0 ? c.r0 : lerpf(maxf(v.m->frame.nodes[c.n0].r - v.node[c.n0].crush, 0.0f), maxf(v.m->frame.nodes[c.n1].r - v.node[c.n1].crush, 0.0f), x); };
+  o.pa = lerp(p.p0, p.p1, o.s); o.pb = lerp(q.p0, q.p1, o.t) + g.shift; o.d = o.pa - o.pb; o.ra = radius(*g.a, p, o.s); o.rb = radius(*g.b, q, o.t); o.l = len(o.d); o.gap = o.l - o.ra - o.rb; return o;
+}
+
+// How many contacts share each body in the first substep; later ones go by the one before. See lightness().
+void carsCount(const Meeting& g, float moved) {
+  Vehicle &a = *g.a, &b = *g.b;
+  for (const CarContact& k : a.bumps) if ((k.a == &b || k.b == &b) && k.c.kind == kSkinCar && k.c.x0 + dot(k.c.v0, k.c.n) * moved < 0) { for (int i = 0; i < k.c.a.n; ++i) ++k.a->ib[k.c.a.blk[i]].busy; for (int i = 0; i < k.other.n; ++i) ++k.b->ib[k.other.blk[i]].busy; }
+  for (int i = g.first; i < g.first + g.count; ++i) { const Capsule &p = a.caps[a.near_[i].i], &q = b.caps[a.near_[i].j]; if (closest(g, p, q).gap < 0) { ++a.ib[p.b0].busy; ++a.ib[p.b1].busy; ++b.ib[q.b0].busy; ++b.ib[q.b1].busy; } }
+}
 
 // Everything between two cars in one substep. Contacts of the frames stay in a.bumps behind those of the skins until they are booked.
 void carsForce(const Meeting& g, float h, float moved) {
@@ -470,9 +555,7 @@ void carsForce(const Meeting& g, float h, float moved) {
     Contact& c = k.c; c.rel = c.a.velocity(k.a->iu.d) - k.other.velocity(k.b->iu.d); c.x0 += dot(c.rel, c.n) * moved; if (c.x0 < 0) { pushApart(c, c.rel, lightness(c.a, k.a->ib.d, c.n) + lightness(k.other, k.b->ib.d, c.n), h); act(k); } else c.fn = c.give = 0;
   }
   for (int i = g.first; i < g.first + g.count; ++i) {
-    FramePair& f = a.near_[i]; const Capsule &p = a.caps[f.i], &q = b.caps[f.j]; float s, t; closest(p.p0, p.p1, q.p0 + g.shift, q.p1 + g.shift, s, t);
-    auto radius = [](const Vehicle& v, const Capsule& c, float x) { return c.n0 < 0 ? c.r0 : lerpf(maxf(v.m->frame.nodes[c.n0].r - v.node[c.n0].crush, 0.0f), maxf(v.m->frame.nodes[c.n1].r - v.node[c.n1].crush, 0.0f), x); };
-    const v3 pa = lerp(p.p0, p.p1, s), pb = lerp(q.p0, q.p1, t) + g.shift; v3 d = pa - pb; const float ra = radius(a, p, s), rb = radius(b, q, t), l = len(d), gap = l - ra - rb;
+    FramePair& f = a.near_[i]; const Capsule &p = a.caps[f.i], &q = b.caps[f.j]; const Closest near = closest(g, p, q); const float s = near.s, t = near.t, ra = near.ra, rb = near.rb, l = near.l, gap = near.gap; const v3 pa = near.pa, pb = near.pb, d = near.d;
     if (gap >= 0) { f.pressed = 0; continue; }
     if (a.bumps.n >= a.bumps.cap) return;
     CarContact& k = a.bumps.d[a.bumps.n]; k = CarContact{}; k.a = &a; k.b = &b; Contact& c = k.c; c.kind = kFrameCar; c.id = (int16_t)i; c.n = l > 1e-4f ? d * (1 / l) : v3{0, 0, 1};
@@ -480,10 +563,10 @@ void carsForce(const Meeting& g, float h, float moved) {
     c.a.add(p.b0, c.at - a.ib[p.b0].p, 1 - s); c.a.add(p.b1, c.at - a.ib[p.b1].p, s); k.other.add(q.b0, at - b.ib[q.b0].p, 1 - t); k.other.add(q.b1, at - b.ib[q.b1].p, t);
     c.rel = c.a.velocity(a.iu.d) - k.other.velocity(b.iu.d);
     // The spring only holds what was pressed into it: overlap that appears because members turn or wake up inside each other pushes nobody.
-    c.x0 = maxf(gap, -(f.pressed + maxf(-dot(c.rel, c.n), 0.0f) * h));
+    c.x0 = maxf(gap, minf(dot(c.rel, c.n) * h - f.pressed, 0.0f)); if (f.pressed > 0) c.was = f.k > 0 ? f.k : kFrameSpring * strong;
     const float r0 = p.n0 < 0 ? 0 : a.crushRoom(p.n0) * (1 - s), r1 = p.n0 < 0 ? 0 : a.crushRoom(p.n1) * s, r2 = q.n0 < 0 ? 0 : b.crushRoom(q.n0) * (1 - t), r3 = q.n0 < 0 ? 0 : b.crushRoom(q.n1) * t;
-    c.k = 1.2e6f * strong; c.Fy = 1.6e5f * strong; c.room = r0 + r1 + r2 + r3; c.damp = c.k * 0.0006f; c.mu = 0.4f; const float room = c.room;
-    pushApart(c, c.rel, lightness(c.a, a.ib.d, c.n) + lightness(k.other, b.ib.d, c.n), h); f.pressed = -c.x0; f.push += c.fn * h; f.at = c.at;
+    c.k = kFrameSpring * strong; c.Fy = 1.6e5f * strong; c.room = r0 + r1 + r2 + r3; c.damp = c.k * 0.0006f; c.mu = 0.4f; const float room = c.room;
+    pushApart(c, c.rel, lightness(c.a, a.ib.d, c.n) + lightness(k.other, b.ib.d, c.n), h); f.pressed = -c.x0; f.k = c.was; f.push += c.fn * h; f.at = c.at;
     if (c.give > 0) { const float q0 = c.give / room; if (p.n0 >= 0) { a.node[p.n0].crush += q0 * r0; a.node[p.n1].crush += q0 * r1; } if (q.n0 >= 0) { b.node[q.n0].crush += q0 * r2; b.node[q.n1].crush += q0 * r3; } }
     act(k); ++a.bumps.n;
   }
@@ -508,36 +591,44 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
   sub = maxf(sub / 3, minf(sub, 0.015f / maxf(fast, 1.0f)));
   const int count = maxi(1, (int)std::ceil(dt / sub - 1e-3f)); const float h = dt / count;
   for (int k = 0; k < n; ++k) { car[k]->impactBegin(h); car[k]->newton = 0; }
-  for (int k = 0; k < n; ++k) for (CarContact& t : car[k]->bumps) { t.c.sum = {0, 0, 0}; t.c.push = t.c.all = 0; }
+  constexpr int kMaxHosts = 48; HostBody host[kMaxHosts]; int hosts = 0;       // any more are as good as immovable within a step
+  for (int k = 0; k < n; ++k) for (Contact& c : car[k]->con) if (c.light) {
+    int i = 0; while (i < hosts && host[i].id != c.body) ++i; if (i == kMaxHosts) continue; c.host = (int16_t)i; HostBody& H = host[i];
+    if (i == hosts) { ++hosts; H = HostBody{}; H.id = c.body; const Body& B = w.bodies[c.body]; H.im = B.invMass; const m3 R = tomat(B.rot); H.W = R * mdiag(B.invInertia.x, B.invInertia.y, B.invInertia.z) * transpose(R); }
+    H.busy += c.x0 + dot(c.v0, c.n) * 0.5f * h < 0;
+  }
+  for (int k = 0; k < n; ++k) for (CarContact& t : car[k]->bumps) { Contact& c = t.c; c.sum = {0, 0, 0}; c.push = c.all = 0; if (c.pressed && *c.pressed > 0 && c.x0 < 0) { c.was = c.k; c.wasHard = c.hard; } }
   for (int k = 0; k < hitches; ++k) for (double& p : hitch[k].impulse) p = 0;
   for (int i = 0; i < count; ++i) {
     const float moved = i ? h : 0.5f * h;
     for (int k = 0; k < n; ++k) {
       Vehicle& v = *car[k]; v.impactMove(moved); v.swung += v.swing() * moved;
       if (v.swung > 0.008f) { v.relink(h); v.swung = 0; }
-      v.impactForces(h); placeMembers(v);
+      v.impactForces(h, host); placeMembers(v);
     }
+    if (i == 0) for (int k = 0; k < nMet; ++k) carsCount(met[k], moved);
     for (int k = 0; k < nMet; ++k) carsForce(met[k], h, moved);
     for (int k = 0; k < hitches; ++k) hitchForce(hitch[k], h);
     for (int k = 0; k < n; ++k) car[k]->impactKick(h);
+    for (int k = 0; k < hosts; ++k) { HostBody& H = host[k]; H.dv = H.f * (h * H.im); H.dw = H.W * (H.t * h); H.v += H.dv; H.w += H.dw; H.f = H.t = {0, 0, 0}; H.busy = H.now; H.now = 0; }
     for (int k = 0; k < hitches; ++k) hitchBook(hitch[k], h);
-    for (int k = 0; k < n; ++k) { car[k]->impactBook(h); carsBook(*car[k], h); }
+    for (int k = 0; k < n; ++k) { car[k]->impactBook(h, host); carsBook(*car[k], h); }
   }
   for (int k = 0; k < n; ++k) car[k]->impactEnd(h);
   // What the contacts leave behind.
   for (int k = 0; k < nMet; ++k) {
     Vehicle &a = *met[k].a, &b = *met[k].b;
     for (int i = met[k].first; i < met[k].first + met[k].count; ++i) {
-      const FramePair& f = a.near_[i]; const Capsule &p = a.caps[f.i], &q = b.caps[f.j]; if (f.pressed > 0 && a.s->presses < kMaxPresses) a.s->press[a.s->presses++] = {pairKey(b, p, q), f.pressed};
+      const FramePair& f = a.near_[i]; const Capsule &p = a.caps[f.i], &q = b.caps[f.j]; if (f.pressed > 0 && a.s->presses < kMaxPresses) a.s->press[a.s->presses++] = {pairKey(b, p, q), f.pressed * (f.k > 0 ? std::sqrt(f.k / (kFrameSpring * minf(a.wk.strong, b.wk.strong))) : 1.0f)};
       if (f.push > 0) { feel(a, f.push / dt, f.at); feel(b, f.push / dt, f.at - met[k].shift); if (p.n0 < 0) a.wk.shoved |= 1u << p.b0; if (q.n0 < 0) b.wk.shoved |= 1u << q.b0; }
       if (f.push > 9000 * a.wk.strong * dt) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
     }
   }
   for (int k = 0; k < n; ++k) {
     Vehicle& v = *car[k]; v.shiftSkinMarks();
-    for (Contact& c : v.con) { const float vn = dot(c.a.velocity(v.iu.d) - c.other, c.n); if (c.pressed) *c.pressed = maxf(-(c.x0 + vn * 0.5f * h), c.second ? *c.pressed : 0.0f); if (c.push > 0) v.applyContact(c, c.push / dt, c.all, c.sum, vn, &w); }
+    for (Contact& c : v.con) { const float vn = dot(c.a.velocity(v.iu.d) - (c.host >= 0 ? c.other + host[c.host].at(c.arm) : c.other), c.n); if (c.pressed) *c.pressed = maxf(c.nominal(-(c.x0 + vn * 0.5f * h)), c.second ? *c.pressed : 0.0f); if (c.push > 0) v.applyContact(c, c.push / dt, c.all, c.sum, vn, &w); }
     for (CarContact& t : v.bumps) {
-      Contact& c = t.c; const float vn = dot(c.a.velocity(t.a->iu.d) - t.other.velocity(t.b->iu.d), c.n); if (c.pressed) *c.pressed = maxf(-(c.x0 + vn * 0.5f * h), 0.0f);
+      Contact& c = t.c; const float vn = dot(c.a.velocity(t.a->iu.d) - t.other.velocity(t.b->iu.d), c.n); if (c.pressed) *c.pressed = maxf(c.nominal(-(c.x0 + vn * 0.5f * h)), 0.0f);
       if (c.push > 0) { t.a->applyContact(c, c.push / dt, c.all, c.sum, vn, nullptr); feel(*t.b, c.push / dt, c.at - tof(t.b->s->origin - t.a->s->origin)); }
     }
   }
@@ -550,6 +641,7 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
 // Whether this step is one for the impact solver from the start.
 bool Vehicle::rough() const {
   if (wk.impact || crashSolver) return true;
+  for (const Contact& c : con) if (c.light) return true;
   if (m->frame.substep > 0) for (const Contact& c : con) if (dot(c.v0, c.n) < -1.0f) return true;
   return false;
 }

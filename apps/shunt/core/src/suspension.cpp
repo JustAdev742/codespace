@@ -269,36 +269,61 @@ void Vehicle::rubJoints() {
   }
 }
 
-// Within one step a row acts along a fixed direction. When a part swings round quickly its true length ends up different from
-// what the row has seen. That difference must not be stored as spring energy nobody put in, so no part is left with more
-// stretch than it can hold: the rest becomes permanent.
-void Vehicle::relaxSuspension() {
-  const Model& M = *m; const auto keep = [](float& off, float e, float most) { if (absf(e) > most) off += e - signf(e) * most; };
+// Between two calls of beginSuspension() a row acts along a fixed direction. On a part that swings round quickly the ends move
+// along an arc, and its true stretch comes out larger than what the row has worked for. Where something has just given way, that
+// difference is laid to the permanent part, so that no spring holds energy that nobody put in. Impact solver only.
+void Vehicle::trimSuspension() {
+  const Model& M = *m; const auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : nodeWorld(a.node < 0 ? 0 : a.node).q; };
+  for (int i = 0; i < ap.n;) {
+    const SuspRow& a = ap[i]; int n = 1; while (i + n < ap.n && ap[i + n].kind == a.kind && ap[i + n].id == a.id && (ap[i + n].axis < 3) == (a.axis < 3)) ++n;
+    double had = 0; bool bent = false;                                         // energy that these rows have worked for, times two
+    for (int k = i; k < i + n; ++k) { const SuspRow& r = ap[k]; const float c = r.kh / wk.h, f = r.el + c * (r.rate * wk.ahead - (r.x - r.x0) + r.bent); if (c > 0) had += (double)f * f / c; bent |= r.bent != 0; }
+    i += n; if (!bent || (a.kind == kRowLink && M.links[a.id].rack >= 0)) continue;      // a tie rod shares its load with the rack
+    if (a.kind == kRowLink) { const LinkDef& L = M.links[a.id]; float& at = link[a.id].L0; const float e = len(attachPoint(L.b) - attachPoint(L.a)) - at, most = (float)std::sqrt(had / L.k); if (absf(e) > most) at += e - signf(e) * most; }
+    if (a.kind == kRowSlider) {
+      const SliderDef& L = M.sliders[a.id]; const BodyState& c = L.body < 0 ? s->chassis() : carrier[L.body]; const v3 ax = rotate(c.q, L.axis), u = rotate(c.q, perp(L.axis)), r = attachPoint(L.a) - (c.p + rotate(c.q, L.p));
+      SliderState& S = slider[a.id]; const float x = dot(r, u) - S.off[0], y = dot(r, cross(ax, u)) - S.off[1]; const double E = L.k * (double)(x * x + y * y);
+      if (E > had) { const float q = 1 - (float)std::sqrt(had / E); S.off[0] += x * q; S.off[1] += y * q; }
+    }
+    if (a.kind == kRowBush) {
+      const BushDef& L = M.bushes[a.id]; const quat qa = turnOf(L.a); const bool turns = a.axis >= 3; v3& off = turns ? bush[a.id].turn : bush[a.id].off; const v3& k = turns ? L.kr : L.k;
+      const v3 e = (turns ? unrotate(qa, rotvec(turnOf(L.b) * conj(qa))) : unrotate(qa, attachPoint(L.b) - attachPoint(L.a))) - off; const double E = (double)k.x * e.x * e.x + (double)k.y * e.y * e.y + (double)k.z * e.z * e.z;
+      if (E > had) { const float q = 1 - (float)std::sqrt(had / E); for (int j = 0; j < 3; ++j) if (k[j] > 0) off[j] += e[j] * q; }
+    }
+  }
+}
+
+// No part is left with more stretch than it can hold: it has moved on since the last force was found, and a bushing loaded to its
+// limit along two axes may have both loads on one as the part turns. The rest becomes permanent. Returns the work of it, done
+// against the strength of the part.
+double Vehicle::relaxSuspension() {
+  const Model& M = *m; double work = 0; const auto keep = [&](float& off, float e, float strength, float k) { const float over = absf(e) - strength / k; if (over > 0) { off += signf(e) * over; work += (double)strength * over; } };
   const auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : nodeWorld(a.node < 0 ? 0 : a.node).q; };
   for (int i = 0; i < M.links.n; ++i) if (!link[i].broken) {
     const LinkDef& L = M.links[i]; v3 a = attachPoint(L.a); const v3 b = attachPoint(L.b); float soft = 1 / L.k;
     if (L.rack >= 0) { const v3 rd = rotate(turnOf(L.a), M.steer[L.rack].dir); a += rd * (s->drv.steer * M.steer[L.rack].lockTravel); soft += 2 / M.steer[L.rack].ks; }
-    keep(link[i].L0, len(b - a) - link[i].L0, L.yield * soft);
+    keep(link[i].L0, len(b - a) - link[i].L0, L.yield, 1 / soft);
   }
   for (int i = 0; i < M.sliders.n; ++i) if (!slider[i].broken) {
     const SliderDef& L = M.sliders[i]; const BodyState& c = L.body < 0 ? s->chassis() : carrier[L.body]; const v3 ax = rotate(c.q, L.axis), u = rotate(c.q, perp(L.axis)), r = attachPoint(L.a) - (c.p + rotate(c.q, L.p));
-    keep(slider[i].off[0], dot(r, u) - slider[i].off[0], L.yield / L.k); keep(slider[i].off[1], dot(r, cross(ax, u)) - slider[i].off[1], L.yield / L.k);
+    keep(slider[i].off[0], dot(r, u) - slider[i].off[0], L.yield, L.k); keep(slider[i].off[1], dot(r, cross(ax, u)) - slider[i].off[1], L.yield, L.k);
   }
   for (int i = 0; i < M.bushes.n; ++i) if (!bush[i].broken) {
     const BushDef& L = M.bushes[i]; const quat qa = turnOf(L.a); const v3 e = unrotate(qa, attachPoint(L.b) - attachPoint(L.a)) - bush[i].off, t = unrotate(qa, rotvec(turnOf(L.b) * conj(qa))) - bush[i].turn;
-    for (int k = 0; k < 3; ++k) { if (L.k[k] > 0) keep(bush[i].off[k], e[k], L.yield / L.k[k]); if (L.kr[k] > 0) keep(bush[i].turn[k], t[k], L.yieldTurn / L.kr[k]); }
+    for (int k = 0; k < 3; ++k) { if (L.k[k] > 0) keep(bush[i].off[k], e[k], L.yield, L.k[k]); if (L.kr[k] > 0) keep(bush[i].turn[k], t[k], L.yieldTurn, L.kr[k]); }
   }
   for (int i = 0; i < M.struts.n; ++i) if (!strut[i].broken) {
     const StrutDef& L = M.struts[i]; const float x = len(attachPoint(L.b) - attachPoint(L.a)) - strut[i].set - L.rest, F = L.breakForce, in = L.bumpGap + (std::sqrt(1 + 48 * F / L.kStop) - 1) / 24, out = L.droopGap + 0.5f * F / L.kStop;
-    if (x < -in) strut[i].set += x + in; else if (x > out) strut[i].set += x - out;
+    if (x < -in) { strut[i].set += x + in; work -= (double)F * (x + in); } else if (x > out) { strut[i].set += x - out; work += (double)F * (x - out); }
   }
+  return work;
 }
 
 // After the bodies have moved: lets go of what broke in this step and of carriers that nothing holds any more, and books the
 // energy that their springs held.
 void Vehicle::tearSuspension() {
   const Model& M = *m; bool torn = false, bent = false; for (const SuspRow& a : ap) bent |= a.give > 0;
-  if (bent) relaxSuspension();
+  if (bent) { if (wk.impact) trimSuspension(); const double work = relaxSuspension(); s->led.plastic += work; s->crashEnergy += (float)work; }
   for (int i = 0; i < M.carriers.n; ++i) if (!carrierLoose(i)) {               // a wheel pushed far out of place pulls its shaft out of the joint
     const v3 at = unrotate(s->chassis().q, carrier[i].p - s->chassis().p) + s->cl[0].ref - M.carriers[i].x; if (sq(at.x) + sq(at.y) < sq(0.13f) && absf(at.z) < 0.32f) continue;
     for (int w = 0; w < M.wheels.n; ++w) if (M.wheels[w].carrier == i) s->pt.cut |= 1u << w;
@@ -344,20 +369,24 @@ void Vehicle::levelAir() {
   }
 }
 
-double Vehicle::suspensionEnergy() const {
-  const Model& M = *m; double E = 0; const quat qc = s->chassis().q; auto at = [&](const Attach& a) { return attachPoint(a); };
-  auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : a.node < 0 ? qc : nodeWorld(a.node).q; };
-  struct T { float e = 0, g = 0; int id = -1; } tie[4][2]; int nt[4] = {};
-  for (int i = 0; i < M.links.n; ++i) {
-    const LinkDef& L = M.links[i]; if (link[i].broken == 1) continue;
-    v3 a = at(L.a), b = at(L.b), rd{0, 0, 0}; if (L.rack >= 0) { rd = rotate(turnOf(L.a), M.steer[L.rack].dir); a += rd * (s->drv.steer * M.steer[L.rack].lockTravel); }
-    const v3 d = b - a; const float l = len(d), e = l - link[i].L0;
-    if (L.rack >= 0 && nt[L.rack] < 2) tie[L.rack][nt[L.rack]++] = {e, -dot(d, rd) / l, i}; else E += 0.5 * L.k * e * e;
+// Tie rods, and the rack between them on its column spring, see beginSuspension().
+double Vehicle::tieEnergy() const {
+  const Model& M = *m; double E = 0; struct T { float e = 0, g = 0; int id = -1; } tie[4][2]; int nt[4] = {};
+  for (int i = 0; i < M.links.n; ++i) if (const LinkDef& L = M.links[i]; L.rack >= 0 && link[i].broken != 1) {
+    const quat q = L.a.body >= 0 ? carrier[L.a.body].q : L.a.node < 0 ? s->chassis().q : nodeWorld(L.a.node).q; const v3 rd = rotate(q, M.steer[L.rack].dir);
+    const v3 d = attachPoint(L.b) - attachPoint(L.a) - rd * (s->drv.steer * M.steer[L.rack].lockTravel); const float l = len(d), e = l - link[i].L0;
+    if (nt[L.rack] < 2) tie[L.rack][nt[L.rack]++] = {e, -dot(d, rd) / l, i}; else E += 0.5 * L.k * e * e;
   }
-  for (int a = 0; a < M.steerAxles; ++a) if (nt[a]) {                          // rack on its column spring, see beginSuspension()
+  for (int a = 0; a < M.steerAxles; ++a) if (nt[a]) {
     const T &A = tie[a][0], &B = tie[a][1]; const float k = M.links[A.id].k, gg = std::sqrt(sq(A.g) + sq(B.g)) + 1e-6f, ca = A.g / gg, cb = B.g / gg;
     const float es = ca * A.e + cb * B.e, eo = -cb * A.e + ca * B.e; E += 0.5 * es * es / (1 / k + sq(gg) / M.steer[a].ks) + (nt[a] > 1 ? 0.5 * k * eo * eo : 0.0);
   }
+  return E;
+}
+double Vehicle::suspensionEnergy() const {
+  const Model& M = *m; double E = tieEnergy(); const quat qc = s->chassis().q; auto at = [&](const Attach& a) { return attachPoint(a); };
+  auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : a.node < 0 ? qc : nodeWorld(a.node).q; };
+  for (int i = 0; i < M.links.n; ++i) if (const LinkDef& L = M.links[i]; L.rack < 0 && link[i].broken != 1) E += 0.5 * L.k * sq(len(at(L.b) - at(L.a)) - link[i].L0);
   for (int i = 0; i < M.sliders.n; ++i) if (slider[i].broken != 1) {
     const SliderDef& L = M.sliders[i]; const BodyState& c = L.body < 0 ? s->chassis() : carrier[L.body];
     const v3 ax = rotate(c.q, L.axis), u = rotate(c.q, perp(L.axis)), r = at(L.a) - (c.p + rotate(c.q, L.p)); E += 0.5 * L.k * (sq(dot(r, u) - slider[i].off[0]) + sq(dot(r, cross(ax, u)) - slider[i].off[1]));

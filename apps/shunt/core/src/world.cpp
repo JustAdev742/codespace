@@ -107,7 +107,7 @@ void TriSoup::squeeze(const Tri& x) {
 static void addTri(TriSoup& o, v3 a, v3 b, v3 c, int body, int surface) {
   v3 e1 = b - a, e2 = c - a, n = cross(e1, e2);
   float l = len(n);
-  if (!(l > 1e-12f)) return;
+  if (!(l > 1e-4f * std::sqrt(maxf(len2(e1), maxf(len2(e2), len2(e2 - e1)))))) return;      // a sliver less than 0.1 mm wide has no direction to speak of
   o.add({a, e1, e2, n * (1.0f / l), body, surface});
 }
 

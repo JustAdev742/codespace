@@ -80,7 +80,9 @@ void findModes(Model& m) {
   const Structure& F = m.frame; const int n = F.nodes.n, N = 6 * n; m.flex.n = 0; if (n < 4 || !F.beams.n) return;
   Array<Element> el(&m.al); for (const BeamDef& D : F.beams) el.push(elementOf(F, D));
   Array<double> work(&m.al); work.resize(N * kMostCases); int cases = 0; const auto shape = [&](int i) { return work.d + N * i; };
-  // Load cases: every spring along its axis, and what holds each wheel carrier sideways and lengthwise; the coupling in all directions.
+  constexpr float kTow = 0.3f;
+  // Load cases: every spring along its axis, and what holds each wheel carrier sideways and lengthwise; the coupling in all directions. A
+  // coupling carries about a third of what a wheel does, so the shapes it calls for count for less.
   const auto next = [&]() -> double* { if (cases == kMostCases) return nullptr; double* f = shape(cases++); for (int i = 0; i < N; ++i) f[i] = 0; return f; };
   const auto push = [&](double* f, const Attach& a, v3 d) { const v3 t = cross(a.r - F.nodes[a.node].x, d); for (int k = 0; k < 3; ++k) { f[6 * a.node + k] += d[k]; f[6 * a.node + 3 + k] += t[k]; } };
   const auto held = [](const Attach& a) { return a.body < 0 && a.node >= 0; };
@@ -92,7 +94,7 @@ void findModes(Model& m) {
     for (const SliderDef& L : m.sliders) hold(L.a, Attach{L.body, {}, -1});
     if (f) for (int i = 0; i < N; ++i) f[i] /= arms;                          // shared by all the arms
   }
-  for (const HitchDef* h : {&m.hitch, &m.drawbar}) if (h->type && held(h->at)) for (int k = 0; k < 3; ++k) if (double* f = next()) push(f, h->at, {k == 0 ? 1.0f : 0.0f, k == 1 ? 1.0f : 0.0f, k == 2 ? 1.0f : 0.0f});
+  for (const HitchDef* h : {&m.hitch, &m.drawbar}) if (h->type && held(h->at)) for (int k = 0; k < 3; ++k) if (double* f = next()) push(f, h->at, {k == 0 ? kTow : 0.0f, k == 1 ? kTow : 0.0f, k == 2 ? kTow : 0.0f});
   if (!cases) return;
 
   // (K + shift M) u = f, with the load balanced by the inertia of the frame.
@@ -144,6 +146,20 @@ void findModes(Model& m) {
   }
   for (int c = 0; c < cases; ++c) for (int k = 0; k < m.flex.n; ++k) { double f = 0; for (int i = 0; i < n; ++i) for (int a = 0; a < 3; ++a) f += shape(c)[6 * i + a] * m.flex.node[i].d[a][k] + shape(c)[6 * i + 3 + a] * m.flex.node[i].t[a][k]; sum += f * f / m.flex.k[k]; }
   m.flex.part = all > 0 ? (float)(sum / all) : 0;
+
+  // What the members feel of it. The sum of the squares over all modes bounds how much of its strength a member uses per joule.
+  m.flex.strain.resize(F.beams.n); float most = 0;
+  for (int i = 0; i < F.beams.n; ++i) {
+    const BeamDef& D = F.beams[i]; const FlexNode &fa = m.flex.node[D.a], &fb = m.flex.node[D.b]; FlexStrain& e = m.flex.strain[i];
+    BeamState S; beamInit(D, S, F.nodes[D.a].x, F.nodes[D.b].x); float d[6], L; BeamB J; v3 along; const BeamFrame A{rotate(S.qa, {0, 1, 0}), rotate(S.qa, {0, 0, 1})}; beamDeform(F.nodes[D.b].x - F.nodes[D.a].x, A, A, S.L0, d, J, along, L);
+    for (Vec6& x : e.d) x.zero(); const BeamLimits lim = beamLimits(D, S); float use = 0;
+    for (int k = 0; k < m.flex.n; ++k) {
+      Vec6 q; q.zero(); q[k] = 1; const v3 u = fb.move(q) - fa.move(q), wa = fa.turn(q), wb = fb.turn(q); float s[6]; for (int r = 0; r < 6; ++r) e.d[r][k] = d[r] = dot(J.p[r], u) + dot(J.ta[r], wa) + dot(J.tb[r], wb);
+      beamStress(D.k, d, s); use += (sq(s[0] / minf(lim.Nt, lim.Nc)) + sq(s[1] / lim.T) + maxf(sq(s[2] / lim.My[0]) + sq(s[3] / lim.Mz[0]), sq(s[4] / lim.My[1]) + sq(s[5] / lim.Mz[1]))) * 2 / m.flex.k[k];
+    }
+    most = maxf(most, use);
+  }
+  m.flex.calm = most > 0 ? kWakeUse / most : 0;
 }
 
 // ---- in the step -----------------------------------------------------------------------------------------------------------
@@ -166,6 +182,15 @@ void Vehicle::freezeFlex(float dt) {
   if (!s->shape) for (int i = 0; i < kModes; ++i) s->fq[i] += (m->flex.rest[i] - s->fq[i]) * k;
   s->led.projection += was - kinetic() - flexEnergy();
 }
+// The modes know no limit of strength. Members that get near theirs wake up, and the frame goes on in detail.
+void Vehicle::strainFlex() {
+  if (!s->flexing || flexEnergy() < m->flex.calm) return;
+  const Structure& F = m->frame; for (int i = 0; i < F.beams.n; ++i) {
+    const BeamDef& D = F.beams[i]; if (beam[i].broken || node[D.a].cluster != 0 || node[D.b].cluster != 0) continue;
+    float d[6], st[6]; const FlexStrain& e = m->flex.strain[i]; for (int r = 0; r < 6; ++r) d[r] = FlexNode::sum(e.d[r], s->fq);
+    beamStress(stiffnessOf(D, beam[i]), d, st); if (beamUse(beamLimits(D, beam[i]), st) > kWakeUse) { rouse(D.a); rouse(D.b); }
+  }
+}
 double Vehicle::flexEnergy() const { double e = 0; if (s->flexing) for (int k = 0; k < kModes; ++k) e += 0.5 * m->flex.k[k] * (double)(s->fq[k] * s->fq[k]); return e; }
 
 // A row that pulls on a joint also pulls on the modes. arm: where, from the reference point of the joint's body, world axes.
@@ -181,16 +206,27 @@ void Vehicle::holdTurn(Row& r, const Joint& j, v3 t) const {
 // ---- when the structure wakes up ---------------------------------------------------------------------------------------------
 
 // Puts the present shape into the nodes and remembers how fast each of them moves with the modes. Returns the energy before.
+// The modes are linear: a section that turns grows with it, by L t^2 / 2, which would stretch the stiff members across it. So
+// each node goes along the arc that its own turn describes, to second order (modal warping, Choi and Ko 2005). What is left of the
+// stretch, which matters in a frame that has twisted a long way, goes in a few sweeps over the members: each gets the length that
+// the modes give it, in the shape that they were found for (position-based dynamics, Mueller et al. 2007).
 double Vehicle::flexFold() {
-  const Structure& F = m->frame; const ClusterState& C = s->cl[0]; double E = kinetic() + flexEnergy(); for (int i = 0; i < F.beams.n; ++i) E += beamStored(i);
+  const Structure& F = m->frame; const ClusterState& C = s->cl[0]; double E = kinetic() + flexEnergy() + suspensionEnergy(); for (int i = 0; i < F.beams.n; ++i) E += beamStored(i);
+  for (int i = 0; i < F.beams.n; ++i) if (const BeamDef& D = F.beams[i]; !beam[i].broken && node[D.a].cluster == 0 && node[D.b].cluster == 0) {
+    const v3 c = F.nodes[D.b].x - F.nodes[D.a].x; beamLength[i] = len(node[D.b].b.p - node[D.a].b.p) + dot(c, m->flex.node[D.b].move(s->fq) - m->flex.node[D.a].move(s->fq)) / len(c);
+  }
   for (int i = 0; i < F.nodes.n; ++i) {
     NodeState& N = node[i]; N.tmp.p = {0, 0, 0}; N.tmp.q = {0, 0, 0, 0}; if (N.cluster != 0) continue;
-    const FlexNode& f = m->flex.node[i]; const v3 w = rotate(C.b.q, f.turn(s->fv)); N.tmp.p = rotate(C.b.q, f.move(s->fv)); N.tmp.q = {w.x, w.y, w.z, 0}; N.b.p += f.move(s->fq); N.b.q = integrate(N.b.q, f.turn(s->fq));
+    const FlexNode& f = m->flex.node[i]; const v3 w = rotate(C.b.q, f.turn(s->fv)); N.tmp.p = rotate(C.b.q, f.move(s->fv)); N.tmp.q = {w.x, w.y, w.z, 0}; const v3 u = f.move(s->fq); N.b.p += u + cross(f.turn(s->fq), u) * 0.5f; N.b.q = integrate(N.b.q, f.turn(s->fq));
+  }
+  for (int sweep = 0; sweep < 12; ++sweep) for (int j = 0; j < F.beams.n; ++j) {
+    const int i = sweep & 1 ? F.beams.n - 1 - j : j; const BeamDef& D = F.beams[i]; if (beam[i].broken || node[D.a].cluster != 0 || node[D.b].cluster != 0) continue;
+    v3 &a = node[D.a].b.p, &b = node[D.b].b.p; const v3 c = b - a; const float l = len(c), wa = 1 / F.nodes[D.a].m, wb = 1 / F.nodes[D.b].m; const v3 by = c * ((beamLength[i] / l - 1) / (wa + wb)); a -= by * wa; b += by * wb;
   }
   s->flexing = 0; skinDirty = topoDirty = true; return E;
 }
 // After nodes have left the chassis: each takes its own motion along. What stays rigid gets the momentum of its share, and the
-// little energy a rigid body cannot hold is booked.
+// little energy a rigid body cannot hold is booked, and so is what the longer way along the arc changes in the suspension.
 void Vehicle::flexShare(double before) {
   const Structure& F = m->frame; const auto spin = [](const NodeState& N) { return v3{N.tmp.q.x, N.tmp.q.y, N.tmp.q.z}; };
   for (int i = 0; i < F.nodes.n; ++i) if (NodeState& N = node[i]; N.cluster < 0) { N.b.v += N.tmp.p; N.b.w += spin(N); N.u = N.b.v; N.o = N.b.w; }
@@ -198,7 +234,7 @@ void Vehicle::flexShare(double before) {
     v3 P{0, 0, 0}, L{0, 0, 0}; for (int i = 0; i < F.nodes.n; ++i) if (const NodeState& N = node[i]; N.cluster == c) { const v3 p = N.tmp.p * F.nodes[i].m; P += p; L += cross(rotate(C.b.q, N.b.p - C.ref), p) + spin(N) * F.nodes[i].J; }
     C.b.v += P * (1 / C.mass); C.b.w += rotate(C.b.q, inverse(C.I) * unrotate(C.b.q, L));
   }
-  double E = kinetic(); for (int i = 0; i < F.beams.n; ++i) E += beamStored(i);
+  double E = kinetic() + suspensionEnergy(); for (int i = 0; i < F.beams.n; ++i) E += beamStored(i);
   s->led.projection += before - E;
 }
 

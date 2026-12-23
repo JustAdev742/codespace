@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One entry point for everything: ./dev.sh build | test [filter] | asan | web | schema | hashes | bench
+# One entry point for everything: ./dev.sh build | test [filter] | asan | robust [runs] [first] | web | schema | hashes | bench
 set -euo pipefail
 cd "$(dirname "$0")"
 JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
@@ -37,6 +37,13 @@ asan() {  # the same tests with address and undefined-behaviour checks (g++)
   [ $rc = 0 ] && echo "ALL TESTS PASSED WITH ADDRESS AND UB CHECKS" || echo "CHECKS FAILED, see results/asan-*.log"
   return $rc
 }
+robust() {  # as many random runs as you like, 100 to a process; prints every fault and the largest errors
+  local runs=${1:-10000} first=${2:-0}; mkdir -p results; rm -f results/robust-*.log
+  seq "$first" 100 $((first + runs - 1)) | xargs -P "$JOBS" -I{} bash -c 'n=$(('$((first + runs))' - {})); SHUNT_FROM={} SHUNT_RUNS=$((n < 100 ? n : 100)) ./build/native/shunt_tests robust.random_runs >results/robust-{}.log 2>&1 || true'
+  grep -h "^    seed\|not finite\|terminate\|Segmentation" results/robust-*.log | sort -t' ' -k6n || true
+  cat results/robust-*.log | awk '/^    runs  /{r += $2} /broken parts/{b += $(NF-0)} /^    simulated/{t += $2} /^    faults/{f += $2} /largest energy gain/{if ($4 > g) g = $4} /largest energy loss/{if ($4 < l) l = $4} /^    wall time/{w += $3}
+    END{printf "%d runs, %d with bent or broken parts, %.0f car seconds, %d faults; energy books off by at most %+.2f%% and %+.2f%%\n", r, b, t, f, g, l; exit (f > 0 || r != '"$runs"')}'
+}
 schema() {  # schema/vehicle.schema.json from the fields the reader knows; --check only compares
   mkdir -p build/tools; [ build/tools/fields -nt build/native/libshunt.a ] || ${CXX:-c++} -O1 -std=c++20 -msse4.1 -ffp-contract=off -w tools/fields.cpp build/native/libshunt.a -o build/tools/fields
   build/tools/fields | node tools/schema.mjs "$@"
@@ -73,9 +80,10 @@ case "$cmd" in
   build) build ;;
   test) build && tests "$@" ;;
   asan) asan "$@" ;;
+  robust) build >/dev/null && robust "$@" ;;
   web) web && npm run build -w js ;;
   schema) build && schema "$@" ;;
   hashes) hashes ;;
   bench) build && { web >/dev/null 2>&1 || echo "no browser build, only native numbers" >&2; } && node bench/scorecard.mjs "$@" ;;
-  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | web | schema | hashes | bench [--quick] [--no-browser]" ;;
+  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | robust [runs] [first] | web | schema | hashes | bench [--quick] [--no-browser]" ;;
 esac

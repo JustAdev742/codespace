@@ -48,11 +48,23 @@ struct Contact {
   v3 Fa;                        // force the linear solution assumed
   float* pressed = nullptr;     // where the depth of the spring is kept from step to step
   bool second = false;          // of two surfaces that one point may touch in this step, the one further ahead
+  bool light = false;           // that body has a finite mass: such contacts are left to the impact solver, which moves the body along
+  int16_t body = -1, host = -1; // moving body of the world that this side touches, if any; its place in the list of the impact solver
+  v3 arm;                       // from the centre of that body to the contact
 
   // For the impact solver, over all its substeps:
   v3 other, rel, sum;           // velocity of the world's surface; relative velocity at the last evaluation; impulse on side a [N s]
   float moved = 0;              // time since the last evaluation [s]
   float push = 0, all = 0;      // normal impulse [N s], permanent indentation [m]
+  // Stiffness that held the present depth. A substep may need a softer spring than k, all the more the more contacts share a body.
+  // The depth then follows, so that the spring holds what it held before. 0: nothing yet.
+  float was = 0, wasHard = 0;
+  static float energyAt(float e, float k, float hard, float from) { return 0.5f * k * e * e + (e > from ? 0.5f * hard * (e - from) * (e - from) : 0.0f); }
+  static float depthOf(float E, float k, float hard, float from) {
+    const float e = std::sqrt(2 * E / k); if (e <= from || hard <= 0) return e;
+    const float all = k + hard, b = hard * from; return (b + std::sqrt(maxf(b * b - all * (b * from - 2 * E), 0.0f))) / all;
+  }
+  float nominal(float e) const { return was > 0 && e > 0 ? depthOf(energyAt(e, was, wasHard, from), k, hard, from) : e; }      // that depth for the spring k
 
   void evaluate(v3 dv, float dt, bool freshen);
   // Sliding friction turns with the direction of sliding but does not grow with its speed, so its derivative along `slip` is zero.

@@ -37,7 +37,8 @@ void Vehicle::init(const Model* model) {
   }
   sys.init(al, stepped ? all : nb + kMaxClusters + 1, slots, upds); A0.reserve(slots);
   for (Array<Vec6>* a : {&b0, &y0, &dy, &ext, &iu, &iu0, &ig, &im}) a->reserve(all);
-  ib.reserve(all); rows.reserve(nn + 2); batch.reserve(F.beams.n / 4 + 1); rowIx.resize(nn + 1); pairNear.reserve(F.pairs.n); pairDepth.reserve(F.pairs.n); own.reserve(256); caps.reserve(F.beams.n + 2 * m->wheels.n); capUsed.reserve(caps.cap); near_.reserve(2048);
+  pull.reserve(all);
+  beamLength.resize(F.beams.n); ib.reserve(all); rows.reserve(nn + 2); batch.reserve(F.beams.n / 4 + 1); rowIx.resize(nn + 1); pairNear.reserve(F.pairs.n); pairDepth.reserve(F.pairs.n); own.reserve(256); caps.reserve(F.beams.n + 2 * m->wheels.n); capUsed.reserve(caps.cap); near_.reserve(2048);
   place({0, 0, 0}, {}, {});
 }
 
@@ -117,7 +118,7 @@ double Vehicle::potential(v3 g) const {
   for (int i = 0; i < M.carriers.n; ++i) G(carrier[i], M.carriers[i].mass);
   E += suspensionEnergy() + flexEnergy();
   for (int i = 0; i < M.wheels.n; ++i) E += tire[i].E;
-  for (int i = 0; i < M.power.nCoup; ++i) { float th = s->pt.cs[i].th; E += 0.5 * M.power.stiffness(s->pt, i) * th * th; }
+  E += M.power.twistEnergy(s->pt);
   return E;
 }
 

@@ -115,7 +115,7 @@ void bikeFrame(FrameKit& f) {
   f.names({{h, "steeringHead"}, {pv, "swingArmPivot"}, {st, "seat"}, {tl, "tail"}, {nose, "nose"}, {bars, "handlebar"}, {pegs, "footrest"}, {body, "rider"}, {feet, "riderFeet"}, {en, "engine"}});
   f.beam(h, st, spine, alloy, {0, 0, 1}, E); f.beam(h, pv, spine, alloy, {0, 0, 1}, E); f.beam(st, pv, spine, alloy, {1, 0, 0}, E); f.beam(st, tl, sub, 300e6f); f.beam(pv, tl, sub, 300e6f); f.beam(h, nose, sub, 300e6f); for (int sd = 0; sd < 2; ++sd) { f.beam(bars + sd, h, sub, 300e6f); f.beam(pegs + sd, pv, sub, 300e6f); }
   f.joint(en, h, kMount, 5e6f, 4e3f, 4e4f); f.joint(en, pv, kMount, 6e6f, 4e3f, 5e4f); f.joint(en, st, kMount, 4e6f, 3e3f, 4e4f);
-  f.joint(body, st, kBond, 4e5f, 6e2f, 5.5e3f); f.joint(body, h, kBond, 1.5e5f, 2e2f, 2.5e3f); f.joint(feet, st, kMount, 4e5f, 3e2f, 6e3f); f.joint(feet, pv, kMount, 4e5f, 3e2f, 6e3f);
+  f.joint(body, st, kBond, 4e5f, 6e2f, 5.5e3f); f.joint(body, h, kBond, 1.5e5f, 2e2f, 4e3f); f.joint(feet, st, kMount, 4e5f, 3e2f, 6e3f); f.joint(feet, pv, kMount, 4e5f, 3e2f, 6e3f);
 }
 
 }  // namespace sh

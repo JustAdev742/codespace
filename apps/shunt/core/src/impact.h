@@ -1,8 +1,14 @@
 // Data of the impact solver (impact.cpp): one step of a car that is hitting something, cut into short explicit substeps.
 #pragma once
 #include "blocksolver.h"
+#include "pull.h"
 
 namespace sh {
+
+// By how much a brake eases its pull [N m], its hub's rate, and over the step so far: impulse and work on the hub.
+// A brake through the substeps: its torque on the hub beyond what the driveline has found, the rate of the hub then, their sum and work
+// so far; the speed of the wheel, by how much faster it has turned on average than before the step, and the twist between both.
+struct BrakeEase { float now, w, sum, work, spin, faster, twist; bool slips; };
 
 // A body during an impact: awake node, cluster of nodes or wheel carrier. Its velocity is kept apart, in Vehicle::iu.
 struct ImpactBody {
@@ -10,7 +16,7 @@ struct ImpactBody {
   m3 iI, W;                                    // inverse inertia in body axes and in world axes
   v3 L, spin;                                  // angular momentum with the wheels on it; that of the wheels alone in body axes
   float im, ij;                                // inverse mass, largest inverse inertia
-  bool round;                                  // same inertia about every axis: L, R and W are not used
+  bool round;                                  // same inertia about every axis: L and R are not used, nor is W
   int32_t busy, now;                           // contacts that pushed it in the last substep and in this one
 };
 // A node as the frame elements see it. Rows of four so that four nodes transpose into vectors.
@@ -30,6 +36,6 @@ struct BeamBatch {
 };
 // Members of two cars that may touch: an end is a point fixed to a body.
 struct Capsule { v3 l0, l1, p0, p1, lo, hi; float r0, r1; int16_t b0, b1, n0, n1, id; bool used; };   // n0, n1: end nodes, -1 for a wheel
-struct FramePair { int16_t i, j; float pressed, push; v3 at; };      // how far the two are pressed together now [m]; impulse [N s] and place
+struct FramePair { int16_t i, j; float pressed, push; v3 at; float k; };      // how far the two are pressed together now [m]; impulse [N s] and place; the spring that held them last [N/m]
 
 }  // namespace sh
