@@ -66,6 +66,9 @@ struct SkinPoint {              // contact point on the outer surface
 struct SkinTri { int16_t a, b, c; };
 struct NodePair { int16_t a, b; float gap; };   // nodes that may collide; gap = distance at contact
 
+struct Hung { v3 x; float m; v3 J; };          // place, mass and moments of inertia about the model axes
+struct Hanger { int a, b; v3 ra, rb, d; bool turns; float k; };   // from a to b (nodes, then hung bodies), arms, direction; whether it resists turning about d
+
 struct Structure {
   Array<NodeDef> nodes; Array<BeamDef> beams; Array<SkinPoint> skin; Array<SkinTri> tris; Array<NodePair> pairs;
   Array<int32_t> adjStart, adjBeam;             // beams at each node
@@ -76,7 +79,9 @@ struct Structure {
   explicit Structure(const Allocator* al) : nodes(al), beams(al), skin(al), tris(al), pairs(al), adjStart(al), adjBeam(al), rank(al) {}
   void finish();                                // fills everything that follows from nodes and beams
   float fastest() const;                        // highest natural frequency with every node free [rad/s]
-  void limit(float h);                          // softens the stiffest members until explicit substeps of h are stable
+  // Softens the stiffest members and hangers until explicit substeps of h are stable. A hanger is a spring to a body that is not
+  // part of the frame, or between two such: the suspension with its wheel carriers.
+  void limit(float h, const Hung* hung = nullptr, int nHung = 0, Hanger* hanger = nullptr, int nHanger = 0);
 };
 
 struct ClusterState {                           // a rigid group of nodes; cluster 0 is the chassis

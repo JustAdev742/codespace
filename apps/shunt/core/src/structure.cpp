@@ -42,26 +42,34 @@ void Structure::finish() {
 namespace {
 // Rayleigh quotient of the free structure: power iteration on M^-1 K about the undeformed shape.
 struct Modes {
-  const Structure& F; Array<BeamB> J; Array<v3> u, w, f, t; Array<float> e;
-  explicit Modes(const Structure& F_) : F(F_), J(F_.nodes.al), u(F_.nodes.al), w(F_.nodes.al), f(F_.nodes.al), t(F_.nodes.al), e(F_.nodes.al) {
-    const int n = F.nodes.n; J.resize(F.beams.n); e.resize(3 * F.beams.n); u.resize(n); w.resize(n); f.resize(n); t.resize(n);
+  const Structure& F; const Hung* B; int nB; const Hanger* H; int nH; Array<BeamB> J; Array<v3> u, w, f, t; Array<float> e;
+  Modes(const Structure& F_, const Hung* b, int nb, const Hanger* g, int ng) : F(F_), B(b), nB(nb), H(g), nH(ng), J(F_.nodes.al), u(F_.nodes.al), w(F_.nodes.al), f(F_.nodes.al), t(F_.nodes.al), e(F_.nodes.al) {
+    const int n = F.nodes.n + nB; J.resize(F.beams.n); e.resize(3 * F.beams.n + nH); u.resize(n); w.resize(n); f.resize(n); t.resize(n);
     for (int i = 0; i < F.beams.n; ++i) {
       const BeamDef& D = F.beams[i]; BeamState S; const v3 xa = F.nodes[D.a].x, xb = F.nodes[D.b].x; beamInit(D, S, xa, xb);
       const BeamFrame A{rotate(S.qa, {0, 1, 0}), rotate(S.qa, {0, 0, 1})}; float d[6], L; v3 x; beamDeform(xb - xa, A, A, S.L0, d, J[i], x, L);
     }
     for (int i = 0; i < n; ++i) { u[i] = {fsin(i * 1.3f), fcos(i * 2.1f), fsin(i * 0.7f)}; w[i] = {fcos(i * 3.0f), fsin(i * 4.0f), fcos(i * 5.0f)}; }
   }
-  float run(int passes) {                                    // leaves in e the energy of each member: axial, twist, bending
-    const int n = F.nodes.n; double top = 0;
+  float run(int passes) {                                    // leaves in e the energy of each member (axial, twist, bending) and hanger
+    const int nf = F.nodes.n, n = nf + nB; double top = 0;
     for (int it = 0; it < passes; ++it) {
       for (int i = 0; i < n; ++i) f[i] = t[i] = {0, 0, 0};
       for (int i = 0; i < F.beams.n; ++i) {
-        const BeamDef& D = F.beams[i]; const BeamB& B = J[i]; const v3 dv = u[D.b] - u[D.a]; float d[6], s[6];
-        for (int k = 0; k < 6; ++k) d[k] = dot(B.p[k], dv) + dot(B.ta[k], w[D.a]) + dot(B.tb[k], w[D.b]);
+        const BeamDef& D = F.beams[i]; const BeamB& q = J[i]; const v3 dv = u[D.b] - u[D.a]; float d[6], s[6];
+        for (int k = 0; k < 6; ++k) d[k] = dot(q.p[k], dv) + dot(q.ta[k], w[D.a]) + dot(q.tb[k], w[D.b]);
         beamStress(D.k, d, s); e[3 * i] = d[0] * s[0]; e[3 * i + 1] = d[1] * s[1]; e[3 * i + 2] = d[2] * s[2] + d[3] * s[3] + d[4] * s[4] + d[5] * s[5];
-        for (int k = 0; k < 6; ++k) { f[D.b] += B.p[k] * s[k]; f[D.a] -= B.p[k] * s[k]; t[D.a] += B.ta[k] * s[k]; t[D.b] += B.tb[k] * s[k]; }
+        for (int k = 0; k < 6; ++k) { f[D.b] += q.p[k] * s[k]; f[D.a] -= q.p[k] * s[k]; t[D.a] += q.ta[k] * s[k]; t[D.b] += q.tb[k] * s[k]; }
       }
-      double sum = 0; for (int i = 0; i < n; ++i) { u[i] = f[i] * (1 / F.nodes[i].m); w[i] = t[i] * (1 / F.nodes[i].J); sum += F.nodes[i].m * (double)len2(u[i]) + F.nodes[i].J * (double)len2(w[i]); }
+      for (int i = 0; i < nH; ++i) {
+        const Hanger& g = H[i]; const float x = g.turns ? dot(g.d, w[g.b] - w[g.a]) : dot(g.d, u[g.b] + cross(w[g.b], g.rb) - u[g.a] - cross(w[g.a], g.ra)); const v3 q = g.d * (g.k * x); e[3 * F.beams.n + i] = g.k * x * x;
+        if (!g.turns) { f[g.b] += q; f[g.a] -= q; }
+        t[g.b] += g.turns ? q : cross(g.rb, q); t[g.a] -= g.turns ? q : cross(g.ra, q);
+      }
+      double sum = 0; for (int i = 0; i < n; ++i) {
+        const float m = i < nf ? F.nodes[i].m : B[i - nf].m; const v3 I = i < nf ? v3{F.nodes[i].J, F.nodes[i].J, F.nodes[i].J} : B[i - nf].J;
+        u[i] = f[i] * (1 / m); w[i] = {t[i].x / I.x, t[i].y / I.y, t[i].z / I.z}; sum += m * (double)len2(u[i]) + (double)dot(t[i], w[i]);
+      }
       top = std::sqrt(sum); if (!(top > 0)) return 0;
       const float q = (float)(1 / top); for (int i = 0; i < n; ++i) { u[i] *= q; w[i] *= q; }
     }
@@ -70,19 +78,31 @@ struct Modes {
 };
 }  // namespace
 
-float Structure::fastest() const { return beams.n ? Modes(*this).run(400) : 0; }
+float Structure::fastest() const { return beams.n ? Modes(*this, nullptr, 0, nullptr, 0).run(400) : 0; }
 
 // Explicit steps of length h need every natural frequency below 2 / h. The fastest modes are stretching waves between
 // neighbouring nodes, far above anything that shapes a crash: a member reaches its strength after a millimetre either way.
-void Structure::limit(float h) {
-  const float most = 1.45f / h; Modes M(*this); substep = h;
+void Structure::limit(float h, const Hung* hung, int nHung, Hanger* hanger, int nHanger) {
+  const float most = 1.45f / h; Modes M(*this, hung, nHung, hanger, nHanger); substep = h;
+  // Left and right are treated alike, or the car would pull to one side.
+  const int nb = nodes.n + nHung, ne = beams.n + nHanger; Array<int16_t> twin(nodes.al), other(nodes.al); twin.resize(nb); other.resize(ne);
+  auto place = [&](int i) { return i < nodes.n ? nodes[i].x : hung[i - nodes.n].x; }; auto flip = [](v3 v) { return v3{v.x, -v.y, v.z}; };
+  for (int i = 0; i < nb; ++i) { twin[i] = (int16_t)i; for (int j = 0; j < nb; ++j) if ((i < nodes.n) == (j < nodes.n) && len2(place(j) - flip(place(i))) < 1e-6f) twin[i] = (int16_t)j; }
+  for (int i = 0; i < ne; ++i) {
+    other[i] = (int16_t)i;
+    if (i < beams.n) { for (int j = 0; j < beams.n; ++j) if ((beams[j].a == twin[beams[i].a] && beams[j].b == twin[beams[i].b]) || (beams[j].a == twin[beams[i].b] && beams[j].b == twin[beams[i].a])) other[i] = (int16_t)j; continue; }
+    const Hanger& g = hanger[i - beams.n]; for (int j = 0; j < nHanger; ++j) {
+      const Hanger& o = hanger[j]; const float along = absf(dot(o.d, flip(g.d)));
+      if (o.turns == g.turns && along > 0.999f && ((o.a == twin[g.a] && o.b == twin[g.b] && len2(o.ra - flip(g.ra)) < 1e-6f) || (o.a == twin[g.b] && o.b == twin[g.a] && len2(o.ra - flip(g.rb)) < 1e-6f))) other[i] = (int16_t)(beams.n + j);
+    }
+  }
   for (int pass = 0; pass < 400; ++pass) {
     const float top = M.run(pass ? 25 : 200); if (top <= most) { if (M.run(200) <= most) break; continue; }
     float worst = 0; for (float x : M.e) worst = maxf(worst, x);
-    const float r = maxf(sq(most / top) * 0.98f, 0.5f);
+    const float r = maxf(sq(most / top) * 0.98f, 0.5f); const auto by = [&](int c, int d) { return 1 - (1 - r) * std::sqrt(maxf(maxf(M.e[c], M.e[d]) / worst, 0.0f)); };
+    for (int i = 0; i < nHanger; ++i) hanger[i].k *= by(3 * beams.n + i, 3 * beams.n + other[beams.n + i] - beams.n);
     for (int i = 0; i < beams.n; ++i) {
-      BeamStiffness& k = beams[i].k; const auto by = [&](int c) { const float x = M.e[3 * i + c] / worst; return 1 - (1 - r) * std::sqrt(maxf(x, 0.0f)); };
-      k.a *= by(0); k.t *= by(1); const float b = by(2); k.ya *= b; k.yb *= b; k.yc *= b; k.za *= b; k.zb *= b; k.zc *= b;
+      BeamStiffness& k = beams[i].k; const int o = other[i]; k.a *= by(3 * i, 3 * o); k.t *= by(3 * i + 1, 3 * o + 1); const float b = by(3 * i + 2, 3 * o + 2); k.ya *= b; k.yb *= b; k.yc *= b; k.za *= b; k.zb *= b; k.zc *= b;
     }
   }
 }

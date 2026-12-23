@@ -162,7 +162,7 @@ struct SuspRow {
   float cx, kx;                                            // damping and stiffness between the two of a pair
   float q, lin, f, give, kt, kxt;                          // at the present iterate: force without and with giving way, rate of giving way, tangents
   float dq, kd, kxd, assumed;                              // for Newton's method: step, tangent minus (c + kh), extra force the linear solution assumed
-  float x, x0, bent, soft, fd, plastic, damped;            // for the impact solver: stretch now and when the row was set up, yielding since then [m], share of the damping it can use, damping force, energies [J]
+  float x, x0, bent, flow, soft, fd, plastic, damped;      // for the impact solver: stretch now and when the row was set up, yielding since then and in this substep [m], share of the damping it can use, damping force, energies [J]
 };
 
 struct Vehicle {

@@ -233,10 +233,13 @@ void Vehicle::impactMove(float h) {
 // Suspension rows keep their direction until the parts have moved by more than a few millimetres; meanwhile their stretch
 // follows from how far the bodies have moved.
 void Vehicle::rowsBegin(float h) {
+  // Dampers that share a body may together do no more in a substep than bring it to rest.
+  float load[BlockSys::kMaxN]; for (int b = 0; b < ib.n; ++b) load[b] = 0;
+  for (const SuspRow& a : ap) for (int i = 0; i < a.r.n; ++i) { const ImpactBody& b = ib[a.r.blk[i]]; load[a.r.blk[i]] += (a.c + absf(a.cx)) * h * (len2(a.r.J[i].lin()) * b.im + len2(a.r.J[i].ang()) * b.ij); }
   for (SuspRow& a : ap) {
-    a.x = a.x0 = rowRate(a.r, im.d); a.bent = a.plastic = a.damped = a.fd = a.give = 0; float light = 0;
-    for (int i = 0; i < a.r.n; ++i) { const ImpactBody& b = ib[a.r.blk[i]]; light += len2(a.r.J[i].lin()) * b.im + len2(a.r.J[i].ang()) * b.ij; }
-    a.soft = 1 / maxf(1.0f, a.c * h * light / 0.5f);
+    a.x = a.x0 = rowRate(a.r, im.d); a.bent = a.flow = a.plastic = a.damped = a.fd = a.give = 0;
+    float most = 0; for (int i = 0; i < a.r.n; ++i) most = maxf(most, load[a.r.blk[i]]);
+    a.soft = 1 / maxf(1.0f, 2 * most);
   }
 }
 void Vehicle::rowsEnd() {
@@ -269,14 +272,17 @@ void Vehicle::relink(float h) {
 // `last`: only book the last substep.
 void Vehicle::rowsForce(float h, bool last) {
   const float ahead = wk.ahead;                                                // el and d belong to the poses in wk
-  for (SuspRow& a : ap) { const float q = rowRate(a.r, iu.d); a.damped -= a.fd * 0.5f * (a.q + q) * h; a.q = q; if (!last) a.x = rowRate(a.r, im.d); }
+  for (SuspRow& a : ap) { const float q = rowRate(a.r, iu.d); a.damped -= a.fd * (0.5f * (a.q + q) * h - a.flow); a.q = q; if (!last) a.x = rowRate(a.r, im.d); }
   if (last) return;
   auto stretch = [&](const SuspRow& a) { return a.rate * ahead - (a.x - a.x0) + a.bent; };
   for (int i = 0; i < ap.n; ++i) {
     SuspRow& a = ap[i]; const float k = a.kh / wk.h; float el = a.el + k * stretch(a); a.fd = a.d - a.c * (a.q - a.rate);
     if (a.pair) { const SuspRow& b = ap[i + a.pair]; el += a.kx / wk.h * stretch(b); a.fd -= a.cx * (b.q - b.rate); }
-    a.fd = clampf(a.fd * a.soft, -a.cap, a.cap); float f = el + a.fd;
-    if (absf(f) > a.cap && k > 0) { const float sg = signf(f), over = (absf(f) - a.cap) / k; a.bent -= sg * over; a.plastic += (a.cap - sg * a.fd) * over; f = sg * a.cap; }
+    a.fd *= a.soft; a.flow = 0; float f = el + a.fd;
+    if (absf(f) > a.cap) {                                                     // spring and damper in series with the part that bends, as in beamsForce()
+      const float sg = signf(f); if (k > 0) { const float over = (absf(f) - a.cap) / (k + a.c * a.soft / h); a.flow = -sg * over; a.bent += a.flow; el -= sg * k * over; a.plastic += a.cap * over; }
+      f = sg * a.cap; a.fd = f - el;
+    }
     rowPush(a.r, f, ig.d);
   }
 }
@@ -437,6 +443,10 @@ void feel(Vehicle& v, float force, v3 at) { Telemetry& T = v.s->tel; T.contactFo
 // Takes `n` cars through one step.
 void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int nMet, float dt) {
   float sub = 2.5e-4f; for (int k = 0; k < n; ++k) if (car[k]->m->frame.substep > 0) sub = minf(sub, car[k]->m->frame.substep);
+  // Nothing may run more than 15 mm into anything else in one substep, down to a third of the usual length.
+  float fast = 0; for (int k = 0; k < nMet; ++k) fast = maxf(fast, len(met[k].a->s->chassis().v - met[k].b->s->chassis().v));
+  for (int k = 0; k < n; ++k) for (const Contact& c : car[k]->con) fast = maxf(fast, -dot(c.v0, c.n));
+  sub = maxf(sub / 3, minf(sub, 0.015f / maxf(fast, 1.0f)));
   const int count = maxi(1, (int)std::ceil(dt / sub - 1e-3f)); const float h = dt / count;
   for (int k = 0; k < n; ++k) { car[k]->impactBegin(h); car[k]->newton = 0; }
   for (int k = 0; k < n; ++k) for (CarContact& t : car[k]->bumps) { t.c.sum = {0, 0, 0}; t.c.push = t.c.all = 0; }

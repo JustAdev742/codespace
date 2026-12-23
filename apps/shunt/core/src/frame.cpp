@@ -137,22 +137,23 @@ struct Framer {
   // Scales node masses so that the structure has the mass and centre of mass of the vehicle file, and its moments of
   // inertia as closely as the layout allows. Of all distributions that do, this takes the one nearest to the estimate
   // in the sense of maximum entropy: m' = m exp(l . g(x)), with g linear in position and in the squares of the
-  // coordinates. The six multipliers l come from Newton's method on a convex function, so masses stay positive.
+  // coordinates, and half of the estimate as the least a node can weigh. The six multipliers l come from Newton's method on a
+  // convex function.
   void masses() {
     const int n = F.nodes.n; float tot = 0, fixed = 0; for (auto& d : F.nodes) { if (d.kind == kNodeEngine) fixed += d.m; else tot += d.m; }
     const float sc = (m.mass - fixed) / tot; Array<float> w0(F.nodes.al); w0.resize(n);
     for (int i = 0; i < n; ++i) { NodeDef& d = F.nodes[i]; if (d.kind != kNodeEngine) d.m *= sc; if (d.J < 0) d.J = 0.012f * d.m; else if (d.kind == kNodePanel) d.J *= sc; w0[i] = d.m; }
     v3 I{m.inertia.c0.x, m.inertia.c1.y, m.inertia.c2.z}; float Jt = 0; for (auto& d : F.nodes) Jt += d.J;
     const double want[6] = {m.mass, 0, 0, 0.5 * (I.y + I.z - I.x - Jt), 0.5 * (I.x + I.z - I.y - Jt), 0.5 * (I.x + I.y - I.z - Jt)}, scale[6] = {m.mass, 0.5 * m.mass, 0.2 * m.mass, want[3], want[4], want[5]};
-    double l[6] = {}, soft[6] = {0, 0, 0, 0.35, 0.35, 0.35};
+    double l[6] = {}, soft[6] = {0, 1e-3, 1e-3, 0.35, 0.35, 0.35}; constexpr float kLeast = 0.5f;
     auto g = [&](const NodeDef& d, double* o) { v3 r = d.x - m.com; o[0] = 1; o[1] = r.x; o[2] = r.z; o[3] = (double)r.x * r.x; o[4] = (double)r.y * r.y; o[5] = (double)r.z * r.z; for (int i = 0; i < 6; ++i) o[i] *= m.mass / scale[i]; };
     for (int it = 0; it < 60; ++it) {
       double A[6][7] = {}; for (int i = 0; i < 6; ++i) { A[i][6] = want[i] / scale[i] - soft[i] * l[i]; A[i][i] = soft[i] + 1e-12; }
-      for (int k2 = 0; k2 < n; ++k2) { const NodeDef& d = F.nodes[k2]; double v[6]; g(d, v); double w = d.m / m.mass; for (int i = 0; i < 6; ++i) { A[i][6] -= w * v[i]; if (d.kind != kNodeEngine) for (int j = 0; j < 6; ++j) A[i][j] += w * v[i] * v[j]; } }
+      for (int k2 = 0; k2 < n; ++k2) { const NodeDef& d = F.nodes[k2]; double v[6]; g(d, v); double w = d.m / m.mass; for (int i = 0; i < 6; ++i) { A[i][6] -= w * v[i]; if (d.kind != kNodeEngine) for (int j = 0; j < 6; ++j) A[i][j] += (w - kLeast * w0[k2] / m.mass) * v[i] * v[j]; } }
       for (int c = 0; c < 6; ++c) { int p = c; for (int r = c + 1; r < 6; ++r) if (std::fabs(A[r][c]) > std::fabs(A[p][c])) p = r; for (int j = 0; j < 7; ++j) { double t = A[c][j]; A[c][j] = A[p][j]; A[p][j] = t; } for (int r = 0; r < 6; ++r) if (r != c && A[c][c] != 0) { double f = A[r][c] / A[c][c]; for (int j = c; j < 7; ++j) A[r][j] -= f * A[c][j]; } }
       double big = 0; for (int i = 0; i < 6; ++i) big = std::fmax(big, std::fabs(A[i][6] / A[i][i])); double step = big > 0.3 ? 0.3 / big : 1;
       for (int i = 0; i < 6; ++i) l[i] += step * A[i][6] / A[i][i];
-      for (int k2 = 0; k2 < n; ++k2) { NodeDef& d = F.nodes[k2]; if (d.kind == kNodeEngine) continue; double v[6], u = 0; g(d, v); for (int i = 0; i < 6; ++i) u += l[i] * v[i]; d.m = w0[k2] * (float)dexp(u); }
+      for (int k2 = 0; k2 < n; ++k2) { NodeDef& d = F.nodes[k2]; if (d.kind == kNodeEngine) continue; double v[6], u = 0; g(d, v); for (int i = 0; i < 6; ++i) u += l[i] * v[i]; d.m = w0[k2] * (kLeast + (1 - kLeast) * (float)dexp(u)); }
       if (big < 1e-6) break;
     }
     // The chassis is what its nodes add up to.
@@ -175,6 +176,24 @@ struct Framer {
     auto near_ = [&](v3 r) { int best = -1; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) { if (F.nodes[i].kind != kNodeBody || i == F.anchor || F.nodes[i].x.z > r.z + 0.45f) continue; v3 q = F.nodes[i].x - r; q.y *= 0.7f; float d = len2(q); if (d < bd) { bd = d; best = i; } } return best; };
     auto fix = [&](Attach& a) { if (a.body < 0) a.node = near_(a.r); };
     for (auto& e : m.links) { fix(e.a); fix(e.b); } for (auto& e : m.sliders) fix(e.a); for (auto& e : m.bushes) { fix(e.a); fix(e.b); } for (auto& e : m.struts) { fix(e.a); fix(e.b); } for (auto& e : m.arbs) { fix(e.aL); fix(e.aR); fix(e.bL); fix(e.bR); }
+  }
+
+  // Members and suspension joints no stiffer than the substeps of the impact solver can follow.
+  void stiffness() {
+    const int nn = F.nodes.n; Array<Hung> hung(F.nodes.al); Array<Hanger> g(F.nodes.al); for (auto& c : m.carriers) hung.push({c.x, c.mass, c.inertia});
+    auto add = [&](const Attach& a, const Attach& b, v3 d, bool turns, float k) {
+      auto body = [&](const Attach& q) { return q.body >= 0 ? nn + q.body : (int)q.node; }; auto arm = [&](const Attach& q) { return q.body >= 0 ? q.r : q.r - F.nodes[q.node].x; };
+      g.push({body(a), body(b), arm(a), arm(b), d, turns, k});
+    };
+    auto at = [&](const Attach& q) { return q.body >= 0 ? m.carriers[q.body].x + q.r : q.r; }; auto less = [&](float& k, float& c, float to) { c *= to / k; k = to; };
+    const v3 axis[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    for (auto& l : m.links) add(l.a, l.b, norm(at(l.b) - at(l.a)), false, l.k);
+    for (auto& l : m.sliders) { Attach b; b.body = l.body; b.r = l.body >= 0 ? at(l.a) - m.carriers[l.body].x : l.a.r; if (l.body < 0) b.node = l.a.node; const v3 u = perp(l.axis); add(l.a, b, u, false, l.k); add(l.a, b, cross(l.axis, u), false, l.k); }
+    for (auto& l : m.bushes) for (int k = 0; k < 3; ++k) { add(l.a, l.b, axis[k], false, l.k[k]); add(l.a, l.b, axis[k], true, l.kr[k]); }
+    F.limit(kSubstep, hung.d, hung.n, g.d, g.n);
+    int i = 0; for (auto& l : m.links) less(l.k, l.c, g[i++].k);
+    for (auto& l : m.sliders) { less(l.k, l.c, minf(g[i].k, g[i + 1].k)); i += 2; }
+    for (auto& l : m.bushes) for (int k = 0; k < 3; ++k) { if (l.k[k] > 0) less(l.k[k], l.c[k], g[i].k); if (l.kr[k] > 0) less(l.kr[k], l.cr[k], g[i + 1].k); i += 2; }
   }
 
   // ---- skin: a box of points shrunk onto the body surface by casting rays towards the car's spine -------------
@@ -227,7 +246,7 @@ struct Framer {
 void generateFrame(const Spec& s, Model& m) {
   Framer f(s, m);
   if (s.style == kKartBody || s.style == kBuggy || s.style == kMotorcycle) f.tubes(); else f.unibody();
-  f.masses(); f.mounts(); m.frame.finish(); m.frame.limit(kSubstep); f.wheelPairs();
+  f.masses(); f.mounts(); m.frame.finish(); f.stiffness(); f.wheelPairs();
   BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body);
 }
 

@@ -89,13 +89,13 @@ void Vehicle::beginSuspension() {
   }
   for (int i = 0; i < M.bushes.n; ++i) {
     const BushDef& L = M.bushes[i]; if (bush[i].broken) continue;
-    const Joint a = jointAt(L.a), b = jointAt(L.b); const m3 ax = axesAt(L.a); const v3 dx = b.p - a.p, dv = b.v - a.v, axis[3] = {ax.c0, ax.c1, ax.c2};
+    const Joint a = jointAt(L.a), b = jointAt(L.b); const m3 ax = axesAt(L.a); const v3 dx = b.p - a.p; quat qa, qb; v3 wa, wb; spinAt(L.a, qa, wa); spinAt(L.b, qb, wb); const v3 dv = b.v - a.v - cross(wa, dx), axis[3] = {ax.c0, ax.c1, ax.c2};
     for (int k = 0; k < 3; ++k) if (L.k[k] > 0) {
-      const v3 d = axis[k]; const float e = dot(dx, d) - bush[i].off[k], rate = dot(dv, d); Row r; r.end(a.blk, a.r, d, -1); r.end(b.blk, b.r, d, 1);
+      const v3 d = axis[k]; const float e = dot(dx, d) - bush[i].off[k], rate = dot(dv, d); Row r; r.end(a.blk, a.r + dx, d, -1); r.end(b.blk, b.r, d, 1);      // the axes turn with a, so a is held where b is
       applyRow(r, -L.k[k] * e, -L.c[k] * rate, rate, L.c[k], L.k[k], L.yield, kRowBush, i, k);
     }
     if (L.kr.x > 0 || L.kr.y > 0 || L.kr.z > 0) {
-      quat qa, qb; v3 wa, wb; spinAt(L.a, qa, wa); spinAt(L.b, qb, wb); const v3 th = rotvec(qb * conj(qa)), dw = wb - wa;
+      const v3 th = rotvec(qb * conj(qa)), dw = wb - wa;
       for (int k = 0; k < 3; ++k) if (L.kr[k] > 0) {
         const v3 d = axis[k]; const float e = dot(th, d) - bush[i].turn[k], rate = dot(dw, d);
         Row r; r.n = 2; r.blk[0] = a.blk; r.J[0].set({0, 0, 0}, -d); r.blk[1] = b.blk; r.J[1].set({0, 0, 0}, d);
