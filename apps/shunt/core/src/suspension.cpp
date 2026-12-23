@@ -13,6 +13,7 @@ namespace sh {
 namespace {
 constexpr float kHardening = 0.02f;
 constexpr float kJointDrag = 2.0f;            // friction of a ball joint [N m]; workshop manuals ask for a turning torque of 1 to 3.5 N m
+constexpr float kBushTwist = 1.2f;            // a rubber bushing or a clamped spring that is turned this far has torn [rad]
 constexpr int32_t kTearing = 2;               // value of `broken` between the solve that broke a part and the end of the step
 float dotRow(const Row& r, const Vec6* y) {
   float q = 0; for (int i = 0; i < r.n; ++i) q += hsum(load4(r.J[i].v) * load4(y[r.blk[i]].v) + load4(r.J[i].v + 4) * load4(y[r.blk[i]].v + 4)); return q;
@@ -96,9 +97,14 @@ void Vehicle::beginSuspension() {
       applyRow(r, -L.k[k] * e, -L.c[k] * rate, rate, L.c[k], L.k[k], L.yield, kRowBush, i, k);
     }
     if (L.kr.x > 0 || L.kr.y > 0 || L.kr.z > 0) {
-      const v3 th = rotvec(qb * conj(qa)), dw = wb - wa;
+      // Turning at dw changes the rotation vector th at J dw, with J the inverse of the left Jacobian of SO(3) (e.g. Chirikjian,
+      // Stochastic Models, Information Theory, and Lie Groups 2, 2012, section 10.6). The moment has to be the transpose of that
+      // to be the slope of the stored energy; along th alone it would do work on a part that hangs from its bushing far turned.
+      quat qr = qb * conj(qa); if (qr.w < 0) qr = {-qr.x, -qr.y, -qr.z, -qr.w}; const v3 th = rotvec(qr), dw = wb - wa; const float t2 = len2(th), half = 0.5f * std::sqrt(t2);
+      if (t2 > sq(kBushTwist)) bush[i].broken = kTearing;
+      const float curl = t2 > 1e-3f ? (1 - half * qr.w / len({qr.x, qr.y, qr.z})) / t2 : 1.0f / 12;
       for (int k = 0; k < 3; ++k) if (L.kr[k] > 0) {
-        const v3 d = axis[k]; const float e = dot(th, d) - bush[i].turn[k], rate = dot(dw, d);
+        const v3 n = axis[k], tn = cross(th, n), d = n + tn * 0.5f + cross(th, tn) * curl; const float e = dot(th, n) - bush[i].turn[k], rate = dot(dw, d);
         Row r; r.n = 2; r.blk[0] = a.blk; r.J[0].set({0, 0, 0}, -d); r.blk[1] = b.blk; r.J[1].set({0, 0, 0}, d);
         applyRow(r, -L.kr[k] * e, -L.cr[k] * rate, rate, L.cr[k], L.kr[k], L.yieldTurn, kRowBush, i, 3 + k);
       }

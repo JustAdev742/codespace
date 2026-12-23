@@ -32,16 +32,46 @@ BodyState Vehicle::nodeWorld(int i) const {
   const ClusterState& c = s->cl[n.cluster]; BodyState o; o.p = worldOf(c, n.b.p); o.q = c.b.q * n.b.q; o.w = c.b.w; o.v = c.b.v + cross(c.b.w, o.p - c.b.p); return o;
 }
 
+// Takes a node out of its cluster. The cluster has to be refreshed afterwards.
+void Vehicle::wakeNode(int i) {
+  NodeState& N = node[i]; const BodyState b = nodeWorld(i); N.cluster = -1; N.touch = 0; N.b = b; N.u = b.v; N.o = b.w; N.calm = 0; N.still = 0;
+}
 void Vehicle::wakeWanted() {
   const Structure& F = m->frame; bool any = false; uint32_t touched = 0;
   for (int i = 0; i < F.nodes.n; ++i) if (node[i].want) {
     node[i].want = 0;
     if (node[i].cluster < 0 || i == F.anchor) continue;
-    BodyState b = nodeWorld(i); touched |= 1u << node[i].cluster; node[i].cluster = -1; node[i].touch = 0; node[i].b = b; node[i].u = b.v; node[i].o = b.w; node[i].calm = 0; node[i].still = 0; any = true;
+    touched |= 1u << node[i].cluster; wakeNode(i); any = true;
   }
   if (!any) return;
   for (int c = 0; c < kMaxClusters; ++c) if (touched >> c & 1) refreshCluster(c);
   topoDirty = true; ++s->shape;
+}
+
+// A cluster is one rigid piece only as long as intact members between its own nodes hold it together. When some have torn or the
+// nodes between two halves have woken up, each half becomes a cluster of its own. Every piece carries on with the rigid motion
+// it had, so this changes neither momentum nor energy.
+void Vehicle::splitClusters() {
+  const Structure& F = m->frame; const int n = F.nodes.n; uint8_t seen[BlockSys::kMaxN] = {}; int16_t found[BlockSys::kMaxN]; bool any = false;
+  const auto piece = [&](int from) {                                           // everything in the cluster of `from` that hangs together with it
+    const int c = node[from].cluster; int size = 1; found[0] = (int16_t)from; seen[from] = 1;
+    for (int k = 0; k < size; ++k) for (int i = found[k], a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) {
+      const BeamDef& D = F.beams[F.adjBeam[a]]; const int j = D.a == i ? D.b : D.a; if (beam[F.adjBeam[a]].broken || seen[j] || node[j].cluster != c) continue;
+      seen[j] = 1; found[size++] = (int16_t)j;
+    }
+    return size;
+  };
+  uint32_t kept = 0, changed = 0; if (n) { piece(F.anchor); kept = 1; }
+  for (int i = 0; i < n; ++i) if (!seen[i] && node[i].cluster >= 0) {
+    const int c = node[i].cluster, size = piece(i); if (!(kept >> c & 1)) { kept |= 1u << c; continue; }      // the first piece stays what it was
+    int id = -1; if (size > 1) for (int k = 1; k < kMaxClusters && id < 0; ++k) if (!s->cl[k].alive) id = k;
+    if (id >= 0) { s->cl[id] = s->cl[c]; kept |= 1u << id; changed |= 1u << id; }
+    for (int k = 0; k < size; ++k) if (id >= 0) node[found[k]].cluster = id; else wakeNode(found[k]);           // single nodes, and pieces for which there is no cluster left
+    changed |= 1u << c; any = true;
+  }
+  if (!any) return;
+  for (int c = 0; c < kMaxClusters; ++c) if (changed >> c & 1) refreshCluster(c);
+  ++s->shape;
 }
 
 // Joins a set of nodes and whole clusters into cluster `id`. Linear and angular momentum are kept exactly, and so is
@@ -199,7 +229,8 @@ v3 Vehicle::skinModel(int i) const {           // point of cluster 0 in its own 
 }
 void Vehicle::refreshSkin() {
   const Structure& F = m->frame;
-  for (int i = 0; i < F.skin.n; ++i) { v3 x = skinModel(i); sk[0][i] = x.x; sk[1][i] = x.y; sk[2][i] = x.z; }
+  skinLo = {1e30f, 1e30f, 1e30f}; skinHi = -skinLo;
+  for (int i = 0; i < F.skin.n; ++i) { v3 x = skinModel(i); sk[0][i] = x.x; sk[1][i] = x.y; sk[2][i] = x.z; skinLo = vmin(skinLo, x); skinHi = vmax(skinHi, x); }
   skinDirty = false;
 }
 

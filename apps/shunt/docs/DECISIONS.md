@@ -113,3 +113,40 @@ Three things had kept wrecks awake for good, and all three were missing or wrong
 The ratio now closes in on its target at 8 per second instead of jumping to the full rate. The jump
 took so much momentum out of the engine at once that it could spin a front wheel, and whether it did
 depended on the timestep: 0-100 km/h differed by 3 % between 400 and 800 Hz, now by 0.7 %.
+
+## 16. What a wreck does after the crash
+Forty random crashes were followed for 24 s after the impact and the energy books compared before and
+after. Every one that did not balance had a cause in the model, and each cause got its own fix:
+- **Bushing moment.** The moment of a rotational bushing acted along the rotation vector. That is the
+  slope of its stored energy only near zero, so an axle hanging from one bushing swung for ever. It now
+  uses the transposed inverse Jacobian of SO(3) (Chirikjian 2012, section 10.6). A bushing turned by
+  more than 1.2 rad has torn.
+- **Free turning.** Loose parts use the energy-momentum rule of section 11 from 0.01 rad per step on,
+  not from 0.1: a tumbling axle had gained up to 12 % in three seconds.
+- **Clusters that came apart.** Rigid clusters are split into the pieces that intact members still
+  connect (`splitClusters`). Before, two unconnected pieces could move as one, and joining them to
+  another cluster later lost mass.
+- **Parts folded into each other.** Contacts between parts of one car keep what was pressed into them
+  when the impact solver stops and starts, as contacts between two cars already did.
+- **Rows during fast swings.** The impact solver sets the suspension rows up again when an end has moved
+  8 mm, counting the half step they look ahead. The implicit solver hands a car over to the impact
+  solver while an attached wheel carrier turns by more than 0.06 rad per step against the body.
+- **Tire load at large camber.** The deflection was measured in the plane of the wheel but the load
+  acted along the ground's normal. The two agree only while the wheel is upright; at 65 degrees of camber
+  the tire made 45 W out of nothing. The deflection is now measured along the normal and the load acts
+  through the deepest point of the crown, so load and moment are the exact slope of the stored energy
+  (test `tire.load_is_the_slope_of_the_stored_energy`).
+- **Rolling friction of panels.** Loose panels roll on a 10 mm contact patch, and a loose carrier may
+  not gain energy from its contacts in a step.
+What remains is loose wheels that roll and topple: within 1.5 % of the energy before the crash.
+
+## 17. Which ground a car looks at
+A car gathers the triangles around itself once and reuses them until it leaves the box. Three cases need
+more than that. Pieces thrown clear of the car, and everything on ground made of more triangles than fit
+the list (512), ask for the ground next to them point by point; wheels then have a list each. A list that
+overflows says so (`TriSoup::full`) and is never used as if it were complete. Before, parts of a wreck
+fell through fine height fields.
+
+## 18. Warm start of the tire brush
+The carcass solve starts from the last step's deflection rates and stops when the residual is below
+0.5 N + 2e-4 of the load. Results change in the sixth digit, and it halves the iterations.

@@ -9,6 +9,7 @@ namespace sh {
 
 namespace {
 // Hub bearings and pads that rub on the disc: 1 to 5 N m on a car's wheel whose brakes hold 1500 to 3000 N m.
+constexpr float kSwing = 0.06f;                // a wheel carrier that turns by more than this against the car in one step needs shorter ones [rad]
 constexpr float kHubDrag = 0.0012f;
 m3 worldInertia(const m3& R, const m3& I) { return R * I * transpose(R); }
 }  // namespace
@@ -53,21 +54,27 @@ void Vehicle::begin(const World& w, float dt) {
   VehicleState& S = *s; const Model& M = *m;
   wk.dt = dt; wk.h = wk.ahead = 0.5f * dt; wk.strong = clampf(M.mass / 1300, 0.12f, 8.0f); wk.impact = false; con.n = 0;
   ++S.tick; if (topoWanted) { topoDirty = true; topoWanted = false; }
-  wakeWanted(); settle(dt); if (topoDirty) rebuild();
-  wk.impact = nLive > 0 && M.frame.substep > 0;                                // awake structure of a car always moves in short substeps
+  wakeWanted(); if (topoDirty) splitClusters(); settle(dt); if (topoDirty) rebuild();
+  // Awake structure always moves in short substeps. So does a car with a torn wheel carrier that swings about: joints this
+  // stiff follow a long step only as long as what they hold turns little in it.
+  bool swings = false; for (int i = 0; i < M.carriers.n; ++i) swings |= !carrierLoose(i) && len2(carrier[i].w - S.chassis().w) > sq(kSwing / dt);
+  wk.impact = (nLive > 0 || swings) && M.frame.substep > 0;
   S.tel.contactForce = 0; S.tel.contacts = 0;
 
   const float h = wk.h;
   auto middle = [&](const BodyState& b) { Pose o; o.p = b.p + b.v * h; o.q = integrate(b.q, b.w * h); o.R = tomat(o.q); o.v = b.v; o.w = b.w; return o; };
-  for (int i = 0; i < M.carriers.n; ++i) wk.P[i] = middle(carrier[i]);
+  for (int i = 0; i < M.carriers.n; ++i) { wk.P[i] = middle(carrier[i]); if (carrierLoose(i)) wk.L0[i] = momentum(i); }
+  wk.shoved = 0;
   for (int c = 0; c < kMaxClusters; ++c) if (S.cl[c].alive) wk.CP[c] = middle(S.cl[c].b);
-  wk.v0 = S.chassis().v; wk.fwd = wk.CP[0].R.c0; wk.left = wk.CP[0].R.c1; wk.up = wk.CP[0].R.c2;
+  wk.v0 = S.chassis().v; wk.fwd = wk.CP[0].R.c0; wk.left = wk.CP[0].R.c1; wk.up = wk.CP[0].R.c2; wk.below = norm(w.gravity, {0, 0, -1});
 
   if (wk.impact) for (int b = 0; b < sys.n; ++b) sys.x[b].zero(); else sys.clear();
   beginMasses(w); addWrench(clBlk[0], pushF, pushT);
-  drive(w); gatherWorld(w); beginTires(w); beginAero(w);
+  drive(w); if (skinDirty) refreshSkin(); gatherWorld(w); beginTires(w); beginAero(w);
   ext.n = sys.n; std::memcpy((void*)ext.d, sys.x.d, sizeof(Vec6) * (size_t)sys.n);
-  beginSuspension(); placeSkin(); touchWorld(w); touchStrays(w); touchWheels(w);
+  beginSuspension();
+  skinPlaced = false; if (nSkinLive || nBare || strayPt.n) placeSkin(); else placeBox({1e30f, 1e30f, 1e30f}, {-1e30f, -1e30f, -1e30f});
+  nTris = TriSoup::kMax + kStrayMax * stray.n; touchWorld(w); touchStrays(w); touchWheels(w);
 }
 
 void Vehicle::beginMasses(const World& w) {
@@ -97,21 +104,31 @@ void Vehicle::drive(const World&) {
 }
 
 // Triangles are gathered in a box that is reused until its owner leaves it.
+bool Vehicle::knows(const Around& a, v3 c, v3 e) const {
+  const v3 off = c - tof(a.c - s->origin); return a.h.x >= 0 && absf(off.x) + e.x <= a.h.x && absf(off.y) + e.y <= a.h.y && absf(off.z) + e.z <= a.h.z;
+}
 void Vehicle::look(const World& w, Around& a, v3 c, v3 e, v3 v, bool bodies) {
-  const v3 off = c - tof(a.c - s->origin);
-  if (a.h.x >= 0 && absf(off.x) + e.x <= a.h.x && absf(off.y) + e.y <= a.h.y && absf(off.z) + e.z <= a.h.z && !bodies) return;
+  if (knows(a, c, e) && !bodies) return;
   const float pad = 0.35f + len(v) * 0.03f; a.c = s->origin + (c + v * 0.02f); a.h = e + v3{pad, pad, pad};
-  a.soup.n = 0; w.gather(s->origin, a.c, a.h, a.soup); if (bodies) w.gatherBodies(s->origin, a.c, a.h, a.soup);
+  a.soup.reset(c); w.gather(s->origin, a.c, a.h, a.soup); if (bodies) w.gatherBodies(s->origin, a.c, a.h, a.soup);
 }
 void Vehicle::gatherWorld(const World& w) {
   const Model& M = *m; const BodyState& B = s->chassis(); const bool bodies = w.bodies.n > 0;
   const v3 half = (M.boundsHi - M.boundsLo) * 0.5f, c = B.p + rotate(B.q, (M.boundsHi + M.boundsLo) * 0.5f - s->cl[0].ref), f = wk.fwd, l = wk.left, u = wk.up;
   const v3 e{absf(f.x) * half.x + absf(l.x) * half.y + absf(u.x) * half.z, absf(f.y) * half.x + absf(l.y) * half.y + absf(u.y) * half.z, absf(f.z) * half.x + absf(l.z) * half.y + absf(u.z) * half.z};
-  v3 lo = c - e, hi = c + e; const v3 far{4, 4, 4}, r{0.1f, 0.1f, 0.1f};
+  v3 lo = c - e, hi = c + e; const v3 far{1, 1, 1}, r{0.1f, 0.1f, 0.1f};
   for (int k = 0; k < nAwake; ++k) { const v3 p = node[awake[k]].b.p; lo = vmin(lo, vmax(p - r, c - e - far)); hi = vmax(hi, vmin(p + r, c + e + far)); }       // structure that is on its way out
-  look(w, around, (lo + hi) * 0.5f, (hi - lo) * 0.5f, B.v, bodies);
+  // Usually one box for the whole car will do. Where the ground is made of so many triangles that they do not fit, each wheel
+  // looks for its own and the body only asks what reaches up to it; and if that is still too much, each point looks for itself.
+  const v3 g = (skinHi - skinLo) * 0.5f + r, mid = B.p + rotate(B.q, (skinHi + skinLo) * 0.5f - s->cl[0].ref);
+  const v3 b{absf(f.x) * g.x + absf(l.x) * g.y + absf(u.x) * g.z, absf(f.y) * g.x + absf(l.y) * g.y + absf(u.y) * g.z, absf(f.z) * g.x + absf(l.z) * g.y + absf(u.z) * g.z};
+  if (!around.dense || bodies || !knows(around, mid, b)) {
+    if (around.dense) { around.dense = false; around.h = {-1, -1, -1}; }
+    look(w, around, (lo + hi) * 0.5f, (hi - lo) * 0.5f, B.v, bodies);
+    if (around.soup.full) { around.dense = true; around.h = {-1, -1, -1}; look(w, around, mid, b, B.v, bodies); if (around.soup.full) around.soup.n = 0; }
+  }
   for (int k = 1; k < kMaxClusters; ++k) if (s->cl[k].alive) look(w, stray[k - 1], s->cl[k].b.p, {strayR[k], strayR[k], strayR[k]}, s->cl[k].b.v, bodies);
-  for (int i = 0; i < M.wheels.n; ++i) if (partOf(i) >= 0) { const float R = M.tires[M.wheels[i].tire].R0 + 0.2f; look(w, stray[partOf(i)], carrier[M.wheels[i].carrier].p, {R, R, R}, carrier[M.wheels[i].carrier].v, bodies); }
+  for (int i = 0; i < M.wheels.n; ++i) if (partOf(i) >= 0) { const float R = M.tires[M.wheels[i].tire].R0 + 0.2f; const BodyState& c = carrier[M.wheels[i].carrier]; look(w, stray[partOf(i)], c.p + rotate(c.q, M.wheels[i].r), {R, R, R}, c.v, bodies); }
 }
 
 // Tires and driveline are solved together: the tires predict how their torque changes with wheel speed, the driveline finds
@@ -125,7 +142,7 @@ void Vehicle::beginTires(const World& w) {
       ax = rotate(fromAxisAngle({0, 0, 1}, fatan(t / (absf(den) < 0.2f ? 0.2f : den)) - S.tel.Mz[i] * 2.0e-5f), ax);
     }
     S.steered[i] = ax; wk.axis[i] = C.R * ax;
-    TireInput& t = wk.ti[i]; const v3 r = C.R * W.r; t.dt = dt; t.J = W.J; t.axis = wk.axis[i]; t.down = -wk.up; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = across(C.w, t.axis);
+    TireInput& t = wk.ti[i]; const v3 r = C.R * W.r; t.dt = dt; t.J = W.J; t.axis = wk.axis[i]; t.down = carrierLoose(W.carrier) ? wk.below : -wk.up; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = across(C.w, t.axis);
     tireContact(td, tire[i], t, w, soupOf(i), S.origin, tw[i]);
     tirePredict(td, tire[i], t, S.pt.w[i], tw[i]);
     wl[i].T0 = tw[i].spinTorque; wl[i].dT = tw[i].dTdw; wl[i].roll = tw[i].rollRes; wl[i].J = W.J;
@@ -177,8 +194,8 @@ void Vehicle::finish(const World& w) {
   VehicleState& S = *s; const Model& M = *m; const float dt = wk.dt; BodyState& B0 = S.chassis(); const v3 before = wk.v0;
   if (!wk.impact) { finishSuspension(); finishContacts(w); shiftSkinMarks(); }
   // Angular momentum is carried along exactly. For a wheel carrier (c >= 0) it includes the spin of its wheels: the solver has
-  // seen their gyroscopic torque at the predicted spin, which is replaced here by the real change. A part that tumbles by more
-  // than a tenth of a radian per step turns freely in small steps between two half kicks.
+  // seen their gyroscopic torque at the predicted spin, which is replaced here by the real change. A part that tumbles (more than
+  // a hundredth of a radian per step) turns freely between two half kicks, in steps of at most a tenth of a radian.
   auto advance = [&](BodyState& b, const Vec6& y, const m3& Imid, const m3& I, int c) {
     const m3 R0 = tomat(b.q), J = inverse(I); v3 spin{0, 0, 0}, kick = Imid * (y.ang() * 2.0f), w = b.w + y.ang();
     for (int i = 0; c >= 0 && i < M.wheels.n; ++i) if (M.wheels[i].carrier == c) {
@@ -186,7 +203,7 @@ void Vehicle::finish(const World& w) {
     }
     const v3 L = R0 * (I * tmul(R0, b.w) + spin); b.p += (b.v + y.lin()) * dt; b.v += y.lin() * 2.0f;
     const auto rate = [&](const quat& q, v3 all) { return rotate(q, J * (unrotate(q, all) - spin)); };
-    if (len2(w) * dt * dt < sq(0.1f)) b.q = integrate(b.q, w * dt);
+    if (len2(w) * dt * dt < sq(0.01f)) b.q = integrate(b.q, w * dt);
     else {
       const v3 half = L + kick * 0.5f; const int n = mini(1 + (int)(len(rate(b.q, half)) * dt / 0.1f), 64);
       for (int i = 0; i < n; ++i) turnFree(b.q, half, spin, J, dt / n);
@@ -198,7 +215,7 @@ void Vehicle::finish(const World& w) {
     nodesAdvance(dt); if (nLive) beamFinish(dt);
     for (int i = 0; i < M.carriers.n; ++i) { const CarrierDef& c = M.carriers[i]; advance(carrier[i], sys.x[i], wk.IK[i], mdiag(c.inertia.x, c.inertia.y, c.inertia.z), i); }
   }
-  finishTires(w); scrape(); rubJoints(); tearSuspension(); damage(dt);
+  finishTires(w); if (S.loose) calmLoose(w); scrape(); rubJoints(); tearSuspension(); damage(dt);
 
   Telemetry& T = S.tel; S.accel = (B0.v - before) * (1 / dt);
   const v3 g = tmul(wk.CP[0].R, S.accel - w.gravity); const float lp = minf(dt * 60, 1.0f);
@@ -239,7 +256,7 @@ void Vehicle::finishTires(const World& w) {
     const float vx = t.contact ? dot(in.vel, t.fwd) : 0, vy = t.contact ? dot(in.vel, t.lat) : 0;
     T.slipAngle[i] = absf(vx) > 0.5f ? fatan2(vy, absf(vx)) : 0; T.slipRatio[i] = t.contact ? -t.slip[0] / maxf(absf(vx), 0.5f) : 0;
     T.onGround[i] = t.contact; T.surface[i] = t.contact ? (uint8_t)t.rib[t.rib[1].on ? 1 : (t.rib[0].on ? 0 : 2)].surface : 0;
-    T.patch[i] = in.hub + (t.contact ? t.p : wk.up * -M.tires[W.tire].R0); T.patchN[i] = t.contact ? t.n : wk.up;
+    T.patch[i] = in.hub + (t.contact ? t.p : in.down * M.tires[W.tire].R0); T.patchN[i] = t.contact ? t.n : wk.up;
     T.compression[i] = dot(carrier[W.carrier].p + rotate(carrier[W.carrier].q, W.r) - S.chassis().p, wk.up) - (M.carriers[W.carrier].x.z + W.r.z - S.cl[0].ref.z);
   }
 }

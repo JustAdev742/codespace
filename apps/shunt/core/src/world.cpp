@@ -96,6 +96,14 @@ int World::addBody(const Body& b) {
 static SH_INLINE bool overlap(v3 alo, v3 ahi, v3 blo, v3 bhi) {
   return alo.x <= bhi.x && ahi.x >= blo.x && alo.y <= bhi.y && ahi.y >= blo.y && alo.z <= bhi.z && ahi.z >= blo.z;
 }
+void TriSoup::squeeze(const Tri& x) {
+  full = true; if (!keep) return;
+  const auto away = [&](const Tri& q) {                                        // squared distance from the focus to the box around the triangle
+    const v3 b = q.a + q.e1, c = q.a + q.e2, lo = vmin(q.a, vmin(b, c)), hi = vmax(q.a, vmax(b, c)); return len2(vmax(vmax(lo - focus, focus - hi), {0, 0, 0}));
+  };
+  float most = away(x); int worst = -1; for (int i = 0; i < n; ++i) if (const float d = away(t[i]); d > most) { most = d; worst = i; }
+  if (worst >= 0) t[worst] = x;
+}
 static void addTri(TriSoup& o, v3 a, v3 b, v3 c, int body, int surface) {
   v3 e1 = b - a, e2 = c - a, n = cross(e1, e2);
   float l = len(n);

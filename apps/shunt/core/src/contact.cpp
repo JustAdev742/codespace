@@ -75,7 +75,7 @@ void Vehicle::rest(Contact& c, float distance, float* pressed) const { c.pressed
 
 // Positions of all skin points in the middle of the step, and of awake structure nodes behind them, as spheres.
 void Vehicle::placeSkin() {
-  const Structure& F = m->frame; const float h = wk.h; if (skinDirty) refreshSkin();
+  const Structure& F = m->frame; const float h = wk.h; skinPlaced = true;
   const int ns = F.skin.n, n4 = (ns + 3) & ~3, np = n4 + nBare; float *px = sp[0].d, *py = sp[1].d, *pz = sp[2].d, *pr = sp[3].d;
   const m3& R = wk.CP[0].R; const v3 o = wk.CP[0].p - R * s->cl[0].ref;       // as if they all sat on the chassis, four at a time
   for (int i = 0; i < ns; i += 4) {
@@ -98,9 +98,20 @@ void Vehicle::placeSkin() {
     const NodeState& N = node[bare[k]]; const v3 p = k < nAwake ? N.b.p + N.b.v * h : nodeAt(bare[k]); const float r = maxf(F.nodes[bare[k]].r - N.crush, 0.0f); const v3 e{r, r, r};
     const int i = n4 + k; px[i] = p.x; py[i] = p.y; pz[i] = p.z; pr[i] = r; lo = vmin(lo, p - e); hi = vmax(hi, p + e);
   }
+  // Pieces that have been thrown out of the box in which the car knows the ground look for it on their own, see touchAlone().
+  farPt.n = 0; const v3 mid = tof(around.c - s->origin), in = around.soup.full ? v3{-1, -1, -1} : around.h - v3{0.1f, 0.1f, 0.1f};
+  const auto out = [&](int i) { return absf(px[i] - mid.x) > in.x || absf(py[i] - mid.y) > in.y || absf(pz[i] - mid.z) > in.z; };
+  if (around.soup.full) { for (int i = 0; i < ns; ++i) if (!skinOff[i]) farPt.d[farPt.n++] = (int16_t)(-1 - i); }
+  else for (int k = 0; k < nSkinLive; ++k) if (!skinOff[skinLive[k]] && out(skinLive[k])) farPt.d[farPt.n++] = (int16_t)(-1 - skinLive[k]);
+  for (int k = 0; k < (around.soup.full ? nBare : nAwake); ++k) if (out(n4 + k)) farPt.d[farPt.n++] = (int16_t)k;
   for (int i = np; i & 3; ++i) { px[i] = py[i] = pz[i] = 1e18f; pr[i] = 0; }
   for (int i = ns; i < n4; ++i) { px[i] = py[i] = pz[i] = 1e18f; }
-  liveLo = lo; liveHi = hi;
+  placeBox(lo, hi);
+}
+
+// Bounds of the car, given those of its awake structure.
+void Vehicle::placeBox(v3 lo, v3 hi) {
+  const m3& R = wk.CP[0].R; liveLo = lo; liveHi = hi;
   // Within a step, a blow from behind can throw a light part as fast as the fastest part of the car moves now. Surfaces within
   // that reach are watched too.
   float top = 0; if (wk.impact) { for (int k = 0; k < nAwake; ++k) top = maxf(top, len2(node[awake[k]].b.v)); for (const ClusterState& q : s->cl) if (q.alive) top = maxf(top, len2(q.b.v)); }
@@ -110,6 +121,23 @@ void Vehicle::placeSkin() {
   const v3 e{absf(f.x) * half.x + absf(l.x) * half.y + absf(u.x) * half.z, absf(f.y) * half.x + absf(l.y) * half.y + absf(u.y) * half.z, absf(f.z) * half.x + absf(l.z) * half.y + absf(u.z) * half.z};
   s->boxLo = vmin(lo, c - e); s->boxHi = vmax(hi, c + e);
 }
+
+// Structure behind a surface that will be hit within three steps wakes up.
+constexpr float kWakeSpeed = 1.2f, kWakeSteps = 3;
+
+namespace {
+// A box around part of the car, and how far from it a triangle may be to matter in this step.
+struct SkinBox {
+  v3 c, half, x, y, z, e;                      // centre; half extents along the axes x, y, z and along those of the world
+  SkinBox(v3 centre, v3 h, v3 ax, v3 ay, v3 az) : c(centre), half(h), x(ax * h.x), y(ay * h.y), z(az * h.z) { e = {absf(x.x) + absf(y.x) + absf(z.x), absf(x.y) + absf(y.y) + absf(z.y), absf(x.z) + absf(y.z) + absf(z.z)}; }
+  // look: distance in front of the triangle at which points count; far: distance they may travel sideways until they meet it.
+  bool meets(const Tri& T, float look, float far) const {
+    const float d = dot(T.n, c - T.a), ext = absf(dot(T.n, x)) + absf(dot(T.n, y)) + absf(dot(T.n, z)); if (d > ext + look + 0.002f || d < -ext - 1.0f) return false;
+    const v3 lo = c - e - v3{far, far, far}, hi = c + e + v3{far, far, far}, B = T.a + T.e1, C = T.a + T.e2;
+    return minf(T.a.x, minf(B.x, C.x)) < hi.x && maxf(T.a.x, maxf(B.x, C.x)) > lo.x && minf(T.a.y, minf(B.y, C.y)) < hi.y && maxf(T.a.y, maxf(B.y, C.y)) > lo.y && minf(T.a.z, minf(B.z, C.z)) < hi.z && maxf(T.a.z, maxf(B.z, C.z)) > lo.z;
+  }
+};
+}  // namespace
 
 // The bodies that carry skin point i at p, and its velocity.
 v3 Vehicle::holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const {
@@ -123,21 +151,27 @@ v3 Vehicle::holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const {
 
 // Body against the world. Each point takes the triangle it is least deep in.
 void Vehicle::touchWorld(const World& w) {
-  const VehicleState& S = *s; const Model& M = *m; const Structure& F = M.frame; const float h = wk.h, dt = wk.dt; if (!F.skin.n) return;
+  VehicleState& S = *s; const Model& M = *m; const Structure& F = M.frame; const float h = wk.h, dt = wk.dt; if (!F.skin.n) return;
   const int ns = F.skin.n, n4 = (ns + 3) & ~3, np = n4 + nBare; const float *px = sp[0].d, *py = sp[1].d, *pz = sp[2].d, *pr = sp[3].d;
-  const v3 half = (M.boundsHi - M.boundsLo) * 0.5f, c = wk.CP[0].p + wk.CP[0].R * ((M.boundsHi + M.boundsLo) * 0.5f - S.cl[0].ref);
-  const v3 cl = (liveLo + liveHi) * 0.5f, hl = (liveHi - liveLo) * 0.5f; const float reach = len(half); const BodyState& B0 = S.chassis();
+  const BodyState& B0 = S.chassis(); const float reach = len(M.boundsHi - M.boundsLo) * 0.5f, turn = len(B0.w) * reach; const TriSoup& soup = around.soup;
+  const SkinBox box(wk.CP[0].p + wk.CP[0].R * ((skinHi + skinLo) * 0.5f - S.cl[0].ref), (skinHi - skinLo) * 0.5f, wk.fwd, wk.left, wk.up);
+  const auto lookAt = [&](const Tri& T, v3 vb) { const float speed = maxf(-dot(T.n, B0.v - vb) + turn, 0.0f); return maxf(speed > kWakeSpeed ? speed * kWakeSteps * dt : speed * h + 0.005f, wk.fling); };
+  const auto still = [&](const Tri& T) { return T.body >= 0 ? w.bodies[T.body].vel : v3{0, 0, 0}; };
+  if (!skinPlaced) {                                                           // an undamaged car that touches nothing: mostly nothing is in reach, and nobody needs to know where its skin is
+    bool any = S.skinMarks != 0 || soup.full; for (int t = 0; t < soup.n && !any; ++t) { const v3 vb = still(soup.t[t]); any = box.meets(soup.t[t], lookAt(soup.t[t], vb), 0.2f + (len(B0.v - vb) + turn) * 4 * dt); }
+    if (!any) return;
+    placeSkin();
+  }
+  S.skinMarks = 1;                                                             // shiftSkinMarks() takes it back if nothing touches
+  const auto slotOf = [&](int id) { return id < 0 ? -1 - id : n4 + id; };       // out of the way of the loop below
+  for (int k = 0; k < farPt.n; ++k) { const int i = slotOf(farPt[k]); farAt[k] = {px[i], py[i], pz[i]}; sp[0][i] = sp[1][i] = sp[2][i] = 1e18f; }
   for (int i = 0; i < np; ++i) skTri[i] = skTri2[i] = -1;
+  const bool loose = nSkinLive > 0 || nBare > 0; const SkinBox part((liveLo + liveHi) * 0.5f, loose ? (liveHi - liveLo) * 0.5f : v3{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1});
   const auto live = [&](int j) { return j >= n4 ? j - n4 < nAwake : node[F.skin[j].node[0]].cluster < 0; }; const float fling = wk.fling;
-  const float ahead = 3 * dt, wakeV = 1.2f;                                    // structure behind a surface that will be hit within three steps wakes up
-  const TriSoup& soup = around.soup;
+  const float ahead = kWakeSteps * dt, wakeV = kWakeSpeed;
   for (int t = 0; t < soup.n; ++t) {
-    const Tri& T = soup.t[t]; const v3 vb = T.body >= 0 ? w.bodies[T.body].vel : v3{0, 0, 0};
-    const float speed = maxf(-dot(T.n, B0.v - vb) + len(B0.w) * reach, 0.0f), look = maxf(speed > wakeV ? speed * ahead : speed * h + 0.005f, fling);
-    const float ext = absf(dot(T.n, wk.fwd)) * half.x + absf(dot(T.n, wk.left)) * half.y + absf(dot(T.n, wk.up)) * half.z, dc = dot(T.n, c - T.a);
-    bool close = dc < ext + 0.02f + look && dc > -ext - 1.0f;
-    if (!close && nAwake) { const float dl = dot(T.n, cl - T.a), el = absf(T.n.x) * hl.x + absf(T.n.y) * hl.y + absf(T.n.z) * hl.z; close = dl < el + look && dl > -el - 1.0f; }
-    if (!close) continue;
+    const Tri& T = soup.t[t]; const v3 vb = still(T); const float look = lookAt(T, vb), far = 0.7f + ((len(B0.v - vb) + turn) * dt + fling) * 4;      // points in touch may be 0.6 m behind
+    if (!box.meets(T, look, far) && !(loose && part.meets(T, look, far))) continue;
     const f4 nx = splat(T.n.x), ny = splat(T.n.y), nz = splat(T.n.z), off = splat(dot(T.n, T.a) + look);
     for (int i = 0; i < np; i += 4) {
       const int hit = movemask(lt(nx * load4(px + i) + ny * load4(py + i) + nz * load4(pz + i) - load4(pr + i), off));
@@ -162,18 +196,22 @@ void Vehicle::touchWorld(const World& w) {
       }
     }
   }
+  for (int k = 0; k < farPt.n; ++k) { const int i = slotOf(farPt[k]); sp[0][i] = farAt[k].x; sp[1][i] = farAt[k].y; sp[2][i] = farAt[k].z; farOut[i] = 1; }
   const auto further = [&](int i) { return skTri2[i] >= 0 && (skTri[i] < 0 || dot(triAt(skTri[i]).n, triAt(skTri2[i]).n) < 0.7f); };
   for (int i = 0; i < ns; ++i) {
-    if (skinOff[i]) continue;                                                  // on a part that has come off, see touchStrays()
+    if (skinOff[i] || farOut[i]) continue;                                     // on a part that has come off, see touchStrays(), or looked up on its own
     skinIn[i] = (uint8_t)((skinIn[i] & 2) | (skTri[i] >= 0 || skTri2[i] >= 0)); if (skTri[i] < 0) pressed[i] = 0;
     if (skTri[i] >= 0 && !skinHit(w, i, {px[i], py[i], pz[i]}, skTri[i], skGap[i])) break;
     if (further(i) && !skinHit(w, i, {px[i], py[i], pz[i]}, skTri2[i], skGap2[i], true)) break;
   }
   for (int k = 0; k < nBare; ++k) {                                            // structure that has come through the skin
-    const int i = n4 + k; NodeState& N = node[bare[k]]; N.touch = skTri[i] >= 0 || skTri2[i] >= 0; if (skTri[i] < 0) N.pressed = 0;
+    const int i = n4 + k; NodeState& N = node[bare[k]]; if (farOut[i]) continue;
+    N.touch = skTri[i] >= 0 || skTri2[i] >= 0; if (skTri[i] < 0) N.pressed = 0;
     if (skTri[i] >= 0 && !nodeHit(w, bare[k], {px[i], py[i], pz[i]}, pr[i], skTri[i], skGap[i])) break;
     if (further(i) && !nodeHit(w, bare[k], {px[i], py[i], pz[i]}, pr[i], skTri2[i], skGap2[i], true)) break;
   }
+  for (int16_t k : farPt) if (!touchAlone(w, k < 0 ? k : bare[k])) break;
+  for (int16_t id : farPt) farOut[slotOf(id)] = 0;
 }
 
 bool Vehicle::skinHit(const World& w, int i, v3 p, int tri, float gap, bool second) {
@@ -193,24 +231,50 @@ bool Vehicle::nodeHit(const World& w, int n, v3 p, float radius, int tri, float 
 
 // Parts that have come off and move as rigid pieces, wherever they are.
 void Vehicle::touchStrays(const World& w) {
-  const Structure& F = m->frame; const float h = wk.h;
   for (int16_t id : strayPt) {
-    const int i = -1 - id, n0 = id < 0 ? F.skin[i].node[0] : id, c = node[n0].cluster; if (c < 1) continue;
-    const TriSoup& soup = stray[c - 1].soup; const v3 p = id < 0 ? v3{sp[0][i], sp[1][i], sp[2][i]} : nodeAt(n0); const float r = id < 0 ? 0.0f : maxf(F.nodes[n0].r - node[n0].crush, 0.0f);
-    const Body3 b = bodyOf(n0); const v3 v = b.v + cross(b.w, p - b.p); const bool in = id < 0 ? skinIn[i] & 1 : node[n0].touch; int hit = -1, next = -1; float best = 1e9f, gap = 0, gap2 = wk.fling;
-    for (int t = 0; t < soup.n; ++t) {
-      const Tri& T = soup.t[t]; const float d = dot(T.n, p - T.a) - r; if (d > 0.6f || d < -0.8f) continue;
-      const float vn = dot(T.n, v - surfaceVelocity(w, *s, T, p)), d0 = d - vn * h, low = minf(d0, d + vn * h);
-      if (low >= 0 && d0 < gap2 && inside(T, p - T.a - T.n * d, 0.002f)) { gap2 = d0; next = t; }
-      if (low >= 0 || (d0 < -0.12f - r && !(in && d0 > -0.6f)) || -low > best) continue;
-      if (!inside(T, d0 > 0 ? p - T.a + v * (d / -vn) : p - T.a - T.n * d, 0.002f)) continue;
-      best = -low; hit = t; gap = d;
-    }
-    if (id < 0) { skinIn[i] = (uint8_t)((skinIn[i] & 2) | (hit >= 0 || next >= 0)); if (hit < 0) pressed[i] = 0; } else { node[n0].touch = hit >= 0 || next >= 0; if (hit < 0) node[n0].pressed = 0; }
-    const int first = TriSoup::kMax + kStrayMax * (c - 1);
-    if (hit >= 0 && (id < 0 ? !skinHit(w, i, p, first + hit, gap) : !nodeHit(w, n0, p, r, first + hit, gap))) break;
-    if (next >= 0 && (hit < 0 || dot(soup.t[hit].n, soup.t[next].n) < 0.7f) && (id < 0 ? !skinHit(w, i, p, first + next, gap2, true) : !nodeHit(w, n0, p, r, first + next, gap2, true))) break;
+    const int c = node[id < 0 ? m->frame.skin[-1 - id].node[0] : id].cluster; if (c < 1) continue;
+    const float r = id < 0 ? 0.0f : maxf(m->frame.nodes[id].r - node[id].crush, 0.0f); int hit, next; float gap, gap2; const TriSoup& soup = stray[c - 1].soup;
+    if (soup.full) { if (!touchAlone(w, id)) break; continue; }
+    const v3 p = nearest(w, id, soup, r, hit, gap, next, gap2); if (!touchAt(w, id, p, r, TriSoup::kMax + kStrayMax * (c - 1), hit, gap, next, gap2)) break;
   }
+}
+// The triangle that one point (id < 0: point -1 - id of the skin, else a node, a sphere of radius r) runs into in this step, and
+// the closest of those it could be thrown at.
+v3 Vehicle::nearest(const World& w, int id, const TriSoup& soup, float r, int& hit, float& gap, int& next, float& gap2) const {
+  const int i = -1 - id, n0 = id < 0 ? m->frame.skin[i].node[0] : id; const float h = wk.h; const v3 p = id < 0 ? v3{sp[0][i], sp[1][i], sp[2][i]} : nodeAt(n0);
+  const Body3 b = bodyOf(n0); const v3 v = b.v + cross(b.w, p - b.p); const bool in = id < 0 ? skinIn[i] & 1 : node[n0].touch; float best = 1e9f; hit = next = -1; gap = 0; gap2 = wk.fling;
+  for (int t = 0; t < soup.n; ++t) {
+    const Tri& T = soup.t[t]; const float d = dot(T.n, p - T.a) - r; if (d > 0.6f || d < -0.8f) continue;
+    const float vn = dot(T.n, v - surfaceVelocity(w, *s, T, p)), d0 = d - vn * h, low = minf(d0, d + vn * h);
+    if (low >= 0 && d0 < gap2 && inside(T, p - T.a - T.n * d, 0.002f)) { gap2 = d0; next = t; }
+    if (low >= 0 || (d0 < -0.12f - r && !(in && d0 > -0.6f)) || -low > best) continue;
+    if (!inside(T, d0 > 0 ? p - T.a + v * (d / -vn) : p - T.a - T.n * d, 0.002f)) continue;
+    best = -low; hit = t; gap = d;
+  }
+  if (hit >= 0 && next >= 0 && dot(soup.t[hit].n, soup.t[next].n) >= 0.7f) next = -1;
+  return p;
+}
+bool Vehicle::touchAt(const World& w, int id, v3 p, float r, int first, int hit, float gap, int next, float gap2) {
+  const int i = -1 - id; const bool any = hit >= 0 || next >= 0;
+  if (id < 0) { skinIn[i] = (uint8_t)((skinIn[i] & 2) | any); if (hit < 0) pressed[i] = 0; } else { node[id].touch = any; if (hit < 0) node[id].pressed = 0; }
+  if (hit >= 0 && (id < 0 ? !skinHit(w, i, p, first + hit, gap) : !nodeHit(w, id, p, r, first + hit, gap))) return false;
+  return next < 0 || (id < 0 ? skinHit(w, i, p, first + next, gap2, true) : nodeHit(w, id, p, r, first + next, gap2, true));
+}
+// One point that asks for the ground next to it, and keeps the one or two triangles it touches: pieces far from the car, and
+// everything where the ground is too fine for a common list. False when there is no room for more contacts.
+bool Vehicle::touchAlone(const World& w, int id) {
+  const Structure& F = m->frame; const int n0 = id < 0 ? F.skin[-1 - id].node[0] : id; const v3 p = id < 0 ? v3{sp[0][-1 - id], sp[1][-1 - id], sp[2][-1 - id]} : nodeAt(id);
+  const Body3 b0 = bodyOf(n0); const v3 v = b0.v + cross(b0.w, p - b0.p); const float r = id < 0 ? 0.0f : maxf(F.nodes[id].r - node[id].crush, 0.0f), go = len(v) * wk.dt;
+  const bool rigid = node[n0].cluster == 0; const float e = r + 0.15f + (rigid ? kWakeSteps : 1) * go + ((id < 0 ? skinIn[-1 - id] & 1 : node[id].touch) ? 0.3f : 0.0f);
+  TriSoup soup; soup.t = tris + nTris; soup.cap = kFarMax; soup.keep = true; soup.reset(p); const d3 at = s->origin + p; w.gather(s->origin, at, {e, e, e}, soup); if (w.bodies.n) w.gatherBodies(s->origin, at, {e, e, e}, soup);
+  int hit, next; float gap, gap2; nearest(w, id, soup, r, hit, gap, next, gap2);
+  if (rigid && hit < 0) for (int t = 0; t < soup.n; ++t) {                     // about to be hit, as in touchWorld()
+    const Tri& T = soup.t[t]; const float d = dot(T.n, p - T.a) - r, vn = dot(T.n, v - surfaceVelocity(w, *s, T, p)); if (d < 0 || vn > -kWakeSpeed || d > -vn * kWakeSteps * wk.dt || (T.body >= 0 && w.bodies[T.body].invMass > 1 / 150.0f) || !inside(T, p - T.a + v * (d / -vn), 0.002f)) continue;
+    if (id >= 0) node[id].want = 1; else { const Hold q = holdOf(-1 - id); for (int k = 0; k < q.n; ++k) node[q.node[k]].want = 1; }
+  }
+  Tri a, b; int n = 0; if (hit >= 0) a = soup.t[hit]; if (next >= 0) b = soup.t[next]; const int first = nTris;
+  if (hit >= 0) { tris[nTris++] = a; hit = n++; } if (next >= 0) { tris[nTris++] = b; next = n++; }
+  return touchAt(w, id, p, r, first, hit, gap, next, gap2);
 }
 
 // Wheels against walls, and wheels lying on their side: a cylinder with a soft tread around a hard rim. The tread model
@@ -219,7 +283,7 @@ void Vehicle::touchWheels(const World& w) {
   const Model& M = *m;
   for (int i = 0; i < M.wheels.n; ++i) {
     const WheelDef& W = M.wheels[i]; const TireDef& td = M.tires[W.tire]; const Pose& C = wk.P[W.carrier]; const v3 a = wk.axis[i], rh = C.R * W.r, hub = C.p + rh;
-    const v3 down = norm(-wk.up - a * dot(-wk.up, a), {0, 0, -1}); const float hw = td.width * 0.5f;
+    const v3 below = carrierLoose(W.carrier) ? wk.below : -wk.up, down = norm(below - a * dot(below, a), {0, 0, -1}); const float hw = td.width * 0.5f;
     const TriSoup& soup = soupOf(i); const int first = partOf(i) < 0 ? 0 : TriSoup::kMax + kStrayMax * partOf(i);
     for (int t = 0; t < soup.n; ++t) {
       const Tri& T = soup.t[t]; const float d = dot(T.n, hub - T.a); if (d > td.R0 + 0.3f + wk.fling || d < -0.1f || dot(T.n, down) < -0.26f) continue;
@@ -318,6 +382,7 @@ struct PointGrid {
 // Skin points of a against skin triangles of b. A point meets a triangle when it crosses it within this step. A point that was
 // already pressed in may be up to 0.3 m behind the surface and then belongs to the nearest triangle.
 void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store) {
+  if (!a.skinPlaced) a.placeSkin(); if (!b.skinPlaced) b.placeSkin();
   const Structure &FA = a.m->frame, &FB = b.m->frame; const float h = a.wk.h; const Overlap o(a, b); constexpr int kCap = PointGrid::kCap; constexpr float kDeep = 0.3f;
   v3 at[kCap], va[kCap]; float best[kCap], gap[kCap], u1[kCap], u2[kCap]; int16_t who[kCap], tri[kCap], fresh[kCap], held[kCap]; int count = 0, nf = 0, nh = 0; float top = 0;
   const v3 base = b.s->chassis().v; v3 lo{1e30f, 1e30f, 1e30f}, hi = -lo;
@@ -360,7 +425,7 @@ void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store) {
     c.v0 = a.holdSkin(id, p, c.a, c.asleep) - b.holdTriangle(T, w, p - o.shift, k.other); c.k = 2e5f * minf(a.wk.strong, b.wk.strong);
     c.Fy = q.Fy * a.paneLeft(id); c.room = 1e3f; c.damp = 0; c.mu = 0.4f;                       // room without limit: the point is given up when its dent is used up
     if (!(a.skinIn[id] & 2)) a.pressedCar[id] = 0;
-    a.rest(c, gap[j] - dot(c.v0, c.n) * h, &a.pressedCar[id]); a.skinIn[id] |= 4;      // becomes "touching" at the end of the step
+    a.rest(c, gap[j] - dot(c.v0, c.n) * h, &a.pressedCar[id]); a.skinIn[id] |= 4; a.s->skinMarks = 1;      // becomes "touching" at the end of the step
   }
 }
 
@@ -376,7 +441,7 @@ void Vehicle::applyContact(const Contact& c, float fn, float give, v3 impulse, f
       dent[c.id] += unrotate(q, c.n) * give; skinDirty = true; ++S.shape; const int p = m->frame.skin[c.id].panel; if (isPane(p) && len2(dent[c.id]) > sq(0.006f)) S.glass |= 1u << p;
     } else if (c.kind == kNodeWorld) node[c.id].crush += give;
   }
-  if (w) for (int i = 0; i < c.a.n; ++i) if (Lump& q = lump[c.a.blk[i]]; q.mass > 0) q.load += fn * wk.dt * absf(c.a.w[i]);
+  if (w) for (int i = 0; i < c.a.n; ++i) lump[c.a.blk[i]].load += fn * wk.dt * absf(c.a.w[i]);
   if (c.asleep && fn > 9000 * wk.strong && vn < -0.3f) { if (c.kind == kSkinWorld) wakeSkin(c.id); else if (c.kind == kNodeWorld) node[c.id].want = 1; }
   if (c.kind == kWheelWorld && c.k > 1e6f * 0.12f && fn > 4e4f * wk.strong) cutTire(c.id);
   if (w && c.tri >= 0 && triAt(c.tri).body >= 0 && nPush < kMaxPush) {
@@ -385,15 +450,49 @@ void Vehicle::applyContact(const Contact& c, float fn, float give, v3 impulse, f
 }
 
 // A lump of torn metal lies on its corners and edges, which its few contact points do not have: the ground pushes back off its
-// centre, by about half its radius of gyration, against whatever way it rolls or spins.
+// centre, by about half its radius of gyration, against whatever way it rolls or spins. A larger part rolls on panels that
+// buckle in and out under it, which costs as much as the ground pushing back 10 mm ahead of where it rests.
 void Vehicle::scrape() {
+  constexpr float kPanelRoll = 0.01f;
   auto rub = [&](BodyState& b, const m3& I, Lump& q) {
     const float w2 = len2(b.w); const v3 L = rotate(b.q, I * unrotate(b.q, b.w)); const float J = w2 > 1e-8f ? dot(L, b.w) / w2 : 0;      // about the axis it turns
-    if (J > 0) { const float cut = minf(0.5f * std::sqrt(J / q.mass) * q.load / (J * std::sqrt(w2)), 1.0f); s->led.contactFriction += 0.5 * (double)(J * w2) * (1 - sq(1 - cut)); b.w *= 1 - cut; }
+    if (J > 0) { const float arm = q.mass > 0 ? 0.5f * std::sqrt(J / q.mass) : kPanelRoll, cut = minf(arm * q.load / (J * std::sqrt(w2)), 1.0f); s->led.contactFriction += 0.5 * (double)(J * w2) * (1 - sq(1 - cut)); b.w *= 1 - cut; }
     q.load = 0;
   };
-  for (int c = 1; c < kMaxClusters; ++c) if (s->cl[c].alive && lump[clBlk[c]].load > 0) rub(s->cl[c].b, s->cl[c].I, lump[clBlk[c]]);
+  for (int i = 0; i < m->carriers.n; ++i) { if (carrierLoose(i) && lump[i].load > 0) { const v3 I = m->carriers[i].inertia; rub(carrier[i], mdiag(I.x, I.y, I.z), lump[i]); } lump[i].load = 0; }
+  for (int c = 0; c < kMaxClusters; ++c) if (s->cl[c].alive && lump[clBlk[c]].load > 0) rub(s->cl[c].b, s->cl[c].I, lump[clBlk[c]]);
   for (int k = 0; k < nAwake; ++k) if (Lump& q = lump[nodeBlk[awake[k]]]; q.load > 0) { const float J = m->frame.nodes[awake[k]].J; rub(node[awake[k]].b, mdiag(J, J, J), q); }
+}
+
+// Angular momentum of a wheel carrier with the wheels that turn on it, about its centre of mass.
+v3 Vehicle::momentum(int c) const {
+  const BodyState& b = carrier[c]; const v3 I = m->carriers[c].inertia, o = unrotate(b.q, b.w); v3 L{I.x * o.x, I.y * o.y, I.z * o.z};
+  for (int i = 0; i < m->wheels.n; ++i) if (m->wheels[i].carrier == c) L += s->steered[i] * (m->wheels[i].J * s->pt.w[i]); return rotate(b.q, L);
+}
+
+// A corner or an axle that has come off can tumble so fast that it turns through many degrees in one step, while its contacts
+// keep the place and direction they had when the step began. The error can add energy, which nothing in the ground could give.
+// So a loose part never leaves the ground with more energy than it came down with: if it would, what the ground did to it in
+// this step is scaled down until that holds.
+void Vehicle::calmLoose(const World& w) {
+  constexpr double kNoBudget = -1e30;
+  VehicleState& S = *s; const Model& M = *m; const float dt = wk.dt; uint32_t down = 0, moved = wk.shoved;
+  for (int i = 0; i < M.wheels.n; ++i) if (tw[i].contact) { down |= 1u << M.wheels[i].carrier; for (const RibContact& c : tw[i].rib) if (c.on && c.body >= 0) moved |= 1u << M.wheels[i].carrier; }
+  for (const Contact& c : con) if (c.kind == kWheelWorld) { down |= 1u << M.wheels[c.id].carrier; if (triAt(c.tri).body >= 0) moved |= 1u << M.wheels[c.id].carrier; }
+  for (int c = 0; c < M.carriers.n; ++c) {
+    if (!carrierLoose(c)) { S.budget[c] = kNoBudget; continue; }
+    BodyState& b = carrier[c]; const CarrierDef& D = M.carriers[c]; const v3 I = D.inertia, iI{1 / I.x, 1 / I.y, 1 / I.z}, o = unrotate(b.q, b.w); v3 spin{0, 0, 0};
+    double rest = -(double)D.mass * (w.gravity.x * (S.origin.x + b.p.x) + w.gravity.y * (S.origin.y + b.p.y) + w.gravity.z * (S.origin.z + b.p.z));      // energy that is not up for change: height and the spin of the wheels
+    for (int i = 0; i < M.wheels.n; ++i) if (M.wheels[i].carrier == c) { spin += S.steered[i] * (M.wheels[i].J * S.pt.w[i]); rest += 0.5 * M.wheels[i].J * sq(S.pt.w[i]); }
+    const double E = rest + 0.5 * D.mass * (double)len2(b.v) + 0.5 * (double)(I.x * o.x * o.x + I.y * o.y * o.y + I.z * o.z * o.z);
+    if (S.budget[c] == kNoBudget || !(down >> c & 1) || (moved >> c & 1)) { S.budget[c] = E; continue; }
+    const double over = E - S.budget[c]; if (over <= 1e-3 * (E - rest) + 0.1) { if (over < 0) S.budget[c] += over * minf(dt * 20, 1.0f); continue; }
+    const auto mul = [](v3 p, v3 q) { return v3{p.x * q.x, p.y * q.y, p.z * q.z}; };
+    const v3 v0 = wk.P[c].v + w.gravity * dt, j = b.v - v0, L0 = wk.L0[c], dL = momentum(c) - L0, p = unrotate(b.q, L0) - spin, d = unrotate(b.q, dL);
+    const double A = 0.5 * D.mass * (double)len2(j) + 0.5 * (double)dot(d, mul(iI, d)), B = D.mass * (double)dot(v0, j) + (double)dot(p, mul(iI, d)), C = 0.5 * D.mass * (double)len2(v0) + 0.5 * (double)dot(p, mul(iI, p)) + rest - S.budget[c];
+    const double disc = B * B - 4 * A * C; const float part = A > 0 ? clampf((float)((-B + (disc > 0 ? std::sqrt(disc) : 0.0)) / (2 * A)), 0, 1) : 0.0f;
+    b.v = v0 + j * part; b.w = rotate(b.q, mul(iI, p + d * part)); S.led.tireSlip += A * (1 - (double)part * part) + B * (1 - part);
+  }
 }
 
 // Books the energy that the contacts of an implicit step moved.
@@ -407,6 +506,9 @@ void Vehicle::finishContacts(const World& w) {
 }
 
 // Skin points that touched something in this step count as touching from now on (bit 0: world, bit 1: another car).
-void Vehicle::shiftSkinMarks() { for (int i = 0; i < m->frame.skin.n; ++i) skinIn[i] = (uint8_t)((skinIn[i] & 1) | (skinIn[i] >> 1 & 2)); }
+void Vehicle::shiftSkinMarks() {
+  if (!s->skinMarks) return;
+  uint8_t any = 0; for (int i = 0; i < m->frame.skin.n; ++i) any |= skinIn[i] = (uint8_t)((skinIn[i] & 1) | (skinIn[i] >> 1 & 2)); s->skinMarks = any != 0;
+}
 
 }  // namespace sh

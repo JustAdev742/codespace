@@ -111,9 +111,11 @@ struct Telemetry {                                         // refreshed every st
   v3 contactPoint;
 };
 
-constexpr int kMaxPresses = 192;
+constexpr int kMaxPresses = 192, kMaxOwnPresses = 128;
 constexpr float kSkinTears = 0.5f;             // a panel is torn when what holds it has moved this far apart [m]
 struct MemberPress { uint64_t key; float depth; };         // a member of this car pressed into one of another car: who, and how far [m]
+
+struct PartPress { int32_t pair; float depth; };            // two parts of this car pressed into each other: index in Structure::pairs, and how far [m]
 
 struct VehicleState {                                      // one memcpy-able block
   d3 origin;
@@ -133,8 +135,11 @@ struct VehicleState {                                      // one memcpy-able bl
   float hole; AirLoad air; uint32_t seen, seenAir;                  // hole in the radiator, 0 to 1; present drag and lift areas; the shape they belong to
   uint32_t loose, slack;                                   // bit per wheel carrier that has come off, and per anti-roll bar that has lost a drop link
   int32_t presses; MemberPress press[kMaxPresses];         // see carsForce() in impact.cpp
+  int32_t ownPresses; PartPress ownPress[kMaxOwnPresses];  // see impactForces()
   double crashEnergy;                                      // energy absorbed by bending and breaking so far [J]
+  double budget[kMaxWheels];                               // most energy a carrier that has come off may leave the ground with [J], from world height 0
   v3 boxLo, boxHi;                                         // bounds of the whole car in the last step
+  uint8_t skinMarks;                                       // whether any point of the skin touched something
   float quiet; Controls held; int32_t asleep;              // how long nothing has moved [s]; the controls meanwhile; whether the car sleeps
   WheelLoad ground[kMaxWheels];                            // what the tires asked of the driveline when it was last awake
   BodyState& chassis() { return cl[0].b; }
@@ -211,6 +216,7 @@ struct Vehicle {
   Array<NodeMid> mid; Array<int16_t> touched; int nTouched = 0; Array<BeamEval> evals; Array<Stress> assumed;
   Array<Block6> A0; Array<Vec6> b0, y0, dy; int newton = 0;   // Newton iterations in the last step
   Array<float> sk[3], sp[4], skBest, skGap, skGap2; Array<int16_t> skTri, skTri2; v3 liveLo, liveHi;   // bounds of awake structure
+  v3 skinLo, skinHi; bool skinPlaced = false;              // bounds of the skin in model axes; whether sp[] holds the points of this step
   Array<SuspRow> ap; Array<Contact> con; Array<CarContact> bumps;   // bumps: contacts with cars that come later in the group
   struct Pose { v3 p; quat q; m3 R; v3 v, w; };            // a body in the middle of the step
   struct Body3 { v3 p, v, w; int blk; };                   // the equation block that carries something
@@ -220,12 +226,13 @@ struct Vehicle {
     float fling;                                           // how far a part may be thrown within the step [m]
     float ahead; v3 v0;                                    // from the stored bodies to the poses below [s]; velocity of the chassis at the start
     Pose P[kMaxWheels], CP[kMaxClusters]; m3 IK[kMaxWheels], IC[kMaxClusters];   // carriers and clusters
-    v3 fwd, left, up, axis[kMaxWheels];
+    v3 fwd, left, up, below, axis[kMaxWheels];             // axes of the chassis, the way things fall, axles
     TireInput ti[kMaxWheels]; WheelLoad wl[kMaxWheels]; float w0[kMaxWheels], power;
+    v3 L0[kMaxWheels]; uint32_t shoved;                    // angular momentum of loose carriers when the step began; bit per carrier that another car pushed
     DriverOut cmd; bool impact; float sub;                 // whether the step goes through impact.cpp, and its substep
   } wk;
   // Impact solver (impact.cpp).
-  Array<ImpactBody> ib; Array<Vec6> ext, iu, iu0, ig, im; Array<NodeRow> rows; Array<BeamBatch> batch; Array<int16_t> rowIx, pairNear; Array<Contact> own;
+  Array<ImpactBody> ib; Array<Vec6> ext, iu, iu0, ig, im; Array<NodeRow> rows; Array<BeamBatch> batch; Array<int16_t> rowIx, pairNear; Array<float> pairDepth; Array<Contact> own;
   Array<Capsule> caps; Array<int16_t> capUsed; Array<FramePair> near_; float wheelWork[kMaxWheels]; v3 tireF[kMaxWheels], tireV[kMaxWheels][3], hubArm[kMaxWheels]; int kicks = 0; float swung = 0;
   Array<MemberPress> pressOld; int slot = 0;               // slot: index in the simulation
   int group = 0, first = 0;                                        // used by stepGroup()
@@ -233,24 +240,25 @@ struct Vehicle {
   Array<TireWork> tw;
   // Triangles near the car, and near each part that has come off: clusters from 1 up, then wheel carriers. A triangle's number
   // is kMax + kStrayMax * part + index for those.
-  struct Around { TriSoup soup; d3 c; v3 h{-1, -1, -1}; }; static constexpr int kStrayMax = 48;
-  Around around; Array<Around> stray; Array<int16_t> strayPt; Array<uint8_t> skinOff; float strayR[kMaxClusters]; Tri* tris = nullptr;
+  struct Around { TriSoup soup; d3 c; v3 h{-1, -1, -1}; bool dense = false; };      // dense: see gatherWorld()
+  static constexpr int kStrayMax = 48, kFarMax = 256;
+  Around around; Array<Around> stray; Array<int16_t> strayPt, farPt; Array<uint8_t> farOut; Array<v3> farAt; Array<uint8_t> skinOff; float strayR[kMaxClusters]; Tri* tris = nullptr; int nTris = 0;
   // Pieces of one or two nodes that have come off, by equation block: mass, 0 for everything else; and what the ground pressed on them in this step [N s].
-  struct Lump { float mass, load; }; Array<Lump> lump; void scrape();     // strayPt: nodes, and skin points as -1 - i, that belong to such clusters
+  struct Lump { float mass, load; }; Array<Lump> lump; void scrape(); v3 momentum(int carrier) const; void calmLoose(const World& w);     // strayPt: nodes, and skin points as -1 - i, that belong to such clusters
   Controls controls; Assists assists;
   v3 pushF{0, 0, 0}, pushT{0, 0, 0};                       // force and torque the host applies to the chassis at its centre of mass [N], [N m]
   bool sleepless = false;                                  // never sleeps (tests)
   static constexpr int kMaxPush = 96;
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), skTri(&al), skTri2(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), skinOff(&al), lump(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
+  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), skTri(&al), skTri2(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)
   void step(const World& w, float dt);                     // begin, solve and finish for a car on its own
   void lost() { around.h = {-1, -1, -1}; for (Around& a : stray) a.h = {-1, -1, -1}; }   // forget cached triangles
-  void look(const World& w, Around& a, v3 c, v3 e, v3 v, bool bodies); const Tri& triAt(int i) const { return i < TriSoup::kMax ? around.soup.t[i] : tris[i]; }
-  int partOf(int wheel) const { return carrierLoose(m->wheels[wheel].carrier) ? kMaxClusters - 1 + m->wheels[wheel].carrier : -1; } const TriSoup& soupOf(int wheel) const { const int p = partOf(wheel); return p < 0 ? around.soup : stray[p].soup; }
+  bool knows(const Around& a, v3 c, v3 e) const; void look(const World& w, Around& a, v3 c, v3 e, v3 v, bool bodies); const Tri& triAt(int i) const { return i < TriSoup::kMax ? around.soup.t[i] : tris[i]; }
+  int partOf(int wheel) const { return around.dense || carrierLoose(m->wheels[wheel].carrier) ? kMaxClusters - 1 + wheel : -1; } const TriSoup& soupOf(int wheel) const { const int p = partOf(wheel); return p < 0 ? around.soup : stray[p].soup; }
   void restored() { lost(); nPush = 0; topoDirty = skinDirty = true; topoWanted = false; }     // call after the blob was overwritten
   v3 wheelAxis(int i) const { return s->steered[i]; }
   void bodyPose(int b, v3& p, quat& q) const;              // b = -1 chassis (p = centre of mass)
@@ -259,7 +267,7 @@ struct Vehicle {
   d3 worldPoint(v3 X) const { return s->origin + modelPoint(X); }
   // Structure (crash.cpp).
   BodyState nodeWorld(int i) const;
-  void refreshCluster(int c); void wakeWanted(); void settle(float dt); void joinCluster(int id, const uint8_t* member);
+  void refreshCluster(int c); void wakeNode(int i); void wakeWanted(); void splitClusters(); void settle(float dt); void joinCluster(int id, const uint8_t* member);
   int layout(); void couplings(int nb, uint64_t (*adj)[BlockSys::kWords]) const; void rebuild();
   v3 skinModel(int i) const; void refreshSkin(); double beamNow(int i, float st[6]) const; double beamStored(int i) const; void beamRest(int i);
   void nodesBegin(); void nodesMove(const Vec6* y); void beamEvaluate(const Vec6* y, float hd); void beamAssemble(const Vec6* y, float hd);
@@ -278,7 +286,9 @@ struct Vehicle {
   void watchRest(); bool mayRest(); void fallAsleep(); void doze(const World& w, float dt);
   void damage(float dt); int panelState(int panel) const; AirLoad airLoad(bool now) const; v3 hungPoint(const int16_t* node, const float* w, v3 X) const;
   // Contacts (contact.cpp).
-  void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
+  void placeBox(v3 lo, v3 hi); void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); bool touchAlone(const World& w, int id);
+  v3 nearest(const World& w, int id, const TriSoup& soup, float r, int& hit, float& gap, int& next, float& gap2) const; bool touchAt(const World& w, int id, v3 p, float r, int first, int hit, float gap, int next, float gap2);
+  bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
   Contact* newContact(ContactKind kind, int id, v3 n, v3 at); void rest(Contact& c, float distance, float* pressed) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const; v3 holdTriangle(const SkinTri& t, const float w[3], v3 p, ContactSide& side) const;
   float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }
   float paneLeft(int i) const { const int p = m->frame.skin[i].panel; return isPane(p) && s->glass >> p & 1 ? 0.15f : 1.0f; }   // what a broken pane still resists

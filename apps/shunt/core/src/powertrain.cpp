@@ -153,10 +153,10 @@ static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, c
   const int n = in.n;
   int loc[kMaxDriveNodes];
   for (int i = 0; i < n; ++i) loc[in.nodes[i]] = i;
-  double base[kM][kM] = {}, rhs0[kM], w0[kM], w[kM];
+  double base[kM], rhs0[kM], w0[kM], w[kM];                     // base: the diagonal of the system without its couplings
   for (int i = 0; i < n; ++i) {
     int id = in.nodes[i]; w0[i] = s.w[id];
-    base[i][i] = P.node[id].J / dt + slope[id] + P.node[id].bearing;
+    base[i] = P.node[id].J / dt + slope[id] + P.node[id].bearing;
     rhs0[i] = (P.node[id].J / dt + slope[id]) * w0[i] + T0[id];
   }
   struct C { int m, l[3]; double g[3], h, k0, cap; int st; };
@@ -188,7 +188,7 @@ static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, c
   double cur[kM];
   for (int it = 0; it < 24; ++it) {
     double A[kM][kM]; double b[kM];
-    for (int i = 0; i < n; ++i) { for (int j = 0; j <= i; ++j) A[i][j] = base[i][j]; b[i] = rhs0[i]; }
+    for (int i = 0; i < n; ++i) { for (int j = 0; j < i; ++j) A[i][j] = 0; A[i][i] = base[i]; b[i] = rhs0[i]; }
     for (int q = 0; q < nc; ++q) {
       const C& e = cs[q];
       if (e.st == 0) {
@@ -215,7 +215,7 @@ static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, c
     if (!changed) break;
     if (it > 0) {                                              // line search from cur to w
       double dMd = 0, dMc = 0;
-      for (int i = 0; i < n; ++i) { double d = w[i] - cur[i]; dMd += d * base[i][i] * d; dMc += d * (base[i][i] * cur[i] - rhs0[i]); }
+      for (int i = 0; i < n; ++i) { double d = w[i] - cur[i]; dMd += d * base[i] * d; dMc += d * (base[i] * cur[i] - rhs0[i]); }
       for (int q = 0; q < nc; ++q) { const C& e = cs[q]; double r = 0; for (int i = 0; i < e.m; ++i) r += e.g[i] * cur[e.l[i]]; r0[q] = r; }
       auto slope = [&](double al) { double f = dMc + al * dMd; for (int q = 0; q < nc; ++q) { const C& e = cs[q]; double dr = r1[q] - r0[q], t = e.k0 + e.h * (r0[q] + al * dr); f += dr * (t > e.cap ? e.cap : (t < -e.cap ? -e.cap : t)); } return f; };
       if (slope(1) > 0) {

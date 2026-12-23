@@ -20,17 +20,24 @@ void Vehicle::init(const Model* model) {
   for (auto& a : sp) a.resize(ns + nn + 4);
   skBest.resize(ns + nn + 4); skGap.resize(ns + nn + 4); skGap2.resize(ns + nn + 4); skTri2.resize(ns + nn + 4); skTri.resize(ns + nn + 4);
   ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512); bumps.reserve(768); pressOld.reserve(kMaxPresses);
-  const int parts = kMaxClusters - 1 + m->carriers.n; tris = (Tri*)al.get(sizeof(Tri) * (size_t)(TriSoup::kMax + parts * kStrayMax), 16); around.soup.t = tris; around.soup.cap = TriSoup::kMax; stray.resize(parts);
-  for (int i = 0; i < parts; ++i) { stray[i] = Around{}; stray[i].soup.t = tris + TriSoup::kMax + i * kStrayMax; stray[i].soup.cap = kStrayMax; } strayPt.reserve(nn + F.skin.n); lump.resize(BlockSys::kMaxN); for (Lump& q : lump) q = {}; skinOff.resize(F.skin.n + 1); for (auto& q : skinOff) q = 0;
+  const int parts = kMaxClusters - 1 + m->wheels.n; tris = (Tri*)al.get(sizeof(Tri) * (size_t)(TriSoup::kMax + parts * kStrayMax + 2 * (F.skin.n + nn) + kFarMax), 16); around.soup.t = tris; around.soup.cap = TriSoup::kMax; stray.resize(parts);
+  for (int i = 0; i < parts; ++i) { stray[i] = Around{}; stray[i].soup.t = tris + TriSoup::kMax + i * kStrayMax; stray[i].soup.cap = kStrayMax; stray[i].soup.keep = i >= kMaxClusters - 1; } strayPt.reserve(nn + F.skin.n); farPt.reserve(nn + F.skin.n); farAt.resize(nn + F.skin.n + 1); farOut.resize(ns + nn + 4); for (uint8_t& q : farOut) q = 0; lump.resize(BlockSys::kMaxN); for (Lump& q : lump) q = {}; skinOff.resize(F.skin.n + 1); for (auto& q : skinOff) q = 0;
   tw.resize(m->wheels.n);
-  // Room for the equation system. A structure without substeps needs it with every node awake, which is the largest case.
+  // Room for the equation system. A structure without substeps needs it with every node awake, which is the largest case. One with
+  // substeps solves it only while no beam is live. Then the blocks that act on each other are the carriers, the chassis and at most
+  // one block for each node that holds a part of the suspension, and the largest case is that they all act on each other.
   std::memset((void*)blob, 0, blobSize); s->cl[0].alive = 1; const bool stepped = F.substep > 0;
   for (int i = 0; i < nn; ++i) node[i].cluster = stepped || i == F.anchor ? 0 : -1;
   uint64_t (*adj)[BlockSys::kWords] = (uint64_t(*)[BlockSys::kWords])al.get(sizeof(uint64_t) * BlockSys::kWords * BlockSys::kMaxN);
   const int nb = layout(), all = m->carriers.n + nn + kMaxClusters; int slots, upds; couplings(nb, adj); BlockSys::count(nb, adj, slots, upds); al.put(adj);
-  const int cap = slots + slots / 2 + nb + 8 + (stepped ? 8 * kMaxClusters : 0); sys.init(al, stepped ? all : nb + kMaxClusters, cap, upds * 2 + 64); A0.reserve(cap);
+  if (stepped) {
+    bool holds[BlockSys::kMaxN] = {}; int n = m->carriers.n + 1; const auto at = [&](const Attach& a) { if (a.body < 0 && a.node >= 0 && !holds[a.node]) { holds[a.node] = true; ++n; } };
+    for (auto& e : m->links) { at(e.a); at(e.b); } for (auto& e : m->sliders) at(e.a); for (auto& e : m->bushes) { at(e.a); at(e.b); } for (auto& e : m->struts) { at(e.a); at(e.b); } for (auto& e : m->arbs) { at(e.aL); at(e.aR); at(e.bL); at(e.bR); }
+    slots = maxi(slots, all + n * (n - 1) / 2); upds = maxi(upds, (n - 1) * n * (n + 1) / 6);
+  }
+  sys.init(al, stepped ? all : nb + kMaxClusters, slots, upds); A0.reserve(slots);
   for (Array<Vec6>* a : {&b0, &y0, &dy, &ext, &iu, &iu0, &ig, &im}) a->reserve(all);
-  ib.reserve(all); rows.reserve(nn + 2); batch.reserve(F.beams.n / 4 + 1); rowIx.resize(nn + 1); pairNear.reserve(F.pairs.n); own.reserve(256); caps.reserve(F.beams.n + 2 * m->wheels.n); capUsed.reserve(caps.cap); near_.reserve(2048);
+  ib.reserve(all); rows.reserve(nn + 2); batch.reserve(F.beams.n / 4 + 1); rowIx.resize(nn + 1); pairNear.reserve(F.pairs.n); pairDepth.reserve(F.pairs.n); own.reserve(256); caps.reserve(F.beams.n + 2 * m->wheels.n); capUsed.reserve(caps.cap); near_.reserve(2048);
   place({0, 0, 0}, {}, {});
 }
 

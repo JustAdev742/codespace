@@ -99,7 +99,7 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
     lean = -d.crown * dot(a, n0);
   }
   float spread = hw * 0.62f;
-  float centre = clampf(lean, -(hw - spread * 0.35f), hw - spread * 0.35f);
+  float centre = clampf(lean, -(hw - spread * 0.35f), hw - spread * 0.35f); const bool follows = centre == lean;
   float yr[3], Rr[3];
   for (int r = 0; r < 3; ++r) {
     yr[r] = clampf(centre + (r - 1) * spread, -hw * 0.94f, hw * 0.94f);
@@ -117,6 +117,11 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
     for (int i = 0; i < 4; ++i) if (id[i] < 0) flat = false;
   }
 
+  // The deflection is how deep the round, undeformed crown reaches below the ground, measured along the ground's normal, and
+  // the load acts along that normal through the deepest point. So the load and its moment about the hub are exactly the slope
+  // of the stored energy at any camber. Taking the deflection in the plane of the wheel instead makes energy at large camber.
+  // A rib that follows the lean moves along the crown as the wheel leans, which adds a couple: `side` is how far beside the
+  // rib its load acts because of it (next to the deepest point of the crown).
   for (int r = 0; r < 3; ++r) {
     RibContact& c = o.rib[r];
     v3 q = in.hub + a * yr[r];
@@ -126,7 +131,7 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
       v3 np = n - a * dot(a, n); float l = len(np);
       if (l < 0.2f) continue;                                // lying on its side: handled as body contact
       radial = np * (-1.0f / l);
-      delta = Rr[r] - dot(n, q - t0.a) / l;
+      delta = Rr[r] * l - dot(n, q - t0.a);
       if (delta <= 0) continue;
     } else {
       // Fan of 16 radial probes over +-75 degrees. Weights of squared penetration
@@ -161,7 +166,8 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
       delta = fpow(I * std::sqrt(Rr[r]) * 0.662913f, 0.4f);
       delta = minf(delta, bestPen * 1.05f);
       v3 nt = norm(ns, dn * -1.0f);
-      n = norm(radial * -1.0f + a * dot(nt, a));             // lateral tilt from the surface, pitch from the probes
+      const float tilt = dot(nt, a), l = std::sqrt(maxf(1 - tilt * tilt, 0.0f)); if (l < 0.2f) continue;
+      n = a * tilt - radial * l; delta *= l;                 // lateral tilt from the surface, pitch from the probes
     }
     const Tri& T = soup.t[tri];
     const Surface& sf = w.surfaces[T.surface];
@@ -172,8 +178,10 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
       if (delta <= 0) continue;
     }
     c.on = true; c.delta = delta; c.n = n;
-    c.p = a * yr[r] + radial * (Rr[r] - delta);
+    c.p = a * yr[r] + radial * Rr[r] + n * delta;
     c.fwd = norm(cross(a, n), fw); c.lat = cross(n, c.fwd);
+    const float an = dot(a, n), ln = std::sqrt(maxf(1 - an * an, 0.0f));
+    c.side = follows && absf(yr[r]) < hw * 0.94f ? d.crown * ln * (-yr[r] * ln / std::sqrt(maxf(sq(d.crown) - sq(yr[r]), 1e-6f)) - an) : 0.0f;
     float k1 = d.k1 * pr / 3, k2 = d.k2 * pr / 3;
     float F = delta * (k1 + k2 * delta); c.kz = k1 + 2 * k2 * delta;
     if (delta > deltaRim) {                                  // tire crushed against the rim
@@ -184,7 +192,7 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
     c.vg = v3{0, 0, 0};
     if (T.body >= 0) { const Body& B = w.bodies[T.body]; v3 rb = in.hub + c.p - tof(B.pos - origin); c.vg = B.vel + cross(B.ang, rb); }
     v3 vp = in.vel + cross(in.angvel, c.p) - c.vg;
-    float vn = dot(vp, n);
+    float vn = dot(vp, n) + dot(in.angvel, c.fwd) * c.side;
     c.load = maxf(F - d.cz / 3 * vn, 0.0f);
     c.a = d.patch * std::sqrt(2 * d.R0 * delta);
     float pc = c.load / maxf(2 * c.a * d.width * 0.333f, 1e-5f);
@@ -210,12 +218,12 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
   if (!o.contact) return;
   float sum = 0, dl = 0; v3 n{0, 0, 0}, pp{0, 0, 0};
   o.visN = 0; o.rollRes = 0;
+  // Rolling resistance grows as pressure drops and falls as the carcass warms.
+  const float crr0 = d.crr * minf(fpow(maxf(p, 2e4f) / d.pNom, -0.45f), 4.0f) * clampf(1.25f - 0.0045f * s.Tcore, 0.75f, 1.35f);
   for (auto& c : o.rib) if (c.on) {
     sum += c.load; float ww = c.load + 1e-3f; n += c.n * ww; pp += c.p * ww; dl += c.delta * ww;
     o.visN += d.cz / 3 + c.kz * in.dt * 0.5f;
-    const Surface& sf = w.surfaces[c.surface];
-    // Rolling resistance grows as pressure drops and falls as the carcass warms.
-    float crr = d.crr * minf(fpow(maxf(p, 2e4f) / d.pNom, -0.45f), 4.0f) * clampf(1.25f - 0.0045f * s.Tcore, 0.75f, 1.35f) + sf.rolling;
+    float crr = crr0 + w.surfaces[c.surface].rolling;
     if (c.delta > deltaRim) crr += 0.05f;
     o.rollRes += crr * c.load * d.R0;
   }
@@ -233,151 +241,112 @@ static SH_INLINE void cellAge(float a, float Vr, float dt, f4 tau[2]) {
   for (int b = 0; b < 2; ++b) tau[b] = min4(splat(dt), (splat(a) - load4(kXi + 4 * b) * s * splat(a)) * iv);
 }
 
+// The tread cells in groups of four, two groups per rib, for the ribs that touch.
+static void brushBegin(const TireDef& d, const TireState& s, const TireInput& in, float omega, const TireWork& o, TireBrush& B) {
+  const float dt = in.dt, Vr = s.Vr, airK = 0.35f + 0.65f * minf(tirePressure(d, s, 20) / d.pNom, 1.3f);      // the carcass is held up by air
+  B.n = 0; B.omega = omega; B.kcx = d.kcx * airK; B.kcy = d.kcy * airK; B.kcz = d.kcz * airK; B.gx = dt * B.kcx + d.ccx; B.gy = dt * B.kcy + d.ccy;
+  B.dex = s.dex; B.dey = s.dey;
+  for (int r = 0; r < 3; ++r) {
+    const RibContact& c = o.rib[r]; if (!c.on) continue;
+    f4 tau[2]; cellAge(c.a, Vr, dt, tau); const v3 vp = in.vel + cross(in.angvel, c.p) - c.vg;
+    // Rotation of the belt about the contact normal: steering and yaw rate, plus the part of the wheel's own spin that
+    // camber turns towards the normal.
+    const float roll = dot(in.axis, c.n) * d.camberFactor, wz = dot(in.angvel, c.n) + omega * roll, vsx = dot(vp, c.fwd) - omega * o.R_e, vsy = dot(vp, c.lat) - Vr * s.psi;
+    for (int b = 0; b < 2; ++b) {
+      const int k = B.n++; const f4 xm = load4(kXi + 4 * b) * splat(c.a) + splat(0.5f * Vr) * tau[b];
+      B.tau[k] = tau[b]; B.cx[k] = splat(d.cp * (0.25f * c.a) / 3); B.lim0[k] = load4(gShape + 4 * b) * splat(c.load * c.cap); B.slide[k] = splat(c.slideRatio);
+      B.ux[k] = load4(s.u[r][0] + 4 * b); B.uy[k] = load4(s.u[r][1] + 4 * b); B.vx[k] = splat(vsx); B.vy[k] = splat(vsy) + splat(wz) * xm; B.turn[k] = splat(roll) * xm;
+    }
+  }
+}
+
+// Massless carcass in equilibrium with the tread: Newton on the two belt velocities, from the last solution. A sliding cell
+// keeps its force magnitude but turns with the sliding direction, which is stiff across the direction of travel. The balance
+// is the lowest point of a convex function, but its slope turns over sharply where the sliding reverses: a step that runs past
+// the lowest point along its way is cut back.
+static void brushBalance(const TireDef& d, const TireState& s, TireBrush& B, float Fz) {
+  const float enough = 0.5f + 2e-4f * Fz; const f4 one = splat(1.0f), iv = splat(1.0f / d.vSlide); float dex = B.dex, dey = B.dey, stepX = 0, stepY = 0, before = 0;
+  for (int it = 0; it < 12; ++it) {
+    f4 sX = zero4(), sY = zero4(), sK = zero4(), sL = zero4(), sM = zero4(), sW = zero4(); const f4 ex = splat(dex), ey = splat(dey);
+    for (int k = 0; k < B.n; ++k) {
+      const f4 vx = B.vx[k] + ex, vy = B.vy[k] + ey, px = B.cx[k] * (B.ux[k] - vx * B.tau[k]), py = B.cx[k] * (B.uy[k] - vy * B.tau[k]), vs = sqrt4(vx * vx + vy * vy);
+      // Friction falls with sliding speed: mu(v) = mu [r + (1-r) / (1 + v/v0)^2].
+      const f4 g = one / (one + vs * iv), lim = B.lim0[k] * (B.slide[k] + (one - B.slide[k]) * g * g), mag = sqrt4(px * px + py * py + splat(1e-9f)), slip = gt(mag, lim);
+      const f4 inv = one / (mag * lim + splat(1e-9f)), sc = select4(slip, lim * lim * inv, one), kt = B.cx[k] * B.tau[k], qx = px * sc, qy = py * sc, im = and4(slip, kt * inv), ks = kt * sc;
+      B.fx[k] = qx; B.fy[k] = qy; sX += qx; sY += qy; sK += ks - im * qx * qx; sL += ks - im * qy * qy; sM += im * qx * qy; sW += and4(slip, lim * vs);
+    }
+    transpose4(sX, sY, sK, sL); float f[4]; store4(f, (sX + sK) + (sY + sL)); B.Fx = f[0]; B.Fy = f[1]; B.stX = f[2]; B.stY = f[3]; B.stXY = -hsum(sM); B.slideW = hsum(sW);
+    const float rx = B.Fx - B.kcx * s.ex - B.gx * dex, ry = B.Fy - B.kcy * s.ey - B.gy * dey;
+    if (const float now = rx * stepX + ry * stepY; now < -0.3f * before) {
+      const float keep = before / (before - now); dex -= (1 - keep) * stepX; dey -= (1 - keep) * stepY; stepX *= keep; stepY *= keep; before *= keep; continue;
+    }
+    const float a = B.gx + B.stX, c = B.gy + B.stY, det = 1 / (a * c - B.stXY * B.stXY);
+    stepX = (rx * c - ry * B.stXY) * det; stepY = (ry * a - rx * B.stXY) * det; before = rx * stepX + ry * stepY; dex += stepX; dey += stepY;
+    if (absf(rx) + absf(ry) < enough) break;
+  }
+  B.dex = dex; B.dey = dey;
+}
+
 void tirePredict(const TireDef& d, TireState& s, const TireInput& in, float omega, TireWork& o) {
   if (!o.contact) {
     // Free tread relaxes at once; the carcass springs back.
     for (int r = 0; r < 3; ++r) for (int k = 0; k < 2; ++k) for (int b = 0; b < 8; ++b) s.u[r][k][b] = 0;
-    s.ex = s.ey = s.psi = 0; s.Vr = 0; o.spinTorque = 0; o.dTdw = 0; o.rollRes = 0; return;
+    s.ex = s.ey = s.psi = s.dex = s.dey = 0; s.Vr = 0; o.spinTorque = 0; o.dTdw = 0; o.rollRes = 0; return;
   }
-  float Vr = omega * o.R_e;
+  const float Vr = omega * o.R_e;
   for (int r = 0; r < 3; ++r) {
     RibContact& c = o.rib[r];
     if (!c.on) { for (int k = 0; k < 2; ++k) for (int b = 0; b < 8; ++b) s.u[r][k][b] = 0; s.a[r] = 0; continue; }
-    float shift = Vr * in.dt / (0.25f * c.a);                // cells moved this step (cell = 2a/8)
-    if (absf(shift) >= 8) { for (int k = 0; k < 2; ++k) for (int b = 0; b < 8; ++b) s.u[r][k][b] = 0; }
-    else if (shift != 0) {
-      float as = absf(shift); int is = (int)as; float f = as - is;
+    const float shift = Vr * in.dt / (0.25f * c.a), as = absf(shift);        // cells moved this step (cell = 2a/8)
+    if (as >= 8) { for (int k = 0; k < 2; ++k) for (int b = 0; b < 8; ++b) s.u[r][k][b] = 0; }
+    else if (shift != 0) {                                     // cell 0 leads when rolling forward; fresh tread enters unstrained
+      const int is = (int)as; const float f = as - is;
       for (int k = 0; k < 2; ++k) {
-        float t[8];
-        for (int j = 0; j < 8; ++j) {                        // cell 0 leads when rolling forward
-          int j0 = shift > 0 ? j - is : j + is, j1 = shift > 0 ? j0 - 1 : j0 + 1;
-          float u0 = (j0 >= 0 && j0 < 8) ? s.u[r][k][j0] : 0, u1 = (j1 >= 0 && j1 < 8) ? s.u[r][k][j1] : 0;
-          t[j] = u0 + (u1 - u0) * f;
-        }
-        for (int j = 0; j < 8; ++j) s.u[r][k][j] = t[j];
+        float t[25] = {}; for (int j = 0; j < 8; ++j) t[8 + j] = s.u[r][k][j];
+        const float *near = t + 8 + (shift > 0 ? -is : is), *far = near + (shift > 0 ? -1 : 1);
+        for (int b = 0; b < 8; b += 4) { const f4 u = load4(near + b); store4(s.u[r][k] + b, u + (load4(far + b) - u) * splat(f)); }
       }
     }
     s.a[r] = c.a;
   }
   s.Vr = Vr;
   // Trial force at the old wheel speed gives the torque and slope for the driveline.
-  TireState tmp = s; TireWork w2 = o;
-  tireFinish(d, tmp, in, omega, w2);
-  o.spinTorque = w2.spinTorque;
+  TireBrush& B = o.brush; brushBegin(d, s, in, omega, o, B); brushBalance(d, s, B, o.Fz); o.spinTorque = -B.Fx * o.R_e;
+  float slip = 0; for (int r = 0, k = 0; r < 3; ++r) if (o.rib[r].on) { float v[4]; store4(v, B.vx[k]); k += 2; slip += v[0] * o.rib[r].load / maxf(o.Fz, 1e-3f); }
   // Tangent slope, raised near zero sliding speed so the wheel cannot overshoot
   // free rolling within one step.
-  float near0 = absf(w2.Fx) / maxf(absf(w2.slip[0]), 1e-3f) - in.J / (in.dt * o.R_e * o.R_e);
-  o.dTdw = maxf(w2.tanX, minf(near0, w2.capX)) * o.R_e * o.R_e;
+  const float near0 = absf(B.Fx) / maxf(absf(slip), 1e-3f) - in.J / (in.dt * o.R_e * o.R_e);
+  o.dTdw = maxf(B.stX * B.gx / (B.stX + B.gx + 1e-3f), minf(near0, B.gx)) * o.R_e * o.R_e;
 }
 
 void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega, TireWork& o) {
   o.force = o.moment = v3{0, 0, 0}; o.Fx = o.Fy = o.Mz = 0; o.visX = o.visY = 0; o.spinTorque = 0; o.slideW = 0; o.omega = omega;
   if (!o.contact) return;
-  const float dt = in.dt, Vr = s.Vr;
-  const f4 X0 = load4(kXi), X1 = load4(kXi + 4);
-  float airK = 0.35f + 0.65f * minf(tirePressure(d, s, 20) / d.pNom, 1.3f);   // carcass is held up by air
-  float kcx = d.kcx * airK, kcy = d.kcy * airK, kcz = d.kcz * airK;
-
-  struct Rib { f4 tau[2], cx, lim0[2], ux[2], uy[2], vy[2]; float vsx, slide; };
-  Rib R[3];
-  v3 wTot = in.angvel;
-  for (int r = 0; r < 3; ++r) {
-    RibContact& c = o.rib[r]; if (!c.on) continue;
-    Rib& q = R[r];
-    cellAge(c.a, Vr, dt, q.tau);
-    float k = d.cp * (0.25f * c.a) / 3; q.cx = splat(k);
-    v3 vp = in.vel + cross(in.angvel, c.p) - c.vg;
-    q.vsx = dot(vp, c.fwd) - omega * o.R_e;
-    // Rotation of the belt about the contact normal: steering/yaw rate plus the
-    // part of the wheel's own spin that camber turns towards the normal.
-    float wz = dot(wTot, c.n) + omega * dot(in.axis, c.n) * d.camberFactor;
-    float vsy = dot(vp, c.lat) - Vr * s.psi;
-    f4 xm0 = X0 * splat(c.a) + splat(0.5f * Vr) * q.tau[0], xm1 = X1 * splat(c.a) + splat(0.5f * Vr) * q.tau[1];
-    q.vy[0] = splat(vsy) + splat(wz) * xm0; q.vy[1] = splat(vsy) + splat(wz) * xm1;
-    for (int b = 0; b < 2; ++b) {
-      q.ux[b] = load4(s.u[r][0] + 4 * b); q.uy[b] = load4(s.u[r][1] + 4 * b);
-      q.lim0[b] = load4(gShape + 4 * b) * splat(c.load * c.cap);
-    }
-    q.slide = c.slideRatio;
-  }
-
-  // Massless carcass in equilibrium with the tread: Newton on the two belt
-  // velocities. A sliding cell keeps its force magnitude but turns with the sliding
-  // direction, which is stiff across the direction of travel. The balance is the lowest point of a convex function, but its
-  // slope turns over sharply where the sliding reverses: a step that runs past the lowest point along its way is cut back.
-  float dex = 0, dey = 0, Fx = 0, Fy = 0, stX = 0, stY = 0, stXY = 0;
-  float gx = dt * kcx + d.ccx, gy = dt * kcy + d.ccy;
-  f4 fx[3][2], fy[3][2];
-  float slideW = 0, stepX = 0, stepY = 0, before = 0;
-  for (int it = 0; it < 12; ++it) {
-    Fx = Fy = 0; stX = stY = stXY = 0; slideW = 0;
-    for (int r = 0; r < 3; ++r) {
-      if (!o.rib[r].on) continue;
-      Rib& q = R[r]; f4 sumX = zero4(), sumY = zero4(), sumK = zero4(), sumL = zero4(), sumM = zero4(), sumW = zero4();
-      f4 vx = splat(q.vsx + dex);
-      for (int b = 0; b < 2; ++b) {
-        f4 vy = q.vy[b] + splat(dey);
-        f4 px = q.cx * (q.ux[b] - vx * q.tau[b]), py = q.cx * (q.uy[b] - vy * q.tau[b]);
-        f4 vs2 = vx * vx + vy * vy, vs = sqrt4(vs2);
-        // Friction falls with sliding speed: mu(v) = mu [r + (1-r) / (1 + v/v0)^2].
-        f4 g = splat(1.0f) / (splat(1.0f) + vs * splat(1.0f / d.vSlide));
-        f4 lim = q.lim0[b] * (splat(q.slide) + splat(1 - q.slide) * g * g);
-        f4 mag = sqrt4(px * px + py * py + splat(1e-9f));
-        f4 slip = gt(mag, lim);
-        f4 sc = select4(slip, lim / mag, splat(1.0f));
-        px = px * sc; py = py * sc;
-        fx[r][b] = px; fy[r][b] = py;
-        sumX += px; sumY += py;
-        f4 kt = q.cx * q.tau[b] * sc, im = and4(slip, kt / (lim * lim + splat(1e-6f)));
-        sumK += kt - im * px * px; sumL += kt - im * py * py; sumM += im * px * py;
-        sumW += and4(slip, lim * vs);
-      }
-      Fx += hsum(sumX); Fy += hsum(sumY); stX += hsum(sumK); stY += hsum(sumL); stXY -= hsum(sumM); slideW += hsum(sumW);
-    }
-    float rx = Fx - kcx * s.ex - gx * dex, ry = Fy - kcy * s.ey - gy * dey;
-    if (const float now = rx * stepX + ry * stepY; now < -0.3f * before) {
-      const float keep = before / (before - now); dex -= (1 - keep) * stepX; dey -= (1 - keep) * stepY; stepX *= keep; stepY *= keep; before *= keep; continue;
-    }
-    float a = gx + stX, c = gy + stY, det = 1 / (a * c - stXY * stXY);
-    stepX = (rx * c - ry * stXY) * det; stepY = (ry * a - rx * stXY) * det; before = rx * stepX + ry * stepY;
-    dex += stepX; dey += stepY;
-    if (absf(rx) + absf(ry) < 1.0f) break;
-  }
-  s.ex += dex * dt; s.ey += dey * dt;
-  float exMax = 0.05f, eyMax = 0.07f;
-  s.ex = clampf(s.ex, -exMax, exMax); s.ey = clampf(s.ey, -eyMax, eyMax);
+  const float dt = in.dt, Vr = s.Vr; TireBrush& B = o.brush;
+  const f4 dvx = splat((B.omega - omega) * o.R_e), dw = splat(omega - B.omega); for (int k = 0; k < B.n; ++k) { B.vx[k] += dvx; B.vy[k] += dw * B.turn[k]; } B.omega = omega;
+  brushBalance(d, s, B, o.Fz);
+  s.dex = B.dex; s.dey = B.dey; s.ex = clampf(s.ex + B.dex * dt, -0.05f, 0.05f); s.ey = clampf(s.ey + B.dey * dt, -0.07f, 0.07f);
   // Series stiffness of tread and carcass seen by the hub over one step.
-  float tx = stX * gx / (stX + gx + 1e-3f), ty = stY * gy / (stY + gy + 1e-3f);
-  // A saturated patch still resists faster sliding through its direction change.
-  float vsl = 0; int on = 0;
-  for (int r = 0; r < 3; ++r) if (o.rib[r].on) { vsl += std::sqrt(sq(R[r].vsx) + sq(hsum(R[r].vy[1]) * 0.25f)); ++on; }
-  vsl = vsl / maxi(on, 1);
-  // Never let one step carry the contact past zero sliding speed.
-  float sat = std::sqrt(Fx * Fx + Fy * Fy) / maxf(vsl, 1e-3f) - 0.12f * o.Fz * (1 / kGravity) / dt;
-  o.tanX = tx; o.capX = gx;
-  o.visX = maxf(tx, minf(sat, gx)); o.visY = maxf(ty, minf(sat, gy));
+  const float tx = B.stX * B.gx / (B.stX + B.gx + 1e-3f), ty = B.stY * B.gy / (B.stY + B.gy + 1e-3f);
   o.slip[0] = o.slip[1] = 0;                                 // load-weighted over the ribs that touch
-
-  v3 F{0, 0, 0}, M{0, 0, 0}; float Mz = 0, spin = 0;
+  v3 F{0, 0, 0}, M{0, 0, 0}; float Mz = 0, vsl = 0; int k = 0;
   for (int r = 0; r < 3; ++r) {
     RibContact& c = o.rib[r]; if (!c.on) continue;
-    float X = hsum(fx[r][0]) + hsum(fx[r][1]), Y = hsum(fy[r][0]) + hsum(fy[r][1]);
-    float mz = (hsum(fy[r][0] * X0) + hsum(fy[r][1] * X1)) * c.a;
-    float ik = 1.0f / (d.cp * (0.25f * c.a) / 3);
-    for (int b = 0; b < 2; ++b) { store4(s.u[r][0] + 4 * b, fx[r][b] * splat(ik)); store4(s.u[r][1] + 4 * b, fy[r][b] * splat(ik)); }
-    v3 f = c.n * c.load + c.fwd * X + c.lat * Y;
-    v3 rr = c.p + c.lat * s.ey + c.fwd * s.ex * 0.0f;
-    F += f; M += cross(rr, f) + c.n * mz; Mz += mz; spin -= X * o.R_e;
-    float share = c.load / maxf(o.Fz, 1e-3f);
-    o.slip[0] += R[r].vsx * share; o.slip[1] += hsum(R[r].vy[0] + R[r].vy[1]) * 0.125f * share;
+    f4 sums = B.fx[k] + B.fx[k + 1], sy = B.fy[k] + B.fy[k + 1], arm = B.fy[k] * load4(kXi) + B.fy[k + 1] * load4(kXi + 4), vy = B.vy[k] + B.vy[k + 1]; transpose4(sums, sy, arm, vy);
+    float q[4], vx[4]; store4(q, (sums + arm) + (sy + vy)); store4(vx, B.vx[k]); const float mz = q[2] * c.a; const f4 ik = splat(1.0f / (d.cp * (0.25f * c.a) / 3));
+    for (int b = 0; b < 2; ++b) { store4(s.u[r][0] + 4 * b, B.fx[k + b] * ik); store4(s.u[r][1] + 4 * b, B.fy[k + b] * ik); }
+    const v3 f = c.n * c.load + c.fwd * q[0] + c.lat * q[1]; F += f; M += cross(c.p + c.lat * s.ey, f) + c.fwd * (c.load * c.side) + c.n * mz; Mz += mz;
+    const float share = c.load / maxf(o.Fz, 1e-3f), side = q[3] * 0.125f; o.slip[0] += vx[0] * share; o.slip[1] += side * share; vsl += std::sqrt(sq(vx[0]) + sq(side)); k += 2;
   }
+  vsl /= maxi(k / 2, 1);
+  // A saturated patch still resists faster sliding through its direction change. Never let one step carry the contact past
+  // zero sliding speed.
+  const float sat = std::sqrt(B.Fx * B.Fx + B.Fy * B.Fy) / maxf(vsl, 1e-3f) - 0.12f * o.Fz * (1 / kGravity) / dt;
+  o.visX = maxf(tx, minf(sat, B.gx)); o.visY = maxf(ty, minf(sat, B.gy));
   // Belt yaw follows the aligning moment as fresh tread enters the patch.
-  float am = maxf(o.rib[1].on ? o.rib[1].a : 0.05f, 0.02f);
-  float rate = minf((absf(Vr) + 0.5f * vsl) * dt / (2 * am), 1.0f);
-  s.psi += (clampf(Mz / kcz, -0.12f, 0.12f) - s.psi) * rate * 0.7f;
-  o.Fx = Fx; o.Fy = Fy; o.Mz = Mz; o.force = F; o.spinTorque = spin;
-  o.moment = M - in.axis * spin;
-  o.slideW = slideW;
+  const float am = maxf(o.rib[1].on ? o.rib[1].a : 0.05f, 0.02f), rate = minf((absf(Vr) + 0.5f * vsl) * dt / (2 * am), 1.0f);
+  s.psi += (clampf(Mz / B.kcz, -0.12f, 0.12f) - s.psi) * rate * 0.7f;
+  o.Fx = B.Fx; o.Fy = B.Fy; o.Mz = Mz; o.force = F; o.spinTorque = -B.Fx * o.R_e; o.moment = M - in.axis * o.spinTorque; o.slideW = B.slideW;
 }
 
 // Three nodes: tread surface (per rib), carcass, gas. Sliding heats the surface,

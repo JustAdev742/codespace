@@ -32,10 +32,13 @@ struct Tri {              // contact candidate, relative to the caller's origin
   int32_t body;           // -1 for static
   int32_t surface;
 };
-struct TriSoup {                                           // triangles near something
-  static constexpr int kMax = 256;
-  int n = 0, cap = 0; Tri* t = nullptr;
-  void add(const Tri& x) { if (n < cap) t[n++] = x; }
+// Triangles near something. When there are more than fit, `full` says so; with `keep` the ones nearest to `focus` stay.
+struct TriSoup {
+  static constexpr int kMax = 512;
+  int n = 0, cap = 0; Tri* t = nullptr; v3 focus{0, 0, 0}; bool keep = false, full = false;
+  void reset(v3 f = {0, 0, 0}) { n = 0; full = false; focus = f; }
+  void add(const Tri& x) { if (n < cap) t[n++] = x; else squeeze(x); }
+  void squeeze(const Tri& x);
 };
 template <int N> struct SoupOf : TriSoup { Tri store[N]; SoupOf() { cap = N; t = store; } SoupOf(const SoupOf&) = delete; };
 

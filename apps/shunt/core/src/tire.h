@@ -51,6 +51,7 @@ struct TireDef {
 struct alignas(16) TireState {
   float u[3][2][8];          // tread deflection [rib][x,y][cell], cell 0 at the leading edge of forward motion
   float ex, ey, psi;         // carcass deflection [m], [rad]
+  float dex, dey;            // its rate in the last step [m/s], where the next solution starts
   float Tsurf[3], Tcore, Tgas;  // temperatures [C]
   float wear[3];             // tread depth lost [m]
   float air;                 // fraction of nominal gas mass left (0 = flat)
@@ -68,6 +69,7 @@ struct RibContact {
   v3 p;                      // contact point relative to the hub centre
   v3 n, fwd, lat;            // contact frame
   float delta = 0, a = 0, kz = 0, load = 0;
+  float side = 0;            // how far beside p, along lat, the load acts [m]
   float spring = 0;          // elastic energy of this rib's casing [J]
   float cap = 0;             // friction coefficient at zero sliding speed
   float slideRatio = 1;      // high-speed sliding friction ratio
@@ -75,15 +77,23 @@ struct RibContact {
   v3 vg;                     // velocity of the ground (moving bodies)
 };
 
+// The tread under load in one step: groups of four cells, two per rib that touches.
+struct TireBrush {
+  f4 tau[6], cx[6], lim0[6], slide[6], ux[6], uy[6];   // time under load [s], stiffness [N/m], friction limit [N], its share at speed, deflection [m]
+  f4 vx[6], vy[6], turn[6], fx[6], fy[6];              // sliding velocity [m/s], what 1 rad/s of wheel spin adds to vy [m], force [N]
+  int n; float omega, kcx, kcy, kcz, gx, gy;           // carcass stiffness, and with damping over one step [N s/m]
+  float dex, dey, Fx, Fy, stX, stY, stXY, slideW;      // rate of carcass deflection; sums and slopes
+};
+
 // Everything recomputed each step.
 struct TireWork {
+  TireBrush brush;
   RibContact rib[3];
   bool contact = false;
   v3 n, fwd, lat, p;         // load-weighted averages
   float Fz = 0, Fx = 0, Fy = 0, Mz = 0;
   float R_l = 0.3f, R_e = 0.3f;
   float rollRes = 0;         // rolling resistance torque capacity [N m]
-  float tanX = 0, capX = 0;    // slope of Fx with hub speed over one step, and its ceiling
   float visX = 0, visY = 0;  // d(force)/d(velocity) for the implicit solver [N s/m]
   float visN = 0;            // normal damping + stiffness*dt/2 [N s/m]
   float omega = 0;           // spin used for the final force

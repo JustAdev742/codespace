@@ -237,17 +237,21 @@ void Vehicle::impactBegin(float h) {
   for (int k = 0; k < nAwake; ++k) { const NodeState& N = node[awake[k]]; const NodeDef& D = F.nodes[awake[k]]; ImpactBody& o = ib[nc + k]; o.p = N.b.p; o.q = N.b.q; o.im = 1 / D.m; o.ij = 1 / D.J; o.round = true; o.busy = o.now = 0; iu[nc + k].set(N.b.v, N.b.w); }
   std::memcpy((void*)iu0.d, iu.d, sizeof(Vec6) * (size_t)nb); std::memset((void*)im.d, 0, sizeof(Vec6) * (size_t)nb);
   beamsLoad();
-  rowsBegin(h); swung = 0;
+  rowsBegin(h); swung = swing() * wk.ahead;      // the rows belong to where the bodies were expected half a step later
   for (int i = 0; i < M.wheels.n; ++i) { wheelWork[i] = 0; hubArm[i] = wk.P[M.wheels[i].carrier].R * M.wheels[i].r; tireF[i] = {0, 0, 0}; for (v3& v : tireV[i]) v = {0, 0, 0}; }
   for (Contact& c : con) { c.other = c.a.velocity(iu0.d) - c.v0; c.moved = 0.5f * h; c.sum = {0, 0, 0}; c.all = c.push = 0; }
   // Parts of the car that could meet within this step.
-  pairNear.n = 0; own.n = 0;
+  pairNear.n = pairDepth.n = 0; own.n = 0;
   if (nAwake) {
+    int known = 0;                                                             // the list of what is pressed in is in the order of the pairs
     v3 x[BlockSys::kMaxN], v[BlockSys::kMaxN]; for (int i = 0; i < F.nodes.n; ++i) { const Body3 b = bodyOf(i); x[i] = nodeAt(i); v[i] = b.v + cross(b.w, x[i] - b.p); }
     for (int i = 0; i < F.pairs.n; ++i) {
       const NodePair& q = F.pairs[i]; if ((q.a < 0 ? -1 - q.a : nodeBlk[q.a]) == nodeBlk[q.b]) continue;
       const v3 xa = q.a < 0 ? wk.P[-1 - q.a].p : x[q.a], va = q.a < 0 ? wk.P[-1 - q.a].v : v[q.a];
-      if (len2(x[q.b] - xa) < sq(q.gap + 0.03f + len(v[q.b] - va) * wk.dt)) pairNear.d[pairNear.n++] = (int16_t)i;
+      if (len2(x[q.b] - xa) < sq(q.gap + 0.03f + len(v[q.b] - va) * wk.dt)) {
+        while (known < S.ownPresses && S.ownPress[known].pair < i) ++known;
+        pairNear.d[pairNear.n++] = (int16_t)i; pairDepth.d[pairDepth.n++] = known < S.ownPresses && S.ownPress[known].pair == i ? S.ownPress[known].depth : 0;
+      }
     }
   }
 }
@@ -350,12 +354,15 @@ void Vehicle::impactForces(float h) {
   }
   own.n = 0;
   auto place = [&](int n) { return n < 0 ? ib[-1 - n].p : impactAt(nodeBlk[n], node[n].cluster < 0 ? v3{0, 0, 0} : node[n].b.p - s->cl[node[n].cluster].ref); };
-  for (int16_t i : pairNear) {
-    const NodePair& q = F.pairs[i]; const v3 xa = place(q.a), xb = place(q.b); v3 d = xb - xa; const float gap = q.gap - (q.a >= 0 ? node[q.a].crush : 0.0f) - node[q.b].crush, l2 = len2(d); if (l2 >= sq(gap) || own.n >= own.cap) continue;
-    const float l = std::sqrt(l2); Contact& c = own.d[own.n++]; c = Contact{}; c.kind = kOwnParts; c.id = i; c.n = d * (1 / maxf(l, 1e-4f)); c.at = (xa + xb) * 0.5f; c.x0 = l - gap; c.mu = 0.3f;
+  for (int k = 0; k < pairNear.n; ++k) {
+    const int i = pairNear[k]; float& pressed = pairDepth[k]; const NodePair& q = F.pairs[i]; const v3 xa = place(q.a), xb = place(q.b); v3 d = xb - xa; const float gap = q.gap - (q.a >= 0 ? node[q.a].crush : 0.0f) - node[q.b].crush, l2 = len2(d); if (l2 >= sq(gap)) pressed = 0; if (l2 >= sq(gap) || own.n >= own.cap) continue;
+    const float l = std::sqrt(l2); Contact& c = own.d[own.n++]; c = Contact{}; c.kind = kOwnParts; c.id = (int16_t)i; c.n = d * (1 / maxf(l, 1e-4f)); c.at = (xa + xb) * 0.5f; c.mu = 0.3f;
     const int ba = q.a < 0 ? -1 - q.a : nodeBlk[q.a], bb = nodeBlk[q.b]; c.a.add(bb, c.at - ib[bb].p, 1); c.a.add(ba, c.at - ib[ba].p, -1);
     const float ra = q.a >= 0 ? crushRoom(q.a) : 0.0f, rb = crushRoom(q.b); c.k = 2.5e6f * strong; c.Fy = 1.6e5f * strong; c.room = ra + rb; c.damp = c.k * 0.0006f;
-    c.rel = c.a.velocity(iu.d); pushApart(c, c.rel, lightness(c.a, ib.d, c.n), h); spread(ig.d, c.a, c.F);
+    // As between two cars, the spring only holds what was pressed into it. Parts that have ended up inside each other while
+    // nothing kept them apart (between two blows, or inside one cluster that has just come to pieces) push nobody.
+    c.rel = c.a.velocity(iu.d); c.x0 = maxf(l - gap, -(pressed + maxf(-dot(c.rel, c.n), 0.0f) * h));
+    pushApart(c, c.rel, lightness(c.a, ib.d, c.n), h); pressed = maxf(-c.x0, 0.0f); spread(ig.d, c.a, c.F);
     if (c.give > 0) { const float sa = c.give * ra / (ra + rb); if (q.a >= 0) node[q.a].crush += sa; node[q.b].crush += c.give - sa; }
     if (c.give > 0 || (c.fn > 0 && dot(c.rel, c.n) < -0.3f)) { if (q.a >= 0) node[q.a].want = 1; node[q.b].want = 1; }       // parts that merely lie jammed against each other may sleep
     if (q.a < 0 && c.fn > 3e4f * strong) for (int j = 0; j < m->wheels.n; ++j) if (m->wheels[j].carrier == -1 - q.a) cutTire(j);     // jammed against torn metal
@@ -388,6 +395,7 @@ void Vehicle::impactEnd(float h) {
   for (int k = 0; k < nAwake; ++k) { NodeState& N = node[awake[k]]; N.u = im[nc + k].lin() * (1 / dt); N.o = im[nc + k].ang() * (1 / dt); }
   for (int b = 0; b < ib.n; ++b) sys.x[b].set(im[b].lin() * (1 / dt) - iu0[b].lin(), im[b].ang() * (1 / dt) - iu0[b].ang());      // mean change of velocity, as the implicit solver leaves it
   beamsStore(); rowsEnd();
+  s->ownPresses = 0; for (int k = 0; k < pairNear.n; ++k) if (pairDepth[k] > 0 && s->ownPresses < kMaxOwnPresses) s->ownPress[s->ownPresses++] = {pairNear[k], pairDepth[k]};
 }
 
 // ---- several cars ---------------------------------------------------------------------------------------------------------
@@ -498,7 +506,7 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
     const float moved = i ? h : 0.5f * h;
     for (int k = 0; k < n; ++k) {
       Vehicle& v = *car[k]; v.impactMove(moved); v.swung += v.swing() * moved;
-      if (i && v.swung > 0.008f) { v.relink(h); v.swung = 0; }
+      if (v.swung > 0.008f) { v.relink(h); v.swung = 0; }
       v.impactForces(h); placeMembers(v);
     }
     for (int k = 0; k < nMet; ++k) carsForce(met[k], h, moved);
@@ -511,7 +519,7 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
     Vehicle &a = *met[k].a, &b = *met[k].b;
     for (int i = met[k].first; i < met[k].first + met[k].count; ++i) {
       const FramePair& f = a.near_[i]; const Capsule &p = a.caps[f.i], &q = b.caps[f.j]; if (f.pressed > 0 && a.s->presses < kMaxPresses) a.s->press[a.s->presses++] = {pairKey(b, p, q), f.pressed};
-      if (f.push > 0) { feel(a, f.push / dt, f.at); feel(b, f.push / dt, f.at - met[k].shift); }
+      if (f.push > 0) { feel(a, f.push / dt, f.at); feel(b, f.push / dt, f.at - met[k].shift); if (p.n0 < 0) a.wk.shoved |= 1u << p.b0; if (q.n0 < 0) b.wk.shoved |= 1u << q.b0; }
       if (f.push > 9000 * a.wk.strong * dt) { if (p.n0 >= 0) a.node[p.n0].want = a.node[p.n1].want = 1; if (q.n0 >= 0) b.node[q.n0].want = b.node[q.n1].want = 1; }
     }
   }

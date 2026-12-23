@@ -46,6 +46,23 @@ TEST(tire, relaxation_and_camber) {
   METRIC("tire/camber_thrust_coefficient", thrust, 0.5, 1.8, "1/rad");
 }
 
+TEST(tire, load_is_the_slope_of_the_stored_energy) {
+  // At any lean, up to a wheel that has nearly fallen over: otherwise a wheel that hangs from a bent strut swings for ever.
+  for (int probes = 0; probes < 2; ++probes) {                                   // a second plane 3 mm lower makes the tire probe the ground ray by ray
+    WarmRig r; if (probes) { addPlane(r.w, 400, kAsphalt); r.w.meshes[1]->origin.z = -0.003; } const float hw = r.d.width / 2; double lift = 0, turn = 0;
+    const auto at = [&](float z, float g, float& Fz, float& Mx) {
+      r.z = z; r.camber = g; r.soup.n = 0; r.w.gather({0, 0, 0}, {0, 0, z}, {0.5f, 0.5f, 0.5f}, r.soup); tireContact(r.d, r.s, r.input(), r.w, r.soup, {0, 0, 0}, r.o);
+      double E = 0; Fz = Mx = 0; for (const RibContact& c : r.o.rib) if (c.on) { E += c.spring; Fz += c.n.z * c.load; Mx += (cross(c.p, c.n * c.load) + c.fwd * (c.load * c.side)).x; } return E;
+    };
+    for (float deg = 0; deg <= 75; deg += 5) {
+      const float g = deg * kPi / 180, z = r.d.R0 * fcos(g) + 0.62f * hw * fsin(g) - 0.02f, dz = 5e-4f, dg = 1e-3f; float F, M, a, b;
+      at(z, g, F, M); const double Fd = (at(z - dz, g, a, b) - at(z + dz, g, a, b)) / (2 * dz), Md = (at(z, g - dg, a, b) - at(z, g + dg, a, b)) / (2 * dg);
+      lift = std::fmax(lift, std::fabs(F - Fd) / F); turn = std::fmax(turn, std::fabs(M - Md) / (F * r.d.R0));
+    }
+    METRIC(probes ? "probed ground: load" : "flat ground: load", 100 * lift, 0, probes ? 8 : 1, "%"); METRIC(probes ? "probed ground: moment / (load x radius)" : "flat ground: moment / (load x radius)", 100 * turn, 0, probes ? 6 : 1, "%");
+  }
+}
+
 TEST(tire, dissipates_and_never_creates_energy) {
   // Whatever the slip, the tread must take power out of hub plus wheel.
   WarmRig r; bool ok = true;

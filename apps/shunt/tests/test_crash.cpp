@@ -98,6 +98,31 @@ TEST(damage, torn_off_parts_come_to_rest) {
   METRIC("fastest part after 20 s", fastest, 0, 0.05, "m/s"); METRIC("lowest part", lowest, -0.05, 0.5, "m");
 }
 
+// What is left of a crash must not make energy of its own while it rolls, swings and settles, however odd the wreck. These
+// are the pairs out of forty random ones that once did: a rear axle hanging from one bushing, a wheel hanging from its strut,
+// parts that had come apart but moved as one, and members folded into each other.
+static void aftermath(const char* a, const char* b, int kind, float va, float vb, float off, float seconds) {
+  Pair p(a, b); if (kind == 0) p.headOn(va, vb, off); else if (kind == 1) p.side(va, vb); else p.rear(va, vb);
+  p.run(1.5f); const auto books = [&] { return booked(*p.A, p.S.world) + booked(*p.B, p.S.world); }; const double e = books(); INFO("still moving with", (p.A->kinetic() + p.B->kinetic()) / 1000, "kJ");
+  METRIC("the crash itself: energy unaccounted for", 100 * p.error(), -2, 2, "%"); p.run(seconds); METRIC("what follows: energy made or lost", 100 * (books() - e) / p.K0, -1.5, 1.5, "% of the energy before the crash");
+}
+TEST(damage, aftermath_hatch_pickup) { aftermath("hatch", "pickup", 0, 138.6f, 131.1f, -0.42f, 14); }
+TEST(damage, aftermath_hatch_sedan) { aftermath("hatch", "sedan", 1, 149.8f, 117.1f, 0, 14); }
+TEST(damage, aftermath_hatch_hatch) { aftermath("hatch", "hatch", 1, 136.7f, 74.8f, 0, 24); }
+TEST(damage, aftermath_hatch_kart) { aftermath("hatch", "kart", 2, 131.2f, 0, 0, 14); }
+
+// Pieces thrown clear of the wreck find the ground on their own, also where it is made of many small triangles.
+TEST(damage, scattered_parts_stay_on_fine_ground) {
+  for (float cell : {2.0f, 0.4f}) {
+    CarRig A("hatch"), B("pickup"); Allocator al = heapAlloc(); Sim S(al, 400); const int n = (int)(300 / cell) + 1; std::vector<float> h((size_t)n * n);
+    const auto hill = [](double x, double y) { return (float)(0.6 * std::sin(x * 0.12) * std::cos(y * 0.1)); }; for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) h[(size_t)j * n + i] = hill(i * cell - 150, j * cell - 150);
+    S.world.addField({-150, -150, 0}, n, n, cell, h.data(), nullptr, kAsphalt); Vehicle* V[2]; V[0] = S.get(S.add(&A.m, {0, 0, 0}, {})); V[1] = S.get(S.add(&B.m, {20, 0, 0}, {})); for (Vehicle* v : V) { v->controls.gear = 0; v->controls.ignition = 0; v->controls.device = kWheel; }
+    S.place(V[0]->slot, {-4, 0, 1.2}, {}, {40, 0, 0}); S.place(V[1]->slot, {4.5, 0.8, 1.2}, fromAxisAngle({0, 0, 1}, kPi), {-40, 0, 0}); float lowest = 9, farthest = 0;
+    for (int k = 0; k < 1600; ++k) { S.stepOnce(); if (k % 40 == 0) for (Vehicle* v : V) for (int i = 0; i < v->m->frame.nodes.n; ++i) { const v3 p = v->nodeWorld(i).p; const d3 q = v->s->origin + p; lowest = minf(lowest, (float)q.z - hill(q.x, q.y)); farthest = maxf(farthest, len(p - v->s->chassis().p)); } }
+    INFO("cells of", cell, "m"); METRIC("lowest part of the cars", lowest, -0.06, 0.5, "m"); METRIC("farthest part from its car", farthest, 10, 150, "m");
+  }
+}
+
 // A torn-out pickup axle: thin, thrown end over end, with both wheels still turning on it. Free flight changes neither its energy
 // nor its momentum, however long it lasts.
 TEST(damage, loose_axle_keeps_its_energy) {
