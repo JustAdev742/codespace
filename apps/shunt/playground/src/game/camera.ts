@@ -9,6 +9,8 @@ export const cameraModes: CameraMode[] = ['chase', 'close', 'bonnet', 'driver', 
 
 export class CameraRig {
   mode: CameraMode = 'chase';
+  /** Look at a point this far south of the car [m], and stand back to match, to show what drives beside it. */
+  beside = 0;
   /** Mouse drag: orbit angles [rad] and zoom. */
   orbitYaw = 0.6; orbitPitch = 0.22; orbitZoom = 1;
   private pos = new THREE.Vector3(); private vel = new THREE.Vector3(); private heading = 0; private fresh = true;
@@ -35,7 +37,7 @@ export class CameraRig {
     this.time += dt; this.idle += dt; this.shake *= Math.exp(-6 * dt);
     if (!this.dragging && this.idle > 1.2 && this.mode !== 'orbit') { const k = Math.exp(-3.5 * dt); this.lookOffset *= k; this.lookPitch *= k; }
     const local = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(Q).add(P), fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(Q);
-    const mid = local((i.boundsMin.x + i.boundsMax.x) / 2, i.height * 0.55, 0), L = Math.max(i.length, 2.6);
+    const mid = local((i.boundsMin.x + i.boundsMax.x) / 2, i.height * 0.55, 0), behind = v.towing ? v.towing.info.length : 0, L = Math.max(i.length, 2.6) * (this.beside ? 1.45 : 1) + (this.mode === 'orbit' ? behind * 0.6 : 0); mid.z += this.beside; if (behind && this.mode === 'orbit') mid.addScaledVector(fwd, -behind * 0.4);
     let fov = 58, near = 0.12;
 
     if (this.mode === 'chase' || this.mode === 'close') {
@@ -43,7 +45,7 @@ export class CameraRig {
       const carYaw = Math.atan2(-fwd.z, fwd.x), goYaw = Math.atan2(-v.velocity.z, v.velocity.x), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
       const drift = wrap(goYaw - carYaw), forwards = Math.abs(drift) < 2.2, want = sp > 3 && forwards ? carYaw + drift * Math.min(0.62, (sp - 3) * 0.08) : carYaw;
       if (this.fresh) this.heading = want; else this.heading += wrap(want - this.heading) * (1 - Math.exp(-dt * 6.5));
-      const close = this.mode === 'close', dist = (close ? L * 0.92 + 0.6 : L * 1.18 + 1.3) * (1 + Math.min(sp, 70) * 0.0012), hgt = (close ? 0.95 : 1.28) + i.height * 0.42, yaw = this.heading + this.lookOffset + (lookBack ? Math.PI : 0);
+      const close = this.mode === 'close', dist = (close ? L * 0.92 + 0.6 : L * 1.18 + 1.3) * (1 + Math.min(sp, 70) * 0.0012) + behind * 1.05, hgt = (close ? 0.95 : 1.28) + i.height * 0.42 + behind * 0.2, yaw = this.heading + this.lookOffset + (lookBack ? Math.PI : 0);
       const c = Math.cos(this.lookPitch), want3 = new THREE.Vector3(mid.x - Math.cos(yaw) * dist * c, mid.y + hgt * (1 - 0.3 * this.lookPitch) - i.height * 0.55 + Math.sin(this.lookPitch) * dist, mid.z + Math.sin(yaw) * dist * c);
       if (this.fresh || lookBack) { this.pos.copy(want3); this.vel.set(v.velocity.x, v.velocity.y, v.velocity.z); }
       // Critically damped spring towards the ideal spot, in a frame moving with the car.

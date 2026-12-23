@@ -82,9 +82,16 @@ if(EMSCRIPTEN)
   endif()
 endif()
 
-file(GLOB BASE_SRC CONFIGURE_DEPENDS baseline/*.cpp)
+set(BASE_SRC baseline/car.cpp baseline/nodebeam.cpp)
 add_library(nodebeam STATIC ${BASE_SRC} bench/parts.cpp)
 target_link_libraries(nodebeam PUBLIC shunt)
+if(EMSCRIPTEN)      # for the playground's side-by-side view
+  add_executable(nodebeam_web baseline/web.cpp)
+  target_link_libraries(nodebeam_web PRIVATE nodebeam)
+  set_target_properties(nodebeam_web PROPERTIES OUTPUT_NAME nodebeam SUFFIX ".mjs")
+  target_link_options(nodebeam_web PRIVATE -O3 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0 -sALLOW_MEMORY_GROWTH=1
+    -sSTACK_SIZE=1048576 -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,HEAP32,stringToNewUTF8 -sEXPORTED_FUNCTIONS=_malloc,_free)
+endif()
 if(Python3_FOUND)   # whole-car benchmark, native and in the browser
   add_executable(shunt_bench bench/whole.cpp bench/frames.cpp ${CMAKE_BINARY_DIR}/gen/embedded_vehicles.h)
   target_include_directories(shunt_bench PRIVATE ${CMAKE_BINARY_DIR}/gen)

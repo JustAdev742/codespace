@@ -6,6 +6,10 @@ export interface Place {
   id: string; name: string; hint: string; spawn: Spawn;
   /** A second car, rolling freely. */
   other?: Spawn & { car: string };
+  /** The same car as nodes and beams drives beside the player's. */
+  versus?: boolean;
+  /** Something to tow: a semitrailer for the truck, a caravan for everyone else. */
+  tow?: boolean;
 }
 
 const EAST = 0, WEST = Math.PI, SOUTH = -Math.PI / 2;
@@ -22,7 +26,14 @@ export const places: Place[] = [
   { id: 'gravel', name: 'Gravel yard', hint: 'Slide it on the throttle', spawn: { x: GRAVEL.x + GRAVEL.hx + 8, z: GRAVEL.z + 8, heading: WEST } },
   { id: 'wall', name: 'Crash wall', hint: 'Rolls in at 56 km/h', spawn: { x: WALL.x - 46, z: 0, heading: EAST, speed: 56 / 3.6 } },
   { id: 'duel', name: 'Car to car', hint: 'Half-overlap at 50 km/h each', spawn: { x: -38, z: CRASH_LANE.z - 0.45, heading: EAST, speed: 50 / 3.6 }, other: { x: 38, z: CRASH_LANE.z + 0.45, heading: WEST, speed: 50 / 3.6, car: 'sedan' } },
+  { id: 'versus', name: 'Side by side', hint: 'The same car as nodes and beams, 56 km/h', spawn: { x: WALL.x - 46, z: -2.7, heading: EAST, speed: 56 / 3.6 }, versus: true },
+  { id: 'tow', name: 'Trailers', hint: 'Tow, jackknife, uncouple', spawn: { x: -330, z: 0, heading: EAST }, tow: true },
 ];
+
+/** Which trailer each car tows, and what the trailers look like. */
+export const towed: Record<string, string> = { truck: 'semitrailer', sedan: 'caravan', hatch: 'caravan', pickup: 'caravan' };
+/** Cars that the baseline can also be made from: four wheels and a body. */
+export const twins = ['coupe', 'hatch', 'sedan', 'pickup'];
 
 export interface CarChoice { id: string; name: string; note: string; paint: number; metal: number; rim?: number; cylinders: number; firing?: number[]; exhaust: number }
 export const cars: CarChoice[] = [
@@ -30,5 +41,13 @@ export const cars: CarChoice[] = [
   { id: 'hatch', name: 'Pika GT', note: 'Front-drive hot hatch', paint: 0xc21a12, metal: 0.15, rim: 0x2b2e33, cylinders: 4, exhaust: 1.7 },
   { id: 'sedan', name: 'Meridian 1.5T', note: 'Front-drive family car', paint: 0x5f6d78, metal: 0.55, cylinders: 4, exhaust: 2.4 },
   { id: 'pickup', name: 'Hauler 1500', note: 'Four-wheel-drive truck', paint: 0x1f3a2c, metal: 0.35, cylinders: 8, exhaust: 2.8 },
+  { id: 'buggy', name: 'Dune Hopper', note: 'Tube frame, long travel', paint: 0xd7601a, metal: 0, rim: 0x2b2e33, cylinders: 4, exhaust: 1.2 },
   { id: 'kart', name: 'Sprint Kart', note: 'Shifter kart, no suspension', paint: 0xe8a200, metal: 0, cylinders: 1, exhaust: 0.7 },
+  { id: 'bike', name: 'Kestrel 1000', note: 'Motorcycle, rider included', paint: 0x8e1116, metal: 0.2, rim: 0x2b2e33, cylinders: 4, exhaust: 0.6 },
+  { id: 'truck', name: 'Longhaul 460', note: 'Tractor unit, 12 gears', paint: 0x234a7a, metal: 0.2, cylinders: 6, exhaust: 3.4 },
+  { id: 'bus', name: 'Metro 12', note: 'City bus, air springs', paint: 0xc7a23a, metal: 0, cylinders: 6, exhaust: 3.4 },
+];
+export const trailers: CarChoice[] = [
+  { id: 'semitrailer', name: 'Box Trailer 13.6', note: 'Semitrailer', paint: 0xd9dcdf, metal: 0, cylinders: 0, exhaust: 1 },
+  { id: 'caravan', name: 'Wayside 420', note: 'Caravan', paint: 0xe9e4d6, metal: 0, cylinders: 0, exhaust: 1 },
 ];

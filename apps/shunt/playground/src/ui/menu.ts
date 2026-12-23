@@ -2,7 +2,7 @@
 import { cars, places } from '../game/places';
 import { h } from './dom';
 
-const keys: [string, string][] = [['W S', 'Throttle, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Reset'], ['G', 'Recover here'], ['C', 'Camera'], ['Q', 'Slow motion'], ['P', 'Replay'], ['V', 'Next car'], ['T', 'Telemetry'], ['F', 'Tire forces'], ['X E Z', 'Manual, up, down'], ['N', 'Look back'], ['M', 'Mute'], ['Esc', 'Menu']];
+const keys: [string, string][] = [['W S', 'Throttle, brake'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['R', 'Reset'], ['G', 'Recover here'], ['C', 'Camera'], ['Q', 'Slow motion'], ['P', 'Replay'], ['V', 'Next car'], ['T', 'Telemetry'], ['F', 'Tire forces'], ['B', 'Load on the frame'], ['J', 'Couple a trailer'], ['X E Z', 'Manual, up, down'], ['N', 'Look back'], ['M', 'Mute'], ['Esc', 'Menu']];
 
 export interface MenuState { car: string; place: string }
 export class Menu {

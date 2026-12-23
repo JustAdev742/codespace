@@ -2,11 +2,11 @@
 // that makes keys drivable happens inside the physics core (core/src/driver.cpp).
 import type { Controls } from 'shunt-physics';
 
-export type Action = 'reset' | 'recover' | 'camera' | 'slow' | 'replay' | 'telemetry' | 'overlay' | 'menu' | 'hud' | 'gearUp' | 'gearDown' | 'manual' | 'nextCar' | 'mute' | 'tuning';
+export type Action = 'reset' | 'recover' | 'camera' | 'slow' | 'replay' | 'telemetry' | 'overlay' | 'menu' | 'hud' | 'gearUp' | 'gearDown' | 'manual' | 'nextCar' | 'mute' | 'tuning' | 'stress' | 'trailer';
 
 const keyActions: Record<string, Action> = {
   KeyR: 'reset', KeyG: 'recover', KeyC: 'camera', KeyQ: 'slow', KeyP: 'replay', KeyT: 'telemetry', KeyF: 'overlay', Escape: 'menu', KeyH: 'hud',
-  KeyE: 'gearUp', KeyZ: 'gearDown', KeyX: 'manual', KeyV: 'nextCar', KeyM: 'mute', KeyU: 'tuning',
+  KeyE: 'gearUp', KeyZ: 'gearDown', KeyX: 'manual', KeyV: 'nextCar', KeyM: 'mute', KeyU: 'tuning', KeyB: 'stress', KeyJ: 'trailer',
 };
 const padActions: [number, Action][] = [[3, 'reset'], [2, 'camera'], [5, 'gearUp'], [4, 'gearDown'], [9, 'menu'], [8, 'replay'], [12, 'nextCar'], [13, 'slow']];
 const wheelName = /wheel|G25|G27|G29|G920|G923|T80|T150|T248|T300|T500|TMX|TS-|fanatec|moza|simagic|driving force/i;

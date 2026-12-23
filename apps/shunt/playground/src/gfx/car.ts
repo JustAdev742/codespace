@@ -1,6 +1,7 @@
 // Draws one vehicle: the generated body merged into one draw call per material, wheels, lights.
 import * as THREE from 'three';
 import type { DeformingMesh, MeshData, MeshPart, PanelName, Vehicle } from 'shunt-physics';
+import { SuspensionView } from './structure';
 import { canvas, normalMap, tileNoise } from './textures';
 
 export interface Livery { paint: number; metal?: number; rim?: number }
@@ -41,6 +42,7 @@ function makeShared() {
     structure: new M({ color: 0x33363b, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide }), engine: new M({ color: 0x6d7074, roughness: 0.48, metalness: 0.75, side: THREE.DoubleSide }), smashed: new M({ color: 0x24282d, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide }),
     // Laminated glass stays in one piece: rings and spokes around where it was hit, milky where it is crushed.
     cracked: new THREE.MeshPhysicalMaterial({ map: cracks(), color: 0xffffff, roughness: 0.22, transparent: true, envMapIntensity: 1.1, side: THREE.DoubleSide, depthWrite: false }),
+    shell: new M({ color: 0x9fb2c4, roughness: 0.3, metalness: 0.2, transparent: true, opacity: 0.13, depthWrite: false }),
     rims: new Map<number, THREE.Material>(),
   };
 }
@@ -61,7 +63,7 @@ const lampPanels: PanelName[] = ['headlight-l', 'headlight-r', 'taillight-l', 't
 
 export class CarView {
   readonly root = new THREE.Group(); readonly wheels: THREE.Group[] = []; private mounts: { wheel: number; mesh: THREE.Mesh }[] = [];
-  private lamp: THREE.MeshPhysicalMaterial; private tail: THREE.MeshPhysicalMaterial; private blob: THREE.Mesh; readonly body: THREE.Mesh; readonly glass: THREE.Mesh;
+  private suspension: SuspensionView; private lamp: THREE.MeshPhysicalMaterial; private tail: THREE.MeshPhysicalMaterial; private blob: THREE.Mesh; readonly body: THREE.Mesh; readonly glass: THREE.Mesh;
   private shape: DeformingMesh; private runs: Run[]; private paneRuns: Run[]; private materials: THREE.Material[]; private intact: THREE.Material[]; private firstLamp: number; private seen = 0; private broken = new Set<PanelName>();
   /** Called for every window and lamp that breaks, with a point on it and its panel. */
   onBreak: ((at: THREE.Vector3, panel: PanelName, size: number) => void) | null = null;
@@ -89,12 +91,13 @@ export class CarView {
       if (vehicle.info.wheel[i].position.z > 0) mesh.rotation.x = Math.PI;    // right-hand wheels show their outside face too
       w.add(mesh); this.wheels.push(w);
     });
+    this.suspension = new SuspensionView(this.root, vehicle);
     // Soft contact darkening under the car.
     const i = vehicle.info, tex = canvas(128, 128, c => { const g = c.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,.72)'); g.addColorStop(0.55, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(i.length * 1.18, i.width * 1.32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); this.blob.position.set((i.boundsMin.x + i.boundsMax.x) / 2, 0.02, 0); this.root.add(this.blob);
   }
   addTo(scene: THREE.Object3D): this { scene.add(this.root, ...this.wheels, ...this.mounts.map(m => m.mesh)); return this; }
-  remove(): void { for (const o of [this.root, ...this.wheels, ...this.mounts.map(m => m.mesh)]) o.removeFromParent(); this.body.geometry.dispose(); this.glass.geometry.dispose(); this.shape.dispose(); }
+  remove(): void { for (const o of [this.root, ...this.wheels, ...this.mounts.map(m => m.mesh)]) o.removeFromParent(); this.body.geometry.dispose(); this.glass.geometry.dispose(); this.shape.dispose(); this.suspension.remove(); }
   // Poses are drawn between the last two physics ticks.
   private prev: Float64Array | null = null; private cur: Float64Array | null = null;
   private sample(into: Float64Array | null): Float64Array {
@@ -104,6 +107,8 @@ export class CarView {
   }
   /** Call before each tick. */
   remember(): void { this.prev = this.sample(this.prev); }
+  /** Shows the body as a faint shell, so that what is inside can be seen. */
+  ghost(on: boolean): void { this.body.material = on ? shared!.shell : this.materials; this.body.castShadow = !on; this.glass.visible = !on; }
   /** Forget the past, after the car was put somewhere else. */
   snap(): void { this.prev = this.sample(this.prev); }
   update(alpha = 1): void {
@@ -113,7 +118,7 @@ export class CarView {
       o.position.set(a[k] + (b[k] - a[k]) * alpha, a[k + 1] + (b[k + 1] - a[k + 1]) * alpha, a[k + 2] + (b[k + 2] - a[k + 2]) * alpha); o.quaternion.slerpQuaternions(u, w, alpha);
     });
     for (const m of this.mounts) { const w = this.wheels[m.wheel], q = v.wheels[m.wheel].mount; m.mesh.position.copy(w.position); m.mesh.quaternion.set(q.x, q.y, q.z, q.w); }
-    this.bend(alpha);
+    this.bend(alpha); this.suspension.update();
     this.tail.emissiveIntensity = v.brake > 0.03 ? 5 : 0.6;
     const grounded = v.wheels.reduce((n, w) => n + (w.onGround ? 1 : 0), 0) / v.wheels.length; (this.blob.material as THREE.MeshBasicMaterial).opacity = grounded;
   }
