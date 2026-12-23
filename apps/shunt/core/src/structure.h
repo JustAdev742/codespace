@@ -54,6 +54,7 @@ struct BeamState {
   float turnA, turnB;           // accumulated hinge rotation [rad]
   float rest[6];                // stress it had when its surroundings last went to sleep
   float soft;                   // share of the bending stiffness left in the shortened member
+  float hard;                   // axial stiffness over that of the whole member: above 1 when it is folded shut
   int32_t broken;
 };
 
@@ -96,7 +97,7 @@ constexpr int kMaxClusters = 10;
 
 // Capacity of a section during one step. Compression folds the member at Nc until `room` is used up; from there on it is a
 // solid block that yields at `solid`.
-struct BeamLimits { float Nt, Nc, solid, room, T, My[2], Mz[2]; };
+struct BeamLimits { float Nt, Nc, solid, room, T, My[2], Mz[2], stub; };
 
 // What one element does this step: deformation, stress and flow at the evaluated configuration.
 struct NodeMid {                                // how a node moves through the step
@@ -116,7 +117,9 @@ struct BeamEval {
 BeamLimits beamLimits(const BeamDef& D, const BeamState& S);
 // Stiffness of an element that has folded: bending gets easier in step with the length that is left, so that its resistance
 // to a sideways push does not grow without bound.
-SH_INLINE BeamStiffness stiffnessOf(const BeamDef& D, const BeamState& S) { BeamStiffness k = D.k; k.ya *= S.soft; k.yb *= S.soft; k.yc *= S.soft; k.za *= S.soft; k.zb *= S.soft; k.zc *= S.soft; return k; }
+SH_INLINE float roomOf(const BeamDef& D, const BeamState& S) { const float full = S.L0 + S.fold, room = (1 - D.squash) * full - S.fold; return room < 1e-4f * full ? 0.0f : room; }
+SH_INLINE float stubOf(const BeamState& S) { return maxf(0.3f * (S.L0 + S.fold) - S.L0, 0.0f); }
+SH_INLINE BeamStiffness stiffnessOf(const BeamDef& D, const BeamState& S) { BeamStiffness k = D.k; k.a *= S.hard; k.ya *= S.soft; k.yb *= S.soft; k.yc *= S.soft; k.za *= S.soft; k.zb *= S.soft; k.zc *= S.soft; return k; }
 // How much of the section is used: 1 on the yield surface (square of the load factor).
 SH_INLINE float beamUse(const BeamLimits& l, const float s[6]) { return sq(s[0] / (s[0] >= 0 ? l.Nt : l.Nc)) + sq(s[1] / l.T) + maxf(sq(s[2] / l.My[0]) + sq(s[3] / l.Mz[0]), sq(s[4] / l.My[1]) + sq(s[5] / l.Mz[1])); }
 // Brings the trial stress `s` = C d back to the yield surface. Returns false if it was inside. Otherwise dp is the plastic

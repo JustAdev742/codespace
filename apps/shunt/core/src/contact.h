@@ -34,6 +34,7 @@ struct Contact {
   float x0 = 0;                 // distance at the start of the step, negative inside [m]
   float k = 0, damp = 0;        // [N/m], [N s/m]
   float Fy = 1e30f, room = 0;   // force at which the surface gives way [N], and how far it can [m]
+  float hard = 0, from = 1e30f; // metal pressed flat: extra stiffness [N/m] beyond this depth [m]
   float mu = 0;
   int8_t kind = kSkinWorld; bool asleep = false; int16_t id = 0, tri = -1;   // skin point, node, wheel or pair; triangle it touches (of the world or of the other car's skin)
 
@@ -46,6 +47,7 @@ struct Contact {
   float held = 0;               // normal force that sets the friction limit; follows fn from one iteration to the next
   v3 Fa;                        // force the linear solution assumed
   float* pressed = nullptr;     // where the depth of the spring is kept from step to step
+  bool second = false;          // of two surfaces that one point may touch in this step, the one further ahead
 
   // For the impact solver, over all its substeps:
   v3 other, rel, sum;           // velocity of the world's surface; relative velocity at the last evaluation; impulse on side a [N s]

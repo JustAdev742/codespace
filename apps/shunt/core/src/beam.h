@@ -51,11 +51,13 @@ struct BeamB { v3 p[6]; v3 ta[6]; v3 tb[6]; };
 
 // `c` is the vector from a to b. `side` is +1, or -1 once the ends have moved past each other: the length then counts as
 // negative, so that a member pushed through itself is under extreme compression instead of looking unloaded.
-SH_INLINE void beamDeform(v3 c, const BeamFrame& A, const BeamFrame& B, float L0, float d[6], BeamB& J, v3& e, float& L, float side = 1) {
-  L = side * maxf(len(c), 1e-6f); e = c * (1 / L); const float iL = 1 / L; const v3 o{0, 0, 0};
+// `stub`: a member crushed to a short lump holds its ends sideways by its thickness, not by its length. Bending and shear are
+// measured against sqrt(length^2 + stub^2); otherwise the shear force, moment / length, would grow without bound.
+SH_INLINE void beamDeform(v3 c, const BeamFrame& A, const BeamFrame& B, float L0, float d[6], BeamB& J, v3& along, float& L, float side = 1, float stub = 0) {
+  L = side * maxf(len(c), 1e-6f); along = c * (1 / L); const float iL = stub > 0 ? side / std::sqrt(L * L + stub * stub) : 1 / L; const v3 o{0, 0, 0}, e = c * iL;
   float ay = dot(e, A.y), az = dot(e, A.z), by = dot(e, B.y), bz = dot(e, B.z);
   v3 t = (cross(B.y, A.z) - cross(B.z, A.y)) * 0.5f;
-  d[0] = L - L0;                              J.p[0] = e;                       J.ta[0] = o;              J.tb[0] = o;
+  d[0] = L - L0;                              J.p[0] = along;                   J.ta[0] = o;              J.tb[0] = o;
   d[1] = 0.5f * (dot(A.z, B.y) - dot(A.y, B.z)); J.p[1] = o;                    J.ta[1] = -t;             J.tb[1] = t;
   d[2] = az;                                  J.p[2] = (A.z - e * az) * iL;     J.ta[2] = cross(A.z, e);  J.tb[2] = o;
   d[3] = -ay;                                 J.p[3] = (e * ay - A.y) * iL;     J.ta[3] = cross(e, A.y);  J.tb[3] = o;

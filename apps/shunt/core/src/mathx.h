@@ -155,6 +155,18 @@ SH_INLINE quat integrate(quat q, v3 wdt) {
   quat d = qnorm({wdt.x * 0.5f, wdt.y * 0.5f, wdt.z * 0.5f, 1.0f});
   return qnorm(d * q);
 }
+// Turns a free body with angular momentum L (world axes) and inverse inertia iI (body axes) by the time h. `spin` is the momentum
+// of wheels that turn in it, in body axes. Implicit midpoint rule with the Cayley map (Austin, Krishnaprasad & Wang, J. Comput.
+// Phys. 107, 1993): it keeps L and the energy of rotation exactly, however thin and fast the body. An explicit rule turns an error
+// of a tenth of a milliradian in the direction of a tumbling axle into spin about that axle.
+SH_INLINE void turnFree(quat& q, v3 L, v3 spin, const m3& iI, float h) {
+  const v3 a = unrotate(q, L); v3 b = a, r; const float small = 1e-13f * len2(a);
+  for (int i = 0; i < 12; ++i) {
+    r = iI * ((a + b) * 0.5f - spin) * (0.5f * h); const v3 ra = cross(r, a), next = a - (ra - cross(r, ra)) * (2 / (1 + len2(r))), d = next - b; b = next;
+    if (len2(d) <= small) break;
+  }
+  q = qnorm(q * qnorm({r.x, r.y, r.z, 1}));
+}
 // Rotation vector of q (axis * angle, angle in [0, pi]).
 v3 rotvec(quat q);
 

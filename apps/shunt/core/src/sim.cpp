@@ -89,13 +89,13 @@ size_t Sim::snapshotSize() const {
   return n;
 }
 void Sim::save(void* out) const {
-  char* p = (char*)out; auto put = [&](const void* d, size_t n) { std::memcpy(p, d, n); p += n; };
+  char* p = (char*)out; auto put = [&](const void* d, size_t n) { if (n) std::memcpy(p, d, n); p += n; };
   SnapHead h{kMagic, (uint32_t)slots.n, (uint32_t)world.bodies.n, 0, time, steps, acc, alpha, 0}; put(&h, sizeof h);
   put(world.bodies.d, sizeof(Body) * (size_t)world.bodies.n);
   for (const Slot& s : slots) { uint64_t n = s.v ? s.v->blobSize : 0; put(&n, 8); if (s.v) { put(s.v->blob, n); put(&s.prev, sizeof s.prev); put(&s.cur, sizeof s.cur); put(&s.v->controls, sizeof(Controls)); put(&s.v->assists, sizeof(Assists)); } }
 }
 bool Sim::restore(const void* in) {
-  const char* p = (const char*)in; auto take = [&](void* d, size_t n) { std::memcpy(d, p, n); p += n; };
+  const char* p = (const char*)in; auto take = [&](void* d, size_t n) { if (n) std::memcpy(d, p, n); p += n; };
   SnapHead h; take(&h, sizeof h);
   if (h.magic != kMagic || (int)h.vehicles != slots.n || (int)h.bodies != world.bodies.n) return false;
   const char* q = p + sizeof(Body) * (size_t)world.bodies.n;               // check before touching anything

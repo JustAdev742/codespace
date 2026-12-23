@@ -74,9 +74,13 @@ bool Fit::pose(const NodePose* n, const Vehicle& car) {
   for (int t = 0; t < nt; ++t) {
     const int ia = idx[3 * t], ib = idx[3 * t + 1], ic = idx[3 * t + 2]; const v3 e = out[ib] - out[ia], f = out[ic] - out[ia]; const Flat& r = flat[t];
     const v3 u = e * r.a, w = e * r.b + f * r.c; const float cuu = len2(u), cww = len2(w), cuw = dot(u, w), mid = 0.5f * (cuu + cww), dev = std::sqrt(sq(0.5f * (cuu - cww)) + cuw * cuw);
-    face[t].x = clampf(1 - std::sqrt(maxf(mid - dev, 0.0f)) - 0.012f, 0.0f, 0.45f);
+    const bool coarse = maxf(maxf(r.l[0], r.l[1]), r.l[2]) > sq(2 * kFold[0]);           // too large a triangle to show folds
+    face[t].x = coarse ? 0.0f : clampf(1 - std::sqrt(maxf(mid - dev, 0.0f)) - 0.012f, 0.0f, 0.45f);
   }
-  for (int i = 0; i < nv; ++i) { float s = 0; for (int k = adjStart[i]; k < adjStart[i + 1]; ++k) s += face[adj[k]].x; squeeze[i] = adjStart[i + 1] > adjStart[i] ? s / (float)(adjStart[i + 1] - adjStart[i]) : 0; }
+  for (int i = 0; i < nv; ++i) {                             // mean over the area around each vertex, so slivers do not count
+    float s = 0, all = 1e-12f; for (int k = adjStart[i]; k < adjStart[i + 1]; ++k) { const Flat& r = flat[adj[k]]; const float area = 1 / (r.a * r.c); s += face[adj[k]].x * area; all += area; }
+    squeeze[i] = s / all;
+  }
   for (int i = 0; i < nv; ++i) if (squeeze[i] > 0 && v[i].panel != kCabin) out[i] += norm(normal[i], {0, 0, 1}) * (std::sqrt(squeeze[i]) / kPi * (kFold[0] * v[i].crease[0] + kFold[1] * v[i].crease[1]) * 0.7f);
   const uint32_t broken = car.s->glass;
   for (int t = 0; t < nt; ++t) {

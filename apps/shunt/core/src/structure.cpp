@@ -109,15 +109,15 @@ void Structure::limit(float h, const Hung* hung, int nHung, Hanger* hanger, int 
 
 void beamInit(const BeamDef& D, BeamState& S, v3 xa, v3 xb) {
   S = BeamState{}; v3 e = norm(xb - xa), z = norm(D.up - e * dot(D.up, e), perp(e)), y = cross(z, e);
-  S.qa = S.qb = frommat({e, y, z}); S.L0 = len(xb - xa); S.fold = S.turnA = S.turnB = 0; S.soft = 1; S.broken = 0;
+  S.qa = S.qb = frommat({e, y, z}); S.L0 = len(xb - xa); S.fold = S.turnA = S.turnB = 0; S.soft = S.hard = 1; S.broken = 0;
 }
 
 BeamLimits beamLimits(const BeamDef& D, const BeamState& S) {
-  BeamLimits l; l.T = D.T; l.Nt = D.Nt; l.solid = 3 * D.Nt;
+  const float full = S.L0 + S.fold; BeamLimits l; l.T = D.T; l.Nt = D.Nt; l.solid = D.Nt * full / S.L0;       // same metal, shorter and thicker
   auto hinge = [&](float turn) { return turn > 0 ? D.soften + (1 - D.soften) * fexp(-turn * 4.0f) : 1.0f; };
   float ha = hinge(S.turnA), hb = hinge(S.turnB);
   l.My[0] = D.My * ha; l.My[1] = D.My * hb; l.Mz[0] = D.Mz * ha; l.Mz[1] = D.Mz * hb;
-  const float full = S.L0 + S.fold; l.room = maxf((1 - D.squash) * full - S.fold, 0.0f);
+  l.room = roomOf(D, S); l.stub = stubOf(S);
   l.Nc = l.room > 0 ? D.Nc * (1 + (D.peak - 1) * (S.fold > 0 ? fexp(-40 * S.fold / full) : 1.0f)) : l.solid;
   return l;
 }
@@ -217,16 +217,19 @@ bool beamReturn(const BeamStiffness& k, const BeamLimits& l, float ahead, const 
 
 void beamFlow(BeamState& S, const float d[6], const float dp[6], v3 e, quat qa, quat qb) {
   // Each section turns by the smallest rotation after which the chord e has exactly the elastic part of the bending
-  // measures, whatever the size of the flow. (d2, d3) are the components of e along the section's z and -y axes.
+  // measures, whatever the size of the flow. (d2, d3) are the components of e along the section's z and -y axes, for a stub
+  // times the length over what stands in for it, see beamDeform().
+  const float now = maxf(absf(S.L0 + d[0]), 1e-6f), longer = std::sqrt(1 + sq(stubOf(S) / now));
   auto bend = [&](quat& q, quat node, float ez, float ey) {
-    quat f = node * q; float l2 = ey * ey + ez * ez; if (l2 > 0.81f) { float c = 0.9f / std::sqrt(l2); ey *= c; ez *= c; l2 = 0.81f; }
+    ez *= longer; ey *= longer; quat f = node * q; float l2 = ey * ey + ez * ez; if (l2 > 0.81f) { float c = 0.9f / std::sqrt(l2); ey *= c; ez *= c; l2 = 0.81f; }
     v3 t = rotate(f, {std::sqrt(1 - l2), ey, ez}); float c = 1 + dot(t, e); v3 x = cross(t, e);
     quat r = c > 1e-4f ? qnorm(quat{x.x, x.y, x.z, c}) : quat{rotate(f, {0, 0, 1}).x, rotate(f, {0, 0, 1}).y, rotate(f, {0, 0, 1}).z, 0};
     q = qnorm(conj(node) * (r * f)); return 2 * len(x) / maxf(c, 0.5f);          // 2 tan(angle / 2)
   };
+  // First the twist, about the axis that the twist is measured about (beamDeform).
+  const quat fa = qa * S.qa, fb = qb * S.qb; const v3 t = (cross(rotate(fb, {0, 1, 0}), rotate(fa, {0, 0, 1})) - cross(rotate(fb, {0, 0, 1}), rotate(fa, {0, 1, 0}))) * 0.5f, tw = t * (0.5f * dp[1] / maxf(len2(t), 0.1f));
+  S.qa = qnorm(conj(qa) * integrate(fa, tw)); S.qb = qnorm(conj(qb) * integrate(fb, -tw));
   S.turnA += bend(S.qa, qa, d[2] - dp[2], -(d[3] - dp[3])); S.turnB += bend(S.qb, qb, d[4] - dp[4], -(d[5] - dp[5]));
-  auto twist = [&](quat& q, quat node, float ax) { q = qnorm(conj(node) * integrate(node * q, e * -ax)); };
-  twist(S.qa, qa, -0.5f * dp[1]); twist(S.qb, qb, 0.5f * dp[1]);
   S.L0 = maxf(S.L0 + dp[0], 0.01f); S.fold = maxf(S.fold - dp[0], 0.0f);
 }
 

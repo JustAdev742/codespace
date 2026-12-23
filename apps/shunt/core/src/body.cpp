@@ -365,7 +365,7 @@ struct Builder {
   // ---- floor, arches, cabin -----------------------------------------------------------------
   void inside() {
     float zf = h.c + 0.015f, w = h.W - 0.07f, tw = 0; for (int i = 0; i < s.axles; ++i) tw = maxf(tw, 0.0f);
-    o.begin("floor", kShell, kUnderbody); int a = o.v({h.xf - 0.35f, w - 0.1f, zf + 0.02f}), b = o.v({h.xf - 0.35f, -w + 0.1f, zf + 0.02f}), c = o.v({h.xr + 0.25f, -w + 0.05f, zf + 0.06f}), d = o.v({h.xr + 0.25f, w - 0.05f, zf + 0.06f}); o.quad(a, b, c, d); o.quad(a, d, c, b); o.end();
+    o.begin("floor", kShell, kUnderbody); const int nx = maxi((int)((h.xf - h.xr) / 0.25f), 1); for (float side : {1.0f, -1.0f}) o.grid(8, nx, [&](int i, int j) { const float t = (float)j / nx; return v3{lerpf(h.xf - 0.35f, h.xr + 0.25f, t), side * (w - 0.1f + 0.05f * t) * (1 - 0.25f * i), zf + 0.02f + 0.04f * t}; }); o.end();
     o.begin("arch_liner", kShell, kUnderbody);
     for (int k = 0; k < nArch; ++k) {
       float width = 0.24f; for (auto& q : m.wheels) if (q.axle == k) width = m.tires[q.tire].width + 0.09f; float yo = sideY(arch[k].x) - 0.012f, yi = yo - width - 0.10f, r = arch[k].r + 0.002f;

@@ -40,10 +40,14 @@ struct Framer {
     d.k = beamStiffness({E * q.A * 0.8f, G * q.J * 0.6f, E * q.Iy * 0.6f, E * q.Iz * 0.6f, G * q.A * 0.4f, G * q.A * 0.4f}, L);
     d.Nt = sy * q.A; d.My = sy * q.Wy; d.Mz = sy * q.Wz; d.T = 0.58f * sy * 2 * q.t * (q.h - q.t) * (q.w - q.t);
     // Mean crushing force of a square column, Pm / M0 = 52.22 (c/t)^(1/3) (Abramowicz & Jones 1984; quasi-static), M0 = s0 t^2 / 4.
-    float cw = 0.5f * (q.h + q.w); d.Nc = minf(52.22f * fpow(cw / q.t, 1 / 3.0f) * sy * q.t * q.t * 0.25f, 0.9f * d.Nt); d.peak = minf(1.35f, d.Nt / d.Nc);
+    float cw = 0.5f * (q.h + q.w); d.Nc = minf(52.22f * fpow(cw / q.t, 1 / 3.0f) * sy * q.t * q.t * 0.25f, 0.9f * d.Nt); 
+    // A member starts to fold where its plates buckle (von Karman's effective width with Winter's correction, as in EN 1993-1-5).
+    auto part = [&](float c2) { const float l = c2 / q.t * std::sqrt(sy / E) / 1.9f; return l > 0.673f ? (1 - 0.22f / l) / l * c2 : c2; }; d.peak = clampf(2 * q.t * (part(q.h) + part(q.w)) * sy / d.Nc, 1.0f, d.Nt / d.Nc);
     F.beams.push(d); return F.beams[F.beams.n - 1];
   }
   void sides(int a, int c, const Sec& q, float sy, v3 up = {0, 0, 1}) { beam(a, c, q, sy, up); beam(a + 1, c + 1, q, sy, up); }
+  // Beads pressed into a rail make it fold where and when it should, without the first peak.
+  void beads(int a, int c) { for (BeamDef& d : F.beams) if ((d.a == a && d.b == c) || (d.a == a + 1 && d.b == c + 1)) d.peak = minf(d.peak, 1.35f); }
   // Sheet panel as a diagonal tie: carries axial load only.
   BeamDef& brace(int a, int c, float width, float t, float sy = 180e6f) {
     BeamDef d; d.a = (int16_t)a; d.b = (int16_t)c; float L = len(F.nodes[c].x - F.nodes[a].x), A = width * t; d.k = {210e9f * A * 0.5f / L, 40, 60, 60, 20, 60, 60, 20};
@@ -73,15 +77,15 @@ struct Framer {
     int rb = pair(xr + 0.155f, 0.54f * W, zb, 3.5f, kNodeBumper, kBumperR, kBumperR), rc = node({xr + 0.11f, 0, zb}, 4.5f, kNodeBumper, kBumperR);
     int f1 = node({-0.40f * wb, 0, c + 0.10f}, 75), f2 = node({-0.74f * wb, 0, c + 0.13f}, 48), fw = node({-0.44f, 0, c + 0.30f}, 9, kNodeBody, kShell, 0.10f); F.anchor = f1;   // fw: middle of the dash panel, over the tunnel
     // ---- engine and radiator
-    const EngineDef& g = m.pt.engine; float me = s.engineKind == 0 ? 8 : minf(g.mass + (s.engineKind == 2 ? 20.0f : 48.0f), 0.32f * m.mass), xe = s.position == 0 ? (s.transverse ? 0.10f : -0.02f) : s.position == 1 ? -0.72f * wb : -wb - 0.25f, re = 0.20f * fpow(maxf(me, 60.0f) / 150, 1 / 3.0f);
+    const EngineDef& g = m.pt.engine; float me = s.engineKind == 0 ? 8 : minf(g.mass + (s.engineKind == 2 ? 20.0f : 48.0f), 0.32f * m.mass), xe = s.position == 0 ? (s.transverse ? 0.12f : -0.02f) : s.position == 1 ? -0.72f * wb : -wb - 0.25f, re = 0.18f * fpow(maxf(me, 60.0f) / 150, 1 / 3.0f);
     int en = node({xe, 0, c + 0.32f}, me, kNodeEngine, kShell, re, me * 0.028f); m.engineNode = en;
     int rad = node({xf - 0.27f, 0, zb + 0.06f}, 11, kNodeRadiator, kShell, 0.07f, 0.5f); m.radiatorNode = rad;
 
     // ---- members
-    const Sec rail = boxSec(0.120f, 0.070f, 0.0023f * st), can = boxSec(0.10f, 0.070f, 0.0020f * st), railR = boxSec(0.10f, 0.06f, 0.0017f * st), sill = boxSec(0.13f, 0.085f, 0.0017f * st), pillar = boxSec(0.075f, 0.065f, 0.0016f * st), roofS = boxSec(0.07f, 0.055f, 0.0013f * st), cross = boxSec(0.08f, 0.06f, 0.0013f * st), upper = boxSec(0.08f, 0.06f, 0.0014f * st), tunnel = boxSec(0.16f, 0.16f, 0.0014f * st), tower = boxSec(0.10f, 0.12f, 0.0014f * st), bbeam = boxSec(0.10f, 0.045f, 0.0020f * st);
+    const Sec rail = boxSec(0.120f, 0.070f, 0.0023f * st), railM = boxSec(0.120f, 0.070f, 0.0023f * st), railB = boxSec(0.120f, 0.080f, 0.0018f * st), can = boxSec(0.10f, 0.070f, 0.0020f * st), railR = boxSec(0.10f, 0.06f, 0.0017f * st), sill = boxSec(0.13f, 0.085f, 0.0017f * st), pillar = boxSec(0.075f, 0.065f, 0.0016f * st), roofS = boxSec(0.07f, 0.055f, 0.0013f * st), cross = boxSec(0.08f, 0.06f, 0.0013f * st), upper = boxSec(0.08f, 0.06f, 0.0014f * st), tunnel = boxSec(0.16f, 0.16f, 0.0014f * st), tower = boxSec(0.10f, 0.12f, 0.0014f * st), bbeam = boxSec(0.10f, 0.045f, 0.0020f * st);
     const float mild = 260e6f, hss = 380e6f, uhss = 700e6f;
     beam(fb, fc, bbeam, hss); beam(fc, fb + 1, bbeam, hss); for (int sd = 0; sd < 2; ++sd) { BeamDef& d = beam(fb + sd, r0 + sd, can, 300e6f); d.breakStrain = 0.12f; d.squash = 0.15f; }
-    sides(r0, r1, rail, hss); sides(r1, r2, rail, hss); sides(r2, r3, rail, hss); sides(r2, tw, tower, hss, {1, 0, 0}); sides(tw, r3, cross, hss); sides(tw, ab, upper, hss); sides(tw, u0, upper, mild); sides(u0, r0, cross, mild, {1, 0, 0});
+    sides(r0, r1, rail, hss); sides(r1, r2, railM, hss); sides(r2, r3, railB, hss); sides(r2, tw, tower, hss, {1, 0, 0}); sides(tw, r3, cross, hss); sides(tw, ab, upper, hss); sides(tw, u0, upper, mild); sides(u0, r0, cross, mild, {1, 0, 0});
     beam(u0, u0 + 1, upper, mild); beam(r0, r0 + 1, cross, mild); beam(r2, r2 + 1, cross, hss); beam(r3, fw, cross, hss); beam(r3 + 1, fw, cross, hss); beam(fw, f1, tunnel, mild); brace(ab, fw, 0.35f, 0.0009f * st); brace(ab + 1, fw, 0.35f, 0.0009f * st); beam(tw, tw + 1, upper, mild);
     sides(r3, sf, sill, hss); beam(r3, f1, tunnel, mild); beam(r3 + 1, f1, tunnel, mild); sides(ab, sf, sill, hss, {1, 0, 0}); beam(ab, ab + 1, cross, hss); sides(ab, rf, pillar, uhss);
     sides(sf, sb, sill, uhss); sides(sb, sr, sill, uhss); sides(sb, bm, pillar, uhss, {1, 0, 0}); sides(bm, bt, pillar, uhss, {1, 0, 0}); sides(rf, bt, roofS, uhss); sides(bt, rr, roofS, hss);
@@ -89,6 +93,7 @@ struct Framer {
     sides(q1, q2, railR, mild); sides(q2, q3, railR, mild); beam(q1, q1 + 1, cross, hss); beam(q3, q3 + 1, cross, mild); sides(q3, tt, upper, mild, {1, 0, 0}); sides(tt, cb, upper, mild); beam(tt, tt + 1, upper, mild);
     for (int sd = 0; sd < 2; ++sd) { BeamDef& d = beam(rb + sd, q3 + sd, can, 300e6f); d.breakStrain = 0.12f; d.squash = 0.15f; } beam(rb, rc, bbeam, mild); beam(rc, rb + 1, bbeam, mild);
     beam(sf, f1, cross, hss); beam(sf + 1, f1, cross, hss); beam(sb, f1, cross, hss); beam(sb + 1, f1, cross, hss); beam(f1, f2, tunnel, mild); beam(sr, f2, cross, hss); beam(sr + 1, f2, cross, hss); beam(f2, q1, cross, mild); beam(f2, q1 + 1, cross, mild); beam(sb, f2, cross, mild); beam(sb + 1, f2, cross, mild);
+    beads(fb, r0); beads(r0, r1); beads(r1, r2); beads(tw, u0); beads(rb, q3); beads(q2, q3); beads(q1, q2);
     // ---- sheet metal as shear bracing
     const float sheet = 0.0007f * st;
     braces(sf, f1, 0.4f, sheet); brace(rf, bt + 1, 0.35f, sheet); brace(rf + 1, bt, 0.35f, sheet); brace(bt, rr + 1, 0.35f, sheet); brace(bt + 1, rr, 0.35f, sheet); brace(ab, r3 + 1, 0.35f, sheet); brace(ab + 1, r3, 0.35f, sheet); brace(cb, sr + 1, 0.30f, sheet); brace(cb + 1, sr, 0.30f, sheet); braces(qt, sr, 0.30f, sheet); braces(tt, q2, 0.20f, sheet);

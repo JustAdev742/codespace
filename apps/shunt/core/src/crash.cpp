@@ -79,7 +79,7 @@ void Vehicle::joinCluster(int id, const uint8_t* member) {
 double Vehicle::beamNow(int i, float st[6]) const {
   const BeamDef& D = m->frame.beams[i]; const BeamState& S = beam[i];
   BodyState A = nodeWorld(D.a), B = nodeWorld(D.b); quat qa = A.q * S.qa, qb = B.q * S.qb; float d[6], L; BeamB J; v3 e;
-  beamDeform(B.p - A.p, {rotate(qa, {0, 1, 0}), rotate(qa, {0, 0, 1})}, {rotate(qb, {0, 1, 0}), rotate(qb, {0, 0, 1})}, S.L0, d, J, e, L);
+  beamDeform(B.p - A.p, {rotate(qa, {0, 1, 0}), rotate(qa, {0, 0, 1})}, {rotate(qb, {0, 1, 0}), rotate(qb, {0, 0, 1})}, S.L0, d, J, e, L, 1, stubOf(S));
   beamStress(stiffnessOf(D, S), d, st); return beamEnergy(d, st);
 }
 double Vehicle::beamStored(int i) const { float st[6]; return beam[i].broken ? 0 : beamNow(i, st); }
@@ -132,7 +132,8 @@ void Vehicle::settle(float dt) {
       if (node[i].still < 3 || node[i].calm < 0.05f) all = false;
     }
     if (home < 0) {
-      if (!all) continue;
+      if (!all || F.adjStart[i0 + 1] == F.adjStart[i0]) continue;
+      int size = 0; for (int i = 0; i < n; ++i) size += part[i]; if (size < 2) continue;       // a single node is a rigid body already
       for (int c = 1; c < kMaxClusters; ++c) if (!s->cl[c].alive) { home = c; break; }
       if (home < 0) continue;
     }
@@ -176,18 +177,24 @@ void Vehicle::rebuild() {
   else { uint64_t adj[BlockSys::kMaxN][BlockSys::kWords]; couplings(nb, adj); sys.analyse(nb, adj); }
   // Skin points carried by one cluster only are moved in bulk.
   nSkinLive = 0;
-  for (int i = 0; i < F.skin.n; ++i) { const SkinPoint& p = F.skin[i]; bool core = true; for (int k = 0; k < 3; ++k) if (p.w[k] > 0 && node[p.node[k]].cluster != 0) core = false; if (!core) skinLive[nSkinLive++] = (int16_t)i; }
+  for (int i = 0; i < F.skin.n; ++i) { const Hold p = holdOf(i); bool core = true; for (int k = 0; k < p.n; ++k) if (node[p.node[k]].cluster != 0) core = false; if (!core) skinLive[nSkinLive++] = (int16_t)i; }
+  nBare = 0; for (int k = 0; k < nAwake; ++k) bare[nBare++] = awake[k];
+  if (s->shape || nAwake) for (int i = 0; i < F.nodes.n; ++i) if (node[i].cluster == 0) bare[nBare++] = (int16_t)i;      // the sheet over a damaged frame may be gone, or go now
   strayPt.n = 0; for (float& r : strayR) r = 0;                                // nodes and skin of parts that have come off
   for (int i = 0; i < F.nodes.n; ++i) if (const int c = node[i].cluster; c > 0) { strayPt.d[strayPt.n++] = (int16_t)i; strayR[c] = maxf(strayR[c], len(node[i].b.p - s->cl[c].ref) + F.nodes[i].r + 0.45f); }
-  for (int i = 0; i < F.skin.n; ++i) { const SkinPoint& p = F.skin[i]; const int c = node[p.node[0]].cluster; bool off = c > 0; for (int k = 1; k < 3; ++k) if (p.w[k] > 0 && node[p.node[k]].cluster != c) off = false; skinOff[i] = off; if (off) strayPt.d[strayPt.n++] = (int16_t)(-1 - i); }
+  for (int i = 0; i < F.skin.n; ++i) { const Hold p = holdOf(i); const int c = node[p.node[0]].cluster; bool off = c > 0; for (int k = 1; k < p.n; ++k) if (node[p.node[k]].cluster != c) off = false; skinOff[i] = off; if (off) strayPt.d[strayPt.n++] = (int16_t)(-1 - i); }
+  for (int b = 0; b < nb; ++b) lump[b] = {};
+  int in[kMaxClusters] = {}; for (int i = 0; i < F.nodes.n; ++i) if (node[i].cluster > 0) ++in[node[i].cluster];
+  for (int c = 1; c < kMaxClusters; ++c) if (in[c] && in[c] < 3) lump[clBlk[c]].mass = s->cl[c].mass;
+  for (int k = 0; k < nAwake; ++k) { const int i = awake[k]; bool held = false; for (int a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) held |= !beam[F.adjBeam[a]].broken; if (!held) lump[nodeBlk[i]].mass = F.nodes[i].m; }
   topoDirty = false; skinDirty = true;
 }
 
 // ---- skin ------------------------------------------------------------------------------------------
 
 v3 Vehicle::skinModel(int i) const {           // point of cluster 0 in its own axes, dents included
-  const SkinPoint& p = m->frame.skin[i]; v3 o{0, 0, 0};
-  for (int k = 0; k < 3; ++k) if (p.w[k] > 0) { const NodeState& n = node[p.node[k]]; o += (n.b.p + rotate(n.b.q, p.x + dent[i] - m->frame.nodes[p.node[k]].x)) * p.w[k]; }
+  const Hold p = holdOf(i); v3 o{0, 0, 0};
+  for (int k = 0; k < p.n; ++k) { const NodeState& n = node[p.node[k]]; o += (n.b.p + rotate(n.b.q, m->frame.skin[i].x + dent[i] - m->frame.nodes[p.node[k]].x)) * p.w[k]; }
   return o;
 }
 void Vehicle::refreshSkin() {
@@ -252,7 +259,7 @@ void Vehicle::beamEvaluate(const Vec6* y, float hd) {
     ev.ra = a.r; ev.rb = b.r; ev.armA = a.arm; ev.armB = b.arm; ev.ba = a.blk; ev.bb = b.blk;
     quat fa = a.q * S.qa, fb = b.q * S.qb; BeamFrame A{rotate(fa, {0, 1, 0}), rotate(fa, {0, 0, 1})}, B{rotate(fb, {0, 1, 0}), rotate(fb, {0, 0, 1})};
     v3 c1 = b.x1 - a.x1, c = (ev.c0 + c1) * 0.5f; float l1 = signf(dot(c1, ev.c0)) * len(c1), side = dot(c, ev.c0) < 0 ? -1.0f : 1.0f;
-    beamDeform(c, A, B, S.L0, ev.d, ev.J, ev.e, ev.L, side);
+    beamDeform(c, A, B, S.L0, ev.d, ev.J, ev.e, ev.L, side, ev.lim.stub);
     const float mean = 0.5f * (ev.len0 + l1); ev.d[0] = mean - S.L0; ev.J.p[0] = ev.e * clampf(ev.L / (absf(mean) > 1e-5f ? mean : side * 1e-5f), 0.7f, 1.0f);
     float d[6]; v3 dv = b.v - a.v; for (int i = 0; i < 6; ++i) { ev.rate[i] = dot(ev.J.p[i], dv) + dot(ev.J.ta[i], a.w) + dot(ev.J.tb[i], b.w); d[i] = ev.d[i] + beta * ev.rate[i]; }
     beamStress(ev.k, d, ev.s);
@@ -282,7 +289,7 @@ void Vehicle::beamAssemble(const Vec6* y0, float hd) {
     xa[0] += f.x; xa[1] += f.y; xa[2] += f.z; xa[3] += ma.x; xa[4] += ma.y; xa[5] += ma.z;
     xb[0] -= f.x; xb[1] -= f.y; xb[2] -= f.z; xb[3] += mb.x; xb[4] += mb.y; xb[5] += mb.z;
     // Stiffness blocks at the nodes.
-    float aa[6][6], bb[6][6], ab[6][6]; const float iL = 1 / ev.L;
+    float aa[6][6], bb[6][6], ab[6][6]; const float iL = signf(ev.L) / std::sqrt(sq(ev.L) + sq(ev.lim.stub));
     if (!ev.flows) {
       const BeamStiffness& k = ev.k;
       auto fill = [&](float (&o)[6][6], int r0, int c0, float ee, float yy, float zz, float yz, float zy) {   // ee e e' + yy y y' + zz z z' + yz y z' + zy z y'
@@ -340,7 +347,7 @@ void Vehicle::beamFinish(float dt) {
       const BodyState A = nodeWorld(D.a), B = nodeWorld(D.b);
       for (int pass = 0; pass < 3; ++pass) {                                   // again, because a large twist is not exactly additive
         quat fa = A.q * S.qa, fb = B.q * S.qb; BeamFrame Fa{rotate(fa, {0, 1, 0}), rotate(fa, {0, 0, 1})}, Fb{rotate(fb, {0, 1, 0}), rotate(fb, {0, 0, 1})};
-        float d[6], dp[6], K[6][6], work, L; BeamB J; v3 e; beamDeform(B.p - A.p, Fa, Fb, S.L0, d, J, e, L); beamStress(ev.k, d, st);
+        float d[6], dp[6], K[6][6], work, L; BeamB J; v3 e; beamDeform(B.p - A.p, Fa, Fb, S.L0, d, J, e, L, 1, stubOf(S)); beamStress(ev.k, d, st);
         if ((pass && beamUse(lim, st) < 1.02f) || !beamReturn(ev.k, lim, 1, d, st, dp, K, work)) break;
         beamFlow(S, d, dp, e, A.q, B.q); if (dp[0] < 0) lim.room = maxf(lim.room + dp[0], 0.0f);
         if (lim.room <= 0) lim.Nc = lim.solid;

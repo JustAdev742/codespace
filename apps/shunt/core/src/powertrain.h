@@ -27,14 +27,16 @@ struct Coupling {
   float k = 0, c = 0;                   // stiffness [N m/rad], damping [N m s/rad]
   float cap = 1e30f;                    // torque capacity [N m]
   float breakTorque = 1e30f;            // fails permanently above this
-  int16_t wheel = -1;                   // wheel the reaction torque goes to (carrier), -1 chassis
+  int16_t wheel = -1;                   // brakes: the wheel whose carrier takes the reaction
+  int16_t at[3] = {0, 0, 0};            // housing in which each node reacts,
+  v3 ax[3];                             // about this axis (see Housings)
   int16_t axle = -1;
 };
 struct CouplingState { float th; float tau; int32_t flags; };  // twist, last torque; bit0 slipping, bit1 broken
 
 struct DriveNode {
   float J = 1;                          // inertia [kg m^2]
-  v3 axis{0, 1, 0};                     // spin axis in the chassis frame, for reaction torques
+  v3 axis{0, 1, 0};                     // spin axis in the axes of the housing
   float bearing = 0;                    // viscous drag [N m s/rad]
 };
 
@@ -121,6 +123,11 @@ struct PowerCommand {
   bool release = false;                 // ABS is working: open lock-up and centre clutches so wheels can recover
 };
 
+// What carries the driveline: housing 0 is engine and gearbox, 1 + i the differential (and motor) of axle i, and each brake sits
+// on a wheel carrier. Shaft speeds count from the world, so gears, clutches and brakes see them relative to their housing, and
+// the torque they pass on pushes back on it. In: how fast the housings turn; out: the torque on them, both in their own axes.
+struct Housings { v3 rate[1 + 8]; float hub[kMaxWheels] = {}; v3 torque[1 + 8]; float brake[kMaxWheels] = {}; };
+
 struct Powertrain {
   PowertrainDef def;
   int nWheels = 0, nNodes = 0, nCoup = 0;
@@ -139,10 +146,9 @@ struct Powertrain {
   void init(PowertrainState& s, float ambient) const;
   // Matches every shaft and the engine to wheels already turning (a rolling start). Returns the gear.
   int rolling(PowertrainState& s) const;
-  // Advances all rotating parts by dt. Outputs, per wheel, the torque passed to the
-  // wheel carrier (brake reaction) and, for the chassis, the total reaction torque.
+  // Advances all rotating parts by dt.
   void step(PowertrainState& s, const PowerCommand& cmd, const WheelLoad* wl, float dt, float airSpeed, float ambient,
-            float* carrierTorque, v3& chassisTorque, float& power, double* heatLoss) const;
+            Housings& housings, float& power, double* heatLoss) const;
   float engineTorque(const PowertrainState& s, float w, float throttle, float& slope) const;
   // Weight of node k in a coupling, and the coupling's stiffness and damping. With one driveshaft of an axle broken, its
   // differential hands the other wheel only what its clutches or its lock can carry.

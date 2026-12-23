@@ -303,12 +303,13 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
 
   // Massless carcass in equilibrium with the tread: Newton on the two belt
   // velocities. A sliding cell keeps its force magnitude but turns with the sliding
-  // direction, which is stiff across the direction of travel.
+  // direction, which is stiff across the direction of travel. The balance is the lowest point of a convex function, but its
+  // slope turns over sharply where the sliding reverses: a step that runs past the lowest point along its way is cut back.
   float dex = 0, dey = 0, Fx = 0, Fy = 0, stX = 0, stY = 0, stXY = 0;
   float gx = dt * kcx + d.ccx, gy = dt * kcy + d.ccy;
   f4 fx[3][2], fy[3][2];
-  float slideW = 0;
-  for (int it = 0; it < 4; ++it) {
+  float slideW = 0, stepX = 0, stepY = 0, before = 0;
+  for (int it = 0; it < 12; ++it) {
     Fx = Fy = 0; stX = stY = stXY = 0; slideW = 0;
     for (int r = 0; r < 3; ++r) {
       if (!o.rib[r].on) continue;
@@ -334,8 +335,12 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
       Fx += hsum(sumX); Fy += hsum(sumY); stX += hsum(sumK); stY += hsum(sumL); stXY -= hsum(sumM); slideW += hsum(sumW);
     }
     float rx = Fx - kcx * s.ex - gx * dex, ry = Fy - kcy * s.ey - gy * dey;
+    if (const float now = rx * stepX + ry * stepY; now < -0.3f * before) {
+      const float keep = before / (before - now); dex -= (1 - keep) * stepX; dey -= (1 - keep) * stepY; stepX *= keep; stepY *= keep; before *= keep; continue;
+    }
     float a = gx + stX, c = gy + stY, det = 1 / (a * c - stXY * stXY);
-    dex += (rx * c - ry * stXY) * det; dey += (ry * a - rx * stXY) * det;
+    stepX = (rx * c - ry * stXY) * det; stepY = (ry * a - rx * stXY) * det; before = rx * stepX + ry * stepY;
+    dex += stepX; dey += stepY;
     if (absf(rx) + absf(ry) < 1.0f) break;
   }
   s.ex += dex * dt; s.ey += dey * dt;

@@ -11,17 +11,17 @@ void Vehicle::init(const Model* model) {
     s = b.take<VehicleState>(1); carrier = b.take<BodyState>(m->carriers.n); tire = b.take<TireState>(m->wheels.n);
     link = b.take<LinkState>(m->links.n); strut = b.take<StrutState>(m->struts.n);
     slider = b.take<SliderState>(m->sliders.n); bush = b.take<BushState>(m->bushes.n);
-    node = b.take<NodeState>(nn); beam = b.take<BeamState>(F.beams.n); dent = b.take<v3>(F.skin.n); skinIn = b.take<uint8_t>(F.skin.n); pressed = b.take<float>(F.skin.n); pressedCar = b.take<float>(F.skin.n);
+    node = b.take<NodeState>(nn); beam = b.take<BeamState>(F.beams.n); dent = b.take<v3>(F.skin.n); skinIn = b.take<uint8_t>(F.skin.n); skinTorn = b.take<uint8_t>(F.skin.n); pressed = b.take<float>(F.skin.n); pressedCar = b.take<float>(F.skin.n);
     if (!pass) { blobSize = b.used; blob = (char*)al.get(blobSize, 16); }
   }
-  nodeBlk.resize(nn + 1); awake.resize(nn + 1); byRank.resize(nn); live.resize(F.beams.n + 1); evals.resize(F.beams.n + 1); mid.resize(nn + 1); touched.resize(nn + 1); assumed.resize(F.beams.n + 1); skinLive.resize(F.skin.n + 1);
+  nodeBlk.resize(nn + 1); awake.resize(nn + 1); bare.resize(nn + 1); byRank.resize(nn); live.resize(F.beams.n + 1); evals.resize(F.beams.n + 1); mid.resize(nn + 1); touched.resize(nn + 1); assumed.resize(F.beams.n + 1); skinLive.resize(F.skin.n + 1);
   for (int i = 0; i < nn; ++i) byRank[F.rank[i]] = (int16_t)i;
   for (int k = 0; k < 3; ++k) sk[k].resize(ns);
   for (auto& a : sp) a.resize(ns + nn + 4);
-  skBest.resize(ns + nn + 4); skGap.resize(ns + nn + 4); skTri.resize(ns + nn + 4);
+  skBest.resize(ns + nn + 4); skGap.resize(ns + nn + 4); skGap2.resize(ns + nn + 4); skTri2.resize(ns + nn + 4); skTri.resize(ns + nn + 4);
   ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512); bumps.reserve(768); pressOld.reserve(kMaxPresses);
   const int parts = kMaxClusters - 1 + m->carriers.n; tris = (Tri*)al.get(sizeof(Tri) * (size_t)(TriSoup::kMax + parts * kStrayMax), 16); around.soup.t = tris; around.soup.cap = TriSoup::kMax; stray.resize(parts);
-  for (int i = 0; i < parts; ++i) { stray[i] = Around{}; stray[i].soup.t = tris + TriSoup::kMax + i * kStrayMax; stray[i].soup.cap = kStrayMax; } strayPt.reserve(nn + F.skin.n); skinOff.resize(F.skin.n + 1); for (auto& q : skinOff) q = 0;
+  for (int i = 0; i < parts; ++i) { stray[i] = Around{}; stray[i].soup.t = tris + TriSoup::kMax + i * kStrayMax; stray[i].soup.cap = kStrayMax; } strayPt.reserve(nn + F.skin.n); lump.resize(BlockSys::kMaxN); for (Lump& q : lump) q = {}; skinOff.resize(F.skin.n + 1); for (auto& q : skinOff) q = 0;
   tw.resize(m->wheels.n);
   // Room for the equation system. A structure without substeps needs it with every node awake, which is the largest case.
   std::memset((void*)blob, 0, blobSize); s->cl[0].alive = 1; const bool stepped = F.substep > 0;

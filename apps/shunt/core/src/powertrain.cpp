@@ -94,6 +94,16 @@ void Powertrain::build(const PowertrainDef& d, int wheels, const float* wheelJ) 
     cBrake[i] = add(kBrake, i, 1, -1, 0, -1, 0, 1.0e6f, 300, 0); coup[cBrake[i]].wheel = (int16_t)i;
     cRoll[i] = add(kRolling, i, 1, -1, 0, -1, 0, 3000, 30, 0);
   }
+  // Who takes the reaction. A propshaft turns freely in its bearings, so its torque comes in at the pinion and goes out at the
+  // cage of the same differential: the housing feels both.
+  for (int c = 0; c < nCoup; ++c) for (int k = 0; k < 3; ++k) if (coup[c].n[k] >= 0) {
+    Coupling& q = coup[c]; const int n = q.n[k]; q.ax[k] = node[n].axis; if (q.axle >= 0) q.at[k] = (int16_t)(1 + q.axle); if (q.wheel >= 0 || q.kind == kRolling) q.ax[k] = {0, 0, 0};
+    for (int i = 0; i < d.axles; ++i) {
+      if (c == cLsd[i] || (c == cProp[i] && d.axle[i].ownMotor)) q.at[k] = (int16_t)(1 + i);
+      else if (n == cage[i] && c != cDiff[i]) { q.at[k] = (int16_t)(1 + i); q.ax[k] = node[n].axis - propAxis * (1 / d.axle[i].ratio); }
+      else if (n == output && c == cProp[i]) q.ax[k] = {0, 0, 0};
+    }
+  }
   bool isDriven[kMaxDriveNodes] = {};
   for (int i = 0; i < d.axles; ++i) if (cage[i] >= 0) { isDriven[d.axle[i].left] = true; if (d.axle[i].right >= 0) isDriven[d.axle[i].right] = true; }
   for (int i = 0; i < nNodes; ++i) { if (i >= wheels || isDriven[i]) driven[nDriven++] = i; else freeWheel[nFree++] = i; }
@@ -139,7 +149,7 @@ constexpr int kM = kMaxDriveNodes;
 }
 
 static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, const float* T0, const float* slope,
-                     const float* cap, const float* ratioA, float dt, float* tau) {
+                     const float* cap, const float* ratioA, const float* lead, float dt, float* tau) {
   const int n = in.n;
   int loc[kMaxDriveNodes];
   for (int i = 0; i < n; ++i) loc[in.nodes[i]] = i;
@@ -166,8 +176,8 @@ static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, c
     // exceeds today's capacity, so a clutch that is being released lets go smoothly.
     const double ck = P.stiffness(s, id), cd = ck / c.k * c.c;
     if (friction) { double lim = cap[id]; e.h = ck * dt + cd; e.k0 = ck * s.cs[id].th; e.k0 = e.k0 > lim ? lim : (e.k0 < -lim ? -lim : e.k0); }
-    else { e.h = ck * dt * 0.25 + 0.5 * cd; e.k0 = ck * s.cs[id].th + e.h * r0; }  // midpoint: no numerical damping
-    e.cap = cap[id];
+    else { e.h = ck * dt * 0.25 + 0.5 * cd; e.k0 = ck * s.cs[id].th + e.h * (r0 + lead[id]); }  // midpoint: no numerical damping
+    e.k0 += e.h * lead[id]; e.cap = cap[id];
     e.st = (s.cs[id].flags & 1) ? (s.cs[id].tau > 0 ? 1 : -1) : 0;
     back[nc++] = id;
   }
@@ -218,11 +228,11 @@ static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, c
   }
   for (int q = 0; q < nc; ++q) {
     C& e = cs[q]; CouplingState& st = s.cs[back[q]]; const Coupling& c = P.coup[back[q]];
-    double r = 0, r0 = 0; for (int i = 0; i < e.m; ++i) { r += e.g[i] * w[e.l[i]]; r0 += e.g[i] * w0[e.l[i]]; }
+    double r = lead[back[q]], r0 = r; for (int i = 0; i < e.m; ++i) { r += e.g[i] * w[e.l[i]]; r0 += e.g[i] * w0[e.l[i]]; }
     bool friction = e.cap < 1e29 || c.kind == kBrake || c.kind == kRolling || c.kind == kClutch || c.kind == kLsd || c.kind == kConverterLock;
     double t;
     if (e.st == 0) {
-      t = e.k0 + e.h * r; if (t > e.cap) t = e.cap; if (t < -e.cap) t = -e.cap;
+      t = e.k0 + e.h * (r - lead[back[q]]); if (t > e.cap) t = e.cap; if (t < -e.cap) t = -e.cap;
       st.th = (float)(st.th + dt * (friction ? r : 0.5 * (r + r0)));
       st.flags &= ~1;
     } else { t = e.st * e.cap; st.th = (float)(t / P.stiffness(s, back[q])); st.flags |= 1; }
@@ -232,7 +242,7 @@ static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, c
 }
 
 void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLoad* wl, float dt, float air, float ambient,
-                      float* carrierT, v3& chassisT, float& power, double* heat) const {
+                      Housings& H, float& power, double* heat) const {
   float T[kMaxDriveNodes] = {}, slope[kMaxDriveNodes] = {}, cap[kMaxCouplings], ratioA[kMaxCouplings] = {}, tau[kMaxCouplings] = {};
   for (int c = 0; c < nCoup; ++c) cap[c] = coup[c].cap;
   for (int i = 0; i < nWheels; ++i) {
@@ -242,10 +252,12 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
     if (t < 60) fade = 0.92f;
     cap[cBrake[i]] = wl[i].brake * fade; cap[cRoll[i]] = wl[i].roll;
   }
-  power = 0; double gearLoss = 0;
+  power = 0; float drag = 0;
   float w0[kMaxDriveNodes], src[kMaxDriveNodes] = {}, eSlope = 0;   // speeds before the step; torques put in by engines and motors
   for (int i = 0; i < nNodes; ++i) w0[i] = s.w[i];
   auto mean = [&](int i) { return 0.5f * (w0[i] + s.w[i]); };
+  int seat[kMaxDriveNodes] = {}; for (int i = 0; i < def.axles; ++i) if (motorNode[i] >= 0) seat[motorNode[i]] = 1 + i;
+  auto own = [&](int i) { return mean(i) - dot(node[i].axis, H.rate[seat[i]]); };            // seen from the housing
   EngineState& E = s.eng;
   const EngineDef& ed = def.engine; const GearboxDef& gb = def.box;
   float thr = cmd.throttle;
@@ -353,7 +365,7 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
   if (output >= 0) {
     float carried = gb.kind == 4 ? E.crankTorque : s.outTorque, wo = s.w[output];
     float c = (1 - gb.eff) * absf(carried) / maxf(absf(wo), 3.0f);
-    T[output] -= c * wo; slope[output] += c; gearLoss = c * wo * wo;
+    T[output] -= c * wo; slope[output] += c; drag = c;
   }
   // ---- differentials -----------------------------------------------------------------
   for (int i = 0; i < def.axles; ++i) if (cLsd[i] >= 0) {
@@ -378,33 +390,30 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
   }
 
   // ---- solve ---------------------------------------------------------------------------
-  if (nDriven && def.axles) solveNet(*this, s, {nDriven, driven, nCoupList, coupList}, T, slope, cap, ratioA, dt, tau);
-  else for (int i = 0; i < nWheels; ++i) (void)i;
-  for (int i = 0; i < nFree; ++i) { int nd = freeWheel[i]; int list[2] = {cBrake[nd], cRoll[nd]}; solveNet(*this, s, {1, &nd, 2, list}, T, slope, cap, ratioA, dt, tau); }
+  auto gain = [&](int c, int k) { return ratioA[c] != 0 && k == 1 ? -ratioA[c] : weight(s, coup[c], k); };
+  float lead[kMaxCouplings];                                   // what the turning of the housings adds to the rate of each coupling
+  for (int c = 0; c < nCoup; ++c) { const Coupling& q = coup[c]; lead[c] = q.kind == kBrake ? -H.hub[q.wheel] : 0; for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) lead[c] -= gain(c, k) * dot(q.ax[k], H.rate[q.at[k]]); }
+  if (nDriven && def.axles) solveNet(*this, s, {nDriven, driven, nCoupList, coupList}, T, slope, cap, ratioA, lead, dt, tau);
+  for (int i = 0; i < nFree; ++i) { int nd = freeWheel[i]; int list[2] = {cBrake[nd], cRoll[nd]}; solveNet(*this, s, {1, &nd, 2, list}, T, slope, cap, ratioA, lead, dt, tau); }
 
   // ---- reactions, heat, failures ----------------------------------------------------------
-  chassisT = v3{0, 0, 0};
-  if (engine >= 0) chassisT -= node[engine].axis * T[engine];
-  if (cLock >= 0) chassisT -= node[input].axis * T[input];   // stator holds the extra torque
-  for (int i = 0; i < def.axles; ++i) if (motorNode[i] >= 0) chassisT -= node[motorNode[i]].axis * T[motorNode[i]];
+  for (v3& t : H.torque) t = {0, 0, 0};
+  for (int i = 0; i < nWheels; ++i) H.brake[i] = 0;
+  for (int i = nWheels; i < nNodes; ++i) H.torque[seat[i]] -= node[i].axis * (T[i] - slope[i] * (s.w[i] - w0[i]));      // cylinders, magnets, stator and gear drag
   // Work over a step is torque times the mean of the old and new speeds.
-  for (int i = nWheels; i < nNodes; ++i) if (src[i] != 0) power += (src[i] - (i == engine ? eSlope * (s.w[i] - w0[i]) : 0.0f)) * mean(i);
-  double loss = gearLoss; uint32_t snap = 0;
-  if (cLock >= 0) loss += (convT + convS * (s.w[engine] - w0[engine])) * mean(engine) - (convT * convTR - 0.8f * convS * (s.w[input] - w0[input])) * mean(input);
+  for (int i = nWheels; i < nNodes; ++i) if (src[i] != 0) power += (src[i] - (i == engine ? eSlope * (s.w[i] - w0[i]) : 0.0f)) * own(i);
+  double loss = drag > 0 ? drag * s.w[output] * own(output) : 0; uint32_t snap = 0;
+  if (cLock >= 0) loss += (convT + convS * (s.w[engine] - w0[engine])) * own(engine) - (convT * convTR - 0.8f * convS * (s.w[input] - w0[input])) * own(input);
   for (int c = 0; c < nCoup; ++c) {
     const Coupling& q = coup[c]; float t = tau[c]; if (t == 0) continue;
     if (q.kind == kBrake) {
-      carrierT[q.wheel] = t;
-      float p = absf(t * mean(q.wheel)); loss += p;
+      H.brake[q.wheel] = t;
+      float p = absf(t * (mean(q.wheel) + lead[c])); loss += p;
       s.brakeTemp[q.wheel] += p * dt / 4200.0f;
       continue;
     }
     if (q.kind == kRolling) { loss += absf(t * mean(q.n[0])); continue; }
-    for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) {
-      float g = weight(s, q, k); if (ratioA[c] != 0 && k == 1) g = -ratioA[c];
-      chassisT += node[q.n[k]].axis * (g * t);
-    }
-    { float r = 0; for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) r += ((ratioA[c] != 0 && k == 1) ? -ratioA[c] : weight(s, q, k)) * mean(q.n[k]);
+    { float r = lead[c]; for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) { const float g = gain(c, k); r += g * mean(q.n[k]); H.torque[q.at[k]] += q.ax[k] * (g * t); }
       loss += s.cs[c].flags & 1 ? absf(r * t) : q.c * stiffness(s, c) / q.k * r * r; }                   // slipping, or shaft damping
     if (absf(t) > q.breakTorque && q.axle >= 0 && !cutWheel(s, q)) {             // the shaft with the higher torque at its wheel breaks
       const AxleDrive& a = def.axle[q.axle]; snap |= 1u << (a.right >= 0 && absf(wl[a.right].T0) > absf(wl[a.left].T0) ? a.right : a.left);
