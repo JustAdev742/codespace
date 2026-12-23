@@ -1,0 +1,15 @@
+{
+  "name": "shunt-physics",
+  "version": "0.1.0",
+  "description": "Vehicle physics for browser games: real tires, suspension and drivelines, crashes that bend and break the car.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }, "./dist/*": "./dist/*", "./vehicles/*": "./vehicles/*" },
+  "files": ["dist", "vehicles"],
+  "sideEffects": false,
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": { "esbuild": "^0.25.0", "typescript": "^5.7.0" },
+  "keywords": ["physics", "vehicle", "car", "crash", "tire", "wasm", "threejs", "babylonjs", "game"]
+}

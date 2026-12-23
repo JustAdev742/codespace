@@ -351,7 +351,7 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
   float sat = std::sqrt(Fx * Fx + Fy * Fy) / maxf(vsl, 1e-3f) - 0.12f * o.Fz * (1 / kGravity) / dt;
   o.tanX = tx; o.capX = gx;
   o.visX = maxf(tx, minf(sat, gx)); o.visY = maxf(ty, minf(sat, gy));
-  o.slip[0] = R[1].vsx; o.slip[1] = 0;
+  o.slip[0] = o.slip[1] = 0;                                 // load-weighted over the ribs that touch
 
   v3 F{0, 0, 0}, M{0, 0, 0}; float Mz = 0, spin = 0;
   for (int r = 0; r < 3; ++r) {
@@ -363,7 +363,8 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
     v3 f = c.n * c.load + c.fwd * X + c.lat * Y;
     v3 rr = c.p + c.lat * s.ey + c.fwd * s.ex * 0.0f;
     F += f; M += cross(rr, f) + c.n * mz; Mz += mz; spin -= X * o.R_e;
-    if (r == 1) o.slip[1] = hsum(R[r].vy[0] + R[r].vy[1]) * 0.125f;
+    float share = c.load / maxf(o.Fz, 1e-3f);
+    o.slip[0] += R[r].vsx * share; o.slip[1] += hsum(R[r].vy[0] + R[r].vy[1]) * 0.125f * share;
   }
   // Belt yaw follows the aligning moment as fresh tread enters the patch.
   float am = maxf(o.rib[1].on ? o.rib[1].a : 0.05f, 0.02f);

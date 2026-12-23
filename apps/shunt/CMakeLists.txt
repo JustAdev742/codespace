@@ -8,7 +8,12 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-option(SHUNT_TESTS "Build tests and benchmarks" ON)
+if(EMSCRIPTEN)
+  set(SHUNT_TESTS_DEFAULT OFF)
+else()
+  set(SHUNT_TESTS_DEFAULT ON)
+endif()
+option(SHUNT_TESTS "Build tests and benchmarks" ${SHUNT_TESTS_DEFAULT})
 option(SHUNT_SHARED "Build the core as a shared library" OFF)
 
 # One set of flags for the engine AND the baseline, so comparisons are fair.
@@ -36,12 +41,38 @@ if(SHUNT_SHARED)
 else()
   add_library(shunt STATIC ${CORE_SRC})
 endif()
-target_include_directories(shunt PUBLIC core/include)
+target_include_directories(shunt PUBLIC ${CMAKE_SOURCE_DIR}/core/include)
 if(NOT MSVC)
   target_compile_options(shunt PRIVATE -fno-exceptions -fno-rtti)
 endif()
 target_link_libraries(shunt PUBLIC shunt_flags)
 set_target_properties(shunt PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Determinism check program, built for every platform.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+  file(GLOB VEHICLES CONFIGURE_DEPENDS vehicles/*.json)
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/gen/embedded_vehicles.h COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/gen
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed.py ${CMAKE_BINARY_DIR}/gen/embedded_vehicles.h DEPENDS ${VEHICLES} tools/embed.py)
+  add_executable(shunt_hashes tools/hashes.cpp ${CMAKE_BINARY_DIR}/gen/embedded_vehicles.h)
+  target_include_directories(shunt_hashes PRIVATE ${CMAKE_BINARY_DIR}/gen)
+  target_link_libraries(shunt_hashes PRIVATE shunt)
+  if(EMSCRIPTEN)
+    set_target_properties(shunt_hashes PROPERTIES SUFFIX ".cjs")
+    target_link_options(shunt_hashes PRIVATE -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 -sENVIRONMENT=node)
+  endif()
+endif()
+
+if(EMSCRIPTEN)
+  # The browser build: one ES module plus shunt.wasm. SHUNT_THREADS builds the pthread variant.
+  option(SHUNT_THREADS "Build the threaded browser module" OFF)
+  add_executable(shunt_web core/web/web.cpp)
+  target_link_libraries(shunt_web PRIVATE shunt)
+  set_target_properties(shunt_web PROPERTIES OUTPUT_NAME "shunt${SHUNT_WEB_SUFFIX}" SUFFIX ".mjs")
+  target_link_options(shunt_web PRIVATE -O3 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576 -sMALLOC=emmalloc -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,HEAPF64,HEAP32,HEAPU32
+    -sEXPORTED_FUNCTIONS=_malloc,_free)
+endif()
 
 if(SHUNT_TESTS)
   find_package(Threads REQUIRED)
