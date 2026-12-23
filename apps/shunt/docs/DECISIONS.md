@@ -38,3 +38,8 @@ time someone presses P. Props belong to another engine (Rapier), so their poses 
 
 ## 7. The car body is generated in the core
 Every adapter gets the same body, and the crash model deforms exactly the mesh that is drawn.
+
+## 8. Structural solver: linearly implicit frame elements with a direct sparse solve
+Chosen from data, see `docs/bakeoff.md`. 11 to 130 times cheaper than XPBD and 9 to 22 times cheaper
+than vertex block descent at equal error, and it runs at 200 to 400 Hz where they need 800 Hz to
+64 kHz.

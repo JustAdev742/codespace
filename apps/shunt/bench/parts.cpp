@@ -31,7 +31,7 @@ Part cantilever(const char* name, Section s, double L, int n) {
 Part ladder(int bays) {
   Part p; p.name = "ladder frame";
   p.secs = {box(0.12, 0.06, 0.003), tube(0.06, 0.003)};
-  const float L = 3.0f, W = 0.9f;
+  const float L = 5.0f, W = 0.85f;                // pickup-truck proportions
   for (int s = 0; s < 2; ++s) for (int i = 0; i <= bays; ++i) p.nodes.push_back({L * i / bays, s ? W / 2 : -W / 2, 0});
   for (int s = 0; s < 2; ++s) for (int i = 0; i < bays; ++i) p.members.push_back({s * (bays + 1) + i, s * (bays + 1) + i + 1, 0, {0, 0, 1}});
   for (int i = 0; i <= bays; ++i) p.members.push_back({i, bays + 1 + i, 1, {0, 0, 1}});
@@ -51,15 +51,16 @@ double firstBendingHz(const Section& s, double L, bool y) {
 Lattice buildLattice(const Part& p, const LatticeOpts& o, const std::vector<double>* areas) {
   Lattice lat;
   if (areas) lat.area = *areas;
-  else for (auto& s : p.secs) { lat.area.push_back(2 * s.Iy / (3 * o.radius * o.radius)); lat.area.push_back(s.A / 3); }
+  else for (auto& s : p.secs) { lat.area.push_back(2 * std::sqrt(s.Iy * s.Iz) / (3 * o.radius * o.radius)); lat.area.push_back(s.A / 3); }
   std::vector<double> mass;                       // accumulated per lattice node
   std::vector<v3> pos;
-  auto station = [&](v3 c, v3 t, v3 up) {
+  auto station = [&](v3 c, v3 t, v3 up, const Section& s) {
+    const float aspect = (float)std::pow(s.Iy / s.Iz, 0.25);   // stretched so both bending axes are right
     v3 z = norm(up - t * dot(up, t), perp(t)), y = cross(z, t);
     std::vector<int> ids;
     for (int k = 0; k < 3; ++k) {
       float a = 2 * kPi * k / 3 + kPi / 2;
-      pos.push_back(c + (y * fcos(a) + z * fsin(a)) * (float)o.radius);
+      pos.push_back(c + (y * (fcos(a) / aspect) + z * (fsin(a) * aspect)) * (float)o.radius);
       mass.push_back(0);
       ids.push_back((int)pos.size() - 1);
     }
@@ -74,7 +75,7 @@ Lattice buildLattice(const Part& p, const LatticeOpts& o, const std::vector<doub
   std::vector<char> hasBatten(p.nodes.size(), 0);
   for (auto& e : p.members) {                     // node clusters follow the first member at a node
     v3 t = norm(p.nodes[e.b] - p.nodes[e.a]);
-    for (int n : {e.a, e.b}) if (lat.cluster[n].empty()) lat.cluster[n] = station(p.nodes[n], t, e.up);
+    for (int n : {e.a, e.b}) if (lat.cluster[n].empty()) lat.cluster[n] = station(p.nodes[n], t, e.up, p.secs[e.sec]);
   }
   for (auto& e : p.members) {
     const Section& s = p.secs[e.sec];
@@ -85,7 +86,7 @@ Lattice buildLattice(const Part& p, const LatticeOpts& o, const std::vector<doub
     std::vector<int> prev = lat.cluster[e.a];
     for (int i = 1; i <= o.baysPerMember; ++i) {
       bool last = i == o.baysPerMember;
-      std::vector<int> cur = last ? lat.cluster[e.b] : station(lerp(a, b, (float)i / o.baysPerMember), t, e.up);
+      std::vector<int> cur = last ? lat.cluster[e.b] : station(lerp(a, b, (float)i / o.baysPerMember), t, e.up, s);
       if (!last) batten(cur, s.E * Ad, s.sy, Ad);
       // Do the two triangles face along the member (prismatic bay) or not (joint)?
       auto axial = [&](const std::vector<int>& c) { return absf(dot(norm(cross(pos[c[1]] - pos[c[0]], pos[c[2]] - pos[c[0]])), t)) > 0.9f; };
@@ -223,27 +224,25 @@ double maxOmega(const Dense& K, const std::vector<double>& m) {
 }
 
 std::vector<double> calibrate(const Section& s, double L, int bays, double r) {
-  std::vector<double> a = {2 * s.Iy / (3 * r * r), 2 * s.Iy / (3 * r * r)};
+  double a0 = 2 * std::sqrt(s.Iy * s.Iz) / (3 * r * r); std::vector<double> a = {a0, a0};
   bool converged = false;
-  // Iy = Iz is assumed by the triangular truss; for boxes calibrate the mean.
-  Section iso = s; iso.Iy = iso.Iz = 0.5 * (s.Iy + s.Iz);
   for (int it = 0; it < 60; ++it) {
-    Lattice l = buildLattice(cantilever("cal", iso, L, 1), {bays, r}, &a);
+    Lattice l = buildLattice(cantilever("cal", s, L, 1), {bays, r}, &a);
     int n = l.nb.numNodes();
     Dense K = latticeStiffness(l.nb);
     for (int c : l.cluster[0]) for (int k = 0; k < 3; ++k) { int d = 3 * c + k; for (int j = 0; j < 3 * n; ++j) K(d, j) = K(j, d) = 0; K(d, d) = 1; }
     if (!cholesky(K)) return {};
     std::vector<double> f(3 * n, 0.0), g(3 * n, 0.0);
-    auto& tip = l.cluster[1];
+    auto& tip = l.cluster[1]; double r2 = 0; for (int k : tip) { v3 p = l.nb.p(k); r2 += p.y * p.y + p.z * p.z; }
     for (int k : tip) {
       f[3 * k + 2] += 1.0 / 3;                    // unit transverse load
       v3 p = l.nb.p(k); double y = p.y, z = p.z;  // unit torque as tangential forces
-      g[3 * k + 1] += -z / (3 * r * r); g[3 * k + 2] += y / (3 * r * r);
+      g[3 * k + 1] += -z / r2; g[3 * k + 2] += y / r2;
     }
     cholSolve(K, f); cholSolve(K, g);
     double w = 0, th = 0;
-    for (int k : tip) { w += f[3 * k + 2] / 3; v3 p = l.nb.p(k); th += (-p.z * g[3 * k + 1] + p.y * g[3 * k + 2]) / (3 * r * r); }
-    double rb = w / tipDeflection(iso, L, 1), rt = th / tipTwist(iso, L, 1);
+    for (int k : tip) { w += f[3 * k + 2] / 3; v3 p = l.nb.p(k); th += (-p.z * g[3 * k + 1] + p.y * g[3 * k + 2]) / r2; }
+    double rb = w / tipDeflection(s, L, 1), rt = th / tipTwist(s, L, 1);
     if (std::fabs(rb - 1) < 1e-6 && std::fabs(rt - 1) < 1e-6) { converged = true; break; }
     a[1] *= std::min(3.0, std::max(0.3, rt)); a[0] *= std::min(3.0, std::max(0.3, rb));
   }
