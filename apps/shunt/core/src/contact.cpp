@@ -195,24 +195,6 @@ void Vehicle::touchWheels(const World& w) {
   }
 }
 
-// Parts of the car against each other: spheres around the structure nodes, and wheels.
-void Vehicle::touchSelf() {
-  const Structure& F = m->frame; const float h = wk.h, dt = wk.dt; if (!nAwake) return;
-  for (int i = 0; i < F.pairs.n; ++i) {
-    const NodePair& q = F.pairs[i]; const Body3 A = q.a < 0 ? Body3{wk.P[-1 - q.a].p, wk.P[-1 - q.a].v, wk.P[-1 - q.a].w, -1 - q.a} : bodyOf(q.a), B = bodyOf(q.b); if (A.blk == B.blk) continue;
-    const v3 xa = q.a < 0 ? A.p : nodeAt(q.a), xb = nodeAt(q.b), va = A.v + cross(A.w, xa - A.p), vb = B.v + cross(B.w, xb - B.p);
-    const float gap = q.gap - (q.a >= 0 ? node[q.a].crush : 0.0f) - node[q.b].crush; v3 d = xb - xa; const float l2 = len2(d);
-    const bool on = l2 < sq(gap + 0.04f) + maxf(-dot(d, vb - va), 0.0f) * 5 * dt;                                 // about to touch within two steps
-    if (on && !pairOn[i]) { pairOn[i] = 1; topoWanted = true; } else if (!on && pairOn[i] && l2 > sq(gap + 0.15f)) pairOn[i] = 0;
-    if (l2 > sq(gap + 0.5f)) continue;
-    const float l = std::sqrt(l2); d = d * (1 / maxf(l, 1e-4f)); const float travel = dot(d, vb - va) * h;
-    if (minf(l - travel, l + travel) >= gap || sys.slot(A.blk, B.blk) == 0xffff) continue;
-    Contact* o = newContact(kOwnParts, i, d, xb); if (!o) return;
-    o->a.add(B.blk, xb - B.p, 1); o->a.add(A.blk, xa - A.p, -1); o->v0 = vb - va; o->x0 = l - gap - travel;
-    o->k = 2.5e6f * wk.strong; o->Fy = 1.6e5f * wk.strong; o->room = crushRoom(q.b) + (q.a >= 0 ? crushRoom(q.a) : 0.0f); o->damp = o->k * 0.0006f;
-  }
-}
-
 // ---- car against car ---------------------------------------------------------------------------------
 
 bool carsNear(const Vehicle& a, const Vehicle& b) {
@@ -294,116 +276,35 @@ void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store) {
   }
 }
 
-namespace {
-struct Capsule { v3 p0, p1, v0, v1, lo, hi; float r0, r1; int16_t n0, n1, car, id; };  // ends at the start of the step, their velocities; car >= 0: a wheel carrier
-
-int capsules(const Vehicle& c, const Overlap& o, v3 shift, Capsule* out, int cap) {
-  const Structure& F = c.m->frame; const float h = c.wk.h, look = 0.05f + 3 * c.wk.dt * len(o.rel); int n = 0; const v3 e{look, look, look};
-  auto add = [&](Capsule& q) {
-    const float r = maxf(q.r0, q.r1); q.lo = vmin(q.p0, q.p1) - v3{r, r, r}; q.hi = vmax(q.p0, q.p1) + v3{r, r, r};
-    if (n < cap && o.meets(q.lo - e, q.hi + e)) out[n++] = q;
-  };
-  auto end = [&](int i, v3& p, v3& v, float& r) { const Vehicle::Body3 b = c.bodyOf(i); const v3 x = c.nodeAt(i); v = b.v + cross(b.w, x - b.p); p = x - v * h + shift; r = maxf(F.nodes[i].r - c.node[i].crush, 0.0f); };
-  for (int i = 0; i < F.beams.n; ++i) if (!c.beam[i].broken) {
-    Capsule q; q.id = (int16_t)i; q.n0 = F.beams[i].a; q.n1 = F.beams[i].b; q.car = -1; end(q.n0, q.p0, q.v0, q.r0); end(q.n1, q.p1, q.v1, q.r1); add(q);
-  }
-  for (int i = 0; i < c.m->wheels.n; ++i) {                                    // a wheel: two bars across its disc
-    const WheelDef& W = c.m->wheels[i]; const TireDef& t = c.m->tires[W.tire]; const Vehicle::Pose& P = c.wk.P[W.carrier]; const v3 hub = P.p + P.R * W.r, up = P.R.c2, fwd = cross(up, c.wk.axis[i]);
-    const float r = t.width * 0.45f, l = t.R0 - r;
-    for (int k = 0; k < 2; ++k) {
-      const v3 d = k ? fwd * l : up * l; Capsule q; q.id = (int16_t)(F.beams.n + 2 * i + k); q.n0 = q.n1 = -1; q.car = (int16_t)W.carrier; q.r0 = q.r1 = r; q.v0 = P.v + cross(P.w, hub - d - P.p); q.v1 = P.v + cross(P.w, hub + d - P.p);
-      q.p0 = hub - d - q.v0 * h + shift; q.p1 = hub + d - q.v1 * h + shift; add(q);
-    }
-  }
-  return n;
-}
-
-// Closest points of two segments (Ericson, Real-Time Collision Detection, 2005, section 5.1.9).
-void closest(const Capsule& a, const Capsule& b, float& s, float& t) {
-  const v3 d1 = a.p1 - a.p0, d2 = b.p1 - b.p0, r = a.p0 - b.p0; const float aa = maxf(dot(d1, d1), 1e-9f), ee = maxf(dot(d2, d2), 1e-9f), f = dot(d2, r), c = dot(d1, r), bb = dot(d1, d2), den = aa * ee - bb * bb;
-  s = den > 1e-6f * aa * ee ? clampf((bb * f - c * ee) / den, 0, 1) : 0.5f; t = (bb * s + f) / ee;
-  if (t < 0) { t = 0; s = clampf(-c / aa, 0, 1); } else if (t > 1) { t = 1; s = clampf((bb - c) / aa, 0, 1); }
-}
-
-// The bodies that carry a point p on a capsule (seen from this car's origin), and its velocity.
-v3 holdCapsule(const Vehicle& c, const Capsule& q, float t, v3 p, ContactSide& side) {
-  if (q.car >= 0) { const Vehicle::Pose& P = c.wk.P[q.car]; side.add(q.car, p - P.p, 1); return P.v + cross(P.w, p - P.p); }
-  const Vehicle::Body3 a = c.bodyOf(q.n0), b = c.bodyOf(q.n1); side.add(a.blk, p - a.p, 1 - t); side.add(b.blk, p - b.p, t);
-  return (a.v + cross(a.w, p - a.p)) * (1 - t) + (b.v + cross(b.w, p - b.p)) * t;
-}
-}  // namespace
-
-void touchFrames(Vehicle& a, Vehicle& b, Vehicle& store) {
-  constexpr int kCap = 220; Capsule ca[kCap], cb[kCap]; const Overlap o(a, b); const float dt = a.wk.dt;
-  const int na = capsules(a, o, {0, 0, 0}, ca, kCap), nb = na ? capsules(b, o, o.shift, cb, kCap) : 0; const float reach = 0.02f + 3 * dt * len(o.rel), strong = minf(a.wk.strong, b.wk.strong);
-  for (int i = 0; i < na; ++i) for (int j = 0; j < nb; ++j) {
-    const Capsule &A = ca[i], &B = cb[j];
-    if (A.lo.x > B.hi.x + reach || A.hi.x < B.lo.x - reach || A.lo.y > B.hi.y + reach || A.hi.y < B.lo.y - reach || A.lo.z > B.hi.z + reach || A.hi.z < B.lo.z - reach) continue;
-    float s, t; closest(A, B, s, t); const v3 pa = lerp(A.p0, A.p1, s), pb = lerp(B.p0, B.p1, t), v = lerp(A.v0, A.v1, s) - lerp(B.v0, B.v1, t); v3 d = pa - pb; const float l = len(d);
-    d = l > 1e-4f ? d * (1 / l) : norm(-o.rel, {0, 0, 1});
-    const float ra = A.r0 + (A.r1 - A.r0) * s, rb = B.r0 + (B.r1 - B.r0) * t, x0 = l - ra - rb, vn = dot(v, d);
-    if (minf(x0, x0 + vn * dt) >= 0) {                                         // about to meet: wake both members
-      if (vn < -1.2f && x0 < -vn * 3 * dt) { if (A.car < 0) a.node[A.n0].want = a.node[A.n1].want = 1; if (B.car < 0) b.node[B.n0].want = b.node[B.n1].want = 1; }
-      continue;
-    }
-    if (store.bumps.n >= store.bumps.cap) return;
-    CarContact& k = store.bumps.d[store.bumps.n++]; k = CarContact{}; k.a = &a; k.b = &b; Contact& c = k.c; c.kind = kFrameCar; c.n = d;
-    VehicleState& st = *store.s; MemberPress& now = st.press[st.presses < kMaxPresses ? st.presses++ : kMaxPresses - 1];
-    now = {(uint64_t)b.slot << 32 | (uint64_t)A.id << 16 | (uint64_t)B.id, 0};
-    for (const MemberPress& q : store.pressOld) if (q.key == now.key) { now.depth = q.depth; break; }
-    store.rest(c, x0, &now.depth);
-    c.at = (pa - d * ra + pb + d * rb) * 0.5f; c.v0 = holdCapsule(a, A, s, c.at, c.a) - holdCapsule(b, B, t, c.at - o.shift, k.other);
-    k.na[0] = A.n0; k.na[1] = A.n1; k.nb[0] = B.n0; k.nb[1] = B.n1; k.ta = s; k.tb = t;
-    auto room = [](const Vehicle& q, const int16_t* n, float x) { return n[0] < 0 ? 0.0f : q.crushRoom(n[0]) * (1 - x) + q.crushRoom(n[1]) * x; };
-    c.k = 1.2e6f * strong; c.Fy = 1.6e5f * strong; c.room = room(a, k.na, s) + room(b, k.nb, t); c.damp = c.k * 0.0006f; c.mu = 0.4f;
-  }
-}
-
 // ---- after the solve -------------------------------------------------------------------------------
 
-// Books the energy a contact moved, makes dents and passes the reaction on to moving bodies of the host.
-void Vehicle::finishContact(const Contact& c, v3 v, const World* w) {
-  VehicleState& S = *s; const float dt = wk.dt, vn = dot(v, c.n), e = c.Fy * c.give; const v3 ft = c.F - c.n * c.fn;
-  if (c.pressed) *c.pressed = maxf(-(c.x0 + vn * dt) - c.give, 0.0f);
-  S.led.contactDamping -= (double)(c.fn - c.el) * vn * dt; S.led.contactSpring -= (double)c.el * vn * dt; S.led.contactFriction -= (double)dot(ft, v) * dt;
-  if (c.kind != kOwnParts) { S.tel.contactForce += c.fn; ++S.tel.contacts; S.tel.contactPoint = c.at; }
-  if (c.give > 1e-6f) {
-    S.led.plastic += e; S.led.contactSpring -= e; S.crashEnergy += e;
+// What a contact leaves behind on this car after a step: dents, woken structure, the reaction on a moving body of the host.
+// fn: mean normal force; impulse: total on side a; vn: normal velocity at the end.
+void Vehicle::applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w) {
+  VehicleState& S = *s; S.tel.contactForce += fn; ++S.tel.contacts; S.tel.contactPoint = c.at;
+  if (give > 1e-6f) {
     if (c.kind == kSkinWorld || c.kind == kSkinCar) {
       const NodeState& N = node[m->frame.skin[c.id].node[0]]; const quat q = N.cluster < 0 ? N.b.q : S.cl[N.cluster].b.q * N.b.q;
-      dent[c.id] += unrotate(q, c.n) * c.give; skinDirty = true; ++S.shape;
-    } else if (c.kind == kNodeWorld) node[c.id].crush += c.give;
-    else if (c.kind == kOwnParts) {
-      const NodePair& p = m->frame.pairs[c.id]; const float ra = p.a >= 0 ? crushRoom(p.a) : 0.0f, rb = crushRoom(p.b), sa = c.give * ra / maxf(ra + rb, 1e-6f);
-      if (p.a >= 0) node[p.a].crush += sa;
-      node[p.b].crush += c.give - sa;
-    }
+      dent[c.id] += unrotate(q, c.n) * give; skinDirty = true; ++S.shape;
+    } else if (c.kind == kNodeWorld) node[c.id].crush += give;
   }
-  if (c.fn <= 0) return;
-  if (c.kind == kOwnParts) { const NodePair& p = m->frame.pairs[c.id]; if (p.a >= 0) node[p.a].want = 1; node[p.b].want = 1; }
-  if (c.kind == kSkinWorld && c.asleep && c.fn > 9000 * wk.strong && vn < -0.3f) wakeSkin(c.id);
-  if (w && c.kind <= kWheelWorld && c.tri >= 0 && soup->t[c.tri].body >= 0 && nPush < kMaxPush) {
-    const Body& B = w->bodies[soup->t[c.tri].body]; const v3 im = c.F * -dt; push[nPush++] = {soup->t[c.tri].body, im, cross(c.at - tof(B.pos - S.origin), im)};
+  if (c.kind == kSkinWorld && c.asleep && fn > 9000 * wk.strong && vn < -0.3f) wakeSkin(c.id);
+  if (w && c.tri >= 0 && soup->t[c.tri].body >= 0 && nPush < kMaxPush) {
+    const Body& B = w->bodies[soup->t[c.tri].body]; push[nPush++] = {soup->t[c.tri].body, -impulse, cross(c.at - tof(B.pos - S.origin), -impulse)};
   }
 }
 
-// Books the contacts with other cars on the car that owns them, and makes both sides feel them.
-void finishBumps(Vehicle& store) {
-  for (const CarContact& t : store.bumps) {
-    Vehicle &a = *t.a, &b = *t.b; const Contact& c = t.c; const v3 v = c.v0 + c.a.velocity(a.sys.x.d) - t.other.velocity(b.sys.x.d); a.finishContact(c, v, nullptr);
-    Telemetry& T = b.s->tel; T.contactForce += c.fn; ++T.contacts; T.contactPoint = c.at - tof(b.s->origin - a.s->origin);
-    if (c.kind != kFrameCar) continue;
-    if (c.give > 0) {
-      auto dent = [&](Vehicle& q, const int16_t* n, float x, float all) { if (n[0] < 0) return; for (int i = 0; i < 2; ++i) { const float w = i ? x : 1 - x; q.node[n[i]].crush += c.give * q.crushRoom(n[i]) * w / all * w; } };
-      const float all = maxf(c.room, 1e-6f); dent(a, t.na, t.ta, all); dent(b, t.nb, t.tb, all);
-    }
-    if (c.fn > 9000 * a.wk.strong) for (int i = 0; i < 2; ++i) { if (t.na[i] >= 0) a.node[t.na[i]].want = 1; if (t.nb[i] >= 0) b.node[t.nb[i]].want = 1; }
-  }
-}
-
+// Books the energy that the contacts of an implicit step moved.
 void Vehicle::finishContacts(const World& w) {
-  for (int i = 0; i < m->frame.skin.n; ++i) skinIn[i] = (uint8_t)((skinIn[i] & 1) | (skinIn[i] >> 1 & 2));     // bit 0: world, bit 1: another car
-  for (const Contact& c : con) finishContact(c, c.v0 + c.a.velocity(sys.x.d), &w);
+  VehicleState& S = *s; const float dt = wk.dt;
+  for (const Contact& c : con) {
+    const v3 v = c.v0 + c.a.velocity(sys.x.d); const float vn = dot(v, c.n), e = c.Fy * c.give; if (c.pressed) *c.pressed = maxf(-(c.x0 + vn * dt) - c.give, 0.0f);
+    S.led.contactDamping -= (double)(c.fn - c.el) * vn * dt; S.led.contactSpring -= (double)c.el * vn * dt + e; S.led.contactFriction -= (double)dot(c.F - c.n * c.fn, v) * dt; S.led.plastic += e; S.crashEnergy += e;
+    if (c.fn > 0) applyContact(c, c.fn, c.give, c.F * dt, vn, &w);
+  }
 }
+
+// Skin points that touched something in this step count as touching from now on (bit 0: world, bit 1: another car).
+void Vehicle::shiftSkinMarks() { for (int i = 0; i < m->frame.skin.n; ++i) skinIn[i] = (uint8_t)((skinIn[i] & 1) | (skinIn[i] >> 1 & 2)); }
 
 }  // namespace sh

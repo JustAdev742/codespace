@@ -29,7 +29,7 @@ void Vehicle::addForce(const Row& r, float f) {
   for (int i = 0; i < r.n; ++i) { float* x = sys.x[r.blk[i]].v; const f4 k = splat(f); store4(x, load4(x) + load4(r.J[i].v) * k); store4(x + 4, load4(x + 4) + load4(r.J[i].v + 4) * k); }
 }
 void Vehicle::addStiffness(const Row& a, const Row& b, float k) {          // k (a b' + b a') / 2, or k a a' when they are the same
-  if (k == 0) return;
+  if (k == 0 || wk.impact) return;
   for (int i = 0; i < a.n; ++i) for (int j = 0; j < b.n; ++j) {
     if (&a == &b) { if (a.blk[i] >= a.blk[j]) addOuter(sys.A[sys.slot(a.blk[i], a.blk[j])], a.J[i].v, a.J[j].v, k); continue; }
     const int p = a.blk[i], q = b.blk[j];
@@ -185,23 +185,25 @@ void Vehicle::mismatchRows(float& worst, double& power) const {
 
 // ---- after the solve ---------------------------------------------------------------------------------------------------
 
+// A row has been stretched for good by `by` [m or rad], which took `work` [J].
+void Vehicle::giveWay(SuspRow& a, float by, double work) {
+  const Model& M = *m; s->led.plastic += work; s->crashEnergy += work; ++s->shape; a.give = absf(by); float room = 0, now = 0; int32_t* broken = nullptr;
+  if (a.kind == kRowLink) { const LinkDef& L = M.links[a.id]; LinkState& l = link[a.id]; l.L0 += by; now = absf(l.L0 - l.made); room = L.breakStrain * l.made; broken = &l.broken; }
+  if (a.kind == kRowSlider) { SliderState& l = slider[a.id]; l.off[a.axis] += by; now = std::sqrt(sq(l.off[0]) + sq(l.off[1])); room = M.sliders[a.id].room; broken = &l.broken; }
+  if (a.kind == kRowBush) { BushState& l = bush[a.id]; if (a.axis < 3) { l.off[a.axis] += by; now = len(l.off); room = M.bushes[a.id].room; } else { l.turn[a.axis - 3] += by; now = len(l.turn); room = M.bushes[a.id].roomTurn; } broken = &l.broken; }
+  if (a.kind == kRowStrut) { strut[a.id].set += by; now = absf(strut[a.id].set); room = 0.03f; broken = &strut[a.id].broken; }   // bottomed out or pulled apart
+  if (broken && now > room) *broken = kTearing;
+}
+
+// Books the energy that the rows of an implicit step moved.
 void Vehicle::finishSuspension() {
-  const Model& M = *m; Ledger& led = s->led; const float dt = wk.dt;
+  Ledger& led = s->led; const float dt = wk.dt;
   for (SuspRow& a : ap) {
     const float bent = -signf(a.f) * a.give, r = a.rate + a.q; float fd = a.d - a.c * (a.q - bent);          // a row under tension pulls with f < 0
     if (a.pair) { const SuspRow& b = *(&a + a.pair); fd -= a.cx * (b.q + signf(b.f) * b.give); }
     (a.kind == kRowStrut ? led.damper : led.bushing) -= (double)fd * (r - bent) * dt;
-    float room = 0, now = 0; const float by = bent * dt; int32_t* broken = nullptr;
-    if (a.give <= 0) continue;
-    { const double work = (double)absf(a.f) * a.give * dt; led.plastic += work; s->crashEnergy += work; ++s->shape;
-      if (a.kind == kRowLink) { const LinkDef& L = M.links[a.id]; LinkState& l = link[a.id]; l.L0 += by; now = absf(l.L0 - l.made); room = L.breakStrain * l.made; broken = &l.broken; }
-      if (a.kind == kRowSlider) { SliderState& l = slider[a.id]; l.off[a.axis] += by; now = std::sqrt(sq(l.off[0]) + sq(l.off[1])); room = M.sliders[a.id].room; broken = &l.broken; }
-      if (a.kind == kRowBush) { BushState& l = bush[a.id]; if (a.axis < 3) { l.off[a.axis] += by; now = len(l.off); room = M.bushes[a.id].room; } else { l.turn[a.axis - 3] += by; now = len(l.turn); room = M.bushes[a.id].roomTurn; } broken = &l.broken; }
-      if (a.kind == kRowStrut) { strut[a.id].set += by; now = absf(strut[a.id].set); room = 0.03f; broken = &strut[a.id].broken; }   // bottomed out or pulled apart
-      if (now <= room) continue;
-    }
-    *broken = kTearing;
   }
+  for (SuspRow& a : ap) if (a.give > 0) giveWay(a, -signf(a.f) * a.give * dt, (double)absf(a.f) * a.give * dt);
 }
 
 // Within one step a row acts along a fixed direction. When a part swings round quickly its true length ends up different from

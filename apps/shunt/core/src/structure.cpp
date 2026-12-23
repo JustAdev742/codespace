@@ -39,9 +39,57 @@ void Structure::finish() {
   }
 }
 
+namespace {
+// Rayleigh quotient of the free structure: power iteration on M^-1 K about the undeformed shape.
+struct Modes {
+  const Structure& F; Array<BeamB> J; Array<v3> u, w, f, t; Array<float> e;
+  explicit Modes(const Structure& F_) : F(F_), J(F_.nodes.al), u(F_.nodes.al), w(F_.nodes.al), f(F_.nodes.al), t(F_.nodes.al), e(F_.nodes.al) {
+    const int n = F.nodes.n; J.resize(F.beams.n); e.resize(3 * F.beams.n); u.resize(n); w.resize(n); f.resize(n); t.resize(n);
+    for (int i = 0; i < F.beams.n; ++i) {
+      const BeamDef& D = F.beams[i]; BeamState S; const v3 xa = F.nodes[D.a].x, xb = F.nodes[D.b].x; beamInit(D, S, xa, xb);
+      const BeamFrame A{rotate(S.qa, {0, 1, 0}), rotate(S.qa, {0, 0, 1})}; float d[6], L; v3 x; beamDeform(xb - xa, A, A, S.L0, d, J[i], x, L);
+    }
+    for (int i = 0; i < n; ++i) { u[i] = {fsin(i * 1.3f), fcos(i * 2.1f), fsin(i * 0.7f)}; w[i] = {fcos(i * 3.0f), fsin(i * 4.0f), fcos(i * 5.0f)}; }
+  }
+  float run(int passes) {                                    // leaves in e the energy of each member: axial, twist, bending
+    const int n = F.nodes.n; double top = 0;
+    for (int it = 0; it < passes; ++it) {
+      for (int i = 0; i < n; ++i) f[i] = t[i] = {0, 0, 0};
+      for (int i = 0; i < F.beams.n; ++i) {
+        const BeamDef& D = F.beams[i]; const BeamB& B = J[i]; const v3 dv = u[D.b] - u[D.a]; float d[6], s[6];
+        for (int k = 0; k < 6; ++k) d[k] = dot(B.p[k], dv) + dot(B.ta[k], w[D.a]) + dot(B.tb[k], w[D.b]);
+        beamStress(D.k, d, s); e[3 * i] = d[0] * s[0]; e[3 * i + 1] = d[1] * s[1]; e[3 * i + 2] = d[2] * s[2] + d[3] * s[3] + d[4] * s[4] + d[5] * s[5];
+        for (int k = 0; k < 6; ++k) { f[D.b] += B.p[k] * s[k]; f[D.a] -= B.p[k] * s[k]; t[D.a] += B.ta[k] * s[k]; t[D.b] += B.tb[k] * s[k]; }
+      }
+      double sum = 0; for (int i = 0; i < n; ++i) { u[i] = f[i] * (1 / F.nodes[i].m); w[i] = t[i] * (1 / F.nodes[i].J); sum += F.nodes[i].m * (double)len2(u[i]) + F.nodes[i].J * (double)len2(w[i]); }
+      top = std::sqrt(sum); if (!(top > 0)) return 0;
+      const float q = (float)(1 / top); for (int i = 0; i < n; ++i) { u[i] *= q; w[i] *= q; }
+    }
+    return (float)std::sqrt(top);
+  }
+};
+}  // namespace
+
+float Structure::fastest() const { return beams.n ? Modes(*this).run(400) : 0; }
+
+// Explicit steps of length h need every natural frequency below 2 / h. The fastest modes are stretching waves between
+// neighbouring nodes, far above anything that shapes a crash: a member reaches its strength after a millimetre either way.
+void Structure::limit(float h) {
+  const float most = 1.45f / h; Modes M(*this); substep = h;
+  for (int pass = 0; pass < 400; ++pass) {
+    const float top = M.run(pass ? 25 : 200); if (top <= most) { if (M.run(200) <= most) break; continue; }
+    float worst = 0; for (float x : M.e) worst = maxf(worst, x);
+    const float r = maxf(sq(most / top) * 0.98f, 0.5f);
+    for (int i = 0; i < beams.n; ++i) {
+      BeamStiffness& k = beams[i].k; const auto by = [&](int c) { const float x = M.e[3 * i + c] / worst; return 1 - (1 - r) * std::sqrt(maxf(x, 0.0f)); };
+      k.a *= by(0); k.t *= by(1); const float b = by(2); k.ya *= b; k.yb *= b; k.yc *= b; k.za *= b; k.zb *= b; k.zc *= b;
+    }
+  }
+}
+
 void beamInit(const BeamDef& D, BeamState& S, v3 xa, v3 xb) {
   S = BeamState{}; v3 e = norm(xb - xa), z = norm(D.up - e * dot(D.up, e), perp(e)), y = cross(z, e);
-  S.qa = S.qb = frommat({e, y, z}); S.L0 = len(xb - xa); S.fold = S.turnA = S.turnB = 0; S.broken = 0;
+  S.qa = S.qb = frommat({e, y, z}); S.L0 = len(xb - xa); S.fold = S.turnA = S.turnB = 0; S.soft = 1; S.broken = 0;
 }
 
 BeamLimits beamLimits(const BeamDef& D, const BeamState& S) {

@@ -4,7 +4,8 @@
 // the step divided by the distance moved (a discrete gradient; Gonzalez, J. Nonlinear Sci. 6, 1996), so it gives back
 // exactly what went in, however short the touch. Beyond the force Fy the surface gives way for good, by up to `room`.
 //
-// Contacts are part of the Newton iteration in solve.cpp: force and motion always belong together.
+// Contacts are part of the Newton iteration in solve.cpp: force and motion always belong together. In an impact (impact.cpp)
+// the same springs are evaluated at every substep instead.
 #pragma once
 #include "blocksolver.h"
 
@@ -46,6 +47,11 @@ struct Contact {
   v3 Fa;                        // force the linear solution assumed
   float* pressed = nullptr;     // where the depth of the spring is kept from step to step
 
+  // For the impact solver, over all its substeps:
+  v3 other, rel, sum;           // velocity of the world's surface; relative velocity at the last evaluation; impulse on side a [N s]
+  float moved = 0;              // time since the last evaluation [s]
+  float push = 0, all = 0;      // normal impulse [N s], permanent indentation [m]
+
   void evaluate(v3 dv, float dt, bool freshen);
   // Sliding friction turns with the direction of sliding but does not grow with its speed, so its derivative along `slip` is zero.
   m3 stiffness() const {
@@ -55,19 +61,19 @@ struct Contact {
 };
 
 // A contact between two cars; the bodies of car `b` in `other` take the opposite force. Two kinds share the work:
-//   skin    a skin point of `a` against a triangle of b's skin. It dents at the strength of the panel and never pushes harder,
-//           because a crumpled skin has no reliable inside.
-//   frame   members of both frames as capsules. They carry the crash; the direction of the push is the line between them.
+//   skin    a skin point of `a` against a triangle of b's skin, found once per step. It dents at the strength of the panel
+//           and never pushes harder, because a crumpled skin has no reliable inside.
+//   frame   members of both frames as capsules, found again in every substep (impact.cpp). They carry the crash; the
+//           direction of the push is the line between them.
 struct Vehicle;
-struct CarContact { Vehicle *a = nullptr, *b = nullptr; Contact c; ContactSide other; int16_t na[2] = {-1, -1}, nb[2] = {-1, -1}; float ta = 0, tb = 0; };   // frame: end nodes and place along the members
+struct CarContact { Vehicle *a = nullptr, *b = nullptr; Contact c; ContactSide other; };
 
 // Adds the stiffness and force of one side to a car's equation system. v: relative velocity at the present iterate that is
 // due to the solution y (the linearisation point).
 void addContact(BlockSys& sys, const ContactSide& s, const m3& K, v3 force);
 
-// Whether two cars could touch within the next steps, and the contacts between them (added to `store.bumps`).
+// Whether two cars could touch within the next steps, and the contacts of a's skin points with triangles of b (added to `store.bumps`).
 bool carsNear(const Vehicle& a, const Vehicle& b);
-void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store);     // points of a against triangles of b
-void touchFrames(Vehicle& a, Vehicle& b, Vehicle& store);
+void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store);
 
 }  // namespace sh

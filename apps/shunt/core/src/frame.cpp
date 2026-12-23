@@ -11,6 +11,8 @@
 namespace sh {
 namespace {
 
+constexpr float kSubstep = 2.5e-4f;                        // of the impact solver [s]
+
 struct Sec { float A, Iy, Iz, J, Wy, Wz, h, w, t; };      // Wy, Wz: plastic section moduli
 Sec boxSec(float h, float w, float t) {
   float hi = h - 2 * t, wi = w - 2 * t; Sec s{}; s.h = h; s.w = w; s.t = t; s.A = h * w - hi * wi;
@@ -225,7 +227,7 @@ struct Framer {
 void generateFrame(const Spec& s, Model& m) {
   Framer f(s, m);
   if (s.style == kKartBody || s.style == kBuggy || s.style == kMotorcycle) f.tubes(); else f.unibody();
-  f.masses(); f.mounts(); m.frame.finish(); f.wheelPairs();
+  f.masses(); f.mounts(); m.frame.finish(); m.frame.limit(kSubstep); f.wheelPairs();
   BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body);
 }
 

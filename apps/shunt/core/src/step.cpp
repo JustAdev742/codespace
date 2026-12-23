@@ -1,6 +1,6 @@
 // One step of a vehicle, in two halves around the solve:
 //   begin()   predicts the middle of the step and assembles everything that acts on the car
-//   (solve.cpp finds the velocities, for one car or for several that touch each other)
+//   (solve.cpp finds the velocities, or impact.cpp takes the car through the step when something is being crushed)
 //   finish()  moves the car, wears and heats its parts, and books where the energy went
 // Suspension and steering are in suspension.cpp, contacts in contact.cpp.
 #include "vehicle.h"
@@ -18,16 +18,16 @@ void Vehicle::addWrench(int b, v3 f, v3 t) { float* x = sys.x[b].v; x[0] += f.x;
 // ---- points of the car in the middle of the step ------------------------------------------------------
 
 Vehicle::Body3 Vehicle::bodyOf(int n) const {
-  const NodeState& N = node[n]; if (N.cluster < 0) return {N.b.p + N.b.v * wk.h, N.b.v, N.b.w, nodeBlk[n]};
+  const NodeState& N = node[n]; if (N.cluster < 0) return {N.b.p + N.b.v * wk.ahead, N.b.v, N.b.w, nodeBlk[n]};
   const Pose& C = wk.CP[N.cluster]; return {C.p, C.v, C.w, nodeBlk[n]};
 }
 v3 Vehicle::nodeAt(int n) const {
-  const NodeState& N = node[n]; if (N.cluster < 0) return N.b.p + N.b.v * wk.h;
+  const NodeState& N = node[n]; if (N.cluster < 0) return N.b.p + N.b.v * wk.ahead;
   const Pose& C = wk.CP[N.cluster]; return C.p + C.R * (N.b.p - s->cl[N.cluster].ref);
 }
 Vehicle::Joint Vehicle::onNode(int n, v3 X) const {
   const NodeState& N = node[n]; const v3 rn = X - m->frame.nodes[n].x; Joint o; o.blk = nodeBlk[n];
-  if (N.cluster < 0) { const quat q = integrate(N.b.q, N.b.w * wk.h); o.r = rotate(q, rn); o.p = N.b.p + N.b.v * wk.h + o.r; o.v = N.b.v + cross(N.b.w, o.r); }
+  if (N.cluster < 0) { const quat q = integrate(N.b.q, N.b.w * wk.ahead); o.r = rotate(q, rn); o.p = N.b.p + N.b.v * wk.ahead + o.r; o.v = N.b.v + cross(N.b.w, o.r); }
   else { const Pose& C = wk.CP[N.cluster]; o.r = C.R * (N.b.p + rotate(N.b.q, rn) - s->cl[N.cluster].ref); o.p = C.p + o.r; o.v = C.v + cross(C.w, o.r); }
   return o;
 }
@@ -41,7 +41,7 @@ void Vehicle::spinAt(const Attach& a, quat& q, v3& w) const {
   if (a.body >= 0) { q = wk.P[a.body].q; w = wk.P[a.body].w; return; }
   if (a.node < 0) { q = wk.CP[0].q; w = wk.CP[0].w; return; }
   const NodeState& N = node[a.node];
-  if (N.cluster < 0) { q = integrate(N.b.q, N.b.w * wk.h); w = N.b.w; } else { q = wk.CP[N.cluster].q * N.b.q; w = wk.CP[N.cluster].w; }
+  if (N.cluster < 0) { q = integrate(N.b.q, N.b.w * wk.ahead); w = N.b.w; } else { q = wk.CP[N.cluster].q * N.b.q; w = wk.CP[N.cluster].w; }
 }
 m3 Vehicle::axesAt(const Attach& a) const { quat q; v3 w; spinAt(a, q, w); return tomat(q); }
 
@@ -49,30 +49,32 @@ m3 Vehicle::axesAt(const Attach& a) const { quat q; v3 w; spinAt(a, q, w); retur
 
 void Vehicle::begin(const World& w, float dt) {
   VehicleState& S = *s; const Model& M = *m;
-  wk.dt = dt; wk.h = 0.5f * dt; wk.strong = clampf(M.mass / 1300, 0.12f, 8.0f); con.n = 0;
+  wk.dt = dt; wk.h = wk.ahead = 0.5f * dt; wk.strong = clampf(M.mass / 1300, 0.12f, 8.0f); wk.impact = false; con.n = 0;
   ++S.tick; if (topoWanted) { topoDirty = true; topoWanted = false; }
   wakeWanted(); settle(dt); if (topoDirty) rebuild();
+  wk.impact = nLive > 0 && M.frame.substep > 0;                                // awake structure of a car always moves in short substeps
   S.tel.contactForce = 0; S.tel.contacts = 0;
 
   const float h = wk.h;
   auto middle = [&](const BodyState& b) { Pose o; o.p = b.p + b.v * h; o.q = integrate(b.q, b.w * h); o.R = tomat(o.q); o.v = b.v; o.w = b.w; return o; };
   for (int i = 0; i < M.carriers.n; ++i) wk.P[i] = middle(carrier[i]);
   for (int c = 0; c < kMaxClusters; ++c) if (S.cl[c].alive) wk.CP[c] = middle(S.cl[c].b);
-  wk.fwd = wk.CP[0].R.c0; wk.left = wk.CP[0].R.c1; wk.up = wk.CP[0].R.c2;
+  wk.v0 = S.chassis().v; wk.fwd = wk.CP[0].R.c0; wk.left = wk.CP[0].R.c1; wk.up = wk.CP[0].R.c2;
 
-  sys.clear();
+  if (wk.impact) for (int b = 0; b < sys.n; ++b) sys.x[b].zero(); else sys.clear();
   beginMasses(w); addWrench(clBlk[0], pushF, pushT);
-  drive(w); gatherWorld(w); beginTires(w); beginSuspension(); beginAero(w);
-  placeSkin(); touchWorld(w); touchWheels(w); touchSelf();
+  drive(w); gatherWorld(w); beginTires(w); beginAero(w);
+  ext.n = sys.n; std::memcpy((void*)ext.d, sys.x.d, sizeof(Vec6) * (size_t)sys.n);
+  beginSuspension(); placeSkin(); touchWorld(w); touchWheels(w);
 }
 
 void Vehicle::beginMasses(const World& w) {
   const Model& M = *m; const Structure& F = M.frame; const float i2 = 2 / wk.dt; const int nc = M.carriers.n;
   auto mass = [&](int b, float kg, const m3& I) {
+    addWrench(b, w.gravity * kg, {0, 0, 0}); if (wk.impact) return;
     Block6& B = sys.A[sys.slot(b, b)];
     for (int k = 0; k < 3; ++k) B.at(k, k) += kg * i2;
     for (int c = 0; c < 3; ++c) for (int r = 0; r < 3; ++r) B.at(3 + r, 3 + c) += I.at(r, c) * i2;
-    addWrench(b, w.gravity * kg, {0, 0, 0});
   };
   for (int c = 0; c < kMaxClusters; ++c) if (s->cl[c].alive) { wk.IC[c] = worldInertia(wk.CP[c].R, s->cl[c].I); mass(clBlk[c], s->cl[c].mass, wk.IC[c]); }
   for (int i = 0; i < nc; ++i) { const CarrierDef& c = M.carriers[i]; wk.IK[i] = worldInertia(wk.P[i].R, mdiag(c.inertia.x, c.inertia.y, c.inertia.z)); mass(i, c.mass, wk.IK[i]); }
@@ -157,8 +159,8 @@ void Vehicle::beginAero(const World& w) {
 // ---- second half ---------------------------------------------------------------------------------------------
 
 void Vehicle::finish(const World& w) {
-  VehicleState& S = *s; const Model& M = *m; const float dt = wk.dt; BodyState& B0 = S.chassis(); const v3 before = B0.v;
-  finishSuspension(); finishContacts(w);
+  VehicleState& S = *s; const Model& M = *m; const float dt = wk.dt; BodyState& B0 = S.chassis(); const v3 before = wk.v0;
+  if (!wk.impact) { finishSuspension(); finishContacts(w); shiftSkinMarks(); }
   // Angular momentum is carried along exactly. For a wheel carrier (c >= 0) it includes the spin of its wheels: the solver has
   // seen their gyroscopic torque at the predicted spin, which is replaced here by the real change. A part that tumbles by more
   // than a tenth of a radian per step turns freely in small steps between two half kicks, or it would gain energy.
@@ -176,9 +178,11 @@ void Vehicle::finish(const World& w) {
     }
     b.w = rate(b.q, L + kick);
   };
-  for (int c = 0; c < kMaxClusters; ++c) if (S.cl[c].alive) advance(S.cl[c].b, sys.x[clBlk[c]], wk.IC[c], S.cl[c].I, -1);
-  nodesAdvance(dt); if (nLive) beamFinish(dt);
-  for (int i = 0; i < M.carriers.n; ++i) { const CarrierDef& c = M.carriers[i]; advance(carrier[i], sys.x[i], wk.IK[i], mdiag(c.inertia.x, c.inertia.y, c.inertia.z), i); }
+  if (!wk.impact) {
+    for (int c = 0; c < kMaxClusters; ++c) if (S.cl[c].alive) advance(S.cl[c].b, sys.x[clBlk[c]], wk.IC[c], S.cl[c].I, -1);
+    nodesAdvance(dt); if (nLive) beamFinish(dt);
+    for (int i = 0; i < M.carriers.n; ++i) { const CarrierDef& c = M.carriers[i]; advance(carrier[i], sys.x[i], wk.IK[i], mdiag(c.inertia.x, c.inertia.y, c.inertia.z), i); }
+  }
   finishTires(w); tearSuspension();
 
   Telemetry& T = S.tel; S.accel = (B0.v - before) * (1 / dt);
@@ -209,7 +213,7 @@ void Vehicle::finishTires(const World& w) {
     double work = 0.5 * (wk.w0[i] + S.pt.w[i]) * (wk.wl[i].T0 - wk.wl[i].dT * (S.pt.w[i] - wk.w0[i]));
     if (t.contact) {
       const v3 vm = C.v + y.lin(), wm = C.w + y.ang(), vc = vm + cross(wm, rh + t.p);
-      work += dot(t.force, vm + cross(wm, rh)) + dot(t.moment, wm) - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
+      work += wk.impact ? wheelWork[i] / dt : dot(t.force, vm + cross(wm, rh)) + dot(t.moment, wm) - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
       S.Re[i] = t.R_e;
     }
     S.led.tireSlip -= work * dt + (tire[i].E - held);

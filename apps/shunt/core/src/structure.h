@@ -52,6 +52,7 @@ struct BeamState {
   float fold;                   // accumulated plastic shortening [m]
   float turnA, turnB;           // accumulated hinge rotation [rad]
   float rest[6];                // stress it had when its surroundings last went to sleep
+  float soft;                   // share of the bending stiffness left in the shortened member
   int32_t broken;
 };
 
@@ -71,8 +72,11 @@ struct Structure {
   Array<int16_t> rank;                          // elimination order with little fill-in
   int anchor = 0;                               // this node never leaves the main cluster: it carries the vehicle's own frame
   float beta = 6e-5f;                           // stiffness-proportional damping [s]
+  float substep = 0;                            // longest substep of the impact solver [s]; 0: this structure is too stiff for it
   explicit Structure(const Allocator* al) : nodes(al), beams(al), skin(al), tris(al), pairs(al), adjStart(al), adjBeam(al), rank(al) {}
   void finish();                                // fills everything that follows from nodes and beams
+  float fastest() const;                        // highest natural frequency with every node free [rad/s]
+  void limit(float h);                          // softens the stiffest members until explicit substeps of h are stable
 };
 
 struct ClusterState {                           // a rigid group of nodes; cluster 0 is the chassis
@@ -97,10 +101,14 @@ struct BeamEval {
   BeamB J; v3 e, y, z; float L, d[6], s[6], rate[6];
   v3 ra, rb; int16_t ba, bb; bool armA, armB, flows;       // equation blocks of the ends and the arms from their reference points
   float K[6][6], dp[6], work;                  // set when the element flows
+  BeamStiffness k;
   BeamLimits lim; float e0, booked, miss;      // limits of this step; for the audit: energy at its start, energy booked, energy unaccounted for
 };
 
 BeamLimits beamLimits(const BeamDef& D, const BeamState& S);
+// Stiffness of an element that has folded: bending gets easier in step with the length that is left, so that its resistance
+// to a sideways push does not grow without bound.
+SH_INLINE BeamStiffness stiffnessOf(const BeamDef& D, const BeamState& S) { BeamStiffness k = D.k; k.ya *= S.soft; k.yb *= S.soft; k.yc *= S.soft; k.za *= S.soft; k.zb *= S.soft; k.zc *= S.soft; return k; }
 // How much of the section is used: 1 on the yield surface (square of the load factor).
 SH_INLINE float beamUse(const BeamLimits& l, const float s[6]) { return sq(s[0] / (s[0] >= 0 ? l.Nt : l.Nc)) + sq(s[1] / l.T) + maxf(sq(s[2] / l.My[0]) + sq(s[3] / l.Mz[0]), sq(s[4] / l.My[1]) + sq(s[5] / l.Mz[1])); }
 // Brings the trial stress `s` = C d back to the yield surface. Returns false if it was inside. Otherwise dp is the plastic

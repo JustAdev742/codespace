@@ -11,7 +11,7 @@ void Vehicle::init(const Model* model) {
     s = b.take<VehicleState>(1); carrier = b.take<BodyState>(m->carriers.n); tire = b.take<TireState>(m->wheels.n);
     link = b.take<LinkState>(m->links.n); strut = b.take<StrutState>(m->struts.n);
     slider = b.take<SliderState>(m->sliders.n); bush = b.take<BushState>(m->bushes.n);
-    node = b.take<NodeState>(nn); beam = b.take<BeamState>(F.beams.n); dent = b.take<v3>(F.skin.n); skinIn = b.take<uint8_t>(F.skin.n); pressed = b.take<float>(F.skin.n); pressedCar = b.take<float>(F.skin.n); pairOn = b.take<uint8_t>(F.pairs.n);
+    node = b.take<NodeState>(nn); beam = b.take<BeamState>(F.beams.n); dent = b.take<v3>(F.skin.n); skinIn = b.take<uint8_t>(F.skin.n); pressed = b.take<float>(F.skin.n); pressedCar = b.take<float>(F.skin.n);
     if (!pass) { blobSize = b.used; blob = (char*)al.get(blobSize, 16); }
   }
   nodeBlk.resize(nn + 1); awake.resize(nn + 1); byRank.resize(nn); live.resize(F.beams.n + 1); evals.resize(F.beams.n + 1); mid.resize(nn + 1); touched.resize(nn + 1); assumed.resize(F.beams.n + 1); skinLive.resize(F.skin.n + 1);
@@ -19,15 +19,17 @@ void Vehicle::init(const Model* model) {
   for (int k = 0; k < 3; ++k) sk[k].resize(ns);
   for (auto& a : sp) a.resize(ns + nn + 4);
   skBest.resize(ns + nn + 4); skGap.resize(ns + nn + 4); skTri.resize(ns + nn + 4);
-  ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512); bumps.reserve(kMaxPresses); pressOld.reserve(kMaxPresses);
+  ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512); bumps.reserve(768); pressOld.reserve(kMaxPresses);
   soup = (TriSoup*)al.get(sizeof(TriSoup), 16); soup->n = 0;
   tw.resize(m->wheels.n);
-  // Room for the equation system with every node awake, which is the largest case.
-  std::memset((void*)blob, 0, blobSize); s->cl[0].alive = 1;
-  for (int i = 0; i < nn; ++i) node[i].cluster = i == F.anchor ? 0 : -1;
+  // Room for the equation system. A structure without substeps needs it with every node awake, which is the largest case.
+  std::memset((void*)blob, 0, blobSize); s->cl[0].alive = 1; const bool stepped = F.substep > 0;
+  for (int i = 0; i < nn; ++i) node[i].cluster = stepped || i == F.anchor ? 0 : -1;
   uint64_t (*adj)[BlockSys::kWords] = (uint64_t(*)[BlockSys::kWords])al.get(sizeof(uint64_t) * BlockSys::kWords * BlockSys::kMaxN);
-  int nb = layout(adj), slots, upds; BlockSys::count(nb, adj, slots, upds); al.put(adj);
-  int cap = slots + slots / 2 + nb + 8; sys.init(al, nb + kMaxClusters, cap, upds * 2 + 64); A0.reserve(cap); b0.reserve(nb + kMaxClusters); y0.reserve(nb + kMaxClusters); dy.reserve(nb + kMaxClusters); cgP.reserve(nb + kMaxClusters); cgM.reserve(nb + kMaxClusters); cgR.reserve(nb + kMaxClusters);
+  const int nb = layout(), all = m->carriers.n + nn + kMaxClusters; int slots, upds; couplings(nb, adj); BlockSys::count(nb, adj, slots, upds); al.put(adj);
+  const int cap = slots + slots / 2 + nb + 8 + (stepped ? 8 * kMaxClusters : 0); sys.init(al, stepped ? all : nb + kMaxClusters, cap, upds * 2 + 64); A0.reserve(cap);
+  for (Array<Vec6>* a : {&b0, &y0, &dy, &ext, &iu, &iu0, &ig, &im}) a->reserve(all);
+  ib.reserve(all); rows.reserve(nn + 2); batch.reserve(F.beams.n / 4 + 1); rowIx.resize(nn + 1); pairNear.reserve(F.pairs.n); own.reserve(256); caps.reserve(F.beams.n + 2 * m->wheels.n); capUsed.reserve(caps.cap); near_.reserve(2048);
   place({0, 0, 0}, {}, {});
 }
 
