@@ -12,15 +12,15 @@ A box is ticked only when its check has passed.
 - [x] The Herald. Same file: comes after the second Cry and never before, drains belief in about three seconds, can be silenced.
 - [x] The last man. Same file: gets a fair fight, and can be told, let go or silenced.
 - [x] Rhythm. `tests/fights-*.test.ts`: three kinds of test player, 72 fights: at least 95% of pictures kept, most fights 50 to 90 seconds with two to four Cries. Over 180 more (`tools/fights.ts`): 658 of 662 pictures kept, 83% of fights 50 to 90 seconds, 90% with two to four Cries. The very best player is quicker than I would like: half their fights are over in 54 seconds, and three in ten in under 50.
-- [x] The painted field, night, fire and light. Photographed from every side of the field and in play, before and after each change; the heaviest frames of whole nights are 1.46 million triangles and 232 draw calls, shadows included.
+- [x] The painted field, night, fire and light. Photographed from every side of the field and in play, before and after each change; the heaviest frame of whole nights is 1.38 million triangles in 182 draw calls, shadows included.
 - [x] Twelve recruits, the Herald and the hero, sculpted and moving. Looked at one by one, in a row in solid black, and in strips of frames while they walk, swing, are hit, fall, flinch, hide and run.
 - [x] Embroidery: six bodies made of stitches, sewn on and unpicked. Strips of frames of each, from the shout to the last loose thread, in play and in the staged picture.
 - [x] Threads, knots, stitched picture and cloth-tape subtitles. Seen in play in dozens of nights; strips of words lie across each other for a tenth of a second at a time while they move, about 3% of the time.
 - [x] Sound. Every sound, voice and phrase measured (length, loudness, brightness, no clicks, nothing that rings true) and played through whole nights without a complaint from the browser. **Nobody has heard it.** I can't.
 - [x] Camera, keyboard and mouse, gamepad. Whole nights played with real key, mouse and pad events; the camera is squeezed or shoved about one and a half times a night, for a second or less. Real mouse capture couldn't be tried here, only a stand-in.
-- [x] Title, pause, ending, and any scene by URL. Every address in the readme opens clean, all three endings photographed, and the built files play from a plain folder with the network refused.
+- [x] Title, pause, ending, and any scene by URL. Every address in the readme opens clean, all three endings photographed, and the built files play from a plain folder with the network refused. A fresh copy of the branch installs, builds and plays.
 - [x] Played from the title in a real browser, with screenshots looked at: title, settings, begin, lose the mouse, carry on, change tab, carry on, win, let him go, watch the end, another night, stop, quit. No complaints.
-- [ ] Fresh eyes on the screenshots, two weakest screens redone
+- [x] Fresh eyes on the screenshots, two weakest screens redone. Three strangers, one after another, 82 screenshots in all, each given only those and the vision. Everything below was photographed again after it was put right.
   A stranger was given 30 screenshots and the vision, and nothing else. What it found, worst first, and what was done:
   - [x] The shot: on a Cry, the shouter, her face and the thing behind her are all in the picture. It cuts to a picture composed for those three.
   - [x] Coming undone: one real rope of loose thread towards whoever stopped believing, never a heap of sticks over her. This was the weakest screen.
@@ -72,8 +72,11 @@ A box is ticked only when its check has passed.
 What is worse than I would want, or not known:
 
 - Nobody has played it. Whether it is fun, funny or fair is for a person to say.
+- Nobody has heard it. Every sound was measured, and none of them listened to.
+- Speed is judged by triangles and draw calls only. There is no graphics card here. If a machine is slow the picture gets softer before it gets jerky.
+- Mouse capture was only ever tried with a stand-in for the browser's own.
+- The second Cry gives about seven seconds of real power, not the nine or ten I was asked for: there are fewer left to believe it, and the Herald is on his way. The first gives ten.
 - The brazier can be used (20 times in 20 if you ring in the right place) but is never offered as a knot, because the bonfire has nearly always been used by then. The clever recruits kick over the lantern instead.
-- Speed is judged by triangles and draw calls only. There is no graphics card here.
 
 ## 2. The road and the gate
 
