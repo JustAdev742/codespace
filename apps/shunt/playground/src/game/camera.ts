@@ -16,6 +16,8 @@ export class CameraRig {
   private pos = new THREE.Vector3(); private vel = new THREE.Vector3(); private heading = 0; private fresh = true;
   private shake = 0; private time = 0; private lookOffset = 0; private lookPitch = 0; private side = new THREE.Vector3(); private roll = 0;
   private dragging = false; private idle = 9;
+  /** After a hard crash the chase camera walks round to where the damage is: seconds since the blow, how far it has got (0 to 1), to which side. */
+  private since = Infinity; private walked = 0; private hand = 1;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private world: World, canvas: HTMLElement) {
     canvas.addEventListener('pointerdown', e => { this.dragging = true; canvas.setPointerCapture(e.pointerId); });
@@ -27,14 +29,20 @@ export class CameraRig {
     });
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.orbitZoom = Math.max(0.45, Math.min(4, this.orbitZoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
   }
-  cut(): void { this.fresh = true; this.lookOffset = this.lookPitch = 0; }
+  cut(): void { this.fresh = true; this.lookOffset = this.lookPitch = this.walked = 0; this.since = Infinity; }
   next(): CameraMode { this.mode = cameraModes[(cameraModes.indexOf(this.mode) + 1) % cameraModes.length]; this.cut(); return this.mode; }
   /** A knock, in m/s of velocity change. */
   hit(dv: number): void { this.shake = Math.min(1.6, this.shake + dv * 0.16); }
+  /** The car has crashed so hard that its driver will want to look at it. */
+  wrecked(view: CarView): void {
+    if (this.since < 8) return; const P = view.root.position, z = new THREE.Vector3(0, 0, 1).applyQuaternion(view.root.quaternion).setY(0).normalize(), eye = { x: P.x, y: P.y + 1.4, z: P.z };
+    const room = (s: number) => this.world.raycast(eye, { x: P.x + z.x * 9 * s, y: P.y + 1.4, z: P.z + z.z * 9 * s })?.fraction ?? 1; this.hand = room(1) >= room(-1) ? 1 : -1; this.since = 0;      // to the side with more room
+  }
 
   update(dt: number, view: CarView, lookBack: boolean): void {
     const v: Vehicle = view.vehicle, i = v.info, cam = this.camera, P = view.root.position, Q = view.root.quaternion, sp = Math.hypot(v.velocity.x, v.velocity.z);
-    this.time += dt; this.idle += dt; this.shake *= Math.exp(-6 * dt);
+    this.time += dt; this.idle += dt; this.shake *= Math.exp(-6 * dt); this.since += dt; if (this.since > 1.5 && sp > 3) this.since = Infinity;      // driving on
+    const away = this.since > 0.15 && this.since < Infinity ? 1 : 0; this.walked += (away - this.walked) * (1 - Math.exp(-(away ? 2.2 : 4) * dt));
     if (!this.dragging && this.idle > 1.2 && this.mode !== 'orbit') { const k = Math.exp(-3.5 * dt); this.lookOffset *= k; this.lookPitch *= k; }
     const local = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(Q).add(P), fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(Q);
     const mid = local((i.boundsMin.x + i.boundsMax.x) / 2, i.height * 0.55, 0), behind = v.towing ? v.towing.info.length : 0, L = Math.max(i.length, 2.6) * (this.beside ? 1.45 : 1) + (this.mode === 'orbit' ? behind * 0.6 : 0); mid.z += this.beside; if (behind && this.mode === 'orbit') mid.addScaledVector(fwd, -behind * 0.4);
@@ -45,7 +53,7 @@ export class CameraRig {
       const carYaw = Math.atan2(-fwd.z, fwd.x), goYaw = Math.atan2(-v.velocity.z, v.velocity.x), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
       const drift = wrap(goYaw - carYaw), forwards = Math.abs(drift) < 2.2, want = sp > 3 && forwards ? carYaw + drift * Math.min(0.62, (sp - 3) * 0.08) : carYaw;
       if (this.fresh) this.heading = want; else this.heading += wrap(want - this.heading) * (1 - Math.exp(-dt * 6.5));
-      const close = this.mode === 'close', dist = (close ? L * 0.92 + 0.6 : L * 1.18 + 1.3) * (1 + Math.min(sp, 70) * 0.0012) + behind * 1.05, hgt = (close ? 0.95 : 1.28) + i.height * 0.42 + behind * 0.2, yaw = this.heading + this.lookOffset + (lookBack ? Math.PI : 0);
+      const close = this.mode === 'close', dist = (close ? L * 0.92 + 0.6 : L * 1.18 + 1.3) * (1 + Math.min(sp, 70) * 0.0012) + behind * 1.05, hgt = ((close ? 0.95 : 1.28) + i.height * 0.42 + behind * 0.2) * (1 - 0.3 * this.walked), yaw = this.heading + this.hand * this.walked * 1.7 + this.lookOffset + (lookBack ? Math.PI : 0);
       const c = Math.cos(this.lookPitch), want3 = new THREE.Vector3(mid.x - Math.cos(yaw) * dist * c, mid.y + hgt * (1 - 0.3 * this.lookPitch) - i.height * 0.55 + Math.sin(this.lookPitch) * dist, mid.z + Math.sin(yaw) * dist * c);
       if (this.fresh || lookBack) { this.pos.copy(want3); this.vel.set(v.velocity.x, v.velocity.y, v.velocity.z); }
       // Critically damped spring towards the ideal spot, in a frame moving with the car.
@@ -55,7 +63,7 @@ export class CameraRig {
       const off = this.pos.clone().sub(want3), lim = 1.5; if (off.length() > lim) this.pos.copy(want3).addScaledVector(off.normalize(), lim);
       this.keepClear(mid);
       cam.position.copy(this.pos); const ahead = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)); cam.up.set(0, 1, 0);
-      cam.lookAt(mid.clone().addScaledVector(ahead, close ? 1.6 : 2.4).add(new THREE.Vector3(0, i.height * 0.22, 0)));
+      cam.lookAt(mid.clone().addScaledVector(ahead, (close ? 1.6 : 2.4) * (1 - this.walked)).addScaledVector(fwd, this.walked * i.length * 0.22).add(new THREE.Vector3(0, i.height * 0.22, 0)));
       this.roll += (v.acceleration.y * -0.0016 - this.roll) * (1 - Math.exp(-5 * dt)); cam.rotateZ(this.roll); fov = 54 + Math.min(17, sp * 0.26);
     } else if (this.mode === 'bonnet' || this.mode === 'driver' || this.mode === 'wheel') {
       const kart = i.height < 1; let at: THREE.Vector3;
