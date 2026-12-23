@@ -144,9 +144,9 @@ export function makeScenery(plan: SceneryPlan, world: PaperWorld): Group {
   const build = (f: (m: PaperMesh) => void) => { const m = new PaperMesh(); f(m); return m; };
   const half = Math.ceil(plan.pines.length / 2);
   const tall = plan.pines.slice(0, half), small = plan.pines.slice(half);
-  group.add(instanced(build((m) => pine(m, 4, 8)), paperMaterial(world, { color: tinted(tall), position: sway(world, 5, 0.022), creaseWidth: 0.014 }), tall, true, 'pines'));
-  group.add(instanced(build((m) => pine(m, 3, 7)), paperMaterial(world, { color: tinted(small), position: sway(world, 5, 0.026), creaseWidth: 0.014 }), small, true, 'pines'));
-  group.add(instanced(build(fanTree), paperMaterial(world, { color: tinted(plan.fans), position: sway(world, 5, 0.03), creaseWidth: 0.014 }), plan.fans, true, 'fans'));
+  group.add(instanced(build((m) => pine(m, 4, 8)), paperMaterial(world, { peep: true, color: tinted(tall), position: sway(world, 5, 0.022), creaseWidth: 0.014 }), tall, true, 'pines'));
+  group.add(instanced(build((m) => pine(m, 3, 7)), paperMaterial(world, { peep: true, color: tinted(small), position: sway(world, 5, 0.026), creaseWidth: 0.014 }), small, true, 'pines'));
+  group.add(instanced(build(fanTree), paperMaterial(world, { peep: true, color: tinted(plan.fans), position: sway(world, 5, 0.03), creaseWidth: 0.014 }), plan.fans, true, 'fans'));
   group.add(instanced(build(rock), paperMaterial(world, { color: tinted(plan.rocks), creaseWidth: 0.014 }), plan.rocks, true, 'rocks'));
 
   // Grass goes in square patches, so whole patches can be culled.

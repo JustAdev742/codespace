@@ -113,6 +113,8 @@ export class Lessons {
   }
 
   update(f: Fighter, dt: number): void {
+    // The defeat card has the page to itself.
+    this.root.classList.toggle('away', !f.alive);
     if (this.leave > 0) { this.leave -= dt; if (this.leave <= 0) this.advance(); return; }
     this.handle(null, f, dt);
   }

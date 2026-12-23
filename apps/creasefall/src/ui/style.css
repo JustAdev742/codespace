@@ -52,7 +52,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ead6ba; ove
 .tab .sign { position: absolute; left: 50%; top: 0.62em; width: 1.75em; height: 1.75em; margin-left: -0.87em; color: var(--ink); }
 .tab.piece:not(.on) .sign, .tab.pad .sign { margin-left: -0.42em; top: 0.72em; width: 1.6em; height: 1.6em; } .tab.piece:not(.on) .tab-key, .tab.pad:not(.on) .tab-key { left: 0.42em; bottom: 1.25em; font-size: 0.95em; opacity: 1; } .tab.piece.on .sign { top: 0.6em; width: 2em; height: 2em; margin-left: -1em; }
 .tab.pad { flex: 0.95; } .tab.pad .sign { color: #a8703c; } .tab.pad[data-stock='1'] .sign { color: #66788a; } .tab.pad[data-stock='2'] .sign { color: #7f9c8d; } .tab.pad.dealt { animation: tick 0.12s ease-out; }
-.weapon.folding .tabs { opacity: 0.72; }
+.weapon.folding .tabs { opacity: 0.8; } .weapon.folding .tabs .tab.on { transform: translateY(0.95em); background: #dcc196; }
 .meter { position: absolute; left: 50%; top: calc(50% + 3.4em); width: 11em; white-space: nowrap; margin-left: -5.5em; opacity: 0; transition: opacity 0.18s; text-align: center; color: #fffaf0; font-size: 0.92em; text-shadow: 0 0 2px var(--ink), 0 1px 3px var(--ink), 0 0 5px rgb(20 32 47 / 0.7); }
 .meter.on { opacity: 1; transition-duration: 0.04s; } .meter-track { height: 0.42em; margin-top: 0.3em; background: rgb(20 32 47 / 0.72); padding: 0.09em; } .meter-track .i { height: 100%; background: var(--milk); transform: scaleX(var(--v, 1)); transform-origin: left; }
 .why { position: absolute; left: 50%; top: calc(50% + 2em); transform: translateX(-50%); white-space: nowrap; opacity: 0; color: #fffaf0; font-weight: 600; padding: 0.2em 0.8em 0.25em; background: var(--danger); transition: opacity 0.14s; } .why.on { opacity: 1; } .why.on.go { animation: shake 0.18s ease-out; }
@@ -146,6 +146,7 @@ kbd { font-size: 0.84em; margin: 0 0.06em; }
 
 /* ------------------------------------------------------------------ lessons */
 .lesson { position: absolute; left: 2.2em; top: 2em; width: 21.5em; padding: 1em 1.3em 1em 1.15em; opacity: 0; transform-origin: 0 0; transition: opacity 0.2s; }
+.lesson.away { opacity: 0 !important; transition-duration: 0.08s; }
 .playing .lesson { opacity: 1; }
 .lesson::before { background: linear-gradient(transparent 2.75em, rgb(207 102 80 / 0.55) 2.75em calc(2.75em + 1.5px), transparent calc(2.75em + 1.5px)), var(--grain), var(--milk); }
 .lesson h2 { font: 400 1.22em/1.2 var(--display); margin: 0 0.6em 0.72em 0; } .lesson p { margin: 0; line-height: 1.62; }
@@ -212,6 +213,8 @@ select { font: inherit; color: var(--ink); background: var(--milk); border: 2px 
 .calm .slip, .calm .tab, .calm .prompt, .calm .card, .calm .defeat { transition: none; }
 
 /* ------------------------------------------------------------------ touch */
+/* In a small window the piece tabs need the bottom edge to themselves. */
+@media (max-width: 940px) { #ui:not(.by-touch) .vitals { bottom: 5em; } #ui:not(.by-touch) .weapon { right: 1em; } }
 .touch, .thumbs, .sideways { display: none; }
 .by-touch { font-size: clamp(11.5px, min(3.05vh, 1.42vw), 24px); --tb: calc(clamp(42px, 13.2vmin, 84px) * var(--touch, 1)); --sl: max(1.1em, env(safe-area-inset-left)); --sr: max(1.1em, env(safe-area-inset-right)); }
 .by-touch .touch { display: block; position: absolute; inset: 0; opacity: 0; visibility: hidden; touch-action: none; -webkit-touch-callout: none; }
@@ -242,7 +245,7 @@ kbd.finger { padding: 0.18em 0.3em; vertical-align: -0.28em; } kbd.finger .sign 
 .tb-panel, .tb-slope, .tb-bridge, .tb-dome { --s: calc(var(--tb) * 0.9); top: calc(50% - var(--tb) * 1.62); } .tb-dome { right: var(--sr); } .tb-bridge { right: calc(var(--sr) + var(--tb) * 0.98); } .tb-slope { right: calc(var(--sr) + var(--tb) * 1.96); } .tb-panel { right: calc(var(--sr) + var(--tb) * 2.94); }
 .tb-refold { --s: calc(var(--tb) * 0.94); right: calc(var(--sr) + var(--tb) * 3.72); bottom: calc(1.1em + var(--tb) * 0.42); } .thumbs:not(.cutting) .tb-refold { display: none; } .tb-refold::before { background: rgb(185 205 205 / 0.88); }
 .by-touch .weapon { left: 50%; right: auto; bottom: 0; width: 25.4em; margin-left: -14.2em; } .by-touch .tabs { flex: 1; width: auto; } .by-touch .pieces { width: 3.4em; } .by-touch .tab.piece { display: none; } .by-touch .rack { gap: 0.3em; } .by-touch .tab.pad .sign { top: 0.55em; width: 2em; height: 2em; margin-left: -1em; }
-.by-touch .gun { width: auto; margin: 0 0 0.35em; padding: 0.3em 0.9em 0.3em; align-items: center; } .by-touch .gun-stock { display: none; } .by-touch .gun-name { font-size: 1.05em; } .by-touch .mag { font-size: 1.9em; }
+.by-touch .gun { width: auto; margin: 0 0 0.35em; padding: 0.3em 0.9em 0.3em; align-items: center; } .by-touch .gun-stock { display: none; } .by-touch .gun-name { font-size: 1.05em; } .by-touch .folding .gun-words { display: flex; gap: 0.7em; align-items: baseline; } .by-touch .folding .gun-stock { display: block; } .by-touch .mag { font-size: 1.9em; }
 .by-touch.playing .tab { pointer-events: auto; touch-action: none; } .by-touch .tab { height: 3.5em; } .by-touch .tab:not(.on) { transform: translateY(0.4em); } .by-touch .tab img, .by-touch .tab:not(.on) img { inset: 0.55em 0.2em auto; width: calc(100% - 0.4em); height: 2.3em; }
 .by-touch.playing .prompt.on { pointer-events: auto; touch-action: none; padding: 0.85em 1.7em 0.85em 1.2em; } .by-touch .prompt { top: 58%; }
 .by-touch .lesson { left: auto; right: calc(var(--sr)); top: 0.8em; width: 20em; padding: 0.65em 1em 0.7em 0.9em; } .by-touch .lesson h2 { margin-bottom: 0.5em; } .by-touch .lesson::before { background: var(--grain), var(--milk); } .by-touch .lesson p { line-height: 1.45; }

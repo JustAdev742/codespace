@@ -1,7 +1,7 @@
 import { Color, DoubleSide, FrontSide, MeshLambertNodeMaterial, PhongLightingModel, Vector2, Vector3 } from 'three/webgpu';
 import type { DataTexture, NodeMaterial } from 'three/webgpu';
 import {
-  Fn, attribute, cameraPosition, diffuseColor, exp, faceDirection, float, fog, max, min, mix, normalView,
+  Fn, attribute, bool, cameraPosition, diffuseColor, exp, faceDirection, float, fog, max, min, mix, normalView,
   normalViewGeometry, normalWorld, positionViewDirection, positionWorld, screenCoordinate, select, smoothstep,
   texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -20,6 +20,9 @@ export class PaperWorld {
   readonly wind = uniform(new Vector2(1, 0)) as Node;
   readonly horizon = uniform(linear([0.965, 0.862, 0.745])) as Node;
   readonly haze = uniform(linear([0.80, 0.85, 0.83])) as Node;
+  /** Where the camera is and what it follows, for thinning whatever slim thing stands between them. */
+  readonly eye = uniform(new Vector3()) as Node;
+  readonly focus = uniform(new Vector3(0, -999, 0)) as Node;
   readonly inkStain = uniform(linear(PAPER.ink)) as Node;
   readonly grain: DataTexture;
 
@@ -84,6 +87,8 @@ export interface PaperOptions {
   /** Terrain and props near the waterline drink ink. */
   wicks?: boolean;
   uvScale?: number;
+  /** Turns see-through where it would hide the player from the camera. */
+  peep?: boolean;
 }
 
 export type PaperMaterial = NodeMaterial & { colorNode: Node };
@@ -173,6 +178,20 @@ export function paperMaterial(world: PaperWorld, o: PaperOptions = {}): PaperMat
   if (o.fade) {
     const dither = (screenCoordinate as Node).xy.dot(vec2(12.9898, 78.233)).sin().mul(43758.5453).fract();
     m.maskNode = (o.fade as Node).greaterThan(dither);
+  }
+  if (o.peep) {
+    // Distance from the line of sight, for the stretch between the camera and the player's back.
+    const line = world.focus.sub(world.eye) as Node, to = (positionWorld as Node).sub(world.eye) as Node;
+    const along = to.dot(line).div(max(line.dot(line), 0.01)) as Node;
+    const off = to.sub(line.mul(along)).length() as Node;
+    const between = smoothstep(0, 0.08, along).mul(float(1).sub(smoothstep(0.78, 0.9, along))) as Node;
+    const clear = between.mul(float(1).sub(smoothstep(0.42, 0.75, off))).mul(0.82) as Node;
+    // An ordered 4x4 pattern stays still, where noise would crawl.
+    const cell = (screenCoordinate as Node).xy.floor().mod(4) as Node;
+    const half = cell.div(2).floor() as Node, fine = cell.mod(2) as Node;
+    const order = (a: Node): Node => a.x.add(a.y).mod(2).mul(2).add(a.y);
+    m.maskNode = order(fine).mul(4).add(order(half)).add(0.5).div(16).greaterThan(clear);
+    m.maskShadowNode = bool(true);
   }
   m.setupLightingModel = () => new PaperLighting(thin, gloss);
   return m as PaperMaterial;

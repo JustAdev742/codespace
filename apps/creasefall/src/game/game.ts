@@ -68,6 +68,7 @@ export class Game {
   /** Where the sheet in hand would go, and what refolding would cut. Worked out once a frame for the ghost and the HUD. */
   private ghost: FoldTarget | null = null;
   private opening: CutTarget | null = null;
+  private foldedAt = -99;
   private letters!: TitleLetters;
   private governor: Governor;
   private readonly fixed: { quality: Quality | null; scale: boolean };
@@ -273,7 +274,7 @@ export class Game {
     const { sim, player } = this;
     this.fighters.handle(ev, sim);
     this.vfx.handle(ev, sim, this.fighters);
-    this.folds.handle(ev, sim);
+    this.folds.handle(ev, sim, this.player);
     if (this.state === 'title') return;
     soundFor(ev, sim, this.audio, player.id, this.mode.drill.streak);
     this.lessons.handle(ev, player);
@@ -287,6 +288,7 @@ export class Game {
       case 'refold': if (ev.fighter === player.id) { this.camera.snap(); this.input.pendingYaw = this.input.pendingPitch = 0; } break;
       case 'drill': if (ev.phase === 'end' && ev.score > this.records.drill) { this.records.drill = ev.score; saveRecords(this.records); } break;
       case 'course': if (ev.phase === 'end' && (this.records.course === 0 || ev.time < this.records.course)) { this.records.course = ev.time; saveRecords(this.records); } break;
+      case 'fold': if (ev.fighter === this.player.id) this.foldedAt = this.sim.tick; break;
       case 'climb': if (ev.phase === 'end' && (this.records.climb === 0 || ev.time < this.records.climb)) { this.records.climb = ev.time; saveRecords(this.records); } break;
     }
   }
@@ -364,7 +366,9 @@ export class Game {
     this.fighters.update(sim, alpha, dt, cam, { id: f.id, yaw, pitch, hidden: this.camera.scope > 0.35 ? 1 : 0 });
     const ready = this.state !== 'title' && f.alive && f.motion !== 'glide' && f.motion !== 'mantle';
     this.ghost = ready && f.folding >= 0 ? sim.folds.target(f, f.folding as PieceKind) : null;
-    this.opening = ready && f.ads < 0.3 ? refoldTarget(sim, f) : null;
+    // On the move with a sheet in hand the outline would only be in the way. The key works all the same.
+    const busy = f.folding >= 0 && (sim.tick - this.foldedAt < 24 || Math.hypot(f.vel.x, f.vel.z) > 2.5);
+    this.opening = ready && f.ads < 0.3 && (!busy || f.refoldPiece >= 0) ? refoldTarget(sim, f) : null;
     this.vfx.update(sim, alpha, dt, this.fighters, f, (streaks) => {
       if (this.opening) this.folds.outline(this.opening.piece, this.opening.cut, cam.position, streaks, f.folding >= 0 || f.refoldPiece >= 0 ? 0.95 : 0.6);
     });
@@ -374,6 +378,9 @@ export class Game {
     this.letters.update(dt);
     view.paper.inkLevel.value = sim.level.inkLevel;
     view.paper.wind.value.set(sim.wind.x, sim.wind.z);
+    view.paper.eye.value.copy(cam.position);
+    if (this.state === 'title') view.paper.focus.value.set(0, -999, 0);
+    else view.paper.focus.value.set(lerp(f.prevPos.x, f.pos.x, alpha), lerp(f.prevPos.y, f.pos.y, alpha) + f.height * 0.55, lerp(f.prevPos.z, f.pos.z, alpha));
     view.backdrop.update(dt, sim.wind);
 
     if (this.state !== 'title') {

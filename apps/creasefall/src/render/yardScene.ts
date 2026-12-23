@@ -30,7 +30,7 @@ export function makeYardScene(level: Level, world: PaperWorld): Group {
     if (!m) { m = new PaperMesh(); chunks.set(id, m); }
     drawPiece(m, p, i);
   });
-  const solid = paperMaterial(world);
+  const solid = paperMaterial(world, { peep: true });
   for (const m of chunks.values()) group.add(staticMesh(m, solid, 'pieces'));
 
   const clear = paperMaterial(world) as ReturnType<typeof paperMaterial> & { transparent: boolean; opacity: number; depthWrite: boolean };
@@ -43,7 +43,7 @@ export function makeYardScene(level: Level, world: PaperWorld): Group {
 
   const props = new PaperMesh();
   dress(props);
-  group.add(staticMesh(props, paperMaterial(world, { double: true }), 'props'));
+  group.add(staticMesh(props, paperMaterial(world, { double: true, peep: true }), 'props'));
 
   const print = new PaperMesh();
   printGround(print);
@@ -123,7 +123,11 @@ function printGround(m: PaperMesh): void {
   arrow(-15.6, -2.2, 0.9, PAPER.coral);
   m.push(flat(-15.8, 0)).text('Folding', 1.0, PAPER.coral).pop();
   // The folding floor shows the squares that pieces snap to.
-  const f = YARD.floor;
+  const f = YARD.floor, tint = mixRgb(PAPER.salmon, PAPER.cream, 0.72);
+  for (let x = f.x0; x < f.x1; x += 4) for (let z = f.z0; z < f.z1; z += 4) {
+    if (((x + z) / 4) % 2 !== 0) continue;
+    m.quad([x + 0.12, y - 0.006, z + 3.88], [x + 3.88, y - 0.006, z + 3.88], [x + 3.88, y - 0.006, z + 0.12], [x + 0.12, y - 0.006, z + 0.12], tint);
+  }
   for (let x = f.x0; x <= f.x1; x += 4) for (let z = f.z0; z < f.z1; z += 1) if (x === f.x0 || x === f.x1) bar(x, z, x, z + 1, 0.1, soft); else bar(x, z + 0.2, x, z + 0.8, 0.06, faint);
   for (let z = f.z0; z <= f.z1; z += 4) for (let x = f.x0; x < f.x1; x += 1) if (z === f.z0 || z === f.z1) bar(x, z, x + 1, z, 0.1, soft); else bar(x + 0.2, z, x + 0.8, z, 0.06, faint);
   arrow(0, 24.5, Math.PI, PAPER.coral);

@@ -205,6 +205,76 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     return `best ${r.best}`;
   });
 
+  const folded = (): Promise<{ mine: number; cut: number; folding: number; stock: number; kinds: number[] }> => page.evaluate(() => {
+    const f = creasefall.player, own = [...creasefall.sim.folds.pieces.values()].filter((q) => q.owner === f.id);
+    return { mine: own.length, cut: own.filter((q) => q.cut > 0).length, folding: f.folding, stock: f.stock, kinds: own.map((q) => q.kind) };
+  });
+
+  await s.check('a wall stands on the frame its key goes down', async () => {
+    await s.place(-26, 2, -10, 0); await s.advance(40);
+    await page.keyboard.down('q'); await s.advance(1);
+    const r = await folded();
+    await s.advance(12); await s.shot('fold');
+    await page.keyboard.up('q'); await s.advance(2);
+    expect(r.mine === 1 && r.kinds[0] === 0, `${r.mine} pieces after one frame`);
+    expect((await page.textContent('.gun-name')) === 'Panel', `the card says ${await page.textContent('.gun-name')}`);
+    return 'folded on frame 1';
+  });
+
+  await s.check('the wall is refolded into a window and shut again', async () => {
+    await s.advance(40);
+    const w = await page.evaluate(() => { const q = [...creasefall.sim.folds.pieces.values()].find((p) => p.owner === creasefall.player.id)!; return { x: q.x, y: q.y, z: q.z }; });
+    await s.aim(w.x, w.y + 1.9, w.z); await s.advance(2);
+    expect((await page.textContent('.prompt-text')) === 'Fold a window', `the prompt says ${await page.textContent('.prompt-text')}`);
+    await page.keyboard.press('f'); await s.advance(16);
+    expect((await folded()).cut === 1, 'nothing was cut');
+    await s.shot('window');
+    expect((await page.textContent('.prompt-text')) === 'Fold it shut', 'no way to shut it');
+    await page.keyboard.press('f'); await s.advance(16);
+    expect((await folded()).cut === 0, 'still open');
+  });
+
+  await s.check('paper can be swapped, and a weapon key puts the sheet away', async () => {
+    await page.keyboard.press('b'); await s.advance(2);
+    expect((await folded()).stock === 1 && (await page.textContent('.gun-stock')) === 'Foil', 'not foil');
+    await page.keyboard.press('1'); await s.advance(20);
+    const m = (await s.state()).mag;
+    expect((await folded()).folding === -1, 'still folding');
+    await page.mouse.down(); await s.advance(2); await page.mouse.up(); await s.advance(10);
+    expect((await s.state()).mag < m, 'the weapon does not fire');
+    await page.keyboard.press('b'); await s.advance(2); await page.keyboard.press('b'); await s.advance(2);
+  });
+
+  await s.check('running up its own slopes reaches the high ring and saves the time', async () => {
+    await s.place(-17.6, 2, -14.4, Math.PI / 2); await s.advance(10);
+    expect((await page.textContent('.prompt-text')) === 'Start the climb', `the prompt says ${await page.textContent('.prompt-text')}`);
+    await page.keyboard.press('e'); await s.advance(3);
+    await s.place(-30, 2, 1, 0);
+    await page.keyboard.down('w'); await page.keyboard.down('Shift'); await s.advance(10); await page.keyboard.down('v');
+    await s.advance(70); await s.shot('climb');
+    for (let i = 0; i < 30 && await page.evaluate(() => creasefall.mode.climb.running); i++) await s.advance(10);
+    await page.keyboard.up('v'); await page.keyboard.up('w'); await page.keyboard.up('Shift');
+    const best = await page.evaluate(() => creasefall.records.climb);
+    expect(best > 0, 'never got there');
+    return `${best.toFixed(2)} s`;
+  });
+
+  await s.check('shooting the leg brings the whole tower down, and it folds back up', async () => {
+    await page.keyboard.press('1'); await s.place(-34, 2, -14, 0.3); await s.advance(40);
+    const tower = (): Promise<number> => page.evaluate(() => [...creasefall.sim.folds.pieces.values()].filter((q) => q.owner < 0).length);
+    const leg = await page.evaluate(() => { const q = [...creasefall.sim.folds.pieces.values()].find((p) => p.owner < 0 && p.grounded)!; return { x: q.x, y: q.y, z: q.z }; });
+    const whole = await tower();
+    await page.mouse.down({ button: 'right' }); await s.advance(20);
+    await page.mouse.down();
+    for (let i = 0; i < 12 && await tower() === whole; i++) { await s.aim(leg.x, leg.y + 1.5, leg.z); await s.advance(4); }
+    await page.mouse.up(); await page.mouse.up({ button: 'right' });
+    await s.advance(20); await s.shot('collapse'); await s.advance(150);
+    expect((await tower()) === 0, `${await tower()} of ${whole} pieces still up`);
+    await s.advance(200);
+    expect((await tower()) === whole, `${await tower()} of ${whole} pieces came back`);
+    return `${whole} pieces`;
+  });
+
   await s.check('the course starts at its first gate and points to the next', async () => {
     await s.place(24, 2, 21, 0);
     await page.keyboard.down('w'); await s.advance(60); await page.keyboard.up('w');
@@ -294,6 +364,11 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     await pad([0, 0, 0, 0], [7]); const m = (await s.state()).mag; await s.advance(2);
     expect((await s.state()).mag < m, 'the trigger does not fire');
     await pad([0, 0, 0, 0], []); await s.advance(2);
+    const mine = (): Promise<number> => page.evaluate(() => [...creasefall.sim.folds.pieces.values()].filter((q) => q.owner === creasefall.player.id).length);
+    const had = await mine();
+    await pad([0, 0, 0, 0], [14]); await s.advance(1);
+    expect((await mine()) === had + 1, 'the d-pad does not fold');
+    await pad([0, 0, 0, 0], []); await s.advance(20);
     expect(/stick|\/|[A-Z]/.test((await page.textContent('.lesson')) ?? ''), 'no prompt');
     await pad([0, 0, 0, 0], [9]); await s.advance(2);
     expect((await s.state()).state === 'paused', 'Menu does not pause');
@@ -361,6 +436,26 @@ async function thumbs(s: Session): Promise<void> {
     expect(await page.evaluate(() => creasefall.mode.drill.running), 'the prompt did nothing');
     expect(await page.evaluate(() => creasefall.input.device === 'touch'), 'the browser invented a mouse');
   });
+  await s.check('folds, cuts and changes paper with taps', async () => {
+    if (await page.evaluate(() => creasefall.mode.drill.running)) { await tap('.prompt'); await s.advance(3); }
+    const folded = (): Promise<{ mine: number; cut: number; folding: number; stock: number }> => page.evaluate(() => {
+      const f = creasefall.player, own = [...creasefall.sim.folds.pieces.values()].filter((q) => q.owner === f.id);
+      return { mine: own.length, cut: own.filter((q) => q.cut > 0).length, folding: f.folding, stock: f.stock };
+    });
+    await s.place(-26, 2, -10, 0); await s.advance(40);
+    const [x, y] = await centre('.tb-panel');
+    await finger('pointerdown', 1, x, y); await s.advance(1);
+    expect((await folded()).mine === 1, 'no wall on the first frame');
+    await finger('pointerup', 1); await s.advance(45);
+    expect((await folded()).folding === -1, 'the weapon did not come back');
+    const w = await page.evaluate(() => { const q = [...creasefall.sim.folds.pieces.values()].find((p) => p.owner === creasefall.player.id)!; return { x: q.x, y: q.y, z: q.z }; });
+    await s.aim(w.x, w.y + 1.9, w.z); await s.advance(2);
+    await s.shot('touch-fold');
+    await tap('.tb-refold'); await s.advance(3);
+    expect((await folded()).cut === 1, 'the refold button did nothing');
+    await tap('[data-do="stock"]'); await s.advance(3);
+    expect((await folded()).stock === 1, 'the paper did not change');
+  });
   await s.check('pauses with a tap and offers touch settings', async () => {
     await tap('.tb-pause'); await s.advance(1);
     expect((await s.state()).state === 'paused', 'not paused');
@@ -384,6 +479,19 @@ async function measure(browser: Browser): Promise<Record<string, unknown>> {
     out[name] = r;
     if (name !== 'course') await page.screenshot({ path: `${OUT}high-${name}.png` });
   }
+  // A fort of 320 pieces in all three papers, seen whole from outside.
+  await s.place(-10, 2, 14, 0.62);
+  out.fort = await page.evaluate(() => {
+    const g = creasefall, folds = g.sim.folds;
+    let n = 0;
+    for (let j = 0; j < 4; j++) for (let k = -9; k < -3; k++) for (let i = -11; i < -5; i++) for (const [kind, dir] of [[0, 0], [0, 1], [2, 0]] as const) {
+      if (n < 320 && typeof folds.put({ kind, i, j, k, dir }, ((i + k + j) % 3 + 3) % 3 as 0 | 1 | 2, g.player.id) !== 'string') n++;
+    }
+    g.advance(30); g.advance(0, true);
+    const v = g.view.stats();
+    return { pieces: folds.pieces.size, draws: v.calls, triangles: v.triangles };
+  });
+  await page.screenshot({ path: `${OUT}high-fort.png` });
   out.cpu = await page.evaluate(() => {
     const t0 = performance.now(); creasefall.advance(1200); const frame = (performance.now() - t0) / 1200;
     const g = creasefall, t1 = performance.now();

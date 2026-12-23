@@ -5,12 +5,13 @@ import type { BufferAttribute } from 'three/webgpu';
 import {
   Fn, attribute, cameraPosition, exp, float, max, min, mix, normalLocal, normalWorld, positionLocal, positionWorld, select, smoothstep, texture, uniform, uv, varying, vec3, vec4,
 } from 'three/tsl';
-import { DT, STOCKS } from '../config/balance.ts';
+import { BALANCE, DT, STOCKS } from '../config/balance.ts';
 import type { Stock } from '../config/balance.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { FoldTarget, Piece } from '../sim/build.ts';
 import { DIRS } from '../sim/build.ts';
 import { BRIDGE, DOME, PANEL, cutOutline } from '../sim/pieceShapes.ts';
+import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { PieceKind, SimEvent } from '../sim/types.ts';
 import { FRAMES, VARIANTS, ghostGeometry, pieceGeometry, variantOf } from './foldModels.ts';
@@ -130,11 +131,11 @@ class Batch {
     this.mesh.name = name;
   }
 
-  add(p: Piece, turns: number, gone: number, seed: number): void {
+  add(p: Piece, turns: number, gone: number, seed: number, whole = false): void {
     if (this.count >= this.capacity) return;
     const j = this.count++ * STRIDE, D = this.data, s = STOCKS[p.stock];
     D[j] = p.x; D[j + 1] = p.y; D[j + 2] = p.z; D[j + 3] = p.yaw + (turns * Math.PI) / 2;
-    D[j + 4] = p.stock; D[j + 5] = p.born * DT; D[j + 6] = p.hitTick * DT; D[j + 7] = p.cutTick * DT;
+    D[j + 4] = p.stock; D[j + 5] = whole ? -99 : p.born * DT; D[j + 6] = p.hitTick * DT; D[j + 7] = p.cutTick * DT;
     D[j + 8] = Math.min(1, p.hurt / s.max); D[j + 9] = p.fallAt >= 0 ? 0.001 : 0; D[j + 10] = gone; D[j + 11] = seed;
   }
 
@@ -157,7 +158,7 @@ function pieceMaterial(world: PaperWorld, kind: PieceKind, now: Node, clear: boo
   const worn = varying(wear) as Node, hit = varying(exp(max((now as Node).sub(when.z), 0).mul(-16))) as Node;
   const m = paperMaterial(world, {
     position, color: varying(tone.mul(own)) as Node, gloss: clear ? float(0.12) : foil.mul(0.95),
-    flash: hit.mul(vec3(0.26, 0.24, 0.2)), creaseWidth: 0.014, uvScale: 1,
+    flash: hit.mul(vec3(0.075, 0.068, 0.055)), creaseWidth: 0.014, uvScale: 1,
   }) as unknown as Node;
 
   // Damage tears the face of the sheet: rough patches spread, with dark cracks at their edges.
@@ -200,6 +201,7 @@ export class FoldsView {
   private readonly now = uniform(0) as Node;
   private readonly ghostColour = uniform(vec3(0) as never) as Node;
   private readonly known = new Map<number, Piece>();
+  private readonly whole = new Set<number>();
   private wrecks: Wreck[] = [];
   private seen = -1;
   private dirty = true;
@@ -242,12 +244,19 @@ export class FoldsView {
 
   setAccents(a: AccentSet): void { this.bad = hex(a.danger); this.good = hex(a.laminate); }
 
-  handle(ev: SimEvent, sim: Sim): void {
-    if (ev.type === 'fold') { const p = sim.folds.pieces.get(ev.piece); if (p) this.known.set(p.id, p); } else if (ev.type === 'pieceGone') {
+  handle(ev: SimEvent, sim: Sim, me: Fighter): void {
+    if (ev.type === 'fold') {
+      const p = sim.folds.pieces.get(ev.piece);
+      if (!p) return;
+      this.known.set(p.id, p);
+      // Unfolding a dome around the camera would throw a sheet across the whole view, so that one is simply there.
+      if (p.kind === DOME && Math.max(Math.abs(me.pos.x - p.x), Math.abs(me.pos.z - p.z)) < BALANCE.fold.cell * 0.75 && Math.abs(me.pos.y - p.y) < BALANCE.fold.level) this.whole.add(p.id);
+    } else if (ev.type === 'pieceGone') {
       const p = this.known.get(ev.piece);
       if (!p) return;
       const at = sim.tick * DT, broke = ev.why !== 'fell';
       this.known.delete(ev.piece);
+      this.whole.delete(ev.piece);
       this.wrecks.push({ piece: p, at, until: at + (broke ? CRUMPLE : TUMBLE), seed: (broke ? -1 : 1) * (0.05 + ((ev.piece * 0.618) % 0.95)) });
       this.dirty = true;
     }
@@ -265,7 +274,7 @@ export class FoldsView {
     for (const kinds of this.batches) for (const k of kinds) for (const b of k) b.count = 0;
     const put = (p: Piece, gone: number, seed: number): void => {
       const [v, turns] = variantOf(p.kind, p.cut);
-      this.batches[p.stock === 2 ? 1 : 0]![p.kind]![v]!.add(p, turns, gone, seed);
+      this.batches[p.stock === 2 ? 1 : 0]![p.kind]![v]!.add(p, turns, gone, seed, this.whole.has(p.id));
     };
     for (const p of sim.folds.pieces.values()) { this.known.set(p.id, p); put(p, 0, 0.05 + ((p.id * 0.618) % 0.95)); }
     this.wrecks = this.wrecks.filter((w) => w.until > now);

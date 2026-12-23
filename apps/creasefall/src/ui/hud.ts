@@ -207,9 +207,9 @@ export class Hud {
       case 'nofold': if (ev.fighter === me) { this.whyText.set(WHY[ev.why]); this.whyHold = 1.2; replay(this.why, 'go'); } break;
       case 'fold': if (ev.fighter === me) this.whyHold = 0; break;
       case 'pieceHit': if (ev.fighter === me) {
-        this.meterHold = 1.1;
+        this.meterHold = ev.left > 0 ? 1.1 : 0.12;
         this.meter.set('--v', (ev.left / ev.max).toFixed(3));
-        this.meterText.set(`${STOCKS[ev.stock].name}, ${Math.ceil(ev.left)} left`);
+        this.meterText.set(ev.left > 0 ? `${STOCKS[ev.stock].name}, ${Math.ceil(ev.left)} left` : 'Torn down');
       } break;
       case 'climb': if (ev.phase === 'end') {
         const was = this.records.climb, best = was === 0 || ev.time < was;
