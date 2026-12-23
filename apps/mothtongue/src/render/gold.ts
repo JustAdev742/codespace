@@ -1,19 +1,21 @@
 // Gold thread is belief, and nothing else in the world is that colour. It runs from the eyes of whoever
-// believes her, jumps from one of them to the next, and is tied in a knot wherever a lie is possible.
+// believes her, jumps from one of them to the next, and is tied in a knot wherever a lie is possible. Red
+// running stitch is the reason why: it joins her to whatever she is being taken for.
 
 import * as THREE from 'three';
 import { preview } from '../sim/belief.ts';
+import { PLACE } from '../sim/bonfire.ts';
 import { knotFor } from '../sim/knots.ts';
 import { shadowOnWall } from '../sim/glimpse.ts';
-import type { CryId, Hero, Knot, Person, SimEvent, World } from '../sim/types.ts';
-import { clamp, flat, forward, smooth } from '../sim/vec.ts';
+import type { Hero, Knot, Person, SimEvent, World } from '../sim/types.ts';
+import { clamp, forward, smooth, yawTo } from '../sim/vec.ts';
 import type { FolkActor, HeroActor } from './act.ts';
-import { emblem, groundKnot } from './emblems.ts';
 import { Floss, type Strand } from './floss.ts';
 import { hash } from './noise.ts';
 import { tint } from './palette.ts';
 import { Rig } from './rig.ts';
-import { GOLD_LAYER } from './set.ts';
+import { GOLD_LAYER, THORN_YAW } from './set.ts';
+import { groundKnot, wound } from './signs.ts';
 import { Embroidery, type Pattern, type Rgb } from './stitch.ts';
 import { BONE } from '../sculpt/rig.ts';
 
@@ -22,31 +24,40 @@ const V = THREE.Vector3;
 const GOLD: Rgb = tint('gold', 1.5);
 const BRIGHT: Rgb = tint('goldPale', 1.5);
 const PALE: Rgb = tint('goldPale', 0.9);
+const WHY: Rgb = tint('madderBright', 1.35);
 
-/** One knot on the ground with its flag above it. Kept and used again. */
+/** One knot on the ground. Kept and used again. */
 interface Tied {
   rig: Rig;
   ring: Embroidery;
-  flagRig: Rig;
-  flags: Partial<Record<CryId, Embroidery>>;
   id: number | null;
   hero: number;
-  cry: CryId;
+  prop: string;
   pos: THREE.Vector3;
-  stalk: Strand | null;
   /** 0 to 1: how much she is standing on it. */
   held: number;
-  up: number;
-  age: number;
+  grown: boolean;
+}
+
+/** Gold thread round the real thing. */
+interface Sign {
+  rig: Rig;
+  e: Embroidery;
 }
 
 const PER_HERO = 5;
+/** How close to the middle of each thing the stitching that leads to it goes. */
+const EDGE: Record<string, number> = { bonfire: 1.85, thorn: 0.62, scythes: 0.35, crows: 0.36, lantern: 0.46, brazier: 0.66 };
+/** The moon's stitches hang this far off: near enough that the night doesn't swallow them. */
+const SKY = 26;
+/** How long the reason hangs in the air, once it has been said. */
+const TIED = 1.35;
 
 export class Gold {
   readonly group = new THREE.Group();
   readonly floss = new Floss();
   private readonly tied: Tied[] = [];
-  private readonly patterns = new Map<CryId, Pattern>();
+  private readonly signs = new Map<string, Sign>();
   private readonly ringPattern = groundKnot();
   private readonly folk: FolkActor[];
   private readonly heroes: HeroActor[];
@@ -67,12 +78,6 @@ export class Gold {
     this.floss.mesh.layers.set(GOLD_LAYER);
   }
 
-  private sheet(cry: CryId): Pattern {
-    let p = this.patterns.get(cry);
-    if (!p) this.patterns.set(cry, (p = emblem(cry)));
-    return p;
-  }
-
   private make(p: Pattern, rig: Rig): Embroidery {
     const e = new Embroidery(p, rig.skeleton, GOLD_LAYER, { shadow: false });
     e.shade.visible = false;
@@ -87,28 +92,13 @@ export class Gold {
   warm(heroes = 1): void {
     while (this.tied.length < PER_HERO * heroes) {
       const rig = new Rig([[0, 0, 0]]);
-      this.tied.push({ rig, ring: this.make(this.ringPattern, rig), flagRig: new Rig([[0, 0, 0]]), flags: {}, id: null, hero: 0, cry: 'fire', pos: new V(), stalk: null, held: 0, up: 0, age: 0 });
+      this.tied.push({ rig, ring: this.make(this.ringPattern, rig), id: null, hero: 0, prop: '', pos: new V(), held: 0, grown: false });
     }
-    // One of each picture; a slot that needs another makes its own.
-    this.tied.forEach((t, i) => this.flag(t, (['fire', 'wings', 'horns', 'giant', 'arms', 'crows'] as const)[i % 6] as CryId));
-  }
-
-  private flag(t: Tied, cry: CryId): Embroidery {
-    let e = t.flags[cry];
-    if (!e) {
-      // Borrow one that nobody is using.
-      for (const o of this.tied) {
-        const spare = o.flags[cry];
-        if (o !== t && spare && !(o.id !== null && o.cry === cry) && !spare.group.visible) {
-          delete o.flags[cry];
-          spare.hang(t.flagRig.skeleton);
-          return (t.flags[cry] = spare);
-        }
+    if (this.signs.size === 0)
+      for (const id of ['bonfire', 'moon', 'thorn', 'lantern', 'scythes', 'crows', 'brazier']) {
+        const rig = new Rig([[0, 0, 0]]);
+        this.signs.set(id, { rig, e: this.make(wound(id), rig) });
       }
-      e = this.make(this.sheet(cry), t.flagRig);
-      t.flags[cry] = e;
-    }
-    return e;
   }
 
   private eyes(id: number, out: THREE.Vector3): THREE.Vector3 {
@@ -153,7 +143,7 @@ export class Gold {
       if (s) this.drop(s, true);
       this.from.delete(e.who);
     } else if (e.type === 'cry') {
-      this.fasten(world, e.hero, e.shouter, e.prop);
+      this.fasten(world, e.hero, e.prop);
     } else if (e.type === 'cryEnd') {
       const s = this.tie.get(e.hero);
       if (s) this.drop(s, false);
@@ -183,6 +173,7 @@ export class Gold {
         s.tail = smooth(clamp((t - 0.42) / 0.4, 0, 1));
         s.pulse = s.head;
         s.width = 0.022 * (1 - s.tail * 0.6);
+        if (this.staged) s.head = 0;
         return t < 0.82;
       },
     });
@@ -209,19 +200,22 @@ export class Gold {
         // Taut when they are sure of it, and slacker as they begin to wonder.
         const sure = p.belief ? clamp((p.belief.until - this.now) / 2.4, 0, 1) : 0;
         const d = q.a.distanceTo(q.b);
-        q.c.y -= 0.05 * d + (1 - sure) * 0.75 * Math.min(1, d / 4);
+        q.c.y -= 0.075 * d + (1 - sure) * 0.75 * Math.min(1, d / 4);
         q.loose = 0.05 + (1 - sure) * 0.5;
         q.head = smooth(clamp(t / 0.26, 0, 1));
-        q.pulse = (this.t * 0.55 + seed * 3) % 1.6;
-        q.glow = 0.22 + 0.42 * sure;
+        // It is news when it gets there. After that it is only true.
+        const news = Math.exp(-Math.max(0, t - 0.26) * 2.1);
+        q.pulse = t < 0.8 ? t / 0.5 : -9;
+        q.glow = 0.05 + 0.6 * news;
+        q.width = 0.0095 + 0.005 * news;
         return true;
       },
     });
     this.from.set(p.id, s);
   }
 
-  /** Eye, hero, fire: the one line that explains everything. */
-  private fasten(world: World, hero: number, who: number, prop: string): void {
+  /** What it is that they think is part of her. It is sewn to her for as long as it takes to see it. */
+  private fasten(world: World, hero: number, prop: string): void {
     const old = this.tie.get(hero);
     if (old) this.drop(old, false);
     const end = new V();
@@ -229,10 +223,11 @@ export class Gold {
     this.behind(world, h, prop, end);
     let t = 0;
     const s = this.floss.add({
-      width: 0.026,
-      color: BRIGHT,
-      glow: 0.95,
-      loose: 0.02,
+      width: 0.045,
+      color: WHY,
+      glow: 0.42,
+      loose: 0.01,
+      dash: 0.4,
       head: 0,
       live: (q, dt) => {
         t += dt;
@@ -240,19 +235,17 @@ export class Gold {
         q.b.copy(end);
         q.c.lerpVectors(q.a, q.b, 0.5);
         const moon = end.y > 9;
-        const fade = clamp((t - 1.5) / 2.2, 0, 1);
-        q.c.y -= moon ? 0 : 0.035 * q.a.distanceTo(q.b) + fade * 0.5;
-        q.head = smooth(clamp(t / 0.16, 0, 1));
-        q.pulse = 1 - clamp(t / 0.5, 0, 1.4);
-        q.glow = 0.95 - 0.35 * smooth((t - 0.2) / 0.6) - fade * 0.25;
-        q.width = 0.026 - fade * 0.013;
-        // Nobody can hold on to the moon for long.
-        if (moon) q.tail = smooth((t - 1.3) / 1.1);
+        q.dash = moon ? 0.9 : 0.4;
+        q.c.y -= moon ? 0 : 0.035 * q.a.distanceTo(q.b);
+        q.head = smooth(clamp(t / 0.2, 0, 1));
+        if (t > TIED) {
+          this.drop(q, false);
+          if (this.tie.get(hero) === q) this.tie.delete(hero);
+        }
         return true;
       },
     });
     this.tie.set(hero, s);
-    void who;
   }
 
   /** It goes slack, and falls. */
@@ -270,8 +263,8 @@ export class Gold {
         if (snapped) va.add(new V().subVectors(q.b, q.a).multiplyScalar(0.8));
       }
       t += dt;
-      va.y -= 5.5 * dt;
-      vb.y -= 4 * dt;
+      va.y -= 9 * dt;
+      vb.y -= 8 * dt;
       const air = Math.exp(-dt * 2.2);
       va.multiplyScalar(air);
       vb.multiplyScalar(air);
@@ -283,10 +276,10 @@ export class Gold {
       mid.y = Math.max(floor - 0.2, mid.y - 0.5 * Math.min(1, t * 2));
       q.c.lerp(mid, 1 - Math.exp(-dt * 7));
       q.loose = Math.min(1, q.loose + dt * 2.5);
-      q.glow *= Math.exp(-dt * 2.6);
+      q.glow *= Math.exp(-dt * 5);
       q.pulse = -9;
-      q.tail = Math.min(q.head, q.tail + dt * 0.55 * Math.max(0, t - 0.35) * 2);
-      return q.tail < q.head - 0.01 && t < 2.4;
+      q.tail = Math.min(q.head, q.tail + dt * 3.4 * Math.max(0, t - 0.28));
+      return q.tail < q.head - 0.01 && t < 1.3;
     };
   }
 
@@ -304,22 +297,17 @@ export class Gold {
       const slot = [...this.tied].filter((t) => t.id === null).sort((a, b) => a.ring.cover - b.ring.cover)[0];
       if (!slot) continue;
       slot.ring.clear();
-      slot.flags[slot.cry]?.clear();
       slot.id = id;
       slot.hero = h.id;
-      slot.cry = k.cry;
+      slot.prop = k.prop;
       slot.pos.set(k.pos.x, k.pos.y, k.pos.z);
       slot.held = 0;
-      slot.age = 0;
-      slot.stalk = null;
+      slot.grown = false;
     }
     const at = new V();
     for (const t of this.tied) {
       const it = t.id !== null ? live.get(t.id) : null;
-      t.age += dt;
-      const h = it?.h ?? null;
-      const near = h ? flat(h.pos, t.pos) : 99;
-      const on = h !== null && knotFor(h)?.id === t.id;
+      const on = it !== undefined && it !== null && knotFor(it.h)?.id === t.id;
       t.held += ((on ? 1 : 0) - t.held) * (1 - Math.exp(-dt * 12));
       if (it) t.pos.lerp(at.set(it.k.pos.x, it.k.pos.y, it.k.pos.z), 1 - Math.exp(-dt * 14));
       const beat = 1 + 0.035 * Math.sin(this.t * 3.1 + t.pos.x) * (1 - t.held);
@@ -328,51 +316,107 @@ export class Gold {
       t.rig.at(0).makeRotationY(this.t * 0.16 + t.pos.z).scale(at.set(size, 1, size)).setPosition(t.pos.x, t.pos.y + 0.015, t.pos.z);
       t.ring.glow.value = 0.5 + 0.55 * t.held + 0.15 * Math.sin(this.t * 3.1 + t.pos.x);
       t.ring.update(dt, it ? 1 : 0, 3.2, 2.2);
-
-      // The flag: a scrap of cloth on a gold thread, high enough to be seen over a crowd.
-      const flag = this.flag(t, t.cry);
-      const d = Math.hypot(cam.x - t.pos.x, cam.z - t.pos.z);
-      // Never smaller than can be made out, never so big it hides the person it is for.
-      const wide = clamp(d * 0.062, 0.42, 1.25) * (1 - 0.25 * smooth((3.4 - near) / 2));
-      const up = 2.25 + wide * 0.62 + 0.06 * Math.sin(this.t * 1.7 + t.pos.z * 3);
-      // Out of the way when she is under it, and when it would hang right in front of whoever is looking.
-      const gone = Math.max(smooth((2.6 - near) / 1.2), smooth((4.6 - d) / 1.3));
-      t.up += (up - t.up) * (1 - Math.exp(-dt * (t.age < 0.1 ? 60 : 8)));
-      const yaw = Math.atan2(cam.x - t.pos.x, cam.z - t.pos.z) + 0.1 * Math.sin(this.t * 1.1 + t.pos.x);
-      const e = new THREE.Euler(-0.05 + 0.05 * Math.sin(this.t * 1.9), yaw, 0.045 * Math.sin(this.t * 1.4 + t.pos.x), 'YXZ');
-      t.flagRig.at(0).makeRotationFromEuler(e).scale(at.set(wide, wide, wide)).setPosition(t.pos.x, t.pos.y + t.up, t.pos.z);
-      flag.glow.value = 0.95;
-      // It goes up and away as she steps in: nothing may hang over her while she is being looked at.
-      flag.rise.value = 2.4;
-      flag.update(dt, it && gone < 0.5 && !this.staged ? 1 : 0, 3.4, this.staged ? 90 : 7);
       t.ring.group.visible = t.ring.group.visible && !(this.staged && t.held < 0.4);
-      if (this.staged) flag.group.visible = false;
-      for (const [cry, f] of Object.entries(t.flags) as [CryId, Embroidery][]) if (cry !== t.cry) f.update(dt, 0, 1, 3);
-      if (it && !t.stalk) {
-        const born = this.t;
-        const own = t.id;
-        t.stalk = this.floss.add({
-          width: 0.012,
-          color: GOLD,
-          glow: 0.6,
-          loose: 0.12,
-          head: 0,
-          live: (s) => {
-            const here = t.id === own;
-            const g = smooth(clamp((this.t - born) / 0.3, 0, 1));
-            const top = t.up - wideOf(t) * 0.5;
-            s.a.set(t.pos.x, t.pos.y + 0.03, t.pos.z);
-            s.b.set(t.pos.x, t.pos.y + top, t.pos.z);
-            s.c.set(t.pos.x + 0.05 * Math.sin(this.t * 1.3 + t.pos.z), t.pos.y + top * 0.5, t.pos.z + 0.05 * Math.cos(this.t * 1.1));
-            s.head = here ? Math.min(g, this.staged ? 0 : 1 - (flag.cover > 0.02 ? 0 : 1)) : s.head;
-            if (!here) s.tail = Math.min(1, s.tail + dt * 3);
-            s.pulse = (this.t * 0.8 + t.pos.x) % 1.5;
-            return here || s.tail < s.head;
-          },
-        });
+      if (it && !t.grown) {
+        t.grown = true;
+        this.grow(world, t);
       }
-      if (!it) t.stalk = null;
     }
+    const wanted = new Set([...live.values()].map((q) => q.k.prop));
+    for (const [id, s] of this.signs) {
+      this.place(world, id, cam, s.rig.at(0));
+      s.e.glow.value = 1 + 0.25 * Math.sin(this.t * 2.3 + s.e.count);
+      s.e.update(dt, wanted.has(id) ? 1 : 0, 1.5, 1.8);
+      if (this.staged) s.e.group.visible = false;
+    }
+  }
+
+  /** Where one of the things in the field is, and which way round it stands. */
+  private place(world: World, id: string, cam: THREE.Vector3, out: THREE.Matrix4): void {
+    const p = world.props.find((q) => q.id === id);
+    if (!p) return;
+    if (p.shape === 'sky') {
+      const f = forward(p.az);
+      const [c, u] = [Math.cos(p.el), Math.sin(p.el)];
+      const r = SKY * Math.tan(p.size);
+      out.makeRotationFromEuler(new THREE.Euler(p.el, p.az + Math.PI, 0, 'YXZ')).scale(this.spare.set(r, r, r));
+      out.setPosition(cam.x + f.x * c * SKY, cam.y + u * SKY, cam.z + f.z * c * SKY);
+      return;
+    }
+    const yaw = id === 'thorn' ? THORN_YAW : id === 'scythes' ? yawTo(PLACE.scythes, PLACE.fire) : id === 'crows' ? yawTo(PLACE.scarecrow, PLACE.fire) : 0;
+    out.makeRotationY(yaw).setPosition(p.x, p.y, p.z);
+  }
+
+  /** A tuft of gold standing up out of the knot, to be seen from the far side of the field; and the stitching that leads from it to the thing itself. */
+  private grow(world: World, t: Tied): void {
+    const own = t.id;
+    const born = this.t;
+    for (let i = 0; i < 5; i++) {
+      const a = (i + 0.8 * hash(born + i)) * 1.257;
+      const r = 0.3 + 0.4 * hash(born * 3 + i);
+      const tall = 1.3 + 1.15 * hash(born * 7 + i * 5);
+      let up = 0;
+      this.floss.add({
+        width: 0.013,
+        color: GOLD,
+        glow: 0.42,
+        loose: 0.1,
+        head: 0,
+        live: (s, dt) => {
+          const here = t.id === own;
+          // Down out of the way as she steps in: nothing may hang over her while she is being looked at.
+          const want = here && !this.staged ? smooth(clamp((this.t - born - i * 0.05) / 0.4, 0, 1)) * (1 - t.held) : 0;
+          up += (want - up) * (1 - Math.exp(-dt * 10));
+          const sway = this.t * 1.35 + i * 1.9 + t.pos.x;
+          s.a.set(t.pos.x + Math.sin(a) * r, t.pos.y + 0.03, t.pos.z + Math.cos(a) * r);
+          s.b.set(s.a.x + (Math.sin(a) * 0.3 + 0.2 * Math.sin(sway)) * tall * up, t.pos.y + tall * up, s.a.z + (Math.cos(a) * 0.3 + 0.2 * Math.cos(sway * 0.83)) * tall * up);
+          s.c.set(s.a.x + Math.sin(a) * 0.05, t.pos.y + tall * up * 0.62, s.a.z + Math.cos(a) * 0.05);
+          s.head = up > 0.02 ? 1 : 0;
+          s.pulse = (this.t * 0.75 + i * 0.37) % 1.7;
+          return here || up > 0.03;
+        },
+      });
+    }
+    const p = world.props.find((q) => q.id === t.prop);
+    if (!p || p.shape === 'sky') return;
+    const { ground } = world;
+    const lead = (from: number, to: () => { x: number; z: number; edge: number } | null, wait: number): void => {
+      let n = 0;
+      this.floss.add({
+        width: 0.036,
+        color: GOLD,
+        glow: 0.3,
+        loose: 0,
+        dash: 0.46,
+        head: 0,
+        live: (s, dt) => {
+          const here = t.id === own;
+          const end = to();
+          const want = here && !this.staged && end && this.t - born > wait ? 1 : 0;
+          n += Math.sign(want - n) * Math.min(Math.abs(want - n), dt * 2.6);
+          if (end) {
+            const d = Math.hypot(end.x - t.pos.x, end.z - t.pos.z) || 1;
+            const [x, z] = [(end.x - t.pos.x) / d, (end.z - t.pos.z) / d];
+            const far = Math.max(from + 0.05, d - end.edge);
+            const y = (k: number): number => ground(t.pos.x + x * k, t.pos.z + z * k) + 0.05;
+            s.a.set(t.pos.x + x * from, y(from), t.pos.z + z * from);
+            s.b.set(t.pos.x + x * far, y(far), t.pos.z + z * far);
+            s.c.lerpVectors(s.a, s.b, 0.5);
+            s.c.y = 2 * y((from + far) / 2) - (s.a.y + s.b.y) / 2;
+          }
+          s.head = smooth(n);
+          s.pulse = (this.t * 0.6) % 1.8;
+          return here || n > 0.02;
+        },
+      });
+    };
+    lead(1.12, () => ({ x: p.x, z: p.z, edge: EDGE[p.id] ?? 0.5 }), 0.15);
+    // And where her shadow would go.
+    if (p.shape === 'shade')
+      lead(1.12, () => {
+        const at = shadowOnWall(p, t.pos.x, t.pos.z);
+        return at && { x: at.x, z: at.z, edge: 0.15 };
+      }, 0.4);
   }
 
   /** While she stands on a knot: a thread from the one who would see it. */
@@ -425,6 +469,7 @@ export class Gold {
     this.now = world.t;
     this.knots(world, real, cam);
     this.lookers(world, real);
+    this.floss.near.value.set(this.staged ? 0.5 : 1.7, this.staged ? 1.3 : 4.4);
     this.floss.update(dt > 0 ? Math.max(dt, real * 0.4) : 0);
   }
 
@@ -435,11 +480,9 @@ export class Gold {
     this.look = null;
     for (const t of this.tied) {
       t.id = null;
-      t.stalk = null;
+      t.grown = false;
       t.ring.clear();
-      for (const f of Object.values(t.flags)) f.clear();
     }
+    for (const s of this.signs.values()) s.e.clear();
   }
 }
-
-const wideOf = (t: Tied): number => t.flagRig.at(0).elements[1] !== undefined ? Math.hypot(t.flagRig.at(0).elements[4] ?? 0, t.flagRig.at(0).elements[5] ?? 0, t.flagRig.at(0).elements[6] ?? 0) : 0.6;

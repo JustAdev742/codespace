@@ -416,12 +416,12 @@ const LOOKS: Record<number, Look> = {
     weapon: 'flail',
     dress: (f, r, h) => ({
       body: [
-        ...legs(r, { cloth: wool('oat', 0.6), boot: leather('oatDark', 0.8), boots: 1.05, thick: 0.98, high: 0.17 }),
-        torso(f, { chest: [0.208, 0.17], waist: [0.206, 0.182], hem: [0.292, 0.262], to: 0.38, fold: 0.054, count: 7, belly: 0.02, skin: wool('oat', 0.62), seed: 9.4 }),
-        ...sleeve(r, 'L', wool('oat', 0.62), { top: 0.086, elbow: 0.078, cuff: 0.086, short: 0.84, fold: 0.016, shut: true }),
-        ...sleeve(r, 'R', wool('oat', 0.62), { top: 0.086, elbow: 0.078, cuff: 0.086, short: 0.84, fold: 0.016, shut: true }),
+        ...legs(r, { cloth: wool('bark', 0.9), boot: leather('oatDark', 0.8), boots: 1.05, thick: 0.98, high: 0.17 }),
+        torso(f, { chest: [0.208, 0.17], waist: [0.206, 0.182], hem: [0.292, 0.262], to: 0.38, fold: 0.054, count: 7, belly: 0.02, skin: wool('stone', 0.5), seed: 9.4 }),
+        ...sleeve(r, 'L', wool('stone', 0.5), { top: 0.086, elbow: 0.078, cuff: 0.086, short: 0.84, fold: 0.016, shut: true }),
+        ...sleeve(r, 'R', wool('stone', 0.5), { top: 0.086, elbow: 0.078, cuff: 0.086, short: 0.84, fold: 0.016, shut: true }),
         belt(f, 0.21, 0.186, straws('oatDark', 0.8), 0.02, f.hip + 0.12, 0.018),
-        lump(pit(hang({ rings: [[f.shoulder + 0.07, 0.11, 0.11, 0.03], [f.shoulder - 0.0, 0.2, 0.17, 0.02], [f.shoulder - 0.12, 0.262, 0.212, 0.012]], folds: [0.004, 0.02], count: 6, seed: 6.6, hollow: f.shoulder - 0.02 }, noise3), 0.005, 15, 3), BONE.chest, wool('oat', 0.82), 0.014),
+        lump(pit(hang({ rings: [[f.shoulder + 0.07, 0.11, 0.11, 0.03], [f.shoulder - 0.0, 0.2, 0.17, 0.02], [f.shoulder - 0.12, 0.262, 0.212, 0.012]], folds: [0.004, 0.02], count: 6, seed: 6.6, hollow: f.shoulder - 0.02 }, noise3), 0.005, 15, 3), BONE.chest, wool('stone', 0.62), 0.014),
         neck(f, flesh('skinPale')),
       ],
       face: [

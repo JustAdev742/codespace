@@ -120,6 +120,8 @@ interface Crow {
 }
 
 const CROWS = 22;
+/** Which way round the thorn stands. */
+export const THORN_YAW = 0.4;
 const FIRE = 50;
 const LAMP = 19;
 
@@ -204,7 +206,7 @@ export class FieldSet {
     }
     const base = paint({ key: 'still' });
     this.wall = slices([put('gable', wall.x, wall.z, wall.yaw)], 1, base)[0] as THREE.Mesh;
-    g.add(this.wall, ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, 0.4)], 1, paint({ key: 'tree', felled: true })));
+    g.add(this.wall, ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, THORN_YAW)], 1, paint({ key: 'tree', felled: true })));
 
     const ringR = FIELD + 0.75;
     const walls: Put[] = [];

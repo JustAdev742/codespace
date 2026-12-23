@@ -25,7 +25,7 @@ import { Stroke } from './stroke.ts';
 const V = THREE.Vector3;
 
 /** What comes out of each of them. */
-const COATS: readonly Tint[] = ['indigo', 'linen', 'sage', 'bark', 'oatDark', 'madderDeep', 'oatDark', 'oatDark', 'timber', 'linen', 'timber', 'moss', 'madder'];
+const COATS: readonly Tint[] = ['indigo', 'linen', 'sage', 'bark', 'oatDark', 'madderDeep', 'oatDark', 'oatDark', 'timber', 'stone', 'timber', 'moss', 'madder'];
 
 interface Wave {
   rig: Rig;

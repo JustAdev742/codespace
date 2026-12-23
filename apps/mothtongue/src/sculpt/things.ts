@@ -25,6 +25,15 @@ function path(points: readonly P3[], r0: number, r1: number, skin: Skin, k: numb
   });
 }
 
+/** So far out from the middle of the thorn, along one of its branches. */
+function beamAt(b: number): (out: number, y: number, side?: number) => P3 {
+  const a = b * 1.257 + 0.35;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const w = span(b + 20, 0.92, 1.1);
+  return (out, y, side = 0) => [c * out * w - s * side, y, s * out * w + c * side];
+}
+
 // ---------------------------------------------------------------- the wain
 
 export function wain(): Lump[] {
@@ -91,6 +100,12 @@ export function bale(): Lump[] {
 
 // ---------------------------------------------------------------- the thorn
 
+/** The five great branches of the thorn, each a line from the trunk to the tip. */
+export const THORN_BEAMS: readonly (readonly P3[])[] = Array.from({ length: 5 }, (_, b) => {
+  const at = beamAt(b);
+  return [at(0.02, 1.95), at(0.36, 2.35, 0.03), at(0.86, 2.72, 0.1), at(1.24, 3.18, 0.06), at(1.36, 3.72, -0.05), at(1.2, 4.24, -0.12), at(1.02, 4.66, -0.1)];
+});
+
 export function thorn(): Lump[] {
   const bark = timber('bark', 0.92);
   const pale = timber('bark', 1.35);
@@ -103,13 +118,8 @@ export function thorn(): Lump[] {
   }
   // Two beams each way, so that from anywhere it is a stag looking at you.
   for (let b = 0; b < 5; b++) {
-    const a = b * 1.257 + 0.35;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const w = span(b + 20, 0.92, 1.1);
-    const at = (out: number, y: number, side = 0): P3 => [c * out * w - s * side, y, s * out * w + c * side];
-    const beam = [at(0.02, 1.95), at(0.36, 2.35, 0.03), at(0.86, 2.72, 0.1), at(1.24, 3.18, 0.06), at(1.36, 3.72, -0.05), at(1.2, 4.24, -0.12), at(1.02, 4.66, -0.1)];
-    l.push(...path(beam, 0.125, 0.026, bark, 0.05, 0, b * 11));
+    const at = beamAt(b);
+    l.push(...path(THORN_BEAMS[b] as readonly P3[], 0.125, 0.026, bark, 0.05, 0, b * 11));
     for (const [out, y, side, dout, dy, dside, r] of [
       [0.36, 2.35, 0.03, 0.12, 0.72, 0.16, 0.05],
       [0.86, 2.72, 0.1, -0.02, 0.92, 0.12, 0.05],
@@ -229,32 +239,41 @@ export function scythes(): Lump[] {
   return l;
 }
 
+/** One of the scythes: its pole, and the back of its blade. */
+export function scytheLines(i: number): { pole: (u: number) => P3; rib: (u: number) => P3; side: number; m: number } {
+  const t = i / (SCYTHES - 1);
+  const m = i % 2 ? 1 : -1;
+  const side = t < 0.5 ? -1 : 1;
+  const x = -1.06 + t * 2.12;
+  const lean = (t - 0.5) * 1.25;
+  const z = 0.075 * m;
+  const top: P3 = [x + lean * 0.95, 1.88 + 0.16 * Math.cos(lean * 2.4) + span(i, -0.05, 0.05), z * 0.5];
+  const long = span(i + 3, 0.84, 0.96);
+  return {
+    // The pole is bent like a man reaching for something: in at the hip, out at the shoulder.
+    pole: through([[x - lean * 0.18, 0.02, z * 3.4], [x + lean * 0.12 - 0.05 * m, 0.52, z * 2.1], [x + lean * 0.3, 1.05, z], [x + lean * 0.62 + 0.09 * m, 1.46, z * 1.2], top]),
+    // The blade sweeps out and down like a wrist giving up.
+    rib: (u) => [top[0] + side * (u * long - 0.015), top[1] - 0.012 + 0.1 * Math.sin(u * 2.35) - u * u * 0.44, top[2] + 0.024 * m],
+    side,
+    m,
+  };
+}
+
 /** Bent ash and beaten steel: both too thin for clay. */
 function blades(into: Skinned, plain: boolean): void {
   const ash = timber('timberPale', 0.6);
   const steel: Skin = { ...metal('iron', 1.5), rough: 0.34, scale: 3.4 };
   const honed: Skin = { ...metal('ironWorn', 1.5), rough: 0.2, scale: 4 };
   for (let i = 0; i < SCYTHES; i++) {
-    const t = i / (SCYTHES - 1);
-    const m = i % 2 ? 1 : -1;
-    const side = t < 0.5 ? -1 : 1;
-    const x = -1.06 + t * 2.12;
-    const lean = (t - 0.5) * 1.25;
-    const z = 0.075 * m;
+    const { pole: pole1, rib, side, m } = scytheLines(i);
     const b = 2 + i;
     const o = { plain, seed: i * 3.1 };
-    const top: P3 = [x + lean * 0.95, 1.88 + 0.16 * Math.cos(lean * 2.4) + span(i, -0.05, 0.05), z * 0.5];
-    // The pole is bent like a man reaching for something: in at the hip, out at the shoulder.
-    const pole1 = through([[x - lean * 0.18, 0.02, z * 3.4], [x + lean * 0.12 - 0.05 * m, 0.52, z * 2.1], [x + lean * 0.3, 1.05, z], [x + lean * 0.62 + 0.09 * m, 1.46, z * 1.2], top]);
     pole(into, pole1, (u) => 0.0235 - 0.004 * u, tinted(ash, span(i, 0.8, 1.15)), b, { ...o, sides: plain ? 4 : 9, steps: plain ? 6 : 16 });
     // Two handles, for two hands.
     for (const [u, long] of [[0.42, 0.14], [0.66, 0.13]] as const) {
       const at = pole1(u);
       pole(into, through([at, [at[0] + side * long, at[1] + 0.035, at[2] + 0.045 * m]]), (v) => 0.0145 + 0.0035 * v, tinted(ash, 0.72), b, { ...o, sides: plain ? 3 : 7, steps: plain ? 1 : 3 });
     }
-    // The blade sweeps out and down like a wrist giving up.
-    const long = span(i + 3, 0.84, 0.96);
-    const rib = (u: number): P3 => [top[0] + side * (u * long - 0.015), top[1] - 0.012 + 0.1 * Math.sin(u * 2.35) - u * u * 0.44, top[2] + 0.024 * m];
     // Broad at the heel, and nothing at the point.
     const wide = (u: number): number => 0.004 + 0.094 * (1 - u ** 2.2) * (0.84 + 0.16 * Math.min(1, u * 9));
     blade(into, rib, wide, [0, 0, -side], steel, honed, b, o);

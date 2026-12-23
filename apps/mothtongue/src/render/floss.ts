@@ -24,6 +24,8 @@ export interface Strand {
   pulse: number;
   /** 0 taut, 1 all over the place. */
   loose: number;
+  /** Running stitch, if it is more than nought: over and under, this many metres at a time. */
+  dash: number;
   seed: number;
   /** Called every frame. Return false to be rid of it. */
   live: (s: Strand, dt: number) => boolean;
@@ -38,9 +40,11 @@ attribute vec4 fMore;
 uniform float uTime;
 uniform float uPixel;
 uniform vec3 uWind;
+uniform vec2 uClose;
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
 varying float vLong;
+varying vec2 vDash;
 ${AIR}
 ${SATIN}
 void main() {
@@ -68,6 +72,8 @@ void main() {
   float ends = smoothstep(0.0, 0.03, x) * smoothstep(1.0, 0.97, x);
   // Never thinner than can be seen, and never a hawser because it happens to pass close to whoever is looking.
   float w = max(min(fA.w, dist * 0.0107 / projectionMatrix[1][1]), dist * uPixel * 1.5) * mix(0.35, 1.0, ends);
+  // One that comes past the lens on its way to somebody behind it stops short, or it is all anybody would see.
+  w *= smoothstep(uClose.x, uClose.y, dist);
   p += side * s * w * 0.5;
   vec3 nn = normalize(n + side * s * 0.95);
   float bead = exp(-pow((t - fMore.x) * len / 0.42, 2.0));
@@ -77,6 +83,7 @@ void main() {
   vCol = throughAir(vCol, p, cameraPosition);
   vAt = vec2(t, s);
   vLong = len / max(w, 1e-4);
+  vDash = vec2(fMore.w > 0.0 ? t * len / fMore.w : 0.0, fMore.w / max(w, 1e-4));
   gl_Position = fB.w - fC.w < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 
@@ -84,7 +91,13 @@ const FRAG = /* glsl */ `
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
 varying float vLong;
+varying vec2 vDash;
 void main() {
+  if (vDash.y > 0.0) {
+    float q = fract(vDash.x);
+    float end = 0.5 - min(q, 0.66 - q) * vDash.y;
+    if (end > 0.0 && end * end + 0.25 * vAt.y * vAt.y > 0.25) discard;
+  }
   float turns = vAt.x * vLong * 0.34;
   float seen = 1.0 - smoothstep(0.25, 0.7, fwidth(turns));
   float ply = sin((turns + vAt.y * 0.7) * 6.28318) * seen;
@@ -95,6 +108,8 @@ void main() {
 export class Floss {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   readonly strands: Strand[] = [];
+  /** Nearer than the first of these there is no thread, and further than the second there is all of it. */
+  readonly near = { value: new THREE.Vector2(1.7, 4.4) };
   private readonly at: Record<'fA' | 'fB' | 'fC' | 'fCol' | 'fMore', THREE.InstancedBufferAttribute>;
   private made = 0;
 
@@ -116,7 +131,7 @@ export class Floss {
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
-        uniforms: { uTime: night.uTime, uPixel: night.uPixel, uWind: night.uWind, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, ...her },
+        uniforms: { uClose: this.near, uTime: night.uTime, uPixel: night.uPixel, uWind: night.uWind, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, ...her },
         vertexShader: VERT,
         fragmentShader: FRAG,
         side: THREE.DoubleSide,
@@ -126,7 +141,7 @@ export class Floss {
   }
 
   add(o: Partial<Strand> & Pick<Strand, 'live'>): Strand {
-    const s: Strand = { a: new V(), b: new V(), c: new V(), width: 0.014, color: [1, 0.7, 0.25], glow: 0.5, tail: 0, head: 1, pulse: -9, loose: 0, seed: (this.made++ * 0.618) % 1, ...o };
+    const s: Strand = { a: new V(), b: new V(), c: new V(), width: 0.014, color: [1, 0.7, 0.25], glow: 0.5, tail: 0, head: 1, pulse: -9, loose: 0, dash: 0, seed: (this.made++ * 0.618) % 1, ...o };
     this.strands.push(s);
     if (this.strands.length > MAX) this.strands.shift();
     return s;
@@ -142,7 +157,7 @@ export class Floss {
       this.at.fB.setXYZW(n, s.b.x, s.b.y, s.b.z, Math.min(1, s.head));
       this.at.fC.setXYZW(n, s.c.x, s.c.y, s.c.z, Math.max(0, s.tail));
       this.at.fCol.setXYZW(n, s.color[0], s.color[1], s.color[2], s.glow);
-      this.at.fMore.setXYZW(n, s.pulse, s.loose, s.seed, 0);
+      this.at.fMore.setXYZW(n, s.pulse, s.loose, s.seed, s.dash);
       n++;
     }
     this.strands.length = 0;
