@@ -74,7 +74,8 @@ vec3 satin(vec3 p, vec3 n, vec3 t, vec3 v, vec3 base, float sheen) {
   float r = length(f);
   f /= r;
   d = max(0.0, dot(n, f) * 0.72 + 0.28);
-  vec3 fc = vec3(1.0, 0.45, 0.16) * uFire.w * 15.0 / (1.0 + pow(r, 1.6));
+  // A fire is as big as she is: near it, it is all round you, and not much brighter for being nearer still.
+  vec3 fc = vec3(1.0, 0.45, 0.16) * uFire.w * 21.0 / (8.0 + pow(r, 1.6));
   light += fc * d * d;
   th = dot(t, normalize(f + v));
   shine += fc * pow(max(0.0, 1.0 - th * th), 46.0) * max(0.0, dot(n, f) + 0.35);

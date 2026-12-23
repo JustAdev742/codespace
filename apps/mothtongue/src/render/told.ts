@@ -46,6 +46,8 @@ const PORTRAIT = 4.1;
  * How much of a legend is sewn on for this much belief: a flicker, solid, magnificent. Below about a half it
  * shrinks; above that the whole shape is there, and what changes is how much of its own cloth shows.
  */
+/** How long before somebody stops believing it their share of the thread begins to go. */
+const WEARS = 3.5;
 const SEWN = [0, 0.4, 0.56, 0.68, 0.79, 0.85, 0.89, 0.92, 0.95, 0.98, 1] as const;
 /** How many loose threads there are ever to be seen, of each of them. Few enough to follow with the eye. */
 const LOOSE: Readonly<Record<CryId, number>> = { fire: 26, wings: 26, horns: 24, giant: 30, arms: 26, crows: 16 };
@@ -209,9 +211,9 @@ export class Told {
     this.gust += dt;
     this.beat += dt;
     const c = h.cry;
-    // Everyone's belief thins out in its last two seconds, so the thread starts to go before the power does.
+    // Everyone's belief wears thin before it goes, so she has it coming to bits round her while she can still use it.
     let faith = 0;
-    if (c) for (const p of world.people) if (p.belief?.hero === h.id && p.belief.cry === c.id) faith += clamp((p.belief.until - world.t) / 2.1, 0, 1);
+    if (c) for (const p of world.people) if (p.belief?.hero === h.id && p.belief.cry === c.id) faith += clamp((p.belief.until - world.t) / WEARS, 0, 1);
     let to = c ? sewn(faith) : 0;
     if (c && faith > 0 && faith < 2.6) to += 0.1 * noise3(this.clock * 7, h.id, 0);
     // The moment it is said, more of it is true than there are people to hold it up.

@@ -16,6 +16,8 @@ const WISPS = /* glsl */ `{
   float lint = texture(uStuff, vec3(vRest.xy * 1.9 + vRest.z * 1.3, ${LAYER.brush.toFixed(1)})).z * 0.6 + texture(uStuff, vec3(vRest.zy * 5.3 - vRest.x, ${LAYER.brush.toFixed(1)})).z * 0.4;
   if (face < 0.1 + lint * 0.72) discard;
   totalEmissiveRadiance += diffuseColor.rgb * vec3(0.09, 0.065, 0.07);
+  // White wool, a yard from a bonfire, is only a hole in the picture.
+  diffuseColor.rgb *= smoothstep(0.0, 1.0, 0.3 + 0.17 * distance(vSpot, uFire.xyz));
 }`;
 
 interface Puff {
@@ -270,7 +272,7 @@ export class Puffs {
     }
   }
 
-  update(dt: number): void {
+  update(dt: number, eye: THREE.Vector3): void {
     this.dust.update(dt);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -290,7 +292,9 @@ export class Puffs {
           const u = p.t / p.life;
           // Up quickly; then plucked away until there is nothing left.
           const size = p.size * (1 - (1 - Math.min(1, u / 0.16)) ** 3) * (1 - Math.max(0, (u - 0.32) / 0.68) ** 1.7) * (1 + u * 0.55);
-          m.compose(p.p, q.setFromEuler(p.turn), s.setScalar(Math.max(0.0001, size)));
+          // Nothing the size of a plum gets to fill the lens.
+          const near = Math.min(1, Math.max(0, (p.p.distanceTo(eye) - 0.7) / 2.4));
+          m.compose(p.p, q.setFromEuler(p.turn), s.setScalar(Math.max(0.0001, size * near)));
           this.mesh.setMatrixAt(i, m);
           last = i + 1;
           continue;

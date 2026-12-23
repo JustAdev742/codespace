@@ -205,22 +205,27 @@ export class Captions {
     for (const side of [-1, 1]) {
       const col = [...spots.keys()].filter((c) => c.side === side);
       const high = (c: Caption): number => Math.max(c.h, c.face ? parseFloat(c.face.style.height) * 0.94 : 0);
+      const broad = (c: Caption): number => c.w + (c.face ? parseFloat(c.face.style.width) * 0.62 : 0);
       let first = H * 0.46;
       if (clear && Math.abs(clear.x - (side < 0 ? 0 : W)) < clear.r + 260) first = Math.max(first, clear.y + clear.low + 10);
       const taken = col.filter((c) => c.slot !== null).map((c) => ({ y: c.slot as number, h: high(c) }));
       for (const c of col) {
         if (c.slot !== null) continue;
         const tall = high(c);
-        const free = (y: number): boolean => y > PAD && y + tall < H - PAD && taken.every((t) => y + tall + 8 <= t.y || t.y + t.h + 8 <= y);
+        // Nor on top of anything already being read by somebody who can be seen.
+        const reach = PAD + broad(c) + 8;
+        const there = [...spots.keys()].filter((o) => !o.side && o.placed && (side < 0 ? o.x - o.w / 2 < reach : o.x + o.w / 2 > W - reach)).map((o) => ({ y: o.y - o.h, h: o.h }));
+        const full = [...taken, ...there];
+        const free = (y: number): boolean => y > PAD && y + tall < H - PAD && full.every((t) => y + tall + 8 <= t.y || t.y + t.h + 8 <= y);
         // The nearest gap to where the last one was going to be read.
-        const tries = [first, ...taken.flatMap((t) => [t.y + t.h + 8.5, t.y - tall - 8.5])].filter(free);
+        const tries = [first, ...full.flatMap((t) => [t.y + t.h + 8.5, t.y - tall - 8.5])].filter(free);
         c.slot = tries.sort((a, b) => Math.abs(a - first) + (a < first ? 40 : 0) - Math.abs(b - first) - (b < first ? 40 : 0))[0] ?? first;
         taken.push({ y: c.slot, h: tall });
       }
       for (const c of col) {
         const tall = high(c);
         const y = c.slot as number;
-        const wide = c.w + (c.face ? parseFloat(c.face.style.width) * 0.62 : 0);
+        const wide = broad(c);
         const x = side < 0 ? PAD + wide - c.w / 2 : W - PAD - wide + c.w / 2;
         const b = { x, y: y + tall / 2 + c.h / 2, w: c.w, h: c.h };
         boxes.push({ x: side < 0 ? PAD + wide / 2 : W - PAD - wide / 2, y: y + tall, w: wide, h: tall });
@@ -268,6 +273,8 @@ export class Captions {
       c.y = y;
       c.placed = true;
     }
+    // Words on their way from one place to another can't be read, and shouldn't be got in the way of any that can.
+    const away = Math.min(1, Math.max(0, (Math.hypot(x - c.x, y - c.y) - 26) / 80));
     const k = 1 - Math.exp(-dt * (quick ? 36 : 14));
     c.x += (x - c.x) * k;
     c.y += (y - c.y) * k;
@@ -277,7 +284,7 @@ export class Captions {
     const pop = 0.8 + 0.2 * (1 - (1 - up) ** 3) + loud * 0.09 * Math.max(0, 1 - c.t / 0.28);
     const shake = loud * Math.max(0, 1 - c.t / 0.4) * 2.2;
     const a = c.lean * 2.6 + shake * Math.sin(c.t * 70);
-    const seen = Math.min(up * 2, go);
+    const seen = Math.min(up * 2, go) * (1 - 0.88 * away);
     const top = c.y - c.h + (1 - go) * -8;
     c.el.style.opacity = seen.toFixed(3);
     c.el.style.transform = `translate(${(c.x - c.w / 2).toFixed(1)}px, ${top.toFixed(1)}px) rotate(${a.toFixed(2)}deg) scale(${(pop * size).toFixed(3)})`;

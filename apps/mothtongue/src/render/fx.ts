@@ -449,7 +449,7 @@ export class Fx {
 
   /** `dt` is the world's time; `real` everybody else's. */
   update(world: World, dt: number, real: number, cam: THREE.Vector3): void {
-    this.puffs.update(dt);
+    this.puffs.update(dt, cam);
     this.rings.update(real);
     this.moths.update(real);
     const at = new V();

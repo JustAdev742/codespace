@@ -315,7 +315,7 @@ ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
       // However close a lamp comes, there are still folds in the cloth.
-      .replace('#include <lights_pars_begin>', THREE.ShaderChunk.lights_pars_begin.replace(/max\(\s*pow\(\s*lightDistance,\s*decayExponent\s*\),\s*0\.01\s*\)/, '(pow(lightDistance, decayExponent) + 1.5)'))
+      .replace('#include <lights_pars_begin>', THREE.ShaderChunk.lights_pars_begin.replace(/max\(\s*pow\(\s*lightDistance,\s*decayExponent\s*\),\s*0\.01\s*\)/, '(pow(lightDistance, decayExponent) + 2.8)'))
       .replace('#include <color_pars_fragment>', THREE.ShaderChunk.color_pars_fragment.replace('varying', 'centroid varying'))
       .replace(
         '#include <color_fragment>',

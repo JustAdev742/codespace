@@ -123,7 +123,7 @@ interface Crow {
 const CROWS = 22;
 /** Which way round the thorn stands. */
 export const THORN_YAW = 0.4;
-const FIRE = 50;
+const FIRE = 53;
 const LAMP = 19;
 
 export class FieldSet {

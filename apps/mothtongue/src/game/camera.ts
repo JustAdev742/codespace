@@ -166,10 +166,10 @@ export class Eye {
     this.side += (side - this.side) * k(3);
     this.fov += (fov - this.fov) * k(3);
 
-    this.hot = clamp(Math.hypot(this.at.x, this.at.z) - 0.4, 1.5, 2.1);
+    this.hot = clamp(Math.hypot(this.at.x, this.at.z) - 0.9, 1.25, 1.9);
     // With a wall or a fire at its back it steps to whichever side has room, rather than be squeezed.
     this.aside = s ? 0 : this.sidestep(world, h);
-    this.swing += (this.aside - this.swing) * k(Math.abs(this.aside) > Math.abs(this.swing) ? 7.5 : 1.8);
+    this.swing += (this.aside - this.swing) * k(Math.abs(this.aside) > Math.abs(this.swing) ? lerp(13, 7.5, clamp((this.dist - 1.6) / 2, 0, 1)) : 1.8);
     const f = forward(this.heading);
     const r = rightOf(this.heading);
     this.look.x = this.at.x + r.x * this.side;
@@ -289,7 +289,7 @@ export class Eye {
     let best = room(this.yaw);
     if (best >= enough) return 0;
     let to = 0;
-    for (const a of [0.2, 0.4, 0.6, 0.8, 1])
+    for (const a of [0.2, 0.4, 0.6, 0.8, 1, 1.25])
       for (const s of [1, -1]) {
         // Having started one way, it would rather go on that way.
         const score = room(this.yaw + a * s) - a * 1.2 - (this.aside * s < 0 ? 0.9 : 0);
