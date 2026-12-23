@@ -52,6 +52,7 @@ One line each, newest last. Later plot is left out on purpose.
 - The camera belongs to the player. It only turns by itself when nobody has touched it for a while, and lifts over things rather than stopping at them.
 - With a wall or a fire at its back the camera steps to whichever side has room, instead of being squeezed up against her, and the keys follow the picture and not the mouse.
 - Each lie is shown from its own best side when it comes true: wings and arms from nearly in front, a giant from nearly the side. For the giant the camera tilts up instead of rising, because from above it is all hem.
+- The camera looks through a wagon, with a hole worn in it, but never from inside one. Real walls still stop it. Running off the wagon with wings used to end with the lens inside a feather.
 - A hand resting on a mouse is never quite still, so tiny movements don't count as the player taking the camera.
 - Somebody standing between the camera and her goes altogether, and quickly, and leaves a shadow. A man half worn away turned out to be a horrible thing to look at. Nobody within reach of her ever goes.
 - Crows give the lens a wide berth.

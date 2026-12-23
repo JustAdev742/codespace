@@ -1,4 +1,5 @@
 // The fight in real time, with nothing in front of it.  ?scene=night&seed=3
+// ?scene=night&seed=3&cry=wings&n=9     somebody has just shouted it, nine of them believe it, and it is your turn
 
 import * as THREE from 'three';
 import { makeCast } from '../game/cast.ts';
@@ -6,8 +7,10 @@ import { Night } from '../game/night.ts';
 import { Show } from '../game/show.ts';
 import { Input } from '../input/input.ts';
 import { HERALD, RECRUITS } from '../sim/folk.ts';
+import type { CryId } from '../sim/types.ts';
 import { Captions } from '../ui/captions.ts';
 import { tape } from '../ui/sewn.ts';
+import { arrange } from './bonfire.ts';
 
 export async function nightScene(q: URLSearchParams): Promise<void> {
   const r = new THREE.WebGLRenderer({ antialias: false });
@@ -22,12 +25,12 @@ export async function nightScene(q: URLSearchParams): Promise<void> {
   input.live = true;
   const words = new Captions((id) => (id < 0 ? 'Her' : ([...RECRUITS, HERALD][id]?.name ?? '')));
   document.body.append(words.el);
-  let cry = -1;
+  let shouter = -1;
   night.listeners.push({
     event: (_, e) => {
-      if (e.type === 'cry') cry = e.shouter;
-      if (e.type === 'say') words.say(e.who, e.text, e.how, e.how === 'shout' && e.who === cry);
-      if (e.type === 'say') cry = -1;
+      if (e.type === 'cry') shouter = e.shouter;
+      if (e.type === 'say') words.say(e.who, e.text, e.how, e.how === 'shout' && e.who === shouter);
+      if (e.type === 'say') shouter = -1;
     },
   });
   night.after.push((dt) =>
@@ -36,6 +39,8 @@ export async function nightScene(q: URLSearchParams): Promise<void> {
       return p && { x: p.x * innerWidth, y: p.y * innerHeight, behind: p.behind };
     }),
   );
+  const cry = q.get('cry') as CryId | null;
+  if (cry) arrange(night.world, cry, Number(q.get('n') ?? 6), (i) => night.push(i), () => night.eye.yaw);
   const label = (): void => show.hoop.label(tape([input.ringKey], { size: 46, padX: 26, padY: 22, fray: 9 }, 2, 5));
   label();
   input.onDevice = label;

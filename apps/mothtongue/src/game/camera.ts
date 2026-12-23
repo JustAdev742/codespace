@@ -7,6 +7,9 @@ import type { CryId, Hero, World } from '../sim/types.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 
 const BACK = 5;
+const NOTHING = 0;
+const WAGON = 1;
+const WALL = 2;
 const HIGH = 1.36;
 /** How far to one side of her the closing picture is taken from. */
 const SHOULDER = 1.2;
@@ -165,8 +168,12 @@ export class Eye {
     const enough = this.tall ? 2.4 : Math.min(this.want, 3.9);
     let lift = 0;
     let free = 0;
+    // It starts to rise before it has to, or it would go through the thing first.
+    const soon = [0.16, 0.34].map((t): Vec3 => ({ x: this.look.x + h.vel.x * t, y: this.look.y, z: this.look.z + h.vel.z * t }));
     for (const more of s ? [0] : [0, 0.22, 0.44, 0.66, 0.88]) {
-      const got = this.reach(world, f, Math.min(1.25, this.pitch + this.tip + more));
+      const up = Math.min(1.25, this.pitch + this.tip + more);
+      let got = this.reach(world, f, up);
+      if (!s) for (const q of soon) if (got > 0.9 && this.solid(world, q.x, q.y, q.z) === NOTHING) got = Math.min(got, this.reach(world, f, up, this.want, q));
       if (got > free + 0.35) {
         free = got;
         lift = more;
@@ -253,7 +260,7 @@ export class Eye {
     const room = (yaw: number): number => {
       const f = forward(yaw);
       let least = this.reach(world, f, pitch, enough, this.look, step);
-      for (const p of soon) if (least > 0.9 && !this.solid(world, p.x, p.y, p.z)) least = Math.min(least, this.reach(world, f, pitch, enough, p, step));
+      for (const p of soon) if (least > 0.9 && this.solid(world, p.x, p.y, p.z) === NOTHING) least = Math.min(least, this.reach(world, f, pitch, enough, p, step));
       return least;
     };
     let best = room(this.yaw);
@@ -353,24 +360,33 @@ export class Eye {
     const p = Math.max(-0.32, pitch);
     const cp = Math.cos(p);
     const sp = Math.sin(p);
-    for (let d = 0.5; d <= most + 0.001; d += step) if (this.solid(world, from.x - f.x * cp * d, from.y + sp * d, from.z - f.z * cp * d)) return Math.max(0.9, d - 0.24);
-    return most;
+    let clear = 0.5;
+    for (let d = 0.5; d <= most + 0.001; d += step) {
+      const what = this.solid(world, from.x - f.x * cp * d, from.y + sp * d, from.z - f.z * cp * d);
+      if (what === WALL) return Math.max(0.9, Math.min(clear, d - 0.24));
+      if (what === NOTHING) clear = d;
+    }
+    return clear > most - step ? most : Math.max(0.9, clear - 0.1);
   }
 
-  private solid(world: World, x: number, y: number, z: number): boolean {
-    if (y < world.ground(x, z) + 0.28) return true;
+  /** Whether the camera could be here. A wagon it can look through, thanks to the moths, but not from the middle of. */
+  private solid(world: World, x: number, y: number, z: number): typeof NOTHING | typeof WAGON | typeof WALL {
+    if (y < world.ground(x, z) + 0.28) return WALL;
     // Round the outside runs a wall, and the fire is nowhere to put a camera.
     const d = Math.hypot(x, z);
     // Once the fighting is over it can go by a hand's breadth above.
-    if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < world.ground(x, z) + (this.round === null ? 1.75 : 1.5)) return true;
-    if (d < 1.5 && y < 3.2) return true;
+    if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < world.ground(x, z) + (this.round === null ? 1.75 : 1.5)) return WALL;
+    if (d < 1.5 && y < 3.2) return WALL;
+    let what: typeof NOTHING | typeof WAGON = NOTHING;
     for (const s of world.solids) {
       // Posts, sheaves and scarecrows are too slight to stop a camera, and the moths see to them.
       // The brazier isn't: nobody wants to look out of the middle of a fire.
       const slight = s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand);
       if (slight || s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2) continue;
-      if (over(s, x, z, 0.24)) return true;
+      if (!over(s, x, z, 0.24)) continue;
+      if (!s.stand) return WALL;
+      what = WAGON;
     }
-    return false;
+    return what;
   }
 }

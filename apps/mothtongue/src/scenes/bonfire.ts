@@ -20,6 +20,46 @@ declare global {
   }
 }
 
+/** Puts her where it would work, and some of them where they would see it, and lets the rules do the rest. */
+export function arrange(world: World, cry: CryId, n: number, once: (i: Intent) => void, view: () => number, ring = true): number {
+  const h = world.heroes[0]!;
+  const prop = world.props.find((p) => p.cry === cry && p.id !== 'brazier');
+  if (prop) prop.draw = 6;
+  const usher = (): void => {
+    const seat = prop && goodSeat(world, prop, null, 7.5);
+    if (!seat || !prop || prop.shape === 'sky') return;
+    const toward = Math.atan2(prop.x - seat.x, prop.z - seat.z);
+    for (const p of world.people.slice(0, 5)) {
+      const side = (p.id - 2) * 1.3;
+      p.pos.x = seat.x + Math.cos(toward) * side;
+      p.pos.z = seat.z - Math.sin(toward) * side;
+      p.pos.y = world.ground(p.pos.x, p.pos.z);
+      p.state = 'watch';
+      p.settle = 9;
+    }
+  };
+  for (let i = 0; i < 12 / DT; i++) {
+    h.safe = 1;
+    if (world.t < 2.2) usher();
+    const k = h.knots.find((c) => c.cry === cry && c.age > 0.4);
+    if (k && world.t > 2) {
+      h.pos.x = k.pos.x;
+      h.pos.y = k.pos.y;
+      h.pos.z = k.pos.z;
+      const w = world.people.find((p) => p.id === k.witness);
+      if (w) h.yaw = yawTo(h.pos, w.pos);
+      once(idle(view()));
+      break;
+    }
+    once(idle(view()));
+  }
+  let hold = ring ? 5 : 0;
+  for (let i = 0; i < (ring ? 90 : 40) && !h.cry; i++) once({ ...idle(view()), ring: hold-- > 0 });
+  // Enough people for a good look at it.
+  if (n > 0 && h.cry) for (const p of world.people.filter((p) => p.kind === 'recruit' && !p.belief).sort((a, b) => flat(a.pos, h.pos) - flat(b.pos, h.pos)).slice(0, Math.max(0, n - 1))) p.belief = { hero: 0, cry, until: world.t + 9, from: h.cry.shouter };
+  return hold;
+}
+
 export async function bonfireScene(q: URLSearchParams): Promise<void> {
   const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
   r.setPixelRatio(1);
@@ -104,49 +144,8 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
   };
 
   const cry = q.get('cry') as CryId | null;
-  if (cry) {
-    // Put her where it would work, and some of them where they would see it, and let the rules do the rest.
-    const limit = 12 / DT;
-    const prop = world.props.find((p) => p.cry === cry && p.id !== 'brazier');
-    if (prop) prop.draw = 6;
-    const usher = (): void => {
-      const seat = prop && goodSeat(world, prop, null, 7.5);
-      if (!seat || !prop || prop.shape === 'sky') return;
-      const toward = Math.atan2(prop.x - seat.x, prop.z - seat.z);
-      for (const p of world.people.slice(0, 5)) {
-        const side = (p.id - 2) * 1.3;
-        p.pos.x = seat.x + Math.cos(toward) * side;
-        p.pos.z = seat.z - Math.sin(toward) * side;
-        p.pos.y = world.ground(p.pos.x, p.pos.z);
-        p.state = 'watch';
-        p.settle = 9;
-      }
-    };
-    for (let i = 0; i < limit; i++) {
-      h.safe = 1;
-      if (world.t < 2.2) usher();
-      const k = h.knots.find((c) => c.cry === cry && c.age > 0.4);
-      if (k && world.t > 2) {
-        h.pos.x = k.pos.x;
-        h.pos.y = k.pos.y;
-        h.pos.z = k.pos.z;
-        const w = world.people.find((p) => p.id === k.witness);
-        if (w) h.yaw = yawTo(h.pos, w.pos);
-        once(idle(eye.yaw));
-        break;
-      }
-      once(idle(eye.yaw));
-    }
-    // ?ring=0 leaves her standing on the knot, thinking about it.
-    const ring = q.get('ring') !== '0';
-    hold = ring ? 5 : 0;
-    for (let i = 0; i < (ring ? 90 : 40) && !h.cry; i++) once({ ...idle(eye.yaw), ring: hold-- > 0 });
-    const n = Number(q.get('n') ?? 0);
-    if (n > 0 && h.cry) {
-      // Enough people for a good look at it.
-      for (const p of world.people.filter((p) => p.kind === 'recruit' && !p.belief).sort((a, b) => flat(a.pos, h.pos) - flat(b.pos, h.pos)).slice(0, Math.max(0, n - 1))) p.belief = { hero: 0, cry, until: world.t + 9, from: h.cry.shouter };
-    }
-  }
+  // ?ring=0 leaves her standing on the knot, thinking about it.
+  if (cry) hold = arrange(world, cry, Number(q.get('n') ?? 0), once, () => eye.yaw, q.get('ring') !== '0');
   // ?press=1 rings as soon as somebody starts watching.
   advance(Number(q.get('t') ?? 0));
   if (q.has('press')) hold = 6;

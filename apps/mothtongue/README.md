@@ -64,8 +64,8 @@ Add these to the address of the dev server.
 | --- | --- |
 | `?seed=84` | The whole game, on that night. The same number is always the same night. |
 | `?scene=night&seed=84` | Straight into the field, with no title. |
-| `?scene=bonfire&seed=3&cry=fire&n=6` | A Cry at its height. Also `wings`, `horns`, `giant`, `arms` and `crows`, with `n` believers. |
-| `?scene=bonfire&seed=3&bot=steady&t=30` | Half a minute into a night played by a test player (`sharp`, `steady` or `clumsy`). |
+| `?scene=night&seed=3&cry=wings&n=9` | Somebody has just shouted it, nine of them believe it, and it is your turn. Also `fire`, `horns`, `giant`, `arms` and `crows`. |
+| `?scene=bonfire&seed=3&bot=steady&t=30` | A still: half a minute into a night played by a test player (`sharp`, `steady` or `clumsy`). |
 | `?scene=field` | The set, with nobody in it. |
 | `?scene=puppets` | Everybody, standing still to be looked at. |
 | `?scene=titleart` | The title, as embroidery. |

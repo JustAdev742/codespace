@@ -4,7 +4,7 @@ import type { Input } from '../input/input.ts';
 import { bonfire } from '../sim/bonfire.ts';
 import { preview } from '../sim/belief.ts';
 import { idle, step } from '../sim/step.ts';
-import { DT, type Hero, type SimEvent, type World } from '../sim/types.ts';
+import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
 import { Eye } from './camera.ts';
 import type { Shot, Show } from './show.ts';
 
@@ -97,6 +97,24 @@ export class Night {
     }
   }
 
+  private beat(i: Intent): void {
+    step(this.world, [i]);
+    this.show.stepped(this.world);
+    // Things that happen may ask for more things to happen; those can wait for the next step.
+    const now = this.world.events.splice(0);
+    for (const e of now) this.hear(e);
+  }
+
+  /** A sixtieth of a second with somebody else's hands on her, and nobody looking. */
+  push(i: Intent): void {
+    const { world, eye, show } = this;
+    this.beat(i);
+    eye.tall = show.told[0]?.towering ?? null;
+    eye.update(world, this.hero, this.hero.pos, DT);
+    show.look(eye);
+    show.animate(world, DT, 1);
+  }
+
   /** `real` seconds have gone by since the last picture. */
   frame(real: number, draw = true): void {
     const { world, eye, show, input } = this;
@@ -111,11 +129,7 @@ export class Night {
       let n = 0;
       while (this.left >= DT) {
         this.left -= DT;
-        step(world, [i]);
-        show.stepped(world);
-        // Things that happen may ask for more things to happen; those can wait for the next step.
-        const now = world.events.splice(0);
-        for (const e of now) this.hear(e);
+        this.beat(i);
         n++;
       }
       if (n > 0) input.spent();

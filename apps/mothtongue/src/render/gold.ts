@@ -340,7 +340,9 @@ export class Gold {
       const e = new THREE.Euler(-0.05 + 0.05 * Math.sin(this.t * 1.9), yaw, 0.045 * Math.sin(this.t * 1.4 + t.pos.x), 'YXZ');
       t.flagRig.at(0).makeRotationFromEuler(e).scale(at.set(wide, wide, wide)).setPosition(t.pos.x, t.pos.y + t.up, t.pos.z);
       flag.glow.value = 0.95;
-      flag.update(dt, it && gone < 0.5 ? 1 : 0, 3.4, 2.6);
+      // It goes up and away as she steps in: nothing may hang over her while she is being looked at.
+      flag.rise.value = 2.4;
+      flag.update(dt, it && gone < 0.5 ? 1 : 0, 3.4, 7);
       for (const [cry, f] of Object.entries(t.flags) as [CryId, Embroidery][]) if (cry !== t.cry) f.update(dt, 0, 1, 3);
       if (it && !t.stalk) {
         const born = this.t;

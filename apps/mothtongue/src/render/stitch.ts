@@ -149,7 +149,8 @@ void main() {
   float grow = length(m[0].xyz);
   float w = iPos.w * uScale * grow;
 #ifndef SOLID
-  if (inTheWay(p0) > 0.0) {
+  // Nor right up against the lens, where one thread is as big as a rope.
+  if (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0))) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
@@ -386,7 +387,7 @@ export class Embroidery {
         declare: HIDE,
         sway: 'transformed += flutter(position, aSew.y); vSew = aSew.x;',
         declareFragment: 'uniform float uCoverNow; varying float vSew;',
-        tint: 'if (vSew > uCoverNow + (grain.height - 0.5) * 0.05) discard;',
+        tint: `if (vSew > uCoverNow + (grain.height - 0.5) * 0.05${o.solid ? '' : ' || (uSeen.w > 0.5 && length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5)'}) discard;`,
       }),
     );
     this.cloth.bind(skeleton, new THREE.Matrix4());
