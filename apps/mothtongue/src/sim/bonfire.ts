@@ -147,7 +147,7 @@ export function solidsOfField(): Solid[] {
     make('bale', bale, { yaw: wainYaw, hx: 0.6, hz: 0.45, y1: g(bale, 0.85), stand: true }),
     make('thorn', PLACE.thorn, { r: 0.45, y1: g(PLACE.thorn, 3), blocks: true }),
     make('boughs', PLACE.thorn, { r: 1.7, y0: g(PLACE.thorn, 1.9), y1: g(PLACE.thorn, 5), low: true }),
-    make('gable', PLACE.gable, { yaw: facing(PLACE.gable), hx: 3.5, hz: 0.3, y1: g(PLACE.gable, 4.7), blocks: true }),
+    make('gable', PLACE.gable, { yaw: facing(PLACE.gable), hx: 3.5, hz: 0.55, y1: g(PLACE.gable, 4.7), blocks: true }),
     make('lantern', PLACE.lantern, { r: 0.24, y1: g(PLACE.lantern, 0.6) }),
     make('scythes', PLACE.scythes, { yaw: facing(PLACE.scythes), hx: 1.5, hz: 0.22, y1: g(PLACE.scythes, 1.15), breaks: true }),
     make('scarecrow', PLACE.scarecrow, { r: 0.26, y1: g(PLACE.scarecrow, 2.3) }),

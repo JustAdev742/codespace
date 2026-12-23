@@ -94,6 +94,24 @@ float inTheWay(vec3 p) {
 }
 `;
 
+/**
+ * For what can't have a clean hole cut in it, like fire and loose thread: how much of it is left at `p`.
+ * It thins to nothing between the camera and her, and wherever it is close enough to the lens to be all there is.
+ */
+export const PARTED = /* glsl */ `
+float parted(vec3 p, float wide, float near, float whole) {
+  float left = smoothstep(near, whole, distance(p, cameraPosition));
+  if (uSeen.w < 0.5) return left;
+  vec3 d = uSeen.xyz - cameraPosition;
+  float len = length(d);
+  d /= len;
+  float t = dot(p - cameraPosition, d);
+  float open = wide * smoothstep(len + 0.1, len - 0.6, t);
+  float off = length(p - cameraPosition - d * t);
+  return left * (open > 0.01 ? smoothstep(open * 0.5, open, off) : 1.0);
+}
+`;
+
 export const TRIPLANAR = /* glsl */ `
 uniform highp sampler2DArray uStuff;
 struct Grain { vec3 slope; float height; float hollow; };
@@ -139,6 +157,8 @@ export interface PaintOptions {
   vast?: boolean;
   /** Can be carried out of the way while a picture is being taken. */
   loose?: boolean;
+  /** Somebody: the moon finds the edge of them, and the dark never quite has them. */
+  figure?: number;
 }
 
 /**
@@ -152,10 +172,11 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
   const boil = { value: o.boil ?? 0 };
   /** How much of it the moths have had: for people who will stand in front of the camera. */
   const worn = { value: 0 };
+  const figure = { value: o.figure ?? 0 };
   if (o.felled) m.defines = { ...m.defines, FELLED: 1 };
   if (o.vast) m.defines = { ...m.defines, VAST: 1 };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn }, o.uniforms ?? {});
+    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn, uFigure: figure }, o.uniforms ?? {});
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -238,6 +259,7 @@ centroid varying vec4 vSpot;
 uniform float uTime;
 uniform float uBump;
 uniform float uWorn;
+uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
@@ -304,6 +326,13 @@ ${
   float rim = 1.0 - saturate(dot(normal, seenFrom));
   float lift = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
   totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + 0.02) * vec3(0.2, 0.27, 0.5) * rim * rim * (0.35 + lift) * (0.4 + 0.6 * vSurf.w);
+${
+  o.figure
+    ? `  float moonward = smoothstep(-0.3, 0.75, dot(normal, (viewMatrix * vec4(normalize(vec3(uMoonDir.x, 0.45, uMoonDir.z)), 0.0)).xyz));
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.42 + 0.05) * vec3(0.4, 0.55, 1.0) * pow(rim, 2.4) * (0.2 + 1.2 * moonward) * (0.3 + 0.7 * vSurf.w) * 1.35;
+  totalEmissiveRadiance += min(diffuseColor.rgb, vec3(0.3)) * vec3(0.066, 0.074, 0.115) * saturate(dot(normal, seenFrom)) * vSurf.w * uFigure;`
+    : ''
+}
 }`
 }
 ${o.tint ?? ''}`,
@@ -316,7 +345,7 @@ reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * 0.4' : ''};`,
       )
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vSpot.xyz, cameraPosition);');
   };
-  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}${o.loose ? '~' : ''}`;
+  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}${o.loose ? '~' : ''}${o.figure ? '@' : ''}`;
   m.customProgramCacheKey = () => key;
   m.userData.bump = bump;
   m.userData.worn = worn;

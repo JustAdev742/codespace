@@ -4,6 +4,8 @@ import { fbm3, hash, noise3 } from '../render/noise.ts';
 import { ball, blend, both, drum, egg, limb, lump, over, ring, rough, shapeHang as hang, slab, smax, within, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
+import { edge, gable, gableWood } from './ruin.ts';
+import { bale, baleEnds, hay, hayEnds, stook, stookEnds } from './straw.ts';
 import { blade, board, pole, through } from './sweep.ts';
 
 const rnd = (n: number): number => hash(n);
@@ -68,34 +70,6 @@ export function wain(): Lump[] {
   for (const m of [-1, 1]) l.push(...path([[2.2, 0.86, m * 0.42], [3.0, 0.62, m * 0.44], [3.9, 0.16, m * 0.36], [4.3, 0.09, m * 0.33]], 0.05, 0.036, wood, 0.03, 0, m));
   l.push(stick([3.1, 0.6, -0.44], [3.1, 0.6, 0.44], 0.03, 0.03, 8));
   return l;
-}
-
-/** The load. Its top is flat enough to stand on and nobody has raked it straight. */
-export function hay(): Lump[] {
-  const s = straws('hay', 0.92);
-  const base = blend([slab([0, 1.48, 0], [2.12, 0.44, 1.04], 0.2), egg([-1.2, 1.62, 0.1], [0.95, 0.36, 1.06]), egg([1.1, 1.6, -0.1], [1.05, 0.38, 1.08]), egg([0, 1.55, 0], [1.6, 0.42, 1.2])], 0.3);
-  const lumpy: Field = (x, y, z) => {
-    const d = base(x, y, z);
-    if (d > 0.3 || d < -0.3) return d;
-    const tuft = noise3(x * 2.2, y * 2.4 + 5, z * 2.2) * 0.09 + noise3(x * 6, y * 5, z * 6) * 0.035;
-    return smax(d - tuft * Math.max(0.25, Math.min(1, (1.96 - y) * 5)), y - 1.95 - noise3(x * 1.6, 0, z * 1.6) * 0.03, 0.12);
-  };
-  const l = [lump(lumpy, 0, s, 0.05)];
-  // Forkfuls hanging over the side.
-  for (let i = 0; i < 22; i++) {
-    const m = i % 2 ? 1 : -1;
-    const x = span(i, -2, 2);
-    const y = span(i + 40, 1.4, 1.75);
-    l.push(lump(worn(limb([x, y, m * 1.02], [x + span(i + 9, -0.12, 0.12), y - span(i + 70, 0.2, 0.42), m * span(i + 90, 1.24, 1.38)], 0.12, 0.05), 0.04, 9, i), 0, tinted(s, span(i + 3, 0.8, 1.15)), 0.09));
-  }
-  return l;
-}
-
-export function bale(): Lump[] {
-  const s = straws('hay', 0.86);
-  const rope = straws('oatDark', 0.7);
-  const body = worn(slab([0, 0.43, 0], [0.62, 0.43, 0.46], 0.09), 0.05, 6, 2);
-  return [lump(body, 0, s, 0.03), ...[-0.26, 0.26].map((x) => lump(over(body, 0.012, (px) => Math.abs(px - x) - 0.022, 0.01), 0, rope, 0.004))];
 }
 
 // ---------------------------------------------------------------- the thorn
@@ -185,26 +159,6 @@ export function wall(kind: number): Lump[] {
   if (kind === 2) for (let i = 0; i < 6; i++) l.push(lump(worn(egg([0.3 + span(i, -0.6, 0.6), 0.08, 0.4 + span(i + 5, 0, 0.45)], [0.17, 0.1, 0.13], [0, i, 0]), 0.03, 6, i), 0, tinted(rock('stone'), span(i + 3, 0.6, 1)), 0.012));
   // Moss on the weather side.
   l.push(lump((x, y, z) => 0.03 + noise3(x * 2.6 + kind * 5, y * 3, z * 3) * 0.5 - Math.max(0, y - 0.75) * 0.35 + Math.abs(z) * 0.2, 0, felted('moss', 0.62), 0, { dab: true }));
-  return l;
-}
-
-/** The gable end of a house that isn't there any more. Its lit side is still limewashed. */
-export function gable(): Lump[] {
-  const edge = (x: number): number => 3.7 + (1 - Math.abs(x + 0.15) / 3.6) * 2.0 + noise3(x * 1.1, 3, 0) * 0.42;
-  const l = courses(3.45, 5.8, 0.27, 9, edge, 1.35);
-  const plaster: Field = (x, y, z) => {
-    const patchy = noise3(x * 0.85 + 4, y * 0.8, 2) * 0.42 + noise3(x * 2.7, y * 2.5, 7) * 0.12;
-    const inside = Math.max(Math.abs(x) - 3.1 + patchy, y - edge(x) + 0.42 + patchy, 0.12 - y + patchy * 0.6);
-    return smax(Math.abs(z - 0.2) - 0.13 - noise3(x * 3, y * 3, 1) * 0.012, inside, 0.05);
-  };
-  l.push(lump(plaster, 0, { ...rock('lime', 0.92), layer: 'clay', scale: 0.6, rough: 0.9, fuzz: 0.12 }, 0.02));
-  // The scar of a roof, a bricked window, and the ends of two beams.
-  for (const m of [-1, 1]) l.push(plank([m * 1.55 - 0.1, 4.05, 0.33], [1.75, 0.055, 0.035], 7 + m, [0, 0, m * -0.62], timber('bark', 0.7)));
-  l.push(stick([-1.9, 2.95, 0.1], [-1.9, 2.95, 0.72], 0.1, 0.09, 3, timber('bark', 0.8)));
-  l.push(stick([2.0, 2.92, 0.1], [2.02, 2.9, 0.58], 0.1, 0.085, 4, timber('bark', 0.8)));
-  for (let i = 0; i < 9; i++) l.push(lump(worn(egg([span(i, -3.4, 3.4), 0.05, 0.5 + span(i + 4, 0, 0.7)], [span(i + 1, 0.14, 0.3), span(i + 2, 0.1, 0.2), 0.18], [0, i, 0]), 0.04, 5, i), 0, tinted(rock('stone'), span(i, 0.6, 1.05)), 0.02));
-  // Damp has crept up it from the grass, and moss along the top.
-  l.push(lump((x, y, z) => 0.05 + noise3(x * 1.7, y * 2.4, z * 2) * 0.42 + noise3(x * 5, y * 5, 3) * 0.1 + Math.max(0, y - 0.1) * 0.62 - Math.max(0, y - edge(x) + 0.42) * 0.7, 0, felted('moss', 0.7), 0, { dab: true }));
   return l;
 }
 
@@ -331,20 +285,6 @@ export function scarecrow(): Lump[] {
   l.push(lump(worn(drum([0.01, 2.08, 0], 0.3, 0.27, 0.022, 0.01, [0.1, 0, -0.12]), 0.03, 7, 2), 0, felted('bark', 0.8), 0.02));
   l.push(lump(worn(limb([0, 2.1, 0], [0.05, 2.3, -0.03], 0.14, 0.09), 0.02, 9, 3), 0, felted('bark', 0.85), 0.03));
   for (let i = 0; i < 5; i++) l.push(lump(limb([span(i, -0.08, 0.08), 1.77, 0.07], [span(i + 9, -0.2, 0.2), 1.62, 0.16], 0.014, 0.008), 0, straws('hay'), 0.01));
-  return l;
-}
-
-export function stook(): Lump[] {
-  const l: Lump[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.4;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const skin = straws('hay', span(i, 0.72, 1));
-    const f = blend([limb([c * 0.42, 0.02, s * 0.42], [c * 0.13, 0.78, s * 0.13], 0.19, 0.105), limb([c * 0.13, 0.78, s * 0.13], [c * 0.02 + span(i, -0.08, 0.08), 1.26 + span(i + 5, -0.06, 0.08), s * 0.05], 0.105, 0.2)], 0.05);
-    l.push(lump(rough(f, (x, y, z) => -0.02 * Math.abs(Math.sin(Math.atan2(z - s * 0.2, x - c * 0.2) * 9 + y)) + noise3(x * 8, y * 3, z * 8) * 0.03), 0, skin, 0.03));
-    l.push(lump(ring([c * 0.15, 0.76, s * 0.15], 0.112, 0.112, 0.017, [s * 0.3, 0, -c * 0.3]), 0, straws('oatDark'), 0.01));
-  }
   return l;
 }
 
@@ -575,10 +515,10 @@ const GROWN = { min: [-3.4, 0.2, -3.4] as P3, max: [3.4, 6.7, 3.4] as P3 };
 
 const ALL = {
   wain: { make: wain, cell: 0.06 },
-  hay: { make: hay, cell: 0.085 },
-  bale: { make: bale, cell: 0.05, box: 1 },
+  hay: { make: hay, thin: hayEnds, cell: 0.1 },
+  bale: { make: bale, thin: baleEnds, cell: 0.065, box: 1 },
   thorn: { make: thorn, cell: 0.055 },
-  gable: { make: gable, cell: 0.1 },
+  gable: { make: () => gable(courses(3.45, 5.8, 0.27, 9, edge, 1.35)), thin: gableWood, cell: 0.085 },
   wall0: { make: () => wall(0), cell: 0.115 },
   wall1: { make: () => wall(1), cell: 0.115 },
   wall2: { make: () => wall(2), cell: 0.115 },
@@ -586,7 +526,7 @@ const ALL = {
   gate: { make: gate, thin: bars, cell: 0.04, box: 2.7 },
   scythes: { make: scythes, thin: blades, cell: 0.04, box: 2.6 },
   scarecrow: { make: scarecrow, cell: 0.034, box: 2.6 },
-  stook: { make: stook, cell: 0.05, box: 1.6 },
+  stook: { make: stook, thin: stookEnds, cell: 0.07, box: 1.6 },
   crow: { make: crow, cell: 0.042, box: 0.9 },
   logs: { make: logs, cell: 0.055, box: 1.72 },
   brazier: { make: brazier, cell: 0.032, box: 1.4 },

@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 const root = import.meta.dirname;
-const CLAY = [
+/** Looked up every time, so that a file added while the server is running counts as well. */
+const files = (): string[] => [
   ...readdirSync(join(root, 'src/sculpt')).map((f) => join(root, 'src/sculpt', f)),
   ...['noise', 'palette', 'textures'].map((f) => join(root, `src/render/${f}.ts`)),
 ];
@@ -18,7 +19,7 @@ function clay(): Plugin {
     load(s) {
       if (s !== id) return null;
       const h = createHash('sha256');
-      for (const f of CLAY) {
+      for (const f of files()) {
         this.addWatchFile(f);
         h.update(readFileSync(f));
       }

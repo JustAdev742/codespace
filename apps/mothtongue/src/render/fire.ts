@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { hash } from './noise.ts';
-import { night } from './paint.ts';
+import { PARTED, night } from './paint.ts';
 import { LAYER } from './textures.ts';
 
 export interface Tongue {
@@ -56,7 +56,7 @@ export class Flames {
         blending: THREE.CustomBlending,
         blendSrc: THREE.OneFactor,
         blendDst: THREE.OneMinusSrcAlphaFactor,
-        uniforms: { uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uLevel: this.level, uDrain: night.uDrain },
+        uniforms: { uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uLevel: this.level, uDrain: night.uDrain, uSeen: night.uSeen },
         vertexShader: /* glsl */ `
 attribute vec4 aAt;
 attribute vec4 aSize;
@@ -65,6 +65,7 @@ uniform float uTime;
 uniform float uLevel;
 varying vec2 vUv;
 varying vec3 vSeed;
+varying vec3 vSpot;
 void main() {
   vUv = position.xy;
   vSeed = vec3(aAt.w, aSize.z, aSize.w);
@@ -78,6 +79,7 @@ void main() {
   vec3 p = c + side * position.x * aSize.x + vec3(0.0, position.y * h, 0.0);
   float bend = position.y * position.y;
   p += uWind * bend * h * 0.34;
+  vSpot = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`,
         fragmentShader: /* glsl */ `
@@ -85,8 +87,11 @@ ${NOISE}
 uniform float uTime;
 uniform float uLevel;
 uniform float uDrain;
+uniform vec4 uSeen;
 varying vec2 vUv;
 varying vec3 vSeed;
+varying vec3 vSpot;
+${PARTED}
 void main() {
   float beat = floor(uTime * 12.0 + vSeed.x * 7.0);
   float t = beat / 12.0;
@@ -104,6 +109,8 @@ void main() {
   edge -= smoothstep(0.45, 1.0, y) * (0.35 + 1.1 * (1.0 - lick(vec2(x * 0.5 + vSeed.x, y * 0.5 - t * 1.05))));
   edge -= (1.0 - uLevel) * 0.8;
   float a = smoothstep(0.0, 0.34 + 0.3 * y, edge) * smoothstep(1.0, 0.86, y) * smoothstep(0.0, 0.2, y);
+  // Nobody ever has to look for her behind a fire.
+  a *= parted(vSpot, 1.15, 2.0, 4.2);
   if (a < 0.006) discard;
 #ifdef ONLY_DEPTH
   if (a < 0.55) discard;

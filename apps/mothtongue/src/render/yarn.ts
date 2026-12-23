@@ -3,7 +3,7 @@
 // out, and at the other gone wherever the wind, and whoever has stopped believing it, are taking it.
 
 import * as THREE from 'three';
-import { AIR, night } from './paint.ts';
+import { AIR, PARTED, night } from './paint.ts';
 import { SATIN, her, type Embroidery, type Rgb, type Row } from './stitch.ts';
 
 const V = THREE.Vector3;
@@ -54,8 +54,10 @@ uniform float uTime;
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
 varying float vWide;
+uniform vec4 uSeen;
 ${AIR}
 ${SATIN}
+${PARTED}
 void main() {
   float t = position.x;
   float s = position.y;
@@ -74,7 +76,10 @@ void main() {
   vec3 side = normalize(cross(tan, v));
   vec3 n = normalize(cross(side, tan));
   // Never so fine that it breaks up into dots, and never a rope because it happens to blow past the lens.
-  float w = max(mix(sB.w, sC.w, t), far * uPixel * 1.7) * smoothstep(0.6, 1.8, far);
+  float own = mix(sB.w, sC.w, t);
+  // What comes off a giant is as thick as a finger, and would be a cage if it came as close as a coat's does.
+  float close = own > 0.02 ? 2.6 : 0.7;
+  float w = max(own, far * uPixel * 1.7) * parted(p, own > 0.02 ? 1.3 : 0.4, close, close * 2.4);
   p += side * s * w * 0.5;
   vec3 nn = normalize(n + side * s * 0.95);
   vCol = satin(p, nn, tan, v, sCol, 0.5) + sCol * 0.1;
@@ -131,7 +136,7 @@ export class Yarns {
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
-        uniforms: { uTime: night.uTime, uPixel: night.uPixel, uDrain: night.uDrain, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, ...her },
+        uniforms: { uTime: night.uTime, uPixel: night.uPixel, uDrain: night.uDrain, uSeen: night.uSeen, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, ...her },
         vertexShader: VERT,
         fragmentShader: FRAG,
         side: THREE.DoubleSide,

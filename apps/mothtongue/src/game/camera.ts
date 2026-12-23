@@ -10,7 +10,9 @@ const BACK = 5;
 const NOTHING = 0;
 const WAGON = 1;
 const WALL = 2;
-const HIGH = 1.36;
+const HIGH = 1.4;
+/** How far down it looks: low enough that people stand up against the sky, and high enough to see the ground between them. */
+const LEVEL = 0.115;
 /** How far to one side of her the closing picture is taken from. */
 const SHOULDER = 1.2;
 export const FOV = 52;
@@ -19,7 +21,7 @@ const FROM: Record<CryId, number> = { fire: 1, wings: 0.62, horns: 0.85, giant: 
 
 export class Eye {
   yaw: number;
-  pitch = 0.17;
+  pitch = LEVEL;
   dist = BACK;
   fov = FOV;
   readonly at: Vec3 = { x: 0, y: 0, z: 0 };
@@ -65,6 +67,8 @@ export class Eye {
   /** How far round from straight behind her it has to stand to have room to rise. */
   private round: number | null = null;
   private rise = 0.36;
+  /** How near the bonfire it will go: nearer when she does. */
+  private hot = 1.5;
 
   constructor(yaw: number) {
     this.yaw = yaw;
@@ -122,7 +126,7 @@ export class Eye {
     if (this.helps && !this.hint && this.idle > 0.9 && pace > 2 && h.state !== 'dodge') {
       const d = wrap(Math.atan2(h.vel.x, h.vel.z) - this.yaw);
       this.yaw = wrap(this.yaw + Math.sin(d) * 1.05 * dt * Math.min(1, this.idle - 0.9) * (Math.abs(d) > 2.5 ? 0 : 1));
-      this.pitch += (0.17 - this.pitch) * (1 - Math.exp(-dt * 0.7));
+      this.pitch += (LEVEL - this.pitch) * (1 - Math.exp(-dt * 0.7));
     }
 
     // Further back while something is true, so that the people believing it are in the picture.
@@ -132,8 +136,9 @@ export class Eye {
     if (h.ring?.phase === 'hold') want = 6;
     if (h.cry) {
       const since = world.t - h.cry.since;
-      const wide = { fire: 8.4, wings: 9.2, horns: 8.2, giant: 12.4, arms: 8, crows: 8.6 }[h.cry.id];
-      want = lerp(wide, wide - 1.3, smooth((since - 3) / 3));
+      const wide = { fire: 7.6, wings: 8, horns: 7.4, giant: 11.8, arms: 7.2, crows: 7.8 }[h.cry.id];
+      // Then in again, once everybody has it who is going to, to be near her when it starts to go.
+      want = lerp(wide, wide * 0.76, smooth((since - 2.4) / 2.6));
       side = 0.1;
       fov = h.cry.id === 'giant' ? FOV + 9 : FOV + 2;
     }
@@ -160,6 +165,7 @@ export class Eye {
     this.side += (side - this.side) * k(3);
     this.fov += (fov - this.fov) * k(3);
 
+    this.hot = clamp(Math.hypot(this.at.x, this.at.z) - 0.4, 1.5, 2.1);
     // With a wall or a fire at its back it steps to whichever side has room, rather than be squeezed.
     this.aside = s ? 0 : this.sidestep(world, h);
     this.swing += (this.aside - this.swing) * k(Math.abs(this.aside) > Math.abs(this.swing) ? 7.5 : 1.8);
@@ -387,7 +393,7 @@ export class Eye {
     const d = Math.hypot(x, z);
     // Once the fighting is over it can go by a hand's breadth above.
     if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < world.ground(x, z) + (this.round === null ? 1.75 : 1.5)) return WALL;
-    if (d < 1.5 && y < 3.2) return WALL;
+    if (d < this.hot && y < 3.6) return WALL;
     let what: typeof NOTHING | typeof WAGON = NOTHING;
     for (const s of world.solids) {
       // Posts, sheaves and scarecrows are too slight to stop a camera, and the moths see to them.

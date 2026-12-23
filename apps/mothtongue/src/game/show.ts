@@ -112,12 +112,12 @@ export class Show {
     this.set.group.traverse((o) => {
       if ((o as THREE.Light).isLight) o.layers.enable(SITTING);
     });
-    const clay = paint({ key: 'puppet' });
+    const clay = paint({ key: 'puppet', figure: 1 });
     const she = new HeroActor(cast.hero, clay, SHADE_LAYER);
     this.heroes.push(she);
     this.told.push(new Told(cast.hero, she.body, SHADE_LAYER));
     this.scene.add(...this.told.map((t) => t.group));
-    cast.folk.forEach((p, i) => this.folk.push(new FolkActor(p, paint({ key: 'puppet' }), i, SHADE_LAYER)));
+    cast.folk.forEach((p, i) => this.folk.push(new FolkActor(p, paint({ key: 'puppet', figure: 0.75 }), i, SHADE_LAYER)));
     for (const a of [...this.heroes, ...this.folk]) this.scene.add(...a.body.parts);
     // The crowd, and anything only the player can see, stay out of the pictures people have of her.
     for (const f of this.folk) for (const m of f.body.parts) if (m !== f.body.shade) m.layers.set(GOLD_LAYER);

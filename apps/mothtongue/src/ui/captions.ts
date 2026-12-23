@@ -28,6 +28,8 @@ interface Caption {
   side: number;
   /** And how far out it has gone, 0 to 1. */
   out: number;
+  /** How far down that edge, once it has been given a place there. It keeps it: nobody can read words that move. */
+  slot: number | null;
   placed: boolean;
   lean: number;
   big: boolean;
@@ -120,7 +122,7 @@ export class Captions {
       return p;
     }) as [SVGPathElement, SVGPathElement];
     const plain = text.replaceAll('*', '').length;
-    this.list.push({ who, how, el, strip, face: null, seed, line, w, h, cut: size, t: 0, life: (big ? 2 : 1.25) + plain * 0.052, x: 0, y: 0, side: 0, out: 0, placed: false, lean: ((seed * 37) % 100) / 100 - 0.5, big });
+    this.list.push({ who, how, el, strip, face: null, seed, line, w, h, cut: size, t: 0, life: (big ? 2 : 1.25) + plain * 0.052, x: 0, y: 0, side: 0, out: 0, slot: null, placed: false, lean: ((seed * 37) % 100) / 100 - 0.5, big });
     // Whoever has been heard out goes first, and the one who saw it goes last.
     const up = this.list.filter((c) => c.life - c.t > 0.23);
     const spare = up.slice(0, -1).sort((a, b) => Number(a.big && a.t < 1.7) - Number(b.big && b.t < 1.7) || b.t / b.life - a.t / a.life);
@@ -168,6 +170,7 @@ export class Captions {
     for (const c of this.list) {
       c.placed = false;
       c.side = c.out = 0;
+      c.slot = null;
     }
   }
 
@@ -190,8 +193,10 @@ export class Captions {
       }
       const s = at(c.who);
       spots.set(c, s);
+      const was = c.side;
       if (s?.behind) c.side ||= s.x < W / 2 ? -1 : 1;
       else c.side = 0;
+      if (c.side !== was) c.slot = null;
       if (c.side) this.sew(c);
       const to = c.side ? 1 : 0;
       c.out = c.placed ? c.out + Math.sign(to - c.out) * Math.min(Math.abs(to - c.out), dt * 7) : to;
@@ -200,16 +205,26 @@ export class Captions {
     for (const side of [-1, 1]) {
       const col = [...spots.keys()].filter((c) => c.side === side);
       const high = (c: Caption): number => Math.max(c.h, c.face ? parseFloat(c.face.style.height) * 0.94 : 0);
-      let y = H * 0.56 - col.reduce((n, c) => n + high(c) + 8, 0) / 2;
-      if (clear && Math.abs(clear.x - (side < 0 ? 0 : W)) < clear.r + 260) y = Math.max(y, clear.y + clear.low + 10);
+      let first = H * 0.46;
+      if (clear && Math.abs(clear.x - (side < 0 ? 0 : W)) < clear.r + 260) first = Math.max(first, clear.y + clear.low + 10);
+      const taken = col.filter((c) => c.slot !== null).map((c) => ({ y: c.slot as number, h: high(c) }));
+      for (const c of col) {
+        if (c.slot !== null) continue;
+        const tall = high(c);
+        const free = (y: number): boolean => y > PAD && y + tall < H - PAD && taken.every((t) => y + tall + 8 <= t.y || t.y + t.h + 8 <= y);
+        // The nearest gap to where the last one was going to be read.
+        const tries = [first, ...taken.flatMap((t) => [t.y + t.h + 8.5, t.y - tall - 8.5])].filter(free);
+        c.slot = tries.sort((a, b) => Math.abs(a - first) + (a < first ? 40 : 0) - Math.abs(b - first) - (b < first ? 40 : 0))[0] ?? first;
+        taken.push({ y: c.slot, h: tall });
+      }
       for (const c of col) {
         const tall = high(c);
+        const y = c.slot as number;
         const wide = c.w + (c.face ? parseFloat(c.face.style.width) * 0.62 : 0);
         const x = side < 0 ? PAD + wide - c.w / 2 : W - PAD - wide + c.w / 2;
         const b = { x, y: y + tall / 2 + c.h / 2, w: c.w, h: c.h };
         boxes.push({ x: side < 0 ? PAD + wide / 2 : W - PAD - wide / 2, y: y + tall, w: wide, h: tall });
         this.put(c, b.x, b.y, 1, dt, null, false);
-        y += tall + 8;
       }
     }
     // Everybody else, over their own head. Whoever spoke first stays put, and the next one finds room round them.
