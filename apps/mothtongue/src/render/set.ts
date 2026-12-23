@@ -13,6 +13,7 @@ import { landY, makeLand, makeRiver, makeTufts, offRiver } from './land.ts';
 import { hash } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { MOON_DIR, makeSky } from './sky.ts';
+import { Tracks } from './tracks.ts';
 import { BRIDGE, HOUSES, POPLARS, Windows, makeRoad } from './town.ts';
 
 /** Things that only throw shadows live on this layer. */
@@ -135,6 +136,8 @@ export class FieldSet {
   /** Light from whatever the hero is said to be. */
   readonly herLight: THREE.PointLight;
   readonly flames = new Flames(96);
+  /** What everybody has trodden into the ground. */
+  readonly tracks = new Tracks();
   /** Who is still up, in the next town. */
   readonly windows = new Windows();
   private readonly embers: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -488,6 +491,7 @@ export class FieldSet {
     }
     this.brazierLight.position.set(PLACE.brazier.x, 1.4, PLACE.brazier.z);
     this.brazierLight.intensity = 9 * flick * this.brazierOn;
+    night.uSmallFire.value.set(PLACE.brazier.x, 1, PLACE.brazier.z, 0.9 * flick * this.brazierOn);
 
     const lUp = prop('lantern');
     this.fallLantern = Math.max(0, Math.min(1, this.fallLantern + (lUp ? -dt * 2.5 : dt * 4)));

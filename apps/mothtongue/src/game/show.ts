@@ -7,12 +7,14 @@ import { Print } from '../render/post.ts';
 import { Fx } from '../render/fx.ts';
 import { Gold } from '../render/gold.ts';
 import { Hoop } from '../render/hoop.ts';
+import { hash } from '../render/noise.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
 import { Told } from '../render/told.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
+import { BRAM } from '../sim/folk.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
 import type { Take } from './take.ts';
@@ -119,6 +121,10 @@ export class Show {
     this.scene.add(...this.told.map((t) => t.group));
     cast.folk.forEach((p, i) => this.folk.push(new FolkActor(p, paint({ key: 'puppet', figure: 0.75 }), i, SHADE_LAYER)));
     for (const a of [...this.heroes, ...this.folk]) this.scene.add(...a.body.parts);
+    // Everybody leaves tracks. Hers are smaller than most, and nobody's are the size of Bram's.
+    const { tracks } = this.set;
+    she.body.onPlant = (x, y, z, yaw, side) => tracks.step(x, y, z, yaw, side, 0.94, 1);
+    for (const f of this.folk) f.body.onPlant = (x, y, z, yaw, side) => tracks.step(x, y, z, yaw, side, f.id === BRAM ? 1.3 : 1 + 0.12 * hash(f.id + 3), f.id === BRAM ? 1 : 0.85);
     // The crowd, and anything only the player can see, stay out of the pictures people have of her.
     for (const f of this.folk) for (const m of f.body.parts) if (m !== f.body.shade) m.layers.set(GOLD_LAYER);
     this.cam.layers.enable(GOLD_LAYER);
@@ -188,6 +194,7 @@ export class Show {
     this.fx.clear();
     for (const t of this.told) t.yarns.clear();
     this.set.again();
+    this.set.tracks.begin(world);
   }
 
   /** Called after every step of the simulation. */
@@ -206,6 +213,7 @@ export class Show {
 
   event(world: World, e: SimEvent): void {
     this.set.on(e);
+    this.set.tracks.event(world, e);
     world.heroes.forEach((h, i) => this.told[i]?.event(world, h, e));
     this.gold.event(world, e);
     this.fx.event(world, e);
@@ -461,7 +469,10 @@ export class Show {
     this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
     this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
     this.fx.rings.hidden = this.staged !== null;
-    this.fx.update(world, slow, dt);
+    this.fx.update(world, slow, dt, this.cam.position);
+    // A long lens brings a thing nearer.
+    const lens = Math.tan((this.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
+    this.told.forEach((t, i) => t.seen(this.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens));
     this.gold.update(world, slow, dt, this.cam.position);
     this.print.uniforms.uLinen.value = this.fx.linen;
   }
@@ -537,6 +548,7 @@ export class Show {
       f.body.show(true, f.body.pos.distanceTo(c.position), (f.body.mesh.material as THREE.Material).userData.worn.value > 0.98);
     }
     this.set.shade(night.uTime.value);
+    this.set.tracks.flush(this.r, performance.now() / 1000);
     this.r.setRenderTarget(this.print.target);
     this.r.clear();
     this.r.render(this.scene, c);

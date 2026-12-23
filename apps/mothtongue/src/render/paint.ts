@@ -26,6 +26,10 @@ export const night = {
   uGone: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
   /** How wide one dot of the screen is, a metre away. */
   uPixel: { value: 0.001 },
+  /** Everything that has been written on the ground, from straight above. */
+  uMarks: { value: null as THREE.Texture | null },
+  /** The small fire by the gate, for anything that can see it in a puddle. */
+  uSmallFire: { value: new THREE.Vector4(0, 1, 0, 0) },
 };
 
 export const AIR = /* glsl */ `
@@ -131,6 +135,28 @@ Grain grainAt(vec3 p, vec3 n, float layer) {
   return g;
 }
 `;
+
+/** What has been trodden into the ground and what has run down into it, and what can be seen in that. */
+const WRITTEN = /* glsl */ `
+uniform sampler2D uMarks;
+uniform vec4 uSmallFire;
+uniform vec3 uMud;
+const float SPREAD = 18.5;
+const float DOT = 0.021;
+vec4 marksAt(vec2 p) { return texture2D(uMarks, p / (2.0 * SPREAD) + 0.5); }
+float dentAt(vec2 p) { vec4 m = marksAt(p); return m.b * 0.02 - m.r * 0.034; }
+/** A fire standing on the ground, as somebody would see it who was looking out of the puddle. */
+vec3 fireAlong(vec3 p, vec3 d, vec4 fire, float high) {
+  vec2 to = fire.xz - p.xz;
+  float t = dot(to, d.xz) / max(dot(d.xz, d.xz), 1e-4);
+  if (t < 0.0 || fire.w < 0.01) return vec3(0.0);
+  float y = (p.y + d.y * t) / high;
+  float lick = 0.16 * sin(y * 9.0 - uTime * 11.0) + 0.1 * sin(y * 21.0 - uTime * 17.0 + 1.0);
+  float off = abs(length(to - d.xz * t) * sign(to.x * d.z - to.y * d.x) + lick * high * 0.3 * y) / (high * 0.34);
+  float wide = clamp(1.0 - y, 0.0, 1.0);
+  float f = smoothstep(wide, wide * 0.35, off) * step(0.0, y) * smoothstep(1.0, 0.85, y);
+  return mix(vec3(2.6, 1.15, 0.26), vec3(1.7, 0.36, 0.04), clamp(y * 1.1 + off * 0.5, 0.0, 1.0)) * f * fire.w;
+}`;
 
 export interface PaintOptions {
   /** How strongly the grain stands up. */
@@ -263,7 +289,7 @@ uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
-${o.ground ? '' : TUNNEL}
+${o.ground ? WRITTEN : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
@@ -277,13 +303,30 @@ vec3 restN = vRestN / max(length(vRestN), 1e-3);
 ${
           o.ground
             ? /* glsl */ `Grain grain = grainAt(vRest * vSurf.x, restN, 0.0);
+vec4 mark = max(abs(vSpot.x), abs(vSpot.z)) < SPREAD - 0.05 ? marksAt(vSpot.xz) : vec4(0.0);
+float damp = 0.0;
+float pool = 0.0;
 {
   // Trodden earth shows through wherever the wool has worn away.
   Grain bare = grainAt(vRest * vSurf.x * 0.7, restN, 1.0);
-  float w = smoothstep(0.38, 0.62, vBare + (bare.height - grain.height) * 0.45);
+  float w = smoothstep(0.38, 0.62, max(vBare, mark.a) + (bare.height - grain.height) * 0.45);
   grain.slope = mix(grain.slope, bare.slope * 1.25, w);
   grain.height = mix(grain.height, bare.height, w);
   grain.hollow = mix(grain.hollow, bare.hollow, w);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uMud, smoothstep(0.3, 0.7, mark.a + (bare.height - 0.5) * 0.4) * (1.0 - vBare));
+  if (mark.r + mark.b + mark.g > 0.004) {
+    // Wool springs back. Earth remembers.
+    float soft = mix(0.42, 1.0, w);
+    vec2 g = vec2(dentAt(vSpot.xz + vec2(DOT, 0.0)) - dentAt(vSpot.xz - vec2(DOT, 0.0)), dentAt(vSpot.xz + vec2(0.0, DOT)) - dentAt(vSpot.xz - vec2(0.0, DOT))) / (2.0 * DOT);
+    // The picture of the field has only so many greys in it. What is nearly flat is flat.
+    g *= smoothstep(0.02, 0.09, length(g));
+    damp = smoothstep(0.1, 0.42, mark.g + (0.5 - bare.height) * 0.16);
+    grain.slope *= (1.0 - 0.6 * mark.r) * (1.0 - 0.72 * damp);
+    grain.slope += vec3(g.x, 0.0, g.y) * soft / uBump;
+    diffuseColor.rgb *= (1.0 - 0.3 * mark.r * soft) * (1.0 + 0.2 * mark.b);
+    pool = smoothstep(0.5, 0.56, mark.g + (0.5 - bare.height) * 0.12);
+    diffuseColor.rgb *= 1.0 - 0.34 * damp;
+  }
 }`
             : 'Grain grain = grainAt(vRest * vSurf.x, restN, vLayer);'
         }
@@ -291,7 +334,7 @@ ${
   o.ground
     ? ''
     : `{
-  float way = max(${o.solid ? '-1.0' : o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz)'}, uWorn - 0.42);
+  float way = max(${o.solid ? '-1.0' : o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, uWorn - 0.42);
 ${o.loose ? '  if (carriedOff(vSpot.xyz)) discard;\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }
@@ -300,7 +343,7 @@ float mixed = texture(uStuff, vec3(vRest.xz * 0.31 * min(vSurf.x, 3.0) + vRest.y
 diffuseColor.rgb *= (0.66 + 0.62 * grain.hollow) * (0.8 + 0.42 * mixed);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.95), uDrain);`,
       )
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.y + (0.5 - grain.height) * 0.25, 0.08, 1.0);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.y + (0.5 - grain.height) * 0.25${o.ground ? ' - 0.4 * damp' : ''}, 0.08, 1.0);`)
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `{
@@ -318,7 +361,23 @@ ${
     ? `{
   // Down at its foot a fire comes from everywhere at once, and nothing there has a shadow to stand in.
   float away = dot(vSpot.xz - uFire.xz, vSpot.xz - uFire.xz);
-  totalEmissiveRadiance += (diffuseColor.rgb + 0.012) * vec3(1.0, 0.36, 0.09) * uFire.w * (3.4 * exp(-away * 0.42) + 0.5 * exp(-away * 0.09));
+  totalEmissiveRadiance += (diffuseColor.rgb + 0.012 * (1.0 - mark.r)) * vec3(1.0, 0.36, 0.09) * uFire.w * (3.4 * exp(-away * 0.42) + 0.5 * exp(-away * 0.09));
+}
+if (pool > 0.0) {
+  // Standing water: the sky, both fires and the moon, the other way up.
+  vec3 look = normalize(vSpot.xyz - cameraPosition);
+  vec2 still = texture(uStuff, vec3(vSpot.xz * 0.55 + uTime * vec2(0.011, 0.007), ${LAYER.brush.toFixed(1)})).xy - 0.5;
+  vec3 n = normalize(vec3(still.x * 0.05, 1.0, still.y * 0.05));
+  vec3 d = reflect(look, n);
+  d.y = abs(d.y);
+  float glance = 0.05 + 0.95 * pow(1.0 - saturate(dot(n, -look)), 3.2);
+  float moonward = saturate(dot(d, uMoonDir) * 0.5 + 0.5);
+  vec3 up = mix(uAirDark * 1.6 + vec3(0.006, 0.01, 0.026), uAirMoon * 0.9, pow(moonward, 7.0) * 0.85 + 0.1);
+  up += vec3(1.5, 1.4, 1.15) * smoothstep(0.99955, 0.9998, dot(d, uMoonDir)) + uAirMoon * 0.8 * pow(moonward, 220.0);
+  up += fireAlong(vSpot.xyz, d, uFire, 3.0) + fireAlong(vSpot.xyz, d, uSmallFire, 2.1);
+  float edge = smoothstep(0.5, 0.62, mark.g);
+  diffuseColor.rgb *= 1.0 - 0.7 * pool;
+  totalEmissiveRadiance = mix(totalEmissiveRadiance * (1.0 - 0.6 * pool), up * glance, pool * (0.55 + 0.45 * edge));
 }`
     : `{
   // The sky finds the edge of everything, so that nobody is only a hole in the dark.
@@ -341,7 +400,7 @@ ${o.tint ?? ''}`,
         '#include <aomap_fragment>',
         /* glsl */ `reflectedLight.indirectDiffuse *= vSurf.w * (0.75 + 0.25 * grain.hollow);
 reflectedLight.indirectSpecular *= vSurf.w;
-reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * 0.4' : ''};`,
+reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * mix(0.4, 1.5, damp) * (1.0 - 0.8 * pool)' : ''};`,
       )
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vSpot.xyz, cameraPosition);');
   };

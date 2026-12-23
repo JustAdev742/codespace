@@ -164,6 +164,8 @@ interface Foot {
   fromYaw: number;
   /** -1 planted, else how far through a step. */
   step: number;
+  /** Whether it has left its mark since it came down. */
+  told: boolean;
 }
 
 const X = new V3(1, 0, 0);
@@ -278,7 +280,7 @@ export class Body {
     const d = made.rest.armDir;
     this.armD = [new V3(d[0], d[1], d[2]), new V3(-d[0], d[1], d[2])];
     this.armN = [new V3().crossVectors(this.armD[0], new V3(0, 0, -1)).normalize(), new V3().crossVectors(this.armD[1], new V3(0, 0, -1)).normalize()];
-    const foot = (): Foot => ({ at: new V3(), yaw: 0, pitch: 0, up: 0, from: new V3(), fromYaw: 0, step: -1 });
+    const foot = (): Foot => ({ at: new V3(), yaw: 0, pitch: 0, up: 0, from: new V3(), fromYaw: 0, step: -1, told: true });
     this.feet = [foot(), foot()];
   }
 
@@ -325,6 +327,9 @@ export class Body {
     const j = this.j[b] as THREE.Vector3;
     return out.set(x - j.x, y - j.y, z - j.z).applyMatrix4(this.boneMatrix(b));
   }
+
+  /** A foot has been put down: where, which way, and which. */
+  onPlant: ((x: number, y: number, z: number, yaw: number, side: number) => void) | null = null;
 
   /** How far through a stride: 0 to 1, left foot landing at 0. */
   stride(dt: number, pos: { x: number; y: number; z: number }, yaw: number, vx: number, vz: number): void {
@@ -415,7 +420,10 @@ export class Body {
           along = reach * (0.5 - k);
           pitch = k > 0.6 ? ((k - 0.6) / 0.4) * lerp(0.35, 0.7, run) : k < 0.2 ? -(1 - k / 0.2) * 0.28 * (1 - run * 0.6) : 0;
           up = k > 0.6 ? ((k - 0.6) / 0.4) ** 2 * 0.05 : 0;
+          if (!f.told && k > 0.12 && (this.x[C.free] as number) < 0.4) this.onPlant?.(f.at.x, f.at.y, f.at.z, yaw, i);
+          f.told ||= k > 0.12;
         } else {
+          f.told = false;
           const k = (t - duty) / (1 - duty);
           along = reach * (-0.5 + smooth(k)) - run * 0.3 * Math.sin(Math.PI * k) * (1 - k) * 1.7 + run * 0.12 * Math.sin(Math.PI * k) * k;
           up = 0.05 * (1 - k) + (lerp(0.07, 0.3, run) * st.lift + 0.02) * Math.sin(Math.PI * k ** 0.8);
@@ -474,7 +482,10 @@ export class Body {
           f.at.set(lerp(f.from.x, x, t), lerp(f.from.y, y, t) + Math.sin(Math.PI * f.step) * 0.055 * st.lift, lerp(f.from.z, z, t));
           f.yaw = f.fromYaw + wrap(want - f.fromYaw) * t;
           f.pitch = Math.sin(Math.PI * f.step) * 0.28;
-          if (f.step >= 1) f.step = -1;
+          if (f.step >= 1) {
+            f.step = -1;
+            if ((this.x[C.free] as number) < 0.4) this.onPlant?.(x, y, z, f.yaw, i);
+          }
         } else {
           f.at.y += (settle(f.at.x, f.at.z, pos.y) - f.at.y) * k;
           f.pitch -= f.pitch * k;

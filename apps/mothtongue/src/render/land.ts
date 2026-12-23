@@ -6,6 +6,7 @@ import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
+import { flattened } from './tracks.ts';
 
 /** Height for the eye. Inside the walls it is exactly what feet stand on; far out it grows into hills. */
 export function landY(x: number, z: number): number {
@@ -147,7 +148,7 @@ export function makeLand(): THREE.Mesh[] {
     aSurf: new THREE.Float32BufferAttribute(surf, 4),
     aBake: new THREE.Float32BufferAttribute(bake, 2),
   };
-  const mat = paint({ ground: true, bump: 1.15, key: 'land' });
+  const mat = paint({ ground: true, bump: 1.15, key: 'land', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) } } });
   const cuts = 8;
   return Array.from({ length: cuts }, (_, s) => {
     const idx: number[] = [];
@@ -352,7 +353,7 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Insta
       const x = dir.x * along + dir.z * -over;
       const z = dir.z * along + dir.x * over;
       const d = Math.hypot(x, z);
-      if (d > 16.9 || hash(k + 7) < wornAt(x, z) * 1.5 || !clear(x, z)) continue;
+      if (d > 16.9 || hash(k + 7) < wornAt(x, z) * 1.5 || !clear(x, z) || flattened(x, z)) continue;
       rows.push({ x, z, s: 0.8 + hash(k + 8) * 0.55, a: hash(k + 9) * 6.28 });
     }
   const banks: Spot[] = [];

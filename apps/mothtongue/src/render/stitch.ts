@@ -103,6 +103,7 @@ uniform float uFly;
 uniform float uRise;
 uniform float uBoil;
 uniform float uPixel;
+uniform float uFat;
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
 varying float vLong;
@@ -147,7 +148,7 @@ void main() {
   vec3 p1 = (m * vec4(rest + iDir.xyz * 0.5, 1.0)).xyz + flutter(rest + iDir.xyz * 0.5, iBone.w);
   vec3 n = normalize(mat3(m) * iNor.xyz);
   float grow = length(m[0].xyz);
-  float w = iPos.w * grow;
+  float w = iPos.w * grow * uFat;
 #ifndef SOLID
   // Nor right up against the lens, where one thread is as big as a rope.
   if (here && (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0)))) {
@@ -411,6 +412,7 @@ export class Embroidery {
   readonly glow = { value: 1 };
   /** How long its loose ends are. Small things have short ones. */
   readonly fly = { value: 1 };
+  private readonly fat = { value: 1 };
   /** How fast loose thread goes up instead of down. */
   readonly rise = { value: 0 };
   private tick = 0;
@@ -459,6 +461,7 @@ export class Embroidery {
           uLash: this.lash,
           uGlow: this.glow,
           uFly: this.fly,
+          uFat: this.fat,
           uRise: this.rise,
           uCover: { value: this.past },
           uTick: this.since,
@@ -544,6 +547,13 @@ export class Embroidery {
     // Dark cloth goes down first and comes away last, so that even threadbare it keeps its shape.
     this.now.value = this.cover + 0.05 * Math.min(1, this.cover * 7);
     this.group.visible = this.cover > 0.0005 || this.past.some((v) => v > 0.0005);
+  }
+
+  /** From far enough off it takes fewer stitches to cover it, so long as they are fatter ones. */
+  seen(from: number, near: number): void {
+    const k = Math.min(1, Math.max(0.3, near / Math.max(from, 0.01)));
+    this.thread.geometry.instanceCount = Math.ceil(this.count * k);
+    this.fat.value = k ** -0.8;
   }
 
   /** Moves it on to somebody else's bones. */

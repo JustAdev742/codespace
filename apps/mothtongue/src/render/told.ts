@@ -249,6 +249,11 @@ export class Told {
     this.yarns.update(dt, world.ground, this.puller);
   }
 
+  /** How far off whoever is looking at her is, as it seems to them. */
+  seen(from: number): void {
+    for (const [cry, l] of Object.entries(this.forms)) for (const e of l) e.seen(from, cry === 'giant' ? 14 : 7.5);
+  }
+
   /** Notices who has stopped believing it. Whoever it was still has hold of the end of the thread. */
   private heed(world: World, h: Hero): void {
     for (const p of world.people) {

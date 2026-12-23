@@ -379,7 +379,8 @@ export class Eye {
     const sp = Math.sin(p);
     let clear = 0.5;
     for (let d = 0.5; d <= most + 0.001; d += step) {
-      const what = this.solid(world, from.x - f.x * cp * d, from.y + sp * d, from.z - f.z * cp * d);
+      // Close to her it can squeeze past a wall. Further back it wants more room, or half of what it sees is wall.
+      const what = this.solid(world, from.x - f.x * cp * d, from.y + sp * d, from.z - f.z * cp * d, lerp(0.24, 0.62, clamp((d - 1.6) / 1.8, 0, 1)));
       if (what === WALL) return Math.max(0.9, Math.min(clear, d - 0.24));
       if (what === NOTHING) clear = d;
     }
@@ -387,7 +388,7 @@ export class Eye {
   }
 
   /** Whether the camera could be here. A wagon it can look through, thanks to the moths, but not from the middle of. */
-  private solid(world: World, x: number, y: number, z: number): typeof NOTHING | typeof WAGON | typeof WALL {
+  private solid(world: World, x: number, y: number, z: number, room = 0.24): typeof NOTHING | typeof WAGON | typeof WALL {
     if (y < world.ground(x, z) + 0.28) return WALL;
     // Round the outside runs a wall, and the fire is nowhere to put a camera.
     const d = Math.hypot(x, z);
@@ -400,7 +401,7 @@ export class Eye {
       // The brazier isn't: nobody wants to look out of the middle of a fire.
       const slight = s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand);
       if (slight || s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2) continue;
-      if (!over(s, x, z, 0.24)) continue;
+      if (!over(s, x, z, s.stand || s.r > 0 ? 0.24 : room)) continue;
       if (!s.stand) return WALL;
       what = WAGON;
     }
