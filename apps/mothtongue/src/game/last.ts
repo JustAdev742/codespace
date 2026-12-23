@@ -6,7 +6,7 @@ import { blocked } from '../sim/glimpse.ts';
 import type { Hero, Person, Solid, World } from '../sim/types.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { Shot } from './show.ts';
-import { BLAZE, Lens, between, bulky, burning, light, room, walled, type Must, type Take } from './take.ts';
+import { BLAZE, Lens, between, bulky, burning, front, light, room, walled, type Must, type Take } from './take.ts';
 
 const NOBODY: ReadonlySet<number> = new Set<number>();
 
@@ -16,13 +16,6 @@ function clutter(world: World): { fast: Solid[]; loose: Solid[]; bare: World } {
   return { fast: all.filter((s) => !light(s)), loose: all.filter(light), bare: { ...world, solids: world.solids.filter((s) => !light(s)) } };
 }
 const seen = (all: Solid[], a: Vec3, b: Vec3): boolean => !blocked(all, a.x, a.y, a.z, b.x, b.y, b.z, null) && !burning(a, b);
-/** The loose ones at the front of it, blurred and in the way of nothing in particular. */
-const front = (loose: Solid[], lens: Lens, off: number): Solid[] =>
-  loose.filter((s) => {
-    const at = { x: s.x, y: s.y1 - 0.4, z: s.z };
-    const d = lens.off(at);
-    return d > -0.5 && d < off - 0.3 && Math.abs(lens.at(at)[0]) < 1 + (s.r + s.hx + 0.3) / (Math.max(0.5, d) * lens.tx);
-  });
 const up = (p: Vec3, y: number): Vec3 => ({ x: p.x, y: p.y + y, z: p.z });
 
 /** Somebody has brought a lamp: beside the camera, on the side the fire is, so that it might as well be the fire. */
@@ -188,7 +181,7 @@ function going(world: World, p: Person): [number, Vec3][] {
   const out: [number, Vec3][] = [];
   let i = 0;
   let gone = 0;
-  for (const t of [0.4, 1, 1.7, 2.4, 3.2, 4]) {
+  for (const t of [0.4, 1, 1.7, 2.4, 3.2, 4, 4.8, 5.6]) {
     let far = ran(t) - gone;
     for (; i < way.length - 2; i++) {
       const d = flat(way[i] as Vec3, way[i + 1] as Vec3);
@@ -308,7 +301,12 @@ export function away(world: World, h: Hero, p: Person | null, aspect: number): L
               const from = { x: lerp(low.x, end.x, k), y: lerp(low.y, end.y, k), z: lerp(low.z, end.z, k) };
               const then = new Lens(yaw, lerp(first.tilt, lens.tilt, k), fov, aspect);
               then.put(from);
-              if (Math.abs(then.at(at)[0]) > 0.94 || !seen(still, from, at)) score -= 0.2;
+              // Nor if she is.
+              const hers = up(h.pos, 1.2);
+              const [x] = then.at(at);
+              const hid = then.off(at) > then.off(hers) && Math.abs(x - then.at(hers)[0]) < 0.45 / (then.off(hers) * then.tx);
+              if (Math.abs(x) > 0.94 || !seen(still, from, at)) score -= 0.17;
+              else if (hid) score -= 0.25;
             }
           }
           if (best && score <= best.take.score) continue;

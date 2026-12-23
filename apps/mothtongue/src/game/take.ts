@@ -174,7 +174,7 @@ export function walled(fast: readonly Solid[], lens: Lens, deep: number): number
 const TURNS = [0, 0.03, 0.06, 0.09, 0.12, 0.155, 0.19, 0.23, 0.28, 0.34, 0.42, 0.52, 0.65, 0.82, 1.02, 1.25, 1.5].flatMap((a) => (a === 0 ? [a] : [a, -a]));
 const TILTS = [-0.16, -0.08, 0, 0.08, 0.17, 0.28] as const;
 /** The long ones bring somebody far away and somebody near closer together. */
-const LENSES = [24, 29, 35, 42, 49, 56] as const;
+const LENSES = [15, 19, 24, 29, 35, 42, 49, 56] as const;
 
 /** The part of the thing behind her that has to be in the picture for the picture to explain itself. */
 function cause(world: World, p: Prop, h: Hero, view: number): Must[] {
@@ -201,6 +201,14 @@ export const bulky = (s: Solid): Solid => ({ ...s, blocks: true, y1: s.y1 + 0.12
 /** Which of these, bulky already, stand between the camera and any of those. */
 export const between = (all: readonly Solid[], from: Vec3, to: readonly Vec3[]): Solid[] =>
   all.filter((s) => over(s, from.x, from.z, 0.3) || to.some((p) => blocked([s], from.x, from.y, from.z, p.x, p.y, p.z, null)));
+
+/** And which are at the front of it, blurred, and in the way of nothing in particular. */
+export const front = (all: readonly Solid[], lens: Lens, off: number): Solid[] =>
+  all.filter((s) => {
+    const at = { x: s.x, y: s.y1 - 0.4, z: s.z };
+    const d = lens.off(at);
+    return d > -0.5 && d < off - 0.3 && Math.abs(lens.at(at)[0]) < 1 + (s.r + s.hx + 0.3) / (Math.max(0.5, d) * lens.tx);
+  });
 
 /** Whether the bonfire is in the way: it is no wall, but nobody can see through it. */
 export function burning(a: Vec3, b: Vec3): boolean {
@@ -238,7 +246,10 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
   ];
   const side = Math.sign(Math.sin(yawTo(w.pos, from) - line)) || 1;
   const others = world.people.filter((q) => q.id !== w.id && q.state !== 'gone');
+  const fast = world.solids.filter((s) => !light(s) && s.id !== 'bonfire').map(bulky);
   let best: Take | null = null;
+  /** What that one was taken with, and how far off the nearer of them was. */
+  let eyes: { lens: Lens; first: number } | null = null;
 
   for (const turn of TURNS) {
     const yaw = line + turn;
@@ -326,11 +337,18 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
             const [tox, toy] = at(to);
             return d < lens.off(to) - 0.2 && crown > toy && Math.abs(x / d / tx - tox) < 0.42 / (d * tx);
           });
-          if (over || hides || d < first * 0.88) out.add(q.id);
+          // Nor may anybody make himself the biggest thing in it by standing in the middle.
+          const across = x / d / tx;
+          const looms = 1.9 / (2 * ty * d) > 0.7 && (across - wx) * (across - hx) < 0;
+          if (over || hides || looms || d < first * 0.88) out.add(q.id);
           else crowd++;
         }
         score += 0.035 * Math.min(4, crowd) - 0.05 * out.size;
         if (best && score <= best.score) continue;
+        // And what can't be asked, or carried, had better not be most of it.
+        score -= 0.9 * walled(fast, lens, first - 0.4);
+        if (best && score <= best.score) continue;
+        eyes = { lens, first };
         best = {
           witness: w.id,
           out,
@@ -350,11 +368,12 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
       }
     }
   }
-  if (best) {
+  if (best && eyes) {
     // And anything on the end of a pole or tied with string that has got between them.
     const to = [0.3, 1.2, 1.7].map((y) => ({ x: h.pos.x, y: h.pos.y + y, z: h.pos.z }));
     const things = world.solids.filter((s) => light(s) && s.id !== (prop.shape === 'standing' ? prop.solid : null)).map(bulky);
-    best.gone = between(things, best.pos, [...to, eye, { ...eye, y: eye.y - 0.5 }]).slice(0, 6).map((s) => s.id);
+    const gone = [...between(things, best.pos, [...to, eye, { ...eye, y: eye.y - 0.5 }]), ...front(things, eyes.lens, eyes.first)];
+    best.gone = [...new Set(gone.map((s) => s.id))].slice(0, 6);
   }
   return best;
 }

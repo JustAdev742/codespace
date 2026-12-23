@@ -707,51 +707,56 @@ export class FolkActor {
 const HERO_STYLE: Style = { walk: 1.35, run: 2.9, lift: 1, bounce: 1.15, sway: 0.8, wide: 1.15, toes: 0.16, tail: [0.62, 0.72] };
 
 /** How she holds herself while each lie is being looked for, and afterwards. */
+/** Which of them she needs both hands for. In the others she never lets go of it. */
+const OPEN: ReadonlySet<CryId | null> = new Set<CryId | null>(['wings', 'giant', 'arms', null]);
+
 function strikeAttitude(q: Pose, cry: CryId | null, t: number, st: number): void {
   const k = ramp(st, 0, 0.13);
   const quiver = Math.sin(t * 40) * 0.006;
   switch (cry) {
     case 'fire':
-      q.hips(0, -0.03, 0, -0.05);
-      q.spine(-0.2 * k);
-      q.head(-0.16, 0);
-      q.handL(0.56, 0.98 + 0.12 * k + quiver, 0.1, 0.5);
-      q.handR(-0.56, 0.98 + 0.12 * k - quiver, 0.1, 0.5);
+      // All her weight on the iron, and the other hand up where they can see it.
+      q.hips(-0.05, -0.05, 0, -0.05, 0.1, 0.05);
+      q.spine(-0.22 * k, -0.12, -0.1 * k);
+      q.head(-0.18, 0.05, 0.08);
+      q.handL(0.5, lerp(0.9, 1.36, k) + quiver, 0.02, 0.85);
       break;
     case 'wings':
       q.hips(0, 0.015, 0, -0.04);
-      q.spine(-0.16 * k);
-      q.head(-0.2, 0);
-      q.handL(0.5, 1.26 * k + 0.8 * (1 - k), -0.06, 0.8);
-      q.handR(-0.5, 1.26 * k + 0.8 * (1 - k), -0.06, 0.8);
+      q.spine(-0.2 * k);
+      q.head(-0.22, 0);
+      q.handL(0.62, lerp(0.8, 1.04, k), -0.24, 1);
+      q.handR(-0.62, lerp(0.8, 1.04, k), -0.24, 1);
       break;
     case 'horns':
-      q.hips(0, -0.09, -0.03, 0.12);
-      q.spine(0.3 * k);
-      q.head(0.34, 0);
-      q.handL(0.27, 1.24, 0.24, 0.9);
-      q.handR(-0.27, 1.24, 0.24, 0.9);
+      // A bull with somebody in front of it: head down, looking up, and one shoulder first.
+      q.hips(-0.03, -0.15, -0.05, 0.16, 0.22);
+      q.spine(0.32 * k, 0.1, -0.05);
+      q.head(0.12, -0.24, -0.06);
+      q.handL(0.46, 0.86, -0.22, 1.1);
       break;
     case 'giant':
-      q.hips(0, 0.01, 0.02, 0.02);
-      q.spine(0.1 * k);
-      q.head(0.12, 0);
-      q.handL(0.42, 1.34 + quiver, 0.18, 0.9);
-      q.handR(-0.42, 1.34 - quiver, 0.18, 0.9);
+      // What anybody does behind a candle.
+      q.hips(0, -0.04, 0.02, 0.04);
+      q.spine(0.14 * k);
+      q.head(0.02, 0);
+      q.handL(0.47, lerp(0.95, 1.2, k) + quiver, 0.24, 1.35);
+      q.handR(-0.47, lerp(0.95, 1.2, k) - quiver, 0.24, 1.35);
       break;
     case 'arms':
-      q.hips(0, -0.06, 0, 0);
-      q.spine(0.05);
-      q.head(0.05, 0);
-      q.handL(0.56, 0.96 + quiver * 2, 0.2, 0.6);
-      q.handR(-0.56, 0.96 - quiver * 2, 0.2, 0.6);
+      // One up, one down, and never quite still.
+      q.hips(0, -0.07, 0, 0, 0, 0.05);
+      q.spine(-0.04, 0, -0.1 * k);
+      q.head(0.02, 0, 0.1);
+      q.handL(0.55, lerp(0.95, 1.2, k) + quiver * 2, 0.12, 0.8);
+      q.handR(-0.58, 0.84 - quiver * 2, 0.16, 0.6);
       break;
     case 'crows':
-      q.hips(0, -0.07, -0.02, 0.06);
-      q.spine(0.16 * k);
-      q.head(0.06, 0, 0.18);
-      q.handL(0.54, 0.86, -0.16, 0.5);
-      q.handR(-0.54, 0.86, -0.16, 0.5);
+      // Low, with the skirt of her coat out to one side of her.
+      q.hips(-0.04, -0.12, -0.02, 0.08, 0.1, 0.06);
+      q.spine(0.18 * k, 0, -0.08);
+      q.head(0.02, 0, 0.2);
+      q.handL(0.58, lerp(0.8, 1.02, k), -0.14, 0.8);
       break;
     default: {
       // Nothing is coming, and she can tell.
@@ -1010,8 +1015,9 @@ export class HeroActor {
           q.snap = 2.1;
           strikeAttitude(q, this.aimFor, t, u);
           const shake = Math.exp(-u * 5) * Math.sin(u * 95) * 0.05;
-          q.shaft(-0.33, 0.715, 0.3, 0.02 + shake, -1, 0.03, 'none');
-          this.pose3(q);
+          // It is planted, and still ringing. Her weight is on it if she can spare the hand.
+          const open = OPEN.has(this.aimFor);
+          q.shaft(open ? -0.33 : -0.38, 0.715, 0.28, (open ? 0.02 : 0.1) + shake, -1, 0.03, open ? 'none' : 'right');
           this.swinging = 0;
         }
         break;
@@ -1168,15 +1174,17 @@ export class HeroActor {
       }
 
       case 'speak': {
-        // Iron on the shoulder, and a nod at the gate.
+        // Iron on the shoulder, a nod, and then an arm for the gate.
         const k = ramp(s, 0.1, 0.45);
+        const out = ramp(s, 1.2, 1.5);
         carry = 1;
         this.held = 1.2;
         q.hips(0.02, 0, 0, 0, 0.1);
         q.spine(-0.05);
-        q.head(0.06 + 0.16 * hump(s, 0.5, 0.9), this.look);
+        q.head(0.04 + 0.2 * hump(s, 0.45, 0.85), this.look, 0.09 * k);
+        q.shrug(0.5 * hump(s, 0.1, 0.6));
         q.shaft(-0.2, lerp(0.7, 0.9, k), 0.18, -0.2, 0.75, -0.6, 'right');
-        q.handL(lerp(0.3, 0.42, k), lerp(0.62, 0.92, k), lerp(0.06, 0.4, k), 0.4);
+        q.handL(lerp(0.3, 0.42, out), lerp(0.62, 0.94, out), lerp(0.06, 0.42, out), 0.4);
         wide = 0;
         brow = 0.2;
         break;
@@ -1233,9 +1241,4 @@ export class HeroActor {
   /** Which attitude to strike. Null for the awkward one. */
   aimFor: CryId | null = null;
 
-  private pose3(q: Pose): void {
-    // Hands were set by the attitude; the shaft must not call them back.
-    q.to[CHANNEL.holdL] = 0;
-    q.to[CHANNEL.holdR] = 0;
-  }
 }

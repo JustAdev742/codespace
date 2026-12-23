@@ -525,8 +525,8 @@ export class Show {
       return;
     }
     const clear = thornClear(this.cam.position, h.pos);
-    const want = clear < (w.value > 0.5 ? 0.3 : 0) ? 1 : 0;
-    w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1) : want;
+    const want = clear < (w.value > 0.5 ? 0.45 : 0.15) ? 1 : 0;
+    w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 9, 0, 1) : want;
   }
 
   /** Somebody standing between the camera and her gets holes in them. */
