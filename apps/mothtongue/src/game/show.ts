@@ -116,6 +116,7 @@ export class Show {
     this.cam.layers.enable(GOLD_LAYER);
     this.gold = new Gold(this.folk, this.heroes);
     this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })));
+    this.hoop.wall = this.set.wall;
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
     this.scene.add(this.gold.group, this.hoop.group, this.fx.group);
     this.gold.warm();
@@ -337,8 +338,6 @@ export class Show {
     const h = world.heroes[0];
     const told = this.told[0];
     if (this.due && h && told) {
-      night.uPixel.value = (2 * Math.tan((this.hoop.cam.fov * Math.PI) / 360)) / 208;
-      night.uSeen.value.w = night.uPeep.value.w = 0;
       this.hoop.take(this.r, this.scene, world, h, told);
       this.due = false;
     }

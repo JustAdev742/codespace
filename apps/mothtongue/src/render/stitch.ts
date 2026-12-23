@@ -86,6 +86,9 @@ vec3 satin(vec3 p, vec3 n, vec3 t, vec3 v, vec3 base, float sheen) {
   return base * light + shine * mix(base, vec3(1.0), 0.45) * sheen;
 }`;
 
+/** Thread that shines more than this is an eye. */
+const EYE = 3;
+
 const THREAD_VERT = /* glsl */ `
 attribute vec4 iPos;
 attribute vec4 iDir;
@@ -124,7 +127,9 @@ void main() {
     }
   }
   float gone = here ? 0.0 : since;
-  if (!here && since >= ${(PAST * STEP - 0.02).toFixed(2)}) {
+  // A sketch has no eyes: whoever is drawing puts those in themselves.
+  bool eye = uScale > 1.01 && iCol.w > ${EYE.toFixed(1)};
+  if (eye || (!here && since >= ${(PAST * STEP - 0.02).toFixed(2)})) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }

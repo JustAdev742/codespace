@@ -7,6 +7,7 @@ import { BONE, BONES, type Rest } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
+import { holding } from './rig.ts';
 
 const V3 = THREE.Vector3;
 const Q4 = THREE.Quaternion;
@@ -303,6 +304,15 @@ export class Body {
 
   boneMatrix(b: number): THREE.Matrix4 {
     return (this.bones[b] as THREE.Bone).matrixWorld;
+  }
+
+  /** Turned round on the spot, all of a piece, to have a picture taken. Call what comes back to undo it. */
+  face(yaw: number): () => void {
+    const undo = holding(this.bones);
+    const { x, y, z } = this.pos;
+    const turn = new THREE.Matrix4().makeRotationY(yaw - this.yaw).premultiply(new THREE.Matrix4().makeTranslation(x, y, z)).multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z));
+    for (const b of this.bones) b.matrixWorld.premultiply(turn);
+    return undo;
   }
 
   /** A joint in the world. */

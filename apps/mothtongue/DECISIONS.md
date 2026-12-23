@@ -57,7 +57,8 @@ One line each, newest last. Later plot is left out on purpose.
 - Crows give the lens a wide berth.
 - Three people talk at once, never more, and their words keep off her, off the giant and off each other. When a crowd starts to believe, only one in three says so out loud.
 - When a Cry comes true the stitched picture flies home to her, frame and all.
-- The first clank blows away whatever is left of the title.
+- The stitched pictures are drawn the way a person would remember it: never from the side, wings up, the whole giant with his arms out and no wall, crows against a silver sky. What they promise is still exactly what the Glimpse says.
+- The first clank blows away whatever is left of the title, and it goes up like moths instead of falling across her.
 - Being fooled gives people their courage back, a little, so an early panic isn't the end of a fight.
 - The first night is always the same one, and goes on from the title without a cut. The nights behind the title were picked because nobody walks in front of it.
 - The title sews itself while everybody is still being modelled, so it is also the loading bar.

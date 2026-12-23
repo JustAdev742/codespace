@@ -32,6 +32,12 @@ const FAN: readonly (readonly [number, number, number])[] = [
   [-1.74, 1.16, 1.12],
 ];
 
+/** Wings, for a picture of wings: root up, root back, elbow up, elbow back, wrist up, wrist back. */
+const RAISED = [0.6, 0.1, 0.12, 0.02, -0.2, 0.05] as const;
+/** A giant having its picture taken: how far behind her it stands, and how many times her size it is. */
+export const BEHIND = 2.4;
+const PORTRAIT = 4.1;
+
 /** How much of a legend is sewn on for this much belief: a flicker, solid, magnificent. */
 const SEWN = [0, 0.3, 0.46, 0.64, 0.8, 0.86, 0.9, 0.93, 0.96, 0.98, 1] as const;
 const sewn = (n: number): number => {
@@ -76,6 +82,8 @@ export class Told {
   private beat = 9;
   private slam: Slam | null = null;
   readonly giantAt = new V();
+  /** Where its eyes are, in the last picture of it. */
+  readonly eyes = [new V(), new V()] as const;
   private giantYaw = 0;
   private giantSize = 4;
   private giantHere = false;
@@ -112,6 +120,12 @@ export class Told {
       crows: [make(crowCloak(), this.bird.skeleton), make(crowRuff(), own)],
     };
     this.flock = Array.from({ length: FLOCK }, () => ({ p: new V(), v: new V(), q: new Q(), air: 1, flap: 0, go: null }));
+  }
+
+  /** A joint, where it was made. */
+  private joint(bone: number): THREE.Matrix4 {
+    const j = this.rest[bone] as THREE.Vector3;
+    return new M().makeTranslation(j.x, j.y, j.z);
   }
 
   /** Rest pose of the puppet, as somewhere on the living one. */
@@ -197,7 +211,6 @@ export class Told {
   }
 
   /** Dresses her as one thing, whole, for as long as it takes to draw a picture of it. */
-  private dressed: { as: CryId | null; at: number } = { as: null, at: -9 };
   dress(world: World, h: Hero, cry: CryId | null, eye: THREE.Vector3): () => void {
     const undo: (() => void)[] = [];
     // The plainer copy of her will do, at this size.
@@ -216,15 +229,21 @@ export class Told {
           undo.push(() => (e.group.visible = true));
         }
       }
-    // For the first picture of anything it has all had time to settle on her.
-    const settled = cry === this.dressed.as && this.clock - this.dressed.at < 0.5;
-    this.dressed = { as: cry, at: this.clock };
+    // Nobody is ever drawn from the side: she is looking at them, or she is walking away.
+    const to = yawTo(h.pos, eye);
+    const turned = wrap(this.body.yaw - to);
+    const back = Math.abs(turned) > Math.PI / 2 ? Math.PI : 0;
+    undo.push(this.body.face(to + back + clamp(wrap(turned - back), -0.35, 0.35)));
+    for (const r of [this.wing, this.arm, this.bird, this.horn, this.big]) undo.push(r.hold());
     if (cry === 'horns') this.horns(0.9);
-    if (cry === 'crows') undo.push(this.portrait(h, eye));
-    for (let i = settled ? 1 : 12; i > 0; i--) {
-      if (cry === 'wings') this.spread(world, h, 1 / 12, 0.9);
-      if (cry === 'arms') this.many(h, 1 / 12, 0.9);
-      if (cry === 'giant') this.loom(world, h, 1 / 6, 0.7);
+    if (cry === 'crows') this.portrait(h, eye);
+    if (cry === 'giant') this.behind(world, h, eye);
+    if (cry === 'wings') this.pin(RAISED, 0.5);
+    if (cry === 'arms') {
+      const was = this.reach.map((r) => ({ a: r.a.clone(), b: r.b.clone(), s: r.s }));
+      // Long enough for all of them to have settled.
+      for (let i = 0; i < 12; i++) this.many(h, 1 / 12, 0.9);
+      undo.push(() => this.reach.forEach((r, i) => Object.assign(r, was[i])));
     }
     return () => {
       for (const f of undo) f();
@@ -283,7 +302,11 @@ export class Told {
       this.fan[i] = (f * x + dt * v + dt * oo * (w[i] as number)) * det;
       this.fanV[i] = (v + oo * ((w[i] as number) - x)) * det;
     }
-    const F = this.fan;
+    this.pin(this.fan, k);
+  }
+
+  /** Puts the wings on her back, held like this. */
+  private pin(F: ArrayLike<number>, k: number): void {
     const back = this.on(BONE.chest, new M());
     this.wing.at(0).copy(back);
     const [a, b, c] = WING.joints;
@@ -347,8 +370,7 @@ export class Told {
   }
 
   /** Crows as anybody would draw them in a hurry: a few, big, black, all round her, every wing out. */
-  private portrait(h: Hero, eye: THREE.Vector3): () => void {
-    const was = this.bird.bones.map((b) => b.matrixWorld.clone());
+  private portrait(h: Hero, eye: THREE.Vector3): void {
     const to = new V(eye.x - h.pos.x, 0, eye.z - h.pos.z).normalize();
     const side = new V().crossVectors(UP, to);
     const m = new M();
@@ -367,7 +389,6 @@ export class Told {
       const lift = [0.8, 0.55, 0.3, 0.55][(step + i) % 4] as number;
       for (const k of [1, -1]) this.bird.at(i * 3 + (k > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, k * -0.12, k * lift)));
     }
-    return () => this.bird.bones.forEach((b, i) => b.matrixWorld.copy(was[i] as THREE.Matrix4));
   }
 
   private birds(h: Hero, dt: number): void {
@@ -455,6 +476,33 @@ export class Told {
   /** The giant, while there is one: where it stands and how high it goes. */
   get towering(): { x: number; y: number; z: number; high: number } | null {
     return this.worn === 'giant' && this.giantHere ? { x: this.giantAt.x, y: this.giantAt.y, z: this.giantAt.z, high: this.giantSize * 1.76 } : null;
+  }
+
+  /** For a picture of it: all of it, right behind her, and looking at whoever is looking. */
+  private behind(world: World, h: Hero, eye: THREE.Vector3): void {
+    const a = yawTo(eye, h.pos);
+    const x = h.pos.x + Math.sin(a) * BEHIND;
+    const z = h.pos.z + Math.cos(a) * BEHIND;
+    const root = new M().compose(new V(x, world.ground(x, z), z), new Q().setFromAxisAngle(UP, a + Math.PI), new V(PORTRAIT, PORTRAIT, PORTRAIT));
+    // Bent over whoever it is, with its arms up, as every child knows a giant stands.
+    root.multiply(new M().makeRotationX(0.1));
+    for (let i = 0; i < BONES; i++) this.big.at(i).copy(root).multiply(this.joint(i));
+    const turn = (b: number, of: number, m: THREE.Matrix4): void => {
+      const p = this.rest[b] as THREE.Vector3;
+      const q = this.rest[of] as THREE.Vector3;
+      this.big.at(b).copy(this.big.at(of)).multiply(new M().makeTranslation(p.x - q.x, p.y - q.y, p.z - q.z)).multiply(m);
+    };
+    turn(BONE.head, BONE.neck, new M().makeRotationX(0.12));
+    for (const [m, arm, fore, hand] of [
+      [1, BONE.armL, BONE.foreL, BONE.handL],
+      [-1, BONE.armR, BONE.foreR, BONE.handR],
+    ] as const) {
+      turn(arm, BONE.chest, new M().makeRotationZ(m * 0.8));
+      turn(fore, arm, new M().makeRotationZ(m * 1.05));
+      turn(hand, fore, new M().makeRotationZ(m * -0.5));
+    }
+    const j = this.rest[BONE.head] as THREE.Vector3;
+    this.eyes.forEach((e, i) => e.set((i ? 1 : -1) * 0.034 - j.x, 1.548 - j.y, 0.178 - j.z).applyMatrix4(this.big.at(BONE.head)));
   }
 
   private loom(world: World, h: Hero, dt: number, k: number): void {

@@ -7,8 +7,9 @@ import { eyeOf } from '../sim/knots.ts';
 import { TOO_FAR } from '../sim/glimpse.ts';
 import type { CryId, Hero, Person, World } from '../sim/types.ts';
 import { clamp, flat, forward, smooth } from '../sim/vec.ts';
+import { night } from './paint.ts';
 import { GOLD_LAYER } from './set.ts';
-import type { Told } from './told.ts';
+import { BEHIND, type Told } from './told.ts';
 
 const V = THREE.Vector3;
 const SIZE = 208;
@@ -18,10 +19,16 @@ const FRAME: Record<CryId | 'none', readonly [number, number]> = {
   fire: [3.5, 1.45],
   wings: [4.6, 1.75],
   horns: [3.5, 1.65],
-  giant: [8.4, 3.1],
+  giant: [9.6, 3.95],
   arms: [3.7, 1.55],
   crows: [3.8, 1.5],
   none: [2.7, 1.1],
+};
+
+/** What is behind her in the picture, when night won't do: lantern light on a wall, and the sky the birds went up into. */
+const GROUND: Partial<Record<CryId | 'none', readonly [number, number, number, number]>> = {
+  giant: [0.8, 0.46, 0.14, 1],
+  crows: [0.5, 0.56, 0.68, 1],
 };
 
 const VERT = /* glsl */ `
@@ -39,6 +46,8 @@ const FRAG = /* glsl */ `
 uniform sampler2D uPic;
 uniform highp sampler2D uFar;
 uniform vec4 uHer;
+uniform vec4 uGround;
+uniform vec4 uEyes;
 uniform float uRows;
 uniform float uDone;
 uniform float uLift;
@@ -60,20 +69,22 @@ vec3 pick(vec2 at, vec2 along) {
   }
   c /= 3.0;
   // Everybody draws the thing they saw, and hardly bothers with the rest. Behind her it goes to indigo.
-  float back = smoothstep(uHer.z + 1.2, uHer.z + uHer.w + 1.5, near);
+  float back = smoothstep(uHer.z, uHer.w, near);
   float m = max(c.r, max(c.g, c.b));
   float v = m / (m + 0.24) * 1.24;
   vec3 hue = c / max(m, 1e-3);
   hue = mix(vec3(dot(hue, vec3(0.33))), hue, 1.12);
   vec3 dull = mix(vec3(0.06, 0.085, 0.2), vec3(0.16, 0.2, 0.36), v);
+  // Or to something plain and bright, if what they saw was dark.
+  dull = mix(dull, uGround.rgb * mix(0.34, 1.0, clamp(0.72 + 0.3 * v - 0.62 * dot(at, at), 0.0, 1.0)), uGround.a);
   vec3 lit = max(vec3(0.0), hue) * floor(v * 8.0 + 0.5) / 8.0;
   // A line of dark thread round her, where the picture steps back.
   float step = 0.0;
   vec2 e = vec2(1.5 / 104.0, 0.0);
   float here = depthAt(at);
   step = max(max(depthAt(at + e.xy) - here, depthAt(at - e.xy) - here), max(depthAt(at + e.yx) - here, depthAt(at - e.yx) - here));
-  float edge = smoothstep(0.7, 1.4, step) * (1.0 - smoothstep(uHer.z + 1.0, uHer.z + 1.6, here));
-  vec3 out3 = mix(lit, mix(dull, lit, smoothstep(0.62, 0.95, v)), back);
+  float edge = smoothstep(0.7, 1.4, step) * (1.0 - smoothstep(uHer.z - 0.2, uHer.z + 0.4, here));
+  vec3 out3 = mix(lit, mix(dull, lit, smoothstep(0.62, 0.95, v) * (1.0 - uGround.a)), back);
   return mix(out3, vec3(0.012, 0.012, 0.028), edge * 0.85);
 }
 void main() {
@@ -107,6 +118,15 @@ void main() {
   float there = step(order, uDone * 1.02) * smoothstep(0.02, 0.2, ends * round);
   vec3 c = mix(cloth, thread, there);
   c *= 1.0 - 0.45 * (1.0 - uBare) * smoothstep(0.82, 1.0, r);
+  // Two knots, sewn on last, looking back.
+  for (int i = 0; i < 2; i++) {
+    vec2 to = (vAt - (i == 0 ? uEyes.xy : uEyes.zw)) / 0.036;
+    float d = length(to);
+    float turns = 0.82 + 0.26 * sin(atan(to.y, to.x) * 2.0 - d * 8.0 + float(i) * 2.0);
+    vec3 knot = vec3(1.3, 1.0, 0.36) * (0.3 + 0.9 * sqrt(max(0.0, 1.0 - d * d))) * turns;
+    float sewn = step(0.55, uDone);
+    c = mix(c * (1.0 - 0.75 * sewn * smoothstep(1.9, 1.0, d)), knot, sewn * smoothstep(1.0, 0.85, d));
+  }
   if (uBare > 0.5) {
     // Straight on to the linen: no cloth of its own, and a cord round the edge when it is finished.
     float turn = atan(vAt.y, vAt.x) / 6.2831853;
@@ -127,7 +147,7 @@ const satin = (from: THREE.WebGLRenderTarget): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
-    uniforms: { uPic: { value: from.texture }, uFar: { value: from.depthTexture }, uHer: { value: new THREE.Vector4(0.4, 260, 8, 3) }, uRows: { value: 52 }, uDone: { value: 0 }, uLift: { value: 1 }, uBare: { value: 0 } },
+    uniforms: { uPic: { value: from.texture }, uFar: { value: from.depthTexture }, uHer: { value: new THREE.Vector4(0.4, 260, 9.2, 12.5) }, uGround: { value: new THREE.Vector4() }, uEyes: { value: new THREE.Vector4(9, 9, 9, 9) }, uRows: { value: 52 }, uDone: { value: 0 }, uLift: { value: 1 }, uBare: { value: 0 } },
   });
 
 /** One picture taken out of the hoop and kept. */
@@ -157,6 +177,8 @@ export class Hoop {
   /** A scrap of cloth pinned to the bottom of it, with the key that rings the Tongue. */
   private readonly tag = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 4), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35 }));
   private tagOn = false;
+  /** The wall her shadow falls on. Nobody who has seen a giant remembers a wall. */
+  wall: THREE.Object3D | null = null;
 
   constructor(wood: THREE.Mesh) {
     wood.layers.set(GOLD_LAYER);
@@ -311,8 +333,8 @@ export class Hoop {
     const look = new V(h.pos.x, h.pos.y + this.wide.y, h.pos.z);
     if (this.cry === 'giant') {
       const f = forward(Math.atan2(h.pos.x - e.x, h.pos.z - e.z));
-      look.x += f.x * 2;
-      look.z += f.z * 2;
+      look.x += f.x * BEHIND;
+      look.z += f.z * BEHIND;
     }
     this.cam.position.set(e.x, e.y, e.z);
     this.cam.lookAt(look);
@@ -323,7 +345,10 @@ export class Hoop {
     // How far off she is, and how far behind her the thing they are taking her for.
     const prop = world.props.find((p) => p.cry === this.cry && p.on);
     const gap = prop && prop.shape !== 'sky' ? Math.hypot(prop.x - h.pos.x, prop.z - h.pos.z) : 3;
-    this.pic.uniforms.uHer!.value.set(this.cam.near, this.cam.far, this.cam.position.distanceTo(new V(h.pos.x, h.pos.y + 1, h.pos.z)), this.cry === 'giant' ? 7 : clamp(gap, 2, 5));
+    const off = this.cam.position.distanceTo(new V(h.pos.x, h.pos.y + 1, h.pos.z));
+    const giant = this.cry === 'giant';
+    this.pic.uniforms.uHer!.value.set(this.cam.near, this.cam.far, off + (giant ? BEHIND + 1 : 1.2), off + (giant ? BEHIND + 1.4 : clamp(gap, 2, 5) + 1.5));
+    (this.pic.uniforms.uGround!.value as THREE.Vector4).set(...(GROUND[this.cry ?? 'none'] ?? [0, 0, 0, 0]));
   }
 
   /** The moment it came true, seen by the one who said so, to be looked at when the night is over. */
@@ -336,6 +361,8 @@ export class Hoop {
     this.take(r, scene, world, h, told, to);
     const m = satin(to);
     (m.uniforms.uHer!.value as THREE.Vector4).copy(this.pic.uniforms.uHer!.value as THREE.Vector4);
+    (m.uniforms.uEyes!.value as THREE.Vector4).copy(this.pic.uniforms.uEyes!.value as THREE.Vector4);
+    (m.uniforms.uGround!.value as THREE.Vector4).copy(this.pic.uniforms.uGround!.value as THREE.Vector4);
     m.uniforms.uRows!.value = 86;
     m.uniforms.uLift!.value = 1.35;
     m.uniforms.uBare!.value = 1;
@@ -357,12 +384,31 @@ export class Hoop {
   take(r: THREE.WebGLRenderer, scene: THREE.Scene, world: World, h: Hero, told: Told, to = this.target): void {
     this.aim(world, h);
     const undress = told.dress(world, h, this.cry, this.cam.position);
+    if (this.wall) this.wall.visible = this.cry !== 'giant';
+    const eyes = this.pic.uniforms.uEyes!.value as THREE.Vector4;
+    eyes.set(9, 9, 9, 9);
+    if (this.cry === 'giant') {
+      const [a, b] = told.eyes.map((e) => e.clone().project(this.cam)) as [THREE.Vector3, THREE.Vector3];
+      // However small it is drawn, there are two of them.
+      const out = Math.max(0.054, Math.abs(b.x - a.x) / 2);
+      eyes.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
+    }
     const auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
+    // The holes worn in things are for the player to see through, and this is not the player looking.
+    const seen = night.uSeen.value.w;
+    const peep = night.uPeep.value.w;
+    const pixel = night.uPixel.value;
+    night.uSeen.value.w = night.uPeep.value.w = 0;
+    night.uPixel.value = (2 * Math.tan((this.cam.fov * Math.PI) / 360)) / to.height;
     r.setRenderTarget(to);
     r.clear();
     r.render(scene, this.cam);
     r.shadowMap.autoUpdate = auto;
+    night.uSeen.value.w = seen;
+    night.uPeep.value.w = peep;
+    night.uPixel.value = pixel;
+    if (this.wall) this.wall.visible = true;
     undress();
   }
 }

@@ -125,6 +125,7 @@ const LAMP = 19;
 
 export class FieldSet {
   readonly group = new THREE.Group();
+  readonly wall: THREE.Mesh;
   readonly moon: THREE.DirectionalLight;
   readonly fire: THREE.PointLight;
   readonly lamp: THREE.SpotLight;
@@ -177,7 +178,6 @@ export class FieldSet {
     const still: Put[] = [
       put('wain', wainAt.x, wainAt.z, wainAt.yaw),
       put('bale', bale.x, bale.z, bale.yaw),
-      put('gable', wall.x, wall.z, wall.yaw),
       put('gatepost', p1.x, p1.z, gateA),
       put('gatepost', p2.x, p2.z, gateA + 2.4, { size: 0.94 }),
       // The gate stands open, out of the way of anyone in a hurry.
@@ -203,7 +203,8 @@ export class FieldSet {
       still.push(put('stone', x, z, a * 5, { size: 0.35 + hash(i + 370) * 0.75, y: ground(x, z) - 0.03 }));
     }
     const base = paint({ key: 'still' });
-    g.add(...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, 0.4)], 1, paint({ key: 'tree', felled: true })));
+    this.wall = slices([put('gable', wall.x, wall.z, wall.yaw)], 1, base)[0] as THREE.Mesh;
+    g.add(this.wall, ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, 0.4)], 1, paint({ key: 'tree', felled: true })));
 
     const ringR = FIELD + 0.75;
     const walls: Put[] = [];
