@@ -1,6 +1,7 @@
 // The whole evening: the title being sewn while the clay dries, the field, stopping, and what was said.
 
 import * as THREE from 'three';
+import { Sound } from '../audio/sound.ts';
 import { Input, type Nav } from '../input/input.ts';
 import { night as light } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
@@ -18,7 +19,7 @@ import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { makeCast } from './cast.ts';
-import { Night, type Listener } from './night.ts';
+import { Night } from './night.ts';
 import { Show, type Shot } from './show.ts';
 
 export type Stage = 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
@@ -50,10 +51,7 @@ export class Game {
   readonly set: Settings = readSettings();
   night: Night | null = null;
   show: Show | null = null;
-  /** Anybody who wants to hear what happens. */
-  readonly ears: Listener[] = [];
-  onStage: (s: Stage) => void = () => undefined;
-  onSettings: (s: Settings) => void = () => undefined;
+  readonly sound = new Sound();
   private readonly r: THREE.WebGLRenderer;
   private readonly print: Print;
   /** Just the cloth, with things lying on it. */
@@ -104,7 +102,10 @@ export class Game {
     this.over.updateMatrixWorld(true);
     this.cloth.background = new THREE.Color(1.3, 1.2, 0.95);
     this.cloth.add(this.title.group, this.album.group);
-    this.album.onSew = (cry, n) => this.onSew(cry, n);
+    this.album.onSew = (cry, n) => this.sound.sew(cry, n);
+    this.album.onLine = (told) => this.sound.closing(told);
+    this.menu.onMove = () => this.sound.move();
+    this.menu.onPick = () => this.sound.choose();
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('keydown', () => this.album.skip());
     window.addEventListener('pointerdown', () => this.album.skip());
@@ -116,8 +117,6 @@ export class Game {
     this.input.onDevice = () => this.tag();
     this.apply();
   }
-
-  onSew: (cry: string, n: number) => void = () => undefined;
 
   /** How many real pixels to draw. */
   private pixels(): { w: number; h: number } {
@@ -147,12 +146,12 @@ export class Game {
   private apply(): void {
     this.input.speed = 0.35 + this.set.look * 0.13;
     this.input.flip = this.set.flip;
-    this.onSettings(this.set);
+    this.sound.settings(this.set.sound, this.set.music);
   }
 
   private to(s: Stage): void {
     this.stage = s;
-    this.onStage(s);
+    this.sound.to(s);
   }
 
   /** Mixes the paint, sews the title, sculpts everybody, and opens. */
@@ -181,6 +180,7 @@ export class Game {
     const { night, show } = this;
     if (!night || !show) return;
     night.again(this.seed, true);
+    this.sound.again();
     night.shot = () => titleShot(this.t);
     this.album.clear();
     this.words.clear();
@@ -296,6 +296,7 @@ export class Game {
     this.album.clear();
     this.words.clear();
     night.again(this.seed);
+    this.sound.again();
     this.hold();
     this.linen = 0;
     this.opened = 9;
@@ -332,7 +333,7 @@ export class Game {
   }
 
   private hear(world: World, e: SimEvent): void {
-    for (const l of this.ears) l.event(world, e);
+    this.sound.event(world, e);
     switch (e.type) {
       case 'cry':
         this.crier = e.shouter;
@@ -424,6 +425,7 @@ export class Game {
     u.uKeep.value = stage === 'album' ? album.near : hung ? title.keep : 0;
     u.uLinen.value = Math.max(show?.fx.linen ?? 0, 0.8 * this.linen);
     u.uDrain.value = 0.7 * this.linen;
+    this.listen(dt);
     if (!draw) return;
     if (whole) {
       u.uTime.value = light.uTime.value = this.t;
@@ -436,6 +438,16 @@ export class Game {
       print.print(this.over);
     } else if (show && night) show.draw(night.world);
     this.pace(real);
+  }
+
+  private readonly way = new THREE.Vector3();
+  private listen(dt: number): void {
+    const { night, show } = this;
+    if (!night || !show) return;
+    const c = show.cam;
+    c.getWorldDirection(this.way);
+    const h = night.hero.pos;
+    this.sound.frame(night.world, { x: c.position.x, z: c.position.z, yaw: Math.atan2(this.way.x, this.way.z), hx: h.x, hz: h.z }, dt);
   }
 
   /** Draws fewer pixels if this machine is struggling, and more again if it was only a hiccup. */

@@ -13,6 +13,8 @@ import { closing, trusted } from './witness.ts';
 
 const FAR = 3.2;
 const MOST = 6;
+/** One picture to a bar. */
+const EACH = 1.5;
 
 interface Page {
   cry: CryId;
@@ -28,12 +30,16 @@ export class Album {
   readonly near = FAR + 0.5;
   /** One more picture is being sewn. */
   onSew: (cry: CryId, n: number) => void = () => undefined;
+  /** The last line is being sewn. */
+  onLine: (told: boolean) => void = () => undefined;
   private pages: Page[] = [];
   private figures: HTMLElement[] = [];
   private last: HTMLElement | null = null;
   private words: { night: number; line: string } | null = null;
   private t = -1;
   private sewn = 0;
+  private told = false;
+  private lined = false;
 
   constructor() {
     this.el.style.cssText = 'position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden';
@@ -71,7 +77,7 @@ export class Album {
   }
 
   private get length(): number {
-    return 0.35 + this.pages.length * 1.15 + 1.1;
+    return 0.35 + this.pages.length * EACH + 1.2;
   }
 
   skip(): void {
@@ -89,6 +95,8 @@ export class Album {
     for (const p of this.pages) this.group.add(p.keep.mesh);
     this.t = 0;
     this.sewn = 0;
+    this.lined = false;
+    this.told = world.ending === 'told';
     this.layout();
   }
 
@@ -136,18 +144,22 @@ export class Album {
     const unit = high / innerHeight;
     this.pages.forEach((p, i) => {
       const { x, y, d } = this.place(i);
-      const from = 0.35 + i * 1.15;
+      const from = 0.35 + i * EACH;
       if (this.t > from && this.sewn <= i) {
         this.sewn = i + 1;
-        this.onSew(p.cry, i);
+        if (this.t < from + 0.5) this.onSew(p.cry, i);
       }
       const m = p.keep.mesh;
       m.position.set((x - innerWidth / 2) * unit, (innerHeight / 2 - y) * unit, -FAR);
       m.scale.setScalar(d * unit);
-      m.material.uniforms.uDone!.value = smooth((this.t - from) / 1.05);
+      m.material.uniforms.uDone!.value = smooth((this.t - from) / 1.35);
       const f = this.figures[i];
-      if (f && this.t > from + 0.55) f.style.opacity = '1';
+      if (f && this.t > from + 0.7) f.style.opacity = '1';
     });
-    if (this.last && this.t > this.length - 1) this.last.style.opacity = '1';
+    if (this.last && this.t > this.length - 1) {
+      this.last.style.opacity = '1';
+      if (!this.lined) this.onLine(this.told);
+      this.lined = true;
+    }
   }
 }

@@ -8,3 +8,4 @@ if (scene === 'bonfire') void import('./scenes/bonfire.ts').then((m) => m.bonfir
 if (scene === 'night') void import('./scenes/night.ts').then((m) => m.nightScene(q));
 if (scene === 'samples') void import('./scenes/samples.ts').then((m) => m.samples());
 if (scene === 'titleart') void import('./scenes/titleart.ts').then((m) => m.titleArt(q));
+if (scene === 'tape') void import('./scenes/tape.ts').then((m) => m.openTape());
