@@ -2,8 +2,12 @@
 
 namespace sh {
 
-v3 toAxes(int axes, v3 v) { return axes == kYUp || axes == kGodot ? v3{v.x, v.z, -v.y} : axes == kYUpLeft || axes == kUnity ? v3{v.x, v.z, v.y} : axes == kUnreal ? v3{v.x, -v.y, v.z} : v; }
-v3 fromAxes(int axes, v3 v) { return axes == kYUp || axes == kGodot ? v3{v.x, -v.z, v.y} : axes == kYUpLeft || axes == kUnity ? v3{v.x, v.z, v.y} : axes == kUnreal ? v3{v.x, -v.y, v.z} : v; }
+v3 toAxes(int axes, v3 v) {
+  switch (axes) { case kYUp: return {v.x, v.z, -v.y}; case kYUpLeft: return {v.x, v.z, v.y}; case kUnreal: return {v.x, -v.y, v.z}; case kUnity: return {-v.y, v.z, v.x}; case kGodot: return {v.y, v.z, v.x}; default: return v; }
+}
+v3 fromAxes(int axes, v3 v) {
+  switch (axes) { case kYUp: return {v.x, -v.z, v.y}; case kYUpLeft: return {v.x, v.z, v.y}; case kUnreal: return {v.x, -v.y, v.z}; case kUnity: return {v.z, -v.x, v.y}; case kGodot: return {v.z, v.x, v.y}; default: return v; }
+}
 
 namespace {
 

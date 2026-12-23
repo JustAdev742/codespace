@@ -117,6 +117,29 @@ TEST(capi, a_crash_reaches_the_host) {
   sh_vehicle_deform(h.w, car, f, 1, after.data(), nullptr, idx.data()); moved = 0; for (int i = 0; i < n; ++i) moved = std::max(moved, dist(&before[3 * i], &after[3 * i])); METRIC("shift left after the repair", moved * 1000, 0, 3, "mm"); sh_fit_destroy(h.w, f);
 }
 
+// A mesh in the axes of each engine comes back as it went in, its fronts are where that engine looks for them, and a crash shortens it along that engine's forward axis.
+TEST(capi, meshes_in_every_engines_axes) {
+  struct { int axes; const char* name; int at[3]; float sign[3]; float scale; bool turn; float front; int forward; } const all[] = {      // engine axis i = sign * core axis at[i]; front: sign of ((b - a) x (c - a)) . n for a visible face
+      {SH_AXES_Z_UP, "core", {0, 1, 2}, {1, 1, 1}, 1, false, 1, 0}, {SH_AXES_Y_UP, "three.js", {0, 2, 1}, {1, 1, -1}, 1, false, 1, 0}, {SH_AXES_Y_UP_LEFT, "Babylon.js", {0, 2, 1}, {1, 1, 1}, 1, false, -1, 0},
+      {SH_AXES_UNREAL, "Unreal", {0, 1, 2}, {1, -1, 1}, 100, false, -1, 0}, {SH_AXES_UNITY, "Unity", {1, 2, 0}, {-1, 1, 1}, 1, true, 1, 2}, {SH_AXES_GODOT, "Godot", {1, 2, 0}, {1, 1, 1}, 1, true, -1, 2}};
+  Host h; const float X = 20, v[] = {X, -20, -1, X, 20, -1, X, 20, 6, X, -20, 6}; const int32_t t[] = {0, 2, 1, 0, 3, 2}; sh_world_add_mesh(h.w, nullptr, v, 4, t, 2, nullptr, SH_CONCRETE); const int car = h.cars[0];
+  sh_mesh b; sh_vehicle_type_body_mesh(h.types[0], &b); const int n = b.vertex_count; struct Try { sh_fit* f; std::vector<float> p; std::vector<int32_t> i; float nose; }; std::vector<Try> tries;
+  for (const auto& e : all) {
+    Try r{nullptr, std::vector<float>(3 * n), std::vector<int32_t>(b.indices, b.indices + b.index_count), -1e9f}; for (int i = 0; i < n; ++i) for (int k = 0; k < 3; ++k) r.p[3 * i + k] = e.sign[k] * e.scale * b.positions[3 * i + e.at[k]];
+    if (e.turn) for (size_t i = 0; i < r.i.size(); i += 3) std::swap(r.i[i + 1], r.i[i + 2]);
+    r.f = sh_fit_mesh(h.w, h.types[0], e.axes, r.p.data(), n, r.i.data(), b.index_count / 3, nullptr); CHECK(r.f != nullptr); std::vector<float> out(3 * n), nrm(3 * n); std::vector<int32_t> idx(b.index_count);
+    sh_vehicle_deform(h.w, car, r.f, 1, out.data(), nrm.data(), idx.data()); CHECK(idx == r.i); float off = 0; int good = 0, faces = 0;
+    for (int i = 0; i < 3 * n; ++i) off = std::max(off, std::fabs(out[i] - r.p[i]) / e.scale); for (int i = 0; i < n; ++i) r.nose = std::max(r.nose, out[3 * i + e.forward] / e.scale);
+    for (size_t i = 0; i < idx.size(); i += 3) { const float *A = &out[3 * idx[i]], *B = &out[3 * idx[i + 1]], *C = &out[3 * idx[i + 2]], *N = &nrm[3 * idx[i]], u[3] = {B[0] - A[0], B[1] - A[1], B[2] - A[2]}, w[3] = {C[0] - A[0], C[1] - A[1], C[2] - A[2]};
+      const float s = N[0] * (u[1] * w[2] - u[2] * w[1]) + N[1] * (u[2] * w[0] - u[0] * w[2]) + N[2] * (u[0] * w[1] - u[1] * w[0]); if (std::fabs(s) > 1e-9f * e.scale * e.scale) { ++faces; good += s * e.front > 0; } }
+    char m[64]; std::snprintf(m, sizeof m, "%s: farthest vertex at rest", e.name); METRIC(m, off * 1000, 0, 3, "mm"); std::snprintf(m, sizeof m, "%s: fronts seen", e.name); METRIC(m, 100.0 * good / faces, 97, 100, "%"); tries.push_back(std::move(r));
+  }
+  double p[3] = {8, 0, 0}; const float fast[3] = {18, 0, 0}; sh_vehicle_place(h.w, car, p, nullptr, fast); sh_world_step_fixed(h.w, 500);
+  for (size_t j = 0; j < tries.size(); ++j) {
+    std::vector<float> out(3 * n); sh_vehicle_deform(h.w, car, tries[j].f, 1, out.data(), nullptr, nullptr); float nose = -1e9f; for (int i = 0; i < n; ++i) nose = std::max(nose, out[3 * i + all[j].forward] / all[j].scale); char m[64];
+    std::snprintf(m, sizeof m, "%s: nose shorter by", all[j].name); METRIC(m, tries[j].nose - nose, 0.2, 1.2, "m"); sh_fit_destroy(h.w, tries[j].f); }
+}
+
 // A push at the centre of mass moves the car by F t / m, and nothing else pushes it.
 TEST(capi, add_force_is_a_force) {
   Host h; const int car = h.cars[0]; sh_world_set_gravity(h.w, 0, 0, 0); double p[3] = {0, 0, 5}; sh_vehicle_place(h.w, car, p, nullptr, nullptr); sh_world_step_fixed(h.w, 1); sh_vehicle_info I; sh_vehicle_type_info(h.types[0], &I);

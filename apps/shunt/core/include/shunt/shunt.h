@@ -145,8 +145,15 @@ SH_API void sh_vehicle_type_body_mesh(const sh_vehicle_type* t, sh_mesh* out);
 SH_API void sh_vehicle_type_wheel_mesh(const sh_vehicle_type* t, int wheel, sh_mesh* out);
 
 /* Render meshes that bend with the car: the generated body, or your own model. Positions are in vehicle axes, in the
- * convention of your engine. Unreal's are centimetres. */
-enum { SH_AXES_Z_UP, SH_AXES_Y_UP /* three.js */, SH_AXES_Y_UP_LEFT /* Babylon.js */, SH_AXES_UNREAL, SH_AXES_UNITY /* as Babylon.js, triangles turned round */, SH_AXES_GODOT /* as three.js, triangles turned round */ };
+ * convention of your engine: where the core's forward x, left y and up z go, and which side of a triangle is its front. */
+enum {
+  SH_AXES_Z_UP,          /* the core's own: ( x,  y,  z), counter-clockwise fronts */
+  SH_AXES_Y_UP,          /* three.js:       ( x,  z, -y), right-handed */
+  SH_AXES_Y_UP_LEFT,     /* Babylon.js:     ( x,  z,  y), left-handed */
+  SH_AXES_UNREAL,        /* Unreal:         ( x, -y,  z), left-handed, centimetres */
+  SH_AXES_UNITY,         /* Unity:          (-y,  z,  x), left-handed, a car looks along z */
+  SH_AXES_GODOT          /* Godot:          ( y,  z,  x), right-handed, a car looks along z as models do there */
+};
 typedef struct sh_fit sh_fit;
 SH_API sh_fit* sh_fit_body(sh_world* w, const sh_vehicle_type* t, int axes);
 /* panels: one SH_PANEL_* per vertex, -1 or NULL to have them found from the generated body. */
