@@ -8,6 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+option(SHUNT_THREADS "Browser build: shared memory and worker threads, for pages that are cross-origin isolated" OFF)
 if(EMSCRIPTEN)
   set(SHUNT_TESTS_DEFAULT OFF)
 else()
@@ -27,7 +28,7 @@ else()
     -ffp-contract=off -fno-math-errno -fno-trapping-math)
   set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
   if(EMSCRIPTEN)
-    target_compile_options(shunt_flags INTERFACE -msimd128)
+    target_compile_options(shunt_flags INTERFACE -msimd128 $<$<BOOL:${SHUNT_THREADS}>:-pthread>)
   elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     target_compile_options(shunt_flags INTERFACE -msse4.1 -mpopcnt)
   endif()
@@ -64,14 +65,16 @@ if(Python3_FOUND)
 endif()
 
 if(EMSCRIPTEN)
-  # The browser build: one ES module plus shunt.wasm. SHUNT_THREADS builds the pthread variant.
-  option(SHUNT_THREADS "Build the threaded browser module" OFF)
+  # The browser build: one ES module plus shunt.wasm.
   add_executable(shunt_web core/web/web.cpp)
   target_link_libraries(shunt_web PRIVATE shunt)
-  set_target_properties(shunt_web PROPERTIES OUTPUT_NAME "shunt${SHUNT_WEB_SUFFIX}" SUFFIX ".mjs")
+  set_target_properties(shunt_web PROPERTIES OUTPUT_NAME "$<IF:$<BOOL:${SHUNT_THREADS}>,shunt-mt,shunt>" SUFFIX ".mjs")
   target_link_options(shunt_web PRIVATE -O3 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576 -sMALLOC=emmalloc -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,HEAPF64,HEAP32,HEAPU32
     -sEXPORTED_FUNCTIONS=_malloc,_free)
+  if(SHUNT_THREADS)   # the page says how many workers to start, before the module is up
+    target_link_options(shunt_web PRIVATE -pthread "-sPTHREAD_POOL_SIZE=Module['threads']" -sDEFAULT_PTHREAD_STACK_SIZE=1048576 -Wno-pthreads-mem-growth)
+  endif()
 endif()
 
 file(GLOB BASE_SRC CONFIGURE_DEPENDS baseline/*.cpp)

@@ -200,9 +200,9 @@ void Vehicle::touchWorld(const World& w) {
           if (sphere) { rouse(n0); continue; }
           const Hold q = holdOf(j); for (int k = 0; k < q.n; ++k) rouse(q.node[k]);
         } else if (skTri[j] < 0 || -low < skBest[j]) {
-          if (skTri[j] >= 0 && corner(T, soup.t[skTri[j]])) { skTri2[j] = skTri[j]; skGap2[j] = minf(skGap[j], -1e-6f); }
+          if (sphere && skTri[j] >= 0 && corner(T, soup.t[skTri[j]])) { skTri2[j] = skTri[j]; skGap2[j] = minf(skGap[j], -1e-6f); }
           skBest[j] = -low; skTri[j] = (int16_t)t; skGap[j] = d;
-        } else if (d < skGap2[j] && corner(T, soup.t[skTri[j]])) { skTri2[j] = (int16_t)t; skGap2[j] = minf(d, -1e-6f); }
+        } else if (sphere && d < skGap2[j] && corner(T, soup.t[skTri[j]])) { skTri2[j] = (int16_t)t; skGap2[j] = minf(d, -1e-6f); }
       }
     }
   }
@@ -216,7 +216,7 @@ void Vehicle::touchWorld(const World& w) {
   }
   for (int k = 0; k < nBare; ++k) {                                            // structure that has come through the skin
     const int i = n4 + k; NodeState& N = node[bare[k]]; if (farOut[i]) continue;
-    N.touch = skTri[i] >= 0 || skTri2[i] >= 0; if (skTri[i] < 0) N.pressed = 0;
+    N.touch = skTri[i] >= 0 || skTri2[i] >= 0; sortMemory(N, skTri[i] < 0 ? nullptr : &triAt(skTri[i]), further(i) ? &triAt(skTri2[i]) : nullptr);
     if (skTri[i] >= 0 && !nodeHit(w, bare[k], {px[i], py[i], pz[i]}, pr[i], skTri[i], skGap[i])) break;
     if (further(i) && !nodeHit(w, bare[k], {px[i], py[i], pz[i]}, pr[i], skTri2[i], skGap2[i], true)) break;
   }
@@ -240,9 +240,18 @@ bool Vehicle::skinHit(const World& w, int i, v3 p, int tri, float gap, bool seco
   o->k = kc; o->Fy = q.Fy * paneLeft(i); o->room = q.depth - len(dent[i]);     // the panel gives way until it rests on the frame behind it
   o->damp = kc * (o->asleep ? (vn < 0 ? 0.004f : 0.014f) : 0.0003f); o->mu = 0.45f * grip(w, T); return true;
 }
+// What a node has pressed into the two surfaces it may touch belongs to these surfaces, whichever of them is found first.
+void Vehicle::sortMemory(NodeState& N, const Tri* hit, const Tri* next) const {
+  if (N.pressed2 > 0) {
+    const auto its = [&](const Tri* T) { return T && dot(T->n, N.side) > 0.7f; };
+    if (!its(next)) { if (its(hit)) { const float p = N.pressed; N.pressed = N.pressed2; N.pressed2 = p; } else N.pressed2 = 0; }
+  }
+  if (!hit) N.pressed = 0;
+  if (next) N.side = next->n; else N.pressed2 = 0;
+}
 bool Vehicle::nodeHit(const World& w, int n, v3 p, float radius, int tri, float gap, bool second) {
   const Tri& T = triAt(tri); NodeState& N = node[n]; const v3 at = p - T.n * radius; Contact* o = newContact(kNodeWorld, n, T.n, at); if (!o) return false;
-  const Body3 b = bodyOf(n); const v3 r = at - b.p; o->a.add(b.blk, r, 1); o->v0 = b.v + cross(b.w, r) - surfaceVelocity(w, *s, T, at); o->tri = (int16_t)tri; onBody(*o, w, T); rest(*o, second ? gap : gap - dot(o->v0, T.n) * wk.h, &N.pressed); o->second = second;
+  const Body3 b = bodyOf(n); const v3 r = at - b.p; o->a.add(b.blk, r, 1); o->v0 = b.v + cross(b.w, r) - surfaceVelocity(w, *s, T, at); o->tri = (int16_t)tri; onBody(*o, w, T); rest(*o, second && gap > 0 ? gap : gap - dot(o->v0, T.n) * wk.h, second ? &N.pressed2 : &N.pressed);
   o->k = 2.5e6f * wk.strong; o->Fy = 1.6e5f * wk.strong; o->room = 0.4f * m->frame.nodes[n].r - N.crush; o->hard = kSolid * wk.strong; o->from = o->Fy / o->k; o->asleep = N.cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = 0.45f * grip(w, T);
   if (const float mass = lump[b.blk].mass; mass > 0) o->damp = maxf(o->damp, 0.6f * std::sqrt(o->k * mass));      // bounces back at about a third of its speed
   return true;
@@ -268,8 +277,8 @@ v3 Vehicle::nearest(const World& w, int id, const TriSoup& soup, float r, int& h
     if (low >= 0 && d0 < gap2 && inside(T, p - T.a - T.n * d, 0.002f)) { gap2 = d0; next = t; }
     if (low >= 0 || (d0 < -0.12f - r && !(in && d0 > -0.6f))) continue;
     if (!inside(T, d0 > 0 ? p - T.a + v * (d / -vn) : p - T.a - T.n * d, 0.002f)) continue;
-    if (-low > best) { if (d < gap2 && corner(T, soup.t[hit])) { next = t; gap2 = minf(d, -1e-6f); } continue; }
-    if (hit >= 0 && corner(T, soup.t[hit])) { next = hit; gap2 = minf(gap, -1e-6f); }
+    if (-low > best) { if (id >= 0 && d < gap2 && corner(T, soup.t[hit])) { next = t; gap2 = minf(d, -1e-6f); } continue; }
+    if (id >= 0 && hit >= 0 && corner(T, soup.t[hit])) { next = hit; gap2 = minf(gap, -1e-6f); }
     best = -low; hit = t; gap = d;
   }
   if (hit >= 0 && next >= 0 && !other(soup.t[hit], soup.t[next], gap2)) next = -1;
@@ -277,7 +286,7 @@ v3 Vehicle::nearest(const World& w, int id, const TriSoup& soup, float r, int& h
 }
 bool Vehicle::touchAt(const World& w, int id, v3 p, float r, int first, int hit, float gap, int next, float gap2) {
   const int i = -1 - id; const bool any = hit >= 0 || next >= 0;
-  if (id < 0) { skinIn[i] = (uint8_t)((skinIn[i] & 2) | any); if (hit < 0) pressed[i] = 0; } else { node[id].touch = any; if (hit < 0) node[id].pressed = 0; }
+  if (id < 0) { skinIn[i] = (uint8_t)((skinIn[i] & 2) | any); if (hit < 0) pressed[i] = 0; } else { node[id].touch = any; sortMemory(node[id], hit < 0 ? nullptr : &triAt(first + hit), next < 0 ? nullptr : &triAt(first + next)); }
   if (hit >= 0 && (id < 0 ? !skinHit(w, i, p, first + hit, gap) : !nodeHit(w, id, p, r, first + hit, gap))) return false;
   return next < 0 || (id < 0 ? skinHit(w, i, p, first + next, gap2, true) : nodeHit(w, id, p, r, first + next, gap2, true));
 }

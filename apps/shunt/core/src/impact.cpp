@@ -122,7 +122,7 @@ void beamsForce(BeamBatch& B, NodeRow* nr, float beta_, float h_, bool first, bo
     B.turnB = B.turnB + flowEnd(gb, fb, Bx, By, Bz, e, x[4] * longer, zero4() - x[5] * longer, f4v3{} - tw, yields);
     // What the two turns have twisted the sections against each other is taken back, half each about the chord.
     const f4v3 Gy = axisY(ga), Gz = axisZ(ga), Hy = axisY(gb), Hz = axisZ(gb); f4 sn = half * (dot(Gz, Hy) - dot(Gy, Hz)), cs = half * (dot(Gy, Hy) + dot(Gz, Hz)); const f4 size = sqrt4(sn * sn + cs * cs), fine = lt(splat(1e-3f), size);
-    const f4 want = max4(min4(x[1], splat(0.9f)), splat(-0.9f)), cw = sqrt4(one - want * want), il = one / max4(size, splat(1e-3f)); { const f4 s0 = sn * il, c0 = cs * il; sn = s0 * cw - c0 * want; cs = c0 * cw + s0 * want; }
+    const f4 il = one / max4(size, splat(1e-3f)), want = max4(min4(x[1] * il, splat(0.9f)), splat(-0.9f)), cw = sqrt4(one - want * want); { const f4 s0 = sn * il, c0 = cs * il; sn = s0 * cw - c0 * want; cs = c0 * cw + s0 * want; }
     for (int k = 0; k < 2; ++k) { const f4 r = one / sqrt4(max4((one + cs) * (one + cs) + sn * sn, splat(1e-12f))); cs = select4(fine, (one + cs) * r, one); sn = and4(fine, sn * r); }
     B.qa = pick(yields, unit(conj(na) * (f4q{e.x * sn, e.y * sn, e.z * sn, cs} * ga)), B.qa); B.qb = pick(yields, unit(conj(nb) * (f4q{zero4() - e.x * sn, zero4() - e.y * sn, zero4() - e.z * sn, cs} * gb)), B.qb);
     B.L0 = max4(B.L0 + dp[0], floor); B.fold = max4(B.fold - dp[0], zero4()); B.room = max4(B.room + min4(dp[0], zero4()), zero4());
@@ -164,6 +164,7 @@ Light lightness(const ContactSide& s, ImpactBody* b, v3 n) {
   return o;
 }
 
+void sideBusy(const ContactSide& s, ImpactBody* b) { for (int i = 0; i < s.n; ++i) ++b[s.blk[i]].busy; }      // one more than in the last substep
 Light lightness(HostBody& q, v3 r, v3 n) {
   const v3 a = cross(r, n); ++q.now; const float share = (float)maxi(q.busy, 1), tr = q.W.c0.x + q.W.c1.y + q.W.c2.z; return {share * (q.im + dot(a, q.W * a)), share * (q.im + len2(r) * tr)};
 }
@@ -286,7 +287,7 @@ void Vehicle::impactBegin(float h) {
   for (Contact& c : con) {
     if (c.pressed && *c.pressed > 0 && c.x0 < 0) { c.was = c.k; c.wasHard = c.hard; }
     c.other = c.a.velocity(iu0.d) - c.v0; c.moved = 0.5f * h; c.sum = {0, 0, 0}; c.all = c.push = 0;
-    if (c.x0 + dot(c.v0, c.n) * c.moved < 0) for (int i = 0; i < c.a.n; ++i) ++ib[c.a.blk[i]].busy;       // those that push in the first substep, see lightness()
+    if (c.x0 + dot(c.v0, c.n) * c.moved < 0) for (int i = 0; i < c.a.n; ++i) ++ib[c.a.blk[i]].now;       // those that push in the first substep, see lightness(); impactMove() makes it `busy`
   }
   // Parts of the car that could meet within this step.
   pairNear.n = pairDepth.n = 0; own.n = 0;
@@ -422,8 +423,11 @@ void Vehicle::impactForces(float h, HostBody* hosts) {
   rowsForce(h, false); brakesForce(h, false); tiresForce(h, false);
   for (Contact& c : con) {
     HostBody* H = c.host >= 0 ? hosts + c.host : nullptr; c.rel = c.a.velocity(iu.d) - c.other; if (H) c.rel -= H->at(c.arm);
-    c.x0 += dot(c.rel, c.n) * c.moved; if (c.x0 >= 0) { c.fn = c.give = 0; continue; }
-    Light light = lightness(c.a, ib.d, c.n); if (H) light = light + lightness(*H, c.arm, c.n);
+    const bool late = kicks && c.x0 >= 0; c.x0 += dot(c.rel, c.n) * c.moved; if (c.x0 >= 0) { c.fn = c.give = 0; continue; }
+    if (late) { sideBusy(c.a, ib.d); if (H) ++H->busy; }                         // the edge of a panel may come down all at once: each point has to know of the others
+  }
+  for (Contact& c : con) if (c.x0 < 0) {
+    HostBody* H = c.host >= 0 ? hosts + c.host : nullptr; Light light = lightness(c.a, ib.d, c.n); if (H) light = light + lightness(*H, c.arm, c.n);
     pushApart(c, c.rel, light, h); spread(ig.d, c.a, c.F); if (H) { H->f -= c.F; H->t -= cross(c.arm, c.F); }
   }
   own.n = 0;
@@ -552,8 +556,10 @@ void carsForce(const Meeting& g, float h, float moved) {
   Vehicle &a = *g.a, &b = *g.b; const float strong = minf(a.wk.strong, b.wk.strong);
   auto act = [](CarContact& k) { spread(k.a->ig.d, k.c.a, k.c.F); spread(k.b->ig.d, k.other, -k.c.F); };
   for (CarContact& k : a.bumps) if ((k.a == &b || k.b == &b) && k.c.kind == kSkinCar) {   // points of either car
-    Contact& c = k.c; c.rel = c.a.velocity(k.a->iu.d) - k.other.velocity(k.b->iu.d); c.x0 += dot(c.rel, c.n) * moved; if (c.x0 < 0) { pushApart(c, c.rel, lightness(c.a, k.a->ib.d, c.n) + lightness(k.other, k.b->ib.d, c.n), h); act(k); } else c.fn = c.give = 0;
+    Contact& c = k.c; const bool late = a.kicks && c.x0 >= 0; c.rel = c.a.velocity(k.a->iu.d) - k.other.velocity(k.b->iu.d); c.x0 += dot(c.rel, c.n) * moved;
+    if (c.x0 >= 0) c.fn = c.give = 0; else if (late) { sideBusy(c.a, k.a->ib.d); sideBusy(k.other, k.b->ib.d); }
   }
+  for (CarContact& k : a.bumps) if ((k.a == &b || k.b == &b) && k.c.kind == kSkinCar && k.c.x0 < 0) { pushApart(k.c, k.c.rel, lightness(k.c.a, k.a->ib.d, k.c.n) + lightness(k.other, k.b->ib.d, k.c.n), h); act(k); }
   for (int i = g.first; i < g.first + g.count; ++i) {
     FramePair& f = a.near_[i]; const Capsule &p = a.caps[f.i], &q = b.caps[f.j]; const Closest near = closest(g, p, q); const float s = near.s, t = near.t, ra = near.ra, rb = near.rb, l = near.l, gap = near.gap; const v3 pa = near.pa, pb = near.pb, d = near.d;
     if (gap >= 0) { f.pressed = 0; continue; }

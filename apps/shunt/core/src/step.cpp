@@ -11,6 +11,9 @@ namespace {
 // Hub bearings and pads that rub on the disc: 1 to 5 N m on a car's wheel whose brakes hold 1500 to 3000 N m.
 constexpr float kSwing = 0.06f;                // a wheel carrier that turns by more than this against the car in one step needs shorter ones [rad]
 constexpr float kHubDrag = 0.0012f;
+// Arms, drag link and tie rod between the steering and a wheel without a rack, together: 1 kN m at the wheel turns it by about a
+// degree. The pace is quicker than any driver steers, and only bounds what a kerb can do in one step. Both are our estimates.
+constexpr float kPinStiff = 6e4f, kPinPace = 4.0f;             // [N m/rad], [rad/s]
 v3 diagonal(const m3& I) { return {I.c0.x, I.c1.y, I.c2.z}; }
 v3 inverse(v3 I) { return {1 / maxf(I.x, 1e-6f), 1 / maxf(I.y, 1e-6f), 1 / maxf(I.z, 1e-6f)}; }
 m3 worldInertia(const m3& R, const m3& I) { return R * I * transpose(R); }
@@ -122,7 +125,8 @@ void Vehicle::drive(const World&) {
   }
   const float was = S.drv.steer; driverStep(M.driver, assists, S.drv, controls, sn, wk.dt, wk.cmd);
   if (M.steerAxles && S.drv.steer != was) { const float now = S.drv.steer; const double after = tieEnergy(); S.drv.steer = was; S.led.steer += after - tieEnergy(); S.drv.steer = now; }      // the rack moves first, then the wheels follow
-  if (wk.cmd.balance != 0) { const v3 T = C.R.c0 * -wk.cmd.balance; addWrench(clBlk[0], {0, 0, 0}, T); wk.balance = T; } else wk.balance = {0, 0, 0};
+  // A rider steadies a whole machine. While its frame is being crushed there is little left to hold on to.
+  if (wk.cmd.balance != 0) { const v3 T = C.R.c0 * (-wk.cmd.balance * minf(sq(S.cl[0].mass / M.mass), 1.0f)); addWrench(clBlk[0], {0, 0, 0}, T); wk.balance = T; } else wk.balance = {0, 0, 0};
 }
 
 // Triangles are gathered in a box that is reused until its owner leaves it.
@@ -162,13 +166,17 @@ void Vehicle::beginTires(const World& w) {
   // speed at the start instead, a car under steady power loses part of the force that its wheels push with (first order in dt).
   const float surge = wk.impact ? 0.0f : clampf(dot(S.accel, wk.fwd), -15.0f, 15.0f) * dt;
   for (int i = 0; i < nw; ++i) {
-    const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; const TireDef& td = M.tires[W.tire]; v3 ax = W.axis;
-    if (W.steerRatio != 0) {                                                   // kinematic steering with Ackermann geometry about the kingpin
-      const float t = ftan(dr.steer * M.driver.steerLock * W.steerRatio), y = W.r.y + M.carriers[W.carrier].x.y, den = 1 - t * y / M.wheelbase;
-      ax = rotate(fromAxisAngle(W.pin, fatan(t / (absf(den) < 0.2f ? 0.2f : den)) - S.tel.Mz[i] * 2.0e-5f), ax);
+    const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; const TireDef& td = M.tires[W.tire]; v3 ax = W.axis, turning{0, 0, 0};
+    if (W.steerRatio != 0) {
+      // Steering without a rack: the wheel turns about its pin to where Ackermann geometry wants it, less what the arms and rods
+      // give, and at a pace that the tread feels. It stays put where the ground resists more than the steering can push.
+      const float t = ftan(dr.steer * M.driver.steerLock * W.steerRatio), y = W.r.y + M.carriers[W.carrier].x.y, den = 1 - t * y / M.wheelbase, hard = clampf(S.twist[i], -W.steerMost, W.steerMost);
+      float by = 0.5f * (fatan(t / (absf(den) < 0.2f ? 0.2f : den)) + hard / kPinStiff - S.knuckle[i]); if (absf(S.twist[i]) > W.steerMost && by * S.twist[i] < 0) by = 0;
+      by = clampf(by, -kPinPace * dt, kPinPace * dt); ax = rotate(fromAxisAngle(W.pin, S.knuckle[i] + by * wk.ahead / dt), ax); S.knuckle[i] += by; turning = C.R * W.pin * (by / dt);
     }
+    wk.turning[i] = turning;
     S.steered[i] = ax; wk.axis[i] = C.R * ax;
-    TireInput& t = wk.ti[i]; const v3 r = C.R * W.r; t.dt = dt; t.J = W.J; t.axis = wk.axis[i]; t.down = carrierLoose(W.carrier) ? wk.below : -wk.up; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = across(C.w, t.axis);
+    TireInput& t = wk.ti[i]; const v3 r = C.R * W.r; t.dt = dt; t.J = W.J; t.axis = wk.axis[i]; t.down = carrierLoose(W.carrier) ? wk.below : -wk.up; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = across(C.w + turning, t.axis);
     t.lead = carrierLoose(W.carrier) ? v3{0, 0, 0} : wk.fwd * surge; t.vel += t.lead;
     tireContact(td, tire[i], t, w, soupOf(i), S.origin, tw[i]);
     tirePredict(td, tire[i], t, S.pt.w[i], tw[i]);
@@ -279,6 +287,7 @@ void Vehicle::finish(const World& w) {
   T.ax += (g.x - T.ax) * lp; T.ay += (g.y - T.ay) * lp; T.az += (g.z - T.az) * lp; T.power = wk.power;
   float rack = 0; for (int a = 0; a < M.steerAxles; ++a) rack += S.rackForce[a];
   T.steerTorque = rack * M.steer[0].lockTravel / (M.driver.steerLock * M.driver.steerRatio);
+  for (int i = 0; i < M.wheels.n; ++i) if (const WheelDef& W = M.wheels[i]; W.steerRatio != 0) T.steerTorque += clampf(S.twist[i], -W.steerMost, W.steerMost) * W.steerRatio / M.driver.steerRatio;
   S.time += dt; watchRest();
 
   // Keep the float coordinates small: move the origin in whole metres.
@@ -305,9 +314,13 @@ void Vehicle::finishTires(const World& w) {
       work += wk.impact ? wheelWork[i] / dt : dot(t.force, vm + cross(wm, rh)) + dot(t.moment, wm) - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * wk.along * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
       S.Re[i] = t.R_e;
     }
-    if (t.contact) for (int k = 0; k < 3; ++k) if (t.rib[k].on && t.rib[k].body >= 0) {   // push back on moving bodies, with the mean force that the car has felt
-      const RibContact& c = t.rib[k]; const Body& B = w.bodies[c.body]; v3 felt = t.force;
-      if (wk.impact) felt += wheelPush[i] * (1 / dt); else felt -= t.n * (t.visN * dot(dv, t.n)) + t.fwd * (t.visX * wk.along * dot(dv, t.fwd)) + t.lat * (t.visY * dot(dv, t.lat));
+    v3 felt = t.force;                                                         // mean force that the car has felt
+    if (!t.contact) felt = {0, 0, 0}; else if (wk.impact) felt += wheelPush[i] * (1 / dt); else felt -= t.n * (t.visN * dot(dv, t.n)) + t.fwd * (t.visX * wk.along * dot(dv, t.fwd)) + t.lat * (t.visY * dot(dv, t.lat));
+    if (W.steerRatio != 0) {                                                   // the ground against the steering
+      const v3 twist = t.contact ? t.moment + across(cross(t.p, felt - t.force), wk.axis[i]) : v3{0, 0, 0}; const double against = dot(twist, wk.turning[i]); work += against; S.led.steer -= against * dt; S.twist[i] = dot(twist, C.R * W.pin);
+    }
+    if (t.contact) for (int k = 0; k < 3; ++k) if (t.rib[k].on && t.rib[k].body >= 0) {   // push back on moving bodies
+      const RibContact& c = t.rib[k]; const Body& B = w.bodies[c.body];
       const v3 f = felt * (-dt * c.load / maxf(t.Fz, 1e-3f)), arm = in.hub + c.p - tof(B.pos - S.origin); pushBody(c.body, f, cross(arm, f)); const double given = dot(f, B.vel + cross(B.ang, arm)); S.led.host += given; S.led.tireSlip -= given;
     }
     S.led.tireSlip -= work * dt + (tire[i].E - held) - t.raised; S.led.projection -= t.raised;

@@ -72,7 +72,8 @@ struct WheelDef {
   float J = 1.1f;           // spin inertia of wheel, tire and disc
   float brakeMax = 2500, handbrakeMax = 0;     // [N m]
   v3 pin{0, 0, 1};          // axis it steers about with steerRatio, in the carrier frame
-  float steerRatio = 0;     // kinematic steering (solid axle, kart, trailer): fraction of lock, 0 none
+  float steerRatio = 0;     // steering without a rack (solid axle, fork, kart, trailer): fraction of lock, 0 none
+  float steerMost = 0;      // moment about the pin that the steering can hold or push with [N m]
 };
 struct SteerAxle { float lockTravel = 0.08f; float ks = 9e5f; float armRatio = 0.14f; v3 dir{0, 1, 0}; int32_t axle = 0; };  // rack
 
@@ -146,7 +147,8 @@ struct VehicleState {                                      // one memcpy-able bl
   Telemetry tel;
   v3 accel;
   float spin[kMaxWheels], Re[kMaxWheels];                  // wheel rotation angle; rolling radius last step
-  v3 steered[kMaxWheels];                                  // axle direction in the carrier frame, with kinematic steering
+  v3 steered[kMaxWheels];                                  // axle direction in the carrier frame, with steering that has no rack
+  float knuckle[kMaxWheels], twist[kMaxWheels];            // how far such a wheel has turned about its pin; moment of the ground about it
   uint32_t tick, shape;                                    // steps taken; counts every change of shape
   uint32_t glass;                                          // bit per PanelId of glass and lamps that are broken
   float hole; AirLoad air; uint32_t seen, seenAir;                  // hole in the radiator, 0 to 1; present drag and lift areas; the shape they belong to
@@ -167,8 +169,8 @@ struct VehicleState {                                      // one memcpy-able bl
 };
 // A node in a cluster keeps its place in the cluster's model axes; an awake one is a body of its own (cluster -1).
 // u, o: mean velocity and spin over the last step.
-struct NodeState { BodyState b; v3 u, o; struct { v3 p; quat q; } tmp; int32_t cluster; float crush, pressed, calm; uint8_t want, touch, still; };
-// crush: how much smaller blows have made it [m]; pressed: how far it is pressed into the world [m]; calm: time since anything next to it yielded, broke or woke up [s];
+struct NodeState { BodyState b; v3 u, o; struct { v3 p; quat q; } tmp; int32_t cluster; float crush, pressed, calm; uint8_t want, touch, still; float pressed2; v3 side; };
+// crush: how much smaller blows have made it [m]; pressed: how far it is pressed into the world [m]; pressed2: into a second surface, which faces towards `side`; calm: time since anything next to it yielded, broke or woke up [s];
 // still: checks in a row that found it moving with the rest of the car
 struct BodyPush { int32_t body; v3 f, t; };                // impulse and angular impulse on a host body, world axes
 // What is left of the suspension. broken: 1 when the part is gone.
@@ -248,7 +250,7 @@ struct Vehicle {
     float fling;                                           // how far a part may be thrown within the step [m]
     float ahead; v3 v0;                                    // from the stored bodies to the poses below [s]; velocity of the chassis at the start
     Pose P[kMaxWheels], CP[kMaxClusters]; m3 IK[kMaxWheels], IC[kMaxClusters];   // carriers and clusters
-    v3 fwd, left, up, below, axis[kMaxWheels];             // axes of the chassis, the way things fall, axles
+    v3 fwd, left, up, below, axis[kMaxWheels], turning[kMaxWheels];      // axes of the chassis, the way things fall, axles, pace of steering without a rack
     TireInput ti[kMaxWheels]; WheelLoad wl[kMaxWheels]; float w0[kMaxWheels], power, twist[kMaxWheels];
     v3 L0[kMaxWheels]; uint32_t shoved;                    // angular momentum of loose carriers when the step began; bit per carrier that another car pushed
     DriverOut cmd; bool impact; float sub;                 // whether the step goes through impact.cpp, and its substep
@@ -321,7 +323,7 @@ struct Vehicle {
   // Contacts (contact.cpp).
   void placeBox(v3 lo, v3 hi); void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); bool touchAlone(const World& w, int id);
   v3 nearest(const World& w, int id, const TriSoup& soup, float r, int& hit, float& gap, int& next, float& gap2) const; bool touchAt(const World& w, int id, v3 p, float r, int first, int hit, float gap, int next, float gap2);
-  bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void touchLegs(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
+  void sortMemory(NodeState& N, const Tri* hit, const Tri* next) const; bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void touchLegs(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
   void onBody(Contact& c, const World& w, const Tri& T) const; void pushBody(int id, v3 f, v3 t);
   Contact* newContact(ContactKind kind, int id, v3 n, v3 at); void rest(Contact& c, float distance, float* pressed) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const; v3 holdTriangle(const SkinTri& t, const float w[3], v3 p, ContactSide& side) const;
   float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }

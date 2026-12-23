@@ -11,7 +11,9 @@
 
 namespace sh {
 
-enum Axes : int32_t { kZUp, kYUp, kYUpLeft, kUnreal };       // see SH_AXES_* in shunt.h
+enum Axes : int32_t { kZUp, kYUp, kYUpLeft, kUnreal, kUnity, kGodot };       // see SH_AXES_* in shunt.h
+// Front faces of the core are counter-clockwise. Mirrored axes turn them round, which is what Babylon.js and Unreal want; Unity and Godot see it the other way.
+inline bool turned(int axes) { return axes == kUnity || axes == kGodot; }
 v3 toAxes(int axes, v3 v);                                  // core to host, without Unreal's factor of 100
 v3 fromAxes(int axes, v3 v);
 

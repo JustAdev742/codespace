@@ -15,122 +15,51 @@
  * kilograms, seconds, radians. A vehicle's forward is always +x, its up is the
  * world's up and its left is -z in three.js, +z in Babylon.js.
  */
-import { ABI, Info, State, Wheel, Damage as DamageLayout, Member as MemberLayout } from './layout';
-
-export interface Vec3 { x: number; y: number; z: number }
-export interface Quat { x: number; y: number; z: number; w: number }
-export type Axes = 'y-up' | 'y-up-left' | 'z-up';
-
-export const surfaces = ['asphalt', 'asphalt-wet', 'concrete', 'gravel', 'dirt', 'mud', 'sand', 'grass', 'snow', 'ice', 'metal', 'rumble'] as const;
-export type SurfaceName = (typeof surfaces)[number];
-export type InputDevice = 'keyboard' | 'gamepad' | 'wheel';
-
-/** What the player is doing. Change the fields at any time; they are read on the next step. */
-export interface Controls {
-  /** -1 full right .. +1 full left */
-  steer: number;
-  throttle: number; brake: number; handbrake: number; clutch: number;
-  /** Automatic shifting: 1 drive, 0 neutral, -1 reverse. Manual shifting: the gear wanted. */
-  gear: number;
-  /** How `steer` and the pedals are shaped. A real wheel is passed straight through. */
-  device: InputDevice;
-  ignition: boolean;
-}
-/** Electronic and driving aids, 0 (off) to 1 (full). None of them changes the tire physics. */
-export interface Assists {
-  abs: number; traction: number; stability: number;
-  /** Limits key and stick steering to what the front tires can use. */
-  steering: number;
-  /** Adds steering into a slide for key and stick players. */
-  countersteer: number;
-  autoGears: boolean; autoClutch: boolean; autoReverse: boolean;
-}
-export interface WheelState {
-  position: Vec3; rotation: Quat;
-  /** Rotation without the spin, for what the wheel turns on: parts `fork` and `arm` of a motorcycle's wheel mesh. */
-  mount: Quat;
-  load: number; forceLong: number; forceLat: number; aligningTorque: number;
-  slipRatio: number; slipAngle: number; slideSpeed: number; slidePower: number;
-  spin: number; suspension: number;
-  /** Contact patch position (world) and ground normal. */
-  contact: Vec3; normal: Vec3;
-  treadTemp: number; coreTemp: number; pressure: number; wear: number; brakeTemp: number;
-  onGround: boolean; surface: SurfaceName; flat: boolean;
-}
-export interface VehicleInfo {
-  name: string; wheels: number; gears: number; mass: number; wheelbase: number; length: number; width: number; height: number;
-  /** Bounds and centre of mass relative to the vehicle origin (on the ground under the front axle). */
-  boundsMin: Vec3; boundsMax: Vec3; centreOfMass: Vec3;
-  redline: number; idle: number; steerLock: number; steeringRatio: number;
-  wheel: { radius: number; width: number; rimRadius: number; position: Vec3 }[];
-  engine: 'none' | 'petrol' | 'electric'; gearbox: 'manual' | 'automatic' | 'dual-clutch' | 'cvt' | 'direct';
-}
-/** Triangles ready for a renderer, in your axes. `parts` are separate panels and materials of one index buffer. */
-export interface MeshData { positions: Float32Array; normals: Float32Array; uvs: Float32Array; indices: Uint32Array; parts: MeshPart[] }
-export const materials = ['paint', 'trim', 'glass', 'chrome', 'headlight', 'taillight', 'grille', 'interior', 'underbody', 'plate', 'indicator', 'frame', 'structure', 'engine', 'cargo', 'suit'] as const;
-export const panels = ['shell', 'bonnet', 'boot', 'door-fl', 'door-fr', 'door-rl', 'door-rr', 'bumper-front', 'bumper-rear', 'fender-l', 'fender-r', 'quarter-l', 'quarter-r', 'roof', 'windscreen', 'rear-glass', 'glass-fl', 'glass-fr', 'glass-rl', 'glass-rr', 'headlight-l', 'headlight-r', 'taillight-l', 'taillight-r', 'mirror-l', 'mirror-r', 'cabin', 'bed'] as const;
-export type PanelName = (typeof panels)[number];
-export interface MeshPart { name: string; panel: PanelName; material: (typeof materials)[number]; firstVertex: number; vertexCount: number; firstIndex: number; indexCount: number }
-/** A part that holds the car together; `load` is the share of what it carries before it bends for good. */
-export interface Member { from: Vec3; to: Vec3; width: number; height: number; load: number; kind: 'frame' | 'arm' | 'spring' | 'bar'; wheel: number; broken: boolean }
-const memberKinds = ['frame', 'arm', 'spring', 'bar'] as const;
-export interface Damage {
-  /** Panels that are hanging loose, glass and lamps that are broken, and panels that have been torn off. */
-  loose: PanelName[]; broken: PanelName[]; detached: PanelName[];
-  /** Energy absorbed by bending and tearing [J]. */
-  energy: number;
-  /** Hole in the radiator, 0 to 1, and the share of the coolant that is left. */
-  radiator: number; coolant: number;
-  /** 1 sound, 0 dead. */
-  engine: number;
-  /** Per wheel. */
-  shaftBroken: boolean[]; wheelOff: boolean[]; tirePunctured: boolean[];
-  /** Drag area in the present shape [m^2]. */
-  dragArea: number;
-}
-export interface RayHit { fraction: number; point: Vec3; normal: Vec3; surface: SurfaceName }
-export interface BodyOptions { shape: 'box' | 'sphere' | 'cylinder'; halfExtents?: Vec3; radius?: number; halfHeight?: number; mass: number; friction?: number; surface?: SurfaceName }
-
-/** Thrown for a bad vehicle file. `problems` has one entry per field to fix. */
-export class VehicleFileError extends Error {
-  constructor(public readonly problems: string[]) { super('Vehicle file has problems:\n  ' + problems.join('\n  ')); this.name = 'VehicleFileError'; }
-}
+import { ABI, Info, State, Damage as DamageLayout, Member as MemberLayout } from './layout';
+import { VehicleState } from './state';
+import {
+  Frame, VehicleFileError, materials, memberKinds, panels, q4, surfaces, v3,
+  type Axes, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type MeshPart, type ModelMesh, type Quat, type RayHit, type SurfaceName, type Vec3, type VehicleInfo,
+} from './types';
+export { VehicleState };
+export { VehicleFileError, materials, panels, surfaces } from './types';
+export type { Assists, Axes, BodyOptions, Controls, Damage, Deforming, DrawableVehicle, InputDevice, Member, MeshData, MeshPart, ModelMesh, PanelName, Quat, RayHit, SurfaceName, Vec3, VehicleInfo, WheelState } from './types';
 
 type Module = Record<string, (...a: number[]) => number> & { HEAPU8: Uint8Array; HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array; HEAPU32: Uint32Array };
 
 export interface LoadOptions {
-  /** Where shunt.wasm is served from, if your bundler does not place it next to the module. */
-  wasmUrl?: string | URL;
+  /** The folder that `shunt.wasm` (with threads `shunt-mt.wasm`) is served from, if your bundler does not place it next to the module. */
+  wasmFolder?: string | URL;
+  /**
+   * How many threads step the cars, the calling one included. More than one needs shared memory, which browsers only give to pages
+   * that are cross-origin isolated (docs/quickstart-browser.md shows the two headers); elsewhere the build without threads is loaded.
+   * One car keeps one thread busy, so this pays from a handful of cars on. Default: 1.
+   */
+  threads?: number | 'auto';
 }
 export interface WorldOptions { stepHz?: number; maxStepsPerFrame?: number; maxVehicles?: number; axes?: Axes }
 
+/** Can this page use more than one thread? */
+export function threadsAvailable(): boolean { return typeof SharedArrayBuffer !== 'undefined' && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated !== false; }
+
 export async function loadShunt(options: LoadOptions = {}): Promise<Shunt> {
+  const cores = globalThis.navigator?.hardwareConcurrency ?? 4, want = options.threads === 'auto' ? Math.min(cores, 8) : (options.threads ?? 1), helpers = threadsAvailable() ? Math.max(0, Math.min(16, Math.floor(want)) - 1) : 0;
   // @ts-ignore built by Emscripten and copied next to this file
-  const factory = (await import('./shunt.mjs')).default;
-  const m: Module = await factory(options.wasmUrl ? { locateFile: () => String(options.wasmUrl) } : {});
+  const factory = helpers ? (await import('./shunt-mt.mjs')).default : (await import('./shunt.mjs')).default;
+  const m: Module = await factory({ ...(options.wasmFolder ? { locateFile: (f: string) => String(options.wasmFolder).replace(/\/?$/, '/') + f } : {}), threads: helpers });
   if (m._sh_abi_version() !== ABI) throw new Error('shunt.wasm does not match this version of the wrapper');
-  return new Shunt(m);
+  return new Shunt(m, helpers);
 }
 
 export class Shunt {
-  /** @internal */ constructor(readonly module: Module) {}
-  createWorld(options: WorldOptions = {}): World { return new World(this.module, options); }
+  private readonly crew: number;
+  /** Threads that step the cars. */
+  readonly threads: number;
+  /** @internal */ constructor(/** @internal */ readonly module: Module, helpers: number) { this.crew = module._shw_crew_create(helpers); this.threads = 1 + helpers; }
+  createWorld(options: WorldOptions = {}): World { return new World(this.module, options, this.crew); }
 }
 
 const enc = new TextEncoder(), dec = new TextDecoder();
-const v3 = (): Vec3 => ({ x: 0, y: 0, z: 0 });
-const q4 = (): Quat => ({ x: 0, y: 0, z: 0, w: 1 });
-
-/** Moves vectors and rotations between the host's axes and the core's (z up). */
-class Frame {
-  constructor(readonly axes: Axes) {}
-  toCore(v: Vec3): [number, number, number] { return this.axes === 'z-up' ? [v.x, v.y, v.z] : this.axes === 'y-up' ? [v.x, -v.z, v.y] : [v.x, v.z, v.y]; }
-  fromCore(o: Vec3, x: number, y: number, z: number): Vec3 { if (this.axes === 'z-up') { o.x = x; o.y = y; o.z = z; } else if (this.axes === 'y-up') { o.x = x; o.y = z; o.z = -y; } else { o.x = x; o.y = z; o.z = y; } return o; }
-  // A mirrored frame reverses the sense of rotation, so the vector part changes sign.
-  quatToCore(q: Quat): [number, number, number, number] { const [x, y, z] = this.toCore(q); return this.axes === 'y-up-left' ? [-x, -y, -z, q.w] : [x, y, z, q.w]; }
-  quatFromCore(o: Quat, x: number, y: number, z: number, w: number): Quat { this.fromCore(o, x, y, z); if (this.axes === 'y-up-left') { o.x = -o.x; o.y = -o.y; o.z = -o.z; } o.w = w; return o; }
-}
-
 export class World {
   /** @internal */ readonly frame: Frame;
   /** @internal */ readonly ptr: number;
@@ -141,9 +70,9 @@ export class World {
   private types = new Map<string, number>();
   private ids = 0; private states = 0; private capacity = 0;
 
-  /** @internal */ constructor(/** @internal */ readonly m: Module, o: WorldOptions) {
+  /** @internal */ constructor(/** @internal */ readonly m: Module, o: WorldOptions, crew = 0) {
     this.frame = new Frame(o.axes ?? 'y-up');
-    this.ptr = m._shw_world_create(o.stepHz ?? 400, o.maxStepsPerFrame ?? 0, o.maxVehicles ?? 0);
+    this.ptr = m._shw_world_create(o.stepHz ?? 400, o.maxStepsPerFrame ?? 0, o.maxVehicles ?? 0, crew);
     this.scratch = m._malloc(8192);
   }
   dispose(): void { for (const v of [...this.vehicles]) v.remove(); for (const t of this.types.values()) this.m._sh_vehicle_type_destroy(this.ptr, t); this.m._sh_world_destroy(this.ptr); this.m._free(this.scratch); if (this.ids) { this.m._free(this.ids); this.m._free(this.states); } }
@@ -164,7 +93,7 @@ export class World {
   /** Flat ground at height 0, `size` metres across. */
   addGround(surface: SurfaceName = 'asphalt', size = 2000): void {
     const h = size / 2, corner = (x: number, y: number) => this.frame.fromCore(v3(), x, y, 0), c = [corner(-h, -h), corner(h, -h), corner(h, h), corner(-h, h)];
-    this.addMesh({ positions: c.flatMap(p => [p.x, p.y, p.z]), indices: this.frame.axes === 'y-up-left' ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3], surface });
+    this.addMesh({ positions: c.flatMap(p => [p.x, p.y, p.z]), indices: [0, 1, 2, 0, 2, 3], surface });
   }
   /**
    * Copies a static triangle mesh into the physics world. Triangles face the side your
@@ -172,8 +101,7 @@ export class World {
    * `surfaces` gives one surface per triangle; otherwise `surface` is used throughout.
    */
   addMesh(o: { positions: ArrayLike<number>; indices?: ArrayLike<number>; surfaces?: ArrayLike<number>; surface?: SurfaceName; origin?: Vec3 }): number {
-    const v = this.vertices(o.positions), n = v.length / 3; let idx = o.indices ? Int32Array.from(o.indices) : Int32Array.from({ length: n }, (_, i) => i);
-    if (this.frame.axes === 'y-up-left') for (let i = 0; i + 2 < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+    const v = this.vertices(o.positions), n = v.length / 3, idx = o.indices ? Int32Array.from(o.indices) : Int32Array.from({ length: n }, (_, i) => i);
     const pv = this.copyIn(v, 'f'), pi = this.copyIn(idx, 'i'), ps = o.surfaces ? this.copyIn(o.surfaces, 'b') : 0;
     const id = this.m._sh_world_add_mesh(this.ptr, this.d3(o.origin ?? v3()), pv, n, pi, idx.length / 3, ps, surfaces.indexOf(o.surface ?? 'asphalt'));
     this.m._free(pv); this.m._free(pi); if (ps) this.m._free(ps);
@@ -229,8 +157,9 @@ export class World {
     if (n > this.capacity) { if (this.ids) { this.m._free(this.ids); this.m._free(this.states); } this.capacity = n * 2; this.ids = this.m._malloc(4 * this.capacity); this.states = this.m._malloc(State.size * this.capacity); }
     for (let i = 0; i < n; ++i) this.m.HEAP32[(this.ids >> 2) + i] = this.vehicles[i].id;
     this.m._shw_get_states(this.ptr, this.ids, n, this.states);
-    for (let i = 0; i < n; ++i) this.vehicles[i].read(this.states + i * State.size);
+    for (let i = 0; i < n; ++i) this.vehicles[i].read(this.m, this.states + i * State.size, this.frame, this.vehicles);
   }
+  /** @internal The states of all vehicles as the core writes them, one after the other. */ rawStates(): Uint8Array { return this.m.HEAPU8.subarray(this.states, this.states + this.vehicles.length * State.size); }
   /** @internal Counts restores and placements, after which a shape number can mean another shape. */ epoch = 0;
   get time(): number { return this.m._sh_world_time(this.ptr); }
   /** State hash: identical inputs give the same value on every platform. */
@@ -264,42 +193,8 @@ export class World {
   }
 }
 
-export class Vehicle {
-  /** Read on every step: assign to the fields. */
-  readonly controls: Controls = { steer: 0, throttle: 0, brake: 0, handbrake: 0, clutch: 0, gear: 1, device: 'keyboard', ignition: true };
-  readonly assists: Assists = { abs: 1, traction: 0.5, stability: 0.5, steering: 0.7, countersteer: 0.5, autoGears: true, autoClutch: true, autoReverse: true };
-  // ---- state, refreshed by world.step()
-  /** Interpolated pose. The origin is on the ground under the front axle; put your car model there. */
-  readonly position = v3(); readonly rotation = q4();
-  readonly velocity = v3(); readonly angularVelocity = v3();
-  /** Forward speed [m/s]. */
-  speed = 0;
-  /** Acceleration felt in the car [m/s^2]: x forward, y left, z up. */
-  readonly acceleration = v3();
-  steer = 0;
-  /** Torque at the steering wheel [N m], for force feedback. */
-  steeringTorque = 0;
-  engineSpeed = 0; engineTorque = 0; enginePower = 0; throttle = 0; brake = 0; clutch = 0; boost = 0; coolantTemp = 0; engineHealth = 1; battery = 0; gear = 0;
-  absActive = false; tractionActive = false; stabilityActive = false; engineRunning = false;
-  /** Body contact force [N] and where it acts, for sparks and sound. */
-  contactForce = 0; readonly contactPoint = v3();
-  /** Changes whenever the car is bent, dented, torn or repaired; 0 while it is as built. */
-  shape = 0;
-  /** Parts of the body are moving on their own at the moment. */
-  movingParts = false;
-  /** At rest and not simulated until something touches or drives it. */
-  asleep = false;
-  /** The trailer behind this vehicle, and the vehicle in front of this trailer. */
-  towing: Vehicle | null = null; towedBy: Vehicle | null = null;
-  /** Force of the towing vehicle on this trailer [N], in the world. */
-  readonly hitchForce = v3();
-  /** Landing legs of a trailer: 0 raised, 1 down. */
-  landingGear = 0;
-  readonly wheels: WheelState[] = [];
-
-  /** @internal */ constructor(private readonly w: World, /** @internal */ readonly id: number, private readonly type: number, readonly info: VehicleInfo) {
-    for (let i = 0; i < info.wheels; ++i) this.wheels.push({ position: v3(), rotation: q4(), mount: q4(), load: 0, forceLong: 0, forceLat: 0, aligningTorque: 0, slipRatio: 0, slipAngle: 0, slideSpeed: 0, slidePower: 0, spin: 0, suspension: 0, contact: v3(), normal: v3(), treadTemp: 0, coreTemp: 0, pressure: 0, wear: 0, brakeTemp: 0, onGround: false, surface: 'asphalt', flat: false });
-  }
+export class Vehicle extends VehicleState {
+  /** @internal */ constructor(private readonly w: World, id: number, private readonly type: number, info: VehicleInfo) { super(id, info); }
   /** Puts the car somewhere, undamaged, optionally already moving. */
   place(position: Vec3, rotation: Quat = q4(), velocity: Vec3 = v3()): void { const w = this.w; w.m._sh_vehicle_place(w.ptr, this.id, w.d3(position, 0), w.q(rotation, 1), w.f3(velocity, 2)); ++w.epoch; w.refresh(); }
   /** A generated body to render if you have no car model. Vertices are relative to `position`/`rotation`. */
@@ -331,11 +226,9 @@ export class Vehicle {
    * Your own car model, ready to be bent with the car. Vertices are relative to `position`/`rotation`. `panels` says which part
    * of the car each vertex belongs to; without it that is found from the shape of the generated body.
    */
-  deform(mesh: { positions: ArrayLike<number>; indices: ArrayLike<number>; panels?: ArrayLike<PanelName | null> }): DeformingMesh {
-    const w = this.w, n = mesh.positions.length / 3, own = Float32Array.from(mesh.positions), idx = Uint32Array.from(mesh.indices), flipped = Int32Array.from(idx);
-    if (w.frame.axes === 'y-up-left') for (let i = 0; i + 2 < idx.length; i += 3) { flipped[i + 1] = idx[i + 2]; flipped[i + 2] = idx[i + 1]; }
-    const core = new Float32Array(own.length); for (let i = 0; i + 2 < own.length; i += 3) core.set(w.frame.toCore({ x: own[i], y: own[i + 1], z: own[i + 2] }), i);
-    const pv = w.copyIn(core, 'f'), pi = w.copyIn(flipped, 'i'), pp = mesh.panels ? w.copyIn(Array.from(mesh.panels, x => (x ? panels.indexOf(x) : -1)), 'i') : 0;
+  deform(mesh: ModelMesh): DeformingMesh {
+    const w = this.w, n = mesh.positions.length / 3, own = Float32Array.from(mesh.positions), idx = Uint32Array.from(mesh.indices);
+    const pv = w.copyIn(own, 'f'), pi = w.copyIn(idx, 'i'), pp = mesh.panels ? w.copyIn(Array.from(mesh.panels, x => (x ? panels.indexOf(x) : -1)), 'i') : 0;      // the core knows the axes
     const f = (w.m._sh_fit_mesh as (...a: number[]) => number)(w.ptr, this.type, w.axesId, pv, n, pi, idx.length / 3, pp); w.m._free(pv); w.m._free(pi); if (pp) w.m._free(pp);
     if (!f) throw new Error('deform: the mesh is empty, or an index or a panel is out of range');
     const d = new DeformingMesh(w, this, f, own, new Float32Array(own.length), idx); d.update(1, true); return d;
@@ -362,28 +255,6 @@ export class Vehicle {
    * distance for example. Whatever comes close enough to touch, and every crash, is simulated in full.
    */
   setDetail(level: 'full' | 'standard' | 'traffic'): void { this.w.m._sh_vehicle_set_detail(this.w.ptr, this.id, level === 'full' ? 0 : level === 'standard' ? 1 : 2); }
-  /** @internal */ read(p: number): void {
-    const m = this.w.m, D = m.HEAPF64, F = m.HEAPF32, I = m.HEAP32, fr = this.w.frame, S = State, f = (o: number) => F[(p + o) >> 2], n = (o: number) => I[(p + o) >> 2];
-    const d = (p + S.pose) >> 3, q = (p + S.pose + 24) >> 2, vec = (o: Vec3, b: number) => fr.fromCore(o, F[b >> 2], F[(b >> 2) + 1], F[(b >> 2) + 2]);
-    fr.fromCore(this.position, D[d], D[d + 1], D[d + 2]); fr.quatFromCore(this.rotation, F[q], F[q + 1], F[q + 2], F[q + 3]);
-    vec(this.velocity, p + S.velocity); vec(this.angularVelocity, p + S.angular_velocity); if (fr.axes === 'y-up-left') { const a = this.angularVelocity; a.x = -a.x; a.y = -a.y; a.z = -a.z; }
-    this.speed = f(S.speed); this.acceleration.x = f(S.acceleration); this.acceleration.y = f(S.acceleration + 4); this.acceleration.z = f(S.acceleration + 8);
-    this.steer = f(S.steer); this.steeringTorque = f(S.steering_torque); this.engineSpeed = f(S.engine_speed); this.engineTorque = f(S.engine_torque); this.enginePower = f(S.engine_power);
-    this.throttle = f(S.throttle); this.brake = f(S.brake); this.clutch = f(S.clutch); this.boost = f(S.boost); this.coolantTemp = f(S.coolant_temp); this.engineHealth = f(S.engine_health); this.battery = f(S.battery);
-    this.gear = n(S.gear); this.absActive = !!n(S.abs_active); this.tractionActive = !!n(S.traction_active); this.stabilityActive = !!n(S.stability_active); this.engineRunning = !!n(S.engine_running);
-    this.contactForce = f(S.contact_force); vec(this.contactPoint, p + S.contact_point); this.contactPoint.x += this.position.x; this.contactPoint.y += this.position.y; this.contactPoint.z += this.position.z; this.shape = n(S.shape) >>> 0; this.movingParts = !!n(S.moving_parts); this.asleep = !!n(S.asleep);
-    const other = (id: number) => (id < 0 ? null : (this.w.vehicles.find(v => v.id === id) ?? null)); this.towing = other(n(S.towing)); this.towedBy = other(n(S.towed_by)); vec(this.hitchForce, p + S.hitch_force); this.landingGear = f(S.landing_gear);
-    for (let i = 0; i < this.wheels.length; ++i) {
-      const k = this.wheels[i], b = p + S.wheel + i * Wheel.size, g = (o: number) => F[(b + o) >> 2], u = (o: number) => I[(b + o) >> 2], e = (b + Wheel.pose) >> 3, r = (b + Wheel.pose + 24) >> 2;
-      const o = (b + Wheel.mount) >> 2; fr.quatFromCore(k.mount, F[o], F[o + 1], F[o + 2], F[o + 3]);
-      fr.fromCore(k.position, D[e], D[e + 1], D[e + 2]); fr.quatFromCore(k.rotation, F[r], F[r + 1], F[r + 2], F[r + 3]);
-      k.load = g(Wheel.load); k.forceLong = g(Wheel.force_long); k.forceLat = g(Wheel.force_lat); k.aligningTorque = g(Wheel.aligning_torque); k.slipRatio = g(Wheel.slip_ratio); k.slipAngle = g(Wheel.slip_angle);
-      k.slideSpeed = g(Wheel.slide_speed); k.slidePower = g(Wheel.slide_power); k.spin = g(Wheel.spin); k.suspension = g(Wheel.suspension);
-      vec(k.contact, b + Wheel.contact); k.contact.x += this.position.x; k.contact.y += this.position.y; k.contact.z += this.position.z; vec(k.normal, b + Wheel.normal);
-      k.treadTemp = g(Wheel.tread_temp); k.coreTemp = g(Wheel.core_temp); k.pressure = g(Wheel.pressure); k.wear = g(Wheel.wear); k.brakeTemp = g(Wheel.brake_temp);
-      k.onGround = !!u(Wheel.on_ground); k.surface = surfaces[u(Wheel.surface)]; k.flat = !!u(Wheel.flat);
-    }
-  }
 }
 
 /**
@@ -391,7 +262,7 @@ export class Vehicle {
  * `normals` whenever `update` returns something but 'same', and `indices` when it returns 'torn': triangles across a tear and
  * those of a shattered window have become empty.
  */
-export class DeformingMesh {
+export class DeformingMesh implements Deforming {
   private shape = 0; private epoch = -1; private block = 0; private moving = false;
   /** @internal */ constructor(private readonly w: World, private readonly vehicle: Vehicle, private fit: number, readonly positions: Float32Array, readonly normals: Float32Array, readonly indices: Uint32Array) {}
   /** `blend` 0 to 1 picks the moment between the last two steps, or within the last stepFixed(); by default the one that `position` shows. */

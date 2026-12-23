@@ -55,6 +55,8 @@ web() {  # WebAssembly module and the npm package's struct layout
   ${CXX:-c++} -std=c++20 -Icore/include tools/layout.cpp -o build/tools/layout && build/tools/layout >js/src/layout.ts
   emcmake cmake -S . -B build/web -G "$(command -v ninja >/dev/null && echo Ninja || echo 'Unix Makefiles')" >/dev/null 2>&1
   cmake --build build/web -j "$JOBS"
+  emcmake cmake -S . -B build/web-mt -DSHUNT_THREADS=ON -G "$(command -v ninja >/dev/null && echo Ninja || echo 'Unix Makefiles')" >/dev/null 2>&1
+  cmake --build build/web-mt -j "$JOBS" --target shunt_web ${THREADED_BENCH:+shunt_bench}
 }
 arm() { cmake -S . -B build/arm64 -G "$(command -v ninja >/dev/null && echo Ninja || echo 'Unix Makefiles')" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
     -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ -DSHUNT_TESTS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static >/dev/null && cmake --build build/arm64 -j "$JOBS"; }

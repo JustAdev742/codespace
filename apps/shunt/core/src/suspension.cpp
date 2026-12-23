@@ -295,24 +295,24 @@ void Vehicle::trimSuspension() {
 
 // No part is left with more stretch than it can hold: it has moved on since the last force was found, and a bushing loaded to its
 // limit along two axes may have both loads on one as the part turns. The rest becomes permanent. Returns the work of it, done
-// against the strength of the part.
+// against the strength of the part. This goes for parts that are tearing in this step, too.
 double Vehicle::relaxSuspension() {
   const Model& M = *m; double work = 0; const auto keep = [&](float& off, float e, float strength, float k) { const float over = absf(e) - strength / k; if (over > 0) { off += signf(e) * over; work += (double)strength * over; } };
   const auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : nodeWorld(a.node < 0 ? 0 : a.node).q; };
-  for (int i = 0; i < M.links.n; ++i) if (!link[i].broken) {
+  for (int i = 0; i < M.links.n; ++i) if (link[i].broken != 1) {
     const LinkDef& L = M.links[i]; v3 a = attachPoint(L.a); const v3 b = attachPoint(L.b); float soft = 1 / L.k;
     if (L.rack >= 0) { const v3 rd = rotate(turnOf(L.a), M.steer[L.rack].dir); a += rd * (s->drv.steer * M.steer[L.rack].lockTravel); soft += 2 / M.steer[L.rack].ks; }
     keep(link[i].L0, len(b - a) - link[i].L0, L.yield, 1 / soft);
   }
-  for (int i = 0; i < M.sliders.n; ++i) if (!slider[i].broken) {
+  for (int i = 0; i < M.sliders.n; ++i) if (slider[i].broken != 1) {
     const SliderDef& L = M.sliders[i]; const BodyState& c = L.body < 0 ? s->chassis() : carrier[L.body]; const v3 ax = rotate(c.q, L.axis), u = rotate(c.q, perp(L.axis)), r = attachPoint(L.a) - (c.p + rotate(c.q, L.p));
     keep(slider[i].off[0], dot(r, u) - slider[i].off[0], L.yield, L.k); keep(slider[i].off[1], dot(r, cross(ax, u)) - slider[i].off[1], L.yield, L.k);
   }
-  for (int i = 0; i < M.bushes.n; ++i) if (!bush[i].broken) {
+  for (int i = 0; i < M.bushes.n; ++i) if (bush[i].broken != 1) {
     const BushDef& L = M.bushes[i]; const quat qa = turnOf(L.a); const v3 e = unrotate(qa, attachPoint(L.b) - attachPoint(L.a)) - bush[i].off, t = unrotate(qa, rotvec(turnOf(L.b) * conj(qa))) - bush[i].turn;
     for (int k = 0; k < 3; ++k) { if (L.k[k] > 0) keep(bush[i].off[k], e[k], L.yield, L.k[k]); if (L.kr[k] > 0) keep(bush[i].turn[k], t[k], L.yieldTurn, L.kr[k]); }
   }
-  for (int i = 0; i < M.struts.n; ++i) if (!strut[i].broken) {
+  for (int i = 0; i < M.struts.n; ++i) if (strut[i].broken != 1) {
     const StrutDef& L = M.struts[i]; const float x = len(attachPoint(L.b) - attachPoint(L.a)) - strut[i].set - L.rest, F = L.breakForce, in = L.bumpGap + (std::sqrt(1 + 48 * F / L.kStop) - 1) / 24, out = L.droopGap + 0.5f * F / L.kStop;
     if (x < -in) { strut[i].set += x + in; work -= (double)F * (x + in); } else if (x > out) { strut[i].set += x - out; work += (double)F * (x - out); }
   }
@@ -328,8 +328,10 @@ void Vehicle::tearSuspension() {
     const v3 at = unrotate(s->chassis().q, carrier[i].p - s->chassis().p) + s->cl[0].ref - M.carriers[i].x; if (sq(at.x) + sq(at.y) < sq(0.13f) && absf(at.z) < 0.32f) continue;
     for (int w = 0; w < M.wheels.n; ++w) if (M.wheels[w].carrier == i) s->pt.cut |= 1u << w;
   }
-  uint32_t snap = 0;                                                           // drop links of the anti-roll bars reach about this far
-  for (int i = 0; i < M.arbs.n; ++i) if (!(s->slack >> i & 1) && ((M.arbs[i].bL.body >= 0 && carrierLoose(M.arbs[i].bL.body)) || (M.arbs[i].bR.body >= 0 && carrierLoose(M.arbs[i].bR.body)) || absf(wk.twist[i]) > 0.30f)) { snap |= 1u << i; torn = true; }
+  // Drop links of the anti-roll bars reach this far, up and down, and to the side.
+  const auto pulled = [&](const Attach& a, const Attach& b) { const auto built = [&](const Attach& q) { return q.body >= 0 ? M.carriers[q.body].x + q.r : q.r; }; return absf(len(attachPoint(b) - attachPoint(a)) - len(built(b) - built(a))) > 0.35f; };
+  uint32_t snap = 0;
+  for (int i = 0; i < M.arbs.n; ++i) if (!(s->slack >> i & 1) && ((M.arbs[i].bL.body >= 0 && carrierLoose(M.arbs[i].bL.body)) || (M.arbs[i].bR.body >= 0 && carrierLoose(M.arbs[i].bR.body)) || absf(wk.twist[i]) > 0.30f || pulled(M.arbs[i].aL, M.arbs[i].bL) || pulled(M.arbs[i].aR, M.arbs[i].bR))) { snap |= 1u << i; torn = true; }
   for (int i = 0; i < M.links.n; ++i) torn |= link[i].broken == kTearing;
   for (int i = 0; i < M.sliders.n; ++i) torn |= slider[i].broken == kTearing;
   for (int i = 0; i < M.bushes.n; ++i) torn |= bush[i].broken == kTearing;
@@ -338,6 +340,8 @@ void Vehicle::tearSuspension() {
   const double before = suspensionEnergy(); s->slack |= snap;
   // A sliding strut is one part with its spring and damper: when the rod snaps or is pulled out, both are gone.
   for (int i = 0; i < M.sliders.n; ++i) for (int k = 0; k < M.struts.n; ++k) if (M.struts[k].b.body == M.sliders[i].body && M.struts[k].corner == M.sliders[i].corner && (slider[i].broken || strut[k].broken)) slider[i].broken = strut[k].broken = 1;
+  // So is a leaf spring, which guides the axle and carries it.
+  for (int i = 0; i < M.bushes.n; ++i) if (M.bushes[i].k.x > 0 && !(M.bushes[i].k.z > 0)) for (int k = 0; k < M.struts.n; ++k) if (M.struts[k].b.body == M.bushes[i].b.body && M.struts[k].corner == M.bushes[i].corner && (bush[i].broken || strut[k].broken)) bush[i].broken = strut[k].broken = 1;
   int holds[kMaxWheels] = {}; auto hold = [&](const Attach& a, int n) { if (a.body >= 0) holds[a.body] += n; };
   for (int i = 0; i < M.links.n; ++i) if (!link[i].broken) { hold(M.links[i].a, 1); hold(M.links[i].b, 1); } else link[i].broken = 1;
   for (int i = 0; i < M.sliders.n; ++i) if (!slider[i].broken) { hold(M.sliders[i].a, 2); if (M.sliders[i].body >= 0) holds[M.sliders[i].body] += 2; } else slider[i].broken = 1;

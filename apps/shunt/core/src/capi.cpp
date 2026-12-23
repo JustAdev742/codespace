@@ -144,7 +144,7 @@ int sh_vehicle_deform(const sh_world* w, int id, sh_fit* fit, float blend, float
   Fit& f = fit->f; const bool changed = w->sim->deform(id, f, blend < 0 ? w->sim->alpha : minf(blend, 1.0f)); const int nv = f.pos.n, axes = f.axes; const float k = axes == SH_AXES_UNREAL ? 100.0f : 1.0f;
   if (p) for (int i = 0; i < nv; ++i) out(p + 3 * i, toAxes(axes, f.out[i]) * k);
   if (n) for (int i = 0; i < nv; ++i) out(n + 3 * i, toAxes(axes, f.normal[i]));
-  if (idx) { const bool flip = axes == SH_AXES_Y_UP_LEFT || axes == SH_AXES_UNREAL; for (int t = 0; t < f.torn.n; ++t) { const int a = f.idx[3 * t], b = f.idx[3 * t + 1], c = f.idx[3 * t + 2]; int32_t* o = idx + 3 * t; o[0] = a; o[1] = f.torn[t] ? a : flip ? c : b; o[2] = f.torn[t] ? a : flip ? b : c; } }
+  if (idx) { const bool flip = turned(axes); for (int t = 0; t < f.torn.n; ++t) { const int a = f.idx[3 * t], b = f.idx[3 * t + 1], c = f.idx[3 * t + 2]; int32_t* o = idx + 3 * t; o[0] = a; o[1] = f.torn[t] ? a : flip ? c : b; o[2] = f.torn[t] ? a : flip ? b : c; } }
   return changed;
 }
 

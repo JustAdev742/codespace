@@ -65,7 +65,7 @@ void Vehicle::place(d3 pos, quat rot, v3 vel) {
   float vx = dot(vel, rotate(rot, {1, 0, 0}));
   for (int i = 0; i < m->wheels.n; ++i) {
     tireInit(m->tires[m->wheels[i].tire], tire[i], 20);
-    s->Re[i] = m->tires[m->wheels[i].tire].R0 * 0.985f; s->pt.w[i] = vx / s->Re[i]; s->steered[i] = m->wheels[i].axis;
+    s->Re[i] = m->tires[m->wheels[i].tire].R0 * 0.985f; s->pt.w[i] = vx / s->Re[i]; s->steered[i] = m->wheels[i].axis; s->knuckle[i] = s->twist[i] = 0;
   }
   s->drv = DriverState{}; for (float& p : s->drv.absP) p = 1;
   s->drv.vRef = absf(vx); s->drv.gear = m->power.rolling(s->pt);

@@ -2,8 +2,8 @@
 
 namespace sh {
 
-v3 toAxes(int axes, v3 v) { return axes == kYUp ? v3{v.x, v.z, -v.y} : axes == kYUpLeft ? v3{v.x, v.z, v.y} : axes == kUnreal ? v3{v.x, -v.y, v.z} : v; }
-v3 fromAxes(int axes, v3 v) { return axes == kYUp ? v3{v.x, -v.z, v.y} : axes == kYUpLeft ? v3{v.x, v.z, v.y} : axes == kUnreal ? v3{v.x, -v.y, v.z} : v; }
+v3 toAxes(int axes, v3 v) { return axes == kYUp || axes == kGodot ? v3{v.x, v.z, -v.y} : axes == kYUpLeft || axes == kUnity ? v3{v.x, v.z, v.y} : axes == kUnreal ? v3{v.x, -v.y, v.z} : v; }
+v3 fromAxes(int axes, v3 v) { return axes == kYUp || axes == kGodot ? v3{v.x, -v.z, v.y} : axes == kYUpLeft || axes == kUnity ? v3{v.x, v.z, v.y} : axes == kUnreal ? v3{v.x, -v.y, v.z} : v; }
 
 namespace {
 
@@ -104,7 +104,7 @@ void fitMesh(const Model& m, const BodyMesh& b, int axes, Fit& o) {
 void fitMesh(const Model& m, const BodyMesh& body, const v3* pos, int nv, const int32_t* idx, int nt, const int32_t* panels, int axes, Fit& o) {
   BodyMesh b(o.pos.al); b.begin("mesh", kShell, kPaint);
   for (int i = 0; i < nv; ++i) { b.pos.push(fromAxes(axes, pos[i])); b.uv.push(0); b.uv.push(0); b.bone.push({-1, -1, 0}); }
-  const bool flip = axes == kYUpLeft || axes == kUnreal;     // mirrored axes turn triangles round
+  const bool flip = turned(axes);
   for (int t = 0; t < nt; ++t) { b.idx.push(idx[3 * t]); b.idx.push(idx[3 * t + (flip ? 2 : 1)]); b.idx.push(idx[3 * t + (flip ? 1 : 2)]); }
   finishBody(b); Array<int32_t> near_(o.pos.al); near_.resize(nv);
   // The generated body sorts the vertices of a foreign mesh into panels: the nearest surface that faces the same way.

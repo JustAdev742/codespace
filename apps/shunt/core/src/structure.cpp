@@ -255,7 +255,8 @@ void beamFlow(BeamState& S, const float d[6], const float dp[6], v3 e, quat qa, 
   // Two sections that turn a long way about different axes also end up twisted against each other. Half each about the chord,
   // which leaves the bending as it is, brings the twist back to its elastic part.
   const quat ga = qa * S.qa, gb = qb * S.qb; const v3 Ay = rotate(ga, {0, 1, 0}), Az = rotate(ga, {0, 0, 1}), By = rotate(gb, {0, 1, 0}), Bz = rotate(gb, {0, 0, 1});
-  float s = 0.5f * (dot(Az, By) - dot(Ay, Bz)), c = 0.5f * (dot(Ay, By) + dot(Az, Bz)); const float m = std::sqrt(s * s + c * c), want = clampf(d[1] - dp[1], -0.9f, 0.9f), cw = std::sqrt(1 - want * want); if (m < 1e-3f) return finishFlow(S, dp);
+  float s = 0.5f * (dot(Az, By) - dot(Ay, Bz)), c = 0.5f * (dot(Ay, By) + dot(Az, Bz)); const float m = std::sqrt(s * s + c * c); if (m < 1e-3f) return finishFlow(S, dp);
+  const float want = clampf((d[1] - dp[1]) / m, -0.9f, 0.9f), cw = std::sqrt(1 - want * want);      // the measure of twist is m times the sine of the angle
   s /= m; c /= m; float sn = s * cw - c * want, cs = c * cw + s * want; for (int k = 0; k < 2; ++k) { const float r = 1 / std::sqrt(maxf(sq(1 + cs) + sn * sn, 1e-12f)); cs = (1 + cs) * r; sn *= r; }
   S.qa = qnorm(conj(qa) * (quat{e.x * sn, e.y * sn, e.z * sn, cs} * ga)); S.qb = qnorm(conj(qb) * (quat{-e.x * sn, -e.y * sn, -e.z * sn, cs} * gb)); finishFlow(S, dp);
 }

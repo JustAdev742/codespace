@@ -6,10 +6,68 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }, "./dist/*": "./dist/*", "./vehicles/*": "./vehicles/*", "./schema/*": "./schema/*" },
-  "files": ["dist", "vehicles", "schema"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "default": "./dist/worker.js"
+    },
+    "./three": {
+      "types": "./dist/three.d.ts",
+      "default": "./dist/three.js"
+    },
+    "./babylon": {
+      "types": "./dist/babylon.d.ts",
+      "default": "./dist/babylon.js"
+    },
+    "./input": {
+      "types": "./dist/input.d.ts",
+      "default": "./dist/input.js"
+    },
+    "./dist/*": "./dist/*",
+    "./vehicles/*": "./vehicles/*",
+    "./schema/*": "./schema/*"
+  },
+  "files": [
+    "dist",
+    "vehicles",
+    "schema"
+  ],
   "sideEffects": false,
-  "scripts": { "build": "node build.mjs" },
-  "devDependencies": { "esbuild": "^0.25.0", "typescript": "^5.7.0" },
-  "keywords": ["physics", "vehicle", "car", "crash", "tire", "wasm", "threejs", "babylonjs", "game"]
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0",
+    "@babylonjs/core": "^9.40.0",
+    "three": "^0.180.0",
+    "@types/three": "^0.180.0"
+  },
+  "keywords": [
+    "physics",
+    "vehicle",
+    "car",
+    "crash",
+    "tire",
+    "wasm",
+    "threejs",
+    "babylonjs",
+    "game"
+  ],
+  "peerDependencies": {
+    "@babylonjs/core": ">=7",
+    "three": ">=0.160"
+  },
+  "peerDependenciesMeta": {
+    "@babylonjs/core": {
+      "optional": true
+    },
+    "three": {
+      "optional": true
+    }
+  }
 }

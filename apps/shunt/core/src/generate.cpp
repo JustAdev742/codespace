@@ -226,7 +226,8 @@ struct Builder {
       m.wheels.push(w);
     }
     // Brackets are built for the wheel load: nine times that as a force, and full braking torque with a margin of two.
-    const float load = gross[i] * (single ? 1.0f : 0.5f); for (int q = bushes; q < m.bushes.n; ++q) { BushDef& b = m.bushes[q]; b.yield = maxf(b.yield, 9 * load); b.yieldTurn = maxf(b.yieldTurn, 2.2f * load * t.R0); }
+    const float load = gross[i] * (single ? 1.0f : 0.5f); for (WheelDef& w : m.wheels) if (w.axle == i) w.steerMost = 0.25f * load;      // turns the wheels at a standstill, where the tread needs about 0.15 m times the load
+    for (int q = bushes; q < m.bushes.n; ++q) { BushDef& b = m.bushes[q]; b.yield = maxf(b.yield, 9 * load); b.yieldTurn = maxf(b.yieldTurn, 2.2f * load * t.R0); }
     wheelMass[i] = cm;
   }
 
