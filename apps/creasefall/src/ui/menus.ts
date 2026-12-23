@@ -33,7 +33,8 @@ export class Menus {
 
   constructor(settings: Settings, records: Records, input: Input, hooks: MenuHooks) {
     this.s = settings; this.records = records; this.input = input; this.hooks = hooks;
-    this.root.addEventListener('keydown', (ev) => this.key(ev));
+    this.root.addEventListener('keydown', (ev) => { this.root.classList.add('by-keys'); this.key(ev); });
+    this.root.addEventListener('pointermove', () => this.root.classList.remove('by-keys'));
     this.root.addEventListener('pointerover', (ev) => { if ((ev.target as Element).closest?.('button')) hooks.sound('move'); });
     this.root.addEventListener('click', (ev) => { if ((ev.target as Element).closest?.('button')) hooks.sound('press'); });
   }
@@ -249,6 +250,7 @@ export class Menus {
   /** Gamepad buttons while a menu is open. */
   pad(button: number): void {
     if (!this.page) return;
+    this.root.classList.add('by-keys');
     const at = document.activeElement as HTMLElement | null;
     if (button === 12) this.move(-1);
     else if (button === 13) this.move(1);

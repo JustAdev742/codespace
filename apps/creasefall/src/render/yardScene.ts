@@ -74,7 +74,7 @@ function printGround(m: PaperMesh): void {
     for (let x = -14; x < 14; x += 1.5) bar(x, z, x + 0.95, z, 0.09);
     m.push(flat(-11.6, z + 0.5)).text(String(d), 1.9, ink).pop();
   }
-  for (const [x, z] of [[-9, 3], [9, 3], [-9, 19], [9, 19]] as const) {
+  for (const [x, z] of [[-11.4, 2], [11.4, 2], [-11.4, 18.8], [11.4, 18.8]] as const) {
     bar(x - 0.9, z, x + 0.9, z, 0.05);
     bar(x, z + 0.9, x, z - 0.9, 0.05);
     const n = 20;
@@ -83,6 +83,33 @@ function printGround(m: PaperMesh): void {
       bar(x + Math.cos(b) * 0.55, z + Math.sin(b) * 0.55, x + Math.cos(a) * 0.55, z + Math.sin(a) * 0.55, 0.05);
     }
   }
+  // The plaza is a proof sheet: the crease pattern of a folded bird, mountains solid and valleys dashed.
+  const S = 9.6, cx = 0, cz = 10.4, soft = mixRgb(PAPER.coral, PAPER.cream, 0.3), faint = mixRgb(PAPER.dusk, PAPER.cream, 0.3);
+  const on = (u: number, v: number): [number, number] => [cx + u * S, cz + v * S];
+  const line = (u0: number, v0: number, u1: number, v1: number, w: number, c: Rgb, dash = false): void => {
+    const [x0, z0] = on(u0, v0), [x1, z1] = on(u1, v1);
+    if (!dash) { bar(x0, z0, x1, z1, w, c); return; }
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.62));
+    for (let i = 0; i < n; i++) {
+      const a = i / n, b = (i + 0.6) / n;
+      bar(x0 + (x1 - x0) * a, z0 + (z1 - z0) * a, x0 + (x1 - x0) * b, z0 + (z1 - z0) * b, w, c);
+    }
+  };
+  const t8 = Math.SQRT2 - 1;
+  for (const [a, b] of [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
+    line(0, 0, a, b, 0.07, faint, true);
+    // Kites from each corner to the middle of the far sides, meeting on the axes.
+    line(a, b, a * t8, 0, 0.09, soft); line(a, b, 0, b * t8, 0.09, soft);
+    line(a, b, 0, b * (1 - t8), 0.06, faint, true); line(a, b, a * (1 - t8), 0, 0.06, faint, true);
+    m.tri(...wind(at3(on(a * t8, 0)), at3(on(0, 0)), at3(on(0, b * t8))), mixRgb(PAPER.salmon, PAPER.cream, a * b > 0 ? 0.62 : 0.78));
+  }
+  for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) line(0, 0, u, v, 0.09, soft);
+  line(-1, -1, 1, -1, 0.12, ink); line(1, -1, 1, 1, 0.12, ink); line(1, 1, -1, 1, 0.12, ink); line(-1, 1, -1, -1, 0.12, ink);
+  // Colour patches along the edge, as on any proof.
+  [PAPER.ink, PAPER.slate, PAPER.dusk, PAPER.mist, PAPER.butter, PAPER.salmon, PAPER.coral, PAPER.brick].forEach((c, i) => {
+    const x0 = cx - S + 0.5 + i * 1.05, z0 = cz - S - 0.95;
+    m.quad([x0, y, z0 + 0.75], [x0 + 0.9, y, z0 + 0.75], [x0 + 0.9, y, z0], [x0, y, z0], c);
+  });
   const arrow = (x: number, z: number, ry: number, c: Rgb) => {
     m.push(flat(x, z, ry));
     m.tri([-0.8, 0.1, 0], [0.8, 0.1, 0], [0, 1.2, 0], c);
@@ -96,6 +123,12 @@ function printGround(m: PaperMesh): void {
   arrow(0, 24.5, Math.PI, PAPER.coral);
   m.push(flat(0, 22.4)).text('Spindle', 1.0, PAPER.coral).pop();
 }
+
+const at3 = ([x, z]: [number, number]): P3 => [x, GROUND + 0.016, z];
+
+/** Puts a triangle on the floor the right way up. */
+const wind = (a: P3, b: P3, c: P3): [P3, P3, P3] =>
+  (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0 ? [a, b, c] : [a, c, b];
 
 function dress(m: PaperMesh): void {
   const y = GROUND;

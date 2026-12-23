@@ -74,6 +74,9 @@ export class Music {
     const pick = (l: AudioBuffer[]): AudioBuffer => l[(Math.random() * l.length) | 0]!;
     src.buffer = n.voice === 'pad' ? kit.pad : n.voice === 'brush' ? pick(kit.brush) : n.voice === 'drum' ? pick(kit.drum) : kit.key;
     src.playbackRate.value = semi(n.semitone);
+    src.connect(g).connect(this.out);
+    src.onended = () => g.disconnect();
+    src.start(at);
     if (n.voice === 'pad') {
       src.loop = true;
       g.gain.setValueAtTime(0, at);
@@ -85,8 +88,5 @@ export class Music {
       g.gain.setValueAtTime(n.gain, at);
       if (n.length < 2) { g.gain.setTargetAtTime(0, at + n.length * 0.6, n.length * 0.2); src.stop(at + n.length * 2 + 0.2); }
     }
-    src.connect(g).connect(this.out);
-    src.onended = () => g.disconnect();
-    src.start(at);
   }
 }

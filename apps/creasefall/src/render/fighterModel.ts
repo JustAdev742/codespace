@@ -183,6 +183,7 @@ export function fighterShape(): PaperMesh {
     f(nose, fold, rootBack, 0.97, Slot.main);
     f(nose, tipBack, fold, 1.0, Slot.main);
     f([s * 0.86, 0.005, 0.86], tipBack, [s * 0.98, 0.2, 1.24], 1, Slot.trim);
+    f([s * 0.3, 0.014, -0.35], [s * 0.86, 0.012, 1.098], [s * 0.64, 0.026, 1.068], 1, Slot.trim);
     f(nose, [s * 0.33, 0.012, -0.4], [s * 0.06, 0.03, -0.42], 1, Slot.second);
   }
   part(Part.keel, Slot.second);
@@ -216,6 +217,6 @@ const outfit = (main: Rgb, second: Rgb, trim: Rgb): FighterColours => ({ main, s
 
 export const OUTFITS = {
   player: outfit(PAPER.milk, PAPER.slate, PAPER.coral),
-  dummy: outfit(PAPER.oat, PAPER.kraft, PAPER.umber),
+  dummy: outfit(PAPER.kraft, PAPER.umber, PAPER.coral),
   sparrer: outfit(PAPER.slate, shade(PAPER.dusk, 0.92), PAPER.butter),
 } as const;

@@ -56,6 +56,8 @@ export class Input {
   private stick = { x: 0, y: 0, lx: 0, ly: 0 };
   private padSprint = false;
   private menuWait = 0;
+  private steady = false;
+  private skipMove = false;
   private readonly canvas: HTMLElement;
 
   constructor(canvas: HTMLElement, settings: Settings) {
@@ -80,7 +82,9 @@ export class Input {
       this.release(code);
     }, { passive: false });
     window.addEventListener('mousemove', (ev) => {
-      if (!this.enabled) return;
+      // Around the moment of locking, browsers report the pointer's jump as if the hand had moved it.
+      if (!this.enabled || !this.steady) return;
+      if (this.skipMove) { this.skipMove = false; return; }
       this.setDevice('keys');
       const k = this.scale() * MOUSE * settings.sensitivity;
       this.pendingYaw -= ev.movementX * k;
@@ -88,7 +92,8 @@ export class Input {
     });
     window.addEventListener('blur', () => this.releaseAll());
     document.addEventListener('pointerlockchange', () => {
-      if (document.pointerLockElement === null && this.enabled) this.onPause();
+      this.steady = this.skipMove = this.locked;
+      if (!this.locked && this.enabled) this.onPause();
     });
   }
 

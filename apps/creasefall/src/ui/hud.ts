@@ -116,8 +116,8 @@ export class Hud {
       dial.append(svg('line', { x1: Math.cos(a) * 96, y1: Math.sin(a) * 96, x2: Math.cos(a) * (96 - l), y2: Math.sin(a) * (96 - l) }));
     }
     dial.append(svg('line', { x1: -88, y1: 0, x2: -5, y2: 0 }), svg('line', { x1: 5, y1: 0, x2: 88, y2: 0 }), svg('line', { x1: 0, y1: 5, x2: 0, y2: 88 }), svg('circle', { r: 0.7, class: 'pip' }));
-    const drops = [100, 150, 200].map((d) => { const n = el('drop', String(d)); this.drops.push(new Style(n)); return n; });
-    const range = el('range');
+    const drops = [100, 150, 200].map((d, i) => { const n = el(i === 1 ? 'drop left' : 'drop', String(d)); this.drops.push(new Style(n)); return n; });
+    const range = el('sight');
     this.scopeRange = s(range);
     const scope = el('scope', dial as unknown as Node, ...drops, range);
     this.scope = new Style(scope);
@@ -241,7 +241,8 @@ export class Hud {
     this.objective(o);
     this.waypoint(o);
 
-    const it = f.alive ? sim.nearestInteractable(f) : null;
+    // Out of the way while aiming; the binding still works.
+    const it = f.alive && f.ads < 0.3 ? sim.nearestInteractable(f) : null;
     this.promptOn.set(it !== null);
     if (it) { this.promptKey.set(this.keyFor('interact', o.device)); this.promptText.set(it.label); }
 
@@ -315,6 +316,8 @@ export class Hud {
   private objective(o: HudFrame): void {
     const { drill, course } = o.mode;
     this.slipHold = Math.max(0, this.slipHold - o.dt);
+    // The defeat card has the top of the page to itself.
+    if (!o.f.alive) { this.slipHold = 0; this.slipOn.set(false); return; }
     if (this.slipHold > 0) { this.slipOn.set(true); return; }
     if (drill.running) {
       if (this.slipMode !== 'drill') { this.slipMode = 'drill'; replay(this.slip, 'pop'); }

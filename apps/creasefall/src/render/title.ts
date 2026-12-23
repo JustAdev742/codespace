@@ -14,7 +14,7 @@ export class TitleLetters {
   constructor(world: PaperWorld) {
     const m = new PaperMesh();
     m.push(new Matrix4());
-    m.text('Creasefall', 2.75, PAPER.milk, 0.46, 'centre', mixRgb(PAPER.coral, PAPER.salmon, 0.25));
+    m.text('Creasefall', 2.75, PAPER.ink, 0.55, 'centre', mixRgb(PAPER.coral, PAPER.salmon, 0.15));
     m.pop();
     const mesh = new Mesh(m.build(), paperMaterial(world, { creaseWidth: 0.016 }));
     mesh.castShadow = mesh.receiveShadow = true;

@@ -147,6 +147,7 @@ export class YardMode implements Mode {
   private stepDrill(sim: Sim): void {
     const d = this.drill;
     if (!d.running) return;
+    if (!this.player.alive) { this.endDrill(sim); return; }
     if (d.countdown > 0) { d.countdown -= DT; return; }
     d.left -= DT;
     if (d.left <= 0) { d.left = 0; this.endDrill(sim); return; }
@@ -187,7 +188,7 @@ export class YardMode implements Mode {
   private stepCourse(sim: Sim): void {
     const c = this.course;
     const p = this.player;
-    if (!p.alive) return;
+    if (!p.alive) { if (c.running) this.cancelCourse(sim); return; }
     if (c.running) c.time += DT;
     const at = (i: number): boolean => {
       const g = YARD.gates[i]!;

@@ -1,0 +1,351 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import type { Game } from '../src/game/game.ts';
+import { PORT, launch, serve } from './browser.ts';
+import type { Browser, Page } from './browser.ts';
+
+/**
+ * Plays the built game in a real browser with real key presses, once on WebGPU and once on WebGL 2.
+ * Time is stepped by hand, so results do not depend on how fast this machine can draw.
+ */
+const OUT = new URL('./out/', import.meta.url).pathname;
+mkdirSync(OUT, { recursive: true });
+
+declare const creasefall: Game;
+interface Result { name: string; ok: boolean; note: string }
+
+class Session {
+  readonly page: Page;
+  readonly label: string;
+  readonly results: Result[] = [];
+  readonly errors: string[] = [];
+  driverNotes = 0;
+  constructor(page: Page, label: string) {
+    this.page = page; this.label = label;
+    page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') {
+      // The software graphics driver used for testing comments on its own speed. That is not the game's doing.
+      if (/GL Driver Message \(OpenGL, Performance/.test(m.text())) this.driverNotes++;
+      else this.errors.push(`${m.type()}: ${m.text().slice(0, 300)}`);
+    } });
+    page.on('pageerror', (e) => this.errors.push(`pageerror: ${e.message.slice(0, 300)}`));
+  }
+
+  async check(name: string, fn: () => Promise<string | void>): Promise<void> {
+    let r: Result;
+    try { r = { name, ok: true, note: (await fn()) ?? '' }; } catch (e) { r = { name, ok: false, note: (e as Error).message.split('\n')[0]! }; }
+    this.results.push(r);
+    console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${this.label.padEnd(8)} ${name}${r.note ? `  (${r.note})` : ''}`);
+  }
+
+  advance = (frames: number, show = false): Promise<void> => this.page.evaluate(([n, s]) => creasefall.advance(n, s), [frames, show] as [number, boolean]);
+  async shot(name: string): Promise<void> {
+    await this.advance(0, true);
+    await this.page.waitForTimeout(250);
+    await this.page.screenshot({ path: `${OUT}${this.label}-${name}.png` });
+  }
+
+  async open(query: string): Promise<void> {
+    await this.page.goto(`http://localhost:${PORT}/?${query}`);
+    await this.page.waitForFunction('globalThis.creasefallReady', undefined, { timeout: 60000 });
+    await this.advance(1);
+  }
+
+  async enter(): Promise<void> {
+    await this.page.click('text=Enter the Proof Yard');
+    await this.page.waitForFunction(() => document.pointerLockElement !== null);
+    await this.advance(80);
+  }
+
+  place = (x: number, y: number, z: number, yaw: number): Promise<void> => this.page.evaluate(([a, b, c, d]) => {
+    creasefall.player.place(a, b, c, d); creasefall.player.pitch = 0; creasefall.camera.snap(); creasefall.advance(3);
+  }, [x, y, z, yaw] as [number, number, number, number]);
+
+  /** Turns the view until the crosshair covers a point. */
+  aim = (x: number, y: number, z: number): Promise<void> => this.page.evaluate(([a, b, c]) => {
+    const g = creasefall;
+    for (let i = 0; i < 6; i++) {
+      const cam = g.camera.rig.cam, dx = a - cam.x, dy = b - cam.y, dz = c - cam.z;
+      g.player.yaw = Math.atan2(-dx, -dz); g.player.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      g.advance(1);
+    }
+  }, [x, y, z] as [number, number, number]);
+
+  state = (): Promise<{ x: number; y: number; z: number; motion: string; alive: boolean; mag: number; weapon: string; health: number; state: string; hash: number }> =>
+    this.page.evaluate(() => {
+      const f = creasefall.player;
+      return { x: f.pos.x, y: f.pos.y, z: f.pos.z, motion: f.motion as string, alive: f.alive, mag: f.weapon!.mag, weapon: f.weapon!.id as string, health: f.health, state: creasefall.state as string, hash: creasefall.sim.tick };
+    });
+}
+
+function expect(ok: boolean, what: string): void { if (!ok) throw new Error(what); }
+
+/** Pointer movement invented by the test browser would turn the view. A fake gamepad can be switched on. */
+const INIT = (): void => {
+  addEventListener('mousemove', (e) => { if (e.isTrusted && document.pointerLockElement) e.stopImmediatePropagation(); }, true);
+  const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  (globalThis as unknown as { fakePad: unknown }).fakePad = { on: false, pad };
+  navigator.getGamepads = () => ((globalThis as unknown as { fakePad: { on: boolean } }).fakePad.on ? [pad] : []) as unknown as Array<Gamepad | null>;
+};
+
+async function journey(s: Session, backend: string, query: string): Promise<void> {
+  const { page } = s;
+  await s.check('loads and is ready within 5 seconds', async () => {
+    await s.open(query);
+    const r = await page.evaluate(() => ({ at: creasefall.readyAt, backend: creasefall.view.backend }));
+    expect(r.backend === backend, `expected ${backend}, got ${r.backend}`);
+    expect(r.at < 5000, `took ${r.at.toFixed(0)} ms`);
+    return `${r.at.toFixed(0)} ms on ${r.backend}`;
+  });
+  await s.shot('title');
+
+  await s.check('one click from the title to playing', async () => {
+    await s.enter();
+    expect((await s.state()).state === 'playing', 'not playing');
+    expect(await page.isVisible('.lesson'), 'no lesson card');
+  });
+
+  await s.check('walks, sprints, slides, jumps', async () => {
+    await s.place(0, 2, 20, 0);
+    const a = await s.state();
+    await page.keyboard.down('w'); await s.advance(30);
+    const b = await s.state();
+    expect(a.z - b.z > 1.2, `walked ${(a.z - b.z).toFixed(2)} m`);
+    await page.keyboard.down('Shift'); await s.advance(40);
+    await page.keyboard.down('c'); await s.advance(4);
+    expect((await s.state()).motion === 'slide', 'no slide');
+    await page.keyboard.up('c'); await page.keyboard.up('Shift'); await s.advance(70);
+    await page.keyboard.press('Space'); await s.advance(12);
+    const c = await s.state();
+    expect(c.y > 2.3, `jump height ${c.y.toFixed(2)}`);
+    await page.keyboard.up('w'); await s.advance(60);
+  });
+
+  await s.check('climbs onto a crate it can reach', async () => {
+    await s.place(11.4, 2, 16.2, 0);
+    await page.keyboard.down('w'); await s.advance(12);
+    await page.keyboard.press('Space'); await s.advance(60);
+    await page.keyboard.up('w');
+    const { y } = await s.state();
+    expect(y > 3.3, `at ${y.toFixed(2)} m`);
+  });
+
+  await s.check('jumps off a height and folds into a plane', async () => {
+    await s.place(0, 18, 40, 0.2);
+    await page.keyboard.down('w'); await s.advance(8);
+    await page.keyboard.press('Space'); await s.advance(40);
+    expect((await s.state()).motion === 'glide', `motion is ${(await s.state()).motion}`);
+    await s.shot('glide');
+    await page.keyboard.up('w');
+  });
+
+  await s.check('a press reaches the simulation on the next frame', async () => {
+    await s.place(0, 2, -8, 0); await s.advance(50);
+    const before = await s.state();
+    await page.mouse.down();
+    await s.advance(1);
+    const after = await s.state();
+    await page.mouse.up();
+    expect(after.mag === before.mag - 1, 'the shot did not leave on the first frame');
+    return 'fired on frame 1';
+  });
+
+  for (const [slot, name] of [[1, 'band'], [2, 'stapler'], [3, 'punch'], [4, 'compass'], [5, 'wax']] as const) {
+    await s.check(`${name} hits a practice figure and says so`, async () => {
+      await s.place(0.4, 2, -10, 0);
+      await page.evaluate(() => { const t = creasefall.sim.fighters[2]!; t.restore(); t.place(t.home.x, t.home.y, t.home.z, t.home.yaw); });
+      await page.keyboard.press(String(slot)); await s.advance(70);
+      const t = await page.evaluate(() => { const f = creasefall.sim.fighters[2]!; return { x: f.pos.x, y: f.pos.y, z: f.pos.z }; });
+      await page.mouse.down({ button: 'right' }); await s.advance(40);
+      // Wax is lobbed: it falls 1.8 m on the way there, so a player aims that much higher.
+      await s.aim(t.x, t.y + (name === 'wax' ? 2.3 : 1.2), t.z);
+      expect((await s.state()).weapon === name, `holding ${(await s.state()).weapon}`);
+      await page.evaluate(() => { document.querySelector('.hit')!.className = 'hit'; });
+      await page.mouse.down(); await s.advance(6); await page.mouse.up(); await s.advance(name === 'wax' ? 50 : 20);
+      const r = await page.evaluate(() => { const f = creasefall.sim.fighters[2]!; return { lost: 200 - f.health - f.laminate, cls: document.querySelector('.hit')!.className, num: [...document.querySelectorAll('.num')].some((n) => n.textContent !== '' && (n as HTMLElement).style.opacity !== '0') }; });
+      if (slot === 3 || slot === 5) await s.shot(name);
+      await page.mouse.up({ button: 'right' }); await s.advance(20);
+      expect(r.lost > 0, 'no damage');
+      expect(/body|head|film|down/.test(r.cls), 'no hit marker');
+      expect(r.num, 'no damage number');
+      return `${Math.round(r.lost)} damage`;
+    });
+  }
+
+  await s.check('the bell starts a drill that scores and keeps a best', async () => {
+    await s.place(3.4, 2, -1.6, 0); await page.keyboard.press('1'); await s.advance(30);
+    expect((await page.textContent('.prompt-text')) === 'Start the ring drill', 'no prompt');
+    await page.keyboard.press('e'); await s.advance(130);
+    await s.place(0, 2, -5.2, 0);
+    await page.mouse.down({ button: 'right' });
+    for (let i = 0; i < 14; i++) {
+      const d = await page.evaluate(() => creasefall.sim.discs.filter((q) => q.up && q.t > 0.25).map((q) => ({ x: q.x, y: q.y, z: q.z }))[0] ?? null);
+      if (!d) { await s.advance(12); continue; }
+      await s.aim(d.x, d.y, d.z); await page.mouse.down(); await s.advance(3); await page.mouse.up(); await s.advance(10);
+    }
+    await s.shot('drill');
+    await page.mouse.up({ button: 'right' });
+    for (let i = 0; i < 12; i++) await s.advance(240);
+    const r = await page.evaluate(() => ({ running: creasefall.mode.drill.running, best: creasefall.records.drill, saved: localStorage.getItem('creasefall.records.1') ?? '' }));
+    expect(!r.running, 'still running');
+    expect(r.best > 0 && r.saved.includes(`"drill":${r.best}`), `best ${r.best} not saved`);
+    return `best ${r.best}`;
+  });
+
+  await s.check('the course starts at its first gate and points to the next', async () => {
+    await s.place(24, 2, 21, 0);
+    await page.keyboard.down('w'); await s.advance(60); await page.keyboard.up('w');
+    expect(await page.evaluate(() => creasefall.mode.course.running), 'not running');
+    expect((await page.textContent('.way-text'))!.endsWith(' m'), 'no distance shown');
+  });
+
+  await s.check('being defeated shows who, what and from where, then play goes on', async () => {
+    await s.place(-22, 2, 7, 1.5);
+    await page.evaluate(() => { const b = creasefall.mode.sparrer!.brain; if (b.kind === 'sparrer') b.active = true; creasefall.player.laminate = 0; creasefall.player.health = 30; });
+    for (let i = 0; i < 40 && (await s.state()).alive; i++) await s.advance(20);
+    expect(!(await s.state()).alive, 'the sparring partner never won');
+    await s.advance(40);
+    await s.shot('defeat');
+    const card = (await page.textContent('.defeat')) ?? '';
+    expect(/Sparring partner/.test(card) && /With/.test(card) && /m away/.test(card), card);
+    for (let i = 0; i < 20 && !(await s.state()).alive; i++) await s.advance(20);
+    const st = await s.state();
+    expect(st.alive && st.health === 100, 'not folded back up');
+    return 'back in play';
+  });
+
+  await s.check('pause holds the world and resume continues it', async () => {
+    await page.keyboard.press('Escape'); await page.waitForTimeout(100); await s.advance(1);
+    const a = await s.state();
+    await s.advance(60);
+    const b = await s.state();
+    expect(a.state === 'paused' && a.hash === b.hash, `state ${a.state}, ${b.hash - a.hash} ticks passed`);
+    await s.shot('pause');
+  });
+
+  await s.check('every settings page opens and a key can be changed', async () => {
+    await page.click('.menus >> text=Settings');
+    for (const t of ['Aiming', 'Sound', 'Picture', 'Comfort', 'Controls']) {
+      await page.click(`role=tab[name="${t}"]`);
+      expect(await page.evaluate(() => document.querySelectorAll('#settings-panel > *').length >= 3), `${t} is empty`);
+    }
+    await page.click('[data-bind="jump-0"]'); await page.waitForTimeout(120);
+    await page.keyboard.press('j'); await page.waitForTimeout(50);
+    expect((await page.textContent('[data-bind="jump-0"]')) === 'J', 'not bound');
+    await s.shot('settings');
+    await page.keyboard.press('Escape');
+    await page.click('text=Resume'); await page.waitForFunction(() => document.pointerLockElement !== null);
+    await s.place(0, 2, 20, 0); await s.advance(20);
+    await page.keyboard.press('Space'); await s.advance(12);
+    expect((await s.state()).y < 2.2, 'the old key still jumps');
+    await page.keyboard.press('j'); await s.advance(12);
+    expect((await s.state()).y > 2.3, 'the new key does not jump');
+  });
+
+  await s.check('colours, motion and volume apply at once', async () => {
+    await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    await page.click('.menus >> text=Settings'); await page.click('role=tab[name="Comfort"]');
+    const css = (): Promise<string> => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--danger').trim());
+    const before = await css();
+    await page.selectOption('#set-colours', 'deutan'); await page.selectOption('#set-motion', 'reduced');
+    expect((await css()) !== before, 'the danger colour did not change');
+    expect(await page.evaluate(() => document.querySelector('#ui')!.classList.contains('calm')), 'motion not reduced');
+    await page.click('text=Restore comfort defaults');
+    expect((await css()) === before, 'defaults not restored');
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  });
+
+  await s.check('leaves to the title and starts again', async () => {
+    if ((await s.state()).state === 'playing') { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
+    await page.click('text=Leave the yard'); await s.advance(5);
+    expect((await s.state()).state === 'title', 'not at the title');
+    const frames = 80;
+    await s.enter();
+    expect((await s.state()).state === 'playing', 'did not start');
+    return `${(frames / 60).toFixed(1)} s to full control`;
+  });
+
+  await s.check('plays with a gamepad and names its buttons', async () => {
+    await page.evaluate(() => { (globalThis as unknown as { fakePad: { on: boolean } }).fakePad.on = true; });
+    const pad = (axes: number[], pressed: number[]): Promise<void> => page.evaluate(([a, b]) => {
+      const p = (globalThis as unknown as { fakePad: { pad: { axes: number[]; buttons: Array<{ pressed: boolean; value: number }> } } }).fakePad.pad;
+      p.axes = a; p.buttons.forEach((q, i) => { q.pressed = b.includes(i); q.value = q.pressed ? 1 : 0; });
+    }, [axes, pressed] as [number[], number[]]);
+    await s.place(0, 2, 20, 0);
+    const a = await s.state();
+    await pad([0, -1, 0, 0], []); await s.advance(40);
+    const b = await s.state();
+    expect(a.z - b.z > 1.5, 'the stick does not walk');
+    await pad([0, 0, 1, 0], []); const y0 = await page.evaluate(() => creasefall.player.yaw); await s.advance(15);
+    expect(Math.abs((await page.evaluate(() => creasefall.player.yaw)) - y0) > 0.3, 'the stick does not turn');
+    await pad([0, 0, 0, 0], [7]); const m = (await s.state()).mag; await s.advance(2);
+    expect((await s.state()).mag < m, 'the trigger does not fire');
+    await pad([0, 0, 0, 0], []); await s.advance(2);
+    expect(/stick|\/|[A-Z]/.test((await page.textContent('.lesson')) ?? ''), 'no prompt');
+    await pad([0, 0, 0, 0], [9]); await s.advance(2);
+    expect((await s.state()).state === 'paused', 'Menu does not pause');
+    await pad([0, 0, 0, 0], []); await s.advance(1); await pad([0, 0, 0, 0], [0]); await s.advance(2);
+    expect((await s.state()).state === 'playing', 'A does not resume');
+    await pad([0, 0, 0, 0], []); await s.advance(1);
+    await page.evaluate(() => { (globalThis as unknown as { fakePad: { on: boolean } }).fakePad.on = false; });
+  });
+
+  await s.check('settings survive a reload', async () => {
+    await page.reload();
+    await page.waitForFunction('globalThis.creasefallReady', undefined, { timeout: 60000 });
+    expect(await page.evaluate(() => creasefall.settings.bindings.jump[0] === 'KeyJ'), 'the changed key was forgotten');
+  });
+
+  await s.check('no errors or warnings in the console', async () => {
+    expect(s.errors.length === 0, `${s.errors.length}: ${s.errors[0]}`);
+    return s.driverNotes ? `${s.driverNotes} performance notes from the software driver ignored` : '';
+  });
+}
+
+/** Counts what a frame costs at full quality and 1080p. Drawing speed is left out: there is no graphics card here. */
+async function measure(browser: Browser): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  await page.addInitScript(INIT);
+  const s = new Session(page, 'measure');
+  await s.open('q=high&fixed');
+  await s.enter();
+  const views: Array<[string, number, number, number, number, number]> = [['range', 0, 2, 19, 0, 0], ['course', 24, 2, 21, -0.5, 0], ['aerial', 0, 19, 44, 0.1, -0.35]];
+  for (const [name, x, y, z, yaw, pitch] of views) {
+    await s.place(x, y, z, yaw);
+    const r = await page.evaluate((p) => { creasefall.player.pitch = p; creasefall.advance(1); creasefall.player.pitch = p; creasefall.advance(0, true); const v = creasefall.view.stats(); return { draws: v.calls, triangles: v.triangles, size: `${v.width}x${v.height}` }; }, pitch);
+    out[name] = r;
+    if (name !== 'course') await page.screenshot({ path: `${OUT}high-${name}.png` });
+  }
+  out.cpu = await page.evaluate(() => {
+    const t0 = performance.now(); creasefall.advance(1200); const frame = (performance.now() - t0) / 1200;
+    const g = creasefall, t1 = performance.now();
+    for (let i = 0; i < 1200; i++) { g.sim.step(new Map()); g.sim.drain(); }
+    return { frameLogicMs: +frame.toFixed(3), simTickMs: +((performance.now() - t1) / 1200).toFixed(3) };
+  });
+  return out;
+}
+
+const started = Date.now();
+const only = process.argv[2];
+const server = await serve();
+const browsers = await Promise.all([launch(), launch()]);
+let failed = 0;
+try {
+  const make = async (b: Browser, label: string): Promise<Session> => {
+    const page = await b.newPage({ viewport: { width: 640, height: 360 } });
+    await page.addInitScript(INIT);
+    return new Session(page, label);
+  };
+  const [gpu, gl] = [await make(browsers[0]!, 'webgpu'), await make(browsers[1]!, 'webgl2')];
+  if (only !== 'measure') {
+    await Promise.all([journey(gpu, 'WebGPU', 'q=low&fixed'), journey(gl, 'WebGL 2', 'webgl&q=low&fixed')]);
+    failed = [...gpu.results, ...gl.results].filter((r) => !r.ok).length;
+  }
+  const cost = only === 'play' ? null : await measure(browsers[0]!);
+  if (cost) console.log('\ncost at 1920x1080, high quality:', JSON.stringify(cost, null, 1));
+  writeFileSync(`${OUT}report.json`, JSON.stringify({ when: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 1000), webgpu: gpu.results, webgl2: gl.results, cost }, null, 2));
+  if (only !== 'measure') console.log(`\n${gpu.results.length + gl.results.length - failed} passed, ${failed} failed, ${Math.round((Date.now() - started) / 1000)} s`);
+} finally {
+  await Promise.all(browsers.map((b) => b.close()));
+  if (server.pid) try { process.kill(-server.pid); } catch { /* already gone */ }
+}
+process.exitCode = failed ? 1 : 0;

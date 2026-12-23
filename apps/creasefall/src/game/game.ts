@@ -17,7 +17,7 @@ import { makeYardScene } from '../render/yardScene.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import { initPhysics } from '../sim/physics.ts';
 import { Sim } from '../sim/sim.ts';
-import { Button, emptyCommand } from '../sim/types.ts';
+import { emptyCommand } from '../sim/types.ts';
 import type { InputCommand, SimEvent } from '../sim/types.ts';
 import { crosshairPoint } from '../sim/weapons.ts';
 import { buildYard } from '../sim/yard.ts';
@@ -31,9 +31,9 @@ import { Governor } from './governor.ts';
 import { loadRecords, loadSettings, saveRecords } from './settings.ts';
 import type { Records, Settings } from './settings.ts';
 
-const TITLE_YAW = -1.12;
-const TITLE_CAMERA = new Vector3(11.2, 3.55, 6.9);
-const TITLE_LOOK = new Vector3(-7, 3.95, 5.6);
+const TITLE_YAW = -1.32;
+const TITLE_CAMERA = new Vector3(8.6, 3.05, 4.9);
+const TITLE_LOOK = new Vector3(-7, 4.2, 4.9);
 
 export interface GameOptions { forceWebGL: boolean; quality: Quality | null; fixedScale: boolean }
 
@@ -63,6 +63,7 @@ export class Game {
   private readonly fixed: { quality: Quality | null; scale: boolean };
   private last = 0;
   private acc = 0;
+  private manual = false;
   private turnIn = 0;
   private range = 999;
   private unlockedFor = 0;
@@ -252,9 +253,19 @@ export class Game {
     }
   }
 
-  private frame(): void {
+  /**
+   * Stops the clock and lets a test move time itself: exact 60 Hz frames, drawn only when asked.
+   * Everything else, from key presses to the page, runs as it does in play.
+   */
+  advance(frames: number, show = false): void {
+    if (!this.manual) { this.manual = true; this.view.renderer.setAnimationLoop(null); this.acc = 0; }
+    for (let i = 0; i < frames; i++) this.frame(1 / 60, false);
+    if (show) this.frame(1 / 60, true);
+  }
+
+  private frame(fixed = 0, show = true): void {
     const start = performance.now();
-    const interval = (start - this.last) / 1000;
+    const interval = fixed || (start - this.last) / 1000;
     this.last = start;
     // A long stall is dropped, not replayed.
     const dt = Math.min(interval, 0.1);
@@ -271,13 +282,13 @@ export class Game {
       simMs = performance.now() - t0;
     }
     const alpha = clamp(this.acc / DT, -1, 1);
-    this.draw(alpha, this.state === 'paused' ? 0 : dt);
+    this.draw(alpha, this.state === 'paused' ? 0 : dt, show);
 
     if (pressed > 0 && ticks > 0) this.overlay.press(performance.now() - pressed);
     const t = this.times;
     t.interval = interval; t.cpu = performance.now() - start; t.sim = simMs; t.ticks = ticks;
     this.overlay.update(t, this.view.stats(), this.governor.quality, this.sim, this.player, this.audio.state.voices);
-    if (!document.hidden) {
+    if (!document.hidden && !this.manual) {
       const change = this.governor.frame(interval, this.state !== 'playing');
       if (change) {
         if (change.quality !== this.quality) { this.quality = change.quality; this.view.setQuality(change.quality); }
@@ -289,7 +300,7 @@ export class Game {
 
   private quality: Quality = 'medium';
 
-  private draw(alpha: number, dt: number): void {
+  private draw(alpha: number, dt: number, show: boolean): void {
     const { sim, player: f, view, input } = this;
     const cam = view.camera;
     // Look movement shows at once. Only the recoil part of the last tick is eased in.
@@ -304,7 +315,8 @@ export class Game {
       cam.position.copy(TITLE_CAMERA);
       if (!this.calm) { cam.position.y += Math.sin(t * 0.31) * 0.12; cam.position.z += Math.sin(t * 0.23) * 0.35; }
       cam.lookAt(TITLE_LOOK);
-      view.setFov(cam.aspect < 1.5 ? 58 : 46);
+      // The word fits the width of the window, whatever its shape.
+      view.setFov(clamp((2 * Math.atan(0.9 / cam.aspect)) / DEG, 30, 75));
     } else {
       this.camera.update(cam, sim.physics, f, alpha, dt, yaw, pitch, { fov: this.settings.fov, shake: this.settings.shake, calm: this.calm });
       view.setFov(this.camera.fov);
@@ -339,7 +351,7 @@ export class Game {
     } else this.lookHint.hidden = true;
 
     this.listen(cam.position, yaw, pitch, dt);
-    view.render();
+    if (show) view.render();
   }
 
   private listen(at: Vector3, yaw: number, pitch: number, dt: number): void {
@@ -360,5 +372,3 @@ export class Game {
     return { ...this.times, ...this.view.stats(), state: this.state, quality: this.governor.quality, latency: [...this.overlay.latency], readyAt: this.readyAt, audio: this.audio.state };
   }
 }
-
-export { Button, DEG };

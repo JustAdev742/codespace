@@ -1,6 +1,6 @@
 import {
-  BufferAttribute, DoubleSide, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
-  MeshBasicNodeMaterial, Quaternion, Vector3,
+  BufferAttribute, DoubleSide, DynamicDrawUsage, Euler, InstancedBufferGeometry, InstancedInterleavedBuffer,
+  InterleavedBufferAttribute, Mesh, MeshBasicNodeMaterial, Quaternion, Vector3,
 } from 'three/webgpu';
 import {
   Fn, attribute, cameraPosition, cameraWorldMatrix, cross, float, max, min, mix, normalLocal, positionLocal, smoothstep, uv, varying, vec2, vec3, vec4,
@@ -14,23 +14,28 @@ import type { Node, PaperWorld } from './paper.ts';
 
 const lin = (c: number): number => c ** 2.2;
 
-/** A fixed block of per-instance numbers with one draw call. Nothing is allocated while playing. */
+/** Numbers per instance: three groups of four. */
+const STRIDE = 12;
+
+/**
+ * A fixed block of per-instance numbers with one draw call. Nothing is allocated while playing.
+ * The numbers share one interleaved buffer, because WebGPU only promises eight vertex buffers a draw.
+ */
 class Pool {
   readonly mesh: Mesh;
-  readonly attrs: InstancedBufferAttribute[];
+  protected readonly data: Float32Array;
+  private readonly buffer: InstancedInterleavedBuffer;
   protected readonly geometry: InstancedBufferGeometry;
   readonly capacity: number;
 
-  constructor(base: Record<string, BufferAttribute>, layout: Array<[string, number]>, capacity: number, material: Node, name: string) {
+  constructor(base: Record<string, BufferAttribute>, names: readonly [string, string, string], capacity: number, material: Node, name: string) {
     this.capacity = capacity;
     const g = new InstancedBufferGeometry();
     for (const [k, a] of Object.entries(base)) g.setAttribute(k, a);
-    this.attrs = layout.map(([n, size]) => {
-      const a = new InstancedBufferAttribute(new Float32Array(capacity * size), size);
-      a.setUsage(DynamicDrawUsage);
-      g.setAttribute(n, a);
-      return a;
-    });
+    this.data = new Float32Array(capacity * STRIDE);
+    this.buffer = new InstancedInterleavedBuffer(this.data, STRIDE);
+    this.buffer.setUsage(DynamicDrawUsage);
+    names.forEach((n, i) => g.setAttribute(n, new InterleavedBufferAttribute(this.buffer, 4, i * 4)));
     g.instanceCount = 0;
     this.geometry = g;
     this.mesh = new Mesh(g, material);
@@ -43,7 +48,9 @@ class Pool {
     this.geometry.instanceCount = count;
     this.mesh.visible = count > 0;
     if (count === 0) return;
-    for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, count * a.itemSize); a.needsUpdate = true; }
+    this.buffer.clearUpdateRanges();
+    this.buffer.addUpdateRange(0, count * STRIDE);
+    this.buffer.needsUpdate = true;
   }
 }
 
@@ -88,7 +95,7 @@ export class Scraps extends Pool {
     })();
     const tone = varying((attribute('tone', 'vec4') as Node).rgb.mul(col.rgb));
     const material = paperMaterial(world, { double: true, position, color: tone, creaseWidth: 0.012, uvScale: 0.4, wicks: false, gloss: varying(col.w) });
-    super(base, [['iAt', 4], ['iTurn', 4], ['iColour', 4]], capacity, material, 'scraps');
+    super(base, ['iAt', 'iTurn', 'iColour'], capacity, material, 'scraps');
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.list = Array.from({ length: capacity }, () => ({
@@ -126,8 +133,7 @@ export class Scraps extends Pool {
   }
 
   step(dt: number, wind: Vec3): void {
-    const [at, turn, col] = this.attrs as [InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute];
-    const A = at.array as Float32Array, T = turn.array as Float32Array, C = col.array as Float32Array;
+    const D = this.data;
     for (let i = 0; i < this.live; i++) {
       let s = this.list[i]!;
       s.age += dt;
@@ -156,9 +162,10 @@ export class Scraps extends Pool {
         }
       }
       const shrink = Math.min(1, (s.life - s.age) * 3);
-      A[i * 4] = s.x; A[i * 4 + 1] = s.y; A[i * 4 + 2] = s.z; A[i * 4 + 3] = s.size * shrink;
-      T[i * 4] = s.q.x; T[i * 4 + 1] = s.q.y; T[i * 4 + 2] = s.q.z; T[i * 4 + 3] = s.q.w;
-      C[i * 4] = s.r; C[i * 4 + 1] = s.g; C[i * 4 + 2] = s.b; C[i * 4 + 3] = s.shine;
+      const j = i * STRIDE;
+      D[j] = s.x; D[j + 1] = s.y; D[j + 2] = s.z; D[j + 3] = s.size * shrink;
+      D[j + 4] = s.q.x; D[j + 5] = s.q.y; D[j + 6] = s.q.z; D[j + 7] = s.q.w;
+      D[j + 8] = s.r; D[j + 9] = s.g; D[j + 10] = s.b; D[j + 11] = s.shine;
     }
     this.commit(this.live);
   }
@@ -213,7 +220,7 @@ export class Puffs extends Pool {
     m.colorNode = vec4(mix(vCol.rgb.mul(fold), vCol.rgb.mul(0.55).add(0.45), edge.mul(vCol.w)), 1);
     m.maskNode = (cut as Node).greaterThan(0);
     m.fog = true;
-    super(unitQuad(), [['iAt', 4], ['iLook', 4], ['iColour', 4]], capacity, m, 'puffs');
+    super(unitQuad(), ['iAt', 'iLook', 'iColour'], capacity, m, 'puffs');
     void world;
     this.list = Array.from({ length: capacity }, () => ({
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, from: 0, to: 0, age: 0, life: 0, roll: 0, spin: 0, cut: 0, lift: 0, drift: 0,
@@ -233,7 +240,7 @@ export class Puffs extends Pool {
   }
 
   step(dt: number, wind: Vec3): void {
-    const A = this.attrs[0]!.array as Float32Array, L = this.attrs[1]!.array as Float32Array, C = this.attrs[2]!.array as Float32Array;
+    const D = this.data;
     let n = 0;
     for (let i = 0; i < this.live; i++) {
       const p = this.list[i]!;
@@ -251,11 +258,11 @@ export class Puffs extends Pool {
       p.roll += p.spin * dt;
       const grow = p.from + (p.to - p.from) * (1 - (1 - k) ** 3);
       const size = p.cut === Cut.ring ? grow : grow * Math.min(1, (1 - k) * 2.6);
-      const j = n * 4;
-      A[j] = p.x; A[j + 1] = p.y; A[j + 2] = p.z; A[j + 3] = size;
-      L[j] = p.roll; L[j + 1] = p.cut; L[j + 2] = (i * 1.7) % 6.28; L[j + 3] = 0.3 * (1 - k) ** 1.5;
+      const j = n * STRIDE;
+      D[j] = p.x; D[j + 1] = p.y; D[j + 2] = p.z; D[j + 3] = size;
+      D[j + 4] = p.roll; D[j + 5] = p.cut; D[j + 6] = (i * 1.7) % 6.28; D[j + 7] = 0.3 * (1 - k) ** 1.5;
       const t = clamp01(k * 1.8);
-      C[j] = p.r + (p.r2 - p.r) * t; C[j + 1] = p.g + (p.g2 - p.g) * t; C[j + 2] = p.b + (p.b2 - p.b) * t; C[j + 3] = p.cut === Cut.star ? 0 : 0.7;
+      D[j + 8] = p.r + (p.r2 - p.r) * t; D[j + 9] = p.g + (p.g2 - p.g) * t; D[j + 10] = p.b + (p.b2 - p.b) * t; D[j + 11] = p.cut === Cut.star ? 0 : 0.7;
       n++;
     }
     this.commit(n);
@@ -295,7 +302,7 @@ export class Streaks extends Pool {
     m.transparent = true;
     m.depthWrite = false;
     m.side = DoubleSide;
-    super(unitQuad(), [['iA', 4], ['iB', 4], ['iColour', 4]], capacity, m, 'streaks');
+    super(unitQuad(), ['iA', 'iB', 'iColour'], capacity, m, 'streaks');
     this.mesh.renderOrder = 3;
     this.list = Array.from({ length: capacity }, () => ({ ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, width: 0, age: 0, life: 0, r: 0, g: 0, b: 0, speed: 0, length: 0, reach: 0 }));
   }
@@ -311,11 +318,10 @@ export class Streaks extends Pool {
 
   private write(ax: number, ay: number, az: number, aw: number, bx: number, by: number, bz: number, bw: number, r: number, g: number, b: number, o: number): void {
     if (this.now >= this.capacity) return;
-    const j = this.now++ * 4;
-    const A = this.attrs[0]!.array as Float32Array, B = this.attrs[1]!.array as Float32Array, C = this.attrs[2]!.array as Float32Array;
-    A[j] = ax; A[j + 1] = ay; A[j + 2] = az; A[j + 3] = aw;
-    B[j] = bx; B[j + 1] = by; B[j + 2] = bz; B[j + 3] = bw;
-    C[j] = r; C[j + 1] = g; C[j + 2] = b; C[j + 3] = o;
+    const j = this.now++ * STRIDE, D = this.data;
+    D[j] = ax; D[j + 1] = ay; D[j + 2] = az; D[j + 3] = aw;
+    D[j + 4] = bx; D[j + 5] = by; D[j + 6] = bz; D[j + 7] = bw;
+    D[j + 8] = r; D[j + 9] = g; D[j + 10] = b; D[j + 11] = o;
   }
 
   step(dt: number): void {
@@ -391,7 +397,7 @@ export class Marks extends Pool {
     m.polygonOffset = true;
     m.polygonOffsetFactor = -2;
     m.polygonOffsetUnits = -2;
-    super(unitQuad(), [['iAt', 4], ['iTurn', 4], ['iLook', 4]], capacity, m, 'marks');
+    super(unitQuad(), ['iAt', 'iTurn', 'iLook'], capacity, m, 'marks');
     this.born = new Float32Array(capacity);
   }
 
@@ -399,14 +405,13 @@ export class Marks extends Pool {
     const i = this.next;
     this.next = (this.next + 1) % this.capacity;
     this.used = Math.max(this.used, i + 1);
-    const j = i * 4;
-    const A = this.attrs[0]!.array as Float32Array, T = this.attrs[1]!.array as Float32Array, L = this.attrs[2]!.array as Float32Array;
+    const j = i * STRIDE, D = this.data;
     const lift = 0.006 + (i % 7) * 0.0006;
-    A[j] = at.x + normal.x * lift; A[j + 1] = at.y + normal.y * lift; A[j + 2] = at.z + normal.z * lift; A[j + 3] = size;
+    D[j] = at.x + normal.x * lift; D[j + 1] = at.y + normal.y * lift; D[j + 2] = at.z + normal.z * lift; D[j + 3] = size;
     dq.setFromUnitVectors(Z, N.set(normal.x, normal.y, normal.z));
     dq.multiply(spinQ.setFromAxisAngle(Z, Math.random() * 6.28));
-    T[j] = dq.x; T[j + 1] = dq.y; T[j + 2] = dq.z; T[j + 3] = dq.w;
-    L[j] = kind; L[j + 1] = Math.random() * 6.28;
+    D[j + 4] = dq.x; D[j + 5] = dq.y; D[j + 6] = dq.z; D[j + 7] = dq.w;
+    D[j + 8] = kind; D[j + 9] = Math.random() * 6.28;
     this.born[i] = this.clock;
     this.dirty = true;
   }

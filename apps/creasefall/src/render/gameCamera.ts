@@ -63,7 +63,7 @@ export class GameCamera {
     const eye = lerp(lerp(f.prevEye, f.eye + f.stepOffset, clamp01(alpha)), 1.25, this.down);
     const r = computeRig(physics, {
       x: lerp(f.prevPos.x, f.pos.x, alpha), y: lerp(f.prevPos.y, f.pos.y, alpha), z: lerp(f.prevPos.z, f.pos.z, alpha),
-      eye, yaw, pitch: lerp(pitch, -0.42, this.down),
+      eye, yaw, pitch: lerp(pitch, -0.62, this.down),
       ads, shoulder: lerp(f.prevShoulderT, f.shoulderT, clamp01(alpha)), glide: Math.max(this.glide, this.down * 0.75), scope: this.scope,
     }, this.rig);
 
@@ -75,7 +75,7 @@ export class GameCamera {
     this.trauma = Math.max(0, this.trauma - dt * 1.7);
     const t = this.trauma * this.trauma * o.shake * (o.calm ? 0 : 1);
     const roll = t * 0.05 * (Math.sin(this.clock * 47) + 0.6 * Math.sin(this.clock * 83 + 1.3));
-    e.set(lerp(pitch, -0.42, this.down), yaw, roll);
+    e.set(lerp(pitch, -0.62, this.down), yaw, roll);
     camera.quaternion.setFromEuler(e);
 
     const base = o.fov;

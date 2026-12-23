@@ -517,7 +517,7 @@ export class FighterAnim {
     const rate = clamp(wrapAngle(heading - this.headingWas) / Math.max(dt, 1 / 240), -4, 4);
     this.headingWas = heading;
     this.bank = lerp(this.bank, rate * 0.34 + Math.sin(this.clock * 2.3) * 0.035, damp(7, dt));
-    const nose = clamp(Math.atan2(f.vel.y, Math.hypot(f.vel.x, f.vel.z)) * 0.8, -0.9, 0.5) + Math.sin(this.clock * 3.1) * 0.02;
+    const nose = clamp(Math.atan2(f.vel.y, Math.hypot(f.vel.x, f.vel.z)) * 0.62, -0.9, 0.5) + Math.sin(this.clock * 3.1) * 0.02;
     const k = this.glideK;
     const size = Math.max(0.001, easeOutBack(k, 1.1));
     centre.set(view.x, view.y + 0.95, view.z);
@@ -525,7 +525,7 @@ export class FighterAnim {
     mPelvis.multiply(mTmp.makeScale(size, size, size));
     body.setPart(index, Part.keel, mPelvis);
     // Wings open like a book, and flex a little with the load.
-    const spread = lerp(1.5, 0.13 + Math.sin(this.clock * 9) * 0.012, easeOutBack(clamp01((k - 0.25) / 0.75), 2.2));
+    const spread = lerp(1.5, 0.2 + Math.sin(this.clock * 9) * 0.012, easeOutBack(clamp01((k - 0.25) / 0.75), 2.2));
     for (const [part, side] of [[Part.wingL, -1], [Part.wingR, 1]] as const) {
       body.setPart(index, part, mLocal.multiplyMatrices(mPelvis, mTmp.makeRotationZ(side * spread)));
       (side < 0 ? this.tipL : this.tipR).set(side * 1.12, 0, 1.12).applyMatrix4(mLocal);

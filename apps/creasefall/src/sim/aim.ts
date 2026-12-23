@@ -53,7 +53,7 @@ export function computeRig(physics: Physics, r: RigInput, out: Rig): Rig {
   pivot.x = r.x; pivot.y = r.y + r.eye; pivot.z = r.z;
 
   const sideOffset = lerp(C.hipSide, C.adsSide, r.ads) * r.shoulder * (1 - r.glide * 0.8) * (1 - r.scope);
-  const upOffset = lerp(lerp(C.hipUp, C.adsUp, r.ads), 0.9, r.glide) * (1 - r.scope);
+  const upOffset = lerp(lerp(C.hipUp, C.adsUp, r.ads), C.glideUp, r.glide) * (1 - r.scope);
   dir.x = right.x * sideOffset;
   dir.y = upOffset;
   dir.z = right.z * sideOffset;
