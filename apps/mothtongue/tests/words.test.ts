@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { everyLine } from '../src/sim/lines.ts';
+import { everyCaption } from '../src/game/witness.ts';
+import { everyLine as everySpoken } from '../src/sim/lines.ts';
+
+const everyLine = (): string[] => [...everySpoken(), ...everyCaption()];
 
 const read = (f: string): string => {
   const at = new URL(`../${f}`, import.meta.url);

@@ -112,7 +112,7 @@ void main() {
   // Focus as if the set were on a table in front of us.
   float far = smoothstep(uFocus * 1.9, uFocus * 1.9 + 46.0 * uDeep, z);
   float near = smoothstep(uFocus * 0.36, uFocus * 0.12, z);
-  float blur = clamp(max(far * 0.85, near), 0.0, 1.0);
+  float blur = z < uKeep ? 0.0 : clamp(max(far * 0.85, near), 0.0, 1.0);
   vec3 c = mix(sharp, texture2D(uSoft, vUv).rgb, smoothstep(0.04, 0.6, blur));
   c += texture2D(uGlow, vUv).rgb * uGlowAmount;
   c *= uExposure;

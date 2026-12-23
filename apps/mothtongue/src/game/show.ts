@@ -15,7 +15,15 @@ import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
-import type { Eye } from './camera.ts';
+
+/** Where a picture is taken from. */
+export interface Shot {
+  pos: { x: number; y: number; z: number };
+  look: { x: number; y: number; z: number };
+  fov: number;
+  /** How far off things are sharp. */
+  focus: number;
+}
 
 export interface Cast {
   things: Record<ThingName, Made>;
@@ -71,13 +79,13 @@ export class Show {
   stats = { calls: 0, triangles: 0 };
   private readonly wind = new THREE.Vector3();
 
-  constructor(r: THREE.WebGLRenderer, cast: Cast, w: number, h: number, samples = 4) {
+  constructor(r: THREE.WebGLRenderer, cast: Cast, w: number, h: number, print = new Print(r, w, h)) {
     this.r = r;
     r.toneMapping = THREE.NoToneMapping;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.info.autoReset = false;
-    this.print = new Print(r, w, h, samples);
+    this.print = print;
     this.cam.aspect = w / h;
     this.set = new FieldSet(cast.things);
     this.scene.add(this.set.group);
@@ -176,7 +184,7 @@ export class Show {
   private readonly spot2 = new THREE.Vector3();
 
   /** Puts the camera where the eye is. */
-  look(eye: Eye): void {
+  look(eye: Shot): void {
     const c = this.cam;
     c.position.set(eye.pos.x, eye.pos.y, eye.pos.z);
     c.lookAt(eye.look.x, eye.look.y, eye.look.z);

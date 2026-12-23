@@ -79,6 +79,8 @@ export class Input {
   private stickWas = '';
   private repeat = 0;
   private padId = '';
+  /** The browser won't lend us the mouse, so it is followed about instead. */
+  private loose = false;
 
   constructor(at: HTMLElement) {
     this.at = at;
@@ -100,7 +102,7 @@ export class Input {
       this.use('keys');
       if (!this.live) return;
       e.preventDefault();
-      if (!this.locked && e.isTrusted) {
+      if (!this.locked && !this.loose && e.isTrusted) {
         this.grab();
         return;
       }
@@ -111,7 +113,7 @@ export class Input {
       if (this.live) e.preventDefault();
     });
     window.addEventListener('mousemove', (e) => {
-      if (!this.live || (!this.locked && e.isTrusted)) return;
+      if (!this.live || (!this.locked && !this.loose && e.isTrusted)) return;
       // Some browsers report one enormous jump as the pointer is taken.
       if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
       this.dx += e.movementX * MOUSE;
@@ -119,7 +121,8 @@ export class Input {
       if (e.movementX || e.movementY) this.mouse = 0;
     });
     document.addEventListener('pointerlockchange', () => {
-      if (!this.locked && this.live) this.onLost();
+      if (this.locked) this.loose = false;
+      else if (this.live) this.onLost();
     });
   }
 
@@ -132,9 +135,12 @@ export class Input {
     if (this.locked || !this.at.requestPointerLock) return;
     try {
       const p = this.at.requestPointerLock() as unknown as Promise<void> | undefined;
-      p?.catch?.(() => undefined);
+      p?.catch?.((e: unknown) => {
+        // "Not so soon after Escape" passes. Anything else is for good.
+        if (!(e instanceof DOMException && /exit|user gesture|InUse/i.test(`${e.name} ${e.message}`))) this.loose = true;
+      });
     } catch {
-      // Playing without it is allowed.
+      this.loose = true;
     }
   }
 

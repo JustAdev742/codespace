@@ -392,6 +392,8 @@ export interface World {
   clock: number;
   t: number;
   pace: number;
+  /** The curtain is up and nobody has started yet. */
+  waiting: boolean;
   phase: Phase;
   phaseT: number;
   ending: Ending | null;

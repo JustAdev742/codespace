@@ -209,6 +209,7 @@ export function bonfire(seed: number, heroes = 1): World {
     clock: 0,
     t: 0,
     pace: 1,
+    waiting: false,
     phase: 'cornered',
     phaseT: 0,
     ending: null,

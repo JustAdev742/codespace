@@ -188,6 +188,14 @@ export function step(world: World, intents: readonly Intent[]): void {
   const want = alone && holding ? HELD_BREATH : world.phase === 'word' && world.phaseT < 0.25 ? 0.35 : 1;
   world.pace = approach(world.pace, want, (want < world.pace ? 12 : 5) * DT);
   const dt = DT * world.pace;
+  if (world.waiting) {
+    // They shuffle, and look at her, and the night doesn't get any older.
+    wind(world, dt);
+    for (const h of world.heroes) stepHero(world, h, idle(h.view), dt, DT);
+    for (const p of world.people) stepPerson(world, p, dt);
+    elbowRoom(world);
+    return;
+  }
   world.t += dt;
   world.dull = Math.max(0, world.dull - dt);
 

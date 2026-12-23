@@ -31,17 +31,18 @@ uniform float uMoonSize;
 uniform float uTime;
 uniform float uDrain;
 varying vec3 vDir;
-float brush(vec2 p) { return texture(uStuff, vec3(p, ${LAYER.brush.toFixed(1)})).z; }
+float brush(vec2 p) { return textureLod(uStuff, vec3(p, ${LAYER.brush.toFixed(1)}), 0.0).z; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
   vec3 d = normalize(vDir);
   float up = clamp(d.y, -0.2, 1.0);
   float toMoon = acos(clamp(dot(d, uMoonDir), -1.0, 1.0));
-  float az = atan(d.x, d.z);
+  // Measured from the moon, and in whole repeats, so that the cloth has no seam in it.
+  float az = atan(d.x * uMoonDir.z - d.z * uMoonDir.x, d.x * uMoonDir.x + d.z * uMoonDir.z);
+  float turn = az / 6.2831853;
   // Strokes follow the curve of the sky.
-  vec2 q = vec2(az * 1.1, up * 1.7);
-  float s1 = brush(q * vec2(0.9, 1.3) + 0.13);
-  float s2 = brush(q * vec2(2.3, 3.1) + 0.57);
+  float s1 = brush(vec2(turn * 6.0, up * 2.2) + 0.13);
+  float s2 = brush(vec2(turn * 16.0, up * 5.3) + 0.57);
   float stroke = s1 * 0.65 + s2 * 0.35;
 
   vec3 high = vec3(0.0052, 0.0082, 0.024);
@@ -53,8 +54,7 @@ void main() {
   c *= 0.72 + 0.62 * stroke;
 
   // Long clouds, combed flat, lit from the moon's side.
-  vec2 w = vec2(az * 0.85 + uTime * 0.0012, up * 4.4);
-  float cloud = brush(w * vec2(0.42, 0.55)) * 0.62 + brush(w * vec2(1.1, 1.4) + 0.3) * 0.38;
+  float cloud = brush(vec2(turn * 2.0 + uTime * 0.0005, up * 2.4)) * 0.62 + brush(vec2(turn * 6.0 + uTime * 0.0013 + 0.3, up * 6.2 + 0.3)) * 0.38;
   float band = smoothstep(0.02, 0.12, up) * (1.0 - smoothstep(0.24, 0.62, up));
   float cover = smoothstep(0.5, 0.72, cloud) * band;
   vec3 lit = mix(vec3(0.03, 0.043, 0.085), vec3(0.34, 0.36, 0.42), pow(max(0.0, 1.0 - toMoon / 0.95), 2.4));
@@ -76,7 +76,7 @@ void main() {
 
   // Rings of paint round the moon.
   float halo = exp(-toMoon * 5.0) * 0.24 + exp(-toMoon * 17.0) * 0.55;
-  halo *= 0.84 + 0.3 * brush(vec2(atan(d.y - uMoonDir.y, az - ${MOON.az.toFixed(4)}) * 0.32, toMoon * 3.4));
+  halo *= 0.84 + 0.3 * brush(vec2(atan(d.y - uMoonDir.y, az) * 0.3183, toMoon * 3.4));
   c += halo * vec3(0.5, 0.55, 0.68);
 
   float edge = uMoonSize * (1.0 + 0.02 * sin(atan(d.y - uMoonDir.y, d.x - uMoonDir.x) * 5.0));

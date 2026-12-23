@@ -6,7 +6,7 @@ import { preview } from '../sim/belief.ts';
 import { idle, step } from '../sim/step.ts';
 import { DT, type Hero, type SimEvent, type World } from '../sim/types.ts';
 import { Eye } from './camera.ts';
-import type { Show } from './show.ts';
+import type { Shot, Show } from './show.ts';
 
 export interface Listener {
   event(world: World, e: SimEvent): void;
@@ -22,6 +22,8 @@ export class Night {
   /** Called once a frame, when everybody is where they are going to be. */
   readonly after: ((dt: number) => void)[] = [];
   paused = false;
+  /** Somebody else has a better idea of where to put the camera. */
+  shot: ((eye: Eye, dt: number) => Shot) | null = null;
   /** While this is true nobody's hands are on her. */
   hands = true;
   private left = 0;
@@ -32,15 +34,19 @@ export class Night {
     this.input = input;
     this.world = bonfire(seed);
     this.eye = new Eye(this.hero.view);
-    show.begin(this.world);
+    this.show.begin(this.world);
   }
 
   get hero(): Hero {
     return this.world.heroes[0] as Hero;
   }
 
-  again(seed: number): void {
+  again(seed: number, waiting = false): void {
     this.world = bonfire(seed);
+    this.world.waiting = waiting;
+    this.shot = null;
+    this.paused = false;
+    this.hands = true;
     this.eye = new Eye(this.hero.view);
     this.left = 0;
     this.show.begin(this.world);
@@ -116,7 +122,7 @@ export class Night {
       const a = this.left / DT;
       show.heroAt(0, a, this.at);
       eye.update(world, h, this.at, dt);
-      show.look(eye);
+      show.look(this.shot ? this.shot(eye, dt) : eye);
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

@@ -142,10 +142,12 @@ void main() {
   vec3 n = normalize(mat3(m) * iNor.xyz);
   float grow = length(m[0].xyz);
   float w = iPos.w * uScale * grow;
+#ifndef SOLID
   if (inTheWay(p0) > 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
+#endif
   // Never thinner than the eye can follow.
   float dist = length(cameraPosition - p0);
   w = max(w, dist * uPixel * 1.35);
@@ -297,7 +299,7 @@ export class Embroidery {
   cover = 0;
   readonly count: number;
 
-  constructor(p: Pattern, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean } = {}) {
+  constructor(p: Pattern, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean } = {}) {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
     const g = stitchGeometry();
@@ -339,6 +341,7 @@ export class Embroidery {
         vertexShader: THREAD_VERT,
         fragmentShader: THREAD_FRAG,
         side: THREE.DoubleSide,
+        defines: o.solid ? { SOLID: 1 } : {},
       }),
     );
     this.thread.frustumCulled = false;
@@ -365,6 +368,7 @@ export class Embroidery {
       c,
       paint({
         key: 'told',
+        solid: o.solid,
         side: THREE.DoubleSide,
         bump: 0.7,
         uniforms: own,

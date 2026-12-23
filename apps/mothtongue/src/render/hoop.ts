@@ -42,6 +42,7 @@ uniform vec4 uHer;
 uniform float uRows;
 uniform float uDone;
 uniform float uLift;
+uniform float uBare;
 varying vec2 vAt;
 varying vec3 vN;
 float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -105,14 +106,40 @@ void main() {
   float order = r * 0.62 + who * 0.36;
   float there = step(order, uDone * 1.02) * smoothstep(0.02, 0.2, ends * round);
   vec3 c = mix(cloth, thread, there);
-  c *= 1.0 - 0.45 * smoothstep(0.82, 1.0, r);
+  c *= 1.0 - 0.45 * (1.0 - uBare) * smoothstep(0.82, 1.0, r);
+  if (uBare > 0.5) {
+    // Straight on to the linen: no cloth of its own, and a cord round the edge when it is finished.
+    float turn = atan(vAt.y, vAt.x) / 6.2831853;
+    float rim = smoothstep(0.945, 0.955, r);
+    if (rim < 0.5 && order > uDone * 1.02) discard;
+    if (rim >= 0.5 && fract(turn + 0.25) > uDone * 1.3 - 0.3) discard;
+    float lay = sin((turn * 118.0 + (r - 0.97) * 9.0) * 6.2831853);
+    float over = 1.0 - pow(abs(r - 0.972) / 0.028, 2.0);
+    vec3 cord = mix(vec3(0.03, 0.035, 0.09), vec3(0.11, 0.14, 0.32), 0.5 + 0.5 * lay) * (0.35 + 0.65 * max(0.0, over));
+    c = mix(c, cord, rim);
+  }
   gl_FragColor = vec4(c * uLift, 1.0);
 }`;
+
+const sheet = (n = SIZE): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(n, n, THREE.UnsignedIntType) });
+
+const satin = (from: THREE.WebGLRenderTarget): THREE.ShaderMaterial =>
+  new THREE.ShaderMaterial({
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    uniforms: { uPic: { value: from.texture }, uFar: { value: from.depthTexture }, uHer: { value: new THREE.Vector4(0.4, 260, 8, 3) }, uRows: { value: 52 }, uDone: { value: 0 }, uLift: { value: 1 }, uBare: { value: 0 } },
+  });
+
+/** One picture taken out of the hoop and kept. */
+export interface Keepsake {
+  mesh: THREE.Mesh<THREE.CircleGeometry, THREE.ShaderMaterial>;
+  dispose: () => void;
+}
 
 export class Hoop {
   readonly group = new THREE.Group();
   readonly cam = new THREE.PerspectiveCamera(20, 1, 0.4, 260);
-  private readonly target = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(SIZE, SIZE, THREE.UnsignedIntType) });
+  private readonly target = sheet();
   private readonly pic: THREE.ShaderMaterial;
   readonly at = new V();
   /** What it shows, and whose eyes it is. */
@@ -137,11 +164,7 @@ export class Hoop {
     const bake = wood.geometry.getAttribute('aBake');
     for (let i = 0; i < bake.count; i++) bake.setY(i, 0.32);
     wood.castShadow = false;
-    this.pic = new THREE.ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      uniforms: { uPic: { value: this.target.texture }, uFar: { value: this.target.depthTexture }, uHer: { value: new THREE.Vector4(0.4, 260, 8, 3) }, uRows: { value: 52 }, uDone: { value: 0 }, uLift: { value: 1 } },
-    });
+    this.pic = satin(this.target);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.5, 56), this.pic);
     disc.layers.set(GOLD_LAYER);
     disc.position.z = 0.012;
@@ -283,13 +306,40 @@ export class Hoop {
     this.pic.uniforms.uHer!.value.set(this.cam.near, this.cam.far, this.cam.position.distanceTo(new V(h.pos.x, h.pos.y + 1, h.pos.z)), this.cry === 'giant' ? 7 : clamp(gap, 2, 5));
   }
 
+  /** The moment it came true, seen by the one who said so, to be looked at when the night is over. */
+  keep(r: THREE.WebGLRenderer, scene: THREE.Scene, world: World, h: Hero, told: Told, cry: CryId, who: Person): Keepsake {
+    const was = [this.cry, this.who] as const;
+    this.cry = cry;
+    this.who = who;
+    this.fresh = true;
+    const to = sheet(288);
+    this.take(r, scene, world, h, told, to);
+    const m = satin(to);
+    (m.uniforms.uHer!.value as THREE.Vector4).copy(this.pic.uniforms.uHer!.value as THREE.Vector4);
+    m.uniforms.uRows!.value = 86;
+    m.uniforms.uLift!.value = 1.35;
+    m.uniforms.uBare!.value = 1;
+    [this.cry, this.who] = was;
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.5, 72), m);
+    mesh.layers.set(GOLD_LAYER);
+    return {
+      mesh,
+      dispose: () => {
+        to.depthTexture?.dispose();
+        to.dispose();
+        m.dispose();
+        mesh.geometry.dispose();
+      },
+    };
+  }
+
   /** Takes the picture, with her dressed as what they would take her for. */
-  take(r: THREE.WebGLRenderer, scene: THREE.Scene, world: World, h: Hero, told: Told): void {
+  take(r: THREE.WebGLRenderer, scene: THREE.Scene, world: World, h: Hero, told: Told, to = this.target): void {
     this.aim(world, h);
     const undress = told.dress(world, h, this.cry);
     const auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
-    r.setRenderTarget(this.target);
+    r.setRenderTarget(to);
     r.clear();
     r.render(scene, this.cam);
     r.shadowMap.autoUpdate = auto;

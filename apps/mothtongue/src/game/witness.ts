@@ -1,0 +1,46 @@
+// What is sewn under the pictures when the night is over: who said so, and how far they can be trusted.
+
+import { ANSEL, BRAM, DUNSTAN, HOB, JESSOP, MAUD, NAN, NOB, PERKIN, PYM, RECRUITS, SORREL, TOBIT, WILF } from '../sim/folk.ts';
+import type { Ending } from '../sim/types.ts';
+
+export const TRUSTED: Record<number, readonly string[]> = {
+  [MAUD]: ['Corporal Maud, who has put it in the report', 'Corporal Maud, who has had more trouble from a door', 'Corporal Maud, who counted twice'],
+  [PERKIN]: ['Perkin, who can’t see out of that helmet', 'Perkin, who had his eyes shut', 'Perkin, who was facing the other way'],
+  [DUNSTAN]: ['Old Dunstan, without his good eye in', 'Old Dunstan, who thought it was the bull', 'Old Dunstan, who has seen worse, he says'],
+  [TOBIT]: ['Tobit, from behind his hands', 'Tobit, who was praying at the time', 'Tobit, mostly to Saint Bodkin'],
+  [ANSEL]: ['Ansel, who only wanted the coat', 'Ansel, who wasn’t frightened', 'Ansel, from behind Nan'],
+  [NAN]: ['Nan Thrupp, who had left a pie in', 'Nan Thrupp, who knows geese', 'Nan Thrupp, and she’d know'],
+  [HOB]: ['Hob. Or possibly Nob', 'Hob, who says it was Nob', 'Hob, holding on to Nob'],
+  [NOB]: ['Nob. Or possibly Hob', 'Nob, who says he’s Hob', 'Nob, holding on to Hob'],
+  [BRAM]: ['Big Bram, who was thinking about soup', 'Big Bram, sitting down suddenly', 'Big Bram, very quietly, for him'],
+  [JESSOP]: ['Jessop, for fourpence', 'Jessop, who charged extra for it', 'Jessop, who has a mill to open'],
+  [WILF]: ['Wilf, who has a weak chest', 'Wilf, who doesn’t do Thursdays', 'Wilf, from further off than he’ll admit'],
+  [SORREL]: ['Sorrel, who doesn’t miss much', 'Sorrel, who nearly saw how it was done', 'Sorrel, who looked twice'],
+  [PYM]: ['The Herald, who was never here', 'The Herald, who had a cold', 'The Herald, who has a list'],
+};
+
+/** `*` stands for whoever was last. */
+export const CLOSING: Record<Ending, readonly string[]> = {
+  told: ['* ran all the way to Slubwater, and the story got there first.', '* told it at the first gate, and the second. By the third it had teeth.', 'There was one person left to tell it, and it was *. That will have to do.'],
+  silent: ['Nobody ran. Nobody told it. In the morning it was only a field.', 'You kept it to yourself. So nothing happened here.'],
+  dead: ['They told it better than it was.', 'They said you fought like ten. By Sunday it was twenty.'],
+};
+export const NOTHING_SEEN: Record<Ending, string> = {
+  told: 'There was nothing to look at. So * told them about your elbows.',
+  silent: 'Nobody saw anything, and nobody said anything. Are you sure you were here?',
+  dead: 'They couldn’t think what to say. It was a man in a coat, they said. It was a woman, said somebody.',
+};
+
+const nth = <T>(list: readonly T[], n: number): T => list[((n % list.length) + list.length) % list.length] as T;
+
+/** The same night always gets the same captions, and nobody gets the same one twice in a night. */
+export function trusted(who: number, night: number, before: number): string {
+  return nth(TRUSTED[who] ?? ['Somebody'], night + before);
+}
+
+export function closing(ending: Ending, last: number | null, night: number, pictures: number): string {
+  const line = pictures === 0 ? NOTHING_SEEN[ending] : nth(CLOSING[ending], night);
+  return line.replaceAll('*', last === null ? 'Somebody' : (RECRUITS[last]?.name ?? 'Somebody'));
+}
+
+export const everyCaption = (): string[] => [...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN)];

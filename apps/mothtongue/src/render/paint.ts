@@ -97,6 +97,8 @@ export interface PaintOptions {
   key?: string;
   /** For the land: `aSurf.x` says how bare the ground is instead of naming a layer. */
   ground?: boolean;
+  /** Never has a hole worn in it, whatever it is in front of. */
+  solid?: boolean;
 }
 
 /**
@@ -218,7 +220,7 @@ ${
   o.ground
     ? ''
     : `{
-  float way = max(${o.key === 'puppet' ? '-1.0' : 'inTheWay(vSpot.xyz)'}, uWorn - 0.42);
+  float way = max(${o.solid || o.key === 'puppet' ? '-1.0' : 'inTheWay(vSpot.xyz)'}, uWorn - 0.42);
   if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }
@@ -261,7 +263,7 @@ reflectedLight.directSpecular *= vSurf.w;`,
       )
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vSpot.xyz, cameraPosition);');
   };
-  const key = `paint${o.key ?? ''}`;
+  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}`;
   m.customProgramCacheKey = () => key;
   m.userData.bump = bump;
   m.userData.worn = worn;

@@ -228,3 +228,22 @@ export function tape(lines: string[], o: TapeStyle, scale: number, seed: number)
   });
   return el;
 }
+
+/** Writing with nothing under it, to be laid straight on a cloth that is already there. */
+export function bare(rows: readonly { text: string; size: number; thread: Thread }[], scale: number, seed: number): HTMLCanvasElement {
+  const wide = Math.max(1, ...rows.map((r) => wideOf(r.text, r.size))) + 8;
+  const high = rows.reduce((h, r) => h + r.size * 1.62, 0) + 6;
+  const el = document.createElement('canvas');
+  el.width = Math.ceil(wide * scale);
+  el.height = Math.ceil(high * scale);
+  el.style.width = `${el.width / scale}px`;
+  el.style.height = `${el.height / scale}px`;
+  const c = el.getContext('2d') as CanvasRenderingContext2D;
+  c.scale(scale, scale);
+  let y = 0;
+  rows.forEach((r, i) => {
+    sew(c, r.text, (wide - wideOf(r.text, r.size)) / 2, y + r.size * 1.2, r.size, r.thread, seed + i * 13);
+    y += r.size * 1.62;
+  });
+  return el;
+}

@@ -167,12 +167,14 @@ export function mothPattern(o: Pattern, s: number): void {
   });
 }
 
-const FAR = 3.2;
+const FAR = 1.1;
+/** Everything here was drawn to hang this far off. */
+const DRAWN = 3.2;
 
 export class Title {
   readonly group = new THREE.Group();
   /** Anything nearer than this belongs to the title, and the linen goes behind it. */
-  readonly keep = FAR + 0.5;
+  readonly keep = FAR + 0.16;
   readonly far = FAR;
   /** 0 to 1: how much of it has been sewn. */
   done = 0;
@@ -185,10 +187,10 @@ export class Title {
   constructor() {
     const word = new Pattern();
     this.wide = lettering(word, 'Mothtongue', 0.6, 1.12, 3);
-    this.word = new Embroidery(word, this.rig.skeleton, GOLD_LAYER, { shadow: false });
+    this.word = new Embroidery(word, this.rig.skeleton, GOLD_LAYER, { shadow: false, solid: true });
     const moth = new Pattern();
     mothPattern(moth, 1);
-    this.moth = new Embroidery(moth, this.rig.skeleton, GOLD_LAYER, { shadow: false });
+    this.moth = new Embroidery(moth, this.rig.skeleton, GOLD_LAYER, { shadow: false, solid: true });
     for (const e of [this.word, this.moth]) {
       e.shade.visible = false;
       e.thread.layers.set(GOLD_LAYER);
@@ -208,18 +210,18 @@ export class Title {
     const want = undo ? 0 : this.done;
     this.word.update(dt, want, undo ? 1 : 1.1, 0.75);
     this.moth.update(dt, undo ? 0 : Math.min(1, this.done * 1.6), undo ? 1 : 1.3, 0.95);
-    const high = 2 * FAR * Math.tan((cam.fov * Math.PI) / 360);
-    const s = Math.min(1, (high * cam.aspect * 0.8) / this.wide);
+    const high = 2 * DRAWN * Math.tan((cam.fov * Math.PI) / 360);
+    const s = (Math.min(0.86, (high * cam.aspect * 0.8) / this.wide) * FAR) / DRAWN;
     const base = new THREE.Matrix4().multiplyMatrices(cam.matrixWorld, new THREE.Matrix4().makeTranslation(0, 0, -FAR).scale(new THREE.Vector3(s, s, s)));
     const turn = new THREE.Matrix4();
     const m = new THREE.Matrix4();
     // The moth, not quite still.
-    const body = new THREE.Matrix4().multiplyMatrices(base, m.makeTranslation(0, 0.98 + 0.014 * Math.sin(t * 1.3), 0.06).multiply(turn.makeRotationZ(0.035 * Math.sin(t * 0.9))));
+    const body = new THREE.Matrix4().multiplyMatrices(base, m.makeTranslation(0, 1.17 + 0.014 * Math.sin(t * 1.3), 0.06).scale(new THREE.Vector3(0.8, 0.8, 0.8)).multiply(turn.makeRotationZ(0.035 * Math.sin(t * 0.9))));
     const beat = 0.16 + 0.12 * Math.sin(t * 1.9) + 0.5 * Math.max(0, Math.sin(t * 0.53)) ** 24 * Math.sin(t * 34);
     this.rig.at(0).copy(body);
     this.rig.at(1).multiplyMatrices(body, turn.makeRotationY(-beat));
     this.rig.at(2).multiplyMatrices(body, turn.makeRotationY(beat));
-    this.rig.at(3).multiplyMatrices(base, m.makeTranslation(0, -0.13, 0));
+    this.rig.at(3).multiplyMatrices(base, m.makeTranslation(0, 0.36, 0));
   }
 }
 
