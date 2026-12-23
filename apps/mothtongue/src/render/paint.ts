@@ -74,6 +74,8 @@ export interface PaintOptions {
   tint?: string;
   declareFragment?: string;
   key?: string;
+  /** For the land: `aSurf.x` says how bare the ground is instead of naming a layer. */
+  ground?: boolean;
 }
 
 /**
@@ -94,6 +96,7 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
 attribute vec4 aSurf;
 attribute vec2 aBake;
 flat varying float vLayer;
+varying float vBare;
 varying vec4 vSurf;
 varying vec3 vRest;
 varying vec3 vRestN;
@@ -124,6 +127,7 @@ vAy = normalMatrix * turned[1];
 vRest = position + restOffset + vec3(sin(uBoil * 12.9898), sin(uBoil * 78.233), sin(uBoil * 37.719)) * uBoilAmount;
 vRestN = normal;
 vLayer = aSurf.x;
+vBare = aSurf.x;
 vSurf = vec4(aSurf.yzw, aBake.x);`,
       )
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${o.sway ?? ''}`)
@@ -142,16 +146,19 @@ vSpot = vec4((modelMatrix * seenAt).xyz, aBake.y);`,
 	float wrap = 0.05 + 0.28 * fuzzy;
 	float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1.0 + wrap ) );
 	vec3 irradiance = dotNL * directLight.color * mix( 1.0, vSurf.w, 0.55 );
+	vec3 sharpLight = saturate( dot( geometryNormal, directLight.direction ) ) * directLight.color * ( 1.0 - fuzzy * 0.85 );
 	// Wool lights up round the edges.
 	float edge = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) );
 	reflectedLight.directDiffuse += material.diffuseContribution * directLight.color * ( fuzzy * 0.34 * edge * edge * edge * ( 0.25 + dotNL ) * vSurf.w );`,
     );
-    if (!lights.includes('fuzzy')) throw new Error('three has changed its lighting code');
+    const lit = lights.replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += sharpLight * specularBRDF');
+    if (!lights.includes('fuzzy') || lit === lights) throw new Error('three has changed its lighting code');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
         /* glsl */ `#include <common>
 flat varying float vLayer;
+varying float vBare;
 varying vec4 vSurf;
 varying vec3 vRest;
 varying vec3 vRestN;
@@ -165,11 +172,23 @@ ${TRIPLANAR}
 ${AIR}
 ${o.declareFragment ?? ''}`,
       )
-      .replace('#include <lights_physical_pars_fragment>', lights)
+      .replace('#include <lights_physical_pars_fragment>', lit)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
-Grain grain = grainAt(vRest * vSurf.x, normalize(vRestN), vLayer);
+${
+          o.ground
+            ? /* glsl */ `Grain grain = grainAt(vRest * vSurf.x, normalize(vRestN), 0.0);
+{
+  // Trodden earth shows through wherever the wool has worn away.
+  Grain bare = grainAt(vRest * vSurf.x * 0.7, normalize(vRestN), 1.0);
+  float w = smoothstep(0.38, 0.62, vBare + (bare.height - grain.height) * 0.45);
+  grain.slope = mix(grain.slope, bare.slope * 1.25, w);
+  grain.height = mix(grain.height, bare.height, w);
+  grain.hollow = mix(grain.hollow, bare.hollow, w);
+}`
+            : 'Grain grain = grainAt(vRest * vSurf.x, normalize(vRestN), vLayer);'
+        }
 // Nobody mixes the same colour twice.
 float mixed = texture(uStuff, vec3(vRest.xz * 0.31 * min(vSurf.x, 3.0) + vRest.y * vec2(0.17, 0.29) * min(vSurf.x, 3.0), ${LAYER.brush.toFixed(1)})).z;
 diffuseColor.rgb *= (0.66 + 0.62 * grain.hollow) * (0.8 + 0.42 * mixed);
@@ -185,7 +204,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
   normal = normalize(normal - uBump * faceDirection * (vAx * g.x + vAy * g.y + az * g.z));
 }`,
       )
-      .replace('#include <emissivemap_fragment>', o.tint ?? '')
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * vSpot.w;\n${o.tint ?? ''}`)
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `reflectedLight.indirectDiffuse *= vSurf.w * (0.75 + 0.25 * grain.hollow);

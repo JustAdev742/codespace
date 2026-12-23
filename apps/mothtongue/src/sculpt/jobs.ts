@@ -1,12 +1,12 @@
 // Everything that has to be sculpted before the curtain goes up, as jobs that can run side by side.
 
-import { LAYER } from '../render/textures.ts';
 import { skinOf, shadeOf, type Figure } from './figure.ts';
 import { folkFigure } from './folk.ts';
 import { heroFigure } from './hero.ts';
 import type { Skinned } from './mesh.ts';
 import type { Frame, Rest } from './rig.ts';
 import type { P3 } from './shape.ts';
+import { thingOf, type ThingName } from './things.ts';
 
 export interface Baked {
   position: Float32Array;
@@ -19,9 +19,13 @@ export interface Baked {
   index: Uint32Array;
 }
 
-export interface Puppet {
+/** Something finished: what is seen, and the plainer thing that throws its shadow. */
+export interface Made {
   skin: Baked;
   shade: Baked;
+}
+
+export interface Puppet extends Made {
   frame: Frame;
   rest: Rest;
   seam: P3[];
@@ -40,11 +44,13 @@ export const pack = (s: Skinned): Baked => ({
 
 const puppet = (f: Figure & { seam?: P3[] }): Puppet => ({ skin: pack(skinOf(f)), shade: pack(shadeOf(f)), frame: f.frame, rest: f.rest, seam: f.seam ?? [] });
 
-export type Job = { kind: 'hero' } | { kind: 'folk'; id: number };
+export type Job = { kind: 'hero' } | { kind: 'folk'; id: number } | { kind: 'thing'; name: ThingName };
 
-export function run(job: Job): Puppet {
-  void LAYER;
-  return job.kind === 'hero' ? puppet(heroFigure()) : puppet(folkFigure(job.id));
+export function run(job: Job): Made | Puppet {
+  if (job.kind === 'hero') return puppet(heroFigure());
+  if (job.kind === 'folk') return puppet(folkFigure(job.id));
+  const t = thingOf(job.name);
+  return { skin: pack(t.skin), shade: pack(t.shade) };
 }
 
-export const buffersOf = (p: Puppet): ArrayBuffer[] => [p.skin, p.shade].flatMap((b) => Object.values(b).map((a: ArrayLike<number> & { buffer: ArrayBufferLike }) => a.buffer as ArrayBuffer));
+export const buffersOf = (p: Made): ArrayBuffer[] => [p.skin, p.shade].flatMap((b) => Object.values(b).map((a: ArrayLike<number> & { buffer: ArrayBufferLike }) => a.buffer as ArrayBuffer));

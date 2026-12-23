@@ -28,9 +28,9 @@ export function skinOf(f: Figure): Skinned {
   const c = f.coarse ?? 1;
   const out = empty();
   const pieces = [
-    { lumps: f.body, cell: 0.0195 * c, melt: 0.035 },
+    { lumps: f.body, cell: 0.0195 * (c > 1 ? c * 1.16 : c), melt: 0.035 },
     { lumps: f.face, cell: 0.0098 * c, melt: 0.022 },
-    { lumps: f.hands, cell: 0.0115 * c, melt: 0.012 },
+    { lumps: f.hands, cell: 0.0115 * (c > 1 ? c * 1.08 : c), melt: 0.012 },
   ].map((p) => ({ ...p, block: measure(p.lumps, { ...BOX, cell: p.cell }) }));
   const shade = pieces.map((p) => p.block).filter((b): b is Block => b !== null);
   for (const p of pieces) if (p.block) cover(p.block, { ...BOX, cell: p.cell, shade, tone: f.tone, melt: p.melt }, out);

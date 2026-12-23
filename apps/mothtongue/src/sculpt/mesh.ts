@@ -325,7 +325,7 @@ export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): S
     o.tone?.([x, y, z], [gx, gy, gz], col);
     out.color.push(...col);
     out.surf.push(LAYER[surf.layer], surf.scale, surf.rough, surf.fuzz);
-    out.bake.push(ao, 0);
+    out.bake.push(ao, surf.glow ?? 0);
   }
   return out;
 }

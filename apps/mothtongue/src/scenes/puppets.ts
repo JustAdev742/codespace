@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { night, paint } from '../render/paint.ts';
 import type { Job } from '../sculpt/jobs.ts';
 import { BONE, BONES } from '../sculpt/rig.ts';
-import { geometryOf, sculptAll } from '../sculpt/workshop.ts';
+import { geometryOf, isPuppet, sculptAll } from '../sculpt/workshop.ts';
 
 export async function puppets(q: URLSearchParams): Promise<void> {
   const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -18,7 +18,7 @@ export async function puppets(q: URLSearchParams): Promise<void> {
   const t0 = performance.now();
   const who = (q.get('who') ?? 'hero').split(',');
   const jobs = who.map((w): Job => (w === 'hero' ? { kind: 'hero' } : { kind: 'folk', id: Number(w) }));
-  const made = await sculptAll(jobs);
+  const made = (await sculptAll(jobs)).filter(isPuppet);
   const gap = Number(q.get('gap') ?? 0.95);
   const mat = solid ? new THREE.MeshBasicMaterial({ color: 0 }) : paint();
   let tris = 0;

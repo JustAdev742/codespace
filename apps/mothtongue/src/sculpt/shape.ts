@@ -13,6 +13,8 @@ export interface Skin {
   scale: number;
   rough: number;
   fuzz: number;
+  /** Gives off its own light. */
+  glow?: number;
 }
 
 /** One volume pressed on to a sculpture. */

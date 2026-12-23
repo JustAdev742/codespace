@@ -1,10 +1,10 @@
 // Several pairs of hands. Falls back to one if the browser won't lend any.
 
 import * as THREE from 'three';
-import type { Baked, Job, Puppet } from './jobs.ts';
+import type { Baked, Job, Made, Puppet } from './jobs.ts';
 
-export async function sculptAll(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<Puppet[]> {
-  const out: Puppet[] = [];
+export async function sculptAll(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<Made[]> {
+  const out: Made[] = [];
   let next = 0;
   let done = 0;
   const hands = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1, jobs.length));
@@ -41,7 +41,7 @@ export async function sculptAll(jobs: readonly Job[], onEach?: (done: number, of
             mine = next++;
             worker.postMessage({ n: mine, job: jobs[mine] });
           };
-          worker.onmessage = (e: MessageEvent<{ n: number; made: Puppet }>) => {
+          worker.onmessage = (e: MessageEvent<{ n: number; made: Made }>) => {
             out[e.data.n] = e.data.made;
             onEach?.(++done, jobs.length);
             give();
@@ -65,6 +65,8 @@ export async function sculptAll(jobs: readonly Job[], onEach?: (done: number, of
   );
   return out;
 }
+
+export const isPuppet = (m: Made): m is Puppet => 'rest' in m;
 
 export function geometryOf(b: Baked): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
