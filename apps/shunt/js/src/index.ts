@@ -47,6 +47,8 @@ export interface Assists {
 }
 export interface WheelState {
   position: Vec3; rotation: Quat;
+  /** Rotation without the spin, for what the wheel turns on: parts `fork` and `arm` of a motorcycle's wheel mesh. */
+  mount: Quat;
   load: number; forceLong: number; forceLat: number; aligningTorque: number;
   slipRatio: number; slipAngle: number; slideSpeed: number; slidePower: number;
   spin: number; suspension: number;
@@ -65,7 +67,7 @@ export interface VehicleInfo {
 }
 /** Triangles ready for a renderer, in your axes. `parts` are separate panels and materials of one index buffer. */
 export interface MeshData { positions: Float32Array; normals: Float32Array; uvs: Float32Array; indices: Uint32Array; parts: MeshPart[] }
-export const materials = ['paint', 'trim', 'glass', 'chrome', 'headlight', 'taillight', 'grille', 'interior', 'underbody', 'plate', 'indicator', 'frame', 'structure', 'engine'] as const;
+export const materials = ['paint', 'trim', 'glass', 'chrome', 'headlight', 'taillight', 'grille', 'interior', 'underbody', 'plate', 'indicator', 'frame', 'structure', 'engine', 'cargo', 'suit'] as const;
 export const panels = ['shell', 'bonnet', 'boot', 'door-fl', 'door-fr', 'door-rl', 'door-rr', 'bumper-front', 'bumper-rear', 'fender-l', 'fender-r', 'quarter-l', 'quarter-r', 'roof', 'windscreen', 'rear-glass', 'glass-fl', 'glass-fr', 'glass-rl', 'glass-rr', 'headlight-l', 'headlight-r', 'taillight-l', 'taillight-r', 'mirror-l', 'mirror-r', 'cabin', 'bed'] as const;
 export type PanelName = (typeof panels)[number];
 export interface MeshPart { name: string; panel: PanelName; material: (typeof materials)[number]; firstVertex: number; vertexCount: number; firstIndex: number; indexCount: number }
@@ -275,10 +277,16 @@ export class Vehicle {
   movingParts = false;
   /** At rest and not simulated until something touches or drives it. */
   asleep = false;
+  /** The trailer behind this vehicle, and the vehicle in front of this trailer. */
+  towing: Vehicle | null = null; towedBy: Vehicle | null = null;
+  /** Force of the towing vehicle on this trailer [N], in the world. */
+  readonly hitchForce = v3();
+  /** Landing legs of a trailer: 0 raised, 1 down. */
+  landingGear = 0;
   readonly wheels: WheelState[] = [];
 
   /** @internal */ constructor(private readonly w: World, /** @internal */ readonly id: number, private readonly type: number, readonly info: VehicleInfo) {
-    for (let i = 0; i < info.wheels; ++i) this.wheels.push({ position: v3(), rotation: q4(), load: 0, forceLong: 0, forceLat: 0, aligningTorque: 0, slipRatio: 0, slipAngle: 0, slideSpeed: 0, slidePower: 0, spin: 0, suspension: 0, contact: v3(), normal: v3(), treadTemp: 0, coreTemp: 0, pressure: 0, wear: 0, brakeTemp: 0, onGround: false, surface: 'asphalt', flat: false });
+    for (let i = 0; i < info.wheels; ++i) this.wheels.push({ position: v3(), rotation: q4(), mount: q4(), load: 0, forceLong: 0, forceLat: 0, aligningTorque: 0, slipRatio: 0, slipAngle: 0, slideSpeed: 0, slidePower: 0, spin: 0, suspension: 0, contact: v3(), normal: v3(), treadTemp: 0, coreTemp: 0, pressure: 0, wear: 0, brakeTemp: 0, onGround: false, surface: 'asphalt', flat: false });
   }
   /** Puts the car somewhere, undamaged, optionally already moving. */
   place(position: Vec3, rotation: Quat = q4(), velocity: Vec3 = v3()): void { const w = this.w; w.m._sh_vehicle_place(w.ptr, this.id, w.d3(position, 0), w.q(rotation, 1), w.f3(velocity, 2)); ++w.epoch; w.refresh(); }
@@ -307,6 +315,15 @@ export class Vehicle {
     if (!f) throw new Error('deform: the mesh is empty, or an index or a panel is out of range');
     const d = new DeformingMesh(w, this, f, own, new Float32Array(own.length), idx); d.update(1, true); return d;
   }
+  /**
+   * Couples a trailer to this vehicle, if their halves fit (`hitch` and `drawbar` in the vehicle files). `bring` puts it in line
+   * behind first; without it the two have to be within 0.35 m of each other. A trailer brakes with the vehicle that tows it.
+   */
+  tow(trailer: Vehicle, bring = true): boolean { const w = this.w, ok = !!w.m._sh_vehicle_hitch(w.ptr, this.id, trailer.id, bring ? 1 : 0); if (ok && bring) ++w.epoch; w.refresh(); return ok; }
+  /** Lets go of this trailer: once its legs are down, or right `now`. */
+  uncouple(now = false): void { const w = this.w; w.m._sh_vehicle_unhitch(w.ptr, this.id, now ? 1 : 0); w.refresh(); }
+  /** Pushes the vehicle with a force [N] at a point in the world, for the time of the next step() or stepFixed(). Forces add up. */
+  addForce(force: Vec3, point: Vec3): void { const w = this.w; w.m._sh_vehicle_add_force(w.ptr, this.id, w.f3(force, 0), w.d3(point, 1)); }
   remove(): void { const w = this.w, i = w.vehicles.indexOf(this); if (i < 0) return; w.vehicles.splice(i, 1); w.m._sh_vehicle_destroy(w.ptr, this.id); }
   /** @internal */ send(): void {
     const c = this.controls, a = this.assists, w = this.w, p = w.at(0), F = w.m.HEAPF32, I = w.m.HEAP32, i = p >> 2;
@@ -325,8 +342,10 @@ export class Vehicle {
     this.throttle = f(S.throttle); this.brake = f(S.brake); this.clutch = f(S.clutch); this.boost = f(S.boost); this.coolantTemp = f(S.coolant_temp); this.engineHealth = f(S.engine_health); this.battery = f(S.battery);
     this.gear = n(S.gear); this.absActive = !!n(S.abs_active); this.tractionActive = !!n(S.traction_active); this.stabilityActive = !!n(S.stability_active); this.engineRunning = !!n(S.engine_running);
     this.contactForce = f(S.contact_force); vec(this.contactPoint, p + S.contact_point); this.contactPoint.x += this.position.x; this.contactPoint.y += this.position.y; this.contactPoint.z += this.position.z; this.shape = n(S.shape) >>> 0; this.movingParts = !!n(S.moving_parts); this.asleep = !!n(S.asleep);
+    const other = (id: number) => (id < 0 ? null : (this.w.vehicles.find(v => v.id === id) ?? null)); this.towing = other(n(S.towing)); this.towedBy = other(n(S.towed_by)); vec(this.hitchForce, p + S.hitch_force); this.landingGear = f(S.landing_gear);
     for (let i = 0; i < this.wheels.length; ++i) {
       const k = this.wheels[i], b = p + S.wheel + i * Wheel.size, g = (o: number) => F[(b + o) >> 2], u = (o: number) => I[(b + o) >> 2], e = (b + Wheel.pose) >> 3, r = (b + Wheel.pose + 24) >> 2;
+      const o = (b + Wheel.mount) >> 2; fr.quatFromCore(k.mount, F[o], F[o + 1], F[o + 2], F[o + 3]);
       fr.fromCore(k.position, D[e], D[e + 1], D[e + 2]); fr.quatFromCore(k.rotation, F[r], F[r + 1], F[r + 2], F[r + 3]);
       k.load = g(Wheel.load); k.forceLong = g(Wheel.force_long); k.forceLat = g(Wheel.force_lat); k.aligningTorque = g(Wheel.aligning_torque); k.slipRatio = g(Wheel.slip_ratio); k.slipAngle = g(Wheel.slip_angle);
       k.slideSpeed = g(Wheel.slide_speed); k.slidePower = g(Wheel.slide_power); k.spin = g(Wheel.spin); k.suspension = g(Wheel.suspension);

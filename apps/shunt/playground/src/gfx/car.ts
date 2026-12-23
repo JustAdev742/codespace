@@ -37,6 +37,7 @@ function makeShared() {
     trim: new M({ color: 0x15161a, roughness: 0.62, metalness: 0.05 }), chrome: new M({ color: 0xc9ced4, roughness: 0.16, metalness: 1 }), interior: new M({ color: 0x1b1c20, roughness: 0.85 }), underbody: new M({ color: 0x0c0d0e, roughness: 0.92 }),
     grille: new M({ map: mesh, roughness: 0.5, metalness: 0.4 }), plate: new M({ map: plate, roughness: 0.45 }), frame: new M({ color: 0x9aa0a6, roughness: 0.34, metalness: 0.9 }), rubber: new M({ color: 0x17181a, roughness: 0.93 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x0a1014, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.62, envMapIntensity: 1.35, specularIntensity: 1, side: THREE.DoubleSide, depthWrite: false }),
+    cargo: new M({ color: 0xe6e8ea, roughness: 0.42, metalness: 0.15, side: THREE.DoubleSide }), suit: new M({ color: 0x23272e, roughness: 0.6, side: THREE.DoubleSide }),
     structure: new M({ color: 0x33363b, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide }), engine: new M({ color: 0x6d7074, roughness: 0.48, metalness: 0.75, side: THREE.DoubleSide }), smashed: new M({ color: 0x24282d, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide }),
     // Laminated glass stays in one piece: rings and spokes around where it was hit, milky where it is crushed.
     cracked: new THREE.MeshPhysicalMaterial({ map: cracks(), color: 0xffffff, roughness: 0.22, transparent: true, envMapIntensity: 1.1, side: THREE.DoubleSide, depthWrite: false }),
@@ -52,14 +53,14 @@ function arrange(m: MeshData, groups: number, pick: (p: MeshPart) => number): { 
   for (let k = 0; k < groups; ++k) { const start = n; for (const p of m.parts) if (pick(p) === k) { runs.push({ from: p.firstIndex, to: n, count: p.indexCount }); index.set(m.indices.subarray(p.firstIndex, p.firstIndex + p.indexCount), n); n += p.indexCount; } out.push([start, n - start]); }
   return { index: index.slice(0, n), runs, groups: out };
 }
-function geometry(m: MeshData, order: string[]): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry(), a = arrange(m, order.length, p => order.indexOf(p.material)); g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3)); g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
+function geometry(m: MeshData, order: string[], keep: (p: MeshPart) => boolean = () => true): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), a = arrange(m, order.length, p => (keep(p) ? order.indexOf(p.material) : -1)); g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3)); g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
   a.groups.forEach(([start, count], k) => { if (count) g.addGroup(start, count, k); }); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.computeBoundingSphere(); return g;
 }
 const lampPanels: PanelName[] = ['headlight-l', 'headlight-r', 'taillight-l', 'taillight-r'];
 
 export class CarView {
-  readonly root = new THREE.Group(); readonly wheels: THREE.Group[] = [];
+  readonly root = new THREE.Group(); readonly wheels: THREE.Group[] = []; private mounts: { wheel: number; mesh: THREE.Mesh }[] = [];
   private lamp: THREE.MeshPhysicalMaterial; private tail: THREE.MeshPhysicalMaterial; private blob: THREE.Mesh; readonly body: THREE.Mesh; readonly glass: THREE.Mesh;
   private shape: DeformingMesh; private runs: Run[]; private paneRuns: Run[]; private materials: THREE.Material[]; private intact: THREE.Material[]; private firstLamp: number; private seen = 0; private broken = new Set<PanelName>();
   /** Called for every window and lamp that breaks, with a point on it and its panel. */
@@ -70,7 +71,7 @@ export class CarView {
     const paint = new THREE.MeshPhysicalMaterial({ color: livery.paint, metalness: livery.metal ?? 0.35, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.04, normalMap: (livery.metal ?? 0.35) > 0.2 ? s.flake : null, normalScale: new THREE.Vector2(0.12, 0.12), envMapIntensity: 1.1, side: THREE.DoubleSide });
     this.lamp = new THREE.MeshPhysicalMaterial({ map: s.lampOff, emissiveMap: s.lampOn, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.02 });
     this.tail = new THREE.MeshPhysicalMaterial({ map: s.tailOff, emissiveMap: s.tailOn, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 });
-    const order: [string, THREE.Material][] = [['paint', paint], ['trim', s.trim], ['chrome', s.chrome], ['headlight', this.lamp], ['taillight', this.tail], ['grille', s.grille], ['interior', s.interior], ['underbody', s.underbody], ['plate', s.plate], ['frame', s.frame], ['structure', s.structure], ['engine', s.engine]];
+    const order: [string, THREE.Material][] = [['paint', paint], ['trim', s.trim], ['chrome', s.chrome], ['headlight', this.lamp], ['taillight', this.tail], ['grille', s.grille], ['interior', s.interior], ['underbody', s.underbody], ['plate', s.plate], ['frame', s.frame], ['structure', s.structure], ['engine', s.engine], ['cargo', s.cargo], ['suit', s.suit]];
     // Lamps have a group each, and the windscreen is separate from the other glass, because they break one by one.
     const mesh = vehicle.bodyMesh(), names = order.map(o => o[0]), first = order.length, a = arrange(mesh, first + 4, p => { const k = lampPanels.indexOf(p.panel); return k >= 0 && (p.material === 'headlight' || p.material === 'taillight') ? first + k : names.indexOf(p.material); });
     this.runs = a.runs; this.shape = vehicle.deformBody(); this.materials = [...order.map(o => o[1]), this.lamp, this.lamp, this.tail, this.tail]; this.intact = [...this.materials]; this.firstLamp = first;
@@ -82,7 +83,9 @@ export class CarView {
     this.glass = new THREE.Mesh(gg, [s.glass, s.glass]); this.glass.renderOrder = 7; this.glass.frustumCulled = false; this.root.add(this.glass);
     const rimColour = livery.rim ?? 0xaab0b6; if (!s.rims.has(rimColour)) s.rims.set(rimColour, new THREE.MeshStandardMaterial({ color: rimColour, roughness: 0.36, metalness: 0.75 }));
     vehicle.wheels.forEach((_, i) => {
-      const w = new THREE.Group(), mesh = new THREE.Mesh(geometry(vehicle.wheelMesh(i), ['trim', 'chrome', 'frame']), [s.rubber, s.rims.get(rimColour)!, s.frame]); mesh.castShadow = mesh.receiveShadow = true;
+      const w = new THREE.Group(), data = vehicle.wheelMesh(i), still = (p: MeshPart) => p.name === 'fork' || p.name === 'arm', mesh = new THREE.Mesh(geometry(data, ['trim', 'chrome', 'frame'], p => !still(p)), [s.rubber, s.rims.get(rimColour)!, s.frame]); mesh.castShadow = mesh.receiveShadow = true;
+      // What a motorcycle's wheel turns on follows it without spinning.
+      if (data.parts.some(still)) { const k = new THREE.Mesh(geometry(data, ['trim', 'chrome', 'frame', 'paint', 'structure'], still), [s.trim, s.chrome, s.frame, paint, s.structure]); k.castShadow = k.receiveShadow = true; this.mounts.push({ wheel: i, mesh: k }); }
       if (vehicle.info.wheel[i].position.z > 0) mesh.rotation.x = Math.PI;    // right-hand wheels show their outside face too
       w.add(mesh); this.wheels.push(w);
     });
@@ -90,8 +93,8 @@ export class CarView {
     const i = vehicle.info, tex = canvas(128, 128, c => { const g = c.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,.72)'); g.addColorStop(0.55, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(i.length * 1.18, i.width * 1.32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); this.blob.position.set((i.boundsMin.x + i.boundsMax.x) / 2, 0.02, 0); this.root.add(this.blob);
   }
-  addTo(scene: THREE.Object3D): this { scene.add(this.root, ...this.wheels); return this; }
-  remove(): void { for (const o of [this.root, ...this.wheels]) o.removeFromParent(); this.body.geometry.dispose(); this.glass.geometry.dispose(); this.shape.dispose(); }
+  addTo(scene: THREE.Object3D): this { scene.add(this.root, ...this.wheels, ...this.mounts.map(m => m.mesh)); return this; }
+  remove(): void { for (const o of [this.root, ...this.wheels, ...this.mounts.map(m => m.mesh)]) o.removeFromParent(); this.body.geometry.dispose(); this.glass.geometry.dispose(); this.shape.dispose(); }
   // Poses are drawn between the last two physics ticks.
   private prev: Float64Array | null = null; private cur: Float64Array | null = null;
   private sample(into: Float64Array | null): Float64Array {
@@ -109,6 +112,7 @@ export class CarView {
       const k = 7 * i, u = CarView.qa.set(a[k + 3], a[k + 4], a[k + 5], a[k + 6]), w = CarView.qb.set(b[k + 3], b[k + 4], b[k + 5], b[k + 6]);
       o.position.set(a[k] + (b[k] - a[k]) * alpha, a[k + 1] + (b[k + 1] - a[k + 1]) * alpha, a[k + 2] + (b[k + 2] - a[k + 2]) * alpha); o.quaternion.slerpQuaternions(u, w, alpha);
     });
+    for (const m of this.mounts) { const w = this.wheels[m.wheel], q = v.wheels[m.wheel].mount; m.mesh.position.copy(w.position); m.mesh.quaternion.set(q.x, q.y, q.z, q.w); }
     this.bend(alpha);
     this.tail.emissiveIntensity = v.brake > 0.03 ? 5 : 0.6;
     const grounded = v.wheels.reduce((n, w) => n + (w.onGround ? 1 : 0), 0) / v.wheels.length; (this.blob.material as THREE.MeshBasicMaterial).opacity = grounded;
