@@ -121,7 +121,7 @@ struct Telemetry {                                         // refreshed every st
   float slidePower[kMaxWheels];
   uint8_t surface[kMaxWheels], onGround[kMaxWheels];
   v3 patch[kMaxWheels], patchN[kMaxWheels];
-  float steerTorque;                                       // at the steering wheel [N m]
+  float steerTorque;                                       // what the driver has to hold at the steering wheel, to the left [N m]
   float power, ax, ay, az;                                 // crank power [W]; body-frame proper acceleration [m/s^2]
   float contactForce;                                      // body contact force this step [N]
   int32_t contacts;
@@ -299,7 +299,7 @@ struct Vehicle {
   void nodeSettled(int i, v3& x, quat& q) const;             // where a node is in a car as built that stands on its wheels; body and doors fit that shape
   void refreshCluster(int c); void wakeNode(int i); void rouse(int i) { node[i].want = 1; s->wanting = 1; } void wakeWanted(); void splitClusters(); void settle(float dt); void joinCluster(int id, const uint8_t* member);
   // Flexing of the undamaged frame (flex.cpp).
-  int flexBlk = -1; Vec6 fnow; void beginFlex(); void finishFlex(); void freezeFlex(float dt); double flexEnergy() const; double flexFold(); void flexShare(double before);
+  int flexBlk = -1; Vec6 fnow; void beginFlex(); void finishFlex(); void freezeFlex(float dt); double flexEnergy() const; double flexFold(); void flexShare(double before); void flexTake();
   void hold(Row& r, const Joint& j, v3 arm, v3 d, float sgn) const; void holdTurn(Row& r, const Joint& j, v3 t) const;
   int layout(); void couplings(int nb, uint64_t (*adj)[BlockSys::kWords]) const; void rebuild();
   v3 skinModel(int i) const; void refreshSkin(); double beamNow(int i, float st[6], bool flexed = true) const; double beamStored(int i) const; void beamRest(int i);

@@ -59,6 +59,19 @@ TEST(flex, waking_keeps_momentum_and_energy) {
   METRIC("energy in the vibrations", held, 1, 1e9, "J"); METRIC("energy that the rigid rest cannot hold, booked", booked, 0, 1e9, "J"); METRIC("energy not accounted for", worstE, 0, 0.3, "J");
 }
 
+// A standing frame sags under what it carries. When its structure has been awake and goes back to sleep, the sag must be there
+// once: not as stress locked into the members and then again as the modes bend under the same loads.
+TEST(flex, sag_is_kept_once) {
+  for (const char* c : {"sedan", "pickup", "truck"}) {
+    CarRig r(c); r.reset(); Vehicle& v = r.car; v.sleepless = true; r.run(3); const int n = r.m.frame.nodes.n; std::vector<v3> was(n);
+    const auto shape = [&](int i) { const v3 a = v.nodeWorld(0).p; return unrotate(v.s->chassis().q, v.nodeWorld(i).p - a); };
+    const auto elastic = [&] { double e = v.flexEnergy(); for (int i = 0; i < r.m.frame.beams.n; ++i) e += v.beamStored(i); return e; };
+    for (int i = 0; i < n; ++i) was[i] = shape(i); const double E = elastic(); for (int i = 0; i < n; ++i) v.rouse(i); r.step(); const int up = v.nAwake; r.run(3);
+    double worst = 0; for (int i = 0; i < n; ++i) worst = std::max(worst, (double)len(shape(i) - was[i])); char k[80];
+    CHECK(up > n / 2 && v.nAwake == 0 && v.s->flexing); std::snprintf(k, sizeof k, "sag/%s_moved_by", c); METRIC(k, 1000 * worst, 0, 2, "mm"); std::snprintf(k, sizeof k, "sag/%s_energy", c); METRIC(k, elastic() / E, 0.7, 1.4, "of what it was");
+  }
+}
+
 // Driving and crashing are stepped by different solvers. A car must not feel which one is at work.
 TEST(flex, both_solvers_ride_alike) {
   for (const char* c : {"sedan", "truck"}) {

@@ -1,6 +1,6 @@
 // Whole-car checks: statics, parking, handling against the bicycle model, road tests.
 #include "test.h"
-#include "car_rig.h"
+#include "crash_rig.h"
 #include <cstring>
 
 static const char* kCars[] = {"sedan", "hatch", "coupe", "pickup"};
@@ -97,6 +97,19 @@ TEST(convergence, halving_the_timestep) {
   R a = run(400), b = run(800);
   METRIC("convergence/0-100", std::fabs(a.t / b.t - 1), 0, 0.03, "relative"); METRIC("convergence/100-0", std::fabs(a.b / b.b - 1), 0, 0.03, "relative");
   METRIC("convergence/skidpad", std::fabs(a.g / b.g - 1), 0, 0.03, "relative"); METRIC("convergence/yaw_rate", std::fabs(a.yaw / b.yaw - 1), 0, 0.03, "relative");
+}
+
+// What the driver feels: the wheel wants to go straight again, in a corner and more so at a standstill, with a rack or without
+// one. Turning the wheels of a parked car takes work, which is on the books. 5 to 15 N m at 0.4 g and 30 to 60 N m when parking is
+// what cars without power assistance ask for.
+TEST(handling, steering_torque) {
+  for (const char* c : {"sedan", "truck", "kart"}) {
+    char k[80]; const auto name = [&](const char* what) { std::snprintf(k, sizeof k, "steering/%s_%s", c, what); return k; }; const bool heavy = std::strcmp(c, "truck") == 0;
+    CarRig a(c); a.reset(12); a.car.controls.device = kWheel; a.run(0.5f); a.car.controls.steer = 0.15f; a.run(2); METRIC(name("corner"), a.car.s->tel.steerTorque, heavy ? 10 : 2, heavy ? 80 : 20, "N m");
+    a.car.controls.steer = -0.15f; a.run(2); METRIC(name("other_corner"), a.car.s->tel.steerTorque, heavy ? -80 : -20, heavy ? -10 : -2, "N m");
+    CarRig b(c); b.reset(); Vehicle& v = b.car; v.sleepless = true; b.run(1); const double E = booked(v, b.w), did = v.s->led.steer; v.controls.steer = 0.5f; float most = 0; for (int i = 0; i < 600; ++i) { b.step(); most = std::max(most, v.s->tel.steerTorque); }
+    METRIC(name("parking"), most, heavy ? 80 : 20, heavy ? 400 : 80, "N m"); const double work = v.s->led.steer - did; METRIC(name("parking_work"), work, 5, 4000, "J"); METRIC(name("parking_books"), 100 * (booked(v, b.w) - E) / work, -1, 1, "%");
+  }
 }
 
 TEST(vehicle, file_errors_name_the_field) {

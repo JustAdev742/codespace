@@ -204,7 +204,7 @@ typedef struct sh_vehicle_state {
   float speed;              /* forward, m/s */
   float acceleration[3];    /* body axes, as felt by the driver, m/s^2 */
   float steer;              /* steering wheel position -1..1 */
-  float steering_torque;    /* at the steering wheel, N m: send to force feedback */
+  float steering_torque;    /* what the driver has to hold at the steering wheel, N m, positive to the left and without any assistance; a force feedback wheel pushes back with as much */
   float engine_speed, engine_torque, engine_power;      /* rad/s, N m, W */
   float throttle, brake, clutch, boost;
   float coolant_temp, engine_health, battery;

@@ -240,7 +240,7 @@ void Vehicle::rebuild() {
   int in[kMaxClusters] = {}; for (int i = 0; i < F.nodes.n; ++i) if (node[i].cluster > 0) ++in[node[i].cluster];
   for (int c = 1; c < kMaxClusters; ++c) if (in[c] && in[c] < 3) lump[clBlk[c]].mass = s->cl[c].mass;
   for (int k = 0; k < nAwake; ++k) { const int i = awake[k]; bool held = false; for (int a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) held |= !beam[F.adjBeam[a]].broken; if (!held) { lump[nodeBlk[i]].mass = F.nodes[i].m; lump[nodeBlk[i]].area = broadside(F.nodes[i]); } }
-  if (flexBlk >= 0 && !s->flexing) { s->flexing = 1; s->fq.zero(); s->fv.zero(); }                              // the shape it has now is where it swings about
+  if (flexBlk >= 0 && !s->flexing) flexTake();
   topoDirty = false; skinDirty = true;
 }
 

@@ -287,7 +287,7 @@ void Vehicle::finish(const World& w) {
   T.ax += (g.x - T.ax) * lp; T.ay += (g.y - T.ay) * lp; T.az += (g.z - T.az) * lp; T.power = wk.power;
   float rack = 0; for (int a = 0; a < M.steerAxles; ++a) rack += S.rackForce[a];
   T.steerTorque = rack * M.steer[0].lockTravel / (M.driver.steerLock * M.driver.steerRatio);
-  for (int i = 0; i < M.wheels.n; ++i) if (const WheelDef& W = M.wheels[i]; W.steerRatio != 0) T.steerTorque += clampf(S.twist[i], -W.steerMost, W.steerMost) * W.steerRatio / M.driver.steerRatio;
+  for (int i = 0; i < M.wheels.n; ++i) if (const WheelDef& W = M.wheels[i]; W.steerRatio != 0) T.steerTorque -= clampf(S.twist[i], -W.steerMost, W.steerMost) * W.steerRatio / M.driver.steerRatio;
   S.time += dt; watchRest();
 
   // Keep the float coordinates small: move the origin in whole metres.

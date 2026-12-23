@@ -225,6 +225,20 @@ double Vehicle::flexFold() {
   }
   s->flexing = 0; skinDirty = topoDirty = true; return E;
 }
+// When the frame is of one piece again. The stress locked in as it came to rest is that of the bent members among themselves,
+// which does no work along any shape that fits together (virtual work), and that of the loads it carries just then. The second
+// part goes to the modes, as the amplitudes that hold those loads, and the frame springs back by as much. Left where it is,
+// it would be there twice: the loads would bend the modes as well.
+void Vehicle::flexTake() {
+  const Structure& F = m->frame; ClusterState& C = s->cl[0]; Vec6 q; q.zero(); const auto energy = [&] { double e = kinetic() + suspensionEnergy() + flexEnergy(); for (int i = 0; i < F.beams.n; ++i) e += beamStored(i); return e; };
+  for (int i = 0; i < F.beams.n; ++i) if (!beam[i].broken && node[F.beams[i].a].cluster == 0 && node[F.beams[i].b].cluster == 0) for (int r = 0; r < 6; ++r) for (int k = 0; k < kModes; ++k) q[k] += m->flex.strain[i].d[r][k] * beam[i].rest[r];
+  double E = 0; for (int k = 0; k < kModes; ++k) { q[k] /= m->flex.k[k]; E += 0.5 * m->flex.k[k] * (double)(q[k] * q[k]); }
+  const float share = E > 9 * m->flex.calm ? (float)std::sqrt(9 * m->flex.calm / E) : 1.0f;      // a frame that carries more than that would soon wake up again
+  const double was = energy(); const v3 v = C.b.v, L = C.I * unrotate(C.b.q, C.b.w);
+  s->fv.zero(); for (int k = 0; k < kModes; ++k) { q[k] *= share; s->fq[k] = -q[k]; } s->flexing = 1; flexFold();
+  refreshCluster(0); C.b.v = v; C.b.w = rotate(C.b.q, inverse(C.I) * L); for (int i = 0; i < F.beams.n; ++i) if (!beam[i].broken) beamRest(i);
+  s->fq = q; s->flexing = 1; s->led.projection += was - energy();
+}
 // After nodes have left the chassis: each takes its own motion along. What stays rigid gets the momentum of its share, and the
 // little energy a rigid body cannot hold is booked, and so is what the longer way along the arc changes in the suspension.
 void Vehicle::flexShare(double before) {

@@ -273,3 +273,21 @@ in that time: a bike at 80 km/h was 11 cm inside a kerb before it felt it.
 What holds a wreck gives way little by little, since friction has no memory of where it stuck. Its cell may therefore creep at up to 3 cm/s and
 its bits at 10 cm/s when it goes to sleep, for a second at a stretch. Box2D 3 uses 5 cm/s for whole bodies. An undamaged car needs 3 mm/s.
 A wheel that turns freely in the air does not keep a car awake: it keeps turning while the rest sleeps.
+
+## 32. Steering without a rack is a joint, too
+A wheel on a solid axle, a fork or a kart's stub axle used to be turned to its angle between two steps. The tread never felt it, and a truck
+lying on its front wheel could lift itself by steering, with 17 kJ from nowhere. Now the wheel turns about its pin at a pace that the tire
+sees, gives way by 1 degree per kN m, and stays put when the ground resists more than a quarter of a metre times the wheel's load. The moment
+about the pin is the driver's steering torque, and its work is on the books. A parked truck that turns its wheels closes them within 0.01%.
+
+## 33. A sleeping frame hands its sag to the modes
+When the structure of a standing car goes back to sleep, its members still carry the load. That stress was locked in, and then the vibration
+modes bent under the same load again: the frame dropped by another 4 to 7 mm and held twice the energy, which came out at the next blow.
+The locked-in stress splits in two. What the bent members do to each other does no work along any shape that fits together (virtual work).
+The rest is what holds the load, and it is found by projecting the stress onto the modes. That part becomes their amplitude, and the frame springs back
+by as much. The jump is now about 1 mm.
+
+## 34. Twist is measured on a cone
+The measure of twist between two section frames is the sine of the angle times (1 + cos of the bend between them) / 2. A member that yielded was
+set back to the elastic twist without that factor, and so lost a few percent of it in every substep in which it was bent as well. Nobody
+noticed until an engine swung on its mounts for a second. Both versions of the return mapping now divide by it.
