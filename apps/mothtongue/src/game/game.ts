@@ -265,11 +265,11 @@ export class Game {
   }
 
   /** Both of these keep clear of the title when they are opened under it. */
-  private hands(back: () => void, at: Page['at'] = 'middle'): Page {
+  private hands(back: () => void, at: Page['at'] = 'side'): Page {
     return { name: 'Controls', at, top: handsCard(), back, items: [{ kind: 'go', label: 'Back', act: back }] };
   }
 
-  private dials(back: () => void, at: Page['at'] = 'middle'): Page {
+  private dials(back: () => void, at: Page['at'] = 'side'): Page {
     const s = this.set;
     const keep = (f: () => void) => (): void => {
       f();
@@ -293,6 +293,7 @@ export class Game {
   private rest(first = 0): Page {
     return {
       name: 'Stopped',
+      at: 'side',
       first,
       back: () => this.carryOn(),
       items: [
@@ -505,6 +506,8 @@ export class Game {
     const whole = this.fade >= 1;
     this.linen += ((stage === 'stopped' ? 1 : 0) - this.linen) * (1 - Math.exp(-dt * 9));
     this.words.hidden = stage === 'stopped';
+    // It moves over to make room for the menu, so that there is still something to look at while you think.
+    show?.slide(innerWidth / innerHeight > 1.25 ? 0.15 * smooth(this.linen) : 0);
     if (night && show && !whole) night.frame(real, false);
     else if (night && show && stage === 'title') night.frame(real, false);
 

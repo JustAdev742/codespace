@@ -919,9 +919,10 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
   const dark = tint('indigo', 0.62);
   const blue = tint('indigo', 1.05);
   const gold = tint('gold', 1.2);
-  const oat = tint('oat', 0.62);
-  const warm = mixTint('oat', 'gold', 0.3, 0.6);
-  const fold = tint('oatDark', 0.62);
+  // Her coat, as it is on the wall behind her: it is her shadow that stood up.
+  const oat = mixTint('bark', 'timber', 0.62, 1.05);
+  const warm = mixTint('timber', 'goldDeep', 0.45, 1.05);
+  const fold = mixTint('bark', 'indigoDeep', 0.35, 0.8);
   const red = tint('madderBright', 1.05);
   const black = tint('crow', 0.8);
   const skin = tint('skinDeep', 1.4);

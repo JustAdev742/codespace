@@ -21,12 +21,15 @@ export const TAUNT: readonly Line[] = [
   'You go first.',
   'I went first last time.',
   'We could all go at once. After you.',
-  'She doesn’t look like much.',
+  'That’s only a person. I’ve one of those *at home*.',
   'Nobody said she’d be *looking* at us.',
   'Everyone’s from *somewhere*.',
   'Stop shoving. Who’s shoving?',
   'What’s she want with a bell-clapper?',
+  'Is that a *spoon* on her back?',
+  'No bag. Who comes from nowhere with no *bag?*',
   'I’ve got a stone in my boot.',
+  'Whose idea was it to do this in a *field?*',
   'Go round the side. No, the *other* side.',
   [MAUD, 'Points *outward*, Perkin.'],
   [MAUD, 'Spread out. Not that far, Wilf.'],
@@ -58,7 +61,7 @@ export const CHARGE_YELL: readonly Line[] = [
   'Have *that*!',
   'Sorry!',
   'Hold *still*!',
-  'Coming through!',
+  'I’ve *practised* this!',
   'Mind your backs!',
   'Right in the coat!',
   'Here I go! Here I go!',
@@ -77,7 +80,7 @@ export const CHARGE_YELL: readonly Line[] = [
   [HOB, 'After you, Nob! No? *Fine!*'],
   [NOB, 'That was my turn, Hob!'],
   [BRAM, 'For the *soup*!'],
-  [JESSOP, 'Fourpence! Fourpence! *Fourpence!*'],
+  [JESSOP, 'I’ve *ground* bigger than you!'],
   [WILF, 'Oh, I don’t like this!'],
   [SORREL, 'She’s open! She’s *open*!'],
 ];
@@ -141,7 +144,7 @@ export const CATCH: Record<CryId, readonly Line[]> = {
     [JESSOP, 'You can’t have that near a *mill!*'],
     [BRAM, 'Is she all right? Is she… Oh, she’s *not* all right!'],
     [SORREL, 'It isn’t burning *her!* Why isn’t it burning *her?*'],
-    [PERKIN, 'She’s lit! She’s *lit!*'],
+    [PERKIN, 'Mam *said* not to stand near the fire!'],
   ],
   wings: [
     'Big as a barn door!',
@@ -163,7 +166,7 @@ export const CATCH: Record<CryId, readonly Line[]> = {
   ],
   horns: [
     'It had them under the *hood!*',
-    'Look at the points on it! Twelve! *Fourteen!*',
+    'There’s something *nesting* in it!',
     'That’s never a hat!',
     'Who’s wearing red? Take it *off!*',
     'What’s it done to its *head?*',
@@ -172,7 +175,7 @@ export const CATCH: Record<CryId, readonly Line[]> = {
     'It’s got its head *down!* What’s it got its head down for?',
     [DUNSTAN, 'It’s the bull! It’s come back! I *said* sorry!'],
     [MAUD, 'Nobody turn round! Nobody show it your backside!'],
-    [ANSEL, 'I’m having second thoughts about the coat!'],
+    [ANSEL, 'You’d never get a coat *off* over those!'],
     [TOBIT, 'I never missed a *Sunday!*'],
     [NOB, 'It’s looking at Hob! Take *Hob!*'],
     [JESSOP, 'That’ll go through a mill door like *cheese!*'],
@@ -199,7 +202,7 @@ export const CATCH: Record<CryId, readonly Line[]> = {
   ],
   arms: [
     'Count them! No, *don’t!*',
-    'Eleven! There’s *eleven!*',
+    'It’s holding hands with *itself!*',
     'It’s got one for each of us!',
     'That’s why the coat! That’s why the *coat!*',
     'It’s a spider! It’s a spider in a *hood!*',
@@ -210,7 +213,7 @@ export const CATCH: Record<CryId, readonly Line[]> = {
     [BRAM, 'I’ve only got the *two!*'],
     [JESSOP, 'Think what it could do in a *mill*. No! *Run!*'],
     [MAUD, 'It’s got us surrounded and there’s only *one* of it!'],
-    [ANSEL, 'I’ll never get the coat off it *now!*'],
+    [ANSEL, 'Who’s going to want a coat with *ten sleeves?*'],
     [PERKIN, 'One of them *waved!*'],
     [DUNSTAN, 'She’ll never get that lot through a jersey.'],
     [SORREL, 'Every way I go, there’s a *hand!*'],
@@ -227,8 +230,8 @@ export const CATCH: Record<CryId, readonly Line[]> = {
     [NAN, 'You can’t *reason* with a crow!'],
     [DUNSTAN, 'I told them that scarecrow was asleep!'],
     [TOBIT, 'It’s come undone! He’s come *undone!*'],
-    [PERKIN, 'They’re wearing a *hood!*'],
-    [ANSEL, 'I’m not fighting *forty* people!'],
+    [PERKIN, 'There’s one looking out of the *sleeve!*'],
+    [ANSEL, 'That coat’s been full of *birds!*'],
     [HOB, 'Nob! Nob, there’s one in your *hat!*'],
     [WILF, 'They can smell a weak chest!'],
     [MAUD, 'Stab the middle! There’s got to be a *middle!*'],
@@ -254,22 +257,27 @@ export const SHIELD_OF: readonly (readonly [number, number, string])[] = [
 
 export const DOUBT: readonly Line[] = [
   '…Hang on.',
-  'It’s a coat.',
+  'That’s a coat. I’ve *got* a coat.',
+  'It *was* there. It was there a minute ago.',
   'It was the light.',
   'I never believed it.',
   'I was being polite.',
   'She’s shorter than I thought.',
   'I wasn’t running. I was walking *fast*.',
   'Nobody tell my wife.',
-  'Was that *it*?',
+  'Where’s the rest of it *gone?*',
   'You all saw it too. Didn’t you?',
   'I feel a bit of a turnip.',
   [MAUD, 'As you were. *As you were.*'],
-  [PERKIN, 'Is it safe? Has it gone?'],
+  [PERKIN, 'I wasn’t crying. It’s the *smoke*.'],
+  [HOB, 'I only said it because *Nob* said it.'],
+  [NOB, 'I only said it because *Hob* said it.'],
+  [TOBIT, 'I promised Saint Bodkin a *pig*, just then.'],
+  [WILF, 'That can’t be good for a *chest*.'],
   [DUNSTAN, 'What were we shouting about?'],
   [ANSEL, 'I knew. I knew all along.'],
   [NAN, 'Well, I’ve seen it now. I shan’t see it twice.'],
-  [BRAM, 'I nearly *cried*.'],
+  [BRAM, 'Shame. I’d only just got *used* to it.'],
   [SORREL, 'That was something *behind* her. That’s what that was.'],
   [JESSOP, 'That’s going to cost them *sixpence*.'],
 ];
@@ -286,10 +294,10 @@ export const ROUT: readonly Line[] = [
   [TOBIT, 'I’ll be good! I’ll be so *good!*'],
   [ANSEL, 'I’ll fetch help! From very, very *far away!*'],
   [NAN, 'Who’ll mind the geese? *I’ll* mind the geese!'],
-  [HOB, 'Nob! Nob, wait for *me!*'],
+  [HOB, 'That’s not me running! That’s *Nob!*'],
   [NOB, 'Tell them it was *Hob!*'],
   [BRAM, 'I never even had the *soup!*'],
-  [JESSOP, 'It’s not worth the *fourpence!*'],
+  [JESSOP, 'They can *keep* their fourpence!'],
   [WILF, 'I’ve got a *letter!* From a *doctor!*'],
   [SORREL, 'I saw it! I saw it, and I’m *leaving!*'],
 ];
@@ -341,7 +349,7 @@ export const ASTONISHED: Record<CryId, string> = {
   wings: 'I… It has *got wings!* I can *see* them!',
   horns: 'Those are… those are *ATTACHED!*',
   giant: 'I withdraw my earlier *REMARKS!*',
-  arms: 'Ten. I make it ten. I make it *TEN!*',
+  arms: 'That is a perfectly ordinary number of… of… *ARMS!*',
   crows: 'There is *NOBODY* in that *COAT!*',
 };
 export const HERALD_LEAVES: readonly string[] = [
@@ -418,15 +426,49 @@ export const LAST_WORD = 'Go on, then. Tell them.';
 export const WHICH_BIT: readonly string[] = ['…Which *bit?*', '…All of it?', '…They’ll never *believe* me.'];
 
 /** What he runs off shouting. One for each thing he really did believe, in the order he believed it. */
-export const TELLING: Record<CryId, string> = {
-  fire: 'She was on *fire!* She stood there and she *burned!*',
-  wings: 'She had *wings!* Bigger than the *church!*',
-  horns: '*Horns* on her! Horns like a *gate!*',
-  giant: 'And then she stood *up!* She’d only been *sitting!*',
-  arms: 'Ten arms! I *shook* one!',
-  crows: 'It was all *birds!* It was birds all the way *down!*',
+export const TELLING: Record<CryId, readonly string[]> = {
+  fire: [
+    'She was on *fire!* She stood there and she *burned!*',
+    'She *burned*, and it never even *hurt* her!',
+    'You could have cooked a *goose* on her!',
+  ],
+  wings: [
+    'She had *wings!* Bigger than the *church!*',
+    'It went dark, and it was only her *wings!*',
+    'She went *over* me! I felt the *wind* of it!',
+  ],
+  horns: [
+    '*Horns* on her! Horns like a *gate!*',
+    'She put her head down, and I saw every *point!*',
+    'She’d got a whole *tree* on her, and it was *cross!*',
+  ],
+  giant: [
+    'And then she stood *up!* She’d only been *sitting!*',
+    'She had to *bend down* to look at me!',
+    'I saw the *nails* in her *boot!*',
+  ],
+  arms: [
+    'Ten arms! I *shook* one!',
+    'She hit all of us at *once!* With *different arms!*',
+    'She’d enough hands to *clap*, and still *hit* you!',
+  ],
+  crows: [
+    'It was all *birds!* It was birds all the way *down!*',
+    'She came *apart!* And then she came *back!*',
+    'There was nobody *in* there! And one of them *winked!*',
+  ],
 };
 export const TELLING_PLAIN = 'She let me go! She just… she let me *go!*';
+
+/** His account of it, one line for each thing he saw. The same night is always told the same way, and nothing in it twice. */
+export function account(world: World, saw: readonly CryId[]): string[] {
+  const told = saw.flatMap((cry, i) => {
+    const n = saw.slice(0, i).filter((c) => c === cry).length;
+    const ways = TELLING[cry];
+    return n < ways.length ? [ways[(world.seed + n) % ways.length] as string] : [];
+  });
+  return told.length > 0 ? told : [TELLING_PLAIN];
+}
 
 // ---------------------------------------------------------------- choosing one
 
@@ -455,8 +497,8 @@ export function everyLine(): string[] {
     HORN_HUNT, HERALD_LEAVES, KICK_IT, DOWN, UP, BACK_AGAIN, DEAD, ALONE, LAST_YELL, BEATEN, RAISED, WHICH_BIT,
   ] as readonly (readonly Line[])[])
     pool.forEach(add);
-  for (const byCry of [TRUTH_OF, ASTONISHED, TELLING]) out.push(...Object.values(byCry));
-  Object.values(CATCH).forEach((pool) => pool.forEach(add));
+  for (const byCry of [TRUTH_OF, ASTONISHED]) out.push(...Object.values(byCry));
+  for (const byCry of [CATCH, TELLING] as readonly Record<CryId, readonly Line[]>[]) Object.values(byCry).forEach((pool) => pool.forEach(add));
   SHIELD.forEach(add);
   SHIELD_OF.forEach(([, , l]) => out.push(l));
   out.push(PEDANT, PEDANT_REPLY, LAST_WORD, TELLING_PLAIN, DEAD_TRUTH);

@@ -6,6 +6,7 @@ import { CRIES } from '../sim/cries.ts';
 import { PYM } from '../sim/folk.ts';
 import { LINE, TELLS } from '../sim/step.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
+import { pooled } from '../render/tracks.ts';
 import { clamp } from '../sim/vec.ts';
 import { Band } from './band.ts';
 import { RATE } from './dsp.ts';
@@ -388,8 +389,13 @@ export class Ears {
       case 'step':
         if (e.who === 'hero') {
           const wood = me.y - world.ground(me.x, me.z) > 0.35;
-          this.start(wood ? 'board' : 'step', { gain: wood ? 0.42 : 0.3, rate: 0.95 + 0.1 * ((this.count % 7) / 7) });
-        } else if (this.spare('steps', 0.045)) this.there('step', them(e.id), 0.3, { carry: 4, rate: 0.86 + 0.04 * (e.id % 6), echo: 0 });
+          const wet = !wood && pooled(me.x, me.z);
+          this.start(wood ? 'board' : wet ? 'plash' : 'step', { gain: wood ? 0.42 : wet ? 0.36 : 0.3, rate: 0.95 + 0.1 * ((this.count % 7) / 7) });
+        } else {
+          // Boots, coming up behind.
+          const p = them(e.id);
+          if (Math.hypot(p.x - me.x, p.z - me.z) < 9 && this.spare('steps', 0.05)) this.there(pooled(p.x, p.z) ? 'plash' : 'step', p, 0.34, { carry: 4, rate: 0.86 + 0.04 * (e.id % 6), echo: 0 });
+        }
         break;
       case 'tramp':
         // Twelve pairs of boots that have agreed on something, and each time a little more of it.

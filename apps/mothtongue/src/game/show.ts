@@ -373,6 +373,13 @@ export class Show {
 
   private readonly spot2 = new THREE.Vector3();
 
+  /** Moves the whole picture over to the right, by a share of its width. */
+  slide(by: number): void {
+    const c = this.cam;
+    if (by > 0.0005) c.setViewOffset(1000 * c.aspect, 1000, -by * 1000 * c.aspect, 0, 1000 * c.aspect, 1000);
+    else if (c.view?.enabled) c.clearViewOffset();
+  }
+
   /** Puts the camera where the eye is. */
   look(eye: Shot): void {
     const c = this.cam;

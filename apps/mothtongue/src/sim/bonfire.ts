@@ -234,6 +234,7 @@ export function makePerson(id: number, kind: Person['kind'], x: number, z: numbe
     target: 0,
     errand: null,
     stuck: 0,
+    stride: 0.4 * id,
     round: null,
     hush: 0,
     knocks: 0,

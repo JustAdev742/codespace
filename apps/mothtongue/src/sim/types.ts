@@ -196,6 +196,8 @@ export interface Person {
   errand: string | null;
   /** How long they have been walking into something, and the way round it once they have noticed. */
   stuck: number;
+  /** How far they have come since a foot last went down. */
+  stride: number;
   round: { a: number; t: number } | null;
   /** Seconds before this person may speak again. */
   hush: number;

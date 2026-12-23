@@ -6,6 +6,9 @@ import { stuff } from './stuff.ts';
 import { LAYER } from './textures.ts';
 
 /** Values every material shares. Change them here and the whole night changes. */
+/** How many feet at once can leave rings on the water. */
+export const PLASHES = 8;
+
 export const night = {
   uTime: { value: 0 },
   /** Steps eight times a second: the shimmer of wool that somebody has just had their fingers on. */
@@ -30,6 +33,8 @@ export const night = {
   uMarks: { value: null as THREE.Texture | null },
   /** The small fire by the gate, for anything that can see it in a puddle. */
   uSmallFire: { value: new THREE.Vector4(0, 1, 0, 0) },
+  /** Where somebody has just put a foot in it, and when. */
+  uPlash: { value: Array.from({ length: PLASHES }, () => new THREE.Vector3(0, 0, -99)) },
 };
 
 export const AIR = /* glsl */ `
@@ -135,6 +140,22 @@ Grain grainAt(vec3 p, vec3 n, float layer) {
   return g;
 }
 `;
+
+/** Rings on the water, running out from every foot that goes in it. */
+const RINGS = /* glsl */ `
+uniform vec3 uPlash[${PLASHES}];
+vec2 ringsAt(vec2 p) {
+  vec2 sum = vec2(0.0);
+  for (int i = 0; i < ${PLASHES}; i++) {
+    float age = uTime - uPlash[i].z;
+    if (age < 0.0 || age > 1.8) continue;
+    vec2 to = p - uPlash[i].xy;
+    float q = length(to) + 1e-4;
+    float front = 0.05 + age * 0.8;
+    sum += to / q * sin((q - front) * 34.0) * exp(-age * 2.0) * smoothstep(front + 0.06, front - 0.03, q) * smoothstep(front - 0.5, front - 0.08, q);
+  }
+  return sum;
+}`;
 
 /** What has been trodden into the ground and what has run down into it, and what can be seen in that. */
 const WRITTEN = /* glsl */ `
@@ -289,7 +310,7 @@ uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
-${o.ground ? WRITTEN : TUNNEL}
+${o.ground ? WRITTEN + RINGS : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
@@ -367,7 +388,8 @@ if (pool > 0.0) {
   // Standing water: the sky, both fires and the moon, the other way up.
   vec3 look = normalize(vSpot.xyz - cameraPosition);
   vec2 still = texture(uStuff, vec3(vSpot.xz * 0.55 + uTime * vec2(0.011, 0.007), ${LAYER.brush.toFixed(1)})).xy - 0.5;
-  vec3 n = normalize(vec3(still.x * 0.05, 1.0, still.y * 0.05));
+  vec2 rung = ringsAt(vSpot.xz) * 0.22;
+  vec3 n = normalize(vec3(still.x * 0.05 + rung.x, 1.0, still.y * 0.05 + rung.y));
   vec3 d = reflect(look, n);
   d.y = abs(d.y);
   float glance = 0.05 + 0.95 * pow(1.0 - saturate(dot(n, -look)), 3.2);

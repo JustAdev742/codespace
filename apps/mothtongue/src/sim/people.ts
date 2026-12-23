@@ -664,6 +664,11 @@ export function stepPerson(world: World, p: Person, dt: number): void {
   const went = Math.hypot(p.pos.x - from.x, p.pos.z - from.z);
   p.stuck = walking && meant > 0.7 * dt && went < meant * 0.4 ? p.stuck + dt : Math.max(0, p.stuck - dt);
   if (p.stuck > 0.25 && !p.round) wayRound(world, p);
+  p.stride += went;
+  if (walking && p.stride > 0.8 + 0.1 * Math.min(6, went / dt)) {
+    p.stride = 0;
+    emit(world, { type: 'step', who: 'person', id: p.id });
+  }
 }
 
 /** States in which somebody's feet are their own. */
@@ -724,7 +729,7 @@ export function chatter(world: World, dt: number): void {
   if (world.nextTalk > 0 || world.phase !== 'fight') return;
   world.nextTalk = world.rng.range(2.6, 5);
   const quiet = standing(world).filter((p) => p.state === 'watch' && !p.belief && p.hush <= 0);
-  if (quiet.length < 2 || world.heroes.some((h) => h.cry && h.cry.strength > 3)) return;
+  if (quiet.length < 2 || world.heroes.some((h) => h.cry)) return;
   const p = world.rng.pick(quiet);
   say(world, p.id, take(world, TAUNT, p.id), 'talk');
 }

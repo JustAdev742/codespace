@@ -85,6 +85,20 @@ const stubble: Make = (r) => {
   grains(x, r, { from: 0, to: 0.12, n: 26, gain: 0.7, low: 1700, high: 7200, t60: 0.005 });
   return finish(x, 0.7);
 };
+/** A boot in standing water: the slap, what it throws up, and a few drops coming down again after. */
+const plash: Make = (r) => {
+  const x = silence(0.42);
+  thud(x, 0, 150, 70, 0.06, 0.26, 0.02);
+  breath(x, r, { at: 0, long: 0.09, gain: 0.75, freq: between(r, 900, 1300), q: 0.8, shape: punch });
+  breath(x, r, { at: 0.03, long: 0.2, gain: 0.4, freq: between(r, 2300, 3300), q: 0.7, shape: hump });
+  // Each drop is a bubble closing: a little note that slides up.
+  for (let i = 0; i < 7; i++) {
+    const at = 0.05 + 0.3 * r() ** 1.3;
+    const f = between(r, 520, 1500);
+    thud(x, at, f, f * between(r, 1.25, 1.7), 0.022 + 0.02 * r(), 0.2 * (1 - at), 0.03);
+  }
+  return finish(x, 0.6);
+};
 const boards: Make = (r) => {
   const x = silence(0.32);
   const k = between(r, 0.92, 1.09);
@@ -719,6 +733,7 @@ export const RECIPES = {
   hit: one(knock(false), 4),
   heavy: one(knock(true), 3),
   step: one(stubble, 8),
+  plash: one(plash, 5),
   board: one(boards, 4),
   cloth: one(rustle(0.28, 0.7), 4),
   roll: one(rustle(0.5, 0.9), 2),

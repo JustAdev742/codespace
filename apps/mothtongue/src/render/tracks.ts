@@ -6,7 +6,7 @@ import { FIELD, PLACE, ground } from '../sim/bonfire.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { bend, offWay, rightOf } from '../sim/vec.ts';
 import { hash } from './noise.ts';
-import { night } from './paint.ts';
+import { PLASHES, night } from './paint.ts';
 
 /** Half as wide as the picture of the field is, in metres. */
 export const SPREAD = FIELD + 1;
@@ -73,16 +73,18 @@ function pool([k, t, s, long, wide]: (typeof POOLS)[number]): { x: number; z: nu
   return { x: a.x + r.x * AXLE * s, z: a.z + r.z * AXLE * s, yaw, long, wide };
 }
 
-/** Whether nothing can be left standing here: a wheel has been over it, or it is under water. */
-export function flattened(x: number, z: number): boolean {
-  if (HAULED.some((w) => Math.abs(offWay(w, x, z).d - AXLE) < 0.15)) return true;
-  return POOLS.some((q) => {
-    const p = pool(q);
+const STANDING = POOLS.map(pool);
+
+/** Whether this is under water. */
+export const pooled = (x: number, z: number, edge = 0.75): boolean =>
+  STANDING.some((p) => {
     const r = rightOf(p.yaw);
     const [dx, dz] = [x - p.x, z - p.z];
-    return Math.hypot((dx * r.x + dz * r.z) / p.wide, (dx * r.z - dz * r.x) / p.long) < 0.95;
+    return Math.hypot((dx * r.x + dz * r.z) / p.wide, (dx * r.z - dz * r.x) / p.long) < edge;
   });
-}
+
+/** Whether nothing can be left standing here: a wheel has been over it, or water. */
+export const flattened = (x: number, z: number): boolean => HAULED.some((w) => Math.abs(offWay(w, x, z).d - AXLE) < 0.15) || pooled(x, z, 0.95);
 
 interface Mark {
   x: number;
@@ -170,6 +172,7 @@ export class Tracks {
   private wet: Mark[] = [];
   private wipe = true;
   private wait = 0;
+  private drop = 0;
 
   constructor() {
     const { geo } = this;
@@ -201,7 +204,7 @@ export class Tracks {
         for (const s of [-1, 1]) this.put({ x: (a.x + b.x) / 2 + r.x * AXLE * s, z: (a.z + b.z) / 2 + r.z * AXLE * s, yaw, kind: RUT, long: long * 0.62, wide: 0.098, deep: k === 0 ? 0.82 : 1, seed: k * 9 + s });
       }
     });
-    POOLS.forEach((q, i) => this.put({ ...pool(q), kind: POOL, deep: 1, seed: i * 3.7 }));
+    STANDING.forEach((p, i) => this.put({ ...p, kind: POOL, deep: 1, seed: i * 3.7 }));
     // They came in at the gate, one behind another, and went round the fire to where they are.
     [...world.people.filter((p) => p.kind === 'recruit').map((p) => p.pos), ...world.heroes.map((h) => h.pos)].forEach((to, i) => this.cameIn(to, i));
     // And somebody has been to and fro with the wood.
@@ -248,14 +251,23 @@ export class Tracks {
 
   /** Somebody has put a foot down. `side` is 0 for the left. */
   step(x: number, y: number, z: number, yaw: number, side: number, size: number, hard: number): void {
-    if (Math.abs(y - ground(x, z)) < 0.16) this.boot(x, z, yaw, side, size, hard);
+    if (Math.abs(y - ground(x, z)) > 0.16) return;
+    // Water closes over it again.
+    if (pooled(x, z)) this.plash(x, z);
+    else this.boot(x, z, yaw, side, size, hard);
+  }
+
+  /** Rings, going outwards. */
+  private plash(x: number, z: number): void {
+    (night.uPlash.value[this.drop++ % PLASHES] as THREE.Vector3).set(x, z, night.uTime.value);
   }
 
   event(world: World, e: SimEvent): void {
     const fell = (p: { x: number; z: number }, r: number, deep: number): void => this.put({ x: p.x, z: p.z, yaw: hash(p.x * 7) * 6.28, kind: FALL, long: r * 1.25, wide: r * 0.8, deep, seed: p.x * 3 + p.z });
     if (e.type === 'thump') {
       const p = world.people.find((q) => q.id === e.who);
-      if (p) fell(p.pos, 0.62, 0.8);
+      if (p && pooled(p.pos.x, p.pos.z)) this.plash(p.pos.x, p.pos.z);
+      else if (p) fell(p.pos, 0.62, 0.8);
     } else if (e.type === 'fall') {
       const h = world.heroes[e.hero];
       if (h) fell(h.pos, 0.6, 0.8);

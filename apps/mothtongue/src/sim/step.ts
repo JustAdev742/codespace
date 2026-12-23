@@ -3,7 +3,7 @@ import { emit, outOfIt, say, setState, standing } from './harm.ts';
 import { stepHero } from './hero.ts';
 import { sendForHerald, stepHerald } from './herald.ts';
 import { updateKnots } from './knots.ts';
-import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, TELLING, TELLING_PLAIN, WHICH_BIT, take } from './lines.ts';
+import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account, take } from './lines.ts';
 import { START } from './bonfire.ts';
 import { TRAMP, beat, beginLast, chatter, elbowRoom, gather, sendSomeone, stepPerson } from './people.ts';
 import { updateBlows, updateBurning } from './powers.ts';
@@ -178,8 +178,7 @@ function script(world: World, dt: number): void {
     }
     if (world.ending === 'told' && p) {
       // Off down the road, telling it to the hedges.
-      const lines = world.record.filter((d) => p.spent.includes(d.cry)).map((d) => TELLING[d.cry]);
-      if (lines.length === 0) lines.push(TELLING_PLAIN);
+      const lines = account(world, world.record.map((d) => d.cry).filter((c) => p.spent.includes(c)));
       lines.forEach((text, i) => {
         if (at(TELLS + i * LINE)) {
           say(world, p.id, text, 'shout');

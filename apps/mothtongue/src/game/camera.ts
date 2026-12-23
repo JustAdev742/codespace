@@ -1,6 +1,7 @@
 // The camera: five metres back, never through a wall, and always interested in who is looking at her.
 
 import { noise3 } from '../render/noise.ts';
+import { blocked } from '../sim/glimpse.ts';
 import { over } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, World } from '../sim/types.ts';
@@ -278,7 +279,12 @@ export class Eye {
       const f = forward(yaw);
       let least = this.reach(world, f, pitch, enough, this.look, step);
       for (const p of soon) if (least > 0.9 && this.solid(world, p.x, p.y, p.z) === NOTHING) least = Math.min(least, this.reach(world, f, pitch, enough, p, step));
-      return least;
+      if (!this.tall) return least;
+      // There is no use in having room, round the back of a house, to look at the back of a house.
+      const cp = Math.cos(pitch) * least;
+      const { x, y, z, high } = this.tall;
+      const unseen = blocked(world.solids, this.look.x - f.x * cp, this.look.y + Math.sin(pitch) * least, this.look.z - f.z * cp, x, y + high * 0.45, z, null);
+      return unseen ? least * 0.5 : least;
     };
     let best = room(this.yaw);
     if (best >= enough) return 0;
