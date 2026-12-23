@@ -42,11 +42,11 @@ void NodeBeam::finalize(bool renumber) {
       m[j] = m0[i]; nodeMu[j] = mu0[i];
     }
   }
-  std::vector<AuthBeam> s = auth;
+  std::vector<AuthBeam> s = auth; for (size_t i = 0; i < s.size(); ++i) s[i].id = (int)i;
   for (auto& e : s) { e.a = map[e.a]; e.b = map[e.b]; if (e.a > e.b) std::swap(e.a, e.b); }
   std::sort(s.begin(), s.end(), [](auto& x, auto& y) { return x.a != y.a ? x.a < y.a : x.b < y.b; });
-  int dummy = 0;
-  while (s.size() % 4) s.push_back({dummy, dummy, 0, 0, 1e30f, 0, 0});
+  slot.assign(s.size(), 0); for (size_t i = 0; i < s.size(); ++i) slot[s[i].id] = (int)i;
+  while (s.size() % 4) s.push_back({0, 0, 0, 0, 1e30f, 0, 0});
   blocks.resize(s.size() / 4);
   for (size_t i = 0; i < s.size(); ++i) {
     BeamBlock& b = blocks[i / 4]; int l = i % 4; auto& e = s[i];

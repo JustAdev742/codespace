@@ -486,7 +486,7 @@ void feel(Vehicle& v, float force, v3 at) { Telemetry& T = v.s->tel; T.contactFo
 
 // Takes `n` cars through one step.
 void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int nMet, float dt) {
-  float sub = 2.5e-4f; for (int k = 0; k < n; ++k) if (car[k]->m->frame.substep > 0) sub = minf(sub, car[k]->m->frame.substep);
+  float sub = minf(2.5e-4f, 0.1f * dt); for (int k = 0; k < n; ++k) if (car[k]->m->frame.substep > 0) sub = minf(sub, car[k]->m->frame.substep);
   // Nothing may run more than 15 mm into anything else in one substep, down to a third of the usual length.
   float fast = 0; for (int k = 0; k < nMet; ++k) fast = maxf(fast, len(met[k].a->s->chassis().v - met[k].b->s->chassis().v));
   for (int k = 0; k < n; ++k) for (const Contact& c : car[k]->con) fast = maxf(fast, -dot(c.v0, c.n));

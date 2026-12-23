@@ -43,6 +43,7 @@ struct NodeBeam {
   void fix(int node);                   // clamp a node in space
   void finalize(bool renumber = true);  // builds blocks; call once
   int nodeOf(int authored) const { return map.empty() ? authored : map[authored]; }
+  float& restLength(int beam) { return blocks[slot[beam] / 4].L0[slot[beam] % 4]; }   // of a beam as numbered by addBeam()
 
   // Stepping --------------------------------------------------------------------
   void step(float dt) { stepT<false>(dt); }
@@ -59,13 +60,13 @@ struct NodeBeam {
   void setVel(int i, v3 u) { vel[4 * i] = u.x; vel[4 * i + 1] = u.y; vel[4 * i + 2] = u.z; }
   void addForce(int i, v3 f) { ext[4 * i] += f.x; ext[4 * i + 1] += f.y; ext[4 * i + 2] += f.z; }
 
-  struct AuthBeam { int a, b; float k, c, Fy, H, brk; };
+  struct AuthBeam { int a, b; float k, c, Fy, H, brk; int id = 0; };
   std::vector<AuthBeam> auth;
   std::vector<float> pos, vel, force, ext;  // xyzw; pos.w = inverse mass
   std::vector<float> m;
   std::vector<float> nodeMu;                // friction scale; < 0 means no collision
   std::vector<BeamBlock> blocks;
-  std::vector<int> map;                     // authored index -> stored index
+  std::vector<int> map, slot;               // authored index -> stored index, of nodes and of beams
   std::vector<Plane> planes;
   std::vector<int> collideNodes;            // padded to a multiple of 4
   v3 gravity{0, 0, 0};
