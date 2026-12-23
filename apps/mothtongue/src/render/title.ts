@@ -206,7 +206,7 @@ export class Title {
     return !this.word.group.visible && !this.moth.group.visible;
   }
 
-  /** Whatever is left of it goes at once. */
+  /** Whatever is left of it goes at once: nothing may hang in front of the first thing anybody shouts. */
   shake(): void {
     this.rung = true;
   }
@@ -216,7 +216,10 @@ export class Title {
     this.t += dt;
     const t = this.t;
     const want = undo ? 0 : this.done;
-    const off = this.rung ? 4.5 : 0.75;
+    const off = this.rung ? 7 : 1.1;
+    // It doesn't fall to bits. It takes off.
+    const up = !undo ? 0 : this.rung ? 5.5 : 1.5;
+    for (const e of [this.word, this.moth]) e.rise.value += (up - e.rise.value) * (undo ? 1 - Math.exp(-dt * 7) : 1);
     this.word.update(dt, want, undo ? 1 : 1.1, off, this.rung ? 1.7 : 1);
     this.moth.update(dt, undo ? 0 : Math.min(1, this.done * 1.6), undo ? 1 : 1.3, off * 1.25, this.rung ? 1.7 : 1);
     const high = 2 * DRAWN * Math.tan((cam.fov * Math.PI) / 360);

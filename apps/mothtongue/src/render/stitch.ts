@@ -96,6 +96,7 @@ uniform float uCover[${PAST}];
 uniform float uScale;
 uniform float uGlow;
 uniform float uFly;
+uniform float uRise;
 uniform float uBoil;
 uniform float uPixel;
 centroid varying vec3 vCol;
@@ -173,7 +174,8 @@ void main() {
     float fly = max(0.0, g - 0.1);
     float a = seed * 40.0;
     vec3 drift = uWind * (1.1 + rand(seed + 1.0)) * fly * 1.7 + vec3(sin(a), 0.0, cos(a)) * 0.35 * fly + n * 0.8 * fly * exp(-fly * 2.0);
-    drift.y += 0.95 * fly * exp(-fly * 1.8) + 0.12 * fly - 0.5 * fly * fly;
+    // Down, in the end, like anything else; or up and away, if that is where it is wanted.
+    drift.y += 0.95 * fly * exp(-fly * 1.8) + 0.12 * fly - 0.5 * fly * fly + uRise * fly * (0.7 + 0.8 * rand(seed + 3.0));
     // Loose thread is longer than it looked, and never straight.
     float curl = min(1.0, g * 3.0);
     vec3 wave = side * sin(t * 6.5 + uTime * 7.0 + a) + n * cos(t * 5.0 + uTime * 6.0 + a * 1.7);
@@ -183,7 +185,7 @@ void main() {
     tan = normalize(mix(tan, dir + wave * 0.6, curl));
     side = normalize(cross(normalize(cameraPosition - p), tan));
     n = normalize(cross(tan, side));
-    w *= mix(1.0, 0.62, curl) * smoothstep(${(PAST * STEP - 0.05).toFixed(2)}, ${(PAST * STEP - 0.55).toFixed(2)}, g);
+    w *= mix(1.0, 0.62, curl) * smoothstep(${(PAST * STEP - 0.05).toFixed(2)}, ${(PAST * STEP - 0.55).toFixed(2)}, g * (1.0 + 0.5 * uRise));
   }
   float taper = 0.62 + 0.38 * smoothstep(0.0, 0.3, min(t, 1.0 - t));
   p += side * s * w * 0.5 * taper + n * (1.0 - abs(s)) * w * 0.42 * taper;
@@ -295,6 +297,8 @@ export class Embroidery {
   readonly scale = { value: 1 };
   /** How long its loose ends are. Small things have short ones. */
   readonly fly = { value: 1 };
+  /** How fast loose thread goes up instead of down. */
+  readonly rise = { value: 0 };
   private tick = 0;
   cover = 0;
   readonly count: number;
@@ -335,6 +339,7 @@ export class Embroidery {
           uLash: this.lash,
           uGlow: this.glow,
           uFly: this.fly,
+          uRise: this.rise,
           uScale: this.scale,
           uCover: { value: this.past },
           uBones: { value: skeleton.boneTexture },

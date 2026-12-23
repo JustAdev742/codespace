@@ -3,11 +3,19 @@
 import * as THREE from 'three';
 import { hash, noise3 } from './noise.ts';
 import { paint } from './paint.ts';
-import { tint, type Tint } from './palette.ts';
+import { mixTint, tint, type Tint } from './palette.ts';
 import { GOLD_LAYER } from './set.ts';
 import { LAYER } from './textures.ts';
 
 const MAX = 90;
+
+// Teased out at the edges until there is hardly anything there, and light gets through what is left.
+const WISPS = /* glsl */ `{
+  float face = dot(normal, normalize(vViewPosition));
+  float lint = texture(uStuff, vec3(vRest.xy * 1.9 + vRest.z * 1.3, ${LAYER.brush.toFixed(1)})).z * 0.6 + texture(uStuff, vec3(vRest.zy * 5.3 - vRest.x, ${LAYER.brush.toFixed(1)})).z * 0.4;
+  if (face < 0.1 + lint * 0.72) discard;
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.09, 0.065, 0.07);
+}`;
 
 interface Puff {
   p: THREE.Vector3;
@@ -35,7 +43,10 @@ function tuft(): THREE.BufferGeometry {
     for (let i = 0; i < p.count; i++) {
       const n = new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).normalize();
       const k = r * (1 + 0.26 * noise3(n.x * 2.2 + x * 9, n.y * 2.2, n.z * 2.2 + z * 9));
-      pos.push(x + n.x * k, y + n.y * k, z + n.z * k);
+      const at = new THREE.Vector3(x + n.x * k, y + n.y * k, z + n.z * k);
+      pos.push(at.x, at.y, at.z);
+      // One soft lump, not four hard ones: the light goes round the whole of it.
+      n.lerp(at.normalize(), 0.62).normalize();
       nor.push(n.x, n.y, n.z);
     }
   const g = new THREE.BufferGeometry();
@@ -61,7 +72,7 @@ export class Puffs {
   private n = 0;
 
   constructor() {
-    this.mesh = new THREE.InstancedMesh(tuft(), paint({ key: 'puff' }), MAX);
+    this.mesh = new THREE.InstancedMesh(tuft(), paint({ key: 'puff', bump: 0.35, tint: WISPS }), MAX);
     this.mesh.frustumCulled = false;
     this.mesh.layers.set(GOLD_LAYER);
     for (let i = 0; i < MAX; i++) this.mesh.setColorAt(i, new THREE.Color(1, 1, 1));
@@ -82,7 +93,7 @@ export class Puffs {
       drag: o.drag ?? 4,
       fall: o.fall ?? -0.35,
     };
-    const c = tint(o.color ?? 'stubble', o.lighter ?? 0.9);
+    const c = o.color ? tint(o.color, o.lighter ?? 0.9) : mixTint('oatPale', 'earth', 0.5, o.lighter ?? 0.92);
     this.mesh.setColorAt(i, new THREE.Color(c[0], c[1], c[2]));
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
