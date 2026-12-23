@@ -57,7 +57,8 @@ SH_INLINE v3 turn(const Mat& M, v3 X) { return M.c0 * X.x + M.c1 * X.y + M.c2 * 
 
 bool Fit::pose(const NodePose* n, const Vehicle& car) {
   const Structure& F = m->frame; const int nv = pos.n, nt = idx.n / 3, nn = F.nodes.n; uint32_t sum = 0;
-  if (!n) { for (int i = 0; i < nv; ++i) { out[i] = pos[i]; normal[i] = nrm[i]; } for (int t = 0; t < nt; ++t) torn[t] = 0; const bool changed = tornSum != 0; tornSum = 0; return changed; }
+  const v3 down{0, 0, -m->legs.travel * car.s->legs}; auto place = [&](int i) { return i >= leg0 && i < leg1 ? pos[i] + down : pos[i]; };
+  if (!n) { for (int i = 0; i < nv; ++i) { out[i] = place(i); normal[i] = nrm[i]; } for (int t = 0; t < nt; ++t) torn[t] = 0; const bool changed = tornSum != 0; tornSum = 0; return changed; }
   Mat M[BlockSys::kMaxN]; int16_t comp[BlockSys::kMaxN], stack[BlockSys::kMaxN];
   for (int i = 0; i < nn; ++i) { const m3 R = tomat(n[i].q); M[i] = {R.c0, R.c1, R.c2, n[i].t}; comp[i] = -1; }
   for (int i = 0; i < nn; ++i) if (comp[i] < 0) {            // pieces that no longer hold together
@@ -65,7 +66,7 @@ bool Fit::pose(const NodePose* n, const Vehicle& car) {
     while (sp) { const int a = stack[--sp]; for (int k = F.adjStart[a]; k < F.adjStart[a + 1]; ++k) { const int b = F.adjBeam[k]; if (car.beam[b].broken) continue; const int j = F.beams[b].a == a ? F.beams[b].b : F.beams[b].a; if (comp[j] < 0) { comp[j] = (int16_t)i; stack[sp++] = (int16_t)j; } } }
   }
   for (int i = 0; i < nv; ++i) {
-    FitVertex& q = v[i]; const int c = comp[q.node[0]]; q.comp = (int16_t)c; v3 X = pos[i], x{0, 0, 0}, y{0, 0, 0}; float left = 0;
+    FitVertex& q = v[i]; const int c = comp[q.node[0]]; q.comp = (int16_t)c; v3 X = place(i), x{0, 0, 0}, y{0, 0, 0}; float left = 0;
     for (int k = 0; k < 3; ++k) if (q.pw[k] > 0) X += car.dent[q.point[k]] * q.pw[k];
     for (int k = 0; k < 4; ++k) if (q.w[k] > 0 && comp[q.node[k]] == c) { x += at(M[q.node[k]], X) * q.w[k]; y += turn(M[q.node[k]], nrm[i]) * q.w[k]; left += q.w[k]; }
     out[i] = x * (1 / left); normal[i] = y;
@@ -97,7 +98,7 @@ void fitMesh(const Model& m, const BodyMesh& b, int axes, Fit& o) {
   o.m = &m; o.axes = axes; const int nv = b.pos.n; o.pos.resize(nv); o.nrm.resize(nv); o.idx.resize(b.idx.n); o.adj.resize(b.adj.n); o.adjStart.resize(nv + 1);
   for (int i = 0; i < nv; ++i) { o.pos[i] = b.pos[i]; o.nrm[i] = b.nrm[i]; } for (int i = 0; i < b.idx.n; ++i) o.idx[i] = b.idx[i]; for (int i = 0; i < b.adj.n; ++i) o.adj[i] = b.adj[i]; for (int i = 0; i <= nv; ++i) o.adjStart[i] = b.adjStart[i];
   Array<int32_t> panel(b.pos.al); panel.resize(nv); for (const BodyPart& p : b.part) for (int i = p.v0; i < p.v0 + p.nv; ++i) panel[i] = p.panel;
-  bindVertices(o, panel.d, b.bone.d); prepare(o);
+  bindVertices(o, panel.d, b.bone.d); prepare(o); for (const BodyPart& p : b.part) if (!std::strcmp(p.name, "legs")) { o.leg0 = p.v0; o.leg1 = p.v0 + p.nv; }
 }
 
 void fitMesh(const Model& m, const BodyMesh& body, const v3* pos, int nv, const int32_t* idx, int nt, const int32_t* panels, int axes, Fit& o) {

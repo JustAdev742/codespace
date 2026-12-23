@@ -1,0 +1,10 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Box Trailer 13.6",
+  "style": "trailer",
+  "mass": 18000,
+  "dimensions": { "length": 13.6, "width": 2.55, "height": 4.0, "frontOverhang": 8.45, "clearance": 1.0 },
+  "weight": { "cgHeight": 1.75 },
+  "axles": [ { "x": 0, "dual": false, "tire": "385/65R22.5" }, { "x": -1.31 }, { "x": -2.62 } ],
+  "drawbar": { "type": "fifth-wheel", "x": 6.45, "z": 1.20, "load": 0.38 }
+}

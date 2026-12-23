@@ -90,10 +90,10 @@ TEST(damage, barrier_breaks_the_front_only) {
   CarRig r("sedan"); Barrier b(r, 56); const VehicleState& S = *r.car.s; CHECK(S.glass >> kHeadlightL & 1); CHECK(!(S.glass >> kTaillightL & 1)); CHECK(!(S.glass >> kRearGlass & 1)); METRIC("hole in the radiator", S.hole, 0.2, 1, "");
   METRIC("rear doors", r.car.panelState(kDoorRL), 0, 0, ""); METRIC("drag area against new", S.air.drag / r.m.aero.cdA, 1.05, 2.5, "");
 }
-// Small parts leave at up to 43 m/s and slide with a friction of 0.45, which stops them after 9.8 s.
 // Small parts leave at up to 40 m/s, fly for as long as 5 s and then slide for as long again.
 TEST(damage, torn_off_parts_come_to_rest) {
   Pair p("hatch", "pickup"); p.headOn(130, 130, 0.8f); p.run(0.6f); int off = 0; for (Vehicle* v : {p.A, p.B}) for (int k = kBonnet; k <= kBumperR; ++k) off += v->panelState(k) == 2; METRIC("panels torn off", off, 1, 20, "");
+  for (Vehicle* v : {p.A, p.B}) v->controls.brake = 1;                         // what is left of the cars would roll on for longer than this
   p.run(19.4f); float fastest = 0, lowest = 1e9f; for (Vehicle* v : {p.A, p.B}) for (int i = 0; i < v->m->frame.nodes.n; ++i) { const BodyState n = v->nodeWorld(i); fastest = maxf(fastest, len(n.v)); lowest = minf(lowest, (float)(v->s->origin.z + n.p.z)); }
   METRIC("fastest part after 20 s", fastest, 0, 0.05, "m/s"); METRIC("lowest part", lowest, -0.05, 0.5, "m");
 }

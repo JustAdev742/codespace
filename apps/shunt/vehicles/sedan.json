@@ -9,5 +9,6 @@
   "rear": { "suspension": "multilink", "tire": "225/50R17", "compound": "touring" },
   "engine": { "type": "petrol", "turbo": true, "power": 143, "torque": 260, "redline": 6500 },
   "gearbox": { "type": "cvt" },
-  "drive": "fwd"
+  "drive": "fwd",
+  "hitch": { "type": "ball" }
 }

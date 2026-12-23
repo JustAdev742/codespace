@@ -57,6 +57,7 @@ void Vehicle::place(d3 pos, quat rot, v3 vel) {
     link[i].L0 = link[i].made = len(P(e.b) - P(e.a));
   }
   for (int i = 0; i < m->struts.n; ++i) strut[i].free = m->struts[i].free;
+  s->legs = m->legs.n ? 1.0f : 0.0f;
   s->air = {m->aero.cdA, m->aero.clFront, m->aero.clRear, m->aero.csA};
   m->power.init(s->pt, 20);
   float vx = dot(vel, rotate(rot, {1, 0, 0}));

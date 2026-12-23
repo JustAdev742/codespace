@@ -12,6 +12,7 @@
 // Work is booked with the mean of the velocities before and after each kick, which is exactly what the kick does to the
 // kinetic energy.
 #include "solve.h"
+#include "hitch.h"
 
 namespace sh {
 
@@ -428,7 +429,7 @@ uint64_t pairKey(const Vehicle& b, const Capsule& A, const Capsule& B) { return 
 struct Meeting { Vehicle *a, *b; v3 shift; int first, count; };   // two cars, from b's origin to a's, and their share of a's near_
 
 // Lists the members of a and b that could meet in this step, and wakes those about to.
-bool nearFrames(Vehicle& a, Vehicle& b, v3 shift) {
+bool nearFrames(Vehicle& a, Vehicle& b, v3 shift, const Pin* pin) {
   if (!a.caps.n) members(a);
   if (!b.caps.n) members(b);
   const v3 rel = a.s->chassis().v - b.s->chassis().v; const float dt = a.wk.dt, sp = len(rel) + 6, reach = 0.02f + 0.75f * dt * sp, look = 0.02f + 3 * dt * sp; const v3 e{look, look, look};
@@ -443,7 +444,7 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift) {
     for (uint32_t m = (uint32_t)movemask(and4(and4(side(0, l.x, h.x), side(1, l.y, h.y)), side(2, l.z, h.z))); m; m &= m - 1) {
     const int y = y4 + lowBit(m); Capsule &p = a.caps[ia[x]], &q = b.caps[ib[y]];
     float s, t; closest(p.p0, p.p1, q.p0 + shift, q.p1 + shift, s, t); const v3 d = lerp(p.p0, p.p1, s) - lerp(q.p0, q.p1, t) - shift; const float gap = len(d) - lerpf(p.r0, p.r1, s) - lerpf(q.r0, q.r1, t);
-    if (gap > look) continue;
+    if (gap > look || (pin && pin->holds(lerp(p.p0, p.p1, s) - d * 0.5f))) continue;
     if (dot(d, rel) < -1.2f * len(d)) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
     if (gap > reach || a.near_.n >= a.near_.cap) continue;
     FramePair& f = a.near_.d[a.near_.n++]; f = FramePair{ia[x], ib[y], 0, 0, {0, 0, 0}}; const uint64_t key = pairKey(b, p, q); for (const MemberPress& m : a.pressOld) if (m.key == key) { f.pressed = m.depth; break; }
@@ -493,7 +494,7 @@ void carsBook(Vehicle& a, float h) {
 void feel(Vehicle& v, float force, v3 at) { Telemetry& T = v.s->tel; T.contactForce += force; ++T.contacts; T.contactPoint = at; }
 
 // Takes `n` cars through one step.
-void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int nMet, float dt) {
+void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int nMet, Hitched* hitch, int hitches, float dt) {
   float sub = minf(5e-4f, 0.2f * dt); for (int k = 0; k < n; ++k) if (car[k]->m->frame.substep > 0) sub = minf(sub, car[k]->m->frame.substep);
   // Nothing may run more than 15 mm into anything else in one substep, down to a third of the usual length.
   float fast = 0; for (int k = 0; k < nMet; ++k) fast = maxf(fast, len(met[k].a->s->chassis().v - met[k].b->s->chassis().v));
@@ -502,6 +503,7 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
   const int count = maxi(1, (int)std::ceil(dt / sub - 1e-3f)); const float h = dt / count;
   for (int k = 0; k < n; ++k) { car[k]->impactBegin(h); car[k]->newton = 0; }
   for (int k = 0; k < n; ++k) for (CarContact& t : car[k]->bumps) { t.c.sum = {0, 0, 0}; t.c.push = t.c.all = 0; }
+  for (int k = 0; k < hitches; ++k) for (double& p : hitch[k].impulse) p = 0;
   for (int i = 0; i < count; ++i) {
     const float moved = i ? h : 0.5f * h;
     for (int k = 0; k < n; ++k) {
@@ -510,7 +512,9 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
       v.impactForces(h); placeMembers(v);
     }
     for (int k = 0; k < nMet; ++k) carsForce(met[k], h, moved);
+    for (int k = 0; k < hitches; ++k) hitchForce(hitch[k], h);
     for (int k = 0; k < n; ++k) car[k]->impactKick(h);
+    for (int k = 0; k < hitches; ++k) hitchBook(hitch[k], h);
     for (int k = 0; k < n; ++k) { car[k]->impactBook(h); carsBook(*car[k], h); }
   }
   for (int k = 0; k < n; ++k) car[k]->impactEnd(h);
@@ -551,10 +555,13 @@ void stepGroup(const World& w, Vehicle** car, int n, float dt) {
     Vehicle& v = *car[i]; v.bumps.n = v.near_.n = v.caps.n = v.capUsed.n = 0; v.group = i; v.pressOld.n = v.s->presses; std::memcpy(v.pressOld.d, v.s->press, sizeof(MemberPress) * (size_t)v.s->presses); v.s->presses = 0;
   }
   auto root = [&](int i) { while (car[i]->group != i) i = car[i]->group; return i; };
+  const auto join = [&](int i, int j) { const int p = root(i), q = root(j); car[maxi(p, q)]->group = mini(p, q); };
+  for (int i = 0; i < n; ++i) if (car[i]->s->towedBy) for (int j = 0; j < n; ++j) if (car[j]->slot + 1 == car[i]->s->towedBy) join(i, j);
   for (int i = 0; i < n; ++i) for (int j = i + 1; j < n && nMet < kMaxMeet; ++j) if (carsNear(*car[i], *car[j])) {
-    Vehicle &a = *car[i], &b = *car[j]; const int skins = a.bumps.n, first = a.near_.n; const v3 shift = tof(b.s->origin - a.s->origin); const bool frames = nearFrames(a, b, shift); touchSkins(a, b, a); touchSkins(b, a, a);
+    Vehicle &a = *car[i], &b = *car[j]; Pin at; const Fits how = fits(a, b, at); if (how == kFree) continue; const Pin* pin = how == kPinned ? &at : nullptr;
+    const int skins = a.bumps.n, first = a.near_.n; const v3 shift = tof(b.s->origin - a.s->origin); const bool frames = nearFrames(a, b, shift, pin); touchSkins(a, b, a, pin); if (pin) at.at -= shift; touchSkins(b, a, a, pin);
     if (!frames && a.bumps.n == skins) continue;
-    met[nMet++] = {&a, &b, shift, first, a.near_.n - first}; const int p = root(i), q = root(j); car[maxi(p, q)]->group = mini(p, q);
+    met[nMet++] = {&a, &b, shift, first, a.near_.n - first}; join(i, j);
   }
   // Cars that hang together become neighbours in the list (a stable insertion sort by the first of them).
   for (int i = n - 1; i >= 0; --i) car[i]->first = root(i);
@@ -562,8 +569,10 @@ void stepGroup(const World& w, Vehicle** car, int n, float dt) {
   for (int i = 0, j; i < n; i = j) {
     for (j = i + 1; j < n && car[j]->first == car[i]->first; ++j) {}
     if (j == i + 1 && !car[i]->rough() && car[i]->solve()) continue;
+    Hitched hitch[kMaxTrain]; const int hitches = j > i + 1 ? findHitches(car + i, j - i, hitch) : 0; bool alone = hitches > 0; for (int q = 0; q < nMet; ++q) for (int c = i; c < j; ++c) alone &= met[q].a != car[c];
+    if (alone && solveTrain(car + i, j - i, hitch, hitches)) { for (int q = 0; q < hitches; ++q) hitchEnd(hitch[q], dt, false); continue; }
     Meeting mine[kMaxMeet]; int k = 0; for (int q = 0; q < nMet; ++q) for (int c = i; c < j; ++c) if (met[q].a == car[c]) mine[k++] = met[q];
-    impact(w, car + i, j - i, mine, k, dt);
+    impact(w, car + i, j - i, mine, k, hitch, hitches, dt); for (int q = 0; q < hitches; ++q) hitchEnd(hitch[q], dt, true);
   }
   for (int i = 0; i < n; ++i) car[i]->finish(w);
 }

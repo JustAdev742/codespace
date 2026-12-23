@@ -77,7 +77,7 @@ void Vehicle::begin(const World& w, float dt) {
   ext.n = sys.n; std::memcpy((void*)ext.d, sys.x.d, sizeof(Vec6) * (size_t)sys.n);
   beginSuspension();
   skinPlaced = false; if (nSkinLive || nBare || strayPt.n) placeSkin(); else placeBox({1e30f, 1e30f, 1e30f}, {-1e30f, -1e30f, -1e30f});
-  nTris = TriSoup::kMax + kStrayMax * stray.n; touchWorld(w); touchStrays(w); touchWheels(w);
+  nTris = TriSoup::kMax + kStrayMax * stray.n; touchWorld(w); touchStrays(w); touchWheels(w); touchLegs(w);
 }
 
 void Vehicle::beginMasses(const World& w) {
@@ -103,7 +103,12 @@ void Vehicle::drive(const World&) {
   Sensors sn; sn.speed = v.x; sn.vy = v.y; sn.yawRate = spin.z; sn.ay = S.tel.ay; sn.ax = S.tel.ax;
   sn.rearSlip = fatan2(rear.y, maxf(absf(rear.x), 3.0f)); sn.wheelSpeed = S.pt.w; sn.wheelR = radii; sn.wheels = nw;
   sn.engineW = M.power.engine >= 0 ? S.pt.w[M.power.engine] : 0; sn.corner = corner; sn.driven = driven;
+  if (M.driver.rider) {
+    sn.roll = fasin(clampf(-C.R.c1.z, -1.0f, 1.0f)); if (C.R.c2.z < 0) sn.roll = signf(sn.roll) * kPi - sn.roll; sn.rollRate = -spin.x; sn.pitchRate = -spin.y;
+    float now = 0, usual = 1; for (int i = 0; i < nw; ++i) if (corner[i] < 2) { now += S.tel.Fz[i]; usual += M.totalMass * kGravity * 0.5f; } sn.frontLoad = now / usual;
+  }
   driverStep(M.driver, assists, S.drv, controls, sn, wk.dt, wk.cmd);
+  if (wk.cmd.balance != 0) { const v3 T = C.R.c0 * -wk.cmd.balance; addWrench(clBlk[0], {0, 0, 0}, T); S.led.engine += (double)dot(T, C.w) * wk.dt; }
 }
 
 // Triangles are gathered in a box that is reused until its owner leaves it.
@@ -146,7 +151,7 @@ void Vehicle::beginTires(const World& w) {
     const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; const TireDef& td = M.tires[W.tire]; v3 ax = W.axis;
     if (W.steerRatio != 0) {                                                   // kinematic steering with Ackermann geometry about the kingpin
       const float t = ftan(dr.steer * M.driver.steerLock * W.steerRatio), y = W.r.y + M.carriers[W.carrier].x.y, den = 1 - t * y / M.wheelbase;
-      ax = rotate(fromAxisAngle({0, 0, 1}, fatan(t / (absf(den) < 0.2f ? 0.2f : den)) - S.tel.Mz[i] * 2.0e-5f), ax);
+      ax = rotate(fromAxisAngle(W.pin, fatan(t / (absf(den) < 0.2f ? 0.2f : den)) - S.tel.Mz[i] * 2.0e-5f), ax);
     }
     S.steered[i] = ax; wk.axis[i] = C.R * ax;
     TireInput& t = wk.ti[i]; const v3 r = C.R * W.r; t.dt = dt; t.J = W.J; t.axis = wk.axis[i]; t.down = carrierLoose(W.carrier) ? wk.below : -wk.up; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = across(C.w, t.axis);
@@ -194,6 +199,13 @@ void Vehicle::beginAero(const World& w) {
   addWrench(clBlk[0], front, cross(C.R * (v3{M.aero.xF, 0, 0.3f} - ref), front));
   addWrench(clBlk[0], rear, cross(C.R * (v3{M.aero.xR, 0, 0.5f} - ref), rear));
   s->led.aero -= (double)dot(F + front + rear, C.v) * wk.dt;
+  // Parts that fly off are light for their size, and the air stops them soon: drag on the mean area a tumbling body shows,
+  // which is a quarter of its surface (Cauchy), with the coefficient of a plate, 1.1.
+  const auto brake = [&](int block, float area, float mass, v3 vel) {
+    const v3 u = w.wind - vel; const float by = minf(0.5f * w.airDensity * 1.1f * area * len(u), 0.25f * mass / wk.dt); addWrench(block, u * by, {0, 0, 0}); s->led.aero -= (double)dot(u * by, vel) * wk.dt;
+  };
+  if (strayPt.n) for (int c = 1; c < kMaxClusters; ++c) if (s->cl[c].alive) brake(clBlk[c], strayArea[c], s->cl[c].mass, wk.CP[c].v);
+  for (int k = 0; k < nAwake; ++k) if (const Lump& l = lump[nodeBlk[awake[k]]]; l.area > 0) brake(nodeBlk[awake[k]], l.area, l.mass, node[awake[k]].b.v);
 }
 
 // ---- second half ---------------------------------------------------------------------------------------------
@@ -223,7 +235,7 @@ void Vehicle::finish(const World& w) {
     nodesAdvance(dt); if (nLive) beamFinish(dt);
     for (int i = 0; i < M.carriers.n; ++i) { const CarrierDef& c = M.carriers[i]; advance(carrier[i], sys.x[i], wk.IK[i], mdiag(c.inertia.x, c.inertia.y, c.inertia.z), i); }
   }
-  finishTires(w); if (S.loose) calmLoose(w); scrape(); rubJoints(); tearSuspension(); damage(dt);
+  finishTires(w); if (S.loose) calmLoose(w); scrape(); rubJoints(); tearSuspension(); levelAir(); damage(dt);
 
   Telemetry& T = S.tel; S.accel = (B0.v - before) * (1 / dt);
   const v3 g = tmul(wk.CP[0].R, S.accel - w.gravity); const float lp = minf(dt * 60, 1.0f);

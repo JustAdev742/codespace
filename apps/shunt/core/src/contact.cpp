@@ -1,5 +1,5 @@
 #include "contact.h"
-#include "vehicle.h"
+#include "hitch.h"
 
 namespace sh {
 
@@ -279,6 +279,17 @@ bool Vehicle::touchAlone(const World& w, int id) {
 
 // Wheels against walls, and wheels lying on their side: a cylinder with a soft tread around a hard rim. The tread model
 // covers the ground within 75 degrees of straight down.
+// The feet of a trailer that stands on its own. The ground under each is found by a ray, because they stand still.
+void Vehicle::touchLegs(const World& w) {
+  const LegDef& L = m->legs; if (!L.n || s->legs < 1 || s->towedBy) return;
+  for (int i = 0; i < L.n; ++i) {
+    const Joint j = jointAt(L.at[i]); const v3 up = axesAt(L.at[i]).c2; RayHit hit; if (!w.raycast(s->origin + (j.p + up * 0.6f), up * -0.8f, hit)) continue;
+    const float gap = (0.8f * hit.t - 0.6f) * dot(up, hit.n); if (gap > 0.01f + 0.5f * wk.fling) continue;
+    Contact* o = newContact(kLegWorld, i, hit.n, j.p); if (!o) return;
+    o->a.add(j.blk, j.r, 1); o->v0 = j.v; o->x0 = gap - dot(j.v, hit.n) * wk.h; o->k = L.k; o->damp = L.k * 0.004f; o->mu = 0.6f * clampf(w.surfaces[hit.surface].mu, 0.15f, 1.0f);
+  }
+}
+
 void Vehicle::touchWheels(const World& w) {
   const Model& M = *m;
   for (int i = 0; i < M.wheels.n; ++i) {
@@ -381,13 +392,13 @@ struct PointGrid {
 
 // Skin points of a against skin triangles of b. A point meets a triangle when it crosses it within this step. A point that was
 // already pressed in may be up to 0.3 m behind the surface and then belongs to the nearest triangle.
-void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store) {
+void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store, const Pin* pin) {
   if (!a.skinPlaced) a.placeSkin(); if (!b.skinPlaced) b.placeSkin();
   const Structure &FA = a.m->frame, &FB = b.m->frame; const float h = a.wk.h; const Overlap o(a, b); constexpr int kCap = PointGrid::kCap; constexpr float kDeep = 0.3f;
   v3 at[kCap], va[kCap]; float best[kCap], gap[kCap], u1[kCap], u2[kCap]; int16_t who[kCap], tri[kCap], fresh[kCap], held[kCap]; int count = 0, nf = 0, nh = 0; float top = 0;
   const v3 base = b.s->chassis().v; v3 lo{1e30f, 1e30f, 1e30f}, hi = -lo;
   for (int i = 0; i < FA.skin.n && count < kCap; ++i) {
-    const v3 p{a.sp[0][i], a.sp[1][i], a.sp[2][i]}; if (!o.holds(p) || len2(a.dent[i]) > sq(maxf(FA.skin[i].depth - 0.002f, 0.0f))) continue;    // nothing left to dent
+    const v3 p{a.sp[0][i], a.sp[1][i], a.sp[2][i]}; if (!o.holds(p) || (pin && pin->holds(p)) || len2(a.dent[i]) > sq(maxf(FA.skin[i].depth - 0.002f, 0.0f))) continue;    // nothing left to dent
     const Vehicle::Body3 q = a.bodyOf(FA.skin[i].node[0]); va[count] = q.v + cross(q.w, p - q.p); top = maxf(top, len2(va[count] - base));
     at[count] = p; who[count] = (int16_t)i; tri[count] = -1; (a.skinIn[i] & 2 ? held[nh++] : fresh[nf++]) = (int16_t)count; ++count; lo = vmin(lo, p); hi = vmax(hi, p);
   }

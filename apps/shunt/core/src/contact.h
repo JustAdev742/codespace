@@ -25,7 +25,7 @@ struct ContactSide {
   }
 };
 
-enum ContactKind : int8_t { kSkinWorld, kNodeWorld, kWheelWorld, kOwnParts, kSkinCar, kFrameCar };
+enum ContactKind : int8_t { kSkinWorld, kNodeWorld, kWheelWorld, kLegWorld, kOwnParts, kSkinCar, kFrameCar };
 
 struct Contact {
   ContactSide a;                // the side that is pushed along n
@@ -76,6 +76,7 @@ void addContact(BlockSys& sys, const ContactSide& s, const m3& K, v3 force);
 
 // Whether two cars could touch within the next steps, and the contacts of a's skin points with triangles of b (added to `store.bumps`).
 bool carsNear(const Vehicle& a, const Vehicle& b);
-void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store);
+struct Pin;
+void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store, const Pin* pin = nullptr);      // pin: where no contacts are wanted, see hitch.h
 
 }  // namespace sh

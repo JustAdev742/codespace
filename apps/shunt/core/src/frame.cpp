@@ -5,60 +5,14 @@
 // hang on hinges and latches, the engine sits on mounts, sheet-metal panels act as shear
 // bracing. Karts get a tube frame. Sections and strengths scale with the mass of the car, the way
 // a real one is designed around the same 56 km/h barrier test.
-#include "body.h"
+#include "framekit.h"
 #include <cstring>
 
 namespace sh {
 namespace {
 
-constexpr float kSubstep = 5e-4f;                          // of the impact solver [s]
-
-struct Sec { float A, Iy, Iz, J, Wy, Wz, h, w, t; };      // Wy, Wz: plastic section moduli
-Sec boxSec(float h, float w, float t) {
-  float hi = h - 2 * t, wi = w - 2 * t; Sec s{}; s.h = h; s.w = w; s.t = t; s.A = h * w - hi * wi;
-  s.Iy = (w * h * h * h - wi * hi * hi * hi) / 12; s.Iz = (h * w * w * w - hi * wi * wi * wi) / 12;
-  s.J = 2 * t * sq((h - t) * (w - t)) / (h + w - 2 * t);
-  s.Wy = (w * h * h - wi * hi * hi) / 4; s.Wz = (h * w * w - hi * wi * wi) / 4; return s;
-}
-Sec tubeSec(float D, float t) {
-  float d = D - 2 * t; Sec s{}; s.h = s.w = D; s.t = t; s.A = kPi / 4 * (D * D - d * d); s.Iy = s.Iz = kPi / 64 * (D * D * D * D - d * d * d * d); s.J = 2 * s.Iy; s.Wy = s.Wz = (D * D * D - d * d * d) / 6; return s;
-}
-
-struct Framer {
-  const Spec& s; Model& m; Structure& F; BodyLines b; float k;            // k: strength scale, 1 for a 1450 kg car
-  Framer(const Spec& s_, Model& m_) : s(s_), m(m_), F(m_.frame), b(bodyLines(s_)), k(s_.mass / 1450) {}
-
-  int node(v3 x, float w, int kind = kNodeBody, int panel = kShell, float r = 0.06f, float J = -1) { NodeDef d; d.x = x; d.m = w; d.kind = (int16_t)kind; d.panel = (int16_t)panel; d.r = r; d.J = J; F.nodes.push(d); return F.nodes.n - 1; }
-  int pair(float x, float y, float z, float w, int kind = kNodeBody, int panelL = kShell, int panelR = kShell, float r = 0.06f, float J = -1) { int i = node({x, y, z}, w, kind, panelL, r, J); node({x, -y, z}, w, kind, panelR, r, J); return i; }
-
-  // Structural member. sy: yield strength [Pa]; E: Young's modulus.
-  BeamDef& beam(int a, int c, const Sec& q, float sy, v3 up = {0, 0, 1}, float E = 210e9f) {
-    BeamDef d; d.a = (int16_t)a; d.b = (int16_t)c; float L = len(F.nodes[c].x - F.nodes[a].x);
-    v3 e = (F.nodes[c].x - F.nodes[a].x) * (1 / L); if (absf(dot(e, up)) > 0.95f) up = {1, 0, 0};
-    d.up = up; d.high = q.h; d.wide = q.w; float G = E / 2.6f;
-    // Real joints and spot-welded flanges are softer than the bare section (joint efficiency about 0.6).
-    d.k = beamStiffness({E * q.A * 0.8f, G * q.J * 0.6f, E * q.Iy * 0.6f, E * q.Iz * 0.6f, G * q.A * 0.4f, G * q.A * 0.4f}, L);
-    d.Nt = sy * q.A; d.My = sy * q.Wy; d.Mz = sy * q.Wz; d.T = 0.58f * sy * 2 * q.t * (q.h - q.t) * (q.w - q.t);
-    // Mean crushing force of a square column, Pm / M0 = 52.22 (c/t)^(1/3) (Abramowicz & Jones 1984; quasi-static), M0 = s0 t^2 / 4.
-    float cw = 0.5f * (q.h + q.w); d.Nc = minf(52.22f * fpow(cw / q.t, 1 / 3.0f) * sy * q.t * q.t * 0.25f, 0.9f * d.Nt); 
-    // A member starts to fold where its plates buckle (von Karman's effective width with Winter's correction, as in EN 1993-1-5).
-    auto part = [&](float c2) { const float l = c2 / q.t * std::sqrt(sy / E) / 1.9f; return l > 0.673f ? (1 - 0.22f / l) / l * c2 : c2; }; d.peak = clampf(2 * q.t * (part(q.h) + part(q.w)) * sy / d.Nc, 1.0f, d.Nt / d.Nc);
-    F.beams.push(d); return F.beams[F.beams.n - 1];
-  }
-  void sides(int a, int c, const Sec& q, float sy, v3 up = {0, 0, 1}) { beam(a, c, q, sy, up); beam(a + 1, c + 1, q, sy, up); }
-  // Beads pressed into a rail make it fold where and when it should, without the first peak.
-  void beads(int a, int c) { for (BeamDef& d : F.beams) if ((d.a == a && d.b == c) || (d.a == a + 1 && d.b == c + 1)) d.peak = minf(d.peak, 1.35f); }
-  // Sheet panel as a diagonal tie: carries axial load only.
-  BeamDef& brace(int a, int c, float width, float t, float sy = 180e6f) {
-    BeamDef d; d.a = (int16_t)a; d.b = (int16_t)c; float L = len(F.nodes[c].x - F.nodes[a].x), A = width * t; d.k = {210e9f * A * 0.5f / L, 40, 60, 60, 20, 60, 60, 20};
-    d.Nt = sy * A; d.Nc = 0.18f * sy * A; d.peak = 2.5f; d.T = 150; d.My = d.Mz = 120; d.squash = 0.1f; d.breakStrain = 0.3f; d.breakTurn = 9; F.beams.push(d); return F.beams[F.beams.n - 1];
-  }
-  void braces(int a, int c, float width, float t, float sy = 180e6f) { brace(a, c, width, t, sy); brace(a + 1, c + 1, width, t, sy); }
-  // Hinge, latch or mount: stiff until the given force, then it lets go.
-  BeamDef& joint(int a, int c, int kind, float stiffness, float turn, float force) {
-    BeamDef d; d.a = (int16_t)a; d.b = (int16_t)c; d.joint = (int16_t)kind; float L = len(F.nodes[c].x - F.nodes[a].x); v3 e = (F.nodes[c].x - F.nodes[a].x) * (1 / L); d.up = absf(e.z) > 0.9f ? v3{1, 0, 0} : v3{0, 0, 1};
-    d.k = {stiffness, turn, 4 * turn, 4 * turn, 2 * turn, 4 * turn, 4 * turn, 2 * turn}; d.Nt = 1.6f * force; d.Nc = 0.8f * force; d.peak = 1.2f; d.My = d.Mz = d.T = 0.35f * force * maxf(L, 0.12f); d.breakForce = force; d.breakStrain = 0.4f; d.breakTurn = 2.2f; F.beams.push(d); return F.beams[F.beams.n - 1];
-  }
+struct Framer : FrameKit {
+  using FrameKit::FrameKit;
 
   void unibody() {
     const float W = b.W, H = b.H, c = b.c, xf = b.xf, xr = b.xr, wb = s.wheelbase, st = std::sqrt(k); auto belt = [&](float x) { return b.beltAt(x); };
@@ -145,20 +99,20 @@ struct Framer {
   // coordinates, and half of the estimate as the least a node can weigh. The six multipliers l come from Newton's method on a
   // convex function.
   void masses() {
-    const int n = F.nodes.n; float tot = 0, fixed = 0; for (auto& d : F.nodes) { if (d.kind == kNodeEngine) fixed += d.m; else tot += d.m; }
+    const int n = F.nodes.n; float tot = 0, fixed = 0; for (auto& d : F.nodes) { if (d.own) fixed += d.m; else tot += d.m; }
     const float sc = (m.mass - fixed) / tot; Array<float> w0(F.nodes.al); w0.resize(n);
-    for (int i = 0; i < n; ++i) { NodeDef& d = F.nodes[i]; if (d.kind != kNodeEngine) d.m *= sc; if (d.J < 0) d.J = 0.012f * d.m; else if (d.kind == kNodePanel) d.J *= sc; w0[i] = d.m; }
+    for (int i = 0; i < n; ++i) { NodeDef& d = F.nodes[i]; if (!d.own) d.m *= sc; if (d.J < 0) d.J = 0.012f * d.m; else if (d.kind == kNodePanel) d.J *= sc; w0[i] = d.m; }
     v3 I{m.inertia.c0.x, m.inertia.c1.y, m.inertia.c2.z}; float Jt = 0; for (auto& d : F.nodes) Jt += d.J;
     const double want[6] = {m.mass, 0, 0, 0.5 * (I.y + I.z - I.x - Jt), 0.5 * (I.x + I.z - I.y - Jt), 0.5 * (I.x + I.y - I.z - Jt)}, scale[6] = {m.mass, 0.5 * m.mass, 0.2 * m.mass, want[3], want[4], want[5]};
     double l[6] = {}, soft[6] = {0, 1e-3, 1e-3, 0.35, 0.35, 0.35}; constexpr float kLeast = 0.5f;
     auto g = [&](const NodeDef& d, double* o) { v3 r = d.x - m.com; o[0] = 1; o[1] = r.x; o[2] = r.z; o[3] = (double)r.x * r.x; o[4] = (double)r.y * r.y; o[5] = (double)r.z * r.z; for (int i = 0; i < 6; ++i) o[i] *= m.mass / scale[i]; };
     for (int it = 0; it < 60; ++it) {
       double A[6][7] = {}; for (int i = 0; i < 6; ++i) { A[i][6] = want[i] / scale[i] - soft[i] * l[i]; A[i][i] = soft[i] + 1e-12; }
-      for (int k2 = 0; k2 < n; ++k2) { const NodeDef& d = F.nodes[k2]; double v[6]; g(d, v); double w = d.m / m.mass; for (int i = 0; i < 6; ++i) { A[i][6] -= w * v[i]; if (d.kind != kNodeEngine) for (int j = 0; j < 6; ++j) A[i][j] += (w - kLeast * w0[k2] / m.mass) * v[i] * v[j]; } }
+      for (int k2 = 0; k2 < n; ++k2) { const NodeDef& d = F.nodes[k2]; double v[6]; g(d, v); double w = d.m / m.mass; for (int i = 0; i < 6; ++i) { A[i][6] -= w * v[i]; if (!d.own) for (int j = 0; j < 6; ++j) A[i][j] += (w - kLeast * w0[k2] / m.mass) * v[i] * v[j]; } }
       for (int c = 0; c < 6; ++c) { int p = c; for (int r = c + 1; r < 6; ++r) if (std::fabs(A[r][c]) > std::fabs(A[p][c])) p = r; for (int j = 0; j < 7; ++j) { double t = A[c][j]; A[c][j] = A[p][j]; A[p][j] = t; } for (int r = 0; r < 6; ++r) if (r != c && A[c][c] != 0) { double f = A[r][c] / A[c][c]; for (int j = c; j < 7; ++j) A[r][j] -= f * A[c][j]; } }
       double big = 0; for (int i = 0; i < 6; ++i) big = std::fmax(big, std::fabs(A[i][6] / A[i][i])); double step = big > 0.3 ? 0.3 / big : 1;
       for (int i = 0; i < 6; ++i) l[i] += step * A[i][6] / A[i][i];
-      for (int k2 = 0; k2 < n; ++k2) { NodeDef& d = F.nodes[k2]; if (d.kind == kNodeEngine) continue; double v[6], u = 0; g(d, v); for (int i = 0; i < 6; ++i) u += l[i] * v[i]; d.m = w0[k2] * (kLeast + (1 - kLeast) * (float)dexp(u)); }
+      for (int k2 = 0; k2 < n; ++k2) { NodeDef& d = F.nodes[k2]; if (d.own) continue; double v[6], u = 0; g(d, v); for (int i = 0; i < 6; ++i) u += l[i] * v[i]; d.m = w0[k2] * (kLeast + (1 - kLeast) * (float)dexp(u)); }
       if (big < 1e-6) break;
     }
     // The chassis is what its nodes add up to.
@@ -178,9 +132,12 @@ struct Framer {
 
   // Suspension and steering hold on to the nearest strong node.
   void mounts() {
-    auto near_ = [&](v3 r) { int best = -1; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) { if (F.nodes[i].kind != kNodeBody || i == F.anchor || F.nodes[i].x.z > r.z + 0.45f) continue; v3 q = F.nodes[i].x - r; q.y *= 0.7f; float d = len2(q); if (d < bd) { bd = d; best = i; } } return best; };
+    const float high = 0.45f * maxf(1.0f, m.tires[0].R0 / 0.36f); auto near_ = [&](v3 r) { int best = -1; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) { if (F.nodes[i].kind != kNodeBody || i == F.anchor || F.nodes[i].x.z > r.z + high) continue; v3 q = F.nodes[i].x - r; q.y *= 0.7f; float d = len2(q); if (d < bd) { bd = d; best = i; } } return best; };
     auto fix = [&](Attach& a) { if (a.body < 0) a.node = near_(a.r); };
     for (auto& e : m.links) { fix(e.a); fix(e.b); } for (auto& e : m.sliders) fix(e.a); for (auto& e : m.bushes) { fix(e.a); fix(e.b); } for (auto& e : m.struts) { fix(e.a); fix(e.b); } for (auto& e : m.arbs) { fix(e.aL); fix(e.aR); fix(e.bL); fix(e.bR); }
+    auto closest = [&](Attach& a, float z) { const v3 r{a.r.x, a.r.y, z}; int best = 0; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) if (F.nodes[i].kind == kNodeBody) { const float d = len2(F.nodes[i].x - r); if (d < bd) { bd = d; best = i; } } a.node = best; };
+    for (HitchDef* h : {&m.hitch, &m.drawbar}) if (h->type) closest(h->at, h->at.r.z);
+    for (int i = 0; i < m.legs.n; ++i) closest(m.legs.at[i], m.drawbar.at.r.z);
   }
 
   // Members and suspension joints no stiffer than the substeps of the impact solver can follow.
@@ -247,7 +204,9 @@ struct Framer {
   }
   void shafts() {
     for (int i = 0; i < m.pt.axles; ++i) {
-      const AxleDrive& a = m.pt.axle[i]; if (a.right < 0 || m.wheels[a.left].carrier == m.wheels[a.right].carrier) continue;       // the differential of a solid axle rides on it
+      const AxleDrive& a = m.pt.axle[i];
+      if (a.right < 0) { m.diffNode[i] = m.engineNode; m.diffAt[i] = m.engineNode >= 0 ? F.nodes[m.engineNode].x : v3{}; continue; }      // a chain runs close to the pivot of its arm: what the wheel is turned with, the frame takes up
+      if ( m.wheels[a.left].carrier == m.wheels[a.right].carrier) continue;       // the differential of a solid axle rides on it
       const v3 hub = m.carriers[m.wheels[a.left].carrier].x + m.wheels[a.left].r; m.diffAt[i] = {hub.x, 0, hub.z};
       if (m.engineNode >= 0 && absf(F.nodes[m.engineNode].x.x - hub.x) < 0.45f) { m.diffNode[i] = m.engineNode; continue; }        // a transaxle
       float best = 1e9f; for (int k = 0; k < F.nodes.n; ++k) if (F.nodes[k].kind == kNodeBody) { const v3 r = F.nodes[k].x - m.diffAt[i]; const float d = sq(r.x) + 0.3f * sq(r.y) + sq(r.z); if (d < best) { best = d; m.diffNode[i] = k; } }
@@ -273,7 +232,7 @@ struct Framer {
 
 void generateFrame(const Spec& s, Model& m) {
   Framer f(s, m);
-  if (s.style == kKartBody || s.style == kBuggy || s.style == kMotorcycle) f.tubes(); else f.unibody();
+  if (s.style == kKartBody) f.tubes(); else if (s.style == kBuggy) cageFrame(f); else if (s.style == kMotorcycle) bikeFrame(f); else if (s.style == kTruck || s.style == kBus || s.style == kTrailer) ladderFrame(f); else f.unibody();
   f.masses(); f.mounts(); m.frame.finish(); f.stiffness(); f.wheelPairs();
   BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body); f.panes(body); f.shafts();
   Vehicle probe(m.al); probe.m = &m; m.air = probe.airLoad(false);

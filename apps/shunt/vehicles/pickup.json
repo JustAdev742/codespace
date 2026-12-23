@@ -12,5 +12,6 @@
   "drive": "awd",
   "differentials": { "centre": "clutch", "centreSplit": 0.4 },
   "aero": { "cd": 0.40 },
-  "steering": { "lock": 36, "ratio": 17 }
+  "steering": { "lock": 36, "ratio": 17 },
+  "hitch": { "type": "ball" }
 }

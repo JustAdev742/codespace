@@ -1,0 +1,11 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Kestrel 1000",
+  "style": "motorcycle",
+  "mass": 276,
+  "dimensions": { "length": 2.08, "width": 0.78, "height": 1.62, "wheelbase": 1.44, "frontOverhang": 0.32, "clearance": 0.15 },
+  "weight": { "front": 0.50, "cgHeight": 0.60 },
+  "engine": { "type": "petrol", "power": 148, "torque": 113, "redline": 14000, "idle": 1300 },
+  "gearbox": { "type": "manual", "gears": [2.60, 2.05, 1.70, 1.45, 1.29, 1.17], "final": 4.35, "shiftTime": 0.08 },
+  "aero": { "cd": 0.62, "area": 0.55 }
+}

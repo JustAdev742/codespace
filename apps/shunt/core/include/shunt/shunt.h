@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 #define SH_MAX_WHEELS 18
-#define SH_ABI_VERSION 2
+#define SH_ABI_VERSION 3
 
 typedef struct sh_world sh_world;
 typedef struct sh_vehicle_type sh_vehicle_type; /* one car design, shared by all its instances */
@@ -123,9 +123,10 @@ typedef struct sh_vehicle_info {
 SH_API void sh_vehicle_type_info(const sh_vehicle_type* t, sh_vehicle_info* out);
 
 /* Generated visuals: a body and wheels to render when you have no model of your own. The body is in vehicle
- * axes; a wheel's axle is its local y with the outside face towards +y (turn it round for right-hand wheels).
+ * axes; a wheel's axle is its local y with the outside face towards +y (turn it round for right-hand wheels). Parts of a
+ * wheel mesh called "fork" and "arm" (motorcycles) carry the wheel and do not spin: draw them with sh_wheel_state.mount.
  * The pointers stay valid until the type is destroyed. */
-enum { SH_MAT_PAINT, SH_MAT_TRIM, SH_MAT_GLASS, SH_MAT_CHROME, SH_MAT_HEADLIGHT, SH_MAT_TAILLIGHT, SH_MAT_GRILLE, SH_MAT_INTERIOR, SH_MAT_UNDERBODY, SH_MAT_PLATE, SH_MAT_INDICATOR, SH_MAT_FRAME, SH_MAT_STRUCTURE, SH_MAT_ENGINE };
+enum { SH_MAT_PAINT, SH_MAT_TRIM, SH_MAT_GLASS, SH_MAT_CHROME, SH_MAT_HEADLIGHT, SH_MAT_TAILLIGHT, SH_MAT_GRILLE, SH_MAT_INTERIOR, SH_MAT_UNDERBODY, SH_MAT_PLATE, SH_MAT_INDICATOR, SH_MAT_FRAME, SH_MAT_STRUCTURE, SH_MAT_ENGINE, SH_MAT_CARGO, SH_MAT_SUIT };
 enum { SH_PANEL_SHELL, SH_PANEL_BONNET, SH_PANEL_BOOT, SH_PANEL_DOOR_FL, SH_PANEL_DOOR_FR, SH_PANEL_DOOR_RL, SH_PANEL_DOOR_RR, SH_PANEL_BUMPER_F, SH_PANEL_BUMPER_R, SH_PANEL_FENDER_L, SH_PANEL_FENDER_R,
   SH_PANEL_QUARTER_L, SH_PANEL_QUARTER_R, SH_PANEL_ROOF, SH_PANEL_WINDSCREEN, SH_PANEL_REAR_GLASS, SH_PANEL_GLASS_FL, SH_PANEL_GLASS_FR, SH_PANEL_GLASS_RL, SH_PANEL_GLASS_RR, SH_PANEL_HEADLIGHT_L, SH_PANEL_HEADLIGHT_R,
   SH_PANEL_TAILLIGHT_L, SH_PANEL_TAILLIGHT_R, SH_PANEL_MIRROR_L, SH_PANEL_MIRROR_R, SH_PANEL_CABIN, SH_PANEL_BED, SH_PANEL_COUNT };
@@ -146,6 +147,16 @@ SH_API void sh_fit_destroy(sh_world* w, sh_fit* f);
 SH_API int sh_vehicle_create(sh_world* w, const sh_vehicle_type* t, const double position[3], const float rotation[4]); /* id or -1 */
 SH_API void sh_vehicle_destroy(sh_world* w, int vehicle);
 SH_API void sh_vehicle_place(sh_world* w, int vehicle, const double position[3], const float rotation[4], const float velocity[3]); /* also repairs it */
+
+/* Trailers. Couples `rear` to `front` if their halves fit ("hitch" and "drawbar" in the vehicle files). bring: 1 puts it in line
+ * behind the front vehicle, 0 couples it where it stands, which has to be within 0.35 m. Returns 1 on success. A towed vehicle
+ * brakes with the one in front and ignores its own controls. The coupling breaks when it is overloaded. */
+SH_API int sh_vehicle_hitch(sh_world* w, int front, int rear, int bring);
+SH_API void sh_vehicle_unhitch(sh_world* w, int rear, int now); /* now: 0 lowers the legs first, 1 lets go at once */
+
+/* A force from the game on the car: a push, a rocket, a magnet, a winch. Newtons at a point in the world, for the time of the
+ * next sh_world_step or sh_world_step_fixed. Forces add up. */
+SH_API void sh_vehicle_add_force(sh_world* w, int vehicle, const float force[3], const double point[3]);
 
 enum { SH_KEYBOARD, SH_GAMEPAD, SH_WHEEL };
 typedef struct sh_controls {
@@ -175,6 +186,7 @@ typedef struct sh_wheel_state {
   float contact[3], normal[3];                          /* contact relative to the vehicle origin transform's position, world axes */
   float tread_temp, core_temp, pressure, wear, brake_temp;  /* C, C, Pa gauge, 0..1, C */
   int on_ground, surface, flat;
+  float mount[4];           /* rotation of what the wheel turns on: the pose without the spin */
 } sh_wheel_state;
 typedef struct sh_vehicle_state {
   sh_transform pose;        /* interpolated; vehicle origin on the ground under the front axle */
@@ -191,6 +203,9 @@ typedef struct sh_vehicle_state {
   uint32_t shape;           /* changes whenever the car is bent, dented, torn or repaired; 0 as built */
   int moving_parts;         /* parts of the body are moving on their own: pose its mesh every frame */
   int asleep;               /* at rest and not simulated until something touches or drives it */
+  int towing, towed_by;     /* vehicles behind and in front of it, -1 for none */
+  float hitch_force[3];     /* of the towing vehicle on this one, N */
+  float landing_gear;       /* legs of a trailer: 0 raised .. 1 down */
   int wheels; sh_wheel_state wheel[SH_MAX_WHEELS];
 } sh_vehicle_state;
 SH_API void sh_vehicle_get_state(const sh_world* w, int vehicle, sh_vehicle_state* out);

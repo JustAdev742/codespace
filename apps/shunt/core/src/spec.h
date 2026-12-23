@@ -5,7 +5,7 @@
 
 namespace sh {
 
-enum SuspType { kMacPherson, kDoubleWishbone, kMultilink, kTrailingArm, kTorsionBeam, kSolidLinks, kLeaf, kRigid };
+enum SuspType { kMacPherson, kDoubleWishbone, kMultilink, kTrailingArm, kTorsionBeam, kSolidLinks, kLeaf, kRigid, kFork };
 enum BodyStyle { kSedan, kHatch, kCoupe, kSuv, kPickup, kVan, kBus, kTruck, kBuggy, kKartBody, kMotorcycle, kTrailer };
 
 struct AxleSpec {
@@ -16,6 +16,13 @@ struct AxleSpec {
   char tire[24] = "225/45R17"; char compound[16] = "touring"; float pressure = 230;           // kPa gauge
   int steer = 0; float steerRatio = 1; int brakes = 1, handbrake = 0, dual = 0;
   float load = -1;                             // share of weight, -1 auto
+  int air = 0;                                 // air springs that keep the ride height whatever the load
+};
+struct HitchSpec {                             // where a trailer couples on, or its drawbar
+  int type = 0;                                // 0 none, 1 ball, 2 fifth wheel
+  float x = 0, z = 0.45f;                      // [m]
+  float load = 0;                              // rests on it: kg it is built for on the towing vehicle, share of its own weight on the trailer
+  float strength = 0;                          // force that breaks it [N], 0 auto
 };
 struct Spec {
   char name[48] = "vehicle";
@@ -38,6 +45,8 @@ struct Spec {
   float cd = 0.29f, area = 0, liftF = 0.03f, liftR = 0.03f;
   // steering
   float steerLock = 35, steerRatio = 15;       // degrees at the road wheel, overall ratio
+  float rake = 24;                             // of a motorcycle fork [degrees]
+  HitchSpec hitch, drawbar;
 };
 
 struct ErrorList {

@@ -202,6 +202,9 @@ void Vehicle::couplings(int nb, uint64_t (*adj)[BlockSys::kWords]) const {
   for (int k = 0; k < nLive; ++k) { const BeamDef& b = F.beams[live[k]]; couple(nodeBlk[b.a], nodeBlk[b.b]); }
 }
 
+// Area a node's share of the structure shows on average as it tumbles: sheet of about 10 kg/m^2 half its area, anything else a ball.
+static float broadside(const NodeDef& d) { return d.kind == kNodePanel || d.kind == kNodeBumper || d.kind == kNodeGlass ? 0.05f * d.m : maxf(kPi * sq(d.r), 0.012f * fexp(0.6667f * flog(maxf(d.m, 0.1f)))); }
+
 void Vehicle::rebuild() {
   const Structure& F = m->frame; const int nb = layout();
   if (nLive && F.substep > 0) sys.n = nb;                                      // the impact solver needs no equations
@@ -211,13 +214,18 @@ void Vehicle::rebuild() {
   for (int i = 0; i < F.skin.n; ++i) { const Hold p = holdOf(i); bool core = true; for (int k = 0; k < p.n; ++k) if (node[p.node[k]].cluster != 0) core = false; if (!core) skinLive[nSkinLive++] = (int16_t)i; }
   nBare = 0; for (int k = 0; k < nAwake; ++k) bare[nBare++] = awake[k];
   if (s->shape || nAwake) for (int i = 0; i < F.nodes.n; ++i) if (node[i].cluster == 0) bare[nBare++] = (int16_t)i;      // the sheet over a damaged frame may be gone, or go now
-  strayPt.n = 0; for (float& r : strayR) r = 0;                                // nodes and skin of parts that have come off
+  strayPt.n = 0; for (float& r : strayR) r = 0; for (float& a : strayArea) a = 0;                                // nodes and skin of parts that have come off
   for (int i = 0; i < F.nodes.n; ++i) if (const int c = node[i].cluster; c > 0) { strayPt.d[strayPt.n++] = (int16_t)i; strayR[c] = maxf(strayR[c], len(node[i].b.p - s->cl[c].ref) + F.nodes[i].r + 0.45f); }
   for (int i = 0; i < F.skin.n; ++i) { const Hold p = holdOf(i); const int c = node[p.node[0]].cluster; bool off = c > 0; for (int k = 1; k < p.n; ++k) if (node[p.node[k]].cluster != c) off = false; skinOff[i] = off; if (off) strayPt.d[strayPt.n++] = (int16_t)(-1 - i); }
+  if (strayPt.n) {                                                             // the area they show to the air, averaged over all directions
+    for (int i = 0; i < F.nodes.n; ++i) if (const int c = node[i].cluster; c > 0) strayArea[c] += broadside(F.nodes[i]);
+    float sheet[kMaxClusters] = {}; for (const SkinTri& t : F.tris) if (skinOff[t.a] && skinOff[t.b] && skinOff[t.c]) sheet[node[holdOf(t.a).node[0]].cluster] += 0.25f * len(cross(F.skin[t.b].x - F.skin[t.a].x, F.skin[t.c].x - F.skin[t.a].x));
+    for (int c = 1; c < kMaxClusters; ++c) strayArea[c] = maxf(strayArea[c], sheet[c]);
+  }
   for (int b = 0; b < nb; ++b) lump[b] = {};
   int in[kMaxClusters] = {}; for (int i = 0; i < F.nodes.n; ++i) if (node[i].cluster > 0) ++in[node[i].cluster];
   for (int c = 1; c < kMaxClusters; ++c) if (in[c] && in[c] < 3) lump[clBlk[c]].mass = s->cl[c].mass;
-  for (int k = 0; k < nAwake; ++k) { const int i = awake[k]; bool held = false; for (int a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) held |= !beam[F.adjBeam[a]].broken; if (!held) lump[nodeBlk[i]].mass = F.nodes[i].m; }
+  for (int k = 0; k < nAwake; ++k) { const int i = awake[k]; bool held = false; for (int a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) held |= !beam[F.adjBeam[a]].broken; if (!held) { lump[nodeBlk[i]].mass = F.nodes[i].m; lump[nodeBlk[i]].area = broadside(F.nodes[i]); } }
   topoDirty = false; skinDirty = true;
 }
 

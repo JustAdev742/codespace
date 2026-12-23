@@ -27,6 +27,7 @@ struct NodeDef {
   float r = 0.05f;              // collision radius against other parts of the same car [m]
   int16_t panel = 0;            // PanelId (body.h) this node belongs to
   int16_t kind = 0;             // NodeKind
+  int16_t own = 0;              // a part of known mass (engine, radiator, rider): takes no share of the rest of the car
 };
 enum NodeKind : int16_t { kNodeBody, kNodeEngine, kNodeRadiator, kNodePanel, kNodeBumper, kNodeGlass, kNodeTank };
 

@@ -1,0 +1,10 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Wayside 420",
+  "style": "trailer",
+  "mass": 1150,
+  "dimensions": { "length": 4.60, "width": 2.12, "height": 2.58, "frontOverhang": 2.20, "clearance": 0.40 },
+  "weight": { "cgHeight": 0.95 },
+  "axles": [ { "x": 0, "suspension": "trailing-arm", "air": false, "dual": false, "track": 1.92, "tire": "195/70R14", "compound": "touring", "pressure": 350, "frequency": 1.9 } ],
+  "drawbar": { "type": "ball", "x": 3.45, "z": 0.45, "load": 0.07 }
+}

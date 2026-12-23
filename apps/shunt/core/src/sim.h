@@ -13,7 +13,7 @@ struct JobSystem {
   void each(int n, void (*job)(void*, int), void* ctx) const { if (run && n > 1) run(job, ctx, n, user); else for (int i = 0; i < n; ++i) job(ctx, i); }
 };
 
-struct PoseSample { d3 body; quat q; d3 wheel[kMaxWheels]; quat wq[kMaxWheels]; };   // vehicle origin and wheels at one step
+struct PoseSample { d3 body; quat q; d3 wheel[kMaxWheels]; quat wq[kMaxWheels], hub[kMaxWheels]; };   // vehicle origin and wheels at one step
 struct Slot {
   Vehicle* v = nullptr;
   PoseSample prev, cur;
@@ -38,6 +38,9 @@ struct Sim {
   void keep(Slot& s) const;                                 // and makes it the previous one
   bool deform(int id, Fit& fit, float t) const;             // poses a render mesh; t: between the previous and the current moment
   void place(int id, d3 p, quat q, v3 v);
+  // Couples `rear` to `front`. bring: puts it in line behind the front vehicle first, at the same speed; otherwise the two halves have
+  // to be within 0.35 m of each other. unhitch: lowers the legs and lets go when they are down, or at once.
+  bool hitch(int front, int rear, bool bring); void unhitch(int rear, bool now); void pull(const int32_t* id, int n);
   void run(int n, bool whole = false);                      // n steps; poses are interpolated over the last one, or over all of them
   void stepOnce(bool first = true, bool last = true);       // first, last: ends of the interval that poses are interpolated over
   void stepCars(const int32_t* id, int n, int at, int nth, bool first, bool last, bool spread); int groupCars(const int32_t* id, int n, int at, int nth); void rouse(const int32_t* id, int n, bool all); void moveBodies();

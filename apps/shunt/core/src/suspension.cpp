@@ -300,6 +300,17 @@ float Vehicle::arbTwist(int i) const {
 }
 
 // Energy held by springs, links and bushings now [J].
+// Air springs with levelling valves: they let air in or out until the vehicle sits at its design height again, however it is
+// loaded. A valve reacts to the mean height over a second or so and moves the seat at up to 25 mm/s. The compressor pays for it.
+void Vehicle::levelAir() {
+  if (!m->levels || s->asleep) return; const float dt = wk.dt;
+  for (int i = 0; i < m->struts.n; ++i) if (const StrutDef& L = m->struts[i]; L.air >= 0 && !strut[i].broken) {
+    const float l = len(attachPoint(L.b) - attachPoint(L.a)) - strut[i].set; float& low = strut[i].low; low += (L.rest - l - low) * minf(dt, 1.0f);
+    if (absf(low) < 0.004f) continue;
+    const float by = clampf(clampf(0.8f * low, -0.025f, 0.025f) * dt, L.free * 0.5f - strut[i].free, L.free + 0.6f - strut[i].free), was = maxf(strut[i].free - l, 0.0f); strut[i].free += by; s->led.engine += 0.5 * L.k * (double)(sq(maxf(strut[i].free - l, 0.0f)) - sq(was));
+  }
+}
+
 double Vehicle::suspensionEnergy() const {
   const Model& M = *m; double E = 0; const quat qc = s->chassis().q; auto at = [&](const Attach& a) { return attachPoint(a); };
   auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : a.node < 0 ? qc : nodeWorld(a.node).q; };

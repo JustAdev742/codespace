@@ -141,8 +141,10 @@ struct Powertrain {
   int driven[kMaxDriveNodes], nDriven = 0;  // nodes solved as one coupled system
   int freeWheel[kMaxWheels], nFree = 0;     // undriven wheels, solved one by one
   int coupList[kMaxCouplings], nCoupList = 0;
+  float disc[kMaxWheels];               // heat capacity of each brake [J/K]
+  int8_t twin[kMaxWheels];              // the wheel that this one is bolted to (dual tires), -1: turns on its own
 
-  void build(const PowertrainDef& d, int wheels, const float* wheelJ);
+  void build(const PowertrainDef& d, int wheels, const float* wheelJ, const int8_t* twins = nullptr);
   void init(PowertrainState& s, float ambient) const;
   // Matches every shaft and the engine to wheels already turning (a rolling start). Returns the gear.
   int rolling(PowertrainState& s) const;

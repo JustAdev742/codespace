@@ -27,7 +27,8 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
 
   // ---- steering ----------------------------------------------------------------------
   float target = clampf(c.steer, -1, 1);
-  if (c.device == kWheel) {
+  if (d.rider) ride(d, s, c, in, dt, o);
+  else if (c.device == kWheel) {
     s.steer = target;                                        // direct: the driver is the filter
   } else {
     // Road-wheel angle that puts the front tires near peak grip at this speed:
@@ -51,6 +52,12 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
     s.steer = approach(s.steer, cmd, rate * dt, back * dt);
   }
   o.steer = s.steer;
+  // Wheelie control, as on current sports motorcycles: the throttle follows the load on the front wheel and the pitch rate, so
+  // that a little weight stays on the wheel.
+  float lift = 0;
+  if (d.rider && as.tc > 0) {
+    const float light = 0.13f - in.frontLoad + 0.45f * in.pitchRate; s.liftCut = clampf(s.liftCut + 2.5f * light * dt, 0, 0.9f); lift = clampf(s.liftCut + 1.2f * light, 0, 1) * minf(2 * as.tc, 1.0f);
+  } else s.liftCut = 0;
 
   // ---- speed estimate ----------------------------------------------------------------
   // Slowest wheel while driving, fastest while braking; it can only change as fast as
@@ -87,15 +94,15 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
   // A PI controller on the slip of the fastest driven wheel: it holds the slip instead of chopping the power once it is too high.
   float cut = 0;
   if (as.tc > 0) {
-    const float over = slipD - (d.slipPeak * lerpf(2.4f, 1.0f, as.tc) + 0.6f / maxf(v, 1.5f));
-    s.tcHold = clampf(s.tcHold + 2.0f * clampf(over, -0.15f, 0.5f) * dt, 0, 0.95f); cut = clampf(s.tcHold + over, 0, 0.95f);
+    const float bend = d.rider ? maxf(1 - sq(in.roll / 0.85f), 0.15f) : 1.0f, over = slipD - bend * (d.slipPeak * lerpf(2.4f, 1.0f, as.tc) + 0.6f / maxf(v, 1.5f));
+    s.tcHold = clampf(s.tcHold + 6.0f * clampf(over, -0.15f, 0.5f) * dt, 0, 0.95f); cut = clampf(s.tcHold + 3.0f * over, 0, 0.95f);
   } else s.tcHold = 0;
   s.tcCut += clampf(cut - s.tcCut, -12.0f * dt, 30 * dt); s.tcActive = s.tcCut > 0.05f;
 
   // ---- stability control ---------------------------------------------------------------------
   for (float& b : s.escBrake) b = 0;
   s.escCut = maxf(s.escCut - 3 * dt, 0.0f); s.escActive = 0;
-  if (as.esc > 0 && in.speed > 6) {
+  if (as.esc > 0 && in.speed > 6 && !d.rider) {
     float delta = s.steer * d.steerLock;
     float ref = in.speed * delta / (d.wheelbase + d.understeer * in.speed * in.speed);
     float cap = 0.95f * d.muSteer * kGravity / in.speed; ref = clampf(ref, -cap, cap);
@@ -115,14 +122,17 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
   if (!as.autoGears) s.gear = (c.gear < -1) ? -1 : mini(c.gear, d.gears);
   else if (want <= 0) s.gear = want;
   else {
-    if (s.gear <= 0) { s.gear = 1; s.gearHold = 0.3f; }
+    if (s.gear <= 0) { s.gear = d.startGear; s.gearHold = 0.3f; }
     float up = lerpf(0.42f, 0.95f, clampf(s.throttle * 1.15f, 0, 1)) * d.shiftUp;
     float dn = lerpf(0.20f, 0.58f, clampf(maxf(s.throttle, s.brake * 0.6f), 0, 1)) * d.shiftUp;
-    bool sliding = s.tcActive || slipD > 0.25f;
+    bool sliding = s.tcActive || slipD > 0.25f || (d.rider && absf(in.roll) > 0.35f && in.engineW < 0.97f * d.redline);      // no rider changes up in the middle of a corner
+    float turns = in.engineW; if (d.rider) turns = minf(turns, 1.06f * v / d.wheelR * d.ratio[s.gear - 1] * d.final + 8);      // not while the clutch slips
     if (s.gearHold <= 0 && d.gearboxKind != 3 && d.gearboxKind != 4) {
-      if (in.engineW > up && s.gear < d.gears && !sliding && s.brake < 0.1f) { ++s.gear; s.gearHold = 0.7f; }
+      if (turns > up && s.gear < d.gears && !sliding && s.brake < 0.1f) {
+        ++s.gear; s.gearHold = 0.7f; if (d.skipGears) { const float w = in.engineW / d.ratio[s.gear - 2]; while (s.gear < d.gears && w * d.ratio[s.gear] > 1.12f * dn) ++s.gear; }
+      }
       else if (in.engineW > d.redline * 0.985f && s.gear < d.gears && sliding && v > 12) { ++s.gear; s.gearHold = 0.7f; }
-      else if (in.engineW < dn && s.gear > 1 && s.absHold <= 0) { --s.gear; s.gearHold = 0.45f; }
+      else if (in.engineW < dn && s.gear > d.startGear && s.absHold <= 0) { --s.gear; s.gearHold = 0.45f; }
     }
   }
   o.gear = s.gear;
@@ -133,6 +143,10 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
     float bite = clampf((in.engineW - d.idle * 0.92f) / maxf(launch - d.idle * 0.92f, 1.0f), 0, 1);
     float roll = clampf((v - 1.5f) * 0.4f, 0, 1);
     float auto_ = 1 - maxf(bite * bite * 0.9f, in.engineW > d.idle * 0.85f ? roll : 0.0f);
+    if (d.rider && s.gear == d.startGear) {                             // a rider lets the clutch slip until the wheel has caught up with the engine
+      const float wheel = v / d.wheelR * d.ratio[s.gear - 1] * d.final; const bool slips = in.engineW > 1.06f * wheel + 8;
+      auto_ = 1 - (slips ? std::sqrt(minf(1.6f * bite, 1.0f) * minf(d.launchGrip * d.ratio[0] / d.ratio[s.gear - 1], 1.0f) * (1 - lift)) : in.engineW > d.idle * 0.85f ? 1.0f : 0.0f);
+    }
     if (s.throttle < 0.03f && v < 2.2f) auto_ = 1;
     s.clutch += clampf(auto_ - s.clutch, -4.0f * dt, 14 * dt);
     pedal = maxf(pedal, s.clutch);
@@ -141,8 +155,15 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
   if (s.absHold > 0 && as.autoClutch && d.gearboxKind != 1) pedal = 1;
   o.release = s.absHold > 0;
   o.clutchPedal = pedal;
-  o.throttle = s.throttle * (1 - s.tcCut) * (1 - s.escCut);
+  o.throttle = s.throttle * (1 - s.tcCut) * (1 - s.escCut) * (1 - lift);
   o.handbrake = s.handbrake;
+  // Tires that hold a leaning machine up have less left for driving and braking. Current motorcycles measure the lean and keep the
+  // engine and the brakes within the rest.
+  if (d.rider) {
+    const float left = std::sqrt(maxf(1 - sq(ftan(minf(maxf(absf(in.roll), absf(s.lean)), 1.2f)) / (0.92f * d.muSteer)), 0.03f)), most = 0.85f * left * d.muSteer * d.mass * kGravity * (1 - 0.8f * d.front) * d.wheelR / maxf(d.torque * d.ratio[maxi(s.gear, 1) - 1] * d.final, 1.0f) + 9 * clampf((left - 0.93f) * 14, 0, 1);
+    if (as.tc > 0 && v > 2 && most < 1.4f && as.autoClutch) o.clutchPedal = maxf(o.clutchPedal, 1 - std::sqrt(1.2f * most * d.torque / d.clutchCap));      // and the clutch slips before the tire does
+    if (as.tc > 0 && v > 2) o.throttle = minf(o.throttle, lerpf(1, most, minf(2 * as.tc, 1.0f))); if (as.abs > 0 && v > 2) s.brake = minf(s.brake, lerpf(1, 0.9f * left, as.abs) + (left > 0.95f ? 1.0f : 0.0f));
+  }
   s.activeDiff = lerpf(s.activeDiff, clampf(slipD * 2 + s.throttle * 0.4f, 0, 1), minf(12 * dt, 1.0f));
   o.activeDiff = s.activeDiff;
   for (int i = 0; i < in.wheels; ++i) {

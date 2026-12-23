@@ -10,5 +10,6 @@
   "engine": { "type": "petrol", "turbo": true, "power": 180, "torque": 370, "redline": 6500 },
   "gearbox": { "type": "dual-clutch", "gears": [3.45, 2.25, 1.52, 1.10, 0.86, 0.70] },
   "drive": "fwd",
-  "differentials": { "front": "clutch" }
+  "differentials": { "front": "clutch" },
+  "hitch": { "type": "ball" }
 }

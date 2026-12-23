@@ -101,7 +101,7 @@ sh_vehicle_type* sh_vehicle_type_create(sh_world* w, const char* json, size_t le
   sh_vehicle_type* t = create<sh_vehicle_type>(w->al, w->al); t->style = s.style;
   if (!generateModel(s, t->model, e)) { destroy(w->al, t); return nullptr; }
   generateBody(s, t->model, t->body);
-  for (int i = 0; i < t->model.wheels.n; ++i) { int k = t->model.wheels[i].tire; if (!t->wheel[k]) { t->wheel[k] = create<BodyMesh>(w->al, &t->al); generateWheel(s, t->model.tires[k], false, *t->wheel[k]); } }
+  for (int i = 0; i < t->model.wheels.n; ++i) { int k = t->model.wheels[i].tire; if (!t->wheel[k]) { t->wheel[k] = create<BodyMesh>(w->al, &t->al); generateWheel(s, t->model.tires[k], t->model.wheels[i].axle, *t->wheel[k]); } }
   return t;
 }
 void sh_vehicle_type_destroy(sh_world* w, sh_vehicle_type* t) { if (t) destroy(w->al, t); }
@@ -153,6 +153,12 @@ int sh_vehicle_create(sh_world* w, const sh_vehicle_type* t, const double p[3], 
 void sh_vehicle_destroy(sh_world* w, int id) { w->sim->remove(id); }
 void sh_vehicle_place(sh_world* w, int id, const double p[3], const float q[4], const float v[3]) { if (w->sim->get(id)) w->sim->place(id, D(p), Q(q), V(v)); }
 
+int sh_vehicle_hitch(sh_world* w, int front, int rear, int bring) { return w->sim->hitch(front, rear, bring != 0); }
+void sh_vehicle_unhitch(sh_world* w, int rear, int now) { w->sim->unhitch(rear, now != 0); }
+void sh_vehicle_add_force(sh_world* w, int id, const float f[3], const double at[3]) {
+  if (Vehicle* v = w->sim->get(id)) { const v3 F = V(f); if (!(len2(F) < 1e18f)) return; v->pushF += F; v->pushT += cross(tof(D(at) - v->s->origin) - v->s->chassis().p, F); }
+}
+
 void sh_vehicle_set_controls(sh_world* w, int id, const sh_controls* c) {
   Vehicle* v = w->sim->get(id); if (!v) return; Controls& k = v->controls;
   auto unit = [](float x, float lo) { return x >= lo && x <= 1 ? x : (x > 1 ? 1.0f : (x < lo ? lo : 0.0f)); };   // also turns NaN into 0
@@ -179,6 +185,7 @@ void sh_vehicle_get_state(const sh_world* w, int id, sh_vehicle_state* o) {
   o->shape = s.shape; o->moving_parts = v->nAwake > 0; for (int c = 1; c < kMaxClusters; ++c) o->moving_parts |= s.cl[c].alive;
   o->asleep = s.asleep != 0; if (s.asleep) o->moving_parts = 0;
   o->contact_force = T.contactForce; out(o->contact_point, tof(s.origin + T.contactPoint - p));
+  o->towing = s.tows - 1; o->towed_by = s.towedBy - 1; if (s.towedBy) out(o->hitch_force, T.hitchForce); o->landing_gear = s.legs; o->moving_parts |= m.legs.n && s.legs > 0 && s.legs < 1;
   o->wheels = m.wheels.n;
   for (int i = 0; i < m.wheels.n; ++i) {
     sh_wheel_state& k = o->wheel[i]; const TireState& t = v->tire[i]; const TireDef& td = m.tires[m.wheels[i].tire];
@@ -188,6 +195,7 @@ void sh_vehicle_get_state(const sh_world* w, int id, sh_vehicle_state* o) {
     out(k.contact, tof(s.origin + T.patch[i] - p)); out(k.normal, T.patchN[i]);
     k.tread_temp = (t.Tsurf[0] + t.Tsurf[1] + t.Tsurf[2]) / 3; k.core_temp = t.Tcore; k.pressure = tirePressure(td, t, w->sim->world.ambientC); k.wear = (t.wear[0] + t.wear[1] + t.wear[2]) / 3; k.brake_temp = s.pt.brakeTemp[i];
     k.on_ground = T.onGround[i]; k.surface = T.surface[i]; k.flat = t.air < 0.3f;
+    const quat hub = nlerp(sl.prev.hub[i], sl.cur.hub[i], a); k.mount[0] = hub.x; k.mount[1] = hub.y; k.mount[2] = hub.z; k.mount[3] = hub.w;
   }
 }
 
@@ -197,8 +205,9 @@ void sh_vehicle_get_energy(const sh_world* w, int id, sh_energy* o) {
   o->bushings = L.bushing; o->aero = L.aero; o->contact_friction = L.contactFriction; o->contact_damping = L.contactDamping; o->plastic = L.plastic; o->fracture = L.fracture;
 }
 
-int sh_world_step(sh_world* w, float s) { return w->sim->advance(s); }
-void sh_world_step_fixed(sh_world* w, int n) { w->sim->run(n, true); w->sim->alpha = 1; }
+static void pushed(sh_world* w) { for (Slot& s : w->sim->slots) if (s.v) s.v->pushF = s.v->pushT = {0, 0, 0}; }      // the forces of sh_vehicle_add_force() have been used up
+int sh_world_step(sh_world* w, float s) { const int n = w->sim->advance(s); if (n) pushed(w); return n; }
+void sh_world_step_fixed(sh_world* w, int n) { w->sim->run(n, true); w->sim->alpha = 1; if (n > 0) pushed(w); }
 double sh_world_time(const sh_world* w) { return w->sim->time; }
 uint64_t sh_world_hash(const sh_world* w) { return w->sim->hash(); }
 size_t sh_world_snapshot_size(const sh_world* w) { return w->sim->snapshotSize(); }

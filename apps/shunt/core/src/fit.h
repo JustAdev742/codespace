@@ -21,7 +21,7 @@ struct NodePose { quat q; v3 t; };                          // a point X of the 
 struct Fit {
   const Model* m; int axes; Array<FitVertex> v; Array<v3> pos, nrm;
   Array<int32_t> idx, adjStart, adj; struct Flat { float a, b, c; float l[3]; }; Array<Flat> flat;     // inverse of each triangle's rest shape; squared edge lengths
-  Array<v3> out, normal, face; Array<float> squeeze; Array<uint8_t> torn; uint32_t tornSum = 0;
+  Array<v3> out, normal, face; Array<float> squeeze; Array<uint8_t> torn; uint32_t tornSum = 0; int leg0 = 0, leg1 = 0;      // vertices of the landing legs, which are modelled folded up
   explicit Fit(const Allocator* al) : m(nullptr), axes(0), v(al), pos(al), nrm(al), idx(al), adjStart(al), adj(al), flat(al), out(al), normal(al), face(al), squeeze(al), torn(al) {}
   // Poses of all nodes (nullptr: undamaged). Fills out, normal and torn. Returns whether the set of torn triangles changed.
   bool pose(const NodePose* n, const Vehicle& car);

@@ -6,7 +6,7 @@
 
 namespace sh {
 
-enum BodyMaterial : int32_t { kPaint, kTrim, kGlass, kChrome, kHeadlight, kTaillight, kGrille, kInterior, kUnderbody, kPlate, kIndicator, kFrameTube, kStructure, kEngineBlock, kMaterialCount };
+enum BodyMaterial : int32_t { kPaint, kTrim, kGlass, kChrome, kHeadlight, kTaillight, kGrille, kInterior, kUnderbody, kPlate, kIndicator, kFrameTube, kStructure, kEngineBlock, kCargo, kSuit, kMaterialCount };
 enum PanelId : int32_t { kShell, kBonnet, kBoot, kDoorFL, kDoorFR, kDoorRL, kDoorRR, kBumperF, kBumperR, kFenderL, kFenderR, kQuarterL, kQuarterR, kRoof, kWindscreen, kRearGlass, kGlassFL, kGlassFR, kGlassRL, kGlassRR,
   kHeadlightL, kHeadlightR, kTaillightL, kTaillightR, kMirrorL, kMirrorR, kCabin, kBed, kPanelCount };
 
@@ -29,7 +29,8 @@ BodyLines bodyLines(const Spec&);
 
 void generateBody(const Spec&, const Model&, BodyMesh& out);  // with the members and the engine inside, once the model has a structure
 void finishBody(BodyMesh& m);                               // normals and who shares them
-// Tire and rim for one wheel; axle along local y, +y is the outside face.
-void generateWheel(const Spec&, const TireDef&, bool driven, BodyMesh& out);
+// Tire and rim for one wheel; axle along local y, +y is the outside face. Parts called "fork" and "arm" (motorcycles) carry the
+// wheel: they go where the hub goes but do not turn with it.
+void generateWheel(const Spec&, const TireDef&, int axle, BodyMesh& out);
 
 }  // namespace sh

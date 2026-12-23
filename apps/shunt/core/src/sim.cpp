@@ -1,5 +1,6 @@
 #include "sim.h"
 #include "solve.h"
+#include "hitch.h"
 
 namespace sh {
 
@@ -11,10 +12,42 @@ int Sim::add(const Model* m, d3 p, quat q) {
   const int c = slots.n; order.reserve(c); first.reserve(2 * c + 2); near_.reserve(c); spans.reserve(c); crowdOf.reserve(c); member.reserve(c); crowd.reserve(c + 3);
   return id;
 }
-void Sim::remove(int id) { if (get(id)) { destroy(al, slots[id].v); slots[id].v = nullptr; } }
+void Sim::remove(int id) { if (get(id)) { unhitch(id, true); if (const int r = slots[id].v->s->tows) unhitch(r - 1, true); destroy(al, slots[id].v); slots[id].v = nullptr; } }
 
 void Sim::place(int id, d3 p, quat q, v3 v) {
-  Slot& s = slots[id]; s.v->place(p, q, v); sample(s); keep(s);
+  Slot& s = slots[id]; unhitch(id, true); if (const int r = s.v->s->tows) unhitch(r - 1, true); s.v->place(p, q, v); sample(s); keep(s);
+}
+
+bool Sim::hitch(int front, int rear, bool bring) {
+  Vehicle *a = get(front), *b = get(rear); if (!a || !b || a == b || !a->m->hitch.type || a->m->hitch.type != b->m->drawbar.type) return false;
+  for (const Vehicle* v = a; v; v = get(v->s->towedBy - 1)) if (v == b) return false;                              // not in a circle
+  if (bring) {
+    if (a->s->tows) unhitch(a->s->tows - 1, true);
+    const BodyState& A = a->s->chassis(); const HitchDef &H = a->m->hitch, &D = b->m->drawbar; const v3 at = a->attachPoint(H.at), v = A.v + cross(A.w, at - A.p);
+    place(rear, a->s->origin + (at - rotate(A.q, D.at.r)), A.q, v);
+    // Air springs that are already pumped up for the load.
+    const float share = H.load > 0 ? minf(D.load / H.load, 1.2f) : 0; for (int i = 0; i < a->m->struts.n; ++i) if (a->m->struts[i].air >= 0) a->strut[i].free = a->m->struts[i].free + a->m->struts[i].laden * share;
+  } else {
+    if (a->s->tows || b->s->towedBy) return false; const v3 off = tof(b->s->origin - a->s->origin) + b->attachPoint(b->m->drawbar.at) - a->attachPoint(a->m->hitch.at);
+    if (len2(off) > sq(0.35f)) return false; b->s->seat = unrotate(a->s->chassis().q, off);
+  }
+  a->s->tows = rear + 1; b->s->towedBy = front + 1; b->s->release = 0; if (bring) b->s->legs = 0; a->s->quiet = b->s->quiet = 0; return true;
+}
+void Sim::unhitch(int rear, bool now) {
+  Vehicle* b = get(rear); if (!b || !b->s->towedBy) return; Vehicle* a = get(b->s->towedBy - 1);
+  if (!now && b->m->legs.n && b->s->legs < 1) { b->s->release = 1; return; }
+  if (a) { a->s->tows = 0; a->s->quiet = 0; } b->s->towedBy = b->s->release = 0; b->s->seat = {0, 0, 0}; b->s->quiet = 0;
+}
+
+// Before each step: what is towed brakes with the vehicle in front of it, and the legs move.
+void Sim::pull(const int32_t* id, int n) {
+  for (int i = 0; i < n; ++i) if (Vehicle* v = slots[id[i]].v) if (VehicleState& S = *v->s; v->m->drawbar.type) {
+    Controls& c = v->controls; const Vehicle* f = get(S.towedBy - 1); c.steer = c.throttle = 0; c.ignition = 0; c.gear = 0;
+    if (f) { c.brake = f->s->drv.brake; c.handbrake = v->m->drawbar.type == 2 ? f->controls.handbrake : 0.0f; } else { c.brake = 0; c.handbrake = S.legs >= 1 ? 1.0f : 0.0f; }      // parked on its legs, not when it has torn itself loose
+    const float to = f && !S.release ? 0.0f : S.legs > 0 || S.release ? 1.0f : 0.0f; if (S.legs != to) { S.legs = to > S.legs ? minf(S.legs + 0.4f * (float)dt, to) : maxf(S.legs - 0.4f * (float)dt, to); S.quiet = 0; }
+    if (const float gap = len(S.seat); gap > 0) S.seat = S.seat * maxf(1 - 0.2f * (float)dt / gap, 0.0f);            // the jaws draw the halves together
+    if (S.release && S.legs >= 1) unhitch(id[i], true);
+  }
 }
 
 void Sim::keep(Slot& s) const { s.prev = s.cur; s.bentPrev = s.bentCur; if (s.bentCur) std::memcpy((void*)s.shapePrev, s.shapeCur, sizeof(NodePose) * (size_t)s.v->m->frame.nodes.n); }
@@ -27,7 +60,7 @@ void Sim::sample(Slot& s) const {
     o.wheel[i] = v.s->origin + (c.p + rotate(c.q, w.r));
     // Local y is the axle; steering of kinematically steered wheels is in `axis`.
     v3 ax = v.wheelAxis(i); quat align = fromTo({0, 1, 0}, ax);
-    o.wq[i] = c.q * align * fromAxisAngle({0, 1, 0}, v.s->spin[i]);
+    o.hub[i] = c.q * align; o.wq[i] = o.hub[i] * fromAxisAngle({0, 1, 0}, v.s->spin[i]);
   }
   s.bentCur = v.s->shape != 0; if (!s.bentCur) return;
   const Structure& F = m.frame; const quat back = conj(o.q); const v3 at = tof(o.body - v.s->origin);
@@ -41,6 +74,7 @@ int Sim::groupCars(const int32_t* id, int n, int at, int nth) {
   if (n == 1) { head[0] = 0; if (!car(0)) return 0; out[0] = car(0); head[1] = 1; return 1; }
   auto root = [&](int i) { while (up[i] != i) i = up[i]; return i; };
   for (int i = 0; i < n; ++i) if (Vehicle* a = car(i)) for (int j = i + 1; j < n; ++j) if (Vehicle* b = car(j)) if (carsNear(*a, *b)) { const int p = root(i), q = root(j); up[maxi(p, q)] = mini(p, q); }
+  for (int i = 0; i < n; ++i) if (Vehicle* a = car(i); a && a->s->towedBy) for (int j = 0; j < n; ++j) if (id[j] + 1 == a->s->towedBy && car(j)) { const int p = root(i), q = root(j); up[maxi(p, q)] = mini(p, q); }
   int g = 0, k = 0;
   for (int i = 0; i < n; ++i) if (car(i) && root(i) == i) { head[g++] = k; for (int j = i; j < n; ++j) if (car(j) && root(j) == i) out[k++] = car(j); }
   head[g] = k; return g;
@@ -59,7 +93,9 @@ bool Sim::deform(int id, Fit& fit, float t) const {
 // Decides who sleeps through this step. A car at rest wakes when something that moves comes near it, and so does everyone leaning on it.
 void Sim::rouse(const int32_t* id, int n, bool all) {
   bool any = false;
-  for (int k = 0; k < n; ++k) if (Vehicle* v = slots[id[k]].v) { VehicleState& S = *v->s; const bool rest = v->mayRest(); if (rest && !S.asleep) { v->fallAsleep(); sample(slots[id[k]]); } S.asleep = rest; any |= rest; }
+  for (int k = 0; k < n; ++k) if (Vehicle* v = slots[id[k]].v) { VehicleState& S = *v->s; bool rest = v->mayRest();
+    for (Vehicle* f = v; rest && (f = get(f->s->towedBy - 1));) rest = f->mayRest(); for (Vehicle* r = v; rest && (r = get(r->s->tows - 1));) rest = r->mayRest();      // a train rests together
+    if (rest && !S.asleep) { v->fallAsleep(); sample(slots[id[k]]); } S.asleep = rest; any |= rest; }
   if (!any) return;
   auto near = [&](const VehicleState& S, d3 lo, d3 hi) { const v3 a = tof(lo - S.origin), b = tof(hi - S.origin); return a.x < S.boxHi.x && b.x > S.boxLo.x && a.y < S.boxHi.y && b.y > S.boxLo.y && a.z < S.boxHi.z && b.z > S.boxLo.z; };
   if (all) for (const Body& b : world.bodies) if (b.stirred || (b.alive && len2(b.vel) + len2(b.ang) > 0)) {
@@ -69,7 +105,7 @@ void Sim::rouse(const int32_t* id, int n, bool all) {
     more = false;
     for (int i = 0; i < n; ++i) if (Vehicle* a = slots[id[i]].v) if (a->s->asleep) for (int j = 0; j < n; ++j) if (Vehicle* o = slots[id[j]].v) if (!o->s->asleep) {
       const float r = 0.1f + 4 * (float)dt * len(o->s->chassis().v); const v3 e{r, r, r};
-      if (near(*a->s, o->s->origin + (o->s->boxLo - e), o->s->origin + (o->s->boxHi + e))) { a->s->asleep = 0; more = true; break; }
+      if (near(*a->s, o->s->origin + (o->s->boxLo - e), o->s->origin + (o->s->boxHi + e)) || isHitched(*a, *o)) { a->s->asleep = 0; more = true; break; }
     }
   }
 }
@@ -78,7 +114,7 @@ void Sim::rouse(const int32_t* id, int n, bool all) {
 // give them their own part of the scratch arrays. spread: share the work out over the job system.
 void Sim::stepCars(const int32_t* id, int n, int at, int nth, bool begins, bool ends, bool spread) {
   struct Ctx { Sim& S; const int32_t* id; int at, nth; } c{*this, id, at, nth}; const JobSystem alone, &J = spread ? jobs : alone;
-  rouse(id, n, spread); if (begins) for (int i = 0; i < n; ++i) if (slots[id[i]].v) keep(slots[id[i]]);
+  pull(id, n); rouse(id, n, spread); if (begins) for (int i = 0; i < n; ++i) if (slots[id[i]].v) keep(slots[id[i]]);
   J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; if (Vehicle* v = c.S.slots[c.id[i]].v) { if (v->s->asleep) v->doze(c.S.world, (float)c.S.dt); else v->begin(c.S.world, (float)c.S.dt); } }, &c);
   J.each(groupCars(id, n, at, nth), [](void* p, int g) { Ctx& c = *(Ctx*)p; const int32_t* f = c.S.first.d + c.at + c.nth + g; stepGroup(c.S.world, c.S.order.d + c.at + f[0], f[1] - f[0], (float)c.S.dt); }, &c);
   if (ends) J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; Slot& s = c.S.slots[c.id[i]]; if (s.v && !s.v->s->asleep) c.S.sample(s); }, &c);
@@ -113,6 +149,7 @@ int Sim::findCrowds(int nSteps) {
   }
   for (int i = 1; i < spans.n; ++i) { const Span s = spans.d[i]; int j = i; for (; j > 0 && spans.d[j - 1].x0 > s.x0; --j) spans.d[j] = spans.d[j - 1]; spans.d[j] = s; }
   for (int i = 0; i < spans.n; ++i) for (int j = i + 1; j < spans.n && spans.d[j].x0 < spans.d[i].x1; ++j) { const Span &a = spans.d[i], &b = spans.d[j]; if (a.y0 < b.y1 && a.y1 > b.y0 && a.z0 < b.z1 && a.z1 > b.z0) join(a.slot, b.slot); }
+  for (int i = 0; i < n; ++i) if (const Vehicle* v = slots[i].v; v && v->s->towedBy) join(i, v->s->towedBy - 1);
   const int moved = reached < 0 ? -1 : root(reached); int32_t* place = near_.d; for (int i = 0; i < n; ++i) place[i] = 0;
   for (int i = 0; i < n; ++i) { up[i] = slots[i].v ? root(i) : -1; if (up[i] >= 0) ++place[up[i]]; }      // roots come first, so all point straight at theirs
   int most = 0, k = 0; crowds = 0; auto next = [&](int i) { const int size = i < 0 ? 0 : place[i]; crowd.d[crowds++] = k; if (i >= 0) place[i] = k; k += size; return size; };

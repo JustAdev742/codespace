@@ -50,7 +50,9 @@ struct StrutDef {           // spring, damper and stops on one axis
   float bumpLow = 1500, bumpHigh = 700, rebLow = 2600, rebHigh = 1500, knee = 0.12f;  // damper slopes [N s/m] below/above knee speed [m/s]
   float bumpGap = 0.07f, droopGap = 0.09f, kStop = 150e3f;  // travel to the stops [m], stop stiffness
   float breakForce = 9e4f;  // [N]
+  float laden = 0;          // an air spring raises its seat by this much for the full load on the hitch [m]
   int32_t corner = -1;
+  int32_t air = -1;         // axle whose air springs keep the ride height, -1 for steel springs
 };
 struct ArbDef { Attach aL, aR, bL, bR; float k = 20e3f; int32_t axle = 0; };  // anti-roll bar, rate at the wheel links [N/m]
 struct CarrierDef {
@@ -64,10 +66,16 @@ struct WheelDef {
   int32_t tire = 0;
   float J = 1.1f;           // spin inertia of wheel, tire and disc
   float brakeMax = 2500, handbrakeMax = 0;     // [N m]
+  v3 pin{0, 0, 1};          // axis it steers about with steerRatio, in the carrier frame
   float steerRatio = 0;     // kinematic steering (solid axle, kart, trailer): fraction of lock, 0 none
 };
 struct SteerAxle { float lockTravel = 0.08f; float ks = 9e5f; float armRatio = 0.14f; v3 dir{0, 1, 0}; };  // rack
 
+struct HitchDef {           // half of a coupling between two vehicles: see hitch.h
+  int32_t type = 0; Attach at;                 // 0 none, 1 ball, 2 fifth wheel
+  float strength = 2e5f, load = 0;             // force that breaks it [N]; weight it is built to carry, or that rests on it [N]
+};
+struct LegDef { Attach at[2]; int32_t n = 0; float k = 0, travel = 0.385f; };      // what an unhitched trailer stands on: feet on the ground, stiffness [N/m], how far they fold up [m]
 struct AeroDef { float cdA = 0.65f, clFront = 0.02f, clRear = 0.02f; v3 cop{-1.3f, 0, 0.6f}; float csA = 2.2f; float xF = 0, xR = -2.7f; };
 
 struct AirLoad { float drag, front, rear, side; };         // drag area, lift areas of the front and rear half, side area [m^2]
@@ -83,9 +91,10 @@ struct Model {
   int diffNode[8] = {-1, -1, -1, -1, -1, -1, -1, -1}; v3 diffAt[8];   // which node holds the differential of each driven axle, -1 on the axle itself
   AirLoad air{};                                           // of the undamaged skin, see Vehicle::airLoad()
   int steerAxles = 0; SteerAxle steer[4];
+  HitchDef hitch, drawbar; LegDef legs;                    // for towing, for being towed, and to stand on without a towing vehicle
   AeroDef aero; DriverDef driver; PowertrainDef pt; Powertrain power;
   v3 boundsLo{-4, -1, 0}, boundsHi{1, 1, 1.5f};
-  float totalMass = 0, wheelbase = 2.7f;
+  float totalMass = 0, wheelbase = 2.7f; bool levels = false;   // some struts are air springs that level themselves
   explicit Model(const Allocator& a) : al(a), carriers(&al), wheels(&al), tires(&al), links(&al), sliders(&al), bushes(&al), struts(&al), arbs(&al), frame(&al) {}
 };
 
@@ -108,7 +117,7 @@ struct Telemetry {                                         // refreshed every st
   float power, ax, ay, az;                                 // crank power [W]; body-frame proper acceleration [m/s^2]
   float contactForce;                                      // body contact force this step [N]
   int32_t contacts;
-  v3 contactPoint;
+  v3 contactPoint, hitchForce;                             // hitchForce: of the towing vehicle on this one [N]
 };
 
 constexpr int kMaxPresses = 192, kMaxOwnPresses = 128;
@@ -140,6 +149,7 @@ struct VehicleState {                                      // one memcpy-able bl
   double budget[kMaxWheels];                               // most energy a carrier that has come off may leave the ground with [J], from world height 0
   v3 boxLo, boxHi;                                         // bounds of the whole car in the last step
   uint8_t skinMarks;                                       // whether any point of the skin touched something
+  int32_t tows, towedBy; float legs; int32_t release; v3 seat;      // slot + 1 of the vehicle behind and in front, 0 for none; landing legs of a trailer: 0 raised, 1 down; whether to let go once they are down; how far the halves still are apart, in the axes of the front vehicle
   float quiet; Controls held; int32_t asleep;              // how long nothing has moved [s]; the controls meanwhile; whether the car sleeps
   WheelLoad ground[kMaxWheels];                            // what the tires asked of the driveline when it was last awake
   BodyState& chassis() { return cl[0].b; }
@@ -155,7 +165,7 @@ struct BodyPush { int32_t body; v3 f, t; };                // impulse and angula
 struct LinkState { float L0, made; int32_t broken; };      // length now and when it was made
 struct SliderState { float off[2]; int32_t broken; };      // how far the strut is bent [m]
 struct BushState { v3 off, turn; int32_t broken; };        // permanent displacement [m] and rotation
-struct StrutState { int32_t broken; float free, set; };    // set: permanent change of length [m]
+struct StrutState { int32_t broken; float free, set, low; };    // set: permanent change of length [m]; low: how much an air spring has sagged lately [m]
 
 // One scalar spring-damper row acting on up to four bodies.
 // The part of a turning rate or torque that is not about the axle. A wheel turns freely on its carrier, so its contact patch neither
@@ -243,9 +253,9 @@ struct Vehicle {
   // is kMax + kStrayMax * part + index for those.
   struct Around { TriSoup soup; d3 c; v3 h{-1, -1, -1}; bool dense = false; };      // dense: see gatherWorld()
   static constexpr int kStrayMax = 48, kFarMax = 256;
-  Around around; Array<Around> stray; Array<int16_t> strayPt, farPt; Array<uint8_t> farOut; Array<v3> farAt; Array<uint8_t> skinOff; float strayR[kMaxClusters]; Tri* tris = nullptr; int nTris = 0;
+  Around around; Array<Around> stray; Array<int16_t> strayPt, farPt; Array<uint8_t> farOut; Array<v3> farAt; Array<uint8_t> skinOff; float strayR[kMaxClusters], strayArea[kMaxClusters]; Tri* tris = nullptr; int nTris = 0;
   // Pieces of one or two nodes that have come off, by equation block: mass, 0 for everything else; and what the ground pressed on them in this step [N s].
-  struct Lump { float mass, load; }; Array<Lump> lump; void scrape(); v3 momentum(int carrier) const; void calmLoose(const World& w);     // strayPt: nodes, and skin points as -1 - i, that belong to such clusters
+  struct Lump { float mass, load, area; }; Array<Lump> lump; void scrape(); v3 momentum(int carrier) const; void calmLoose(const World& w);     // strayPt: nodes, and skin points as -1 - i, that belong to such clusters
   Controls controls; Assists assists;
   v3 pushF{0, 0, 0}, pushT{0, 0, 0};                       // force and torque the host applies to the chassis at its centre of mass [N], [N m]
   bool sleepless = false;                                  // never sleeps (tests)
@@ -279,7 +289,7 @@ struct Vehicle {
   void addWrench(int b, v3 f, v3 t);
   Body3 bodyOf(int node) const; v3 nodeAt(int node) const; Joint onNode(int node, v3 X) const; Joint jointAt(const Attach& a) const; void spinAt(const Attach& a, quat& q, v3& w) const; m3 axesAt(const Attach& a) const;
   // Suspension (suspension.cpp).
-  void beginSuspension(); void finishSuspension(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); void rubJoints(); double suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
+  void beginSuspension(); void finishSuspension(); void levelAir(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); void rubJoints(); double suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
   void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
   bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
   // Consequences (damage.cpp).
@@ -290,7 +300,7 @@ struct Vehicle {
   // Contacts (contact.cpp).
   void placeBox(v3 lo, v3 hi); void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); bool touchAlone(const World& w, int id);
   v3 nearest(const World& w, int id, const TriSoup& soup, float r, int& hit, float& gap, int& next, float& gap2) const; bool touchAt(const World& w, int id, v3 p, float r, int first, int hit, float gap, int next, float gap2);
-  bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
+  bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void touchLegs(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
   Contact* newContact(ContactKind kind, int id, v3 n, v3 at); void rest(Contact& c, float distance, float* pressed) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const; v3 holdTriangle(const SkinTri& t, const float w[3], v3 p, ContactSide& side) const;
   float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }
   float paneLeft(int i) const { const int p = m->frame.skin[i].panel; return isPane(p) && s->glass >> p & 1 ? 0.15f : 1.0f; }   // what a broken pane still resists

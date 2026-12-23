@@ -1,0 +1,14 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Dune Hopper",
+  "style": "buggy",
+  "mass": 790,
+  "dimensions": { "length": 3.35, "width": 1.95, "height": 1.65, "wheelbase": 2.45, "frontOverhang": 0.42, "track": [1.62, 1.62], "clearance": 0.30 },
+  "weight": { "front": 0.41, "cgHeight": 0.58 },
+  "front": { "suspension": "double-wishbone", "tire": "235/75R15", "compound": "off-road", "pressure": 110, "frequency": 1.35, "bump": 0.18, "droop": 0.16 },
+  "rear": { "suspension": "trailing-arm", "tire": "255/75R15", "compound": "off-road", "pressure": 110, "frequency": 1.5, "bump": 0.20, "droop": 0.18 },
+  "engine": { "type": "petrol", "power": 118, "torque": 172, "redline": 7400, "position": "rear" },
+  "gearbox": { "type": "manual", "gears": [3.4, 2.1, 1.45, 1.08, 0.85] },
+  "differentials": { "rear": "locked" },
+  "steering": { "lock": 38, "ratio": 12 }
+}
