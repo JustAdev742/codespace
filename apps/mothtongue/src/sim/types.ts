@@ -139,6 +139,7 @@ export type PersonState =
   | 'shout'
   | 'believe'
   | 'errand'
+  | 'fetch'
   | 'flee'
   | 'gone'
   | 'return'
@@ -164,6 +165,10 @@ export interface Person {
   kind: PersonKind;
   weapon: Weapon;
   armed: boolean;
+  /** Where it is lying, if it was let go of. */
+  lost: { x: number; z: number } | null;
+  /** Whoever they are hiding behind. */
+  behind: number | null;
   pos: Vec3;
   vel: Vec3;
   yaw: number;
@@ -367,6 +372,8 @@ export type SimEvent =
   | { type: 'tell'; who: number; attack: AttackKind }
   | { type: 'lunge'; who: number; attack: AttackKind }
   | { type: 'thump'; who: number }
+  /** All of them, together, one step nearer. */
+  | { type: 'tramp'; n: number }
   | { type: 'jostle'; who: number; by: number }
   | { type: 'rout'; who: number; hero: number; left: number }
   | { type: 'topple'; prop: string; who: number | null }

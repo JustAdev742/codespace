@@ -50,7 +50,7 @@ export class Eye {
   /** How far the camera has tilted up from her to fit it in. */
   private crane = 0;
   /** How far it has stepped aside from where it was put, for want of room. */
-  private swing = 0;
+  swing = 0;
   private aside = 0;
   /** How much the mouse has moved lately. A hand resting on one is never quite still. */
   private fidget = 0;
@@ -243,6 +243,11 @@ export class Eye {
       this.soft = Math.min(this.focus * 0.36, 0.85 * Math.hypot(this.pos.x - this.at.x, this.pos.z - this.at.z));
     }
     this.started = true;
+  }
+
+  /** Whether somebody has hold of it. */
+  get held(): boolean {
+    return this.idle < 0.3;
   }
 
   /** The way the picture faces, which is where the player put it unless there was something in the way. */

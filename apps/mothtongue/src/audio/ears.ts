@@ -391,6 +391,13 @@ export class Ears {
           this.start(wood ? 'board' : 'step', { gain: wood ? 0.42 : 0.3, rate: 0.95 + 0.1 * ((this.count % 7) / 7) });
         } else if (this.spare('steps', 0.045)) this.there('step', them(e.id), 0.3, { carry: 4, rate: 0.86 + 0.04 * (e.id % 6), echo: 0 });
         break;
+      case 'tramp':
+        // Twelve pairs of boots that have agreed on something, and each time a little more of it.
+        world.people.forEach((p, i) => {
+          if (p.state !== 'gone' && i % 2 === e.n % 2) this.there('land', p.pos, 0.36 + 0.08 * e.n, { carry: 9, rate: 0.78 + 0.05 * (i % 5), wait: 0.011 * ((i * 5) % 6), echo: 0.16 });
+        });
+        this.start('stamp', { gain: 0.3 + 0.1 * e.n, rate: 0.8, echo: 0.3 });
+        break;
       case 'power':
         this.power(e.act, me);
         break;

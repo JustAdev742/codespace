@@ -1,9 +1,10 @@
 // The field above Slubwater, one night after harvest: what stands where, and who is standing round it.
 
 import { CRIES } from './cries.ts';
-import { HERALD, RECRUITS } from './folk.ts';
+import { BRAM, HERALD, NAN, RECRUITS } from './folk.ts';
 import { Rng } from './rng.ts';
 import type { CryId, Hero, Person, Prop, Solid, World } from './types.ts';
+import { pushOut } from './solids.ts';
 import { DEG, bend, clamp, forward, smooth, v3, yawTo } from './vec.ts';
 
 /** Bearing and height of the moon. Low enough to sit behind the shoulders of someone on a hay wain. */
@@ -47,7 +48,9 @@ export const ROAD: readonly { readonly x: number; readonly z: number }[] = bend(
 export const HAY_TOP = 1.95;
 /** What is left to stand on once the hay has burned. */
 export const WAIN_BED = 1.12;
-const START = { x: 3.7, z: 1.9 };
+export const START = { x: 3.7, z: 1.9 };
+/** Straight out from the fire, through her. */
+export const AWAY = yawTo(PLACE.fire, START);
 
 /** The lie of the land. Gentle inside the walls; outside, it falls to the river and climbs to the hills. */
 export function ground(x: number, z: number): number {
@@ -181,6 +184,8 @@ export function makePerson(id: number, kind: Person['kind'], x: number, z: numbe
     kind,
     weapon: f.weapon,
     armed: true,
+    lost: null,
+    behind: null,
     pos: v3(x, ground(x, z), z),
     vel: v3(),
     yaw: yawTo({ x, z }, START),
@@ -211,20 +216,46 @@ export function makePerson(id: number, kind: Person['kind'], x: number, z: numbe
 export function bonfire(seed: number, heroes = 1): World {
   const rng = new Rng(seed);
   const people: Person[] = [];
-  // Two ragged ranks in a half circle to the east of the fire, so the first knot is a step away.
+  // Two ragged ranks in a half circle, with the fire at the open end of it, so the first knot is a step away.
+  // Nobody is straight in front of her: that is where whoever is watching stands.
   const order = rng.shuffle(RECRUITS.map((_, i) => i));
+  // The biggest of them and the crossest of them are always in the middle, one to each side of that.
+  const middle = rng.shuffle([BRAM, NAN]);
+  middle.forEach((id, i) => {
+    const was = order.indexOf(id);
+    const there = order[2 + i] as number;
+    order[2 + i] = id;
+    order[was] = there;
+  });
+  const solids = solidsOfField();
   order.forEach((id, i) => {
-    const front = i < 7;
-    const n = front ? 7 : 5;
-    const k = front ? i : i - 7;
-    const a = 90 * DEG + (k / (n - 1) - 0.5) * (front ? 172 : 130) * DEG + rng.range(-0.05, 0.05);
+    if (i === 2 || i === 3) {
+      const m = i === 2 ? 1 : -1;
+      const spot = (on: number, side: number): { x: number; z: number } => ({
+        x: START.x + Math.sin(AWAY) * on - Math.cos(AWAY) * side * m,
+        z: START.z + Math.cos(AWAY) * on + Math.sin(AWAY) * side * m,
+      });
+      const from = spot(4.75 + rng.range(-0.1, 0.1), 1.66);
+      people[id] = { ...makePerson(id, 'recruit', from.x, from.z), seat: spot(4.1, 1.42 + rng.range(-0.1, 0.1)), settle: rng.range(1.5, 4) };
+      return;
+    }
+    const front = i < 6;
+    const a = AWAY + ((i % 6) / 5 - 0.5) * (front ? 172 : 130) * DEG + rng.range(-0.05, 0.05);
     const r = (front ? 7.6 : 9.9) + rng.range(-0.5, 0.5);
     const x = START.x * 0.45 + Math.sin(a) * r;
     const z = START.z * 0.45 + Math.cos(a) * r;
-    people[id] = makePerson(id, 'recruit', x, z);
+    const p = makePerson(id, 'recruit', x, z);
+    // And this is where they mean to be in three steps' time.
+    const near = front ? 4.5 + rng.range(-0.25, 0.25) : 6.4 + rng.range(-0.4, 0.4);
+    const to = v3(START.x + Math.sin(a) * near, 0, START.z + Math.cos(a) * near);
+    to.y = ground(to.x, to.z);
+    pushOut({ solids }, to, 0.8);
+    p.seat = { x: to.x, z: to.z };
+    p.settle = rng.range(1.5, 4);
+    people[id] = p;
   });
   const crew: Hero[] = [];
-  for (let i = 0; i < heroes; i++) crew.push(makeHero(i, START.x, START.z + i * 1.6, 90 * DEG));
+  for (let i = 0; i < heroes; i++) crew.push(makeHero(i, START.x, START.z + i * 1.6, AWAY));
   return {
     seed,
     rng,
@@ -238,7 +269,7 @@ export function bonfire(seed: number, heroes = 1): World {
     heroes: crew,
     people,
     props: props(rng),
-    solids: solidsOfField(),
+    solids,
     blows: [],
     burning: [],
     ground,
@@ -250,7 +281,7 @@ export function bonfire(seed: number, heroes = 1): World {
     heraldDue: Infinity,
     dull: 0,
     still: 0,
-    nextBlow: 4.2,
+    nextBlow: 6.2,
     nextKnots: 0,
     nextTalk: 0.6,
     nextWord: 0,

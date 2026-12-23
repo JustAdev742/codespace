@@ -1,10 +1,12 @@
 // The crowd. They keep a ragged ring, push each other forward, get in each other's way, and believe things.
 
-import { courage, emit, jostle, knock, outOfIt, rout, say, scare, setState, standing } from './harm.ts';
+import { BELIEF_TIME } from './cries.ts';
+import { ANSEL, BRAM, DUNSTAN, HOB, MAUD, NAN, NOB, PERKIN, WILF } from './folk.ts';
+import { aloud, courage, emit, fumble, jostle, knock, outOfIt, rout, say, scare, setState, standing } from './harm.ts';
 import { hurt } from './hero.ts';
 import { eyeOf } from './knots.ts';
 import { glimpse } from './glimpse.ts';
-import { ALONE, BACK_AGAIN, BEATEN, CHARGE_YELL, LAST_YELL, MISSED, TAUNT, take } from './lines.ts';
+import { ALONE, BACK_AGAIN, BEATEN, CHARGE_YELL, LAST_YELL, MISSED, SHIELD, SHIELD_OF, TAUNT, take } from './lines.ts';
 import { mightOf, topple } from './powers.ts';
 import { clear, floorAt, keepIn, pushOut } from './solids.ts';
 import type { AttackKind, Hero, Person, World } from './types.ts';
@@ -16,6 +18,12 @@ const BACK_OFF = 2.7;
 const SCRAMBLE = 4.4;
 const FLEE = 5.7;
 const RADIUS = 0.34;
+/** How long it takes them all to take one step, before anything has started. */
+export const TRAMP = 0.95;
+/** How long somebody jumps for. */
+export const JUMP = 0.42;
+/** Who each of them gets behind when it comes to it. Bram is the biggest man there. Nan is not. */
+const REFUGE: Partial<Record<number, number>> = { [BRAM]: NAN, [NOB]: HOB, [WILF]: DUNSTAN, [ANSEL]: MAUD, [PERKIN]: BRAM };
 
 const BLOWS: Record<AttackKind, { wind: number; bite: number; after: number; range: number; reach: number }> = {
   thrust: { wind: 0.56, bite: 0.17, after: 0.72, range: 2.5, reach: 1.45 },
@@ -129,7 +137,7 @@ export function sendSomeone(world: World, dt: number): void {
   let best: Person | null = null;
   let bestScore = Infinity;
   for (const p of crowd) {
-    if (p.state !== 'watch' || p.belief || p.errand) continue;
+    if (p.state !== 'watch' || p.belief || p.errand || p.lost) continue;
     const h = nearestHero(world, p);
     if (h.state === 'down' || h.state === 'rise') continue;
     // Somebody with a perfect view of a knot she is standing on is too busy staring.
@@ -170,7 +178,7 @@ function swingAt(world: World, p: Person, h: Hero): boolean {
   if (h.cry?.id === 'arms' && h.cry.strength >= 3 && p.belief) return false;
   if (h.cry?.id === 'arms' && h.cry.strength >= 4) {
     // Somebody else's hand has already got hold of it.
-    p.armed = false;
+    fumble(p);
     knock(p, -f.x, -f.z, 5, 'toss', 4.6);
     scare(world, p, 0.3, h);
     emit(world, { type: 'power', hero: h.id, cry: 'arms', act: 'catch' });
@@ -246,11 +254,23 @@ function watch(world: World, p: Person, dt: number): void {
     walkTo(world, p, h.pos.x + Math.sin(f) * r, h.pos.z + Math.cos(f) * r, 2.4, dt);
     return;
   }
+  if (p.lost && world.phase === 'fight') {
+    setState(p, 'fetch');
+    return;
+  }
   if (d < 3.9 && h.state !== 'ring') {
     const a = yawTo(h.pos, p.pos);
     const v = BACK_OFF * clamp((4.4 - d) / 1.4, 0.3, 1);
     steer(p, Math.sin(a) * v, Math.cos(a) * v, 14, dt);
     p.seat = null;
+    return;
+  }
+  if (world.phase === 'cornered') {
+    // In they come: all of them, together, a step at a time.
+    const beat = Math.max(0, Math.sin((world.phaseT / TRAMP) * Math.PI * 2));
+    if (p.seat && !world.waiting && flat(p.pos, p.seat) > 0.12) walkTo(world, p, p.seat.x, p.seat.z, 4.4 * beat * beat, dt);
+    else steer(p, 0, 0, 20, dt);
+    p.settle = Math.max(p.settle, 1);
     return;
   }
   if (p.seat) {
@@ -314,6 +334,62 @@ function attack(world: World, p: Person, dt: number): void {
   }
 }
 
+/** How long ago somebody started believing it. */
+export const sinceBelief = (world: World, p: Person): number => (p.belief ? BELIEF_TIME - (p.belief.until - world.t) : Infinity);
+
+/** Gets behind somebody, if this is one of those who would and there is anybody left to get behind. */
+function cower(world: World, p: Person, h: Hero, dt: number): boolean {
+  const first = REFUGE[p.id];
+  if (first === undefined) return false;
+  const fit = (q: Person | undefined): q is Person => q !== undefined && q !== p && q.kind === 'recruit' && q.behind !== p.id && (q.state === 'believe' || q.state === 'watch') && flat(q.pos, p.pos) < 7.5 && flat(q.pos, h.pos) > 2.6;
+  let it = world.people.find((q) => q.id === p.behind);
+  if (!fit(it)) {
+    it = world.people.find((q) => q.id === first);
+    if (!fit(it)) it = world.people.filter((q) => fit(q) && REFUGE[q.id] === undefined).sort((a, b) => flat(a.pos, p.pos) - flat(b.pos, p.pos))[0];
+    if (!it) {
+      p.behind = null;
+      return false;
+    }
+    p.behind = it.id;
+  }
+  const d = flat(it.pos, h.pos) || 1;
+  const x = it.pos.x + ((it.pos.x - h.pos.x) / d) * 0.78;
+  const z = it.pos.z + ((it.pos.z - h.pos.z) / d) * 0.78;
+  const left = walkTo(world, p, x, z, SCRAMBLE, dt);
+  if (left < 0.6 && !p.landed) {
+    p.landed = true;
+    const shield = it;
+    // Whoever it is has something to say about that.
+    if (shield.hush <= 0) aloud(world, 1.1, () => say(world, shield.id, SHIELD_OF.find(([a, b, l]) => a === shield.id && b === p.id && (a !== BRAM || shield.behind === NAN) && !world.used.has(l) && world.used.add(l))?.[2] ?? take(world, SHIELD, shield.id), 'talk'));
+  }
+  return true;
+}
+
+/** Goes back for what they dropped, now that there is nobody burning in the way. */
+function fetch(world: World, p: Person, dt: number): void {
+  const at = p.lost;
+  if (!at) {
+    setState(p, 'watch');
+    return;
+  }
+  if (p.landed) {
+    // Bending down for it.
+    steer(p, 0, 0, 24, dt);
+    if (p.st > 0.3) p.armed = true;
+    if (p.st > 0.6) {
+      p.lost = null;
+      setState(p, 'watch');
+    }
+    return;
+  }
+  const left = walkTo(world, p, at.x, at.z, 3.4, dt);
+  if (left > 0.6) face(p, at, 10, dt);
+  if (left < 0.5 || p.st > 6) {
+    p.landed = true;
+    p.st = 0;
+  }
+}
+
 /** Frightened out of their wits, and still not quite able to leave. */
 function believe(world: World, p: Person, dt: number): void {
   const h = heroOf(world, p);
@@ -327,6 +403,11 @@ function believe(world: World, p: Person, dt: number): void {
   // Just looking at it costs something.
   scare(world, p, 0.012 * k * dt, h);
   if (p.state !== 'believe') return;
+  if (sinceBelief(world, p) < JUMP) {
+    steer(p, 0, 0, 7, dt);
+    return;
+  }
+  if (d > 3.6 && cower(world, p, h, dt)) return;
   const safe = 4.6 + 2.6 * k;
   if (d > safe) {
     steer(p, 0, 0, 12, dt);
@@ -367,6 +448,11 @@ function flee(world: World, p: Person, dt: number): void {
 
 function lastMan(world: World, p: Person, dt: number): void {
   const h = heroOf(world, p);
+  if (p.lost) {
+    // He would like it understood that he had only put it down.
+    setState(p, 'fetch');
+    return;
+  }
   if (p.state === 'watch') {
     face(p, h.pos, 8, dt);
     const d = flat(p.pos, h.pos);
@@ -390,7 +476,7 @@ export function beginLast(world: World): void {
   p.nerve = 0.74;
   p.errand = null;
   if (p.belief) p.belief.until = Math.min(p.belief.until, world.t + 0.8);
-  if (['watch', 'believe', 'approach', 'windup', 'awed', 'errand', 'return'].includes(p.state)) setState(p, 'watch', 2.6);
+  if (['watch', 'believe', 'approach', 'windup', 'awed', 'errand', 'fetch', 'return'].includes(p.state)) setState(p, 'watch', 2.6);
   else p.hold = Math.max(p.hold, 0);
   p.hush = 0;
   emit(world, { type: 'last', who: p.id });
@@ -506,6 +592,9 @@ export function stepPerson(world: World, p: Person, dt: number): void {
       }
       break;
     }
+    case 'fetch':
+      fetch(world, p, dt);
+      break;
     case 'return': {
       const left = walkTo(world, p, h.pos.x, h.pos.z, 3.4, dt);
       face(p, h.pos, 6, dt);
@@ -577,7 +666,7 @@ export function stepPerson(world: World, p: Person, dt: number): void {
 }
 
 /** States in which somebody's feet are their own. */
-const ON_FOOT = new Set<Person['state']>(['watch', 'approach', 'believe', 'awed', 'errand', 'return', 'flee', 'released', 'leave']);
+const ON_FOOT = new Set<Person['state']>(['watch', 'approach', 'believe', 'awed', 'errand', 'fetch', 'return', 'flee', 'released', 'leave']);
 
 /** Walked into a corner. Back out of it by whichever side is clear. */
 function wayRound(world: World, p: Person): void {

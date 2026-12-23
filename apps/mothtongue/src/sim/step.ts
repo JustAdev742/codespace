@@ -4,7 +4,8 @@ import { stepHero } from './hero.ts';
 import { sendForHerald, stepHerald } from './herald.ts';
 import { updateKnots } from './knots.ts';
 import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, TELLING, TELLING_PLAIN, WHICH_BIT, take } from './lines.ts';
-import { beat, beginLast, chatter, elbowRoom, gather, sendSomeone, stepPerson } from './people.ts';
+import { START } from './bonfire.ts';
+import { TRAMP, beat, beginLast, chatter, elbowRoom, gather, sendSomeone, stepPerson } from './people.ts';
 import { updateBlows, updateBurning } from './powers.ts';
 import { DT, type Hero, type Intent, type Person, type World } from './types.ts';
 import { approach, flat } from './vec.ts';
@@ -48,6 +49,9 @@ function wind(world: World, dt: number): void {
   emit(world, { type: 'gust', x: w.x, z: w.z });
 }
 
+/** How long they leave her standing there before one of them has to do something, and how many steps they take first. */
+const CORNERING = 6;
+const STEPS = 3;
 /** How long after he is let go the first of it reaches the next town. */
 export const HEARD = 6.6;
 /** How long the last of them sit up when there is nothing to sit up for. */
@@ -125,9 +129,13 @@ function script(world: World, dt: number): void {
         if (p && !outOfIt(p) && ['watch', 'approach', 'recover', 'awed'].includes(p.state)) say(world, who, text, 'talk');
       }
     });
-    if (world.phase === 'cornered' && (world.t > 4 || world.cries > 0)) {
-      world.phase = 'fight';
-      world.phaseT = 0;
+    if (world.phase === 'cornered') {
+      const n = Math.floor(world.phaseT / TRAMP + 0.58);
+      if (n > Math.floor(before / TRAMP + 0.58) && n <= STEPS) emit(world, { type: 'tramp', n });
+      if (world.t > CORNERING || world.cries > 0 || standing(world).length < 6 || world.heroes.some((h, i) => Math.hypot(h.pos.x - START.x, h.pos.z - START.z - i * 1.6) > 2.6)) {
+        world.phase = 'fight';
+        world.phaseT = 0;
+      }
     }
   }
 

@@ -373,7 +373,8 @@ export class Show {
         l.color.copy(told.light.color);
         l.intensity = told.light.power * 13;
         // Off to one side, somebody is holding a lamp for her face to be seen by.
-        this.lamp += ((this.staged ? 1 : 0) - this.lamp) * (this.staged ? 1 : 1 - Math.exp(-dt * 3));
+        const posed = this.staged !== null || this.posing;
+        this.lamp += ((posed ? 1 : 0) - this.lamp) * (posed ? 1 : 1 - Math.exp(-dt * 3));
         if (this.lamp > 0.01) {
           const k = this.lamp / (1 + told.light.power * 3);
           this.spot.subVectors(this.cam.position, l.position).setY(0).normalize();
@@ -415,6 +416,7 @@ export class Show {
       l.intensity = 4.2;
     }
     const h = world.heroes[0];
+    this.hoop.away = this.staged !== null || this.turning;
     this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
     this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
     this.fx.update(world, slow, dt);
@@ -447,12 +449,16 @@ export class Show {
 
   private staged: Take | null = null;
   private lamp = 0;
+  /** She is having her picture taken for the title. */
+  posing = false;
+  /** The camera is on its way round to her, and nothing should be put in front of it yet. */
+  turning = false;
 
   /** A picture has been set up: anything that would only get in the way of it is taken out, between one frame and the next. */
   stage(take: Take | null): void {
     if (take === this.staged) return;
     this.staged = take;
-    this.gold.staged = this.hoop.away = take !== null;
+    this.gold.staged = take !== null;
     this.settled = false;
   }
 

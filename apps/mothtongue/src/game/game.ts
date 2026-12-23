@@ -10,11 +10,12 @@ import { mixed } from '../render/stuff.ts';
 import { Title } from '../render/title.ts';
 import { HERALD, RECRUITS } from '../sim/folk.ts';
 import type { SimEvent, World } from '../sim/types.ts';
-import { clamp, lerp, smooth } from '../sim/vec.ts';
+import { AWAY, START, ground } from '../sim/bonfire.ts';
+import { clamp, forward, lerp, rightOf, smooth, wrap } from '../sim/vec.ts';
 import { Captions } from '../ui/captions.ts';
 import { handsCard } from '../ui/hands.ts';
-import { Menu, type Page } from '../ui/menu.ts';
-import { INK, LINEN, tape, weave } from '../ui/sewn.ts';
+import { Menu, capSize, type Page } from '../ui/menu.ts';
+import { LINEN, PALE, bare, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
@@ -22,23 +23,45 @@ import { makeCast } from './cast.ts';
 import { Night } from './night.ts';
 import { Show, type Shot } from './show.ts';
 
+/** How long it takes the camera to come round behind her when the night begins. */
+const ROUND = 3;
+
 export type Stage = 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
 
 /** Sharpness gives way before smoothness does. */
 const SHARP = [1, 0.85, 0.72, 0.6] as const;
 
-const mixShot = (a: Shot, b: Shot, k: number): Shot => ({
-  pos: { x: lerp(a.pos.x, b.pos.x, k), y: lerp(a.pos.y, b.pos.y, k), z: lerp(a.pos.z, b.pos.z, k) },
-  look: { x: lerp(a.look.x, b.look.x, k), y: lerp(a.look.y, b.look.y, k), z: lerp(a.look.z, b.look.z, k) },
-  fov: lerp(a.fov, b.fov, k),
-  focus: lerp(a.focus, b.focus, k),
-});
-
-/** Out among them, looking back at what they are looking at. */
+/** Out among them, looking at what they are looking at: somebody standing in front of a fire, exactly in front of it. */
 export function titleShot(t: number): Shot {
-  const pos = { x: 4.4 + 0.35 * Math.sin(t * 0.11), y: 1.5 + 0.05 * Math.sin(t * 0.23), z: 9.8 };
-  const look = { x: 2.75, y: 2.75, z: 0 };
-  return { pos, look, fov: FOV, focus: Math.hypot(pos.x - 3.7, pos.z - 1.9) };
+  const f = forward(AWAY);
+  const s = rightOf(AWAY);
+  const back = 8;
+  const side = 0.12 * Math.sin(t * 0.17);
+  const x = START.x + f.x * back + s.x * side;
+  const z = START.z + f.z * back + s.z * side;
+  const y = ground(x, z) + 1.35 + 0.025 * Math.sin(t * 0.23);
+  return { pos: { x, y, z }, look: { x: START.x, y: y + back * 0.026, z: START.z }, fov: 33, focus: back, soft: 3 };
+}
+
+/** Between two of them, up to her, and round to where she can see what they are standing in front of. It was only ever behind her. */
+function round(from: Shot, eye: Eye, k: number): Shot {
+  const polar = (p: { x: number; z: number }): { a: number; r: number } => ({ a: Math.atan2(p.x - eye.at.x, p.z - eye.at.z), r: Math.hypot(p.x - eye.at.x, p.z - eye.at.z) });
+  const a = polar(from.pos);
+  const b = polar(eye.pos);
+  const near = smooth(k / 0.42);
+  const turn = smooth((k - 0.24) / 0.76);
+  // Whichever way it is going to have to stand in the end.
+  let sweep = wrap(b.a - a.a);
+  if (Math.abs(sweep) > Math.PI * 0.92 && Math.sign(sweep) !== Math.sign(eye.swing || sweep)) sweep -= Math.sign(sweep) * Math.PI * 2;
+  const ang = a.a + sweep * turn;
+  const far = lerp(lerp(a.r, 4.3, near), b.r, turn);
+  return {
+    pos: { x: eye.at.x + Math.sin(ang) * far, y: lerp(from.pos.y, eye.pos.y, turn) + 0.25 * Math.sin(turn * Math.PI), z: eye.at.z + Math.cos(ang) * far },
+    look: { x: lerp(from.look.x, eye.look.x, turn), y: lerp(from.look.y, eye.look.y, near), z: lerp(from.look.z, eye.look.z, turn) },
+    fov: lerp(from.fov, eye.fov, near),
+    focus: lerp(far, eye.focus, turn),
+    soft: lerp(1.4, eye.soft, turn),
+  };
 }
 
 /** Nights on which nobody walks in front of the title. The first is the first anybody plays. */
@@ -95,7 +118,7 @@ export class Game {
     const h1 = document.createElement('h1');
     h1.className = 'sr';
     h1.textContent = 'Mothtongue';
-    this.motto.style.cssText = 'position:fixed;left:50%;top:0;margin:0;transform:translateX(-50%);opacity:0;transition:opacity .9s ease;z-index:3;pointer-events:none';
+    this.motto.style.cssText = 'position:fixed;left:50%;margin:0;transform:translateX(-50%);opacity:0;transition:opacity .9s ease;z-index:3;pointer-events:none';
     this.motto.setAttribute('aria-label', 'You are what they say you are.');
     this.input = new Input(c);
     this.words = new Captions((id) => (id < 0 ? 'Her' : ([...RECRUITS, HERALD][id]?.name ?? '')));
@@ -190,6 +213,7 @@ export class Game {
     night.again(this.seed, true);
     this.sound.again();
     night.shot = () => titleShot(this.t);
+    show.posing = show.turning = true;
     this.album.clear();
     this.words.clear();
     this.input.live = false;
@@ -200,11 +224,12 @@ export class Game {
     this.menu.open(this.front());
   }
 
+  /** Straight on to the picture, over the tapes: it isn't something to press. */
   private sewMotto(): void {
-    const size = Math.max(14, Math.min(30, innerHeight * 0.0235));
-    const c = tape(['You are what they say you are.'], { size, thread: INK, padX: size * 1.2 }, Math.min(2, devicePixelRatio), 21);
+    const size = capSize() * 1.12;
+    const c = bare([{ text: 'You are what they say you are.', size, thread: PALE }], Math.min(2, devicePixelRatio), 21);
     this.motto.replaceChildren(c);
-    this.motto.style.top = `${innerHeight * 0.462}px`;
+    this.motto.style.bottom = `${innerHeight * 0.032 + capSize() * 2.62}px`;
   }
 
   // ------------------------------------------------------------------ pages
@@ -212,7 +237,7 @@ export class Game {
   private front(first = 0): Page {
     return {
       name: 'Mothtongue',
-      at: 'low',
+      at: 'foot',
       across: true,
       first,
       items: [
@@ -288,12 +313,18 @@ export class Game {
     if (!night) return;
     this.hold();
     night.world.waiting = false;
+    if (this.show) this.show.posing = false;
     this.opened = 0;
     const from = titleShot(this.t);
-    night.shot = (eye: Eye) => {
-      const k = smooth(this.opened / 1.9);
+    let k = 0;
+    night.shot = (eye: Eye, dt: number) => {
+      const w = night.world;
+      // Anybody who has seen it before can be on their way.
+      const keen = Math.hypot(night.hero.vel.x, night.hero.vel.z) > 0.6 || w.cries > 0 || night.hero.state !== 'move' || eye.held;
+      k = Math.min(1, k + (dt / ROUND) * (keen ? 2.6 : 1));
       if (k >= 1) night.shot = null;
-      return mixShot(from, eye, k);
+      if (this.show) this.show.turning = k < 0.86;
+      return round(from, eye, k);
     };
     this.to('play');
   }

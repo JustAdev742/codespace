@@ -235,6 +235,23 @@ export const CATCH: Record<CryId, readonly Line[]> = {
   ],
 };
 
+/** From somebody who has just found somebody else behind them. */
+export const SHIELD: readonly Line[] = [
+  'Don’t stand behind *me!*',
+  'Get your own one!',
+  'That’s my *collar!*',
+  'Is that you breathing?',
+  'I’m not a *door!*',
+];
+/** Who is in front, who is behind, and what the one in front has to say about it. */
+export const SHIELD_OF: readonly (readonly [number, number, string])[] = [
+  [NAN, BRAM, 'Bram. *Bram.* You stick out both sides.'],
+  [DUNSTAN, WILF, 'I’m eighty-one, Wilf. I won’t stop *much*.'],
+  [MAUD, ANSEL, 'In *front* of me, Ansel. The front is the other one.'],
+  [HOB, NOB, 'I was going to hide behind *you!*'],
+  [BRAM, PERKIN, 'There’s no room, Perkin. I’m behind Nan.'],
+];
+
 export const DOUBT: readonly Line[] = [
   '…Hang on.',
   'It’s a coat.',
@@ -440,6 +457,8 @@ export function everyLine(): string[] {
     pool.forEach(add);
   for (const byCry of [TRUTH_OF, ASTONISHED, TELLING]) out.push(...Object.values(byCry));
   Object.values(CATCH).forEach((pool) => pool.forEach(add));
+  SHIELD.forEach(add);
+  SHIELD_OF.forEach(([, , l]) => out.push(l));
   out.push(PEDANT, PEDANT_REPLY, LAST_WORD, TELLING_PLAIN, DEAD_TRUTH);
   return out;
 }

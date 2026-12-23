@@ -15,7 +15,7 @@ export interface Page {
   /** Something to look at above the items. */
   top?: HTMLElement;
   back?: () => void;
-  at?: 'low' | 'lower' | 'middle';
+  at?: 'low' | 'lower' | 'middle' | 'foot';
   /** Side by side rather than one under another. */
   across?: boolean;
   first?: number;
@@ -30,6 +30,7 @@ const CSS = `
 .sheet.low { justify-content: flex-end; padding-bottom: 7.5vh; }
 .sheet.lower { justify-content: flex-end; padding-bottom: 2vh; }
 .sheet.middle { justify-content: center; }
+.sheet.foot { justify-content: flex-end; padding-bottom: 3.2vh; }
 .sheet .items { display: flex; flex-direction: column; align-items: center; gap: .55vh; margin: 0; padding: 0; list-style: none; }
 .sheet .items.across { flex-direction: row; gap: 1.4vw; }
 .sheet button, .sheet [role=slider] { position: relative; display: block; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; outline: none; transition: transform .16s cubic-bezier(.2,.9,.3,1.2); touch-action: manipulation; }

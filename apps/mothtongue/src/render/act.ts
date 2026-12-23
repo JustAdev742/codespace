@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { RUN } from '../sim/hero.ts';
+import { JUMP, sinceBelief } from '../sim/people.ts';
 import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, Person, World } from '../sim/types.ts';
 import { clamp, forward, lerp, smooth, yawTo } from '../sim/vec.ts';
@@ -87,6 +88,10 @@ const FOLK: readonly { style: Partial<Style>; stoop: number; crouch: number; jig
   { style: { walk: 1.05, bounce: 0.5, sway: 0.5, wide: 0.85, lift: 0.8 }, stoop: -0.03, crouch: 0, jig: 0.15, hold: 'port' },
 ];
 
+/** What each of the twelve does with themselves when they are frightened, once they have finished jumping. */
+type Fright = 'brace' | 'hug' | 'squint' | 'pray' | 'cheeks' | 'scold' | 'point' | 'shade';
+const FRIGHT: readonly Fright[] = ['brace', 'shade', 'squint', 'pray', 'cheeks', 'scold', 'point', 'point', 'hug', 'cheeks', 'cheeks', 'shade'];
+
 const styleOf = (s: Partial<Style>): Style => ({ walk: 1.1, run: 2.35, lift: 1, bounce: 1, sway: 1, wide: 1.05, toes: 0.2, ...s });
 
 /** Where someone's head is, for being looked at. */
@@ -115,6 +120,125 @@ export class FolkActor {
     this.me = FOLK[id] as (typeof FOLK)[number];
     this.body = new Body(made, mat, styleOf(this.me.style), layer);
     this.face = new Face(id + 3);
+  }
+
+  /** Frightened, in whichever way is theirs. Returns how wide the eyes are, how far the jaw has dropped, and the brow. */
+  private afraid(world: World, p: Person, h: Hero, lookYaw: number, lookPitch: number, dist: number, run: number): [number, number, number] {
+    const b = this.body;
+    const q = b.pose;
+    const t = world.t;
+    const near = clamp((8 - dist) / 5, 0, 1);
+    const tremble = Math.sin(t * 57 + this.seed) * (0.012 + 0.014 * near);
+    const since = sinceBelief(world, p);
+    const cry = h.cry?.id;
+    const phase = b.phase * TURN;
+    if (since < JUMP + 0.1) {
+      // Up goes everything they have got.
+      const k = hump(since, -0.12, JUMP + 0.34);
+      q.snap = 3.2;
+      q.hips(0, 0.07 * k, -0.1 * k, -0.24 * k);
+      q.spine(-0.44 * k, 0.12 * Math.sin(this.seed));
+      q.head(-0.34 * k, lookYaw);
+      q.handL(0.5, 1.1 + 0.24 * k, 0.16, 0.9);
+      if (p.armed) q.shaft(-0.5, 1.02 + 0.2 * k, 0.12, -0.42, 0.86, -0.16, 'right');
+      else q.handR(-0.5, 1.12 + 0.22 * k, 0.16, 0.9);
+      q.feet(0.2, 0.13 * k, 0.2, -0.2, 0.1 * k, 0.1);
+      return [1, 0.66, 1];
+    }
+    q.snap = 1.4;
+    // Something is coming this way.
+    if ((h.state === 'cast' || h.state === 'charge' || h.state === 'burst') && dist < 7) {
+      q.snap = 2.4;
+      q.hips(tremble, -0.26, -0.05, 0.16);
+      q.spine(0.78, 0, tremble);
+      q.head(0.5, lookYaw * 0.4);
+      q.handL(0.13, 0.96, 0.26, 0.9);
+      if (p.armed) q.shaft(-0.2, 0.62, 0.3, -0.2, 0.96, 0.12, 'right');
+      else q.handR(-0.13, 0.96, 0.26, 0.9);
+      return [0, 0.1, 1];
+    }
+    const shield = p.behind === null ? undefined : world.people.find((o) => o.id === p.behind);
+    if (shield && Math.hypot(shield.pos.x - p.pos.x, shield.pos.z - p.pos.z) < 1.4) {
+      // Behind somebody, looking round them.
+      const side = Math.sin(t * 0.9 + this.seed) > 0 ? 1 : -1;
+      const low = this.id === 8 ? 0.33 : 0.15;
+      q.hips(0.13 * side + tremble, -low, 0.02, 0.1);
+      q.spine(0.34, 0, -0.26 * side);
+      q.head(lookPitch - 0.1, lookYaw - 0.1 * side, 0.2 * side);
+      q.handL(0.17, 0.86 - low * 0.4 + tremble, 0.44, 0.5);
+      if (p.armed) q.shaft(-0.3, 0.66, 0.06, -0.12, 1, -0.1, 'right');
+      else q.handR(-0.17, 0.86 - low * 0.4 - tremble, 0.44, 0.5);
+      return [1, 0.2, 1];
+    }
+    q.hips(tremble, -0.06 - 0.07 * near, -0.05, -0.06, 0.2 * Math.sin(this.seed));
+    q.head(lookPitch, lookYaw, 0.1 * Math.sin(this.seed * 3));
+    if (run > 0.3) {
+      // Going, and not looking where.
+      q.spine(0.1 - run * 0.2, 0, tremble);
+      q.handL(0.42, 1.06 + 0.1 * Math.sin(phase), 0.24, 0.8);
+      if (p.armed) q.shaft(-0.4, 0.9, 0.2, -0.2, 0.96, 0.3, 'right');
+      else q.handR(-0.42, 1.06 - 0.1 * Math.sin(phase), 0.24, 0.8);
+      return [1, 0.4, 1];
+    }
+    // Too bright to look at, if she is on fire; too high up, if she has got wings.
+    const bright = cry === 'fire' ? near : 0;
+    let how = FRIGHT[this.id] ?? 'hug';
+    if (how === 'cheeks' && p.armed) how = 'hug';
+    const beat = Math.sin(t * 1.1 + this.seed * 1.7);
+    switch (how) {
+      case 'brace':
+        // At arm's length, and all of it shaking.
+        q.hips(tremble * 1.4, -0.12, -0.14, -0.1);
+        q.spine(-0.12 - 0.1 * near, 0.1);
+        q.shaft(-0.16, 0.8 + tremble, 0.24, 0.1 + tremble * 3, 0.2, 1);
+        break;
+      case 'hug':
+        q.spine(0.2 + 0.2 * near, 0, tremble);
+        q.shaft(-0.08, 0.74 + tremble, 0.2, 0.1, 1, 0.06);
+        break;
+      case 'squint':
+        q.spine(0.26, 0, 0.06 * beat);
+        q.head(lookPitch - 0.16, lookYaw + 0.2 * beat, 0.14);
+        q.handL(0.07, 1.2 + tremble, 0.24, 0.8);
+        q.shaft(-0.26, 0.84, 0.24, 0.02, 1, -0.02, 'right');
+        break;
+      case 'pray':
+        // On his knees, with both hands round the crook.
+        q.hips(0, -0.33, -0.04, 0.04);
+        q.feet(0.1, 0.04, -0.36, -0.1, 0.04, -0.36);
+        q.spine(0.1 + 0.12 * Math.max(0, beat), 0, tremble);
+        q.head(lookPitch - 0.1 + 0.3 * Math.max(0, beat), lookYaw);
+        q.shaft(0, 0.5 + tremble, 0.3, 0.02, 1, 0.05);
+        break;
+      case 'cheeks':
+        q.spine(-0.08 + 0.2 * near, 0.16 * beat, 0.08 * beat);
+        q.head(lookPitch, lookYaw, 0.12 * beat);
+        q.handL(0.14, 1.14 + tremble, 0.19, 1);
+        q.handR(-0.14, 1.14 - tremble, 0.19, 1);
+        return [1, 0.52, 1];
+      case 'scold':
+        q.spine(0.06, 0.24);
+        q.handL(0.14 + lookYaw * 0.4, 0.96 + 0.05 * Math.sin(t * 9), 0.6, 0.3);
+        q.shaft(-0.3, 0.82, 0.12, -0.05, 1, 0, 'right');
+        return [0.8, 0.34, 0.2];
+      case 'point': {
+        // Look at that. Are you looking at that?
+        q.spine(-0.14, 0.3);
+        q.head(lookPitch * 0.6, beat > 0.3 ? lookYaw + 1.1 : lookYaw);
+        q.handL(0.12 + lookYaw * 0.4, 1.03 + tremble, 0.62, 0.2);
+        q.shaft(-0.38, 0.76, -0.04, -0.32, 0.92, -0.14, 'right');
+        return [1, 0.4, 1];
+      }
+      default:
+        // One arm up in front of the eyes, and the other keeping it off.
+        q.spine(-0.18 - 0.12 * near, -0.28, 0.1);
+        q.head(0.12, lookYaw - 0.4);
+        q.handL(-0.02, 1.16 + tremble, 0.3, 0.9);
+        q.shaft(-0.24, 0.86, 0.34, 0.2, 0.34, 1, 'right');
+        return [0.4, 0.2, 1];
+    }
+    if (bright > 0.4 && how !== 'pray') q.head(lookPitch + 0.1, lookYaw - 0.5 * bright);
+    return [1, 0.2 + 0.24 * near, 1];
   }
 
   update(world: World, p: Person, at: { x: number; y: number; z: number }, yaw: number, dt: number, wind: THREE.Vector3): void {
@@ -384,28 +508,29 @@ export class FolkActor {
         brow = 1;
         break;
       }
-      case 'believe': {
-        const near = clamp((8 - dist) / 5, 0, 1);
-        const tremble = shiver(0.012 + 0.014 * near);
-        q.snap = 1.3;
-        q.hips(tremble, -0.06 - 0.07 * near, -0.05, -0.06, 0.2 * Math.sin(this.seed));
-        q.spine(0.06 + 0.2 * near - run * 0.2, 0, tremble);
-        q.head(lookPitch, lookYaw, 0.1 * Math.sin(this.seed * 3));
-        const style = this.id % 4;
-        if (style === 0) {
-          q.handL(0.04, 1.06 + tremble, 0.3, 0.7);
-          q.shaft(-0.14, 0.78, 0.2, 0.12, 0.98, 0.1, 'right');
-        } else if (style === 1) q.shaft(-0.12, 0.76, 0.18, 0.06, 1, 0.12);
-        else if (style === 2) {
-          q.handL(0.13, 1.19 + tremble, 0.13, 0.9);
-          q.shaft(-0.2, 0.7, 0.24, 0.2, 0.4, 0.9, 'right');
+      case 'believe':
+        [wide, gape, brow] = this.afraid(world, p, h, lookYaw, lookPitch, dist, run);
+        break;
+      case 'fetch': {
+        const look = Math.max(0, Math.sin(t * 5 + this.seed));
+        if (p.landed) {
+          const k = hump(s, -0.05, 0.62);
+          q.snap = 2;
+          q.hips(0, -0.17 * k, -0.12 * k, 0.5 * k);
+          q.spine(0.9 * k + 0.1);
+          q.head(-0.5 * k, 0.5 * look);
+          q.handL(0.27, 0.5, 0.05, 0.3);
+          if (p.armed) carryWeapon();
+          else q.handR(-0.08, lerp(0.6, 0.05, k), 0.42, 0.2);
         } else {
-          q.handL(0.3, 0.98 + tremble, 0.36, 0.5);
-          q.shaft(-0.22, 0.86, 0.28, 0.5, 0.8, 0.3, 'right');
+          // Bent double, with one eye on her.
+          stand(0.1, 0.42);
+          q.head(-0.1, lookYaw * look);
+          q.handL(0.28, 0.72, 0.2 + 0.1 * Math.cos(phase), 0.5);
+          q.handR(-0.24, 0.5, 0.36 - 0.1 * Math.cos(phase), 0.4);
         }
-        wide = 1;
-        gape = 0.18 + 0.2 * near;
-        brow = 1;
+        wide = 0.7;
+        brow = 0.6;
         break;
       }
       case 'errand':
@@ -548,7 +673,8 @@ export class FolkActor {
     // Weapons are let go of, and stay where they fall.
     if (this.armed && !p.armed && !b.loose && this.last !== '') {
       const side = (hash(this.seed + 5) - 0.5) * 3;
-      b.drop(new THREE.Vector3(side + p.vel.x * 0.4, 2.6 + hash(this.seed) * 1.4, -side + p.vel.z * 0.4), new THREE.Vector3(side * 2, 3, side * -2.4));
+      if (p.lost) b.drop(new THREE.Vector3((p.lost.x - at.x) / 0.5, 1.9, (p.lost.z - at.z) / 0.5), new THREE.Vector3(side * 1.3, 0.6, side * -1.1));
+      else b.drop(new THREE.Vector3(side + p.vel.x * 0.4, 2.6 + hash(this.seed) * 1.4, -side + p.vel.z * 0.4), new THREE.Vector3(side * 2, 3, side * -2.4));
     }
     if (p.armed && b.loose) b.loose = null;
     this.armed = p.armed;

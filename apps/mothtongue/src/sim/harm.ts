@@ -2,7 +2,7 @@
 
 import { JOSTLED, ROUT, SILENCED, THINNING, take } from './lines.ts';
 import type { Hero, Person, SimEvent, World } from './types.ts';
-import { flat } from './vec.ts';
+import { clamp, flat } from './vec.ts';
 
 export const emit = (world: World, e: SimEvent): void => void world.events.push(e);
 
@@ -11,7 +11,22 @@ export const setState = (p: Person, state: Person['state'], hold = 0): void => {
   p.st = 0;
   p.hold = hold;
   p.landed = false;
+  p.behind = null;
 };
+
+/** Lets go of whatever it was. It will have to be come back for. */
+export function fumble(p: Person): void {
+  if (!p.armed) return;
+  p.armed = false;
+  p.lost = { x: p.pos.x, z: p.pos.z };
+}
+
+/** Twelve people finding something out at once is a noise. Few enough of them to follow say anything you could write down. */
+export function aloud(world: World, apart: number, speak: () => void): void {
+  if (world.t < world.nextWord) return;
+  world.nextWord = world.t + apart;
+  speak();
+}
 
 export function say(world: World, who: number, text: string | null, how: 'shout' | 'talk' | 'mutter' = 'talk'): void {
   if (!text) return;
@@ -31,6 +46,11 @@ export const outOfIt = (p: Person): boolean => FINISHED.has(p.state);
 export const courage = (left: number): number => 0.36 + 0.64 * Math.min(1, left / 9);
 
 export function rout(world: World, p: Person, hero: Hero): void {
+  // Somebody has to be left to tell it, however many of them come down in the same moment.
+  if (standing(world).length <= 1) {
+    p.nerve = 0.3;
+    return;
+  }
   setState(p, 'flee');
   p.armed = false;
   p.belief = null;
@@ -51,17 +71,25 @@ export function rout(world: World, p: Person, hero: Hero): void {
   }
 }
 
+/** When the evening starts to feel long, and how long after that they are twice as easily frightened. */
+const LATE = 43;
+const WEARY = 24;
+
+/**
+ * How much of a fright gets through. There is a lot of courage in twelve people and not much in any three of them;
+ * the longer it goes on, the less fourpence looks like; and by the third thing she has been, nobody is sure what is next.
+ */
+const through = (world: World): number =>
+  clamp(1.14 - 0.037 * standing(world).length, 0.5, 1.2) *
+  (0.76 + 0.24 * Math.min(1, world.t / LATE) + Math.max(0, (world.t - LATE) / WEARY)) *
+  (1 + 0.4 * Math.max(0, world.cries - 2));
+
 /** Takes some of a recruit's courage. When it is all gone they run, unless they are the only one left. */
 export function scare(world: World, p: Person, amount: number, hero: Hero): void {
   if (p.kind === 'herald' || outOfIt(p)) return;
-  p.nerve -= amount;
+  p.nerve -= amount * through(world);
   if (p.nerve > 0) return;
   if (world.phase === 'last') return;
-  // Somebody has to be left to tell it.
-  if (standing(world).length <= 1) {
-    p.nerve = 0.3;
-    return;
-  }
   if (p.state === 'tossed') return; // They run once they have landed.
   rout(world, p, hero);
 }

@@ -39,7 +39,7 @@ export function lettering(o: Pattern, text: string, cap: number, weight: number,
   const low = mixTint('goldDeep', 'madderBright', 0.4, 0.95);
   const cord = tint('madderDeep', 1.0);
   const cloth = tint('indigoDeep', 0.42);
-  const track = 2.5;
+  const track = 1.15;
   let x = 0;
   const placed = [...text].map((ch) => {
     const g = glyph(ch);
@@ -168,8 +168,8 @@ export function mothPattern(o: Pattern, s: number): void {
 }
 
 const FAR = 1.1;
-/** Everything here was drawn to hang this far off. */
-const DRAWN = 3.2;
+/** How far above the middle of the picture the words stand, in halves of its height. */
+const LINE = 0.5;
 
 export class Title {
   readonly group = new THREE.Group();
@@ -223,18 +223,19 @@ export class Title {
     for (const e of [this.word, this.moth]) e.rise.value += (up - e.rise.value) * (undo ? 1 - Math.exp(-dt * 7) : 1);
     this.word.update(dt, want, undo ? 1 : 1.1, off, this.rung ? 1.7 : 1);
     this.moth.update(dt, undo ? 0 : Math.min(1, this.done * 1.6), undo ? 1 : 1.3, off * 1.25, this.rung ? 1.7 : 1);
-    const high = 2 * DRAWN * Math.tan((cam.fov * Math.PI) / 360);
-    const s = (Math.min(0.86, (high * cam.aspect * 0.8) / this.wide) * FAR) / DRAWN;
-    const base = new THREE.Matrix4().multiplyMatrices(cam.matrixWorld, new THREE.Matrix4().makeTranslation(0, 0, -FAR).scale(new THREE.Vector3(s, s, s)));
+    // Everything here is measured in halves of the height of the picture, so that it stays put while the lens changes.
+    const half = Math.tan((cam.fov * Math.PI) / 360) * FAR;
+    const k = Math.min((1.32 * cam.aspect) / this.wide, 0.66) * half;
+    const base = new THREE.Matrix4().multiplyMatrices(cam.matrixWorld, new THREE.Matrix4().makeTranslation(0, LINE * half, -FAR).scale(new THREE.Vector3(k, k, k)));
     const turn = new THREE.Matrix4();
     const m = new THREE.Matrix4();
-    // The moth, not quite still.
-    const body = new THREE.Matrix4().multiplyMatrices(base, m.makeTranslation(0, 1.17 + 0.014 * Math.sin(t * 1.3), 0.06).scale(new THREE.Vector3(0.8, 0.8, 0.8)).multiply(turn.makeRotationZ(0.035 * Math.sin(t * 0.9))));
-    const beat = 0.16 + 0.12 * Math.sin(t * 1.9) + 0.5 * Math.max(0, Math.sin(t * 0.53)) ** 24 * Math.sin(t * 34);
+    // It has come down on the end of the last letter, and is not quite still.
+    const body = new THREE.Matrix4().multiplyMatrices(base, m.makeTranslation(this.wide / 2 + 0.13, 0.4 + 0.01 * Math.sin(t * 1.3), 0.1).scale(new THREE.Vector3(0.6, 0.6, 0.6)).multiply(turn.makeRotationZ(-0.42 + 0.03 * Math.sin(t * 0.9))));
+    const beat = 0.2 + 0.12 * Math.sin(t * 1.9) + 0.5 * Math.max(0, Math.sin(t * 0.53)) ** 24 * Math.sin(t * 34);
     this.rig.at(0).copy(body);
     this.rig.at(1).multiplyMatrices(body, turn.makeRotationY(-beat));
     this.rig.at(2).multiplyMatrices(body, turn.makeRotationY(beat));
-    this.rig.at(3).multiplyMatrices(base, m.makeTranslation(0, 0.36, 0));
+    this.rig.at(3).copy(base);
   }
 }
 

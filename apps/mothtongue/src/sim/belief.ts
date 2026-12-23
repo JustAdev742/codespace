@@ -4,7 +4,8 @@
 // one after another, and each of them will only fall for a given thing once in a night.
 
 import { BELIEF_JUMP, BELIEF_TIME, CRIES, EARSHOT, HOLD, SHY, TONGUE_CARRIES } from './cries.ts';
-import { courage, emit, outOfIt, say, setState, standing } from './harm.ts';
+import { aloud, courage, emit, fumble, outOfIt, say, setState, standing } from './harm.ts';
+import { ANSEL, JESSOP, WILF } from './folk.ts';
 import { ASTONISHED, CATCH, DOUBT, FIZZLE, take } from './lines.ts';
 import { eyeOf, knotFor, whoWouldShout, type Onlooker } from './knots.ts';
 import type { Hero, Person, World } from './types.ts';
@@ -19,14 +20,9 @@ const believes = (p: Person, h: Hero): boolean =>
 export const believers = (world: World, h: Hero): Person[] => world.people.filter((p) => believes(p, h));
 
 /** States someone drops what they are doing from when they start or stop believing. */
-const INTERRUPTIBLE = new Set<Person['state']>(['watch', 'approach', 'windup', 'recover', 'awed', 'errand', 'return', 'believe']);
-
-/** Twelve people finding out at once is a noise. Few enough of them to follow say anything you could write down. */
-function aloud(world: World, apart: number, speak: () => void): void {
-  if (world.t < world.nextWord) return;
-  world.nextWord = world.t + apart;
-  speak();
-}
+const INTERRUPTIBLE = new Set<Person['state']>(['watch', 'approach', 'windup', 'recover', 'awed', 'errand', 'fetch', 'return', 'believe']);
+/** People who need both hands for being frightened with. */
+const BUTTERFINGERS = new Set([ANSEL, JESSOP, WILF]);
 
 export function convert(world: World, h: Hero, p: Person, from: Person | null): void {
   const cry = (h.cry as NonNullable<Hero['cry']>).id;
@@ -34,7 +30,14 @@ export function convert(world: World, h: Hero, p: Person, from: Person | null): 
   p.spent.push(cry);
   p.errand = null;
   p.target = h.id;
-  if (INTERRUPTIBLE.has(p.state)) setState(p, 'believe');
+  if (INTERRUPTIBLE.has(p.state)) {
+    setState(p, 'believe');
+    // It makes them jump.
+    const d = flat(p.pos, h.pos) || 1;
+    p.vel.x = ((p.pos.x - h.pos.x) / d) * 3.4;
+    p.vel.z = ((p.pos.z - h.pos.z) / d) * 3.4;
+    if (BUTTERFINGERS.has(p.id)) fumble(p);
+  }
   emit(world, { type: 'believe', who: p.id, from: from?.id ?? null, cry });
   if (from && p.hush <= 0) aloud(world, 0.72, () => say(world, p.id, take(world, CATCH[cry], p.id), 'shout'));
 }
@@ -106,7 +109,7 @@ export function endCry(world: World, h: Hero, sudden: boolean): void {
 }
 
 const CAN_HEAR = new Set<Person['state']>([
-  'watch', 'approach', 'windup', 'attack', 'recover', 'stagger', 'down', 'awed', 'errand', 'return',
+  'watch', 'approach', 'windup', 'attack', 'recover', 'stagger', 'down', 'awed', 'errand', 'fetch', 'return',
 ]);
 
 export function updateBelief(world: World): void {
@@ -162,7 +165,7 @@ export function clank(world: World, h: Hero, something: boolean): void {
       continue;
     }
     if (world.dull > 0 && !something) continue;
-    if (['watch', 'approach', 'windup', 'attack', 'recover', 'errand', 'return', 'believe'].includes(p.state)) {
+    if (['watch', 'approach', 'windup', 'attack', 'recover', 'errand', 'fetch', 'return', 'believe'].includes(p.state)) {
       setState(p, 'awed', Infinity);
       p.vel.x = p.vel.z = 0;
     }

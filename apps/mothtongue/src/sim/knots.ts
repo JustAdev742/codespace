@@ -18,7 +18,7 @@ const REFRESH = 0.16;
 
 export const eyeOf = (p: Person): Vec3 => ({ x: p.pos.x, y: p.pos.y + EYE, z: p.pos.z });
 
-const STARING = new Set(['watch', 'awed', 'recover', 'approach', 'believe', 'return', 'windup', 'errand']);
+const STARING = new Set(['watch', 'awed', 'recover', 'approach', 'believe', 'return', 'windup', 'errand', 'fetch']);
 const HERALD_STARING = new Set(['enter', 'stroll', 'inhale', 'proclaim', 'silenced']);
 
 /** Whether this person could be the one who sees it: on their feet, looking, and not already fooled by it. */
