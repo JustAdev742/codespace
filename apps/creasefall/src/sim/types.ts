@@ -17,6 +17,9 @@ export const Button = {
   Place: 1 << 10,
   Refold: 1 << 11,
   Stock: 1 << 12,
+  /** Uses the chosen gadget. Held, it keeps going. */
+  Gadget: 1 << 13,
+  GadgetNext: 1 << 14,
 } as const;
 
 /**
@@ -68,6 +71,7 @@ export interface Terrain {
 
 export interface Level {
   name: string;
+  /** Where the ink stands when a match begins. `Sim.ink` holds where it is now. */
   inkLevel: number;
   /** Height of storey 0 of the folding grid. */
   foldBase: number;
@@ -76,12 +80,19 @@ export interface Level {
   spawn: { x: number; y: number; z: number; yaw: number };
   surfaceAt(x: number, z: number): Surface;
   heightAt(x: number, z: number): number;
+  /** Ground that fire can run over. */
+  dryAt(x: number, z: number): boolean;
+  /** Extent of the ground, for the fire grid. */
+  bounds: { x0: number; z0: number; x1: number; z1: number };
 }
 
-export type DamageCause = WeaponId | 'fall' | 'ink';
+export type DamageCause = WeaponId | 'fall' | 'ink' | 'fire';
+export type GadgetId = 'fan' | 'blotter';
 
 export type PieceKind = 0 | 1 | 2 | 3;
 /** Why a piece cannot go where it is wanted. */
+/** How a piece came to an end. */
+export type Gone = 'broken' | 'fell' | 'burnt' | 'cleared';
 export type FoldWhy = 'taken' | 'floating' | 'buried' | 'blocked' | 'sheets';
 
 export type SimEvent =
@@ -118,6 +129,20 @@ export type SimEvent =
   | { type: 'nofold'; fighter: number; why: FoldWhy }
   | { type: 'cut'; piece: number; fighter: number; cut: number; stock: Stock; at: Vec3 }
   | { type: 'pieceHit'; piece: number; fighter: number; weapon: WeaponId; amount: number; left: number; max: number; stock: Stock; point: Vec3; normal: Vec3 }
-  | { type: 'pieceGone'; piece: number; fighter: number; why: 'broken' | 'fell' | 'cleared'; kind: PieceKind; stock: Stock; at: Vec3 }
+  | { type: 'pieceGone'; piece: number; fighter: number; why: Gone; kind: PieceKind; stock: Stock; at: Vec3 }
   | { type: 'climb'; phase: 'start' | 'end' | 'cancel'; time: number }
-  | { type: 'tower'; phase: 'cut' | 'back' };
+  | { type: 'tower'; phase: 'cut' | 'back' }
+  /** Something caught fire or went out. `piece` is -1 for grass. */
+  | { type: 'ignite'; piece: number; by: number; at: Vec3 }
+  | { type: 'douse'; piece: number; at: Vec3; wet: boolean }
+  | { type: 'soaked'; piece: number; stock: Stock; at: Vec3 }
+  | { type: 'alight'; fighter: number; on: boolean; how: 'flames' | 'burnt' | 'slide' | 'ink' | 'fan' }
+  /** `warn` comes a few seconds before the wind really turns. Yaw is where it will blow. */
+  | { type: 'wind'; phase: 'warn' | 'turn' | 'settled'; yaw: number }
+  | { type: 'gust'; fighter: number; origin: Vec3; dir: Vec3 }
+  | { type: 'blot'; fighter: number; id: number; at: Vec3; radius: number }
+  | { type: 'blotGone'; id: number; at: Vec3 }
+  | { type: 'gadget'; fighter: number; gadget: GadgetId }
+  | { type: 'nogadget'; fighter: number; gadget: GadgetId }
+  | { type: 'tide'; phase: 'warn' | 'rise' | 'high' | 'fall' | 'low' }
+  | { type: 'match'; at: Vec3 };

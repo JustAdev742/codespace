@@ -17,7 +17,7 @@ export const quietMode = (): Mode => ({
 });
 
 /** A flat 400 m field with whatever the test builds on it. Floor height is 0, ink far below. */
-export function fieldLevel(build: (b: LevelBuilder) => void = () => {}): Level {
+export function fieldLevel(build: (b: LevelBuilder) => void = () => {}, dry: (x: number, z: number) => boolean = () => false): Level {
   const b = new LevelBuilder();
   build(b);
   return {
@@ -25,13 +25,13 @@ export function fieldLevel(build: (b: LevelBuilder) => void = () => {}): Level {
     terrain: buildTerrain(() => 0, { x0: -200, z0: -200, x1: 200, z1: 200 }, 20, () => [0, 0]),
     pieces: b.pieces as StaticPiece[],
     spawn: { x: 0, y: 0, z: 0, yaw: 0 },
-    surfaceAt: () => 'paper', heightAt: () => 0,
+    surfaceAt: () => 'paper', heightAt: () => 0, dryAt: dry, bounds: { x0: -100, z0: -100, x1: 100, z1: 100 },
   };
 }
 
-export async function fieldSim(build?: (b: LevelBuilder) => void, seed = 1): Promise<Sim> {
+export async function fieldSim(build?: (b: LevelBuilder) => void, seed = 1, dry?: (x: number, z: number) => boolean): Promise<Sim> {
   await initPhysics();
-  return new Sim(seed, fieldLevel(build), quietMode());
+  return new Sim(seed, fieldLevel(build, dry), quietMode());
 }
 
 export async function yardSim(seed = 1): Promise<{ sim: Sim; mode: YardMode; player: Fighter }> {

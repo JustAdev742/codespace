@@ -228,7 +228,7 @@ export function followArc(sim: Sim, f: Fighter, from: Vec3, dir: Vec3, spec: Wea
     copy(p, hit.point);
     vel.y -= shot.gravity * step;
     path?.push({ ...p });
-    if (struck || p.y < sim.level.inkLevel) break;
+    if (struck || p.y < sim.ink.level) break;
   }
   return Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z);
 }

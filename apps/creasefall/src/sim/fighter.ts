@@ -1,8 +1,8 @@
-import { BALANCE, WEAPONS, WEAPON_ORDER } from '../config/balance.ts';
+import { BALANCE, GADGETS, WEAPONS, WEAPON_ORDER } from '../config/balance.ts';
 import type { Rarity, Stock, WeaponId } from '../config/balance.ts';
 import { vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
-import type { DamageCause, InputCommand, Surface } from './types.ts';
+import type { DamageCause, GadgetId, InputCommand, Surface } from './types.ts';
 import { emptyCommand } from './types.ts';
 
 export type Motion = 'ground' | 'air' | 'slide' | 'mantle' | 'glide' | 'down';
@@ -13,6 +13,9 @@ export interface WeaponState {
   mag: number;
   reserve: number;
 }
+
+/** Something carried besides weapons and sheets. `charge` counts uses left and refills with time. */
+export interface GadgetState { id: GadgetId; charge: number }
 
 export type Brain =
   | { kind: 'player' }
@@ -122,6 +125,20 @@ export class Fighter {
   refoldPiece = -1;
   refoldTime = 0;
 
+  /** Seconds left burning, whose fire it was, and seconds during which ink on the body keeps flames off. */
+  alight = 0;
+  fireBy = -1;
+  fireClock = 0;
+  soaked = 0;
+  /** Who pushed this body last, so that what it fell into has a name to it. */
+  shovedBy = -1;
+  sinceShoved = 99;
+
+  gadgets: GadgetState[] = [];
+  gadget = 0;
+  gadgetWait = 0;
+  sinceGadget = 99;
+
   readonly home = { x: 0, y: 0, z: 0, yaw: 0 };
 
   constructor(id: number, name: string, brain: Brain) {
@@ -131,6 +148,7 @@ export class Fighter {
   }
 
   get weapon(): WeaponState | null { return this.slots[this.active] ?? null; }
+  get tool(): GadgetState | null { return this.gadgets[this.gadget] ?? null; }
 
   place(x: number, y: number, z: number, yaw: number): void {
     this.pos.x = this.prevPos.x = x;
@@ -175,6 +193,9 @@ export class Fighter {
     this.refoldPiece = -1;
     this.sinceHurt = 99;
     this.inInk = false;
+    this.alight = this.soaked = this.fireClock = 0;
+    this.sinceShoved = this.sinceGadget = 99;
+    for (const g of this.gadgets) g.charge = GADGETS[g.id].charges;
     for (const s of this.slots) if (s) s.mag = WEAPONS[s.id].magazine;
   }
 }

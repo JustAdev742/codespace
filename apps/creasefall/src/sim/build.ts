@@ -8,7 +8,7 @@ import type { BodyShape, Plate } from './physics.ts';
 import { BRIDGE, DOME, PANEL, SLOPE, cutAt, pieceSheets } from './pieceShapes.ts';
 import type { P3 } from './pieceShapes.ts';
 import type { Sim } from './sim.ts';
-import type { FoldWhy, PieceKind } from './types.ts';
+import type { FoldWhy, Gone, PieceKind } from './types.ts';
 
 const F = BALANCE.fold;
 const C = F.cell, H = F.level;
@@ -33,6 +33,17 @@ export interface Piece extends Spot {
   readonly grounded: boolean;
   /** Tick at which an unsupported piece lets go, or -1. */
   fallAt: number;
+  /** 0 dry to 1 soaked, and how far ink climbs in from below. */
+  wet: number;
+  wick: number;
+  /** Heat taken so far, tick it caught or -1, who lit it, and the ash it had before that. */
+  heat: number;
+  heatTick: number;
+  litAt: number;
+  litBy: number;
+  char: number;
+  /** Lowest point that is above ground. Ink that reaches it soaks the piece. */
+  readonly low: number;
   colliders: RAPIER.Collider[];
   readonly x: number; readonly y: number; readonly z: number; readonly yaw: number;
   /** Bumps whenever something about it changes that is worth redrawing. */
@@ -232,6 +243,7 @@ export class Folds {
     const p: Piece = {
       kind: s.kind, i: s.i, j: s.j, k: s.k, dir: s.dir, id, owner, stock, cut: 0, hp: STOCKS[stock].start, hurt: 0,
       born: tick, hitTick: -999, cutTick: -999, grounded: this.rests(s), fallAt: -1, colliders, ...o, version: 0,
+      wet: 0, wick: 0, heat: 0, heatTick: tick, litAt: -1, litBy: -1, char: 0, low: this.lowest(s, o),
     };
     this.pieces.set(id, p);
     this.slots.set(slotKey(p), p);
@@ -239,6 +251,31 @@ export class Folds {
     this.version++;
     this.sim.emit({ type: 'fold', piece: id, fighter: owner, kind: p.kind, stock, at: this.middle(p) });
     return p;
+  }
+
+  private lowest(s: Spot, o: { x: number; y: number; z: number }): number {
+    const { heightAt } = this.sim.level, along = s.dir % 2 === 0;
+    const points = s.kind === PANEL ? [[-1.8, 0], [0, 0], [1.8, 0]] : [[0, 0], [-1.8, -1.8], [1.8, -1.8], [1.8, 1.8], [-1.8, 1.8]];
+    return Math.max(o.y, Math.min(...points.map(([a, b]) => (along ? heightAt(o.x + a!, o.z + b!) : heightAt(o.x + b!, o.z + a!)))));
+  }
+
+  /** Marks a piece for redrawing. */
+  touch(p: Piece): void { p.version++; this.version++; }
+
+  /** Pieces that share an edge, a corner or a face with this one. */
+  neighbours(p: Piece): Set<Piece> {
+    const out = new Set<Piece>();
+    for (const a of anchors(p, p.cut)) for (const q of this.touching.get(a)!) if (q !== p) out.add(q);
+    return out;
+  }
+
+  /** Everything standing in or around one square of one storey. */
+  around(i: number, j: number, k: number): Piece[] {
+    const out: Piece[] = [];
+    const add = (kind: PieceKind, dir: number): void => { const p = this.at(kind, i, j, k, dir); if (p) out.push(p); };
+    for (let d = 0; d < 4; d++) add(PANEL, d);
+    add(BRIDGE, 0); add(SLOPE, 0);
+    return out;
   }
 
   middle(p: Spot & { x: number; y: number; z: number }): Vec3 { return { x: p.x, y: p.y + (p.kind === BRIDGE ? 0 : p.kind === DOME ? 1.4 : H / 2), z: p.z }; }
@@ -332,11 +369,11 @@ export class Folds {
 
   // ------------------------------------------------------------- strength
 
-  /** Structure damage already multiplied and dropped off. Returns what it took. */
+  /** Structure damage already multiplied and dropped off. A wet piece takes it harder. Returns what it took. */
   damage(id: number, raw: number, by: number, weapon: WeaponId, point: Vec3, normal: Vec3): number {
     const p = this.pieces.get(id);
     if (!p || raw <= 0) return 0;
-    const amount = Math.min(p.hp, Math.max(1, Math.round(raw)));
+    const amount = Math.min(p.hp, Math.max(1, Math.round(raw / (1 - BALANCE.wet.weakens * p.wet))));
     p.hp -= amount;
     p.hurt += amount;
     p.hitTick = this.sim.tick;
@@ -355,9 +392,15 @@ export class Folds {
     }
   }
 
-  private distance(p: Piece, at: Vec3): number {
+  /** From a point to the nearest part of a piece, or Infinity when it is nowhere near. */
+  distance(p: Piece, at: Vec3): number {
     if (Math.hypot(p.x - at.x, p.y + H / 2 - at.y, p.z - at.z) > 9) return Infinity;
     const q = this.local(p, at);
+    if (p.kind === SLOPE) {
+      // Across the sheet, up along it, and off its face.
+      const l = Math.hypot(C, H), z = C / 2 - q[2], along = (z * C + q[1] * H) / l;
+      return Math.hypot(q[0] - clamp(q[0], -C / 2, C / 2), along - clamp(along, 0, l), (q[1] * C - z * H) / l);
+    }
     let best = Infinity;
     for (const sheet of pieceSheets(p.kind, p.cut)) {
       // Close enough for a blast: the nearest point of the sheet's own box.
@@ -377,9 +420,10 @@ export class Folds {
     return [x * c - z * n, at.y - p.y, x * n + z * c];
   }
 
-  remove(p: Piece, why: 'broken' | 'fell' | 'cleared', by: number): void {
+  remove(p: Piece, why: Gone, by: number): void {
     if (!this.pieces.delete(p.id)) return;
     this.slots.delete(slotKey(p));
+    this.sim.fire.drop(p);
     this.unlink(p);
     this.sim.physics.removeFold(p.colliders);
     this.sim.physics.sync();
@@ -422,7 +466,7 @@ export class Folds {
     const tick = this.sim.tick;
     for (const p of this.pieces.values()) {
       const s = STOCKS[p.stock], age = (tick - p.born) * DT;
-      if (age <= s.fold && p.hp > 0) p.hp = Math.min(s.max, p.hp + ((s.max - s.start) / s.fold) * DT);
+      if (age <= s.fold && p.hp > 0 && p.litAt < 0) p.hp = Math.min(s.max, p.hp + ((s.max - s.start) / s.fold) * DT);
     }
     for (let n = this.falling.length - 1; n >= 0; n--) {
       const p = this.falling[n]!;

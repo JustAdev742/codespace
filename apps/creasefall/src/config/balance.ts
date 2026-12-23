@@ -80,6 +80,11 @@ export interface StockSpec {
   /** Seconds from the first strength to the last. */
   fold: number;
   burns: boolean;
+  /** How readily it catches: card is 1. */
+  catches: number;
+  /** Seconds from the first flame to ash, and in ink until it is soaked through. */
+  burn: number;
+  soak: number;
   seeThrough: boolean;
 }
 
@@ -220,8 +225,89 @@ export const BALANCE = {
   wind: {
     minSpeed: 1.6,
     maxSpeed: 5.2,
+    /** Slow wander while it holds a heading. */
     turnPerSecondDeg: 1.3,
     gustPeriod: 11,
+    /** The wind holds for this long, warns, then swings round by this much. */
+    holdMin: 45,
+    holdMax: 75,
+    warn: 6,
+    shiftSeconds: 5,
+    shiftMinDeg: 55,
+    shiftMaxDeg: 150,
+  },
+
+  /** One set of numbers for everything that can burn: grass, folded pieces and fighters. */
+  fire: {
+    /** Width of a square of ground that burns as one. */
+    cell: 2,
+    /** Seconds between two rounds of spreading. */
+    interval: 0.1,
+    /** Heat per second that a flame gives its neighbours. Something catches at 1 and cools by itself. */
+    grassToGrass: 0.24,
+    grassToPiece: 0.62,
+    pieceToPiece: 0.4,
+    pieceToGrass: 0.6,
+    cooling: 0.04,
+    /** Heat grows by e to the power of this times the wind towards the neighbour in m/s, and shrinks against it. */
+    windPower: 0.27,
+    /** The same for each metre a neighbour lies higher. Flames climb. */
+    climbPower: 0.32,
+    grassBurn: 8,
+    /** Wetter than this, nothing catches and flames go out. */
+    dampLimit: 0.25,
+    /** Seconds a fighter stays alight after the last touch of a flame, and what that costs. */
+    alight: 1.8,
+    damagePerSecond: 9,
+    tickInterval: 0.5,
+    /** Sliding this long smothers the flames. */
+    smother: 0.3,
+    /** How close to a burning sheet a body catches, and how high grass flames reach. */
+    touch: 0.42,
+    flameHeight: 1.1,
+    /** Hot air under a plane: how high it reaches and how fast it lifts at most. */
+    updraft: 6.5,
+    updraftHeight: 20,
+  },
+
+  wet: {
+    /** Share of its strength that a soaked piece loses. */
+    weakens: 0.5,
+    /** Ink climbs this far into whatever stands on a soaked piece. */
+    wicks: 0.45,
+    /** Seconds from soaked to dry once out of the ink. */
+    dry: 24,
+    grassDry: 12,
+    /** Seconds after leaving the ink during which a fighter cannot catch fire. */
+    fighter: 6,
+  },
+
+  fan: {
+    charges: 3,
+    /** Seconds to refill one charge. */
+    refill: 2.4,
+    interval: 0.42,
+    range: 10,
+    halfAngleDeg: 30,
+    /** Push on others and on yourself, metres per second. */
+    push: 12,
+    pushUp: 4,
+    selfPush: 7.6,
+    /** Flames this close are blown out; heat lands on what lies further along. */
+    snuff: 5,
+    heat: 1.15,
+    /** Speed added to a wax shot in flight. */
+    deflect: 34,
+  },
+
+  blotter: {
+    charges: 2,
+    refill: 9,
+    interval: 0.5,
+    radius: 5,
+    /** Seconds the sheet keeps drinking, and keeps ink off whoever stands on it. */
+    life: 9,
+    height: 5.5,
   },
 
   fold: {
@@ -263,13 +349,27 @@ export const BALANCE = {
     sparrerBurst: 4,
     sparrerPause: 0.9,
     sparrerRange: 34,
+    /** Burnt grass is back after this long, so the field is always ready. Ruins of the dock and the shed too. */
+    regrow: 22,
+    propRefold: 14,
+    /** The practice tide: seconds of warning, of rising, of high water and of falling, and how high it comes. */
+    tideWarn: 2.5,
+    tideRise: 7,
+    tideHold: 14,
+    tideFall: 7,
+    tideLevel: 1.45,
   },
 } as const;
 
+export const GADGETS = {
+  fan: { name: 'Fan', ...BALANCE.fan },
+  blotter: { name: 'Blotter', ...BALANCE.blotter },
+} as const;
+
 export const STOCKS: readonly [StockSpec, StockSpec, StockSpec] = [
-  { name: 'Card', start: 90, max: 150, fold: 1.6, burns: true, seeThrough: false },
-  { name: 'Foil', start: 60, max: 380, fold: 7, burns: false, seeThrough: false },
-  { name: 'Vellum', start: 50, max: 90, fold: 1, burns: true, seeThrough: true },
+  { name: 'Card', start: 90, max: 150, fold: 1.6, burns: true, catches: 1, burn: 8, soak: 3, seeThrough: false },
+  { name: 'Foil', start: 60, max: 380, fold: 7, burns: false, catches: 0, burn: 1e9, soak: 9, seeThrough: false },
+  { name: 'Vellum', start: 50, max: 90, fold: 1, burns: true, catches: 1.7, burn: 3.6, soak: 1.8, seeThrough: true },
 ];
 
 export const WEAPON_ORDER: readonly WeaponId[] = ['band', 'stapler', 'punch', 'compass', 'wax'];

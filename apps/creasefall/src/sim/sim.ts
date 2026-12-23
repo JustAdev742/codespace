@@ -1,18 +1,22 @@
 import { BALANCE, DT, WEAPONS, falloffAt } from '../config/balance.ts';
 import type { WeaponId, WeaponSpec } from '../config/balance.ts';
-import { DEG, clamp01, copy, lerp, normalize, vec, yawOf } from '../core/math.ts';
+import { clamp01, copy, lerp, normalize, vec, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import { think } from './brains.ts';
 import { Fighter } from './fighter.ts';
 import type { Brain, WeaponState } from './fighter.ts';
 import { Folds } from './build.ts';
+import { Fire } from './fire.ts';
 import { stepFolding } from './folding.ts';
+import { stepGadgets } from './gadgets.ts';
 import { bodyDistance, chestY, hitFighter } from './hit.ts';
+import { Ink } from './ink.ts';
 import { stepMovement } from './movement.ts';
 import { Physics } from './physics.ts';
 import type { DamageCause, InputCommand, Level, SimEvent, Surface } from './types.ts';
 import { Button } from './types.ts';
+import { Wind } from './wind.ts';
 import { applyLook, stepWeapons } from './weapons.ts';
 
 export interface Projectile {
@@ -59,6 +63,9 @@ export interface Interactable {
   label: string;
 }
 
+/** Whoever shoved a body moments ago answers for what it landed in. */
+const pusher = (f: Fighter): number => (f.sinceShoved < 5 && f.shovedBy >= 0 ? f.shovedBy : f.id);
+
 /** Rules layered on top of the world: the test yard now, a full match later. */
 export interface Mode {
   readonly interactables: Interactable[];
@@ -76,14 +83,14 @@ export class Sim {
   readonly level: Level;
   readonly physics: Physics;
   readonly folds: Folds;
+  readonly fire: Fire;
+  readonly ink: Ink;
+  readonly weather: Wind;
   readonly mode: Mode;
   tick = 0;
   fighters: Fighter[] = [];
   projectiles: Projectile[] = [];
   discs: Disc[] = [];
-  /** Metres per second. */
-  readonly wind: Vec3 = vec();
-  private windYaw: number;
   shotsFired: number[] = [];
   private nextProjectile = 1;
   private queue: SimEvent[] = [];
@@ -95,12 +102,15 @@ export class Sim {
     this.physics = new Physics(level);
     this.folds = new Folds(this);
     this.mode = mode;
-    this.windYaw = this.rng.range(-Math.PI, Math.PI);
-    this.stepWind();
+    this.weather = new Wind(seed);
+    this.ink = new Ink(this);
+    this.fire = new Fire(this);
     mode.start(this);
   }
 
   get time(): number { return this.tick * DT; }
+  /** Metres per second. */
+  get wind(): Vec3 { return this.weather.now; }
 
   spawn(name: string, brain: Brain, x: number, y: number, z: number, yaw: number): Fighter {
     const f = new Fighter(this.fighters.length, name, brain);
@@ -109,7 +119,7 @@ export class Sim {
     return f;
   }
 
-  emit(e: SimEvent): void { this.queue.push(e); }
+  readonly emit = (e: SimEvent): void => { this.queue.push(e); };
 
   /** Hands over everything that happened since the last call. */
   drain(): SimEvent[] {
@@ -122,7 +132,8 @@ export class Sim {
   step(commands: ReadonlyMap<number, InputCommand>): void {
     this.tick++;
     this.physics.sync();
-    this.stepWind();
+    this.weather.step(this.emit);
+    this.ink.step();
 
     for (const f of this.fighters) {
       copy(f.prevPos, f.pos);
@@ -132,6 +143,7 @@ export class Sim {
       f.prevAds = f.ads;
       f.prevShoulderT = f.shoulderT;
       f.sinceHurt += DT;
+      f.sinceShoved += DT;
       const given = commands.get(f.id);
       if (given) Object.assign(f.command, given); else think(this, f, f.command);
     }
@@ -141,16 +153,19 @@ export class Sim {
       if (!f.alive) continue;
       applyLook(f, f.command.lookYaw, f.command.lookPitch);
       stepWeapons(this, f, f.command, stepFolding(this, f, f.command));
+      stepGadgets(this, f, f.command);
       this.stepInteract(f, f.command);
     }
     for (const f of this.fighters) {
       if (!f.alive) { f.downTime += DT; f.prevButtons = f.command.buttons; continue; }
       stepMovement(this, f, f.command);
       this.stepInk(f);
+      this.stepFlames(f);
       f.prevButtons = f.command.buttons;
     }
     this.separate();
     this.stepProjectiles();
+    this.fire.step();
     this.folds.step();
     this.stepDiscs();
     this.mode.step(this);
@@ -174,15 +189,6 @@ export class Sim {
     return best;
   }
 
-  private stepWind(): void {
-    const w = BALANCE.wind;
-    this.windYaw += Math.sin(this.time * 0.07 + this.seed) * w.turnPerSecondDeg * DEG * DT;
-    const gust = 0.5 + 0.5 * Math.sin((this.time * Math.PI * 2) / w.gustPeriod + this.seed * 0.37);
-    const speed = lerp(w.minSpeed, w.maxSpeed, gust * gust);
-    this.wind.x = -Math.sin(this.windYaw) * speed;
-    this.wind.z = -Math.cos(this.windYaw) * speed;
-  }
-
   private stepInk(f: Fighter): void {
     if (!f.inInk) { f.inkClock = 0; return; }
     f.inkClock += DT;
@@ -190,7 +196,36 @@ export class Sim {
     if (f.inkClock < ink.tickInterval) return;
     f.inkClock -= ink.tickInterval;
     const amount = ink.damagePerSecond * ink.tickInterval * (f.laminate > 0 ? ink.laminateScale : 1);
-    this.damage(f, amount, f.id, 'ink', f.pos, vec(0, -1, 0), false, 0);
+    this.damage(f, amount, pusher(f), 'ink', f.pos, vec(0, -1, 0), false, 0);
+  }
+
+  /** Paper burns: a body that touches flames stays alight for a moment, unless it is wet or smothers them. */
+  private stepFlames(f: Fighter): void {
+    const F = BALANCE.fire;
+    const out = (how: 'burnt' | 'slide' | 'ink'): void => { f.alight = f.fireClock = 0; this.emit({ type: 'alight', fighter: f.id, on: false, how }); };
+    if (f.inInk) f.soaked = BALANCE.wet.fighter; else f.soaked = Math.max(0, f.soaked - DT);
+    if ((this.tick + f.id) % 6 === 0 && f.soaked <= 0) {
+      const by = this.fire.touching(f);
+      if (by !== null) this.light(f, by);
+    }
+    if (f.alight <= 0) return;
+    if (f.soaked > 0) { out('ink'); return; }
+    if (f.motion === 'slide' && f.slideTime > F.smother) { out('slide'); return; }
+    f.alight -= DT;
+    f.fireClock += DT;
+    if (f.fireClock >= F.tickInterval) {
+      f.fireClock -= F.tickInterval;
+      this.damage(f, F.damagePerSecond * F.tickInterval, f.fireBy >= 0 ? f.fireBy : f.id, 'fire', { x: f.pos.x, y: chestY(f), z: f.pos.z }, vec(0, 1, 0), false, 0);
+    }
+    if (f.alight <= 0 && f.alive) out('burnt');
+  }
+
+  /** Sets a body alight, or keeps it burning. */
+  light(f: Fighter, by: number): void {
+    if (f.soaked > 0 || !f.alive) return;
+    if (f.alight <= 0) { f.fireClock = 0; this.emit({ type: 'alight', fighter: f.id, on: true, how: 'flames' }); }
+    f.alight = BALANCE.fire.alight;
+    f.fireBy = by;
   }
 
   /** Bodies push each other apart gently instead of blocking like walls. */
@@ -339,7 +374,7 @@ export class Sim {
       const struck = hit.fighter !== null || hit.disc !== null || hit.normal !== null;
       if (!struck && p.life > 0) {
         p.pos.x += dir.x * reach; p.pos.y += dir.y * reach; p.pos.z += dir.z * reach;
-        if (p.pos.y > this.level.inkLevel - 0.3) continue;
+        if (p.pos.y > this.ink.level - 0.3) continue;
       }
       copy(p.pos, hit.point);
       this.projectiles.splice(i, 1);
@@ -386,6 +421,10 @@ export class Sim {
       }
     }
     this.folds.blast(at, splash.radius, splash.edge, p.damage, p.owner, p.weapon, piece);
+    if (splash.ignites) {
+      this.fire.ignite(at, splash.radius, p.owner, piece);
+      if (direct) this.light(direct, p.owner);
+    }
     for (const disc of this.discs) {
       if (!disc.up || !this.fighters[p.owner]) continue;
       if (Math.hypot(disc.x - at.x, disc.y - at.y, disc.z - at.z) < splash.radius * 0.6) {
@@ -418,8 +457,10 @@ export class Sim {
     for (const f of this.fighters) {
       add(f.pos.x); add(f.pos.y); add(f.pos.z); add(f.vel.x); add(f.vel.y); add(f.vel.z);
       add(f.yaw); add(f.pitch); add(f.health); add(f.laminate); add(f.weapon?.mag ?? -1); add(f.folding); add(f.stock); add(f.sheets[f.stock]!);
+      add(f.alight); add(f.soaked); for (const g of f.gadgets) add(g.charge);
     }
-    for (const p of this.folds.pieces.values()) { add(p.id); add(p.x); add(p.y); add(p.z); add(p.dir); add(p.cut); add(p.hp); add(p.fallAt); }
+    this.weather.digest(add); this.ink.digest(add); this.fire.digest(add);
+    for (const p of this.folds.pieces.values()) { add(p.id); add(p.x); add(p.y); add(p.z); add(p.dir); add(p.cut); add(p.hp); add(p.fallAt); add(p.wet); }
     for (const p of this.projectiles) { add(p.pos.x); add(p.pos.y); add(p.pos.z); }
     return (h >>> 0).toString(16);
   }

@@ -29,6 +29,14 @@ export const YARD = {
   ring: { x: -30, h: 14, z: -18 },
   climbStand: { x: -18.6, z: -14.4 },
   clearStand: { x: -18.6, z: -18.4 },
+  /** Dry grass to set alight, a bare strip across it, and a card shed on the far side. */
+  field: { x0: 20, z0: -58, x1: 44, z1: -32 },
+  strip: { z0: -46, z1: -42 },
+  matchStand: { x: 32, z: -28.4 },
+  vaneStand: { x: 26.4, z: -28.4 },
+  /** A jetty on card legs, and the bell that calls the tide in. */
+  dock: { x0: -56, x1: -72, z0: -28, z1: -20 },
+  tideStand: { x: -53.6, z: -17.6 },
   /** Ring targets: x, height, distance down the range. */
   discs: [
     [-7.5, 1.4, 11], [6.8, 2.1, 14], [0.4, 1.2, 19], [-10.5, 2.8, 24], [10.6, 1.3, 27],
@@ -59,8 +67,13 @@ function levelled(x: number, z: number): number {
     rect(x, z, -46, -38, -16, -8, 5),
     1 - smoothstep(5, 10, Math.hypot(x - YARD.spindle.x, z - YARD.spindle.z)),
     rect(x, z, -3, 8, 3, 45, 3),
+    rect(x, z, -58, -27, -46, -19, 4),
+    rect(x, z, 24, -30, 40, -24, 3),
   );
 }
+
+/** Level ground that is still meadow. */
+const meadow = (x: number, z: number): number => rect(x, z, YARD.field.x0, YARD.field.z0, YARD.field.x1, YARD.field.z1, 7);
 
 /** 0 inland, 1 at the waterline, more beyond it. */
 function shore(x: number, z: number): number {
@@ -75,17 +88,31 @@ export function yardHeight(x: number, z: number): number {
   h += bump(x, z, 0, -103, 17) * 7.5;
   h += bump(x, z, -36, 42, 14) * 4;
   h += bump(x, z, 30, 47, 11) * 2.6;
-  const flat = levelled(x, z);
+  const flat = Math.max(levelled(x, z), meadow(x, z));
   h = lerp(h, GROUND, flat);
   const s = shore(x, z);
   h = lerp(h, -3.2, smoothstep(0.84, 1.03, s));
-  return h + fine(x / 2.1, z / 2.1) * lerp(0.06, 0.008, flat);
+  // A tidal flat under the jetty: dry at low water, under ink at high.
+  const tidal = rect(x, z, -67, -30, -54, -18, 5);
+  if (tidal > 0) h = lerp(h, lerp(-1.5, lerp(0.3, GROUND, smoothstep(-59.5, -54, x)), smoothstep(-70, -65, x)), tidal);
+  return h + fine(x / 2.1, z / 2.1) * lerp(0.06, 0.008, levelled(x, z));
 }
 
 export function yardSurface(x: number, z: number): Surface {
   if (yardHeight(x, z) < 0.55) return 'paper';
   return levelled(x, z) + noise(x / 3, z / 3) * 0.22 > 0.62 ? 'paper' : 'grass';
 }
+
+/** Grass gone to straw: the burn field, less the strip mown across it, and a few patches elsewhere. */
+export function yardDry(x: number, z: number): boolean {
+  if (yardSurface(x, z) !== 'grass' || yardHeight(x, z) < 0.9) return false;
+  const f = YARD.field, s = YARD.strip;
+  if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return z < s.z0 || z > s.z1;
+  if (meadow(x, z) > 0.05) return false;
+  return noise(x / 12 + 210, z / 12 - 60) > 0.34;
+}
+
+const BOUNDS = { x0: -84, z0: -122, x1: 84, z1: 82 };
 
 export function buildYard(): Level {
   const b = new LevelBuilder();
@@ -112,6 +139,11 @@ export function buildYard(): Level {
   b.box('counter', YARD.climbStand.x, y, YARD.climbStand.z, 0.8, 0.98, 0.62, { ry: Math.PI / 2, tint: 2 });
   b.box('counter', YARD.clearStand.x, y, YARD.clearStand.z, 0.8, 0.98, 0.62, { ry: Math.PI / 2, tint: 0 });
   b.cylinder('post', YARD.ring.x, y, YARD.ring.z - 3.2, 0.2, YARD.ring.h + 3.4, { tint: 1 });
+
+  // ---- Burn field and jetty
+  b.box('counter', YARD.matchStand.x, y, YARD.matchStand.z, 0.8, 0.98, 0.62, { tint: 0 });
+  b.box('counter', YARD.vaneStand.x, y, YARD.vaneStand.z, 0.8, 0.98, 0.62, { tint: 1 });
+  b.box('counter', YARD.tideStand.x, y, YARD.tideStand.z, 0.8, 0.98, 0.62, { ry: Math.PI / 2, tint: 2 });
 
   // ---- Movement course, running north then back south
   b.wedge('ruler', 24, y, 13.5, 3.8, 1.66, 5);
@@ -190,7 +222,7 @@ export function buildYard(): Level {
   b.box('crate', 12.6, y, 12.2, 1.1, 1.1, 1.1, { ry: 1.1, tint: 2 });
   b.box('crate', 11.6, y + 1.5, 13.5, 0.9, 0.9, 0.9, { ry: 0.2, tint: 1 });
 
-  const terrain = buildTerrain(yardHeight, { x0: -84, z0: -122, x1: 84, z1: 82 }, 2.4, (i, j) => [
+  const terrain = buildTerrain(yardHeight, BOUNDS, 2.4, (i, j) => [
     noise(i * 1.7, j * 1.3) * 0.3, noise(i * 1.1 + 31, j * 1.9) * 0.3,
   ]);
 
@@ -203,6 +235,8 @@ export function buildYard(): Level {
     spawn: { x: 3.3, y: GROUND + 0.1, z: 1.2, yaw: 0 },
     surfaceAt: yardSurface,
     heightAt: yardHeight,
+    dryAt: yardDry,
+    bounds: BOUNDS,
   };
 }
 

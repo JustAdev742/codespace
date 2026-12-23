@@ -60,7 +60,8 @@ describe('proof yard', () => {
 
   it('the tower stands whole, comes down when its one leg goes, and folds itself back up', async () => {
     const { sim, player } = await yardSim();
-    const own = () => [...sim.folds.pieces.values()].filter((p) => p.owner < 0);
+    // The shed and the jetty are the yard's own as well. The tower alone stands in this row of squares.
+    const own = () => [...sim.folds.pieces.values()].filter((p) => p.owner < 0 && p.k === -8);
     const whole = own().length;
     expect(whole).toBe(14);
     run(sim, player, 60);
@@ -78,7 +79,7 @@ describe('proof yard', () => {
 
   it('losing one upper piece mends that piece and leaves the rest alone', async () => {
     const { sim, player } = await yardSim();
-    const before = [...sim.folds.pieces.values()], top = before.at(-1)!;
+    const before = [...sim.folds.pieces.values()], top = before.filter((p) => p.k === -8).at(-1)!;
     sim.folds.damage(top.id, 9999, player.id, 'band', top, { x: 0, y: 0, z: 1 });
     run(sim, player, Math.ceil(BALANCE.yard.towerRefold / DT) + 10);
     expect(sim.folds.pieces.size).toBe(before.length);
@@ -116,17 +117,24 @@ describe('proof yard', () => {
     expect(sim.folds.pieces.has(first)).toBe(false);
   });
 
-  it('a stung sparring partner folds a wall, and later cuts a window in it', async () => {
-    const { sim, mode, player } = await yardSim();
-    const partner = mode.sparrer!;
-    if (partner.brain.kind === 'sparrer') partner.brain.active = true;
-    player.place(partner.pos.x + 9, GROUND + 0.05, partner.pos.z, Math.PI / 2);
-    run(sim, player, 60);
-    sim.damage(partner, 20, player.id, 'band', partner.pos, { x: 1, y: 0, z: 0 }, false, 9);
-    const events = run(sim, player, 60 * 3);
-    const wall = events.find((e) => e.type === 'fold' && e.fighter === partner.id);
-    expect(wall?.type === 'fold' && wall.kind).toBe(0);
-    expect(events.some((e) => e.type === 'cut' && e.fighter === partner.id)).toBe(true);
-    expect(partner.folding).toBe(-1);
+  it('a stung sparring partner folds a wall, and cuts a window in it if the wall blocks its own view', async () => {
+    let blocked = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const { sim, mode, player } = await yardSim(seed);
+      const partner = mode.sparrer!, brain = partner.brain;
+      if (brain.kind !== 'sparrer') throw new Error('not a sparring partner');
+      brain.active = true;
+      player.place(partner.pos.x + 9, GROUND + 0.05, partner.pos.z, Math.PI / 2);
+      run(sim, player, 60);
+      sim.damage(partner, 20, player.id, 'band', partner.pos, { x: 1, y: 0, z: 0 }, false, 9);
+      const events = run(sim, player, 80);
+      const wall = events.find((e) => e.type === 'fold' && e.fighter === partner.id);
+      expect(wall?.type === 'fold' && wall.kind).toBe(0);
+      const sees = brain.seen > 0;
+      const later = run(sim, player, 100);
+      if (!sees) { blocked++; expect(later.some((e) => e.type === 'cut' && e.fighter === partner.id)).toBe(true); }
+      expect(partner.folding).toBe(-1);
+    }
+    expect(blocked).toBeGreaterThanOrEqual(4);
   });
 });

@@ -281,7 +281,7 @@ function integrate(sim: Sim, f: Fighter): void {
     f.peakFall = Math.max(f.peakFall, -v.y);
   }
 
-  const wet = p.y < sim.level.inkLevel - 0.12;
+  const wet = p.y < sim.ink.at(p.x, p.z) - 0.12;
   if (wet && !f.inInk) sim.emit({ type: 'splash', fighter: f.id });
   f.inInk = wet;
 }
@@ -450,7 +450,10 @@ function stepGlide(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number): vo
   v.z = -Math.cos(heading) * next;
   const lift = clamp01(speed / G.cruise);
   const sink = lerp(lerp(G.sink, G.diveSink, dive), G.flareSink + (1 - lift) * 5, flare);
-  v.y = lerp(v.y, -sink, damp(folded ? 5 : 2.5, DT));
+  // Hot air carries a plane, and holds the paper stiff while it does.
+  const hot = sim.fire.updraft(f.pos);
+  if (hot > 0) f.glideLeft = Math.min(G.charge, f.glideLeft + DT * Math.min(1, hot * 2));
+  v.y = lerp(v.y, hot * BALANCE.fire.updraft - sink, damp(folded ? 5 : 2.5, DT));
 
   const wx = sim.wind.x * G.windShare, wz = sim.wind.z * G.windShare;
   v.x += wx; v.z += wz;
