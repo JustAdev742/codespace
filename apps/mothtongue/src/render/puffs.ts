@@ -1,23 +1,24 @@
 // Dust, breathed on to the picture with a dry brush; and wool, which comes out of people in tufts when they are hit.
 
 import * as THREE from 'three';
-import { hash, noise3 } from './noise.ts';
-import { AIR, night, paint } from './paint.ts';
+import { hash } from './noise.ts';
+import { AIR, night } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
 import { GOLD_LAYER } from './set.ts';
-import { LAYER } from './textures.ts';
 
 const MAX = 64;
 const MOTES = 110;
 
-// Teased out at the edges until there is hardly anything there, and light gets through what is left.
-const WISPS = /* glsl */ `{
-  float face = dot(normal, normalize(vViewPosition));
-  float lint = texture(uStuff, vec3(vRest.xy * 1.9 + vRest.z * 1.3, ${LAYER.brush.toFixed(1)})).z * 0.6 + texture(uStuff, vec3(vRest.zy * 5.3 - vRest.x, ${LAYER.brush.toFixed(1)})).z * 0.4;
-  if (face < 0.1 + lint * 0.72) discard;
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.09, 0.065, 0.07);
-  // White wool, a yard from a bonfire, is only a hole in the picture.
-  diffuseColor.rgb *= smoothstep(0.0, 1.0, 0.3 + 0.17 * distance(vSpot, uFire.xyz));
+// What both of them are lit by.
+const LIT = /* glsl */ `
+vec3 litBy(vec3 tint, vec3 n, vec3 at) {
+  vec3 f = uFire.xyz - at;
+  float d2 = dot(f, f);
+  vec3 l = f / sqrt(d2);
+  vec3 v = normalize(at - cameraPosition);
+  // Lit from the side it is on, and right through when the fire is behind it.
+  float lit = 0.32 + 0.68 * max(0.0, dot(n, l)) + 1.3 * pow(max(0.0, dot(v, l)), 5.0);
+  return tint * (vec3(0.05, 0.065, 0.12) + vec3(0.09, 0.11, 0.17) * max(0.0, dot(n, uMoonDir)) + vec3(1.0, 0.44, 0.15) * uFire.w * lit * 5.2 / (1.5 + d2 * 0.17));
 }`;
 
 interface Puff {
@@ -26,47 +27,87 @@ interface Puff {
   size: number;
   t: number;
   life: number;
-  turn: THREE.Euler;
+  turn: number;
   spin: number;
+  piece: number;
+  color: THREE.Color;
+  squash: number;
   drag: number;
   fall: number;
 }
 
-function tuft(): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const base = new THREE.IcosahedronGeometry(1, 1);
-  const p = base.getAttribute('position');
-  for (const [x, y, z, r] of [
-    [0, 0, 0, 0.72],
-    [0.5, -0.08, 0.2, 0.5],
-    [-0.34, 0.18, -0.34, 0.52],
-    [-0.1, 0.36, 0.34, 0.42],
-  ] as const)
-    for (let i = 0; i < p.count; i++) {
-      const n = new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).normalize();
-      const k = r * (1 + 0.26 * noise3(n.x * 2.2 + x * 9, n.y * 2.2, n.z * 2.2 + z * 9));
-      const at = new THREE.Vector3(x + n.x * k, y + n.y * k, z + n.z * k);
-      pos.push(at.x, at.y, at.z);
-      // One soft lump, not four hard ones: the light goes round the whole of it.
-      n.lerp(at.normalize(), 0.62).normalize();
-      nor.push(n.x, n.y, n.z);
+const PIECE = 256;
+/**
+ * Wool, pulled apart in the fingers and drawn a hair at a time: how light each hair is, and how much of it there is.
+ * What is deepest was drawn first and is darkest, so that it can be pulled about later until only the last few are left.
+ * Three bits of wool; and one of chaff, for when it was something else.
+ */
+function teased(): THREE.DataTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = PIECE * 2;
+  const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+  g.lineCap = 'round';
+  let n = 0;
+  const rnd = (): number => hash(++n * 1.37 + 5);
+  for (let v = 0; v < 4; v++) {
+    const chaff = v === 3;
+    g.save();
+    g.beginPath();
+    g.rect((v % 2) * PIECE, (v >> 1) * PIECE, PIECE, PIECE);
+    g.clip();
+    g.translate(((v % 2) + 0.5) * PIECE, ((v >> 1) + 0.5) * PIECE);
+    g.scale(PIECE / 2, PIECE / 2);
+    const lobes = [0, 1, 2, 3].map((i) => ({ a: i * 1.7 + rnd() * 1.1, r: 0.12 + 0.16 * rnd(), wide: 0.2 + 0.13 * rnd() }));
+    const many = chaff ? 40 : 560;
+    for (let i = 0; i < many; i++) {
+      const k = i / many;
+      const lobe = lobes[i % 4] as (typeof lobes)[number];
+      const a = rnd() * Math.PI * 2;
+      const r = lobe.wide * Math.sqrt(rnd());
+      let x = Math.cos(lobe.a) * lobe.r + Math.cos(a) * r;
+      let y = Math.sin(lobe.a) * lobe.r + Math.sin(a) * r;
+      let way = rnd() * Math.PI * 2;
+      // Most of it is tight in, and curls; a few hairs have got away.
+      const loose = rnd() < 0.14;
+      const long = chaff ? 0.14 + 0.3 * rnd() : loose ? 0.5 + 0.4 * rnd() : 0.14 + 0.26 * rnd();
+      const curl = chaff ? 0 : (rnd() - 0.5) * (loose ? 9 : 24);
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let j = 0; j < 12; j++) {
+        way += (curl * long) / 12;
+        x += (Math.cos(way) * long) / 12;
+        y += (Math.sin(way) * long) / 12;
+        g.lineTo(x, y);
+      }
+      const light = Math.round(255 * Math.min(1, 0.3 + 0.7 * k + 0.14 * (rnd() - 0.5)));
+      g.strokeStyle = `rgba(${light},${light},${light},${loose ? 0.5 : 0.62 + 0.38 * rnd()})`;
+      g.lineWidth = (chaff ? 5 + 4 * rnd() : loose ? 1.5 : 1.8 + 2.4 * rnd()) / (PIECE / 2);
+      g.stroke();
     }
-  const g = new THREE.BufferGeometry();
-  const n = pos.length / 3;
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-  const surf = new Float32Array(n * 4);
-  const bake = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) {
-    surf.set([LAYER.felt, 1.5, 0.98, 1], i * 4);
-    bake.set([1, 0], i * 2);
+    g.restore();
   }
-  g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4));
-  g.setAttribute('aBake', new THREE.BufferAttribute(bake, 2));
-  return g;
+  const from = g.getImageData(0, 0, PIECE * 2, PIECE * 2).data;
+  const to = new Uint8Array(PIECE * PIECE * 4 * 2);
+  for (let i = 0; i < PIECE * PIECE * 4; i++) {
+    const a = from[i * 4 + 3] as number;
+    to[i * 2] = ((from[i * 4] as number) * a) / 255;
+    to[i * 2 + 1] = a;
+  }
+  const t = new THREE.DataTexture(to, PIECE * 2, PIECE * 2, THREE.RGFormat);
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 2;
+  t.needsUpdate = true;
+  return t;
 }
+
+const quad = (): THREE.BufferGeometry => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+};
 
 interface Cue {
   v?: [number, number, number];
@@ -76,6 +117,8 @@ interface Cue {
   lighter?: number;
   drag?: number;
   fall?: number;
+  /** Bits of straw and splinters, not wool. */
+  chaff?: boolean;
 }
 
 /** Soft all the way through: a smear that opens out, wears thin in the middle, and is gone. */
@@ -88,9 +131,7 @@ class Dust {
   private n = 0;
 
   constructor() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const g = quad();
     g.setAttribute('aOwn', this.own);
     this.mesh = new THREE.InstancedMesh(
       g,
@@ -126,6 +167,7 @@ varying vec3 vTint;
 varying vec3 vRight;
 varying vec3 vUp;
 ${AIR}
+${LIT}
 float spot(vec2 p) { return fract(sin(dot(p, vec2(41.31, 289.17))) * 43758.5453); }
 float soft(vec2 p) {
   vec2 i = floor(p);
@@ -148,13 +190,7 @@ void main() {
   float a = thin * feet * vOwn.w * (1.0 - u) * smoothstep(0.7, 1.9, length(cameraPosition - vSpot));
   if (a < 0.004) discard;
   vec3 n = normalize(vRight * vAt.x + vUp * vAt.y + cross(vRight, vUp) * sqrt(max(0.0, 1.0 - min(1.0, r * r))) + vUp * 0.25 + (puffy - 0.5) * 0.9);
-  vec3 f = uFire.xyz - vSpot;
-  float d2 = dot(f, f);
-  vec3 l = f / sqrt(d2);
-  vec3 v = normalize(vSpot - cameraPosition);
-  // Lit from the side it is on, and right through when the fire is behind it.
-  float lit = 0.32 + 0.68 * max(0.0, dot(n, l)) + 1.3 * pow(max(0.0, dot(v, l)), 5.0);
-  vec3 c = vTint * (vec3(0.05, 0.065, 0.12) + vec3(0.09, 0.11, 0.17) * max(0.0, dot(n, uMoonDir)) + vec3(1.0, 0.44, 0.15) * uFire.w * lit * 5.2 / (1.5 + d2 * 0.17));
+  vec3 c = litBy(vTint, n, vSpot);
   gl_FragColor = vec4(throughAir(c, vSpot, cameraPosition), a);
 }`,
       }),
@@ -176,8 +212,11 @@ void main() {
       size: (o.size ?? 0.16) * 2.7 * (0.75 + 0.5 * hash(s)),
       t: 0,
       life: (o.life ?? 0.6) * 1.75 * (0.8 + 0.4 * hash(s + 3)),
-      turn: new THREE.Euler(),
+      turn: 0,
       spin: 0,
+      piece: 0,
+      color: new THREE.Color(),
+      squash: 0,
       drag: o.drag ?? 4,
       fall: o.fall ?? -0.3,
     };
@@ -220,20 +259,155 @@ void main() {
   }
 }
 
-export class Puffs {
-  readonly group = new THREE.Group();
-  private readonly dust = new Dust();
-  private readonly mesh: THREE.InstancedMesh;
+/** Cotton wool, more or less. It is what anybody would use. */
+class Wool {
+  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly list: (Puff | null)[] = Array.from({ length: MAX }, () => null);
+  /** How far through its life each is, which way up, which piece it is, and how squashed. */
+  private readonly own = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
   private next = 0;
   private n = 0;
 
   constructor() {
-    this.mesh = new THREE.InstancedMesh(tuft(), paint({ key: 'puff', bump: 0.35, tint: WISPS }), MAX);
+    const g = quad();
+    g.setAttribute('aOwn', this.own);
+    this.mesh = new THREE.InstancedMesh(
+      g,
+      new THREE.ShaderMaterial({
+        // It is thick enough in the middle to be in focus, or out of it, like anything else.
+        transparent: true,
+        depthWrite: true,
+        uniforms: { uHairs: { value: teased() }, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon },
+        vertexShader: /* glsl */ `
+attribute vec4 aOwn;
+varying vec2 vAt;
+varying vec2 vPiece;
+varying float vAge;
+varying vec3 vSpot;
+varying vec3 vTint;
+varying vec3 vNormalNow;
+void main() {
+  vec3 home = instanceMatrix[3].xyz;
+  float size = length(instanceMatrix[0].xyz);
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  float c = cos(aOwn.y);
+  float s = sin(aOwn.y);
+  vec2 p = position.xy * vec2(1.0 + aOwn.w, 1.0 - aOwn.w);
+  p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+  vAt = position.xy;
+  vPiece = vec2(mod(aOwn.z, 2.0), floor(aOwn.z * 0.5));
+  vAge = aOwn.x;
+  vTint = instanceColor;
+  // A round thing, lit round.
+  vNormalNow = right * p.x + up * p.y;
+  vSpot = home + (right * p.x + up * p.y) * size;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vSpot, 1.0);
+}`,
+        fragmentShader: /* glsl */ `
+uniform sampler2D uHairs;
+varying vec2 vAt;
+varying vec2 vPiece;
+varying float vAge;
+varying vec3 vSpot;
+varying vec3 vTint;
+varying vec3 vNormalNow;
+${AIR}
+${LIT}
+void main() {
+  vec2 at = (vPiece + clamp(vAt * 0.5 + 0.5, 0.004, 0.996)) * 0.5;
+  vec2 hairs = texture2D(uHairs, at).rg;
+  float light = hairs.r / max(hairs.g, 0.02);
+  // Pulled apart: what is underneath goes first, and at last there are only a few hairs in the air.
+  float pulled = smoothstep(0.3, 1.0, vAge);
+  float a = hairs.g * smoothstep(pulled * 1.08 - 0.16, pulled * 1.08 + 0.06, light);
+  // And round every hair there are a hundred too fine to see.
+  float fluff = texture2D(uHairs, at, 3.4).g;
+  fluff = fluff * fluff * 0.8 * (1.0 - 0.8 * pulled) * step(vPiece.x + vPiece.y, 1.5);
+  light = mix(0.62, light, a);
+  a = max(a, fluff) * (1.0 - smoothstep(0.86, 1.0, vAge));
+  if (a < 0.03) discard;
+  vec3 toEye = normalize(cameraPosition - vSpot);
+  vec3 n = normalize(vNormalNow * 1.5 + toEye * sqrt(max(0.05, 1.0 - dot(vAt, vAt))) + vec3(0.0, 0.2, 0.0));
+  vec3 c = litBy(vTint, n, vSpot) * mix(0.34, 1.16, light * light);
+  gl_FragColor = vec4(throughAir(c, vSpot, cameraPosition), a);
+}`,
+      }),
+      MAX,
+    );
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 6;
     this.mesh.layers.set(GOLD_LAYER);
     for (let i = 0; i < MAX; i++) this.mesh.setColorAt(i, new THREE.Color(1, 1, 1));
-    this.group.add(this.dust.mesh, this.mesh);
+  }
+
+  tuft(x: number, y: number, z: number, o: Cue): void {
+    const i = this.next;
+    this.next = (i + 1) % MAX;
+    const s = ++this.n;
+    const piece = o.chaff ? 3 : Math.floor(hash(s + 4) * 2.999);
+    this.list[i] = {
+      p: new THREE.Vector3(x, y, z),
+      v: new THREE.Vector3(...(o.v ?? [0, 0.4, 0])),
+      size: (o.size ?? 0.16) * 1.9 * (0.75 + 0.5 * hash(s)),
+      t: 0,
+      life: (o.life ?? 0.6) * 1.35 * (0.8 + 0.4 * hash(s + 3)),
+      turn: hash(s) * 6.28,
+      spin: (hash(s + 5) - 0.5) * (o.chaff ? 12 : 5),
+      drag: o.drag ?? 4,
+      fall: o.fall ?? -0.35,
+      piece,
+      color: new THREE.Color(...(o.color ? tint(o.color, o.lighter ?? 0.9) : mixTint('oatPale', 'earth', 0.5, o.lighter ?? 0.92))),
+      squash: 0.22 * (hash(s + 6) - 0.3),
+    };
+  }
+
+  update(dt: number, eye: THREE.Vector3): void {
+    const m = new THREE.Matrix4();
+    const up: { p: Puff; far: number }[] = [];
+    this.list.forEach((p, i) => {
+      if (!p) return;
+      p.t += dt;
+      if (p.t >= p.life) {
+        this.list[i] = null;
+        return;
+      }
+      p.v.multiplyScalar(Math.exp(-dt * p.drag));
+      p.v.y -= p.fall * dt;
+      p.p.addScaledVector(p.v, dt);
+      p.turn += p.spin * dt;
+      p.spin *= Math.exp(-dt * 1.5);
+      up.push({ p, far: p.p.distanceTo(eye) });
+    });
+    // The furthest first, or they cut each other's hair.
+    up.sort((a, b) => b.far - a.far).forEach(({ p, far }, i) => {
+      const u = p.t / p.life;
+      // Out in one go, and then it opens. But nothing the size of a plum gets to fill the lens.
+      const open = p.size * (1 - (1 - Math.min(1, u / 0.14)) ** 3) * (0.86 + (p.piece === 3 ? 0.1 : 0.52) * u);
+      const k = Math.max(0.0001, open * Math.min(1, Math.max(0, (far - 0.7) / 2.4)));
+      this.own.setXYZW(i, u, p.turn, p.piece, p.squash);
+      this.mesh.setColorAt(i, p.color);
+      this.mesh.setMatrixAt(i, m.makeScale(k, k, k).setPosition(p.p));
+    });
+    this.mesh.count = up.length;
+    this.mesh.visible = up.length > 0;
+    this.mesh.instanceMatrix.needsUpdate = this.own.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+
+  clear(): void {
+    this.list.fill(null);
+  }
+}
+
+export class Puffs {
+  readonly group = new THREE.Group();
+  private readonly dust = new Dust();
+  private readonly wool = new Wool();
+  private n = 0;
+
+  constructor() {
+    this.group.add(this.dust.mesh, this.wool.mesh);
   }
 
   /** Dust. */
@@ -243,26 +417,11 @@ export class Puffs {
 
   /** A tuft of wool, or a bit of whatever it was. */
   tuft(x: number, y: number, z: number, o: Cue = {}): void {
-    const i = this.next;
-    this.next = (i + 1) % MAX;
-    const s = ++this.n;
-    this.list[i] = {
-      p: new THREE.Vector3(x, y, z),
-      v: new THREE.Vector3(...(o.v ?? [0, 0.4, 0])),
-      size: (o.size ?? 0.16) * (0.75 + 0.5 * hash(s)),
-      t: 0,
-      life: (o.life ?? 0.6) * (0.8 + 0.4 * hash(s + 3)),
-      turn: new THREE.Euler(hash(s) * 6, hash(s + 1) * 6, hash(s + 2) * 6),
-      spin: (hash(s + 5) - 0.5) * 5,
-      drag: o.drag ?? 4,
-      fall: o.fall ?? -0.35,
-    };
-    const c = o.color ? tint(o.color, o.lighter ?? 0.9) : mixTint('oatPale', 'earth', 0.5, o.lighter ?? 0.92);
-    this.mesh.setColorAt(i, new THREE.Color(c[0], c[1], c[2]));
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.n++;
+    this.wool.tuft(x, y, z, o);
   }
 
-  /** A ring of them, running outwards. */
+  /** A ring of dust, running outwards. */
   ring(x: number, y: number, z: number, n: number, speed: number, size: number, o: { color?: Tint; life?: number; r?: number } = {}): void {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + hash(this.n + i) * 0.7;
@@ -274,41 +433,11 @@ export class Puffs {
 
   update(dt: number, eye: THREE.Vector3): void {
     this.dust.update(dt);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const s = new THREE.Vector3();
-    let last = 0;
-    for (let i = 0; i < MAX; i++) {
-      const p = this.list[i];
-      if (p) {
-        p.t += dt;
-        if (p.t >= p.life) this.list[i] = null;
-        else {
-          const k = Math.exp(-dt * p.drag);
-          p.v.multiplyScalar(k);
-          p.v.y -= p.fall * dt * 1.0;
-          p.p.addScaledVector(p.v, dt);
-          p.turn.y += p.spin * dt;
-          const u = p.t / p.life;
-          // Up quickly; then plucked away until there is nothing left.
-          const size = p.size * (1 - (1 - Math.min(1, u / 0.16)) ** 3) * (1 - Math.max(0, (u - 0.32) / 0.68) ** 1.7) * (1 + u * 0.55);
-          // Nothing the size of a plum gets to fill the lens.
-          const near = Math.min(1, Math.max(0, (p.p.distanceTo(eye) - 0.7) / 2.4));
-          m.compose(p.p, q.setFromEuler(p.turn), s.setScalar(Math.max(0.0001, size * near)));
-          this.mesh.setMatrixAt(i, m);
-          last = i + 1;
-          continue;
-        }
-      }
-      this.mesh.setMatrixAt(i, m.makeScale(0, 0, 0));
-    }
-    this.mesh.count = last;
-    this.mesh.visible = last > 0;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.wool.update(dt, eye);
   }
 
   clear(): void {
     this.dust.clear();
-    this.list.fill(null);
+    this.wool.clear();
   }
 }
