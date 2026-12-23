@@ -230,7 +230,7 @@ void main() {
         m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, a), new THREE.Vector3(1.35 * size, 1.32 * size, 1)).premultiply(house);
         mesh.setMatrixAt(n, m);
         // One in five is still up. The rest are asleep until there is something worth getting up for.
-        when[n * 2] = hash(n * 3 + 11) < 0.2 ? -9 : 0.05 + Math.max(0, late - 4) * 0.062 + hash(n + 61) * 0.8;
+        when[n * 2] = hash(n * 3 + 11) < 0.2 ? -9 : 0.05 + Math.max(0, late - 4) * 0.05 + hash(n + 61) * 0.7;
         when[n * 2 + 1] = hash(n + 90);
         all.push({ at: new THREE.Vector3().setFromMatrixPosition(m), when: when[n * 2] as number });
       });

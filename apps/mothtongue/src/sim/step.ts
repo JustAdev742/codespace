@@ -53,11 +53,11 @@ function wind(world: World, dt: number): void {
 const CORNERING = 6;
 const STEPS = 3;
 /** How long after he is let go the first of it reaches the next town. */
-export const HEARD = 6.6;
+export const HEARD = 5.8;
 /** How long the last of them sit up when there is nothing to sit up for. */
 export const UNHEARD = 2.4;
 /** How long it takes her to say the only thing she ever says. */
-const SAYS = 1.55;
+const SAYS = 1.45;
 /** When he has got his breath enough to start telling it. */
 export const TELLS = 1.9;
 /** One of his lines, and one bar of the tune it goes to. */
@@ -187,7 +187,7 @@ function script(world: World, dt: number): void {
         }
       });
       if (at(HEARD)) emit(world, { type: 'heard' });
-      if (at(Math.max(HEARD + 2.8, TELLS + 0.8 + lines.length * LINE))) finish(world);
+      if (at(Math.max(HEARD + 2.3, TELLS + 0.3 + lines.length * LINE))) finish(world);
     } else if (world.ending === 'silent') {
       if (at(UNHEARD)) emit(world, { type: 'unheard' });
       if (at(UNHEARD + 5)) finish(world);
