@@ -1,0 +1,28 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+import { everyLine } from '../src/sim/lines.ts';
+
+const read = (f: string): string => {
+  const at = new URL(`../${f}`, import.meta.url);
+  return existsSync(at) ? readFileSync(at, 'utf8') : '';
+};
+
+/** Words that must not turn up before their time. Kept as fingerprints, so this file doesn't give them away either. */
+const NOT_YET = new Set(['91a0fa5e42', '4815c43aeb', '719d27803c', '7dc34fd880']);
+const print = (w: string): string => createHash('sha256').update(`moth:${w}`).digest('hex').slice(0, 10);
+
+test('nothing anybody can read gives away what comes later', () => {
+  const text = [...everyLine(), read('README.md'), read('PROGRESS.md'), read('DECISIONS.md'), read('index.html')].join(' ');
+  const words = new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
+  expect([...words].filter((w) => NOT_YET.has(print(w)))).toEqual([]);
+});
+
+test('nobody is given the same line twice', () => {
+  const lines = everyLine();
+  expect(new Set(lines).size).toBe(lines.length);
+});
+
+test('every line can be sewn: straight quotes and double hyphens never got in', () => {
+  for (const l of everyLine()) expect(l).not.toMatch(/["']|--|\.\.\./);
+});

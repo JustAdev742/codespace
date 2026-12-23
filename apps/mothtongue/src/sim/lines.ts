@@ -1,0 +1,445 @@
+// Everything anybody says in the field. Written out in full, and nobody says the same thing twice in a night.
+// *Stars* mark the word a person leans on; it is sewn in red.
+
+import { ANSEL, BRAM, DUNSTAN, HOB, JESSOP, MAUD, NAN, NOB, PERKIN, PYM, SORREL, TOBIT, WILF } from './folk.ts';
+import type { CryId, World } from './types.ts';
+
+/** A line anybody might say, or one that belongs to somebody. */
+export type Line = string | readonly [who: number, text: string];
+
+/** Before the first blow. They have asked her the question already. */
+export const CORNERED: readonly (readonly [number, string])[] = [
+  [MAUD, 'Stand still. That’s the fire behind you, and there’s twelve of us.'],
+  [DUNSTAN, 'Eleven. Ansel’s doing his boot up.'],
+  [PERKIN, 'Did anybody ask where she’s from?'],
+  [TOBIT, 'We asked. A moth came out.'],
+  [PERKIN, 'Out of what?'],
+  [TOBIT, 'Out of her *mouth*, Perkin.'],
+];
+
+export const TAUNT: readonly Line[] = [
+  'You go first.',
+  'I went first last time.',
+  'We could all go at once. After you.',
+  'She doesn’t look like much.',
+  'Nobody said she’d be *looking* at us.',
+  'Everyone’s from *somewhere*.',
+  'Stop shoving. Who’s shoving?',
+  'What’s she want with a bell-clapper?',
+  'I’ve got a stone in my boot.',
+  'Go round the side. No, the *other* side.',
+  [MAUD, 'Points *outward*, Perkin.'],
+  [MAUD, 'Spread out. Not that far, Wilf.'],
+  [MAUD, 'I’ve had more trouble from a door.'],
+  [PERKIN, 'My mother said there’d be pay.'],
+  [PERKIN, 'I can’t see out of this helmet.'],
+  [DUNSTAN, 'They said that about the bull, and look.'],
+  [DUNSTAN, 'Is that the one? I haven’t got my good eye in.'],
+  [TOBIT, 'Saint Bodkin, mind my knees.'],
+  [TOBIT, 'It’s a sin to be out this late.'],
+  [ANSEL, 'I’m not frightened. This is how I stand.'],
+  [ANSEL, 'If I get her, I get the coat.'],
+  [NAN, 'I’ve left a pie in.'],
+  [NAN, 'I’ve turned back angrier geese than this.'],
+  [HOB, 'Stop breathing on me, Nob.'],
+  [NOB, 'I’m Hob. *He’s* Nob.'],
+  [BRAM, 'There’s soup after. Think of the soup.'],
+  [BRAM, 'I don’t like hitting people. They go down so *sudden*.'],
+  [JESSOP, 'Fourpence, this is. *Fourpence*.'],
+  [JESSOP, 'I’ve a mill to open in the morning.'],
+  [WILF, 'I’ve a weak chest. I did *say*.'],
+  [WILF, 'Is it Thursday? I don’t do Thursdays.'],
+  [SORREL, 'Watch her feet. She’s going somewhere.'],
+  [SORREL, 'She keeps looking *behind* her. Why’s she doing that?'],
+];
+
+export const CHARGE_YELL: readonly Line[] = [
+  'Now!',
+  'Have *that*!',
+  'Sorry!',
+  'Hold *still*!',
+  'Coming through!',
+  'Mind your backs!',
+  'Right in the coat!',
+  'Here I go! Here I go!',
+  'For Slubwater!',
+  'Excuse me!',
+  'This is it! This is me doing it!',
+  [MAUD, 'By the *left*!'],
+  [MAUD, 'Like *this*, Perkin!'],
+  [PERKIN, 'Yaaaa! …Aaa?'],
+  [PERKIN, 'Mam said I could!'],
+  [DUNSTAN, 'Have at you, bull!'],
+  [TOBIT, 'Forgive me this!'],
+  [ANSEL, 'Everybody watch!'],
+  [ANSEL, 'The coat’s *mine*!'],
+  [NAN, 'Shoo! Go on! *Shoo!*'],
+  [HOB, 'After you, Nob! No? *Fine!*'],
+  [NOB, 'That was my turn, Hob!'],
+  [BRAM, 'For the *soup*!'],
+  [JESSOP, 'Fourpence! Fourpence! *Fourpence!*'],
+  [WILF, 'Oh, I don’t like this!'],
+  [SORREL, 'She’s open! She’s *open*!'],
+];
+
+export const MISSED: readonly Line[] = [
+  'She *moved*!',
+  'That was a warning.',
+  'I meant to do that.',
+  'Slippery. That’s cheating.',
+  'It’s stuck. It’s stuck in the ground.',
+  'Did I get her?',
+  [ANSEL, 'I let her have that one.'],
+  [DUNSTAN, 'Got you! …That’s a turnip.'],
+  [BRAM, 'Oh. She’s over there now.'],
+];
+
+export const JOSTLED: readonly Line[] = [
+  'That was my *leg*!',
+  'I’m on *your* side!',
+  'Poke *her*!',
+  'Twice. That’s *twice*.',
+  'Other way! The pointy bit goes the *other way*!',
+  'I felt that in my *hat*.',
+  [HOB, '*Nob!*'],
+  [NOB, '*Hob!*'],
+  [NAN, 'I’ll have your ears, whoever that was.'],
+  [WILF, 'My *chest!* My weak one!'],
+  [MAUD, 'That’s going in the report.'],
+];
+
+/** The Tongue rang and nobody could see anything in it. */
+export const FIZZLE: readonly Line[] = [
+  'Was that it?',
+  '…What’s she doing?',
+  'Is she stuck?',
+  'My gran does that.',
+  'I think it’s a dance.',
+  'Do it again, I blinked.',
+  'Do we clap?',
+  'Very nice. Now somebody hit her.',
+  [PERKIN, 'I thought something was going to *happen*.'],
+  [DUNSTAN, 'Is it dinner?'],
+  [NAN, 'She’ll catch cold, standing like that.'],
+  [ANSEL, 'She’s showing off. I know showing off.'],
+];
+
+export const CATCH: Record<CryId, readonly Line[]> = {
+  fire: [
+    'She *is!* Look at her go up!',
+    'My eyebrows! Have I still got eyebrows?',
+    'She’s not even *blinking!*',
+    'Burning, and she’s *walking about!*',
+    'I can feel it from here!',
+    'Water! Who’s got water? Who’s got *cider?*',
+    'Don’t let her near the hay!',
+    'It’s going to spread to *us!*',
+    [NAN, 'It’s the wool. I always said so. *Wool.*'],
+    [TOBIT, 'It’s a judgement! It’s a judgement on *Ansel!*'],
+    [ANSEL, 'Oh, the *coat!* The lovely coat!'],
+    [DUNSTAN, 'She was never on fire when *I* looked.'],
+    [JESSOP, 'You can’t have that near a *mill!*'],
+    [BRAM, 'Is she all right? Is she… Oh, she’s *not* all right!'],
+    [SORREL, 'It isn’t burning *her!* Why isn’t it burning *her?*'],
+    [PERKIN, 'She’s lit! She’s *lit!*'],
+  ],
+  wings: [
+    'Big as a barn door!',
+    'They were *folded!* She had them *folded!*',
+    'I *knew* that coat was too big!',
+    'Get something over your head!',
+    'It’ll take the small ones first!',
+    'They go right up past the moon!',
+    'You could thatch a *church* with those!',
+    'Don’t run! It likes it when you *run!*',
+    [NAN, 'That’s a goose. That’s a goose grown *wrong!*'],
+    [TOBIT, 'It’s an angel! Hide the cider!'],
+    [PERKIN, 'It’s looking at me! Why’s it always *me?*'],
+    [WILF, 'I’m not built to be carried off!'],
+    [DUNSTAN, 'In my day they had *four*.'],
+    [MAUD, 'Archers! …Have we got archers?'],
+    [HOB, 'Hold on to me, Nob! Hold *on* to me!'],
+    [BRAM, 'It couldn’t lift me. *Could* it?'],
+  ],
+  horns: [
+    'It had them under the *hood!*',
+    'Look at the points on it! Twelve! *Fourteen!*',
+    'That’s never a hat!',
+    'Who’s wearing red? Take it *off!*',
+    'What’s it done to its *head?*',
+    'It’s going to put them right through me, I know it is!',
+    'You could hang your washing on that!',
+    'It’s got its head *down!* What’s it got its head down for?',
+    [DUNSTAN, 'It’s the bull! It’s come back! I *said* sorry!'],
+    [MAUD, 'Nobody turn round! Nobody show it your backside!'],
+    [ANSEL, 'I’m having second thoughts about the coat!'],
+    [TOBIT, 'I never missed a *Sunday!*'],
+    [NOB, 'It’s looking at Hob! Take *Hob!*'],
+    [JESSOP, 'That’ll go through a mill door like *cheese!*'],
+    [SORREL, 'They’re moving! They’re moving when *she* moves!'],
+    [NAN, 'Somebody’s let that get out of *hand!*'],
+  ],
+  giant: [
+    'It goes up past the *roof!*',
+    'It was only *sitting down!* Now it’s *stood up!*',
+    'Where’s it been keeping the rest of it?',
+    'It looked at me! It had to *bend!*',
+    'What do you feed a thing like that? *Us!*',
+    'Get under something! Get under *everything!*',
+    'Don’t let it sit on the church!',
+    'I can see right up its *nose!*',
+    [BRAM, 'I’m not the big one any more. I’m not the *big one!*'],
+    [PERKIN, 'I’m only up to its *toe!*'],
+    [MAUD, 'We’re going to need a bigger *everything!*'],
+    [JESSOP, 'Not for fourpence! Not for *fivepence!*'],
+    [DUNSTAN, 'I’ve seen bigger. No. No, I *haven’t!*'],
+    [WILF, 'I can hear my own knees!'],
+    [HOB, 'If it treads on us they won’t know which is which!'],
+    [TOBIT, 'Saint Bodkin, make me very, very *flat!*'],
+  ],
+  arms: [
+    'Count them! No, *don’t!*',
+    'Eleven! There’s *eleven!*',
+    'It’s got one for each of us!',
+    'That’s why the coat! That’s why the *coat!*',
+    'It’s a spider! It’s a spider in a *hood!*',
+    'Don’t shake hands with it!',
+    'Where does it keep them all?',
+    'They’re not even all *lefts!*',
+    [NAN, 'Think of the *gloves!*'],
+    [BRAM, 'I’ve only got the *two!*'],
+    [JESSOP, 'Think what it could do in a *mill*. No! *Run!*'],
+    [MAUD, 'It’s got us surrounded and there’s only *one* of it!'],
+    [ANSEL, 'I’ll never get the coat off it *now!*'],
+    [PERKIN, 'One of them *waved!*'],
+    [DUNSTAN, 'She’ll never get that lot through a jersey.'],
+    [SORREL, 'Every way I go, there’s a *hand!*'],
+  ],
+  crows: [
+    'There’s nobody *in* there! It’s only *birds!*',
+    'It’s a coat full of *crows!*',
+    'They had a meeting and *made a man!*',
+    'One of them’s doing the *legs!*',
+    'Which one’s in *charge?*',
+    'Cover your eyes! They go for the *eyes!*',
+    'I said good evening to that!',
+    'That’s what was at the *barley!*',
+    [NAN, 'You can’t *reason* with a crow!'],
+    [DUNSTAN, 'I told them that scarecrow was asleep!'],
+    [TOBIT, 'It’s come undone! He’s come *undone!*'],
+    [PERKIN, 'They’re wearing a *hood!*'],
+    [ANSEL, 'I’m not fighting *forty* people!'],
+    [HOB, 'Nob! Nob, there’s one in your *hat!*'],
+    [WILF, 'They can smell a weak chest!'],
+    [MAUD, 'Stab the middle! There’s got to be a *middle!*'],
+  ],
+};
+
+export const DOUBT: readonly Line[] = [
+  '…Hang on.',
+  'It’s a coat.',
+  'It was the light.',
+  'I never believed it.',
+  'I was being polite.',
+  'She’s shorter than I thought.',
+  'I wasn’t running. I was walking *fast*.',
+  'Nobody tell my wife.',
+  'Was that *it*?',
+  'You all saw it too. Didn’t you?',
+  'I feel a bit of a turnip.',
+  [MAUD, 'As you were. *As you were.*'],
+  [PERKIN, 'Is it safe? Has it gone?'],
+  [DUNSTAN, 'What were we shouting about?'],
+  [ANSEL, 'I knew. I knew all along.'],
+  [NAN, 'Well, I’ve seen it now. I shan’t see it twice.'],
+  [BRAM, 'I nearly *cried*.'],
+  [SORREL, 'That was something *behind* her. That’s what that was.'],
+  [JESSOP, 'That’s going to cost them *sixpence*.'],
+];
+
+export const ROUT: readonly Line[] = [
+  'Mam!',
+  'Not the *face!*',
+  'Every man for himself, and me *first!*',
+  'I’ve just remembered something! It’s *over there!*',
+  'I *resign!*',
+  [MAUD, 'Withdraw! In good *order!* Oh, just *run!*'],
+  [PERKIN, 'I want to go home, and I want to go home *now!*'],
+  [DUNSTAN, 'I’ve only the one pair of *legs!*'],
+  [TOBIT, 'I’ll be good! I’ll be so *good!*'],
+  [ANSEL, 'I’ll fetch help! From very, very *far away!*'],
+  [NAN, 'Who’ll mind the geese? *I’ll* mind the geese!'],
+  [HOB, 'Nob! Nob, wait for *me!*'],
+  [NOB, 'Tell them it was *Hob!*'],
+  [BRAM, 'I never even had the *soup!*'],
+  [JESSOP, 'It’s not worth the *fourpence!*'],
+  [WILF, 'I’ve got a *letter!* From a *doctor!*'],
+  [SORREL, 'I saw it! I saw it, and I’m *leaving!*'],
+];
+
+export const THINNING: readonly Line[] = [
+  'There goes another one.',
+  'How many’s that? Don’t *tell* me.',
+  'Was that Bram? *Bram’s* gone?',
+  'They’ll be back. …They’re not coming back.',
+  'I can hear myself think. I don’t *like* it.',
+  'There were more of us before.',
+  [MAUD, 'Close up. Close *up*. There’s nobody to close up *with*.'],
+  [WILF, 'I notice nobody asked *me* if I’d like to run.'],
+  [TOBIT, 'That’s a lot of people who aren’t us.'],
+];
+
+// ---------------------------------------------------------------- the Herald
+
+export const HERALD_ENTER: readonly string[] = ['Make way. Herald. Make *way*.', 'What is all this *noise?*'];
+
+/** The truth, loudly. The first is always the first. */
+export const TRUTH: readonly string[] = [
+  'It’s only a man in a coat!',
+  'There is *nothing there!* I have a *list!*',
+  'I am *looking* at it! It is a *person!*',
+  'Go home! You are embarrassing the *town!*',
+];
+export const TRUTH_OF: Record<CryId, string> = {
+  fire: 'She is standing in *front* of the fire!',
+  wings: 'That is the *moon!* You have all *seen* the moon!',
+  horns: 'That is a *tree!* It was there on *Tuesday!*',
+  giant: 'That is a *shadow!* You have one *each!*',
+  arms: 'Those are *scythes!* Jessop, two of them are *yours!*',
+  crows: 'They are *birds!* They *live* there!',
+};
+/** Somebody always has to. */
+export const PEDANT = '…It’s a *woman*, sir.';
+export const PEDANT_REPLY = 'It’s only a *woman* in a coat!';
+
+export const SILENCED: readonly string[] = [
+  'My horn! That is *town property!*',
+  'I am being *handled!*',
+  'I shall write to *myself* about this!',
+];
+export const HORN_HUNT: readonly string[] = ['Has anyone seen a horn? It rolled.', 'I can’t shout without it. I’ve *tried*.'];
+
+export const ASTONISHED: Record<CryId, string> = {
+  fire: 'She… People of Slubwater! She *IS ON FIRE!*',
+  wings: 'I… It has *got wings!* I can *see* them!',
+  horns: 'Those are… those are *ATTACHED!*',
+  giant: 'I withdraw my earlier *REMARKS!*',
+  arms: 'Ten. I make it ten. I make it *TEN!*',
+  crows: 'There is *NOBODY* in that *COAT!*',
+};
+export const HERALD_LEAVES: readonly string[] = [
+  'I was never here. Put that in the record.',
+  'I shall say I had a cold.',
+  'I’m a *herald*. This is a *Tuesday* matter.',
+];
+export const KICK_IT: readonly string[] = [
+  'She’s *using* it! Kick it *over!*',
+  'The light, you turnips! Put out the *light!*',
+];
+
+// ---------------------------------------------------------------- when she goes down
+
+export const DOWN: readonly Line[] = [
+  'Is she dead?',
+  'Poke her.',
+  '*You* poke her.',
+  'We did it. …I don’t like it.',
+  [BRAM, 'I said people go down sudden. I *said*.'],
+  [TOBIT, 'Somebody ought to say something.'],
+  [PERKIN, 'Is that what it looks like?'],
+];
+export const UP: readonly Line[] = [
+  'She got *up!*',
+  'Dead people don’t *do* that!',
+  'I *said* poke her!',
+  [TOBIT, 'I hadn’t *finished!*'],
+  [DUNSTAN, 'That’s twice she’s died, and I’ve not managed it once.'],
+];
+export const BACK_AGAIN: readonly Line[] = ['We heard you got her.', '…She looks *well*.', 'We were just passing.'];
+
+/** The third time. They have to tell somebody something. */
+export const DEAD: readonly Line[] = [
+  'Well. That’s that, then.',
+  'What do we tell them?',
+  'Tell them she fought like ten.',
+  'She *didn’t*.',
+  'Tell them anyway.',
+];
+
+// ---------------------------------------------------------------- the last man
+
+export const ALONE: readonly Line[] = [
+  'Lads? …Lads?',
+  'Right. Just me, then.',
+  [MAUD, 'Fall in! …Anybody?'],
+  [HOB, 'Nob? …*Nob?*'],
+  [NOB, 'Hob? …*Hob?*'],
+  [BRAM, 'It’s only me left. I’m sorry about this.'],
+  [WILF, 'Oh, that’s *typical*.'],
+];
+export const LAST_YELL: readonly Line[] = [
+  'I’m *very* angry!',
+  'Stay… stay there!',
+  'I’ve got a *sister!*',
+  'I’ll do it! I *will!*',
+  'Go *home!* Haven’t you got a *home?*',
+];
+export const BEATEN: readonly Line[] = [
+  'All right. All right. Not the face.',
+  'I only came for the soup.',
+  'You’re… you’re only *little*.',
+  [ANSEL, 'Keep the coat. It suits you.'],
+  [PERKIN, 'Please don’t tell my mam I was last.'],
+  [DUNSTAN, 'Go on, then. I’ve had a good long go of it.'],
+  [MAUD, 'I’ll need your name. For the report. …No?'],
+];
+export const RAISED: readonly Line[] = ['No no no no *no*.', 'I’ll shut my eyes. Tell me when it’s done.'];
+
+export const LAST_WORD = 'Go on, then. Tell them.';
+export const WHICH_BIT: readonly string[] = ['…Which *bit?*', '…All of it?', '…They’ll never *believe* me.'];
+
+/** What he runs off shouting. One for each thing he really did believe, in the order he believed it. */
+export const TELLING: Record<CryId, string> = {
+  fire: 'She was on *fire!* She stood there and she *burned!*',
+  wings: 'She had *wings!* Bigger than the *church!*',
+  horns: '*Horns* on her! Horns like a *gate!*',
+  giant: 'And then she stood *up!* She’d only been *sitting!*',
+  arms: 'Ten arms! I *shook* one!',
+  crows: 'It was all *birds!* It was birds all the way *down!*',
+};
+export const TELLING_PLAIN = 'She let me go! She just… she let me *go!*';
+
+// ---------------------------------------------------------------- choosing one
+
+/** Takes a line this person can say that nobody has said tonight, their own before anybody's. */
+export function take(world: World, pool: readonly Line[], who: number): string | null {
+  const own: string[] = [];
+  const any: string[] = [];
+  for (const l of pool) {
+    if (typeof l === 'string') {
+      if (!world.used.has(l)) any.push(l);
+    } else if (l[0] === who && !world.used.has(l[1])) own.push(l[1]);
+  }
+  const from = own.length > 0 && (any.length === 0 || world.rng.chance(0.7)) ? own : any;
+  if (from.length === 0) return null;
+  const line = world.rng.pick(from);
+  world.used.add(line);
+  return line;
+}
+
+/** Everything a player could read in this scene, for the tests that look for things that must not be there. */
+export function everyLine(): string[] {
+  const out: string[] = [];
+  const add = (l: Line): void => void out.push(typeof l === 'string' ? l : l[1]);
+  for (const pool of [
+    CORNERED, TAUNT, CHARGE_YELL, MISSED, JOSTLED, FIZZLE, DOUBT, ROUT, THINNING, HERALD_ENTER, TRUTH, SILENCED,
+    HORN_HUNT, HERALD_LEAVES, KICK_IT, DOWN, UP, BACK_AGAIN, DEAD, ALONE, LAST_YELL, BEATEN, RAISED, WHICH_BIT,
+  ] as readonly (readonly Line[])[])
+    pool.forEach(add);
+  for (const byCry of [TRUTH_OF, ASTONISHED, TELLING]) out.push(...Object.values(byCry));
+  Object.values(CATCH).forEach((pool) => pool.forEach(add));
+  out.push(PEDANT, PEDANT_REPLY, LAST_WORD, TELLING_PLAIN);
+  return out;
+}
+
+export { PYM };

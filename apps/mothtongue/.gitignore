@@ -1,0 +1,10 @@
+node_modules/
+dist/
+shots/
+*.wav
+
+# This repository is public. These two documents hold the plot secrets that the vision
+# says must appear nowhere before release, so they stay in this folder but out of git
+# until the owner says otherwise.
+/BRIEF.md
+/VISION.md

@@ -1,0 +1,420 @@
+import type { Rng } from './rng.ts';
+import type { Vec3 } from './vec.ts';
+
+/** The whole game runs on this step. Slow motion scales the world's share of it, never the step itself. */
+export const DT = 1 / 60;
+
+export type PartId = 'head' | 'hands' | 'back' | 'feet' | 'shadow';
+export type CryId = 'fire' | 'wings' | 'horns' | 'giant' | 'arms' | 'crows';
+
+// ---------------------------------------------------------------- the world's furniture
+
+interface PropBase {
+  id: string;
+  /** What people shout when this lines up. */
+  cry: CryId;
+  /** Which part of the hero it is mistaken for. */
+  part: PartId;
+  /** Lit, upright, roosting. A prop that is off lines up with nothing. */
+  on: boolean;
+  /** Can be kicked over by someone clever. */
+  topples: boolean;
+  /** Seconds until a prop that settles by itself comes back (crows). 0 when not waiting. */
+  back: number;
+  /** How much this one draws the eye tonight, when there are more line-ups than knots to show. */
+  draw: number;
+  /** The prop's own body, which must not count as blocking the view of itself. */
+  solid: string | null;
+}
+
+/** Something standing on the ground behind the hero: a fire, a tree, a rack of scythes. */
+export interface StandingProp extends PropBase {
+  shape: 'standing';
+  x: number;
+  y: number;
+  z: number;
+  /** Half its width, and how high its useful part starts and stops, in metres above its foot. */
+  half: number;
+  y0: number;
+  y1: number;
+  /** How far in front of it a hero can stand and still be taken for it. */
+  gap: readonly [number, number];
+}
+
+/** Something so far away that only its direction matters: the low moon. */
+export interface SkyProp extends PropBase {
+  shape: 'sky';
+  az: number;
+  el: number;
+  /** Angular radius. */
+  size: number;
+}
+
+/** A lantern on the ground that throws the hero's shadow up a wall. */
+export interface ShadeProp extends PropBase {
+  shape: 'shade';
+  x: number;
+  y: number;
+  z: number;
+  /** Middle of the lit wall, the way it faces, half its width and its height. */
+  wall: { x: number; z: number; yaw: number; half: number; top: number };
+}
+
+export type Prop = StandingProp | SkyProp | ShadeProp;
+
+/** Anything that stops feet or eyes. Round when `r` is set, otherwise a turned box. */
+export interface Solid {
+  id: string;
+  x: number;
+  z: number;
+  yaw: number;
+  hx: number;
+  hz: number;
+  r: number;
+  y0: number;
+  y1: number;
+  /** Can be stood on. */
+  stand: boolean;
+  /** Stops people seeing past it. */
+  blocks: boolean;
+  /** Horns go straight through it. */
+  breaks: boolean;
+  /** Overhead: antlers snag under it, but it does not stop feet. */
+  low: boolean;
+}
+
+// ---------------------------------------------------------------- what people think they saw
+
+/** One thing a witness could mistake the hero for, from where they stand. */
+export interface Sight {
+  prop: string;
+  cry: CryId;
+  part: PartId;
+  /** Degrees between perfect and what they see, and how many more it could take. */
+  miss: number;
+  slack: number;
+  /** Metres from the witness to the hero. */
+  dist: number;
+}
+
+/** A place where a misreading is possible. */
+export interface Knot {
+  id: number;
+  prop: string;
+  cry: CryId;
+  part: PartId;
+  pos: Vec3;
+  /** The person whose eyes it was worked out from. */
+  witness: number;
+  score: number;
+  /** A hero is close, so it stays put. */
+  pinned: boolean;
+  /** How long it has been without anybody who could see it. */
+  blind: number;
+  age: number;
+}
+
+export interface Belief {
+  hero: number;
+  cry: CryId;
+  until: number;
+  /** Who told them. Null for the one who saw it. */
+  from: number | null;
+}
+
+// ---------------------------------------------------------------- people
+
+export type PersonKind = 'recruit' | 'herald';
+
+export type PersonState =
+  | 'watch'
+  | 'approach'
+  | 'windup'
+  | 'attack'
+  | 'recover'
+  | 'stagger'
+  | 'down'
+  | 'tossed'
+  | 'awed'
+  | 'shout'
+  | 'believe'
+  | 'errand'
+  | 'flee'
+  | 'gone'
+  | 'return'
+  // the last man
+  | 'beaten'
+  | 'released'
+  | 'cold'
+  // the Herald
+  | 'enter'
+  | 'stroll'
+  | 'inhale'
+  | 'proclaim'
+  | 'silenced'
+  | 'astonished'
+  | 'leave';
+
+export type AttackKind = 'thrust' | 'sweep' | 'charge';
+export type Weapon = 'fork' | 'rake' | 'billhook' | 'flail' | 'crook' | 'club' | 'horn';
+
+export interface Person {
+  id: number;
+  name: string;
+  kind: PersonKind;
+  weapon: Weapon;
+  armed: boolean;
+  pos: Vec3;
+  vel: Vec3;
+  yaw: number;
+  state: PersonState;
+  /** Seconds in this state. */
+  st: number;
+  /** How long this state should last, when that varies. */
+  hold: number;
+  attack: AttackKind;
+  /** Direction and progress of a blow already started. */
+  aim: number;
+  landed: boolean;
+  /** Courage. At nothing, they run. */
+  nerve: number;
+  bold: number;
+  belief: Belief | null;
+  /** Cries this person has already fallen for tonight. */
+  spent: CryId[];
+  /** Where they like to stand, and when they may move again. */
+  seat: { x: number; z: number } | null;
+  settle: number;
+  /** Hit freeze. */
+  freeze: number;
+  target: number;
+  errand: string | null;
+  /** Seconds before this person may speak again. */
+  hush: number;
+  /** Times the Herald has been silenced. */
+  knocks: number;
+  /** Something they still have to say back to somebody. */
+  owes: string | null;
+}
+
+// ---------------------------------------------------------------- the hero
+
+export type HeroState =
+  | 'move'
+  | 'air'
+  | 'climb'
+  | 'dodge'
+  | 'strike'
+  | 'ring'
+  | 'stagger'
+  | 'down'
+  | 'rise'
+  // while a Cry is true
+  | 'cast'
+  | 'charge'
+  | 'burst'
+  | 'snag'
+  | 'pinned'
+  // the last word
+  | 'speak';
+
+/** What a player's hands are doing, however they are doing it. */
+export interface Intent {
+  /** Stick or keys, relative to the camera: x to the right, y away from it. Length up to 1. */
+  mx: number;
+  my: number;
+  /** Which way the camera looks. */
+  view: number;
+  jump: boolean;
+  dodge: boolean;
+  strike: boolean;
+  ring: boolean;
+  glimpse: boolean;
+}
+
+export interface ActiveCry {
+  id: CryId;
+  since: number;
+  shouter: number;
+  prop: string;
+  /** People believing right now, and the most there have been. */
+  strength: number;
+  peak: number;
+  /** When belief can next jump. */
+  next: number;
+}
+
+export interface Ring {
+  phase: 'swing' | 'hold';
+  t: number;
+  /** Knot being stood on, and where it is. */
+  knot: number | null;
+  to: Vec3 | null;
+  from: Vec3;
+  /** Seconds of movement since the clank. Enough of it breaks the pose. */
+  drift: number;
+}
+
+export interface Hero {
+  id: number;
+  pos: Vec3;
+  vel: Vec3;
+  yaw: number;
+  view: number;
+  grounded: boolean;
+  state: HeroState;
+  st: number;
+  combo: number;
+  struck: number[];
+  /** Five stitches hold the coat together. A blow takes one. */
+  stitches: number;
+  safe: number;
+  freeze: number;
+  falls: number;
+  ring: Ring | null;
+  ringWait: number;
+  cry: ActiveCry | null;
+  /** Where the Tongue lies when it is not in hand. */
+  tongue: Vec3 | null;
+  knots: Knot[];
+  /** Nobody is in a mood to be fooled again until this time. */
+  shy: number;
+  /** The knot she was last on, and how long ago. A clank a stride late still counts. */
+  onKnot: { id: number; ago: number } | null;
+  /** Seconds each press is still remembered for. */
+  want: { jump: number; dodge: number; strike: number; ring: number };
+  held: { jump: boolean; dodge: boolean; strike: boolean; ring: boolean; glimpse: boolean };
+  coyote: number;
+  dodgeWait: number;
+  castWait: number;
+  /** Direction of a dodge, charge, climb or burst already started. */
+  aim: number;
+  climb: { from: Vec3; to: Vec3 } | null;
+  /** How long she has been pushing against the edge of something high. */
+  edge: number;
+  moving: number;
+}
+
+// ---------------------------------------------------------------- what happened
+
+/** One true thing that was done, and who saw what. Tales, tapestries and endings read this. */
+export interface Deed {
+  at: number;
+  hero: number;
+  cry: CryId;
+  part: PartId;
+  prop: string;
+  witness: number;
+  witnessName: string;
+  heroPos: Vec3;
+  eye: Vec3;
+  believed: number;
+  routed: number;
+}
+
+export type Phase = 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'over';
+export type Ending = 'told' | 'silent' | 'dead';
+
+/** Travelling harm: a wave of flame, a wingbeat, a giant's fist. */
+export interface Blow {
+  id: number;
+  hero: number;
+  kind: 'wave' | 'gust' | 'stoop' | 'slam' | 'flurry' | 'peck' | 'downbeat';
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Half angle of a cone, or PI for all round. */
+  spread: number;
+  reach: number;
+  t: number;
+  /** Seconds before it starts to bite, and how fast it travels after that. */
+  delay: number;
+  speed: number;
+  power: number;
+  toss: number;
+  hit: number[];
+  done: boolean;
+}
+
+export type SimEvent =
+  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' }
+  | { type: 'clank'; hero: number; heard: number }
+  | { type: 'pose'; hero: number; cry: CryId | null }
+  | { type: 'fizzle'; hero: number; broke: boolean }
+  | { type: 'cry'; hero: number; cry: CryId; shouter: number; prop: string }
+  | { type: 'believe'; who: number; from: number | null; cry: CryId }
+  | { type: 'doubt'; who: number; cry: CryId; told: boolean }
+  | { type: 'cryEnd'; hero: number; cry: CryId }
+  | { type: 'swing'; hero: number; combo: number }
+  | { type: 'hit'; hero: number; who: number; heavy: boolean; x: number; y: number; z: number }
+  | { type: 'whiff'; hero: number }
+  | { type: 'raise'; hero: number }
+  | { type: 'hurt'; hero: number; who: number }
+  | { type: 'fall'; hero: number }
+  | { type: 'rise'; hero: number }
+  | { type: 'jump'; hero: number; big: boolean }
+  | { type: 'land'; hero: number; speed: number }
+  | { type: 'dodge'; hero: number }
+  | { type: 'step'; who: 'hero' | 'person'; id: number }
+  | { type: 'climb'; hero: number }
+  | { type: 'power'; hero: number; cry: CryId; act: string }
+  | { type: 'blow'; blow: number; who: number }
+  | { type: 'slam'; hero: number; x: number; z: number; r: number }
+  | { type: 'tell'; who: number; attack: AttackKind }
+  | { type: 'lunge'; who: number; attack: AttackKind }
+  | { type: 'thump'; who: number }
+  | { type: 'jostle'; who: number; by: number }
+  | { type: 'rout'; who: number; hero: number; left: number }
+  | { type: 'topple'; prop: string; who: number | null }
+  | { type: 'relight'; prop: string }
+  | { type: 'burn'; prop: string }
+  | { type: 'break'; solid: string }
+  | { type: 'crows'; prop: string }
+  | { type: 'drop'; hero: number }
+  | { type: 'pickup'; hero: number }
+  | { type: 'snag'; hero: number; how: 'horns' | 'crows' }
+  | { type: 'gust'; x: number; z: number }
+  | { type: 'herald'; act: 'enter' | 'inhale' | 'proclaim' | 'silenced' | 'astonished' | 'leave' }
+  | { type: 'last'; who: number }
+  | { type: 'beaten'; who: number }
+  | { type: 'released'; who: number; spoken: boolean }
+  | { type: 'moth'; who: number }
+  | { type: 'end'; ending: Ending };
+
+export interface World {
+  seed: number;
+  rng: Rng;
+  /** Steps taken, and seconds of the world's own time (which slows while a pose is held). */
+  clock: number;
+  t: number;
+  pace: number;
+  phase: Phase;
+  phaseT: number;
+  ending: Ending | null;
+  heroes: Hero[];
+  people: Person[];
+  props: Prop[];
+  solids: Solid[];
+  blows: Blow[];
+  /** Fires the hero's own flames have started. */
+  burning: { prop: string; until: number }[];
+  ground: (x: number, z: number) => number;
+  radius: number;
+  gate: { x: number; z: number };
+  wind: { x: number; z: number; t: number; next: number; strength: number };
+  cries: number;
+  heraldDue: number;
+  /** The crowd is wise to a Tongue that rings for nothing. */
+  dull: number;
+  /** How long the hero has stood over the last man without doing anything. */
+  still: number;
+  /** When someone may next start a blow. */
+  nextBlow: number;
+  nextKnots: number;
+  nextTalk: number;
+  record: Deed[];
+  used: Set<string>;
+  ids: number;
+  events: SimEvent[];
+}
