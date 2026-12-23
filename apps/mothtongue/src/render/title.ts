@@ -2,8 +2,10 @@
 
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
+import { smooth } from '../sim/vec.ts';
 import { SPACE, glyph, setLine, type Pt } from '../ui/font.ts';
 import { leaf, spineOf } from './forms.ts';
+import { flock, mothGeometry } from './moths.ts';
 import { hash } from './noise.ts';
 import { mixTint, tint } from './palette.ts';
 import { Rig } from './rig.ts';
@@ -168,6 +170,8 @@ export function mothPattern(o: Pattern, s: number): void {
 }
 
 const FAR = 1.1;
+/** How many of them it turns into. */
+const SWARM = 190;
 /** How far above the middle of the picture the words stand, in halves of its height. */
 const LINE = 0.5;
 
@@ -185,10 +189,21 @@ export class Title {
   private t = 0;
   /** She has rung the thing right under it. */
   private rung = false;
+  /** How long the moth has been gone. */
+  private away = 0;
+  /** And those that follow it, out of the letters. */
+  private readonly swarm = flock(mothGeometry(), 0, SWARM, [0.35, 0.75]);
+  private readonly born: { from: THREE.Vector3; ord: number; at: THREE.Vector3; vel: THREE.Vector3; age: number; size: number }[] = [];
 
   constructor() {
     const word = new Pattern();
     this.wide = lettering(word, 'Mothtongue', 0.6, 1.12, 3);
+    for (let i = 0; i < SWARM; i++) {
+      const s = Math.floor(((i + hash(i * 7)) / SWARM) * word.count) * 4;
+      this.born.push({ from: new THREE.Vector3(word.pos[s], word.pos[s + 1], 0.05), ord: word.dir[s + 3] as number, at: new THREE.Vector3(), vel: new THREE.Vector3(), age: -1, size: 0.034 + 0.02 * hash(i * 5 + 2) });
+    }
+    this.swarm.visible = false;
+    this.group.add(this.swarm);
     this.word = new Embroidery(word, this.rig.skeleton, GOLD_LAYER, { shadow: false, solid: true });
     const moth = new Pattern();
     mothPattern(moth, 1);
@@ -197,8 +212,6 @@ export class Title {
       e.shade.visible = false;
       e.thread.layers.set(GOLD_LAYER);
       e.cloth.layers.set(GOLD_LAYER);
-      e.fly.value = 0.6;
-      e.free.value = 1;
       this.group.add(e.group);
     }
   }
@@ -216,13 +229,12 @@ export class Title {
     if (!undo) this.rung = false;
     this.t += dt;
     const t = this.t;
-    const want = undo ? 0 : this.done;
-    const off = this.rung ? 7 : 1.1;
-    // It doesn't fall to bits. It takes off.
-    const up = !undo ? 0 : this.rung ? 5.5 : 1.5;
-    for (const e of [this.word, this.moth]) e.rise.value += (up - e.rise.value) * (undo ? 1 - Math.exp(-dt * 7) : 1);
-    this.word.update(dt, want, undo ? 1 : 1.1, off, this.rung ? 1.7 : 1);
-    this.moth.update(dt, undo ? 0 : Math.min(1, this.done * 1.6), undo ? 1 : 1.3, off * 1.25, this.rung ? 1.7 : 1);
+    // It doesn't fall to bits. It takes off: the moth first, and then a letter at a time turns into more of them.
+    this.away = undo ? this.away + dt * (this.rung ? 2.4 : 1) : 0;
+    const off = this.rung ? 7 : 1.25;
+    this.word.rise.value = this.rung ? 5.5 : 0;
+    if (!undo || this.away > 0.12) this.word.update(dt, undo ? 0 : this.done, 1.1, off);
+    this.moth.update(dt, undo && this.away > 1.6 ? 0 : undo ? 1 : Math.min(1, this.done * 1.6), 1.3, 60);
     // Everything here is measured in halves of the height of the picture, so that it stays put while the lens changes.
     const half = Math.tan((cam.fov * Math.PI) / 360) * FAR;
     const k = Math.min((1.32 * cam.aspect) / this.wide, 0.66) * half;
@@ -230,12 +242,53 @@ export class Title {
     const turn = new THREE.Matrix4();
     const m = new THREE.Matrix4();
     // It has come down on the end of the last letter, and is not quite still.
-    const body = new THREE.Matrix4().multiplyMatrices(base, m.makeTranslation(this.wide / 2 + 0.13, 0.4 + 0.01 * Math.sin(t * 1.3), 0.1).scale(new THREE.Vector3(0.6, 0.6, 0.6)).multiply(turn.makeRotationZ(-0.42 + 0.03 * Math.sin(t * 0.9))));
-    const beat = 0.2 + 0.12 * Math.sin(t * 1.9) + 0.5 * Math.max(0, Math.sin(t * 0.53)) ** 24 * Math.sin(t * 34);
+    const g = this.away;
+    // Up off the letter with a kick, round once, and away over their heads.
+    const [out, high] = [0.12 * Math.sin(g * 5.2) + 0.5 * g * g, 0.75 * g + 0.5 * g * g + 0.05 * Math.sin(g * 15)];
+    const body = new THREE.Matrix4().multiplyMatrices(base, m.makeTranslation(this.wide / 2 + 0.13 + out, 0.4 + 0.01 * Math.sin(t * 1.3) + high, 0.1 - 3.4 * g * g).scale(new THREE.Vector3(0.6, 0.6, 0.6)).multiply(turn.makeRotationZ(-0.42 + 0.03 * Math.sin(t * 0.9) - 0.5 * Math.sin(g * 6))));
+    const rest = 0.2 + 0.12 * Math.sin(t * 1.9) + 0.5 * Math.max(0, Math.sin(t * 0.53)) ** 24 * Math.sin(t * 34);
+    const beat = rest + (0.35 + 0.95 * Math.sin(g * 40) - rest) * Math.min(1, g * 9);
     this.rig.at(0).copy(body);
     this.rig.at(1).multiplyMatrices(body, turn.makeRotationY(-beat));
     this.rig.at(2).multiplyMatrices(body, turn.makeRotationY(beat));
     this.rig.at(3).copy(base);
+    this.scatter(dt, base, cam, undo);
+  }
+
+  /** A stitch here and there opens its wings, and goes to tell somebody. */
+  private scatter(dt: number, base: THREE.Matrix4, cam: THREE.PerspectiveCamera, undo: boolean): void {
+    this.swarm.visible = false;
+    if (!undo) for (const b of this.born) b.age = -1;
+    if (!undo || this.away > 5) return;
+    const [m, q, e, s, fire] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler(0, 0, 0, 'YXZ'), new THREE.Vector3(), new THREE.Vector3()];
+    const look = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld);
+    const side = new THREE.Vector3(1, 0, 0).transformDirection(cam.matrixWorld);
+    this.born.forEach((b, i) => {
+      if (b.age < 0 && this.word.cover < b.ord) {
+        b.age = 0;
+        b.at.copy(b.from).applyMatrix4(base);
+        b.vel.copy(look).multiplyScalar(0.35).addScaledVector(side, 0.5 * (hash(i + 3) - 0.4));
+        b.vel.y += 0.02 + 0.32 * hash(i * 3 + 1);
+      }
+      if (b.age >= 0) {
+        b.age += dt;
+        const g = b.age;
+        // Out over the field, each by its own road, and none of them straight.
+        const go = 1.2 + 4.2 * hash(i * 11 + 5);
+        const w = 7 + 5 * hash(i * 13 + 2);
+        b.vel.addScaledVector(look, go * dt).addScaledVector(side, (2.4 * (hash(i * 17 + 1) - 0.4) + 3.2 * Math.sin(g * w + i)) * dt);
+        b.vel.y += (1.5 * hash(i * 19 + 4) - 0.55 + 4.4 * Math.sin(g * w * 1.37 + i * 2.1)) * dt;
+        // And every third one has seen the fire.
+        if (i % 3 === 0) b.vel.addScaledVector(fire.set(0.9 * Math.sin(i), 1.7 + 1.9 * hash(i * 23), 0.9 * Math.cos(i)).sub(b.at).normalize(), 6.5 * dt).multiplyScalar(1 - 0.9 * dt);
+        b.at.addScaledVector(b.vel, dt);
+        this.swarm.visible = true;
+      }
+      const open = b.age < 0 ? 0 : smooth(b.age / 0.16) * (1 - smooth((b.age - 2.2) / 0.9));
+      // We are behind it, and it is climbing: what we see is its back.
+      e.set(-0.95 + 0.2 * Math.sin(b.age * 8 + i), Math.atan2(b.vel.x, b.vel.z), 0.5 * Math.sin(b.age * 6.5 + i * 1.7));
+      this.swarm.setMatrixAt(i, m.compose(b.at, q.setFromEuler(e), s.setScalar(b.size * open)));
+    });
+    this.swarm.instanceMatrix.needsUpdate = true;
   }
 }
 

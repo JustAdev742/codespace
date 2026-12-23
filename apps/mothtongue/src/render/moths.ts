@@ -13,7 +13,7 @@ const LAMPS = 26;
 const OWN = 96;
 
 /** A real moth's outline, blunt and scalloped, with a stout body: near enough to be looked at, on its way past a lamp. */
-function mothGeometry(): THREE.BufferGeometry {
+export function mothGeometry(): THREE.BufferGeometry {
   const p: number[] = [];
   const w: number[] = [];
   const shade: number[] = [];
@@ -77,36 +77,31 @@ function speckGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-export interface Moth {
-  pos: THREE.Vector3;
-  yaw: number;
-  size: number;
-}
-
-export class Moths {
-  readonly mesh = new THREE.Group();
-  private readonly river: THREE.InstancedMesh;
-  private readonly close: THREE.InstancedMesh;
-  /** Moths with somewhere to be. The caller flies them. */
-  readonly own: (Moth | null)[] = Array.from({ length: OWN }, () => null);
-  private readonly lamps: { x: number; y: number; z: number; r: number }[];
-  private t = 0;
-
-  constructor(lamps: { x: number; y: number; z: number; r: number }[]) {
-    this.lamps = lamps;
-    const c = tint('oatPale', 1.05);
-    const make = (g: THREE.BufferGeometry, from: number, n: number): THREE.InstancedMesh => new THREE.InstancedMesh(
-      g,
-      new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        uniforms: {
-          // Which is the first of them with something to tell.
-          uFrom: { value: from },
-           uTime: night.uTime, uPixel: night.uPixel, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, uPale: { value: new THREE.Vector3(...c) } },
-        vertexShader: /* glsl */ `
+/**
+ * So many moths at once. Those from `from` on have something to tell, and are paler for it. Nearer to the lens than
+ * `near[1]` they start to go, and nearer than `near[0]` there are none.
+ */
+export function flock(g: THREE.BufferGeometry, from: number, n: number, near: readonly [number, number] = [2, 4.6]): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(
+    g,
+    new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: {
+        uFrom: { value: from },
+        uNear: { value: new THREE.Vector2(...near) },
+        uTime: night.uTime,
+        uPixel: night.uPixel,
+        uFire: night.uFire,
+        uMoonDir: night.uMoonDir,
+        uAirDark: night.uAirDark,
+        uAirMoon: night.uAirMoon,
+        uPale: { value: new THREE.Vector3(...tint('oatPale', 1.05)) },
+      },
+      vertexShader: /* glsl */ `
 attribute float aWing;
 attribute float aTone;
 uniform float uFrom;
+uniform vec2 uNear;
 uniform float uTime;
 uniform float uPixel;
 uniform vec3 uPale;
@@ -128,25 +123,45 @@ void main() {
   float news = step(uFrom - 0.5, float(gl_InstanceID));
   // However far off, big enough to be a speck; and never flat against the lens.
   float speck = max(uPixel * 2.6, news * 5.2 / (360.0 * projectionMatrix[1][1]));
-  float k = max(1.0, dist * speck / max(size, 1e-4)) * smoothstep(2.0, 4.6, dist);
+  float k = max(1.0, dist * speck / max(size, 1e-4)) * smoothstep(uNear.x, uNear.y, dist);
   vec4 p = instanceMatrix * vec4(q * k, 1.0);
   vec3 f = uFire.xyz - p.xyz;
   vec3 warm = vec3(1.0, 0.5, 0.2) * uFire.w * 7.0 / (1.0 + dot(f, f) * 0.35);
   vCol = uPale * (mix(vec3(0.42, 0.46, 0.6), vec3(1.15, 1.1, 1.0), news) + warm) * (0.75 + 0.35 * sin(a)) * mix(aTone, 0.9, smoothstep(9.0, 26.0, dist));
+  // Close to, you can see what is on its wings.
+  vCol *= mix(0.56, 1.0, smoothstep(1.0, 3.4, dist)) * mix(1.0, 0.5 + 0.55 * aTone, 1.0 - smoothstep(1.4, 3.4, dist));
   vCol = mix(throughAir(vCol, p.xyz, cameraPosition), vCol, 0.6 * news);
   gl_Position = projectionMatrix * viewMatrix * p;
 }`,
-        fragmentShader: `varying vec3 vCol; void main() { gl_FragColor = vec4(clamp(vCol, 0.0, 6.0), 1.0); }`,
-      }),
-      n,
-    );
-    this.river = make(speckGeometry(), 1e6, RIVER);
-    this.close = make(mothGeometry(), LAMPS, LAMPS + OWN);
-    for (const m of [this.river, this.close]) {
-      m.frustumCulled = false;
-      m.layers.set(GOLD_LAYER);
-      this.mesh.add(m);
-    }
+      fragmentShader: `varying vec3 vCol; void main() { gl_FragColor = vec4(clamp(vCol, 0.0, 6.0), 1.0); }`,
+    }),
+    n,
+  );
+  mesh.frustumCulled = false;
+  mesh.layers.set(GOLD_LAYER);
+  return mesh;
+}
+
+export interface Moth {
+  pos: THREE.Vector3;
+  yaw: number;
+  size: number;
+}
+
+export class Moths {
+  readonly mesh = new THREE.Group();
+  private readonly river: THREE.InstancedMesh;
+  private readonly close: THREE.InstancedMesh;
+  /** Moths with somewhere to be. The caller flies them. */
+  readonly own: (Moth | null)[] = Array.from({ length: OWN }, () => null);
+  private readonly lamps: { x: number; y: number; z: number; r: number }[];
+  private t = 0;
+
+  constructor(lamps: { x: number; y: number; z: number; r: number }[]) {
+    this.lamps = lamps;
+    this.river = flock(speckGeometry(), 1e6, RIVER);
+    this.close = flock(mothGeometry(), LAMPS, LAMPS + OWN);
+    this.mesh.add(this.river, this.close);
   }
 
   update(dt: number): void {

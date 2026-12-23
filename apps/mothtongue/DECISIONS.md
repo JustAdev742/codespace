@@ -157,3 +157,5 @@ One line each, newest last. Later plot is left out on purpose.
 - The giant's shadow on the ground is cut from the same starry cloth as the giant.
 - A sewn picture is as wide as what is in it, so the hay cart is all there, and it stands on the ground.
 - Dunstan half saw a bull once and has never got over it. He is the one who asks whether it is the bull.
+- The title doesn't fade when the night begins: it turns into the news. The stitched moth goes first, then the letters come undone from the last to the first and every bit of thread leaves as a moth, some of them for the bonfire. None of it hangs over the first portrait.
+- Wings are set wide on her shoulders, and nobody sits on the back of her hood when she is all crows. Whoever is playing sees her from behind nearly all night, and there has to be somebody there.

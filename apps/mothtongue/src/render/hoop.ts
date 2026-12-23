@@ -27,7 +27,7 @@ const FRAME: Record<CryId | 'none', readonly [number, number]> = {
   giant: [9.8, 4.05],
   arms: [3.7, 1.5],
   crows: [3.9, 1.5],
-  none: [4.8, 1.55],
+  none: [3.95, 1.32],
 };
 /** And how high a picture has to be for the Long Cloth, where everybody stands on the same line. */
 const TALL: Record<CryId, number> = { fire: 3.35, wings: 4.6, horns: 3.9, giant: 8.6, arms: 2.95, crows: 3.05 };

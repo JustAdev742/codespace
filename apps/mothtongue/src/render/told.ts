@@ -60,6 +60,8 @@ const sewn = (n: number): number => {
   return lerp(SEWN[i] as number, SEWN[i + 1] as number, Math.min(1, n - i));
 };
 
+/** How much further out her wings are set than they were sewn. */
+const ROOTS = 0.085;
 /** How far in front of her the Tongue comes down, when she is swinging it over her head. */
 const STROKE = 1.16;
 
@@ -389,7 +391,7 @@ export class Told {
     const run = clamp(speed / 5.5, 0, 1);
     // Six wishes: root up, root back, elbow up, elbow back, wrist up, wrist back.
     // Held high, over the heads of everybody in front of her: she has to be able to see past them, and so does whoever is playing.
-    let w: readonly number[] = [0.6 + 0.05 * Math.sin(t * 2.4) + 0.07 * run * Math.sin(this.body.phase * Math.PI * 4), 0.3 + run * 0.3, 0.14, 0.12, -0.3 - 0.06 * Math.sin(t * 2.4 - 0.6), 0.16];
+    let w: readonly number[] = [0.7 + 0.05 * Math.sin(t * 2.4) + 0.07 * run * Math.sin(this.body.phase * Math.PI * 4), 0.3 + run * 0.3, 0.14, 0.12, -0.3 - 0.06 * Math.sin(t * 2.4 - 0.6), 0.16];
     let hz = 3.2;
     const since = h.cry ? world.t - h.cry.since : 9;
     if (h.state === 'air') {
@@ -444,7 +446,8 @@ export class Told {
     for (const m of [1, -1]) {
       const o = m > 0 ? 1 : 4;
       const turn = (i: number): THREE.Matrix4 => new M().makeRotationFromEuler(e.set(0, (F[i * 2 + 1] as number) * m, (F[i * 2] as number) * m));
-      this.wing.at(o).copy(back).multiply(new M().makeTranslation(a[0] * m, a[1], a[2])).multiply(turn(0)).scale(new V(s, s, s));
+      // Set wide on her shoulders, so that from behind there is somebody between them.
+      this.wing.at(o).copy(back).multiply(new M().makeTranslation((a[0] + ROOTS) * m, a[1] + 0.05, a[2])).multiply(turn(0)).scale(new V(s, s, s));
       this.wing.at(o + 1).copy(this.wing.at(o)).multiply(new M().makeTranslation((b[0] - a[0]) * m, b[1] - a[1], b[2] - a[2])).multiply(turn(1));
       this.wing.at(o + 2).copy(this.wing.at(o + 1)).multiply(new M().makeTranslation((c[0] - b[0]) * m, c[1] - b[1], c[2] - b[2])).multiply(turn(2));
     }
@@ -602,9 +605,12 @@ export class Told {
       // Holding on is mostly a matter of holding out your wings.
       const still = 1 - b.air;
       const balance = 0.16 * Math.sin(t * 5.1 + i * 2.3) + 0.3 * noise3(t * 2.2, i, 9);
-      const fold = lerp(1.3, 0.3, open) * still;
-      const lift = beat + lerp(-0.2, 0.62 + balance, open) * still;
-      for (const s of [1, -1]) this.bird.at(i * 3 + (s > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, s * fold, s * lift)));
+      for (const s of [1, -1]) {
+        const out = perch?.keep === s ? 0 : open;
+        const fold = lerp(1.3, 0.3, out) * still;
+        const lift = beat + lerp(-0.2, 0.62 + balance, out) * still;
+        this.bird.at(i * 3 + (s > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, s * fold, s * lift)));
+      }
     });
   }
 

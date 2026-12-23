@@ -519,9 +519,9 @@ export class Game {
     if (night && show && !whole) night.frame(real, false);
     else if (night && show && stage === 'title') night.frame(real, false);
 
-    // The title hangs in front of whichever camera is looking.
     const cam = night && show && !whole ? show.cam : this.over;
-    const hung = stage === 'sewing' || stage === 'title' || this.opened < 3;
+    // It hangs in front of whatever camera is looking, but not in front of the first thing that anybody shouts.
+    const hung = stage === 'sewing' || stage === 'title' || (this.opened < 4 && !night?.cut?.on);
     title.group.visible = hung;
     if (hung) {
       const home = cam === this.over ? this.cloth : (show as Show).scene;

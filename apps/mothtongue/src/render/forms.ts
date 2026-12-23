@@ -787,18 +787,21 @@ export interface Perch {
   nose: P3;
   up: P3;
   open: number;
+  /** The wing it keeps to itself, if it has company on that side. */
+  keep?: 1 | -1;
 }
 
 /**
  * On her hood, her shoulders, her sleeves and the corners of her coat, so that her outline is all beaks and
- * wings, and never across the middle of her back, where the Tongue hangs and the coat is laced.
+ * wings, and never across the middle of her back, where the Tongue hangs and the coat is laced, nor over the back
+ * of her hood, which is what whoever is playing has to look at. The one on top sits sideways, to see both ways.
  */
 export const PERCHES: readonly Perch[] = [
-  { bone: BONE.head, at: [0, 1.78, -0.05], nose: [0.12, 0.3, 1], up: [0, 1, -0.3], open: 1 },
+  { bone: BONE.head, at: [0.03, 1.8, 0.0], nose: [0.92, 0.3, 0.3], up: [-0.25, 1, 0], open: 0.12 },
   ...[1, -1].flatMap((m): Perch[] => {
     const L = m > 0;
     return [
-      { bone: BONE.chest, at: [m * 0.29, 1.43, -0.06], nose: [m * 0.85, 0.62, 0.1], up: [-m * 0.55, 0.75, -0.55], open: 1 },
+      { bone: BONE.chest, at: [m * 0.3, 1.46, 0.02], nose: [m * 0.42, 0.5, 0.9], up: [m * 0.1, 1, -0.5], open: 1, keep: L ? -1 : 1 },
       { bone: L ? BONE.foreL : BONE.foreR, at: [m * 0.47, 1.02, -0.02], nose: [m * 1, 0.2, 0.25], up: [m * 0.1, 1, -0.45], open: 0.85 },
       { bone: L ? BONE.coatBL : BONE.coatBR, at: [m * 0.37, 0.52, -0.2], nose: [m * 0.9, 0.15, -0.5], up: [m * 0.3, 0.7, -0.7], open: 0.7 },
     ];

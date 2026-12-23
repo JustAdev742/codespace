@@ -11,7 +11,7 @@ A box is ticked only when its check has passed.
 - [x] The Cry. `tests/cry.test.ts`: one person sees it, the rest hear it, a quarter of a second apart, once each per fight, for nine seconds; ringing away from a knot gives nothing in 150 of 150.
 - [x] The Herald. Same file: comes after the second Cry and never before, drains belief in about three seconds, can be silenced.
 - [x] The last man. Same file: gets a fair fight, and can be told, let go or silenced.
-- [x] Rhythm. `tests/fights-*.test.ts`: three kinds of test player, 72 fights: at least 95% of pictures kept, most fights 50 to 90 seconds with two to four Cries. Over 180 more (`tools/fights.ts`): 655 of 659 pictures kept, 82% of fights 50 to 90 seconds, 90% with two to four Cries. The very best player is quicker than I would like: half their fights are over in 54 seconds, and two in five in under 50.
+- [x] Rhythm. `tests/fights-*.test.ts`: three kinds of test player, 72 fights: at least 95% of pictures kept, most fights 50 to 90 seconds with two to four Cries. Over 180 more (`tools/fights.ts`): 658 of 662 pictures kept, 83% of fights 50 to 90 seconds, 90% with two to four Cries. The very best player is quicker than I would like: half their fights are over in 54 seconds, and three in ten in under 50.
 - [x] The painted field, night, fire and light. Photographed from every side of the field and in play, before and after each change; the heaviest frames of whole nights are 1.46 million triangles and 232 draw calls, shadows included.
 - [x] Twelve recruits, the Herald and the hero, sculpted and moving. Looked at one by one, in a row in solid black, and in strips of frames while they walk, swing, are hit, fall, flinch, hide and run.
 - [x] Embroidery: six bodies made of stitches, sewn on and unpicked. Strips of frames of each, from the shout to the last loose thread, in play and in the staged picture.
@@ -56,6 +56,18 @@ A box is ticked only when its check has passed.
   - [x] Broken pictures: torn sleeves, holes in cloth, black bars across the lens, people half worn away. None found in the last set of 43 but the camera in a giant's skirts for a quarter of a second, a sheaf with half its head gone, and a scarecrow standing in front of her; all three put right.
   - [x] Wood, hair, straw and stone: grain that runs the right way, hair in locks, stubble with no two handfuls the same, cobbles one at a time.
   - [x] The ending: he is in his own close-up and in the picture of him leaving, hidden behind her for about half a second at worst on a usual night, over 40 nights.
+  A third stranger was given 27 new ones. What it found, worst first, and what was done:
+  - [x] The giant's blow was a wall of straw with the middle of a giant in it. It is cut from night-blue cloth with gold stars now, the camera steps back until all of it fits, and where it lands the ground is gathered into a stitched welt. This and the next were the two weakest screens.
+  - [x] Wings coming off were a pile of sticks. They go a feather at a time, and she is still there in the middle.
+  - [x] After a shout the view came back to an empty field. It comes back to whoever shouted, and as much of the crowd as it can.
+  - [x] The cottage was a piece of scenery one stone thick. It has the stumps of its other walls, a chimney and the last of a roof.
+  - [x] Ten arms couldn't be counted. Red and blue sleeves, by turns; and she keeps hold of the clapper.
+  - [x] Threads of belief stopped in mid-air. Each is led by a needle, and is pulled back in when somebody changes their mind.
+  - [x] The bonfire had bands across it. It is combed from foot to tip.
+  - [x] Belts, buttons, ropes and feathers were part of the clay. They are drawn on afterwards, by hand, thirteen people front and back.
+  - [x] Straw hung in front of the first picture of the game. It was the title, coming undone. Now the title turns into moths and flies off over the field.
+  - [x] From behind, her wings and her crows hid her. The wings are set wider, and nobody sits on the back of her hood.
+  - [x] Smaller things: round stars, thumbprints that look like thumbs, puddles without outlines, cart ruts that come and go, words that stay beside whoever said them, a whole hay cart on the Long Cloth.
 
 What is worse than I would want, or not known:
 
