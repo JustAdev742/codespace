@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One entry point for everything: ./dev.sh build | test [filter] | asan | robust [runs] [first] | web | pack | web-test | unreal | schema | hashes | bench
+# One entry point for everything: ./dev.sh build | test [filter] | asan | robust [runs] [first] | web | pack | web-test | unreal | unity | godot | schema | hashes | bench
 set -euo pipefail
 cd "$(dirname "$0")"
 JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
@@ -92,8 +92,12 @@ case "$cmd" in
   pack) web && npm run build -w js && mkdir -p release && rm -f release/*.tgz && npm pack -w js --pack-destination release --silent ;;
   web-test) webtests "$@" ;;
   unreal) node adapters/unreal/package.mjs --check ;;
+  unity) node adapters/unity/package.mjs --check ;;      # needs the .NET 8 SDK
+  godot)      # needs GODOT_CPP (a clone of godot-cpp), GODOT (a Godot 4.3+ editor) and scons
+    for target in template_debug template_release; do (cd adapters/godot && scons target=$target -j"$(nproc)" | tail -1); done
+    node adapters/godot/package.mjs --check ;;
   schema) build && schema "$@" ;;
   hashes) hashes ;;
   bench) build && { web >/dev/null 2>&1 || echo "no browser build, only native numbers" >&2; } && node bench/scorecard.mjs "$@" ;;
-  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | robust [runs] [first] | web | pack | web-test [picture folder] | unreal | schema | hashes | bench [--quick] [--no-browser]" ;;
+  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | robust [runs] [first] | web | pack | web-test [picture folder] | unreal | unity | godot | schema | hashes | bench [--quick] [--no-browser]" ;;
 esac

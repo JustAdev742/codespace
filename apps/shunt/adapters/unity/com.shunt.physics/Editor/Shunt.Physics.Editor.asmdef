@@ -1,0 +1,14 @@
+{
+    "name": "Shunt.Physics.Editor",
+    "rootNamespace": "Shunt",
+    "references": ["Shunt.Physics"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

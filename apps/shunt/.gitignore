@@ -5,3 +5,4 @@ dist/
 results/
 js/vehicles/
 js/schema/
+.sconsign*

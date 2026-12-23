@@ -1,0 +1,27 @@
+# Builds the extension:  GODOT_CPP=path/to/godot-cpp scons target=template_release
+# godot-cpp: https://github.com/godotengine/godot-cpp (10.x or later). Nothing else is needed: the physics core is compiled from ../../core.
+import os
+
+env = SConscript(os.environ.get("GODOT_CPP", "godot-cpp") + "/SConstruct", {"api_version": "4.3", "build_profile": os.path.abspath("build_profile.json")})
+env.Append(CPPPATH=["src", "../../core/include"])
+out = os.environ.get("SHUNT_OUT", "../../build/godot/addons/shunt/bin")
+
+# The core gives the same results everywhere, so its arithmetic has to be left alone: no fused multiply-add, no fast maths.
+core = env.Clone()
+if env.get("is_msvc", False):
+    core.Append(CXXFLAGS=["/std:c++20", "/fp:precise"])
+    core["CXXFLAGS"] = [f for f in core["CXXFLAGS"] if f != "/std:c++17"]
+    env.Append(CXXFLAGS=["/std:c++20"])
+else:
+    core["CXXFLAGS"] = [f for f in core["CXXFLAGS"] if not str(f).startswith("-std=")]
+    env["CXXFLAGS"] = [f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")]
+    core["CCFLAGS"] = [f for f in core["CCFLAGS"] if str(f) not in ("-Os", "-O2")]
+    core.Append(CXXFLAGS=["-std=c++20", "-ffp-contract=off", "-O3"] + (["-msse4.1"] if env["arch"] == "x86_64" else []))
+    env.Append(CXXFLAGS=["-std=c++20"])
+
+build = "../../build/godot/obj" + env["suffix"] + "/"
+objects = [core.SharedObject(build + "core/" + os.path.splitext(os.path.basename(str(f)))[0], f) for f in Glob("../../core/src/*.cpp")]
+objects += [env.SharedObject(build + os.path.splitext(os.path.basename(str(f)))[0], f) for f in Glob("src/*.cpp")]
+library = env.SharedLibrary("{}/libshunt{}{}".format(out, env["suffix"], env["SHLIBSUFFIX"]), source=objects)
+env.NoCache(library)
+Default(library)

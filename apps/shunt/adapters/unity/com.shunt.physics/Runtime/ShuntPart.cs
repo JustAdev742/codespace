@@ -1,0 +1,17 @@
+using UnityEngine;
+
+namespace Shunt
+{
+    /// <summary>
+    /// Says what a mesh below a ShuntVehicle is: a wheel, or a part of the body that can come off. Meshes without it belong to the part of the
+    /// generated body that they are nearest to. Centre a wheel on its axle, which runs along x.
+    /// </summary>
+    [AddComponentMenu("Shunt/Shunt Part")]
+    public class ShuntPart : MonoBehaviour
+    {
+        public enum Kind { Body, Wheel }
+        public Kind kind = Kind.Body;
+        public ShuntPanel panel = ShuntPanel.Shell;
+        [Tooltip("0 front left, 1 front right, 2 rear left ...")] public int wheel;
+    }
+}
