@@ -106,6 +106,19 @@ export class Captions {
     if (this.el.style.opacity !== to) this.el.style.opacity = to;
   }
 
+  private whom: number | null = null;
+
+  /** While one person is being looked at, theirs are the only words worth reading. */
+  only(who: number | null): void {
+    if (who === this.whom) return;
+    this.whom = who;
+    // The picture has changed under them, so nobody's words slide across it to where they are now.
+    for (const c of this.list) {
+      c.placed = false;
+      c.side = 0;
+    }
+  }
+
   /** `at` says where on the screen somebody's head is, and `clear` what has to stay in plain sight. */
   update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, her: readonly Box[] = []): void {
     const W = innerWidth;
@@ -118,6 +131,10 @@ export class Captions {
       c.t += dt;
       if (c.t > c.life) {
         this.drop(c);
+        continue;
+      }
+      if (this.whom !== null && c.who !== this.whom) {
+        c.el.style.opacity = '0';
         continue;
       }
       const s = at(c.who);

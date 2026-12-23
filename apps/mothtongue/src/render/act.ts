@@ -106,6 +106,8 @@ export class FolkActor {
   private kick = 0;
   /** Brush strokes of dust and thumps ask for this. */
   landed = false;
+  /** Who else ought to hear it: he points at her, and turns his head to tell them. */
+  audience: THREE.Vector3 | null = null;
 
   constructor(made: Puppet, mat: THREE.Material, id: number, layer: number) {
     this.id = id;
@@ -364,8 +366,16 @@ export class FolkActor {
         const k = ramp(s, 0, 0.1);
         q.snap = 2.4;
         q.hips(0, -0.03, 0.05 * k, 0.02, 0.35 * k);
-        q.spine(-0.1 + 0.06 * Math.sin(t * 24), 0.28 * k, 0.05);
-        q.head(lookPitch - 0.12, lookYaw, 0.06);
+        let to = lookYaw;
+        let round = 0;
+        if (this.audience) {
+          round = ramp(s, 0.02, 0.16) * (1 - ramp(s, 0.8, 1));
+          const a = Math.atan2(this.audience.x - at.x, this.audience.z - at.z) - yaw;
+          to = lerp(lookYaw, clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.42, 1.42), round);
+          if (round > 0.5) b.gaze.copy(this.audience);
+        }
+        q.spine(-0.1 + 0.06 * Math.sin(t * 24), 0.28 * k + 0.3 * Math.sign(to) * round, 0.05);
+        q.head(lookPitch * (1 - round) - 0.12, to, 0.06);
         q.handL(0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
         q.shaft(-0.36, 0.74, -0.02, -0.4, 0.86, -0.1, 'right');
         if (p.weapon === 'horn') q.shaft(-0.3, 0.6, 0.12, -0.1, -0.6, 0.6, 'right');

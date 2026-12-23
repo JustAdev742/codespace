@@ -21,6 +21,23 @@ A box is ticked only when its check has passed.
 - [ ] Title, pause, ending, and any scene by URL
 - [ ] Played from the title in a real browser, with screenshots looked at
 - [ ] Fresh eyes on the screenshots, two weakest screens redone
+  A stranger was given 30 screenshots and the vision, and nothing else. What it found, worst first:
+  - [ ] The shot: on a Cry, the shouter, her face and the thing behind her are all in the picture
+  - [ ] Coming undone: long soft threads towards whoever stopped believing, never a heap of sticks over her
+  - [ ] Words: over the mouth that said them, with a face sewn on when they are out of the picture, oldest at the top
+  - [ ] Her fire: satin licks that follow her coat, with her inside them
+  - [ ] The bonfire: upright, on logs, hiding what is behind it, brightest at its foot
+  - [ ] The giant: grown out of her own shadow, joined at the heels, with a face
+  - [ ] Fear: people flinch, point, drop things and hide behind each other
+  - [ ] The last man: both faces and one thread between them; the road afterwards; the closing picture
+  - [ ] Thread: gold only ever means somebody's eyes; the cause has a colour of its own
+  - [ ] Bare linen kept for later, not used as a border
+  - [ ] What they saw: needlework, not a mosaic; the end told on one strip of cloth
+  - [ ] Scenery: rooted trees, a proper ruin, straw, dust, ground that isn't all stubble
+  - [ ] Signs on sticks replaced by something in the world
+  - [ ] Title: her, lit, being what they say; clear space round the lettering; a less nursery hand
+  - [ ] Pause: speech put away, menu to one side, the word quit
+  - [ ] Lines: no doubles, no early repeats, less counting, the flat ones replaced
 
 ## 2. The road and the gate
 

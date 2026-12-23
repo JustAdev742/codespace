@@ -214,7 +214,7 @@ export class Hoop {
 
   /** It came true: the picture goes to her. */
   burst(): void {
-    this.pop = 1;
+    if (!this.away) this.pop = 1;
   }
 
   get shown(): boolean {
@@ -231,8 +231,18 @@ export class Hoop {
     return this.tag.visible;
   }
 
+  /** Put away at once, while the thing itself is being looked at. */
+  away = false;
+
   /** True when a new picture has to be taken this frame. */
   update(world: World, h: Hero, main: THREE.PerspectiveCamera, dt: number, boil: number): boolean {
+    if (this.away) {
+      this.group.visible = false;
+      this.out = this.done = this.pop = this.big = 0;
+      this.since = 9;
+      this.fresh = true;
+      return false;
+    }
     const seen = !h.tongue ? preview(world, h) : null;
     const free = h.state === 'move' || h.state === 'air' || h.state === 'ring' || h.state === 'dodge';
     let who: Person | null = seen?.who ?? null;

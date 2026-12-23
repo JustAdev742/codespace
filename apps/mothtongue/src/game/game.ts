@@ -374,6 +374,7 @@ export class Game {
     const { show } = this;
     if (!show) return;
     const hoop = show.hoopOn();
+    this.words.only(this.night?.cut?.take.witness ?? null);
     this.words.update(
       dt,
       (id) => {

@@ -15,6 +15,7 @@ import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
+import type { Take } from './take.ts';
 
 /** Where a picture is taken from. */
 export interface Shot {
@@ -74,6 +75,8 @@ const ROOM: Record<Exclude<CryId, 'giant'> | 'none', readonly [number, number]> 
   arms: [2.6, 2.75],
   crows: [2.1, 2.4],
 };
+
+const KEY = new THREE.Color('#ffb98a');
 
 export class Show {
   readonly r: THREE.WebGLRenderer;
@@ -276,13 +279,22 @@ export class Show {
       (a.body.mesh.material as THREE.Material).userData.worn.value = a.thin;
       const told = this.told[i];
       if (told) {
-        told.view = h.view;
+        told.view = this.staged?.yaw ?? h.view;
         told.update(world, h, slow, dt);
         a.body.mesh.visible = a.body.shade.visible = told.hidden < 0.5;
         const l = this.set.herLight;
         l.position.copy(told.light.pos);
         l.color.copy(told.light.color);
         l.intensity = told.light.power * 13;
+        // Off to one side, somebody is holding a lamp for her face to be seen by.
+        this.lamp += ((this.staged ? 1 : 0) - this.lamp) * (this.staged ? 1 : 1 - Math.exp(-dt * 3));
+        if (this.lamp > 0.01) {
+          const k = this.lamp / (1 + told.light.power * 3);
+          this.spot.subVectors(this.cam.position, l.position).setY(0).normalize();
+          l.position.addScaledVector(this.spot, 1.5 * this.lamp).y += 0.55 * k;
+          l.color.lerp(KEY, k);
+          l.intensity = Math.max(l.intensity, 5.5 * this.lamp);
+        }
       }
     });
     for (const f of this.folk) {
@@ -297,10 +309,25 @@ export class Show {
       at.y = lerp(t.py, t.y, alpha);
       at.z = lerp(t.pz, t.z, alpha);
       f.body.shade.visible = true;
+      f.audience = this.staged?.witness === f.id ? this.cam.position : null;
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
       this.wear(f, this.cam.position, dt);
     }
+    this.settled = true;
     this.set.update(world, dt, this.cam.position);
+    const him = this.staged && this.folk[this.staged.witness];
+    if (him) {
+      // And another for his. It is the lamp from the brazier: nobody will miss it for a second.
+      const l = this.set.brazierLight;
+      him.body.joint(BONE.head, l.position);
+      this.spot.subVectors(this.cam.position, l.position).setY(0).normalize();
+      l.position.addScaledVector(this.spot, 1.2);
+      this.spot.set(this.spot.z, 0, -this.spot.x);
+      const her = this.heroes[0]?.body.pos;
+      const side = her ? Math.sign((her.x - l.position.x) * this.spot.x + (her.z - l.position.z) * this.spot.z) : 1;
+      l.position.addScaledVector(this.spot, 0.9 * side).y += 0.35;
+      l.intensity = 4.2;
+    }
     const h = world.heroes[0];
     this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
     this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
@@ -320,13 +347,31 @@ export class Show {
     const off = Math.abs((at.x - from.x) * dz - (at.z - from.z) * dx) / len;
     const near = Math.hypot(at.x - from.x, at.z - from.z);
     const w = (f.body.mesh.material as THREE.Material).userData.worn as { value: number };
+    if (this.staged) {
+      w.value = this.staged.out.has(f.id) ? 1 : 0;
+      return;
+    }
     // All there or all gone, and quickly: a man half worn away is not a thing anybody should have to look at.
     // Never the ones close enough to her to do any harm.
     const gone = w.value > 0.5;
     const between = t > 0 && t < len - (gone ? 1.9 : 2.3) && off < (gone ? 0.9 : 0.62);
     const want = near < (gone ? 1.8 : 1.5) || between ? 1 : 0;
-    w.value = clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1);
+    w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1) : want;
   }
+
+  private staged: Take | null = null;
+  private lamp = 0;
+
+  /** A picture has been set up: anything that would only get in the way of it is taken out, between one frame and the next. */
+  stage(take: Take | null): void {
+    if (take === this.staged) return;
+    this.staged = take;
+    this.gold.staged = this.hoop.away = take !== null;
+    this.settled = false;
+  }
+
+  /** Whether everybody who ought to be out of the way already is. */
+  private settled = true;
 
   /** The stitched picture wants taking again. */
   private due = false;

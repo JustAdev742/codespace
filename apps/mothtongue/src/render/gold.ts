@@ -55,6 +55,8 @@ export class Gold {
   private readonly tie = new Map<number, Strand>();
   private look: { a: Strand; b: Strand; who: number } | null = null;
   private t = 0;
+  /** While somebody is looking at her and nobody is looking for anywhere to stand. */
+  staged = false;
   /** Where the stitched picture hangs, if it does, so that a thread can run to it. */
   hoop: THREE.Vector3 | null = null;
 
@@ -342,7 +344,9 @@ export class Gold {
       flag.glow.value = 0.95;
       // It goes up and away as she steps in: nothing may hang over her while she is being looked at.
       flag.rise.value = 2.4;
-      flag.update(dt, it && gone < 0.5 ? 1 : 0, 3.4, 7);
+      flag.update(dt, it && gone < 0.5 && !this.staged ? 1 : 0, 3.4, this.staged ? 90 : 7);
+      t.ring.group.visible = t.ring.group.visible && !(this.staged && t.held < 0.4);
+      if (this.staged) flag.group.visible = false;
       for (const [cry, f] of Object.entries(t.flags) as [CryId, Embroidery][]) if (cry !== t.cry) f.update(dt, 0, 1, 3);
       if (it && !t.stalk) {
         const born = this.t;
@@ -360,7 +364,7 @@ export class Gold {
             s.a.set(t.pos.x, t.pos.y + 0.03, t.pos.z);
             s.b.set(t.pos.x, t.pos.y + top, t.pos.z);
             s.c.set(t.pos.x + 0.05 * Math.sin(this.t * 1.3 + t.pos.z), t.pos.y + top * 0.5, t.pos.z + 0.05 * Math.cos(this.t * 1.1));
-            s.head = here ? Math.min(g, 1 - (flag.cover > 0.02 ? 0 : 1)) : s.head;
+            s.head = here ? Math.min(g, this.staged ? 0 : 1 - (flag.cover > 0.02 ? 0 : 1)) : s.head;
             if (!here) s.tail = Math.min(1, s.tail + dt * 3);
             s.pulse = (this.t * 0.8 + t.pos.x) % 1.5;
             return here || s.tail < s.head;

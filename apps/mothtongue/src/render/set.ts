@@ -479,6 +479,7 @@ export class FieldSet {
       const pz = PLACE.brazier.z + bf * 0.45;
       for (const f of pile(px, lerp(0.74, 0.02, bf) + ground(px, pz), pz, lerp(0.27, 0.5, bf), 1.15 * k, 6, 5)) list.push(f);
     }
+    this.brazierLight.position.set(PLACE.brazier.x, 1.4, PLACE.brazier.z);
     this.brazierLight.intensity = 9 * flick * this.brazierOn;
 
     const lUp = prop('lantern');

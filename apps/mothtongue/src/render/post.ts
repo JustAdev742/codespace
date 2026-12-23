@@ -23,7 +23,7 @@ export class Print {
     uDeep: { value: 1 },
     uNearly: { value: 1.8 },
     uExposure: { value: 1 },
-    /** 0..1: linen creeping in from the edges of the picture. */
+    /** 0..1: how far the light has gone from the edges of the picture. */
     uLinen: { value: 0 },
     uDrain: { value: 0 },
     uFade: { value: 0 },
@@ -140,7 +140,10 @@ void main() {
     float d = max(abs(vUv.x - 0.5) * 2.0, abs(vUv.y - 0.5) * 2.0);
     float ragged = texture(uStuff, vec3(q * 0.21, 7.0)).z;
     vec3 cloth = pow(uFadeTo, vec3(1.0)) * (0.52 + 0.62 * w.w) * (0.9 + 0.2 * ragged);
-    float edge = smoothstep(1.02 - uLinen * 0.55, 1.3 - uLinen * 0.42, d + (ragged - 0.5) * 0.55 + (w.z - 0.5) * 0.35);
+    // Going out from the edges in, like a lamp that wants oil.
+    float edge = smoothstep(1.0 - uLinen * 0.62, 1.55 - uLinen * 0.36, d + (ragged - 0.5) * 0.42) * step(0.001, uLinen);
+    c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(0.72, 0.8, 1.12), min(1.0, edge * 1.25));
+    c *= 1.0 - 0.9 * edge;
     float all = smoothstep(0.0, 1.0, uFade * 1.9 - ragged * 0.55 - (1.0 - w.z) * 0.35);
     float keep = 0.0;
     if (uKeep > 0.0) {
@@ -157,7 +160,6 @@ void main() {
       }
       cloth *= 1.0 - 0.055 * under;
     }
-    c = mix(c, cloth * (0.35 + 0.65 * uFade), max(edge * step(0.001, uLinen), 0.0) * (1.0 - uFade));
     c = mix(c, cloth, all * (1.0 - keep));
   }
   float grain = hash(floor(vUv / uTexel * 0.75) + floor(uTime * 24.0) * 17.3) - 0.5;

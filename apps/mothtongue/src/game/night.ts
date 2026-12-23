@@ -7,6 +7,7 @@ import { idle, step } from '../sim/step.ts';
 import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
 import { Eye } from './camera.ts';
 import type { Shot, Show } from './show.ts';
+import { Cut, compose } from './take.ts';
 
 export interface Listener {
   event(world: World, e: SimEvent): void;
@@ -24,6 +25,8 @@ export class Night {
   paused = false;
   /** Somebody else has a better idea of where to put the camera. */
   shot: ((eye: Eye, dt: number) => Shot) | null = null;
+  /** The picture of somebody about to say it, while there is one. */
+  cut: Cut | null = null;
   /** While this is true nobody's hands are on her. */
   hands = true;
   private left = 0;
@@ -45,6 +48,7 @@ export class Night {
     this.world = bonfire(seed);
     this.world.waiting = waiting;
     this.shot = null;
+    this.cut = null;
     this.paused = false;
     this.hands = true;
     this.eye = new Eye(this.hero.view);
@@ -59,18 +63,24 @@ export class Night {
     for (const l of this.listeners) l.event(world, e);
     switch (e.type) {
       case 'pose': {
-        // Bring round the person who is about to say it.
+        // Whoever is about to say it, and her, and what is behind her. If there is nowhere to see all that from, the camera goes round as far as it can.
         const s = preview(world, h);
-        const w = s && world.people.find((p) => p.id === s.who.id);
-        if (w && s.sight.cry) eye.frame(world, h, w.pos, s.sight.cry);
+        const prop = s && world.props.find((p) => p.id === s.sight.prop);
+        const take = s && prop && world.heroes.length === 1 ? compose(world, h, s.who, s.sight.cry, prop, show.cam.aspect, eye.pos) : null;
+        this.cut = take ? new Cut(take) : null;
+        if (s && !take) eye.frame(world, h, s.who.pos, s.sight.cry);
         break;
       }
       case 'cry': {
         const w = world.people.find((p) => p.id === e.shouter);
-        if (w) eye.frame(world, h, w.pos, e.cry);
+        if (this.cut) this.cut.shout();
+        else if (w) eye.frame(world, h, w.pos, e.cry);
         input.thump(0.5, 0.8, 260);
         break;
       }
+      case 'fizzle':
+        this.cut = null;
+        break;
       case 'clank':
         eye.jolt(0.3);
         input.thump(0.8, 0.5, 130);
@@ -80,6 +90,7 @@ export class Night {
         input.thump(e.heavy ? 0.7 : 0.35, 0.3, e.heavy ? 120 : 70);
         break;
       case 'hurt':
+        this.cut = null;
         eye.jolt(0.55);
         input.thump(1, 0.6, 180);
         break;
@@ -122,9 +133,14 @@ export class Night {
     const h = this.hero;
     if (!this.paused) {
       const look = input.turned(dt);
-      if (this.hands) eye.turn(look.x, look.y);
-      eye.helps = input.helped && this.hands;
       const i = this.hands ? input.intent(eye.heading) : idle(eye.heading);
+      if (this.cut) {
+        const keen = Math.hypot(i.mx, i.my) > 0.3 || i.strike || i.jump || i.dodge || Math.abs(look.x) + Math.abs(look.y) > 0.6 * dt;
+        if (!this.cut.update(dt, this.hands && keen) || world.phase === 'word') this.cut = null;
+      }
+      // Nobody turns a camera they aren't looking through.
+      if (this.hands && !this.cut) eye.turn(look.x, look.y);
+      eye.helps = input.helped && this.hands;
       this.left += dt;
       let n = 0;
       while (this.left >= DT) {
@@ -137,7 +153,9 @@ export class Night {
       show.heroAt(0, a, this.at);
       eye.tall = show.told[0]?.towering ?? null;
       eye.update(world, h, this.at, dt);
-      show.look(this.shot ? this.shot(eye, dt) : eye);
+      const shot = this.shot?.(eye, dt);
+      show.stage(this.cut?.take ?? null);
+      show.look(this.cut?.shot() ?? shot ?? eye);
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

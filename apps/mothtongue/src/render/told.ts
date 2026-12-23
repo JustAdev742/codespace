@@ -7,6 +7,7 @@ import { BONE, BONES } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { mightOf } from '../sim/powers.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
+import { looms } from '../game/loom.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { ARM, ARMS, FLOCK, PERCHES, WING, antlers, arms, crowCloak, crowRuff, flames, giant, wings } from './forms.ts';
@@ -509,11 +510,8 @@ export class Told {
     const lamp = world.props.find((p) => p.id === h.cry?.prop) ?? world.props.find((p) => p.cry === 'giant');
     const size = 3.8 + 2 * k;
     // It stands where her shadow would fall, unless that is right in front of the camera.
-    const away = lamp && lamp.shape !== 'sky' ? yawTo(lamp, h.pos) : h.yaw;
-    const a = this.view + clamp(wrap(away - this.view), -1.15, 1.15);
-    const dist = 1.6 + size * 0.42;
-    let x = h.pos.x + Math.sin(a) * dist;
-    let z = h.pos.z + Math.cos(a) * dist;
+    const to = looms(h.pos, lamp && lamp.shape !== 'sky' ? lamp : null, this.view, size);
+    let { x, z } = to;
     let yaw = h.yaw;
     let w = 0;
     if (this.slam) {
