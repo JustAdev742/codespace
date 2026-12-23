@@ -36,9 +36,14 @@ endif()
 
 file(GLOB CORE_SRC CONFIGURE_DEPENDS core/src/*.cpp)
 if(SHUNT_SHARED)
-  add_library(shunt SHARED ${CORE_SRC})
+  add_library(shunt SHARED ${CORE_SRC} core/extra/threads.cpp)      # for Unity and anything else that loads libraries
   target_compile_definitions(shunt PRIVATE SHUNT_BUILD_SHARED)
   set_target_properties(shunt PROPERTIES CXX_VISIBILITY_PRESET hidden)
+  if(MINGW)
+    target_link_options(shunt PRIVATE -static -s)
+  elseif(UNIX AND NOT APPLE)
+    target_link_options(shunt PRIVATE -static-libstdc++ -static-libgcc -s)
+  endif()
 else()
   add_library(shunt STATIC ${CORE_SRC})
 endif()
@@ -66,7 +71,7 @@ endif()
 
 if(EMSCRIPTEN)
   # The browser build: one ES module plus shunt.wasm.
-  add_executable(shunt_web core/web/web.cpp)
+  add_executable(shunt_web core/web/web.cpp $<$<BOOL:${SHUNT_THREADS}>:core/extra/threads.cpp>)
   target_link_libraries(shunt_web PRIVATE shunt)
   set_target_properties(shunt_web PROPERTIES OUTPUT_NAME "$<IF:$<BOOL:${SHUNT_THREADS}>,shunt-mt,shunt>" SUFFIX ".mjs")
   target_link_options(shunt_web PRIVATE -O3 --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0
