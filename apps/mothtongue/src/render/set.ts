@@ -116,6 +116,8 @@ const CHAR = {
 
 interface Crow {
   home: THREE.Vector3;
+  /** Whether home is on top of something. */
+  perched: boolean;
   yaw: number;
   /** 0 roosting, 1 on the wing. */
   air: number;
@@ -423,7 +425,7 @@ export class FieldSet {
     }
     spots.forEach(([x, y, z], i) => {
       const home = new THREE.Vector3(x, y, z);
-      this.crows.push({ home, yaw: hash(i + 2) * 6.28, air: 0, phase: hash(i + 8) * 6.28, pos: home.clone(), heading: hash(i + 2) * 6.28, bank: 0, delay: 0 });
+      this.crows.push({ home, perched: y - ground(x, z) > 0.5, yaw: hash(i + 2) * 6.28, air: 0, phase: hash(i + 8) * 6.28, pos: home.clone(), heading: hash(i + 2) * 6.28, bank: 0, delay: 0 });
     });
   }
 
@@ -453,7 +455,7 @@ export class FieldSet {
     night.uGone.value.forEach((v, i) => {
       const s = world.solids.find((q) => q.id === ids[i]);
       // A scarecrow is a good deal wider than the post it is on.
-      if (s) v.set(s.x, s.z, s.id === 'scarecrow' ? 1.75 : (s.r || Math.hypot(s.hx, s.hz)) + 0.5, 0);
+      if (s) v.set(s.x, s.z, s.id === 'scarecrow' ? 1.75 : (s.r || Math.hypot(s.hx, s.hz)) + 0.5, 1);
       else v.set(0, 0, 0, 0);
     });
     this.rack.visible = !ids.includes('scythes');
@@ -646,7 +648,9 @@ export class FieldSet {
       const hop = c.air === 0 ? Math.max(0, Math.sin(t * 1.9 + c.phase * 3) - 0.93) * 0.4 : 0;
       e.set(c.air > 0 ? -0.15 : -0.28 + Math.sin(t * 2 + c.phase) * 0.06, c.heading, c.bank);
       // None of them right across the front of the picture.
-      const near = smooth((c.pos.distanceTo(eye) - 1.7) / 1.9);
+      let near = smooth((c.pos.distanceTo(eye) - 1.7) / 1.9);
+      // And none sitting on a scarecrow that isn't there.
+      if (c.air === 0 && c.perched) for (const g of night.uGone.value) if (g.z > 0 && Math.hypot(c.pos.x - g.x, c.pos.z - g.y) < g.z) near *= 1 - g.w;
       m.compose(want.copy(c.pos).setY(c.pos.y + hop), q.setFromEuler(e), one.setScalar(1.25 * near));
       this.crowMesh.setMatrixAt(i, m);
       this.crowFlap.setXY(i, c.air > 0 ? Math.sin(t * (17 + hash(i) * 5) + c.phase) * (0.35 + 0.55 * c.air) + 0.1 : 0, 1 - Math.min(1, c.air * 1.6));

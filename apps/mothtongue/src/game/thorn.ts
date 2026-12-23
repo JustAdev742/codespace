@@ -2,10 +2,11 @@
 // else. A hole worn through a cage is a cage with stumps hanging in it. So it is all there, or none of it is. The
 // same goes for a rack of scythes, which she nearly always has her back to when anybody says she has ten arms, and
 // for the house, which is where every giant begins. The camera may stand on the far side of any of them. It never
-// stands in one, and it never gets to argue with whoever is turning it.
+// stands in one, and it never gets to argue with whoever is turning it. Sheaves and the scarecrow are slight enough
+// for the moths, but half a sheaf is not a thing either, so they go the same way.
 
 import { THORN_BEAMS, THORN_YAW } from '../sculpt/things.ts';
-import { PLACE, ground } from '../sim/bonfire.ts';
+import { EDGES, PLACE, ground } from '../sim/bonfire.ts';
 import { forward, rightOf, yawTo, type Vec3 } from '../sim/vec.ts';
 
 type Limb = Vec3 & { r: number };
@@ -40,6 +41,26 @@ const RACK: readonly Limb[] = (() => {
   for (let i = -6; i <= 6; i++) for (const up of [0.3, 0.7, 1.1, 1.5, 1.9]) out.push({ x: x + along.x * i * 0.25, y: y + up, z: z + along.z * i * 0.25, r: 0.08 });
   return out;
 })();
+
+/** Sheaves, and the scarecrow: where each of them stands, how far it reaches all round, and what there is of it. */
+export const SLIGHT: readonly { x: number; z: number; wide: number; limbs: readonly Limb[] }[] = [
+  ...[{ x: 1.2, z: 14.1 }, { x: 5.6, z: 14 }, ...EDGES.filter((e) => e.what === 'stook')].map(({ x, z }) => ({
+    x,
+    z,
+    wide: 0.85,
+    // Wide at the foot, narrow where it is tied, and wide again at the ears.
+    limbs: [0.4, 0.34, 0.26, 0.3, 0.4].map((r, i) => ({ x, y: ground(x, z) + 0.15 + i * 0.3, z, r })),
+  })),
+  (() => {
+    const { x, z } = PLACE.scarecrow;
+    const y = ground(x, z);
+    const along = rightOf(yawTo(PLACE.scarecrow, PLACE.fire));
+    const limbs: Limb[] = [];
+    for (let i = 0; i < 8; i++) limbs.push({ x, y: y + 0.2 + i * 0.3, z, r: i > 1 ? 0.22 : 0.06 });
+    for (const a of [-1, -0.75, -0.5, 0.5, 0.75, 1]) limbs.push({ x: x + along.x * a, y: y + 1.5, z: z + along.z * a, r: 0.14 });
+    return { x, z, wide: 1.4, limbs };
+  })(),
+];
 
 /** The house is a wall, so long either way from the middle, so high and so thick, and this much more beyond the end of it. */
 const WALL = { long: 3.5, high: 4.7, thick: 0.4, over: 0.9 };
@@ -86,6 +107,7 @@ const NEAR = 1.7;
 /** How far the nearest limb is from being in front of her, to a camera at `eye`. Less than nothing, and it is. */
 export const thornClear = (eye: Vec3, her: Vec3): number => clearOf(LIMBS, eye, her);
 export const rackClear = (eye: Vec3, her: Vec3): number => clearOf(RACK, eye, her);
+export const slightClear = (which: number, eye: Vec3, her: Vec3): number => clearOf((SLIGHT[which] as (typeof SLIGHT)[number]).limbs, eye, her);
 
 function clearOf(limbs: readonly Limb[], eye: Vec3, her: Vec3): number {
   let least = 9;

@@ -53,7 +53,7 @@ A box is ticked only when its check has passed.
   - [x] Ringing: the clank lands and its ring goes out over the stubble a fifth of a second before the cut.
   - [x] The Herald's truth is painted on a limewashed board. Nothing he says is ever sewn.
   - [x] The stitched picture says whose eyes it is from: their face is sewn to its rim.
-  - [x] Broken pictures: torn sleeves, holes in cloth, black bars across the lens, people half worn away. None found in the last set of 49.
+  - [x] Broken pictures: torn sleeves, holes in cloth, black bars across the lens, people half worn away. None found in the last set of 43 but the camera in a giant's skirts for a quarter of a second, a sheaf with half its head gone, and a scarecrow standing in front of her; all three put right.
   - [x] Wood, hair, straw and stone: grain that runs the right way, hair in locks, stubble with no two handfuls the same, cobbles one at a time.
   - [x] The ending: he is in his own close-up and in the picture of him leaving, hidden behind her for about half a second at worst on a usual night, over 40 nights.
 

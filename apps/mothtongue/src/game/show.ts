@@ -18,7 +18,7 @@ import { BRAM } from '../sim/folk.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { clamp, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Take } from './take.ts';
-import { houseClear, rackClear, thornClear } from './thorn.ts';
+import { SLIGHT, houseClear, rackClear, slightClear, thornClear } from './thorn.ts';
 
 /** Where a picture is taken from. */
 export interface Shot {
@@ -80,6 +80,8 @@ const ROOM: Record<Exclude<CryId, 'giant'> | 'none', readonly [number, number]> 
 };
 
 const KEY = new THREE.Color('#ffb98a');
+/** A house that has got out of the way stays there this long after it need not, in seconds. */
+const AWAY_FOR = 0.7;
 /** Whoever is having their portrait done, and nobody else, is on this layer. */
 const SITTING = 6;
 
@@ -529,19 +531,42 @@ export class Show {
     if (this.staged || !h) {
       thorn.value = this.staged?.gone.includes('thorn') ? 1 : 0;
       scythes.value = house.value = 0;
+      for (const w of this.slight) w.value = 0;
+      this.swallowed = 0;
+      this.clearFor.fill(AWAY_FOR);
       return;
     }
-    const fade = (w: { value: number }, clear: number): void => {
-      const want = clear < (w.value > 0.5 ? 0.45 : 0.15) ? 1 : 0;
+    const eye = this.cam.position;
+    const fade = (i: number, w: { value: number }, clear: number): void => {
+      const inTheWay = clear < (w.value > 0.5 ? 0.45 : 0.15);
+      this.clearFor[i] = inTheWay || !this.settled ? 0 : (this.clearFor[i] as number) + dt;
+      // Gone at once, but it comes back only when it has been out of the way for a while: a house that winks is worse than no house.
+      const want = inTheWay || (this.settled && w.value > 0.5 && (this.clearFor[i] as number) < AWAY_FOR) ? 1 : 0;
       w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 9, 0, 1) : want;
     };
-    fade(thorn, thornClear(this.cam.position, h.pos));
+    SLIGHT.forEach((s, i) => {
+      const w = this.slight[i] as { value: number };
+      fade(3 + i, w, slightClear(i, eye, h.pos));
+      night.uGone.value[i]?.set(s.x, s.z, s.wide, w.value);
+    });
+    fade(0, thorn, thornClear(eye, h.pos));
     // Once they are all over the ground they are in nobody's way.
-    fade(scythes, world.solids.some((s) => s.id === 'scythes') ? rackClear(this.cam.position, h.pos) : 9);
+    fade(1, scythes, world.solids.some((s) => s.id === 'scythes') ? rackClear(eye, h.pos) : 9);
     const t = this.told[0];
     const big = t?.towering;
-    fade(house, houseClear(this.cam.position, h.pos, t && big ? { ...big, x: t.giantNow.x, z: t.giantNow.z } : null, t?.landing));
+    fade(2, house, houseClear(eye, h.pos, t && big ? { ...big, x: t.giantNow.x, z: t.giantNow.z } : null, t?.landing));
+    // And nobody wants to know what is under a giant's coat.
+    const skirts = t && big ? Math.hypot(t.giantNow.x - eye.x, t.giantNow.z - eye.z) - big.high * 0.2 : 9;
+    this.swallowed = clamp(this.swallowed + (skirts < (this.swallowed > 0.5 ? 0.9 : 0.5) ? 8 : -6) * dt, 0, 1);
+    night.uVast.value = 1.05 + 7 * smooth(this.swallowed);
   }
+
+  /** How far we have been walked into by a giant. */
+  private swallowed = 0;
+  /** How long each of them has been out of the way. */
+  private readonly clearFor = Array.from({ length: 3 + SLIGHT.length }, () => AWAY_FOR);
+  /** How much of each sheaf has been taken away. */
+  private readonly slight = SLIGHT.map(() => ({ value: 0 }));
 
   /** Somebody standing between the camera and her gets holes in them. */
   private wear(f: FolkActor, from: THREE.Vector3, dt: number): void {

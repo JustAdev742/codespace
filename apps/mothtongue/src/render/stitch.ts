@@ -467,6 +467,7 @@ export class Embroidery {
           uPixel: night.uPixel,
           uSeen: night.uSeen,
           uPeep: night.uPeep,
+          uVast: night.uVast,
           ...her,
           uLash: this.lash,
           uGlow: this.glow,

@@ -25,8 +25,10 @@ export const night = {
   uSeen: { value: new THREE.Vector4(0, 1, 0, 0) },
   /** Where the stitched picture is, and how big. Nothing hides that either. */
   uPeep: { value: new THREE.Vector4(0, 1, 0, 0) },
-  /** What has been carried out of the way for as long as a picture lasts: where it stands, and how far it reaches. */
+  /** What has been carried out of the way: where it stands, how far it reaches, and how much of it has gone. */
   uGone: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
+  /** How wide a hole there is in a giant, all the way to her. Wider than the giant, if we are standing in it. */
+  uVast: { value: 1.05 },
   /** How wide one dot of the screen is, a metre away. */
   uPixel: { value: 0.001 },
   /** Everything that has been written on the ground, from straight above. */
@@ -62,9 +64,12 @@ export const TUNNEL = /* glsl */ `
 uniform vec4 uSeen;
 uniform vec4 uPeep;
 uniform vec4 uGone[6];
-bool carriedOff(vec3 p) {
-  for (int i = 0; i < 6; i++) if (uGone[i].z > 0.0 && distance(p.xz, uGone[i].xy) < uGone[i].z) return true;
-  return false;
+uniform float uVast;
+// How much of whatever stands here has been taken away, all of it alike. Less than nothing if it is nobody's business.
+float carriedOff(vec3 p) {
+  float gone = -1.0;
+  for (int i = 0; i < 6; i++) if (uGone[i].z > 0.0 && distance(p.xz, uGone[i].xy) < uGone[i].z) gone = max(gone, uGone[i].w);
+  return gone;
 }
 float overPicture(vec3 p) {
   if (uPeep.w < 0.01) return -1.0;
@@ -87,7 +92,7 @@ float inTheWay(vec3 p) {
   // Wide at the camera's end, closing up before it reaches her.
 #ifdef VAST
   // Something this big and this near has a hole in it the size of her, all the way to her.
-  float wide = 1.05 * smoothstep(len + 0.5, len - 0.2, t);
+  float wide = uVast * smoothstep(len + 0.5, len - 0.2, t);
 #else
   float wide = 0.62 * smoothstep(len - 0.75, len - 1.7, t);
 #endif
@@ -378,7 +383,7 @@ ${
     ? ''
     : `{
   float way = max(${o.solid ? '-1.0' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, uWorn - 0.42);
-${o.loose ? '  if (carriedOff(vSpot.xyz)) discard;\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
+${o.loose ? '  float gone = carriedOff(vSpot.xyz);\n  if (gone >= 0.0) way = max(overPicture(vSpot.xyz), gone - 0.42);\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }
 // Nobody mixes the same colour twice.

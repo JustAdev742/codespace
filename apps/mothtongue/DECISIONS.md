@@ -53,7 +53,11 @@ One line each, newest last. Later plot is left out on purpose.
 - What comes loose is one real rope, pulled towards whoever has just stopped believing, and never a heap of sticks in front of her.
 - What a witness saw is drawn on its own board in eleven silks, outline first, from where their eyes are. It comes from the same answer the rules use, so it can't lie. Photographs of the field, sewn over, came out as mosaic.
 - Nothing may cover the stitched picture: walls and trees go transparent in front of it, and people's words move out of its way.
-- Whatever stands between the camera and her gets moth holes, except the thorn, the scythes and the house, which are all there or not there at all: a cage with a hole in it is a cage with stumps in it. Slight things never stop the camera at all.
+- Whatever stands between the camera and her gets moth holes, except the thorn, the scythes, the house, the sheaves and the scarecrow, which are all there or not there at all: a cage with a hole in it is a cage with stumps in it. Slight things never stop the camera at all.
+- Whatever has got out of the way stays there for most of a second after it need not. A house that winks is worse than no house.
+- From behind the house none of the giant may be hidden by it, the giant never hits anybody through its wall, and if the player turns round into a blow the giant comes at it from the other side.
+- Words that have to move keep off the words that are up. In a picture that has been set up they go beside whoever says them.
+- Wheat has ears. Seen from two metres they used to be planks.
 - No two handfuls of stubble are the same, and some of it has fallen over. One tuft copied ten thousand times could be seen for what it was.
 - Trees a long way off have rough grass round their feet. They used to end in a clean cut.
 - Cloth pulled tight across somebody's knees loses its stitches instead of stretching them.
