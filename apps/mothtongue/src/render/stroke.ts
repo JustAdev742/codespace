@@ -81,7 +81,11 @@ void main() {
     }
     while (this.past.length > 0 && this.t - (this.past.at(-1) as { t: number }).t > LIFE) this.past.pop();
     const n = this.past.length;
-    this.mesh.visible = n > 2;
+    let left = 0;
+    for (let i = 1; i < n; i++) left += (this.past[i - 1] as { b: THREE.Vector3 }).b.distanceTo((this.past[i] as { b: THREE.Vector3 }).b);
+    // The brush has been lifted: what there is of it goes dry all over, and not from one end until there is a crumb.
+    const dry = on ? 0 : Math.min(1, Math.max(0, 1 - left / 1.1));
+    this.mesh.visible = n > 2 && dry < 0.8;
     if (!this.mesh.visible) return;
     // Through the points it was at, smoothly, however few there were.
     const get = (i: number): (typeof this.past)[number] => this.past[Math.max(0, Math.min(n - 1, i))] as (typeof this.past)[number];
@@ -104,7 +108,7 @@ void main() {
       this.pos.setXYZ(i * 2, a1.x, a1.y, a1.z);
       this.pos.setXYZ(i * 2 + 1, b1.x, b1.y, b1.z);
       const x = this.long - u * 2.4;
-      const z = Math.max(0, Math.min(1, Math.max(age, u * 0.72)));
+      const z = Math.max(0, Math.min(1, Math.max(age, u * 0.72, dry)));
       this.at.setXYZ(i * 2, x, 0, z);
       this.at.setXYZ(i * 2 + 1, x, 1, z);
     }

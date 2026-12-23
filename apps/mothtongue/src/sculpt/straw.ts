@@ -9,7 +9,7 @@ import { straws } from './skins.ts';
 import { pole, type Line } from './sweep.ts';
 
 const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
-const RAFFIA = [straws('raffia', 1.02), straws('raffiaPale', 0.86), straws('hay', 0.98), straws('raffia', 0.74)] as const;
+export const RAFFIA = [straws('raffia', 1.02), straws('raffiaPale', 0.86), straws('hay', 0.98), straws('raffia', 0.74)] as const;
 /** What is under it, in the dark. */
 const UNDER: Skin = { ...straws('raffiaDark', 0.62), scale: 0.85 };
 /** Which way a lock of it lies, and how much light it gets: it comes off a fork in locks, not one straw at a time. */

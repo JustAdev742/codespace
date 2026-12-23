@@ -73,10 +73,10 @@ const follow = (t: Track, p: { x: number; y: number; z: number }, yaw: number): 
 const ROOM: Record<Exclude<CryId, 'giant'> | 'none', readonly [number, number]> = {
   none: [0.8, 1.75],
   fire: [1.7, 2.5],
-  wings: [3.2, 2.3],
+  wings: [3.8, 2.7],
   horns: [1.6, 2.6],
   arms: [2.6, 2.75],
-  crows: [2.1, 2.4],
+  crows: [2.9, 3.3],
 };
 
 const KEY = new THREE.Color('#ffb98a');
@@ -472,7 +472,10 @@ export class Show {
             l.position.addScaledVector(this.spot, 1.5 * this.lamp).y += 0.55 * k;
           }
           l.color.lerp(KEY, k);
-          l.intensity = Math.max(l.intensity, (stand ? 3.3 : 5.5) * this.lamp);
+          // With the fire behind her she is a black shape with a burning edge, until somebody says what of.
+          const unsaid = this.staged?.cry === 'fire' && h.cry?.id !== 'fire';
+          this.lit += ((unsaid ? 0.22 : 1) - this.lit) * (unsaid ? 1 : 1 - Math.exp(-dt * 9));
+          l.intensity = Math.max(l.intensity, (stand ? 3.3 : 5.5) * this.lamp * this.lit);
         }
       }
     });
@@ -593,6 +596,8 @@ export class Show {
 
   private staged: Take | null = null;
   private lamp = 0;
+  /** How much of that lamp she is getting. */
+  private lit = 1;
   /** She is having her picture taken for the title. */
   posing = false;
   /** The camera is on its way round to her, and nothing should be put in front of it yet. */

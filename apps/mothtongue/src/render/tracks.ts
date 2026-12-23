@@ -13,7 +13,7 @@ export const SPREAD = FIELD + 1;
 const DOTS = 2048;
 /** From one wheel of the wagon to the other, halved. */
 const AXLE = 0.66;
-const [BOOT, RUT, POOL, FALL] = [0, 1, 2, 3];
+const [BOOT, RUT, POOL, FALL, HOOF] = [0, 1, 2, 3, 4];
 
 /** Once round the field, loading, and then to where it stands. And straight in from the gate, before that. */
 const HAULED = [
@@ -142,8 +142,8 @@ void main() {
     float fine = soft(vW * 7.0 + seed);
     float w = abs(vP.x + (n - 0.5) * 0.5);
     float ends = smoothstep(1.4, 1.0, abs(vP.y));
-    // Here it bit, and there it rode over the top.
-    ends *= mix(0.3, 1.0, smoothstep(0.22, 0.58, soft(vW * 0.62 + seed * 2.0)));
+    // Here it bit, and there it rode over the top and you would hardly know.
+    ends *= mix(0.06, 1.0, smoothstep(0.3, 0.66, soft(vW * 0.85 + seed * 2.0) * 0.8 + n * 0.2));
     float press = smoothstep(1.0, 0.45, w) * (0.5 + 0.5 * fine) * ends;
     float rim = smoothstep(0.78, 1.02, w) * smoothstep(1.42, 1.1, w) * (0.45 + 0.75 * fine) * ends;
     o = vec4(press * deep, press * (0.12 + 0.2 * n), rim * deep * 0.75, max(press, rim * 0.8) * smoothstep(0.1, 0.4, deep));
@@ -151,6 +151,12 @@ void main() {
     float n = soft(vW * 1.7 + seed) * 0.65 + soft(vW * 4.1 + seed) * 0.35;
     float wet = 1.0 - length(vP) * 0.82 + (n - 0.5) * 0.62;
     o = vec4(smoothstep(0.1, 0.5, wet) * 0.5, clamp(wet * 1.25, 0.0, 1.0), 0.0, smoothstep(-0.05, 0.25, wet));
+  } else if (vOf.x > 3.5) {
+    // Two toes, and the mud that came up between them.
+    vec2 toe = vec2((abs(vP.x) - 0.5) / (0.42 + 0.1 * vP.y), vP.y / 0.9);
+    float d = length(toe);
+    float press = smoothstep(1.15, 0.7, d);
+    o = vec4(press, press * 0.2, smoothstep(0.95, 1.2, d) * smoothstep(1.7, 1.25, d) * 0.55, press * 0.8) * deep;
   } else {
     // Somebody came down here all at once.
     float n = soft(vW * 5.0 + seed);
@@ -202,6 +208,26 @@ export class Tracks {
         const yaw = Math.atan2(b.x - a.x, b.z - a.z);
         const r = rightOf(yaw);
         for (const s of [-1, 1]) this.put({ x: (a.x + b.x) / 2 + r.x * AXLE * s, z: (a.z + b.z) / 2 + r.z * AXLE * s, yaw, kind: RUT, long: long * 0.62, wide: 0.098, deep: k === 0 ? 0.82 : 1, seed: k * 9 + s });
+      }
+    });
+    // What pulled it went in front, in no hurry, and put its back feet down where its front ones had been.
+    HAULED.forEach((way, k) => {
+      let gone = 0;
+      let next = 0.3;
+      let n = k * 400;
+      for (let i = 0; i < way.length - 1; i++) {
+        const a = way[i] as (typeof way)[number];
+        const b = way[i + 1] as (typeof way)[number];
+        const long = Math.hypot(b.x - a.x, b.z - a.z);
+        const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+        const r = rightOf(yaw);
+        for (; next < gone + long; next += 0.47 + 0.12 * hash(n + 6100)) {
+          const u = (next - gone) / long;
+          const side = (n++ % 2 ? 1 : -1) * (0.17 + 0.07 * hash(n + 6000));
+          for (const back of [0, 0.09 + 0.1 * hash(n + 6200)])
+            this.put({ x: a.x + (b.x - a.x) * u + r.x * side - Math.sin(yaw) * back, z: a.z + (b.z - a.z) * u + r.z * side - Math.cos(yaw) * back, yaw: yaw + (hash(n + 6300) - 0.5) * 0.35, kind: HOOF, long: 0.075, wide: 0.066, deep: 0.45 + 0.5 * hash(n + 6400), seed: n });
+        }
+        gone += long;
       }
     });
     STANDING.forEach((p, i) => this.put({ ...p, kind: POOL, deep: 1, seed: i * 3.7 }));

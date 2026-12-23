@@ -33,9 +33,16 @@ interface Caption {
   h: number;
   t: number;
   life: number;
+  /** Where it is, where it would be if it were stuck to them, and how far it still has to come. */
   x: number;
   y: number;
+  ax: number;
+  ay: number;
+  dx: number;
+  dy: number;
   place: Place | null;
+  /** It has just been given somewhere else to be. */
+  sent: boolean;
   /** All of it, face and all, where it is going to be. */
   box: Rect | null;
   /** When it was last put somewhere. */
@@ -163,7 +170,7 @@ export class Captions {
     const spare = up.filter((c) => c.on === 'tape' || loud || c.t > 1.2).sort((a, b) => b.t / b.life - a.t / a.life);
     const go = spare.slice(0, Math.max(0, spare.length - most));
     for (const c of go) c.life = Math.max(c.t, 0) + 0.12;
-    this.list.push({ who, how, on, el, face: null, seed, line, w, h, t: go.length ? -0.1 : 0, life: (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, place: null, box: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : ((seed * 37) % 100) / 100 - 0.5 });
+    this.list.push({ who, how, on, el, face: null, seed, line, w, h, t: go.length ? -0.1 : 0, life: (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, ax: 0, ay: 0, dx: 0, dy: 0, place: null, sent: false, box: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : ((seed * 37) % 100) / 100 - 0.5 });
   }
 
   /** Somebody who has only just turned up may have started talking before anybody had a look at them. */
@@ -251,13 +258,17 @@ export class Captions {
       if (c.who >= 0)
         for (let i = 1; i < 7; i++) {
           const q = { x: from.x + ((m.x - from.x) * i) / 7, y: from.y + ((m.y - from.y) * i) / 7 };
-          if (her.some((f) => q.x > f.l && q.x < f.r && q.y > f.t && q.y < f.b)) n += 0.12;
+          // If they are standing nose to nose there is no way round.
+          if (her.some((f) => q.x > f.l && q.x < f.r && q.y > f.t && q.y < f.b)) n += this.calm ? 0.03 : 0.12;
         }
-      if (all.b > s.y + s.r * 2) n += 0.1;
+      // Beside them is where their hands are, and if it has all been set up to be looked at, so is the rest of it.
+      if (all.b > s.y + s.r * 2) n += this.calm ? 0.3 : 0.1;
       // Not behind their back, or the yarn has to go across their face to get to their mouth.
       if (s.mouth && Math.abs(m.x - s.x) > s.r * 0.3 && (x - s.x) * Math.sign(m.x - s.x) < -c.w * size * 0.2) n += 0.3;
     } else {
       n += p.kind === 'top' ? 0.16 : 0.24;
+      // Standing there in plain view, in a picture that was set up for him to be in.
+      if (this.calm && s && !s.behind) n += 0.6;
       if (s && p.kind === 'edge') n += (0.35 * Math.abs(y - s.y)) / H + (s.x < W / 2 === p.x < W / 2 ? 0 : 0.2);
     }
     return n;
@@ -318,10 +329,14 @@ export class Captions {
       if (c.place) {
         const lost = c.place.kind === 'near' && (!s || s.behind);
         const now = this.cost(c, c.place, s, size, full, her, sharp);
-        // Somebody else's words have just been put down on top of them, or it has been a bad place for a while.
-        if (lost || now === Infinity || (c.t - c.since > 0.3 && now > 0.62)) {
+        // Somebody else's words have just been put down on top of them, or it has been a bad place for a while, or whoever it is has turned up.
+        const bad = c.place.kind === 'edge' && s && !s.behind ? 0.42 : 0.62;
+        if (lost || now === Infinity || (c.t - c.since > 0.3 && now > bad)) {
           const to = this.choose(c, s, size, full, her, sharp, others);
-          if (lost || this.cost(c, to, s, size, full, her, sharp) < now - 0.2) c.place = to;
+          if (lost || this.cost(c, to, s, size, full, her, sharp) < now - 0.2) {
+            c.place = to;
+            c.sent = true;
+          }
           c.since = c.t;
         }
       } else {
@@ -341,15 +356,28 @@ export class Captions {
 
   private put(c: Caption, x: number, y: number, size: number, dt: number, s: Spot | null): void {
     if (!c.placed) {
-      c.x = x;
-      c.y = y;
+      c.ax = x;
+      c.ay = y;
+      c.dx = c.dy = 0;
       c.placed = true;
+    } else if (c.sent) {
+      c.dx = c.x - x;
+      c.dy = c.y - y;
+      c.ax = x;
+      c.ay = y;
     }
+    c.sent = false;
+    // It doesn't nod when they do, but it goes where they go, however fast anybody looks round.
+    const stuck = 1 - Math.exp(-dt * (14 + 0.6 * Math.hypot(x - c.ax, y - c.ay)));
+    c.ax += (x - c.ax) * stuck;
+    c.ay += (y - c.ay) * stuck;
     // Words on their way from one place to another can't be read, and shouldn't be got in the way of any that can.
-    const away = Math.min(1, Math.max(0, (Math.hypot(x - c.x, y - c.y) - 26) / 80));
-    const k = 1 - Math.exp(-dt * 14);
-    c.x += (x - c.x) * k;
-    c.y += (y - c.y) * k;
+    const away = Math.min(1, Math.max(0, (Math.hypot(c.dx, c.dy) - 26) / 80));
+    const left = Math.exp(-dt * 14);
+    c.dx *= left;
+    c.dy *= left;
+    c.x = c.ax + c.dx;
+    c.y = c.ay + c.dy;
     const up = Math.min(1, c.t / 0.13);
     const go = Math.min(1, (c.life - c.t) / 0.2);
     // A shout jumps. A board arrives like a board.

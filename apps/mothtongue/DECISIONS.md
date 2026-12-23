@@ -145,3 +145,15 @@ One line each, newest last. Later plot is left out on purpose.
 - Where the giant's blow lands the ground is gathered into one raised, stitched welt; a wingbeat leaves a ring of feathers.
 - A blow knocks her open, arms wide and chin up, rather than folding her over: her face is the point of her.
 - The cottage has the beginnings of its two long walls, a chimney, a ridge pole and a scrap of thatch, all on the fire's side or above, because from the side it was one stone thick. The walls stop well short of the lit face, where giants are seen.
+- Belief travels on a needle. While a thread is still on its way there is one at the head of it, and whoever stops believing pulls their thread back in: nothing gold is ever left hanging in the air.
+- She keeps hold of the clapper when she has ten arms. The joke is that the other eight are no help.
+- Against the fire she is a dark shape with a burning edge until somebody says it. Then the light finds her face.
+- Words stay fixed to their speaker while the view turns, and in a staged picture they go above the speaker's head and not over anybody's face.
+- Whatever is too thin for clay is drawn on last, by hand: belts, rope, buckles, buttons, a medal, the Herald's ear, crows' feathers, the scarecrow's straw. Belts are pulled tight round whatever each of them is wearing.
+- Tobit is a friar, in a brown robe with three knots in his rope, one for each thing he has promised.
+- Jessop the miller wears blue with a sack over his shoulders, because in white he looked like a ghost.
+- The bonfire is combed from the foot to the tip, and the logs that stand in it are alight. Its grain used to run sideways, which close up looked like torn paper.
+- Something pulled that cart: there are cloven hoofprints between the ruts, and the ruts come and go. Puddles have a broken glint where the moon is, and no outline.
+- The giant's shadow on the ground is cut from the same starry cloth as the giant.
+- A sewn picture is as wide as what is in it, so the hay cart is all there, and it stands on the ground.
+- Dunstan half saw a bull once and has never got over it. He is the one who asks whether it is the bull.

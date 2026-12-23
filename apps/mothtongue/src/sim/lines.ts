@@ -72,7 +72,7 @@ export const CHARGE_YELL: readonly Line[] = [
   [MAUD, 'Like *this*, Perkin!'],
   [PERKIN, 'Yaaaa! …Aaa?'],
   [PERKIN, 'Mam said I could!'],
-  [DUNSTAN, 'Have at you, bull!'],
+  [DUNSTAN, 'Have at you, bull! …*Is* that the bull?'],
   [TOBIT, 'Forgive me this!'],
   [ANSEL, 'Everybody watch!'],
   [ANSEL, 'The coat’s *mine*!'],

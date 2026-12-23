@@ -88,6 +88,8 @@ function clay(h: Float32Array): void {
     const l = w * 1.35;
     const swirl = 0.5 + r(5) * 1.4;
     const ridges = 0.62 + r(6) * 0.22;
+    // Mostly arches. The middle of the whorl is hardly ever what touches, and all the way round it is a target.
+    const off = r(7) > 0.85 ? 0.3 : 0.95 + r(8) * 0.7;
     for (let dy = -l; dy <= l; dy++)
       for (let dx = -l; dx <= l; dx++) {
         const u = (dx * Math.cos(a) + dy * Math.sin(a)) / w;
@@ -95,9 +97,13 @@ function clay(h: Float32Array): void {
         const d = Math.hypot(u, v);
         if (d >= 1) continue;
         const fade = 1 - d * d * d;
-        const loop = Math.hypot(u * w, (v + 0.25) * l * 0.62) + swirl * 5 * Math.sin(Math.atan2(v + 0.25, u) * 2 + swirl);
-        const k = mod(Math.round(cy + dy)) * N + mod(Math.round(cx + dx));
-        h[k] = (h[k] as number) - 0.16 * fade + 0.035 * Math.sin(loop * ridges * 1.6) * fade;
+        const [px, py] = [mod(Math.round(cx + dx)), mod(Math.round(cy + dy))];
+        const wander = tile2((px / N) * 7, (py / N) * 7, 7, 61);
+        const loop = Math.hypot(u * w, (v + off) * l * 0.62) + swirl * 5 * Math.sin(Math.atan2(v + off, u) * 2 + swirl) + wander * 7;
+        // Pressed harder on one side than the other, and rubbed away where it wasn't pressed at all.
+        const firm = Math.min(1, Math.max(0, 0.55 + 1.5 * tile2((px / N) * 5, (py / N) * 5, 5, 67)));
+        const k = py * N + px;
+        h[k] = (h[k] as number) - 0.16 * fade + 0.03 * Math.sin(loop * ridges * 1.6) * fade * firm;
       }
   }
 }

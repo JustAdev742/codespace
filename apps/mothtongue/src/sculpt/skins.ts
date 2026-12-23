@@ -20,3 +20,5 @@ export const metal = (c: Tint, lighter = 1): Skin => make(c, lighter, 'stone', 2
 export const straws = (c: Tint, lighter = 1): Skin => make(c, lighter, 'straw', 2.6, 0.9, 0.3);
 export const rock = (c: Tint, lighter = 1): Skin => make(c, lighter, 'stone', 1.1, 0.72, 0.05);
 export const glass = (c: Tint, lighter = 1): Skin => make(c, lighter, 'brush', 1, 0.12, 0);
+/** The same stuff, from a paler or a darker sheep. */
+export const toned = (s: Skin, by: number): Skin => ({ ...s, color: [s.color[0] * by, s.color[1] * by, s.color[2] * by] });

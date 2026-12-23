@@ -90,8 +90,10 @@ export class Gold {
   constructor(folk: FolkActor[], heroes: HeroActor[]) {
     this.folk = folk;
     this.heroes = heroes;
-    this.group.add(this.floss.mesh);
-    this.floss.mesh.layers.set(GOLD_LAYER);
+    for (const m of [this.floss.mesh, this.floss.needles]) {
+      this.group.add(m);
+      m.layers.set(GOLD_LAYER);
+    }
   }
 
   private make(p: Pattern, rig: Rig): Embroidery {
@@ -191,11 +193,11 @@ export class Gold {
       this.believe(p, h.id, e.from !== null ? 0.2 : 0);
     } else if (e.type === 'doubt') {
       const s = this.from.get(e.who);
-      if (s) this.drop(s, e.told);
+      if (s) this.reel(s, e.who, e.told);
       this.from.delete(e.who);
     } else if (e.type === 'rout') {
       const s = this.from.get(e.who);
-      if (s) this.drop(s, true);
+      if (s) this.reel(s, e.who, true);
       this.from.delete(e.who);
     } else if (e.type === 'beaten') {
       this.bind(world, e.who);
@@ -222,6 +224,7 @@ export class Gold {
       color: BRIGHT,
       glow: 1.15,
       loose: 0.15,
+      needle: true,
       live: (s, dt) => {
         t += dt;
         this.eyes(a, p);
@@ -243,7 +246,7 @@ export class Gold {
   /** A thread from somebody's eyes to her. */
   private believe(p: Person, hero: number, wait: number): void {
     const old = this.from.get(p.id);
-    if (old) this.drop(old, false);
+    if (old) this.reel(old, p.id, false);
     let t = -wait;
     const seed = hash(p.id * 3 + 1);
     const s = this.floss.add({
@@ -252,6 +255,7 @@ export class Gold {
       glow: 0.55,
       loose: 0.05,
       head: 0,
+      needle: true,
       live: (q, dt) => {
         t += dt;
         this.eyes(p.id, q.a);
@@ -374,6 +378,27 @@ export class Gold {
         return this.bond !== null;
       },
     });
+  }
+
+  /** Whoever was holding on to her has let go, and it goes back to them. Nothing is ever left hanging in the air. */
+  private reel(s: Strand, who: number, sharp: boolean): void {
+    let t = 0;
+    const from = s.head;
+    const long = sharp ? 0.5 : 0.36;
+    s.needle = false;
+    s.live = (q, dt) => {
+      t += dt;
+      this.eyes(who, q.a);
+      // Snapped, it jumps first. Let go of, it only sinks.
+      q.b.y += (sharp ? 2.6 * Math.exp(-t * 7) - 1.4 : -1.1) * dt;
+      q.c.y -= (sharp ? 0.6 : 1.6) * dt;
+      q.c.lerp(q.a, 1 - Math.exp(-dt * 3));
+      q.loose = Math.min(1, q.loose + dt * (sharp ? 6 : 3));
+      q.glow *= Math.exp(-dt * 6);
+      q.pulse = -9;
+      q.head = from * (1 - smooth(clamp(t / long, 0, 1)));
+      return q.head > q.tail + 0.01;
+    };
   }
 
   /** It goes slack, and falls. */
@@ -570,8 +595,8 @@ export class Gold {
     const seen = !h.cry || h.ring ? preview(world, h) : null;
     const who = seen && (h.state === 'move' || h.state === 'ring' || h.state === 'air') ? seen.who.id : null;
     if (this.look && this.look.who !== who) {
-      this.drop(this.look.a, false);
-      this.drop(this.look.b, false);
+      this.reel(this.look.a, this.look.who, false);
+      this.reel(this.look.b, this.look.who, false);
       this.look = null;
     }
     if (who === null || this.look) return;
@@ -614,6 +639,7 @@ export class Gold {
     this.knots(world, real, cam);
     this.lookers(world, real);
     this.rose(world);
+    this.floss.eye.copy(cam);
     this.floss.near.value.set(this.staged ? 0.5 : 1.7, this.staged ? 1.3 : 4.4);
     this.floss.update(dt > 0 ? Math.max(dt, real * 0.4) : 0);
   }

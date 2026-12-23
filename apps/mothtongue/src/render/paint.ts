@@ -437,8 +437,9 @@ if (pool > 0.0) {
   vec2 at = fract(vSpot.xz * 3.1) - 0.3 - 0.4 * fract(which * vec2(91.7, 57.3)) + rung;
   up += vec3(0.8, 0.82, 0.95) * step(which, 0.16) * smoothstep(0.045, 0.018, length(at)) * (0.55 + 0.45 * sin(uTime * 1.3 + which * 80.0));
   float edge = smoothstep(0.5, 0.62, mark.g);
-  // Water climbs a little way up whatever holds it, and that is where the light catches.
-  up += (uAirMoon * 0.7 + fireAlong(vSpot.xyz, vec3(d.x, d.y + 0.25, d.z), uFire, 3.4) * 0.5 + vec3(0.03, 0.045, 0.09)) * smoothstep(0.5, 0.545, mark.g + (0.5 - bare0) * 0.12) * smoothstep(0.62, 0.56, mark.g + (0.5 - bare0) * 0.12);
+  // Water climbs a little way up whatever holds it, and here and there the light catches in that.
+  float brim = smoothstep(0.5, 0.535, mark.g + (0.5 - bare0) * 0.12) * smoothstep(0.6, 0.55, mark.g + (0.5 - bare0) * 0.12);
+  up += (uAirMoon * (0.12 + 0.7 * pow(moonward, 3.0)) + fireAlong(vSpot.xyz, vec3(d.x, d.y + 0.25, d.z), uFire, 3.4) * 0.5) * brim * smoothstep(0.4, 0.66, bare0 * 0.5 + stroke * 0.5);
   diffuseColor.rgb *= 1.0 - 0.7 * pool;
   totalEmissiveRadiance = mix(totalEmissiveRadiance * (1.0 - 0.6 * pool), up * glance, pool * (0.55 + 0.45 * edge));
 }`

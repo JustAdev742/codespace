@@ -26,6 +26,8 @@ export interface Strand {
   loose: number;
   /** Running stitch, if it is more than nought: over and under, this many metres at a time. */
   dash: number;
+  /** There is a needle on the end of it for as long as it is on its way. */
+  needle: boolean;
   seed: number;
   /** Called every frame. Return false to be rid of it. */
   live: (s: Strand, dt: number) => boolean;
@@ -105,7 +107,64 @@ void main() {
   gl_FragColor = vec4(clamp(vCol, 0.0, 14.0) * (0.14 + 1.0 * round) * (0.84 + 0.26 * ply), 1.0);
 }`;
 
+const NEEDLES = 32;
+
+const NEEDLE_VERT = /* glsl */ `
+attribute vec4 nAt;
+attribute vec3 nTo;
+attribute float aTone;
+uniform vec2 uClose;
+varying vec3 vCol;
+${AIR}
+${SATIN}
+void main() {
+  vec3 z = normalize(nTo);
+  vec3 x = normalize(cross(vec3(0.02, 1.0, 0.03), z));
+  vec3 y = cross(z, x);
+  vec3 p = nAt.xyz + (x * position.x + y * position.y + z * position.z) * nAt.w;
+  vec3 n = normalize(x * normal.x + y * normal.y + z * normal.z);
+  vec3 v = cameraPosition - p;
+  float dist = length(v);
+  v /= dist;
+  // Steel, and it has the thread's own light on it.
+  vCol = (satin(p, n, z, v, vec3(0.8, 0.82, 0.88), 1.0) + vec3(0.5, 0.36, 0.17) * (0.35 + 0.65 * max(0.0, dot(n, v)))) * aTone;
+  vCol = throughAir(vCol, p, cameraPosition);
+  gl_Position = dist < uClose.x ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
+}`;
+
+/** One metre long, from the eye of it, where the thread goes through, to the point. */
+function needle(): THREE.InstancedBufferGeometry {
+  const g = new THREE.InstancedBufferGeometry();
+  const [pos, nor, tone, idx]: [number[], number[], number[], number[]] = [[], [], [], []];
+  const rows = [[-0.05, 0.006, 0.006], [-0.02, 0.04, 0.028], [0.07, 0.056, 0.026], [0.17, 0.044, 0.03], [0.26, 0.036, 0.036], [0.68, 0.03, 0.03], [1, 0.001, 0.001]] as const;
+  const sides = 8;
+  rows.forEach(([z, w, h], j) => {
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2;
+      pos.push(Math.cos(a) * w, Math.sin(a) * h, z);
+      nor.push(Math.cos(a), Math.sin(a), j === 0 ? -0.6 : 0.05);
+      // The hole.
+      tone.push(j === 2 && k % 4 === 2 ? 0.05 : 1);
+      if (j < rows.length - 1) {
+        const [p, q] = [j * sides + k, j * sides + ((k + 1) % sides)];
+        idx.push(p, q, p + sides, q, q + sides, p + sides);
+      }
+    }
+  });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aTone', new THREE.Float32BufferAttribute(tone, 1));
+  g.setIndex(idx);
+  return g;
+}
+
 export class Floss {
+  /** Whatever is pulling them along. */
+  readonly needles: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private readonly tip = new THREE.InstancedBufferAttribute(new Float32Array(NEEDLES * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  private readonly to = new THREE.InstancedBufferAttribute(new Float32Array(NEEDLES * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  /** Where it is all being looked at from. */
+  readonly eye = new V();
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   readonly strands: Strand[] = [];
   /** Nearer than the first of these there is no thread, and further than the second there is all of it. */
@@ -138,10 +197,23 @@ export class Floss {
       }),
     );
     this.mesh.frustumCulled = false;
+    const n = needle();
+    n.setAttribute('nAt', this.tip);
+    n.setAttribute('nTo', this.to);
+    n.instanceCount = 0;
+    this.needles = new THREE.Mesh(
+      n,
+      new THREE.ShaderMaterial({
+        uniforms: { uClose: this.near, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, ...her },
+        vertexShader: NEEDLE_VERT,
+        fragmentShader: 'varying vec3 vCol; void main() { gl_FragColor = vec4(min(vCol, vec3(6.0)), 1.0); }',
+      }),
+    );
+    this.needles.frustumCulled = false;
   }
 
   add(o: Partial<Strand> & Pick<Strand, 'live'>): Strand {
-    const s: Strand = { a: new V(), b: new V(), c: new V(), width: 0.014, color: [1, 0.7, 0.25], glow: 0.5, tail: 0, head: 1, pulse: -9, loose: 0, dash: 0, seed: (this.made++ * 0.618) % 1, ...o };
+    const s: Strand = { a: new V(), b: new V(), c: new V(), width: 0.014, color: [1, 0.7, 0.25], glow: 0.5, tail: 0, head: 1, pulse: -9, loose: 0, dash: 0, needle: false, seed: (this.made++ * 0.618) % 1, ...o };
     this.strands.push(s);
     if (this.strands.length > MAX) this.strands.shift();
     return s;
@@ -149,10 +221,29 @@ export class Floss {
 
   update(dt: number): void {
     let n = 0;
+    let m = 0;
     const keep: Strand[] = [];
     for (const s of this.strands) {
       if (!s.live(s, dt)) continue;
       keep.push(s);
+      if (s.needle && s.head > 0.03 && s.head < 0.985 && s.head > s.tail && m < NEEDLES) {
+        const [t, u] = [s.head, 1 - s.head];
+        const at = (k: 'x' | 'y' | 'z'): number => s.a[k] * u * u + s.c[k] * 2 * u * t + s.b[k] * t * t;
+        // The same draught that stirs the thread.
+        const hang = 4 * u * t;
+        const [T, w] = [night.uTime.value, night.uWind.value];
+        const stir = (0.012 + 0.16 * s.loose) * hang * Math.min(s.c.distanceTo(s.a) + s.b.distanceTo(s.c), 4) * 0.5;
+        const blown = 0.05 * hang * (0.4 + s.loose);
+        const x = at('x') + Math.sin(t * 9 + T * 2.3 + s.seed * 30) * stir + w.x * blown;
+        const y = at('y') + Math.cos(t * 7 + T * 1.9 + s.seed * 17) * stir + w.y * blown;
+        const z = at('z') + Math.sin(t * 8 - T * 2.1 + s.seed * 9) * stir + w.z * blown;
+        // As long as a hand from close to, and as long as it takes from across a field.
+        const long = Math.min(0.66, Math.max(0.19, 0.036 * Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z)));
+        this.tip.setXYZW(m, x, y, z, long);
+        const way = (k: 'x' | 'y' | 'z'): number => (s.c[k] - s.a[k]) * u + (s.b[k] - s.c[k]) * t;
+        this.to.setXYZ(m, way('x'), way('y') + 1e-4, way('z'));
+        m++;
+      }
       this.at.fA.setXYZW(n, s.a.x, s.a.y, s.a.z, s.width);
       this.at.fB.setXYZW(n, s.b.x, s.b.y, s.b.z, Math.min(1, s.head));
       this.at.fC.setXYZW(n, s.c.x, s.c.y, s.c.z, Math.max(0, s.tail));
@@ -165,6 +256,9 @@ export class Floss {
     for (const a of Object.values(this.at)) a.needsUpdate = true;
     this.mesh.geometry.instanceCount = n;
     this.mesh.visible = n > 0;
+    this.tip.needsUpdate = this.to.needsUpdate = true;
+    this.needles.geometry.instanceCount = m;
+    this.needles.visible = m > 0;
   }
 
   clear(): void {

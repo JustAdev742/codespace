@@ -566,27 +566,32 @@ export function antlers(): Pattern {
     branch([s(0.72, 2.6, 0.04), s(0.54, 2.74, 0.02), s(0.42, 2.98, 0.0)], 0.032, 0.01, 0.68, 0.94);
     branch([s(0.24, 1.9, -0.08), s(0.2, 2.06, -0.2), s(0.26, 2.3, -0.3)], 0.034, 0.01, 0.3, 0.58);
   }
-  // And if she has horns, she has ears.
+  // And if she has horns, she has ears: narrow where they start, open to the front, and with a point to them.
   for (const m of [1, -1]) {
-    const pts: P3[] = [[m * 0.13, 1.64, -0.02], [m * 0.25, 1.69, -0.05], [m * 0.37, 1.67, -0.06], [m * 0.47, 1.6, -0.04]];
-    const s = spineOf(pts, [0, 0.15, 1]);
-    const brown = mixTint('bark', 'timberPale', 0.4, 1.15);
+    const pts: P3[] = [[m * 0.125, 1.545, 0.0], [m * 0.21, 1.585, 0.0], [m * 0.34, 1.65, -0.015], [m * 0.475, 1.67, -0.03]];
+    const brown = mixTint('bark', 'timberPale', 0.42, 1.25);
     const pink = tint('skinPale', 1.05);
-    leaf(o, {
-      ...s,
-      wide: (v) => 0.074 * Math.sin(Math.PI * Math.min(1, 0.16 + v * 0.84)) ** 0.75 + 0.004,
-      cup: 0.5,
-      gap: 0.0125,
-      len: 0.055,
-      slant: 0.45,
-      color: (u, v) => (Math.abs(u) < 0.3 && v > 0.14 && v < 0.78 ? pink : brown),
-      glow: () => 0.14,
-      cloth: tint('bark', 0.4),
-      ord: (v) => 0.1 + 0.3 * v,
-      hold,
-      edge: brown,
-      edgeWidth: 0.014,
-    });
+    const cream = tint('oatPale', 1.0);
+    for (const inside of [true, false]) {
+      const k = inside ? 1 : -1;
+      const s = spineOf(pts, [m * 0.34 * k, -0.2 * k, k]);
+      leaf(o, {
+        ...s,
+        wide: (v) => 0.082 * Math.sin(Math.PI * (0.07 + 0.93 * v) ** 0.72) ** 0.85 + 0.003,
+        cup: -0.62 * k,
+        gap: 0.0115,
+        len: 0.046,
+        slant: 0.42,
+        faces: 1,
+        color: (u, v) => (!inside ? brown : Math.abs(u) < 0.46 && v < 0.8 ? pink : Math.abs(u) < 0.72 && v < 0.9 ? cream : brown),
+        glow: () => 0.14,
+        cloth: tint('bark', 0.4),
+        ord: (v) => 0.1 + 0.3 * v,
+        hold,
+        edge: inside ? brown : undefined,
+        edgeWidth: 0.014,
+      });
+    }
   }
   return o;
 }
@@ -947,6 +952,7 @@ export function strip(): Pattern {
   const blue = tint('indigo', 1.1);
   const mist = tint('indigoPale', 0.8);
   const gold = tint('goldPale', 1.1);
+  const red = tint('madderBright', 0.9);
   const cloth = tint('indigoDeep', 0.24);
   const at = (s: number): Hold => {
     const j = Math.min(STRIP - 2, Math.floor(s * (STRIP - 1)));
@@ -959,8 +965,20 @@ export function strip(): Pattern {
     const c = r % 9 === 4 ? mist : r % 3 === 1 ? dark : blue;
     // Herringbone, pointing the way it goes.
     for (const m of [1, -1]) for (const [x, w] of [[0.12, 0.24], [0.355, 0.24]] as const) o.stitch([m * x, 0.012, 0], [m * w * 1.12, 0, 0.09], [0, 1, 0], 0.05, c, 0.12, ord(s), at(s));
-    // A cord down either side, which is what keeps a shadow on.
+    // A cord down either side, which is what keeps a shadow on, and the points that go round everything of its.
     for (const m of [1, -1]) o.stitch([m * 0.49, 0.02, 0], [m * 0.012, 0, 0.085], [0, 1, 0], 0.036, gold, 0.42, ord(s), at(s));
+    const [up, k] = [r % 6 < 3, r % 3];
+    for (const m of [1, -1]) o.stitch([m * (0.44 - 0.045 * (up ? k + 0.5 : 2.5 - k)), 0.028, 0], [m * (up ? -0.05 : 0.05), 0, 0.1], [0, 1, 0], 0.032, r % 12 < 6 ? gold : red, 0.42, ord(s), at(s));
+  }
+  // It is cut from the same night as the rest of it.
+  for (let i = 0; i < 11; i++) {
+    const s = 0.14 + 0.078 * i;
+    const x = ((i * 0.618) % 1) * 0.52 - 0.26;
+    const big = 0.7 + 0.5 * ((i * 0.38) % 1);
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI + i;
+      o.stitch([x, 0.032 + 0.004 * k, 0], [Math.cos(a) * 0.085 * big, 0, Math.sin(a) * 0.2 * big], [0, 1, 0], 0.034, gold, 0.6, ord(s) + 0.03, at(s));
+    }
   }
   // Three great crosses at the heel.
   for (let i = 0; i < 3; i++) for (const m of [1, -1]) o.stitch([0, 0.035 + 0.004 * m, 0.02 + i * 0.13], [m * 0.8, 0, 0.12], [0, 1, 0], 0.05, gold, 0.5, 0.02, { a: 0 });

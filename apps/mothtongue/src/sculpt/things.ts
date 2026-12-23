@@ -2,13 +2,13 @@
 
 import { fbm3, hash, noise3 } from '../render/noise.ts';
 import { LAYER, laid } from '../render/textures.ts';
-import { axis, ball, blend, both, drum, egg, limb, lump, over, ring, rough, shapeHang as hang, slab, smax, within, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
+import { axis, ball, blend, both, drum, egg, limb, lump, over, ring, rough, shapeHang as hang, slab, smax, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { empty, sculpt, type Skinned } from './mesh.ts';
-import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
+import { felted, glass, leather, metal, rock, straws, timber, toned, wool } from './skins.ts';
 import { sheet } from './house.ts';
 import { edge, gable, gableWood } from './ruin.ts';
-import { bale, baleEnds, hay, hayEnds, stook, stookEnds, straw } from './straw.ts';
-import { blade, board, cobble, core, pole, through, type Side } from './sweep.ts';
+import { RAFFIA, bale, baleEnds, hay, hayEnds, stook, stookEnds, straw } from './straw.ts';
+import { blade, board, cobble, core, feather, pole, through, type Side } from './sweep.ts';
 
 const rnd = (n: number): number => hash(n);
 const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
@@ -406,39 +406,101 @@ export function scarecrow(): Lump[] {
     l.push(lump(worn(limb([m * 0.16, 1.58, 0], [m * 0.76, 1.55 + (m > 0 ? 0.03 : 0), 0.01], 0.095, 0.088), 0.03, 9, m), 0, coat, 0.05));
     // Rags under each sleeve.
     l.push(lump(rough(slab([m * 0.5, 1.36, 0], [0.3, 0.17, 0.028], 0.02, [0, 0, m * 0.12]), (x, y, z) => noise3(x * 8, y * 5, z * 8) * 0.05 + Math.max(0, 1.42 - y) * Math.abs(Math.sin(x * 22)) * 0.35), 0, coat, 0.04));
-    for (let i = 0; i < 6; i++) l.push(lump(limb([m * 0.8, 1.56, 0], [m * span(i + m, 0.98, 1.12), 1.5 + span(i * 3 + m, -0.12, 0.14), span(i + 7, -0.09, 0.09)], 0.016, 0.01), 0, straws('hay'), 0.01));
   }
   const sack = worn(egg([0, 1.92, 0.02], [0.15, 0.185, 0.15]), 0.014, 9, 4);
   l.push(lump(sack, 0, wool('oat', 0.72), 0.03));
   l.push(lump(ring([0, 1.75, 0.01], 0.09, 0.085, 0.02), 0, straws('oatDark'), 0.012));
-  // Somebody took trouble over the face.
-  for (const m of [-1, 1]) for (const s of [-1, 1]) l.push(lump(limb([m * 0.055 - 0.025, 1.97 + s * 0.025, 0.165], [m * 0.055 + 0.025, 1.97 - s * 0.025, 0.165], 0.0095, 0.0095), 0, leather('black', 0.8), 0.003));
-  for (let i = 0; i < 6; i++) l.push(lump(limb([-0.075 + i * 0.03, 1.855 - Math.sin((i / 5) * Math.PI) * 0.03 + 0.016, 0.152], [-0.075 + i * 0.03, 1.855 - Math.sin((i / 5) * Math.PI) * 0.03 - 0.016, 0.152], 0.0085, 0.0085), 0, leather('black', 0.8), 0.003));
   l.push(lump(worn(drum([0.01, 2.08, 0], 0.3, 0.27, 0.022, 0.01, [0.1, 0, -0.12]), 0.03, 7, 2), 0, felted('bark', 0.8), 0.02));
   l.push(lump(worn(limb([0, 2.1, 0], [0.05, 2.3, -0.03], 0.14, 0.09), 0.02, 9, 3), 0, felted('bark', 0.85), 0.03));
-  for (let i = 0; i < 5; i++) l.push(lump(limb([span(i, -0.08, 0.08), 1.77, 0.07], [span(i + 9, -0.2, 0.2), 1.62, 0.16], 0.014, 0.008), 0, straws('hay'), 0.01));
   return l;
 }
 
-/** A crow the size crows are when you are frightened. Wings are bones 1 and 2. */
+/** What he is full of, coming out of him at the neck and the cuffs and from under his hat, and his face. */
+function stuffing(into: Skinned, plain: boolean): void {
+  if (plain) return;
+  let n = 0;
+  const bit = (from: P3, to: P3, sag: number, out: P3): void => {
+    const i = ++n * 7;
+    const mid: P3 = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 + sag, (from[2] + to[2]) / 2];
+    straw(into, [from, mid, to], out, span(i, 0.018, 0.032), RAFFIA[i % 4] as Skin, span(i + 3, 0.7, 1.25), { foot: 0.45, end: 0.45 });
+  };
+  for (let i = 0; i < 34; i++) {
+    const a = (i / 34) * Math.PI * 2 + span(i, -0.1, 0.1);
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const r = span(i + 40, 0.13, 0.25);
+    bit([c * 0.075, 1.765, s * 0.07 + 0.01], [c * r * 1.25, span(i + 80, 1.58, 1.72), s * r + 0.02], 0.045, [c * 0.4, 0.8, s * 0.4]);
+  }
+  for (const m of [-1, 1])
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const y = 1.555 + (m > 0 ? 0.03 : 0);
+      bit([m * 0.74, y + Math.cos(a) * 0.045, Math.sin(a) * 0.045], [m * span(i + 3 * m + 130, 0.94, 1.12), y - 0.05 + Math.cos(a) * 0.11, Math.sin(a) * 0.11], 0.012, [m * 0.2, Math.cos(a), Math.sin(a)]);
+    }
+  for (let i = 0; i < 22; i++) {
+    // Not in his eyes.
+    const a = Math.PI * (0.78 + 1.44 * (i / 21));
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    bit([c * 0.12, 2.07, s * 0.12 + 0.01], [c * 0.2, span(i + 170, 1.8, 1.93), s * 0.2 + 0.01], 0.05, [c, 0.2, s]);
+  }
+  // Somebody took trouble over the face.
+  const yarn = leather('black', 0.8);
+  const on = (x: number, y: number): P3 => [x, y, 0.03 + 0.15 * Math.sqrt(Math.max(0, 1 - (x / 0.15) ** 2 - ((y - 1.92) / 0.185) ** 2))];
+  const stitch = (x0: number, y0: number, x1: number, y1: number): void => pole(into, through([on(x0, y0), on((x0 + x1) / 2, (y0 + y1) / 2), on(x1, y1)]), () => 0.0085, yarn, 0, { sides: 5, steps: 4 });
+  for (const m of [-1, 1]) for (const s of [-1, 1]) stitch(m * 0.057 - 0.027, 1.965 + s * 0.027, m * 0.057 + 0.027, 1.965 - s * 0.027);
+  const smile = (i: number): P3 => [-0.08 + i * 0.032, 1.862 - Math.sin((i / 5) * Math.PI) * 0.034, 0];
+  for (let i = 0; i < 6; i++) {
+    const [x, y] = smile(i);
+    stitch(x - 0.004, y + 0.017, x + 0.004, y - 0.017);
+    if (i < 5) stitch(x, y, smile(i + 1)[0], smile(i + 1)[1]);
+  }
+}
+
+const SLOE: Skin = { ...straws('crow', 0.9), rough: 0.42, fuzz: 0.35, scale: 4 };
+
+/** A crow the size crows are when you are frightened, before it has any feathers. Wings are bones 1 and 2. */
 export function crow(): Lump[] {
-  const black: Skin = { ...straws('crow', 0.9), rough: 0.42, fuzz: 0.35, scale: 4 };
   const l: Lump[] = [
-    lump(blend([egg([0, 0, 0], [0.075, 0.075, 0.15], [0.25, 0, 0]), egg([0, 0.055, 0.14], [0.052, 0.055, 0.062])], 0.05), 0, black, 0.03),
-    lump(limb([0, 0.05, 0.18], [0, 0.036, 0.262], 0.022, 0.01), 0, { ...leather('black', 1.1), rough: 0.3 }, 0.015),
-    lump(within((x, y, z) => limb([0, -0.02, -0.1], [0, -0.055, -0.31], 0.05, 0.07)(x, y * 2.6 + 0.07, z)), 0, black, 0.03),
+    lump(blend([egg([0, -0.005, -0.01], [0.07, 0.072, 0.15], [0.25, 0, 0]), egg([0, 0.055, 0.14], [0.05, 0.052, 0.062]), ball([0, 0.012, 0.115], 0.05)], 0.05), 0, SLOE, 0.03),
+    lump(limb([0, 0.052, 0.18], [0, 0.03, 0.272], 0.026, 0.008), 0, { ...leather('black', 1.1), rough: 0.3 }, 0.012),
   ];
   for (const m of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5;
-      const root: P3 = [m * (0.05 + t * 0.2), 0.03, 0.05 - t * 0.02];
-      const end: P3 = [m * (0.16 + t * 0.46), 0.01, -0.2 + t * 0.17];
-      l.push(lump((x, y, z) => Math.max(limb([root[0], 0, root[2]], [end[0], 0, end[2]], 0.048, 0.026)(x, 0, z), Math.abs(y - root[1] - (end[1] - root[1]) * t) - 0.009) * 0.9, m < 0 ? 1 : 2, black, 0.008));
-    }
-    l.push(lump(limb([m * 0.04, 0.03, 0.06], [m * 0.3, 0.028, 0.075], 0.026, 0.016), m < 0 ? 1 : 2, black, 0.02));
+    l.push(lump(limb([m * 0.035, 0.028, 0.045], [m * 0.2, 0.03, 0.075], 0.034, 0.024), m < 0 ? 1 : 2, SLOE, 0.02));
+    l.push(lump(limb([m * 0.2, 0.03, 0.075], [m * 0.36, 0.028, 0.088], 0.024, 0.014), m < 0 ? 1 : 2, SLOE, 0.01));
+    l.push(lump(ball([m * 0.036, 0.074, 0.168], 0.0105), 0, { ...glass('goldDeep', 0.8) }, 0.002));
   }
-  for (const m of [-1, 1]) l.push(lump(ball([m * 0.037, 0.075, 0.165], 0.0095), 0, { ...glass('goldDeep', 0.8) }, 0.002));
   return l;
+}
+
+/** Its feathers, laid like slates: the long ones first, then the row that covers where they start. */
+function plumage(into: Skinned, plain: boolean): void {
+  if (plain) return;
+  const tone = (k: number, i: number): Skin => toned(SLOE, k * (0.86 + 0.3 * rnd(i * 3.1 + 2)));
+  /** Widest a third of the way from the end, and round there. */
+  const round = (w: number) => (u: number): number => w * (0.42 + 0.58 * Math.sin(Math.PI * Math.min(1, u * 0.78 + 0.02))) * Math.sqrt(Math.max(0.02, 1 - Math.max(0, (u - 0.72) / 0.28) ** 2));
+  const lay = (root: P3, dir: P3, length: number, w: number, bone: number, skin: Skin, tilt: number, lift = 0.02): void => {
+    const end: P3 = [root[0] + dir[0] * length, root[1] + dir[1] * length, root[2] + dir[2] * length];
+    const mid: P3 = [(root[0] + end[0]) / 2 + dir[2] * 0.012, (root[1] + end[1]) / 2 + lift, (root[2] + end[2]) / 2 + Math.abs(dir[0]) * 0.012];
+    feather(into, through([root, mid, end]), round(w), [0, 1, 0], skin, bone, tilt);
+  };
+  for (const m of [-1, 1]) {
+    const bone = m < 0 ? 1 : 2;
+    const fingers = [0.35, 0.41, 0.43, 0.41, 0.37, 0.33, 0.29];
+    fingers.forEach((length, i) => {
+      const a = 0.02 + 1.3 * (i / 6) ** 0.92;
+      lay([m * (0.335 - 0.012 * i), 0.026 + 0.002 * i, 0.085 - 0.004 * i], [m * Math.cos(a), 0.02, -Math.sin(a)], length, i < 4 ? 0.027 : 0.033, bone, tone(0.8, i), -m * 0.25);
+    });
+    for (let i = 0; i < 6; i++) {
+      const a = 1.4 + 0.045 * i;
+      lay([m * (0.275 - 0.04 * i), 0.034 + 0.001 * i, 0.06 - 0.003 * i], [m * Math.cos(a), -0.02, -Math.sin(a)], 0.265 - 0.012 * i, 0.034, bone, tone(0.92, i + 20), -m * 0.25);
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = 0.75 + 0.14 * i;
+      lay([m * (0.35 - 0.045 * i), 0.05, 0.09 - 0.002 * i], [m * Math.cos(a), -0.06, -Math.sin(a)], 0.145, 0.03, bone, tone(1.35, i + 40), -m * 0.2, 0.01);
+    }
+    // And from its back, over where the wing goes in.
+    for (let i = 0; i < 3; i++) lay([m * (0.03 + 0.018 * i), 0.074 - 0.01 * i, 0.075 - 0.02 * i], [m * (0.12 + 0.16 * i), -0.16, -1], 0.17, 0.034, 0, tone(1.2, i + 60), -m * 0.2, 0.014);
+  }
+  for (const i of [2, -2, 1, -1, 0]) lay([0.012 * i, 0.012 + 0.004 * (2 - Math.abs(i)), -0.1], [0.17 * i, -0.14, -1], 0.27 - 0.015 * Math.abs(i), 0.034, 0, tone(0.85, i + 80), i === 0 ? 0 : -Math.sign(i) * 0.15, 0.01);
 }
 
 // ---------------------------------------------------------------- fires
@@ -456,7 +518,7 @@ const LOGS: readonly { a: P3; b: P3; r: number }[] = Array.from({ length: 15 }, 
     return { a: [c * out - s * off, r * 0.86, s * out + c * off], b: [c * 0.2, r + span(i + 5, 0.06, 0.2), s * 0.2], r };
   }
   const out = span(i, 0.6, 0.92);
-  return { a: [c * out, 0.02, s * out], b: [c * -0.16 + span(i, -0.1, 0.1), span(i + 20, 0.85, 1.4), s * -0.16], r };
+  return { a: [c * out, 0.02, s * out], b: [c * -0.08 + span(i, -0.1, 0.1), span(i + 20, 0.62, 0.95), s * -0.08], r };
 });
 
 /** Stones round it, wherever there isn't a log in the way. */
@@ -513,7 +575,9 @@ function logs(into: Skinned, plain: boolean): void {
         const q = thick * (0.93 + 0.34 * deep + 0.5 * knob);
         const m: P3 = [e[0] * cw + f[0] * sw, e[1] * cw + f[1] * sw, e[2] * cw + f[2] * sw];
         const tone = 0.5 + 1.7 * deep;
-        const hot = burnt > 0.3 && u < 0.98 ? Math.max(0, 0.26 - deep) * 3.2 * Math.min(1, (burnt - 0.3) * 2) : 0;
+        // The ones that stand in it are alight to the tips.
+        const lit = n >= 8 ? Math.min(1, Math.max(0, (u - 0.5) / 0.4)) * Math.max(0.25, 0.85 - deep * 1.6) : 0;
+        const hot = Math.max(lit, burnt > 0.3 && u < 0.98 ? Math.max(0, 0.26 - deep) * 3.2 * Math.min(1, (burnt - 0.3) * 2) : 0);
         const col = [0, 1, 2].map((x) => ((bark.color[x] as number) * tone * (1 - burnt) + ([0.02, 0.018, 0.017][x] as number) * burnt) * (1 - hot) + ([0.5, 0.075, 0.012][x] as number) * hot) as unknown as Rgb;
         put([c[0] + m[0] * q, c[1] + m[1] * q, c[2] + m[2] * q], m, col, 0.66 + 0.5 * deep, hot * 7, false);
       }
@@ -548,7 +612,7 @@ function logs(into: Skinned, plain: boolean): void {
     for (const [ring, centre, m, flip] of [[from, mid(0), back, false], [base + steps * sides, mid(1), t, true]] as const) {
       const tip = into.position.length / 3;
       const out = flip ? r * 0.3 : 0.016;
-      put([centre[0] + m[0] * out, centre[1] + m[1] * out, centre[2] + m[2] * out], m, flip ? [0.02, 0.018, 0.017] : sawn(0.7), 0.9, flip ? 0 : GLIM, !flip);
+      put([centre[0] + m[0] * out, centre[1] + m[1] * out, centre[2] + m[2] * out], m, flip ? (n >= 8 ? [0.5, 0.12, 0.02] : [0.02, 0.018, 0.017]) : sawn(0.7), 0.9, flip ? (n >= 8 ? 5 : 0) : GLIM, !flip);
       for (let k = 0; k < sides; k++) into.index.push(...(flip ? [ring + k, ring + ((k + 1) % sides), tip] : [ring + ((k + 1) % sides), ring + k, tip]));
     }
   });
@@ -763,9 +827,9 @@ const ALL = {
   gatepost: { make: gatepost, cell: 0.055, box: 2.2 },
   gate: { make: gate, thin: bars, cell: 0.04, box: 2.7 },
   scythes: { make: scythes, thin: blades, cell: 0.04, box: 2.6 },
-  scarecrow: { make: scarecrow, cell: 0.034, box: 2.6 },
+  scarecrow: { make: scarecrow, thin: stuffing, cell: 0.034, box: 2.6 },
   stook: { make: stook, thin: stookEnds, cell: 0.07, box: 1.6 },
-  crow: { make: crow, cell: 0.042, box: 0.9 },
+  crow: { make: crow, thin: plumage, cell: 0.032, box: 0.6 },
   logs: { make: hearth, thin: logs, cell: 0.055, box: 1.72 },
   brazier: { make: brazier, cell: 0.032, box: 1.4 },
   lantern: { make: lantern, cell: 0.021, box: 0.8 },

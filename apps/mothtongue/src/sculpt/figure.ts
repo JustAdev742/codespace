@@ -19,7 +19,7 @@ export interface Figure {
   tool?: (into: Skinned, care: Care) => void;
   /** Painted on at the end. */
   tone?: SculptOptions['tone'];
-  extra?: (out: Skinned) => void;
+  extra?: (out: Skinned, far: boolean) => void;
   /** 1 is the hero's own standard; larger is coarser. */
   coarse?: number;
 }
@@ -39,7 +39,7 @@ export function skinOf(f: Figure, far = false): Skinned {
   for (const p of pieces) if (p.block) cover(p.block, { ...BOX, cell: p.cell, shade, tone: f.tone, melt: p.melt }, out);
   if (f.weapon.length > 0) sculpt(f.weapon, { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.0105 * c }, out);
   f.tool?.(out, far ? 1 : 0);
-  f.extra?.(out);
+  f.extra?.(out, far);
   return out;
 }
 

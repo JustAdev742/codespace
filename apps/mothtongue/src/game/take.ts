@@ -11,6 +11,8 @@ import { looms } from './loom.ts';
 export interface Take {
   /** Whose eyes it is about, and who has been asked to step out of the picture. */
   witness: number;
+  /** What it is they are about to say, if it is one of those. */
+  cry?: CryId;
   out: ReadonlySet<number>;
   /** Things that have been carried out of it too. */
   gone: readonly string[];
@@ -350,6 +352,7 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
         if (best && score <= best.score) continue;
         eyes = { lens, first };
         best = {
+          cry,
           witness: w.id,
           out,
           gone: [],

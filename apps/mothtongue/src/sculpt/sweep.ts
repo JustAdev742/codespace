@@ -148,6 +148,123 @@ export function blade(into: Skinned, line: Line, wide: (u: number) => number, fl
   }
 }
 
+/** A cord: `strands` of them going round each other `turns` times, or with one strand and no turns, beads. */
+export function cord(into: Skinned, line: Line, r: number, skin: Skin, bone: number, o: { turns: number; strands?: number; steps: number; sides?: number; beads?: number }): void {
+  const { turns, strands = 2, steps, sides = 6, beads = 0 } = o;
+  const base = into.position.length / 3;
+  let side: P3 = unit(cross(along(line, 0), [0.13, 0.97, 0.2]));
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const t = along(line, u);
+    side = unit(minus(side, [t[0] * dot(side, t), t[1] * dot(side, t), t[2] * dot(side, t)]));
+    const other = cross(t, side);
+    const c = line(u);
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2;
+      const fat = beads ? 0.55 + 0.45 * Math.abs(Math.sin(u * beads * Math.PI)) : 0.5 + 0.5 * Math.cos(strands * (a - turns * u * Math.PI * 2));
+      const n: P3 = [side[0] * Math.cos(a) + other[0] * Math.sin(a), side[1] * Math.cos(a) + other[1] * Math.sin(a), side[2] * Math.cos(a) + other[2] * Math.sin(a)];
+      const w = r * (beads ? fat : 0.78 + 0.3 * fat);
+      put(into, [c[0] + n[0] * w, c[1] + n[1] * w, c[2] + n[2] * w], n, skin, 0.62 + 0.55 * fat, 0.6 + 0.4 * fat, bone, false);
+    }
+  }
+  for (let i = 0; i < steps; i++)
+    for (let k = 0; k < sides; k++) {
+      const [a, b] = [base + i * sides + k, base + i * sides + ((k + 1) % sides)];
+      into.index.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+}
+
+/** A strap: flat, closed round on itself, with its edges turned in. */
+export function strap(into: Skinned, line: (a: number) => P3, wide: number, thick: number, skin: Skin, bone: number, steps: number): void {
+  const base = into.position.length / 3;
+  const rows: readonly (readonly [number, number, number, number, number])[] = [
+    [0.5, -0.012, 0.9, 0.75, 0.55],
+    [0.44, thick, 0.45, 1.3, 0.95],
+    [0, thick * 1.15, 0, 0.95, 1],
+    [-0.44, thick, -0.45, 1.1, 0.9],
+    [-0.5, -0.012, -0.9, 0.7, 0.4],
+  ];
+  const last = rows.length;
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const c = line(a);
+    const t = unit(minus(line(a + 0.03), line(a - 0.03)));
+    const out = unit(cross(t, [0, 1, 0]));
+    for (const [up, off, lean, tone, shade] of rows) {
+      const mottle = 0.85 + 0.3 * noise3(c[0] * 14, up * 3, c[2] * 14);
+      put(into, [c[0] + out[0] * off, c[1] + up * wide, c[2] + out[2] * off], unit([out[0], lean, out[2]]), skin, tone * mottle, shade, bone, false);
+    }
+  }
+  for (let i = 0; i < steps; i++)
+    for (let j = 0; j < last - 1; j++) {
+      const [a, b] = [base + i * last + j, base + ((i + 1) % steps) * last + j];
+      into.index.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+}
+
+/** A medal: flat, with a raised edge, facing `n`, and worn in the middle by somebody's thumb. */
+export function coin(into: Skinned, c: P3, n: P3, r: number, skin: Skin, bone: number, sides = 14): void {
+  const z = unit(n);
+  const x = unit(cross([0, 1, 0], z));
+  const y = cross(z, x);
+  const base = into.position.length / 3;
+  put(into, [c[0] + z[0] * 0.002, c[1] + z[1] * 0.002, c[2] + z[2] * 0.002], z, skin, 1.25, 1, bone, false);
+  const rows: readonly (readonly [number, number, number, number])[] = [
+    [0.7, 0.002, 0.25, 0.7],
+    [0.86, 0.008, -0.1, 1.2],
+    [1, 0.004, -0.9, 0.95],
+    [0.96, -0.012, -1.4, 0.5],
+  ];
+  for (const [out, high, lean, tone] of rows)
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2;
+      const [p, q] = [Math.cos(a), Math.sin(a)];
+      const d: P3 = [x[0] * p + y[0] * q, x[1] * p + y[1] * q, x[2] * p + y[2] * q];
+      put(into, [c[0] + d[0] * r * out + z[0] * high, c[1] + d[1] * r * out + z[1] * high, c[2] + d[2] * r * out + z[2] * high], unit([z[0] - d[0] * lean, z[1] - d[1] * lean, z[2] - d[2] * lean]), skin, tone, 0.95, bone, false);
+    }
+  for (let k = 0; k < sides; k++) {
+    const j = (k + 1) % sides;
+    into.index.push(base, base + 1 + k, base + 1 + j);
+    for (let i = 0; i < rows.length - 1; i++) {
+      const [a, b] = [base + 1 + i * sides + k, base + 1 + i * sides + j];
+      into.index.push(a, a + sides, b, b, a + sides, b + sides);
+    }
+  }
+}
+
+/**
+ * A feather, cut out of felt: a rib, and two halves that fall away either side of it like a roof. `up` is the
+ * side of it that shows, and `tilt` is how far it leans over so that the next one can lie on it.
+ */
+export function feather(into: Skinned, line: Line, wide: (u: number) => number, up: P3, skin: Skin, bone: number, tilt = 0, steps = 4): void {
+  const reach = minus(line(1), line(0));
+  skin = { ...skin, way: reach };
+  for (const m of [1, -1]) {
+    const base = into.position.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      // Closer together towards the end of it, where it is round.
+      const u = 1 - (1 - i / steps) ** 1.35;
+      const t = along(line, u);
+      const flat = unit(cross(unit(up), t));
+      const n = cross(t, flat);
+      const c = line(u);
+      const w = wide(u);
+      for (const a of [-1, 0, 1]) {
+        const h = (a === 0 ? 0.16 * w : -0.05 * w) + a * tilt * w - (m < 0 ? 0.0035 : 0);
+        const p: P3 = [c[0] + flat[0] * a * w + n[0] * h, c[1] + flat[1] * a * w + n[1] * h, c[2] + flat[2] * a * w + n[2] * h];
+        const k = a * 0.45;
+        put(into, p, unit([n[0] * m + flat[0] * k, n[1] * m + flat[1] * k, n[2] * m + flat[2] * k]), skin, (a === 0 ? 0.8 : 1.25) * (m < 0 ? 0.7 : 1), Math.min(1, 0.4 + u * 1.5) * (m < 0 ? 0.75 : 1), bone, false);
+      }
+    }
+    for (let i = 0; i < steps; i++)
+      for (let j = 0; j < 2; j++) {
+        const a = base + i * 3 + j;
+        if (m > 0) into.index.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+        else into.index.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
+      }
+  }
+}
+
 /**
  * A board sawn by hand: from one end to the other, so wide along `up` and so thick across it. It has corners,
  * but none of them is quite where the saw meant it to be.

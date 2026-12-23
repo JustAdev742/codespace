@@ -35,6 +35,8 @@ const TALL: Record<CryId, number> = { fire: 3.35, wings: 4.6, horns: 3.9, giant:
 export const FEET = -0.82;
 /** There is room round the edges of a kept picture for the tops of trees and the ends of carts, which go over the border. */
 const OVER = 1.36;
+/** A hay cart is longer than anything else is wide. */
+const BROAD = 1.5;
 
 /** The cloth it is worked on. Night is indigo; but there was a lamp behind the giant, and the birds went up into what light there was. */
 const NIGHT = [0.019, 0.027, 0.066] as const;
@@ -67,6 +69,7 @@ uniform float uLift;
 uniform float uBare;
 uniform float uFoot;
 uniform float uOver;
+uniform float uBroad;
 varying vec2 vAt;
 const vec3 SILK[11] = vec3[11](
   vec3(0.011, 0.013, 0.026), vec3(0.4, 0.27, 0.142), vec3(0.107, 0.055, 0.021), vec3(0.25, 0.034, 0.021), vec3(0.58, 0.235, 0.048), vec3(0.66, 0.112, 0.03),
@@ -82,7 +85,7 @@ float soft(vec2 p) {
 }
 /** Which reel, by how much it wins, and whether there is anything here at all. */
 int reel(vec2 at, out float win, out float any) {
-  vec2 uv = clamp(at / uOver, -0.995, 0.995) * 0.5 + 0.5;
+  vec2 uv = clamp(at / vec2(uOver * uBroad, uOver), -0.995, 0.995) * 0.5 + 0.5;
   vec4 a = texture2D(uA, uv);
   vec4 b = texture2D(uB, uv);
   vec4 c = texture2D(uC, uv);
@@ -96,7 +99,7 @@ int reel(vec2 at, out float win, out float any) {
   }
   any = dot(a + b + c, vec4(1.0));
   // On a long cloth nothing is cut off by the edge of a picture. It just hasn't been finished.
-  if (uBare > 0.5) any -= smoothstep(uOver - 0.17, uOver - 0.02, max(abs(at.x), at.y) + 0.12 * (rand(vec2(floor(at.y * uRows * 0.5), 3.0)) - 0.5));
+  if (uBare > 0.5) any -= smoothstep(uOver - 0.17, uOver - 0.02, max(abs(at.x) - uOver * (uBroad - 1.0), at.y) + 0.12 * (rand(vec2(floor(at.y * uRows * 0.5), 3.0)) - 0.5));
   win = best - max(next, 1.0 - any);
   return k;
 }
@@ -227,6 +230,7 @@ const satin = (from: Sheet): THREE.ShaderMaterial =>
       uBare: { value: 0 },
       uFoot: { value: -0.8 },
       uOver: { value: 1 },
+      uBroad: { value: 1 },
     },
   });
 
@@ -241,7 +245,9 @@ export type Span = readonly [number, number];
 interface Spans {
   all: Span;
   low: Span;
+  /** How far it hangs down past the ground, and how far it falls short of it. */
   under: number;
+  over: number;
 }
 
 /** How big a round of cloth, for a hoop a metre across. */
@@ -516,12 +522,15 @@ export class Hoop {
     const { cam } = this;
     const e = eyeOf(who);
     const up = told.sit(world, h, cry, new V(e.x, e.y, e.z));
-    this.aim(world, h, who, cry, line, told);
     const over = m.uniforms.uOver!.value as number;
+    const broad = m.uniforms.uBroad!.value as number;
+    cam.aspect = broad;
+    this.aim(world, h, who, cry, line, told);
+    const put = (e: THREE.Vector3): THREE.Vector3 => e.project(cam).multiply(new V(over * broad, over, 1));
     const eyes = m.uniforms.uEyes!.value as THREE.Vector4;
     eyes.set(9, 9, 9, 9);
     if (cry === 'giant') {
-      const [a, b] = told.eyes.map((e) => e.clone().project(cam).multiplyScalar(over)) as [THREE.Vector3, THREE.Vector3];
+      const [a, b] = told.eyes.map((e) => put(e.clone())) as [THREE.Vector3, THREE.Vector3];
       // However small it is drawn, there are two of them.
       const out = Math.max(0.034, Math.abs(b.x - a.x) / 2);
       eyes.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
@@ -529,7 +538,7 @@ export class Hoop {
     const face = m.uniforms.uFace!.value as THREE.Vector4;
     face.set(9, 9, 9, 9);
     if (told.facing(cam.position)) {
-      const [a, b] = told.herEyes().map((e) => e.project(cam).multiplyScalar(over)) as [THREE.Vector3, THREE.Vector3];
+      const [a, b] = told.herEyes().map(put) as [THREE.Vector3, THREE.Vector3];
       const out = Math.max(0.02, Math.abs(b.x - a.x) / 2);
       face.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
     }
@@ -544,14 +553,16 @@ export class Hoop {
     const n = 512;
     const to = sheet(n);
     const m = satin(to);
+    const broad = cry === 'wings' ? BROAD : 1;
     m.uniforms.uOver!.value = OVER;
+    m.uniforms.uBroad!.value = broad;
     const was = { ...this.wide };
     this.draw(r, world, h, told, who, cry, h.cry?.prop ?? null, true, to, m);
     Object.assign(this.wide, was);
     this.fresh = true;
     m.uniforms.uRows!.value = 118;
     m.uniforms.uBare!.value = 1;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(OVER, OVER), m);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(OVER * broad, OVER), m);
     mesh.layers.set(GOLD_LAYER);
     let known: Spans | null = null;
     return {
@@ -565,14 +576,14 @@ export class Hoop {
         const reach = (from: number, upTo: number): Span => {
           let [a, b] = [n / 2, n / 2];
           for (let y = from; y < upTo; y++) for (let x = 0; x < n; x++) if ((was[(y * n + x) * 4] as number) > 90) [a, b] = [Math.min(a, x), Math.max(b, x)];
-          return [((a + 0.5) / n - 0.5) * OVER, ((b + 0.5) / n - 0.5) * OVER];
+          return [((a + 0.5) / n - 0.5) * OVER * broad, ((b + 0.5) / n - 0.5) * OVER * broad];
         };
         let y = 0;
-        for (; y < row(FEET); y++) {
+        for (; y < n; y++) {
           const [a, b] = reach(y, y + 1);
           if (b > a) break;
         }
-        known = { all: reach(0, n), low: reach(row(FEET), row(FEET + 1.02)), under: clamp(((row(FEET) - y) / n) * OVER, 0, 0.16) };
+        known = { all: reach(0, n), low: reach(row(FEET), row(FEET + 1.02)), under: clamp(((row(FEET) - y) / n) * OVER, 0, 0.16), over: clamp(((y - row(FEET)) / n) * OVER, 0, 0.12) };
         return known;
       },
       dispose: () => {

@@ -722,7 +722,7 @@ const HERO_STYLE: Style = { walk: 1.35, run: 2.9, lift: 1, bounce: 1.15, sway: 0
 
 /** How she holds herself while each lie is being looked for, and afterwards. */
 /** Which of them she needs both hands for. In the others she never lets go of it. */
-const OPEN: ReadonlySet<CryId | null> = new Set<CryId | null>(['wings', 'giant', 'arms', null]);
+const OPEN: ReadonlySet<CryId | null> = new Set<CryId | null>(['wings', 'giant', null]);
 
 function strikeAttitude(q: Pose, cry: CryId | null, t: number, st: number): void {
   const k = ramp(st, 0, 0.13);
@@ -763,7 +763,6 @@ function strikeAttitude(q: Pose, cry: CryId | null, t: number, st: number): void
       q.spine(-0.04, 0, -0.1 * k);
       q.head(0.02, 0, 0.1);
       q.handL(0.55, lerp(0.95, 1.2, k) + quiver * 2, 0.12, 0.8);
-      q.handR(-0.58, 0.84 - quiver * 2, 0.16, 0.6);
       break;
     case 'crows':
       // Low, with the skirt of her coat out to one side of her.
@@ -1029,9 +1028,10 @@ export class HeroActor {
           q.snap = 2.1;
           strikeAttitude(q, this.aimFor, t, u);
           const shake = Math.exp(-u * 5) * Math.sin(u * 95) * 0.05;
-          // It is planted, and still ringing. Her weight is on it if she can spare the hand.
+          // It is planted, and still ringing. Her weight is on it if she can spare the hand, and if not it stands well clear of her coat.
           const open = OPEN.has(this.aimFor);
-          q.shaft(open ? -0.33 : -0.38, 0.715, 0.28, (open ? 0.02 : 0.1) + shake, -1, 0.03, open ? 'none' : 'right');
+          const out = open ? -0.8 : this.aimFor === 'arms' ? -0.62 : -0.38;
+          q.shaft(out, 0.715, open ? 0.12 : 0.28, (open ? -0.06 : 0.1) + shake, -1, 0.03, open ? 'none' : 'right');
           this.swinging = 0;
         }
         break;

@@ -232,7 +232,8 @@ export class Album {
       }
       const m = p.keep.mesh;
       m.renderOrder = 92;
-      m.position.set(x - innerWidth / 2, innerHeight / 2 - (ground + s.down) - (FEET * d) / 2, 0);
+      // Nothing floats.
+      m.position.set(x - innerWidth / 2, innerHeight / 2 - (ground + s.down) - (FEET / 2 + p.keep.spans().over) * d, 0);
       m.rotation.z = -s.turn;
       m.scale.setScalar(d);
       m.material.uniforms.uDone!.value = smooth((this.t - from) / 1.35);

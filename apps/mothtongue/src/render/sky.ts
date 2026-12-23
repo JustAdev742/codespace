@@ -35,13 +35,16 @@ float brush(vec2 p) { return textureLod(uStuff, vec3(p, ${LAYER.brush.toFixed(1)
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /** Specks, so many to a radian, a share of the places they could be in, and so big. */
 vec3 flicked(float az, float y, float many, float share, float least, float most, float px, float seed) {
-  float round = max(0.25, sqrt(max(0.0, 1.0 - y * y)));
+  // As many in each row as there is sky for, by where the row is and not by where the dot is, or they lean over.
+  float row = (floor(y * many) + 0.5) / many;
+  float round = max(0.25, sqrt(max(0.0, 1.0 - row * row)));
   // Whole numbers of them all the way round, or there is a seam.
-  vec2 g = vec2(az * many * round, y * many);
+  float each = floor(3.14159265 * many * round) / 3.14159265;
+  vec2 g = vec2(az * each, y * many);
   vec2 id = floor(g) + seed;
   float r = hash(id);
   if (r > share) return vec3(0.0);
-  vec2 o = (fract(g) - vec2(0.2 + 0.6 * hash(id + 3.1), 0.2 + 0.6 * hash(id + 7.7))) / many;
+  vec2 o = (fract(g) - vec2(0.2 + 0.6 * hash(id + 3.1), 0.2 + 0.6 * hash(id + 7.7))) * vec2(round / each, 1.0 / (many * round));
   float big = pow(hash(id + 9.2), 4.0);
   float size = mix(least, most, big);
   // One that is smaller than a dot of the picture is a dot of it, and fainter.
@@ -90,7 +93,7 @@ void main() {
   halo *= 0.84 + 0.3 * brush(vec2(atan(d.y - uMoonDir.y, az) * 0.3183, toMoon * 3.4));
   c += halo * vec3(0.5, 0.55, 0.68);
 
-  float edge = uMoonSize * (1.0 + 0.02 * sin(atan(d.y - uMoonDir.y, d.x - uMoonDir.x) * 5.0));
+  float edge = uMoonSize * (1.0 + 0.007 * sin(atan(d.y - uMoonDir.y, d.x - uMoonDir.x) * 5.0));
   if (toMoon < edge * 1.06) {
     vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir));
     vec3 top = cross(uMoonDir, side);
@@ -99,7 +102,7 @@ void main() {
     float ball = sqrt(max(0.0, 1.0 - dot(m, m) * 0.86));
     float maria = brush(m * 0.16 + 0.4);
     vec3 face = mix(vec3(1.0, 0.8, 0.52), vec3(1.0, 0.93, 0.78), ball) * (0.5 + 0.5 * ball);
-    face *= 0.6 + 0.62 * press.a + (press.x - 0.5) * 1.5 - (press.y - 0.5) * 0.9;
+    face *= 0.66 + 0.5 * press.a + (press.x - 0.5) * 0.8 - (press.y - 0.5) * 0.5;
     face *= 0.62 + 0.5 * smoothstep(0.36, 0.6, maria);
     float in1 = smoothstep(edge * 1.02, edge * 0.985, toMoon);
     c = mix(c, face * 1.45, in1 * (1.0 - cover * 0.35));

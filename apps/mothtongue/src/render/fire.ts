@@ -101,9 +101,10 @@ void main() {
   // Fat at the hip, and leaner all the way up.
   float wide = max(0.012, (0.84 - 0.86 * pow(y, 1.25)) * smoothstep(-0.12, 0.2, y));
   float k = x / wide;
-  // Every hair of it runs from the foot to the point.
-  float hair = brush(vec2(k * 0.16 + vSeed.x * 3.1, y * 0.2 - t * 0.55));
-  float lock = lick(vec2(k * 0.1 + vSeed.x * 1.7, y * 0.24 - t * 0.62));
+  // Every hair of it runs from the foot to the point. There are fewer of them at the point, and they are no thinner.
+  float comb = x / max(wide, 0.3);
+  float hair = brush(vec2(y * 0.3 - t * 0.55, comb * 0.17 + vSeed.x * 3.1));
+  float lock = lick(vec2(comb * 0.1 + vSeed.x * 1.7, y * 0.24 - t * 0.62));
   float edge = 1.0 - abs(k) + (hair - 0.5) * (0.35 + 1.5 * y) + (lock - 0.5) * (0.5 + 1.1 * y);
   // Up near the top it comes away in wisps.
   edge -= smoothstep(0.45, 1.0, y) * (0.35 + 1.1 * (1.0 - lick(vec2(x * 0.5 + vSeed.x, y * 0.5 - t * 1.05))));
