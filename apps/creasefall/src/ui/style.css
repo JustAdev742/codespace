@@ -10,8 +10,8 @@
   --text: 'Gill Sans', 'Gill Sans Nova', Candara, 'Segoe UI', 'Noto Sans', system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #ead6ba; }
-#view { display: block; width: 100%; height: 100%; outline: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #ead6ba; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+#view { display: block; touch-action: none; width: 100%; height: 100%; outline: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; font: 400 clamp(11px, min(1.78vh, 1.02vw), 26px)/1.35 var(--text); color: var(--ink); -webkit-user-select: none; user-select: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [hidden] { display: none !important; }
@@ -198,3 +198,46 @@ select { font: inherit; color: var(--ink); background: var(--milk); border: 2px 
 
 .calm .lesson.deal, .calm .slip.pop .slip-big, .calm .num.go, .calm .ammo.tick .mag, .calm .lesson.done h2::after { animation: none; }
 .calm .slip, .calm .tab, .calm .prompt, .calm .card, .calm .defeat { transition: none; }
+
+/* ------------------------------------------------------------------ touch */
+.touch, .thumbs, .sideways { display: none; }
+.by-touch { font-size: clamp(11.5px, min(3.05vh, 1.42vw), 24px); --tb: calc(clamp(42px, 13.2vmin, 84px) * var(--touch, 1)); --sl: max(1.1em, env(safe-area-inset-left)); --sr: max(1.1em, env(safe-area-inset-right)); }
+.by-touch .touch { display: block; position: absolute; inset: 0; opacity: 0; visibility: hidden; touch-action: none; -webkit-touch-callout: none; }
+.by-touch.playing:not(.held) .touch { opacity: 1; visibility: visible; pointer-events: auto; }
+.by-touch.playing:not(.held) .thumbs { display: block; } .thumbs .tb { pointer-events: auto; }
+.stick { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 0.12s; --r: 52px; }
+.stick.on { opacity: 1; }
+.stick { filter: drop-shadow(0 0 1px rgb(20 32 47 / 0.8)); }
+.stick::before { content: ''; position: absolute; inset: calc(var(--r) * -1); background: rgb(251 245 234 / 0.34); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.stick.run::before { background: rgb(238 143 116 / 0.42); }
+.stick i { position: absolute; width: calc(var(--r) * 0.9); height: calc(var(--r) * 0.9); left: calc(var(--r) * -0.45); top: calc(var(--r) * -0.45); background: var(--milk); opacity: 0.92; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.tb { position: absolute; width: var(--s, var(--tb)); height: var(--s, var(--tb)); padding: 0; border: 0; background: none; color: var(--ink); display: grid; place-items: center; touch-action: none; filter: drop-shadow(0 2px 0 rgb(20 32 47 / 0.35)); }
+.tb::before { content: ''; position: absolute; inset: 0; background: rgb(251 245 234 / 0.72); clip-path: polygon(24% 0, 76% 0, 100% 24%, 100% 76%, 76% 100%, 24% 100%, 0 76%, 0 24%); }
+.tb.on { transform: translateY(2px); filter: none; } .tb.on::before { background: var(--butter); }
+.sign { position: relative; width: 52%; height: 52%; fill: currentColor; overflow: visible; }
+.tb-fire { --s: calc(var(--tb) * 1.42); right: calc(var(--sr) + var(--tb) * 1.18); bottom: calc(1em + var(--tb) * 0.72); }
+.tb-fire::before { background: rgb(238 143 116 / 0.86); }
+.tb-jump { --s: calc(var(--tb) * 1.08); right: var(--sr); bottom: calc(1em + var(--tb) * 0.42); }
+.tb-aim { right: var(--sr); bottom: calc(1em + var(--tb) * 1.62); }
+.tb-crouch { --s: calc(var(--tb) * 0.94); right: calc(var(--sr) + var(--tb) * 2.72); bottom: 0.9em; }
+.tb-reload { --s: calc(var(--tb) * 0.86); right: calc(var(--sr) + var(--tb) * 2.76); bottom: calc(1.3em + var(--tb) * 1.02); }
+.tb-pause { --s: clamp(38px, 10vmin, 56px); left: var(--sl); top: 0.8em; }
+kbd.finger { padding: 0.18em 0.3em; vertical-align: -0.28em; } kbd.finger .sign { display: block; width: 1.35em; height: 1.35em; }
+
+/* The HUD makes room for thumbs: vitals beside the pause button, weapons in the middle. */
+.by-touch .vitals { left: calc(var(--sl) + clamp(38px, 10vmin, 56px) + 0.7em); right: auto; top: 0.8em; bottom: auto; width: 17em; padding: 0.5em 0.9em 0.55em 0.75em; }
+.by-touch .weapon { left: 50%; right: auto; bottom: 0; width: 22em; margin-left: -12.5em; }
+.by-touch .gun { margin: 0 0 0.35em; padding: 0.3em 0.9em 0.3em; align-items: center; } .by-touch .gun-stock { display: none; } .by-touch .gun-name { font-size: 1.05em; } .by-touch .mag { font-size: 1.9em; }
+.by-touch.playing .tab { pointer-events: auto; touch-action: none; } .by-touch .tab { height: 3.5em; } .by-touch .tab:not(.on) { transform: translateY(0.4em); } .by-touch .tab img, .by-touch .tab:not(.on) img { inset: 0.55em 0.2em auto; width: calc(100% - 0.4em); height: 2.3em; }
+.by-touch.playing .prompt.on { pointer-events: auto; touch-action: none; padding: 0.85em 1.7em 0.85em 1.2em; } .by-touch .prompt { top: 58%; }
+.by-touch .lesson { left: auto; right: calc(var(--sr)); top: 0.8em; width: 20em; padding: 0.65em 1em 0.7em 0.9em; } .by-touch .lesson h2 { margin-bottom: 0.5em; } .by-touch .lesson::before { background: var(--grain), var(--milk); } .by-touch .lesson p { line-height: 1.45; }
+.by-touch .slip { padding: 0.5em 0.8em 0.8em; width: 12em; margin-left: -6em; min-width: 0; } .by-touch .slip-big { font-size: 1.9em; }
+.by-touch .defeat { top: 5%; }
+.by-touch .menus { touch-action: pan-y; }
+.by-touch .settings { width: 94vw; height: 94vh; padding: 1em 1.4em 0.8em; } .by-touch .card { padding: 0.95em 1.6em 0.85em 1em; } .by-touch .title { bottom: 7vh; left: max(6vw, env(safe-area-inset-left)); }
+.by-touch .pause { padding: 1.2em 2.4em 1.4em 1.6em; } .by-touch .pause h1 { font-size: 1.8em; margin-bottom: 0.4em; } .by-touch .menus nav { gap: 0.5em; }
+.by-touch .title .card.main { font-size: 1.6em; }
+@media (pointer: coarse) and (orientation: portrait) {
+  .sideways { display: grid; place-content: center; justify-items: center; gap: 1.2em; position: fixed; inset: 0; pointer-events: auto; background: var(--grain), var(--paper); font-size: 20px; text-align: center; padding: 2em; }
+  .sideways .sign { width: 5em; height: 5em; }
+}

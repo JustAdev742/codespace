@@ -17,10 +17,12 @@ export interface Page {
   addInitScript(fn: () => void): Promise<void>;
   on(event: string, fn: (x: { type(): string; text(): string; message: string }) => void): void;
   keyboard: { down(k: string): Promise<void>; up(k: string): Promise<void>; press(k: string): Promise<void> };
+  touchscreen: { tap(x: number, y: number): Promise<void> };
+  setViewportSize(o: { width: number; height: number }): Promise<void>;
   mouse: { down(o?: { button: 'left' | 'right' }): Promise<void>; up(o?: { button: 'left' | 'right' }): Promise<void> };
 }
 export interface Browser {
-  newPage(o: { viewport: { width: number; height: number }; deviceScaleFactor?: number }): Promise<Page>;
+  newPage(o: { viewport: { width: number; height: number }; deviceScaleFactor?: number; hasTouch?: boolean; isMobile?: boolean }): Promise<Page>;
   close(): Promise<void>;
 }
 

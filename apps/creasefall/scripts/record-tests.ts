@@ -8,7 +8,7 @@ const root = new URL('../', import.meta.url);
 const read = <T>(path: string): T | null => { try { return JSON.parse(readFileSync(new URL(path, root), 'utf8')) as T; } catch { return null; } };
 
 interface Unit { testResults: Array<{ name: string; assertionResults: Array<{ fullName: string; status: string }> }> }
-interface Browser { when: string; webgpu: Check[]; webgl2: Check[]; cost: unknown }
+interface Browser { when: string; webgpu: Check[]; webgl2: Check[]; touch: Check[]; cost: unknown }
 interface Check { name: string; ok: boolean; note: string }
 
 const unit = read<Unit>('e2e/out/unit.json');
@@ -21,7 +21,7 @@ const files = unit.testResults
   .sort((a, b) => a.file.localeCompare(b.file));
 const all = files.flatMap((f) => f.tests);
 const checks = (list: Check[]) => list.map((c) => ({ name: c.name, status: c.ok ? 'passed' : 'failed', ...(c.note ? { note: c.note } : {}) }));
-const runs = play ? [...play.webgpu, ...play.webgl2] : [];
+const runs = play ? [...play.webgpu, ...play.webgl2, ...play.touch] : [];
 
 writeFileSync(new URL('tests.json', root), `${JSON.stringify({
   updated: new Date().toISOString(),
@@ -37,7 +37,7 @@ writeFileSync(new URL('tests.json', root), `${JSON.stringify({
     { stage: 5, area: 'bot perception, reaction time and aim error' },
   ],
   unit: files,
-  browser: play ? { when: play.when, webgpu: checks(play.webgpu), webgl2: checks(play.webgl2) } : null,
+  browser: play ? { when: play.when, webgpu: checks(play.webgpu), webgl2: checks(play.webgl2), touch: checks(play.touch) } : null,
   cost: cost?.cost ?? null,
 }, null, 2)}\n`);
 console.log(`tests.json: ${all.length} unit tests, ${runs.length} browser checks`);

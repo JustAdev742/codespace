@@ -1,6 +1,7 @@
 import type { Input } from '../input/input.ts';
 import { ACTIONS, DEFAULT_BINDINGS, DEFAULT_SETTINGS, inputName, rebind, saveSettings } from '../game/settings.ts';
 import type { Action, Records, Settings } from '../game/settings.ts';
+import { touchPossible } from '../input/touch.ts';
 import { ACCENTS } from '../render/palette.ts';
 import { h } from './dom.ts';
 import { clock } from './hud.ts';
@@ -15,8 +16,8 @@ export interface MenuHooks {
 }
 
 type Page = 'title' | 'pause' | 'settings';
-type Tab = 'Controls' | 'Aiming' | 'Sound' | 'Picture' | 'Comfort';
-const TABS: readonly Tab[] = ['Controls', 'Aiming', 'Sound', 'Picture', 'Comfort'];
+type Tab = 'Controls' | 'Touch' | 'Aiming' | 'Sound' | 'Picture' | 'Comfort';
+const TABS: readonly Tab[] = ['Controls', ...(touchPossible() ? ['Touch' as const] : []), 'Aiming', 'Sound', 'Picture', 'Comfort'];
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select';
 
@@ -98,11 +99,15 @@ export class Menus {
       'data-first': t === this.tab, onclick: () => { if (this.tab !== t) { this.tab = t; this.open('settings'); } },
     }, t)));
     if (this.tab === 'Controls') this.controls(body);
+    else if (this.tab === 'Touch') body.append(
+      this.range('Thumb sensitivity', 'touchSensitivity', 0.3, 2.5, 0.05, (v) => v.toFixed(2)),
+      this.range('Button size', 'touchSize', 0.75, 1.4, 0.05, (v) => `${Math.round(v * 100)}%`),
+      this.toggle('Fire by itself when aimed at someone', 'autoFire', 'You still do the aiming.'));
     else if (this.tab === 'Aiming') body.append(
       this.range('Mouse sensitivity', 'sensitivity', 0.1, 4, 0.05, (v) => v.toFixed(2)),
       this.range('While aiming', 'aimSensitivity', 0.2, 2, 0.05, (v) => v.toFixed(2)),
       this.range('Stick sensitivity', 'padSensitivity', 0.3, 2.5, 0.05, (v) => v.toFixed(2)),
-      this.toggle('Slow the stick over targets', 'aimSlowdown', 'Gamepad only. Never moves your aim for you.'),
+      this.toggle('Slow down over targets', 'aimSlowdown', 'Gamepad and touch. Never moves your aim for you.'),
       this.toggle('Swap sticks', 'swapSticks'),
       this.toggle('Invert up and down', 'invertY'),
       this.toggle('Press to aim, press again to stop', 'toggleAim'),
@@ -137,7 +142,7 @@ export class Menus {
     return h('div', { class: 'row' }, h('label', { htmlFor: id }, label, hint ? h('small', { id: `${id}-hint` }, hint) : null), control);
   }
 
-  private range(label: string, key: 'sensitivity' | 'aimSensitivity' | 'padSensitivity' | 'master' | 'effects' | 'music' | 'ambience' | 'interfaceVolume' | 'fov' | 'shake', min: number, max: number, step: number, show: (v: number) => string, hint?: string): HTMLElement {
+  private range(label: string, key: 'sensitivity' | 'aimSensitivity' | 'padSensitivity' | 'touchSensitivity' | 'touchSize' | 'master' | 'effects' | 'music' | 'ambience' | 'interfaceVolume' | 'fov' | 'shake', min: number, max: number, step: number, show: (v: number) => string, hint?: string): HTMLElement {
     const id = `set-${key}`, out = h('output', { htmlFor: id } as never, show(this.s[key]));
     const fill = (el: HTMLInputElement): void => el.style.setProperty('--v', String((Number(el.value) - min) / (max - min)));
     const el = h('input', { type: 'range', id, min: String(min), max: String(max), step: String(step), 'aria-valuetext': show(this.s[key]), 'aria-describedby': hint ? `${id}-hint` : undefined });
@@ -148,7 +153,7 @@ export class Menus {
     return this.row(label, id, h('div', { class: 'range' }, el, out), hint);
   }
 
-  private toggle(label: string, key: 'invertY' | 'aimSlowdown' | 'swapSticks' | 'toggleAim' | 'toggleCrouch' | 'toggleSprint' | 'dynamicResolution' | 'damageNumbers' | 'lessons', hint?: string): HTMLElement {
+  private toggle(label: string, key: 'autoFire' | 'invertY' | 'aimSlowdown' | 'swapSticks' | 'toggleAim' | 'toggleCrouch' | 'toggleSprint' | 'dynamicResolution' | 'damageNumbers' | 'lessons', hint?: string): HTMLElement {
     const id = `set-${key}`;
     const el = h('input', { type: 'checkbox', id, class: 'switch', role: 'switch', checked: this.s[key], 'aria-describedby': hint ? `${id}-hint` : undefined });
     el.addEventListener('change', () => { this.s[key] = el.checked; this.hooks.sound('press'); this.commit(key); });
@@ -203,6 +208,7 @@ export class Menus {
   private restore(): void {
     const keys: Record<Tab, Array<keyof Settings>> = {
       Controls: ['bindings'],
+      Touch: ['touchSensitivity', 'touchSize', 'autoFire'],
       Aiming: ['sensitivity', 'aimSensitivity', 'padSensitivity', 'aimSlowdown', 'swapSticks', 'invertY', 'toggleAim', 'toggleCrouch', 'toggleSprint'],
       Sound: ['master', 'effects', 'music', 'ambience', 'interfaceVolume'],
       Picture: ['quality', 'dynamicResolution', 'fov'],

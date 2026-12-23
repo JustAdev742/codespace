@@ -5,6 +5,7 @@ import { BALANCE, DT, WEAPONS } from '../config/balance.ts';
 import { DEG, clamp, clamp01, lerp, smoothstep, vec, wrapAngle } from '../core/math.ts';
 import { DebugOverlay } from '../debug/overlay.ts';
 import { Input, PITCH_LIMIT, zoomRatio } from '../input/input.ts';
+import { TouchPad, touchFirst } from '../input/touch.ts';
 import { Fighters } from '../render/fighters.ts';
 import { GameCamera } from '../render/gameCamera.ts';
 import { ACCENTS } from '../render/palette.ts';
@@ -23,6 +24,7 @@ import { crosshairPoint } from '../sim/weapons.ts';
 import { buildYard } from '../sim/yard.ts';
 import { YardMode } from '../sim/yardMode.ts';
 import { h } from '../ui/dom.ts';
+import { sign } from '../ui/glyphs.ts';
 import { Hud } from '../ui/hud.ts';
 import { grainTile } from '../ui/icons.ts';
 import { Lessons } from '../ui/lessons.ts';
@@ -42,6 +44,7 @@ export class Game {
   readonly records: Records = loadRecords();
   readonly view: View;
   readonly input: Input;
+  readonly touch: TouchPad;
   readonly audio: AudioEngine;
   readonly overlay = new DebugOverlay();
   readonly hud: Hud;
@@ -82,6 +85,8 @@ export class Game {
     this.fixed = { quality: o.quality, scale: o.fixedScale };
     this.view = new View(canvas, { forceWebGL: o.forceWebGL });
     this.input = new Input(canvas, this.settings);
+    this.touch = new TouchPad(root, this.input, this.settings);
+    this.touch.onPause = () => this.pause();
     this.audio = new AudioEngine(this.settings);
     this.hud = new Hud(this.settings, this.records);
     this.lessons = new Lessons(this.settings, this.records);
@@ -92,12 +97,14 @@ export class Game {
       sound: (k) => this.audio.play(k === 'move' ? 'uiMove' : k === 'press' ? 'uiPress' : 'uiPage', { bus: 'interface', important: true }),
     });
     this.governor = new Governor(this.startQuality(), this.settings.quality === 'auto' && !o.quality, this.settings.dynamicResolution && !o.fixedScale);
-    root.append(this.hud.root, this.lessons.root, this.lookHint, this.menus.root, this.overlay.root);
+    root.append(this.touch.root, this.hud.root, this.touch.buttons, this.lessons.root, this.lookHint, this.menus.root, this.overlay.root,
+      h('div', { class: 'sideways', role: 'alert' }, sign('turn'), h('p', {}, 'Turn your phone sideways to play.')));
   }
 
   private startQuality(): Quality {
     if (this.fixed.quality) return this.fixed.quality;
-    return this.settings.quality === 'auto' ? 'medium' : this.settings.quality;
+    // Phones start low and are raised in the menu once they have shown they can take it.
+    return this.settings.quality === 'auto' ? (touchFirst() ? 'low' : 'medium') : this.settings.quality;
   }
 
   async load(): Promise<void> {
@@ -120,7 +127,10 @@ export class Game {
 
     this.input.onPause = () => { if (this.state === 'playing') this.pause(); else this.menus.back(); };
     this.input.onDebug = () => this.overlay.toggle();
-    this.input.onDevice = () => { this.lessons.render(this.input.device); };
+    this.input.onDevice = () => {
+      this.lessons.render(this.input.device);
+      this.root.classList.toggle('by-touch', this.input.device === 'touch');
+    };
     this.input.onMenu = (b) => { this.audio.unlock(); this.menus.pad(b); };
     const unlock = (): void => this.audio.unlock();
     addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
@@ -146,20 +156,33 @@ export class Game {
     this.view.render();
   }
 
-  private resize(): void { this.view.resize(innerWidth, innerHeight); this.governor.pause(0.4); }
+  private resize(): void {
+    this.view.resize(innerWidth, innerHeight);
+    this.governor.pause(0.4);
+    if (touchFirst() && innerHeight > innerWidth) this.pause();
+  }
+
+  /** Phones give the page the whole screen, held sideways, where they allow it. */
+  private fillScreen(): void {
+    if (this.input.device !== 'touch' || document.fullscreenElement) return;
+    void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as unknown as { lock?(o: string): Promise<void> }).lock?.('landscape'))
+      .catch(() => { /* not offered here, and the game plays without it */ });
+  }
 
   private get calm(): boolean { return this.settings.motion === 'reduced' || (this.settings.motion === 'system' && this.reducedQuery.matches); }
 
   private applyLook(): void {
     const a = ACCENTS[this.settings.colours], css = document.documentElement.style;
     css.setProperty('--danger', a.danger); css.setProperty('--laminate', a.laminate);
+    css.setProperty('--touch', String(this.settings.touchSize));
     this.vfx?.setAccents(a);
     this.root.classList.toggle('calm', this.calm);
   }
 
   private changed(key: keyof Settings): void {
     if (['master', 'effects', 'music', 'ambience', 'interfaceVolume'].includes(key)) this.audio.applyVolumes();
-    if (key === 'colours' || key === 'motion') this.applyLook();
+    if (key === 'colours' || key === 'motion' || key === 'touchSize') this.applyLook();
     if (key === 'lessons' || key === 'bindings') this.lessons.render(this.input.device);
     if (key === 'damageNumbers' && !this.settings.damageNumbers) this.hud.hideNumbers();
     if (key === 'quality' || key === 'dynamicResolution') {
@@ -202,12 +225,14 @@ export class Game {
     this.turnIn = wrapAngle(this.sim.level.spawn.yaw - this.player.yaw);
     this.lessons.render(this.input.device);
     this.input.start();
+    this.fillScreen();
   }
 
   pause(): void {
     if (this.state !== 'playing') return;
     this.setState('paused');
     this.input.stop();
+    this.touch.reset();
     this.menus.open('pause');
   }
 
@@ -216,6 +241,7 @@ export class Game {
     this.menus.close();
     this.setState('playing');
     this.input.start();
+    this.fillScreen();
     this.last = performance.now();
   }
 
@@ -341,6 +367,7 @@ export class Game {
         zoom: spec ? zoomRatio(BALANCE.camera.fov, spec.adsFov) : 1,
         friction: this.settings.aimSlowdown && hit.fighter && hit.distance < 90 ? lerp(0.62, 0.5, ads) : 1,
       });
+      input.onTarget = hit.fighter !== null && f.alive && (spec !== null && hit.distance < spec.falloff.end);
       this.hud.update({
         sim, mode: this.mode, f, alpha, dt, camera: cam, yaw, pitch, fov: cam.fov, scope: this.camera.scope,
         width: innerWidth, height: innerHeight, device: input.device, range: this.range,

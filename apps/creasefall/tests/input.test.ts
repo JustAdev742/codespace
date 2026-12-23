@@ -87,4 +87,61 @@ describe('input', () => {
     locked = null; send('pointerlockchange');
     expect(paused).toBe(1);
   });
+
+  describe('by touch', () => {
+    const buttons = (): number => input.take().buttons;
+
+    it('a tap on the fire button fires exactly once', () => {
+      input.virtual('fire', true); input.virtual('fire', false);
+      expect(input.device).toBe('touch');
+      expect(buttons() & Button.Fire).toBeTruthy();
+      expect(buttons() & Button.Fire).toBe(0);
+    });
+
+    it('the left thumb walks, and runs when pushed past the rim', () => {
+      input.virtual('fire', true); input.virtual('fire', false);
+      input.stickMove(0, -1, false);
+      let c = input.take();
+      expect(c.moveY).toBe(1); expect(c.buttons & Button.Sprint).toBe(0);
+      input.stickMove(0.5, -0.8, true);
+      c = input.take();
+      expect(c.moveX).toBeCloseTo(0.5, 6); expect(c.buttons & Button.Sprint).toBeTruthy();
+      input.stickMove(0, 0, false);
+      expect(input.take().moveY).toBe(0);
+    });
+
+    it('drags turn the view the way the thumb goes', () => {
+      input.drag(100, -50);
+      const c = input.take();
+      expect(c.lookYaw).toBeLessThan(0); expect(c.lookPitch).toBeGreaterThan(0);
+    });
+
+    it('aim and crouch stay on after a tap, whatever the keyboard is set to', () => {
+      settings.toggleAim = settings.toggleCrouch = false;
+      for (const [a, bit] of [['aim', Button.Aim], ['crouch', Button.Crouch]] as const) {
+        input.virtual(a, true); input.virtual(a, false);
+        buttons();
+        expect(buttons() & bit).toBeTruthy();
+        input.virtual(a, true); input.virtual(a, false);
+        buttons();
+        expect(buttons() & bit).toBe(0);
+      }
+    });
+
+    it('jumping stands up from a crouch', () => {
+      input.virtual('crouch', true); input.virtual('crouch', false); buttons();
+      input.virtual('jump', true); input.virtual('jump', false); buttons();
+      expect(buttons() & Button.Crouch).toBe(0);
+    });
+
+    it('fires by itself only when asked to, and only on somebody', () => {
+      input.virtual('jump', true); input.virtual('jump', false); buttons(); buttons();
+      input.onTarget = true;
+      expect(buttons() & Button.Fire).toBe(0);
+      settings.autoFire = true;
+      expect(buttons() & Button.Fire).toBeTruthy();
+      input.onTarget = false;
+      expect(buttons() & Button.Fire).toBe(0);
+    });
+  });
 });

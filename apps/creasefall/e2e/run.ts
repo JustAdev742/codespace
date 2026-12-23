@@ -316,6 +316,60 @@ async function journey(s: Session, backend: string, query: string): Promise<void
 }
 
 /** Counts what a frame costs at full quality and 1080p. Drawing speed is left out: there is no graphics card here. */
+/** Plays on a phone-sized touch screen. Taps are the browser's own; several fingers at once are pointer events. */
+async function thumbs(s: Session): Promise<void> {
+  const { page } = s;
+  const centre = (sel: string): Promise<[number, number]> => page.evaluate((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] as [number, number]; }, sel);
+  const finger = (type: string, id: number, x = 0, y = 0): Promise<void> => page.evaluate(([t, i, a, b]) => {
+    const held = ((globalThis as unknown as { fingers?: Map<number, Element> }).fingers ??= new Map());
+    if (t === 'pointerdown') held.set(i, document.elementFromPoint(a, b)!);
+    held.get(i)!.dispatchEvent(new PointerEvent(t, { pointerId: i, pointerType: 'touch', clientX: a, clientY: b, bubbles: true, cancelable: true }));
+  }, [type, id, x, y] as [string, number, number, number]);
+  const tap = async (sel: string): Promise<void> => { const [x, y] = await centre(sel); await page.touchscreen.tap(x, y); await page.waitForTimeout(60); };
+  const view = (): Promise<{ yaw: number; pitch: number; sprint: boolean; crouch: boolean; ads: number }> => page.evaluate(() => { const f = creasefall.player; return { yaw: f.yaw, pitch: f.pitch, sprint: f.sprinting, crouch: f.crouched, ads: f.ads }; });
+
+  await s.open('webgl&q=low&fixed');
+  await s.check('one tap from the title to playing', async () => {
+    await tap('.card.main'); await s.advance(80);
+    expect((await s.state()).state === 'playing', 'not playing');
+    expect(await page.isVisible('.tb-fire') && await page.isVisible('.tb-jump'), 'no buttons');
+  });
+  await s.check('one thumb runs while the other looks and fires', async () => {
+    await s.place(3, 2, 20, 0);
+    const a = await s.state(), v = await view(), [fx, fy] = await centre('.tb-fire');
+    await finger('pointerdown', 1, 150, 250); await finger('pointermove', 1, 150, 180); await s.advance(24);
+    expect((await view()).sprint, 'not sprinting');
+    await finger('pointerdown', 2, fx, fy); await s.advance(1);
+    expect((await s.state()).mag === a.mag - 1, 'the shot did not leave on the first frame');
+    await finger('pointermove', 2, fx - 60, fy - 10); await s.advance(8);
+    await finger('pointerup', 2); await finger('pointerup', 1); await s.advance(20);
+    const b = await s.state(), w = await view();
+    expect(a.z - b.z > 2, `moved ${(a.z - b.z).toFixed(1)} m`);
+    expect(w.yaw - v.yaw > 0.2 && w.pitch > v.pitch, 'dragging the fire button did not turn the view');
+  });
+  await s.check('tapping aims, slides, swaps weapons and uses things', async () => {
+    await tap('.tb-aim'); await s.advance(30); expect((await view()).ads === 1, 'not aiming');
+    await tap('.tb-aim'); await s.advance(30); expect((await view()).ads === 0, 'still aiming');
+    await tap('[data-slot="2"]'); await s.advance(40); expect((await s.state()).weapon === 'punch', `holding ${(await s.state()).weapon}`);
+    await s.place(-20, 2, 22, 1.3); await finger('pointerdown', 1, 150, 250); await finger('pointermove', 1, 150, 180); await s.advance(24);
+    const [cx, cy] = await centre('.tb-crouch'); await finger('pointerdown', 2, cx, cy); await s.advance(2); await finger('pointerup', 2); await s.advance(3);
+    expect((await s.state()).motion === 'slide', 'no slide');
+    await s.advance(80); expect((await view()).sprint, 'did not run on after the slide');
+    await finger('pointerup', 1);
+    await s.place(3.4, 2, -1.6, 0); await s.advance(20);
+    await s.shot('touch'); await tap('.prompt'); await s.advance(3);
+    expect(await page.evaluate(() => creasefall.mode.drill.running), 'the prompt did nothing');
+    expect(await page.evaluate(() => creasefall.input.device === 'touch'), 'the browser invented a mouse');
+  });
+  await s.check('pauses with a tap and offers touch settings', async () => {
+    await tap('.tb-pause'); await s.advance(1);
+    expect((await s.state()).state === 'paused', 'not paused');
+    await tap('.menus nav .card:nth-child(2)'); await page.click('role=tab[name="Touch"]');
+    expect(await page.isVisible('#set-touchSensitivity'), 'no touch settings');
+  });
+  await s.check('no errors or warnings in the console', async () => { expect(s.errors.length === 0, s.errors.join(' | ')); });
+}
+
 async function measure(browser: Browser): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
@@ -345,22 +399,26 @@ const server = await serve();
 const browsers = await Promise.all([launch(), launch()]);
 let failed = 0;
 try {
-  const make = async (b: Browser, label: string): Promise<Session> => {
-    const page = await b.newPage({ viewport: { width: 640, height: 360 } });
+  const make = async (b: Browser, label: string, phone = false): Promise<Session> => {
+    const page = await b.newPage(phone ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 640, height: 360 } });
     await page.addInitScript(INIT);
     return new Session(page, label);
   };
   const [gpu, gl] = [await make(browsers[0]!, 'webgpu'), await make(browsers[1]!, 'webgl2')];
+  let touch: Session | null = null;
   if (only !== 'measure') {
-    await Promise.all([journey(gpu, 'WebGPU', 'q=low&fixed'), journey(gl, 'WebGL 2', 'webgl&q=low&fixed')]);
-    failed = [...gpu.results, ...gl.results].filter((r) => !r.ok).length;
+    touch = await make(browsers[1]!, 'touch', true);
+    const phone = thumbs(touch);
+    if (only === 'touch') await phone;
+    else await Promise.all([journey(gpu, 'WebGPU', 'q=low&fixed'), phone.then(() => journey(gl, 'WebGL 2', 'webgl&q=low&fixed'))]);
+    failed = [...gpu.results, ...gl.results, ...touch!.results].filter((r) => !r.ok).length;
   }
-  const cost = only === 'play' ? null : await measure(browsers[0]!);
+  const cost = only && only !== 'measure' ? null : await measure(browsers[0]!);
   if (cost) console.log('\ncost at 1920x1080, high quality:', JSON.stringify(cost, null, 1));
   const save = (part: string, data: object): void => writeFileSync(`${OUT}report-${part}.json`, JSON.stringify({ when: new Date().toISOString(), ...data }, null, 2));
-  if (only !== 'measure') save('play', { webgpu: gpu.results, webgl2: gl.results });
+  if (!only || only === 'play') save('play', { webgpu: gpu.results, webgl2: gl.results, touch: touch!.results });
   if (cost) save('measure', { cost });
-  if (only !== 'measure') console.log(`\n${gpu.results.length + gl.results.length - failed} passed, ${failed} failed, ${Math.round((Date.now() - started) / 1000)} s`);
+  if (only !== 'measure') console.log(`\n${gpu.results.length + gl.results.length + touch!.results.length - failed} passed, ${failed} failed, ${Math.round((Date.now() - started) / 1000)} s`);
 } finally {
   await Promise.all(browsers.map((b) => b.close()));
   if (server.pid) try { process.kill(-server.pid); } catch { /* already gone */ }

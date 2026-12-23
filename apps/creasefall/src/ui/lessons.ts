@@ -2,7 +2,10 @@ import type { Fighter } from '../sim/fighter.ts';
 import type { SimEvent } from '../sim/types.ts';
 import type { Action, Records, Settings } from '../game/settings.ts';
 import { inputName, saveRecords } from '../game/settings.ts';
+import type { Device } from '../input/input.ts';
 import { h, replay } from './dom.ts';
+import { sign } from './glyphs.ts';
+import type { Sign } from './glyphs.ts';
 
 interface Lesson {
   id: string;
@@ -10,19 +13,20 @@ interface Lesson {
   /** Words with {action} placeholders, filled with whatever the player has bound. */
   text: string;
   pad?: string;
+  touch?: string;
   done(ev: SimEvent | null, f: Fighter, dt: number, memo: { t: number }): boolean;
 }
 
 const LESSONS: readonly Lesson[] = [
-  { id: 'walk', title: 'Stretch your legs', text: '{forward} {left} {back} {right} to walk. The mouse looks around.', pad: 'Left stick to walk. Right stick to look around.',
+  { id: 'walk', title: 'Stretch your legs', text: '{forward} {left} {back} {right} to walk. The mouse looks around.', pad: 'Left stick to walk. Right stick to look around.', touch: 'Left thumb walks, right thumb looks. Push further forward to run.',
     done: (_, f, dt, m) => (m.t += Math.hypot(f.vel.x, f.vel.z) * dt) > 5 },
-  { id: 'shoot', title: 'Shoot a practice figure', text: '{fire} fires. Hold {aim} first for a steadier shot. They wait beyond the counters.',
+  { id: 'shoot', title: 'Shoot a practice figure', text: '{fire} fires. Hold {aim} first for a steadier shot. They wait beyond the counters.', touch: '{fire} fires, and turns the view when you drag it. {aim} steadies the shot.',
     done: (ev, f) => ev?.type === 'damage' && ev.source === f.id && ev.target !== f.id },
-  { id: 'swap', title: 'Try another weapon', text: '{slot1} to {slot5} or the wheel. Each has its own range and kick.', pad: '{prev} and {next} change weapons. Each has its own range and kick.',
+  { id: 'swap', title: 'Try another weapon', text: '{slot1} to {slot5} or the wheel. Each has its own range and kick.', pad: '{prev} and {next} change weapons. Each has its own range and kick.', touch: 'Tap one at the bottom of the screen. Each has its own range and kick.',
     done: (ev, f) => ev?.type === 'equip' && ev.fighter === f.id },
   { id: 'reload', title: 'Reload before you need to', text: '{reload} reloads.',
     done: (ev, f) => ev?.type === 'reload' && ev.fighter === f.id && (ev.phase === 'start') },
-  { id: 'slide', title: 'Slide', text: 'Hold {sprint} to sprint, then press {crouch}. You keep your speed and make a small target.', pad: 'Click {sprint} to sprint, then press {crouch}. You keep your speed and make a small target.',
+  { id: 'slide', title: 'Slide', text: 'Hold {sprint} to sprint, then press {crouch}. You keep your speed and make a small target.', pad: 'Click {sprint} to sprint, then press {crouch}. You keep your speed and make a small target.', touch: 'Push the left thumb forward to run, then tap {crouch}. You keep your speed and make a small target.',
     done: (ev, f) => ev?.type === 'slide' && ev.fighter === f.id },
   { id: 'climb', title: 'Climb', text: 'Run at a wall and press {jump}. Anything you can reach, you can pull yourself onto.',
     done: (ev, f) => ev?.type === 'mantle' && ev.fighter === f.id },
@@ -43,7 +47,7 @@ export class Lessons {
   private current: Lesson | null = null;
   private memo = { t: 0 };
   private leave = 0;
-  private device: 'keys' | 'pad' = 'keys';
+  private device: Device = 'keys';
 
   constructor(settings: Settings, records: Records) {
     this.settings = settings; this.records = records;
@@ -64,17 +68,19 @@ export class Lessons {
   }
 
   /** Rewrites the card; call when bindings or the input device change. */
-  render(device: 'keys' | 'pad'): void {
+  render(device: Device): void {
     this.device = device;
     const l = this.current;
     this.root.hidden = !l || !this.settings.lessons;
     if (!l) return;
     this.title.textContent = l.title;
     this.text.replaceChildren();
-    const words = device === 'pad' && l.pad ? l.pad : l.text;
+    const words = (device === 'pad' ? l.pad : device === 'touch' ? l.touch : undefined) ?? l.text;
     for (const part of words.split(/(\{\w+\})/)) {
       if (!part.startsWith('{')) { this.text.append(part); continue; }
-      const b = this.settings.bindings[part.slice(1, -1) as Action];
+      const action = part.slice(1, -1) as Action;
+      if (device === 'touch') { this.text.append(h('kbd', { class: 'finger', role: 'img', 'aria-label': action }, sign(action as Sign))); continue; }
+      const b = this.settings.bindings[action];
       this.text.append(h('kbd', {}, inputName(device === 'pad' ? b[2] : b[0] || b[1]) || 'Not set'));
     }
     this.pips.replaceChildren(...LESSONS.map((x) => h('i', { class: this.records.lessons.includes(x.id) ? 'full' : x === l ? 'now' : '' })));

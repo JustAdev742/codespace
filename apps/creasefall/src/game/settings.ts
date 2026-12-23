@@ -29,6 +29,11 @@ export interface Settings {
   sensitivity: number;
   aimSensitivity: number;
   padSensitivity: number;
+  touchSensitivity: number;
+  /** Scale of the buttons on a touch screen. */
+  touchSize: number;
+  /** Touch only: fire while the crosshair covers somebody. */
+  autoFire: boolean;
   invertY: boolean;
   aimSlowdown: boolean;
   swapSticks: boolean;
@@ -52,7 +57,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  sensitivity: 1, aimSensitivity: 1, padSensitivity: 1, invertY: false, aimSlowdown: true, swapSticks: false,
+  sensitivity: 1, aimSensitivity: 1, padSensitivity: 1, touchSensitivity: 1, touchSize: 1, autoFire: false, invertY: false, aimSlowdown: true, swapSticks: false,
   toggleAim: false, toggleCrouch: false, toggleSprint: false,
   master: 0.8, effects: 1, music: 0.6, ambience: 0.7, interfaceVolume: 0.8,
   quality: 'auto', dynamicResolution: true, fov: 62,
@@ -96,6 +101,7 @@ export function sanitize(saved: Record<string, unknown>): Settings {
   const s = out as unknown as Settings;
   const range = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
   s.sensitivity = range(s.sensitivity, 0.1, 5); s.aimSensitivity = range(s.aimSensitivity, 0.1, 3); s.padSensitivity = range(s.padSensitivity, 0.2, 3);
+  s.touchSensitivity = range(s.touchSensitivity, 0.2, 3); s.touchSize = range(s.touchSize, 0.75, 1.4);
   s.fov = range(s.fov, 50, 80); s.shake = range(s.shake, 0, 1);
   for (const k of ['master', 'effects', 'music', 'ambience', 'interfaceVolume'] as const) s[k] = range(s[k], 0, 1);
   if (!['auto', 'low', 'medium', 'high'].includes(s.quality)) s.quality = 'auto';

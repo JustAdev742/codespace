@@ -13,13 +13,14 @@ import type { SimEvent } from '../sim/types.ts';
 import { currentSpreadDeg } from '../sim/weapons.ts';
 import { GROUND, YARD } from '../sim/yard.ts';
 import type { YardMode } from '../sim/yardMode.ts';
+import type { Device } from '../input/input.ts';
 import { Flag, Slot, Style, h, replay, svg } from './dom.ts';
 import { weaponIcon } from './icons.ts';
 
 export interface HudFrame {
   sim: Sim; mode: YardMode; f: Fighter; alpha: number; dt: number; camera: Camera;
   yaw: number; pitch: number; fov: number; scope: number; width: number; height: number;
-  device: 'keys' | 'pad'; range: number;
+  device: Device; range: number;
 }
 
 const v = new V3();
@@ -43,7 +44,7 @@ export class Hud {
   private readonly tabs: Array<{ el: HTMLElement; img: HTMLImageElement; on: Flag; key: Slot; shown: string }> = [];
   private readonly cross: HTMLElement; private readonly crossGap: Style; private readonly crossOff: Flag; private kind = '';
   private readonly marker: HTMLElement;
-  private readonly prompt: HTMLElement; private readonly promptKey: Slot; private readonly promptText: Slot; private readonly promptOn: Flag;
+  private readonly prompt: HTMLElement; private readonly promptKey: Slot; private readonly promptBox: HTMLElement; private readonly promptText: Slot; private readonly promptOn: Flag;
   private readonly plane: Style; private readonly planeOn: Flag;
   private readonly slip: HTMLElement; private readonly slipOn: Flag; private readonly slipTitle: Slot; private readonly slipBig: Slot; private readonly slipSmall: Slot;
   private readonly scope: Style; private readonly scopeRange: Slot; private readonly drops: Style[] = [];
@@ -81,6 +82,7 @@ export class Hud {
     for (let i = 0; i < 5; i++) {
       const img = h('img', { alt: '', draggable: false }), key = el('tab-key');
       const tab = el('tab', img, key);
+      tab.dataset.slot = String(i);
       tabs.append(tab);
       this.tabs.push({ el: tab, img, on: new Flag(tab, 'on'), key: s(key), shown: '' });
     }
@@ -92,6 +94,8 @@ export class Hud {
 
     const pk = el('key'), pt = el('prompt-text');
     this.prompt = el('prompt sheet', pk, pt);
+    this.prompt.dataset.do = 'interact';
+    this.promptBox = pk;
     this.promptKey = s(pk); this.promptText = s(pt); this.promptOn = new Flag(this.prompt, 'on');
 
     const wing = svg('svg', { viewBox: '0 0 120 26', 'aria-hidden': 'true' }, svg('path', { d: 'M4 20 L60 5 L116 20', class: 'plane-back' }), svg('path', { d: 'M4 20 L60 5 L116 20', class: 'plane-left', pathLength: 100 }));
@@ -137,7 +141,7 @@ export class Hud {
     this.root = el('hud', bleed, scope, this.numLayer, arrowSvg as unknown as Node, way, this.cross, this.marker, plane, this.prompt, this.slip, vitals, weapon, this.card, this.live);
   }
 
-  private keyFor(a: Action, device: 'keys' | 'pad'): string {
+  private keyFor(a: Action, device: Device): string {
     const b = this.settings.bindings[a];
     return inputName(device === 'pad' ? b[2] : b[0] || b[1]) || 'Not set';
   }
@@ -244,7 +248,10 @@ export class Hud {
     // Out of the way while aiming; the binding still works.
     const it = f.alive && f.ads < 0.3 ? sim.nearestInteractable(f) : null;
     this.promptOn.set(it !== null);
-    if (it) { this.promptKey.set(this.keyFor('interact', o.device)); this.promptText.set(it.label); }
+    if (it) {
+      this.promptBox.hidden = o.device === 'touch';
+      this.promptKey.set(this.keyFor('interact', o.device)); this.promptText.set(it.label);
+    }
 
     const gliding = f.motion === 'glide';
     this.planeOn.set(gliding);
@@ -276,7 +283,7 @@ export class Hud {
       t.on.set(i === f.active);
       const shown = w ? `${w.id}${w.rarity}` : '';
       if (t.shown !== shown) { t.shown = shown; t.img.src = w ? weaponIcon(w.id, w.rarity) : ''; t.el.dataset.rarity = w ? String(w.rarity) : ''; }
-      t.key.set(o.device === 'pad' ? '' : inputName(this.settings.bindings[`slot${i + 1}` as Action][0]));
+      t.key.set(o.device !== 'keys' ? '' : inputName(this.settings.bindings[`slot${i + 1}` as Action][0]));
     });
     const w = f.weapon;
     if (!w) return;
