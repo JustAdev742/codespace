@@ -71,6 +71,8 @@ export class Pose {
   gripR = 0;
   /** Multiplies every spring. */
   snap = 1;
+  /** 1 is curled up with the coat pulled round the knees. */
+  tuck = 0;
   private readonly h: number;
   private readonly s: number;
 
@@ -148,6 +150,8 @@ export interface Style {
   sway: number;
   wide: number;
   toes: number;
+  /** How far the long end of a hood hangs down from the way it was made, at its root and at its middle. */
+  tail?: readonly [number, number];
 }
 
 interface Foot {
@@ -221,6 +225,8 @@ export class Body {
   private bob = 0;
   private sway = 0;
   private twist = 0;
+  /** How far the coat is wrapped round. */
+  private wrap = 0;
   private started = false;
   /** Pendulums: four coat corners and two lengths of hood, each swinging two ways. */
   private readonly hang = new Float32Array(12);
@@ -699,6 +705,8 @@ export class Body {
       const d = a3.set(0, -1, 0).applyQuaternion(Q[b] as THREE.Quaternion).applyQuaternion(q2.copy(Q[BONE.hips] as THREE.Quaternion).invert());
       return { p: Math.atan2(d.z, -d.y), r: Math.atan2(d.x, -d.y) };
     };
+    this.wrap += (this.pose.tuck - this.wrap) * (dt > 0 ? 1 - Math.exp(-dt * 26) : 1);
+    const wrapped = this.wrap;
     const kl = knee(BONE.thighL);
     const kr = knee(BONE.thighR);
     // Forward swing is a negative turn about x.
@@ -710,8 +718,10 @@ export class Body {
       if (front) p = Math.max(p, k.p * 0.92 + 0.03);
       else p = Math.min(p, k.p * 0.75 - 0.02);
       p = clamp(p, front ? -0.2 : -1.35, front ? 1.35 : 0.25);
-      const r = clamp(lx * 0.05 + side * flare * 0.8 + k.r * 0.35 * (front ? 1 : 0.4), -0.8, 0.8);
-      const pp = swing(i, p, front ? 5.2 : 3, front ? 0.62 : 0.4);
+      p = lerp(p, front ? 1.75 : 1.02, wrapped);
+      const r = lerp(clamp(lx * 0.05 + side * flare * 0.8 + k.r * 0.35 * (front ? 1 : 0.4), -0.8, 0.8), -side * 0.22, wrapped);
+      const quick = 1 + wrapped * 1.6;
+      const pp = swing(i, p, (front ? 5.2 : 3) * quick, front ? 0.62 : 0.4 + wrapped * 0.4);
       const rr = swing(i + 1, r, 2.8, 0.4);
       this.child(b, BONE.hips, q1.setFromEuler(euler.set(-pp, 0, rr, 'XYZ')));
     };
@@ -722,10 +732,11 @@ export class Body {
     // The long end of a hood: streams behind, slaps round on a stop.
     const tp = swing(8, clamp(-lz * 0.1 - fall * 0.09, -0.25, 1.25), 2.1, 0.3);
     const tr = swing(9, clamp(lx * 0.075, -0.8, 0.8), 1.9, 0.28);
-    this.child(BONE.tail, BONE.head, q1.setFromEuler(euler.set(tp * 0.6, 0, tr * 0.6, 'XYZ')));
+    const [root, bend] = this.style.tail ?? [0, 0];
+    this.child(BONE.tail, BONE.head, q1.setFromEuler(euler.set(tp * 0.6 - root, 0, tr * 0.6, 'XYZ')));
     const tp2 = swing(10, clamp(tp * 1.15 + fall * -0.05, -0.5, 1.45), 1.6, 0.26);
     const tr2 = swing(11, tr * 1.2, 1.5, 0.26);
-    this.child(BONE.tail2, BONE.tail, q1.setFromEuler(euler.set(tp2 * 0.8, 0, tr2 * 0.8, 'XYZ')));
+    this.child(BONE.tail2, BONE.tail, q1.setFromEuler(euler.set(tp2 * 0.8 - bend, 0, tr2 * 0.8, 'XYZ')));
     void P;
   }
 

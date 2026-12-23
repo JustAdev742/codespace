@@ -355,8 +355,8 @@ export class FieldSet {
     g.add(new THREE.HemisphereLight('#4c5f9e', '#33241a', 0.62));
 
     night.uMoonDir.value.copy(MOON_DIR);
-    this.bon = pile(0, 0.02, 0, 1.0, 3.0, 13);
-    g.add(this.flames.mesh);
+    this.bon = pile(0, 0.02, 0, 1.0, 3.3, 14);
+    g.add(this.flames.mesh, this.flames.solid);
     this.embers = motes({ count: 90, life: 3.4, rise: 1.7, spread: 0.7, size: 0.026, color: new THREE.Color(9, 3.2, 0.7) }, new THREE.Vector3(0, 1.1, 0));
     this.smoke = motes({ count: 26, life: 6, rise: 1.15, spread: 0.4, size: 0.95, color: new THREE.Color('#1b1b26'), smoke: true }, new THREE.Vector3(0, 2.2, 0));
     g.add(...out([this.embers, this.smoke]));

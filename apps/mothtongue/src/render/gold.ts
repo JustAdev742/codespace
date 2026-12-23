@@ -329,7 +329,8 @@ export class Gold {
       // Never smaller than can be made out, never so big it hides the person it is for.
       const wide = clamp(d * 0.062, 0.42, 1.25) * (1 - 0.25 * smooth((3.4 - near) / 2));
       const up = 2.25 + wide * 0.62 + 0.06 * Math.sin(this.t * 1.7 + t.pos.z * 3);
-      const gone = smooth((2.6 - near) / 1.2);
+      // Out of the way when she is under it, and when it would hang right in front of whoever is looking.
+      const gone = Math.max(smooth((2.6 - near) / 1.2), smooth((4.6 - d) / 1.3));
       t.up += (up - t.up) * (1 - Math.exp(-dt * (t.age < 0.1 ? 60 : 8)));
       const yaw = Math.atan2(cam.x - t.pos.x, cam.z - t.pos.z) + 0.1 * Math.sin(this.t * 1.1 + t.pos.x);
       const e = new THREE.Euler(-0.05 + 0.05 * Math.sin(this.t * 1.9), yaw, 0.045 * Math.sin(this.t * 1.4 + t.pos.x), 'YXZ');

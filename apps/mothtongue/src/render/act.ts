@@ -141,6 +141,7 @@ export class FolkActor {
     b.gaze.set(h.pos.x, h.pos.y + 1.45 + tall, h.pos.z);
 
     q.snap = 1;
+    q.tuck = 0;
     q.planted();
     q.tumble(this.spin);
     q.carry(1);
@@ -519,7 +520,7 @@ export class FolkActor {
 
 // ------------------------------------------------------------------ her
 
-const HERO_STYLE: Style = { walk: 1.35, run: 2.9, lift: 1, bounce: 1.15, sway: 0.8, wide: 1.15, toes: 0.16 };
+const HERO_STYLE: Style = { walk: 1.35, run: 2.9, lift: 1, bounce: 1.15, sway: 0.8, wide: 1.15, toes: 0.16, tail: [0.62, 0.72] };
 
 /** How she holds herself while each lie is being looked for, and afterwards. */
 function strikeAttitude(q: Pose, cry: CryId | null, t: number, st: number): void {
@@ -587,6 +588,11 @@ const S2 = new THREE.Vector3(-0.1, 0.99, 0);
 const FWD = new THREE.Vector3(0, 0, 1);
 const tmp = new THREE.Vector3();
 
+/** The Tongue hangs down across her back, and lies straight across it when she rolls. */
+const SLUNG = new THREE.Vector3(-0.2, 1.42, -0.29);
+const FLAT = new THREE.Vector3(-0.46, 1.2, -0.28);
+const slung = (flat: number): THREE.Quaternion => new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0, Math.PI + lerp(0.62, 1.5, flat)));
+
 export class HeroActor {
   readonly body: Body;
   readonly face = new Face(1);
@@ -597,6 +603,7 @@ export class HeroActor {
   private dropped = false;
   private look = 0;
   private ringing = 0;
+  private lay = 0;
   /** 0 when she is altogether crows. */
   solid = 1;
   landed = false;
@@ -607,7 +614,7 @@ export class HeroActor {
 
   constructor(made: Puppet, mat: THREE.Material, layer: number) {
     this.body = new Body(made, mat, HERO_STYLE, layer);
-    this.body.sling = { bone: BONE.chest, at: new THREE.Vector3(-0.2, 1.42, -0.29), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0, Math.PI + 0.62)) };
+    this.body.sling = { bone: BONE.chest, at: SLUNG.clone(), q: slung(0) };
   }
 
   update(world: World, h: Hero, at: { x: number; y: number; z: number }, yaw: number, dt: number, wind: THREE.Vector3): void {
@@ -748,17 +755,19 @@ export class HeroActor {
           q.handL(0.42, 0.82, 0.3, 0.5);
           q.handR(-0.42, 0.82, 0.3, 0.5);
         } else {
-          // Heels over head, coat and all.
-          const a = TURN * smooth(clamp(k * 1.12, 0, 1));
-          q.tumble(this.spin + a, -0.24 * hump(k, 0, 1), 0);
+          // Chin in, knees up, coat pulled round: over she goes like a dropped bundle.
+          const a = TURN * smooth(clamp((k - 0.02) / 0.88, 0, 1));
+          const ball = ramp(k, -0.04, 0.2) * (1 - ramp(k, 0.68, 0.98));
+          const up = hump(k, 0.62, 1.1);
+          q.tuck = ball;
+          q.tumble(this.spin + a, -0.32 * ball, 0);
           b.x[CHANNEL.tumble] = this.spin + a;
-          q.hips(0, -0.06 * hump(k, 0, 1), 0, 0.2 * hump(k, 0, 1));
-          q.spine(0.95 * hump(k, -0.12, 1.12));
-          q.head(0.7 * hump(k, 0, 1), 0);
-          q.handL(0.16, 0.7, 0.3, 0.2);
-          q.handR(-0.16, 0.7, 0.3, 0.2);
-          if (k > 0.1 && k < 0.88) q.feet(0.11, 0.36, 0.2, -0.11, 0.32, 0.24);
-          if (k >= 1) this.spin += 0;
+          q.hips(0, -0.15 * ball - 0.1 * up, -0.2 * ball, 0.1 + 0.4 * ball);
+          q.spine(0.16 + 1.1 * ball);
+          q.head(1.9 * ball, 0);
+          q.handL(lerp(0.36, 0.17, ball), lerp(0.7, 0.44, ball), 0.32, 0.2);
+          q.handR(lerp(-0.36, -0.17, ball), lerp(0.7, 0.44, ball), 0.32, 0.2);
+          if (k < 0.8) q.feet(0.1, 0.29, 0.16, -0.1, 0.27, 0.2);
         }
         break;
       }
@@ -992,6 +1001,11 @@ export class HeroActor {
 
     if (cry && h.state === 'move' && strength < 1) q.shrug(0.2);
     q.carry(carry);
+    this.lay += (q.tuck - this.lay) * (1 - Math.exp(-dt * 24));
+    if (b.sling) {
+      b.sling.q.copy(slung(this.lay));
+      b.sling.at.lerpVectors(SLUNG, FLAT, this.lay);
+    }
     this.face.apply(q, dt, wide, gape, brow);
     b.stride(dt, at, yaw, h.vel.x, h.vel.z);
     // Her feet fall when the simulation says they do.

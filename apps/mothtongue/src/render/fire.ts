@@ -20,12 +20,15 @@ const NOISE = /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2DArray uStuff;
 float brush(vec2 p) { return texture(uStuff, vec3(p, ${LAYER.brush.toFixed(1)})).z; }
-float lick(vec2 p) { return texture(uStuff, vec3(p, ${LAYER.felt.toFixed(1)})).z; }
+// Felt with the hairs smoothed off it: broad shapes with clean edges, as if cut out with scissors.
+float lick(vec2 p) { return (textureLod(uStuff, vec3(p, ${LAYER.felt.toFixed(1)}), 3.0).z - 0.5) * 1.5 + 0.5; }
 `;
 
 /** Several flames in one draw. */
 export class Flames {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  /** The same shapes again, only to say how far away they are, so that the lens focuses on the fire and not on the sky behind it. */
+  readonly solid: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   /** 0 out, 1 burning well. */
   readonly level = { value: 1 };
   private readonly at: THREE.InstancedBufferAttribute;
@@ -65,7 +68,10 @@ void main() {
   vec3 c = aAt.xyz;
   vec3 look = normalize(vec3(cameraPosition.x - c.x, 0.0, cameraPosition.z - c.z));
   vec3 side = vec3(look.z, 0.0, -look.x);
-  float h = aSize.y * (0.25 + 0.75 * uLevel);
+  float h = aSize.y * (0.25 + 0.75 * uLevel) * 1.42;
+  // Each one is a little taller or shorter every time it is cut.
+  float beat = floor(uTime * 12.0 + aAt.w * 7.0);
+  h *= 0.9 + 0.13 * sin(beat * 0.83 + aAt.w * 11.0) + 0.07 * sin(beat * 2.1 + aAt.w * 5.0);
   vec3 p = c + side * position.x * aSize.x + vec3(0.0, position.y * h, 0.0);
   float bend = position.y * position.y;
   p += uWind * bend * h * 0.34;
@@ -83,18 +89,25 @@ void main() {
   float t = beat / 12.0;
   float y = vUv.y;
   vec2 q = vec2(vUv.x * 0.16 + vSeed.x * 3.17, y * 0.3 - t * 0.62 - vSeed.x);
-  float n = lick(q) * 0.62 + lick(q * 2.3 + 0.4) * 0.38;
+  float n = lick(q) * 0.7 + lick(q * 2.1 + 0.4) * 0.3;
   float sway = (lick(vec2(vSeed.x + t * 0.21, y * 0.12 - t * 0.4)) - 0.5) * 1.15 * y;
   float x = abs(vUv.x + sway);
-  // Fat at the hip, tapering to a torn tip.
-  float shape = 0.86 * pow(1.0 - y, 0.62) * smoothstep(-0.06, 0.16, y) + 0.04;
-  float tear = (n - 0.5) * (0.5 + 1.35 * y);
-  float d = shape + tear - x - (1.0 - uLevel) * 0.5;
+  // Fat at the hip, and leaner all the way up, so that every tip is a point.
+  float shape = (0.9 - 1.5 * pow(y, 1.45)) * smoothstep(-0.06, 0.14, y) + 0.02;
+  float tear = (n - 0.5) * (0.45 + 0.55 * y);
+  float comb = lick(vec2(vUv.x * 0.42 + vSeed.x * 1.31, y * 0.1 - t * 0.33 + vSeed.x));
+  tear += (comb - 0.5) * 1.5 * pow(y, 1.3);
+  float d = shape + tear - x - (1.0 - uLevel) * 0.5 - 0.7 * smoothstep(0.86, 1.0, y);
   float a0 = smoothstep(0.0, 0.05, d);
   if (a0 < 0.004) discard;
+#ifdef ONLY_DEPTH
+  if (a0 * smoothstep(0.0, 0.1, y) < 0.5) discard;
+  gl_FragColor = vec4(0.0);
+  return;
+#endif
   float a1 = smoothstep(0.17, 0.21, d + (n - 0.5) * 0.16);
-  float a2 = smoothstep(0.35, 0.39, d + (n - 0.5) * 0.24 - y * 0.1);
-  float a3 = smoothstep(0.52, 0.57, d + (n - 0.5) * 0.26 - y * 0.32);
+  float a2 = smoothstep(0.4, 0.44, d + (n - 0.5) * 0.24 - y * 0.12);
+  float a3 = smoothstep(0.64, 0.69, d + (n - 0.5) * 0.26 - y * 0.3);
   float paint = 0.7 + 0.55 * brush(vec2(vUv.x * 0.3 + vSeed.x, y * 0.5 - t * 0.4));
   vec3 c = vec3(0.5, 0.035, 0.016) * 0.9;
   c = mix(c, vec3(1.0, 0.13, 0.022) * 1.15, a1);
@@ -110,6 +123,14 @@ void main() {
     );
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
+    const only = this.mesh.material.clone();
+    only.uniforms = this.mesh.material.uniforms;
+    only.defines = { ONLY_DEPTH: '' };
+    only.colorWrite = false;
+    only.depthWrite = true;
+    this.solid = new THREE.Mesh(g, only);
+    this.solid.frustumCulled = false;
+    this.solid.renderOrder = 4.5;
   }
 
   set(list: readonly Tongue[]): void {
@@ -230,6 +251,6 @@ export function pile(x: number, y: number, z: number, r: number, h: number, n: n
     const a = i * 2.4 + seed;
     const d = r * Math.sqrt(i / n) * 0.86;
     const tall = h * (1 - (d / r) * 0.55) * (0.72 + 0.4 * hash(i + seed * 13 + 5));
-    return { x: x + Math.cos(a) * d, y: y + 0.02 + 0.1 * hash(i + 71), z: z + Math.sin(a) * d, w: tall * (0.36 + 0.16 * hash(i + 31)), h: tall, heat: 0.75 + 0.35 * hash(i + 17) };
+    return { x: x + Math.cos(a) * d, y: y + 0.02 + 0.1 * hash(i + 71), z: z + Math.sin(a) * d, w: tall * (0.3 + 0.14 * hash(i + 31)), h: tall, heat: 0.75 + 0.35 * hash(i + 17) };
   });
 }

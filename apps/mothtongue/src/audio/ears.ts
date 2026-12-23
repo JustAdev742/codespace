@@ -577,6 +577,8 @@ export class Ears {
       band.title(now + 0.6);
       this.start('linenOut', { gain: 0.36, bus: 'near' });
     } else if (stage === 'play' && was === 'stopped') this.start('linenOut', { gain: 0.2, rate: 1.35, bus: 'near' });
+    // Nobody had touched anything until just now, so there has been no music to carry on with.
+    else if (stage === 'play') band.title(now + 0.4);
     else if (stage === 'stopped') this.start('linenIn', { gain: 0.24, rate: 1.6, bus: 'near' });
   }
 
@@ -589,6 +591,7 @@ export class Ears {
     this.crier = -1;
     this.band.mood = 'plain';
     this.band.many = 0;
+    if (this.stage === 'stopped') this.band.title(this.now + 0.6);
   }
 
   /** Called every picture, after everything in it has happened. */
@@ -614,7 +617,10 @@ export class Ears {
       }
       const heat = clamp(close / 4 + (5 - (hero?.stitches ?? 5)) * 0.1 + (left < 5 ? 0.15 : 0), 0, 1);
       band.heat += (heat - band.heat) * Math.min(1, dt * 1.6);
-      if (stage === 'play' && world.phase === 'fight' && band.scene === 'title') band.fight(now);
+      if (stage === 'play' && band.scene === 'title') {
+        if (world.phase === 'fight') band.fight(now);
+        else if (world.phase === 'last') band.last(now);
+      }
 
       const fire = this.spot(0, 0, 7);
       const wind = clamp(0.5 + 1.1 * Math.max(world.wind.strength, 1 - Math.abs(now - this.gust - 0.7) / 1.5), 0, 1.6);

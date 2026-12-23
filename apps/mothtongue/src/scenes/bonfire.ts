@@ -16,7 +16,7 @@ import { flat, yawTo } from '../sim/vec.ts';
 
 declare global {
   interface Window {
-    stage?: { advance: (seconds: number, draw?: boolean) => string; world: World; eye: Eye; show: Show };
+    stage?: { advance: (seconds: number, draw?: boolean) => string; world: World; eye: Eye; show: Show; q: URLSearchParams };
   }
 }
 
@@ -155,6 +155,6 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
   if (q.has('yaw')) eye.yaw = Number(q.get('yaw'));
   if (q.has('pitch')) eye.pitch = Number(q.get('pitch'));
   const said = advance(DT);
-  window.stage = { advance, world, eye, show };
+  window.stage = { advance, world, eye, show, q };
   document.title = `ready ${said} ${Math.round(performance.now() - t0)}ms`;
 }

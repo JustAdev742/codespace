@@ -87,6 +87,7 @@ export class Show {
     r.info.autoReset = false;
     this.print = print;
     this.cam.aspect = w / h;
+    this.cam.updateProjectionMatrix();
     this.set = new FieldSet(cast.things);
     this.scene.add(this.set.group);
     const clay = paint({ key: 'puppet' });
