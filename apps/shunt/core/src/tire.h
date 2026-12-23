@@ -1,0 +1,116 @@
+// Tire model: flexible carcass + brush tread on a contact patch that is found by
+// probing the ground, so kerbs, edges, ruts, combined slip, relaxation length,
+// camber thrust, aligning torque and standstill all come from one mechanism.
+//
+// Structure (per tire):
+//   ground contact  three ribs across the tread, each with its own ground plane,
+//                   deflection and pressure distribution. On anything that is not
+//                   one plane, a fan of radial probes gives the enveloping
+//                   behaviour of a rolling tire over an edge.
+//   tread           per rib, 8 tread cells along the patch. Each holds a 2-D shear
+//                   deflection that is carried rearward with the tread (method of
+//                   characteristics, exact at any speed) and capped by friction.
+//   carcass         spring-mounted belt (longitudinal, lateral, yaw), which gives
+//                   relaxation length and the curvature of the cornering stiffness.
+//
+// Sources: H. B. Pacejka, "Tire and Vehicle Dynamics" 3rd ed., ch. 3 (brush model,
+// camber/turn slip) and ch. 9 (transient, enveloping); M. Guiggiani, "The Science
+// of Vehicle Dynamics", ch. 11 (brush with flexible carcass).
+#pragma once
+#include "world.h"
+
+namespace sh {
+
+struct TireDef {
+  float R0 = 0.32f, width = 0.225f, rimR = 0.216f;  // unloaded radius, section width, rim radius [m]
+  float crown = 0.9f;        // radius of the tread profile across the width [m]
+  float k1 = 190e3f;         // radial stiffness at zero deflection, nominal pressure [N/m]
+  float k2 = 1.2e6f;         // growth of radial stiffness [N/m^2]
+  float carcassShare = 0.14f;// part of the radial stiffness that remains with no air
+  float cz = 350;            // radial damping [N s/m]
+  float pNom = 230e3f;       // nominal gauge pressure, cold [Pa]
+  float patch = 0.60f;       // half patch length = patch * sqrt(2 R delta)
+  float cp = 13e6f;          // tread shear stiffness per length of patch, all ribs [N/m^2]
+  float kcx = 480e3f, kcy = 170e3f, kcz = 9000;  // carcass: longitudinal, lateral [N/m], yaw [N m/rad]
+  float ccx = 700, ccy = 500;   // carcass damping [N s/m]
+  float mu = 1.05f;          // peak friction on dry asphalt at the reference pressure
+  float slide = 0.68f;       // friction ratio at high sliding speed
+  float vSlide = 5.0f;       // sliding speed over which friction falls [m/s]
+  float loadSens = 0.16f;    // friction ~ (contact pressure / reference)^-loadSens
+  float pcRef = 250e3f;      // reference contact pressure [Pa]
+  float camberFactor = 0.6f; // part of spin camber the belt actually follows
+  float crr = 0.0105f;       // rolling resistance coefficient, warm, nominal pressure
+  float tread = 0.0075f;     // tread depth when new [m]
+  float wearRate = 2.2e-12f; // tread depth lost per joule of sliding on one rib [m/J]
+  float Topt = 75, Trange = 110;     // surface temperature for best grip, and tolerance [C]
+  float mass = 10.5f;        // tire only [kg]
+  float mudGrip = 0.0f;      // 0 road tread .. 1 aggressive off-road tread
+};
+
+// Persistent state (part of vehicle snapshots).
+struct alignas(16) TireState {
+  float u[3][2][8];          // tread deflection [rib][x,y][cell], cell 0 at the leading edge of forward motion
+  float ex, ey, psi;         // carcass deflection [m], [rad]
+  float Tsurf[3], Tcore, Tgas;  // temperatures [C]
+  float wear[3];             // tread depth lost [m]
+  float air;                 // fraction of nominal gas mass left (0 = flat)
+  float leak;                // fraction of gas lost per second
+  float a[3], Vr;            // last half patch lengths and transport speed
+  int32_t flags;             // kPuncture | kDebeaded | kRimContact
+  float rimDamage;           // accumulated rim bending energy [J]
+  float slipSpeed, slidePower;  // telemetry and effects
+};
+enum { kPuncture = 1, kDebeaded = 2, kRimContact = 4, kTireGone = 8 };
+
+struct RibContact {
+  bool on = false;
+  v3 p;                      // contact point relative to the hub centre
+  v3 n, fwd, lat;            // contact frame
+  float delta = 0, a = 0, kz = 0, load = 0;
+  float cap = 0;             // friction coefficient at zero sliding speed
+  float slideRatio = 1;      // high-speed sliding friction ratio
+  int surface = 0, body = -1;
+  v3 vg;                     // velocity of the ground (moving bodies)
+};
+
+// Everything recomputed each step.
+struct TireWork {
+  RibContact rib[3];
+  bool contact = false;
+  v3 n, fwd, lat, p;         // load-weighted averages
+  float Fz = 0, Fx = 0, Fy = 0, Mz = 0;
+  float R_l = 0.3f, R_e = 0.3f;
+  float rollRes = 0;         // rolling resistance torque capacity [N m]
+  float tanX = 0, capX = 0;    // slope of Fx with hub speed over one step, and its ceiling
+  float visX = 0, visY = 0;  // d(force)/d(velocity) for the implicit solver [N s/m]
+  float visN = 0;            // normal damping + stiffness*dt/2 [N s/m]
+  float omega = 0;           // spin used for the final force
+  v3 force, moment;          // on the wheel at the hub centre, world axes (moment excludes spin part)
+  float spinTorque = 0;      // about the axle, from the ground
+  float dTdw = 0;            // -d(spinTorque)/d(omega) [N m s/rad]
+  float slideW = 0;          // sliding power [W]
+  float slip[2] = {0, 0};    // patch slip velocity
+};
+
+struct TireInput {
+  float J = 1.2f;            // spin inertia of the wheel [kg m^2]
+  v3 hub;                    // hub centre relative to the vehicle origin, at mid-step
+  v3 axis;                   // spin axis, pointing to the vehicle's left
+  v3 down;                   // direction to look for ground, roughly the chassis' down
+  v3 vel, angvel;            // of the wheel carrier
+  float dt;
+};
+
+void tireInit(const TireDef&, TireState&, float ambient);
+float tirePressure(const TireDef&, const TireState&, float ambient);  // gauge [Pa]
+// Phase 1: ground contact, loads, friction limits.
+void tireContact(const TireDef&, TireState&, const TireInput&, const World&, const TriSoup&, d3 origin, TireWork&);
+// Phase 2: carry the tread through the patch and predict the spin torque and its slope.
+void tirePredict(const TireDef&, TireState&, const TireInput&, float omega, TireWork&);
+// Phase 3: final forces with the wheel speed found by the driveline.
+void tireFinish(const TireDef&, TireState&, const TireInput&, float omega, TireWork&);
+// Phase 4: after the vehicle solve. dv is (solved mid-step velocity - predicted) at the hub;
+// folds that extra motion into the tread, then updates heat, wear and pressure.
+void tireCommit(const TireDef&, TireState&, const TireInput&, const World&, v3 dv, TireWork&);
+
+}  // namespace sh

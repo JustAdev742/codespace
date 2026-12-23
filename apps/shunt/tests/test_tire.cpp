@@ -1,0 +1,57 @@
+// Tire model checks on a virtual flat-road test rig.
+#include "test.h"
+#include "car_rig.h"
+
+struct WarmRig : TireRig {   // a warm 225/50R17 touring tire
+  WarmRig() { tireFromSize("225/50R17", "touring", 230, d); tireInit(d, s, 20); for (float& t : s.Tsurf) t = d.Topt; s.Tcore = 60; }
+};
+static float fy(TireRig& r, float Fz, float deg, float V = 20, float gamma = 0, float kappa = 0) { r.steady(Fz, V, deg * kPi / 180, kappa, gamma); return -r.o.Fy; }
+
+TEST(tire, stiffness_and_peak_are_in_the_published_range) {
+  WarmRig r;
+  float ca = fy(r, 4000, 0.5f) / (0.5f * kPi / 180);
+  METRIC("tire/cornering_stiffness_per_load", ca / 4000, 12, 30, "1/rad");     // passenger radials, docs/VALIDATION.md
+  float peak = 0, at = 0; for (float a = 2; a <= 14; a += 0.5f) { float f = fy(r, 4000, a) / 4000; if (f > peak) { peak = f; at = a; } }
+  METRIC("tire/peak_lateral", peak, 0.85, 1.15, "Fy/Fz"); METRIC("tire/peak_slip_angle", at, 4, 10, "deg");
+  float far = fy(r, 4000, 25) / 4000; METRIC("tire/sliding_over_peak", far / peak, 0.7, 0.95, "");
+  // Progressive: the last 10% of grip arrives gradually and leaves gradually.
+  float lo = 0, hi = 0; for (float a = 1; a <= 25; a += 0.5f) { float f = fy(r, 4000, a) / 4000; if (!lo && f > 0.9f * peak) lo = a; if (f > 0.9f * peak) hi = a; }
+  METRIC("tire/width_of_the_90%_grip_band", hi - lo, 6, 30, "deg");
+}
+
+TEST(tire, load_sensitivity) {
+  WarmRig r; auto peak = [&](float Fz) { float p = 0; for (float a = 3; a <= 12; a += 1) p = maxf(p, fy(r, Fz, a) / Fz); return p; };
+  float a = peak(2000), b = peak(6000); METRIC("tire/peak_drop_2_to_6_kN", 1 - b / a, 0.03, 0.25, "fraction");
+}
+
+TEST(tire, combined_slip_comes_out_of_the_patch) {
+  WarmRig r; float Fz = 4000;
+  float y0 = fy(r, Fz, 4), worst = 0;
+  float prev = y0; bool falls = true;
+  for (float k : {-0.02f, -0.05f, -0.1f, -0.2f}) { float y = fy(r, Fz, 4, 20, 0, k), tot = std::sqrt(sq(r.o.Fx) + sq(r.o.Fy)) / Fz; worst = maxf(worst, tot); falls = falls && y < prev; prev = y; }
+  CHECK(falls);                                        // more braking always costs cornering force
+  METRIC("tire/combined_force_limit", worst, 0.8, 1.15, "F/Fz");
+  METRIC("tire/lateral_left_at_20%_braking_slip", prev / y0, 0.1, 0.6, "");
+  // Sliding force points against the sliding direction.
+  r.steady(Fz, 20, 10 * kPi / 180, -0.4f); float vsx = r.Vx - r.omega * r.o.R_e, ang = std::atan2(r.o.Fy, r.o.Fx) - std::atan2(-r.Vy, -vsx);
+  METRIC("tire/slide_direction_error", std::fabs(ang) * 57.3f, 0, 6, "deg");
+}
+
+TEST(tire, relaxation_and_camber) {
+  WarmRig r; r.steady(4000, 20, 0, 0); float a = 1 * kPi / 180;
+  float target = fy(r, 4000, 1); r.steady(4000, 20, 0, 0);
+  r.Vx = 20 * fcos(a); r.Vy = 20 * fsin(a); r.omega = r.Vx / r.o.R_e; float x = 0; while (-r.o.Fy < 0.632f * target && x < 5) { r.step(); x += 20 * r.dt; }
+  METRIC("tire/relaxation_length", x, 0.2, 0.9, "m");
+  r.steady(4000, 20, 0, 0, 4 * kPi / 180); float thrust = std::fabs(r.o.Fy) / 4000 / (4 * kPi / 180);
+  METRIC("tire/camber_thrust_coefficient", thrust, 0.5, 1.8, "1/rad");
+}
+
+TEST(tire, dissipates_and_never_creates_energy) {
+  // Whatever the slip, the tread must take power out of hub plus wheel.
+  WarmRig r; bool ok = true;
+  for (float a : {0.f, 3.f, 8.f, 20.f}) for (float k : {-0.5f, -0.1f, 0.f, 0.1f, 0.5f}) {
+    r.steady(4000, 15, a * kPi / 180, k); double P = 0; for (int i = 0; i < 40; ++i) { r.step(); P += r.o.force.x * r.Vx + r.o.force.y * r.Vy + r.o.spinTorque * r.omega; }
+    if (P > 40) { ok = false; INFO("power created", P / 40, "W"); }
+  }
+  CHECK(ok);
+}

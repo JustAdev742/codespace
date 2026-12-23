@@ -1,0 +1,387 @@
+#include "powertrain.h"
+
+namespace sh {
+
+float engineCurve(const EngineDef& e, float w) {
+  float x = clampf(w / (e.redline * 1.1f), 0, 1) * (EngineDef::kN - 1);
+  int i = mini((int)x, EngineDef::kN - 2); float f = x - i;
+  return e.torque[i] + (e.torque[i + 1] - e.torque[i]) * f;
+}
+
+static float motorLimit(const EngineDef& e, float w) {
+  return minf(e.maxTorque, e.power / maxf(absf(w), 1.0f)) * clampf((e.redline * 1.05f - absf(w)) / (0.05f * e.redline), 0, 1);
+}
+
+// Net crank torque. `slope` returns -dT/dw where that is positive (stabilising).
+float Powertrain::engineTorque(const PowertrainState& s, float w, float thr, float& slope) const {
+  const EngineDef& e = def.engine;
+  auto net = [&](float x) {
+    float fr = (e.fric0 + e.fric1 * absf(x) + e.fric2 * x * x) * clampf(x / 8.0f, -1, 1);
+    if (s.eng.running <= 0 || s.eng.limiterCut > 0) return -fr;
+    // Air flow chokes at part throttle: load falls as speed rises.
+    auto load = [&](float t) { float q = 2.2f * t / (x / e.redline + 0.15f); return q / fpow(1 + q * q * q, 1.0f / 3); };
+    float l = thr >= 1 ? 1.0f : load(thr) / load(1.0f);
+    float boost = 1 - e.boostShare * (1 - s.eng.boost);
+    return (engineCurve(e, x) * boost + fr) * l * s.eng.health - fr;
+  };
+  float t0 = net(w), t1 = net(w + 2.0f);
+  slope = maxf((t0 - t1) * 0.5f, 0.0f);
+  return t0;
+}
+
+void Powertrain::build(const PowertrainDef& d, int wheels, const float* wheelJ) {
+  *this = Powertrain{};
+  def = d; nWheels = wheels;
+  for (int i = 0; i < 8; ++i) cage[i] = motorNode[i] = cDiff[i] = cLsd[i] = cProp[i] = -1;
+  for (int i = 0; i < wheels; ++i) node[i].J = wheelJ[i];
+  nNodes = wheels;
+  auto addNode = [&](float J, v3 ax) { node[nNodes].J = J; node[nNodes].axis = ax; return nNodes++; };
+  auto add = [&](int kind, int a, float ga, int b, float gb, int c, float gc, float k, float cc, float cap) {
+    Coupling& q = coup[nCoup]; q = Coupling{}; q.kind = (int16_t)kind;
+    q.n[0] = (int16_t)a; q.g[0] = ga; q.n[1] = (int16_t)b; q.g[1] = gb; q.n[2] = (int16_t)c; q.g[2] = gc;
+    q.k = k; q.c = cc; q.cap = cap; return nCoup++;
+  };
+  const v3 yAxis{0, 1, 0}, xAxis{1, 0, 0};
+  bool transverse = absf(d.crankAxis.y) > 0.5f;
+  v3 propAxis = transverse ? yAxis : xAxis;
+  int mech[8], nm = 0;
+  for (int i = 0; i < d.axles; ++i) if (!d.axle[i].ownMotor) mech[nm++] = i;
+
+  if (d.engine.kind && nm) {
+    engine = addNode(d.engine.J, d.crankAxis);
+    if (d.box.kind == 4) output = engine;                  // direct drive: the motor is the output shaft
+    else {
+      input = addNode(d.box.J + (d.hybridMotor ? d.hybrid.J : 0), d.crankAxis);
+      output = addNode(0.03f, propAxis);
+      float cc = d.box.clutchCap;
+      if (d.box.kind == 1) cLock = add(kConverterLock, engine, 1, input, -1, -1, 0, cc / 0.08f, 2.0f, cc);
+      else cClutch = add(kClutch, engine, 1, input, -1, -1, 0, cc / 0.12f, 3.0f, cc);
+      cGearA = add(kGearMesh, input, 1, output, -1, -1, 0, 6000, 6, 1e30f);
+      cGearB = add(kGearMesh, input, 1, output, -1, -1, 0, 6000, 6, 0);
+      if (d.hybridMotor) hybridNode = input;
+    }
+  }
+  for (int i = 0; i < d.axles; ++i) {
+    const AxleDrive& a = d.axle[i];
+    if (a.ownMotor) { motorNode[i] = addNode(a.motor.J, yAxis); cage[i] = addNode(0.03f, yAxis);
+      cProp[i] = add(kMotorMesh, motorNode[i], 1, cage[i], -a.ratio, -1, 0, 9000, 5, 1e30f); }
+    else if (output >= 0) cage[i] = addNode(0.05f, yAxis);
+    if (cage[i] < 0) continue;
+    if (a.right >= 0) {
+      cDiff[i] = add(kDiff, cage[i], 1, a.left, -0.5f, a.right, -0.5f, 2 * a.shaftK, 2 * a.shaftC, 1e30f);
+      coup[cDiff[i]].breakTorque = 2 * a.shaftBreak;
+      if (a.diff) cLsd[i] = add(kLsd, a.left, 1, a.right, -1, -1, 0, a.diff == 4 ? 60000.f : 12000.f, a.diff == 4 ? 60.f : 20.f, a.diff == 4 ? 1e30f : 0);
+    } else {
+      cDiff[i] = add(kDiff, cage[i], 1, a.left, -1, -1, 0, a.shaftK, a.shaftC, 1e30f);
+      coup[cDiff[i]].breakTorque = a.shaftBreak;
+    }
+    coup[cDiff[i]].axle = (int16_t)i;
+  }
+  if (output >= 0) {
+    if (d.centre == 1 && nm == 2) {
+      const AxleDrive &f = d.axle[mech[0]], &r = d.axle[mech[1]];
+      cProp[mech[0]] = add(kShaft, output, 1, cage[mech[0]], -f.ratio * d.centreSplit, cage[mech[1]], -r.ratio * (1 - d.centreSplit), 16000, 12, 1e30f);
+      cCentre = add(kLsd, cage[mech[0]], f.ratio, cage[mech[1]], -r.ratio, -1, 0, 9000, 5, 0);
+    } else for (int k = 0; k < nm; ++k) {
+      const AxleDrive& a = d.axle[mech[k]];
+      bool onDemand = d.centre >= 2 && d.centre != 4 && k > 0;
+      int c = add(onDemand ? kClutch : kShaft, output, 1, cage[mech[k]], -a.ratio, -1, 0, 16000, 12, onDemand ? 0 : 1e30f);
+      cProp[mech[k]] = c;
+      if (onDemand && cCentre < 0) cCentre = c;
+    }
+  }
+  for (int i = 0; i < wheels; ++i) {
+    cBrake[i] = add(kBrake, i, 1, -1, 0, -1, 0, 1.0e6f, 300, 0); coup[cBrake[i]].wheel = (int16_t)i;
+    cRoll[i] = add(kRolling, i, 1, -1, 0, -1, 0, 3000, 30, 0);
+  }
+  bool isDriven[kMaxDriveNodes] = {};
+  for (int i = 0; i < d.axles; ++i) if (cage[i] >= 0) { isDriven[d.axle[i].left] = true; if (d.axle[i].right >= 0) isDriven[d.axle[i].right] = true; }
+  for (int i = 0; i < nNodes; ++i) { if (i >= wheels || isDriven[i]) driven[nDriven++] = i; else freeWheel[nFree++] = i; }
+  for (int c = 0; c < nCoup; ++c) {
+    bool all = true; for (int k = 0; k < 3; ++k) if (coup[c].n[k] >= 0 && coup[c].n[k] < wheels && !isDriven[coup[c].n[k]]) all = false;
+    if (all) coupList[nCoupList++] = c;
+  }
+}
+
+void Powertrain::init(PowertrainState& s, float ambient) const {
+  s = PowertrainState{};
+  s.eng.health = 1; s.eng.running = def.engine.kind ? 1.0f : 0.0f; s.eng.coolant = 88; s.eng.oil = 90; s.eng.coolantMass = 1;
+  if (engine >= 0 && def.engine.kind == 1) s.w[engine] = def.engine.idle;
+  if (input >= 0 && def.box.kind == 1) s.w[input] = 0;
+  s.gear = s.target = s.gearPrev = def.box.kind == 4 ? 1 : 0;
+  s.clutch = 1; s.cvt = def.box.cvtMax; s.soc = 0.9f; s.motorTemp = 40; s.fuel = 1;
+  for (float& t : s.brakeTemp) t = ambient + 30;
+}
+
+int Powertrain::rolling(PowertrainState& s) const {
+  float out = 0; int n = 0, gear = 1;
+  for (int i = 0; i < def.axles; ++i) if (cage[i] >= 0) {
+    const AxleDrive& a = def.axle[i];
+    s.w[cage[i]] = a.right >= 0 ? 0.5f * (s.w[a.left] + s.w[a.right]) : s.w[a.left];
+    if (motorNode[i] >= 0) s.w[motorNode[i]] = a.ratio * s.w[cage[i]]; else { out += a.ratio * s.w[cage[i]]; ++n; }
+  }
+  if (engine < 0 || !n) return gear;
+  out /= n; s.w[output] = out;
+  if (def.box.kind == 4) return gear;
+  const float goal = 0.45f * def.engine.redline;
+  if (def.box.kind == 3) s.cvt = clampf(goal / maxf(out, 1.0f), def.box.cvtMin, def.box.cvtMax);
+  else while (gear < def.box.gears && ratioOf(gear) * out > goal) ++gear;
+  float in = (def.box.kind == 3 ? s.cvt : ratioOf(gear)) * out;
+  s.w[input] = in; s.w[engine] = maxf(in, def.engine.idle);
+  if (out > 1) s.gear = s.target = s.gearPrev = gear;
+  return gear;
+}
+
+namespace {
+// Dense implicit solve of a set of rotating nodes joined by couplings.
+struct NetIn { int n; const int* nodes; int nc; const int* list; };
+constexpr int kM = kMaxDriveNodes;
+}
+
+static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, const float* T0, const float* slope,
+                     const float* cap, const float* ratioA, float dt, float* tau) {
+  const int n = in.n;
+  int loc[kMaxDriveNodes];
+  for (int i = 0; i < n; ++i) loc[in.nodes[i]] = i;
+  double base[kM][kM] = {}, rhs0[kM], w0[kM], w[kM];
+  for (int i = 0; i < n; ++i) {
+    int id = in.nodes[i]; w0[i] = s.w[id];
+    base[i][i] = P.node[id].J / dt + slope[id] + P.node[id].bearing;
+    rhs0[i] = (P.node[id].J / dt + slope[id]) * w0[i] + T0[id];
+  }
+  struct C { int m, l[3]; double g[3], h, k0, cap; int st; };
+  C cs[kMaxCouplings]; int nc = 0; int back[kMaxCouplings];
+  for (int q = 0; q < in.nc; ++q) {
+    int id = in.list[q]; const Coupling& c = P.coup[id];
+    tau[id] = 0;
+    if ((s.cs[id].flags & 2) || cap[id] <= 0) { s.cs[id].th = 0; s.cs[id].flags &= ~1; continue; }
+    C& e = cs[nc]; e.m = 0; double r0 = 0;
+    for (int k = 0; k < 3; ++k) if (c.n[k] >= 0) {
+      double g = c.g[k];
+      if (ratioA[id] != 0 && k == 1) g = -ratioA[id];
+      e.l[e.m] = loc[c.n[k]]; e.g[e.m] = g; r0 += g * w0[e.l[e.m]]; ++e.m;
+    }
+    bool friction = c.kind == kBrake || c.kind == kRolling || c.kind == kClutch || c.kind == kLsd || c.kind == kConverterLock || cap[id] < 1e29f;
+    if (friction) { e.h = (double)c.k * dt + c.c; e.k0 = (double)c.k * s.cs[id].th; }       // backward Euler: no chatter
+    else { e.h = (double)c.k * dt * 0.25 + 0.5 * c.c; e.k0 = (double)c.k * s.cs[id].th + e.h * r0; }  // midpoint: no numerical damping
+    e.cap = cap[id];
+    e.st = (s.cs[id].flags & 1) ? (s.cs[id].tau > 0 ? 1 : -1) : 0;
+    back[nc++] = id;
+  }
+  for (int it = 0; it < 12; ++it) {
+    double A[kM][kM]; double b[kM];
+    for (int i = 0; i < n; ++i) { for (int j = 0; j <= i; ++j) A[i][j] = base[i][j]; b[i] = rhs0[i]; }
+    for (int q = 0; q < nc; ++q) {
+      const C& e = cs[q];
+      if (e.st == 0) {
+        for (int i = 0; i < e.m; ++i) {
+          b[e.l[i]] -= e.g[i] * e.k0;
+          for (int j = 0; j < e.m; ++j) if (e.l[j] <= e.l[i]) A[e.l[i]][e.l[j]] += e.h * e.g[i] * e.g[j];
+        }
+      } else for (int i = 0; i < e.m; ++i) b[e.l[i]] -= e.g[i] * e.st * e.cap;
+    }
+    // Cholesky
+    for (int j = 0; j < n; ++j) {
+      double d = A[j][j]; for (int k = 0; k < j; ++k) d -= A[j][k] * A[j][k];
+      d = 1.0 / std::sqrt(d > 1e-12 ? d : 1e-12); A[j][j] = d;
+      for (int i = j + 1; i < n; ++i) { double t = A[i][j]; for (int k = 0; k < j; ++k) t -= A[i][k] * A[j][k]; A[i][j] = t * d; }
+    }
+    for (int i = 0; i < n; ++i) { double t = b[i]; for (int k = 0; k < i; ++k) t -= A[i][k] * w[k]; w[i] = t * A[i][i]; }
+    for (int i = n - 1; i >= 0; --i) { double t = w[i]; for (int k = i + 1; k < n; ++k) t -= A[k][i] * w[k]; w[i] = t * A[i][i]; }
+    bool changed = false;
+    for (int q = 0; q < nc; ++q) {
+      C& e = cs[q]; double r = 0; for (int i = 0; i < e.m; ++i) r += e.g[i] * w[e.l[i]];
+      double t = e.k0 + e.h * r;
+      int st = e.st;
+      if (t > e.cap * (1 + 1e-9)) st = 1; else if (t < -e.cap * (1 + 1e-9)) st = -1; else if (it < 8) st = 0;
+      if (st != e.st) { e.st = st; changed = true; }
+    }
+    if (!changed) break;
+  }
+  for (int q = 0; q < nc; ++q) {
+    C& e = cs[q]; CouplingState& st = s.cs[back[q]]; const Coupling& c = P.coup[back[q]];
+    double r = 0, r0 = 0; for (int i = 0; i < e.m; ++i) { r += e.g[i] * w[e.l[i]]; r0 += e.g[i] * w0[e.l[i]]; }
+    bool friction = e.cap < 1e29 || c.kind == kBrake || c.kind == kRolling || c.kind == kClutch || c.kind == kLsd || c.kind == kConverterLock;
+    double t;
+    if (e.st == 0) {
+      t = e.k0 + e.h * r;
+      st.th = (float)(st.th + dt * (friction ? r : 0.5 * (r + r0)));
+      st.flags &= ~1;
+    } else { t = e.st * e.cap; st.th = (float)(t / c.k); st.flags |= 1; }
+    st.tau = (float)t; tau[back[q]] = (float)t;
+  }
+  for (int i = 0; i < n; ++i) s.w[in.nodes[i]] = (float)w[i];
+}
+
+void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLoad* wl, float dt, float air, float ambient,
+                      float* carrierT, v3& chassisT, float& power, double* heat) const {
+  float T[kMaxDriveNodes] = {}, slope[kMaxDriveNodes] = {}, cap[kMaxCouplings], ratioA[kMaxCouplings] = {}, tau[kMaxCouplings] = {};
+  for (int c = 0; c < nCoup; ++c) cap[c] = coup[c].cap;
+  for (int i = 0; i < nWheels; ++i) {
+    T[i] = wl[i].T0; slope[i] = wl[i].dT;
+    float t = s.brakeTemp[i];                                  // pad friction fades above ~450 C
+    float fade = t < 450 ? 1.0f : maxf(1 - (t - 450) * 0.0018f, 0.35f);
+    if (t < 60) fade = 0.92f;
+    cap[cBrake[i]] = wl[i].brake * fade; cap[cRoll[i]] = wl[i].roll;
+  }
+  power = 0; double gearLoss = 0;
+  EngineState& E = s.eng;
+  const EngineDef& ed = def.engine; const GearboxDef& gb = def.box;
+  float thr = cmd.throttle;
+
+  // ---- gear changes -------------------------------------------------------------
+  if (engine >= 0 && gb.kind != 4) {
+    int want = clampf((float)cmd.gear, -1, (float)gb.gears);
+    if (gb.kind == 3) want = clampf((float)want, -1, 1);
+    if (want != s.target && s.shiftT <= 0) { s.gearPrev = s.gear; s.target = want; s.shiftT = gb.shiftTime; }
+    float engage = 1 - clampf(cmd.clutchPedal, 0, 1);
+    if (s.shiftT > 0) {
+      s.shiftT = maxf(s.shiftT - dt, 0.0f);
+      float ph = 1 - s.shiftT / gb.shiftTime;                  // 0..1 through the shift
+      if (gb.kind == 0) {                                      // manual: declutch, move the lever, re-engage
+        engage = minf(engage, ph < 0.3f ? 1 - ph / 0.3f : (ph < 0.6f ? 0.0f : (ph - 0.6f) / 0.4f));
+        if (ph >= 0.3f && s.gear != s.target) s.gear = ph < 0.5f ? 0 : s.target;
+        if (s.target != 0 && s.gearPrev != 0) {                // auto-blip or lift to match revs
+          float want_w = absf(ratioOf(s.target)) * absf(s.w[output]);
+          if (ph < 0.95f) thr = s.w[engine] < want_w - 5 && ratioOf(s.target) > ratioOf(s.gearPrev) ? 0.55f : 0.0f;
+        }
+        cap[cGearB] = 0;
+        if (s.gear != 0) cap[cGearA] = ph < 0.62f ? 60.0f + 2500 * maxf(ph - 0.5f, 0.0f) : 1e30f;  // synchroniser first
+      } else {                                                 // clutch-to-clutch
+        s.gear = s.target;
+        float up = smooth01(clampf(ph * 1.6f - 0.3f, 0, 1)), down = 1 - smooth01(clampf(ph * 1.8f, 0, 1));
+        float full = gb.clutchCap * 2.2f;
+        cap[cGearA] = s.target ? up * full : 0; cap[cGearB] = s.gearPrev ? down * full : 0;
+        bool upshift = s.target > s.gearPrev && s.gearPrev > 0;
+        if (upshift && ph > 0.15f && ph < 0.8f) thr *= 0.35f;
+      }
+    } else { s.gear = s.target; cap[cGearB] = 0; }
+    if (s.gear == 0) cap[cGearA] = 0;
+    float rA = ratioOf(s.gear), rB = ratioOf(s.gearPrev);
+    if (gb.kind == 3 && s.gear > 0) {                          // CVT holds the engine speed the pedal asks for
+      float wOut = maxf(s.w[output], 1.0f);
+      float wWant = lerpf(ed.idle * 1.35f, ed.redline * 0.92f, thr);
+      float target = clampf(wWant / wOut, gb.cvtMin, gb.cvtMax);
+      s.cvt += clampf(target - s.cvt, -1.6f * dt, 1.6f * dt); rA = s.cvt;
+    }
+    ratioA[cGearA] = rA != 0 ? rA : 1; ratioA[cGearB] = rB != 0 ? rB : 1;
+    s.clutch = engage;
+    if (cClutch >= 0) cap[cClutch] = gb.clutchCap * engage * engage;
+  }
+
+  // ---- combustion engine ---------------------------------------------------------
+  if (engine >= 0 && ed.kind == 1) {
+    float w = s.w[engine];
+    if (!cmd.ignition || E.health <= 0.02f) E.running = 0;
+    if (E.running > 0) {
+      float e = (ed.idle - w) / ed.idle;
+      E.idleI = clampf(E.idleI + e * dt * 0.8f, 0, 0.25f);
+      if (thr < 0.05f) thr = maxf(thr, clampf(0.03f + 1.2f * e + E.idleI, 0, 0.6f)); else E.idleI = minf(E.idleI, 0.05f);
+      if (w < 0.38f * ed.idle) { E.running = 0; s.stallT = 0; }
+      if (w > ed.limiter) E.limiterCut = 0.05f;
+    }
+    E.limiterCut = maxf(E.limiterCut - dt, 0.0f);
+    float load = thr * clampf(w / ed.boostFrom, 0, 1.0f);
+    E.boost += (minf(load * 1.15f, 1.0f) - E.boost) * minf(dt / (ed.spool * (E.boost < load ? 1.0f : 0.4f)), 1.0f);
+    float te = engineTorque(s, w, minf(thr, 1.0f), slope[engine]);
+    if (E.running <= 0 && cmd.starter && w < ed.idle * 1.1f) {
+      te += 90 + ed.fric0; if (w > 0.55f * ed.idle && E.health > 0.05f) E.running = 1;
+    }
+    T[engine] += te; E.crankTorque = te; E.throttle = thr;
+    power += te * w;
+    // Cooling: roughly as much heat to coolant as goes to the crank.
+    float heatIn = ed.heat * (0.85f * maxf(te * w, 0.0f) + 6000.0f * E.running);
+    float fan = E.coolant > 96 ? 6.0f : 0.0f;
+    float ua = def.coolerUA * std::sqrt(maxf(air, 0.0f) + fan + 0.5f) * clampf((E.coolant - 82) * 0.12f, 0.04f, 1.0f) * E.coolantMass;
+    E.coolant += (heatIn - ua * (E.coolant - ambient)) * dt / (4186.0f * 7.0f * maxf(E.coolantMass, 0.15f) + 460.0f * 0.5f * ed.mass);
+    if (E.coolant > 118) E.coolantMass = maxf(E.coolantMass - 0.01f * dt * (E.coolant - 118) * 0.2f, 0.0f);  // boils off
+    if (E.coolant > 125) E.health = maxf(E.health - 0.0006f * (E.coolant - 125) * dt, 0.0f);
+    if (w > ed.redline * 1.13f) { E.overRev += (w / ed.redline - 1.13f) * dt; E.health = maxf(E.health - (w / ed.redline - 1.13f) * 1.8f * dt, 0.0f); }
+  }
+  auto motor = [&](const EngineDef& m, int nd, float t, float regenDemand) {
+    float w = s.w[nd], lim = motorLimit(m, w) * (s.soc > 0.005f || t < 0 ? 1.0f : 0.0f) * clampf((180 - s.motorTemp) * 0.05f, 0, 1);
+    float tq = t > 0.02f ? t * lim : -regenDemand * m.regen * lim * clampf(w * 0.05f, -1, 1) * (s.soc < 0.995f ? 1.0f : 0.0f);
+    float p = tq * w; power += p;
+    T[nd] += tq; slope[nd] += p > 0 && absf(w) > 5 ? minf(absf(tq) / absf(w), 5.0f) * 0.0f : 0.0f;
+    if (def.battery > 0) s.soc = clampf(s.soc - (p > 0 ? p / 0.92f : p * 0.88f) * dt / def.battery, 0, 1);
+    s.motorTemp += (absf(p) * 0.06f + tq * tq * 0.02f - 40.0f * std::sqrt(maxf(air, 0.0f) + 4) * (s.motorTemp - ambient) * 0.05f) * dt / (460.0f * m.mass * 0.3f);
+    return tq;
+  };
+  float dir = cmd.gear < 0 ? -1.0f : (cmd.gear == 0 ? 0.0f : 1.0f);
+  if (engine >= 0 && ed.kind == 2) { float t = motor(ed, engine, thr * absf(dir), 1 - thr) ; if (dir < 0) { float w = s.w[engine]; T[engine] -= t; T[engine] -= thr * motorLimit(ed, w) * clampf((30 + w / maxf(def.axles ? def.axle[0].ratio : 1, 1)) * 0.1f, 0, 1); } E.crankTorque = T[engine]; }
+  if (hybridNode >= 0) motor(def.hybrid, hybridNode, s.gear > 0 ? thr * clampf(thr * 1.6f, 0, 1) : 0, s.gear > 0 ? 1 - thr : 0);
+  for (int i = 0; i < def.axles; ++i) if (motorNode[i] >= 0) {
+    if (dir >= 0) motor(def.axle[i].motor, motorNode[i], thr * dir, 1 - thr);
+    else T[motorNode[i]] -= thr * 0.5f * motorLimit(def.axle[i].motor, s.w[motorNode[i]]) * clampf((100 + s.w[motorNode[i]]) * 0.02f, 0, 1);
+  }
+
+  // ---- torque converter -------------------------------------------------------------
+  float convT = 0, convTR = 1;
+  if (cLock >= 0) {
+    float wp = maxf(s.w[engine], 1.0f), wt = s.w[input], nu = wt / wp;
+    if (nu < 1) { float a = maxf(nu, 0.0f); convT = gb.converterK * wp * wp * (1 - a * a * a * a) ; convTR = maxf(1.0f, gb.stallRatio - (gb.stallRatio - 1) * a / 0.85f); }
+    else { float r = wp / maxf(wt, 1.0f); convT = -0.6f * gb.converterK * wt * wt * (1 - r * r); }
+    float cs = 2.2f * absf(convT) / maxf(absf(wp - wt), 0.12f * wp);
+    cs = maxf(cs, 2 * gb.converterK * wp);
+    T[engine] -= convT; T[input] += convT * convTR; slope[engine] += cs; slope[input] += cs * 0.8f;
+    bool lock = s.gear >= 2 && s.shiftT <= 0 && nu > 0.86f && s.w[engine] > ed.idle * 1.35f && !cmd.release;
+    s.cs[cLock].flags = lock ? (s.cs[cLock].flags | 4) : (s.cs[cLock].flags & ~4);
+    cap[cLock] = lock ? gb.clutchCap : 0;
+  }
+  // Gear losses: a share of the torque carried last step, resisting rotation.
+  if (output >= 0) {
+    float carried = gb.kind == 4 ? E.crankTorque : s.outTorque, wo = s.w[output];
+    float c = (1 - gb.eff) * absf(carried) / maxf(absf(wo), 3.0f);
+    T[output] -= c * wo; slope[output] += c; gearLoss = c * wo * wo;
+  }
+  // ---- differentials -----------------------------------------------------------------
+  for (int i = 0; i < def.axles; ++i) if (cLsd[i] >= 0) {
+    const AxleDrive& a = def.axle[i]; float ti = absf(s.cs[cDiff[i]].tau), dw = absf(s.w[a.left] - s.w[a.right]);
+    float q = 0;
+    if (a.diff == 1) q = a.preload + a.lock * ti;
+    else if (a.diff == 2) q = (a.bias - 1) / (a.bias + 1) * ti * 0.5f + 5;     // torque-biasing: ratio limited to `bias`
+    else if (a.diff == 3) q = a.visc * dw;
+    else if (a.diff == 4) q = 1e30f;
+    else if (a.diff == 5) q = a.preload + 1800 * cmd.activeDiff;
+    if (s.cs[cDiff[i]].flags & 2) q = 0;
+    cap[cLsd[i]] = q;
+  }
+  if (cCentre >= 0) {
+    if (def.centre == 1) cap[cCentre] = def.centreCap * (0.1f + 0.9f * s.centreLock);
+    else if (def.centre == 2) cap[cCentre] = cmd.release ? 5.0f : def.centreCap * clampf(0.10f + 0.90f * maxf(s.centreLock, thr), 0, 1);
+    else if (def.centre == 3) { const Coupling& c = coup[cCentre]; float r = s.w[c.n[0]] * c.g[0] + s.w[c.n[1]] * c.g[1]; cap[cCentre] = def.centreVisc * absf(r) + 5; }
+  }
+
+  // ---- solve ---------------------------------------------------------------------------
+  if (nDriven && def.axles) solveNet(*this, s, {nDriven, driven, nCoupList, coupList}, T, slope, cap, ratioA, dt, tau);
+  else for (int i = 0; i < nWheels; ++i) (void)i;
+  for (int i = 0; i < nFree; ++i) { int nd = freeWheel[i]; int list[2] = {cBrake[nd], cRoll[nd]}; solveNet(*this, s, {1, &nd, 2, list}, T, slope, cap, ratioA, dt, tau); }
+
+  // ---- reactions, heat, failures ----------------------------------------------------------
+  chassisT = v3{0, 0, 0};
+  if (engine >= 0) chassisT -= node[engine].axis * T[engine];
+  if (cLock >= 0) chassisT -= node[input].axis * T[input];   // stator holds the extra torque
+  for (int i = 0; i < def.axles; ++i) if (motorNode[i] >= 0) chassisT -= node[motorNode[i]].axis * T[motorNode[i]];
+  double loss = gearLoss;
+  for (int c = 0; c < nCoup; ++c) {
+    const Coupling& q = coup[c]; float t = tau[c]; if (t == 0) continue;
+    if (q.kind == kBrake) {
+      carrierT[q.wheel] = t;
+      float p = absf(t * s.w[q.wheel]); loss += p;
+      s.brakeTemp[q.wheel] += p * dt / 4200.0f;
+      continue;
+    }
+    if (q.kind == kRolling) { loss += absf(t * s.w[q.n[0]]); continue; }
+    for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) {
+      float g = q.g[k]; if (ratioA[c] != 0 && k == 1) g = -ratioA[c];
+      chassisT += node[q.n[k]].axis * (g * t);
+    }
+    if (s.cs[c].flags & 1) { float r = 0; for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) r += ((ratioA[c] != 0 && k == 1) ? -ratioA[c] : q.g[k]) * s.w[q.n[k]]; loss += absf(r * t); }
+    if (absf(t) > q.breakTorque) { s.cs[c].flags |= 2; s.cs[c].th = 0; if (q.axle >= 0 && cLsd[q.axle] >= 0) s.cs[cLsd[q.axle]].flags |= 2; }
+  }
+  for (int i = 0; i < nWheels; ++i) s.brakeTemp[i] -= (12.0f + 3.2f * std::sqrt(maxf(air, 0.0f)) * 4) * 0.42f * (s.brakeTemp[i] - ambient) * dt / 4200.0f;
+  s.outTorque = cGearA >= 0 ? tau[cGearA] * ratioA[cGearA] + tau[cGearB] * ratioA[cGearB] : 0;
+  if (heat) *heat += loss * dt;
+}
+
+}  // namespace sh
