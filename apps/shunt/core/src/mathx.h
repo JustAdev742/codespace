@@ -4,6 +4,9 @@
 // which would break cross-platform state hashes. Everything here is built only
 // from IEEE-exact operations (+ - * / sqrt, comparisons, integer bit moves).
 #pragma once
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
 #include "simd.h"
 
 namespace sh {
@@ -14,7 +17,15 @@ SH_INLINE float maxf(float a, float b) { return a > b ? a : b; }
 SH_INLINE double mind(double a, double b) { return a < b ? a : b; }
 SH_INLINE double maxd(double a, double b) { return a > b ? a : b; }
 SH_INLINE int mini(int a, int b) { return a < b ? a : b; }
+SH_INLINE int lowBit(uint32_t m) {            // index of the lowest bit that is set; m is not 0
+#if defined(_MSC_VER) && !defined(__clang__)
+  unsigned long i; _BitScanForward(&i, m); return (int)i;
+#else
+  return __builtin_ctz(m);
+#endif
+}
 SH_INLINE int maxi(int a, int b) { return a > b ? a : b; }
+SH_INLINE int clampi(int a, int lo, int hi) { return a < lo ? lo : (a > hi ? hi : a); }
 SH_INLINE float clampf(float x, float lo, float hi) { return minf(maxf(x, lo), hi); }
 SH_INLINE float absf(float a) { return std::fabs(a); }
 SH_INLINE float sqrtf_(float a) { return std::sqrt(a); }

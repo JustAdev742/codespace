@@ -85,10 +85,12 @@ void Vehicle::placeSkin() {
     store4(pz + i, splat(o.z) + splat(R.c0.z) * x + splat(R.c1.z) * y + splat(R.c2.z) * z); store4(pr + i, zero4());
   }
   v3 lo{1e30f, 1e30f, 1e30f}, hi = -lo;
+  struct Frame { m3 R; v3 t; }; Frame at_[BlockSys::kMaxN]; uint8_t known[BlockSys::kMaxN] = {};      // where each node carries the undeformed car
+  auto on = [&](int n, v3 X) { Frame& f = at_[n]; if (!known[n]) { const NodeState& N = node[n]; const quat q = N.cluster < 0 ? integrate(N.b.q, N.b.w * wk.ahead) : wk.CP[N.cluster].q * N.b.q; f.R = tomat(q); f.t = nodeAt(n) - f.R * F.nodes[n].x; known[n] = 1; } return f.t + f.R * X; };
   for (int k = 0; k < nSkinLive; ++k) {                                        // points on awake nodes follow those
     const int i = skinLive[k]; const v3 X = F.skin[i].x + dent[i]; Hold q = holdOf(i); v3 at[3], p{0, 0, 0}; bool torn = false;
-    for (int j = 0; j < q.n; ++j) { at[j] = onNode(q.node[j], X).p; if (len2(at[j] - at[0]) > sq(kSkinTears)) { torn = topoWanted = true; for (int e = 1; e < 3; ++e) if (F.skin[i].node[e] == q.node[j]) skinTorn[i] |= (uint8_t)(1 << e); } }
-    if (torn) { q = holdOf(i); for (int j = 0; j < q.n; ++j) at[j] = onNode(q.node[j], X).p; }
+    for (int j = 0; j < q.n; ++j) { at[j] = on(q.node[j], X); if (len2(at[j] - at[0]) > sq(kSkinTears)) { torn = topoWanted = true; for (int e = 1; e < 3; ++e) if (F.skin[i].node[e] == q.node[j]) skinTorn[i] |= (uint8_t)(1 << e); } }
+    if (torn) { q = holdOf(i); for (int j = 0; j < q.n; ++j) at[j] = on(q.node[j], X); }
     for (int j = 0; j < q.n; ++j) p += at[j] * q.w[j];
     px[i] = p.x; py[i] = p.y; pz[i] = p.z; lo = vmin(lo, p); hi = vmax(hi, p);
   }
@@ -273,44 +275,85 @@ struct Overlap {
   bool holds(v3 p) const { return p.x > lo.x && p.x < hi.x && p.y > lo.y && p.y < hi.y && p.z > lo.z && p.z < hi.z; }
   bool meets(v3 l, v3 h) const { return l.x < hi.x && h.x > lo.x && l.y < hi.y && h.y > lo.y && l.z < hi.z && h.z > lo.z; }
 };
-v3 pointVelocity(const Vehicle& c, int node, v3 p) { const Vehicle::Body3 q = c.bodyOf(node); return q.v + cross(q.w, p - q.p); }
-}  // namespace
-
-void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store) {
-  const Structure &FA = a.m->frame, &FB = b.m->frame; const float h = a.wk.h, dt = a.wk.dt; const Overlap o(a, b); constexpr int kCap = 512;
-  alignas(16) float x[kCap], y[kCap], z[kCap]; float best[kCap], gap[kCap], u1[kCap], u2[kCap]; int16_t who[kCap], tri[kCap]; int n = 0;
-  for (int i = 0; i < FA.skin.n && n < kCap - 4; ++i) {
-    const v3 p{a.sp[0][i], a.sp[1][i], a.sp[2][i]}; if (!o.holds(p) || len(a.dent[i]) > FA.skin[i].depth - 0.002f) continue;    // nothing left to dent
-    x[n] = p.x; y[n] = p.y; z[n] = p.z; who[n] = (int16_t)i; tri[n++] = -1;
+// Points sorted into the cells of a small grid, so that a triangle only looks at those near it.
+struct PointGrid {
+  static constexpr int kCap = 512, kSide = 16; static constexpr float kCell = 0.2f;
+  alignas(16) float x[kCap + 4], y[kCap + 4], z[kCap + 4]; int16_t of[kCap + 4], start[kSide * kSide * kSide + 1]; uint16_t rows[kSide], cells[kSide * kSide]; int nx = 0, ny = 0, nz = 0, n = 0; v3 lo; float per[3];
+  // p: positions; pick: which of them. The grid spans lo..hi; its cells grow if that is large. rows and cells have a bit for every
+  // (x, y) and (x, y, z) with points in it, so that empty space costs next to nothing.
+  void build(const v3* p, const int16_t* pick, int count, v3 low, v3 high) {
+    n = count; lo = low; int* dim[3] = {&nx, &ny, &nz}; const float size[3] = {high.x - low.x, high.y - low.y, high.z - low.z};
+    for (int a = 0; a < 3; ++a) { *dim[a] = clampi((int)(size[a] / kCell) + 1, 1, kSide); per[a] = (float)*dim[a] / maxf(size[a], 1e-3f); }
+    int16_t cell[kCap]; std::memset(start, 0, sizeof(int16_t) * (size_t)(nx * ny * nz + 1)); std::memset(rows, 0, sizeof rows); std::memset(cells, 0, sizeof(uint16_t) * (size_t)(nx * ny));
+    for (int i = 0; i < n; ++i) { const v3 q = p[pick[i]]; const int cx = at(q.x, 0), cy = at(q.y, 1), cz = at(q.z, 2); cell[i] = (int16_t)((cx * ny + cy) * nz + cz); ++start[cell[i] + 1]; rows[cx] |= (uint16_t)(1 << cy); cells[cx * ny + cy] |= (uint16_t)(1 << cz); }
+    for (int c = 0; c < nx * ny * nz; ++c) start[c + 1] = (int16_t)(start[c + 1] + start[c]);
+    int16_t next[kSide * kSide * kSide]; std::memcpy(next, start, sizeof(int16_t) * (size_t)(nx * ny * nz));
+    for (int i = 0; i < n; ++i) { const int k = next[cell[i]]++; const v3 q = p[pick[i]]; x[k] = q.x; y[k] = q.y; z[k] = q.z; of[k] = pick[i]; }
+    for (int k = n; k < n + 4; ++k) x[k] = y[k] = z[k] = 1e18f;
   }
-  const int count = n; if (!count) return;
-  while (n & 3) { x[n] = y[n] = z[n] = 1e18f; ++n; }
-  auto corner = [&](int i) { return v3{b.sp[0][i], b.sp[1][i], b.sp[2][i]} + o.shift; };
-  const float ahead = 3 * dt, wakeV = 1.2f, look = maxf(len(o.rel) * ahead, 0.02f);
-  for (int t = 0; t < FB.tris.n; ++t) {
-    const SkinTri& T = FB.tris[t]; const v3 A = corner(T.a), B = corner(T.b), C = corner(T.c); if (!o.meets(vmin(A, vmin(B, C)), vmax(A, vmax(B, C)))) continue;
-    const auto apart = [&](v3 e, int i, int j) { return len2(e) > sq(len(FB.skin[i].x - FB.skin[j].x) + kSkinTears); }; if (apart(B - A, T.a, T.b) || apart(C - A, T.a, T.c) || apart(C - B, T.b, T.c)) continue;
-    Tri q; q.a = A; q.e1 = B - A; q.e2 = C - A; const v3 cr = cross(q.e1, q.e2); const float area = len(cr); if (area < 1e-6f) continue;
-    q.n = cr * (1 / area); const v3 vb = pointVelocity(b, FB.skin[T.a].node[0], (A + B + C) * (1 / 3.0f) - o.shift);
-    const float off = dot(q.n, A); const f4 nx = splat(q.n.x), ny = splat(q.n.y), nz = splat(q.n.z), top = splat(off + look), bottom = splat(off - 0.3f);
-    for (int i = 0; i < n; i += 4) {
-      const f4 d4 = nx * load4(x + i) + ny * load4(y + i) + nz * load4(z + i); const int hit = movemask(lt(d4, top)) & movemask(lt(bottom, d4));
-      if (hit) for (int j = i; j < i + 4 && j < count; ++j) if (hit >> (j - i) & 1) {
-        const v3 p{x[j], y[j], z[j]}, v = pointVelocity(a, FA.skin[who[j]].node[0], p) - vb; const float d = dot(q.n, p - A), vn = dot(q.n, v), d0 = d - vn * h, d1 = d + vn * h, low = minf(d0, d1);
-        v3 f = p - A;
-        if (low < 0) { if (d0 < -0.02f && !(a.skinIn[who[j]] & 2)) continue; f = d0 > 0 ? f + v * (d / -vn) : f - q.n * d; }
-        else { if (vn > -wakeV || d > -vn * ahead) continue; f += v * (d / -vn); }
-        if (!inside(q, f, 0.01f)) continue;
-        if (low < 0 && (tri[j] < 0 || -low < best[j])) {
-          const float aa = dot(q.e1, q.e1), ab = dot(q.e1, q.e2), bb = dot(q.e2, q.e2), fx = dot(f, q.e1), fy = dot(f, q.e2), den = aa * bb - ab * ab;
-          best[j] = -low; gap[j] = d; tri[j] = (int16_t)t; u1[j] = (bb * fx - ab * fy) / den; u2[j] = (aa * fy - ab * fx) / den;
-        }
+  int at(float v, int axis) const { const int dim = axis == 0 ? nx : axis == 1 ? ny : nz; return clampi((int)((v - (axis == 0 ? lo.x : axis == 1 ? lo.y : lo.z)) * per[axis]), 0, dim - 1); }
+  // Calls hit(point) for the points in the cells of the box l..h that lie in a prism: bottom < d < top, u > -su, v > -sv, u + v < 1 + sw,
+  // where d, u and v are nrm, gu and gv times the distance from `from` (height and barycentric coordinates).
+  struct Prism { v3 from, nrm, gu, gv; float bottom, top, su, sv, sw; };
+  template <class F> void visit(v3 l, v3 h, const Prism& P, F hit) const {
+    if (!n) return;
+    const int x0 = at(l.x, 0), x1 = at(h.x, 0), y0 = at(l.y, 1), z0 = at(l.z, 2); const uint32_t ys = (2u << at(h.y, 1)) - (1u << y0), zs = (2u << at(h.z, 2)) - (1u << z0);
+    bool some = false; for (int i = x0; i <= x1 && !some; ++i) for (uint32_t m = rows[i] & ys; m; m &= m - 1) if (cells[i * ny + lowBit(m)] & zs) { some = true; break; }
+    if (!some) return;
+    const f4 X = splat(P.nrm.x), Y = splat(P.nrm.y), Z = splat(P.nrm.z), ux = splat(P.gu.x), uy = splat(P.gu.y), uz = splat(P.gu.z), vx = splat(P.gv.x), vy = splat(P.gv.y), vz = splat(P.gv.z);
+    const f4 ox = splat(P.from.x), oy = splat(P.from.y), oz = splat(P.from.z), b4 = splat(P.bottom), t4 = splat(P.top), u0 = splat(-P.su), v0 = splat(-P.sv), w1 = splat(1 + P.sw);
+    for (int i = x0; i <= x1; ++i) for (uint32_t ym = rows[i] & ys; ym; ym &= ym - 1) {
+      const int c = i * ny + lowBit(ym); const uint32_t in = cells[c] & zs; if (!in) continue;
+      const int first = c * nz + lowBit(in), end = start[c * nz + at(h.z, 2) + 1];
+      for (int k = start[first]; k < end; k += 4) {
+        const f4 px = load4(x + k) - ox, py = load4(y + k) - oy, pz = load4(z + k) - oz, d = X * px + Y * py + Z * pz, bu = ux * px + uy * py + uz * pz, bv = vx * px + vy * py + vz * pz;
+        int m = movemask(and4(and4(and4(lt(d, t4), lt(b4, d)), and4(lt(u0, bu), lt(v0, bv))), lt(bu + bv, w1)));
+        for (; m; m &= m - 1) { const int q = k + lowBit((uint32_t)m); if (q < end) hit(of[q]); }
       }
     }
   }
+};
+}  // namespace
+
+// Skin points of a against skin triangles of b. A point meets a triangle when it crosses it within this step. A point that was
+// already pressed in may be up to 0.3 m behind the surface and then belongs to the nearest triangle.
+void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store) {
+  const Structure &FA = a.m->frame, &FB = b.m->frame; const float h = a.wk.h; const Overlap o(a, b); constexpr int kCap = PointGrid::kCap; constexpr float kDeep = 0.3f;
+  v3 at[kCap], va[kCap]; float best[kCap], gap[kCap], u1[kCap], u2[kCap]; int16_t who[kCap], tri[kCap], fresh[kCap], held[kCap]; int count = 0, nf = 0, nh = 0; float top = 0;
+  const v3 base = b.s->chassis().v; v3 lo{1e30f, 1e30f, 1e30f}, hi = -lo;
+  for (int i = 0; i < FA.skin.n && count < kCap; ++i) {
+    const v3 p{a.sp[0][i], a.sp[1][i], a.sp[2][i]}; if (!o.holds(p) || len2(a.dent[i]) > sq(maxf(FA.skin[i].depth - 0.002f, 0.0f))) continue;    // nothing left to dent
+    const Vehicle::Body3 q = a.bodyOf(FA.skin[i].node[0]); va[count] = q.v + cross(q.w, p - q.p); top = maxf(top, len2(va[count] - base));
+    at[count] = p; who[count] = (int16_t)i; tri[count] = -1; (a.skinIn[i] & 2 ? held[nh++] : fresh[nf++]) = (int16_t)count; ++count; lo = vmin(lo, p); hi = vmax(hi, p);
+  }
+  if (!count) return;
+  top = std::sqrt(top); PointGrid grid[2]; grid[0].build(at, fresh, nf, lo, hi); grid[1].build(at, held, nh, lo, hi);
+  auto corner = [&](int i) { return v3{b.sp[0][i], b.sp[1][i], b.sp[2][i]} + o.shift; };
+  const v3 far = v3{1, 1, 1} * (h * top + kDeep); lo -= far; hi += far;
+  for (int t = 0; t < FB.tris.n; ++t) {
+    const SkinTri& T = FB.tris[t]; const v3 A = corner(T.a), B = corner(T.b), C = corner(T.c), l = vmin(A, vmin(B, C)), u = vmax(A, vmax(B, C));
+    if (l.x > hi.x || u.x < lo.x || l.y > hi.y || u.y < lo.y || l.z > hi.z || u.z < lo.z || !o.meets(l, u)) continue;
+    Tri q; q.a = A; q.e1 = B - A; q.e2 = C - A; const v3 cr = cross(q.e1, q.e2); const float area = len(cr); if (area < 1e-6f) continue;
+    q.n = cr * (1 / area); const Vehicle::Body3 qb = b.bodyOf(FB.skin[T.a].node[0]); const v3 vb = qb.v + cross(qb.w, (A + B + C) * (1 / 3.0f) - o.shift - qb.p);
+    const float aa = dot(q.e1, q.e1), ab = dot(q.e1, q.e2), bb = dot(q.e2, q.e2), den = aa * bb - ab * ab; const v3 gu = (q.e1 * bb - q.e2 * ab) * (1 / den), gv = (q.e2 * aa - q.e1 * ab) * (1 / den);
+    int whole = -1;                                                            // is the triangle still in one piece? looked up when it is first needed
+    auto meet = [&](int j) {
+      const v3 p = at[j], v = va[j] - vb; const float d = dot(q.n, p - A), vn = dot(q.n, v), d0 = d - vn * h, low = minf(d0, d + vn * h);
+      if (low >= 0 || (d0 < -0.02f && !(a.skinIn[who[j]] & 2)) || (tri[j] >= 0 && -low >= best[j])) return;
+      const v3 f = d0 > 0 ? p - A + v * (d / -vn) : p - A - q.n * d; if (!inside(q, f, 0.01f)) return;
+      if (whole < 0) { const auto apart = [&](v3 e, int i, int k) { return len2(e) > sq(len(FB.skin[i].x - FB.skin[k].x) + kSkinTears); }; whole = !apart(B - A, T.a, T.b) && !apart(C - A, T.a, T.c) && !apart(C - B, T.b, T.c); }
+      if (!whole) return;
+      const float fx = dot(f, q.e1), fy = dot(f, q.e2);
+      best[j] = -low; gap[j] = d; tri[j] = (int16_t)t; u1[j] = (bb * fx - ab * fy) / den; u2[j] = (aa * fy - ab * fx) / den;
+    };
+    // Within half a step a point covers at most `reach`; 0.05 m covers the slack of inside().
+    const float reach = h * (top + len(vb - base)) + 0.02f, r = reach + 0.05f; const v3 e{r, r, r};
+    PointGrid::Prism P{A, q.n, gu, gv, -reach, reach, 0.011f + reach * len(gu), 0.011f + reach * len(gv), 0.011f + reach * len(gu + gv)}; grid[0].visit(l - e, u + e, P, meet);
+    if (nh) { const v3 back = q.n * -kDeep, z{0, 0, 0}; P.bottom = -kDeep; grid[1].visit(l - e + vmin(back, z), u + e + vmax(back, z), P, meet); }
+  }
   for (int j = 0; j < count; ++j) if (tri[j] >= 0) {
     if (store.bumps.n >= store.bumps.cap) return;
-    const int id = who[j]; const SkinPoint& q = FA.skin[id]; const SkinTri& T = FB.tris[tri[j]]; const v3 A = corner(T.a), p{x[j], y[j], z[j]};
+    const int id = who[j]; const SkinPoint& q = FA.skin[id]; const SkinTri& T = FB.tris[tri[j]]; const v3 A = corner(T.a), p = at[j];
     CarContact& k = store.bumps.d[store.bumps.n++]; k = CarContact{}; k.a = &a; k.b = &b; Contact& c = k.c;
     c.kind = kSkinCar; c.id = (int16_t)id; c.tri = tri[j]; c.n = norm(cross(corner(T.b) - A, corner(T.c) - A)); c.at = p;
     const float w[3] = {clampf(1 - u1[j] - u2[j], 0, 1), clampf(u1[j], 0, 1), clampf(u2[j], 0, 1)};

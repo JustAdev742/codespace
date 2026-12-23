@@ -86,3 +86,9 @@ Structure that has moved with its part for 60 ms joins a rigid cluster again, in
 with its locked-in stress. Parts jammed against each other wake each other only when they approach
 faster than 0.3 m/s or crush each other, because static squeeze is not news. Joints that have been
 torn rub, at 5 to 10 % of critical damping for a loose panel.
+Sleeping structure wakes when a member on its edge reaches 71 % of its yield load (half of the
+squared yield measure). At 35 % twice as much of the car was awake, for the same crush depth within
+1 % (4 % for the pickup) in twelve barrier runs from 25 to 100 km/h.
+The test that torn-off parts come to rest runs for 20 s instead of 12: one bracket left a 260 km/h
+closing-speed crash upward at 23 m/s, flew for 5 s and slid for 4 more. Its speed limit went from
+0.6 to 0.05 m/s.

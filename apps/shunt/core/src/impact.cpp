@@ -200,7 +200,7 @@ void Vehicle::beamsStore() {
     S.soft = lane(B.soft, l); S.turnA = lane(B.turnA, l); S.turnB = lane(B.turnB, l); s->led.material += lane(B.heat, l);
     const float work = lane(B.work, l) + late; if (work > 0) yielded(D, work);
     const BeamLimits lim = beamLimits(D, S); float st[6], more[6]; for (int i = 0; i < 6; ++i) { st[i] = lane(B.s[i], l); more[i] = st[i] - S.rest[i]; }
-    if ((node[D.a].cluster >= 0 || node[D.b].cluster >= 0) && beamUse(lim, more) > 0.12f) node[D.a].want = node[D.b].want = 1;
+    if ((node[D.a].cluster >= 0 || node[D.b].cluster >= 0) && beamUse(lim, more) > kWakeUse) node[D.a].want = node[D.b].want = 1;
     const v3 f = v3{lane(B.f.x, l), lane(B.f.y, l), lane(B.f.z, l)} * (wk.sub / dt); const float full = len(F.nodes[D.b].x - F.nodes[D.a].x);
     if (S.L0 > full * (1 + D.breakStrain) + 0.01f || maxf(S.turnA, S.turnB) > D.breakTurn || (D.breakForce > 0 && len2(f) > sq(D.breakForce))) {
       const double left = beamStored(id); S.broken = 1; s->led.fracture += left; s->crashEnergy += left; topoWanted = true; node[D.a].calm = node[D.b].calm = 0; ++s->shape;
@@ -229,10 +229,13 @@ void Vehicle::impactBegin(float h) {
   for (Contact& c : con) { c.other = c.a.velocity(iu0.d) - c.v0; c.moved = 0.5f * h; c.sum = {0, 0, 0}; c.all = c.push = 0; }
   // Parts of the car that could meet within this step.
   pairNear.n = 0; own.n = 0;
-  if (nAwake) for (int i = 0; i < F.pairs.n; ++i) {
-    const NodePair& q = F.pairs[i]; const Body3 A = q.a < 0 ? Body3{wk.P[-1 - q.a].p, wk.P[-1 - q.a].v, wk.P[-1 - q.a].w, -1 - q.a} : bodyOf(q.a), B = bodyOf(q.b); if (A.blk == B.blk) continue;
-    const v3 xa = q.a < 0 ? A.p : nodeAt(q.a), xb = nodeAt(q.b), va = A.v + cross(A.w, xa - A.p), vb = B.v + cross(B.w, xb - B.p);
-    if (len2(xb - xa) < sq(q.gap + 0.03f + len(vb - va) * wk.dt)) pairNear.d[pairNear.n++] = (int16_t)i;
+  if (nAwake) {
+    v3 x[BlockSys::kMaxN], v[BlockSys::kMaxN]; for (int i = 0; i < F.nodes.n; ++i) { const Body3 b = bodyOf(i); x[i] = nodeAt(i); v[i] = b.v + cross(b.w, x[i] - b.p); }
+    for (int i = 0; i < F.pairs.n; ++i) {
+      const NodePair& q = F.pairs[i]; if ((q.a < 0 ? -1 - q.a : nodeBlk[q.a]) == nodeBlk[q.b]) continue;
+      const v3 xa = q.a < 0 ? wk.P[-1 - q.a].p : x[q.a], va = q.a < 0 ? wk.P[-1 - q.a].v : v[q.a];
+      if (len2(x[q.b] - xa) < sq(q.gap + 0.03f + len(v[q.b] - va) * wk.dt)) pairNear.d[pairNear.n++] = (int16_t)i;
+    }
   }
 }
 
@@ -412,8 +415,12 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift) {
   auto meets = [](v3 l0, v3 h0, v3 l1, v3 h1) { return l0.x < h1.x && h0.x > l1.x && l0.y < h1.y && h0.y > l1.y && l0.z < h1.z && h0.z > l1.z; };
   for (int i = 0; i < a.caps.n && na < kMost; ++i) if (meets(a.caps[i].lo, a.caps[i].hi, lo, hi)) ia[na++] = (int16_t)i;
   if (na) for (int i = 0; i < b.caps.n && nb < kMost; ++i) if (meets(b.caps[i].lo, b.caps[i].hi, lo - shift, hi - shift)) ib[nb++] = (int16_t)i;
-  for (int x = 0; x < na; ++x) for (int y = 0; y < nb; ++y) {
-    Capsule &p = a.caps[ia[x]], &q = b.caps[ib[y]]; if (!meets(p.lo - e, p.hi + e, q.lo + shift, q.hi + shift)) continue;
+  alignas(16) float box[6][kMost + 4]; for (int y = 0; y < nb; ++y) { const v3 l = b.caps[ib[y]].lo + shift, h = b.caps[ib[y]].hi + shift; box[0][y] = l.x; box[1][y] = l.y; box[2][y] = l.z; box[3][y] = h.x; box[4][y] = h.y; box[5][y] = h.z; }
+  for (int y = nb; y < nb + 4; ++y) for (int k = 0; k < 6; ++k) box[k][y] = k < 3 ? 1e18f : -1e18f;
+  for (int x = 0; x < na; ++x) for (int y4 = 0; y4 < nb; y4 += 4) {
+    const v3 l = a.caps[ia[x]].lo - e, h = a.caps[ia[x]].hi + e; const auto side = [&](int k, float low, float high) { return and4(lt(load4(box[k] + y4), splat(high)), lt(splat(low), load4(box[k + 3] + y4))); };
+    for (uint32_t m = (uint32_t)movemask(and4(and4(side(0, l.x, h.x), side(1, l.y, h.y)), side(2, l.z, h.z))); m; m &= m - 1) {
+    const int y = y4 + lowBit(m); Capsule &p = a.caps[ia[x]], &q = b.caps[ib[y]];
     float s, t; closest(p.p0, p.p1, q.p0 + shift, q.p1 + shift, s, t); const v3 d = lerp(p.p0, p.p1, s) - lerp(q.p0, q.p1, t) - shift; const float gap = len(d) - lerpf(p.r0, p.r1, s) - lerpf(q.r0, q.r1, t);
     if (gap > look) continue;
     if (dot(d, rel) < -1.2f * len(d)) { if (p.n0 >= 0) a.node[p.n0].want = a.node[p.n1].want = 1; if (q.n0 >= 0) b.node[q.n0].want = b.node[q.n1].want = 1; }
@@ -421,6 +428,7 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift) {
     FramePair& f = a.near_.d[a.near_.n++]; f = FramePair{ia[x], ib[y], 0, 0, {0, 0, 0}}; const uint64_t key = pairKey(b, p, q); for (const MemberPress& m : a.pressOld) if (m.key == key) { f.pressed = m.depth; break; }
     if (!p.used) { p.used = true; a.capUsed.d[a.capUsed.n++] = ia[x]; }
     if (!q.used) { q.used = true; b.capUsed.d[b.capUsed.n++] = ib[y]; }
+    }
   }
   return a.near_.n > had;
 }

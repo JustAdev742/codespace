@@ -121,6 +121,9 @@ SH_INLINE float roomOf(const BeamDef& D, const BeamState& S) { const float full 
 SH_INLINE float stubOf(const BeamState& S) { return maxf(0.3f * (S.L0 + S.fold) - S.L0, 0.0f); }
 SH_INLINE BeamStiffness stiffnessOf(const BeamDef& D, const BeamState& S) { BeamStiffness k = D.k; k.a *= S.hard; k.ya *= S.soft; k.yb *= S.soft; k.yc *= S.soft; k.za *= S.soft; k.zb *= S.soft; k.zc *= S.soft; return k; }
 // How much of the section is used: 1 on the yield surface (square of the load factor).
+// Sleeping structure wakes when a member on its edge carries more than it did when it fell asleep by this share of its strength
+// squared (0.5: 71 % of what makes it yield). Below that it would only have flexed.
+constexpr float kWakeUse = 0.5f;
 SH_INLINE float beamUse(const BeamLimits& l, const float s[6]) { return sq(s[0] / (s[0] >= 0 ? l.Nt : l.Nc)) + sq(s[1] / l.T) + maxf(sq(s[2] / l.My[0]) + sq(s[3] / l.Mz[0]), sq(s[4] / l.My[1]) + sq(s[5] / l.Mz[1])); }
 // Brings the trial stress `s` = C d back to the yield surface. Returns false if it was inside. Otherwise dp is the plastic
 // deformation, `work` the energy it takes, and K the consistent tangent.

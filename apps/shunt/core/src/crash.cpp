@@ -329,7 +329,7 @@ void Vehicle::beamCommit() {
     if (ev.flows) { beamFlow(S, ev.d, ev.dp, ev.e, mid[D.a].q, mid[D.b].q); yielded(D, ev.work); ev.booked += ev.work; }
     if (ev.armA || ev.armB) {                                                  // load on its way into sleeping structure wakes it up
       float more[6]; for (int i = 0; i < 6; ++i) more[i] = st[i] - S.rest[i];
-      if (beamUse(lim, more) > 0.12f) { if (ev.armA) node[D.a].want = 1; if (ev.armB) node[D.b].want = 1; }
+      if (beamUse(lim, more) > kWakeUse) { if (ev.armA) node[D.a].want = 1; if (ev.armB) node[D.b].want = 1; }
     }
   }
 }
