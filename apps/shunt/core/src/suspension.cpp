@@ -117,10 +117,12 @@ void Vehicle::beginSuspension() {
     applyRow(r, el, -fd, rate, sl, k, L.breakForce, kRowStrut, i, 0);
   }
   for (int i = 0; i < M.arbs.n; ++i) {
-    const ArbDef& L = M.arbs[i]; if ((L.bL.body >= 0 && carrierLoose(L.bL.body)) || (L.bR.body >= 0 && carrierLoose(L.bR.body))) continue;
-    const v3 up = wk.up; const Joint aL = jointAt(L.aL), aR = jointAt(L.aR), bL = jointAt(L.bL), bR = jointAt(L.bR);
-    const float e = dot((bL.p - aL.p) - (bR.p - aR.p), up), rate = dot((bL.v - aL.v) - (bR.v - aR.v), up);
-    Row r; r.end(bL.blk, bL.r, up, 1); r.end(aL.blk, aL.r, up, -1); r.end(bR.blk, bR.r, up, -1); r.end(aR.blk, aR.r, up, 1);
+    const ArbDef& L = M.arbs[i]; if (S.slack >> i & 1) continue;
+    const Joint aL = jointAt(L.aL), aR = jointAt(L.aR), bL = jointAt(L.bL), bR = jointAt(L.bR); const m3 AL = axesAt(L.aL), AR = axesAt(L.aR);
+    const v3 dL = bL.p - aL.p, dR = bR.p - aR.p, uL = AL.c2, uR = AR.c2; Row r;      // each end works along the vertical of the part that holds it, which gets the reaction where the link is
+    r.end(bL.blk, bL.r, uL, 1); r.end(aL.blk, aL.r + dL, uL, -1); r.end(bR.blk, bR.r, uR, -1); r.end(aR.blk, aR.r + dR, uR, 1);
+    quat q; v3 wL, wR; spinAt(L.aL, q, wL); spinAt(L.aR, q, wR);
+    const float e = dot(dL, uL) - dot(dR, uR), rate = dot(bL.v - aL.v - cross(wL, dL), uL) - dot(bR.v - aR.v - cross(wR, dR), uR);
     applyRow(r, -0.5f * L.k * e, 0, rate, 0, 0.5f * L.k, 1e30f, kRowArb, i, 0);
   }
 }
@@ -240,12 +242,14 @@ void Vehicle::tearSuspension() {
     const v3 at = unrotate(s->chassis().q, carrier[i].p - s->chassis().p) + s->cl[0].ref - M.carriers[i].x; if (sq(at.x) + sq(at.y) < sq(0.13f) && absf(at.z) < 0.32f) continue;
     for (int w = 0; w < M.wheels.n; ++w) if (M.wheels[w].carrier == i) s->pt.cut |= 1u << w;
   }
+  uint32_t snap = 0;                                                           // drop links of the anti-roll bars reach about this far
+  for (int i = 0; i < M.arbs.n; ++i) if (!(s->slack >> i & 1) && ((M.arbs[i].bL.body >= 0 && carrierLoose(M.arbs[i].bL.body)) || (M.arbs[i].bR.body >= 0 && carrierLoose(M.arbs[i].bR.body)) || absf(arbTwist(i)) > 0.30f)) { snap |= 1u << i; torn = true; }
   for (int i = 0; i < M.links.n; ++i) torn |= link[i].broken == kTearing;
   for (int i = 0; i < M.sliders.n; ++i) torn |= slider[i].broken == kTearing;
   for (int i = 0; i < M.bushes.n; ++i) torn |= bush[i].broken == kTearing;
   for (int i = 0; i < M.struts.n; ++i) torn |= strut[i].broken == kTearing;
   if (!torn) return;
-  const double before = suspensionEnergy();
+  const double before = suspensionEnergy(); s->slack |= snap;
   // A sliding strut is one part with its spring and damper: when the rod snaps or is pulled out, both are gone.
   for (int i = 0; i < M.sliders.n; ++i) for (int k = 0; k < M.struts.n; ++k) if (M.struts[k].b.body == M.sliders[i].body && M.struts[k].corner == M.sliders[i].corner && (slider[i].broken || strut[k].broken)) slider[i].broken = strut[k].broken = 1;
   int holds[kMaxWheels] = {}; auto hold = [&](const Attach& a, int n) { if (a.body >= 0) holds[a.body] += n; };
@@ -259,6 +263,12 @@ void Vehicle::tearSuspension() {
     for (int w = 0; w < M.wheels.n; ++w) if (M.wheels[w].carrier == c) s->pt.cut |= 1u << w;
   }
   s->led.fracture += before - suspensionEnergy(); topoWanted = true; ++s->shape;
+}
+
+// How far the two ends of an anti-roll bar are apart in height [m].
+float Vehicle::arbTwist(int i) const {
+  const ArbDef& L = m->arbs[i]; auto side = [&](const Attach& a, const Attach& b) { return dot(attachPoint(b) - attachPoint(a), rotate(a.body >= 0 ? carrier[a.body].q : a.node < 0 ? s->chassis().q : nodeWorld(a.node).q, {0, 0, 1})); };
+  return side(L.aL, L.bL) - side(L.aR, L.bR);
 }
 
 // Energy held by springs, links and bushings now [J].
@@ -292,8 +302,8 @@ double Vehicle::suspensionEnergy() const {
     if (x > L.droopGap) E += L.kStop * sq(x - L.droopGap);
   }
   for (int i = 0; i < M.arbs.n; ++i) {
-    const ArbDef& L = M.arbs[i]; if ((L.bL.body >= 0 && carrierLoose(L.bL.body)) || (L.bR.body >= 0 && carrierLoose(L.bR.body))) continue;
-    const v3 up = rotate(qc, {0, 0, 1}); const float e = dot((at(L.bL) - at(L.aL)) - (at(L.bR) - at(L.aR)), up); E += 0.25 * L.k * e * e;
+    if (s->slack >> i & 1) continue;
+    const float e = arbTwist(i); E += 0.25 * M.arbs[i].k * e * e;
   }
   return E;
 }

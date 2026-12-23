@@ -123,7 +123,8 @@ void Vehicle::beginTires(const World& w) {
     tireContact(td, tire[i], t, w, *soup, S.origin, tw[i]);
     tirePredict(td, tire[i], t, S.pt.w[i], tw[i]);
     wl[i].T0 = tw[i].spinTorque; wl[i].dT = tw[i].dTdw; wl[i].roll = tw[i].rollRes; wl[i].J = W.J;
-    wl[i].brake = dr.brake[i] * W.brakeMax + dr.handbrake * W.handbrakeMax; wk.w0[i] = S.pt.w[i];
+    wl[i].brake = S.pt.cut >> i & 1 ? 0.0f : dr.brake[i] * W.brakeMax + dr.handbrake * W.handbrakeMax;   // a corner that is torn out has lost its hose too
+    wk.w0[i] = S.pt.w[i];
   }
 
   PowerCommand pc; pc.throttle = dr.throttle; pc.clutchPedal = dr.clutchPedal; pc.gear = dr.gear; pc.ignition = controls.ignition != 0; pc.starter = dr.starter; pc.activeDiff = dr.activeDiff; pc.release = dr.release;

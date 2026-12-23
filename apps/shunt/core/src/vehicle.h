@@ -124,7 +124,7 @@ struct VehicleState {                                      // one memcpy-able bl
   float spin[kMaxWheels], Re[kMaxWheels];                  // wheel rotation angle; rolling radius last step
   v3 steered[kMaxWheels];                                  // axle direction in the carrier frame, with kinematic steering
   uint32_t tick, shape;                                    // steps taken; counts every change of shape
-  uint32_t loose;                                          // bit per wheel carrier that has come off
+  uint32_t loose, slack;                                   // bit per wheel carrier that has come off, and per anti-roll bar that has lost a drop link
   int32_t presses; MemberPress press[kMaxPresses];         // see carsForce() in impact.cpp
   double crashEnergy;                                      // energy absorbed by bending and breaking so far [J]
   BodyState& chassis() { return cl[0].b; }
@@ -237,7 +237,7 @@ struct Vehicle {
   void addWrench(int b, v3 f, v3 t);
   Body3 bodyOf(int node) const; v3 nodeAt(int node) const; Joint onNode(int node, v3 X) const; Joint jointAt(const Attach& a) const; void spinAt(const Attach& a, quat& q, v3& w) const; m3 axesAt(const Attach& a) const;
   // Suspension (suspension.cpp).
-  void beginSuspension(); void finishSuspension(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); double suspensionEnergy() const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
+  void beginSuspension(); void finishSuspension(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); double suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
   void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
   bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
   // Contacts (contact.cpp).
