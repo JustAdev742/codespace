@@ -62,6 +62,8 @@ const SAYS = 1.45;
 export const TELLS = 1.9;
 /** One of his lines, and one bar of the tune it goes to. */
 export const LINE = 1.9;
+/** By now he is well away, and whoever has watched him go before may turn from it with a press of anything. */
+const WELL_AWAY = 4.2;
 /** When she goes down for the last time: what they say, when they go home with it, when it gets there, and when she thinks it is safe to sit up. */
 export const WAKE = { first: 1.1, line: 1.6, home: 8.1, heard: 11, up: 11.9, end: 14.6 } as const;
 
@@ -227,6 +229,14 @@ function script(world: World, dt: number): void {
   }
 }
 
+/** She has seen enough. Whatever he is telling them gets there just the same. */
+function turnAway(world: World, h: Hero, i: Intent): void {
+  if (world.ending === 'dead' || world.phaseT < WELL_AWAY) return;
+  if (!(['strike', 'ring', 'jump'] as const).some((k) => i[k] && !h.held[k])) return;
+  if (world.ending === 'told' && world.phaseT < HEARD) emit(world, { type: 'heard' });
+  finish(world);
+}
+
 function finish(world: World): void {
   world.phase = 'over';
   world.phaseT = 0;
@@ -259,6 +269,7 @@ export function step(world: World, intents: readonly Intent[]): void {
   world.heroes.forEach((h, n) => {
     const i = intents[n] ?? idle(h.view);
     if (world.phase === 'word') theWord(world, h, i, dt);
+    else if (world.phase === 'after') turnAway(world, h, i);
     stepHero(world, h, i, dt, DT);
   });
   sendSomeone(world, dt);

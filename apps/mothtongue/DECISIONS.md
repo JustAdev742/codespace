@@ -21,6 +21,7 @@ One line each, newest last. Later plot is left out on purpose.
 - When the Herald himself is the witness, everybody within reach of his horn believes at once. That is what astonishing him means.
 - Recruits hit each other by accident, and say so.
 - The last man has no knots and no Cries. It takes two deliberate blows to silence him, and standing still lets him go.
+- Once he is well away (4.2 s), any button brings the closing cloth down early. The story still reaches the town. Somebody playing ten nights in a row shouldn't have to watch him go ten times.
 - She stops at the edge of the hay wain unless she keeps pushing, so that the moon isn't lost to a clumsy thumb.
 - Time slows for a held pose only when she is alone.
 - Fights use a seeded random stream, so any night can be replayed exactly. Rumours will use none at all.
@@ -30,6 +31,7 @@ One line each, newest last. Later plot is left out on purpose.
 - Real things are paint and clay. Believed things are thread on dark cloth. That goes for effects too: real blows and running feet leave cotton-wool dust and dry brush strokes, and anything somebody imagined leaves loose ends.
 - People and things are blended volumes turned into one seamless surface, with the shading baked in, modelled in workers the first time and kept in the browser after that.
 - Anything thinner than a finger (scythe blades, their handles) is swept along a curve instead, because the blending can't hold an edge.
+- The field wall is built one cobble at a time, for the same reason. Modelled as a lump it crumbled into facets, and it is in nearly every picture.
 - Her hood is a round cowl with a sloping open front and a long tail down her back, in darker oatmeal than the first drawings, with a madder sash. A tall pale point would have looked like something else entirely.
 - Her health is five coarse stitches up the back of her coat, where the player can see them. When she is badly hurt the edges of the picture go dark. Bare linen is being kept for something else.
 - The bonfire is painted, and replaced twelve times a second like a stop-motion set. Real fire has no outline, and told fire has a gold one: separate satin licks that follow her coat, so that she can still be seen inside it.

@@ -1,5 +1,5 @@
-// Things too thin to be modelled in cells of clay: a pole, or a blade beaten out of a strip of tin.
-// Each is drawn along a curve instead, and added to whatever it is part of.
+// Things that come out badly in cells of clay: a pole, or a blade beaten out of a strip of tin, which are
+// too thin for it, and a wall of cobbles, which has too many edges. Each is drawn directly instead.
 
 import { LAYER } from '../render/textures.ts';
 import { noise3 } from '../render/noise.ts';
@@ -191,5 +191,99 @@ export function board(into: Skinned, a: P3, b: P3, up: P3, wide: number, thick: 
     for (const [x, z] of [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const) put(into, corner(end * steps, x, z), m, skin, tone * 1.25, 0.95, bone, plain);
     if (end) into.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
     else into.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+}
+
+/** Where across one side of a stone it is measured: two on the flat of it, and two where it turns over. */
+const ACROSS = [-1, -0.55, 0.55, 1] as const;
+/** The same, for one that will be looked at from close by. */
+const FINELY = [-1, -0.62, 0, 0.62, 1] as const;
+/** For each side of a stone: which way is along it, which way is up it, and which way it faces. */
+const SIDES = {
+  front: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  back: [[-1, 0, 0], [0, 1, 0], [0, 0, -1]],
+  right: [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
+  left: [[0, 0, 1], [0, 1, 0], [-1, 0, 0]],
+  top: [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
+  foot: [[1, 0, 0], [0, 0, 1], [0, -1, 0]],
+} as const;
+export type Side = keyof typeof SIDES;
+/** How square a cobble is. Two would be an egg, and a very large number would be a box. */
+const SQUARE = 2.8;
+
+export interface Cobble {
+  /** Round x, then y, then z. */
+  turn?: P3;
+  seed?: number;
+  /** Only the sides that show. */
+  sides?: readonly Side[];
+  plain?: boolean;
+  fine?: boolean;
+  /** What grows on it, and how much of it there is at a place: 0 none, 1 nothing but. */
+  moss?: { skin: Skin; at: (p: P3, n: P3) => number };
+  /** How dark it is where it turns under and meets the next one: 0 black, 1 not at all. */
+  deep?: number;
+}
+
+/** One stone, worn round at every edge, and not quite the shape of any other. */
+export function cobble(into: Skinned, c: P3, half: P3, skin: Skin, o: Cobble = {}): void {
+  const { turn = [0, 0, 0], seed = 0, sides = Object.keys(SIDES) as Side[], plain = false, fine = false, moss, deep = 0.42 } = o;
+  const [[sx, cx], [sy, cy], [sz, cz]] = turn.map((a) => [Math.sin(a), Math.cos(a)]) as [[number, number], [number, number], [number, number]];
+  const turned = ([x, y, z]: P3): P3 => {
+    [y, z] = [y * cx - z * sx, y * sx + z * cx];
+    [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+    return [x * cz - y * sz, x * sz + y * cz, z];
+  };
+  const grown = moss !== undefined && !plain && moss.at(c, [0, 1, 0]) > 0.5;
+  const under = grown ? moss.skin : skin;
+  const steps = plain ? [-1, 1] : fine ? FINELY : ACROSS;
+  for (const s of sides) {
+    const [u, v, w] = SIDES[s];
+    const base = into.position.length / 3;
+    for (const b of steps)
+      for (const a of steps) {
+        const q: P3 = [u[0] * a + v[0] * b + w[0], u[1] * a + v[1] * b + w[1], u[2] * a + v[2] * b + w[2]];
+        const f = (Math.abs(q[0]) ** SQUARE + Math.abs(q[1]) ** SQUARE + Math.abs(q[2]) ** SQUARE) ** (1 / SQUARE);
+        const p: P3 = [q[0] / f, q[1] / f, q[2] / f];
+        const n = turned(unit([0, 1, 2].map((i) => (Math.sign(p[i]!) * Math.abs(p[i]!) ** (SQUARE - 1)) / half[i]!) as unknown as P3));
+        const dent = 1 + 0.085 * noise3(p[0] * 1.4 + seed * 1.7, p[1] * 1.4 + seed, p[2] * 1.4 - seed);
+        const at = turned([p[0] * half[0] * dent, p[1] * half[1] * dent, p[2] * half[2] * dent]);
+        const here: P3 = [c[0] + at[0], c[1] + at[1], c[2] + at[2]];
+        // Dark where it goes in under its neighbours, and worn pale on the crown of it.
+        const crown = Math.min(1, (2 - Math.abs(a) - Math.abs(b)) / 0.9);
+        const green = moss ? Math.min(1, Math.max(0, moss.at(here, n))) : 0;
+        const tone = 0.84 + 0.24 * crown + 0.16 * noise3(here[0] * 5 + seed, here[1] * 5, here[2] * 5);
+        const mixed = skin.color.map((k, i) => (moss ? k + (moss.skin.color[i]! - k) * green : k)) as unknown as P3;
+        put(into, here, n, { ...under, color: mixed }, tone, deep + (0.96 - deep) * crown, 0, plain);
+      }
+    const k = steps.length;
+    for (let j = 0; j < k - 1; j++)
+      for (let i = 0; i < k - 1; i++) {
+        const a = base + j * k + i;
+        into.index.push(a, a + 1, a + k, a + 1, a + k + 1, a + k);
+      }
+  }
+}
+
+/** What is behind the stones of a wall: earth, and the dark. `top` is how high it comes, and `wide` is half the length of it. */
+export function core(into: Skinned, wide: number, deep: number, top: (x: number) => number, skin: Skin, plain: boolean): void {
+  const n = 9;
+  const at = (i: number): number => -wide + (2 * wide * i) / n;
+  const quad = (p: readonly [P3, P3, P3, P3], m: P3): void => {
+    const base = into.position.length / 3;
+    for (const q of p) put(into, q, m, skin, 1, 0.3, 0, plain);
+    into.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [at(i), at(i + 1)];
+    const [h, k] = [top(a), top(b)];
+    quad([[a, 0, deep], [b, 0, deep], [b, k, deep], [a, h, deep]], [0, 0, 1]);
+    quad([[b, 0, -deep], [a, 0, -deep], [a, h, -deep], [b, k, -deep]], [0, 0, -1]);
+    quad([[a, h, deep], [b, k, deep], [b, k, -deep], [a, h, -deep]], [0, 1, 0]);
+  }
+  for (const m of [-1, 1]) {
+    const h = top(m * wide);
+    const d = deep * m;
+    quad([[m * wide, 0, d], [m * wide, 0, -d], [m * wide, h, -d], [m * wide, h, d]], [m, 0, 0]);
   }
 }

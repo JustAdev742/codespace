@@ -85,7 +85,10 @@ vec3 satin(vec3 p, vec3 n, vec3 t, vec3 v, vec3 base, float sheen) {
     float q = length(h) + 0.3;
     light += uHerColor * uHer.w * (0.6 + 0.4 * dot(n, h / q)) / (1.0 + q * q * 0.9);
   }
-  return base * light + shine * mix(base, vec3(1.0), 0.45) * sheen;
+  vec3 c = base * light + shine * mix(base, vec3(1.0), 0.45) * sheen;
+  // White thread beside a bonfire is cream. If it burned out, there would be nothing to see of the stitching.
+  float m = max(c.r, max(c.g, c.b));
+  return m > 0.45 ? c * (0.45 + 0.5 * (1.0 - exp(-(m - 0.45) / 0.5))) / m : c;
 }`;
 
 const LIFE = PAST * STEP;

@@ -6,7 +6,7 @@ import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
 import { edge, gable, gableWood } from './ruin.ts';
 import { bale, baleEnds, hay, hayEnds, stook, stookEnds } from './straw.ts';
-import { blade, board, pole, through } from './sweep.ts';
+import { blade, board, cobble, core, pole, through, type Side } from './sweep.ts';
 
 const rnd = (n: number): number => hash(n);
 const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
@@ -146,20 +146,85 @@ function courses(wide: number, tall: number, deep: number, seed: number, top: (x
   return l;
 }
 
-/** One length of dry-stone wall. */
-export function wall(kind: number): Lump[] {
-  const top = (x: number): number => 1.02 + noise3(x * 0.9, kind * 7, 1) * 0.12 - (kind === 2 ? 0.42 * Math.exp(-((x - 0.3) ** 2) * 3) : 0);
-  const l = courses(1.72, 1.1, 0.24, kind + 1, top);
-  // Coping stones on edge.
-  for (let i = 0; i < 13; i++) {
-    const x = -1.66 + i * 0.275;
-    if (kind === 2 && Math.abs(x - 0.3) < 0.5) continue;
-    l.push(lump(worn(slab([x, top(x) + 0.1, 0], [0.1, 0.17, 0.25], 0.06, [span(i, -0.2, 0.2), 0, span(i + kind * 20, -0.35, 0.35)]), 0.03, 6, i + kind), 0, tinted(rock('stone'), span(i + kind * 9, 0.62, 1.1)), 0.012));
-  }
-  if (kind === 2) for (let i = 0; i < 6; i++) l.push(lump(worn(egg([0.3 + span(i, -0.6, 0.6), 0.08, 0.4 + span(i + 5, 0, 0.45)], [0.17, 0.1, 0.13], [0, i, 0]), 0.03, 6, i), 0, tinted(rock('stone'), span(i + 3, 0.6, 1)), 0.012));
-  // Moss on the weather side.
-  l.push(lump((x, y, z) => 0.03 + noise3(x * 2.6 + kind * 5, y * 3, z * 3) * 0.5 - Math.max(0, y - 0.75) * 0.35 + Math.abs(z) * 0.2, 0, felted('moss', 0.62), 0, { dab: true }));
-  return l;
+/** How long each length of the field wall is, end to end, and how thick. */
+const WALL = { wide: 1.72, deep: 0.26 };
+
+/** One length of dry-stone wall, a stone at a time. The third kind has been climbed over once too often. */
+function wall(kind: number): (into: Skinned, plain: boolean) => void {
+  const top = (x: number): number => 0.98 + noise3(x * 0.9, kind * 7, 1) * 0.12 - (kind === 2 ? 0.42 * Math.exp(-((x - 0.3) ** 2) * 3) : 0);
+  // It grows on the weather side, and on whatever faces the sky.
+  const moss = { skin: felted('moss', 0.62), at: (p: P3, n: P3): number => 0.42 + 1.5 * noise3(p[0] * 2.1 + kind * 5, p[1] * 2.6, p[2] * 2.6 + kind) + 0.55 * n[1] + 0.5 * (p[1] - 0.95) - 0.3 };
+  return (into, plain) => {
+    core(into, WALL.wide, plain ? WALL.deep * 0.94 : WALL.deep * 0.6, (x) => top(x) - (plain ? 0.02 : 0.09), rock('stone', 0.22), plain);
+    let n = kind * 211 + 40;
+    if (!plain) {
+      let y = -0.03;
+      while (y < 1.05) {
+        const h = span(n++, 0.2, 0.3) * (1.12 - 0.22 * y);
+        let x = -WALL.wide - span(n++, 0, 0.22);
+        while (x < WALL.wide) {
+          const w = span(n++, 0.27, 0.62);
+          const [cx, cy] = [x + w / 2, y + h / 2 + span(n++, -0.03, 0.03)];
+          x += w;
+          if (cy + h * 0.25 > top(cx)) continue;
+          const last = cy + h * 1.35 > top(cx);
+          const sides: Side[] = ['front', 'back'];
+          if (last) sides.push('top');
+          if (cx - w * 0.6 < -WALL.wide) sides.push('left');
+          if (cx + w * 0.6 > WALL.wide) sides.push('right');
+          cobble(into, [cx, cy, span(n++, -0.02, 0.02)], [(w / 2) * 1.27, (h / 2) * span(n + 77, 1.24, 1.44), WALL.deep + span(n++, -0.04, 0.04)], tinted(rock('stone', 0.98), span(n++, 0.62, 1.2), span(n++, -0.07, 0.1)), {
+            turn: [span(n++, -0.06, 0.06), span(n++, -0.05, 0.05), span(n++, -0.11, 0.11)],
+            seed: n,
+            sides,
+            moss,
+          });
+        }
+        y += h;
+      }
+      // Here and there a big one that two courses had to be built round.
+      for (let i = 0; i < 4; i++) {
+        const k = i + kind * 17 + 500;
+        const x = -1.25 + i * 0.83 + span(k, -0.22, 0.22);
+        const [w, h] = [span(k + 7, 0.2, 0.31), span(k + 13, 0.2, 0.27)];
+        const y = Math.min(span(k + 19, 0.16, 0.66), top(x) - h - 0.04);
+        cobble(into, [x, y, 0], [w * 1.2, h * 1.2, WALL.deep + span(k + 23, 0.035, 0.06)], tinted(rock('stone', 0.98), span(k + 29, 0.7, 1.15), span(k + 31, -0.07, 0.1)), {
+          turn: [span(k + 37, -0.05, 0.05), span(k + 41, -0.06, 0.06), span(k + 43, -0.16, 0.16)],
+          seed: k,
+          sides: ['front', 'back'],
+          fine: true,
+          moss,
+        });
+      }
+    }
+    // Along the top a row of flat ones, on edge, leaning on each other like books.
+    for (let i = 0; i < 13; i++) {
+      const x = -1.64 + i * 0.273;
+      if (kind === 2 && Math.abs(x - 0.3) < 0.5) continue;
+      const k = i + kind * 31;
+      const tall = span(k + 300, 0.13, 0.2);
+      cobble(into, [x, top(x) + tall * 0.62, span(k + 310, -0.03, 0.03)], [span(k + 320, 0.11, 0.155), tall * 1.06, span(k + 330, 0.24, 0.32)], tinted(rock('stone', 0.98), span(k + 340, 0.62, 1.15), span(k + 350, -0.06, 0.09)), {
+        turn: [span(k + 360, -0.12, 0.12), span(k + 370, -0.16, 0.16), 0.2 + span(k + 380, -0.2, 0.2)],
+        seed: k,
+        sides: ['front', 'back', 'left', 'right', 'top'],
+        plain,
+        fine: true,
+        moss,
+        deep: 0.62,
+      });
+    }
+    if (kind !== 2) return;
+    for (let i = 0; i < 6; i++) {
+      const k = i + 90;
+      cobble(into, [0.3 + span(k, -0.75, 0.75), 0.07, 0.42 + span(k + 5, 0, 0.45)], [span(k + 11, 0.13, 0.2), span(k + 17, 0.09, 0.13), span(k + 23, 0.12, 0.17)], tinted(rock('stone', 0.95), span(k + 29, 0.6, 1.05)), {
+        turn: [span(k + 31, -0.4, 0.4), i, span(k + 37, -0.4, 0.4)],
+        seed: k,
+        sides: ['front', 'back', 'left', 'right', 'top'],
+        plain,
+        moss,
+        deep: 0.6,
+      });
+    }
+  };
 }
 
 export function gatepost(): Lump[] {
@@ -519,9 +584,9 @@ const ALL = {
   bale: { make: bale, thin: baleEnds, cell: 0.065, box: 1 },
   thorn: { make: thorn, cell: 0.058 },
   gable: { make: () => gable(courses(3.45, 5.8, 0.27, 9, edge, 1.35)), thin: gableWood, cell: 0.09 },
-  wall0: { make: () => wall(0), cell: 0.123 },
-  wall1: { make: () => wall(1), cell: 0.123 },
-  wall2: { make: () => wall(2), cell: 0.123 },
+  wall0: { make: () => [], thin: wall(0), cell: 0.2 },
+  wall1: { make: () => [], thin: wall(1), cell: 0.2 },
+  wall2: { make: () => [], thin: wall(2), cell: 0.2 },
   gatepost: { make: gatepost, cell: 0.055, box: 2.2 },
   gate: { make: gate, thin: bars, cell: 0.04, box: 2.7 },
   scythes: { make: scythes, thin: blades, cell: 0.04, box: 2.6 },
