@@ -21,16 +21,17 @@ struct Slot {
 struct Sim {
   Allocator al; JobSystem jobs; World world;
   Array<Slot> slots;
+  Array<Vehicle*> order; Array<int32_t> first, near_;       // cars grouped by who is near whom, for the current step
   double dt, time = 0, acc = 0; float alpha = 1; int maxSteps = 40, maxVehicles = 64; uint64_t steps = 0;
 
-  Sim(const Allocator& a, float hz) : al(a), world(a), slots(&al), dt(1.0 / hz) {}
+  Sim(const Allocator& a, float hz) : al(a), world(a), slots(&al), order(&al), first(&al), near_(&al), dt(1.0 / hz) {}
   ~Sim() { for (Slot& s : slots) destroy(al, s.v); }
   int add(const Model* m, d3 p, quat q);
   void remove(int id);
   Vehicle* get(int id) const { return id >= 0 && id < slots.n ? slots[id].v : nullptr; }
   void sample(Slot& s, PoseSample& o) const;
   void place(int id, d3 p, quat q, v3 v);
-  void stepOnce();
+  void stepOnce(); int groupCars();
   int advance(float frame);
   uint64_t hash() const;
   size_t snapshotSize() const;

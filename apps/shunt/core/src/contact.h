@@ -24,7 +24,7 @@ struct ContactSide {
   }
 };
 
-enum ContactKind : int8_t { kSkinWorld, kNodeWorld, kWheelWorld, kOwnParts, kCarCar };
+enum ContactKind : int8_t { kSkinWorld, kNodeWorld, kWheelWorld, kOwnParts, kSkinCar, kFrameCar };
 
 struct Contact {
   ContactSide a;                // the side that is pushed along n
@@ -34,25 +34,40 @@ struct Contact {
   float k = 0, damp = 0;        // [N/m], [N s/m]
   float Fy = 1e30f, room = 0;   // force at which the surface gives way [N], and how far it can [m]
   float mu = 0;
-  int8_t kind = kSkinWorld; bool asleep = false; int16_t id = 0, tri = -1;   // skin point, node, wheel or pair; triangle it touches
+  int8_t kind = kSkinWorld; bool asleep = false; int16_t id = 0, tri = -1;   // skin point, node, wheel or pair; triangle it touches (of the world or of the other car's skin)
 
   // At the present iterate:
   v3 F;                         // force on side a [N]
   float fn = 0, el = 0;         // normal force and its elastic part
   float give = 0;               // permanent indentation this step [m]
   float kn = 0, vis = 0;        // -dF/dv along the normal and across it [N s/m]
+  v3 slip;                      // unit direction of sliding, zero when the surfaces stick
   float held = 0;               // normal force that sets the friction limit; follows fn from one iteration to the next
   v3 Fa;                        // force the linear solution assumed
+  float* pressed = nullptr;     // where the depth of the spring is kept from step to step
 
   void evaluate(v3 dv, float dt, bool freshen);
-  m3 stiffness() const { m3 K; v3 m = n * (kn - vis); K.c0 = m * n.x; K.c1 = m * n.y; K.c2 = m * n.z; K.c0.x += vis; K.c1.y += vis; K.c2.z += vis; return K; }
+  // Sliding friction turns with the direction of sliding but does not grow with its speed, so its derivative along `slip` is zero.
+  m3 stiffness() const {
+    const v3 m = n * (kn - vis), t = slip * (0.95f * vis); m3 K; K.c0 = m * n.x - t * slip.x; K.c1 = m * n.y - t * slip.y; K.c2 = m * n.z - t * slip.z;
+    K.c0.x += vis; K.c1.y += vis; K.c2.z += vis; return K;
+  }
 };
 
-// A contact between two cars: `c` is seen from car `a`, side `b` of the other car takes the opposite force.
-struct CarContact { int16_t a = 0, b = 0; Contact c; ContactSide b_; };
+// A contact between two cars; the bodies of car `b` in `other` take the opposite force. Two kinds share the work:
+//   skin    a skin point of `a` against a triangle of b's skin. It dents at the strength of the panel and never pushes harder,
+//           because a crumpled skin has no reliable inside.
+//   frame   members of both frames as capsules. They carry the crash; the direction of the push is the line between them.
+struct Vehicle;
+struct CarContact { Vehicle *a = nullptr, *b = nullptr; Contact c; ContactSide other; int16_t na[2] = {-1, -1}, nb[2] = {-1, -1}; float ta = 0, tb = 0; };   // frame: end nodes and place along the members
 
 // Adds the stiffness and force of one side to a car's equation system. v: relative velocity at the present iterate that is
 // due to the solution y (the linearisation point).
 void addContact(BlockSys& sys, const ContactSide& s, const m3& K, v3 force);
+
+// Whether two cars could touch within the next steps, and the contacts between them (added to `store.bumps`).
+bool carsNear(const Vehicle& a, const Vehicle& b);
+void touchSkins(Vehicle& a, Vehicle& b, Vehicle& store);     // points of a against triangles of b
+void touchFrames(Vehicle& a, Vehicle& b, Vehicle& store);
 
 }  // namespace sh

@@ -157,15 +157,16 @@ static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, c
     if ((s.cs[id].flags & 2) || cap[id] <= 0) { s.cs[id].th = 0; s.cs[id].flags &= ~1; continue; }
     C& e = cs[nc]; e.m = 0; double r0 = 0;
     for (int k = 0; k < 3; ++k) if (c.n[k] >= 0) {
-      double g = c.g[k];
+      double g = P.weight(s, c, k); if (g == 0) continue;
       if (ratioA[id] != 0 && k == 1) g = -ratioA[id];
       e.l[e.m] = loc[c.n[k]]; e.g[e.m] = g; r0 += g * w0[e.l[e.m]]; ++e.m;
     }
     bool friction = c.kind == kBrake || c.kind == kRolling || c.kind == kClutch || c.kind == kLsd || c.kind == kConverterLock || cap[id] < 1e29f;
     // Friction couplings use backward Euler, which does not chatter. Their stored twist never
     // exceeds today's capacity, so a clutch that is being released lets go smoothly.
-    if (friction) { double lim = cap[id]; e.h = (double)c.k * dt + c.c; e.k0 = (double)c.k * s.cs[id].th; e.k0 = e.k0 > lim ? lim : (e.k0 < -lim ? -lim : e.k0); }
-    else { e.h = (double)c.k * dt * 0.25 + 0.5 * c.c; e.k0 = (double)c.k * s.cs[id].th + e.h * r0; }  // midpoint: no numerical damping
+    const double ck = P.stiffness(s, id), cd = ck / c.k * c.c;
+    if (friction) { double lim = cap[id]; e.h = ck * dt + cd; e.k0 = ck * s.cs[id].th; e.k0 = e.k0 > lim ? lim : (e.k0 < -lim ? -lim : e.k0); }
+    else { e.h = ck * dt * 0.25 + 0.5 * cd; e.k0 = ck * s.cs[id].th + e.h * r0; }  // midpoint: no numerical damping
     e.cap = cap[id];
     e.st = (s.cs[id].flags & 1) ? (s.cs[id].tau > 0 ? 1 : -1) : 0;
     back[nc++] = id;
@@ -224,7 +225,7 @@ static void solveNet(const Powertrain& P, PowertrainState& s, const NetIn& in, c
       t = e.k0 + e.h * r; if (t > e.cap) t = e.cap; if (t < -e.cap) t = -e.cap;
       st.th = (float)(st.th + dt * (friction ? r : 0.5 * (r + r0)));
       st.flags &= ~1;
-    } else { t = e.st * e.cap; st.th = (float)(t / c.k); st.flags |= 1; }
+    } else { t = e.st * e.cap; st.th = (float)(t / P.stiffness(s, back[q])); st.flags |= 1; }
     st.tau = (float)t; tau[back[q]] = (float)t;
   }
   for (int i = 0; i < n; ++i) s.w[in.nodes[i]] = (float)w[i];
@@ -366,6 +367,10 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
     if (s.cs[cDiff[i]].flags & 2) q = 0;
     cap[cLsd[i]] = q;
   }
+  for (int i = 0; i < def.axles; ++i) if (s.cut && cDiff[i] >= 0) {            // broken driveshafts: an open differential then spins the loose end
+    const AxleDrive& a = def.axle[i]; const bool l = s.cut >> a.left & 1, r = a.right < 0 || (s.cut >> a.right & 1); if (!l && !(a.right >= 0 && r)) continue;
+    cap[cDiff[i]] = l && r ? 0.0f : cLsd[i] >= 0 ? cap[cLsd[i]] : 0.0f; if (cLsd[i] >= 0) cap[cLsd[i]] = 0;
+  }
   if (cCentre >= 0) {
     if (def.centre == 1) cap[cCentre] = def.centreCap * (0.1f + 0.9f * s.centreLock);
     else if (def.centre == 2) cap[cCentre] = cmd.release ? 5.0f : def.centreCap * clampf(0.10f + 0.90f * maxf(s.centreLock, thr), 0, 1);
@@ -384,7 +389,7 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
   for (int i = 0; i < def.axles; ++i) if (motorNode[i] >= 0) chassisT -= node[motorNode[i]].axis * T[motorNode[i]];
   // Work over a step is torque times the mean of the old and new speeds.
   for (int i = nWheels; i < nNodes; ++i) if (src[i] != 0) power += (src[i] - (i == engine ? eSlope * (s.w[i] - w0[i]) : 0.0f)) * mean(i);
-  double loss = gearLoss;
+  double loss = gearLoss; uint32_t snap = 0;
   if (cLock >= 0) loss += (convT + convS * (s.w[engine] - w0[engine])) * mean(engine) - (convT * convTR - 0.8f * convS * (s.w[input] - w0[input])) * mean(input);
   for (int c = 0; c < nCoup; ++c) {
     const Coupling& q = coup[c]; float t = tau[c]; if (t == 0) continue;
@@ -396,14 +401,20 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
     }
     if (q.kind == kRolling) { loss += absf(t * mean(q.n[0])); continue; }
     for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) {
-      float g = q.g[k]; if (ratioA[c] != 0 && k == 1) g = -ratioA[c];
+      float g = weight(s, q, k); if (ratioA[c] != 0 && k == 1) g = -ratioA[c];
       chassisT += node[q.n[k]].axis * (g * t);
     }
-    { float r = 0; for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) r += ((ratioA[c] != 0 && k == 1) ? -ratioA[c] : q.g[k]) * mean(q.n[k]);
-      loss += s.cs[c].flags & 1 ? absf(r * t) : q.c * r * r; }                   // slipping, or shaft damping
-    if (absf(t) > q.breakTorque) { s.cs[c].flags |= 2; s.cs[c].th = 0; if (q.axle >= 0 && cLsd[q.axle] >= 0) s.cs[cLsd[q.axle]].flags |= 2; }
+    { float r = 0; for (int k = 0; k < 3; ++k) if (q.n[k] >= 0) r += ((ratioA[c] != 0 && k == 1) ? -ratioA[c] : weight(s, q, k)) * mean(q.n[k]);
+      loss += s.cs[c].flags & 1 ? absf(r * t) : q.c * stiffness(s, c) / q.k * r * r; }                   // slipping, or shaft damping
+    if (absf(t) > q.breakTorque && q.axle >= 0 && !cutWheel(s, q)) {             // the shaft with the higher torque at its wheel breaks
+      const AxleDrive& a = def.axle[q.axle]; snap |= 1u << (a.right >= 0 && absf(wl[a.right].T0) > absf(wl[a.left].T0) ? a.right : a.left);
+    }
   }
   for (int i = 0; i < nWheels; ++i) s.brakeTemp[i] -= (12.0f + 3.2f * std::sqrt(maxf(air, 0.0f)) * 4) * 0.42f * (s.brakeTemp[i] - ambient) * dt / 4200.0f;
+  for (int i = 0; i < def.axles; ++i) if (cDiff[i] >= 0) {                     // twist in a shaft that has just broken is gone
+    const uint32_t both = 1u << def.axle[i].left | (def.axle[i].right >= 0 ? 1u << def.axle[i].right : 0u); if (snap & both) s.cs[cDiff[i]].th = 0;
+  }
+  s.cut |= snap;
   s.outTorque = cGearA >= 0 ? tau[cGearA] * ratioA[cGearA] + tau[cGearB] * ratioA[cGearB] : 0;
   if (heat) *heat += loss * dt;
 }

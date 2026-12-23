@@ -1,11 +1,13 @@
 #include "sim.h"
+#include "solve.h"
 
 namespace sh {
 
 int Sim::add(const Model* m, d3 p, quat q) {
   int id = -1; for (int i = 0; i < slots.n; ++i) if (!slots[i].v) { id = i; break; }
   if (id < 0) { if (slots.n >= maxVehicles) return -1; id = slots.n; slots.push(Slot{}); }
-  slots[id].v = create<Vehicle>(al, al); slots[id].v->init(m); place(id, p, q, {0, 0, 0});
+  slots[id].v = create<Vehicle>(al, al); slots[id].v->init(m); slots[id].v->slot = id; place(id, p, q, {0, 0, 0});
+  order.reserve(slots.n); first.reserve(slots.n + 1); near_.reserve(slots.n);
   return id;
 }
 void Sim::remove(int id) { if (get(id)) { destroy(al, slots[id].v); slots[id].v = nullptr; } }
@@ -26,9 +28,21 @@ void Sim::sample(Slot& s, PoseSample& o) const {
   }
 }
 
+// Sorts the cars into groups that may touch each other this step. Group g is order[first[g]] .. order[first[g + 1] - 1].
+int Sim::groupCars() {
+  const int n = slots.n; near_.n = n; for (int i = 0; i < n; ++i) near_[i] = i;
+  auto root = [&](int i) { while (near_[i] != i) i = near_[i]; return i; };
+  for (int i = 0; i < n; ++i) if (slots[i].v) for (int j = i + 1; j < n; ++j) if (slots[j].v && carsNear(*slots[i].v, *slots[j].v)) { const int a = root(i), b = root(j); near_[maxi(a, b)] = mini(a, b); }
+  int g = 0; order.n = first.n = 0;
+  for (int i = 0; i < n; ++i) if (slots[i].v && root(i) == i) { first.d[g++] = order.n; for (int j = i; j < n; ++j) if (slots[j].v && root(j) == i) order.d[order.n++] = slots[j].v; }
+  first.d[g] = order.n; first.n = g + 1; return g;
+}
+
 void Sim::stepOnce() {
   for (Slot& s : slots) if (s.v) s.prev = s.cur;
-  jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; Slot& s = S.slots[i]; if (s.v) { s.v->step(S.world, (float)S.dt); S.sample(s, s.cur); } }, this);
+  jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (S.slots[i].v) S.slots[i].v->begin(S.world, (float)S.dt); }, this);
+  jobs.each(groupCars(), [](void* c, int g) { Sim& S = *(Sim*)c; stepGroup(S.world, S.order.d + S.first[g], S.first[g + 1] - S.first[g], (float)S.dt); }, this);
+  jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (S.slots[i].v) S.sample(S.slots[i], S.slots[i].cur); }, this);
   // Reactions on host bodies are merged in a fixed order, so threads cannot change them.
   for (Slot& s : slots) if (s.v) { for (int i = 0; i < s.v->nPush; ++i) { const BodyPush& p = s.v->push[i]; Body& b = world.bodies[p.body]; b.impulse += p.f; b.angImpulse += p.t; } s.v->nPush = 0; }
   for (Body& b : world.bodies) if (b.alive) { b.pos += b.vel * (float)dt; b.rot = integrate(b.rot, b.ang * (float)dt); }

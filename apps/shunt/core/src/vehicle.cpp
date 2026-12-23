@@ -10,8 +10,8 @@ void Vehicle::init(const Model* model) {
     Bump b; b.base = blob;
     s = b.take<VehicleState>(1); carrier = b.take<BodyState>(m->carriers.n); tire = b.take<TireState>(m->wheels.n);
     link = b.take<LinkState>(m->links.n); strut = b.take<StrutState>(m->struts.n);
-    sliderBroken = b.take<int32_t>(m->sliders.n); bushBroken = b.take<int32_t>(m->bushes.n);
-    node = b.take<NodeState>(nn); beam = b.take<BeamState>(F.beams.n); dent = b.take<v3>(F.skin.n); skinIn = b.take<uint8_t>(F.skin.n); skinSunk = b.take<float>(F.skin.n); pairOn = b.take<uint8_t>(F.pairs.n);
+    slider = b.take<SliderState>(m->sliders.n); bush = b.take<BushState>(m->bushes.n);
+    node = b.take<NodeState>(nn); beam = b.take<BeamState>(F.beams.n); dent = b.take<v3>(F.skin.n); skinIn = b.take<uint8_t>(F.skin.n); pressed = b.take<float>(F.skin.n); pressedCar = b.take<float>(F.skin.n); pairOn = b.take<uint8_t>(F.pairs.n);
     if (!pass) { blobSize = b.used; blob = (char*)al.get(blobSize, 16); }
   }
   nodeBlk.resize(nn + 1); awake.resize(nn + 1); byRank.resize(nn); live.resize(F.beams.n + 1); evals.resize(F.beams.n + 1); mid.resize(nn + 1); touched.resize(nn + 1); assumed.resize(F.beams.n + 1); skinLive.resize(F.skin.n + 1);
@@ -19,7 +19,7 @@ void Vehicle::init(const Model* model) {
   for (int k = 0; k < 3; ++k) sk[k].resize(ns);
   for (auto& a : sp) a.resize(ns + nn + 4);
   skBest.resize(ns + nn + 4); skGap.resize(ns + nn + 4); skTri.resize(ns + nn + 4);
-  ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512);
+  ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512); bumps.reserve(kMaxPresses); pressOld.reserve(kMaxPresses);
   soup = (TriSoup*)al.get(sizeof(TriSoup), 16); soup->n = 0;
   tw.resize(m->wheels.n);
   // Room for the equation system with every node awake, which is the largest case.
@@ -44,7 +44,7 @@ void Vehicle::place(d3 pos, quat rot, v3 vel) {
   for (int i = 0; i < m->links.n; ++i) {
     const LinkDef& e = m->links[i];
     auto P = [&](const Attach& a) { return a.body < 0 ? a.r : m->carriers[a.body].x + a.r; };
-    link[i].L0 = len(P(e.b) - P(e.a));
+    link[i].L0 = link[i].made = len(P(e.b) - P(e.a));
   }
   for (int i = 0; i < m->struts.n; ++i) strut[i].free = m->struts[i].free;
   m->power.init(s->pt, 20);
@@ -101,36 +101,9 @@ double Vehicle::potential(v3 g) const {
   for (int i = 0; i < M.frame.nodes.n; ++i) if (node[i].cluster < 0) G(node[i].b, M.frame.nodes[i].m);
   for (int i = 0; i < M.frame.beams.n; ++i) E += beamStored(i);
   for (int i = 0; i < M.carriers.n; ++i) G(carrier[i], M.carriers[i].mass);
-  auto at = [&](const Attach& a) { return attachPoint(a); };
-  struct T { float e = 0, g = 0; int id = -1; } tie[4][2]; int nt[4] = {};
-  for (int i = 0; i < M.links.n; ++i) {
-    const LinkDef& L = M.links[i]; if (link[i].broken) continue;
-    v3 a = at(L.a), b = at(L.b), rd{0, 0, 0}; if (L.rack >= 0) { rd = rotate(s->chassis().q, M.steer[L.rack].dir); a += rd * (s->drv.steer * M.steer[L.rack].lockTravel); }
-    v3 d = b - a; float l = len(d), e = l - link[i].L0;
-    if (L.rack >= 0 && nt[L.rack] < 2) tie[L.rack][nt[L.rack]++] = {e, -dot(d, rd) / l, i}; else E += 0.5 * L.k * e * e;
-  }
-  for (int a = 0; a < M.steerAxles; ++a) if (nt[a]) {     // rack on its column spring, see step()
-    T &A = tie[a][0], &B = tie[a][1]; float k = M.links[A.id].k, gg = std::sqrt(sq(A.g) + sq(B.g)) + 1e-6f, ca = A.g / gg, cb = B.g / gg;
-    float es = ca * A.e + cb * B.e, eo = -cb * A.e + ca * B.e; E += 0.5 * es * es / (1 / k + sq(gg) / M.steer[a].ks) + 0.5 * k * eo * eo;
-  }
-  for (int i = 0; i < M.sliders.n; ++i) if (!sliderBroken[i]) {
-    const SliderDef& L = M.sliders[i]; const BodyState& c = L.body < 0 ? s->chassis() : carrier[L.body];
-    v3 ax = rotate(c.q, L.axis), r = at(L.a) - (c.p + rotate(c.q, L.p)); r -= ax * dot(r, ax); E += 0.5 * L.k * len2(r);
-  }
-  for (int i = 0; i < M.bushes.n; ++i) if (!bushBroken[i]) {
-    const BushDef& L = M.bushes[i]; v3 e = unrotate(s->chassis().q, at(L.b) - at(L.a)); quat qa = L.a.body < 0 ? s->chassis().q : carrier[L.a.body].q, qb = L.b.body < 0 ? s->chassis().q : carrier[L.b.body].q;
-    v3 t = unrotate(s->chassis().q, rotvec(qb * conj(qa))); for (int k = 0; k < 3; ++k) E += 0.5 * L.k[k] * sq(e[k]) + 0.5 * L.kr[k] * sq(t[k]);
-  }
-  for (int i = 0; i < M.struts.n; ++i) if (!strut[i].broken) {
-    const StrutDef& L = M.struts[i]; float l = len(at(L.b) - at(L.a)), x = l - L.rest, f = strut[i].free - l;
-    if (f > 0) E += 0.5 * L.k * f * f;
-    if (x < 0) E += L.k2 * -x * x * x / 6;
-    if (x < -L.bumpGap) { float q = -L.bumpGap - x; E += L.kStop * (0.5 * q * q + 4 * q * q * q); }
-    if (x > L.droopGap) E += L.kStop * sq(x - L.droopGap);
-  }
-  for (int i = 0; i < M.arbs.n; ++i) { const ArbDef& L = M.arbs[i]; v3 up = rotate(s->chassis().q, {0, 0, 1}); float e = dot((at(L.bL) - at(L.aL)) - (at(L.bR) - at(L.aR)), up); E += 0.25 * L.k * e * e; }
+  E += suspensionEnergy();
   for (int i = 0; i < M.wheels.n; ++i) E += tire[i].E;
-  for (int i = 0; i < M.power.nCoup; ++i) { float th = s->pt.cs[i].th; E += 0.5 * M.power.coup[i].k * th * th; }
+  for (int i = 0; i < M.power.nCoup; ++i) { float th = s->pt.cs[i].th; E += 0.5 * M.power.stiffness(s->pt, i) * th * th; }
   return E;
 }
 

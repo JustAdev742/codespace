@@ -1,0 +1,299 @@
+// Suspension and steering: links, sliding struts, bushings, springs, dampers and anti-roll bars between the car and its wheel
+// carriers, and what a blow does to them.
+//
+// Every connection is a row: one direction in which a spring and a damper act on two or more bodies. Below its strength a row
+// is linear in the unknown velocities, so an undamaged car needs a single linear solve. A row that is overloaded gives way at
+// constant force and keeps the new length (elastic, ideally plastic with 2% hardening), which is how an arm bends and a wheel
+// ends up with toe and camber it did not have before. When it has given way too far it breaks. A carrier that has lost its last
+// connection takes its spring, brake and driveshaft with it and leaves as a body of its own.
+#include "vehicle.h"
+
+namespace sh {
+
+namespace {
+constexpr float kHardening = 0.02f;
+constexpr int32_t kTearing = 2;               // value of `broken` between the solve that broke a part and the end of the step
+float dotRow(const Row& r, const Vec6* y) {
+  float q = 0; for (int i = 0; i < r.n; ++i) q += hsum(load4(r.J[i].v) * load4(y[r.blk[i]].v) + load4(r.J[i].v + 4) * load4(y[r.blk[i]].v + 4)); return q;
+}
+float damperForce(const StrutDef& d, float v, float& slope) {   // v > 0: extending (rebound)
+  const float lo = v > 0 ? d.rebLow : d.bumpLow, hi = v > 0 ? d.rebHigh : d.bumpHigh, a = absf(v);
+  if (a <= d.knee) { slope = lo; return lo * v; }
+  slope = hi; return signf(v) * (lo * d.knee + hi * (a - d.knee));
+}
+}  // namespace
+
+// ---- rows in the equation system ------------------------------------------------------------------------------
+
+void Vehicle::addForce(const Row& r, float f) {
+  for (int i = 0; i < r.n; ++i) { float* x = sys.x[r.blk[i]].v; const f4 k = splat(f); store4(x, load4(x) + load4(r.J[i].v) * k); store4(x + 4, load4(x + 4) + load4(r.J[i].v + 4) * k); }
+}
+void Vehicle::addStiffness(const Row& a, const Row& b, float k) {          // k (a b' + b a') / 2, or k a a' when they are the same
+  if (k == 0) return;
+  for (int i = 0; i < a.n; ++i) for (int j = 0; j < b.n; ++j) {
+    if (&a == &b) { if (a.blk[i] >= a.blk[j]) addOuter(sys.A[sys.slot(a.blk[i], a.blk[j])], a.J[i].v, a.J[j].v, k); continue; }
+    const int p = a.blk[i], q = b.blk[j];
+    if (p >= q) addOuter(sys.A[sys.slot(p, q)], a.J[i].v, b.J[j].v, k);
+    if (q >= p) addOuter(sys.A[sys.slot(q, p)], b.J[j].v, a.J[i].v, k);
+  }
+}
+
+// One spring-damper row: elastic force el and damping force d at the predicted velocity, stretching at `rate`; c and k are its
+// damping and stiffness, cap the force at which it gives way.
+SuspRow& Vehicle::applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis) {
+  SuspRow& a = ap.d[ap.n++]; a = SuspRow{}; a.r = r; a.el = el; a.d = d; a.rate = rate; a.c = c; a.kh = k * wk.h; a.cap = cap; a.kind = kind; a.id = (int16_t)id; a.axis = (int8_t)axis; a.f = el + d; a.kt = c + a.kh;
+  addForce(r, el + d); addStiffness(a.r, a.r, a.kt); return a;
+}
+
+void Vehicle::beginSuspension() {
+  VehicleState& S = *s; const Model& M = *m; const float h = wk.h; ap.n = 0;
+  float rackCmd[4]; for (int i = 0; i < M.steerAxles; ++i) { rackCmd[i] = wk.cmd.steer * M.steer[i].lockTravel; S.rack[i] = rackCmd[i]; S.rackForce[i] = 0; }
+  struct Tie { Row r; float e, rate, g; int id; } tie[4][2]; int nTie[4] = {};
+  for (int i = 0; i < M.links.n; ++i) {
+    const LinkDef& L = M.links[i]; if (link[i].broken) continue;
+    Joint a = jointAt(L.a), b = jointAt(L.b); v3 rd{0, 0, 0};
+    if (L.rack >= 0) { rd = axesAt(L.a) * M.steer[L.rack].dir; const v3 out = rd * rackCmd[L.rack]; a.r += out; a.p += out; }
+    v3 d = b.p - a.p; const float l = len(d); if (l < 1e-4f) continue; d = d * (1 / l);
+    const float e = l - link[i].L0, rate = dot(d, b.v - a.v);
+    Row r; r.end(a.blk, a.r, d, -1); r.end(b.blk, b.r, d, 1);
+    if (L.rack >= 0 && nTie[L.rack] < 2) { Tie& t = tie[L.rack][nTie[L.rack]++]; t.r = r; t.e = e; t.rate = rate; t.g = -dot(d, rd); t.id = i; continue; }
+    applyRow(r, -L.k * e, -L.c * rate, rate, L.c, L.k, L.yield, kRowLink, i, 0);
+  }
+  // Tie rods share a rack that is held by the steering column through a spring. The massless rack is condensed exactly. Moving
+  // together, the rods are in series with the column; moving in opposition, the rack stands still. In terms of the two rods
+  // that is a 2 x 2 stiffness, so each rod can still bend on its own.
+  for (int a = 0; a < M.steerAxles; ++a) {
+    if (nTie[a] == 0) continue;
+    if (nTie[a] == 1) {
+      const Tie& t = tie[a][0]; const LinkDef& L = M.links[t.id]; const float k = 1 / (1 / L.k + sq(t.g) / M.steer[a].ks);
+      applyRow(t.r, -k * t.e, -L.c * t.rate, t.rate, L.c, k, L.yield, kRowLink, t.id, 0);
+      S.rackForce[a] = clampf(-k * t.e, -L.yield, L.yield) * t.g; S.rack[a] += S.rackForce[a] / M.steer[a].ks; continue;
+    }
+    const Tie &A = tie[a][0], &B = tie[a][1]; const LinkDef& L = M.links[A.id]; const float gg = std::sqrt(sq(A.g) + sq(B.g)) + 1e-6f, ca = A.g / gg, cb = B.g / gg;
+    const float ks = 1 / (1 / L.k + sq(gg) / M.steer[a].ks), cs = L.c * ks / L.k + 2 * std::sqrt(ks * 4.0f) * 0.4f;
+    const float kA = ks * ca * ca + L.k * cb * cb, kB = ks * cb * cb + L.k * ca * ca, kX = (ks - L.k) * ca * cb, cA = cs * ca * ca + L.c * cb * cb, cB = cs * cb * cb + L.c * ca * ca, cX = (cs - L.c) * ca * cb;
+    SuspRow& p = applyRow(A.r, -kA * A.e - kX * B.e, -cA * A.rate - cX * B.rate, A.rate, cA, kA, L.yield, kRowLink, A.id, 0); p.pair = 1; p.cx = cX; p.kx = kX * h;
+    SuspRow& q = applyRow(B.r, -kB * B.e - kX * A.e, -cB * B.rate - cX * A.rate, B.rate, cB, kB, L.yield, kRowLink, B.id, 0); q.pair = -1; q.cx = cX; q.kx = kX * h;
+    addStiffness(p.r, q.r, cX + kX * h);
+    const float F = clampf(p.f, -L.yield, L.yield) * A.g + clampf(q.f, -L.yield, L.yield) * B.g;            // of the tie rods on the rack along its travel
+    S.rackForce[a] = -F; S.rack[a] -= F / M.steer[a].ks;
+  }
+  for (int i = 0; i < M.sliders.n; ++i) {
+    const SliderDef& L = M.sliders[i]; if (slider[i].broken) continue;
+    const Joint a = jointAt(L.a); const Pose& C = L.body < 0 ? wk.CP[0] : wk.P[L.body]; const int blk = L.body < 0 ? clBlk[0] : L.body;
+    const v3 ax = C.R * L.axis, u = C.R * perp(L.axis), rel = a.p - (C.p + C.R * L.p), rb = a.p - C.p, dv = a.v - (C.v + cross(C.w, rb)); const v3 dir[2] = {u, cross(ax, u)};
+    for (int k = 0; k < 2; ++k) {
+      const v3 d = dir[k]; const float e = dot(rel, d) - slider[i].off[k], rate = dot(dv, d); Row r; r.end(a.blk, a.r, d, 1); r.end(blk, rb, d, -1);
+      applyRow(r, -L.k * e, -L.c * rate, rate, L.c, L.k, L.yield, kRowSlider, i, k);
+    }
+  }
+  for (int i = 0; i < M.bushes.n; ++i) {
+    const BushDef& L = M.bushes[i]; if (bush[i].broken) continue;
+    const Joint a = jointAt(L.a), b = jointAt(L.b); const m3 ax = axesAt(L.a); const v3 dx = b.p - a.p, dv = b.v - a.v, axis[3] = {ax.c0, ax.c1, ax.c2};
+    for (int k = 0; k < 3; ++k) if (L.k[k] > 0) {
+      const v3 d = axis[k]; const float e = dot(dx, d) - bush[i].off[k], rate = dot(dv, d); Row r; r.end(a.blk, a.r, d, -1); r.end(b.blk, b.r, d, 1);
+      applyRow(r, -L.k[k] * e, -L.c[k] * rate, rate, L.c[k], L.k[k], L.yield, kRowBush, i, k);
+    }
+    if (L.kr.x > 0 || L.kr.y > 0 || L.kr.z > 0) {
+      quat qa, qb; v3 wa, wb; spinAt(L.a, qa, wa); spinAt(L.b, qb, wb); const v3 th = rotvec(qb * conj(qa)), dw = wb - wa;
+      for (int k = 0; k < 3; ++k) if (L.kr[k] > 0) {
+        const v3 d = axis[k]; const float e = dot(th, d) - bush[i].turn[k], rate = dot(dw, d);
+        Row r; r.n = 2; r.blk[0] = a.blk; r.J[0].set({0, 0, 0}, -d); r.blk[1] = b.blk; r.J[1].set({0, 0, 0}, d);
+        applyRow(r, -L.kr[k] * e, -L.cr[k] * rate, rate, L.cr[k], L.kr[k], L.yieldTurn, kRowBush, i, 3 + k);
+      }
+    }
+  }
+  for (int i = 0; i < M.struts.n; ++i) {
+    const StrutDef& L = M.struts[i]; if (strut[i].broken) continue;
+    const Joint a = jointAt(L.a), b = jointAt(L.b); v3 d = b.p - a.p; const float l = len(d); if (l < 1e-3f) continue; d = d * (1 / l);
+    const float rate = dot(d, b.v - a.v), l1 = l - strut[i].set, x = l1 - L.rest;   // x > 0: extended
+    float k = L.k, el = L.k * (strut[i].free - l1), stop = 0;
+    if (x < 0) { el += 0.5f * L.k2 * x * x; k += L.k2 * -x; }
+    if (el < 0) { el = 0; k = 0; }                                             // springs do not pull
+    if (x < -L.bumpGap) { const float q = -L.bumpGap - x; el += L.kStop * q * (1 + 12 * q); k += L.kStop * (1 + 24 * q); stop = 900; }
+    if (x > L.droopGap) { const float q = x - L.droopGap; el -= L.kStop * 2 * q; k += L.kStop * 2; stop = 900; }
+    float sl, fd = damperForce(L, rate, sl); fd += stop * rate; sl += stop;
+    Row r; r.end(a.blk, a.r, d, -1); r.end(b.blk, b.r, d, 1);
+    applyRow(r, el, -fd, rate, sl, k, L.breakForce, kRowStrut, i, 0);
+  }
+  for (int i = 0; i < M.arbs.n; ++i) {
+    const ArbDef& L = M.arbs[i]; if ((L.bL.body >= 0 && carrierLoose(L.bL.body)) || (L.bR.body >= 0 && carrierLoose(L.bR.body))) continue;
+    const v3 up = wk.up; const Joint aL = jointAt(L.aL), aR = jointAt(L.aR), bL = jointAt(L.bL), bR = jointAt(L.bR);
+    const float e = dot((bL.p - aL.p) - (bR.p - aR.p), up), rate = dot((bL.v - aL.v) - (bR.v - aR.v), up);
+    Row r; r.end(bL.blk, bL.r, up, 1); r.end(aL.blk, aL.r, up, -1); r.end(bR.blk, bR.r, up, -1); r.end(aR.blk, aR.r, up, 1);
+    applyRow(r, -0.5f * L.k * e, 0, rate, 0, 0.5f * L.k, 1e30f, kRowArb, i, 0);
+  }
+}
+
+// ---- strength ------------------------------------------------------------------------------------------------------
+
+// Force of every row when the car's velocities change by y, and whether any of them gives way.
+bool Vehicle::evaluateRows(const Vec6* y) {
+  bool any = false;
+  for (SuspRow& a : ap) a.q = dotRow(a.r, y);
+  for (int i = 0; i < ap.n; ++i) {
+    SuspRow& a = ap[i]; if (a.pair < 0) continue;
+    const float k = a.c + a.kh; a.give = 0; a.kt = k;
+    if (!a.pair) {
+      a.lin = a.f = a.el + a.d - k * a.q; if (absf(a.lin) <= a.cap) continue;
+      const float over = (absf(a.lin) - a.cap) / (k * (1 + kHardening)), sg = signf(a.lin);
+      a.give = over; a.f = sg * (a.cap + kHardening * k * over); a.kt = k * kHardening / (1 + kHardening); any = true; continue;
+    }
+    // Two tie rods on one rack: which of them give way is found by trying.
+    SuspRow& b = ap[i + 1]; const float kb = b.c + b.kh, x = a.cx + a.kx; b.give = 0; b.kt = kb; a.kxt = b.kxt = x;
+    a.lin = a.f = a.el + a.d - k * a.q - x * b.q; b.lin = b.f = b.el + b.d - kb * b.q - x * a.q;
+    bool ya = absf(a.lin) > a.cap, yb = absf(b.lin) > b.cap; if (!ya && !yb) continue;
+    any = true; const float ka = k * (1 + kHardening), kbb = kb * (1 + kHardening); float pa = 0, pb = 0, sa = signf(a.lin), sb = signf(b.lin);
+    for (int tries = 0; tries < 3; ++tries) {
+      const float ra = a.lin - sa * a.cap, rb = b.lin - sb * b.cap;
+      if (ya && yb) { const float det = ka * kbb - x * x; pa = (kbb * ra - x * rb) / det; pb = (ka * rb - x * ra) / det; } else { pa = ya ? ra / ka : 0; pb = yb ? rb / kbb : 0; }
+      const float fa = a.lin - k * pa - x * pb, fb = b.lin - kb * pb - x * pa;
+      if (ya && pa * sa < 0) { ya = false; continue; }
+      if (yb && pb * sb < 0) { yb = false; continue; }
+      if (!ya && absf(fa) > a.cap) { ya = true; sa = signf(fa); continue; }
+      if (!yb && absf(fb) > b.cap) { yb = true; sb = signf(fb); continue; }
+      break;
+    }
+    if (!ya) pa = 0;
+    if (!yb) pb = 0;
+    a.f = a.lin - k * pa - x * pb; b.f = b.lin - kb * pb - x * pa; a.give = absf(pa); b.give = absf(pb);
+    if (ya && yb) { const float det = ka * kbb - x * x, ia = kbb / det, ib = ka / det, ix = -x / det;       // K - K (K + H)^-1 K
+      a.kt = k - (k * (ia * k + ix * x) + x * (ix * k + ib * x)); b.kt = kb - (x * (ia * x + ix * kb) + kb * (ix * x + ib * kb)); a.kxt = b.kxt = x - (k * (ia * x + ix * kb) + x * (ix * x + ib * kb)); }
+    else if (ya) { a.kt = k - k * k / ka; b.kt = kb - x * x / ka; a.kxt = b.kxt = x - k * x / ka; }
+    else { b.kt = kb - kb * kb / kbb; a.kt = k - x * x / kbb; a.kxt = b.kxt = x - kb * x / kbb; }
+  }
+  return any;
+}
+
+// The system holds every row as if it were unbreakable. This corrects the ones that give way, about the present iterate.
+void Vehicle::assembleRows() {
+  for (SuspRow& a : ap) {
+    a.kd = a.kt - (a.c + a.kh); a.kxd = a.pair ? a.kxt - (a.cx + a.kx) : 0; if (a.f == a.lin) continue;
+    const SuspRow* b = a.pair ? &a + a.pair : nullptr; addForce(a.r, a.f - a.lin + a.kd * a.q + (b ? a.kxd * b->q : 0.0f));
+  }
+  for (SuspRow& a : ap) { if (a.kd != 0) addStiffness(a.r, a.r, a.kd); if (a.pair > 0 && a.kxd != 0) addStiffness(a.r, (&a + 1)->r, a.kxd); }
+}
+
+// Same roles as for frame elements in solveModel(), solveSlope() and solveMismatch(): the extra force of a row that gives way.
+void Vehicle::modelRows(const Vec6* step, double& before, double& model) {
+  for (SuspRow& a : ap) a.dq = dotRow(a.r, step);
+  for (SuspRow& a : ap) { const float extra = a.f - a.lin; a.assumed = extra - a.kd * a.dq - (a.pair ? a.kxd * (&a + a.pair)->dq : 0.0f); before -= extra * a.dq; model -= a.assumed * a.dq; }
+}
+void Vehicle::mismatchRows(float& worst, double& power) const {
+  for (const SuspRow& a : ap) { const float off = a.f - a.lin - a.assumed; if (off == 0) continue; worst = maxf(worst, sq(off / a.cap)); power += (double)off * (a.rate + a.q); }
+}
+
+// ---- after the solve ---------------------------------------------------------------------------------------------------
+
+void Vehicle::finishSuspension() {
+  const Model& M = *m; Ledger& led = s->led; const float dt = wk.dt;
+  for (SuspRow& a : ap) {
+    const float bent = -signf(a.f) * a.give, r = a.rate + a.q; float fd = a.d - a.c * (a.q - bent);          // a row under tension pulls with f < 0
+    if (a.pair) { const SuspRow& b = *(&a + a.pair); fd -= a.cx * (b.q + signf(b.f) * b.give); }
+    (a.kind == kRowStrut ? led.damper : led.bushing) -= (double)fd * (r - bent) * dt;
+    float room = 0, now = 0; const float by = bent * dt; int32_t* broken = nullptr;
+    if (a.give <= 0) continue;
+    { const double work = (double)absf(a.f) * a.give * dt; led.plastic += work; s->crashEnergy += work; ++s->shape;
+      if (a.kind == kRowLink) { const LinkDef& L = M.links[a.id]; LinkState& l = link[a.id]; l.L0 += by; now = absf(l.L0 - l.made); room = L.breakStrain * l.made; broken = &l.broken; }
+      if (a.kind == kRowSlider) { SliderState& l = slider[a.id]; l.off[a.axis] += by; now = std::sqrt(sq(l.off[0]) + sq(l.off[1])); room = M.sliders[a.id].room; broken = &l.broken; }
+      if (a.kind == kRowBush) { BushState& l = bush[a.id]; if (a.axis < 3) { l.off[a.axis] += by; now = len(l.off); room = M.bushes[a.id].room; } else { l.turn[a.axis - 3] += by; now = len(l.turn); room = M.bushes[a.id].roomTurn; } broken = &l.broken; }
+      if (a.kind == kRowStrut) { strut[a.id].set += by; now = absf(strut[a.id].set); room = 0.03f; broken = &strut[a.id].broken; }   // bottomed out or pulled apart
+      if (now <= room) continue;
+    }
+    *broken = kTearing;
+  }
+}
+
+// Within one step a row acts along a fixed direction. When a part swings round quickly its true length ends up different from
+// what the row has seen. That difference must not be stored as spring energy nobody put in, so no part is left with more
+// stretch than it can hold: the rest becomes permanent.
+void Vehicle::relaxSuspension() {
+  const Model& M = *m; const auto keep = [](float& off, float e, float most) { if (absf(e) > most) off += e - signf(e) * most; };
+  const auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : nodeWorld(a.node < 0 ? 0 : a.node).q; };
+  for (int i = 0; i < M.links.n; ++i) if (!link[i].broken) {
+    const LinkDef& L = M.links[i]; v3 a = attachPoint(L.a); const v3 b = attachPoint(L.b); float soft = 1 / L.k;
+    if (L.rack >= 0) { const v3 rd = rotate(turnOf(L.a), M.steer[L.rack].dir); a += rd * (s->drv.steer * M.steer[L.rack].lockTravel); soft += 2 / M.steer[L.rack].ks; }
+    keep(link[i].L0, len(b - a) - link[i].L0, L.yield * soft);
+  }
+  for (int i = 0; i < M.sliders.n; ++i) if (!slider[i].broken) {
+    const SliderDef& L = M.sliders[i]; const BodyState& c = L.body < 0 ? s->chassis() : carrier[L.body]; const v3 ax = rotate(c.q, L.axis), u = rotate(c.q, perp(L.axis)), r = attachPoint(L.a) - (c.p + rotate(c.q, L.p));
+    keep(slider[i].off[0], dot(r, u) - slider[i].off[0], L.yield / L.k); keep(slider[i].off[1], dot(r, cross(ax, u)) - slider[i].off[1], L.yield / L.k);
+  }
+  for (int i = 0; i < M.bushes.n; ++i) if (!bush[i].broken) {
+    const BushDef& L = M.bushes[i]; const quat qa = turnOf(L.a); const v3 e = unrotate(qa, attachPoint(L.b) - attachPoint(L.a)) - bush[i].off, t = unrotate(qa, rotvec(turnOf(L.b) * conj(qa))) - bush[i].turn;
+    for (int k = 0; k < 3; ++k) { if (L.k[k] > 0) keep(bush[i].off[k], e[k], L.yield / L.k[k]); if (L.kr[k] > 0) keep(bush[i].turn[k], t[k], L.yieldTurn / L.kr[k]); }
+  }
+  for (int i = 0; i < M.struts.n; ++i) if (!strut[i].broken) {
+    const StrutDef& L = M.struts[i]; const float x = len(attachPoint(L.b) - attachPoint(L.a)) - strut[i].set - L.rest, F = L.breakForce, in = L.bumpGap + (std::sqrt(1 + 48 * F / L.kStop) - 1) / 24, out = L.droopGap + 0.5f * F / L.kStop;
+    if (x < -in) strut[i].set += x + in; else if (x > out) strut[i].set += x - out;
+  }
+}
+
+// After the bodies have moved: lets go of what broke in this step and of carriers that nothing holds any more, and books the
+// energy that their springs held.
+void Vehicle::tearSuspension() {
+  const Model& M = *m; bool torn = false, bent = false; for (const SuspRow& a : ap) bent |= a.give > 0;
+  if (bent) relaxSuspension();
+  for (int i = 0; i < M.carriers.n; ++i) if (!carrierLoose(i)) {               // a wheel pushed far out of place pulls its shaft out of the joint
+    const v3 at = unrotate(s->chassis().q, carrier[i].p - s->chassis().p) + s->cl[0].ref - M.carriers[i].x; if (sq(at.x) + sq(at.y) < sq(0.13f) && absf(at.z) < 0.32f) continue;
+    for (int w = 0; w < M.wheels.n; ++w) if (M.wheels[w].carrier == i) s->pt.cut |= 1u << w;
+  }
+  for (int i = 0; i < M.links.n; ++i) torn |= link[i].broken == kTearing;
+  for (int i = 0; i < M.sliders.n; ++i) torn |= slider[i].broken == kTearing;
+  for (int i = 0; i < M.bushes.n; ++i) torn |= bush[i].broken == kTearing;
+  for (int i = 0; i < M.struts.n; ++i) torn |= strut[i].broken == kTearing;
+  if (!torn) return;
+  const double before = suspensionEnergy();
+  // A sliding strut is one part with its spring and damper: when the rod snaps or is pulled out, both are gone.
+  for (int i = 0; i < M.sliders.n; ++i) for (int k = 0; k < M.struts.n; ++k) if (M.struts[k].b.body == M.sliders[i].body && M.struts[k].corner == M.sliders[i].corner && (slider[i].broken || strut[k].broken)) slider[i].broken = strut[k].broken = 1;
+  int holds[kMaxWheels] = {}; auto hold = [&](const Attach& a, int n) { if (a.body >= 0) holds[a.body] += n; };
+  for (int i = 0; i < M.links.n; ++i) if (!link[i].broken) { hold(M.links[i].a, 1); hold(M.links[i].b, 1); } else link[i].broken = 1;
+  for (int i = 0; i < M.sliders.n; ++i) if (!slider[i].broken) { hold(M.sliders[i].a, 2); if (M.sliders[i].body >= 0) holds[M.sliders[i].body] += 2; } else slider[i].broken = 1;
+  for (int i = 0; i < M.bushes.n; ++i) if (!bush[i].broken) { hold(M.bushes[i].a, 3); hold(M.bushes[i].b, 3); } else bush[i].broken = 1;
+  for (int i = 0; i < M.struts.n; ++i) if (strut[i].broken) strut[i].broken = 1;
+  for (int c = 0; c < M.carriers.n; ++c) if (!holds[c]) {
+    s->loose |= 1u << c;
+    for (int i = 0; i < M.struts.n; ++i) if (M.struts[i].b.body == c || M.struts[i].a.body == c) strut[i].broken = 1;
+    for (int w = 0; w < M.wheels.n; ++w) if (M.wheels[w].carrier == c) s->pt.cut |= 1u << w;
+  }
+  s->led.fracture += before - suspensionEnergy(); topoWanted = true; ++s->shape;
+}
+
+// Energy held by springs, links and bushings now [J].
+double Vehicle::suspensionEnergy() const {
+  const Model& M = *m; double E = 0; const quat qc = s->chassis().q; auto at = [&](const Attach& a) { return attachPoint(a); };
+  auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : a.node < 0 ? qc : nodeWorld(a.node).q; };
+  struct T { float e = 0, g = 0; int id = -1; } tie[4][2]; int nt[4] = {};
+  for (int i = 0; i < M.links.n; ++i) {
+    const LinkDef& L = M.links[i]; if (link[i].broken == 1) continue;
+    v3 a = at(L.a), b = at(L.b), rd{0, 0, 0}; if (L.rack >= 0) { rd = rotate(turnOf(L.a), M.steer[L.rack].dir); a += rd * (s->drv.steer * M.steer[L.rack].lockTravel); }
+    const v3 d = b - a; const float l = len(d), e = l - link[i].L0;
+    if (L.rack >= 0 && nt[L.rack] < 2) tie[L.rack][nt[L.rack]++] = {e, -dot(d, rd) / l, i}; else E += 0.5 * L.k * e * e;
+  }
+  for (int a = 0; a < M.steerAxles; ++a) if (nt[a]) {                          // rack on its column spring, see beginSuspension()
+    const T &A = tie[a][0], &B = tie[a][1]; const float k = M.links[A.id].k, gg = std::sqrt(sq(A.g) + sq(B.g)) + 1e-6f, ca = A.g / gg, cb = B.g / gg;
+    const float es = ca * A.e + cb * B.e, eo = -cb * A.e + ca * B.e; E += 0.5 * es * es / (1 / k + sq(gg) / M.steer[a].ks) + (nt[a] > 1 ? 0.5 * k * eo * eo : 0.0);
+  }
+  for (int i = 0; i < M.sliders.n; ++i) if (slider[i].broken != 1) {
+    const SliderDef& L = M.sliders[i]; const BodyState& c = L.body < 0 ? s->chassis() : carrier[L.body];
+    const v3 ax = rotate(c.q, L.axis), u = rotate(c.q, perp(L.axis)), r = at(L.a) - (c.p + rotate(c.q, L.p)); E += 0.5 * L.k * (sq(dot(r, u) - slider[i].off[0]) + sq(dot(r, cross(ax, u)) - slider[i].off[1]));
+  }
+  for (int i = 0; i < M.bushes.n; ++i) if (bush[i].broken != 1) {
+    const BushDef& L = M.bushes[i]; const quat qa = turnOf(L.a); const v3 e = unrotate(qa, at(L.b) - at(L.a)) - bush[i].off, t = unrotate(qa, rotvec(turnOf(L.b) * conj(qa))) - bush[i].turn;
+    for (int k = 0; k < 3; ++k) E += 0.5 * L.k[k] * sq(e[k]) + 0.5 * L.kr[k] * sq(t[k]);
+  }
+  for (int i = 0; i < M.struts.n; ++i) if (strut[i].broken != 1) {
+    const StrutDef& L = M.struts[i]; const float l = len(at(L.b) - at(L.a)) - strut[i].set, x = l - L.rest, f = strut[i].free - l;
+    if (f > 0) E += 0.5 * L.k * f * f;
+    if (x < 0) E += L.k2 * -x * x * x / 6;
+    if (x < -L.bumpGap) { const float q = -L.bumpGap - x; E += L.kStop * (0.5 * q * q + 4 * q * q * q); }
+    if (x > L.droopGap) E += L.kStop * sq(x - L.droopGap);
+  }
+  for (int i = 0; i < M.arbs.n; ++i) {
+    const ArbDef& L = M.arbs[i]; if ((L.bL.body >= 0 && carrierLoose(L.bL.body)) || (L.bR.body >= 0 && carrierLoose(L.bR.body))) continue;
+    const v3 up = rotate(qc, {0, 0, 1}); const float e = dot((at(L.bL) - at(L.aL)) - (at(L.bR) - at(L.aR)), up); E += 0.25 * L.k * e * e;
+  }
+  return E;
+}
+
+}  // namespace sh

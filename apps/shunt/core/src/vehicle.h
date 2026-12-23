@@ -33,11 +33,13 @@ struct LinkDef {            // rod with a bushing at each end; carries axial loa
 struct SliderDef {          // point `a` must stay on an axis fixed in body b (strut, fork)
   Attach a; int32_t body; v3 p, axis; // axis point and direction, carrier-relative
   float k = 1.2e7f, c = 1.5e4f; int32_t corner = -1;
+  float yield = 5e4f, room = 0.09f;   // sideways force that bends the strut [N], and how far it can bend before it breaks [m]
 };
 struct BushDef {            // elastic joint: three translational springs, optional rotational
   Attach a, b; v3 k, c;     // chassis axes [N/m], [N s/m]
   v3 kr, cr;                // [N m/rad], [N m s/rad]
   int32_t corner = -1;
+  float yield = 6e4f, yieldTurn = 6e3f, room = 0.05f, roomTurn = 0.45f;   // force [N] and moment [N m] at which its bracket gives way; displacement [m] and angle that tear it
 };
 struct StrutDef {           // spring, damper and stops on one axis
   Attach a, b;
@@ -46,6 +48,7 @@ struct StrutDef {           // spring, damper and stops on one axis
   float rest = 0;           // design length
   float bumpLow = 1500, bumpHigh = 700, rebLow = 2600, rebHigh = 1500, knee = 0.12f;  // damper slopes [N s/m] below/above knee speed [m/s]
   float bumpGap = 0.07f, droopGap = 0.09f, kStop = 150e3f;  // travel to the stops [m], stop stiffness
+  float breakForce = 9e4f;  // [N]
   int32_t corner = -1;
 };
 struct ArbDef { Attach aL, aR, bL, bR; float k = 20e3f; int32_t axle = 0; };  // anti-roll bar, rate at the wheel links [N/m]
@@ -103,6 +106,9 @@ struct Telemetry {                                         // refreshed every st
   v3 contactPoint;
 };
 
+constexpr int kMaxPresses = 192;
+struct MemberPress { uint64_t key; float depth; };         // a member of this car pressed into one of another car: who, and how far [m]
+
 struct VehicleState {                                      // one memcpy-able block
   d3 origin;
   double time;
@@ -117,18 +123,23 @@ struct VehicleState {                                      // one memcpy-able bl
   float spin[kMaxWheels], Re[kMaxWheels];                  // wheel rotation angle; rolling radius last step
   v3 steered[kMaxWheels];                                  // axle direction in the carrier frame, with kinematic steering
   uint32_t tick, shape;                                    // steps taken; counts every change of shape
+  uint32_t loose;                                          // bit per wheel carrier that has come off
+  int32_t presses; MemberPress press[kMaxPresses];         // see touchFrames()
   double crashEnergy;                                      // energy absorbed by bending and breaking so far [J]
   BodyState& chassis() { return cl[0].b; }
   const BodyState& chassis() const { return cl[0].b; }
 };
 // A node in a cluster keeps its place in the cluster's model axes; an awake one is a body of its own (cluster -1).
 // u, o: mean velocity and spin over the last step.
-struct NodeState { BodyState b; v3 u, o; struct { v3 p; quat q; } tmp; int32_t cluster; float crush, sunk, calm; uint8_t want, touch, still; };
-// crush: how much smaller blows have made it [m]; sunk: see Vehicle::sink(); calm: time since anything next to it yielded, broke or woke up [s];
+struct NodeState { BodyState b; v3 u, o; struct { v3 p; quat q; } tmp; int32_t cluster; float crush, pressed, calm; uint8_t want, touch, still; };
+// crush: how much smaller blows have made it [m]; pressed: how far it is pressed into the world [m]; calm: time since anything next to it yielded, broke or woke up [s];
 // still: checks in a row that found it moving with the rest of the car
 struct BodyPush { int32_t body; v3 f, t; };                // impulse and angular impulse on a host body, world axes
-struct LinkState { float L0; int32_t broken; };
-struct StrutState { int32_t broken; float free; };
+// What is left of the suspension. broken: 1 when the part is gone.
+struct LinkState { float L0, made; int32_t broken; };      // length now and when it was made
+struct SliderState { float off[2]; int32_t broken; };      // how far the strut is bent [m]
+struct BushState { v3 off, turn; int32_t broken; };        // permanent displacement [m] and rotation
+struct StrutState { int32_t broken; float free, set; };    // set: permanent change of length [m]
 
 // One scalar spring-damper row acting on up to four bodies.
 struct Row {
@@ -141,9 +152,16 @@ struct Row {
     blk[n] = b; J[n].set(d, t); ++n;
   }
 };
-// Applied rows are remembered so the energy they moved can be booked after the solve.
-enum RowKind : int32_t { kRowElastic, kRowDamper };
-struct Applied { Row r; float f, k, rate, el; RowKind kind; int id; };   // el: elastic part of f
+// One suspension row in one step. Its force is el + d - (c + kh) q, with q the velocity change along it, up to `cap`.
+enum RowKind : int8_t { kRowLink, kRowSlider, kRowBush, kRowStrut, kRowArb };
+struct SuspRow {
+  Row r; float el, d, rate;                                // elastic and damping force and rate of stretch at the predicted velocity
+  float c, kh, cap;                                        // damping [N s/m], stiffness times half a step, strength [N]
+  RowKind kind; int8_t axis, pair; int16_t id;             // pair: 1 or -1 when the next or previous row shares a steering rack
+  float cx, kx;                                            // damping and stiffness between the two of a pair
+  float q, lin, f, give, kt, kxt;                          // at the present iterate: force without and with giving way, rate of giving way, tangents
+  float dq, kd, kxd, assumed;                              // for Newton's method: step, tangent minus (c + kh), extra force the linear solution assumed
+};
 
 struct Vehicle {
   Allocator al;
@@ -154,10 +172,11 @@ struct Vehicle {
   TireState* tire = nullptr;
   LinkState* link = nullptr;
   StrutState* strut = nullptr;
-  int32_t* sliderBroken = nullptr; int32_t* bushBroken = nullptr;
+  SliderState* slider = nullptr; BushState* bush = nullptr;
   NodeState* node = nullptr; BeamState* beam = nullptr;
   v3* dent = nullptr;                                      // skin points pushed in, in the axes of their first node
-  uint8_t* skinIn = nullptr; float* skinSunk = nullptr;    // skin point was touching last step; see sink()
+  uint8_t* skinIn = nullptr;                               // skin point was touching last step (bit 0: world, bit 1: another car)
+  float *pressed = nullptr, *pressedCar = nullptr;         // how far skin points are pressed into the world and into other cars [m]
   uint8_t* pairOn = nullptr;                               // parts of the car that touch each other
 
   // Scratch, rebuilt every step or cached (never affects results).
@@ -166,8 +185,8 @@ struct Vehicle {
   struct Stress { float s[6], rate[6]; };
   Array<NodeMid> mid; Array<int16_t> touched; int nTouched = 0; Array<BeamEval> evals; Array<Stress> assumed;
   Array<Block6> A0; Array<Vec6> b0, y0, dy, cgP, cgM, cgR; int newton = 0;   // Newton iterations in the last step
-  Array<float> sk[3], sp[4], skBest, skGap; Array<int16_t> skTri; v3 liveLo, liveHi;
-  Array<Applied> ap; Array<Contact> con;
+  Array<float> sk[3], sp[4], skBest, skGap; Array<int16_t> skTri; v3 liveLo, liveHi, boxLo, boxHi;   // bounds of awake structure, and of the whole car
+  Array<SuspRow> ap; Array<Contact> con; Array<CarContact> bumps;   // bumps: contacts with cars that come later in the group
   struct Pose { v3 p; quat q; m3 R; v3 v, w; };            // a body in the middle of the step
   struct Body3 { v3 p, v, w; int blk; };                   // the equation block that carries something
   struct Joint { int blk; v3 r, p, v; };                   // a point of the car: its block, lever arm, position and velocity
@@ -178,6 +197,8 @@ struct Vehicle {
     TireInput ti[kMaxWheels]; WheelLoad wl[kMaxWheels]; float w0[kMaxWheels], power;
     DriverOut cmd;
   } wk;
+  Array<MemberPress> pressOld; int slot = 0;               // slot: index in the simulation
+  int group = 0, first = 0;                                        // used by stepGroup()
   bool topoDirty = true, topoWanted = false, skinDirty = true, audit = false;
   Array<TireWork> tw;
   TriSoup* soup = nullptr;                                 // triangles around the car
@@ -187,7 +208,7 @@ struct Vehicle {
   static constexpr int kMaxPush = 96;
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), cgP(&al), cgM(&al), cgR(&al), skBest(&al), skGap(&al), skTri(&al), ap(&al), con(&al), tw(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
+  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), cgP(&al), cgM(&al), cgR(&al), skBest(&al), skGap(&al), skTri(&al), ap(&al), con(&al), bumps(&al), pressOld(&al), tw(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)
@@ -207,17 +228,20 @@ struct Vehicle {
   void beamCommit(); void beamFinish(float dt); void yielded(const BeamDef& D, float work); void nodesAdvance(float dt);
   // The two halves of a step (step.cpp).
   void begin(const World& w, float dt); void finish(const World& w);
-  void beginMasses(const World& w); void drive(const World& w); void gatherWorld(const World& w); void beginTires(const World& w); void beginSuspension(); void beginAero(const World& w);
-  void finishRows(); void finishTires(const World& w);
-  void addForce(const Row& r, float f); void addStiffness(const Row& r, float k); void addWrench(int b, v3 f, v3 t); void applyRow(const Row& r, float el, float d, float rate, float k, RowKind kind, int id);
+  void beginMasses(const World& w); void drive(const World& w); void gatherWorld(const World& w); void beginTires(const World& w); void beginAero(const World& w); void finishTires(const World& w);
+  void addWrench(int b, v3 f, v3 t);
   Body3 bodyOf(int node) const; v3 nodeAt(int node) const; Joint onNode(int node, v3 X) const; Joint jointAt(const Attach& a) const; void spinAt(const Attach& a, quat& q, v3& w) const; m3 axesAt(const Attach& a) const;
+  // Suspension (suspension.cpp).
+  void beginSuspension(); void finishSuspension(); void relaxSuspension(); void tearSuspension(); double suspensionEnergy() const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
+  void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
+  bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
   // Contacts (contact.cpp).
   void placeSkin(); void touchWorld(const World& w); void touchWheels(const World& w); void touchSelf(); void finishContacts(const World& w); void finishContact(const Contact& c, v3 v, const World* w);
-  Contact* newContact(ContactKind kind, int id, v3 n, v3 at); float sink(float& sunk, bool touched, float x0) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const;
+  Contact* newContact(ContactKind kind, int id, v3 n, v3 at); void rest(Contact& c, float distance, float* pressed) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const; v3 holdTriangle(const SkinTri& t, const float w[3], v3 p, ContactSide& side) const;
   float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }
   void wakeSkin(int i) { const SkinPoint& p = m->frame.skin[i]; for (int k = 0; k < 3; ++k) if (p.w[k] > 0) node[p.node[k]].want = 1; }
   // One car's share of the joint solve (solve.cpp).
-  void solveBegin(); void solveEvaluate(const Vec6* y, bool freshen); void solveAssemble(); void solveModel(double& before, double& model); double solveSlope() const;
+  void keepSystem(); void solveBegin(); void solveEvaluate(const Vec6* y, bool freshen); void solveAssemble(); void solveModel(double& before, double& model); double solveSlope() const;
   void solveMismatch(float& worst, double& power) const; double solveCurvature() const;
 
   uint64_t hash() const;
@@ -228,6 +252,7 @@ struct Vehicle {
 // Rate of deformation of an element when its ends move at y, and the stress rate that causes.
 void beamRate(const BeamEval& ev, const Vec6* y, float rate[6]);
 void beamTangent(const BeamDef& D, const BeamEval& ev, const float* rate, float* out);
+void finishBumps(Vehicle& store);
 float contactMismatch(const Contact& c, float strong, v3 v, double& power);
 
 // Tunes spring free lengths so the car sits at its design height on flat ground.

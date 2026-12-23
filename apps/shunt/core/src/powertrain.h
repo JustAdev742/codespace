@@ -103,6 +103,7 @@ struct PowertrainState {
   float lastShift, stallT;
   float outTorque;                      // at the gearbox output, for telemetry
   float centreLock;                     // commanded by a controller, 0..1
+  uint32_t cut;                         // bit per wheel whose driveshaft is broken
 };
 
 struct WheelLoad {                      // what the tires hand to the driveline each step
@@ -143,6 +144,11 @@ struct Powertrain {
   void step(PowertrainState& s, const PowerCommand& cmd, const WheelLoad* wl, float dt, float airSpeed, float ambient,
             float* carrierTorque, v3& chassisTorque, float& power, double* heatLoss) const;
   float engineTorque(const PowertrainState& s, float w, float throttle, float& slope) const;
+  // Weight of node k in a coupling, and the coupling's stiffness and damping. With one driveshaft of an axle broken, its
+  // differential hands the other wheel only what its clutches or its lock can carry.
+  int cutWheel(const PowertrainState& s, const Coupling& c) const { if (c.kind != kDiff || !s.cut) return 0; for (int k = 1; k < 3; ++k) if (c.n[k] >= 0 && s.cut >> c.n[k] & 1) return k; return 0; }
+  float weight(const PowertrainState& s, const Coupling& c, int k) const { const int gone = cutWheel(s, c); return !gone || !k ? c.g[k] : k == gone ? 0.0f : 2 * c.g[k]; }
+  float stiffness(const PowertrainState& s, int c) const { return cutWheel(s, coup[c]) ? 0.5f * coup[c].k : coup[c].k; }
   float ratioOf(int gear) const { return gear == 0 ? 0 : (gear < 0 ? def.box.reverse : def.box.ratio[gear - 1]); }
 };
 
