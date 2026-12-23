@@ -12,7 +12,7 @@ A box is ticked only when its check has passed.
 - [x] The Herald. Same file: comes after the second Cry and never before, drains belief in about three seconds, can be silenced.
 - [x] The last man. Same file: gets a fair fight, and can be told, let go or silenced.
 - [x] Rhythm. `tests/fights-*.test.ts`: three kinds of test player, 72 fights: at least 95% of pictures kept, most fights 50 to 90 seconds with two to four Cries. Over 180 more (`tools/fights.ts`): 655 of 659 pictures kept, 82% of fights 50 to 90 seconds, 90% with two to four Cries. The very best player is quicker than I would like: half their fights are over in 54 seconds, and two in five in under 50.
-- [x] The painted field, night, fire and light. Photographed from every side of the field and in play, before and after each change; the heaviest frame of four whole nights is 1.47 million triangles and 223 draw calls, shadows included.
+- [x] The painted field, night, fire and light. Photographed from every side of the field and in play, before and after each change; the heaviest frames of whole nights are 1.46 million triangles and 232 draw calls, shadows included.
 - [x] Twelve recruits, the Herald and the hero, sculpted and moving. Looked at one by one, in a row in solid black, and in strips of frames while they walk, swing, are hit, fall, flinch, hide and run.
 - [x] Embroidery: six bodies made of stitches, sewn on and unpicked. Strips of frames of each, from the shout to the last loose thread, in play and in the staged picture.
 - [x] Threads, knots, stitched picture and cloth-tape subtitles. Seen in play in dozens of nights; strips of words lie across each other for a tenth of a second at a time while they move, about 3% of the time.

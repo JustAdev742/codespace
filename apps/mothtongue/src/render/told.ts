@@ -625,24 +625,32 @@ export class Told {
   }
 
   /** Which way the blow comes: across the picture, from wherever there is somewhere to stand to do it that isn't in front of her. */
-  private stroke(world: World, h: Hero, b: { x: number; z: number }): number {
+  private stroke(world: World, h: Hero, b: { x: number; z: number }, now: number | null = null, loth = 0): number {
     const far = STROKE * this.giantSize;
     const view = this.from;
     const eye = this.eye(h);
-    let best = view;
-    let least = Infinity;
-    for (const side of [this.giantSide || 1, -(this.giantSide || 1)])
+    const mine = this.giantSide || 1;
+    const price = (yaw: number): number => {
+      const turn = wrap(view - yaw);
+      const a = Math.abs(turn);
+      const f = forward(yaw);
+      const p = { x: b.x - f.x * far, z: b.z - f.z * far };
+      const off = Math.hypot(p.x - eye.x, p.z - eye.z);
+      let cost = Math.abs(a - 1.08) + (turn * mine > 0 ? 0 : 0.35) + (clearOut(world.solids, p, this.giantSize) === p ? 0 : 1.6) + 2 * Math.max(0, 1.1 - off / this.giantSize);
+      // Its hem is a third as wide as it is high, and more when it bends.
+      const past = Math.abs(wrap(yawTo(eye, p) - view)) - Math.atan2(this.giantSize * 0.5, off);
+      if (off < this.back + 0.5) cost += 6 * clamp(0.25 - past, 0, 0.5);
+      // Nor does it hit people through a wall.
+      if (blocked(world.solids, p.x, h.pos.y + 3, p.z, b.x, h.pos.y + 1.2, b.z, null)) cost += 1.4;
+      return cost;
+    };
+    let best = now ?? view;
+    // Having made up its mind it takes some shifting.
+    let least = now === null ? Infinity : price(now) - loth;
+    for (const side of [mine, -mine])
       for (const a of [1.08, 0.75, 1.45, 0.4, 1.8, 2.2, 2.6]) {
         const yaw = view - side * a;
-        const f = forward(yaw);
-        const p = { x: b.x - f.x * far, z: b.z - f.z * far };
-        const off = Math.hypot(p.x - eye.x, p.z - eye.z);
-        let cost = Math.abs(a - 1.08) + (side === (this.giantSide || 1) ? 0 : 0.35) + (clearOut(world.solids, p, this.giantSize) === p ? 0 : 1.6) + 2 * Math.max(0, 1.1 - off / this.giantSize);
-        // Its hem is a third as wide as it is high, and more when it bends.
-        const past = Math.abs(wrap(yawTo(eye, p) - view)) - Math.atan2(this.giantSize * 0.5, off);
-        if (off < this.back + 0.5) cost += 6 * clamp(0.25 - past, 0, 0.5);
-        // Nor does it hit people through a wall.
-        if (blocked(world.solids, p.x, h.pos.y + 3, p.z, b.x, h.pos.y + 1.2, b.z, null)) cost += 1.4;
+        const cost = price(yaw);
         if (cost < least) [least, best] = [cost, yaw];
       }
     return best;
@@ -728,9 +736,11 @@ export class Told {
       const foot = clearOut(world.solids, { x: lerp(g.x, this.slam.x - f.x * far, w), z: lerp(g.z, this.slam.z - f.z * far, w) }, this.giantSize);
       at.set(foot.x, world.ground(foot.x, foot.z), foot.z);
       this.giantNow.copy(at);
-      // Somebody has turned round and got it in the face. It comes at them from the other side instead.
+      // Until the Tongue comes down there is time to come at it from somewhere better, if somebody has turned round.
+      // After that it only shifts if they have got it in the face.
       const eye = this.eye(h);
-      if (this.slam.t < 0.8 && Math.hypot(at.x - eye.x, at.z - eye.z) < 0.34 * this.giantSize + 1.4) this.slam.yaw = this.stroke(world, h, this.slam);
+      const close = Math.hypot(at.x - eye.x, at.z - eye.z) < 0.34 * this.giantSize + 1.4;
+      if (this.slam.t < 0.34 || (close && this.slam.t < 0.8)) this.slam.yaw = this.stroke(world, h, this.slam, this.slam.yaw, close ? 0 : 0.7);
     }
     const root = new M().compose(at, new Q().setFromAxisAngle(UP, this.giantYaw), ONE.clone().multiplyScalar(this.giantSize));
     const own = new M().copy(this.body.root).invert();
