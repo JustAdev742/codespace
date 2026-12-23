@@ -144,6 +144,8 @@ export const BALANCE = {
     /** Seconds of plane time per airborne stretch in normal play. */
     charge: 2.6,
     minClearance: 1.7,
+    /** How long a tap in the air keeps asking for the plane when it came too low to open. Holding asks for longer. */
+    wishTime: 0.35,
     foldTime: 0.16,
     minSpeed: 7,
     cruise: 13.5,
@@ -169,12 +171,12 @@ export const BALANCE = {
     glideFovAdd: 9,
     hipDistance: 3.05,
     adsDistance: 1.9,
-    glideDistance: 4.6,
+    glideDistance: 6.6,
     hipSide: 0.62,
     adsSide: 0.74,
     hipUp: 0.2,
     adsUp: 0.14,
-    glideUp: 1.8,
+    glideUp: 1.75,
     probeRadius: 0.17,
     pitchLimitDeg: 82,
   },

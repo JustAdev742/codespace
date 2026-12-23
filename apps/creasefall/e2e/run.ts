@@ -89,12 +89,27 @@ const INIT = (): void => {
 async function journey(s: Session, backend: string, query: string): Promise<void> {
   const { page } = s;
   await s.check('loads and is ready within 5 seconds', async () => {
-    await s.open(query);
+    await s.page.goto(`http://localhost:${PORT}/?${query}`);
+    await s.page.waitForFunction('globalThis.creasefallReady', undefined, { timeout: 60000 });
     const r = await page.evaluate(() => ({ at: creasefall.readyAt, backend: creasefall.view.backend }));
     expect(r.backend === backend, `expected ${backend}, got ${r.backend}`);
     expect(r.at < 5000, `took ${r.at.toFixed(0)} ms`);
     return `${r.at.toFixed(0)} ms on ${r.backend}`;
   });
+  await s.check('the clock runs at 60 ticks a second and drops only stalls beyond 100 ms', async () => {
+    const r = await page.evaluate(async () => {
+      const g = creasefall, view = g.view as { render(): void }, draw = view.render.bind(view), k0 = g.sim.tick;
+      let last = performance.now(), due = 0, frames = 0;
+      // Counts the time the loop is meant to play back: every frame, but never more than 100 ms of it.
+      view.render = () => { const t = performance.now(); due += Math.min(t - last, 100); last = t; frames++; draw(); };
+      await new Promise((done) => setTimeout(done, 3000));
+      view.render = draw;
+      return { ticks: g.sim.tick - k0, due: (due / 1000) * 60, frames };
+    });
+    expect(Math.abs(r.ticks - r.due) <= Math.max(8, r.due * 0.1), `${r.ticks} ticks, ${r.due.toFixed(0)} due`);
+    return `${r.ticks} ticks, ${r.due.toFixed(0)} due over ${r.frames} software-drawn frames`;
+  });
+  await s.advance(1);
   await s.shot('title');
 
   await s.check('one click from the title to playing', async () => {
@@ -342,7 +357,9 @@ try {
   }
   const cost = only === 'play' ? null : await measure(browsers[0]!);
   if (cost) console.log('\ncost at 1920x1080, high quality:', JSON.stringify(cost, null, 1));
-  writeFileSync(`${OUT}report.json`, JSON.stringify({ when: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 1000), webgpu: gpu.results, webgl2: gl.results, cost }, null, 2));
+  const save = (part: string, data: object): void => writeFileSync(`${OUT}report-${part}.json`, JSON.stringify({ when: new Date().toISOString(), ...data }, null, 2));
+  if (only !== 'measure') save('play', { webgpu: gpu.results, webgl2: gl.results });
+  if (cost) save('measure', { cost });
   if (only !== 'measure') console.log(`\n${gpu.results.length + gl.results.length - failed} passed, ${failed} failed, ${Math.round((Date.now() - started) / 1000)} s`);
 } finally {
   await Promise.all(browsers.map((b) => b.close()));

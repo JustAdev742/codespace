@@ -130,6 +130,24 @@ describe('movement', () => {
     expect(landing.some((x) => x.type === 'damage')).toBe(false);
   });
 
+  it('a plane press made too low still opens it once there is room', async () => {
+    const start = async () => {
+      const r = await runner((b) => b.box('stack', 0, 0, 0, 4, 8, 4), 0, 8.05, -1.2);
+      run(r.sim, r.f, 4, (i) => ({ moveY: 1, buttons: Button.Sprint | (i === 2 ? Button.Jump : 0) }));
+      return r;
+    };
+    const opened = (e: ReturnType<typeof run>) => e.some((x) => x.type === 'glide' && x.open);
+    const tap = await start();
+    // Pressed 0.1 s into the jump, still just above the ledge.
+    run(tap.sim, tap.f, 5, () => ({ moveY: 1, buttons: Button.Sprint }));
+    expect(opened(run(tap.sim, tap.f, 1, () => ({ moveY: 1, buttons: Button.Jump })))).toBe(false);
+    expect(opened(run(tap.sim, tap.f, 20, () => ({ moveY: 1 })))).toBe(true);
+    // A jump on flat ground never turns into a plane, however long the key is held.
+    const flat = await runner(() => {}, 0, 0.05, 0);
+    run(flat.sim, flat.f, 10);
+    expect(opened(run(flat.sim, flat.f, 90, (i) => ({ buttons: i === 12 ? 0 : Button.Jump })))).toBe(false);
+  });
+
   it('a long fall hurts and a short one does not', async () => {
     const drop = async (h: number) => {
       const sim = await fieldSim();

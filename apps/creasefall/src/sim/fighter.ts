@@ -62,6 +62,8 @@ export class Fighter {
   sinceSlide = 9;
   glideLeft: number = BALANCE.glide.charge;
   glideTime = 0;
+  /** Seconds for which a mid-air jump press still asks for the plane. */
+  glideWish = 0;
   mantle = { t: 0, duration: 1, from: vec(), to: vec(), exit: 0 };
   sinceMantle = 9;
   stepDistance = 0;
@@ -151,6 +153,7 @@ export class Fighter {
     this.height = BALANCE.body.standHeight;
     this.stepOffset = 0;
     this.glideLeft = BALANCE.glide.charge;
+    this.glideWish = 0;
     this.kickYaw = this.kickPitch = this.debtYaw = this.debtPitch = 0;
     this.bloom = this.burst = 0;
     this.reloadLeft = 0;

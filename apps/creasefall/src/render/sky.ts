@@ -82,44 +82,71 @@ export function makeSky(world: PaperWorld): Mesh {
   return mesh;
 }
 
-/** Ink: nearly black, glossy and slow. The one liquid in a world of matte sheets. */
+/**
+ * One layer of folded swell: a sheet of triangles whose corners rise and fall, so every facet tilts
+ * slowly and as a whole. Returns the facet's normal and the distance to its nearest fold.
+ */
+function swell(p: Node, size: number, height: number, t: Node): { normal: Node; fold: Node } {
+  const q = p.div(size).toVar() as Node;
+  const skewed = q.add(q.x.add(q.y).mul(0.3660254)).toVar() as Node;
+  const cell = skewed.floor().toVar() as Node, f = skewed.sub(cell).toVar() as Node;
+  const right = f.x.greaterThan(f.y) as Node;
+  const corner = (o: Node): { at: Node; h: Node } => {
+    const v = cell.add(o).toVar() as Node;
+    const phase = v.dot(vec2(12.9898, 78.233)).sin().mul(43.7585).fract().mul(6.2832);
+    const roll = v.x.mul(0.9).add(v.y.mul(0.35)).sub(t.mul(1.1)).sin();
+    return { at: v.sub(v.x.add(v.y).mul(0.2113249)), h: phase.add(t.mul(0.9)).sin().mul(0.55).add(roll.mul(0.6)).mul(height / size) };
+  };
+  const a = corner(vec2(0, 0)), b = corner(right.select(vec2(1, 0), vec2(0, 1))), c = corner(vec2(1, 1));
+  const ab = b.at.sub(a.at) as Node, ac = c.at.sub(a.at) as Node, hb = b.h.sub(a.h), hc = c.h.sub(a.h);
+  const e1 = vec3(ab.x, hb, ab.y) as Node, e2 = vec3(ac.x, hc, ac.y) as Node;
+  const n = e1.cross(e2).normalize().toVar() as Node;
+  const big = f.x.max(f.y), small = f.x.min(f.y);
+  return { normal: n.mul(n.y.sign()), fold: float(1).sub(big).min(big.sub(small)).min(small).mul(size) };
+}
+
+/** The ink: a dark folded sheet that never lies still. Facets catch the sun one at a time. */
 export function makeSea(world: PaperWorld): Mesh {
   const m = new MeshBasicNodeMaterial({ fog: false }) as unknown as Node;
-  const fogTint = world.haze;
   m.colorNode = Fn(() => {
     const p = positionWorld.xz as Node;
     const eye = cameraPosition.sub(positionWorld) as Node;
     const dist = eye.length().toVar() as Node;
-    const v = eye.div(dist);
-    const t = time.mul(0.6);
-    const drift = world.wind.mul(t.mul(0.12));
-    const n1 = texture(world.grain, p.mul(0.0105).add(drift.mul(0.1)).add(vec2(t.mul(0.0011), 0))) as Node;
-    const n2 = texture(world.grain, p.mul(0.031).sub(drift.mul(0.21)).add(vec2(0, t.mul(0.0032)))) as Node;
-    const n3 = texture(world.grain, p.mul(0.083).add(vec2(t.mul(0.006), t.mul(-0.004)))) as Node;
-    const near = float(1).sub(smoothstep(30, 420, dist));
-    // Facet the swell so it still belongs to a folded world.
-    const nx = n1.g.sub(0.5).mul(0.7).add(n2.g.sub(0.5).mul(0.55)).add(n3.g.sub(0.5).mul(0.35));
-    const nz = n1.r.sub(0.5).mul(0.25).add(n2.g.sub(0.44).mul(-0.6)).add(n3.g.sub(0.52).mul(0.4));
-    const n = vec3(nx.mul(near.mul(0.34).add(0.05)), 1, nz.mul(near.mul(0.34).add(0.05))).normalize();
+    const v = eye.div(dist).toVar() as Node;
+    const t = time.mul(0.8);
+    // Small folds near the eye, broad ones far away, so facets never shrink to noise.
+    const fine = swell(p, 5.2, 0.62, t), broad = swell(p.add(37), 23, 2.3, t.mul(0.55)), vast = swell(p.sub(91), 96, 7, t.mul(0.25));
+    const k1 = smoothstep(45, 130, dist).toVar() as Node, k2 = smoothstep(190, 620, dist).toVar() as Node;
+    const n = (mix(mix(fine.normal, broad.normal, k1.mul(0.75).add(0.25)), vast.normal, k2) as Node).normalize().toVar() as Node;
+    const fibres = texture(world.grain, p.mul(0.09)) as Node;
+
+    // Printed in four inks, darkest in the troughs that face away from the light.
+    const lit = n.dot(world.sunDir).sub(0.46).mul(3.8).add(0.36).clamp(0, 1) as Node;
+    const deep = vec3(0.0035, 0.0072, 0.0155), mid = vec3(0.0085, 0.021, 0.041), high = vec3(0.03, 0.072, 0.115);
+    let col: Node = mix(mix(deep, mid, smoothstep(0, 0.5, lit)), high, smoothstep(0.45, 1, lit));
+    col = col.mul(fibres.r.sub(0.5).mul(0.5).add(1));
+
     const facing = max(v.dot(n), 0.0);
-    const fresnel = float(0.03).add(float(0.97).mul(float(1).sub(facing).pow(5)));
-    const r = v.negate().reflect(n) as Node;
-    const sky = skyGradient(r.y.abs());
-    const deep = vec3(0.0052, 0.0105, 0.021);
-    const vein = smoothstep(0.52, 0.72, n2.g.mul(0.6).add(n1.g.mul(0.5))).mul(0.016);
-    let col: Node = deep.add(vec3(0.35, 0.75, 1.2).mul(vein));
-    col = mix(col, sky.mul(0.62), fresnel.mul(0.56));
-    const glint = r.dot(world.sunDir).clamp(0, 1);
-    col = col.add(vec3(1.0, 0.78, 0.5).mul(glint.pow(420).mul(5).add(glint.pow(46).mul(0.16))));
-    const far = float(1).sub(dist.mul(0.0017).pow(1.5).negate().exp());
-    col = mix(col, fogTint, far.pow(1.6).mul(0.6));
+    const fresnel = float(1).sub(facing).pow(4) as Node;
+    const r = v.negate().reflect(n).toVar() as Node;
+    // Ink keeps its own blue even where it mirrors a warm sky.
+    col = col.add(skyGradient(r.y.abs()).mul(vec3(0.1, 0.16, 0.22)).mul(fresnel));
+    const glint = r.dot(world.sunDir).clamp(0, 1) as Node;
+    col = col.add(vec3(1.0, 0.72, 0.45).mul(glint.pow(160).mul(1.5).add(glint.pow(22).mul(0.1))));
+
+    // Fold lines, as wide as the paper world's own and gone before they would shimmer.
+    const line = (fold: Node, w: number, from: number, to: number): Node =>
+      float(1).sub(smoothstep(0, max(float(w), dist.mul(0.0016)), fold)).mul(float(1).sub(smoothstep(from, to, dist)));
+    col = col.add(vec3(0.05, 0.1, 0.14).mul(line(fine.fold, 0.05, 25, 90).mul(0.7).add(line(broad.fold, 0.16, 90, 420).mul(0.8))));
+
+    const far = float(1).sub(dist.mul(0.0011).pow(1.5).negate().exp());
+    col = mix(col, mix(world.haze, vec3(0.13, 0.22, 0.29), 0.62), far.mul(0.8));
     return vec4(col, 1);
   })();
   const g = new PlaneGeometry(3600, 3600, 1, 1);
   g.rotateX(-Math.PI / 2);
   const mesh = new Mesh(g, m);
   mesh.name = 'sea';
-  mesh.position.y = 0;
   return mesh;
 }
 

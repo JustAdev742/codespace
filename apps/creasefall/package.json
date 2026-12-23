@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser": "node e2e/run.ts",
-    "check": "npm run typecheck && npm run test && npm run build && npm run test:browser"
+    "test:record": "vitest run --reporter=default --reporter=json --outputFile=e2e/out/unit.json && node scripts/record-tests.ts",
+    "check": "npm run build && npm run test:browser && npm run test:record"
   },
   "engines": {
     "node": ">=22.18"

@@ -101,9 +101,12 @@ function stepOnFoot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number, he
     f.motion = 'air';
     f.crouched = false;
     sim.emit({ type: 'jump', fighter: f.id });
-  } else if ((pressed & Button.Jump) !== 0 && !f.grounded && f.airTime > M.coyote * 0.5 && tryOpenGlide(sim, f)) {
-    f.jumpBuffer = 0;
-    return;
+  } else {
+    // A press made too close to the ground is remembered, and opens the plane as soon as there is room.
+    if (f.grounded) f.glideWish = 0;
+    else if ((pressed & Button.Jump) !== 0 && f.airTime > M.coyote * 0.5) f.glideWish = G.wishTime;
+    else if ((held & Button.Jump) === 0) f.glideWish = Math.max(0, f.glideWish - DT);
+    if (f.glideWish > 0 && tryOpenGlide(sim, f)) { f.glideWish = 0; f.jumpBuffer = 0; return; }
   }
 
   if (f.motion === 'slide') {
