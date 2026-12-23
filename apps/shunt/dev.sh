@@ -23,7 +23,7 @@ tests() {  # shards run in parallel; every shard's output is printed when it fin
   [ $rc = 0 ] && echo "ALL TESTS PASSED" || echo "TESTS FAILED"
   return $rc
 }
-asan() {  # the same tests with address and undefined-behaviour checks (g++)
+asan() {  # the same tests with address and undefined-behaviour checks (g++), with fewer random runs because each takes 30 times as long
   mkdir -p build/asan results
   local flags=(-O1 -g1 -std=c++20 -msse4.1 -ffp-contract=off -fsanitize=address,undefined -Icore/include -Itests -Wno-misleading-indentation "-DSHUNT_ROOT=\"$PWD\"") new f
   new=$(ls -t core/src/*.h core/include/shunt/*.h tests/*.h baseline/*.h bench/*.h | head -1)
@@ -31,7 +31,7 @@ asan() {  # the same tests with address and undefined-behaviour checks (g++)
     ASAN_FLAGS="${flags[*]@Q}" xargs -P "$JOBS" -I{} bash -c 'eval "g++ $ASAN_FLAGS -c {} -o build/asan/$(basename {}).o"'
   g++ "${flags[@]}" build/asan/*.o -o build/asan/tests
   local pids=() rc=0
-  for ((i = 0; i < JOBS; i++)); do ./build/asan/tests ${1:-} --shard $i/$JOBS >results/asan-$i.log 2>&1 & pids+=($!); done
+  for ((i = 0; i < JOBS; i++)); do SHUNT_RUNS=${SHUNT_RUNS:-12} ./build/asan/tests ${1:-} --shard $i/$JOBS >results/asan-$i.log 2>&1 & pids+=($!); done
   for ((i = 0; i < JOBS; i++)); do wait "${pids[$i]}" || rc=1; done
   grep -h "FAIL \]\|runtime error\|ERROR: Address\|SUMMARY" results/asan-*.log | sort | uniq -c | head -20 || true
   [ $rc = 0 ] && echo "ALL TESTS PASSED WITH ADDRESS AND UB CHECKS" || echo "CHECKS FAILED, see results/asan-*.log"

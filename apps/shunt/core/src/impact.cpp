@@ -207,9 +207,9 @@ void Vehicle::beamsLoad() {
   batch.n = (nLive + 3) / 4; rows.n = F.nodes.n + 2; const int16_t idle = (int16_t)F.nodes.n;       // two more rows for empty places
   // Structure::limit() fits the members to the substep as they are built. A crash may bring them into line, so that they add up
   // in one direction, or fold them up, and a short member resists its ends moving sideways far more than a long one: see pull.h.
-  std::memset((void*)pull.d, 0, sizeof(Pull) * (size_t)ib.n);
+  std::memset((void*)pull.d, 0, sizeof(Pull) * (size_t)ib.n); v3 at[BlockSys::kMaxN]; for (int i = 0; i < F.nodes.n; ++i) { const NodeState& N = node[i]; at[i] = N.cluster < 0 ? N.b.p : nodeWorld(i).p; }
   for (int q = 0; q < nLive; ++q) {
-    const BeamDef& D = F.beams[live[q]]; const BeamState& S = beam[live[q]]; const BeamStiffness& k = D.k; const v3 c = nodeWorld(D.b).p - nodeWorld(D.a).p; const float l2 = maxf(len2(c), 1e-6f), iL = 1 / std::sqrt(l2), iR = 1 / std::sqrt(l2 + sq(stubOf(S)));
+    const BeamDef& D = F.beams[live[q]]; const BeamState& S = beam[live[q]]; const BeamStiffness& k = D.k; const v3 c = at[D.b] - at[D.a]; const float l2 = maxf(len2(c), 1e-6f), iL = 1 / std::sqrt(l2), iR = 1 / std::sqrt(l2 + sq(stubOf(S)));
     addPulls(pull[nodeBlk[D.a]], pull[nodeBlk[D.b]], k, S.soft, c * iL, iR);
   }
   for (const SuspRow& a : ap) for (int i = 0; i < a.r.n; ++i) if (const int b = a.r.blk[i]; ib[b].round && b != flexBlk) addSpring(pull[b], a.r.J[i].lin(), a.r.J[i].ang(), a.kh / wk.h, ib[b].im, ib[b].ij, len2(a.r.J[i].ang()) * ib[b].ij);
@@ -221,7 +221,7 @@ void Vehicle::beamsLoad() {
     for (int l = 0; l < 4; ++l) {
       if (l >= B.n) { B.a[l] = idle; B.b[l] = (int16_t)(idle + 1); B.id[l] = -1; put(B.qa.w, l, 1); put(B.qb.w, l, 1); put(B.L0, l, 1); put(B.soft, l, 1); put(B.side, l, 1); put(B.c.x, l, 1); put(B.room, l, 1); put(B.Nt, l, 1); put(B.Nc, l, 1); continue; }
       const int id = live[4 * k + l]; const BeamDef& D = F.beams[id]; BeamState& S = beam[id]; B.id[l] = (int16_t)id; B.a[l] = row(D.a); B.b[l] = row(D.b);
-      const v3 c = nodeWorld(D.b).p - nodeWorld(D.a).p; const ImpactBody &ba = ib[nodeBlk[D.a]], &bb = ib[nodeBlk[D.b]]; BeamStiffness K = stiffnessOf(D, S);
+      const v3 c = at[D.b] - at[D.a]; const ImpactBody &ba = ib[nodeBlk[D.a]], &bb = ib[nodeBlk[D.b]]; BeamStiffness K = stiffnessOf(D, S);
       if (S.fold > 0) {                                                        // its ends may have been part of something heavier before
         const float keep = lane(bendRoom(splat(K.ya), splat(K.yb), splat(K.yc), splat(K.za), splat(K.zb), splat(K.zc), splat(S.soft), splat(1 / std::sqrt(len2(c) + sq(stubOf(S)))), splat(1 / (S.L0 + S.fold)), splat(ba.im + bb.im), splat(ba.ij), splat(bb.ij), wk.sub), 0);
         if (keep < 1) { const double was = beamStored(id); S.soft *= keep; s->led.material += was - beamStored(id); K = stiffnessOf(D, S); }

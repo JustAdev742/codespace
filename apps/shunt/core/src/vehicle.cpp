@@ -80,7 +80,7 @@ void Vehicle::bodyPose(int b, v3& p, quat& q) const {
 v3 Vehicle::attachPoint(const Attach& a) const {
   if (a.body >= 0) return carrier[a.body].p + rotate(carrier[a.body].q, a.r);
   if (a.node < 0) return modelPoint(a.r);
-  BodyState b = nodeWorld(a.node); return b.p + rotate(b.q, a.r - m->frame.nodes[a.node].x);
+  v3 p; quat q; nodePlace(a.node, p, q); return p + rotate(q, a.r - m->frame.nodes[a.node].x);
 }
 
 uint64_t Vehicle::hash() const {

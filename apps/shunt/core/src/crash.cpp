@@ -38,6 +38,11 @@ BodyState Vehicle::nodeWorld(int i, bool flexed) const {
   }
   const ClusterState& c = s->cl[n.cluster]; BodyState o; o.p = worldOf(c, n.b.p); o.q = c.b.q * n.b.q; o.w = c.b.w; o.v = c.b.v + cross(c.b.w, o.p - c.b.p); return o;
 }
+void Vehicle::nodePlace(int i, v3& p, quat& q) const {
+  const NodeState& n = node[i]; if (n.cluster < 0) { p = n.b.p; q = n.b.q; return; }
+  const ClusterState& c = s->cl[n.cluster]; if (!s->flexing || n.cluster) { p = worldOf(c, n.b.p); q = c.b.q * n.b.q; return; }
+  const FlexNode& f = m->flex.node[i]; p = c.b.p + rotate(c.b.q, n.b.p + f.move(s->fq) - c.ref); q = c.b.q * integrate(n.b.q, f.turn(s->fq));
+}
 
 // Takes a node out of its cluster. The cluster has to be refreshed afterwards.
 void Vehicle::wakeNode(int i) {

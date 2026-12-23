@@ -146,10 +146,15 @@ void robust(uint64_t from, int count) {
 }
 }  // namespace
 
+static int runs() { const char* c = std::getenv("SHUNT_RUNS"); return c ? std::atoi(c) : 50; }
 TEST(robust, random_runs) {
   if (const char* s = std::getenv("SHUNT_SEED")) { const uint64_t seed = std::strtoull(s, nullptr, 10); Run run(seed, true); const Outcome o = run.go((int)(seed % 8)); std::printf("    %s,%s: %s\n", kScene[o.scene], run.file.c_str(), o.fault.empty() ? "fine" : o.fault.c_str()); return; }
-  const char *f = std::getenv("SHUNT_FROM"), *c = std::getenv("SHUNT_RUNS"); robust(f ? std::strtoull(f, nullptr, 10) : 0, c ? std::atoi(c) : 200);
+  const char* f = std::getenv("SHUNT_FROM"); robust(f ? std::strtoull(f, nullptr, 10) : 0, runs());
 }
+// Four tests of 50 runs, so that they can go side by side.
+TEST(robust, more_runs_50) { robust(50, runs()); }
+TEST(robust, more_runs_100) { robust(100, runs()); }
+TEST(robust, more_runs_150) { robust(150, runs()); }
 
 // A member of a centimetre turns by a right angle when its ends move sideways a centimetre, which no step can follow.
 TEST(robust, no_car_is_built_of_tiny_members) {

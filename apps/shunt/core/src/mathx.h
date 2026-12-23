@@ -65,6 +65,10 @@ struct v3 {
   float& operator[](int i) { return (&x)[i]; }
   float operator[](int i) const { return (&x)[i]; }
 };
+// Vectors in a register, for the few places where they cost a noticeable part of a step.
+SH_INLINE f4 wide(v3 a) { return set4(a.x, a.y, a.z, 0); }
+SH_INLINE v3 xyz(f4 a) { float o[4]; store4(o, a); return {o[0], o[1], o[2]}; }
+SH_INLINE f4 cross(f4 a, f4 b) { const f4 c = a * shuffle4<1, 2, 0, 3>(b, b) - shuffle4<1, 2, 0, 3>(a, a) * b; return shuffle4<1, 2, 0, 3>(c, c); }
 SH_INLINE v3 operator+(v3 a, v3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 SH_INLINE v3 operator-(v3 a, v3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 SH_INLINE v3 operator-(v3 a) { return {-a.x, -a.y, -a.z}; }

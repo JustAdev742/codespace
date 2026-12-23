@@ -586,7 +586,7 @@ The sway test follows ISO 9815 (a steering pulse at speed, damping ratio of the 
 ## Robustness
 
 *10,000 randomised runs of drops, rollovers, kerb strikes, pile-ups and random inputs, with no NaN, no explosions and no energy gain.* The usual test run
-does the first 200. The long run is `./dev.sh robust 10000`; its last result is in the table of PROGRESS.md.
+does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its last result is in the table of PROGRESS.md.
 
 <!-- table: robust.* -->
 | Test | Quantity | Measured | Allowed |

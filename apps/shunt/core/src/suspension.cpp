@@ -331,7 +331,7 @@ void Vehicle::tearSuspension() {
   // Drop links of the anti-roll bars reach this far, up and down, and to the side.
   const auto pulled = [&](const Attach& a, const Attach& b) { const auto built = [&](const Attach& q) { return q.body >= 0 ? M.carriers[q.body].x + q.r : q.r; }; return absf(len(attachPoint(b) - attachPoint(a)) - len(built(b) - built(a))) > 0.35f; };
   uint32_t snap = 0;
-  for (int i = 0; i < M.arbs.n; ++i) if (!(s->slack >> i & 1) && ((M.arbs[i].bL.body >= 0 && carrierLoose(M.arbs[i].bL.body)) || (M.arbs[i].bR.body >= 0 && carrierLoose(M.arbs[i].bR.body)) || absf(wk.twist[i]) > 0.30f || pulled(M.arbs[i].aL, M.arbs[i].bL) || pulled(M.arbs[i].aR, M.arbs[i].bR))) { snap |= 1u << i; torn = true; }
+  if (wk.impact || !(s->tick & 7)) for (int i = 0; i < M.arbs.n; ++i) if (!(s->slack >> i & 1) && ((M.arbs[i].bL.body >= 0 && carrierLoose(M.arbs[i].bL.body)) || (M.arbs[i].bR.body >= 0 && carrierLoose(M.arbs[i].bR.body)) || absf(wk.twist[i]) > 0.30f || pulled(M.arbs[i].aL, M.arbs[i].bL) || pulled(M.arbs[i].aR, M.arbs[i].bR))) { snap |= 1u << i; torn = true; }
   for (int i = 0; i < M.links.n; ++i) torn |= link[i].broken == kTearing;
   for (int i = 0; i < M.sliders.n; ++i) torn |= slider[i].broken == kTearing;
   for (int i = 0; i < M.bushes.n; ++i) torn |= bush[i].broken == kTearing;

@@ -296,7 +296,7 @@ struct Vehicle {
   v3 attachPoint(const Attach& a) const;                   // current position of a chassis or carrier point
   d3 worldPoint(v3 X) const { return s->origin + modelPoint(X); }
   // Structure (crash.cpp).
-  BodyState nodeWorld(int i, bool flexed = true) const;
+  BodyState nodeWorld(int i, bool flexed = true) const; void nodePlace(int i, v3& p, quat& q) const;      // the second gives place and orientation alone
   void nodeSettled(int i, v3& x, quat& q) const;             // where a node is in a car as built that stands on its wheels; body and doors fit that shape
   void refreshCluster(int c); void wakeNode(int i); void rouse(int i) { node[i].want = 1; s->wanting = 1; } void wakeWanted(); void splitClusters(); void settle(float dt); void joinCluster(int id, const uint8_t* member);
   // Flexing of the undamaged frame (flex.cpp).

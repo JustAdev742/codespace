@@ -88,7 +88,7 @@ async function inBrowser() {
 }
 
 // ---- all of it ----------------------------------------------------------------------------------------------------------
-const captures = existsSync(join(root, 'baselines/beamng')) ? readdirSync(join(root, 'baselines/beamng')).filter((f) => !f.startsWith('.') && f !== 'README.md') : [];
+const captures = existsSync(join(root, 'baselines/beamng')) ? readdirSync(join(root, 'baselines/beamng')).filter((f) => !f.startsWith('.') && f.endsWith('.json')) : [];
 say('parts'); const P = await parts();
 say('driving'); const D = await whole('drive');
 say('crash'); const C = await whole('crash');
@@ -102,6 +102,13 @@ const worst = (e) => Math.max(...Object.values(e.errorAgainst8xFiner));
 // that of the baseline is to its own.
 const asGood = (e, b) => Object.keys(e.errorAgainst8xFiner).every((k) => e.errorAgainst8xFiner[k] <= b.errorAgainst8xFiner[k]);
 const equalRate = (runs, key) => { const hz = Object.keys(runs).filter((k) => k.startsWith('engine') && asGood(runs[k], runs[B])).map((k) => parseInt(k.split(' ')[2])).sort((a, b) => a - b)[0]; return hz ? { engineHz: hz, ratio: round(runs[B][key] / runs[`engine at ${hz} Hz`][key]) } : 'the engine does not reach the errors of the baseline at any rate that was tried'; };
+// What baselines/beamng/README.md describes, next to our own number for the same scenario.
+const beamng = captures.map((file) => {
+  const c = JSON.parse(readFileSync(join(root, 'baselines/beamng', file), 'utf8'));
+  const own = { drive: { cpu_ms_per_second: D[E].msPerSecond }, crash_56: { cpu_ms_per_second: C[E].msFirstSecond, worst_frame_ms: C[E].msWorstFrame }, cars: { cars_at_60_fps: N['1 thread'].engine } }[c.scenario] || {};
+  const shunt = Object.fromEntries(Object.entries(own).filter(([k]) => c[k] > 0).map(([k, v]) => [k, { shunt: v, beamng: c[k], ratio: round(k === 'cars_at_60_fps' ? v / c[k] : c[k] / v) }]));
+  return { file, ...c, compared: shunt, note: 'Another vehicle, and perhaps another machine: see the fields above.' };
+});
 const target = (value, goal, more) => ({ target: goal, measured: value, met: value >= goal, ...more });
 const steps = { drivingCarLowestStableHz: { engine: se.lowestHz, baseline: sb.lowestHz }, partsLowestStableHz: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { engine: v.engine.lowestStableHz, baseline: v.baseline.lowestStableHz }])), substepsInACrashHz: 2000 };
 const card = {
@@ -116,7 +123,7 @@ const card = {
     carCount: target(N['1 thread'].ratio, 5, { native: N, browser: W.cars || W }),
     authoring: target(round(A.baseline / A.engine), 5, { valuesToWrite: { engine: A.engine, baseline: A.baseline } }),
   },
-  parts: P, driving: D, crash: C, browser: W, baselineCar: { nodes: A.baselineNodes, beams: A.baselineBeams, light: { nodes: A.lightNodes, beams: A.lightBeams } },
+  ...(beamng.length ? { beamng } : {}), parts: P, driving: D, crash: C, browser: W, baselineCar: { nodes: A.baselineNodes, beams: A.baselineBeams, light: { nodes: A.lightNodes, beams: A.lightBeams } },
 };
 writeFileSync(join(root, 'scorecard.json'), JSON.stringify(card, null, 2) + '\n');
 const r = card.ratios; console.log(`\n${card.hardware.cpu}, ${threads} logical CPUs; ${card.commit}\n1 driving cost   ${r.drivingCost.measured}x   (target 5x) at equal error, engine at ${r.drivingCost.atEqualError.engineHz ?? '?'} Hz; ${r.drivingCost.atDefaultRates}x at ${RATE.engine} Hz\n2 crash cost     ${r.crashCost.measured}x   (target 5x), worst frame ${r.crashCost.worstFrameMs.engine} ms against ${r.crashCost.worstFrameMs.baseline} ms\n3 step size      driving stable from ${se.lowestHz} Hz, baseline from ${sb.lowestHz} Hz; crash substeps at 2000 Hz\n4 car count      ${r.carCount.measured}x on one thread, ${N[`${threads} threads`].ratio}x on ${threads}, ${W.cars ? W.cars.ratio + 'x in the browser' : 'browser not measured'}\n5 authoring      ${r.authoring.measured}x   (${A.engine} values against ${A.baseline})\nBeamNG.drive itself was not measured.\nwritten to scorecard.json`);

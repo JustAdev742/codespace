@@ -365,10 +365,10 @@ threaded build only on pages that are cross-origin isolated.
 
 ## 47. Each engine gets its own axes at the border
 The core is x forward, y left, z up. The adapters map positions and turn triangles round where the mapping mirrors the world. They exist once per engine, in one
-file, and a test in each adapter drives a car forward, to the left and up a ramp and looks at the host's axes. Pointer types, not callbacks, cross the border: the host writes
+file, and each adapter's check drives a car and looks at it in the host's axes. Arrays, not callbacks, cross the border: the host writes
 its moving bodies and reads poses and meshes from arrays.
 
 ## 48. Checks where the engine is missing
 Unreal and Unity could not be installed here. Their adapters are compiled against small stand-ins of the engine's own headers, written from the public
-documentation, and Unity's also against the reference assemblies of the .NET SDK. That finds typing mistakes, wrong signatures as documented, and errors in the logic
+documentation, and Unity's also against the reference assemblies that Unity publishes on NuGet (`UnityEngine.Modules` 2021.3). That finds typing mistakes, wrong signatures as documented, and errors in the logic
 that runs outside the engine. It does not prove that they build in the engine, and every page about them says so. The Godot extension runs in a real Godot built from source.

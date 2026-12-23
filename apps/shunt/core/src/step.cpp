@@ -38,9 +38,12 @@ Vehicle::Joint Vehicle::onNode(int n, v3 X, bool flexed) const {
   const NodeState& N = node[n]; const v3 rn = X - m->frame.nodes[n].x; Joint o; o.blk = nodeBlk[n];
   if (N.cluster < 0) { const quat q = integrate(N.b.q, N.b.w * wk.ahead); o.r = rotate(q, rn); o.p = N.b.p + N.b.v * wk.ahead + o.r; o.v = N.b.v + cross(N.b.w, o.r); }
   else {
-    const Pose& C = wk.CP[N.cluster]; const v3 arm = N.b.q.w == 1 ? rn : rotate(N.b.q, rn); v3 at = N.b.p - s->cl[N.cluster].ref;
-    if (flexed && s->flexing && N.cluster == 0) {
-      const FlexNode& f = m->flex.node[n]; at += f.move(wk.fq) + cross(f.turn(wk.fq), arm); o.r = C.R * (at + arm); o.flex = flexBlk < 0 ? nullptr : &f; o.at = at; o.v = C.v + cross(C.w, o.r) + C.R * (f.move(s->fv) + cross(f.turn(s->fv), arm));
+    const Pose& C = wk.CP[N.cluster]; const v3 arm = N.b.q.w == 1 ? rn : rotate(N.b.q, rn), at = N.b.p - s->cl[N.cluster].ref;
+    if (flexed && s->flexing && N.cluster == 0) {                              // the most frequent of all, so four numbers at a time
+      const FlexNode& f = m->flex.node[n]; const f4 a = wide(arm), c0 = wide(C.R.c0), c1 = wide(C.R.c1), c2 = wide(C.R.c2);
+      const auto turned = [&](f4 u) { return c0 * shuffle4<0, 0, 0, 0>(u, u) + c1 * shuffle4<1, 1, 1, 1>(u, u) + c2 * shuffle4<2, 2, 2, 2>(u, u); };
+      const f4 bent = wide(at) + f.sums(f.d, wk.fq) + cross(f.sums(f.t, wk.fq), a), r = turned(bent + a), v = wide(C.v) + cross(wide(C.w), r) + turned(f.sums(f.d, s->fv) + cross(f.sums(f.t, s->fv), a));
+      o.r = xyz(r); o.at = xyz(bent); o.v = xyz(v); o.flex = flexBlk < 0 ? nullptr : &f;
     } else { o.r = C.R * (at + arm); o.v = C.v + cross(C.w, o.r); }
     o.p = C.p + o.r;
   }
