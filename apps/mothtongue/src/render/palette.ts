@@ -6,6 +6,9 @@ const HEX = {
   oatPale: '#e2d6ba',
   oatDark: '#8f7d5e',
   linen: '#d8cfb8',
+  // Her coat, which has been slept in, and the wool of a brown sheep, which nobody bothered to dye.
+  oatmeal: '#a98d66',
+  moorit: '#5e4936',
   madder: '#8f2d27',
   madderDeep: '#5c1a1b',
   madderBright: '#c1442f',

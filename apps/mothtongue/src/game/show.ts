@@ -237,21 +237,47 @@ export class Show {
     return out;
   }
 
-  /** Where the top of somebody's head is in the picture, as fractions of it, and how far away. Heroes are −1, −2. */
-  headOf(who: number): { x: number; y: number; far: number; behind: boolean } | null {
+  /** Where the top of somebody's head is in the picture, as fractions of it, how wide it is, where the words come out if that can be seen, and how far away. Heroes are −1, −2. */
+  headOf(who: number): { x: number; y: number; r: number; mouth: { x: number; y: number } | null; far: number; behind: boolean } | null {
     const a = who < 0 ? this.heroes[-1 - who] : this.folk[who];
     if (!a) return null;
     const p = a.body.joint(BONE.head, this.spot2);
     if (p.lengthSq() < 1e-9) return null;
+    const e = a.body.boneMatrix(BONE.head).elements;
+    const front = this.spot3.set(e[8], e[9], e[10]).normalize();
+    const from = this.spot.subVectors(this.cam.position, p).normalize();
+    let mouth: { x: number; y: number } | null = null;
+    // In profile will do.
+    if (front.dot(from) > -0.3) {
+      const m = a.body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.15).project(this.cam);
+      if (m.z < 1) mouth = { x: m.x * 0.5 + 0.5, y: 0.5 - m.y * 0.5 };
+    }
     p.y += 0.36;
     const v = p.applyMatrix4(this.cam.matrixWorldInverse);
     const far = -v.z;
     const side = v.x;
-    if (far < 0.3) return { x: side < 0 ? 0 : 1, y: 0.5, far, behind: true };
+    const r = 0.17 / (Math.max(0.3, far) * 2 * Math.tan((this.cam.fov * Math.PI) / 360));
+    if (far < 0.3) return { x: side < 0 ? 0 : 1, y: 0.5, r, mouth: null, far, behind: true };
     p.applyMatrix4(this.cam.projectionMatrix);
     // Half a head in the picture is not somebody anybody could be looking at.
-    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, far, behind: Math.abs(p.x) > 0.985 || p.y < -1 };
+    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, r, mouth, far, behind: Math.abs(p.x) > 0.985 || p.y < -1 };
   }
+
+  /** Where the ends of everybody's forks and crooks are in the picture. Words laid across one look like a placard on a stick. */
+  polesOn(world: World): [number, number][] {
+    const out: [number, number][] = [];
+    for (const f of this.folk) {
+      const p = world.people.find((q) => q.id === f.id);
+      if (!p || !p.armed || p.weapon === 'horn' || !f.body.shade.visible || (f.body.mesh.material as THREE.Material).userData.worn.value > 0.5) continue;
+      if (this.cam.position.distanceTo(f.body.pos) > 15) continue;
+      for (const y of [0.55, 0.85, 1.15]) {
+        const v = f.body.point(BONE.weapon, 0, y, 0, this.spot2).project(this.cam);
+        if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) out.push([v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]);
+      }
+    }
+    return out;
+  }
+
 
   private readonly portraits: HTMLCanvasElement[] = [];
 
@@ -265,15 +291,17 @@ export class Show {
     const { r, set } = this;
     const head = f.body.boneMatrix(BONE.head);
     const e = head.elements;
-    const front = new THREE.Vector3(e[8], 0, e[10]).normalize();
-    const side = new THREE.Vector3(front.z, 0, -front.x);
-    const at = f.body.joint(BONE.head, new THREE.Vector3());
-    at.y += 0.2;
+    // However their head happens to be tilted, that is the way up it is.
+    const front = new THREE.Vector3(e[8], e[9], e[10]).normalize();
+    const up = new THREE.Vector3(e[4], e[5], e[6]).normalize();
+    const side = new THREE.Vector3().crossVectors(up, front).normalize();
+    const at = f.body.joint(BONE.head, new THREE.Vector3()).addScaledVector(up, 0.2);
     // From whichever side his rake isn't.
     if (f.body.joint(BONE.weapon, new THREE.Vector3()).sub(at).dot(side) > 0) side.negate();
     const cam = new THREE.PerspectiveCamera(14.5, 1, 0.1, 20);
     cam.position.copy(at).addScaledVector(front, 2.05).addScaledVector(side, 0.75);
-    cam.position.y += 0.08;
+    cam.position.addScaledVector(up, 0.08);
+    cam.up.copy(up);
     cam.lookAt(at);
     cam.updateMatrixWorld(true);
     cam.layers.set(SITTING);
@@ -372,6 +400,7 @@ export class Show {
   }
 
   private readonly spot2 = new THREE.Vector3();
+  private readonly spot3 = new THREE.Vector3();
 
   /** Moves the whole picture over to the right, by a share of its width. */
   slide(by: number): void {

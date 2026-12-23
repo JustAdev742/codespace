@@ -48,8 +48,13 @@ One line each, newest last. Later plot is left out on purpose.
 - Whatever stands between the camera and her gets moth holes. Trees lose everything down to the ground, because a hole in a tree still reads as a tree. Slight things never stop the camera at all.
 - Gold thread shines only from a distance. Close up it is wool.
 - Gold is what is in people's eyes: it runs from each believer to her. Whatever she was mistaken for is tied to her in red. So a still picture explains itself.
-- There are no signs over things. The gold is wound round the real thing, and stitched along the ground to its knot.
+- A knot is tied in gold cord with a bow in the end of it, and hanging from the bow is a small stitched picture of the lie: flames, wings, antlers, a giant, a fan of arms, a crow. It comes undone as she steps on, because by then the hoop has a better picture.
+- The real thing gets gold running stitch all round its outline, as if somebody had drawn round it, and a line of stitches along the ground from its knot. Winding the thread round and round looked like fairy lights.
 - What stands up out of a knot, to be seen from across the field, is its own loose ends springing out of it. Straight bright threads looked like wire.
+- The coat is oatmeal and the hood, cape and cuffs are brown sheep's wool. All in one pale colour she looked like a robe with a point on it. Nobody wears a bobble hat: it began to look like Christmas.
+- The camera for a Cry looks over the shouter's shoulder, with the cause as nearly behind her as it will go, and he turns round to tell us.
+- The plain truth is painted on a limewashed board with a black edge and two nails. It is known, so it is never sewn.
+- Two strips of words at most, each joined by yarn to the mouth it came out of.
 - Everything a player might confuse has one job: gold is belief, red is the cause, and bare linen is kept back for later.
 - Everybody is stuffed with fleece, and it flies out when they are hit. It is never red. Nobody bleeds here.
 - Dust is soft and lit by the fire. Wool only comes out of people.

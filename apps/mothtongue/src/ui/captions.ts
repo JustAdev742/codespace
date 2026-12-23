@@ -1,44 +1,58 @@
-// What people say, on plain cloth tape, over the head of whoever is saying it, with a loose thread hanging
-// down to their mouth. Anybody out of sight has their face sewn on beside it, so that it is still theirs.
+// What people say, on plain cloth tape beside whoever is saying it, with a length of yarn from the words to
+// their mouth. Anybody who can't be seen has their face sewn on instead. The truth is not sewn on anything:
+// it is painted, on a board, with a black edge, and nobody has ever kept one.
 
 import { wrapLines } from './font.ts';
-import { INK, PALE, INDIGO, badge, tape, type TapeStyle } from './sewn.ts';
+import { INK, RED, badge, notice, tape } from './sewn.ts';
 
 export type How = 'shout' | 'talk' | 'mutter' | 'hero';
+/** What it is written on: tape; tape twice the size, for whoever saw it; and a board, for the truth. */
+export type On = 'tape' | 'banner' | 'board';
+
+/** Where somebody's words have been put. */
+interface Place {
+  kind: 'near' | 'edge' | 'top';
+  /** From the top of their head, if they are near it; otherwise where it is in the picture. */
+  x: number;
+  y: number;
+  /** Which end their face is on, if it has had to be sewn on: −1 left, 1 right. */
+  face: -1 | 0 | 1;
+}
 
 interface Caption {
   who: number;
   how: How;
+  on: On;
   el: HTMLDivElement;
-  strip: HTMLCanvasElement;
   /** Whose words these are, for when they can't be seen. */
   face: HTMLCanvasElement | null;
   seed: number;
-  /** The thread between the words and the mouth: its dark side, and itself. */
-  line: [SVGPathElement, SVGPathElement];
+  /** The yarn between the words and the mouth: its dark side, itself, and the twist in it. */
+  line: SVGPathElement[];
   w: number;
   h: number;
-  /** How big it was when it was cut. */
-  cut: number;
   t: number;
   life: number;
   x: number;
   y: number;
-  /** Which edge of the picture they are out beyond: −1 left, 1 right, 0 neither. */
-  side: number;
-  /** And how far out it has gone, 0 to 1. */
+  place: Place | null;
+  /** When it was last put somewhere. */
+  since: number;
+  /** How much of the face has been sewn on, and at which end. */
   out: number;
-  /** How far down that edge, once it has been given a place there. It keeps it: nobody can read words that move. */
-  slot: number | null;
+  end: -1 | 1;
   placed: boolean;
   lean: number;
-  big: boolean;
 }
 
 export interface Spot {
   /** The top of their head. */
   x: number;
   y: number;
+  /** Half as wide as their head is. */
+  r: number;
+  /** Where the words are coming out, if it can be seen. */
+  mouth: { x: number; y: number } | null;
   /** How far away they are, in metres. */
   far: number;
   /** Out of the picture. */
@@ -53,7 +67,7 @@ export interface Round {
   low: number;
 }
 
-/** The same, but squarer, and only if there is anywhere else to put them: its middle, its bottom, its width and its height. */
+/** The same, but squarer: its middle, its bottom, its width and its height. */
 export interface Box {
   x: number;
   y: number;
@@ -61,13 +75,25 @@ export interface Box {
   h: number;
 }
 
-/** Three people can talk at once and be followed; five can't. */
-const MOST = 3;
+interface Rect {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
+
+/** Two people can talk at once and be followed. Three can't, with a fight going on. */
+const MOST = 2;
 /** From the edge of the picture. */
-const PAD = 12;
+const PAD = 14;
 /** From the bottom of the words to the top of the head. */
-const OVER = 15;
+const OVER = 16;
 const SVG = 'http://www.w3.org/2000/svg';
+
+const rect = (b: Box): Rect => ({ l: b.x - b.w / 2, r: b.x + b.w / 2, t: b.y - b.h, b: b.y });
+/** How much of `a` is under `b`: 0 to 1. */
+const under = (a: Rect, b: Rect): number => (Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t))) / Math.max(1, (a.r - a.l) * (a.b - a.t));
+const within = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(Math.max(lo, hi), v));
 
 export class Captions {
   readonly el = document.createElement('div');
@@ -85,7 +111,7 @@ export class Captions {
 
   constructor(name: (who: number) => string) {
     this.name = name;
-    this.el.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2;transition:opacity .18s ease';
+    this.el.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2;transition:opacity .16s ease';
     this.live.setAttribute('aria-live', 'polite');
     this.live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
     this.threads.setAttribute('aria-hidden', 'true');
@@ -93,17 +119,20 @@ export class Captions {
     this.el.append(this.live, this.threads);
   }
 
-  say(who: number, text: string, how: How, big = false): void {
+  private get base(): number {
+    return Math.max(13, Math.min(27, innerHeight * 0.0176)) * this.scale;
+  }
+
+  say(who: number, text: string, how: How, on: On = 'tape'): void {
     this.live.textContent = `${this.name(who)}: ${text.replaceAll('*', '')}`;
     if (!this.on) return;
     for (const c of this.list.filter((c) => c.who === who)) this.drop(c);
-    const base = Math.max(13, Math.min(27, innerHeight * 0.0176)) * this.scale;
-    const size = base * (big ? 1.9 : how === 'shout' ? 1.2 : how === 'mutter' ? 0.92 : how === 'hero' ? 1.25 : 1);
-    const max = (Math.min(innerWidth * (big ? 0.5 : 0.3), size * 20) * 14) / size;
-    const style: TapeStyle = { size, thread: how === 'hero' ? PALE : INK, cloth: how === 'hero' ? INDIGO : undefined };
+    const loud = on !== 'tape' || how === 'hero';
+    const size = this.base * (on === 'banner' ? 1.9 : on === 'board' ? 1.16 : how === 'hero' ? 2 : how === 'shout' ? 1.2 : how === 'mutter' ? 0.92 : 1);
+    const max = (Math.min(innerWidth * (loud ? 0.5 : 0.3), size * (on === 'board' ? 26 : 20)) * 14) / size;
     const seed = ++this.n * 7 + who;
     const px = Math.min(2, devicePixelRatio);
-    const strip = tape(wrapLines(text, max), style, px, seed);
+    const strip = on === 'board' ? notice(wrapLines(text.toUpperCase(), max), size, px, seed) : tape(wrapLines(text, max), { size, thread: how === 'hero' ? RED : INK }, px, seed);
     const el = document.createElement('div');
     const w = parseFloat(strip.style.width);
     const h = parseFloat(strip.style.height);
@@ -111,30 +140,35 @@ export class Captions {
     strip.style.position = 'absolute';
     el.append(strip);
     this.el.append(el);
-    const line = ['#120f1c', how === 'hero' ? '#8f9bd0' : '#e6d9b8'].map((c, i) => {
+    const thick = Math.max(3, this.base * (loud ? 0.31 : 0.22));
+    const yarn: [string, number, string][] = on === 'board' ? [['#0b0910', 2.4, ''], ['#15131a', 0, '']] : [['#120f1c', thick + 2.4, ''], [how === 'hero' ? '#b23a29' : '#eadfc0', thick, ''], [how === 'hero' ? '#6e1c17' : '#a28f68', thick * 0.8, `${(thick * 0.24).toFixed(1)} ${(thick * 0.72).toFixed(1)}`]];
+    const line = yarn.map(([colour, wide, dash]) => {
       const p = document.createElementNS(SVG, 'path');
-      p.setAttribute('fill', 'none');
-      p.setAttribute('stroke', c);
-      p.setAttribute('stroke-width', String(i ? 1.9 : 3.6));
-      p.setAttribute('stroke-linecap', 'round');
+      p.setAttribute('fill', on === 'board' ? colour : 'none');
+      p.setAttribute('stroke', colour);
+      p.setAttribute('stroke-width', wide.toFixed(1));
+      p.setAttribute('stroke-linejoin', 'round');
+      p.setAttribute('stroke-linecap', dash ? 'butt' : 'round');
+      if (dash) p.setAttribute('stroke-dasharray', dash);
       p.setAttribute('opacity', '0');
       this.threads.append(p);
       return p;
-    }) as [SVGPathElement, SVGPathElement];
+    });
     const plain = text.replaceAll('*', '').length;
-    this.list.push({ who, how, el, strip, face: null, seed, line, w, h, cut: size, t: 0, life: (big ? 2 : 1.25) + plain * 0.052, x: 0, y: 0, side: 0, out: 0, slot: null, placed: false, lean: ((seed * 37) % 100) / 100 - 0.5, big });
-    // Whoever has been heard out goes first, and the one who saw it goes last.
-    const up = this.list.filter((c) => c.life - c.t > 0.23);
-    const spare = up.slice(0, -1).sort((a, b) => Number(a.big && a.t < 1.7) - Number(b.big && b.t < 1.7) || b.t / b.life - a.t / a.life);
-    for (const c of spare.slice(0, Math.max(0, up.length - MOST))) c.life = c.t + 0.22;
+    // The old words go before the new ones come.
+    const up = this.list.filter((c) => c.life - c.t > 0.12);
+    const most = loud ? 0 : MOST - 1 - Number(up.some((c) => c.on !== 'tape' && c.t < 1.2));
+    const spare = up.filter((c) => c.on === 'tape' || loud || c.t > 1.2).sort((a, b) => b.t / b.life - a.t / a.life);
+    const go = spare.slice(0, Math.max(0, spare.length - most));
+    for (const c of go) c.life = Math.max(c.t, 0) + 0.12;
+    this.list.push({ who, how, on, el, face: null, seed, line, w, h, t: go.length ? -0.1 : 0, life: (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, place: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : ((seed * 37) % 100) / 100 - 0.5 });
   }
 
   /** Somebody who has only just turned up may have started talking before anybody had a look at them. */
   private sew(c: Caption): void {
-    const pic = c.face || c.how === 'hero' ? null : this.portrait(c.who);
+    const pic = c.face || c.who < 0 ? null : this.portrait(c.who);
     if (!pic) return;
-    const base = Math.max(13, Math.min(27, innerHeight * 0.0176)) * this.scale;
-    c.face = badge(pic, Math.max(52, base * 3.7), Math.min(2, devicePixelRatio), c.seed);
+    c.face = badge(pic, Math.max(54, this.base * (c.on === 'tape' ? 3.8 : 4.9)), Math.min(2, devicePixelRatio), c.seed, c.on === 'board');
     c.face.style.cssText += ';position:absolute;top:50%;opacity:0';
     c.el.append(c.face);
   }
@@ -169,105 +203,129 @@ export class Captions {
   cut(): void {
     for (const c of this.list) {
       c.placed = false;
-      c.side = c.out = 0;
-      c.slot = null;
+      c.place = null;
+      c.out = 0;
     }
   }
 
-  /** `at` says where on the screen somebody's head is, and `clear` what has to stay in plain sight. */
-  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, keep: readonly Box[] = []): void {
-    const W = innerWidth;
-    const H = innerHeight;
-    const boxes: Box[] = [];
-    if (clear) boxes.push({ x: clear.x, y: clear.y + clear.low, w: clear.r * 2, h: clear.r + clear.low });
+  /** The words themselves, and all of it with the face, if they were here. */
+  private lie(c: Caption, p: Place, s: Spot | null, size: number): { x: number; y: number; all: Rect } {
+    const [w, h] = [c.w * size, c.h * size];
+    const wide = p.face && c.face ? parseFloat(c.face.style.width) * 0.62 * size : 0;
+    const tall = p.face && c.face ? parseFloat(c.face.style.height) * 0.47 * size : 0;
+    const [l, r] = [p.face < 0 ? wide : 0, p.face > 0 ? wide : 0];
+    const at = p.kind === 'near' && s ? { x: s.x + p.x, y: s.y + p.y } : p;
+    const half = Math.max(h / 2, tall);
+    const x = within(at.x, PAD + w / 2 + l, innerWidth - PAD - w / 2 - r);
+    const mid = within(at.y - h / 2, PAD + half, innerHeight * 0.955 - half);
+    return { x, y: mid + h / 2, all: { l: x - w / 2 - l, r: x + w / 2 + r, t: mid - half, b: mid + half } };
+  }
+
+  /** How bad a place it is. Over anything that can't be covered, it is no place at all. */
+  private cost(c: Caption, p: Place, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[]): number {
+    const [W, H] = [innerWidth, innerHeight];
+    const { x, y, all } = this.lie(c, p, s, size);
+    if (full.some((f) => all.l < f.r + 5 && all.r > f.l - 5 && all.t < f.b + 5 && all.b > f.t - 5)) return Infinity;
+    let n = 0;
+    if (c.who >= 0) {
+      for (const f of her) {
+        const u = under(all, f);
+        if (u > 0) n += 0.35 + 2 * u;
+      }
+      // Nobody came to look at the words.
+      if (this.whom === null && c.on === 'tape') n += 0.5 * under(all, { l: W * 0.34, r: W * 0.66, t: H * 0.3, b: H * 0.9 });
+    }
+    n += 0.2 * Math.min(2, poles.filter((f) => under(f, all) > 0).length);
+    if (p.kind === 'near' && s) {
+      const m = s.mouth ?? { x: s.x, y: s.y };
+      const face: Rect = { l: s.x - s.r * 1.25, r: s.x + s.r * 1.25, t: s.y, b: s.y + s.r * 2.7 };
+      if (under(face, all) > 0) n += 1;
+      const from = { x: within(m.x, all.l, all.r), y: within(m.y, all.t, all.b) };
+      n += (0.75 * Math.hypot(m.x - from.x, m.y - from.y)) / H;
+      // It has been pushed away from them by the edge of the picture.
+      n += (1.5 * Math.hypot(x - s.x - p.x, y - s.y - p.y)) / H;
+      if (c.who >= 0)
+        for (let i = 1; i < 7; i++) {
+          const q = { x: from.x + ((m.x - from.x) * i) / 7, y: from.y + ((m.y - from.y) * i) / 7 };
+          if (her.some((f) => q.x > f.l && q.x < f.r && q.y > f.t && q.y < f.b)) n += 0.12;
+        }
+      if (all.b > s.y + s.r * 2) n += 0.1;
+      // Not behind their back, or the yarn has to go across their face to get to their mouth.
+      if (s.mouth && Math.abs(m.x - s.x) > s.r * 0.3 && (x - s.x) * Math.sign(m.x - s.x) < -c.w * size * 0.2) n += 0.3;
+    } else {
+      n += p.kind === 'top' ? 0.16 : 0.24;
+      if (s && p.kind === 'edge') n += (0.35 * Math.abs(y - s.y)) / H + (s.x < W / 2 === p.x < W / 2 ? 0 : 0.2);
+    }
+    return n;
+  }
+
+  private choose(c: Caption, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[]): Place {
+    const [W, H] = [innerWidth, innerHeight];
+    const [w, h] = [c.w * size, c.h * size];
+    const tries: Place[] = [];
+    if (s && !s.behind) {
+      // Too small to tell from the next one, or on a board: their face as well.
+      const face = c.who >= 0 && (c.on === 'board' || s.r < 8) ? (s.x < W / 2 ? -1 : 1) : 0;
+      for (const up of [0, 1, 2, 3, 4])
+        for (const x of [0, -0.36 * w, 0.36 * w, -0.5 * w - s.r * 1.2, 0.5 * w + s.r * 1.2]) tries.push({ kind: 'near', x, y: -OVER - up * (h * 0.5 + 14), face });
+      const m = s.mouth ? s.mouth.y - s.y : s.r;
+      for (const side of [-1, 1]) for (const k of [0, 0.5]) tries.push({ kind: 'near', x: side * (w / 2 + s.r * 1.7 + 14), y: m + h * (0.5 - k), face });
+    }
+    if (c.who >= 0) {
+      for (const side of [-1, 1] as const) for (let y = H * 0.12; y < H * 0.9; y += 30) tries.push({ kind: 'edge', x: side < 0 ? 0 : W, y, face: side });
+      if (c.on !== 'tape') for (const x of [0.5, 0.36, 0.64]) tries.push({ kind: 'top', x: W * x, y: h + H * 0.045, face: -1 });
+    }
+    let best = tries[0] ?? { kind: 'top', x: W / 2, y: H * 0.3, face: 0 as const };
+    let least = Infinity;
+    for (const p of tries) {
+      const n = this.cost(c, p, s, size, full, her, poles);
+      if (n < least) [least, best] = [n, p];
+    }
+    return best;
+  }
+
+  /** `at` says where on the screen somebody's head is, `clear` and `keep` what has to stay in plain sight, and `poles` what had better. */
+  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, keep: readonly Box[] = [], poles: readonly Box[] = []): void {
+    const full: Rect[] = clear ? [{ l: clear.x - clear.r, r: clear.x + clear.r, t: clear.y - clear.r, b: clear.y + clear.low }] : [];
+    const her = keep.map(rect);
+    const sharp = poles.map(rect);
     for (const c of [...this.list]) {
       c.t += dt;
       if (c.t > c.life) this.drop(c);
     }
-    const spots = new Map<Caption, Spot | null>();
-    for (const c of this.list) {
-      if (this.whom !== null && c.who !== this.whom) {
+    // Whoever is worth hearing gets the room first, and after that whoever spoke first.
+    const order = [...this.list].sort((a, b) => Number(a.on === 'tape') - Number(b.on === 'tape'));
+    for (const c of order) {
+      if ((this.whom !== null && c.who !== this.whom) || c.t < 0) {
         c.el.style.opacity = '0';
         for (const l of c.line) l.setAttribute('opacity', '0');
         continue;
       }
       const s = at(c.who);
-      spots.set(c, s);
-      const was = c.side;
-      if (s?.behind) c.side ||= s.x < W / 2 ? -1 : 1;
-      else c.side = 0;
-      if (c.side !== was) c.slot = null;
-      if (c.side) this.sew(c);
-      const to = c.side ? 1 : 0;
+      this.sew(c);
+      const size = c.on === 'tape' && c.how !== 'hero' && s && !s.behind ? within(1.16 - s.far / 48, 0.8, 1) : 1;
+      if (c.place) {
+        const lost = c.place.kind === 'near' && (!s || s.behind);
+        if (lost || (c.t - c.since > 0.3 && this.cost(c, c.place, s, size, full, her, sharp) > 0.62)) {
+          const to = this.choose(c, s, size, full, her, sharp);
+          if (lost || this.cost(c, to, s, size, full, her, sharp) < this.cost(c, c.place, s, size, full, her, sharp) - 0.2) c.place = to;
+          c.since = c.t;
+        }
+      } else {
+        c.place = this.choose(c, s, size, full, her, sharp);
+        c.since = c.t;
+      }
+      const p = this.lie(c, c.place, s, size);
+      full.push(p.all);
+      const near = c.place.kind === 'near' && s && !s.behind;
+      if (c.place.face) c.end = c.place.face;
+      const to = c.place.face ? 1 : 0;
       c.out = c.placed ? c.out + Math.sign(to - c.out) * Math.min(Math.abs(to - c.out), dt * 7) : to;
-    }
-    // Those out of sight speak from the edge they are beyond, one under another, the first to speak at the top.
-    for (const side of [-1, 1]) {
-      const col = [...spots.keys()].filter((c) => c.side === side);
-      const high = (c: Caption): number => Math.max(c.h, c.face ? parseFloat(c.face.style.height) * 0.94 : 0);
-      const broad = (c: Caption): number => c.w + (c.face ? parseFloat(c.face.style.width) * 0.62 : 0);
-      let first = H * 0.46;
-      if (clear && Math.abs(clear.x - (side < 0 ? 0 : W)) < clear.r + 260) first = Math.max(first, clear.y + clear.low + 10);
-      const taken = col.filter((c) => c.slot !== null).map((c) => ({ y: c.slot as number, h: high(c) }));
-      for (const c of col) {
-        if (c.slot !== null) continue;
-        const tall = high(c);
-        // Nor on top of anything already being read by somebody who can be seen.
-        const reach = PAD + broad(c) + 8;
-        const there = [...spots.keys()].filter((o) => !o.side && o.placed && (side < 0 ? o.x - o.w / 2 < reach : o.x + o.w / 2 > W - reach)).map((o) => ({ y: o.y - o.h, h: o.h }));
-        const full = [...taken, ...there];
-        const free = (y: number): boolean => y > PAD && y + tall < H - PAD && full.every((t) => y + tall + 8 <= t.y || t.y + t.h + 8 <= y);
-        // The nearest gap to where the last one was going to be read.
-        const tries = [first, ...full.flatMap((t) => [t.y + t.h + 8.5, t.y - tall - 8.5])].filter(free);
-        c.slot = tries.sort((a, b) => Math.abs(a - first) + (a < first ? 40 : 0) - Math.abs(b - first) - (b < first ? 40 : 0))[0] ?? first;
-        taken.push({ y: c.slot, h: tall });
-      }
-      for (const c of col) {
-        const tall = high(c);
-        const y = c.slot as number;
-        const wide = broad(c);
-        const x = side < 0 ? PAD + wide - c.w / 2 : W - PAD - wide + c.w / 2;
-        const b = { x, y: y + tall / 2 + c.h / 2, w: c.w, h: c.h };
-        boxes.push({ x: side < 0 ? PAD + wide / 2 : W - PAD - wide / 2, y: y + tall, w: wide, h: tall });
-        this.put(c, b.x, b.y, 1, dt, null, false);
-      }
-    }
-    // Everybody else, over their own head. Whoever spoke first stays put, and the next one finds room round them.
-    for (const [c, s] of spots) {
-      if (c.side) continue;
-      const size = s ? Math.max(0.78, Math.min(1, 1.16 - s.far / 48)) : 1;
-      const w = c.w * size;
-      const h = c.h * size;
-      const hx = s ? s.x : W / 2;
-      const hy = s ? s.y : H * 0.3;
-      const x = Math.max(w / 2 + PAD, Math.min(W - w / 2 - PAD, hx));
-      const y = Math.max(h + PAD, Math.min(H * 0.93, hy - OVER));
-      const over = (b: Box, u: number, v: number): boolean => Math.abs(b.x - u) < (b.w + w) / 2 + 3 && v > b.y - b.h - 3 && v - h < b.y + 3;
-      const clash = (u: number, v: number): boolean => boxes.some((b) => over(b, u, v));
-      const inside = (u: number, v: number): boolean => v - h > PAD - 1 && v < H * 0.93 + 1 && u - w / 2 > PAD - 1 && u + w / 2 < W - PAD + 1;
-      let [nx, ny] = [x, y];
-      if (clash(x, y) || keep.some((b) => over(b, x, y))) {
-        const [u, v] = c.placed ? [c.x, c.y] : [x, y];
-        const all = [...boxes, ...keep];
-        const downs = [y, ...all.flatMap((b) => [b.y - b.h - 5, b.y + h + 5])];
-        const acrosses = [x, ...all.flatMap((b) => [b.x - (b.w + w) / 2 - 5, b.x + (b.w + w) / 2 + 5])];
-        let least = clash(x, y) ? Infinity : H * 0.95;
-        for (const p of acrosses)
-          for (const q of downs) {
-            if (!inside(p, q) || clash(p, q)) continue;
-            // Up is where words go; down is across the face of whoever is saying them; and nobody came to look at the words.
-            const low = Math.max(0, q - y) * 1.2 + (q - h < hy + 60 && q > hy - 4 && Math.abs(p - hx) < w / 2 + 18 ? H * 0.3 : 0);
-            const far = Math.abs(p - u) * 0.5 + Math.abs(q - v) * 0.6 + Math.hypot((p - x) * 1.1, q - y) + low + (keep.some((b) => over(b, p, q)) ? H * 0.95 : 0);
-            if (far < least) [least, nx, ny] = [far, p, q];
-          }
-      }
-      boxes.push({ x: nx, y: ny, w, h });
-      // Unhurried, unless it is lying across somebody else's words.
-      this.put(c, nx, ny, size, dt, s ? { x: s.x, y: s.y } : null, clash(c.x, c.y));
+      this.put(c, p.x, p.y, size, dt, near ? s : null);
     }
   }
 
-  private put(c: Caption, x: number, y: number, size: number, dt: number, head: { x: number; y: number } | null, quick: boolean): void {
+  private put(c: Caption, x: number, y: number, size: number, dt: number, s: Spot | null): void {
     if (!c.placed) {
       c.x = x;
       c.y = y;
@@ -275,43 +333,51 @@ export class Captions {
     }
     // Words on their way from one place to another can't be read, and shouldn't be got in the way of any that can.
     const away = Math.min(1, Math.max(0, (Math.hypot(x - c.x, y - c.y) - 26) / 80));
-    const k = 1 - Math.exp(-dt * (quick ? 36 : 14));
+    const k = 1 - Math.exp(-dt * 14);
     c.x += (x - c.x) * k;
     c.y += (y - c.y) * k;
     const up = Math.min(1, c.t / 0.13);
-    const go = Math.min(1, (c.life - c.t) / 0.22);
-    const loud = c.how === 'shout' ? 1 : 0;
-    const pop = 0.8 + 0.2 * (1 - (1 - up) ** 3) + loud * 0.09 * Math.max(0, 1 - c.t / 0.28);
+    const go = Math.min(1, (c.life - c.t) / 0.2);
+    // A shout jumps. A board arrives like a board.
+    const board = c.on === 'board';
+    const loud = c.how === 'shout' && !board ? 1 : 0;
+    const pop = board ? 1.16 - 0.16 * up ** 2 : 0.8 + 0.2 * (1 - (1 - up) ** 3) + loud * 0.09 * Math.max(0, 1 - c.t / 0.28);
     const shake = loud * Math.max(0, 1 - c.t / 0.4) * 2.2;
-    const a = c.lean * 2.6 + shake * Math.sin(c.t * 70);
-    const seen = Math.min(up * 2, go) * (1 - 0.88 * away);
+    const a = c.lean * 2.6 + shake * Math.sin(c.t * 70) + (board ? 1.4 * Math.exp(-c.t * 9) * Math.cos(c.t * 40) : 0);
+    const seen = Math.max(0, Math.min(up * 2, go)) * (1 - 0.88 * away);
     const top = c.y - c.h + (1 - go) * -8;
     c.el.style.opacity = seen.toFixed(3);
     c.el.style.transform = `translate(${(c.x - c.w / 2).toFixed(1)}px, ${top.toFixed(1)}px) rotate(${a.toFixed(2)}deg) scale(${(pop * size).toFixed(3)})`;
     if (c.face) {
       const wide = parseFloat(c.face.style.width);
-      const left = c.side < 0 || (c.side === 0 && c.x < innerWidth / 2);
       c.face.style.opacity = c.out.toFixed(2);
-      c.face.style.transform = `translate(${left ? -wide * 0.62 : c.w - wide * 0.38}px, -50%) scale(${(0.5 + 0.5 * c.out).toFixed(2)})`;
+      c.face.style.transform = `translate(${c.end < 0 ? -wide * 0.62 : c.w - wide * 0.38}px, -50%) scale(${(0.5 + 0.5 * c.out).toFixed(2)})`;
     }
-    // The end of the thread is wherever the head is now, not where the words were when it was said.
-    let d = '';
-    if (head) {
-      const w = (c.w * size) / 2 - 14;
-      const under = head.y > c.y - 2;
-      const from = { x: c.x + Math.max(-w, Math.min(w, head.x - c.x)), y: under ? c.y - 5 * size : c.y - c.h * size + 5 };
-      const far = Math.hypot(head.x - from.x, head.y - from.y);
-      if (far > 7) {
-        const sag = Math.min(26, far * 0.22);
-        const lean = head.x < from.x ? -1 : 1;
-        const mx = (from.x + head.x) / 2 + (Math.abs(head.x - from.x) < 12 ? lean * sag * 0.5 : 0);
-        d = `M${from.x.toFixed(1)} ${from.y.toFixed(1)}Q${mx.toFixed(1)} ${((from.y + head.y) / 2 + (Math.abs(head.x - from.x) < 12 ? 0 : sag)).toFixed(1)} ${head.x.toFixed(1)} ${(head.y - 1).toFixed(1)}`;
-      }
-    }
-    for (const l of c.line) {
+    const d = s ? this.tail(c, s, size) : '';
+    c.line.forEach((l, i) => {
       l.setAttribute('d', d || 'M0 0');
-      l.setAttribute('opacity', d ? (l === c.line[0] ? seen * 0.6 : seen).toFixed(2) : '0');
-    }
+      l.setAttribute('opacity', d ? (seen * (i ? 1 : 0.7)).toFixed(2) : '0');
+    });
+  }
+
+  /** From the words to the mouth, round the front of the face and not across it. */
+  private tail(c: Caption, s: Spot, size: number): string {
+    const [w, h] = [c.w * size, c.h * size];
+    const r: Rect = { l: c.x - w / 2 + 12, r: c.x + w / 2 - 12, t: c.y - h + 4, b: c.y - 6 };
+    const m = s.mouth ?? { x: s.x, y: s.y };
+    const turned = s.mouth ? m.x - s.x : 0;
+    const way = Math.abs(turned) > s.r * 0.3 ? Math.sign(turned) : Math.sign(c.x - m.x) || 1;
+    const beside = m.y < r.b && m.y > r.t - s.r;
+    // It stops just short of them.
+    const end = s.mouth ? { x: m.x + (beside ? Math.sign(c.x - m.x) : way) * (3 + s.r * 0.22), y: m.y } : { x: m.x + within(c.x - m.x, -s.r * 0.5, s.r * 0.5), y: m.y - 2 };
+    const from = beside ? { x: c.x < m.x ? r.r + 8 : r.l - 8, y: within(m.y, r.t + 6, r.b - 4) } : { x: within(s.mouth ? m.x + way * (s.r * 1.15 + 5) : end.x, r.l, r.r), y: m.y > r.b ? r.b : r.t };
+    if (Math.hypot(end.x - from.x, end.y - from.y) < 9) return '';
+    const bend = beside || !s.mouth ? { x: (from.x + end.x) / 2, y: (from.y + end.y) / 2 + Math.min(14, Math.abs(end.x - from.x) * 0.16) } : { x: end.x + way * s.r * 0.95, y: end.y + s.r * 0.12 };
+    const n = (v: number): string => v.toFixed(1);
+    if (c.on !== 'board') return `M${n(from.x)} ${n(from.y)}Q${n(bend.x)} ${n(bend.y)} ${n(end.x)} ${n(end.y)}`;
+    // A wedge, sawn from the same board.
+    const [bx, by] = beside ? [0, Math.min(11, h * 0.2)] : [Math.min(13, w * 0.1), 0];
+    return `M${n(from.x - bx)} ${n(from.y - by)}L${n(from.x + bx)} ${n(from.y + by)}Q${n(bend.x + bx * 0.3)} ${n(bend.y + by * 0.3)} ${n(end.x)} ${n(end.y)}Q${n(bend.x - bx * 0.3)} ${n(bend.y - by * 0.3)} ${n(from.x - bx)} ${n(from.y - by)}Z`;
   }
 
   clear(): void {

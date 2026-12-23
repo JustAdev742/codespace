@@ -7,7 +7,7 @@ import { preview } from '../sim/belief.ts';
 import { PLACE, ROAD } from '../sim/bonfire.ts';
 import { knotFor } from '../sim/knots.ts';
 import { shadowOnWall } from '../sim/glimpse.ts';
-import type { Hero, Knot, Person, SimEvent, World } from '../sim/types.ts';
+import type { CryId, Hero, Knot, Person, SimEvent, World } from '../sim/types.ts';
 import { clamp, forward, smooth, yawTo } from '../sim/vec.ts';
 import type { FolkActor, HeroActor } from './act.ts';
 import { Floss, type Strand } from './floss.ts';
@@ -15,7 +15,7 @@ import { hash } from './noise.ts';
 import { tint } from './palette.ts';
 import { Rig } from './rig.ts';
 import { GOLD_LAYER, THORN_YAW } from './set.ts';
-import { groundKnot, wound } from './signs.ts';
+import { drawn, emblem, groundKnot } from './signs.ts';
 import { Embroidery, type Pattern, type Rgb } from './stitch.ts';
 import { BONE } from '../sculpt/rig.ts';
 
@@ -33,10 +33,20 @@ interface Tied {
   id: number | null;
   hero: number;
   prop: string;
+  cry: CryId;
   pos: THREE.Vector3;
   /** 0 to 1: how much she is standing on it. */
   held: number;
   grown: boolean;
+}
+
+/** The bow tied over a knot, and what is hanging from it. */
+interface Mark {
+  rig: Rig;
+  e: Embroidery;
+  /** The bow. */
+  at: THREE.Vector3;
+  on: boolean;
 }
 
 /** Gold thread round the real thing. */
@@ -46,8 +56,9 @@ interface Sign {
 }
 
 const PER_HERO = 5;
-/** How many loose ends stick up out of each knot. */
-const ENDS = 11;
+const LIES: readonly CryId[] = ['fire', 'wings', 'horns', 'giant', 'arms', 'crows'];
+/** How far off the ground the bow is: over the stubble, and just about over people's heads by the top of the picture. */
+const HUNG = 1.22;
 /** How close to the middle of each thing the stitching that leads to it goes. */
 const EDGE: Record<string, number> = { bonfire: 1.85, thorn: 0.62, scythes: 0.35, crows: 0.36, lantern: 0.46, brazier: 0.66 };
 /** The moon's stitches hang this far off: near enough that the night doesn't swallow them. */
@@ -60,6 +71,7 @@ export class Gold {
   readonly floss = new Floss();
   private readonly tied: Tied[] = [];
   private readonly signs = new Map<string, Sign>();
+  private readonly marks = new Map<string, Mark>();
   private readonly ringPattern = groundKnot();
   private readonly folk: FolkActor[];
   private readonly heroes: HeroActor[];
@@ -94,12 +106,18 @@ export class Gold {
   warm(heroes = 1): void {
     while (this.tied.length < PER_HERO * heroes) {
       const rig = new Rig([[0, 0, 0]]);
-      this.tied.push({ rig, ring: this.make(this.ringPattern, rig), id: null, hero: 0, prop: '', pos: new V(), held: 0, grown: false });
+      this.tied.push({ rig, ring: this.make(this.ringPattern, rig), id: null, hero: 0, prop: '', cry: 'fire', pos: new V(), held: 0, grown: false });
     }
+    for (let i = 0; i < heroes; i++)
+      for (const cry of LIES) {
+        if (this.marks.has(`${i}/${cry}`)) continue;
+        const rig = new Rig([[0, 0, 0]]);
+        this.marks.set(`${i}/${cry}`, { rig, e: this.make(emblem(cry), rig), at: new V(), on: false });
+      }
     if (this.signs.size === 0)
       for (const id of ['bonfire', 'moon', 'thorn', 'lantern', 'scythes', 'crows', 'brazier']) {
         const rig = new Rig([[0, 0, 0]]);
-        this.signs.set(id, { rig, e: this.make(wound(id), rig) });
+        this.signs.set(id, { rig, e: this.make(drawn(id), rig) });
       }
   }
 
@@ -356,6 +374,7 @@ export class Gold {
 
   private now = 0;
   private readonly spare = new V();
+  private readonly turn = new THREE.Euler();
 
   private knots(world: World, dt: number, cam: THREE.Vector3): void {
     this.warm(world.heroes.length);
@@ -371,6 +390,7 @@ export class Gold {
       slot.id = id;
       slot.hero = h.id;
       slot.prop = k.prop;
+      slot.cry = k.cry;
       slot.pos.set(k.pos.x, k.pos.y, k.pos.z);
       slot.held = 0;
       slot.grown = false;
@@ -392,6 +412,24 @@ export class Gold {
         t.grown = true;
         this.grow(world, t);
       }
+    }
+    for (const [key, m] of this.marks) {
+      const t = this.tied.find((q) => q.id !== null && `${q.hero}/${q.cry}` === key);
+      const d = t ? Math.hypot(cam.x - t.pos.x, cam.z - t.pos.z) : 0;
+      // It comes undone as she steps on it: by then there is a better picture to look at.
+      const on = t !== undefined && t.held < 0.5 && d > 2.4;
+      if (t) {
+        const to = at.set(t.pos.x, t.pos.y + HUNG + 0.03 * Math.sin(this.t * 1.3 + t.pos.z), t.pos.z);
+        if (m.e.cover < 0.02) m.at.copy(to);
+        else m.at.lerp(to, 1 - Math.exp(-dt * 12));
+      }
+      m.on = on;
+      // Small from close to, and not much smaller from a long way off.
+      const size = 0.8 * clamp(Math.hypot(cam.x - m.at.x, cam.z - m.at.z) / 9, 1, 1.8);
+      m.rig.at(0).makeRotationFromEuler(this.turn.set(0, Math.atan2(cam.x - m.at.x, cam.z - m.at.z), 0.05 * Math.sin(this.t * 1.1 + m.at.x), 'YXZ')).scale(at.set(size, size, size)).setPosition(m.at);
+      m.e.glow.value = 1 + 0.18 * Math.sin(this.t * 2.6 + m.at.x);
+      m.e.update(dt, on ? 1 : 0, 2.1, 3.4);
+      if (this.staged) m.e.group.visible = false;
     }
     const wanted = new Set([...live.values()].map((q) => q.k.prop));
     for (const [id, s] of this.signs) {
@@ -418,39 +456,32 @@ export class Gold {
     out.makeRotationY(yaw).setPosition(p.x, p.y, p.z);
   }
 
-  /** The loose ends, sprung up out of the knot so as to be seen from the far side of the field; and the stitching that leads from it to the thing itself. */
+  /** The end of the cord, going up to the bow; and the stitching that leads from the knot to the thing itself. */
   private grow(world: World, t: Tied): void {
     const own = t.id;
     const born = this.t;
-    for (let i = 0; i < ENDS; i++) {
-      const a = ((i + 0.7 * hash(born + i)) / ENDS) * Math.PI * 2;
-      const [dx, dz] = [Math.sin(a), Math.cos(a)];
-      // The ones in the middle stand up. The ones outside have further to fall.
-      const lean = 0.12 + 0.62 * hash(born * 3 + i * 1.7);
-      const tall = 1.72 - 0.95 * lean + 0.3 * hash(born * 7 + i * 5);
-      let up = 0;
-      this.floss.add({
-        width: 0.012,
-        color: i % 3 ? GOLD : BRIGHT,
-        glow: i % 3 ? 0.36 : 0.26,
-        loose: 0.05,
-        head: 0,
-        live: (s, dt) => {
-          const here = t.id === own;
-          // Down out of the way as she steps in: nothing may hang over her while she is being looked at.
-          const want = here && !this.staged ? smooth(clamp((this.t - born - i * 0.05) / 0.4, 0, 1)) * (1 - t.held) : 0;
-          up += (want - up) * (1 - Math.exp(-dt * 10));
-          const sway = this.t * 1.35 + i * 1.9 + t.pos.x;
-          const out = lean * tall * up;
-          s.a.set(t.pos.x + dx * 0.06, t.pos.y + 0.02, t.pos.z + dz * 0.06);
-          s.c.set(t.pos.x + dx * out * 0.3, t.pos.y + tall * 1.3 * up, t.pos.z + dz * out * 0.3);
-          s.b.set(t.pos.x + dx * out * 1.15 + 0.07 * Math.sin(sway), t.pos.y + tall * (0.98 - 0.72 * lean) * up, t.pos.z + dz * out * 1.15 + 0.07 * Math.cos(sway * 0.83));
-          s.head = up > 0.02 ? 1 : 0;
-          s.pulse = (this.t * 0.75 + i * 0.37) % 1.7;
-          return here || up > 0.03;
-        },
-      });
-    }
+    let up = 0;
+    this.floss.add({
+      width: 0.03,
+      color: GOLD,
+      glow: 0.3,
+      loose: 0.02,
+      head: 0,
+      live: (s, dt) => {
+        const m = this.marks.get(`${t.hero}/${t.cry}`);
+        const here = t.id === own && m !== undefined;
+        const want = here && !this.staged && m.on ? 1 : 0;
+        up += (want - up) * (1 - Math.exp(-dt * 9));
+        if (m) s.b.copy(m.at);
+        s.a.set(t.pos.x, t.pos.y + 0.03, t.pos.z);
+        s.c.lerpVectors(s.a, s.b, 0.5);
+        s.c.x += 0.16 * Math.sin(this.t * 0.9 + t.pos.x);
+        s.c.z += 0.16 * Math.cos(this.t * 0.7 + t.pos.z);
+        s.head = up > 0.02 ? up : 0;
+        s.pulse = (this.t * 0.6) % 1.9;
+        return here || up > 0.03;
+      },
+    });
     const p = world.props.find((q) => q.id === t.prop);
     if (!p || p.shape === 'sky') return;
     const { ground } = world;
@@ -559,5 +590,6 @@ export class Gold {
       t.ring.clear();
     }
     for (const s of this.signs.values()) s.e.clear();
+    for (const m of this.marks.values()) m.e.clear();
   }
 }

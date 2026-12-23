@@ -333,6 +333,8 @@ export const TRUTH_OF: Record<CryId, string> = {
   arms: 'Those are *scythes!* Jessop, two of them are *yours!*',
   crows: 'They are *birds!* They *live* there!',
 };
+/** Whether that was the truth, which is not the same as being believed. */
+export const isTruth = (line: string): boolean => TRUTH.includes(line) || line === PEDANT_REPLY || line === DEAD_TRUTH || Object.values(TRUTH_OF).includes(line);
 /** Somebody always has to. */
 export const PEDANT = '…It’s a *woman*, sir.';
 export const PEDANT_REPLY = 'It’s only a *woman* in a coat!';

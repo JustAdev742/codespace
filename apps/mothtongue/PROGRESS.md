@@ -38,6 +38,11 @@ A box is ticked only when its check has passed.
   - [x] Title: her, lit, being what they say; clear space round the lettering; a less nursery hand
   - [x] Pause: speech put away, menu to one side, the word quit
   - [x] Lines: no doubles, no early repeats, less counting, the flat ones replaced
+  A second stranger was then given 25 new screenshots. What it found, and what has been done so far:
+  - [x] Her outline: an oatmeal coat under a brown wool hood and cape, and a much bigger iron on her back. She had begun to look like a white robe with a pointed hood.
+  - [x] Every shout shows its reason: the thing she is taken for is behind her in the picture every time (over 24 nights it overlaps her in all of them, up from 17% for the fire), and whoever shouts turns his face to us
+  - [x] Who is speaking: yarn from the words to the mouth, two strips of cloth at most, and the plain truth painted on a black-edged board
+  - [x] Gold knots: a bow and a small stitched picture of the lie over each one, and running stitch round the real thing. Were loose ends that looked like garden sprinklers.
 
 What is worse than I would want, or not known:
 

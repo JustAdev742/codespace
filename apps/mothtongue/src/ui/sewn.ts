@@ -353,6 +353,127 @@ export function tape(lines: string[], o: TapeStyle, scale: number, seed: number)
   return el;
 }
 
+/** One line of writing with its baseline at (x, y), painted with a flat brush. What is leant on is underlined. */
+export function brush(c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, seed: number): void {
+  const k = size / 14;
+  const set = setLine(text);
+  const wide = 2.5 * k;
+  const [nx, ny] = [Math.cos(NIB) * wide, -Math.sin(NIB) * wide];
+  c.save();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = color;
+  let line: [number, number] | null = null;
+  const under = (a: number, b: number): void => {
+    c.lineWidth = 1.5 * k;
+    c.beginPath();
+    c.moveTo(x + (a - 0.6) * SLIM * k, y + 3.1 * k);
+    c.quadraticCurveTo(x + ((a + b) / 2) * SLIM * k, y + (3.9 + 0.5 * seeded(seed)) * k, x + (b + 0.8) * SLIM * k, y + 3 * k);
+    c.stroke();
+  };
+  set.glyphs.forEach((g, i) => {
+    const up = (seeded(seed + i * 3) - 0.5) * 0.35;
+    // The brush runs a little dry, and is dipped again.
+    c.globalAlpha = 0.86 + 0.14 * seeded(seed + i * 7);
+    c.lineWidth = wide * 0.42;
+    for (const off of [-0.5, -0.25, 0, 0.25, 0.5]) {
+      c.beginPath();
+      for (const s of glyph(g.ch).strokes)
+        s.forEach(([a, b], j) => {
+          const px = x + ((g.x + a) * SLIM + b * LEAN * 0.4) * k + nx * off;
+          const py = y - (b + up) * k + ny * off;
+          if (j) c.lineTo(px, py);
+          else c.moveTo(px, py);
+        });
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+    if (g.hot && g.ch !== ' ') line = [line ? line[0] : g.x, g.x + glyph(g.ch).width];
+    else if (line && !g.hot) {
+      under(...(line as [number, number]));
+      line = null;
+    }
+  });
+  if (line) under(...(line as [number, number]));
+  c.restore();
+}
+
+/** The truth: a limewashed board with a black edge, painted by somebody who has had to do it before. There isn't a stitch in it. */
+export function notice(lines: string[], size: number, scale: number, seed: number): HTMLCanvasElement {
+  const edge = size * 0.36;
+  const pad = size * 1.0 + edge;
+  const row = size * 1.72;
+  const w = Math.ceil(Math.max(...lines.map((l) => wideOf(l, size))) + pad * 2);
+  const h = Math.ceil(size + row * (lines.length - 1) + size * 1.5 + edge * 2);
+  const out = 7;
+  const el = document.createElement('canvas');
+  el.width = Math.ceil((w + out * 2) * scale);
+  el.height = Math.ceil((h + out * 2) * scale);
+  el.style.width = `${el.width / scale}px`;
+  el.style.height = `${el.height / scale}px`;
+  const c = el.getContext('2d') as CanvasRenderingContext2D;
+  c.scale(scale, scale);
+  c.translate(out, out);
+  const cut = (inset: number, rough: number): Path2D => {
+    const p = new Path2D();
+    const j = (i: number): number => (seeded(seed + i * 5) - 0.5) * rough;
+    p.moveTo(inset + j(1), inset + j(2));
+    p.lineTo(w / 2, inset + j(9) * 0.6);
+    p.lineTo(w - inset + j(3), inset + j(4));
+    p.lineTo(w - inset + j(5), h - inset + j(6));
+    p.lineTo(w / 2, h - inset + j(10) * 0.6);
+    p.lineTo(inset + j(7), h - inset + j(8));
+    p.closePath();
+    return p;
+  };
+  c.save();
+  c.shadowColor = 'rgba(2,2,10,0.8)';
+  c.shadowBlur = 4 * scale;
+  c.shadowOffsetY = 3.4 * scale;
+  c.fillStyle = '#17141a';
+  c.fill(cut(0, 2.4));
+  c.restore();
+  const face = cut(edge, 2);
+  c.fillStyle = '#e9e3d2';
+  c.fill(face);
+  c.save();
+  c.clip(face);
+  // The grain comes through limewash however many coats it has had.
+  for (let i = 0; i < 46; i++) {
+    const y = seeded(seed + i * 2.3) * h;
+    const dark = seeded(seed + i * 7.1);
+    c.strokeStyle = dark > 0.4 ? `rgba(92,78,62,${0.05 + 0.12 * dark})` : 'rgba(255,255,250,0.35)';
+    c.lineWidth = 0.7 + 1.5 * seeded(seed + i);
+    c.beginPath();
+    c.moveTo(0, y);
+    c.bezierCurveTo(w * 0.3, y + (seeded(seed + i * 3) - 0.5) * 5, w * 0.7, y + (seeded(seed + i * 4) - 0.5) * 5, w, y + (seeded(seed + i * 5) - 0.5) * 4);
+    c.stroke();
+  }
+  const g = c.createLinearGradient(0, 0, w * 0.4, h);
+  g.addColorStop(0, 'rgba(255,255,255,0.18)');
+  g.addColorStop(1, 'rgba(60,50,60,0.18)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, h);
+  c.restore();
+  c.strokeStyle = 'rgba(23,20,26,0.75)';
+  c.lineWidth = Math.max(1, size * 0.07);
+  c.stroke(cut(edge * 1.75, 1.2));
+  // One nail at each end.
+  for (const x of [edge * 0.5 + 1, w - edge * 0.5 - 1]) {
+    c.fillStyle = '#0b0a0e';
+    c.beginPath();
+    c.arc(x + 0.6, h / 2 + 1, size * 0.17, 0, 7);
+    c.fill();
+    c.fillStyle = '#8f8d90';
+    c.beginPath();
+    c.arc(x, h / 2, size * 0.14, 0, 7);
+    c.fill();
+  }
+  const widest = w - pad * 2;
+  lines.forEach((l, i) => brush(c, l, pad + (widest - wideOf(l, size)) / 2, edge + size * 0.72 + size + i * row, size, '#17141a', seed + i * 31));
+  return el;
+}
+
 /** Writing with nothing under it, to be laid straight on a cloth that is already there. */
 export function bare(rows: readonly { text: string; size: number; thread: Thread }[], scale: number, seed: number): HTMLCanvasElement {
   const wide = Math.max(1, ...rows.map((r) => wideOf(r.text, r.size))) + 8;
@@ -372,8 +493,8 @@ export function bare(rows: readonly { text: string; size: number; thread: Thread
   return el;
 }
 
-/** Somebody's face on a round of dark cloth, edged with blanket stitch, to be sewn on beside what they say. */
-export function badge(face: HTMLCanvasElement, size: number, scale: number, seed: number): HTMLCanvasElement {
+/** Somebody's face on a round of dark cloth, edged with blanket stitch, to be sewn on beside what they say; or, if it is `plain`, only with a black rim. */
+export function badge(face: HTMLCanvasElement, size: number, scale: number, seed: number, plain = false): HTMLCanvasElement {
   const el = document.createElement('canvas');
   const wide = size + 10;
   el.width = el.height = Math.ceil(wide * scale);
@@ -396,7 +517,7 @@ export function badge(face: HTMLCanvasElement, size: number, scale: number, seed
   c.shadowColor = 'rgba(4,4,14,0.7)';
   c.shadowBlur = 5 * scale;
   c.shadowOffsetY = 2.4 * scale;
-  c.fillStyle = '#e3d5b2';
+  c.fillStyle = plain ? '#17141a' : '#e3d5b2';
   c.fill(round(r));
   c.restore();
   c.save();
@@ -413,6 +534,7 @@ export function badge(face: HTMLCanvasElement, size: number, scale: number, seed
   c.fillStyle = dim;
   c.fillRect(-r, -r, size, size);
   c.restore();
+  if (plain) return el;
   // Over the edge and back, all the way round.
   const n = Math.round(size * 0.62);
   for (const [style, w, off] of [['rgba(40,16,10,0.45)', 2.3, 0.5], ['#8c2119', 1.7, 0], ['#d4614c', 0.6, -0.25]] as const) {

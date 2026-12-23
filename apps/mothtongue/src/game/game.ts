@@ -9,6 +9,7 @@ import { GOLD_LAYER } from '../render/set.ts';
 import { mixed } from '../render/stuff.ts';
 import { Title } from '../render/title.ts';
 import { HERALD, RECRUITS } from '../sim/folk.ts';
+import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
 import { clamp, forward, lerp, rightOf, smooth, wrap } from '../sim/vec.ts';
@@ -413,7 +414,7 @@ export class Game {
         if (this.show) this.album.add(this.show, world, e.cry, e.shouter);
         break;
       case 'say':
-        this.words.say(e.who, e.text, e.how, e.how === 'shout' && e.who === this.crier);
+        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape');
         this.crier = -1;
         break;
       case 'last':
@@ -446,10 +447,11 @@ export class Game {
       dt,
       (id) => {
         const p = show.headOf(id);
-        return p && { x: p.x * innerWidth, y: p.y * innerHeight, far: p.far, behind: p.behind };
+        return p && { x: p.x * innerWidth, y: p.y * innerHeight, r: p.r * innerHeight, mouth: p.mouth && { x: p.mouth.x * innerWidth, y: p.mouth.y * innerHeight }, far: p.far, behind: p.behind };
       },
       hoop && { x: hoop.x * innerHeight, y: hoop.y * innerHeight, r: hoop.r * innerHeight, low: hoop.low * innerHeight },
       this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * innerWidth, y: b.y * innerHeight, w: b.w * innerHeight, h: b.h * innerHeight })) : [],
+      this.night ? show.polesOn(this.night.world).map(([x, y]) => ({ x: x * innerWidth, y: y * innerHeight + 15, w: 30, h: 30 })) : [],
     );
   }
 

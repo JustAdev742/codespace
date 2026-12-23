@@ -1,4 +1,5 @@
-// The hero: a heavy oatmeal coat, a hood too deep to see into, and an iron clapper across the back.
+// The hero: a heavy oatmeal coat, a brown hood too deep to see into, and an iron clapper across the back.
+// The hood is another wool altogether. In one pale piece with the coat it would be a robe, and somebody else's.
 
 import { noise3 } from '../render/noise.ts';
 import { onto, type Figure } from './figure.ts';
@@ -17,10 +18,10 @@ export function heroFigure(): Figure & { seam: P3[] } {
   const r = restOf(F);
   const hy = F.chin + 0.5 * (F.crown - F.chin);
   // The long end of the hood is made sticking straight out, so that it never touches the coat, and hung by its joints.
-  r.joint[BONE.tail] = [0.006, hy + 0.05, -0.2];
-  r.joint[BONE.tail2] = [0.022, hy + 0.012, -0.39];
-  const oat = wool('oat', 0.8);
-  const oatDark = wool('oatDark', 0.72);
+  r.joint[BONE.tail] = [0.006, hy + 0.05, -0.18];
+  r.joint[BONE.tail2] = [0.02, hy + 0.02, -0.32];
+  const oat = wool('oatmeal', 0.98);
+  const brown = wool('moorit', 1.18);
   const madder = knitted('madder', 0.95);
   const share = coatBones(F, 0.5);
 
@@ -87,12 +88,13 @@ export function heroFigure(): Figure & { seam: P3[] } {
   const open: Field = (_x, y, z) => Math.max(-((z - lip[2]) * Math.cos(slope) - (y - lip[1]) * Math.sin(slope)) + 0.004, y - hy - 0.085);
   const hood = without(without(outside, inside, 0.024), open, 0.02);
   const wrinkle = (f: Field): Field => rough(f, (x, y, z) => -0.007 * Math.abs(Math.sin(y * 34 + noise3(x * 9, y * 9, z * 9) * 2.4)) + 0.003);
-  const tip1 = wrinkle(limb([0.006, hy + 0.05, -0.16], [0.022, hy + 0.012, -0.36], 0.09, 0.046));
-  const tip2 = wrinkle(limb([0.022, hy + 0.012, -0.36], [0.046, hy - 0.04, -0.53], 0.046, 0.029));
-  const tip3 = wrinkle(limb([0.046, hy - 0.04, -0.53], [0.07, hy - 0.1, -0.7], 0.029, 0.018));
+  // Not much of a tail: it is only where the wool ran out, and somebody put a knot in it.
+  const tip1 = wrinkle(limb([0.006, hy + 0.05, -0.15], [0.02, hy + 0.02, -0.31], 0.096, 0.053));
+  const tip2 = wrinkle(limb([0.02, hy + 0.02, -0.31], [0.034, hy - 0.008, -0.43], 0.053, 0.031));
+  const tip3 = blend([ball([0.036, hy - 0.012, -0.452], 0.037), limb([0.037, hy - 0.016, -0.47], [0.046, hy - 0.04, -0.555], 0.023, 0.017)], 0.012);
   const droop = (_x: number, _y: number, z: number, give: (b: number, w: number) => void): void => {
-    const a = smooth((-0.17 - z) / 0.15);
-    const b = smooth((-0.3 - z) / 0.2);
+    const a = smooth((-0.15 - z) / 0.13);
+    const b = smooth((-0.26 - z) / 0.14);
     give(BONE.head, 1 - a);
     give(BONE.tail, a * (1 - b));
     give(BONE.tail2, b);
@@ -126,26 +128,25 @@ export function heroFigure(): Figure & { seam: P3[] } {
   const body: Lump[] = [
     ...legs(r, { cloth: wool('indigo', 0.8), boot: leather('bark', 0.95), boots: 1.14, high: 0.27, thick: 1, wraps: wool('oatDark', 0.8) }),
     lump(coat, BONE.hips, oat, 0.02, { bones: share }),
-    ...sleeve(r, 'L', oat, { top: 0.1, elbow: 0.088, cuff: 0.1, short: 0.86, fold: 0.016 }, oatDark),
-    ...sleeve(r, 'R', oat, { top: 0.104, elbow: 0.09, cuff: 0.102, short: 0.86, fold: 0.016 }, oatDark),
+    ...sleeve(r, 'L', oat, { top: 0.1, elbow: 0.088, cuff: 0.1, short: 0.86, fold: 0.016 }, brown),
+    ...sleeve(r, 'R', oat, { top: 0.104, elbow: 0.09, cuff: 0.102, short: 0.86, fold: 0.016 }, brown),
     // A madder sash, wound twice and tied over one hip.
     lump(rough(ring([0, 0.972, 0.002], 0.178, 0.148, 0.028, [0.05, 0, 0.07]), (x, y, z) => noise3(x * 22, y * 40, z * 22) * 0.006), BONE.spine, madder, 0.012),
     lump(rough(ring([0, 0.93, -0.002], 0.19, 0.162, 0.028, [-0.04, 0, -0.05]), (x, y, z) => noise3(x * 22, y * 40, z * 22) * 0.006), BONE.spine, madder, 0.012),
     lump(ball([0.165, 0.955, 0.115], 0.046), BONE.spine, madder, 0.02),
     lump(blend([limb([0.175, 0.94, 0.13], [0.212, 0.74, 0.2], 0.026, 0.036), limb([0.212, 0.74, 0.2], [0.21, 0.58, 0.23], 0.036, 0.032)], 0.03), BONE.coatFL, madder, 0.012),
     lump(blend([limb([0.16, 0.93, 0.135], [0.155, 0.78, 0.215], 0.024, 0.033), limb([0.155, 0.78, 0.215], [0.16, 0.7, 0.235], 0.033, 0.028)], 0.03), BONE.coatFL, madder, 0.012),
-    lump(cape, BONE.chest, wool('oat', 0.68), 0.014, { bones: capeBones }),
-    lump(hood, BONE.head, wool('oat', 0.7), 0.05),
-    lump(tip1, BONE.tail, wool('oat', 0.7), 0.06, { bones: droop }),
-    lump(tip2, BONE.tail2, wool('oat', 0.68), 0.04, { bones: droop }),
-    lump(tip3, BONE.tail2, wool('oat', 0.64), 0.03, { bones: droop }),
-    lump(ball([0.072, hy - 0.112, -0.73], 0.038), BONE.tail2, madder, 0.012),
+    lump(cape, BONE.chest, brown, 0.014, { bones: capeBones }),
+    lump(hood, BONE.head, brown, 0.05),
+    lump(tip1, BONE.tail, brown, 0.06, { bones: droop }),
+    lump(tip2, BONE.tail2, brown, 0.04, { bones: droop }),
+    lump(tip3, BONE.tail2, wool('moorit', 0.85), 0.016, { bones: droop }),
     // The lining, seen only by those she looks at.
     lump((x, y, z) => inside(x, y, z) - 0.007, BONE.head, felted('madderDeep', 0.9), 0, { dab: true }),
     // The rim, turned over.
-    lump(ring(lip, 0.108, 0.158, 0.021, [Math.PI / 2 + slope, 0, 0]), BONE.head, wool('oat', 0.62), 0.02),
+    lump(ring(lip, 0.108, 0.158, 0.021, [Math.PI / 2 + slope, 0, 0]), BONE.head, wool('moorit', 1.35), 0.02),
     // A toggle at the throat.
-    lump(limb([-0.05, 1.325, 0.196], [0.05, 1.335, 0.194], 0.014, 0.014), BONE.chest, timber('bark'), 0.006),
+    lump(limb([-0.05, 1.325, 0.196], [0.05, 1.335, 0.194], 0.014, 0.014), BONE.chest, timber('timberPale', 1.1), 0.006),
     // Mended, and mended again.
     patch([0.27, 0.62, 0.12], [0.09, 0.08, 0.16], [0, 0.6, 0.2], 'indigo', BONE.coatFL),
     patch([-0.2, 0.7, -0.24], [0.075, 0.1, 0.14], [0, 0.5, -0.12], 'oatDark', BONE.coatBR),

@@ -170,7 +170,8 @@ export function walled(fast: readonly Solid[], lens: Lens, deep: number): number
   return n / 18;
 }
 
-const TURNS = Array.from({ length: 31 }, (_, i) => (i - 15) * 0.115);
+/** Mostly over somebody's shoulder, because from anywhere else what is behind her isn't. */
+const TURNS = [0, 0.03, 0.06, 0.09, 0.12, 0.155, 0.19, 0.23, 0.28, 0.34, 0.42, 0.52, 0.65, 0.82, 1.02, 1.25, 1.5].flatMap((a) => (a === 0 ? [a] : [a, -a]));
 const TILTS = [-0.16, -0.08, 0, 0.08, 0.17, 0.28] as const;
 /** The long ones bring somebody far away and somebody near closer together. */
 const LENSES = [24, 29, 35, 42, 49, 56] as const;
@@ -278,27 +279,35 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
         if (blocked(solids, pos.x, pos.y, pos.z, chest.x, chest.y, chest.z, null) || blocked(solids, pos.x, pos.y, pos.z, eye.x, eye.y, eye.z, null)) continue;
         if (prop.shape !== 'sky' && blocked(solids, pos.x, pos.y, pos.z, middle.x, middle.y, middle.z, prop.solid)) continue;
         if (burning(pos, chest) || burning(pos, eye) || (prop.cry !== 'fire' && prop.shape === 'standing' && burning(pos, middle))) continue;
-        let score = 2.1 * Math.min(tall, 0.46) + 0.4 * front + 0.34 * Math.sin(turn) ** 2 - 1.1 * Math.max(0, tilt - 0.02) - (Math.sign(Math.sin(yawTo(w.pos, pos) - line)) === side ? 0 : 0.16);
+        let score = 2.1 * Math.min(tall, 0.46) + 0.4 * front + 0.12 * Math.sin(turn) ** 2 - 1.1 * Math.max(0, tilt - 0.02) - (Math.sign(Math.sin(yawTo(w.pos, pos) - line)) === side ? 0 : 0.16);
         // It is no use anybody saying look at the size of it if it is the size of a thumb.
         if (prop.shape === 'shade') score += 0.9 * Math.min(0.85, LOOMING / (2 * ty * Math.max(1, lens.off(middle)))) - 0.5;
         // Her face, not her back.
         if (front < 0.1) score -= 0.9 * (0.1 - front);
         // One of them hiding the other is no use to anybody, nor a great shoulder across half of it.
         const apart = Math.abs(wx - hx);
-        score -= 0.55 * Math.max(0, 1.75 / (2 * ty * (his - near)) - 0.95);
+        const close = his - near;
+        score -= 0.5 * Math.max(0, 1.75 / (2 * ty * close) - 1.3);
         if (prop.cry !== 'fire') {
           // A great fire in the picture is what anybody looks at first, so it had better be what it is about.
           const deep = lens.off(BLAZE);
           const wide = 1.3 / (Math.max(0.5, deep) * tx);
           if (deep > 0.5 && Math.abs(at(BLAZE)[0]) - wide < 1) score -= 0.12 + 0.7 * Math.min(0.6, wide);
         }
-        score -= 1.6 * Math.max(0, 0.34 - apart) + 0.5 * Math.max(0, 2.2 - (his - near));
-        // Behind her, but not so far behind that it can't be seen. The moon can't be behind too much of her.
-        if (prop.shape === 'sky') score -= 0.55 * Math.abs(px - hx);
-        else score -= 0.5 * Math.max(0, 0.16 - Math.abs(px - hx));
+        score -= 1.6 * Math.max(0, Math.max(0.3, (0.36 / close + 0.4 / off) / tx) - apart) + 0.4 * Math.max(0, 1.7 - close);
+        // It has to be behind her for us as well as for him, or nobody could say what he was thinking of.
+        // Only something small mustn't be so far behind her that it can't be seen.
+        if (prop.shape !== 'shade') {
+          const lap = prop.shape === 'sky' ? (Math.abs(px - hx) * tx * off) / 0.9 : (Math.abs(px - hx) * tx) / (prop.half / lens.off(middle) + 0.32 / off);
+          const ideal = prop.shape === 'standing' && prop.half < 0.8 ? 0.55 : 0;
+          score -= 1.1 * Math.min(1.4, Math.max(0, Math.abs(lap - ideal) - 0.3));
+        }
         // Anybody standing in front of either of them is asked to step out of it; but the more who can stay, the better.
         const out = new Set<number>();
         const first = Math.min(his, hers) - near;
+        // Nor may anybody's back hide what it is about, or the thread that says who is looking at whom.
+        const thread = [0.35, 0.55, 0.75].map((k) => ({ x: lerp(eye.x, chest.x, k), y: lerp(eye.y, chest.y, k) - 0.1, z: lerp(eye.z, chest.z, k) }));
+        if (prop.shape !== 'sky') thread.push(middle);
         let crowd = 0;
         for (const q of others) {
           const d = (q.pos.x - pos.x) * f2.x + (q.pos.z - pos.z) * f2.z;
@@ -310,7 +319,12 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
             const xx = (to.x - pos.x) * r.x + (to.z - pos.z) * r.z;
             return d < dd + 0.35 && Math.abs(x / d - xx / dd) < 0.42 / d + 0.5 / dd;
           });
-          if (over || d < first * 0.88) out.add(q.id);
+          const crown = at({ x: q.pos.x, y: q.pos.y + 1.95, z: q.pos.z })[1];
+          const hides = thread.some((to) => {
+            const [tox, toy] = at(to);
+            return d < lens.off(to) - 0.2 && crown > toy && Math.abs(x / d / tx - tox) < 0.42 / (d * tx);
+          });
+          if (over || hides || d < first * 0.88) out.add(q.id);
           else crowd++;
         }
         score += 0.035 * Math.min(4, crowd) - 0.05 * out.size;

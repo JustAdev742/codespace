@@ -503,16 +503,22 @@ export class FolkActor {
         // Everybody looks where this person is pointing.
         const k = ramp(s, 0, 0.1);
         q.snap = 2.4;
-        q.hips(0, -0.03, 0.05 * k, 0.02, 0.35 * k);
         let to = lookYaw;
         let round = 0;
+        let [turn, hip, back] = [0, 0, 0];
         if (this.audience) {
           round = ramp(s, 0.02, 0.16) * (1 - ramp(s, 0.8, 1));
           const a = Math.atan2(this.audience.x - at.x, this.audience.z - at.z) - yaw;
-          to = lerp(lookYaw, clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.42, 1.42), round);
+          turn = Math.atan2(Math.sin(a), Math.cos(a));
+          // As far as the hips go, then the back, and then the neck.
+          const all = clamp(Math.abs(turn), 0, 2.45) * Math.sign(turn) * round;
+          hip = clamp(all * 0.3, -0.6, 0.6);
+          back = clamp(all * 0.3, -0.62, 0.62);
+          to = lerp(lookYaw, clamp(all - hip - back, -1.3, 1.3), round);
           if (round > 0.5) b.gaze.copy(this.audience);
         }
-        q.spine(-0.1 + 0.06 * Math.sin(t * 24), 0.28 * k + 0.3 * Math.sign(to) * round, 0.05);
+        q.hips(0, -0.03, 0.05 * k, 0.02, 0.35 * k * (1 - round) + hip);
+        q.spine(-0.1 + 0.06 * Math.sin(t * 24), 0.28 * k * (1 - round) + back, 0.05);
         q.head(lookPitch * (1 - round) - 0.12, to, 0.06);
         q.handL(0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
         q.shaft(-0.36, 0.74, -0.02, -0.4, 0.86, -0.1, 'right');

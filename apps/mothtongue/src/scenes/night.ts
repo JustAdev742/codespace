@@ -29,14 +29,14 @@ export async function nightScene(q: URLSearchParams): Promise<void> {
   night.listeners.push({
     event: (_, e) => {
       if (e.type === 'cry') shouter = e.shouter;
-      if (e.type === 'say') words.say(e.who, e.text, e.how, e.how === 'shout' && e.who === shouter);
+      if (e.type === 'say') words.say(e.who, e.text, e.how, e.how === 'shout' && e.who === shouter ? 'banner' : 'tape');
       if (e.type === 'say') shouter = -1;
     },
   });
   night.after.push((dt) =>
     words.update(dt, (id) => {
       const p = show.headOf(id);
-      return p && { x: p.x * innerWidth, y: p.y * innerHeight, far: p.far, behind: p.behind };
+      return p && { x: p.x * innerWidth, y: p.y * innerHeight, r: p.r * innerHeight, mouth: p.mouth && { x: p.mouth.x * innerWidth, y: p.mouth.y * innerHeight }, far: p.far, behind: p.behind };
     }),
   );
   words.portrait = (id) => show.portrait(id);

@@ -137,7 +137,8 @@ function twin(cap: Tint, other: Tint): Look {
       face: [
         on(pit(both(egg(h.at(0, 0.7, -0.04), [h.s(0.44), h.s(0.42), h.s(0.47)]), (x, y, z) => h.f.chin + h.s(0.7) - y + z * 0.12 + x * 0.05), 0.004, 20, 2), knitted(cap, 0.95), 0.01),
         on(ring(h.at(0, 0.72, -0.03), h.s(0.415), h.s(0.45), h.s(0.075), [0.12, 0, -0.05]), knitted(cap, 0.75), 0.01),
-        on(pit(ball(h.at(0.04, 1.24, -0.09), h.s(0.17)), 0.012, 30, 3), knitted('oat', 0.9), 0.01),
+        // Where whoever knitted it cast off, and couldn't be bothered with a bobble.
+        on(pit(limb(h.at(0.02, 1.06, -0.07), h.at(0.1, 1.3, -0.13), h.s(0.075), h.s(0.055)), 0.006, 34, 3), knitted(cap, 0.8), 0.03),
         ...hair(h, straws('timber', 0.95), { long: 0.34 }).slice(0, 1).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.68))) })),
       ],
     }),
@@ -453,11 +454,12 @@ const LOOKS: Record<number, Look> = {
         neck(f, flesh('skinPale'), 0.8),
       ],
       face: [
-        on(pit(both(egg(h.at(0, 0.74, -0.05), [h.s(0.4), h.s(0.4), h.s(0.44)]), (_x, y) => h.f.chin + h.s(0.72) - y), 0.005, 20, 2), knitted('linen', 0.85), 0.012),
-        on(ring(h.at(0, 0.73, -0.05), h.s(0.37), h.s(0.41), h.s(0.06), [0.06, 0, 0.04]), knitted('madder', 0.85), 0.01),
-        on(limb(h.at(0, 1.02, -0.1), h.at(0.1, 1.2, -0.42), h.s(0.25), h.s(0.15)), knitted('linen', 0.85), 0.05, BONE.tail),
-        on(limb(h.at(0.1, 1.2, -0.42), h.at(0.22, 0.86, -0.78), h.s(0.15), h.s(0.07)), knitted('linen', 0.8), 0.02, BONE.tail2),
-        on(ball(h.at(0.23, 0.76, -0.82), h.s(0.11)), knitted('madder', 0.95), 0.01, BONE.tail2),
+        on(pit(both(egg(h.at(0, 0.74, -0.05), [h.s(0.4), h.s(0.4), h.s(0.44)]), (_x, y) => h.f.chin + h.s(0.72) - y), 0.005, 20, 2), knitted('moss', 1), 0.012),
+        on(ring(h.at(0, 0.73, -0.05), h.s(0.37), h.s(0.41), h.s(0.06), [0.06, 0, 0.04]), knitted('timberPale', 0.85), 0.01),
+        on(limb(h.at(0, 1.02, -0.1), h.at(0.1, 1.2, -0.42), h.s(0.25), h.s(0.15)), knitted('moss', 1), 0.05, BONE.tail),
+        on(limb(h.at(0.1, 1.2, -0.42), h.at(0.22, 0.86, -0.78), h.s(0.15), h.s(0.07)), knitted('moss', 0.95), 0.02, BONE.tail2),
+        // Tied off, with the ends left hanging.
+        ...[-1, 0, 1].map((i) => on(limb(h.at(0.215, 0.87, -0.78), h.at(0.24 + i * 0.07, 0.62 + Math.abs(i) * 0.05, -0.83), h.s(0.045), h.s(0.03)), knitted('timberPale', 0.85), 0.012, BONE.tail2)),
         ...hair(h, straws('madder', 1.25), { long: 0.34 }).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.72))) })),
       ],
     }),
