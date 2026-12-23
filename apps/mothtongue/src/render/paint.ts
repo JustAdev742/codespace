@@ -20,6 +20,8 @@ export const night = {
   uDrain: { value: 0 },
   /** Where she is. Nothing nearer the camera is allowed to hide her. */
   uSeen: { value: new THREE.Vector4(0, 1, 0, 0) },
+  /** Where the stitched picture is, and how big. Nothing hides that either. */
+  uPeep: { value: new THREE.Vector4(0, 1, 0, 0) },
   /** How wide one dot of the screen is, a metre away. */
   uPixel: { value: 0.001 },
 };
@@ -44,19 +46,40 @@ vec3 throughAir(vec3 c, vec3 p, vec3 eye) {
 }
 `;
 
-/** How far a point is inside the tunnel between the camera and her: above nought, it is in the way. */
+/** How far a point is inside the tunnel between the camera and her, or the picture: above nought, it is in the way. */
 export const TUNNEL = /* glsl */ `
 uniform vec4 uSeen;
+uniform vec4 uPeep;
+float overPicture(vec3 p) {
+  if (uPeep.w < 0.01) return -1.0;
+  vec3 d = uPeep.xyz - cameraPosition;
+  float len = length(d);
+  d /= len;
+  float t = dot(p - cameraPosition, d);
+  if (t > len - uPeep.w * 0.5 || t < 0.0) return -1.0;
+  // A clean edge: just wider than the frame, wherever along the way it is cut.
+  return clamp((uPeep.w * t / len - length(p - cameraPosition - d * t)) * 7.0 / max(t / len, 0.2), -1.0, 1.0);
+}
 float inTheWay(vec3 p) {
   if (uSeen.w < 0.5) return -1.0;
   vec3 d = uSeen.xyz - cameraPosition;
   float len = length(d);
   d /= len;
+#ifdef FELLED
+  // A tree with a hole in it leaves a stump: this one goes all the way down, and takes the whole trunk.
+  float sight = cameraPosition.y + d.y * dot(p.xz - cameraPosition.xz, d.xz) / max(dot(d.xz, d.xz), 0.2);
+  bool below = p.y < sight + 0.35;
+  p.y = max(p.y, sight);
+#endif
   float t = dot(p - cameraPosition, d);
   float off = length(p - cameraPosition - d * t);
   // Wide at the camera's end, closing up before it reaches her.
+#ifdef FELLED
+  float wide = below ? 0.92 * smoothstep(len - 0.1, len - 0.6, t) : 0.62 * smoothstep(len - 0.75, len - 1.7, t);
+#else
   float wide = 0.62 * smoothstep(len - 0.75, len - 1.7, t);
-  return min(wide - off, wide > 0.0 ? 1.0 : -1.0) + smoothstep(0.75, 0.35, length(p - cameraPosition));
+#endif
+  return max(min(wide - off, wide > 0.0 ? 1.0 : -1.0) + smoothstep(0.75, 0.35, length(p - cameraPosition)), overPicture(p));
 }
 `;
 
@@ -99,6 +122,8 @@ export interface PaintOptions {
   ground?: boolean;
   /** Never has a hole worn in it, whatever it is in front of. */
   solid?: boolean;
+  /** A tree: whatever hole is worn in it goes all the way down. */
+  felled?: boolean;
 }
 
 /**
@@ -112,6 +137,7 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
   const boil = { value: o.boil ?? 0 };
   /** How much of it the moths have had: for people who will stand in front of the camera. */
   const worn = { value: 0 };
+  if (o.felled) m.defines = { ...m.defines, FELLED: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn }, o.uniforms ?? {});
     s.vertexShader = s.vertexShader
@@ -227,7 +253,7 @@ ${
   o.ground
     ? ''
     : `{
-  float way = max(${o.solid || o.key === 'puppet' ? '-1.0' : 'inTheWay(vSpot.xyz)'}, uWorn - 0.42);
+  float way = max(${o.solid ? '-1.0' : o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz)'}, uWorn - 0.42);
   if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }

@@ -16,14 +16,14 @@ export interface Tape {
   log: { t: number; what: string }[];
 }
 
-export async function tape(o: { seed: number; skill: 'sharp' | 'steady' | 'clumsy'; sound?: number; music?: number; only?: 'music' | 'world' | 'voice'; most?: number }): Promise<Tape> {
+export async function tape(o: { seed: number; skill: 'sharp' | 'steady' | 'clumsy'; sound?: number; music?: number; only?: 'music' | 'world' | 'voice'; most?: number; ending?: 'told' | 'silent' | 'dead' }): Promise<Tape> {
   const kit = new Kit();
   await kit.load();
   // First the night, so that we know how long it was.
   const lead = 3;
   const most = o.most ?? 130;
   const world = bonfire(o.seed);
-  const bot = new Tester(o.seed, SKILLS[o.skill], world.heroes[0]!.view);
+  const bot = new Tester(o.seed, SKILLS[o.skill], world.heroes[0]!.view, o.ending !== 'silent');
   const log: Tape['log'] = [];
   const ctx = new OfflineAudioContext(2, Math.ceil((lead + most + (most < 100 ? 1 : 14)) * RATE), RATE);
   const ears = new Ears(ctx, kit);
@@ -54,7 +54,8 @@ export async function tape(o: { seed: number; skill: 'sharp' | 'steady' | 'clums
   let over = 0;
   while (now < lead + most && over < 3) {
     ears.now = now;
-    step(world, [bot.play(percept(world, world.heroes[0]!), DT)]);
+    // Somebody who does nothing at all loses.
+    step(world, o.ending === 'dead' ? [] : [bot.play(percept(world, world.heroes[0]!), DT)]);
     const all: SimEvent[] = world.events.splice(0);
     for (const e of all) {
       ears.event(world, e);

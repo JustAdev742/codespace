@@ -298,7 +298,7 @@ export class Show {
     const told = this.told[0];
     if (this.due && h && told) {
       night.uPixel.value = (2 * Math.tan((this.hoop.cam.fov * Math.PI) / 360)) / 208;
-      night.uSeen.value.w = 0;
+      night.uSeen.value.w = night.uPeep.value.w = 0;
       this.hoop.take(this.r, this.scene, world, h, told);
       this.due = false;
     }
@@ -306,11 +306,14 @@ export class Show {
     // Nothing comes between the camera and her: whatever tries has a hole worn in it.
     const chest = this.heroes[0]?.body.joint(BONE.chest, this.spot);
     if (chest) night.uSeen.value.set(chest.x, chest.y, chest.z, 1);
+    const { at } = this.hoop;
+    night.uPeep.value.set(at.x, at.y, at.z, this.hoop.reach);
     night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;
     for (const f of this.folk) {
       if (!f.body.shade.visible) continue;
       f.body.show(true, f.body.pos.distanceTo(c.position));
     }
+    this.set.shade(night.uTime.value);
     this.r.setRenderTarget(this.print.target);
     this.r.clear();
     this.r.render(this.scene, c);

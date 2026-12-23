@@ -330,6 +330,7 @@ export class Embroidery {
           uDrain: night.uDrain,
           uPixel: night.uPixel,
           uSeen: night.uSeen,
+          uPeep: night.uPeep,
           ...her,
           uLash: this.lash,
           uGlow: this.glow,
@@ -427,7 +428,7 @@ export class Embroidery {
   /** Fewer, fatter stitches, for when it is only going to be seen small. */
   sketch(share: number): void {
     this.thread.geometry.instanceCount = Math.ceil(this.count * share);
-    this.scale.value = share < 1 ? 1 / Math.sqrt(share) : 1;
+    this.scale.value = share > 0 && share < 1 ? 1 / Math.sqrt(share) : 1;
   }
 
   /** All of it, at once, for a picture. Call what comes back to put everything as it was. */

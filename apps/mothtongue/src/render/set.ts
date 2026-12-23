@@ -177,7 +177,6 @@ export class FieldSet {
     const still: Put[] = [
       put('wain', wainAt.x, wainAt.z, wainAt.yaw),
       put('bale', bale.x, bale.z, bale.yaw),
-      put('thorn', PLACE.thorn.x, PLACE.thorn.z, 0.4),
       put('gable', wall.x, wall.z, wall.yaw),
       put('gatepost', p1.x, p1.z, gateA),
       put('gatepost', p2.x, p2.z, gateA + 2.4, { size: 0.94 }),
@@ -204,7 +203,7 @@ export class FieldSet {
       still.push(put('stone', x, z, a * 5, { size: 0.35 + hash(i + 370) * 0.75, y: ground(x, z) - 0.03 }));
     }
     const base = paint({ key: 'still' });
-    g.add(...slices(still, 8, base));
+    g.add(...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, 0.4)], 1, paint({ key: 'tree', felled: true })));
 
     const ringR = FIELD + 0.75;
     const walls: Put[] = [];
@@ -219,7 +218,12 @@ export class FieldSet {
       const kind = (['wall0', 'wall1', 'wall0', 'wall1', 'wall2'] as const)[Math.floor(hash(i + 90) * 5)] as ThingName;
       walls.push(put(kind, x, z, a + (hash(i) > 0.5 ? Math.PI : 0), { y: ground(x, z) - 0.06 }));
     }
-    g.add(...slices(walls, 8, base));
+    // Nobody sewing a picture of her in a hurry bothers with the wall, or the hills, or the real crows.
+    const out = (list: THREE.Object3D[]): THREE.Object3D[] => {
+      for (const o of list) o.layers.set(GOLD_LAYER);
+      return list;
+    };
+    g.add(...out(slices(walls, 8, base)));
 
     // The country beyond.
     const far: Put[] = [];
@@ -239,10 +243,6 @@ export class FieldSet {
     for (const h of HOUSES) far.push({ made: made.cottage, ...h });
     for (const p of POPLARS) far.push({ made: made.tree1, ...p });
     far.push({ made: made.bridge, ...BRIDGE });
-    const out = (list: THREE.Object3D[]): THREE.Object3D[] => {
-      for (const o of list) o.layers.set(GOLD_LAYER);
-      return list;
-    };
     g.add(...out(slices(far, 10, base, false)));
 
     const clear = (x: number, z: number): boolean => !solids.some((s) => (s.r > 0 ? Math.hypot(x - s.x, z - s.z) < s.r * (s.id === 'boughs' ? 0.4 : 1) + 0.12 : Math.hypot(x - s.x, z - s.z) < Math.min(s.hx, 1.2) + 0.2));
@@ -325,7 +325,7 @@ export class FieldSet {
     );
     this.crowMesh.frustumCulled = false;
     this.crowMesh.castShadow = false;
-    g.add(this.crowMesh);
+    g.add(...out([this.crowMesh]));
     this.roost();
 
     // Lights.
@@ -368,6 +368,21 @@ export class FieldSet {
     l.shadow.normalBias = normalBias;
     l.shadow.radius = 2.2;
     l.shadow.camera.layers.set(SHADE_LAYER);
+    l.shadow.autoUpdate = false;
+    this.shades.push({ l, at: -9 });
+  }
+
+  /** The fire's shadows are drawn one time and the moon's the next. Nobody can tell, and it is half the work. */
+  private readonly shades: { l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight; at: number }[] = [];
+  private turn = 0;
+  shade(now: number): void {
+    this.turn++;
+    for (const s of this.shades) {
+      const mine = s.l === this.fire ? 0 : 1;
+      if (this.turn % 2 !== mine && Math.abs(now - s.at) < 0.08) continue;
+      s.at = now;
+      s.l.shadow.needsUpdate = true;
+    }
   }
 
   private roost(): void {

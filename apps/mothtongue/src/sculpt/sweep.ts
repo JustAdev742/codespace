@@ -1,0 +1,148 @@
+// Things too thin to be modelled in cells of clay: a pole, or a blade beaten out of a strip of tin.
+// Each is drawn along a curve instead, and added to whatever it is part of.
+
+import { LAYER } from '../render/textures.ts';
+import { noise3 } from '../render/noise.ts';
+import type { Skinned } from './mesh.ts';
+import type { P3, Skin } from './shape.ts';
+
+export type Line = (u: number) => P3;
+
+const minus = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: P3): P3 => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const along = (line: Line, u: number): P3 => unit(minus(line(Math.min(1, u + 0.01)), line(Math.max(0, u - 0.01))));
+
+/** A smooth curve through a list of points. */
+export function through(points: readonly P3[]): Line {
+  const n = points.length - 1;
+  return (u) => {
+    const x = Math.min(n - 1e-6, Math.max(0, u * n));
+    const i = Math.floor(x);
+    const t = x - i;
+    const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(n, i + 2)]] as [P3, P3, P3, P3];
+    const k = (j: 0 | 1 | 2): number => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t);
+    return [k(0), k(1), k(2)];
+  };
+}
+
+function put(into: Skinned, p: P3, n: P3, skin: Skin, tone: number, shade: number, bone: number, plain: boolean): void {
+  into.position.push(...p);
+  into.normal.push(...n);
+  into.skinIndex.push(bone, 0, 0, 0);
+  into.skinWeight.push(1, 0, 0, 0);
+  if (plain) return;
+  into.color.push(skin.color[0] * tone, skin.color[1] * tone, skin.color[2] * tone);
+  into.surf.push(LAYER[skin.layer], skin.scale, skin.rough, skin.fuzz);
+  into.bake.push(shade, 0);
+}
+
+/** A pole: straight ones are never quite round, or quite straight. */
+export function pole(into: Skinned, line: Line, radius: (u: number) => number, skin: Skin, bone: number, o: { sides?: number; steps?: number; plain?: boolean; seed?: number } = {}): void {
+  const { sides = 9, steps = 14, plain = false, seed = 0 } = o;
+  const base = into.position.length / 3;
+  let side: P3 = unit(cross(along(line, 0), [0.13, 0.2, 0.97]));
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const t = along(line, u);
+    // Carried along the curve, so that it never twists.
+    side = unit(minus(side, [t[0] * dot(side, t), t[1] * dot(side, t), t[2] * dot(side, t)]));
+    const other = cross(t, side);
+    const c = line(u);
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2;
+      const n: P3 = [side[0] * Math.cos(a) + other[0] * Math.sin(a), side[1] * Math.cos(a) + other[1] * Math.sin(a), side[2] * Math.cos(a) + other[2] * Math.sin(a)];
+      const lump = noise3(u * 9 + seed, Math.cos(a) * 0.8 + seed, Math.sin(a) * 0.8);
+      const r = radius(u) * (1 + 0.16 * lump);
+      put(into, [c[0] + n[0] * r, c[1] + n[1] * r, c[2] + n[2] * r], n, skin, 0.86 + 0.34 * lump, 0.86, bone, plain);
+    }
+  }
+  for (let i = 0; i < steps; i++)
+    for (let k = 0; k < sides; k++) {
+      const a = base + i * sides + k;
+      const b = base + i * sides + ((k + 1) % sides);
+      into.index.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  // Both ends rounded over.
+  for (const end of [0, 1]) {
+    const c = line(end);
+    const t = along(line, end);
+    const m = end ? 1 : -1;
+    const r = radius(end) * 0.55;
+    const tip = into.position.length / 3;
+    put(into, [c[0] + t[0] * m * r, c[1] + t[1] * m * r, c[2] + t[2] * m * r], [t[0] * m, t[1] * m, t[2] * m], skin, 1.05, 0.9, bone, plain);
+    const from = base + (end ? steps * sides : 0);
+    for (let k = 0; k < sides; k++) {
+      const a = from + k;
+      const b = from + ((k + 1) % sides);
+      if (end) into.index.push(a, b, tip);
+      else into.index.push(b, a, tip);
+    }
+  }
+}
+
+const dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/**
+ * A blade: a stiff rib along the back of it, a thin web, and an edge somebody has been at with a stone.
+ * `line` is the rib and `flat` is square on to it; the edge is to the left of anybody walking along the rib with `flat` for up.
+ */
+export function blade(into: Skinned, line: Line, wide: (u: number) => number, flat: P3, skin: Skin, bright: Skin, bone: number, o: { steps?: number; plain?: boolean; seed?: number } = {}): void {
+  const { steps = 20, plain = false, seed = 0 } = o;
+  const z = unit(flat);
+  // Across it, from the rib to the edge: how far, how thick, which way it faces, how dark, and how sharp.
+  const face: readonly (readonly [number, number, number, number, number])[] = [
+    [0, 0.0105, 0.62, 1.25, 0],
+    [0.13, 0.0095, 0.35, 0.8, 0],
+    [0.2, 0.0042, 0.5, 0.5, 0],
+    [0.7, 0.0032, 0, 0.95, 0],
+    [0.74, 0.0032, 0.3, 1, 1],
+    [1, 0, 0.36, 1.15, 1],
+  ];
+  const rows = plain ? [face[0]!, face[5]!] : face;
+  for (const m of [1, -1]) {
+    const base = into.position.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const t = along(line, u);
+      const down = unit(cross(z, t));
+      const c = line(u);
+      const w = wide(u);
+      // Hammered thin, and not all of it equally.
+      const dent = noise3(u * 7 + seed, seed * 1.7, m) * 0.0022;
+      for (const [across, thick, lean, tone, sharp] of rows) {
+        const nick = across === 1 ? 0.05 * Math.max(0, noise3(u * 23 + seed, 4.4, seed)) * w : 0;
+        const d = across * w - nick;
+        const h = m * (thick * Math.min(1, w / 0.04) + dent * (across > 0.2 && across < 1 ? 1 : 0));
+        const p: P3 = [c[0] + down[0] * d + z[0] * h, c[1] + down[1] * d + z[1] * h, c[2] + down[2] * d + z[2] * h];
+        const n = unit([z[0] * m - down[0] * lean * (across < 0.1 ? 1 : -1), z[1] * m - down[1] * lean * (across < 0.1 ? 1 : -1), z[2] * m - down[2] * lean * (across < 0.1 ? 1 : -1)]);
+        const mottle = 0.78 + 0.5 * noise3(u * 11 + seed, across * 3, 7);
+        put(into, p, n, sharp ? bright : skin, tone * mottle, across === 0.2 ? 0.62 : 0.9, bone, plain);
+      }
+    }
+    const k = rows.length;
+    for (let i = 0; i < steps; i++)
+      for (let j = 0; j < k - 1; j++) {
+        const a = base + i * k + j;
+        if (m > 0) into.index.push(a, a + k, a + 1, a + 1, a + k, a + k + 1);
+        else into.index.push(a, a + 1, a + k, a + 1, a + k + 1, a + k);
+      }
+  }
+  // The back of the rib.
+  if (plain) return;
+  const base = into.position.length / 3;
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const up = unit(cross(along(line, u), z));
+    const c = line(u);
+    const h = 0.0105 * Math.min(1, wide(u) / 0.04);
+    for (const m of [1, -1]) put(into, [c[0] + up[0] * 0.003 + z[0] * h * m, c[1] + up[1] * 0.003 + z[1] * h * m, c[2] + up[2] * 0.003 + z[2] * h * m], unit([up[0] + z[0] * m * 0.4, up[1] + z[1] * m * 0.4, up[2] + z[2] * m * 0.4]), skin, 1.3, 0.95, bone, false);
+  }
+  for (let i = 0; i < steps; i++) {
+    const a = base + i * 2;
+    into.index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+}

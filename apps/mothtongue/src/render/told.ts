@@ -23,6 +23,15 @@ const UP = new V(0, 1, 0);
 const ramp = (t: number, a: number, b: number): number => smooth(clamp((t - a) / (b - a), 0, 1));
 const hump = (t: number, a: number, b: number): number => Math.sin(clamp((t - a) / (b - a), 0, 1) * Math.PI);
 
+/** Where the crows go in a picture of her: round from straight up, how far out, how big. */
+const FAN: readonly (readonly [number, number, number])[] = [
+  [0.08, 1.2, 1.3],
+  [0.98, 1.22, 1.2],
+  [-0.86, 1.26, 1.26],
+  [1.84, 1.12, 1.06],
+  [-1.74, 1.16, 1.12],
+];
+
 /** How much of a legend is sewn on for this much belief: a flicker, solid, magnificent. */
 const SEWN = [0, 0.3, 0.46, 0.64, 0.8, 0.86, 0.9, 0.93, 0.96, 0.98, 1] as const;
 const sewn = (n: number): number => {
@@ -188,24 +197,35 @@ export class Told {
   }
 
   /** Dresses her as one thing, whole, for as long as it takes to draw a picture of it. */
-  dress(world: World, h: Hero, cry: CryId | null): () => void {
+  private dressed: { as: CryId | null; at: number } = { as: null, at: -9 };
+  dress(world: World, h: Hero, cry: CryId | null, eye: THREE.Vector3): () => void {
     const undo: (() => void)[] = [];
-    const body = this.body.mesh.visible;
-    this.body.mesh.visible = true;
-    undo.push(() => (this.body.mesh.visible = body));
+    // The plainer copy of her will do, at this size.
+    const { mesh, far } = this.body;
+    const plain = far ?? mesh;
+    const was = [mesh.visible, plain.visible] as const;
+    mesh.visible = false;
+    plain.visible = true;
+    undo.push(() => ([mesh.visible, plain.visible] = was));
     for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][])
       for (const e of list) {
-        if (id === cry) undo.push(e.whole(0.3));
+        // Crows are black all through: thread that fine would only look like dust on them.
+        if (id === cry) undo.push(e.whole(id === 'crows' ? 0 : 0.2));
         else if (e.group.visible) {
           e.group.visible = false;
           undo.push(() => (e.group.visible = true));
         }
       }
+    // For the first picture of anything it has all had time to settle on her.
+    const settled = cry === this.dressed.as && this.clock - this.dressed.at < 0.5;
+    this.dressed = { as: cry, at: this.clock };
     if (cry === 'horns') this.horns(0.9);
-    if (cry === 'wings') this.spread(world, h, 1 / 12, 0.9);
-    if (cry === 'arms') this.many(h, 1 / 12, 0.9);
-    if (cry === 'crows') this.birds(h, 1 / 12);
-    if (cry === 'giant') this.loom(world, h, 1 / 6, 0.7);
+    if (cry === 'crows') undo.push(this.portrait(h, eye));
+    for (let i = settled ? 1 : 12; i > 0; i--) {
+      if (cry === 'wings') this.spread(world, h, 1 / 12, 0.9);
+      if (cry === 'arms') this.many(h, 1 / 12, 0.9);
+      if (cry === 'giant') this.loom(world, h, 1 / 6, 0.7);
+    }
     return () => {
       for (const f of undo) f();
     };
@@ -324,6 +344,30 @@ export class Told {
       put(i * 2, root, r.a, ahead);
       put(i * 2 + 1, root.addScaledVector(r.a, ARM.upper * r.s), r.b, ahead);
     }
+  }
+
+  /** Crows as anybody would draw them in a hurry: a few, big, black, all round her, every wing out. */
+  private portrait(h: Hero, eye: THREE.Vector3): () => void {
+    const was = this.bird.bones.map((b) => b.matrixWorld.clone());
+    const to = new V(eye.x - h.pos.x, 0, eye.z - h.pos.z).normalize();
+    const side = new V().crossVectors(UP, to);
+    const m = new M();
+    const e = new THREE.Euler(0, 0, 0, 'YZX');
+    const step = Math.floor(this.clock * 6);
+    for (let i = 0; i < FLOCK; i++) {
+      const f = FAN[i];
+      const [a, r, s] = f ?? [0, 0, 0];
+      const out = side.clone().multiplyScalar(Math.sin(a)).addScaledVector(UP, Math.cos(a));
+      const p = new V(h.pos.x, h.pos.y + 1.22, h.pos.z).addScaledVector(out, r).addScaledVector(to, 0.1);
+      // Seen from behind and a little above, which is how a child draws a bird: two strokes and a dot.
+      const z = to.clone().multiplyScalar(-0.75).addScaledVector(UP, 0.62).addScaledVector(side, Math.sin(a) * 0.3).normalize();
+      const x = new V().crossVectors(UP, z).normalize();
+      const u = new V().crossVectors(z, x);
+      const body = this.bird.at(i * 3).compose(p, new Q().setFromRotationMatrix(m.makeBasis(x, u, z)), new V(s, s, s));
+      const lift = [0.8, 0.55, 0.3, 0.55][(step + i) % 4] as number;
+      for (const k of [1, -1]) this.bird.at(i * 3 + (k > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, k * -0.12, k * lift)));
+    }
+    return () => this.bird.bones.forEach((b, i) => b.matrixWorld.copy(was[i] as THREE.Matrix4));
   }
 
   private birds(h: Hero, dt: number): void {

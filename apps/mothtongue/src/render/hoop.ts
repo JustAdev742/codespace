@@ -20,7 +20,7 @@ const FRAME: Record<CryId | 'none', readonly [number, number]> = {
   horns: [3.5, 1.65],
   giant: [8.4, 3.1],
   arms: [3.7, 1.55],
-  crows: [3.3, 1.3],
+  crows: [3.8, 1.5],
   none: [2.7, 1.1],
 };
 
@@ -199,6 +199,11 @@ export class Hoop {
     return this.group.visible;
   }
 
+  /** From the middle of it to the outside of the frame, and a finger's breadth more. */
+  get reach(): number {
+    return this.group.visible ? this.group.scale.x * 0.62 : 0;
+  }
+
   /** The key that rings the Tongue is hanging from it. */
   get tagged(): boolean {
     return this.tag.visible;
@@ -341,7 +346,7 @@ export class Hoop {
   /** Takes the picture, with her dressed as what they would take her for. */
   take(r: THREE.WebGLRenderer, scene: THREE.Scene, world: World, h: Hero, told: Told, to = this.target): void {
     this.aim(world, h);
-    const undress = told.dress(world, h, this.cry);
+    const undress = told.dress(world, h, this.cry, this.cam.position);
     const auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
     r.setRenderTarget(to);

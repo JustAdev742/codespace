@@ -56,7 +56,7 @@ export type Job = { kind: 'hero' } | { kind: 'folk'; id: number } | { kind: 'thi
 
 export function run(job: Job): Made | Puppet | Paint {
   if (job.kind === 'paint') return { paint: layerOf(job.layer) };
-  if (job.kind === 'hero') return puppet(heroFigure(), false);
+  if (job.kind === 'hero') return puppet(heroFigure(), true);
   if (job.kind === 'folk') return puppet(folkFigure(job.id), true);
   const t = thingOf(job.name);
   return { skin: pack(t.skin), shade: pack(t.shade) };

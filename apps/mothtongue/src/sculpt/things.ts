@@ -4,6 +4,7 @@ import { fbm3, hash, noise3 } from '../render/noise.ts';
 import { ball, blend, both, drum, egg, limb, lump, over, ring, rough, shapeHang as hang, slab, smax, within, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
+import { blade, pole, through } from './sweep.ts';
 
 const rnd = (n: number): number => hash(n);
 const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
@@ -220,12 +221,19 @@ export const SCYTHES = 6;
 /** Bone 0 and 1 are the rack; each scythe has its own, so that they can be scattered. */
 export function scythes(): Lump[] {
   const l: Lump[] = [];
-  const wood = timber('timberPale', 0.92);
   for (const m of [-1, 1]) {
     const b = m < 0 ? 0 : 1;
     for (const z of [-0.24, 0.24]) l.push({ ...stick([m * 1.32, 0, z], [m * 1.3, 1.16, z * 0.12], 0.045, 0.035, 5 + m + z), bone: b });
   }
   l.push({ ...stick([-1.5, 1.06, 0], [0.02, 1.07, 0.0], 0.042, 0.042, 9), bone: 0 }, { ...stick([-0.02, 1.07, 0], [1.5, 1.06, 0], 0.042, 0.042, 10), bone: 1 });
+  return l;
+}
+
+/** Bent ash and beaten steel: both too thin for clay. */
+function blades(into: Skinned, plain: boolean): void {
+  const ash = timber('timberPale', 0.6);
+  const steel: Skin = { ...metal('iron', 1.5), rough: 0.34, scale: 3.4 };
+  const honed: Skin = { ...metal('ironWorn', 1.5), rough: 0.2, scale: 4 };
   for (let i = 0; i < SCYTHES; i++) {
     const t = i / (SCYTHES - 1);
     const m = i % 2 ? 1 : -1;
@@ -234,28 +242,29 @@ export function scythes(): Lump[] {
     const lean = (t - 0.5) * 1.25;
     const z = 0.075 * m;
     const b = 2 + i;
+    const o = { plain, seed: i * 3.1 };
     const top: P3 = [x + lean * 0.95, 1.88 + 0.16 * Math.cos(lean * 2.4) + span(i, -0.05, 0.05), z * 0.5];
-    const mid: P3 = [x + lean * 0.3, 1.05, z];
-    const kink: P3 = [x + lean * 0.62 + 0.07 * m, 1.45, z * 1.2];
-    l.push(...path([[x - lean * 0.18, 0.02, z * 3.4], mid, kink, top], 0.026, 0.02, wood, 0.02, b, i));
-    l.push(lump(limb([mid[0], mid[1] - 0.18, z], [mid[0] + 0.17 * side, mid[1] - 0.14, z + 0.05 * m], 0.017, 0.02), b, wood, 0.012));
+    // The pole is bent like a man reaching for something: in at the hip, out at the shoulder.
+    const pole1 = through([[x - lean * 0.18, 0.02, z * 3.4], [x + lean * 0.12 - 0.05 * m, 0.52, z * 2.1], [x + lean * 0.3, 1.05, z], [x + lean * 0.62 + 0.09 * m, 1.46, z * 1.2], top]);
+    pole(into, pole1, (u) => 0.0235 - 0.004 * u, tinted(ash, span(i, 0.8, 1.15)), b, { ...o, sides: plain ? 4 : 9, steps: plain ? 6 : 16 });
+    // Two handles, for two hands.
+    for (const [u, long] of [[0.42, 0.14], [0.66, 0.13]] as const) {
+      const at = pole1(u);
+      pole(into, through([at, [at[0] + side * long, at[1] + 0.035, at[2] + 0.045 * m]]), (v) => 0.0145 + 0.0035 * v, tinted(ash, 0.72), b, { ...o, sides: plain ? 3 : 7, steps: plain ? 1 : 3 });
+    }
     // The blade sweeps out and down like a wrist giving up.
-    const steel: Skin = { ...metal('ironWorn', 1.35), rough: 0.24 };
-    const pts: P3[] = [0, 1, 2, 3, 4, 5].map((k) => {
-      const u = k / 5;
-      return [top[0] + side * (0.02 + u * 0.78), top[1] + 0.07 * Math.sin(u * 2.4) - u * u * 0.36, top[2] + 0.02 * m];
-    });
-    pts.slice(1).forEach((p, k) => {
-      const a = pts[k] as P3;
-      const fat = 0.052 * (1 - (k / 5) ** 1.5) + 0.016;
-      const strip: Field = (px, py, pz) => {
-        const d = limb([a[0], a[1], 0], [p[0], p[1], 0], fat, fat * 0.9)(px, py, 0);
-        return Math.max(d, Math.abs(pz - a[2]) - 0.013) * 0.9;
-      };
-      l.push(lump(strip, b, steel, 0.008));
-    });
+    const long = span(i + 3, 0.84, 0.96);
+    const rib = (u: number): P3 => [top[0] + side * (u * long - 0.015), top[1] - 0.012 + 0.1 * Math.sin(u * 2.35) - u * u * 0.44, top[2] + 0.024 * m];
+    // Broad at the heel, and nothing at the point.
+    const wide = (u: number): number => 0.004 + 0.094 * (1 - u ** 2.2) * (0.84 + 0.16 * Math.min(1, u * 9));
+    blade(into, rib, wide, [0, 0, -side], steel, honed, b, o);
+    if (!plain) {
+      // Held on with a ring and a wedge.
+      const at = pole1(0.965);
+      const up = pole1(1);
+      pole(into, through([[at[0], at[1] - 0.02, at[2] + 0.004 * m], [up[0], up[1] - 0.012, up[2] + 0.006 * m]]), () => 0.031, metal('iron', 1.1), b, { sides: 9, steps: 2, seed: i });
+    }
   }
-  return l;
 }
 
 // ---------------------------------------------------------------- the scarecrow
@@ -495,6 +504,8 @@ export function stone(kind: number): Lump[] {
 
 interface Plan {
   make: () => Lump[];
+  /** Whatever on it is too thin for clay. */
+  thin?: (into: Skinned, plain: boolean) => void;
   cell: number;
   /** Half the size of the box it fits in, for small things. */
   box?: number;
@@ -505,13 +516,13 @@ const ALL = {
   hay: { make: hay, cell: 0.085 },
   bale: { make: bale, cell: 0.05, box: 1 },
   thorn: { make: thorn, cell: 0.055 },
-  gable: { make: gable, cell: 0.08 },
+  gable: { make: gable, cell: 0.1 },
   wall0: { make: () => wall(0), cell: 0.115 },
   wall1: { make: () => wall(1), cell: 0.115 },
   wall2: { make: () => wall(2), cell: 0.115 },
   gatepost: { make: gatepost, cell: 0.055, box: 2.2 },
   gate: { make: gate, cell: 0.04, box: 2.7 },
-  scythes: { make: scythes, cell: 0.03, box: 2.6 },
+  scythes: { make: scythes, thin: blades, cell: 0.04, box: 2.6 },
   scarecrow: { make: scarecrow, cell: 0.034, box: 2.6 },
   stook: { make: stook, cell: 0.05, box: 1.6 },
   crow: { make: crow, cell: 0.042, box: 0.9 },
@@ -535,11 +546,13 @@ export const THINGS = Object.keys(ALL) as ThingName[];
 const BOX = { min: [-5, -0.4, -2.4] as P3, max: [5, 6.6, 2.4] as P3 };
 
 export function thingOf(name: ThingName): { skin: Skinned; shade: Skinned } {
-  const { make, cell, box }: Plan = ALL[name];
+  const { make, thin, cell, box }: Plan = ALL[name];
   const l = make();
   const room = box === undefined ? BOX : { min: [-box, -(name === 'hoop' ? box : Math.min(0.4, box)), -box] as P3, max: [box, box, box] as P3 };
   const skin = sculpt(l, { ...room, cell, melt: 0.008 }, empty());
   const shade = sculpt(l.filter((x) => !x.dab), { ...room, cell: Math.max(cell * 2, 0.055), plain: true, melt: 0.008 }, empty());
+  thin?.(skin, false);
+  thin?.(shade, true);
   return { skin, shade };
 }
 
