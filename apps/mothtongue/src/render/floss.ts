@@ -102,7 +102,7 @@ void main() {
   float seen = 1.0 - smoothstep(0.25, 0.7, fwidth(turns));
   float ply = sin((turns + vAt.y * 0.7) * 6.28318) * seen;
   float round = 1.0 - min(1.0, vAt.y * vAt.y);
-  gl_FragColor = vec4(clamp(vCol, 0.0, 14.0) * (0.42 + 0.58 * round) * (0.84 + 0.26 * ply), 1.0);
+  gl_FragColor = vec4(clamp(vCol, 0.0, 14.0) * (0.14 + 1.0 * round) * (0.84 + 0.26 * ply), 1.0);
 }`;
 
 export class Floss {

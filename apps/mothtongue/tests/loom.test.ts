@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { gapOf, looms, sideOf } from '../src/game/loom.ts';
+import { houseClear } from '../src/game/thorn.ts';
 import { bonfire, PLACE } from '../src/sim/bonfire.ts';
 import { blocked } from '../src/sim/glimpse.ts';
 import { over } from '../src/sim/solids.ts';
 import { forward, yawTo, type Vec3 } from '../src/sim/vec.ts';
 
-/** Everywhere near the cottage she might be, every way the player might be looking, and every size it might be. */
+/** Everywhere near the cottage she might be, every way the player might be looking, however near they are, and every size it might be. */
 function* everywhere(): Generator<{ her: Vec3; view: number; size: number; back: number; w: ReturnType<typeof bonfire>; lamp: { x: number; z: number } }> {
   const w = bonfire(4);
   const lamp = PLACE.lantern;
@@ -18,11 +19,8 @@ function* everywhere(): Generator<{ her: Vec3; view: number; size: number; back:
         for (const size of [4.2, 5.8]) {
           const view = (v / 12) * Math.PI * 2;
           const f = forward(view);
-          // The camera has as much room as the wall lets it have.
-          let back = 9;
-          while (back > 2 && (over(wall, x - f.x * back, z - f.z * back, 0.3) || blocked([wall], x, her.y + 1.4, z, x - f.x * back, her.y + 2, z - f.z * back, null))) back -= 0.5;
-          // With its back right up against the stones it goes and stands somewhere else.
-          if (back > 2) yield { her, view, size, back, w, lamp };
+          // The camera can be on the far side of the wall from her, but not in it.
+          for (const back of [3, 6, 9, 10.8]) if (!over(wall, x - f.x * back, z - f.z * back, 0.3)) yield { her, view, size, back, w, lamp };
         }
     }
 }
@@ -45,6 +43,7 @@ describe('where the giant stands', () => {
   });
 
   test('is somewhere it can be seen, nearly always', () => {
+    const HOUSE = ['gable', 'hearth', 'joists'];
     let seen = 0;
     let n = 0;
     for (const { her, view, size, back, w, lamp } of everywhere()) {
@@ -53,8 +52,11 @@ describe('where the giant stands', () => {
       const eye = { x: her.x - f.x * back, z: her.z - f.z * back };
       const off = Math.hypot(g.x - eye.x, g.z - eye.z);
       const [ax, az] = [((g.z - eye.z) / off) * size * 0.25, (-(g.x - eye.x) / off) * size * 0.25];
+      // The house isn't there if it is in front of her, or in front of it.
+      const gone = houseClear({ ...eye, y: her.y + 2 }, her, { ...g, y: her.y, high: size * 1.76 }) < 0.15;
+      const solids = gone ? w.solids.filter((s) => !HOUSE.includes(s.id)) : w.solids;
       // Both its shoulders, and its hood.
-      if ([-1, 0, 1].every((s) => !blocked(w.solids, eye.x, her.y + 2, eye.z, g.x + ax * s, her.y + size * 1.3, g.z + az * s, null))) seen++;
+      if ([-1, 0, 1].every((s) => !blocked(solids, eye.x, her.y + 2, eye.z, g.x + ax * s, her.y + size * 1.3, g.z + az * s, null))) seen++;
       n++;
     }
     expect(seen / n).toBeGreaterThan(0.97);

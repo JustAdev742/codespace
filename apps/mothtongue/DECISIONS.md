@@ -30,24 +30,37 @@ One line each, newest last. Later plot is left out on purpose.
 
 - Real things are paint and clay. Believed things are thread on dark cloth. That goes for effects too: real blows and running feet leave cotton-wool dust and dry brush strokes, and anything somebody imagined leaves loose ends.
 - People and things are blended volumes turned into one seamless surface, with the shading baked in, modelled in workers the first time and kept in the browser after that.
-- Anything thinner than a finger (scythe blades, their handles) is swept along a curve instead, because the blending can't hold an edge.
+- Anything thinner than a finger (scythe blades, tines, crooks, tool handles, sawn logs) is swept along a curve instead, because the blending can't hold an edge.
+- Every piece of wood knows which way its grain runs. Without that it all looked like rope.
+- Thumbprints belong to things somebody made. Earth hasn't got any.
+- Hair is separate fat locks of clay. As one lump with grooves in it, it looked like a bucket.
+- Stars are flicks of a brush, and the sky is never out of focus by itself.
 - The field wall is built one cobble at a time, for the same reason. Modelled as a lump it crumbled into facets, and it is in nearly every picture.
 - Her hood is a round cowl with a sloping open front and a long tail down her back, in darker oatmeal than the first drawings, with a madder sash. A tall pale point would have looked like something else entirely.
 - Her health is five coarse stitches up the back of her coat, where the player can see them. When she is badly hurt the edges of the picture go dark. Bare linen is being kept for something else.
-- The bonfire is painted, and replaced twelve times a second like a stop-motion set. Real fire has no outline, and told fire has a gold one: separate satin licks that follow her coat, so that she can still be seen inside it.
+- The bonfire is painted, and replaced twelve times a second like a stop-motion set. Real fire has no outline, and told fire has a gold one: a single body of flame in satin stitch that always stands on the far side of her from whoever is looking, so that she is in front of it and never inside a bush.
 - A bonfire is one big soft light and not a bare bulb, so white wool standing next to it doesn't burn out.
 - The wall of embroidery stays round her, not over her: a Cry that hides who it is about is no use to anybody.
-- "All crows" is birds perched along her outline with more climbing above. In the stitched picture it is five big black birds, the way a child would draw it, because the true thing came out as noise.
-- The giant is her own shadow, joined on at the heels. It stands behind her in the picture and at her shoulder while she fights, is sewn in dark thread with a gold cord round the hood, the cuffs and the edge where the shadow leaves off, and dies with the lantern.
-- The giant does whatever she does. She swings the Tongue, so it swings one the size of a tree.
+- "All crows" is birds perched along her outline with more climbing above. By night a crow is an edge with nothing in it, so each one is ruled in pale thread. In the stitched picture it is five big birds, the way a child would draw it, because the true thing came out as noise.
+- The extra arms are her own: her sleeves, her cuffs, her hands. Anybody else's would be a different lie.
+- The antlers have ears, no leaves, and a brow like hers. With leaves they were a bush.
+- The wings are held high, over the heads of the people in front of her, and fold up either side of the picture when the camera is close behind.
+- The giant is her own shadow, joined on at the heels: her coat, her colours, and her own face in satin stitch, with a gold cord round the hood and the ragged edge where the shadow leaves off. It dies with the lantern.
+- It stands with its arms up while its picture is taken, and only copies her after that. It never stands in a house, and it picks a side where it can be seen.
+- The giant does whatever she does. She swings the Tongue, so it swings one the size of a tree, from wherever it can do that without standing in front of her.
 - It comes up dark all at once and is embroidered over from the feet, in wool and not in silk, because silk that size turned silver in the moonlight.
 - A lie starts coming to bits three and a half seconds before it ends, while there is still time to use it: it goes threadbare first, then bald, and only then does it shrink.
 - What comes loose is one real rope, pulled towards whoever has just stopped believing, and never a heap of sticks in front of her.
 - What a witness saw is drawn on its own board in eleven silks, outline first, from where their eyes are. It comes from the same answer the rules use, so it can't lie. Photographs of the field, sewn over, came out as mosaic.
 - Nothing may cover the stitched picture: walls and trees go transparent in front of it, and people's words move out of its way.
-- Whatever stands between the camera and her gets moth holes. Trees lose everything down to the ground, because a hole in a tree still reads as a tree. Slight things never stop the camera at all.
+- Whatever stands between the camera and her gets moth holes, except the thorn, the scythes and the house, which are all there or not there at all: a cage with a hole in it is a cage with stumps in it. Slight things never stop the camera at all.
+- No two handfuls of stubble are the same, and some of it has fallen over. One tuft copied ten thousand times could be seen for what it was.
+- Trees a long way off have rough grass round their feet. They used to end in a clean cut.
+- Cloth pulled tight across somebody's knees loses its stitches instead of stretching them.
 - Gold thread shines only from a distance. Close up it is wool.
 - Gold is what is in people's eyes: it runs from each believer to her. Whatever she was mistaken for is tied to her in red. So a still picture explains itself.
+- Every believer's thread is fastened over her heart, and there is one gold petal there for each of them. How strong a lie is can be counted on her chest.
+- Only she has a gold edge, on whichever side the fire is. It is how to find her in a crowd.
 - A knot is tied in gold cord with a bow in the end of it, and hanging from the bow is a small stitched picture of the lie: flames, wings, antlers, a giant, a fan of arms, a crow. It comes undone as she steps on, because by then the hoop has a better picture.
 - The real thing gets gold running stitch all round its outline, as if somebody had drawn round it, and a line of stitches along the ground from its knot. Winding the thread round and round looked like fairy lights.
 - What stands up out of a knot, to be seen from across the field, is its own loose ends springing out of it. Straight bright threads looked like wire.
@@ -74,16 +87,21 @@ One line each, newest last. Later plot is left out on purpose.
 - Ringing is one button, held for as long as she holds still. The key for it is sewn on the picture until it has been used twice, beside a little Tongue that swings, and that is the only instruction in the game.
 - Keys go by where they are on the keyboard, so they work on any layout.
 - The camera belongs to the player. It only turns by itself when nobody has touched it for a while, and lifts over things rather than stopping at them.
-- With a wall or a fire at its back the camera steps to whichever side has room, instead of being squeezed up against her, and the keys follow the picture and not the mouse.
+- With a fire or the field wall at its back the camera steps to whichever side has room, instead of being squeezed up against her, and the keys follow the picture and not the mouse. It keeps well clear of corners, and having been squeezed it waits half a second before it goes back out.
+- The camera may stand on the far side of the house, though never in it, and the house gets out of the way. Every giant starts with her back to that wall, and the camera used to lurch from one end of it to the other.
 - When a Cry comes true there is a cut, not a swing, to a picture with three things in it: whoever shouted, her, and the thing behind her. The camera looks for the best place to stand, everybody in the way steps out, and so do loose props.
+- The cut waits a fifth of a second, so that whoever swung the Tongue sees it land and the ring of it go out over the stubble. That ring is paint and not thread, because the sound is real.
+- If the shouter is a long way off the lens gets longer and stands further back, so that she is still a third of the picture.
+- Each lie has its own stance, and she keeps one hand on the planted Tongue in all of them that don't need both.
+- Whoever shouts holds his fork in the hand that is further from her and points with the other, so that it never stands between them. Nobody else in the picture may look bigger than she does.
 - Then it cuts back to the player's own camera, which has gone to wherever there is room for what she has become. For the giant it tilts up instead of rising, because from above it is all hem.
 - The camera sits low, and comes in to three quarters of its distance once everybody believes.
-- The camera looks through a wagon, with a hole worn in it, but never from inside one. Real walls still stop it. Running off the wagon with wings used to end with the lens inside a feather.
+- The camera looks through a wagon, with a hole worn in it, but never from inside one. Field walls and fires still stop it. Running off the wagon with wings used to end with the lens inside a feather.
 - A hand resting on a mouse is never quite still, so tiny movements don't count as the player taking the camera.
 - Somebody standing between the camera and her goes altogether, and quickly, and leaves a shadow. A man half worn away turned out to be a horrible thing to look at. Nobody within reach of her ever goes.
 - Crows give the lens a wide berth.
 - Three people talk at once, never more. Their words hang over their heads on a thread, with a face sewn on when they are out of the picture, and each strip keeps its place while it is being read.
-- Words would rather go a long way off than lie across her or a lie. Words on the move fade, so they never cover words being read.
+- Words would rather go a long way off than lie across her, a lie, or whatever a giant is about to hit. Words on the move fade, so they never cover words being read.
 - When a crowd starts to believe, only one in three says so out loud. Nobody taunts her while she is something.
 - Frightened people jump, drop things and go back for them, and hide behind each other. Bram, who is the biggest, hides behind Nan.
 - The ring of recruits closes in three steps, and the first blow waits about six seconds. Boots coming up behind her can be heard.
@@ -100,7 +118,7 @@ One line each, newest last. Later plot is left out on purpose.
 - Losing the mouse, or looking at another tab, stops the night. There is no other way to lose track of it. The picture moves over when it stops, so the menu never covers her.
 - There is no way to fail that leads to a menu. If she falls for the third time they agree on a better story, walk home with it, and she gets up once their backs are turned.
 - Three ends to a night: he tells it and the windows on the hill light up one after another, or he is silenced and the last ones go out, or everybody tells it because she is dead.
-- The night ends in four pictures: the two of them, her face as she says it, his as he answers, and him running for the lights. The player can have the camera back by moving.
+- The night ends in four pictures: the two of them, her face as she says it, his as he answers, and him running for the lights, from somewhere that he won't run off behind her. The player can have the camera back by moving.
 - One gold thread joins her to the last man. It pays out after him round the gatepost, and snaps if he never leaves.
 - The last man answers before he runs, and he has three ways to tell each lie. If he is struck down his words stop.
 - The news gets to town as moths, and its crooked houses light up one by one.

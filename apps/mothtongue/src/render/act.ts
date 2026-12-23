@@ -113,6 +113,8 @@ export class FolkActor {
   landed = false;
   /** Who else ought to hear it: he points at her, and turns his head to tell them. */
   audience: THREE.Vector3 | null = null;
+  /** What he is holding is in his other hand, so that it doesn't stand between her and whoever is looking. */
+  swapped = false;
 
   constructor(made: Puppet, mat: THREE.Material, id: number, layer: number) {
     this.id = id;
@@ -491,8 +493,14 @@ export class FolkActor {
         q.hips(0, -0.02, -0.07, -0.08);
         q.spine(-0.24 + shiver(0.006));
         q.head(lookPitch - 0.06, lookYaw);
-        q.handL(0.3, 0.9, 0.26, 0.4);
-        q.shaft(-0.31, 0.66, 0.1, -0.2, 0.9, 0.34, 'right');
+        if (this.swapped && p.weapon !== 'horn') {
+          q.gripL = 0;
+          q.handR(-0.3, 0.9, 0.26, 0.4);
+          q.shaft(0.33, 0.66, 0.06, 0.24, 0.9, 0.2, 'left');
+        } else {
+          q.handL(0.3, 0.9, 0.26, 0.4);
+          q.shaft(-0.31, 0.66, 0.1, -0.2, 0.9, 0.34, 'right');
+        }
         if (p.weapon === 'horn') q.shaft(-0.3, 0.6, 0.12, -0.1, -0.6, 0.6, 'right');
         wide = 1;
         gape = p.state === 'astonished' ? 0.55 : 0.32;
@@ -520,8 +528,14 @@ export class FolkActor {
         q.hips(0, -0.03, 0.05 * k, 0.02, 0.35 * k * (1 - round) + hip);
         q.spine(-0.1 + 0.06 * Math.sin(t * 24), 0.28 * k * (1 - round) + back, 0.05);
         q.head(lookPitch * (1 - round) - 0.12, to, 0.06);
-        q.handL(0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
-        q.shaft(-0.36, 0.74, -0.02, -0.4, 0.86, -0.1, 'right');
+        if (this.swapped && p.weapon !== 'horn') {
+          q.gripL = 0;
+          q.handR(-0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
+          q.shaft(0.36, 0.74, -0.02, 0.4, 0.86, -0.1, 'left');
+        } else {
+          q.handL(0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
+          q.shaft(-0.36, 0.74, -0.02, -0.4, 0.86, -0.1, 'right');
+        }
         if (p.weapon === 'horn') q.shaft(-0.3, 0.6, 0.12, -0.1, -0.6, 0.6, 'right');
         wide = 1;
         gape = 0.62;

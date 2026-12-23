@@ -357,7 +357,21 @@ float bare0 = 0.5;
     diffuseColor.rgb *= 1.0 - 0.34 * damp;
   }
 }`
-            : 'Grain grain = grainAlong(vRest * vSurf.x, restN, vLayer);'
+            : `Grain grain = grainAlong(vRest * vSurf.x, restN, vLayer);${
+                o.key === 'puppet'
+                  ? /* glsl */ `
+{
+  // Cloth that is pulled tight between somebody's knees goes smooth, and is down in a crease where nothing shines.
+  // It doesn't grow bigger loops.
+  float pulled = length(cross(dFdx(vRest), dFdy(vRest))) / max(length(cross(dFdx(vSpot.xyz), dFdy(vSpot.xyz))), 1e-10);
+  float slack = smoothstep(0.14, 0.5, pulled);
+  grain.slope *= slack;
+  grain.height = mix(0.5, grain.height, slack);
+  grain.hollow = mix(0.55, grain.hollow, slack);
+  diffuseColor.rgb *= 0.3 + 0.7 * slack;
+}`
+                  : ''
+              }`
         }
 ${
   o.ground

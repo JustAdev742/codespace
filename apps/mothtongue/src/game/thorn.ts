@@ -1,13 +1,18 @@
 // The thorn is a cage of black limbs round one thick post, and the camera would sooner be inside it than anywhere
-// else. A hole worn through a cage is a cage with stumps hanging in it. So it is all there, or none of it is.
+// else. A hole worn through a cage is a cage with stumps hanging in it. So it is all there, or none of it is. The
+// same goes for a rack of scythes, which she nearly always has her back to when anybody says she has ten arms, and
+// for the house, which is where every giant begins. The camera may stand on the far side of any of them. It never
+// stands in one, and it never gets to argue with whoever is turning it.
 
 import { THORN_BEAMS, THORN_YAW } from '../sculpt/things.ts';
 import { PLACE, ground } from '../sim/bonfire.ts';
-import type { Vec3 } from '../sim/vec.ts';
+import { forward, rightOf, yawTo, type Vec3 } from '../sim/vec.ts';
+
+type Limb = Vec3 & { r: number };
 
 /** Points along the trunk and the great branches, where they really are, and how thick it is there. */
-const LIMBS: readonly (Vec3 & { r: number })[] = (() => {
-  const out: (Vec3 & { r: number })[] = [];
+const LIMBS: readonly Limb[] = (() => {
+  const out: Limb[] = [];
   const [c, s] = [Math.cos(THORN_YAW), Math.sin(THORN_YAW)];
   const { x, z } = PLACE.thorn;
   const y = ground(x, z);
@@ -26,11 +31,51 @@ const LIMBS: readonly (Vec3 & { r: number })[] = (() => {
   return out;
 })();
 
+/** The same for the scythes: their rail, and them hanging from it. */
+const RACK: readonly Limb[] = (() => {
+  const out: Limb[] = [];
+  const { x, z } = PLACE.scythes;
+  const y = ground(x, z);
+  const along = rightOf(yawTo(PLACE.scythes, PLACE.fire));
+  for (let i = -6; i <= 6; i++) for (const up of [0.3, 0.7, 1.1, 1.5, 1.9]) out.push({ x: x + along.x * i * 0.25, y: y + up, z: z + along.z * i * 0.25, r: 0.08 });
+  return out;
+})();
+
+/** The house is a wall, so long either way from the middle and so high, and this much more beyond the end of it. */
+const WALL = { long: 3.5, high: 4.7, over: 0.9 };
+/** As near to it as this with its back to it, the camera is about to be on the other side. */
+const BACKED = 1.3;
+
+/** The same for the house, which mustn't stand in front of a giant either, if there is one at `tall`. */
+export function houseClear(eye: Vec3, her: Vec3, tall: (Vec3 & { high: number }) | null): number {
+  const { x, z } = PLACE.gable;
+  const top = ground(x, z) + WALL.high;
+  const n = forward(yawTo(PLACE.gable, PLACE.fire));
+  const along = (p: { x: number; z: number }): number => (p.x - x) * n.z - (p.z - z) * n.x;
+  const out = (p: { x: number; z: number }): number => (p.x - x) * n.x + (p.z - z) * n.z;
+  const [a, b] = [along(eye), out(eye)];
+  /** How far past the end of it, or over the top, the line from the eye to there goes by. */
+  const past = (p: Vec3, over: number): number => {
+    const d = out(p);
+    if (b * d >= 0) return 9;
+    const t = b / (b - d);
+    return Math.max(Math.abs(a + (along(p) - a) * t) - WALL.long - over, eye.y + (p.y - eye.y) * t - top);
+  };
+  const d = out(her);
+  if (b * d > 0 && Math.abs(b) < BACKED && Math.abs(a) < WALL.long + 1 && (d - b) * Math.sign(b) > 0.2 * Math.hypot(her.x - eye.x, her.z - eye.z)) return -1;
+  let least = Math.min(past({ ...her, y: her.y + 1.5 }, WALL.over), past({ ...her, y: her.y + 0.35 }, WALL.over));
+  if (tall) for (const h of [0.3, 0.75]) least = Math.min(least, past({ x: tall.x, y: tall.y + h * tall.high, z: tall.z }, 0));
+  return least;
+}
+
 /** Anything nearer the lens than this is a black bar across everything. */
 const NEAR = 1.7;
 
 /** How far the nearest limb is from being in front of her, to a camera at `eye`. Less than nothing, and it is. */
-export function thornClear(eye: Vec3, her: Vec3): number {
+export const thornClear = (eye: Vec3, her: Vec3): number => clearOf(LIMBS, eye, her);
+export const rackClear = (eye: Vec3, her: Vec3): number => clearOf(RACK, eye, her);
+
+function clearOf(limbs: readonly Limb[], eye: Vec3, her: Vec3): number {
   let least = 9;
   const line = (['head', 'chest', 'shins'] as const).map((_, i) => {
     const y = her.y + ([1.5, 1.0, 0.35][i] as number);
@@ -38,7 +83,7 @@ export function thornClear(eye: Vec3, her: Vec3): number {
     const len = Math.hypot(dx, dy, dz) || 1;
     return { dx: dx / len, dy: dy / len, dz: dz / len, len };
   });
-  for (const p of LIMBS) {
+  for (const p of limbs) {
     const [x, y, z] = [p.x - eye.x, p.y - eye.y, p.z - eye.z];
     for (const l of line) {
       const t = x * l.dx + y * l.dy + z * l.dz;

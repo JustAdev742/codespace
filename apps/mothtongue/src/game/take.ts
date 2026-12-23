@@ -337,9 +337,9 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
             const [tox, toy] = at(to);
             return d < lens.off(to) - 0.2 && crown > toy && Math.abs(x / d / tx - tox) < 0.42 / (d * tx);
           });
-          // Nor may anybody make himself the biggest thing in it by standing in the middle.
+          // Nor may anybody make himself more of it than she is by standing in the middle.
           const across = x / d / tx;
-          const looms = 1.9 / (2 * ty * d) > 0.7 && (across - wx) * (across - hx) < 0;
+          const looms = 1.9 / (2 * ty * d) > Math.min(0.56, 1.35 * tall) && (across - wx) * (across - hx) < 0;
           if (over || hides || looms || d < first * 0.88) out.add(q.id);
           else crowd++;
         }

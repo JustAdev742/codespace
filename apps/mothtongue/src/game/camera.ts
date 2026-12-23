@@ -1,12 +1,10 @@
 // The camera: five metres back, never through a wall, and always interested in who is looking at her.
 
 import { noise3 } from '../render/noise.ts';
-import { blocked } from '../sim/glimpse.ts';
 import { over } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, World } from '../sim/types.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
-import { looms, sideOf } from './loom.ts';
 
 const BACK = 5;
 const NOTHING = 0;
@@ -20,10 +18,14 @@ const LEVEL = 0.115;
 /** How far to one side of her the closing picture is taken from. */
 const SHOULDER = 1.2;
 export const FOV = 52;
+/** What gets out of its way when it is on the other side of it from her. */
+const HOUSE: ReadonlySet<string> = new Set(['gable', 'hearth', 'joists']);
+/** How finely it looks about for somewhere to stand. */
+const STEP = 0.2;
 /** How far round from behind the witness each lie looks its best. Wings and arms are nothing from the side; a giant is mostly side. */
 const FROM: Record<CryId, number> = { fire: 1, wings: 0.62, horns: 0.85, giant: 1.18, arms: 0.66, crows: 0.95 };
 /** And how far off, while everybody is still finding out. */
-const WIDE: Record<CryId, number> = { fire: 7.6, wings: 8, horns: 7.4, giant: 11.8, arms: 7.2, crows: 7.8 };
+const WIDE: Record<CryId, number> = { fire: 7.6, wings: 8, horns: 7.4, giant: 10.8, arms: 7.2, crows: 7.8 };
 
 export class Eye {
   yaw: number;
@@ -41,6 +43,8 @@ export class Eye {
   soft = BACK * 0.36;
   private want = BACK;
   private room = BACK;
+  /** Having been squeezed, it waits to be sure before it goes back out. */
+  private wary = 0;
   private trauma = 0;
   private t = 0;
   private side = 0.34;
@@ -60,6 +64,8 @@ export class Eye {
   /** How far it has stepped aside from where it was put, for want of room. */
   swing = 0;
   private aside = 0;
+  /** Which way it was put a moment ago. */
+  private was: number;
   /** How much the mouse has moved lately. A hand resting on one is never quite still. */
   private fidget = 0;
   /** An angle the story would like, and how much. */
@@ -77,7 +83,7 @@ export class Eye {
   private hot = 1.5;
 
   constructor(yaw: number) {
-    this.yaw = yaw;
+    this.yaw = this.was = yaw;
   }
 
   jolt(amount: number): void {
@@ -116,17 +122,11 @@ export class Eye {
    * While the player is being shown something else: goes round to the nearest place with room for what is about to
    * be true of her, if there isn't any where it was, so that it is there and waiting when they get it back.
    */
-  settle(world: World, h: Hero, cry: CryId, lamp: Vec3 | null): void {
+  settle(world: World, h: Hero, cry: CryId): void {
     const wide = WIDE[cry] * 0.8;
     const look = { x: h.pos.x, y: h.pos.y + HIGH, z: h.pos.z };
-    const tip = cry === 'giant' ? TIP : 0;
-    const worth = (yaw: number): number => {
-      const pitch = clamp(this.pitch + tip, 0, 0.6);
-      const room = this.reach(world, forward(yaw), pitch, wide, look, 0.28);
-      if (cry !== 'giant') return room;
-      const at = looms(world.solids, h.pos, lamp, yaw, 5.4, sideOf(h.pos, lamp, yaw, 0), room);
-      return this.sees(world, look, yaw, pitch, room, { ...at, y: h.pos.y, high: 9.5 }) ? room : room * 0.5;
-    };
+    const pitch = clamp(this.pitch + (cry === 'giant' ? TIP : 0), 0, 0.6);
+    const worth = (yaw: number): number => this.reach(world, forward(yaw), pitch, wide, look, 0.28);
     let best = worth(this.heading);
     if (best > wide * 0.72) return;
     let to = this.heading;
@@ -139,13 +139,6 @@ export class Eye {
     this.yaw = to;
     this.swing = this.aside = 0;
     this.hint = null;
-  }
-
-  /** Whether something so high can be seen from so far behind her, or at any rate its head. */
-  private sees(world: World, look: Vec3, yaw: number, pitch: number, room: number, it: { x: number; y: number; z: number; high: number }): boolean {
-    const f = forward(yaw);
-    const cp = Math.cos(pitch) * room;
-    return !blocked(world.solids, look.x - f.x * cp, look.y + Math.sin(pitch) * room, look.z - f.z * cp, it.x, it.y + it.high * 0.74, it.z, null);
   }
 
   update(world: World, h: Hero, p: Vec3, dt: number): void {
@@ -210,6 +203,9 @@ export class Eye {
     this.hot = clamp(Math.hypot(this.at.x, this.at.z) - 0.9, 1.25, 1.9);
     // With a wall or a fire at its back it steps to whichever side has room, rather than be squeezed.
     this.aside = s ? 0 : this.sidestep(world, h);
+    // Leaning on the corner of something it stays there, however fast it is being turned into it.
+    if (this.aside !== 0 && Math.abs(this.aside) > Math.abs(this.swing)) this.swing = wrap(this.swing - clamp(wrap(this.yaw - this.was), -0.3, 0.3));
+    this.was = this.yaw;
     this.swing += (this.aside - this.swing) * k(Math.abs(this.aside) > Math.abs(this.swing) ? lerp(13, 7.5, clamp((this.dist - 1.6) / 2, 0, 1)) : 1.8);
     const f = forward(this.heading);
     const r = rightOf(this.heading);
@@ -241,7 +237,8 @@ export class Eye {
     const by = Math.sin(pitch);
     const bz = -f.z * cp;
     free = this.reach(world, f, pitch);
-    this.room += (free - this.room) * (free < this.room ? k(30) : k(3.2));
+    this.wary = Math.max(this.wary - dt, Math.min(0.5, (this.room - free) * 0.14));
+    this.room += (free - this.room) * (free < this.room ? k(30) : this.wary > 0 ? 0 : k(3.2));
     // From high up it doesn't need to be far off as well.
     this.dist = Math.min(this.room, lerp(this.want, Math.min(this.want, 7), smooth(this.lift / 0.6)));
     this.pos.x = this.look.x + bx * this.dist;
@@ -320,20 +317,25 @@ export class Eye {
       const f = forward(yaw);
       let least = this.reach(world, f, pitch, enough, this.look, step);
       for (const p of soon) if (least > 0.9 && this.solid(world, p.x, p.y, p.z) === NOTHING) least = Math.min(least, this.reach(world, f, pitch, enough, p, step));
-      if (!this.tall) return least;
-      // There is no use in having room, round the back of a house, to look at the back of a house.
-      return this.sees(world, this.look, yaw, pitch, least, this.tall) ? least : least * 0.5;
+      return least;
     };
-    let best = room(this.yaw);
-    if (best >= enough) return 0;
+    const here = room(this.yaw);
+    // Right on the edge of something is no place to stand: it wants as much again to either side.
+    const edgy = this.tall !== null || this.aside !== 0;
+    if (here >= enough && (!edgy || (room(this.yaw + STEP) >= enough && room(this.yaw - STEP) >= enough))) return 0;
+    const wide = Math.round((this.tall ? 2.2 : 1.4) / STEP);
+    const all: number[] = [];
+    for (let i = -wide - 1; i <= wide + 1; i++) all.push(i === 0 ? here : room(this.yaw + i * STEP));
+    const snug = (i: number): number => Math.min(all[i + wide] as number, all[i + wide + 1] as number, all[i + wide + 2] as number);
+    let best = snug(0);
     let to = 0;
-    for (const a of this.tall ? [0.2, 0.4, 0.6, 0.8, 1, 1.25, 1.5, 1.8, 2.1] : [0.2, 0.4, 0.6, 0.8, 1, 1.25])
+    for (let i = 1; i <= wide; i++)
       for (const s of [1, -1]) {
         // Having started one way, it would rather go on that way.
-        const score = room(this.yaw + a * s) - a * 1.2 - (this.aside * s < 0 ? 0.9 : 0);
+        const score = snug(i * s) - i * STEP * 1.2 - (this.aside * s < 0 ? 0.9 : 0);
         if (score > best + 0.2) {
           best = score;
-          to = a * s;
+          to = i * STEP * s;
         }
       }
     return to;
@@ -431,7 +433,7 @@ export class Eye {
     return clear > most - step ? most : Math.max(0.9, clear - 0.1);
   }
 
-  /** Whether the camera could be here. A wagon it can look through, thanks to the moths, but not from the middle of. */
+  /** Whether the camera could be here. A wagon or a house it can look through, thanks to the moths, but not from the middle of. */
   private solid(world: World, x: number, y: number, z: number, room = 0.24): typeof NOTHING | typeof WAGON | typeof WALL {
     if (y < world.ground(x, z) + 0.28) return WALL;
     // Round the outside runs a wall, and the fire is nowhere to put a camera.
@@ -445,8 +447,9 @@ export class Eye {
       // The brazier isn't: nobody wants to look out of the middle of a fire.
       const slight = s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand);
       if (slight || s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2) continue;
-      if (!over(s, x, z, s.stand || s.r > 0 ? 0.24 : room)) continue;
-      if (!s.stand) return WALL;
+      const through = s.stand || HOUSE.has(s.id);
+      if (!over(s, x, z, through || s.r > 0 ? 0.24 : room)) continue;
+      if (!through) return WALL;
       what = WAGON;
     }
     return what;

@@ -233,7 +233,7 @@ export class Captions {
         if (u > 0) n += 0.35 + 2 * u;
       }
       // Nobody came to look at the words.
-      if (this.whom === null && c.on === 'tape') n += 0.5 * under(all, { l: W * 0.34, r: W * 0.66, t: H * 0.3, b: H * 0.9 });
+      if (this.whom === null) n += (c.on === 'tape' ? 0.5 : 0.35) * under(all, { l: W * 0.34, r: W * 0.66, t: H * 0.3, b: H * 0.9 });
     }
     n += 0.2 * Math.min(2, poles.filter((f) => under(f, all) > 0).length);
     if (p.kind === 'near' && s) {

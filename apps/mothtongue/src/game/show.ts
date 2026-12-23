@@ -18,7 +18,7 @@ import { BRAM } from '../sim/folk.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { clamp, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Take } from './take.ts';
-import { thornClear } from './thorn.ts';
+import { houseClear, rackClear, thornClear } from './thorn.ts';
 
 /** Where a picture is taken from. */
 export interface Shot {
@@ -375,7 +375,7 @@ export class Show {
     return { x: (v.x * 0.5 + 0.5) * cam.aspect, y: 0.5 - v.y * 0.5, r: 0.6 * k, low: (hoop.tagged ? 0.86 : 0.6) * k };
   }
 
-  /** The parts of the picture people came to look at: her, as wide and as high as she is just now, and the giant. Heights of the picture, but for `x`. */
+  /** The parts of the picture people came to look at: her, as wide and as high as she is just now, the giant, and what it is hitting. Heights of the picture, but for `x`. */
   herOn(world: World): { x: number; y: number; w: number; h: number }[] {
     const { cam } = this;
     const out: { x: number; y: number; w: number; h: number }[] = [];
@@ -394,8 +394,11 @@ export class Show {
       if (!a) return;
       const worn = h.cry && h.cry.id !== 'giant' ? ROOM[h.cry.id] : ROOM.none;
       box(a.body.pos, worn[0], 0.55, worn[1]);
-      const big = this.told[i]?.towering;
-      if (big) box(big, big.high * 0.42, big.high * 0.2, big.high);
+      const t = this.told[i];
+      const big = t?.towering;
+      if (t && big) box({ x: t.giantNow.x, y: big.y, z: t.giantNow.z }, big.high * 0.42, big.high * 0.2, big.high);
+      const blow = t?.landing;
+      if (blow) box(blow, 3.4, 0, 1.5);
     });
     return out;
   }
@@ -483,7 +486,10 @@ export class Show {
       at.y = lerp(t.py, t.y, alpha);
       at.z = lerp(t.pz, t.z, alpha);
       f.body.shade.visible = true;
-      f.audience = this.staged?.witness === f.id ? this.cam.position : null;
+      const sat = this.staged?.witness === f.id ? this.staged : null;
+      if ((sat === null) !== (f.audience === null)) f.body.cut();
+      f.audience = sat ? this.cam.position : null;
+      f.swapped = sat !== null && sat.who[0] < sat.she[0];
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
       this.wear(f, this.cam.position, dt);
     }
@@ -516,17 +522,25 @@ export class Show {
     this.print.uniforms.uLinen.value = this.fx.linen;
   }
 
-  /** And so does the thorn, all of it at once or not at all. */
+  /** And so do the thorn, the scythes and the house, all of each of them at once or not at all. */
   private prune(world: World, dt: number): void {
-    const w = this.set.thorn;
     const h = world.heroes[0];
+    const { thorn, scythes, house } = this.set;
     if (this.staged || !h) {
-      w.value = this.staged?.gone.includes('thorn') ? 1 : 0;
+      thorn.value = this.staged?.gone.includes('thorn') ? 1 : 0;
+      scythes.value = house.value = 0;
       return;
     }
-    const clear = thornClear(this.cam.position, h.pos);
-    const want = clear < (w.value > 0.5 ? 0.45 : 0.15) ? 1 : 0;
-    w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 9, 0, 1) : want;
+    const fade = (w: { value: number }, clear: number): void => {
+      const want = clear < (w.value > 0.5 ? 0.45 : 0.15) ? 1 : 0;
+      w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 9, 0, 1) : want;
+    };
+    fade(thorn, thornClear(this.cam.position, h.pos));
+    // Once they are all over the ground they are in nobody's way.
+    fade(scythes, world.solids.some((s) => s.id === 'scythes') ? rackClear(this.cam.position, h.pos) : 9);
+    const t = this.told[0];
+    const big = t?.towering;
+    fade(house, houseClear(this.cam.position, h.pos, t && big ? { ...big, x: t.giantNow.x, z: t.giantNow.z } : null));
   }
 
   /** Somebody standing between the camera and her gets holes in them. */

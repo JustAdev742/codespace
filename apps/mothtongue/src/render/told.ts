@@ -100,6 +100,8 @@ export class Told {
   private beat = 9;
   private slam: Slam | null = null;
   readonly giantAt = new V();
+  /** And where it has stepped to, to hit somebody. */
+  readonly giantNow = new V();
   /** Where its eyes are, in the last picture of it. */
   readonly eyes = [new V(), new V()] as const;
   private giantYaw = 0;
@@ -199,7 +201,7 @@ export class Told {
       if (e.act === 'slam') {
         const b = world.blows.findLast((q) => q.kind === 'slam' && q.hero === h.id);
         // Across the picture, from whichever side it is standing on, so that nobody has to look round it.
-        if (b) this.slam = { x: b.x, z: b.z, t: 0, yaw: this.view - (this.giantSide || 1) * this.stroke(world, b) };
+        if (b) this.slam = { x: b.x, z: b.z, t: 0, yaw: this.stroke(world, h, b) };
       }
       if (e.act === 'peck') this.send(world.blows.filter((q) => q.kind === 'peck' && q.hero === h.id && q.t < 0.02), h);
     }
@@ -601,15 +603,31 @@ export class Told {
     return this.worn === 'giant' && this.giantHere ? { x: this.giantAt.x, y: this.giantAt.y, z: this.giantAt.z, high: this.giantSize * 1.76 } : null;
   }
 
-  /** How far across the picture the blow comes: whichever way there is somewhere to stand to do it from. */
-  private stroke(world: World, b: { x: number; z: number }): number {
+  /** Where the Tongue is about to come down, or just has. */
+  get landing(): { x: number; y: number; z: number } | null {
+    return this.worn === 'giant' && this.slam ? { x: this.slam.x, y: this.giantAt.y, z: this.slam.z } : null;
+  }
+
+  /** Which way the blow comes: across the picture, from wherever there is somewhere to stand to do it that isn't in front of her. */
+  private stroke(world: World, h: Hero, b: { x: number; z: number }): number {
     const far = STROKE * this.giantSize;
-    for (const a of [1.08, 0.75, 1.45, 0.4, 1.8]) {
-      const f = forward(this.view - (this.giantSide || 1) * a);
-      const p = { x: b.x - f.x * far, z: b.z - f.z * far };
-      if (clearOut(world.solids, p, this.giantSize) === p) return a;
-    }
-    return 1.08;
+    const v = forward(this.view);
+    const eye = { x: h.pos.x - v.x * this.back, z: h.pos.z - v.z * this.back };
+    let best = this.view;
+    let least = Infinity;
+    for (const side of [this.giantSide || 1, -(this.giantSide || 1)])
+      for (const a of [1.08, 0.75, 1.45, 0.4, 1.8, 2.2, 2.6]) {
+        const yaw = this.view - side * a;
+        const f = forward(yaw);
+        const p = { x: b.x - f.x * far, z: b.z - f.z * far };
+        const off = Math.hypot(p.x - eye.x, p.z - eye.z);
+        let cost = Math.abs(a - 1.08) + (side === (this.giantSide || 1) ? 0 : 0.35) + (clearOut(world.solids, p, this.giantSize) === p ? 0 : 1.6) + 2 * Math.max(0, 1.1 - off / this.giantSize);
+        // Its hem is a third as wide as it is high, and more when it bends.
+        const past = Math.abs(wrap(yawTo(eye, p) - this.view)) - Math.atan2(this.giantSize * 0.5, off);
+        if (off < this.back + 0.5) cost += 6 * clamp(0.25 - past, 0, 0.5);
+        if (cost < least) [least, best] = [cost, yaw];
+      }
+    return best;
   }
 
   /** For a picture of it: all of it, right behind her, and looking at whoever is looking. */
@@ -676,6 +694,7 @@ export class Told {
     const step = clearOut(world.solids, { x: g.x + (x - g.x) * f, z: g.z + (z - g.z) * f }, this.giantSize);
     g.set(step.x, world.ground(step.x, step.z), step.z);
     this.giantSize += (size - this.giantSize) * (1 - Math.exp(-dt * 4));
+    this.giantNow.copy(g);
     if (this.staged) {
       this.pose(g, this.view + Math.PI + clamp(wrap(yawTo(g, h.pos) - this.view - Math.PI), -0.5, 0.5), this.giantSize, this.clock);
       this.lay(world, h.pos, g, this.giantSize);
@@ -690,6 +709,7 @@ export class Told {
       const far = STROKE * this.giantSize;
       const foot = clearOut(world.solids, { x: lerp(g.x, this.slam.x - f.x * far, w), z: lerp(g.z, this.slam.z - f.z * far, w) }, this.giantSize);
       at.set(foot.x, world.ground(foot.x, foot.z), foot.z);
+      this.giantNow.copy(at);
     }
     const root = new M().compose(at, new Q().setFromAxisAngle(UP, this.giantYaw), ONE.clone().multiplyScalar(this.giantSize));
     const own = new M().copy(this.body.root).invert();

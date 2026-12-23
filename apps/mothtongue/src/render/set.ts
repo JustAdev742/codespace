@@ -155,6 +155,9 @@ export class FieldSet {
   private readonly lampGlow: THREE.Mesh;
   /** How far the moths have got with the thorn: 0 not at all, 1 and it isn't there. */
   readonly thorn: { value: number };
+  /** And with the scythes, and the house. */
+  readonly scythes: { value: number };
+  readonly house: { value: number };
   private readonly rack: THREE.SkinnedMesh;
   private readonly rackBones: THREE.Bone[];
   private readonly scatter: { v: THREE.Vector3; w: THREE.Vector3; on: boolean }[] = [];
@@ -206,7 +209,9 @@ export class FieldSet {
     const base = paint({ key: 'still', loose: true });
     const tree = paint({ key: 'tree', whole: true });
     this.thorn = tree.userData.worn as { value: number };
-    this.wall = slices([put('gable', wall.x, wall.z, wall.yaw)], 1, base)[0] as THREE.Mesh;
+    const brick = paint({ key: 'tree', whole: true });
+    this.house = brick.userData.worn as { value: number };
+    this.wall = slices([put('gable', wall.x, wall.z, wall.yaw)], 1, brick)[0] as THREE.Mesh;
     // The logs throw no shadow. They are in the middle of the light, not in front of it.
     g.add(this.wall, ...slices([put('logs', 0, 0, 0.7)], 1, base, false), ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, THORN_YAW)], 1, tree));
 
@@ -277,7 +282,9 @@ export class FieldSet {
     this.rackAt = new THREE.Vector3(rack.x, ground(rack.x, rack.z), rack.z);
     this.rackYaw = rack.yaw;
     this.rackBones = Array.from({ length: 2 + SCYTHES }, () => new THREE.Bone());
-    this.rack = new THREE.SkinnedMesh(geometryOf(made.scythes.skin), base);
+    const rackMat = paint({ key: 'still', loose: true });
+    this.scythes = rackMat.userData.worn as { value: number };
+    this.rack = new THREE.SkinnedMesh(geometryOf(made.scythes.skin), rackMat);
     const root = new THREE.Group();
     root.position.copy(this.rackAt);
     root.rotation.y = this.rackYaw;

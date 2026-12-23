@@ -231,6 +231,7 @@ export class Body {
   /** How far the coat is wrapped round. */
   private wrap = 0;
   private started = false;
+  private jumps = false;
   /** Pendulums: four coat corners and two lengths of hood, each swinging two ways. */
   private readonly hang = new Float32Array(12);
   private readonly hangV = new Float32Array(12);
@@ -331,6 +332,11 @@ export class Body {
   /** A foot has been put down: where, which way, and which. */
   onPlant: ((x: number, y: number, z: number, yaw: number, side: number) => void) | null = null;
 
+  /** The picture has changed and nobody saw it happen: arms, and whatever is in them, are simply where they ought to be. */
+  cut(): void {
+    this.jumps = true;
+  }
+
   /** How far through a stride: 0 to 1, left foot landing at 0. */
   stride(dt: number, pos: { x: number; y: number; z: number }, yaw: number, vx: number, vz: number): void {
     const st = this.style;
@@ -366,6 +372,14 @@ export class Body {
         this.x[i] = (f * x + dt * v + dt * h * to) * det;
         this.v[i] = (v + h * (to - x)) * det;
       }
+    }
+    if (this.jumps) {
+      this.jumps = false;
+      for (let i = 0; i < N; i++)
+        if ((i >= C.handL && i < C.footL) || (i >= C.flareL && i <= C.holdR)) {
+          this.x[i] = this.pose.to[i] as number;
+          this.v[i] = 0;
+        }
     }
     this.pos.set(pos.x, pos.y, pos.z);
     this.yaw = yaw;

@@ -6,6 +6,7 @@ import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
+import { LAYER, laid } from './textures.ts';
 import { flattened } from './tracks.ts';
 
 /** Height for the eye. Inside the walls it is exactly what feet stand on; far out it grows into hills. */
@@ -231,7 +232,7 @@ void main() {
 }
 
 /** Cut corn in rows and grass by the walls, thousands of each, by slices of the field. */
-export function makeTufts(clear: (x: number, z: number) => boolean): THREE.InstancedMesh[] {
+export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Mesh[] {
   // Blades are snipped out of felt: a strip that bends over and comes to a point.
   const blades = (list: { x: number; z: number; h: number; lean: number; dir: number; w: number }[], c: [number, number, number], tip: [number, number, number]): THREE.BufferGeometry => {
     const pos: number[] = [];
@@ -265,46 +266,6 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Insta
     g.setIndex(idx);
     return g;
   };
-  // Stalks are cut flat, like the straw a set-builder would glue down one at a time.
-  const corn = ((): THREE.BufferGeometry => {
-    const pos: number[] = [];
-    const nor: number[] = [];
-    const col: number[] = [];
-    const surf: number[] = [];
-    const bake: number[] = [];
-    const idx: number[] = [];
-    for (let i = 0; i < 6; i++) {
-      const a = i * 2.13;
-      const x = (hash(i) - 0.5) * 0.24;
-      const z = (hash(i + 9) - 0.5) * 0.15;
-      const h = 0.085 + hash(i + 4) * 0.12;
-      const lx = (hash(i + 6) - 0.5) * 0.08;
-      const lz = (hash(i + 7) - 0.5) * 0.08;
-      const w = 0.0105 + hash(i + 30) * 0.004;
-      const c = Math.cos(a) * w;
-      const s = Math.sin(a) * w;
-      const base = pos.length / 3;
-      pos.push(x - c, 0, z - s, x + c, 0, z + s, x + c + lx, h, z + s + lz, x - c + lx, h, z - s + lz);
-      for (let k = 0; k < 4; k++) {
-        nor.push(-Math.sin(a) * 0.3, 0.95, Math.cos(a) * 0.3);
-        const t = k < 2 ? 0 : 1;
-        const lo = tint('stubbleDark', 0.55);
-        const hi = tint('hay', 0.8 + hash(i + 77) * 0.4);
-        for (let q = 0; q < 3; q++) col.push(lerp(lo[q] as number, hi[q] as number, t));
-        surf.push(5, 2.4, 0.95, 1);
-        bake.push(0.5 + 0.5 * t, 0);
-      }
-      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 4));
-    g.setAttribute('aBake', new THREE.Float32BufferAttribute(bake, 2));
-    g.setIndex(idx);
-    return g;
-  })();
   const grass = blades(
     Array.from({ length: 11 }, (_, i) => ({ x: (hash(i + 50) - 0.5) * 0.26, z: (hash(i + 59) - 0.5) * 0.26, h: 0.13 + hash(i + 54) * 0.22, lean: 0.05 + 0.15 * hash(i + 56), dir: i * 2.4, w: 0.013 + 0.007 * hash(i + 44) })),
     tint('mossDark', 0.65),
@@ -318,19 +279,25 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Insta
         bump: 0.4,
         key: 'tuft',
         side: THREE.DoubleSide,
+        // Grass bends. What the reapers left is too short and too dry to.
         sway: /* glsl */ `
+#ifdef USE_INSTANCING
 {
   vec3 root = instanceMatrix[3].xyz;
   float w = position.y * position.y * 3.2;
   float gust = sin(uTime * 2.1 + root.x * 0.6 + root.z * 0.4) * 0.05 + sin(uTime * 5.3 + root.x * 2.0) * 0.015;
   transformed.xz += (uWind.xz * 0.35 + gust) * w;
-}`,
+}
+#endif`,
   });
-  const fill = (geo: THREE.BufferGeometry, all: Spot[]): THREE.InstancedMesh[] => {
+  const wedges = (all: Spot[]): Spot[][] => {
     const cuts = 9;
     const by: Spot[][] = Array.from({ length: cuts }, () => []);
     for (const p of all) (by[Math.floor((Math.atan2(p.x, p.z) / (Math.PI * 2) + 1) * cuts) % cuts] as Spot[]).push(p);
-    return by.map((spots) => {
+    return by;
+  };
+  const fill = (geo: THREE.BufferGeometry, all: Spot[]): THREE.InstancedMesh[] =>
+    wedges(all).map((spots) => {
       const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
       spots.forEach((p, i) => {
         qn.setFromAxisAngle(up, p.a);
@@ -341,10 +308,72 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Insta
       mesh.computeBoundingSphere();
       return mesh;
     });
-  };
-  // Rows, the way the reapers left them.
-  const rows: Spot[] = [];
+  // Rows, the way the reapers left them, all cut with the one stroke.
   const dir = { x: 0.56, z: -0.83 };
+  // Stalks are cut flat, like the straw a set-builder would glue down one at a time, and no two handfuls are the same.
+  const [foot, cold] = [tint('stubbleDark', 0.55), tint('stubbleDark', 0.95)];
+  const [ripe, pale] = [tint('hay', 0.95), tint('raffiaPale', 0.8)];
+  const stubble = (spots: Spot[], chaff: Spot[]): THREE.Mesh => {
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const col: number[] = [];
+    const surf: number[] = [];
+    const bake: number[] = [];
+    const idx: number[] = [];
+    type P = readonly [number, number, number];
+    const strip = (from: P, to: P, wx: number, wz: number, n: P, lo: P, hi: P, dark: number): void => {
+      const base = pos.length / 3;
+      // Every one of them has its grain running up it.
+      const stuff = laid(LAYER.wood, [to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
+      for (const [q, k, c, d] of [[from, -1, lo, dark], [from, 1, lo, dark], [to, 1, hi, 1], [to, -1, hi, 1]] as const) {
+        pos.push(q[0] + wx * k, q[1], q[2] + wz * k);
+        nor.push(...n);
+        col.push(...c);
+        surf.push(stuff, 4.6, 0.95, 1);
+        bake.push(d, 0);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    const shade = (k: number, by: number): P => [lerp(ripe[0], pale[0], k) * by, lerp(ripe[1], pale[1], k) * by, lerp(ripe[2], pale[2], k) * by];
+    /** One that missed the cart. */
+    const fallen = (x: number, z: number, long: number, a: number, k: number): void => {
+      const [c, s] = [Math.cos(a) * long * 0.5, Math.sin(a) * long * 0.5];
+      const w = 0.006 + hash(k + 1) * 0.004;
+      const at = (m: number): P => [x + c * m, landY(x + c * m, z + s * m) + 0.012 + 0.03 * hash(k + 2 + m), z + s * m];
+      strip(at(-1), at(1), (-s / (long * 0.5)) * w, (c / (long * 0.5)) * w, [0, 1, 0], shade(hash(k + 5), 0.7), shade(hash(k + 5), 0.95), 0.8);
+    };
+    for (const p of spots) {
+      const seed = Math.floor(p.x * 733 + p.z * 389);
+      const many = 5 + Math.floor(hash(seed) * 6);
+      for (let i = 0; i < many; i++) {
+        const k = seed + i * 17;
+        // A handful is a clump longer than it is wide, along the row.
+        const [along, over] = [(hash(k) - 0.5) * 0.26, (hash(k + 1) - 0.5) * 0.12];
+        const x = p.x + dir.x * along - dir.z * over;
+        const z = p.z + dir.z * along + dir.x * over;
+        const h = (0.055 + hash(k + 2) ** 1.6 * 0.17) * p.s;
+        const lean = 0.05 + hash(k + 3) * 0.05;
+        const [lx, lz] = [(hash(k + 4) - 0.5) * 0.09 - dir.z * lean, (hash(k + 5) - 0.5) * 0.09 + dir.x * lean];
+        const a = hash(k + 6) * Math.PI;
+        const w = 0.0062 + hash(k + 7) ** 2 * 0.0085;
+        const y = landY(x, z) - 0.01;
+        strip([x, y, z], [x + lx * h * 5, y + h, z + lz * h * 5], Math.cos(a) * w, Math.sin(a) * w, [-Math.sin(a) * 0.3, 0.95, Math.cos(a) * 0.3], hash(k + 8) < 0.3 ? cold : foot, shade(hash(k + 9), 0.72 + hash(k + 10) * 0.5), 0.5);
+      }
+      if (hash(seed + 200) < 0.3) fallen(p.x + dir.z * 0.2, p.z - dir.x * 0.2, 0.14 + hash(seed + 201) * 0.3, Math.atan2(dir.z, dir.x) + (hash(seed + 202) - 0.5) * 1.9, seed + 203);
+    }
+    for (const p of chaff) fallen(p.x, p.z, p.s, p.a, Math.floor(p.x * 911 + p.z * 577));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 4));
+    g.setAttribute('aBake', new THREE.Float32BufferAttribute(bake, 2));
+    g.setIndex(idx);
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+  const rows: Spot[] = [];
   for (let j = -32; j <= 32; j++)
     for (let i = -80; i <= 80; i++) {
       const k = i * 977 + j * 131;
@@ -375,6 +404,16 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Insta
       const z = p.z + Math.sin(a) * d * (1 + hash(i * 90 + k + 41) * 1.5);
       banks.push({ x, z, s: 0.6 + hash(k + i * 7) * 0.7, a: a * 3 });
     }
+  // Bits, wherever people have been walking.
+  const bits: Spot[] = [];
+  for (let i = 0; i < 900; i++) {
+    const a = hash(i + 12000) * Math.PI * 2;
+    const d = 2.2 + hash(i + 12900) ** 0.6 * 14;
+    const [x, z] = [Math.sin(a) * d, Math.cos(a) * d];
+    if (wornAt(x, z) < 0.25 || !clear(x, z)) continue;
+    bits.push({ x, z, s: 0.04 + hash(i + 13800) ** 2 * 0.2, a: hash(i + 14700) * 6.28 });
+  }
   void FIELD;
-  return [...fill(corn, rows), ...fill(grass, banks)];
+  const lots = wedges(bits);
+  return [...wedges(rows).map((w, i) => stubble(w, lots[i] as Spot[])), ...fill(grass, banks)];
 }

@@ -3,6 +3,7 @@
 import { blocked } from '../sim/glimpse.ts';
 import type { Solid } from '../sim/types.ts';
 import { clamp, forward, rightOf, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
+import { houseClear } from './thorn.ts';
 
 interface Spot {
   x: number;
@@ -95,6 +96,8 @@ export function looms(solids: readonly Solid[], her: Vec3, lamp: Spot | null, vi
   let best: Spot & { yaw: number } = { x: her.x, z: her.z, yaw: view + want };
   let least = Infinity;
   const hem = hemOf(size) * 0.8;
+  // If the house is already out of the way, so that she can be seen, there is nothing to stand clear of.
+  const through = houseClear({ ...eye, y: her.y + 2 }, her, null) < 0.45;
   for (const turn of [want, want + 0.35 * side, want - 0.35 * side, side * 0.35, -want, side * 2.1, side * -0.5])
     for (const more of [1, 1.7]) {
       const q = stand(turn, more);
@@ -102,7 +105,7 @@ export function looms(solids: readonly Solid[], her: Vec3, lamp: Spot | null, vi
       let cost = Math.abs(turn - want) * 1.1 + (more - 1) * 1.5 + 0.4 * q.shoved + 5 * Math.max(0, gapOf(size) * 0.75 - Math.hypot(q.x - her.x, q.z - her.z)) + 3 * Math.max(0, size - off);
       // All the way across it, and not only down the middle.
       const [ax, az] = [((q.z - eye.z) / off) * hem, (-(q.x - eye.x) / off) * hem];
-      for (const h of [0.55, 1.3]) for (const s of [-1, 0, 1]) if (blocked(solids, eye.x, her.y + 2, eye.z, q.x + ax * s, her.y + h * size, q.z + az * s, null)) cost += 0.9;
+      if (!through) for (const h of [0.55, 1.3]) for (const s of [-1, 0, 1]) if (blocked(solids, eye.x, her.y + 2, eye.z, q.x + ax * s, her.y + h * size, q.z + az * s, null)) cost += 0.9;
       if (was) cost += 0.45 * Math.hypot(q.x - was.x, q.z - was.z);
       if (cost < least) [least, best] = [cost, { x: q.x, z: q.z, yaw: view + turn }];
     }
