@@ -6,7 +6,7 @@
 // for the moths, but half a sheaf is not a thing either, so they go the same way.
 
 import { THORN_BEAMS, THORN_YAW } from '../sculpt/things.ts';
-import { EDGES, PLACE, ground } from '../sim/bonfire.ts';
+import { EDGES, PLACE, STUB, STUBS, ground, stubTop } from '../sim/bonfire.ts';
 import { forward, rightOf, yawTo, type Vec3 } from '../sim/vec.ts';
 
 type Limb = Vec3 & { r: number };
@@ -83,6 +83,14 @@ export function houseClear(eye: Vec3, her: Vec3, tall: (Vec3 & { high: number })
       if (from * to >= 0) continue;
       const t = from / (from - to);
       least = Math.min(least, Math.max(Math.abs(a + (along(p) - a) * t) - WALL.long - over, eye.y + (p.y - eye.y) * t - top));
+    }
+    // And whichever of the two broken walls it goes through on the way.
+    for (const w of STUBS) {
+      const [from, to] = [a + w.side * STUB.off, along(p) + w.side * STUB.off];
+      if (from * to >= 0) continue;
+      const t = from / (from - to);
+      const o = b + (out(p) - b) * t;
+      least = Math.min(least, Math.max(o - w.out - 0.2, STUB.from - o, eye.y + (p.y - eye.y) * t - ground(x, z) - stubTop(w, o) - 0.1));
     }
     return least;
   };

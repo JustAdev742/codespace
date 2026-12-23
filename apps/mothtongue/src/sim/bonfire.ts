@@ -71,6 +71,19 @@ export function ground(x: number, z: number): number {
 
 const facing = (from: { x: number; z: number }): number => yawTo(from, PLACE.fire);
 
+/**
+ * All that is left of the two long walls of the house, either side of the end that still stands. `side` is 1 at
+ * the end with the door. Each comes this far out towards the fire, and is this high in the corner.
+ */
+export const STUBS = [
+  { side: -1, out: 2.0, high: 2.75 },
+  { side: 1, out: 1.45, high: 3.2 },
+] as const;
+/** How far they are from the middle of it, half how thick they are, and where they begin. */
+export const STUB = { off: 3.42, deep: 0.26, from: 0.3 };
+/** How high one of them still is, so far out. It has come down in steps, and most of it at once. */
+export const stubTop = (w: (typeof STUBS)[number], out: number): number => 0.36 + (w.high - 0.36) * (1 - clamp((out - STUB.from) / (w.out - STUB.from), 0, 1)) ** 1.7;
+
 function props(rng: Rng): Prop[] {
   const wall = PLACE.gable;
   const out = forward(facing(wall));
@@ -157,6 +170,13 @@ export function solidsOfField(): Solid[] {
     make('gable', PLACE.gable, { yaw: wallYaw, hx: 3.5, hz: 0.3, y1: g(PLACE.gable, 4.7), blocks: true }),
     make('hearth', off(2.1, 0.5), { yaw: wallYaw, hx: 0.95, hz: 0.28, y1: g(PLACE.gable, 1.55), blocks: true }),
     make('joists', off(2.0, 0.55), { yaw: wallYaw, hx: 1.0, hz: 0.4, y0: g(PLACE.gable, 2.42), y1: g(PLACE.gable, 2.8), blocks: true }),
+    ...STUBS.flatMap((w, i) => {
+      const corner = STUB.from + 0.5;
+      return [
+        make(`corner${i}`, off(-w.side * STUB.off, STUB.from + 0.25), { yaw: wallYaw, hx: STUB.deep, hz: 0.25, y1: g(PLACE.gable, stubTop(w, STUB.from + 0.3)), blocks: true }),
+        make(`stub${i}`, off(-w.side * STUB.off, (corner + w.out) / 2), { yaw: wallYaw, hx: STUB.deep, hz: (w.out - corner) / 2, y1: g(PLACE.gable, stubTop(w, corner + 0.3)) }),
+      ];
+    }),
     make('lantern', PLACE.lantern, { r: 0.24, y1: g(PLACE.lantern, 0.6) }),
     make('scythes', PLACE.scythes, { yaw: facing(PLACE.scythes), hx: 1.5, hz: 0.22, y1: g(PLACE.scythes, 1.15), breaks: true }),
     make('scarecrow', PLACE.scarecrow, { r: 0.26, y1: g(PLACE.scarecrow, 2.3) }),

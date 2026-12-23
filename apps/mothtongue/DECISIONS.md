@@ -144,3 +144,4 @@ One line each, newest last. Later plot is left out on purpose.
 - The red dashed line from a cause to her is gone. In the portrait the cause is always right behind her, which says it better; only the lantern keeps a thread, because putting it out ends the giant.
 - Where the giant's blow lands the ground is gathered into one raised, stitched welt; a wingbeat leaves a ring of feathers.
 - A blow knocks her open, arms wide and chin up, rather than folding her over: her face is the point of her.
+- The cottage has the beginnings of its two long walls, a chimney, a ridge pole and a scrap of thatch, all on the fire's side or above, because from the side it was one stone thick. The walls stop well short of the lit face, where giants are seen.

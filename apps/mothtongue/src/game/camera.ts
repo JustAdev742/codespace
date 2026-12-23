@@ -22,7 +22,7 @@ const LEVEL = 0.115;
 const SHOULDER = 1.2;
 export const FOV = 52;
 /** What gets out of its way when it is on the other side of it from her. */
-const HOUSE: ReadonlySet<string> = new Set(['gable', 'hearth', 'joists']);
+const HOUSE: ReadonlySet<string> = new Set(['gable', 'hearth', 'joists', 'corner0', 'corner1']);
 /** How finely it looks about for somewhere to stand. */
 const STEP = 0.2;
 /** How far round from behind the witness each lie looks its best. Wings and arms are nothing from the side; a giant is mostly side. */

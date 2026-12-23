@@ -3,6 +3,7 @@
 // with a jug that nobody came back for. The middle of it is bare, and wide enough for a shadow.
 
 import { hash, noise3 } from '../render/noise.ts';
+import { STUB, STUBS, stubTop } from '../sim/bonfire.ts';
 import { egg, lump, ring, rough, slab, smax, type Field, type Lump, type P3, type Skin } from './kit.ts';
 import type { Skinned } from './mesh.ts';
 import { felted, metal, rock, straws, timber } from './skins.ts';
@@ -48,6 +49,51 @@ export function gable(stones: Lump[]): Lump[] {
   // Where a picture hung.
   l.push(lump((x, y, z) => Math.max(Math.abs(x - 0.92) - 0.24, Math.abs(y - 3.42) - 0.31, front(z)), 0, clay(rock('indigoPale', 1.75)), 0, { dab: true }));
 
+  // Round the corners, the beginnings of the two long walls, with the same paint on the inside of them.
+  for (const w of STUBS) {
+    const top = (z: number): number => stubTop(w, z) + noise3(z * 2.1, w.side * 5, 3) * 0.16;
+    let n = 4000 + w.side * 400;
+    for (let y = 0; y < w.high; ) {
+      const h = span(n++, 0.2, 0.36);
+      for (let z = 0.18 + span(n++, 0, 0.12); z < w.out; ) {
+        const long = span(n++, 0.32, 0.72);
+        const [cy, cz] = [y + h / 2, z + long / 2];
+        z += long;
+        if (cy + h * 0.3 > top(cz) || cz > w.out + 0.1) continue;
+        const k = span(n++, 0.62, 1.18);
+        l.push(lump(worn(slab([w.side * STUB.off + span(n++, -0.03, 0.03), cy, cz], [STUB.deep + span(n++, -0.04, 0.03), h / 2 - 0.004, long / 2 - 0.004], 0.09, [span(n++, -0.05, 0.05), span(n++, -0.05, 0.05), span(n++, -0.05, 0.05)]), 0.026, 5, n), 0, rock('stone', 0.95 * k), 0.012));
+      }
+      y += h;
+    }
+    const face = STUB.off - STUB.deep - 0.02;
+    const ragged = (y: number, z: number): number => noise3(z * 2.7, y * 2.5, w.side * 7) * 0.14 + noise3(z * 0.9, y * 0.9, w.side * 3) * 0.2;
+    l.push(lump((x, y, z) => smax(Math.abs(w.side * x - face - 0.06) - 0.09 - noise3(z * 3, y * 3, 1) * 0.01, Math.max(z - w.out + 0.42 + ragged(y, z), y - top(z) + 0.3 + ragged(y, z), 0.1 - y, 0.2 - z), 0.03), 0, clay(rock('lime', 0.98)), 0.02));
+    l.push(lump((x, y, z) => Math.min((Math.max((y - 0.98) * 1.4, (Math.abs(w.side * x - face) - 0.06) * 7) + 0.16 + rubbed(z, y, 8) * 0.55) * FAINT, 1), 0, clay(rock('madderDeep', 1.25)), 0, { dab: true }));
+    // What fell off the end of it, and has stayed there.
+    for (let i = 0; i < 7; i++) {
+      const k = 5000 + i + w.side * 60;
+      const at: P3 = [w.side * STUB.off + ((i % 3) - 1) * 0.46 + span(k, -0.1, 0.1), 0.05, w.out + 0.14 + Math.floor(i / 3) * 0.4 + span(k + 9, -0.1, 0.12)];
+      l.push(lump(worn(egg(at, [span(k + 1, 0.12, 0.25), span(k + 2, 0.1, 0.18), span(k + 3, 0.12, 0.19)], [0, i, 0]), 0.045, 6, k), 0, rock(i % 4 ? 'stone' : 'lime', span(k + 4, 0.62, 1.05)), 0.02));
+    }
+  }
+  // The chimney: a breast up the outside, and what still stands of it above the roof.
+  let n = 6100;
+  for (let y = 0; y < 6.15; ) {
+    const h = span(n++, 0.22, 0.36);
+    const up = y + h / 2;
+    // It draws in at the shoulders, where the upstairs begins.
+    const wide = up < 2.5 ? 0.78 : up < 3.1 ? 0.78 - (up - 2.5) * 0.5 : 0.48;
+    const [back, front] = up < 4.5 ? [-0.62, -0.1] : [-0.5, 0.22];
+    for (let x = -wide; x < wide - 0.05; ) {
+      const long = Math.min(span(n++, 0.3, 0.6), wide - x);
+      const cx = HEARTH + x + long / 2;
+      x += long;
+      // The weather side of the top went first.
+      if (up > 5.55 + 0.55 * (cx - HEARTH) + span(n++, -0.1, 0.1)) continue;
+      l.push(lump(worn(slab([cx, up, (back + front) / 2 + span(n++, -0.03, 0.03)], [long / 2 - 0.003, h / 2 - 0.004, (front - back) / 2 + span(n++, -0.03, 0.03)], 0.08, [span(n++, -0.05, 0.05), span(n++, -0.05, 0.05), span(n++, -0.05, 0.05)]), 0.026, 5, n), 0, rock('stone', 0.95 * span(n++, 0.62, 1.12)), 0.012));
+    }
+    y += h;
+  }
   // The hearth, and what went up the chimney and what didn't.
   l.push(lump(slab([HEARTH, 0.46, 0.4], [0.43, 0.52, 0.34], 0.05), 0, rock('black', 1.5), 0.02, { cut: true }));
   for (const m of [-1, 1]) l.push(lump(worn(slab([HEARTH + m * 0.56, 0.5, 0.36], [0.13, 0.52, 0.12], 0.04), 0.02, 5, m), 0, rock('stonePale', 0.82), 0.012));
@@ -96,6 +142,29 @@ export function gableWood(into: Skinned, plain: boolean): void {
   board(into, slope(-3.2), slope(-0.12), [0, 1, 0], 0.17, 0.12, dark, { plain, seed: 4, steps: 7 });
   board(into, slope(0.0), slope(1.35), [0, 1, 0], 0.17, 0.12, dark, { plain, seed: 9, steps: 4 });
   board(into, [1.32, 4.38, FACE + 0.06], [1.95, 3.42, FACE + 0.3], [1, 0.2, 0], 0.15, 0.1, dark, { plain, seed: 12, steps: 4 });
+  // The ridge pole and one purlin still reach out for the other end of the house. A rafter leans on the pair of them.
+  board(into, [-0.13, 5.0, 0.1], [-0.05, 4.9, 1.72], [1, 0, 0], 0.17, 0.17, oak, { plain, seed: 15, steps: 6 });
+  board(into, [-1.95, 4.0, 0.1], [-1.99, 3.93, 1.36], [1, 0, 0], 0.15, 0.15, dark, { plain, seed: 16, steps: 5 });
+  board(into, [1.72, 4.04, 0.1], [1.77, 3.97, 0.78], [1, 0, 0], 0.15, 0.15, dark, { plain, seed: 17, steps: 4 });
+  board(into, [-2.62, 3.72, 1.12], [-0.02, 5.16, 1.18], [0, 1, 0], 0.13, 0.1, oak, { plain, seed: 18, steps: 7 });
+  // And a scrap of the thatch, on what laths there are.
+  const roof = (x: number, up = 0): number => 3.3 + (1 - Math.abs(x + 0.15) / 3.6) * 2.0 + up;
+  for (let i = 0; i < 5; i++) {
+    const x = -0.45 - i * 0.44;
+    board(into, [x, roof(x), 0.24], [x - 0.02, roof(x) - 0.03, 1.3 + span(i + 80, -0.1, 0.3)], [1, 0, 0], 0.07, 0.03, grey, { plain, seed: i + 80, steps: 3 });
+  }
+  for (let i = 0; i < (plain ? 26 : 210); i++) {
+    const k = i + 900;
+    const u = hash(k);
+    // Thickest by the wall, where the wind couldn't get under it.
+    const z = 0.22 + 0.98 * hash(k + 1) ** 1.5;
+    const x = -0.3 - 2.15 * u;
+    const long = span(k + 2, 0.55, 1.05);
+    const lift = 0.05 + 0.13 * hash(k + 3) * (1.2 - z * 0.6);
+    const drop = z > 0.85 ? span(k + 4, 0, 0.28) : 0;
+    const [x1, z1] = [x - long * 0.86, z + span(k + 5, -0.1, 0.12)];
+    straw(into, [[x, roof(x, lift), z], [(x + x1) / 2, roof((x + x1) / 2, lift + 0.03), (z + z1) / 2], [x1, roof(x1, lift - drop), z1]], [0.5, 0.9, 0], plain ? 0.13 : 0.045, straws(i % 3 ? 'raffiaDark' : 'raffia', span(k + 6, 0.5, 0.95)), span(k + 7, 0.75, 1.15), { end: 0.4 });
+  }
   // What held the upstairs up: snapped off short, and two of them with a bit of floor still on.
   for (let i = 0; i < 9; i++) {
     const x = -2.95 + i * 0.73 + span(i, -0.05, 0.05);
