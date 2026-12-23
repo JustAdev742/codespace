@@ -113,6 +113,10 @@ export class Effects {
   spark(at: THREE.Vector3, along: THREE.Vector3, n: number, floor: number): void { const R = Math.random; for (let k = 0; k < n; ++k) { const v = new THREE.Vector3(along.x * (0.3 + 0.6 * R()) + (R() - 0.5) * 6, along.y + 1 + 4 * R(), along.z * (0.3 + 0.6 * R()) + (R() - 0.5) * 6); this.streaks.add(at.clone().add(new THREE.Vector3((R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3)), v, [9, 4.2 + 2 * R(), 1.1], 0.004 + 0.004 * R(), 0.25 + 0.55 * R(), 0.028, 1, floor); } }
   /** One hard knock: dust and grit from the point of impact. */
   impact(at: THREE.Vector3, vel: THREE.Vector3, dv: number): void { const R = Math.random, n = Math.min(26, dv * 2.4); for (let k = 0; k < n; ++k) { const v = new THREE.Vector3((R() - 0.5) * dv, R() * dv * 0.3, (R() - 0.5) * dv).addScaledVector(vel, 0.3); this.puffs.add(at, v, [0.62, 0.58, 0.53], 0.25 + 0.3 * R(), 1.4, 1.2 + R(), 0.24, 0.05); this.streaks.add(at, v.clone().multiplyScalar(1.6), [0.05, 0.05, 0.055], 0.006 + 0.012 * R(), 1 + R(), 0.01, 0, at.y - 0.5); } }
+  /** A window or lamp that shatters: crumbs of glass that keep the speed of the car. */
+  shatter(at: THREE.Vector3, vel: THREE.Vector3, size: number, floor: number): void {
+    const R = Math.random, n = Math.round(Math.min(110, 60 * size)); for (let k = 0; k < n; ++k) { const v = new THREE.Vector3((R() - 0.5) * 5, R() * 3.2 - 0.4, (R() - 0.5) * 5).addScaledVector(vel, 0.55 + 0.45 * R()), g = 0.55 + 0.6 * R(); this.streaks.add(at.clone().add(new THREE.Vector3((R() - 0.5) * size, (R() - 0.5) * size * 0.4, (R() - 0.5) * size)), v, [g * 0.86, g * 0.97, g], 0.0035 + 0.0045 * R(), 1.4 + 1.8 * R(), 0.006, 0, floor); }
+  }
   update(dt: number): void { this.puffs.update(dt, this.wind); this.streaks.update(dt); }
   afterRender(): void { this.marks.flushed(); }
   cut(): void { this.marks.cut(); this.puffs.clear(); this.streaks.clear(); }

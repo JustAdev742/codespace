@@ -15,7 +15,7 @@
  * kilograms, seconds, radians. A vehicle's forward is always +x, its up is the
  * world's up and its left is -z in three.js, +z in Babylon.js.
  */
-import { ABI, Info, State, Wheel } from './layout';
+import { ABI, Info, State, Wheel, Damage as DamageLayout } from './layout';
 
 export interface Vec3 { x: number; y: number; z: number }
 export interface Quat { x: number; y: number; z: number; w: number }
@@ -65,8 +65,24 @@ export interface VehicleInfo {
 }
 /** Triangles ready for a renderer, in your axes. `parts` are separate panels and materials of one index buffer. */
 export interface MeshData { positions: Float32Array; normals: Float32Array; uvs: Float32Array; indices: Uint32Array; parts: MeshPart[] }
-export const materials = ['paint', 'trim', 'glass', 'chrome', 'headlight', 'taillight', 'grille', 'interior', 'underbody', 'plate', 'indicator', 'frame'] as const;
-export interface MeshPart { name: string; panel: number; material: (typeof materials)[number]; firstVertex: number; vertexCount: number; firstIndex: number; indexCount: number }
+export const materials = ['paint', 'trim', 'glass', 'chrome', 'headlight', 'taillight', 'grille', 'interior', 'underbody', 'plate', 'indicator', 'frame', 'structure', 'engine'] as const;
+export const panels = ['shell', 'bonnet', 'boot', 'door-fl', 'door-fr', 'door-rl', 'door-rr', 'bumper-front', 'bumper-rear', 'fender-l', 'fender-r', 'quarter-l', 'quarter-r', 'roof', 'windscreen', 'rear-glass', 'glass-fl', 'glass-fr', 'glass-rl', 'glass-rr', 'headlight-l', 'headlight-r', 'taillight-l', 'taillight-r', 'mirror-l', 'mirror-r', 'cabin', 'bed'] as const;
+export type PanelName = (typeof panels)[number];
+export interface MeshPart { name: string; panel: PanelName; material: (typeof materials)[number]; firstVertex: number; vertexCount: number; firstIndex: number; indexCount: number }
+export interface Damage {
+  /** Panels that are hanging loose, glass and lamps that are broken, and panels that have been torn off. */
+  loose: PanelName[]; broken: PanelName[]; detached: PanelName[];
+  /** Energy absorbed by bending and tearing [J]. */
+  energy: number;
+  /** Hole in the radiator, 0 to 1, and the share of the coolant that is left. */
+  radiator: number; coolant: number;
+  /** 1 sound, 0 dead. */
+  engine: number;
+  /** Per wheel. */
+  shaftBroken: boolean[]; wheelOff: boolean[]; tirePunctured: boolean[];
+  /** Drag area in the present shape [m^2]. */
+  dragArea: number;
+}
 export interface RayHit { fraction: number; point: Vec3; normal: Vec3; surface: SurfaceName }
 export interface BodyOptions { shape: 'box' | 'sphere' | 'cylinder'; halfExtents?: Vec3; radius?: number; halfHeight?: number; mass: number; friction?: number; surface?: SurfaceName }
 
@@ -116,6 +132,7 @@ export class World {
   readonly vehicles: Vehicle[] = [];
   readonly bodies: Body[] = [];
   private readonly scratch: number;
+  /** @internal */ get axesId(): number { return this.frame.axes === 'z-up' ? 0 : this.frame.axes === 'y-up' ? 1 : 2; }
   private types = new Map<string, number>();
   private ids = 0; private states = 0; private capacity = 0;
 
@@ -131,7 +148,7 @@ export class World {
   /** @internal */ f3(v: Vec3, slot = 0): number { const p = this.scratch + slot * 32, a = this.frame.toCore(v); this.m.HEAPF32.set(a, p >> 2); return p; }
   /** @internal */ q(v: Quat, slot = 0): number { const p = this.scratch + slot * 32; this.m.HEAPF32.set(this.frame.quatToCore(v), p >> 2); return p; }
   /** @internal */ at(slot: number): number { return this.scratch + slot * 32; }
-  private copyIn(a: ArrayLike<number>, kind: 'f' | 'i' | 'b'): number {
+  /** @internal */ copyIn(a: ArrayLike<number>, kind: 'f' | 'i' | 'b'): number {
     const p = this.m._malloc(a.length * (kind === 'b' ? 1 : 4));
     if (kind === 'f') this.m.HEAPF32.set(a, p >> 2); else if (kind === 'i') this.m.HEAP32.set(a, p >> 2); else this.m.HEAPU8.set(a, p);
     return p;
@@ -200,12 +217,13 @@ export class World {
     this.m._shw_get_states(this.ptr, this.ids, n, this.states);
     for (let i = 0; i < n; ++i) this.vehicles[i].read(this.states + i * State.size);
   }
+  /** @internal Counts restores and placements, after which a shape number can mean another shape. */ epoch = 0;
   get time(): number { return this.m._sh_world_time(this.ptr); }
   /** State hash: identical inputs give the same value on every platform. */
   hash(): string { const h = (x: number) => (x >>> 0).toString(16).padStart(8, '0'); return h(this.m._shw_hash_hi(this.ptr)) + h(this.m._shw_hash_lo(this.ptr)); }
   /** Copies the whole state, for rollback or replay. Pass the previous array to reuse it. */
   save(into?: Uint8Array): Uint8Array { const n = this.m._sh_world_snapshot_size(this.ptr), p = this.m._malloc(n); this.m._sh_world_save(this.ptr, p); const out = into && into.length === n ? into : new Uint8Array(n); out.set(this.m.HEAPU8.subarray(p, p + n)); this.m._free(p); return out; }
-  restore(state: Uint8Array): void { const p = this.m._malloc(state.length); this.m.HEAPU8.set(state, p); const ok = this.m._sh_world_restore(this.ptr, p); this.m._free(p); if (!ok) throw new Error('restore: this snapshot was taken with different vehicles or bodies'); this.refresh(); }
+  restore(state: Uint8Array): void { const p = this.m._malloc(state.length); this.m.HEAPU8.set(state, p); const ok = this.m._sh_world_restore(this.ptr, p); ++this.epoch; this.m._free(p); if (!ok) throw new Error('restore: this snapshot was taken with different vehicles or bodies'); this.refresh(); }
   raycast(from: Vec3, to: Vec3): RayHit | null {
     const f = this.d3(from, 0), d = this.f3({ x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }, 1), o = this.at(2);
     if (!this.m._sh_world_raycast(this.ptr, f, d, o, o + 4, o + 16)) return null;
@@ -214,7 +232,7 @@ export class World {
   /** @internal */ mesh(p: number): MeshData {
     const I = this.m.HEAP32, b = p >> 2, nv = I[b + 5], ni = I[b + 6], np = I[b + 7], uv = I[b + 2] >> 2;
     const vecs = (a: number) => { const s = this.m.HEAPF32.subarray(a >> 2, (a >> 2) + 3 * nv), o = new Float32Array(3 * nv), t = v3(); for (let i = 0; i < 3 * nv; i += 3) { this.frame.fromCore(t, s[i], s[i + 1], s[i + 2]); o[i] = t.x; o[i + 1] = t.y; o[i + 2] = t.z; } return o; };
-    const parts: MeshPart[] = []; for (let i = 0; i < np; ++i) { const q = I[b + 4] + i * 44, k = (q + 20) >> 2; parts.push({ name: this.cstr(q), panel: I[k], material: materials[I[k + 1]], firstVertex: I[k + 2], vertexCount: I[k + 3], firstIndex: I[k + 4], indexCount: I[k + 5] }); }
+    const parts: MeshPart[] = []; for (let i = 0; i < np; ++i) { const q = I[b + 4] + i * 44, k = (q + 20) >> 2; parts.push({ name: this.cstr(q), panel: panels[I[k]], material: materials[I[k + 1]], firstVertex: I[k + 2], vertexCount: I[k + 3], firstIndex: I[k + 4], indexCount: I[k + 5] }); }
     return { positions: vecs(I[b]), normals: vecs(I[b + 1]), uvs: this.m.HEAPF32.slice(uv, uv + 2 * nv), indices: Uint32Array.from(I.subarray(I[b + 3] >> 2, (I[b + 3] >> 2) + ni)), parts };
   }
   /** @internal */ cstr(p: number): string { const H = this.m.HEAPU8; let e = p; while (H[e]) ++e; return dec.decode(H.slice(p, e)); }
@@ -251,17 +269,42 @@ export class Vehicle {
   absActive = false; tractionActive = false; stabilityActive = false; engineRunning = false;
   /** Body contact force [N] and where it acts, for sparks and sound. */
   contactForce = 0; readonly contactPoint = v3();
+  /** Changes whenever the car is bent, dented, torn or repaired; 0 while it is as built. */
+  shape = 0;
+  /** Parts of the body are moving on their own at the moment. */
+  movingParts = false;
   readonly wheels: WheelState[] = [];
 
   /** @internal */ constructor(private readonly w: World, /** @internal */ readonly id: number, private readonly type: number, readonly info: VehicleInfo) {
     for (let i = 0; i < info.wheels; ++i) this.wheels.push({ position: v3(), rotation: q4(), load: 0, forceLong: 0, forceLat: 0, aligningTorque: 0, slipRatio: 0, slipAngle: 0, slideSpeed: 0, slidePower: 0, spin: 0, suspension: 0, contact: v3(), normal: v3(), treadTemp: 0, coreTemp: 0, pressure: 0, wear: 0, brakeTemp: 0, onGround: false, surface: 'asphalt', flat: false });
   }
   /** Puts the car somewhere, undamaged, optionally already moving. */
-  place(position: Vec3, rotation: Quat = q4(), velocity: Vec3 = v3()): void { const w = this.w; w.m._sh_vehicle_place(w.ptr, this.id, w.d3(position, 0), w.q(rotation, 1), w.f3(velocity, 2)); w.refresh(); }
+  place(position: Vec3, rotation: Quat = q4(), velocity: Vec3 = v3()): void { const w = this.w; w.m._sh_vehicle_place(w.ptr, this.id, w.d3(position, 0), w.q(rotation, 1), w.f3(velocity, 2)); ++w.epoch; w.refresh(); }
   /** A generated body to render if you have no car model. Vertices are relative to `position`/`rotation`. */
   bodyMesh(): MeshData { const m = this.w.m, p = this.w.at(0); m._sh_vehicle_type_body_mesh(this.type, p); return this.w.mesh(p); }
   /** The generated wheel. Its axle is the car's left-right axis with the outside face to the left. */
   wheelMesh(wheel: number): MeshData { const m = this.w.m, p = this.w.at(0); m._sh_vehicle_type_wheel_mesh(this.type, wheel, p); return this.w.mesh(p); }
+  /** What is broken. Cheap, but there is no need to ask unless `shape` has changed. */
+  damage(): Damage {
+    const w = this.w, m = w.m, p = w.at(0); m._sh_vehicle_get_damage(w.ptr, this.id, p); const D = DamageLayout, f = (o: number) => m.HEAPF32[(p + o) >> 2], bits = (o: number) => { const b = m.HEAPU32[(p + o) >> 2]; return this.wheels.map((_, i) => !!(b >> i & 1)); };
+    const d: Damage = { loose: [], broken: [], detached: [], energy: f(D.energy), radiator: f(D.radiator), coolant: f(D.coolant), engine: f(D.engine), shaftBroken: bits(D.shafts), wheelOff: bits(D.wheels), tirePunctured: bits(D.tires), dragArea: f(D.drag_area) };
+    panels.forEach((name, i) => { const s = m.HEAPU8[p + D.panel + i]; if (s === 2) d.detached.push(name); else if (s === 1) (/glass|light|windscreen/.test(name) ? d.broken : d.loose).push(name); }); return d;
+  }
+  /** The generated body, ready to be bent with the car. */
+  deformBody(): DeformingMesh { const w = this.w, b = this.bodyMesh(); return new DeformingMesh(w, this, w.m._sh_fit_body(w.ptr, this.type, w.axesId), b.positions, b.normals, b.indices); }
+  /**
+   * Your own car model, ready to be bent with the car. Vertices are relative to `position`/`rotation`. `panels` says which part
+   * of the car each vertex belongs to; without it that is found from the shape of the generated body.
+   */
+  deform(mesh: { positions: ArrayLike<number>; indices: ArrayLike<number>; panels?: ArrayLike<PanelName | null> }): DeformingMesh {
+    const w = this.w, n = mesh.positions.length / 3, own = Float32Array.from(mesh.positions), idx = Uint32Array.from(mesh.indices), flipped = Int32Array.from(idx);
+    if (w.frame.axes === 'y-up-left') for (let i = 0; i + 2 < idx.length; i += 3) { flipped[i + 1] = idx[i + 2]; flipped[i + 2] = idx[i + 1]; }
+    const core = new Float32Array(own.length); for (let i = 0; i + 2 < own.length; i += 3) core.set(w.frame.toCore({ x: own[i], y: own[i + 1], z: own[i + 2] }), i);
+    const pv = w.copyIn(core, 'f'), pi = w.copyIn(flipped, 'i'), pp = mesh.panels ? w.copyIn(Array.from(mesh.panels, x => (x ? panels.indexOf(x) : -1)), 'i') : 0;
+    const f = (w.m._sh_fit_mesh as (...a: number[]) => number)(w.ptr, this.type, w.axesId, pv, n, pi, idx.length / 3, pp); w.m._free(pv); w.m._free(pi); if (pp) w.m._free(pp);
+    if (!f) throw new Error('deform: the mesh is empty, or an index or a panel is out of range');
+    const d = new DeformingMesh(w, this, f, own, new Float32Array(own.length), idx); d.update(1, true); return d;
+  }
   remove(): void { const w = this.w, i = w.vehicles.indexOf(this); if (i < 0) return; w.vehicles.splice(i, 1); w.m._sh_vehicle_destroy(w.ptr, this.id); }
   /** @internal */ send(): void {
     const c = this.controls, a = this.assists, w = this.w, p = w.at(0), F = w.m.HEAPF32, I = w.m.HEAP32, i = p >> 2;
@@ -279,7 +322,7 @@ export class Vehicle {
     this.steer = f(S.steer); this.steeringTorque = f(S.steering_torque); this.engineSpeed = f(S.engine_speed); this.engineTorque = f(S.engine_torque); this.enginePower = f(S.engine_power);
     this.throttle = f(S.throttle); this.brake = f(S.brake); this.clutch = f(S.clutch); this.boost = f(S.boost); this.coolantTemp = f(S.coolant_temp); this.engineHealth = f(S.engine_health); this.battery = f(S.battery);
     this.gear = n(S.gear); this.absActive = !!n(S.abs_active); this.tractionActive = !!n(S.traction_active); this.stabilityActive = !!n(S.stability_active); this.engineRunning = !!n(S.engine_running);
-    this.contactForce = f(S.contact_force); vec(this.contactPoint, p + S.contact_point); this.contactPoint.x += this.position.x; this.contactPoint.y += this.position.y; this.contactPoint.z += this.position.z;
+    this.contactForce = f(S.contact_force); vec(this.contactPoint, p + S.contact_point); this.contactPoint.x += this.position.x; this.contactPoint.y += this.position.y; this.contactPoint.z += this.position.z; this.shape = n(S.shape) >>> 0; this.movingParts = !!n(S.moving_parts);
     for (let i = 0; i < this.wheels.length; ++i) {
       const k = this.wheels[i], b = p + S.wheel + i * Wheel.size, g = (o: number) => F[(b + o) >> 2], u = (o: number) => I[(b + o) >> 2], e = (b + Wheel.pose) >> 3, r = (b + Wheel.pose + 24) >> 2;
       fr.fromCore(k.position, D[e], D[e + 1], D[e + 2]); fr.quatFromCore(k.rotation, F[r], F[r + 1], F[r + 2], F[r + 3]);
@@ -290,6 +333,26 @@ export class Vehicle {
       k.onGround = !!u(Wheel.on_ground); k.surface = surfaces[u(Wheel.surface)]; k.flat = !!u(Wheel.flat);
     }
   }
+}
+
+/**
+ * A mesh that follows the structure of its car: dents, creases, hanging doors, torn-off bumpers. Upload `positions` and
+ * `normals` whenever `update` returns something but 'same', and `indices` when it returns 'torn': triangles across a tear and
+ * those of a shattered window have become empty.
+ */
+export class DeformingMesh {
+  private shape = 0; private epoch = -1; private block = 0; private moving = false;
+  /** @internal */ constructor(private readonly w: World, private readonly vehicle: Vehicle, private fit: number, readonly positions: Float32Array, readonly normals: Float32Array, readonly indices: Uint32Array) {}
+  /** `blend` 0 to 1 picks the moment between the last two steps, or within the last stepFixed(); by default the one that `position` shows. */
+  update(blend = -1, force = false): 'same' | 'moved' | 'torn' {
+    const v = this.vehicle, w = this.w, m = w.m; if (!this.fit) return 'same';
+    if (!force && this.shape === v.shape && this.epoch === w.epoch && !v.movingParts && !this.moving) return 'same';
+    this.moving = v.movingParts || this.shape !== v.shape; this.shape = v.shape; this.epoch = w.epoch;       // once more after it has come to rest
+    const nv = this.positions.length, ni = this.indices.length; this.block ||= m._malloc(4 * (2 * nv + ni)); const p = this.block, n = p + 4 * nv, i = n + 4 * nv;
+    const torn = m._sh_vehicle_deform(w.ptr, v.id, this.fit, blend, p, n, i); this.positions.set(m.HEAPF32.subarray(p >> 2, (p >> 2) + nv)); this.normals.set(m.HEAPF32.subarray(n >> 2, (n >> 2) + nv));
+    if (!torn && !force) return 'moved'; this.indices.set(m.HEAPU32.subarray(i >> 2, (i >> 2) + ni)); return 'torn';
+  }
+  dispose(): void { if (!this.fit) return; this.w.m._sh_fit_destroy(this.w.ptr, this.fit); if (this.block) this.w.m._free(this.block); this.fit = this.block = 0; }
 }
 
 /** A moving object that belongs to your physics engine. Push its pose in, take the car's impulses out. */

@@ -77,6 +77,7 @@ async function main(): Promise<void> {
   setCar(menu.state.car); go(menu.state.place); setMenu(!query.has('drive')); if (query.has('drive')) { rig.mode = 'chase'; rig.cut(); }
   // A sudden change of velocity within one tick is a hit: it knocks the camera, sounds and throws grit.
   session.onTick = () => { for (const e of session.entries) { const v = e.vehicle, now = new THREE.Vector3(v.velocity.x, v.velocity.y, v.velocity.z), last = before.get(e); if (last && v.contactForce > 0) { const dv = now.distanceTo(last), age = (hits.get(e) ?? 0); if (dv > 0.35 && session.world.time - age > 0.09) { hits.set(e, session.world.time); if (e === player) { rig.hit(dv * 3); input.rumble(dv / 2, 0.3); } sound.hit(v, dv * 4); effects.impact(new THREE.Vector3(v.contactPoint.x, v.contactPoint.y, v.contactPoint.z), last, Math.min(12, dv * 4)); } } before.set(e, now); } };
+  session.onBreak = (e, at, _panel, size) => { const v = e.vehicle; effects.shatter(at, new THREE.Vector3(v.velocity.x, v.velocity.y, v.velocity.z), size, v.position.y + 0.01); };
   const hits = new Map<Entry, number>(), eyeRight = new THREE.Vector3(); let last = performance.now(), wall = 0;
   const frame = (dt: number, draw = true) => {
     wall += dt; const v = player.vehicle; rate += (wantRate - rate) * Math.min(1, 9 * dt); if (Math.abs(rate - wantRate) < 0.005) rate = wantRate; const paused = document.hidden;

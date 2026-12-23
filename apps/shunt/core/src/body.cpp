@@ -407,6 +407,24 @@ struct Builder {
   }
 
   // What shows when panels are gone: box-section members, engine and radiator, carried by the nodes they stand for.
+  // The frame is laid out through the middle of pillars, sills and rails; its members are drawn just inside the skin.
+  void tuck(int from) {
+    BodyMesh& B = o.m; Array<v3> n(B.pos.al); n.resize(from); for (auto& q : n) q = {0, 0, 0}; constexpr int kBins = 96; const float cell = 0.1f, x0 = m.boundsLo.x - 0.2f;
+    Array<int32_t> next(B.pos.al); next.resize(from); int head[kBins]; for (int& q : head) q = -1;
+    for (const BodyPart& p : B.part) if (p.v0 < from && p.panel != kCabin && p.panel != kMirrorL && p.panel != kMirrorR && p.material != kInterior && p.material != kUnderbody) {
+      for (int i = p.i0; i < p.i0 + p.ni; i += 3) { const int a = B.idx[i], b = B.idx[i + 1], c = B.idx[i + 2]; const v3 f = cross(B.pos[b] - B.pos[a], B.pos[c] - B.pos[a]); n[a] += f; n[b] += f; n[c] += f; }
+      for (int i = p.v0; i < p.v0 + p.nv; ++i) { const int q = maxi(0, mini((int)((B.pos[i].x - x0) / cell), kBins - 1)); next[i] = head[q]; head[q] = i; }
+    }
+    for (int pass = 0; pass < 3; ++pass) for (int r = from; r + 8 <= B.pos.n; r += 8) {
+      float most = 0; v3 way{0, 0, 0};
+      for (int k = 0; k < 8; k += 2) {
+        const v3 p = B.pos[r + k]; const int q = (int)((p.x - x0) / cell); float best = sq(0.16f); int s1 = -1;
+        for (int b = maxi(q - 1, 0); b <= mini(q + 1, kBins - 1); ++b) for (int i = head[b]; i >= 0; i = next[i]) { const float d = len2(B.pos[i] - p); if (d < best) { best = d; s1 = i; } }
+        if (s1 < 0) continue; const v3 u = norm(n[s1], {0, 0, 0}); const float over = dot(p - B.pos[s1], u) + 0.014f; if (over > most) { most = over; way = u; }
+      }
+      if (most > 0) for (int k = 0; k < 8; ++k) B.pos[r + k] -= way * most;
+    }
+  }
   void structure() {
     const Structure& F = m.frame; auto body = [&](int i) { return F.nodes[i].kind == kNodeBody || F.nodes[i].kind == kNodeBumper; };
     o.begin("members", kShell, kStructure);
@@ -419,7 +437,7 @@ struct Builder {
       }
       for (int j = 0; j < rings; ++j) for (int k = 0; k < 8; k += 2) { const int p = base + j * 8 + k, q = p + 1; o.quad(p, p + 8, q + 8, q); }
     }
-    o.end();
+    if (o.end()) tuck(o.m.part[o.m.part.n - 1].v0);
     if (m.engineNode >= 0 && s.engineKind != 2) {
       const int n = m.engineNode; const v3 p = F.nodes[n].x; const float q = 0.9f * fpow(maxf(F.nodes[n].m, 60.0f) / 170, 1 / 3.0f); const bool across = s.transverse; o.bone = {(int16_t)n, (int16_t)n, 0};
       auto put = [&](v3 c, v3 h) { if (across) { std::swap(c.x, c.y); std::swap(h.x, h.y); } o.box(p + c * q, h * q); };

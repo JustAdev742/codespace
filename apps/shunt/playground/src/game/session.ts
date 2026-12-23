@@ -29,6 +29,8 @@ export class Session {
   /** Milliseconds of CPU the physics used in the last frame, and simulated seconds in it. */
   cost = 0; simulated = 0;
   onTick: (() => void) | null = null;
+  /** A window or lamp of a car has just broken. */
+  onBreak: ((e: Entry, at: THREE.Vector3, panel: string, size: number) => void) | null = null;
 
   constructor(shunt: Shunt, readonly scene: THREE.Scene, readonly ground: Ground) { this.world = shunt.createWorld({ stepHz: STEP_HZ, maxVehicles: 32 }); ground.addTo(this.world); }
   async init(): Promise<void> { this.props = await Props.create(this.world, this.ground, TICK); this.scene.add(this.props.group); }
@@ -36,11 +38,12 @@ export class Session {
   addCar(id: string, spawn: Spawn, paint?: number): Entry {
     const choice = cars.find(c => c.id === id)!, vehicle = this.world.addVehicle(vehicleFile(id));
     const view = new CarView(vehicle, { paint: paint ?? choice.paint, metal: choice.metal, rim: choice.rim }).addTo(this.scene), e = { choice, vehicle, view, home: spawn };
-    this.entries.push(e); this.place(e, spawn); this.forget(); return e;
+    this.entries.push(e); this.watch(e); this.place(e, spawn); this.forget(); return e;
   }
   removeCar(e: Entry): void { this.entries.splice(this.entries.indexOf(e), 1); e.view.remove(); e.vehicle.remove(); this.forget(); }
   /** Gives an entry another vehicle, e.g. the same car with a changed file. */
-  swap(e: Entry, v: Vehicle): void { const paint = e.view.livery; e.view.remove(); e.vehicle.remove(); e.vehicle = v; e.view = new CarView(v, paint).addTo(this.scene); this.forget(); }
+  swap(e: Entry, v: Vehicle): void { const paint = e.view.livery; e.view.remove(); e.vehicle.remove(); e.vehicle = v; e.view = new CarView(v, paint).addTo(this.scene); this.watch(e); this.forget(); }
+  private watch(e: Entry): void { e.view.onBreak = (at, panel, size) => this.onBreak?.(e, at, panel, size); }
   /** Puts a car on the ground at a spawn point, undamaged and rolling at the spawn speed. */
   place(e: Entry, s: Spawn): void {
     const from = 60, hit = this.world.raycast({ x: s.x, y: from, z: s.z }, { x: s.x, y: -40, z: s.z }), y = hit ? hit.point.y : 0;
