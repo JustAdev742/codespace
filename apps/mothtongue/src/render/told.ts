@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE, BONES } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
+import { blocked } from '../sim/glimpse.ts';
 import { mightOf } from '../sim/powers.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
 import { looms, out as clearOut, sideOf } from '../game/loom.ts';
@@ -42,6 +43,9 @@ const RAISED = [0.6, 0.1, 0.12, 0.02, -0.2, 0.05] as const;
 export const BEHIND = 2.4;
 const PORTRAIT = 4.1;
 
+/** How long the crows are in the air when they all go somewhere else at once. */
+const BURST = 0.4;
+
 /** How long before somebody stops believing it their share of the thread begins to go. */
 const WEARS = 3.5;
 /**
@@ -73,6 +77,8 @@ interface Bird {
   q: THREE.Quaternion;
   air: number;
   flap: number;
+  /** All of them going somewhere at once draw themselves in. */
+  big: number;
   /** Out on an errand: where to, and how long ago it left. */
   go: { x: number; y: number; z: number; t: number; far: number } | null;
 }
@@ -165,7 +171,7 @@ export class Told {
     // Only the player is there to see it go.
     this.yarns.mesh.layers.set(1);
     this.group.add(this.yarns.mesh);
-    this.flock = Array.from({ length: FLOCK }, () => ({ p: new V(), v: new V(), q: new Q(), air: 1, flap: 0, go: null }));
+    this.flock = Array.from({ length: FLOCK }, () => ({ p: new V(), v: new V(), q: new Q(), air: 1, flap: 0, big: 1, go: null }));
   }
 
   /** A joint, where it was made. */
@@ -520,6 +526,7 @@ export class Told {
     const t = this.clock;
     const burst = h.state === 'burst';
     this.hidden = burst ? 1 : 0;
+    if (burst) (this.forms.crows[1] as Embroidery).group.visible = false;
     const home = new V();
     const nose = new V();
     const out = new V();
@@ -535,24 +542,26 @@ export class Told {
         out.set(...perch.up).transformDirection(on);
         open = perch.open;
       } else {
-        // The rest climb away over her head, round and round, as if she were the bottom of a tree of them.
+        // The rest climb away over her head, round and round, as if she were the bottom of a tree of them. None of
+        // them as low as her shoulders, or there would be nobody in the middle of it to look at.
         const k = (i - PERCHES.length) / (FLOCK - PERCHES.length);
         const up = (k + t * 0.045) % 1;
-        const w = up * 13 + t * 1.9 + hash(i) * 0.5;
-        const r = lerp(1.15, 1.75, up) + 0.16 * Math.sin(t * 1.3 + i * 2.1);
-        home.set(h.pos.x + Math.sin(w) * r, h.pos.y + lerp(0.75, 4.1, up) + 0.14 * Math.sin(t * 2.3 + i * 1.7), h.pos.z + Math.cos(w) * r);
+        const w = up * 11 + t * 1.9 + hash(i) * 0.3;
+        const r = lerp(0.95, 2.0, up) + 0.12 * Math.sin(t * 1.3 + i * 2.1);
+        home.set(h.pos.x + Math.sin(w) * r, h.pos.y + lerp(1.95, 4.5, up) + 0.12 * Math.sin(t * 2.3 + i * 1.7), h.pos.z + Math.cos(w) * r);
         nose.set(Math.cos(w), 0.18, -Math.sin(w));
         out.set(-Math.sin(w) * 0.5, 1, -Math.cos(w) * 0.5);
       }
       const before = b.p.clone();
       let settle = 0;
       if (burst) {
-        // Every which way at once, and all of it going where she is going.
-        const w = t * (9 + 4 * hash(i)) + hash(i + 3) * 6.28;
-        const lag = (hash(i + 7) - 0.5) * 2.6 * hump(h.st, 0, 0.4);
-        const wide = 0.35 + 1.15 * hump(h.st, 0, 0.42) * (0.4 + hash(i + 11));
-        home.set(h.pos.x + f.x * lag + Math.cos(w) * wide, h.pos.y + 1.1 + Math.sin(w * 0.8) * wide * 0.7, h.pos.z + f.z * lag + Math.sin(w) * wide);
-        b.p.lerp(home, 1 - Math.exp(-dt * 22));
+        // Out like a thrown handful, all of it going where she is going, and in again when it gets there.
+        const w = i * 2.4;
+        const apart = 1 - ramp(h.st, BURST * 0.5, BURST);
+        const wide = 0.2 + 2.9 * apart * Math.sqrt((i + 0.6) / FLOCK);
+        const lag = (0.4 - 3.2 * hash(i + 7)) * apart;
+        home.set(h.pos.x + f.x * lag - f.z * Math.cos(w) * wide, h.pos.y + 1.3 + 0.5 * apart + Math.sin(w) * wide * 0.56, h.pos.z + f.z * lag + f.x * Math.cos(w) * wide);
+        b.p.lerp(home, 1 - Math.exp(-dt * 30));
         b.air = 1;
         b.go = null;
       } else if (b.go) {
@@ -567,7 +576,7 @@ export class Told {
         b.air = 1;
       } else {
         const far = b.p.distanceTo(home);
-        const hurry = far > 0.5 || !perch ? 9 : 26;
+        const hurry = far > 0.5 || !perch ? 9 : 60;
         b.p.lerp(home, 1 - Math.exp(-dt * hurry));
         // Held on by habit; one lifts off now and then and thinks better of it.
         const itch = Math.max(0, noise3(t * 0.8 + i * 3.1, i, 4) - 0.52) * 3;
@@ -584,10 +593,11 @@ export class Told {
       u.crossVectors(z, x);
       m.makeBasis(x, u, z);
       b.q.slerp(new Q().setFromRotationMatrix(m), 1 - Math.exp(-dt * 20));
-      const size = (perch ? 1.06 : 1.0) + 0.2 * hash(i + 31);
+      b.big += ((burst ? 0.74 : 1) - b.big) * (1 - Math.exp(-dt * 14));
+      const size = ((perch ? 1.06 : 1.0) + 0.2 * hash(i + 31)) * b.big;
       const body = this.bird.at(i * 3).compose(b.p, b.q, new V(size, size, size));
       b.flap += dt * lerp(4, perch ? 46 : 30, b.air);
-      const beat = Math.sin(b.flap + i) * (0.25 + 0.75 * b.air) * b.air;
+      const beat = Math.sin(b.flap + i * 1.7) * (0.25 + 0.6 * b.air) * b.air + 0.12 * b.air;
       const e = new THREE.Euler(0, 0, 0, 'YZX');
       // Holding on is mostly a matter of holding out your wings.
       const still = 1 - b.air;
@@ -625,6 +635,8 @@ export class Told {
         // Its hem is a third as wide as it is high, and more when it bends.
         const past = Math.abs(wrap(yawTo(eye, p) - this.view)) - Math.atan2(this.giantSize * 0.5, off);
         if (off < this.back + 0.5) cost += 6 * clamp(0.25 - past, 0, 0.5);
+        // Nor does it hit people through a wall.
+        if (blocked(world.solids, p.x, h.pos.y + 3, p.z, b.x, h.pos.y + 1.2, b.z, null)) cost += 1.4;
         if (cost < least) [least, best] = [cost, yaw];
       }
     return best;

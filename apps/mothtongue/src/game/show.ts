@@ -540,7 +540,7 @@ export class Show {
     fade(scythes, world.solids.some((s) => s.id === 'scythes') ? rackClear(this.cam.position, h.pos) : 9);
     const t = this.told[0];
     const big = t?.towering;
-    fade(house, houseClear(this.cam.position, h.pos, t && big ? { ...big, x: t.giantNow.x, z: t.giantNow.z } : null));
+    fade(house, houseClear(this.cam.position, h.pos, t && big ? { ...big, x: t.giantNow.x, z: t.giantNow.z } : null, t?.landing));
   }
 
   /** Somebody standing between the camera and her gets holes in them. */

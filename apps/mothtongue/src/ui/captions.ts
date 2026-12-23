@@ -36,6 +36,8 @@ interface Caption {
   x: number;
   y: number;
   place: Place | null;
+  /** All of it, face and all, where it is going to be. */
+  box: Rect | null;
   /** When it was last put somewhere. */
   since: number;
   /** How much of the face has been sewn on, and at which end. */
@@ -161,7 +163,7 @@ export class Captions {
     const spare = up.filter((c) => c.on === 'tape' || loud || c.t > 1.2).sort((a, b) => b.t / b.life - a.t / a.life);
     const go = spare.slice(0, Math.max(0, spare.length - most));
     for (const c of go) c.life = Math.max(c.t, 0) + 0.12;
-    this.list.push({ who, how, on, el, face: null, seed, line, w, h, t: go.length ? -0.1 : 0, life: (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, place: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : ((seed * 37) % 100) / 100 - 0.5 });
+    this.list.push({ who, how, on, el, face: null, seed, line, w, h, t: go.length ? -0.1 : 0, life: (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, place: null, box: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : ((seed * 37) % 100) / 100 - 0.5 });
   }
 
   /** Somebody who has only just turned up may have started talking before anybody had a look at them. */
@@ -186,6 +188,8 @@ export class Captions {
   }
 
   private whom: number | null = null;
+  /** In a picture that has been set up there is nothing to miss, and words belong next to whoever says them. */
+  calm = false;
 
   /** While one person is being looked at, theirs are the only words worth reading. */
   only(who: number | null): void {
@@ -233,7 +237,7 @@ export class Captions {
         if (u > 0) n += 0.35 + 2 * u;
       }
       // Nobody came to look at the words.
-      if (this.whom === null) n += (c.on === 'tape' ? 0.5 : 0.35) * under(all, { l: W * 0.34, r: W * 0.66, t: H * 0.3, b: H * 0.9 });
+      if (this.whom === null && !this.calm) n += (c.on === 'tape' ? 0.5 : 0.35) * under(all, { l: W * 0.34, r: W * 0.66, t: H * 0.3, b: H * 0.9 });
     }
     n += 0.2 * Math.min(2, poles.filter((f) => under(f, all) > 0).length);
     if (p.kind === 'near' && s) {
@@ -259,7 +263,8 @@ export class Captions {
     return n;
   }
 
-  private choose(c: Caption, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[]): Place {
+  /** `others` are words that are up already, and that would have to get out of the way. */
+  private choose(c: Caption, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[], others: readonly Rect[]): Place {
     const [W, H] = [innerWidth, innerHeight];
     const [w, h] = [c.w * size, c.h * size];
     const tries: Place[] = [];
@@ -278,7 +283,11 @@ export class Captions {
     let best = tries[0] ?? { kind: 'top', x: W / 2, y: H * 0.3, face: 0 as const };
     let least = Infinity;
     for (const p of tries) {
-      const n = this.cost(c, p, s, size, full, her, poles);
+      let n = this.cost(c, p, s, size, full, her, poles);
+      if (n < least && others.length) {
+        const { all } = this.lie(c, p, s, size);
+        if (others.some((o) => under(all, o) > 0)) n += 0.6;
+      }
       if (n < least) [least, best] = [n, p];
     }
     return best;
@@ -295,8 +304,9 @@ export class Captions {
     }
     // Whoever is worth hearing gets the room first, and after that whoever spoke first.
     const order = [...this.list].sort((a, b) => Number(a.on === 'tape') - Number(b.on === 'tape'));
-    for (const c of order) {
+    for (const [i, c] of order.entries()) {
       if ((this.whom !== null && c.who !== this.whom) || c.t < 0) {
+        c.box = null;
         c.el.style.opacity = '0';
         for (const l of c.line) l.setAttribute('opacity', '0');
         continue;
@@ -304,18 +314,22 @@ export class Captions {
       const s = at(c.who);
       this.sew(c);
       const size = c.on === 'tape' && c.how !== 'hero' && s && !s.behind ? within(1.16 - s.far / 48, 0.8, 1) : 1;
+      const others = order.slice(i + 1).flatMap((o) => (o.box ? [o.box] : []));
       if (c.place) {
         const lost = c.place.kind === 'near' && (!s || s.behind);
-        if (lost || (c.t - c.since > 0.3 && this.cost(c, c.place, s, size, full, her, sharp) > 0.62)) {
-          const to = this.choose(c, s, size, full, her, sharp);
-          if (lost || this.cost(c, to, s, size, full, her, sharp) < this.cost(c, c.place, s, size, full, her, sharp) - 0.2) c.place = to;
+        const now = this.cost(c, c.place, s, size, full, her, sharp);
+        // Somebody else's words have just been put down on top of them, or it has been a bad place for a while.
+        if (lost || now === Infinity || (c.t - c.since > 0.3 && now > 0.62)) {
+          const to = this.choose(c, s, size, full, her, sharp, others);
+          if (lost || this.cost(c, to, s, size, full, her, sharp) < now - 0.2) c.place = to;
           c.since = c.t;
         }
       } else {
-        c.place = this.choose(c, s, size, full, her, sharp);
+        c.place = this.choose(c, s, size, full, her, sharp, others);
         c.since = c.t;
       }
       const p = this.lie(c, c.place, s, size);
+      c.box = p.all;
       full.push(p.all);
       const near = c.place.kind === 'near' && s && !s.behind;
       if (c.place.face) c.end = c.place.face;

@@ -43,6 +43,19 @@ A box is ticked only when its check has passed.
   - [x] Every shout shows its reason: the thing she is taken for is behind her in the picture every time (over 24 nights it overlaps her in all of them, up from 17% for the fire), and whoever shouts turns his face to us
   - [x] Who is speaking: yarn from the words to the mouth, two strips of cloth at most, and the plain truth painted on a black-edged board
   - [x] Gold knots: a bow and a small stitched picture of the lie over each one, and running stitch round the real thing. Were loose ends that looked like garden sprinklers.
+  - [x] The giant is her: her coat, hood, laces and own face, joined to her at the heels, and never standing in front of her. Photographed standing, striking and dying on five nights. It had been somebody else in patchwork.
+  - [x] Its camera. Every giant starts with her back to the cottage, and there the view was squeezed in and out about 25 times a minute. Now about once, over 48 nights, and `tests/camera.test.ts` holds it to that.
+  - [x] Her fire is one body of flame that always stands on the far side of her. It had been a ring of petals.
+  - [x] Wings are held above the action. From close behind they used to be the whole picture, and this was one of the two weakest.
+  - [x] How strong a lie is can be seen: one gold petal over her heart for each believer, and the size and thickness of the thing itself.
+  - [x] Finding her in a crowd: she alone has a gold edge, and nobody between her and whoever is shouting may look bigger than she does.
+  - [x] Four of the lies needed their words. Each now has its own stance and outline: antlers with ears, arms in her own sleeves, crows ruled in pale thread, wings held up.
+  - [x] Ringing: the clank lands and its ring goes out over the stubble a fifth of a second before the cut.
+  - [x] The Herald's truth is painted on a limewashed board. Nothing he says is ever sewn.
+  - [x] The stitched picture says whose eyes it is from: their face is sewn to its rim.
+  - [x] Broken pictures: torn sleeves, holes in cloth, black bars across the lens, people half worn away. None found in the last set of 49.
+  - [x] Wood, hair, straw and stone: grain that runs the right way, hair in locks, stubble with no two handfuls the same, cobbles one at a time.
+  - [x] The ending: he is in his own close-up and in the picture of him leaving, hidden behind her for about half a second at worst on a usual night, over 40 nights.
 
 What is worse than I would want, or not known:
 

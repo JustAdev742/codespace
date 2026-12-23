@@ -41,30 +41,42 @@ const RACK: readonly Limb[] = (() => {
   return out;
 })();
 
-/** The house is a wall, so long either way from the middle and so high, and this much more beyond the end of it. */
-const WALL = { long: 3.5, high: 4.7, over: 0.9 };
+/** The house is a wall, so long either way from the middle, so high and so thick, and this much more beyond the end of it. */
+const WALL = { long: 3.5, high: 4.7, thick: 0.4, over: 0.9 };
 /** As near to it as this with its back to it, the camera is about to be on the other side. */
 const BACKED = 1.3;
 
-/** The same for the house, which mustn't stand in front of a giant either, if there is one at `tall`. */
-export function houseClear(eye: Vec3, her: Vec3, tall: (Vec3 & { high: number }) | null): number {
+/** The same for the house, which mustn't stand in front of a giant either, if there is one at `tall`, or whatever it is hitting. */
+export function houseClear(eye: Vec3, her: Vec3, tall: (Vec3 & { high: number }) | null, blow: Vec3 | null = null): number {
   const { x, z } = PLACE.gable;
   const top = ground(x, z) + WALL.high;
   const n = forward(yawTo(PLACE.gable, PLACE.fire));
   const along = (p: { x: number; z: number }): number => (p.x - x) * n.z - (p.z - z) * n.x;
   const out = (p: { x: number; z: number }): number => (p.x - x) * n.x + (p.z - z) * n.z;
   const [a, b] = [along(eye), out(eye)];
-  /** How far past the end of it, or over the top, the line from the eye to there goes by. */
+  /** How far past the end of it, or over the top, the line from the eye to there goes by. End on, it is still a post. */
   const past = (p: Vec3, over: number): number => {
-    const d = out(p);
-    if (b * d >= 0) return 9;
-    const t = b / (b - d);
-    return Math.max(Math.abs(a + (along(p) - a) * t) - WALL.long - over, eye.y + (p.y - eye.y) * t - top);
+    let least = 9;
+    for (const face of [-WALL.thick, WALL.thick]) {
+      const [from, to] = [b - face, out(p) - face];
+      if (from * to >= 0) continue;
+      const t = from / (from - to);
+      least = Math.min(least, Math.max(Math.abs(a + (along(p) - a) * t) - WALL.long - over, eye.y + (p.y - eye.y) * t - top));
+    }
+    return least;
   };
   const d = out(her);
   if (b * d > 0 && Math.abs(b) < BACKED && Math.abs(a) < WALL.long + 1 && (d - b) * Math.sign(b) > 0.2 * Math.hypot(her.x - eye.x, her.z - eye.z)) return -1;
   let least = Math.min(past({ ...her, y: her.y + 1.5 }, WALL.over), past({ ...her, y: her.y + 0.35 }, WALL.over));
-  if (tall) for (const h of [0.3, 0.75]) least = Math.min(least, past({ x: tall.x, y: tall.y + h * tall.high, z: tall.z }, 0));
+  if (tall) {
+    // From behind, the house is a black slab and the giant is the whole picture, so none of it may be hidden.
+    const far = Math.hypot(tall.x - eye.x, tall.z - eye.z) || 1;
+    const [sx, sz] = [(tall.z - eye.z) / far, (eye.x - tall.x) / far];
+    for (const side of b < 1.5 ? [-0.2, 0, 0.2] : [0])
+      for (const h of [0.3, 0.75])
+        least = Math.min(least, past({ x: tall.x + sx * side * tall.high, y: tall.y + h * tall.high, z: tall.z + sz * side * tall.high }, 0));
+  }
+  if (blow) least = Math.min(least, past({ ...blow, y: blow.y + 1.2 }, 0.3));
   return least;
 }
 

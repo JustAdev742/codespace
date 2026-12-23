@@ -735,12 +735,14 @@ export function crowCloak(): Pattern {
   const black = tint('crow', 0.8);
   const blue = tint('indigo', 0.62);
   const sheen = mixTint('indigo', 'indigoPale', 0.45, 0.95);
-  // A crow at night is an edge with nothing in it.
-  const line = mixTint('indigoPale', 'linen', 0.3, 0.98);
+  // A crow at night is an edge with nothing in it. The ones that sit on her need less of one, or she is all edges.
+  const sky = mixTint('indigoPale', 'linen', 0.3, 0.98);
+  const near = mixTint('indigo', 'indigoPale', 0.5, 0.62);
   const gold = tint('gold', 1.35);
   const cloth = tint('crow', 0.32);
   for (let i = 0; i < FLOCK; i++) {
     const b = i * 3;
+    const line = i < PERCHES.length ? near : sky;
     const o0 = 0.05 + 0.86 * ((i * 0.618) % 1);
     const ord = (v: number): number => o0 + 0.06 * v;
     // Beak, head, neck, back and tail.
@@ -774,7 +776,7 @@ export function crowCloak(): Pattern {
         len: 0.075,
         slant: 1.0,
         // Three rows of feathers, each a little bluer where it catches the light.
-        color: (u, v) => (u * m > 0.5 ? sheen : u * m > 0.05 ? blue : v > 0.74 ? blue : black),
+        color: (u, v) => (u * m > 0.6 ? sheen : u * m > 0.22 ? blue : v > 0.8 ? blue : black),
         glow: (u) => (Math.abs(u) > 0.97 ? 0.42 : 0.12),
         cloth,
         ord,

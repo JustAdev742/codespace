@@ -149,7 +149,49 @@ const SHEAVES = 8;
 
 /** What is in the middle of it, where nobody can see. */
 export function stook(): Lump[] {
-  return [lump(blend([limb([0, 0.0, 0], [0, 0.86, 0], 0.4, 0.13), limb([0, 0.86, 0], [0, 1.24, 0], 0.13, 0.2)], 0.08), 0, straws('stubbleDark', 0.62), 0.03)];
+  return [lump(blend([limb([0, 0.0, 0], [0, 0.86, 0], 0.4, 0.13), limb([0, 0.86, 0], [0, 1.06, 0], 0.13, 0.15)], 0.08), 0, straws('stubbleDark', 0.62), 0.03)];
+}
+
+/** A little brighter than the straw, and never yellow: by the moon yellow is green. */
+const EAR = straws('raffia', 1.14);
+/** How fat an ear is, from where it joins the stalk to its tip: rows of grain, one above the other. */
+const GRAIN = [0, 0.92, 0.7, 1, 0.66, 0.74, 0] as const;
+
+/** An ear of it, nodding: from its stalk, over its shoulder, to its tip. */
+function ear(into: Skinned, from: P3, over: P3, to: P3, out: P3, wide: number, skin: Skin, tone: number, foot: number): void {
+  const base = into.position.length / 3;
+  const last = GRAIN.length - 1;
+  const at = (u: number, i: 0 | 1 | 2): number => from[i] * (1 - u) ** 2 + over[i] * 2 * u * (1 - u) + to[i] * u * u;
+  GRAIN.forEach((fat, i) => {
+    const u = i / last;
+    const [a, b] = [Math.max(0, u - 0.1), Math.min(1, u + 0.1)];
+    const t: P3 = [at(b, 0) - at(a, 0), at(b, 1) - at(a, 1), at(b, 2) - at(a, 2)];
+    const s: P3 = [t[1] * out[2] - t[2] * out[1], t[2] * out[0] - t[0] * out[2], t[0] * out[1] - t[1] * out[0]];
+    const sl = Math.hypot(...s) || 1;
+    const f: P3 = [s[1] * t[2] - s[2] * t[1], s[2] * t[0] - s[0] * t[2], s[0] * t[1] - s[1] * t[0]];
+    const fl = Math.hypot(...f) || 1;
+    for (let k = 0; k < 4; k++) {
+      const [c, d] = [[1, 0, -1, 0][k] as number, [0, 1, 0, -1][k] as number];
+      const n: P3 = [(s[0] / sl) * c + (f[0] / fl) * d, (s[1] / sl) * c + (f[1] / fl) * d, (s[2] / sl) * c + (f[2] / fl) * d];
+      // The rows on one side of it come between the rows on the other.
+      const r = (wide / 2) * (d ? 0.74 * (GRAIN[Math.max(0, i - 1)] as number) + 0.12 * Math.sign(fat) : fat);
+      into.position.push(at(u, 0) + n[0] * r, at(u, 1) + n[1] * r, at(u, 2) + n[2] * r);
+      into.normal.push(...n);
+      const shade = tone * (0.72 + 0.4 * (d ? 1 : fat));
+      into.color.push(skin.color[0] * shade, skin.color[1] * shade, skin.color[2] * shade);
+      into.surf.push(LAYER[skin.layer], skin.scale, skin.rough, skin.fuzz);
+      into.bake.push(foot + (1 - foot) * Math.min(1, 0.35 + u), 0);
+      into.skinIndex.push(0, 0, 0, 0);
+      into.skinWeight.push(1, 0, 0, 0);
+    }
+  });
+  for (let i = 0; i < last; i++)
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [base + i * 4 + k, base + i * 4 + ((k + 1) % 4)];
+      if (i > 0) into.index.push(a, a + 4, b);
+      if (i < last - 1) into.index.push(b, a + 4, b + 4);
+      else into.index.push(b, a + 4, b + 4);
+    }
 }
 
 /** Sheaves stood on their ends to dry, leaning on one another, each tied round the middle and heavy at the top. */
@@ -165,15 +207,18 @@ export function stookEnds(into: Skinned, plain: boolean): void {
         const n: P3 = [Math.cos(b), 0.35, Math.sin(b)];
         const deep = hash(k + 1);
         const foot = span(k + 2, 0.4, 0.62) * lean;
-        const tall = span(k + 3, 1.24, 1.56);
-        const flare = span(k + 4, 0.16, 0.44);
+        // The ones in the middle stand up, and the ones round the outside hang over.
+        const flare = 0.03 + 0.41 * Math.sqrt(hash(k + 4));
+        const tall = span(k + 3, 1.3, 1.44) + 0.14 * (1 - flare / 0.44);
         const by = span(k + 5, -0.2, 0.2);
         const skin = RAFFIA[k % 4] as Skin;
         const tone = span(k + 6, 0.66, 1.2) * (0.75 + 0.3 * deep);
         const waist = at(0.13 + 0.055 * deep, 0.86, by * 0.3);
-        straw(into, [at(foot, -0.02), at(foot * 0.55 + 0.05, 0.46), waist, at(0.15 + flare * 0.42, (tall + 0.92) / 2 + 0.05, by * 0.7)], n, span(k + 7, 0.032, 0.05), skin, tone, { foot: 0.55, end: 0.7 });
-        // The ear, nodding.
-        if (j % 2) straw(into, [at(0.15 + flare * 0.4, (tall + 0.92) / 2 + 0.03, by * 0.7), at(0.15 + flare * 0.8, tall, by), at(0.17 + flare * 1.15, tall - span(k + 8, 0.02, 0.16), by * 1.2)], [n[0], 0.8, n[2]], 0.062, straws('goldPale', 0.8), span(k + 9, 0.8, 1.25), { foot: 0.85, end: 0.35 });
+        const heavy = j % 2 === 1;
+        const neck = at(0.05 + flare * 0.62, (tall + 0.96) / 2 + 0.06, by * 0.7);
+        straw(into, [at(foot, -0.02), at(foot * 0.55 + 0.05, 0.46), waist, heavy ? neck : at(0.06 + flare * 0.8, tall - 0.1, by)], n, span(k + 7, 0.032, 0.05), skin, tone, { foot: 0.55, end: heavy ? 0.5 : 0.24, flat: true });
+        const nod = flare * span(k + 8, 0.1, 0.62);
+        if (heavy) ear(into, neck, at(0.06 + flare * 0.95, tall + 0.05, by), at(0.08 + flare * 1.25 + nod * 0.2, tall + 0.02 - nod, by * 1.15), [n[0], 0.2, n[2]], span(k + 10, 0.05, 0.066), EAR, span(k + 9, 0.78, 1.24), 0.55);
       }
     }
   loop(into, (a) => [Math.cos(a) * 0.205, 0.86 + 0.02 * Math.sin(a * 2 + 1), Math.sin(a) * 0.205], 0.022, plain);

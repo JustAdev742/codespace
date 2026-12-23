@@ -448,6 +448,7 @@ export class Game {
     const seen = this.night?.last.take ?? null;
     if (seen !== this.scene) this.words.cut();
     this.scene = seen;
+    this.words.calm = seen !== null;
     this.words.update(
       dt,
       (id) => {

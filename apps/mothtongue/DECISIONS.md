@@ -41,7 +41,7 @@ One line each, newest last. Later plot is left out on purpose.
 - The bonfire is painted, and replaced twelve times a second like a stop-motion set. Real fire has no outline, and told fire has a gold one: a single body of flame in satin stitch that always stands on the far side of her from whoever is looking, so that she is in front of it and never inside a bush.
 - A bonfire is one big soft light and not a bare bulb, so white wool standing next to it doesn't burn out.
 - The wall of embroidery stays round her, not over her: a Cry that hides who it is about is no use to anybody.
-- "All crows" is birds perched along her outline with more climbing above. By night a crow is an edge with nothing in it, so each one is ruled in pale thread. In the stitched picture it is five big birds, the way a child would draw it, because the true thing came out as noise.
+- "All crows" is birds perched along her outline with more climbing above. By night a crow is an edge with nothing in it, so each one is ruled in pale thread. In the stitched picture it is five big birds, the way a child would draw it, because the true thing came out as noise. None of them flies lower than her shoulders, and when they all go somewhere at once they go outwards first, or it was a ball of feathers and not a flock.
 - The extra arms are her own: her sleeves, her cuffs, her hands. Anybody else's would be a different lie.
 - The antlers have ears, no leaves, and a brow like hers. With leaves they were a bush.
 - The wings are held high, over the heads of the people in front of her, and fold up either side of the picture when the camera is close behind.
