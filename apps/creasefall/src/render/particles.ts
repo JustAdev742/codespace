@@ -15,13 +15,13 @@ import type { Node, PaperWorld } from './paper.ts';
 const lin = (c: number): number => c ** 2.2;
 
 /** Numbers per instance: three groups of four. */
-const STRIDE = 12;
+export const STRIDE = 12;
 
 /**
  * A fixed block of per-instance numbers with one draw call. Nothing is allocated while playing.
  * The numbers share one interleaved buffer, because WebGPU only promises eight vertex buffers a draw.
  */
-class Pool {
+export class Pool {
   readonly mesh: Mesh;
   protected readonly data: Float32Array;
   private readonly buffer: InstancedInterleavedBuffer;
@@ -174,7 +174,7 @@ export class Scraps extends Pool {
 // ------------------------------------------------------------------ puffs
 
 /** Silhouettes a puff can be cut to. */
-export const Cut = { cloud: 0, star: 1, ring: 2, drop: 3 } as const;
+export const Cut = { cloud: 0, star: 1, ring: 2, drop: 3, smoke: 4 } as const;
 
 interface Puff {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
@@ -205,14 +205,14 @@ export class Puffs extends Pool {
     const p = uv() as Node;
     const cut = Fn(() => {
       const r = p.length(), a = p.y.atan(p.x);
-      const lobes = float(0.8).add(a.mul(5).add(vLook.z.mul(7)).sin().abs().mul(0.2)).add(a.mul(3).add(vLook.z.mul(3)).sin().mul(0.05));
-      const cloud = lobes.sub(r);
+      // Clouds and smoke billow in a few uneven lobes.
+      const cloud = float(0.6).add(a.mul(2.5).add(vLook.z.mul(5)).sin().abs().mul(0.26)).add(a.mul(3.5).add(vLook.z.mul(2)).sin().abs().mul(0.13)).sub(r);
       const spikes = float(0.34).add(a.mul(4).add(vLook.z).cos().abs().pow(5).mul(0.66));
       const star = spikes.sub(r);
       const ring = float(0.98).sub(r).min(r.sub(float(0.98).sub(vLook.w)));
       const drop = float(0.9).sub(r);
       const k = vLook.y;
-      return k.lessThan(0.5).select(cloud, k.lessThan(1.5).select(star, k.lessThan(2.5).select(ring, drop)));
+      return k.lessThan(0.5).select(cloud, k.lessThan(1.5).select(star, k.lessThan(2.5).select(ring, k.lessThan(3.5).select(drop, cloud))));
     })();
     // A pale cut edge and a two-tone fold keep the shapes reading as card.
     const edge = float(1).sub(smoothstep(0.035, 0.07, cut));
@@ -262,7 +262,7 @@ export class Puffs extends Pool {
       D[j] = p.x; D[j + 1] = p.y; D[j + 2] = p.z; D[j + 3] = size;
       D[j + 4] = p.roll; D[j + 5] = p.cut; D[j + 6] = (i * 1.7) % 6.28; D[j + 7] = 0.3 * (1 - k) ** 1.5;
       const t = clamp01(k * 1.8);
-      D[j + 8] = p.r + (p.r2 - p.r) * t; D[j + 9] = p.g + (p.g2 - p.g) * t; D[j + 10] = p.b + (p.b2 - p.b) * t; D[j + 11] = p.cut === Cut.star ? 0 : 0.7;
+      D[j + 8] = p.r + (p.r2 - p.r) * t; D[j + 9] = p.g + (p.g2 - p.g) * t; D[j + 10] = p.b + (p.b2 - p.b) * t; D[j + 11] = p.cut === Cut.star ? 0 : p.cut === Cut.smoke ? 0.22 : 0.7;
       n++;
     }
     this.commit(n);

@@ -10,6 +10,7 @@ export const ACTIONS = [
   ['slot1', 'Weapon 1'], ['slot2', 'Weapon 2'], ['slot3', 'Weapon 3'], ['slot4', 'Weapon 4'], ['slot5', 'Weapon 5'],
   ['panel', 'Fold a panel'], ['slope', 'Fold a slope'], ['bridge', 'Fold a bridge'], ['dome', 'Fold a dome'],
   ['refold', 'Cut or refold a piece'], ['stock', 'Change paper stock'],
+  ['gadget', 'Use the fan or blotter'], ['gadgetNext', 'Swap fan and blotter'],
   ['debug', 'Performance overlay'],
 ] as const;
 
@@ -22,15 +23,16 @@ export const DEFAULT_BINDINGS: Bindings = {
   forward: ['KeyW', 'ArrowUp', ''], back: ['KeyS', 'ArrowDown', ''], left: ['KeyA', 'ArrowLeft', ''], right: ['KeyD', 'ArrowRight', ''],
   jump: ['Space', '', 'Pad0'], sprint: ['ShiftLeft', '', 'Pad10'], crouch: ['KeyC', '', 'Pad1'],
   fire: ['Mouse0', '', 'Pad7'], aim: ['Mouse2', '', 'Pad6'], reload: ['KeyR', '', 'Pad2'], interact: ['KeyE', '', 'Pad3'],
-  shoulder: ['KeyT', 'Mouse1', 'Pad11'], next: ['WheelDown', '', 'Pad5'], prev: ['WheelUp', '', 'Pad4'],
+  shoulder: ['KeyT', 'Mouse1', ''], next: ['WheelDown', '', 'Pad5'], prev: ['WheelUp', '', 'Pad4'],
   slot1: ['Digit1', '', ''], slot2: ['Digit2', '', ''], slot3: ['Digit3', '', ''], slot4: ['Digit4', '', ''], slot5: ['Digit5', '', ''],
   panel: ['KeyQ', 'Mouse3', 'Pad14'], slope: ['KeyV', 'Mouse4', 'Pad12'], bridge: ['KeyX', '', 'Pad15'], dome: ['KeyG', '', 'Pad13'],
   refold: ['KeyF', '', 'Pad8'], stock: ['KeyB', '', ''],
+  gadget: ['KeyZ', '', 'Pad11'], gadgetNext: ['KeyH', '', ''],
   debug: ['F3', '', ''],
 };
 
 /** Defaults that have since moved. A saved copy of one of these was never the player's own choice. */
-const MOVED: Partial<Bindings> = { interact: ['KeyE', 'KeyF', 'Pad3'], shoulder: ['KeyQ', 'Mouse1', 'Pad11'] };
+const MOVED: Partial<Record<Action, readonly Binding[]>> = { interact: [['KeyE', 'KeyF', 'Pad3']], shoulder: [['KeyQ', 'Mouse1', 'Pad11'], ['KeyT', 'Mouse1', 'Pad11']] };
 
 export interface Settings {
   sensitivity: number;
@@ -124,9 +126,9 @@ export function sanitize(saved: Record<string, unknown>): Settings {
   const b = saved.bindings as Record<string, unknown> | undefined;
   const kept = new Set<Action>();
   for (const [a] of ACTIONS) {
-    const v = b?.[a], was = MOVED[a];
+    const v = b?.[a];
     if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'string')) continue;
-    if (was && was.every((c, n) => c === v[n])) continue;
+    if (MOVED[a]?.some((was) => was.every((c, n) => c === v[n]))) continue;
     s.bindings[a] = v as Binding;
     kept.add(a);
   }

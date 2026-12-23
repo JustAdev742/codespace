@@ -134,6 +134,20 @@ export const SOUNDS = {
   refuse: one(0.13, 0.34, (s) => { s.tone(0, 190, 150, 0.02, hit(0.001, 0.02), 0.8, 0.09).noise(0, 0.03, 'band', 700, 1.6, hit(0.0006, 0.008), 0.7).tone(0.055, 160, 128, 0.02, hit(0.001, 0.02), 0.7, 0.07); }),
   hitPiece: one(0.1, 0.26, (s) => { s.noise(0, 0.05, 'band', 1700, 1.3, hit(0.0005, 0.01), 0.8).crackle(0, 0.08, 2100, 0.9, hit(0.001, 0.02), 0.8); }, 3),
 
+  // ---- fire, ink and wind
+  catch: one(0.7, 0.5, (s) => { s.noise(0, 0.6, 'low', (t) => 300 + 1900 * Math.exp(-((t - 0.12) ** 2) / 0.012), 0.9, swell(0.09, 0.06, 0.4), 1.1).crackle(0.04, 0.6, (t) => 1500 * Math.exp(-t / 0.3), 1.15, swell(0.05, 0.1, 0.4), 0.8); }, 3),
+  match: one(0.75, 0.5, (s) => { s.noise(0, 0.16, 'band', (t) => 2300 + 9000 * t, 1.3, swell(0.02, 0.08, 0.05), 0.75).crackle(0, 0.16, 5200, 1.3, swell(0.02, 0.08, 0.05), 0.8).noise(0.14, 0.55, 'band', (t) => 700 + 3600 * Math.exp(-t / 0.06), 0.8, swell(0.02, 0.05, 0.4), 0.9); }),
+  hiss: one(0.9, 0.34, (s) => { s.noise(0, 0.85, 'high', (t) => 5200 - 2600 * t, 0.7, hit(0.012, 0.2), 0.7).noise(0, 0.5, 'band', 1500, 0.8, hit(0.01, 0.09), 0.4).crackle(0, 0.5, 380, 1.4, hit(0.01, 0.16), 0.5); }, 2),
+  soak: one(0.55, 0.4, (s) => { s.noise(0, 0.5, 'low', (t) => 900 * Math.exp(-t / 0.2) + 260, 1.4, swell(0.05, 0.06, 0.34), 0.9); for (let i = 0; i < 5; i++) s.tone(0.03 + s.rng.next() * 0.3, 260 + s.rng.next() * 300, 560 + s.rng.next() * 320, 0.04, hit(0.004, 0.02), 0.24, 0.1); }, 2),
+  gust: one(0.62, 0.62, (s) => {
+    // The leaves clap open, then the air goes past.
+    s.crackle(0, 0.07, 3600, 0.85, hit(0.002, 0.02), 1).tone(0, 170, 74, 0.03, hit(0.002, 0.05), 0.9, 0.22)
+      .noise(0.02, 0.56, 'band', (t) => 380 + 1700 * Math.exp(-((t - 0.1) ** 2) / 0.008), 0.9, swell(0.05, 0.05, 0.4), 1.25);
+  }, 3),
+  stamp: one(0.42, 0.55, (s) => { s.tone(0, 150, 52, 0.03, hit(0.0012, 0.06), 1.2, 0.3).noise(0, 0.05, 'band', 620, 1.1, hit(0.0008, 0.014), 0.9).noise(0.05, 0.34, 'low', (t) => 1500 - 2600 * t, 1.1, swell(0.06, 0.05, 0.2), 0.4); }),
+  veer: one(1.7, 0.4, (s) => { s.noise(0, 1.7, 'band', (t) => 340 + 900 * Math.exp(-((t - 0.7) ** 2) / 0.12), 1.3, swell(0.6, 0.15, 0.85), 1); }),
+  tideCall: one(2.4, 0.46, (s) => { for (const [k, g] of [[1, 0.6], [1.5, 0.3], [2.01, 0.22]] as const) s.tone(0, 98 * k, 92 * k, 1.2, swell(0.35, 0.5, 1.3), g, 2.3); s.noise(0, 2.3, 'low', (t) => 260 + 260 * t, 0.9, swell(0.9, 0.3, 1), 0.5); }),
+
   // ---- yard
   ringHit: one(0.4, 0.42, (s) => { s.noise(0, 0.04, 'band', 1500, 1.2, hit(0.0005, 0.01), 0.8).ring(0, [[880, 0.6, 0.075], [1762, 0.24, 0.05], [2652, 0.1, 0.03]], 0.9).crackle(0, 0.14, 1300, 1, hit(0.002, 0.03), 0.5); }),
   ringUp: one(0.18, 0.26, (s) => { s.crackle(0, 0.13, 2200, 0.95, hit(0.004, 0.035), 0.9).tone(0, 260, 390, 0.02, hit(0.002, 0.02), 0.5, 0.1); }, 2),
@@ -151,6 +165,7 @@ export const SOUNDS = {
   wind: { seconds: 9, gain: 0.5, variants: 1, loop: true, draw: (s) => { s.noise(0, 9, 'band', (t) => 330 + 120 * Math.sin(t * 0.7) + 60 * Math.sin(t * 1.9), 0.9, (t) => 0.75 + 0.25 * Math.sin(t * 1.4), 1).noise(0, 9, 'band', (t) => 1300 + 420 * Math.sin(t * 1.1 + 2), 1.4, (t) => 0.13 + 0.08 * Math.sin(t * 2.1), 0.5); } },
   sea: { seconds: 8, gain: 0.42, variants: 1, loop: true, draw: (s) => { s.noise(0, 8, 'low', (t) => 430 + 260 * Math.sin(t * 0.785), 0.8, (t) => 0.55 + 0.45 * Math.sin(t * 0.785), 1); } },
   rush: { seconds: 5, gain: 0.55, variants: 1, loop: true, draw: (s) => { s.noise(0, 5, 'band', 620, 0.8, flat, 1).noise(0, 5, 'band', 2100, 1, (t) => 0.3 + 0.1 * Math.sin(t * 17), 0.5).crackle(0, 5, 160, 0.8, flat, 0.5); } },
+  fire: { seconds: 6, gain: 0.7, variants: 1, loop: true, draw: (s) => { s.noise(0, 6, 'low', (t) => 330 + 90 * Math.sin(t * 5.2) + 60 * Math.sin(t * 13.1), 0.8, (t) => 0.6 + 0.16 * Math.sin(t * 3.1) + 0.1 * Math.sin(t * 7.9), 0.8).crackle(0, 6, 46, 0.62, flat, 1.7).crackle(0, 6, 420, 1.3, (t) => 0.5 + 0.3 * Math.sin(t * 2.3), 0.4); } },
   // One soft plucked key and a breathy pad: the music's whole orchestra, retuned as it plays.
   key: one(2.2, 0.5, (s) => { s.tone(0, 523.25, 523.25, 1, hit(0.002, 0.34), 0.7, 2.1).tone(0, 1046.5, 1046.5, 1, hit(0.001, 0.13), 0.22, 1).tone(0, 2099, 2099, 1, hit(0.001, 0.035), 0.12, 0.3).noise(0, 0.03, 'band', 1900, 1.4, hit(0.0008, 0.006), 0.25); }),
   pad: { seconds: 7, gain: 0.4, variants: 1, loop: true, draw: (s) => { for (const [k, g] of [[1, 0.5], [1.004, 0.4], [2.002, 0.16], [3.006, 0.07]] as const) s.tone(0, 261.63 * k, 261.63 * k, 1, flat, g, 7); s.noise(0, 7, 'band', 523, 9, flat, 0.4); } },

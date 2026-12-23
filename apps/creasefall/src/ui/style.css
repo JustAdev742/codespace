@@ -38,6 +38,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ead6ba; ove
 .lam-fill { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 0 18%, rgb(255 255 255 / 0.5) 18% 24%, transparent 24% 29%, rgb(255 255 255 / 0.32) 29% 31%, transparent 31%) 0 0 / 7em 100%, var(--laminate); transform-origin: left; transform: scaleX(var(--v, 1)); transition: transform 0.12s ease-out; }
 .vitals.low .hp-fill { background: var(--danger); } .vitals.low .hp-num { color: var(--danger); }
 
+/* What the world is doing to you, on a strip above the ruler. */
+.states { position: absolute; left: 0; bottom: calc(100% + 0.5em); display: flex; }
+.state { display: none; white-space: nowrap; padding: 0.32em 0.9em 0.36em 0.75em; font-weight: 600; clip-path: polygon(0 0, calc(100% - 0.5em) 0, 100% 0.5em, 100% 100%, 0 100%); }
+.state.on { display: block; } .state.fire, .state.ink { background: var(--danger); color: #fffaf0; } .state.wet { background: var(--slate); color: var(--milk); }
+
+/* Where the wind goes, seen from where you stand. */
+.rose { position: absolute; right: 2em; top: 1.7em; width: 5em; } .rose svg { display: block; width: 5em; height: 5em; overflow: visible; }
+.rose line { stroke: var(--ink); stroke-width: 1.7; opacity: 0.6; } .rose path { transform-origin: 0 0; } .rose-now { fill: var(--milk); stroke: var(--ink); stroke-width: 3.4; stroke-linejoin: miter; }
+.rose-next { fill: var(--coral); stroke: var(--ink); stroke-width: 2.4; visibility: hidden; } .rose.turning .rose-next { visibility: visible; animation: nudge 0.5s ease-in-out infinite alternate; } @keyframes nudge { to { opacity: 0.45; } }
+.rose-text { position: absolute; right: 0; top: calc(100% + 0.35em); white-space: nowrap; background: var(--milk); padding: 0.16em 0.6em 0.2em; } .rose-text:empty { display: none; }
+
 .weapon { position: absolute; right: 2.2em; bottom: 0; }
 .gun { display: flex; justify-content: space-between; align-items: flex-end; padding: 0.7em 1.1em 0.75em; margin: 0 0 0.9em auto; width: 27em; box-sizing: border-box; }
 .gun-name { font-family: var(--display); font-size: 1.32em; line-height: 1.15; } .gun-stock { opacity: 0.78; }
@@ -48,6 +59,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ead6ba; ove
 .ammo.empty .mag { color: var(--danger); }
 @keyframes tick { from { transform: translateY(-0.09em); } }
 .rack { display: flex; justify-content: flex-end; gap: 1.1em; }
+.tools { width: 7em; display: flex; gap: 0.3em; align-items: flex-end; filter: drop-shadow(0.16em 0 0 rgb(20 32 47 / 0.24)) drop-shadow(0 -0.09em 0 rgb(20 32 47 / 0.3)); }
+.tab.tool .sign { margin-left: -0.42em; top: 0.78em; width: 1.6em; height: 1.6em; } .tab.tool .tab-key { left: 0.42em; right: auto; bottom: 1.25em; font-size: 0.95em; opacity: 1; } .tab.tool.on .sign { top: 0.72em; width: 1.75em; height: 1.75em; } .tab.tool.on .tab-key { bottom: 0.18em; left: 0; right: 0; font-size: 0.86em; } .tab.tool.on .sign { margin-left: -0.87em; }
+.charge { position: absolute; left: 0.75em; right: 0.75em; top: 0.26em; height: 0.3em; background: linear-gradient(var(--ink) 0 0) 0 0 / calc(var(--v, 1) * 100%) 100% no-repeat, rgb(20 32 47 / 0.2); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(100% / var(--n) - 0.16em), #0000 0 calc(100% / var(--n))); mask: repeating-linear-gradient(90deg, #000 0 calc(100% / var(--n) - 0.16em), #0000 0 calc(100% / var(--n))); }
+.tool.spent .sign { opacity: 0.4; }
 .tabs { width: 27em; } .pieces { width: 17.4em; }
 .tab .sign { position: absolute; left: 50%; top: 0.62em; width: 1.75em; height: 1.75em; margin-left: -0.87em; color: var(--ink); }
 .tab.piece:not(.on) .sign, .tab.pad .sign { margin-left: -0.42em; top: 0.72em; width: 1.6em; height: 1.6em; } .tab.piece:not(.on) .tab-key, .tab.pad:not(.on) .tab-key { left: 0.42em; bottom: 1.25em; font-size: 0.95em; opacity: 1; } .tab.piece.on .sign { top: 0.6em; width: 2em; height: 2em; margin-left: -1em; }
@@ -210,6 +225,7 @@ select { font: inherit; color: var(--ink); background: var(--milk); border: 2px 
 .boot.gone { opacity: 0; }
 
 .calm .lesson.deal, .calm .slip.pop .slip-big, .calm .num.go, .calm .ammo.tick .mag, .calm .why.on.go, .calm .tab.pad.dealt, .calm .lesson.done h2::after { animation: none; }
+.calm .rose.turning .rose-next { animation: none; }
 .calm .slip, .calm .tab, .calm .prompt, .calm .card, .calm .defeat { transition: none; }
 
 /* ------------------------------------------------------------------ touch */
@@ -243,7 +259,11 @@ kbd.finger { padding: 0.18em 0.3em; vertical-align: -0.28em; } kbd.finger .sign 
 .by-touch .vitals { left: calc(var(--sl) + clamp(38px, 10vmin, 56px) + 0.7em); right: auto; top: 0.8em; bottom: auto; width: 17em; padding: 0.5em 0.9em 0.55em 0.75em; }
 .tb .sign + .sign { display: none; } .thumbs.folding .tb-fire .sign { display: none; } .thumbs.folding .tb-fire .sign + .sign { display: block; } .thumbs.folding .tb-fire::before { background: rgb(247 213 140 / 0.9); }
 .tb-panel, .tb-slope, .tb-bridge, .tb-dome { --s: calc(var(--tb) * 0.9); top: calc(50% - var(--tb) * 1.62); } .tb-dome { right: var(--sr); } .tb-bridge { right: calc(var(--sr) + var(--tb) * 0.98); } .tb-slope { right: calc(var(--sr) + var(--tb) * 1.96); } .tb-panel { right: calc(var(--sr) + var(--tb) * 2.94); }
+.tb-gadget { --s: calc(var(--tb) * 0.92); right: var(--sr); bottom: calc(1em + var(--tb) * 2.7); } .tb-gadget::before { background: rgb(185 205 205 / 0.88); } .tb-gadget::after { content: attr(data-left); position: absolute; right: -0.3em; bottom: -0.2em; min-width: 1.45em; font: 400 0.9em/1.45 var(--display); text-align: center; background: var(--ink); color: var(--milk); } .tb-gadget[data-left='0'] .sign { opacity: 0.35; }
+.thumbs.blotting .tb-gadget .sign { display: none; } .thumbs.blotting .tb-gadget .sign + .sign { display: block; }
+.tb-gadgetNext { --s: calc(var(--tb) * 0.66); right: calc(var(--sr) + var(--tb) * 1.02); bottom: calc(1em + var(--tb) * 2.84); }
 .tb-refold { --s: calc(var(--tb) * 0.94); right: calc(var(--sr) + var(--tb) * 3.72); bottom: calc(1.1em + var(--tb) * 0.42); } .thumbs:not(.cutting) .tb-refold { display: none; } .tb-refold::before { background: rgb(185 205 205 / 0.88); }
+.by-touch .states { bottom: auto; top: calc(100% + 0.4em); } .by-touch .tools { display: none; } .by-touch .rose { right: auto; left: var(--sl); top: calc(0.8em + clamp(38px, 10vmin, 56px) + 1em); width: 4em; } .by-touch .rose svg { width: 4em; height: 4em; } .by-touch .rose-text { right: auto; left: 0; }
 .by-touch .weapon { left: 50%; right: auto; bottom: 0; width: 25.4em; margin-left: -14.2em; } .by-touch .tabs { flex: 1; width: auto; } .by-touch .pieces { width: 3.4em; } .by-touch .tab.piece { display: none; } .by-touch .rack { gap: 0.3em; } .by-touch .tab.pad .sign { top: 0.55em; width: 2em; height: 2em; margin-left: -1em; }
 .by-touch .gun { width: auto; margin: 0 0 0.35em; padding: 0.3em 0.9em 0.3em; align-items: center; } .by-touch .gun-stock { display: none; } .by-touch .gun-name { font-size: 1.05em; } .by-touch .folding .gun-words { display: flex; gap: 0.7em; align-items: baseline; } .by-touch .folding .gun-stock { display: block; } .by-touch .mag { font-size: 1.9em; }
 .by-touch.playing .tab { pointer-events: auto; touch-action: none; } .by-touch .tab { height: 3.5em; } .by-touch .tab:not(.on) { transform: translateY(0.4em); } .by-touch .tab img, .by-touch .tab:not(.on) img { inset: 0.55em 0.2em auto; width: calc(100% - 0.4em); height: 2.3em; }

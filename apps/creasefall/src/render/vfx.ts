@@ -1,7 +1,7 @@
 import { Group } from 'three/webgpu';
-import { WEAPONS } from '../config/balance.ts';
+import { BALANCE, WEAPONS } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
-import { clamp, clamp01, lerp, vec } from '../core/math.ts';
+import { DEG, clamp, clamp01, lerp, vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { makeRig } from '../sim/aim.ts';
 import type { Fighter } from '../sim/fighter.ts';
@@ -27,6 +27,7 @@ const STUFF: Record<Surface, readonly Rgb[]> = {
   vellum: [PAPER.vellum, PAPER.milk],
   ink: [PAPER.ink, PAPER.slate],
 };
+const ASH: readonly Rgb[] = [hex('#2b2a2e'), hex('#1b1b1f'), hex('#5a5550')];
 const MARK_SIZE: Record<WeaponId, number> = { band: 0.055, stapler: 0.045, punch: 0.034, compass: 0.07, wax: 0.9 };
 const MARK_KIND: Record<WeaponId, number> = { band: Mark.band, stapler: Mark.staple, punch: Mark.hole, compass: Mark.needle, wax: Mark.splat };
 
@@ -46,11 +47,13 @@ export class Vfx {
   private danger: Rgb = PAPER.brick;
   private readonly tips = new Map<number, [Vec3, Vec3]>();
   private slideDust = 0;
+  private readonly ripples: Array<{ x: number; z: number; k: number; age: number }> = [];
+  private breath = 0;
   private clock = 0;
 
   constructor(world: PaperWorld) {
     this.scraps = new Scraps(world, 700);
-    this.puffs = new Puffs(world, 260);
+    this.puffs = new Puffs(world, 440);
     this.streaks = new Streaks(320);
     this.marks = new Marks(220);
     this.group.add(this.scraps.mesh, this.puffs.mesh, this.streaks.mesh, this.marks.mesh);
@@ -114,15 +117,56 @@ export class Vfx {
       }
       case 'pieceGone': {
         if (ev.why === 'cleared') break;
-        const c = STOCK_SCRAPS[ev.stock]!, floor = sim.level.heightAt(ev.at.x, ev.at.z), broke = ev.why === 'broken';
+        const burnt = ev.why === 'burnt';
+        const c = burnt ? ASH : STOCK_SCRAPS[ev.stock]!, floor = sim.level.heightAt(ev.at.x, ev.at.z), broke = ev.why === 'broken' || burnt;
         for (let i = 0; i < (broke ? 24 : 9); i++) {
           const at = { x: ev.at.x + r1() * 1.7, y: ev.at.y + r1() * (ev.kind === 2 ? 0.1 : 1.4), z: ev.at.z + r1() * 1.7 };
           scraps.add(at, r1() * 2.2, 1 + Math.random() * 2.4, r1() * 2.2, c[i % c.length]!, { size: 0.1 + Math.random() * 0.13, life: 2.6, floor, shine: ev.stock === 1 ? 0.9 : 0 });
+          if (burnt && i % 2) this.ember(at, 1.6);
           if (i % 3 === 0) puffs.add(at, r1() * 1.2, 0.5, r1() * 1.2, c[0]!, { from: 0.12, to: 0.5, life: 0.5 });
         }
         break;
       }
       case 'damage': this.hurt(ev, sim); break;
+      case 'ignite':
+        for (let i = 0; i < 3; i++) this.ember({ x: ev.at.x + r1() * 0.6, y: ev.at.y + 0.2, z: ev.at.z + r1() * 0.6 }, 1.5);
+        puffs.add(ev.at, r1(), 1.2, r1(), PAPER.butter, { from: 0.12, to: 0.5, life: 0.3, end: PAPER.brick, glow: 1.5 });
+        break;
+      case 'douse': {
+        // Water hisses into pale steam; a blown-out flame leaves one dark curl.
+        const n = ev.piece < 0 ? 2 : 9;
+        for (let i = 0; i < n; i++) {
+          puffs.add({ x: ev.at.x + r1() * 1.3, y: ev.at.y + r1() * (ev.piece < 0 ? 0.1 : 1), z: ev.at.z + r1() * 1.3 }, r1() * 0.8, 1 + Math.random(), r1() * 0.8, ev.wet ? PAPER.milk : PAPER.slate,
+            { from: 0.1, to: 0.45 + Math.random() * 0.3, life: 0.9, end: ev.wet ? PAPER.cream : PAPER.dusk, lift: 4, drift: 1 });
+        }
+        break;
+      }
+      case 'soaked':
+        for (let i = 0; i < 6; i++) puffs.add({ x: ev.at.x + r1() * 1.8, y: ev.at.y + r1() * 0.8, z: ev.at.z + r1() * 1.8 }, 0, 0, 0, PAPER.ink, { from: 0.05, to: 0.03, life: 0.6, cut: Cut.drop, lift: -14, drift: 0 });
+        break;
+      case 'alight': {
+        const f = sim.fighters[ev.fighter]!, at = { x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z };
+        if (ev.on) for (let i = 0; i < 8; i++) this.ember(at, 2.4);
+        else for (let i = 0; i < 7; i++) puffs.add(at, r1() * 1.2, 0.8 + Math.random(), r1() * 1.2, ev.how === 'ink' ? PAPER.milk : PAPER.slate, { from: 0.08, to: 0.4, life: 0.7, end: PAPER.dusk, lift: 3, drift: 1 });
+        break;
+      }
+      case 'match': {
+        for (let i = 0; i < 12; i++) this.ember(ev.at, 2.2);
+        puffs.add(ev.at, 0, 0.8, 0, PAPER.butter, { from: 0.15, to: 0.55, life: 0.28, cut: Cut.star, glow: 1.6 });
+        break;
+      }
+      case 'gust': this.gust(ev.origin, ev.dir, sim); break;
+      case 'blot': {
+        const at = { x: ev.at.x, y: ev.at.y + 0.08, z: ev.at.z };
+        for (let i = 0; i < 10; i++) puffs.add(at, r1() * 2.6, 0.5, r1() * 2.6, PAPER.milk, { from: 0.05, to: 0.2, life: 0.4 });
+        for (let i = 0; i < 16; i++) {
+          // Ink runs in from the rim to the sheet.
+          const a = (i / 16) * 6.283, x = Math.sin(a), z = Math.cos(a), r = ev.radius * 0.95;
+          streaks.add({ x: at.x + x * r, y: at.y, z: at.z + z * r }, { x: at.x + x * 0.7, y: at.y, z: at.z + z * 0.7 }, PAPER.ink, 0.05, 0, 17, 1.4);
+        }
+        break;
+      }
+      case 'blotGone': scraps.burst(ev.at, UP, 10, 2, 1.6, [PAPER.ink, PAPER.slate, PAPER.salmon], { size: 0.1, life: 1.5, floor: ev.at.y }); break;
       case 'explosion': this.explode(ev.point, ev.normal, ev.radius, sim); break;
       case 'disc':
         scraps.burst(ev.point, { x: 0, y: 0.3, z: 1 }, ev.bull ? 18 : 9, 3.4, 2, ev.bull ? CONFETTI : [PAPER.milk, PAPER.slate], { size: 0.075, life: 1.8, floor: sim.level.heightAt(ev.point.x, ev.point.z) });
@@ -203,6 +247,7 @@ export class Vfx {
     const { scraps, puffs } = this;
     const f = sim.fighters[ev.target]!;
     if (ev.cause === 'ink') { this.splash(f.pos, 0.35, sim); return; }
+    if (ev.cause === 'fire' && !ev.defeated) { for (let i = 0; i < 3; i++) this.ember({ x: f.pos.x, y: f.pos.y + 0.6 + Math.random() * 0.7, z: f.pos.z }, 1.4); return; }
     const o = this.outfit(f);
     const back = { x: -ev.dir.x * 0.6, y: 0.35 - ev.dir.y * 0.3, z: -ev.dir.z * 0.6 };
     const floor = f.pos.y;
@@ -248,11 +293,29 @@ export class Vfx {
     marks.add(at, n, 0.95, Mark.splat);
   }
 
+  private ember(at: Vec3, speed: number): void {
+    this.puffs.add(at, r1() * speed, Math.abs(r1()) * speed + 0.8, r1() * speed, PAPER.butter, { from: 0.055, to: 0.015, life: 0.9, cut: Cut.drop, lift: 3, drift: 1.4, end: PAPER.brick, glow: 1.9 });
+  }
+
+  /** The fan's push: bent lines that open into a cone, and whatever lies on the ground thrown forward. */
+  private gust(from: Vec3, d: Vec3, sim: Sim): void {
+    const { streaks, puffs, scraps } = this;
+    const l = Math.hypot(d.x, d.z) || 1, rx = -d.z / l, rz = d.x / l, tan = Math.tan(BALANCE.fan.halfAngleDeg * DEG) * 0.86;
+    for (let i = 0; i < 15; i++) {
+      const a = i * 2.4, r = Math.sqrt((i + 0.5) / 15) * tan, u = Math.cos(a) * r, v = Math.sin(a) * r * 0.7, s = BALANCE.fan.range * (0.6 + Math.random() * 0.4);
+      const dir = { x: d.x + rx * u, y: d.y + v, z: d.z + rz * u };
+      streaks.add({ x: from.x + dir.x * 0.9, y: from.y + dir.y * 0.9, z: from.z + dir.z * 0.9 }, { x: from.x + dir.x * s, y: from.y + dir.y * s, z: from.z + dir.z * s }, PAPER.milk, 0.03, 0, 34, 2.6);
+      if (i % 2) puffs.add({ x: from.x + dir.x, y: from.y + dir.y, z: from.z + dir.z }, dir.x * 17, dir.y * 17, dir.z * 17, PAPER.milk, { from: 0.06, to: 0.32, life: 0.45, drift: 1 });
+    }
+    const x = from.x + d.x * 2.4, z = from.z + d.z * 2.4, y = sim.level.heightAt(x, z);
+    if (from.y + d.y * 2.4 - y < 2) scraps.burst({ x, y: y + 0.1, z }, { x: d.x, y: 0.35, z: d.z }, 9, 8, 2, STUFF.grass, { size: 0.07, life: 1.4, floor: y });
+  }
+
   private splash(p: Vec3, k: number, sim: Sim): void {
-    const at = { x: p.x, y: sim.level.inkLevel + 0.05, z: p.z };
+    const at = { x: p.x, y: sim.ink.level + 0.05, z: p.z };
     const n = Math.round(14 * k);
     for (let i = 0; i < n; i++) this.puffs.add(at, r1() * 2.4, 2 + Math.random() * 3.4 * k, r1() * 2.4, PAPER.ink, { from: 0.09 * k + 0.03, to: 0.05, life: 0.55, cut: Cut.drop, lift: -16, drift: 0 });
-    if (k > 0.4) this.puffs.add(at, 0, 0, 0, PAPER.slate, { from: 0.2, to: 1.1 * k, life: 0.4, cut: Cut.ring });
+    if (k > 0.4) { this.ripples.push({ x: p.x, z: p.z, k, age: 0 }); if (this.ripples.length > 10) this.ripples.shift(); }
   }
 
   /** `lines` adds one-frame lines of its own before they are sent off. */
@@ -283,13 +346,49 @@ export class Vfx {
         this.tips.set(f.id, [l, r]);
       } else if (this.tips.has(f.id)) this.tips.delete(f.id);
     }
+    this.air(sim, dt, local);
     this.scraps.step(dt, sim.wind);
     puffs.step(dt, sim.wind);
     this.marks.step(dt);
     streaks.step(dt);
     this.arc(sim, fighters, local, alpha);
     lines(streaks);
+    // Rings run out over the ink from whatever fell into it.
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const r = this.ripples[i]!;
+      r.age += dt;
+      if (r.age > 0.9) { this.ripples.splice(i, 1); continue; }
+      for (const lag of [0, 0.22]) {
+        const t = (r.age - lag) / 0.68, n = 18;
+        if (t <= 0 || t >= 1) continue;
+        const R = (0.3 + 2 * (1 - (1 - t) ** 2)) * r.k, y = sim.ink.level + 0.06;
+        const on = (j: number): Vec3 => { const a = (j / n) * 6.283; return { x: r.x + Math.sin(a) * R, y, z: r.z + Math.cos(a) * R }; };
+        for (let j = 0; j < n; j++) streaks.dash(on(j), on(j + 1), PAPER.slate, 0.03 * r.k, (1 - t) * 0.9);
+      }
+    }
+    // The rim of every blotter in sight.
+    let shown = 0;
+    for (const b of sim.ink.blots) {
+      if (++shown > 4 || Math.hypot(b.x - local.pos.x, b.z - local.pos.z) > 60) continue;
+      const n = 32, turn = this.clock * 0.12, R = BALANCE.blotter.radius, soon = b.left < 2 && (b.left * 4) % 1 < 0.45;
+      const on = (k: number): Vec3 => { const a = turn + (k / n) * 6.283, x = b.x + Math.sin(a) * R, z = b.z + Math.cos(a) * R; return { x, y: Math.max(sim.level.heightAt(x, z), sim.ink.level) + 0.07, z }; };
+      if (!soon) for (let i = 0; i < n; i++) streaks.dash(on(i), on(i + 0.55), PAPER.milk, 0.035, 0.85);
+    }
     streaks.flush();
+  }
+
+  /** Loose fibres on the wind. They are how its heading and strength can be read anywhere on the island. */
+  private air(sim: Sim, dt: number, near: Fighter): void {
+    const { wind } = sim, speed = Math.hypot(wind.x, wind.z);
+    this.breath += dt * (0.8 + speed * 0.42);
+    while (this.breath > 1) {
+      this.breath--;
+      const x = near.pos.x + r1() * 24 - wind.x * 1.2, z = near.pos.z + r1() * 24 - wind.z * 1.2;
+      // Close to the eye one of these would be a scratch across the picture.
+      if (Math.hypot(x - near.pos.x + wind.x, z - near.pos.z + wind.z) < 9) continue;
+      const y = Math.max(sim.level.heightAt(x, z), sim.ink.level) + 0.5 + Math.random() * 4.5, k = 2.4 + Math.random();
+      this.streaks.add({ x, y, z }, { x: x + wind.x * k, y: y + r1() * 0.4, z: z + wind.z * k }, PAPER.milk, 0.011, 0, Math.max(3, speed * 1.5), 0.5 + speed * 0.16);
+    }
   }
 
   /** Shows where a lobbed shot will land while aiming one. */

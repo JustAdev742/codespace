@@ -9,6 +9,7 @@ import { PaperMesh } from './paperMesh.ts';
 import type { P3 } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
 import type { PaperWorld } from './paper.ts';
+import type { Scorch } from './scorch.ts';
 import { drawPiece } from './pieces.ts';
 import { bunting, lantern, makeScenery, staticMesh } from './scenery.ts';
 import type { Placement, SceneryPlan } from './scenery.ts';
@@ -17,9 +18,9 @@ const CHUNK = 40;
 const WHEELS = [[-19.5, 21, 2.2], [19.5, 3, 2.4], [-18, -13, 2.6], [18.6, -27, 2.4], [-20, -44, 2.6], [20, -60, 2.8]] as const;
 
 /** Everything in the Proof Yard that does not move by itself. */
-export function makeYardScene(level: Level, world: PaperWorld): Group {
+export function makeYardScene(level: Level, world: PaperWorld, scorch: Scorch): Group {
   const group = new Group();
-  group.add(makeGround(level, world, yardWear));
+  group.add(makeGround(level, world, yardWear, scorch));
 
   const chunks = new Map<string, PaperMesh>();
   const vellum = new PaperMesh();
@@ -52,7 +53,7 @@ export function makeYardScene(level: Level, world: PaperWorld): Group {
   ink.name = 'print';
   group.add(ink);
 
-  group.add(makeScenery(planScenery(level), world));
+  group.add(makeScenery(planScenery(level), world, scorch));
   return group;
 }
 
@@ -130,6 +131,10 @@ function printGround(m: PaperMesh): void {
   }
   for (let x = f.x0; x <= f.x1; x += 4) for (let z = f.z0; z < f.z1; z += 1) if (x === f.x0 || x === f.x1) bar(x, z, x, z + 1, 0.1, soft); else bar(x, z + 0.2, x, z + 0.8, 0.06, faint);
   for (let z = f.z0; z <= f.z1; z += 4) for (let x = f.x0; x < f.x1; x += 1) if (z === f.z0 || z === f.z1) bar(x, z, x + 1, z, 0.1, soft); else bar(x + 0.2, z, x + 0.8, z, 0.06, faint);
+  arrow(23.4, -28.4, -0.5, PAPER.coral);
+  m.push(flat(23.2, -26.2)).text('Straw', 1.0, PAPER.coral).pop();
+  arrow(-49.2, -17.4, Math.PI / 2, PAPER.coral);
+  m.push(flat(-49.4, -15.2)).text('Jetty', 1.0, PAPER.coral).pop();
   arrow(0, 24.5, Math.PI, PAPER.coral);
   m.push(flat(0, 22.4)).text('Spindle', 1.0, PAPER.coral).pop();
 }
@@ -206,6 +211,26 @@ function dress(m: PaperMesh): void {
   m.tube([{ y: 0, rx: 0.13 }, { y: 0.1, rx: 0.2 }, { y: 0.26, rx: 0.22 }, { y: 0.38, rx: 0.12 }], 7, (r) => shade(PAPER.coral, r % 2 ? 1.05 : 0.95));
   m.pop();
 
+  // A box of matches with one sticking out.
+  m.push(new Matrix4().makeRotationY(0.35).setPosition(YARD.matchStand.x, y + 0.98, YARD.matchStand.z));
+  m.box(0, 0.09, 0, 0.5, 0.18, 0.32, PAPER.butter);
+  m.box(0, 0.09, 0.161, 0.5, 0.12, 0.004, PAPER.umber);
+  m.box(0.29, 0.085, 0, 0.12, 0.13, 0.27, PAPER.milk);
+  for (const [x, z, r] of [[0.36, -0.06, 0.1], [0.38, 0.05, -0.16]] as const) {
+    m.push(new Matrix4().makeRotationY(r).setPosition(x, 0.17, z));
+    m.box(0.1, 0, 0, 0.4, 0.025, 0.025, PAPER.oat);
+    m.box(0.31, 0, 0, 0.06, 0.05, 0.05, PAPER.brick);
+    m.pop();
+  }
+  m.pop();
+  // The tide bell hangs from a small gallows.
+  m.push(new Matrix4().makeRotationY(Math.PI / 2).setPosition(YARD.tideStand.x, y + 0.98, YARD.tideStand.z));
+  for (const x of [-0.3, 0.3]) m.box(x, 0.4, 0, 0.05, 0.8, 0.05, PAPER.umber);
+  m.box(0, 0.8, 0, 0.72, 0.06, 0.07, PAPER.umber);
+  m.tube([{ y: 0.3, rx: 0.2 }, { y: 0.36, rx: 0.17 }, { y: 0.55, rx: 0.11 }, { y: 0.66, rx: 0.05 }], 8, (_, i) => shade(PAPER.dusk, i % 2 ? 1.08 : 0.94), { gloss: 0.8 }, false);
+  m.box(0, 0.25, 0, 0.05, 0.12, 0.05, PAPER.butter);
+  m.pop();
+
   boat(m, 46, 63, 2.4, 0.7);
   boat(m, -73, 14, 1.8, 2.2);
 }
@@ -236,6 +261,9 @@ function planScenery(level: Level): SceneryPlan {
       const x = rng.range(-64, 64), z = rng.range(-104, 62);
       const y = yardHeight(x, z);
       if (y < yMin || yardWear(x, z) > wearMax || blocked(x, z, min * 0.4)) continue;
+      // Straw fields stay open: nothing there that ought to burn and does not.
+      const f = YARD.field;
+      if (level.dryAt(x, z) || (x > f.x0 - 3 && x < f.x1 + 3 && z > f.z0 - 2 && z < f.z1 + 3)) continue;
       if (taken.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < min * min)) continue;
       return { x, y, z };
     }
@@ -260,7 +288,15 @@ function planScenery(level: Level): SceneryPlan {
     const x = rng.range(-64, 64), z = rng.range(-104, 62);
     const y = yardHeight(x, z);
     if (y < 1.15 || yardWear(x, z) > 0.4 + rng.next() * 0.3 || blocked(x, z, 0.1)) continue;
+    if (level.dryAt(x, z)) continue;
     plan.grass.push({ x, y: y - 0.03, z, ry: rng.next() * 6.28, s: rng.range(0.7, 1.7), tint: rng.pick([PAPER.salmon, PAPER.coral, PAPER.oat, PAPER.cream]) });
+  }
+  // Dry grass is tall, pale and thick, so it can be told from the rest at a glance.
+  const straw = [PAPER.butter, mixRgb(PAPER.butter, PAPER.kraft, 0.45), PAPER.oat, mixRgb(PAPER.butter, PAPER.milk, 0.4)];
+  for (let i = 0; i < 17000; i++) {
+    const x = rng.range(-66, 66), z = rng.range(-104, 62);
+    if (!level.dryAt(x, z) || blocked(x, z, 0.1)) continue;
+    plan.grass.push({ x, y: yardHeight(x, z) - 0.03, z, ry: rng.next() * 6.28, s: rng.range(1.15, 2.3), tint: rng.pick(straw) });
   }
   for (const [x, z] of [[-13.4, -6.4], [13.4, -6.4]] as const) plan.pinwheels.push({ x, y: GROUND + 7.1, z: z + 0.3, ry: 0, s: 1.5, tint: PAPER.milk });
   for (const [x, z, h] of WHEELS) {

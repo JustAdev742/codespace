@@ -136,13 +136,14 @@ export function makeSea(world: PaperWorld): Mesh {
 
     // Fold lines, as wide as the paper world's own and gone before they would shimmer.
     const line = (fold: Node, w: number, from: number, to: number): Node =>
-      float(1).sub(smoothstep(0, max(float(w), dist.mul(0.0016)), fold)).mul(float(1).sub(smoothstep(from, to, dist)));
+      float(1).sub(smoothstep(float(w * 0.5), max(float(w), dist.mul(0.0016).add(w * 0.5)), fold)).mul(float(1).sub(smoothstep(from, to, dist)));
     col = col.add(vec3(0.05, 0.1, 0.14).mul(line(fine.fold, 0.05, 25, 90).mul(0.7).add(line(broad.fold, 0.16, 90, 420).mul(0.8))));
 
     const far = float(1).sub(dist.mul(0.0011).pow(1.5).negate().exp());
     col = mix(col, mix(world.haze, vec3(0.13, 0.22, 0.29), 0.62), far.mul(0.8));
     return vec4(col, 1);
   })();
+  m.maskNode = world.blotted((positionWorld as Node).xz).lessThan(0.5);
   const g = new PlaneGeometry(3600, 3600, 1, 1);
   g.rotateX(-Math.PI / 2);
   const mesh = new Mesh(g, m);

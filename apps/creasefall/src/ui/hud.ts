@@ -1,6 +1,6 @@
 import type { Camera, Vector3 } from 'three/webgpu';
 import { Vector3 as V3 } from 'three/webgpu';
-import { BALANCE, RARITIES, STOCKS, WEAPONS } from '../config/balance.ts';
+import { BALANCE, GADGETS, RARITIES, STOCKS, WEAPONS } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
 import { DEG, clamp01, wrapAngle, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
@@ -32,7 +32,9 @@ export interface HudFrame {
 }
 
 const v = new V3();
-const CAUSE: Record<string, string> = { fall: 'a long fall', ink: 'the ink' };
+const CAUSE: Record<string, string> = { fall: 'a long fall', ink: 'the ink', fire: 'your own fire' };
+/** The same three, when somebody else brought them about. */
+const DOING: Record<string, string> = { fall: 'A shove off a ledge', ink: 'A shove into the ink', fire: 'Fire' };
 const WHY: Record<FoldWhy, string> = { taken: 'Already folded there', floating: 'Nothing to hold it up', buried: 'Ground in the way', blocked: 'Someone in the way', sheets: 'Not enough sheets' };
 /** What a cut does, by kind of piece. */
 const CUT_WORDS: ReadonlyArray<Record<CutStyle, string>> = [
@@ -61,6 +63,9 @@ export class Hud {
   private readonly meter: Style; private readonly meterOn: Flag; private readonly meterText: Slot; private meterHold = 0;
   private readonly why: HTMLElement; private readonly whyText: Slot; private readonly whyOn: Flag; private whyHold = 0;
   private readonly magBox: HTMLElement;
+  private readonly tools: Array<{ el: HTMLElement; on: Flag; key: Slot; fill: Style; empty: Flag }> = [];
+  private readonly states: Array<{ on: Flag; text: Slot }> = [];
+  private readonly wind: Style; private readonly windNext: Style; private readonly windText: Slot; private readonly windOn: Flag;
   private readonly tabs: Array<{ el: HTMLElement; img: HTMLImageElement; on: Flag; key: Slot; shown: string }> = [];
   private readonly cross: HTMLElement; private readonly crossGap: Style; private readonly crossOff: Flag; private kind = '';
   private readonly marker: HTMLElement;
@@ -89,7 +94,9 @@ export class Hud {
     const hp = el('hp-num'), lam = el('lam-num'), hpBar = el('hp-fill'), lamBar = el('lam-fill');
     const ticks = svg('svg', { class: 'ticks', viewBox: '0 0 100 10', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
     for (let i = 1; i < 50; i++) ticks.append(svg('rect', { x: i * 2 - 0.12, y: 0, width: 0.24, height: i % 5 === 0 ? (i % 25 === 0 ? 7 : 5) : 2.6 }));
-    const vitals = el('vitals sheet', el('lam-row', el('lam-track', lamBar), lam), el('hp-row', el('hp-track', hpBar, ticks as unknown as Node), hp));
+    const chips = el('states');
+    for (const k of ['fire', 'ink', 'wet']) { const c = el(`state ${k}`); chips.append(c); this.states.push({ on: new Flag(c, 'on'), text: s(c) }); }
+    const vitals = el('vitals sheet', chips, el('lam-row', el('lam-track', lamBar), lam), el('hp-row', el('hp-track', hpBar, ticks as unknown as Node), hp));
     this.health = s(hp); this.laminate = s(lam); this.healthBar = new Style(hpBar); this.laminateBar = new Style(lamBar);
     this.low = new Flag(vitals, 'low');
 
@@ -118,7 +125,15 @@ export class Hud {
       pieces.append(tab);
       this.folds.push({ on: new Flag(tab, 'on'), key: s(key) });
     }
-    const weapon = el('weapon', el('gun sheet', el('gun-words', name, stock), this.magBox), el('rack', pieces, tabs));
+    // Fan and blotter, each with a strip that empties and fills up again.
+    const tools = el('tools');
+    for (const id of ['fan', 'blotter'] as const) {
+      const key = el('tab-key'), fill = el('charge'), tab = el('tab tool', sign(id) as HTMLElement, fill, key);
+      fill.style.setProperty('--n', String(GADGETS[id].charges));
+      tools.append(tab);
+      this.tools.push({ el: tab, on: new Flag(tab, 'on'), key: s(key), fill: new Style(fill), empty: new Flag(tab, 'spent') });
+    }
+    const weapon = el('weapon', el('gun sheet', el('gun-words', name, stock), this.magBox), el('rack', tools, pieces, tabs));
     this.folding = new Flag(weapon, 'folding');
     const mt = el('meter-text'), fill = el('i'), meter = el('meter', mt, el('meter-track', fill));
     this.meter = new Style(fill); this.meterOn = new Flag(meter, 'on'); this.meterText = s(mt);
@@ -138,6 +153,14 @@ export class Hud {
     const wing = svg('svg', { viewBox: '0 0 120 26', 'aria-hidden': 'true' }, svg('path', { d: 'M4 20 L60 5 L116 20', class: 'plane-back' }), svg('path', { d: 'M4 20 L60 5 L116 20', class: 'plane-left', pathLength: 100 }));
     const plane = el('plane', wing as unknown as Node);
     this.plane = new Style(plane); this.planeOn = new Flag(plane, 'on');
+
+    // A printed wind rose. The arrow flies where the wind goes, as you look at it.
+    const now = svg('path', { d: 'M0 -33 L15 21 L0 11 L-15 21 Z', class: 'rose-now' }), next = svg('path', { d: 'M0 -44 L9 -29 L0 -33 L-9 -29 Z', class: 'rose-next' });
+    const dialArt = svg('svg', { viewBox: '-50 -50 100 100', 'aria-hidden': 'true' });
+    for (let i = 0; i < 24; i++) { const a = i * 15 * DEG, l = i % 6 === 0 ? 9 : 5; dialArt.append(svg('line', { x1: Math.sin(a) * 47, y1: -Math.cos(a) * 47, x2: Math.sin(a) * (47 - l), y2: -Math.cos(a) * (47 - l) })); }
+    dialArt.append(now, next);
+    const roseText = el('rose-text'), rose = el('rose', dialArt as unknown as Node, roseText);
+    this.wind = new Style(now); this.windNext = new Style(next); this.windText = s(roseText); this.windOn = new Flag(rose, 'turning');
 
     const st = el('slip-title'), sb = el('slip-big'), ss = el('slip-small');
     this.slip = el('slip sheet', st, sb, ss);
@@ -175,7 +198,7 @@ export class Hud {
     this.card = h('div', { class: 'defeat sheet', 'aria-live': 'polite' });
     this.cardOn = new Flag(this.card, 'on');
     this.live = h('div', { class: 'sr', 'aria-live': 'polite' });
-    this.root = el('hud', bleed, scope, this.numLayer, arrowSvg as unknown as Node, way, this.cross, this.marker, meter, wy, plane, this.prompt, this.slip, vitals, weapon, this.card, this.live);
+    this.root = el('hud', bleed, scope, this.numLayer, arrowSvg as unknown as Node, way, this.cross, this.marker, meter, wy, plane, this.prompt, this.slip, rose, vitals, weapon, this.card, this.live);
   }
 
   private keyFor(a: Action, device: Device): string {
@@ -189,7 +212,7 @@ export class Hud {
     switch (ev.type) {
       case 'damage': {
         if (ev.target === me) {
-          if (ev.source !== me) {
+          if (ev.source !== me && ev.cause in WEAPONS) {
             const a = this.arrows[this.arrowNext = (this.arrowNext + 1) % this.arrows.length]!;
             const by = sim.fighters[ev.source]!;
             a.at = { x: by.pos.x, y: by.pos.y, z: by.pos.z }; a.t = 1.5;
@@ -197,7 +220,7 @@ export class Hud {
           this.low2 = Math.min(1, this.low2 + ev.amount / 55);
           if (ev.defeated) this.showDefeat(ev, sim);
         } else if (ev.source === me) {
-          this.mark(ev.defeated ? 'down' : ev.headshot ? 'head' : ev.toHealth > 0 ? 'body' : 'film');
+          if (ev.cause !== 'fire' || ev.defeated) this.mark(ev.defeated ? 'down' : ev.headshot ? 'head' : ev.toHealth > 0 ? 'body' : 'film');
           if (this.settings.damageNumbers) this.number(ev.point, ev.amount, ev.headshot ? 'head' : ev.toHealth > 0 ? 'body' : 'film', ev.target);
         }
         break;
@@ -206,6 +229,15 @@ export class Hud {
       case 'refold': if (ev.fighter === me) this.cardOn.set(false); break;
       case 'nofold': if (ev.fighter === me) { this.whyText.set(WHY[ev.why]); this.whyHold = 1.2; replay(this.why, 'go'); } break;
       case 'fold': if (ev.fighter === me) this.whyHold = 0; break;
+      case 'nogadget': if (ev.fighter === me) {
+        const t = sim.fighters[me]!.tool!;
+        this.whyText.set(t.charge >= 1 - 1e-6 ? 'Nothing to lay it on' : t.id === 'fan' ? 'Your arm needs a moment' : 'No dry sheet left yet');
+        this.whyHold = 1.2; replay(this.why, 'go');
+      } break;
+      case 'tide':
+        if (ev.phase === 'warn') this.note('Tide', 'Coming in', 'Ink soaks paper: weak, but it cannot burn', 4.5);
+        else if (ev.phase === 'fall') this.note('Tide', 'Going out', 'What it leaves stays wet for a while', 3);
+        break;
       case 'pieceHit': if (ev.fighter === me) {
         this.meterHold = ev.left > 0 ? 1.1 : 0.12;
         this.meter.set('--v', (ev.left / ev.max).toFixed(3));
@@ -262,7 +294,7 @@ export class Hud {
     const who = self ? (weapon ? 'Your own shot' : CAUSE[ev.cause] ?? ev.cause) : by.name;
     const facts = h('dl', {});
     const fact = (k: string, val: string): void => { facts.append(h('dt', {}, k), h('dd', {}, val)); };
-    if (weapon) fact('With', weapon.name);
+    if (weapon) fact('With', weapon.name); else if (!self) fact('With', DOING[ev.cause] ?? ev.cause);
     if (!self) {
       const side = wrapAngle(r.bearing - f.yaw) / DEG;
       const from = Math.abs(side) < 35 ? 'in front' : Math.abs(side) > 145 ? 'behind' : side > 0 ? 'your left' : 'your right';
@@ -286,9 +318,10 @@ export class Hud {
     const danger = f.alive && f.health <= 35;
     this.low.set(danger);
     this.low2 = Math.max(0, this.low2 - o.dt * 1.3);
-    this.bleed.set('opacity', clamp01(this.low2 * 0.75 + (danger ? 0.42 : 0) + (f.inInk && f.alive ? 0.35 : 0)).toFixed(2));
+    this.bleed.set('opacity', clamp01(this.low2 * 0.75 + (danger ? 0.42 : 0) + ((f.inInk || f.alight > 0) && f.alive ? 0.35 : 0)).toFixed(2));
 
     this.weapons(o);
+    this.weather(o);
     this.aim(o);
     this.objective(o);
     this.waypoint(o);
@@ -346,6 +379,13 @@ export class Hud {
       if (t.shown !== shown) { t.shown = shown; t.img.src = w ? weaponIcon(w.id, w.rarity) : ''; t.el.dataset.rarity = w ? String(w.rarity) : ''; }
       t.key.set(o.device !== 'keys' ? '' : inputName(this.settings.bindings[`slot${i + 1}` as Action][0]));
     });
+    f.gadgets.forEach((g, i) => {
+      const t = this.tools[i]!, on = i === f.gadget, use = this.keyFor('gadget', o.device), swap = o.device === 'pad' ? '' : this.keyFor('gadgetNext', o.device);
+      t.on.set(on);
+      t.key.set(o.device === 'touch' ? '' : on ? use : swap);
+      t.fill.set('--v', (Math.floor((g.charge / GADGETS[g.id].charges) * 40) / 40).toFixed(3));
+      t.empty.set(g.charge < 1 - 1e-6);
+    });
     const paper = f.folding >= 0;
     this.folding.set(paper);
     PIECES.forEach((a, i) => { const t = this.folds[i]!; t.on.set(f.folding === i); t.key.set(o.device === 'touch' ? '' : this.keyFor(a, o.device)); });
@@ -368,6 +408,21 @@ export class Hud {
     this.reserve.set(f.infiniteReserve ? 'no limit' : String(w.reserve));
     this.empty.set(w.mag === 0);
     if (w.mag !== this.lastMag) { if (w.mag < this.lastMag) replay(this.magBox, 'tick'); this.lastMag = w.mag; }
+  }
+
+  /** The wind rose, and what fire and ink are doing to you. */
+  private weather(o: HudFrame): void {
+    const { f, sim } = o, w = sim.weather;
+    const heading = (yaw: number): string => `rotate(${(-wrapAngle(yaw - o.yaw) / DEG).toFixed(0)}deg) scale(${(0.72 + clamp01(w.speed / BALANCE.wind.maxSpeed) * 0.34).toFixed(2)})`;
+    this.wind.set('transform', heading(w.yaw));
+    const soon = w.next !== null && w.turnsIn > 0;
+    this.windOn.set(soon);
+    if (soon) this.windNext.set('transform', `rotate(${(-wrapAngle(w.next! - o.yaw) / DEG).toFixed(0)}deg)`);
+    this.windText.set(soon ? `Wind turns in ${Math.ceil(w.turnsIn)} s` : '');
+    const [fire, ink, wet] = this.states as [{ on: Flag; text: Slot }, { on: Flag; text: Slot }, { on: Flag; text: Slot }];
+    fire.on.set(f.alive && f.alight > 0); fire.text.set('On fire. Slide to put it out');
+    ink.on.set(f.alive && f.inInk && f.alight <= 0); ink.text.set('In the ink. Get to higher ground');
+    wet.on.set(f.alive && f.soaked > 0 && !f.inInk); wet.text.set('Soaked. You cannot catch fire');
   }
 
   private aim(o: HudFrame): void {

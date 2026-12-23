@@ -46,6 +46,22 @@ describe('settings', () => {
     expect(DEFAULT_BINDINGS.interact[0]).toBe('KeyE');
   });
 
+  it('give players from before the fan its buttons, without taking any they chose', () => {
+    const before = structuredClone(DEFAULT_BINDINGS) as Record<string, string[]>;
+    delete before.gadget; delete before.gadgetNext;
+    before.shoulder = ['KeyT', 'Mouse1', 'Pad11'];
+    // Never touched: the right stick button moves over to the fan.
+    const plain = sanitize({ bindings: structuredClone(before) });
+    expect(plain.bindings.gadget).toEqual(['KeyZ', '', 'Pad11']);
+    expect(plain.bindings.shoulder).toEqual(['KeyT', 'Mouse1', '']);
+    // Chosen: Z reloads and the stick still swaps shoulders.
+    before.reload = ['KeyZ', '', 'Pad2']; before.shoulder = ['KeyY', 'Mouse1', 'Pad11'];
+    const own = sanitize({ bindings: before });
+    expect(own.bindings.reload[0]).toBe('KeyZ');
+    expect(own.bindings.shoulder).toEqual(['KeyY', 'Mouse1', 'Pad11']);
+    expect(own.bindings.gadget).toEqual(['', '', '']);
+  });
+
   it('name every default input in words', () => {
     for (const [a] of ACTIONS) for (const code of DEFAULT_BINDINGS[a]) if (code) expect(inputName(code)).toMatch(/\S/);
     expect(inputName('KeyW')).toBe('W');

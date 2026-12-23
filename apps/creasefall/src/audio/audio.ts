@@ -35,6 +35,7 @@ export class AudioEngine {
   private wind: { gain: GainNode; source: AudioBufferSourceNode } | null = null;
   private sea: GainNode | null = null;
   private rush: { gain: GainNode; source: AudioBufferSourceNode } | null = null;
+  private blaze: { gain: GainNode; source: AudioBufferSourceNode; from: PannerNode } | null = null;
   private readonly settings: Settings;
   private readonly ear: Vec3 = { x: 0, y: 0, z: 0 };
   private paused = false;
@@ -112,6 +113,13 @@ export class AudioEngine {
   }
 
   private startBeds(ctx: AudioContext): void {
+    // All the fire there is, as one crackle coming from the middle of it.
+    const from = ctx.createPanner();
+    from.panningModel = 'HRTF'; from.distanceModel = 'inverse'; from.refDistance = 400; from.maxDistance = 500;
+    const fire = this.bed(ctx, 'fire', 'effects');
+    fire.gain.disconnect();
+    fire.gain.connect(from).connect(this.buses.effects);
+    this.blaze = { ...fire, from };
     this.wind = this.bed(ctx, 'wind', 'ambience');
     this.sea = this.bed(ctx, 'sea', 'ambience').gain;
     this.rush = this.bed(ctx, 'rush', 'effects');
@@ -190,7 +198,7 @@ export class AudioEngine {
   }
 
   /** Continuous sounds follow the state of the world. */
-  update(o: { wind: number; shore: number; speed: number; gliding: boolean; intensity: number; playing: boolean }): void {
+  update(o: { wind: number; shore: number; speed: number; gliding: boolean; intensity: number; playing: boolean; fire: { loud: number; at: Vec3 } }): void {
     const ctx = this.ctx;
     if (!ctx || !this.wind || !this.rush || !this.sea) return;
     const t = ctx.currentTime;
@@ -201,6 +209,10 @@ export class AudioEngine {
     const rush = o.playing ? (o.gliding ? 0.35 : 0) + clamp01((o.speed - 9) / 16) * 0.65 : 0;
     this.rush.gain.gain.setTargetAtTime(SOUNDS.rush.gain * rush, t, 0.08);
     this.rush.source.playbackRate.setTargetAtTime(0.75 + clamp01(o.speed / 26) * 0.6, t, 0.12);
+    if (this.blaze) {
+      this.blaze.gain.gain.setTargetAtTime(SOUNDS.fire.gain * o.fire.loud, t, 0.18);
+      if (o.fire.loud > 0.001) { const p = this.blaze.from; p.positionX.setTargetAtTime(o.fire.at.x, t, 0.1); p.positionY.setTargetAtTime(o.fire.at.y, t, 0.1); p.positionZ.setTargetAtTime(o.fire.at.z, t, 0.1); }
+    }
     this.music?.update(o.intensity);
   }
 

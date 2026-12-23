@@ -98,6 +98,10 @@ export class FighterAnim {
   /** 1 with a sheet of paper in hand instead of the weapon. */
   foldK = 0;
   private sinceFold = 9;
+  private sinceFan = 9;
+  /** How far the hand fan is open, 0-1, and where it is. */
+  fanK = 0;
+  readonly fan = new Matrix4();
   glideK = 0;
   /** 0 is a standing figure and 1 the flat sheet it was folded from. */
   downK = 0;
@@ -168,6 +172,7 @@ export class FighterAnim {
   onEquip(duration: number): void { this.equipDuration = Math.max(0.05, duration); this.equipT = 0; }
   /** Both hands snap the sheet shut and push it away. */
   onFold(): void { this.sinceFold = 0; }
+  onGust(): void { this.sinceFan = 0; }
   /** Folds back up from a flat sheet at a new place. */
   onRefold(): void { this.downK = 1; this.started = false; }
 
@@ -176,7 +181,9 @@ export class FighterAnim {
   update(f: Fighter, view: ViewPose, wind: Vec3, dt: number, body: RigBatch, index: number, gun: RigBatch | null, gunIndex: number, sheet: RigBatch | null, sheetIndex: number): void {
     this.clock += dt;
     this.sinceFold += dt;
-    this.foldK = lerp(this.foldK, f.folding >= 0 || (this.sinceFold < 0.24 && f.alive) ? 1 : 0, damp(24, dt));
+    this.sinceFan += dt;
+    this.fanK = f.alive ? plateau(this.sinceFan, -0.01, 0.045, 0.24, 0.36) : 0;
+    this.foldK = lerp(this.foldK, f.folding >= 0 || ((this.sinceFold < 0.24 || this.sinceFan < 0.28) && f.alive) ? 1 : 0, damp(24, dt));
     const vx = f.vel.x, vz = f.vel.z;
     const speed = Math.hypot(vx, vz);
     const yaw = view.yaw, pitch = view.pitch;
@@ -420,8 +427,16 @@ export class FighterAnim {
       frame(mAim, s, yaw + swayYaw, pitch * 0.7 + swayPitch, 0);
       const bend = 0.3 + clap * 1.05 + Math.sin(this.clock * 2.1) * 0.03, size = 0.35 + 0.65 * held;
       mSheet.multiplyMatrices(mAim, frame(mLocal, t2.set(0.07, -0.24 + clap * 0.12 + Math.sin(beat) * 0.02 * this.moveK, -0.33 - clap * 0.2), 0, -0.62 + clap * 0.5, 0));
+      if (this.fanK > 0) {
+        // Swung from over the shoulder down to the front in one hard sweep.
+        const beat2 = easeOut(clamp01((this.sinceFan - 0.02) / 0.13));
+        this.fan.multiplyMatrices(mAim, frame(mLocal, t2.set(0.12 * (1 - beat2), -0.2 + 0.1 * (1 - beat2), -0.34 - 0.1 * beat2), 0, lerp(1.15, -0.5, beat2), lerp(-0.5, 0.05, beat2)))
+          .scale(t2.set(this.fanK, this.fanK, this.fanK));
+      }
       for (const side of [-1, 1] as const) {
-        mLocal.makeRotationY(side * bend).scale(t2.set(size, size, size));
+        // Behind a fan there is no sheet, only the hands that hold it.
+        const seen = this.fanK > 0 ? 0.001 : size;
+        mLocal.makeRotationY(side * bend).scale(t2.set(seen, seen, seen));
         const half = side < 0 ? mHalfL : mHalfR;
         half.multiplyMatrices(mSheet, mLocal);
         sheet.setPart(sheetIndex, side < 0 ? 0 : 1, half);
@@ -446,7 +461,8 @@ export class FighterAnim {
         const swing = Math.sin(beat + (side > 0 ? 0 : Math.PI)) * lerp(0.12, 0.34, run) * this.moveK;
         hand.set(side * 0.33, -0.02 + Math.abs(swing) * 0.35 + this.airK * 0.18, -0.06 - swing).applyMatrix4(mTorso);
       }
-      if (held > 0.01) hand.lerp(t2.set(side * 0.235, -0.05, 0.012).applyMatrix4(side < 0 ? mHalfL : mHalfR), held);
+      if (held > 0.01 && this.fanK > 0) hand.lerp(t2.set(side * 0.03, side * 0.04, 0.02).applyMatrix4(this.fan), held);
+      else if (held > 0.01) hand.lerp(t2.set(side * 0.235, -0.05, 0.012).applyMatrix4(side < 0 ? mHalfL : mHalfR), held);
       // Elbows hang down and out.
       pole.set(cr * side * 0.75, -1, -sr * side * 0.75).addScaledVector(t2.set(sr, 0, cr), 0.35);
       reach(shoulder, hand, BODY.upperArm, BODY.foreArm, pole, mid);

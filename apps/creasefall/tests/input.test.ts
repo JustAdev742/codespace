@@ -74,6 +74,22 @@ describe('input', () => {
     key('KeyT'); expect(input.take().buttons & Button.Reload).toBeTruthy();
   });
 
+  it('the gadget has keys of its own, and a gamepad swaps it with the use button when nothing is in reach', () => {
+    key('KeyZ'); expect(input.take().buttons & Button.Gadget).toBeTruthy(); key('KeyZ', false);
+    key('KeyH'); expect(input.take().buttons & Button.GadgetNext).toBeTruthy(); key('KeyH', false);
+    const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [pad] }, configurable: true });
+    const press = (i: number): number => {
+      pad.buttons[i]!.pressed = true; input.poll(0.016);
+      const c = input.take();
+      pad.buttons[i]!.pressed = false; input.poll(0.016); input.take();
+      return c.buttons;
+    };
+    expect(press(11) & Button.Gadget).toBeTruthy();
+    input.idle = false; expect(press(3) & (Button.Interact | Button.GadgetNext)).toBe(Button.Interact);
+    input.idle = true; expect(press(3) & Button.GadgetNext).toBeTruthy();
+  });
+
   it('toggles hold until pressed again', () => {
     settings.toggleAim = true;
     const tap = (): void => { send('mousedown', { button: 2 }); send('mouseup', { button: 2 }); };

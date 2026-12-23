@@ -7,11 +7,12 @@ import { AB, BC, CA, PaperMesh } from './paperMesh.ts';
 import type { P3 } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
 import type { PaperWorld } from './paper.ts';
+import type { Scorch } from './scorch.ts';
 
 const CHUNK = 56;
 
 /** The ground: trodden cream sheets, coral grassland, all folded along the terrain's own ridges. */
-export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z: number) => number): Group {
+export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z: number) => number, scorch: Scorch): Group {
   const { vertices, indices } = level.terrain;
   const tint = makeNoise2(3301), patch = makeNoise2(808);
   const chunks = new Map<string, PaperMesh>();
@@ -70,7 +71,7 @@ export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z:
     m.tri(a, b, c, col, trodden ? 0 : folds);
   }
 
-  const material = paperMaterial(world, { creaseWidth: 0.014, mapFolds: true });
+  const material = paperMaterial(world, { creaseWidth: 0.014, mapFolds: true, paint: (c) => scorch.paint(world, c), flash: scorch.glow(world) });
   const group = new Group();
   for (const m of chunks.values()) {
     const mesh = new Mesh(m.build(), material);

@@ -55,8 +55,17 @@ describe('sound library', () => {
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) expect(alike(all[i]!, all[j]!), `${steps[i]} and ${steps[j]}`).toBeLessThan(0.97);
   });
 
+  it('gives fire, water, the fan and the blotter voices of their own', () => {
+    const own: SoundId[] = ['match', 'hiss', 'soak', 'stamp', 'gust'];
+    const all = own.map((id) => spectrum(render(id, 0)));
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const length = Math.abs(SOUNDS[own[i]!].seconds - SOUNDS[own[j]!].seconds);
+      expect(alike(all[i]!, all[j]!) - length * 0.4, `${own[i]} and ${own[j]}`).toBeLessThan(0.93);
+    }
+  });
+
   it('repeats loops without a seam', () => {
-    for (const id of ['wind', 'sea', 'rush', 'pad'] as const) {
+    for (const id of ['wind', 'sea', 'rush', 'pad', 'fire'] as const) {
       const d = render(id, 0);
       let biggest = 0;
       for (let i = 1; i < d.length; i++) biggest = Math.max(biggest, Math.abs(d[i]! - d[i - 1]!));

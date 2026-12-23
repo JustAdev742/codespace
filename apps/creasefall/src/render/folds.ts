@@ -3,13 +3,14 @@ import {
 } from 'three/webgpu';
 import type { BufferAttribute } from 'three/webgpu';
 import {
-  Fn, attribute, cameraPosition, exp, float, max, min, mix, normalLocal, normalWorld, positionLocal, positionWorld, select, smoothstep, texture, uniform, uv, varying, vec3, vec4,
+  Fn, attribute, bool, cameraPosition, exp, float, max, min, mix, normalLocal, normalWorld, positionGeometry, positionLocal, positionWorld, select, smoothstep, texture, uniform, uv, varying, vec3, vec4,
 } from 'three/tsl';
 import { BALANCE, DT, STOCKS } from '../config/balance.ts';
 import type { Stock } from '../config/balance.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { FoldTarget, Piece } from '../sim/build.ts';
 import { DIRS } from '../sim/build.ts';
+import { charOf } from '../sim/fire.ts';
 import { BRIDGE, DOME, PANEL, cutOutline } from '../sim/pieceShapes.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -20,8 +21,9 @@ import type { AccentSet, Rgb } from './palette.ts';
 import { paperMaterial } from './paper.ts';
 import type { Node, PaperWorld } from './paper.ts';
 import type { Streaks } from './particles.ts';
+import { EMBER } from './scorch.ts';
 
-const STRIDE = 12;
+const STRIDE = 16;
 const lin = (c: Rgb): Node => vec3(c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2) as Node;
 
 /** Sheet, turned-over hem and cut-away flap of each paper stock. */
@@ -42,8 +44,11 @@ const OPEN = 0.2, CRUMPLE = 0.42, TUMBLE = 1.3;
  * Everything that moves is a function of when it happened, so a standing piece costs no work at all:
  * the simulation's own clock is the only thing that changes from frame to frame.
  */
-function motion(kind: PieceKind, now: Node): { position: Node; when: Node; wear: Node } {
+function motion(kind: PieceKind, now: Node): { position: Node; when: Node; wear: Node; soaked: Node; burnt: Node; lit: Node } {
   const at = attribute('iAt', 'vec4') as Node, when = attribute('iWhen', 'vec4') as Node, how = attribute('iHow', 'vec4') as Node;
+  // When it caught (0 when it is not burning), how much was ash by then, how soaked it is, and how much of it turns to ash in a second.
+  const fire = attribute('iFire', 'vec4') as Node, lit = fire.x.greaterThan(0).select(1, 0) as Node, soaked = fire.z as Node;
+  const burnt = fire.y.add(max((now as Node).sub(fire.x), 0).mul(fire.w).mul(lit)).clamp(0, 1) as Node;
   const position = Fn(() => {
     const p = vec3(positionLocal as Node).toVar() as Node, n = vec3(normalLocal as Node).toVar() as Node;
     const since = (x: Node): Node => max((now as Node).sub(x), 0);
@@ -80,6 +85,19 @@ function motion(kind: PieceKind, now: Node): { position: Node; when: Node; wear:
     const face = kind === DOME ? vec3(p.x, 0.2, p.z).normalize() : vec3(...FRAMES[kind as 0 | 1 | 2].out);
     p.addAssign(face.mul(knock.mul(mid).add(warp)));
 
+    // Wet paper gives way under its own weight. The rims stay put, so neighbours still meet.
+    const across = float(1).sub(p.x.mul(0.5).pow(2)).max(0) as Node;
+    if (kind === BRIDGE) p.y.subAssign(soaked.mul(across).mul(float(1).sub(p.z.mul(0.5).pow(2)).max(0)).mul(0.15));
+    else if (kind === DOME) { p.y.mulAssign(float(1).sub(soaked.mul(0.07))); p.x.mulAssign(soaked.mul(0.035).add(1)); p.z.mulAssign(soaked.mul(0.035).add(1)); }
+    else {
+      const up = kind === PANEL ? p.y.div(3.2).clamp(0, 1) : p.z.negate().add(2).div(4).clamp(0, 1);
+      const belly = up.mul(Math.PI).sin().mul(across) as Node;
+      p.addAssign(face.mul(belly.mul(soaked).mul(kind === PANEL ? -0.2 : -0.13)));
+      if (kind === PANEL) p.y.subAssign(up.mul(up).mul(soaked).mul(across.mul(0.13).add(0.02)));
+    }
+    // A burning sheet shivers in its own draught and curls as it blackens.
+    p.addAssign(face.mul(p.x.mul(3).add(p.y.mul(4)).add(p.z.mul(3)).add((now as Node).mul(9)).add(seed.mul(9)).sin().mul(0.022).mul(lit).add(p.x.mul(4.1).add(p.y.mul(3.3)).add(seed.mul(30)).sin().mul(burnt).mul(0.07))));
+
     // Nothing holds it up any more: it trembles, then goes.
     const loose = (now as Node).greaterThan(how.y).select(1, 0).mul(how.y.greaterThan(0).select(1, 0));
     p.x.addAssign(p.y.mul(0.02).add(0.012).mul((now as Node).mul(70).add(seed.mul(20)).sin()).mul(loose));
@@ -104,7 +122,7 @@ function motion(kind: PieceKind, now: Node): { position: Node; when: Node; wear:
     w.y.subAssign(g.mul(g).mul(select(broke, float(2.5), float(8))));
     return w;
   })();
-  return { position, when, wear: how.x };
+  return { position, when, wear: how.x, soaked, burnt, lit };
 }
 
 /** Instances of one shape in one kind of paper. */
@@ -122,7 +140,7 @@ class Batch {
     this.data = new Float32Array(capacity * STRIDE);
     this.buffer = new InstancedInterleavedBuffer(this.data, STRIDE);
     this.buffer.setUsage(DynamicDrawUsage);
-    ['iAt', 'iWhen', 'iHow'].forEach((n, i) => this.geometry.setAttribute(n, new InterleavedBufferAttribute(this.buffer, 4, i * 4)));
+    ['iAt', 'iWhen', 'iHow', 'iFire'].forEach((n, i) => this.geometry.setAttribute(n, new InterleavedBufferAttribute(this.buffer, 4, i * 4)));
     this.geometry.instanceCount = 0;
     this.mesh = new Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
@@ -137,6 +155,9 @@ class Batch {
     D[j] = p.x; D[j + 1] = p.y; D[j + 2] = p.z; D[j + 3] = p.yaw + (turns * Math.PI) / 2;
     D[j + 4] = p.stock; D[j + 5] = whole ? -99 : p.born * DT; D[j + 6] = p.hitTick * DT; D[j + 7] = p.cutTick * DT;
     D[j + 8] = Math.min(1, p.hurt / s.max); D[j + 9] = p.fallAt >= 0 ? 0.001 : 0; D[j + 10] = gone; D[j + 11] = seed;
+    // Once it is gone it neither burns on nor dries.
+    const lit = gone > 0 ? -1 : p.litAt;
+    D[j + 12] = lit < 0 ? 0 : lit * DT; D[j + 13] = gone > 0 && p.litAt >= 0 ? charOf(p, gone / DT) : p.char; D[j + 14] = p.wet; D[j + 15] = 1 / s.burn;
   }
 
   commit(): void {
@@ -150,15 +171,28 @@ class Batch {
 }
 
 function pieceMaterial(world: PaperWorld, kind: PieceKind, now: Node, clear: boolean): Node {
-  const { position, when, wear } = motion(kind, now);
+  const { position, when, wear, soaked, burnt, lit } = motion(kind, now);
   const slot = (attribute('tone', 'vec4') as Node).w.mul(8), own = (attribute('tone', 'vec4') as Node).rgb.pow(vec3(2.2));
   const pick = (tones: readonly [Rgb, Rgb, Rgb]): Node => select(slot.lessThan(1.5), lin(tones[0]), select(slot.lessThan(2.5), lin(tones[1]), lin(tones[2])));
   const tone = clear ? pick(STOCK_TONES[2]!) : select(when.x.lessThan(0.5), pick(STOCK_TONES[0]!), pick(STOCK_TONES[1]!));
-  const foil = varying(when.x.greaterThan(0.5).and(when.x.lessThan(1.5)).select(1, 0)) as Node;
-  const worn = varying(wear) as Node, hit = varying(exp(max((now as Node).sub(when.z), 0).mul(-16))) as Node;
+  // Few values may pass from corners to dots, so they travel in groups of four.
+  const state = varying(vec4(when.x.greaterThan(0.5).and(when.x.lessThan(1.5)).select(1, 0), wear, exp(max((now as Node).sub(when.z), 0).mul(-16)), lit)) as Node;
+  const place = varying(vec4(positionGeometry as Node, burnt)) as Node, wet = varying(soaked) as Node;
+  const foil = state.x as Node, worn = state.y as Node, hit = state.z as Node, burning = state.w as Node, char = place.w as Node;
+  // Metres from the rim of the sheet, which is where fire starts and where it bites first.
+  const x = place.x.abs() as Node, side = float(2).sub(x) as Node;
+  const rim = (kind === PANEL ? min(side, min(place.y, float(3.2).sub(place.y)))
+    : kind === DOME ? min(place.y, float(2.86).sub(place.y).mul(0.9).add(0.25)) : min(side, float(2).sub(place.z.abs()).mul(kind === BRIDGE ? 1 : 1.28))) as Node;
+  const tatter = (texture(world.grain, (uv() as Node).mul(0.23)) as Node).g.sub(0.5) as Node, lace = (texture(world.grain, (uv() as Node).mul(1.1)) as Node).g.sub(0.5) as Node;
+  const inward = rim.add(tatter.mul(1.1)).add(lace.mul(0.4)) as Node;
+  // Black runs in from the rim until it covers everything; only a narrow, ragged margin is eaten away before the end.
+  const front = char.mul(2.15).sub(0.06) as Node;
+  const ash = float(1).sub(smoothstep(front.sub(0.12), front, inward)).mul(char.greaterThan(0.004).select(1, 0)) as Node;
+  const eaten = rim.add(lace.mul(0.5)).add(tatter.mul(0.25)).lessThan(char.mul(0.62).sub(0.09)).and(char.greaterThan(0.004)) as Node;
+  const glow = exp(inward.sub(front).abs().mul(-13)).add(smoothstep(0.13, 0.19, lace).mul(ash).mul(exp(front.sub(inward).max(0).mul(-1.6))).mul(0.6)).mul(burning) as Node;
   const m = paperMaterial(world, {
-    position, color: varying(tone.mul(own)) as Node, gloss: clear ? float(0.12) : foil.mul(0.95),
-    flash: hit.mul(vec3(0.075, 0.068, 0.055)), creaseWidth: 0.014, uvScale: 1,
+    position, color: varying(tone.mul(own)) as Node, gloss: max(clear ? float(0.12) : foil.mul(0.95), wet.mul(0.3)),
+    flash: hit.mul(vec3(0.075, 0.068, 0.055)).add(EMBER.mul(glow.mul(1.7).add(burning.mul(ash.mul(-0.03).add(0.035))))), creaseWidth: 0.014, uvScale: 1,
   }) as unknown as Node;
 
   // Damage tears the face of the sheet: rough patches spread, with dark cracks at their edges.
@@ -176,16 +210,26 @@ function pieceMaterial(world: PaperWorld, kind: PieceKind, now: Node, clear: boo
     base = vec4(mix(base.rgb, base.rgb.mul(0.42).add(sky.mul(0.5)) as Node, foil) as Node, 1) as Node;
   }
   const face = mix(base.rgb, base.rgb.mul(0.74).add(vec3(0.05, 0.035, 0.02)), torn);
-  m.colorNode = vec4(mix(face, face.mul(vec3(0.3, 0.27, 0.27)), crack.mul(0.8)), 1);
+  const used = mix(face, face.mul(vec3(0.3, 0.27, 0.27)), crack.mul(0.8)) as Node;
+  // Ink climbs from the foot: the line it has reached is darkest and feathered.
+  const height = (kind === BRIDGE ? tatter.add(0.5).mul(1.4) : place.y.add(tatter.mul(1.5)).add(lace.mul(0.3))) as Node;
+  const line = wet.mul(kind === BRIDGE ? 1.5 : 3.9) as Node, damp = float(1).sub(smoothstep(line.sub(0.5), line, height)).mul(smoothstep(0, 0.06, wet)) as Node;
+  const tide = exp(height.sub(line).abs().mul(-9)).mul(smoothstep(0, 0.06, wet)).mul(float(1).sub(smoothstep(0.94, 1, wet))) as Node;
+  const soaking = mix(mix(used, used.mul(vec3(0.34, 0.41, 0.5)), damp.mul(foil.mul(-0.6).add(1))), used.mul(vec3(0.2, 0.26, 0.34)), tide.mul(0.7)) as Node;
+  const coal = vec3(0.02, 0.018, 0.022).add(vec3(0.12, 0.11, 0.11).mul(smoothstep(0.17, 0.3, lace))) as Node;
+  const singed = mix(soaking, soaking.mul(vec3(0.5, 0.33, 0.22)), float(1).sub(smoothstep(front, front.add(0.42), inward)).mul(char.greaterThan(0.004).select(1, 0))) as Node;
+  m.colorNode = vec4(mix(singed, coal, ash.mul(0.96)) as Node, 1);
+  m.maskNode = eaten.not();
+  m.maskShadowNode = bool(true).and(eaten.not());
   if (clear) {
     m.transparent = true;
     m.depthWrite = false;
     // Frosted, not glass: folds and hems show, and so does whoever is behind.
     const edge = varying(attribute('edge', 'vec3')) as Node, d = max(min(edge.x, min(edge.y, edge.z)), 0);
-    const line = float(1).sub(smoothstep(0.01, 0.035, d)), hem = varying(slot.greaterThan(1.5).select(1, 0)) as Node;
-    m.opacityNode = max(line.mul(0.72), max(hem.mul(0.62), torn.mul(0.55).add(0.36)));
+    const crease = float(1).sub(smoothstep(0.01, 0.035, d)), hem = varying(slot.greaterThan(1.5).select(1, 0)) as Node;
+    m.opacityNode = max(max(ash.mul(0.95), damp.mul(0.6)), max(crease.mul(0.72), max(hem.mul(0.62), torn.mul(0.55).add(0.36))));
     // Light goes through the sheet, so only its frame and folds leave a shadow.
-    m.maskShadowNode = max(float(1).sub(smoothstep(0.03, 0.05, d)), hem).greaterThan(0.5);
+    m.maskShadowNode = max(max(float(1).sub(smoothstep(0.03, 0.05, d)), hem), ash).greaterThan(0.5).and(eaten.not());
   }
   return m;
 }
@@ -264,7 +308,7 @@ export class FoldsView {
 
   /** Puts one of every shape under the ground, so that no first fold waits for a shader. */
   warm(): void {
-    const p = { x: 0, y: -60, z: 0, yaw: 0, stock: 0, born: -99, hitTick: -999, cutTick: -999, hurt: 0, fallAt: -1 } as unknown as Piece;
+    const p = { x: 0, y: -60, z: 0, yaw: 0, stock: 0, born: -99, hitTick: -999, cutTick: -999, hurt: 0, fallAt: -1, litAt: -1, char: 0, wet: 0 } as unknown as Piece;
     for (const kinds of this.batches) for (const k of kinds) for (const b of k) { b.count = 0; b.add(p, 0, 0, 0.5); b.commit(); }
     for (const g of this.ghosts) { g.visible = true; g.position.set(0, -60, 0); }
     this.dirty = true;

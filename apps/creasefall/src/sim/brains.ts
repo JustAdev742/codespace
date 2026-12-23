@@ -1,6 +1,7 @@
 import { BALANCE, DT } from '../config/balance.ts';
 import { DEG, clamp, lerp, wrapAngle, yawOf } from '../core/math.ts';
 import type { Fighter } from './fighter.ts';
+import { BURNING } from './fire.ts';
 import { refoldTarget } from './folding.ts';
 import type { Sim } from './sim.ts';
 import { Button } from './types.ts';
@@ -39,6 +40,15 @@ export function think(sim: Sim, f: Fighter, cmd: InputCommand): void {
 function spar(sim: Sim, f: Fighter, cmd: InputCommand, b: Extract<Fighter['brain'], { kind: 'sparrer' }>): void {
   const y = BALANCE.yard;
   if (!b.active) return;
+  // On fire, nothing else matters: away from the flames, up to speed, and down onto the ground.
+  if (f.alight > 0) {
+    let ax = -sim.wind.x, az = -sim.wind.z;
+    sim.fire.each(f.pos.x, f.pos.z, 4, (i, d) => { if (sim.fire.state[i] === BURNING) { const w = 6 / Math.max(d, 0.5); ax += (f.pos.x - sim.fire.xOf(i)) * w; az += (f.pos.z - sim.fire.zOf(i)) * w; } });
+    const off = wrapAngle(yawOf(ax, az) - f.yaw), quick = 9 * DT;
+    cmd.lookYaw = clamp(off, -quick, quick);
+    if (Math.abs(off) < 0.7) { cmd.moveY = 1; cmd.buttons |= Button.Sprint; if (Math.hypot(f.vel.x, f.vel.z) > BALANCE.slide.minEntrySpeed + 0.3 || f.motion === 'slide') cmd.buttons |= Button.Crouch; }
+    return;
+  }
   const foe = sim.fighters.find((o) => o.brain.kind === 'player' && o.alive);
   if (!foe) { b.seen = 0; return; }
 

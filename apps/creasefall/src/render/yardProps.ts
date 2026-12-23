@@ -1,5 +1,6 @@
 import { Group, Matrix4, Quaternion, Vector3, Euler } from 'three/webgpu';
-import { clamp01, lerp } from '../core/math.ts';
+import { BALANCE } from '../config/balance.ts';
+import { clamp01, lerp, wrapAngle } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
 import { GROUND, YARD } from '../sim/yard.ts';
@@ -74,9 +75,56 @@ function pin(): PaperMesh {
   return m;
 }
 
+/** How far a blotter's circle has opened, 0-1: it spreads quickly and closes in its last moments. */
+export const blotSize = (left: number): number => clamp01((BALANCE.blotter.life - left) / 0.3 + 0.15) * clamp01(left / 0.45);
+
 function blob(): PaperMesh {
   const m = new PaperMesh();
   m.tube([{ y: -0.2, rx: 0.02 }, { y: -0.09, rx: 0.09 }, { y: 0.03, rx: 0.13 }, { y: 0.11, rx: 0.09 }, { y: 0.14, rx: 0.01 }], 6, (r, i) => shade(r > 1 ? PAPER.coral : PAPER.butter, i % 2 ? 1.06 : 0.94), { gloss: 0.8, glow: 0.4, thin: 0.4 });
+  return m;
+}
+
+/** A weather vane: a paper swallow-tail that points where the wind is going, and a small flag for where it will go next. */
+function vane(): PaperMesh {
+  const m = new PaperMesh(), t: P3 = [0, 0, -1.25];
+  m.currentPart = 0;
+  m.tube([{ y: 0.95, rx: 0.05 }, { y: 3.3, rx: 0.035 }], 6, (_, i) => shade(PAPER.umber, i % 2 ? 1.05 : 0.95), {}, false);
+  m.currentPart = 1;
+  for (const s of [-1, 1]) {
+    const w = s * 0.42;
+    const put = (a: P3, b: P3, c: P3, top: Rgb): void => { m.sheet(s < 0 ? [a, b, c] : [c, b, a], top, shade(top, 0.86), { thin: 0.5 }); };
+    put(t, [w, 0.1, -0.35], [0, 0.02, -0.5], PAPER.coral);
+    put([0, 0.02, -0.5], [s * 0.1, 0.05, 0.6], [0, 0, 0.6], PAPER.milk);
+    put([0, 0, 0.55], [s * 0.42, 0.12, 1.15], [0, 0.02, 0.85], PAPER.salmon);
+  }
+  m.currentPart = 2;
+  m.sheet([[0, 0, -0.85], [-0.2, 0.05, -0.3], [0, 0, -0.42], [0.2, 0.05, -0.3]], PAPER.butter, PAPER.butter, { thin: 0.5 });
+  return m;
+}
+
+/** A sheet of blotting paper with pinked edges, and the stain that grows in it. */
+function blotter(): PaperMesh {
+  const m = new PaperMesh(), W = 0.95, H = 0.68, rim: P3[] = [];
+  const side = (x0: number, z0: number, x1: number, z1: number, n: number): void => {
+    for (let i = 0; i < n; i++) { const t = i / n, k = i % 2 ? 0.94 : 1; rim.push([lerp(x0, x1, t) * k, 0.03, lerp(z0, z1, t) * k]); }
+  };
+  side(-W, -H, -W, H, 10); side(-W, H, W, H, 14); side(W, H, W, -H, 10); side(W, -H, -W, -H, 14);
+  m.currentSlot = 1;
+  rim.forEach((p, i) => m.tri([0, 0.05, 0], p, rim[(i + 1) % rim.length]!, [1, 1, 1], 2, { thin: 0.2 }));
+  m.currentSlot = 2;
+  const n = 26, blob = (i: number): P3 => { const a = (i / n) * Math.PI * 2, r = 0.42 + 0.1 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7); return [Math.sin(a) * r * 1.3, 0.056, Math.cos(a) * r]; };
+  for (let i = 0; i < n; i++) m.tri([0, 0.062, 0], blob(i), blob((i + 1) % n), [1, 1, 1], 0);
+  return m;
+}
+
+function inkWall(): PaperMesh {
+  const m = new PaperMesh(), n = 48;
+  const at = (i: number, y: number): P3 => { const a = (i / n) * Math.PI * 2, r = 1 + (i % 2 ? 0.012 : -0.012); return [Math.sin(a) * r, y, Math.cos(a) * r]; };
+  // Seen from inside only.
+  for (let i = 0; i < n; i++) {
+    const c = shade(mixRgb(PAPER.ink, PAPER.slate, 0.22), i % 2 ? 1.12 : 0.82);
+    m.tri(at(i + 1, 0), at(i, 0), at(i, 1), c, 0).tri(at(i + 1, 0), at(i, 1), at(i + 1, 1), c, 0);
+  }
   return m;
 }
 
@@ -87,6 +135,10 @@ export class YardProps {
   private readonly gates: RigBatch;
   private readonly pins: RigBatch;
   private readonly blobs: RigBatch;
+  private readonly vanes: RigBatch;
+  private readonly blots: RigBatch;
+  private readonly walls: RigBatch;
+  private point = 0;
   private clock = 0;
   private ringGlow = 0;
   private readonly open: number[] = YARD.gates.map(() => 1);
@@ -95,9 +147,14 @@ export class YardProps {
   constructor(world: PaperWorld) {
     this.targets = new RigBatch(world, target(), 3, YARD.discs.length, { creaseWidth: 0.004 });
     this.gates = new RigBatch(world, gate(), 1, YARD.gates.length + 1, { creaseWidth: 0.008 });
-    this.pins = new RigBatch(world, pin(), 1, 8, { creaseWidth: 0.005 });
+    this.pins = new RigBatch(world, pin(), 1, 12, { creaseWidth: 0.005 });
     this.blobs = new RigBatch(world, blob(), 1, 24, { creaseWidth: 0.003 });
     this.group.add(this.targets.mesh, this.gates.mesh, this.pins.mesh, this.blobs.mesh);
+    this.vanes = new RigBatch(world, vane(), 3, 1, { creaseWidth: 0.005 });
+    this.blots = new RigBatch(world, blotter(), 1, 12, { creaseWidth: 0.004, wicks: false });
+    this.walls = new RigBatch(world, inkWall(), 1, 4, { creaseWidth: 0.012, wicks: false });
+    this.walls.mesh.castShadow = false;
+    this.group.add(this.vanes.mesh, this.blots.mesh, this.walls.mesh);
   }
 
   update(sim: Sim, mode: YardMode, player: Fighter, alpha: number, dt: number): void {
@@ -162,5 +219,33 @@ export class YardProps {
       n++;
     }
     this.blobs.commit(n);
+
+    // The vane swings a little late and overshoots nothing: it is only paper on a pin.
+    const w = sim.weather, stand = YARD.vaneStand, h = GROUND + 3.36, quiver = Math.sin(t * 7.3) * 0.05 + Math.sin(t * 3.1) * 0.06;
+    this.point += wrapAngle(w.yaw - this.point) * (1 - Math.exp(-6 * dt));
+    this.vanes.setPart(0, 0, place(m0, stand.x, GROUND, stand.z));
+    this.vanes.setPart(0, 1, place(m0, stand.x, h, stand.z, this.point + quiver));
+    if (w.next !== null && w.turnsIn > 0) this.vanes.setPart(0, 2, place(m0, stand.x, h + 0.35, stand.z, w.next, 0, 0, 1 + Math.sin(t * 8) * 0.12)); else this.vanes.hidePart(0, 2);
+    this.vanes.setMisc(0, 1, 0);
+    this.vanes.commit(1);
+
+    n = 0;
+    let walls = 0;
+    const { ink } = sim, level = lerp(ink.prev, ink.level, alpha), life = BALANCE.blotter.life;
+    for (const b of ink.blots) {
+      if (n >= this.blots.capacity) break;
+      const drunk = 1 - b.left / life, grow = blotSize(b.left);
+      this.blots.setPart(n, 0, place(m0, b.x, b.y, b.z, b.id * 2.4, 0, 0, 0.3 + 0.7 * clamp01((life - b.left) / 0.16)));
+      this.blots.setSlot(n, 1, mixRgb(PAPER.mist, PAPER.slate, drunk * 0.6));
+      this.blots.setSlot(n, 2, mixRgb(PAPER.mist, PAPER.ink, clamp01(0.35 + drunk * 3)));
+      this.blots.setMisc(n++, 1, 0);
+      const deep = level - (b.y - 1.6);
+      if (level > b.y - 1.4 && level < b.y + BALANCE.blotter.height && walls < this.walls.capacity && grow > 0.05) {
+        this.walls.setPart(walls, 0, m0.makeScale(BALANCE.blotter.radius * grow, deep, BALANCE.blotter.radius * grow).setPosition(b.x, level - deep, b.z));
+        this.walls.setMisc(walls++, 1, 0);
+      }
+    }
+    this.blots.commit(n);
+    this.walls.commit(walls);
   }
 }

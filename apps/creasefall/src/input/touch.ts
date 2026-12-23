@@ -19,6 +19,7 @@ export const touchPossible = (): boolean => navigator.maxTouchPoints > 0 || touc
 const BUTTONS: ReadonlyArray<readonly [Action, string]> = [
   ['fire', 'Fire'], ['aim', 'Aim'], ['jump', 'Jump, climb, open the plane'], ['crouch', 'Crouch and slide'], ['reload', 'Reload'],
   ['panel', 'Fold a panel'], ['slope', 'Fold a slope'], ['bridge', 'Fold a bridge'], ['dome', 'Fold a dome'], ['refold', 'Cut or refold a piece'],
+  ['gadget', 'Use the fan or blotter'], ['gadgetNext', 'Swap fan and blotter'],
 ];
 
 /**
@@ -35,6 +36,8 @@ export class TouchPad {
   private readonly fingers = new Map<number, Finger>();
   private readonly base = h('div', { class: 'stick' }, h('i', {}));
   private readonly knob: HTMLElement;
+  private readonly tool: HTMLElement;
+  private shown = '';
   onPause: () => void = () => {};
   /** Whether the latest touch began in play. The tap that pauses must not press whatever the menu puts under it. */
   private playing = false;
@@ -45,6 +48,8 @@ export class TouchPad {
     this.buttons = h('div', { class: 'thumbs' }, ...BUTTONS.map(([a, label]) => h('button', { type: 'button', class: `tb tb-${a}`, 'data-do': a, 'aria-label': label, tabIndex: -1 }, sign(a as Sign))));
     // While a sheet is in hand the fire button puts it down, and says so.
     this.buttons.querySelector('.tb-fire')!.append(sign('place'));
+    this.tool = this.buttons.querySelector<HTMLElement>('.tb-gadget')!;
+    this.tool.append(sign('blotter'));
     const pause = h('button', { type: 'button', class: 'tb tb-pause', 'aria-label': 'Pause', tabIndex: -1 }, sign('pause'));
     this.buttons.append(pause);
     this.root = h('div', { class: 'touch' }, this.base);
@@ -60,7 +65,13 @@ export class TouchPad {
   }
 
   /** Shows what the buttons would do right now. */
-  show(folding: boolean, cutting: boolean): void {
+  show(folding: boolean, cutting: boolean, tool: { id: string; charge: number } | null): void {
+    const state = tool ? `${tool.id}${Math.floor(tool.charge + 1e-6)}` : '';
+    if (state !== this.shown) {
+      this.shown = state;
+      this.buttons.classList.toggle('blotting', tool?.id === 'blotter');
+      this.tool.dataset.left = String(Math.floor((tool?.charge ?? 0) + 1e-6));
+    }
     this.buttons.classList.toggle('folding', folding);
     this.buttons.classList.toggle('cutting', cutting);
   }

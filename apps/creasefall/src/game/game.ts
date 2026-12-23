@@ -14,7 +14,9 @@ import { TitleLetters } from '../render/title.ts';
 import { Vfx } from '../render/vfx.ts';
 import { View } from '../render/view.ts';
 import type { Quality } from '../render/view.ts';
-import { YardProps } from '../render/yardProps.ts';
+import { Flames } from '../render/flames.ts';
+import { Scorch } from '../render/scorch.ts';
+import { YardProps, blotSize } from '../render/yardProps.ts';
 import { makeYardScene } from '../render/yardScene.ts';
 import type { CutTarget, FoldTarget } from '../sim/build.ts';
 import type { Fighter } from '../sim/fighter.ts';
@@ -65,6 +67,8 @@ export class Game {
   private vfx!: Vfx;
   private folds!: FoldsView;
   private props!: YardProps;
+  private scorch!: Scorch;
+  private flames!: Flames;
   /** Where the sheet in hand would go, and what refolding would cut. Worked out once a frame for the ghost and the HUD. */
   private ghost: FoldTarget | null = null;
   private opening: CutTarget | null = null;
@@ -122,13 +126,15 @@ export class Game {
     this.sim = new Sim((Math.random() * 1e9) | 0, level, this.mode);
     this.player = this.mode.player;
     const { scene, paper } = this.view;
-    scene.add(makeYardScene(level, paper));
+    this.scorch = new Scorch(this.sim.fire);
+    this.flames = new Flames(paper, 1800);
+    scene.add(makeYardScene(level, paper, this.scorch));
     this.fighters = new Fighters(paper, 100);
     this.vfx = new Vfx(paper);
     this.folds = new FoldsView(paper, 512);
     this.props = new YardProps(paper);
     this.letters = new TitleLetters(paper);
-    scene.add(this.fighters.group, this.vfx.group, this.folds.group, this.props.group, this.letters.group);
+    scene.add(this.fighters.group, this.vfx.group, this.folds.group, this.props.group, this.letters.group, this.flames.mesh);
     this.root.style.setProperty('--grain', `url(${grainTile(paper.grain)})`);
     document.documentElement.style.setProperty('--grain', `url(${grainTile(paper.grain)})`);
     this.view.setQuality(this.governor.quality);
@@ -163,6 +169,7 @@ export class Game {
     this.fighters.warm();
     this.vfx.warm();
     this.folds.warm();
+    this.flames.warm();
     this.view.render();
   }
 
@@ -283,7 +290,7 @@ export class Game {
     switch (ev.type) {
       case 'shot': if (ev.fighter === player.id) this.camera.kick(ev.weapon === 'punch' ? 1.7 : ev.weapon === 'wax' ? 1.4 : ev.weapon === 'compass' ? 1.2 : 0.24); break;
       case 'explosion': this.camera.shake(clamp01(1.05 - Math.hypot(ev.point.x - player.pos.x, ev.point.y - player.pos.y, ev.point.z - player.pos.z) / 22) * 0.85); break;
-      case 'damage': if (ev.target === player.id && ev.cause !== 'ink') this.camera.shake(0.22 + ev.amount / 160); break;
+      case 'damage': if (ev.target === player.id && ev.cause !== 'ink') this.camera.shake(ev.cause === 'fire' ? 0.08 : 0.22 + ev.amount / 160); break;
       case 'land': if (ev.fighter === player.id && ev.speed > 11) this.camera.shake(clamp01((ev.speed - 9) / 22) * 0.6); break;
       case 'refold': if (ev.fighter === player.id) { this.camera.snap(); this.input.pendingYaw = this.input.pendingPitch = 0; } break;
       case 'drill': if (ev.phase === 'end' && ev.score > this.records.drill) { this.records.drill = ev.score; saveRecords(this.records); } break;
@@ -373,11 +380,14 @@ export class Game {
       if (this.opening) this.folds.outline(this.opening.piece, this.opening.cut, cam.position, streaks, f.folding >= 0 || f.refoldPiece >= 0 ? 0.95 : 0.6);
     });
     this.folds.update(sim, alpha, dt, this.ghost);
-    this.touch.show(f.folding >= 0, this.opening !== null);
+    this.touch.show(f.folding >= 0, this.opening !== null, f.tool);
     this.props.update(sim, this.mode, f, alpha, dt);
     this.letters.update(dt);
-    view.paper.inkLevel.value = sim.level.inkLevel;
+    this.scorch.update(sim, dt);
+    this.flames.update(sim, alpha, dt, this.vfx.puffs, cam.position);
+    this.ink(alpha);
     view.paper.wind.value.set(sim.wind.x, sim.wind.z);
+    view.paper.breeze.value = (view.paper.breeze.value + dt * Math.hypot(sim.wind.x, sim.wind.z) * 0.9) % (Math.PI * 2);
     view.paper.eye.value.copy(cam.position);
     if (this.state === 'title') view.paper.focus.value.set(0, -999, 0);
     else view.paper.focus.value.set(lerp(f.prevPos.x, f.pos.x, alpha), lerp(f.prevPos.y, f.pos.y, alpha) + f.height * 0.55, lerp(f.prevPos.z, f.pos.z, alpha));
@@ -393,6 +403,7 @@ export class Game {
         zoom: spec ? zoomRatio(BALANCE.camera.fov, spec.adsFov) : 1,
         friction: this.settings.aimSlowdown && hit.fighter && hit.distance < 90 ? lerp(0.62, 0.5, ads) : 1,
       });
+      input.idle = f.folding < 0 && sim.nearestInteractable(f) === null;
       input.onTarget = f.folding < 0 && hit.fighter !== null && f.alive && (spec !== null && hit.distance < spec.falloff.end);
       this.hud.update({
         sim, mode: this.mode, f, alpha, dt, camera: cam, yaw, pitch, fov: cam.fov, scope: this.camera.scope,
@@ -407,6 +418,18 @@ export class Game {
     if (show) view.render();
   }
 
+  /** Where the ink stands, what it has just left, and the circles held dry. */
+  private ink(alpha: number): void {
+    const { ink, tick } = this.sim, { paper } = this.view;
+    const level = lerp(ink.prev, ink.level, alpha);
+    paper.inkLevel.value = level;
+    paper.tideMark.value.set(ink.peak, ink.peak > level + 0.03 ? clamp01(1.25 * (1 - ((tick - ink.peakTick) * DT) / BALANCE.wet.grassDry)) : 0);
+    paper.blots.forEach((u, i) => {
+      const b = ink.blots[i];
+      if (b && level < b.y + BALANCE.blotter.height) u.value.set(b.x, b.z, blotSize(b.left) * BALANCE.blotter.radius); else u.value.z = -9;
+    });
+  }
+
   private listen(at: Vector3, yaw: number, pitch: number, dt: number): void {
     const { sim, player: f } = this;
     const c = Math.cos(pitch);
@@ -415,8 +438,8 @@ export class Game {
     const busy = this.mode.drill.running ? 0.62 : this.mode.course.running || this.mode.climb.running ? 0.72 : f.sinceHurt < 6 ? 0.55 : f.sinceShot < 5 ? 0.36 : 0.2;
     this.intensity = lerp(this.intensity, this.state === 'playing' ? busy : 0.1, 1 - Math.exp(-dt * 0.8));
     this.audio.update({
-      wind: Math.hypot(sim.wind.x, sim.wind.z), shore: clamp01(Math.hypot(f.pos.x / 60, (f.pos.z + 19) / 80)),
-      speed: Math.hypot(f.vel.x, f.vel.y, f.vel.z), gliding: f.motion === 'glide', intensity: this.intensity, playing: this.state === 'playing',
+      wind: Math.hypot(sim.wind.x, sim.wind.z), shore: Math.max(clamp01(Math.hypot(f.pos.x / 60, (f.pos.z + 19) / 80)), clamp01(1 - (f.pos.y - sim.ink.level) / 1.6)),
+      speed: Math.hypot(f.vel.x, f.vel.y, f.vel.z), gliding: f.motion === 'glide', intensity: this.intensity, playing: this.state === 'playing', fire: this.flames.heard(at),
     });
   }
 

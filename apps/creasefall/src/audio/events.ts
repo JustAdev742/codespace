@@ -36,6 +36,7 @@ export function soundFor(ev: SimEvent, sim: Sim, audio: AudioEngine, me: number,
     case 'damage': {
       if (ev.cause === 'ink') { by('stepInk', ev.target, { gain: 0.8 }); if (ev.target === me) audio.play('hurt', { gain: 0.5, rate: 0.8 }); break; }
       const f = sim.fighters[ev.target]!;
+      if (ev.cause === 'fire' && !ev.defeated) { if (ev.target === me) audio.play('hurt', { gain: 0.45, rate: 1.25 }); break; }
       if (ev.target === me) audio.play(ev.toHealth > 0 ? 'hurt' : 'hurtLaminate', { important: true, gain: 0.7 + clamp01(ev.amount / 60) * 0.5 });
       if (ev.source === me && ev.target !== me) {
         audio.play(ev.headshot ? 'markHead' : ev.toHealth > 0 ? 'markBody' : 'markLaminate', { important: true });
@@ -73,9 +74,22 @@ export function soundFor(ev: SimEvent, sim: Sim, audio: AudioEngine, me: number,
     case 'cut': audio.play('snip', { at: ev.at, near: 5, important: ev.fighter === me }); break;
     case 'pieceHit': if (ev.fighter === me && ev.weapon !== 'wax') audio.play('hitPiece', { gain: 0.5, rate: 0.75 + 0.6 * (1 - ev.left / ev.max) }); break;
     case 'pieceGone': if (ev.why !== 'cleared') audio.play(ev.why === 'fell' ? 'tumble' : 'tear', { at: ev.at, near: 7 }); break;
+    // One spreading blaze is a great many small catches, so only the near ones are heard.
+    case 'ignite': audio.play('catch', { at: ev.at, near: ev.piece < 0 ? 1.6 : 4, gain: ev.piece < 0 ? 0.35 : 0.9 }); break;
+    case 'douse': audio.play('hiss', { at: ev.at, near: ev.piece < 0 ? 1.4 : 4, gain: ev.piece < 0 ? 0.4 : 1 }); break;
+    case 'soaked': audio.play('soak', { at: ev.at, near: 3.5, rate: 0.9 }); break;
+    case 'match': audio.play('match', { at: ev.at, near: 6, important: true }); break;
+    case 'alight': by(ev.on ? 'catch' : 'hiss', ev.fighter, { near: 5, important: ev.fighter === me, rate: ev.on ? 1.2 : 1 }); break;
+    case 'gust': by('gust', ev.fighter, { near: 7, important: ev.fighter === me }); break;
+    case 'blot': audio.play('stamp', { at: ev.at, near: 6, important: ev.fighter === me }); audio.play('soak', { at: ev.at, near: 5, delay: 0.12 }); break;
+    case 'blotGone': audio.play('soak', { at: ev.at, near: 4, rate: 0.8 }); break;
+    case 'gadget': if (ev.fighter === me) audio.play('equip', { gain: 0.6, rate: ev.gadget === 'fan' ? 1.4 : 1.15 }); break;
+    case 'nogadget': if (ev.fighter === me) audio.play('refuse'); break;
+    case 'wind': if (ev.phase === 'turn') audio.play('veer', { gain: 0.9 }); break;
+    case 'tide': if (ev.phase === 'warn') audio.play('tideCall', { important: true }); break;
     case 'refold': by('refold', ev.fighter, { near: 5 }); break;
     case 'splash': by('splash', ev.fighter, { near: 6 }); break;
-    case 'interact': if (ev.target === 'drill') audio.play('bell'); else if (ev.target === 'climb') audio.play('bell', { rate: 1.12 }); else if (ev.target === 'clear') audio.play('tumble'); else if (ev.target === 'stock') audio.play('shuffle'); else audio.play('uiPress'); break;
+    case 'interact': if (ev.target === 'drill') audio.play('bell'); else if (ev.target === 'climb') audio.play('bell', { rate: 1.12 }); else if (ev.target === 'clear') audio.play('tumble'); else if (ev.target === 'stock') audio.play('shuffle'); else if (ev.target === 'tide') audio.play('bell', { rate: 0.7 }); else if (ev.target !== 'match') audio.play('uiPress'); break;
     case 'drill': if (ev.phase === 'end') { audio.play('bell', { delay: 0 }); audio.play('bell', { delay: 0.22 }); } break;
     case 'climb': if (ev.phase === 'end') audio.play('finish', { important: true }); break;
     case 'tower': if (ev.phase === 'back') audio.play('refold', { at: { x: YARD.ring.x - 6, y: 5, z: -30 }, near: 9 }); break;

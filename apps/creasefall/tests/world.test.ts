@@ -7,7 +7,7 @@ import type { Fighter } from '../src/sim/fighter.ts';
 import type { Sim } from '../src/sim/sim.ts';
 import { Button } from '../src/sim/types.ts';
 import type { PieceKind } from '../src/sim/types.ts';
-import { YARD } from '../src/sim/yard.ts';
+import { GROUND, YARD } from '../src/sim/yard.ts';
 import { fieldSim, fuzz, run, yardSim } from './helpers.ts';
 
 const PANEL = 0, SLOPE = 1, BRIDGE = 2;
@@ -473,6 +473,22 @@ describe('the yard outdoors', () => {
     run(sim, player, secs(y.tideHold + y.tideFall));
     expect(mode.tide.phase).toBe('low');
     expect(sim.ink.level).toBe(0);
+  });
+
+  it('a sparring partner on fire runs clear and slides it out', async () => {
+    const { sim, mode, player } = await yardSim(3);
+    const partner = mode.sparrer!;
+    if (partner.brain.kind !== 'sparrer') throw new Error('not a sparring partner');
+    partner.brain.active = true;
+    player.place(partner.pos.x, GROUND + 0.05, partner.pos.z + 12, 0);
+    run(sim, player, 10);
+    sim.light(partner, player.id);
+    const events = run(sim, player, secs(2));
+    const out = events.findIndex((e) => e.type === 'alight' && e.fighter === partner.id && !e.on);
+    expect(events[out]).toMatchObject({ how: 'slide' });
+    // Quicker than letting it burn out.
+    const left = run(sim, player, 30).filter((e) => e.type === 'damage' && e.cause === 'fire');
+    expect(left).toHaveLength(0);
   });
 
   it('lighting the field burns it up to the bare strip and not beyond, and it grows back', async () => {

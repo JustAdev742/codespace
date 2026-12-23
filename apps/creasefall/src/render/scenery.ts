@@ -1,8 +1,8 @@
 import {
-  Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3,
+  Group, InstancedInterleavedBuffer, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3,
 } from 'three/webgpu';
 import {
-  Fn, attribute, cos, float, instanceIndex, instancedBufferAttribute, normalLocal, positionLocal, sin, time, varying, vec3,
+  Fn, attribute, cos, float, instanceIndex, instancedBufferAttribute, mix, normalLocal, positionLocal, sin, time, varying, vec3,
 } from 'three/tsl';
 import { Rng } from '../core/rng.ts';
 import { PAPER, shade } from './palette.ts';
@@ -11,6 +11,7 @@ import { ALL, PaperMesh } from './paperMesh.ts';
 import type { P3 } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
 import type { Node, PaperWorld } from './paper.ts';
+import type { Scorch } from './scorch.ts';
 
 export interface Placement { x: number; y: number; z: number; ry: number; s: number; tint: Rgb }
 
@@ -31,22 +32,31 @@ function instanced(geometry: PaperMesh, material: Node, list: Placement[], shado
   return mesh;
 }
 
-/** Vertex tone multiplied by a per-instance tint, in linear light. */
-function tinted(list: Placement[]): Node {
-  const data = new Float32Array(list.length * 3);
-  list.forEach((p, i) => data.set(p.tint.map((c) => c ** 2.2), i * 3));
-  const tint = instancedBufferAttribute(new InstancedBufferAttribute(data, 3)) as Node;
-  return varying((attribute('tone', 'vec4') as Node).rgb.pow(vec3(2.2)).mul(tint));
+interface Roots { tint: Node; at: Node }
+
+/** What a shader needs to know about each instance: its tint, and where it stands and how big it is. */
+function roots(list: Placement[]): Roots {
+  const data = new Float32Array(list.length * 8);
+  list.forEach((p, i) => data.set([...p.tint.map((c) => c ** 2.2), 0, p.x, p.y, p.z, p.s], i * 8));
+  const buffer = new InstancedInterleavedBuffer(data, 8);
+  const read = instancedBufferAttribute as unknown as (b: InstancedInterleavedBuffer, type: string, stride: number, offset: number) => Node;
+  return { tint: read(buffer, 'vec4', 8, 0), at: read(buffer, 'vec4', 8, 4) };
 }
 
-/** Bends with the wind: more at the top, out of step from one instance to the next. */
-function sway(world: PaperWorld, height: number, amount: number): Node {
+/** Vertex tone multiplied by the instance's tint, in linear light. */
+const tinted = (r: Roots): Node => varying((attribute('tone', 'vec4') as Node).rgb.pow(vec3(2.2)).mul(r.tint.rgb));
+
+/**
+ * Bends with the wind: more at the top, out of step from one instance to the next. Instances are already
+ * in place when this runs, so everything is measured from the foot of each one.
+ */
+function sway(world: PaperWorld, r: Roots, height: number, amount: number): Node {
   return Fn(() => {
     const p = positionLocal.toVar() as Node;
-    const k = p.y.div(height).clamp(0, 1.4);
+    const k = p.y.sub(r.at.y).div(r.at.w.mul(height)).clamp(0, 1.4);
     const phase = float(instanceIndex).mul(1.7);
     const gust = sin(time.mul(1.7).add(phase)).mul(0.35).add(sin(time.mul(3.9).add(phase.mul(2.3))).mul(0.14)).add(0.55);
-    const bend = k.mul(k).mul(amount).mul(gust);
+    const bend = k.mul(k).mul(amount).mul(gust).mul(r.at.w);
     p.x.addAssign(world.wind.x.mul(bend));
     p.z.addAssign(world.wind.y.mul(bend));
     return p;
@@ -139,15 +149,19 @@ export interface SceneryPlan {
   pines: Placement[]; fans: Placement[]; rocks: Placement[]; grass: Placement[]; pinwheels: Placement[];
 }
 
-export function makeScenery(plan: SceneryPlan, world: PaperWorld): Group {
+export function makeScenery(plan: SceneryPlan, world: PaperWorld, scorch: Scorch): Group {
   const group = new Group();
   const build = (f: (m: PaperMesh) => void) => { const m = new PaperMesh(); f(m); return m; };
   const half = Math.ceil(plan.pines.length / 2);
   const tall = plan.pines.slice(0, half), small = plan.pines.slice(half);
-  group.add(instanced(build((m) => pine(m, 4, 8)), paperMaterial(world, { peep: true, color: tinted(tall), position: sway(world, 5, 0.022), creaseWidth: 0.014 }), tall, true, 'pines'));
-  group.add(instanced(build((m) => pine(m, 3, 7)), paperMaterial(world, { peep: true, color: tinted(small), position: sway(world, 5, 0.026), creaseWidth: 0.014 }), small, true, 'pines'));
-  group.add(instanced(build(fanTree), paperMaterial(world, { peep: true, color: tinted(plan.fans), position: sway(world, 5, 0.03), creaseWidth: 0.014 }), plan.fans, true, 'fans'));
-  group.add(instanced(build(rock), paperMaterial(world, { color: tinted(plan.rocks), creaseWidth: 0.014 }), plan.rocks, true, 'rocks'));
+  const tree = (shape: PaperMesh, list: Placement[], amount: number, name: string): void => {
+    const r = roots(list);
+    group.add(instanced(shape, paperMaterial(world, { peep: true, color: tinted(r), position: sway(world, r, 5, amount), creaseWidth: 0.014 }), list, true, name));
+  };
+  tree(build((m) => pine(m, 4, 8)), tall, 0.05, 'pines');
+  tree(build((m) => pine(m, 3, 7)), small, 0.058, 'pines');
+  tree(build(fanTree), plan.fans, 0.065, 'fans');
+  group.add(instanced(build(rock), paperMaterial(world, { color: tinted(roots(plan.rocks)), creaseWidth: 0.014 }), plan.rocks, true, 'rocks'));
 
   // Grass goes in square patches, so whole patches can be culled.
   const patches = new Map<string, Placement[]>();
@@ -158,19 +172,24 @@ export function makeScenery(plan: SceneryPlan, world: PaperWorld): Group {
   }
   const blades = build(tuft);
   for (const list of patches.values()) {
-    const mesh = instanced(blades, paperMaterial(world, { double: true, color: tinted(list), position: sway(world, 0.5, 0.035), creaseWidth: 0.004 }), list, false, 'grass');
+    // Fire eats a tuft down to a black stub. It is short again when it grows back.
+    const r = roots(list), burnt = scorch.foot(r.at.xz).r as Node, bent = sway(world, r, 0.5, 0.045);
+    const position = vec3(bent.x, mix(bent.y, r.at.y.add(bent.y.sub(r.at.y).mul(0.24)), burnt), bent.z) as Node;
+    const color = varying(mix((attribute('tone', 'vec4') as Node).rgb.pow(vec3(2.2)).mul(r.tint.rgb), vec3(0.02, 0.018, 0.02), burnt.mul(1.6).clamp(0, 1)));
+    const mesh = instanced(blades, paperMaterial(world, { double: true, color, position, creaseWidth: 0.004 }), list, false, 'grass');
     mesh.userData.range = 58;
     group.add(mesh);
   }
 
+  // Each wheel turns about its own axle, and faster in more wind.
+  const w = roots(plan.pinwheels);
   const spin = Fn(() => {
-    const p = positionLocal.toVar() as Node;
-    const speed = world.wind.length().mul(1.15).add(0.4);
-    const a = time.mul(speed).add(float(instanceIndex).mul(1.3));
+    const p = positionLocal.sub(w.at.xyz).toVar() as Node;
+    const a = world.breeze.add(float(instanceIndex).mul(1.3));
     const c = cos(a), s = sin(a);
     const n = normalLocal.toVar() as Node;
     normalLocal.assign(vec3(n.x.mul(c).sub(n.y.mul(s)), n.x.mul(s).add(n.y.mul(c)), n.z));
-    return vec3(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)), p.z);
+    return vec3(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)), p.z).add(w.at.xyz);
   })();
   const wheel = paperMaterial(world, { position: spin, creaseWidth: 0.008 });
   group.add(instanced(build(pinwheel), wheel, plan.pinwheels, true, 'pinwheels'));

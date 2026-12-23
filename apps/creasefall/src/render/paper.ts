@@ -18,17 +18,29 @@ export class PaperWorld {
   readonly sunDir = uniform(new Vector3(0.5, 0.5, 0.5).normalize()) as Node;
   readonly inkLevel = uniform(0) as Node;
   readonly wind = uniform(new Vector2(1, 0)) as Node;
+  /** How far the wind has turned a pinwheel so far, in radians. Summed up, so a change of wind never makes one jump. */
+  readonly breeze = uniform(0) as Node;
   readonly horizon = uniform(linear([0.965, 0.862, 0.745])) as Node;
   readonly haze = uniform(linear([0.80, 0.85, 0.83])) as Node;
   /** Where the camera is and what it follows, for thinning whatever slim thing stands between them. */
   readonly eye = uniform(new Vector3()) as Node;
   readonly focus = uniform(new Vector3(0, -999, 0)) as Node;
   readonly inkStain = uniform(linear(PAPER.ink)) as Node;
+  /** Height the ink reached lately, and how wet everything below that still is, 0-1. */
+  readonly tideMark = uniform(new Vector2(-99, 0)) as Node;
+  /** Circles kept dry by blotters: x, z and radius. A negative radius is none. */
+  readonly blots: Node[] = Array.from({ length: 4 }, () => uniform(new Vector3(0, 0, -9)) as Node);
   readonly grain: DataTexture;
 
   constructor(grain: DataTexture) { this.grain = grain; }
 
   /** Distant paper fades into the colour of the lowest sky bands, warmer towards the sun. */
+  /** 1 inside a blotter's circle and 0 outside, with a torn edge. */
+  blotted(xz: Node): Node {
+    const rag = (texture(this.grain, xz.mul(0.21)) as Node).g.sub(0.5).mul(0.5) as Node;
+    return this.blots.reduce((sum: Node, b) => max(sum, float(1).sub(smoothstep(b.z.sub(0.12), b.z, xz.sub(b.xy).length().add(rag)))), float(0) as Node);
+  }
+
   fogNode(): Node {
     const ray = positionWorld.sub(cameraPosition) as Node;
     const d = ray.length();
@@ -89,6 +101,8 @@ export interface PaperOptions {
   uvScale?: number;
   /** Turns see-through where it would hide the player from the camera. */
   peep?: boolean;
+  /** Paints over the finished paper, before ink soaks into it. */
+  paint?: (colour: Node) => Node;
 }
 
 export type PaperMaterial = NodeMaterial & { colorNode: Node };
@@ -97,11 +111,11 @@ export function paperMaterial(world: PaperWorld, o: PaperOptions = {}): PaperMat
   const m = new MeshLambertNodeMaterial() as unknown as Node;
   m.side = o.double ? DoubleSide : FrontSide;
 
-  const fibre = attribute('fibre', 'vec4') as Node;
-  const thin = varying(fibre.x) as Node;
-  const gloss = (o.gloss ? max(varying(fibre.y) as Node, o.gloss) : varying(fibre.y)) as Node;
-  const glow = varying(fibre.z) as Node;
-  const ao = varying(fibre.w) as Node;
+  const fibre = varying(attribute('fibre', 'vec4')) as Node;
+  const thin = fibre.x as Node;
+  const gloss = (o.gloss ? max(fibre.y, o.gloss) : fibre.y) as Node;
+  const glow = fibre.z as Node;
+  const ao = fibre.w as Node;
   const edge = varying(attribute('edge', 'vec3')) as Node;
   const tone = o.color ?? varying((attribute('tone', 'vec4') as Node).rgb.pow(vec3(2.2)));
 
@@ -143,15 +157,21 @@ export function paperMaterial(world: PaperWorld, o: PaperOptions = {}): PaperMat
       col.assign(mix(col, col.add(vec3(0.16, 0.15, 0.13)), fold.mul(wear).mul(0.8)));
     }
 
+    if (o.paint) col.assign(o.paint(col));
+
     if (o.wicks !== false) {
       // Ink climbs into the sheet and leaves a feathered, darker tide line.
       const height = positionWorld.y.sub(world.inkLevel) as Node;
       const soak = (texture(world.grain, positionWorld.xz.mul(0.045)) as Node).g.sub(0.5).mul(1.1)
         .add((texture(world.grain, positionWorld.xz.mul(0.31).add(positionWorld.y.mul(0.2))) as Node).r.sub(0.5).mul(0.55));
       const level = height.add(soak);
-      const wet = float(1).sub(smoothstep(0.02, 0.5, level));
+      const dry = float(1).sub(world.blotted(positionWorld.xz)) as Node;
+      const wet = float(1).sub(smoothstep(0.02, 0.5, level)).mul(dry);
+      // Whatever the tide has just left is still dark with it.
+      const left = float(1).sub(smoothstep(0, 0.22, positionWorld.y.sub(world.tideMark.x).add(soak.mul(0.4)))).mul(world.tideMark.y).mul(dry);
+      col.assign(mix(col, col.mul(vec3(0.42, 0.5, 0.6)), left.mul(0.85)));
       const tide = smoothstep(0.28, 0.5, level).mul(float(1).sub(smoothstep(0.5, 0.72, level)));
-      col.assign(mix(col, col.mul(vec3(0.33, 0.42, 0.52)), tide.mul(0.55)));
+      col.assign(mix(col, col.mul(vec3(0.33, 0.42, 0.52)), tide.mul(0.55).mul(dry)));
       col.assign(mix(col, world.inkStain.mul(1.5), wet.mul(0.93)));
     }
     return vec4(col, 1);

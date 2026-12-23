@@ -11,6 +11,8 @@ import type { ViewPose } from './fighterAnim.ts';
 import { OUTFITS, Slot, fighterShape } from './fighterModel.ts';
 import type { FighterColours } from './fighterModel.ts';
 import { STOCK_TONES } from './folds.ts';
+import { PAPER, mixRgb, shade } from './palette.ts';
+import type { Rgb } from './palette.ts';
 import type { PaperWorld } from './paper.ts';
 import { PaperMesh } from './paperMesh.ts';
 import type { P3 } from './paperMesh.ts';
@@ -36,6 +38,19 @@ function sheetShape(): PaperMesh {
   return m;
 }
 
+/** A hand fan: nine pleats spread round the grip, which is the origin. */
+function fanShape(): PaperMesh {
+  const m = new PaperMesh(), n = 9, open = 1.22;
+  const rib = (i: number, r: number): P3 => { const a = -open + (i / (n * 2)) * open * 2; return [Math.sin(a) * r, Math.cos(a) * r, i % 2 ? 0.035 * (r / 0.6) : -0.035 * (r / 0.6)]; };
+  for (let i = 0; i < n * 2; i++) {
+    const band: Array<[number, number, Rgb]> = [[0.16, 0.42, PAPER.milk], [0.42, 0.5, PAPER.butter], [0.5, 0.62, PAPER.coral]];
+    for (const [r0, r1, c] of band) m.sheet([rib(i, r0), rib(i + 1, r0), rib(i + 1, r1), rib(i, r1)].reverse(), shade(c, i % 2 ? 1 : 0.9), shade(c, i % 2 ? 0.95 : 0.86), { thin: 0.5 });
+    if (i % 2 === 0) m.sheet([rib(i, 0), rib(i + 1, 0.17), rib(i, 0.17)].reverse(), PAPER.umber, PAPER.umber);
+  }
+  m.tube([{ y: -0.09, rx: 0.018 }, { y: 0.05, rx: 0.024 }], 5, () => PAPER.umber, {}, false);
+  return m;
+}
+
 /** Draws every fighter and every weapon. One draw call for bodies, one per weapon type in sight. */
 export class Fighters {
   readonly group = new Group();
@@ -43,6 +58,7 @@ export class Fighters {
   private readonly guns = {} as Record<WeaponId, RigBatch>;
   /** Paper in hand while folding. */
   private readonly sheets: RigBatch;
+  private readonly fans: RigBatch;
   private readonly anims = new Map<number, FighterAnim>();
   private readonly pose: ViewPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ads: 0, fade: 1 };
 
@@ -51,6 +67,8 @@ export class Fighters {
     this.group.add(this.bodies.mesh);
     this.sheets = new RigBatch(world, sheetShape(), 2, capacity, { creaseWidth: 0.003, uvScale: 3 });
     this.group.add(this.sheets.mesh);
+    this.fans = new RigBatch(world, fanShape(), 1, 24, { double: true, creaseWidth: 0.003, uvScale: 3 });
+    this.group.add(this.fans.mesh);
     for (const id of WEAPON_ORDER) {
       const batch = new RigBatch(world, GUNS[id].shape(), GUN_PARTS, capacity, { creaseWidth: 0.0016, uvScale: 5 });
       this.guns[id] = batch;
@@ -67,6 +85,7 @@ export class Fighters {
   /** Gives every weapon batch one invisible instance, so its shaders are ready before it is drawn. */
   warm(): void {
     this.sheets.hidePart(0, 0); this.sheets.hidePart(0, 1); this.sheets.commit(1);
+    this.fans.hidePart(0, 0); this.fans.commit(1);
     for (const id of WEAPON_ORDER) { for (let p = 0; p < GUN_PARTS; p++) this.guns[id].hidePart(0, p); this.guns[id].commit(1); }
   }
 
@@ -78,11 +97,13 @@ export class Fighters {
       case 'step': this.anim(ev.fighter).onStep(ev.left); break;
       case 'land': this.anim(ev.fighter).onLand(ev.speed); break;
       case 'jump': this.anim(ev.fighter).onJump(); break;
-      case 'damage': if (ev.cause !== 'ink') this.anim(ev.target).onHurt(ev.dir.x, ev.dir.z, ev.amount); break;
+      case 'damage': if (ev.cause !== 'ink' && ev.cause !== 'fire') this.anim(ev.target).onHurt(ev.dir.x, ev.dir.z, ev.amount); break;
       case 'reload': this.anim(ev.fighter).onReload(ev.duration); break;
       case 'equip': this.anim(ev.fighter).onEquip(ev.duration); break;
       case 'fold': case 'cut': if (ev.fighter >= 0) this.anim(ev.fighter).onFold(); break;
       case 'refold': this.anim(ev.fighter).onRefold(); break;
+      case 'gust': this.anim(ev.fighter).onGust(); break;
+      case 'blot': this.anim(ev.fighter).onFold(); break;
     }
   }
 
@@ -93,7 +114,7 @@ export class Fighters {
 
   update(sim: Sim, alpha: number, dt: number, camera: Camera, local: LocalView): void {
     const counts: Record<WeaponId, number> = { band: 0, stapler: 0, punch: 0, compass: 0, wax: 0 };
-    let i = 0, papers = 0;
+    let i = 0, papers = 0, fans = 0;
     for (const f of sim.fighters) {
       const p = this.pose;
       p.x = lerp(f.prevPos.x, f.pos.x, alpha);
@@ -111,9 +132,12 @@ export class Fighters {
       const batch = w ? this.guns[w.id] : null;
       const gi = w ? counts[w.id]++ : 0;
       const c = this.colours(f);
-      this.bodies.setSlot(i, Slot.main, c.main);
-      this.bodies.setSlot(i, Slot.second, c.second);
-      this.bodies.setSlot(i, Slot.trim, c.trim);
+      // Soaked paper is darker; scorched paper is browner.
+      const wet = clamp01(f.soaked / 1.5), hot = f.alight > 0 ? 0.3 : 0;
+      const worn = (k: Rgb): Rgb => (wet > 0 || hot > 0 ? mixRgb(mixRgb(k, PAPER.ink, wet * 0.42), PAPER.umber, hot) : k);
+      this.bodies.setSlot(i, Slot.main, worn(c.main));
+      this.bodies.setSlot(i, Slot.second, worn(c.second));
+      this.bodies.setSlot(i, Slot.trim, worn(c.trim));
       this.bodies.setSlot(i, Slot.dark, c.dark);
       if (w && batch) {
         const stock = STOCKS[w.rarity]!;
@@ -123,14 +147,17 @@ export class Fighters {
       const anim = this.anim(f.id), paper = f.folding >= 0 || anim.foldK > 0.02;
       if (paper) {
         this.sheets.hidePart(papers, 0); this.sheets.hidePart(papers, 1);
-        this.sheets.setSlot(papers, 1, STOCK_TONES[f.stock]![0]);
-        this.sheets.setSlot(papers, 2, STOCK_TONES[f.stock]![1]);
+        const blot = f.sinceGadget < 0.45 && f.tool?.id === 'blotter';
+        this.sheets.setSlot(papers, 1, blot ? PAPER.salmon : STOCK_TONES[f.stock]![0]);
+        this.sheets.setSlot(papers, 2, blot ? PAPER.milk : STOCK_TONES[f.stock]![1]);
       }
       anim.update(f, p, sim.wind, dt, this.bodies, i, batch, gi, paper ? this.sheets : null, paper ? papers++ : 0);
+      if (anim.fanK > 0 && fans < this.fans.capacity) { this.fans.setPart(fans, 0, anim.fan); this.fans.setMisc(fans++, p.fade, 0); }
       i++;
     }
     this.bodies.commit(i);
     this.sheets.commit(papers);
+    this.fans.commit(fans);
     for (const id of WEAPON_ORDER) this.guns[id].commit(counts[id]);
   }
 }

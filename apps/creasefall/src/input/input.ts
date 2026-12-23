@@ -7,7 +7,7 @@ import type { Action, Settings } from '../game/settings.ts';
 const HELD: ReadonlyArray<readonly [Action, number]> = [
   ['fire', Button.Fire], ['aim', Button.Aim], ['jump', Button.Jump], ['sprint', Button.Sprint], ['crouch', Button.Crouch],
   ['reload', Button.Reload], ['interact', Button.Interact], ['shoulder', Button.Shoulder], ['next', Button.Next], ['prev', Button.Prev],
-  ['refold', Button.Refold], ['stock', Button.Stock],
+  ['refold', Button.Refold], ['stock', Button.Stock], ['gadget', Button.Gadget], ['gadgetNext', Button.GadgetNext],
 ];
 const SLOTS: readonly Action[] = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5'];
 export const PIECES: readonly Action[] = ['panel', 'slope', 'bridge', 'dome'];
@@ -69,6 +69,8 @@ export class Input {
   private thumb = { x: 0, y: 0, run: false };
   /** Set while the crosshair covers somebody, for players who let the weapon fire by itself. */
   onTarget = false;
+  /** Set while there is nothing in reach to use. The use button on a gamepad then swaps the gadget. */
+  idle = false;
   private menuWait = 0;
   private steady = false;
   private skipMove = false;
@@ -188,6 +190,7 @@ export class Input {
       // Released and pressed again inside one tick: leave a gap so the simulation sees a new press.
       if (this.sent & bit) this.repress |= bit;
       this.latched.add(a);
+      if (a === 'interact' && this.idle && code.startsWith('Pad')) this.latched.add('gadgetNext');
       this.touch();
     }
     const s = SLOTS.findIndex((a) => this.is(a, code));
