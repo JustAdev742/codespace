@@ -36,6 +36,6 @@ struct BeamBatch {
 };
 // Members of two cars that may touch: an end is a point fixed to a body.
 struct Capsule { v3 l0, l1, p0, p1, lo, hi; float r0, r1; int16_t b0, b1, n0, n1, id; bool used; };   // n0, n1: end nodes, -1 for a wheel
-struct FramePair { int16_t i, j; float pressed, push; v3 at; float k; };      // how far the two are pressed together now [m]; impulse [N s] and place; the spring that held them last [N/m]
+struct FramePair { int16_t i, j; float pressed, push; v3 at; float k; bool blow; };      // how far the two are pressed together now [m]; impulse [N s] and place; the spring that held them last [N/m]; more than a steady press
 
 }  // namespace sh

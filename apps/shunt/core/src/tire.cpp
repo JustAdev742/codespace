@@ -85,7 +85,8 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
   }
 
   v3 a = in.axis;
-  v3 dn = norm(in.down - a * dot(in.down, a), {0, 0, -1});   // wheel-plane down
+  // Wheel-plane down: straight to the ground where it is one plane, otherwise away from the chassis.
+  const v3 to = flat ? -t0.n : in.down; v3 dn = to - a * dot(to, a); if (const float l = len(dn); l > 0.1f) dn *= 1 / l; else dn = norm(in.down - a * dot(in.down, a), {0, 0, -1});
   v3 fw = cross(dn, a);                                      // wheel-plane forward: y x z = x
   float p = tirePressure(d, s, w.ambientC);
   float pr = d.carcassShare + (1 - d.carcassShare) * p / d.pNom;
@@ -142,28 +143,34 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
       // keep the result smooth as probes enter and leave contact.
       static const float dphi = 0.17453293f;                // 10 degrees apart
       float S = 0, C = 0, Z = 0; v3 ns{0, 0, 0}; float bestPen = 0;
+      v3 to = dn, on = fw;
       f4v3 O{splat(q.x), splat(q.y), splat(q.z)};
       static const float phiC[4][4] = {
         {0.2588190f, 0.4226183f, 0.5735764f, 0.7071068f}, {0.8191520f, 0.9063078f, 0.9659258f, 0.9961947f},
         {0.9961947f, 0.9659258f, 0.9063078f, 0.8191520f}, {0.7071068f, 0.5735764f, 0.4226183f, 0.2588190f}};
-      for (int b = 0; b < 4; ++b) {
-        float cs[4], sn[4];
-        for (int k = 0; k < 4; ++k) {
-          int i = b * 4 + k; cs[k] = phiC[b][k];
-          float m = std::sqrt(1 - cs[k] * cs[k]); sn[k] = i < 8 ? -m : m;
+      const auto fan = [&] {
+        S = C = Z = bestPen = 0; ns = {0, 0, 0};
+        for (int b = 0; b < 4; ++b) {
+          float cs[4], sn[4];
+          for (int k = 0; k < 4; ++k) {
+            int i = b * 4 + k; cs[k] = phiC[b][k];
+            float m = std::sqrt(1 - cs[k] * cs[k]); sn[k] = i < 8 ? -m : m;
+          }
+          f4 cc = load4(cs), ss = load4(sn), RR = splat(Rr[r]);
+          f4v3 D{(splat(to.x) * cc + splat(on.x) * ss) * RR, (splat(to.y) * cc + splat(on.y) * ss) * RR, (splat(to.z) * cc + splat(on.z) * ss) * RR};
+          float t[4]; int id[4];
+          rays4(O, D, soup, list, nl, 1.0f, t, id);
+          for (int k = 0; k < 4; ++k) if (id[k] >= 0) {
+            float pen = (1 - t[k]) * Rr[r], ww = pen * pen;
+            S += ww; C += ww * cs[k]; Z += ww * sn[k]; ns += soup.t[id[k]].n * ww;
+            if (pen > bestPen) { bestPen = pen; tri = id[k]; }
+          }
         }
-        f4 cc = load4(cs), ss = load4(sn), RR = splat(Rr[r]);
-        f4v3 D{(splat(dn.x) * cc + splat(fw.x) * ss) * RR, (splat(dn.y) * cc + splat(fw.y) * ss) * RR, (splat(dn.z) * cc + splat(fw.z) * ss) * RR};
-        float t[4]; int id[4];
-        rays4(O, D, soup, list, nl, 1.0f, t, id);
-        for (int k = 0; k < 4; ++k) if (id[k] >= 0) {
-          float pen = (1 - t[k]) * Rr[r], ww = pen * pen;
-          S += ww; C += ww * cs[k]; Z += ww * sn[k]; ns += soup.t[id[k]].n * ww;
-          if (pen > bestPen) { bestPen = pen; tri = id[k]; }
-        }
-      }
+        if (S > 0) radial = norm(to * C + on * Z, to);
+      };
+      // A contact far to one side of the fan is looked at again with the fan turned towards it, so that none of it is cut off.
+      fan(); if (S > 0 && dot(radial, to) < 0.9f) { to = radial; on = cross(to, a); fan(); }
       if (S <= 0) continue;
-      radial = norm(dn * C + fw * Z, dn);
       // Equivalent flat-ground deflection: the probe sum on a plane is
       // (16/15) sqrt(2) delta^2.5 / sqrt(R) (small-angle integral).
       float I = S * dphi;

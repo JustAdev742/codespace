@@ -122,7 +122,7 @@ void Vehicle::drive(const World&) {
   }
   const float was = S.drv.steer; driverStep(M.driver, assists, S.drv, controls, sn, wk.dt, wk.cmd);
   if (M.steerAxles && S.drv.steer != was) { const float now = S.drv.steer; const double after = tieEnergy(); S.drv.steer = was; S.led.steer += after - tieEnergy(); S.drv.steer = now; }      // the rack moves first, then the wheels follow
-  if (wk.cmd.balance != 0) { const v3 T = C.R.c0 * -wk.cmd.balance; addWrench(clBlk[0], {0, 0, 0}, T); S.led.engine += (double)dot(T, C.w) * wk.dt; }
+  if (wk.cmd.balance != 0) { const v3 T = C.R.c0 * -wk.cmd.balance; addWrench(clBlk[0], {0, 0, 0}, T); wk.balance = T; } else wk.balance = {0, 0, 0};
 }
 
 // Triangles are gathered in a box that is reused until its owner leaves it.
@@ -241,6 +241,7 @@ void Vehicle::bookDrive() {
     if (wk.impact && H.hold[i] > 0) { const BrakeEase& e = brakeEase[i]; H.eased[i] = -e.sum / wk.dt; H.spin[i] = e.spin; H.end[i] = e.twist; H.slips[i] = e.slips; s->led.brake += (double)e.work - (double)(e.sum * (H.hub[i] + hub[i])); }
   }
   s->led.brake -= m->power.follow(s->pt, H, wk.w0, turned, hub, wk.dt);
+  s->led.engine += (double)dot(wk.balance, wk.CP[0].w + sys.x[clBlk[0]].ang()) * wk.dt;      // what the rider does to stay upright
 }
 
 // ---- second half ---------------------------------------------------------------------------------------------

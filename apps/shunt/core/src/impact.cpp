@@ -523,7 +523,7 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift, const Pin* pin) {
     if (gap > look || (pin && pin->holds(lerp(p.p0, p.p1, s) - d * 0.5f))) continue;
     if (dot(d, rel) < -1.2f * len(d)) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
     if (gap > reach || a.near_.n >= a.near_.cap) continue;
-    FramePair& f = a.near_.d[a.near_.n++]; f = FramePair{ia[x], ib[y], 0, 0, {0, 0, 0}, 0}; const uint64_t key = pairKey(b, p, q); for (const MemberPress& m : a.pressOld) if (m.key == key) { f.pressed = m.depth; break; }
+    FramePair& f = a.near_.d[a.near_.n++]; f = FramePair{ia[x], ib[y], 0, 0, {0, 0, 0}, 0, false}; const uint64_t key = pairKey(b, p, q); for (const MemberPress& m : a.pressOld) if (m.key == key) { f.pressed = m.depth; break; }
     if (!p.used) { p.used = true; a.capUsed.d[a.capUsed.n++] = ia[x]; }
     if (!q.used) { q.used = true; b.capUsed.d[b.capUsed.n++] = ib[y]; }
     }
@@ -568,6 +568,7 @@ void carsForce(const Meeting& g, float h, float moved) {
     c.k = kFrameSpring * strong; c.Fy = 1.6e5f * strong; c.room = r0 + r1 + r2 + r3; c.damp = c.k * 0.0006f; c.mu = 0.4f; const float room = c.room;
     pushApart(c, c.rel, lightness(c.a, a.ib.d, c.n) + lightness(k.other, b.ib.d, c.n), h); f.pressed = -c.x0; f.k = c.was; f.push += c.fn * h; f.at = c.at;
     if (c.give > 0) { const float q0 = c.give / room; if (p.n0 >= 0) { a.node[p.n0].crush += q0 * r0; a.node[p.n1].crush += q0 * r1; } if (q.n0 >= 0) { b.node[q.n0].crush += q0 * r2; b.node[q.n1].crush += q0 * r3; } }
+    f.blow |= c.give > 0 || (c.fn > 9000 * strong && dot(c.rel, c.n) < -0.3f);       // wrecks that merely lie jammed against each other may sleep
     act(k); ++a.bumps.n;
   }
 }
@@ -621,7 +622,7 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
     for (int i = met[k].first; i < met[k].first + met[k].count; ++i) {
       const FramePair& f = a.near_[i]; const Capsule &p = a.caps[f.i], &q = b.caps[f.j]; if (f.pressed > 0 && a.s->presses < kMaxPresses) a.s->press[a.s->presses++] = {pairKey(b, p, q), f.pressed * (f.k > 0 ? std::sqrt(f.k / (kFrameSpring * minf(a.wk.strong, b.wk.strong))) : 1.0f)};
       if (f.push > 0) { feel(a, f.push / dt, f.at); feel(b, f.push / dt, f.at - met[k].shift); if (p.n0 < 0) a.wk.shoved |= 1u << p.b0; if (q.n0 < 0) b.wk.shoved |= 1u << q.b0; }
-      if (f.push > 9000 * a.wk.strong * dt) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
+      if (f.blow) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
     }
   }
   for (int k = 0; k < n; ++k) {

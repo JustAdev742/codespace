@@ -27,6 +27,14 @@ void addPoint(Block6& B, const m3& K, v3 ra, v3 rb, float s) {
   column(0, K.c0); column(1, K.c1); column(2, K.c2); for (int c = 0; c < 3; ++c) column(3 + c, g[c]);
 }
 
+// Do two faces that a point is behind form an inner corner, such as a wall that stands on the ground? Then it touches both. At an outer
+// edge, as that of a kerb, it only touches the nearer one. In an inner corner each face has a part in front of the other.
+static bool corner(const Tri& A, const Tri& B) {
+  const auto before = [](const Tri& X, const Tri& Y) { const v3 d = Y.a - X.a; const float a = dot(X.n, d); return maxf(a, maxf(a + dot(X.n, Y.e1), a + dot(X.n, Y.e2))) > 0.02f; };
+  return dot(A.n, B.n) < 0.7f && before(A, B) && before(B, A);
+}
+// Is the second face that was found (gap < 0: touched as well) worth a contact of its own?
+static bool other(const Tri& hit, const Tri& next, float gap) { return gap < 0 ? corner(hit, next) : dot(hit.n, next.n) < 0.7f; }
 // Barycentric test with a little slack; q is measured from the triangle's first corner and lies in its plane.
 bool inside(const Tri& T, v3 q, float slack) {
   const v3 n = cross(T.e1, T.e2); const float den = dot(n, n), u = dot(cross(q, T.e2), n), v = dot(cross(T.e1, q), n), tol = -slack * den;      // products of lengths alone lose long thin triangles to rounding
@@ -164,7 +172,7 @@ void Vehicle::touchWorld(const World& w) {
   S.skinMarks = 1;                                                             // shiftSkinMarks() takes it back if nothing touches
   const auto slotOf = [&](int id) { return id < 0 ? -1 - id : n4 + id; };       // out of the way of the loop below
   for (int k = 0; k < farPt.n; ++k) { const int i = slotOf(farPt[k]); farAt[k] = {px[i], py[i], pz[i]}; sp[0][i] = sp[1][i] = sp[2][i] = 1e18f; }
-  for (int i = 0; i < np; ++i) skTri[i] = skTri2[i] = -1;
+  for (int i = 0; i < np; ++i) { skTri[i] = skTri2[i] = -1; skGap2[i] = wk.fling; }
   const bool loose = nSkinLive > 0 || nBare > 0; const SkinBox part((liveLo + liveHi) * 0.5f, loose ? (liveHi - liveLo) * 0.5f : v3{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1});
   const auto live = [&](int j) { return j >= n4 ? j - n4 < nAwake : node[F.skin[j].node[0]].cluster < 0; }; const float fling = wk.fling;
   const float ahead = kWakeSteps * dt, wakeV = kWakeSpeed;
@@ -191,12 +199,15 @@ void Vehicle::touchWorld(const World& w) {
           if (T.body >= 0 && w.bodies[T.body].invMass > 1 / 150.0f) continue;
           if (sphere) { rouse(n0); continue; }
           const Hold q = holdOf(j); for (int k = 0; k < q.n; ++k) rouse(q.node[k]);
-        } else if (skTri[j] < 0 || -low < skBest[j]) { skBest[j] = -low; skTri[j] = (int16_t)t; skGap[j] = d; }
+        } else if (skTri[j] < 0 || -low < skBest[j]) {
+          if (skTri[j] >= 0 && corner(T, soup.t[skTri[j]])) { skTri2[j] = skTri[j]; skGap2[j] = minf(skGap[j], -1e-6f); }
+          skBest[j] = -low; skTri[j] = (int16_t)t; skGap[j] = d;
+        } else if (d < skGap2[j] && corner(T, soup.t[skTri[j]])) { skTri2[j] = (int16_t)t; skGap2[j] = minf(d, -1e-6f); }
       }
     }
   }
   for (int k = 0; k < farPt.n; ++k) { const int i = slotOf(farPt[k]); sp[0][i] = farAt[k].x; sp[1][i] = farAt[k].y; sp[2][i] = farAt[k].z; farOut[i] = 1; }
-  const auto further = [&](int i) { return skTri2[i] >= 0 && (skTri[i] < 0 || dot(triAt(skTri[i]).n, triAt(skTri2[i]).n) < 0.7f); };
+  const auto further = [&](int i) { return skTri2[i] >= 0 && (skTri[i] < 0 || other(triAt(skTri[i]), triAt(skTri2[i]), skGap2[i])); };
   for (int i = 0; i < ns; ++i) {
     if (skinOff[i] || farOut[i]) continue;                                     // on a part that has come off, see touchStrays(), or looked up on its own
     skinIn[i] = (uint8_t)((skinIn[i] & 2) | (skTri[i] >= 0 || skTri2[i] >= 0)); if (skTri[i] < 0) pressed[i] = 0;
@@ -255,11 +266,13 @@ v3 Vehicle::nearest(const World& w, int id, const TriSoup& soup, float r, int& h
     const Tri& T = soup.t[t]; const float d = dot(T.n, p - T.a) - r; if (d > 0.6f || d < -0.8f) continue;
     const float vn = dot(T.n, v - surfaceVelocity(w, *s, T, p)), d0 = d - vn * h, low = minf(d0, d + vn * h);
     if (low >= 0 && d0 < gap2 && inside(T, p - T.a - T.n * d, 0.002f)) { gap2 = d0; next = t; }
-    if (low >= 0 || (d0 < -0.12f - r && !(in && d0 > -0.6f)) || -low > best) continue;
+    if (low >= 0 || (d0 < -0.12f - r && !(in && d0 > -0.6f))) continue;
     if (!inside(T, d0 > 0 ? p - T.a + v * (d / -vn) : p - T.a - T.n * d, 0.002f)) continue;
+    if (-low > best) { if (d < gap2 && corner(T, soup.t[hit])) { next = t; gap2 = minf(d, -1e-6f); } continue; }
+    if (hit >= 0 && corner(T, soup.t[hit])) { next = hit; gap2 = minf(gap, -1e-6f); }
     best = -low; hit = t; gap = d;
   }
-  if (hit >= 0 && next >= 0 && dot(soup.t[hit].n, soup.t[next].n) >= 0.7f) next = -1;
+  if (hit >= 0 && next >= 0 && !other(soup.t[hit], soup.t[next], gap2)) next = -1;
   return p;
 }
 bool Vehicle::touchAt(const World& w, int id, v3 p, float r, int first, int hit, float gap, int next, float gap2) {

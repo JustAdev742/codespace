@@ -253,7 +253,7 @@ struct Vehicle {
     v3 L0[kMaxWheels]; uint32_t shoved;                    // angular momentum of loose carriers when the step began; bit per carrier that another car pushed
     DriverOut cmd; bool impact; float sub;                 // whether the step goes through impact.cpp, and its substep
     Vec6 fq;                                               // amplitudes of the frame's vibrations at the time of the poses
-    struct Reaction { v3 T, ahead; int blk; m3 R; bool axle; } react[1 + 8]; Housings house;      // what the powertrain does to the parts that hold it
+    struct Reaction { v3 T, ahead; int blk; m3 R; bool axle; } react[1 + 8]; Housings house; v3 balance;      // what the powertrain does to the parts that hold it; the moment with which a rider steadies the machine
     float along;                                           // 2: the force along a tire belongs to the end of the step, 1: to its middle
   } wk;
   // Impact solver (impact.cpp).

@@ -124,6 +124,8 @@ void Structure::limit(float h, const Hung* hung, int nHung, Hanger* hanger, int 
     for (int i = 0; i < nHanger; ++i) hanger[i].k *= keep(hanger[i].a, hanger[i].b);
     if (done) break;
   }
+  // A frame element is made for small elastic turns. What has become soft yields before it is twisted or bent by a third of a radian.
+  for (BeamDef& d : beams) { const auto within = [](float& most, float k) { if (k > 0) most = minf(most, 0.35f * k); }; within(d.T, d.k.t); within(d.My, d.k.ya); within(d.Mz, d.k.za); }
 }
 
 void beamInit(const BeamDef& D, BeamState& S, v3 xa, v3 xb) {
