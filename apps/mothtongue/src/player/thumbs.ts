@@ -4,6 +4,7 @@
 import { percept } from '../sim/percept.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { clamp, wrap } from '../sim/vec.ts';
+import { across } from './fingers.ts';
 import { SKILLS, Tester } from './tester.ts';
 
 const DEAD = 0.17;
@@ -27,10 +28,11 @@ export class Thumbs {
     this.pad.timestamp++;
   }
 
-  play(world: World, yaw: number, dt: number): void {
+  play(world: World, yaw: number, dt: number, heading = yaw): void {
     const i = this.mind.play(percept(world, world.heroes[0] as Hero), dt);
-    this.axes[0] = i.mx;
-    this.axes[1] = -i.my;
+    const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));
+    this.axes[0] = mx;
+    this.axes[1] = -my;
     // Hard over for a long way round, and gently for the last of it.
     const turn = this.mind.watching ? 0 : wrap(yaw - i.view);
     const push = clamp(Math.abs(turn) / (3 * dt), 0, 1) ** (1 / 1.6);

@@ -190,7 +190,7 @@ export class Hoop {
     this.tag.scale.set((h * cloth.width) / cloth.height, h, 1);
   }
 
-  /** It came true: the picture jumps out of its frame. */
+  /** It came true: the picture goes to her. */
   burst(): void {
     this.pop = 1;
   }
@@ -238,7 +238,14 @@ export class Hoop {
       this.since = 0;
     } else this.since += dt;
     const on = this.since < 0.12;
-    this.pop = this.pop > 0 ? Math.max(0, this.pop - dt * 2.6) : 0;
+    if (this.pop > 0) {
+      this.pop = Math.max(0, this.pop - dt * 2.9);
+      // It has gone to her, frame and all.
+      if (this.pop === 0) {
+        this.out = 0;
+        this.since = 9;
+      }
+    }
     this.out += ((on ? 1 : 0) - this.out) * (1 - Math.exp(-dt * (on ? 15 : 11)));
     this.big += ((h.held.glimpse && on ? 1 : 0) - this.big) * (1 - Math.exp(-dt * 13));
     this.done = clamp(this.done + (on ? dt * 3.4 : -dt * 3.6), 0, 1);
@@ -258,7 +265,9 @@ export class Hoop {
     }
     const d = main.position.distanceTo(new V(h.pos.x, h.pos.y + 1.2, h.pos.z));
     const b = smooth(this.big);
-    const size = (0.98 + 0.75 * b) * (0.55 + 0.45 * smooth(this.out)) * (d / 5) * (1 + 0.5 * (this.pop > 0 ? 1 - this.pop : 0));
+    // When it comes true the picture swells, and then goes home to the person it is a picture of.
+    const home = this.pop > 0 ? 1 - this.pop : 0;
+    const size = (0.98 + 0.75 * b) * (0.55 + 0.45 * smooth(this.out)) * (d / 5) * (1 + 0.3 * Math.sin(Math.min(1, home * 2.4) * Math.PI)) * (1 - 0.93 * smooth((home - 0.3) / 0.7));
     const to = new V(h.pos.x, h.pos.y + 1.55 + 0.1 * b, h.pos.z)
       .addScaledVector(right, this.side * (1.28 + 0.42 * b) * (d / 5))
       .addScaledVector(back, 0.75)
@@ -268,6 +277,7 @@ export class Hoop {
     const t = performance.now() / 1000;
     const g = this.group;
     g.position.copy(this.at);
+    if (home > 0) g.position.lerp(new V(h.pos.x, h.pos.y + 1.15, h.pos.z), smooth((home - 0.3) / 0.7));
     g.position.y += 0.02 * Math.sin(t * 1.7);
     g.quaternion.copy(main.quaternion);
     g.rotateY(-this.side * 0.16 * (1 - b) + 0.04 * Math.sin(t * 1.1));
@@ -277,7 +287,7 @@ export class Hoop {
     this.tag.position.set(0.02 * Math.sin(t * 2.1), -0.66, 0.05);
     this.tag.rotation.z = 0.07 * Math.sin(t * 2.1 + 0.6);
     g.updateMatrixWorld(true);
-    this.pic.uniforms.uDone!.value = this.pop > 0 ? smooth(this.pop) : this.done;
+    this.pic.uniforms.uDone!.value = this.pop > 0 ? 1 : this.done;
     this.pic.uniforms.uRows!.value = 52 + 24 * b;
     this.pic.uniforms.uLift!.value = 1.25 + 0.5 * (this.pop > 0 ? this.pop : 0);
 

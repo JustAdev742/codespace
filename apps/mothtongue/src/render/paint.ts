@@ -56,7 +56,8 @@ float overPicture(vec3 p) {
   float len = length(d);
   d /= len;
   float t = dot(p - cameraPosition, d);
-  if (t > len - uPeep.w * 0.5 || t < 0.0) return -1.0;
+  // Up to a little behind it, so that a wall can't be standing in the middle of it either.
+  if (t > len + uPeep.w * 0.16 || t < 0.0) return -1.0;
   // A clean edge: just wider than the frame, wherever along the way it is cut.
   return clamp((uPeep.w * t / len - length(p - cameraPosition - d * t)) * 7.0 / max(t / len, 0.2), -1.0, 1.0);
 }

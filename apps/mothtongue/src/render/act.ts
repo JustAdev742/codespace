@@ -627,6 +627,8 @@ const FLAT = new THREE.Vector3(-0.46, 1.2, -0.28);
 const slung = (flat: number): THREE.Quaternion => new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0, Math.PI + lerp(0.62, 1.5, flat)));
 
 export class HeroActor {
+  /** How far she has worn away for being right in front of the camera. */
+  thin = 0;
   readonly body: Body;
   readonly face = new Face(1);
   private last = '';

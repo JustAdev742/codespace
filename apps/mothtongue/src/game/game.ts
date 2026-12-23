@@ -344,6 +344,9 @@ export class Game {
   private hear(world: World, e: SimEvent): void {
     this.sound.event(world, e);
     switch (e.type) {
+      case 'clank':
+        this.title.shake();
+        break;
       case 'cry':
         this.crier = e.shouter;
         this.learned++;
@@ -387,6 +390,7 @@ export class Game {
         };
       },
       hoop && { x: hoop.x * innerHeight, y: hoop.y * innerHeight, r: hoop.r * innerHeight, low: hoop.low * innerHeight },
+      this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * innerWidth, y: b.y * innerHeight, w: b.w * innerHeight, h: b.h * innerHeight })) : [],
     );
   }
 

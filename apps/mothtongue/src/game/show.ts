@@ -13,7 +13,7 @@ import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import type { SimEvent, World } from '../sim/types.ts';
+import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
 
 /** Where a picture is taken from. */
@@ -65,6 +65,16 @@ const follow = (t: Track, p: { x: number; y: number; z: number }, yaw: number): 
   }
 };
 
+/** How wide and how high she is, in metres, as each of the things they say. */
+const ROOM: Record<Exclude<CryId, 'giant'> | 'none', readonly [number, number]> = {
+  none: [0.8, 1.75],
+  fire: [1.7, 2.5],
+  wings: [3.2, 2.3],
+  horns: [1.6, 2.6],
+  arms: [2.6, 2.75],
+  crows: [2.1, 2.4],
+};
+
 export class Show {
   readonly r: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -105,7 +115,7 @@ export class Show {
     for (const f of this.folk) for (const m of f.body.parts) if (m !== f.body.shade) m.layers.set(GOLD_LAYER);
     this.cam.layers.enable(GOLD_LAYER);
     this.gold = new Gold(this.folk, this.heroes);
-    this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), clay));
+    this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })));
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
     this.scene.add(this.gold.group, this.hoop.group, this.fx.group);
     this.gold.warm();
@@ -203,6 +213,31 @@ export class Show {
     return { x: (v.x * 0.5 + 0.5) * cam.aspect, y: 0.5 - v.y * 0.5, r: 0.6 * k, low: (hoop.tagged ? 0.86 : 0.6) * k };
   }
 
+  /** The parts of the picture people came to look at: her, as wide and as high as she is just now, and the giant. Heights of the picture, but for `x`. */
+  herOn(world: World): { x: number; y: number; w: number; h: number }[] {
+    const { cam } = this;
+    const out: { x: number; y: number; w: number; h: number }[] = [];
+    const box = (at: { x: number; y: number; z: number }, wide: number, low: number, high: number): void => {
+      const v = this.spot2.set(at.x, at.y + low, at.z).applyMatrix4(cam.matrixWorldInverse);
+      if (v.z > -1) return;
+      const foot = v.applyMatrix4(cam.projectionMatrix).y;
+      const x = v.x;
+      const top = v.set(at.x, at.y + high, at.z).applyMatrix4(cam.matrixWorldInverse);
+      const k = 1 / (Math.max(1, -top.z) * 2 * Math.tan((cam.fov * Math.PI) / 360));
+      const head = top.applyMatrix4(cam.projectionMatrix).y;
+      out.push({ x: x * 0.5 + 0.5, y: 0.5 - foot * 0.5, w: wide * k, h: Math.max(0.02, (head - foot) * 0.5) });
+    };
+    world.heroes.forEach((h, i) => {
+      const a = this.heroes[i];
+      if (!a) return;
+      const worn = h.cry && h.cry.id !== 'giant' ? ROOM[h.cry.id] : ROOM.none;
+      box(a.body.pos, worn[0], 0.55, worn[1]);
+      const big = this.told[i]?.towering;
+      if (big) box(big, big.high * 0.42, big.high * 0.2, big.high);
+    });
+    return out;
+  }
+
   private readonly spot2 = new THREE.Vector3();
 
   /** Puts the camera where the eye is. */
@@ -236,7 +271,8 @@ export class Show {
       a.update(world, h, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, dt, this.wind);
       // Backed right up against something: she thins out too, rather than fill the picture with coat.
       const near = this.cam.position.distanceTo(this.spot.set(at.x, at.y + 1.2, at.z));
-      (a.body.mesh.material as THREE.Material).userData.worn.value = 0.9 * smooth(clamp((1.7 - near) / 0.7, 0, 1));
+      a.thin = 0.9 * smooth(clamp((1.7 - near) / 0.7, 0, 1));
+      (a.body.mesh.material as THREE.Material).userData.worn.value = a.thin;
       const told = this.told[i];
       if (told) {
         told.view = h.view;
@@ -263,7 +299,7 @@ export class Show {
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
       this.wear(f, this.cam.position, dt);
     }
-    this.set.update(world, dt, new THREE.Vector3());
+    this.set.update(world, dt, this.cam.position);
     const h = world.heroes[0];
     this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
     this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
@@ -282,9 +318,13 @@ export class Show {
     const t = ((at.x - from.x) * dx + (at.z - from.z) * dz) / len;
     const off = Math.abs((at.x - from.x) * dz - (at.z - from.z) * dx) / len;
     const near = Math.hypot(at.x - from.x, at.z - from.z);
-    const want = near < 1.5 ? 1 : t > 0 && t < len - 0.7 ? 0.8 * smooth(clamp((0.95 - off) / 0.4, 0, 1)) : 0;
     const w = (f.body.mesh.material as THREE.Material).userData.worn as { value: number };
-    w.value += (want - w.value) * (1 - Math.exp(-dt * 10));
+    // All there or all gone, and quickly: a man half worn away is not a thing anybody should have to look at.
+    // Never the ones close enough to her to do any harm.
+    const gone = w.value > 0.5;
+    const between = t > 0 && t < len - (gone ? 1.9 : 2.3) && off < (gone ? 0.9 : 0.62);
+    const want = near < (gone ? 1.8 : 1.5) || between ? 1 : 0;
+    w.value = clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1);
   }
 
   /** The stitched picture wants taking again. */
@@ -311,7 +351,7 @@ export class Show {
     night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;
     for (const f of this.folk) {
       if (!f.body.shade.visible) continue;
-      f.body.show(true, f.body.pos.distanceTo(c.position));
+      f.body.show(true, f.body.pos.distanceTo(c.position), (f.body.mesh.material as THREE.Material).userData.worn.value > 0.98);
     }
     this.set.shade(night.uTime.value);
     this.r.setRenderTarget(this.print.target);

@@ -18,6 +18,7 @@ interface Caption {
   side: number;
   placed: boolean;
   lean: number;
+  big: boolean;
 }
 
 export interface Spot {
@@ -39,7 +40,16 @@ export interface Round {
   low: number;
 }
 
-const MOST = 4;
+/** The same, but squarer, and only if there is anywhere else to put them: its middle, its bottom, its width and its height. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Three people can talk at once and be followed; five can't. */
+const MOST = 3;
 
 export class Captions {
   readonly el = document.createElement('div');
@@ -78,9 +88,11 @@ export class Captions {
     el.style.opacity = '0';
     this.el.append(el);
     const plain = text.replaceAll('*', '').length;
-    this.list.push({ who, how, el, w: parseFloat(el.style.width), h: parseFloat(el.style.height), t: 0, life: (big ? 2 : 1.25) + plain * 0.052, x: 0, y: 0, side: 0, placed: false, lean: ((seed * 37) % 100) / 100 - 0.5 });
-    // Three people can talk at once and be followed; five can't.
-    while (this.list.length > MOST) this.drop([...this.list].sort((a, b) => Number(a.how === 'shout') - Number(b.how === 'shout') || b.t / b.life - a.t / a.life)[0] as Caption);
+    this.list.push({ who, how, el, w: parseFloat(el.style.width), h: parseFloat(el.style.height), t: 0, life: (big ? 2 : 1.25) + plain * 0.052, x: 0, y: 0, side: 0, placed: false, lean: ((seed * 37) % 100) / 100 - 0.5, big });
+    // Whoever has been heard out goes first, and the one who saw it goes last.
+    const up = this.list.filter((c) => c.life - c.t > 0.23);
+    const spare = up.slice(0, -1).sort((a, b) => Number(a.big && a.t < 1.7) - Number(b.big && b.t < 1.7) || b.t / b.life - a.t / a.life);
+    for (const c of spare.slice(0, Math.max(0, up.length - MOST))) c.life = c.t + 0.22;
   }
 
   private drop(c: Caption): void {
@@ -95,11 +107,11 @@ export class Captions {
   }
 
   /** `at` says where on the screen somebody's head is, and `clear` what has to stay in plain sight. */
-  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null): void {
+  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, her: readonly Box[] = []): void {
     const W = innerWidth;
     const H = innerHeight;
     const pad = 10;
-    const boxes: { x: number; y: number; w: number; h: number }[] = [];
+    const boxes: Box[] = [];
     if (clear) boxes.push({ x: clear.x, y: clear.y + clear.low, w: clear.r * 2, h: clear.r + clear.low });
     // Whoever spoke first stays put, and the next one finds room round them.
     for (const c of [...this.list]) {
@@ -153,17 +165,22 @@ export class Captions {
         }
       }
       // Not on top of one another: above, below or beside whoever got there first, whichever is least of a jump.
-      const free = (u: number, v: number): boolean =>
-        v - c.h > pad - 1 && v < H * 0.93 + 1 && u - c.w / 2 > pad - 1 && u + c.w / 2 < W - pad + 1 && !boxes.some((b) => Math.abs(b.x - u) < (b.w + c.w) / 2 + 3 && v > b.y - b.h - 3 && v - c.h < b.y + 3);
-      if (!free(x, y)) {
+      const over = (b: Box, u: number, v: number): boolean => Math.abs(b.x - u) < (b.w + c.w) / 2 + 3 && v > b.y - b.h - 3 && v - c.h < b.y + 3;
+      const clash = (u: number, v: number): boolean => boxes.some((b) => over(b, u, v));
+      const inside = (u: number, v: number): boolean => v - c.h > pad - 1 && v < H * 0.93 + 1 && u - c.w / 2 > pad - 1 && u + c.w / 2 < W - pad + 1;
+      if (clash(x, y) || her.some((b) => over(b, x, y))) {
         const [u, v] = c.placed ? [c.x, c.y] : [x, y];
-        let least = Infinity;
+        const all = [...boxes, ...her];
+        const downs = [y, ...all.flatMap((b) => [b.y - b.h - 5, b.y + c.h + 5])];
+        const acrosses = [x, ...all.flatMap((b) => [b.x - (b.w + c.w) / 2 - 5, b.x + (b.w + c.w) / 2 + 5])];
+        let least = clash(x, y) ? Infinity : H * 0.42;
         let [nx, ny] = [x, y];
-        for (const b of boxes)
-          for (const [p, q] of [[x, b.y - b.h - 5], [x, b.y + c.h + 5], [b.x - (b.w + c.w) / 2 - 5, y], [b.x + (b.w + c.w) / 2 + 5, y]] as const) {
-            // Sideways is further from the mouth it came out of.
-            const far = Math.abs(p - u) + Math.abs(q - v) + Math.abs(p - x) * 0.5;
-            if (far < least && free(p, q)) [least, nx, ny] = [far, p, q];
+        for (const p of acrosses)
+          for (const q of downs) {
+            if (!inside(p, q) || clash(p, q)) continue;
+            // Sideways is further from the mouth it came out of; and nobody came to look at the words.
+            const far = Math.abs(p - u) * 0.7 + Math.abs(q - v) + Math.hypot((p - x) * 1.2, q - y) * 0.6 + (her.some((b) => over(b, p, q)) ? H * 0.42 : 0);
+            if (far < least) [least, nx, ny] = [far, p, q];
           }
         [x, y] = [nx, ny];
       }
@@ -173,7 +190,7 @@ export class Captions {
         c.placed = true;
       }
       // Unhurried, unless it is lying across somebody else's words.
-      const k = 1 - Math.exp(-dt * (free(c.x, c.y) ? 14 : 36));
+      const k = 1 - Math.exp(-dt * (clash(c.x, c.y) ? 36 : 14));
       c.x += (x - c.x) * k;
       c.y += (y - c.y) * k;
       boxes.push({ x, y, w: c.w, h: c.h });

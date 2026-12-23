@@ -452,6 +452,11 @@ export class Told {
     });
   }
 
+  /** The giant, while there is one: where it stands and how high it goes. */
+  get towering(): { x: number; y: number; z: number; high: number } | null {
+    return this.worn === 'giant' && this.giantHere ? { x: this.giantAt.x, y: this.giantAt.y, z: this.giantAt.z, high: this.giantSize * 1.76 } : null;
+  }
+
   private loom(world: World, h: Hero, dt: number, k: number): void {
     const lamp = world.props.find((p) => p.id === h.cry?.prop) ?? world.props.find((p) => p.cry === 'giant');
     const size = 3.8 + 2 * k;

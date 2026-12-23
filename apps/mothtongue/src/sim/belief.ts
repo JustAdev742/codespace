@@ -21,6 +21,13 @@ export const believers = (world: World, h: Hero): Person[] => world.people.filte
 /** States someone drops what they are doing from when they start or stop believing. */
 const INTERRUPTIBLE = new Set<Person['state']>(['watch', 'approach', 'windup', 'recover', 'awed', 'errand', 'return', 'believe']);
 
+/** Twelve people finding out at once is a noise. Few enough of them to follow say anything you could write down. */
+function aloud(world: World, apart: number, speak: () => void): void {
+  if (world.t < world.nextWord) return;
+  world.nextWord = world.t + apart;
+  speak();
+}
+
 export function convert(world: World, h: Hero, p: Person, from: Person | null): void {
   const cry = (h.cry as NonNullable<Hero['cry']>).id;
   p.belief = { hero: h.id, cry, until: world.t + BELIEF_TIME, from: from?.id ?? null };
@@ -29,7 +36,7 @@ export function convert(world: World, h: Hero, p: Person, from: Person | null): 
   p.target = h.id;
   if (INTERRUPTIBLE.has(p.state)) setState(p, 'believe');
   emit(world, { type: 'believe', who: p.id, from: from?.id ?? null, cry });
-  if (from && p.hush <= 0 && world.rng.chance(0.62)) say(world, p.id, take(world, CATCH[cry], p.id), 'shout');
+  if (from && p.hush <= 0) aloud(world, 0.72, () => say(world, p.id, take(world, CATCH[cry], p.id), 'shout'));
 }
 
 export function doubt(world: World, p: Person, told: boolean): void {
@@ -41,7 +48,7 @@ export function doubt(world: World, p: Person, told: boolean): void {
   // Nobody is braver than somebody who has just been made to look a fool.
   if (p.kind === 'recruit' && !outOfIt(p) && world.phase === 'fight') p.nerve = Math.max(p.nerve, SHAME * p.bold * courage(standing(world).length));
   p.settle = Math.min(p.settle, 0.3);
-  if (p.hush <= 0 && world.rng.chance(told ? 0.25 : 0.4)) say(world, p.id, take(world, DOUBT, p.id), 'mutter');
+  if (p.hush <= 0 && world.rng.chance(0.6)) aloud(world, 1, () => say(world, p.id, take(world, DOUBT, p.id), 'mutter'));
 }
 
 /** Somebody has seen it, and says so. */

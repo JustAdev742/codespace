@@ -183,6 +183,8 @@ export class Title {
   private readonly moth: Embroidery;
   private readonly wide: number;
   private t = 0;
+  /** She has rung the thing right under it. */
+  private rung = false;
 
   constructor() {
     const word = new Pattern();
@@ -204,12 +206,19 @@ export class Title {
     return !this.word.group.visible && !this.moth.group.visible;
   }
 
+  /** Whatever is left of it goes at once. */
+  shake(): void {
+    this.rung = true;
+  }
+
   update(dt: number, cam: THREE.PerspectiveCamera, undo = false): void {
+    if (!undo) this.rung = false;
     this.t += dt;
     const t = this.t;
     const want = undo ? 0 : this.done;
-    this.word.update(dt, want, undo ? 1 : 1.1, 0.75);
-    this.moth.update(dt, undo ? 0 : Math.min(1, this.done * 1.6), undo ? 1 : 1.3, 0.95);
+    const off = this.rung ? 4.5 : 0.75;
+    this.word.update(dt, want, undo ? 1 : 1.1, off, this.rung ? 1.7 : 1);
+    this.moth.update(dt, undo ? 0 : Math.min(1, this.done * 1.6), undo ? 1 : 1.3, off * 1.25, this.rung ? 1.7 : 1);
     const high = 2 * DRAWN * Math.tan((cam.fov * Math.PI) / 360);
     const s = (Math.min(0.86, (high * cam.aspect * 0.8) / this.wide) * FAR) / DRAWN;
     const base = new THREE.Matrix4().multiplyMatrices(cam.matrixWorld, new THREE.Matrix4().makeTranslation(0, 0, -FAR).scale(new THREE.Vector3(s, s, s)));

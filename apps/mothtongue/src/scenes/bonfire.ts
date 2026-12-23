@@ -44,7 +44,7 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
       show.event(world, e);
       if (e.type === 'cry') {
         const w = world.people.find((p) => p.id === e.shouter);
-        if (w) eye.frame(world, h, w.pos, null);
+        if (w) eye.frame(world, h, w.pos, e.cry);
       }
       if (e.type === 'hit') eye.jolt(e.heavy ? 0.5 : 0.28);
       if (e.type === 'hurt') eye.jolt(0.55);

@@ -7,6 +7,13 @@ import type { Hero, World } from '../sim/types.ts';
 import { wrap } from '../sim/vec.ts';
 import { SKILLS, Tester } from './tester.ts';
 
+/** The way somebody wants to go, in terms of a picture that is turned a little from where they are looking. */
+export function across(mx: number, my: number, turned: number): [number, number] {
+  const c = Math.cos(turned);
+  const s = Math.sin(turned);
+  return [mx * c + my * s, my * c - mx * s];
+}
+
 export class Fingers {
   readonly mind: Tester;
   private readonly held = new Set<string>();
@@ -25,12 +32,19 @@ export class Fingers {
     else this.at.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true }));
   }
 
-  play(world: World, yaw: number, dt: number): void {
+  /** Takes its hands off everything. */
+  rest(): void {
+    for (const code of [...this.held]) this.key(code, false);
+  }
+
+  /** `yaw` is where the mouse has turned the camera to, and `heading` where the picture really faces. */
+  play(world: World, yaw: number, dt: number, heading = yaw): void {
     const i = this.mind.play(percept(world, world.heroes[0] as Hero), dt);
-    this.key('KeyW', i.my > 0.36);
-    this.key('KeyS', i.my < -0.36);
-    this.key('KeyD', i.mx > 0.36);
-    this.key('KeyA', i.mx < -0.36);
+    const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));
+    this.key('KeyW', my > 0.36);
+    this.key('KeyS', my < -0.36);
+    this.key('KeyD', mx > 0.36);
+    this.key('KeyA', mx < -0.36);
     this.key('Space', i.jump);
     this.key('ShiftLeft', i.dodge);
     this.key('Mouse0', i.strike);

@@ -62,12 +62,12 @@ export class Night {
         // Bring round the person who is about to say it.
         const s = preview(world, h);
         const w = s && world.people.find((p) => p.id === s.who.id);
-        if (w) eye.frame(world, h, w.pos, null);
+        if (w && s.sight.cry) eye.frame(world, h, w.pos, s.sight.cry);
         break;
       }
       case 'cry': {
         const w = world.people.find((p) => p.id === e.shouter);
-        if (w) eye.frame(world, h, w.pos, null);
+        if (w) eye.frame(world, h, w.pos, e.cry);
         input.thump(0.5, 0.8, 260);
         break;
       }
@@ -106,7 +106,7 @@ export class Night {
       const look = input.turned(dt);
       if (this.hands) eye.turn(look.x, look.y);
       eye.helps = input.helped && this.hands;
-      const i = this.hands ? input.intent(eye.yaw) : idle(eye.yaw);
+      const i = this.hands ? input.intent(eye.heading) : idle(eye.heading);
       this.left += dt;
       let n = 0;
       while (this.left >= DT) {
@@ -121,6 +121,7 @@ export class Night {
       if (n > 0) input.spent();
       const a = this.left / DT;
       show.heroAt(0, a, this.at);
+      eye.tall = show.told[0]?.towering ?? null;
       eye.update(world, h, this.at, dt);
       show.look(this.shot ? this.shot(eye, dt) : eye);
       show.animate(world, dt, a);

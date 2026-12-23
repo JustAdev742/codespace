@@ -50,6 +50,14 @@ One line each, newest last. Later plot is left out on purpose.
 - Ringing is one button, held for as long as she holds still. The key for it is sewn on the picture until it has been used twice, and that is the only instruction in the game.
 - Keys go by where they are on the keyboard, so they work on any layout.
 - The camera belongs to the player. It only turns by itself when nobody has touched it for a while, and lifts over things rather than stopping at them.
+- With a wall or a fire at its back the camera steps to whichever side has room, instead of being squeezed up against her, and the keys follow the picture and not the mouse.
+- Each lie is shown from its own best side when it comes true: wings and arms from nearly in front, a giant from nearly the side. For the giant the camera tilts up instead of rising, because from above it is all hem.
+- A hand resting on a mouse is never quite still, so tiny movements don't count as the player taking the camera.
+- Somebody standing between the camera and her goes altogether, and quickly, and leaves a shadow. A man half worn away turned out to be a horrible thing to look at. Nobody within reach of her ever goes.
+- Crows give the lens a wide berth.
+- Three people talk at once, never more, and their words keep off her, off the giant and off each other. When a crowd starts to believe, only one in three says so out loud.
+- When a Cry comes true the stitched picture flies home to her, frame and all.
+- The first clank blows away whatever is left of the title.
 - Being fooled gives people their courage back, a little, so an early panic isn't the end of a fight.
 - The first night is always the same one, and goes on from the title without a cut. The nights behind the title were picked because nobody walks in front of it.
 - The title sews itself while everybody is still being modelled, so it is also the loading bar.

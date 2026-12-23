@@ -425,6 +425,8 @@ export interface World {
   nextBlow: number;
   nextKnots: number;
   nextTalk: number;
+  /** When somebody in the crowd may next pass it on out loud. The rest of them just gasp. */
+  nextWord: number;
   record: Deed[];
   /** Whoever does the talking once she is down for good. */
   mourners: number[];

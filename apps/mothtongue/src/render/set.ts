@@ -306,6 +306,7 @@ export class FieldSet {
       cg,
       paint({
         key: 'crow',
+        solid: true,
         declare: 'attribute float aWing; attribute vec2 aFlap;',
         sway: /* glsl */ `
 {
@@ -451,7 +452,7 @@ export class FieldSet {
     }
   }
 
-  update(world: World, dt: number, focus: THREE.Vector3): void {
+  update(world: World, dt: number, eye: THREE.Vector3): void {
     const t = night.uTime.value;
     const flick = 1 + 0.11 * Math.sin(t * 9.1) + 0.08 * Math.sin(t * 15.7 + 1) + 0.06 * Math.sin(t * 27.3 + 2);
     this.fire.intensity = FIRE * flick;
@@ -541,12 +542,31 @@ export class FieldSet {
     });
 
     this.windows.update(dt);
-    this.flock(world, dt, t);
-    // Keep the moon's shadows where they are looked at.
-    void focus;
+    this.flock(world, dt, t, eye);
   }
 
-  private flock(world: World, dt: number, t: number): void {
+  /** Crows give a camera a wide berth, and keep out of its way to her. */
+  private part(p: THREE.Vector3, eye: THREE.Vector3, her: { x: number; y: number; z: number }, dt: number): void {
+    const to = new THREE.Vector3(her.x - eye.x, her.y + 1.1 - eye.y, her.z - eye.z);
+    const len = Math.max(0.5, to.length());
+    to.divideScalar(len);
+    const off = p.clone().sub(eye);
+    const along = off.dot(to);
+    if (along < -4 || along > len + 0.4) return;
+    off.addScaledVector(to, -along);
+    // Four metres clear at the camera's end, hardly more than an arm's length at hers.
+    const berth = 4.2 - 3 * Math.min(1, Math.max(0, along) / len);
+    const d = off.length();
+    if (d >= berth) return;
+    if (d < 0.05) off.set(0, 1, 0);
+    off.normalize();
+    // Up is always a good idea if you can fly.
+    off.y += 0.45;
+    p.addScaledVector(off.normalize(), Math.min((berth - d) * 9, 19) * dt);
+  }
+
+  private flock(world: World, dt: number, t: number, eye: THREE.Vector3): void {
+    const her = world.heroes[0]?.pos;
     const roosting = world.props.find((p) => p.id === 'crows');
     const back = roosting ? roosting.back : 0;
     // They go up at once and come down in their own time.
@@ -570,6 +590,7 @@ export class FieldSet {
         const gap = want.sub(c.pos);
         const speed = Math.min(8.5, gap.length() * 1.8) * (0.3 + 0.7 * c.air);
         c.pos.addScaledVector(gap.normalize(), Math.min(speed * dt, 0.6));
+        if (her) this.part(c.pos, eye, her, dt);
       } else if (c.air > 0) {
         const gap = want.copy(c.home).sub(c.pos);
         const d = gap.length();
@@ -579,6 +600,7 @@ export class FieldSet {
         } else {
           c.pos.addScaledVector(gap.normalize(), Math.min(d, Math.max(0.5, Math.min(6.5, d * 1.7)) * dt));
           if (d < 0.8) c.air = Math.max(0.25, c.air - dt * 0.9);
+          else if (her) this.part(c.pos, eye, her, dt);
         }
       }
       const v = c.pos.clone().sub(before);

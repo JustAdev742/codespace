@@ -285,13 +285,13 @@ export class Body {
     return this.far ? [this.mesh, this.far, this.shade] : [this.mesh, this.shade];
   }
 
-  /** Whether to show any of it, and which copy. */
-  show(here: boolean, dist: number): void {
+  /** Whether to show any of it, and which copy. Somebody worn right away still has a shadow. */
+  show(here: boolean, dist: number, worn = false): void {
     const far = this.far;
     // A little slack either side, so nobody flickers between the two.
     const plain = far !== null && dist > (far.visible ? 7.6 : 8.6);
-    this.mesh.visible = here && !plain;
-    if (far) far.visible = here && plain;
+    this.mesh.visible = here && !plain && !worn;
+    if (far) far.visible = here && plain && !worn;
     this.shade.visible = here;
   }
 

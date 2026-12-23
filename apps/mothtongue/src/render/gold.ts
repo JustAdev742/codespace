@@ -237,12 +237,15 @@ export class Gold {
         this.heart(hero, q.a);
         q.b.copy(end);
         q.c.lerpVectors(q.a, q.b, 0.5);
+        const moon = end.y > 9;
         const fade = clamp((t - 1.5) / 2.2, 0, 1);
-        q.c.y -= 0.035 * q.a.distanceTo(q.b) * (end.y > 9 ? 0 : 1) + fade * 0.5;
+        q.c.y -= moon ? 0 : 0.035 * q.a.distanceTo(q.b) + fade * 0.5;
         q.head = smooth(clamp(t / 0.16, 0, 1));
         q.pulse = 1 - clamp(t / 0.5, 0, 1.4);
-        q.glow = 0.95 - fade * 0.55;
+        q.glow = 0.95 - 0.35 * smooth((t - 0.2) / 0.6) - fade * 0.25;
         q.width = 0.026 - fade * 0.013;
+        // Nobody can hold on to the moon for long.
+        if (moon) q.tail = smooth((t - 1.3) / 1.1);
         return true;
       },
     });

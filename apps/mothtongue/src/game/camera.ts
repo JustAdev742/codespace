@@ -3,7 +3,7 @@
 import { noise3 } from '../render/noise.ts';
 import { over } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
-import type { Hero, World } from '../sim/types.ts';
+import type { CryId, Hero, World } from '../sim/types.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 
 const BACK = 5;
@@ -11,6 +11,8 @@ const HIGH = 1.36;
 /** How far to one side of her the closing picture is taken from. */
 const SHOULDER = 1.2;
 export const FOV = 52;
+/** How far round from behind the witness each lie looks its best. Wings and arms are nothing from the side; a giant is mostly side. */
+const FROM: Record<CryId, number> = { fire: 1, wings: 0.62, horns: 0.85, giant: 1.18, arms: 0.66, crows: 0.95 };
 
 export class Eye {
   yaw: number;
@@ -40,6 +42,15 @@ export class Eye {
   /** Drift round behind her as she runs, for anybody without a hand on the mouse. */
   helps = false;
   private started = false;
+  /** Something enormous that ought to be in the picture along with her, and how high it goes. */
+  tall: { x: number; y: number; z: number; high: number } | null = null;
+  /** How far the camera has tilted up from her to fit it in. */
+  private crane = 0;
+  /** How far it has stepped aside from where it was put, for want of room. */
+  private swing = 0;
+  private aside = 0;
+  /** How much the mouse has moved lately. A hand resting on one is never quite still. */
+  private fidget = 0;
   /** An angle the story would like, and how much. */
   private hint: { yaw: number; pull: number; left: number } | null = null;
   /** How much of the picture belongs to the story, once the fight is done. */
@@ -61,7 +72,8 @@ export class Eye {
   }
 
   turn(dx: number, dy: number): void {
-    if (Math.abs(dx) + Math.abs(dy) > 1e-4) {
+    this.fidget += Math.abs(dx) + Math.abs(dy);
+    if (this.fidget > 0.035) {
       this.idle = 0;
       this.hint = null;
     }
@@ -70,21 +82,21 @@ export class Eye {
   }
 
   /** Swings gently round until the witness, the hero and the thing behind her are all in the picture. */
-  frame(world: World, h: Hero, witness: Vec3, prop: { x: number; z: number } | null): void {
-    void world;
+  frame(world: World, h: Hero, witness: Vec3, cry: CryId): void {
     if (this.idle < 0.35) return;
     const line = yawTo(witness, h.pos);
-    // From behind one shoulder of the line between them, on whichever side is nearer.
-    const a = wrap(line + 1.18);
-    const b = wrap(line - 1.18);
-    const c = Math.abs(wrap(a - this.yaw)) < Math.abs(wrap(b - this.yaw)) ? a : b;
-    void prop;
+    // From behind one shoulder of the line between them: the nearer, unless there is no room to stand there.
+    const good = (y: number): number => Math.min(5, this.reach(world, forward(y), this.pitch, 5)) - Math.abs(wrap(y - this.yaw)) * 1.1;
+    const a = wrap(line + FROM[cry]);
+    const b = wrap(line - FROM[cry]);
+    const c = good(a) > good(b) ? a : b;
     this.hint = { yaw: c, pull: 1.7, left: 1.5 };
   }
 
   update(world: World, h: Hero, p: Vec3, dt: number): void {
     this.t += dt;
     this.idle += dt;
+    this.fidget = Math.max(0, Math.min(0.07, this.fidget) - dt * 0.05);
     const k = (rate: number): number => (this.started ? 1 - Math.exp(-dt * rate) : 1);
     this.at.x += (p.x - this.at.x) * k(20);
     this.at.z += (p.z - this.at.z) * k(20);
@@ -139,14 +151,18 @@ export class Eye {
     this.side += (side - this.side) * k(3);
     this.fov += (fov - this.fov) * k(3);
 
-    const f = forward(this.yaw);
-    const r = rightOf(this.yaw);
+    // With a wall or a fire at its back it steps to whichever side has room, rather than be squeezed.
+    this.aside = s ? 0 : this.sidestep(world, h);
+    this.swing += (this.aside - this.swing) * k(Math.abs(this.aside) > Math.abs(this.swing) ? 7.5 : 1.8);
+    const f = forward(this.heading);
+    const r = rightOf(this.heading);
     this.look.x = this.at.x + r.x * this.side;
     this.look.z = this.at.z + r.z * this.side;
-    this.look.y = this.at.y + HIGH - this.tip * 9;
+    this.look.y = this.at.y + HIGH - this.tip * Math.min(9, this.dist * 1.1);
     // Nothing to stand on back there? Then up, and look over the top of it, before coming in close.
     // (Not while the story has it: then it would rather look over her shoulder than down on her hood.)
-    const enough = Math.min(this.want, 3.9);
+    // Nor with a giant in front of her: from up there it would be all hem.
+    const enough = this.tall ? 2.4 : Math.min(this.want, 3.9);
     let lift = 0;
     let free = 0;
     for (const more of s ? [0] : [0, 0.22, 0.44, 0.66, 0.88]) {
@@ -165,12 +181,29 @@ export class Eye {
     const bz = -f.z * cp;
     free = this.reach(world, f, pitch);
     this.room += (free - this.room) * (free < this.room ? k(30) : k(3.2));
-    this.dist = Math.min(this.room, this.want);
+    // From high up it doesn't need to be far off as well.
+    this.dist = Math.min(this.room, lerp(this.want, Math.min(this.want, 7), smooth(this.lift / 0.6)));
     this.pos.x = this.look.x + bx * this.dist;
     this.pos.y = this.look.y + by * this.dist;
     this.pos.z = this.look.z + bz * this.dist;
     const floor = world.ground(this.pos.x, this.pos.z) + 0.32;
     if (this.pos.y < floor) this.pos.y = floor;
+
+    // Tilted up, as far as it takes to get all of something enormous in, and no further than she can spare.
+    const half = (this.fov * Math.PI) / 360;
+    const flatTo = (q: { x: number; z: number }): number => Math.max(0.8, Math.hypot(q.x - this.pos.x, q.z - this.pos.z));
+    let up = 0;
+    if (this.tall) {
+      const now = Math.atan2(this.look.y - this.pos.y, flatTo(this.look));
+      const top = Math.atan2(this.tall.y + this.tall.high - this.pos.y, flatTo(this.tall)) - half * 0.86;
+      const low = Math.atan2(this.at.y + 0.55 - this.pos.y, flatTo(this.at)) + half * 0.93;
+      up = clamp(Math.min(top, low) - now, 0, 0.9);
+    }
+    this.crane += (up - this.crane) * k(up > this.crane ? 5 : 2.4);
+    if (this.crane > 0.001) {
+      const d = flatTo(this.look);
+      this.look.y = this.pos.y + Math.tan(Math.min(1.3, Math.atan2(this.look.y - this.pos.y, d) + this.crane)) * d;
+    }
 
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
     const shake = this.trauma * this.trauma;
@@ -203,6 +236,39 @@ export class Eye {
       this.soft = Math.min(this.focus * 0.36, 0.85 * Math.hypot(this.pos.x - this.at.x, this.pos.z - this.at.z));
     }
     this.started = true;
+  }
+
+  /** The way the picture faces, which is where the player put it unless there was something in the way. */
+  get heading(): number {
+    return wrap(this.yaw + this.swing);
+  }
+
+  /** The least it has to step aside to have room behind her, now and where she will be in a moment. */
+  private sidestep(world: World, h: Hero): number {
+    const pitch = clamp(this.pitch + this.tip, 0, 0.6);
+    // A giant wants a good deal more of it than she does.
+    const enough = this.tall ? 8.6 : 4.2;
+    const step = this.tall ? 0.28 : 0.14;
+    const soon = [0.22, 0.45].map((t): Vec3 => ({ x: this.look.x + h.vel.x * t, y: this.look.y, z: this.look.z + h.vel.z * t }));
+    const room = (yaw: number): number => {
+      const f = forward(yaw);
+      let least = this.reach(world, f, pitch, enough, this.look, step);
+      for (const p of soon) if (least > 0.9 && !this.solid(world, p.x, p.y, p.z)) least = Math.min(least, this.reach(world, f, pitch, enough, p, step));
+      return least;
+    };
+    let best = room(this.yaw);
+    if (best >= enough) return 0;
+    let to = 0;
+    for (const a of [0.2, 0.4, 0.6, 0.8, 1])
+      for (const s of [1, -1]) {
+        // Having started one way, it would rather go on that way.
+        const score = room(this.yaw + a * s) - a * 1.2 - (this.aside * s < 0 ? 0.9 : 0);
+        if (score > best + 0.2) {
+          best = score;
+          to = a * s;
+        }
+      }
+    return to;
   }
 
   /** Where the story would like to be watched from, once there is nobody left to fight. */
@@ -283,11 +349,11 @@ export class Eye {
   }
 
   /** How far back the camera can go at this angle before it meets something. */
-  private reach(world: World, f: { x: number; z: number }, pitch: number, most = this.want, from: Vec3 = this.look): number {
+  private reach(world: World, f: { x: number; z: number }, pitch: number, most = this.want, from: Vec3 = this.look, step = 0.14): number {
     const p = Math.max(-0.32, pitch);
     const cp = Math.cos(p);
     const sp = Math.sin(p);
-    for (let d = 0.5; d <= most + 0.001; d += 0.14) if (this.solid(world, from.x - f.x * cp * d, from.y + sp * d, from.z - f.z * cp * d)) return Math.max(0.9, d - 0.24);
+    for (let d = 0.5; d <= most + 0.001; d += step) if (this.solid(world, from.x - f.x * cp * d, from.y + sp * d, from.z - f.z * cp * d)) return Math.max(0.9, d - 0.24);
     return most;
   }
 

@@ -253,6 +253,7 @@ export function bonfire(seed: number, heroes = 1): World {
     nextBlow: 4.2,
     nextKnots: 0,
     nextTalk: 0.6,
+    nextWord: 0,
     record: [],
     mourners: [],
     used: new Set(),

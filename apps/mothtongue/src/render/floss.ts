@@ -66,7 +66,8 @@ void main() {
   vec3 side = normalize(cross(tan, v));
   vec3 n = normalize(cross(side, tan));
   float ends = smoothstep(0.0, 0.03, x) * smoothstep(1.0, 0.97, x);
-  float w = max(fA.w, dist * uPixel * 1.5) * mix(0.35, 1.0, ends);
+  // Never thinner than can be seen, and never a hawser because it happens to pass close to whoever is looking.
+  float w = max(min(fA.w, dist * 0.0052), dist * uPixel * 1.5) * mix(0.35, 1.0, ends);
   p += side * s * w * 0.5;
   vec3 nn = normalize(n + side * s * 0.95);
   float bead = exp(-pow((t - fMore.x) * len / 0.42, 2.0));

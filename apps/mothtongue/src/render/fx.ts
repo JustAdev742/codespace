@@ -104,10 +104,10 @@ varying vec3 vLit;
 void main() {
   float hair = texture(uStuff, vec3(vAt.x * 0.11, vAt.y * 0.8, 3.0)).z;
   float blot = texture(uStuff, vec3(vAt.x * 0.13, vAt.y * 0.2 + 0.3, 7.0)).z;
-  float across = smoothstep(0.0, 0.75, vAt.y) * smoothstep(1.0, 0.86, vAt.y);
-  float wet = (1.0 - vAt.z) * 1.1 - 0.08;
+  float across = smoothstep(0.0, 1.0, vAt.y) * smoothstep(1.0, 0.92, vAt.y);
+  float wet = (1.0 - vAt.z) * 1.02 - 0.1;
   if (hair * 0.55 + blot * 0.45 > wet * across) discard;
-  gl_FragColor = vec4(uPale * vLit * (0.7 + 0.5 * hair), 1.0);
+  gl_FragColor = vec4(uPale * vLit * (0.5 + 0.35 * hair) * (1.0 - 0.45 * vAt.z), 1.0);
 }`,
       }),
       4,
@@ -488,7 +488,7 @@ export class Fx {
       const s = this.seams[i];
       if (s) {
         s.update(real, h.stitches / 5 + (h.stitches >= 5 ? 0.02 : 0), 2, 6);
-        s.group.visible = s.group.visible && a.body.mesh.visible;
+        s.group.visible = s.group.visible && a.body.mesh.visible && a.thin < 0.45;
       }
       // Kicking up the field when there is a lot of her.
       this.trail += dt;
