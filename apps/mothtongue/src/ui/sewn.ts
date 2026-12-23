@@ -22,73 +22,69 @@ const seeded = (n: number): number => {
   return s - Math.floor(s);
 };
 
-/** Walks along a line, dropping a mark every so often. */
-function along(p: Pt[], every: number, offset: number, f: (x: number, y: number, dx: number, dy: number) => void): void {
-  let left = offset;
-  for (let i = 1; i < p.length; i++) {
-    const a = p[i - 1] as Pt;
-    const b = p[i] as Pt;
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (l < 1e-6) continue;
-    let d = left;
-    while (d <= l) {
-      f(a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l, (b[0] - a[0]) / l, (b[1] - a[1]) / l);
-      d += every;
-    }
-    left = d - l;
-  }
-}
+/** Letters lean a little, and are a little narrower than they are drawn. */
+const LEAN = 0.085;
+const SLIM = 0.95;
+/** Every thread lies at this angle, like the edge of a cut pen, so that a line is fat going down and fine going across. */
+const NIB = 0.64;
 
-/** Sews one line of writing with its baseline at (x, y). `size` is the height of a capital in pixels. */
+/** Sews one line of writing with its baseline at (x, y), in satin stitch. `size` is the height of a capital in pixels. */
 export function sew(c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, t: Thread = INK, seed = 1): number {
   const k = size / 14;
   const set = setLine(text);
-  const w = Math.max(1.25, t.weight * k);
-  c.save();
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  const lines: { p: Pt[]; hot: boolean; n: number }[] = [];
+  const long = t.weight * k * 1.28;
+  const gap = Math.max(0.8, 0.5 * k);
+  const fine = Math.max(1.15, gap * 1.45);
+  const nx = (Math.cos(NIB) * long) / 2;
+  const ny = (-Math.sin(NIB) * long) / 2;
+  // Laid side by side across the line of the letter; no two quite the same colour.
+  const threads: { x: number; y: number; hot: boolean; tone: number }[] = [];
   set.glyphs.forEach((g, i) => {
     // Nobody's hand is perfectly steady.
-    const up = (seeded(seed + i * 3) - 0.5) * 0.45;
-    const lean = (seeded(seed + i * 7) - 0.5) * 0.035;
-    glyph(g.ch).strokes.forEach((s, j) => lines.push({ p: s.map(([a, b]): Pt => [x + (g.x + a + b * lean) * k, y - (b + up) * k]), hot: g.hot, n: i * 5 + j }));
-  });
-  const run = (dx: number, dy: number, width: number, style: (hot: boolean) => string): void => {
-    c.lineWidth = width;
-    for (const hot of [false, true]) {
-      c.strokeStyle = style(hot);
-      c.beginPath();
-      for (const l of lines) {
-        if (l.hot !== hot) continue;
-        l.p.forEach(([a, b], i) => (i ? c.lineTo(a + dx, b + dy) : c.moveTo(a + dx, b + dy)));
+    const up = (seeded(seed + i * 3) - 0.5) * 0.4;
+    glyph(g.ch).strokes.forEach((s, j) => {
+      const p = s.map(([a, b]): Pt => [x + ((g.x + a) * SLIM + b * LEAN) * k, y - (b + up) * k]);
+      let left = 0;
+      for (let q = 1; q < p.length; q++) {
+        const [ax, ay] = p[q - 1] as Pt;
+        const [bx, by] = p[q] as Pt;
+        const l = Math.hypot(bx - ax, by - ay);
+        if (l < 1e-6) continue;
+        let d = left;
+        for (; d <= l; d += gap) threads.push({ x: ax + ((bx - ax) * d) / l, y: ay + ((by - ay) * d) / l, hot: g.hot, tone: seeded(seed + i * 5 + j * 3 + threads.length * 1.7) });
+        left = d - l;
       }
-      c.stroke();
-    }
-  };
-  // It sits on the cloth, so it has a shadow; it is round, so it has a light side; and every so often it goes through.
-  run(w * 0.3, w * 0.42, w * 1.05, () => 'rgba(30,18,8,0.34)');
-  run(0, 0, w, (hot) => (hot ? t.hot : t.color));
-  c.globalAlpha = 0.8;
-  run(-w * 0.14, -w * 0.18, w * 0.3, (hot) => (hot ? t.hotShine : t.shine));
-  c.globalAlpha = 1;
-  const gap = Math.max(4.6, w * 2.5);
-  c.lineCap = 'butt';
-  c.lineWidth = Math.max(0.7, w * 0.26);
-  c.strokeStyle = 'rgba(12,8,14,0.6)';
-  c.beginPath();
-  for (const l of lines)
-    along(l.p, gap, gap * (0.45 + 0.5 * seeded(seed + l.n)), (a, b, dx, dy) => {
-      const s = w * 0.56;
-      c.moveTo(a - dy * s + dx * s * 0.5, b + dx * s + dy * s * 0.5);
-      c.lineTo(a + dy * s - dx * s * 0.5, b - dx * s - dy * s * 0.5);
     });
-  c.stroke();
+  });
+  const lay = (dx: number, dy: number, width: number, style: string, which: (q: (typeof threads)[number]) => boolean, share = 1): void => {
+    c.lineWidth = width;
+    c.strokeStyle = style;
+    c.beginPath();
+    for (const q of threads) {
+      if (!which(q)) continue;
+      c.moveTo(q.x - nx * share + dx, q.y - ny * share + dy);
+      c.lineTo(q.x + nx * share + dx, q.y + ny * share + dy);
+    }
+    c.stroke();
+  };
+  c.save();
+  c.lineCap = 'round';
+  // It stands up off the cloth, so it has a shadow; and it is thread, so it has a light side.
+  lay(size * 0.022, size * 0.05, fine * 1.1, 'rgba(30,18,8,0.36)', () => true);
+  for (const hot of [false, true]) {
+    if (!threads.some((q) => q.hot === hot)) continue;
+    lay(0, 0, fine, hot ? t.hot : t.color, (q) => q.hot === hot);
+    c.globalAlpha = 0.5;
+    lay(0, 0, fine * 0.55, hot ? t.hotShine : t.shine, (q) => q.hot === hot && q.tone > 0.55, 0.62);
+    c.globalAlpha = 0.24;
+    lay(0, 0, fine * 0.6, '#0a0610', (q) => q.hot === hot && q.tone < 0.22, 0.9);
+    c.globalAlpha = 1;
+  }
   c.restore();
-  return set.width * k;
+  return set.width * k * SLIM;
 }
 
-export const wideOf = (text: string, size: number): number => (setLine(text).width * size) / 14;
+export const wideOf = (text: string, size: number): number => (setLine(text).width * size * SLIM) / 14;
 
 const cloths = new Map<string, HTMLCanvasElement>();
 
@@ -245,5 +241,67 @@ export function bare(rows: readonly { text: string; size: number; thread: Thread
     sew(c, r.text, (wide - wideOf(r.text, r.size)) / 2, y + r.size * 1.2, r.size, r.thread, seed + i * 13);
     y += r.size * 1.62;
   });
+  return el;
+}
+
+/** Somebody's face on a round of dark cloth, edged with blanket stitch, to be sewn on beside what they say. */
+export function badge(face: HTMLCanvasElement, size: number, scale: number, seed: number): HTMLCanvasElement {
+  const el = document.createElement('canvas');
+  const wide = size + 10;
+  el.width = el.height = Math.ceil(wide * scale);
+  el.style.width = el.style.height = `${wide}px`;
+  const c = el.getContext('2d') as CanvasRenderingContext2D;
+  c.scale(scale, scale);
+  c.translate(wide / 2, wide / 2);
+  const r = size / 2;
+  const round = (k: number): Path2D => {
+    const p = new Path2D();
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const q = k * (1 + 0.012 * Math.sin(a * 5 + seed) + 0.01 * Math.sin(a * 9 + seed * 2));
+      p.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+    }
+    p.closePath();
+    return p;
+  };
+  c.save();
+  c.shadowColor = 'rgba(4,4,14,0.7)';
+  c.shadowBlur = 5 * scale;
+  c.shadowOffsetY = 2.4 * scale;
+  c.fillStyle = '#e3d5b2';
+  c.fill(round(r));
+  c.restore();
+  c.save();
+  c.clip(round(r * 0.88));
+  const pat = c.createPattern(weave([58, 70, 118], 2.4 * scale, 9), 'repeat') as CanvasPattern;
+  pat.setTransform(new DOMMatrix().scale(1 / scale));
+  c.fillStyle = pat;
+  c.fillRect(-r, -r, size, size);
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(face, -r, -r, size, size);
+  const dim = c.createRadialGradient(0, -r * 0.1, r * 0.45, 0, 0, r * 0.95);
+  dim.addColorStop(0, 'rgba(10,8,24,0)');
+  dim.addColorStop(1, 'rgba(10,8,24,0.5)');
+  c.fillStyle = dim;
+  c.fillRect(-r, -r, size, size);
+  c.restore();
+  // Over the edge and back, all the way round.
+  const n = Math.round(size * 0.62);
+  for (const [style, w, off] of [['rgba(40,16,10,0.45)', 2.3, 0.5], ['#8c2119', 1.7, 0], ['#d4614c', 0.6, -0.25]] as const) {
+    c.strokeStyle = style;
+    c.lineWidth = w;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.3 * seeded(seed + i)) / n) * Math.PI * 2;
+      const [x, y] = [Math.cos(a), Math.sin(a)];
+      c.moveTo(x * r * 1.0 + off, y * r * 1.0 + off);
+      c.lineTo(x * r * (0.8 + 0.05 * seeded(seed + i * 3)) + off, y * r * 0.82 + off);
+    }
+    c.stroke();
+    c.beginPath();
+    c.arc(off, off, r * 0.99, 0, Math.PI * 2);
+    c.stroke();
+  }
   return el;
 }

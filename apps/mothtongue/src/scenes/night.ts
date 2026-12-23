@@ -36,9 +36,10 @@ export async function nightScene(q: URLSearchParams): Promise<void> {
   night.after.push((dt) =>
     words.update(dt, (id) => {
       const p = show.headOf(id);
-      return p && { x: p.x * innerWidth, y: p.y * innerHeight, behind: p.behind };
+      return p && { x: p.x * innerWidth, y: p.y * innerHeight, far: p.far, behind: p.behind };
     }),
   );
+  words.portrait = (id) => show.portrait(id);
   const cry = q.get('cry') as CryId | null;
   if (cry) arrange(night.world, cry, Number(q.get('n') ?? 6), (i) => night.push(i), () => night.eye.yaw);
   const label = (): void => show.hoop.label(tape([input.ringKey], { size: 46, padX: 26, padY: 22, fray: 9 }, 2, 5));

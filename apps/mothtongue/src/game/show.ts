@@ -77,6 +77,8 @@ const ROOM: Record<Exclude<CryId, 'giant'> | 'none', readonly [number, number]> 
 };
 
 const KEY = new THREE.Color('#ffb98a');
+/** Whoever is having their portrait done, and nobody else, is on this layer. */
+const SITTING = 6;
 
 export class Show {
   readonly r: THREE.WebGLRenderer;
@@ -107,6 +109,9 @@ export class Show {
     this.cam.updateProjectionMatrix();
     this.set = new FieldSet(cast.things);
     this.scene.add(this.set.group);
+    this.set.group.traverse((o) => {
+      if ((o as THREE.Light).isLight) o.layers.enable(SITTING);
+    });
     const clay = paint({ key: 'puppet' });
     const she = new HeroActor(cast.hero, clay, SHADE_LAYER);
     this.heroes.push(she);
@@ -144,6 +149,7 @@ export class Show {
     this.folk.forEach((f) => f.body.reset());
     this.gold.clear();
     this.fx.clear();
+    for (const t of this.told) t.yarns.clear();
     this.set.again();
   }
 
@@ -186,24 +192,102 @@ export class Show {
     return out;
   }
 
-  /** Where somebody's head is in the picture, as fractions of it. Heroes are −1, −2. */
-  headOf(who: number, under = false): { x: number; y: number; behind: boolean; under?: { y: number; far: number; r: number } } | null {
+  /** Where the top of somebody's head is in the picture, as fractions of it, and how far away. Heroes are −1, −2. */
+  headOf(who: number): { x: number; y: number; far: number; behind: boolean } | null {
     const a = who < 0 ? this.heroes[-1 - who] : this.folk[who];
     if (!a) return null;
     const p = a.body.joint(BONE.head, this.spot2);
     if (p.lengthSq() < 1e-9) return null;
-    p.y += 0.42;
-    const foot = this.spot.copy(p).setY(p.y - 2.1).applyMatrix4(this.cam.matrixWorldInverse);
-    const far = -foot.z;
-    foot.applyMatrix4(this.cam.projectionMatrix);
+    p.y += 0.36;
     const v = p.applyMatrix4(this.cam.matrixWorldInverse);
-    const behind = v.z > -0.3;
+    const far = -v.z;
     const side = v.x;
+    if (far < 0.3) return { x: side < 0 ? 0 : 1, y: 0.5, far, behind: true };
     p.applyMatrix4(this.cam.projectionMatrix);
-    if (behind) return { x: side < 0 ? 0 : 1, y: 0.5, behind };
-    const at = { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, behind: p.x < -1.25 || p.x > 1.25 };
-    // How wide a person is from here, in heights of the picture.
-    return under ? { ...at, under: { y: 0.5 - foot.y * 0.5, far, r: 0.5 / (Math.max(0.5, far) * 2 * Math.tan((this.cam.fov * Math.PI) / 360)) } } : at;
+    // Half a head in the picture is not somebody anybody could be looking at.
+    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, far, behind: Math.abs(p.x) > 0.985 || p.y < -1 };
+  }
+
+  private readonly portraits: HTMLCanvasElement[] = [];
+
+  /** What somebody looks like, from close to, on a good day. */
+  portrait(who: number): HTMLCanvasElement | null {
+    return this.portraits[who] ?? null;
+  }
+
+  /** Each of them sits for it once, while nobody is watching. */
+  private sit(f: FolkActor): void {
+    const { r, set } = this;
+    const head = f.body.boneMatrix(BONE.head);
+    const e = head.elements;
+    const front = new THREE.Vector3(e[8], 0, e[10]).normalize();
+    const side = new THREE.Vector3(front.z, 0, -front.x);
+    const at = f.body.joint(BONE.head, new THREE.Vector3());
+    at.y += 0.2;
+    // From whichever side his rake isn't.
+    if (f.body.joint(BONE.weapon, new THREE.Vector3()).sub(at).dot(side) > 0) side.negate();
+    const cam = new THREE.PerspectiveCamera(14.5, 1, 0.1, 20);
+    cam.position.copy(at).addScaledVector(front, 2.05).addScaledVector(side, 0.75);
+    cam.position.y += 0.08;
+    cam.lookAt(at);
+    cam.updateMatrixWorld(true);
+    cam.layers.set(SITTING);
+    const lamps = [set.herLight, set.brazierLight] as const;
+    const was = lamps.map((l) => ({ p: l.position.clone(), c: l.color.clone(), i: l.intensity }));
+    lamps[0].position.copy(cam.position).addScaledVector(side, 0.7).y += 0.7;
+    lamps[0].color.copy(KEY);
+    lamps[0].intensity = 7;
+    lamps[1].position.copy(at).addScaledVector(front, 0.5).addScaledVector(side, -1.4).y += 0.3;
+    lamps[1].intensity = 2.4;
+    const n = 192;
+    const to = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType });
+    const { mesh } = f.body;
+    const shown = mesh.visible;
+    mesh.visible = true;
+    mesh.layers.enable(SITTING);
+    const auto = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    const seen = night.uSeen.value.w;
+    const peep = night.uPeep.value.w;
+    night.uSeen.value.w = night.uPeep.value.w = 0;
+    const worn = (mesh.material as THREE.Material).userData.worn as { value: number };
+    const thin = worn.value;
+    worn.value = 0;
+    const clear = r.getClearAlpha();
+    r.setClearAlpha(0);
+    r.setRenderTarget(to);
+    r.clear();
+    r.render(this.scene, cam);
+    const px = new Uint16Array(n * n * 4);
+    r.readRenderTargetPixels(to, 0, 0, n, n, px);
+    r.setClearAlpha(clear);
+    r.shadowMap.autoUpdate = auto;
+    night.uSeen.value.w = seen;
+    night.uPeep.value.w = peep;
+    worn.value = thin;
+    mesh.layers.disable(SITTING);
+    mesh.visible = shown;
+    lamps.forEach((l, i) => {
+      const w = was[i] as (typeof was)[number];
+      l.position.copy(w.p);
+      l.color.copy(w.c);
+      l.intensity = w.i;
+    });
+    to.dispose();
+    const el = document.createElement('canvas');
+    el.width = el.height = n;
+    const c = el.getContext('2d') as CanvasRenderingContext2D;
+    const img = c.createImageData(n, n);
+    const tone = (v: number): number => 255 * Math.pow(1 - Math.exp(-v * 2.6), 1 / 2.2);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const i = (y * n + x) * 4;
+        const o = ((n - 1 - y) * n + x) * 4;
+        for (let k = 0; k < 3; k++) img.data[o + k] = tone(THREE.DataUtils.fromHalfFloat(px[i + k] as number));
+        img.data[o + 3] = 255 * Math.min(1, THREE.DataUtils.fromHalfFloat(px[i + 3] as number));
+      }
+    c.putImageData(img, 0, 0);
+    this.portraits[f.id] = el;
   }
 
   /** Where the hoop hangs in the picture: across, down, and how far it and its label reach, all in heights of the picture. */
@@ -388,6 +472,9 @@ export class Show {
       this.hoop.take(this.r, this.scene, world, h, told);
       this.due = false;
     }
+    // One a frame, before anybody has anything to say.
+    const next = this.folk.find((f) => f.body.shade.visible && !this.portraits[f.id]);
+    if (next) this.sit(next);
     const c = this.cam;
     // Nothing comes between the camera and her: whatever tries has a hole worn in it.
     const chest = this.heroes[0]?.body.joint(BONE.chest, this.spot);

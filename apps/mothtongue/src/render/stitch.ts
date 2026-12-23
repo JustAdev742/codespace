@@ -1,8 +1,8 @@
 // Embroidery. What is told is made of thread: each stitch is a real, separate thing, laid in offset
 // rows over dark cloth and bowed up in the middle so that it catches the light. Every one of them
-// remembers its place in the order of sewing, and which stitch the same thread goes on to next. So a
-// lie goes on in rows, from the root to the tip, and it comes undone the way sewing does: somebody pulls
-// an end, and a whole row runs out of the cloth in one long piece.
+// remembers its place in the order of sewing, and which thread it is part of. So a lie goes on in rows, from
+// the root to the tip, and it comes undone the way sewing does: somebody pulls an end, and stitch after stitch
+// runs out of the cloth. What happens to the thread after that is in `yarn.ts`.
 
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
@@ -98,16 +98,9 @@ attribute vec4 iDir;
 attribute vec4 iNor;
 attribute vec4 iCol;
 attribute vec4 iBone;
-attribute vec4 iLane;
-attribute vec3 iSoft;
-attribute vec3 iEase;
 uniform float uCover[${PAST}];
-uniform vec3 uWas[${PAST}];
 uniform float uTick;
-uniform float uYarn;
 uniform float uFree;
-uniform vec4 uPull;
-uniform vec3 uFloss[3];
 uniform float uScale;
 uniform float uGlow;
 uniform float uFly;
@@ -124,64 +117,18 @@ ${SATIN}
 ${TUNNEL}
 float rand(float s) { return fract(sin(s * 91.17) * 43758.5453); }
 
-// When was this one last sewn, or last picked out? And how far has she gone since?
-float sinceOf(float ord, bool here, out vec3 went) {
-  went = vec3(0.0);
+// When was this one last sewn, or last picked out?
+float sinceOf(float ord, bool here) {
   for (int i = 1; i < ${PAST}; i++) {
     bool then = uCover[i] > ord;
     if (then != here) {
       float a = uCover[i - 1];
       float b = uCover[i];
       float k = abs(a - b) > 1e-5 ? clamp((a - ord) / (a - b), 0.0, 1.0) : 0.0;
-      // Round the corners: she does not run in straight lines a ninth of a second long.
-      vec3 q0 = uWas[max(i - 2, 0)];
-      vec3 q1 = uWas[i - 1];
-      vec3 q2 = uWas[i];
-      vec3 q3 = uWas[min(i + 1, ${PAST - 1})];
-      went = 0.5 * (2.0 * q1 + (q2 - q0) * k + (2.0 * q0 - 5.0 * q1 + 4.0 * q2 - q3) * k * k + (3.0 * q1 - q0 - 3.0 * q2 + q3) * k * k * k);
       return i == 1 ? k * uTick : uTick + (float(i - 2) + k) * ${STEP.toFixed(2)};
     }
   }
   return ${LIFE.toFixed(2)};
-}
-
-// A thread that has been let go of. Nothing at first; then it is drawn off towards whoever has hold of the other
-// end, and it sags, and it still has all the kinks in it from having been sewn.
-vec3 drawn(float g, float q) {
-  float big = uPull.w / 1.7;
-  float s = uPull.w * (g - 0.42 * (1.0 - exp(-g / 0.42))) * (0.7 + 0.6 * rand(q + 1.0));
-  float a = q * 40.0;
-  vec3 across = normalize(vec3(-uPull.z, 0.0, uPull.x) + vec3(1e-4, 0.0, 0.0));
-  vec3 o = uPull.xyz * s + across * (rand(q + 2.0) - 0.5) * 0.9 * s;
-  o.y += big * ((0.3 + 0.5 * rand(q + 3.0)) * (1.0 - exp(-g * g * 2.2)) - 0.3 * g * g);
-  float round = 0.075 * big * (1.0 - exp(-g * g * 7.0)) * (1.0 - 0.4 * smoothstep(0.5, 1.5, g));
-  float turn = g * (9.0 + 7.0 * rand(q + 4.0)) + a;
-  float wide = 0.17 * big * (1.0 - exp(-g * g * 2.4));
-  float roll = g * 5.6 - uTime * 2.6 + a;
-  return o + across * (round * cos(turn) + wide * sin(roll)) + vec3(0.0, round * sin(turn) + wide * 0.7 * cos(roll * 0.83), 0.0);
-}
-
-float lane;
-float step1;
-float spare;
-
-// Where a piece of the thread is, this far along towards the next stitch.
-vec3 loose(mat4 m, float t, out float g, out bool in_) {
-  float ord = iDir.w + step1 * t;
-  bool here = uCover[0] > ord;
-  vec3 went;
-  float since = sinceOf(ord, here, went);
-  in_ = here;
-  // It keeps the shape of the sewing for a moment, and then relaxes.
-  vec3 at = mix(iPos.xyz + iLane.xyz * t, iPos.xyz + iSoft + iEase * t, here ? 0.0 : smoothstep(0.02, 0.36, since));
-  vec3 p = (m * vec4(at, 1.0)).xyz + flutter(at, iBone.w);
-  g = here ? 0.0 : since;
-  spare = 0.0;
-  if (here) return p;
-  // Never sewn at all, yet.
-  if (since >= ${(LIFE - 0.02).toFixed(2)}) return p;
-  spare = 1.0 - smoothstep(0.8, ${(LIFE - 2 * STEP).toFixed(2)}, since);
-  return p + went + drawn(since, lane);
 }
 
 void main() {
@@ -189,16 +136,11 @@ void main() {
   float s = position.y;
   float seed = iNor.w;
   float ord = iDir.w;
-  bool laned = iLane.w >= 0.0;
-  lane = floor(iLane.w) / 512.0;
-  step1 = laned ? fract(iLane.w) : 0.0;
-  bool yarn = laned && lane < uYarn;
   bool here = uCover[0] > ord;
-  vec3 went;
-  float since = sinceOf(ord, here, went);
+  float since = sinceOf(ord, here);
   // A sketch has no eyes: whoever is drawing puts those in themselves.
   bool eye = uScale > 1.01 && iCol.w > ${EYE.toFixed(1)};
-  bool over = since >= (yarn || uFree > 0.5 ? ${(LIFE - 0.02).toFixed(2)} : 0.15);
+  bool over = since >= (uFree > 0.5 ? ${(LIFE - 0.02).toFixed(2)} : 0.15);
   if (eye || (!here && over)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -233,77 +175,44 @@ void main() {
   vec3 p = p0 + along * t;
   vec3 tan = normalize(dir + n * (1.0 - 2.0 * t) * 4.0 * high / max(len, 1e-4));
   float hot = 0.0;
-  float shown = 0.0;
-  bool last = false;
-  if (yarn) {
-    // The end of a row, half in the cloth and half out of it, is one piece of thread all the same.
-    float g;
-    last = uCover[0] <= ord + step1;
-    if (last) {
-      bool in0;
-      bool in1;
-      float g1;
-      vec3 a = loose(m, t, g, in0);
-      float left = spare;
-      float e = t > 0.5 ? -0.3 : 0.3;
-      vec3 b = loose(m, t + e, g1, in1);
-      vec3 q = p + n * arch * high;
-      float k = in0 ? 0.0 : smoothstep(0.0, 0.16, g);
-      p = mix(q, a, k);
-      tan = normalize(mix(tan, normalize((b - a) * sign(e) + dir * 1e-4), k));
-      float d = length(cameraPosition - p);
-      side = normalize(mix(side, normalize(cross(normalize(cameraPosition - p), tan)), k));
-      n = normalize(cross(tan, side));
-      // It wears away from the free end, and never gets too fine to be drawn as one line.
-      float fine = min(w * 0.55, 0.0135 * max(1.0, 0.45 * grow)) * (in0 ? 1.0 : left);
-      fine = max(fine, d * uPixel * 1.55) * (in0 ? 1.0 : step(0.04, left)) * smoothstep(0.7, 1.7, d);
-      w = mix(w, fine, k);
-      shown = k;
-    }
+  if (here) {
+    // Going in: it comes up through the cloth, shoots across, and is pulled tight.
+    float pull = clamp(since / 0.17, 0.0, 1.0);
+    pull = 1.0 - (1.0 - pull) * (1.0 - pull);
+    p = p0 + along * t * pull + n * arch * high * (1.0 + 2.2 * (1.0 - pull));
+    hot = 1.0 - pull;
+  } else if (uFree < 0.5) {
+    // Coming out: back through the way it came.
+    float out_ = smoothstep(0.0, 0.14, since);
+    p = p0 + along * (out_ + t * (1.0 - out_)) + n * (arch * high * (1.0 - out_) + 0.5 * w * out_);
+    w *= 1.0 - out_ * out_;
+  } else {
+    // One end lets go first, and then the wind has it.
+    float g = since;
+    float free = smoothstep(0.0, 0.22, g - (1.0 - t) * 0.14);
+    float fly = max(0.0, g - 0.1);
+    float a = seed * 40.0;
+    vec3 drift = uWind * (1.1 + rand(seed + 1.0)) * fly * 1.7 + vec3(sin(a), 0.0, cos(a)) * 0.35 * fly + n * 0.8 * fly * exp(-fly * 2.0);
+    // Down, in the end, like anything else; or up and away, if that is where it is wanted.
+    drift.y += 0.95 * fly * exp(-fly * 1.8) + 0.12 * fly - 0.5 * fly * fly + uRise * fly * (0.7 + 0.8 * rand(seed + 3.0));
+    // Loose thread is longer than it looked, and never straight.
+    float curl = min(1.0, g * 3.0);
+    vec3 wave = side * sin(t * 6.5 + uTime * 7.0 + a) + n * cos(t * 5.0 + uTime * 6.0 + a * 1.7);
+    p += n * arch * high * (1.0 - curl);
+    p += n * free * 0.09 * uFly + drift * (0.75 + 0.5 * t) * mix(1.0, uFly, 0.6) + dir * (t - 0.5) * curl * (0.16 + 0.14 * rand(seed + 2.0)) * uFly;
+    p += wave * curl * (0.03 + 0.055 * t) * uFly;
+    tan = normalize(mix(tan, dir + wave * 0.6, curl));
+    side = normalize(cross(normalize(cameraPosition - p), tan));
+    n = normalize(cross(tan, side));
+    w *= mix(1.0, 0.62, curl) * smoothstep(${(LIFE - 0.05).toFixed(2)}, ${(LIFE - 0.55).toFixed(2)}, g * (1.0 + 0.5 * uRise));
   }
-  if (!last) {
-    if (here) {
-      // Going in: it comes up through the cloth, shoots across, and is pulled tight.
-      float pull = clamp(since / 0.17, 0.0, 1.0);
-      pull = 1.0 - (1.0 - pull) * (1.0 - pull);
-      p = p0 + along * t * pull + n * arch * high * (1.0 + 2.2 * (1.0 - pull));
-      hot = 1.0 - pull;
-    } else if (uFree < 0.5) {
-      // Coming out: back through the way it came.
-      float out_ = smoothstep(0.0, 0.14, since);
-      p = p0 + along * (out_ + t * (1.0 - out_)) + n * (arch * high * (1.0 - out_) + 0.5 * w * out_);
-      w *= 1.0 - out_ * out_;
-    } else {
-      // One end lets go first, and then the wind has it.
-      float g = since;
-      float free = smoothstep(0.0, 0.22, g - (1.0 - t) * 0.14);
-      float fly = max(0.0, g - 0.1);
-      float a = seed * 40.0;
-      vec3 drift = uWind * (1.1 + rand(seed + 1.0)) * fly * 1.7 + vec3(sin(a), 0.0, cos(a)) * 0.35 * fly + n * 0.8 * fly * exp(-fly * 2.0);
-      // Down, in the end, like anything else; or up and away, if that is where it is wanted.
-      drift.y += 0.95 * fly * exp(-fly * 1.8) + 0.12 * fly - 0.5 * fly * fly + uRise * fly * (0.7 + 0.8 * rand(seed + 3.0));
-      // Loose thread is longer than it looked, and never straight.
-      float curl = min(1.0, g * 3.0);
-      vec3 wave = side * sin(t * 6.5 + uTime * 7.0 + a) + n * cos(t * 5.0 + uTime * 6.0 + a * 1.7);
-      p += n * arch * high * (1.0 - curl);
-      p += n * free * 0.09 * uFly + drift * (0.75 + 0.5 * t) * mix(1.0, uFly, 0.6) + dir * (t - 0.5) * curl * (0.16 + 0.14 * rand(seed + 2.0)) * uFly;
-      p += wave * curl * (0.03 + 0.055 * t) * uFly;
-      tan = normalize(mix(tan, dir + wave * 0.6, curl));
-      side = normalize(cross(normalize(cameraPosition - p), tan));
-      n = normalize(cross(tan, side));
-      w *= mix(1.0, 0.62, curl) * smoothstep(${(LIFE - 0.05).toFixed(2)}, ${(LIFE - 0.55).toFixed(2)}, g * (1.0 + 0.5 * uRise));
-    }
-  }
-  // Yarn is as thick at one end of a stitch as at the other.
-  float taper = last ? 1.0 : 0.62 + 0.38 * smoothstep(0.0, 0.3, min(t, 1.0 - t));
+  float taper = 0.62 + 0.38 * smoothstep(0.0, 0.3, min(t, 1.0 - t));
   p += side * s * w * 0.5 * taper + n * (1.0 - abs(s)) * w * 0.42 * taper;
   vec3 nn = normalize(n + side * s * 0.95);
   vec3 v = normalize(cameraPosition - p);
   // Stitches settle and shift under the lamp, like everything else on the set.
   float held = 0.93 + 0.14 * rand(seed + floor(uBoil) * 0.37);
-  // Pulled straight, it turns out to have been all one colour.
-  vec3 dye = mix(iCol.rgb, uFloss[int(rand(lane + 6.0) * 2.99)], shown);
-  vCol = satin(p, nn, tan, v, dye * held, 0.8) + dye * (mix(iCol.a * uGlow, 0.42, shown) + hot * 0.9);
+  vCol = satin(p, nn, tan, v, iCol.rgb * held, 0.8) + iCol.rgb * (iCol.a * uGlow + hot * 0.9);
   vCol = throughAir(vCol, p, cameraPosition);
   vAt = vec2(t, s);
   vLong = len / max(w, 1e-4);
@@ -334,6 +243,15 @@ export interface Hold {
   b?: number;
   /** Share of b. */
   w?: number;
+}
+
+/** One thread, as it was sewn: where each stitch is, what it is fast to, when it went in, and how far along it is. */
+export interface Row {
+  at: Float32Array;
+  bone: Float32Array;
+  ord: Float32Array;
+  run: Float32Array;
+  color: Rgb;
 }
 
 /** Stitches and cloth being laid out, before they are handed to the card. */
@@ -380,24 +298,17 @@ export class Pattern {
    * end to end before others have begun, so that what is left is threadbare all over and keeps its shape.
    */
   fray = 0;
-  private chained: Float32Array | null = null;
-  /** The same thread once it has relaxed: how far each stitch is from there, and from there to the next. */
-  soft = new Float32Array(0);
-  ease = new Float32Array(0);
+  private chained: number[][] | null = null;
 
-  /** From each stitch to the next one along its thread, and how much later that is sewn. */
-  chain(): Float32Array {
+  /** The stitches of each thread, from the first to go in to the last. */
+  chain(): number[][] {
     if (this.chained) return this.chained;
-    const out = new Float32Array(this.count * 4);
-    this.chained = out;
-    this.soft = new Float32Array(this.count * 3);
-    this.ease = new Float32Array(this.count * 3);
     const rows = new Map<number, number[]>();
+    this.chained = [];
     const share = 1 - this.fray;
     // The cloth lasts as long as there is one thread left in it.
     for (let i = 0; i < this.co.length; i += 2) this.co[i] = (this.co[i] as number) * share;
     for (let i = 0; i < this.count; i++) {
-      out[i * 4 + 3] = -1;
       const l = this.lane[i] as number;
       if (l < 0) this.dir[i * 4 + 3] = (this.dir[i * 4 + 3] as number) * share;
       else {
@@ -414,7 +325,6 @@ export class Pattern {
     for (const [l, r] of rows) {
       // Whichever way it was laid out, it is sewn from the root to the tip.
       if (ord(r[0] as number) > ord(r[r.length - 1] as number)) r.reverse();
-      const seed = Math.floor(rand(l, 1) * 511);
       const late = this.fray * rand(l, 2);
       let least = 0;
       for (const i of r) {
@@ -422,43 +332,9 @@ export class Pattern {
         least = Math.min(0.998, Math.max(least + 0.0004, ord(i) * share + late));
         this.dir[i * 4 + 3] = least;
       }
-      r.forEach((i, k) => {
-        const next = r[k + 1];
-        const d = i * 4;
-        if (next === undefined) {
-          for (let c = 0; c < 3; c++) out[d + c] = (this.dir[d + c] as number) * 0.8;
-          out[d + 3] = seed + 0.004;
-          return;
-        }
-        let same = 0;
-        for (let c = 0; c < 3; c++) {
-          out[d + c] = (this.pos[next * 4 + c] as number) - (this.pos[d + c] as number);
-          same += (out[d + c] as number) * (this.dir[d + c] as number);
-        }
-        if (same < 0) for (let c = 0; c < 3; c++) this.dir[d + c] = -(this.dir[d + c] as number);
-        out[d + 3] = seed + Math.min(0.9, Math.max(0.0003, ord(next) - ord(i)));
-      });
-      // Smoothed over about a tenth of its length, twice.
-      const n = r.length;
-      const wide = Math.max(1, Math.min(14, Math.round((0.05 * n) / Math.max(0.05, ord(r[n - 1] as number) - ord(r[0] as number)))));
-      let line = r.map((i) => [this.pos[i * 4], this.pos[i * 4 + 1], this.pos[i * 4 + 2]] as [number, number, number]);
-      for (let pass = 0; pass < 2; pass++)
-        line = line.map((_, k) => {
-          const w = Math.min(wide, k, n - 1 - k);
-          const m: [number, number, number] = [0, 0, 0];
-          for (let q = k - w; q <= k + w; q++) for (let c = 0; c < 3; c++) m[c as 0] += ((line[q] as number[])[c] as number) / (2 * w + 1);
-          return m;
-        });
-      r.forEach((i, k) => {
-        const a = line[k] as [number, number, number];
-        const b = line[k + 1];
-        for (let c = 0; c < 3; c++) {
-          this.soft[i * 3 + c] = (a[c as 0] as number) - (this.pos[i * 4 + c] as number);
-          this.ease[i * 3 + c] = b ? (b[c as 0] as number) - a[c as 0] : (out[i * 4 + c] as number) * 0.5;
-        }
-      });
+      this.chained.push(r);
     }
-    return out;
+    return this.chained;
   }
 
   cloth(p: P3, n: P3, c: Rgb, ord: number, hold: Hold, flutter = 0): number {
@@ -491,6 +367,41 @@ function strideFor(n: number): number {
   return s;
 }
 
+/** So many of the longest threads, and never all from the one place. */
+function pick(p: Pattern, chain: number[][], many: number): Row[] {
+  if (many <= 0) return [];
+  const all = chain.filter((r) => r.length > 6).map((r) => {
+    const run = new Float32Array(r.length);
+    for (let k = 1; k < r.length; k++) {
+      const [a, b] = [(r[k - 1] as number) * 4, (r[k] as number) * 4];
+      run[k] = (run[k - 1] as number) + Math.hypot((p.pos[b] as number) - (p.pos[a] as number), (p.pos[b + 1] as number) - (p.pos[a + 1] as number), (p.pos[b + 2] as number) - (p.pos[a + 2] as number));
+    }
+    return { r, run };
+  });
+  const long = [...all].sort((a, b) => (b.run[b.run.length - 1] as number) - (a.run[a.run.length - 1] as number)).slice(0, Math.max(many, Math.ceil(all.length * 0.55)));
+  const kept = new Set(long);
+  const fair = all.filter((q) => kept.has(q));
+  const every = Math.max(1, fair.length / many);
+  const out: Row[] = [];
+  for (let i = 0; i < many && Math.floor((i + 0.5) * every) < fair.length; i++) {
+    const { r, run } = fair[Math.floor((i + 0.5) * every)] as (typeof fair)[number];
+    const at = new Float32Array(r.length * 3);
+    const bone = new Float32Array(r.length * 3);
+    const ord = new Float32Array(r.length);
+    r.forEach((q, k) => {
+      for (let c = 0; c < 3; c++) {
+        at[k * 3 + c] = p.pos[q * 4 + c] as number;
+        bone[k * 3 + c] = p.bone[q * 4 + c] as number;
+      }
+      ord[k] = p.dir[q * 4 + 3] as number;
+    });
+    // Whatever colour most of it is.
+    const mid = (r[Math.floor(r.length * 0.45)] as number) * 4;
+    out.push({ at, bone, ord, run, color: [p.col[mid] as number, p.col[mid + 1] as number, p.col[mid + 2] as number] });
+  }
+  return out;
+}
+
 /** A finished piece: thread, the cloth beneath it, and the cloth's shadow. */
 export class Embroidery {
   readonly group = new THREE.Group();
@@ -499,18 +410,9 @@ export class Embroidery {
   readonly shade: THREE.SkinnedMesh;
   private readonly past = new Float32Array(PAST);
   private readonly now = { value: 0 };
-  /** Where it was hung, all that time, less where it is hung now. */
-  private readonly was = new Float32Array(PAST * 3);
-  private readonly spot = new Float32Array(PAST * 3);
   private readonly since = { value: 0 };
-  /** What share of the threads is seen to run out in one piece; the rest slip through to the back. */
-  readonly yarn = { value: 0 };
   /** Nobody pulls it: every stitch goes its own way. */
   readonly free = { value: 0 };
-  /** Which way it is being pulled out, and how fast. */
-  readonly pull = { value: new THREE.Vector4(0, 0.3, 0, 1.7) };
-  /** The colours the thread turns out to be, once it is out. */
-  readonly floss = { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1)] };
   private readonly lash = { value: 1 };
   readonly glow = { value: 1 };
   /** Fattens or thins every thread at once. */
@@ -522,17 +424,19 @@ export class Embroidery {
   private tick = 0;
   cover = 0;
   readonly count: number;
-  /** How many separate threads it took. */
-  readonly threads: number;
+  skeleton: THREE.Skeleton;
+  /** The threads that can be seen to come out, if it was asked for any: the long ones, from all over. */
+  readonly rows: readonly Row[];
 
-  constructor(p: Pattern, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean } = {}) {
+  constructor(p: Pattern, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number } = {}) {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
-    this.threads = p.threads;
+    this.skeleton = skeleton;
     const g = stitchGeometry();
     // Dealt out like cards, so that the first third of them is a fair sample of the whole.
     const deal = strideFor(p.count);
     const chain = p.chain();
+    this.rows = pick(p, chain, o.loose ?? 0);
     const put = (name: string, a: ArrayLike<number>, n: number): void => {
       const out = new Float32Array(a.length);
       for (let i = 0; i < p.count; i++) for (let k = 0; k < n; k++) out[((i * deal) % p.count) * n + k] = a[i * n + k] as number;
@@ -543,9 +447,6 @@ export class Embroidery {
     put('iNor', p.nor, 4);
     put('iCol', p.col, 4);
     put('iBone', p.bone, 4);
-    put('iLane', chain, 4);
-    put('iSoft', p.soft, 3);
-    put('iEase', p.ease, 3);
     g.instanceCount = p.count;
     this.thread = new THREE.Mesh(
       g,
@@ -569,12 +470,8 @@ export class Embroidery {
           uRise: this.rise,
           uScale: this.scale,
           uCover: { value: this.past },
-          uWas: { value: this.was },
           uTick: this.since,
-          uYarn: this.yarn,
           uFree: this.free,
-          uPull: this.pull,
-          uFloss: this.floss,
           uBones: { value: skeleton.boneTexture },
         },
         vertexShader: THREAD_VERT,
@@ -642,32 +539,26 @@ export class Embroidery {
     this.group.visible = false;
   }
 
-  /** How much of it is sewn, from 0 to 1, moving towards `to`. `at` is where whoever is wearing it is. */
-  update(dt: number, to: number, up = 2.4, down = 0.55, lash = 1, at?: { x: number; y: number; z: number }): void {
+  /** How much of it is sewn, from 0 to 1, moving towards `to`. */
+  update(dt: number, to: number, up = 2.4, down = 0.55, lash = 1): void {
     this.lash.value = lash;
     this.cover = to > this.cover ? Math.min(to, this.cover + up * dt) : Math.max(to, this.cover - down * dt);
     this.tick += dt;
     while (this.tick >= STEP) {
       this.tick -= STEP;
       this.past.copyWithin(1, 0, PAST - 1);
-      this.spot.copyWithin(3, 0, PAST * 3 - 3);
     }
     this.past[0] = this.cover;
     this.since.value = this.tick;
     // Dark cloth goes down first and comes away last, so that even threadbare it keeps its shape.
     this.now.value = this.cover + 0.05 * Math.min(1, this.cover * 7);
-    if (at) {
-      this.spot[0] = at.x;
-      this.spot[1] = at.y;
-      this.spot[2] = at.z;
-      for (let i = 0; i < PAST * 3; i++) this.was[i] = (this.spot[i] as number) - (this.spot[i % 3] as number);
-    }
     this.group.visible = this.cover > 0.0005 || this.past.some((v) => v > 0.0005);
   }
 
   /** Moves it on to somebody else's bones. */
   hang(skeleton: THREE.Skeleton): void {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
+    this.skeleton = skeleton;
     (this.thread.material.uniforms.uBones as THREE.IUniform).value = skeleton.boneTexture;
     this.cloth.bind(skeleton, new THREE.Matrix4());
     this.shade.bind(skeleton, new THREE.Matrix4());

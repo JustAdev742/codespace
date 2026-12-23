@@ -99,6 +99,7 @@ export class Game {
     this.motto.setAttribute('aria-label', 'You are what they say you are.');
     this.input = new Input(c);
     this.words = new Captions((id) => (id < 0 ? 'Her' : ([...RECRUITS, HERALD][id]?.name ?? '')));
+    this.words.portrait = (id) => this.show?.portrait(id) ?? null;
     root.append(h1, c, this.words.el, this.album.el, this.motto, this.menu.el);
     const { w, h } = this.pixels();
     r.setSize(w, h, false);
@@ -378,17 +379,8 @@ export class Game {
     this.words.update(
       dt,
       (id) => {
-        const off = id === this.last && this.night?.world.ending === 'told';
-        const p = show.headOf(id, off);
-        if (!p) return null;
-        const her = off ? show.headOf(-1, true) : null;
-        return {
-          x: p.x * innerWidth,
-          y: p.y * innerHeight,
-          behind: p.behind,
-          under: p.under && { y: p.under.y * innerHeight, far: p.under.far },
-          past: her?.under && !her.behind ? { x: her.x * innerWidth, y: her.y * innerHeight, r: her.under.r * innerHeight } : undefined,
-        };
+        const p = show.headOf(id);
+        return p && { x: p.x * innerWidth, y: p.y * innerHeight, far: p.far, behind: p.behind };
       },
       hoop && { x: hoop.x * innerHeight, y: hoop.y * innerHeight, r: hoop.r * innerHeight, low: hoop.low * innerHeight },
       this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * innerWidth, y: b.y * innerHeight, w: b.w * innerHeight, h: b.h * innerHeight })) : [],

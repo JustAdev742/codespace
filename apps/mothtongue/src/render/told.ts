@@ -10,11 +10,12 @@ import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
 import { looms, sideOf } from '../game/loom.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
-import { ARM, ARMS, FLOCK, LICKS, PERCHES, STRIP, THREAD, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
+import { ARM, ARMS, FLOCK, LICKS, PERCHES, STRIP, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
 import { night } from './paint.ts';
 import { Rig } from './rig.ts';
-import { Embroidery, her, type Pattern, type Rgb } from './stitch.ts';
+import { Embroidery, her, type Pattern } from './stitch.ts';
+import { Yarns } from './yarn.ts';
 
 const V = THREE.Vector3;
 const M = THREE.Matrix4;
@@ -47,7 +48,7 @@ const PORTRAIT = 4.1;
  */
 const SEWN = [0, 0.4, 0.56, 0.68, 0.79, 0.85, 0.89, 0.92, 0.95, 0.98, 1] as const;
 /** How many loose threads there are ever to be seen, of each of them. Few enough to follow with the eye. */
-const LOOSE: Readonly<Record<CryId, number>> = { fire: 26, wings: 26, horns: 30, giant: 34, arms: 26, crows: 16 };
+const LOOSE: Readonly<Record<CryId, number>> = { fire: 26, wings: 26, horns: 24, giant: 30, arms: 26, crows: 16 };
 const sewn = (n: number): number => {
   const i = Math.min(9, Math.floor(n));
   return lerp(SEWN[i] as number, SEWN[i + 1] as number, Math.min(1, n - i));
@@ -113,11 +114,11 @@ export class Told {
   private clock = 0;
   /** Who still believes it, so that it can be seen who has stopped. */
   private readonly faithful = new Set<number>();
-  /** Which way the loose ends are being drawn: towards the last one to let go of her. */
   /** Which way the flames are being blown, a little behind the times. */
   private readonly lean = new V();
-  private readonly pull = new V(0, 0.4, 0);
-  private readonly pulled = new V(0, 0.4, 0);
+  /** The last one to let go of her: they still have the end of the thread. */
+  private readonly puller = new V(0, 1.5, 9);
+  readonly yarns = new Yarns();
 
   constructor(made: Puppet, body: Body, layer: number) {
     this.body = body;
@@ -132,24 +133,23 @@ export class Told {
     this.horn = new Rig(made.rest.joint);
     this.big = new Rig(made.rest.joint);
     this.path = new Rig(Array.from({ length: STRIP }, (): P3 => [0, 0, 0]));
-    const make = (p: Pattern, s: THREE.Skeleton, shadow = true, vast = false): Embroidery => {
-      const e = new Embroidery(p, s, layer, { shadow, vast });
+    const make = (p: Pattern, s: THREE.Skeleton, loose: number, shadow = true, vast = false): Embroidery => {
+      const e = new Embroidery(p, s, layer, { shadow, vast, loose });
+      this.yarns.watch(e, vast ? 2.6 : 1);
       this.group.add(e.group);
       return e;
     };
     this.forms = {
-      fire: [make(flames(), this.blaze.skeleton)],
-      wings: [make(wings(), this.wing.skeleton)],
-      horns: [make(antlers(), this.horn.skeleton)],
-      giant: [make(giant(made.shade, made.far ?? made.skin, made.rest.joint, made.seam), this.big.skeleton, true, true), make(strip(), this.path.skeleton, false)],
-      arms: [make(arms(), this.arm.skeleton)],
-      crows: [make(crowCloak(), this.bird.skeleton), make(crowRuff(), own)],
+      fire: [make(flames(), this.blaze.skeleton, LOOSE.fire)],
+      wings: [make(wings(), this.wing.skeleton, LOOSE.wings)],
+      horns: [make(antlers(), this.horn.skeleton, LOOSE.horns)],
+      giant: [make(giant(made.shade, made.far ?? made.skin, made.rest.joint, made.seam), this.big.skeleton, LOOSE.giant, true, true), make(strip(), this.path.skeleton, 0, false)],
+      arms: [make(arms(), this.arm.skeleton, LOOSE.arms)],
+      crows: [make(crowCloak(), this.bird.skeleton, LOOSE.crows), make(crowRuff(), own, 4)],
     };
-    for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][]) 
-      for (const e of list) {
-        e.yarn.value = Math.min(1, LOOSE[id] / list.length / Math.max(1, e.threads));
-        e.floss.value.forEach((v, i) => v.set(...(THREAD[id][i] as Rgb)));
-      }
+    // Only the player is there to see it go.
+    this.yarns.mesh.layers.set(1);
+    this.group.add(this.yarns.mesh);
     this.flock = Array.from({ length: FLOCK }, () => ({ p: new V(), v: new V(), q: new Q(), air: 1, flap: 0, go: null }));
   }
 
@@ -217,12 +217,10 @@ export class Told {
     // The moment it is said, more of it is true than there are people to hold it up.
     if (c) to = Math.max(to, 0.62 * (1 - clamp((world.t - c.since) / 0.9, 0, 1)));
     const lash = 1 + 0.1 * Math.min(6, Math.hypot(h.vel.x, h.vel.z));
-    this.heed(world, h, dt);
+    this.heed(world, h);
     for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][])
       for (const e of list) {
-        const big = id === 'giant' ? 2.6 : 1;
-        e.pull.value.set(this.pull.x, this.pull.y, this.pull.z, 1.7 * big);
-        e.update(dt, c?.id === id ? to : 0, 2.3, 0.45, lash, id === 'giant' && this.giantHere ? this.giantAt : h.pos);
+        e.update(dt, c?.id === id ? to : 0, 2.3, 0.45, lash);
       }
     const cover = this.worn ? (this.forms[this.worn][0] as Embroidery).cover : 0;
     const alive = this.worn !== null && (this.forms[this.worn][0] as Embroidery).group.visible;
@@ -248,19 +246,16 @@ export class Told {
     if (this.worn === 'arms') this.many(h, dt, k);
     if (this.worn === 'crows') this.birds(h, dt);
     if (this.worn === 'giant') this.loom(world, h, dt, k);
+    this.yarns.update(dt, world.ground, this.puller);
   }
 
   /** Notices who has stopped believing it. Whoever it was still has hold of the end of the thread. */
-  private heed(world: World, h: Hero, dt: number): void {
+  private heed(world: World, h: Hero): void {
     for (const p of world.people) {
       const still = p.belief !== null && p.belief.hero === h.id;
       if (still) this.faithful.add(p.id);
-      else if (this.faithful.delete(p.id)) {
-        this.pulled.set(p.pos.x - h.pos.x, 0, p.pos.z - h.pos.z).normalize();
-        this.pulled.y = 0.12;
-      }
+      else if (this.faithful.delete(p.id)) this.puller.set(p.pos.x, p.pos.y + 1.3, p.pos.z);
     }
-    this.pull.lerp(this.pulled, 1 - Math.exp(-dt * 3.2));
   }
 
   /** Dresses her as one thing, whole, for as long as it takes to draw a picture of it. */
