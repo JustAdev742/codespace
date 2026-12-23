@@ -21,7 +21,7 @@ export function fieldLevel(build: (b: LevelBuilder) => void = () => {}): Level {
   const b = new LevelBuilder();
   build(b);
   return {
-    name: 'Field', inkLevel: -50,
+    name: 'Field', inkLevel: -50, foldBase: 0,
     terrain: buildTerrain(() => 0, { x0: -200, z0: -200, x1: 200, z1: 200 }, 20, () => [0, 0]),
     pieces: b.pieces as StaticPiece[],
     spawn: { x: 0, y: 0, z: 0, yaw: 0 },

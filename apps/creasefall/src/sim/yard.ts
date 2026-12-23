@@ -186,6 +186,7 @@ export function buildYard(): Level {
   return {
     name: 'Proof Yard',
     inkLevel: 0,
+    foldBase: GROUND,
     terrain,
     pieces: b.pieces,
     spawn: { x: 3.3, y: GROUND + 0.1, z: 1.2, yaw: 0 },

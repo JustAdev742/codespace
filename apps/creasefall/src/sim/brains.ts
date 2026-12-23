@@ -10,7 +10,7 @@ import type { InputCommand } from './types.ts';
  * same movement, reload and recoil rules. Full opponents arrive in stage 5 on the same interface.
  */
 export function think(sim: Sim, f: Fighter, cmd: InputCommand): void {
-  cmd.moveX = 0; cmd.moveY = 0; cmd.lookYaw = 0; cmd.lookPitch = 0; cmd.buttons = 0; cmd.slot = -1;
+  cmd.moveX = 0; cmd.moveY = 0; cmd.lookYaw = 0; cmd.lookPitch = 0; cmd.buttons = 0; cmd.slot = -1; cmd.piece = -1;
   if (!f.alive) return;
   const b = f.brain;
   switch (b.kind) {

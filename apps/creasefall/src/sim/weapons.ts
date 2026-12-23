@@ -45,15 +45,17 @@ export function currentSpreadDeg(f: Fighter): number {
   return spread;
 }
 
-export function stepWeapons(sim: Sim, f: Fighter, cmd: InputCommand): void {
-  const pressed = cmd.buttons & ~f.prevButtons;
-  const held = cmd.buttons;
+/** `down` lowers the weapon while a sheet is being folded. Reloading and recovering carry on. */
+export function stepWeapons(sim: Sim, f: Fighter, cmd: InputCommand, down = false): void {
+  const quiet = down ? ~(Button.Fire | Button.Aim | Button.Reload | Button.Next | Button.Prev) : f.triggerSpent ? ~Button.Fire : -1;
+  const pressed = cmd.buttons & ~f.prevButtons & quiet;
+  const held = cmd.buttons & quiet;
 
   f.sinceShot += DT;
   f.cooldown -= DT;
   recover(f);
 
-  selectSlot(sim, f, cmd, pressed);
+  if (!down) selectSlot(sim, f, cmd, pressed);
   if (pressed & Button.Shoulder) f.shoulder = -f.shoulder;
 
   const w = f.weapon;
@@ -285,6 +287,7 @@ function fire(sim: Sim, f: Fighter, w: WeaponState, spec: WeaponSpec, rarity: Ra
   } else {
     const twist = spec.pellets > 1 ? rng.next() * TAU : 0;
     const totals = new Map<Fighter, { amount: number; head: boolean; point: Vec3; t: number }>();
+    const struck = new Map<number, { amount: number; point: Vec3; normal: Vec3 }>();
     for (let i = 0; i < spec.pellets; i++) {
       let d = centre;
       if (spec.pellets > 1) {
@@ -304,9 +307,14 @@ function fire(sim: Sim, f: Fighter, w: WeaponState, spec: WeaponSpec, rarity: Ra
       } else if (hit.disc) {
         sim.hitDisc(hit.disc, hit.point, f);
       } else if (hit.normal) {
-        sim.emit({ type: 'impact', weapon: spec.id, point: hit.point, normal: hit.normal, surface: hit.surface });
+        sim.emit({ type: 'impact', weapon: spec.id, point: hit.point, normal: hit.normal, surface: hit.surface, piece: hit.piece });
+        if (hit.piece >= 0) {
+          const amount = damage * falloffAt(spec, hit.t) * spec.structure, sum = struck.get(hit.piece);
+          if (sum) sum.amount += amount; else struck.set(hit.piece, { amount, point: hit.point, normal: hit.normal });
+        }
       }
     }
+    for (const [id, s] of struck) sim.folds.damage(id, s.amount, f.id, spec.id, s.point, s.normal);
     for (const [target, sum] of totals) {
       sim.damage(target, sum.amount, f.id, spec.id, sum.point, centre, sum.head, sum.t);
     }

@@ -6,6 +6,8 @@ import { Rng } from '../core/rng.ts';
 import { think } from './brains.ts';
 import { Fighter } from './fighter.ts';
 import type { Brain, WeaponState } from './fighter.ts';
+import { Folds } from './build.ts';
+import { stepFolding } from './folding.ts';
 import { bodyDistance, chestY, hitFighter } from './hit.ts';
 import { stepMovement } from './movement.ts';
 import { Physics } from './physics.ts';
@@ -46,6 +48,8 @@ export interface Trace {
   disc: Disc | null;
   normal: Vec3 | null;
   surface: Surface;
+  /** Folded piece that was hit, or -1. */
+  piece: number;
 }
 
 export interface Interactable {
@@ -71,6 +75,7 @@ export class Sim {
   readonly rng: Rng;
   readonly level: Level;
   readonly physics: Physics;
+  readonly folds: Folds;
   readonly mode: Mode;
   tick = 0;
   fighters: Fighter[] = [];
@@ -88,6 +93,7 @@ export class Sim {
     this.rng = new Rng(seed);
     this.level = level;
     this.physics = new Physics(level);
+    this.folds = new Folds(this);
     this.mode = mode;
     this.windYaw = this.rng.range(-Math.PI, Math.PI);
     this.stepWind();
@@ -134,7 +140,7 @@ export class Sim {
     for (const f of this.fighters) {
       if (!f.alive) continue;
       applyLook(f, f.command.lookYaw, f.command.lookPitch);
-      stepWeapons(this, f, f.command);
+      stepWeapons(this, f, f.command, stepFolding(this, f, f.command));
       this.stepInteract(f, f.command);
     }
     for (const f of this.fighters) {
@@ -145,6 +151,7 @@ export class Sim {
     }
     this.separate();
     this.stepProjectiles();
+    this.folds.step();
     this.stepDiscs();
     this.mode.step(this);
   }
@@ -254,6 +261,7 @@ export class Sim {
       disc: disc?.disc ?? null,
       normal: !disc && !body && world ? world.normal : null,
       surface: world?.surface ?? 'paper',
+      piece: !disc && !body && world ? world.piece : -1,
     };
   }
 
@@ -336,18 +344,22 @@ export class Sim {
       copy(p.pos, hit.point);
       this.projectiles.splice(i, 1);
       if (spec.splash) {
-        this.explode(p, hit.point, hit.normal ?? vec(0, 1, 0), hit.fighter);
+        this.explode(p, hit.point, hit.normal ?? vec(0, 1, 0), hit.fighter, hit.piece);
       } else if (hit.fighter) {
         const d = Math.hypot(hit.point.x - p.start.x, hit.point.y - p.start.y, hit.point.z - p.start.z);
         this.damage(hit.fighter, p.damage * falloffAt(spec, d) * (hit.head ? spec.headshot : 1), p.owner, p.weapon, hit.point, dir, hit.head, d);
       } else if (hit.normal) {
-        this.emit({ type: 'impact', weapon: p.weapon, point: hit.point, normal: hit.normal, surface: hit.surface });
+        this.emit({ type: 'impact', weapon: p.weapon, point: hit.point, normal: hit.normal, surface: hit.surface, piece: hit.piece });
+        if (hit.piece >= 0) {
+          const d = Math.hypot(hit.point.x - p.start.x, hit.point.y - p.start.y, hit.point.z - p.start.z);
+          this.folds.damage(hit.piece, p.damage * falloffAt(spec, d) * spec.structure, p.owner, p.weapon, hit.point, hit.normal);
+        }
       }
       if (hit.disc && owner) this.hitDisc(hit.disc, hit.point, owner);
     }
   }
 
-  private explode(p: Projectile, at: Vec3, normal: Vec3, direct: Fighter | null): void {
+  private explode(p: Projectile, at: Vec3, normal: Vec3, direct: Fighter | null, piece: number): void {
     const splash = WEAPONS[p.weapon].splash!;
     this.emit({ type: 'explosion', point: { ...at }, normal: { ...normal }, radius: splash.radius, ignites: splash.ignites, source: p.owner });
     const eye = { x: at.x + normal.x * 0.15, y: at.y + normal.y * 0.15, z: at.z + normal.z * 0.15 };
@@ -373,6 +385,7 @@ export class Sim {
         f.jumpedFromGround = true;
       }
     }
+    this.folds.blast(at, splash.radius, splash.edge, p.damage, p.owner, p.weapon, piece);
     for (const disc of this.discs) {
       if (!disc.up || !this.fighters[p.owner]) continue;
       if (Math.hypot(disc.x - at.x, disc.y - at.y, disc.z - at.z) < splash.radius * 0.6) {
@@ -404,8 +417,9 @@ export class Sim {
     for (const s of this.rng.state()) add(s);
     for (const f of this.fighters) {
       add(f.pos.x); add(f.pos.y); add(f.pos.z); add(f.vel.x); add(f.vel.y); add(f.vel.z);
-      add(f.yaw); add(f.pitch); add(f.health); add(f.laminate); add(f.weapon?.mag ?? -1);
+      add(f.yaw); add(f.pitch); add(f.health); add(f.laminate); add(f.weapon?.mag ?? -1); add(f.folding); add(f.stock); add(f.sheets[f.stock]!);
     }
+    for (const p of this.folds.pieces.values()) { add(p.id); add(p.x); add(p.y); add(p.z); add(p.dir); add(p.cut); add(p.hp); add(p.fallAt); }
     for (const p of this.projectiles) { add(p.pos.x); add(p.pos.y); add(p.pos.z); }
     return (h >>> 0).toString(16);
   }

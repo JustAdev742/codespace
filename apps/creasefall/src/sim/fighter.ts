@@ -1,5 +1,5 @@
 import { BALANCE, WEAPONS, WEAPON_ORDER } from '../config/balance.ts';
-import type { Rarity, WeaponId } from '../config/balance.ts';
+import type { Rarity, Stock, WeaponId } from '../config/balance.ts';
 import { vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { DamageCause, InputCommand, Surface } from './types.ts';
@@ -108,6 +108,20 @@ export class Fighter {
   debtPitch = 0;
   infiniteReserve = false;
 
+  /** Piece whose sheet is in hand, or -1 with a weapon up. */
+  folding = -1;
+  stock: Stock = 0;
+  /** Sheets carried of each stock. */
+  sheets: [number, number, number] = [0, 0, 0];
+  infiniteSheets = false;
+  foldWait = 0;
+  sinceFold = 99;
+  /** Set while the trigger is still down from something else, until it is let go. */
+  triggerSpent = false;
+  /** Somebody else's piece being refolded, and for how long. */
+  refoldPiece = -1;
+  refoldTime = 0;
+
   readonly home = { x: 0, y: 0, z: 0, yaw: 0 };
 
   constructor(id: number, name: string, brain: Brain) {
@@ -157,6 +171,8 @@ export class Fighter {
     this.kickYaw = this.kickPitch = this.debtYaw = this.debtPitch = 0;
     this.bloom = this.burst = 0;
     this.reloadLeft = 0;
+    this.folding = -1;
+    this.refoldPiece = -1;
     this.sinceHurt = 99;
     this.inInk = false;
     for (const s of this.slots) if (s) s.mag = WEAPONS[s.id].magazine;

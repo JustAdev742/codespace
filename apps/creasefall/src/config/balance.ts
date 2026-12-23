@@ -65,6 +65,22 @@ export interface WeaponSpec {
   };
   /** Push on the shooter, metres per second. */
   selfPush: number;
+  /** Damage multiplier against folded pieces. */
+  structure: number;
+}
+
+/** Paper stocks a piece can be folded from. */
+export type Stock = 0 | 1 | 2;
+
+export interface StockSpec {
+  name: string;
+  /** Strength the moment it is placed, and once it has finished folding. */
+  start: number;
+  max: number;
+  /** Seconds from the first strength to the last. */
+  fold: number;
+  burns: boolean;
+  seeThrough: boolean;
 }
 
 export interface RaritySpec {
@@ -208,7 +224,33 @@ export const BALANCE = {
     gustPeriod: 11,
   },
 
+  fold: {
+    /** Width of a grid square and height of a storey. */
+    cell: 4,
+    level: 3.2,
+    thickness: 0.16,
+    /** Sheets one piece costs, and the most a fighter can carry of each stock. */
+    cost: 10,
+    carry: 500,
+    /** Pause between pieces while the key is held. */
+    interval: 0.1,
+    /** Time to raise the weapon again. */
+    exit: 0.1,
+    refoldReach: 5.2,
+    /** Holding time to refold somebody else's piece. Your own is instant. */
+    refoldOthers: 0.8,
+    /** Placing a piece may lift or push a body this far out of its way. */
+    maxLift: 1.75,
+    maxPush: 0.8,
+    /** Pieces without support let go one after another, this long per step away from the cut. */
+    collapseDelay: 0.14,
+    collapseStep: 0.075,
+  },
+
   yard: {
+    /** The oldest pieces crumble beyond this many, so the yard never clogs up. */
+    maxPieces: 420,
+    towerRefold: 5,
     dummyRefold: 2.4,
     playerRefold: 3.2,
     drillSeconds: 45,
@@ -223,6 +265,12 @@ export const BALANCE = {
     sparrerRange: 34,
   },
 } as const;
+
+export const STOCKS: readonly [StockSpec, StockSpec, StockSpec] = [
+  { name: 'Card', start: 90, max: 150, fold: 1.6, burns: true, seeThrough: false },
+  { name: 'Foil', start: 60, max: 380, fold: 7, burns: false, seeThrough: false },
+  { name: 'Vellum', start: 50, max: 90, fold: 1, burns: true, seeThrough: true },
+];
 
 export const WEAPON_ORDER: readonly WeaponId[] = ['band', 'stapler', 'punch', 'compass', 'wax'];
 
@@ -264,6 +312,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     projectile: null,
     splash: null,
     selfPush: 0,
+    structure: 1,
   },
   stapler: {
     id: 'stapler',
@@ -301,6 +350,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     projectile: null,
     splash: null,
     selfPush: 0,
+    structure: 0.8,
   },
   punch: {
     id: 'punch',
@@ -335,6 +385,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     projectile: null,
     splash: null,
     selfPush: 1.1,
+    structure: 0.7,
   },
   compass: {
     id: 'compass',
@@ -369,6 +420,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     projectile: { speed: 300, gravity: 6.5, radius: 0.02, life: 2 },
     splash: null,
     selfPush: 0.6,
+    structure: 1,
   },
   wax: {
     id: 'wax',
@@ -403,6 +455,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     projectile: { speed: 36, gravity: 13, radius: 0.13, life: 6 },
     splash: { radius: 4.1, edge: 0.22, selfScale: 0.5, knockback: 9.5, ignites: true },
     selfPush: 1.6,
+    structure: 1.6,
   },
 };
 

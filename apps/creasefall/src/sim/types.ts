@@ -1,5 +1,5 @@
 import type { Vec3 } from '../core/math.ts';
-import type { Rarity, WeaponId } from '../config/balance.ts';
+import type { Rarity, Stock, WeaponId } from '../config/balance.ts';
 
 /** Bits of `InputCommand.buttons`. */
 export const Button = {
@@ -13,6 +13,10 @@ export const Button = {
   Shoulder: 1 << 7,
   Next: 1 << 8,
   Prev: 1 << 9,
+  /** Folds the chosen piece for as long as it is held. */
+  Place: 1 << 10,
+  Refold: 1 << 11,
+  Stock: 1 << 12,
 } as const;
 
 /**
@@ -30,10 +34,12 @@ export interface InputCommand {
   buttons: number;
   /** 0-4 selects a weapon, -1 leaves the choice alone. */
   slot: number;
+  /** 0-3 takes a sheet in hand to fold that piece, -2 goes back to the weapon, -1 leaves the choice alone. */
+  piece: number;
 }
 
 export const emptyCommand = (): InputCommand => ({
-  moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, buttons: 0, slot: -1,
+  moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, buttons: 0, slot: -1, piece: -1,
 });
 
 export type Surface = 'paper' | 'card' | 'grass' | 'foil' | 'vellum' | 'ink';
@@ -63,6 +69,8 @@ export interface Terrain {
 export interface Level {
   name: string;
   inkLevel: number;
+  /** Height of storey 0 of the folding grid. */
+  foldBase: number;
   terrain: Terrain;
   pieces: StaticPiece[];
   spawn: { x: number; y: number; z: number; yaw: number };
@@ -72,13 +80,17 @@ export interface Level {
 
 export type DamageCause = WeaponId | 'fall' | 'ink';
 
+export type PieceKind = 0 | 1 | 2 | 3;
+/** Why a piece cannot go where it is wanted. */
+export type FoldWhy = 'taken' | 'floating' | 'buried' | 'blocked' | 'sheets';
+
 export type SimEvent =
   | {
       type: 'shot'; fighter: number; weapon: WeaponId; rarity: Rarity;
       origin: Vec3; dir: Vec3; ends: Vec3[]; last: boolean;
     }
   | { type: 'dry'; fighter: number }
-  | { type: 'impact'; weapon: WeaponId; point: Vec3; normal: Vec3; surface: Surface }
+  | { type: 'impact'; weapon: WeaponId; point: Vec3; normal: Vec3; surface: Surface; piece: number }
   | {
       type: 'damage'; target: number; source: number; cause: DamageCause; amount: number;
       toLaminate: number; toHealth: number; headshot: boolean; brokeLaminate: boolean;
@@ -99,4 +111,13 @@ export type SimEvent =
   | { type: 'interact'; fighter: number; target: string }
   | { type: 'drill'; phase: 'start' | 'end'; score: number; hits: number; shots: number }
   | { type: 'course'; phase: 'start' | 'gate' | 'end' | 'cancel'; gate: number; time: number }
-  | { type: 'stock'; rarity: Rarity };
+  | { type: 'stock'; rarity: Rarity }
+  | { type: 'stance'; fighter: number; piece: number }
+  | { type: 'sheet'; fighter: number; stock: Stock }
+  | { type: 'fold'; piece: number; fighter: number; kind: PieceKind; stock: Stock; at: Vec3 }
+  | { type: 'nofold'; fighter: number; why: FoldWhy }
+  | { type: 'cut'; piece: number; fighter: number; cut: number; stock: Stock; at: Vec3 }
+  | { type: 'pieceHit'; piece: number; fighter: number; weapon: WeaponId; amount: number; left: number; max: number; stock: Stock; point: Vec3; normal: Vec3 }
+  | { type: 'pieceGone'; piece: number; fighter: number; why: 'broken' | 'fell' | 'cleared'; kind: PieceKind; stock: Stock; at: Vec3 }
+  | { type: 'climb'; phase: 'start' | 'end' | 'cancel'; time: number }
+  | { type: 'tower'; phase: 'cut' | 'back' };
