@@ -286,7 +286,10 @@ struct Builder {
     EngineDef& g = p.engine; g.kind = s.engineKind;
     float wr = rpm(s.redline), wi = rpm(s.idle); g.redline = wr; g.limiter = wr * 1.012f; g.idle = maxf(wi, s.engineKind == 2 ? 0.0f : 30.0f); g.power = s.power;
     float disp = s.torque / (s.turbo ? 165.f : 98.f) * 1.0f;                // litres, from typical specific torque
-    g.J = 0.055f + 0.055f * disp; g.fric0 = 5.5f * disp + 4; g.fric1 = 0.006f * disp; g.fric2 = 2.2e-5f * disp;
+    // A flywheel has to carry the engine over its compression strokes at idle, so an engine that idles faster gets by with less, as the square of the speed.
+    // Cars idle near 800 rpm; a 125 cc kart engine at 2500 rpm comes out at 0.007 kg m^2, a litre motorcycle at 0.045.
+    const float light = minf(1, sq(rpm(800) / maxf(wi, 1.0f)));
+    g.J = (0.055f + 0.055f * disp) * (s.engineKind == 1 ? light : 1); g.fric0 = 5.5f * disp + 4; g.fric1 = 0.006f * disp; g.fric2 = 2.2e-5f * disp;
     if (s.turbo) { g.boostShare = 0.45f; g.boostFrom = minf(rpm(s.diesel ? 1400.f : 1700.f), 0.45f * wr); g.spool = 0.35f + 0.05f * disp; }
     float wt = wr * (s.turbo ? 0.28f : 0.62f), wp = wr * (s.diesel ? 0.88f : 0.90f);
     float Tp = minf(s.power / wp, s.torque);                                // torque where peak power is made
@@ -307,7 +310,7 @@ struct Builder {
     GearboxDef& b = p.box; b.kind = s.engineKind == 2 ? 4 : s.box; b.gears = s.gears; for (int i = 0; i < s.gears; ++i) b.ratio[i] = s.ratio[i]; b.reverse = -s.reverse;
     b.shiftTime = s.shiftTime > 0 ? s.shiftTime : (b.kind == 0 ? 0.42f : b.kind == 1 ? 0.32f : 0.14f);
     b.eff = (b.kind == 0 ? 0.965f : b.kind == 1 ? 0.925f : b.kind == 2 ? 0.95f : b.kind == 3 ? 0.87f : 0.98f) * (s.transverse ? 0.98f : 0.955f);  // gears, pumps, hypoid axle
-    b.clutchCap = 1.75f * s.torque; b.J = 0.004f + 0.012f * disp;
+    b.clutchCap = 1.75f * s.torque; b.J = (0.004f + 0.012f * disp) * (s.engineKind == 1 ? light : 1);
     if (b.kind == 1) b.converterK = 1.05f * s.torque / sq(minf(rpm(s.diesel ? 1900.f : 2400.f), 0.6f * wr));
     if (b.kind == 3) { b.gears = 1; }
     // Final drive: engine at peak power at top speed, one gear below the overdrive.
@@ -366,7 +369,11 @@ bool generateModel(const Spec& s, Model& m, ErrorList& e) {
   std::snprintf(m.name, sizeof m.name, "%s", s.name);
   Builder b{s, m, e};
   Overrides o(s, m); o.begin();
-  for (int i = 0; i < s.axles; ++i) { TireDef t; if (!tireFromSize(s.axle[i].tire, s.axle[i].compound, s.axle[i].pressure, t)) { e.add("no wheels could be built; check the tire sizes"); return false; } m.tires.push(t); }
+  for (int i = 0; i < s.axles; ++i) { TireDef t; if (!tireFromSize(s.axle[i].tire, s.axle[i].compound, s.axle[i].pressure, t)) { e.add("no wheels could be built; check the tire sizes"); return false; }
+    // A kart has no dampers. What stops it from hopping on its tires is mostly its driver: a seated body takes up energy like a mass of 45 kg on a
+    // spring of 5 Hz with 40 % of critical damping (ISO 5982, seated apparent mass), which at the 8 Hz of a kart on its tires is about 1800 N s/m.
+    if (s.style == kKartBody) t.cz += 1800.0f / 4;
+    m.tires.push(t); }
   o.tires(); b.masses(); for (int i = 0; i < s.axles; ++i) b.axle(i);
   o.suspension(); o.steering();
   b.chassis();

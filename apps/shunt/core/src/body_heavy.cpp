@@ -207,6 +207,8 @@ void memberTubes(const Model& m, Out& o, const char* name, float least) {
   o.end(); o.bone = {-1, -1, 0};
 }
 
+void someoneAtTheWheel(const Spec& s, const Model& m, Out& o, v3 hip, v3 hands, v3 feet, float apart) { Heavy(s, m, o).driver(hip, hands, feet, apart); }
+
 void heavyBody(const Spec& s, const Model& m, Out& o) {
   Heavy h(s, m, o);
   switch (s.style) { case kTruck: h.truck(); break; case kBus: h.bus(); break; case kTrailer: h.trailer(); break; case kBuggy: h.buggy(); break; default: h.bike(); }

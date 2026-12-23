@@ -15,6 +15,7 @@ struct Bone { int16_t a, b; float t; };                     // vertex carried by
 constexpr int panelCarrier(int panel) {
   switch (panel) { case kMirrorL: case kGlassFL: return kDoorFL; case kMirrorR: case kGlassFR: return kDoorFR; case kGlassRL: return kDoorRL; case kGlassRR: return kDoorRR; default: return panel; }
 }
+constexpr float kKartSeat = 0.12f;             // the seat of a kart stands to the left of the middle [m], to balance the engine on the right
 struct BodyPart { char name[20]; int32_t panel, material, v0, nv, i0, ni; };
 struct BodyMesh {
   Array<v3> pos, nrm; Array<float> uv; Array<int32_t> idx; Array<BodyPart> part; Array<Bone> bone;

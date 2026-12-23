@@ -98,12 +98,12 @@ struct Framer : FrameKit {
 
   // Kart: a flat frame of steel tubes with the driver in the middle and the engine beside.
   void tubes() {
-    float W = b.W * 0.62f, z = s.clearance + 0.03f, xf = b.xf - 0.06f, xr = b.xr + 0.06f, wb = s.wheelbase; const Sec tb = tubeSec(0.032f, 0.002f), tray = tubeSec(0.016f, 0.0015f); const float sy = 600e6f;      // 25CrMo4 tube, quenched and tempered
+    float W = b.W * 0.62f, z = s.clearance + 0.03f, xf = b.xf - 0.06f, xr = b.xr + 0.06f, wb = s.wheelbase; const Sec tb = tubeSec(0.032f, 0.002f); const float sy = 600e6f;      // 25CrMo4 tube, quenched and tempered
     int a = pair(xf, W * 0.75f, z, 2, kNodeBumper, kBumperF, kBumperF, 0.03f), c = pair(0, W * 0.72f, z, 3, kNodeBody, kShell, kShell, 0.03f), d = pair(-0.5f * wb, W, z, 3, kNodeBody, kShell, kShell, 0.03f), e = pair(-wb, W, z, 4, kNodeBody, kShell, kShell, 0.03f), f = pair(xr, W * 0.9f, z + 0.02f, 2, kNodeBumper, kBumperR, kBumperR, 0.03f);
-    int seat = node({-0.62f * wb, 0, z + 0.30f}, minf(75.0f, 0.5f * m.mass), kNodeBody, kShell, 0.18f, 4.0f), en = node({-0.80f * wb, -W * 1.05f, z + 0.10f}, minf(22.0f, 0.2f * m.mass), kNodeEngine, kShell, 0.10f, 0.2f); F.anchor = seat; m.engineNode = en;
+    int seat = node({-0.62f * wb, kKartSeat, z + 0.30f}, minf(75.0f, 0.5f * m.mass), kNodeBody, kShell, 0.18f, 4.0f), en = node({-0.80f * wb, -W * 1.05f, z + 0.10f}, minf(22.0f, 0.2f * m.mass), kNodeEngine, kShell, 0.10f, 0.2f); F.anchor = seat; m.engineNode = en;
     names({{a, "frontBumper"}, {c, "frontRail"}, {d, "middleRail"}, {e, "rearRail"}, {f, "rearBumper"}, {seat, "seat"}, {en, "engine"}});
     sides(a, c, tb, sy); sides(c, d, tb, sy); sides(d, e, tb, sy); sides(e, f, tb, sy); beam(a, a + 1, tb, sy); beam(c, c + 1, tb, sy); beam(d, d + 1, tb, sy); beam(e, e + 1, tb, sy); beam(f, f + 1, tb, sy);
-    beam(c, d + 1, tray, sy); beam(c + 1, d, tray, sy);                         // the floor tray, which keeps the front of the frame square
+    beam(c, d + 1, tb, sy); beam(c + 1, d, tb, sy); beam(d, e + 1, tb, sy); beam(d + 1, e, tb, sy);      // inner rails: with the floor tray and the seat they keep the frame from twisting freely
     for (int i : {d, d + 1, e, e + 1}) beam(seat, i, tb, sy); joint(en, d + 1, kMount, 1e6f, 500, 9e3f); joint(en, e + 1, kMount, 1e6f, 500, 9e3f);
   }
 

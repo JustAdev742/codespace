@@ -27,7 +27,7 @@ asan() {  # the same tests with address and undefined-behaviour checks (g++)
   mkdir -p build/asan results
   local flags=(-O1 -g1 -std=c++20 -msse4.1 -ffp-contract=off -fsanitize=address,undefined -Icore/include -Itests -Wno-misleading-indentation "-DSHUNT_ROOT=\"$PWD\"") new f
   new=$(ls -t core/src/*.h core/include/shunt/*.h tests/*.h baseline/*.h bench/*.h | head -1)
-  for f in core/src/*.cpp tests/*.cpp baseline/*.cpp bench/parts.cpp; do local o=build/asan/$(basename "$f").o; if [ "$f" -nt "$o" ] || [ "$new" -nt "$o" ]; then echo "$f"; fi; done |
+  for f in core/src/*.cpp tests/*.cpp baseline/{car,nodebeam}.cpp bench/parts.cpp; do local o=build/asan/$(basename "$f").o; if [ "$f" -nt "$o" ] || [ "$new" -nt "$o" ]; then echo "$f"; fi; done |
     ASAN_FLAGS="${flags[*]@Q}" xargs -P "$JOBS" -I{} bash -c 'eval "g++ $ASAN_FLAGS -c {} -o build/asan/$(basename {}).o"'
   g++ "${flags[@]}" build/asan/*.o -o build/asan/tests
   local pids=() rc=0

@@ -82,6 +82,7 @@ struct Out {
   }
 };
 
+void someoneAtTheWheel(const Spec&, const Model&, Out& o, v3 hip, v3 hands, v3 feet, float apart);
 void heavyBody(const Spec&, const Model&, Out& o);          // truck, bus, trailer, buggy, motorcycle
 void memberTubes(const Model&, Out& o, const char* name, float least);   // the round members of a tube frame, each bound to its two nodes
 
