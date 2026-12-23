@@ -61,7 +61,7 @@ export class RigBatch {
 
     const material = paperMaterial(world, {
       creaseWidth: 0.0035, uvScale: 2.6, ...options,
-      position, color: colour, fade: misc.x, flash: vec3(misc.y).mul(vec3(1, 0.96, 0.9)),
+      position, color: colour, fade: misc.x, gloss: misc.z, flash: vec3(misc.y).mul(vec3(1, 0.96, 0.9)),
     });
     material.maskShadowNode = float(1).greaterThan(0) as Node;
     this.mesh = new Mesh(g, material);
@@ -90,9 +90,9 @@ export class RigBatch {
     this.data[o] = c[0] ** 2.2; this.data[o + 1] = c[1] ** 2.2; this.data[o + 2] = c[2] ** 2.2;
   }
 
-  setMisc(i: number, fade: number, flash: number): void {
+  setMisc(i: number, fade: number, flash: number, gloss = 0): void {
     const o = i * this.stride + (this.parts * 3 + SLOTS) * 4;
-    this.data[o] = fade; this.data[o + 1] = flash;
+    this.data[o] = fade; this.data[o + 1] = flash; this.data[o + 2] = gloss;
   }
 
   commit(count: number): void {

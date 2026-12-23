@@ -104,6 +104,14 @@ export class YardMode implements Mode {
     this.relabel();
   }
 
+  /** Stops every activity, for leaving the yard. */
+  reset(sim: Sim): void {
+    if (this.drill.running) this.endDrill(sim);
+    if (this.course.running) this.cancelCourse(sim);
+    if (this.sparrer?.brain.kind === 'sparrer') this.sparrer.brain.active = false;
+    this.relabel();
+  }
+
   step(sim: Sim): void {
     const y = BALANCE.yard;
     for (const f of sim.fighters) {

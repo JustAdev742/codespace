@@ -1,0 +1,293 @@
+import { Group } from 'three/webgpu';
+import { WEAPONS } from '../config/balance.ts';
+import type { WeaponId } from '../config/balance.ts';
+import { clamp, clamp01, lerp, vec } from '../core/math.ts';
+import type { Vec3 } from '../core/math.ts';
+import { makeRig } from '../sim/aim.ts';
+import type { Fighter } from '../sim/fighter.ts';
+import type { Sim } from '../sim/sim.ts';
+import type { SimEvent, Surface } from '../sim/types.ts';
+import { fighterRig, followArc, shotDirection } from '../sim/weapons.ts';
+import type { Fighters } from './fighters.ts';
+import { OUTFITS } from './fighterModel.ts';
+import { PAPER, hex, mixRgb, shade } from './palette.ts';
+import type { AccentSet, Rgb } from './palette.ts';
+import type { PaperWorld } from './paper.ts';
+import { Cut, Mark, Marks, Puffs, Scraps, Streaks } from './particles.ts';
+
+const UP: Vec3 = { x: 0, y: 1, z: 0 };
+const CONFETTI: readonly Rgb[] = [PAPER.coral, PAPER.butter, PAPER.milk, PAPER.mist, PAPER.dusk];
+const STUFF: Record<Surface, readonly Rgb[]> = {
+  paper: [PAPER.cream, PAPER.milk, PAPER.oat],
+  card: [PAPER.kraft, shade(PAPER.kraft, 0.85), PAPER.oat],
+  grass: [PAPER.coral, PAPER.salmon, PAPER.oat],
+  foil: [PAPER.foil, PAPER.milk],
+  vellum: [PAPER.vellum, PAPER.milk],
+  ink: [PAPER.ink, PAPER.slate],
+};
+const MARK_SIZE: Record<WeaponId, number> = { band: 0.055, stapler: 0.045, punch: 0.034, compass: 0.07, wax: 0.9 };
+const MARK_KIND: Record<WeaponId, number> = { band: Mark.band, stapler: Mark.staple, punch: Mark.hole, compass: Mark.needle, wax: Mark.splat };
+
+const rig = makeRig();
+const aim = vec();
+const path: Vec3[] = [];
+const r1 = (): number => Math.random() * 2 - 1;
+
+/** Turns simulation events into paper: every effect here reacts to something the rules did. */
+export class Vfx {
+  readonly group = new Group();
+  readonly scraps: Scraps;
+  readonly puffs: Puffs;
+  readonly streaks: Streaks;
+  readonly marks: Marks;
+  private laminate: Rgb = PAPER.dusk;
+  private danger: Rgb = PAPER.brick;
+  private readonly tips = new Map<number, [Vec3, Vec3]>();
+  private slideDust = 0;
+  private clock = 0;
+
+  constructor(world: PaperWorld) {
+    this.scraps = new Scraps(world, 700);
+    this.puffs = new Puffs(world, 260);
+    this.streaks = new Streaks(320);
+    this.marks = new Marks(220);
+    this.group.add(this.scraps.mesh, this.puffs.mesh, this.streaks.mesh, this.marks.mesh);
+  }
+
+  setAccents(a: AccentSet): void { this.laminate = hex(a.laminate); this.danger = hex(a.danger); }
+
+  /** Puts one short-lived piece of everything under the ground. */
+  warm(): void {
+    const at = { x: 0, y: -40, z: 0 };
+    this.scraps.add(at, 0, 0, 0, PAPER.milk, { life: 0.1 });
+    this.puffs.add(at, 0, 0, 0, PAPER.milk, { life: 0.1 });
+    this.streaks.add(at, { x: 0, y: -41, z: 0 }, PAPER.milk, 0.01, 0.1);
+    this.marks.add(at, UP, 0.01, Mark.hole);
+    const calm = { x: 0, y: 0, z: 0 };
+    this.scraps.step(0.001, calm); this.puffs.step(0.001, calm); this.marks.step(0.001); this.streaks.step(0.001); this.streaks.flush();
+  }
+
+  handle(ev: SimEvent, sim: Sim, fighters: Fighters): void {
+    const { scraps, puffs, streaks, marks } = this;
+    switch (ev.type) {
+      case 'shot': {
+        const m = fighters.muzzle(ev.fighter);
+        const from = { x: m.x, y: m.y, z: m.z };
+        const d = ev.dir;
+        this.muzzle(ev.weapon, from, d, sim);
+        const end = ev.ends[0];
+        if (ev.weapon === 'band' && end) streaks.add(from, end, PAPER.brick, 0.022, 0, 230, 2.6);
+        else if (ev.weapon === 'stapler' && end) streaks.add(from, end, PAPER.slate, 0.013, 0, 210, 1.3);
+        else if (ev.weapon === 'punch') ev.ends.forEach((p, i) => streaks.add(from, p, CONFETTI[i % 5]!, 0.017, 0, 170, 0.9));
+        break;
+      }
+      case 'impact': {
+        const n = ev.normal, big = ev.weapon === 'compass';
+        const stuff = STUFF[ev.surface];
+        const floor = n.y > 0.7 ? ev.point.y : sim.level.heightAt(ev.point.x, ev.point.z);
+        const count = ev.weapon === 'punch' ? 2 : big ? 9 : 4;
+        scraps.burst(ev.point, n, count, big ? 4.4 : 3, 1.3, stuff, { size: big ? 0.09 : 0.06, life: 1.5, floor, shine: ev.surface === 'foil' ? 0.9 : 0 });
+        if (ev.weapon !== 'punch' || Math.random() < 0.4) puffs.add(ev.point, n.x * 1.3, n.y * 1.3, n.z * 1.3, stuff[0]!, { from: 0.04, to: big ? 0.36 : 0.17, life: 0.32 });
+        if (ev.surface === 'foil') puffs.add(ev.point, 0, 0, 0, PAPER.milk, { from: 0.02, to: 0.17, life: 0.07, cut: Cut.star });
+        marks.add(ev.point, n, MARK_SIZE[ev.weapon], MARK_KIND[ev.weapon]);
+        break;
+      }
+      case 'damage': this.hurt(ev, sim); break;
+      case 'explosion': this.explode(ev.point, ev.normal, ev.radius, sim); break;
+      case 'disc':
+        scraps.burst(ev.point, { x: 0, y: 0.3, z: 1 }, ev.bull ? 18 : 9, 3.4, 2, ev.bull ? CONFETTI : [PAPER.milk, PAPER.slate], { size: 0.075, life: 1.8, floor: sim.level.heightAt(ev.point.x, ev.point.z) });
+        if (ev.bull) puffs.add(ev.point, 0, 0, 0, PAPER.butter, { from: 0.1, to: 0.9, life: 0.3, cut: Cut.ring });
+        break;
+      case 'step': {
+        const f = sim.fighters[ev.fighter]!;
+        if (ev.surface === 'ink') { this.splash(f.pos, 0.5, sim); break; }
+        if (ev.loud < 0.9) break;
+        const at = { x: f.pos.x + r1() * 0.1, y: f.pos.y + 0.05, z: f.pos.z + r1() * 0.1 };
+        puffs.add(at, -f.vel.x * 0.12 + r1() * 0.3, 0.5, -f.vel.z * 0.12 + r1() * 0.3, STUFF[ev.surface][0]!, { from: 0.05, to: 0.17, life: 0.42 });
+        if (ev.surface === 'grass') scraps.burst(at, UP, 2, 1.6, 0.7, STUFF.grass, { size: 0.05, life: 0.9, floor: f.pos.y });
+        break;
+      }
+      case 'land': {
+        const f = sim.fighters[ev.fighter]!;
+        if (ev.speed < 4) break;
+        const n = clamp(Math.round(ev.speed * 0.75), 4, 14), c = STUFF[ev.surface][0]!;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * 6.28 + Math.random() * 0.4, s = 1.2 + ev.speed * 0.13;
+          puffs.add({ x: f.pos.x + Math.cos(a) * 0.2, y: f.pos.y + 0.06, z: f.pos.z + Math.sin(a) * 0.2 }, Math.cos(a) * s, 0.35, Math.sin(a) * s, c, { from: 0.06, to: 0.13 + ev.speed * 0.011, life: 0.45 });
+        }
+        break;
+      }
+      case 'jump': {
+        const f = sim.fighters[ev.fighter]!;
+        for (let i = 0; i < 3; i++) puffs.add({ x: f.pos.x + r1() * 0.18, y: f.pos.y + 0.05, z: f.pos.z + r1() * 0.18 }, r1() * 0.9, 0.2, r1() * 0.9, STUFF[f.surface][0]!, { from: 0.05, to: 0.16, life: 0.35 });
+        break;
+      }
+      case 'mantle': {
+        const p = sim.fighters[ev.fighter]!.mantle.to;
+        scraps.burst(p, UP, 4, 1.4, 0.9, STUFF.paper, { size: 0.05, life: 1, floor: p.y });
+        break;
+      }
+      case 'glide': {
+        const f = sim.fighters[ev.fighter]!;
+        const at = { x: f.pos.x, y: f.pos.y + 0.9, z: f.pos.z };
+        for (let i = 0; i < 7; i++) puffs.add(at, r1() * 3 + f.vel.x * 0.3, r1() * 2, r1() * 3 + f.vel.z * 0.3, PAPER.milk, { from: 0.08, to: 0.3, life: 0.36 });
+        if (!ev.open) this.tips.delete(ev.fighter);
+        break;
+      }
+      case 'splash': this.splash(sim.fighters[ev.fighter]!.pos, 1, sim); break;
+      case 'refold': {
+        const f = sim.fighters[ev.fighter]!;
+        const at = { x: f.pos.x, y: f.pos.y + 0.7, z: f.pos.z };
+        puffs.add(at, 0, 0, 0, PAPER.milk, { from: 0.2, to: 1.3, life: 0.36, cut: Cut.ring });
+        for (let i = 0; i < 6; i++) puffs.add(at, r1() * 2.4, r1() * 1.6, r1() * 2.4, PAPER.cream, { from: 0.08, to: 0.26, life: 0.5 });
+        break;
+      }
+    }
+  }
+
+  private muzzle(id: WeaponId, at: Vec3, d: Vec3, sim: Sim): void {
+    const { scraps, puffs } = this;
+    const go = (s: number, n: number): [number, number, number] => [d.x * s + r1() * n, d.y * s + r1() * n, d.z * s + r1() * n];
+    if (id === 'band') {
+      puffs.add(at, ...go(0.4, 0), PAPER.butter, { from: 0.05, to: 0.13, life: 0.055, cut: Cut.star });
+      puffs.add(at, ...go(1.6, 0.4), PAPER.milk, { from: 0.03, to: 0.1, life: 0.2 });
+    } else if (id === 'stapler') {
+      puffs.add(at, ...go(0.6, 0), PAPER.milk, { from: 0.05, to: 0.11, life: 0.04, cut: Cut.star });
+      scraps.add(at, ...go(1.2, 0.9), PAPER.foil, { size: 0.028, life: 1.1, weight: 2.4, shine: 0.9, floor: sim.level.heightAt(at.x, at.z) });
+    } else if (id === 'punch') {
+      puffs.add(at, ...go(0.5, 0), PAPER.butter, { from: 0.12, to: 0.36, life: 0.075, cut: Cut.star });
+      for (let i = 0; i < 4; i++) puffs.add(at, ...go(3.5, 1.3), PAPER.milk, { from: 0.06, to: 0.28, life: 0.42, end: PAPER.oat });
+      for (let i = 0; i < 16; i++) scraps.add(at, ...go(8.5, 2.2), CONFETTI[i % 5]!, { size: 0.036, life: 1.9, weight: 1.5, floor: sim.level.heightAt(at.x + d.x * 2, at.z + d.z * 2) });
+    } else if (id === 'compass') {
+      puffs.add(at, 0, 0, 0, PAPER.milk, { from: 0.04, to: 0.5, life: 0.18, cut: Cut.ring });
+      puffs.add(at, 0, 0, 0, PAPER.butter, { from: 0.08, to: 0.26, life: 0.07, cut: Cut.star });
+      for (let i = 0; i < 3; i++) puffs.add(at, ...go(2.6, 0.7), PAPER.mist, { from: 0.05, to: 0.22, life: 0.4 });
+    } else {
+      puffs.add(at, 0, 0, 0, PAPER.butter, { from: 0.14, to: 0.42, life: 0.09, cut: Cut.star, glow: 1.4 });
+      for (let i = 0; i < 7; i++) puffs.add(at, ...go(3.2, 1.2), PAPER.oat, { from: 0.1, to: 0.36, life: 0.6, lift: 0.8, end: PAPER.dusk });
+      for (let i = 0; i < 5; i++) scraps.add(at, ...go(4, 1.4), PAPER.butter, { size: 0.045, life: 1.3, weight: 2, shine: 0.6, floor: sim.level.heightAt(at.x, at.z) });
+    }
+  }
+
+  private hurt(ev: Extract<SimEvent, { type: 'damage' }>, sim: Sim): void {
+    const { scraps, puffs } = this;
+    const f = sim.fighters[ev.target]!;
+    if (ev.cause === 'ink') { this.splash(f.pos, 0.35, sim); return; }
+    const o = this.outfit(f);
+    const back = { x: -ev.dir.x * 0.6, y: 0.35 - ev.dir.y * 0.3, z: -ev.dir.z * 0.6 };
+    const floor = f.pos.y;
+    const n = clamp(Math.round(ev.amount / 5), 3, 16);
+    if (ev.toLaminate > 0) {
+      scraps.burst(ev.point, back, n, 3.6, 1.5, [this.laminate, mixRgb(this.laminate, PAPER.milk, 0.45)], { size: 0.075, life: 1.2, shine: 1, weight: 1.6, floor });
+      puffs.add(ev.point, 0, 0, 0, mixRgb(this.laminate, PAPER.milk, 0.5), { from: 0.04, to: 0.2, life: 0.09, cut: Cut.star });
+    }
+    if (ev.toHealth > 0) {
+      scraps.burst(ev.point, back, n, 3.4, 1.5, [o.main, o.second, o.main], { size: 0.08, life: 1.6, floor });
+      puffs.add(ev.point, back.x * 1.5, 0.5, back.z * 1.5, o.main, { from: 0.05, to: 0.2, life: 0.26 });
+    }
+    if (ev.headshot) puffs.add(ev.point, 0, 0, 0, PAPER.butter, { from: 0.08, to: 0.34, life: 0.11, cut: Cut.star });
+    if (ev.brokeLaminate) {
+      const at = { x: f.pos.x, y: f.pos.y + f.height * 0.55, z: f.pos.z };
+      scraps.burst(at, UP, 26, 1.6, 3.4, [this.laminate, mixRgb(this.laminate, PAPER.milk, 0.5)], { size: 0.13, life: 1.7, shine: 1, weight: 1.5, floor });
+      puffs.add(at, 0, 0, 0, this.laminate, { from: 0.2, to: 1.25, life: 0.26, cut: Cut.ring });
+    }
+    if (ev.defeated) {
+      const at = { x: f.pos.x, y: f.pos.y + 1, z: f.pos.z };
+      scraps.burst(at, { x: ev.dir.x * 0.6, y: 0.8, z: ev.dir.z * 0.6 }, 34, 3.4, 2.4, [o.main, o.second, o.trim, o.main], { size: 0.12, life: 3, floor });
+      puffs.add(at, 0, 0, 0, PAPER.milk, { from: 0.25, to: 1.7, life: 0.34, cut: Cut.ring });
+    }
+  }
+
+  private outfit(f: Fighter): { main: Rgb; second: Rgb; trim: Rgb } {
+    return f.brain.kind === 'player' ? OUTFITS.player : f.brain.kind === 'sparrer' ? OUTFITS.sparrer : OUTFITS.dummy;
+  }
+
+  private explode(at: Vec3, n: Vec3, radius: number, sim: Sim): void {
+    const { scraps, puffs, marks } = this;
+    const c = { x: at.x + n.x * 0.25, y: at.y + n.y * 0.25, z: at.z + n.z * 0.25 };
+    const floor = sim.level.heightAt(at.x, at.z);
+    puffs.add(c, 0, 0, 0, PAPER.milk, { from: 0.7, to: 1.9, life: 0.1, cut: Cut.star, glow: 1.5 });
+    puffs.add(c, 0, 0, 0, PAPER.butter, { from: 0.5, to: radius, life: 0.28, cut: Cut.ring });
+    for (let i = 0; i < 15; i++) {
+      const s = 3 + Math.random() * 5;
+      puffs.add(c, r1() * s, Math.abs(r1()) * s * 0.8, r1() * s, i % 3 ? PAPER.butter : PAPER.coral, { from: 0.28, to: 0.95, life: 0.5, end: PAPER.brick, lift: 1.2, glow: 1.25 });
+    }
+    for (let i = 0; i < 10; i++) puffs.add(c, r1() * 2.6, 1 + Math.random() * 2, r1() * 2.6, PAPER.umber, { from: 0.2, to: 0.85, life: 1.15, end: PAPER.dusk, lift: 1.7, drift: 1 });
+    scraps.burst(c, { x: n.x, y: n.y + 0.5, z: n.z }, 26, 6, 4, [PAPER.butter, PAPER.coral, PAPER.brick], { size: 0.1, life: 1.9, weight: 2, shine: 0.5, floor });
+    scraps.burst(c, UP, 12, 5, 4.5, STUFF.paper, { size: 0.13, life: 2.4, floor });
+    marks.add(at, n, 0.95, Mark.splat);
+  }
+
+  private splash(p: Vec3, k: number, sim: Sim): void {
+    const at = { x: p.x, y: sim.level.inkLevel + 0.05, z: p.z };
+    const n = Math.round(14 * k);
+    for (let i = 0; i < n; i++) this.puffs.add(at, r1() * 2.4, 2 + Math.random() * 3.4 * k, r1() * 2.4, PAPER.ink, { from: 0.09 * k + 0.03, to: 0.05, life: 0.55, cut: Cut.drop, lift: -16, drift: 0 });
+    if (k > 0.4) this.puffs.add(at, 0, 0, 0, PAPER.slate, { from: 0.2, to: 1.1 * k, life: 0.4, cut: Cut.ring });
+  }
+
+  update(sim: Sim, alpha: number, dt: number, fighters: Fighters, local: Fighter): void {
+    this.clock += dt;
+    const { streaks, puffs } = this;
+    // Needle trails: every projectile leaves the line it actually flew.
+    for (const p of sim.projectiles) {
+      if (p.weapon === 'compass') streaks.add(p.prevPos, p.pos, PAPER.slate, 0.02, 0.5);
+      else if (Math.random() < dt * 38) puffs.add(p.pos, r1() * 0.4, 0.3, r1() * 0.4, PAPER.butter, { from: 0.05, to: 0.2, life: 0.5, end: PAPER.dusk, lift: 0.5 });
+    }
+    this.slideDust += dt;
+    const dust = this.slideDust > 0.035;
+    if (dust) this.slideDust = 0;
+    for (const f of sim.fighters) {
+      if (f.motion === 'slide' && f.grounded && dust) {
+        puffs.add({ x: f.pos.x + r1() * 0.2, y: f.pos.y + 0.05, z: f.pos.z + r1() * 0.2 }, f.vel.x * 0.25 + r1(), 0.7, f.vel.z * 0.25 + r1(), STUFF[f.surface][0]!, { from: 0.06, to: 0.27, life: 0.42 });
+      }
+      const a = fighters.anim(f.id);
+      if (a.glideK > 0.75) {
+        const speed = Math.hypot(f.vel.x, f.vel.z);
+        const w = this.tips.get(f.id);
+        const l = { x: a.tipL.x, y: a.tipL.y, z: a.tipL.z }, r = { x: a.tipR.x, y: a.tipR.y, z: a.tipR.z };
+        if (w) {
+          const k = 0.008 + clamp01((speed - 8) / 14) * 0.016;
+          streaks.add(w[0], l, PAPER.milk, k, 0.4); streaks.add(w[1], r, PAPER.milk, k, 0.4);
+        }
+        this.tips.set(f.id, [l, r]);
+      } else if (this.tips.has(f.id)) this.tips.delete(f.id);
+    }
+    this.scraps.step(dt, sim.wind);
+    puffs.step(dt, sim.wind);
+    this.marks.step(dt);
+    streaks.step(dt);
+    this.arc(sim, fighters, local, alpha);
+    streaks.flush();
+  }
+
+  /** Shows where a lobbed shot will land while aiming one. */
+  private arc(sim: Sim, fighters: Fighters, f: Fighter, alpha: number): void {
+    const w = f.weapon;
+    const ads = lerp(f.prevAds, f.ads, alpha);
+    if (!w || !WEAPONS[w.id].splash || ads < 0.35 || !f.alive || f.motion === 'glide') return;
+    fighterRig(sim, f, rig);
+    shotDirection(sim, f, rig, aim);
+    path.length = 0;
+    followArc(sim, f, rig.muzzle, aim, WEAPONS[w.id], path);
+    if (path.length < 2) return;
+    // Bend the first metres so the line leaves the drawn muzzle.
+    const m = fighters.muzzle(f.id), from = path[0]!;
+    const ox = m.x - from.x, oy = m.y - from.y, oz = m.z - from.z;
+    const show = clamp01((ads - 0.35) / 0.4);
+    const pts = path.map((p, i) => { const k = Math.max(0, 1 - i / 6); return { x: p.x + ox * k, y: p.y + oy * k, z: p.z + oz * k }; });
+    const flow = (this.clock * 2.2) % 1;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!, b = pts[i + 1]!;
+      const t0 = flow * 0.5, t1 = t0 + 0.5;
+      const at = (t: number): Vec3 => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) });
+      this.streaks.dash(at(t0), at(t1), PAPER.slate, 0.018, show * 0.85);
+    }
+    const end = pts[pts.length - 1]!;
+    const rad = 0.55 + Math.sin(this.clock * 5) * 0.04;
+    const n = 18;
+    for (let i = 0; i < n; i++) {
+      const p = (k: number): Vec3 => ({ x: end.x + Math.cos((k / n) * 6.283) * rad, y: end.y + 0.05, z: end.z + Math.sin((k / n) * 6.283) * rad });
+      this.streaks.dash(p(i), p(i + 1), this.danger, 0.022, show);
+    }
+  }
+}

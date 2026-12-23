@@ -1,0 +1,257 @@
+import { BALANCE } from '../config/balance.ts';
+import { DEG, clamp, clamp01 } from '../core/math.ts';
+import { Button, emptyCommand } from '../sim/types.ts';
+import type { InputCommand } from '../sim/types.ts';
+import type { Action, Settings } from '../game/settings.ts';
+
+const HELD: ReadonlyArray<readonly [Action, number]> = [
+  ['fire', Button.Fire], ['aim', Button.Aim], ['jump', Button.Jump], ['sprint', Button.Sprint], ['crouch', Button.Crouch],
+  ['reload', Button.Reload], ['interact', Button.Interact], ['shoulder', Button.Shoulder], ['next', Button.Next], ['prev', Button.Prev],
+];
+const SLOTS: readonly Action[] = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5'];
+
+/** Radians per count at sensitivity 1. */
+const MOUSE = 0.0022;
+
+export interface LookContext {
+  /** 0 from the hip, 1 fully aimed. */
+  ads: number;
+  /** Field of view while aimed over the normal one, as a tangent ratio. */
+  zoom: number;
+  /** 1 normally, lower when a gamepad crosshair passes over somebody. */
+  friction: number;
+}
+
+/**
+ * Gathers keyboard, mouse and gamepad into commands. Presses are latched until a tick has seen them,
+ * so a click shorter than a tick still fires, and look movement is available the moment it arrives.
+ */
+export class Input {
+  /** The device used last, so prompts can name the right button. */
+  device: 'keys' | 'pad' = 'keys';
+  enabled = false;
+  /** Look movement not yet handed to the simulation. */
+  pendingYaw = 0;
+  pendingPitch = 0;
+  onPause: () => void = () => {};
+  onDebug: () => void = () => {};
+  onDevice: () => void = () => {};
+  /** Gamepad buttons pressed while no game input is wanted. */
+  onMenu: (button: number) => void = () => {};
+  /** While set, the next input is reported here instead of being played. */
+  capture: ((code: string) => void) | null = null;
+  /** When the newest unseen press happened, for measuring latency. */
+  pressedAt = 0;
+
+  private readonly settings: Settings;
+  private readonly down = new Set<string>();
+  private readonly latched = new Set<Action>();
+  private readonly toggled = { aim: false, crouch: false, sprint: false };
+  private sent = 0;
+  private repress = 0;
+  private slot = -1;
+  private fresh = false;
+  private look: LookContext = { ads: 0, zoom: 1, friction: 1 };
+  private padButtons: boolean[] = [];
+  private stick = { x: 0, y: 0, lx: 0, ly: 0 };
+  private padSprint = false;
+  private menuWait = 0;
+  private readonly canvas: HTMLElement;
+
+  constructor(canvas: HTMLElement, settings: Settings) {
+    this.canvas = canvas;
+    this.settings = settings;
+    window.addEventListener('keydown', (ev) => this.key(ev, true));
+    window.addEventListener('keyup', (ev) => this.key(ev, false));
+    window.addEventListener('mousedown', (ev) => {
+      if (this.capture) { if (this.enabled) ev.preventDefault(); this.press(`Mouse${ev.button}`); return; }
+      if (!this.enabled) return;
+      ev.preventDefault();
+      if (ev.target === canvas && document.pointerLockElement !== canvas) this.lock();
+      this.press(`Mouse${ev.button}`);
+    });
+    window.addEventListener('mouseup', (ev) => this.release(`Mouse${ev.button}`));
+    window.addEventListener('contextmenu', (ev) => { if (this.enabled || this.capture) ev.preventDefault(); });
+    window.addEventListener('wheel', (ev) => {
+      if (!this.enabled && !this.capture) return;
+      ev.preventDefault();
+      const code = ev.deltaY > 0 ? 'WheelDown' : 'WheelUp';
+      this.press(code);
+      this.release(code);
+    }, { passive: false });
+    window.addEventListener('mousemove', (ev) => {
+      if (!this.enabled) return;
+      this.setDevice('keys');
+      const k = this.scale() * MOUSE * settings.sensitivity;
+      this.pendingYaw -= ev.movementX * k;
+      this.pendingPitch -= ev.movementY * k * (settings.invertY ? -1 : 1);
+    });
+    window.addEventListener('blur', () => this.releaseAll());
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement === null && this.enabled) this.onPause();
+    });
+  }
+
+  /** Asks for raw mouse movement, and settles for normal movement where that is not offered. */
+  lock(): void {
+    const el = this.canvas as HTMLElement & { requestPointerLock(o?: { unadjustedMovement: boolean }): Promise<void> | undefined };
+    const again = (): void => { void Promise.resolve(el.requestPointerLock()).catch(() => { /* the next click tries again */ }); };
+    try {
+      const p = el.requestPointerLock({ unadjustedMovement: true });
+      if (p) p.catch((e: unknown) => { if ((e as { name?: string })?.name === 'NotSupportedError') again(); });
+    } catch { again(); }
+  }
+
+  start(): void { this.releaseAll(); this.enabled = true; if (this.device === 'keys') this.lock(); }
+
+  stop(): void {
+    this.enabled = false;
+    this.releaseAll();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  setLook(l: LookContext): void { this.look = l; }
+
+  get locked(): boolean { return document.pointerLockElement === this.canvas; }
+
+  /** True when a button went down that no tick has seen yet. */
+  get urgent(): boolean { return this.fresh; }
+
+  private scale(): number {
+    const l = this.look;
+    // Equal hand movement moves the picture equally far, whatever the zoom.
+    return 1 + (l.zoom * this.settings.aimSensitivity - 1) * l.ads;
+  }
+
+  private setDevice(d: 'keys' | 'pad'): void {
+    if (d === this.device) return;
+    this.device = d;
+    this.onDevice();
+  }
+
+  private key(ev: KeyboardEvent, on: boolean): void {
+    if (this.capture) {
+      if (on && !ev.repeat) { ev.preventDefault(); ev.stopPropagation(); this.press(ev.code); }
+      return;
+    }
+    if (!on) { this.release(ev.code); return; }
+    if (this.is('debug', ev.code)) { ev.preventDefault(); if (!ev.repeat) this.onDebug(); return; }
+    if (!this.enabled) return;
+    if (ev.code === 'Escape') { ev.preventDefault(); this.onPause(); return; }
+    const typing = ev.ctrlKey || ev.metaKey || ev.altKey;
+    if (!typing || this.bound(ev.code)) ev.preventDefault();
+    if (!ev.repeat) this.press(ev.code);
+  }
+
+  private is(a: Action, code: string): boolean { const b = this.settings.bindings[a]; return b[0] === code || b[1] === code || b[2] === code; }
+  private bound(code: string): boolean { return Object.values(this.settings.bindings).some((b) => b.includes(code)); }
+
+  private press(code: string): void {
+    if (this.capture) { const c = this.capture; this.capture = null; c(code); return; }
+    if (!this.enabled) return;
+    this.setDevice(code.startsWith('Pad') ? 'pad' : 'keys');
+    this.down.add(code);
+    for (const [a, bit] of HELD) {
+      if (!this.is(a, code)) continue;
+      if (a === 'aim' && this.settings.toggleAim) this.toggled.aim = !this.toggled.aim;
+      if (a === 'crouch' && this.settings.toggleCrouch) this.toggled.crouch = !this.toggled.crouch;
+      if (a === 'sprint' && this.settings.toggleSprint) this.toggled.sprint = !this.toggled.sprint;
+      if (a === 'sprint' && code.startsWith('Pad')) this.padSprint = true;
+      // Released and pressed again inside one tick: leave a gap so the simulation sees a new press.
+      if (this.sent & bit) this.repress |= bit;
+      this.latched.add(a);
+      this.touch();
+    }
+    const s = SLOTS.findIndex((a) => this.is(a, code));
+    if (s >= 0) { this.slot = s; this.touch(); }
+  }
+
+  private touch(): void {
+    if (!this.fresh) this.pressedAt = performance.now();
+    this.fresh = true;
+  }
+
+  private release(code: string): void { this.down.delete(code); }
+
+  private releaseAll(): void {
+    this.down.clear(); this.latched.clear();
+    this.toggled.aim = this.toggled.crouch = this.toggled.sprint = false;
+    this.padSprint = false;
+    this.sent = this.repress = 0; this.slot = -1; this.fresh = false;
+    this.pendingYaw = this.pendingPitch = 0;
+  }
+
+  private holds(a: Action): boolean { const b = this.settings.bindings[a]; return b.some((c) => c !== '' && this.down.has(c)); }
+
+  /** Reads the gamepad. Call once per frame, also in menus. */
+  poll(dt: number): void {
+    const pad = navigator.getGamepads?.().find((p) => p && p.connected) ?? null;
+    if (!pad) { this.stick.x = this.stick.y = this.stick.lx = this.stick.ly = 0; return; }
+    pad.buttons.forEach((b, i) => {
+      const on = b.pressed || b.value > 0.4;
+      if (on !== (this.padButtons[i] ?? false)) {
+        this.padButtons[i] = on;
+        if (!on) this.release(`Pad${i}`);
+        else if (i === 9 && !this.capture) { this.setDevice('pad'); this.onPause(); } else if (!this.enabled && !this.capture) { this.setDevice('pad'); this.onMenu(i); } else this.press(`Pad${i}`);
+      }
+    });
+    const flip = this.settings.swapSticks;
+    const read = (ix: number, iy: number): [number, number] => {
+      const x = pad.axes[ix] ?? 0, y = pad.axes[iy] ?? 0, m = Math.hypot(x, y), dead = 0.13;
+      if (m < dead) return [0, 0];
+      const k = clamp01((m - dead) / (0.96 - dead)) / m;
+      return [x * k, y * k];
+    };
+    const [lx, ly] = read(flip ? 2 : 0, flip ? 3 : 1), [rx, ry] = read(flip ? 0 : 2, flip ? 1 : 3);
+    const s = this.stick;
+    s.lx = lx; s.ly = ly; s.x = rx; s.y = ry;
+    if (Math.hypot(lx, ly, rx, ry) > 0.2) this.setDevice('pad');
+    if (!this.enabled) {
+      // The stick walks through menus, repeating while held.
+      this.menuWait = Math.abs(ly) < 0.5 ? 0 : this.menuWait - dt;
+      if (Math.abs(ly) >= 0.5 && this.menuWait <= 0) { this.menuWait = 0.24; this.onMenu(ly > 0 ? 13 : 12); }
+      return;
+    }
+    if (Math.hypot(lx, ly) < 0.35) this.padSprint = false;
+    // Fine control near the centre, fast turns at the rim.
+    const m = Math.hypot(rx, ry);
+    if (m > 0) {
+      const curve = m ** 0.9 * (0.35 + 0.65 * m);
+      const k = (curve / m) * dt * this.settings.padSensitivity * this.scale() * this.look.friction;
+      this.pendingYaw -= rx * k * 235 * DEG;
+      this.pendingPitch -= ry * k * 150 * DEG * (this.settings.invertY ? -1 : 1);
+    }
+  }
+
+  /** Hands one tick's worth of input to the simulation. All waiting look movement goes along. */
+  take(): InputCommand {
+    const c = emptyCommand();
+    const st = this.settings;
+    c.moveX = clamp((this.holds('right') ? 1 : 0) - (this.holds('left') ? 1 : 0) + this.stick.lx, -1, 1);
+    c.moveY = clamp((this.holds('forward') ? 1 : 0) - (this.holds('back') ? 1 : 0) - this.stick.ly, -1, 1);
+    for (const [a, bit] of HELD) {
+      let on = this.holds(a) || this.latched.has(a);
+      if (a === 'aim' && st.toggleAim) on = this.toggled.aim;
+      if (a === 'crouch' && st.toggleCrouch) on = this.toggled.crouch;
+      if (a === 'sprint') on = (st.toggleSprint ? this.toggled.sprint : on) || this.padSprint;
+      if (on) c.buttons |= bit;
+    }
+    if (st.toggleSprint && Math.hypot(c.moveX, c.moveY) < 0.1) this.toggled.sprint = false;
+    c.buttons &= ~this.repress;
+    const again = this.repress;
+    this.repress = 0;
+    this.sent = c.buttons;
+    this.latched.clear();
+    if (again) for (const [a, bit] of HELD) if (again & bit) this.latched.add(a);
+    this.fresh = again !== 0;
+    c.slot = this.slot;
+    this.slot = -1;
+    c.lookYaw = this.pendingYaw;
+    c.lookPitch = this.pendingPitch;
+    this.pendingYaw = this.pendingPitch = 0;
+    return c;
+  }
+}
+
+export const zoomRatio = (fov: number, aimFov: number): number => Math.tan((aimFov * DEG) / 2) / Math.tan((fov * DEG) / 2);
+export const PITCH_LIMIT = BALANCE.camera.pitchLimitDeg * DEG;

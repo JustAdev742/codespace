@@ -188,7 +188,7 @@ export function buildYard(): Level {
     inkLevel: 0,
     terrain,
     pieces: b.pieces,
-    spawn: { x: 0, y: GROUND + 0.1, z: 9, yaw: 0 },
+    spawn: { x: 1.6, y: GROUND + 0.1, z: 3.4, yaw: 0 },
     surfaceAt: yardSurface,
     heightAt: yardHeight,
   };

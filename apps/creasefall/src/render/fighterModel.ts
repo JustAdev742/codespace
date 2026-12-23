@@ -10,8 +10,9 @@ export const Part = {
   packL: 13, packR: 14, scarf0: 15, scarf1: 16, scarf2: 17,
   wingL: 18, wingR: 19, keel: 20,
   sheet: 21, flapN: 22, flapE: 23, flapS: 24, flapW: 25,
+  badge: 26,
 } as const;
-export const PART_COUNT = 26;
+export const PART_COUNT = 27;
 
 /** Joint layout in metres, standing, facing -Z. */
 export const BODY = {
@@ -20,7 +21,7 @@ export const BODY = {
 };
 
 /** Colour slots. */
-export const Slot = { own: 0, main: 1, second: 2, trim: 3, dark: 4, mark: 5 } as const;
+export const Slot = { own: 0, main: 1, second: 2, trim: 3, dark: 4 } as const;
 
 const grey = (k: number): Rgb => [k, k, k];
 
@@ -63,15 +64,14 @@ export function fighterShape(): PaperMesh {
     if (s === 1) m.tri(side, mid, top, grey(1)); else m.tri(top, side, mid, grey(1));
     m.tri(top, mid, neck, grey(0.95)).tri(mid, low, neck, grey(0.9)).tri(mid, side, low, grey(0.97));
   }
-  // A ring target, seen only on figures whose mark colour differs from their paper.
-  part(Part.torso, Slot.mark);
-  for (const [r0, r1] of [[0.034, 0], [0.075, 0.055], [0.115, 0.096]] as const) {
-    const n = 14;
-    for (let i = 0; i < n; i++) {
-      const p = (r: number, k: number): P3 => { const a = (k / n) * Math.PI * 2; return [Math.cos(a) * r, 0.3 + Math.sin(a) * r, 0.139 + 0.012]; };
-      if (r1 === 0) m.tri([0, 0.3, 0.151], p(r0, i), p(r0, i + 1), grey(1), 0);
-      else m.quad(p(r0, i), p(r0, i + 1), p(r1, i + 1), p(r1, i), grey(1));
-    }
+  // A ring target pinned to the chest of practice figures.
+  part(Part.badge, Slot.own);
+  const n0 = 16;
+  const rim = (r: number, k: number, z: number): P3 => { const a = (k / n0) * Math.PI * 2; return [Math.cos(a) * r, 0.31 + Math.sin(a) * r, z]; };
+  for (let i = 0; i < n0; i++) {
+    m.tri([0, 0.31, -0.178], rim(0.13, i + 1, -0.17), rim(0.13, i, -0.17), PAPER.milk, 2);
+    m.quad(rim(0.108, i, -0.18), rim(0.084, i, -0.18), rim(0.084, i + 1, -0.18), rim(0.108, i + 1, -0.18), PAPER.slate);
+    m.tri([0, 0.31, -0.185], rim(0.045, i + 1, -0.183), rim(0.045, i, -0.183), PAPER.slate, 0);
   }
 
   // Head: a folded hood with a dark face and a tall crest.
@@ -105,6 +105,18 @@ export function fighterShape(): PaperMesh {
   for (const s of [1, -1]) {
     const w: P3 = [s * 0.042, 0.315, 0.02];
     if (s === 1) m.tri(f0, tip, w, grey(1)).tri(w, tip, back, grey(0.92)); else m.tri(f0, w, tip, grey(0.97)).tri(w, back, tip, grey(0.9));
+  }
+
+  // The hood's folded tail: two leaves meeting in a ridge down the back of the head.
+  for (const s of [1, -1]) {
+    const top: P3 = [0, 0.315, 0.12], side: P3 = [s * 0.125, 0.2, 0.09], low: P3 = [s * 0.055, -0.045, 0.165], ridge: P3 = [0, 0.13, 0.205];
+    const leaf = (slot: number, p: P3, r: P3, t: P3, k: number) => {
+      m.currentSlot = slot;
+      if (s === 1) m.tri(p, t, r, grey(k)).tri(p, r, t, grey(k * 0.75)); else m.tri(p, r, t, grey(k * 0.97)).tri(p, t, r, grey(k * 0.75));
+    };
+    leaf(Slot.second, top, side, ridge, 1);
+    leaf(Slot.main, ridge, side, low, 0.96);
+    leaf(Slot.trim, ridge, low, [0, -0.02, 0.215], 1);
   }
 
   // Limbs: twisted square tubes, so every facet is a triangle.
@@ -198,12 +210,12 @@ export function fighterShape(): PaperMesh {
   return m;
 }
 
-export interface FighterColours { main: Rgb; second: Rgb; trim: Rgb; dark: Rgb; mark: Rgb }
+export interface FighterColours { main: Rgb; second: Rgb; trim: Rgb; dark: Rgb }
 
-const outfit = (main: Rgb, second: Rgb, trim: Rgb, mark: Rgb = main): FighterColours => ({ main, second, trim, dark: PAPER.ink, mark });
+const outfit = (main: Rgb, second: Rgb, trim: Rgb): FighterColours => ({ main, second, trim, dark: PAPER.ink });
 
 export const OUTFITS = {
   player: outfit(PAPER.milk, PAPER.slate, PAPER.coral),
-  dummy: outfit(PAPER.oat, PAPER.kraft, PAPER.umber, PAPER.slate),
+  dummy: outfit(PAPER.oat, PAPER.kraft, PAPER.umber),
   sparrer: outfit(PAPER.slate, shade(PAPER.dusk, 0.92), PAPER.butter),
 } as const;

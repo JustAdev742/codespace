@@ -76,6 +76,8 @@ export interface PaperOptions {
   fade?: Node;
   /** Added to the surface, for hit flashes. */
   flash?: Node;
+  /** Adds shine on top of what the mesh asks for. */
+  gloss?: Node;
   creaseWidth?: number;
   /** Long straight creases across level ground, where the mesh is tagged for them. */
   mapFolds?: boolean;
@@ -92,7 +94,7 @@ export function paperMaterial(world: PaperWorld, o: PaperOptions = {}): PaperMat
 
   const fibre = attribute('fibre', 'vec4') as Node;
   const thin = varying(fibre.x) as Node;
-  const gloss = varying(fibre.y) as Node;
+  const gloss = (o.gloss ? max(varying(fibre.y) as Node, o.gloss) : varying(fibre.y)) as Node;
   const glow = varying(fibre.z) as Node;
   const ao = varying(fibre.w) as Node;
   const edge = varying(attribute('edge', 'vec3')) as Node;

@@ -1,0 +1,103 @@
+import type { Fighter } from '../sim/fighter.ts';
+import type { SimEvent } from '../sim/types.ts';
+import type { Action, Records, Settings } from '../game/settings.ts';
+import { inputName, saveRecords } from '../game/settings.ts';
+import { h, replay } from './dom.ts';
+
+interface Lesson {
+  id: string;
+  title: string;
+  /** Words with {action} placeholders, filled with whatever the player has bound. */
+  text: string;
+  pad?: string;
+  done(ev: SimEvent | null, f: Fighter, dt: number, memo: { t: number }): boolean;
+}
+
+const LESSONS: readonly Lesson[] = [
+  { id: 'walk', title: 'Stretch your legs', text: '{forward} {left} {back} {right} to walk. The mouse looks around.', pad: 'Left stick to walk. Right stick to look around.',
+    done: (_, f, dt, m) => (m.t += Math.hypot(f.vel.x, f.vel.z) * dt) > 5 },
+  { id: 'shoot', title: 'Shoot a practice figure', text: '{fire} fires. Hold {aim} first for a steadier shot. They wait beyond the counters.',
+    done: (ev, f) => ev?.type === 'damage' && ev.source === f.id && ev.target !== f.id },
+  { id: 'swap', title: 'Try another weapon', text: '{slot1} to {slot5} or the wheel. Each has its own range and kick.', pad: '{prev} and {next} change weapons. Each has its own range and kick.',
+    done: (ev, f) => ev?.type === 'equip' && ev.fighter === f.id },
+  { id: 'reload', title: 'Reload before you need to', text: '{reload} reloads.',
+    done: (ev, f) => ev?.type === 'reload' && ev.fighter === f.id && (ev.phase === 'start') },
+  { id: 'slide', title: 'Slide', text: 'Hold {sprint} to sprint, then press {crouch}. You keep your speed and make a small target.', pad: 'Click {sprint} to sprint, then press {crouch}. You keep your speed and make a small target.',
+    done: (ev, f) => ev?.type === 'slide' && ev.fighter === f.id },
+  { id: 'climb', title: 'Climb', text: 'Run at a wall and press {jump}. Anything you can reach, you can pull yourself onto.',
+    done: (ev, f) => ev?.type === 'mantle' && ev.fighter === f.id },
+  { id: 'plane', title: 'Fold into a plane', text: 'Take the spindle stairs behind the plaza, jump off, and press {jump} again in the air.',
+    done: (ev, f) => ev?.type === 'glide' && ev.fighter === f.id && ev.open },
+  { id: 'use', title: 'Ring the bell', text: '{interact} uses things. The desk bell by the counters starts a 45 second drill.',
+    done: (ev, f) => ev?.type === 'interact' && ev.fighter === f.id },
+];
+
+/** One index card at a time. It waits for the thing to be done, not for a button that says "next". */
+export class Lessons {
+  readonly root: HTMLElement;
+  private readonly title = h('h2');
+  private readonly text = h('p');
+  private readonly pips = h('div', { class: 'pips' });
+  private readonly settings: Settings;
+  private readonly records: Records;
+  private current: Lesson | null = null;
+  private memo = { t: 0 };
+  private leave = 0;
+  private device: 'keys' | 'pad' = 'keys';
+
+  constructor(settings: Settings, records: Records) {
+    this.settings = settings; this.records = records;
+    this.root = h('section', { class: 'lesson sheet', 'aria-live': 'polite' }, this.title, this.text, this.pips);
+    this.advance();
+  }
+
+  get active(): string | null { return this.current?.id ?? null; }
+
+  reset(): void { this.records.lessons = []; saveRecords(this.records); this.leave = 0; this.advance(); }
+
+  private advance(): void {
+    this.current = LESSONS.find((l) => !this.records.lessons.includes(l.id)) ?? null;
+    this.memo = { t: 0 };
+    this.render(this.device);
+    this.root.classList.remove('done');
+    if (this.current) replay(this.root, 'deal');
+  }
+
+  /** Rewrites the card; call when bindings or the input device change. */
+  render(device: 'keys' | 'pad'): void {
+    this.device = device;
+    const l = this.current;
+    this.root.hidden = !l || !this.settings.lessons;
+    if (!l) return;
+    this.title.textContent = l.title;
+    this.text.replaceChildren();
+    const words = device === 'pad' && l.pad ? l.pad : l.text;
+    for (const part of words.split(/(\{\w+\})/)) {
+      if (!part.startsWith('{')) { this.text.append(part); continue; }
+      const b = this.settings.bindings[part.slice(1, -1) as Action];
+      this.text.append(h('kbd', {}, inputName(device === 'pad' ? b[2] : b[0] || b[1]) || 'Not set'));
+    }
+    this.pips.replaceChildren(...LESSONS.map((x) => h('i', { class: this.records.lessons.includes(x.id) ? 'full' : x === l ? 'now' : '' })));
+    this.pips.setAttribute('aria-label', `Lesson ${LESSONS.indexOf(l) + 1} of ${LESSONS.length}`);
+    this.pips.setAttribute('role', 'img');
+  }
+
+  handle(ev: SimEvent | null, f: Fighter, dt = 0): void {
+    const l = this.current;
+    if (!l || !this.settings.lessons || this.leave > 0) return;
+    // A later lesson done early counts too.
+    for (const x of LESSONS) {
+      if (x !== l && ev && !this.records.lessons.includes(x.id) && x.done(ev, f, dt, { t: 0 })) this.records.lessons.push(x.id);
+    }
+    if (!l.done(ev, f, dt, this.memo)) return;
+    this.records.lessons.push(l.id);
+    saveRecords(this.records);
+    this.root.classList.add('done');
+    this.leave = 1.1;
+  }
+
+  update(f: Fighter, dt: number): void {
+    if (this.leave > 0) { this.leave -= dt; if (this.leave <= 0) this.advance(); return; }
+    this.handle(null, f, dt);
+  }
+}
