@@ -93,14 +93,14 @@ struct Builder {
     const TireDef t = m.tires[i]; const int ti = i; const int bushes = m.bushes.n;
     bool single = a.track <= 0.01f;                                     // motorcycle wheel
     int perSide = a.dual ? 2 : 1, wheels = single ? 1 : 2 * perSide;
-    float scale = t.R0 / 0.316f, Fz = gross[i] / (wheels), side = t.R0 - t.rimR;
-    float defl = Fz / (t.k1 + 0.5f * t.k2 * 0.02f), R = t.R0 - defl;
+    float scale = t.R0 / 0.316f, Fz = axleLoad[i] / (wheels);
+    const float R = t.R0 - tireSinks(t, Fz);                            // hub height at which the tires carry the vehicle
     float rimMass = 9.5f * fpow(t.rimR / 0.216f, 2) * (0.5f + 0.5f * t.width / 0.225f), hub = 15 * fpow(scale, 2) * (a.brakes ? 1.0f : 0.7f);
     if (s.style == kMotorcycle) { rimMass = 4.5f; hub = 7; }
     if (s.style == kKartBody) { rimMass = 1.2f; hub = 1.5f; }
     float wm = (t.mass + rimMass) , cm = wm * perSide + hub;
     float J = t.mass * sq(0.88f * t.R0) + rimMass * 0.62f * sq(t.rimR) + (s.style == kMotorcycle || s.style == kKartBody ? 0.01f : 0.09f * fpow(scale, 4));
-    float Jd = 0.5f * J + 0.01f; (void)side;
+    float Jd = 0.5f * J + 0.01f;
     bool solid = a.susp == kSolidLinks || a.susp == kLeaf;
     float msc = maxf(gross[i] / kGravity / (single ? 1 : 2) - cm, 10.0f);           // sprung mass per side
     float kw = sq(2 * kPi * a.frequency) * msc, cw = 2 * a.damping * std::sqrt(kw * msc);
@@ -340,11 +340,11 @@ struct Builder {
     if (s.style == kPickup || s.style == kSuv) d.slipPeak += 0.01f;
     for (int i = 0; i < b.gears; ++i) d.ratio[i] = b.ratio[i];
     if (s.style == kTruck) {                                 // pulls away in the highest gear that still moves a full load with a quarter of its weight
-      const float load = (s.mass + 2.5f * s.hitch.load) * kGravity; d.skipGears = 1; for (int i = 1; i < b.gears && s.torque * b.ratio[i] * s.final / R > 0.25f * load; ++i) d.startGear = i + 1;
+      const float load = (s.mass + 2.5f * s.hitch.load) * kGravity; d.skipGears = 1; for (int i = 1; i < b.gears && s.torque * b.ratio[i] * fin / R > 0.25f * load; ++i) d.startGear = i + 1;
     }
-    d.rider = s.style == kMotorcycle; d.cgHeight = s.cgHeight; d.mass = s.mass; d.final = s.final; d.rake = s.rake * kPi / 180; d.front = s.front; d.torque = s.torque; d.clutchCap = b.clutchCap;
+    d.rider = s.style == kMotorcycle; d.cgHeight = s.cgHeight; d.mass = s.mass; d.final = fin; d.rake = s.rake * kPi / 180; d.front = s.front; d.torque = s.torque; d.clutchCap = b.clutchCap;
     if (d.rider) { const double L = s.wheelbase; double spin = 0; for (const WheelDef& w : m.wheels) spin += w.J / m.tires[w.tire].R0; trainRider(d, {s.mass, s.cgHeight, (1 - s.front) * L, s.front * L, m.inertia.c0.x + 4.0, m.inertia.c2.z + 0.25 * L * L * 40, spin}); }
-    if (d.rider) d.launchGrip = clampf(1.0f * s.mass * kGravity * minf(s.front * s.wheelbase / s.cgHeight, 1.1f) * R / (s.final * b.ratio[0] * b.clutchCap), 0.1f, 0.9f);
+    if (d.rider) d.launchGrip = clampf(1.0f * s.mass * kGravity * minf(s.front * s.wheelbase / s.cgHeight, 1.1f) * R / (fin * b.ratio[0] * b.clutchCap), 0.1f, 0.9f);
   }
 
   void brakes() {
@@ -361,6 +361,12 @@ struct Builder {
       w.brakeMax = s.decel * (many ? all : s.mass * kGravity) * R * share;
       w.handbrakeMax = s.axle[w.axle].handbrake ? 1.5f * gross[w.axle] / (s.axle[w.axle].dual ? 4 : 2) * R : 0;
     }
+  }
+  // Discs and drums weigh about 1.5 % of a car and 1 % of a loaded truck, shared out by torque; iron takes 500 J/(kg K).
+  void brakeHeat() {
+    float heat[kMaxWheels] = {}, all = 0; for (int i = 0; i < s.axles; ++i) all += gross[i]; const float perKg = 500 * 0.015f * fpow(maxf(all / kGravity, 50.0f) / 1500, -0.15f);
+    for (int i = 0; i < m.wheels.n; ++i) heat[i] = perKg * m.wheels[i].brakeMax / (s.decel * kGravity * m.tires[m.wheels[i].tire].R0);
+    m.power.setBrakes(heat);
   }
 };
 }  // namespace
@@ -379,7 +385,7 @@ bool generateModel(const Spec& s, Model& m, ErrorList& e) {
   b.chassis();
   if (m.mass < 0.25f * s.mass) e.add("mass: %g kg leaves only %g kg for the body after wheels and axles; raise mass or use smaller tires", s.mass, m.mass);
   if (e.count) return false;
-  b.drivetrain(); b.brakes(); o.brakes();
+  b.drivetrain(); b.brakes(); o.brakes(); b.brakeHeat();
   if (!generateFrame(s, m, e)) return false;
   o.end(); if (e.count) return false;
   findModes(m);

@@ -9,6 +9,13 @@ static const float gShape[8] = {0.0638372f, 0.1307246f, 0.1512126f, 0.1542256f, 
 
 static constexpr float kMakeGood = 0.1f;                     // [m/s], see TireState::skip
 
+float tireSinks(const TireDef& d, float load) {
+  const float y = d.width * 0.31f, drop = d.crown - std::sqrt(maxf(sq(d.crown) - sq(y), 0.0f)), rim = d.R0 - d.rimR - 0.022f;      // the outer ribs meet the ground later
+  const auto rib = [&](float z) { return z <= 0 ? 0.0f : z * (d.k1 + d.k2 * z) / 3 + maxf(z - rim, 0.0f) * 1.0e6f; };
+  float lo = 0, hi = d.R0 - d.rimR; for (int i = 0; i < 30; ++i) { const float z = 0.5f * (lo + hi); (rib(z) + 2 * rib(z - drop) < load ? lo : hi) = z; }
+  return 0.5f * (lo + hi);
+}
+
 void tireInit(const TireDef& d, TireState& s, float ambient) {
   s = TireState{};
   for (int r = 0; r < 3; ++r) s.Tsurf[r] = ambient + 25;   // rolled out of a garage, not stone cold

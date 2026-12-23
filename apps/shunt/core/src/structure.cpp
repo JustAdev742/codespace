@@ -110,7 +110,7 @@ void Structure::limit(float h, const Hung* hung, int nHung, Hanger* hanger, int 
   // Here the carriers count as well, with their struts drawn out as far as they go.
   const auto im = [&](int i) { return 1 / (i < nodes.n ? nodes[i].m : hung[i - nodes.n].m); };
   const auto J = [&](int i) { return i < nodes.n ? v3{nodes[i].J, nodes[i].J, nodes[i].J} : hung[i - nodes.n].J; }; const auto ij = [&](int i) { const v3 I = J(i); return 1 / minf(I.x, minf(I.y, I.z)); };
-  Array<Pull> pull(nodes.al); Array<float> size(nodes.al); pull.resize(nb); size.resize(nb);
+  Array<Pull> pull(nodes.al); Array<float> size(nodes.al), less(nodes.al); pull.resize(nb); size.resize(nb); less.resize(nb);
   for (int pass = 0; pass < 200; ++pass) {
     for (Pull& p : pull) p = Pull{}; bool done = true;
     for (const BeamDef& d : beams) { const v3 c = nodes[d.b].x - nodes[d.a].x; const float iL = 1 / len(c); addPulls(pull[d.a], pull[d.b], d.k, 1, c * iL, iL); }
@@ -119,7 +119,16 @@ void Structure::limit(float h, const Hung* hung, int nHung, Hanger* hanger, int 
       for (int e = 0; e < 2; ++e) { const int b = e ? g.b : g.a; const v3 a = g.turns ? g.d : cross(e ? (len2(far) > len2(g.rb) ? far : g.rb) : g.ra, g.d), I = J(b); addSpring(pull[b], g.turns ? none : g.d, a, g.k, im(b), ij(b), a.x * a.x / I.x + a.y * a.y / I.y + a.z * a.z / I.z); }
     }
     for (int i = 0; i < nb; ++i) size[i] = topOf(pull[i], im(i), ij(i));
-    const auto keep = [&](int a, int b) { const float q = 0.995f * sq(kStable / h) / (size[a] + size[b]); if (q >= 0.995f) return 1.0f; done = false; return q; };
+    // Where the two ends of a member want too much together, everything at the end that wants more gives way, and at the other end in
+    // proportion. (Softening only the member between them would take it down to nothing while the others keep their stiffness.)
+    for (float& q : less) q = 1;
+    const auto judge = [&](int a, int b) {
+      const float q = 0.995f * sq(kStable / h) / (size[a] + size[b]), top = maxf(size[a], size[b]); if (q >= 0.995f) return; done = false;
+      less[a] = minf(less[a], 1 - (1 - q) * size[a] / top); less[b] = minf(less[b], 1 - (1 - q) * size[b] / top);
+    };
+    for (const BeamDef& d : beams) judge(d.a, d.b);
+    for (int i = 0; i < nHanger; ++i) judge(hanger[i].a, hanger[i].b);
+    const auto keep = [&](int a, int b) { return minf(less[a], less[b]); };
     for (BeamDef& d : beams) { const float q = keep(d.a, d.b); BeamStiffness& k = d.k; k.a *= q; k.t *= q; k.ya *= q; k.yb *= q; k.yc *= q; k.za *= q; k.zb *= q; k.zc *= q; }
     for (int i = 0; i < nHanger; ++i) hanger[i].k *= keep(hanger[i].a, hanger[i].b);
     if (done) break;

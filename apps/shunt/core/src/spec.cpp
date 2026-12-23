@@ -116,7 +116,13 @@ bool parseSpec(const Allocator& al, const char* js, size_t len, Spec& s, ErrorLi
       float T = 0, P = 0; for (int i = 0; i < s.curveN; ++i) { T = maxf(T, s.curve[i][1]); P = maxf(P, s.curve[i][1] * s.curve[i][0] * (kPi / 30)); }
       if (j.find(o, "torque") < 0) s.torque = maxf(T, 5.0f); if (j.find(o, "power") < 0) s.power = maxf(P, 1e3f); if (j.find(o, "redline") < 0) s.redline = clampf(s.curve[s.curveN - 1][0], 1000, 25000);
     }
-    d.flag("turbo", s.turbo); d.choice("layout", s.transverse, kLayout, N(kLayout)); d.choice("position", s.position, kPos, N(kPos));
+    d.flag("turbo", s.turbo);
+    if (o >= 0 && s.engineKind && !s.curveN) {                   // peak power comes shortly before the redline, where the torque has to be enough for it
+      const float wp = s.redline * (kPi / 30) * (s.diesel ? 0.88f : 0.90f), typical = s.engineKind == 2 ? 2.5f : s.diesel ? 1.35f : s.turbo ? 1.3f : 1.12f; const bool P = j.find(o, "power") >= 0, T = j.find(o, "torque") >= 0;
+      if (P && !T) s.torque = typical * s.power / wp; else if (T && !P) s.power = s.torque * wp / typical;
+      else if (P && T && s.torque * wp < 0.97f * s.power) e.add("engine.torque: %.0f Nm cannot make %.0f kW below the redline of %.0f rpm; give at least %.0f Nm, a redline of at least %.0f rpm, or leave torque out", s.torque, s.power / 1000, s.redline, std::ceil(s.power / wp), std::ceil(s.redline * s.power / (s.torque * wp) / 100) * 100);
+    }
+    d.choice("layout", s.transverse, kLayout, N(kLayout)); d.choice("position", s.position, kPos, N(kPos));
     d.num("battery", s.battery, 0, 400, "kWh", 3.6e6f); d.num("hybridPower", s.hybridPower, 0, 1000, "kW", 1000); d.finish();
   }
   if (r.wants(o = r.object("gearbox"))) {

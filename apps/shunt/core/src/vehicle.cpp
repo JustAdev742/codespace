@@ -142,6 +142,12 @@ void settleModel(Model& M) {
       v3 pa = c.attachPoint(S.a), pb = c.attachPoint(S.b);
       float e = S.rest - len(pb - pa); S.free += e * 0.95f; worst = maxf(worst, absf(e));
     }
+    // A kart has no springs to set, and its frame twists under a driver on one side and an engine on the other. Its hubs are shimmed
+    // until both diagonals carry the same, as a mechanic does on four scales: the kart then brakes and pulls in a straight line.
+    if (!M.struts.n && M.wheels.n == 4 && M.wheels[0].side * M.wheels[1].side < 0 && M.wheels[2].side * M.wheels[3].side < 0) {
+      float cross = 0, k = 0; for (int i = 0; i < 4; ++i) { cross += c.s->tel.Fz[i] * M.wheels[i].side * (i < 2 ? 1.0f : -1.0f); k += M.tires[M.wheels[i].tire].k1; }
+      const float shim = 0.7f * cross / k; for (int i = 0; i < 2; ++i) M.wheels[i].r.z += shim * M.wheels[i].side; worst = maxf(worst, absf(shim));
+    }
     if (worst < 2e-4f) break;
   }
 }

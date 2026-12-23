@@ -29,11 +29,18 @@ float Powertrain::engineTorque(const PowertrainState& s, float w, float thr, flo
   return t0;
 }
 
+// A bigger disc has more surface, but less for its mass: surface goes with mass^(2/3).
+void Powertrain::setBrakes(const float* heat) {
+  for (int i = 0; i < nWheels; ++i) disc[i] = 0;
+  for (int i = 0; i < nWheels; ++i) disc[twin[i] < 0 ? i : twin[i]] += heat[i];
+  for (int i = 0; i < nWheels; ++i) { if (disc[i] < 200) disc[i] = 200; cool[i] = fpow(disc[i] / 4200, -1.0f / 3) / 4200; }
+}
+
 void Powertrain::build(const PowertrainDef& d, int wheels, const float* wheelJ, const int8_t* twins) {
   *this = Powertrain{};
   def = d; nWheels = wheels;
   for (int i = 0; i < 8; ++i) cage[i] = motorNode[i] = cDiff[i] = cLsd[i] = cProp[i] = -1;
-  for (int i = 0; i < wheels; ++i) { node[i].J = wheelJ[i]; twin[i] = twins ? twins[i] : -1; disc[i] = 4200; }
+  for (int i = 0; i < wheels; ++i) { node[i].J = wheelJ[i]; twin[i] = twins ? twins[i] : -1; disc[i] = 4200; cool[i] = 1 / 4200.0f; }
   for (int i = 0; i < wheels; ++i) if (twin[i] >= 0) { node[twin[i]].J += node[i].J; node[i].J = 0; }        // one rotor
   nNodes = wheels;
   auto addNode = [&](float J, v3 ax) { node[nNodes].J = J; node[nNodes].axis = ax; return nNodes++; };
@@ -276,7 +283,7 @@ double Powertrain::follow(PowertrainState& s, const Housings& H, const float* w0
 
 void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLoad* wl, float dt, float air, float ambient,
                       Housings& H, float& power, double* heat) const {
-  const double wound = heat ? twistEnergy(s) : 0; float held[kMaxWheels]; const auto twist = [&](int c) { return 0.5f * stiffness(s, c) * sq(s.cs[c].th); }; for (int i = 0; i < nWheels; ++i) held[i] = twist(cBrake[i]);
+  const double wound = heat ? twistEnergy(s) : 0; float held[kMaxWheels]; const auto twist = [&](int c) { return 0.5f * stiffness(s, c) * sq(s.cs[c].th); }; for (int i = 0; i < nWheels; ++i) held[i] = twin[i] < 0 ? twist(cBrake[i]) : 0;
   float T[kMaxDriveNodes] = {}, slope[kMaxDriveNodes] = {}, cap[kMaxCouplings], ratioA[kMaxCouplings] = {}, tau[kMaxCouplings] = {};
   for (int c = 0; c < nCoup; ++c) cap[c] = coup[c].cap;
   for (int i = 0; i < nWheels; ++i) {
@@ -472,7 +479,7 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
       const AxleDrive& a = def.axle[q.axle]; snap |= 1u << (a.right >= 0 && absf(T[a.right]) > absf(T[a.left]) ? a.right : a.left);
     }
   }
-  for (int i = 0; i < nWheels; ++i) if (twin[i] >= 0) s.brakeTemp[i] = s.brakeTemp[twin[i]]; else s.brakeTemp[i] -= (12.0f + 3.2f * std::sqrt(maxf(air, 0.0f)) * 4) * 0.42f * (s.brakeTemp[i] - ambient) * dt / 4200.0f;    // the surface grows with the mass
+  for (int i = 0; i < nWheels; ++i) if (twin[i] >= 0) s.brakeTemp[i] = s.brakeTemp[twin[i]]; else s.brakeTemp[i] -= (12.0f + 3.2f * std::sqrt(maxf(air, 0.0f)) * 4) * 0.42f * (s.brakeTemp[i] - ambient) * dt * cool[i];
   for (int i = 0; i < def.axles; ++i) if (cDiff[i] >= 0) {                     // twist in a shaft that has just broken is gone
     const uint32_t both = 1u << def.axle[i].left | (def.axle[i].right >= 0 ? 1u << def.axle[i].right : 0u); if (snap & both) s.cs[cDiff[i]].th = 0;
   }

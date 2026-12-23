@@ -30,10 +30,10 @@ std::string anyCar(Rand& r) {
   const char* const engine[] = {"petrol", "diesel", "electric"}; const char* const box[] = {"manual", "automatic", "dual-clutch", "cvt"}; const char* const drive[] = {"fwd", "rwd", "awd"}; const char* const diff[] = {"open", "clutch", "helical", "viscous", "locked", "active"}; const char* const centre[] = {"rigid", "open", "clutch", "viscous"};
   char b[1600]; const float L = r.in(3.4f, 5.6f), wb = L * r.in(0.54f, 0.64f), fo = (L - wb) * r.in(0.35f, 0.55f), H = r.in(1.25f, 1.95f), m = r.in(750, 2900); const char* t = r.pick(tire); const float power = m * r.in(0.04f, 0.28f);
   auto axle = [&](char* o, size_t n, const char* s) { std::snprintf(o, n, R"("suspension": "%s", "frequency": %.2f, "damping": %.2f, "bump": %.3f, "droop": %.3f, "camber": %.1f, "toe": %.2f, "tire": "%s", "compound": "%s", "pressure": %.0f)", s, r.in(1.0f, 3.0f), r.in(0.1f, 0.8f), r.in(0.04f, 0.18f), r.in(0.04f, 0.18f), r.in(-3, 1), r.in(-0.4f, 0.4f), t, r.pick(comp), r.in(120, 330)); };
-  char f[500], g[500]; axle(f, sizeof f, susp[r.of(3)]); axle(g, sizeof g, susp[r.of(7)]);
+  const char* const kind = r.pick(engine); char f[500], g[500]; axle(f, sizeof f, susp[r.of(3)]); axle(g, sizeof g, susp[r.of(7)]);
   std::snprintf(b, sizeof b, R"({ "style": "%s", "mass": %.0f, "dimensions": { "length": %.2f, "width": %.2f, "height": %.2f, "wheelbase": %.2f, "frontOverhang": %.2f, "clearance": %.2f }, "weight": { "front": %.2f, "cgHeight": %.2f }, "front": { %s }, "rear": { %s },
     "engine": { "type": "%s", "power": %.0f, "torque": %.0f, "turbo": %s, "layout": "%s", "hybridPower": %.0f }, "gearbox": { "type": "%s" }, "drive": "%s", "differentials": { "front": "%s", "rear": "%s", "centre": "%s" } })",
-    r.pick(style), m, L, r.in(1.55f, 2.05f), H, wb, fo, r.in(0.10f, 0.28f), r.in(0.42f, 0.64f), H * r.in(0.32f, 0.42f), f, g, r.pick(engine), power, power * r.in(1.4f, 3), r.one(2) ? "true" : "false", r.one(2) ? "transverse" : "longitudinal", r.one(5) ? 60.0f : 0.0f, r.pick(box), r.pick(drive), r.pick(diff), r.pick(diff), r.pick(centre));
+    r.pick(style), m, L, r.in(1.55f, 2.05f), H, wb, fo, r.in(0.10f, 0.28f), r.in(0.42f, 0.64f), H * r.in(0.32f, 0.42f), f, g, kind, power, power * maxf(r.in(1.4f, 3), *kind == 'd' ? 2.4f : 1.7f), r.one(2) ? "true" : "false", r.one(2) ? "transverse" : "longitudinal", r.one(5) ? 60.0f : 0.0f, r.pick(box), r.pick(drive), r.pick(diff), r.pick(diff), r.pick(centre));
   return b;
 }
 

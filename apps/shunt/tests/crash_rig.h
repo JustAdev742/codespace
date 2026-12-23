@@ -22,7 +22,8 @@ inline std::vector<double> cfc60(std::vector<double> x, double dt) {
 }
 
 struct Barrier {
-  float crush = 0, crushTime = 0, nearly = 0, peak = 0, peakTime = 0, rebound = 0; double error = 0, lost = 0;       // m, s, g, s, share of the speed; energy books against what was there [share], [J]
+  float crush = 0, crushTime = 0, nearly = 0, stopped = 0, peak = 0, peakTime = 0, rebound = 0; double error = 0, lost = 0;       // m, s, g, s, share of the speed; energy books against what was there [share], [J]
+  // `stopped` is when 2 % of the speed are left, which is where laboratories read the time of zero velocity.
   // Rolls `car` straight into a rigid wall. Decelerations are those of the passenger cell. `nearly` is when it has crushed by 98 % of
   // the most: the cell creeps over that flat crest, so that the time of the crest itself is a matter of millimetres.
   Barrier() = default;
@@ -33,7 +34,7 @@ struct Barrier {
     const double E0 = booked(r.car, r.w); std::vector<double> a; std::vector<float> way; const float dt = r.dt; float v = r.car.s->chassis().v.x, slowest = v; double hit = -1;
     const double K0 = r.car.kinetic();
     for (int i = 0; i < (int)((seconds + 0.03f) / dt); ++i) {
-      r.step(); const float now = r.car.s->chassis().v.x; a.push_back((v - now) / dt / kGravity); v = now; slowest = minf(slowest, v); const float in = (float)r.pos().x + nose - X; if (in > 0 && hit < 0) hit = i * dt;
+      r.step(); const float now = r.car.s->chassis().v.x; a.push_back((v - now) / dt / kGravity); v = now; slowest = minf(slowest, v); if (!stopped && hit >= 0 && v < 0.02f * kmh / 3.6f) stopped = (float)(i * dt - hit); const float in = (float)r.pos().x + nose - X; if (in > 0 && hit < 0) hit = i * dt;
       way.push_back(in); if (in > crush) { crush = in; crushTime = (float)(i * dt - hit); }
     }
     for (size_t i = 0; i < way.size(); ++i) if (way[i] > 0.98f * crush) { nearly = (float)(i * dt - hit); break; }

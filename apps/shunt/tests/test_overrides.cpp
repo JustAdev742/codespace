@@ -16,7 +16,7 @@ uint64_t fate(const std::string& js) {
   sh_world* w = sh_world_create(nullptr); char err[4096]; sh_vehicle_type* t = sh_vehicle_type_create(w, js.c_str(), js.size(), err, sizeof err); if (!t) { std::printf("    %s\n", err); sh_world_destroy(w); return 0; }
   const double o[3] = {0, 0, 0}; const float v[24] = {-100, -100, 0, 100, -100, 0, 100, 100, 0, -100, 100, 0, 26, -9, 0, 26, 9, 0, 26, 9, 5, 26, -9, 5}; const int32_t i[12] = {0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6}; sh_world_add_mesh(w, o, v, 8, i, 4, nullptr, SH_ASPHALT);
   const float q[4] = {0, 0, 0, 1}, go[3] = {15, 0, 0}; const int id = sh_vehicle_create(w, t, o, q); sh_vehicle_place(w, id, o, q, go); sh_controls c{}; c.steer = 0.1f; c.throttle = 0.5f; c.gear = 1; c.ignition = 1; sh_vehicle_set_controls(w, id, &c);
-  sh_world_step_fixed(w, 1000); const uint64_t h = sh_world_hash(w); sh_world_destroy(w); return h;
+  sh_world_step_fixed(w, 1000); const uint64_t h = sh_world_hash(w); sh_vehicle_destroy(w, id); sh_vehicle_type_destroy(w, t); sh_world_destroy(w); return h;
 }
 const char* const kAll[] = {"sedan", "hatch", "coupe", "pickup", "truck", "bus", "semitrailer", "caravan", "buggy", "kart", "bike"};
 std::string with(const char* name, const std::string& overrides) { std::string s = file(name); return s.substr(0, s.rfind('}')) + ", \"overrides\": " + overrides + "}"; }

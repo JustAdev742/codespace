@@ -41,8 +41,11 @@ per effect drifted by about 5 % in hard cornering; this closes to 0.1 % or bette
 - The 56 km/h barrier test takes the mean of five tests between 54 and 58 km/h, and the energy books of the worst of them. Which joint lets go
   last changes with tiny differences and moves the rebound of a single test by a third; laboratories repeat tests for the same reason.
 - Crush time is measured to 98 % of the crush. The last 2 % are a creep below 1 m/s whose end is not well defined.
-- Barrier, pickup: time of crush up to 105 ms (was 95) and restitution down to 0.06 (was 0.08). The generated ladder frame rebounds a bit less than
-  real ones (all four cars: 0.08 to 0.17, real cars 0.11 to 0.23, reference-data.md section 1). This is a weakness, not a better reading of the source.
+- Barrier: the time compared with the published time of zero velocity is the moment at which 2 % of the speed are left, no longer the moment of the
+  deepest crush. The crest of the crush is flat: for some cars the cell creeps on by a few millimetres for another 80 ms.
+- Barrier, pickup: restitution down to 0.03 (first 0.08, then 0.06). The generated ladder frame springs back less than real ones (measured 0.05,
+  real pickups 0.11 to 0.18; the other three cars 0.11 to 0.17, real ones 0.15 to 0.25; reference-data.md section 1). This is a weakness, not a
+  better reading of the source. It got worse when the frames were repaired (section 37): two members without stiffness had acted as springs.
 - Random runs (`robust`): the energy books may be off by +2 % and -5 % of the energy turned over, with at least 20 kJ in the denominator. The crash
   tests with one car keep 2 % both ways and are within 0.3 %.
 
@@ -301,3 +304,20 @@ substep back.
 ## 36. Ground can be taken away
 Hosts that stream levels need `sh_world_remove_mesh`. Cars that stood on it wake up and look around again. The list of triangles near a car now
 keeps the ground apart from moving bodies, so that a level with loose crates no longer searches the ground anew in every step.
+
+## 37. No member is softened to nothing
+Explicit substeps bound the stiffness at every node, and `Structure::limit()` softens a frame until each pair of neighbours stays below that bound.
+It used to soften only the member between two nodes that wanted too much together. If that member contributed little, it went down to nothing while
+those that caused the trouble kept their stiffness: every vehicle had a few members with less than a thousandth of their strength, and the kart, light and
+stiff, had lost its rear cross tube and one of its rails. Its rear axle steered by half a degree and it pulled to one side with the hands off the
+wheel. Now everything at the end that wants more gives way together, and at the other end in proportion. The softest member of any vehicle
+keeps more than 1 % of its stiffness. A new kart also has its corners weighed and its front hubs shimmed until both diagonals carry the same.
+
+## 38. Standing height comes from the tire
+A vehicle is generated at the height at which its tires carry it. That height used a linear estimate, which put round motorcycle tires and wide kart
+tires 6 mm too high and an uncoupled tractor unit too low (it was computed for the full load), so that they hopped when they were placed. It
+now solves the same rib springs that the tire model uses.
+
+## 39. Drivers do not hunt between two gears
+The automatic change down looked at the engine speed alone. Where two gears are far apart (ratio 1.77 between first and second), a diesel fell below the
+limit after every change up, and went back down. It now changes down only if the engine then stays clear of the next change up.

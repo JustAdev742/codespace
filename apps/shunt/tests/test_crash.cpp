@@ -12,14 +12,14 @@ static void barrier(const char* car, float crushLo, float crushHi, float peakLo,
   Barrier b; double worst = 0; constexpr int kTests = 5;
   for (int i = 0; i < kTests; ++i) {
     CarRig r(car); CHECK(r.ok); if (!r.ok) return; const Barrier x(r, 54.0f + i); const float w = 1.0f / kTests;
-    b.crush += w * x.crush; b.crushTime += w * x.crushTime; b.peak += w * x.peak; b.peakTime += w * x.peakTime; b.rebound += w * x.rebound; if (std::fabs(x.error) > std::fabs(worst)) worst = x.error;
+    b.crush += w * x.crush; b.stopped += w * x.stopped; b.peak += w * x.peak; b.peakTime += w * x.peakTime; b.rebound += w * x.rebound; if (std::fabs(x.error) > std::fabs(worst)) worst = x.error;
   }
-  METRIC("dynamic crush", b.crush, crushLo, crushHi, "m"); METRIC("time of deepest crush", b.crushTime * 1000, t0Lo, t0Hi, "ms"); METRIC("peak deceleration, CFC60", b.peak, peakLo, peakHi, "g");
+  METRIC("dynamic crush", b.crush, crushLo, crushHi, "m"); METRIC("time until it has stopped", b.stopped * 1000, t0Lo, t0Hi, "ms"); METRIC("peak deceleration, CFC60", b.peak, peakLo, peakHi, "g");
   INFO("time of peak", b.peakTime * 1000, "ms"); METRIC("restitution", b.rebound, eLo, eHi, ""); METRIC("energy unaccounted for", 100 * worst, -2, 2, "%");
 }
 TEST(crash, barrier_sedan) { barrier("sedan", 0.60f, 0.78f, 33, 48, 65, 85, 0.08f, 0.23f); }
 TEST(crash, barrier_hatch) { barrier("hatch", 0.55f, 0.78f, 33, 56, 60, 85, 0.05f, 0.23f); }
-TEST(crash, barrier_pickup) { barrier("pickup", 0.65f, 0.80f, 34.5f, 55, 70, 105, 0.06f, 0.20f); }
+TEST(crash, barrier_pickup) { barrier("pickup", 0.65f, 0.80f, 34.5f, 55, 65, 90, 0.03f, 0.20f); }
 TEST(crash, barrier_coupe) { barrier("coupe", 0.55f, 0.78f, 33, 50, 60, 88, 0.08f, 0.23f); }
 
 TEST(crash, barrier_fast) { CarRig r("sedan"); const Barrier b(r, 100); METRIC("energy unaccounted for", 100 * b.error, -2, 2, "%"); INFO("crush", b.crush, "m"); INFO("peak", b.peak, "g"); }

@@ -133,7 +133,8 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
         ++s.gear; s.gearHold = 0.7f; if (d.skipGears) { const float w = in.engineW / d.ratio[s.gear - 2]; while (s.gear < d.gears && w * d.ratio[s.gear] > 1.12f * dn) ++s.gear; }
       }
       else if (in.engineW > d.redline * 0.985f && s.gear < d.gears && sliding && v > 12) { ++s.gear; s.gearHold = 0.7f; }
-      else if (in.engineW < dn && s.gear > d.startGear && s.absHold <= 0) { --s.gear; s.gearHold = 0.45f; }
+      // Down only if the engine then stays clear of the next change up: with widely spaced gears it would hunt between two of them.
+      else if (in.engineW < dn && s.gear > d.startGear && s.absHold <= 0 && in.engineW * d.ratio[s.gear - 2] < 0.9f * (s.brake > 0.1f ? 0.95f * d.shiftUp : up) * d.ratio[s.gear - 1]) { --s.gear; s.gearHold = 0.45f; }
     }
   }
   o.gear = s.gear;

@@ -1,7 +1,7 @@
 // Crash structures of everything that is not a unibody car: trucks, buses and trailers, buggies, motorcycles.
 //
-// Section sizes are typical of the real thing: 270 x 80 x 8.5 mm rails of 500 MPa steel under a tractor unit (channel sections there,
-// boxes of the same depth here), 40 mm tubes in a buggy, a steering head, a spine and a subframe on a motorcycle.
+// Section sizes are typical of the real thing: 270 x 80 x 8.5 mm rails of 500 MPa steel under a tractor unit (channel sections there;
+// boxes of the same depth here, which fold like channels), 40 mm tubes in a buggy, a steering head, a spine and a subframe on a motorcycle.
 #include "framekit.h"
 
 namespace sh {
@@ -33,7 +33,10 @@ void truck(FrameKit& f) {
   // ---- frame
   float x[16]; const float must[2] = {0.0f, s.hitch.type ? s.hitch.x : -s.wheelbase}; const int n = stations(xf - 0.32f, xr + 0.14f, 1.25f, must, 2, x); int r[16];
   for (int i = 0; i < n; ++i) { r[i] = f.pair(x[i], yr, zr, 95); f.name(r[i], "rail", i + 1); }
-  for (int i = 0; i + 1 < n; ++i) f.sides(r[i], r[i + 1], rail, kHigh);
+  // A channel folds at half the force of the box: in the superfolding theory of Wierzbicki and Abramowicz (1983) every corner of a
+  // section carries the same share, and a channel has two. It gives way at 0.63 of the box's peak, the ratio of their areas.
+  const auto channel = [&](int a, int b) { for (int sd = 0; sd < 2; ++sd) { BeamDef& d = f.beam(a + sd, b + sd, rail, kHigh); const float top = d.peak * d.Nc * 0.63f; d.Nc *= 0.5f; d.peak = maxf(top / d.Nc, 1.0f); } };
+  for (int i = 0; i + 1 < n; ++i) channel(r[i], r[i + 1]);
   const int mid = n / 2, c = f.node({x[mid], 0, zr - 0.02f}, 160); f.F.anchor = c; f.name(c, "frameMiddle"); f.beam(c, r[mid], cross, kHigh); f.beam(c, r[mid] + 1, cross, kHigh);
   for (int i = 0; i < n; ++i) if (i != mid) f.beam(r[i], r[i] + 1, cross, kHigh);
   if (mid > 0) { f.beam(c, r[mid - 1], cross, kMild); f.beam(c, r[mid - 1] + 1, cross, kMild); } if (mid + 1 < n) { f.beam(c, r[mid + 1], cross, kMild); f.beam(c, r[mid + 1] + 1, cross, kMild); }

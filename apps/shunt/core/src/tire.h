@@ -123,6 +123,7 @@ struct TireInput {
 };
 
 void tireInit(const TireDef&, TireState&, float ambient);
+float tireSinks(const TireDef&, float load);                              // how far the hub of a new, upright tire comes down on flat ground under `load` [N], [m]
 float tirePressure(const TireDef&, const TireState&, float ambient);  // gauge [Pa]
 // Phase 1: ground contact, loads, friction limits.
 void tireContact(const TireDef&, TireState&, const TireInput&, const World&, const TriSoup&, d3 origin, TireWork&);
