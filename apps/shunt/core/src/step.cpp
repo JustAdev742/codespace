@@ -129,14 +129,17 @@ void Vehicle::drive(const World&) {
   if (wk.cmd.balance != 0) { const v3 T = C.R.c0 * (-wk.cmd.balance * minf(sq(S.cl[0].mass / M.mass), 1.0f)); addWrench(clBlk[0], {0, 0, 0}, T); wk.balance = T; } else wk.balance = {0, 0, 0};
 }
 
-// Triangles are gathered in a box that is reused until its owner leaves it.
+// Triangles are gathered in a box that is reused until its owner leaves it or the ground changes. Those of moving bodies come after them, anew in every step.
 bool Vehicle::knows(const Around& a, v3 c, v3 e) const {
   const v3 off = c - tof(a.c - s->origin); return a.h.x >= 0 && absf(off.x) + e.x <= a.h.x && absf(off.y) + e.y <= a.h.y && absf(off.z) + e.z <= a.h.z;
 }
 void Vehicle::look(const World& w, Around& a, v3 c, v3 e, v3 v, bool bodies) {
-  if (knows(a, c, e) && !bodies) return;
-  const float pad = 0.35f + len(v) * 0.03f; a.c = s->origin + (c + v * 0.02f); a.h = e + v3{pad, pad, pad};
-  a.soup.reset(c); w.gather(s->origin, a.c, a.h, a.soup); if (bodies) w.gatherBodies(s->origin, a.c, a.h, a.soup);
+  if (!knows(a, c, e) || a.version != w.version) {
+    const float pad = 0.35f + len(v) * 0.03f; a.c = s->origin + (c + v * 0.02f); a.h = e + v3{pad, pad, pad};
+    a.soup.reset(c); w.gather(s->origin, a.c, a.h, a.soup); a.version = w.version; a.fixed = a.soup.n; a.tooMany = a.soup.full;
+  }
+  a.soup.n = a.fixed; a.soup.full = a.tooMany;
+  if (bodies) { w.gatherBodies(s->origin, a.c, a.h, a.soup); if (a.soup.full && a.soup.keep) a.h = {-1, -1, -1}; }      // they have pushed some ground out of the list
 }
 void Vehicle::gatherWorld(const World& w) {
   const Model& M = *m; const BodyState& B = s->chassis(); const bool bodies = w.bodies.n > 0;

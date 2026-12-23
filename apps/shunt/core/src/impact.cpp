@@ -174,8 +174,10 @@ Light lightness(HostBody& q, v3 r, v3 n) {
 void pushApart(Contact& c, v3 v, Light light, float h) {
   c.el = c.fn = c.give = 0; c.F = {0, 0, 0}; float e = -c.x0; if (e <= 0) return;
   const float most = 0.4f / (h * h * light.n), k = minf(c.k, most), hard = minf(c.hard, most - k), stop = 0.4f / (h * light.n), grab = 0.4f / (h * light.any), vn = dot(v, c.n);
-  if (c.was > 0 && (k != c.was || hard != c.wasHard)) { e = Contact::depthOf(Contact::energyAt(e, c.was, c.wasHard, c.from), k, hard, c.from); c.x0 = -e; }
-  c.was = k; c.wasHard = hard;
+  // A spring of another stiffness holds the same energy at another depth. Energies belong to the moment of the velocities, half a
+  // substep ago: seen from here, every change of stiffness while a blow comes in would leave a little more in the spring than went into it.
+  if (const float half = 0.5f * h * vn, then = e + half; c.was > 0 && then > 0 && (k != c.was || hard != c.wasHard)) { e = Contact::depthOf(Contact::energyAt(then, c.was, c.wasHard, c.from), k, hard, c.from) - half; c.x0 = -e; }
+  c.was = k; c.wasHard = hard; if (e <= 0) return;
   if (k * e > c.Fy && c.room > 0) { c.give = minf(e - c.Fy / k, c.room); c.room -= c.give; c.x0 += c.give; e -= c.give; }
   float damp = c.damp; c.el = k * e; if (e > c.from) { c.el += hard * (e - c.from); damp += 0.8f * std::sqrt(hard / light.n); }      // such a blow is mostly inelastic
   // The force acts over half the travel before and half the travel after this moment. Where a side only touches down or lets go on

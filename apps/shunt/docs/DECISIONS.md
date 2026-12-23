@@ -291,3 +291,13 @@ by as much. The jump is now about 1 mm.
 The measure of twist between two section frames is the sine of the angle times (1 + cos of the bend between them) / 2. A member that yielded was
 set back to the elastic twist without that factor, and so lost a few percent of it in every substep in which it was bent as well. Nobody
 noticed until an engine swung on its mounts for a second. Both versions of the return mapping now divide by it.
+
+## 35. When a contact changes its stiffness
+The impact solver softens a contact spring when more contacts come to share a body, and moves its depth so that it holds the same energy. Positions
+and velocities are half a substep apart, and the energy that went in belongs to the moment of the velocities. Converting it at the moment of the
+positions left a little too much in the spring with every change while a blow came in: 105 kJ in one crash of a truck at 75 km/h. The conversion now looks half a
+substep back.
+
+## 36. Ground can be taken away
+Hosts that stream levels need `sh_world_remove_mesh`. Cars that stood on it wake up and look around again. The list of triangles near a car now
+keeps the ground apart from moving bodies, so that a level with loose crates no longer searches the ground anew in every step.

@@ -85,6 +85,9 @@ SH_API int sh_world_add_mesh(sh_world* w, const double origin[3], const float* v
                              const uint8_t* surfaces, int default_surface);
 /* nx*ny heights, x fastest; surfaces: one id per cell, or NULL. */
 SH_API int sh_world_add_heightfield(sh_world* w, const double origin[3], int nx, int ny, float cell, const float* heights, const uint8_t* surfaces, int default_surface);
+/* Take ground away again, when a part of the level is unloaded for example. Returns 1, or 0 if there is none with this id. Ids are used again. */
+SH_API int sh_world_remove_mesh(sh_world* w, int mesh);
+SH_API int sh_world_remove_heightfield(sh_world* w, int heightfield);
 
 /* ---- moving bodies owned by the host ------------------------------------------------------ */
 enum { SH_BOX, SH_SPHERE, SH_CYLINDER };

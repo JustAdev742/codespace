@@ -71,6 +71,9 @@ int sh_world_add_heightfield(sh_world* w, const double o[3], int nx, int ny, flo
   return w->sim->world.addField(D(o), nx, ny, cell, h, s, def);
 }
 
+int sh_world_remove_mesh(sh_world* w, int id) { return w->sim->world.removeMesh(id); }
+int sh_world_remove_heightfield(sh_world* w, int id) { return w->sim->world.removeField(id); }
+
 int sh_world_add_body(sh_world* w, const sh_body_desc* d) {
   Body b; b.alive = 1; b.shape = d->shape; b.half = V(d->half); b.mu = d->friction; b.surface = d->surface;
   v3 h = b.half;

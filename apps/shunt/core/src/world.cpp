@@ -22,9 +22,13 @@ void defaultSurfaces(Surface* s) {
 }
 
 World::~World() {
-  for (Mesh* m : meshes) destroy(al, m);
-  for (Heightfield* f : fields) destroy(al, f);
+  for (Mesh* m : meshes) if (m) destroy(al, m);
+  for (Heightfield* f : fields) if (f) destroy(al, f);
 }
+template <class T> static int place(Array<T*>& list, T* x) { for (int i = 0; i < list.n; ++i) if (!list[i]) { list[i] = x; return i; } list.push(x); return list.n - 1; }
+template <class T> static bool takeOut(Allocator& al, Array<T*>& list, int id) { if (id < 0 || id >= list.n || !list[id]) return false; destroy(al, list[id]); list[id] = nullptr; return true; }
+bool World::removeMesh(int id) { return takeOut(al, meshes, id) && (changed = true, ++version); }
+bool World::removeField(int id) { return takeOut(al, fields, id) && (changed = true, ++version); }
 
 // ---- triangle meshes -----------------------------------------------------------
 
@@ -61,7 +65,7 @@ static void buildBvh(Mesh& m, int node, int first, int count, int depth) {
   buildBvh(m, left + 1, i, count - nl, depth + 1);
 }
 
-int World::addMesh(d3 origin, const float* v, int nv, const int32_t* ix, int nt, const uint8_t* sf, int def) { changed = true;
+int World::addMesh(d3 origin, const float* v, int nv, const int32_t* ix, int nt, const uint8_t* sf, int def) { changed = true; ++version;
   Mesh* m = create<Mesh>(al);
   m->origin = origin; m->verts.al = &al; m->idx.al = &al; m->surf.al = &al; m->nodes.al = &al;
   m->verts.resize(nv); for (int i = 0; i < nv; ++i) m->verts[i] = {v[3 * i], v[3 * i + 1], v[3 * i + 2]};
@@ -69,11 +73,10 @@ int World::addMesh(d3 origin, const float* v, int nv, const int32_t* ix, int nt,
   m->surf.resize(nt); for (int i = 0; i < nt; ++i) m->surf[i] = sf ? sf[i] : (uint8_t)def;
   m->nodes.resize(1);
   if (nt > 0) buildBvh(*m, 0, 0, nt, 0); else m->nodes[0] = {{0, 0, 0}, 0, {0, 0, 0}, 0};
-  meshes.push(m);
-  return meshes.n - 1;
+  return place(meshes, m);
 }
 
-int World::addField(d3 origin, int nx, int ny, float cell, const float* h, const uint8_t* sf, int def) { changed = true;
+int World::addField(d3 origin, int nx, int ny, float cell, const float* h, const uint8_t* sf, int def) { changed = true; ++version;
   Heightfield* f = create<Heightfield>(al);
   f->origin = origin; f->nx = nx; f->ny = ny; f->cell = cell; f->h.al = &al; f->surf.al = &al;
   f->h.resize(nx * ny); f->hmin = 1e30f; f->hmax = -1e30f;
@@ -83,8 +86,7 @@ int World::addField(d3 origin, int nx, int ny, float cell, const float* h, const
     f->surf[i] = sf ? sf[i] : (uint8_t)def;
     if (surfaces[f->surf[i]].kphi > 0) f->soft = true;
   }
-  fields.push(f);
-  return fields.n - 1;
+  return place(fields, f);
 }
 
 int World::addBody(const Body& b) {
@@ -118,7 +120,7 @@ static void fieldCells(const Heightfield& f, v3 lo, v3 hi, int& i0, int& i1, int
 }
 
 void World::gather(d3 ref, d3 centre, v3 half, TriSoup& out) const {
-  for (const Heightfield* f : fields) {
+  for (const Heightfield* f : fields) if (f) {
     v3 c = tof(centre - f->origin), lo = c - half, hi = c + half, off = tof(f->origin - ref);
     if (lo.z > f->hmax || hi.z < f->hmin) continue;
     int i0, i1, j0, j1; fieldCells(*f, lo, hi, i0, i1, j0, j1);
@@ -133,7 +135,7 @@ void World::gather(d3 ref, d3 centre, v3 half, TriSoup& out) const {
     }
   }
   for (const Mesh* m : meshes) {
-    if (!m->idx.n) continue;
+    if (!m || !m->idx.n) continue;
     v3 c = tof(centre - m->origin), lo = c - half, hi = c + half, off = tof(m->origin - ref);
     int stack[64], sp = 0; stack[sp++] = 0;
     while (sp) {
@@ -206,7 +208,7 @@ static bool rayTri(v3 o, v3 d, v3 a, v3 e1, v3 e2, float& t) {
 bool World::raycast(d3 from, v3 dir, RayHit& hit) const {
   hit = {1.0f, {0, 0, 1}, 0, -1};
   bool any = false;
-  for (const Heightfield* f : fields) {
+  for (const Heightfield* f : fields) if (f) {
     v3 o = tof(from - f->origin), e = o + dir;
     // Walk cells along the ray in steps no longer than half a cell.
     float L = std::sqrt(dir.x * dir.x + dir.y * dir.y);
@@ -228,7 +230,7 @@ bool World::raycast(d3 from, v3 dir, RayHit& hit) const {
     }
   }
   for (const Mesh* m : meshes) {
-    if (!m->idx.n) continue;
+    if (!m || !m->idx.n) continue;
     v3 o = tof(from - m->origin);
     int stack[64], sp = 0; stack[sp++] = 0;
     while (sp) {

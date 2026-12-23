@@ -267,7 +267,7 @@ struct Vehicle {
   Array<TireWork> tw;
   // Triangles near the car, and near each part that has come off: clusters from 1 up, then wheel carriers. A triangle's number
   // is kMax + kStrayMax * part + index for those.
-  struct Around { TriSoup soup; d3 c; v3 h{-1, -1, -1}; bool dense = false; };      // dense: see gatherWorld()
+  struct Around { TriSoup soup; d3 c; v3 h{-1, -1, -1}; bool dense = false, tooMany = false; int fixed = 0; uint32_t version = 0; };      // dense: see gatherWorld(); fixed: how many are ground
   static constexpr int kStrayMax = 48, kFarMax = 256;
   Around around; Array<Around> stray; Array<int16_t> strayPt, farPt; Array<uint8_t> farOut; Array<v3> farAt; Array<uint8_t> skinOff; float strayR[kMaxClusters], strayArea[kMaxClusters]; Tri* tris = nullptr; int nTris = 0;
   // Pieces of one or two nodes that have come off, by equation block: mass, 0 for everything else; and what the ground pressed on them in this step [N s].

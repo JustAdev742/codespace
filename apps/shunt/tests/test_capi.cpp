@@ -52,6 +52,18 @@ TEST(capi, results_do_not_depend_on_threads) {
   sh_world_step_fixed(a.w, 400); sh_world_step_fixed(b.w, 400); CHECK(sh_world_hash(a.w) == sh_world_hash(b.w));
 }
 
+// A part of the level is unloaded and another one takes its place, while cars are asleep on the ground.
+TEST(capi, ground_can_be_taken_away) {
+  Host h; for (int i = 0; i < 1600; ++i) sh_world_step_fixed(h.w, 1); sh_vehicle_state s; sh_vehicle_get_state(h.w, h.cars[0], &s); CHECK(s.asleep); const double z = s.pose.position[2];
+  CHECK(sh_world_remove_mesh(h.w, 0) == 1); CHECK(sh_world_remove_mesh(h.w, 0) == 0); CHECK(sh_world_remove_mesh(h.w, 7) == 0); CHECK(sh_world_remove_heightfield(h.w, 0) == 0);
+  for (int i = 0; i < 80; ++i) sh_world_step_fixed(h.w, 1);
+  sh_vehicle_get_state(h.w, h.cars[0], &s); METRIC("capi/fall_without_ground", z - s.pose.position[2], 0.12, 0.21, "m");      // 0.2 m in 0.2 s, less for the origin, which moves with the nose
+  std::vector<float> flat(21 * 21, 0.0f); const double o[3] = {-100, -100, z - 1.5}; const int id = sh_world_add_heightfield(h.w, o, 21, 21, 10, flat.data(), nullptr, SH_GRASS); CHECK(id == 0);
+  const float v[] = {-500, -500, 0, 500, -500, 0, 500, 500, 0, -500, 500, 0}; const int32_t t[] = {0, 1, 2, 0, 2, 3}; const double low[3] = {0, 0, -50}; CHECK(sh_world_add_mesh(h.w, low, v, 4, t, 2, nullptr, SH_ASPHALT) == 0);
+  for (int i = 0; i < 1600; ++i) sh_world_step_fixed(h.w, 1);
+  sh_vehicle_get_state(h.w, h.cars[0], &s); METRIC("capi/stands_on_the_new_ground", s.pose.position[2] - z, -1.6, -1.45, "m"); CHECK(s.wheel[0].surface == SH_GRASS);
+}
+
 TEST(capi, a_car_and_a_host_crate_push_each_other) {
   // The host integrates its own 400 kg crate from the impulses the core reports.
   Host h; double p[3] = {0, 0, 0}; float v[3] = {8, 0, 0}; sh_vehicle_place(h.w, h.cars[0], p, nullptr, v); h.drive(0, 0, 0);

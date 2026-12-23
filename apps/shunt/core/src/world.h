@@ -82,6 +82,7 @@ struct World {
   Array<Mesh*> meshes;
   Array<Heightfield*> fields;
   Array<Body> bodies;
+  uint32_t version = 1;     // of the ground: counts what is added and taken away
   bool changed = true;      // ground, gravity or surfaces are not what they were in the last step
   Surface surfaces[kSurfaceCount];
   v3 gravity{0, 0, -kGravity};
@@ -93,6 +94,7 @@ struct World {
   int addMesh(d3 origin, const float* verts, int nv, const int32_t* idx, int nt, const uint8_t* surf, int defaultSurf);
   int addField(d3 origin, int nx, int ny, float cell, const float* h, const uint8_t* surf, int defaultSurf);
   int addBody(const Body& b);
+  bool removeMesh(int id); bool removeField(int id);      // their numbers are given out again
 
   // Collect triangles overlapping the box centre+-half, relative to ref.
   void gather(d3 ref, d3 centre, v3 half, TriSoup& out) const;
