@@ -42,7 +42,8 @@ struct BlockSys {
   Array<Vec6> x;                               // right-hand side in, solution out
   int tabN = 0;
 
-  void init(const Allocator& al, int maxBlocks, int maxSlots);
+  void init(const Allocator& al, int maxBlocks, int maxSlots, int maxUpdates);
+  static void count(int n, const uint64_t (*adj)[kWords], int& slots, int& updates);   // storage that `analyse` will need
   // adj[j] has bit i set when blocks i and j are coupled (any order). Returns false if out of slots.
   bool analyse(int n, const uint64_t (*adj)[kWords]);
   int slot(int i, int j) const { return i >= j ? slotTab[i * tabN + j] : slotTab[j * tabN + i]; }

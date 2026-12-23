@@ -137,7 +137,7 @@ void sh_vehicle_get_state(const sh_world* w, int id, sh_vehicle_state* o) {
   const Vehicle* v = w->sim->get(id); if (!v) return;
   const Slot& sl = w->sim->slots[id]; const float a = w->sim->alpha; const VehicleState& s = *v->s; const Model& m = *v->m; const Telemetry& T = s.tel;
   d3 p = mix(sl.prev.body, sl.cur.body, a); out(o->pose, p, nlerp(sl.prev.q, sl.cur.q, a));
-  out(o->velocity, s.body.v); out(o->angular_velocity, s.body.w); v3 vb = unrotate(s.body.q, s.body.v); o->speed = vb.x;
+  out(o->velocity, s.chassis().v); out(o->angular_velocity, s.chassis().w); v3 vb = unrotate(s.chassis().q, s.chassis().v); o->speed = vb.x;
   o->acceleration[0] = T.ax; o->acceleration[1] = T.ay; o->acceleration[2] = T.az;
   o->steer = s.drv.steer; o->steering_torque = T.steerTorque;
   const Powertrain& P = m.power;

@@ -26,8 +26,8 @@ struct CarRig {
     if (surface >= 0) addPlane(w, 6000, surface, grade);
     car.init(&m);
   }
-  v3 vel() const { return unrotate(car.s->body.q, car.s->body.v); }        // body frame: forward, left, up
-  v3 rate() const { return unrotate(car.s->body.q, car.s->body.w); }
+  v3 vel() const { return unrotate(car.s->chassis().q, car.s->chassis().v); }        // body frame: forward, left, up
+  v3 rate() const { return unrotate(car.s->chassis().q, car.s->chassis().w); }
   d3 pos() const { return car.worldPoint({0, 0, 0}); }
   void step(int n = 1) { while (n--) car.step(w, dt); }
   void run(float t) { step((int)(t / dt + 0.5f)); }
@@ -51,12 +51,12 @@ struct CarRig {
   // steering controller holds the radius; stops when the car no longer can.
   float skidpad(float R = 30.5f) {
     reset(8); car.controls.device = kWheel; car.assists.esc = 0; car.assists.tc = 0.3f;
-    auto cg = [&] { return car.s->origin + car.s->body.p; };   // everything is measured at the centre of mass
+    auto cg = [&] { return car.s->origin + car.s->chassis().p; };   // everything is measured at the centre of mass
     float best = 0, steer = 0, integ = 0, tgt = 8, avg = 0; double cx = cg().x, cy = R;
     for (float t = 0; t < 60; t += dt) {
       tgt += 0.25f * dt * (tgt < 14 ? 3 : 1);
-      d3 p = cg(); double dx = p.x - cx, dy = p.y - cy; float r = (float)std::sqrt(dx * dx + dy * dy), v = len(car.s->body.v);
-      float vr = (float)((dx * car.s->body.v.x + dy * car.s->body.v.y) / r), e = r - R;
+      d3 p = cg(); double dx = p.x - cx, dy = p.y - cy; float r = (float)std::sqrt(dx * dx + dy * dy), v = len(car.s->chassis().v);
+      float vr = (float)((dx * car.s->chassis().v.x + dy * car.s->chassis().v.y) / r), e = r - R;
       integ = clampf(integ + (e * 0.05f + vr * 0.03f) * dt, -1, 1);
       steer = clampf(m.wheelbase / R / m.driver.steerLock + integ + e * 0.12f + vr * 0.16f, -0.2f, 1);
       car.controls.steer = steer; float ev = tgt - v; car.controls.throttle = clampf(0.12f + ev * 0.6f, 0, 1); car.controls.brake = 0;
@@ -80,7 +80,7 @@ struct CarRig {
     auto path = [&](float x) { return y2 * (s01((x - 13) / 32) - s01((x - 69) / 27)); };
     const float x0 = 25; float v0 = kmh / 3.6f;
     for (float t = 0; t < 14; t += dt) {
-      d3 p = car.worldPoint({m.wheelbase * -0.4f, 0, 0}); float x = (float)p.x - x0, v = vel().x; v3 f = rotate(car.s->body.q, {1, 0, 0});
+      d3 p = car.worldPoint({m.wheelbase * -0.4f, 0, 0}); float x = (float)p.x - x0, v = vel().x; v3 f = rotate(car.s->chassis().q, {1, 0, 0});
       float L = 3 + 0.45f * v, dy = path(x + L) - (float)p.y, dx = L, left = -f.y * dx + f.x * dy, k = 2 * left / (dx * dx + dy * dy);
       car.controls.steer = clampf((m.wheelbase + m.driver.understeer * v * v) * k * 1.12f / m.driver.steerLock, -1, 1);
       car.controls.throttle = clampf(0.15f + (v0 - v) * 0.5f, 0, 1);

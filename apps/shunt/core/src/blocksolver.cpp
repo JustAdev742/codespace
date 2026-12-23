@@ -2,36 +2,43 @@
 
 namespace sh {
 
-void BlockSys::init(const Allocator& al, int maxBlocks, int maxSlots) {
+void BlockSys::init(const Allocator& al, int maxBlocks, int maxSlots, int maxUpdates) {
   rowOf.al = slotTab.al = upd.al = A.al = invL.al = x.al = &al;
   tabN = maxBlocks;
   rowOf.reserve(maxSlots); A.reserve(maxSlots);
   invL.reserve(maxBlocks); x.reserve(maxBlocks);
   slotTab.resize(maxBlocks * maxBlocks);
-  upd.reserve(maxSlots * 6);
+  upd.reserve(maxUpdates);
+}
+
+// Pattern of L below the diagonal: each column hands its rows to its parent in the elimination tree.
+static void fillPattern(int n, const uint64_t (*adj)[BlockSys::kWords], uint64_t (*pat)[BlockSys::kWords]) {
+  constexpr int W = BlockSys::kWords;
+  for (int j = 0; j < n; ++j) for (int w = 0; w < W; ++w) {                   // keep rows > j
+    uint64_t m = adj[j][w];
+    if (w < (j >> 6)) m = 0; else if (w == (j >> 6)) m &= (j & 63) == 63 ? 0 : (~0ull << ((j & 63) + 1));
+    pat[j][w] = m;
+  }
+  for (int j = 0; j < n; ++j) {
+    int parent = -1;
+    for (int w = 0; w < W && parent < 0; ++w) if (pat[j][w]) for (int b = 0; b < 64; ++b) if (pat[j][w] >> b & 1) { parent = w * 64 + b; break; }
+    if (parent < 0) continue;
+    for (int w = 0; w < W; ++w) pat[parent][w] |= pat[j][w];
+    pat[parent][parent >> 6] &= ~(1ull << (parent & 63));
+  }
+}
+
+void BlockSys::count(int n, const uint64_t (*adj)[kWords], int& slots, int& updates) {
+  uint64_t pat[kMaxN][kWords]; fillPattern(n, adj, pat); slots = updates = 0;
+  for (int j = 0; j < n; ++j) { int c = 0; for (int w = 0; w < kWords; ++w) for (uint64_t m = pat[j][w]; m; m &= m - 1) ++c; slots += c + 1; updates += c * (c + 1) / 2; }
 }
 
 bool BlockSys::analyse(int n_, const uint64_t (*adj)[kWords]) {
   n = n_;
-  uint64_t pat[kMaxN][kWords];                 // below-diagonal pattern of each column of L
+  uint64_t pat[kMaxN][kWords]; fillPattern(n, adj, pat);
   for (int i = 0; i < n * tabN; ++i) slotTab[i] = 0xffff;
-  for (int j = 0; j < n; ++j)
-    for (int w = 0; w < kWords; ++w) {
-      uint64_t m = adj[j][w];                  // keep rows > j
-      if (w < (j >> 6)) m = 0;
-      else if (w == (j >> 6)) m &= (j & 63) == 63 ? 0 : (~0ull << ((j & 63) + 1));
-      pat[j][w] = m;
-    }
   int slots = 0;
   for (int j = 0; j < n; ++j) {
-    // Column j passes its pattern to its elimination-tree parent.
-    int parent = -1;
-    for (int w = 0; w < kWords && parent < 0; ++w)
-      if (pat[j][w]) for (int b = 0; b < 64; ++b) if (pat[j][w] >> b & 1) { parent = w * 64 + b; break; }
-    if (parent >= 0) {
-      for (int w = 0; w < kWords; ++w) pat[parent][w] |= pat[j][w];
-      pat[parent][parent >> 6] &= ~(1ull << (parent & 63));
-    }
     colPtr[j] = (uint16_t)slots;
     if (slots + 1 > rowOf.cap) return false;
     rowOf.n = slots; rowOf.push((uint16_t)j); slotTab[j * tabN + j] = (uint16_t)slots++;

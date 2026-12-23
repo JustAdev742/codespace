@@ -1,0 +1,218 @@
+// Crash structure generated from the vehicle file.
+//
+// Unibody cars get the members a real body-in-white has: bumper beams, front and rear
+// rails, strut towers, upper rails, sills, pillars, roof frame, floor and tunnel. Closures
+// hang on hinges and latches, the engine sits on mounts, sheet-metal panels act as shear
+// bracing. Karts get a tube frame. Sections and strengths scale with the mass of the car, the way
+// a real one is designed around the same 56 km/h barrier test.
+#include "body.h"
+#include <cstring>
+
+namespace sh {
+namespace {
+
+struct Sec { float A, Iy, Iz, J, Wy, Wz, h, w, t; };      // Wy, Wz: plastic section moduli
+Sec boxSec(float h, float w, float t) {
+  float hi = h - 2 * t, wi = w - 2 * t; Sec s{}; s.h = h; s.w = w; s.t = t; s.A = h * w - hi * wi;
+  s.Iy = (w * h * h * h - wi * hi * hi * hi) / 12; s.Iz = (h * w * w * w - hi * wi * wi * wi) / 12;
+  s.J = 2 * t * sq((h - t) * (w - t)) / (h + w - 2 * t);
+  s.Wy = (w * h * h - wi * hi * hi) / 4; s.Wz = (h * w * w - hi * wi * wi) / 4; return s;
+}
+Sec tubeSec(float D, float t) {
+  float d = D - 2 * t; Sec s{}; s.h = s.w = D; s.t = t; s.A = kPi / 4 * (D * D - d * d); s.Iy = s.Iz = kPi / 64 * (D * D * D * D - d * d * d * d); s.J = 2 * s.Iy; s.Wy = s.Wz = (D * D * D - d * d * d) / 6; return s;
+}
+
+struct Framer {
+  const Spec& s; Model& m; Structure& F; BodyLines b; float k;            // k: strength scale, 1 for a 1450 kg car
+  Framer(const Spec& s_, Model& m_) : s(s_), m(m_), F(m_.frame), b(bodyLines(s_)), k(s_.mass / 1450) {}
+
+  int node(v3 x, float w, int kind = kNodeBody, int panel = kShell, float r = 0.06f, float J = -1) { NodeDef d; d.x = x; d.m = w; d.kind = (int16_t)kind; d.panel = (int16_t)panel; d.r = r; d.J = J; F.nodes.push(d); return F.nodes.n - 1; }
+  int pair(float x, float y, float z, float w, int kind = kNodeBody, int panelL = kShell, int panelR = kShell, float r = 0.06f, float J = -1) { int i = node({x, y, z}, w, kind, panelL, r, J); node({x, -y, z}, w, kind, panelR, r, J); return i; }
+
+  // Structural member. sy: yield strength [Pa]; E: Young's modulus.
+  BeamDef& beam(int a, int c, const Sec& q, float sy, v3 up = {0, 0, 1}, float E = 210e9f) {
+    BeamDef d; d.a = (int16_t)a; d.b = (int16_t)c; float L = len(F.nodes[c].x - F.nodes[a].x);
+    v3 e = (F.nodes[c].x - F.nodes[a].x) * (1 / L); if (absf(dot(e, up)) > 0.95f) up = {1, 0, 0};
+    d.up = up; float G = E / 2.6f;
+    // Real joints and spot-welded flanges are softer than the bare section (joint efficiency about 0.6).
+    d.k = beamStiffness({E * q.A * 0.8f, G * q.J * 0.6f, E * q.Iy * 0.6f, E * q.Iz * 0.6f, G * q.A * 0.4f, G * q.A * 0.4f}, L);
+    d.Nt = sy * q.A; d.My = sy * q.Wy; d.Mz = sy * q.Wz; d.T = 0.58f * sy * 2 * q.t * (q.h - q.t) * (q.w - q.t);
+    // Mean crushing force of a square column, Pm / M0 = 52.22 (c/t)^(1/3) (Abramowicz & Jones 1984; quasi-static), M0 = s0 t^2 / 4.
+    float cw = 0.5f * (q.h + q.w); d.Nc = minf(52.22f * fpow(cw / q.t, 1 / 3.0f) * sy * q.t * q.t * 0.25f, 0.9f * d.Nt); d.peak = minf(1.35f, d.Nt / d.Nc);
+    F.beams.push(d); return F.beams[F.beams.n - 1];
+  }
+  void sides(int a, int c, const Sec& q, float sy, v3 up = {0, 0, 1}) { beam(a, c, q, sy, up); beam(a + 1, c + 1, q, sy, up); }
+  // Sheet panel as a diagonal tie: carries axial load only.
+  BeamDef& brace(int a, int c, float width, float t, float sy = 180e6f) {
+    BeamDef d; d.a = (int16_t)a; d.b = (int16_t)c; float L = len(F.nodes[c].x - F.nodes[a].x), A = width * t; d.k = {210e9f * A * 0.5f / L, 40, 60, 60, 20, 60, 60, 20};
+    d.Nt = sy * A; d.Nc = 0.18f * sy * A; d.peak = 2.5f; d.T = 150; d.My = d.Mz = 120; d.squash = 0.1f; d.breakStrain = 0.3f; d.breakTurn = 9; F.beams.push(d); return F.beams[F.beams.n - 1];
+  }
+  void braces(int a, int c, float width, float t, float sy = 180e6f) { brace(a, c, width, t, sy); brace(a + 1, c + 1, width, t, sy); }
+  // Hinge, latch or mount: stiff until the given force, then it lets go.
+  BeamDef& joint(int a, int c, int kind, float stiffness, float turn, float force) {
+    BeamDef d; d.a = (int16_t)a; d.b = (int16_t)c; d.joint = (int16_t)kind; float L = len(F.nodes[c].x - F.nodes[a].x); v3 e = (F.nodes[c].x - F.nodes[a].x) * (1 / L); d.up = absf(e.z) > 0.9f ? v3{1, 0, 0} : v3{0, 0, 1};
+    d.k = {stiffness, turn, 4 * turn, 4 * turn, 2 * turn, 4 * turn, 4 * turn, 2 * turn}; d.Nt = 1.6f * force; d.Nc = 0.8f * force; d.peak = 1.2f; d.My = d.Mz = d.T = 0.35f * force * maxf(L, 0.12f); d.breakForce = force; d.breakStrain = 0.4f; d.breakTurn = 2.2f; F.beams.push(d); return F.beams[F.beams.n - 1];
+  }
+
+  void unibody() {
+    const float W = b.W, H = b.H, c = b.c, xf = b.xf, xr = b.xr, wb = s.wheelbase, st = std::sqrt(k); auto belt = [&](float x) { return b.beltAt(x); };
+    const bool truck = b.bed; const float zb = truck ? c + 0.36f : c + 0.29f, yr = 0.54f * W, R = m.tires[0].R0;
+    float zt = R + 0.50f; for (auto& q : m.struts) if (q.a.body < 0 && absf(q.a.r.x) < 0.4f) zt = maxf(zt, q.a.r.z); zt = minf(zt, belt(0) - 0.04f);
+    // ---- nodes: left of each pair first. Weights are relative and are fitted to the car's mass later.
+    int fb = pair(xf - 0.17f, 0.66f * W, zb, 3.5f, kNodeBumper, kBumperF, kBumperF), fc = node({xf - 0.10f, 0, zb}, 4.5f, kNodeBumper, kBumperF);
+    int r0 = pair(xf - 0.30f, yr, zb, 7), r2 = pair(0.22f * R / 0.32f, yr, zb, 13), r1 = pair(0.5f * (F.nodes[r0].x.x + F.nodes[r2].x.x), yr, zb, 8), r3 = pair(-0.42f, 0.50f * W, c + 0.14f, 14);
+    int tw = pair(-0.05f, 0.64f * W, zt, 12), u0 = pair(xf - 0.28f, 0.62f * W, belt(xf - 0.28f) - 0.05f, 6);
+    int ab = pair(b.xCowl + 0.02f, b.wBelt - 0.04f, belt(b.xCowl) - 0.02f, 15), sf = pair(b.door[0] - 0.06f, W - 0.11f, c + 0.07f, 13);
+    float xB = b.door[1], xS = -wb + 0.40f * R / 0.32f; int sb = pair(xB, W - 0.11f, c + 0.07f, 17), sr = pair(minf(xS, xB - 0.25f), W - 0.12f, c + 0.09f, 14);
+    int bm = pair(xB, b.wBelt + 0.02f, belt(xB) - 0.05f, 9), bt = pair(xB - 0.02f, b.wRoof + 0.01f, H - 0.075f, 9), rf = pair(b.xHeadF - 0.10f, b.wRoof - 0.01f, H - 0.085f, 9);
+    float xRR = minf(b.xHeadR + 0.06f, xB - 0.12f), xCB = b.tall ? minf(-wb - 0.05f, xr + 0.40f) : b.xDeck + 0.12f; int rr = pair(xRR, b.wRoof - 0.01f, H - 0.09f, 8), cb = pair(xCB, 0.90f * b.wBelt, belt(xCB) - 0.03f, 11);
+    int q1 = pair(-wb + 0.05f, 0.50f * W, c + 0.26f, 15), q3 = pair(xr + 0.26f, 0.54f * W, zb, 8), q2 = pair(0.5f * (-wb + 0.05f + xr + 0.26f), 0.52f * W, 0.5f * (c + 0.26f + zb), 8);
+    float ztr = minf(R + 0.48f, belt(-wb) - 0.05f); int qt = pair(-wb - 0.02f, 0.62f * W, ztr, 9), tt = pair(xr + 0.14f, 0.74f * W, belt(xr) - 0.06f, 7);
+    int rb = pair(xr + 0.17f, 0.66f * W, zb, 3.5f, kNodeBumper, kBumperR, kBumperR), rc = node({xr + 0.11f, 0, zb}, 4.5f, kNodeBumper, kBumperR);
+    int f1 = node({-0.40f * wb, 0, c + 0.10f}, 75), f2 = node({-0.74f * wb, 0, c + 0.13f}, 48); F.anchor = f1;
+    // ---- engine and radiator
+    const EngineDef& g = m.pt.engine; float me = s.engineKind == 0 ? 8 : minf(g.mass + (s.engineKind == 2 ? 20.0f : 48.0f), 0.32f * m.mass), xe = s.position == 0 ? (s.transverse ? 0.10f : -0.02f) : s.position == 1 ? -0.72f * wb : -wb - 0.25f, re = 0.20f * fpow(maxf(me, 60.0f) / 150, 1 / 3.0f);
+    int en = node({xe, 0, c + 0.32f}, me, kNodeEngine, kShell, re, me * 0.028f); m.engineNode = en;
+    int rad = node({xf - 0.27f, 0, zb + 0.06f}, 11, kNodeRadiator, kShell, 0.07f, 0.5f); m.radiatorNode = rad;
+
+    // ---- members
+    const Sec rail = boxSec(0.115f, 0.065f, 0.00205f * st), can = boxSec(0.10f, 0.065f, 0.0016f * st), railR = boxSec(0.10f, 0.06f, 0.0017f * st), sill = boxSec(0.13f, 0.085f, 0.0017f * st), pillar = boxSec(0.075f, 0.065f, 0.0016f * st), roofS = boxSec(0.07f, 0.055f, 0.0013f * st), cross = boxSec(0.08f, 0.06f, 0.0013f * st), upper = boxSec(0.07f, 0.05f, 0.0012f * st), tunnel = boxSec(0.16f, 0.16f, 0.0011f * st), tower = boxSec(0.10f, 0.12f, 0.0014f * st), bbeam = boxSec(0.10f, 0.045f, 0.0020f * st);
+    const float mild = 260e6f, hss = 380e6f, uhss = 700e6f;
+    beam(fb, fc, bbeam, hss); beam(fc, fb + 1, bbeam, hss); for (int sd = 0; sd < 2; ++sd) { BeamDef& d = beam(fb + sd, r0 + sd, can, mild); d.breakStrain = 0.12f; d.squash = 0.15f; }
+    sides(r0, r1, rail, hss); sides(r1, r2, rail, hss); sides(r2, r3, rail, hss); sides(r2, tw, tower, hss, {1, 0, 0}); sides(tw, r3, cross, hss); sides(tw, ab, upper, hss); sides(tw, u0, upper, mild); sides(u0, r0, cross, mild, {1, 0, 0});
+    beam(u0, u0 + 1, upper, mild); beam(r0, r0 + 1, cross, mild); beam(r2, r2 + 1, cross, hss); beam(r3, r3 + 1, cross, hss); beam(tw, tw + 1, upper, mild);
+    sides(r3, sf, sill, hss); beam(r3, f1, tunnel, mild); beam(r3 + 1, f1, tunnel, mild); sides(ab, sf, sill, hss, {1, 0, 0}); beam(ab, ab + 1, cross, hss); sides(ab, rf, pillar, uhss);
+    sides(sf, sb, sill, uhss); sides(sb, sr, sill, uhss); sides(sb, bm, pillar, uhss, {1, 0, 0}); sides(bm, bt, pillar, uhss, {1, 0, 0}); sides(rf, bt, roofS, uhss); sides(bt, rr, roofS, hss);
+    beam(rf, rf + 1, roofS, mild); beam(bt, bt + 1, roofS, hss); beam(rr, rr + 1, roofS, mild); sides(rr, cb, pillar, hss); sides(cb, sr, upper, mild); sides(cb, qt, upper, mild); sides(qt, q1, tower, hss, {1, 0, 0}); sides(q1, sr, railR, hss);
+    sides(q1, q2, railR, mild); sides(q2, q3, railR, mild); beam(q1, q1 + 1, cross, hss); beam(q3, q3 + 1, cross, mild); sides(q3, tt, upper, mild, {1, 0, 0}); sides(tt, cb, upper, mild); beam(tt, tt + 1, upper, mild);
+    for (int sd = 0; sd < 2; ++sd) { BeamDef& d = beam(rb + sd, q3 + sd, can, mild); d.breakStrain = 0.12f; d.squash = 0.15f; } beam(rb, rc, bbeam, mild); beam(rc, rb + 1, bbeam, mild);
+    beam(sf, f1, cross, hss); beam(sf + 1, f1, cross, hss); beam(sb, f1, cross, hss); beam(sb + 1, f1, cross, hss); beam(f1, f2, tunnel, mild); beam(sr, f2, cross, hss); beam(sr + 1, f2, cross, hss); beam(f2, q1, cross, mild); beam(f2, q1 + 1, cross, mild); beam(sb, f2, cross, mild); beam(sb + 1, f2, cross, mild);
+    // ---- sheet metal as shear bracing
+    const float sheet = 0.0007f * st;
+    braces(sf, f1, 0.4f, sheet); brace(rf, bt + 1, 0.35f, sheet); brace(rf + 1, bt, 0.35f, sheet); brace(bt, rr + 1, 0.35f, sheet); brace(bt + 1, rr, 0.35f, sheet); brace(ab, r3 + 1, 0.35f, sheet); brace(ab + 1, r3, 0.35f, sheet); brace(cb, sr + 1, 0.30f, sheet); brace(cb + 1, sr, 0.30f, sheet); braces(qt, sr, 0.30f, sheet); braces(tt, q2, 0.20f, sheet);
+    auto glass = [&](int a, int c2) { BeamDef& d = brace(a, c2, 0.25f, 0.0022f, 60e6f); d.k.a *= 0.33f; d.joint = kBond; d.breakForce = 14e3f; d.Nc = d.Nt; d.peak = 1; };
+    glass(ab, rf + 1); glass(ab + 1, rf); glass(cb, rr + 1); glass(cb + 1, rr);
+    // ---- engine on its mounts; radiator between the rails
+    int e0 = s.position == 0 ? r2 : s.position == 1 ? q1 : q2, e1 = s.position == 0 ? r3 : s.position == 1 ? sr : q1; float fm = 95.0f * me * std::sqrt(1 / maxf(k, 0.3f));
+    for (int sd = 0; sd < 2; ++sd) { joint(en, e0 + sd, kMount, 6e6f * st, 3e3f, fm); joint(en, e1 + sd, kMount, 4e6f * st, 3e3f, fm); }
+    for (int sd = 0; sd < 2; ++sd) { joint(rad, u0 + sd, kMount, 1.5e6f, 200, 5e3f); joint(rad, r0 + sd, kMount, 1.5e6f, 200, 5e3f); }
+
+    // ---- bonnet: three rows, hinged at the cowl, latched at the front. Its crown makes it fold upwards.
+    const Sec skinB = boxSec(0.022f, 0.30f, 0.0008f); auto cap = [&](float x) { return belt(x) + 0.045f; };
+    float x0 = xf - 0.20f, x2 = b.xCowl + 0.12f, x1 = 0.52f * (x0 + x2), yh = 0.52f * W;
+    int h0 = pair(x0, yh, cap(x0) - 0.015f, 2.6f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f), h1 = pair(x1, yh, cap(x1) + 0.012f, 3.4f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.12f), h2 = pair(x2, yh, cap(x2) - 0.01f, 3.0f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f);
+    sides(h0, h1, skinB, 170e6f); sides(h1, h2, skinB, 170e6f); beam(h0, h0 + 1, skinB, 170e6f); beam(h1, h1 + 1, skinB, 170e6f); beam(h2, h2 + 1, skinB, 170e6f); brace(h0, h1 + 1, 0.3f, sheet); brace(h1, h2 + 1, 0.3f, sheet);
+    for (int sd = 0; sd < 2; ++sd) { BeamDef& d = joint(h2 + sd, ab + sd, kHinge, 2.5e6f, 900, 13e3f); d.up = {0, 0, 1}; releaseA_y(d.k); joint(h0 + sd, u0 + sd, kLatch, 2e6f, 250, 9e3f); }
+    // ---- boot lid or tailgate
+    if (!truck) {
+      float z1 = belt(xr) - 0.04f, z0 = b.tall ? H - 0.13f : belt(b.xDeck) + 0.02f, xa = b.tall ? b.xHeadR - 0.02f : b.xDeck - 0.10f, xz = xr + 0.09f; int g0 = pair(xa, 0.50f * W, z0, 3.2f, kNodePanel, kBoot, kBoot, 0.02f, 0.12f), g1 = pair(xz, 0.50f * W, z1, 3.8f, kNodePanel, kBoot, kBoot, 0.02f, 0.12f);
+      sides(g0, g1, skinB, 170e6f, {1, 0, 0.3f}); beam(g0, g0 + 1, skinB, 170e6f); beam(g1, g1 + 1, skinB, 170e6f); brace(g0, g1 + 1, 0.3f, sheet); brace(g0 + 1, g1, 0.3f, sheet);
+      for (int sd = 0; sd < 2; ++sd) { joint(g0 + sd, (b.tall ? rr : cb) + sd, kHinge, 2e6f, 500, 12e3f); joint(g1 + sd, tt + sd, kLatch, 2e6f, 200, 9e3f); }
+    } else { int g1 = pair(xr + 0.05f, 0.66f * W, belt(xr) - 0.18f, 9, kNodePanel, kBoot, kBoot, 0.02f, 0.5f); beam(g1, g1 + 1, boxSec(0.35f, 0.04f, 0.0008f), 200e6f); for (int sd = 0; sd < 2; ++sd) { joint(g1 + sd, q3 + sd, kHinge, 2e6f, 300, 14e3f); joint(g1 + sd, tt + sd, kLatch, 2e6f, 200, 9e3f); } }
+    // ---- doors: front node at the hinges, rear node at the latch, with a side-impact beam between them
+    const Sec doorS = boxSec(0.22f, 0.04f, 0.0012f);
+    int nd = b.doors == 4 ? 2 : 1, post[3][2] = {{sf, ab}, {sb, bm}, {sr, cb}}, front[2] = {kDoorFL, kDoorRL};
+    for (int d = 0; d < nd; ++d) {
+      float xa = b.door[d] - 0.05f, xz = b.door[d + 1] + 0.05f, za = 0.5f * (c + 0.07f + belt(xa)) + 0.04f; int p = front[d];
+      int d0 = pair(xa, W - 0.045f, za, 11, kNodePanel, p, p + 1, 0.03f, 0.45f), d1 = pair(xz, W - 0.045f, za, 11, kNodePanel, p, p + 1, 0.03f, 0.45f); sides(d0, d1, doorS, 420e6f);
+      for (int sd = 0; sd < 2; ++sd) {
+        for (int q = 0; q < 2; ++q) { BeamDef& j = joint(d0 + sd, post[d][q] + sd, kHinge, 4e6f, 1200, 17e3f); (void)j; }
+        for (int q = 0; q < 2; ++q) joint(d1 + sd, post[d + 1][q] + sd, kLatch, 3e6f, 350, 11e3f);
+      }
+    }
+  }
+
+  // Kart: a flat frame of steel tubes with the driver in the middle and the engine beside.
+  void tubes() {
+    float W = b.W * 0.62f, z = s.clearance + 0.03f, xf = b.xf - 0.06f, xr = b.xr + 0.06f, wb = s.wheelbase; const Sec tb = tubeSec(0.032f, 0.002f); const float sy = 450e6f;
+    int a = pair(xf, W * 0.75f, z, 2, kNodeBumper, kBumperF, kBumperF, 0.03f), c = pair(0, W * 0.72f, z, 3, kNodeBody, kShell, kShell, 0.03f), d = pair(-0.5f * wb, W, z, 3, kNodeBody, kShell, kShell, 0.03f), e = pair(-wb, W, z, 4, kNodeBody, kShell, kShell, 0.03f), f = pair(xr, W * 0.9f, z + 0.02f, 2, kNodeBumper, kBumperR, kBumperR, 0.03f);
+    int seat = node({-0.62f * wb, 0, z + 0.22f}, minf(75.0f, 0.5f * m.mass), kNodeBody, kShell, 0.18f, 4.0f), en = node({-0.80f * wb, -W * 1.05f, z + 0.10f}, minf(22.0f, 0.2f * m.mass), kNodeEngine, kShell, 0.10f, 0.2f); F.anchor = seat; m.engineNode = en;
+    sides(a, c, tb, sy); sides(c, d, tb, sy); sides(d, e, tb, sy); sides(e, f, tb, sy); beam(a, a + 1, tb, sy); beam(c, c + 1, tb, sy); beam(d, d + 1, tb, sy); beam(e, e + 1, tb, sy); beam(f, f + 1, tb, sy);
+    for (int i : {d, d + 1, e, e + 1}) beam(seat, i, tb, sy); joint(en, d + 1, kMount, 1e6f, 500, 9e3f); joint(en, e + 1, kMount, 1e6f, 500, 9e3f);
+  }
+
+  // Scales node masses so that the structure has exactly the mass, centre of mass and
+  // moments of inertia the vehicle file asks for: m' = m (1 + polynomial in position), the smallest change that does it.
+  void masses() {
+    const int n = F.nodes.n; float tot = 0, fixed = 0; for (auto& d : F.nodes) { if (d.kind == kNodeEngine) fixed += d.m; else tot += d.m; }
+    float sc = (m.mass - fixed) / tot; for (auto& d : F.nodes) if (d.kind != kNodeEngine) d.m *= sc;
+    for (auto& d : F.nodes) if (d.J < 0) d.J = 0.012f * d.m; else if (d.kind == kNodePanel) d.J *= sc;
+    v3 I{m.inertia.c0.x, m.inertia.c1.y, m.inertia.c2.z}; float Jt = 0; for (auto& d : F.nodes) Jt += d.J;
+    double want[6] = {m.mass, 0, 0, 0.5 * (I.y + I.z - I.x - Jt), 0.5 * (I.x + I.z - I.y - Jt), 0.5 * (I.x + I.y - I.z - Jt)};
+    for (int it = 0; it < 8; ++it) {
+      double A[6][7] = {}; auto g = [&](const NodeDef& d, double* o) { v3 r = d.x - m.com; o[0] = 1; o[1] = r.x; o[2] = r.z; o[3] = (double)r.x * r.x; o[4] = (double)r.y * r.y; o[5] = (double)r.z * r.z; };
+      for (int i = 0; i < 6; ++i) A[i][6] = want[i];
+      for (auto& d : F.nodes) { double v[6]; g(d, v); bool free_ = d.kind != kNodeEngine; for (int i = 0; i < 6; ++i) { A[i][6] -= d.m * v[i]; if (free_) for (int j = 0; j < 6; ++j) A[i][j] += d.m * v[i] * v[j]; } }
+      for (int i = 0; i < 6; ++i) A[i][i] *= i < 3 ? 1.0 + 1e-9 : 1.0 + 1e-3;
+      for (int c = 0; c < 6; ++c) { int p = c; for (int r = c + 1; r < 6; ++r) if (std::fabs(A[r][c]) > std::fabs(A[p][c])) p = r; for (int j = 0; j < 7; ++j) { double t = A[c][j]; A[c][j] = A[p][j]; A[p][j] = t; } for (int r = 0; r < 6; ++r) if (r != c && A[c][c] != 0) { double f = A[r][c] / A[c][c]; for (int j = c; j < 7; ++j) A[r][j] -= f * A[c][j]; } }
+      double l[6]; for (int i = 0; i < 6; ++i) l[i] = A[i][i] != 0 ? A[i][6] / A[i][i] : 0;
+      for (auto& d : F.nodes) if (d.kind != kNodeEngine) { double v[6], q = 1; g(d, v); for (int i = 0; i < 6; ++i) q += l[i] * v[i]; d.m *= (float)(q < 0.45 ? 0.45 : q > 2.2 ? 2.2 : q); }
+    }
+    // The chassis is what its nodes add up to.
+    float M = 0; v3 c{0, 0, 0}; for (auto& d : F.nodes) { M += d.m; c += d.x * d.m; } float fix = m.mass / M; for (auto& d : F.nodes) d.m *= fix; m.com = c * (1 / M); m.com.y = 0;
+    m3 T{{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}; for (int i = 0; i < n; ++i) { v3 r = F.nodes[i].x - m.com; float q = F.nodes[i].m, d = len2(r), J = F.nodes[i].J; T.c0 += v3{q * (d - r.x * r.x) + J, -q * r.x * r.y, -q * r.x * r.z}; T.c1 += v3{-q * r.x * r.y, q * (d - r.y * r.y) + J, -q * r.y * r.z}; T.c2 += v3{-q * r.x * r.z, -q * r.y * r.z, q * (d - r.z * r.z) + J}; }
+    m.inertia = T;
+  }
+
+  // Suspension and steering hold on to the nearest strong node.
+  void mounts() {
+    auto near_ = [&](v3 r) { int best = -1; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) { if (F.nodes[i].kind != kNodeBody || i == F.anchor || F.nodes[i].x.z > r.z + 0.45f) continue; v3 q = F.nodes[i].x - r; q.y *= 0.7f; float d = len2(q); if (d < bd) { bd = d; best = i; } } return best; };
+    auto fix = [&](Attach& a) { if (a.body < 0) a.node = near_(a.r); };
+    for (auto& e : m.links) { fix(e.a); fix(e.b); } for (auto& e : m.sliders) fix(e.a); for (auto& e : m.bushes) { fix(e.a); fix(e.b); } for (auto& e : m.struts) { fix(e.a); fix(e.b); } for (auto& e : m.arbs) { fix(e.aL); fix(e.aR); fix(e.bL); fix(e.bR); }
+  }
+
+  // ---- skin: a box of points shrunk onto the body surface by casting rays towards the car's spine -------------
+  void skin(const BodyMesh& body) {
+    constexpr int nx = 12, ny = 6, nz = 4; Array<int16_t> id(F.nodes.al); id.resize((nx + 1) * (ny + 1) * (nz + 1)); for (auto& i : id) i = -1;
+    float zl = s.clearance, H = s.height, W = s.width * 0.5f, xf = b.xf, xr = b.xr, zc = zl + 0.42f * (H - zl), in = minf(0.9f, 0.28f * (xf - xr));
+    auto at = [&](int i, int j, int k2) -> int16_t& { return id[(i * (ny + 1) + j) * (nz + 1) + k2]; };
+    for (int i = 0; i <= nx; ++i) for (int j = 0; j <= ny; ++j) for (int k2 = 0; k2 <= nz; ++k2) {
+      if (i > 0 && i < nx && j > 0 && j < ny && k2 > 0 && k2 < nz) continue;
+      float u = (float)i / nx; u = u + 0.035f * fsin(4 * kPi * u);                                // closer together at both ends
+      v3 P{lerpf(xf + 0.05f, xr - 0.05f, u), lerpf(W + 0.05f, -W - 0.05f, (float)j / ny), lerpf(zl - 0.05f, H + 0.05f, (float)k2 / nz)}, Q{clampf(P.x, xr + in, xf - in), 0, zc};
+      if (i > 0 && i < nx) Q.x = P.x; if (Q.x > xf - 0.25f) Q.x = xf - 0.25f; if (Q.x < xr + 0.25f) Q.x = xr + 0.25f;
+      v3 dir = Q - P; float bt = 1e30f; int panel = kShell, mat = kPaint; v3 nrm = norm(-dir); bool arch = false;
+      for (const BodyPart& p : body.part) {
+        if (p.panel == kCabin || p.panel == kMirrorL || p.panel == kMirrorR || p.material == kInterior || p.material == kPlate) continue;
+        for (int t = p.i0; t < p.i0 + p.ni; t += 3) {                                             // Moeller-Trumbore
+          v3 a = body.pos[body.idx[t]], e1 = body.pos[body.idx[t + 1]] - a, e2 = body.pos[body.idx[t + 2]] - a, h = cross(dir, e2); float det = dot(e1, h); if (absf(det) < 1e-10f) continue;
+          float f = 1 / det; v3 o = P - a; float uu = f * dot(o, h); if (uu < -1e-4f || uu > 1.0001f) continue; v3 q = cross(o, e1); float vv = f * dot(dir, q); if (vv < -1e-4f || uu + vv > 1.0001f) continue;
+          float tt = f * dot(e2, q); if (tt > 0 && tt < bt) { bt = tt; panel = p.panel; mat = p.material; nrm = norm(cross(e1, e2)); if (dot(nrm, dir) > 0) nrm = -nrm; arch = !std::strcmp(p.name, "arch_liner"); }
+        }
+      }
+      SkinPoint sp; if (bt > 0.85f) { sp.x = P + dir * 0.35f; arch = true; } else sp.x = P + dir * bt;
+      sp.n = nrm; sp.panel = panel; bind(sp.x, panel, sp.node, sp.w, 3);
+      bool nose = i == 0 || i == nx, under = k2 == 0 && !nose; sp.Fy = (nose ? 2200 : under ? 9000 : mat == kGlass ? 2500 : 2800) * k; sp.depth = nose ? 0.10f : under ? 0.05f : k2 == nz ? 0.08f : 0.11f;
+      if (arch) sp.Fy = 0;
+      at(i, j, k2) = (int16_t)F.skin.n; F.skin.push(sp);
+    }
+    auto quad = [&](int a, int c, int d, int e) { F.tris.push({(int16_t)a, (int16_t)c, (int16_t)d}); F.tris.push({(int16_t)a, (int16_t)d, (int16_t)e}); };   // counter-clockwise from outside
+    for (int i = 0; i < nx; ++i) for (int j = 0; j < ny; ++j) { quad(at(i, j, nz), at(i + 1, j, nz), at(i + 1, j + 1, nz), at(i, j + 1, nz)); quad(at(i, j, 0), at(i, j + 1, 0), at(i + 1, j + 1, 0), at(i + 1, j, 0)); }
+    for (int i = 0; i < nx; ++i) for (int q = 0; q < nz; ++q) { quad(at(i, 0, q), at(i + 1, 0, q), at(i + 1, 0, q + 1), at(i, 0, q + 1)); quad(at(i, ny, q), at(i, ny, q + 1), at(i + 1, ny, q + 1), at(i + 1, ny, q)); }
+    for (int j = 0; j < ny; ++j) for (int q = 0; q < nz; ++q) { quad(at(0, j, q), at(0, j, q + 1), at(0, j + 1, q + 1), at(0, j + 1, q)); quad(at(nx, j, q), at(nx, j + 1, q), at(nx, j + 1, q + 1), at(nx, j, q + 1)); }
+  }
+  void bind(v3 X, int panel, int16_t* nd, float* w, int count) const {
+    bool own = false; for (auto& d : F.nodes) if (d.panel == panel && d.kind == kNodePanel) own = true;
+    for (int k2 = 0; k2 < count; ++k2) { nd[k2] = 0; w[k2] = 0; }
+    float bd[4] = {1e30f, 1e30f, 1e30f, 1e30f};
+    for (int i = 0; i < F.nodes.n; ++i) {
+      const NodeDef& d = F.nodes[i]; if (own ? d.panel != panel || d.kind != kNodePanel : d.kind == kNodePanel || d.kind == kNodeEngine || d.kind == kNodeRadiator) continue;
+      float q = len2(d.x - X); if ((panel == kBumperF || panel == kBumperR) && d.panel == panel) q *= 0.3f;       // bumper covers ride on the bumper beam
+      if (i == F.anchor && !own) q *= 2;
+      for (int k2 = 0; k2 < count; ++k2) if (q < bd[k2]) { for (int j = count - 1; j > k2; --j) { bd[j] = bd[j - 1]; nd[j] = nd[j - 1]; } bd[k2] = q; nd[k2] = (int16_t)i; break; }
+    }
+    float sum = 0, far = bd[count - 1] < 1e29f ? bd[count - 1] * 1.05f : 1e29f; for (int k2 = 0; k2 < count; ++k2) if (bd[k2] < 1e29f) { w[k2] = sq(1 - bd[k2] / far) / (bd[k2] + 0.01f); sum += w[k2]; }
+    if (sum <= 0) { w[0] = 1; sum = 1; }
+    float s2 = 0; for (int k2 = 0; k2 < count; ++k2) { w[k2] /= sum; if (w[k2] < 0.04f) w[k2] = 0; s2 += w[k2]; } for (int k2 = 0; k2 < count; ++k2) w[k2] /= s2;
+  }
+};
+}  // namespace
+
+void generateFrame(const Spec& s, Model& m) {
+  Framer f(s, m);
+  if (s.style == kKartBody || s.style == kBuggy || s.style == kMotorcycle) f.tubes(); else f.unibody();
+  f.masses(); f.mounts(); m.frame.finish();
+  BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body);
+}
+
+}  // namespace sh

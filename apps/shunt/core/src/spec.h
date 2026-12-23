@@ -47,6 +47,7 @@ struct ErrorList {
 
 bool parseSpec(const Allocator&, const char* json, size_t len, Spec& out, ErrorList& err);
 bool generateModel(const Spec&, Model& out, ErrorList& err);   // includes settleModel
+void generateFrame(const Spec&, Model& out);                     // crash structure and skin (frame.cpp)
 bool tireFromSize(const char* size, const char* compound, float pressureKPa, TireDef& out);
 
 }  // namespace sh

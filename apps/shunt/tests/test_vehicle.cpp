@@ -18,7 +18,7 @@ TEST(statics, parked_on_a_30_percent_grade) {
     CarRig r(c, 400, kAsphalt, 0.30f * dir); float th = std::atan(0.30f * dir);
     r.car.place({0, 0, 0}, fromAxisAngle({0, 1, 0}, -th), {0, 0, 0}); r.car.controls = Controls{}; r.car.controls.handbrake = 1; r.car.controls.gear = 0; r.car.assists.autoReverse = 0;
     r.run(4); d3 p0 = r.pos(); float vmax = 0; double far = 0;
-    for (int i = 0; i < 60; ++i) { r.run(1); far = std::max(far, (double)len(tof(r.pos() - p0))); vmax = maxf(vmax, len(r.car.s->body.v)); }
+    for (int i = 0; i < 60; ++i) { r.run(1); far = std::max(far, (double)len(tof(r.pos() - p0))); vmax = maxf(vmax, len(r.car.s->chassis().v)); }
     char n[64]; std::snprintf(n, sizeof n, "statics/%s_creep_%s", c, dir > 0 ? "uphill" : "downhill"); METRIC(n, far * 1000, 0, 1, "mm in 60 s");
     std::snprintf(n, sizeof n, "statics/%s_jitter_%s", c, dir > 0 ? "uphill" : "downhill"); METRIC(n, vmax * 1000, 0, 0.5, "mm/s");
   }
@@ -46,7 +46,7 @@ static float wheelCamber(const CarRig& r, int axle) {  // mean lean of the wheel
   float s = 0; int n = 0; for (auto& w : r.m.wheels) if (w.axle == axle) { s += std::asin(rotate(r.car.carrier[w.carrier].q, {0, 1, 0}).z); ++n; } return s / n;
 }
 static float wheelAngle(const CarRig& r, int axle) {   // mean road-wheel steer angle relative to the body
-  float s = 0; int n = 0; for (auto& w : r.m.wheels) if (w.axle == axle) { v3 a = unrotate(r.car.s->body.q, rotate(r.car.carrier[w.carrier].q, {0, 1, 0})); s += std::atan2(-a.x, a.y); ++n; } return s / n;
+  float s = 0; int n = 0; for (auto& w : r.m.wheels) if (w.axle == axle) { v3 a = unrotate(r.car.s->chassis().q, rotate(r.car.carrier[w.carrier].q, {0, 1, 0})); s += std::atan2(-a.x, a.y); ++n; } return s / n;
 }
 
 TEST(handling, yaw_response_matches_the_bicycle_model) {

@@ -16,7 +16,7 @@ void Sim::place(int id, d3 p, quat q, v3 v) {
 
 void Sim::sample(Slot& s, PoseSample& o) const {
   const Vehicle& v = *s.v; const Model& m = *v.m;
-  o.body = v.worldPoint({0, 0, 0}); o.q = v.s->body.q;
+  o.body = v.worldPoint({0, 0, 0}); o.q = v.s->chassis().q;
   for (int i = 0; i < m.wheels.n; ++i) {
     const WheelDef& w = m.wheels[i]; const BodyState& c = v.carrier[w.carrier];
     o.wheel[i] = v.s->origin + (c.p + rotate(c.q, w.r));

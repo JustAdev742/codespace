@@ -250,17 +250,6 @@ struct Builder {
     m.wheelbase = -s.axle[s.axles - 1].x;
   }
 
-  void hull() {                                                             // simple outline; the crash structure replaces it
-    float f = s.frontOverhang, r = -(s.length - f), w = s.width * 0.5f, c = s.clearance, H = s.height, belt = c + 0.52f * (H - c);
-    const float xs[] = {f, f * 0.45f, -s.wheelbase * 0.5f, r + 0.4f, r};
-    for (int i = 0; i < 5; ++i) for (int sg = -1; sg <= 1; sg += 2) {
-      float in = (i == 0 || i == 4) ? 0.86f : 1.0f;
-      m.hull.push({xs[i], sg * w * in, i == 0 || i == 4 ? c + 0.12f : c}); m.hull.push({xs[i], sg * w * in, belt});
-    }
-    m.hull.push({f, 0, c + 0.15f}); m.hull.push({r, 0, c + 0.15f}); m.hull.push({f, 0, belt}); m.hull.push({r, 0, belt}); m.hull.push({-s.wheelbase * 0.5f, 0, c});
-    for (float x : {-s.wheelbase * 0.32f, -s.wheelbase * 0.62f, -s.wheelbase * 0.9f}) for (int sg = -1; sg <= 1; sg += 2) m.hull.push({x, sg * w * 0.68f, H});
-  }
-
   void drivetrain() {
     PowertrainDef& p = m.pt; p = PowertrainDef{};
     EngineDef& g = p.engine; g.kind = s.engineKind;
@@ -340,7 +329,8 @@ bool generateModel(const Spec& s, Model& m, ErrorList& e) {
   b.chassis();
   if (m.mass < 0.25f * s.mass) e.add("mass: %g kg leaves only %g kg for the body after wheels and axles; raise mass or use smaller tires", s.mass, m.mass);
   if (e.count) return false;
-  b.hull(); b.drivetrain(); b.brakes();
+  b.drivetrain(); b.brakes();
+  generateFrame(s, m);
   settleModel(m);
   return true;
 }

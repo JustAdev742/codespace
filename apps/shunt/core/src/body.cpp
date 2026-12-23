@@ -438,6 +438,12 @@ void BodyMesh::normals(const v3* p, v3* n, v3* f) const {
   for (int i = 0; i < pos.n; ++i) { v3 s{0, 0, 0}; for (int k = adjStart[i]; k < adjStart[i + 1]; ++k) s += f[adj[k]]; n[i] = norm(s, {0, 0, 1}); }
 }
 
+BodyLines bodyLines(const Spec& s) {
+  Shape h = shapeFor(s); BodyLines b{}; b.xf = h.xf; b.xr = h.xr; b.W = h.W; b.H = h.H; b.c = h.c; b.xCowl = h.xCowl; b.xHeadF = h.xHeadF; b.xHeadR = h.xHeadR; b.xDeck = h.xDeck; b.wBelt = h.wBelt; b.wRoof = h.wRoof;
+  for (int i = 0; i < 4; ++i) b.door[i] = h.door[i];
+  b.doors = h.doors; b.bed = h.bed; b.tall = h.tallTail; for (int i = 0; i < 12; ++i) b.belt[i] = h.shoulder(mix(h.xf, h.xr, i / 11.0f)); return b;
+}
+
 void generateBody(const Spec& s, const Model& m, BodyMesh& out) {
   Builder b(s, m, out);
   if (s.style == kKartBody) b.kart();

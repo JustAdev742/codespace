@@ -18,6 +18,10 @@ struct BodyMesh {
   void normals(const v3* p, v3* n, v3* faceScratch) const;   // recompute after deformation
 };
 
+// The main lines of the generated body, for placing the structure behind it.
+struct BodyLines { float xf, xr, W, H, c, xCowl, xHeadF, xHeadR, xDeck, wBelt, wRoof; float door[4]; int doors; bool bed, tall; float belt[12]; float beltAt(float x) const { float t = clampf((xf - x) / (xf - xr), 0, 1) * 11; int i = mini((int)t, 10); return belt[i] + (belt[i + 1] - belt[i]) * (t - (float)i); } };
+BodyLines bodyLines(const Spec&);
+
 void generateBody(const Spec&, const Model&, BodyMesh& out);
 // Tire and rim for one wheel; axle along local y, +y is the outside face.
 void generateWheel(const Spec&, const TireDef&, bool driven, BodyMesh& out);

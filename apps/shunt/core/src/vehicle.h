@@ -14,12 +14,13 @@
 #include "blocksolver.h"
 #include "driver.h"
 #include "powertrain.h"
+#include "structure.h"
 #include "tire.h"
 
 namespace sh {
 
 // A point fixed to a body: -1 is the main chassis, 0.. are wheel carriers.
-struct Attach { int32_t body = -1; v3 r; };   // r: model coordinates for the chassis, carrier-relative otherwise
+struct Attach { int32_t body = -1; v3 r; int32_t node = -1; };   // r: model coordinates for the chassis, carrier-relative otherwise; node: structure node that holds a chassis point
 
 struct LinkDef {            // rod with a bushing at each end; carries axial load only
   Attach a, b;
@@ -71,18 +72,17 @@ struct Model {
   float mass = 1400; v3 com{-1.2f, 0, 0.5f}; m3 inertia;   // chassis (sprung) body, about its centre of mass
   Array<CarrierDef> carriers; Array<WheelDef> wheels; Array<TireDef> tires;
   Array<LinkDef> links; Array<SliderDef> sliders; Array<BushDef> bushes; Array<StrutDef> struts; Array<ArbDef> arbs;
-  Array<v3> hull;                                          // chassis contact points
+  Structure frame;                                         // crash structure and skin
+  int engineNode = -1, radiatorNode = -1;
   int steerAxles = 0; SteerAxle steer[4];
   AeroDef aero; DriverDef driver; PowertrainDef pt; Powertrain power;
   v3 boundsLo{-4, -1, 0}, boundsHi{1, 1, 1.5f};
   float totalMass = 0, wheelbase = 2.7f;
-  explicit Model(const Allocator& a) : al(a), carriers(&al), wheels(&al), tires(&al), links(&al), sliders(&al), bushes(&al), struts(&al), arbs(&al), hull(&al) {}
+  explicit Model(const Allocator& a) : al(a), carriers(&al), wheels(&al), tires(&al), links(&al), sliders(&al), bushes(&al), struts(&al), arbs(&al), frame(&al) {}
 };
 
-struct BodyState { v3 p; quat q; v3 v, w; };               // position relative to the vehicle origin
-
 struct Ledger {                                            // cumulative energy bookkeeping [J]
-  double engine = 0, tireSlip = 0, brake = 0, damper = 0, bushing = 0, aero = 0, contactFriction = 0, contactDamping = 0, plastic = 0, fracture = 0, projection = 0;
+  double engine = 0, tireSlip = 0, brake = 0, damper = 0, bushing = 0, aero = 0, contactFriction = 0, contactDamping = 0, plastic = 0, fracture = 0, projection = 0, material = 0;
 };
 
 struct Telemetry {                                         // refreshed every step
@@ -103,7 +103,7 @@ struct Telemetry {                                         // refreshed every st
 struct VehicleState {                                      // one memcpy-able block
   d3 origin;
   double time;
-  BodyState body;                                          // chassis: p is its centre of mass
+  ClusterState cl[kMaxClusters];                           // 0 is the chassis, the others are parts that came off
   float omegaSteer;
   float rack[4], rackForce[4];
   PowertrainState pt;
@@ -113,11 +113,33 @@ struct VehicleState {                                      // one memcpy-able bl
   v3 accel;
   float spin[kMaxWheels], Re[kMaxWheels];                  // wheel rotation angle; rolling radius last step
   v3 steered[kMaxWheels];                                  // axle direction in the carrier frame, with kinematic steering
-  int32_t asleepSteps;
+  uint32_t tick, shape;                                    // steps taken; counts every change of shape
+  float quiet;                                             // time since the structure last yielded, broke or woke up [s]
+  double crashEnergy;                                      // energy absorbed by bending and breaking so far [J]
+  BodyState& chassis() { return cl[0].b; }
+  const BodyState& chassis() const { return cl[0].b; }
 };
+// A node in a cluster keeps its place in the cluster's model axes; an awake one is a body of its own (cluster -1).
+// u, o: mean velocity and spin over the last step.
+struct NodeState { BodyState b; v3 u, o; struct { v3 p; quat q; } tmp; int32_t cluster, want; };
 struct BodyPush { int32_t body; v3 f, t; };                // impulse and angular impulse on a host body, world axes
 struct LinkState { float L0; int32_t broken; };
 struct StrutState { int32_t broken; float free; };
+
+// One scalar spring-damper row acting on up to four bodies.
+struct Row {
+  int n = 0; int blk[4]; Vec6 J[4];
+  void end(int b, v3 r, v3 dir, float sgn) {            // r: lever arm from the body's reference point, world axes
+    v3 d = dir * sgn, t = cross(r, d);
+    for (int i = 0; i < n; ++i) if (blk[i] == b) {
+      J[i].v[0] += d.x; J[i].v[1] += d.y; J[i].v[2] += d.z; J[i].v[3] += t.x; J[i].v[4] += t.y; J[i].v[5] += t.z; return;
+    }
+    blk[n] = b; J[n].set(d, t); ++n;
+  }
+};
+// Applied rows are remembered so the energy they moved can be booked after the solve.
+struct Applied { Row r; float f, k, rate, el; int kind, id; v3 at; };   // el: elastic part of f
+
 
 struct Vehicle {
   Allocator al;
@@ -129,27 +151,45 @@ struct Vehicle {
   LinkState* link = nullptr;
   StrutState* strut = nullptr;
   int32_t* sliderBroken = nullptr; int32_t* bushBroken = nullptr;
-  uint8_t* hullIn = nullptr;                               // contact point was touching last step
+  NodeState* node = nullptr; BeamState* beam = nullptr;
+  v3* dent = nullptr;                                      // skin points pushed in, in the axes of their first node
+  uint8_t* skinIn = nullptr;                               // contact point was touching last step
+  uint8_t* pairOn = nullptr;                               // parts of the car that touch each other
 
   // Scratch, rebuilt every step or cached (never affects results).
   BlockSys sys;
+  Array<int16_t> nodeBlk, awake, live, byRank, skinLive; int nAwake = 0, nLive = 0, nSkinLive = 0; int clBlk[kMaxClusters];
+  struct Stress { float s[6], rate[6]; };
+  Array<BeamEval> evals; Array<Stress> assumed; Array<Block6> A0; Array<Vec6> b0, y0, dy; int newton = 0; float stepDt = 0;   // Newton iterations in the last step
+  Array<float> sk[3], sp[3], skBest; Array<int16_t> skTri; Array<Applied> ap;
+  bool topoDirty = true, topoWanted = false, skinDirty = true, audit = false;
   Array<TireWork> tw;
   TriSoup* soup = nullptr;                                 // triangles around the car
   d3 soupC; v3 soupH{-1, -1, -1};
   Controls controls; Assists assists;
+  v3 pushF{0, 0, 0}, pushT{0, 0, 0};                       // force and torque the host applies to the chassis at its centre of mass [N], [N m]
   static constexpr int kMaxPush = 96;
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), tw(&al) {}
+  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), live(&al), byRank(&al), skinLive(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skTri(&al), ap(&al), tw(&al) { for (int k = 0; k < 3; ++k) sk[k].al = sp[k].al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)
   void step(const World& w, float dt);
-  void restored() { soupH = {-1, -1, -1}; nPush = 0; }     // call after the blob was overwritten
+  void restored() { soupH = {-1, -1, -1}; nPush = 0; topoDirty = skinDirty = true; topoWanted = false; }     // call after the blob was overwritten
   v3 wheelAxis(int i) const { return s->steered[i]; }
   void bodyPose(int b, v3& p, quat& q) const;              // b = -1 chassis (p = centre of mass)
-  v3 modelPoint(v3 X) const { return s->body.p + rotate(s->body.q, X - m->com); }
+  v3 modelPoint(v3 X) const { return s->chassis().p + rotate(s->chassis().q, X - s->cl[0].ref); }
+  v3 attachPoint(const Attach& a) const;                   // current position of a chassis or carrier point
   d3 worldPoint(v3 X) const { return s->origin + modelPoint(X); }
+  // Structure (crash.cpp).
+  BodyState nodeWorld(int i) const;
+  void refreshCluster(int c); void wakeWanted(); void settle(float dt); void joinCluster(int id, const uint8_t* member);
+  int layout(uint64_t (*adj)[BlockSys::kWords]); void rebuild();
+  v3 skinModel(int i) const; void refreshSkin(); double beamStored(int i) const;
+  void beamEvaluate(const Vec6* y, float hd); void beamAssemble(const Vec6* y, float hd); void solveStructure(float dt); void beamCommit(); void beamFinish(float dt); void nodesAdvance(float dt);
+  BodyState nodeWorldRate(int i) const;
+
   uint64_t hash() const;
   double kinetic() const;
   double potential(v3 gravity) const;                      // gravity (from world height 0) plus springs, bushings, shafts and tires
