@@ -94,8 +94,9 @@ closing-speed crash upward at 23 m/s, flew for 5 s and slid for 4 more. Its spee
 0.6 to 0.05 m/s.
 
 ## 14. Cars at rest sleep
-A car in which nothing has moved faster than 5 mm/s or 0.01 rad/s for a second, with the throttle
-closed, is no longer stepped (`rest.cpp`). Its engine idles on, its tires cool and leak. It wakes
+A car in which nothing has moved faster than 3 mm/s or 0.01 rad/s for a second, with the throttle
+closed, is no longer stepped (`rest.cpp`). Loose parts that lie about or lean on something may creep at up to
+43 mm/s: friction between crumpled parts needs a little sliding to hold, and Box2D 3 lets bodies sleep at 50 mm/s. Its engine idles on, its tires cool and leak. It wakes
 when its controls change, something pushes it, a moving car or host body comes near, or the world
 changes. Falling asleep removes the last residue of kinetic energy, which is booked. The tires
 remember what they held, so waking up moves a car parked on a slope by less than 0.1 mm.
@@ -185,3 +186,41 @@ stand tilted in space. Exactly along an axis, half of the unknowns are pure roun
 cost 10 to 20 times more on x86. Neither solver meets that in a car. WebAssembly cannot flush denormals to zero, so turning them off
 natively would break the equal state hashes. Newton's iteration in the structure solver also stops once the correction is below 0.5 mm/s:
 on short stiff members rounding keeps the residual above its own limit.
+
+## 23. The undamaged car flexes in six modes
+Until now an undamaged car was a rigid body with a frame that only existed once it was hit. Now the frame gives way under the
+suspension the way the sleeping structure would, as six vibrations solved together with the car (`flex.h`).
+- **Which six.** The lowest vibrations of the frame are mostly doors and tailpipes. The model is loaded instead where the suspension and
+  the coupling hold on, and the few shapes that make up most of the answers are kept. They cover 78 to 100 % of the steady give at
+  the mounts (metrics `flex/*_steady_give_covered_by_the_modes`).
+- **Check against real cars.** Nothing was tuned: the generated sedan, hatch, coupe and pickup twist by one degree under 37, 26, 27
+  and 28 kN m; published cars take 17 to 40 (reference-data.md, 3.1). The sedan's lowest mode is its engine rocking on the
+  mounts at 11.5 Hz, the next two lie at 22 and 25 Hz; a complete Hyundai measured 16.8 and 21.8 Hz (3.2).
+- **Handing over.** When a node wakes up, every node takes the shape and speed the modes give it. Momentum is kept to rounding. The rest
+  of the frame stays rigid for now, and the part of the vibration energy that a rigid body cannot hold is booked as
+  `projection`: 12 of 24 J in the test, against some 100 kJ in a crash.
+- **What it uncovered.** The frame was not symmetric: some diagonal sheets ran one way only, and the tow bar hung on one of the two rear
+  rails, so the car pulled to one side. Diagonals now come in pairs, the tow bar is a cross tube, and the fifth wheel lies on both rails.
+  Rear arms are bolted to the subframe nodes instead of the crumple rail where both are near.
+- The body mesh fits the shape the car has when it stands on its wheels, not the shape it would have in space.
+
+## 24. Shock absorbers come first in a crash
+The explicit solver limits all dampers on one part so that together they cannot reverse its motion within a substep. It used to scale
+all of them alike, so the stiff bushings used up the allowance and the shock absorbers of a wheel lost up to 90 % of their force. A car
+hit lightly bounced for ten seconds. Shock absorbers now get their full share before the bushings, and every limit uses the
+real inertia in the direction of the force instead of the worst one. The test `flex.both_solvers_ride_alike` runs the same car through both
+solvers: the pitch after a bump differs by 0.4 % of the first swing at most, where it was 40 %. The same change to the
+limit on tire forces ended a jitter of parked wrecks at half the step rate.
+
+## 25. One simulation, three levels of detail
+`sh_vehicle_set_detail` does not swap one car model for another. All levels share the same state and the same equations; a car seen from
+farther away leaves out the vibrations of its frame and, while nothing is near it, takes its steps two (standard, 200 Hz) or four
+(traffic, 100 Hz) at a time. This is what the implicit solver is good for: driving is stable down to about 50 Hz. Nothing has
+to be converted when the level changes, so there is nothing to see: the wheels and the body are drawn within 0.4 mm of where their
+speed takes them (`detail.switching_shows_no_jump`), and a crash is always simulated in full. Measured on 16 sedans, one
+thread: 4.8, 2.1 and 1.1 ms per car and second. After 4 s of slalom a traffic car is 0.13 m of 85 m off the full one.
+A car that has taken a long step is ahead of the world; what is drawn is its state taken back along its velocities.
+
+## 26. Moving wrenches instead of summing them twice
+Nearly every row of the suspension ties one wheel carrier to the chassis, and both ends push along the same line. The matrix blocks of the
+chassis therefore follow from the carrier's by moving the reference point (`spreadWheels()`), which halves the products per row.

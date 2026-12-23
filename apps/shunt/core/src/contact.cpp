@@ -283,7 +283,7 @@ bool Vehicle::touchAlone(const World& w, int id) {
 void Vehicle::touchLegs(const World& w) {
   const LegDef& L = m->legs; if (!L.n || s->legs < 1 || s->towedBy) return;
   for (int i = 0; i < L.n; ++i) {
-    const Joint j = jointAt(L.at[i]); const v3 up = axesAt(L.at[i]).c2; RayHit hit; if (!w.raycast(s->origin + (j.p + up * 0.6f), up * -0.8f, hit)) continue;
+    const Joint j = jointAt(L.at[i], false); const v3 up = axesAt(L.at[i]).c2; RayHit hit; if (!w.raycast(s->origin + (j.p + up * 0.6f), up * -0.8f, hit)) continue;
     const float gap = (0.8f * hit.t - 0.6f) * dot(up, hit.n); if (gap > 0.01f + 0.5f * wk.fling) continue;
     Contact* o = newContact(kLegWorld, i, hit.n, j.p); if (!o) return;
     o->a.add(j.blk, j.r, 1); o->v0 = j.v; o->x0 = gap - dot(j.v, hit.n) * wk.h; o->k = L.k; o->damp = L.k * 0.004f; o->mu = 0.6f * clampf(w.surfaces[hit.surface].mu, 0.15f, 1.0f);

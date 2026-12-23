@@ -4,14 +4,15 @@
 
 namespace sh {
 
-namespace { constexpr float kStillV = 0.005f, kStillW = 0.01f, kDrowsy = 1.0f; }      // [m/s], [rad/s]; that slow for this long [s]
+namespace { constexpr float kStillV = 0.003f, kStillW = 0.01f, kDrowsy = 1.0f, kLoose = 0.07f; }      // [m/s], [rad/s]; that slow for this long [s]. Parts that lie about may creep 14 times as fast; at 0.05 m/s Box2D 3 lets a body sleep too
 
 // How long has nothing moved? Called at the end of every step.
 void Vehicle::watchRest() {
-  VehicleState& S = *s; float v = 0, w = 0; auto see = [&](const BodyState& b) { v = maxf(v, len2(b.v)); w = maxf(w, len2(b.w)); };
-  for (const ClusterState& c : S.cl) if (c.alive) see(c.b);
-  for (int i = 0; i < m->carriers.n; ++i) see(carrier[i]);
-  for (int k = 0; k < nAwake; ++k) see(node[awake[k]].b);
+  VehicleState& S = *s; float v = 0, w = 0; const auto see = [&](const BodyState& b, float part) { v = maxf(v, sq(part) * len2(b.v)); w = maxf(w, sq(part) * len2(b.w)); };
+  for (const ClusterState& c : S.cl) if (c.alive) see(c.b, &c == S.cl ? 1.0f : kLoose);
+  for (int i = 0; i < m->carriers.n; ++i) see(carrier[i], 1);
+  for (int k = 0; k < nAwake; ++k) see(node[awake[k]].b, S.cl[0].alive ? kLoose : 1.0f);
+  if (S.flexing) v = maxf(v, 0.04f * (len2(S.fv.lin()) + len2(S.fv.ang())));                                       // a node moves by about a tenth per unit of a mode; it counts double, since a vibration goes on
   bool still = v < sq(kStillV) && w < sq(kStillW) && nPush == 0 && len2(pushF) + len2(pushT) == 0;       // a host body that is pushed on needs the push in every step
   for (int i = 0; i < m->wheels.n; ++i) S.ground[i] = wk.wl[i];
   for (int i = 0; i < m->wheels.n; ++i) still &= absf(S.pt.w[i]) < 4 * kStillW && !(tire[i].leak > 0 && tire[i].air > 0.01f);
@@ -31,7 +32,7 @@ void Vehicle::fallAsleep() {
   for (int i = 0; i < m->carriers.n; ++i) stop(carrier[i]);
   for (int i = 0; i < m->frame.nodes.n; ++i) if (node[i].cluster < 0) { stop(node[i].b); node[i].u = node[i].o = none; }
   for (int i = 0; i < m->wheels.n; ++i) S.pt.w[i] = 0;
-  S.accel = none; S.led.projection += was - kinetic();
+  S.fv.zero(); S.accel = none; S.led.projection += was - kinetic();
 }
 
 // One step of a sleeping car. The tires go on holding the wheels as they did when it fell asleep.

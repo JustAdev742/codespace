@@ -369,7 +369,7 @@ bool generateModel(const Spec& s, Model& m, ErrorList& e) {
   if (m.mass < 0.25f * s.mass) e.add("mass: %g kg leaves only %g kg for the body after wheels and axles; raise mass or use smaller tires", s.mass, m.mass);
   if (e.count) return false;
   b.drivetrain(); b.brakes();
-  generateFrame(s, m);
+  generateFrame(s, m); findModes(m);
   settleModel(m);
   return true;
 }

@@ -138,10 +138,11 @@ TEST(damage, loose_axle_keeps_its_energy) {
 
 TEST(damage, mesh_follows) {
   CarRig r("sedan"); BodyMesh body(&r.al); generateBody(r.spec, r.m, body); Fit f(&r.al); fitMesh(r.m, body, kZUp, f); Array<NodePose> pose(&r.al); pose.resize(r.m.frame.nodes.n);
-  auto poses = [&] { const BodyState c = r.car.s->chassis(); const v3 at = c.p - rotate(c.q, r.car.s->cl[0].ref); for (int i = 0; i < pose.n; ++i) { const BodyState b = r.car.nodeWorld(i); pose[i].q = conj(c.q) * b.q; pose[i].t = unrotate(c.q, b.p - at) - rotate(pose[i].q, r.m.frame.nodes[i].x); } };
-  r.reset(); poses(); f.pose(pose.d, r.car); float worst = 0; for (int i = 0; i < f.out.n; ++i) worst = maxf(worst, len(f.out[i] - body.pos[i])); METRIC("undamaged: largest shift of a vertex", worst * 1000, 0, 0.5, "mm");
+  auto poses = [&] { const BodyState c = r.car.s->chassis(); const v3 at = c.p - rotate(c.q, r.car.s->cl[0].ref); for (int i = 0; i < pose.n; ++i) { const BodyState b = r.car.nodeWorld(i); quat q0; v3 x0; r.car.nodeSettled(i, x0, q0); pose[i].q = conj(c.q) * b.q * conj(q0); pose[i].t = unrotate(c.q, b.p - at) - rotate(pose[i].q, x0); } };
+  r.reset(); r.run(2); poses(); f.pose(pose.d, r.car); float worst = 0;      // the engine has stopped rocking on its mounts
+  for (int i = 0; i < f.out.n; ++i) worst = maxf(worst, len(f.out[i] - body.pos[i])); METRIC("undamaged: largest shift of a vertex", worst * 1000, 0, 0.5, "mm");
   CarRig q("sedan"); Barrier b(q, 56); std::swap(r.car.s, q.car.s); std::swap(r.car.s, q.car.s);
-  const Vehicle& v = q.car; const BodyState c = v.s->chassis(); const v3 at = c.p - rotate(c.q, v.s->cl[0].ref); for (int i = 0; i < pose.n; ++i) { const BodyState n = v.nodeWorld(i); pose[i].q = conj(c.q) * n.q; pose[i].t = unrotate(c.q, n.p - at) - rotate(pose[i].q, q.m.frame.nodes[i].x); }
+  const Vehicle& v = q.car; const BodyState c = v.s->chassis(); const v3 at = c.p - rotate(c.q, v.s->cl[0].ref); for (int i = 0; i < pose.n; ++i) { const BodyState n = v.nodeWorld(i); quat q0; v3 x0; v.nodeSettled(i, x0, q0); pose[i].q = conj(c.q) * n.q * conj(q0); pose[i].t = unrotate(c.q, n.p - at) - rotate(pose[i].q, x0); }
   BodyMesh body2(&q.al); generateBody(q.spec, q.m, body2); Fit g(&q.al); fitMesh(q.m, body2, kZUp, g); g.pose(pose.d, v); float nose0 = -9, nose = -9, tail = 0, unit = 0; for (int i = 0; i < g.out.n; ++i) { nose0 = maxf(nose0, body2.pos[i].x); nose = maxf(nose, g.out[i].x); if (body2.pos[i].x < -2.9f) tail = maxf(tail, len(g.out[i] - body2.pos[i])); unit = maxf(unit, absf(len(g.normal[i]) - 1)); }
   METRIC("nose pushed back", nose0 - nose, 0.25, 0.85, "m"); METRIC("tail moved", tail, 0, 0.03, "m"); METRIC("normals off unit length", unit, 0, 1e-3, "");
 }

@@ -175,6 +175,12 @@ typedef struct sh_assists {
 SH_API void sh_vehicle_set_controls(sh_world* w, int vehicle, const sh_controls* c);
 SH_API void sh_vehicle_set_assists(sh_world* w, int vehicle, const sh_assists* a);
 
+/* How closely a vehicle is simulated. All levels share one state, so you can switch at any time, by distance for example.
+ * FULL: everything. STANDARD: a stiff frame, and two steps at a time while nothing is near. TRAFFIC: four steps at a time.
+ * A crash, or anything close enough to touch, is always simulated in full. */
+enum { SH_DETAIL_FULL = 0, SH_DETAIL_STANDARD = 1, SH_DETAIL_TRAFFIC = 2 };
+SH_API void sh_vehicle_set_detail(sh_world* w, int vehicle, int level);
+
 typedef struct sh_transform { double position[3]; float rotation[4]; } sh_transform;
 typedef struct sh_wheel_state {
   sh_transform pose;        /* interpolated, includes spin; the wheel's axle is its local y */
@@ -225,6 +231,17 @@ typedef struct sh_damage {
   float drag_area;          /* m^2 */
 } sh_damage;
 SH_API void sh_vehicle_get_damage(const sh_world* w, int vehicle, sh_damage* out);
+
+/* What holds the car together: for drawing its suspension, and for seeing where it is loaded. */
+enum { SH_MEMBER_FRAME = 0, SH_MEMBER_ARM = 1, SH_MEMBER_SPRING = 2, SH_MEMBER_BAR = 3 }; /* body, suspension arm or axle, spring with damper, anti-roll bar and its links */
+typedef struct sh_member {
+  float from[3], to[3];     /* in the vehicle's own axes, from its origin */
+  float width, height;      /* of its section, m */
+  float load;               /* share of what it carries before it bends for good, 0..1 and a little more */
+  int kind, wheel;          /* SH_MEMBER_*; the first wheel it carries, -1 for the body */
+  int broken;
+} sh_member;
+SH_API int sh_vehicle_get_members(const sh_world* w, int vehicle, sh_member* out, int capacity); /* returns how many there are; out may be NULL */
 
 /* Cumulative energy flows [J], and what the vehicle holds now. */
 typedef struct sh_energy {

@@ -32,23 +32,55 @@ void Vehicle::addForce(const Row& r, float f) {
 }
 void Vehicle::addStiffness(const Row& a, const Row& b, float k) {          // k (a b' + b a') / 2, or k a a' when they are the same
   if (k == 0 || wk.impact) return;
-  if (&a == &b && a.n == 2) {                               // most rows tie two bodies together
-    const int p = a.blk[0] >= a.blk[1] ? 0 : 1, q = 1 - p; const float *P = a.J[p].v, *Q = a.J[q].v;
-    addOuter(sys.A[sys.slot(a.blk[p], a.blk[p])], P, P, k); addOuter(sys.A[sys.slot(a.blk[p], a.blk[q])], P, Q, k); addOuter(sys.A[sys.slot(a.blk[q], a.blk[q])], Q, Q, k); return;
+  Block6* const A = sys.A.d;
+  if (&a == &b) {
+    for (int j = 0; j < a.n; ++j) {
+      const int q = a.blk[j]; const Vec6 kJ = scaled(a.J[j], k); addOuter(A[sys.colPtr[q]], a.J[j], kJ, true);
+      for (int i = 0; i < a.n; ++i) if (a.blk[i] > q) addOuter(A[sys.slot(a.blk[i], q)], a.J[i], kJ);
+    }
+    return;
   }
-  for (int i = 0; i < a.n; ++i) for (int j = 0; j < b.n; ++j) {
-    if (&a == &b) { if (a.blk[i] >= a.blk[j]) addOuter(sys.A[sys.slot(a.blk[i], a.blk[j])], a.J[i].v, a.J[j].v, k); continue; }
-    const int p = a.blk[i], q = b.blk[j];
-    if (p >= q) addOuter(sys.A[sys.slot(p, q)], a.J[i].v, b.J[j].v, k);
-    if (q >= p) addOuter(sys.A[sys.slot(q, p)], b.J[j].v, a.J[i].v, k);
-  }
+  const auto cross = [&](const Row& u, const Row& v) {
+    for (int j = 0; j < v.n; ++j) { const int q = v.blk[j]; const Vec6 kJ = scaled(v.J[j], k); for (int i = 0; i < u.n; ++i) if (u.blk[i] >= q) addOuter(A[sys.slot(u.blk[i], q)], u.J[i], kJ, u.blk[i] == q); }
+  };
+  cross(a, b); cross(b, a);
 }
 
 // One spring-damper row: elastic force el and damping force d at the predicted velocity, stretching at `rate`; c and k are its
 // damping and stiffness, cap the force at which it gives way.
 SuspRow& Vehicle::applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis) {
   SuspRow& a = ap.d[ap.n++]; a = SuspRow{}; a.r = r; a.el = el; a.d = d; a.rate = rate; a.c = c; a.kh = k * wk.h; a.cap = cap; a.kind = kind; a.id = (int16_t)id; a.axis = (int8_t)axis; a.f = el + d; a.kt = c + a.kh;
-  addForce(r, el + d); addStiffness(a.r, a.r, a.kt); return a;
+  addForce(r, el + d); if (!holdsWheel(a)) addStiffness(a.r, a.r, a.kt);
+  return a;
+}
+
+// Most rows hold a wheel carrier to the chassis. Both ends of such a row push along the same line, so what it does to the chassis
+// follows from what it does to the carrier: with T moving a wrench from one reference point to the other, J_chassis = -T J_carrier.
+// The products J k J' are therefore summed for the carrier alone, and once per carrier that sum is moved to the chassis.
+bool Vehicle::holdsWheel(const SuspRow& a) {
+  const Row& r = a.r; if (wk.impact || a.kind == kRowArb || r.n > (flexBlk >= 0 ? 3 : 2)) return false;
+  int own = -1, at = -1, flex = -1; for (int i = 0; i < r.n; ++i) { if (r.blk[i] < m->carriers.n) { if (own >= 0) return false; own = i; } else if (r.blk[i] == clBlk[0]) at = i; else if (r.blk[i] == flexBlk) flex = i; else return false; }
+  if (own < 0 || at < 0 || (r.n == 3 && flex < 0)) return false;
+  StepWork::Held& H = wk.held[r.blk[own]]; if (!H.any) { H.any = true; H.own.zero(); H.mix.zero(); }
+  const Vec6 kJ = scaled(r.J[own], a.kt); addOuter(H.own, r.J[own], kJ, true);
+  if (flex >= 0) { addOuter(H.mix, r.J[flex], kJ); addOuter(sys.A[sys.colPtr[flexBlk]], r.J[flex], scaled(r.J[flex], a.kt), true); }
+  return true;
+}
+void Vehicle::spreadWheels() {
+  const int c = clBlk[0]; const auto add = [](Block6& B, const Block6& X) { for (int i = 0; i < 48; i += 4) store4(B.a + i, load4(B.a + i) + load4(X.a + i)); };
+  const auto sub = [](Block6& B, const Block6& X) { for (int i = 0; i < 48; i += 4) store4(B.a + i, load4(B.a + i) - load4(X.a + i)); };
+  for (int b = 0; b < m->carriers.n; ++b) {
+    StepWork::Held& H = wk.held[b]; if (!H.any) continue;
+    H.any = false; const v3 arm = wk.P[b].p - wk.CP[0].p; Block6 P, Q;
+    const auto moved = [arm](Block6& to, int col, const float* u, const float* t) { const v3 f{u[0], u[1], u[2]}, m = v3{t[0], t[1], t[2]} + cross(arm, f); float* o = to.a + 8 * col; o[0] = f.x; o[1] = f.y; o[2] = f.z; o[3] = m.x; o[4] = m.y; o[5] = m.z; o[6] = o[7] = 0; };
+    for (int k = 0; k < 6; ++k) for (int r = 0; r < k; ++r) H.own.a[8 * k + r] = H.own.a[8 * r + k];
+    for (int k = 0; k < 6; ++k) moved(P, k, H.own.a + 8 * k, H.own.a + 8 * k + 3);                                          // T K
+    for (int k = 0; k < 6; ++k) { float row[6]; for (int r = 0; r < 6; ++r) row[r] = P.a[8 * r + k]; moved(Q, k, row, row + 3); }      // T K T'
+    add(sys.A[sys.colPtr[b]], H.own); sub(sys.A[sys.slot(c, b)], P); add(sys.A[sys.colPtr[c]], Q); if (flexBlk < 0) continue;
+    add(sys.A[sys.slot(flexBlk, b)], H.mix); Block6 M = H.mix; const v3 e[3] = {{0, -arm.z, arm.y}, {arm.z, 0, -arm.x}, {-arm.y, arm.x, 0}};      // M T': its last three columns gain M_force (e_k x arm)
+    for (int k = 0; k < 3; ++k) for (int h = 0; h < 8; h += 4) store4(M.a + 24 + 8 * k + h, load4(M.a + 24 + 8 * k + h) + load4(H.mix.a + h) * splat(e[k].x) + load4(H.mix.a + 8 + h) * splat(e[k].y) + load4(H.mix.a + 16 + h) * splat(e[k].z));
+    sub(sys.A[sys.slot(flexBlk, c)], M);
+  }
 }
 
 void Vehicle::beginSuspension() {
@@ -61,7 +93,7 @@ void Vehicle::beginSuspension() {
     if (L.rack >= 0) { rd = axesAt(L.a) * M.steer[L.rack].dir; const v3 out = rd * rackCmd[L.rack]; a.r += out; a.p += out; }
     v3 d = b.p - a.p; const float l = len(d); if (l < 1e-4f) continue; d = d * (1 / l);
     const float e = l - link[i].L0, rate = dot(d, b.v - a.v);
-    Row r; r.end(a.blk, a.r, d, -1); r.end(b.blk, b.r, d, 1);
+    Row r; hold(r, a, a.r, d, -1); hold(r, b, b.r, d, 1);
     if (L.rack >= 0 && nTie[L.rack] < 2) { Tie& t = tie[L.rack][nTie[L.rack]++]; t.r = r; t.e = e; t.rate = rate; t.g = -dot(d, rd); t.id = i; continue; }
     applyRow(r, -L.k * e, -L.c * rate, rate, L.c, L.k, L.yield, kRowLink, i, 0);
   }
@@ -89,7 +121,7 @@ void Vehicle::beginSuspension() {
     const Joint a = jointAt(L.a); const Pose& C = L.body < 0 ? wk.CP[0] : wk.P[L.body]; const int blk = L.body < 0 ? clBlk[0] : L.body;
     const v3 ax = C.R * L.axis, u = C.R * perp(L.axis), rel = a.p - (C.p + C.R * L.p), rb = a.p - C.p, dv = a.v - (C.v + cross(C.w, rb)); const v3 dir[2] = {u, cross(ax, u)};
     for (int k = 0; k < 2; ++k) {
-      const v3 d = dir[k]; const float e = dot(rel, d) - slider[i].off[k], rate = dot(dv, d); Row r; r.end(a.blk, a.r, d, 1); r.end(blk, rb, d, -1);
+      const v3 d = dir[k]; const float e = dot(rel, d) - slider[i].off[k], rate = dot(dv, d); Row r; hold(r, a, a.r, d, 1); r.end(blk, rb, d, -1);
       applyRow(r, -L.k * e, -L.c * rate, rate, L.c, L.k, L.yield, kRowSlider, i, k);
     }
   }
@@ -97,7 +129,7 @@ void Vehicle::beginSuspension() {
     const BushDef& L = M.bushes[i]; if (bush[i].broken) continue;
     const Joint a = jointAt(L.a), b = jointAt(L.b); const m3 ax = axesAt(L.a); const v3 dx = b.p - a.p; quat qa, qb; v3 wa, wb; spinAt(L.a, qa, wa); spinAt(L.b, qb, wb); const v3 dv = b.v - a.v - cross(wa, dx), axis[3] = {ax.c0, ax.c1, ax.c2};
     for (int k = 0; k < 3; ++k) if (L.k[k] > 0) {
-      const v3 d = axis[k]; const float e = dot(dx, d) - bush[i].off[k], rate = dot(dv, d); Row r; r.end(a.blk, a.r + dx, d, -1); r.end(b.blk, b.r, d, 1);      // the axes turn with a, so a is held where b is
+      const v3 d = axis[k]; const float e = dot(dx, d) - bush[i].off[k], rate = dot(dv, d); Row r; hold(r, a, a.r + dx, d, -1); hold(r, b, b.r, d, 1);      // the axes turn with a, so a is held where b is
       applyRow(r, -L.k[k] * e, -L.c[k] * rate, rate, L.c[k], L.k[k], L.yield, kRowBush, i, k);
     }
     if (L.kr.x > 0 || L.kr.y > 0 || L.kr.z > 0) {
@@ -109,7 +141,7 @@ void Vehicle::beginSuspension() {
       const float curl = t2 > 1e-3f ? (1 - half * qr.w / len({qr.x, qr.y, qr.z})) / t2 : 1.0f / 12;
       for (int k = 0; k < 3; ++k) if (L.kr[k] > 0) {
         const v3 n = axis[k], tn = cross(th, n), d = n + tn * 0.5f + cross(th, tn) * curl; const float e = dot(th, n) - bush[i].turn[k], rate = dot(dw, d);
-        Row r; r.n = 2; r.blk[0] = a.blk; r.J[0].set({0, 0, 0}, -d); r.blk[1] = b.blk; r.J[1].set({0, 0, 0}, d);
+        Row r; holdTurn(r, a, -d); holdTurn(r, b, d);
         applyRow(r, -L.kr[k] * e, -L.cr[k] * rate, rate, L.cr[k], L.kr[k], L.yieldTurn, kRowBush, i, 3 + k);
       }
     }
@@ -124,18 +156,19 @@ void Vehicle::beginSuspension() {
     if (x < -L.bumpGap) { const float q = -L.bumpGap - x; el += L.kStop * q * (1 + 12 * q); k += L.kStop * (1 + 24 * q); stop = 900; }
     if (x > L.droopGap) { const float q = x - L.droopGap; el -= L.kStop * 2 * q; k += L.kStop * 2; stop = 900; }
     float sl, fd = damperForce(L, rate, sl); fd += stop * rate; sl += stop;
-    Row r; r.end(a.blk, a.r, d, -1); r.end(b.blk, b.r, d, 1);
+    Row r; hold(r, a, a.r, d, -1); hold(r, b, b.r, d, 1);
     applyRow(r, el, -fd, rate, sl, k, L.breakForce, kRowStrut, i, 0);
   }
   for (int i = 0; i < M.arbs.n; ++i) {
     const ArbDef& L = M.arbs[i]; if (S.slack >> i & 1) continue;
     const Joint aL = jointAt(L.aL), aR = jointAt(L.aR), bL = jointAt(L.bL), bR = jointAt(L.bR); const m3 AL = axesAt(L.aL), AR = axesAt(L.aR);
     const v3 dL = bL.p - aL.p, dR = bR.p - aR.p, uL = AL.c2, uR = AR.c2; Row r;      // each end works along the vertical of the part that holds it, which gets the reaction where the link is
-    r.end(bL.blk, bL.r, uL, 1); r.end(aL.blk, aL.r + dL, uL, -1); r.end(bR.blk, bR.r, uR, -1); r.end(aR.blk, aR.r + dR, uR, 1);
+    hold(r, bL, bL.r, uL, 1); hold(r, aL, aL.r + dL, uL, -1); hold(r, bR, bR.r, uR, -1); hold(r, aR, aR.r + dR, uR, 1);
     quat q; v3 wL, wR; spinAt(L.aL, q, wL); spinAt(L.aR, q, wR);
     const float e = wk.twist[i] = dot(dL, uL) - dot(dR, uR), rate = dot(bL.v - aL.v - cross(wL, dL), uL) - dot(bR.v - aR.v - cross(wR, dR), uR);
     applyRow(r, -0.5f * L.k * e, 0, rate, 0, 0.5f * L.k, 1e30f, kRowArb, i, 0);
   }
+  if (!wk.impact) spreadWheels();
 }
 
 // ---- strength ------------------------------------------------------------------------------------------------------

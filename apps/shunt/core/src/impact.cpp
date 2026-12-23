@@ -236,6 +236,7 @@ void Vehicle::impactBegin(float h) {
     ext[c].v[3] += gyro.x; ext[c].v[4] += gyro.y; ext[c].v[5] += gyro.z;       // begin() counts the gyroscopic torque as a load; here it is part of L
   }
   for (int k = 0; k < nAwake; ++k) { const NodeState& N = node[awake[k]]; const NodeDef& D = F.nodes[awake[k]]; ImpactBody& o = ib[nc + k]; o.p = N.b.p; o.q = N.b.q; o.im = 1 / D.m; o.ij = 1 / D.J; o.round = true; o.busy = o.now = 0; iu[nc + k].set(N.b.v, N.b.w); }
+  if (flexBlk >= 0) { ImpactBody& o = ib[flexBlk]; o = ImpactBody{}; o.q = quat{}; o.im = o.ij = 1; o.round = true; iu[flexBlk] = S.fv; fnow = S.fq; }      // six more bodies of unit mass, as it were
   std::memcpy((void*)iu0.d, iu.d, sizeof(Vec6) * (size_t)nb); std::memset((void*)im.d, 0, sizeof(Vec6) * (size_t)nb);
   beamsLoad();
   rowsBegin(h); swung = swing() * wk.ahead;      // the rows belong to where the bodies were expected half a step later
@@ -266,6 +267,7 @@ void Vehicle::impactMove(float h) {
     const int n = mini(1 + (int)(len(u.ang()) * h / 0.1f), 64); for (int i = 0; i < n; ++i) turnFree(o.q, o.L, o.spin, o.iI, h / n);
     o.R = tomat(o.q); o.W = o.R * o.iI * transpose(o.R); const v3 w = o.W * (o.L - o.R * o.spin); u.v[3] = w.x; u.v[4] = w.y; u.v[5] = w.z;
   }
+  if (flexBlk >= 0) for (int j = 0; j < 8; j += 4) store4(fnow.v + j, load4(fnow.v + j) + load4(iu[flexBlk].v + j) * k);
   for (int i = 0; i < nTouched; ++i) {
     const int n = touched[i]; const NodeState& N = node[n]; const ImpactBody& o = ib[nodeBlk[n]]; const Vec6& u = iu[nodeBlk[n]]; NodeRow& r = rows[i]; v3 p = o.p, v = u.lin(); quat q = o.q;
     if (N.cluster >= 0) { const v3 a = o.R * (N.b.p - s->cl[N.cluster].ref); p += a; v += cross(u.ang(), a); q = q * N.b.q; }
@@ -276,13 +278,14 @@ void Vehicle::impactMove(float h) {
 // Suspension rows keep their direction until the parts have moved by more than a few millimetres; meanwhile their stretch
 // follows from how far the bodies have moved.
 void Vehicle::rowsBegin(float h) {
-  // Dampers that share a body may together do no more in a substep than bring it to rest.
-  float load[BlockSys::kMaxN]; for (int b = 0; b < ib.n; ++b) load[b] = 0;
-  for (const SuspRow& a : ap) for (int i = 0; i < a.r.n; ++i) { const ImpactBody& b = ib[a.r.blk[i]]; load[a.r.blk[i]] += (a.c + absf(a.cx)) * h * (len2(a.r.J[i].lin()) * b.im + len2(a.r.J[i].ang()) * b.ij); }
+  const auto lightness = [](const Vec6& J, const ImpactBody& b) { if (b.round) return len2(J.lin()) * b.im + len2(J.ang()) * b.ij; const v3 t = tmul(b.R, J.ang()); return len2(J.lin()) * b.im + dot(t, b.iI * t); };
+  // Dampers that share a body may together do no more in a substep than bring it to rest. The shock absorbers come first: the ride
+  // depends on them, and they are weak. The bushings, whose damping only matters for vibrations, share what is left.
+  float shock[BlockSys::kMaxN], joints[BlockSys::kMaxN]; for (int b = 0; b < ib.n; ++b) shock[b] = joints[b] = 0;
+  for (const SuspRow& a : ap) for (int i = 0; i < a.r.n; ++i) { const int j = a.r.blk[i]; const ImpactBody& b = ib[j]; (a.kind == kRowStrut ? shock : joints)[j] += 2 * (a.c + absf(a.cx)) * h * lightness(a.r.J[i], b); }
   for (SuspRow& a : ap) {
     a.x = a.x0 = rowRate(a.r, im.d); a.bent = a.flow = a.plastic = a.damped = a.fd = a.give = 0;
-    float most = 0; for (int i = 0; i < a.r.n; ++i) most = maxf(most, load[a.r.blk[i]]);
-    a.soft = 1 / maxf(1.0f, 2 * most);
+    a.soft = 1; for (int i = 0; i < a.r.n; ++i) { const float first = shock[a.r.blk[i]], rest = joints[a.r.blk[i]]; a.soft = minf(a.soft, a.kind == kRowStrut ? 1 / maxf(first, 1.0f) : maxf(1 - first, 0.1f) / maxf(rest, 0.1f)); }
   }
 }
 void Vehicle::rowsEnd() {
@@ -293,12 +296,13 @@ void Vehicle::bodiesBack() {
   for (int c = 0; c < kMaxClusters; ++c) if (s->cl[c].alive) back(s->cl[c].b, clBlk[c]);
   for (int c = 0; c < nc; ++c) back(carrier[c], c);
   for (int k = 0; k < nAwake; ++k) back(node[awake[k]].b, nc + k);
+  if (flexBlk >= 0) { s->fq = fnow; s->fv = iu[flexBlk]; }
 }
 // How fast the ends of the suspension move about the chassis [m/s]; a metre of arm is counted as 0.3.
 float Vehicle::swing() const {
   const ImpactBody& C = ib[clBlk[0]]; const v3 v = iu[clBlk[0]].lin(), w = iu[clBlk[0]].ang(); float most = 0; uint64_t seen[BlockSys::kWords] = {};
   for (const SuspRow& a : ap) for (int i = 0; i < a.r.n; ++i) {
-    const int b = a.r.blk[i]; if (seen[b >> 6] >> (b & 63) & 1) continue;
+    const int b = a.r.blk[i]; if (b == flexBlk || seen[b >> 6] >> (b & 63) & 1) continue;
     seen[b >> 6] |= 1ull << (b & 63); most = maxf(most, len(iu[b].lin() - v - cross(w, ib[b].p - C.p)) + 0.3f * len(iu[b].ang() - w));
   }
   return most;
@@ -309,7 +313,7 @@ void Vehicle::relink(float h) {
   auto now = [](const BodyState& b) { Pose o; o.p = b.p; o.q = b.q; o.R = tomat(b.q); o.v = b.v; o.w = b.w; return o; };
   for (int i = 0; i < m->carriers.n; ++i) wk.P[i] = now(carrier[i]);
   for (int c = 0; c < kMaxClusters; ++c) if (s->cl[c].alive) wk.CP[c] = now(s->cl[c].b);
-  wk.ahead = 0; wk.up = wk.CP[0].R.c2; beginSuspension(); rowsBegin(h); for (SuspRow& a : ap) a.q = a.rate;
+  wk.ahead = 0; wk.fq = s->fq; wk.up = wk.CP[0].R.c2; beginSuspension(); rowsBegin(h); for (SuspRow& a : ap) a.q = a.rate;
 }
 
 // `last`: only book the last substep.
@@ -336,14 +340,16 @@ void Vehicle::tiresForce(float h, bool last) {
     const TireWork& t = tw[i]; if (!t.contact) continue;
     const int c = m->wheels[i].carrier; const Vec6 &u = iu[c], &u0 = iu0[c]; const v3 rh = hubArm[i], ax = wk.axis[i], w = u.ang(), vh = u.lin() + cross(w, rh), vc = vh + cross(across(w, ax), t.p), *was = tireV[i];
     if (kicks) wheelWork[i] += 0.5f * h * (dot(t.force, vh + was[0]) + dot(t.moment, w + was[1]) + dot(tireF[i], vc + was[2])); if (last) continue;
-    const v3 dv = vc - u0.lin() - cross(u0.ang(), rh) - cross(across(u0.ang(), ax), t.p), dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX, t.visY}, most = 0.3f / (h * (ib[c].im + len2(rh + t.p) * ib[c].ij));
-    v3 f{0, 0, 0}; for (int k = 0; k < 3; ++k) f -= dir[k] * (minf(vis[k], most) * dot(dir[k], dv));
+    const v3 dv = vc - u0.lin() - cross(u0.ang(), rh) - cross(across(u0.ang(), ax), t.p), dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX, t.visY};
+    // Each may at most bring the part of the carrier that it meets to rest within a substep or two.
+    v3 f{0, 0, 0}; for (int k = 0; k < 3; ++k) { const v3 a = cross(rh, dir[k]) + across(cross(t.p, dir[k]), ax); f -= dir[k] * (minf(vis[k], 0.6f / (h * (ib[c].im + dot(a, ib[c].W * a)))) * dot(dir[k], dv)); }
     tireF[i] = f; tireV[i][0] = vh; tireV[i][1] = w; tireV[i][2] = vc; const v3 tq = cross(rh, f) + across(cross(t.p, f), ax); float* x = ig[c].v; x[0] += f.x; x[1] += f.y; x[2] += f.z; x[3] += tq.x; x[4] += tq.y; x[5] += tq.z;
   }
 }
 
 void Vehicle::impactForces(float h) {
   const Structure& F = m->frame; const float strong = wk.strong; std::memcpy((void*)ig.d, ext.d, sizeof(Vec6) * (size_t)ig.n);
+  if (flexBlk >= 0) { float* g = ig[flexBlk].v; for (int k = 0; k < kModes; ++k) g[k] -= m->flex.k[k] * fnow[k] + m->flex.c[k] * iu[flexBlk][k]; }
   for (BeamBatch& B : batch) beamsForce(B, rows.d, F.beta, h, kicks == 0, false);
   for (int i = 0; i < nTouched; ++i) {
     const NodeRow& r = rows[i]; const int n = touched[i], b = nodeBlk[n]; const v3 f{r.f[0], r.f[1], r.f[2]}; v3 t{r.t[0], r.t[1], r.t[2]}; if (node[n].cluster >= 0) t += cross(v3{r.p[0], r.p[1], r.p[2]} - ib[b].p, f);
@@ -371,7 +377,7 @@ void Vehicle::impactForces(float h) {
 }
 
 void Vehicle::impactKick(float h) {
-  ++kicks;
+  ++kicks; if (flexBlk >= 0) for (int k = 0; k < kModes; ++k) { const float u = iu[flexBlk][k]; s->led.material += (double)(m->flex.c[k] * u) * (u + 0.5f * h * ig[flexBlk][k]) * h; }
   for (int b = 0; b < ib.n; ++b) {
     ImpactBody& o = ib[b]; float* u = iu[b].v; const Vec6& g = ig[b]; const float k = h * o.im; u[0] += g.v[0] * k; u[1] += g.v[1] * k; u[2] += g.v[2] * k;
     v3 w; if (o.round) w = iu[b].ang() + g.ang() * (h * o.ij); else { o.L += g.ang() * h; w = o.W * (o.L - o.R * o.spin); }
@@ -543,7 +549,7 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
 
 // Whether this step is one for the impact solver from the start.
 bool Vehicle::rough() const {
-  if (wk.impact) return true;
+  if (wk.impact || crashSolver) return true;
   if (m->frame.substep > 0) for (const Contact& c : con) if (dot(c.v0, c.n) < -1.0f) return true;
   return false;
 }

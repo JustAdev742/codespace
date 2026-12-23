@@ -48,9 +48,11 @@ struct Framer : FrameKit {
     for (int sd = 0; sd < 2; ++sd) { BeamDef& d = beam(rb + sd, q3 + sd, can, 300e6f); d.breakStrain = 0.12f; d.squash = 0.15f; } beam(rb, rc, bbeam, mild); beam(rc, rb + 1, bbeam, mild);
     beam(sf, f1, cross, hss); beam(sf + 1, f1, cross, hss); beam(sb, f1, cross, hss); beam(sb + 1, f1, cross, hss); beam(f1, f2, tunnel, mild); beam(sr, f2, cross, hss); beam(sr + 1, f2, cross, hss); beam(f2, q1, cross, mild); beam(f2, q1 + 1, cross, mild); beam(sb, f2, cross, mild); beam(sb + 1, f2, cross, mild);
     beads(fb, r0); beads(r0, r1); beads(r1, r2); beads(tw, u0); beads(rb, q3); beads(q2, q3); beads(q1, q2);
+    // ---- tow bar: a cross tube between the ends of the rear rails, so that a trailer pulls on both alike
+    if (s.hitch.type) { const Sec bar = boxSec(0.06f, 0.06f, 0.005f); const int h = node({xr + 0.24f, 0, zb - 0.03f}, 7); beam(h, q3, bar, hss); beam(h, q3 + 1, bar, hss); }
     // ---- sheet metal as shear bracing
     const float sheet = 0.0007f * st;
-    braces(sf, f1, 0.4f, sheet); brace(rf, bt + 1, 0.35f, sheet); brace(rf + 1, bt, 0.35f, sheet); brace(bt, rr + 1, 0.35f, sheet); brace(bt + 1, rr, 0.35f, sheet); brace(ab, r3 + 1, 0.35f, sheet); brace(ab + 1, r3, 0.35f, sheet); brace(cb, sr + 1, 0.30f, sheet); brace(cb + 1, sr, 0.30f, sheet); braces(qt, sr, 0.30f, sheet); braces(tt, q2, 0.20f, sheet);
+    brace(sf, f2, 0.4f, sheet); brace(sf + 1, f2, 0.4f, sheet); brace(rf, bt + 1, 0.35f, sheet); brace(rf + 1, bt, 0.35f, sheet); brace(bt, rr + 1, 0.35f, sheet); brace(bt + 1, rr, 0.35f, sheet); brace(ab, r3 + 1, 0.35f, sheet); brace(ab + 1, r3, 0.35f, sheet); brace(cb, sr + 1, 0.30f, sheet); brace(cb + 1, sr, 0.30f, sheet); braces(qt, sr, 0.30f, sheet); braces(tt, q2, 0.20f, sheet);
     auto glass = [&](int a, int c2) { BeamDef& d = brace(a, c2, 0.25f, 0.0022f, 60e6f); d.k.a *= 0.33f; d.joint = kBond; d.breakForce = 14e3f; d.Nc = d.Nt; d.peak = 1; };
     glass(ab, rf + 1); glass(ab + 1, rf); glass(cb, rr + 1); glass(cb + 1, rr);
     // ---- engine on its mounts; radiator between the rails
@@ -62,7 +64,7 @@ struct Framer : FrameKit {
     const Sec skinB = boxSec(0.022f, 0.30f, 0.0008f); auto cap = [&](float x) { return belt(x) + 0.045f; };
     float x0 = xf - 0.20f, x2 = b.xCowl + 0.12f, x1 = 0.52f * (x0 + x2), yh = 0.52f * W;
     int h0 = pair(x0, yh, cap(x0) - 0.015f, 2.6f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f), h1 = pair(x1, yh, cap(x1) + 0.012f, 3.4f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.12f), h2 = pair(x2, yh, cap(x2) - 0.01f, 3.0f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f);
-    sides(h0, h1, skinB, 170e6f); sides(h1, h2, skinB, 170e6f); beam(h0, h0 + 1, skinB, 170e6f); beam(h1, h1 + 1, skinB, 170e6f); beam(h2, h2 + 1, skinB, 170e6f); brace(h0, h1 + 1, 0.3f, sheet); brace(h1, h2 + 1, 0.3f, sheet);
+    sides(h0, h1, skinB, 170e6f); sides(h1, h2, skinB, 170e6f); beam(h0, h0 + 1, skinB, 170e6f); beam(h1, h1 + 1, skinB, 170e6f); beam(h2, h2 + 1, skinB, 170e6f); brace(h0, h1 + 1, 0.15f, sheet); brace(h0 + 1, h1, 0.15f, sheet); brace(h1, h2 + 1, 0.15f, sheet); brace(h1 + 1, h2, 0.15f, sheet);
     for (int sd = 0; sd < 2; ++sd) { BeamDef& d = joint(h2 + sd, ab + sd, kHinge, 2.5e6f, 900, 13e3f); d.up = {0, 0, 1}; releaseA_y(d.k); joint(h0 + sd, u0 + sd, kLatch, 2e6f, 250, 9e3f); }
     // ---- boot lid or tailgate
     if (!truck) {
@@ -130,9 +132,11 @@ struct Framer : FrameKit {
     }
   }
 
-  // Suspension and steering hold on to the nearest strong node.
+  // Suspension and steering hold on to the nearest strong node. The rails in front of and behind the axles are there to crumple; an arm
+  // is bolted to the subframe beside them where it can be.
   void mounts() {
-    const float high = 0.45f * maxf(1.0f, m.tires[0].R0 / 0.36f); auto near_ = [&](v3 r) { int best = -1; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) { if (F.nodes[i].kind != kNodeBody || i == F.anchor || F.nodes[i].x.z > r.z + high) continue; v3 q = F.nodes[i].x - r; q.y *= 0.7f; float d = len2(q); if (d < bd) { bd = d; best = i; } } return best; };
+    const auto outside = [&](float x) { return x > 0.35f || x < -s.wheelbase - 0.35f; };
+    const float high = 0.45f * maxf(1.0f, m.tires[0].R0 / 0.36f); auto near_ = [&](v3 r) { int best = -1; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) { if (F.nodes[i].kind != kNodeBody || i == F.anchor || F.nodes[i].x.z > r.z + high) continue; v3 q = F.nodes[i].x - r; q.y *= 0.7f; float d = len(q) + (outside(F.nodes[i].x.x) ? 0.15f : 0.0f); if (d < bd) { bd = d; best = i; } } return best; };
     auto fix = [&](Attach& a) { if (a.body < 0) a.node = near_(a.r); };
     for (auto& e : m.links) { fix(e.a); fix(e.b); } for (auto& e : m.sliders) fix(e.a); for (auto& e : m.bushes) { fix(e.a); fix(e.b); } for (auto& e : m.struts) { fix(e.a); fix(e.b); } for (auto& e : m.arbs) { fix(e.aL); fix(e.aR); fix(e.bL); fix(e.bR); }
     auto closest = [&](Attach& a, float z) { const v3 r{a.r.x, a.r.y, z}; int best = 0; float bd = 1e30f; for (int i = 0; i < F.nodes.n; ++i) if (F.nodes[i].kind == kNodeBody) { const float d = len2(F.nodes[i].x - r); if (d < bd) { bd = d; best = i; } } a.node = best; };

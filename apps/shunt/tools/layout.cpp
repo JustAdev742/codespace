@@ -24,5 +24,7 @@ int main() {
   O(sh_vehicle_info, steering_ratio); O(sh_vehicle_info, wheel_radius); O(sh_vehicle_info, wheel_width); O(sh_vehicle_info, rim_radius); O(sh_vehicle_info, wheel_position); O(sh_vehicle_info, engine_kind); O(sh_vehicle_info, gearbox_kind); O(sh_vehicle_info, style);
   std::printf("} as const;\nexport const Damage = {\n  size: %zu,\n", sizeof(sh_damage));
   O(sh_damage, panel); O(sh_damage, energy); O(sh_damage, radiator); O(sh_damage, coolant); O(sh_damage, engine); O(sh_damage, shafts); O(sh_damage, wheels); O(sh_damage, tires); O(sh_damage, drag_area);
+  std::printf("} as const;\nexport const Member = {\n  size: %zu,\n", sizeof(sh_member));
+  O(sh_member, from); O(sh_member, to); O(sh_member, width); O(sh_member, height); O(sh_member, load); O(sh_member, kind); O(sh_member, wheel); O(sh_member, broken);
   std::printf("} as const;\n");
 }

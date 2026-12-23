@@ -72,3 +72,42 @@ TEST(capi, energy_books_balance_while_driving) {
   h.drive(0, 0, 1); sh_world_step_fixed(h.w, 2400); h.drive(0, 0.25f, 0.4f); sh_world_step_fixed(h.w, 1200); h.drive(0, 0, 0, 1); sh_world_step_fixed(h.w, 700); sh_vehicle_get_energy(h.w, h.cars[0], &b);
   METRIC("energy/driving_balance", std::fabs(total(b) - total(a)) / (b.engine - a.engine), 0, 0.02, "of engine work");
 }
+
+static float dist(const float* a, const float* b) { return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); }
+
+// Members are for drawing: every arm has to end at its own wheel, nothing may be overloaded in a car at rest, and a crash has
+// to show up in them.
+TEST(capi, members_show_the_suspension_and_its_loads) {
+  for (const char* name : {"sedan", "pickup", "buggy", "truck", "bike", "kart"}) {
+    Host h(false, 1, name); sh_world_step_fixed(h.w, 800); sh_vehicle_state s; sh_vehicle_get_state(h.w, h.cars[0], &s); std::vector<sh_member> m(sh_vehicle_get_members(h.w, h.cars[0], nullptr, 0));
+    CHECK((int)m.size() == sh_vehicle_get_members(h.w, h.cars[0], m.data(), (int)m.size())); float most = 0, far = 0; std::vector<int> held(s.wheels);
+    for (const sh_member& k : m) {
+      most = std::max(most, k.load); CHECK(!k.broken && k.width > 0.005f && k.height > 0.005f && k.width < 0.6f && k.height < 0.6f); if (k.wheel < 0 || k.kind == SH_MEMBER_BAR) continue;
+      ++held[k.wheel]; float hub[3]; const double* p = s.wheel[k.wheel].pose.position; const float d[3] = {(float)(p[0] - s.pose.position[0]), (float)(p[1] - s.pose.position[1]), (float)(p[2] - s.pose.position[2])};
+      const float *q = s.pose.rotation, t[3] = {2 * (d[1] * q[2] - d[2] * q[1]), 2 * (d[2] * q[0] - d[0] * q[2]), 2 * (d[0] * q[1] - d[1] * q[0])};      // by the inverse of q
+      hub[0] = d[0] + q[3] * t[0] + (t[1] * q[2] - t[2] * q[1]); hub[1] = d[1] + q[3] * t[1] + (t[2] * q[0] - t[0] * q[2]); hub[2] = d[2] + q[3] * t[2] + (t[0] * q[1] - t[1] * q[0]);
+      far = std::max(far, std::min(dist(k.from, hub), dist(k.to, hub)));
+    }
+    char n[96]; std::snprintf(n, sizeof n, "%s: largest load at rest", name); METRIC(n, most, 0.01, 0.7, "of yield"); std::snprintf(n, sizeof n, "%s: farthest arm from its hub", name); METRIC(n, far, 0, 0.6, "m");
+    for (int i = 0; i < s.wheels; ++i) CHECK(held[i] > 0 || name[0] == 't' || name[0] == 'p');      // the second wheel of a solid axle hangs on the first
+  }
+}
+
+// What a host reads after a crash: the mesh follows, triangles stay valid, damage is reported, and placing the car repairs it.
+TEST(capi, a_crash_reaches_the_host) {
+  Host h; const float X = 20, v[] = {X, -20, -1, X, 20, -1, X, 20, 6, X, -20, 6}; const int32_t t[] = {0, 2, 1, 0, 3, 2}; sh_world_add_mesh(h.w, nullptr, v, 4, t, 2, nullptr, SH_CONCRETE); const int car = h.cars[0];
+  sh_mesh body; sh_vehicle_type_body_mesh(h.types[0], &body); const int n = body.vertex_count; std::vector<float> before(3 * n), after(3 * n), normals(3 * n); std::vector<int32_t> idx(body.index_count); sh_fit* f = sh_fit_body(h.w, h.types[0], SH_AXES_Z_UP);
+  CHECK(sh_vehicle_deform(h.w, car, f, 1, before.data(), nullptr, nullptr) >= 0); double p[3] = {8, 0, 0}; const float fast[3] = {18, 0, 0}; sh_vehicle_place(h.w, car, p, nullptr, fast); sh_world_step_fixed(h.w, 500);
+  sh_vehicle_deform(h.w, car, f, 1, after.data(), normals.data(), idx.data()); float moved = 0, unit = 0; for (int i = 0; i < n; ++i) { moved = std::max(moved, dist(&before[3 * i], &after[3 * i])); const float o[3] = {0, 0, 0}; unit = std::max(unit, std::fabs(dist(&normals[3 * i], o) - 1)); }
+  METRIC("largest shift of a vertex", moved, 0.3, 4, "m"); METRIC("normals off unit length", unit, 0, 1e-3, ""); for (int32_t i : idx) CHECK(i >= 0 && i < n);
+  sh_damage d; sh_vehicle_get_damage(h.w, car, &d); METRIC("energy absorbed", d.energy / 1000, 100, 300, "kJ"); METRIC("hole in the radiator", d.radiator, 0.05, 1, ""); int broken = 0; std::vector<sh_member> m(sh_vehicle_get_members(h.w, car, nullptr, 0)); sh_vehicle_get_members(h.w, car, m.data(), (int)m.size()); for (const sh_member& k : m) broken += k.broken; CHECK(broken > 0);
+  sh_vehicle_state s; sh_vehicle_get_state(h.w, car, &s); CHECK(s.shape != 0); const double home[3] = {0, 0, 0}; sh_vehicle_place(h.w, car, home, nullptr, nullptr); sh_vehicle_get_state(h.w, car, &s); CHECK(s.shape == 0); sh_vehicle_get_damage(h.w, car, &d); CHECK(d.energy == 0 && d.radiator == 0 && d.wheels == 0);
+  sh_vehicle_deform(h.w, car, f, 1, after.data(), nullptr, idx.data()); moved = 0; for (int i = 0; i < n; ++i) moved = std::max(moved, dist(&before[3 * i], &after[3 * i])); METRIC("shift left after the repair", moved * 1000, 0, 3, "mm"); sh_fit_destroy(h.w, f);
+}
+
+// A push at the centre of mass moves the car by F t / m, and nothing else pushes it.
+TEST(capi, add_force_is_a_force) {
+  Host h; const int car = h.cars[0]; sh_world_set_gravity(h.w, 0, 0, 0); double p[3] = {0, 0, 5}; sh_vehicle_place(h.w, car, p, nullptr, nullptr); sh_world_step_fixed(h.w, 1); sh_vehicle_info I; sh_vehicle_type_info(h.types[0], &I);
+  for (int i = 0; i < 400; ++i) { sh_vehicle_state s; sh_vehicle_get_state(h.w, car, &s); const double at[3] = {s.pose.position[0] + I.centre_of_mass[0], s.pose.position[1] + I.centre_of_mass[1], s.pose.position[2] + I.centre_of_mass[2]}; const float F[3] = {0, 3000, 0}; sh_vehicle_add_force(h.w, car, F, at); sh_world_step_fixed(h.w, 1); }
+  sh_vehicle_state s; sh_vehicle_get_state(h.w, car, &s); METRIC("speed / (F t / m)", s.velocity[1] / (3000 / I.mass), 0.98, 1.02, "");
+}

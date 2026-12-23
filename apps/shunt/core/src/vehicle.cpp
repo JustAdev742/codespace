@@ -29,13 +29,13 @@ void Vehicle::init(const Model* model) {
   std::memset((void*)blob, 0, blobSize); s->cl[0].alive = 1; const bool stepped = F.substep > 0;
   for (int i = 0; i < nn; ++i) node[i].cluster = stepped || i == F.anchor ? 0 : -1;
   uint64_t (*adj)[BlockSys::kWords] = (uint64_t(*)[BlockSys::kWords])al.get(sizeof(uint64_t) * BlockSys::kWords * BlockSys::kMaxN);
-  const int nb = layout(), all = m->carriers.n + nn + kMaxClusters; int slots, upds; couplings(nb, adj); BlockSys::count(nb, adj, slots, upds); al.put(adj);
+  const int nb = layout(), all = m->carriers.n + nn + kMaxClusters + 1; int slots, upds; couplings(nb, adj); BlockSys::count(nb, adj, slots, upds); al.put(adj);
   if (stepped) {
-    bool holds[BlockSys::kMaxN] = {}; int n = m->carriers.n + 1; const auto at = [&](const Attach& a) { if (a.body < 0 && a.node >= 0 && !holds[a.node]) { holds[a.node] = true; ++n; } };
+    bool holds[BlockSys::kMaxN] = {}; int n = m->carriers.n + 2; const auto at = [&](const Attach& a) { if (a.body < 0 && a.node >= 0 && !holds[a.node]) { holds[a.node] = true; ++n; } };
     for (auto& e : m->links) { at(e.a); at(e.b); } for (auto& e : m->sliders) at(e.a); for (auto& e : m->bushes) { at(e.a); at(e.b); } for (auto& e : m->struts) { at(e.a); at(e.b); } for (auto& e : m->arbs) { at(e.aL); at(e.aR); at(e.bL); at(e.bR); }
     slots = maxi(slots, all + n * (n - 1) / 2); upds = maxi(upds, (n - 1) * n * (n + 1) / 6);
   }
-  sys.init(al, stepped ? all : nb + kMaxClusters, slots, upds); A0.reserve(slots);
+  sys.init(al, stepped ? all : nb + kMaxClusters + 1, slots, upds); A0.reserve(slots);
   for (Array<Vec6>* a : {&b0, &y0, &dy, &ext, &iu, &iu0, &ig, &im}) a->reserve(all);
   ib.reserve(all); rows.reserve(nn + 2); batch.reserve(F.beams.n / 4 + 1); rowIx.resize(nn + 1); pairNear.reserve(F.pairs.n); pairDepth.reserve(F.pairs.n); own.reserve(256); caps.reserve(F.beams.n + 2 * m->wheels.n); capUsed.reserve(caps.cap); near_.reserve(2048);
   place({0, 0, 0}, {}, {});
@@ -57,6 +57,7 @@ void Vehicle::place(d3 pos, quat rot, v3 vel) {
     link[i].L0 = link[i].made = len(P(e.b) - P(e.a));
   }
   for (int i = 0; i < m->struts.n; ++i) strut[i].free = m->struts[i].free;
+  s->fq = m->flex.rest; s->flexing = m->flex.n > 0;
   s->legs = m->legs.n ? 1.0f : 0.0f;
   s->air = {m->aero.cdA, m->aero.clFront, m->aero.clRear, m->aero.csA};
   m->power.init(s->pt, 20);
@@ -90,6 +91,7 @@ uint64_t Vehicle::hash() const {
   for (int i = 0; i < m->frame.beams.n; ++i) h.f(beam[i].L0);
   for (int i = 0; i < m->carriers.n; ++i) B(carrier[i]);
   for (int i = 0; i < m->power.nNodes; ++i) h.f(s->pt.w[i]);
+  if (s->flexing) for (int k = 0; k < kModes; ++k) { h.f(s->fq[k]); h.f(s->fv[k]); }
   for (int i = 0; i < m->wheels.n; ++i) { const TireState& t = tire[i]; for (int r = 0; r < 3; ++r) for (int k = 0; k < 2; ++k) for (int c = 0; c < 8; ++c) h.f(t.u[r][k][c]); h.f(t.ex); h.f(t.ey); h.f(t.psi); h.f(t.Tcore); h.f(t.Tsurf[1]); }
   for (int i = 0; i < m->links.n; ++i) h.f(link[i].L0);
   h.f(s->pt.eng.coolant); h.f(s->drv.steer); h.u32(s->shape); h.u32(s->glass); h.u32(s->pt.cut); h.d(s->crashEnergy); h.f(s->air.drag);
@@ -102,6 +104,7 @@ double Vehicle::kinetic() const {
   for (int i = 0; i < m->frame.nodes.n; ++i) if (node[i].cluster < 0) { const NodeDef& d = m->frame.nodes[i]; e += E(node[i].b, d.m, mdiag(d.J, d.J, d.J)); }
   for (int i = 0; i < m->carriers.n; ++i) { auto& c = m->carriers[i]; e += E(carrier[i], c.mass, mdiag(c.inertia.x, c.inertia.y, c.inertia.z)); }
   for (int i = 0; i < m->power.nNodes; ++i) e += 0.5 * m->power.node[i].J * sq(s->pt.w[i]);
+  if (s->flexing) for (int k = 0; k < kModes; ++k) e += 0.5 * (double)(s->fv[k] * s->fv[k]);
   return e;
 }
 
@@ -112,7 +115,7 @@ double Vehicle::potential(v3 g) const {
   for (int i = 0; i < M.frame.nodes.n; ++i) if (node[i].cluster < 0) G(node[i].b, M.frame.nodes[i].m);
   for (int i = 0; i < M.frame.beams.n; ++i) E += beamStored(i);
   for (int i = 0; i < M.carriers.n; ++i) G(carrier[i], M.carriers[i].mass);
-  E += suspensionEnergy();
+  E += suspensionEnergy() + flexEnergy();
   for (int i = 0; i < M.wheels.n; ++i) E += tire[i].E;
   for (int i = 0; i < M.power.nCoup; ++i) { float th = s->pt.cs[i].th; E += 0.5 * M.power.stiffness(s->pt, i) * th * th; }
   return E;
@@ -130,9 +133,9 @@ void settleModel(Model& M) {
     for (int i = 0; i < 320; ++i) {
       c.step(w, 1.0f / 400);
       float d = i < 240 ? 0.965f : 0.99f;                 // quick settling only
-      c.s->chassis().v *= d; c.s->chassis().w *= d; for (int k = 0; k < M.carriers.n; ++k) { c.carrier[k].v *= d; c.carrier[k].w *= d; }
+      c.s->chassis().v *= d; c.s->chassis().w *= d; for (int k = 0; k < M.carriers.n; ++k) { c.carrier[k].v *= d; c.carrier[k].w *= d; } for (int k = 0; k < kModes; ++k) c.s->fv[k] *= d;
     }
-    float worst = 0;
+    float worst = 0; M.flex.rest = c.s->fq;
     for (int i = 0; i < M.struts.n; ++i) {
       StrutDef& S = M.struts[i];
       v3 pa = c.attachPoint(S.a), pb = c.attachPoint(S.b);

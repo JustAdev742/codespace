@@ -5,6 +5,7 @@
 #include "sim.h"
 #include "fit.h"
 
+namespace sh { int membersOf(const Vehicle& v, sh_member* out, int capacity); }      // members.cpp
 using namespace sh;
 
 struct sh_world { Allocator al; Sim* sim; };
@@ -149,6 +150,8 @@ void sh_vehicle_get_damage(const sh_world* w, int id, sh_damage* o) {
   for (int i = 0; i < v->m->wheels.n; ++i) { if (v->carrierLoose(v->m->wheels[i].carrier)) o->wheels |= 1u << i; if (v->tire[i].flags & kPuncture) o->tires |= 1u << i; }
 }
 
+int sh_vehicle_get_members(const sh_world* w, int id, sh_member* o, int capacity) { const Vehicle* v = w->sim->get(id); return v ? membersOf(*v, o, capacity) : 0; }
+
 int sh_vehicle_create(sh_world* w, const sh_vehicle_type* t, const double p[3], const float q[4]) { return t ? w->sim->add(&t->model, D(p), Q(q)) : -1; }
 void sh_vehicle_destroy(sh_world* w, int id) { w->sim->remove(id); }
 void sh_vehicle_place(sh_world* w, int id, const double p[3], const float q[4], const float v[3]) { if (w->sim->get(id)) w->sim->place(id, D(p), Q(q), V(v)); }
@@ -165,6 +168,7 @@ void sh_vehicle_set_controls(sh_world* w, int id, const sh_controls* c) {
   k.steer = unit(c->steer, -1); k.throttle = unit(c->throttle, 0); k.brake = unit(c->brake, 0); k.handbrake = unit(c->handbrake, 0); k.clutch = unit(c->clutch, 0);
   k.gear = c->gear; k.device = c->device; k.ignition = c->ignition;
 }
+void sh_vehicle_set_detail(sh_world* w, int id, int level) { w->sim->setDetail(id, level); }
 void sh_vehicle_set_assists(sh_world* w, int id, const sh_assists* a) {
   if (Vehicle* v = w->sim->get(id)) v->assists = {clampf(a->abs, 0, 1), clampf(a->traction, 0, 1), clampf(a->stability, 0, 1), clampf(a->steering, 0, 1), clampf(a->countersteer, 0, 1), a->auto_gears, a->auto_clutch, a->auto_reverse};
 }

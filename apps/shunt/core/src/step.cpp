@@ -28,14 +28,21 @@ v3 Vehicle::nodeAt(int n) const {
   const NodeState& N = node[n]; if (N.cluster < 0) return N.b.p + N.b.v * wk.ahead;
   const Pose& C = wk.CP[N.cluster]; return C.p + C.R * (N.b.p - s->cl[N.cluster].ref);
 }
-Vehicle::Joint Vehicle::onNode(int n, v3 X) const {
+// flexed = false: of the chassis taken as rigid, for what does not push on its vibrations.
+Vehicle::Joint Vehicle::onNode(int n, v3 X, bool flexed) const {
   const NodeState& N = node[n]; const v3 rn = X - m->frame.nodes[n].x; Joint o; o.blk = nodeBlk[n];
   if (N.cluster < 0) { const quat q = integrate(N.b.q, N.b.w * wk.ahead); o.r = rotate(q, rn); o.p = N.b.p + N.b.v * wk.ahead + o.r; o.v = N.b.v + cross(N.b.w, o.r); }
-  else { const Pose& C = wk.CP[N.cluster]; const bool plain = N.b.q.w == 1; o.r = C.R * (N.b.p + (plain ? rn : rotate(N.b.q, rn)) - s->cl[N.cluster].ref); o.p = C.p + o.r; o.v = C.v + cross(C.w, o.r); }
+  else {
+    const Pose& C = wk.CP[N.cluster]; const v3 arm = N.b.q.w == 1 ? rn : rotate(N.b.q, rn); v3 at = N.b.p - s->cl[N.cluster].ref;
+    if (flexed && s->flexing && N.cluster == 0) {
+      const FlexNode& f = m->flex.node[n]; at += f.move(wk.fq) + cross(f.turn(wk.fq), arm); o.r = C.R * (at + arm); o.flex = flexBlk < 0 ? nullptr : &f; o.at = at; o.v = C.v + cross(C.w, o.r) + C.R * (f.move(s->fv) + cross(f.turn(s->fv), arm));
+    } else { o.r = C.R * (at + arm); o.v = C.v + cross(C.w, o.r); }
+    o.p = C.p + o.r;
+  }
   return o;
 }
-Vehicle::Joint Vehicle::jointAt(const Attach& a) const {
-  if (a.body < 0 && a.node >= 0) return onNode(a.node, a.r);
+Vehicle::Joint Vehicle::jointAt(const Attach& a, bool flexed) const {
+  if (a.body < 0 && a.node >= 0) return onNode(a.node, a.r, flexed);
   const Pose& C = a.body < 0 ? wk.CP[0] : wk.P[a.body]; Joint o; o.blk = a.body < 0 ? clBlk[0] : a.body;
   o.r = C.R * (a.body < 0 ? a.r - s->cl[0].ref : a.r); o.p = C.p + o.r; o.v = C.v + cross(C.w, o.r); return o;
 }
@@ -44,10 +51,12 @@ void Vehicle::spinAt(const Attach& a, quat& q, v3& w) const {
   if (a.body >= 0) { q = wk.P[a.body].q; w = wk.P[a.body].w; return; }
   if (a.node < 0) { q = wk.CP[0].q; w = wk.CP[0].w; return; }
   const NodeState& N = node[a.node];
-  if (N.cluster < 0) { q = integrate(N.b.q, N.b.w * wk.ahead); w = N.b.w; } else { q = wk.CP[N.cluster].q * N.b.q; w = wk.CP[N.cluster].w; }
+  if (N.cluster < 0) { q = integrate(N.b.q, N.b.w * wk.ahead); w = N.b.w; }
+  else if (s->flexing && N.cluster == 0) { const Pose& C = wk.CP[0]; const FlexNode& f = m->flex.node[a.node]; q = C.q * integrate(N.b.q, f.turn(wk.fq)); w = C.w + C.R * f.turn(s->fv); }
+  else { q = wk.CP[N.cluster].q * N.b.q; w = wk.CP[N.cluster].w; }
 }
 m3 Vehicle::axesAt(const Attach& a) const {
-  if (a.body >= 0) return wk.P[a.body].R; if (a.node < 0) return wk.CP[0].R; if (const NodeState& N = node[a.node]; N.cluster >= 0 && N.b.q.w == 1) return wk.CP[N.cluster].R;
+  if (a.body >= 0) return wk.P[a.body].R; if (a.node < 0) return wk.CP[0].R; if (const NodeState& N = node[a.node]; N.cluster >= 0 && N.b.q.w == 1 && !(s->flexing && N.cluster == 0)) return wk.CP[N.cluster].R;
   quat q; v3 w; spinAt(a, q, w); return tomat(q);
 }
 
@@ -69,13 +78,15 @@ void Vehicle::begin(const World& w, float dt) {
   for (int i = 0; i < M.carriers.n; ++i) { wk.P[i] = middle(carrier[i]); if (carrierLoose(i)) wk.L0[i] = momentum(i); }
   wk.shoved = 0;
   for (int c = 0; c < kMaxClusters; ++c) if (S.cl[c].alive) wk.CP[c] = middle(S.cl[c].b);
+  if (S.flexing && flexBlk < 0) freezeFlex(dt);
+  if (S.flexing) for (int k = 0; k < 8; k += 4) store4(wk.fq.v + k, load4(S.fq.v + k) + load4(S.fv.v + k) * splat(h));
   wk.v0 = S.chassis().v; wk.fwd = wk.CP[0].R.c0; wk.left = wk.CP[0].R.c1; wk.up = wk.CP[0].R.c2; wk.below = norm(w.gravity, {0, 0, -1});
 
   if (wk.impact) for (int b = 0; b < sys.n; ++b) sys.x[b].zero(); else sys.clear();
-  beginMasses(w); addWrench(clBlk[0], pushF, pushT);
+  beginMasses(w); addWrench(clBlk[0], (pushF + S.lateF) * (1.0f / stride), (pushT + S.lateT) * (1.0f / stride)); S.lateF = S.lateT = {0, 0, 0};
   drive(w); if (skinDirty) refreshSkin(); gatherWorld(w); beginTires(w); beginAero(w);
   ext.n = sys.n; std::memcpy((void*)ext.d, sys.x.d, sizeof(Vec6) * (size_t)sys.n);
-  beginSuspension();
+  beginFlex(); beginSuspension();
   skinPlaced = false; if (nSkinLive || nBare || strayPt.n) placeSkin(); else placeBox({1e30f, 1e30f, 1e30f}, {-1e30f, -1e30f, -1e30f});
   nTris = TriSoup::kMax + kStrayMax * stray.n; touchWorld(w); touchStrays(w); touchWheels(w); touchLegs(w);
 }
@@ -175,7 +186,10 @@ void Vehicle::beginTires(const World& w) {
   for (int i = 0; i < nw; ++i) { const int c = M.wheels[i].carrier; H.hub[i] = dot(carrierLoose(c) ? wk.P[c].w : wk.CP[0].w, wk.axis[i]); }
   M.power.step(S.pt, pc, wl, dt, maxf(dot(wk.fwd, wk.CP[0].v), 0.0f), w.ambientC, H, wk.power, &loss);
   S.led.engine += (double)wk.power * dt; S.led.brake += loss;
-  for (int i = 0; i < seats; ++i) addWrench(seat[i], {0, 0, 0}, frame[i] * H.torque[i]);
+  for (int i = 0; i < seats; ++i) {
+    const v3 T = frame[i] * H.torque[i]; const int nd = i ? M.diffNode[i - 1] : M.engineNode; addWrench(seat[i], {0, 0, 0}, T);
+    if (flexBlk >= 0 && nd >= 0 && node[nd].cluster == 0) { const Vec6 e = M.flex.node[nd].load({0, 0, 0}, tmul(wk.CP[0].R, T)); addWrench(flexBlk, e.lin(), e.ang()); }
+  }
 
   for (int i = 0; i < nw; ++i) {
     const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; TireWork& t = tw[i];
@@ -232,7 +246,7 @@ void Vehicle::finish(const World& w) {
   };
   if (!wk.impact) {
     for (int c = 0; c < kMaxClusters; ++c) if (S.cl[c].alive) advance(S.cl[c].b, sys.x[clBlk[c]], wk.IC[c], S.cl[c].I, -1);
-    nodesAdvance(dt); if (nLive) beamFinish(dt);
+    finishFlex(); nodesAdvance(dt); if (nLive) beamFinish(dt);
     for (int i = 0; i < M.carriers.n; ++i) { const CarrierDef& c = M.carriers[i]; advance(carrier[i], sys.x[i], wk.IK[i], mdiag(c.inertia.x, c.inertia.y, c.inertia.z), i); }
   }
   finishTires(w); if (S.loose) calmLoose(w); scrape(); rubJoints(); tearSuspension(); levelAir(); damage(dt);

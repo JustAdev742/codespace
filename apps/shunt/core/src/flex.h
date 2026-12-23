@@ -1,0 +1,41 @@
+// How an undamaged frame flexes: a handful of its natural vibrations on top of the rigid body.
+//
+// Every mode k is a shape phi_k of the whole frame, scaled to unit modal mass. Its amplitude q_k is one more unknown of the step:
+//     q'' + 2 zeta w q' + w^2 q = sum of phi_k at every mount times the force there,
+// solved together with the rigid body, the wheel carriers and the suspension (floating frame of reference with free-free modes,
+// Shabana, Dynamics of Multibody Systems, 4th ed. 2013, ch. 5 and 6). The modes are orthogonal to every rigid motion, so they
+// neither carry momentum nor feel gravity. The moment the structure has to wake up, the shape and its speed are handed to the
+// nodes themselves.
+//
+// Which modes: the lowest ones of the frame would include every wing and tailpipe that shakes on its own. What the car feels is
+// how the points give way that the suspension and the coupling hold on to. So the frame is loaded there, once per direction; the
+// few shapes that make up most of the answers span a space, and the vibrations within that space are the modes (load-dependent
+// Ritz vectors; Wilson, Yuan & Dickens, Earthquake Engineering & Structural Dynamics 10, 1982).
+#pragma once
+#include "mem.h"
+#include "blocksolver.h"
+
+namespace sh {
+
+constexpr int kModes = 6;
+struct FlexNode {                               // what a node does per unit of each mode, model axes: d[axis].v[k] displacement, t[axis].v[k] turn
+  Vec6 d[3], t[3];
+  static float sum(const Vec6& a, const Vec6& q) { return hsum(load4(a.v) * load4(q.v) + load4(a.v + 4) * load4(q.v + 4)); }
+  v3 move(const Vec6& q) const { return {sum(d[0], q), sum(d[1], q), sum(d[2], q)}; }
+  v3 turn(const Vec6& q) const { return {sum(t[0], q), sum(t[1], q), sum(t[2], q)}; }
+  Vec6 load(v3 f, v3 m) const {                 // the force on every mode of a force and a moment at the node
+    Vec6 o; for (int k = 0; k < 8; k += 4) store4(o.v + k, load4(d[0].v + k) * splat(f.x) + load4(d[1].v + k) * splat(f.y) + load4(d[2].v + k) * splat(f.z) + load4(t[0].v + k) * splat(m.x) + load4(t[1].v + k) * splat(m.y) + load4(t[2].v + k) * splat(m.z));
+    return o;
+  }
+};
+struct FlexDef {
+  Array<FlexNode> node; int n = 0;              // modes in use, 0: the frame counts as rigid
+  Vec6 k, c, rest;                              // stiffness w^2, damping 2 zeta w, amplitudes when the car stands on flat ground
+  float part = 0;                               // of how far the frame gives way under steady loads at its mounts, the share that these modes account for
+  explicit FlexDef(const Allocator* al) : node(al) { k.zero(); c.zero(); rest.zero(); }
+};
+
+struct Model;
+void findModes(Model& m);
+
+}  // namespace sh

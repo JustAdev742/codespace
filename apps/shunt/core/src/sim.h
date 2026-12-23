@@ -43,7 +43,10 @@ struct Sim {
   bool hitch(int front, int rear, bool bring); void unhitch(int rear, bool now); void pull(const int32_t* id, int n);
   void run(int n, bool whole = false);                      // n steps; poses are interpolated over the last one, or over all of them
   void stepOnce(bool first = true, bool last = true);       // first, last: ends of the interval that poses are interpolated over
-  void stepCars(const int32_t* id, int n, int at, int nth, bool first, bool last, bool spread); int groupCars(const int32_t* id, int n, int at, int nth); void rouse(const int32_t* id, int n, bool all); void moveBodies();
+  // Levels of detail. All cars share one simulation; one seen from farther away leaves out the vibrations of its frame and, while nothing
+  // is near it, takes its steps two or four at a time. Its state is then ahead of the world, and sample() goes back to the present.
+  void setDetail(int id, int level); void pace(const int32_t* id, int n, uint64_t step, bool bodies); bool calm(const Vehicle& v, const int32_t* id, int n, bool bodies) const;
+  void stepCars(const int32_t* id, int n, int at, int nth, uint64_t step, bool first, bool last, bool spread); int groupCars(const int32_t* id, int n, int at, int nth); void rouse(const int32_t* id, int n, bool all); void moveBodies();
   int findCrowds(int steps);
   int advance(float frame);
   uint64_t hash() const;

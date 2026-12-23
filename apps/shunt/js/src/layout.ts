@@ -99,3 +99,14 @@ export const Damage = {
   tires: 52,
   drag_area: 56,
 } as const;
+export const Member = {
+  size: 48,
+  from: 0,
+  to: 12,
+  width: 24,
+  height: 28,
+  load: 32,
+  kind: 36,
+  wheel: 40,
+  broken: 44,
+} as const;

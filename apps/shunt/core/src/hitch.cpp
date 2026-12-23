@@ -7,10 +7,11 @@ constexpr float kPlay = 0.012f, kRing = 0.0016f, kArm = 0.42f;       // stretch 
 HitchEnd endAt(Vehicle& v, const Attach& at) {
   const NodeState& N = v.node[at.node]; const v3 rn = at.r - v.m->frame.nodes[at.node].x;
   if (N.cluster < 0) return {&v, v.nodeBlk[at.node], rn, {}};
-  return {&v, v.nodeBlk[at.node], N.b.p + rotate(N.b.q, rn) - v.s->cl[N.cluster].ref, N.b.q};
+  HitchEnd e{&v, v.nodeBlk[at.node], N.b.p + rotate(N.b.q, rn) - v.s->cl[N.cluster].ref, N.b.q}; if (N.cluster == 0 && v.s->flexing) { const FlexNode& f = v.m->flex.node[at.node]; const v3 arm = rotate(N.b.q, rn); if (v.flexBlk >= 0) { e.flex = &f; e.arm = arm; } else e.local += f.move(v.s->fq) + cross(f.turn(v.s->fq), arm); }
+  return e;
 }
-void addRow(Hitched& h, const Vehicle::Joint& a, const Vehicle::Joint& b, v3 d, float x, float k, float c) {
-  HitchRow& r = h.row[h.n++]; r = HitchRow{}; r.a.end(a.blk, a.r, d, -1); r.b.end(b.blk, b.r, d, 1); r.x = x; r.v0 = dot(b.v - a.v, d); r.k = k; r.c = c;
+void addRow(Hitched& h, const Vehicle& A, const Vehicle& B, const Vehicle::Joint& a, const Vehicle::Joint& b, v3 d, float x, float k, float c) {
+  HitchRow& r = h.row[h.n++]; r = HitchRow{}; A.hold(r.a, a, a.r, d, -1); B.hold(r.b, b, b.r, d, 1); r.x = x; r.v0 = dot(b.v - a.v, d); r.k = k; r.c = c;
 }
 float rate(const Row& r, const Vec6* y) { float s = 0; for (int i = 0; i < r.n; ++i) s += dot(r.J[i].lin(), y[r.blk[i]].lin()) + dot(r.J[i].ang(), y[r.blk[i]].ang()); return s; }
 void load(const Row& r, float f, Vec6* g) { for (int i = 0; i < r.n; ++i) for (int k = 0; k < 6; ++k) g[r.blk[i]].v[k] += r.J[i].v[k] * f; }
@@ -34,10 +35,10 @@ bool solveTrain(Vehicle* const* car, int n, Hitched* h, int hitches) {
   const float half = car[0]->wk.h, dt = car[0]->wk.dt; int rows = 0; HitchRow* row[5 * kMaxTrain]; Hitched* of[5 * kMaxTrain];
   for (int q = 0; q < hitches; ++q) {
     Hitched& H = h[q]; Vehicle &A = *H.front.v, &B = *H.rear.v; H.n = 0; const Vehicle::Joint a = A.jointAt(A.m->hitch.at), b = B.jointAt(B.m->drawbar.at); const v3 x = b.p + H.shift - a.p, e[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-    for (int k = 0; k < 3; ++k) addRow(H, a, b, e[k], dot(x, e[k]), H.k, H.c);
+    for (int k = 0; k < 3; ++k) addRow(H, A, B, a, b, e[k], dot(x, e[k]), H.k, H.c);
     if (H.kRoll > 0) {
       quat qa, qb; v3 wa, wb; A.spinAt(A.m->hitch.at, qa, wa); B.spinAt(B.m->drawbar.at, qb, wb); const v3 left = rotate(qa, {0, 1, 0}), up = rotate(qb, {0, 0, 1}), turn = cross(up, left);
-      auto twist = [&](v3 d, float s, float k, float c) { HitchRow& r = H.row[H.n++]; r = HitchRow{}; r.a.put(a.blk, {0, 0, 0}, -d); r.b.put(b.blk, {0, 0, 0}, d); r.x = s; r.v0 = dot(wb - wa, d); r.k = k; r.c = c; };
+      auto twist = [&](v3 d, float s, float k, float c) { HitchRow& r = H.row[H.n++]; r = HitchRow{}; A.holdTurn(r.a, a, -d); B.holdTurn(r.b, b, d); r.x = s; r.v0 = dot(wb - wa, d); r.k = k; r.c = c; };
       twist(turn, dot(up, left), H.kRoll, H.cRoll); twist(up, 0, 0, H.grip / maxf(absf(dot(wb - wa, up)), 0.04f));
     }
     for (int k = 0; k < H.n; ++k) { row[rows] = &H.row[k]; of[rows++] = &H; }
@@ -69,8 +70,11 @@ bool solveTrain(Vehicle* const* car, int n, Hitched* h, int hitches) {
 
 namespace {
 struct Now { v3 r, p, v, w; quat q; };
-Now now(const HitchEnd& e) { const ImpactBody& b = e.v->ib[e.blk]; const Vec6& u = e.v->iu[e.blk]; Now o; o.q = b.q * e.turn; o.r = rotate(b.q, e.local); o.p = b.p + o.r; o.w = u.ang(); o.v = u.lin() + cross(o.w, o.r); return o; }
-void push(const HitchEnd& e, v3 r, v3 f, v3 t) { Vec6& g = e.v->ig[e.blk]; const v3 m = t + cross(r, f); g.v[0] += f.x; g.v[1] += f.y; g.v[2] += f.z; g.v[3] += m.x; g.v[4] += m.y; g.v[5] += m.z; }
+Now now(const HitchEnd& e) { const ImpactBody& b = e.v->ib[e.blk]; const Vec6& u = e.v->iu[e.blk]; Now o; v3 at = e.local, v{0, 0, 0}; o.q = b.q * e.turn; o.w = u.ang();
+  if (e.flex) { const Vec6 &q = e.v->fnow, &f = e.v->iu[e.v->flexBlk]; const v3 t = e.flex->turn(q), w = e.flex->turn(f); at += e.flex->move(q) + cross(t, e.arm); v = rotate(b.q, e.flex->move(f) + cross(w, e.arm)); o.q = b.q * integrate(e.turn, t); o.w += rotate(b.q, w); }
+  o.r = rotate(b.q, at); o.p = b.p + o.r; o.v = u.lin() + cross(u.ang(), o.r) + v; return o; }
+void push(const HitchEnd& e, v3 r, v3 f, v3 t) { Vec6& g = e.v->ig[e.blk]; const v3 m = t + cross(r, f); g.v[0] += f.x; g.v[1] += f.y; g.v[2] += f.z; g.v[3] += m.x; g.v[4] += m.y; g.v[5] += m.z;
+  if (e.flex) { const quat q = e.v->ib[e.blk].q; const v3 fl = unrotate(q, f); const Vec6 x = e.flex->load(fl, cross(e.arm, fl) + unrotate(q, t)); Vec6& o = e.v->ig[e.v->flexBlk]; for (int k = 0; k < kModes; ++k) o[k] += x[k]; } }
 }  // namespace
 
 void hitchForce(Hitched& h, float dt) {

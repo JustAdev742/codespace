@@ -50,27 +50,60 @@ void Sim::pull(const int32_t* id, int n) {
   }
 }
 
+void Sim::setDetail(int id, int level) { if (Vehicle* v = get(id)) { level = clampf((float)level, 0, 2) + 0.5f; if (v->detail != level) { v->detail = level; v->topoWanted = true; v->s->quiet = 0; } } }
+
+// Whether nothing can touch this car or change its structure within the longest stride. The distance that counts has to be smaller
+// than the one findCrowds() keeps, so that it does not matter whether the other car is in the same crowd.
+bool Sim::calm(const Vehicle& v, const int32_t* id, int n, bool bodies) const {
+  const VehicleState& S = *v.s; if (v.nAwake || v.con.n || S.wanting || len2(S.chassis().w) > 9) return false;
+  for (int c = 1; c < kMaxClusters; ++c) if (S.cl[c].alive) return false;
+  const float T = 4 * (float)dt, own = len(S.chassis().v);
+  for (int k = 0; k < n; ++k) if (const Vehicle* o = slots[id[k]].v; o && o != &v && !isHitched(v, *o)) {
+    const v3 shift = tof(o->s->origin - S.origin), lo = o->s->boxLo + shift, hi = o->s->boxHi + shift; const float pad = 0.3f + T * (20 + 2 * (own + len(o->s->chassis().v)));
+    if (S.boxLo.x - pad < hi.x && S.boxHi.x + pad > lo.x && S.boxLo.y - pad < hi.y && S.boxHi.y + pad > lo.y && S.boxLo.z - pad < hi.z && S.boxHi.z + pad > lo.z) return false;
+  }
+  if (bodies) for (const Body& b : world.bodies) if (b.alive || b.stirred) {
+    const v3 p = tof(b.pos - S.origin); const float r = len(b.half) + 0.3f + T * (20 + 2 * (own + len(b.vel)));
+    if (S.boxLo.x - r < p.x && S.boxHi.x + r > p.x && S.boxLo.y - r < p.y && S.boxHi.y + r > p.y && S.boxLo.z - r < p.z && S.boxHi.z + r > p.z) return false;
+  }
+  return true;
+}
+// How many steps each car takes now. A train keeps together: it goes by its most detailed vehicle. Cars take turns, so that not all of
+// them have their long step in the same frame.
+void Sim::pace(const int32_t* id, int n, uint64_t step, bool bodies) {
+  for (int i = 0; i < n; ++i) if (Vehicle* v = slots[id[i]].v; v && !v->s->towedBy) {
+    if (v->s->asleep) { v->stride = 1; continue; }
+    int k = v->s->ahead ? 0 : kTraffic;                     // the first of a train decides for all
+    for (Vehicle* r = v; r && k; r = get(r->s->tows - 1)) k = mini(k, r->detail);
+    if (k && step % kStride[k] != (uint64_t)v->slot % kStride[k]) k = 0;
+    for (Vehicle* r = v; r && k; r = get(r->s->tows - 1)) if (!calm(*r, id, n, bodies)) k = 0;
+    for (Vehicle* r = v; r; r = get(r->s->tows - 1)) { VehicleState& S = *r->s; if (S.ahead) { r->stride = 0; --S.ahead; S.lateF += r->pushF; S.lateT += r->pushT; } else { r->stride = kStride[k]; S.ahead = kStride[k] - 1; } }
+  }
+}
+
 void Sim::keep(Slot& s) const { s.prev = s.cur; s.bentPrev = s.bentCur; if (s.bentCur) std::memcpy((void*)s.shapePrev, s.shapeCur, sizeof(NodePose) * (size_t)s.v->m->frame.nodes.n); }
 
 void Sim::sample(Slot& s) const {
   const Vehicle& v = *s.v; const Model& m = *v.m; PoseSample& o = s.cur;
-  o.body = v.worldPoint({0, 0, 0}); o.q = v.s->chassis().q;
+  // A state that is ahead of the world by a few steps is taken back along its velocities.
+  const float back_ = (float)v.s->ahead * (float)dt; const auto then = [back_](BodyState b) { b.p -= b.v * back_; b.q = integrate(b.q, b.w * -back_); return b; };
+  const BodyState body = back_ > 0 ? then(v.s->chassis()) : v.s->chassis(); o.q = body.q; o.body = v.s->origin + (body.p + rotate(body.q, v3{0, 0, 0} - v.s->cl[0].ref));
   for (int i = 0; i < m.wheels.n; ++i) {
-    const WheelDef& w = m.wheels[i]; const BodyState& c = v.carrier[w.carrier];
+    const WheelDef& w = m.wheels[i]; const BodyState c = back_ > 0 ? then(v.carrier[w.carrier]) : v.carrier[w.carrier];
     o.wheel[i] = v.s->origin + (c.p + rotate(c.q, w.r));
     // Local y is the axle; steering of kinematically steered wheels is in `axis`.
     v3 ax = v.wheelAxis(i); quat align = fromTo({0, 1, 0}, ax);
-    o.hub[i] = c.q * align; o.wq[i] = o.hub[i] * fromAxisAngle({0, 1, 0}, v.s->spin[i]);
+    o.hub[i] = c.q * align; o.wq[i] = o.hub[i] * fromAxisAngle({0, 1, 0}, v.s->spin[i] - v.s->pt.w[i] * back_);
   }
   s.bentCur = v.s->shape != 0; if (!s.bentCur) return;
-  const Structure& F = m.frame; const quat back = conj(o.q); const v3 at = tof(o.body - v.s->origin);
-  for (int i = 0; i < F.nodes.n; ++i) { const BodyState b = v.nodeWorld(i); NodePose& p = s.shapeCur[i]; p.q = back * b.q; p.t = rotate(back, b.p - at) - rotate(p.q, F.nodes[i].x); }
+  const Structure& F = m.frame; const v3 at = v.modelPoint({0, 0, 0}); const quat now = conj(v.s->chassis().q);
+  for (int i = 0; i < F.nodes.n; ++i) { const BodyState b = v.nodeWorld(i); NodePose& p = s.shapeCur[i]; quat q0; v3 x0; v.nodeSettled(i, x0, q0); p.q = now * b.q * conj(q0); p.t = rotate(now, b.p - at) - rotate(p.q, x0); }
 }
 
 // Sorts cars into groups that may touch each other this step. Group g is order[at + first[at + nth + g]] and so on.
 int Sim::groupCars(const int32_t* id, int n, int at, int nth) {
   int32_t *up = near_.d + at, *head = first.d + at + nth; Vehicle** out = order.d + at; for (int i = 0; i < n; ++i) up[i] = i;
-  auto car = [&](int i) -> Vehicle* { Vehicle* v = slots[id[i]].v; return v && !v->s->asleep ? v : nullptr; };
+  auto car = [&](int i) -> Vehicle* { Vehicle* v = slots[id[i]].v; return v && !v->s->asleep && v->stride ? v : nullptr; };
   if (n == 1) { head[0] = 0; if (!car(0)) return 0; out[0] = car(0); head[1] = 1; return 1; }
   auto root = [&](int i) { while (up[i] != i) i = up[i]; return i; };
   for (int i = 0; i < n; ++i) if (Vehicle* a = car(i)) for (int j = i + 1; j < n; ++j) if (Vehicle* b = car(j)) if (carsNear(*a, *b)) { const int p = root(i), q = root(j); up[maxi(p, q)] = mini(p, q); }
@@ -95,7 +128,7 @@ void Sim::rouse(const int32_t* id, int n, bool all) {
   bool any = false;
   for (int k = 0; k < n; ++k) if (Vehicle* v = slots[id[k]].v) { VehicleState& S = *v->s; bool rest = v->mayRest();
     for (Vehicle* f = v; rest && (f = get(f->s->towedBy - 1));) rest = f->mayRest(); for (Vehicle* r = v; rest && (r = get(r->s->tows - 1));) rest = r->mayRest();      // a train rests together
-    if (rest && !S.asleep) { v->fallAsleep(); sample(slots[id[k]]); } S.asleep = rest; any |= rest; }
+    if (rest && !S.asleep) { S.ahead = 0; v->fallAsleep(); sample(slots[id[k]]); } S.asleep = rest; any |= rest; }
   if (!any) return;
   auto near = [&](const VehicleState& S, d3 lo, d3 hi) { const v3 a = tof(lo - S.origin), b = tof(hi - S.origin); return a.x < S.boxHi.x && b.x > S.boxLo.x && a.y < S.boxHi.y && b.y > S.boxLo.y && a.z < S.boxHi.z && b.z > S.boxLo.z; };
   if (all) for (const Body& b : world.bodies) if (b.stirred || (b.alive && len2(b.vel) + len2(b.ang) > 0)) {
@@ -112,11 +145,11 @@ void Sim::rouse(const int32_t* id, int n, bool all) {
 
 // One step of n cars that nobody else can reach. at, nth: place of these cars in `member` and number of their crowd, which
 // give them their own part of the scratch arrays. spread: share the work out over the job system.
-void Sim::stepCars(const int32_t* id, int n, int at, int nth, bool begins, bool ends, bool spread) {
+void Sim::stepCars(const int32_t* id, int n, int at, int nth, uint64_t step, bool begins, bool ends, bool spread) {
   struct Ctx { Sim& S; const int32_t* id; int at, nth; } c{*this, id, at, nth}; const JobSystem alone, &J = spread ? jobs : alone;
-  pull(id, n); rouse(id, n, spread); if (begins) for (int i = 0; i < n; ++i) if (slots[id[i]].v) keep(slots[id[i]]);
-  J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; if (Vehicle* v = c.S.slots[c.id[i]].v) { if (v->s->asleep) v->doze(c.S.world, (float)c.S.dt); else v->begin(c.S.world, (float)c.S.dt); } }, &c);
-  J.each(groupCars(id, n, at, nth), [](void* p, int g) { Ctx& c = *(Ctx*)p; const int32_t* f = c.S.first.d + c.at + c.nth + g; stepGroup(c.S.world, c.S.order.d + c.at + f[0], f[1] - f[0], (float)c.S.dt); }, &c);
+  pull(id, n); rouse(id, n, spread); pace(id, n, step, spread); if (begins) for (int i = 0; i < n; ++i) if (slots[id[i]].v) keep(slots[id[i]]);
+  J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; if (Vehicle* v = c.S.slots[c.id[i]].v) { if (v->s->asleep) v->doze(c.S.world, (float)c.S.dt); else if (v->stride) v->begin(c.S.world, (float)(c.S.dt * v->stride)); } }, &c);
+  J.each(groupCars(id, n, at, nth), [](void* p, int g) { Ctx& c = *(Ctx*)p; const int32_t* f = c.S.first.d + c.at + c.nth + g; Vehicle** v = c.S.order.d + c.at + f[0]; stepGroup(c.S.world, v, f[1] - f[0], (float)(c.S.dt * v[0]->stride)); }, &c);
   if (ends) J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; Slot& s = c.S.slots[c.id[i]]; if (s.v && !s.v->s->asleep) c.S.sample(s); }, &c);
 }
 
@@ -129,14 +162,14 @@ void Sim::moveBodies() {
 void Sim::stepOnce(bool begins, bool ends) {
   if (world.changed) for (Slot& s : slots) if (s.v) s.v->s->quiet = 0; world.changed = false;
   for (int i = 0; i < slots.n; ++i) member.d[i] = i;
-  stepCars(member.d, slots.n, 0, 0, begins, ends, true); moveBodies(); time += dt; ++steps;
+  stepCars(member.d, slots.n, 0, 0, steps, begins, ends, true); moveBodies(); time += dt; ++steps;
 }
 
 // Crowds: cars that could touch each other or the same moving body within so many steps. Nothing on a car can end up faster than
 // a few times the fastest part around, so a car stays within this distance of where it is now. Crowd 0 holds the cars that a moving
-// body can reach; it may be empty. Returns the size of the largest crowd.
+// body can reach; it may be empty. The time goes on for 4 more steps, as far as calm() looks ahead. Returns the size of the largest crowd.
 int Sim::findCrowds(int nSteps) {
-  const int n = slots.n; const double T = nSteps * dt; spans.n = 0; float top = 0; int32_t* up = crowdOf.d; for (int i = 0; i < n; ++i) up[i] = i;
+  const int n = slots.n; const double T = (nSteps + 4) * dt; spans.n = 0; float top = 0; int32_t* up = crowdOf.d; for (int i = 0; i < n; ++i) up[i] = i;
   for (int i = 0; i < n; ++i) if (const Vehicle* v = slots[i].v) top = maxf(top, v->fastest());
   auto root = [&](int i) { while (up[i] != i) i = up[i]; return i; }; auto join = [&](int a, int b) { a = root(a); b = root(b); up[maxi(a, b)] = mini(a, b); };
   for (int i = 0; i < n; ++i) if (const Vehicle* v = slots[i].v) {
@@ -170,9 +203,9 @@ void Sim::run(int n, bool whole) {
     while (k > 1 && findCrowds(k) > most) k /= 2;
     if (k == 1) { stepOnce(begins(done, n, whole), ends(done, n, whole)); ++done; continue; }
     if (world.changed) for (Slot& s : slots) if (s.v) s.v->s->quiet = 0; world.changed = false;
-    struct Ctx { Sim& S; int k, done, n; bool whole; } c{*this, k, done, n, whole};
-    jobs.each(crowds - 1, [](void* p, int g) { Ctx& c = *(Ctx*)p; Sim& S = c.S; const int at = S.crowd.d[g + 1]; for (int i = c.done; i < c.done + c.k; ++i) S.stepCars(S.member.d + at, S.crowd.d[g + 2] - at, at, g + 1, begins(i, c.n, c.whole), ends(i, c.n, c.whole), false); }, &c);
-    for (int i = 0; i < k; ++i, ++done) { if (crowd.d[1]) stepCars(member.d, crowd.d[1], 0, 0, begins(done, n, whole), ends(done, n, whole), true); moveBodies(); time += dt; ++steps; }
+    struct Ctx { Sim& S; int k, done, n; bool whole; uint64_t from; } c{*this, k, done, n, whole, steps};
+    jobs.each(crowds - 1, [](void* p, int g) { Ctx& c = *(Ctx*)p; Sim& S = c.S; const int at = S.crowd.d[g + 1]; for (int i = c.done; i < c.done + c.k; ++i) S.stepCars(S.member.d + at, S.crowd.d[g + 2] - at, at, g + 1, c.from + (uint64_t)(i - c.done), begins(i, c.n, c.whole), ends(i, c.n, c.whole), false); }, &c);
+    for (int i = 0; i < k; ++i, ++done) { if (crowd.d[1]) stepCars(member.d, crowd.d[1], 0, 0, steps, begins(done, n, whole), ends(done, n, whole), true); moveBodies(); time += dt; ++steps; }
   }
 }
 
@@ -192,7 +225,7 @@ uint64_t Sim::hash() const {
 }
 
 namespace { struct SnapHead { uint32_t magic, vehicles, bodies, pad; double time; uint64_t steps; double acc; float alpha, pad2; }; constexpr uint32_t kMagic = 0x53484e31;
-constexpr size_t kExtra = 2 * sizeof(PoseSample) + sizeof(Controls) + sizeof(Assists); }
+constexpr size_t kExtra = 2 * sizeof(PoseSample) + sizeof(Controls) + sizeof(Assists) + 8; }
 size_t Sim::snapshotSize() const {
   size_t n = sizeof(SnapHead) + sizeof(Body) * (size_t)world.bodies.n;
   for (const Slot& s : slots) n += 8 + (s.v ? s.v->blobSize + kExtra : 0);
@@ -202,7 +235,7 @@ void Sim::save(void* out) const {
   char* p = (char*)out; auto put = [&](const void* d, size_t n) { if (n) std::memcpy(p, d, n); p += n; };
   SnapHead h{kMagic, (uint32_t)slots.n, (uint32_t)world.bodies.n, 0, time, steps, acc, alpha, 0}; put(&h, sizeof h);
   put(world.bodies.d, sizeof(Body) * (size_t)world.bodies.n);
-  for (const Slot& s : slots) { uint64_t n = s.v ? s.v->blobSize : 0; put(&n, 8); if (s.v) { put(s.v->blob, n); put(&s.prev, sizeof s.prev); put(&s.cur, sizeof s.cur); put(&s.v->controls, sizeof(Controls)); put(&s.v->assists, sizeof(Assists)); } }
+  for (const Slot& s : slots) { uint64_t n = s.v ? s.v->blobSize : 0; put(&n, 8); if (s.v) { put(s.v->blob, n); put(&s.prev, sizeof s.prev); put(&s.cur, sizeof s.cur); put(&s.v->controls, sizeof(Controls)); put(&s.v->assists, sizeof(Assists)); const int64_t detail = s.v->detail; put(&detail, 8); } }
 }
 bool Sim::restore(const void* in) {
   const char* p = (const char*)in; auto take = [&](void* d, size_t n) { if (n) std::memcpy(d, p, n); p += n; };
@@ -211,7 +244,7 @@ bool Sim::restore(const void* in) {
   const char* q = p + sizeof(Body) * (size_t)world.bodies.n;               // check before touching anything
   for (Slot& s : slots) { uint64_t n; std::memcpy(&n, q, 8); if (n != (s.v ? s.v->blobSize : 0)) return false; q += 8 + (n ? n + kExtra : 0); }
   take(world.bodies.d, sizeof(Body) * (size_t)world.bodies.n);
-  for (Slot& s : slots) { uint64_t n; take(&n, 8); if (s.v) { take(s.v->blob, n); take(&s.prev, sizeof s.prev); take(&s.cur, sizeof s.cur); take(&s.v->controls, sizeof(Controls)); take(&s.v->assists, sizeof(Assists)); s.v->restored(); const PoseSample a = s.prev, b = s.cur; sample(s); keep(s); s.prev = a; s.cur = b; } }
+  for (Slot& s : slots) { uint64_t n; take(&n, 8); if (s.v) { take(s.v->blob, n); take(&s.prev, sizeof s.prev); take(&s.cur, sizeof s.cur); take(&s.v->controls, sizeof(Controls)); take(&s.v->assists, sizeof(Assists)); int64_t detail; take(&detail, 8); s.v->detail = (int)detail; s.v->restored(); const PoseSample a = s.prev, b = s.cur; sample(s); keep(s); s.prev = a; s.cur = b; } }
   time = h.time; steps = h.steps; acc = h.acc; alpha = h.alpha;
   return true;
 }

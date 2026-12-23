@@ -10,7 +10,7 @@
 
 namespace sh {
 
-struct HitchEnd { Vehicle* v; int blk; v3 local; quat turn; };       // where a half sits: block, place and turn of the vehicle's axes in the frame of that block
+struct HitchEnd { Vehicle* v; int blk; v3 local; quat turn; const FlexNode* flex = nullptr; v3 arm; };       // where a half sits: block, place and turn of the vehicle's axes in the frame of that block
 struct HitchRow { Row a, b; float x, v0, k, c, f; };                 // one direction: stretch and its rate at the predicted middle of the step; force on b
 struct Hitched {
   HitchEnd front, rear; v3 shift; float strength, k, c, kRoll, cRoll, grip;      // shift: from the origin of the rear vehicle to that of the front one

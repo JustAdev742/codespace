@@ -37,14 +37,18 @@ void truck(FrameKit& f) {
   const int mid = n / 2, c = f.node({x[mid], 0, zr - 0.02f}, 160); f.F.anchor = c; f.beam(c, r[mid], cross, kHigh); f.beam(c, r[mid] + 1, cross, kHigh);
   for (int i = 0; i < n; ++i) if (i != mid) f.beam(r[i], r[i] + 1, cross, kHigh);
   if (mid > 0) { f.beam(c, r[mid - 1], cross, kMild); f.beam(c, r[mid - 1] + 1, cross, kMild); } if (mid + 1 < n) { f.beam(c, r[mid + 1], cross, kMild); f.beam(c, r[mid + 1] + 1, cross, kMild); }
+  if (s.hitch.type) {                                                       // the plate of the fifth wheel lies on both rails
+    int at = 0; for (int i = 1; i < n; ++i) if (absf(x[i] - s.hitch.x) < absf(x[at] - s.hitch.x)) at = i;
+    if (at != mid) { const Sec plate = boxSec(0.20f, 0.30f, 0.010f); const int h = f.node({x[at], 0, zr + 0.06f}, 170); f.beam(h, r[at], plate, kHigh); f.beam(h, r[at] + 1, plate, kHigh); }
+  }
   bumper(f, xf - 0.12f, W - 0.30f, 0.56f, r[0], kBumperF, 28, 0.005f); bumper(f, xr + 0.02f, W - 0.35f, 0.62f, r[n - 1], kBumperR, 10, 0.004f);
   // ---- cab: three rings of posts on four mounts
   const float xb = xf - 2.22f, xm = xf - 1.38f, zb = 0.5f * (zf + H) - 0.35f; const float px[3] = {xf - 0.20f, xm, xb}; int lo[3], be[3], up[3];
   for (int i = 0; i < 3; ++i) { lo[i] = f.pair(px[i], W - 0.13f, zf, 62); be[i] = f.pair(px[i], W - 0.12f, zb, 40); up[i] = f.pair(i ? px[i] : xf - 0.52f, W - 0.22f, H - 0.12f, 34); }
   for (int i = 0; i < 3; ++i) { f.sides(lo[i], be[i], post, kCab, {1, 0, 0}); f.sides(be[i], up[i], thin, kCab, {1, 0, 0}); f.beam(lo[i], lo[i] + 1, post, kCab); f.beam(up[i], up[i] + 1, thin, kCab); if (i != 1) f.beam(be[i], be[i] + 1, thin, kCab); }
-  for (int i = 0; i < 2; ++i) { f.sides(lo[i], lo[i + 1], post, kCab); f.sides(be[i], be[i + 1], thin, kCab); f.sides(up[i], up[i + 1], thin, kCab); f.brace(lo[i], lo[i + 1] + 1, 0.5f, 0.0012f); f.brace(up[i], up[i + 1] + 1, 0.5f, 0.0009f); f.brace(up[i] + 1, up[i + 1], 0.5f, 0.0009f); }
-  f.braces(lo[1], be[2], 0.5f, 0.0010f); f.braces(be[1], up[2], 0.5f, 0.0009f); f.brace(lo[2], be[2] + 1, 0.5f, 0.0010f); f.brace(be[2], up[2] + 1, 0.5f, 0.0009f); f.brace(lo[0], be[0] + 1, 0.4f, 0.0010f); f.brace(lo[0] + 1, be[0], 0.4f, 0.0010f);
-  { BeamDef& g = f.brace(be[0], up[0] + 1, 0.3f, 0.006f, 60e6f); g.k.a *= 0.33f; g.joint = kBond; g.breakForce = 16e3f; g.Nc = g.Nt; g.peak = 1; }
+  for (int i = 0; i < 2; ++i) { f.sides(lo[i], lo[i + 1], post, kCab); f.sides(be[i], be[i + 1], thin, kCab); f.sides(up[i], up[i + 1], thin, kCab); f.brace(lo[i], lo[i + 1] + 1, 0.25f, 0.0012f); f.brace(lo[i] + 1, lo[i + 1], 0.25f, 0.0012f); f.brace(up[i], up[i + 1] + 1, 0.5f, 0.0009f); f.brace(up[i] + 1, up[i + 1], 0.5f, 0.0009f); }
+  f.braces(lo[1], be[2], 0.5f, 0.0010f); f.braces(be[1], up[2], 0.5f, 0.0009f); f.brace(lo[2], be[2] + 1, 0.25f, 0.0010f); f.brace(lo[2] + 1, be[2], 0.25f, 0.0010f); f.brace(be[2], up[2] + 1, 0.25f, 0.0009f); f.brace(be[2] + 1, up[2], 0.25f, 0.0009f); f.brace(lo[0], be[0] + 1, 0.4f, 0.0010f); f.brace(lo[0] + 1, be[0], 0.4f, 0.0010f);
+  for (int sd = 0; sd < 2; ++sd) { BeamDef& g = f.brace(be[0] + sd, up[0] + 1 - sd, 0.15f, 0.006f, 60e6f); g.k.a *= 0.33f; g.joint = kBond; g.breakForce = 8e3f; g.Nc = g.Nt; g.peak = 1; }
   int rear = 1; for (int i = 1; i < n; ++i) if (absf(x[i] - xb) < absf(x[rear] - xb)) rear = i;
   for (int sd = 0; sd < 2; ++sd) { f.joint(lo[0] + sd, r[0] + sd, kMount, 6e6f, 2e4f, 1.3e5f); f.joint(lo[1] + sd, r[1] + sd, kMount, 4e6f, 1e4f, 1.0e5f); f.joint(lo[2] + sd, r[rear] + sd, kMount, 5e6f, 2e4f, 1.1e5f); }
   const int posts[2][2] = {{lo[0], be[0]}, {lo[1], be[1]}}; door(f, {xf - 0.26f, W - 0.07f, 1.72f}, {xm + 0.05f, W - 0.07f, 1.72f}, posts, kDoorFL, 26);
@@ -76,7 +80,7 @@ void box(FrameKit& f, bool bus) {
   if (bus) {
     bumper(f, xf - 0.10f, W - 0.30f, 0.55f, lo[0], kBumperF, 14, 0.004f);
     const float me = f.m.pt.engine.mass; const int en = f.node({xr + 1.05f, 0.0f, 0.86f}, me, kNodeEngine, kShell, 0.34f, me * 0.05f), rad = f.node({xr + 0.55f, 0.55f, 0.95f}, 40, kNodeRadiator, kShell, 0.12f, 3); f.m.engineNode = en; f.m.radiatorNode = rad;
-    for (int sd = 0; sd < 2; ++sd) { f.joint(en, lo[n - 1] + sd, kMount, 6e6f, 6e3f, 1.2e5f); f.joint(en, lo[n - 2] + sd, kMount, 6e6f, 6e3f, 1.2e5f); } f.joint(rad, lo[n - 1], kMount, 2e6f, 500, 3e4f); f.joint(rad, lo[n - 2], kMount, 2e6f, 500, 3e4f);
+    for (int sd = 0; sd < 2; ++sd) { f.joint(en, lo[n - 1] + sd, kMount, 6e6f, 6e3f, 1.2e5f); f.joint(en, lo[n - 2] + sd, kMount, 6e6f, 6e3f, 1.2e5f); f.joint(rad, lo[n - 1] + sd, kMount, 2e6f, 500, 3e4f); f.joint(rad, lo[n - 2] + sd, kMount, 2e6f, 500, 3e4f); }
   } else {
     // Plate with the kingpin, or a drawbar in front of the box.
     const HitchSpec& h = s.drawbar; int near_ = 0; for (int i = 1; i < n; ++i) if (absf(x[i] - h.x) < absf(x[near_] - h.x)) near_ = i; const int k = f.node({h.x, 0, h.z}, h.type == 2 ? 240.0f : 25.0f);

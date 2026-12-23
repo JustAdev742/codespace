@@ -53,14 +53,15 @@ struct BlockSys {
   void solve(Vec6* rhs) const;                 // in place, reusing the factor
 };
 
-// Adds s * u v^T to block (rows u, cols v).
-SH_INLINE void addOuter(Block6& B, const float* u, const float* v, float s) {
-  f4 u0 = load4(u), u1 = load4(u + 4);
-  for (int c = 0; c < 6; ++c) {
-    f4 k = splat(v[c] * s);
-    store4(B.a + 8 * c, load4(B.a + 8 * c) + u0 * k);
-    store4(B.a + 8 * c + 4, load4(B.a + 8 * c + 4) + u1 * k);
-  }
+// Adds u kv' to the block of rows u and columns v, where kv is v times the stiffness. Of a diagonal block only the lower triangle is
+// ever read, so there the upper half of the last two columns is left out.
+SH_INLINE void addOuter(Block6& B, const Vec6& u, const Vec6& kv, bool diagonal = false) {
+  const f4 u0 = load4(u.v), u1 = load4(u.v + 4), k0 = load4(kv.v), k1 = load4(kv.v + 4); float* a = B.a;
+  const auto lo = [&](int c, f4 k) { store4(a + 8 * c, load4(a + 8 * c) + u0 * k); };
+  const auto hi = [&](int c, f4 k) { store4(a + 8 * c + 4, load4(a + 8 * c + 4) + u1 * k); };
+  const f4 c0 = shuffle4<0, 0, 0, 0>(k0, k0), c1 = shuffle4<1, 1, 1, 1>(k0, k0), c2 = shuffle4<2, 2, 2, 2>(k0, k0), c3 = shuffle4<3, 3, 3, 3>(k0, k0), c4 = shuffle4<0, 0, 0, 0>(k1, k1), c5 = shuffle4<1, 1, 1, 1>(k1, k1);
+  lo(0, c0); hi(0, c0); lo(1, c1); hi(1, c1); lo(2, c2); hi(2, c2); lo(3, c3); hi(3, c3); if (!diagonal) lo(4, c4); hi(4, c4); if (!diagonal) lo(5, c5); hi(5, c5);
 }
+SH_INLINE Vec6 scaled(const Vec6& u, float k) { Vec6 o; const f4 s = splat(k); store4(o.v, load4(u.v) * s); store4(o.v + 4, load4(u.v + 4) * s); return o; }
 
 }  // namespace sh

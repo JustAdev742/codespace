@@ -15,7 +15,7 @@
  * kilograms, seconds, radians. A vehicle's forward is always +x, its up is the
  * world's up and its left is -z in three.js, +z in Babylon.js.
  */
-import { ABI, Info, State, Wheel, Damage as DamageLayout } from './layout';
+import { ABI, Info, State, Wheel, Damage as DamageLayout, Member as MemberLayout } from './layout';
 
 export interface Vec3 { x: number; y: number; z: number }
 export interface Quat { x: number; y: number; z: number; w: number }
@@ -71,6 +71,9 @@ export const materials = ['paint', 'trim', 'glass', 'chrome', 'headlight', 'tail
 export const panels = ['shell', 'bonnet', 'boot', 'door-fl', 'door-fr', 'door-rl', 'door-rr', 'bumper-front', 'bumper-rear', 'fender-l', 'fender-r', 'quarter-l', 'quarter-r', 'roof', 'windscreen', 'rear-glass', 'glass-fl', 'glass-fr', 'glass-rl', 'glass-rr', 'headlight-l', 'headlight-r', 'taillight-l', 'taillight-r', 'mirror-l', 'mirror-r', 'cabin', 'bed'] as const;
 export type PanelName = (typeof panels)[number];
 export interface MeshPart { name: string; panel: PanelName; material: (typeof materials)[number]; firstVertex: number; vertexCount: number; firstIndex: number; indexCount: number }
+/** A part that holds the car together; `load` is the share of what it carries before it bends for good. */
+export interface Member { from: Vec3; to: Vec3; width: number; height: number; load: number; kind: 'frame' | 'arm' | 'spring' | 'bar'; wheel: number; broken: boolean }
+const memberKinds = ['frame', 'arm', 'spring', 'bar'] as const;
 export interface Damage {
   /** Panels that are hanging loose, glass and lamps that are broken, and panels that have been torn off. */
   loose: PanelName[]; broken: PanelName[]; detached: PanelName[];
@@ -300,6 +303,19 @@ export class Vehicle {
     const d: Damage = { loose: [], broken: [], detached: [], energy: f(D.energy), radiator: f(D.radiator), coolant: f(D.coolant), engine: f(D.engine), shaftBroken: bits(D.shafts), wheelOff: bits(D.wheels), tirePunctured: bits(D.tires), dragArea: f(D.drag_area) };
     panels.forEach((name, i) => { const s = m.HEAPU8[p + D.panel + i]; if (s === 2) d.detached.push(name); else if (s === 1) (/glass|light|windscreen/.test(name) ? d.broken : d.loose).push(name); }); return d;
   }
+  /**
+   * The frame members, suspension arms, springs and anti-roll bars with the loads they carry, relative to `position`/`rotation`.
+   * Pass the array of the last call to have it filled again instead of making a new one.
+   */
+  members(out: Member[] = []): Member[] {
+    const w = this.w, m = w.m, L = MemberLayout, n = m._sh_vehicle_get_members(w.ptr, this.id, 0, 0), p = m._malloc(n * L.size); m._sh_vehicle_get_members(w.ptr, this.id, p, n); const F = m.HEAPF32, I = m.HEAP32;
+    for (let i = 0; i < n; ++i) {
+      const q = p + i * L.size, a = (q + L.from) >> 2, b = (q + L.to) >> 2, k = (out[i] ??= { from: v3(), to: v3(), width: 0, height: 0, load: 0, kind: 'frame', wheel: -1, broken: false });
+      w.frame.fromCore(k.from, F[a], F[a + 1], F[a + 2]); w.frame.fromCore(k.to, F[b], F[b + 1], F[b + 2]); k.width = F[(q + L.width) >> 2]; k.height = F[(q + L.height) >> 2]; k.load = F[(q + L.load) >> 2];
+      k.kind = memberKinds[I[(q + L.kind) >> 2]]; k.wheel = I[(q + L.wheel) >> 2]; k.broken = I[(q + L.broken) >> 2] !== 0;
+    }
+    out.length = n; m._free(p); return out;
+  }
   /** The generated body, ready to be bent with the car. */
   deformBody(): DeformingMesh { const w = this.w, b = this.bodyMesh(); return new DeformingMesh(w, this, w.m._sh_fit_body(w.ptr, this.type, w.axesId), b.positions, b.normals, b.indices); }
   /**
@@ -332,6 +348,11 @@ export class Vehicle {
     F[i] = a.abs; F[i + 1] = a.traction; F[i + 2] = a.stability; F[i + 3] = a.steering; F[i + 4] = a.countersteer; I[i + 5] = +a.autoGears; I[i + 6] = +a.autoClutch; I[i + 7] = +a.autoReverse;
     w.m._sh_vehicle_set_assists(w.ptr, this.id, p);
   }
+  /**
+   * How closely the car is simulated: 'full', 'standard' (about half the cost) or 'traffic' (a quarter). Switch at any time, by
+   * distance for example. Whatever comes close enough to touch, and every crash, is simulated in full.
+   */
+  setDetail(level: 'full' | 'standard' | 'traffic'): void { this.w.m._sh_vehicle_set_detail(this.w.ptr, this.id, level === 'full' ? 0 : level === 'standard' ? 1 : 2); }
   /** @internal */ read(p: number): void {
     const m = this.w.m, D = m.HEAPF64, F = m.HEAPF32, I = m.HEAP32, fr = this.w.frame, S = State, f = (o: number) => F[(p + o) >> 2], n = (o: number) => I[(p + o) >> 2];
     const d = (p + S.pose) >> 3, q = (p + S.pose + 24) >> 2, vec = (o: Vec3, b: number) => fr.fromCore(o, F[b >> 2], F[(b >> 2) + 1], F[(b >> 2) + 2]);

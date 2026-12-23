@@ -14,6 +14,7 @@
 #include "contact.h"
 #include "impact.h"
 #include "driver.h"
+#include "flex.h"
 #include "powertrain.h"
 #include "structure.h"
 #include "tire.h"
@@ -87,6 +88,7 @@ struct Model {
   Array<CarrierDef> carriers; Array<WheelDef> wheels; Array<TireDef> tires;
   Array<LinkDef> links; Array<SliderDef> sliders; Array<BushDef> bushes; Array<StrutDef> struts; Array<ArbDef> arbs;
   Structure frame;                                         // crash structure and skin
+  FlexDef flex;                                            // how it flexes while it is undamaged
   int engineNode = -1, radiatorNode = -1;
   int diffNode[8] = {-1, -1, -1, -1, -1, -1, -1, -1}; v3 diffAt[8];   // which node holds the differential of each driven axle, -1 on the axle itself
   AirLoad air{};                                           // of the undamaged skin, see Vehicle::airLoad()
@@ -95,7 +97,7 @@ struct Model {
   AeroDef aero; DriverDef driver; PowertrainDef pt; Powertrain power;
   v3 boundsLo{-4, -1, 0}, boundsHi{1, 1, 1.5f};
   float totalMass = 0, wheelbase = 2.7f; bool levels = false;   // some struts are air springs that level themselves
-  explicit Model(const Allocator& a) : al(a), carriers(&al), wheels(&al), tires(&al), links(&al), sliders(&al), bushes(&al), struts(&al), arbs(&al), frame(&al) {}
+  explicit Model(const Allocator& a) : al(a), carriers(&al), wheels(&al), tires(&al), links(&al), sliders(&al), bushes(&al), struts(&al), arbs(&al), frame(&al), flex(&al) {}
 };
 
 struct Ledger {                                            // cumulative energy bookkeeping [J]
@@ -150,6 +152,8 @@ struct VehicleState {                                      // one memcpy-able bl
   v3 boxLo, boxHi;                                         // bounds of the whole car in the last step
   uint8_t skinMarks;                                       // whether any point of the skin touched something
   int32_t tows, towedBy; float legs; int32_t release; v3 seat;      // slot + 1 of the vehicle behind and in front, 0 for none; landing legs of a trailer: 0 raised, 1 down; whether to let go once they are down; how far the halves still are apart, in the axes of the front vehicle
+  v3 lateF, lateT; int32_t ahead;                          // pushes that came while it was skipping steps; how many steps its state is ahead of the world
+  Vec6 fq, fv; int32_t flexing;                            // amplitudes of the frame's vibrations and their speed; whether they are in use, see flex.h
   float quiet; Controls held; int32_t asleep;              // how long nothing has moved [s]; the controls meanwhile; whether the car sleeps
   WheelLoad ground[kMaxWheels];                            // what the tires asked of the driveline when it was last awake
   BodyState& chassis() { return cl[0].b; }
@@ -184,6 +188,7 @@ struct Row {
   }
 };
 // One suspension row in one step. Its force is el + d - (c + kh) q, with q the velocity change along it, up to `cap`.
+enum Detail { kFull, kStandard, kTraffic }; constexpr int kStride[3] = {1, 2, 4};      // steps taken at once while nothing is near, see Sim::pace()
 enum RowKind : int8_t { kRowLink, kRowSlider, kRowBush, kRowStrut, kRowArb };
 struct SuspRow {
   Row r; float el, d, rate;                                // elastic and damping force and rate of stretch at the predicted velocity
@@ -230,8 +235,9 @@ struct Vehicle {
   Array<SuspRow> ap; Array<Contact> con; Array<CarContact> bumps;   // bumps: contacts with cars that come later in the group
   struct Pose { v3 p; quat q; m3 R; v3 v, w; };            // a body in the middle of the step
   struct Body3 { v3 p, v, w; int blk; };                   // the equation block that carries something
-  struct Joint { int blk; v3 r, p, v; };                   // a point of the car: its block, lever arm, position and velocity
+  struct Joint { int blk; v3 r, p, v; const FlexNode* flex = nullptr; v3 at; };   // a point of the car: its block, lever arm, position and velocity; the node that flexes with it and where that is in the chassis
   struct StepWork {                                        // from begin() to finish()
+    struct Held { Block6 own, mix; bool any = false; } held[kMaxWheels];      // stiffness of what holds each carrier to the chassis: carrier with itself, flex modes with carrier
     float dt, h, strong;                                   // step, half of it, contact strength of this size of car
     float fling;                                           // how far a part may be thrown within the step [m]
     float ahead; v3 v0;                                    // from the stored bodies to the poses below [s]; velocity of the chassis at the start
@@ -240,6 +246,7 @@ struct Vehicle {
     TireInput ti[kMaxWheels]; WheelLoad wl[kMaxWheels]; float w0[kMaxWheels], power, twist[kMaxWheels];
     v3 L0[kMaxWheels]; uint32_t shoved;                    // angular momentum of loose carriers when the step began; bit per carrier that another car pushed
     DriverOut cmd; bool impact; float sub;                 // whether the step goes through impact.cpp, and its substep
+    Vec6 fq;                                               // amplitudes of the frame's vibrations at the time of the poses
     float along;                                           // 2: the force along a tire belongs to the end of the step, 1: to its middle
   } wk;
   // Impact solver (impact.cpp).
@@ -259,6 +266,8 @@ struct Vehicle {
   Controls controls; Assists assists;
   v3 pushF{0, 0, 0}, pushT{0, 0, 0};                       // force and torque the host applies to the chassis at its centre of mass [N], [N m]
   bool sleepless = false;                                  // never sleeps (tests)
+  int detail = 0, stride = 1;                              // kFull, kStandard or kTraffic; how many steps the current one covers, 0: it is ahead and waits
+  bool crashSolver = false;                                // always steps like a car in a crash (tests)
   static constexpr int kMaxPush = 96;
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
@@ -277,20 +286,24 @@ struct Vehicle {
   v3 attachPoint(const Attach& a) const;                   // current position of a chassis or carrier point
   d3 worldPoint(v3 X) const { return s->origin + modelPoint(X); }
   // Structure (crash.cpp).
-  BodyState nodeWorld(int i) const;
+  BodyState nodeWorld(int i, bool flexed = true) const;
+  void nodeSettled(int i, v3& x, quat& q) const;             // where a node is in a car as built that stands on its wheels; body and doors fit that shape
   void refreshCluster(int c); void wakeNode(int i); void rouse(int i) { node[i].want = 1; s->wanting = 1; } void wakeWanted(); void splitClusters(); void settle(float dt); void joinCluster(int id, const uint8_t* member);
+  // Flexing of the undamaged frame (flex.cpp).
+  int flexBlk = -1; Vec6 fnow; void beginFlex(); void finishFlex(); void freezeFlex(float dt); double flexEnergy() const; double flexFold(); void flexShare(double before);
+  void hold(Row& r, const Joint& j, v3 arm, v3 d, float sgn) const; void holdTurn(Row& r, const Joint& j, v3 t) const;
   int layout(); void couplings(int nb, uint64_t (*adj)[BlockSys::kWords]) const; void rebuild();
-  v3 skinModel(int i) const; void refreshSkin(); double beamNow(int i, float st[6]) const; double beamStored(int i) const; void beamRest(int i);
+  v3 skinModel(int i) const; void refreshSkin(); double beamNow(int i, float st[6], bool flexed = true) const; double beamStored(int i) const; void beamRest(int i);
   void nodesBegin(); void nodesMove(const Vec6* y); void beamEvaluate(const Vec6* y, float hd); void beamAssemble(const Vec6* y, float hd);
   void beamCommit(); void beamFinish(float dt); void yielded(const BeamDef& D, float work); void nodesAdvance(float dt);
   // The two halves of a step (step.cpp).
   void begin(const World& w, float dt); void finish(const World& w);
   void beginMasses(const World& w); void drive(const World& w); void gatherWorld(const World& w); void beginTires(const World& w); void beginAero(const World& w); void finishTires(const World& w);
   void addWrench(int b, v3 f, v3 t);
-  Body3 bodyOf(int node) const; v3 nodeAt(int node) const; Joint onNode(int node, v3 X) const; Joint jointAt(const Attach& a) const; void spinAt(const Attach& a, quat& q, v3& w) const; m3 axesAt(const Attach& a) const;
+  Body3 bodyOf(int node) const; v3 nodeAt(int node) const; Joint onNode(int node, v3 X, bool flexed = true) const; Joint jointAt(const Attach& a, bool flexed = true) const; void spinAt(const Attach& a, quat& q, v3& w) const; m3 axesAt(const Attach& a) const;
   // Suspension (suspension.cpp).
   void beginSuspension(); void finishSuspension(); void levelAir(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); void rubJoints(); double suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
-  void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
+  void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); bool holdsWheel(const SuspRow& a); void spreadWheels(); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
   bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
   // Consequences (damage.cpp).
   // Rest (rest.cpp).

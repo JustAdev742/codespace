@@ -27,8 +27,15 @@ void Vehicle::refreshCluster(int c) {
   C.b.p += shift; C.b.v += cross(C.b.w, shift); C.ref = com; C.mass = M; C.I = I; C.alive = 1;
 }
 
-BodyState Vehicle::nodeWorld(int i) const {
+void Vehicle::nodeSettled(int i, v3& x, quat& q) const {
+  x = m->frame.nodes[i].x; q = {0, 0, 0, 1}; if (m->flex.n) { x += m->flex.node[i].move(m->flex.rest); q = integrate(q, m->flex.node[i].turn(m->flex.rest)); }
+}
+BodyState Vehicle::nodeWorld(int i, bool flexed) const {
   const NodeState& n = node[i]; if (n.cluster < 0) return n.b;
+  if (flexed && s->flexing && n.cluster == 0) {
+    const ClusterState& c = s->cl[0]; const FlexNode& f = m->flex.node[i]; BodyState o; const v3 r = rotate(c.b.q, n.b.p + f.move(s->fq) - c.ref);
+    o.p = c.b.p + r; o.q = c.b.q * integrate(n.b.q, f.turn(s->fq)); o.w = c.b.w + rotate(c.b.q, f.turn(s->fv)); o.v = c.b.v + cross(c.b.w, r) + rotate(c.b.q, f.move(s->fv)); return o;
+  }
   const ClusterState& c = s->cl[n.cluster]; BodyState o; o.p = worldOf(c, n.b.p); o.q = c.b.q * n.b.q; o.w = c.b.w; o.v = c.b.v + cross(c.b.w, o.p - c.b.p); return o;
 }
 
@@ -38,14 +45,16 @@ void Vehicle::wakeNode(int i) {
 }
 void Vehicle::wakeWanted() {
   if (!s->wanting) return; s->wanting = 0;
-  const Structure& F = m->frame; bool any = false; uint32_t touched = 0;
+  const Structure& F = m->frame; bool any = false; uint32_t touched = 0; const bool flexed = s->flexing != 0; double was = 0;
   for (int i = 0; i < F.nodes.n; ++i) if (node[i].want) {
     node[i].want = 0;
     if (node[i].cluster < 0 || i == F.anchor) continue;
+    if (!any && flexed) was = flexFold();
     touched |= 1u << node[i].cluster; wakeNode(i); any = true;
   }
   if (!any) return;
   for (int c = 0; c < kMaxClusters; ++c) if (touched >> c & 1) refreshCluster(c);
+  if (flexed) flexShare(was);
   topoDirty = true; ++s->shape;
 }
 
@@ -53,7 +62,7 @@ void Vehicle::wakeWanted() {
 // nodes between two halves have woken up, each half becomes a cluster of its own. Every piece carries on with the rigid motion
 // it had, so this changes neither momentum nor energy.
 void Vehicle::splitClusters() {
-  const Structure& F = m->frame; const int n = F.nodes.n; uint8_t seen[BlockSys::kMaxN] = {}; int16_t found[BlockSys::kMaxN]; bool any = false;
+  const Structure& F = m->frame; const int n = F.nodes.n; uint8_t seen[BlockSys::kMaxN] = {}; int16_t found[BlockSys::kMaxN]; bool any = false; const bool flexed = s->flexing != 0; double was = 0;
   const auto piece = [&](int from) {                                           // everything in the cluster of `from` that hangs together with it
     const int c = node[from].cluster; int size = 1; found[0] = (int16_t)from; seen[from] = 1;
     for (int k = 0; k < size; ++k) for (int i = found[k], a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) {
@@ -65,6 +74,7 @@ void Vehicle::splitClusters() {
   uint32_t kept = 0, changed = 0; if (n) { piece(F.anchor); kept = 1; }
   for (int i = 0; i < n; ++i) if (!seen[i] && node[i].cluster >= 0) {
     const int c = node[i].cluster, size = piece(i); if (!(kept >> c & 1)) { kept |= 1u << c; continue; }      // the first piece stays what it was
+    if (!any && flexed) was = flexFold();
     int id = -1; if (size > 1) for (int k = 1; k < kMaxClusters && id < 0; ++k) if (!s->cl[k].alive) id = k;
     if (id >= 0) { s->cl[id] = s->cl[c]; kept |= 1u << id; changed |= 1u << id; }
     for (int k = 0; k < size; ++k) if (id >= 0) node[found[k]].cluster = id; else wakeNode(found[k]);           // single nodes, and pieces for which there is no cluster left
@@ -72,6 +82,7 @@ void Vehicle::splitClusters() {
   }
   if (!any) return;
   for (int c = 0; c < kMaxClusters; ++c) if (changed >> c & 1) refreshCluster(c);
+  if (flexed) flexShare(was);
   ++s->shape;
 }
 
@@ -107,13 +118,13 @@ void Vehicle::joinCluster(int id, const uint8_t* member) {
 }
 
 // Stress and elastic energy of an element as it is right now.
-double Vehicle::beamNow(int i, float st[6]) const {
+double Vehicle::beamNow(int i, float st[6], bool flexed) const {
   const BeamDef& D = m->frame.beams[i]; const BeamState& S = beam[i];
-  BodyState A = nodeWorld(D.a), B = nodeWorld(D.b); quat qa = A.q * S.qa, qb = B.q * S.qb; float d[6], L; BeamB J; v3 e;
+  BodyState A = nodeWorld(D.a, flexed), B = nodeWorld(D.b, flexed); quat qa = A.q * S.qa, qb = B.q * S.qb; float d[6], L; BeamB J; v3 e;
   beamDeform(B.p - A.p, {rotate(qa, {0, 1, 0}), rotate(qa, {0, 0, 1})}, {rotate(qb, {0, 1, 0}), rotate(qb, {0, 0, 1})}, S.L0, d, J, e, L, 1, stubOf(S));
   beamStress(stiffnessOf(D, S), d, st); return beamEnergy(d, st);
 }
-double Vehicle::beamStored(int i) const { float st[6]; return beam[i].broken ? 0 : beamNow(i, st); }
+double Vehicle::beamStored(int i) const { float st[6]; return beam[i].broken ? 0 : beamNow(i, st, false); }      // what flexing adds is in flexEnergy()
 void Vehicle::beamRest(int i) { beamNow(i, beam[i].rest); }
 
 // Puts structure that has come to rest back into a cluster. Quiet regions go to sleep even while a loose panel next to
@@ -177,7 +188,8 @@ void Vehicle::settle(float dt) {
 
 // ---- equation system layout ---------------------------------------------------------------------
 
-// Numbers the equation blocks: carriers, awake nodes in elimination order, clusters. Returns how many there are.
+// Numbers the equation blocks: carriers, awake nodes in elimination order, clusters, and the vibrations of a frame that is all of
+// one piece. Returns how many there are.
 int Vehicle::layout() {
   const Structure& F = m->frame; int nb = m->carriers.n; nAwake = 0;
   for (int k = 0; k < F.nodes.n; ++k) { int i = byRank[k]; if (node[i].cluster < 0) { nodeBlk[i] = (int16_t)nb++; awake[nAwake++] = (int16_t)i; } }
@@ -185,13 +197,15 @@ int Vehicle::layout() {
   for (int i = 0; i < F.nodes.n; ++i) if (node[i].cluster >= 0) nodeBlk[i] = (int16_t)clBlk[node[i].cluster];
   nLive = 0;
   for (int i = 0; i < F.beams.n; ++i) if (!beam[i].broken && nodeBlk[F.beams[i].a] != nodeBlk[F.beams[i].b]) live[nLive++] = (int16_t)i;
+  flexBlk = m->flex.n && nAwake == 0 && nLive == 0 && detail == kFull ? nb++ : -1;
   bool in[BlockSys::kMaxN] = {}; nTouched = 0; for (int k = 0; k < nLive; ++k) for (int i : {(int)F.beams[live[k]].a, (int)F.beams[live[k]].b}) if (!in[i]) { in[i] = true; touched[nTouched++] = (int16_t)i; }
   return nb;
 }
 // Which blocks act on each other directly.
 void Vehicle::couplings(int nb, uint64_t (*adj)[BlockSys::kWords]) const {
   const Model& M = *m; const Structure& F = M.frame; std::memset((void*)adj, 0, sizeof(uint64_t) * BlockSys::kWords * (size_t)nb);
-  auto couple = [&](int a, int b) { if (a != b) { adj[a][b >> 6] |= 1ull << (b & 63); adj[b][a >> 6] |= 1ull << (a & 63); } };
+  auto pair = [&](int a, int b) { if (a != b) { adj[a][b >> 6] |= 1ull << (b & 63); adj[b][a >> 6] |= 1ull << (a & 63); } };
+  auto couple = [&](int a, int b) { pair(a, b); if (flexBlk >= 0) { pair(a, flexBlk); pair(b, flexBlk); } };      // what holds on to the frame also feels it flex
   auto blk = [&](const Attach& a) { return a.body >= 0 ? a.body : a.node >= 0 ? (int)nodeBlk[a.node] : clBlk[0]; };
   for (auto& e : M.links) couple(blk(e.a), blk(e.b));
   for (auto& e : M.sliders) couple(blk(e.a), e.body < 0 ? clBlk[0] : e.body);
@@ -226,6 +240,7 @@ void Vehicle::rebuild() {
   int in[kMaxClusters] = {}; for (int i = 0; i < F.nodes.n; ++i) if (node[i].cluster > 0) ++in[node[i].cluster];
   for (int c = 1; c < kMaxClusters; ++c) if (in[c] && in[c] < 3) lump[clBlk[c]].mass = s->cl[c].mass;
   for (int k = 0; k < nAwake; ++k) { const int i = awake[k]; bool held = false; for (int a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) held |= !beam[F.adjBeam[a]].broken; if (!held) { lump[nodeBlk[i]].mass = F.nodes[i].m; lump[nodeBlk[i]].area = broadside(F.nodes[i]); } }
+  if (flexBlk >= 0 && !s->flexing) { s->flexing = 1; s->fq.zero(); s->fv.zero(); }                              // the shape it has now is where it swings about
   topoDirty = false; skinDirty = true;
 }
 
