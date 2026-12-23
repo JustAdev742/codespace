@@ -18,7 +18,6 @@ export class VehicleState {
   /** Acceleration felt in the car [m/s^2]: x forward, y left, z up. */
   readonly acceleration = v3();
   steer = 0;
-  /** Torque at the steering wheel [N m], for force feedback. */
   /** What the driver has to hold at the steering wheel, positive to the left [N m]. A force feedback wheel pushes back with as much. */
   steeringTorque = 0;
   engineSpeed = 0; engineTorque = 0; enginePower = 0; throttle = 0; brake = 0; clutch = 0; boost = 0; coolantTemp = 0; engineHealth = 1; battery = 0; gear = 0;

@@ -17,9 +17,10 @@ import { CarView } from 'shunt-physics/babylon';
 import { PlayerInput } from 'shunt-physics/input';
 
 // ---- a scene like any other
-const engine = new Engine(document.getElementById('view'), true), scene = new Scene(engine); scene.clearColor = Color4.FromHexString('#b9c7d3ff').toLinearSpace(); scene.ambientColor = new Color3(1, 1, 1);
-const camera = new FreeCamera('chase', new Vector3(-7, 3, 0), scene); camera.fov = 0.9; camera.minZ = 0.1; camera.maxZ = 2000; new HemisphericLight('sky', new Vector3(0, 1, 0), scene).intensity = 1.6;
-const sun = new DirectionalLight('sun', new Vector3(0.5, -0.8, -0.33), scene); sun.intensity = 4; const shadows = new ShadowGenerator(2048, sun); shadows.usePercentageCloserFiltering = true; shadows.bias = 0.002;
+const engine = new Engine(document.getElementById('view'), true), scene = new Scene(engine); scene.clearColor = Color4.FromHexString('#b9c7d3ff');
+scene.fogMode = Scene.FOGMODE_EXP2; scene.fogDensity = 0.004; scene.fogColor = Color3.FromHexString('#b9c7d3');
+const camera = new FreeCamera('chase', new Vector3(-7, 3, 0), scene); camera.fov = 0.9; camera.minZ = 0.1; camera.maxZ = 2000; new HemisphericLight('sky', new Vector3(0, 1, 0), scene).intensity = 0.8;
+const sun = new DirectionalLight('sun', new Vector3(0.5, -0.8, -0.33), scene); sun.intensity = 2.4; const shadows = new ShadowGenerator(2048, sun); shadows.usePercentageCloserFiltering = true; shadows.bias = 0.002;
 const paint = colour => { const m = new PBRMetallicRoughnessMaterial(colour, scene); m.baseColor = Color3.FromHexString(colour).toLinearSpace(); m.metallic = 0; m.roughness = 0.9; return m; };
 const ground = CreateGround('ground', { width: 1000, height: 1000 }, scene); ground.material = paint('#8f979c'); ground.receiveShadows = true;
 for (let i = 0; i < 40; ++i) { const line = CreateBox('line', { width: 3, height: 0.02, depth: 0.15 }, scene); line.position.set(i * 8 - 40, 0, 3); line.material = paint('#f0f0ea'); }

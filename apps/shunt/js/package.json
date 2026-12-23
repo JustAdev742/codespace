@@ -36,6 +36,10 @@
     "vehicles",
     "schema"
   ],
+  "browser": {
+    "node:module": false,
+    "node:worker_threads": false
+  },
   "sideEffects": false,
   "scripts": {
     "build": "node build.mjs"
