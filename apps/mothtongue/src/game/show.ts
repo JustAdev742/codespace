@@ -398,7 +398,7 @@ export class Show {
       box(a.body.pos, worn[0], 0.55, worn[1]);
       const t = this.told[i];
       const big = t?.towering;
-      if (t && big) box({ x: t.giantNow.x, y: big.y, z: t.giantNow.z }, big.high * 0.42, big.high * 0.2, big.high);
+      if (big) box(big, big.high * 0.42, big.high * 0.2, big.high);
       const blow = t?.landing;
       if (blow) box(blow, 3.4, 0, 1.5);
     });
@@ -554,7 +554,7 @@ export class Show {
     fade(1, scythes, world.solids.some((s) => s.id === 'scythes') ? rackClear(eye, h.pos) : 9);
     const t = this.told[0];
     const big = t?.towering;
-    fade(2, house, houseClear(eye, h.pos, t && big ? { ...big, x: t.giantNow.x, z: t.giantNow.z } : null, t?.landing));
+    fade(2, house, houseClear(eye, h.pos, big ?? null, t?.landing));
     // And nobody wants to know what is under a giant's coat.
     const skirts = t && big ? Math.hypot(t.giantNow.x - eye.x, t.giantNow.z - eye.z) - big.high * 0.2 : 9;
     this.swallowed = clamp(this.swallowed + (skirts < (this.swallowed > 0.5 ? 0.9 : 0.5) ? 8 : -6) * dt, 0, 1);

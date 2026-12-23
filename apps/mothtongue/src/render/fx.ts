@@ -197,8 +197,8 @@ export class Fx {
       e.sheen.value = 0.25;
       this.waves.push({ rig, e, t: 9, b: null, k: 1 });
     }
-    const make = (name: string, c: readonly Rgb[], glow: number, n: number): void => {
-      const p = ripple(c, glow);
+    const make = (name: string, c: readonly Rgb[], glow: number, n: number, air = false): void => {
+      const p = ripple(c, glow, air);
       this.ripples.set(
         name,
         Array.from({ length: n }, () => {
@@ -209,7 +209,7 @@ export class Fx {
       );
     };
     make('giant', THREAD.giant, 0.4, 2);
-    make('wings', THREAD.wings, 0.3, 2);
+    make('wings', THREAD.wings, 0.3, 2, true);
     for (const h of heroes) {
       this.strokes.push(new Stroke());
       const s = new Embroidery(seam(points), h.body.mesh.skeleton, GOLD_LAYER, { shadow: false });

@@ -390,7 +390,7 @@ export class Cut {
   private t = 0;
   /** Seconds since it was said. */
   private said = -1;
-  /** Called once, when nobody can see through the old eyes any more. */
+  /** Called once, when it has been said and nobody can see through the old eyes. */
   private readonly away: () => void;
 
   constructor(take: Take, away: () => void = () => {}) {
@@ -408,15 +408,13 @@ export class Cut {
   }
 
   shout(): void {
-    if (!this.on) this.away();
+    if (!this.told) this.away();
     this.said = 0;
   }
 
   /** False when it is time to give the player their own eyes back. `keen`: they are already trying to move. */
   update(dt: number, keen: boolean): boolean {
-    const was = this.on;
     this.t += dt;
-    if (this.on && !was) this.away();
     if (this.said < 0) return this.t < 2;
     this.said += dt;
     return this.said < HELD && !(keen && this.said > HURRY);

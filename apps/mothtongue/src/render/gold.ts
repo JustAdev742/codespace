@@ -26,7 +26,6 @@ const V = THREE.Vector3;
 const GOLD: Rgb = tint('gold', 1.5);
 const BRIGHT: Rgb = tint('goldPale', 1.5);
 const PALE: Rgb = tint('goldPale', 0.9);
-const WHY: Rgb = tint('madderBright', 1.35);
 
 /** One knot on the ground. Kept and used again. */
 interface Tied {
@@ -65,8 +64,6 @@ const HUNG = 1.22;
 const EDGE: Record<string, number> = { bonfire: 1.85, thorn: 0.62, scythes: 0.35, crows: 0.36, lantern: 0.46, brazier: 0.66 };
 /** The moon's stitches hang this far off: near enough that the night doesn't swallow them. */
 const SKY = 26;
-/** How long the reason hangs in the air, once it has been said. */
-const TIED = 1.35;
 /** Where her heart is, before she has moved. */
 const HEART: P3 = [0.05, 1.215, 0.215];
 
@@ -81,6 +78,7 @@ export class Gold {
   private readonly heroes: HeroActor[];
   /** Threads from believers, by person. */
   private readonly from = new Map<number, Strand>();
+  /** From the lamp to whoever is standing in front of it. */
   private readonly tie = new Map<number, Strand>();
   private look: { a: Strand; b: Strand; who: number } | null = null;
   private t = 0;
@@ -184,20 +182,6 @@ export class Gold {
     });
   }
 
-  /** Where, in the world, the thing she is being taken for is. */
-  private behind(world: World, h: Hero, prop: string, out: THREE.Vector3): THREE.Vector3 {
-    const p = world.props.find((q) => q.id === prop);
-    if (!p) return out.set(h.pos.x, h.pos.y + 1, h.pos.z);
-    // To the middle of it, or to the fork, if it is a tree: a thread has to be tied to something.
-    if (p.shape === 'standing') return out.set(p.x, p.y + (p.cry === 'horns' ? p.y0 + 0.05 : (p.y0 + p.y1) * 0.46), p.z);
-    if (p.shape === 'sky') {
-      const f = forward(p.az);
-      return out.set(h.pos.x + f.x * 70, h.pos.y + 1.4 + Math.tan(p.el) * 70, h.pos.z + f.z * 70);
-    }
-    const s = shadowOnWall(p, h.pos.x, h.pos.z);
-    return s ? out.set(s.x, p.y + 0.8 * s.grow, s.z) : out.set(p.wall.x, p.y + 2, p.wall.z);
-  }
-
   event(world: World, e: SimEvent): void {
     if (e.type === 'believe') {
       const p = world.people.find((q) => q.id === e.who);
@@ -291,34 +275,38 @@ export class Gold {
     this.from.set(p.id, s);
   }
 
-  /** What it is that they think is part of her. It is sewn to her for as long as it takes to see it. */
+  /**
+   * What it is that they think is part of her is right behind her, and they are all looking at it. It wants no
+   * pointing out, but for a lamp: that can be put out, and it is a long way from what it is doing.
+   */
   private fasten(world: World, hero: number, prop: string): void {
     const old = this.tie.get(hero);
     if (old) this.drop(old, false);
-    const end = new V();
-    const h = world.heroes.find((q) => q.id === hero) as Hero;
-    this.behind(world, h, prop, end);
+    const p = world.props.find((q) => q.id === prop);
+    if (!p || p.shape !== 'shade') return;
+    const { ground } = world;
     let t = 0;
     const s = this.floss.add({
-      width: 0.045,
-      color: WHY,
-      glow: 0.42,
-      loose: 0.01,
-      dash: 0.4,
+      width: 0.036,
+      color: GOLD,
+      glow: 0.34,
+      loose: 0,
+      dash: 0.46,
       head: 0,
       live: (q, dt) => {
         t += dt;
-        this.heart(hero, q.a);
-        q.b.copy(end);
+        const h = world.heroes[hero];
+        if (!h) return false;
+        const d = Math.hypot(h.pos.x - p.x, h.pos.z - p.z) || 1;
+        const [x, z] = [(h.pos.x - p.x) / d, (h.pos.z - p.z) / d];
+        const [near, far] = [EDGE.lantern as number, Math.max(0.6, d - 0.34)];
+        const y = (k: number): number => ground(p.x + x * k, p.z + z * k) + 0.05;
+        q.a.set(p.x + x * near, y(near), p.z + z * near);
+        q.b.set(p.x + x * far, y(far), p.z + z * far);
         q.c.lerpVectors(q.a, q.b, 0.5);
-        const moon = end.y > 9;
-        q.dash = moon ? 0.9 : 0.4;
-        q.c.y -= moon ? 0 : 0.035 * q.a.distanceTo(q.b);
-        q.head = smooth(clamp(t / 0.2, 0, 1));
-        if (t > TIED) {
-          this.drop(q, false);
-          if (this.tie.get(hero) === q) this.tie.delete(hero);
-        }
+        q.c.y = 2 * y((near + far) / 2) - (q.a.y + q.b.y) / 2;
+        q.head = this.staged ? 0 : smooth(clamp(t / 0.3, 0, 1));
+        q.pulse = (this.t * 0.8) % 1.6;
         return true;
       },
     });

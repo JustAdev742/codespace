@@ -14,14 +14,19 @@ export function across(mx: number, my: number, turned: number): [number, number]
   return [mx * c + my * s, my * c - mx * s];
 }
 
+/** Further than a hand turns it between one picture and the next: somebody else has moved it. */
+export const JUMP = 0.3;
+
 export class Fingers {
   readonly mind: Tester;
+  private yaw: number;
   private readonly held = new Set<string>();
   private readonly at: HTMLElement;
 
   constructor(at: HTMLElement, seed: number, skill: keyof typeof SKILLS, view: number, mercy = true) {
     this.at = at;
     this.mind = new Tester(seed, SKILLS[skill], view, mercy);
+    this.yaw = view;
   }
 
   private key(code: string, on: boolean): void {
@@ -39,6 +44,8 @@ export class Fingers {
 
   /** `yaw` is where the mouse has turned the camera to, and `heading` where the picture really faces. */
   play(world: World, yaw: number, dt: number, heading = yaw): void {
+    if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.mind.shown(yaw);
+    this.yaw = yaw;
     const i = this.mind.play(percept(world, world.heroes[0] as Hero), dt);
     const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));
     this.key('KeyW', my > 0.36);

@@ -1129,13 +1129,24 @@ export class HeroActor {
         q.snap = 2.4;
         const f = forward(yaw);
         const from = f.x * h.vel.x + f.z * h.vel.z > 0 ? 1 : -1;
-        q.hips(0, -0.06 * k, 0.07 * from * k, 0.2 * from * k);
-        q.spine(0.44 * from * k, 0.3 * k);
-        q.head(0.4 * from * k, -0.3 * k);
-        q.handL(0.5, 0.98, 0.1 * from, 0.8);
-        q.handR(-0.5, 0.94, 0.1 * from, 0.8);
-        wide = 0.8;
-        gape = 0.4 * k;
+        // Knocked open, not folded up. Whoever did it has to look her in the face.
+        if (from > 0) {
+          q.hips(0, -0.05 * k, 0.12 * k, -0.15 * k);
+          q.spine(-0.28 * k, 0.26 * k);
+          q.head(-0.12 * k, -0.2 * k);
+          q.handL(0.5 + 0.2 * k, 0.96 + 0.18 * k, -0.24 * k, 0.8);
+          q.handR(-0.5 - 0.2 * k, 0.94 + 0.26 * k, -0.28 * k, 0.8);
+          q.feet(0.1, 0, 0.08 + 0.24 * k, -0.12, 0.06 * k, -0.04 - 0.14 * k);
+        } else {
+          q.hips(0, -0.06 * k, -0.13 * k, 0.1 * k);
+          q.spine(0.16 * k, 0.32 * k);
+          q.head(-0.14 * k, -0.24 * k);
+          q.handL(0.5 + 0.16 * k, 0.96 + 0.24 * k, 0.34 * k, 0.8);
+          q.handR(-0.5 - 0.16 * k, 0.94 + 0.12 * k, 0.3 * k, 0.8);
+          q.feet(0.11, 0.02 * k, 0.04 + 0.05 * k, -0.13, 0.05 * k, -0.06 - 0.3 * k);
+        }
+        wide = 0.9;
+        gape = 0.6 * k;
         brow = 0.9;
         break;
       }

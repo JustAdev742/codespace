@@ -71,7 +71,7 @@ export class Night {
         const s = preview(world, h);
         const prop = s && world.props.find((p) => p.id === s.sight.prop);
         const take = s && prop && world.heroes.length === 1 ? compose(world, h, s.who, s.sight.cry, prop, show.cam.aspect, eye.pos) : null;
-        this.cut = s && take ? new Cut(take, () => this.eye.settle(world, h, s.sight.cry)) : null;
+        this.cut = s && take ? new Cut(take, () => this.eye.settle(world, h, s.sight.cry, s.who.id)) : null;
         if (s && !take) eye.frame(world, h, s.who.pos, s.sight.cry);
         break;
       }
@@ -162,6 +162,7 @@ export class Night {
       const a = this.left / DT;
       show.heroAt(0, a, this.at);
       eye.tall = show.told[0]?.towering ?? null;
+      eye.aspect = show.cam.aspect;
       eye.update(world, h, this.at, dt);
       const shot = this.shot?.(eye, dt);
       show.stage(this.staged, world);

@@ -1,10 +1,13 @@
 // The camera: five metres back, never through a wall, and always interested in who is looking at her.
 
 import { noise3 } from '../render/noise.ts';
+import { outOfIt } from '../sim/harm.ts';
 import { over } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, World } from '../sim/types.ts';
+import { blocked } from '../sim/glimpse.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
+import { looms, sideOf } from './loom.ts';
 
 const BACK = 5;
 const NOTHING = 0;
@@ -61,6 +64,12 @@ export class Eye {
   tall: { x: number; y: number; z: number; high: number } | null = null;
   /** How far the camera has tilted up from her to fit it in. */
   private crane = 0;
+  /** And how far it has turned to one side of her. */
+  private pan = 0;
+  /** What it would be looking at if it hadn't. */
+  private readonly hub: Vec3 = { x: 0, y: 1, z: 0 };
+  /** How much wider the picture is than it is high. */
+  aspect = 16 / 9;
   /** How far it has stepped aside from where it was put, for want of room. */
   swing = 0;
   private aside = 0;
@@ -119,24 +128,56 @@ export class Eye {
   }
 
   /**
-   * While the player is being shown something else: goes round to the nearest place with room for what is about to
-   * be true of her, if there isn't any where it was, so that it is there and waiting when they get it back.
+   * While the player is being shown something else: goes round behind her to look over her shoulder at whoever has just
+   * shouted and everybody who is about to believe it, from somewhere with room for what is now true of her. She had her
+   * back to the thing and her face to them; when the player gets their eyes back, that is what they want to be looking at.
    */
-  settle(world: World, h: Hero, cry: CryId): void {
+  settle(world: World, h: Hero, cry: CryId, shouter: number): void {
     const wide = WIDE[cry] * 0.8;
     const look = { x: h.pos.x, y: h.pos.y + HIGH, z: h.pos.z };
-    const pitch = clamp(this.pitch + (cry === 'giant' ? TIP : 0), 0, 0.6);
-    const worth = (yaw: number): number => this.reach(world, forward(yaw), pitch, wide, look, 0.28);
-    let best = worth(this.heading);
-    if (best > wide * 0.72) return;
+    const pitch = clamp(this.pitch, 0.04, 0.3);
+    const crowd = world.people.filter((p) => !outOfIt(p) && flat(p.pos, h.pos) < 16);
+    const lamp = world.props.find((p) => p.id === h.cry?.prop);
+    const lit = lamp && lamp.shape !== 'sky' ? lamp : null;
+    // All of a giant, from far enough off to be all of it, with no house in the way.
+    const big = (yaw: number, f: { x: number; z: number }): number => {
+      const size = 5.4;
+      const spot = looms(world.solids, h.pos, lit, yaw, size, sideOf(h.pos, lit, yaw, 0), wide);
+      const from = { x: h.pos.x - f.x * wide, z: h.pos.z - f.z * wide };
+      const off = flat(spot, from);
+      const edge = Math.abs(wrap(yawTo(from, spot) - yaw)) + Math.atan2(size * 0.42, off);
+      const hidden = blocked(world.solids, from.x, h.pos.y + 2.4, from.z, spot.x, h.pos.y + 3.4, spot.z, null);
+      return (1 - smooth((edge - 0.72) / 0.4)) * smooth((off - 5) / 4) * (hidden ? 0.3 : 1);
+    };
+    const worth = (yaw: number): number => {
+      const f = forward(yaw);
+      let seen = 0;
+      let all = 0;
+      for (const p of crowd) {
+        const dx = p.pos.x - h.pos.x;
+        const dz = p.pos.z - h.pos.z;
+        const much = p.id === shouter ? 2.5 : 1;
+        all += much;
+        const ahead = dx * f.x + dz * f.z + wide;
+        // Somebody's back, as big as she is, is no use to anybody.
+        if (ahead < wide * 0.6) continue;
+        seen += much * (1 - smooth((Math.atan2(Math.abs(dx * f.z - dz * f.x), ahead) - 0.44) / 0.24));
+      }
+      // With a wall behind her it will go up and look over the top of it.
+      let room = 0;
+      for (const up of [0, 0.22, 0.44]) room = Math.max(room, this.reach(world, f, clamp(pitch + (cry === 'giant' ? TIP : 0) + up, 0, 0.8), wide, look, 0.28) / wide - up * 0.5);
+      return 3 * (all > 0 ? seen / all : 0) + 1.5 * room + (cry === 'giant' ? 2.4 * big(yaw, f) : 0);
+    };
+    let best = worth(this.heading) + 0.3;
     let to = this.heading;
-    for (let a = 0.3; a < Math.PI; a += 0.3)
+    for (let a = 0.2; a < Math.PI; a += 0.2)
       for (const s of [1, -1]) {
         const yaw = wrap(this.yaw + a * s);
-        const score = worth(yaw) - a * 0.8;
-        if (score > best + 0.4) [best, to] = [score, yaw];
+        const score = worth(yaw) - a * 0.16;
+        if (score > best) [best, to] = [score, yaw];
       }
     this.yaw = to;
+    this.pitch = pitch;
     this.swing = this.aside = 0;
     this.hint = null;
   }
@@ -173,7 +214,7 @@ export class Eye {
       const since = world.t - h.cry.since;
       const wide = WIDE[h.cry.id];
       // Then in again, once everybody has it who is going to, to be near her when it starts to go.
-      want = lerp(wide, wide * 0.76, smooth((since - 2.4) / 2.6));
+      want = lerp(wide, wide * (h.cry.id === 'giant' ? 0.96 : 0.76), smooth((since - 2.4) / 2.6));
       side = 0.1;
       fov = h.cry.id === 'giant' ? FOV + 9 : FOV + 2;
     }
@@ -262,6 +303,24 @@ export class Eye {
       const d = flatTo(this.look);
       this.look.y = this.pos.y + Math.tan(Math.min(1.3, Math.atan2(this.look.y - this.pos.y, d) + this.crane)) * d;
     }
+    Object.assign(this.hub, this.look);
+    // Turned towards it as well, if the edge of the picture would have cut it in half, for as long as she is well inside.
+    let across = 0;
+    if (this.tall) {
+      const wide = Math.atan(Math.tan(half) * this.aspect);
+      const axis = yawTo(this.pos, this.look);
+      const it = wrap(yawTo(this.pos, this.tall) - axis);
+      const hem = Math.atan2(this.tall.high * 0.24, flatTo(this.tall));
+      const she = wrap(yawTo(this.pos, this.at) - axis) * Math.sign(it);
+      if (Math.abs(it) < 1.5) across = Math.sign(it) * clamp(Math.abs(it) + hem - wide * 0.94, 0, clamp(wide * 0.62 + she, 0, 0.5));
+    }
+    this.pan += (across - this.pan) * k(Math.abs(across) > Math.abs(this.pan) ? 4.5 : 2.2);
+    if (Math.abs(this.pan) > 0.001) {
+      const d = Math.hypot(this.look.x - this.pos.x, this.look.z - this.pos.z);
+      const f = forward(yawTo(this.pos, this.look) + this.pan);
+      this.look.x = this.pos.x + f.x * d;
+      this.look.z = this.pos.z + f.z * d;
+    }
 
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
     const shake = this.trauma * this.trauma;
@@ -312,10 +371,10 @@ export class Eye {
     // A giant wants a good deal more of it than she does.
     const enough = this.tall ? 8.6 : 4.2;
     const step = this.tall ? 0.28 : 0.14;
-    const soon = [0.22, 0.45].map((t): Vec3 => ({ x: this.look.x + h.vel.x * t, y: this.look.y, z: this.look.z + h.vel.z * t }));
+    const soon = [0.22, 0.45].map((t): Vec3 => ({ x: this.hub.x + h.vel.x * t, y: this.hub.y, z: this.hub.z + h.vel.z * t }));
     const room = (yaw: number): number => {
       const f = forward(yaw);
-      let least = this.reach(world, f, pitch, enough, this.look, step);
+      let least = this.reach(world, f, pitch, enough, this.hub, step);
       for (const p of soon) if (least > 0.9 && this.solid(world, p.x, p.y, p.z) === NOTHING) least = Math.min(least, this.reach(world, f, pitch, enough, p, step));
       return least;
     };

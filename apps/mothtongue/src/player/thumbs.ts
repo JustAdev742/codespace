@@ -4,19 +4,21 @@
 import { percept } from '../sim/percept.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { clamp, wrap } from '../sim/vec.ts';
-import { across } from './fingers.ts';
+import { JUMP, across } from './fingers.ts';
 import { SKILLS, Tester } from './tester.ts';
 
 const DEAD = 0.17;
 
 export class Thumbs {
   readonly mind: Tester;
+  private yaw: number;
   private readonly axes = [0, 0, 0, 0];
   private readonly buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
   private readonly pad = { id: 'A pad that is not there', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: this.axes, buttons: this.buttons };
 
   constructor(seed: number, skill: keyof typeof SKILLS, view: number, mercy = true) {
     this.mind = new Tester(seed, SKILLS[skill], view, mercy);
+    this.yaw = view;
     Object.defineProperty(navigator, 'getGamepads', { value: () => [this.pad], configurable: true });
   }
 
@@ -29,6 +31,8 @@ export class Thumbs {
   }
 
   play(world: World, yaw: number, dt: number, heading = yaw): void {
+    if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.mind.shown(yaw);
+    this.yaw = yaw;
     const i = this.mind.play(percept(world, world.heroes[0] as Hero), dt);
     const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));
     this.axes[0] = mx;

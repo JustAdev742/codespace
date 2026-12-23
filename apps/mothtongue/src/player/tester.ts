@@ -61,6 +61,11 @@ export class Tester {
   /** What it says to the last man. */
   private readonly mercy: boolean;
 
+  /** The picture has been turned round for it, and it goes on from there like anybody else. */
+  shown(view: number): void {
+    this.view = view;
+  }
+
   constructor(seed: number, skill: Skill, view: number, mercy = true) {
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.skill = skill;

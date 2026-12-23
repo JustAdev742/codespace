@@ -138,3 +138,9 @@ One line each, newest last. Later plot is left out on purpose.
 - People speak an invented dialect: their own words with the consonants moved round and the vowels left alone. Names are never changed, because names matter here.
 - The runaway sings what he shouts, one bar for each thing he claims to have seen.
 - Every sound is worked out in a worker in the first second and a half, and kept as plain recordings after that.
+- When a Cry's portrait is over the camera comes back round behind her to face whoever shouted and as much of the crowd as it can: it used to come back to wherever it had been pointing, which was often an empty field.
+- The giant is cut from night-blue cloth with gold stars, not straw: it is her shadow, and beside a hayfield straw was only more hay. The camera turns and tilts to keep all of it in the picture, hood to hem.
+- The ten arms wear red and blue sleeves by turns, as they do on their sign, so that they can be counted.
+- The red dashed line from a cause to her is gone. In the portrait the cause is always right behind her, which says it better; only the lantern keeps a thread, because putting it out ends the giant.
+- Where the giant's blow lands the ground is gathered into one raised, stitched welt; a wingbeat leaves a ring of feathers.
+- A blow knocks her open, arms wide and chin up, rather than folding her over: her face is the point of her.

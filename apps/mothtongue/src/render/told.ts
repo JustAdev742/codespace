@@ -165,7 +165,7 @@ export class Told {
       crows: [make(crowCloak(), this.bird.skeleton, LOOSE.crows), make(crowRuff(), own, 4)],
     };
     // Nobody has that much silk.
-    (this.forms.giant[0] as Embroidery).sheen.value = 0.2;
+    (this.forms.giant[0] as Embroidery).sheen.value = 0.42;
     // And moonlight on red silk is pink.
     (this.forms.fire[0] as Embroidery).sheen.value = 0.25;
     // Only the player is there to see it go.
@@ -608,9 +608,9 @@ export class Told {
     });
   }
 
-  /** The giant, while there is one: where it stands and how high it goes. */
+  /** The giant, while there is one: where it stands, or has stepped to, and how high it goes. */
   get towering(): { x: number; y: number; z: number; high: number } | null {
-    return this.worn === 'giant' && this.giantHere ? { x: this.giantAt.x, y: this.giantAt.y, z: this.giantAt.z, high: this.giantSize * 1.76 } : null;
+    return this.worn === 'giant' && this.giantHere ? { x: this.giantNow.x, y: this.giantNow.y, z: this.giantNow.z, high: this.giantSize * 1.76 } : null;
   }
 
   /** Where the Tongue is about to come down, or just has. */
