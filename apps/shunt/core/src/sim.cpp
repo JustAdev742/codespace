@@ -6,18 +6,21 @@ namespace sh {
 int Sim::add(const Model* m, d3 p, quat q) {
   int id = -1; for (int i = 0; i < slots.n; ++i) if (!slots[i].v) { id = i; break; }
   if (id < 0) { if (slots.n >= maxVehicles) return -1; id = slots.n; slots.push(Slot{}); }
-  slots[id].v = create<Vehicle>(al, al); slots[id].v->init(m); slots[id].v->slot = id; place(id, p, q, {0, 0, 0});
+  slots[id].v = create<Vehicle>(al, al); slots[id].v->init(m); slots[id].v->slot = id;
+  const size_t n = sizeof(NodePose) * (size_t)maxi(m->frame.nodes.n, 1); al.put(slots[id].shapePrev); slots[id].shapePrev = (NodePose*)al.get(2 * n, 16); slots[id].shapeCur = slots[id].shapePrev + maxi(m->frame.nodes.n, 1); place(id, p, q, {0, 0, 0});
   order.reserve(slots.n); first.reserve(slots.n + 1); near_.reserve(slots.n);
   return id;
 }
 void Sim::remove(int id) { if (get(id)) { destroy(al, slots[id].v); slots[id].v = nullptr; } }
 
 void Sim::place(int id, d3 p, quat q, v3 v) {
-  Slot& s = slots[id]; s.v->place(p, q, v); sample(s, s.cur); s.prev = s.cur;
+  Slot& s = slots[id]; s.v->place(p, q, v); sample(s); keep(s);
 }
 
-void Sim::sample(Slot& s, PoseSample& o) const {
-  const Vehicle& v = *s.v; const Model& m = *v.m;
+void Sim::keep(Slot& s) const { s.prev = s.cur; s.bentPrev = s.bentCur; if (s.bentCur) std::memcpy((void*)s.shapePrev, s.shapeCur, sizeof(NodePose) * (size_t)s.v->m->frame.nodes.n); }
+
+void Sim::sample(Slot& s) const {
+  const Vehicle& v = *s.v; const Model& m = *v.m; PoseSample& o = s.cur;
   o.body = v.worldPoint({0, 0, 0}); o.q = v.s->chassis().q;
   for (int i = 0; i < m.wheels.n; ++i) {
     const WheelDef& w = m.wheels[i]; const BodyState& c = v.carrier[w.carrier];
@@ -26,6 +29,9 @@ void Sim::sample(Slot& s, PoseSample& o) const {
     v3 ax = v.wheelAxis(i); quat align = fromTo({0, 1, 0}, ax);
     o.wq[i] = c.q * align * fromAxisAngle({0, 1, 0}, v.s->spin[i]);
   }
+  s.bentCur = v.s->shape != 0; if (!s.bentCur) return;
+  const Structure& F = m.frame; const quat back = conj(o.q); const v3 at = tof(o.body - v.s->origin);
+  for (int i = 0; i < F.nodes.n; ++i) { const BodyState b = v.nodeWorld(i); NodePose& p = s.shapeCur[i]; p.q = back * b.q; p.t = rotate(back, b.p - at) - rotate(p.q, F.nodes[i].x); }
 }
 
 // Sorts the cars into groups that may touch each other this step. Group g is order[first[g]] .. order[first[g + 1] - 1].
@@ -38,11 +44,21 @@ int Sim::groupCars() {
   first.d[g] = order.n; first.n = g + 1; return g;
 }
 
-void Sim::stepOnce() {
-  for (Slot& s : slots) if (s.v) s.prev = s.cur;
+bool Sim::deform(int id, Fit& fit, float t) const {
+  const Slot& s = slots[id]; if (!s.bentCur) return fit.pose(nullptr, *s.v);
+  NodePose p[BlockSys::kMaxN]; const int n = s.v->m->frame.nodes.n;
+  for (int i = 0; i < n; ++i) if (!s.bentPrev || t >= 1) p[i] = s.shapeCur[i]; else {
+    const NodePose &a = s.shapePrev[i], &b = s.shapeCur[i]; const v3 X = s.v->m->frame.nodes[i].x; p[i].q = nlerp(a.q, b.q, t);      // the node itself moves in a straight line
+    p[i].t = lerp(a.t + rotate(a.q, X), b.t + rotate(b.q, X), t) - rotate(p[i].q, X);
+  }
+  return fit.pose(p, *s.v);
+}
+
+void Sim::stepOnce(bool first, bool last) {
+  if (first) for (Slot& s : slots) if (s.v) keep(s);
   jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (S.slots[i].v) S.slots[i].v->begin(S.world, (float)S.dt); }, this);
   jobs.each(groupCars(), [](void* c, int g) { Sim& S = *(Sim*)c; stepGroup(S.world, S.order.d + S.first[g], S.first[g + 1] - S.first[g], (float)S.dt); }, this);
-  jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (S.slots[i].v) S.sample(S.slots[i], S.slots[i].cur); }, this);
+  if (last) jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (S.slots[i].v) S.sample(S.slots[i]); }, this);
   // Reactions on host bodies are merged in a fixed order, so threads cannot change them.
   for (Slot& s : slots) if (s.v) { for (int i = 0; i < s.v->nPush; ++i) { const BodyPush& p = s.v->push[i]; Body& b = world.bodies[p.body]; b.impulse += p.f; b.angImpulse += p.t; } s.v->nPush = 0; }
   for (Body& b : world.bodies) if (b.alive) { b.pos += b.vel * (float)dt; b.rot = integrate(b.rot, b.ang * (float)dt); }
@@ -53,7 +69,7 @@ int Sim::advance(float frame) {
   if (!(frame > 0)) return 0;
   acc += frame; int n = (int)(acc / dt);
   if (n > maxSteps) { n = maxSteps; acc = n * dt; }
-  for (int i = 0; i < n; ++i) stepOnce();
+  for (int i = 0; i < n; ++i) stepOnce(i == n - 1, i >= n - 2);
   acc = acc > n * dt ? acc - n * dt : 0; alpha = clampf((float)(acc / dt), 0, 1);
   return n;
 }
@@ -85,7 +101,7 @@ bool Sim::restore(const void* in) {
   const char* q = p + sizeof(Body) * (size_t)world.bodies.n;               // check before touching anything
   for (Slot& s : slots) { uint64_t n; std::memcpy(&n, q, 8); if (n != (s.v ? s.v->blobSize : 0)) return false; q += 8 + (n ? n + kExtra : 0); }
   take(world.bodies.d, sizeof(Body) * (size_t)world.bodies.n);
-  for (Slot& s : slots) { uint64_t n; take(&n, 8); if (s.v) { take(s.v->blob, n); take(&s.prev, sizeof s.prev); take(&s.cur, sizeof s.cur); take(&s.v->controls, sizeof(Controls)); take(&s.v->assists, sizeof(Assists)); s.v->restored(); } }
+  for (Slot& s : slots) { uint64_t n; take(&n, 8); if (s.v) { take(s.v->blob, n); take(&s.prev, sizeof s.prev); take(&s.cur, sizeof s.cur); take(&s.v->controls, sizeof(Controls)); take(&s.v->assists, sizeof(Assists)); s.v->restored(); const PoseSample a = s.prev, b = s.cur; sample(s); keep(s); s.prev = a; s.cur = b; } }
   time = h.time; steps = h.steps; acc = h.acc; alpha = h.alpha;
   return true;
 }

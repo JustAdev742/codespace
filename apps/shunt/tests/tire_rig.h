@@ -18,7 +18,7 @@ inline void addPlane(World& w, float half, int surf, float slopeX = 0) {
 }
 
 struct TireRig {
-  World w; TireDef d; TireState s; TireWork o; TriSoup soup;
+  World w; TireDef d; TireState s; TireWork o; SoupOf<TriSoup::kMax> soup;
   float z, x = 0, y = 0, Vx = 0, Vy = 0, camber = 0, yaw = 0, omega = 0, dt = 1.0f / 400;
   explicit TireRig(int surf = kAsphalt) : w(heapAlloc()) { addPlane(w, 500, surf); tireInit(d, s, 20); for (float& t : s.Tsurf) t = 70; s.Tcore = 60; s.Tgas = 20; z = d.R0 - 0.02f; }
   TireInput input() {

@@ -30,11 +30,12 @@ struct Curve {
 
 struct Out {
   BodyMesh& m; int flangeMat = kTrim;
-  void begin(const char* name, int panel, int mat) { BodyPart p{}; std::snprintf(p.name, sizeof p.name, "%s", name); p.panel = panel; p.material = mat; p.v0 = m.pos.n; p.i0 = m.idx.n; m.part.push(p); }
-  int v(v3 p, float u = 0, float w = 0) { m.pos.push(p); m.uv.push(u); m.uv.push(w); return m.pos.n - 1; }
+  Bone bone{-1, -1, 0};
+  void begin(const char* name, int panel, int mat) { m.begin(name, panel, mat); }
+  int v(v3 p, float u = 0, float w = 0) { m.pos.push(p); m.bone.push(bone); m.uv.push(u); m.uv.push(w); return m.pos.n - 1; }
   void tri(int a, int b, int c) { v3 A = m.pos[a], B = m.pos[b], C = m.pos[c]; if (len2(cross(B - A, C - A)) > 1e-14f) { m.idx.push(a); m.idx.push(b); m.idx.push(c); } }
   void quad(int a, int b, int c, int d) { if (len2(m.pos[a] - m.pos[c]) <= len2(m.pos[b] - m.pos[d])) { tri(a, b, c); tri(a, c, d); } else { tri(a, b, d); tri(b, c, d); } }
-  bool end() { BodyPart& p = m.part[m.part.n - 1]; p.nv = m.pos.n - p.v0; p.ni = m.idx.n - p.i0; if (!p.ni) { m.part.n--; m.pos.n = p.v0; m.uv.n = 2 * p.v0; return false; } return true; }
+  bool end() { BodyPart& p = m.part[m.part.n - 1]; p.nv = m.pos.n - p.v0; p.ni = m.idx.n - p.i0; if (!p.ni) { m.part.n--; m.pos.n = m.bone.n = p.v0; m.uv.n = 2 * p.v0; return false; } return true; }
   // Adds back faces to the last part, with their own vertices so both sides shade correctly.
   void twoSided(int fromV = -1, int fromI = -1) {
     BodyPart& p = m.part[m.part.n - 1]; int v0 = fromV < 0 ? p.v0 : fromV, i0 = fromI < 0 ? p.i0 : fromI, nv = m.pos.n - v0, i1 = m.idx.n, off = nv;
@@ -404,6 +405,34 @@ struct Builder {
     o.begin("bumper_rear", kBumperR, kTrim); o.box({h.xr + 0.05f, 0, r1}, {0.04f, 0.5f * s.width - 0.1f, 0.07f}); o.end();
     o.begin("steering_wheel", kCabin, kInterior); v3 sc{-0.31f, 0, z + 0.46f}, ax = norm(v3{-0.55f, 0, 0.83f}), e{0, 1, 0}, g = cross(ax, e); o.grid(18, 6, [&](int i, int j) { float a = 2 * kPi * i / 18, u = 2 * kPi * j / 6; v3 d = e * fcos(a) + g * fsin(a); return sc + d * (0.145f + 0.013f * fcos(u)) + ax * (0.013f * fsin(u)); }); o.end();
   }
+
+  // What shows when panels are gone: box-section members, engine and radiator, carried by the nodes they stand for.
+  void structure() {
+    const Structure& F = m.frame; auto body = [&](int i) { return F.nodes[i].kind == kNodeBody || F.nodes[i].kind == kNodeBumper; };
+    o.begin("members", kShell, kStructure);
+    for (const BeamDef& d : F.beams) {
+      if (d.high <= 0 || !body(d.a) || !body(d.b)) continue;
+      const v3 a = F.nodes[d.a].x, c = F.nodes[d.b].x, e = norm(c - a), y = norm(cross(d.up, e)), z = cross(e, y); const int base = o.m.pos.n, rings = 6;
+      for (int j = 0; j <= rings; ++j) for (int k = 0; k < 8; ++k) {
+        const int q = (k + 1) / 2 % 4; const float t = (float)j / rings, sy = q == 0 || q == 3 ? 1.0f : -1.0f, sz = q < 2 ? 1.0f : -1.0f; o.bone = {d.a, d.b, t};
+        o.v(lerp(a, c, t) + y * (sy * 0.5f * d.wide) + z * (sz * 0.5f * d.high), (float)(k & 1), t);
+      }
+      for (int j = 0; j < rings; ++j) for (int k = 0; k < 8; k += 2) { const int p = base + j * 8 + k, q = p + 1; o.quad(p, p + 8, q + 8, q); }
+    }
+    o.end();
+    if (m.engineNode >= 0 && s.engineKind != 2) {
+      const int n = m.engineNode; const v3 p = F.nodes[n].x; const float q = 0.9f * fpow(maxf(F.nodes[n].m, 60.0f) / 170, 1 / 3.0f); const bool across = s.transverse; o.bone = {(int16_t)n, (int16_t)n, 0};
+      auto put = [&](v3 c, v3 h) { if (across) { std::swap(c.x, c.y); std::swap(h.x, h.y); } o.box(p + c * q, h * q); };
+      o.begin("engine", kCabin, kEngineBlock); put({0, 0, -0.06f}, {0.26f, 0.15f, 0.14f}); put({0, 0, 0.13f}, {0.24f, 0.10f, 0.05f}); put({0, 0, -0.23f}, {0.22f, 0.12f, 0.05f}); put({-0.36f, 0, -0.10f}, {0.12f, 0.12f, 0.12f});
+      put({0.28f, 0.05f, 0.0f}, {0.025f, 0.06f, 0.06f}); put({0.28f, -0.06f, -0.12f}, {0.025f, 0.08f, 0.08f}); o.end();
+      o.begin("engine_cover", kCabin, kInterior); put({0, 0, 0.20f}, {0.23f, 0.13f, 0.018f}); for (int k = 0; k < 4; ++k) put({-0.15f + 0.10f * k, 0.16f, 0.09f}, {0.022f, 0.05f, 0.022f}); o.end();
+    }
+    if (m.radiatorNode >= 0) {
+      const int n = m.radiatorNode; const v3 p = F.nodes[n].x; o.bone = {(int16_t)n, (int16_t)n, 0};
+      o.begin("radiator", kCabin, kInterior); o.box(p, {0.018f, 0.32f, 0.19f}); o.box(p + v3{0, 0.34f, 0}, {0.025f, 0.02f, 0.20f}); o.box(p + v3{0, -0.34f, 0}, {0.025f, 0.02f, 0.20f}); o.end();
+    }
+    o.bone = {-1, -1, 0};
+  }
 };
 
 // Normals: every vertex averages the triangles around its original position whose
@@ -429,14 +458,13 @@ void finish(BodyMesh& m) {
       }
     if (m.adj.n == m.adjStart[i]) for (int c = corner[i]; c >= 0; c = nextC[c]) m.adj.push(c / 3);
   }
-  m.adjStart[nv] = m.adj.n; m.normals(m.pos.d, m.nrm.d, fn.d);
+  m.adjStart[nv] = m.adj.n;
+  for (int i = 0; i < nv; ++i) { v3 s{0, 0, 0}; for (int k = m.adjStart[i]; k < m.adjStart[i + 1]; ++k) s += fn[m.adj[k]]; m.nrm[i] = norm(s, {0, 0, 1}); }
 }
 }  // namespace
 
-void BodyMesh::normals(const v3* p, v3* n, v3* f) const {
-  for (int t = 0; t * 3 < idx.n; ++t) { v3 a = p[idx[3 * t]]; f[t] = cross(p[idx[3 * t + 1]] - a, p[idx[3 * t + 2]] - a); }
-  for (int i = 0; i < pos.n; ++i) { v3 s{0, 0, 0}; for (int k = adjStart[i]; k < adjStart[i + 1]; ++k) s += f[adj[k]]; n[i] = norm(s, {0, 0, 1}); }
-}
+void BodyMesh::begin(const char* name, int panel, int mat) { BodyPart p{}; std::snprintf(p.name, sizeof p.name, "%s", name); p.panel = panel; p.material = mat; p.v0 = pos.n; p.i0 = idx.n; part.push(p); }
+void finishBody(BodyMesh& m) { finish(m); }
 
 BodyLines bodyLines(const Spec& s) {
   Shape h = shapeFor(s); BodyLines b{}; b.xf = h.xf; b.xr = h.xr; b.W = h.W; b.H = h.H; b.c = h.c; b.xCowl = h.xCowl; b.xHeadF = h.xHeadF; b.xHeadR = h.xHeadR; b.xDeck = h.xDeck; b.wBelt = h.wBelt; b.wRoof = h.wRoof;
@@ -447,7 +475,7 @@ BodyLines bodyLines(const Spec& s) {
 void generateBody(const Spec& s, const Model& m, BodyMesh& out) {
   Builder b(s, m, out);
   if (s.style == kKartBody) b.kart();
-  else { b.columns(); b.walls(); b.caps(); b.greenhouse(); b.inside(); }
+  else { b.columns(); b.walls(); b.caps(); b.greenhouse(); b.inside(); if (m.frame.beams.n) b.structure(); }
   finish(out);
 }
 

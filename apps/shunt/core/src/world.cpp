@@ -234,7 +234,7 @@ bool World::raycast(d3 from, v3 dir, RayHit& hit) const {
       }
     }
   }
-  TriSoup soup;
+  SoupOf<TriSoup::kMax> soup;
   v3 mid = dir * 0.5f;
   gatherBodies(from, from + mid, vabs(mid) + v3{0.01f, 0.01f, 0.01f}, soup);
   for (int i = 0; i < soup.n; ++i) {

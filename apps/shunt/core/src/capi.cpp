@@ -3,11 +3,12 @@
 #include <cstdlib>
 #include <cstdio>
 #include "sim.h"
-#include "body.h"
+#include "fit.h"
 
 using namespace sh;
 
 struct sh_world { Allocator al; Sim* sim; };
+struct sh_fit { Allocator al; Fit f; explicit sh_fit(const Allocator& a) : al(a), f(&al) {} };
 struct sh_vehicle_type {
   Allocator al; Model model; int style = 0, users = 0;
   BodyMesh body; BodyMesh* wheel[SH_MAX_WHEELS] = {};        // one wheel mesh per tire definition
@@ -118,6 +119,33 @@ static void meshOut(const BodyMesh& b, sh_mesh* o) { *o = {&b.pos.d->x, &b.nrm.d
 void sh_vehicle_type_body_mesh(const sh_vehicle_type* t, sh_mesh* o) { meshOut(t->body, o); }
 void sh_vehicle_type_wheel_mesh(const sh_vehicle_type* t, int i, sh_mesh* o) { std::memset(o, 0, sizeof *o); if (i >= 0 && i < t->model.wheels.n) meshOut(*t->wheel[t->model.wheels[i].tire], o); }
 
+sh_fit* sh_fit_body(sh_world* w, const sh_vehicle_type* t, int axes) { sh_fit* f = create<sh_fit>(w->al, w->al); fitMesh(t->model, t->body, axes, f->f); return f; }
+sh_fit* sh_fit_mesh(sh_world* w, const sh_vehicle_type* t, int axes, const float* p, int nv, const int32_t* idx, int nt, const int32_t* panels) {
+  if (!t || !p || !idx || nv < 3 || nt < 1) return nullptr;
+  for (int i = 0; i < 3 * nt; ++i) if (idx[i] < 0 || idx[i] >= nv) return nullptr;
+  if (panels) for (int i = 0; i < nv; ++i) if (panels[i] >= kPanelCount) return nullptr;
+  Array<v3> at(&w->al); at.resize(nv); const float k = axes == SH_AXES_UNREAL ? 0.01f : 1.0f; for (int i = 0; i < nv; ++i) at[i] = V(p + 3 * i) * k;
+  sh_fit* f = create<sh_fit>(w->al, w->al); fitMesh(t->model, t->body, at.d, nv, idx, nt, panels, axes, f->f); return f;
+}
+void sh_fit_destroy(sh_world* w, sh_fit* f) { if (f) destroy(w->al, f); }
+
+int sh_vehicle_deform(const sh_world* w, int id, sh_fit* fit, float blend, float* p, float* n, int32_t* idx) {
+  const Vehicle* v = w->sim->get(id); if (!v || !fit || fit->f.m != v->m) return 0;
+  Fit& f = fit->f; const bool changed = w->sim->deform(id, f, blend < 0 ? w->sim->alpha : minf(blend, 1.0f)); const int nv = f.pos.n, axes = f.axes; const float k = axes == SH_AXES_UNREAL ? 100.0f : 1.0f;
+  if (p) for (int i = 0; i < nv; ++i) out(p + 3 * i, toAxes(axes, f.out[i]) * k);
+  if (n) for (int i = 0; i < nv; ++i) out(n + 3 * i, toAxes(axes, f.normal[i]));
+  if (idx) { const bool flip = axes == SH_AXES_Y_UP_LEFT || axes == SH_AXES_UNREAL; for (int t = 0; t < f.torn.n; ++t) { const int a = f.idx[3 * t], b = f.idx[3 * t + 1], c = f.idx[3 * t + 2]; int32_t* o = idx + 3 * t; o[0] = a; o[1] = f.torn[t] ? a : flip ? c : b; o[2] = f.torn[t] ? a : flip ? b : c; } }
+  return changed;
+}
+
+void sh_vehicle_get_damage(const sh_world* w, int id, sh_damage* o) {
+  static_assert((int)SH_PANEL_COUNT == (int)kPanelCount); std::memset(o, 0, sizeof *o); const Vehicle* v = w->sim->get(id); if (!v) return;
+  const VehicleState& s = *v->s; if (s.shape) for (int i = kBonnet; i <= kBumperR; ++i) o->panel[i] = (uint8_t)v->panelState(i);
+  for (int i = kWindscreen; i <= kTaillightR; ++i) o->panel[i] = s.glass >> i & 1;
+  o->energy = (float)s.crashEnergy; o->radiator = s.hole; o->coolant = s.pt.eng.coolantMass; o->engine = s.pt.eng.health; o->shafts = s.pt.cut; o->drag_area = s.air.drag;
+  for (int i = 0; i < v->m->wheels.n; ++i) { if (v->carrierLoose(v->m->wheels[i].carrier)) o->wheels |= 1u << i; if (v->tire[i].flags & kPuncture) o->tires |= 1u << i; }
+}
+
 int sh_vehicle_create(sh_world* w, const sh_vehicle_type* t, const double p[3], const float q[4]) { return t ? w->sim->add(&t->model, D(p), Q(q)) : -1; }
 void sh_vehicle_destroy(sh_world* w, int id) { w->sim->remove(id); }
 void sh_vehicle_place(sh_world* w, int id, const double p[3], const float q[4], const float v[3]) { if (w->sim->get(id)) w->sim->place(id, D(p), Q(q), V(v)); }
@@ -145,6 +173,7 @@ void sh_vehicle_get_state(const sh_world* w, int id, sh_vehicle_state* o) {
   o->engine_torque = s.pt.eng.crankTorque; o->engine_power = T.power; o->throttle = s.pt.eng.throttle; o->brake = s.drv.brake; o->clutch = s.pt.clutch; o->boost = s.pt.eng.boost;
   o->coolant_temp = s.pt.eng.coolant; o->engine_health = s.pt.eng.health; o->battery = s.pt.soc; o->gear = s.pt.gear;
   o->abs_active = s.drv.absActive; o->traction_active = s.drv.tcActive; o->stability_active = s.drv.escActive; o->engine_running = s.pt.eng.running > 0;
+  o->shape = s.shape; o->moving_parts = v->nAwake > 0; for (int c = 1; c < kMaxClusters; ++c) o->moving_parts |= s.cl[c].alive;
   o->contact_force = T.contactForce; out(o->contact_point, tof(s.origin + T.contactPoint - p));
   o->wheels = m.wheels.n;
   for (int i = 0; i < m.wheels.n; ++i) {
@@ -165,7 +194,7 @@ void sh_vehicle_get_energy(const sh_world* w, int id, sh_energy* o) {
 }
 
 int sh_world_step(sh_world* w, float s) { return w->sim->advance(s); }
-void sh_world_step_fixed(sh_world* w, int n) { for (int i = 0; i < n; ++i) w->sim->stepOnce(); w->sim->alpha = 1; }
+void sh_world_step_fixed(sh_world* w, int n) { for (int i = 0; i < n; ++i) w->sim->stepOnce(i == 0, i == n - 1); w->sim->alpha = 1; }
 double sh_world_time(const sh_world* w) { return w->sim->time; }
 uint64_t sh_world_hash(const sh_world* w) { return w->sim->hash(); }
 size_t sh_world_snapshot_size(const sh_world* w) { return w->sim->snapshotSize(); }

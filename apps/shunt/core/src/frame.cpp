@@ -35,7 +35,7 @@ struct Framer {
   BeamDef& beam(int a, int c, const Sec& q, float sy, v3 up = {0, 0, 1}, float E = 210e9f) {
     BeamDef d; d.a = (int16_t)a; d.b = (int16_t)c; float L = len(F.nodes[c].x - F.nodes[a].x);
     v3 e = (F.nodes[c].x - F.nodes[a].x) * (1 / L); if (absf(dot(e, up)) > 0.95f) up = {1, 0, 0};
-    d.up = up; float G = E / 2.6f;
+    d.up = up; d.high = q.h; d.wide = q.w; float G = E / 2.6f;
     // Real joints and spot-welded flanges are softer than the bare section (joint efficiency about 0.6).
     d.k = beamStiffness({E * q.A * 0.8f, G * q.J * 0.6f, E * q.Iy * 0.6f, E * q.Iz * 0.6f, G * q.A * 0.4f, G * q.A * 0.4f}, L);
     d.Nt = sy * q.A; d.My = sy * q.Wy; d.Mz = sy * q.Wz; d.T = 0.58f * sy * 2 * q.t * (q.h - q.t) * (q.w - q.t);
@@ -97,7 +97,7 @@ struct Framer {
     // ---- engine on its mounts; radiator between the rails
     int e0 = s.position == 0 ? r2 : s.position == 1 ? q1 : q2, e1 = s.position == 0 ? r3 : s.position == 1 ? sr : q1; float fm = 95.0f * me * std::sqrt(1 / maxf(k, 0.3f));
     for (int sd = 0; sd < 2; ++sd) { joint(en, e0 + sd, kMount, 6e6f * st, 3e3f, fm); joint(en, e1 + sd, kMount, 4e6f * st, 3e3f, fm); }
-    for (int sd = 0; sd < 2; ++sd) { joint(rad, u0 + sd, kMount, 1.5e6f, 200, 5e3f); joint(rad, r0 + sd, kMount, 1.5e6f, 200, 5e3f); }
+    for (int sd = 0; sd < 2; ++sd) { joint(rad, u0 + sd, kMount, 1.5e6f, 200, 14e3f * k); joint(rad, r0 + sd, kMount, 1.5e6f, 200, 14e3f * k); }
 
     // ---- bonnet: three rows, hinged at the cowl, latched at the front. Its crown makes it fold upwards.
     const Sec skinB = boxSec(0.022f, 0.30f, 0.0008f); auto cap = [&](float x) { return belt(x) + 0.045f; };
@@ -208,7 +208,7 @@ struct Framer {
       if (i > 0 && i < nx) Q.x = P.x; if (Q.x > xf - 0.25f) Q.x = xf - 0.25f; if (Q.x < xr + 0.25f) Q.x = xr + 0.25f;
       v3 dir = Q - P; float bt = 1e30f; int panel = kShell, mat = kPaint; v3 nrm = norm(-dir); bool arch = false;
       for (const BodyPart& p : body.part) {
-        if (p.panel == kCabin || p.panel == kMirrorL || p.panel == kMirrorR || p.material == kInterior || p.material == kPlate) continue;
+        if (p.panel == kCabin || p.panel == kMirrorL || p.panel == kMirrorR || p.material == kInterior || p.material == kPlate || p.material == kStructure || p.material == kEngineBlock) continue;
         for (int t = p.i0; t < p.i0 + p.ni; t += 3) {                                             // Moeller-Trumbore
           v3 a = body.pos[body.idx[t]], e1 = body.pos[body.idx[t + 1]] - a, e2 = body.pos[body.idx[t + 2]] - a, h = cross(dir, e2); float det = dot(e1, h); if (absf(det) < 1e-10f) continue;
           float f = 1 / det; v3 o = P - a; float uu = f * dot(o, h); if (uu < -1e-4f || uu > 1.0001f) continue; v3 q = cross(o, e1); float vv = f * dot(dir, q); if (vv < -1e-4f || uu + vv > 1.0001f) continue;
@@ -226,6 +226,29 @@ struct Framer {
     for (int i = 0; i < nx; ++i) for (int q = 0; q < nz; ++q) { quad(at(i, 0, q), at(i + 1, 0, q), at(i + 1, 0, q + 1), at(i, 0, q + 1)); quad(at(i, ny, q), at(i, ny, q + 1), at(i + 1, ny, q + 1), at(i + 1, ny, q)); }
     for (int j = 0; j < ny; ++j) for (int q = 0; q < nz; ++q) { quad(at(0, j, q), at(0, j, q + 1), at(0, j + 1, q + 1), at(0, j + 1, q)); quad(at(nx, j, q), at(nx, j + 1, q), at(nx, j + 1, q + 1), at(nx, j, q + 1)); }
   }
+  // Corners of every pane of glass and every lamp, and the differentials.
+  void panes(const BodyMesh& body) {
+    static_assert(kWindscreen == 14 && kTaillightR == 23);
+    for (int p = kWindscreen; p <= kTaillightR; ++p) {
+      PaneDef q{}; q.panel = (int16_t)p; float best[4] = {-1e9f, -1e9f, -1e9f, -1e9f}; const bool side = p >= kGlassFL && p <= kGlassRR, lamp = p >= kHeadlightL;
+      for (const BodyPart& b2 : body.part) if (b2.panel == p && (b2.material == kGlass || b2.material == kHeadlight || b2.material == kTaillight)) for (int i = b2.v0; i < b2.v0 + b2.nv; ++i) {
+        const v3 X = body.pos[i]; const float u = side ? X.x : X.y; for (int k = 0; k < 4; ++k) { const float f = (k & 1 ? u : -u) + (k & 2 ? X.z : -X.z); if (f > best[k]) { best[k] = f; q.x[k] = X; } }
+      }
+      if (best[0] < -1e8f) continue;
+      for (int k = 0; k < 4; ++k) bind(q.x[k], panelCarrier(p), q.node[k], q.w[k], 3);
+      int e = 0; for (int i = 0; i < 4; ++i) for (int j = i + 1; j < 4; ++j) q.rest[e++] = len(q.x[i] - q.x[j]);
+      q.play = lamp ? 0.02f : side ? 0.010f : 0.004f; F.panes.push(q);
+    }
+  }
+  void shafts() {
+    for (int i = 0; i < m.pt.axles; ++i) {
+      const AxleDrive& a = m.pt.axle[i]; if (a.right < 0 || m.wheels[a.left].carrier == m.wheels[a.right].carrier) continue;       // the differential of a solid axle rides on it
+      const v3 hub = m.carriers[m.wheels[a.left].carrier].x + m.wheels[a.left].r; m.diffAt[i] = {hub.x, 0, hub.z};
+      if (m.engineNode >= 0 && absf(F.nodes[m.engineNode].x.x - hub.x) < 0.45f) { m.diffNode[i] = m.engineNode; continue; }        // a transaxle
+      float best = 1e9f; for (int k = 0; k < F.nodes.n; ++k) if (F.nodes[k].kind == kNodeBody) { const v3 r = F.nodes[k].x - m.diffAt[i]; const float d = sq(r.x) + 0.3f * sq(r.y) + sq(r.z); if (d < best) { best = d; m.diffNode[i] = k; } }
+    }
+  }
+
   void bind(v3 X, int panel, int16_t* nd, float* w, int count) const {
     bool own = false; for (auto& d : F.nodes) if (d.panel == panel && d.kind == kNodePanel) own = true;
     for (int k2 = 0; k2 < count; ++k2) { nd[k2] = 0; w[k2] = 0; }
@@ -247,7 +270,8 @@ void generateFrame(const Spec& s, Model& m) {
   Framer f(s, m);
   if (s.style == kKartBody || s.style == kBuggy || s.style == kMotorcycle) f.tubes(); else f.unibody();
   f.masses(); f.mounts(); m.frame.finish(); f.stiffness(); f.wheelPairs();
-  BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body);
+  BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body); f.panes(body); f.shafts();
+  Vehicle probe(m.al); probe.m = &m; m.air = probe.airLoad(false);
 }
 
 }  // namespace sh

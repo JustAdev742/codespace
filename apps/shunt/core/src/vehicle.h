@@ -70,6 +70,8 @@ struct SteerAxle { float lockTravel = 0.08f; float ks = 9e5f; float armRatio = 0
 
 struct AeroDef { float cdA = 0.65f, clFront = 0.02f, clRear = 0.02f; v3 cop{-1.3f, 0, 0.6f}; float csA = 2.2f; float xF = 0, xR = -2.7f; };
 
+struct AirLoad { float drag, front, rear, side; };         // drag area, lift areas of the front and rear half, side area [m^2]
+
 struct Model {
   Allocator al;
   char name[48] = "vehicle";
@@ -78,6 +80,8 @@ struct Model {
   Array<LinkDef> links; Array<SliderDef> sliders; Array<BushDef> bushes; Array<StrutDef> struts; Array<ArbDef> arbs;
   Structure frame;                                         // crash structure and skin
   int engineNode = -1, radiatorNode = -1;
+  int diffNode[8] = {-1, -1, -1, -1, -1, -1, -1, -1}; v3 diffAt[8];   // which node holds the differential of each driven axle, -1 on the axle itself
+  AirLoad air{};                                           // of the undamaged skin, see Vehicle::airLoad()
   int steerAxles = 0; SteerAxle steer[4];
   AeroDef aero; DriverDef driver; PowertrainDef pt; Powertrain power;
   v3 boundsLo{-4, -1, 0}, boundsHi{1, 1, 1.5f};
@@ -124,6 +128,8 @@ struct VehicleState {                                      // one memcpy-able bl
   float spin[kMaxWheels], Re[kMaxWheels];                  // wheel rotation angle; rolling radius last step
   v3 steered[kMaxWheels];                                  // axle direction in the carrier frame, with kinematic steering
   uint32_t tick, shape;                                    // steps taken; counts every change of shape
+  uint32_t glass;                                          // bit per PanelId of glass and lamps that are broken
+  float hole; AirLoad air; uint32_t seen, seenAir;                  // hole in the radiator, 0 to 1; present drag and lift areas; the shape they belong to
   uint32_t loose, slack;                                   // bit per wheel carrier that has come off, and per anti-roll bar that has lost a drop link
   int32_t presses; MemberPress press[kMaxPresses];         // see carsForce() in impact.cpp
   double crashEnergy;                                      // energy absorbed by bending and breaking so far [J]
@@ -206,19 +212,24 @@ struct Vehicle {
   int group = 0, first = 0;                                        // used by stepGroup()
   bool topoDirty = true, topoWanted = false, skinDirty = true, audit = false;
   Array<TireWork> tw;
-  TriSoup* soup = nullptr;                                 // triangles around the car
-  d3 soupC; v3 soupH{-1, -1, -1};
+  // Triangles near the car, and near each part that has come off: clusters from 1 up, then wheel carriers. A triangle's number
+  // is kMax + kStrayMax * part + index for those.
+  struct Around { TriSoup soup; d3 c; v3 h{-1, -1, -1}; }; static constexpr int kStrayMax = 48;
+  Around around; Array<Around> stray; Array<int16_t> strayPt; Array<uint8_t> skinOff; float strayR[kMaxClusters]; Tri* tris = nullptr;     // strayPt: nodes, and skin points as -1 - i, that belong to such clusters
   Controls controls; Assists assists;
   v3 pushF{0, 0, 0}, pushT{0, 0, 0};                       // force and torque the host applies to the chassis at its centre of mass [N], [N m]
   static constexpr int kMaxPush = 96;
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skTri(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), own(&al), caps(&al), capUsed(&al), near_(&al), ap(&al), con(&al), bumps(&al), pressOld(&al), tw(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
+  Vehicle(const Allocator& a) : al(a),  nodeBlk(&al), awake(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skTri(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), skinOff(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)
   void step(const World& w, float dt);                     // begin, solve and finish for a car on its own
-  void restored() { soupH = {-1, -1, -1}; nPush = 0; topoDirty = skinDirty = true; topoWanted = false; }     // call after the blob was overwritten
+  void lost() { around.h = {-1, -1, -1}; for (Around& a : stray) a.h = {-1, -1, -1}; }   // forget cached triangles
+  void look(const World& w, Around& a, v3 c, v3 e, v3 v, bool bodies); const Tri& triAt(int i) const { return i < TriSoup::kMax ? around.soup.t[i] : tris[i]; }
+  int partOf(int wheel) const { return carrierLoose(m->wheels[wheel].carrier) ? kMaxClusters - 1 + m->wheels[wheel].carrier : -1; } const TriSoup& soupOf(int wheel) const { const int p = partOf(wheel); return p < 0 ? around.soup : stray[p].soup; }
+  void restored() { lost(); nPush = 0; topoDirty = skinDirty = true; topoWanted = false; }     // call after the blob was overwritten
   v3 wheelAxis(int i) const { return s->steered[i]; }
   void bodyPose(int b, v3& p, quat& q) const;              // b = -1 chassis (p = centre of mass)
   v3 modelPoint(v3 X) const { return s->chassis().p + rotate(s->chassis().q, X - s->cl[0].ref); }
@@ -240,10 +251,14 @@ struct Vehicle {
   void beginSuspension(); void finishSuspension(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); double suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
   void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
   bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
+  // Consequences (damage.cpp).
+  void damage(float dt); int panelState(int panel) const; AirLoad airLoad(bool now) const; v3 hungPoint(const int16_t* node, const float* w, v3 X) const;
   // Contacts (contact.cpp).
-  void placeSkin(); void touchWorld(const World& w); void touchWheels(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
+  void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); bool skinHit(const World& w, int i, v3 p, int tri, float gap); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap); void touchWheels(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
   Contact* newContact(ContactKind kind, int id, v3 n, v3 at); void rest(Contact& c, float distance, float* pressed) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const; v3 holdTriangle(const SkinTri& t, const float w[3], v3 p, ContactSide& side) const;
   float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }
+  float paneLeft(int i) const { const int p = m->frame.skin[i].panel; return isPane(p) && s->glass >> p & 1 ? 0.15f : 1.0f; }   // what a broken pane still resists
+  void cutTire(int wheel) { TireState& t = tire[wheel]; if (!(t.flags & kPuncture)) { t.flags |= kPuncture; t.leak = 2.5f; } }
   void wakeSkin(int i) { const SkinPoint& p = m->frame.skin[i]; for (int k = 0; k < 3; ++k) if (p.w[k] > 0) node[p.node[k]].want = 1; }
   // One car's share of a step cut into substeps (impact.cpp).
   void impactBegin(float h); void impactMove(float h); void impactForces(float h); void impactKick(float h); void impactBook(float h); void impactEnd(float h);

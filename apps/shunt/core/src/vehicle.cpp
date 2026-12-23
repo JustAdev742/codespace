@@ -2,7 +2,7 @@
 
 namespace sh {
 
-Vehicle::~Vehicle() { al.put(blob); al.put(soup); }
+Vehicle::~Vehicle() { al.put(blob); al.put(tris); }
 
 void Vehicle::init(const Model* model) {
   m = model; const Structure& F = m->frame; const int nn = F.nodes.n, ns = (F.skin.n + 3) & ~3;
@@ -20,7 +20,8 @@ void Vehicle::init(const Model* model) {
   for (auto& a : sp) a.resize(ns + nn + 4);
   skBest.resize(ns + nn + 4); skGap.resize(ns + nn + 4); skTri.resize(ns + nn + 4);
   ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512); bumps.reserve(768); pressOld.reserve(kMaxPresses);
-  soup = (TriSoup*)al.get(sizeof(TriSoup), 16); soup->n = 0;
+  const int parts = kMaxClusters - 1 + m->carriers.n; tris = (Tri*)al.get(sizeof(Tri) * (size_t)(TriSoup::kMax + parts * kStrayMax), 16); around.soup.t = tris; around.soup.cap = TriSoup::kMax; stray.resize(parts);
+  for (int i = 0; i < parts; ++i) { stray[i] = Around{}; stray[i].soup.t = tris + TriSoup::kMax + i * kStrayMax; stray[i].soup.cap = kStrayMax; } strayPt.reserve(nn + F.skin.n); skinOff.resize(F.skin.n + 1); for (auto& q : skinOff) q = 0;
   tw.resize(m->wheels.n);
   // Room for the equation system. A structure without substeps needs it with every node awake, which is the largest case.
   std::memset((void*)blob, 0, blobSize); s->cl[0].alive = 1; const bool stepped = F.substep > 0;
@@ -49,6 +50,7 @@ void Vehicle::place(d3 pos, quat rot, v3 vel) {
     link[i].L0 = link[i].made = len(P(e.b) - P(e.a));
   }
   for (int i = 0; i < m->struts.n; ++i) strut[i].free = m->struts[i].free;
+  s->air = {m->aero.cdA, m->aero.clFront, m->aero.clRear, m->aero.csA};
   m->power.init(s->pt, 20);
   float vx = dot(vel, rotate(rot, {1, 0, 0}));
   for (int i = 0; i < m->wheels.n; ++i) {
@@ -58,8 +60,7 @@ void Vehicle::place(d3 pos, quat rot, v3 vel) {
   s->drv = DriverState{}; for (float& p : s->drv.absP) p = 1;
   s->drv.vRef = absf(vx); s->drv.gear = m->power.rolling(s->pt);
   for (int i = 0; i < m->wheels.n; ++i) s->drv.wPrev[i] = absf(s->pt.w[i]);
-  s->tel = keep;
-  soupH = {-1, -1, -1};
+  s->tel = keep; lost();
 }
 
 void Vehicle::bodyPose(int b, v3& p, quat& q) const {
@@ -83,7 +84,7 @@ uint64_t Vehicle::hash() const {
   for (int i = 0; i < m->power.nNodes; ++i) h.f(s->pt.w[i]);
   for (int i = 0; i < m->wheels.n; ++i) { const TireState& t = tire[i]; for (int r = 0; r < 3; ++r) for (int k = 0; k < 2; ++k) for (int c = 0; c < 8; ++c) h.f(t.u[r][k][c]); h.f(t.ex); h.f(t.ey); h.f(t.psi); h.f(t.Tcore); h.f(t.Tsurf[1]); }
   for (int i = 0; i < m->links.n; ++i) h.f(link[i].L0);
-  h.f(s->pt.eng.coolant); h.f(s->drv.steer);
+  h.f(s->pt.eng.coolant); h.f(s->drv.steer); h.u32(s->shape); h.u32(s->glass); h.u32(s->pt.cut); h.d(s->crashEnergy); h.f(s->air.drag);
   return h.h;
 }
 

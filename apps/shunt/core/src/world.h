@@ -32,12 +32,12 @@ struct Tri {              // contact candidate, relative to the caller's origin
   int32_t body;           // -1 for static
   int32_t surface;
 };
-struct TriSoup {
-  static constexpr int kMax = 192;
-  int n = 0;
-  Tri t[kMax];
-  void add(const Tri& x) { if (n < kMax) t[n++] = x; }
+struct TriSoup {                                           // triangles near something
+  static constexpr int kMax = 256;
+  int n = 0, cap = 0; Tri* t = nullptr;
+  void add(const Tri& x) { if (n < cap) t[n++] = x; }
 };
+template <int N> struct SoupOf : TriSoup { Tri store[N]; SoupOf() { cap = N; t = store; } SoupOf(const SoupOf&) = delete; };
 
 struct BvhNode { v3 lo; int32_t left; v3 hi; int32_t count; };  // count > 0: leaf, left = first triangle
 

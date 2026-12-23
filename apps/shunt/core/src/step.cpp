@@ -65,7 +65,7 @@ void Vehicle::begin(const World& w, float dt) {
   beginMasses(w); addWrench(clBlk[0], pushF, pushT);
   drive(w); gatherWorld(w); beginTires(w); beginAero(w);
   ext.n = sys.n; std::memcpy((void*)ext.d, sys.x.d, sizeof(Vec6) * (size_t)sys.n);
-  beginSuspension(); placeSkin(); touchWorld(w); touchWheels(w);
+  beginSuspension(); placeSkin(); touchWorld(w); touchStrays(w); touchWheels(w);
 }
 
 void Vehicle::beginMasses(const World& w) {
@@ -94,18 +94,22 @@ void Vehicle::drive(const World&) {
   driverStep(M.driver, assists, S.drv, controls, sn, wk.dt, wk.cmd);
 }
 
-// Triangles near the car are gathered in a box that is reused until the car leaves it.
+// Triangles are gathered in a box that is reused until its owner leaves it.
+void Vehicle::look(const World& w, Around& a, v3 c, v3 e, v3 v, bool bodies) {
+  const v3 off = c - tof(a.c - s->origin);
+  if (a.h.x >= 0 && absf(off.x) + e.x <= a.h.x && absf(off.y) + e.y <= a.h.y && absf(off.z) + e.z <= a.h.z && !bodies) return;
+  const float pad = 0.35f + len(v) * 0.03f; a.c = s->origin + (c + v * 0.02f); a.h = e + v3{pad, pad, pad};
+  a.soup.n = 0; w.gather(s->origin, a.c, a.h, a.soup); if (bodies) w.gatherBodies(s->origin, a.c, a.h, a.soup);
+}
 void Vehicle::gatherWorld(const World& w) {
-  VehicleState& S = *s; const Model& M = *m; const BodyState& B = S.chassis();
-  const v3 half = (M.boundsHi - M.boundsLo) * 0.5f, c = B.p + rotate(B.q, (M.boundsHi + M.boundsLo) * 0.5f - S.cl[0].ref), f = wk.fwd, l = wk.left, u = wk.up;
-  const v3 e{absf(f.x) * half.x + absf(l.x) * half.y + absf(u.x) * half.z, absf(f.y) * half.x + absf(l.y) * half.y + absf(u.y) * half.z,
-             absf(f.z) * half.x + absf(l.z) * half.y + absf(u.z) * half.z};
-  const v3 off = c - tof(soupC - S.origin);
-  if (soupH.x >= 0 && absf(off.x) + e.x <= soupH.x && absf(off.y) + e.y <= soupH.y && absf(off.z) + e.z <= soupH.z && !w.bodies.n) return;
-  const float pad = 0.35f + len(B.v) * 0.03f;
-  soupC = S.origin + (c + B.v * 0.02f); soupH = e + v3{pad, pad, pad};
-  soup->n = 0; w.gather(S.origin, soupC, soupH, *soup);
-  if (w.bodies.n) w.gatherBodies(S.origin, soupC, soupH, *soup);
+  const Model& M = *m; const BodyState& B = s->chassis(); const bool bodies = w.bodies.n > 0;
+  const v3 half = (M.boundsHi - M.boundsLo) * 0.5f, c = B.p + rotate(B.q, (M.boundsHi + M.boundsLo) * 0.5f - s->cl[0].ref), f = wk.fwd, l = wk.left, u = wk.up;
+  const v3 e{absf(f.x) * half.x + absf(l.x) * half.y + absf(u.x) * half.z, absf(f.y) * half.x + absf(l.y) * half.y + absf(u.y) * half.z, absf(f.z) * half.x + absf(l.z) * half.y + absf(u.z) * half.z};
+  v3 lo = c - e, hi = c + e; const v3 far{4, 4, 4}, r{0.1f, 0.1f, 0.1f};
+  for (int k = 0; k < nAwake; ++k) { const v3 p = node[awake[k]].b.p; lo = vmin(lo, vmax(p - r, c - e - far)); hi = vmax(hi, vmin(p + r, c + e + far)); }       // structure that is on its way out
+  look(w, around, (lo + hi) * 0.5f, (hi - lo) * 0.5f, B.v, bodies);
+  for (int k = 1; k < kMaxClusters; ++k) if (s->cl[k].alive) look(w, stray[k - 1], s->cl[k].b.p, {strayR[k], strayR[k], strayR[k]}, s->cl[k].b.v, bodies);
+  for (int i = 0; i < M.wheels.n; ++i) if (partOf(i) >= 0) { const float R = M.tires[M.wheels[i].tire].R0 + 0.2f; look(w, stray[partOf(i)], carrier[M.wheels[i].carrier].p, {R, R, R}, carrier[M.wheels[i].carrier].v, bodies); }
 }
 
 // Tires and driveline are solved together: the tires predict how their torque changes with wheel speed, the driveline finds
@@ -120,10 +124,10 @@ void Vehicle::beginTires(const World& w) {
     }
     S.steered[i] = ax; wk.axis[i] = C.R * ax;
     TireInput& t = wk.ti[i]; const v3 r = C.R * W.r; t.dt = dt; t.J = W.J; t.axis = wk.axis[i]; t.down = -wk.up; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = C.w;
-    tireContact(td, tire[i], t, w, *soup, S.origin, tw[i]);
+    tireContact(td, tire[i], t, w, soupOf(i), S.origin, tw[i]);
     tirePredict(td, tire[i], t, S.pt.w[i], tw[i]);
     wl[i].T0 = tw[i].spinTorque; wl[i].dT = tw[i].dTdw; wl[i].roll = tw[i].rollRes; wl[i].J = W.J;
-    wl[i].brake = S.pt.cut >> i & 1 ? 0.0f : dr.brake[i] * W.brakeMax + dr.handbrake * W.handbrakeMax;   // a corner that is torn out has lost its hose too
+    wl[i].brake = carrierLoose(W.carrier) ? 0.0f : dr.brake[i] * W.brakeMax + dr.handbrake * W.handbrakeMax;   // a corner that is torn out has lost its hose too
     wk.w0[i] = S.pt.w[i];
   }
 
@@ -150,7 +154,7 @@ void Vehicle::beginTires(const World& w) {
 
 void Vehicle::beginAero(const World& w) {
   const Model& M = *m; const Pose& C = wk.CP[0]; const v3 ref = s->cl[0].ref, va = tmul(C.R, w.wind - C.v); const float q = 0.5f * w.airDensity * len(va), qx = 0.5f * w.airDensity * va.x * va.x;
-  const v3 F = C.R * v3{q * M.aero.cdA * va.x, q * M.aero.csA * va.y, 0}, front = wk.up * (qx * M.aero.clFront), rear = wk.up * (qx * M.aero.clRear);
+  const AirLoad& A = s->air; const v3 F = C.R * v3{q * A.drag * va.x, q * A.side * va.y, 0}, front = wk.up * (qx * A.front), rear = wk.up * (qx * A.rear);
   addWrench(clBlk[0], F, cross(C.R * (M.aero.cop - ref), F));
   addWrench(clBlk[0], front, cross(C.R * (v3{M.aero.xF, 0, 0.3f} - ref), front));
   addWrench(clBlk[0], rear, cross(C.R * (v3{M.aero.xR, 0, 0.5f} - ref), rear));
@@ -184,7 +188,7 @@ void Vehicle::finish(const World& w) {
     nodesAdvance(dt); if (nLive) beamFinish(dt);
     for (int i = 0; i < M.carriers.n; ++i) { const CarrierDef& c = M.carriers[i]; advance(carrier[i], sys.x[i], wk.IK[i], mdiag(c.inertia.x, c.inertia.y, c.inertia.z), i); }
   }
-  finishTires(w); tearSuspension();
+  finishTires(w); tearSuspension(); damage(dt);
 
   Telemetry& T = S.tel; S.accel = (B0.v - before) * (1 / dt);
   const v3 g = tmul(wk.CP[0].R, S.accel - w.gravity); const float lp = minf(dt * 60, 1.0f);
@@ -200,7 +204,7 @@ void Vehicle::finish(const World& w) {
     for (int i = 0; i < M.carriers.n; ++i) carrier[i].p -= d;
     for (int k = 0; k < nAwake; ++k) node[awake[k]].b.p -= d;
     for (int i = 0; i < M.wheels.n; ++i) T.patch[i] -= d;
-    T.contactPoint -= d; soupH = {-1, -1, -1};
+    T.contactPoint -= d; lost();
   }
 }
 

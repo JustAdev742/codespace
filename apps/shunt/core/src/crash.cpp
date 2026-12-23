@@ -177,6 +177,9 @@ void Vehicle::rebuild() {
   // Skin points carried by one cluster only are moved in bulk.
   nSkinLive = 0;
   for (int i = 0; i < F.skin.n; ++i) { const SkinPoint& p = F.skin[i]; bool core = true; for (int k = 0; k < 3; ++k) if (p.w[k] > 0 && node[p.node[k]].cluster != 0) core = false; if (!core) skinLive[nSkinLive++] = (int16_t)i; }
+  strayPt.n = 0; for (float& r : strayR) r = 0;                                // nodes and skin of parts that have come off
+  for (int i = 0; i < F.nodes.n; ++i) if (const int c = node[i].cluster; c > 0) { strayPt.d[strayPt.n++] = (int16_t)i; strayR[c] = maxf(strayR[c], len(node[i].b.p - s->cl[c].ref) + F.nodes[i].r + 0.45f); }
+  for (int i = 0; i < F.skin.n; ++i) { const SkinPoint& p = F.skin[i]; const int c = node[p.node[0]].cluster; bool off = c > 0; for (int k = 1; k < 3; ++k) if (p.w[k] > 0 && node[p.node[k]].cluster != c) off = false; skinOff[i] = off; if (off) strayPt.d[strayPt.n++] = (int16_t)(-1 - i); }
   topoDirty = false; skinDirty = true;
 }
 
@@ -270,7 +273,6 @@ void beamTangent(const BeamEval& ev, const float* r, float* o) {
 
 // Adds forces and stiffness, linearised about the velocities y0 that the evaluation used.
 void Vehicle::beamAssemble(const Vec6* y0, float hd) {
-  const Structure& F = m->frame;
   for (int q = 0; q < nLive; ++q) {
     const BeamEval& ev = evals[q]; const BeamB& J = ev.J; const v3 e = ev.e, y = ev.y, z = ev.z;
     // Stress for y = 0 on the tangent through the evaluated state.

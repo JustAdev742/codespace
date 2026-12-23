@@ -43,6 +43,7 @@ struct BeamDef {
   float breakTurn = 1.6f;       // plastic hinge rotation at which it tears [rad]
   float breakForce = 0;         // joints: resultant force at which they let go [N], 0 never
   int16_t joint = 0;            // JointKind
+  float high = 0, wide = 0;     // of the section, for drawing it [m]
 };
 enum JointKind : int16_t { kWelded, kHinge, kLatch, kMount, kBond };
 
@@ -63,20 +64,22 @@ struct SkinPoint {              // contact point on the outer surface
   float depth = 0.08f;          // distance the panel can be pushed in before it backs onto the frame [m]
   int32_t panel = 0;
 };
+constexpr bool isPane(int panel) { return panel >= 14 && panel <= 23; }   // glass and lamps in PanelId (body.h)
 struct SkinTri { int16_t a, b, c; };
+struct PaneDef { int16_t panel; int16_t node[4][3]; float w[4][3]; v3 x[4]; float rest[6], play; };   // glass or lamp: its corners, the distances between them and how far they may change [m]
 struct NodePair { int16_t a, b; float gap; };   // nodes that may collide; gap = distance at contact
 
 struct Hung { v3 x; float m; v3 J; };          // place, mass and moments of inertia about the model axes
 struct Hanger { int a, b; v3 ra, rb, d; bool turns; float k; };   // from a to b (nodes, then hung bodies), arms, direction; whether it resists turning about d
 
 struct Structure {
-  Array<NodeDef> nodes; Array<BeamDef> beams; Array<SkinPoint> skin; Array<SkinTri> tris; Array<NodePair> pairs;
+  Array<NodeDef> nodes; Array<BeamDef> beams; Array<SkinPoint> skin; Array<SkinTri> tris; Array<PaneDef> panes; Array<NodePair> pairs;
   Array<int32_t> adjStart, adjBeam;             // beams at each node
   Array<int16_t> rank;                          // elimination order with little fill-in
   int anchor = 0;                               // this node never leaves the main cluster: it carries the vehicle's own frame
   float beta = 6e-5f;                           // stiffness-proportional damping [s]
   float substep = 0;                            // longest substep of the impact solver [s]; 0: this structure is too stiff for it
-  explicit Structure(const Allocator* al) : nodes(al), beams(al), skin(al), tris(al), pairs(al), adjStart(al), adjBeam(al), rank(al) {}
+  explicit Structure(const Allocator* al) : nodes(al), beams(al), skin(al), tris(al), panes(al), pairs(al), adjStart(al), adjBeam(al), rank(al) {}
   void finish();                                // fills everything that follows from nodes and beams
   float fastest() const;                        // highest natural frequency with every node free [rad/s]
   // Softens the stiffest members and hangers until explicit substeps of h are stable. A hanger is a spring to a body that is not

@@ -25,7 +25,6 @@ SH_INLINE f4q operator*(const f4q& a, const f4q& b) {
 SH_INLINE f4q conj(const f4q& q) { return {-q.x, -q.y, -q.z, q.w}; }
 SH_INLINE f4q unit(const f4q& q) { const f4 i = splat(1) / sqrt4(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w); return {q.x * i, q.y * i, q.z * i, q.w * i}; }
 SH_INLINE f4q pick(f4 m, const f4q& a, const f4q& b) { return {select4(m, a.x, b.x), select4(m, a.y, b.y), select4(m, a.z, b.z), select4(m, a.w, b.w)}; }
-SH_INLINE f4v3 axisX(const f4q& q) { const f4 t = splat(2); return {splat(1) - t * (q.y * q.y + q.z * q.z), t * (q.x * q.y + q.w * q.z), t * (q.x * q.z - q.w * q.y)}; }
 SH_INLINE f4v3 axisY(const f4q& q) { const f4 t = splat(2); return {t * (q.x * q.y - q.w * q.z), splat(1) - t * (q.x * q.x + q.z * q.z), t * (q.y * q.z + q.w * q.x)}; }
 SH_INLINE f4v3 axisZ(const f4q& q) { const f4 t = splat(2); return {t * (q.x * q.z + q.w * q.y), t * (q.y * q.z - q.w * q.x), splat(1) - t * (q.x * q.x + q.y * q.y)}; }
 
@@ -320,6 +319,7 @@ void Vehicle::impactForces(float h) {
     c.rel = c.a.velocity(iu.d); pushApart(c, c.rel, lightness(c.a, ib.d), h); spread(ig.d, c.a, c.F);
     if (c.give > 0) { const float sa = c.give * ra / (ra + rb); if (q.a >= 0) node[q.a].crush += sa; node[q.b].crush += c.give - sa; }
     if (c.fn > 0) { if (q.a >= 0) node[q.a].want = 1; node[q.b].want = 1; }
+    if (q.a < 0 && c.fn > 3e4f * strong) for (int j = 0; j < m->wheels.n; ++j) if (m->wheels[j].carrier == -1 - q.a) cutTire(j);     // jammed against torn metal
   }
 }
 

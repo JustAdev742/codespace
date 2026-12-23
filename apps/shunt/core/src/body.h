@@ -6,23 +6,29 @@
 
 namespace sh {
 
-enum BodyMaterial : int32_t { kPaint, kTrim, kGlass, kChrome, kHeadlight, kTaillight, kGrille, kInterior, kUnderbody, kPlate, kIndicator, kFrameTube, kMaterialCount };
+enum BodyMaterial : int32_t { kPaint, kTrim, kGlass, kChrome, kHeadlight, kTaillight, kGrille, kInterior, kUnderbody, kPlate, kIndicator, kFrameTube, kStructure, kEngineBlock, kMaterialCount };
 enum PanelId : int32_t { kShell, kBonnet, kBoot, kDoorFL, kDoorFR, kDoorRL, kDoorRR, kBumperF, kBumperR, kFenderL, kFenderR, kQuarterL, kQuarterR, kRoof, kWindscreen, kRearGlass, kGlassFL, kGlassFR, kGlassRL, kGlassRR,
   kHeadlightL, kHeadlightR, kTaillightL, kTaillightR, kMirrorL, kMirrorR, kCabin, kBed, kPanelCount };
 
+struct Bone { int16_t a, b; float t; };                     // vertex carried by frame nodes a and b in the proportion 1 - t : t; a = -1: by its panel
+// Mirrors go with their door, and so does its glass.
+constexpr int panelCarrier(int panel) {
+  switch (panel) { case kMirrorL: case kGlassFL: return kDoorFL; case kMirrorR: case kGlassFR: return kDoorFR; case kGlassRL: return kDoorRL; case kGlassRR: return kDoorRR; default: return panel; }
+}
 struct BodyPart { char name[20]; int32_t panel, material, v0, nv, i0, ni; };
 struct BodyMesh {
-  Array<v3> pos, nrm; Array<float> uv; Array<int32_t> idx; Array<BodyPart> part;
+  Array<v3> pos, nrm; Array<float> uv; Array<int32_t> idx; Array<BodyPart> part; Array<Bone> bone;
   Array<int32_t> adjStart, adj;                              // triangles that shape each vertex normal (across shut lines too)
-  explicit BodyMesh(const Allocator* al) : pos(al), nrm(al), uv(al), idx(al), part(al), adjStart(al), adj(al) {}
-  void normals(const v3* p, v3* n, v3* faceScratch) const;   // recompute after deformation
+  explicit BodyMesh(const Allocator* al) : pos(al), nrm(al), uv(al), idx(al), part(al), bone(al), adjStart(al), adj(al) {}
+  void begin(const char* name, int panel, int mat);
 };
 
 // The main lines of the generated body, for placing the structure behind it.
 struct BodyLines { float xf, xr, W, H, c, xCowl, xHeadF, xHeadR, xDeck, wBelt, wRoof; float door[4]; int doors; bool bed, tall; float belt[12]; float beltAt(float x) const { float t = clampf((xf - x) / (xf - xr), 0, 1) * 11; int i = mini((int)t, 10); return belt[i] + (belt[i + 1] - belt[i]) * (t - (float)i); } };
 BodyLines bodyLines(const Spec&);
 
-void generateBody(const Spec&, const Model&, BodyMesh& out);
+void generateBody(const Spec&, const Model&, BodyMesh& out);  // with the members and the engine inside, once the model has a structure
+void finishBody(BodyMesh& m);                               // normals and who shares them
 // Tire and rim for one wheel; axle along local y, +y is the outside face.
 void generateWheel(const Spec&, const TireDef&, bool driven, BodyMesh& out);
 

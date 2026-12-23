@@ -12,7 +12,7 @@ int main() {
   O(sh_vehicle_state, pose); O(sh_vehicle_state, velocity); O(sh_vehicle_state, angular_velocity); O(sh_vehicle_state, speed); O(sh_vehicle_state, acceleration); O(sh_vehicle_state, steer);
   O(sh_vehicle_state, steering_torque); O(sh_vehicle_state, engine_speed); O(sh_vehicle_state, engine_torque); O(sh_vehicle_state, engine_power); O(sh_vehicle_state, throttle); O(sh_vehicle_state, brake);
   O(sh_vehicle_state, clutch); O(sh_vehicle_state, boost); O(sh_vehicle_state, coolant_temp); O(sh_vehicle_state, engine_health); O(sh_vehicle_state, battery); O(sh_vehicle_state, gear); O(sh_vehicle_state, abs_active);
-  O(sh_vehicle_state, traction_active); O(sh_vehicle_state, stability_active); O(sh_vehicle_state, engine_running); O(sh_vehicle_state, contact_force); O(sh_vehicle_state, contact_point); O(sh_vehicle_state, wheels); O(sh_vehicle_state, wheel);
+  O(sh_vehicle_state, traction_active); O(sh_vehicle_state, stability_active); O(sh_vehicle_state, engine_running); O(sh_vehicle_state, contact_force); O(sh_vehicle_state, contact_point); O(sh_vehicle_state, shape); O(sh_vehicle_state, moving_parts); O(sh_vehicle_state, wheels); O(sh_vehicle_state, wheel);
   std::printf("} as const;\nexport const Wheel = {\n  size: %zu,\n", sizeof(sh_wheel_state));
   O(sh_wheel_state, pose); O(sh_wheel_state, load); O(sh_wheel_state, force_long); O(sh_wheel_state, force_lat); O(sh_wheel_state, aligning_torque); O(sh_wheel_state, slip_ratio); O(sh_wheel_state, slip_angle);
   O(sh_wheel_state, slide_speed); O(sh_wheel_state, slide_power); O(sh_wheel_state, spin); O(sh_wheel_state, suspension); O(sh_wheel_state, contact); O(sh_wheel_state, normal); O(sh_wheel_state, tread_temp);
@@ -21,5 +21,7 @@ int main() {
   O(sh_vehicle_info, name); O(sh_vehicle_info, wheels); O(sh_vehicle_info, steered_axles); O(sh_vehicle_info, gears); O(sh_vehicle_info, mass); O(sh_vehicle_info, wheelbase); O(sh_vehicle_info, length); O(sh_vehicle_info, width);
   O(sh_vehicle_info, height); O(sh_vehicle_info, bounds_min); O(sh_vehicle_info, bounds_max); O(sh_vehicle_info, centre_of_mass); O(sh_vehicle_info, redline); O(sh_vehicle_info, idle); O(sh_vehicle_info, steer_lock);
   O(sh_vehicle_info, steering_ratio); O(sh_vehicle_info, wheel_radius); O(sh_vehicle_info, wheel_width); O(sh_vehicle_info, rim_radius); O(sh_vehicle_info, wheel_position); O(sh_vehicle_info, engine_kind); O(sh_vehicle_info, gearbox_kind); O(sh_vehicle_info, style);
+  std::printf("} as const;\nexport const Damage = {\n  size: %zu,\n", sizeof(sh_damage));
+  O(sh_damage, panel); O(sh_damage, energy); O(sh_damage, radiator); O(sh_damage, coolant); O(sh_damage, engine); O(sh_damage, shafts); O(sh_damage, wheels); O(sh_damage, tires); O(sh_damage, drag_area);
   std::printf("} as const;\n");
 }

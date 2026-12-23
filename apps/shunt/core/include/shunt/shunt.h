@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 #define SH_MAX_WHEELS 18
-#define SH_ABI_VERSION 1
+#define SH_ABI_VERSION 2
 
 typedef struct sh_world sh_world;
 typedef struct sh_vehicle_type sh_vehicle_type; /* one car design, shared by all its instances */
@@ -125,11 +125,23 @@ SH_API void sh_vehicle_type_info(const sh_vehicle_type* t, sh_vehicle_info* out)
 /* Generated visuals: a body and wheels to render when you have no model of your own. The body is in vehicle
  * axes; a wheel's axle is its local y with the outside face towards +y (turn it round for right-hand wheels).
  * The pointers stay valid until the type is destroyed. */
-enum { SH_MAT_PAINT, SH_MAT_TRIM, SH_MAT_GLASS, SH_MAT_CHROME, SH_MAT_HEADLIGHT, SH_MAT_TAILLIGHT, SH_MAT_GRILLE, SH_MAT_INTERIOR, SH_MAT_UNDERBODY, SH_MAT_PLATE, SH_MAT_INDICATOR, SH_MAT_FRAME };
+enum { SH_MAT_PAINT, SH_MAT_TRIM, SH_MAT_GLASS, SH_MAT_CHROME, SH_MAT_HEADLIGHT, SH_MAT_TAILLIGHT, SH_MAT_GRILLE, SH_MAT_INTERIOR, SH_MAT_UNDERBODY, SH_MAT_PLATE, SH_MAT_INDICATOR, SH_MAT_FRAME, SH_MAT_STRUCTURE, SH_MAT_ENGINE };
+enum { SH_PANEL_SHELL, SH_PANEL_BONNET, SH_PANEL_BOOT, SH_PANEL_DOOR_FL, SH_PANEL_DOOR_FR, SH_PANEL_DOOR_RL, SH_PANEL_DOOR_RR, SH_PANEL_BUMPER_F, SH_PANEL_BUMPER_R, SH_PANEL_FENDER_L, SH_PANEL_FENDER_R,
+  SH_PANEL_QUARTER_L, SH_PANEL_QUARTER_R, SH_PANEL_ROOF, SH_PANEL_WINDSCREEN, SH_PANEL_REAR_GLASS, SH_PANEL_GLASS_FL, SH_PANEL_GLASS_FR, SH_PANEL_GLASS_RL, SH_PANEL_GLASS_RR, SH_PANEL_HEADLIGHT_L, SH_PANEL_HEADLIGHT_R,
+  SH_PANEL_TAILLIGHT_L, SH_PANEL_TAILLIGHT_R, SH_PANEL_MIRROR_L, SH_PANEL_MIRROR_R, SH_PANEL_CABIN, SH_PANEL_BED, SH_PANEL_COUNT };
 typedef struct sh_mesh_part { char name[20]; int panel, material, first_vertex, vertex_count, first_index, index_count; } sh_mesh_part;
 typedef struct sh_mesh { const float *positions, *normals, *uvs; const int32_t* indices; const sh_mesh_part* parts; int vertex_count, index_count, part_count; } sh_mesh;
 SH_API void sh_vehicle_type_body_mesh(const sh_vehicle_type* t, sh_mesh* out);
 SH_API void sh_vehicle_type_wheel_mesh(const sh_vehicle_type* t, int wheel, sh_mesh* out);
+
+/* Render meshes that bend with the car: the generated body, or your own model. Positions are in vehicle axes, in the
+ * convention of your engine. Unreal's are centimetres. */
+enum { SH_AXES_Z_UP, SH_AXES_Y_UP /* three.js */, SH_AXES_Y_UP_LEFT /* Babylon.js, Unity */, SH_AXES_UNREAL };
+typedef struct sh_fit sh_fit;
+SH_API sh_fit* sh_fit_body(sh_world* w, const sh_vehicle_type* t, int axes);
+/* panels: one SH_PANEL_* per vertex, -1 or NULL to have them found from the generated body. */
+SH_API sh_fit* sh_fit_mesh(sh_world* w, const sh_vehicle_type* t, int axes, const float* positions, int vertex_count, const int32_t* indices, int triangle_count, const int32_t* panels);
+SH_API void sh_fit_destroy(sh_world* w, sh_fit* f);
 
 SH_API int sh_vehicle_create(sh_world* w, const sh_vehicle_type* t, const double position[3], const float rotation[4]); /* id or -1 */
 SH_API void sh_vehicle_destroy(sh_world* w, int vehicle);
@@ -176,9 +188,27 @@ typedef struct sh_vehicle_state {
   float coolant_temp, engine_health, battery;
   int gear, abs_active, traction_active, stability_active, engine_running;
   float contact_force; float contact_point[3];          /* body contact, for sparks and sound */
+  uint32_t shape;           /* changes whenever the car is bent, dented, torn or repaired; 0 as built */
+  int moving_parts;         /* parts of the body are moving on their own: pose its mesh every frame */
   int wheels; sh_wheel_state wheel[SH_MAX_WHEELS];
 } sh_vehicle_state;
 SH_API void sh_vehicle_get_state(const sh_world* w, int vehicle, sh_vehicle_state* out);
+
+/* Bends a mesh to the present shape of the car. blend is the moment between the last two steps (sh_world_step) or between the
+ * start and the end of the last sh_world_step_fixed; pass a negative number to use the one the poses use. Writes 3 floats per
+ * vertex; triangles across a tear or of a broken window are written with three equal indices. Any output may be NULL.
+ * Returns 1 if the indices differ from the last call for this mesh. */
+SH_API int sh_vehicle_deform(const sh_world* w, int vehicle, sh_fit* f, float blend, float* positions, float* normals, int32_t* indices);
+
+typedef struct sh_damage {
+  uint8_t panel[SH_PANEL_COUNT]; /* SH_PANEL_*: 0 as built, 1 hanging loose or broken glass, 2 torn off */
+  float energy;             /* absorbed by bending and tearing, J */
+  float radiator, coolant;  /* hole 0..1; what is left of the coolant, 0..1 */
+  float engine;             /* 1 sound .. 0 dead */
+  uint32_t shafts, wheels, tires; /* one bit per wheel: driveshaft broken, wheel torn off, tire punctured */
+  float drag_area;          /* m^2 */
+} sh_damage;
+SH_API void sh_vehicle_get_damage(const sh_world* w, int vehicle, sh_damage* out);
 
 /* Cumulative energy flows [J], and what the vehicle holds now. */
 typedef struct sh_energy {
