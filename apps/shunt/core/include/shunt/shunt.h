@@ -122,6 +122,15 @@ typedef struct sh_vehicle_info {
 } sh_vehicle_info;
 SH_API void sh_vehicle_type_info(const sh_vehicle_type* t, sh_vehicle_info* out);
 
+/* Generated visuals: a body and wheels to render when you have no model of your own. The body is in vehicle
+ * axes; a wheel's axle is its local y with the outside face towards +y (turn it round for right-hand wheels).
+ * The pointers stay valid until the type is destroyed. */
+enum { SH_MAT_PAINT, SH_MAT_TRIM, SH_MAT_GLASS, SH_MAT_CHROME, SH_MAT_HEADLIGHT, SH_MAT_TAILLIGHT, SH_MAT_GRILLE, SH_MAT_INTERIOR, SH_MAT_UNDERBODY, SH_MAT_PLATE, SH_MAT_INDICATOR, SH_MAT_FRAME };
+typedef struct sh_mesh_part { char name[20]; int panel, material, first_vertex, vertex_count, first_index, index_count; } sh_mesh_part;
+typedef struct sh_mesh { const float *positions, *normals, *uvs; const int32_t* indices; const sh_mesh_part* parts; int vertex_count, index_count, part_count; } sh_mesh;
+SH_API void sh_vehicle_type_body_mesh(const sh_vehicle_type* t, sh_mesh* out);
+SH_API void sh_vehicle_type_wheel_mesh(const sh_vehicle_type* t, int wheel, sh_mesh* out);
+
 SH_API int sh_vehicle_create(sh_world* w, const sh_vehicle_type* t, const double position[3], const float rotation[4]); /* id or -1 */
 SH_API void sh_vehicle_destroy(sh_world* w, int vehicle);
 SH_API void sh_vehicle_place(sh_world* w, int vehicle, const double position[3], const float rotation[4], const float velocity[3]); /* also repairs it */

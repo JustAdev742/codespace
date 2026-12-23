@@ -3,11 +3,17 @@
 #include <cstdlib>
 #include <cstdio>
 #include "sim.h"
+#include "body.h"
 
 using namespace sh;
 
 struct sh_world { Allocator al; Sim* sim; };
-struct sh_vehicle_type { Model model; int style, users = 0; explicit sh_vehicle_type(const Allocator& a) : model(a), style(0) {} };
+struct sh_vehicle_type {
+  Allocator al; Model model; int style = 0, users = 0;
+  BodyMesh body; BodyMesh* wheel[SH_MAX_WHEELS] = {};        // one wheel mesh per tire definition
+  explicit sh_vehicle_type(const Allocator& a) : al(a), model(a), body(&al) {}
+  ~sh_vehicle_type() { for (BodyMesh* w : wheel) destroy(al, w); }
+};
 
 namespace {
 void* stdAlloc(size_t n, size_t a, void*) {
@@ -90,6 +96,8 @@ sh_vehicle_type* sh_vehicle_type_create(sh_world* w, const char* json, size_t le
   if (!parseSpec(w->al, json, len, s, e)) return nullptr;
   sh_vehicle_type* t = create<sh_vehicle_type>(w->al, w->al); t->style = s.style;
   if (!generateModel(s, t->model, e)) { destroy(w->al, t); return nullptr; }
+  generateBody(s, t->model, t->body);
+  for (int i = 0; i < t->model.wheels.n; ++i) { int k = t->model.wheels[i].tire; if (!t->wheel[k]) { t->wheel[k] = create<BodyMesh>(w->al, &t->al); generateWheel(s, t->model.tires[k], false, *t->wheel[k]); } }
   return t;
 }
 void sh_vehicle_type_destroy(sh_world* w, sh_vehicle_type* t) { if (t) destroy(w->al, t); }
@@ -104,6 +112,11 @@ void sh_vehicle_type_info(const sh_vehicle_type* t, sh_vehicle_info* o) {
   for (int i = 0; i < m.wheels.n; ++i) { const TireDef& r = m.tires[m.wheels[i].tire]; o->wheel_radius[i] = r.R0; o->wheel_width[i] = r.width; o->rim_radius[i] = r.rimR; out(o->wheel_position[i], m.carriers[m.wheels[i].carrier].x + m.wheels[i].r); }
   o->engine_kind = m.pt.engine.kind; o->gearbox_kind = m.pt.box.kind; o->style = t->style;
 }
+
+static_assert(sizeof(sh_mesh_part) == sizeof(BodyPart));
+static void meshOut(const BodyMesh& b, sh_mesh* o) { *o = {&b.pos.d->x, &b.nrm.d->x, b.uv.d, b.idx.d, (const sh_mesh_part*)b.part.d, b.pos.n, b.idx.n, b.part.n}; }
+void sh_vehicle_type_body_mesh(const sh_vehicle_type* t, sh_mesh* o) { meshOut(t->body, o); }
+void sh_vehicle_type_wheel_mesh(const sh_vehicle_type* t, int i, sh_mesh* o) { std::memset(o, 0, sizeof *o); if (i >= 0 && i < t->model.wheels.n) meshOut(*t->wheel[t->model.wheels[i].tire], o); }
 
 int sh_vehicle_create(sh_world* w, const sh_vehicle_type* t, const double p[3], const float q[4]) { return t ? w->sim->add(&t->model, D(p), Q(q)) : -1; }
 void sh_vehicle_destroy(sh_world* w, int id) { w->sim->remove(id); }

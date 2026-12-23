@@ -63,6 +63,10 @@ export interface VehicleInfo {
   wheel: { radius: number; width: number; rimRadius: number; position: Vec3 }[];
   engine: 'none' | 'petrol' | 'electric'; gearbox: 'manual' | 'automatic' | 'dual-clutch' | 'cvt' | 'direct';
 }
+/** Triangles ready for a renderer, in your axes. `parts` are separate panels and materials of one index buffer. */
+export interface MeshData { positions: Float32Array; normals: Float32Array; uvs: Float32Array; indices: Uint32Array; parts: MeshPart[] }
+export const materials = ['paint', 'trim', 'glass', 'chrome', 'headlight', 'taillight', 'grille', 'interior', 'underbody', 'plate', 'indicator', 'frame'] as const;
+export interface MeshPart { name: string; panel: number; material: (typeof materials)[number]; firstVertex: number; vertexCount: number; firstIndex: number; indexCount: number }
 export interface RayHit { fraction: number; point: Vec3; normal: Vec3; surface: SurfaceName }
 export interface BodyOptions { shape: 'box' | 'sphere' | 'cylinder'; halfExtents?: Vec3; radius?: number; halfHeight?: number; mass: number; friction?: number; surface?: SurfaceName }
 
@@ -182,7 +186,7 @@ export class World {
     }
     const id = this.m._sh_vehicle_create(this.ptr, type, this.d3(o.position ?? v3(), 0), this.q(o.rotation ?? q4(), 1));
     if (id < 0) throw new Error('addVehicle: the world is full; raise maxVehicles');
-    const v = new Vehicle(this, id, this.readInfo(type)); if (o.device) v.controls.device = o.device; this.vehicles.push(v); this.refresh(); return v;
+    const v = new Vehicle(this, id, type, this.readInfo(type)); if (o.device) v.controls.device = o.device; this.vehicles.push(v); this.refresh(); return v;
   }
   /** Advances by any frame time and refreshes every vehicle's state. Returns the fixed steps taken. */
   step(seconds: number): number { for (const v of this.vehicles) v.send(); const n = this.m._sh_world_step(this.ptr, seconds); this.refresh(); return n; }
@@ -206,6 +210,12 @@ export class World {
     const f = this.d3(from, 0), d = this.f3({ x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }, 1), o = this.at(2);
     if (!this.m._sh_world_raycast(this.ptr, f, d, o, o + 4, o + 16)) return null;
     const F = this.m.HEAPF32, t = F[o >> 2]; return { fraction: t, point: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t }, normal: this.frame.fromCore(v3(), F[(o >> 2) + 1], F[(o >> 2) + 2], F[(o >> 2) + 3]), surface: surfaces[this.m.HEAP32[(o + 16) >> 2]] };
+  }
+  /** @internal */ mesh(p: number): MeshData {
+    const I = this.m.HEAP32, b = p >> 2, nv = I[b + 5], ni = I[b + 6], np = I[b + 7], uv = I[b + 2] >> 2;
+    const vecs = (a: number) => { const s = this.m.HEAPF32.subarray(a >> 2, (a >> 2) + 3 * nv), o = new Float32Array(3 * nv), t = v3(); for (let i = 0; i < 3 * nv; i += 3) { this.frame.fromCore(t, s[i], s[i + 1], s[i + 2]); o[i] = t.x; o[i + 1] = t.y; o[i + 2] = t.z; } return o; };
+    const parts: MeshPart[] = []; for (let i = 0; i < np; ++i) { const q = I[b + 4] + i * 44, k = (q + 20) >> 2; parts.push({ name: this.cstr(q), panel: I[k], material: materials[I[k + 1]], firstVertex: I[k + 2], vertexCount: I[k + 3], firstIndex: I[k + 4], indexCount: I[k + 5] }); }
+    return { positions: vecs(I[b]), normals: vecs(I[b + 1]), uvs: this.m.HEAPF32.slice(uv, uv + 2 * nv), indices: Uint32Array.from(I.subarray(I[b + 3] >> 2, (I[b + 3] >> 2) + ni)), parts };
   }
   /** @internal */ cstr(p: number): string { const H = this.m.HEAPU8; let e = p; while (H[e]) ++e; return dec.decode(H.slice(p, e)); }
   private readInfo(type: number): VehicleInfo {
@@ -243,11 +253,15 @@ export class Vehicle {
   contactForce = 0; readonly contactPoint = v3();
   readonly wheels: WheelState[] = [];
 
-  /** @internal */ constructor(private readonly w: World, /** @internal */ readonly id: number, readonly info: VehicleInfo) {
+  /** @internal */ constructor(private readonly w: World, /** @internal */ readonly id: number, private readonly type: number, readonly info: VehicleInfo) {
     for (let i = 0; i < info.wheels; ++i) this.wheels.push({ position: v3(), rotation: q4(), load: 0, forceLong: 0, forceLat: 0, aligningTorque: 0, slipRatio: 0, slipAngle: 0, slideSpeed: 0, slidePower: 0, spin: 0, suspension: 0, contact: v3(), normal: v3(), treadTemp: 0, coreTemp: 0, pressure: 0, wear: 0, brakeTemp: 0, onGround: false, surface: 'asphalt', flat: false });
   }
   /** Puts the car somewhere, undamaged, optionally already moving. */
   place(position: Vec3, rotation: Quat = q4(), velocity: Vec3 = v3()): void { const w = this.w; w.m._sh_vehicle_place(w.ptr, this.id, w.d3(position, 0), w.q(rotation, 1), w.f3(velocity, 2)); w.refresh(); }
+  /** A generated body to render if you have no car model. Vertices are relative to `position`/`rotation`. */
+  bodyMesh(): MeshData { const m = this.w.m, p = this.w.at(0); m._sh_vehicle_type_body_mesh(this.type, p); return this.w.mesh(p); }
+  /** The generated wheel. Its axle is the car's left-right axis with the outside face to the left. */
+  wheelMesh(wheel: number): MeshData { const m = this.w.m, p = this.w.at(0); m._sh_vehicle_type_wheel_mesh(this.type, wheel, p); return this.w.mesh(p); }
   remove(): void { const w = this.w, i = w.vehicles.indexOf(this); if (i < 0) return; w.vehicles.splice(i, 1); w.m._sh_vehicle_destroy(w.ptr, this.id); }
   /** @internal */ send(): void {
     const c = this.controls, a = this.assists, w = this.w, p = w.at(0), F = w.m.HEAPF32, I = w.m.HEAP32, i = p >> 2;
