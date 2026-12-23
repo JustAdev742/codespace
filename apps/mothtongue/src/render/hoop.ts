@@ -6,165 +6,244 @@ import { preview } from '../sim/belief.ts';
 import { eyeOf } from '../sim/knots.ts';
 import { TOO_FAR } from '../sim/glimpse.ts';
 import type { CryId, Hero, Person, World } from '../sim/types.ts';
-import { clamp, flat, forward, smooth } from '../sim/vec.ts';
-import { night } from './paint.ts';
+import { clamp, flat, smooth } from '../sim/vec.ts';
+import type { Made } from '../sculpt/jobs.ts';
+import type { ThingName } from '../sculpt/things.ts';
+import { Board, sheet, type Sheet } from './draft.ts';
 import { GOLD_LAYER } from './set.ts';
-import { BEHIND, type Told } from './told.ts';
+import { LAYER } from './textures.ts';
+import type { Told } from './told.ts';
 
 const V = THREE.Vector3;
-const SIZE = 208;
+/** How much of a picture is there from the start: a dark line round most of it. */
+const SKETCHED = 0.36;
+const SIZE = 256;
 
 /** How many metres of the world go into the picture, and how high its middle is. */
 const FRAME: Record<CryId | 'none', readonly [number, number]> = {
-  fire: [3.5, 1.45],
-  wings: [4.6, 1.75],
-  horns: [3.5, 1.65],
-  giant: [9.6, 3.95],
-  arms: [3.7, 1.55],
-  crows: [3.8, 1.5],
-  none: [2.7, 1.1],
+  fire: [3.9, 1.65],
+  wings: [4.9, 1.65],
+  horns: [3.7, 1.7],
+  giant: [9.8, 4.05],
+  arms: [3.7, 1.5],
+  crows: [3.9, 1.5],
+  none: [4.8, 1.55],
 };
+/** And how high a picture has to be for the Long Cloth, where everybody stands on the same line. */
+const TALL: Record<CryId, number> = { fire: 3.75, wings: 5.3, horns: 4.3, giant: 8.6, arms: 3.2, crows: 3.3 };
+/** Where that line comes in the picture, down from the middle: −1 is the bottom edge. */
+export const FEET = -0.82;
 
-/** What is behind her in the picture, when night won't do: lantern light on a wall, and the sky the birds went up into. */
-const GROUND: Partial<Record<CryId | 'none', readonly [number, number, number, number]>> = {
-  giant: [0.8, 0.46, 0.14, 1],
-  crows: [0.5, 0.56, 0.68, 1],
+/** The cloth it is worked on. Night is indigo; but there was a lamp behind the giant, and the birds went up into what light there was. */
+const NIGHT = [0.019, 0.027, 0.066] as const;
+const GROUND: Partial<Record<CryId | 'none', readonly [number, number, number]>> = {
+  giant: [0.33, 0.2, 0.066],
+  crows: [0.14, 0.158, 0.21],
 };
 
 const VERT = /* glsl */ `
 varying vec2 vAt;
-varying vec3 vN;
 void main() {
   vAt = position.xy / 0.5;
-  vN = normalize(normalMatrix * normal);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-// Long and short satin stitch, laid in offset rows that lean a little with the light and dark of the
-// thing being drawn, each thread one colour from end to end.
+/**
+ * Satin stitch. Every colour is laid at its own slant, thread by thread, and each thread stops where the shape
+ * does, a hair early or a hair late. Outlines are one dark cord. Where there is nothing to draw there is cloth.
+ */
 const FRAG = /* glsl */ `
-uniform sampler2D uPic;
-uniform highp sampler2D uFar;
-uniform vec4 uHer;
-uniform vec4 uGround;
+uniform sampler2D uA;
+uniform sampler2D uB;
+uniform sampler2D uC;
+uniform vec3 uCloth;
 uniform vec4 uEyes;
+uniform vec4 uFace;
 uniform float uRows;
 uniform float uDone;
 uniform float uLift;
 uniform float uBare;
+uniform float uFoot;
 varying vec2 vAt;
-varying vec3 vN;
+const vec3 SILK[11] = vec3[11](
+  vec3(0.011, 0.013, 0.026), vec3(0.4, 0.27, 0.142), vec3(0.107, 0.055, 0.021), vec3(0.25, 0.034, 0.021), vec3(0.58, 0.235, 0.048), vec3(0.66, 0.112, 0.03),
+  vec3(1.05, 0.8, 0.48), vec3(0.045, 0.072, 0.19), vec3(0.262, 0.118, 0.052), vec3(0.105, 0.132, 0.05), vec3(0.108, 0.108, 0.125)
+);
+const float LAY[11] = float[11](0.7, 1.36, 1.12, 0.14, 0.92, 1.52, 0.34, -0.5, 0.05, 0.5, 0.8);
 float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float depthAt(vec2 at) {
-  float z = texture2D(uFar, clamp(at, -0.99, 0.99) * 0.5 + 0.5).x * 2.0 - 1.0;
-  return 2.0 * uHer.x * uHer.y / (uHer.y + uHer.x - z * (uHer.y - uHer.x));
+float soft(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rand(i), rand(i + vec2(1.0, 0.0)), f.x), mix(rand(i + vec2(0.0, 1.0)), rand(i + 1.0), f.x), f.y);
 }
-vec3 pick(vec2 at, vec2 along) {
-  vec3 c = vec3(0.0);
-  float near = 1e5;
-  for (int i = -1; i <= 1; i++) {
-    vec2 q = at + along * float(i) * 0.33;
-    c += min(texture2D(uPic, clamp(q, -0.99, 0.99) * 0.5 + 0.5).rgb, vec3(4.0));
-    near = min(near, depthAt(q));
+/** Which reel, by how much it wins, and whether there is anything here at all. */
+int reel(vec2 at, out float win, out float any) {
+  vec2 uv = clamp(at, -0.995, 0.995) * 0.5 + 0.5;
+  vec4 a = texture2D(uA, uv);
+  vec4 b = texture2D(uB, uv);
+  vec4 c = texture2D(uC, uv);
+  float best = 0.0;
+  float next = 0.0;
+  int k = 0;
+  for (int i = 0; i < 11; i++) {
+    float w = i < 4 ? a[i] : i < 8 ? b[i - 4] : c[i - 8];
+    if (w > best) { next = best; best = w; k = i; }
+    else if (w > next) next = w;
   }
-  c /= 3.0;
-  // Everybody draws the thing they saw, and hardly bothers with the rest. Behind her it goes to indigo.
-  float back = smoothstep(uHer.z, uHer.w, near);
-  float m = max(c.r, max(c.g, c.b));
-  float v = m / (m + 0.24) * 1.24;
-  vec3 hue = c / max(m, 1e-3);
-  hue = mix(vec3(dot(hue, vec3(0.33))), hue, 1.12);
-  vec3 dull = mix(vec3(0.06, 0.085, 0.2), vec3(0.16, 0.2, 0.36), v);
-  // Or to something plain and bright, if what they saw was dark.
-  dull = mix(dull, uGround.rgb * mix(0.34, 1.0, clamp(0.72 + 0.3 * v - 0.62 * dot(at, at), 0.0, 1.0)), uGround.a);
-  vec3 lit = max(vec3(0.0), hue) * floor(v * 8.0 + 0.5) / 8.0;
-  // A line of dark thread round her, where the picture steps back.
-  float step = 0.0;
-  vec2 e = vec2(1.5 / 104.0, 0.0);
-  float here = depthAt(at);
-  step = max(max(depthAt(at + e.xy) - here, depthAt(at - e.xy) - here), max(depthAt(at + e.yx) - here, depthAt(at - e.yx) - here));
-  float edge = smoothstep(0.7, 1.4, step) * (1.0 - smoothstep(uHer.z - 0.2, uHer.z + 0.4, here));
-  vec3 out3 = mix(lit, mix(dull, lit, smoothstep(0.62, 0.95, v) * (1.0 - uGround.a)), back);
-  return mix(out3, vec3(0.012, 0.012, 0.028), edge * 0.85);
+  any = dot(a + b + c, vec4(1.0));
+  // On a long cloth nothing is cut off by the edge of a picture. It just hasn't been finished.
+  if (uBare > 0.5) any -= smoothstep(0.84, 0.99, max(abs(at.x), at.y) + 0.12 * (rand(vec2(floor(at.y * uRows * 0.5), 3.0)) - 0.5));
+  win = best - max(next, 1.0 - any);
+  return k;
+}
+/** One thread among many, at this slant: colour, light and all. */
+vec3 satin(vec2 at, vec3 silk, float slant, float seed, float edge, out float order) {
+  slant += (soft(at * 1.7 + seed) - 0.5) * 0.34;
+  vec2 q = mat2(cos(slant), -sin(slant), sin(slant), cos(slant)) * at;
+  q.y += 0.02 * sin(q.x * 3.1 + seed);
+  float g = q.y * uRows * 0.5;
+  float row = floor(g);
+  float across = fract(g) * 2.0 - 1.0;
+  float len = 0.42;
+  float x = q.x / len + rand(vec2(row, seed));
+  float cell = floor(x);
+  float along = fract(x);
+  float who = rand(vec2(cell, row + seed * 7.0));
+  // As the picture gets smaller the threads run together.
+  float seen = clamp(1.7 - fwidth(g) * 2.1, 0.0, 1.0);
+  float round = mix(0.8, sqrt(max(0.0, 1.0 - across * across)), seen);
+  float ends = mix(1.0, smoothstep(0.0, 0.03, along) * smoothstep(1.0, 0.97, along), seen);
+  float shine = exp(-pow((across - 0.3) * 2.4, 2.0)) * seen + 0.4 * (1.0 - seen);
+  // Padded underneath, so that it stands up in the middle and dives at the edges.
+  float pad = mix(0.62, 1.06, smoothstep(0.0, 0.55, edge));
+  // Silk is brightest when it lies across the light.
+  float turn = 0.86 + 0.26 * abs(sin(slant - 0.5));
+  order = 0.24 + 0.5 * (0.5 - 0.5 * at.y) * 0.0 + 0.62 * (0.5 + 0.5 * at.y) + 0.14 * who;
+  vec3 c = silk * (0.86 + 0.26 * who) * pad * turn;
+  return c * (0.36 + 0.72 * round * (0.35 + 0.65 * ends)) + (c * 0.5 + 0.025) * shine * 0.55 * (0.5 + 0.5 * soft(at * 3.0 + 9.0));
 }
 void main() {
   float r = length(vAt);
-  if (r > 1.0) discard;
-  float k = 0.16;
-  // Threads run a little uphill.
-  vec2 q = mat2(cos(k), sin(k), -sin(k), cos(k)) * vAt;
-  vec2 g = vec2(q.x, q.y) * uRows * 0.5;
-  float row = floor(g.y);
-  float across = fract(g.y) * 2.0 - 1.0;
-  float len = 2.7;
-  float shift = rand(vec2(row, 3.0)) + 0.5 * mod(row, 2.0);
-  float x = g.x / len + shift;
-  float cell = floor(x);
-  float along = fract(x);
-  vec2 mid = vec2((cell + 0.5 - shift) * len, row + 0.5) / (uRows * 0.5);
-  mid = mat2(cos(k), -sin(k), sin(k), cos(k)) * mid;
-  float who = rand(vec2(cell, row));
-  float round = 1.0 - across * across;
-  float ends = smoothstep(0.0, 0.1, along) * smoothstep(1.0, 0.9, along);
-  float bow = 4.0 * along * (1.0 - along);
-  vec3 cloth = vec3(0.028, 0.03, 0.06) * (0.7 + 0.5 * sin(vAt.x * 260.0) * sin(vAt.y * 260.0));
-  vec2 run = mat2(cos(k), -sin(k), sin(k), cos(k)) * vec2(len * 0.8 / (uRows * 0.5), 0.0);
-  vec3 thread = pick(mid, run) * (0.9 + 0.2 * who);
-  float ply = 0.93 + 0.12 * sin((along * 5.0 + across * 0.7) * 6.283);
-  float sheen = pow(max(0.0, 1.0 - abs(across - 0.28) * 1.5), 3.0) * bow;
-  thread = thread * (0.32 + 0.78 * round * ends) * ply + (thread * 0.55 + 0.03) * sheen * 0.6;
-  // It is worked from the middle outwards, and comes undone the other way.
-  float order = r * 0.62 + who * 0.36;
-  float there = step(order, uDone * 1.02) * smoothstep(0.02, 0.2, ends * round);
-  vec3 c = mix(cloth, thread, there);
-  c *= 1.0 - 0.45 * (1.0 - uBare) * smoothstep(0.82, 1.0, r);
+  if (uBare < 0.5 && r > 1.0) discard;
+  // Nobody's hand is perfectly steady.
+  vec2 at = vAt + (vec2(soft(vAt * 7.0), soft(vAt * 7.0 + 31.0)) - 0.5) * 0.012;
+  float win;
+  float any;
+  int k = reel(at, win, any);
+  bool figure = any > 0.5;
+  bool cord = figure && k == 0;
+  float order = 0.0;
+  vec3 c;
+  if (figure && !cord) {
+    // Each thread finds its own place to stop.
+    float s = LAY[k];
+    vec2 dir = vec2(cos(s), sin(s));
+    float row = floor(dot(at, vec2(-dir.y, dir.x)) * uRows * 0.5);
+    float win2;
+    float any2;
+    int k2 = reel(at + dir * (rand(vec2(row, float(k))) - 0.5) * 0.03, win2, any2);
+    if (any2 > 0.5 && k2 != 0) { k = k2; win = win2; }
+    c = satin(at, SILK[k], LAY[k], float(k) * 3.7, win, order);
+  } else if (cord) {
+    // Two plies of the darkest, twisted.
+    float turn = sin((vAt.x * 0.8 + vAt.y) * uRows * 1.35);
+    c = SILK[0] * (0.8 + 0.5 * turn * smoothstep(0.1, 0.6, win)) + vec3(0.012, 0.015, 0.032) * smoothstep(0.3, 0.9, win);
+    order = 0.52 * (0.5 + 0.5 * at.y) + 0.03 * rand(floor(at * 18.0));
+  }
+  vec3 cloth = vec3(0.0);
+  if (uBare < 0.5) {
+    vec2 w = vAt * 46.0;
+    vec2 i = floor(w);
+    vec2 f = fract(w) - 0.5;
+    bool over = mod(i.x + i.y, 2.0) < 1.0;
+    vec2 g = over ? f : f.yx;
+    float clear = clamp(1.6 - fwidth(w.x) * 2.2, 0.0, 1.0);
+    float bump = mix(0.86, 0.62 + 0.44 * sqrt(max(0.0, 1.0 - 3.6 * g.x * g.x)) * (0.75 + 0.25 * cos(g.y * 2.8)), clear);
+    cloth = uCloth * bump * (0.9 + 0.2 * rand(over ? vec2(i.x, 1.0) : vec2(i.y, 2.0)));
+    // The ground: a few rows of brown, and stubble stitched along the top of it.
+    float top = uFoot + 0.012 * sin(vAt.x * 9.0) + 0.02 * sin(vAt.x * 4.0 + 1.0) - 0.05 * vAt.x * vAt.x;
+    if (!figure && vAt.y < top) {
+      c = satin(vAt, vec3(0.082, 0.05, 0.022), 0.05, 41.0, clamp((top - vAt.y) * 9.0, 0.0, 1.0), order);
+      figure = true;
+      order = 0.1 + 0.5 * abs(vAt.x);
+    } else if (!figure && vAt.y < top + 0.1) {
+      float x = vAt.x * 15.0 + (vAt.y - top) * 5.0 * (rand(vec2(floor(vAt.x * 15.0), 5.0)) - 0.5);
+      float id = floor(x);
+      float d = abs(fract(x) - 0.5);
+      if (vAt.y < top + 0.03 + 0.06 * rand(vec2(id, 8.0)) && d < 0.14) {
+        c = SILK[4] * (0.55 + 0.4 * (1.0 - d * 7.0));
+        figure = true;
+        order = 0.35 + 0.5 * abs(vAt.x);
+      }
+    }
+    // It is a hoop, and the middle of it is nearer the lamp.
+    cloth *= 1.0 - 0.5 * smoothstep(0.35, 1.0, r);
+  }
+  bool sewn = figure && order <= uDone * 1.02;
+  if (uBare > 0.5 && !sewn) discard;
+  // What has been sewn stands up off the cloth and has a shadow under it.
+  float dark = 0.0;
+  if (!sewn && uBare < 0.5) {
+    float w2;
+    float a2;
+    reel(at + vec2(-0.012, 0.02), w2, a2);
+    dark = smoothstep(0.2, 0.7, a2) * smoothstep(0.3, 0.7, uDone);
+  }
+  vec3 col = sewn ? c : cloth * (1.0 - 0.6 * dark);
+  // Two dots, if she is looking this way.
+  for (int i = 0; i < 2; i++) {
+    float d = length((vAt - (i == 0 ? uFace.xy : uFace.zw)) * vec2(1.0, 0.78));
+    col = mix(col, SILK[0], step(0.6, uDone) * smoothstep(0.0165, 0.011, d));
+  }
   // Two knots, sewn on last, looking back.
   for (int i = 0; i < 2; i++) {
-    vec2 to = (vAt - (i == 0 ? uEyes.xy : uEyes.zw)) / 0.036;
+    vec2 to = (vAt - (i == 0 ? uEyes.xy : uEyes.zw)) / 0.034;
     float d = length(to);
     float turns = 0.82 + 0.26 * sin(atan(to.y, to.x) * 2.0 - d * 8.0 + float(i) * 2.0);
-    vec3 knot = vec3(1.3, 1.0, 0.36) * (0.3 + 0.9 * sqrt(max(0.0, 1.0 - d * d))) * turns;
-    float sewn = step(0.55, uDone);
-    c = mix(c * (1.0 - 0.75 * sewn * smoothstep(1.9, 1.0, d)), knot, sewn * smoothstep(1.0, 0.85, d));
+    vec3 knot = vec3(1.25, 0.66, 0.15) * (0.3 + 0.9 * sqrt(max(0.0, 1.0 - d * d))) * turns;
+    float there = step(0.7, uDone);
+    col = mix(col * (1.0 - 0.75 * there * smoothstep(1.9, 1.0, d)), knot, there * smoothstep(1.0, 0.85, d));
   }
-  if (uBare > 0.5) {
-    // Straight on to the linen: no cloth of its own, and a cord round the edge when it is finished.
-    float turn = atan(vAt.y, vAt.x) / 6.2831853;
-    float rim = smoothstep(0.945, 0.955, r);
-    if (rim < 0.5 && order > uDone * 1.02) discard;
-    if (rim >= 0.5 && fract(turn + 0.25) > uDone * 1.3 - 0.3) discard;
-    float lay = sin((turn * 118.0 + (r - 0.97) * 9.0) * 6.2831853);
-    float over = 1.0 - pow(abs(r - 0.972) / 0.028, 2.0);
-    vec3 cord = mix(vec3(0.03, 0.035, 0.09), vec3(0.11, 0.14, 0.32), 0.5 + 0.5 * lay) * (0.35 + 0.65 * max(0.0, over));
-    c = mix(c, cord, rim);
-  }
-  gl_FragColor = vec4(c * uLift, 1.0);
+  gl_FragColor = vec4(col * uLift, 1.0);
 }`;
 
-const sheet = (n = SIZE): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(n, n, THREE.UnsignedIntType) });
-
-const satin = (from: THREE.WebGLRenderTarget): THREE.ShaderMaterial =>
+const satin = (from: Sheet): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
-    uniforms: { uPic: { value: from.texture }, uFar: { value: from.depthTexture }, uHer: { value: new THREE.Vector4(0.4, 260, 9.2, 12.5) }, uGround: { value: new THREE.Vector4() }, uEyes: { value: new THREE.Vector4(9, 9, 9, 9) }, uRows: { value: 52 }, uDone: { value: 0 }, uLift: { value: 1 }, uBare: { value: 0 } },
+    uniforms: {
+      uA: { value: from.textures[0] },
+      uB: { value: from.textures[1] },
+      uC: { value: from.textures[2] },
+      uCloth: { value: new THREE.Vector3(...NIGHT) },
+      uEyes: { value: new THREE.Vector4(9, 9, 9, 9) },
+      uFace: { value: new THREE.Vector4(9, 9, 9, 9) },
+      uRows: { value: 64 },
+      uDone: { value: 0 },
+      uLift: { value: 1 },
+      uBare: { value: 0 },
+      uFoot: { value: -0.8 },
+    },
   });
 
 /** One picture taken out of the hoop and kept. */
 export interface Keepsake {
-  mesh: THREE.Mesh<THREE.CircleGeometry, THREE.ShaderMaterial>;
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   dispose: () => void;
 }
 
 export class Hoop {
   readonly group = new THREE.Group();
   readonly cam = new THREE.PerspectiveCamera(20, 1, 0.4, 260);
-  private readonly target = sheet();
+  private readonly target = sheet(SIZE);
+  private readonly board: Board;
   private readonly pic: THREE.ShaderMaterial;
   readonly at = new V();
   /** What it shows, and whose eyes it is. */
   cry: CryId | null = null;
   who: Person | null = null;
+  private prop: string | null = null;
   private out = 0;
   private big = 0;
   private side = 1;
@@ -177,14 +256,14 @@ export class Hoop {
   /** A scrap of cloth pinned to the bottom of it, with the key that rings the Tongue. */
   private readonly tag = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 4), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35 }));
   private tagOn = false;
-  /** The wall her shadow falls on. Nobody who has seen a giant remembers a wall. */
-  wall: THREE.Object3D | null = null;
 
-  constructor(wood: THREE.Mesh) {
+  constructor(wood: THREE.Mesh, made: Record<ThingName, Made>, told: Told) {
+    this.board = new Board(made, told.body, told.forms);
     wood.layers.set(GOLD_LAYER);
     // It is always held up to the light.
     const bake = wood.geometry.getAttribute('aBake');
-    for (let i = 0; i < bake.count; i++) bake.setY(i, 0.32);
+    const of = wood.geometry.getAttribute('aSurf');
+    for (let i = 0; i < bake.count; i++) bake.setY(i, of.getX(i) === LAYER.wood ? 0.3 : 0.05);
     wood.castShadow = false;
     this.pic = satin(this.target);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.5, 56), this.pic);
@@ -263,10 +342,13 @@ export class Hoop {
     if (want && who) {
       if (this.cry !== cry || this.who?.id !== who.id) {
         this.fresh = true;
-        if (this.cry !== cry) this.done = Math.min(this.done, 0.25);
+        if (this.cry !== cry) this.done = Math.min(this.done, SKETCHED);
       }
+      // Whoever sews these has the outline down before you look.
+      this.done = Math.max(this.done, SKETCHED);
       this.cry = cry;
       this.who = who;
+      this.prop = seen?.sight.prop ?? null;
       this.since = 0;
     } else this.since += dt;
     const on = this.since < 0.12;
@@ -299,9 +381,9 @@ export class Hoop {
     const b = smooth(this.big);
     // When it comes true the picture swells, and then goes home to the person it is a picture of.
     const home = this.pop > 0 ? 1 - this.pop : 0;
-    const size = (0.98 + 0.75 * b) * (0.55 + 0.45 * smooth(this.out)) * (d / 5) * (1 + 0.3 * Math.sin(Math.min(1, home * 2.4) * Math.PI)) * (1 - 0.93 * smooth((home - 0.3) / 0.7));
+    const size = (0.8 + 0.78 * b) * (0.55 + 0.45 * smooth(this.out)) * (d / 5) * (1 + 0.3 * Math.sin(Math.min(1, home * 2.4) * Math.PI)) * (1 - 0.93 * smooth((home - 0.3) / 0.7));
     const to = new V(h.pos.x, h.pos.y + 1.55 + 0.1 * b, h.pos.z)
-      .addScaledVector(right, this.side * (1.28 + 0.42 * b) * (d / 5))
+      .addScaledVector(right, this.side * (1.12 + 0.5 * b) * (d / 5))
       .addScaledVector(back, 0.75)
       .addScaledVector(up, 0.02);
     if (this.fresh || this.at.distanceTo(to) > 4) this.at.copy(to);
@@ -320,8 +402,8 @@ export class Hoop {
     this.tag.rotation.z = 0.07 * Math.sin(t * 2.1 + 0.6);
     g.updateMatrixWorld(true);
     this.pic.uniforms.uDone!.value = this.pop > 0 ? 1 : this.done;
-    this.pic.uniforms.uRows!.value = 52 + 24 * b;
-    this.pic.uniforms.uLift!.value = 1.25 + 0.5 * (this.pop > 0 ? this.pop : 0);
+    this.pic.uniforms.uRows!.value = 62 + 34 * b;
+    this.pic.uniforms.uLift!.value = 1 + 0.8 * (this.pop > 0 ? this.pop : 0);
 
     // Sewn again twelve times a second, like everything else that moves here.
     const due = on && (this.fresh || boil !== this.boil);
@@ -332,57 +414,81 @@ export class Hoop {
     return due;
   }
 
-  private aim(world: World, h: Hero): void {
-    const who = this.who;
-    if (!who) return;
+  /** From the witness's own eyes, and only which way they look is up to whoever is sewing. `line` puts her feet where the Long Cloth has the ground. */
+  private aim(world: World, h: Hero, who: Person, cry: CryId | null, line: boolean, told: Told): void {
     const e = eyeOf(who);
-    const [m, y] = FRAME[this.cry ?? 'none'];
-    const k = this.fresh ? 1 : 0.4;
+    const { cam } = this;
+    const [m, y] = FRAME[cry ?? 'none'];
+    const k = this.fresh || line ? 1 : 0.4;
     this.wide.m += (m - this.wide.m) * k;
     this.wide.y += (y - this.wide.y) * k;
     const look = new V(h.pos.x, h.pos.y + this.wide.y, h.pos.z);
-    if (this.cry === 'giant') {
-      const f = forward(Math.atan2(h.pos.x - e.x, h.pos.z - e.z));
-      look.x += f.x * BEHIND;
-      look.z += f.z * BEHIND;
+    let wide = this.wide.m;
+    const ground = new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z);
+    cam.position.set(e.x, e.y, e.z);
+    const set = (): void => {
+      cam.lookAt(look);
+      cam.fov = clamp((2 * Math.atan(wide / 2 / cam.position.distanceTo(look)) * 180) / Math.PI, 5, 100);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+    };
+    set();
+    if (!line && cry !== 'giant') return;
+    // Two things that have to come in particular places: what she stands on, or her belt, and the top of whatever it is.
+    const [low, from] = line ? [ground, FEET] : [new V(h.pos.x, h.pos.y + 0.62, h.pos.z), -0.86];
+    const [high, to] = cry === 'giant' ? [told.crown(), line ? 0.94 : 0.8] : [new V(h.pos.x, ground.y + TALL[cry as CryId], h.pos.z), 0.94];
+    // Nobody looks at a thing dead level, so it takes a few goes.
+    for (let i = 0; i < 9; i++) {
+      const a = low.clone().project(cam).y;
+      const b = high.clone().project(cam).y;
+      look.y += (((a + b - from - to) / 2) * wide) / 2;
+      wide *= (b - a) / (to - from);
+      set();
     }
-    this.cam.position.set(e.x, e.y, e.z);
-    this.cam.lookAt(look);
-    const d = this.cam.position.distanceTo(look);
-    this.cam.fov = clamp((2 * Math.atan(this.wide.m / 2 / d) * 180) / Math.PI, 5, 80);
-    this.cam.updateProjectionMatrix();
-    this.cam.updateMatrixWorld(true);
-    // How far off she is, and how far behind her the thing they are taking her for.
-    const prop = world.props.find((p) => p.cry === this.cry && p.on);
-    const gap = prop && prop.shape !== 'sky' ? Math.hypot(prop.x - h.pos.x, prop.z - h.pos.z) : 3;
-    const off = this.cam.position.distanceTo(new V(h.pos.x, h.pos.y + 1, h.pos.z));
-    const giant = this.cry === 'giant';
-    this.pic.uniforms.uHer!.value.set(this.cam.near, this.cam.far, off + (giant ? BEHIND + 1 : 1.2), off + (giant ? BEHIND + 1.4 : clamp(gap, 2, 5) + 1.5));
-    (this.pic.uniforms.uGround!.value as THREE.Vector4).set(...(GROUND[this.cry ?? 'none'] ?? [0, 0, 0, 0]));
   }
 
-  /** The moment it came true, seen by the one who said so, to be looked at when the night is over. */
-  keep(r: THREE.WebGLRenderer, scene: THREE.Scene, world: World, h: Hero, told: Told, cry: CryId, who: Person): Keepsake {
-    const was = [this.cry, this.who] as const;
-    this.cry = cry;
-    this.who = who;
-    this.fresh = true;
-    const to = sheet(288);
-    this.take(r, scene, world, h, told, to);
+  /** Takes the picture, with her dressed as what they would take her for. */
+  private draw(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, who: Person, cry: CryId | null, prop: string | null, line: boolean, to: Sheet, m: THREE.ShaderMaterial): void {
+    const { cam } = this;
+    const e = eyeOf(who);
+    const up = told.sit(world, h, cry, new V(e.x, e.y, e.z));
+    this.aim(world, h, who, cry, line, told);
+    const eyes = m.uniforms.uEyes!.value as THREE.Vector4;
+    eyes.set(9, 9, 9, 9);
+    if (cry === 'giant') {
+      const [a, b] = told.eyes.map((e) => e.clone().project(cam)) as [THREE.Vector3, THREE.Vector3];
+      // However small it is drawn, there are two of them.
+      const out = Math.max(0.046, Math.abs(b.x - a.x) / 2);
+      eyes.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
+    }
+    const face = m.uniforms.uFace!.value as THREE.Vector4;
+    face.set(9, 9, 9, 9);
+    if (told.facing(cam.position)) {
+      const [a, b] = told.herEyes().map((e) => e.project(cam)) as [THREE.Vector3, THREE.Vector3];
+      const out = Math.max(0.02, Math.abs(b.x - a.x) / 2);
+      face.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
+    }
+    (m.uniforms.uCloth!.value as THREE.Vector3).set(...(GROUND[cry ?? 'none'] ?? NIGHT));
+    m.uniforms.uFoot!.value = new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z).project(cam).y + 0.03;
+    this.board.draw(r, cam, world, cry, prop, to);
+    up();
+  }
+
+  /** The moment it came true, seen by the one who said so, to be sewn on the Long Cloth when the night is over. */
+  keep(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, cry: CryId, who: Person): Keepsake {
+    const to = sheet(384);
     const m = satin(to);
-    (m.uniforms.uHer!.value as THREE.Vector4).copy(this.pic.uniforms.uHer!.value as THREE.Vector4);
-    (m.uniforms.uEyes!.value as THREE.Vector4).copy(this.pic.uniforms.uEyes!.value as THREE.Vector4);
-    (m.uniforms.uGround!.value as THREE.Vector4).copy(this.pic.uniforms.uGround!.value as THREE.Vector4);
-    m.uniforms.uRows!.value = 86;
-    m.uniforms.uLift!.value = 1.35;
+    const was = { ...this.wide };
+    this.draw(r, world, h, told, who, cry, h.cry?.prop ?? null, true, to, m);
+    Object.assign(this.wide, was);
+    this.fresh = true;
+    m.uniforms.uRows!.value = 118;
     m.uniforms.uBare!.value = 1;
-    [this.cry, this.who] = was;
-    const mesh = new THREE.Mesh(new THREE.CircleGeometry(0.5, 72), m);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
     mesh.layers.set(GOLD_LAYER);
     return {
       mesh,
       dispose: () => {
-        to.depthTexture?.dispose();
         to.dispose();
         m.dispose();
         mesh.geometry.dispose();
@@ -390,35 +496,17 @@ export class Hoop {
     };
   }
 
-  /** Takes the picture, with her dressed as what they would take her for. */
-  take(r: THREE.WebGLRenderer, scene: THREE.Scene, world: World, h: Hero, told: Told, to = this.target): void {
-    this.aim(world, h);
-    const undress = told.dress(world, h, this.cry, this.cam.position);
-    if (this.wall) this.wall.visible = this.cry !== 'giant';
-    const eyes = this.pic.uniforms.uEyes!.value as THREE.Vector4;
-    eyes.set(9, 9, 9, 9);
-    if (this.cry === 'giant') {
-      const [a, b] = told.eyes.map((e) => e.clone().project(this.cam)) as [THREE.Vector3, THREE.Vector3];
-      // However small it is drawn, there are two of them.
-      const out = Math.max(0.054, Math.abs(b.x - a.x) / 2);
-      eyes.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
-    }
-    const auto = r.shadowMap.autoUpdate;
-    r.shadowMap.autoUpdate = false;
-    // The holes worn in things are for the player to see through, and this is not the player looking.
-    const seen = night.uSeen.value.w;
-    const peep = night.uPeep.value.w;
-    const pixel = night.uPixel.value;
-    night.uSeen.value.w = night.uPeep.value.w = 0;
-    night.uPixel.value = (2 * Math.tan((this.cam.fov * Math.PI) / 360)) / to.height;
-    r.setRenderTarget(to);
-    r.clear();
-    r.render(scene, this.cam);
-    r.shadowMap.autoUpdate = auto;
-    night.uSeen.value.w = seen;
-    night.uPeep.value.w = peep;
-    night.uPixel.value = pixel;
-    if (this.wall) this.wall.visible = true;
-    undress();
+  /** What whoever is looking would see just now. */
+  take(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told): void {
+    if (!this.who) return;
+    this.draw(r, world, h, told, this.who, this.cry, this.prop, false, this.target, this.pic);
+  }
+
+  /** Every picture there could be, once, before anybody is looking. */
+  warm(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told): void {
+    const who = world.people[0];
+    if (!who) return;
+    for (const cry of Object.keys(TALL) as CryId[]) this.draw(r, world, h, told, who, cry, null, false, this.target, this.pic);
+    this.fresh = true;
   }
 }

@@ -74,8 +74,8 @@ interface Bird {
 
 export class Told {
   readonly group = new THREE.Group();
-  private readonly body: Body;
-  private readonly forms: Record<CryId, Embroidery[]>;
+  readonly body: Body;
+  readonly forms: Readonly<Record<CryId, Embroidery[]>>;
   /** What she is being taken for, even as it comes undone. */
   private worn: CryId | null = null;
   private readonly blaze: Rig;
@@ -258,25 +258,9 @@ export class Told {
     }
   }
 
-  /** Dresses her as one thing, whole, for as long as it takes to draw a picture of it. */
-  dress(world: World, h: Hero, cry: CryId | null, eye: THREE.Vector3): () => void {
+  /** She sits for it, wearing the whole of one thing, for as long as it takes to draw. Call what comes back when it is done. */
+  sit(world: World, h: Hero, cry: CryId | null, eye: THREE.Vector3): () => void {
     const undo: (() => void)[] = [];
-    // The plainer copy of her will do, at this size.
-    const { mesh, far } = this.body;
-    const plain = far ?? mesh;
-    const was = [mesh.visible, plain.visible] as const;
-    mesh.visible = false;
-    plain.visible = true;
-    undo.push(() => ([mesh.visible, plain.visible] = was));
-    for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][])
-      for (const e of list) {
-        // Crows and giants are black all through: thread that fine would only look like dust on them.
-        if (id === cry) undo.push(e.whole(id === 'crows' || id === 'giant' ? 0 : 0.2));
-        else if (e.group.visible) {
-          e.group.visible = false;
-          undo.push(() => (e.group.visible = true));
-        }
-      }
     // Nobody is ever drawn from the side: she is looking at them, or she is walking away.
     const to = yawTo(h.pos, eye);
     const turned = wrap(this.body.yaw - to);
@@ -297,6 +281,23 @@ export class Told {
     return () => {
       for (const f of undo) f();
     };
+  }
+
+  /** The top of the giant's hood, in the last picture of it. */
+  crown(): THREE.Vector3 {
+    const j = this.rest[BONE.head] as THREE.Vector3;
+    return new V(-j.x, 1.86 - j.y, 0.02 - j.z).applyMatrix4(this.big.at(BONE.head));
+  }
+
+  /** Whether that is her face, or the back of her hood. */
+  facing(eye: THREE.Vector3): boolean {
+    return Math.cos(wrap(this.body.yaw - yawTo(this.body.pos, eye))) > 0.2;
+  }
+
+  /** Where her eyes are, as she sits. */
+  herEyes(): [THREE.Vector3, THREE.Vector3] {
+    const on = this.on(BONE.head, new M());
+    return [new V(-0.036, 1.548, 0.15).applyMatrix4(on), new V(0.036, 1.548, 0.15).applyMatrix4(on)];
   }
 
   /** Every lick stands where it caught, but goes the way flames go: up, and back from where she is running. */

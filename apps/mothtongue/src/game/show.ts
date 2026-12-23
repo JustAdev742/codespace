@@ -123,8 +123,7 @@ export class Show {
     for (const f of this.folk) for (const m of f.body.parts) if (m !== f.body.shade) m.layers.set(GOLD_LAYER);
     this.cam.layers.enable(GOLD_LAYER);
     this.gold = new Gold(this.folk, this.heroes);
-    this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })));
-    this.hoop.wall = this.set.wall;
+    this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })), cast.things, this.told[0] as Told);
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
     this.scene.add(this.gold.group, this.hoop.group, this.fx.group);
     this.gold.warm();
@@ -481,7 +480,7 @@ export class Show {
     const h = world.heroes[0];
     const told = this.told[0];
     if (this.due && h && told) {
-      this.hoop.take(this.r, this.scene, world, h, told);
+      this.hoop.take(this.r, world, h, told);
       this.due = false;
     }
     // One a frame, before anybody has anything to say.

@@ -5,7 +5,7 @@ import { BRAM, HERALD, NAN, RECRUITS } from './folk.ts';
 import { Rng } from './rng.ts';
 import type { CryId, Hero, Person, Prop, Solid, World } from './types.ts';
 import { pushOut } from './solids.ts';
-import { DEG, bend, clamp, forward, smooth, v3, yawTo } from './vec.ts';
+import { DEG, bend, clamp, forward, rightOf, smooth, v3, yawTo } from './vec.ts';
 
 /** Bearing and height of the moon. Low enough to sit behind the shoulders of someone on a hay wain. */
 export const MOON = { az: Math.PI - 15 * DEG, el: 9.5 * DEG, size: 2 * DEG };
@@ -139,6 +139,12 @@ export function solidsOfField(): Solid[] {
   const g = (p: { x: number; z: number }, h: number): number => ground(p.x, p.z) + h;
   const wainYaw = MOON.az;
   const f = forward(wainYaw);
+  // What sticks out of the wall of the house: a hearth, and the ends of the floor above.
+  const wallYaw = facing(PLACE.gable);
+  const off = (across: number, out: number): { x: number; z: number } => {
+    const [r, n] = [rightOf(wallYaw), forward(wallYaw)];
+    return { x: PLACE.gable.x + r.x * across + n.x * out, z: PLACE.gable.z + r.z * across + n.z * out };
+  };
   // A bale by the tail of the wain, so there is a way up as well as a way to jump up.
   const bale = { x: PLACE.wain.x - f.x * 1.75 - f.z * 1.35, z: PLACE.wain.z - f.z * 1.75 + f.x * 1.35 };
   return [
@@ -147,7 +153,10 @@ export function solidsOfField(): Solid[] {
     make('bale', bale, { yaw: wainYaw, hx: 0.6, hz: 0.45, y1: g(bale, 0.85), stand: true }),
     make('thorn', PLACE.thorn, { r: 0.45, y1: g(PLACE.thorn, 3), blocks: true }),
     make('boughs', PLACE.thorn, { r: 1.7, y0: g(PLACE.thorn, 1.9), y1: g(PLACE.thorn, 5), low: true }),
-    make('gable', PLACE.gable, { yaw: facing(PLACE.gable), hx: 3.5, hz: 0.55, y1: g(PLACE.gable, 4.7), blocks: true }),
+    // The lit face of it is what a giant is seen on, so nothing about the wall itself may come in front of that.
+    make('gable', PLACE.gable, { yaw: wallYaw, hx: 3.5, hz: 0.3, y1: g(PLACE.gable, 4.7), blocks: true }),
+    make('hearth', off(2.1, 0.5), { yaw: wallYaw, hx: 0.95, hz: 0.28, y1: g(PLACE.gable, 1.55), blocks: true }),
+    make('joists', off(2.0, 0.55), { yaw: wallYaw, hx: 1.0, hz: 0.4, y0: g(PLACE.gable, 2.42), y1: g(PLACE.gable, 2.8), blocks: true }),
     make('lantern', PLACE.lantern, { r: 0.24, y1: g(PLACE.lantern, 0.6) }),
     make('scythes', PLACE.scythes, { yaw: facing(PLACE.scythes), hx: 1.5, hz: 0.22, y1: g(PLACE.scythes, 1.15), breaks: true }),
     make('scarecrow', PLACE.scarecrow, { r: 0.26, y1: g(PLACE.scarecrow, 2.3) }),

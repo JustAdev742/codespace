@@ -87,9 +87,6 @@ vec3 satin(vec3 p, vec3 n, vec3 t, vec3 v, vec3 base, float sheen) {
   return base * light + shine * mix(base, vec3(1.0), 0.45) * sheen;
 }`;
 
-/** Thread that shines more than this is an eye. */
-const EYE = 3;
-
 const LIFE = PAST * STEP;
 
 const THREAD_VERT = /* glsl */ `
@@ -101,7 +98,6 @@ attribute vec4 iBone;
 uniform float uCover[${PAST}];
 uniform float uTick;
 uniform float uFree;
-uniform float uScale;
 uniform float uGlow;
 uniform float uFly;
 uniform float uRise;
@@ -138,10 +134,8 @@ void main() {
   float ord = iDir.w;
   bool here = uCover[0] > ord;
   float since = sinceOf(ord, here);
-  // A sketch has no eyes: whoever is drawing puts those in themselves.
-  bool eye = uScale > 1.01 && iCol.w > ${EYE.toFixed(1)};
   bool over = since >= (uFree > 0.5 ? ${(LIFE - 0.02).toFixed(2)} : 0.15);
-  if (eye || (!here && over)) {
+  if (!here && over) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
@@ -153,7 +147,7 @@ void main() {
   vec3 p1 = (m * vec4(rest + iDir.xyz * 0.5, 1.0)).xyz + flutter(rest + iDir.xyz * 0.5, iBone.w);
   vec3 n = normalize(mat3(m) * iNor.xyz);
   float grow = length(m[0].xyz);
-  float w = iPos.w * uScale * grow;
+  float w = iPos.w * grow;
 #ifndef SOLID
   // Nor right up against the lens, where one thread is as big as a rope.
   if (here && (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0)))) {
@@ -415,8 +409,6 @@ export class Embroidery {
   readonly free = { value: 0 };
   private readonly lash = { value: 1 };
   readonly glow = { value: 1 };
-  /** Fattens or thins every thread at once. */
-  readonly scale = { value: 1 };
   /** How long its loose ends are. Small things have short ones. */
   readonly fly = { value: 1 };
   /** How fast loose thread goes up instead of down. */
@@ -468,7 +460,6 @@ export class Embroidery {
           uGlow: this.glow,
           uFly: this.fly,
           uRise: this.rise,
-          uScale: this.scale,
           uCover: { value: this.past },
           uTick: this.since,
           uFree: this.free,
@@ -562,29 +553,6 @@ export class Embroidery {
     (this.thread.material.uniforms.uBones as THREE.IUniform).value = skeleton.boneTexture;
     this.cloth.bind(skeleton, new THREE.Matrix4());
     this.shade.bind(skeleton, new THREE.Matrix4());
-  }
-
-  /** Fewer, fatter stitches, for when it is only going to be seen small. */
-  sketch(share: number): void {
-    this.thread.geometry.instanceCount = Math.ceil(this.count * share);
-    this.scale.value = share > 0 && share < 1 ? 1 / Math.sqrt(share) : 1;
-  }
-
-  /** All of it, at once, for a picture. Call what comes back to put everything as it was. */
-  whole(share: number): () => void {
-    const past = this.past.slice();
-    const now = this.now.value;
-    const seen = this.group.visible;
-    this.past.fill(1);
-    this.now.value = 1;
-    this.group.visible = true;
-    this.sketch(share);
-    return () => {
-      this.past.set(past);
-      this.now.value = now;
-      this.group.visible = seen;
-      this.sketch(1);
-    };
   }
 
   clear(): void {

@@ -84,6 +84,65 @@ export function sew(c: CanvasRenderingContext2D, text: string, x: number, y: num
   return set.width * k * SLIM;
 }
 
+/** The Tongue, swinging: worked in satin stitch, with its top at (0, 0) and `size` long. */
+export function clapper(c: CanvasRenderingContext2D, size: number, t: Thread = INK, seed = 5): void {
+  // Half as wide as this at each height, from the ring it hangs by down to the knob on the end.
+  const half = (v: number): number => {
+    if (v < 0.24) return 0;
+    const ball = 1 - ((v - 0.76) / 0.17) ** 2;
+    return Math.max(v < 0.95 ? 0.042 + 0.035 * Math.max(0, v - 0.3) : 0.055, ball > 0 ? 0.185 * Math.sqrt(ball) : 0);
+  };
+  const gap = Math.max(0.8, size * 0.026);
+  const fine = gap * 1.5;
+  const lay = (dx: number, dy: number, width: number, style: string, which: (tone: number) => boolean, share = 1): void => {
+    c.lineWidth = width;
+    c.strokeStyle = style;
+    c.beginPath();
+    for (let y = 0.24 * size; y < size; y += gap) {
+      if (!which(seeded(seed + y * 1.7))) continue;
+      const w = half(y / size) * size * share;
+      c.moveTo(-w + dx, y + w * 0.34 + dy);
+      c.lineTo(w + dx, y - w * 0.34 + dy);
+    }
+    const r = size * 0.1;
+    const n = Math.round((Math.PI * 2 * r) / gap);
+    for (let i = 0; i < n; i++) {
+      if (!which(seeded(seed + i * 3.1))) continue;
+      const a = (i / n) * Math.PI * 2;
+      const [x, y] = [Math.cos(a), Math.sin(a)];
+      c.moveTo(x * r * (1 - 0.42 * share) + dx, y * r * (1 - 0.42 * share) + r * 1.4 + dy);
+      c.lineTo(x * r * (1 + 0.42 * share) + dx, y * r * (1 + 0.42 * share) + r * 1.4 + dy);
+    }
+    c.stroke();
+  };
+  c.save();
+  c.lineCap = 'round';
+  c.rotate(0.42);
+  lay(size * 0.02, size * 0.045, fine * 1.1, 'rgba(30,18,8,0.36)', () => true);
+  lay(0, 0, fine, t.color, () => true);
+  c.globalAlpha = 0.5;
+  lay(0, 0, fine * 0.55, t.shine, (q) => q > 0.55, 0.6);
+  c.globalAlpha = 1;
+  // And the noise it makes.
+  for (const s of [-1, 1])
+    for (const k of [0, 1]) {
+      const r = size * (0.3 + 0.13 * k);
+      for (const [w, style] of [[size * 0.05, t.hot], [size * 0.022, t.hotShine]] as const) {
+        c.lineWidth = w;
+        c.strokeStyle = style;
+        c.beginPath();
+        for (let i = -2; i < 2; i++) {
+          const a = (i + 0.12) * (0.24 - 0.05 * k);
+          const b = (i + 0.88) * (0.24 - 0.05 * k);
+          c.moveTo(s * Math.cos(a) * r, size * 0.76 + Math.sin(a) * r);
+          c.lineTo(s * Math.cos(b) * r, size * 0.76 + Math.sin(b) * r);
+        }
+        c.stroke();
+      }
+    }
+  c.restore();
+}
+
 export const wideOf = (text: string, size: number): number => (setLine(text).width * size * SLIM) / 14;
 
 const cloths = new Map<string, HTMLCanvasElement>();

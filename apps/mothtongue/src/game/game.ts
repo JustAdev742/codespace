@@ -15,7 +15,7 @@ import { clamp, forward, lerp, rightOf, smooth, wrap } from '../sim/vec.ts';
 import { Captions } from '../ui/captions.ts';
 import { handsCard } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
-import { LINEN, PALE, bare, tape, weave } from '../ui/sewn.ts';
+import { LINEN, PALE, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
@@ -26,6 +26,10 @@ import type { Take } from './take.ts';
 
 /** How long it takes the camera to come round behind her when the night begins. */
 const ROUND = 3;
+
+/** A scrap of cloth with what to press on it, and what happens if you do. */
+const ringTag = (key: string): HTMLCanvasElement =>
+  tape([key], { size: 46, padX: 24, padY: 24, fray: 9, left: 62, mark: (c, h) => (c.translate(44, h * 0.14), clapper(c, h * 0.68)) }, 2, 5);
 
 export type Stage = 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
 
@@ -373,7 +377,7 @@ export class Game {
 
   /** The key that rings the Tongue, until it has been used often enough to know. */
   private tag(): void {
-    this.show?.hoop.label(this.learned >= 2 ? null : tape([this.input.ringKey], { size: 46, padX: 26, padY: 22, fray: 9 }, 2, 5));
+    this.show?.hoop.label(this.learned >= 2 ? null : ringTag(this.input.ringKey));
   }
 
   private hear(world: World, e: SimEvent): void {

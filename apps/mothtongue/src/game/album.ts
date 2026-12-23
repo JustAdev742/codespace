@@ -52,7 +52,7 @@ export class Album {
     const told = show.told[0];
     if (!p || !h || !told) return;
     const hoop: Hoop = show.hoop;
-    this.pages.push({ cry, who, deed: world.record.at(-1), keep: hoop.keep(show.r, show.scene, world, h, told, cry, p) });
+    this.pages.push({ cry, who, deed: world.record.at(-1), keep: hoop.keep(show.r, world, h, told, cry, p) });
   }
 
   clear(): void {
