@@ -203,7 +203,7 @@ void Vehicle::nodesBegin() {
 
 // Motion of those nodes over the step when the blocks move at v + y.
 void Vehicle::nodesMove(const Vec6* y_) {
-  const float dt = stepDt;
+  const float dt = wk.dt;
   for (int k = 0; k < nTouched; ++k) {
     const int n = touched[k]; const NodeState& N = node[n]; NodeMid& o = mid[n]; const Vec6& y = y_[o.blk];
     if (o.arm) {
@@ -224,7 +224,7 @@ void Vehicle::nodesMove(const Vec6* y_) {
 // however far a part turns in one step, and both angular momentum and the energy of an elastic structure are kept.
 // The material damping is beta times the rate of deformation, which is zero in a rigid rotation as well.
 void Vehicle::beamEvaluate(const Vec6* y, float hd) {
-  const Structure& F = m->frame; const float beta = hd - 0.5f * stepDt; nodesMove(y);
+  const Structure& F = m->frame; const float beta = hd - 0.5f * wk.dt; nodesMove(y);
   for (int q = 0; q < nLive; ++q) {
     const int id = live[q]; const BeamDef& D = F.beams[id]; const BeamState& S = beam[id]; BeamEval& ev = evals[q]; const NodeMid &a = mid[D.a], &b = mid[D.b];
     ev.ra = a.r; ev.rb = b.r; ev.armA = a.arm; ev.armB = b.arm; ev.ba = a.blk; ev.bb = b.blk;
@@ -235,16 +235,16 @@ void Vehicle::beamEvaluate(const Vec6* y, float hd) {
     float d[6]; v3 dv = b.v - a.v; for (int i = 0; i < 6; ++i) { ev.rate[i] = dot(ev.J.p[i], dv) + dot(ev.J.ta[i], a.w) + dot(ev.J.tb[i], b.w); d[i] = ev.d[i] + beta * ev.rate[i]; }
     beamStress(D.k, d, ev.s);
     ev.z = norm(A.z + B.z - ev.e * dot(ev.e, A.z + B.z), perp(ev.e)); ev.y = cross(ev.z, ev.e);
-    ev.flows = beamReturn(D.k, ev.lim, stepDt / hd, d, ev.s, ev.dp, ev.K, ev.work);
+    ev.flows = beamReturn(D.k, ev.lim, wk.dt / hd, d, ev.s, ev.dp, ev.K, ev.work);
   }
 }
 
 // How far the stress moves when the ends of element q move at dy (at the evaluated configuration).
-SH_INLINE static void beamRate(const BeamEval& ev, const Vec6* y, float rate[6]) {
+void beamRate(const BeamEval& ev, const Vec6* y, float rate[6]) {
   v3 wa = y[ev.ba].ang(), wb = y[ev.bb].ang(), va = y[ev.ba].lin(), vb = y[ev.bb].lin(); if (ev.armA) va += cross(wa, ev.ra); if (ev.armB) vb += cross(wb, ev.rb);
   v3 dv = vb - va; for (int i = 0; i < 6; ++i) rate[i] = dot(ev.J.p[i], dv) + dot(ev.J.ta[i], wa) + dot(ev.J.tb[i], wb);
 }
-SH_INLINE static void beamTangent(const BeamDef& D, const BeamEval& ev, const float* r, float* o) {
+void beamTangent(const BeamDef& D, const BeamEval& ev, const float* r, float* o) {
   if (!ev.flows) { beamStress(D.k, r, o); return; }
   for (int i = 0; i < 6; ++i) { o[i] = 0; for (int j = 0; j < 6; ++j) o[i] += ev.K[i][j] * r[j]; }
 }
@@ -285,62 +285,6 @@ void Vehicle::beamAssemble(const Vec6* y0, float hd) {
   }
 }
 
-// Solves the step with the structure awake. Everything else in the system is linear in y, so only the elements are
-// evaluated again. With yielding, the step is the minimum of a convex function (kinetic energy change plus elastic
-// energy plus dissipation; Ortiz & Stainier, CMAME 171, 1999), so Newton's method with a line search always gets there.
-// The first guess is that every node keeps the mean velocity of the last step, not its present velocity:
-// the joints between stiff members ring far above the step rate, and extrapolating that ring would show yielding
-// that never happens.
-void Vehicle::solveStructure(float dt) {
-  const Structure& F = m->frame; const float hd = 0.5f * dt + F.beta; const int nb = sys.n, nc = m->carriers.n;   // evaluating slightly ahead adds the material damping
-  constexpr int kMaxIt = 10; const size_t vb = sizeof(Vec6) * (size_t)nb, mb = sizeof(Block6) * (size_t)sys.A.n;
-  A0.n = sys.A.n; std::memcpy((void*)A0.d, sys.A.d, mb); b0.n = y0.n = dy.n = nb; std::memcpy((void*)b0.d, sys.x.d, vb);
-  for (int i = 0; i < nb; ++i) y0[i].zero();
-  for (int k = 0; k < nAwake; ++k) { const NodeState& N = node[awake[k]]; y0[nc + k].set(N.u - N.b.v, N.o - N.b.w); }
-  nodesBegin();
-  for (int q = 0; q < nLive; ++q) { const BeamDef& D = F.beams[live[q]]; evals[q].c0 = mid[D.b].x0 - mid[D.a].x0; evals[q].len0 = len(evals[q].c0); evals[q].lim = beamLimits(F.beams[live[q]], beam[live[q]]); evals[q].booked = 0; if (audit) evals[q].e0 = (float)beamStored(live[q]); }
-  beamEvaluate(y0.d, hd); newton = 0;
-  for (int it = 0; it < kMaxIt; ++it) {
-    if (it) { std::memcpy((void*)sys.A.d, A0.d, mb); std::memcpy((void*)sys.x.d, b0.d, vb); }
-    beamAssemble(y0.d, hd); ++newton;
-    if (!sys.factor()) { for (int i = 0; i < nb; ++i) sys.x[i].zero(); break; }
-    sys.solve();
-    for (int i = 0; i < nb; ++i) for (int j = 0; j < 8; j += 4) store4(dy[i].v + j, load4(sys.x[i].v + j) - load4(y0[i].v + j));
-    // Stress the linear solution assumed, against the stress there really is at the new velocities.
-    double before = 0, after = 0, lin = 0, loose = 0; float worst = 0;
-    for (int q = 0; q < nLive; ++q) { float* r = assumed[q].rate; float ds[6]; beamRate(evals[q], dy.d, r); beamTangent(F.beams[live[q]], evals[q], r, ds); for (int i = 0; i < 6; ++i) { before += evals[q].s[i] * r[i]; assumed[q].s[i] = evals[q].s[i] + ds[i] * hd; lin += assumed[q].s[i] * r[i]; } }
-    beamEvaluate(sys.x.d, hd);
-    for (int q = 0; q < nLive; ++q) {
-      const BeamDef& D = F.beams[live[q]]; const float* a = assumed[q].s; const float* b = evals[q].s; float N = 1 / sq(b[0] < 0 ? maxf(evals[q].lim.Nc, -b[0]) : D.Nt), My = 1 / sq(D.My), Mz = 1 / sq(D.Mz);
-      worst = maxf(worst, sq(a[0] - b[0]) * N + sq(a[1] - b[1]) / sq(D.T) + (sq(a[2] - b[2]) + sq(a[4] - b[4])) * My + (sq(a[3] - b[3]) + sq(a[5] - b[5])) * Mz);
-      float r[6]; beamRate(evals[q], dy.d, r); for (int i = 0; i < 6; ++i) { after += b[i] * r[i]; loose += (a[i] - b[i]) * evals[q].rate[i]; }
-    }
-    if ((worst < sq(0.01f) && std::fabs(loose) * dt < 5e-5 * m->mass) || it == kMaxIt - 1) break;      // loose: energy that the remaining mismatch adds or takes [J]
-    // Slope of the function at the full step. If it points uphill the step was too long: find the bottom on the way.
-    double slope1 = after - lin; float al = 1;
-    if (slope1 > 0) {
-      double curve = 0;                                                        // dy' A0 dy
-      for (int j = 0; j < nb; ++j) for (int k = sys.colPtr[j]; k < sys.colPtr[j + 1]; ++k) {
-        const Block6& B = A0[k]; f4 lo = zero4(), hi = zero4(); for (int c = 0; c < 6; ++c) { f4 v = splat(dy[j].v[c]); lo = lo + load4(B.a + 8 * c) * v; hi = hi + load4(B.a + 8 * c + 4) * v; }
-        const Vec6& r = dy[sys.rowOf[k]]; curve += (k == sys.colPtr[j] ? 1.0 : 2.0) * (hsum(lo * load4(r.v)) + hsum(hi * load4(r.v + 4)));
-      }
-      double slope0 = before - lin - curve; if (!(slope0 < 0)) slope0 = -1e-9;
-      if (slope1 > -0.1 * slope0) {
-        float a0 = 0, a1 = 1; double g0 = slope0, g1 = slope1;
-        for (int t = 0; t < 8; ++t) {
-          float r = (float)(g0 / (g0 - g1)); al = a0 + (a1 - a0) * clampf(r, 0.08f, 0.92f);
-          for (int i = 0; i < nb; ++i) for (int j = 0; j < 8; j += 4) store4(sys.x[i].v + j, load4(y0[i].v + j) + load4(dy[i].v + j) * splat(al));
-          beamEvaluate(sys.x.d, hd); double g = -lin - (1 - (double)al) * curve; for (int q = 0; q < nLive; ++q) { float r[6]; beamRate(evals[q], dy.d, r); for (int i = 0; i < 6; ++i) g += evals[q].s[i] * r[i]; }
-          if (std::fabs(g) < -0.15 * slope0) break;
-          if (g > 0) { a1 = al; g1 = g; } else { a0 = al; g0 = g; }
-        }
-      }
-    }
-    std::memcpy((void*)y0.d, sys.x.d, vb);
-  }
-  beamCommit();
-}
-
 void Vehicle::yielded(const BeamDef& D, float work) {
   s->led.plastic += work; s->crashEnergy += work; ++s->shape;
   if (work > 0.05f + 1e-6 * s->crashEnergy) node[D.a].calm = node[D.b].calm = 0;
@@ -353,7 +297,7 @@ void Vehicle::beamCommit() {
     const int id = live[q]; const BeamDef& D = F.beams[id]; BeamState& S = beam[id]; BeamEval& ev = evals[q]; const float* st = ev.s; const BeamLimits& lim = ev.lim;
     if (audit) { const float* rate = ev.rate; float ds[6]; beamTangent(D, ev, rate, ds);
       float in[6]; for (int i = 0; i < 6; ++i) in[i] = st[i] - beta * ds[i];     // stress without the damping, no more than the section can carry
-      float u = beamUse(lim, in), c = u > 1 ? 1 / std::sqrt(u) : 1; double w = 0, all = 0; for (int i = 0; i < 6; ++i) { w += (st[i] - in[i] * c) * rate[i] * stepDt; all += st[i] * rate[i] * stepDt; } if (ev.flows && ev.s[0] < -1.01f * lim.Nc) w = 0; s->led.material += w; ev.booked = (float)(w - all); }
+      float u = beamUse(lim, in), c = u > 1 ? 1 / std::sqrt(u) : 1; double w = 0, all = 0; for (int i = 0; i < 6; ++i) { w += (st[i] - in[i] * c) * rate[i] * wk.dt; all += st[i] * rate[i] * wk.dt; } if (ev.flows && ev.s[0] < -1.01f * lim.Nc) w = 0; s->led.material += w; ev.booked = (float)(w - all); }
     if (ev.flows) { beamFlow(S, ev.d, ev.dp, ev.e, mid[D.a].q, mid[D.b].q); yielded(D, ev.work); ev.booked += ev.work; }
     if (ev.armA || ev.armB) {                                                  // load on its way into sleeping structure wakes it up
       float more[6]; for (int i = 0; i < 6; ++i) more[i] = st[i] - S.rest[i];
