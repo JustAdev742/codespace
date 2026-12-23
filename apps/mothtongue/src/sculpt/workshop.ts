@@ -2,8 +2,25 @@
 
 import * as THREE from 'three';
 import type { Baked, Job, Made, Puppet } from './jobs.ts';
+import { fetchMade, keepMade } from './shelf.ts';
 
+const nameOf = (j: Job): string => (j.kind === 'hero' ? 'hero' : j.kind === 'folk' ? `folk${j.id}` : j.name);
+
+/** Everything asked for, off the shelf where it can be and sculpted where it can't. */
 export async function sculptAll(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<Made[]> {
+  const out = await fetchMade(jobs.map(nameOf));
+  const missing = jobs.map((job, n) => ({ job, n })).filter(({ n }) => !out[n]);
+  const have = jobs.length - missing.length;
+  if (have > 0) onEach?.(have, jobs.length);
+  if (missing.length > 0) {
+    const made = await sculptNow(missing.map((m) => m.job), (done) => onEach?.(have + done, jobs.length));
+    missing.forEach(({ n }, i) => (out[n] = made[i] as Made));
+    void keepMade(missing.map(({ job }, i) => [nameOf(job), made[i] as Made] as const));
+  }
+  return out as Made[];
+}
+
+async function sculptNow(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<Made[]> {
   const out: Made[] = [];
   let next = 0;
   let done = 0;

@@ -319,7 +319,7 @@ export class FieldSet {
     this.moon = new THREE.DirectionalLight('#93abea', 1.35);
     const el = 25 * DEG;
     this.moon.position.set(Math.sin(MOON.az) * Math.cos(el) * 60, Math.sin(el) * 60, Math.cos(MOON.az) * Math.cos(el) * 60);
-    this.shadows(this.moon, 2048, 0.0006, 0.035);
+    this.shadows(this.moon, 2048, 0.0012, 0.07);
     const c = this.moon.shadow.camera;
     c.left = c.bottom = -22;
     c.right = c.top = 22;
@@ -327,12 +327,12 @@ export class FieldSet {
     c.far = 100;
     this.fire = new THREE.PointLight('#ff9d58', FIRE, 44, 1.6);
     this.fire.position.set(0, 1.55, 0);
-    this.shadows(this.fire, 1024, 0.004, 0.05);
+    this.shadows(this.fire, 1024, 0.012, 0.14);
     this.fire.shadow.camera.near = 0.5;
     this.lamp = new THREE.SpotLight('#ffbe74', LAMP, 17, 1.0, 0.6, 1.15);
     this.lamp.position.set(PLACE.lantern.x, ground(PLACE.lantern.x, PLACE.lantern.z) + 0.3, PLACE.lantern.z);
     this.lamp.target.position.set(PLACE.gable.x, 1.75, PLACE.gable.z);
-    this.shadows(this.lamp, 1024, 0.002, 0.03);
+    this.shadows(this.lamp, 1024, 0.003, 0.06);
     this.lamp.shadow.camera.near = 0.25;
     this.brazierLight = new THREE.PointLight('#ff9d58', 9, 13, 1.6);
     this.brazierLight.position.set(PLACE.brazier.x, 1.4, PLACE.brazier.z);

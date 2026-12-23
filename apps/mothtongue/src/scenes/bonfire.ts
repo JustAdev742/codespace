@@ -1,0 +1,115 @@
+// The bonfire, straight from the address bar.
+// ?scene=bonfire&seed=3&bot=sharp&t=12        play forward with a test player, then stop
+// ?scene=bonfire&cry=fire&n=8&t=1.5           somebody has just shouted it
+
+import * as THREE from 'three';
+import { Eye } from '../game/camera.ts';
+import { makeCast } from '../game/cast.ts';
+import { Show } from '../game/show.ts';
+import { SKILLS, Tester } from '../player/tester.ts';
+import { bonfire } from '../sim/bonfire.ts';
+import { percept } from '../sim/percept.ts';
+import { idle, step } from '../sim/step.ts';
+import { DT, type CryId, type Intent, type World } from '../sim/types.ts';
+import { flat, yawTo } from '../sim/vec.ts';
+
+declare global {
+  interface Window {
+    stage?: { advance: (seconds: number, draw?: boolean) => string; world: World; eye: Eye; show: Show };
+  }
+}
+
+export async function bonfireScene(q: URLSearchParams): Promise<void> {
+  const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+  r.setPixelRatio(1);
+  const px = devicePixelRatio;
+  r.setSize(innerWidth * px, innerHeight * px, false);
+  r.domElement.style.cssText = 'width:100vw;height:100vh;display:block';
+  document.body.append(r.domElement);
+  const t0 = performance.now();
+  const cast = await makeCast();
+  const show = new Show(r, cast, innerWidth * px, innerHeight * px);
+  const seed = Number(q.get('seed') ?? 3);
+  const world = bonfire(seed);
+  const h = world.heroes[0]!;
+  const eye = new Eye(Number(q.get('view') ?? h.view));
+  const bot = q.has('bot') ? new Tester(seed, SKILLS[(q.get('bot') || 'sharp') as keyof typeof SKILLS], h.view) : null;
+  show.begin(world);
+
+  const once = (i: Intent): void => {
+    step(world, [i]);
+    show.stepped(world);
+    for (const e of world.events) {
+      show.event(world, e);
+      if (e.type === 'cry') {
+        const w = world.people.find((p) => p.id === e.shouter);
+        if (w) eye.frame(world, h, w.pos, null);
+      }
+      if (e.type === 'hit') eye.jolt(e.heavy ? 0.5 : 0.28);
+      if (e.type === 'hurt') eye.jolt(0.55);
+      if (e.type === 'clank') eye.jolt(0.3);
+      if (e.type === 'slam') eye.jolt(0.8);
+    }
+    world.events.length = 0;
+    show.animate(world, DT, 1);
+    if (bot) eye.yaw += Math.atan2(Math.sin(i.view - eye.yaw), Math.cos(i.view - eye.yaw)) * 0.2;
+    eye.update(world, h, h.pos, DT);
+  };
+
+  let hold = 0;
+  const advance = (seconds: number, draw = true): string => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      hold--;
+      once(bot ? bot.play(percept(world, h), DT) : { ...idle(eye.yaw), ring: hold > 0 });
+    }
+    if (q.has('close')) {
+      // A close-up: ?close=hero or a person's number, from this far away, this way round.
+      const id = q.get('close');
+      const p = id === 'hero' ? h : world.people.find((c) => c.id === Number(id));
+      if (p) {
+        const a = p.yaw + (Number(q.get('ca') ?? 30) * Math.PI) / 180;
+        const d = Number(q.get('cd') ?? 3.2);
+        const y = Number(q.get('cy') ?? 0.95);
+        Object.assign(eye.look, { x: p.pos.x, y: p.pos.y + y, z: p.pos.z });
+        Object.assign(eye.pos, { x: p.pos.x + Math.sin(a) * d, y: p.pos.y + y + Number(q.get('ch') ?? 0.3), z: p.pos.z + Math.cos(a) * d });
+        eye.focus = d;
+        eye.fov = Number(q.get('fov') ?? 40);
+      }
+    }
+    if (draw) show.draw(eye);
+    return `${h.state} ${world.phase} t${world.t.toFixed(2)} cry ${h.cry?.id ?? '-'}×${h.cry?.strength ?? 0} calls ${show.stats.calls} tris ${show.stats.triangles}`;
+  };
+
+  const cry = q.get('cry') as CryId | null;
+  if (cry) {
+    // Put her where it would work, and let the rules do the rest.
+    const limit = 30 / DT;
+    for (let i = 0; i < limit; i++) {
+      h.safe = 1;
+      const k = h.knots.find((c) => c.cry === cry && c.age > 0.4);
+      if (k && world.t > 2) {
+        h.pos.x = k.pos.x;
+        h.pos.y = k.pos.y;
+        h.pos.z = k.pos.z;
+        const w = world.people.find((p) => p.id === k.witness);
+        if (w) h.yaw = yawTo(h.pos, w.pos);
+        once(idle(eye.yaw));
+        break;
+      }
+      once(idle(eye.yaw));
+    }
+    hold = 5;
+    for (let i = 0; i < 90 && !h.cry; i++) once({ ...idle(eye.yaw), ring: hold-- > 0 });
+    const n = Number(q.get('n') ?? 0);
+    if (n > 0 && h.cry) {
+      // Enough people for a good look at it.
+      for (const p of world.people.filter((p) => p.kind === 'recruit' && !p.belief).sort((a, b) => flat(a.pos, h.pos) - flat(b.pos, h.pos)).slice(0, Math.max(0, n - 1))) p.belief = { hero: 0, cry, until: world.t + 9, from: h.cry.shouter };
+    }
+  }
+  advance(Number(q.get('t') ?? 0));
+  if (q.has('yaw')) eye.yaw = Number(q.get('yaw'));
+  if (q.has('pitch')) eye.pitch = Number(q.get('pitch'));
+  const said = advance(DT);
+  window.stage = { advance, world, eye, show };
+  document.title = `ready ${said} ${Math.round(performance.now() - t0)}ms`;
+}

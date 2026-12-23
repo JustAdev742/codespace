@@ -52,8 +52,8 @@ export const tint = (name: Tint, lighter = 1): [number, number, number] => {
   return [c.r * lighter, c.g * lighter, c.b * lighter];
 };
 
-export const mixTint = (a: Tint, b: Tint, t: number): [number, number, number] => {
+export const mixTint = (a: Tint, b: Tint, t: number, lighter = 1): [number, number, number] => {
   const x = TINT[a];
   const y = TINT[b];
-  return [x.r + (y.r - x.r) * t, x.g + (y.g - x.g) * t, x.b + (y.b - x.b) * t];
+  return [(x.r + (y.r - x.r) * t) * lighter, (x.g + (y.g - x.g) * t) * lighter, (x.b + (y.b - x.b) * t) * lighter];
 };

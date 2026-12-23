@@ -1,0 +1,150 @@
+// The camera: five metres back, never through a wall, and always interested in who is looking at her.
+
+import { noise3 } from '../render/noise.ts';
+import { over } from '../sim/solids.ts';
+import type { Hero, World } from '../sim/types.ts';
+import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
+
+const BACK = 5;
+const HIGH = 1.36;
+export const FOV = 52;
+
+export class Eye {
+  yaw: number;
+  pitch = 0.17;
+  dist = BACK;
+  fov = FOV;
+  readonly at: Vec3 = { x: 0, y: 0, z: 0 };
+  readonly pos: Vec3 = { x: 0, y: 2, z: 5 };
+  readonly look: Vec3 = { x: 0, y: 1, z: 0 };
+  /** How sharp the picture is and where. */
+  focus = BACK;
+  private want = BACK;
+  private room = BACK;
+  private trauma = 0;
+  private t = 0;
+  private side = 0.34;
+  /** Seconds since the player last moved the camera themselves. */
+  private idle = 9;
+  private started = false;
+  /** An angle the story would like, and how much. */
+  private hint: { yaw: number; pull: number; left: number } | null = null;
+
+  constructor(yaw: number) {
+    this.yaw = yaw;
+  }
+
+  jolt(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  turn(dx: number, dy: number): void {
+    if (Math.abs(dx) + Math.abs(dy) > 1e-4) {
+      this.idle = 0;
+      this.hint = null;
+    }
+    this.yaw = wrap(this.yaw - dx);
+    this.pitch = clamp(this.pitch + dy, -0.32, 0.95);
+  }
+
+  /** Swings gently round until the witness, the hero and the thing behind her are all in the picture. */
+  frame(world: World, h: Hero, witness: Vec3, prop: { x: number; z: number } | null): void {
+    void world;
+    if (this.idle < 0.35) return;
+    const line = yawTo(witness, h.pos);
+    // From behind one shoulder of the line between them, on whichever side is nearer.
+    const a = wrap(line + 1.18);
+    const b = wrap(line - 1.18);
+    const c = Math.abs(wrap(a - this.yaw)) < Math.abs(wrap(b - this.yaw)) ? a : b;
+    void prop;
+    this.hint = { yaw: c, pull: 1.7, left: 1.5 };
+  }
+
+  update(world: World, h: Hero, p: Vec3, dt: number): void {
+    this.t += dt;
+    this.idle += dt;
+    const k = (rate: number): number => (this.started ? 1 - Math.exp(-dt * rate) : 1);
+    this.at.x += (p.x - this.at.x) * k(20);
+    this.at.z += (p.z - this.at.z) * k(20);
+    this.at.y += (p.y - this.at.y) * k(h.grounded ? 9 : 5);
+
+    if (this.hint) {
+      const d = wrap(this.hint.yaw - this.yaw);
+      this.yaw = wrap(this.yaw + clamp(d * this.hint.pull * dt, -1.5 * dt, 1.5 * dt));
+      this.hint.left -= dt;
+      if (this.hint.left <= 0) this.hint = null;
+    }
+
+    // Further back while something is true, so that the people believing it are in the picture.
+    let want = BACK;
+    let fov = FOV;
+    let side = 0.34;
+    if (h.ring?.phase === 'hold') want = 6;
+    if (h.cry) {
+      const since = world.t - h.cry.since;
+      const wide = { fire: 8.4, wings: 9.2, horns: 8.2, giant: 11.5, arms: 8, crows: 8.6 }[h.cry.id];
+      want = lerp(wide, wide - 1.3, smooth((since - 3) / 3));
+      side = 0.1;
+      fov = FOV + 2;
+    }
+    if (world.phase === 'word' || world.phase === 'after') {
+      const last = world.people.find((q) => q.state === 'beaten' || q.state === 'cold');
+      if (last && flat(last.pos, h.pos) < 7) want = 4.1;
+      side = 0.6;
+    }
+    if (h.state === 'down') want = 5.8;
+    this.want += (want - this.want) * k(want > this.want ? 4.6 : 1.7);
+    this.side += (side - this.side) * k(3);
+    this.fov += (fov - this.fov) * k(3);
+
+    const cp = Math.cos(this.pitch);
+    const f = forward(this.yaw);
+    const r = rightOf(this.yaw);
+    const tall = h.cry?.id === 'giant' ? 1.4 : 0;
+    this.look.x = this.at.x + r.x * this.side;
+    this.look.z = this.at.z + r.z * this.side;
+    this.look.y = this.at.y + HIGH + tall;
+    const bx = -f.x * cp;
+    const by = Math.sin(this.pitch);
+    const bz = -f.z * cp;
+    let free = this.want;
+    for (let d = 0.5; d <= this.want + 0.001; d += 0.14) {
+      if (this.solid(world, this.look.x + bx * d, this.look.y + by * d, this.look.z + bz * d)) {
+        free = Math.max(0.7, d - 0.24);
+        break;
+      }
+    }
+    this.room += (free - this.room) * (free < this.room ? k(30) : k(3.2));
+    this.dist = Math.min(this.room, this.want);
+    this.pos.x = this.look.x + bx * this.dist;
+    this.pos.y = this.look.y + by * this.dist;
+    this.pos.z = this.look.z + bz * this.dist;
+    const floor = world.ground(this.pos.x, this.pos.z) + 0.32;
+    if (this.pos.y < floor) this.pos.y = floor;
+
+    this.trauma = Math.max(0, this.trauma - dt * 1.9);
+    const s = this.trauma * this.trauma;
+    if (s > 0.0005) {
+      const n = (i: number): number => noise3(this.t * 17, i * 9.7, 3) * s;
+      this.pos.x += n(1) * 0.34;
+      this.pos.y += n(2) * 0.34;
+      this.look.x += n(3) * 0.3;
+      this.look.y += n(4) * 0.3;
+    }
+    this.focus = Math.hypot(this.pos.x - this.at.x, this.pos.y - this.at.y - 1, this.pos.z - this.at.z);
+    this.started = true;
+  }
+
+  private solid(world: World, x: number, y: number, z: number): boolean {
+    if (y < world.ground(x, z) + 0.28) return true;
+    // Round the outside runs a wall, and the fire is nowhere to put a camera.
+    const d = Math.hypot(x, z);
+    if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < world.ground(x, z) + 1.75) return true;
+    if (d < 1.5 && y < 3.2) return true;
+    for (const s of world.solids) {
+      if (s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2) continue;
+      if (over(s, x, z, 0.24)) return true;
+    }
+    return false;
+  }
+}
