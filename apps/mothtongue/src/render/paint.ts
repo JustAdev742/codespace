@@ -17,6 +17,8 @@ export const night = {
   uFire: { value: new THREE.Vector4(0, 1.2, 0, 1) },
   /** How far the colour has been squeezed out of things (being hurt, going down). */
   uDrain: { value: 0 },
+  /** Where she is. Nothing nearer the camera is allowed to hide her. */
+  uSeen: { value: new THREE.Vector4(0, 1, 0, 0) },
   /** How wide one dot of the screen is, a metre away. */
   uPixel: { value: 0.001 },
 };
@@ -38,6 +40,22 @@ vec3 throughAir(vec3 c, vec3 p, vec3 eye) {
   // Smoke near the fire catches its light.
   float warm = uFire.w * exp(-dot(p.xz - uFire.xz, p.xz - uFire.xz) * 0.006) * 0.05;
   return mix(c, haze + vec3(1.0, 0.45, 0.16) * warm, f);
+}
+`;
+
+/** How far a point is inside the tunnel between the camera and her: above nought, it is in the way. */
+export const TUNNEL = /* glsl */ `
+uniform vec4 uSeen;
+float inTheWay(vec3 p) {
+  if (uSeen.w < 0.5) return -1.0;
+  vec3 d = uSeen.xyz - cameraPosition;
+  float len = length(d);
+  d /= len;
+  float t = dot(p - cameraPosition, d);
+  float off = length(p - cameraPosition - d * t);
+  // Wide at the camera's end, closing up before it reaches her.
+  float wide = 0.62 * smoothstep(len - 0.75, len - 1.7, t);
+  return min(wide - off, wide > 0.0 ? 1.0 : -1.0) + smoothstep(0.75, 0.35, length(p - cameraPosition));
 }
 `;
 
@@ -89,8 +107,10 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: o.side ?? THREE.FrontSide });
   const bump = { value: o.bump ?? 1 };
   const boil = { value: o.boil ?? 0 };
+  /** How much of it the moths have had: for people who will stand in front of the camera. */
+  const worn = { value: 0 };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil }, o.uniforms ?? {});
+    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn }, o.uniforms ?? {});
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -169,9 +189,11 @@ varying vec3 vAy;
 varying vec4 vSpot;
 uniform float uTime;
 uniform float uBump;
+uniform float uWorn;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
+${o.ground ? '' : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
@@ -191,6 +213,14 @@ ${
 }`
             : 'Grain grain = grainAt(vRest * vSurf.x, normalize(vRestN), vLayer);'
         }
+${
+  o.ground
+    ? ''
+    : `{
+  float way = max(${o.key === 'puppet' ? '-1.0' : 'inTheWay(vSpot.xyz)'}, uWorn - 0.42);
+  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
+}`
+}
 // Nobody mixes the same colour twice.
 float mixed = texture(uStuff, vec3(vRest.xz * 0.31 * min(vSurf.x, 3.0) + vRest.y * vec2(0.17, 0.29) * min(vSurf.x, 3.0), ${LAYER.brush.toFixed(1)})).z;
 diffuseColor.rgb *= (0.66 + 0.62 * grain.hollow) * (0.8 + 0.42 * mixed);
@@ -206,7 +236,22 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
   normal = normalize(normal - uBump * faceDirection * (vAx * g.x + vAy * g.y + az * g.z));
 }`,
       )
-      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * vSpot.w;\n${o.tint ?? ''}`)
+      .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `totalEmissiveRadiance += diffuseColor.rgb * vSpot.w;
+${
+  o.ground
+    ? ''
+    : `{
+  // The sky finds the edge of everything, so that nobody is only a hole in the dark.
+  vec3 seenFrom = normalize(vViewPosition);
+  float rim = 1.0 - saturate(dot(normal, seenFrom));
+  float lift = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + 0.02) * vec3(0.2, 0.27, 0.5) * rim * rim * (0.35 + lift) * (0.4 + 0.6 * vSurf.w);
+}`
+}
+${o.tint ?? ''}`,
+      )
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `reflectedLight.indirectDiffuse *= vSurf.w * (0.75 + 0.25 * grain.hollow);
@@ -218,5 +263,6 @@ reflectedLight.directSpecular *= vSurf.w;`,
   const key = `paint${o.key ?? ''}`;
   m.customProgramCacheKey = () => key;
   m.userData.bump = bump;
+  m.userData.worn = worn;
   return m;
 }

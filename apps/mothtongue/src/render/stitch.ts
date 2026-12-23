@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
-import { AIR, night, paint } from './paint.ts';
+import { AIR, TUNNEL, night, paint } from './paint.ts';
 import { LAYER } from './textures.ts';
 
 export type Rgb = readonly [number, number, number];
@@ -55,7 +55,7 @@ function stitchGeometry(): THREE.InstancedBufferGeometry {
 }
 
 /** Shared light for thread: what the fire, the moon and the lantern do to floss. */
-const LIGHT = /* glsl */ `
+export const SATIN = /* glsl */ `
 uniform vec4 uHer;
 uniform vec3 uHerColor;
 vec3 satin(vec3 p, vec3 n, vec3 t, vec3 v, vec3 base, float sheen) {
@@ -95,6 +95,7 @@ attribute vec4 iBone;
 uniform float uCover[${PAST}];
 uniform float uScale;
 uniform float uGlow;
+uniform float uFly;
 uniform float uBoil;
 uniform float uPixel;
 centroid varying vec3 vCol;
@@ -103,7 +104,8 @@ varying float vLong;
 ${FLUTTER}
 ${BONES_GLSL}
 ${AIR}
-${LIGHT}
+${SATIN}
+${TUNNEL}
 float rand(float s) { return fract(sin(s * 91.17) * 43758.5453); }
 void main() {
   float ord = iDir.w;
@@ -140,6 +142,10 @@ void main() {
   vec3 n = normalize(mat3(m) * iNor.xyz);
   float grow = length(m[0].xyz);
   float w = iPos.w * uScale * grow;
+  if (inTheWay(p0) > 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   // Never thinner than the eye can follow.
   float dist = length(cameraPosition - p0);
   w = max(w, dist * uPixel * 1.35);
@@ -156,8 +162,8 @@ void main() {
   if (here) {
     // Going in: the thread arrives long and loose and is pulled tight.
     float slack = 1.0 - pull;
-    p += n * (arch * (high + slack * 0.42) + slack * t * 0.5);
-    p += (side * sin(t * 9.0 + seed * 20.0) * 0.12 + dir * t * 0.35) * slack;
+    p += n * (arch * (high + slack * 0.42 * uFly) + slack * t * 0.5 * uFly);
+    p += (side * sin(t * 9.0 + seed * 20.0) * 0.12 + dir * t * 0.35) * slack * uFly;
   } else {
     // Coming out: one end lets go first, and then the wind has it.
     float g = gone;
@@ -170,8 +176,8 @@ void main() {
     float curl = min(1.0, g * 3.0);
     vec3 wave = side * sin(t * 6.5 + uTime * 7.0 + a) + n * cos(t * 5.0 + uTime * 6.0 + a * 1.7);
     p += n * arch * high * (1.0 - curl);
-    p += n * free * 0.09 + drift * (0.75 + 0.5 * t) + dir * (t - 0.5) * curl * (0.16 + 0.14 * rand(seed + 2.0));
-    p += wave * curl * (0.03 + 0.055 * t);
+    p += n * free * 0.09 * uFly + drift * (0.75 + 0.5 * t) * mix(1.0, uFly, 0.6) + dir * (t - 0.5) * curl * (0.16 + 0.14 * rand(seed + 2.0)) * uFly;
+    p += wave * curl * (0.03 + 0.055 * t) * uFly;
     tan = normalize(mix(tan, dir + wave * 0.6, curl));
     side = normalize(cross(normalize(cameraPosition - p), tan));
     n = normalize(cross(tan, side));
@@ -265,6 +271,14 @@ varying float vSew;
 ${FLUTTER.replace('uniform float uTime;', '').replace('uniform vec3 uWind;', '')}
 `;
 
+/** A step that visits every place once and never two neighbours in a row. */
+function strideFor(n: number): number {
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  let s = Math.max(1, Math.floor(n * 0.618));
+  while (gcd(s, n) !== 1) s++;
+  return s;
+}
+
 /** A finished piece: thread, the cloth beneath it, and the cloth's shadow. */
 export class Embroidery {
   readonly group = new THREE.Group();
@@ -277,6 +291,8 @@ export class Embroidery {
   readonly glow = { value: 1 };
   /** Fattens or thins every thread at once. */
   readonly scale = { value: 1 };
+  /** How long its loose ends are. Small things have short ones. */
+  readonly fly = { value: 1 };
   private tick = 0;
   cover = 0;
   readonly count: number;
@@ -285,7 +301,13 @@ export class Embroidery {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
     const g = stitchGeometry();
-    const put = (name: string, a: number[], n: number): void => void g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(a), n));
+    // Dealt out like cards, so that the first third of them is a fair sample of the whole.
+    const deal = strideFor(p.count);
+    const put = (name: string, a: number[], n: number): void => {
+      const out = new Float32Array(a.length);
+      for (let i = 0; i < p.count; i++) for (let k = 0; k < n; k++) out[((i * deal) % p.count) * n + k] = a[i * n + k] as number;
+      g.setAttribute(name, new THREE.InstancedBufferAttribute(out, n));
+    };
     put('iPos', p.pos, 4);
     put('iDir', p.dir, 4);
     put('iNor', p.nor, 4);
@@ -305,9 +327,11 @@ export class Embroidery {
           uAirMoon: night.uAirMoon,
           uDrain: night.uDrain,
           uPixel: night.uPixel,
+          uSeen: night.uSeen,
           ...her,
           uLash: this.lash,
           uGlow: this.glow,
+          uFly: this.fly,
           uScale: this.scale,
           uCover: { value: this.past },
           uBones: { value: skeleton.boneTexture },
@@ -386,6 +410,37 @@ export class Embroidery {
     this.past[0] = this.cover;
     this.now.value = this.cover;
     this.group.visible = this.cover > 0.0005 || this.past.some((v) => v > 0.0005);
+  }
+
+  /** Moves it on to somebody else's bones. */
+  hang(skeleton: THREE.Skeleton): void {
+    if (!skeleton.boneTexture) skeleton.computeBoneTexture();
+    (this.thread.material.uniforms.uBones as THREE.IUniform).value = skeleton.boneTexture;
+    this.cloth.bind(skeleton, new THREE.Matrix4());
+    this.shade.bind(skeleton, new THREE.Matrix4());
+  }
+
+  /** Fewer, fatter stitches, for when it is only going to be seen small. */
+  sketch(share: number): void {
+    this.thread.geometry.instanceCount = Math.ceil(this.count * share);
+    this.scale.value = share < 1 ? 1 / Math.sqrt(share) : 1;
+  }
+
+  /** All of it, at once, for a picture. Call what comes back to put everything as it was. */
+  whole(share: number): () => void {
+    const past = this.past.slice();
+    const now = this.now.value;
+    const seen = this.group.visible;
+    this.past.fill(1);
+    this.now.value = 1;
+    this.group.visible = true;
+    this.sketch(share);
+    return () => {
+      this.past.set(past);
+      this.now.value = now;
+      this.group.visible = seen;
+      this.sketch(1);
+    };
   }
 
   clear(): void {

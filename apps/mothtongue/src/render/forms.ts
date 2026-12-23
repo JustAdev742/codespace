@@ -46,7 +46,7 @@ interface Leaf {
 }
 
 /** A feather, a flame, a thorn: something long with a middle and two edges. */
-function leaf(o: Pattern, l: Leaf): void {
+export function leaf(o: Pattern, l: Leaf): void {
   const cup = l.cup ?? 0;
   const at = (a: number, v: number): { p: P3; n: P3; t: P3; side: P3 } => {
     const s = l.spine(v);
@@ -160,7 +160,7 @@ interface Tube {
   thick?: number;
 }
 
-function tube(o: Pattern, t: Tube): void {
+export function tube(o: Pattern, t: Tube): void {
   const up = t.up ?? [0, 0, 1];
   const at = (a: number, v: number, off = 0): { p: P3; n: P3; t: P3 } => {
     const e = 0.02;
@@ -205,7 +205,7 @@ function tube(o: Pattern, t: Tube): void {
     }
 }
 
-const through = (pts: readonly P3[]): ((v: number) => P3) => {
+export const through = (pts: readonly P3[]): ((v: number) => P3) => {
   // Catmull-Rom, so that a few points make a branch.
   const n = pts.length - 1;
   return (v) => {
@@ -221,7 +221,7 @@ const through = (pts: readonly P3[]): ((v: number) => P3) => {
   };
 };
 
-const lengthOf = (f: (v: number) => P3, n = 24): number => {
+export const lengthOf = (f: (v: number) => P3, n = 24): number => {
   let l = 0;
   for (let i = 0; i < n; i++) {
     const d = sub(f((i + 1) / n), f(i / n));
@@ -231,7 +231,7 @@ const lengthOf = (f: (v: number) => P3, n = 24): number => {
 };
 
 /** A spine through some points, lying as flat as it can to `face`. */
-const spineOf = (pts: readonly P3[], face: P3): { spine: (v: number) => Spine; length: number } => {
+export const spineOf = (pts: readonly P3[], face: P3): { spine: (v: number) => Spine; length: number } => {
   const f = through(pts);
   return {
     length: lengthOf(f),

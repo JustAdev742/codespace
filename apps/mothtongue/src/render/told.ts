@@ -11,6 +11,7 @@ import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { ARM, ARMS, FLOCK, WING, antlers, arms, crowCloak, crowRuff, flames, giant, wings } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
+import { Rig } from './rig.ts';
 import { Embroidery, her, type Pattern } from './stitch.ts';
 
 const V = THREE.Vector3;
@@ -21,26 +22,6 @@ const UP = new V(0, 1, 0);
 
 const ramp = (t: number, a: number, b: number): number => smooth(clamp((t - a) / (b - a), 0, 1));
 const hump = (t: number, a: number, b: number): number => Math.sin(clamp((t - a) / (b - a), 0, 1) * Math.PI);
-
-/** Bones that hang on nothing: somebody has to say where each one is. */
-class Rig {
-  readonly bones: THREE.Bone[];
-  readonly skeleton: THREE.Skeleton;
-
-  constructor(joints: readonly P3[]) {
-    this.bones = joints.map(() => {
-      const b = new THREE.Bone();
-      b.matrixAutoUpdate = false;
-      b.matrixWorldAutoUpdate = false;
-      return b;
-    });
-    this.skeleton = new THREE.Skeleton(this.bones, joints.map((p) => new M().makeTranslation(-p[0], -p[1], -p[2])));
-  }
-
-  at(i: number): THREE.Matrix4 {
-    return (this.bones[i] as THREE.Bone).matrixWorld;
-  }
-}
 
 /** How much of a legend is sewn on for this much belief: a flicker, solid, magnificent. */
 const SEWN = [0, 0.3, 0.46, 0.64, 0.8, 0.86, 0.9, 0.93, 0.96, 0.98, 1] as const;
@@ -204,6 +185,30 @@ export class Told {
     if (this.worn === 'arms') this.many(h, dt, k);
     if (this.worn === 'crows') this.birds(h, dt);
     if (this.worn === 'giant') this.loom(world, h, dt, k);
+  }
+
+  /** Dresses her as one thing, whole, for as long as it takes to draw a picture of it. */
+  dress(world: World, h: Hero, cry: CryId | null): () => void {
+    const undo: (() => void)[] = [];
+    const body = this.body.mesh.visible;
+    this.body.mesh.visible = true;
+    undo.push(() => (this.body.mesh.visible = body));
+    for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][])
+      for (const e of list) {
+        if (id === cry) undo.push(e.whole(0.3));
+        else if (e.group.visible) {
+          e.group.visible = false;
+          undo.push(() => (e.group.visible = true));
+        }
+      }
+    if (cry === 'horns') this.horns(0.9);
+    if (cry === 'wings') this.spread(world, h, 1 / 12, 0.9);
+    if (cry === 'arms') this.many(h, 1 / 12, 0.9);
+    if (cry === 'crows') this.birds(h, 1 / 12);
+    if (cry === 'giant') this.loom(world, h, 1 / 6, 0.7);
+    return () => {
+      for (const f of undo) f();
+    };
   }
 
   private horns(k: number): void {

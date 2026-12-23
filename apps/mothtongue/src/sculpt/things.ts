@@ -1,6 +1,6 @@
 // Everything standing in the field, sculpted at its real size with its foot at the origin.
 
-import { hash, noise3 } from '../render/noise.ts';
+import { fbm3, hash, noise3 } from '../render/noise.ts';
 import { ball, blend, both, drum, egg, limb, lump, over, ring, rough, shapeHang as hang, slab, smax, within, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
@@ -387,6 +387,20 @@ export function lantern(): Lump[] {
   return l;
 }
 
+/** Two rings of bent ash and a brass screw, for holding cloth while it is worked. It faces +z. */
+export function hoop(): Lump[] {
+  const ash = timber('timberPale', 1.25);
+  const brass = metal('gold', 1.15);
+  return [
+    lump(rough(ring([0, 0, 0], 0.535, 0.535, 0.026, X), (x, y, z) => fbm3(x * 9, y * 9, z * 9, 2) * 0.005), 0, ash, 0.004),
+    lump(ring([0, 0, 0.022], 0.5, 0.5, 0.017, X), 0, timber('timber', 1.2), 0.004),
+    lump(slab([-0.034, 0.572, 0], [0.014, 0.034, 0.03], 0.008), 0, brass, 0.006),
+    lump(slab([0.034, 0.572, 0], [0.014, 0.034, 0.03], 0.008), 0, brass, 0.006),
+    lump(limb([-0.11, 0.585, 0], [0.085, 0.585, 0], 0.012, 0.012), 0, brass, 0.004),
+    lump(drum([0.115, 0.585, 0], 0.026, 0.026, 0.02, 0.006, [0, 0, Math.PI / 2]), 0, brass, 0.004),
+  ];
+}
+
 // ---------------------------------------------------------------- the rest of the country
 
 /** A tree made the way a toymaker would: wool rolled into balls on a stick. */
@@ -485,6 +499,7 @@ const ALL = {
   logs: { make: logs, cell: 0.055, box: 1.5 },
   brazier: { make: brazier, cell: 0.032, box: 1.4 },
   lantern: { make: lantern, cell: 0.021, box: 0.8 },
+  hoop: { make: hoop, cell: 0.017, box: 0.72 },
   tree0: { make: () => tree(0), cell: 0.4 },
   tree1: { make: () => tree(1), cell: 0.4 },
   tree2: { make: () => tree(2), cell: 0.4 },
@@ -502,7 +517,7 @@ const BOX = { min: [-5, -0.4, -2.4] as P3, max: [5, 6.6, 2.4] as P3 };
 export function thingOf(name: ThingName): { skin: Skinned; shade: Skinned } {
   const { make, cell, box }: Plan = ALL[name];
   const l = make();
-  const room = box === undefined ? BOX : { min: [-box, -Math.min(0.4, box), -box] as P3, max: [box, box, box] as P3 };
+  const room = box === undefined ? BOX : { min: [-box, -(name === 'hoop' ? box : Math.min(0.4, box)), -box] as P3, max: [box, box, box] as P3 };
   const skin = sculpt(l, { ...room, cell, melt: 0.008 }, empty());
   const shade = sculpt(l.filter((x) => !x.dab), { ...room, cell: Math.max(cell * 2, 0.055), plain: true, melt: 0.008 }, empty());
   return { skin, shade };

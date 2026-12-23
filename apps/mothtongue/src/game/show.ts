@@ -4,12 +4,16 @@ import * as THREE from 'three';
 import { FolkActor, HeroActor } from '../render/act.ts';
 import { night, paint } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
-import { FieldSet, SHADE_LAYER } from '../render/set.ts';
+import { Gold } from '../render/gold.ts';
+import { Hoop } from '../render/hoop.ts';
+import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
 import { Told } from '../render/told.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
+import { geometryOf } from '../sculpt/workshop.ts';
+import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import type { SimEvent, World } from '../sim/types.ts';
-import { lerp, wrap } from '../sim/vec.ts';
+import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
 import type { Eye } from './camera.ts';
 
 export interface Cast {
@@ -57,6 +61,8 @@ export class Show {
   readonly heroes: HeroActor[] = [];
   readonly folk: FolkActor[] = [];
   readonly told: Told[] = [];
+  readonly gold: Gold;
+  readonly hoop: Hoop;
   private readonly heroTrack: Track[] = [];
   private readonly folkTrack: Track[] = [];
   /** Draw calls and triangles in the last picture, shadows and all. */
@@ -79,8 +85,15 @@ export class Show {
     this.heroes.push(she);
     this.told.push(new Told(cast.hero, she.body, SHADE_LAYER));
     this.scene.add(...this.told.map((t) => t.group));
-    cast.folk.forEach((p, i) => this.folk.push(new FolkActor(p, clay, i, SHADE_LAYER)));
+    cast.folk.forEach((p, i) => this.folk.push(new FolkActor(p, paint({ key: 'puppet' }), i, SHADE_LAYER)));
     for (const a of [...this.heroes, ...this.folk]) this.scene.add(...a.body.parts);
+    // The crowd, and anything only the player can see, stay out of the pictures people have of her.
+    for (const f of this.folk) for (const m of f.body.parts) if (m !== f.body.shade) m.layers.set(GOLD_LAYER);
+    this.cam.layers.enable(GOLD_LAYER);
+    this.gold = new Gold(this.folk, this.heroes);
+    this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), clay));
+    this.scene.add(this.gold.group, this.hoop.group);
+    this.gold.warm();
   }
 
   resize(w: number, h: number): void {
@@ -117,6 +130,8 @@ export class Show {
   event(world: World, e: SimEvent): void {
     this.set.on(e);
     world.heroes.forEach((h, i) => this.told[i]?.event(world, h, e));
+    this.gold.event(world, e);
+    if (e.type === 'cry') this.hoop.burst();
     if (e.type === 'say') {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
       if (e.how === 'hero') this.heroes[-1 - e.who]?.face.say(e.text, loud);
@@ -134,6 +149,19 @@ export class Show {
     out.y = lerp(t.py, t.y, alpha);
     out.z = lerp(t.pz, t.z, alpha);
     return out;
+  }
+
+  /** Puts the camera where the eye is. */
+  look(eye: Eye): void {
+    const c = this.cam;
+    c.position.set(eye.pos.x, eye.pos.y, eye.pos.z);
+    c.lookAt(eye.look.x, eye.look.y, eye.look.z);
+    if (Math.abs(c.fov - eye.fov) > 0.01) {
+      c.fov = eye.fov;
+      c.updateProjectionMatrix();
+    }
+    c.updateMatrixWorld(true);
+    this.print.uniforms.uFocus.value = eye.focus;
   }
 
   /** Poses everybody. `dt` is real time; the world's own pace is applied where it belongs. */
@@ -176,20 +204,52 @@ export class Show {
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
     }
     this.set.update(world, dt, new THREE.Vector3());
+    const h = world.heroes[0];
+    this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
+    this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
+    this.gold.update(world, slow, dt, this.cam.position);
   }
 
-  draw(eye: Eye): void {
-    const c = this.cam;
-    c.position.set(eye.pos.x, eye.pos.y, eye.pos.z);
-    c.lookAt(eye.look.x, eye.look.y, eye.look.z);
-    if (Math.abs(c.fov - eye.fov) > 0.01) {
-      c.fov = eye.fov;
-      c.updateProjectionMatrix();
-    }
-    this.print.uniforms.uFocus.value = eye.focus;
-    night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;
-    for (const f of this.folk) if (f.body.shade.visible) f.body.show(true, f.body.pos.distanceTo(c.position));
+  /** Somebody standing between the camera and her gets holes in them. */
+  private wear(f: FolkActor, from: THREE.Vector3): void {
+    const at = f.body.pos;
+    const to = night.uSeen.value;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const len = Math.hypot(dx, dz);
+    const t = ((at.x - from.x) * dx + (at.z - from.z) * dz) / len;
+    const off = Math.abs((at.x - from.x) * dz - (at.z - from.z) * dx) / len;
+    const near = Math.hypot(at.x - from.x, at.z - from.z);
+    const want = near < 1.5 ? 1 : t > 0 && t < len - 0.7 ? 0.8 * smooth(clamp((0.95 - off) / 0.4, 0, 1)) : 0;
+    const w = (f.body.mesh.material as THREE.Material).userData.worn as { value: number };
+    w.value += (want - w.value) * 0.16;
+  }
+
+  /** The stitched picture wants taking again. */
+  private due = false;
+
+  private readonly spot = new THREE.Vector3();
+
+  draw(world: World): void {
     this.r.info.reset();
+    const h = world.heroes[0];
+    const told = this.told[0];
+    if (this.due && h && told) {
+      night.uPixel.value = (2 * Math.tan((this.hoop.cam.fov * Math.PI) / 360)) / 208;
+      night.uSeen.value.w = 0;
+      this.hoop.take(this.r, this.scene, world, h, told);
+      this.due = false;
+    }
+    const c = this.cam;
+    // Nothing comes between the camera and her: whatever tries has a hole worn in it.
+    const chest = this.heroes[0]?.body.joint(BONE.chest, this.spot);
+    if (chest) night.uSeen.value.set(chest.x, chest.y, chest.z, 1);
+    night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;
+    for (const f of this.folk) {
+      if (!f.body.shade.visible) continue;
+      f.body.show(true, f.body.pos.distanceTo(c.position));
+      this.wear(f, c.position);
+    }
     this.r.setRenderTarget(this.print.target);
     this.r.clear();
     this.r.render(this.scene, c);

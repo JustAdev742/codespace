@@ -52,16 +52,17 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
       if (e.type === 'slam') eye.jolt(0.8);
     }
     world.events.length = 0;
-    show.animate(world, DT, 1);
     if (bot) eye.yaw += Math.atan2(Math.sin(i.view - eye.yaw), Math.cos(i.view - eye.yaw)) * 0.2;
     eye.update(world, h, h.pos, DT);
+    show.look(eye);
+    show.animate(world, DT, 1);
   };
 
   let hold = 0;
   const advance = (seconds: number, draw = true): string => {
     for (let i = 0; i < Math.round(seconds / DT); i++) {
       hold--;
-      once(bot ? bot.play(percept(world, h), DT) : { ...idle(eye.yaw), ring: hold > 0 });
+      once(bot ? bot.play(percept(world, h), DT) : { ...idle(eye.yaw), ring: hold > 0, glimpse: q.has('glimpse') });
     }
     if (q.has('close')) {
       // A close-up: ?close=hero or a person's number, from this far away, this way round.
@@ -77,7 +78,10 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
         eye.fov = Number(q.get('fov') ?? 40);
       }
     }
-    if (draw) show.draw(eye);
+    if (draw) {
+      show.look(eye);
+      show.draw(world);
+    }
     return `${h.state} ${world.phase} t${world.t.toFixed(2)} cry ${h.cry?.id ?? '-'}×${h.cry?.strength ?? 0} calls ${show.stats.calls} tris ${show.stats.triangles}`;
   };
 
@@ -115,15 +119,19 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
       }
       once(idle(eye.yaw));
     }
-    hold = 5;
-    for (let i = 0; i < 90 && !h.cry; i++) once({ ...idle(eye.yaw), ring: hold-- > 0 });
+    // ?ring=0 leaves her standing on the knot, thinking about it.
+    const ring = q.get('ring') !== '0';
+    hold = ring ? 5 : 0;
+    for (let i = 0; i < (ring ? 90 : 40) && !h.cry; i++) once({ ...idle(eye.yaw), ring: hold-- > 0 });
     const n = Number(q.get('n') ?? 0);
     if (n > 0 && h.cry) {
       // Enough people for a good look at it.
       for (const p of world.people.filter((p) => p.kind === 'recruit' && !p.belief).sort((a, b) => flat(a.pos, h.pos) - flat(b.pos, h.pos)).slice(0, Math.max(0, n - 1))) p.belief = { hero: 0, cry, until: world.t + 9, from: h.cry.shouter };
     }
   }
+  // ?press=1 rings as soon as somebody starts watching.
   advance(Number(q.get('t') ?? 0));
+  if (q.has('press')) hold = 6;
   if (q.has('yaw')) eye.yaw = Number(q.get('yaw'));
   if (q.has('pitch')) eye.pitch = Number(q.get('pitch'));
   const said = advance(DT);

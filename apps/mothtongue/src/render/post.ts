@@ -136,7 +136,7 @@ void main() {
     c = mix(c, cloth, all);
   }
   float grain = hash(floor(vUv / uTexel * 0.75) + floor(uTime * 24.0) * 17.3) - 0.5;
-  c += grain * 0.012 * (1.0 - 0.5 * t);
+  c += grain * (0.0012 + 0.014 * t * (1.0 - t));
   c = max(c, vec3(0.0));
   c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   gl_FragColor = vec4(c, 1.0);

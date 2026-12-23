@@ -16,6 +16,8 @@ import { MOON_DIR, makeSky } from './sky.ts';
 
 /** Things that only throw shadows live on this layer. */
 export const SHADE_LAYER = 2;
+/** Things only the player can see: not in anybody's picture of her. */
+export const GOLD_LAYER = 1;
 
 interface Put {
   made: Made;
@@ -238,10 +240,14 @@ export class FieldSet {
       const z = p.z + back * (i % 3 === 0 ? -0.9 : 1);
       far.push({ made: made.cottage, x, y: landY(x, z) - 0.15, z, yaw: hash(i + 240) * 6.28, size: 1.0 + hash(i + 250) * 0.5 });
     }
-    g.add(...slices(far, 10, base, false));
+    const out = (list: THREE.Object3D[]): THREE.Object3D[] => {
+      for (const o of list) o.layers.set(GOLD_LAYER);
+      return list;
+    };
+    g.add(...out(slices(far, 10, base, false)));
 
     const clear = (x: number, z: number): boolean => !solids.some((s) => (s.r > 0 ? Math.hypot(x - s.x, z - s.z) < s.r * (s.id === 'boughs' ? 0.4 : 1) + 0.12 : Math.hypot(x - s.x, z - s.z) < Math.min(s.hx, 1.2) + 0.2));
-    g.add(...makeLand(), makeRiver(), makeSky(), ...makeTufts(clear));
+    g.add(...makeLand(), makeRiver(), makeSky(), ...out(makeTufts(clear)));
 
     // Hay that can burn.
     this.hay = pair(geometryOf(made.hay.skin), geometryOf(made.hay.shade), paint({ ...CHAR, key: 'hay', uniforms: { uChar: this.hayChar } }));
@@ -353,7 +359,7 @@ export class FieldSet {
     g.add(this.flames.mesh);
     this.embers = motes({ count: 90, life: 3.4, rise: 1.7, spread: 0.7, size: 0.026, color: new THREE.Color(9, 3.2, 0.7) }, new THREE.Vector3(0, 1.1, 0));
     this.smoke = motes({ count: 26, life: 6, rise: 1.15, spread: 0.4, size: 0.95, color: new THREE.Color('#1b1b26'), smoke: true }, new THREE.Vector3(0, 2.2, 0));
-    g.add(this.embers, this.smoke);
+    g.add(...out([this.embers, this.smoke]));
   }
 
   private shadows(l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight, size: number, bias: number, normalBias: number): void {
