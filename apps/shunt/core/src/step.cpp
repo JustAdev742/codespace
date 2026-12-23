@@ -8,6 +8,8 @@
 namespace sh {
 
 namespace {
+// Hub bearings and pads that rub on the disc: 1 to 5 N m on a car's wheel whose brakes hold 1500 to 3000 N m.
+constexpr float kHubDrag = 0.0012f;
 m3 worldInertia(const m3& R, const m3& I) { return R * I * transpose(R); }
 }  // namespace
 
@@ -127,7 +129,7 @@ void Vehicle::beginTires(const World& w) {
     tireContact(td, tire[i], t, w, soupOf(i), S.origin, tw[i]);
     tirePredict(td, tire[i], t, S.pt.w[i], tw[i]);
     wl[i].T0 = tw[i].spinTorque; wl[i].dT = tw[i].dTdw; wl[i].roll = tw[i].rollRes; wl[i].J = W.J;
-    wl[i].brake = carrierLoose(W.carrier) ? 0.0f : dr.brake[i] * W.brakeMax + dr.handbrake * W.handbrakeMax;   // a corner that is torn out has lost its hose too
+    wl[i].brake = kHubDrag * W.brakeMax + (carrierLoose(W.carrier) ? 0.0f : dr.brake[i] * W.brakeMax + dr.handbrake * W.handbrakeMax);   // a corner that is torn out has lost its hose too
     wk.w0[i] = S.pt.w[i];
   }
 
@@ -139,7 +141,8 @@ void Vehicle::beginTires(const World& w) {
     quat q; v3 spin; spinAt(a, q, spin); frame[i] = tomat(q); H.rate[i] = tmul(frame[i], spin); seat[i] = a.body >= 0 ? a.body : a.node >= 0 ? nodeBlk[a.node] : clBlk[0];
   }
   // A brake holds its wheel far harder than a light carrier could follow within a step, so it goes by the turning of the chassis.
-  for (int i = 0; i < nw; ++i) H.hub[i] = dot(wk.CP[0].w, wk.axis[i]);
+  // On a corner that came off only the bearing drags.
+  for (int i = 0; i < nw; ++i) { const int c = M.wheels[i].carrier; H.hub[i] = dot(carrierLoose(c) ? wk.P[c].w : wk.CP[0].w, wk.axis[i]); }
   M.power.step(S.pt, pc, wl, dt, maxf(dot(wk.fwd, wk.CP[0].v), 0.0f), w.ambientC, H, wk.power, &loss);
   S.led.engine += (double)wk.power * dt; S.led.brake += loss;
   for (int i = 0; i < seats; ++i) addWrench(seat[i], {0, 0, 0}, frame[i] * H.torque[i]);
@@ -195,14 +198,14 @@ void Vehicle::finish(const World& w) {
     nodesAdvance(dt); if (nLive) beamFinish(dt);
     for (int i = 0; i < M.carriers.n; ++i) { const CarrierDef& c = M.carriers[i]; advance(carrier[i], sys.x[i], wk.IK[i], mdiag(c.inertia.x, c.inertia.y, c.inertia.z), i); }
   }
-  finishTires(w); scrape(); tearSuspension(); damage(dt);
+  finishTires(w); scrape(); rubJoints(); tearSuspension(); damage(dt);
 
   Telemetry& T = S.tel; S.accel = (B0.v - before) * (1 / dt);
   const v3 g = tmul(wk.CP[0].R, S.accel - w.gravity); const float lp = minf(dt * 60, 1.0f);
   T.ax += (g.x - T.ax) * lp; T.ay += (g.y - T.ay) * lp; T.az += (g.z - T.az) * lp; T.power = wk.power;
   float rack = 0; for (int a = 0; a < M.steerAxles; ++a) rack += S.rackForce[a];
   T.steerTorque = rack * M.steer[0].lockTravel / (M.driver.steerLock * M.driver.steerRatio);
-  S.time += dt;
+  S.time += dt; watchRest();
 
   // Keep the float coordinates small: move the origin in whole metres.
   if (len2(B0.p) > 32 * 32) {

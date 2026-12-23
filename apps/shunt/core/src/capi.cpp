@@ -52,12 +52,12 @@ sh_world* sh_world_create(const sh_world_desc* d) {
   return w;
 }
 void sh_world_destroy(sh_world* w) { if (!w) return; Allocator al = w->al; destroy(al, w->sim); destroy(al, w); }
-void sh_world_set_gravity(sh_world* w, float x, float y, float z) { w->sim->world.gravity = {x, y, z}; }
+void sh_world_set_gravity(sh_world* w, float x, float y, float z) { World& W = w->sim->world; W.changed |= W.gravity.x != x || W.gravity.y != y || W.gravity.z != z; W.gravity = {x, y, z}; }
 void sh_world_set_air(sh_world* w, float x, float y, float z, float density, float t) { World& W = w->sim->world; W.wind = {x, y, z}; W.airDensity = density; W.ambientC = t; }
 
 static_assert(sizeof(sh_surface) == sizeof(Surface) && (int)SH_USER_SURFACE == (int)kRumble + 1 && (int)SH_SURFACE_COUNT == (int)kSurfaceCount);
 int sh_world_get_surface(const sh_world* w, int id, sh_surface* o) { if (id < 0 || id >= kSurfaceCount) return 0; std::memcpy(o, &w->sim->world.surfaces[id], sizeof *o); return 1; }
-int sh_world_set_surface(sh_world* w, int id, const sh_surface* in) { if (id < 0 || id >= kSurfaceCount) return 0; std::memcpy((void*)&w->sim->world.surfaces[id], in, sizeof *in); return 1; }
+int sh_world_set_surface(sh_world* w, int id, const sh_surface* in) { if (id < 0 || id >= kSurfaceCount) return 0; std::memcpy((void*)&w->sim->world.surfaces[id], in, sizeof *in); w->sim->world.changed = true; return 1; }
 
 int sh_world_add_mesh(sh_world* w, const double o[3], const float* v, int nv, const int32_t* idx, int nt, const uint8_t* s, int def) {
   if (!v || !idx || nv < 3 || nt < 1) return -1;
@@ -82,9 +82,12 @@ int sh_world_add_body(sh_world* w, const sh_body_desc* d) {
   return w->sim->world.addBody(b);
 }
 static Body* bodyOf(sh_world* w, int id) { auto& B = w->sim->world.bodies; return id >= 0 && id < B.n && B[id].alive ? &B[id] : nullptr; }
-void sh_world_remove_body(sh_world* w, int id) { if (Body* b = bodyOf(w, id)) b->alive = 0; }
+void sh_world_remove_body(sh_world* w, int id) { if (Body* b = bodyOf(w, id)) { b->alive = 0; b->stirred = 1; } }
 void sh_world_set_body(sh_world* w, int id, const double p[3], const float q[4], const float v[3], const float a[3]) {
-  if (Body* b = bodyOf(w, id)) { b->pos = D(p); b->rot = Q(q); b->vel = V(v); b->ang = V(a); }
+  if (Body* b = bodyOf(w, id)) {
+    const d3 was = b->pos; const quat r = b->rot; b->pos = D(p); b->rot = Q(q); b->vel = V(v); b->ang = V(a);
+    if (len2(tof(b->pos - was)) > 1e-10f || absf(r.x * b->rot.x + r.y * b->rot.y + r.z * b->rot.z + r.w * b->rot.w) < 1 - 1e-6f) b->stirred = 1;
+  }
 }
 void sh_world_take_body_impulse(sh_world* w, int id, float i[3], float a[3]) {
   out(i, {0, 0, 0}); out(a, {0, 0, 0});
@@ -174,6 +177,7 @@ void sh_vehicle_get_state(const sh_world* w, int id, sh_vehicle_state* o) {
   o->coolant_temp = s.pt.eng.coolant; o->engine_health = s.pt.eng.health; o->battery = s.pt.soc; o->gear = s.pt.gear;
   o->abs_active = s.drv.absActive; o->traction_active = s.drv.tcActive; o->stability_active = s.drv.escActive; o->engine_running = s.pt.eng.running > 0;
   o->shape = s.shape; o->moving_parts = v->nAwake > 0; for (int c = 1; c < kMaxClusters; ++c) o->moving_parts |= s.cl[c].alive;
+  o->asleep = s.asleep != 0; if (s.asleep) o->moving_parts = 0;
   o->contact_force = T.contactForce; out(o->contact_point, tof(s.origin + T.contactPoint - p));
   o->wheels = m.wheels.n;
   for (int i = 0; i < m.wheels.n; ++i) {

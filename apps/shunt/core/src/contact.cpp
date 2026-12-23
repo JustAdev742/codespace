@@ -108,7 +108,7 @@ void Vehicle::placeSkin() {
   // Box around the whole car, wheels included.
   const v3 half = (m->boundsHi - m->boundsLo) * 0.5f, c = wk.CP[0].p + R * ((m->boundsHi + m->boundsLo) * 0.5f - s->cl[0].ref), f = wk.fwd, l = wk.left, u = wk.up;
   const v3 e{absf(f.x) * half.x + absf(l.x) * half.y + absf(u.x) * half.z, absf(f.y) * half.x + absf(l.y) * half.y + absf(u.y) * half.z, absf(f.z) * half.x + absf(l.z) * half.y + absf(u.z) * half.z};
-  boxLo = vmin(lo, c - e); boxHi = vmax(hi, c + e);
+  s->boxLo = vmin(lo, c - e); s->boxHi = vmax(hi, c + e);
 }
 
 // The bodies that carry skin point i at p, and its velocity.
@@ -245,8 +245,8 @@ void Vehicle::touchWheels(const World& w) {
 
 bool carsNear(const Vehicle& a, const Vehicle& b) {
   const v3 shift = tof(b.s->origin - a.s->origin); const float pad = 0.05f + 3 * a.wk.dt * len(b.s->chassis().v - a.s->chassis().v);
-  const v3 lo = b.boxLo + shift, hi = b.boxHi + shift;
-  return a.boxLo.x - pad < hi.x && a.boxHi.x + pad > lo.x && a.boxLo.y - pad < hi.y && a.boxHi.y + pad > lo.y && a.boxLo.z - pad < hi.z && a.boxHi.z + pad > lo.z;
+  const v3 lo = b.s->boxLo + shift, hi = b.s->boxHi + shift;
+  return a.s->boxLo.x - pad < hi.x && a.s->boxHi.x + pad > lo.x && a.s->boxLo.y - pad < hi.y && a.s->boxHi.y + pad > lo.y && a.s->boxLo.z - pad < hi.z && a.s->boxHi.z + pad > lo.z;
 }
 
 // The bodies that carry triangle t at p (seen from this car's origin), and their velocity there. With more than fit, the
@@ -270,7 +270,7 @@ struct Overlap {
   v3 shift, lo, hi, rel;                       // from b's origin to a's; bounds; velocity of a relative to b
   Overlap(const Vehicle& a, const Vehicle& b) {
     shift = tof(b.s->origin - a.s->origin); rel = a.s->chassis().v - b.s->chassis().v; const float pad = 0.05f + 3 * a.wk.dt * len(rel);
-    lo = vmax(a.boxLo, b.boxLo + shift) - v3{pad, pad, pad}; hi = vmin(a.boxHi, b.boxHi + shift) + v3{pad, pad, pad};
+    lo = vmax(a.s->boxLo, b.s->boxLo + shift) - v3{pad, pad, pad}; hi = vmin(a.s->boxHi, b.s->boxHi + shift) + v3{pad, pad, pad};
   }
   bool holds(v3 p) const { return p.x > lo.x && p.x < hi.x && p.y > lo.y && p.y < hi.y && p.z > lo.z && p.z < hi.z; }
   bool meets(v3 l, v3 h) const { return l.x < hi.x && h.x > lo.x && l.y < hi.y && h.y > lo.y && l.z < hi.z && h.z > lo.z; }

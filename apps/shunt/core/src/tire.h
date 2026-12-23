@@ -114,5 +114,6 @@ void tireFinish(const TireDef&, TireState&, const TireInput&, float omega, TireW
 // Phase 4: after the vehicle solve. dv is (solved mid-step velocity - predicted) at the hub;
 // folds that extra motion into the tread, then updates heat, wear and pressure.
 void tireCommit(const TireDef&, TireState&, const TireInput&, const World&, v3 dv, TireWork&);
+void tireRest(const TireDef&, TireState&, const World&, float dt, bool onGround);
 
 }  // namespace sh

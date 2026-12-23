@@ -61,7 +61,7 @@ static void buildBvh(Mesh& m, int node, int first, int count, int depth) {
   buildBvh(m, left + 1, i, count - nl, depth + 1);
 }
 
-int World::addMesh(d3 origin, const float* v, int nv, const int32_t* ix, int nt, const uint8_t* sf, int def) {
+int World::addMesh(d3 origin, const float* v, int nv, const int32_t* ix, int nt, const uint8_t* sf, int def) { changed = true;
   Mesh* m = create<Mesh>(al);
   m->origin = origin; m->verts.al = &al; m->idx.al = &al; m->surf.al = &al; m->nodes.al = &al;
   m->verts.resize(nv); for (int i = 0; i < nv; ++i) m->verts[i] = {v[3 * i], v[3 * i + 1], v[3 * i + 2]};
@@ -73,7 +73,7 @@ int World::addMesh(d3 origin, const float* v, int nv, const int32_t* ix, int nt,
   return meshes.n - 1;
 }
 
-int World::addField(d3 origin, int nx, int ny, float cell, const float* h, const uint8_t* sf, int def) {
+int World::addField(d3 origin, int nx, int ny, float cell, const float* h, const uint8_t* sf, int def) { changed = true;
   Heightfield* f = create<Heightfield>(al);
   f->origin = origin; f->nx = nx; f->ny = ny; f->cell = cell; f->h.al = &al; f->surf.al = &al;
   f->h.resize(nx * ny); f->hmin = 1e30f; f->hmax = -1e30f;

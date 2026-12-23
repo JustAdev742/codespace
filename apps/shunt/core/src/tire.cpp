@@ -380,6 +380,27 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
   o.slideW = slideW;
 }
 
+// Three nodes: tread surface (per rib), carcass, gas. Sliding heats the surface,
+// hysteresis heats the carcass, air and road cool the surface.
+static void tireHeat(const TireDef& d, TireState& s, const World& w, float speed, float hyst, float dt, const TireWork& o) {
+  float cool = 8 + 3.2f * std::sqrt(speed) + 0.35f * speed;
+  float amb = w.ambientC, area = 2 * kPi * d.R0 * d.width / 3;
+  for (int r = 0; r < 3; ++r) {
+    const RibContact& c = o.rib[r];
+    float share = c.on && o.Fz > 1 ? c.load / o.Fz : 0;
+    float road = c.on ? 180.0f * 2 * c.a * d.width / 3 * 6 : 0;
+    float wetCool = c.on ? w.surfaces[c.surface].wet * 6e5f * minf(speed * 0.1f, 1.0f) * area : 0;
+    float q = 0.55f * o.slideW * share + 0.25f * hyst * share
+            - (cool * area + wetCool) * (s.Tsurf[r] - amb) - road * (s.Tsurf[r] - (amb + 8)) - 38.0f * (s.Tsurf[r] - s.Tcore);
+    s.Tsurf[r] += q * dt / (d.mass * 45.0f);                 // thin outer layer of rubber
+    s.wear[r] += o.slideW * share * dt * d.wearRate * (1 + maxf(s.Tsurf[r] - 120, 0.0f) * 0.02f);
+  }
+  float Tm = (s.Tsurf[0] + s.Tsurf[1] + s.Tsurf[2]) * (1.0f / 3);
+  float qc = 0.75f * hyst + 114.0f * (Tm - s.Tcore) - (2 + 0.3f * speed) * 0.35f * (s.Tcore - amb) - 9.0f * (s.Tcore - s.Tgas);
+  s.Tcore += qc * dt / (d.mass * 1100.0f);
+  s.Tgas += 9.0f * (s.Tcore - s.Tgas) * dt / 320.0f;
+}
+
 void tireCommit(const TireDef& d, TireState& s, const TireInput& in, const World& w, v3 dv, TireWork& o) {
   const float dt = in.dt;
   if (o.contact) {
@@ -405,26 +426,7 @@ void tireCommit(const TireDef& d, TireState& s, const TireInput& in, const World
     }
   }
   s.slipSpeed = std::sqrt(sq(o.slip[0]) + sq(o.slip[1]));
-  // ---- heat -------------------------------------------------------------------
-  // Three nodes: tread surface (per rib), carcass, gas. Sliding heats the surface,
-  // hysteresis heats the carcass, air and road cool the surface.
-  float speed = len(in.vel), cool = 8 + 3.2f * std::sqrt(speed) + 0.35f * speed;
-  float amb = w.ambientC, area = 2 * kPi * d.R0 * d.width / 3;
-  float hyst = o.rollRes * absf(o.omega);
-  for (int r = 0; r < 3; ++r) {
-    const RibContact& c = o.rib[r];
-    float share = c.on && o.Fz > 1 ? c.load / o.Fz : 0;
-    float road = c.on ? 180.0f * 2 * c.a * d.width / 3 * 6 : 0;
-    float wetCool = c.on ? w.surfaces[c.surface].wet * 6e5f * minf(speed * 0.1f, 1.0f) * area : 0;
-    float q = 0.55f * o.slideW * share + 0.25f * hyst * share
-            - (cool * area + wetCool) * (s.Tsurf[r] - amb) - road * (s.Tsurf[r] - (amb + 8)) - 38.0f * (s.Tsurf[r] - s.Tcore);
-    s.Tsurf[r] += q * dt / (d.mass * 45.0f);                 // thin outer layer of rubber
-    s.wear[r] += o.slideW * share * dt * d.wearRate * (1 + maxf(s.Tsurf[r] - 120, 0.0f) * 0.02f);
-  }
-  float Tm = (s.Tsurf[0] + s.Tsurf[1] + s.Tsurf[2]) * (1.0f / 3);
-  float qc = 0.75f * hyst + 114.0f * (Tm - s.Tcore) - (2 + 0.3f * speed) * 0.35f * (s.Tcore - amb) - 9.0f * (s.Tcore - s.Tgas);
-  s.Tcore += qc * dt / (d.mass * 1100.0f);
-  s.Tgas += 9.0f * (s.Tcore - s.Tgas) * dt / 320.0f;
+  const float speed = len(in.vel); tireHeat(d, s, w, speed, o.rollRes * absf(o.omega), dt, o);
   // ---- air, rim, bead -------------------------------------------------------------
   if (s.leak > 0) s.air = maxf(s.air - s.leak * dt * s.air - s.leak * dt * 0.02f, 0.0f);
   if (s.flags & kRimContact) {
@@ -438,6 +440,11 @@ void tireCommit(const TireDef& d, TireState& s, const TireInput& in, const World
   for (int r = 0; r < 3; ++r) if (s.wear[r] > d.tread + 0.002f && !(s.flags & kPuncture)) { s.flags |= kPuncture; s.leak = 3.0f; }
   // A flat tire pushed sideways hard rolls off its bead.
   if (s.air < 0.25f && absf(o.Fy) > 0.55f * o.Fz && o.Fz > 1500 && speed > 4) s.flags |= kDebeaded;
+}
+
+// A wheel that stands still: it only cools, on a patch of the usual length.
+void tireRest(const TireDef& d, TireState& s, const World& w, float dt, bool onGround) {
+  TireWork o{}; for (RibContact& c : o.rib) { c.on = onGround; c.a = 0.06f; c.load = 1; } o.Fz = 3; tireHeat(d, s, w, 0, 0, dt, o);
 }
 
 }  // namespace sh

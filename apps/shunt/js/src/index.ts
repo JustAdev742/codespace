@@ -273,6 +273,8 @@ export class Vehicle {
   shape = 0;
   /** Parts of the body are moving on their own at the moment. */
   movingParts = false;
+  /** At rest and not simulated until something touches or drives it. */
+  asleep = false;
   readonly wheels: WheelState[] = [];
 
   /** @internal */ constructor(private readonly w: World, /** @internal */ readonly id: number, private readonly type: number, readonly info: VehicleInfo) {
@@ -322,7 +324,7 @@ export class Vehicle {
     this.steer = f(S.steer); this.steeringTorque = f(S.steering_torque); this.engineSpeed = f(S.engine_speed); this.engineTorque = f(S.engine_torque); this.enginePower = f(S.engine_power);
     this.throttle = f(S.throttle); this.brake = f(S.brake); this.clutch = f(S.clutch); this.boost = f(S.boost); this.coolantTemp = f(S.coolant_temp); this.engineHealth = f(S.engine_health); this.battery = f(S.battery);
     this.gear = n(S.gear); this.absActive = !!n(S.abs_active); this.tractionActive = !!n(S.traction_active); this.stabilityActive = !!n(S.stability_active); this.engineRunning = !!n(S.engine_running);
-    this.contactForce = f(S.contact_force); vec(this.contactPoint, p + S.contact_point); this.contactPoint.x += this.position.x; this.contactPoint.y += this.position.y; this.contactPoint.z += this.position.z; this.shape = n(S.shape) >>> 0; this.movingParts = !!n(S.moving_parts);
+    this.contactForce = f(S.contact_force); vec(this.contactPoint, p + S.contact_point); this.contactPoint.x += this.position.x; this.contactPoint.y += this.position.y; this.contactPoint.z += this.position.z; this.shape = n(S.shape) >>> 0; this.movingParts = !!n(S.moving_parts); this.asleep = !!n(S.asleep);
     for (let i = 0; i < this.wheels.length; ++i) {
       const k = this.wheels[i], b = p + S.wheel + i * Wheel.size, g = (o: number) => F[(b + o) >> 2], u = (o: number) => I[(b + o) >> 2], e = (b + Wheel.pose) >> 3, r = (b + Wheel.pose + 24) >> 2;
       fr.fromCore(k.position, D[e], D[e + 1], D[e + 2]); fr.quatFromCore(k.rotation, F[r], F[r + 1], F[r + 2], F[r + 3]);

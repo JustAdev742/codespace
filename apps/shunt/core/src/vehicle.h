@@ -134,6 +134,9 @@ struct VehicleState {                                      // one memcpy-able bl
   uint32_t loose, slack;                                   // bit per wheel carrier that has come off, and per anti-roll bar that has lost a drop link
   int32_t presses; MemberPress press[kMaxPresses];         // see carsForce() in impact.cpp
   double crashEnergy;                                      // energy absorbed by bending and breaking so far [J]
+  v3 boxLo, boxHi;                                         // bounds of the whole car in the last step
+  float quiet; Controls held; int32_t asleep;              // how long nothing has moved [s]; the controls meanwhile; whether the car sleeps
+  WheelLoad ground[kMaxWheels];                            // what the tires asked of the driveline when it was last awake
   BodyState& chassis() { return cl[0].b; }
   const BodyState& chassis() const { return cl[0].b; }
 };
@@ -207,7 +210,7 @@ struct Vehicle {
   struct Stress { float s[6], rate[6]; };
   Array<NodeMid> mid; Array<int16_t> touched; int nTouched = 0; Array<BeamEval> evals; Array<Stress> assumed;
   Array<Block6> A0; Array<Vec6> b0, y0, dy; int newton = 0;   // Newton iterations in the last step
-  Array<float> sk[3], sp[4], skBest, skGap, skGap2; Array<int16_t> skTri, skTri2; v3 liveLo, liveHi, boxLo, boxHi;   // bounds of awake structure, and of the whole car
+  Array<float> sk[3], sp[4], skBest, skGap, skGap2; Array<int16_t> skTri, skTri2; v3 liveLo, liveHi;   // bounds of awake structure
   Array<SuspRow> ap; Array<Contact> con; Array<CarContact> bumps;   // bumps: contacts with cars that come later in the group
   struct Pose { v3 p; quat q; m3 R; v3 v, w; };            // a body in the middle of the step
   struct Body3 { v3 p, v, w; int blk; };                   // the equation block that carries something
@@ -236,6 +239,7 @@ struct Vehicle {
   struct Lump { float mass, load; }; Array<Lump> lump; void scrape();     // strayPt: nodes, and skin points as -1 - i, that belong to such clusters
   Controls controls; Assists assists;
   v3 pushF{0, 0, 0}, pushT{0, 0, 0};                       // force and torque the host applies to the chassis at its centre of mass [N], [N m]
+  bool sleepless = false;                                  // never sleeps (tests)
   static constexpr int kMaxPush = 96;
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
@@ -266,10 +270,12 @@ struct Vehicle {
   void addWrench(int b, v3 f, v3 t);
   Body3 bodyOf(int node) const; v3 nodeAt(int node) const; Joint onNode(int node, v3 X) const; Joint jointAt(const Attach& a) const; void spinAt(const Attach& a, quat& q, v3& w) const; m3 axesAt(const Attach& a) const;
   // Suspension (suspension.cpp).
-  void beginSuspension(); void finishSuspension(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); double suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
+  void beginSuspension(); void finishSuspension(); void giveWay(SuspRow& a, float by, double work); void relaxSuspension(); void tearSuspension(); void rubJoints(); double suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
   void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
   bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
   // Consequences (damage.cpp).
+  // Rest (rest.cpp).
+  void watchRest(); bool mayRest(); void fallAsleep(); void doze(const World& w, float dt);
   void damage(float dt); int panelState(int panel) const; AirLoad airLoad(bool now) const; v3 hungPoint(const int16_t* node, const float* w, v3 X) const;
   // Contacts (contact.cpp).
   void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();

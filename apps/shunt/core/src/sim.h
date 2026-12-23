@@ -35,7 +35,7 @@ struct Sim {
   void keep(Slot& s) const;                                 // and makes it the previous one
   bool deform(int id, Fit& fit, float t) const;             // poses a render mesh; t: between the previous and the current moment
   void place(int id, d3 p, quat q, v3 v);
-  void stepOnce(bool first = true, bool last = true); int groupCars();   // first, last: ends of the interval that poses are interpolated over
+  void stepOnce(bool first = true, bool last = true); int groupCars(); void rouse();   // first, last: ends of the interval that poses are interpolated over
   int advance(float frame);
   uint64_t hash() const;
   size_t snapshotSize() const;

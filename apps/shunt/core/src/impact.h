@@ -24,6 +24,7 @@ struct BeamBatch {
   f4 ka, kt, ya, yb, yc, za, zb, zc;           // stiffness
   f4 k0, beta;                                 // axial stiffness of the member before it folded shut; axial damping over stiffness [s]
   f4 Nt, Nc, wT, wYa, wYb, wZa, wZb;           // axial strength in tension and while folding; for the rest 1 / capacity^2
+  f4 jA, jB;                                   // inverse inertia of the bodies at its ends
   f4 stop;                                     // force that takes 1 m/s off the closing speed of its ends in one substep [N s/m]
   f4 work, heat; f4v3 f; f4 s[6], damp[6], rate[6], flow[6];    // energy taken by flow and by damping, sum of forces; last stress and its damping part, last rate and flow
 };

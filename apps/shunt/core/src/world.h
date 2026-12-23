@@ -69,6 +69,7 @@ struct Body {
   // pose set by the host, advanced within a frame by its velocity
   d3 pos; quat rot; v3 vel, ang;
   v3 impulse, angImpulse;   // accumulated reaction since last read, world frame
+  int32_t stirred = 1;      // the host moved it since the last step
 };
 
 struct RayHit { float t; v3 n; int surface; int body; };
@@ -78,6 +79,7 @@ struct World {
   Array<Mesh*> meshes;
   Array<Heightfield*> fields;
   Array<Body> bodies;
+  bool changed = true;      // ground, gravity or surfaces are not what they were in the last step
   Surface surfaces[kSurfaceCount];
   v3 gravity{0, 0, -kGravity};
   v3 wind{0, 0, 0};

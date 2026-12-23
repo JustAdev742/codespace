@@ -55,6 +55,14 @@ constexpr float kThinnest = 0.01f;             // a member is never crushed to l
 constexpr float kBlockSpring = 0.25f, kBlockDamper = 0.35f;      // of a block, over what would stop its ends within a substep
 SH_INLINE f4 sq4(f4 a) { return a * a; }
 
+// A short member resists its ends moving sideways with 12 EI / L^3, more than an explicit step can follow once it has folded up.
+// The share of the bending stiffness it may keep for (w h)^2 < 1, or for no more than it had in full length.
+// iR, iR0: 1 / length now and unfolded, soft: share left so far, iM: inverse mass of both ends.
+SH_INLINE f4 bendRoom(f4 ya, f4 yb, f4 yc, f4 za, f4 zb, f4 zc, f4 soft, f4 iR, f4 iR0, f4 iM, f4 jA, f4 jB, float h) {
+  const f4 side = max4(ya + yb + yc + yc, za + zb + zc + zc) * iM, turn = max4(ya, za) * jA + max4(yb, zb) * jB, most = max4(splat(1 / (h * h)), (side * iR0 * iR0 + turn) / soft);
+  return min4(splat(1), most / max4(side * iR * iR + turn, splat(1e-6f)));
+}
+
 void beamsForce(BeamBatch& B, NodeRow* nr, float beta_, float h_, bool first, bool last) {
   const f4 one = splat(1), half = splat(0.5f), beta = splat(beta_), h = splat(h_);
   const f4v3 pa = xyz(gather(nr, B.a, &NodeRow::p)), pb = xyz(gather(nr, B.b, &NodeRow::p)); const f4q na = gather(nr, B.a, &NodeRow::q), nb = gather(nr, B.b, &NodeRow::q), fa = na * B.qa, fb = nb * B.qb;
@@ -116,7 +124,7 @@ void beamsForce(BeamBatch& B, NodeRow* nr, float beta_, float h_, bool first, bo
       B.heat = B.heat + half * B.ka * el0 * el0 * q0; B.L0 = B.L0 + el0 * q0; B.fold = B.fold - el0 * q0; B.ka = k; B.beta = select4(shut, splat(kBlockDamper) * B.stop / k, B.beta);
     }
     // The folded section loses bending stiffness, and what it held with it: see BeamState::soft.
-    const f4 left = B.L0 / (B.L0 + B.fold), soft = min4(B.soft, max4(left * left, splat(0.09f))), q = soft / B.soft; B.soft = soft;
+    const f4 left = B.L0 / (B.L0 + B.fold), down = min4(B.soft, max4(left * left, splat(0.09f))), q0 = down / B.soft, q = select4(yields, q0 * bendRoom(B.ya * q0, B.yb * q0, B.yc * q0, B.za * q0, B.zb * q0, B.zc * q0, down, iR, one / (B.L0 + B.fold), one / (h * B.stop), B.jA, B.jB, h_), one); B.soft = B.soft * q;
     B.ya = B.ya * q; B.yb = B.yb * q; B.yc = B.yc * q; B.za = B.za * q; B.zb = B.zb * q; B.zc = B.zc * q;
     B.work = B.work + work + (one - q) * half * most * (x[2] * el[2] + x[3] * el[3] + x[4] * el[4] + x[5] * el[5]);
   }
@@ -174,13 +182,18 @@ void Vehicle::beamsLoad() {
     for (int l = 0; l < 4; ++l) {
       if (l >= B.n) { B.a[l] = idle; B.b[l] = (int16_t)(idle + 1); B.id[l] = -1; put(B.qa.w, l, 1); put(B.qb.w, l, 1); put(B.L0, l, 1); put(B.soft, l, 1); put(B.side, l, 1); put(B.c.x, l, 1); put(B.room, l, 1); put(B.Nt, l, 1); put(B.Nc, l, 1); continue; }
       const int id = live[4 * k + l]; const BeamDef& D = F.beams[id]; BeamState& S = beam[id]; B.id[l] = (int16_t)id; B.a[l] = row(D.a); B.b[l] = row(D.b);
-      const BeamLimits q = beamLimits(D, S); const BeamStiffness K = stiffnessOf(D, S); const v3 c = nodeWorld(D.b).p - nodeWorld(D.a).p;
+      const v3 c = nodeWorld(D.b).p - nodeWorld(D.a).p; const ImpactBody &ba = ib[nodeBlk[D.a]], &bb = ib[nodeBlk[D.b]]; BeamStiffness K = stiffnessOf(D, S);
+      if (S.fold > 0) {                                                        // its ends may have been part of something heavier before
+        const float keep = lane(bendRoom(splat(K.ya), splat(K.yb), splat(K.yc), splat(K.za), splat(K.zb), splat(K.zc), splat(S.soft), splat(1 / std::sqrt(len2(c) + sq(stubOf(S)))), splat(1 / (S.L0 + S.fold)), splat(ba.im + bb.im), splat(ba.ij), splat(bb.ij), wk.sub), 0);
+        if (keep < 1) { const double was = beamStored(id); S.soft *= keep; s->led.material += was - beamStored(id); K = stiffnessOf(D, S); }
+      }
+      const BeamLimits q = beamLimits(D, S);
       // A block that is too stiff for this substep gets a softer spring, pressed in until it pushes as hard.
-      const float stop = 1 / (wk.sub * (ib[nodeBlk[D.a]].im + ib[nodeBlk[D.b]].im)), k0 = maxf(D.k.a, minf(K.a, kBlockSpring * stop / wk.sub)), x = len(c) - S.L0, N = K.a * x, shift = x * (1 - K.a / k0); s->led.material += 0.5 * (double)(N * x) * (1 - K.a / k0);
+      const float stop = 1 / (wk.sub * (ba.im + bb.im)), k0 = maxf(D.k.a, minf(K.a, kBlockSpring * stop / wk.sub)), x = len(c) - S.L0, N = K.a * x, shift = x * (1 - K.a / k0); s->led.material += 0.5 * (double)(N * x) * (1 - K.a / k0);
       put(B.qa.x, l, S.qa.x); put(B.qa.y, l, S.qa.y); put(B.qa.z, l, S.qa.z); put(B.qa.w, l, S.qa.w); put(B.qb.x, l, S.qb.x); put(B.qb.y, l, S.qb.y); put(B.qb.z, l, S.qb.z); put(B.qb.w, l, S.qb.w);
       put(B.c.x, l, c.x); put(B.c.y, l, c.y); put(B.c.z, l, c.z); put(B.side, l, 1); put(B.L0, l, S.L0 + shift); put(B.fold, l, S.fold - shift); put(B.soft, l, S.soft); put(B.room, l, q.room); put(B.turnA, l, S.turnA); put(B.turnB, l, S.turnB);
       put(B.ka, l, k0); put(B.k0, l, D.k.a); put(B.beta, l, q.room > 0 ? F.beta : kBlockDamper * stop / k0); put(B.kt, l, K.t); put(B.ya, l, K.ya); put(B.yb, l, K.yb); put(B.yc, l, K.yc); put(B.za, l, K.za); put(B.zb, l, K.zb); put(B.zc, l, K.zc);
-      put(B.Nt, l, q.Nt); put(B.Nc, l, q.room > 0 ? q.Nc : D.Nc); put(B.s[0], l, minf(N, 0.0f)); put(B.stop, l, stop); put(B.wT, l, 1 / sq(q.T)); put(B.wYa, l, 1 / sq(q.My[0])); put(B.wYb, l, 1 / sq(q.My[1])); put(B.wZa, l, 1 / sq(q.Mz[0])); put(B.wZb, l, 1 / sq(q.Mz[1]));
+      put(B.Nt, l, q.Nt); put(B.Nc, l, q.room > 0 ? q.Nc : D.Nc); put(B.s[0], l, minf(N, 0.0f)); put(B.stop, l, stop); put(B.jA, l, ba.ij); put(B.jB, l, bb.ij); put(B.wT, l, 1 / sq(q.T)); put(B.wYa, l, 1 / sq(q.My[0])); put(B.wYb, l, 1 / sq(q.My[1])); put(B.wZa, l, 1 / sq(q.Mz[0])); put(B.wZb, l, 1 / sq(q.Mz[1]));
     }
   }
 }
@@ -411,7 +424,7 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift) {
   if (!a.caps.n) members(a);
   if (!b.caps.n) members(b);
   const v3 rel = a.s->chassis().v - b.s->chassis().v; const float dt = a.wk.dt, sp = len(rel) + 6, reach = 0.02f + 0.75f * dt * sp, look = 0.02f + 3 * dt * sp; const v3 e{look, look, look};
-  const v3 lo = vmax(a.boxLo, b.boxLo + shift) - e, hi = vmin(a.boxHi, b.boxHi + shift) + e; constexpr int kMost = 512; int16_t ia[kMost], ib[kMost]; int na = 0, nb = 0; const int had = a.near_.n;
+  const v3 lo = vmax(a.s->boxLo, b.s->boxLo + shift) - e, hi = vmin(a.s->boxHi, b.s->boxHi + shift) + e; constexpr int kMost = 512; int16_t ia[kMost], ib[kMost]; int na = 0, nb = 0; const int had = a.near_.n;
   auto meets = [](v3 l0, v3 h0, v3 l1, v3 h1) { return l0.x < h1.x && h0.x > l1.x && l0.y < h1.y && h0.y > l1.y && l0.z < h1.z && h0.z > l1.z; };
   for (int i = 0; i < a.caps.n && na < kMost; ++i) if (meets(a.caps[i].lo, a.caps[i].hi, lo, hi)) ia[na++] = (int16_t)i;
   if (na) for (int i = 0; i < b.caps.n && nb < kMost; ++i) if (meets(b.caps[i].lo, b.caps[i].hi, lo - shift, hi - shift)) ib[nb++] = (int16_t)i;

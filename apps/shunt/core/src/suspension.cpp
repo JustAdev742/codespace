@@ -12,6 +12,7 @@ namespace sh {
 
 namespace {
 constexpr float kHardening = 0.02f;
+constexpr float kJointDrag = 2.0f;            // friction of a ball joint [N m]; workshop manuals ask for a turning torque of 1 to 3.5 N m
 constexpr int32_t kTearing = 2;               // value of `broken` between the solve that broke a part and the end of the step
 float dotRow(const Row& r, const Vec6* y) {
   float q = 0; for (int i = 0; i < r.n; ++i) q += hsum(load4(r.J[i].v) * load4(y[r.blk[i]].v) + load4(r.J[i].v + 4) * load4(y[r.blk[i]].v + 4)); return q;
@@ -206,6 +207,23 @@ void Vehicle::finishSuspension() {
     (a.kind == kRowStrut ? led.damper : led.bushing) -= (double)fd * (r - bent) * dt;
   }
   for (SuspRow& a : ap) if (a.give > 0) giveWay(a, -signf(a.f) * a.give * dt, (double)absf(a.f) * a.give * dt);
+}
+
+// Dry friction in the joints between each wheel carrier and what holds it. It turns both against their relative rotation, by
+// no more than stops it, so it can only take energy out. A wheel that dangles from its last arm comes to rest this way.
+void Vehicle::rubJoints() {
+  const Model& M = *m; int joints[kMaxWheels] = {}; int32_t to[kMaxWheels][2]; auto meets = [&](const Attach& a, const Attach& b) { if (b.body >= 0 && joints[b.body]++ == 0) { to[b.body][0] = a.body; to[b.body][1] = a.node; } };
+  for (int i = 0; i < M.links.n; ++i) if (!link[i].broken) { if (M.links[i].b.body >= 0) meets(M.links[i].a, M.links[i].b); else meets(M.links[i].b, M.links[i].a); }
+  for (int i = 0; i < M.sliders.n; ++i) if (!slider[i].broken) meets(M.sliders[i].a, Attach{M.sliders[i].body, {}, -1});
+  for (int c = 0; c < M.carriers.n; ++c) if (joints[c]) {
+    BodyState *A = nullptr, &B = carrier[c]; m3 iA; const int n = to[c][1];
+    if (to[c][0] >= 0) { A = &carrier[to[c][0]]; const v3 I = M.carriers[to[c][0]].inertia; iA = mdiag(1 / I.x, 1 / I.y, 1 / I.z); }
+    else if (n >= 0 && node[n].cluster < 0) { A = &node[n].b; const float j = 1 / M.frame.nodes[n].J; iA = mdiag(j, j, j); }
+    else { ClusterState& C = s->cl[n < 0 ? 0 : node[n].cluster]; A = &C.b; iA = inverse(C.I); }
+    const v3 d = B.w - A->w; const float w = len(d); if (w < 1e-6f) continue;
+    const v3 u = d * (1 / w), a = unrotate(A->q, u), b = unrotate(B.q, u), IB = M.carriers[c].inertia, da = rotate(A->q, iA * a), db = rotate(B.q, {b.x / IB.x, b.y / IB.y, b.z / IB.z});
+    const float give = dot(u, da) + dot(u, db), j = minf(kJointDrag * joints[c] * wk.dt, w / give); A->w += da * j; B.w -= db * j; s->led.bushing += (double)j * (w - 0.5f * j * give);
+  }
 }
 
 // Within one step a row acts along a fixed direction. When a part swings round quickly its true length ends up different from

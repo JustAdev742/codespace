@@ -295,7 +295,8 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
       float wOut = maxf(s.w[output], 1.0f);
       float wWant = lerpf(ed.idle * 1.35f, ed.redline * 0.92f, thr);
       float target = clampf(wWant / wOut, gb.cvtMin, gb.cvtMax);
-      s.cvt += clampf(target - s.cvt, -1.6f * dt, 1.6f * dt); rA = s.cvt;
+      // Turning the ratio at the full rate at once would let go of the engine's momentum in one blow, enough to spin a wheel.
+      s.cvt += clampf((target - s.cvt) * minf(8 * dt, 1.0f), -1.6f * dt, 1.6f * dt); rA = s.cvt;
     }
     ratioA[cGearA] = rA != 0 ? rA : 1; ratioA[cGearB] = rB != 0 ? rB : 1;
     s.clutch = engage;

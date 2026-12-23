@@ -37,10 +37,11 @@ void Sim::sample(Slot& s) const {
 // Sorts the cars into groups that may touch each other this step. Group g is order[first[g]] .. order[first[g + 1] - 1].
 int Sim::groupCars() {
   const int n = slots.n; near_.n = n; for (int i = 0; i < n; ++i) near_[i] = i;
+  auto up = [&](int i) { return slots[i].v && !slots[i].v->s->asleep; };
   auto root = [&](int i) { while (near_[i] != i) i = near_[i]; return i; };
-  for (int i = 0; i < n; ++i) if (slots[i].v) for (int j = i + 1; j < n; ++j) if (slots[j].v && carsNear(*slots[i].v, *slots[j].v)) { const int a = root(i), b = root(j); near_[maxi(a, b)] = mini(a, b); }
+  for (int i = 0; i < n; ++i) if (up(i)) for (int j = i + 1; j < n; ++j) if (up(j) && carsNear(*slots[i].v, *slots[j].v)) { const int a = root(i), b = root(j); near_[maxi(a, b)] = mini(a, b); }
   int g = 0; order.n = first.n = 0;
-  for (int i = 0; i < n; ++i) if (slots[i].v && root(i) == i) { first.d[g++] = order.n; for (int j = i; j < n; ++j) if (slots[j].v && root(j) == i) order.d[order.n++] = slots[j].v; }
+  for (int i = 0; i < n; ++i) if (up(i) && root(i) == i) { first.d[g++] = order.n; for (int j = i; j < n; ++j) if (up(j) && root(j) == i) order.d[order.n++] = slots[j].v; }
   first.d[g] = order.n; first.n = g + 1; return g;
 }
 
@@ -54,11 +55,31 @@ bool Sim::deform(int id, Fit& fit, float t) const {
   return fit.pose(p, *s.v);
 }
 
+// Decides who sleeps through this step. A car at rest wakes when something that moves comes near it, and so does everyone leaning on it.
+void Sim::rouse() {
+  const int n = slots.n; bool any = false;
+  for (Slot& s : slots) if (s.v) { VehicleState& S = *s.v->s; if (world.changed) S.quiet = 0; const bool rest = s.v->mayRest(); if (rest && !S.asleep) { s.v->fallAsleep(); sample(s); } S.asleep = rest; any |= rest; }
+  world.changed = false;
+  auto near = [&](const VehicleState& S, d3 lo, d3 hi) { const v3 a = tof(lo - S.origin), b = tof(hi - S.origin); return a.x < S.boxHi.x && b.x > S.boxLo.x && a.y < S.boxHi.y && b.y > S.boxLo.y && a.z < S.boxHi.z && b.z > S.boxLo.z; };
+  if (any) for (const Body& b : world.bodies) if (b.stirred || (b.alive && len2(b.vel) + len2(b.ang) > 0)) {
+    const float r = len(b.half) + 0.1f + 2 * (float)dt * len(b.vel); const v3 e{r, r, r}; for (Slot& s : slots) if (s.v && s.v->s->asleep && near(*s.v->s, b.pos + -e, b.pos + e)) s.v->s->asleep = 0;
+  }
+  for (bool more = any; more;) {
+    more = false;
+    for (int i = 0; i < n; ++i) if (slots[i].v && slots[i].v->s->asleep) for (int j = 0; j < n; ++j) if (slots[j].v && !slots[j].v->s->asleep) {
+      const VehicleState& o = *slots[j].v->s; const float r = 0.1f + 4 * (float)dt * len(o.chassis().v); const v3 e{r, r, r};
+      if (near(*slots[i].v->s, o.origin + (o.boxLo - e), o.origin + (o.boxHi + e))) { slots[i].v->s->asleep = 0; more = true; break; }
+    }
+  }
+  for (Body& b : world.bodies) b.stirred = 0;
+}
+
 void Sim::stepOnce(bool first, bool last) {
+  rouse();
   if (first) for (Slot& s : slots) if (s.v) keep(s);
-  jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (S.slots[i].v) S.slots[i].v->begin(S.world, (float)S.dt); }, this);
+  jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (Vehicle* v = S.slots[i].v) { if (v->s->asleep) v->doze(S.world, (float)S.dt); else v->begin(S.world, (float)S.dt); } }, this);
   jobs.each(groupCars(), [](void* c, int g) { Sim& S = *(Sim*)c; stepGroup(S.world, S.order.d + S.first[g], S.first[g + 1] - S.first[g], (float)S.dt); }, this);
-  if (last) jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (S.slots[i].v) S.sample(S.slots[i]); }, this);
+  if (last) jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; if (S.slots[i].v && !S.slots[i].v->s->asleep) S.sample(S.slots[i]); }, this);
   // Reactions on host bodies are merged in a fixed order, so threads cannot change them.
   for (Slot& s : slots) if (s.v) { for (int i = 0; i < s.v->nPush; ++i) { const BodyPush& p = s.v->push[i]; Body& b = world.bodies[p.body]; b.impulse += p.f; b.angImpulse += p.t; } s.v->nPush = 0; }
   for (Body& b : world.bodies) if (b.alive) { b.pos += b.vel * (float)dt; b.rot = integrate(b.rot, b.ang * (float)dt); }

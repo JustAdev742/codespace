@@ -92,3 +92,24 @@ squared yield measure). At 35 % twice as much of the car was awake, for the same
 The test that torn-off parts come to rest runs for 20 s instead of 12: one bracket left a 260 km/h
 closing-speed crash upward at 23 m/s, flew for 5 s and slid for 4 more. Its speed limit went from
 0.6 to 0.05 m/s.
+
+## 14. Cars at rest sleep
+A car in which nothing has moved faster than 5 mm/s or 0.01 rad/s for a second, with the throttle
+closed, is no longer stepped (`rest.cpp`). Its engine idles on, its tires cool and leak. It wakes
+when its controls change, something pushes it, a moving car or host body comes near, or the world
+changes. Falling asleep removes the last residue of kinetic energy, which is booked. The tires
+remember what they held, so waking up moves a car parked on a slope by less than 0.1 mm.
+
+Three things had kept wrecks awake for good, and all three were missing or wrong physics:
+- A member folded to a stub kept its full bending stiffness over a few centimetres. That is stiffer
+  than the substep can follow, and it buzzed at the substep frequency with 1 kW made and destroyed.
+  Its stiffness is now limited to (omega h)^2 < 1, and the energy taken out is booked.
+- Hub bearings and pads had no drag, so a wheel in the air spun forever: now 0.12 % of the brake's
+  capacity, 2 to 4 N m on a car.
+- Ball joints had no friction, so a wheel hanging from its last arm swung for minutes: now 2 N m per
+  joint (workshop manuals specify 1 to 3.5 N m of turning torque).
+
+## 15. CVT ratio control
+The ratio now closes in on its target at 8 per second instead of jumping to the full rate. The jump
+took so much momentum out of the engine at once that it could spin a front wheel, and whether it did
+depended on the timestep: 0-100 km/h differed by 3 % between 400 and 800 Hz, now by 0.7 %.

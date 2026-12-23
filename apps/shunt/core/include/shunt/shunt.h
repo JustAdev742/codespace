@@ -190,6 +190,7 @@ typedef struct sh_vehicle_state {
   float contact_force; float contact_point[3];          /* body contact, for sparks and sound */
   uint32_t shape;           /* changes whenever the car is bent, dented, torn or repaired; 0 as built */
   int moving_parts;         /* parts of the body are moving on their own: pose its mesh every frame */
+  int asleep;               /* at rest and not simulated until something touches or drives it */
   int wheels; sh_wheel_state wheel[SH_MAX_WHEELS];
 } sh_vehicle_state;
 SH_API void sh_vehicle_get_state(const sh_world* w, int vehicle, sh_vehicle_state* out);
