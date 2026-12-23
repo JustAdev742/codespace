@@ -1,9 +1,11 @@
 // Everything standing in the field, sculpted at its real size with its foot at the origin.
 
 import { fbm3, hash, noise3 } from '../render/noise.ts';
-import { ball, blend, both, drum, egg, limb, lump, over, ring, rough, shapeHang as hang, slab, smax, within, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
+import { LAYER, laid } from '../render/textures.ts';
+import { axis, ball, blend, both, drum, egg, limb, lump, over, ring, rough, shapeHang as hang, slab, smax, within, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
+import { sheet } from './house.ts';
 import { edge, gable, gableWood } from './ruin.ts';
 import { bale, baleEnds, hay, hayEnds, stook, stookEnds } from './straw.ts';
 import { blade, board, cobble, core, pole, through, type Side } from './sweep.ts';
@@ -15,11 +17,13 @@ const X: P3 = [Math.PI / 2, 0, 0];
 
 const worn = (f: Field, deep = 0.008, tight = 8, seed = 0): Field => rough(f, (x, y, z) => noise3(x * tight + seed, y * tight, z * tight + seed) * deep);
 const plank = (c: P3, half: P3, n: number, turn?: P3, s: Skin = timber('timber')): Lump =>
-  lump(worn(slab(c, half, 0.012, turn), 0.006, 7, n), 0, tinted(s, span(n, 0.75, 1.2), span(n + 5, -0.08, 0.1)), 0.006);
-const stick = (a: P3, b: P3, r0: number, r1: number, n: number, s: Skin = timber('timber')): Lump => lump(worn(limb(a, b, r0, r1), 0.006, 9, n), 0, tinted(s, span(n, 0.8, 1.15)), 0.012);
+  lump(worn(slab(c, half, 0.012, turn), 0.006, 7, n), 0, { ...tinted(s, span(n, 0.75, 1.2), span(n + 5, -0.08, 0.1)), way: axis(half.indexOf(Math.max(...half)) as 0, turn) }, 0.006);
+const stick = (a: P3, b: P3, r0: number, r1: number, n: number, s: Skin = timber('timber')): Lump => lump(worn(limb(a, b, r0, r1), 0.006, 9, n), 0, { ...tinted(s, span(n, 0.8, 1.15)), way: [b[0] - a[0], b[1] - a[1], b[2] - a[2]] }, 0.012);
 
 /** Several limbs through a list of points. */
 function path(points: readonly P3[], r0: number, r1: number, skin: Skin, k: number, bone = 0, seed = 0): Lump[] {
+  const [from, to] = [points[0] as P3, points.at(-1) as P3];
+  skin = { ...skin, way: [to[0] - from[0], to[1] - from[1], to[2] - from[2]] };
   return points.slice(1).map((p, i) => {
     const t0 = i / (points.length - 1);
     const t1 = (i + 1) / (points.length - 1);
@@ -74,6 +78,9 @@ export function wain(): Lump[] {
 
 // ---------------------------------------------------------------- the thorn
 
+/** Which way round the thorn stands. */
+export const THORN_YAW = 0.4;
+
 /** The five great branches of the thorn, each a line from the trunk to the tip. */
 export const THORN_BEAMS: readonly (readonly P3[])[] = Array.from({ length: 5 }, (_, b) => {
   const at = beamAt(b);
@@ -90,34 +97,94 @@ export function thorn(): Lump[] {
     const a = i * 0.9 + 0.3;
     l.push(lump(worn(limb([Math.cos(a) * 0.12, 0.26, Math.sin(a) * 0.12], [Math.cos(a) * span(i, 0.55, 0.8), -0.06, Math.sin(a) * span(i, 0.55, 0.8)], 0.13, 0.04), 0.02, 6, i), 0, bark, 0.14));
   }
-  // Two beams each way, so that from anywhere it is a stag looking at you.
+  // The great branches, as far out as they are still as thick as a wrist.
+  for (let b = 0; b < 5; b++) l.push(...path((THORN_BEAMS[b] as readonly P3[]).slice(0, 4), 0.125, beamR(3), bark, 0.05, 0, b * 11));
+  return l;
+}
+
+/** How thick a great branch is, `i` points along it. */
+const beamR = (i: number): number => 0.125 - 0.0165 * i;
+
+/**
+ * Everything on it that comes to a point, which clay is no good for. Two beams each way, and the tines all curling
+ * up, so that from anywhere it is a stag looking at you.
+ */
+function tines(into: Skinned, plain: boolean): void {
+  const bark = timber('bark', 0.92);
+  const pale = timber('bark', 1.3);
+  const spike = (at: P3, way: P3, long: number, r: number): void => pole(into, (u) => [at[0] + way[0] * long * u, at[1] + (way[1] + 0.25 * u) * long * u, at[2] + way[2] * long * u], (u) => r * (1 - u) + 0.0012, pale, 0, { sides: 5, steps: 2 });
   for (let b = 0; b < 5; b++) {
     const at = beamAt(b);
-    l.push(...path(THORN_BEAMS[b] as readonly P3[], 0.125, 0.026, bark, 0.05, 0, b * 11));
-    for (const [out, y, side, dout, dy, dside, r] of [
-      [0.36, 2.35, 0.03, 0.12, 0.72, 0.16, 0.05],
-      [0.86, 2.72, 0.1, -0.02, 0.92, 0.12, 0.05],
-      [1.24, 3.18, 0.06, 0.5, 0.42, 0.12, 0.042],
-      [1.36, 3.72, -0.05, 0.4, 0.52, -0.16, 0.034],
-      [1.2, 4.24, -0.12, -0.34, 0.42, 0.04, 0.026],
-      [0.62, 2.55, 0.06, 0.05, 0.36, -0.42, 0.036],
-    ] as const) {
-      const p0 = at(out, y, side);
-      const p1 = at(out + dout * 0.55, y + dy * 0.45, side + dside * 0.6);
-      const p2 = at(out + dout, y + dy, side + dside);
-      l.push(...path([p0, p1, p2], r, 0.013, bark, 0.03, 0, b + y));
+    const beam = through(THORN_BEAMS[b] as readonly P3[]);
+    // On from where the clay leaves off, to a point.
+    pole(into, (u) => beam(0.45 + 0.55 * u), (u) => (0.0755 + 0.012) * (1 - u) ** 0.85 + 0.006, bark, 0, { sides: plain ? 5 : 9, steps: plain ? 6 : 14, plain, seed: b * 3 });
+    for (const [i, [out, y, side, dout, dy, dside, r]] of (
+      [
+        [0.36, 2.35, 0.03, 0.12, 0.78, 0.18, 0.058],
+        [0.86, 2.72, 0.1, -0.02, 1.02, 0.12, 0.06],
+        [1.24, 3.18, 0.06, 0.5, 0.62, 0.12, 0.052],
+        [1.36, 3.72, -0.05, 0.42, 0.7, -0.16, 0.042],
+        [1.2, 4.24, -0.12, -0.36, 0.6, 0.04, 0.032],
+        [0.62, 2.55, 0.06, 0.05, 0.5, -0.46, 0.044],
+        [1.06, 2.96, 0.08, 0.34, 0.3, 0.5, 0.036],
+      ] as const
+    ).entries()) {
+      const n = b * 9 + i;
+      const [o, u, s] = [dout * span(n, 0.8, 1.25), dy * span(n + 60, 0.8, 1.2), dside * span(n + 120, 0.7, 1.3)];
+      // Out first, and then up.
+      const line = through([at(out, y, side), at(out + o * 0.52, y + u * 0.26, side + s * 0.55), at(out + o * 0.92, y + u * 0.62, side + s * 0.95), at(out + o, y + u, side + s)]);
+      pole(into, line, (t) => r * (1 - t) ** 0.8 + 0.004, bark, 0, { sides: plain ? 4 : 7, steps: plain ? 4 : 9, plain, seed: n });
+      if (plain) continue;
+      // It isn't called a thorn for nothing.
+      for (let k = 0; k < 3; k++) {
+        const t = span(n * 3 + k, 0.2 + k * 0.22, 0.4 + k * 0.22);
+        const a = span(n * 5 + k, 0, 6.28);
+        spike(line(t), [Math.cos(a), 0.35, Math.sin(a)], span(n * 7 + k, 0.09, 0.16) + r * (1 - t), 0.011);
+      }
     }
   }
-  // Somebody ties wishes to it.
-  const rag = ['madder', 'indigo', 'linen'] as const;
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.7;
-    const x = Math.cos(a) * span(i, 0.5, 1.1);
-    const z = Math.sin(a) * span(i, 0.5, 1.1);
-    const y = span(i + 6, 2.55, 3.0);
-    l.push(lump(rough(slab([x, y - 0.2, z], [0.05, 0.22, 0.02], 0.016, [0, a, 0.1]), (px, py, pz) => noise3(px * 11, py * 9, pz * 11) * 0.03), 0, wool(rag[i % 3] as 'madder', 0.7), 0.01));
+  wishes(into, plain);
+}
+
+/** Somebody ties wishes to it: strips torn off whatever they had on, once round a branch and left to hang. */
+function wishes(into: Skinned, plain: boolean): void {
+  if (plain) return;
+  const rag = [wool('madder', 0.85), wool('indigo', 1.1), wool('oatmeal', 0.62), wool('gold', 0.6)];
+  for (let i = 0; i < 9; i++) {
+    const b = THORN_BEAMS[i % 5] as readonly P3[];
+    const at = span(i * 3 + 1, 1.2, 3.6);
+    const k = Math.floor(at);
+    const [p, q] = [b[k] as P3, b[k + 1] as P3];
+    const t = at - k;
+    const c: P3 = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+    const r = 0.125 - (0.1 * at) / 6;
+    const skin = rag[i % 4] as Skin;
+    // The branch goes out along here, and the strip lies across it.
+    const out = Math.atan2(q[2] - p[2], q[0] - p[0]);
+    const [ox, oz] = [Math.cos(out), Math.sin(out)];
+    const wide = span(i + 40, 0.03, 0.045);
+    const [dx, dy, dz] = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+    const long = Math.hypot(dx, dy, dz);
+    pole(into, (u) => [0, 1, 2].map((e) => (c[e] as number) + (([dx, dy, dz][e] as number) / long) * wide * 1.7 * (u - 0.5)) as unknown as P3, (u) => r + 0.004 + 0.014 * Math.sin(Math.PI * u) ** 0.4, skin, 0, { sides: 10, steps: 4, seed: i });
+    for (const m of [-1, 1]) {
+      const down = span(i * 2 + m, 0.2, 0.44);
+      const turn = span(i * 5 + m, -0.9, 0.9);
+      const rows: P3[][] = [];
+      for (let j = 0; j <= 7; j++) {
+        const s = j / 7;
+        // Down the side of the branch, then straight, with half a twist in it by the end.
+        const a = turn * s * 1.6;
+        const [ux, uz] = [ox * Math.cos(a) - oz * Math.sin(a), oz * Math.cos(a) + ox * Math.sin(a)];
+        const drop = c[1] + r * 0.6 - s * down;
+        const off = (r + 0.014) * Math.min(1, 0.7 + s) + 0.02 * Math.sin(s * 5 + i);
+        const [x, z] = [c[0] - oz * m * off + ox * m * 0.012 * s, c[2] + ox * m * off + oz * m * 0.012 * s];
+        const w = wide * (1 - 0.16 * s) * (j === 7 ? 0.7 : 1);
+        rows.push([-1, 0, 1].map((e) => [x + ux * w * e, drop - (j === 7 ? 0.02 * hash(i * 7 + e) : 0) + 0.006 * Math.cos(e * 2 + s * 4), z + uz * w * e] as P3));
+      }
+      sheet(into, rows, skin, (_p, r2, e) => 0.86 + 0.22 * hash(i * 13 + r2 * 3 + e) - 0.12 * (r2 / 7));
+      sheet(into, [...rows].reverse(), skin, (_p, r2) => 0.7 + 0.1 * hash(i * 17 + r2));
+    }
   }
-  return l;
 }
 
 // ---------------------------------------------------------------- stone
@@ -376,21 +443,115 @@ export function crow(): Lump[] {
 
 // ---------------------------------------------------------------- fires
 
-export function logs(): Lump[] {
-  const l: Lump[] = [];
-  const char = timber('black', 1.6);
-  for (let i = 0; i < 13; i++) {
-    const a = i * 2.4 + 0.3;
-    const out = span(i, 0.78, 1.14);
-    const y = span(i + 20, 0.75, 1.3);
-    const s = tinted(i % 3 ? char : timber('bark', 0.8), span(i + 7, 0.6, 1.3));
-    l.push(lump(worn(limb([Math.cos(a) * out, 0.05, Math.sin(a) * out], [Math.cos(a) * -0.12 + span(i, -0.1, 0.1), y, Math.sin(a) * -0.12], span(i + 2, 0.095, 0.15), 0.06), 0.026, 7, i), 0, s, 0.02));
+/** The logs of the bonfire: from the sawn end, out on the ground, to the end that is in it. */
+const LOGS: readonly { a: P3; b: P3; r: number }[] = Array.from({ length: 15 }, (_, i) => {
+  // Some lie flat, with their ends sticking out all round. The rest were stood up against each other to begin with.
+  const flat = i < 8;
+  const t = flat ? (i / 8) * Math.PI * 2 + span(i, -0.16, 0.16) : i * 2.4 + 0.3;
+  const r = flat ? span(i + 2, 0.115, 0.16) : span(i + 2, 0.075, 0.115);
+  const [c, s] = [Math.cos(t), Math.sin(t)];
+  if (flat) {
+    const out = span(i, 1.16, 1.42);
+    const off = span(i + 9, -0.2, 0.2);
+    return { a: [c * out - s * off, r * 0.86, s * out + c * off], b: [c * 0.2, r + span(i + 5, 0.06, 0.2), s * 0.2], r };
   }
-  for (let i = 0; i < 16; i++) {
-    const a = i * 0.41 * 2.4;
-    l.push(lump(worn(egg([Math.cos(a) * span(i, 1.22, 1.42), 0.05, Math.sin(a) * span(i, 1.22, 1.42)], [span(i + 1, 0.12, 0.2), 0.1, span(i + 2, 0.1, 0.16)], [0, a, 0]), 0.03, 6, i), 0, tinted(rock('stoneDark'), span(i, 0.7, 1.2)), 0.02));
+  const out = span(i, 0.6, 0.92);
+  return { a: [c * out, 0.02, s * out], b: [c * -0.16 + span(i, -0.1, 0.1), span(i + 20, 0.85, 1.4), s * -0.16], r };
+});
+
+/** Stones round it, wherever there isn't a log in the way. */
+export function hearth(): Lump[] {
+  const l: Lump[] = [];
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + span(i, -0.06, 0.06);
+    const far = span(i, 1.3, 1.46);
+    const [x, z] = [Math.cos(a) * far, Math.sin(a) * far];
+    if (LOGS.slice(0, 8).some((g) => Math.hypot(g.a[0] - x, g.a[2] - z) < g.r + 0.19)) continue;
+    l.push(lump(worn(egg([x, 0.05, z], [span(i + 1, 0.12, 0.19), 0.1, span(i + 2, 0.1, 0.16)], [0, a, 0]), 0.03, 6, i), 0, tinted(rock('stoneDark'), span(i, 0.7, 1.2)), 0.02));
   }
   return l;
+}
+
+/** Bark with furrows down it, a clean end where the saw went through, and at the other end what fires leave. */
+function logs(into: Skinned, plain: boolean): void {
+  LOGS.forEach(({ a, b, r }, n) => {
+    const [sides, steps] = plain ? [6, 2] : [20, 11];
+    const bark = timber('bark', span(n + 7, 0.95, 1.5));
+    const pale = timber('timberPale', span(n + 3, 1.0, 1.3));
+    const way: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const long = Math.hypot(...way);
+    const t: P3 = [way[0] / long, way[1] / long, way[2] / long];
+    const e = ((l) => [t[2] / l, 0, -t[0] / l] as P3)(Math.hypot(t[0], t[2]) || 1);
+    const f: P3 = [t[1] * e[2] - t[2] * e[1], t[2] * e[0] - t[0] * e[2], t[0] * e[1] - t[1] * e[0]];
+    const put = (p: P3, m: P3, c: Rgb, shade: number, glow: number, end: boolean): void => {
+      into.position.push(...p);
+      into.normal.push(...m);
+      into.skinIndex.push(0, 0, 0, 0);
+      into.skinWeight.push(1, 0, 0, 0);
+      if (plain) return;
+      into.color.push(...c);
+      into.surf.push(...(end ? [laid(LAYER.wood, e), 2.6, 0.8, 0.05] : [laid(LAYER.wood, t), 1.5, 0.92, 0.12]));
+      into.bake.push(shade, glow);
+    };
+    const mid = (u: number): P3 => {
+      const sag = 0.05 * Math.sin(u * Math.PI) * span(n + 30, -1, 1);
+      return [a[0] + way[0] * u + e[0] * sag, a[1] + way[1] * u, a[2] + way[2] * u + e[2] * sag];
+    };
+    const base = into.position.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const c = mid(u);
+      // Black from about half way in, and thinner for it.
+      const burnt = Math.min(1, Math.max(0, (u - span(n + 40, 0.24, 0.42)) / 0.26));
+      const thick = r * (1.04 - 0.14 * u - 0.24 * burnt * u) * (i === 0 ? 0.985 : 1);
+      for (let k = 0; k < sides; k++) {
+        const w = (k / sides) * Math.PI * 2;
+        const [cw, sw] = [Math.cos(w), Math.sin(w)];
+        // Furrows: close together going round it, and long going along.
+        const deep = Math.abs(noise3(cw * 2.6 + n * 3, sw * 2.6, u * long * 1.7 + n));
+        const knob = Math.max(0, noise3(cw * 1.1 + n, sw * 1.1 + 5, u * long * 2.4 + n * 7) - 0.28);
+        const q = thick * (0.93 + 0.34 * deep + 0.5 * knob);
+        const m: P3 = [e[0] * cw + f[0] * sw, e[1] * cw + f[1] * sw, e[2] * cw + f[2] * sw];
+        const tone = 0.5 + 1.7 * deep;
+        const hot = burnt > 0.3 && u < 0.98 ? Math.max(0, 0.26 - deep) * 3.2 * Math.min(1, (burnt - 0.3) * 2) : 0;
+        const col = [0, 1, 2].map((x) => ((bark.color[x] as number) * tone * (1 - burnt) + ([0.02, 0.018, 0.017][x] as number) * burnt) * (1 - hot) + ([0.5, 0.075, 0.012][x] as number) * hot) as unknown as Rgb;
+        put([c[0] + m[0] * q, c[1] + m[1] * q, c[2] + m[2] * q], m, col, 0.66 + 0.5 * deep, hot * 7, false);
+      }
+    }
+    for (let i = 0; i < steps; i++)
+      for (let k = 0; k < sides; k++) {
+        const p = base + i * sides + k;
+        const s = base + i * sides + ((k + 1) % sides);
+        into.index.push(p, s, p + sides, s, s + sides, p + sides);
+      }
+    // The end of it: the bark, a dark line, and then years, each a little paler than it ought to be.
+    const back: P3 = [-t[0], -t[1], -t[2]];
+    // The fire is behind it, but there is light coming back up off the ground all round.
+    const GLIM = 0.42;
+    const sawn = (k: number): Rgb => [(pale.color[0] as number) * k * 1.25, (pale.color[1] as number) * k * 0.92, (pale.color[2] as number) * k * 0.55];
+    const rings = plain ? [] : [[0.95, 0.34], [0.9, 1.12], [0.76, 0.98], [0.64, 0.7], [0.6, 1.08], [0.44, 0.94], [0.36, 0.68], [0.32, 1.04], [0.16, 0.86]] as const;
+    let from = base;
+    const c = mid(0);
+    for (const [k0, tone] of rings) {
+      const at = into.position.length / 3;
+      for (let k = 0; k < sides; k++) {
+        const w = (k / sides) * Math.PI * 2;
+        const [cw, sw] = [Math.cos(w), Math.sin(w)];
+        const q = k0 * r * (0.96 + 0.22 * Math.abs(noise3(cw * 2.6 + n * 3, sw * 2.6, n)) * k0 + 0.05 * noise3(cw + n, sw, k0 * 3));
+        const out = 0.004 + 0.012 * (1 - k0) + 0.004 * noise3(cw * 3 + n, sw * 3, k0 * 4);
+        const dirt = 0.82 + 0.4 * noise3(cw * 1.4 + n, sw * 1.4, k0 + 2);
+        put([c[0] + (e[0] * cw + f[0] * sw) * q + back[0] * out, c[1] + (e[1] * cw + f[1] * sw) * q + back[1] * out, c[2] + (e[2] * cw + f[2] * sw) * q + back[2] * out], back, sawn(tone * dirt), 0.96, GLIM, true);
+      }
+      for (let k = 0; k < sides; k++) into.index.push(from + k, at + k, from + ((k + 1) % sides), from + ((k + 1) % sides), at + k, at + ((k + 1) % sides));
+      from = at;
+    }
+    for (const [ring, centre, m, flip] of [[from, mid(0), back, false], [base + steps * sides, mid(1), t, true]] as const) {
+      const tip = into.position.length / 3;
+      const out = flip ? r * 0.3 : 0.016;
+      put([centre[0] + m[0] * out, centre[1] + m[1] * out, centre[2] + m[2] * out], m, flip ? [0.02, 0.018, 0.017] : sawn(0.7), 0.9, flip ? 0 : GLIM, !flip);
+      for (let k = 0; k < sides; k++) into.index.push(...(flip ? [ring + k, ring + ((k + 1) % sides), tip] : [ring + ((k + 1) % sides), ring + k, tip]));
+    }
+  });
 }
 
 export function brazier(): Lump[] {
@@ -582,7 +743,7 @@ const ALL = {
   wain: { make: wain, cell: 0.06 },
   hay: { make: hay, thin: hayEnds, cell: 0.1 },
   bale: { make: bale, thin: baleEnds, cell: 0.065, box: 1 },
-  thorn: { make: thorn, cell: 0.058 },
+  thorn: { make: thorn, thin: tines, cell: 0.058 },
   gable: { make: () => gable(courses(3.45, 5.8, 0.27, 9, edge, 1.35)), thin: gableWood, cell: 0.09 },
   wall0: { make: () => [], thin: wall(0), cell: 0.2 },
   wall1: { make: () => [], thin: wall(1), cell: 0.2 },
@@ -593,7 +754,7 @@ const ALL = {
   scarecrow: { make: scarecrow, cell: 0.034, box: 2.6 },
   stook: { make: stook, thin: stookEnds, cell: 0.07, box: 1.6 },
   crow: { make: crow, cell: 0.042, box: 0.9 },
-  logs: { make: logs, cell: 0.055, box: 1.72 },
+  logs: { make: hearth, thin: logs, cell: 0.055, box: 1.72 },
   brazier: { make: brazier, cell: 0.032, box: 1.4 },
   lantern: { make: lantern, cell: 0.021, box: 0.8 },
   hoop: { make: hoop, cell: 0.017, box: 0.72 },

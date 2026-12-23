@@ -3,7 +3,7 @@
 import { noise3 } from '../render/noise.ts';
 import type { Tint } from '../render/palette.ts';
 import type { Figure } from './figure.ts';
-import { ball, blend, both, below, drum, egg, eyes, hand, head, legs, limb, lump, neck, over, ring, rough, shapeHang as hang, slab, sleeve, weapon, within, without, type Face, type Field, type Lump, type P3, type Skin } from './kit.ts';
+import { ball, blend, both, below, drum, egg, eyes, filled, hand, head, legs, limb, lump, neck, over, ring, rough, shapeHang as hang, slab, sleeve, weapon, within, without, type Face, type Field, type Hang, type Lump, type P3, type Skin } from './kit.ts';
 import { BONE, coatBones, restOf, type Frame, type Rest } from './rig.ts';
 import { felted, flesh, knitted, leather, metal, straws, timber, wool } from './skins.ts';
 import type { Rgb } from './shape.ts';
@@ -30,25 +30,23 @@ function torso(f: Frame, o: Torso): Lump {
   const waist = f.hip + 0.13;
   const b = o.belly ?? 0;
   const s = f.stoop;
-  const cloth = hang(
-    {
-      rings: [
-        [f.shoulder + 0.045, f.wide * 0.66, o.chest[1] * 0.62, s * 0.62],
-        [f.shoulder - 0.03, f.wide * 1.16, o.chest[1] * 0.93, s * 0.55],
-        [f.shoulder - (f.shoulder - waist) * 0.5, o.chest[0], o.chest[1], s * 0.4 + b * 0.35],
-        [waist, o.waist[0], o.waist[1], s * 0.12 + b],
-        [Math.min(waist - 0.05, f.hip - 0.02), (o.waist[0] + o.hem[0]) / 2, (o.waist[1] + o.hem[1]) / 2, b * 0.6],
-        [o.to, o.hem[0], o.hem[1], b * 0.15 - 0.01],
-      ],
-      folds: [0.004, o.fold],
-      count: o.count ?? 7,
-      seed: o.seed,
-      hem: (a) => o.to + 0.018 * Math.sin(a * 3 + o.seed) + 0.012 * Math.sin(a * 7 + o.seed * 2),
-      hollow: Math.max(o.to + 0.16, o.to + (f.hip - o.to) * 0.5),
-      thick: 0.028,
-    },
-    noise3,
-  );
+  const CLOTH: Hang = {
+    rings: [
+      [f.shoulder + 0.045, f.wide * 0.66, o.chest[1] * 0.62, s * 0.62],
+      [f.shoulder - 0.03, f.wide * 1.16, o.chest[1] * 0.93, s * 0.55],
+      [f.shoulder - (f.shoulder - waist) * 0.5, o.chest[0], o.chest[1], s * 0.4 + b * 0.35],
+      [waist, o.waist[0], o.waist[1], s * 0.12 + b],
+      [Math.min(waist - 0.05, f.hip - 0.02), (o.waist[0] + o.hem[0]) / 2, (o.waist[1] + o.hem[1]) / 2, b * 0.6],
+      [o.to, o.hem[0], o.hem[1], b * 0.15 - 0.01],
+    ],
+    folds: [0.004, o.fold],
+    count: o.count ?? 7,
+    seed: o.seed,
+    hem: (a) => o.to + 0.018 * Math.sin(a * 3 + o.seed) + 0.012 * Math.sin(a * 7 + o.seed * 2),
+    hollow: Math.max(o.to + 0.16, o.to + (f.hip - o.to) * 0.5),
+    thick: 0.028,
+  };
+  const cloth = hang(CLOTH, noise3);
   const lap = o.lap;
   const d: Field =
     lap === undefined
@@ -58,11 +56,11 @@ function torso(f: Frame, o: Torso): Lump {
           if (v > 0.1 || z < 0) return v;
           return v - 0.018 * Math.max(0, Math.min(1, (lap + (f.shoulder - y) * 0.06 - x) / 0.016));
         };
-  return lump(d, BONE.hips, o.skin, 0.02, { bones: coatBones(f, Math.max(0.25, f.hip + 0.1 - o.to)) });
+  return lump(d, BONE.hips, o.skin, 0.02, { bones: coatBones(f, Math.max(0.25, f.hip + 0.1 - o.to)), whole: filled(CLOTH, noise3) });
 }
 
 /** A garment cut from the one beneath it. */
-const overlay = (base: Lump, by: number, where: Field, skin: Skin, f: Frame, loose: number, k = 0.012): Lump => lump(over(base.d, by, where), BONE.hips, skin, k, { bones: coatBones(f, loose) });
+const overlay = (base: Lump, by: number, where: Field, skin: Skin, f: Frame, loose: number, k = 0.012): Lump => lump(over(base.d, by, where), BONE.hips, skin, k, { bones: coatBones(f, loose), whole: over(base.whole ?? base.d, by, where) });
 
 const pit = (f: Field, deep: number, tight: number, seed: number): Field => rough(f, (x, y, z) => noise3(x * tight + seed, y * tight, z * tight - seed) * deep);
 

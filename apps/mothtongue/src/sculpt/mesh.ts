@@ -4,7 +4,7 @@
 // in each such cell and join neighbours. Then every vertex is nudged on to the true surface.
 
 import * as THREE from 'three';
-import { LAYER } from '../render/textures.ts';
+import { LAYER, laid, wayOf } from '../render/textures.ts';
 import type { Field, Lump, P3 } from './shape.ts';
 
 export interface Skinned {
@@ -324,7 +324,7 @@ export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): S
     for (let i = 0; i < 3; i++) col[i] = (col[i] as number) * (1 + worn * 0.55) * (0.62 + 0.38 * ao);
     o.tone?.([x, y, z], [gx, gy, gz], col);
     out.color.push(...col);
-    out.surf.push(LAYER[surf.layer], surf.scale, surf.rough, surf.fuzz);
+    out.surf.push(laid(LAYER[surf.layer], surf.way), surf.scale, surf.rough, surf.fuzz);
     out.bake.push(ao, surf.glow ?? 0);
   }
   return out;
@@ -367,7 +367,9 @@ export function place(from: Skinned, into: Skinned, at: P3, yaw = 0, size: numbe
     const l = Math.hypot(nx, ny, nz) || 1;
     into.normal.push((nx * c + nz * s) / l, ny / l, (-nx * s + nz * c) / l);
     for (let k = 0; k < 3; k++) into.color.push((from.color[i * 3 + k] as number) * lighter);
-    for (let k = 0; k < 4; k++) into.surf.push(from.surf[i * 4 + k] as number);
+    const w = wayOf(from.surf[i * 4] as number);
+    into.surf.push(w ? laid(Math.floor(from.surf[i * 4] as number), [w[0] * c + w[2] * s, w[1], w[2] * c - w[0] * s]) : (from.surf[i * 4] as number));
+    for (let k = 1; k < 4; k++) into.surf.push(from.surf[i * 4 + k] as number);
     into.bake.push(from.bake[i * 2] as number, from.bake[i * 2 + 1] as number);
     for (let k = 0; k < 4; k++) {
       into.skinIndex.push(bone === undefined ? (from.skinIndex[i * 4 + k] as number) : k === 0 ? bone : 0);

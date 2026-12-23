@@ -312,11 +312,12 @@ export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?
 // ---------------------------------------------------------------- things held
 
 const W = BONE.weapon;
+const UP: P3 = [0, 1, 0];
 const pole = (from: number, to: number, r0: number, r1: number, seed: number, skin = timber('timber')): Lump =>
   lump(
     rough(limb([0, from, 0], [0, to, 0], r0, r1), (x, y, z) => noise3(x * 30 + seed, y * 4 + seed, z * 30) * 0.004 + Math.sin(y * 5 + seed) * 0.002),
     W,
-    skin,
+    { ...skin, way: UP },
     0.01,
   );
 
@@ -364,7 +365,7 @@ export function weapon(kind: 'fork' | 'rake' | 'billhook' | 'flail' | 'crook' | 
     return l;
   }
   if (kind === 'club') {
-    const w = timber('bark', 1.25);
+    const w: Skin = { ...timber('bark', 1.25), way: UP };
     return [
       pole(-0.24, 0.3, 0.026, 0.034, seed, w),
       lump(rough(limb([0, 0.25, 0], [0.01, 0.76, 0], 0.036, 0.088), (x, y, z) => noise3(x * 14 + seed, y * 12, z * 14) * 0.016), W, w, 0.04),
@@ -379,7 +380,7 @@ export function weapon(kind: 'fork' | 'rake' | 'billhook' | 'flail' | 'crook' | 
       pole(-0.6, 0.8, 0.02, 0.018, seed),
       lump(ring([0, 0.82, 0.02], 0.022, 0.022, 0.008, [1.57, 0, 0]), W, leather('bark'), 0.004),
       lump(ring([0, 0.835, 0.05], 0.02, 0.02, 0.008, [1.57, 1.57, 0]), W, leather('bark'), 0.004),
-      lump(limb([0, 0.85, 0.07], [0.02, 0.44, 0.17], 0.026, 0.033), W, w, 0.006),
+      lump(limb([0, 0.85, 0.07], [0.02, 0.44, 0.17], 0.026, 0.033), W, { ...w, way: [0.02, -0.41, 0.1] }, 0.006),
     ];
   }
   // A long brass horn, held at the mouthpiece.

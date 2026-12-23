@@ -7,7 +7,7 @@ import { BONE, BONES } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { mightOf } from '../sim/powers.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
-import { looms, sideOf } from '../game/loom.ts';
+import { looms, out as clearOut, sideOf } from '../game/loom.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { ARM, ARMS, FLOCK, LICKS, PERCHES, STRIP, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
@@ -105,6 +105,8 @@ export class Told {
   private giantYaw = 0;
   private giantSize = 4;
   private giantHere = false;
+  /** Whether it is standing for its picture, or doing what she does. */
+  private giantPosed = false;
   private giantSide: -1 | 0 | 1 = 0;
   /** 1 while there is nothing under the coat but birds. */
   hidden = 0;
@@ -112,6 +114,8 @@ export class Told {
   readonly light = { pos: new V(), color: new THREE.Color(), power: 0 };
   /** Which way the camera is looking, so that nothing enormous stands in front of it. */
   view = 0;
+  /** Which way it is from the camera to her, whoever's camera it is just now. */
+  from = 0;
   /** Whether somebody is composing the picture, or she is only being played. */
   staged = false;
   /** How far behind her the camera has room to be. */
@@ -154,6 +158,8 @@ export class Told {
     };
     // Nobody has that much silk.
     (this.forms.giant[0] as Embroidery).sheen.value = 0.2;
+    // And moonlight on red silk is pink.
+    (this.forms.fire[0] as Embroidery).sheen.value = 0.25;
     // Only the player is there to see it go.
     this.yarns.mesh.layers.set(1);
     this.group.add(this.yarns.mesh);
@@ -193,7 +199,7 @@ export class Told {
       if (e.act === 'slam') {
         const b = world.blows.findLast((q) => q.kind === 'slam' && q.hero === h.id);
         // Across the picture, from whichever side it is standing on, so that nobody has to look round it.
-        if (b) this.slam = { x: b.x, z: b.z, t: 0, yaw: this.view - (this.giantSide || 1) * 1.08 };
+        if (b) this.slam = { x: b.x, z: b.z, t: 0, yaw: this.view - (this.giantSide || 1) * this.stroke(world, b) };
       }
       if (e.act === 'peck') this.send(world.blows.filter((q) => q.kind === 'peck' && q.hero === h.id && q.t < 0.02), h);
     }
@@ -222,7 +228,7 @@ export class Told {
     let to = c ? sewn(faith) : 0;
     if (c && faith > 0 && faith < 2.6) to += 0.1 * noise3(this.clock * 7, h.id, 0);
     // The moment it is said, more of it is true than there are people to hold it up.
-    if (c) to = Math.max(to, 0.62 * (1 - clamp((world.t - c.since) / 0.9, 0, 1)));
+    if (c) to = Math.max(to, 0.86 * (1 - smooth((world.t - c.since - 0.4) / 1.2)));
     const lash = 1 + 0.1 * Math.min(6, Math.hypot(h.vel.x, h.vel.z));
     this.heed(world, h);
     for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][])
@@ -247,7 +253,7 @@ export class Told {
     her.uHer.value.set(chest.x, chest.y, chest.z, this.worn === 'fire' ? cover * 0.55 * flick : 0);
     her.uHerColor.value.copy(this.light.color);
 
-    if (this.worn === 'fire') this.burn(h, dt, k);
+    if (this.worn === 'fire') this.burn(h, dt, k, this.from, world.ground(h.pos.x, h.pos.z));
     if (this.worn === 'horns') this.horns(k);
     if (this.worn === 'wings') this.spread(world, h, real, k);
     if (this.worn === 'arms') this.many(h, dt, k);
@@ -279,7 +285,7 @@ export class Told {
     const back = Math.abs(turned) > Math.PI / 2 ? Math.PI : 0;
     undo.push(this.body.face(to + back + clamp(wrap(turned - back), -0.35, 0.35)));
     for (const r of [this.blaze, this.wing, this.arm, this.bird, this.horn, this.big, this.path]) undo.push(r.hold());
-    if (cry === 'fire') this.burn(null, 0, 0.9);
+    if (cry === 'fire') this.burn(null, 0, 0.9, yawTo(eye, h.pos), h.pos.y);
     if (cry === 'horns') this.horns(0.9);
     if (cry === 'crows') this.portrait(h, eye);
     if (cry === 'giant') this.behind(world, h, eye);
@@ -312,31 +318,50 @@ export class Told {
     return [new V(-0.036, 1.548, 0.15).applyMatrix4(on), new V(0.036, 1.548, 0.15).applyMatrix4(on)];
   }
 
-  /** Every lick stands where it caught, but goes the way flames go: up, and back from where she is running. */
-  private burn(h: Hero | null, dt: number, k: number): void {
+  /** Every tongue stands where it caught, but goes the way flames go: up, and back from where she is running. `view` is which way whoever it is is looking. */
+  private burn(h: Hero | null, dt: number, k: number, view: number, ground: number): void {
     if (h) {
       const to = new V(h.vel.x * -0.13, 0, h.vel.z * -0.13).addScaledVector(night.uWind.value, 0.12);
       this.lean.lerp(to, 1 - Math.exp(-dt * 6));
     }
-    const face = new Q().setFromAxisAngle(UP, this.body.yaw);
+    const face = new Q().setFromAxisAngle(UP, view + Math.PI);
+    const hips = this.body.joint(BONE.hips, new V());
+    const chest = this.body.joint(BONE.chest, new V());
+    const [low, high] = [(this.rest[BONE.hips] as THREE.Vector3).y, (this.rest[BONE.chest] as THREE.Vector3).y];
     const p = new V();
     const up = new V();
     const tilt = new Q();
     const roll = new Q();
     const s = new V();
     const on = new M();
+    const wide = 0.84 + 0.18 * k;
     LICKS.forEach((l, i) => {
-      p.set(...l.at).applyMatrix4(this.on(l.on, on));
+      const [x, y, z] = l.at;
+      if (l.on !== null) p.set(x, y, z).applyMatrix4(this.on(l.on, on));
+      else {
+        // It goes with her, but it never lies down.
+        const u = clamp((y - low) / (high - low), 0, 1);
+        p.set(x * wide, 0, z).applyQuaternion(face);
+        p.x += lerp(hips.x, chest.x, u);
+        p.z += lerp(hips.z, chest.z, u);
+        p.y = Math.max(ground + 0.03, y + lerp(hips.y - low, chest.y - high, u));
+      }
       // They leap, and drop back, no two together: fast up, slow down.
-      const beat = (this.clock * (1.7 + 0.9 * hash(i * 3 + 1)) + hash(i * 7 + 2) * 9) % 1;
+      const rate = 1.7 + 0.9 * hash(i * 3 + 1);
+      const beat = (this.clock * rate + hash(i * 7 + 2) * 9) % 1;
       const jump = h ? (beat < 0.25 ? beat / 0.25 : 1 - (beat - 0.25) / 0.75) : 0.5;
       const sway = h ? noise3(this.clock * 2.6, i * 3.1, 0) : 0;
       up.set(this.lean.x * (0.6 + 0.6 * hash(i + 40)), 1, this.lean.z * (0.6 + 0.6 * hash(i + 40)));
       if (!h) up.set(0, 1, 0);
       tilt.setFromUnitVectors(UP, up.normalize());
-      roll.setFromAxisAngle(AHEAD, sway * 0.3);
-      const wide = 0.86 + 0.18 * k + 0.05 * (1 - jump);
-      s.set(wide, (0.66 + 0.36 * k) * (0.86 + 0.3 * jump), wide);
+      roll.setFromAxisAngle(AHEAD, sway * 0.2);
+      if (l.loose) {
+        // Up, getting smaller, and then another one.
+        const go = h ? (this.clock * rate * 0.5 + hash(i * 7 + 2)) % 1 : 0.3;
+        p.addScaledVector(up, (0.95 * go - 0.35) * (0.7 + 0.5 * k));
+        const size = Math.sin(Math.min(1, go * 3.2) * 1.5708) * (1 - go) ** 0.7;
+        s.set(size, size * 1.15, size);
+      } else s.set(wide, (0.62 + 0.4 * k) * (0.86 + 0.28 * jump), wide);
       this.blaze.at(i).compose(p, tilt.multiply(face).multiply(roll), s);
     });
   }
@@ -355,7 +380,8 @@ export class Told {
     const speed = Math.hypot(h.vel.x, h.vel.z);
     const run = clamp(speed / 5.5, 0, 1);
     // Six wishes: root up, root back, elbow up, elbow back, wrist up, wrist back.
-    let w: readonly number[] = [0.34 + 0.05 * Math.sin(t * 2.4) + 0.05 * run * Math.sin(this.body.phase * Math.PI * 4), 0.42 + run * 0.22, -0.34, 0.16, -0.62 - 0.05 * Math.sin(t * 2.4 - 0.6), 0.2];
+    // Held high, over the heads of everybody in front of her: she has to be able to see past them, and so does whoever is playing.
+    let w: readonly number[] = [0.6 + 0.05 * Math.sin(t * 2.4) + 0.07 * run * Math.sin(this.body.phase * Math.PI * 4), 0.3 + run * 0.3, 0.14, 0.12, -0.3 - 0.06 * Math.sin(t * 2.4 - 0.6), 0.16];
     let hz = 3.2;
     const since = h.cry ? world.t - h.cry.since : 9;
     if (h.state === 'air') {
@@ -424,9 +450,11 @@ export class Told {
       const tier = Math.floor(i / 2);
       const r = this.reach[i] as (typeof this.reach)[number];
       const n = (q: number): number => noise3(t * 0.9 + i * 7, q * 5, i);
-      const up = [1.12, 0.52, -0.02, -0.5][tier] as number;
-      const a = new V(m * Math.cos(up + n(1) * 0.16), Math.sin(up + n(1) * 0.16), -0.26 + tier * 0.1 + n(2) * 0.14).normalize();
-      const b = new V(m * (0.24 + 0.2 * n(3) - tier * 0.05), 0.9 - tier * 0.16 + n(4) * 0.14, 0.4 + n(5) * 0.24).normalize();
+      // Spread like the ribs of a fan, each a little bent at the elbow.
+      const up = ([1.2, 0.72, 0.24, -0.26][tier] as number) + n(1) * 0.13;
+      const bent = up + ([0.16, 0.4, 0.58, 0.7][tier] as number) + n(3) * 0.2;
+      const a = new V(m * Math.cos(up), Math.sin(up), -0.2 + tier * 0.07 + n(2) * 0.12).normalize();
+      const b = new V(m * Math.cos(bent), Math.sin(bent), 0.16 + n(5) * 0.18).normalize();
       a.applyQuaternion(turn);
       b.applyQuaternion(turn);
       let s = base;
@@ -569,32 +597,47 @@ export class Told {
     return this.worn === 'giant' && this.giantHere ? { x: this.giantAt.x, y: this.giantAt.y, z: this.giantAt.z, high: this.giantSize * 1.76 } : null;
   }
 
+  /** How far across the picture the blow comes: whichever way there is somewhere to stand to do it from. */
+  private stroke(world: World, b: { x: number; z: number }): number {
+    const far = STROKE * this.giantSize;
+    for (const a of [1.08, 0.75, 1.45, 0.4, 1.8]) {
+      const f = forward(this.view - (this.giantSide || 1) * a);
+      const p = { x: b.x - f.x * far, z: b.z - f.z * far };
+      if (clearOut(world.solids, p, this.giantSize) === p) return a;
+    }
+    return 1.08;
+  }
+
   /** For a picture of it: all of it, right behind her, and looking at whoever is looking. */
   private behind(world: World, h: Hero, eye: THREE.Vector3): void {
     const a = yawTo(eye, h.pos);
     const x = h.pos.x + Math.sin(a) * BEHIND;
     const z = h.pos.z + Math.cos(a) * BEHIND;
-    const root = new M().compose(new V(x, world.ground(x, z), z), new Q().setFromAxisAngle(UP, a + Math.PI), new V(PORTRAIT, PORTRAIT, PORTRAIT));
-    // Bent over whoever it is, with its arms up, as every child knows a giant stands.
-    root.multiply(new M().makeRotationX(0.1));
+    this.pose(new V(x, world.ground(x, z), z), a + Math.PI, PORTRAIT, 0);
+    const j = this.rest[BONE.head] as THREE.Vector3;
+    this.eyes.forEach((e, i) => e.set((i ? 1 : -1) * 0.034 - j.x, 1.548 - j.y, 0.178 - j.z).applyMatrix4(this.big.at(BONE.head)));
+    this.lay(world, h.pos, { x, z }, PORTRAIT);
+  }
+
+  /** Bent over whoever it is, with its arms up, as every child knows a giant stands. `t`: it can't keep quite still. */
+  private pose(at: THREE.Vector3, yaw: number, size: number, t: number): void {
+    const root = new M().compose(at, new Q().setFromAxisAngle(UP, yaw), new V(size, size, size));
+    root.multiply(new M().makeRotationX(0.1 + 0.03 * Math.sin(t * 1.7)));
     for (let i = 0; i < BONES; i++) this.big.at(i).copy(root).multiply(this.joint(i));
     const turn = (b: number, of: number, m: THREE.Matrix4): void => {
       const p = this.rest[b] as THREE.Vector3;
       const q = this.rest[of] as THREE.Vector3;
       this.big.at(b).copy(this.big.at(of)).multiply(new M().makeTranslation(p.x - q.x, p.y - q.y, p.z - q.z)).multiply(m);
     };
-    turn(BONE.head, BONE.neck, new M().makeRotationX(0.12));
+    turn(BONE.head, BONE.neck, new M().makeRotationX(0.12).multiply(new M().makeRotationZ(0.05 * Math.sin(t * 1.1))));
     for (const [m, arm, fore, hand] of [
       [1, BONE.armL, BONE.foreL, BONE.handL],
       [-1, BONE.armR, BONE.foreR, BONE.handR],
     ] as const) {
-      turn(arm, BONE.chest, new M().makeRotationZ(m * 0.8));
-      turn(fore, arm, new M().makeRotationZ(m * 1.05));
+      turn(arm, BONE.chest, new M().makeRotationZ(m * (0.8 + 0.05 * Math.sin(t * 2.3 + m))));
+      turn(fore, arm, new M().makeRotationZ(m * (1.05 + 0.08 * Math.sin(t * 2.3 + m + 0.8))));
       turn(hand, fore, new M().makeRotationZ(m * -0.5));
     }
-    const j = this.rest[BONE.head] as THREE.Vector3;
-    this.eyes.forEach((e, i) => e.set((i ? 1 : -1) * 0.034 - j.x, 1.548 - j.y, 0.178 - j.z).applyMatrix4(this.big.at(BONE.head)));
-    this.lay(world, h.pos, { x, z }, PORTRAIT);
   }
 
   private loom(world: World, h: Hero, dt: number, k: number): void {
@@ -603,7 +646,10 @@ export class Told {
     // It stands where her shadow would fall, unless that is right in front of the camera.
     const lit = lamp && lamp.shape !== 'sky' ? lamp : null;
     this.giantSide = sideOf(h.pos, lit, this.view, this.giantSide);
-    const to = looms(h.pos, lit, this.view, size, this.staged ? 0 : this.giantSide, this.back);
+    // Nobody sees it cross the field between one picture and the next.
+    const cut = this.staged !== this.giantPosed;
+    this.giantPosed = this.staged;
+    const to = looms(world.solids, h.pos, lit, this.view, size, this.staged ? 0 : this.giantSide, this.back, this.giantHere && !cut ? this.giantAt : null);
     const { x, z } = to;
     let yaw = h.yaw;
     let w = 0;
@@ -613,20 +659,24 @@ export class Told {
       w = ramp(s.t, 0.02, 0.36) * (1 - ramp(s.t, 0.74, 1.3));
       if (s.t > 1.3) this.slam = null;
     }
-    if (!this.giantHere) {
+    if (!this.giantHere) this.giantSize = size;
+    if (!this.giantHere || cut) {
       this.giantAt.set(x, h.pos.y, z);
       this.giantYaw = yaw;
-      this.giantSize = size;
       this.giantHere = true;
     }
     const g = this.giantAt;
     // If it has been left between her and the camera, it had better hurry.
     const astray = Math.abs(wrap(yawTo(h.pos, g) - this.view)) > 1.7;
     const f = 1 - Math.exp(-dt * (astray ? 11 : 3.4));
-    g.x += (x - g.x) * f;
-    g.z += (z - g.z) * f;
-    g.y = world.ground(g.x, g.z);
+    const step = clearOut(world.solids, { x: g.x + (x - g.x) * f, z: g.z + (z - g.z) * f }, this.giantSize);
+    g.set(step.x, world.ground(step.x, step.z), step.z);
     this.giantSize += (size - this.giantSize) * (1 - Math.exp(-dt * 4));
+    if (this.staged) {
+      this.pose(g, this.view + Math.PI + clamp(wrap(yawTo(g, h.pos) - this.view - Math.PI), -0.5, 0.5), this.giantSize, this.clock);
+      this.lay(world, h.pos, g, this.giantSize);
+      return;
+    }
     if (this.slam) yaw = this.slam.yaw;
     this.giantYaw += wrap(yaw - this.giantYaw) * (1 - Math.exp(-dt * (w > 0 ? 9 : 4)));
     // It does whatever she does, and steps up to where the Tongue will come down on whoever it was meant for.
@@ -634,9 +684,8 @@ export class Told {
     if (this.slam) {
       const f = forward(this.giantYaw);
       const far = STROKE * this.giantSize;
-      at.x = lerp(g.x, this.slam.x - f.x * far, w);
-      at.z = lerp(g.z, this.slam.z - f.z * far, w);
-      at.y = world.ground(at.x, at.z);
+      const foot = clearOut(world.solids, { x: lerp(g.x, this.slam.x - f.x * far, w), z: lerp(g.z, this.slam.z - f.z * far, w) }, this.giantSize);
+      at.set(foot.x, world.ground(foot.x, foot.z), foot.z);
     }
     const root = new M().compose(at, new Q().setFromAxisAngle(UP, this.giantYaw), ONE.clone().multiplyScalar(this.giantSize));
     const own = new M().copy(this.body.root).invert();

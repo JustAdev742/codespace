@@ -16,8 +16,9 @@ import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { BRAM } from '../sim/folk.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
-import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
+import { clamp, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Take } from './take.ts';
+import { thornClear } from './thorn.ts';
 
 /** Where a picture is taken from. */
 export interface Shot {
@@ -445,6 +446,7 @@ export class Show {
       const told = this.told[i];
       if (told) {
         told.view = this.staged?.yaw ?? h.view;
+        told.from = yawTo(this.cam.position, at);
         told.staged = this.staged !== null;
         told.back = Math.hypot(this.cam.position.x - at.x, this.cam.position.z - at.z);
         told.update(world, h, slow, dt);
@@ -485,6 +487,7 @@ export class Show {
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
       this.wear(f, this.cam.position, dt);
     }
+    this.prune(world, dt);
     this.settled = true;
     this.set.update(world, dt, this.cam.position);
     const him = this.staged && this.folk[this.staged.witness];
@@ -511,6 +514,19 @@ export class Show {
     this.told.forEach((t, i) => t.seen(this.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens));
     this.gold.update(world, slow, dt, this.cam.position);
     this.print.uniforms.uLinen.value = this.fx.linen;
+  }
+
+  /** And so does the thorn, all of it at once or not at all. */
+  private prune(world: World, dt: number): void {
+    const w = this.set.thorn;
+    const h = world.heroes[0];
+    if (this.staged || !h) {
+      w.value = this.staged?.gone.includes('thorn') ? 1 : 0;
+      return;
+    }
+    const clear = thornClear(this.cam.position, h.pos);
+    const want = clear < (w.value > 0.5 ? 0.3 : 0) ? 1 : 0;
+    w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1) : want;
   }
 
   /** Somebody standing between the camera and her gets holes in them. */

@@ -5,8 +5,35 @@
 
 import { hash, tile2, tileFbm } from './noise.ts';
 
-export const LAYER = { felt: 0, clay: 1, weave: 2, wood: 3, stone: 4, straw: 5, knit: 6, brush: 7 } as const;
+export const LAYER = { felt: 0, clay: 1, weave: 2, wood: 3, stone: 4, straw: 5, knit: 6, brush: 7, earth: 8 } as const;
 export type Layer = keyof typeof LAYER;
+
+/** How finely a direction is told apart from the next one, along each side of the chart it is looked up on. */
+export const WAYS = 31;
+
+/**
+ * Which stuff something is made of, and for wood, which way the grain runs in it, in the one number: the stuff is
+ * the whole part of it. A pole with its grain going round it is a pole wound with rope.
+ */
+export function laid(layer: number, way?: readonly [number, number, number]): number {
+  if (layer !== LAYER.wood || !way) return layer;
+  const [x, y, z] = way[2] < 0 ? [-way[0], -way[1], -way[2]] : way;
+  const l = Math.abs(x) + Math.abs(y) + Math.abs(z);
+  if (l < 1e-9) return layer;
+  const half = (WAYS - 1) / 2;
+  const at = (v: number): number => Math.round((v + 1) * half);
+  return layer + (at((x + y) / l) + at((x - y) / l) * WAYS + 1) / 2048;
+}
+
+/** Which way that was. */
+export function wayOf(code: number): [number, number, number] | null {
+  const k = Math.round((code - Math.floor(code)) * 2048) - 1;
+  if (k < 0) return null;
+  const half = (WAYS - 1) / 2;
+  const [a, b] = [(k % WAYS) / half - 1, Math.floor(k / WAYS) / half - 1];
+  const [x, y] = [(a + b) / 2, (a - b) / 2];
+  return [x, y, 1 - Math.abs(x) - Math.abs(y)];
+}
 
 const N = 512;
 const TAU = Math.PI * 2;
@@ -177,10 +204,34 @@ function brush(h: Float32Array): void {
       h[y * N + x] = (strokes[y * N + x] as number) * 0.75 + 0.125 + tileFbm((x / N) * 3, (y / N) * 3, 3, 4, 83) * 0.3;
 }
 
-/** How steep each material's slopes come out. */
-const DEPTH = [2.4, 2.6, 3.1, 2.5, 2.8, 3.4, 3.4, 1.4];
+/** What a field is when nobody has had their thumbs in it: crumbs, and the odd stone. */
+function earth(h: Float32Array): void {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) h[y * N + x] = 0.42 + tileFbm((x / N) * 5, (y / N) * 5, 5, 5, 97) * 0.46;
+  const under = h.slice();
+  for (let i = 0; i < 3400; i++) {
+    const r = (k: number): number => hash(i * 19 + k + 14000);
+    const cx = r(1) * N;
+    const cy = r(2) * N;
+    const wide = 1.5 + 2.6 * r(3) + (i % 40 === 0 ? 5 + 5 * r(6) : 0);
+    const flat = 0.65 + 0.35 * r(5);
+    const lift = 0.035 + 0.02 * wide + 0.05 * r(4);
+    const a = r(7) * TAU;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const n = Math.ceil(wide) + 1;
+    for (let dy = -n; dy <= n; dy++)
+      for (let dx = -n; dx <= n; dx++) {
+        const d = Math.hypot((dx * c + dy * s) / wide, (dy * c - dx * s) / (wide * flat));
+        if (d >= 1) continue;
+        const k = mod(Math.round(cy + dy)) * N + mod(Math.round(cx + dx));
+        h[k] = Math.max(h[k] as number, (under[k] as number) + lift * Math.sqrt(1 - d * d));
+      }
+  }
+}
 
-const DRAW = [felt, clay, weave, wood, stone, straw, knit, brush];
+/** How steep each material's slopes come out. */
+const DEPTH = [2.4, 2.6, 3.1, 2.5, 2.8, 3.4, 3.4, 1.4, 2.3];
+
+const DRAW = [felt, clay, weave, wood, stone, straw, knit, brush, earth];
 export const LAYERS = DRAW.length;
 /** How many texels along one side. */
 export const SIDE = N;

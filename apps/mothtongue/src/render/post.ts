@@ -136,7 +136,17 @@ vec3 curve(vec3 x) {
 void main() {
   vec3 sharp = sane(texture2D(uScene, vUv).rgb);
   float z = depthAt(vUv);
-  vec3 c = mix(sharp, texture2D(uSoft, vUv).rgb, smoothstep(0.04, 0.6, softness(z)));
+  float loose = smoothstep(0.04, 0.6, softness(z));
+  if (z > uFar * 0.9 && uDeep > 0.0) {
+    // A star out of focus is a snowflake. The sky is only as soft as whatever stands against it.
+    float by = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float a = float(i) * 2.39996;
+      by += step(depthAt(vUv + vec2(cos(a), sin(a) * uAspect) * sqrt((float(i) + 0.5) / 12.0) * 0.0105), uFar * 0.9);
+    }
+    loose *= smoothstep(0.0, 0.3, by / 12.0);
+  }
+  vec3 c = mix(sharp, texture2D(uSoft, vUv).rgb, loose);
   c += texture2D(uGlow, vUv).rgb * uGlowAmount;
   // How much of this is something hung in front of the picture.
   float keep = 0.0;

@@ -1,7 +1,7 @@
 // Things that come out badly in cells of clay: a pole, or a blade beaten out of a strip of tin, which are
 // too thin for it, and a wall of cobbles, which has too many edges. Each is drawn directly instead.
 
-import { LAYER } from '../render/textures.ts';
+import { LAYER, laid } from '../render/textures.ts';
 import { noise3 } from '../render/noise.ts';
 import type { Skinned } from './mesh.ts';
 import type { P3, Skin } from './shape.ts';
@@ -36,13 +36,14 @@ function put(into: Skinned, p: P3, n: P3, skin: Skin, tone: number, shade: numbe
   into.skinWeight.push(1, 0, 0, 0);
   if (plain) return;
   into.color.push(skin.color[0] * tone, skin.color[1] * tone, skin.color[2] * tone);
-  into.surf.push(LAYER[skin.layer], skin.scale, skin.rough, skin.fuzz);
+  into.surf.push(laid(LAYER[skin.layer], skin.way), skin.scale, skin.rough, skin.fuzz);
   into.bake.push(shade, 0);
 }
 
 /** A pole: straight ones are never quite round, or quite straight. */
 export function pole(into: Skinned, line: Line, radius: (u: number) => number, skin: Skin, bone: number, o: { sides?: number; steps?: number; plain?: boolean; seed?: number } = {}): void {
   const { sides = 9, steps = 14, plain = false, seed = 0 } = o;
+  skin = { ...skin, way: minus(line(1), line(0)) };
   const base = into.position.length / 3;
   let side: P3 = unit(cross(along(line, 0), [0.13, 0.2, 0.97]));
   for (let i = 0; i <= steps; i++) {
@@ -153,6 +154,7 @@ export function blade(into: Skinned, line: Line, wide: (u: number) => number, fl
  */
 export function board(into: Skinned, a: P3, b: P3, up: P3, wide: number, thick: number, skin: Skin, o: { bone?: number; steps?: number; plain?: boolean; seed?: number } = {}): void {
   const { bone = 0, steps = 5, plain = false, seed = 0 } = o;
+  skin = { ...skin, way: minus(b, a) };
   const t = unit(minus(b, a));
   const u = unit(minus(up, [t[0] * dot(up, t), t[1] * dot(up, t), t[2] * dot(up, t)]));
   const n = cross(t, u);

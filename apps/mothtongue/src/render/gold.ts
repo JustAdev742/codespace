@@ -14,10 +14,11 @@ import { Floss, type Strand } from './floss.ts';
 import { hash } from './noise.ts';
 import { tint } from './palette.ts';
 import { Rig } from './rig.ts';
-import { GOLD_LAYER, THORN_YAW } from './set.ts';
+import { GOLD_LAYER } from './set.ts';
 import { drawn, emblem, groundKnot } from './signs.ts';
 import { Embroidery, type Pattern, type Rgb } from './stitch.ts';
 import { BONE } from '../sculpt/rig.ts';
+import { THORN_YAW } from '../sculpt/things.ts';
 
 const V = THREE.Vector3;
 

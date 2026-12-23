@@ -33,6 +33,23 @@ uniform float uDrain;
 varying vec3 vDir;
 float brush(vec2 p) { return textureLod(uStuff, vec3(p, ${LAYER.brush.toFixed(1)}), 0.0).z; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+/** Specks, so many to a radian, a share of the places they could be in, and so big. */
+vec3 flicked(float az, float y, float many, float share, float least, float most, float px, float seed) {
+  float round = max(0.25, sqrt(max(0.0, 1.0 - y * y)));
+  // Whole numbers of them all the way round, or there is a seam.
+  vec2 g = vec2(az * many * round, y * many);
+  vec2 id = floor(g) + seed;
+  float r = hash(id);
+  if (r > share) return vec3(0.0);
+  vec2 o = (fract(g) - vec2(0.2 + 0.6 * hash(id + 3.1), 0.2 + 0.6 * hash(id + 7.7))) / many;
+  float big = pow(hash(id + 9.2), 4.0);
+  float size = mix(least, most, big);
+  // One that is smaller than a dot of the picture is a dot of it, and fainter.
+  float wide = max(size, px * 0.75);
+  float dab = smoothstep(wide + px * 0.6, wide - px * 0.4, length(o)) * min(1.0, (size * size) / (wide * wide));
+  float look = 0.72 + 0.28 * sin(uTime * (0.4 + 1.3 * hash(id + 5.5)) + r * 90.0);
+  return dab * look * mix(vec3(0.72, 0.78, 1.0), vec3(1.0, 0.82, 0.56), hash(id + 2.2)) * (0.22 + 1.5 * big + 0.4 * hash(id + 6.1));
+}
 void main() {
   vec3 d = normalize(vDir);
   float up = clamp(d.y, -0.2, 1.0);
@@ -60,18 +77,12 @@ void main() {
   vec3 lit = mix(vec3(0.03, 0.043, 0.085), vec3(0.34, 0.36, 0.42), pow(max(0.0, 1.0 - toMoon / 0.95), 2.4));
   c = mix(c, lit * (0.7 + 0.6 * s2), cover * 0.72);
 
-  // Stars: dabs from a small brush. They don't twinkle so much as get looked at.
-  vec2 g = vec2(az * 26.0 * max(0.25, cos(asin(clamp(d.y, -1.0, 1.0)))), d.y * 34.0);
-  vec2 id = floor(g);
-  float r = hash(id);
-  if (r > 0.86) {
-    vec2 o = fract(g) - vec2(0.25 + 0.5 * hash(id + 3.1), 0.25 + 0.5 * hash(id + 7.7));
-    float a = hash(id + 1.3) * 6.28;
-    o = mat2(cos(a), -sin(a), sin(a), cos(a)) * o * vec2(1.0, 1.7);
-    float size = 0.05 + 0.09 * pow(hash(id + 9.2), 3.0);
-    float dab = smoothstep(size, size * 0.55, length(o));
-    float glint = 0.65 + 0.35 * sin(uTime * (0.5 + r) + r * 90.0);
-    c += dab * glint * vec3(0.62, 0.58, 0.46) * (0.25 + 1.6 * pow(hash(id + 9.2), 3.0)) * (1.0 - cover) * smoothstep(0.03, 0.2, up) * smoothstep(0.1, 0.5, toMoon);
+  // Stars: paint flicked off the end of a brush. Most of it is nearly nothing, and it falls in drifts.
+  float clear = (1.0 - cover) * smoothstep(0.03, 0.2, up) * smoothstep(0.1, 0.6, toMoon);
+  if (clear > 0.0) {
+    float px = length(fwidth(d)) * 0.7;
+    float drift = smoothstep(0.32, 0.72, brush(vec2(turn * 2.0 + 0.4, up * 0.9 + 0.2)));
+    c += clear * (flicked(az, d.y, 58.0, 0.1 + 0.2 * drift, 0.0007, 0.0012, px, 3.0) * 0.5 + flicked(az, d.y, 21.0, 0.17, 0.0011, 0.0025, px, 11.0));
   }
 
   // Rings of paint round the moon.
@@ -87,11 +98,11 @@ void main() {
     vec4 press = texture(uStuff, vec3(m * 0.21 + vec2(0.31, 0.62), ${LAYER.clay.toFixed(1)}));
     float ball = sqrt(max(0.0, 1.0 - dot(m, m) * 0.86));
     float maria = brush(m * 0.16 + 0.4);
-    vec3 face = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.95, 0.83), ball) * (0.62 + 0.38 * ball);
-    face *= 0.72 + 0.42 * press.a + (press.x - 0.5) * 0.9;
-    face *= 0.8 + 0.34 * smoothstep(0.38, 0.62, maria);
+    vec3 face = mix(vec3(1.0, 0.8, 0.52), vec3(1.0, 0.93, 0.78), ball) * (0.5 + 0.5 * ball);
+    face *= 0.6 + 0.62 * press.a + (press.x - 0.5) * 1.5 - (press.y - 0.5) * 0.9;
+    face *= 0.62 + 0.5 * smoothstep(0.36, 0.6, maria);
     float in1 = smoothstep(edge * 1.02, edge * 0.985, toMoon);
-    c = mix(c, face * 2.5, in1 * (1.0 - cover * 0.35));
+    c = mix(c, face * 1.45, in1 * (1.0 - cover * 0.35));
   }
   c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), uDrain);
   // The foot of the cloth disappears into the mist.

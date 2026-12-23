@@ -177,13 +177,13 @@ const TILTS = [-0.16, -0.08, 0, 0.08, 0.17, 0.28] as const;
 const LENSES = [24, 29, 35, 42, 49, 56] as const;
 
 /** The part of the thing behind her that has to be in the picture for the picture to explain itself. */
-function cause(p: Prop, h: Hero, view: number): Must[] {
+function cause(world: World, p: Prop, h: Hero, view: number): Must[] {
   if (p.shape === 'sky') return [];
   if (p.shape === 'shade') {
-    const at = looms(h.pos, p, view, LOOMING / 1.76);
+    const at = looms(world.solids, h.pos, p, view, LOOMING / 1.76);
     return [
       { x: p.x, y: p.y + 0.3, z: p.z, half: 0.2 },
-      { ...at, y: h.pos.y + LOOMING, half: 1 },
+      { ...at, y: h.pos.y + LOOMING + 0.6, half: 1.7 },
       { ...at, y: h.pos.y + 0.4, half: 1.3 },
     ];
   }
@@ -242,7 +242,7 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
 
   for (const turn of TURNS) {
     const yaw = line + turn;
-    const behind = cause(prop, h, yaw);
+    const behind = cause(world, prop, h, yaw);
     const all = [...she, ...he, ...behind];
     const middle: Vec3 = prop.shape === 'standing' ? { x: prop.x, y: prop.y + (prop.y0 + prop.y1) / 2, z: prop.z } : prop.shape === 'shade' ? { x: behind[1]?.x ?? 0, y: h.pos.y + LOOMING * 0.6, z: behind[1]?.z ?? 0 } : h.pos;
     for (const tilt of TILTS) {

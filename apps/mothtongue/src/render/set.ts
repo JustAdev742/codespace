@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Baked, Made } from '../sculpt/jobs.ts';
 import { BONES } from '../sculpt/rig.ts';
-import { SCYTHES, THINGS, type ThingName } from '../sculpt/things.ts';
+import { SCYTHES, THINGS, THORN_YAW, type ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { EDGES, FIELD, MOON, PLACE, ROAD, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { SimEvent, World } from '../sim/types.ts';
@@ -12,6 +12,7 @@ import { Flames, bonfire, coals, motes, pile, type Tongue } from './fire.ts';
 import { landY, makeLand, makeRiver, makeTufts, offRiver } from './land.ts';
 import { hash } from './noise.ts';
 import { night, paint } from './paint.ts';
+import { laid, wayOf } from './textures.ts';
 import { MOON_DIR, makeSky } from './sky.ts';
 import { Tracks } from './tracks.ts';
 import { BRIDGE, HOUSES, POPLARS, Windows, makeRoad } from './town.ts';
@@ -64,6 +65,11 @@ function merge(list: readonly { b: Baked; p: Put }[]): Baked {
     if (!plain) {
       out.color.set(b.color, at * 3);
       out.surf.set(b.surf, at * 4);
+      // Turned round, it has to be told which way its grain runs now.
+      for (let i = 0; i < count; i++) {
+        const w = wayOf(b.surf[i * 4] as number);
+        if (w) out.surf[(at + i) * 4] = laid(Math.floor(b.surf[i * 4] as number), a.fromArray(w).transformDirection(m).toArray());
+      }
       out.bake.set(b.bake, at * 2);
     }
     for (let i = 0; i < b.index.length; i++) out.index[ix + i] = (b.index[i] as number) + at;
@@ -121,8 +127,6 @@ interface Crow {
 }
 
 const CROWS = 22;
-/** Which way round the thorn stands. */
-export const THORN_YAW = 0.4;
 const FIRE = 53;
 const LAMP = 19;
 
@@ -149,6 +153,8 @@ export class FieldSet {
   private readonly brazier: THREE.Object3D;
   private readonly lantern: THREE.Object3D;
   private readonly lampGlow: THREE.Mesh;
+  /** How far the moths have got with the thorn: 0 not at all, 1 and it isn't there. */
+  readonly thorn: { value: number };
   private readonly rack: THREE.SkinnedMesh;
   private readonly rackBones: THREE.Bone[];
   private readonly scatter: { v: THREE.Vector3; w: THREE.Vector3; on: boolean }[] = [];
@@ -188,7 +194,6 @@ export class FieldSet {
       // The gate stands open, out of the way of anyone in a hurry.
       put('gate', p1.x + Math.cos(gateA) * 0.18, p1.z - Math.sin(gateA) * 0.18, gateA - 0.5),
       put('scarecrow', PLACE.scarecrow.x, PLACE.scarecrow.z, yawTo(PLACE.scarecrow, PLACE.fire)),
-      put('logs', 0, 0, 0.7),
       ...EDGES.map((e) => put(e.what, e.x, e.z, e.yaw, { y: ground(e.x, e.z) + e.up, size: e.size })),
     ];
     for (let i = 0; i < 26; i++) {
@@ -199,8 +204,11 @@ export class FieldSet {
       still.push(put('stone', x, z, a * 5, { size: 0.35 + hash(i + 370) * 0.75, y: ground(x, z) - 0.03 }));
     }
     const base = paint({ key: 'still', loose: true });
+    const tree = paint({ key: 'tree', whole: true });
+    this.thorn = tree.userData.worn as { value: number };
     this.wall = slices([put('gable', wall.x, wall.z, wall.yaw)], 1, base)[0] as THREE.Mesh;
-    g.add(this.wall, ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, THORN_YAW)], 1, paint({ key: 'tree', felled: true })));
+    // The logs throw no shadow. They are in the middle of the light, not in front of it.
+    g.add(this.wall, ...slices([put('logs', 0, 0, 0.7)], 1, base, false), ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, THORN_YAW)], 1, tree));
 
     const ringR = FIELD + 0.75;
     const walls: Put[] = [];

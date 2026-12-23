@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { stuff } from './stuff.ts';
-import { LAYER } from './textures.ts';
+import { LAYER, WAYS } from './textures.ts';
 
 /** Values every material shares. Change them here and the whole night changes. */
 /** How many feet at once can leave rings on the water. */
@@ -82,20 +82,12 @@ float inTheWay(vec3 p) {
   vec3 d = uSeen.xyz - cameraPosition;
   float len = length(d);
   d /= len;
-#ifdef FELLED
-  // A tree with a hole in it leaves a stump: this one goes all the way down, and takes the whole trunk.
-  float sight = cameraPosition.y + d.y * dot(p.xz - cameraPosition.xz, d.xz) / max(dot(d.xz, d.xz), 0.2);
-  bool below = p.y < sight + 0.35;
-  p.y = max(p.y, sight);
-#endif
   float t = dot(p - cameraPosition, d);
   float off = length(p - cameraPosition - d * t);
   // Wide at the camera's end, closing up before it reaches her.
 #ifdef VAST
   // Something this big and this near has a hole in it the size of her, all the way to her.
   float wide = 1.05 * smoothstep(len + 0.5, len - 0.2, t);
-#elif defined(FELLED)
-  float wide = below ? 0.92 * smoothstep(len - 0.1, len - 0.6, t) : 0.62 * smoothstep(len - 0.75, len - 1.7, t);
 #else
   float wide = 0.62 * smoothstep(len - 0.75, len - 1.7, t);
 #endif
@@ -137,6 +129,21 @@ Grain grainAt(vec3 p, vec3 n, float layer) {
   g.slope = w.x * vec3(0.0, sa.y, sa.x) + w.y * vec3(sb.x, 0.0, sb.y) + w.z * vec3(sc.x, sc.y, 0.0);
   g.height = w.x * a.z + w.y * b.z + w.z * c.z;
   g.hollow = w.x * a.w + w.y * b.w + w.z * c.w;
+  return g;
+}
+/** The same, for something that says which way its grain runs. */
+Grain grainAlong(vec3 p, vec3 n, float laid) {
+  float layer = floor(laid);
+  float code = floor((laid - layer) * 2048.0 + 0.5) - 1.0;
+  if (code < 0.0) return grainAt(p, n, layer);
+  vec2 o = vec2(mod(code, ${WAYS.toFixed(1)}), floor(code / ${WAYS.toFixed(1)})) / ${((WAYS - 1) / 2).toFixed(1)} - 1.0;
+  vec3 d = vec3(o.x + o.y, o.x - o.y, 0.0) * 0.5;
+  d.z = 1.0 - abs(d.x) - abs(d.y);
+  d = normalize(d);
+  vec3 e = normalize(cross(abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), d));
+  mat3 turn = mat3(d, e, cross(d, e));
+  Grain g = grainAt(p * turn, n * turn, layer);
+  g.slope = turn * g.slope;
   return g;
 }
 `;
@@ -198,8 +205,8 @@ export interface PaintOptions {
   ground?: boolean;
   /** Never has a hole worn in it, whatever it is in front of. */
   solid?: boolean;
-  /** A tree: whatever hole is worn in it goes all the way down. */
-  felled?: boolean;
+  /** Never has a hole worn in it by whatever is behind it: it is all there, or `worn` says that it isn't. */
+  whole?: boolean;
   /** Big enough, and near enough, to swallow her whole. */
   vast?: boolean;
   /** Can be carried out of the way while a picture is being taken. */
@@ -220,7 +227,6 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
   /** How much of it the moths have had: for people who will stand in front of the camera. */
   const worn = { value: 0 };
   const figure = { value: o.figure ?? 0 };
-  if (o.felled) m.defines = { ...m.defines, FELLED: 1 };
   if (o.vast) m.defines = { ...m.defines, VAST: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn, uFigure: figure }, o.uniforms ?? {});
@@ -327,9 +333,10 @@ ${
 vec4 mark = max(abs(vSpot.x), abs(vSpot.z)) < SPREAD - 0.05 ? marksAt(vSpot.xz) : vec4(0.0);
 float damp = 0.0;
 float pool = 0.0;
+float bare0 = 0.5;
 {
   // Trodden earth shows through wherever the wool has worn away.
-  Grain bare = grainAt(vRest * vSurf.x * 0.7, restN, 1.0);
+  Grain bare = grainAt(vRest * vSurf.x * 0.8, restN, ${LAYER.earth.toFixed(1)});
   float w = smoothstep(0.38, 0.62, max(vBare, mark.a) + (bare.height - grain.height) * 0.45);
   grain.slope = mix(grain.slope, bare.slope * 1.25, w);
   grain.height = mix(grain.height, bare.height, w);
@@ -345,17 +352,18 @@ float pool = 0.0;
     grain.slope *= (1.0 - 0.6 * mark.r) * (1.0 - 0.72 * damp);
     grain.slope += vec3(g.x, 0.0, g.y) * soft / uBump;
     diffuseColor.rgb *= (1.0 - 0.3 * mark.r * soft) * (1.0 + 0.2 * mark.b);
+    bare0 = bare.height;
     pool = smoothstep(0.5, 0.56, mark.g + (0.5 - bare.height) * 0.12);
     diffuseColor.rgb *= 1.0 - 0.34 * damp;
   }
 }`
-            : 'Grain grain = grainAt(vRest * vSurf.x, restN, vLayer);'
+            : 'Grain grain = grainAlong(vRest * vSurf.x, restN, vLayer);'
         }
 ${
   o.ground
     ? ''
     : `{
-  float way = max(${o.solid ? '-1.0' : o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, uWorn - 0.42);
+  float way = max(${o.solid ? '-1.0' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, uWorn - 0.42);
 ${o.loose ? '  if (carriedOff(vSpot.xyz)) discard;\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }
@@ -397,7 +405,21 @@ if (pool > 0.0) {
   vec3 up = mix(uAirDark * 1.6 + vec3(0.006, 0.01, 0.026), uAirMoon * 0.9, pow(moonward, 7.0) * 0.85 + 0.1);
   up += vec3(1.5, 1.4, 1.15) * smoothstep(0.99955, 0.9998, dot(d, uMoonDir)) + uAirMoon * 0.8 * pow(moonward, 220.0);
   up += fireAlong(vSpot.xyz, d, uFire, 3.0) + fireAlong(vSpot.xyz, d, uSmallFire, 2.1);
+  // Strokes of paint lying across the way it is looked at, wider the nearer they are, and shivering a little.
+  vec2 off = vSpot.xz - cameraPosition.xz;
+  float gone = length(off);
+  vec2 ahead = off / max(gone, 0.01);
+  vec2 lie = vec2(dot(vSpot.xz, vec2(-ahead.y, ahead.x)) * 0.16, log(max(gone, 0.3)) * 1.55 + uTime * 0.004) + rung * 0.4;
+  float stroke = texture(uStuff, vec3(lie, ${LAYER.brush.toFixed(1)})).z * 0.6 + texture(uStuff, vec3(lie * vec2(2.3, 2.9) + 0.37, ${LAYER.brush.toFixed(1)})).z * 0.4;
+  up *= 0.42 + 1.5 * smoothstep(0.28, 0.78, stroke);
+  // The odd star has come down to have a look at itself.
+  vec2 cell = floor(vSpot.xz * 3.1);
+  float which = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 at = fract(vSpot.xz * 3.1) - 0.3 - 0.4 * fract(which * vec2(91.7, 57.3)) + rung;
+  up += vec3(0.8, 0.82, 0.95) * step(which, 0.16) * smoothstep(0.045, 0.018, length(at)) * (0.55 + 0.45 * sin(uTime * 1.3 + which * 80.0));
   float edge = smoothstep(0.5, 0.62, mark.g);
+  // Water climbs a little way up whatever holds it, and that is where the light catches.
+  up += (uAirMoon * 0.7 + fireAlong(vSpot.xyz, vec3(d.x, d.y + 0.25, d.z), uFire, 3.4) * 0.5 + vec3(0.03, 0.045, 0.09)) * smoothstep(0.5, 0.545, mark.g + (0.5 - bare0) * 0.12) * smoothstep(0.62, 0.56, mark.g + (0.5 - bare0) * 0.12);
   diffuseColor.rgb *= 1.0 - 0.7 * pool;
   totalEmissiveRadiance = mix(totalEmissiveRadiance * (1.0 - 0.6 * pool), up * glance, pool * (0.55 + 0.45 * edge));
 }`

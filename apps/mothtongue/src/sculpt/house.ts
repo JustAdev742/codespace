@@ -1,7 +1,7 @@
 // A house as it looks from the far side of a valley: a few bent sheets of straw and lime, and no clay in it at all.
 // Two kinds: a cottage lying along the hill, and a tall one with its gable to the river.
 
-import { LAYER } from '../render/textures.ts';
+import { LAYER, laid } from '../render/textures.ts';
 import { hash, noise3 } from '../render/noise.ts';
 import { empty, type Skinned } from './mesh.ts';
 import type { P3, Skin } from './shape.ts';
@@ -11,7 +11,7 @@ type Tone = (p: P3, i: number, j: number) => number;
 const plain: Tone = () => 1;
 
 /** Joins rows of points into one bent sheet, facing whichever way they were laid. */
-function sheet(into: Skinned, rows: readonly (readonly P3[])[], skin: Skin, tone: Tone = plain, shade: Tone = plain): void {
+export function sheet(into: Skinned, rows: readonly (readonly P3[])[], skin: Skin, tone: Tone = plain, shade: Tone = plain): void {
   const m = (rows[0] as readonly P3[]).length;
   const base = into.position.length / 3;
   const normal = Array.from({ length: rows.length * m }, () => [0, 0, 0] as [number, number, number]);
@@ -37,7 +37,7 @@ function sheet(into: Skinned, rows: readonly (readonly P3[])[], skin: Skin, tone
       into.position.push(...p);
       into.normal.push(n[0] / l, n[1] / l, n[2] / l);
       into.color.push(skin.color[0] * t, skin.color[1] * t, skin.color[2] * t);
-      into.surf.push(LAYER[skin.layer], skin.scale, skin.rough, skin.fuzz);
+      into.surf.push(laid(LAYER[skin.layer], skin.way), skin.scale, skin.rough, skin.fuzz);
       into.bake.push(shade(p, i, j), 0);
       into.skinIndex.push(0, 0, 0, 0);
       into.skinWeight.push(1, 0, 0, 0);
@@ -138,7 +138,7 @@ function beam(into: Skinned, a: P3, b: P3, wide: number, n: P3, skin = BEAM): vo
   const l = Math.hypot(...d) || 1;
   const s: P3 = [((n[1] * d[2] - n[2] * d[1]) / l) * wide * 0.5, ((n[2] * d[0] - n[0] * d[2]) / l) * wide * 0.5, ((n[0] * d[1] - n[1] * d[0]) / l) * wide * 0.5];
   const at = (p: P3, k: number): P3 => [p[0] + s[0] * k + n[0] * 0.05, p[1] + s[1] * k + n[1] * 0.05, p[2] + s[2] * k + n[2] * 0.05];
-  sheet(into, [[at(a, 1), at(a, -1)], [at(b, 1), at(b, -1)]], skin, () => 0.85 + 0.5 * hash(l * 9 + a[0]));
+  sheet(into, [[at(a, 1), at(a, -1)], [at(b, 1), at(b, -1)]], { ...skin, way: d }, () => 0.85 + 0.5 * hash(l * 9 + a[0]));
 }
 
 /** A chimney, and the pot on it. */

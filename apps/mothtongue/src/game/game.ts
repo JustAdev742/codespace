@@ -16,7 +16,7 @@ import { clamp, forward, lerp, rightOf, smooth, wrap } from '../sim/vec.ts';
 import { Captions } from '../ui/captions.ts';
 import { handsCard } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
-import { LINEN, PALE, bare, clapper, tape, weave } from '../ui/sewn.ts';
+import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
@@ -210,6 +210,10 @@ export class Game {
     const { w, h } = this.pixels();
     const show = new Show(this.r, cast, w, h, this.print);
     this.show = show;
+    show.hoop.likeness = (id) => {
+      const face = show.portrait(id);
+      return face && badge(face, 128, 1, id);
+    };
     const night = new Night(show, this.input, this.seed);
     this.night = night;
     night.listeners.push({ event: (world, e) => this.hear(world, e) });

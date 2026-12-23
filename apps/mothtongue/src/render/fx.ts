@@ -466,7 +466,8 @@ export class Fx {
         const s = w.k * (0.35 + 0.85 * u) * (0.85 + 0.4 * hash(i * 3 + b.id)) * (1 + 0.09 * Math.sin(w.t * 26 + i * 2));
         const x = b.x + Math.sin(a) * r;
         const z = b.z + Math.cos(a) * r;
-        w.rig.at(i).makeRotationY(a).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(ground(x, z), b.y - 0.4), z);
+        // They are the same from both sides, so they may as well be seen.
+        w.rig.at(i).makeRotationY(Math.atan2(cam.x - x, cam.z - z)).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(ground(x, z), b.y - 0.4), z);
       }
       w.e.update(dt, w.t < 0.46 ? 1 : 0, 12, 2.9, 1.7);
       w.e.seen(Math.hypot(b.x + Math.sin(b.yaw) * front - cam.x, b.y - cam.y, b.z + Math.cos(b.yaw) * front - cam.z), 6.5);

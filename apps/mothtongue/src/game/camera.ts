@@ -124,7 +124,7 @@ export class Eye {
       const pitch = clamp(this.pitch + tip, 0, 0.6);
       const room = this.reach(world, forward(yaw), pitch, wide, look, 0.28);
       if (cry !== 'giant') return room;
-      const at = looms(h.pos, lamp, yaw, 5.4, sideOf(h.pos, lamp, yaw, 0), room);
+      const at = looms(world.solids, h.pos, lamp, yaw, 5.4, sideOf(h.pos, lamp, yaw, 0), room);
       return this.sees(world, look, yaw, pitch, room, { ...at, y: h.pos.y, high: 9.5 }) ? room : room * 0.5;
     };
     let best = worth(this.heading);

@@ -11,7 +11,8 @@ import { board, pole, through } from './sweep.ts';
 
 const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
 const worn = (f: Field, deep: number, tight: number, seed: number): Field => rough(f, (x, y, z) => noise3(x * tight + seed, y * tight, z * tight + seed) * deep);
-const clay = (s: Skin): Skin => ({ ...s, layer: 'clay', scale: 0.6, rough: 0.9, fuzz: 0.12 });
+/** Put on with a wide brush, every other spring. */
+const clay = (s: Skin): Skin => ({ ...s, layer: 'brush', scale: 0.85, rough: 0.9, fuzz: 0.12 });
 
 /** How high it still stands. */
 export const edge = (x: number): number => 3.7 + (1 - Math.abs(x + 0.15) / 3.6) * 2.0 + noise3(x * 1.1, 3, 0) * 0.42;
@@ -21,6 +22,8 @@ const HEARTH = -2.1;
 const DOOR = 2.35;
 /** The face of the plaster. */
 const FACE = 0.33;
+/** Paint that is wearing off wears off gradually, and not a handful of clay at a time. */
+const FAINT = 0.36;
 
 /** `stones` are the courses it is built of, which other walls are built of too. */
 export function gable(stones: Lump[]): Lump[] {
@@ -40,8 +43,8 @@ export function gable(stones: Lump[]): Lump[] {
   const front = (z: number): number => (Math.abs(z - 0.32) - 0.05) * 7;
   const rubbed = (x: number, y: number, seed: number): number => noise3(x * 1.4 + seed, y * 1.4, 4) * 0.34 + noise3(x * 6, y * 5 + seed, 2) * 0.12;
   // Upstairs, somebody once chose blue. Downstairs is limewash, with a red band to hide the boots.
-  l.push(lump((x, y, z) => Math.max(FLOOR + 0.05 - y, front(z)) + 0.17 + rubbed(x, y, 3) * 0.62, 0, clay(rock('indigoPale', 1.2)), 0, { dab: true }));
-  l.push(lump((x, y, z) => Math.max((y - 0.98 - noise3(x * 2, 1, 1) * 0.02) * 1.4, front(z)) + 0.16 + rubbed(x, y, 8) * 0.55, 0, clay(rock('madderDeep', 1.25)), 0, { dab: true }));
+  l.push(lump((x, y, z) => (Math.max(FLOOR + 0.05 - y, front(z)) + 0.17 + rubbed(x, y, 3) * 0.62) * FAINT, 0, clay(rock('indigoPale', 1.2)), 0, { dab: true }));
+  l.push(lump((x, y, z) => Math.min((Math.max((y - 0.98) * 1.4, front(z)) + 0.16 + rubbed(x, y, 8) * 0.55) * FAINT, 1), 0, clay(rock('madderDeep', 1.25)), 0, { dab: true }));
   // Where a picture hung.
   l.push(lump((x, y, z) => Math.max(Math.abs(x - 0.92) - 0.24, Math.abs(y - 3.42) - 0.31, front(z)), 0, clay(rock('indigoPale', 1.75)), 0, { dab: true }));
 
@@ -55,7 +58,7 @@ export function gable(stones: Lump[]): Lump[] {
     lump(
       (x, y, z) => {
         const u = (y - 1.2) / 1.35;
-        return Math.max(-0.4 + Math.abs(x - HEARTH - 0.12 * Math.sin(y * 3)) * 1.1 + Math.abs(u) * 0.42 + noise3(x * 3, y * 1.4, 5) * 0.3, 1.1 - y, front(z)) + 0.02;
+        return Math.max(-0.4 + Math.abs(x - HEARTH - 0.12 * Math.sin(y * 3)) * 1.1 + Math.abs(u) * 0.42 + noise3(x * 3, y * 1.4, 5) * 0.3, 1.1 - y, front(z)) * FAINT + 0.02;
       },
       0,
       clay(rock('stoneDark', 0.8)),

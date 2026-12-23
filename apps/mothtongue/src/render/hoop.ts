@@ -70,7 +70,7 @@ uniform float uOver;
 varying vec2 vAt;
 const vec3 SILK[11] = vec3[11](
   vec3(0.011, 0.013, 0.026), vec3(0.4, 0.27, 0.142), vec3(0.107, 0.055, 0.021), vec3(0.25, 0.034, 0.021), vec3(0.58, 0.235, 0.048), vec3(0.66, 0.112, 0.03),
-  vec3(1.05, 0.8, 0.48), vec3(0.045, 0.072, 0.19), vec3(0.262, 0.118, 0.052), vec3(0.105, 0.132, 0.05), vec3(0.108, 0.108, 0.125)
+  vec3(1.05, 0.8, 0.48), vec3(0.045, 0.072, 0.19), vec3(0.52, 0.225, 0.112), vec3(0.105, 0.132, 0.05), vec3(0.108, 0.108, 0.125)
 );
 const float LAY[11] = float[11](0.7, 1.36, 1.12, 0.14, 0.92, 1.52, 0.34, -0.5, 0.05, 0.5, 0.8);
 float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -245,6 +245,9 @@ interface Spans {
   under: number;
 }
 
+/** How big a round of cloth, for a hoop a metre across. */
+const BADGE = 0.42;
+
 export class Hoop {
   readonly group = new THREE.Group();
   readonly cam = new THREE.PerspectiveCamera(20, 1, 0.4, 260);
@@ -268,6 +271,12 @@ export class Hoop {
   /** A scrap of cloth pinned to the bottom of it, with the key that rings the Tongue. */
   private readonly tag = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, 4), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35 }));
   private tagOn = false;
+  /** Whose eyes it is, on a round of cloth, sewn to the frame where the thread from them comes in. */
+  private readonly badge = new THREE.Mesh(new THREE.PlaneGeometry(BADGE, BADGE), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35 }));
+  private readonly badges = new Map<number, THREE.CanvasTexture>();
+  private readonly from = new THREE.Vector2(1, 0);
+  /** Somebody's face, ready to be sewn on to something. */
+  likeness: (who: number) => HTMLCanvasElement | null = () => null;
 
   constructor(wood: THREE.Mesh, made: Record<ThingName, Made>, told: Told) {
     this.board = new Board(made, told.body, told.forms);
@@ -275,7 +284,7 @@ export class Hoop {
     // It is always held up to the light.
     const bake = wood.geometry.getAttribute('aBake');
     const of = wood.geometry.getAttribute('aSurf');
-    for (let i = 0; i < bake.count; i++) bake.setY(i, of.getX(i) === LAYER.wood ? 0.3 : 0.05);
+    for (let i = 0; i < bake.count; i++) bake.setY(i, Math.floor(of.getX(i)) === LAYER.wood ? 0.3 : 0.05);
     wood.castShadow = false;
     this.pic = satin(this.target);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.5, 56), this.pic);
@@ -283,7 +292,9 @@ export class Hoop {
     disc.position.z = 0.012;
     this.tag.layers.set(GOLD_LAYER);
     this.tag.visible = false;
-    this.group.add(wood, disc, this.tag);
+    this.badge.layers.set(GOLD_LAYER);
+    this.badge.visible = false;
+    this.group.add(wood, disc, this.tag, this.badge);
     this.group.visible = false;
     this.cam.layers.set(0);
   }
@@ -301,6 +312,37 @@ export class Hoop {
     m.needsUpdate = true;
     const h = 0.36;
     this.tag.scale.set((h * cloth.width) / cloth.height, h, 1);
+  }
+
+  /** Puts whoever it is on the frame, on the side they are really on. */
+  private pin(who: Person, right: THREE.Vector3, up: THREE.Vector3, dt: number): void {
+    let t = this.badges.get(who.id);
+    if (!t) {
+      const cloth = this.likeness(who.id);
+      if (!cloth) {
+        this.badge.visible = false;
+        return;
+      }
+      t = new THREE.CanvasTexture(cloth);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      this.badges.set(who.id, t);
+    }
+    const m = this.badge.material;
+    if (m.map !== t) {
+      const first = m.map === null;
+      m.map = t;
+      if (first) m.needsUpdate = true;
+    }
+    const to = new V(who.pos.x - this.at.x, who.pos.y + 1.4 - this.at.y, who.pos.z - this.at.z);
+    const q = new THREE.Vector2(to.dot(right), to.dot(up) * 0.8);
+    if (q.lengthSq() < 1e-4) q.set(1, 0);
+    q.normalize();
+    // Not over the label, nor over the screw at the top.
+    if (Math.abs(q.x) < 0.5) q.set((Math.sign(q.x) || 1) * 0.5, Math.sign(q.y || 1) * 0.866);
+    this.from.lerp(q, this.badge.visible ? 1 - Math.exp(-dt * 12) : 1).normalize();
+    this.badge.position.set(this.from.x * 0.56, this.from.y * 0.56, 0.06);
+    this.badge.visible = true;
   }
 
   /** It came true: the picture goes to her. */
@@ -412,6 +454,9 @@ export class Hoop {
     this.tag.visible = this.tagOn && this.cry !== null && this.pop === 0 && this.out > 0.5;
     this.tag.position.set(0.02 * Math.sin(t * 2.1), -0.66, 0.05);
     this.tag.rotation.z = 0.07 * Math.sin(t * 2.1 + 0.6);
+    if (this.who && this.pop === 0 && this.out > 0.4) this.pin(this.who, right, up, dt);
+    else this.badge.visible = false;
+    this.badge.scale.setScalar(1.12 - 0.34 * b);
     g.updateMatrixWorld(true);
     this.pic.uniforms.uDone!.value = this.pop > 0 ? 1 : this.done;
     this.pic.uniforms.uRows!.value = 62 + 34 * b;

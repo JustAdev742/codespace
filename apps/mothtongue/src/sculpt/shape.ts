@@ -15,6 +15,8 @@ export interface Skin {
   fuzz: number;
   /** Gives off its own light. */
   glow?: number;
+  /** For wood: which way the grain runs. */
+  way?: P3;
 }
 
 /** One volume pressed on to a sculpture. */
@@ -31,6 +33,8 @@ export interface Lump {
   cut?: boolean;
   /** Painted on afterwards: changes the colour near it and nothing else. */
   dab?: boolean;
+  /** The same shape with nothing hollow about it, for the plain copies, which are made of lumps too big to make cloth with. */
+  whole?: Field;
 }
 
 const hyp3 = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
@@ -68,6 +72,16 @@ function frame(at: P3, turn: P3 | undefined): (x: number, y: number, z: number, 
 }
 
 const q = [0, 0, 0];
+
+/** Which way one of a turned shape's own axes really points. */
+export function axis(k: 0 | 1 | 2, turn: P3 = [0, 0, 0]): P3 {
+  const to = frame([0, 0, 0], turn);
+  const out = [0, 0, 0];
+  return ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const).map((e) => {
+    to(e[0], e[1], e[2], out);
+    return out[k] as number;
+  }) as unknown as P3;
+}
 
 export const ball = (c: P3, r: number): Field => (x, y, z) => hyp3(x - c[0], y - c[1], z - c[2]) - r;
 
@@ -225,6 +239,9 @@ export const smax = (a: number, b: number, k: number): number => {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
   return Math.max(a, b) + h * h * k * 0.25;
 };
+
+/** The same cloth with everything under it filled in. */
+export const filled = (o: Hang, noise: Field): Field => hang({ ...o, hollow: -9 }, noise);
 
 /** Heavy cloth hanging round a body, with folds that start small and open towards the hem. */
 export function hang(o: Hang, noise: Field): Field {

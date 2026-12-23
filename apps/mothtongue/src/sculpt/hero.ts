@@ -5,7 +5,7 @@ import { noise3 } from '../render/noise.ts';
 import { onto, type Figure } from './figure.ts';
 import { fieldOf } from './mesh.ts';
 import { BONE, coatBones, restOf, type Frame } from './rig.ts';
-import { ball, blend, egg, eyes, hand, head, legs, limb, lump, neck, ring, rough, shapeHang as hang, slab, sleeve, tongue, without, type Field, type Lump, type P3 } from './kit.ts';
+import { ball, blend, egg, eyes, filled, hand, head, legs, limb, lump, neck, ring, rough, shapeHang as hang, slab, sleeve, tongue, without, type Field, type Hang, type Lump, type P3 } from './kit.ts';
 import { smooth } from '../sim/vec.ts';
 import { felted, knitted, leather, straws, timber, wool } from './skins.ts';
 
@@ -26,27 +26,25 @@ export function heroFigure(): Figure & { seam: P3[] } {
   const share = coatBones(F, 0.5);
 
   // The coat hangs longer on one side, blouses over the sash, and swings wide at the back.
-  const cloth = hang(
-    {
-      rings: [
-        [1.375, 0.12, 0.1, 0.012],
-        [1.3, 0.205, 0.15, 0.004],
-        [1.14, 0.222, 0.176, 0.004],
-        [1.02, 0.212, 0.176, 0.004],
-        [0.955, 0.176, 0.146, 0.002],
-        [0.88, 0.214, 0.186, -0.006],
-        [0.66, 0.292, 0.262, -0.022],
-        [0.3, 0.375, 0.35, -0.05, 0.014],
-      ],
-      folds: [0.005, 0.074],
-      count: 7,
-      seed: 2.4,
-      hem: (a) => 0.3 + 0.05 * Math.sin(a + 0.6) + 0.016 * Math.sin(a * 5 + 1) + (Math.cos(a) < 0 ? -0.06 * Math.cos(a) * Math.cos(a) : 0.03 * Math.cos(a)),
-      hollow: 0.6,
-      thick: 0.021,
-    },
-    noise3,
-  );
+  const CLOTH: Hang = {
+    rings: [
+      [1.375, 0.12, 0.1, 0.012],
+      [1.3, 0.205, 0.15, 0.004],
+      [1.14, 0.222, 0.176, 0.004],
+      [1.02, 0.212, 0.176, 0.004],
+      [0.955, 0.176, 0.146, 0.002],
+      [0.88, 0.214, 0.186, -0.006],
+      [0.66, 0.292, 0.262, -0.022],
+      [0.3, 0.375, 0.35, -0.05, 0.014],
+    ],
+    folds: [0.005, 0.074],
+    count: 7,
+    seed: 2.4,
+    hem: (a) => 0.3 + 0.05 * Math.sin(a + 0.6) + 0.016 * Math.sin(a * 5 + 1) + (Math.cos(a) < 0 ? -0.06 * Math.cos(a) * Math.cos(a) : 0.03 * Math.cos(a)),
+    hollow: 0.6,
+    thick: 0.021,
+  };
+  const cloth = hang(CLOTH, noise3);
   // One front laps over the other, and the back is seamed.
   const coat: Field = (x, y, z) => {
     let d = cloth(x, y, z);
@@ -100,23 +98,21 @@ export function heroFigure(): Figure & { seam: P3[] } {
     give(BONE.tail2, b);
   };
 
-  const cape = hang(
-    {
-      rings: [
-        [1.425, 0.115, 0.1, 0.004],
-        [1.375, 0.185, 0.15, 0.002],
-        [1.31, 0.262, 0.198, 0.0],
-        [1.08, 0.345, 0.268, -0.018],
-      ],
-      folds: [0.005, 0.042],
-      count: 7,
-      seed: 5.1,
-      hem: (a) => 1.1 + 0.035 * Math.sin(a - 0.7) + 0.012 * Math.sin(a * 4) - 0.05 * Math.max(0, -Math.cos(a)) + 0.09 * Math.max(0, Math.cos(a)) ** 5,
-      hollow: 1.29,
-      thick: 0.021,
-    },
-    noise3,
-  );
+  const CAPE: Hang = {
+    rings: [
+      [1.425, 0.115, 0.1, 0.004],
+      [1.375, 0.185, 0.15, 0.002],
+      [1.31, 0.262, 0.198, 0.0],
+      [1.08, 0.345, 0.268, -0.018],
+    ],
+    folds: [0.005, 0.042],
+    count: 7,
+    seed: 5.1,
+    hem: (a) => 1.1 + 0.035 * Math.sin(a - 0.7) + 0.012 * Math.sin(a * 4) - 0.05 * Math.max(0, -Math.cos(a)) + 0.09 * Math.max(0, Math.cos(a)) ** 5,
+    hollow: 1.29,
+    thick: 0.021,
+  };
+  const cape = hang(CAPE, noise3);
   const capeBones = (x: number, y: number, z: number, give: (b: number, w: number) => void): void => {
     void z;
     const out = Math.max(0, Math.min(1, (Math.abs(x) - 0.14) / 0.16)) * Math.max(0, Math.min(1, (1.4 - y) / 0.12));
@@ -127,7 +123,7 @@ export function heroFigure(): Figure & { seam: P3[] } {
 
   const body: Lump[] = [
     ...legs(r, { cloth: wool('indigo', 0.8), boot: leather('bark', 0.95), boots: 1.14, high: 0.27, thick: 1, wraps: wool('oatDark', 0.8) }),
-    lump(coat, BONE.hips, oat, 0.02, { bones: share }),
+    lump(coat, BONE.hips, oat, 0.02, { bones: share, whole: filled(CLOTH, noise3) }),
     ...sleeve(r, 'L', oat, { top: 0.1, elbow: 0.088, cuff: 0.1, short: 0.86, fold: 0.016 }, brown),
     ...sleeve(r, 'R', oat, { top: 0.104, elbow: 0.09, cuff: 0.102, short: 0.86, fold: 0.016 }, brown),
     // A madder sash, wound twice and tied over one hip.
@@ -136,8 +132,8 @@ export function heroFigure(): Figure & { seam: P3[] } {
     lump(ball([0.165, 0.955, 0.115], 0.046), BONE.spine, madder, 0.02),
     lump(blend([limb([0.175, 0.94, 0.13], [0.212, 0.74, 0.2], 0.026, 0.036), limb([0.212, 0.74, 0.2], [0.21, 0.58, 0.23], 0.036, 0.032)], 0.03), BONE.coatFL, madder, 0.012),
     lump(blend([limb([0.16, 0.93, 0.135], [0.155, 0.78, 0.215], 0.024, 0.033), limb([0.155, 0.78, 0.215], [0.16, 0.7, 0.235], 0.033, 0.028)], 0.03), BONE.coatFL, madder, 0.012),
-    lump(cape, BONE.chest, brown, 0.014, { bones: capeBones }),
-    lump(hood, BONE.head, brown, 0.05),
+    lump(cape, BONE.chest, brown, 0.014, { bones: capeBones, whole: filled(CAPE, noise3) }),
+    lump(hood, BONE.head, brown, 0.05, { whole: without(without(outside, egg([0, hy - 0.012, F.stoop + 0.17], [0.08, 0.115, 0.1]), 0.02), open, 0.02) }),
     lump(tip1, BONE.tail, brown, 0.06, { bones: droop }),
     lump(tip2, BONE.tail2, brown, 0.04, { bones: droop }),
     lump(tip3, BONE.tail2, wool('moorit', 0.85), 0.016, { bones: droop }),

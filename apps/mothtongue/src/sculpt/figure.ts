@@ -43,7 +43,8 @@ export function skinOf(f: Figure, far = false): Skinned {
 export function shadeOf(f: Figure): Skinned {
   const solid = (l: Lump): boolean => !l.dab;
   const out = empty();
-  sculpt([...f.body, ...f.face].filter(solid), { ...BOX, cell: 0.062, plain: true }, out);
+  const body = [...f.body, ...f.face].filter(solid).map((l) => (l.whole ? { ...l, d: l.whole } : l));
+  sculpt(body, { ...BOX, cell: 0.052, plain: true }, out);
   sculpt(f.hands.filter(solid), { ...BOX, cell: 0.044, plain: true }, out);
   if (f.weapon.length > 0) sculpt(f.weapon.filter(solid), { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.034, plain: true }, out);
   return out;

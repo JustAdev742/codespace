@@ -139,7 +139,7 @@ export function leaf(o: Pattern, l: Leaf): void {
       const v = (i + 0.5) / n;
       const w = l.wide(v);
       const dw = (l.wide(Math.min(1, v + 0.02)) - l.wide(Math.max(0, v - 0.02))) / (0.04 * l.length);
-      for (const m of [-1, 1]) put(first + (m > 0 ? faces : 0), m * w, v, 1, m * dw, (l.length / n) * 1.3 * Math.min(3, Math.hypot(1, dw)), ew, l.edge, glow(m, v) + 0.06, 0.004);
+      for (const m of [-1, 1]) put(first + (m > 0 ? faces : 0), m * w, v, 1, m * dw, (l.length / n) * 1.7 * Math.min(3, Math.hypot(1, dw)), ew, l.edge, glow(m, v) + 0.06, 0.004);
       if (slant > 0 && v < 0.93) put(first + 2 * faces, 0, v, 1, 0, (l.length / n) * 1.25, ew * 0.9, l.edge, glow(0, v) + 0.06, 0.007);
     }
   }
@@ -278,53 +278,75 @@ export const spineOf = (pts: readonly P3[], face: P3): { spine: (v: number) => S
 
 // ------------------------------------------------------------------ fire
 
-type Flame = (base: P3, dir: P3, l: number, w: number, curl: number, face: P3, hold: Hold, start: number, coarse?: number, cool?: number) => void;
+/** Three fires, one inside another: red at the outside, pale at the heart. Which of them a tongue belongs to is what colour it is. */
+type Depth = 0 | 1 | 2;
+
+interface Tongue {
+  at: P3;
+  l: number;
+  /** Half its width, where it is widest. */
+  w: number;
+  /** How far over the point of it goes, as a share of its length. */
+  lean: number;
+  curl: number;
+  depth: Depth;
+  hold: Hold;
+  start: number;
+  /** Bigger than one for bigger stitches. */
+  coarse?: number;
+  faces?: 1 | 2;
+  /** One that has come right away from the rest: round at the bottom. */
+  loose?: boolean;
+}
 
 /**
- * Something that sews one lick of flame on to a pattern: fat at the hip, turned over at the point, in bands
- * of colour one inside the other, with a gold cord couched down all the way round. Real fire has no outline.
+ * Something that sews tongues of flame on to a pattern: broad at the hip, bent one way and then the other, and
+ * drawn out to a point. They face +z. Only the outermost have a gold cord round them. Real fire has no outline.
  */
-function flameOn(o: Pattern): Flame {
+function flameOn(o: Pattern): (t: Tongue) => void {
   const pale = tint('goldPale', 1.25);
   const gold = tint('gold', 1.3);
-  const orange = mixTint('gold', 'madderBright', 0.6, 1.3);
-  const red = tint('madderBright', 1.0);
-  const cord = tint('goldPale', 1.1);
-  const cloth = mixTint('madderBright', 'gold', 0.22, 0.62);
-  return (base, dir, l, w, curl, face, hold, start, coarse = 1, cool = 0) => {
-    const d = norm(dir);
-    const side = norm(cross(d, face));
-    const pts: P3[] = [
-      base,
-      add(add(base, d, l * 0.24), side, l * 0.09 * curl),
-      add(add(base, d, l * 0.52), side, l * 0.02 * curl),
-      add(add(base, d, l * 0.78), side, -l * 0.08 * curl),
-      add(add(base, d, l), side, l * 0.05 * curl),
-    ];
-    const s = spineOf(pts, face);
+  const amber = mixTint('gold', 'madderBright', 0.32, 1.35);
+  const orange = mixTint('gold', 'madderBright', 0.66, 1.3);
+  const red = tint('madderBright', 1.05);
+  const deep = tint('madderBright', 0.62);
+  const cord = tint('goldPale', 1.05);
+  const bands: readonly (readonly [Rgb, Rgb, Rgb, number])[] = [
+    [orange, red, deep, 0.62],
+    [amber, orange, red, 0.9],
+    [pale, gold, amber, 1.3],
+  ];
+  const under: readonly Rgb[] = [tint('madderDeep', 0.7), mixTint('madderBright', 'gold', 0.2, 0.6), mixTint('gold', 'madderBright', 0.4, 0.8)];
+  return (t) => {
+    const k = t.coarse ?? 1;
+    const bend = (v: number, by: number): P3 => [t.at[0] + t.l * (t.lean * v ** 1.4 + t.curl * by), t.at[1] + t.l * v, t.at[2]];
+    const s = spineOf([bend(0, 0), bend(0.2, 0.07), bend(0.42, 0.045), bend(0.63, -0.055), bend(0.83, -0.04), bend(1, 0.09)], [0, 0, 1]);
+    const [inner, middle, outer, hot] = bands[t.depth] as readonly [Rgb, Rgb, Rgb, number];
     leaf(o, {
       ...s,
-      wide: (v) => w * Math.pow(Math.sin(Math.PI * Math.min(1, 0.2 + v * 0.8) ** 0.82), 0.92) * (v > 0.62 ? 1 - 0.32 * ((v - 0.62) / 0.38) : 1) + 0.003,
-      cup: 0.3,
-      gap: 0.0165 * coarse,
-      len: 0.082 * coarse,
-      color: (u, v) => {
-        // Each band keeps the shape of the one outside it.
-        const x = cool + (1 - cool) * Math.max(Math.abs(u) * (0.62 + 0.38 * sat(v * 3)), v * 1.04 - 0.02);
-        return x < 0.34 ? pale : x < 0.56 ? gold : x < 0.79 ? orange : red;
+      wide: (v) => {
+        const hip = t.loose ? Math.sin(Math.min(1, v / 0.3) * 1.5708) ** 0.7 : 0.62 + 0.38 * Math.sin(Math.min(1, v / 0.26) * 1.5708);
+        return t.w * hip * (v < 0.26 ? 1 : (1 - (v - 0.26) / 0.74) ** 0.94) + 0.003;
       },
-      glow: (u, v) => mix(1.35, 0.55, sat(Math.max(Math.abs(u), v))),
-      cloth,
-      ord: (v) => start + (0.985 - start) * (0.12 + 0.88 * v),
-      hold: () => hold,
-      flutter: (v) => 0.05 * v * v * Math.min(1.4, l),
-      edge: cord,
-      edgeWidth: 0.02 * coarse,
+      cup: 0.26,
+      gap: 0.0165 * k,
+      len: 0.092 * k,
+      color: (u, v) => {
+        const x = Math.max(Math.abs(u) * (0.55 + 0.45 * sat(v * 2.6)), v * 1.02);
+        return x < 0.44 ? inner : x < 0.76 ? middle : outer;
+      },
+      glow: (u, v) => hot * mix(1, 0.55, sat(Math.max(Math.abs(u), v))),
+      cloth: under[t.depth] as Rgb,
+      ord: (v) => t.start + (0.985 - t.start) * (0.06 + 0.94 * v),
+      hold: () => t.hold,
+      flutter: (v) => 0.085 * v ** 1.6 * Math.min(1.5, t.l),
+      faces: t.faces ?? 1,
+      ...(t.depth === 0 ? { edge: cord, edgeWidth: 0.021 * k } : {}),
     });
   };
 }
 
-/** Clumps in the front of a wave of flame, one bone each, each facing +z. */
+/** Clumps in the front of a wave of flame, one bone each, each facing whoever is looking. */
 export const FRONT = 11;
 
 export function flameFront(): Pattern {
@@ -333,9 +355,11 @@ export function flameFront(): Pattern {
   for (let i = 0; i < FRONT; i++) {
     const h = (k: number): number => hash(i * 5 + k);
     const m = i % 2 ? 1 : -1;
-    // A tall one leaning the way it is going, and a small one running in front of it, so that each can be told from the next.
-    flame([m * 0.02, -0.05, -0.05], [(h(1) - 0.5) * 0.3, 1, 0.3], 1.28 + 0.42 * h(2), 0.195, m, [0.1, 0.3, 1], { a: i }, 0.02, 1.32, 0.16);
-    flame([m * -0.19, -0.05, 0.14], [m * -0.3, 1, 0.4], 0.62 + 0.26 * h(3), 0.13, -m, [m * -0.15, 0.3, 1], { a: i }, 0.12, 1.2, 0.1);
+    const hold = { a: i };
+    // A tall one, and the hotter ones running in front of it.
+    flame({ at: [m * -0.04, -0.05, -0.12], l: 1.42 + 0.5 * h(2), w: 0.2, lean: (h(1) - 0.5) * 0.22, curl: m, depth: 0, hold, start: 0.02, coarse: 1.4 });
+    flame({ at: [m * 0.2, -0.05, -0.04], l: 0.86 + 0.3 * h(3), w: 0.155, lean: m * 0.12, curl: -m, depth: 1, hold, start: 0.06, coarse: 1.3 });
+    flame({ at: [m * 0.02, -0.05, 0.05], l: 0.58 + 0.2 * h(4), w: 0.12, lean: 0, curl: m, depth: 2, hold, start: 0.1, coarse: 1.2 });
   }
   return o;
 }
@@ -360,58 +384,66 @@ export function ripple(colors: readonly Rgb[], glow: number): Pattern {
   return o;
 }
 
-/** One lick of the fire she stands in: where on her it catches, which way it goes, and how far. */
-export interface Lick {
-  on: number;
-  at: P3;
-  dir: P3;
-  l: number;
-  w: number;
-  curl: number;
-  /** How late it catches. */
-  start: number;
+/** How many of them have come right away. They are the last in the list. */
+export const SPARKS = 6;
+
+/** One tongue of the fire she stands in. */
+export interface Lick extends Omit<Tongue, 'hold'> {
+  /**
+   * What it is fast to. Most of them are fast to nothing but the place where she is: `at` is how far to the right
+   * of her, how high, and how far this side of her, for whoever happens to be looking.
+   */
+  on: number | null;
 }
 
 /**
- * She burns the way saints do in old pictures: licks in rows, one row behind another, all round the outline
- * of her and nowhere across the middle. The player looks at her back all night, and her face is the point of it.
+ * She burns the way saints do in old pictures, with the whole of the fire behind her, whichever way round they
+ * look at her. The player looks at her back all night, and her face is the point of it.
  */
 export const LICKS: readonly Lick[] = (() => {
   const list: Lick[] = [];
-  const put = (on: number, at: P3, dir: P3, l: number, fat: number, curl: number, start: number): void => {
-    list.push({ on, at, dir, l, w: l * fat, curl, start });
+  const put = (depth: Depth, x: number, y: number, l: number, w: number, lean: number, curl: number, start: number): void => {
+    list.push({ on: null, at: [x, y, [-0.36, -0.27, -0.19][depth] as number], l, w, lean, curl, depth, start, coarse: [1.25, 1.12, 1][depth] as number });
   };
+  // The great red ones, which are the shape of it.
+  put(0, 0.05, 1.02, 2.2, 0.27, 0.03, 1, 0.16);
+  put(0, -0.27, 0.78, 1.9, 0.25, -0.07, 1, 0.1);
+  put(0, 0.31, 0.74, 1.72, 0.25, 0.1, -1, 0.12);
+  put(0, -0.45, 0.46, 1.42, 0.22, -0.15, -1, 0.08);
+  put(0, 0.48, 0.42, 1.6, 0.22, 0.13, 1, 0.06);
+  put(0, -0.5, 0.2, 1.08, 0.19, -0.26, 1, 0.05);
+  put(0, 0.51, 0.18, 0.94, 0.19, 0.3, -1, 0.05);
+  // Orange, inside those.
+  put(1, -0.12, 1.12, 1.62, 0.2, -0.05, -1, 0.2);
+  put(1, 0.17, 1.08, 1.4, 0.19, 0.08, 1, 0.22);
+  put(1, -0.33, 0.7, 1.28, 0.18, -0.12, 1, 0.16);
+  put(1, 0.36, 0.64, 1.12, 0.18, 0.15, -1, 0.16);
+  put(1, -0.42, 0.28, 0.92, 0.16, -0.18, -1, 0.12);
+  put(1, 0.42, 0.24, 1.0, 0.16, 0.16, 1, 0.12);
+  // And next to her, what is nearly white.
+  put(2, 0.03, 1.3, 1.02, 0.15, 0.02, 1, 0.3);
+  put(2, -0.24, 1.0, 0.94, 0.14, -0.1, 1, 0.26);
+  put(2, 0.25, 0.96, 0.84, 0.14, 0.12, -1, 0.26);
+  put(2, -0.35, 0.5, 0.7, 0.125, -0.12, -1, 0.22);
+  put(2, 0.36, 0.46, 0.78, 0.125, 0.1, 1, 0.22);
+  put(2, -0.34, 0.12, 0.5, 0.11, -0.16, 1, 0.18);
+  put(2, 0.35, 0.1, 0.46, 0.11, 0.2, -1, 0.18);
+  // Little ones all round the hem, and one or two up each sleeve, that go where her clothes go.
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
+    const [x, z] = [Math.sin(a), Math.cos(a)];
+    const on = z < 0 ? (x > 0 ? BONE.coatBL : BONE.coatBR) : x > 0 ? BONE.coatFL : BONE.coatFR;
+    list.push({ on, at: [x * 0.36, 0.26 + 0.04 * (i & 1), z * 0.33 - 0.03], l: 0.34 + 0.12 * hash(i + 3), w: 0.072, lean: 0, curl: i & 1 ? 1 : -1, depth: i % 3 === 0 ? 1 : 2, start: 0.34 + 0.02 * i });
+  }
   for (const m of [1, -1]) {
     const L = m > 0;
-    const coatB = L ? BONE.coatBL : BONE.coatBR;
-    const coatF = L ? BONE.coatFL : BONE.coatFR;
-    // The great ones, at the back.
-    put(BONE.head, [m * 0.07, 1.6, -0.13], [m * 0.16, 1, -0.05], 1.12, 0.17, m, 0.3);
-    put(BONE.chest, [m * 0.19, 1.4, -0.16], [m * 0.32, 1, -0.06], 1.16, 0.165, -m, 0.12);
-    put(BONE.chest, [m * 0.26, 1.2, -0.17], [m * 0.56, 1, -0.08], 1.02, 0.17, m, 0.1);
-    put(BONE.hips, [m * 0.27, 0.98, -0.17], [m * 0.8, 1, -0.1], 0.84, 0.18, -m, 0.14);
-    put(coatB, [m * 0.29, 0.74, -0.17], [m * 1.0, 1, -0.12], 0.7, 0.19, m, 0.2);
-    put(coatB, [m * 0.31, 0.5, -0.16], [m * 1.15, 1, -0.14], 0.56, 0.2, -m, 0.3);
-    // Smaller, in the gaps, and nearer.
-    put(BONE.head, [m * 0.13, 1.5, -0.07], [m * 0.34, 1, 0], 0.72, 0.17, -m, 0.36);
-    put(BONE.chest, [m * 0.24, 1.3, -0.08], [m * 0.5, 1, 0.02], 0.74, 0.17, m, 0.26);
-    put(BONE.hips, [m * 0.28, 0.88, -0.07], [m * 0.74, 1, 0.02], 0.56, 0.19, -m, 0.3);
-    put(coatF, [m * 0.31, 0.62, 0.0], [m * 0.95, 1, 0.05], 0.46, 0.2, m, 0.36);
-    // The hem, all the way round but for where it is laced.
-    for (let i = 0; i < 4; i++) {
-      const a = 0.42 + i * 0.66;
-      const x = m * Math.sin(a);
-      const z = Math.cos(a);
-      put(z < 0 ? coatB : coatF, [x * 0.35, 0.27 + 0.03 * (i & 1), z * 0.32 - 0.02], [x * 0.55, 1, z * 0.5], 0.4 + 0.07 * hash(i + (L ? 3 : 9)), 0.2, i & 1 ? m : -m, 0.4 + 0.04 * i);
-    }
-    // Along the sleeve.
-    put(L ? BONE.armL : BONE.armR, [m * 0.29, 1.21, -0.04], [m * 0.42, 1, -0.04], 0.5, 0.19, m, 0.4);
-    put(L ? BONE.foreL : BONE.foreR, [m * 0.4, 1.07, -0.02], [m * 0.52, 1, -0.02], 0.44, 0.2, -m, 0.46);
-    put(L ? BONE.foreL : BONE.foreR, [m * 0.49, 0.94, 0.0], [m * 0.7, 1, 0.02], 0.36, 0.21, m, 0.52);
+    list.push({ on: L ? BONE.armL : BONE.armR, at: [m * 0.29, 1.21, -0.04], l: 0.5, w: 0.085, lean: 0, curl: m, depth: 1, start: 0.4 });
+    list.push({ on: L ? BONE.foreL : BONE.foreR, at: [m * 0.4, 1.07, -0.02], l: 0.42, w: 0.075, lean: 0, curl: -m, depth: 2, start: 0.44 });
+    list.push({ on: L ? BONE.foreL : BONE.foreR, at: [m * 0.49, 0.94, 0.0], l: 0.36, w: 0.066, lean: 0, curl: m, depth: 1, start: 0.48 });
   }
-  // And one straight up, for a crest.
-  put(BONE.head, [0, 1.63, -0.1], [0.03, 1, -0.04], 1.34, 0.155, 1, 0.24);
-  return list;
+  // Bits of it that have come away and are going up by themselves.
+  for (let i = 0; i < SPARKS; i++) put((i % 3 === 2 ? 1 : 0) as Depth, (i % 2 ? 1 : -1) * (0.12 + 0.62 * hash(i * 3 + 1)), 1.95 + 0.7 * hash(i * 5 + 2), 0.3 + 0.16 * hash(i + 9), 0.062, 0.1, i % 2 ? 1 : -1, 0.62 + 0.05 * i);
+  return list.map((l, i) => (i >= list.length - SPARKS ? { ...l, loose: true, coarse: 0.85 } : l));
 })();
 
 export function flames(): Pattern {
@@ -419,7 +451,7 @@ export function flames(): Pattern {
   o.fray = FRAY;
   const flame = flameOn(o);
   // Each has a bone of its own, so that they always burn upwards, whatever her sleeves are doing.
-  LICKS.forEach((k, i) => flame(k.at, k.dir, k.l, k.w, k.curl, [k.at[0] * -0.25, 0.12, 1], { a: i }, k.start));
+  LICKS.forEach((k, i) => flame({ ...k, hold: { a: i } }));
   return o;
 }
 
@@ -428,12 +460,11 @@ export function flames(): Pattern {
 export function antlers(): Pattern {
   const o = new Pattern();
   o.fray = FRAY;
-  const bone = tint('goldPale', 0.95);
-  const gold = tint('gold', 1.1);
-  const red = tint('madderBright', 0.85);
+  const bone = mixTint('timberPale', 'oatPale', 0.45, 1.15);
+  const base = mixTint('bark', 'timberPale', 0.45, 1.0);
+  const tip = tint('goldPale', 1.15);
+  const red = tint('madderBright', 0.95);
   const dark = tint('madderDeep', 0.3);
-  const green = tint('sage', 1.05);
-  const moss = tint('moss', 1.0);
   const hold = (): Hold => ({ a: BONE.head });
   const branch = (pts: P3[], r0: number, r1: number, from: number, to: number): void => {
     const path = through(pts);
@@ -445,8 +476,8 @@ export function antlers(): Pattern {
       gap: 0.0125,
       len: 0.062,
       spiral: 3.2,
-      // Barber's bands of madder, and gold at the points.
-      color: (a, v) => (v > 1 - 0.12 / length ? gold : Math.sin(v * length * 21 + a) > 0.62 ? red : bone),
+      // Dark at the burr, white at the points, and a thread of madder going round and round.
+      color: (a, v) => (v > 1 - 0.14 / length ? tip : Math.sin(v * length * 15 + a) > 0.86 ? red : r0 > 0.05 && v < 0.12 ? base : bone),
       glow: 0.2,
       cloth: dark,
       ord: (v) => mix(from, to, v),
@@ -456,45 +487,37 @@ export function antlers(): Pattern {
   };
   for (const m of [1, -1]) {
     const s = (x: number, y: number, z: number): P3 => [m * x, y, z];
-    branch([s(0.055, 1.6, 0.03), s(0.16, 1.82, -0.05), s(0.44, 2.04, -0.13), s(0.7, 2.34, -0.06), s(0.74, 2.74, 0.1), s(0.62, 3.02, 0.2)], 0.05, 0.013, 0.02, 0.96);
+    branch([s(0.055, 1.6, 0.03), s(0.16, 1.82, -0.05), s(0.44, 2.04, -0.13), s(0.7, 2.34, -0.06), s(0.74, 2.74, 0.1), s(0.62, 3.02, 0.2)], 0.06, 0.016, 0.02, 0.96);
     // Tines, each off the beam and up.
-    branch([s(0.12, 1.75, -0.02), s(0.16, 1.86, 0.18), s(0.2, 2.08, 0.32)], 0.034, 0.009, 0.24, 0.5);
-    branch([s(0.36, 1.99, -0.11), s(0.4, 2.14, 0.08), s(0.36, 2.42, 0.19)], 0.034, 0.009, 0.36, 0.68);
-    branch([s(0.62, 2.24, -0.09), s(0.86, 2.36, -0.12), s(1.04, 2.62, -0.06)], 0.033, 0.009, 0.5, 0.82);
-    branch([s(0.73, 2.5, 0.0), s(0.94, 2.72, 0.02), s(1.0, 2.99, 0.1)], 0.028, 0.008, 0.62, 0.9);
-    branch([s(0.72, 2.6, 0.04), s(0.54, 2.74, 0.02), s(0.42, 2.98, 0.0)], 0.026, 0.008, 0.68, 0.94);
-    branch([s(0.24, 1.9, -0.08), s(0.2, 2.06, -0.2), s(0.26, 2.3, -0.3)], 0.028, 0.008, 0.3, 0.58);
+    branch([s(0.12, 1.75, -0.02), s(0.16, 1.86, 0.18), s(0.2, 2.08, 0.32)], 0.04, 0.011, 0.24, 0.5);
+    branch([s(0.36, 1.99, -0.11), s(0.4, 2.14, 0.08), s(0.36, 2.42, 0.19)], 0.04, 0.011, 0.36, 0.68);
+    branch([s(0.62, 2.24, -0.09), s(0.86, 2.36, -0.12), s(1.04, 2.62, -0.06)], 0.039, 0.011, 0.5, 0.82);
+    branch([s(0.73, 2.5, 0.0), s(0.94, 2.72, 0.02), s(1.0, 2.99, 0.1)], 0.034, 0.01, 0.62, 0.9);
+    branch([s(0.72, 2.6, 0.04), s(0.54, 2.74, 0.02), s(0.42, 2.98, 0.0)], 0.032, 0.01, 0.68, 0.94);
+    branch([s(0.24, 1.9, -0.08), s(0.2, 2.06, -0.2), s(0.26, 2.3, -0.3)], 0.034, 0.01, 0.3, 0.58);
   }
-  // A ruff of leaves, as if she had come through a hedge to get here.
-  for (let ring = 0; ring < 2; ring++)
-    for (let i = 0; i < 15; i++) {
-      const a = (i / 15) * Math.PI * 2 + ring * 0.21;
-      const x = Math.sin(a);
-      const z = Math.cos(a);
-      const y = 1.36 - ring * 0.05;
-      const r = 0.2 + ring * 0.05;
-      const l = 0.3 + 0.12 * hash(i + ring * 20) + ring * 0.07;
-      const base: P3 = [x * r, y, z * r * 0.86];
-      const d: P3 = [x, -0.42 - ring * 0.3, z];
-      const s = spineOf([base, add(base, norm(d), l * 0.5), add(add(base, norm(d), l), [0, 0.05, 0])], [x * 0.5, 1, z * 0.5]);
-      const c = (i + ring) % 3 === 0 ? moss : green;
-      leaf(o, {
-        ...s,
-        wide: (v) => 0.066 * Math.sin(Math.PI * Math.min(1, 0.1 + v * 0.92)) ** 0.8 + 0.003,
-        cup: -0.3,
-        gap: 0.0125,
-        len: 0.05,
-        slant: 0.62,
-        color: (u, v) => (v > 0.8 ? red : Math.abs(u) > 0.7 ? moss : c),
-        glow: () => 0.14,
-        cloth: tint('mossDark', 0.35),
-        ord: (v) => 0.14 + ring * 0.2 + 0.3 * hash(i + 3) + 0.2 * v,
-        hold: () => ({ a: BONE.chest }),
-        faces: 1,
-        edge: gold,
-        edgeWidth: 0.013,
-      });
-    }
+  // And if she has horns, she has ears.
+  for (const m of [1, -1]) {
+    const pts: P3[] = [[m * 0.13, 1.64, -0.02], [m * 0.25, 1.69, -0.05], [m * 0.37, 1.67, -0.06], [m * 0.47, 1.6, -0.04]];
+    const s = spineOf(pts, [0, 0.15, 1]);
+    const brown = mixTint('bark', 'timberPale', 0.4, 1.15);
+    const pink = tint('skinPale', 1.05);
+    leaf(o, {
+      ...s,
+      wide: (v) => 0.074 * Math.sin(Math.PI * Math.min(1, 0.16 + v * 0.84)) ** 0.75 + 0.004,
+      cup: 0.5,
+      gap: 0.0125,
+      len: 0.055,
+      slant: 0.45,
+      color: (u, v) => (Math.abs(u) < 0.52 && v > 0.1 && v < 0.84 ? pink : brown),
+      glow: () => 0.14,
+      cloth: tint('bark', 0.4),
+      ord: (v) => 0.1 + 0.3 * v,
+      hold,
+      edge: brown,
+      edgeWidth: 0.014,
+    });
+  }
   return o;
 }
 
@@ -538,7 +561,7 @@ export function wings(): Pattern {
         slant: 0.5,
         color: (u, v) => {
           if (kind === 0) return v > 0.8 ? blue : v > 0.72 ? gold : Math.sin(v * 24) > 0.55 && v > 0.32 ? mist : pale;
-          if (kind === 1) return v > 0.74 ? mist : Math.abs(u) > 0.74 ? mist : pale;
+          if (kind === 1) return v > 0.8 ? pale : v > 0.7 ? gold : Math.abs(u) > 0.62 ? blue : mist;
           return v > 0.7 ? gold : v > 0.52 ? red : cream;
         },
         glow: () => 0.17,
@@ -598,18 +621,22 @@ export function wings(): Pattern {
 export const ARMS = 8;
 export const ARM = { upper: 0.52, fore: 0.5 };
 
-/** Two bones an arm, each running up from its own joint. */
+/** Two bones an arm, each running up from its own joint. Her own sleeves, her own cuffs and her own hands, four times over. */
 export function arms(): Pattern {
   const o = new Pattern();
   o.fray = FRAY;
-  const oat = tint('oat', 1.15);
-  const pale = tint('goldPale', 1.0);
-  const gold = tint('gold', 1.15);
-  const red = tint('madderBright', 0.85);
-  const blue = tint('indigo', 1.35);
+  const oat = tint('oatmeal', 1.42);
+  const fold = tint('oatmeal', 0.86);
+  const wool = tint('moorit', 1.5);
+  const gold = tint('gold', 1.3);
+  const red = tint('madderBright', 0.95);
+  const skin = tint('skinTan', 1.8);
+  const knuckle = tint('skinTan', 1.2);
   const cloth = tint('oatDark', 0.22);
+  const under = tint('skinDeep', 0.35);
+  // Gathered at the shoulder and the elbow: the folds run down it.
+  const sleeve = (a: number, v: number): Rgb => (Math.sin(a * 4 + v * 5) + 0.6 * Math.sin(a * 7 - v * 9) > 0.55 ? fold : oat);
   for (let i = 0; i < ARMS; i++) {
-    const stripe = [red, blue, red, blue][i % 4] as Rgb;
     const a = i * 2;
     const b = i * 2 + 1;
     const start = 0.04 + 0.42 * (Math.floor(i / 2) / (ARMS / 2 - 1));
@@ -618,64 +645,63 @@ export function arms(): Pattern {
     tube(o, {
       path: (v) => [0.02 * Math.sin(v * 3), v * ARM.upper, 0],
       length: ARM.upper,
-      radius: (v) => mix(0.056, 0.064, Math.sin(v * Math.PI)) * (1 - 0.12 * v),
+      radius: (v) => mix(0.06, 0.074, Math.sin(v * Math.PI)) * (1 - 0.08 * v),
       gap: 0.0165,
-      len: 0.082,
-      spiral: 1.4,
-      color: (_, v) => (Math.sin(v * 26) > 0.72 ? stripe : oat),
+      len: 0.09,
+      spiral: 0.5,
+      color: sleeve,
       glow: 0.17,
       cloth,
       ord: (v) => at(v * 0.4),
       hold: (v) => (v > 0.9 ? { a, b, w: 0.5 } : { a }),
       steps: 6,
     });
+    const cuff = 0.76;
     tube(o, {
       path: (v) => [0, v * ARM.fore, 0],
       length: ARM.fore,
-      radius: (v) => (v > 0.8 ? mix(0.058, 0.076, (v - 0.8) / 0.2) : mix(0.056, 0.048, v / 0.8)),
+      radius: (v) => (v > 0.94 ? 0.045 : v > cuff ? 0.083 - 0.02 * (((v - cuff) / 0.18 - 0.5) * 2) ** 2 : mix(0.064, 0.06, v / cuff)),
       gap: 0.0165,
       len: 0.082,
-      spiral: 1.4,
-      color: (_, v) => (v > 0.9 ? gold : v > 0.8 ? stripe : Math.sin(v * 24 + 1) > 0.74 ? stripe : oat),
+      spiral: 0.5,
+      color: (r, v) => (v > 0.94 ? knuckle : v > cuff + 0.13 ? red : v > cuff ? wool : v > cuff - 0.05 ? gold : sleeve(r + 1, v)),
       glow: 0.17,
       cloth,
       ord: (v) => at(0.4 + v * 0.38),
       hold: () => ({ a: b }),
-      steps: 7,
+      steps: 13,
     });
-    const finger = (pts: P3[], r: number): void => {
-      const path = through(pts);
-      tube(o, { path, length: lengthOf(path), radius: (v) => r * (1 - 0.35 * v * v), gap: 0.0125, len: 0.052, color: (_, v) => (v > 0.82 ? gold : pale), glow: 0.24, cloth, ord: (v) => at(0.8 + v * 0.2), hold: () => ({ a: b }), sides: 5, steps: 4, cap: true });
-    };
+    // As big as a washerwoman's, with every finger held well away from the next, so that nobody could take it for anything but a hand.
     const y = ARM.fore;
-    // A flat palm and five fingers held well apart, so that nobody could take it for anything but a hand.
-    tube(o, {
-      path: (v) => [0, y - 0.02 + v * 0.15, 0.004],
-      length: 0.15,
-      radius: (v) => 0.034 + 0.03 * Math.sin(Math.min(1, v * 1.15) * Math.PI * 0.72),
-      gap: 0.0135,
-      len: 0.058,
-      color: () => pale,
-      glow: 0.24,
-      cloth,
-      ord: () => at(0.78),
-      hold: () => ({ a: b }),
-      steps: 4,
-    });
-    for (let f = 0; f < 4; f++) {
-      const x = (f - 1.5) * 0.034;
-      const l = [0.15, 0.185, 0.175, 0.135][f] as number;
-      finger([[x, y + 0.1, 0.004], [x * 1.5, y + 0.12 + l * 0.5, 0.0], [x * 2.6, y + 0.12 + l, 0.034]], 0.0185);
-    }
     const side = i % 2 === 0 ? -1 : 1;
-    finger([[side * 0.035, y + 0.02, 0.01], [side * 0.1, y + 0.075, 0.02], [side * 0.145, y + 0.15, 0.03]], 0.02);
+    const finger = (from: P3, lean: number, l: number, r: number): void => {
+      const [s, c] = [Math.sin(lean), Math.cos(lean)];
+      const path = through([from, [from[0] + s * l * 0.5, from[1] + c * l * 0.5, 0.004], [from[0] + s * l * 0.96, from[1] + c * l * 0.98, 0.03]]);
+      tube(o, { path, length: lengthOf(path), radius: (v) => r * (v > 0.84 ? 0.72 : 1 - 0.08 * v), gap: 0.0115, len: 0.045, color: (_, v) => (v < 0.12 ? knuckle : skin), glow: 0.26, cloth: under, ord: (v) => at(0.84 + v * 0.16), hold: () => ({ a: b }), sides: 6, steps: 4 });
+    };
+    for (const m of [-1, 1])
+      tube(o, {
+        path: (v) => [m * (0.02 + 0.014 * v), y - 0.01 + v * 0.13, 0.004],
+        length: 0.13,
+        radius: (v) => 0.033 + 0.012 * Math.sin(Math.min(1, v * 1.1) * Math.PI * 0.8),
+        gap: 0.0135,
+        len: 0.058,
+        color: () => skin,
+        glow: 0.26,
+        cloth: under,
+        ord: () => at(0.78),
+        hold: () => ({ a: b }),
+        steps: 4,
+      });
+    for (let f = 0; f < 4; f++) finger([(f - 1.5) * 0.042, y + 0.115 - 0.006 * (f - 1.5) ** 2, 0.004], (f - 1.5) * 0.34, [0.165, 0.2, 0.19, 0.15][f] as number, 0.0205);
+    finger([side * 0.05, y + 0.025, 0.01], side * 1.12, 0.165, 0.0235);
   }
   return o;
 }
 
 // ------------------------------------------------------------------ crows
 
-export const FLOCK = 24;
+export const FLOCK = 20;
 
 /** The ones that hold on: which bone, where, which way they face, what is up, and how far open their wings are. */
 export interface Perch {
@@ -706,12 +732,12 @@ export const PERCHES: readonly Perch[] = [
 export function crowCloak(): Pattern {
   const o = new Pattern();
   o.fray = FRAY;
-  const black = tint('crow', 0.82);
-  const blue = tint('indigo', 0.5);
-  const sheen = tint('indigo', 0.92);
-  const line = mixTint('gold', 'goldPale', 0.5, 1.02);
-  const gold = tint('gold', 1.25);
-  const red = tint('madderBright', 0.92);
+  const black = tint('crow', 0.8);
+  const blue = tint('indigo', 0.62);
+  const sheen = mixTint('indigo', 'indigoPale', 0.45, 0.95);
+  // A crow at night is an edge with nothing in it.
+  const line = mixTint('indigoPale', 'linen', 0.3, 0.98);
+  const gold = tint('gold', 1.35);
   const cloth = tint('crow', 0.32);
   for (let i = 0; i < FLOCK; i++) {
     const b = i * 3;
@@ -722,53 +748,54 @@ export function crowCloak(): Pattern {
     leaf(o, {
       ...spine,
       wide: (v) =>
-        v < 0.14 ? 0.004 + v * 0.15 : v < 0.32 ? 0.025 + 0.034 * Math.sin(((v - 0.14) / 0.18) * Math.PI * 0.72) : v < 0.72 ? 0.048 + 0.042 * Math.sin(((v - 0.32) / 0.4) * Math.PI * 0.86) : 0.05 + (v - 0.72) * 0.16,
+        v < 0.17 ? 0.004 + v * 0.17 : v < 0.34 ? 0.034 + 0.036 * Math.sin(((v - 0.17) / 0.17) * Math.PI * 0.74) : v < 0.72 ? 0.056 + 0.046 * Math.sin(((v - 0.34) / 0.38) * Math.PI * 0.86) : 0.056 + (v - 0.72) * 0.3,
       cup: -0.55,
       gap: 0.0155,
       len: 0.062,
-      color: (u, v) => (v < 0.13 ? gold : v > 0.8 ? blue : Math.abs(u) < 0.22 && v > 0.3 ? sheen : black),
+      color: (u, v) => (v < 0.16 ? gold : v > 0.8 ? blue : Math.abs(u) < 0.3 && v > 0.3 ? sheen : black),
       // The outline catches what light there is, or they would be holes in the night.
-      glow: (u, v) => (Math.abs(u) > 0.97 ? 0.4 : v < 0.13 ? 0.3 : 0.1),
+      glow: (u, v) => (Math.abs(u) > 0.97 ? 0.42 : v < 0.16 ? 0.4 : 0.12),
       cloth,
       ord,
       hold: () => ({ a: b }),
       steps: 9,
       edge: line,
-      edgeWidth: 0.0105,
+      edgeWidth: 0.0115,
     });
     for (const m of [1, -1]) o.stitch([m * 0.03, 0.06, 0.155], [m * 0.013, 0, 0.013], [m * 0.4, 1, 0], 0.019, gold, 0.9, ord(0), { a: b });
     for (const m of [1, -1]) {
       const w = m > 0 ? b + 1 : b + 2;
-      const wing = spineOf([[m * 0.03, 0.02, 0.05], [m * 0.21, 0.04, 0.1], [m * 0.45, 0.02, 0.0]], [0, 1, 0]);
+      const wing = spineOf([[m * 0.03, 0.02, 0.02], [m * 0.2, 0.05, 0.07], [m * 0.45, 0.02, -0.02]], [0, 1, 0]);
       leaf(o, {
         ...wing,
-        wide: (v) => 0.112 * Math.min(1, 0.55 + v * 1.6) * Math.sqrt(Math.max(0, 1 - v * 0.9)) + 0.004,
+        wide: (v) => 0.158 * Math.min(1, 0.62 + v * 1.4) * Math.sqrt(Math.max(0, 1 - v * 0.86)) + 0.004,
         cup: -0.12,
         gap: 0.0185,
         len: 0.075,
         slant: 1.0,
-        color: (u, v) => (u * m > 0.5 ? (v < 0.42 ? red : sheen) : v > 0.74 ? blue : black),
-        glow: (u) => (Math.abs(u) > 0.97 ? 0.4 : 0.1),
+        // Three rows of feathers, each a little bluer where it catches the light.
+        color: (u, v) => (u * m > 0.5 ? sheen : u * m > 0.05 ? blue : v > 0.74 ? blue : black),
+        glow: (u) => (Math.abs(u) > 0.97 ? 0.42 : 0.12),
         cloth,
         ord,
         hold: () => ({ a: w }),
         edge: line,
-        edgeWidth: 0.0115,
+        edgeWidth: 0.0125,
         steps: 4,
       });
       // The long feathers at the end of it, held a little apart.
-      for (let k = 0; k < 3; k++) {
-        const from: P3 = [m * (0.35 + 0.035 * k), 0.018, -0.07 + 0.045 * k];
-        const to: P3 = [m * (0.49 + 0.055 * k), 0.012, -0.17 + 0.07 * k];
+      for (let k = 0; k < 4; k++) {
+        const from: P3 = [m * (0.32 + 0.04 * k), 0.018, -0.12 + 0.05 * k];
+        const to: P3 = [m * (0.46 + 0.075 * k), 0.012, -0.3 + 0.095 * k];
         const mid: P3 = [(from[0] + to[0]) / 2, 0.026, (from[2] + to[2]) / 2];
         leaf(o, {
           ...spineOf([from, mid, to], [0, 1, 0]),
-          wide: (v) => 0.032 * Math.min(1, 0.6 + v * 2) * Math.sqrt(Math.max(0, 1 - v)) + 0.003,
+          wide: (v) => 0.036 * Math.min(1, 0.6 + v * 2) * Math.sqrt(Math.max(0, 1 - v)) + 0.003,
           cup: 0,
           gap: 0.0135,
           len: 0.115,
-          color: (u) => (u * m > 0.3 ? blue : black),
-          glow: () => 0.08,
+          color: (u) => (Math.abs(u) < 0.3 ? sheen : u * m > 0 ? blue : black),
+          glow: () => 0.14,
           cloth,
           ord,
           hold: () => ({ a: w }),
@@ -875,39 +902,90 @@ export function strip(): Pattern {
   return o;
 }
 
-/** Her face, in cross-stitch, as somebody would sew it who had only seen it by firelight. */
-function face(o: Pattern, ord: number): void {
-  const skin = tint('skinDeep', 1.5);
-  const warm = tint('skinTan', 1.35);
-  const shade = tint('skinDeep', 0.75);
-  const dark = tint('crow', 0.8);
-  const white = tint('goldPale', 1.25);
-  const red = tint('madderBright', 1.15);
-  const mid = 1.508;
-  const step = 0.0064;
+/**
+ * Her face, in satin stitch, as somebody would sew it who had only seen it by firelight. It lies on the real one:
+ * `like` is asked how far out her nose comes, and where the hollows are.
+ */
+function face(o: Pattern, like: Baked, ord: number): void {
+  const skin = tint('skinTan', 1.12);
+  const shade = tint('skinDeep', 0.8);
+  const dark = tint('crow', 0.55);
+  const white = tint('goldPale', 1.2);
+  const red = mixTint('madderBright', 'skinTan', 0.35, 1.0);
   const hold = { a: BONE.head };
+  const near: P3[] = [];
+  const dim: number[] = [];
+  for (let i = 0; i < like.position.length / 3; i++) {
+    const [x, y, z] = [like.position[i * 3] as number, like.position[i * 3 + 1] as number, like.position[i * 3 + 2] as number];
+    if (Math.abs(x) > 0.12 || y < 1.38 || y > 1.64 || z < 0.03) continue;
+    // Skin, and nothing that hangs in front of it.
+    if ((like.color[i * 3] as number) < (like.color[i * 3 + 1] as number) * 1.85) continue;
+    near.push([x, y, z]);
+    dim.push(like.bake[i * 2] as number);
+  }
+  const at = (x: number, y: number, lift = 0): P3 => {
+    let z = 0;
+    let w = 0;
+    for (const p of near) {
+      const d = ((p[0] - x) ** 2 + (p[1] - y) ** 2) / 0.00018;
+      if (d > 9) continue;
+      // The nearest to whoever is looking is the one that shows.
+      const k = Math.exp(-d + p[2] * 60);
+      z += p[2] * k;
+      w += k;
+    }
+    return [x, y, (w > 0 ? z / w : 0.13) + 0.004 + lift];
+  };
+  const hollow = (x: number, y: number): number => {
+    let b = 0;
+    let w = 0;
+    for (const [i, p] of near.entries()) {
+      const k = Math.exp(-((p[0] - x) ** 2 + (p[1] - y) ** 2) / 0.0002);
+      b += (dim[i] as number) * k;
+      w += k;
+    }
+    return w > 0.01 ? b / w : 0.6;
+  };
+  const line = (pts: readonly (readonly [number, number])[], w: number, c: Rgb, glow: number, lift: number): void => {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [a, b] = [at(...(pts[i] as [number, number]), lift), at(...(pts[i + 1] as [number, number]), lift)];
+      o.stitch([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], mul(sub(b, a), 1.35), [a[0] * 4, 0, 1], w, c, glow, ord + 0.04, hold);
+    }
+  };
+  const mid = 1.508;
   for (let r = 0; ; r++) {
-    const y = 1.408 + r * step;
+    const y = 1.404 + r * 0.0078;
     if (y > 1.606) break;
     const k = (y - mid) / 0.104;
-    const wide = 0.071 * Math.sqrt(Math.max(0, 1 - Math.abs(k) ** 2.3)) * (y < mid ? 1 - 0.18 * -k : 1);
-    for (let x = -wide + (r & 1 ? 0.004 : 0); x <= wide; x += 0.0078) {
-      const ax = Math.abs(x);
-      const eye = Math.hypot((ax - 0.0295) / 0.0185, (y - 1.541) / 0.0095);
-      const lid = Math.hypot((ax - 0.0295) / 0.0235, (y - 1.5425) / 0.0145);
-      const brow = Math.abs(y - (1.5655 - 0.5 * Math.max(0, ax - 0.032))) < 0.0042 && ax > 0.011 && ax < 0.052;
-      const nose = ax < 0.0065 && y > 1.5 && y < 1.55;
-      const nostril = ax > 0.004 && ax < 0.0165 && Math.abs(y - 1.4965) < 0.0038;
-      const smile = 1.4595 + 5.5 * x * x;
-      const mouth = ax < 0.027 && Math.abs(y - smile) < 0.0062 * (1 - (ax / 0.031) ** 2);
-      const cheek = Math.hypot((ax - 0.046) / 0.017, (y - 1.497) / 0.013) < 1;
-      const c = y > 1.5835 - 0.6 * ax ? dark : eye < 1 ? (Math.hypot((ax - 0.0285) / 0.0088, (y - 1.541) / 0.0095) < 0.85 ? dark : white) : lid < 1 || brow ? dark : mouth ? red : nostril ? shade : nose ? warm : cheek ? red : ax > wide - 0.013 ? shade : k > 0.1 ? warm : skin;
-      // Only what is white of an eye shines by itself.
-      const glow = c === white ? 3.2 : c === red && mouth ? 0.5 : 0.3;
-      const cc: Rgb = cheek && c === red ? [(red[0] + skin[0] * 2) / 3, (red[1] + skin[1] * 2) / 3, (red[2] + skin[2] * 2) / 3] : c;
-      o.stitch([x, y, 0.196 - 3.4 * x * x - 1.2 * (y - 1.5) ** 2], [0.0098, r & 1 ? 0.0012 : -0.0012, 0], [x * 6, 0, 1], 0.0074, cc, glow, ord + 0.03 * hash(o.count), hold);
+    const wide = 0.074 * Math.sqrt(Math.max(0, 1 - Math.abs(k) ** 2.3)) * (y < mid ? 1 - 0.18 * -k : 1);
+    for (let x = -wide + (r & 1 ? 0.0036 : 0); x <= wide; x += 0.0072) {
+      const p = at(x, y + 0.004 * (hash(o.count) - 0.5));
+      const [r1, r2] = [at(x + 0.006, y), at(x - 0.006, y)];
+      const cheek = Math.hypot((Math.abs(x) - 0.046) / 0.019, (y - 1.492) / 0.014) < 1;
+      const t = sat((hollow(x, y) - 0.45) / 0.45) * (0.84 + 0.28 * hash(o.count * 3));
+      const c: Rgb = cheek ? red : skin;
+      // Down the face, the way it falls.
+      o.stitch(p, [0, 0.0128, at(x, y + 0.006)[2] - at(x, y - 0.006)[2]], norm([-(r1[2] - r2[2]) / 0.012, 0.1, 1]), 0.0092, [mix(shade[0], c[0], t), mix(shade[1], c[1], t), mix(shade[2], c[2], t)], 0.2, ord + 0.03 * hash(o.count), hold);
     }
   }
+  for (const m of [1, -1]) {
+    // The white of it, sewn up and down; the dark of it on top; and a lid.
+    for (let i = 0; i < 9; i++) {
+      const u = (i - 4) / 4;
+      const x = m * 0.031 + u * 0.0215;
+      const high = 0.0125 * Math.sqrt(Math.max(0, 1 - u * u * 0.86));
+      const c = at(x, 1.5415, 0.0035);
+      if (Math.abs(u) < 0.96) o.stitch(c, [0, high * 2, 0], [x * 4, 0, 1], 0.0066, white, 1.1, ord + 0.03, hold);
+      if (Math.abs(u) < 0.42) o.stitch([c[0], c[1] + 0.001, c[2] + 0.003], [0, high * 1.75, 0], [x * 4, 0, 1], 0.0064, dark, 0, ord + 0.035, hold);
+    }
+    o.stitch(at(m * 0.031 + 0.0035, 1.5465, 0.009), [0.0035, 0.0035, 0], [0, 0, 1], 0.0052, white, 2.4, ord + 0.04, hold);
+    line([[m * 0.0065, 1.5405], [m * 0.018, 1.5535], [m * 0.034, 1.5568], [m * 0.048, 1.5505], [m * 0.056, 1.541]], 0.0088, dark, 0, 0.0065);
+    line([[m * 0.008, 1.5655], [m * 0.026, 1.5765], [m * 0.044, 1.5765], [m * 0.06, 1.5665]], 0.0125, dark, 0.02, 0.0055);
+    line([[m * 0.0115, 1.499], [m * 0.0045, 1.4955]], 0.0062, dark, 0, 0.004);
+  }
+  // Set, like somebody lifting something heavy.
+  line([[-0.03, 1.4585], [-0.016, 1.4625], [0, 1.4605], [0.016, 1.4625], [0.03, 1.4585]], 0.0085, tint('madderDeep', 1.15), 0.06, 0.004);
+  line([[-0.017, 1.4505], [0, 1.4475], [0.017, 1.4505]], 0.0085, red, 0.24, 0.004);
 }
 
 /**
@@ -917,15 +995,16 @@ function face(o: Pattern, ord: number): void {
 export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: readonly P3[]): Pattern {
   const o = new Pattern();
   o.fray = FRAY;
-  const dark = tint('indigo', 0.44);
-  const blue = tint('indigo', 0.8);
+  const dark = mixTint('indigo', 'indigoDeep', 0.6, 0.5);
+  const blue = mixTint('indigo', 'indigoDeep', 0.4, 0.74);
   const gold = tint('gold', 1.2);
   // Her coat, as it is on the wall behind her: it is her shadow that stood up.
   // The moon is as blue as the thread is brown, and any brown with blue in it would come out grey.
-  const oat = mixTint('timber', 'goldDeep', 0.55, 0.62);
-  const warm = mixTint('timber', 'goldDeep', 0.85, 0.8);
-  const fold = mixTint('bark', 'goldDeep', 0.35, 0.42);
-  const red = tint('madderBright', 1.05);
+  const oat = mixTint('oatmeal', 'goldDeep', 0.2, 1.12);
+  const warm = mixTint('oatmeal', 'goldDeep', 0.42, 1.2);
+  const hood = mixTint('moorit', 'goldDeep', 0.24, 0.74);
+  const red = mixTint('madder', 'goldDeep', 0.12, 1.12);
+  const lining = tint('madderDeep', 0.62);
   const black = tint('crow', 0.8);
   const skin = tint('skinDeep', 1.4);
   const cloth = tint('indigoDeep', 0.2);
@@ -977,7 +1056,6 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
     const m = h.a === BONE.weapon ? 0 : sleeve(h);
     return h.a === BONE.weapon ? 0.3 : m ? 0.12 + 0.18 * along(p, m).far : 0.03 + 0.24 * sat(p[1] / 1.76);
   };
-  for (let i = 0; i < P.length / 3; i++) o.cloth(v3(P, i), v3(N, i), cloth, dusk(v3(P, i), holds[i] as Hold) + 0.05 * noise3((P[i * 3] as number) * 9, (P[i * 3 + 1] as number) * 3, (P[i * 3 + 2] as number) * 9), holds[i] as Hold);
 
   // What colour she is, just there.
   const near = new Map<number, number[]>();
@@ -1003,11 +1081,16 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
     if (best < 0) return oat;
     const c = v3(like.color, best);
     const l = 0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2];
-    if (c[2] > c[0] * 1.1) return blue;
-    if (c[0] > c[1] * 3) return red;
+    // Not her patches, though: at that size they would be bedspreads.
+    if (c[2] > c[0] * 1.1) return p[1] > 1.1 ? hood : p[1] < 0.42 ? blue : oat;
+    // The lining of her hood is red too, but nobody is meant to look at that.
+    if (c[0] > c[1] * 3) return p[1] > 1.36 ? lining : red;
     if (l < 0.022) return black;
     if (c[0] > c[1] * 1.9) return skin;
-    return (like.bake[best * 2] as number) < 0.66 ? fold : noise3(p[0] * 5, p[1] * 7, p[2] * 5) > 0.1 ? warm : oat;
+    const base = l < 0.15 ? hood : noise3(p[0] * 5, p[1] * 7, p[2] * 5) > 0.1 ? warm : oat;
+    // Whoever sewed it had a dozen browns, and used the dark ones in the folds.
+    const deep = mix(0.3, 1.1, sat(((like.bake[best * 2] as number) - 0.4) / 0.5));
+    return [base[0] * deep, base[1] * deep, base[2] * deep];
   };
 
   // Long thin stitches, one beside the next. Short fat ones are scales.
@@ -1016,13 +1099,20 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
   const HOOD: P3 = [0, 1.505, 0.15];
   // How far a point is from the edge of the hood.
   const hole = (p: P3): number => (p[2] < 0.09 ? 1 : Math.hypot((p[0] - HOOD[0]) / 0.078, (p[1] - HOOD[1]) / 0.112) - 1);
-  // The shadow comes up her coat in tongues, and lets go of her about the knee.
+  // The shadow comes up over the hem of her coat in tongues, and there it lets go of her.
   const teeth = (p: P3): number => {
     const ang = Math.atan2(p[0], p[2]) / (Math.PI * 2) + 0.5;
     const t = Math.abs(((ang * 11) % 1) - 0.5) * 2;
     const u = Math.abs(((ang * 11 + 0.5) % 1) - 0.5) * 2;
-    return p[1] - 0.46 - Math.max(0.27 * (1 - t) ** 1.3, 0.13 * (1 - u) ** 1.3);
+    return p[1] - 0.43 - Math.max(0.17 * (1 - t) ** 1.3, 0.08 * (1 - u) ** 1.3);
   };
+  // Cut out of whatever dark stuff was nearest to the colour of the thread, so that nobody notices where the thread is thin.
+  for (let i = 0; i < P.length / 3; i++) {
+    const p = v3(P, i);
+    const h = holds[i] as Hold;
+    const own = h.a === BONE.weapon || (!sleeve(h) && teeth(p) < 0) || hole(p) < 0 ? cloth : mul(dye(p), 0.34);
+    o.cloth(p, v3(N, i), own, dusk(p, h) + 0.05 * noise3(p[0] * 9, p[1] * 3, p[2] * 9), h);
+  }
   // Rows of stitches run round it; each thread runs up it, from the hem to the crown.
   const columns = new Map<number, { ord: number; sew: () => void }[]>();
   let laid = 0;
@@ -1068,11 +1158,14 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
       while (debt >= 1) {
         debt -= 1;
         laid++;
-        const p = add(e0, seg, hash(laid * 5 + 1));
+        // Long and short, long and short: laid in level courses, it would be thatch.
+        const p = add(add(e0, seg, hash(laid * 5 + 1)), down, row * ((laid & 1) * 0.5 - 0.25 + 0.4 * (hash(laid * 7 + 3) - 0.5)));
         const nn = norm(add(add(v3(N, ids[0]), v3(N, ids[1])), v3(N, ids[2])));
         if (iron) {
-          const c = noise3(p[0] * 14, p[1] * 14, p[2] * 14) > 0.16 ? tint('ironWorn', 0.75) : tint('iron', 0.8);
-          o.stitch(add(p, nn, 0.0012), mul(down, row * 0.95), nn, gap * 2.1, c, 0.08, 0.6, holds[ids[0]] as Hold);
+          // Iron, in thread, is stripes: nearly black, and grey, and one pale one where the light runs down it.
+          const s = 0.5 + 0.5 * Math.cos(Math.atan2(nn[0], nn[2]) * 2 + 0.7) + 0.16 * noise3(p[0] * 9, p[1] * 5, p[2] * 9);
+          const c = s > 0.94 ? tint('ironWorn', 1.05) : s > 0.6 ? mixTint('iron', 'ironWorn', 0.5, 0.8) : s > 0.25 ? tint('iron', 0.8) : mixTint('iron', 'indigoDeep', 0.5, 0.7);
+          o.stitch(add(p, nn, 0.0012), mul(down, row * 1.5), nn, gap * 1.7, c, s > 0.94 ? 0.12 : 0.05, 0.6, holds[ids[0]] as Hold);
           continue;
         }
         const h0 = hole(p);
@@ -1098,7 +1191,7 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
   }
   o.thread = -1;
   // Gold cord, couched down round everything that has an edge: the hood, the cuffs, and where the shadow leaves off.
-  const cord = (field: (p: P3, h: Hold) => number): void => {
+  const cord = (field: (p: P3, h: Hold) => number, jump = 0.5): void => {
     let owed = 0;
     for (let t = 0; t < I.length; t += 3) {
       const ids = [I[t] as number, I[t + 1] as number, I[t + 2] as number] as const;
@@ -1114,7 +1207,7 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
       ] as const) {
         const a = v[i] as number;
         const b = v[j] as number;
-        if (a <= 0 === b <= 0 || Math.abs(a - b) > 0.5) continue;
+        if (a <= 0 === b <= 0 || Math.abs(a - b) > jump) continue;
         ends.push(add(at[i], sub(at[j], at[i]), a / (a - b)));
       }
       const e0 = ends[0];
@@ -1136,11 +1229,11 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
   cord((p, h) => {
     const m = sleeve(h);
     return m ? along(p, m).far - 0.815 : -1;
-  });
-  cord((p) => hole(p) - 0.1);
+  }, 0.8);
+  cord((p) => hole(p) - 0.1, 1);
   // Laced up the back, as she is.
   for (const p of seams)
     for (let k = 0; k < 3; k++) for (const m of [1, -1]) o.stitch([p[0], p[1] + (k - 1) * 0.011, p[2] - 0.022 - 0.004 * (m + 1)], [0.13 * m, 0.072, 0], [0, 0.1, -1], 0.0135, red, 0.4, 0.3 + 0.4 * p[1], p[1] > 0.9 ? { a: BONE.spine } : { a: BONE.coatBL, b: BONE.coatBR, w: 0.5 });
-  face(o, 0.8);
+  face(o, like, 0.8);
   return o;
 }

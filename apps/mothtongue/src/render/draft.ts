@@ -90,7 +90,8 @@ void main() {
   // And a face, which has to be seen from the other side of a field.
   if (abs(vOf.x - ${LAYER.clay.toFixed(1)}) < 0.5 && abs(vOf.y - ${SKIN.toFixed(2)}) < 0.2) k = 8.0;
 #endif
-  gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, uId / 16.0, 0.0, 1.0);
+  // Her face is ruled off from her hood, or between them they are somebody with a beard.
+  gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, (k == 8.0 ? 9.0 : uId) / 16.0, 0.0, 1.0);
 }`;
 
 /** The thread of a legend, two triangles to a stitch, always face on. */
@@ -191,6 +192,8 @@ void main() {
     all += w;
     vec4 s = texture(uFrom, uv);
     if (s.a < 0.5) continue;
+    // A face is small, and it needs a finer needle.
+    if (abs(c.g * 16.0 - 9.0) < 0.3 && c.a > 0.5 && r > 0.42) continue;
     float q = off(uv);
     // Whatever is behind gives way to whatever is in front.
     if (q < z - 0.015 && (c.a < 0.5 || abs(s.g - c.g) > 0.01 || z - q > 0.15)) n += w;
