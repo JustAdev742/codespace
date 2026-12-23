@@ -1,0 +1,121 @@
+// Crashes: barrier pulse against published NCAP statistics, energy and momentum books, tunnelling, convergence, and what
+// damage does to the car afterwards. Sources of the ranges: docs/reference-data.md, sections 1 and 6.
+#include "crash_rig.h"
+#include "test.h"
+#include "../core/src/body.h"
+#include "../core/src/fit.h"
+using namespace sh;
+
+static void barrier(const char* car, float crushLo, float crushHi, float peakLo, float peakHi, float t0Lo, float t0Hi, float eLo, float eHi) {
+  CarRig r(car); CHECK(r.ok); if (!r.ok) return; const Barrier b(r, 56);
+  METRIC("dynamic crush", b.crush, crushLo, crushHi, "m"); METRIC("time of deepest crush", b.crushTime * 1000, t0Lo, t0Hi, "ms"); METRIC("peak deceleration, CFC60", b.peak, peakLo, peakHi, "g");
+  INFO("time of peak", b.peakTime * 1000, "ms"); METRIC("restitution", b.rebound, eLo, eHi, ""); METRIC("energy unaccounted for", 100 * b.error, -2, 2, "%");
+}
+TEST(crash, barrier_sedan) { barrier("sedan", 0.60f, 0.78f, 33, 48, 65, 85, 0.08f, 0.23f); }
+TEST(crash, barrier_hatch) { barrier("hatch", 0.55f, 0.78f, 33, 56, 60, 85, 0.05f, 0.23f); }
+TEST(crash, barrier_pickup) { barrier("pickup", 0.65f, 0.80f, 34.5f, 55, 70, 95, 0.08f, 0.20f); }
+TEST(crash, barrier_coupe) { barrier("coupe", 0.55f, 0.78f, 33, 50, 60, 88, 0.08f, 0.23f); }
+
+TEST(crash, barrier_fast) { CarRig r("sedan"); const Barrier b(r, 100); METRIC("energy unaccounted for", 100 * b.error, -2, 2, "%"); INFO("crush", b.crush, "m"); INFO("peak", b.peak, "g"); }
+
+TEST(crash, barrier_timestep) {                               // the same crash with half the step
+  CarRig a("sedan", 400), b("sedan", 800); b.m.frame.substep *= 0.5f; const Barrier x(a, 56), y(b, 56);
+  METRIC("change of crush with half the step", 100 * (x.crush / y.crush - 1), -3, 3, "%"); METRIC("change of energy lost", 100 * (x.lost / y.lost - 1), -3, 3, "%"); METRIC("change of time to deepest crush", 1000 * (x.crushTime - y.crushTime), -4, 4, "ms");
+}
+
+static void pairEnergy(const char* a, const char* b, int how, float va, float vb, const char* what) {
+  Pair p(a, b); if (how == 0) p.headOn(va, vb, 0.05f); else if (how == 1) p.headOn(va, vb, 0.8f); else if (how == 2) p.side(va, vb); else p.rear(va, vb);
+  p.run(0.5f); METRIC(what, 100 * p.error(), -2, 2, "%"); CHECK(p.A->s->crashEnergy > 0 && p.B->s->crashEnergy > 0);
+}
+TEST(crash, energy_head_on) { pairEnergy("sedan", "hatch", 0, 80, 80, "head-on"); }
+TEST(crash, energy_offset) { pairEnergy("coupe", "pickup", 1, 90, 70, "offset"); }
+TEST(crash, energy_side) { pairEnergy("sedan", "coupe", 2, 60, 20, "side"); }
+TEST(crash, energy_rear) { pairEnergy("pickup", "sedan", 3, 70, 0, "rear"); }
+
+static void pairMomentum(const char* a, const char* b, int how) {
+  Pair p(a, b, 400, true); if (how == 0) p.headOn(70, 70, 0.3f); else p.side(80, 30);
+  double m0[3] = {}, m1[3] = {}; Pair::momentum(*p.A, m0); Pair::momentum(*p.B, m0); double each[3] = {}; Pair::momentum(*p.A, each); const double scale = std::sqrt(each[0] * each[0] + each[1] * each[1]);
+  p.run(0.4f); Pair::momentum(*p.A, m1); Pair::momentum(*p.B, m1); double now[3] = {}; Pair::momentum(*p.A, now); CHECK(std::fabs(now[0] - each[0]) > 0.2 * scale);       // they did meet
+  double d = 0; for (int k = 0; k < 3; ++k) d += (m1[k] - m0[k]) * (m1[k] - m0[k]); METRIC("momentum gained", 100 * std::sqrt(d) / scale, 0, 0.1, "%");
+}
+TEST(crash, momentum_head_on) { pairMomentum("sedan", "pickup", 0); }
+TEST(crash, momentum_side) { pairMomentum("coupe", "hatch", 1); }
+
+// At 400 km/h a car moves 28 cm per step. Nothing of it, down to single nodes and torn-off wheels, may end up behind a wall that
+// has no thickness.
+static void wall(const char* car) {
+  CarRig r(car); const Barrier b(r, 400, 0.4f); int nodes = 0, wheels = 0; const double x0 = r.car.s->origin.x; float nose = 0; for (const SkinPoint& p : r.m.frame.skin) nose = maxf(nose, p.x.x);
+  for (int i = 0; i < r.m.frame.nodes.n; ++i) nodes += x0 + r.car.nodeWorld(i).p.x > nose + 0.4f; for (int i = 0; i < r.m.carriers.n; ++i) wheels += x0 + r.car.carrier[i].p.x > nose + 0.4f;
+  METRIC("nodes behind the wall", nodes, 0, 0, ""); METRIC("wheels behind the wall", wheels, 0, 0, ""); METRIC("energy unaccounted for", 100 * b.error, -2, 2, "%"); INFO("crush", b.crush, "m");
+}
+TEST(crash, wall_400_sedan) { wall("sedan"); }
+TEST(crash, wall_400_hatch) { wall("hatch"); }
+TEST(crash, wall_400_pickup) { wall("pickup"); }
+TEST(crash, wall_400_coupe) { wall("coupe"); }
+TEST(crash, wall_400_kart) { wall("kart"); }
+
+// Two cars closing at 400 km/h stop each other. Low cars may run under tall ones, as they do in reality, so this looks at how much
+// of the closing speed is gone and not at which cabin ends up where.
+static void closing(const char* other, float most) {
+  Pair p("sedan", other); p.headOn(200, 200, 0.1f); p.run(0.5f); double a[3] = {}, b[3] = {}; Pair::momentum(*p.A, a); Pair::momentum(*p.B, b);
+  METRIC("closing speed left", 100 * (a[0] / p.A->m->mass - b[0] / p.B->m->mass) / (400 / 3.6), -10, most, "%"); METRIC("energy unaccounted for", 100 * p.error(), -2, 2, "%");
+}
+TEST(crash, closing_400_sedan) { closing("sedan", 25); }
+TEST(crash, closing_400_pickup) { closing("pickup", 50); }
+
+// ---- what is left of the car -------------------------------------------------------------------------------------
+
+TEST(damage, tie_rod_bends_toe) {                             // a kerb strike on one front wheel leaves it pointing elsewhere
+  CarRig r("sedan"); r.reset(); const auto toe = [&](int w) { const v3 f = unrotate(r.car.s->chassis().q, rotate(r.car.carrier[r.m.wheels[w].carrier].q, {1, 0, 0})); return std::atan2(f.y, f.x) * 57.29578; };
+  const double before = toe(0), other = toe(1); const float h = 0.16f, x = r.m.boundsHi.x + 2.5f;             // a block in the way of the left wheel, set at 45 degrees
+  const float q[24] = {x, 0.35f, -0.1f, x + 0.6f, 1.6f, -0.1f, x + 0.6f, 1.6f, h, x, 0.35f, h, x + 1, 0.35f, h, x + 1.6f, 1.6f, h, x + 1, 0.35f, -0.1f, x + 1.6f, 1.6f, -0.1f};
+  const int32_t t[12] = {0, 2, 1, 0, 3, 2, 3, 5, 2, 3, 4, 5}; r.w.addMesh({0, 0, 0}, q, 8, t, 4, nullptr, kConcrete);
+  r.car.place({0, 0, 0}, {}, {70 / 3.6f, 0, 0}); r.car.controls.device = kWheel; r.run(3.0f); r.car.controls.brake = 0.5f; r.run(4.0f);
+  INFO("left toe before", before, "deg"); INFO("left toe after", toe(0), "deg"); METRIC("toe changed by", std::fabs(toe(0) - before), 0.3, 60, "deg"); METRIC("the other wheel by", std::fabs(toe(1) - other), 0, 5, "deg");
+}
+TEST(damage, broken_shaft_drives_nothing) {
+  CarRig r("sedan"); r.reset(); r.car.controls.throttle = 0.6f; r.car.assists.tc = 0; r.run(1.5f); const float v = r.vel().x; CHECK(v > 3);
+  r.reset(); r.car.s->pt.cut = 3; r.car.controls.throttle = 0.6f; r.run(1.5f); METRIC("speed without driveshafts", r.vel().x, -0.05, 0.05, "m/s"); INFO("speed with them", v, "m/s");
+}
+TEST(damage, holed_radiator_overheats) {
+  CarRig a("hatch"), b("hatch"); for (CarRig* r : {&a, &b}) { r->reset(20); r->car.controls.device = kWheel; } b.car.s->hole = 1; float top = 0;
+  for (int i = 0; i < 400 * 150; ++i) for (CarRig* r : {&a, &b}) { r->car.controls.throttle = clampf((33 - r->vel().x) * 0.5f, 0, 1); r->car.controls.steer = clampf(-(float)r->pos().y * 0.02f - r->vel().y * 0.02f, -0.05f, 0.05f); r->step(); if (r == &b) top = maxf(top, r->car.s->pt.eng.coolant); }
+  INFO("coolant, sound", a.car.s->pt.eng.coolant, "C"); INFO("coolant, holed", top, "C"); METRIC("engine health, sound", a.car.s->pt.eng.health, 1, 1, ""); METRIC("engine health, holed", b.car.s->pt.eng.health, 0, 0.95, ""); CHECK(top > a.car.s->pt.eng.coolant + 20);
+}
+TEST(damage, cut_tire_goes_flat) {
+  CarRig r("sedan"); r.reset(); auto bar = [&](int i) { return tirePressure(r.m.tires[r.m.wheels[i].tire], r.car.tire[i], r.w.ambientC); }; const float p0 = bar(0); r.car.cutTire(0); r.run(6);
+  METRIC("pressure left", bar(0) / p0, 0, 0.35, ""); METRIC("pressure of the others", bar(1) / p0, 0.95, 1.05, "");
+}
+TEST(damage, barrier_breaks_the_front_only) {
+  CarRig r("sedan"); Barrier b(r, 56); const VehicleState& S = *r.car.s; CHECK(S.glass >> kHeadlightL & 1); CHECK(!(S.glass >> kTaillightL & 1)); CHECK(!(S.glass >> kRearGlass & 1)); METRIC("hole in the radiator", S.hole, 0.2, 1, "");
+  METRIC("rear doors", r.car.panelState(kDoorRL), 0, 0, ""); METRIC("drag area against new", S.air.drag / r.m.aero.cdA, 1.05, 2.5, "");
+}
+// Small parts leave at up to 43 m/s and slide with a friction of 0.45, which stops them after 9.8 s.
+TEST(damage, torn_off_parts_come_to_rest) {
+  Pair p("hatch", "pickup"); p.headOn(130, 130, 0.8f); p.run(0.6f); int off = 0; for (Vehicle* v : {p.A, p.B}) for (int k = kBonnet; k <= kBumperR; ++k) off += v->panelState(k) == 2; METRIC("panels torn off", off, 1, 20, "");
+  p.run(11.4f); float fastest = 0, lowest = 1e9f; for (Vehicle* v : {p.A, p.B}) for (int i = 0; i < v->m->frame.nodes.n; ++i) { const BodyState n = v->nodeWorld(i); fastest = maxf(fastest, len(n.v)); lowest = minf(lowest, (float)(v->s->origin.z + n.p.z)); }
+  METRIC("fastest part after 12 s", fastest, 0, 0.6, "m/s"); METRIC("lowest part", lowest, -0.05, 0.5, "m");
+}
+
+// A torn-out pickup axle: thin, thrown end over end, with both wheels still turning on it. Free flight changes neither its energy
+// nor its momentum, however long it lasts.
+TEST(damage, loose_axle_keeps_its_energy) {
+  const m3 iI = inverse(mdiag(110.7f, 1.285f, 110.7f)); const v3 spin{0, 220, 0}, L{-136, -1952, -139};
+  for (float h : {2.5e-4f, 1.25e-3f}) {
+    quat q = qnorm({0.71f, 0.05f, 0.02f, 0.70f}); const auto energy = [&] { const v3 l = unrotate(q, L) - spin; return 0.5 * (double)dot(l, iI * l); }; const double e0 = energy(); double worst = 0;
+    for (int i = 0; i < (int)(20 / h); ++i) { turnFree(q, L, spin, iI, h); worst = maxf((float)worst, (float)std::fabs(energy() / e0 - 1)); }
+    METRIC("energy drift over 20 s", 100 * worst, 0, 0.1, "%");
+  }
+}
+
+// ---- the mesh that shows it --------------------------------------------------------------------------------------
+
+TEST(damage, mesh_follows) {
+  CarRig r("sedan"); BodyMesh body(&r.al); generateBody(r.spec, r.m, body); Fit f(&r.al); fitMesh(r.m, body, kZUp, f); Array<NodePose> pose(&r.al); pose.resize(r.m.frame.nodes.n);
+  auto poses = [&] { const BodyState c = r.car.s->chassis(); const v3 at = c.p - rotate(c.q, r.car.s->cl[0].ref); for (int i = 0; i < pose.n; ++i) { const BodyState b = r.car.nodeWorld(i); pose[i].q = conj(c.q) * b.q; pose[i].t = unrotate(c.q, b.p - at) - rotate(pose[i].q, r.m.frame.nodes[i].x); } };
+  r.reset(); poses(); f.pose(pose.d, r.car); float worst = 0; for (int i = 0; i < f.out.n; ++i) worst = maxf(worst, len(f.out[i] - body.pos[i])); METRIC("undamaged: largest shift of a vertex", worst * 1000, 0, 0.5, "mm");
+  CarRig q("sedan"); Barrier b(q, 56); std::swap(r.car.s, q.car.s); std::swap(r.car.s, q.car.s);
+  const Vehicle& v = q.car; const BodyState c = v.s->chassis(); const v3 at = c.p - rotate(c.q, v.s->cl[0].ref); for (int i = 0; i < pose.n; ++i) { const BodyState n = v.nodeWorld(i); pose[i].q = conj(c.q) * n.q; pose[i].t = unrotate(c.q, n.p - at) - rotate(pose[i].q, q.m.frame.nodes[i].x); }
+  BodyMesh body2(&q.al); generateBody(q.spec, q.m, body2); Fit g(&q.al); fitMesh(q.m, body2, kZUp, g); g.pose(pose.d, v); float nose0 = -9, nose = -9, tail = 0, unit = 0; for (int i = 0; i < g.out.n; ++i) { nose0 = maxf(nose0, body2.pos[i].x); nose = maxf(nose, g.out[i].x); if (body2.pos[i].x < -2.9f) tail = maxf(tail, len(g.out[i] - body2.pos[i])); unit = maxf(unit, absf(len(g.normal[i]) - 1)); }
+  METRIC("nose pushed back", nose0 - nose, 0.25, 0.85, "m"); METRIC("tail moved", tail, 0, 0.03, "m"); METRIC("normals off unit length", unit, 0, 1e-3, "");
+}

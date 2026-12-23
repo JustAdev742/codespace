@@ -22,6 +22,20 @@ tests() {  # shards run in parallel; every shard's output is printed when it fin
   [ $rc = 0 ] && echo "ALL TESTS PASSED" || echo "TESTS FAILED"
   return $rc
 }
+asan() {  # the same tests with address and undefined-behaviour checks (g++)
+  mkdir -p build/asan results
+  local flags=(-O1 -g1 -std=c++20 -msse4.1 -ffp-contract=off -fsanitize=address,undefined -Icore/include -Itests -Wno-misleading-indentation "-DSHUNT_ROOT=\"$PWD\"") new f
+  new=$(ls -t core/src/*.h core/include/shunt/*.h tests/*.h baseline/*.h bench/*.h | head -1)
+  for f in core/src/*.cpp tests/*.cpp baseline/*.cpp bench/parts.cpp; do local o=build/asan/$(basename "$f").o; if [ "$f" -nt "$o" ] || [ "$new" -nt "$o" ]; then echo "$f"; fi; done |
+    ASAN_FLAGS="${flags[*]@Q}" xargs -P "$JOBS" -I{} bash -c 'eval "g++ $ASAN_FLAGS -c {} -o build/asan/$(basename {}).o"'
+  g++ "${flags[@]}" build/asan/*.o -o build/asan/tests
+  local pids=() rc=0
+  for ((i = 0; i < JOBS; i++)); do ./build/asan/tests ${1:-} --shard $i/$JOBS >results/asan-$i.log 2>&1 & pids+=($!); done
+  for ((i = 0; i < JOBS; i++)); do wait "${pids[$i]}" || rc=1; done
+  grep -h "FAIL \]\|runtime error\|ERROR: Address\|SUMMARY" results/asan-*.log | sort | uniq -c | head -20 || true
+  [ $rc = 0 ] && echo "ALL TESTS PASSED WITH ADDRESS AND UB CHECKS" || echo "CHECKS FAILED, see results/asan-*.log"
+  return $rc
+}
 web() {  # WebAssembly module and the npm package's struct layout
   [ -n "${EMSDK:-}" ] || { [ -f /opt/emsdk/emsdk_env.sh ] && source /opt/emsdk/emsdk_env.sh >/dev/null 2>&1; } || true
   command -v emcmake >/dev/null || { echo "Emscripten is missing: https://emscripten.org/docs/getting_started/downloads.html" >&2; return 1; }
@@ -34,7 +48,7 @@ arm() { cmake -S . -B build/arm64 -G "$(command -v ninja >/dev/null && echo Ninj
     -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ -DSHUNT_TESTS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static >/dev/null && cmake --build build/arm64 -j "$JOBS"; }
 hashes() {  # the same 60 s scene on every platform available here, one process per scene part
   mkdir -p results; rm -f results/hash-*.txt; local names=(x64-clang) rc=0
-  run() { local n=$1; shift; for p in 0 1 2 3; do "$@" 60 $p >results/hash-$n.$p.txt & done; wait; cat results/hash-$n.[0-3].txt >results/hash-$n.txt; rm results/hash-$n.[0-3].txt; }
+  run() { local n=$1; shift; for p in 0 1 2 3 4 5; do "$@" 60 $p >results/hash-$n.$p.txt & done; wait; cat results/hash-$n.[0-5].txt >results/hash-$n.txt; rm results/hash-$n.[0-5].txt; }
   build >/dev/null; run x64-clang ./build/native/shunt_hashes
   if command -v g++ >/dev/null; then
     cmake -S . -B build/gcc -DCMAKE_CXX_COMPILER=g++ -DSHUNT_TESTS=OFF >/dev/null && cmake --build build/gcc -j "$JOBS" >/dev/null
@@ -53,7 +67,8 @@ cmd=${1:-help}; shift || true
 case "$cmd" in
   build) build ;;
   test) build && tests "$@" ;;
+  asan) asan "$@" ;;
   web) web && npm run build -w js ;;
   hashes) hashes ;;
-  *) echo "usage: ./dev.sh build | test [filter] | web | hashes" ;;
+  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | web | hashes" ;;
 esac

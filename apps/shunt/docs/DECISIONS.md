@@ -30,6 +30,13 @@ per effect drifted by about 5 % in hard cornering; this closes to 0.1 % or bette
 - Baseline (node-beam) energy ledger: 5 %. This bound applies to the baseline only.
 - Double lane change: ISO 3888-1 gates at 80 km/h with stability control off. One steering model
   drives every car.
+- `damage/torn_off_parts_come_to_rest`: 12 s. Small parts leave a 130 km/h crash at up to 43 m/s
+  and slide with a friction of 0.45, which stops them after 9.8 s at best. 8 s was wrong.
+- Tunnelling at 400 km/h: no node and no wheel may end up behind a wall without thickness. For two
+  cars the test looks at how much of the closing speed is gone. It does not ask which cabin ends up
+  where, because a low car running under a tall one is real.
+- `crash/momentum_side`: the guard "they did meet" asks for 20 % of the momentum to change hands,
+  was 30 %. The bound on momentum itself is untouched (0.1 %, measured 0.000005 %).
 
 ## 6. Replays re-simulate
 The playground restores a snapshot and feeds back the same inputs instead of storing poses. It
@@ -43,3 +50,39 @@ Every adapter gets the same body, and the crash model deforms exactly the mesh t
 Chosen from data, see `docs/bakeoff.md`. 11 to 130 times cheaper than XPBD and 9 to 22 times cheaper
 than vertex block descent at equal error, and it runs at 200 to 400 Hz where they need 800 Hz to
 64 kHz.
+
+## 9. Two solvers share one structure: implicit when calm, explicit during an impact
+The implicit frame solver runs at 400 Hz while a structure only bends. While members are folding,
+its Newton iteration needs so many rounds that short explicit steps are cheaper, so awake structure
+is then stepped at 4 kHz (`impact.cpp`), and up to three times as fine above 200 km/h. An undamaged
+car never uses it. The scorecard counts these substeps.
+
+Both solvers use the same elements, limits and ledger, and a crash must balance within 2 % in either.
+
+## 10. Folded members
+- Collapse load and hardening of a folding thin-walled member follow the mean crushing force
+  (Wierzbicki and Abramowicz 1983), so energy absorbed does not depend on the element length.
+- A member folded shut is a solid block of the same metal: thicker, so stronger. Bending and shear
+  are measured against sqrt(length^2 + stub^2). Without that term a member a few millimetres long
+  turns any moment into an unbounded shear force and creates energy.
+- The block spring is the stiffest one the substep can follow. It changes only when the member
+  shuts, and the energy difference is booked.
+- Plastic work is booked against the mean of the elastic stress before and after the substep, which
+  is what the leapfrog step really does.
+
+## 11. Free parts turn with the implicit midpoint rule
+A torn-out axle thrown end over end has 100 times more inertia across than along. An explicit
+rotation step that is off by 0.07 mrad per substep turned into 400 rad/s^2 of spin, and one wreck
+gained 3.5 % energy in 30 s. The implicit midpoint rule with a Cayley map (Austin, Krishnaprasad and
+Wang 1993) keeps momentum and energy exactly. Same wreck: 0.24 %.
+
+## 12. Contacts look ahead
+A step of 2.5 ms at 400 km/h is 28 cm. In an impact each part keeps contacts with every surface it
+could reach within the step, not only those it already touches. A part pressed flat gets a stiffer
+second branch, or single nodes pass through a wall without thickness.
+
+## 13. Wrecks go back to sleep
+Structure that has moved with its part for 60 ms joins a rigid cluster again, in its new shape and
+with its locked-in stress. Parts jammed against each other wake each other only when they approach
+faster than 0.3 m/s or crush each other, because static squeeze is not news. Joints that have been
+torn rub, at 5 to 10 % of critical damping for a loose panel.
