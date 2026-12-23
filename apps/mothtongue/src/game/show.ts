@@ -419,6 +419,7 @@ export class Show {
     this.hoop.away = this.staged !== null || this.turning;
     this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
     this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
+    this.fx.rings.hidden = this.staged !== null;
     this.fx.update(world, slow, dt);
     this.gold.update(world, slow, dt, this.cam.position);
     this.print.uniforms.uLinen.value = this.fx.linen;

@@ -78,7 +78,7 @@ void main() {
   float r = aRing.x - (1.0 - position.y) * aRing.z;
   vec3 home = instanceMatrix[3].xyz;
   float a = position.x;
-  vec3 p = home + vec3(sin(a) * r, 0.05 + 0.3 * position.y * (1.0 - aRing.y), cos(a) * r);
+  vec3 p = home + vec3(sin(a) * r, 0.04 + 0.09 * position.y * (1.0 - aRing.y), cos(a) * r);
   // Close enough to the lie of the land.
   p.y += 0.16 * sin(p.x * 0.23 + 1.1) * cos(p.z * 0.2 - 0.4) + 0.07 * sin(p.x * 0.51 - p.z * 0.37) - 0.03;
   vAt = vec3(a * r, position.y, aRing.y);
@@ -108,6 +108,9 @@ void main() {
     this.mesh.visible = false;
   }
 
+  /** A picture is being taken from the height of somebody's eyes, and from there a ring on the ground is only a stripe. */
+  hidden = false;
+
   start(x: number, y: number, z: number, r: number, life = 0.7): void {
     const o = [...this.list].sort((a, b) => b.t / b.life - a.t / a.life)[0];
     if (!o) return;
@@ -130,7 +133,7 @@ void main() {
     });
     this.attr.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.visible = any;
+    this.mesh.visible = any && !this.hidden;
   }
 }
 
@@ -182,7 +185,7 @@ export class Fx {
       { x: 0, y: 3.1, z: 0, r: 2.6 },
       { x: PLACE.brazier.x, y: 1.9, z: PLACE.brazier.z, r: 1 },
     ]);
-    this.group.add(this.puffs.mesh, this.rings.mesh, this.moths.mesh);
+    this.group.add(this.puffs.group, this.rings.mesh, this.moths.mesh);
     const front = flameFront();
     for (let i = 0; i < 2; i++) {
       const rig = new Rig(Array.from({ length: FRONT }, (): P3 => [0, 0, 0]));
@@ -333,7 +336,7 @@ export class Fx {
         // Wool comes out of people when you hit them.
         for (let i = 0; i < (e.heavy ? 9 : 6); i++) {
           const s = 1.2 + 2.6 * hash(i * 3 + e.x);
-          P.puff(e.x, e.y, e.z, { v: [(dx / l) * s + (hash(i + 2) - 0.5) * 2.4, 0.6 + 1.6 * hash(i + 5), (dz / l) * s + (hash(i + 8) - 0.5) * 2.4], size: 0.06 + 0.07 * hash(i), life: 0.5, color: i % 3 ? c : 'oat', lighter: 1.3, fall: 2.4, drag: 2.2 });
+          P.tuft(e.x, e.y, e.z, { v: [(dx / l) * s + (hash(i + 2) - 0.5) * 2.4, 0.6 + 1.6 * hash(i + 5), (dz / l) * s + (hash(i + 8) - 0.5) * 2.4], size: 0.06 + 0.07 * hash(i), life: 0.5, color: i % 3 ? c : 'oat', lighter: 1.3, fall: 2.4, drag: 2.2 });
         }
         if (e.heavy) P.ring(e.x, ground(e.x, e.z), e.z, 8, 2.8, 0.14);
         break;
@@ -345,7 +348,7 @@ export class Fx {
           this.flinch = 1;
           for (let i = 0; i < 9; i++) {
             const a = hash(i + hero.pos.x) * 6.28;
-            P.puff(hero.pos.x, hero.pos.y + 0.9 + 0.4 * hash(i + 3), hero.pos.z, { v: [Math.sin(a) * 2.4, 1 + hash(i) * 1.4, Math.cos(a) * 2.4], size: 0.08 + 0.06 * hash(i + 1), life: 0.6, color: i % 3 ? 'oat' : 'madderBright', lighter: 1.15, fall: 2.6, drag: 2 });
+            P.tuft(hero.pos.x, hero.pos.y + 0.9 + 0.4 * hash(i + 3), hero.pos.z, { v: [Math.sin(a) * 2.4, 1 + hash(i) * 1.4, Math.cos(a) * 2.4], size: 0.08 + 0.06 * hash(i + 1), life: 0.6, color: i % 3 ? 'oat' : 'madderBright', lighter: 1.15, fall: 2.6, drag: 2 });
           }
         }
         break;
@@ -384,7 +387,7 @@ export class Fx {
       }
       case 'break': {
         const s = PLACE.scythes;
-        for (let i = 0; i < 16; i++) P.puff(s.x + (hash(i) - 0.5) * 2, ground(s.x, s.z) + 0.5 + hash(i + 3), s.z + (hash(i + 5) - 0.5), { v: [(hash(i + 7) - 0.5) * 5, 2 + hash(i + 9) * 2, (hash(i + 11) - 0.5) * 5], size: 0.09, life: 0.8, color: i % 2 ? 'timberPale' : 'hay', fall: 5, drag: 1.4 });
+        for (let i = 0; i < 16; i++) P.tuft(s.x + (hash(i) - 0.5) * 2, ground(s.x, s.z) + 0.5 + hash(i + 3), s.z + (hash(i + 5) - 0.5), { v: [(hash(i + 7) - 0.5) * 5, 2 + hash(i + 9) * 2, (hash(i + 11) - 0.5) * 5], size: 0.09, life: 0.8, color: i % 2 ? 'timberPale' : 'hay', fall: 5, drag: 1.4 });
         break;
       }
       case 'slam':

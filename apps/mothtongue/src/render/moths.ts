@@ -127,7 +127,7 @@ void main() {
   // The ones with something to tell are paler, and bigger specks.
   float news = step(uFrom - 0.5, float(gl_InstanceID));
   // However far off, big enough to be a speck; and never flat against the lens.
-  float k = max(1.0, dist * uPixel * (2.6 + 1.5 * news) / max(size, 1e-4)) * smoothstep(1.1, 3.4, dist);
+  float k = max(1.0, dist * uPixel * (2.6 + 1.5 * news) / max(size, 1e-4)) * smoothstep(2.0, 4.6, dist);
   vec4 p = instanceMatrix * vec4(q * k, 1.0);
   vec3 f = uFire.xyz - p.xyz;
   vec3 warm = vec3(1.0, 0.5, 0.2) * uFire.w * 7.0 / (1.0 + dot(f, f) * 0.35);
