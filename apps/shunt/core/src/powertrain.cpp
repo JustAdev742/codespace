@@ -128,7 +128,7 @@ void Powertrain::init(PowertrainState& s, float ambient) const {
   if (engine >= 0 && def.engine.kind == 1) s.w[engine] = def.engine.idle;
   if (input >= 0 && def.box.kind == 1) s.w[input] = 0;
   s.gear = s.target = s.gearPrev = def.box.kind == 4 ? 1 : 0;
-  s.clutch = 1; s.cvt = def.box.cvtMax; s.soc = 0.9f; s.motorTemp = 40; s.fuel = 1;
+  s.clutch = 1; s.cvt = def.box.cvtMax; s.soc = 0.9f; s.motorTemp = 40;
   for (float& t : s.brakeTemp) t = ambient + 30;
 }
 
@@ -378,7 +378,7 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
     float w = s.w[nd], lim = motorLimit(m, w) * (s.soc > 0.005f || t < 0 ? 1.0f : 0.0f) * clampf((180 - s.motorTemp) * 0.05f, 0, 1);
     float tq = t > 0.02f ? t * lim : -regenDemand * m.regen * lim * clampf(w * 0.05f, -1, 1) * (s.soc < 0.995f ? 1.0f : 0.0f);
     float p = tq * w; src[nd] += tq;
-    T[nd] += tq; slope[nd] += p > 0 && absf(w) > 5 ? minf(absf(tq) / absf(w), 5.0f) * 0.0f : 0.0f;
+    T[nd] += tq;
     if (def.battery > 0) s.soc = clampf(s.soc - (p > 0 ? p / 0.92f : p * 0.88f) * dt / def.battery, 0, 1);
     s.motorTemp += (absf(p) * 0.06f + tq * tq * 0.02f - 40.0f * std::sqrt(maxf(air, 0.0f) + 4) * (s.motorTemp - ambient) * 0.05f) * dt / (460.0f * m.mass * 0.3f);
     return tq;

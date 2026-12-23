@@ -162,6 +162,7 @@ struct VehicleState {                                      // one memcpy-able bl
   int32_t tows, towedBy; float legs; int32_t release; v3 seat;      // slot + 1 of the vehicle behind and in front, 0 for none; landing legs of a trailer: 0 raised, 1 down; whether to let go once they are down; how far the halves still are apart, in the axes of the front vehicle
   v3 lateF, lateT; int32_t ahead;                          // pushes that came while it was skipping steps; how many steps its state is ahead of the world
   Vec6 fq, fv; int32_t flexing;                            // amplitudes of the frame's vibrations and their speed; whether they are in use, see flex.h
+  v3 stream, streamAim;                                    // how the air moves around it in the wake of others, on top of the wind, and where that is heading; see wake.cpp
   float quiet; Controls held; int32_t asleep;              // how long nothing has moved [s]; the controls meanwhile; whether the car sleeps
   WheelLoad ground[kMaxWheels];                            // what the tires asked of the driveline when it was last awake
   BodyState& chassis() { return cl[0].b; }

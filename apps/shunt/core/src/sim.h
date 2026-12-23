@@ -46,9 +46,10 @@ struct Sim {
   // Levels of detail. All cars share one simulation; one seen from farther away leaves out the vibrations of its frame and, while nothing
   // is near it, takes its steps two or four at a time. Its state is then ahead of the world, and sample() goes back to the present.
   void setDetail(int id, int level); void pace(const int32_t* id, int n, uint64_t step, bool bodies); bool calm(const Vehicle& v, const int32_t* id, int n, bool bodies) const;
-  void stepCars(const int32_t* id, int n, int at, int nth, uint64_t step, bool first, bool last, bool spread); int groupCars(const int32_t* id, int n, int at, int nth); void rouse(const int32_t* id, int n, bool all); void moveBodies();
+  void stepCars(const int32_t* id, int n, int at, int nth, uint64_t step, bool first, bool last, bool spread); int groupCars(const int32_t* id, int n, int at, int nth); void rouse(const int32_t* id, int n, bool all); void moveBodies(); void blow();
   int findCrowds(int steps);
   int advance(float frame);
+  uint64_t airEvery() const { return (uint64_t)maxi(1, (int)(0.1 / dt + 0.5)); }      // steps between two looks at the slipstreams
   uint64_t hash() const;
   size_t snapshotSize() const;
   void save(void* out) const;

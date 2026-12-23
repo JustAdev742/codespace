@@ -202,7 +202,7 @@ void Vehicle::beginTires(const World& w) {
     }
   }
   for (int i = 0; i < nw; ++i) H.hub[i] = dot(wk.P[M.wheels[i].carrier].w, wk.axis[i]);
-  M.power.step(S.pt, pc, wl, dt, maxf(dot(wk.fwd, wk.CP[0].v), 0.0f), w.ambientC, H, wk.power, &loss);
+  M.power.step(S.pt, pc, wl, dt, maxf(dot(wk.fwd, wk.CP[0].v - w.wind - s->stream), 0.0f), w.ambientC, H, wk.power, &loss);
   S.led.engine += (double)wk.power * dt; S.led.brake += loss;
   for (int i = 0; i < seats; ++i) {
     const v3 T = frame[i] * H.torque[i]; const int nd = i ? M.diffNode[i - 1] : M.engineNode; addWrench(seat[i], {0, 0, 0}, T); wk.react[i].T = T;
@@ -222,7 +222,7 @@ void Vehicle::beginTires(const World& w) {
 }
 
 void Vehicle::beginAero(const World& w) {
-  const Model& M = *m; const Pose& C = wk.CP[0]; const v3 ref = s->cl[0].ref, va = tmul(C.R, w.wind - C.v); const float q = 0.5f * w.airDensity * len(va), qx = 0.5f * w.airDensity * va.x * va.x;
+  const Model& M = *m; const Pose& C = wk.CP[0]; const v3 ref = s->cl[0].ref; s->stream += (s->streamAim - s->stream) * minf(1.0f, 10 * wk.dt); const v3 va = tmul(C.R, w.wind + s->stream - C.v); const float q = 0.5f * w.airDensity * len(va), qx = 0.5f * w.airDensity * va.x * va.x;
   const AirLoad& A = s->air; const v3 F = C.R * v3{q * A.drag * va.x, q * A.side * va.y, 0}, front = wk.up * (qx * A.front), rear = wk.up * (qx * A.rear);
   addWrench(clBlk[0], F, cross(C.R * (M.aero.cop - ref), F));
   addWrench(clBlk[0], front, cross(C.R * (v3{M.aero.xF, 0, 0.3f} - ref), front));

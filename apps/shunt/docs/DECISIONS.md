@@ -321,3 +321,54 @@ now solves the same rib springs that the tire model uses.
 ## 39. Drivers do not hunt between two gears
 The automatic change down looked at the engine speed alone. Where two gears are far apart (ratio 1.77 between first and second), a diesel fell below the
 limit after every change up, and went back down. It now changes down only if the engine then stays clear of the next change up.
+
+## 40. Slipstream from a wake that carries the drag
+Every vehicle leaves a Gaussian wake whose momentum equals its drag (`core/src/wake.cpp`). No number in it was fitted to cars, and it gives 21 % less drag
+half a length behind another saloon, where wind tunnel tests of vans found up to 30 %. Wakes are worked out ten times a second at fixed step numbers, so
+that crowds of cars can still be stepped apart from each other with the same result to the bit. A tractor's wake leaves its own trailer alone, because the
+drag of a trailer is given for the place behind a tractor.
+
+## 41. How the baseline was kept honest
+The node-beam car is generated from the same file as the engine's car and has the same mass, size, weight distribution and wheels. It uses the same compiler
+flags, the same SIMD layer, blocks of four beams in structure-of-arrays form, and nodes renumbered so that neighbours are close in memory.
+What it leaves out (tire pressure, drivetrain, driver aids, air, self-collision, skin) makes it cheaper, not dearer. A `light` variant with half the wheel nodes shows how much
+depends on that choice. Both are measured in one program that takes turns between them, and the fastest round counts, because on a shared machine all
+noise makes things slower.
+
+## 42. What "at equal error" compares
+For parts there is an exact answer: each solver uses its cheapest setting that comes within the tolerance. For whole cars there is none, so each solver is
+compared with itself at an eighth of its step. The engine's rate for the comparison is the lowest rate at which each of its errors is no larger than the
+baseline's at 2000 Hz. The scorecard also gives the ratio at the 400 Hz that the engine uses by default, which is lower, because there
+the engine is more accurate than it has to be.
+
+## 43. A coupling is solved exactly, apart from the vehicles
+A coupling is far stiffer than anything in either vehicle. Putting tractor and trailer into one system would double its size for one point of contact. Each
+vehicle solves its own system and also gives its answer to a unit force at the coupling; a small system for the coupling then has the exact solution of both
+together (Schur complement). In an impact the coupling is one more spring in every substep.
+
+## 44. The rider is a regulator, not a force
+A motorcycle could be held upright by an invisible torque. It would not countersteer then, would not fall when the front wheel slides, and could not
+be thrown off its line by a gust. The rider steers by a linear-quadratic regulator on Sharp's model, with gains per speed, and does nothing but steer and lean. The
+price: in a full stop from high speed the front wheel must not lock, so ABS and traction control lower their limits with the lean.
+
+## 45. Vehicles by size
+What nobody enters is derived from what they do. Brake heat capacity grows with mass and falls a little per kilogram for heavy vehicles, so a truck fades later than a
+car, as real ones do. The inertia of an engine follows from its idle speed (an engine must not stall between two of its own power strokes), wall thickness from mass to the power 0.6.
+Rails of trucks are open channels, which fold at about half the force of a box of the same wall; as boxes they stopped a 7.5 t truck with 90 g. Torque follows from power
+when it is not given and the other way round, and a file whose engine cannot reach its power with its torque is an error that says what to change. It used to be
+capped without a word, and cars were three times slower than their file said.
+
+## 46. Threads live outside the core
+The core only takes a function that runs jobs. Unreal passes `ParallelFor`, Godot its worker pool. For the browser and Unity there is a small pool in
+`core/extra/threads.cpp`. It spins for a few microseconds between two rounds instead of sleeping, because a step takes less time than waking a thread. The browser loads the
+threaded build only on pages that are cross-origin isolated.
+
+## 47. Each engine gets its own axes at the border
+The core is x forward, y left, z up. The adapters map positions and turn triangles round where the mapping mirrors the world. They exist once per engine, in one
+file, and a test in each adapter drives a car forward, to the left and up a ramp and looks at the host's axes. Pointer types, not callbacks, cross the border: the host writes
+its moving bodies and reads poses and meshes from arrays.
+
+## 48. Checks where the engine is missing
+Unreal and Unity could not be installed here. Their adapters are compiled against small stand-ins of the engine's own headers, written from the public
+documentation, and Unity's also against the reference assemblies of the .NET SDK. That finds typing mistakes, wrong signatures as documented, and errors in the logic
+that runs outside the engine. It does not prove that they build in the engine, and every page about them says so. The Godot extension runs in a real Godot built from source.

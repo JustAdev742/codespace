@@ -168,6 +168,7 @@ void Sim::moveBodies() {
 }
 
 void Sim::stepOnce(bool begins, bool ends) {
+  if (steps % airEvery() == 0) blow();
   if (world.changed) for (Slot& s : slots) if (s.v) s.v->s->quiet = 0; world.changed = false;
   for (int i = 0; i < slots.n; ++i) member.d[i] = i;
   stepCars(member.d, slots.n, 0, 0, steps, begins, ends, true); moveBodies(); time += dt; ++steps;
@@ -207,9 +208,10 @@ static bool ends(int i, int n, bool whole) { return i >= (whole ? n - 1 : n - 2)
 // stretch. It gives exactly the result of stepOnce() repeated, however the steps are divided up.
 void Sim::run(int n, bool whole) {
   for (int done = 0; done < n;) {
-    int k = n - done; const int most = jobs.run ? maxi(4, slots.n / 8) : slots.n;      // a big crowd shares its work out better step by step
+    const int left = (int)(airEvery() - steps % airEvery()); int k = mini(n - done, left); const int most = jobs.run ? maxi(4, slots.n / 8) : slots.n;      // a big crowd shares its work out better step by step
     while (k > 1 && findCrowds(k) > most) k /= 2;
     if (k == 1) { stepOnce(begins(done, n, whole), ends(done, n, whole)); ++done; continue; }
+    if (steps % airEvery() == 0) blow();
     if (world.changed) for (Slot& s : slots) if (s.v) s.v->s->quiet = 0; world.changed = false;
     struct Ctx { Sim& S; int k, done, n; bool whole; uint64_t from; } c{*this, k, done, n, whole, steps};
     jobs.each(crowds - 1, [](void* p, int g) { Ctx& c = *(Ctx*)p; Sim& S = c.S; const int at = S.crowd.d[g + 1]; for (int i = c.done; i < c.done + c.k; ++i) S.stepCars(S.member.d + at, S.crowd.d[g + 2] - at, at, g + 1, c.from + (uint64_t)(i - c.done), begins(i, c.n, c.whole), ends(i, c.n, c.whole), false); }, &c);
