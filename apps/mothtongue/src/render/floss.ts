@@ -6,7 +6,7 @@ import { AIR, night } from './paint.ts';
 import { SATIN, her, type Rgb } from './stitch.ts';
 
 const V = THREE.Vector3;
-const MAX = 120;
+const MAX = 240;
 const SEGMENTS = 18;
 
 export interface Strand {

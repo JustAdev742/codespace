@@ -46,6 +46,8 @@ interface Sign {
 }
 
 const PER_HERO = 5;
+/** How many loose ends stick up out of each knot. */
+const ENDS = 11;
 /** How close to the middle of each thing the stitching that leads to it goes. */
 const EDGE: Record<string, number> = { bonfire: 1.85, thorn: 0.62, scythes: 0.35, crows: 0.36, lantern: 0.46, brazier: 0.66 };
 /** The moon's stitches hang this far off: near enough that the night doesn't swallow them. */
@@ -416,20 +418,22 @@ export class Gold {
     out.makeRotationY(yaw).setPosition(p.x, p.y, p.z);
   }
 
-  /** A tuft of gold standing up out of the knot, to be seen from the far side of the field; and the stitching that leads from it to the thing itself. */
+  /** The loose ends, sprung up out of the knot so as to be seen from the far side of the field; and the stitching that leads from it to the thing itself. */
   private grow(world: World, t: Tied): void {
     const own = t.id;
     const born = this.t;
-    for (let i = 0; i < 5; i++) {
-      const a = (i + 0.8 * hash(born + i)) * 1.257;
-      const r = 0.3 + 0.4 * hash(born * 3 + i);
-      const tall = 1.3 + 1.15 * hash(born * 7 + i * 5);
+    for (let i = 0; i < ENDS; i++) {
+      const a = ((i + 0.7 * hash(born + i)) / ENDS) * Math.PI * 2;
+      const [dx, dz] = [Math.sin(a), Math.cos(a)];
+      // The ones in the middle stand up. The ones outside have further to fall.
+      const lean = 0.12 + 0.62 * hash(born * 3 + i * 1.7);
+      const tall = 1.72 - 0.95 * lean + 0.3 * hash(born * 7 + i * 5);
       let up = 0;
       this.floss.add({
-        width: 0.013,
-        color: GOLD,
-        glow: 0.42,
-        loose: 0.1,
+        width: 0.012,
+        color: i % 3 ? GOLD : BRIGHT,
+        glow: i % 3 ? 0.36 : 0.26,
+        loose: 0.05,
         head: 0,
         live: (s, dt) => {
           const here = t.id === own;
@@ -437,9 +441,10 @@ export class Gold {
           const want = here && !this.staged ? smooth(clamp((this.t - born - i * 0.05) / 0.4, 0, 1)) * (1 - t.held) : 0;
           up += (want - up) * (1 - Math.exp(-dt * 10));
           const sway = this.t * 1.35 + i * 1.9 + t.pos.x;
-          s.a.set(t.pos.x + Math.sin(a) * r, t.pos.y + 0.03, t.pos.z + Math.cos(a) * r);
-          s.b.set(s.a.x + (Math.sin(a) * 0.3 + 0.2 * Math.sin(sway)) * tall * up, t.pos.y + tall * up, s.a.z + (Math.cos(a) * 0.3 + 0.2 * Math.cos(sway * 0.83)) * tall * up);
-          s.c.set(s.a.x + Math.sin(a) * 0.05, t.pos.y + tall * up * 0.62, s.a.z + Math.cos(a) * 0.05);
+          const out = lean * tall * up;
+          s.a.set(t.pos.x + dx * 0.06, t.pos.y + 0.02, t.pos.z + dz * 0.06);
+          s.c.set(t.pos.x + dx * out * 0.3, t.pos.y + tall * 1.3 * up, t.pos.z + dz * out * 0.3);
+          s.b.set(t.pos.x + dx * out * 1.15 + 0.07 * Math.sin(sway), t.pos.y + tall * (0.98 - 0.72 * lean) * up, t.pos.z + dz * out * 1.15 + 0.07 * Math.cos(sway * 0.83));
           s.head = up > 0.02 ? 1 : 0;
           s.pulse = (this.t * 0.75 + i * 0.37) % 1.7;
           return here || up > 0.03;

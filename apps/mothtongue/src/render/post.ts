@@ -7,6 +7,17 @@ import * as THREE from 'three';
 const SANE = /* glsl */ `
 vec3 sane(vec3 c) { return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : clamp(c, 0.0, 48.0); }
 `;
+/** How soft something is, going by how far off it is: 0 sharp, 1 as soft as it gets. As if the set were on a table in front of us. */
+const LENS = /* glsl */ `
+uniform sampler2D uDepth;
+uniform float uNear, uFar, uFocus, uDeep, uNearly, uKeep;
+float depthAt(vec2 uv) { float z = texture2D(uDepth, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
+float softness(float z) {
+  float far = smoothstep(uFocus * 1.9, uFocus * 1.9 + 46.0 * uDeep, z);
+  float near = smoothstep(uNearly, uNearly * 0.33, z);
+  return z < uKeep ? 0.0 : clamp(max(far * 0.85, near), 0.0, 1.0);
+}
+`;
 const VERT = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 export class Print {
@@ -87,32 +98,36 @@ void main() {
     );
     this.soft = make(
       /* glsl */ `
-varying vec2 vUv; uniform sampler2D uFrom; uniform vec2 uTexel; uniform float uWide;
+varying vec2 vUv; uniform sampler2D uFrom; uniform vec2 uTexel; uniform float uWide, uFirst;
 ${SANE}
+${LENS}
 void main() {
   vec3 sum = vec3(0.0); float n = 0.0;
   for (int i = 0; i < 16; i++) {
     float a = float(i) * 2.39996; float d = sqrt((float(i) + 0.5) / 16.0);
-    vec3 c = sane(texture2D(uFrom, vUv + vec2(cos(a), sin(a)) * d * uWide * uTexel).rgb);
+    vec2 at = vUv + vec2(cos(a), sin(a)) * d * uWide * uTexel;
+    vec3 c = sane(texture2D(uFrom, at).rgb);
     float w = 1.0 + min(3.0, max(c.r, max(c.g, c.b)));
+    // What is sharp stays where it is. It has no business in the blur of the hills behind it.
+    if (uFirst > 0.5) w *= max(0.004, softness(depthAt(at)));
     sum += min(c, vec3(9.0)) * w; n += w;
   }
   gl_FragColor = vec4(sum / n, 1.0);
 }`,
-      { uFrom: { value: null }, uTexel: { value: new THREE.Vector2() }, uWide: { value: 5 } },
+      { ...this.lens(), uFrom: { value: null }, uTexel: { value: new THREE.Vector2() }, uWide: { value: 5 }, uFirst: { value: 1 } },
     );
     this.final = make(
       /* glsl */ `
 precision highp sampler2DArray;
 varying vec2 vUv;
-uniform sampler2D uScene; uniform sampler2D uDepth; uniform sampler2D uGlow; uniform sampler2D uSoft;
+uniform sampler2D uScene; uniform sampler2D uGlow; uniform sampler2D uSoft;
 uniform sampler2DArray uStuff;
 uniform vec2 uTexel;
-uniform float uTime, uNear, uFar, uFocus, uDeep, uNearly, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uKeep, uDim, uShut;
+uniform float uTime, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uDim, uShut;
 uniform vec3 uFadeTo;
 ${SANE}
+${LENS}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float depthAt(vec2 uv) { float z = texture2D(uDepth, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
 // Filmic curve with a long, soft shoulder.
 vec3 curve(vec3 x) {
   x = max(vec3(0.0), x);
@@ -121,11 +136,7 @@ vec3 curve(vec3 x) {
 void main() {
   vec3 sharp = sane(texture2D(uScene, vUv).rgb);
   float z = depthAt(vUv);
-  // Focus as if the set were on a table in front of us.
-  float far = smoothstep(uFocus * 1.9, uFocus * 1.9 + 46.0 * uDeep, z);
-  float near = smoothstep(uNearly, uNearly * 0.33, z);
-  float blur = z < uKeep ? 0.0 : clamp(max(far * 0.85, near), 0.0, 1.0);
-  vec3 c = mix(sharp, texture2D(uSoft, vUv).rgb, smoothstep(0.04, 0.6, blur));
+  vec3 c = mix(sharp, texture2D(uSoft, vUv).rgb, smoothstep(0.04, 0.6, softness(z)));
   c += texture2D(uGlow, vUv).rgb * uGlowAmount;
   // How much of this is something hung in front of the picture.
   float keep = 0.0;
@@ -188,6 +199,12 @@ void main() {
     this.resize(w, h);
   }
 
+  /** The same few numbers, for whoever needs to know what is in focus. */
+  private lens(): Record<string, THREE.IUniform> {
+    const { uDepth, uNear, uFar, uFocus, uDeep, uNearly, uKeep } = this.uniforms;
+    return { uDepth, uNear, uFar, uFocus, uDeep, uNearly, uKeep };
+  }
+
   private makeTarget(w: number, h: number): THREE.WebGLRenderTarget {
     const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.samples, depthBuffer: true, stencilBuffer: false });
     t.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
@@ -239,20 +256,22 @@ void main() {
       this.pass(this.up, to);
       from = to;
     }
+    const u = this.uniforms;
+    u.uDepth.value = src.depthTexture;
+    u.uNear.value = cam.near;
+    u.uFar.value = cam.far;
     this.soft.uniforms.uFrom!.value = src.texture;
     this.soft.uniforms.uTexel!.value = texel(src);
     this.soft.uniforms.uWide!.value = src.height / 120;
+    this.soft.uniforms.uFirst!.value = 1;
     this.pass(this.soft, this.softA);
     this.soft.uniforms.uFrom!.value = this.softA.texture;
     this.soft.uniforms.uWide!.value = src.height / 300;
+    this.soft.uniforms.uFirst!.value = 0;
     this.pass(this.soft, this.softB);
-    const u = this.uniforms;
     u.uScene.value = src.texture;
-    u.uDepth.value = src.depthTexture;
     u.uGlow.value = from.texture;
     u.uSoft.value = this.softB.texture;
-    u.uNear.value = cam.near;
-    u.uFar.value = cam.far;
     u.uAspect.value = src.width / src.height;
     this.r.setRenderTarget(null);
     if (view) {
