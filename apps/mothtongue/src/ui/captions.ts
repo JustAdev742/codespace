@@ -27,6 +27,14 @@ export interface Spot {
   behind: boolean;
 }
 
+/** Something on the screen that words must not cover: its middle, how far it reaches, and how far down. */
+export interface Round {
+  x: number;
+  y: number;
+  r: number;
+  low: number;
+}
+
 const MOST = 4;
 
 export class Captions {
@@ -42,7 +50,7 @@ export class Captions {
 
   constructor(name: (who: number) => string) {
     this.name = name;
-    this.el.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2';
+    this.el.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2;transition:opacity .18s ease';
     this.live.setAttribute('aria-live', 'polite');
     this.live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
     this.el.append(this.live);
@@ -76,8 +84,14 @@ export class Captions {
     this.list = this.list.filter((o) => o !== c);
   }
 
-  /** `at` says where on the screen somebody's head is. */
-  update(dt: number, at: (who: number) => Spot | null): void {
+  /** Puts the words out of sight, without losing any, while something else is being read. */
+  set hidden(on: boolean) {
+    const to = on ? '0' : '1';
+    if (this.el.style.opacity !== to) this.el.style.opacity = to;
+  }
+
+  /** `at` says where on the screen somebody's head is, and `clear` what has to stay in plain sight. */
+  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null): void {
     const W = innerWidth;
     const H = innerHeight;
     const pad = 10;
@@ -99,6 +113,25 @@ export class Captions {
       } else c.side = 0;
       x = Math.max(c.w / 2 + pad, Math.min(W - c.w / 2 - pad, x));
       y = Math.max(c.h + pad, Math.min(H - H * 0.07, y));
+      // Not over what somebody is seeing: that is the one thing on the screen worth reading twice.
+      if (clear) {
+        const wide = c.w / 2 + clear.r + 8;
+        if (Math.abs(x - clear.x) < wide && y > clear.y - clear.r - 6 && y - c.h < clear.y + clear.low + 6) {
+          const over = clear.y - clear.r - 8;
+          const left = clear.x - wide;
+          const right = clear.x + wide;
+          const ways = [
+            { x, y: over, far: over - c.h > pad ? y - over : Infinity },
+            { x: left, y, far: left - c.w / 2 > pad ? Math.abs(x - left) : Infinity },
+            { x: right, y, far: right + c.w / 2 < W - pad ? Math.abs(x - right) : Infinity },
+          ].sort((a, b) => a.far - b.far);
+          const best = ways[0] as (typeof ways)[number];
+          if (best.far < Infinity) {
+            x = best.x;
+            y = best.y;
+          }
+        }
+      }
       // Not on top of one another.
       for (let i = 0; i < 4; i++) {
         const hit = boxes.find((b) => Math.abs(b.x - x) < (b.w + c.w) / 2 + 2 && y > b.y - b.h - 3 && y - c.h < b.y + 3);

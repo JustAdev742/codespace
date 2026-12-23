@@ -41,6 +41,9 @@ export function titleShot(t: number): Shot {
   return { pos, look, fov: FOV, focus: Math.hypot(pos.x - 3.7, pos.z - 1.9) };
 }
 
+/** Nights on which nobody walks in front of the title. The first is the first anybody plays. */
+export const CLEAR = [84, 136, 88, 46, 68, 146];
+
 export class Game {
   stage: Stage = 'sewing';
   readonly input: Input;
@@ -209,17 +212,18 @@ export class Game {
       first,
       items: [
         { kind: 'go', label: 'Begin', act: () => this.begin() },
-        { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.front(1)))) },
-        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.front(2)))) },
+        { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.front(1)), 'lower')) },
+        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.front(2)), 'lower')) },
       ],
     };
   }
 
-  private hands(back: () => void): Page {
-    return { name: 'Controls', top: handsCard(), back, items: [{ kind: 'go', label: 'Back', act: back }] };
+  /** Both of these keep clear of the title when they are opened under it. */
+  private hands(back: () => void, at: Page['at'] = 'middle'): Page {
+    return { name: 'Controls', at, top: handsCard(), back, items: [{ kind: 'go', label: 'Back', act: back }] };
   }
 
-  private dials(back: () => void): Page {
+  private dials(back: () => void, at: Page['at'] = 'middle'): Page {
     const s = this.set;
     const keep = (f: () => void) => (): void => {
       f();
@@ -228,6 +232,7 @@ export class Game {
     };
     return {
       name: 'Sound and camera',
+      at,
       back,
       items: [
         { kind: 'dial', label: 'Everything you hear', value: s.sound, set: (v) => keep(() => (s.sound = v))() },
@@ -292,7 +297,7 @@ export class Game {
   anew(): void {
     const { night } = this;
     if (!night) return;
-    this.seed = (this.seed * 7919 + 104729) % 1_000_003;
+    this.seed = 1 + Math.floor(Math.random() * 1_000_000);
     this.album.clear();
     this.words.clear();
     night.again(this.seed);
@@ -320,7 +325,7 @@ export class Game {
   }
 
   private toTitleAgain(): void {
-    this.seed = (this.seed * 7919 + 104729) % 1_000_003;
+    this.seed = CLEAR[Math.floor(Math.random() * CLEAR.length)] as number;
     this.fade = 1;
     this.toTitle();
   }
@@ -361,10 +366,15 @@ export class Game {
   private after(dt: number): void {
     const { show } = this;
     if (!show) return;
-    this.words.update(dt, (id) => {
-      const p = show.headOf(id);
-      return p && { x: p.x * innerWidth, y: p.y * innerHeight, behind: p.behind };
-    });
+    const hoop = show.hoopOn();
+    this.words.update(
+      dt,
+      (id) => {
+        const p = show.headOf(id);
+        return p && { x: p.x * innerWidth, y: p.y * innerHeight, behind: p.behind };
+      },
+      hoop && { x: hoop.x * innerHeight, y: hoop.y * innerHeight, r: hoop.r * innerHeight, low: hoop.low * innerHeight },
+    );
   }
 
   // ------------------------------------------------------------------ every picture
@@ -402,10 +412,14 @@ export class Game {
           { kind: 'go', label: 'Put it down', act: () => this.toTitleAgain() },
         ],
       });
-    if (stage === 'title' && this.motto.style.opacity !== '1' && this.fade < 0.6) this.motto.style.opacity = '1';
+    if (stage === 'title') {
+      const words = this.fade < 0.6 && this.menu.name === 'Mothtongue' ? '1' : '0';
+      if (this.motto.style.opacity !== words) this.motto.style.opacity = words;
+    }
 
     const whole = this.fade >= 1;
     this.linen += ((stage === 'stopped' ? 1 : 0) - this.linen) * (1 - Math.exp(-dt * 9));
+    this.words.hidden = stage === 'stopped';
     if (night && show && !whole) night.frame(real, false);
     else if (night && show && stage === 'title') night.frame(real, false);
 

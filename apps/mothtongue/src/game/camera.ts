@@ -172,7 +172,10 @@ export class Eye {
     if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < world.ground(x, z) + 1.75) return true;
     if (d < 1.5 && y < 3.2) return true;
     for (const s of world.solids) {
-      if (s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2) continue;
+      // Posts, sheaves and scarecrows are too slight to stop a camera, and the moths see to them.
+      // The brazier isn't: nobody wants to look out of the middle of a fire.
+      const slight = s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand);
+      if (slight || s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2) continue;
       if (over(s, x, z, 0.24)) return true;
     }
     return false;

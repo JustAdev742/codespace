@@ -102,9 +102,10 @@ export class Input {
       this.use('keys');
       if (!this.live) return;
       e.preventDefault();
-      if (!this.locked && !this.loose && e.isTrusted) {
+      if (!this.locked && e.isTrusted) {
+        const loose = this.loose;
         this.grab();
-        return;
+        if (!loose) return;
       }
       this.press(`Mouse${e.button}`);
     });
@@ -136,8 +137,9 @@ export class Input {
     try {
       const p = this.at.requestPointerLock() as unknown as Promise<void> | undefined;
       p?.catch?.((e: unknown) => {
-        // "Not so soon after Escape" passes. Anything else is for good.
-        if (!(e instanceof DOMException && /exit|user gesture|InUse/i.test(`${e.name} ${e.message}`))) this.loose = true;
+        // Until it is lent, the mouse is followed about. "Not so soon after Escape" passes in a second or so.
+        this.loose = true;
+        if (e instanceof DOMException && /exit/i.test(e.message)) setTimeout(() => this.live && this.device === 'keys' && this.grab(), 1350);
       });
     } catch {
       this.loose = true;

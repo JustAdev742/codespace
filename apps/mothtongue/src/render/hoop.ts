@@ -199,6 +199,11 @@ export class Hoop {
     return this.group.visible;
   }
 
+  /** The key that rings the Tongue is hanging from it. */
+  get tagged(): boolean {
+    return this.tag.visible;
+  }
+
   /** True when a new picture has to be taken this frame. */
   update(world: World, h: Hero, main: THREE.PerspectiveCamera, dt: number, boil: number): boolean {
     const seen = !h.tongue ? preview(world, h) : null;

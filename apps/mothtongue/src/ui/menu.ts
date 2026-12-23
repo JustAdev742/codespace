@@ -15,7 +15,7 @@ export interface Page {
   /** Something to look at above the items. */
   top?: HTMLElement;
   back?: () => void;
-  at?: 'low' | 'middle';
+  at?: 'low' | 'lower' | 'middle';
   /** Side by side rather than one under another. */
   across?: boolean;
   first?: number;
@@ -28,6 +28,7 @@ const CSS = `
 .sheet { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; pointer-events: none; opacity: 0; transition: opacity .22s ease; }
 .sheet.on { opacity: 1; }
 .sheet.low { justify-content: flex-end; padding-bottom: 7.5vh; }
+.sheet.lower { justify-content: flex-end; padding-bottom: 2vh; }
 .sheet.middle { justify-content: center; }
 .sheet .items { display: flex; flex-direction: column; align-items: center; gap: .55vh; margin: 0; padding: 0; list-style: none; }
 .sheet .items.across { flex-direction: row; gap: 1.4vw; }
@@ -121,6 +122,11 @@ export class Menu {
 
   get isOpen(): boolean {
     return this.page !== null;
+  }
+
+  /** The page that is open. */
+  get name(): string | null {
+    return this.page?.name ?? null;
   }
 
   open(p: Page): void {

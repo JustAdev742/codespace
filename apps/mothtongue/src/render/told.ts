@@ -9,7 +9,7 @@ import { mightOf } from '../sim/powers.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
-import { ARM, ARMS, FLOCK, WING, antlers, arms, crowCloak, crowRuff, flames, giant, wings } from './forms.ts';
+import { ARM, ARMS, FLOCK, PERCHES, WING, antlers, arms, crowCloak, crowRuff, flames, giant, wings } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
 import { Rig } from './rig.ts';
 import { Embroidery, her, type Pattern } from './stitch.ts';
@@ -330,25 +330,30 @@ export class Told {
     const t = this.clock;
     const burst = h.state === 'burst';
     this.hidden = burst ? 1 : 0;
-    const chest = this.on(BONE.chest, new M());
-    const hips = this.on(BONE.hips, new M());
     const home = new V();
     const nose = new V();
     const out = new V();
     const m = new M();
     const f = forward(h.aim);
     this.flock.forEach((b, i) => {
-      // Where on her this one lives: rows, overlapping, like slates.
-      const row = i < 8 ? 0 : i < 15 ? 1 : i < 21 ? 2 : 3;
-      const n = [8, 7, 6, 3][row] as number;
-      const k = i - ([0, 8, 15, 21][row] as number);
-      const a = Math.PI + ((k + 0.5) / n - 0.5) * ([4.4, 3.5, 3.0, 1.6][row] as number);
-      const r = [0.27, 0.35, 0.39, 0.4][row] as number;
-      const y = [1.3, 1.1, 0.84, 0.62][row] as number;
-      const on = row < 2 ? chest : hips;
-      out.set(Math.sin(a), 0.2, Math.cos(a)).transformDirection(on);
-      home.set(Math.sin(a) * r, y, Math.cos(a) * r * 0.86 - 0.02).applyMatrix4(on);
-      nose.set(Math.sin(a) * 0.35, 1, Math.cos(a) * 0.35).transformDirection(on);
+      const perch = PERCHES[i];
+      let open = 0;
+      if (perch) {
+        const on = this.on(perch.bone, m);
+        home.set(...perch.at).applyMatrix4(on);
+        nose.set(...perch.nose).transformDirection(on);
+        out.set(...perch.up).transformDirection(on);
+        open = perch.open;
+      } else {
+        // The rest climb away over her head, round and round, as if she were the bottom of a tree of them.
+        const k = (i - PERCHES.length) / (FLOCK - PERCHES.length);
+        const up = (k + t * 0.045) % 1;
+        const w = up * 13 + t * 1.9 + hash(i) * 0.5;
+        const r = lerp(1.15, 1.75, up) + 0.16 * Math.sin(t * 1.3 + i * 2.1);
+        home.set(h.pos.x + Math.sin(w) * r, h.pos.y + lerp(0.75, 4.1, up) + 0.14 * Math.sin(t * 2.3 + i * 1.7), h.pos.z + Math.cos(w) * r);
+        nose.set(Math.cos(w), 0.18, -Math.sin(w));
+        out.set(-Math.sin(w) * 0.5, 1, -Math.cos(w) * 0.5);
+      }
       const before = b.p.clone();
       let settle = 0;
       if (burst) {
@@ -372,13 +377,13 @@ export class Told {
         b.air = 1;
       } else {
         const far = b.p.distanceTo(home);
-        const hurry = far > 0.5 ? 9 : 26;
+        const hurry = far > 0.5 || !perch ? 9 : 26;
         b.p.lerp(home, 1 - Math.exp(-dt * hurry));
         // Held on by habit; one lifts off now and then and thinks better of it.
         const itch = Math.max(0, noise3(t * 0.8 + i * 3.1, i, 4) - 0.52) * 3;
-        b.air += (clamp(far * 2.4 - 0.15 + itch, 0, 1) - b.air) * Math.min(1, dt * 12);
-        settle = 1 - b.air;
-        b.p.addScaledVector(out, itch * 0.12);
+        b.air += ((perch ? clamp(far * 2.4 - 0.15 + itch, 0, 1) : 0.75) - b.air) * Math.min(1, dt * 12);
+        settle = perch ? 1 - b.air : 0;
+        if (perch) b.p.addScaledVector(out, itch * 0.12);
       }
       if (dt > 0) b.v.lerp(new V().subVectors(b.p, before).divideScalar(dt), Math.min(1, dt * 18));
       const flying = b.v.lengthSq() > 0.6 ? b.v.clone().normalize() : nose;
@@ -389,12 +394,17 @@ export class Told {
       u.crossVectors(z, x);
       m.makeBasis(x, u, z);
       b.q.slerp(new Q().setFromRotationMatrix(m), 1 - Math.exp(-dt * 20));
-      const size = 0.92 + 0.2 * hash(i + 31);
+      const size = (perch ? 1.06 : 1.0) + 0.2 * hash(i + 31);
       const body = this.bird.at(i * 3).compose(b.p, b.q, new V(size, size, size));
-      b.flap += dt * lerp(4, 46, b.air);
+      b.flap += dt * lerp(4, perch ? 46 : 30, b.air);
       const beat = Math.sin(b.flap + i) * (0.25 + 0.75 * b.air) * b.air;
       const e = new THREE.Euler(0, 0, 0, 'YZX');
-      for (const s of [1, -1]) this.bird.at(i * 3 + (s > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, s * 1.32 * (1 - b.air), s * (beat - 0.22 * (1 - b.air)))));
+      // Holding on is mostly a matter of holding out your wings.
+      const still = 1 - b.air;
+      const balance = 0.16 * Math.sin(t * 5.1 + i * 2.3) + 0.3 * noise3(t * 2.2, i, 9);
+      const fold = lerp(1.3, 0.3, open) * still;
+      const lift = beat + lerp(-0.2, 0.62 + balance, open) * still;
+      for (const s of [1, -1]) this.bird.at(i * 3 + (s > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, s * fold, s * lift)));
     });
   }
 

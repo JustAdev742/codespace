@@ -182,6 +182,17 @@ export class Show {
     return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, behind: p.x < -1.25 || p.x > 1.25 };
   }
 
+  /** Where the hoop hangs in the picture: across, down, and how far it and its label reach, all in heights of the picture. */
+  hoopOn(): { x: number; y: number; r: number; low: number } | null {
+    const { hoop, cam } = this;
+    if (!hoop.shown) return null;
+    const v = this.spot2.copy(hoop.group.position).applyMatrix4(cam.matrixWorldInverse);
+    if (v.z > -0.3) return null;
+    const k = hoop.group.scale.x / (-v.z * 2 * Math.tan((cam.fov * Math.PI) / 360));
+    v.applyMatrix4(cam.projectionMatrix);
+    return { x: (v.x * 0.5 + 0.5) * cam.aspect, y: 0.5 - v.y * 0.5, r: 0.6 * k, low: (hoop.tagged ? 0.86 : 0.6) * k };
+  }
+
   private readonly spot2 = new THREE.Vector3();
 
   /** Puts the camera where the eye is. */
