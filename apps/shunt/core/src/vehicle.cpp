@@ -68,7 +68,7 @@ void Vehicle::place(d3 pos, quat rot, v3 vel) {
     s->Re[i] = m->tires[m->wheels[i].tire].R0 * 0.985f; s->pt.w[i] = vx / s->Re[i]; s->steered[i] = m->wheels[i].axis; s->knuckle[i] = s->twist[i] = 0;
   }
   s->drv = DriverState{}; for (float& p : s->drv.absP) p = 1;
-  s->drv.vRef = absf(vx); s->drv.gear = m->power.rolling(s->pt);
+  s->drv.vRef = absf(vx); s->drv.gear = m->power.rolling(s->pt); s->drv.clutch = absf(vx) < 2.2f ? 1.0f : 0.0f;      // standing, with a foot on the clutch
   for (int i = 0; i < m->wheels.n; ++i) s->drv.wPrev[i] = absf(s->pt.w[i]);
   s->tel = keep; lost();
 }

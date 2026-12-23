@@ -15,6 +15,8 @@
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/emscripten.h>
 #define SH_API EMSCRIPTEN_KEEPALIVE
+#elif defined(SHUNTCORE_API) /* a module of Unreal's build tool */
+#define SH_API SHUNTCORE_API
 #elif defined(_WIN32) && defined(SHUNT_BUILD_SHARED)
 #define SH_API __declspec(dllexport)
 #elif defined(_WIN32) && defined(SHUNT_USE_SHARED)
