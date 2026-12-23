@@ -6,12 +6,15 @@ import { over } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, World } from '../sim/types.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
+import { looms, sideOf } from './loom.ts';
 
 const BACK = 5;
 const NOTHING = 0;
 const WAGON = 1;
 const WALL = 2;
 const HIGH = 1.4;
+/** It looks up a little when there is something enormous to look at. */
+const TIP = -0.17;
 /** How far down it looks: low enough that people stand up against the sky, and high enough to see the ground between them. */
 const LEVEL = 0.115;
 /** How far to one side of her the closing picture is taken from. */
@@ -19,6 +22,8 @@ const SHOULDER = 1.2;
 export const FOV = 52;
 /** How far round from behind the witness each lie looks its best. Wings and arms are nothing from the side; a giant is mostly side. */
 const FROM: Record<CryId, number> = { fire: 1, wings: 0.62, horns: 0.85, giant: 1.18, arms: 0.66, crows: 0.95 };
+/** And how far off, while everybody is still finding out. */
+const WIDE: Record<CryId, number> = { fire: 7.6, wings: 8, horns: 7.4, giant: 11.8, arms: 7.2, crows: 7.8 };
 
 export class Eye {
   yaw: number;
@@ -107,6 +112,42 @@ export class Eye {
     this.hint = { yaw: c, pull: 1.7, left: 1.5 };
   }
 
+  /**
+   * While the player is being shown something else: goes round to the nearest place with room for what is about to
+   * be true of her, if there isn't any where it was, so that it is there and waiting when they get it back.
+   */
+  settle(world: World, h: Hero, cry: CryId, lamp: Vec3 | null): void {
+    const wide = WIDE[cry] * 0.8;
+    const look = { x: h.pos.x, y: h.pos.y + HIGH, z: h.pos.z };
+    const tip = cry === 'giant' ? TIP : 0;
+    const worth = (yaw: number): number => {
+      const pitch = clamp(this.pitch + tip, 0, 0.6);
+      const room = this.reach(world, forward(yaw), pitch, wide, look, 0.28);
+      if (cry !== 'giant') return room;
+      const at = looms(h.pos, lamp, yaw, 5.4, sideOf(h.pos, lamp, yaw, 0), room);
+      return this.sees(world, look, yaw, pitch, room, { ...at, y: h.pos.y, high: 9.5 }) ? room : room * 0.5;
+    };
+    let best = worth(this.heading);
+    if (best > wide * 0.72) return;
+    let to = this.heading;
+    for (let a = 0.3; a < Math.PI; a += 0.3)
+      for (const s of [1, -1]) {
+        const yaw = wrap(this.yaw + a * s);
+        const score = worth(yaw) - a * 0.8;
+        if (score > best + 0.4) [best, to] = [score, yaw];
+      }
+    this.yaw = to;
+    this.swing = this.aside = 0;
+    this.hint = null;
+  }
+
+  /** Whether something so high can be seen from so far behind her, or at any rate its head. */
+  private sees(world: World, look: Vec3, yaw: number, pitch: number, room: number, it: { x: number; y: number; z: number; high: number }): boolean {
+    const f = forward(yaw);
+    const cp = Math.cos(pitch) * room;
+    return !blocked(world.solids, look.x - f.x * cp, look.y + Math.sin(pitch) * room, look.z - f.z * cp, it.x, it.y + it.high * 0.74, it.z, null);
+  }
+
   update(world: World, h: Hero, p: Vec3, dt: number): void {
     this.t += dt;
     this.idle += dt;
@@ -137,13 +178,13 @@ export class Eye {
     if (h.ring?.phase === 'hold') want = 6;
     if (h.cry) {
       const since = world.t - h.cry.since;
-      const wide = { fire: 7.6, wings: 8, horns: 7.4, giant: 11.8, arms: 7.2, crows: 7.8 }[h.cry.id];
+      const wide = WIDE[h.cry.id];
       // Then in again, once everybody has it who is going to, to be near her when it starts to go.
       want = lerp(wide, wide * 0.76, smooth((since - 2.4) / 2.6));
       side = 0.1;
       fov = h.cry.id === 'giant' ? FOV + 9 : FOV + 2;
     }
-    this.tip += ((h.cry?.id === 'giant' ? -0.17 : h.cry?.id === 'wings' && !h.grounded ? 0.1 : 0) - this.tip) * k(2.2);
+    this.tip += ((h.cry?.id === 'giant' ? TIP : h.cry?.id === 'wings' && !h.grounded ? 0.1 : 0) - this.tip) * k(2.2);
     const last = world.people.find((q) => q.state === 'beaten' || q.state === 'cold' || q.state === 'released');
     const s = this.story(world, h, last?.pos ?? null, dt);
     if (s) {
@@ -281,15 +322,12 @@ export class Eye {
       for (const p of soon) if (least > 0.9 && this.solid(world, p.x, p.y, p.z) === NOTHING) least = Math.min(least, this.reach(world, f, pitch, enough, p, step));
       if (!this.tall) return least;
       // There is no use in having room, round the back of a house, to look at the back of a house.
-      const cp = Math.cos(pitch) * least;
-      const { x, y, z, high } = this.tall;
-      const unseen = blocked(world.solids, this.look.x - f.x * cp, this.look.y + Math.sin(pitch) * least, this.look.z - f.z * cp, x, y + high * 0.45, z, null);
-      return unseen ? least * 0.5 : least;
+      return this.sees(world, this.look, yaw, pitch, least, this.tall) ? least : least * 0.5;
     };
     let best = room(this.yaw);
     if (best >= enough) return 0;
     let to = 0;
-    for (const a of [0.2, 0.4, 0.6, 0.8, 1, 1.25])
+    for (const a of this.tall ? [0.2, 0.4, 0.6, 0.8, 1, 1.25, 1.5, 1.8, 2.1] : [0.2, 0.4, 0.6, 0.8, 1, 1.25])
       for (const s of [1, -1]) {
         // Having started one way, it would rather go on that way.
         const score = room(this.yaw + a * s) - a * 1.2 - (this.aside * s < 0 ? 0.9 : 0);

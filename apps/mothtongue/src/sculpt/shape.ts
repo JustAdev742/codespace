@@ -231,7 +231,7 @@ export function hang(o: Hang, noise: Field): Field {
   const R = o.rings;
   const top = R[0]?.[0] ?? 1;
   const foot = R.at(-1)?.[0] ?? 0;
-  const thick = o.thick ?? 0.022;
+  const thick = o.thick ?? 0.026;
   const deepest = Math.max(o.folds[0], o.folds[1]) * 1.7;
   return (x, y, z) => {
     // Find the ring at this height.
@@ -259,13 +259,18 @@ export function hang(o: Hang, noise: Field): Field {
     const size = 0.72 + 0.6 * noise(sa * 2.1 + 9, y * 0.9 + o.seed, ca * 2.1);
     const deep = (o.folds[0] + (o.folds[1] - o.folds[0]) * down ** 1.6) * Math.max(0.25, size);
     // Round backs, tight valleys.
-    const big = Math.abs(Math.sin((ang * o.count) / 2 + drift + o.seed)) ** 0.8;
-    const small = Math.abs(Math.sin(ang * o.count * 1.5 - drift * 1.4 + o.seed * 2.3)) ** 0.8;
+    const fold = (a: number): number => {
+      const big = Math.abs(Math.sin((a * o.count) / 2 + drift + o.seed)) ** 0.8;
+      const small = Math.abs(Math.sin(a * o.count * 1.5 - drift * 1.4 + o.seed * 2.3)) ** 0.8;
+      return (big * 1.35 - 0.78) * deep + (small - 0.6) * deep * 0.38;
+    };
     const slack = noise(x * 5 + o.seed, y * 7, z * 5) * 0.007;
-    let d = plain - ((big * 1.35 - 0.78) * deep + (small - 0.6) * deep * 0.38) - slack;
+    let d = plain - fold(ang) - slack;
     if (o.hollow !== undefined && y < o.hollow + 0.1) {
       const open = Math.max(0, Math.min(1, (o.hollow + 0.1 - y) / 0.1));
-      d = smax(d, -(d + thick * 2) - (1 - open) * 0.3, 0.016);
+      // The side of a fold is as thick as the back of it, or it wears through there.
+      const lean = d < 0.02 ? (fold(ang + 0.05) - fold(ang - 0.05)) / (0.1 * mean * Math.max(0.4, r)) : 0;
+      d = smax(d, -(d + thick * 2 * Math.min(2, Math.hypot(1, lean))) - (1 - open) * 0.3, 0.016);
     }
     const hem = o.hem ? o.hem(ang) : foot;
     return smax(Math.max(d, y - top), hem - y, 0.026) * 0.8;

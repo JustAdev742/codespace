@@ -42,12 +42,12 @@ const RAISED = [0.6, 0.1, 0.12, 0.02, -0.2, 0.05] as const;
 export const BEHIND = 2.4;
 const PORTRAIT = 4.1;
 
+/** How long before somebody stops believing it their share of the thread begins to go. */
+const WEARS = 3.5;
 /**
  * How much of a legend is sewn on for this much belief: a flicker, solid, magnificent. Below about a half it
  * shrinks; above that the whole shape is there, and what changes is how much of its own cloth shows.
  */
-/** How long before somebody stops believing it their share of the thread begins to go. */
-const WEARS = 3.5;
 const SEWN = [0, 0.4, 0.56, 0.68, 0.79, 0.85, 0.89, 0.92, 0.95, 0.98, 1] as const;
 /** How many loose threads there are ever to be seen, of each of them. Few enough to follow with the eye. */
 const LOOSE: Readonly<Record<CryId, number>> = { fire: 26, wings: 26, horns: 24, giant: 30, arms: 26, crows: 16 };
@@ -56,11 +56,14 @@ const sewn = (n: number): number => {
   return lerp(SEWN[i] as number, SEWN[i + 1] as number, Math.min(1, n - i));
 };
 
+/** How far in front of her the Tongue comes down, when she is swinging it over her head. */
+const STROKE = 1.16;
+
 interface Slam {
   x: number;
   z: number;
   t: number;
-  /** Which way it is facing when the fists come down. */
+  /** Which way it is facing when the blow comes down. */
   yaw: number;
 }
 
@@ -149,6 +152,8 @@ export class Told {
       arms: [make(arms(), this.arm.skeleton, LOOSE.arms)],
       crows: [make(crowCloak(), this.bird.skeleton, LOOSE.crows), make(crowRuff(), own, 4)],
     };
+    // Nobody has that much silk.
+    (this.forms.giant[0] as Embroidery).sheen.value = 0.2;
     // Only the player is there to see it go.
     this.yarns.mesh.layers.set(1);
     this.group.add(this.yarns.mesh);
@@ -599,14 +604,14 @@ export class Told {
     const lit = lamp && lamp.shape !== 'sky' ? lamp : null;
     this.giantSide = sideOf(h.pos, lit, this.view, this.giantSide);
     const to = looms(h.pos, lit, this.view, size, this.staged ? 0 : this.giantSide, this.back);
-    let { x, z } = to;
+    const { x, z } = to;
     let yaw = h.yaw;
     let w = 0;
     if (this.slam) {
       this.slam.t += dt;
       const s = this.slam;
-      w = ramp(s.t, 0.06, 0.4) * (1 - ramp(s.t, 0.66, 1.15));
-      if (s.t > 1.15) this.slam = null;
+      w = ramp(s.t, 0.02, 0.36) * (1 - ramp(s.t, 0.74, 1.3));
+      if (s.t > 1.3) this.slam = null;
     }
     if (!this.giantHere) {
       this.giantAt.set(x, h.pos.y, z);
@@ -624,25 +629,23 @@ export class Told {
     this.giantSize += (size - this.giantSize) * (1 - Math.exp(-dt * 4));
     if (this.slam) yaw = this.slam.yaw;
     this.giantYaw += wrap(yaw - this.giantYaw) * (1 - Math.exp(-dt * (w > 0 ? 9 : 4)));
-    const root = new M().compose(g, new Q().setFromAxisAngle(UP, this.giantYaw), ONE.clone().multiplyScalar(this.giantSize));
+    // It does whatever she does, and steps up to where the Tongue will come down on whoever it was meant for.
+    const at = g.clone();
+    if (this.slam) {
+      const f = forward(this.giantYaw);
+      const far = STROKE * this.giantSize;
+      at.x = lerp(g.x, this.slam.x - f.x * far, w);
+      at.z = lerp(g.z, this.slam.z - f.z * far, w);
+      at.y = world.ground(at.x, at.z);
+    }
+    const root = new M().compose(at, new Q().setFromAxisAngle(UP, this.giantYaw), ONE.clone().multiplyScalar(this.giantSize));
     const own = new M().copy(this.body.root).invert();
     // A shadow never leaves the ground, however fast she is running.
     const foot = (b: number): number => new V().setFromMatrixPosition(this.body.boneMatrix(b)).applyMatrix4(own).y - (this.rest[b] as THREE.Vector3).y;
     const lift = Math.max(0, Math.min(foot(BONE.footL), foot(BONE.footR)));
     root.multiply(new M().makeTranslation(0, -lift, 0)).multiply(own);
     for (let i = 0; i < BONES; i++) this.big.at(i).multiplyMatrices(root, this.body.boneMatrix(i));
-    if (w > 0 && this.slam) {
-      // However far off they are, the fists come down exactly where they were meant to.
-      const l = new V().setFromMatrixPosition(this.big.at(BONE.handL));
-      const r = new V().setFromMatrixPosition(this.big.at(BONE.handR));
-      const mid = l.add(r).multiplyScalar(0.5);
-      x = (this.slam.x - mid.x) * w;
-      z = (this.slam.z - mid.z) * w;
-      const y = (world.ground(this.slam.x, this.slam.z) + 0.5 - mid.y) * w * ramp(this.slam.t, 0.3, 0.44);
-      const move = new M().makeTranslation(x, y, z);
-      for (let i = 0; i < BONES; i++) this.big.at(i).premultiply(move);
-      this.lay(world, h.pos, { x: g.x + x, z: g.z + z }, this.giantSize);
-    } else this.lay(world, h.pos, g, this.giantSize);
+    this.lay(world, h.pos, at, this.giantSize);
   }
 
   /** Lays the shadow along the ground, from her heels to its boots. */

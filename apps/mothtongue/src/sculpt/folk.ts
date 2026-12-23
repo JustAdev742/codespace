@@ -45,7 +45,7 @@ function torso(f: Frame, o: Torso): Lump {
       seed: o.seed,
       hem: (a) => o.to + 0.018 * Math.sin(a * 3 + o.seed) + 0.012 * Math.sin(a * 7 + o.seed * 2),
       hollow: Math.max(o.to + 0.16, o.to + (f.hip - o.to) * 0.5),
-      thick: 0.021,
+      thick: 0.028,
     },
     noise3,
   );
@@ -392,7 +392,7 @@ const LOOKS: Record<number, Look> = {
         }),
         // A smith's apron, bib and skirt.
         overlay(shirt, 0.03, within((_x, y) => 0.67 - y, (_x, y) => y - f.shoulder + 0.13, (_x, _y, z) => 0.04 - z, (x, y) => Math.abs(x) - (y > f.hip + 0.16 ? 0.155 : 0.27)), leather('timber', 0.62), f, 0.5),
-        lump(hang({ rings: [[0.74, 0.35, 0.32, 0.03], [0.44, 0.3, 0.3, 0.05]], folds: [0.01, 0.03], count: 6, seed: 5.5, hem: () => 0.48, hollow: 0.7, thick: 0.024 }, noise3), BONE.hips, leather('timber', 0.6), 0.012, { bones: coatBones(f, 0.5) }),
+        lump(hang({ rings: [[0.76, 0.27, 0.25, 0.03], [0.44, 0.3, 0.29, 0.05]], folds: [0.01, 0.03], count: 6, seed: 5.5, hem: () => 0.48, hollow: 0.7, thick: 0.03 }, noise3), BONE.hips, leather('timber', 0.6), 0.012, { bones: coatBones(f, 0.5) }),
         belt(f, 0.352, 0.326, leather('bark', 0.9), 0.026, f.hip + 0.13, 0.05),
         ...[-1, 1].map((m) => lump(limb([m * 0.14, f.shoulder - 0.08, 0.3], [m * 0.11, f.shoulder + 0.06, 0.06], 0.018, 0.018), BONE.chest, leather('timber', 0.55), 0.008)),
         neck(f, flesh('skin', 0.94), 1.9),

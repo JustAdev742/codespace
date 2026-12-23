@@ -105,6 +105,7 @@ uniform float uRise;
 uniform float uBoil;
 uniform float uPixel;
 uniform float uFat;
+uniform float uSheen;
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
 varying float vLong;
@@ -208,7 +209,7 @@ void main() {
   vec3 v = normalize(cameraPosition - p);
   // Stitches settle and shift under the lamp, like everything else on the set.
   float held = 0.93 + 0.14 * rand(seed + floor(uBoil) * 0.37);
-  vCol = satin(p, nn, tan, v, iCol.rgb * held, 0.8) + iCol.rgb * (iCol.a * uGlow + hot * 0.9);
+  vCol = satin(p, nn, tan, v, iCol.rgb * held, uSheen) + iCol.rgb * (iCol.a * uGlow + hot * 0.9);
   vCol = throughAir(vCol, p, cameraPosition);
   vAt = vec2(t, s);
   vLong = len / max(w, 1e-4);
@@ -414,6 +415,8 @@ export class Embroidery {
   /** How long its loose ends are. Small things have short ones. */
   readonly fly = { value: 1 };
   private readonly fat = { value: 1 };
+  /** Silk, or something a good deal cheaper. */
+  readonly sheen = { value: 0.8 };
   /** How fast loose thread goes up instead of down. */
   readonly rise = { value: 0 };
   private tick = 0;
@@ -463,6 +466,7 @@ export class Embroidery {
           uGlow: this.glow,
           uFly: this.fly,
           uFat: this.fat,
+          uSheen: this.sheen,
           uRise: this.rise,
           uCover: { value: this.past },
           uTick: this.since,

@@ -40,6 +40,10 @@ const HEX = {
   black: '#17161a',
   crow: '#1b1c26',
   hay: '#c2a257',
+  // Cut raffia. There is more blue in it than anybody would guess, or by moonlight it would be green.
+  raffia: '#caa96e',
+  raffiaPale: '#dfc996',
+  raffiaDark: '#7f6a44',
 } as const;
 
 export type Tint = keyof typeof HEX;

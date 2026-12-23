@@ -874,7 +874,7 @@ export class HeroActor {
           q.spine(run * 0.16 - 0.08);
           q.handL(0.46, 0.8, -0.04, 0.6);
           q.handR(-0.46, 0.8, -0.04, 0.6);
-        } else if (cry === 'giant') {
+        } else if (cry === 'giant' && !(this.held > 0)) {
           q.spine(0.02 + run * 0.12);
           q.handL(0.44, 0.72, 0.14 + 0.16 * Math.cos(phase) * run, 0.6);
           q.handR(-0.44, 0.72, 0.14 - 0.16 * Math.cos(phase) * run, 0.6);
@@ -1021,13 +1021,19 @@ export class HeroActor {
           q.handL(0.4, 0.8, 0.1, 0.6);
           q.handR(-0.4, 0.8, 0.1, 0.6);
         } else if (cry === 'giant') {
-          const up = ramp(s, 0, 0.24) * (1 - ramp(s, 0.33, 0.44));
-          const downk = ramp(s, 0.33, 0.44) * (1 - ramp(s, 0.62, 0.86));
-          q.hips(0, 0.03 * up - 0.2 * downk, 0.03, 0.2 * downk);
-          q.spine(-0.3 * up + 0.6 * downk);
-          q.head(-0.15, 0);
-          q.handL(0.18, lerp(0.8, 1.4, up) - 0.42 * downk, 0.12 + 0.36 * downk, 0.7);
-          q.handR(-0.18, lerp(0.8, 1.4, up) - 0.42 * downk, 0.12 + 0.36 * downk, 0.7);
+          // It is her shadow. It does what she does, so she does what she always does, and means it.
+          carry = 1;
+          this.held = 1.1;
+          q.snap = 3.4;
+          const a = s < 0.32 ? lerp(1.3, 2.5, ramp(s, 0, 0.22)) : lerp(2.5, -0.62, ramp(s, 0.32, 0.44));
+          const up = ramp(s, 0, 0.2) * (1 - ramp(s, 0.32, 0.42));
+          const sunk = ramp(s, 0.38, 0.46) * (1 - ramp(s, 0.64, 0.84));
+          tmp.copy(FWD).multiplyScalar(Math.cos(a)).addScaledVector(S2, Math.sin(a));
+          q.hips(0, 0.05 * up - 0.16 * sunk, 0.03, 0.12 * sunk);
+          q.spine(-0.38 * up + 0.6 * sunk);
+          q.head(-0.1 - 0.25 * sunk, 0);
+          q.shaft(-0.03, lerp(1.16, 0.62, ramp(s, 0.33, 0.44)), 0.16 + 0.28 * ramp(s, 0.32, 0.43), tmp.x, tmp.y, tmp.z);
+          this.swinging = s > 0.3 && s < 0.5 ? 1 : 0;
         } else if (cry === 'arms') {
           const a = s * 41;
           q.hips(0, -0.08, 0.05, 0, Math.sin(a) * 0.2);

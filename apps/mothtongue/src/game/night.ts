@@ -72,6 +72,7 @@ export class Night {
         const prop = s && world.props.find((p) => p.id === s.sight.prop);
         const take = s && prop && world.heroes.length === 1 ? compose(world, h, s.who, s.sight.cry, prop, show.cam.aspect, eye.pos) : null;
         this.cut = take ? new Cut(take) : null;
+        if (s && take) eye.settle(world, h, s.sight.cry, prop && prop.shape !== 'sky' ? prop : null);
         if (s && !take) eye.frame(world, h, s.who.pos, s.sight.cry);
         break;
       }

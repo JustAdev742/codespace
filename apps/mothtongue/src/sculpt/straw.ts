@@ -9,7 +9,11 @@ import { straws } from './skins.ts';
 import { pole, type Line } from './sweep.ts';
 
 const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
-const RAFFIA = [straws('hay', 1.02), straws('stubble', 1.05), straws('goldPale', 0.72), straws('hay', 0.78)] as const;
+const RAFFIA = [straws('raffia', 1.02), straws('raffiaPale', 0.86), straws('hay', 0.98), straws('raffia', 0.74)] as const;
+/** What is under it, in the dark. */
+const UNDER: Skin = { ...straws('raffiaDark', 0.62), scale: 0.85 };
+/** Which way a lock of it lies, and how much light it gets: it comes off a fork in locks, not one straw at a time. */
+const lock = (x: number, z: number, seed: number): { turn: number; tone: number } => ({ turn: noise3(x * 1.7, seed, z * 1.7) * 2.6, tone: 0.92 + 0.75 * noise3(x * 2.9 + 7, seed + 3, z * 2.9) });
 
 /** One of them: a strip through some points, facing `n`, narrowing to its end. Seen from both sides. */
 export function straw(into: Skinned, points: readonly P3[], n: P3, wide: number, skin: Skin, tone: number, o: { foot?: number; end?: number; flat?: boolean } = {}): void {
@@ -46,7 +50,7 @@ export function straw(into: Skinned, points: readonly P3[], n: P3, wide: number,
 }
 
 /** Straws all over whatever has been sculpted so far. `lie` says which way they run at a place, and how far they stand off. */
-function comb(into: Skinned, count: number, seed: number, long: readonly [number, number], wide: readonly [number, number], lie: (p: P3, n: P3, k: number) => { way: P3; off: number } | null): void {
+function comb(into: Skinned, count: number, seed: number, long: readonly [number, number], wide: readonly [number, number], lie: (p: P3, n: P3, k: number) => { way: P3; off: number; tone?: number } | null): void {
   const have = into.position.length / 3;
   for (let q = 0; q < count; q++) {
     const k = q * 7 + seed;
@@ -62,7 +66,7 @@ function comb(into: Skinned, count: number, seed: number, long: readonly [number
     const m = Math.hypot(...w) || 1;
     const far = span(k + 1, long[0], long[1]);
     const point = (u: number, up: number): P3 => [p[0] + (w[0] / m) * far * u + n[0] * up, p[1] + (w[1] / m) * far * u + n[1] * up, p[2] + (w[2] / m) * far * u + n[2] * up];
-    straw(into, [point(-0.06, -0.012), point(0.4, 0.016 + l.off * 0.4), point(0.94, 0.006 + l.off)], n, span(k + 2, wide[0], wide[1]), RAFFIA[k % 4] as Skin, span(k + 3, 0.66, 1.3), { foot: 0.66, flat: true });
+    straw(into, [point(-0.06, -0.012), point(0.4, 0.016 + l.off * 0.4), point(0.94, 0.006 + l.off)], n, span(k + 2, wide[0], wide[1]), RAFFIA[k % 4] as Skin, span(k + 3, 0.72, 1.24) * (l.tone ?? 1), { foot: 0.5, flat: true });
   }
 }
 
@@ -81,20 +85,20 @@ export function hay(): Lump[] {
   const loaf: Field = (x, y, z) => {
     const d = base(x, y, z);
     if (d > 0.3 || d < -0.3) return d;
-    return smax(d - noise3(x * 1.9, y * 2.1 + 5, z * 1.9) * 0.07 * Math.max(0.25, Math.min(1, (1.96 - y) * 5)), y - 1.92 - noise3(x * 1.6, 0, z * 1.6) * 0.03, 0.1);
+    return smax(d - noise3(x * 1.9, y * 2.1 + 5, z * 1.9) * 0.07 * Math.max(0.25, Math.min(1, (1.96 - y) * 5)), y - 1.905 - noise3(x * 1.9, 0, z * 1.9) * 0.05, 0.08);
   };
-  return [lump(loaf, 0, straws('hay', 0.66), 0.05)];
+  return [lump(loaf, 0, UNDER, 0.05)];
 }
 
 export function hayEnds(into: Skinned, plain: boolean): void {
   if (plain) return;
-  comb(into, 1900, 11, [0.36, 0.7], [0.02, 0.036], (_p, n, k) => {
+  comb(into, 2500, 11, [0.36, 0.72], [0.02, 0.038], (p, n, k) => {
     if (n[1] < -0.72) return null;
     // On top it lies the way it was forked; down the sides it hangs.
     const side = Math.min(1, Math.max(0, 1.15 - Math.max(0, n[1]) * 1.4));
-    const turn = span(k + 5, -0.9, 0.9) * (1 - side * 0.65);
-    const m = hash(k + 8) > 0.5 ? 1 : -1;
-    return { way: [Math.cos(turn) * (1 - side) * m + Math.sin(turn) * side, -side * 1.1, Math.sin(turn) * (1 - side) + n[2] * (1 - side) * 0.5], off: hash(k + 6) ** 3 * (0.07 - 0.04 * side) + 0.003 };
+    const l = lock(p[0], p[2] + p[1] * 0.6, 2);
+    const turn = (l.turn + span(k + 5, -0.32, 0.32)) * (1 - side * 0.7);
+    return { way: [Math.cos(turn) * (1 - side) + Math.sin(turn) * side, -side * 1.1, Math.sin(turn) * (1 - side) + n[2] * (1 - side) * 0.35], off: hash(k + 6) ** 3 * (0.1 - 0.07 * side) + 0.004, tone: l.tone };
   });
   // Forkfuls that never quite got on, hanging down over the rails.
   for (let i = 0; i < 34; i++) {
@@ -119,15 +123,16 @@ export function bale(): Lump[] {
   const box = slab([0, 0.42, 0], [0.58, 0.41, 0.43], 0.05);
   // It bulges either side of the string.
   const tied: Field = (x, y, z) => box(x, y, z) + 0.045 * Math.exp(-(((Math.abs(x) - 0.27) / 0.06) ** 2)) - 0.03 * noise3(x * 4, y * 4, z * 4);
-  return [lump(tied, 0, straws('hay', 0.62), 0.03)];
+  return [lump(tied, 0, UNDER, 0.03)];
 }
 
 export function baleEnds(into: Skinned, plain: boolean): void {
   if (!plain)
-    comb(into, 760, 41, [0.26, 0.5], [0.019, 0.032], (_p, n, k) => {
+    comb(into, 900, 41, [0.26, 0.5], [0.019, 0.033], (p, n, k) => {
       if (n[1] < -0.5) return null;
       const end = Math.abs(n[0]) > 0.7;
-      return end ? { way: [0, span(k + 5, -1, 0.4), span(k + 6, -1, 1)], off: span(k + 7, 0.02, 0.09) } : { way: [1, span(k + 5, -0.13, 0.13), span(k + 6, -0.13, 0.13)], off: 0.004 + hash(k + 7) ** 4 * 0.07 };
+      const l = lock(p[0] * 1.6 + p[1] * 2, p[2] * 1.6, 9);
+      return end ? { way: [0, span(k + 5, -1, 0.4), span(k + 6, -1, 1)], off: span(k + 7, 0.02, 0.09), tone: l.tone } : { way: [1, span(k + 5, -0.13, 0.13) + l.turn * 0.16, span(k + 6, -0.13, 0.13) + l.turn * 0.16], off: 0.004 + hash(k + 7) ** 4 * 0.07, tone: l.tone };
     });
   for (const x of [-0.27, 0.27])
     loop(into, (a) => {

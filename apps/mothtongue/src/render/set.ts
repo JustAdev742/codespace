@@ -630,7 +630,9 @@ export class FieldSet {
       }
       const hop = c.air === 0 ? Math.max(0, Math.sin(t * 1.9 + c.phase * 3) - 0.93) * 0.4 : 0;
       e.set(c.air > 0 ? -0.15 : -0.28 + Math.sin(t * 2 + c.phase) * 0.06, c.heading, c.bank);
-      m.compose(want.copy(c.pos).setY(c.pos.y + hop), q.setFromEuler(e), one);
+      // None of them right across the front of the picture.
+      const near = smooth((c.pos.distanceTo(eye) - 1.7) / 1.9);
+      m.compose(want.copy(c.pos).setY(c.pos.y + hop), q.setFromEuler(e), one.setScalar(1.25 * near));
       this.crowMesh.setMatrixAt(i, m);
       this.crowFlap.setXY(i, c.air > 0 ? Math.sin(t * (17 + hash(i) * 5) + c.phase) * (0.35 + 0.55 * c.air) + 0.1 : 0, 1 - Math.min(1, c.air * 1.6));
     });

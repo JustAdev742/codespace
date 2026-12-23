@@ -202,8 +202,10 @@ export class Album {
     });
     const end = document.createElement('p');
     const big = size * 1.08;
-    const low = n > 0 ? mid + high / 2 : H * 0.42;
-    end.style.cssText = `position:absolute;left:50%;top:${low + (H * 0.885 - low) * 0.5}px;transform:translate(-50%,-50%) rotate(-.25deg);margin:0;opacity:0;transition:opacity .8s ease`;
+    const low = mid + high / 2;
+    // With no cloth to go under it goes up in the sky, and leaves her in the field.
+    const top = n > 0 ? low + (H * 0.885 - low) * 0.5 : H * 0.17;
+    end.style.cssText = `position:absolute;left:50%;top:${top}px;transform:translate(-50%,-50%) rotate(-.25deg);margin:0;opacity:0;transition:opacity .8s ease`;
     end.setAttribute('aria-label', this.words.line);
     end.append(tape(wrapLines(this.words.line, (W * 0.8 * 14) / big), { size: big }, px, 77));
     this.last = end;

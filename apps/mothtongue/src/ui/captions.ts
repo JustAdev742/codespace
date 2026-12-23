@@ -251,13 +251,13 @@ export class Captions {
         const all = [...boxes, ...keep];
         const downs = [y, ...all.flatMap((b) => [b.y - b.h - 5, b.y + h + 5])];
         const acrosses = [x, ...all.flatMap((b) => [b.x - (b.w + w) / 2 - 5, b.x + (b.w + w) / 2 + 5])];
-        let least = clash(x, y) ? Infinity : H * 0.6;
+        let least = clash(x, y) ? Infinity : H * 0.95;
         for (const p of acrosses)
           for (const q of downs) {
             if (!inside(p, q) || clash(p, q)) continue;
             // Up is where words go; down is across the face of whoever is saying them; and nobody came to look at the words.
             const low = Math.max(0, q - y) * 1.2 + (q - h < hy + 60 && q > hy - 4 && Math.abs(p - hx) < w / 2 + 18 ? H * 0.3 : 0);
-            const far = Math.abs(p - u) * 0.5 + Math.abs(q - v) * 0.6 + Math.hypot((p - x) * 1.1, q - y) + low + (keep.some((b) => over(b, p, q)) ? H * 0.6 : 0);
+            const far = Math.abs(p - u) * 0.5 + Math.abs(q - v) * 0.6 + Math.hypot((p - x) * 1.1, q - y) + low + (keep.some((b) => over(b, p, q)) ? H * 0.95 : 0);
             if (far < least) [least, nx, ny] = [far, p, q];
           }
       }

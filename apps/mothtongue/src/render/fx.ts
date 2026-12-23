@@ -468,7 +468,7 @@ export class Fx {
         w.rig.at(i).makeRotationY(a).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(ground(x, z), b.y - 0.4), z);
       }
       w.e.update(dt, w.t < 0.46 ? 1 : 0, 12, 2.9, 1.7);
-      w.e.seen(Math.hypot(b.x + Math.sin(b.yaw) * front - cam.x, b.y - cam.y, b.z + Math.cos(b.yaw) * front - cam.z), 4.2);
+      w.e.seen(Math.hypot(b.x + Math.sin(b.yaw) * front - cam.x, b.y - cam.y, b.z + Math.cos(b.yaw) * front - cam.z), 6.5);
       if (w.t > 0.6 && !w.e.group.visible) w.b = null;
     }
     for (const list of this.ripples.values())
