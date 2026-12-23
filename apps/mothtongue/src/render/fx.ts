@@ -1,0 +1,535 @@
+// Everything that flies about. What is really there is paint, clay and cotton wool; what they only
+// believe is thread.
+
+import * as THREE from 'three';
+import { BONE } from '../sculpt/rig.ts';
+import type { P3 } from '../sculpt/shape.ts';
+import { PLACE, ground } from '../sim/bonfire.ts';
+import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
+import { clamp, lerp, smooth } from '../sim/vec.ts';
+import type { FolkActor, HeroActor } from './act.ts';
+import type { Floss } from './floss.ts';
+import { FRONT, flameFront, ripple } from './forms.ts';
+import { landY, riverAt } from './land.ts';
+import { Moths } from './moths.ts';
+import { hash } from './noise.ts';
+import { AIR, night } from './paint.ts';
+import { mixTint, tint, type Tint } from './palette.ts';
+import { Puffs } from './puffs.ts';
+import { Rig } from './rig.ts';
+import { GOLD_LAYER } from './set.ts';
+import { Embroidery, Pattern, SATIN, her, type Rgb } from './stitch.ts';
+import { Stroke } from './stroke.ts';
+
+const V = THREE.Vector3;
+
+const THREAD: Record<CryId, readonly Rgb[]> = {
+  fire: [tint('goldPale', 1.2), mixTint('gold', 'madderBright', 0.5, 1.3), tint('madderBright', 1.1)],
+  wings: [tint('oatPale', 1.1), tint('gold', 1.2), tint('indigoPale', 1.2)],
+  horns: [tint('goldPale', 1.1), tint('madderBright', 1.1), tint('moss', 1.5)],
+  giant: [tint('gold', 1.25), tint('indigoPale', 1.3), tint('madderBright', 1.1)],
+  arms: [tint('oatPale', 1.1), tint('madderBright', 1.1), tint('indigoPale', 1.3)],
+  crows: [tint('indigoPale', 1.1), tint('crow', 1.2), tint('oatPale', 0.9)],
+};
+
+/** What comes out of each of them. */
+const COATS: readonly Tint[] = ['indigo', 'linen', 'sage', 'bark', 'oatDark', 'madderDeep', 'oatDark', 'oatDark', 'timber', 'linen', 'timber', 'moss', 'madder'];
+
+interface Wave {
+  rig: Rig;
+  e: Embroidery;
+  t: number;
+  b: Blow | null;
+  k: number;
+}
+
+interface Ripple {
+  rig: Rig;
+  e: Embroidery;
+  t: number;
+  at: THREE.Vector3;
+  r: number;
+}
+
+/** The clank itself, going out across the field: one ring, painted with a dry brush. */
+class Rings {
+  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly list = Array.from({ length: 4 }, () => ({ at: new V(), t: 9, r: 9, life: 0.7 }));
+  private readonly attr = new THREE.InstancedBufferAttribute(new Float32Array(16), 4);
+
+  constructor() {
+    const g = new THREE.BufferGeometry();
+    const p: number[] = [];
+    const idx: number[] = [];
+    const n = 72;
+    for (let i = 0; i <= n; i++) for (let k = 0; k < 4; k++) p.push((i / n) * Math.PI * 2, k / 3, 0);
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < 3; k++) {
+        const a = i * 4 + k;
+        idx.push(a, a + 1, a + 4, a + 1, a + 5, a + 4);
+      }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setIndex(idx);
+    g.setAttribute('aRing', this.attr);
+    this.mesh = new THREE.InstancedMesh(
+      g,
+      new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        uniforms: { uStuff: night.uStuff, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, uPale: { value: new THREE.Vector3(...tint('oatPale', 0.9)) }, ...her },
+        vertexShader: /* glsl */ `
+attribute vec4 aRing;
+varying vec3 vAt;
+varying vec3 vLit;
+${AIR}
+${SATIN}
+void main() {
+  float r = aRing.x - (1.0 - position.y) * aRing.z;
+  vec3 home = instanceMatrix[3].xyz;
+  float a = position.x;
+  vec3 p = home + vec3(sin(a) * r, 0.05 + 0.3 * position.y * (1.0 - aRing.y), cos(a) * r);
+  // Close enough to the lie of the land.
+  p.y += 0.16 * sin(p.x * 0.23 + 1.1) * cos(p.z * 0.2 - 0.4) + 0.07 * sin(p.x * 0.51 - p.z * 0.37) - 0.03;
+  vAt = vec3(a * r, position.y, aRing.y);
+  vec3 v = normalize(cameraPosition - p);
+  vLit = satin(p, vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), v, vec3(1.0), 0.0) + 0.05;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}`,
+        fragmentShader: /* glsl */ `
+precision highp sampler2DArray;
+uniform sampler2DArray uStuff;
+uniform vec3 uPale;
+varying vec3 vAt;
+varying vec3 vLit;
+void main() {
+  float hair = texture(uStuff, vec3(vAt.x * 0.11, vAt.y * 0.8, 3.0)).z;
+  float blot = texture(uStuff, vec3(vAt.x * 0.13, vAt.y * 0.2 + 0.3, 7.0)).z;
+  float across = smoothstep(0.0, 0.75, vAt.y) * smoothstep(1.0, 0.86, vAt.y);
+  float wet = (1.0 - vAt.z) * 1.1 - 0.08;
+  if (hair * 0.55 + blot * 0.45 > wet * across) discard;
+  gl_FragColor = vec4(uPale * vLit * (0.7 + 0.5 * hair), 1.0);
+}`,
+      }),
+      4,
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.layers.set(GOLD_LAYER);
+    this.mesh.visible = false;
+  }
+
+  start(x: number, y: number, z: number, r: number, life = 0.7): void {
+    const o = [...this.list].sort((a, b) => b.t / b.life - a.t / a.life)[0];
+    if (!o) return;
+    o.at.set(x, y, z);
+    o.t = 0;
+    o.r = r;
+    o.life = life;
+  }
+
+  update(dt: number): void {
+    let any = false;
+    const m = new THREE.Matrix4();
+    this.list.forEach((o, i) => {
+      o.t += dt;
+      const u = Math.min(1, o.t / o.life);
+      if (u < 1) any = true;
+      const r = o.r * (1 - (1 - u) ** 2.6);
+      this.attr.setXYZW(i, 0.35 + r, u, 0.25 + 1.5 * u, 0);
+      this.mesh.setMatrixAt(i, u < 1 ? m.makeTranslation(o.at.x, o.at.y, o.at.z) : m.makeTranslation(0, -900, 0));
+    });
+    this.attr.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.visible = any;
+  }
+}
+
+/** Five crossed stitches down the back of the coat. They are all that is holding it together. */
+function seam(points: readonly P3[]): Pattern {
+  const o = new Pattern();
+  const red = tint('madderBright', 1.15);
+  const dark = tint('madder', 1.05);
+  points.forEach((p, i) => {
+    // The bottom one goes first.
+    const from = (points.length - 1 - i) / points.length;
+    const b = p[1] > 0.9 ? { a: BONE.spine } : { a: BONE.coatBL, b: BONE.coatBR, w: 0.5 };
+    const n: P3 = [0, 0.1, -1];
+    for (let k = 0; k < 2; k++)
+      for (const s of [1, -1]) o.stitch([p[0], p[1] + k * 0.014, p[2] - 0.012 - 0.006 * (s > 0 ? 1 : 0)], [0.125 * s, 0.07, 0], n, 0.0165, k ? dark : red, 0.3, from + 0.02 + 0.13 * hash(i * 4 + k * 2 + s), b);
+  });
+  return o;
+}
+
+export class Fx {
+  readonly group = new THREE.Group();
+  readonly puffs = new Puffs();
+  readonly rings = new Rings();
+  readonly strokes: Stroke[] = [];
+  readonly moths: Moths;
+  private readonly waves: Wave[] = [];
+  private readonly ripples = new Map<string, Ripple[]>();
+  private readonly seams: Embroidery[] = [];
+  private readonly floss: Floss;
+  private readonly heroes: HeroActor[];
+  private readonly folk: FolkActor[];
+  private flight: { t: number; legs: THREE.Vector3[] } | null = null;
+  private trail = 0;
+  /** 0 to 1: how near she is to coming apart. For the edges of the picture. */
+  linen = 0;
+  private flinch = 0;
+
+  constructor(floss: Floss, heroes: HeroActor[], folk: FolkActor[], points: readonly P3[]) {
+    this.floss = floss;
+    this.heroes = heroes;
+    this.folk = folk;
+    this.moths = new Moths([
+      { x: PLACE.lantern.x, y: 0.75, z: PLACE.lantern.z, r: 0.75 },
+      { x: 0, y: 3.1, z: 0, r: 2.6 },
+      { x: PLACE.brazier.x, y: 1.9, z: PLACE.brazier.z, r: 1 },
+    ]);
+    this.group.add(this.puffs.mesh, this.rings.mesh, this.moths.mesh);
+    const front = flameFront();
+    for (let i = 0; i < 2; i++) {
+      const rig = new Rig(Array.from({ length: FRONT }, (): P3 => [0, 0, 0]));
+      this.waves.push({ rig, e: this.hide(new Embroidery(front, rig.skeleton, GOLD_LAYER, { shadow: false })), t: 9, b: null, k: 1 });
+    }
+    const make = (name: string, c: readonly Rgb[], glow: number, n: number): void => {
+      const p = ripple(c, glow);
+      this.ripples.set(
+        name,
+        Array.from({ length: n }, () => {
+          const rig = new Rig([[0, 0, 0]]);
+          const e = this.hide(new Embroidery(p, rig.skeleton, GOLD_LAYER, { shadow: false }));
+          e.fly.value = 0.5;
+          return { rig, e, t: 9, at: new V(), r: 1 };
+        }),
+      );
+    };
+    make('giant', THREAD.giant, 0.4, 2);
+    make('wings', THREAD.wings, 0.3, 2);
+    for (const h of heroes) {
+      this.strokes.push(new Stroke());
+      const s = new Embroidery(seam(points), h.body.mesh.skeleton, GOLD_LAYER, { shadow: false });
+      s.shade.visible = false;
+      s.fly.value = 0.7;
+      this.seams.push(s);
+      this.group.add(s.group);
+    }
+    this.group.add(...this.strokes.map((s) => s.mesh));
+  }
+
+  private hide(e: Embroidery): Embroidery {
+    e.shade.visible = false;
+    e.thread.layers.set(GOLD_LAYER);
+    e.cloth.layers.set(GOLD_LAYER);
+    this.group.add(e.group);
+    return e;
+  }
+
+  private wave(b: Blow): void {
+    const w = [...this.waves].sort((a, c) => c.t - a.t)[0];
+    if (!w) return;
+    w.b = { ...b };
+    w.t = 0;
+    w.k = clamp(b.reach / 7, 0.5, 1.2);
+    w.e.clear();
+  }
+
+  private ripple(name: string, x: number, z: number, r: number): void {
+    const o = [...(this.ripples.get(name) ?? [])].sort((a, c) => c.t - a.t)[0];
+    if (!o) return;
+    o.t = 0;
+    o.r = r;
+    o.at.set(x, ground(x, z) + 0.03, z);
+    o.e.clear();
+  }
+
+  /** A star of thread where something that isn't there has hit somebody who thinks it is. */
+  private star(p: THREE.Vector3, colors: readonly Rgb[], n: number, size: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + hash(i + p.x) * 0.8;
+      const el = (hash(i * 3 + p.z) - 0.35) * 1.5;
+      const d = new V(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el));
+      const l = size * (0.7 + 0.7 * hash(i * 7 + p.x));
+      let t = 0;
+      this.floss.add({
+        width: 0.026,
+        color: colors[i % colors.length] as Rgb,
+        glow: 0.75,
+        loose: 0.06,
+        live: (s, dt) => {
+          t += dt;
+          const go = 1 - (1 - clamp(t / 0.24, 0, 1)) ** 3;
+          s.a.copy(p).addScaledVector(d, 0.08);
+          s.b.copy(p).addScaledVector(d, l);
+          s.b.y -= t * t * 1.6;
+          s.c.lerpVectors(s.a, s.b, 0.5);
+          s.c.y += 0.05;
+          s.head = go;
+          s.tail = smooth(clamp((t - 0.08) / 0.3, 0, 1));
+          s.loose = 0.06 + t;
+          return t < 0.4;
+        },
+      });
+    }
+  }
+
+  /** A wingbeat: a cone of pale threads rolling outwards. */
+  private gust(b: Blow): void {
+    const at = new V(b.x, b.y + 1.1, b.z);
+    for (let i = 0; i < 20; i++) {
+      const a = b.yaw + (hash(i * 3 + b.id) - 0.5) * 2 * b.spread;
+      const y = (hash(i * 5 + b.id) - 0.45) * 1.7;
+      const far = b.reach * (0.75 + 0.4 * hash(i * 7));
+      const curl = (hash(i * 11) - 0.5) * 0.9;
+      const long = 0.7 + 1.1 * hash(i * 13);
+      let t = -0.1 - 0.12 * hash(i);
+      this.floss.add({
+        width: 0.02,
+        color: THREAD.wings[i % 3] as Rgb,
+        glow: 0.28,
+        loose: 0.3,
+        head: 0,
+        live: (s, dt) => {
+          t += dt;
+          const u = clamp(t / 0.42, 0, 1);
+          const r = 0.7 + far * (1 - (1 - u) ** 1.7);
+          const put = (o: THREE.Vector3, back: number): void => {
+            const q = Math.max(0.5, r - back);
+            const w = a + curl * (q / far) ** 2;
+            o.set(at.x + Math.sin(w) * q, at.y + y * (0.4 + (0.6 * q) / far) + 0.22 * Math.sin(q * 2.2 + i), at.z + Math.cos(w) * q);
+          };
+          put(s.a, long);
+          put(s.b, 0);
+          put(s.c, long * 0.5);
+          s.head = t > 0 ? 1 : 0;
+          s.tail = smooth(clamp((t - 0.3) / 0.26, 0, 1));
+          return t < 0.6;
+        },
+      });
+    }
+  }
+
+  private chest(id: number): THREE.Vector3 {
+    const f = this.folk[id];
+    return f ? f.body.joint(BONE.chest, new V()) : new V();
+  }
+
+  event(world: World, e: SimEvent): void {
+    const P = this.puffs;
+    const hero = 'hero' in e && typeof e.hero === 'number' ? world.heroes[e.hero] : undefined;
+    const person = 'who' in e && typeof e.who === 'number' ? world.people.find((p) => p.id === e.who) : undefined;
+    switch (e.type) {
+      case 'clank':
+        if (hero) {
+          const a = this.heroes[hero.id];
+          const at = a ? a.tip : hero.pos;
+          this.rings.start(hero.pos.x, hero.pos.y, hero.pos.z, 11, 0.75);
+          P.ring(at.x, hero.pos.y, at.z, 9, 3.4, 0.11, { life: 0.5 });
+        }
+        break;
+      case 'hit': {
+        const c = COATS[e.who] ?? 'oatDark';
+        const p = this.chest(e.who);
+        const dx = p.x - (hero?.pos.x ?? p.x);
+        const dz = p.z - (hero?.pos.z ?? p.z);
+        const l = Math.hypot(dx, dz) || 1;
+        // Wool comes out of people when you hit them.
+        for (let i = 0; i < (e.heavy ? 9 : 6); i++) {
+          const s = 1.2 + 2.6 * hash(i * 3 + e.x);
+          P.puff(e.x, e.y, e.z, { v: [(dx / l) * s + (hash(i + 2) - 0.5) * 2.4, 0.6 + 1.6 * hash(i + 5), (dz / l) * s + (hash(i + 8) - 0.5) * 2.4], size: 0.06 + 0.07 * hash(i), life: 0.5, color: i % 3 ? c : 'oat', lighter: 1.3, fall: 2.4, drag: 2.2 });
+        }
+        if (e.heavy) P.ring(e.x, ground(e.x, e.z), e.z, 8, 2.8, 0.14);
+        break;
+      }
+      case 'raise':
+        break;
+      case 'hurt':
+        if (hero) {
+          this.flinch = 1;
+          for (let i = 0; i < 9; i++) {
+            const a = hash(i + hero.pos.x) * 6.28;
+            P.puff(hero.pos.x, hero.pos.y + 0.9 + 0.4 * hash(i + 3), hero.pos.z, { v: [Math.sin(a) * 2.4, 1 + hash(i) * 1.4, Math.cos(a) * 2.4], size: 0.08 + 0.06 * hash(i + 1), life: 0.6, color: i % 3 ? 'oat' : 'madderBright', lighter: 1.15, fall: 2.6, drag: 2 });
+          }
+        }
+        break;
+      case 'fall':
+        if (hero) P.ring(hero.pos.x, hero.pos.y, hero.pos.z, 10, 2.2, 0.18);
+        break;
+      case 'land':
+        if (hero && e.speed > 5) {
+          P.ring(hero.pos.x, hero.pos.y, hero.pos.z, e.speed > 10 ? 13 : 6, 1.2 + e.speed * 0.17, 0.08 + e.speed * 0.006);
+          if (hero.cry?.id === 'wings' && e.speed > 9) this.ripple('wings', hero.pos.x, hero.pos.z, 2.4);
+        }
+        break;
+      case 'dodge':
+        if (hero) for (let i = 0; i < 5; i++) P.puff(hero.pos.x, hero.pos.y + 0.08, hero.pos.z, { v: [-Math.sin(hero.aim) * 1.6 + (hash(i) - 0.5) * 1.5, 0.4, -Math.cos(hero.aim) * 1.6 + (hash(i + 4) - 0.5) * 1.5], size: 0.12, life: 0.5 });
+        break;
+      case 'jump':
+        if (hero) P.ring(hero.pos.x, hero.pos.y, hero.pos.z, e.big ? 12 : 4, e.big ? 3 : 1.1, e.big ? 0.17 : 0.08);
+        if (hero && e.big) this.ripple('wings', hero.pos.x, hero.pos.z, 2.2);
+        break;
+      case 'step':
+        if (e.who === 'hero') {
+          const h = world.heroes[e.id];
+          if (h && Math.hypot(h.vel.x, h.vel.z) > 4) P.puff(h.pos.x, h.pos.y + 0.05, h.pos.z, { v: [-h.vel.x * 0.12, 0.35, -h.vel.z * 0.12], size: 0.075, life: 0.42 });
+        }
+        break;
+      case 'thump':
+        if (person) P.ring(person.pos.x, person.pos.y, person.pos.z, 7, 1.9, 0.13);
+        break;
+      case 'rout':
+        if (person) P.ring(person.pos.x, person.pos.y, person.pos.z, 5, 1.6, 0.13, { r: 0.3 });
+        break;
+      case 'topple': {
+        const p = world.props.find((q) => q.id === e.prop);
+        if (p && p.shape !== 'sky') P.ring(p.x, p.y, p.z, 9, 2, 0.14, { color: 'stone' });
+        break;
+      }
+      case 'break': {
+        const s = PLACE.scythes;
+        for (let i = 0; i < 16; i++) P.puff(s.x + (hash(i) - 0.5) * 2, ground(s.x, s.z) + 0.5 + hash(i + 3), s.z + (hash(i + 5) - 0.5), { v: [(hash(i + 7) - 0.5) * 5, 2 + hash(i + 9) * 2, (hash(i + 11) - 0.5) * 5], size: 0.09, life: 0.8, color: i % 2 ? 'timberPale' : 'hay', fall: 5, drag: 1.4 });
+        break;
+      }
+      case 'slam':
+        P.ring(e.x, ground(e.x, e.z), e.z, 22, 5.2, 0.26, { r: 0.6, life: 0.8 });
+        this.ripple('giant', e.x, e.z, e.r * 1.25);
+        this.rings.start(e.x, ground(e.x, e.z), e.z, e.r * 2.2, 0.55);
+        break;
+      case 'power': {
+        const b = hero ? world.blows.findLast((q) => q.hero === hero.id) : undefined;
+        if (e.act === 'wave' && b) this.wave(b);
+        if (e.act === 'gust' && b) this.gust(b);
+        if (e.act === 'burst' && hero) this.star(new V(hero.pos.x, hero.pos.y + 1, hero.pos.z), THREAD.crows, 14, 1.3);
+        if (e.act === 'charge' && hero) P.ring(hero.pos.x, hero.pos.y, hero.pos.z, 8, 2.4, 0.16);
+        if (e.act === 'stoop' && hero) this.rings.start(hero.pos.x, hero.pos.y, hero.pos.z, 3, 0.4);
+        break;
+      }
+      case 'blow': {
+        const h = world.heroes.find((q) => q.cry);
+        if (person && h?.cry) this.star(this.chest(e.who), THREAD[h.cry.id], h.cry.id === 'giant' ? 10 : 7, h.cry.id === 'giant' ? 1.1 : 0.75);
+        break;
+      }
+      case 'jostle':
+        if (person) P.ring(person.pos.x, person.pos.y, person.pos.z, 4, 1.4, 0.09);
+        break;
+      case 'moth': {
+        const f = this.folk[e.who];
+        const from = f ? f.body.joint(BONE.jaw, new V()) : new V();
+        const g = world.gate;
+        const r = riverAt(0.2);
+        this.flight = {
+          t: 0,
+          legs: [
+            from.clone(),
+            from.clone().add(new V(0.4, 0.9, 0.3)),
+            from.clone().add(new V(-0.5, 1.7, -0.6)),
+            new V(g.x * 0.72, 3.1, g.z * 0.72),
+            new V(g.x, 3.4, g.z),
+            new V(g.x * 1.5, landY(g.x * 1.5, g.z * 1.5) + 4.5, g.z * 1.5),
+            new V(r.x, landY(r.x, r.z) + 9, r.z),
+          ],
+        };
+        break;
+      }
+      default:
+    }
+  }
+
+  /** `dt` is the world's time; `real` everybody else's. */
+  update(world: World, dt: number, real: number): void {
+    this.puffs.update(dt);
+    this.rings.update(real);
+    this.moths.update(real);
+    const at = new V();
+    const m = new THREE.Matrix4();
+    for (const w of this.waves) {
+      w.t += dt;
+      const b = w.b;
+      if (!b) continue;
+      const front = clamp((w.t - 0.09) * 15, 0, b.reach);
+      for (let i = 0; i < FRONT; i++) {
+        const a = b.yaw + b.spread * 0.94 * ((i / (FRONT - 1)) * 2 - 1) + 0.05 * Math.sin(w.t * 9 + i);
+        const r = 0.5 + front * (0.8 + 0.22 * hash(i + b.id));
+        const u = smooth(clamp(w.t / 0.26, 0, 1));
+        const s = w.k * (0.35 + 0.85 * u) * (0.85 + 0.4 * hash(i * 3 + b.id)) * (1 + 0.09 * Math.sin(w.t * 26 + i * 2));
+        const x = b.x + Math.sin(a) * r;
+        const z = b.z + Math.cos(a) * r;
+        w.rig.at(i).makeRotationY(a).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(ground(x, z), b.y - 0.4), z);
+      }
+      w.e.update(dt, w.t < 0.5 ? 1 : 0, 12, 1.9, 1.7);
+      if (w.t > 0.6 && !w.e.group.visible) w.b = null;
+    }
+    for (const list of this.ripples.values())
+      for (const o of list) {
+        o.t += dt;
+        if (o.t > 3) continue;
+        const u = 1 - (1 - clamp(o.t / 0.34, 0, 1)) ** 2.6;
+        const s = o.r * (0.25 + 0.85 * u);
+        o.rig.at(0).makeRotationY(o.at.x + u * 0.12).scale(at.set(s, 0.5 + s * 0.5, s)).setPosition(o.at.x, o.at.y, o.at.z);
+        o.e.update(dt, o.t < 0.3 ? 1 : 0, 9, 1.7);
+      }
+    this.heroes.forEach((a, i) => {
+      const h = world.heroes[i] as Hero | undefined;
+      const stroke = this.strokes[i];
+      if (!h || !stroke) return;
+      stroke.update(Math.max(dt, real * 0.5), a.swinging > 0 && h.freeze <= 0, a.neck, a.tip);
+      const s = this.seams[i];
+      if (s) {
+        s.update(real, h.stitches / 5 + (h.stitches >= 5 ? 0.02 : 0), 2, 6);
+        s.group.visible = s.group.visible && a.body.mesh.visible;
+      }
+      // Kicking up the field when there is a lot of her.
+      this.trail += dt;
+      if (h.state === 'charge' && this.trail > 0.045) {
+        this.trail = 0;
+        for (const q of [1, -1]) this.puffs.puff(h.pos.x + Math.cos(h.yaw) * 0.2 * q, h.pos.y + 0.08, h.pos.z - Math.sin(h.yaw) * 0.2 * q, { v: [-Math.sin(h.yaw) * 1.4, 0.7, -Math.cos(h.yaw) * 1.4], size: 0.17, life: 0.6 });
+      }
+    });
+    const h = world.heroes[0];
+    this.flinch = Math.max(0, this.flinch - real * 2.2);
+    const thin = h ? ([1.25, 0.72, 0.34, 0.1, 0, 0][h.stitches] ?? 0) : 0;
+    const want = h && (h.state === 'down' || h.stitches === 0) ? 1.35 : thin;
+    this.linen += (want + 0.35 * this.flinch - this.linen) * (1 - Math.exp(-real * (want > this.linen ? 7 : 2.4)));
+
+    const f = this.flight;
+    if (f) {
+      f.t += real;
+      // Slowly at first, so that everybody sees it; then it is gone, faster than any man can run.
+      const u = f.t < 2.2 ? (f.t / 2.2) * 2 : 2 + (1 - Math.exp(-(f.t - 2.2) * 0.34)) * 4.02;
+      const last = f.legs.length - 1;
+      const k = Math.min(last - 0.001, u);
+      const i = Math.floor(k);
+      const t = k - i;
+      const g = (j: number): THREE.Vector3 => f.legs[Math.max(0, Math.min(last, j))] as THREE.Vector3;
+      const c = (x0: number, x1: number, x2: number, x3: number): number => 0.5 * (2 * x1 + (x2 - x0) * t + (2 * x0 - 5 * x1 + 4 * x2 - x3) * t * t + (3 * x1 - x0 - 3 * x2 + x3) * t * t * t);
+      const p = new V(c(g(i - 1).x, g(i).x, g(i + 1).x, g(i + 2).x), c(g(i - 1).y, g(i).y, g(i + 1).y, g(i + 2).y), c(g(i - 1).z, g(i).z, g(i + 1).z, g(i + 2).z));
+      p.y += 0.12 * Math.sin(f.t * 5.3);
+      p.x += 0.14 * Math.sin(f.t * 3.1);
+      const own = this.moths.own[0] ?? { pos: p.clone(), yaw: 0, size: 0.17 };
+      const v = p.clone().sub(own.pos);
+      if (v.lengthSq() > 1e-7) own.yaw = Math.atan2(v.x, v.z);
+      own.pos.copy(p);
+      own.size = lerp(0.06, 0.17, clamp(f.t * 2, 0, 1)) * (1 + f.t * 0.06);
+      this.moths.own[0] = own;
+    }
+    void m;
+  }
+
+  /** Where the story has got to, if it is on its way. */
+  get story(): THREE.Vector3 | null {
+    return this.flight ? (this.moths.own[0]?.pos ?? null) : null;
+  }
+
+  clear(): void {
+    this.puffs.clear();
+    this.flight = null;
+    this.moths.own.fill(null);
+    for (const w of this.waves) {
+      w.e.clear();
+      w.b = null;
+    }
+    for (const l of this.ripples.values()) for (const o of l) o.e.clear();
+    for (const s of this.strokes) s.clear();
+    for (const s of this.seams) s.clear();
+    this.linen = 0;
+  }
+}

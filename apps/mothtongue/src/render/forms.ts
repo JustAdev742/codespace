@@ -246,15 +246,17 @@ export const spineOf = (pts: readonly P3[], face: P3): { spine: (v: number) => S
 
 // ------------------------------------------------------------------ fire
 
-export function flames(): Pattern {
-  const o = new Pattern();
+type Flame = (base: P3, dir: P3, l: number, w: number, curl: number, face: P3, hold: Hold, seed: number, start: number, coarse?: number) => void;
+
+/** Something that sews one flame on to a pattern. */
+function flameOn(o: Pattern): Flame {
   const pale = tint('goldPale', 1.15);
   const gold = tint('gold', 1.25);
   const orange = mixTint('gold', 'madderBright', 0.52, 1.3);
   const red = tint('madderBright', 1.05);
   const deep = tint('madder', 0.7);
   const cloth = mixTint('madderDeep', 'madder', 0.4, 0.55);
-  const flame = (base: P3, dir: P3, l: number, w: number, curl: number, face: P3, hold: Hold, seed: number, start: number): void => {
+  return (base, dir, l, w, curl, face, hold, seed, start, coarse = 1) => {
     const d = norm(dir);
     const side = norm(cross(d, face));
     // An S, with the tip turned over, the way fire is always sewn.
@@ -270,8 +272,8 @@ export function flames(): Pattern {
       ...s,
       wide: (v) => w * (0.5 + 0.5 * Math.sin(Math.min(1, v * 2.6 + 0.12) * Math.PI * 0.5)) * Math.pow(1 - v, 0.72) + 0.004,
       cup: 0.35,
-      gap: 0.0165,
-      len: 0.088,
+      gap: 0.0165 * coarse,
+      len: 0.088 * coarse,
       color: (u, v) => {
         const x = Math.abs(u) * 1.02 + v * 0.62 + 0.09 * Math.sin(v * 15 + seed);
         return x < 0.36 ? pale : x < 0.68 ? gold : x < 1.0 ? orange : red;
@@ -282,9 +284,49 @@ export function flames(): Pattern {
       hold: () => hold,
       flutter: (v) => 0.17 * v * v * Math.min(1.4, l),
       edge: deep,
-      edgeWidth: 0.026,
+      edgeWidth: 0.026 * coarse,
     });
   };
+}
+
+/** Clumps in the front of a wave of flame, one bone each, each facing +z. */
+export const FRONT = 11;
+
+export function flameFront(): Pattern {
+  const o = new Pattern();
+  const flame = flameOn(o);
+  for (let i = 0; i < FRONT; i++) {
+    const h = (k: number): number => hash(i * 5 + k);
+    flame([0, -0.04, 0], [(h(1) - 0.5) * 0.4, 1, 0.42], 1.12 + 0.3 * h(2), 0.24, i % 2 ? 1 : -1, [0.1, 0.3, 1], { a: i }, i, 0.02, 1.5);
+    flame([-0.2, -0.04, -0.06], [-0.34, 1, 0.24], 0.72 + 0.3 * h(3), 0.17, 1, [0.2, 0.3, 1], { a: i }, i + 4, 0.1, 1.5);
+    flame([0.2, -0.04, -0.06], [0.34, 1, 0.24], 0.7 + 0.3 * h(4), 0.17, -1, [-0.2, 0.3, 1], { a: i }, i + 9, 0.14, 1.5);
+  }
+  return o;
+}
+
+/** Rows of long stitches running outwards over the ground, one unit across. */
+export function ripple(colors: readonly Rgb[], glow: number): Pattern {
+  const o = new Pattern();
+  const rows = 5;
+  for (let j = 0; j < rows; j++) {
+    const r = 0.5 + (j / (rows - 1)) * 0.5;
+    const n = Math.round(26 + r * 26);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + (j & 1) * 0.5) / n) * Math.PI * 2;
+      const l = 0.13 + 0.09 * hash(i * 3 + j);
+      const x = Math.sin(a);
+      const z = Math.cos(a);
+      const c = colors[(j + (hash(i + j * 9) > 0.7 ? 1 : 0)) % colors.length] as Rgb;
+      const w = r + 0.03 * Math.sin(a * 9 + j);
+      o.stitch([x * w, 0.012 + 0.02 * hash(i + j), z * w], [x * l, 0.006, z * l], [0, 1, 0], 0.02 + 0.007 * hash(i + 4), c, glow, 0.92 * (j / rows) + 0.07 * hash(i * 7 + j), { a: 0 });
+    }
+  }
+  return o;
+}
+
+export function flames(): Pattern {
+  const o = new Pattern();
+  const flame = flameOn(o);
   // Great ones off the shoulders and the middle of the back.
   flame([0.03, 0.98, -0.27], [0.06, 1, -0.24], 2.15, 0.36, 1, [0, 0.25, 1], { a: BONE.chest }, 1, 0.02);
   flame([-0.2, 1.08, -0.22], [-0.36, 1, -0.2], 1.7, 0.29, -1, [0.3, 0.2, 1], { a: BONE.chest }, 2, 0.08);

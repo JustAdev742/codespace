@@ -58,11 +58,29 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
     show.animate(world, DT, 1);
   };
 
+  // ?do=strike@0.2,strike@0.5,run:0:1@1-2  presses things, so many seconds after the setting up is done.
+  const plan = (q.get('do') ?? '').split(',').filter(Boolean).map((s) => {
+    const [what = '', when = '0'] = s.split('@');
+    const [from = 0, to = from + 0.08] = when.split('-').map(Number);
+    return { what, from, to };
+  });
+  let began = Infinity;
+  const script = (t: number): Partial<Intent> => {
+    const out: Record<string, boolean | number> = {};
+    for (const p of plan) {
+      if (t < p.from || t >= p.to) continue;
+      const [key = '', x, y] = p.what.split(':');
+      if (key === 'run') Object.assign(out, { mx: Number(x ?? 0), my: Number(y ?? 1) });
+      else out[key] = true;
+    }
+    return out as Partial<Intent>;
+  };
+
   let hold = 0;
   const advance = (seconds: number, draw = true): string => {
     for (let i = 0; i < Math.round(seconds / DT); i++) {
       hold--;
-      once(bot ? bot.play(percept(world, h), DT) : { ...idle(eye.yaw), ring: hold > 0, glimpse: q.has('glimpse') });
+      once(bot ? bot.play(percept(world, h), DT) : { ...idle(eye.yaw), ring: hold > 0, glimpse: q.has('glimpse'), ...script(world.t - began) });
     }
     if (q.has('close')) {
       // A close-up: ?close=hero or a person's number, from this far away, this way round.
@@ -132,6 +150,8 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
   // ?press=1 rings as soon as somebody starts watching.
   advance(Number(q.get('t') ?? 0));
   if (q.has('press')) hold = 6;
+  began = world.t;
+  if (q.has('hurt')) h.stitches = Number(q.get('hurt'));
   if (q.has('yaw')) eye.yaw = Number(q.get('yaw'));
   if (q.has('pitch')) eye.pitch = Number(q.get('pitch'));
   const said = advance(DT);

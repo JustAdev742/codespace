@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { FolkActor, HeroActor } from '../render/act.ts';
 import { night, paint } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
+import { Fx } from '../render/fx.ts';
 import { Gold } from '../render/gold.ts';
 import { Hoop } from '../render/hoop.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
@@ -63,6 +64,7 @@ export class Show {
   readonly told: Told[] = [];
   readonly gold: Gold;
   readonly hoop: Hoop;
+  readonly fx: Fx;
   private readonly heroTrack: Track[] = [];
   private readonly folkTrack: Track[] = [];
   /** Draw calls and triangles in the last picture, shadows and all. */
@@ -92,7 +94,8 @@ export class Show {
     this.cam.layers.enable(GOLD_LAYER);
     this.gold = new Gold(this.folk, this.heroes);
     this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), clay));
-    this.scene.add(this.gold.group, this.hoop.group);
+    this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? []);
+    this.scene.add(this.gold.group, this.hoop.group, this.fx.group);
     this.gold.warm();
   }
 
@@ -111,6 +114,8 @@ export class Show {
       this.heroes[i]?.body.reset();
     });
     this.folk.forEach((f) => f.body.reset());
+    this.gold.clear();
+    this.fx.clear();
   }
 
   /** Called after every step of the simulation. */
@@ -131,6 +136,7 @@ export class Show {
     this.set.on(e);
     world.heroes.forEach((h, i) => this.told[i]?.event(world, h, e));
     this.gold.event(world, e);
+    this.fx.event(world, e);
     if (e.type === 'cry') this.hoop.burst();
     if (e.type === 'say') {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
@@ -207,7 +213,9 @@ export class Show {
     const h = world.heroes[0];
     this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
     this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
+    this.fx.update(world, slow, dt);
     this.gold.update(world, slow, dt, this.cam.position);
+    this.print.uniforms.uLinen.value = this.fx.linen;
   }
 
   /** Somebody standing between the camera and her gets holes in them. */
