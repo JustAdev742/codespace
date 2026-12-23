@@ -6,6 +6,7 @@
 // bracing. Karts get a tube frame. Sections and strengths scale with the mass of the car, the way
 // a real one is designed around the same 56 km/h barrier test.
 #include "framekit.h"
+#include "reader.h"
 #include <cstring>
 
 namespace sh {
@@ -35,6 +36,10 @@ struct Framer : FrameKit {
     int en = node({xe, 0, c + 0.32f}, me, kNodeEngine, kShell, re, me * 0.028f); m.engineNode = en;
     int rad = node({xf - 0.27f, 0, zb + 0.06f}, 11, kNodeRadiator, kShell, 0.07f, 0.5f); m.radiatorNode = rad;
 
+    names({{fb, "frontBumper"}, {fc, "frontBumperMiddle"}, {r0, "frontRail1"}, {r1, "frontRail2"}, {r2, "frontRail3"}, {r3, "frontRail4"}, {tw, "frontTower"}, {u0, "wing"}, {ab, "frontPillarBase"}, {rf, "roofFront"}, {bt, "roofMiddle"}, {rr, "roofRear"},
+           {bm, "middlePillar"}, {cb, "rearPillarBase"}, {sf, "sillFront"}, {sb, "sillMiddle"}, {sr, "sillRear"}, {q1, "rearRail1"}, {q2, "rearRail2"}, {q3, "rearRail3"}, {qt, "rearTower"}, {tt, "rearCorner"}, {rb, "rearBumper"}, {rc, "rearBumperMiddle"},
+           {f1, "tunnel"}, {f2, "rearSeat"}, {fw, "dash"}, {en, "engine"}, {rad, "radiator"}});
+
     // ---- members
     const Sec rail = boxSec(0.120f, 0.070f, 0.0023f * st), railM = boxSec(0.120f, 0.070f, 0.0023f * st), railB = boxSec(0.120f, 0.080f, 0.0018f * st), can = boxSec(0.10f, 0.070f, 0.0020f * st), railR = boxSec(0.10f, 0.06f, 0.0017f * st), sill = boxSec(0.13f, 0.085f, 0.0017f * st), pillar = boxSec(0.075f, 0.065f, 0.0016f * st), roofS = boxSec(0.07f, 0.055f, 0.0013f * st), cross = boxSec(0.08f, 0.06f, 0.0013f * st), upper = boxSec(0.08f, 0.06f, 0.0014f * st), tunnel = boxSec(0.16f, 0.16f, 0.0014f * st), tower = boxSec(0.10f, 0.12f, 0.0014f * st), bbeam = boxSec(0.10f, 0.045f, 0.0020f * st);
     const float mild = 260e6f, hss = 380e6f, uhss = 700e6f;
@@ -49,7 +54,7 @@ struct Framer : FrameKit {
     beam(sf, f1, cross, hss); beam(sf + 1, f1, cross, hss); beam(sb, f1, cross, hss); beam(sb + 1, f1, cross, hss); beam(f1, f2, tunnel, mild); beam(sr, f2, cross, hss); beam(sr + 1, f2, cross, hss); beam(f2, q1, cross, mild); beam(f2, q1 + 1, cross, mild); beam(sb, f2, cross, mild); beam(sb + 1, f2, cross, mild);
     beads(fb, r0); beads(r0, r1); beads(r1, r2); beads(tw, u0); beads(rb, q3); beads(q2, q3); beads(q1, q2);
     // ---- tow bar: a cross tube between the ends of the rear rails, so that a trailer pulls on both alike
-    if (s.hitch.type) { const Sec bar = boxSec(0.06f, 0.06f, 0.005f); const int h = node({xr + 0.24f, 0, zb - 0.03f}, 7); beam(h, q3, bar, hss); beam(h, q3 + 1, bar, hss); }
+    if (s.hitch.type) { const Sec bar = boxSec(0.06f, 0.06f, 0.005f); const int h = node({xr + 0.24f, 0, zb - 0.03f}, 7); name(h, "towBar"); beam(h, q3, bar, hss); beam(h, q3 + 1, bar, hss); }
     // ---- sheet metal as shear bracing
     const float sheet = 0.0007f * st;
     brace(sf, f2, 0.4f, sheet); brace(sf + 1, f2, 0.4f, sheet); brace(rf, bt + 1, 0.35f, sheet); brace(rf + 1, bt, 0.35f, sheet); brace(bt, rr + 1, 0.35f, sheet); brace(bt + 1, rr, 0.35f, sheet); brace(ab, r3 + 1, 0.35f, sheet); brace(ab + 1, r3, 0.35f, sheet); brace(cb, sr + 1, 0.30f, sheet); brace(cb + 1, sr, 0.30f, sheet); braces(qt, sr, 0.30f, sheet); braces(tt, q2, 0.20f, sheet);
@@ -64,21 +69,21 @@ struct Framer : FrameKit {
     const Sec skinB = boxSec(0.022f, 0.30f, 0.0008f); auto cap = [&](float x) { return belt(x) + 0.045f; };
     float x0 = xf - 0.20f, x2 = b.xCowl + 0.12f, x1 = 0.52f * (x0 + x2), yh = 0.52f * W;
     int h0 = pair(x0, yh, cap(x0) - 0.015f, 2.6f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f), h1 = pair(x1, yh, cap(x1) + 0.012f, 3.4f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.12f), h2 = pair(x2, yh, cap(x2) - 0.01f, 3.0f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f);
-    sides(h0, h1, skinB, 170e6f); sides(h1, h2, skinB, 170e6f); beam(h0, h0 + 1, skinB, 170e6f); beam(h1, h1 + 1, skinB, 170e6f); beam(h2, h2 + 1, skinB, 170e6f); brace(h0, h1 + 1, 0.15f, sheet); brace(h0 + 1, h1, 0.15f, sheet); brace(h1, h2 + 1, 0.15f, sheet); brace(h1 + 1, h2, 0.15f, sheet);
+    names({{h0, "bonnetFront"}, {h1, "bonnetMiddle"}, {h2, "bonnetRear"}}); sides(h0, h1, skinB, 170e6f); sides(h1, h2, skinB, 170e6f); beam(h0, h0 + 1, skinB, 170e6f); beam(h1, h1 + 1, skinB, 170e6f); beam(h2, h2 + 1, skinB, 170e6f); brace(h0, h1 + 1, 0.15f, sheet); brace(h0 + 1, h1, 0.15f, sheet); brace(h1, h2 + 1, 0.15f, sheet); brace(h1 + 1, h2, 0.15f, sheet);
     for (int sd = 0; sd < 2; ++sd) { BeamDef& d = joint(h2 + sd, ab + sd, kHinge, 2.5e6f, 900, 13e3f); d.up = {0, 0, 1}; releaseA_y(d.k); joint(h0 + sd, u0 + sd, kLatch, 2e6f, 250, 9e3f); }
     // ---- boot lid or tailgate
     if (!truck) {
       float z1 = belt(xr) - 0.04f, z0 = b.tall ? H - 0.13f : belt(b.xDeck) + 0.02f, xa = b.tall ? b.xHeadR - 0.02f : b.xDeck - 0.10f, xz = xr + 0.09f; int g0 = pair(xa, 0.50f * W, z0, 3.2f, kNodePanel, kBoot, kBoot, 0.02f, 0.12f), g1 = pair(xz, 0.50f * W, z1, 3.8f, kNodePanel, kBoot, kBoot, 0.02f, 0.12f);
-      sides(g0, g1, skinB, 170e6f, {1, 0, 0.3f}); beam(g0, g0 + 1, skinB, 170e6f); beam(g1, g1 + 1, skinB, 170e6f); brace(g0, g1 + 1, 0.3f, sheet); brace(g0 + 1, g1, 0.3f, sheet);
+      names({{g0, "bootTop"}, {g1, "bootBottom"}}); sides(g0, g1, skinB, 170e6f, {1, 0, 0.3f}); beam(g0, g0 + 1, skinB, 170e6f); beam(g1, g1 + 1, skinB, 170e6f); brace(g0, g1 + 1, 0.3f, sheet); brace(g0 + 1, g1, 0.3f, sheet);
       for (int sd = 0; sd < 2; ++sd) { joint(g0 + sd, (b.tall ? rr : cb) + sd, kHinge, 2e6f, 500, 12e3f); joint(g1 + sd, tt + sd, kLatch, 2e6f, 200, 9e3f); }
-    } else { int g1 = pair(xr + 0.05f, 0.66f * W, belt(xr) - 0.18f, 9, kNodePanel, kBoot, kBoot, 0.02f, 0.5f); beam(g1, g1 + 1, boxSec(0.35f, 0.04f, 0.0008f), 200e6f); for (int sd = 0; sd < 2; ++sd) { joint(g1 + sd, q3 + sd, kHinge, 2e6f, 300, 14e3f); joint(g1 + sd, tt + sd, kLatch, 2e6f, 200, 9e3f); } }
+    } else { int g1 = pair(xr + 0.05f, 0.66f * W, belt(xr) - 0.18f, 9, kNodePanel, kBoot, kBoot, 0.02f, 0.5f); name(g1, "tailgate"); beam(g1, g1 + 1, boxSec(0.35f, 0.04f, 0.0008f), 200e6f); for (int sd = 0; sd < 2; ++sd) { joint(g1 + sd, q3 + sd, kHinge, 2e6f, 300, 14e3f); joint(g1 + sd, tt + sd, kLatch, 2e6f, 200, 9e3f); } }
     // ---- doors: the front node sits on the hinge line between the two ends of its pillar, so that opening the door only
     // twists the two hinge elements. They turn against a little friction. The rear node is held by the latch.
     const Sec doorS = boxSec(0.22f, 0.04f, 0.0012f);
     int nd = b.doors == 4 ? 2 : 1, post[3][2] = {{sf, ab}, {sb, bm}, {sr, cb}}, front[2] = {kDoorFL, kDoorRL};
     for (int d = 0; d < nd; ++d) {
       v3 hinge = lerp(F.nodes[post[d][0]].x, F.nodes[post[d][1]].x, 0.55f); float xz = b.door[d + 1] + 0.05f, za = 0.5f * (c + 0.07f + belt(xz)) + 0.04f; int p = front[d];
-      int d0 = pair(hinge.x, hinge.y, hinge.z, 11, kNodePanel, p, p + 1, 0.03f, 0.45f), d1 = pair(xz, W - 0.045f, za, 11, kNodePanel, p, p + 1, 0.03f, 0.45f); sides(d0, d1, doorS, 420e6f);
+      int d0 = pair(hinge.x, hinge.y, hinge.z, 11, kNodePanel, p, p + 1, 0.03f, 0.45f), d1 = pair(xz, W - 0.045f, za, 11, kNodePanel, p, p + 1, 0.03f, 0.45f); names({{d0, d ? "rearDoorHinge" : "frontDoorHinge"}, {d1, d ? "rearDoorLatch" : "frontDoorLatch"}}); sides(d0, d1, doorS, 420e6f);
       for (int sd = 0; sd < 2; ++sd) for (int q = 0; q < 2; ++q) {
         BeamDef& j = joint(d0 + sd, post[d][q] + sd, kHinge, 4e6f, 1200, 17e3f); j.k.t = 150; j.T = 12;
         joint(d1 + sd, post[d + 1][q] + sd, kLatch, 3e6f, 350, 11e3f);
@@ -91,6 +96,7 @@ struct Framer : FrameKit {
     float W = b.W * 0.62f, z = s.clearance + 0.03f, xf = b.xf - 0.06f, xr = b.xr + 0.06f, wb = s.wheelbase; const Sec tb = tubeSec(0.032f, 0.002f); const float sy = 450e6f;
     int a = pair(xf, W * 0.75f, z, 2, kNodeBumper, kBumperF, kBumperF, 0.03f), c = pair(0, W * 0.72f, z, 3, kNodeBody, kShell, kShell, 0.03f), d = pair(-0.5f * wb, W, z, 3, kNodeBody, kShell, kShell, 0.03f), e = pair(-wb, W, z, 4, kNodeBody, kShell, kShell, 0.03f), f = pair(xr, W * 0.9f, z + 0.02f, 2, kNodeBumper, kBumperR, kBumperR, 0.03f);
     int seat = node({-0.62f * wb, 0, z + 0.30f}, minf(75.0f, 0.5f * m.mass), kNodeBody, kShell, 0.18f, 4.0f), en = node({-0.80f * wb, -W * 1.05f, z + 0.10f}, minf(22.0f, 0.2f * m.mass), kNodeEngine, kShell, 0.10f, 0.2f); F.anchor = seat; m.engineNode = en;
+    names({{a, "frontBumper"}, {c, "frontRail"}, {d, "middleRail"}, {e, "rearRail"}, {f, "rearBumper"}, {seat, "seat"}, {en, "engine"}});
     sides(a, c, tb, sy); sides(c, d, tb, sy); sides(d, e, tb, sy); sides(e, f, tb, sy); beam(a, a + 1, tb, sy); beam(c, c + 1, tb, sy); beam(d, d + 1, tb, sy); beam(e, e + 1, tb, sy); beam(f, f + 1, tb, sy);
     for (int i : {d, d + 1, e, e + 1}) beam(seat, i, tb, sy); joint(en, d + 1, kMount, 1e6f, 500, 9e3f); joint(en, e + 1, kMount, 1e6f, 500, 9e3f);
   }
@@ -234,12 +240,13 @@ struct Framer : FrameKit {
 };
 }  // namespace
 
-void generateFrame(const Spec& s, Model& m) {
+bool generateFrame(const Spec& s, Model& m, ErrorList& e) {
   Framer f(s, m);
   if (s.style == kKartBody) f.tubes(); else if (s.style == kBuggy) cageFrame(f); else if (s.style == kMotorcycle) bikeFrame(f); else if (s.style == kTruck || s.style == kBus || s.style == kTrailer) ladderFrame(f); else f.unibody();
+  Overrides(s, m).frame(f); if (e.count) return false;
   f.masses(); f.mounts(); m.frame.finish(); f.stiffness(); f.wheelPairs();
   BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body); f.panes(body); f.shafts();
-  Vehicle probe(m.al); probe.m = &m; m.air = probe.airLoad(false);
+  Vehicle probe(m.al); probe.m = &m; m.air = probe.airLoad(false); return true;
 }
 
 }  // namespace sh

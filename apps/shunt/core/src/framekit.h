@@ -2,6 +2,7 @@
 // for cars (frame.cpp) and for trucks, buses, trailers, buggies and motorcycles (frame_heavy.cpp).
 #pragma once
 #include "body.h"
+#include <initializer_list>
 
 namespace sh {
 
@@ -24,6 +25,10 @@ struct FrameKit {
 
   int node(v3 x, float w, int kind = kNodeBody, int panel = kShell, float r = 0.06f, float J = -1) { NodeDef d; d.x = x; d.m = w; d.kind = (int16_t)kind; d.panel = (int16_t)panel; d.r = r; d.J = J; d.own = kind == kNodeEngine || kind == kNodeRadiator; F.nodes.push(d); return F.nodes.n - 1; }
   int pair(float x, float y, float z, float w, int kind = kNodeBody, int panelL = kShell, int panelR = kShell, float r = 0.06f, float J = -1) { int i = node({x, y, z}, w, kind, panelL, r, J); node({x, -y, z}, w, kind, panelR, r, J); return i; }
+
+  // What a node is called in the "overrides" of a vehicle file. Both nodes of a pair share the name.
+  void name(int i, const char* n, int number = 0) { NodeDef& d = F.nodes[i]; d.name = n; d.number = (int16_t)number; if (d.x.y > 0 && i + 1 < F.nodes.n && F.nodes[i + 1].x.y == -d.x.y) { F.nodes[i + 1].name = n; F.nodes[i + 1].number = (int16_t)number; } }
+  struct Named { int i; const char* n; }; void names(std::initializer_list<Named> l) { for (const Named& q : l) name(q.i, q.n); }
 
   // Structural member. sy: yield strength [Pa]; E: Young's modulus.
   BeamDef& beam(int a, int c, const Sec& q, float sy, v3 up = {0, 0, 1}, float E = 210e9f) {

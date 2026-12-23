@@ -10,6 +10,7 @@ mkdirSync(join(here, 'dist'), { recursive: true });
 for (const f of ['shunt.mjs', 'shunt.wasm']) copyFileSync(join(wasm, f), join(here, 'dist', f));
 for (const f of ['shunt-mt.mjs', 'shunt-mt.wasm']) if (existsSync(join(here, '../build/web-mt', f))) copyFileSync(join(here, '../build/web-mt', f), join(here, 'dist', f));
 cpSync(join(here, '../vehicles'), join(here, 'vehicles'), { recursive: true });
+cpSync(join(here, '../schema'), join(here, 'schema'), { recursive: true });
 await build({ entryPoints: [join(here, 'src/index.ts')], outfile: join(here, 'dist/index.js'), bundle: true, format: 'esm', target: 'es2022', external: ['./shunt.mjs', './shunt-mt.mjs'], sourcemap: true });
 const tsc = join(dirname(createRequire(import.meta.url).resolve('typescript')), 'tsc.js');
 execFileSync(process.execPath, [tsc, '-p', here], { stdio: 'inherit' });

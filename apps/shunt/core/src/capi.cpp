@@ -4,6 +4,7 @@
 #include <cstdio>
 #include "sim.h"
 #include "fit.h"
+#include "reader.h"
 
 namespace sh { int membersOf(const Vehicle& v, sh_member* out, int capacity); }      // members.cpp
 using namespace sh;
@@ -97,13 +98,18 @@ void sh_world_take_body_impulse(sh_world* w, int id, float i[3], float a[3]) {
 
 sh_vehicle_type* sh_vehicle_type_create(sh_world* w, const char* json, size_t len, char* errors, size_t cap) {
   char local[4096]; if (!errors || cap < 2) { errors = local; cap = sizeof local; }
-  errors[0] = 0; ErrorList e{errors, (int)cap}; Spec s;
-  if (!parseSpec(w->al, json, len, s, e)) return nullptr;
+  errors[0] = 0; ErrorList e{errors, (int)cap}; Spec s; Doc doc(w->al);
+  if (!parseSpec(w->al, json, len, s, e, &doc)) return nullptr;
   sh_vehicle_type* t = create<sh_vehicle_type>(w->al, w->al); t->style = s.style;
   if (!generateModel(s, t->model, e)) { destroy(w->al, t); return nullptr; }
   generateBody(s, t->model, t->body);
   for (int i = 0; i < t->model.wheels.n; ++i) { int k = t->model.wheels[i].tire; if (!t->wheel[k]) { t->wheel[k] = create<BodyMesh>(w->al, &t->al); generateWheel(s, t->model.tires[k], t->model.wheels[i].axle, *t->wheel[k]); } }
   return t;
+}
+size_t sh_vehicle_describe(sh_world* w, const char* json, size_t len, char* out, size_t size, char* errors, size_t cap) {
+  char local[4096]; if (!errors || cap < 2) { errors = local; cap = sizeof local; }
+  errors[0] = 0; if (out && size) out[0] = 0; ErrorList e{errors, (int)cap}; Spec s; Doc doc(w->al); doc.write = true; doc.out = out; doc.cap = out ? size : 0; Model* m = create<Model>(w->al, w->al);
+  const bool ok = parseSpec(w->al, json, len, s, e, &doc) && generateModel(s, *m, e); destroy(w->al, m); return ok ? doc.len : 0;
 }
 void sh_vehicle_type_destroy(sh_world* w, sh_vehicle_type* t) { if (t) destroy(w->al, t); }
 

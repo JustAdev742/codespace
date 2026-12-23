@@ -3,6 +3,18 @@
 
 namespace sh {
 namespace {
+// Decimal digits with a power-of-ten scale; exact for the short numbers people write.
+bool readNumber(const char*& s, const char* e, double& v) {
+  bool neg = false; if (*s == '-') { neg = true; ++s; } else if (*s == '+') ++s;
+  double m = 0; int ex = 0, dig = 0;
+  while (s < e && *s >= '0' && *s <= '9') { m = m * 10 + (*s++ - '0'); ++dig; }
+  if (s < e && *s == '.') { ++s; while (s < e && *s >= '0' && *s <= '9') { if (dig < 17) { m = m * 10 + (*s - '0'); --ex; } ++s; ++dig; } }
+  if (!dig) return false;
+  if (s < e && (*s == 'e' || *s == 'E')) { ++s; bool en = false; if (s < e && (*s == '-' || *s == '+')) en = *s++ == '-'; int x = 0; while (s < e && *s >= '0' && *s <= '9') x = x * 10 + (*s++ - '0'); ex += en ? -x : x; }
+  double p = 1, b = 10; int a = ex < 0 ? -ex : ex; if (a > 300) a = 300;
+  while (a) { if (a & 1) p *= b; b *= b; a >>= 1; }
+  v = ex < 0 ? m / p : m * p; if (neg) v = -v; return true;
+}
 struct P {
   Json& j; const char *s, *e; int line = 1; int depth = 0;
   bool fail(const char* m) { if (!j.err[0]) std::snprintf(j.err, sizeof j.err, "line %d: %s", line, m); return false; }
@@ -27,18 +39,7 @@ struct P {
     if (s >= e) return fail("string is not closed");
     ++s; j.text.push('\0'); return true;
   }
-  bool number(double& v) {
-    // Decimal digits with a power-of-ten scale; exact for the short numbers people write.
-    bool neg = false; if (*s == '-') { neg = true; ++s; } else if (*s == '+') ++s;
-    double m = 0; int ex = 0, dig = 0;
-    while (s < e && *s >= '0' && *s <= '9') { m = m * 10 + (*s++ - '0'); ++dig; }
-    if (s < e && *s == '.') { ++s; while (s < e && *s >= '0' && *s <= '9') { if (dig < 17) { m = m * 10 + (*s - '0'); --ex; } ++s; ++dig; } }
-    if (!dig) return fail("expected a number");
-    if (s < e && (*s == 'e' || *s == 'E')) { ++s; bool en = false; if (s < e && (*s == '-' || *s == '+')) en = *s++ == '-'; int x = 0; while (s < e && *s >= '0' && *s <= '9') x = x * 10 + (*s++ - '0'); ex += en ? -x : x; }
-    double p = 1, b = 10; int a = ex < 0 ? -ex : ex; if (a > 300) a = 300;
-    while (a) { if (a & 1) p *= b; b *= b; a >>= 1; }
-    v = ex < 0 ? m / p : m * p; if (neg) v = -v; return true;
-  }
+  bool number(double& v) { return readNumber(s, e, v) || fail("expected a number"); }
   int value() {
     ws(); if (s >= e) { fail("file ends too early"); return -1; }
     if (++depth > 32) { fail("nested too deeply"); return -1; }
@@ -74,6 +75,7 @@ bool Json::parse(const char* s, size_t len) {
   p.ws(); if (p.s < p.e) return p.fail("unexpected text after the end");
   return true;
 }
+bool Json::number(const char* t, double& v) { const char* e = t + std::strlen(t); return readNumber(t, e, v) && t == e; }
 int Json::find(int obj, const char* key) const {
   if (obj < 0 || n[obj].type != kObject) return -1;
   for (int c = n[obj].child; c >= 0; c = n[c].next) if (!std::strcmp(str(n[c].key), key)) return c;

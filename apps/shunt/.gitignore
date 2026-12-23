@@ -4,3 +4,4 @@ dist/
 *.log
 results/
 js/vehicles/
+js/schema/

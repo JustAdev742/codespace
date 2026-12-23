@@ -40,6 +40,10 @@ Shape shapeFor(const Spec& s) {
     default: h.xCowl = -0.17f * wb; h.xHeadF = -0.46f * wb; h.xHeadR = -0.86f * wb; h.xDeck = -1.12f * wb; h.door[0] = -0.17f * wb; h.door[1] = -0.505f * wb; h.door[2] = -0.825f * wb;
       q.add(h.xf, z(0.43f)); q.add(h.xCowl, z(0.63f)); q.add(-0.6f * wb, z(0.655f)); q.add(-1.05f * wb, z(0.69f)); q.add(h.xr, z(0.705f));
   }
+  if (const BodySpec& b = s.body; b.set) {
+    h.xCowl = b.cowl; h.xHeadF = b.roofFront; h.xHeadR = b.roofRear; h.xDeck = b.deck; h.wBelt = b.beltWidth; h.wRoof = b.roofWidth; h.doors = b.cuts > 2 ? 4 : 2; for (int i = 0; i < b.cuts; ++i) h.door[i] = b.door[i];
+    q.n = 0; for (int i = 0; i < b.belts; ++i) q.add(b.belt[i][0], b.belt[i][1]);
+  }
   return h;
 }
 
@@ -410,6 +414,10 @@ void finish(BodyMesh& m) {
 void BodyMesh::begin(const char* name, int panel, int mat) { BodyPart p{}; std::snprintf(p.name, sizeof p.name, "%s", name); p.panel = panel; p.material = mat; p.v0 = pos.n; p.i0 = idx.n; part.push(p); }
 void finishBody(BodyMesh& m) { finish(m); }
 
+void bodyDefaults(Spec& s) {
+  s.body.set = 0; const Shape h = shapeFor(s); BodySpec& b = s.body; b = {1, h.xCowl, h.xHeadF, h.xHeadR, h.xDeck, h.wBelt, h.wRoof, {}, {}, h.doors == 4 ? 3 : 2, h.shoulder.n};
+  for (int i = 0; i < 4; ++i) b.door[i] = h.door[i]; for (int i = 0; i < b.belts; ++i) { b.belt[i][0] = h.shoulder.x[i]; b.belt[i][1] = h.shoulder.y[i]; }
+}
 BodyLines bodyLines(const Spec& s) {
   Shape h = shapeFor(s); BodyLines b{}; b.xf = h.xf; b.xr = h.xr; b.W = h.W; b.H = h.H; b.c = h.c; b.xCowl = h.xCowl; b.xHeadF = h.xHeadF; b.xHeadR = h.xHeadR; b.xDeck = h.xDeck; b.wBelt = h.wBelt; b.wRoof = h.wRoof;
   for (int i = 0; i < 4; ++i) b.door[i] = h.door[i];

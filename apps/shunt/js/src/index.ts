@@ -210,6 +210,15 @@ export class World {
     if (id < 0) throw new Error('addVehicle: the world is full; raise maxVehicles');
     const v = new Vehicle(this, id, type, this.readInfo(type)); if (o.device) v.controls.device = o.device; this.vehicles.push(v); this.refresh(); return v;
   }
+  /**
+   * The vehicle file with every value filled in: defaults, and under "overrides" everything the engine generated (hardpoints, bushings,
+   * tire and engine parameters, the crash structure). Copy what you want to change into your own file.
+   */
+  describe(file: string | object): string {
+    const b = enc.encode(typeof file === 'string' ? file : JSON.stringify(file)), p = this.m._malloc(b.length + 1), err = this.at(8); this.m.HEAPU8.set(b, p);
+    const n = this.m._sh_vehicle_describe(this.ptr, p, b.length, 0, 0, err, 4096); if (!n) { this.m._free(p); throw new VehicleFileError(this.cstr(err).trim().split('\n')); }
+    const o = this.m._malloc(n + 1); this.m._sh_vehicle_describe(this.ptr, p, b.length, o, n + 1, err, 4096); const text = this.cstr(o); this.m._free(o); this.m._free(p); return text;
+  }
   /** Advances by any frame time and refreshes every vehicle's state. Returns the fixed steps taken. */
   step(seconds: number): number { for (const v of this.vehicles) v.send(); const n = this.m._sh_world_step(this.ptr, seconds); this.refresh(); return n; }
   /** Advances an exact number of fixed steps (for tests and replays). */

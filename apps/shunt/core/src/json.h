@@ -15,6 +15,7 @@ struct Json {
   bool parse(const char* s, size_t len);
   const char* str(int off) const { return off < 0 ? "" : &text[off]; }
   int find(int obj, const char* key) const;   // child index or -1
+  static bool number(const char* text, double& v);   // reads text the way parse() does
 };
 // Edit distance for "did you mean" hints.
 int editDistance(const char* a, const char* b);

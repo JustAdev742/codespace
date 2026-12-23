@@ -1,7 +1,7 @@
 // Loads a vehicle file and drives it through standard road tests.
 #pragma once
 #include "tire_rig.h"
-#include "../core/src/spec.h"
+#include "../core/src/reader.h"
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -17,11 +17,11 @@ struct CarRig {
   explicit CarRig(const std::string& name, float hz = 400, int surface = kAsphalt, float grade = 0, bool bicycleSetup = false) : dt(1 / hz) {
     std::ifstream f(name.find('{') == std::string::npos ? std::string(SHUNT_ROOT) + "/vehicles/" + name + ".json" : ""); std::stringstream ss; ss << f.rdbuf();
     std::string js = name.find('{') == std::string::npos ? ss.str() : name; char buf[4096] = ""; ErrorList e{buf, sizeof buf};
-    ok = parseSpec(al, js.c_str(), js.size(), spec, e);
+    Doc doc(al); ok = parseSpec(al, js.c_str(), js.size(), spec, e, &doc);
     // The bicycle model has no toe, camber or limited-slip differential, so a car that is
     // compared with it is built without them.
     if (bicycleSetup) { spec.diffF = spec.diffR = 0; for (AxleSpec& a : spec.axle) a.toe = a.camber = 0; }
-    ok = ok && generateModel(spec, m, e); error = buf;
+    ok = ok && generateModel(spec, m, e); error = buf; spec.doc = nullptr;
     if (!ok) { std::fprintf(stderr, "%s: %s\n", name.c_str(), buf); return; }
     if (surface >= 0) addPlane(w, 6000, surface, grade);
     car.init(&m);

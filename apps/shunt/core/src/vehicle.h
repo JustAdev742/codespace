@@ -24,24 +24,27 @@ namespace sh {
 // A point fixed to a body: -1 is the main chassis, 0.. are wheel carriers.
 struct Attach { int32_t body = -1; v3 r; int32_t node = -1; };   // r: model coordinates for the chassis, carrier-relative otherwise; node: structure node that holds a chassis point
 
+struct PartName { const char* name = ""; int16_t axle = 0, side = 0; };   // as in the "overrides" of a vehicle file; side: 1 left, -1 right, 0 middle
 struct LinkDef {            // rod with a bushing at each end; carries axial load only
   Attach a, b;
   float k = 2e7f, c = 2e4f;
   float yield = 6e4f;       // buckles or stretches permanently above this [N]
   float breakStrain = 0.12f;// relative length change at which it snaps
   int32_t rack = -1;        // steered axle whose rack moves end a, -1 none
-  int32_t corner = -1;
+  int32_t corner = -1; PartName part;
 };
 struct SliderDef {          // point `a` must stay on an axis fixed in body b (strut, fork)
   Attach a; int32_t body; v3 p, axis; // axis point and direction, carrier-relative
   float k = 1.2e7f, c = 1.5e4f; int32_t corner = -1;
   float yield = 5e4f, room = 0.09f;   // sideways force that bends the strut [N], and how far it can bend before it breaks [m]
+  PartName part;
 };
 struct BushDef {            // elastic joint: three translational springs, optional rotational
   Attach a, b; v3 k, c;     // chassis axes [N/m], [N s/m]
   v3 kr, cr;                // [N m/rad], [N m s/rad]
   int32_t corner = -1;
   float yield = 6e4f, yieldTurn = 6e3f, room = 0.05f, roomTurn = 0.45f;   // force [N] and moment [N m] at which its bracket gives way; displacement [m] and angle that tear it
+  PartName part;
 };
 struct StrutDef {           // spring, damper and stops on one axis
   Attach a, b;
@@ -54,8 +57,9 @@ struct StrutDef {           // spring, damper and stops on one axis
   float laden = 0;          // an air spring raises its seat by this much for the full load on the hitch [m]
   int32_t corner = -1;
   int32_t air = -1;         // axle whose air springs keep the ride height, -1 for steel springs
+  PartName part;
 };
-struct ArbDef { Attach aL, aR, bL, bR; float k = 20e3f; int32_t axle = 0; };  // anti-roll bar, rate at the wheel links [N/m]
+struct ArbDef { Attach aL, aR, bL, bR; float k = 20e3f; int32_t axle = 0; PartName part; };  // anti-roll bar, rate at the wheel links [N/m]
 struct CarrierDef {
   v3 x; float mass = 45; v3 inertia{1, 1, 1};   // includes wheel (inertia about the axle: non-rotating parts only)
 };
@@ -70,7 +74,7 @@ struct WheelDef {
   v3 pin{0, 0, 1};          // axis it steers about with steerRatio, in the carrier frame
   float steerRatio = 0;     // kinematic steering (solid axle, kart, trailer): fraction of lock, 0 none
 };
-struct SteerAxle { float lockTravel = 0.08f; float ks = 9e5f; float armRatio = 0.14f; v3 dir{0, 1, 0}; };  // rack
+struct SteerAxle { float lockTravel = 0.08f; float ks = 9e5f; float armRatio = 0.14f; v3 dir{0, 1, 0}; int32_t axle = 0; };  // rack
 
 struct HitchDef {           // half of a coupling between two vehicles: see hitch.h
   int32_t type = 0; Attach at;                 // 0 none, 1 ball, 2 fifth wheel

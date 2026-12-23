@@ -105,6 +105,10 @@ SH_API void sh_world_take_body_impulse(sh_world* w, int body, float impulse[3], 
 /* Reads a vehicle file (schema/vehicle.schema.json) and builds the car. On failure returns NULL and
  * writes one line per problem, each naming the field, to `errors`. */
 SH_API sh_vehicle_type* sh_vehicle_type_create(sh_world* w, const char* json, size_t length, char* errors, size_t errors_size);
+/* Writes the vehicle file back with every value filled in: defaults, and under "overrides" everything that is generated - hardpoints, bushings,
+ * tire and engine parameters, nodes and members of the crash structure. Copy what you want to change into your own file. Returns the length of
+ * the text (call with out = NULL to learn it; a terminating zero comes on top), or 0 with the errors if the file cannot be used. */
+SH_API size_t sh_vehicle_describe(sh_world* w, const char* json, size_t length, char* out, size_t out_size, char* errors, size_t errors_size);
 SH_API void sh_vehicle_type_destroy(sh_world* w, sh_vehicle_type* t); /* after its vehicles are removed */
 
 typedef struct sh_vehicle_info {

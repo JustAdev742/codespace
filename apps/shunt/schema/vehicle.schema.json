@@ -1,0 +1,3164 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Shunt vehicle file",
+ "description": "A drivable, crashable vehicle. Every field has a default: { \"style\": \"sedan\" } is a complete file.",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "comment": {},
+  "format": {
+   "description": "Version of this format: \"shunt-vehicle/1\".",
+   "type": "string",
+   "maxLength": 31
+  },
+  "name": {
+   "description": "Name of the vehicle.",
+   "type": "string",
+   "maxLength": 47
+  },
+  "style": {
+   "description": "Kind of body. It sets sensible defaults for everything else.",
+   "enum": [
+    "sedan",
+    "hatchback",
+    "coupe",
+    "suv",
+    "pickup",
+    "van",
+    "bus",
+    "truck",
+    "buggy",
+    "kart",
+    "motorcycle",
+    "trailer"
+   ]
+  },
+  "mass": {
+   "description": "Kerb mass, ready to drive. [kg]",
+   "type": "number",
+   "minimum": 50,
+   "maximum": 80000
+  },
+  "dimensions": {
+   "type": "object",
+   "description": "Outer dimensions.",
+   "additionalProperties": false,
+   "properties": {
+    "length": {
+     "description": "Bumper to bumper. [m]",
+     "type": "number",
+     "minimum": 0.8,
+     "maximum": 25
+    },
+    "width": {
+     "description": "Without mirrors. [m]",
+     "type": "number",
+     "minimum": 0.3,
+     "maximum": 3
+    },
+    "height": {
+     "description": "Ground to roof. [m]",
+     "type": "number",
+     "minimum": 0.3,
+     "maximum": 4.5
+    },
+    "wheelbase": {
+     "description": "First to second axle. [m]",
+     "type": "number",
+     "minimum": 0.6,
+     "maximum": 16
+    },
+    "frontOverhang": {
+     "description": "First axle to front bumper. [m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 16
+    },
+    "track": {
+     "description": "Left to right wheel centre: one number or [front, rear]. [m]",
+     "anyOf": [
+      {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 3
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 3
+       },
+       "minItems": 2,
+       "maxItems": 2
+      }
+     ]
+    },
+    "clearance": {
+     "description": "Ground to sills. [m]",
+     "type": "number",
+     "minimum": 0.02,
+     "maximum": 1
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "weight": {
+   "type": "object",
+   "description": "Where the mass sits.",
+   "additionalProperties": false,
+   "properties": {
+    "front": {
+     "description": "Share of the weight on the front axle. [share]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 0.95
+    },
+    "cgHeight": {
+     "description": "Height of the centre of mass. [m]",
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 3
+    },
+    "rollInertia": {
+     "description": "Factor on the estimated moment of inertia. [x default]",
+     "type": "number",
+     "minimum": 0.3,
+     "maximum": 3
+    },
+    "pitchInertia": {
+     "description": "Factor on the estimated moment of inertia. [x default]",
+     "type": "number",
+     "minimum": 0.3,
+     "maximum": 3
+    },
+    "yawInertia": {
+     "description": "Factor on the estimated moment of inertia. [x default]",
+     "type": "number",
+     "minimum": 0.3,
+     "maximum": 3
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "front": {
+   "$ref": "#/$defs/axle"
+  },
+  "rear": {
+   "$ref": "#/$defs/axle"
+  },
+  "hitch": {
+   "type": "object",
+   "description": "To tow with.",
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "description": "What a trailer couples onto.",
+     "enum": [
+      "none",
+      "ball",
+      "fifth-wheel"
+     ]
+    },
+    "x": {
+     "description": "Place, from the front axle. [m]",
+     "type": "number",
+     "minimum": -20,
+     "maximum": 1
+    },
+    "z": {
+     "description": "Height above the ground. [m]",
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 2
+    },
+    "load": {
+     "description": "Weight it is built to carry. [kg]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 30000
+    },
+    "strength": {
+     "description": "Force that breaks it; left out: 120 kN for a ball, 450 kN for a fifth wheel. [N]",
+     "type": "number",
+     "minimum": 1000,
+     "maximum": 10000000
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "drawbar": {
+   "type": "object",
+   "description": "To be towed by.",
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "description": "What the trailer couples with.",
+     "enum": [
+      "none",
+      "ball",
+      "fifth-wheel"
+     ]
+    },
+    "x": {
+     "description": "Place in front of its first axle. [m]",
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 16
+    },
+    "z": {
+     "description": "Height above the ground. [m]",
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 2
+    },
+    "load": {
+     "description": "Share of its weight that rests on the towing vehicle. [share]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 0.9
+    },
+    "strength": {
+     "description": "Force that breaks it. [N]",
+     "type": "number",
+     "minimum": 1000,
+     "maximum": 10000000
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "engine": {
+   "type": "object",
+   "description": "Engine or motor.",
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "description": "Kind of engine.",
+     "enum": [
+      "petrol",
+      "diesel",
+      "electric",
+      "none"
+     ]
+    },
+    "power": {
+     "description": "Peak power. [kW]",
+     "type": "number",
+     "minimum": 1,
+     "maximum": 2000
+    },
+    "torque": {
+     "description": "Peak torque. [Nm]",
+     "type": "number",
+     "minimum": 5,
+     "maximum": 5000
+    },
+    "redline": {
+     "description": "Highest speed. [rpm]",
+     "type": "number",
+     "minimum": 1000,
+     "maximum": 25000
+    },
+    "idle": {
+     "description": "Idle speed. [rpm]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 3000
+    },
+    "torqueCurve": {
+     "description": "Full-load torque as [rpm, Nm] points in order of speed. Power, torque and redline follow from it unless given. [[rpm, Nm]]",
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "minItems": 2,
+     "maxItems": 24
+    },
+    "turbo": {
+     "description": "Turbocharged: boost builds up with a lag.",
+     "type": "boolean"
+    },
+    "layout": {
+     "description": "Direction of the crankshaft.",
+     "enum": [
+      "transverse",
+      "longitudinal"
+     ]
+    },
+    "position": {
+     "description": "Where it sits.",
+     "enum": [
+      "front",
+      "mid",
+      "rear"
+     ]
+    },
+    "battery": {
+     "description": "Usable battery capacity. [kWh]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 400
+    },
+    "hybridPower": {
+     "description": "Power of an electric motor at the gearbox input. [kW]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "gearbox": {
+   "type": "object",
+   "description": "Gearbox and final drive.",
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "description": "Kind of gearbox.",
+     "enum": [
+      "manual",
+      "automatic",
+      "dual-clutch",
+      "cvt",
+      "direct"
+     ]
+    },
+    "gears": {
+     "description": "Ratios, first gear first. [ratio]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 30
+     },
+     "minItems": 1,
+     "maxItems": 18
+    },
+    "reverse": {
+     "description": "Ratio of the reverse gear. [ratio]",
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 30
+    },
+    "final": {
+     "description": "Final drive; left out: top speed at peak power. [ratio]",
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 30
+    },
+    "shiftTime": {
+     "description": "Time without drive during a shift. [s]",
+     "type": "number",
+     "minimum": 0.02,
+     "maximum": 2
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "drive": {
+   "description": "Driven wheels. Vehicles with more than two axles: rwd drives the axles behind the first.",
+   "enum": [
+    "fwd",
+    "rwd",
+    "awd"
+   ]
+  },
+  "differentials": {
+   "type": "object",
+   "description": "Differentials.",
+   "additionalProperties": false,
+   "properties": {
+    "front": {
+     "description": "Front differential.",
+     "enum": [
+      "open",
+      "clutch",
+      "helical",
+      "viscous",
+      "locked",
+      "active"
+     ]
+    },
+    "rear": {
+     "description": "Rear differential.",
+     "enum": [
+      "open",
+      "clutch",
+      "helical",
+      "viscous",
+      "locked",
+      "active"
+     ]
+    },
+    "centre": {
+     "description": "Between the axles of an all-wheel drive.",
+     "enum": [
+      "rigid",
+      "open",
+      "clutch",
+      "viscous"
+     ]
+    },
+    "centreSplit": {
+     "description": "Share of the torque to the front with an open centre differential. [front share]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 0.95
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "brakes": {
+   "type": "object",
+   "description": "Service brakes.",
+   "additionalProperties": false,
+   "properties": {
+    "capacity": {
+     "description": "Deceleration the brakes can hold on a grippy road. [g]",
+     "type": "number",
+     "minimum": 0.2,
+     "maximum": 4
+    },
+    "bias": {
+     "description": "Share of the braking torque at the front; left out: chosen to suit. [front share]",
+     "type": "number",
+     "minimum": 0.2,
+     "maximum": 0.95
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "aero": {
+   "type": "object",
+   "description": "Aerodynamics.",
+   "additionalProperties": false,
+   "properties": {
+    "cd": {
+     "description": "Drag coefficient.",
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 2
+    },
+    "area": {
+     "description": "Frontal area; left out: from width and height. [m^2]",
+     "type": "number",
+     "minimum": 0.2,
+     "maximum": 12
+    },
+    "lift": {
+     "description": "Lift coefficients [front, rear]; negative is downforce. [Cl]",
+     "anyOf": [
+      {
+       "type": "number",
+       "minimum": -4,
+       "maximum": 1
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "number",
+        "minimum": -4,
+        "maximum": 1
+       },
+       "minItems": 2,
+       "maxItems": 2
+      }
+     ]
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "steering": {
+   "type": "object",
+   "description": "Steering.",
+   "additionalProperties": false,
+   "properties": {
+    "lock": {
+     "description": "Largest angle of the front wheels. [deg]",
+     "type": "number",
+     "minimum": 5,
+     "maximum": 60
+    },
+    "ratio": {
+     "description": "Steering wheel to road wheel. [ratio]",
+     "type": "number",
+     "minimum": 1,
+     "maximum": 40
+    },
+    "rake": {
+     "description": "Angle of a motorcycle fork from the vertical. [deg]",
+     "type": "number",
+     "minimum": 5,
+     "maximum": 45
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "body": {
+   "type": "object",
+   "description": "Outline of the body, to match your own mesh.",
+   "additionalProperties": false,
+   "properties": {
+    "cowl": {
+     "description": "Base of the windscreen, from the front axle (negative: behind it). Set these to match your own mesh; the structure follows. [m]",
+     "type": "number",
+     "minimum": -3.7,
+     "maximum": 0.9
+    },
+    "roofFront": {
+     "description": "Front edge of the roof. [m]",
+     "type": "number",
+     "minimum": -3.7,
+     "maximum": 0.9
+    },
+    "roofRear": {
+     "description": "Rear edge of the roof. [m]",
+     "type": "number",
+     "minimum": -3.7,
+     "maximum": 0.9
+    },
+    "deck": {
+     "description": "Base of the rear window. [m]",
+     "type": "number",
+     "minimum": -3.7,
+     "maximum": 0.9
+    },
+    "beltWidth": {
+     "description": "Half the width at the base of the windows. [m]",
+     "type": "number",
+     "minimum": 0.455,
+     "maximum": 0.91
+    },
+    "roofWidth": {
+     "description": "Half the width of the roof. [m]",
+     "type": "number",
+     "minimum": 0.273,
+     "maximum": 0.91
+    },
+    "doors": {
+     "description": "Gaps of the doors from front to rear: two for one door on each side, three for two. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -3.7,
+      "maximum": 0.9
+     },
+     "minItems": 1,
+     "maxItems": 3
+    },
+    "belt": {
+     "description": "Height of the shoulder line as [x, z] points from the nose to the tail. [m]",
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "minItems": 2,
+     "maxItems": 8
+    }
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "axles": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 8,
+   "items": {
+    "$ref": "#/$defs/axle"
+   },
+   "description": "All axles from front to rear, for trailers and for more than two axles. Values that are left out are those of the axle in front."
+  },
+  "overrides": {
+   "type": "object",
+   "description": "Any value the engine generates, in SI units. sh_vehicle_describe() (describe() in JavaScript) writes the file back with all of them filled in; copy what you want to change.",
+   "additionalProperties": false,
+   "properties": {
+    "tires": {
+     "type": "object",
+     "description": "Tires of each axle.",
+     "additionalProperties": false,
+     "properties": {},
+     "patternProperties": {
+      "^\\$": {},
+      "^(front|rear|axle[1-8])$": {
+       "$ref": "#/$defs/tire"
+      }
+     }
+    },
+    "suspension": {
+     "type": "object",
+     "description": "Suspension of each axle by its parts.",
+     "additionalProperties": false,
+     "properties": {},
+     "patternProperties": {
+      "^\\$": {},
+      "^(front|rear|axle[1-8])$": {
+       "$ref": "#/$defs/suspension"
+      }
+     }
+    },
+    "steering": {
+     "type": "object",
+     "description": "Steering rack of each steered axle.",
+     "additionalProperties": false,
+     "properties": {},
+     "patternProperties": {
+      "^\\$": {},
+      "^(front|rear|axle[1-8])$": {
+       "$ref": "#/$defs/rack"
+      }
+     }
+    },
+    "engine": {
+     "type": "object",
+     "description": "Engine or motor.",
+     "additionalProperties": false,
+     "properties": {
+      "inertia": {
+       "description": "Of everything that turns with the crankshaft. [kg m^2]",
+       "type": "number",
+       "minimum": 0.001,
+       "maximum": 50
+      },
+      "mass": {
+       "description": "Mass of the unit. [kg]",
+       "type": "number",
+       "minimum": 1,
+       "maximum": 5000
+      },
+      "limiter": {
+       "description": "Speed at which it cuts out. [rpm]",
+       "type": "number",
+       "minimum": 500,
+       "maximum": 30000
+      },
+      "friction": {
+       "description": "Friction and pumping torque a + b w + c w^2, w in rad/s. [Nm, Nm s, Nm s^2]",
+       "type": "array",
+       "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1000
+       },
+       "minItems": 3,
+       "maxItems": 3
+      },
+      "boostShare": {
+       "description": "Part of the torque that needs boost. [share of the torque]",
+       "type": "number",
+       "minimum": 0,
+       "maximum": 0.9
+      },
+      "boostSpeed": {
+       "description": "Speed at which full boost is there. [rpm]",
+       "type": "number",
+       "minimum": 200,
+       "maximum": 20000
+      },
+      "boostLag": {
+       "description": "Time constant of the boost. [s]",
+       "type": "number",
+       "minimum": 0.02,
+       "maximum": 10
+      },
+      "heat": {
+       "description": "Heat into the coolant. [x normal]",
+       "type": "number",
+       "minimum": 0,
+       "maximum": 10
+      },
+      "radiator": {
+       "description": "Conductance of the radiator. [W/K per sqrt(m/s)]",
+       "type": "number",
+       "minimum": 1,
+       "maximum": 100000
+      },
+      "fuel": {
+       "description": "Fuel on board. [kg]",
+       "type": "number",
+       "minimum": 0,
+       "maximum": 2000
+      },
+      "battery": {
+       "description": "Capacity. [J]",
+       "type": "number",
+       "minimum": 0,
+       "maximum": 5000000000
+      },
+      "power": {
+       "description": "Peak power. [W]",
+       "type": "number",
+       "minimum": 100,
+       "maximum": 5000000
+      },
+      "torque": {
+       "description": "Peak torque. [Nm]",
+       "type": "number",
+       "minimum": 1,
+       "maximum": 20000
+      },
+      "regeneration": {
+       "description": "Braking torque of the motor when off the throttle, as a share of its peak. [share]",
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      }
+     },
+     "patternProperties": {
+      "^\\$": {}
+     }
+    },
+    "gearbox": {
+     "type": "object",
+     "description": "Gearbox and clutch.",
+     "additionalProperties": false,
+     "properties": {
+      "inertia": {
+       "description": "At the input. [kg m^2]",
+       "type": "number",
+       "minimum": 0.0001,
+       "maximum": 10
+      },
+      "efficiency": {
+       "description": "Of gears and pumps. [share]",
+       "type": "number",
+       "minimum": 0.3,
+       "maximum": 1
+      },
+      "clutchCapacity": {
+       "description": "Torque the clutch holds. [Nm]",
+       "type": "number",
+       "minimum": 5,
+       "maximum": 50000
+      },
+      "converterFactor": {
+       "description": "Torque converter: pump torque over speed squared at stall. [Nm s^2]",
+       "type": "number",
+       "minimum": 0.000001,
+       "maximum": 1
+      },
+      "stallRatio": {
+       "description": "Torque multiplication at stall. [ratio]",
+       "type": "number",
+       "minimum": 1,
+       "maximum": 4
+      },
+      "lowestRatio": {
+       "description": "Longest ratio of the CVT. [ratio]",
+       "type": "number",
+       "minimum": 0.1,
+       "maximum": 2
+      },
+      "highestRatio": {
+       "description": "Shortest ratio of the CVT. [ratio]",
+       "type": "number",
+       "minimum": 0.5,
+       "maximum": 10
+      }
+     },
+     "patternProperties": {
+      "^\\$": {}
+     }
+    },
+    "driveline": {
+     "type": "object",
+     "description": "Each driven axle, and the centre differential.",
+     "additionalProperties": false,
+     "properties": {
+      "centre": {
+       "$ref": "#/$defs/axleDrive"
+      }
+     },
+     "patternProperties": {
+      "^\\$": {},
+      "^(front|rear|axle[1-8])$": {
+       "$ref": "#/$defs/axleDrive"
+      }
+     }
+    },
+    "aero": {
+     "type": "object",
+     "description": "Aerodynamics of the undamaged body.",
+     "additionalProperties": false,
+     "properties": {
+      "dragArea": {
+       "description": "Drag coefficient times area. [m^2]",
+       "type": "number",
+       "minimum": 0,
+       "maximum": 30
+      },
+      "liftAreaFront": {
+       "description": "Negative is downforce. [m^2]",
+       "type": "number",
+       "minimum": -20,
+       "maximum": 5
+      },
+      "liftAreaRear": {
+       "description": "Negative is downforce. [m^2]",
+       "type": "number",
+       "minimum": -20,
+       "maximum": 5
+      },
+      "sideArea": {
+       "description": "For side wind. [m^2]",
+       "type": "number",
+       "minimum": 0,
+       "maximum": 80
+      },
+      "centre": {
+       "description": "Where drag and side forces act. [m]",
+       "type": "array",
+       "items": {
+        "type": "number",
+        "minimum": -30,
+        "maximum": 30
+       },
+       "minItems": 3,
+       "maxItems": 3
+      }
+     },
+     "patternProperties": {
+      "^\\$": {}
+     }
+    },
+    "brakes": {
+     "type": "object",
+     "description": "Brakes of each axle.",
+     "additionalProperties": false,
+     "properties": {},
+     "patternProperties": {
+      "^\\$": {},
+      "^(front|rear|axle[1-8])$": {
+       "$ref": "#/$defs/axleBrakes"
+      }
+     }
+    },
+    "frame": {
+     "type": "object",
+     "description": "Crash structure: nodes joined by members that carry axial, shear, bending and torsion loads.",
+     "additionalProperties": false,
+     "properties": {
+      "strength": {
+       "description": "Factor on the strength of all structural members. [x default]",
+       "type": "number",
+       "minimum": 0.05,
+       "maximum": 20
+      },
+      "stiffness": {
+       "description": "Factor on the stiffness of all structural members. [x default]",
+       "type": "number",
+       "minimum": 0.05,
+       "maximum": 20
+      },
+      "nodes": {
+       "type": "object",
+       "description": "By name.",
+       "additionalProperties": {
+        "$ref": "#/$defs/node"
+       }
+      },
+      "members": {
+       "type": "object",
+       "description": "By the names of the two ends, \"sillFront-sillMiddle\". With \":cross\" behind it: those that go from one side to the other.",
+       "additionalProperties": {
+        "$ref": "#/$defs/member"
+       }
+      },
+      "add": {
+       "type": "array",
+       "description": "More members, a roll cage for example.",
+       "items": {
+        "$ref": "#/$defs/newMember"
+       }
+      }
+     },
+     "patternProperties": {
+      "^\\$": {}
+     }
+    },
+    "hybridMotor": {
+     "type": "object",
+     "description": "Motor of a hybrid.",
+     "additionalProperties": false,
+     "properties": {
+      "inertia": {
+       "description": "Of everything that turns with the crankshaft. [kg m^2]",
+       "type": "number",
+       "minimum": 0.001,
+       "maximum": 50
+      },
+      "mass": {
+       "description": "Mass of the unit. [kg]",
+       "type": "number",
+       "minimum": 1,
+       "maximum": 5000
+      },
+      "limiter": {
+       "description": "Speed at which it cuts out. [rpm]",
+       "type": "number",
+       "minimum": 500,
+       "maximum": 30000
+      },
+      "power": {
+       "description": "Peak power. [W]",
+       "type": "number",
+       "minimum": 100,
+       "maximum": 5000000
+      },
+      "torque": {
+       "description": "Peak torque. [Nm]",
+       "type": "number",
+       "minimum": 1,
+       "maximum": 20000
+      },
+      "regeneration": {
+       "description": "Braking torque of the motor when off the throttle, as a share of its peak. [share]",
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      }
+     },
+     "patternProperties": {
+      "^\\$": {}
+     }
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  }
+ },
+ "patternProperties": {
+  "^\\$": {}
+ },
+ "$defs": {
+  "axle": {
+   "type": "object",
+   "description": "One axle with its suspension, wheels and tires.",
+   "additionalProperties": false,
+   "properties": {
+    "track": {
+     "description": "Left to right wheel centre; 0 for a single wheel. [m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 3
+    },
+    "suspension": {
+     "description": "Type of suspension; its hardpoints are generated.",
+     "enum": [
+      "macpherson",
+      "double-wishbone",
+      "multilink",
+      "trailing-arm",
+      "torsion-beam",
+      "solid-links",
+      "solid-leaf",
+      "fork",
+      "rigid"
+     ]
+    },
+    "frequency": {
+     "description": "Natural frequency of the body on this axle: about 1.1 to 1.5 comfortable, 2 and more for sport. [Hz]",
+     "type": "number",
+     "minimum": 0.6,
+     "maximum": 8
+    },
+    "damping": {
+     "description": "Damping as a share of critical damping. [of critical]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 2
+    },
+    "bump": {
+     "description": "Travel up to the bump stop. [m]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 0.6
+    },
+    "droop": {
+     "description": "Travel down to the droop stop. [m]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 0.6
+    },
+    "antiRoll": {
+     "description": "Rate of the anti-roll bar at the wheel; left out: chosen to suit. [N/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 500000
+    },
+    "camber": {
+     "description": "Negative: the top leans inwards. [deg]",
+     "type": "number",
+     "minimum": -8,
+     "maximum": 8
+    },
+    "toe": {
+     "description": "Positive: toe-in, per wheel. [deg]",
+     "type": "number",
+     "minimum": -3,
+     "maximum": 3
+    },
+    "tire": {
+     "description": "Size as on the sidewall, \"225/45R17\".",
+     "type": "string",
+     "maxLength": 23
+    },
+    "compound": {
+     "description": "Rubber and tread.",
+     "enum": [
+      "eco",
+      "touring",
+      "sport",
+      "semi-slick",
+      "slick",
+      "off-road",
+      "all-terrain",
+      "winter",
+      "truck",
+      "motorcycle",
+      "kart"
+     ]
+    },
+    "pressure": {
+     "description": "Cold pressure above that of the air. [kPa]",
+     "type": "number",
+     "minimum": 40,
+     "maximum": 1000
+    },
+    "steer": {
+     "description": "Whether it steers.",
+     "type": "boolean"
+    },
+    "steerRatio": {
+     "description": "Steering angle relative to the front axle; negative steers against it. [of the front lock]",
+     "type": "number",
+     "minimum": -1,
+     "maximum": 1
+    },
+    "brakes": {
+     "description": "Whether it has brakes.",
+     "type": "boolean"
+    },
+    "handbrake": {
+     "description": "Whether the parking brake holds it.",
+     "type": "boolean"
+    },
+    "dual": {
+     "description": "Twin wheels on each side.",
+     "type": "boolean"
+    },
+    "load": {
+     "description": "Share of the weight it carries (more than two axles); left out: shared evenly. [share]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "air": {
+     "description": "Air springs that keep the ride height.",
+     "type": "boolean"
+    },
+    "x": {
+     "description": "Place of the axle: 0 for the first, negative behind it. [m]",
+     "type": "number",
+     "minimum": -20,
+     "maximum": 5
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "tire": {
+   "type": "object",
+   "description": "Brush model of the tire, see docs/PHYSICS.md.",
+   "additionalProperties": false,
+   "properties": {
+    "radius": {
+     "description": "Without load. [m]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 1.2
+    },
+    "width": {
+     "description": "Section width. [m]",
+     "type": "number",
+     "minimum": 0.03,
+     "maximum": 0.8
+    },
+    "rimRadius": {
+     "description": "Radius of the rim. [m]",
+     "type": "number",
+     "minimum": 0.03,
+     "maximum": 0.8
+    },
+    "crownRadius": {
+     "description": "Radius of the tread across its width; small for motorcycles. [m]",
+     "type": "number",
+     "minimum": 0.02,
+     "maximum": 10
+    },
+    "mass": {
+     "description": "Tire without the rim. [kg]",
+     "type": "number",
+     "minimum": 0.3,
+     "maximum": 200
+    },
+    "stiffness": {
+     "description": "Radial, at no deflection. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 5000000
+    },
+    "stiffnessGrowth": {
+     "description": "Growth of the radial stiffness with deflection. [N/m^2]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000000
+    },
+    "carcassShare": {
+     "description": "Part of the radial stiffness left without air. [share]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 0.9
+    },
+    "damping": {
+     "description": "Radial. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 10000
+    },
+    "pressure": {
+     "description": "Nominal, cold, above that of the air. [Pa]",
+     "type": "number",
+     "minimum": 20000,
+     "maximum": 1200000
+    },
+    "grip": {
+     "description": "Peak friction on dry asphalt. [friction]",
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 4
+    },
+    "slidingGrip": {
+     "description": "Friction when sliding fast. [share of grip]",
+     "type": "number",
+     "minimum": 0.2,
+     "maximum": 1
+    },
+    "slidingSpeed": {
+     "description": "Sliding speed over which grip falls to that. [m/s]",
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 50
+    },
+    "loadSensitivity": {
+     "description": "How fast friction falls with contact pressure. [exponent]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 0.6
+    },
+    "referencePressure": {
+     "description": "Contact pressure at which the friction holds. [Pa]",
+     "type": "number",
+     "minimum": 20000,
+     "maximum": 2000000
+    },
+    "treadStiffness": {
+     "description": "Shear stiffness of the tread per length of the patch. [N/m^2]",
+     "type": "number",
+     "minimum": 500000,
+     "maximum": 100000000
+    },
+    "patchLength": {
+     "description": "Half the length of the contact patch. [x sqrt(2 radius deflection)]",
+     "type": "number",
+     "minimum": 0.2,
+     "maximum": 1.2
+    },
+    "carcassLongitudinal": {
+     "description": "Carcass stiffness. [N/m]",
+     "type": "number",
+     "minimum": 20000,
+     "maximum": 10000000
+    },
+    "carcassLateral": {
+     "description": "Carcass stiffness: sets the relaxation length. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 5000000
+    },
+    "carcassYaw": {
+     "description": "Carcass stiffness. [N m/rad]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 1000000
+    },
+    "dampingLongitudinal": {
+     "description": "Of the carcass. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "dampingLateral": {
+     "description": "Of the carcass. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "camberThrust": {
+     "description": "Share of the camber the belt follows. [share]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "rollingResistance": {
+     "description": "Warm, at nominal pressure. [coefficient]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 0.1
+    },
+    "treadDepth": {
+     "description": "When new. [m]",
+     "type": "number",
+     "minimum": 0.0005,
+     "maximum": 0.05
+    },
+    "wearRate": {
+     "description": "Tread lost per joule of sliding. [m/J]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1e-9
+    },
+    "bestTemperature": {
+     "description": "Of the surface. [C]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 200
+    },
+    "temperatureRange": {
+     "description": "How far from it the grip starts to suffer. [C]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 500
+    },
+    "offRoadTread": {
+     "description": "How well the tread digs into soft ground. [0 road to 1 mud]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "suspension": {
+   "type": "object",
+   "description": "Parts on the left side; those on the right mirror them. \"name:right\" and \"name:left\" address one side.",
+   "additionalProperties": false,
+   "properties": {
+    "hub": {
+     "$ref": "#/$defs/part_hub"
+    },
+    "lowerArmFront": {
+     "$ref": "#/$defs/part_lowerArmFront"
+    },
+    "lowerArmRear": {
+     "$ref": "#/$defs/part_lowerArmRear"
+    },
+    "tieRod": {
+     "$ref": "#/$defs/part_tieRod"
+    },
+    "strut": {
+     "$ref": "#/$defs/part_strut"
+    },
+    "spring": {
+     "$ref": "#/$defs/part_spring"
+    },
+    "antiRollBar": {
+     "$ref": "#/$defs/part_antiRollBar"
+    },
+    "upperArmFront": {
+     "$ref": "#/$defs/part_upperArmFront"
+    },
+    "upperArmRear": {
+     "$ref": "#/$defs/part_upperArmRear"
+    },
+    "toeLink": {
+     "$ref": "#/$defs/part_toeLink"
+    },
+    "armPivot1": {
+     "$ref": "#/$defs/part_armPivot1"
+    },
+    "armPivot2": {
+     "$ref": "#/$defs/part_armPivot2"
+    },
+    "armPivot": {
+     "$ref": "#/$defs/part_armPivot"
+    },
+    "twistBeam": {
+     "$ref": "#/$defs/part_twistBeam"
+    },
+    "lowerArm": {
+     "$ref": "#/$defs/part_lowerArm"
+    },
+    "upperArm": {
+     "$ref": "#/$defs/part_upperArm"
+    },
+    "panhardRod": {
+     "$ref": "#/$defs/part_panhardRod"
+    },
+    "leaf": {
+     "$ref": "#/$defs/part_leaf"
+    },
+    "axleMount": {
+     "$ref": "#/$defs/part_axleMount"
+    },
+    "forkLower": {
+     "$ref": "#/$defs/part_forkLower"
+    },
+    "forkUpper": {
+     "$ref": "#/$defs/part_forkUpper"
+    },
+    "steeringHead": {
+     "$ref": "#/$defs/part_steeringHead"
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {},
+    "^hub:(left|right)$": {
+     "$ref": "#/$defs/part_hub"
+    },
+    "^lowerArmFront:(left|right)$": {
+     "$ref": "#/$defs/part_lowerArmFront"
+    },
+    "^lowerArmRear:(left|right)$": {
+     "$ref": "#/$defs/part_lowerArmRear"
+    },
+    "^tieRod:(left|right)$": {
+     "$ref": "#/$defs/part_tieRod"
+    },
+    "^strut:(left|right)$": {
+     "$ref": "#/$defs/part_strut"
+    },
+    "^spring:(left|right)$": {
+     "$ref": "#/$defs/part_spring"
+    },
+    "^antiRollBar:(left|right)$": {
+     "$ref": "#/$defs/part_antiRollBar"
+    },
+    "^upperArmFront:(left|right)$": {
+     "$ref": "#/$defs/part_upperArmFront"
+    },
+    "^upperArmRear:(left|right)$": {
+     "$ref": "#/$defs/part_upperArmRear"
+    },
+    "^toeLink:(left|right)$": {
+     "$ref": "#/$defs/part_toeLink"
+    },
+    "^armPivot1:(left|right)$": {
+     "$ref": "#/$defs/part_armPivot1"
+    },
+    "^armPivot2:(left|right)$": {
+     "$ref": "#/$defs/part_armPivot2"
+    },
+    "^armPivot:(left|right)$": {
+     "$ref": "#/$defs/part_armPivot"
+    },
+    "^twistBeam:(left|right)$": {
+     "$ref": "#/$defs/part_twistBeam"
+    },
+    "^lowerArm:(left|right)$": {
+     "$ref": "#/$defs/part_lowerArm"
+    },
+    "^upperArm:(left|right)$": {
+     "$ref": "#/$defs/part_upperArm"
+    },
+    "^panhardRod:(left|right)$": {
+     "$ref": "#/$defs/part_panhardRod"
+    },
+    "^leaf:(left|right)$": {
+     "$ref": "#/$defs/part_leaf"
+    },
+    "^axleMount:(left|right)$": {
+     "$ref": "#/$defs/part_axleMount"
+    },
+    "^forkLower:(left|right)$": {
+     "$ref": "#/$defs/part_forkLower"
+    },
+    "^forkUpper:(left|right)$": {
+     "$ref": "#/$defs/part_forkUpper"
+    },
+    "^steeringHead:(left|right)$": {
+     "$ref": "#/$defs/part_steeringHead"
+    }
+   }
+  },
+  "part_hub": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "mass": {
+     "description": "Carrier, brake and wheel. [kg]",
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 5000
+    },
+    "inertia": {
+     "description": "About the axes of the vehicle, without what rotates. [kg m^2]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0.001,
+      "maximum": 5000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_lowerArmFront": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_lowerArmRear": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_tieRod": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_strut": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "top": {
+     "description": "Upper end, on the body. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "bottom": {
+     "description": "Lower end, on the carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "axis": {
+     "description": "Direction in which it slides. [direction]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakBend": {
+     "description": "How far it bends before it breaks. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_spring": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "top": {
+     "description": "Upper end, on the body. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "bottom": {
+     "description": "Lower end, on the carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 1000,
+     "maximum": 10000000
+    },
+    "stiffnessGrowth": {
+     "description": "Growth of the spring rate with travel. [N/m^2]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000000
+    },
+    "bumpDamping": {
+     "description": "At low speed. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "bumpDampingFast": {
+     "description": "Above the knee speed. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "reboundDamping": {
+     "description": "At low speed. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "reboundDampingFast": {
+     "description": "Above the knee speed. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "kneeSpeed": {
+     "description": "Damper speed at which the slope changes. [m/s]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 5
+    },
+    "bumpTravel": {
+     "description": "Of the damper to the bump stop. [m]",
+     "type": "number",
+     "minimum": 0.003,
+     "maximum": 1
+    },
+    "droopTravel": {
+     "description": "Of the damper to the droop stop. [m]",
+     "type": "number",
+     "minimum": 0.003,
+     "maximum": 1
+    },
+    "stopStiffness": {
+     "description": "Of the stops. [N/m]",
+     "type": "number",
+     "minimum": 1000,
+     "maximum": 100000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 1000,
+     "maximum": 100000000
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_antiRollBar": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 10000000
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_upperArmFront": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_upperArmRear": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_toeLink": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "rack": {
+   "type": "object",
+   "description": "Steering rack.",
+   "additionalProperties": false,
+   "properties": {
+    "rackTravel": {
+     "description": "From the middle to full lock. [m]",
+     "type": "number",
+     "minimum": -0.5,
+     "maximum": 0.5
+    },
+    "stiffness": {
+     "description": "Of the rack and its mounts. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "armLength": {
+     "description": "From the steering axis to the tie rod. [m]",
+     "type": "number",
+     "minimum": 0.02,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "axleDrive": {
+   "type": "object",
+   "description": "Differential and half shafts.",
+   "additionalProperties": false,
+   "properties": {
+    "ratio": {
+     "description": "Final drive. [ratio]",
+     "type": "number",
+     "minimum": 0.3,
+     "maximum": 40
+    },
+    "preload": {
+     "description": "Preload of the differential. [Nm]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "shaftStiffness": {
+     "description": "Of both half shafts. [N m/rad]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "shaftDamping": {
+     "description": "Of both half shafts. [N m s/rad]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "shaftStrength": {
+     "description": "Torque that breaks a shaft. [Nm]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000000
+    },
+    "bias": {
+     "description": "Torque bias of a helical differential. [ratio]",
+     "type": "number",
+     "minimum": 1,
+     "maximum": 10
+    },
+    "lock": {
+     "description": "Locking of a clutch-type or active differential. [share of the torque]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "capacity": {
+     "description": "Torque of the centre clutch. [Nm]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "viscosity": {
+     "description": "Of a viscous coupling. [Nm s]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "axleBrakes": {
+   "type": "object",
+   "description": "Brakes.",
+   "additionalProperties": false,
+   "properties": {
+    "torque": {
+     "description": "Brake torque. [Nm per wheel]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "handbrakeTorque": {
+     "description": "Torque of the parking brake. [Nm per wheel]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "node": {
+   "type": "object",
+   "description": "Joint of the crash structure.",
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "description": "Place, in vehicle coordinates. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "mass": {
+     "description": "Exact mass of this node; the others share the rest of the car. [kg]",
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 20000
+    },
+    "size": {
+     "description": "Radius for contacts inside the car. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "member": {
+   "type": "object",
+   "description": "Factors on what the engine chose.",
+   "additionalProperties": false,
+   "properties": {
+    "strength": {
+     "description": "Factor on yield, buckling and breaking loads. [x default]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 100
+    },
+    "stiffness": {
+     "description": "Factor on the stiffness. [x default]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 100
+    },
+    "tearStretch": {
+     "description": "Plastic stretch at which it tears. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 5
+    },
+    "remove": {
+     "description": "Leaves it out.",
+     "type": "boolean"
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_armPivot1": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "description": "Place of the bushing. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnStiffness": {
+     "description": "About x, y and z. [N m/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnDamping": {
+     "description": "About x, y and z. [N m s/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 100000000
+    },
+    "turnStrength": {
+     "description": "Moment at which its bracket gives way. [N m]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000000
+    },
+    "breakShift": {
+     "description": "Displacement that tears it. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "breakTurn": {
+     "description": "Angle that tears it. [rad]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 3
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_armPivot2": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "description": "Place of the bushing. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnStiffness": {
+     "description": "About x, y and z. [N m/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnDamping": {
+     "description": "About x, y and z. [N m s/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 100000000
+    },
+    "turnStrength": {
+     "description": "Moment at which its bracket gives way. [N m]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000000
+    },
+    "breakShift": {
+     "description": "Displacement that tears it. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "breakTurn": {
+     "description": "Angle that tears it. [rad]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 3
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_armPivot": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "description": "Place of the bushing. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnStiffness": {
+     "description": "About x, y and z. [N m/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnDamping": {
+     "description": "About x, y and z. [N m s/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 100000000
+    },
+    "turnStrength": {
+     "description": "Moment at which its bracket gives way. [N m]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000000
+    },
+    "breakShift": {
+     "description": "Displacement that tears it. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "breakTurn": {
+     "description": "Angle that tears it. [rad]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 3
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_twistBeam": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "description": "Place of the bushing. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnStiffness": {
+     "description": "About x, y and z. [N m/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnDamping": {
+     "description": "About x, y and z. [N m s/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 100000000
+    },
+    "turnStrength": {
+     "description": "Moment at which its bracket gives way. [N m]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000000
+    },
+    "breakShift": {
+     "description": "Displacement that tears it. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "breakTurn": {
+     "description": "Angle that tears it. [rad]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 3
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_lowerArm": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_upperArm": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_panhardRod": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "inner": {
+     "description": "End on the body, in vehicle coordinates: x forward from the front axle, y to the left, z up from the ground. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "outer": {
+     "description": "End on the wheel carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakStretch": {
+     "description": "Change of length at which it snaps. [share of the length]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_leaf": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "description": "Place of the bushing. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnStiffness": {
+     "description": "About x, y and z. [N m/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnDamping": {
+     "description": "About x, y and z. [N m s/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 100000000
+    },
+    "turnStrength": {
+     "description": "Moment at which its bracket gives way. [N m]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000000
+    },
+    "breakShift": {
+     "description": "Displacement that tears it. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "breakTurn": {
+     "description": "Angle that tears it. [rad]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 3
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_axleMount": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "description": "Place of the bushing. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnStiffness": {
+     "description": "About x, y and z. [N m/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnDamping": {
+     "description": "About x, y and z. [N m s/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 100000000
+    },
+    "turnStrength": {
+     "description": "Moment at which its bracket gives way. [N m]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000000
+    },
+    "breakShift": {
+     "description": "Displacement that tears it. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "breakTurn": {
+     "description": "Angle that tears it. [rad]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 3
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_forkLower": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "top": {
+     "description": "Upper end, on the body. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "bottom": {
+     "description": "Lower end, on the carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "axis": {
+     "description": "Direction in which it slides. [direction]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakBend": {
+     "description": "How far it bends before it breaks. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_forkUpper": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "top": {
+     "description": "Upper end, on the body. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "bottom": {
+     "description": "Lower end, on the carrier. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "axis": {
+     "description": "Direction in which it slides. [direction]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "number",
+     "minimum": 10000,
+     "maximum": 1000000000
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1000000
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 10000000
+    },
+    "breakBend": {
+     "description": "How far it bends before it breaks. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "part_steeringHead": {
+   "type": "object",
+   "description": "Part of a suspension.",
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "description": "Place of the bushing. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "stiffness": {
+     "description": "Of the arm with its bushings, of the spring, or [x, y, z] of a bushing. [N/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "damping": {
+     "description": "Of the bushings. [N s/m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnStiffness": {
+     "description": "About x, y and z. [N m/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "turnDamping": {
+     "description": "About x, y and z. [N m s/rad]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "strength": {
+     "description": "Force at which it bends for good, or breaks. [N]",
+     "type": "number",
+     "minimum": 100,
+     "maximum": 100000000
+    },
+    "turnStrength": {
+     "description": "Moment at which its bracket gives way. [N m]",
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000000
+    },
+    "breakShift": {
+     "description": "Displacement that tears it. [m]",
+     "type": "number",
+     "minimum": 0.005,
+     "maximum": 1
+    },
+    "breakTurn": {
+     "description": "Angle that tears it. [rad]",
+     "type": "number",
+     "minimum": 0.05,
+     "maximum": 3
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  },
+  "newMember": {
+   "type": "object",
+   "description": "Additional steel member.",
+   "additionalProperties": false,
+   "properties": {
+    "from": {
+     "description": "Name of the node it starts at. A member that starts at the side is built on both sides.",
+     "type": "string",
+     "maxLength": 39
+    },
+    "to": {
+     "description": "Name of the node it ends at.",
+     "type": "string",
+     "maxLength": 39
+    },
+    "tube": {
+     "description": "Diameter of a round tube; left out: a box section. [m]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 0.4
+    },
+    "height": {
+     "description": "Of the box section. [m]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 0.6
+    },
+    "width": {
+     "description": "Of the box section. [m]",
+     "type": "number",
+     "minimum": 0.01,
+     "maximum": 0.6
+    },
+    "wall": {
+     "description": "Wall thickness. [m]",
+     "type": "number",
+     "minimum": 0.0004,
+     "maximum": 0.05
+    },
+    "yield": {
+     "description": "Yield strength of the steel. [Pa]",
+     "type": "number",
+     "minimum": 50000000,
+     "maximum": 2000000000
+    },
+    "cross": {
+     "description": "Goes over to the other side.",
+     "type": "boolean"
+    },
+    "comment": {}
+   },
+   "patternProperties": {
+    "^\\$": {}
+   }
+  }
+ }
+}

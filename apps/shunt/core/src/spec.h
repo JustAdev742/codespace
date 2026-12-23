@@ -24,6 +24,11 @@ struct HitchSpec {                             // where a trailer couples on, or
   float load = 0;                              // rests on it: kg it is built for on the towing vehicle, share of its own weight on the trailer
   float strength = 0;                          // force that breaks it [N], 0 auto
 };
+struct BodySpec {                              // outline of a car body, x from the front axle; `set` once it has been worked out or given
+  int set = 0; float cowl = 0, roofFront = 0, roofRear = 0, deck = 0, beltWidth = 0, roofWidth = 0;    // windscreen base and top, rear window top and base; half widths [m]
+  float door[4] = {}, belt[8][2] = {}; int cuts = 0, belts = 0;                                        // door gaps from the front; height of the shoulder line [x, z]
+};
+struct Doc;                                    // reader.h
 struct Spec {
   char name[48] = "vehicle";
   int style = kSedan;
@@ -46,7 +51,9 @@ struct Spec {
   // steering
   float steerLock = 35, steerRatio = 15;       // degrees at the road wheel, overall ratio
   float rake = 24;                             // of a motorcycle fork [degrees]
-  HitchSpec hitch, drawbar;
+  HitchSpec hitch, drawbar; BodySpec body;
+  float curve[24][2] = {}; int curveN = 0;     // full-load torque [rpm, Nm]; none: made from power, torque and redline
+  Doc* doc = nullptr;                          // the file this came from, while the model is made: it may override what is generated
 };
 
 struct ErrorList {
@@ -54,9 +61,10 @@ struct ErrorList {
   void add(const char* fmt, ...);
 };
 
-bool parseSpec(const Allocator&, const char* json, size_t len, Spec& out, ErrorList& err);
+bool parseSpec(const Allocator&, const char* json, size_t len, Spec& out, ErrorList& err, Doc* keep = nullptr);   // keep: a Doc that lives until the model is made
+void bodyDefaults(Spec&);                                         // fills s.body (body.cpp)
 bool generateModel(const Spec&, Model& out, ErrorList& err);   // includes settleModel
-void generateFrame(const Spec&, Model& out);                     // crash structure and skin (frame.cpp)
+bool generateFrame(const Spec&, Model& out, ErrorList& err);                     // crash structure and skin (frame.cpp)
 bool tireFromSize(const char* size, const char* compound, float pressureKPa, TireDef& out);
 
 }  // namespace sh

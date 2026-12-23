@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One entry point for everything: ./dev.sh build | test [filter] | bench | web | hashes | all
+# One entry point for everything: ./dev.sh build | test [filter] | asan | web | schema | hashes | bench
 set -euo pipefail
 cd "$(dirname "$0")"
 JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
@@ -18,6 +18,7 @@ tests() {  # shards run in parallel; every shard's output is printed when it fin
   done
   for ((i = 0; i < JOBS; i++)); do wait "${pids[$i]}" || rc=1; cat results/test-$i.log; done
   cat results/test-*.jsonl >results/tests.jsonl
+  if [ -z "${1:-}" ] && command -v node >/dev/null; then schema --check || rc=1; fi
   echo "---"; grep -h "FAIL \]" results/test-*.log || true
   [ $rc = 0 ] && echo "ALL TESTS PASSED" || echo "TESTS FAILED"
   return $rc
@@ -35,6 +36,10 @@ asan() {  # the same tests with address and undefined-behaviour checks (g++)
   grep -h "FAIL \]\|runtime error\|ERROR: Address\|SUMMARY" results/asan-*.log | sort | uniq -c | head -20 || true
   [ $rc = 0 ] && echo "ALL TESTS PASSED WITH ADDRESS AND UB CHECKS" || echo "CHECKS FAILED, see results/asan-*.log"
   return $rc
+}
+schema() {  # schema/vehicle.schema.json from the fields the reader knows; --check only compares
+  mkdir -p build/tools; [ build/tools/fields -nt build/native/libshunt.a ] || ${CXX:-c++} -O1 -std=c++20 -msse4.1 -ffp-contract=off -w tools/fields.cpp build/native/libshunt.a -o build/tools/fields
+  build/tools/fields | node tools/schema.mjs "$@"
 }
 web() {  # WebAssembly module and the npm package's struct layout
   [ -n "${EMSDK:-}" ] || { [ -f /opt/emsdk/emsdk_env.sh ] && source /opt/emsdk/emsdk_env.sh >/dev/null 2>&1; } || true
@@ -69,7 +74,8 @@ case "$cmd" in
   test) build && tests "$@" ;;
   asan) asan "$@" ;;
   web) web && npm run build -w js ;;
+  schema) build && schema "$@" ;;
   hashes) hashes ;;
   bench) build && { web >/dev/null 2>&1 || echo "no browser build, only native numbers" >&2; } && node bench/scorecard.mjs "$@" ;;
-  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | web | hashes | bench [--quick] [--no-browser]" ;;
+  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | web | schema | hashes | bench [--quick] [--no-browser]" ;;
 esac

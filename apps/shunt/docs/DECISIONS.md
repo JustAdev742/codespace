@@ -224,3 +224,10 @@ A car that has taken a long step is ahead of the world; what is drawn is its sta
 ## 26. Moving wrenches instead of summing them twice
 Nearly every row of the suspension ties one wheel carrier to the chassis, and both ends push along the same line. The matrix blocks of the
 chassis therefore follow from the carrier's by moving the reference point (`spreadWheels()`), which halves the products per row.
+
+## 27. The generated car can be written out as a vehicle file
+Every value the generator works out passes through `Overrides` (overrides.cpp), which reads it from the file's `"overrides"` and can also write it.
+So "everything generated can be overridden" needs no list kept by hand: `sh_vehicle_describe()` writes the file back with all of it, by name, and
+a test feeds that back in and compares a crash bit by bit for all vehicles (`file.describes_every_vehicle_completely`). The published
+schema comes from the same calls (`./dev.sh schema`); the test run fails when it is out of date or a field has no description.
+Right-hand parts mirror the left ones unless `"name:right"` says otherwise. Values are in SI units there, not in the friendlier units of the main fields.
